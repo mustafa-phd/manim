@@ -1,0 +1,606 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 2560 1440"
+  width="2560"
+  height="1440"
+  role="img"
+  aria-labelledby="bannerTitle bannerDesc"
+>
+  <title id="bannerTitle">الفرقدي العراقي — بانر يوتيوب الرسمي</title>
+  <desc id="bannerDesc">نصب المستقبل: جدارية تقنية تمتد من اللوح المسماري في بلاد الرافدين إلى عصر الفضاء والمستقبل، مصممة بأبعاد يوتيوب الرسمية 2560×1440.</desc>
+
+  <defs>
+    <!-- Deep Space AAA Background Gradient -->
+    <radialGradient id="cosmosBg" cx="50%" cy="45%" r="75%" fx="30%" fy="30%">
+      <stop offset="0%" stop-color="#1E0446" />
+      <stop offset="50%" stop-color="#12002B" />
+      <stop offset="100%" stop-color="#060010" />
+    </radialGradient>
+
+    <!-- Monument Wall Gradient (YouTube Desktop Strip y=508..932) -->
+    <linearGradient id="monumentWall" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#21034A" />
+      <stop offset="48%" stop-color="#150030" />
+      <stop offset="100%" stop-color="#0B001C" />
+    </linearGradient>
+
+    <!-- High-Contrast WCAG AAA Hero Nameplate Gradient -->
+    <linearGradient id="heroPlate" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#110029" />
+      <stop offset="100%" stop-color="#080014" />
+    </linearGradient>
+
+    <!-- 3D Faceted Indigo Relief Gradients -->
+    <linearGradient id="reliefLit" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C3AED" />
+      <stop offset="55%" stop-color="#4B0082" />
+      <stop offset="100%" stop-color="#2E0052" />
+    </linearGradient>
+
+    <linearGradient id="reliefShade" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4B0082" />
+      <stop offset="100%" stop-color="#1F003A" />
+    </linearGradient>
+
+    <!-- Metallic Neon-Indigo Rim Gradient -->
+    <linearGradient id="indigoRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E9D5FF" />
+      <stop offset="45%" stop-color="#A06BFF" />
+      <stop offset="100%" stop-color="#6D28D9" />
+    </linearGradient>
+
+    <!-- Horizontal Plinth & Cornice Beam -->
+    <linearGradient id="plinthBeam" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4C1D95" />
+      <stop offset="18%" stop-color="#A06BFF" />
+      <stop offset="50%" stop-color="#F3E8FF" />
+      <stop offset="82%" stop-color="#A06BFF" />
+      <stop offset="100%" stop-color="#4C1D95" />
+    </linearGradient>
+
+    <!-- Orbit Trail Gradient -->
+    <linearGradient id="orbitArcGrad" x1="100%" y1="0%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#1D4ED8" stop-opacity="0.1" />
+      <stop offset="45%" stop-color="#3B82F6" stop-opacity="0.55" />
+      <stop offset="85%" stop-color="#60A5FA" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.95" />
+    </linearGradient>
+
+    <!-- Guiding Star Ambient Halo -->
+    <radialGradient id="starHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#A06BFF" stop-opacity="0.42" />
+      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#12002B" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="greenOrbGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4ADE80" stop-opacity="0.55" />
+      <stop offset="60%" stop-color="#22C55E" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#22C55E" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Reusable 5-Pointed Geometric Star Symbol (Unit Radius = 100) -->
+    <g id="fivePointStarAAA">
+      <polygon
+        points="0,-100 22.45,-30.90 95.11,-30.90 36.33,11.80 58.78,80.90 0,38.20 -58.78,80.90 -36.33,11.80 -95.11,-30.90 -22.45,-30.90"
+        fill="#A06BFF"
+      />
+      <polygon points="0,0 0,-100 22.45,-30.90" fill="#E9D5FF" opacity="0.65" />
+      <polygon points="0,0 95.11,-30.90 36.33,11.80" fill="#D8B4FE" opacity="0.45" />
+      <polygon points="0,0 58.78,80.90 0,38.20" fill="#6D28D9" opacity="0.45" />
+      <polygon points="0,0 -58.78,80.90 -36.33,11.80" fill="#5B21B6" opacity="0.55" />
+      <polygon points="0,0 -95.11,-30.90 -22.45,-30.90" fill="#DDD6FE" opacity="0.5" />
+      <polygon
+        points="0,-48 10.78,-14.83 45.65,-14.83 17.44,5.66 28.21,38.83 0,18.34 -28.21,38.83 -17.44,5.66 -45.65,-14.83 -10.78,-14.83"
+        fill="#F5F2FF"
+      />
+    </g>
+
+    <g id="fivePointStarCompanion">
+      <polygon
+        points="0,-100 22.45,-30.90 95.11,-30.90 36.33,11.80 58.78,80.90 0,38.20 -58.78,80.90 -36.33,11.80 -95.11,-30.90 -22.45,-30.90"
+        fill="#3B82F6"
+      />
+      <polygon points="0,0 0,-100 22.45,-30.90" fill="#BFDBFE" opacity="0.65" />
+      <polygon points="0,0 95.11,-30.90 36.33,11.80" fill="#93C5FD" opacity="0.45" />
+      <polygon points="0,0 -58.78,80.90 -36.33,11.80" fill="#1D4ED8" opacity="0.55" />
+      <polygon
+        points="0,-46 10.33,-14.21 43.75,-14.21 16.71,5.43 27.04,37.21 0,17.57 -27.04,37.21 -16.71,5.43 -43.75,-14.21 -10.33,-14.21"
+        fill="#E0F2FE"
+      />
+    </g>
+  </defs>
+
+  <!-- ================================================================= -->
+  <!-- BASE CANVAS (2560 x 1440 - YouTube Channel Banner Size)           -->
+  <!-- ================================================================= -->
+  <rect width="2560" height="1440" fill="#12002B" />
+  <rect width="2560" height="1440" fill="url(#cosmosBg)" />
+
+  <!-- ================================================================= -->
+  <!-- 1. SKY (Deep Space Starfield, Orbit Trajectory & 5-Pointed Stars) -->
+  <!-- ================================================================= -->
+  <g id="sky">
+    <!-- Subtle Cosmic Grid Arcs in Upper & Lower TV Areas -->
+    <ellipse cx="1280" cy="1550" rx="1480" ry="480" fill="none" stroke="#3B82F6" stroke-width="2" opacity="0.12" />
+    <ellipse cx="1280" cy="-110" rx="1480" ry="480" fill="none" stroke="#A06BFF" stroke-width="2" opacity="0.12" />
+
+    <!-- Starfield (~120 stars outside safe area) -->
+    <g fill="#F5F2FF">
+      <circle cx="85" cy="70" r="2.5" opacity="0.30" />
+      <circle cx="155" cy="135" r="3.5" opacity="0.45" />
+      <circle cx="110" cy="255" r="2" opacity="0.20" />
+      <circle cx="70" cy="380" r="3" opacity="0.35" />
+      <circle cx="180" cy="445" r="2.5" opacity="0.25" />
+      <circle cx="230" cy="80" r="4" opacity="0.40" />
+      <circle cx="265" cy="360" r="2" opacity="0.22" />
+      <circle cx="325" cy="455" r="3" opacity="0.32" />
+      <circle cx="395" cy="65" r="2.5" opacity="0.28" />
+      <circle cx="430" cy="300" r="3.5" opacity="0.38" />
+      <circle cx="380" cy="415" r="2" opacity="0.20" />
+      <circle cx="510" cy="75" r="3" opacity="0.35" />
+      <circle cx="555" cy="255" r="4" opacity="0.45" />
+      <circle cx="535" cy="390" r="2.5" opacity="0.25" />
+      <circle cx="610" cy="140" r="3" opacity="0.30" />
+      <circle cx="645" cy="325" r="2" opacity="0.20" />
+      <circle cx="625" cy="450" r="3.5" opacity="0.38" />
+      <circle cx="475" cy="470" r="2" opacity="0.18" />
+
+      <circle cx="720" cy="85" r="3" opacity="0.36" />
+      <circle cx="765" cy="215" r="2" opacity="0.20" />
+      <circle cx="705" cy="355" r="3.5" opacity="0.34" />
+      <circle cx="800" cy="440" r="2.5" opacity="0.25" />
+      <circle cx="855" cy="120" r="3" opacity="0.30" />
+      <circle cx="890" cy="290" r="4.5" opacity="0.48" />
+      <circle cx="930" cy="70" r="2" opacity="0.18" />
+      <circle cx="975" cy="395" r="3" opacity="0.32" />
+      <circle cx="1020" cy="180" r="2.5" opacity="0.25" />
+      <circle cx="1070" cy="315" r="3.5" opacity="0.40" />
+      <circle cx="1115" cy="95" r="3" opacity="0.35" />
+      <circle cx="1160" cy="440" r="2" opacity="0.20" />
+      <circle cx="1205" cy="230" r="3.5" opacity="0.38" />
+      <circle cx="1255" cy="75" r="4" opacity="0.45" />
+      <circle cx="1300" cy="360" r="2.5" opacity="0.24" />
+      <circle cx="1350" cy="155" r="3" opacity="0.30" />
+      <circle cx="1405" cy="430" r="2" opacity="0.20" />
+      <circle cx="1455" cy="100" r="3.5" opacity="0.42" />
+      <circle cx="1500" cy="270" r="2.5" opacity="0.28" />
+      <circle cx="1550" cy="390" r="3.5" opacity="0.36" />
+      <circle cx="1605" cy="135" r="2" opacity="0.18" />
+      <circle cx="1655" cy="305" r="4" opacity="0.44" />
+      <circle cx="1710" cy="80" r="3" opacity="0.32" />
+      <circle cx="1755" cy="445" r="2.5" opacity="0.25" />
+      <circle cx="1815" cy="200" r="3.5" opacity="0.40" />
+      <circle cx="1865" cy="355" r="2" opacity="0.22" />
+
+      <circle cx="1930" cy="110" r="3.5" opacity="0.42" />
+      <circle cx="1975" cy="285" r="2.5" opacity="0.25" />
+      <circle cx="1950" cy="430" r="3" opacity="0.35" />
+      <circle cx="2035" cy="70" r="2" opacity="0.20" />
+      <circle cx="2080" cy="195" r="4" opacity="0.48" />
+      <circle cx="2055" cy="370" r="3" opacity="0.30" />
+      <circle cx="2140" cy="460" r="2" opacity="0.18" />
+      <circle cx="2175" cy="120" r="3.5" opacity="0.38" />
+      <circle cx="2225" cy="280" r="2.5" opacity="0.26" />
+      <circle cx="2270" cy="415" r="3.5" opacity="0.40" />
+      <circle cx="2320" cy="90" r="3" opacity="0.32" />
+      <circle cx="2365" cy="220" r="2" opacity="0.20" />
+      <circle cx="2400" cy="350" r="4" opacity="0.45" />
+      <circle cx="2450" cy="145" r="3" opacity="0.35" />
+      <circle cx="2505" cy="70" r="2.5" opacity="0.25" />
+      <circle cx="2515" cy="265" r="3.5" opacity="0.40" />
+      <circle cx="2480" cy="440" r="2" opacity="0.22" />
+
+      <!-- Bottom Cosmos Stars (y > 950) -->
+      <circle cx="90" cy="990" r="3" opacity="0.35" />
+      <circle cx="155" cy="1125" r="2" opacity="0.20" />
+      <circle cx="105" cy="1285" r="4" opacity="0.42" />
+      <circle cx="205" cy="1385" r="2.5" opacity="0.25" />
+      <circle cx="245" cy="1035" r="3.5" opacity="0.38" />
+      <circle cx="295" cy="1215" r="2" opacity="0.18" />
+      <circle cx="350" cy="1345" r="3.5" opacity="0.38" />
+      <circle cx="405" cy="970" r="2.5" opacity="0.28" />
+      <circle cx="455" cy="1150" r="3" opacity="0.32" />
+      <circle cx="500" cy="1300" r="2" opacity="0.20" />
+      <circle cx="565" cy="1025" r="4" opacity="0.45" />
+      <circle cx="620" cy="1195" r="3" opacity="0.34" />
+      <circle cx="590" cy="1390" r="2.5" opacity="0.25" />
+      <circle cx="685" cy="980" r="2" opacity="0.20" />
+      <circle cx="740" cy="1115" r="3.5" opacity="0.36" />
+      <circle cx="785" cy="1275" r="3.5" opacity="0.40" />
+      <circle cx="845" cy="1010" r="2.5" opacity="0.26" />
+      <circle cx="900" cy="1185" r="3" opacity="0.30" />
+      <circle cx="870" cy="1370" r="2" opacity="0.18" />
+      <circle cx="965" cy="1070" r="4" opacity="0.44" />
+      <circle cx="1025" cy="1245" r="2.5" opacity="0.25" />
+      <circle cx="1080" cy="965" r="3" opacity="0.35" />
+      <circle cx="1135" cy="1140" r="2" opacity="0.20" />
+      <circle cx="1190" cy="1335" r="3.5" opacity="0.38" />
+      <circle cx="1245" cy="1030" r="3.5" opacity="0.38" />
+      <circle cx="1305" cy="1210" r="2.5" opacity="0.24" />
+      <circle cx="1360" cy="1385" r="3" opacity="0.32" />
+      <circle cx="1420" cy="990" r="2" opacity="0.18" />
+      <circle cx="1475" cy="1155" r="4" opacity="0.45" />
+      <circle cx="1530" cy="1305" r="3" opacity="0.34" />
+      <circle cx="1595" cy="1045" r="2.5" opacity="0.26" />
+      <circle cx="1650" cy="1225" r="3.5" opacity="0.38" />
+      <circle cx="1715" cy="975" r="3.5" opacity="0.40" />
+      <circle cx="1770" cy="1130" r="2" opacity="0.20" />
+      <circle cx="1825" cy="1290" r="3" opacity="0.30" />
+      <circle cx="1890" cy="1020" r="2.5" opacity="0.25" />
+      <circle cx="1950" cy="1190" r="3.5" opacity="0.42" />
+      <circle cx="2015" cy="995" r="3" opacity="0.32" />
+      <circle cx="2075" cy="1145" r="2" opacity="0.20" />
+      <circle cx="2140" cy="1270" r="3.5" opacity="0.36" />
+      <circle cx="2205" cy="1035" r="4" opacity="0.44" />
+      <circle cx="2275" cy="1200" r="2.5" opacity="0.25" />
+      <circle cx="2350" cy="980" r="3" opacity="0.34" />
+      <circle cx="2425" cy="1120" r="3.5" opacity="0.38" />
+      <circle cx="2495" cy="1010" r="2" opacity="0.20" />
+    </g>
+
+    <!-- Sweeping Orbit Arc Across Upper Sky (Ending near the 5-Pointed Guiding Star) -->
+    <path
+      d="M 2560 465 Q 1400 70 355 215"
+      fill="none"
+      stroke="#3B82F6"
+      stroke-width="16"
+      opacity="0.12"
+    />
+    <path
+      d="M 2560 465 Q 1400 70 355 215"
+      fill="none"
+      stroke="url(#orbitArcGrad)"
+      stroke-width="6"
+      stroke-linecap="round"
+    />
+    <!-- Satellite Nodes on Sky Orbit -->
+    <circle cx="1560" cy="235" r="6" fill="#60A5FA" opacity="0.75" />
+    <circle cx="910" cy="182" r="8" fill="#22C55E" />
+
+    <!-- Ambient Glow Behind the Two 5-Pointed Stars ("الفرقدان") -->
+    <circle cx="300" cy="210" r="160" fill="url(#starHalo)" />
+
+    <!-- Companion 5-Pointed Star (at 455, 155) -->
+    <use href="#fivePointStarCompanion" transform="translate(455, 155) scale(0.38)" />
+
+    <!-- Main Guiding 5-Pointed Star (at 300, 210) -->
+    <use href="#fivePointStarAAA" transform="translate(300, 210) scale(0.76)" />
+  </g>
+
+  <!-- ================================================================= -->
+  <!-- 2. THE FRIEZE (YouTube Banner Safe Band y=508..932 & 8 Reliefs)   -->
+  <!-- ================================================================= -->
+  <g id="frieze">
+    <!-- Monument Wall Band (Aligned with Official YouTube 423px Banner Strip y=508.5..931.5) -->
+    <rect x="0" y="508" width="2560" height="424" fill="#180036" />
+    <rect x="0" y="508" width="2560" height="424" fill="url(#monumentWall)" />
+
+    <!-- Top & Bottom Architectural Cornice Moulding of the Monument Wall -->
+    <rect x="0" y="508" width="2560" height="6" fill="#4B0082" />
+    <rect x="0" y="514" width="2560" height="2" fill="#A06BFF" opacity="0.65" />
+    <rect x="0" y="926" width="2560" height="6" fill="#070012" />
+    <rect x="0" y="924" width="2560" height="2" fill="#4B0082" opacity="0.7" />
+
+    <!-- Subtle Secondary Orbit Arc Inside the Banner Strip -->
+    <path
+      d="M 2480 715 Q 1280 485 285 605"
+      fill="none"
+      stroke="#3B82F6"
+      stroke-width="3"
+      stroke-dasharray="12 10"
+      opacity="0.32"
+    />
+
+    <!-- Two Refined 5-Pointed Guiding Stars Inside the Left Banner Strip -->
+    <use href="#fivePointStarCompanion" transform="translate(455, 575) scale(0.22)" />
+    <use href="#fivePointStarAAA" transform="translate(355, 600) scale(0.36)" />
+
+    <!-- =============================================================== -->
+    <!-- UPPER MONUMENT SANCTUARY: High-Contrast Hero Nameplate          -->
+    <!-- Strictly inside Safe Area x=662..1898, y=551..889               -->
+    <!-- =============================================================== -->
+    <g>
+      <!-- Stepped Ziggurat Wing Buttresses Flanking the Nameplate -->
+      <polygon points="690,564 740,564 722,716 672,716" fill="#2A0559" stroke="#6D28D9" stroke-width="3" />
+      <polygon points="1870,564 1820,564 1838,716 1888,716" fill="#2A0559" stroke="#6D28D9" stroke-width="3" />
+      <polygon points="718,556 768,556 750,716 700,716" fill="#3B0764" stroke="#A06BFF" stroke-width="3" />
+      <polygon points="1842,556 1792,556 1810,716 1860,716" fill="#3B0764" stroke="#A06BFF" stroke-width="3" />
+
+      <!-- Obsidian-Indigo Central Stepped Sanctuary Plate (y=552..716, inside safe zone y>=551) -->
+      <polygon
+        points="755,552 1805,552 1828,716 732,716"
+        fill="url(#heroPlate)"
+        stroke="url(#indigoRim)"
+        stroke-width="6"
+        stroke-linejoin="round"
+      />
+      <!-- Inner Precision Geometric Frame -->
+      <polygon
+        points="770,562 1790,562 1810,705 750,705"
+        fill="none"
+        stroke="#3B82F6"
+        stroke-width="2"
+        opacity="0.55"
+      />
+      <!-- Corner Accent Nodes -->
+      <circle cx="778" cy="572" r="4" fill="#A06BFF" />
+      <circle cx="1782" cy="572" r="4" fill="#A06BFF" />
+      <circle cx="760" cy="695" r="4" fill="#3B82F6" />
+      <circle cx="1800" cy="695" r="4" fill="#3B82F6" />
+    </g>
+
+    <!-- Horizontal Architectural Divider Between Upper Sanctuary & Lower Relief Frieze (at Center y=720) -->
+    <rect x="0" y="716" width="2560" height="6" fill="#2E0059" />
+    <line x1="200" y1="719" x2="2360" y2="719" stroke="#A06BFF" stroke-width="2" opacity="0.55" />
+
+    <!-- =============================================================== -->
+    <!-- LOWER MONUMENT GALLERY: 8 Sculpted Relief Metopes (y=732..878)  -->
+    <!-- =============================================================== -->
+    <g fill="#0E0020" stroke="#3B0764" stroke-width="3">
+      <rect x="2270" y="732" width="220" height="146" rx="8" />
+      <rect x="1956" y="732" width="220" height="146" rx="8" />
+      <rect x="1642" y="732" width="220" height="146" rx="8" />
+      <rect x="1328" y="732" width="220" height="146" rx="8" />
+      <rect x="1012" y="732" width="220" height="146" rx="8" />
+      <rect x="698" y="732" width="220" height="146" rx="8" />
+      <rect x="384" y="732" width="220" height="146" rx="8" />
+      <rect x="70" y="732" width="220" height="146" rx="8" />
+    </g>
+
+    <!-- RELIEF 1 (Far Right, x=2380): Mesopotamian Cuneiform Tablet (اللوح المسماري) -->
+    <g transform="translate(2380, 805)">
+      <rect
+        x="-64"
+        y="-54"
+        width="128"
+        height="108"
+        rx="10"
+        fill="url(#reliefLit)"
+        stroke="url(#indigoRim)"
+        stroke-width="7"
+      />
+      <rect x="-50" y="-40" width="100" height="80" rx="5" fill="#1F003A" stroke="#7C3AED" stroke-width="2" />
+      <g fill="#A06BFF">
+        <polygon points="-38,-28 -22,-28 -30,-12" />
+        <polygon points="-8,-28 8,-28 0,-12" />
+        <polygon points="22,-28 38,-28 30,-12" />
+        <polygon points="-38,-5 -22,-5 -30,11" />
+        <polygon points="-8,-5 8,-5 0,11" />
+        <polygon points="22,-5 38,-5 30,11" />
+        <polygon points="-38,18 -22,18 -30,34" />
+        <polygon points="-8,18 8,18 0,34" />
+        <polygon points="22,18 38,18 30,34" />
+      </g>
+    </g>
+
+    <!-- RELIEF 2 (x=2066): Open Book / Printing Era (الكتاب والطباعة) -->
+    <g transform="translate(2066, 808)">
+      <polygon
+        points="0,-38 -74,-50 -74,36 0,48"
+        fill="url(#reliefLit)"
+        stroke="url(#indigoRim)"
+        stroke-width="7"
+        stroke-linejoin="round"
+      />
+      <polygon
+        points="0,-38 74,-50 74,36 0,48"
+        fill="url(#reliefShade)"
+        stroke="url(#indigoRim)"
+        stroke-width="7"
+        stroke-linejoin="round"
+      />
+      <line x1="0" y1="-38" x2="0" y2="50" stroke="#E9D5FF" stroke-width="7" stroke-linecap="round" />
+      <line x1="-54" y1="-24" x2="-18" y2="-18" stroke="#D8B4FE" stroke-width="5" stroke-linecap="round" />
+      <line x1="-54" y1="-5" x2="-18" y2="1" stroke="#D8B4FE" stroke-width="5" stroke-linecap="round" />
+      <line x1="-54" y1="14" x2="-18" y2="20" stroke="#D8B4FE" stroke-width="5" stroke-linecap="round" />
+      <line x1="18" y1="-18" x2="54" y2="-24" stroke="#A06BFF" stroke-width="5" stroke-linecap="round" />
+      <line x1="18" y1="1" x2="54" y2="-5" stroke="#A06BFF" stroke-width="5" stroke-linecap="round" />
+      <line x1="18" y1="20" x2="54" y2="14" stroke="#A06BFF" stroke-width="5" stroke-linecap="round" />
+    </g>
+
+    <!-- RELIEF 3 (x=1752): Broadcast Radio Tower (برج البث الإذاعي) -->
+    <g transform="translate(1752, 812)">
+      <polygon
+        points="0,-42 -42,64 42,64"
+        fill="url(#reliefLit)"
+        stroke="url(#indigoRim)"
+        stroke-width="7"
+        stroke-linejoin="round"
+      />
+      <line x1="-18" y1="0" x2="18" y2="0" stroke="#D8B4FE" stroke-width="6" stroke-linecap="round" />
+      <line x1="-30" y1="32" x2="30" y2="32" stroke="#D8B4FE" stroke-width="6" stroke-linecap="round" />
+      <line x1="-18" y1="0" x2="30" y2="32" stroke="#A06BFF" stroke-width="4" opacity="0.7" />
+      <line x1="18" y1="0" x2="-30" y2="32" stroke="#A06BFF" stroke-width="4" opacity="0.7" />
+      <circle cx="0" cy="-48" r="12" fill="#3B82F6" stroke="#BFDBFE" stroke-width="3" />
+      <line x1="-22" y1="-60" x2="-35" y2="-69" stroke="#3B82F6" stroke-width="6" stroke-linecap="round" />
+      <line x1="22" y1="-60" x2="35" y2="-69" stroke="#3B82F6" stroke-width="6" stroke-linecap="round" />
+      <line x1="-26" y1="-42" x2="-40" y2="-42" stroke="#60A5FA" stroke-width="6" stroke-linecap="round" />
+      <line x1="26" y1="-42" x2="40" y2="-42" stroke="#60A5FA" stroke-width="6" stroke-linecap="round" />
+    </g>
+
+    <!-- RELIEF 4 (x=1438): Computing Terminal (الحاسوب) -->
+    <g transform="translate(1438, 806)">
+      <rect
+        x="-72"
+        y="-50"
+        width="144"
+        height="92"
+        rx="9"
+        fill="url(#reliefLit)"
+        stroke="url(#indigoRim)"
+        stroke-width="7"
+      />
+      <rect x="-56" y="-35" width="112" height="62" rx="4" fill="#A06BFF" fill-opacity="0.25" />
+      <line x1="-42" y1="-16" x2="-10" y2="-16" stroke="#E9D5FF" stroke-width="5" stroke-linecap="round" />
+      <line x1="-42" y1="0" x2="24" y2="0" stroke="#3B82F6" stroke-width="5" stroke-linecap="round" />
+      <line x1="-42" y1="16" x2="6" y2="16" stroke="#A06BFF" stroke-width="5" stroke-linecap="round" />
+      <polygon points="-14,42 14,42 22,68 -22,68" fill="#4B0082" stroke="#A06BFF" stroke-width="6" />
+      <line x1="-44" y1="68" x2="44" y2="68" stroke="#E9D5FF" stroke-width="7" stroke-linecap="round" />
+    </g>
+
+    <!-- RELIEF 5 (x=1122): Digital Network Hub (الشبكة الرقمية) -->
+    <g transform="translate(1122, 806)">
+      <line x1="0" y1="-4" x2="-58" y2="-36" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" />
+      <line x1="0" y1="-4" x2="58" y2="-36" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" />
+      <line x1="0" y1="-4" x2="-54" y2="34" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" />
+      <line x1="0" y1="-4" x2="54" y2="34" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" />
+      <line x1="0" y1="-4" x2="0" y2="68" stroke="#A06BFF" stroke-width="7" stroke-linecap="round" />
+      <circle cx="-58" cy="-36" r="13" fill="#3B82F6" stroke="#93C5FD" stroke-width="3" />
+      <circle cx="58" cy="-36" r="13" fill="#3B82F6" stroke="#93C5FD" stroke-width="3" />
+      <circle cx="-54" cy="34" r="13" fill="#3B82F6" stroke="#93C5FD" stroke-width="3" />
+      <circle cx="54" cy="34" r="13" fill="#3B82F6" stroke="#93C5FD" stroke-width="3" />
+      <circle cx="0" cy="-4" r="19" fill="#4B0082" stroke="#E9D5FF" stroke-width="6" />
+      <circle cx="0" cy="-4" r="9" fill="#A06BFF" />
+    </g>
+
+    <!-- RELIEF 6 (x=808): 5G Telecom Mast (Slim vertical mast, green top dot, 3 ascending signal arcs per side) -->
+    <g transform="translate(808, 812)">
+      <polygon
+        points="-18,64 0,16 18,64"
+        fill="url(#reliefLit)"
+        stroke="url(#indigoRim)"
+        stroke-width="6"
+        stroke-linejoin="round"
+      />
+      <line x1="0" y1="-32" x2="0" y2="64" stroke="url(#indigoRim)" stroke-width="9" stroke-linecap="round" />
+      <line x1="-26" y1="64" x2="26" y2="64" stroke="#E9D5FF" stroke-width="7" stroke-linecap="round" />
+      <!-- 3 Ascending Signal Arcs on Each Side -->
+      <path d="M -18 -47 A 22 22 0 0 0 -18 -17" fill="none" stroke="#4ADE80" stroke-width="6" stroke-linecap="round" />
+      <path d="M 18 -47 A 22 22 0 0 1 18 -17" fill="none" stroke="#4ADE80" stroke-width="6" stroke-linecap="round" />
+      <path d="M -31 -57 A 38 38 0 0 0 -31 -7" fill="none" stroke="#22C55E" stroke-width="6.5" stroke-linecap="round" />
+      <path d="M 31 -57 A 38 38 0 0 1 31 -7" fill="none" stroke="#22C55E" stroke-width="6.5" stroke-linecap="round" />
+      <path d="M -44 -67 A 54 54 0 0 0 -44 3" fill="none" stroke="#A06BFF" stroke-width="7" stroke-linecap="round" />
+      <path d="M 44 -67 A 54 54 0 0 1 44 3" fill="none" stroke="#A06BFF" stroke-width="7" stroke-linecap="round" />
+      <circle cx="0" cy="-32" r="12" fill="#22C55E" stroke="#86EFAC" stroke-width="3" />
+    </g>
+
+    <!-- RELIEF 7 (x=494): Orbital Satellite (القمر الصناعي) -->
+    <g transform="translate(494, 800)">
+      <line x1="-92" y1="-4" x2="92" y2="-4" stroke="#A06BFF" stroke-width="8" />
+      <rect
+        x="-96"
+        y="-28"
+        width="56"
+        height="48"
+        rx="4"
+        fill="url(#reliefLit)"
+        stroke="url(#indigoRim)"
+        stroke-width="6"
+      />
+      <line x1="-68" y1="-28" x2="-68" y2="20" stroke="#A06BFF" stroke-width="4" />
+      <rect
+        x="40"
+        y="-28"
+        width="56"
+        height="48"
+        rx="4"
+        fill="url(#reliefShade)"
+        stroke="url(#indigoRim)"
+        stroke-width="6"
+      />
+      <line x1="68" y1="-28" x2="68" y2="20" stroke="#A06BFF" stroke-width="4" />
+      <rect
+        x="-28"
+        y="-40"
+        width="56"
+        height="72"
+        rx="7"
+        fill="url(#reliefLit)"
+        stroke="#E9D5FF"
+        stroke-width="7"
+      />
+      <circle cx="0" cy="-4" r="10" fill="#3B82F6" stroke="#BFDBFE" stroke-width="2" />
+      <path d="M -22 44 Q 0 64 22 44" fill="none" stroke="#A06BFF" stroke-width="6" stroke-linecap="round" />
+      <line x1="0" y1="54" x2="0" y2="76" stroke="#A06BFF" stroke-width="6" stroke-linecap="round" />
+    </g>
+
+    <!-- RELIEF 8 (Far Left, x=180): The Future Human Figure Holding the Green Orb -->
+    <g transform="translate(180, 802)">
+      <circle cx="52" cy="-58" r="56" fill="url(#greenOrbGlow)" />
+      <circle cx="52" cy="-58" r="40" fill="#22C55E" fill-opacity="0.25" />
+      <path d="M 24 0 L 50 -28" fill="none" stroke="#E9D5FF" stroke-width="10" stroke-linecap="round" />
+      <path d="M -24 0 L -40 42" fill="none" stroke="#A06BFF" stroke-width="10" stroke-linecap="round" />
+      <circle cx="52" cy="-58" r="24" fill="#22C55E" stroke="#86EFAC" stroke-width="4" />
+      <circle cx="45" cy="-65" r="6" fill="#DCFCE7" opacity="0.85" />
+      <polygon
+        points="-26,-4 26,-4 40,78 -40,78"
+        fill="url(#reliefLit)"
+        stroke="url(#indigoRim)"
+        stroke-width="7"
+        stroke-linejoin="round"
+      />
+      <polygon points="0,8 12,24 0,40 -12,24" fill="#3B82F6" opacity="0.85" />
+      <circle cx="0" cy="-32" r="18" fill="#F5F2FF" />
+    </g>
+
+    <!-- THE PLINTH (Full-Width Monument Base at y=882, height 7, inside y<=889) -->
+    <rect x="0" y="882" width="2560" height="10" fill="#A06BFF" />
+    <rect x="0" y="882" width="2560" height="5" fill="url(#plinthBeam)" />
+
+    <!-- Era Station Markers Along the Plinth -->
+    <g fill="#22C55E">
+      <circle cx="2380" cy="887" r="4" />
+      <circle cx="2066" cy="887" r="4" />
+      <circle cx="1752" cy="887" r="4" />
+      <circle cx="1438" cy="887" r="4" />
+      <circle cx="1122" cy="887" r="4" />
+      <circle cx="808" cy="887" r="4" />
+      <circle cx="494" cy="887" r="4" />
+      <circle cx="180" cy="887" r="5" />
+    </g>
+  </g>
+
+  <!-- ================================================================= -->
+  <!-- 3. TEXTS (Strictly Inside Safe Rectangle x=662..1898, y=551..889) -->
+  <!-- ================================================================= -->
+  <g id="texts">
+    <!-- Subtle 3D Architectural Extrusion Behind Channel Title -->
+    <text
+      x="1283"
+      y="659"
+      text-anchor="middle"
+      direction="rtl"
+      font-family="'Noto Kufi Arabic', 'Cairo', 'Tajawal', sans-serif"
+      font-weight="900"
+      font-size="110"
+      fill="#3B0764"
+    >الفرقدي العراقي</text>
+
+    <!-- Hero Channel Name: Centred at x=1280, spans x≈764..1796, y≈570..688 (100% inside x 662-1898, y 551-889) -->
+    <text
+      x="1280"
+      y="654"
+      text-anchor="middle"
+      direction="rtl"
+      font-family="'Noto Kufi Arabic', 'Cairo', 'Tajawal', sans-serif"
+      font-weight="900"
+      font-size="110"
+      fill="#F5F2FF"
+    >الفرقدي العراقي</text>
+
+    <!-- Bottom-Right Publishing Schedule Pill -->
+    <g>
+      <rect
+        x="1775"
+        y="1312"
+        width="665"
+        height="78"
+        rx="14"
+        fill="#090016"
+        stroke="#22C55E"
+        stroke-width="3"
+      />
+      <circle cx="2405" cy="1351" r="9" fill="#22C55E" />
+      <text
+        x="2380"
+        y="1366"
+        text-anchor="end"
+        font-family="'Noto Kufi Arabic', 'Cairo', 'Tajawal', sans-serif"
+        font-weight="700"
+        font-size="42"
+        fill="#4ADE80"
+      >فيديو جديد: الثلاثاء والسبت</text>
+    </g>
+  </g>
+</svg>

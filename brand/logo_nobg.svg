@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <defs>
+    <!-- Cosmic Background Gradient -->
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="60%" fx="50%" fy="48%">
+      <stop offset="0%" stop-color="#260659" />
+      <stop offset="55%" stop-color="#12002B" />
+      <stop offset="100%" stop-color="#070012" />
+    </radialGradient>
+
+    <!-- Ambient Core Glow behind Ziggurat -->
+    <radialGradient id="auraGlow" cx="50%" cy="48%" r="42%">
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.35" />
+      <stop offset="60%" stop-color="#3B82F6" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#12002B" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Ziggurat Main Body Gradients (3D Monumental Lighting) -->
+    <linearGradient id="zigMain" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6A1B9A" />
+      <stop offset="45%" stop-color="#4B0082" />
+      <stop offset="100%" stop-color="#270049" />
+    </linearGradient>
+
+    <linearGradient id="zigLeftFacet" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7E22CE" />
+      <stop offset="100%" stop-color="#4B0082" />
+    </linearGradient>
+
+    <linearGradient id="zigRightFacet" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B0066" />
+      <stop offset="100%" stop-color="#1F0038" />
+    </linearGradient>
+
+    <linearGradient id="zigCenterButtress" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7C3AED" />
+      <stop offset="50%" stop-color="#4B0082" />
+      <stop offset="100%" stop-color="#2E0052" />
+    </linearGradient>
+
+    <!-- Ziggurat Rim Stroke Gradient -->
+    <linearGradient id="zigStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D8B4FE" />
+      <stop offset="45%" stop-color="#A06BFF" />
+      <stop offset="100%" stop-color="#6D28D9" />
+    </linearGradient>
+
+    <!-- Orbit Ring Gradients -->
+    <linearGradient id="orbitFrontGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="50%" stop-color="#3B82F6" />
+      <stop offset="85%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+
+    <linearGradient id="orbitBackGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="50%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+
+    <!-- Satellite Gradients -->
+    <radialGradient id="satGrad" cx="35%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#86EFAC" />
+      <stop offset="40%" stop-color="#22C55E" />
+      <stop offset="85%" stop-color="#15803D" />
+      <stop offset="100%" stop-color="#052E16" />
+    </radialGradient>
+
+    <radialGradient id="satGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#22C55E" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#22C55E" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- 1. BACKGROUND -->
+
+  <!-- 2. ORBIT RING: BACK ARC (Passes BEHIND the Top Tier) -->
+  <g>
+    <!-- Back Arc Outer Glow -->
+    <path
+      d="M 117.04 398.72 A 440 125 16 0 1 962.96 641.28"
+      fill="none"
+      stroke="#1D4ED8"
+      stroke-width="38"
+      stroke-opacity="0.3"
+      stroke-linecap="round"
+    />
+    <!-- Back Arc Main Body -->
+    <path
+      d="M 117.04 398.72 A 440 125 16 0 1 962.96 641.28"
+      fill="none"
+      stroke="url(#orbitBackGrad)"
+      stroke-width="24"
+      stroke-linecap="round"
+    />
+    <!-- Back Arc Core Highlight -->
+    <path
+      d="M 117.04 398.72 A 440 125 16 0 1 962.96 641.28"
+      fill="none"
+      stroke="#93C5FD"
+      stroke-width="6"
+      stroke-opacity="0.55"
+      stroke-linecap="round"
+    />
+  </g>
+
+  <!-- 3. MESOPOTAMIAN ZIGGURAT (Strictly 3 Stepped Sloped Tiers with AAA 3D Faceting) -->
+  <!-- Base Drop Shadow -->
+  <ellipse cx="540" cy="752" rx="355" ry="26" fill="#05000D" opacity="0.75" />
+
+  <!-- ================= TIER 1 (BOTTOM TIER) ================= -->
+  <g>
+    <!-- Main Trapezoid Base -->
+    <polygon points="240,605 840,605 875,735 205,735" fill="url(#zigMain)" />
+    <!-- Left Sunlit Facet -->
+    <polygon points="240,605 445,605 435,735 205,735" fill="url(#zigLeftFacet)" opacity="0.65" />
+    <!-- Right Shadowed Facet -->
+    <polygon points="635,605 840,605 875,735 645,735" fill="url(#zigRightFacet)" opacity="0.75" />
+    <!-- Recessed Architectural Niche Left & Right -->
+    <polygon points="315,632 395,632 385,735 298,735" fill="#1E0038" opacity="0.55" />
+    <polygon points="685,632 765,632 782,735 695,735" fill="#140026" opacity="0.65" />
+    <!-- Central Monumental Bastion -->
+    <polygon points="445,605 635,605 645,735 435,735" fill="url(#zigCenterButtress)" />
+    <!-- Under-Ledge Shadow from Tier 2 -->
+    <polygon points="240,605 840,605 846,626 234,626" fill="#090014" opacity="0.55" />
+    <!-- Tier 1 Outer Rim Stroke -->
+    <polygon
+      points="240,605 840,605 875,735 205,735"
+      fill="none"
+      stroke="url(#zigStroke)"
+      stroke-width="22"
+      stroke-linejoin="round"
+    />
+    <!-- Tier 1 Top Ledge Specular Highlight -->
+    <line x1="250" y1="605" x2="830" y2="605" stroke="#E9D5FF" stroke-width="5" stroke-linecap="round" opacity="0.8" />
+  </g>
+
+  <!-- ================= TIER 2 (MIDDLE TIER) ================= -->
+  <g>
+    <!-- Main Trapezoid -->
+    <polygon points="330,475 750,475 782,605 298,605" fill="url(#zigMain)" />
+    <!-- Left Sunlit Facet -->
+    <polygon points="330,475 465,475 455,605 298,605" fill="url(#zigLeftFacet)" opacity="0.7" />
+    <!-- Right Shadowed Facet -->
+    <polygon points="615,475 750,475 782,605 625,605" fill="url(#zigRightFacet)" opacity="0.75" />
+    <!-- Recessed Architectural Niche Left & Right -->
+    <polygon points="378,502 432,502 425,605 365,605" fill="#1E0038" opacity="0.55" />
+    <polygon points="648,502 702,502 715,605 655,605" fill="#140026" opacity="0.65" />
+    <!-- Central Monumental Bastion -->
+    <polygon points="465,475 615,475 625,605 455,605" fill="url(#zigCenterButtress)" />
+    <!-- Under-Ledge Shadow from Tier 3 -->
+    <polygon points="330,475 750,475 756,495 324,495" fill="#090014" opacity="0.55" />
+    <!-- Tier 2 Outer Rim Stroke -->
+    <polygon
+      points="330,475 750,475 782,605 298,605"
+      fill="none"
+      stroke="url(#zigStroke)"
+      stroke-width="22"
+      stroke-linejoin="round"
+    />
+    <!-- Tier 2 Top Ledge Specular Highlight -->
+    <line x1="340" y1="475" x2="740" y2="475" stroke="#E9D5FF" stroke-width="5" stroke-linecap="round" opacity="0.85" />
+  </g>
+
+  <!-- ================= TIER 3 (TOP TIER - SUMMIT) ================= -->
+  <g>
+    <!-- Main Trapezoid -->
+    <polygon points="420,335 660,335 690,475 390,475" fill="url(#zigMain)" />
+    <!-- Left Sunlit Facet -->
+    <polygon points="420,335 490,335 480,475 390,475" fill="url(#zigLeftFacet)" opacity="0.8" />
+    <!-- Right Shadowed Facet -->
+    <polygon points="590,335 660,335 690,475 600,475" fill="url(#zigRightFacet)" opacity="0.75" />
+    <!-- Central Summit Sanctuary Facet -->
+    <polygon points="490,335 590,335 600,475 480,475" fill="url(#zigCenterButtress)" />
+    <!-- Glowing Sanctuary Portal Slit -->
+    <polygon points="528,372 552,372 555,442 525,442" fill="#A06BFF" opacity="0.85" />
+    <polygon points="534,378 546,378 548,438 532,438" fill="#F3E8FF" opacity="0.9" />
+    <!-- Tier 3 Outer Rim Stroke -->
+    <polygon
+      points="420,335 660,335 690,475 390,475"
+      fill="none"
+      stroke="url(#zigStroke)"
+      stroke-width="22"
+      stroke-linejoin="round"
+    />
+    <!-- Crown Ledge Specular Highlight -->
+    <line x1="428" y1="335" x2="652" y2="335" stroke="#F3E8FF" stroke-width="6" stroke-linecap="round" />
+  </g>
+
+  <!-- 4. ORBIT RING: FRONT ARC (Passes IN FRONT OF the Lower Two Tiers) -->
+  <g>
+    <!-- Cast Shadow of Front Ring onto Lower Two Tiers -->
+    <path
+      d="M 962.96 641.28 A 440 125 16 0 1 117.04 398.72"
+      fill="none"
+      stroke="#090014"
+      stroke-width="44"
+      stroke-opacity="0.65"
+      stroke-linecap="round"
+      transform="translate(0, 10)"
+    />
+    <!-- Front Arc Outer Neon Glow -->
+    <path
+      d="M 962.96 641.28 A 440 125 16 0 1 117.04 398.72"
+      fill="none"
+      stroke="#3B82F6"
+      stroke-width="42"
+      stroke-opacity="0.28"
+      stroke-linecap="round"
+    />
+    <!-- Front Arc Main Body -->
+    <path
+      d="M 962.96 641.28 A 440 125 16 0 1 117.04 398.72"
+      fill="none"
+      stroke="url(#orbitFrontGrad)"
+      stroke-width="28"
+      stroke-linecap="round"
+    />
+    <!-- Front Arc Energy Core Highlight -->
+    <path
+      d="M 962.96 641.28 A 440 125 16 0 1 117.04 398.72"
+      fill="none"
+      stroke="#BFDBFE"
+      stroke-width="8"
+      stroke-opacity="0.85"
+      stroke-linecap="round"
+    />
+  </g>
+
+  <!-- 5. SATELLITE NODE (4 o'clock position on Front Arc) -->
+  <g transform="translate(725.4, 686.2)">
+    <!-- Satellite Outer Glow -->
+    <circle cx="0" cy="0" r="76" fill="url(#satGlow)" />
+    <!-- Dark Separation Rim for Avatar Legibility -->
+    <circle cx="0" cy="0" r="48" fill="#0B001A" />
+    <!-- Main Emerald Satellite Sphere -->
+    <circle cx="0" cy="0" r="41" fill="url(#satGrad)" stroke="#4ADE80" stroke-width="4" />
+    <!-- Specular Glint -->
+    <ellipse cx="-12" cy="-13" rx="12" ry="7" transform="rotate(-30 -12 -13)" fill="#DCFCE7" opacity="0.85" />
+  </g>
+</svg>
