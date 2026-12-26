@@ -1,0 +1,256 @@
+"""Arabic helpers for Manim Community >= 0.21:  from arabic_text import ar, write_rtl
+
+Root fix helium14-R (2026-12-27), measured at font_size 72 (1 em = 1 unit):
+MarkupText/Pango is faithful; the gaps are Noto Kufi Arabic's own design —
+hamza of إ 0.076 em below the alif foot, أ 0.064 above, ؤ 0.058, final ئ
+0.080, madda of آ 0.062; optional vocalisation sits another 0.04-0.09 em
+clear (GPOS), reading as a stray floating mark at hero sizes; dots of
+ب/ي/ج/ش sit 0.106-0.107 em out vs 0.001-0.086 for every other dotted
+letter. So ar() fixes all three classes for every string it builds:
+  1. optional diacritics stripped (hamza letters أ إ ؤ ئ آ never stripped;
+     keep_diacritics=True only for quoted vocalised text, own audit);
+  2. detached hamza/madda subpaths nest to 0.025 em clearance;
+  3. dot clusters with anomalous gap (> 0.09 em) nest to 0.045 em —
+     natural dots and counters/inner kaf hamza are never touched.
+"""
+import re
+import unicodedata
+from xml.sax.saxutils import escape
+
+from manim import BOLD, WHITE, Animation, ImageMobject, MarkupText, VMobject
+
+AR_FONT = "Noto Kufi Arabic"
+_LATIN = re.compile(r"[A-Za-z0-9]")
+_DIACRITICS = re.compile("[ً-ْٰۖ-ۜ۟-۪ۤۧۨ-ۭ]")
+_HAMZA_GAP_EM, _DOT_GAP_EM, _DOT_ANOMALY_EM = 0.025, 0.045, 0.09
+
+def _subpath_boxes(glyph):
+    return [(s[:, 0].min(), s[:, 0].max(), s[:, 1].min(), s[:, 1].max())
+            for s in glyph.get_subpaths()]
+
+def _nest_marks(mob, size):
+    """Nest hamza/madda + anomalous dots toward the letter body. Records
+    moves on mob._nested {(glyph, sub): (dx, dy)} so legacy
+    shift_glyph_subpath patches apply only the remainder."""
+    em, nested = size / 72.0, {}
+    for gi, glyph in enumerate(mob.submobjects):
+        boxes = _subpath_boxes(glyph)
+        if len(boxes) < 2:
+            continue
+        areas = [(b[1] - b[0]) * (b[3] - b[2]) for b in boxes]
+        body = boxes[max(range(len(boxes)), key=lambda i: areas[i])]
+        moves, dots = {}, {"above": [], "below": []}
+        for si, b in enumerate(boxes):
+            if b is body:
+                continue
+            w, h = (b[1] - b[0]) / em, (b[3] - b[2]) / em
+            if b[2] >= body[3]:
+                side, gap = "above", (b[2] - body[3]) / em
+            elif b[3] <= body[2]:
+                side, gap = "below", (body[2] - b[3]) / em
+            else:
+                continue  # counter or inner kaf hamza: inside the body
+            if 0.19 <= w <= 0.36 and 0.12 <= h <= 0.26:  # hamza / madda
+                if gap > _HAMZA_GAP_EM:
+                    moves[si] = (gap - _HAMZA_GAP_EM) * em
+                    if side == "above":
+                        moves[si] = -moves[si]
+            elif w <= 0.15 and h <= 0.16:
+                dots[side].append((si, gap))
+        for side, cluster in dots.items():
+            if cluster and min(g for _, g in cluster) > _DOT_ANOMALY_EM:
+                # one dy for the whole cluster: 3-dot letters keep spacing
+                dy = (min(g for _, g in cluster) - _DOT_GAP_EM) * em
+                for si, _ in cluster:
+                    moves[si] = -dy if side == "above" else dy
+        if not moves:
+            continue
+        pts, start = glyph.points.copy(), 0
+        for si, sub in enumerate(glyph.get_subpaths()):
+            if si in moves:
+                pts[start:start + len(sub), 1] += moves[si]
+                nested[(gi, si)] = (0.0, moves[si])
+            start += len(sub)
+        glyph.set_points(pts)
+    mob._nested = nested
+    return mob
+
+def _legacy_glyph_map(original, stripped, size, color, kw):
+    """Glyph indices of the diacritic-bearing render -> stripped render,
+    so legacy patches that counted glyphs with shadda/tanween present
+    still hit the same letter (marks are zero-advance: match by size)."""
+    ref = MarkupText(escape(original), font=AR_FONT, weight=BOLD,
+                     font_size=size, color=color, **kw)
+
+    def key(glyph):
+        boxes = _subpath_boxes(glyph)
+        return (len(boxes), max(b[1] for b in boxes) - min(b[0] for b in boxes),
+                max(b[3] for b in boxes) - min(b[2] for b in boxes))
+
+    ref_keys, mapping, cursor = [key(g) for g in ref.submobjects], {}, 0
+    for gi, glyph in enumerate(stripped.submobjects):
+        want = key(glyph)
+        while cursor < len(ref_keys):
+            ref_key = ref_keys[cursor]
+            cursor += 1
+            if ref_key[0] == want[0] and all(
+                    abs(a - b) < 1e-3 for a, b in zip(ref_key[1:], want[1:])):
+                mapping[cursor - 1] = gi
+                break
+    return mapping
+
+def ar(text, size=36, color=WHITE, allow_latin=False, keep_diacritics=False, **kw):
+    """Arabic label, bold Noto Kufi Arabic, via MarkupText: Text() renders
+    EMPTY on lam+alef (لا، الله). Latin/digits need a separate mobject
+    (allow_latin=True only for short inline terms; BiDi can reorder).
+    Diacritics stripped + hamza/dots nested automatically (see header)."""
+    text = unicodedata.normalize("NFC", text)
+    text = text.replace("...", "…").replace("?", "؟").replace("%", "٪")
+    if not allow_latin and _LATIN.search(text):
+        raise ValueError(f"Latin letters/digits in Arabic text {text!r}: use a separate mobject")
+    shown = text if keep_diacritics else _DIACRITICS.sub("", text)
+    mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=size, color=color, **kw)
+    if len(mob) == 0 or mob.width == 0:
+        raise ValueError(f"Arabic text rendered empty: {text!r}")
+    if shown != text:
+        mob._legacy_glyph_map = _legacy_glyph_map(text, mob, size, color, kw)
+    _nest_marks(mob, size)
+    mob.source_text = text
+    return mob
+
+def _lines(mob):
+    """Glyphs grouped by line, top to bottom, each line left-to-right."""
+    subs = list(mob.submobjects)
+    if not subs:
+        return []
+    tol = max(max((s.height for s in subs if s.height > 0), default=0.1) * 0.5, 0.05)
+    lines = []
+    for s in subs:
+        y = s.get_center()[1]
+        for line in lines:
+            if abs(line[0] - y) <= tol:
+                line[1].append(s)
+                break
+        else:
+            lines.append([y, [s]])
+    lines.sort(key=lambda ly: -ly[0])
+    return [line[1] for line in lines]
+
+class WriteRTL(Animation):
+    """Gradual RTL reveal at FULL brightness (Mustafa 2026-12-19: no
+    black/dim phase — Manim Write's border-then-grey-fill is banned).
+    Each glyph pops in at final opacity; right-to-left, lines top-down."""
+
+    def __init__(self, mob, **kw):
+        self._src = mob
+        lines = _lines(mob)
+        self._ordered = ([g for line in lines for g in reversed(line)]
+                         if lines else list(reversed(mob.submobjects)))
+        self._orig = [(g.get_fill_opacity(), g.get_stroke_opacity()) for g in self._ordered]
+        super().__init__(mob, **kw)
+
+    def _set_visible(self, count):
+        for i, glyph in enumerate(self._ordered):
+            fill, stroke = self._orig[i] if i < count else (0, 0)
+            glyph.set_fill(opacity=fill).set_stroke(opacity=stroke)
+
+    def begin(self):
+        super().begin()
+        self._set_visible(0)
+
+    def interpolate_mobject(self, alpha):
+        n = len(self._ordered)
+        self._set_visible(n if alpha >= 1 else min(n, int(alpha * n) + 1))
+
+    def finish(self):
+        self._set_visible(len(self._ordered))
+        super().finish()
+
+    def clean_up_from_scene(self, scene):
+        self._set_visible(len(self._ordered))
+        super().clean_up_from_scene(scene)
+        if self._src not in scene.mobjects:
+            scene.add(self._src)
+
+def write_rtl(mob, **kw):
+    return WriteRTL(mob, **kw)
+
+class PopIn(Animation):
+    """Appear at full opacity (never FadeIn for words): absent before its
+    cue — also inside LaggedStart — then present at final brightness,
+    optionally rising/scaling into place. Mustafa 2026-12-19/26."""
+
+    def __init__(self, mob, shift=None, scale=None, **kw):
+        self._shift, self._scale, self._prev, self._shown = shift, scale, 0.0, False
+        self._leaves = [m for m in mob.get_family() if not m.submobjects]
+        self._orig = [("img", leaf.stroke_opacity) if isinstance(leaf, ImageMobject)
+                      else ("vm", leaf.get_fill_opacity(), leaf.get_stroke_opacity())
+                      if isinstance(leaf, VMobject) else ("other",)
+                      for leaf in self._leaves]
+        super().__init__(mob, **kw)
+
+    def _set_shown(self, shown):
+        self._shown = shown
+        for leaf, orig in zip(self._leaves, self._orig):
+            if orig[0] == "img":
+                leaf.set_opacity(orig[1] if shown else 0)
+            elif orig[0] == "vm":
+                leaf.set_fill(opacity=orig[1] if shown else 0)
+                leaf.set_stroke(opacity=orig[2] if shown else 0)
+
+    def begin(self):
+        super().begin()
+        self._set_shown(False)
+        if self._shift is not None:
+            self.mobject.shift(-self._shift)
+        if self._scale is not None:
+            self.mobject.scale(self._scale)
+
+    def interpolate_mobject(self, alpha):
+        if alpha > 0 and not self._shown:
+            self._set_shown(True)
+        delta = alpha - self._prev
+        if self._shift is not None and delta:
+            self.mobject.shift(self._shift * delta)
+        if self._scale is not None and delta:
+            before = self._scale + (1 - self._scale) * self._prev
+            after = self._scale + (1 - self._scale) * alpha
+            self.mobject.scale(after / before)
+        self._prev = alpha
+
+    def finish(self):
+        self.interpolate_mobject(1.0)
+        if not self._shown:
+            self._set_shown(True)
+        super().finish()
+
+    def clean_up_from_scene(self, scene):
+        if not self._shown:
+            self._set_shown(True)
+        super().clean_up_from_scene(scene)
+        if self.mobject not in scene.mobjects:
+            scene.add(self.mobject)
+
+def pop_in(mob, shift=None, scale=None, **kw):
+    return PopIn(mob, shift=shift, scale=scale, **kw)
+
+def shift_glyph_subpath(mob, glyph_index, sub_index, dx, dy):
+    """Legacy per-shot patch, compatibility only (ar() nests hamzas and
+    strips diacritics itself; new shots must not call this for them —
+    it remains for the kaf inner hamza). dx/dy are absolute offsets from
+    the font position: what ar() already nested is subtracted and the
+    index translated through the stripping map, so old patches land
+    exactly where they always did. glyph_index counts visual L-to-R."""
+    layers = [mob] if hasattr(mob, "source_text") else [
+        s for s in mob.submobjects if hasattr(s, "source_text")]
+    if not layers:
+        raise ValueError("shift_glyph_subpath: no text layer found")
+    for layer in layers:
+        index = getattr(layer, "_legacy_glyph_map", {}).get(glyph_index, glyph_index)
+        done_dx, done_dy = getattr(layer, "_nested", {}).get((index, sub_index), (0.0, 0.0))
+        glyph, subs = layer.submobjects[index], layer.submobjects[index].get_subpaths()
+        pts, start = glyph.points.copy(), sum(len(s) for s in subs[:sub_index])
+        pts[start:start + len(subs[sub_index]), 0] += dx - done_dx
+        pts[start:start + len(subs[sub_index]), 1] += dy - done_dy
+        glyph.set_points(pts)
+    return mob
