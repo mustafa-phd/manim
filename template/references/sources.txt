@@ -1,0 +1,204 @@
+SOURCES: manim and shuhra skills (Manim phase)
+Accessed 2026-11-24 .. 2026-11-27. Every item was opened or returned by a search in this work session unless marked 'not re-fetched'.
+
+== YouTube Help (official platform statements) ==
+- https://support.google.com/youtube/answer/1722171
+  YouTube upload encoding settings: MP4 container without edit lists, moov atom at the front, H.264 High profile, 2
+  consecutive B-frames, closed GOP of half the frame rate, CABAC, AAC-LC 48 kHz, bitrate table (4K 60 SDR 53-68 Mbps),
+  BT.709
+- https://support.google.com/youtube/answer/15569972
+  Automatic dubbing: language pairs (Arabic source -> English only, Expressive Speech), exclusions
+- https://support.google.com/youtube/answer/14328491
+  Disclosing use of altered or synthetic content (realistic AI voice/likeness, synthetic music), labels, privacy removal
+  requests
+- https://support.google.com/youtube/answer/1311392
+  Channel monetization policies: Generic or Repetitive Content, Unsatisfying or Off-putting Content, AI personas on
+  sensitive topics
+- https://support.google.com/youtube/answer/72851
+  YouTube Partner Program overview and eligibility thresholds (1,000 subs + 4,000 watch hours or 10M Shorts views),
+  requirements
+- https://support.google.com/youtube/answer/7101720
+  YouTube Partner Program availability by country (Iraq listed)
+- https://support.google.com/youtube/answer/13429240
+  Expanded YouTube Partner Program overview (early tier 500 subs + 3 uploads + 3,000 hours or 3M Shorts views)
+- https://support.google.com/youtube/answer/16391400
+  A/B test titles and thumbnails (Test & Compare) in YouTube Studio
+- https://support.google.com/youtube/answer/13861714
+  Test & compare thumbnails help page
+
+== Google documents ==
+- https://services.google.com/fh/files/misc/universalsafezones-youtube.pdf
+  Google universal safe zones for YouTube vertical video ads (figures are images in the PDF; pixel values taken from a
+  third-party summary)
+
+== News coverage of platform policy changes ==
+- https://techcrunch.com/2026/07/20/youtube-clarifies-policies-around-ai-slop-and-upsetting-videos/
+  July 2026 YouTube monetization policy clarification on AI slop / generic content
+- https://www.tubefilter.com/2026-07-13/youtube-inauthentic-content-monetization-policy-update/
+  July 2026 YouTube inauthentic content monetization policy update
+
+== LaTeX / TinyTeX for Manim ==
+- https://community.chocolatey.org/packages/manim-latex
+  TinyTeX package list used by the manim-latex distribution (tlmgr install ...)
+- https://github.com/ManimCommunity/manim/pull/490/files
+  Manim pull request referencing the minimal TeX package list
+
+== Material supplied by the user ==
+- shuhra_2.md (user upload)
+  Original Shuhra skill text; cites Ipsos Sept 2025 Iraq survey, DataReportal Digital 2026 Iraq, Socialinsider 2026
+  (111K videos), etc. (not re-fetched by me)
+
+== URLs supplied by the user ==
+- https://google-api-content-warehouse.hexdocs.pm/0.2.0/api-reference.html
+  Elixir API reference of the Google Content Warehouse (the leaked ranking-related protos); supplied by the user for SEO
+
+== Speech alignment (timing ledger) ==
+- https://github.com/m-bain/whisperx
+  WhisperX README: word-level timestamps via wav2vec2 forced alignment; limitation: words without dictionary characters
+  (numbers) get no timing; language-specific wav2vec2 model needed; CPU int8 option
+- https://github.com/m-bain/whisperX/blob/main/whisperx/alignment.py
+  DEFAULT_ALIGN_MODELS_HF maps ar -> jonatasgrosman/wav2vec2-large-xlsr-53-arabic
+- https://arxiv.org/html/2303.00747v2
+  WhisperX paper (Bain et al., 2023): Whisper utterance timestamps are inaccurate; VAD + forced phoneme alignment gives
+  word timestamps
+- https://www.github.com/MahmoudAshraf97/ctc-forced-aligner
+  ctc-forced-aligner README: align known text to audio, 1130 languages, CLI with --alignment_model
+  jonatasgrosman/wav2vec2-large-xlsr-53-arabic for Arabic; default MMS model is CC-BY-NC
+- https://huggingface.co/MahmoudAshraf/mms-300m-1130-forced-aligner
+  Default MMS forced-aligner checkpoint: license cc-by-nc-4.0 (non-commercial), includes Arabic
+- https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-arabic
+  Arabic wav2vec2 CTC model, license Apache-2.0, 16 kHz input, Common Voice test WER 39.59 / CER 18.18
+- https://mfa-models.readthedocs.io/en/latest/corpus/Urdu/index.html
+  Montreal Forced Aligner model index (lists Arabic corpora: Common Voice Arabic, GlobalPhone Arabic, MediaSpeech
+  Arabic)
+- https://arxiv.org/pdf/2606.18466
+  Montreal Forced Aligner and the state of speech-to-text alignment in 2026 (McAuliffe et al.)
+
+== Loudness standards ==
+- https://tech.ebu.ch/publications/r128
+  EBU R 128 v5.0 (Nov 2023): programme loudness -23 LUFS, max true peak -1 dBTP, LRA descriptor
+- https://tech.ebu.ch/docs/r/r128s1.pdf
+  EBU R 128 s1: short-form content (adverts, promos): -23 LUFS, max short-term -18 LUFS, TP -1 dBTP
+- https://www.itu.int/dms_pub/itu-r/opb/rep/R-REP-BS.2434-2018-PDF-E.pdf
+  ITU-R BS.2434: A/85 -24 LKFS +-2, max TP -2 dBTP; R128 -23 LUFS +-0.5; short-form content up to -16 +-1 LUFS, TP -1 dB
+
+== Safe-area standards ==
+- https://tech.ebu.ch/docs/r/r095.pdf
+  EBU R 95 (v1.1, 2017): safe areas for 16:9 television production (action 3.5% / graphics 5% margins)
+- https://www.nab.org/xert/scitech/pdfs/tv031510.pdf
+  NAB/SMPTE: SMPTE ST 2046-1 safe action 93% and safe title 90% of 16:9; RP 218 legacy 90/80 only for CEA-708 captions
+- https://backlothelp.netflix.com/hc/en-us/articles/4406208331923-Title-Safe-and-Safe-Action-Best-Practices
+  Netflix recommends SMPTE: Title Safe 90%, Safe Action 93% of the 16x9 full frame
+- https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.1848-1-201510-I!!PDF-E.pdf
+  ITU-R BT.1848-1: safe areas of wide-screen 16:9 digital productions (action safe margin 3.5%)
+
+== Accessibility standards (WCAG) ==
+- https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
+  WCAG 2.2 SC 2.3.1 Three Flashes or Below Threshold (Level A)
+- https://www.w3.org/WAI/WCAG20/Understanding/three-flashes-or-below-threshold
+  General flash = pair of opposing luminance changes >=10% of max with darker image <0.80; area 341x256 px at 1024x768
+  (10 degree field); ITU-R BT.1702 industry definition
+- https://www.w3.org/WAI/WCAG21/Understanding/three-flashes.html
+  WCAG SC 2.3.2 (AAA): no more than three flashes per second regardless of size
+- https://developer.mozilla.org/en-US/docs/Web/Accessibility/Guides/Seizure_disorders
+  MDN: flashing thresholds and photosensitive seizure guidance (0.006 steradians, ~25% of a 10 degree field)
+- https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html
+  WCAG 2.2 SC 1.4.3 Contrast (Minimum): 4.5:1 text, 3:1 large text (18 pt, or 14 pt bold); no rounding of computed
+  ratios
+- https://ictbaseline.access-board.gov/web-baselines/08Contrast/
+  US Access Board ICT baseline: large text = 18 pt (24 px) or 14 pt bold (18.5 px)
+
+== Caption / timed-text standards ==
+- https://partnerhelp.netflixstudios.com/hc/en-us/articles/215517947-Arabic-Timed-Text-Style-Guide
+  Netflix Arabic Timed Text Style Guide (rev. 2025-12-19): MSA, 42 chars/line, max 2 lines, adult reading speed up to 20
+  cps (SDH 23), no italics, bottom-heavy pyramid, number/punctuation rules, dialect SDH uses MSA spelling
+- https://backlothelp.netflix.com/hc/en-us/articles/215274938
+  Netflix FAQ: max characters per line; Arabic automated QC limit 50, recommended 42
+- https://backlothelp.netflix.com/hc/en-us/articles/215758617
+  Netflix Timed Text Style Guide: General Requirements (subtitle duration min 5/6 s, max 7 s, 2 lines max)
+
+== Design systems, motion and colour ==
+- https://carbondesignsystem.com/elements/motion/overview
+  IBM Carbon motion: productive vs expressive motion, linear movement looks unnatural, duration scales with distance;
+  token table
+- https://preview.carbondesignsystem.com/building-blocks/foundations/motion
+  IBM Carbon motion (updated Jul 1, 2026): easing curves standard (0.2,0,0.38,0.9) productive, (0.4,0.14,0.3,1)
+  expressive; exit (0.2,0,1,0.9); duration tokens fast-01 70 ms ... slow-02 700 ms
+- https://grok.openbmc.org/xref/openbmc/webui-vue/docs/guide/guidelines/motion.md?r=06d53863
+  Carbon easing tokens incl. entrance (0,0,0.38,0.9) productive, (0,0,0.3,1) expressive; duration tokens (mirror of
+  Carbon docs)
+- https://docs.rs/frust-material/0.6.2/src/frust_material/tokens/motion.rs.html
+  Material 3 motion tokens as implemented: 16 durations (short1 50 ms ... extraLong4 1000 ms) and easing curves
+  (standard/emphasized cubic-bezier(0.2,0,0,1), emphasized-decelerate (0.05,0.7,0.1,1), emphasized-accelerate
+  (0.3,0,0.8,0.15))
+- https://github.com/Ankh-Studio/tokens
+  Open-source CSS token table mirroring Material 3 easing and duration tokens
+- https://jfly.uni-koeln.de/color/
+  Okabe and Ito: colour-blind-safe palette (origin of the 8-colour set used in theme.C.DATA)
+- https://www.nature.com/articles/nmeth.1618
+  Wong (2011) Points of view: Color blindness, Nature Methods 8, 441: the palette as published
+- https://gist.github.com/wwarriner/2efe92ae391a7b667b4aee067c12b446
+  Hex table of the Okabe-Ito / Wong palette (E69F00, 56B4E9, 009E73, F0E442, 0072B2, D55E00, CC79A7)
+
+== Delivery / mezzanine formats ==
+- https://loc.gov/preservation/digital/formats/fdd/fdd000535.shtml
+  Library of Congress IMF format description: BBC iPlayer IMPs use Apple ProRes 422 HQ (RDD 59-1:2022); Netflix/Warner
+  use JPEG2000 IMF
+- https://www.loc.gov/preservation/digital/formats/fdd/fdd000403.shtml
+  Library of Congress: Apple ProRes 422 HQ; Netflix accepted ProRes 422 HQ for licensed content since July 2019
+- https://support.apple.com/en-ca/102207
+  About Apple ProRes: 422 HQ visually lossless 10-bit 4:2:2, ~220 Mbps at 1080p29.97
+- https://support.google.com/youtube/answer/1679498
+  YouTube asset delivery specification: ProRes 422 HQ in QuickTime, 10-bit, BT.709, PCM audio, edit lists not allowed
+- https://streamingmedia.com/Articles/Post/Blog/How-to-Choose-the-Right-Format-for-OTT-Video-Library-Management-150165.aspx
+  Industry article: ProRes 422 HQ as de facto distribution master
+
+== FFmpeg documentation ==
+- https://www.ffmpeg.org/ffmpeg-filters.html
+  FFmpeg filters: loudnorm, ebur128, blackdetect, freezedetect, silencedetect, sidechaincompress, adelay, amix
+- https://fftrac-bg.ffmpeg.org/wiki/FilteringGuide
+  FFmpeg wiki filtering guide: loudnorm usage, freezedetect/ebur128 metadata keys
+- https://pypi.org/project/clipwright-loudness/
+  Example of the two-pass linear loudnorm method (measure with print_format=json, apply measured_* with linear=true)
+
+== Learning science for explainer video ==
+- https://www.unh.edu/teaching-learning-resource-hub/sites/default/files/media/2023-06/itow-research-based-principles-for-designing-multimedia-instruction-mayer.pdf
+  Mayer, Research-Based Principles for Designing Multimedia Instruction: coherence, signaling, redundancy,
+  spatial/temporal contiguity with effect sizes
+- https://medicine.nus.edu.sg/medixperience/scholarly-article/mayers-12-principles-of-multimedia-instruction/
+  Summary of Mayer's principles incl. segmenting, modality, personalization, voice
+- https://ugc.futurelearn.com/uploads/files/7d/d6/7dd6188d-c343-4311-b064-ac98d2c95abc/Multimedia_Principles._R._E._Mayer__2020.pdf
+  Mayer (2020) Multimedia Learning 3rd ed. principle list (15 principles, redundancy caveat for fast-paced lessons)
+
+== Manim documentation and release notes ==
+- https://docs.manim.community/en/stable/changelog/0.21.0-changelog.html
+  Manim CE 0.21.0 (Aug 10, 2026): Typst/MathTypst mobjects without TeX (pip install "manim[typst]"), Cairo renderer 2.2x
+  faster, parallel partial-movie encoding (--max-inflight-encoders / --encoder-queue-size), clear error when glyphs do
+  not match characters, Text whitespace-stripped indexing documented
+- https://github.com/ManimCommunity/manim/discussions/5057
+  Manim v0.22.0 release notes: unified output selection, configurable video encoding (--video-codec, --encoder-option),
+  manim cache clear, Manager, ManimPango small-font kerning fix
+- https://github.com/ManimCommunity/manim/releases/tag/v0.30.0a1
+  Manim v0.30.0a1 pre-release: timeline capture + JSON export, saved sections embedded as MP4 chapters, PyAV sound mixer
+  (preview only, not used)
+- https://docs.manim.community/en/stable/guides/add_voiceovers.html
+  Official Manim guide: Adding Voiceovers to Videos (manim-voiceover)
+
+== Local software inspected or run in the sandbox ==
+- Manim CE 0.21.0 installed package source (text_mobject.py, scene.py, cairo_renderer.py, numbers.py)
+  Glyph generation, Scene.time, frame rounding, DecimalNumber mob_class behaviour (read in the sandbox)
+- Noto Kufi Arabic (Ubuntu package fonts-noto-core 2023 builds)
+  Font used for all Arabic tests
+
+== Experiments run in the sandbox (reproducible with the bundled scripts) ==
+- Text() vs MarkupText for Arabic: 180 word x font-size combinations; Text() blank in 91, MarkupText in 0 (results/reports/text_blank_matrix.txt).
+- Frame rounding of play()/wait(): 0.51 s animation = 31 frames, static wait = 30 frames, wait with updater = 31 frames at 60 fps; 10 x wait(0.01) = 0.167 s.
+- Manim -n FIRST,LAST re-render works alone; with --save_sections it crashed (InvalidDataError) in 0.21.0.
+- Colour: untagged BT.601-coded output decoded as BT.709 shifts up to 17 levels; after finalize.py 3 levels (results/reports/colour_test.txt).
+- A/V sync: AAC encoder delay +21.2 ms without compensation; 0.6 ms worst after compensation, 14 cues at 60 fps (results/reports/sync_proof_report.txt).
+- Vertical frames: pixel-only change gives a letterboxed 16:9 band; frame_width = 4.5 fixes it (results/04_vertical_frame_setup_wrong_vs_right.png).
+- Typst: MathTypst formulas without TeX; Typst renders the Arabic strings where Text() is blank.
+- Parallel chapters (t0 offsets): 3 chapters rendered in parallel, joined within 1 frame of the audio.
+- Sentence alignment on simulated recogniser errors (results/reports/alignment_stress_test.txt); caption rules validated at 3 line widths.
+- Layout lint on a scene with six deliberate defects: all six found (results/09_layout_lint_report.txt); QC detectors on synthetic strobe/black/freeze videos.
+- Template end to end: placeholder Arabic voice (espeak-ng) -> ledger -> 1080p30 render -> finalize -> QC PASS; vertical Short sample QC PASS.

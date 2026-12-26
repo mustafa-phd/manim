@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Mix narration + timeline sounds (+ music bed), normalise loudness, encode, verify. ffmpeg + ffprobe only.
+
+  python finalize.py --video Scene_silent.mp4 --voice narration.wav --out Name_v3.mp4 \
+      [--timeline Scene.timeline.json] [--standard youtube|ebu|atsc|short] \
+      [--music bed.wav --music-db -26] [--codec h264|prores] [--crf 14] [--preset slow]
+
+Pipeline: mix (voice + timeline sounds at their times, music ducked under the voice) -> loudnorm pass 1
+(measure) -> pass 2 (linear gain to the standard's LUFS / true peak) -> encode -> verify codec, pixel
+format, colour tags, duration, loudness. Exit code 1 if any verification fails. Always writes a NEW file:
+refuses to overwrite --out.
+
+--codec h264    (default) MP4, High profile, 4:2:0 8-bit, 2 B-frames, closed GOP of fps/2, CABAC, AAC-LC 48 kHz
+                384 kbps stereo, fast start, no edit list. Starts at --crf 14; for 4K60 flat graphics CRF 16-18
+                is usually enough (the frame audit decides). Delivered in chat as a compressed preview;
+                the master goes by the project's upload path, not as a chat attachment.
+--codec prores  QuickTime .mov, ProRes 422 HQ 10-bit 4:2:2, PCM 24-bit 48 kHz: archive / institutional master.
+
+Loudness standards (--standard): youtube -14 LUFS / -1 dBTP (web playback) | ebu -23 / -1 (EBU R 128)
+| atsc -24 / -2 (ATSC A/85) | short -16 / -1 (ITU-R BS.2434 short-form). loudnorm resamples to 192 kHz
+internally (forced back to 48 kHz here) and misbehaves on clips shorter than ~3 s.
+
+AAC priming: the native AAC encoder prepends 1024 samples (21.3 ms) and an MP4 without edit list does not skip them, so audio
+would play 21 ms late (measured: +21.2 ms at 60 fps = 1.3 frames). The first 1024 samples of the final mix are trimmed before
+the AAC encode to cancel it (measured result: <= 1 ms). This assumes the native aac encoder (not libfdk_aac) and the mix needs
+>= 21 ms of leading silence (ideally >= 25 ms); a warning says otherwise. Speech starting before 21.3 ms is clipped.
+
+Colour: Manim's ffmpeg pipe codes RGB->YUV with the BT.601 matrix and writes no colour tags, while
+players read untagged HD as BT.709 (measured shift up to 17 levels per channel). Untagged or BT.601 input
+is converted to BT.709 here and tagged BT.709; BT.709-tagged input is only re-tagged. Tagging uses the
+h264_metadata bitstream filter (FFmpeg 6+ compatible); scale's out_primaries/out_transfer need FFmpeg 8+.
+"""
+import argparse
+import array
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from fractions import Fraction
+from pathlib import Path
+
+STANDARDS = {"youtube": (-14.0, -1.0, 1.0), "ebu": (-23.0, -1.0, 0.5), "atsc": (-24.0, -2.0, 2.0), "short": (-16.0, -1.0, 1.0)}
+
+
+def run(cmd):
+    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+    if p.returncode:
+        sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{p.stderr[-1800:]}")
+    return p
+
+
+def probe(path, stream, fields):
+    out = run(["ffprobe", "-v", "error", "-select_streams", stream, "-show_entries",
+               f"stream={fields}", "-of", "json", path]).stdout
+    return json.loads(out)["streams"][0]
+
+
+def duration(path):
+    return float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]).stdout)
+
+
+def measure(path):
+    """Integrated loudness (LUFS) and true peak (dBTP) of an audio or video file."""
+    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0",
+               "-af", "ebur128=peak=true", "-f", "null", "-"]).stderr
+    tail = err[err.rfind("Summary:"):]
+    return (float(re.search(r"I:\s+(-?[\d.]+) LUFS", tail).group(1)),
+            float(re.search(r"Peak:\s+(-?[\d.]+) dBFS", tail).group(1)))
+
+
+def lead_peak(wav, samples=1024):
+    """Peak (linear, 0-1) of the first `samples` samples of the mix: must be near silent before trimming."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(wav), "-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
+                         capture_output=True).stdout[: samples * 4]
+    a = array.array("f")
+    a.frombytes(raw[: len(raw) // 4 * 4])
+    return max((abs(x) for x in a), default=0.0)
+
+
+def mix(voice, sounds, music, music_db, dur, wav):
+    """voice at t=0 plus each timeline sound at its time; music bed ducked under the voice; padded/trimmed to dur."""
+    cmd, graph, labels = ["ffmpeg", "-y", "-i", voice], [], []
+    if music:
+        graph.append("[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit=2[v][vkey]")
+    else:
+        graph.append("[0:a]aresample=48000,aformat=channel_layouts=stereo[v]")
+    labels.append("[v]")
+    k = 1
+    for s in sounds:
+        cmd += ["-i", s["file"]]
+        graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,"
+                     f"adelay={int(round(s['t'] * 1000))}:all=1,volume={s.get('gain_db', 0)}dB[s{k}]")
+        labels.append(f"[s{k}]")
+        k += 1
+    if music:
+        cmd += ["-stream_loop", "-1", "-i", music]
+        graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,volume={music_db}dB,atrim=0:{dur}[bed]")
+        # sidechain: the voice pushes the bed down while speech is present
+        graph.append("[bed][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]")
+        labels.append("[duck]")
+    graph.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
+                 f"apad=whole_dur={dur},atrim=0:{dur}[m]")
+    run(cmd + ["-filter_complex", ";".join(graph), "-map", "[m]", "-ar", 48000, wav])
+
+
+def normalise(src, dst, lufs, tp, lra=11):
+    base = f"loudnorm=I={lufs}:TP={tp}:LRA={lra}"
+    err = run(["ffmpeg", "-hide_banner", "-i", src, "-af", base + ":print_format=json", "-f", "null", "-"]).stderr
+    m = json.loads(err[err.rfind("{"):err.rfind("}") + 1])
+    second = (f"{base}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+              f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
+    run(["ffmpeg", "-y", "-i", src, "-af", second, "-ar", 48000, dst])  # loudnorm resamples to 192 kHz: force 48 kHz
+
+
+def color_filter(video, pix_fmt):
+    # FFmpeg 6+ compatible: scale converts the matrix only. The VUI colour tags
+    # (primaries/transfer) are set by the h264_metadata bitstream filter in encode(),
+    # because scale's out_primaries/out_transfer options need FFmpeg 8+ and the
+    # -color_primaries/-color_trc output flags alone do not survive the filtergraph.
+    matrix = probe(video, "v:0", "color_space").get("color_space", "unknown")
+    if matrix == "bt709":
+        return f"format={pix_fmt}"
+    return ("scale=in_color_matrix=bt601:in_range=tv,format=gbrp,"
+            f"scale=out_color_matrix=bt709:out_range=tv,format={pix_fmt}")
+
+
+def encode(video, audio, out, codec, crf, preset, vdur):
+    fps = Fraction(probe(video, "v:0", "r_frame_rate")["r_frame_rate"])
+    tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
+    vf = color_filter(video, "yuv420p" if codec == "h264" else "yuv422p10le")
+    if codec == "h264":
+        pix = "yuv420p"
+        v = ["-c:v", "libx264", "-preset", preset, "-crf", crf, "-profile:v", "high", "-bf", 2,
+             "-g", round(fps / 2), "-flags", "+cgop", "-coder", "cabac",
+             "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0"]
+        a = ["-af", f"atrim=start_sample=1024,asetpts=PTS-STARTPTS,apad=whole_dur={vdur}", "-c:a", "aac", "-b:a", "384k"]
+        mov = ["-movflags", "+faststart+negative_cts_offsets", "-use_editlist", 0]
+    else:  # prores 422 HQ master: h264_metadata does not apply; tag via setparams in the filtergraph
+        pix = "yuv422p10le"
+        vf += ",setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+        v = ["-c:v", "prores_ks", "-profile:v", 3, "-vendor", "apl0"]
+        a = ["-c:a", "pcm_s24le"]
+        mov = ["-use_editlist", 0]
+    run(["ffmpeg", "-y", "-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0",
+         "-vf", vf, *v, "-pix_fmt", pix, *tags, *a, "-ar", 48000, *mov, out])
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--video", required=True, help="silent Manim render")
+    a.add_argument("--voice", required=True, help="narration audio")
+    a.add_argument("--timeline", help="*.timeline.json written by SyncedScene (sounds[])")
+    a.add_argument("--out", required=True)
+    a.add_argument("--codec", choices=["h264", "prores"], default="h264")
+    a.add_argument("--crf", default="14", help="h264 quality, lower = better. Start at 14; for 4K60 flat graphics 16-18 is usually enough; the frame audit decides")
+    a.add_argument("--preset", default="slow", help="x264 preset: ultrafast ... veryslow")
+    a.add_argument("--standard", choices=STANDARDS, default="youtube", help="loudness standard")
+    a.add_argument("--music", help="music bed, ducked under the voice")
+    a.add_argument("--music-db", type=float, default=-26.0, help="bed level before ducking (dB)")
+    a.add_argument("--tolerance-frames", type=int, default=2, help="allowed video/audio length mismatch; use the chapter count for chaptered videos")
+    a = a.parse_args()
+    out = Path(a.out)
+    want = ".mp4" if a.codec == "h264" else ".mov"
+    if out.suffix.lower() != want:
+        sys.exit(f"--out must end in {want} for --codec {a.codec}")
+    if out.exists():
+        sys.exit(f"{out} exists: use a new file name for every version")
+    lufs, tp, tol = STANDARDS[a.standard]
+
+    sounds = json.loads(Path(a.timeline).read_text())["sounds"] if a.timeline else []
+    vdur = duration(a.video)
+    with tempfile.TemporaryDirectory() as tmp:
+        mixed, final = Path(tmp, "mix.wav"), Path(tmp, "final.wav")
+        mix(a.voice, sounds, a.music, a.music_db, vdur, mixed)
+        normalise(mixed, final, lufs, tp)
+        warnings = []
+        if a.codec == "h264" and lead_peak(final) > 0.003:
+            warnings.append("the first 21 ms of the mix are not silent: AAC delay compensation trims audible audio; start the narration >= 0.1 s in")
+        encode(a.video, final, out, a.codec, a.crf, a.preset, vdur)
+
+    v = probe(out, "v:0", "codec_name,pix_fmt,width,height,r_frame_rate,color_space,color_primaries,color_transfer")
+    got_lufs, peak = measure(out)
+    frame = float(1 / Fraction(v["r_frame_rate"]))
+    odur, adur = duration(out), float(probe(out, "a:0", "duration")["duration"])
+    data = out.read_bytes()
+    checks = {
+        "codec": v["codec_name"] == ("h264" if a.codec == "h264" else "prores"),
+        "pix_fmt": v["pix_fmt"] == ("yuv420p" if a.codec == "h264" else "yuv422p10le"),
+        "color_tags_bt709": (v.get("color_space"), v.get("color_primaries"), v.get("color_transfer")) == ("bt709",) * 3,
+        "no_edit_list": b"elst" not in data[:4_000_000] + data[-4_000_000:],
+        "loudness": abs(got_lufs - lufs) <= tol,
+        "true_peak": peak <= tp + 0.2,
+        "duration": abs(odur - vdur) <= a.tolerance_frames * frame and abs(adur - vdur) <= a.tolerance_frames * frame,
+    }
+    print(json.dumps({"file": str(out), **v, "duration_s": round(odur, 3), "silent_video_s": round(vdur, 3),
+                      "audio_s": round(adur, 3), "warnings": warnings, "standard": a.standard, "lufs": got_lufs, "true_peak_dbtp": peak,
+                      "checks": checks}, indent=1))
+    sys.exit(0 if all(checks.values()) else 1)
+
+
+if __name__ == "__main__":
+    main()

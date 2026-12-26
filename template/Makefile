@@ -1,0 +1,65 @@
+# Studio Makefile. `make help` lists the targets. Run inside the manim venv.
+PY       ?= python
+MANIM    ?= manim
+SCENE    ?= Video
+NAME ?= studio
+VER      ?= v1
+STANDARD ?= youtube
+FPS      ?= 60
+SILENT   ?= $(firstword $(wildcard media/videos/video/2160p$(FPS)/$(SCENE).mp4))
+OUT      = deliver/$(NAME)_$(VER)
+
+help:
+	@echo "new-voice  placeholder narration + ledger from data/script_ar.txt (needs espeak-ng)"
+	@echo "align      ledger from real word timestamps: data/words.json + data/script_ar.txt (AUDIO=seconds)"
+	@echo "smoke      fast 480p30 preview            stills  1280x720 stills of the last frame"
+	@echo "final      3840x2160 at FPS (default 60)  finalize  mix + loudness + colour + H.264 + checks"
+	@echo "master     ProRes 422 HQ archive master   captions  Arabic SRT + WebVTT from data/words.json"
+	@echo "qc         automated QC + 1 frame/s extraction     package  checksums + manifest"
+	@echo "short      sample vertical 9:16 Short with burned-in captions (1080x1920)"
+	@echo "demo       new-voice + 1080p30 render + finalize + qc (proves the template end to end)"
+
+new-voice:
+	$(PY) scripts/make_placeholder_voice.py data/script_ar.txt audio/narration.wav data/ledger.json
+
+align:
+	$(PY) scripts/align_sentences.py --words data/words.json --script data/script_ar.txt --audio-duration $(AUDIO) --out data/ledger.json
+
+smoke:
+	$(MANIM) -ql --fps 30 --disable_caching src/video.py $(SCENE)
+
+stills:
+	$(MANIM) -s -r 1280,720 src/video.py $(SCENE)
+
+final:
+	$(MANIM) -r 3840,2160 --fps $(FPS) --max-inflight-encoders 4 src/video.py $(SCENE)
+
+finalize:
+	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
+	    --out $(OUT).mp4 --standard $(STANDARD) $(FINALIZE_ARGS)
+
+master:
+	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
+	    --out $(OUT)_master.mov --codec prores --standard $(STANDARD)
+
+captions:
+	$(PY) scripts/captions.py --words data/words.json --srt $(OUT).ar.srt --vtt $(OUT).ar.vtt
+
+qc:
+	$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
+
+package:
+	$(PY) scripts/package_delivery.py --out deliver/$(NAME)_$(VER)_package --files $(OUT).mp4 $(wildcard $(OUT).ar.srt $(OUT).ar.vtt) --qc qc/qc.json
+
+short:
+	$(MANIM) --fps 30 --disable_caching src/short.py Short
+	$(PY) scripts/finalize.py --video media/videos/short/1920p30/Short.mp4 --voice audio/narration.wav \
+	    --timeline Short.timeline.json --out deliver/$(NAME)_$(VER)_short.mp4 --preset veryfast --standard $(STANDARD)
+
+demo: new-voice
+	$(MANIM) -r 1920,1080 --fps 30 --disable_caching src/video.py $(SCENE)
+	$(PY) scripts/finalize.py --video media/videos/video/1080p30/$(SCENE).mp4 --voice audio/narration.wav \
+	    --timeline $(SCENE).timeline.json --out $(OUT).mp4 --preset veryfast --standard $(STANDARD)
+	-$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
+
+.PHONY: short help new-voice align smoke stills final finalize master captions qc package demo
