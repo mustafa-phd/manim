@@ -76,15 +76,28 @@ SMPTE_SAFE_RATIO = 0.80
 
 C = SimpleNamespace(
     BG=DARK_INDIGO,          # dark indigo: the video background
+    BG_DEEP="#0A0018",
+    BG_VOID="#050010",
     INDIGO=INDIGO,           # primary brand indigo
+    INDIGO_ACCENT="#5B128C",
+    INDIGO_DEEP="#3B0B78",
     SURFACE="#241047",       # raised panels, cards, caption boxes
+    SURFACE_ALT="#2C1259",
+    SURFACE_ELEVATED="#37196B",
+    SURFACE_BADGE="#26104D",
     SURFACE_DEEP="#160836",
+    SURFACE_CARD="#110428",
+    DIAL_FACE="#150833",
+    TRACK_DARK="#2A1254",
+    BODY_DARK="#220C48",
     SHADOW="#0B0120",
     INDIGO_SOFT="#5A4A8A",
     TRACK="#8B7AA8",         # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
     BORDER="#9E8CC0",        # card/badge/panel borders & dividers (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
     TEXT="#FFFFFF",
     TEXT_MUTED="#CFC6E6",
+    TEXT_SOFT="#D9D0F2",
+    TEXT_LAVENDER="#E6DEFF",
     MUTED="#9A92C4",
     CREAM="#FFF7E6",
     PAPER="#F6E8C8",
