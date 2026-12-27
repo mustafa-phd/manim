@@ -302,8 +302,8 @@ def test_finalize_master_export_stems_dir_backward_compat(tmp_path: Path, monkey
 # ---------------------------------------------------------------------------
 
 def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) -> Path:
-    """Create a complete, 100%-passing synthetic `dist/` + `plan/` tree under `root`."""
-    deliver = root / "dist"
+    """Create a complete, 100%-passing synthetic `videos/iraq-digital-govt/` + `plan/` tree under `root`."""
+    deliver = root / "videos" / "iraq-digital-govt"
     thumbs_dir = deliver / "thumbnails"
     plan_dir = root / "plan"
     thumbs_dir.mkdir(parents=True, exist_ok=True)
@@ -325,7 +325,7 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
     thumb_manifest = {
         "variant_id": "variant_a",
         "primary_variant": "variant_a",
-        "output_path": "dist/thumbnails/ep01_4k.png",
+        "output_path": "videos/iraq-digital-govt/thumbnails/ep01_4k.png",
         "bg_color": "#12002B",
         "has_channel_logo": False,
         "question_primary": "تخلصك من الورق؟",
@@ -337,7 +337,7 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
         "variants": {
             "variant_a": {
                 "variant_id": "variant_a",
-                "output_path": "dist/thumbnails/ep01_4k_a.png",
+                "output_path": "videos/iraq-digital-govt/thumbnails/ep01_4k_a.png",
                 "bg_color": "#12002B",
                 "has_channel_logo": False,
                 "question_primary": "تخلصك من الورق؟",
@@ -349,7 +349,7 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
             },
             "variant_b": {
                 "variant_id": "variant_b",
-                "output_path": "dist/thumbnails/ep01_4k_b.png",
+                "output_path": "videos/iraq-digital-govt/thumbnails/ep01_4k_b.png",
                 "bg_color": "#12002B",
                 "has_channel_logo": False,
                 "question_primary": "٩٤٪ كاش خارج المصارف؟",
@@ -381,19 +381,19 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
     )
     (deliver / "metadata_seo.md").write_text(meta_md, encoding="utf-8")
 
-    # 4. Copy valid live analytics_cadence.json & engagement_kit.md into synthetic dist/
+    # 4. Copy valid live analytics_cadence.json & engagement_kit.md into synthetic episode dir
     (deliver / "analytics_cadence.json").write_text(
-        (REPO_ROOT / "dist" / "analytics_cadence.json").read_text(encoding="utf-8"),
+        (REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
     (deliver / "engagement_kit.md").write_text(
-        (REPO_ROOT / "dist" / "engagement_kit.md").read_text(encoding="utf-8"),
+        (REPO_ROOT / "videos" / "iraq-digital-govt" / "engagement_kit.md").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
 
-    # 5. dist/localization_manifest.json aligned to 2-cue synthetic SRTs
+    # 5. localization_manifest.json aligned to 2-cue synthetic SRTs
     loc_manifest = json.loads(
-        (REPO_ROOT / "dist" / "localization_manifest.json").read_text(encoding="utf-8")
+        (REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json").read_text(encoding="utf-8")
     )
     loc_manifest["captions_sync"]["ar_cue_count"] = 2
     loc_manifest["captions_sync"]["en_cue_count"] = 2
@@ -457,7 +457,7 @@ def test_live_delivery_readiness_passes_clean_synthetic_tree(tmp_path: Path, mon
 def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_path: Path):
     # 1. Title > 70 chars
     r1 = _build_clean_deliver_tree(tmp_path / "case_long_title", include_valid_stem=False)
-    meta_p = r1 / "dist" / "metadata_seo.md"
+    meta_p = r1 / "videos" / "iraq-digital-govt" / "metadata_seo.md"
     long_title = "وزارة الاقتصاد الرقمي والحوكمة في العراق: مراجعة شاملة جداً للأرقام والوثائق والتشريعات"
     assert len(long_title) > 70
     meta_p.write_text(
@@ -473,7 +473,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
 
     # 2. Title overlaps Variant A thumbnail question after diacritic stripping (تخلّصك vs تخلصك)
     r2 = _build_clean_deliver_tree(tmp_path / "case_overlap", include_valid_stem=False)
-    meta_p2 = r2 / "dist" / "metadata_seo.md"
+    meta_p2 = r2 / "videos" / "iraq-digital-govt" / "metadata_seo.md"
     meta_p2.write_text(
         meta_p2.read_text(encoding="utf-8").replace(
             "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية",
@@ -487,7 +487,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
 
     # 3. Chapter exceeds captions.ar.srt final cue end (330s)
     r3 = _build_clean_deliver_tree(tmp_path / "case_chapter_over", include_valid_stem=False)
-    meta_p3 = r3 / "dist" / "metadata_seo.md"
+    meta_p3 = r3 / "videos" / "iraq-digital-govt" / "metadata_seo.md"
     meta_p3.write_text(
         meta_p3.read_text(encoding="utf-8") + "- `09:00` فصل متجاوز لمدة الترجمة\n",
         encoding="utf-8",
@@ -498,7 +498,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
 
     # 4. Non-monotonic chapters
     r4 = _build_clean_deliver_tree(tmp_path / "case_non_mono", include_valid_stem=False)
-    meta_p4 = r4 / "dist" / "metadata_seo.md"
+    meta_p4 = r4 / "videos" / "iraq-digital-govt" / "metadata_seo.md"
     meta_p4.write_text(
         meta_p4.read_text(encoding="utf-8").replace("`05:15`", "`01:00`"),
         encoding="utf-8",
@@ -511,7 +511,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
 def test_live_delivery_readiness_catches_thumbnail_manifest_failures(tmp_path: Path):
     # 1. /app/ container path + forbidden third badge text + wrong bg + logo=true
     root = _build_clean_deliver_tree(tmp_path / "case_thumb", include_valid_stem=False)
-    tm_path = root / "dist" / "thumbnails" / "manifest.json"
+    tm_path = root / "videos" / "iraq-digital-govt" / "thumbnails" / "manifest.json"
     data = json.loads(tm_path.read_text(encoding="utf-8"))
     data["output_path"] = "/app/manim/dist/thumbnails/ep01_4k.png"
     data["highlight_badge"] = "بالأرقام الرسمية"
@@ -546,16 +546,16 @@ def test_live_delivery_readiness_catches_qa_leak_bare_url_kit_and_bad_stem(
         encoding="utf-8",
     )
 
-    # 2. Missing satisfaction marker in dist/engagement_kit.md
-    eng_p = root / "dist" / "engagement_kit.md"
+    # 2. Missing satisfaction marker in engagement_kit.md
+    eng_p = root / "videos" / "iraq-digital-govt" / "engagement_kit.md"
     eng_p.write_text(
         eng_p.read_text(encoding="utf-8").replace("Viewer Satisfaction Survey", "Removed Marker"),
         encoding="utf-8",
     )
 
-    # 3. Invalid stem WAV (44.1 kHz, 16-bit, mono) in dist/stems/
+    # 3. Invalid stem WAV (44.1 kHz, 16-bit, mono) in stems/
     _write_sine_wav(
-        root / "dist" / "stems" / "bad_stem.wav",
+        root / "videos" / "iraq-digital-govt" / "stems" / "bad_stem.wav",
         freq_hz=220.0,
         duration_s=0.4,
         sample_rate=44100,

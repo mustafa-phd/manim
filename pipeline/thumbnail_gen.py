@@ -135,7 +135,7 @@ OFFICIAL_MODEG_EMBLEM = REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
 OFFICIAL_MODEG_BANNER = REPO_ROOT / "assets" / "emblems" / "modeg-bg.png"
 OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
 
-DEFAULT_OUTPUT_DIR = REPO_ROOT / "dist" / "thumbnails"
+DEFAULT_OUTPUT_DIR = resolve_episode_dir(repo_root=REPO_ROOT) / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
 DEFAULT_YOUTUBE_UPLOAD_JPG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k_youtube_upload.jpg"
 DEFAULT_COVER_PNG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover.png"
@@ -1909,7 +1909,7 @@ def _build_cli() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Generate all default A/B/C YouTube 4K variants + Facebook 1080p cover "
-            "and update dist/thumbnails/manifest.json."
+            "and update videos/iraq-digital-govt/thumbnails/manifest.json."
         ),
     )
     parser.add_argument(

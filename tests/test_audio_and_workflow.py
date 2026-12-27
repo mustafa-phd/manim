@@ -381,7 +381,7 @@ def test_root_makefile_reconciliation_and_targets():
 # ---------------------------------------------------------------------------
 
 def test_delivered_captions_vtt_headers_rtl_marks_and_zero_drift():
-    deliver = REPO_ROOT / "dist"
+    deliver = REPO_ROOT / "videos" / "iraq-digital-govt"
     srt_files = sorted(deliver.glob("captions*.srt"))
     vtt_files = sorted(deliver.glob("captions*.vtt"))
 

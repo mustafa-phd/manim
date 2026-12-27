@@ -378,9 +378,9 @@ def test_preflight_fails_honestly_when_4k_photos_missing_and_passes_when_present
 def test_episode_scaffolder_materializes_script_and_isolates_dirs(tmp_path: Path) -> None:
     # Build/dist isolation helpers in pipeline/episode.py
     assert episode.resolve_episode_build_dir(None, repo_root=tmp_path) == tmp_path / "build"
-    assert episode.resolve_episode_dist_dir(None, repo_root=tmp_path) == tmp_path / "dist"
+    assert episode.resolve_episode_dist_dir(None, repo_root=tmp_path) == tmp_path / "videos" / "iraq-digital-govt"
     assert episode.resolve_episode_build_dir("ep02-water", repo_root=tmp_path) == tmp_path / "build" / "ep02-water"
-    assert episode.resolve_episode_dist_dir("ep02-water", repo_root=tmp_path) == tmp_path / "dist" / "ep02-water"
+    assert episode.resolve_episode_dist_dir("ep02-water", repo_root=tmp_path) == tmp_path / "videos" / "ep02-water"
 
     # NUL byte rejected in resolve_episode_dir
     with pytest.raises(ValueError, match="NUL"):
@@ -406,28 +406,29 @@ def test_episode_flag_isolates_profile_stems_localize_and_package_from_root_dist
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    root_dist = tmp_path / "dist"
+    root_dist = tmp_path / "videos" / "iraq-digital-govt"
     root_build = tmp_path / "build"
     root_dist.mkdir(parents=True)
     root_build.mkdir(parents=True)
     (root_dist / "captions.ar.srt").write_text("root-caption", encoding="utf-8")
 
-    ep_dist = root_dist / "ep02-grid"
+    ep_dist = tmp_path / "videos" / "ep02-grid"
     ep_dist.mkdir(parents=True)
     (ep_dist / "captions.ar.srt").write_text("ep02-caption", encoding="utf-8")
 
-    # discover_default_package_files isolates to dist/ep02-grid/
+    # discover_default_package_files isolates to videos/ep02-grid/
     ep_files = build_video.discover_default_package_files(repo_root=tmp_path, episode="ep02-grid")
     assert ep_files == [ep_dist / "captions.ar.srt"]
 
-    # build_localization_cmd passes --episode and dist/ep02-grid/ output paths
+    # build_localization_cmd passes --episode and videos/ep02-grid/ output paths
     loc_cmd = build_video.build_localization_cmd(repo_root=tmp_path, episode="ep02-grid")
     assert "--episode" in loc_cmd
     assert "ep02-grid" in loc_cmd
     assert str(ep_dist / "captions.en.srt") in loc_cmd
     assert str(ep_dist / "localization_manifest.json") in loc_cmd
 
-    # main() isolates --profile, --dubbing-stems, and --package to dist/ep02-grid/
+    # main() isolates --profile, --dubbing-stems, and --package to videos/ep02-grid/
+    monkeypatch.setattr(build_video, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(build_video, "BUILD_DIR", root_build)
     monkeypatch.setattr(build_video, "DELIVER_DIR", root_dist)
     monkeypatch.setattr(build_video, "DIST_DIR", root_dist)

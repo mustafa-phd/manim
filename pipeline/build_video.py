@@ -15,7 +15,7 @@ Targets:
   python3 pipeline/build_video.py --preview --workers 4 --resume # Parallel resumable 720p30 14-chapter build
   python3 pipeline/build_video.py --master --workers 4 --resume  # Parallel resumable 4K60 14-chapter master
   python3 pipeline/build_video.py --chapter 1 --preview          # Single chapter render
-  python3 pipeline/build_video.py --dubbing-stems --voice v.wav --out dist/dubbing_stems
+  python3 pipeline/build_video.py --dubbing-stems --voice v.wav --out videos/iraq-digital-govt/dubbing_stems
   python3 pipeline/build_video.py --package                      # Full release bundle with chapters, metadata & sources
 """
 from __future__ import annotations
@@ -100,13 +100,11 @@ def _episode_dist_dir(
     *,
     repo_root: str | Path = REPO_ROOT,
 ) -> Path:
-    """Return the episode-scoped dist directory (`dist/` for default, `dist/<slug>/` otherwise)."""
+    """Return the canonical episode delivery directory (`videos/<slug>/` directly)."""
     root = Path(repo_root)
-    if root != REPO_ROOT:
-        return resolve_episode_dist_dir(episode, repo_root=root)
-    if _is_default_episode(episode, repo_root=root):
+    if root == REPO_ROOT and _is_default_episode(episode, repo_root=root):
         return DELIVER_DIR
-    return DELIVER_DIR / _episode_slug(episode, repo_root=root)
+    return resolve_episode_dist_dir(episode, repo_root=root)
 
 
 def _episode_state_path(
@@ -342,7 +340,7 @@ def resolve_incremental_watch_targets(
         return {"scope": "shots", "shots": changed_shots, "chapters": []}
     return {"scope": "mixed", "shots": changed_shots, "chapters": sorted(changed_chapters)}
 BUILD_DIR = REPO_ROOT / "build"
-DIST_DIR = REPO_ROOT / "dist"
+DIST_DIR = resolve_episode_dist_dir(None, repo_root=REPO_ROOT)
 DELIVER_DIR = DIST_DIR
 MEDIA_DIR = REPO_ROOT / "media"
 MANIFEST_PATH = REPO_ROOT / "assets" / "media_manifest.json"
@@ -3013,7 +3011,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--sfx-timeline", action="store_true", help="Merge real per-chapter SFX timelines into build/sfx.timeline.json.")
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
     parser.add_argument("--dubbing-stems", "--export-stems", dest="export_stems", action="store_true", help="Export 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX, M&E).")
-    parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or dist/dubbing_stems).")
+    parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or videos/<episode>/dubbing_stems).")
     parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package VP9 check, or --frame.")
     parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
@@ -3059,7 +3057,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums, chapters, metadata & sources via package_delivery.py.")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
     parser.add_argument("--chapters", help="Optional chapters source (metadata_seo.md / localization_manifest.json / chapters.txt) for --package.")
-    parser.add_argument("--metadata", help="Optional metadata file (e.g. dist/metadata_seo.md) for --package.")
+    parser.add_argument("--metadata", help="Optional metadata file (e.g. videos/iraq-digital-govt/metadata_seo.md) for --package.")
     parser.add_argument("--sources", help="Optional sources JSON (e.g. plan/sources.json) for --package.")
     parser.add_argument("--qc-json", help="Optional qc.json path to embed in --package manifest.")
     parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp (modified shots only by default).")

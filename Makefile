@@ -5,11 +5,12 @@ PYTHON          ?= python3
 STANDARD        ?= youtube
 CODEC           ?= h264
 MEZZANINE_CODEC ?= ffv1
-OUT                  ?= dist/ministry_digital_economy_master.mp4
-YOUTUBE_8K60_OUT     ?= dist/ministry_digital_economy_youtube_8k60.mp4
-FACEBOOK_1080P60_OUT ?= dist/ministry_digital_economy_facebook_1080p60.mp4
-STEMS_DIR            ?= dist/dubbing_stems
-PKG_OUT     ?= dist/release_package
+EPISODE_DIR          ?= videos/iraq-digital-govt
+OUT                  ?= $(EPISODE_DIR)/ministry_digital_economy_master.mp4
+YOUTUBE_8K60_OUT     ?= $(EPISODE_DIR)/ministry_digital_economy_youtube_8k60.mp4
+FACEBOOK_1080P60_OUT ?= $(EPISODE_DIR)/ministry_digital_economy_facebook_1080p60.mp4
+STEMS_DIR            ?= $(EPISODE_DIR)/dubbing_stems
+PKG_OUT     ?= $(EPISODE_DIR)/release_package
 PACKAGE_OUT ?= $(PKG_OUT)
 VIDEOS_DIR   ?= videos
 EPISODES_DIR ?= videos
@@ -28,7 +29,7 @@ help:
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
 	@echo "  captions          Generate Arabic SRT + WebVTT captions (<=42 CPL, <=20 CPS)"
-	@echo "  validate-captions Validate Arabic & English dist/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
+	@echo "  validate-captions Validate Arabic & English videos/iraq-digital-govt/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (pipeline/thumbnail_gen.py --ab-variants)"
@@ -78,10 +79,10 @@ captions:
 	$(PYTHON) pipeline/build_video.py --captions $(if $(EPISODE),--episode $(EPISODE),)
 
 validate-captions:
-	$(PYTHON) pipeline/captions.py --validate dist/captions.ar.srt --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate dist/captions.ar.vtt --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate dist/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
-	$(PYTHON) pipeline/captions.py --validate dist/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions.ar.srt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions.ar.vtt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
 
 sfx:
 	$(PYTHON) pipeline/build_video.py --sfx-timeline $(if $(EPISODE),--episode $(EPISODE),)

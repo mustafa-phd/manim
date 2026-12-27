@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Bundle deliverables with SHA-256 checksums and a structured manifest (audit trail for institutional delivery).
 
-  python pipeline/package_delivery.py --out dist/name_v3_package --files name_v3.mp4 captions.ar.srt thumbnail.jpg \\
-      [--chapters dist/metadata_seo.md] [--metadata dist/metadata_seo.md] \\
+  python pipeline/package_delivery.py --out videos/iraq-digital-govt/name_v3_package --files name_v3.mp4 captions.ar.srt thumbnail.jpg \\
+      [--chapters videos/iraq-digital-govt/metadata_seo.md] [--metadata videos/iraq-digital-govt/metadata_seo.md] \\
       [--sources plan/sources.json] [--qc qc/qc.json] [--meta title="..." --meta language=ar]
 
 Writes <out>/<files>, optional chapters.txt, checksums.sha256 (verify: cd <out> && sha256sum -c checksums.sha256)
@@ -188,7 +188,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--files", nargs="+", required=True)
     ap.add_argument("--chapters", help="Path to chapters source (metadata_seo.md, localization_manifest.json, or chapters.txt)")
-    ap.add_argument("--metadata", help="Path to metadata file (e.g. dist/metadata_seo.md) to bundle")
+    ap.add_argument("--metadata", help="Path to metadata file (e.g. videos/iraq-digital-govt/metadata_seo.md) to bundle")
     ap.add_argument("--sources", help="Path to sources catalog/export (e.g. plan/sources.json) to bundle")
     ap.add_argument("--qc")
     ap.add_argument("--meta", action="append", default=[], help="key=value")

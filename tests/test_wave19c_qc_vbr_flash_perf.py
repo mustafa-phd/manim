@@ -337,14 +337,14 @@ def test_captions_readability_rejects_short_gap_and_high_cps_via_validate_file(t
 
 
 def test_8k60_upload_checklist_parity_rejects_legacy_4k60_only_fallback(tmp_path: Path) -> None:
-    # Live dist/ passes 8K60 checklist parity
-    live = qc_local.check_8k60_upload_checklist_parity(REPO_ROOT / "dist")
+    # Live episode delivery dir passes 8K60 checklist parity
+    live = qc_local.check_8k60_upload_checklist_parity(REPO_ROOT / "videos" / "iraq-digital-govt")
     assert live["ok"] is True, live["violations"]
 
     # Legacy 4k60-only checklist without private_upload_vp9_8k60_checklist MUST FAIL
-    d_dir = tmp_path / "dist"
-    d_dir.mkdir()
-    cadence = json.loads((REPO_ROOT / "dist" / "analytics_cadence.json").read_text(encoding="utf-8"))
+    d_dir = tmp_path / "videos" / "iraq-digital-govt"
+    d_dir.mkdir(parents=True)
+    cadence = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))
     cadence["private_upload_vp9_4k60_checklist"] = cadence.pop("private_upload_vp9_8k60_checklist")
     (d_dir / "analytics_cadence.json").write_text(json.dumps(cadence), encoding="utf-8")
 
@@ -389,11 +389,11 @@ def test_localization_and_kit_enforces_wcag_1_4_7_minus_20db_headroom(tmp_path: 
     assert live["checks"]["localization_and_kit"]["ok"] is True
 
     # Build minimal root with legacy -16.0 / [-22.0, -15.0] in localization_manifest.json
-    dist_dir = tmp_path / "dist"
-    dist_dir.mkdir()
+    dist_dir = tmp_path / "videos" / "iraq-digital-govt"
+    dist_dir.mkdir(parents=True)
     for fname in ("analytics_cadence.json", "engagement_kit.md", "captions.ar.srt", "captions.en.srt"):
-        (dist_dir / fname).write_text((REPO_ROOT / "dist" / fname).read_text(encoding="utf-8"), encoding="utf-8")
-    loc = json.loads((REPO_ROOT / "dist" / "localization_manifest.json").read_text(encoding="utf-8"))
+        (dist_dir / fname).write_text((REPO_ROOT / "videos" / "iraq-digital-govt" / fname).read_text(encoding="utf-8"), encoding="utf-8")
+    loc = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json").read_text(encoding="utf-8"))
     for stem in loc["dubbing_me_stem_spec"]["stems"]:
         if stem["stem_id"] == "me_stem_48khz":
             stem["ducking_headroom_db"] = -16.0

@@ -50,7 +50,7 @@ from pipeline import qc_local  # noqa: E402
 # ---------------------------------------------------------------------------
 
 def test_language_aware_vtt_headers_rtl_and_zero_drift():
-    deliver = REPO_ROOT / "dist"
+    deliver = REPO_ROOT / "videos" / "iraq-digital-govt"
     ar_vtt = deliver / "captions.ar.vtt"
     en_vtt = deliver / "captions.en.vtt"
 

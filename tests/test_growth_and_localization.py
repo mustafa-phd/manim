@@ -35,7 +35,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from pipeline import localization_and_publish as lp
 
-DELIVER_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"
 EN_SRT = DELIVER_DIR / "captions.en.srt"
 EN_VTT = DELIVER_DIR / "captions.en.vtt"

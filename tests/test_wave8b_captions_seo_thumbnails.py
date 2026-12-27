@@ -22,12 +22,12 @@ import sources_tool as st  # noqa: E402
 from pipeline import thumbnail_gen as tg  # noqa: E402
 from pipeline import localization_and_publish as lp  # noqa: E402
 
-AR_SRT = REPO_ROOT / "dist" / "captions.ar.srt"
-AR_VTT = REPO_ROOT / "dist" / "captions.ar.vtt"
-EN_SRT = REPO_ROOT / "dist" / "captions.en.srt"
-EN_VTT = REPO_ROOT / "dist" / "captions.en.vtt"
-METADATA_SEO = REPO_ROOT / "dist" / "metadata_seo.md"
-THUMB_MANIFEST = REPO_ROOT / "dist" / "thumbnails" / "manifest.json"
+AR_SRT = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt"
+AR_VTT = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.vtt"
+EN_SRT = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.en.srt"
+EN_VTT = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.en.vtt"
+METADATA_SEO = REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md"
+THUMB_MANIFEST = REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails" / "manifest.json"
 
 _BIDI_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
@@ -238,7 +238,7 @@ def test_thumbnail_manifest_and_3d_hero_cleanliness():
     assert manifest.get("emblem_style") == "clean_white_square"
     assert manifest.get("hero_embedded_text") is False
     assert manifest.get("divider_lines") == 1
-    assert str(manifest.get("output_path", "")).startswith("dist/thumbnails/")
+    assert str(manifest.get("output_path", "")).startswith("videos/iraq-digital-govt/thumbnails/")
 
     variants = manifest.get("variants", {})
     assert set(variants.keys()) == {"variant_a", "variant_b", "variant_c"}
@@ -247,7 +247,7 @@ def test_thumbnail_manifest_and_3d_hero_cleanliness():
         assert entry.get("emblem_style") == "clean_white_square", f"{vid} must use clean_white_square emblem"
         assert entry.get("hero_embedded_text") is False, f"{vid} must declare hero_embedded_text=False"
         assert entry.get("divider_lines") == 1, f"{vid} must draw the official MoDEG vertical divider line"
-        assert str(entry.get("output_path", "")).startswith("dist/thumbnails/"), (
+        assert str(entry.get("output_path", "")).startswith("videos/iraq-digital-govt/thumbnails/"), (
             f"{vid} output_path must be repo-relative: {entry.get('output_path')!r}"
         )
 

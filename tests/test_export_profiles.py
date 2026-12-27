@@ -532,7 +532,7 @@ def test_build_video_cli_profile_dispatch_calls_export_for_profile(tmp_path: Pat
 # ---------------------------------------------------------------------------
 
 def test_analytics_cadence_reflects_16x9_export_profiles_without_shorts_keys() -> None:
-    cadence = json.loads((REPO_ROOT / "dist" / "analytics_cadence.json").read_text(encoding="utf-8"))
+    cadence = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))
     pub = cadence["publishing_cadence"]
     assert "vertical_shorts" not in pub
     assert "facebook_companion" not in pub

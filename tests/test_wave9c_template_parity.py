@@ -182,8 +182,8 @@ def test_end_to_end_new_project_scaffolding_logos_workflows_and_smoke(tmp_path):
         ),
         encoding="utf-8",
     )
-    cap_srt = dest / "dist" / "smoke.ar.srt"
-    cap_vtt = dest / "dist" / "smoke.ar.vtt"
+    cap_srt = dest / "smoke.ar.srt"
+    cap_vtt = dest / "smoke.ar.vtt"
     cap_proc = subprocess.run(
         [
             sys.executable,

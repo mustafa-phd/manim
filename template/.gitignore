@@ -2,8 +2,9 @@ media/
 __pycache__/
 *.timeline.json
 audio/*.wav
-dist/*
+*.mp4
+*.mov
 qc/*
-!dist/.gitkeep
+!thumbnails/.gitkeep
 !qc/.gitkeep
 !audio/.gitkeep

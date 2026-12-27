@@ -21,7 +21,7 @@ from PIL import Image
 from pipeline import thumbnail_gen as tg
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DIST_THUMBS = REPO_ROOT / "dist" / "thumbnails"
+DIST_THUMBS = REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails"
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 
 
@@ -63,7 +63,7 @@ def test_committed_youtube_upload_jpegs_exist_and_within_2mb_limit():
     assert "/app/" not in raw_manifest
     manifest = json.loads(raw_manifest)
 
-    assert manifest["youtube_upload_path"] == "dist/thumbnails/iraq_trillion_4k_youtube_upload.jpg"
+    assert manifest["youtube_upload_path"] == "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_youtube_upload.jpg"
     assert manifest["cover_youtube_upload_path"] == "videos/iraq-digital-govt/cover_youtube_upload.jpg"
     assert manifest["youtube_upload_format"] == "JPEG"
     assert manifest["youtube_upload_max_bytes"] == tg.YOUTUBE_MAX_UPLOAD_BYTES
@@ -77,7 +77,7 @@ def test_committed_youtube_upload_jpegs_exist_and_within_2mb_limit():
     for vid in ("variant_a", "variant_b", "variant_c"):
         vmeta = manifest["variants"][vid]
         rel = vmeta["youtube_upload_path"]
-        assert rel == f"dist/thumbnails/iraq_trillion_4k_{vid}_youtube_upload.jpg"
+        assert rel == f"videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_{vid}_youtube_upload.jpg"
         assert (REPO_ROOT / rel).is_file()
         assert 0 < vmeta["youtube_upload_bytes"] <= tg.YOUTUBE_MAX_UPLOAD_BYTES
         assert vmeta["youtube_upload_bytes"] == (REPO_ROOT / rel).stat().st_size

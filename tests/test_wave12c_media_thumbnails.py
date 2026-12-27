@@ -48,7 +48,7 @@ def _make_rich_landscape_photo(size: tuple[int, int] = (1920, 1080), seed: int =
 # ---------------------------------------------------------------------------
 def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
     cover_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover.png"
-    manifest_path = REPO_ROOT / "dist" / "thumbnails" / "manifest.json"
+    manifest_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails" / "manifest.json"
     assert cover_path.is_file()
     assert manifest_path.is_file()
 
@@ -129,7 +129,7 @@ def test_platform_cover_profiles_youtube_4k_facebook_1080p_and_future_only_verti
     assert v_prof["enabled_for_current_episode"] is False
 
     # 2. Deliverable Facebook 1080p cover exists & matches 1920x1080 cinematic editorial standard
-    fb_dist = REPO_ROOT / "dist" / "thumbnails" / "iraq_trillion_facebook_1080p.png"
+    fb_dist = REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails" / "iraq_trillion_facebook_1080p.png"
     fb_ep = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover_facebook_1080p.png"
     for p in (fb_dist, fb_ep):
         assert p.is_file(), f"Missing Facebook 1080p cover: {p}"
@@ -143,14 +143,14 @@ def test_platform_cover_profiles_youtube_4k_facebook_1080p_and_future_only_verti
         assert fb_ys.size > 0 and (float(fb_ys.max() - fb_ys.min() + 1) / 1080.0) >= 0.72
 
     # 3. Manifest cleanly records youtube-4k and facebook-1080p without any forbidden Shorts keys
-    manifest = json.loads((REPO_ROOT / "dist" / "thumbnails" / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails" / "manifest.json").read_text(encoding="utf-8"))
     platform_covers = manifest.get("platform_covers", {})
     assert set(platform_covers.keys()) == {"youtube-4k", "facebook-1080p"}
     assert platform_covers["youtube-4k"]["width"] == 3840
     assert platform_covers["youtube-4k"]["height"] == 2160
     assert platform_covers["facebook-1080p"]["width"] == 1920
     assert platform_covers["facebook-1080p"]["height"] == 1080
-    assert platform_covers["facebook-1080p"]["output_path"] == "dist/thumbnails/iraq_trillion_facebook_1080p.png"
+    assert platform_covers["facebook-1080p"]["output_path"] == "videos/iraq-digital-govt/thumbnails/iraq_trillion_facebook_1080p.png"
     assert platform_covers["facebook-1080p"]["cover_output_path"] == "videos/iraq-digital-govt/cover_facebook_1080p.png"
     for forbidden_key in ("vertical-9x16", "vertical_shorts", "facebook_companion", "shorts_to_long_funnel"):
         assert forbidden_key not in manifest
@@ -233,7 +233,7 @@ def test_qc_local_validates_modeg_indigo_identity_contract_without_numpy(tmp_pat
 
     # 2. A shrunk emblem (< 72% of frame height) must be rejected by qc_local
     fake_root = tmp_path / "repo"
-    (fake_root / "dist" / "thumbnails").mkdir(parents=True)
+    (fake_root / "videos" / "iraq-digital-govt" / "thumbnails").mkdir(parents=True)
     (fake_root / "assets" / "cover_plates").mkdir(parents=True)
     (fake_root / "assets" / "cover_plates" / "ishtar_gate_relief_4k.jpg").write_bytes(b"stub")
 
@@ -245,7 +245,7 @@ def test_qc_local_validates_modeg_indigo_identity_contract_without_numpy(tmp_pat
         dr.rectangle((100, y, 700, y + 6), fill=(110, 90, 180))
     # Draw shrunk 50% height white box (540px out of 1080px)
     dr.rectangle((1100, 200, 1640, 740), fill=(255, 255, 255))
-    shrunk_rel = "dist/thumbnails/iraq_trillion_4k.png"
+    shrunk_rel = "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k.png"
     img.save(fake_root / shrunk_rel, format="PNG")
 
     entry = {
@@ -274,7 +274,7 @@ def test_qc_local_validates_modeg_indigo_identity_contract_without_numpy(tmp_pat
         },
         "variants": {"variant_a": entry, "variant_b": entry},
     }
-    (fake_root / "dist" / "thumbnails" / "manifest.json").write_text(
+    (fake_root / "videos" / "iraq-digital-govt" / "thumbnails" / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
     )
 

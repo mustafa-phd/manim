@@ -54,7 +54,7 @@ except ImportError:
     )
     import captions as _canonical_captions
 
-DIST_DIR = REPO_ROOT / "dist"
+DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
@@ -1144,7 +1144,7 @@ def build_dubbing_me_stem_spec() -> dict[str, object]:
             },
             {
                 "stem_id": "dub_en_guide",
-                "role": "English dubbing reference track timed strictly to dist/captions.en.srt boundaries",
+                "role": "English dubbing reference track timed strictly to videos/iraq-digital-govt/captions.en.srt boundaries",
                 "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
                 "target_lufs": -14.0,
             },
@@ -1171,7 +1171,7 @@ def build_mla_audio_spec() -> dict[str, object]:
         "loudness_target_lufs": TARGET_LUFS,
         "true_peak_max_dbtp": MAX_TRUE_PEAK_DBTP,
         "two_pass_loudnorm": True,
-        "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out dist/mla_audio_en.m4a",
+        "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/iraq-digital-govt/mla_audio_en.m4a",
     }
 
 
@@ -2082,12 +2082,12 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--compile-ar-captions",
         action="store_true",
-        help="Compile canonical dist/captions.ar.srt and dist/captions.ar.vtt from the selected --episode narration script.",
+        help="Compile canonical videos/<episode>/captions.ar.srt and videos/<episode>/captions.ar.vtt from the selected --episode narration script.",
     )
     parser.add_argument(
         "--export-en-captions",
         action="store_true",
-        help="Generate & validate dist/captions.en.srt, dist/captions.en.vtt, and dist/localization_manifest.json.",
+        help="Generate & validate videos/<episode>/captions.en.srt, videos/<episode>/captions.en.vtt, and videos/<episode>/localization_manifest.json.",
     )
     parser.add_argument(
         "--sync-all",
@@ -2116,7 +2116,7 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--validate-kit",
         action="store_true",
-        help="Validate dist/analytics_cadence.json, dist/engagement_kit.md, and Facebook-to-YouTube funnel.",
+        help="Validate videos/<episode>/analytics_cadence.json, videos/<episode>/engagement_kit.md, and Facebook-to-YouTube funnel.",
     )
     parser.add_argument(
         "--validate-mla",

@@ -27,8 +27,8 @@ from pipeline import qc_local  # noqa: E402
 from components import charts, shot_helpers, three_d  # noqa: E402
 from pipeline.theme import C, WCAG_AA_LARGE, contrast_ratio  # noqa: E402
 
-METADATA_SEO_PATH = REPO_ROOT / "dist" / "metadata_seo.md"
-THUMB_MANIFEST_PATH = REPO_ROOT / "dist" / "thumbnails" / "manifest.json"
+METADATA_SEO_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md"
+THUMB_MANIFEST_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails" / "manifest.json"
 THREE_D_PATH = REPO_ROOT / "components" / "three_d.py"
 
 HEX_LITERAL_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")

@@ -43,8 +43,8 @@ def test_dubbing_stems_cli_wiring(tmp_path):
 
 
 def test_build_package_delivery_cmd_and_real_packaging(tmp_path):
-    chapters_md = REPO_ROOT / "dist" / "metadata_seo.md"
-    metadata_md = REPO_ROOT / "dist" / "metadata_seo.md"
+    chapters_md = REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md"
+    metadata_md = REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md"
     sources_json = REPO_ROOT / "plan" / "sources.json"
     sample_srt = tmp_path / "captions.ar.srt"
     sample_srt.write_text("1\n00:00:01,000 --> 00:29:00,000\nنص تجريبي\n", encoding="utf-8")
@@ -245,7 +245,7 @@ def test_makefile_has_wave8c_targets_and_help_succeeds():
 
 def test_analytics_cadence_and_localization_kit_validate():
     data = json.loads(
-        (REPO_ROOT / "dist" / "analytics_cadence.json").read_text(encoding="utf-8")
+        (REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8")
     )
     assert "vertical_shorts" not in data.get("publishing_cadence", {})
     assert data["publishing_cadence"]["long_form"]["timezone"] == "Asia/Baghdad"

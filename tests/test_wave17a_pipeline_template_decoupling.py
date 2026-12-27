@@ -249,7 +249,7 @@ def test_analytics_cadence_uses_8k60_4320p60_and_passes_validator():
     """dist/analytics_cadence.json uses 8K60 (4320p60, 7680x4320@60) and passes validate_kit."""
     from pipeline.localization_and_publish import validate_kit
 
-    cadence_path = REPO_ROOT / "dist" / "analytics_cadence.json"
+    cadence_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json"
     cadence = json.loads(cadence_path.read_text(encoding="utf-8"))
     assert "private_upload_vp9_8k60_checklist" in cadence
     assert "private_upload_vp9_4k60_checklist" not in cadence

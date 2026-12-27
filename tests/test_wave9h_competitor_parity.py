@@ -162,7 +162,7 @@ def test_vectorized_visual_diff_and_threshold_gate(tmp_path: Path):
 def test_root_makefile_ab_variants_and_stems_dir():
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     assert "thumbnail_gen.py --ab-variants" in mk
-    assert "STEMS_DIR   ?= dist/dubbing_stems" in mk
+    assert "STEMS_DIR            ?= $(EPISODE_DIR)/dubbing_stems" in mk
 
 
 # ===========================================================================
@@ -173,7 +173,7 @@ def test_root_makefile_ab_variants_and_stems_dir():
 def test_complete_release_bundle_discovery_and_text_only_packaging_without_ffprobe(tmp_path: Path, monkeypatch):
     import package_delivery
 
-    deliver = tmp_path / "dist"
+    deliver = tmp_path / "videos" / "iraq-digital-govt"
     (deliver / "thumbnails").mkdir(parents=True)
     (deliver / "dubbing_stems").mkdir(parents=True)
 
@@ -228,7 +228,9 @@ def test_qc_local_audits_canonical_dubbing_stems_dir(tmp_path: Path):
 
 
 def test_cue_keyed_english_translation_immune_to_index_shift_and_terminology():
-    ar_cues = lp.parse_srt((REPO_ROOT / "dist" / "captions.ar.srt").read_text(encoding="utf-8"))
+    ar_cues = lp.parse_srt(
+        (REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt").read_text(encoding="utf-8")
+    )
     # Reverse a slice of Arabic cues: cue-keyed translation must follow each Arabic cue, not position
     subset = [ar_cues[10], ar_cues[0], ar_cues[50]]
     en_forward = lp.translate_cues_to_english([ar_cues[0], ar_cues[10], ar_cues[50]])
@@ -245,8 +247,8 @@ def test_cue_keyed_english_translation_immune_to_index_shift_and_terminology():
 
 
 def test_committed_en_captions_valid():
-    ar_cues = lp.parse_srt((REPO_ROOT / "dist" / "captions.ar.srt").read_text(encoding="utf-8"))
-    en_cues = lp.parse_srt((REPO_ROOT / "dist" / "captions.en.srt").read_text(encoding="utf-8"))
+    ar_cues = lp.parse_srt((REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt").read_text(encoding="utf-8"))
+    en_cues = lp.parse_srt((REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.en.srt").read_text(encoding="utf-8"))
     assert lp.validate_en_captions(en_cues) == []
     sync = lp.verify_caption_sync(ar_cues, en_cues)
     assert sync["ok"] is True
@@ -291,7 +293,6 @@ def test_template_makefile_preflight_and_video_photo_backdrop():
 
     tpl_mk = (REPO_ROOT / "template" / "Makefile").read_text(encoding="utf-8")
     assert "PY       ?= python3" in tpl_mk
-    assert "STEMS_DIR ?= dist/dubbing_stems" in tpl_mk
     assert "command -v espeak-ng" in tpl_mk
 
     # Preflight checks typst and espeak-ng with actionable hints

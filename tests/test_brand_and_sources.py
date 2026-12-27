@@ -33,7 +33,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BRAND_DIR = REPO_ROOT / "assets" / "brand"
 PLAN_DIR = REPO_ROOT / "plan"
-DELIVER_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 VIDEO_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 
 SVG_FILES = (

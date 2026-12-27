@@ -264,8 +264,8 @@ def test_security_domain_allowlist_and_no_hardcoded_home_paths():
 def test_captions_and_seo_deliverables():
     from pipeline import build_video
 
-    srt_orig_path = REPO_ROOT / "dist" / "captions.ar.srt"
-    vtt_orig_path = REPO_ROOT / "dist" / "captions.ar.vtt"
+    srt_orig_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt"
+    vtt_orig_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.vtt"
     srt_backup = srt_orig_path.read_bytes() if srt_orig_path.exists() else None
     vtt_backup = vtt_orig_path.read_bytes() if vtt_orig_path.exists() else None
     try:
@@ -279,7 +279,7 @@ def test_captions_and_seo_deliverables():
         if vtt_backup is not None:
             vtt_orig_path.write_bytes(vtt_backup)
 
-    seo = (REPO_ROOT / "dist" / "metadata_seo.md").read_text(encoding="utf-8")
+    seo = (REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md").read_text(encoding="utf-8")
     assert "#12002B" in seo
     assert "00:00" in seo
     assert "GTMI" in seo
