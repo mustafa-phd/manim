@@ -1,65 +1,24 @@
-"""Chapter 4 (S21-S30) — word-cued money, tax, and market reality shots."""
+"""Chapter 4 (S21-S30) — word-cued money, tax, and market reality shots (2D HUD via register_fixed_hud)."""
 import math
 
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, Line, Polygon, Rectangle, Scene,
                    VGroup)
 
-from pipeline.arabic_text import pop_in, write_rtl
-from pipeline.common import (CORAL, GOLD, SKY, TEAL, bar_chart_3d, deep_icon,
+from chapters._helpers import (fit_width as _fit_w, pct_value as pct_num,
+                               play_pill_rehook as _play_rehook_beat,
+                               show_cued as show)
+from pipeline.common import (CORAL, GOLD, SKY, TEAL, bar_chart_3d, clamp_safe,
                     frame_3d_safe, headline, institutional_plaque_3d, pill,
                     radial_gauge_3d, rtl_row)
 from components.shot_helpers import (CH02_PLATES, bar_rect as bar, path_mob,
                                      plaque, question_row, shot_big as big,
                                      shot_bignum as bignum,
-                                     shot_counter as counter,
-                                     show_shot as _show_shot, support_icon)
+                                     shot_counter as counter, support_icon)
 from pipeline.theme import C, ensure_contrast
 
 CREAM = C.CREAM
 MUTED = C.TEXT_MUTED
-
-
-def show(scene, shot_id, plate_mob, head, steps):
-    _show_shot(scene, shot_id, plate_mob, head, steps)
-    if getattr(scene, "animate_mode", False) and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(*[m for m in (plate_mob, head) if m is not None])
-
-
-def _play_rehook_beat(scene, cue_key, text, accent=GOLD, icon_name="arrow-left-circle-fill"):
-    """Clean, budgeted visual handler for Wave 6F mid-video re-hook cues."""
-    cue_times = getattr(scene, "cue_times", None) or {}
-    if not getattr(scene, "animate_mode", False) or cue_key not in cue_times:
-        return
-    scene.at(cue_key)
-    rt = min(0.75, scene.dur(cue_key, cap=0.75)) if hasattr(scene, "dur") else 0.65
-    label = _fit_w(big(text, size=38, color=CREAM), 8.2)
-    ic = deep_icon(icon_name, accent, height=0.44)
-    badge = pill(
-        rtl_row(ic, label, buff=0.22), accent,
-        pad_x=0.52, pad_y=0.22, fill=C.BG, opacity=0.94, stroke_width=3.0,
-    )
-    badge.to_edge(DOWN, buff=0.38)
-    words = [w for w in text.split() if w]
-    t0 = float(cue_times[cue_key])
-    step = rt / max(len(words), 1)
-    ts = [(t0 + i * step, t0 + (i + 1) * step) for i in range(len(words))] if len(words) >= 2 else None
-    scene.play(
-        pop_in(badge, shift=UP * 0.14),
-        write_rtl(label[0], word_timestamps=ts, total_duration=rt),
-        run_time=rt,
-    )
-    if hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(badge)
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is not None:
-        prev.add(badge)
-
-
-def _fit_w(mob, max_w):
-    if mob.width > max_w:
-        mob.scale_to_fit_width(max_w)
-    return mob
 
 
 def money(value, unit, color, size=76):
@@ -359,7 +318,10 @@ class S24SocialAds(Scene):
               ("ميديا", Group(social, rule), "rise"),
               ("بلا", empty, "rise"), ("مكاتب", None, "none"),
               ("لبرّا", outflow, "pop")])
-        _play_rehook_beat(self, "rehook.ch04_math_twist", "المفاجأة اللي تغيّر الحساب")
+        _play_rehook_beat(
+            self, "rehook.ch04_math_twist", "المفاجأة اللي تغيّر الحساب",
+            word_timestamps=None,
+        )
 
 
 # ------------------------------------------------------------------ S25
@@ -502,11 +464,11 @@ class S29TheMath(Scene):
         start_node = VGroup(pl, top).move_to(seg1.get_center()).shift(RIGHT * 0.6)
 
         def gate(seg_left_edge, height, color, label, pct, sub=None,
-                 label_size=40, pct_size=54, sub_size=30, tag_shift=0.0, tag_buff=1.15):
+                 label_size=40, pct_size=54, sub_size=38, tag_shift=0.0, tag_buff=1.15):
             bar_m = bar(0.24, height, color, opacity=0.96)
             bar_m.move_to(seg_left_edge)
             lab = rtl_row(big(label, size=label_size, color=color),
-                          bignum(pct, size=pct_size, color=color), buff=0.2)
+                          pct_num(pct, size=pct_size, color=color), buff=0.2)
             if sub is not None:
                 lab = VGroup(lab, big(sub, size=sub_size, color=CREAM)).arrange(DOWN, buff=0.10)
             tag_pl = plaque(lab.width + 0.42, lab.height + 0.38, color=color)
@@ -514,10 +476,10 @@ class S29TheMath(Scene):
             tag.next_to(bar_m, UP, buff=tag_buff).shift(RIGHT * tag_shift)
             return Group(bar_m, tag)
 
-        gate1 = gate(seg1.get_left(), 1.95, TEAL, "هامش", "%10",
+        gate1 = gate(seg1.get_left(), 1.95, TEAL, "هامش", "10",
                      label_size=38, pct_size=50, tag_shift=0.85, tag_buff=1.30)
-        gate2 = gate(seg2.get_left(), 1.2, CORAL, "ضريبة شركات", "%15",
-                     sub="افتراض عام", label_size=34, pct_size=46, sub_size=28,
+        gate2 = gate(seg2.get_left(), 1.2, CORAL, "ضريبة شركات", "15",
+                     sub="افتراض عام", label_size=38, pct_size=46, sub_size=38,
                      tag_shift=0.12, tag_buff=1.68)
 
         result = _fit_w(
@@ -525,29 +487,35 @@ class S29TheMath(Scene):
                     big("مليون دولار", size=54, color=GOLD), buff=0.26),
             3.42,
         )
-        result.to_edge(LEFT, buff=0.52).shift(UP * 0.72)
+        result.to_edge(LEFT, buff=0.85).shift(UP * 0.72)
+        clamp_safe(result)
         eq = bignum("=", size=82, color=CREAM).next_to(result, RIGHT, buff=0.26)
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.6, alpha=110)
         halo.move_to(result.get_center())
 
-        scen = _fit_w(big("سيناريو افتراضي", size=44, color=CREAM), 2.45)
-        scen_pl = plaque(scen.width + 0.56, scen.height + 0.36, color=GOLD)
-        scenario = Group(scen_pl, scen).next_to(seg3, DOWN, buff=0.45).align_to(seg3, LEFT)
+        scen = big("سيناريو افتراضي", size=38, color=CREAM)
+        scen_pl = plaque(scen.width + 0.42, scen.height + 0.36, color=GOLD)
+        scenario = Group(scen_pl, scen)
 
         alt_arrow = Arrow(
-            RIGHT * 0.35, LEFT * 0.45, color=TEAL, stroke_width=8, buff=0,
+            RIGHT * 0.28, LEFT * 0.34, color=TEAL, stroke_width=7, buff=0,
             max_tip_length_to_length_ratio=0.38,
         )
-        alt_text = _fit_w(
-            rtl_row(big("هامش", size=46, color=TEAL),
-                    bignum("%20", size=54, color=TEAL),
-                    alt_arrow,
-                    bignum("168", size=66, color=GOLD),
-                    big("مليون دولار", size=46, color=CREAM), buff=0.24),
-            5.9,
+        alt_text = rtl_row(
+            big("هامش", size=38, color=TEAL),
+            pct_num("20", size=44, color=TEAL),
+            alt_arrow,
+            bignum("168", size=50, color=GOLD),
+            big("مليون دولار", size=38, color=CREAM),
+            buff=0.18,
         )
-        alt_pl = plaque(alt_text.width + 0.70, alt_text.height + 0.52, color=TEAL)
-        alt_card = Group(alt_pl, alt_text).to_edge(DOWN, buff=0.42).shift(LEFT * 0.45)
+        alt_pl = plaque(alt_text.width + 0.46, alt_text.height + 0.36, color=TEAL)
+        alt_card = Group(alt_pl, alt_text)
+        bottom_row = Group(alt_card, scenario).arrange(RIGHT, buff=0.30)
+        if bottom_row.width > 12.2:
+            bottom_row.scale_to_fit_width(12.2)
+        bottom_row.set_x(0).to_edge(DOWN, buff=0.80)
+        clamp_safe(bottom_row)
 
         plate_mob = CH02_PLATES.ext_plate(
             "kirkuk_bazaar.jpg", darken=0.38, tint=0.40,
@@ -735,7 +703,7 @@ class S28SalesNotProfit(Scene):
         sales_card = VGroup(pl_r, sales_lab)
         sales_card.to_edge(RIGHT, buff=0.65).to_edge(DOWN, buff=0.55)
 
-        badge_tx = _fit_w(big("افتراض للمقارنة", size=36, color=C.CREAM), 2.6)
+        badge_tx = _fit_w(big("افتراض للمقارنة", size=38, color=C.CREAM), 2.8)
         badge = pill(badge_tx, CORAL, pad_x=0.42, pad_y=0.18,
                      fill=CORAL, opacity=0.97, stroke_width=0)
         badge.next_to(sales_card, UP, buff=-0.28)

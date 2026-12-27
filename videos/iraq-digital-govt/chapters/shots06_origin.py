@@ -1,50 +1,16 @@
-"""Chapter 6 (S37-S44) — origin timeline, study comparison, two accounts, and CV shots."""
+"""Chapter 6 (S37-S44) — origin timeline, study comparison, two accounts, and CV shots (2D HUD via register_fixed_hud)."""
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, Dot, Group,
                    Line, Rectangle, Scene, VGroup, VMobject)
 
-from pipeline.arabic_text import pop_in, write_rtl
-from pipeline.common import (CORAL, GOLD, TEAL, VIOLET, big, bignum, deep_icon, fit,
-                    frame_3d_safe, institutional_plaque_3d, pill, rtl_row)
-from components.shot_helpers import CH05_PLATES, cine_cued as _cine_cued, plaque
+from chapters._helpers import (cine_cued_hud as cine, framed_portrait_clean,
+                               play_pill_rehook as _play_rehook_beat)
+from pipeline.common import (CORAL, GOLD, TEAL, VIOLET, big, bignum, clamp_safe,
+                    deep_icon, fit, frame_3d_safe, institutional_plaque_3d,
+                    pill, rtl_row)
+from components.shot_helpers import CH05_PLATES, plaque
 from pipeline.theme import C
 
 CREAM = C.CREAM
-
-
-def cine(scene, plate_mob, items):
-    _cine_cued(scene, plate_mob, items)
-    if getattr(scene, "animate_mode", False) and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(plate_mob)
-
-
-def _play_rehook_beat(scene, cue_key, text, accent=GOLD, icon_name="arrow-left-circle-fill"):
-    """Clean, budgeted visual handler for Wave 6F mid-video re-hook cues."""
-    cue_times = getattr(scene, "cue_times", None) or {}
-    if not getattr(scene, "animate_mode", False) or cue_key not in cue_times:
-        return
-    scene.at(cue_key)
-    rt = min(0.75, scene.dur(cue_key, cap=0.75)) if hasattr(scene, "dur") else 0.65
-    label = fit(big(text, size=38, color=CREAM), 8.2)
-    ic = deep_icon(icon_name, accent, height=0.44)
-    badge = pill(
-        rtl_row(ic, label, buff=0.22), accent,
-        pad_x=0.52, pad_y=0.22, fill=C.BG, opacity=0.94, stroke_width=3.0,
-    )
-    badge.to_edge(DOWN, buff=0.38)
-    words = [w for w in text.split() if w]
-    t0 = float(cue_times[cue_key])
-    step = rt / max(len(words), 1)
-    ts = [(t0 + i * step, t0 + (i + 1) * step) for i in range(len(words))] if len(words) >= 2 else None
-    scene.play(
-        pop_in(badge, shift=UP * 0.14),
-        write_rtl(label[0], word_timestamps=ts, total_duration=rt),
-        run_time=rt,
-    )
-    if hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(badge)
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is not None:
-        prev.add(badge)
 
 
 # ------------------------------------------------------------------ S37
@@ -320,15 +286,15 @@ class S40TwoStories(Scene):
         )
 
         def story_card(color, icon_name, top_lines, bottom_lines):
-            card = plaque(4.35, 3.75, color=color)
-            top = VGroup(*[big(line, size=28, color=CREAM) for line in top_lines]).arrange(DOWN, buff=0.10)
-            disc = Circle(radius=0.60, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
+            card = plaque(4.55, 3.85, color=color)
+            top = fit(VGroup(*[big(line, size=38, color=CREAM) for line in top_lines]).arrange(DOWN, buff=0.10), 4.05)
+            disc = Circle(radius=0.54, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
                           stroke_color=color, stroke_width=3, stroke_opacity=0.75)
-            icon_mob = deep_icon(icon_name, color, height=0.82).move_to(disc.get_center())
-            bottom = VGroup(*[big(line, size=32, color=CREAM) for line in bottom_lines]).arrange(DOWN, buff=0.08)
+            icon_mob = deep_icon(icon_name, color, height=0.74).move_to(disc.get_center())
+            bottom = fit(VGroup(*[big(line, size=38, color=CREAM) for line in bottom_lines]).arrange(DOWN, buff=0.08), 4.05)
             disc_grp = Group(disc, icon_mob).move_to(card.get_center())
-            top.next_to(disc_grp, UP, buff=0.28)
-            bottom.next_to(disc_grp, DOWN, buff=0.28)
+            top.next_to(disc_grp, UP, buff=0.22)
+            bottom.next_to(disc_grp, DOWN, buff=0.22)
             return Group(card, top, disc_grp, bottom)
 
         right_card = story_card(TEAL, "megaphone-fill",
@@ -356,7 +322,8 @@ class S40TwoStories(Scene):
 
         vs = pill(big("روايتان", size=44, color=GOLD), GOLD,
                   pad_x=0.45, pad_y=0.20, fill=C.BG, opacity=0.90, stroke_width=3)
-        vs.to_edge(UP, buff=0.22)
+        vs.to_edge(UP, buff=0.55)
+        clamp_safe(vs)
 
         cine(self, plate_mob,
              [(right_card, "right", "s40.darraji"),
@@ -414,7 +381,10 @@ class S41BothExplain(Scene):
              [(trails, "fade", "s41.thread_r"),
               (line1, "up", "s41.right"), (line2, "up", "s41.left"),
               (verdict, "zoom", "s41.verdict")])
-        _play_rehook_beat(self, "rehook.ch06_budget_stakes", "بس قبل لا نحكم على ولادة الوزارة")
+        _play_rehook_beat(
+            self, "rehook.ch06_budget_stakes", "بس قبل لا نحكم على ولادة الوزارة",
+            word_timestamps=None,
+        )
 
 
 # ------------------------------------------------------------------ S42
@@ -460,9 +430,11 @@ class S43CvMinistries(Scene):
                     ("top", 0.55, 0.34)),
             glow=(0.78, 0.42, (240, 180, 41), 40),
         )
-        from components.realmedia import framed_portrait
-        portrait = framed_portrait("darraji", 3.75, 4.75, border=GOLD, focus=(0.5, 0.25))
-        portrait.to_edge(RIGHT, buff=0.40).shift(DOWN * 0.25)
+        portrait = framed_portrait_clean(
+            "darraji", 3.55, 4.50, border=GOLD, border_width=10, focus=(0.5, 0.25),
+        )
+        portrait.to_edge(RIGHT, buff=0.85).shift(DOWN * 0.20)
+        clamp_safe(portrait)
 
         rail = Line(UP * 2.25, DOWN * 2.25, color=GOLD, stroke_width=5, stroke_opacity=0.8)
         rail.next_to(portrait, LEFT, buff=0.42)

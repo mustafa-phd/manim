@@ -2,37 +2,18 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, Line, Scene, VGroup
 
+from chapters._helpers import cine_linear_hud as cine
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     VIOLET, bar_chart_3d, bottom_note, clamp_safe, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
                     label_plate, load_icon, rtl_column_sweep as column,
                     rtl_hbar_sweep as hbar, rtl_ring_sweep as ring, rtl_row,
                     rtl_waffle_grid as waffle)
-from components.shot_helpers import (CH11_PLATES,
-                                     cine_linear as _cine_linear, gauge,
+from components.shot_helpers import (CH11_PLATES, gauge,
                                      shot_big as big, shot_bignum as bignum)
 from pipeline.theme import C
 
 CREAM = C.CREAM
-
-
-def _lock_2d_hud(scene, *mobs):
-    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    prev = getattr(scene, "_shot_fixed_hud", ())
-    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
-        scene.remove_fixed_in_frame_mobjects(*prev)
-    valid = [m for m in mobs if m is not None]
-    scene._shot_fixed_hud = tuple(valid)
-    if valid and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(*valid)
-
-
-def cine(scene, plate_mob, head, steps, **kw):
-    """Wrap `cine_linear` and lock 2D plate + Arabic headline HUD flat in frame."""
-    _cine_linear(scene, plate_mob, head, steps, **kw)
-    _lock_2d_hud(scene, plate_mob, head)
 
 
 def chips_row(items, anchor=None, buff=0.45, size=44):
@@ -75,7 +56,7 @@ class S102GtmiRecall(Scene):
             ]
         ]
         col = fit(VGroup(*axes).arrange(DOWN, buff=0.46, aligned_edge=RIGHT), 5.0)
-        tag = bignum("GTMI 2025 · 0-100", size=36, color=SKY)
+        tag = bignum("GTMI 2025 · 0-100", size=38, color=SKY)
         right_col = Group(tag, col).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
 
         layout = Group(gauge_col, right_col).arrange(RIGHT, buff=0.95)
@@ -111,8 +92,8 @@ class S102bCore60(Scene):
         track, fill, fill_final = column(60.48, SKY, 0.0, base_y=-2.2, max_h=4.2, width=1.85)
         base = Line(LEFT * 1.2, RIGHT * 1.2, color=CREAM, stroke_width=6, stroke_opacity=0.85)
         base.next_to(track, DOWN, buff=0)
-        zero = bignum("0", size=36, color=CREAM).next_to(base, DOWN, buff=0.18)
-        hundred = bignum("100", size=36, color=CREAM).next_to(track, UP, buff=0.18)
+        zero = bignum("0", size=38, color=CREAM).next_to(base, DOWN, buff=0.18)
+        hundred = bignum("100", size=38, color=CREAM).next_to(track, UP, buff=0.18)
         col_grp = Group(track, fill, fill_final, base, zero, hundred)
 
         layout = Group(col_grp, hero).arrange(RIGHT, buff=1.55)
@@ -300,7 +281,7 @@ class S107RealProblem(Scene):
             ("الممكنات", 36.31, VIOLET),
             ("مشاركة المواطنين", 25.04, CORAL),
         ]:
-            lab = fit(big(text, size=34, color=CREAM), 3.1)
+            lab = fit(big(text, size=38, color=CREAM), 3.1)
             grp, fill, fill_final = hbar(val, color, (0.0, 0.0), width=6.2, height=0.50, scale=False)
             num_m = bignum(f"{val:.0f}", size=58, color=color)
             bar_pack = Group(grp, fill, fill_final)
