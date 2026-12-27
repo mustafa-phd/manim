@@ -46,6 +46,20 @@ from mp4_atoms import inspect_mp4
 STANDARDS = {"youtube": (-14.0, -1.0, 1.0), "ebu": (-23.0, -1.0, 0.5), "atsc": (-24.0, -2.0, 2.0), "short": (-16.0, -1.0, 1.0)}
 MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
+DEFAULT_FFMPEG_TIMEOUT = 600
+DEFAULT_FFPROBE_TIMEOUT = 30
+
+
+def _safe_ffmpeg_io_path(path, label="path"):
+    """Reject ASCII control characters and guard leading-hyphen relative paths against CLI flag parsing."""
+    raw = str(path)
+    if not raw:
+        raise ValueError(f"{label} must not be empty")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError(f"Unsafe {label} {raw!r}: ASCII control characters are forbidden")
+    if raw.startswith("-") and raw != "-":
+        return f"./{raw}"
+    return raw
 
 
 def _reject_traversal(path, label="path"):
@@ -82,36 +96,51 @@ def validate_gain_db(value, label="gain_db", min_db=MIN_GAIN_DB, max_db=MAX_GAIN
     return val
 
 
-def run(cmd):
-    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+def run(cmd, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     if p.returncode:
         sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{p.stderr[-1800:]}")
     return p
 
 
-def probe(path, stream, fields):
-    out = run(["ffprobe", "-v", "error", "-select_streams", stream, "-show_entries",
-               f"stream={fields}", "-of", "json", path]).stdout
+def probe(path, stream, fields, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    out = run(
+        ["ffprobe", "-v", "error", "-select_streams", stream, "-show_entries",
+         f"stream={fields}", "-of", "json", "-i", _safe_ffmpeg_io_path(path, label="probe path")],
+        timeout=timeout,
+    ).stdout
     return json.loads(out)["streams"][0]
 
 
-def duration(path):
-    return float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]).stdout)
+def duration(path, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    return float(
+        run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+             "-i", _safe_ffmpeg_io_path(path, label="duration path")],
+            timeout=timeout,
+        ).stdout
+    )
 
 
-def measure(path):
+def measure(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Integrated loudness (LUFS) and true peak (dBTP) of an audio or video file."""
-    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0",
-               "-af", "ebur128=peak=true", "-f", "null", "-"]).stderr
+    err = run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", _safe_ffmpeg_io_path(path, label="measure path"),
+         "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-"],
+        timeout=timeout,
+    ).stderr
     tail = err[err.rfind("Summary:"):]
     return (float(re.search(r"I:\s+(-?[\d.]+) LUFS", tail).group(1)),
             float(re.search(r"Peak:\s+(-?[\d.]+) dBFS", tail).group(1)))
 
 
-def lead_peak(wav, samples=1024):
+def lead_peak(wav, samples=1024, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Peak (linear, 0-1) of the first `samples` samples of the mix: must be near silent before trimming."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(wav), "-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
-                         capture_output=True).stdout[: samples * 4]
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", _safe_ffmpeg_io_path(wav, label="wav"), "-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
+        capture_output=True,
+        timeout=timeout,
+    ).stdout[: samples * 4]
     a = array.array("f")
     a.frombytes(raw[: len(raw) // 4 * 4])
     return max((abs(x) for x in a), default=0.0)
@@ -124,7 +153,7 @@ def build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=None):
     else:
         _reject_traversal(voice, label="voice")
 
-    cmd, graph, labels = ["ffmpeg", "-y", "-i", voice], [], []
+    cmd, graph, labels = ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(voice, label="voice")], [], []
     if music:
         music_gain = validate_gain_db(music_db, label="music_db")
         if base_dir is not None:
@@ -143,20 +172,20 @@ def build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=None):
         else:
             _reject_traversal(sound_file, label=f"sounds[{idx}].file")
         gain = validate_gain_db(s.get("gain_db", 0), label=f"sounds[{idx}].gain_db")
-        cmd += ["-i", sound_file]
+        cmd += ["-i", _safe_ffmpeg_io_path(sound_file, label=f"sounds[{idx}].file")]
         graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,"
                      f"adelay={int(round(s['t'] * 1000))}:all=1,volume={gain}dB[s{k}]")
         labels.append(f"[s{k}]")
         k += 1
     if music:
-        cmd += ["-stream_loop", "-1", "-i", music]
+        cmd += ["-stream_loop", "-1", "-i", _safe_ffmpeg_io_path(music, label="music")]
         graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,volume={music_gain}dB,atrim=0:{dur}[bed]")
         # sidechain: the voice pushes the bed down while speech is present
         graph.append("[bed][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]")
         labels.append("[duck]")
     graph.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
                  f"apad=whole_dur={dur},atrim=0:{dur}[m]")
-    return cmd + ["-filter_complex", ";".join(graph), "-map", "[m]", "-c:a", "pcm_f32le", "-ar", 48000, wav]
+    return cmd + ["-filter_complex", ";".join(graph), "-map", "[m]", "-c:a", "pcm_f32le", "-ar", 48000, _safe_ffmpeg_io_path(wav, label="wav")]
 
 
 def mix(voice, sounds, music, music_db, dur, wav, base_dir=None):
@@ -169,12 +198,12 @@ def build_normalise_pass2_cmd(src, dst, lufs, tp, measured, lra=11):
     base = f"loudnorm=I={lufs}:TP={tp}:LRA={lra}"
     second = (f"{base}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}:measured_LRA={measured['input_lra']}"
               f":measured_thresh={measured['input_thresh']}:offset={measured['target_offset']}:linear=true")
-    return ["ffmpeg", "-y", "-i", src, "-af", second, "-c:a", "pcm_f32le", "-ar", 48000, dst]
+    return ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(src, label="src"), "-af", second, "-c:a", "pcm_f32le", "-ar", 48000, _safe_ffmpeg_io_path(dst, label="dst")]
 
 
 def normalise(src, dst, lufs, tp, lra=11):
     base = f"loudnorm=I={lufs}:TP={tp}:LRA={lra}"
-    err = run(["ffmpeg", "-hide_banner", "-i", src, "-af", base + ":print_format=json", "-f", "null", "-"]).stderr
+    err = run(["ffmpeg", "-hide_banner", "-i", _safe_ffmpeg_io_path(src, label="src"), "-af", base + ":print_format=json", "-f", "null", "-"]).stderr
     m = json.loads(err[err.rfind("{"):err.rfind("}") + 1])
     run(build_normalise_pass2_cmd(src, dst, lufs, tp, m, lra=lra))  # loudnorm resamples to 192 kHz: force 48 kHz float32
 
@@ -213,8 +242,8 @@ def encode(video, audio, out, codec, crf, preset, vdur):
         v = ["-c:v", "prores_ks", "-profile:v", 3, "-vendor", "apl0"]
         a = ["-c:a", "pcm_s24le"]
         mov = ["-use_editlist", 0]
-    run(["ffmpeg", "-y", "-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0",
-         "-vf", vf, *v, "-pix_fmt", pix, *tags, *a, "-ar", 48000, *mov, out])
+    run(["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(video, label="video"), "-i", _safe_ffmpeg_io_path(audio, label="audio"), "-map", "0:v:0", "-map", "1:a:0",
+         "-vf", vf, *v, "-pix_fmt", pix, *tags, *a, "-ar", 48000, *mov, _safe_ffmpeg_io_path(out, label="out")])
 
 
 def main(argv=None):

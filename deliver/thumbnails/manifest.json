@@ -113,7 +113,7 @@
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
       "question_primary": "94% كاش خارج المصارف؟",
-      "question_secondary": "منو يدفع ضريبة التطبيقات؟",
+      "question_secondary": "منو يدفع الفاتورة بالأخير؟",
       "wcag_contrast": {
         "question_primary": 9.84,
         "question_secondary": 17.53
@@ -133,15 +133,15 @@
       "rendered_boxes": {
         "question_primary": [
           1832,
-          825,
+          808,
           3456,
-          987
+          970
         ],
         "question_secondary": [
-          1795,
-          1117,
+          1810,
+          1100,
           3456,
-          1254
+          1272
         ]
       }
     },

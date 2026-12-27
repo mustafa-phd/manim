@@ -16,15 +16,52 @@ import tempfile
 from pathlib import Path
 
 
-def run(cmd):
-    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+DEFAULT_SUBPROCESS_TIMEOUT = 120
+DEFAULT_FFPROBE_TIMEOUT = 30
+
+
+def _reject_control_chars(raw: str, label: str = "path") -> str:
+    if not raw:
+        raise ValueError(f"{label} must not be empty")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError(f"Unsafe {label} {raw!r}: ASCII control characters are forbidden")
+    return raw
+
+
+def _safe_cli_path(path, label: str = "path") -> str:
+    """Reject ASCII control chars and guard leading-hyphen relative paths against CLI flag parsing."""
+    raw = _reject_control_chars(str(path), label=label)
+    if raw.startswith("-") and raw != "-":
+        return f"./{raw}"
+    return raw
+
+
+def format_concat_entry(path) -> str:
+    """Safely format a single FFmpeg concat demuxer ``file '...'`` entry (escapes single quotes)."""
+    raw = _reject_control_chars(str(path), label="concat path")
+    escaped = raw.replace("'", "'\\''")
+    return f"file '{escaped}'\n"
+
+
+def run(cmd, timeout=DEFAULT_SUBPROCESS_TIMEOUT):
+    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     if p.returncode:
         sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{p.stderr[-800:]}")
     return p.stdout
 
 
-def dur(path):
-    return float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]))
+def dur(path, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    return float(
+        run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "-i", _safe_cli_path(path)],
+            timeout=timeout,
+        )
+    )
+
+
+def build_espeak_cmd(text: str, out_wav, speed: int = 150) -> list[str]:
+    """Build an espeak-ng command with ``--`` option delimiter before spoken text."""
+    return ["espeak-ng", "-v", "ar", "-s", str(speed), "-w", _safe_cli_path(out_wav, label="raw wav"), "--", text]
 
 
 def main():
@@ -45,15 +82,15 @@ def main():
 
         def silence(seconds, name):
             f = tmp / name
-            run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", f"{seconds}", "-c:a", "pcm_s16le", f])
+            run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", f"{seconds}", "-c:a", "pcm_s16le", _safe_cli_path(f)])
             return f
 
         parts.append(silence(a.lead, "lead.wav"))
         for i, ln in enumerate(lines):
             text, _, key = ln.partition("\t")
             raw, clip = tmp / f"raw{i}.wav", tmp / f"clip{i}.wav"
-            run(["espeak-ng", "-v", "ar", "-s", a.speed, "-w", raw, text.strip()])
-            run(["ffmpeg", "-y", "-i", raw, "-ar", 48000, "-ac", 1, "-c:a", "pcm_s16le", clip])
+            run(build_espeak_cmd(text.strip(), raw, speed=a.speed))
+            run(["ffmpeg", "-y", "-i", _safe_cli_path(raw), "-ar", 48000, "-ac", 1, "-c:a", "pcm_s16le", _safe_cli_path(clip)])
             d = dur(clip)
             rows.append({"text": text.strip(), "key": key.strip() or None, "start": round(t, 3), "end": round(t + d, 3), "_speech_end": round(t + d, 3)})
             parts.append(clip)
@@ -61,8 +98,8 @@ def main():
             parts.append(silence(a.gap if i < len(lines) - 1 else a.tail, f"gap{i}.wav"))
             t += a.gap if i < len(lines) - 1 else a.tail
         listing = tmp / "list.txt"
-        listing.write_text("".join(f"file '{p}'\n" for p in parts))
-        run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", listing, "-ar", 48000, "-ac", 2, "-c:a", "pcm_s16le", a.wav])
+        listing.write_text("".join(format_concat_entry(p) for p in parts), encoding="utf-8")
+        run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", _safe_cli_path(listing), "-ar", 48000, "-ac", 2, "-c:a", "pcm_s16le", _safe_cli_path(a.wav, label="output wav")])
     total = round(dur(a.wav), 3)
     words = []
     for r in rows:                                         # estimated word times: evenly by character count inside the speech window

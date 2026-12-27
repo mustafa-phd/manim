@@ -41,6 +41,11 @@ class Chapter10(SyncedChapterScene):
     asr_file = "cues-ch08_10-asr.json"
     word_cues = WORD_CUES
     build_dir = BUILD
+    CAMERA_FOCUS_PUSHES = {
+        "S78ThreeObstacles": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S81bSaleEffect": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S84AiNeedsGround": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+    }
     SHOTS = (
         s.S77AppBreaksDayOne, s.S78ThreeObstacles, s.S79ElectronicThenPaper,
         s.S80GatewaysUnavailable, s.S81CommissionCap, s.S81bSaleEffect,
@@ -48,6 +53,27 @@ class Chapter10(SyncedChapterScene):
         s.S82EcommerceSystem, s.S83NoDisputeMechanism, s.S84AiNeedsGround,
         s.S85WhoIsResponsible, s.S86SameSlogan,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 10 institutional SFX beats anchored to WORD_CUES."""
+        self.cue_sound("alert", label="ch10.s77_connection_drop", at=self.cue_times.get("s77.disconnect", 0.0))
+        self.cue_sound("hero_pop", label="ch10.s80_gateways_blocked", at=self.cue_times.get("s80.gateways", 9.8))
+        self.cue_sound("counter_tick", label="ch10.s81b_sale_100k_fee", at=self.cue_times.get("s81b.sale_100k", 18.0))
+        self.cue_sound("alert", label="ch10.s83_payment_dispute", at=self.cue_times.get("s83.dispute", 40.0))
+        self.cue_sound("stinger", label="ch10.s86_digital_sovereignty", at=self.cue_times.get("s86.sovereignty", 50.2))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.06,
+            phi_deg=14.0,
+            theta_deg=-10.0,
+            run_time=0.60,
+            restore=True,
+            label="ch10.outro_focus",
+        )
 
 
 load_cue_times = Chapter10.load_cues

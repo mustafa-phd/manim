@@ -54,12 +54,38 @@ class Chapter04(SyncedChapterScene):
     asr_file = "cues-ch02_04-asr.json"
     word_cues = WORD_CUES
     build_dir = BUILD
+    CAMERA_FOCUS_PUSHES = {
+        "S21bDinarConversion": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S28SalesNotProfit": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S29bImpossible840": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
+    }
     SHOTS = (
         s.S21TradeJump, s.S21bDinarConversion,
         s.S22OutsideTax, s.S24SocialAds,
         s.S28SalesNotProfit, s.S29TheMath,
         s.S29bImpossible840,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 4 institutional SFX beats anchored to WORD_CUES."""
+        self.cue_sound("counter_tick", label="ch04.s21_trade_jump", at=self.cue_times.get("S21:وستمية", 3.6))
+        self.cue_sound("hero_pop", label="ch04.s21b_dinar_conversion", at=self.cue_times.get("S21b:يساوي", 10.4))
+        self.cue_sound("alert", label="ch04.s22_outside_tax", at=self.cue_times.get("S22:التحصيل", 19.9))
+        self.cue_sound("counter_tick", label="ch04.s29_tax_math", at=self.cue_times.get("S29:الناتج", 42.2))
+        self.cue_sound("stinger", label="ch04.s29b_impossible_840", at=self.cue_times.get("S29b:المستحيل", 48.0))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.06,
+            phi_deg=14.0,
+            theta_deg=-10.0,
+            run_time=0.60,
+            restore=True,
+            label="ch04.outro_focus",
+        )
 
 
 load_cue_times = Chapter04.load_cues

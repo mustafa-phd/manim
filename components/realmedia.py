@@ -1,8 +1,12 @@
-"""Zero-import-I/O facade re-exporting root `realmedia` plate & gauge helpers.
+"""Zero-import-I/O compatibility facade over `components.plates` and root `realmedia`.
 
 Directory creation for `assets/real/graded/` is strictly deferred to runtime
 plate-writing functions (never executed on module import).
 """
+from components.plates import (  # noqa: F401
+    ChapterPlateEngine,
+    atomic_save_image,
+)
 from realmedia import (  # noqa: F401
     GAUGE_START,
     GAUGE_SWEEP,
@@ -34,6 +38,8 @@ __all__ = [
     "INDIGO",
     "GAUGE_SWEEP",
     "GAUGE_START",
+    "atomic_save_image",
+    "ChapterPlateEngine",
     "render_bg_plate",
     "bg",
     "gauge_plate",

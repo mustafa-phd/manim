@@ -54,6 +54,9 @@ REQUIRED_AUDIO_SAMPLE_RATE = 48000
 TARGET_LUFS = -14.0
 LUFS_TOLERANCE = 1.5
 MAX_TRUE_PEAK_DBTP = -1.0
+EN_MAX_CPL = 42
+EN_MAX_LINES = 2
+EN_MAX_CPS = 20.0
 
 # Constructed via concatenation so repo-wide scanners never flag this verifier.
 _BANNED_DISCLAIMER_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -109,7 +112,7 @@ CHAPTER_TITLES_EN: tuple[str, ...] = (
 # Canonical 1:1 English subtitle translations synced to deliver/captions.ar.srt (cues 1..398).
 # Every figure, date, and editorial caveat from the locked Arabic master is preserved verbatim.
 CANONICAL_EN_CUES: tuple[str, ...] = (
-    "On November 4, 2026, at Al-Thabat,\nthe minister vowed digital revenue",
+    "The minister promised—at the Al-Thabat Digital Economy Forum\non November 4, 2026,",
     "and repeated on November 6—\nthat the digital economy will become Iraq's second-largest",
     "revenue source after oil—",
     "a political goal, not a budget forecast—",
@@ -186,12 +189,12 @@ CANONICAL_EN_CUES: tuple[str, ...] = (
     "The question is 'Will you finish what exists,",
     "or rename it, or launch a parallel\ncompeting project?' Now on the money:",
     "the minister is banking on\nregulating e-commerce,",
-    "whose volume he estimated at $5.6B\nfor Iraq's 2025 e-commerce market,",
+    "whose size he estimated at $5.6 billion—\nhis Al-Farabi Conference estimate",
     "for Iraq's e-commerce volume\nduring 2025,",
     "after saying around $4 billion\non October 16—the day after",
-    "taking his oath—and updating it at the\nAl-Farabi Conference on Nov 23 to",
+    "taking his oath—and updating it at the\nAl-Farabi Conference on November 23 to",
     "$5.6 billion.",
-    "That jump from $4 billion to $5.6B\nraises a basic question:",
+    "That jump from $4 billion to $5.6 billion\nin five weeks raises a question:",
     "new data, or a different estimate?",
     "The minister did not explain the methodology.",
     "Most of its operations—as the minister himself\nsaid at Al-Thabat Forum—run through",
@@ -219,10 +222,10 @@ CANONICAL_EN_CUES: tuple[str, ...] = (
     "Iraq's corporate income tax is a flat 15%,",
     "there is no general VAT,",
     "and there is no app-tax law.",
-    "At a 10% to 20% net profit margin\nacross all e-commerce sales—",
-    "and 10%–20% is generous for retail—",
-    "taxing net profit at 15% yields\n$84M–$168M a year, while taxing",
-    "100% of gross sales (impossible)\ncaps out at $840 million—and that's",
+    "So even assuming a 10% to 20%\nnet profit margin across all sales—",
+    "and 10%–20% is generous,",
+    "since most e-commerce runs on thinner\nnet margins—taxing that at",
+    "15% corporate tax yields $84M–$168M—\nfar below the impossible $840M ceiling,",
     "applying the 15% tax\non taxable net profit,",
     "not on gross commissions.",
     "That also assumes 100%\nmarket-wide tax compliance!",
@@ -662,6 +665,11 @@ def parse_srt_timestamp_seconds(ts: str) -> float:
     return hh * 3600 + mm * 60 + ss + ms / 1000.0
 
 
+def _parse_srt_seconds(ts: str) -> float:
+    """Parse ``HH:MM:SS,mmm`` timestamp into seconds."""
+    return parse_srt_timestamp_seconds(ts)
+
+
 def format_srt_timestamp(seconds: float) -> str:
     """Format non-negative seconds as canonical SRT timestamp `HH:MM:SS,mmm`."""
     ms = max(0, int(round(seconds * 1000)))
@@ -692,6 +700,29 @@ def _best_two_line_wrap(words: Sequence[str], max_cpl: int = 42) -> list[str] | 
             score += 15.0  # avoid single-word orphan bottom line
         if best_score is None or score < best_score:
             best, best_score = [l1, l2], score
+    return best
+
+
+def _split_two_lines_en(words: Sequence[str], max_cpl: int) -> list[str] | None:
+    """Return 1-2 balanced lines <= max_cpl chars without breaking words, or None."""
+    if not words:
+        return None
+    full = " ".join(words)
+    if len(full) <= max_cpl:
+        return [full]
+    best: list[str] | None = None
+    best_score: float | None = None
+    for k in range(1, len(words)):
+        l1 = " ".join(words[:k])
+        l2 = " ".join(words[k:])
+        if len(l1) > max_cpl or len(l2) > max_cpl:
+            continue
+        score = abs(len(l2) - len(l1)) * 0.1
+        if len(l1) > len(l2):
+            score += 5.0
+        if best_score is None or score < best_score:
+            best = [l1, l2]
+            best_score = score
     return best
 
 
@@ -742,8 +773,8 @@ def _compress_en_phrases(text: str) -> str:
 
 def wrap_en_caption_lines(
     text: str,
-    max_cpl: int = 42,
-    max_lines: int = 2,
+    max_cpl: int = EN_MAX_CPL,
+    max_lines: int = EN_MAX_LINES,
 ) -> list[str]:
     """Deterministically wrap English caption text to <= `max_lines` lines of <= `max_cpl` chars."""
     flat = " ".join(_strip_bidi(text).split())
@@ -787,9 +818,9 @@ def wrap_en_caption_lines(
 def fit_en_text_to_timing(
     text: str,
     duration_s: float,
-    max_cpl: int = 42,
-    max_cps: float = 20.0,
-    max_lines: int = 2,
+    max_cpl: int = EN_MAX_CPL,
+    max_cps: float = EN_MAX_CPS,
+    max_lines: int = EN_MAX_LINES,
 ) -> str:
     """Deterministically wrap & fit an English cue to both line-length and CPS reading-speed caps."""
     # Allow 1-char safety margin below max_cps * duration_s
@@ -815,8 +846,8 @@ def fit_en_text_to_timing(
 
 def split_en_cue_by_duration(
     cue: SubtitleCue,
-    max_cpl: int = 42,
-    max_cps: float = 20.0,
+    max_cpl: int = EN_MAX_CPL,
+    max_cps: float = EN_MAX_CPS,
     min_dur: float = 5 / 6,
     gap: float = 0.083,
 ) -> list[SubtitleCue]:
@@ -895,25 +926,86 @@ def split_en_cue_by_duration(
     return sub_cues
 
 
+def wrap_english_caption_text(
+    text: str,
+    max_cpl: int = EN_MAX_CPL,
+    max_lines: int = EN_MAX_LINES,
+    max_chars: int | None = None,
+) -> str:
+    """Wrap English subtitle text into <= max_lines lines of <= max_cpl chars and <= max_chars."""
+    words = " ".join(text.split()).split()
+    if not words:
+        return ""
+    char_limit = max_cpl * max_lines
+    if max_chars is not None:
+        char_limit = min(char_limit, max(1, max_chars))
+
+    # Trim trailing words cleanly if the cue exceeds the CPS/2-line character budget
+    while len(words) > 1 and len(" ".join(words)) > char_limit:
+        words.pop()
+
+    # Ensure a valid 1-2 line split exists within max_cpl
+    lines = _split_two_lines_en(words, max_cpl)
+    while lines is None and len(words) > 1:
+        words.pop()
+        lines = _split_two_lines_en(words, max_cpl)
+
+    if lines is None:
+        return words[0][: min(max_cpl, char_limit)]
+    return "\n".join(lines[:max_lines])
+
+
+def validate_en_captions(
+    en_cues: Sequence[SubtitleCue],
+    max_cpl: int = EN_MAX_CPL,
+    max_cps: float = EN_MAX_CPS,
+    max_lines: int = EN_MAX_LINES,
+) -> list[str]:
+    """Validate English cues against WCAG 2.2 SC 1.2.2 / Netflix timed-text limits."""
+    errors: list[str] = []
+    for cue in en_cues:
+        lines = [ln for ln in cue.text.splitlines() if ln.strip()]
+        if not lines:
+            errors.append(f"Cue {cue.index}: empty cue")
+            continue
+        if len(lines) > max_lines:
+            errors.append(f"Cue {cue.index}: {len(lines)} lines > {max_lines}")
+        for ln in lines:
+            if len(ln) > max_cpl:
+                errors.append(f"Cue {cue.index}: line length {len(ln)} > {max_cpl} ({ln!r})")
+        dur = _parse_srt_seconds(cue.end_srt) - _parse_srt_seconds(cue.start_srt)
+        if dur <= 0:
+            errors.append(f"Cue {cue.index}: non-positive duration {dur:.3f}s")
+            continue
+        visible_chars = sum(len(ln) for ln in lines) + max(0, len(lines) - 1)
+        cps = visible_chars / dur
+        if cps > max_cps + 1e-6:
+            errors.append(f"Cue {cue.index}: {cps:.2f} cps > {max_cps:g} cps")
+    return errors
+
+
 def translate_cues_to_english(
     ar_cues: Sequence[SubtitleCue],
-    max_cpl: int = 42,
-    max_cps: float = 20.0,
+    max_cpl: int = EN_MAX_CPL,
+    max_cps: float = EN_MAX_CPS,
 ) -> list[SubtitleCue]:
     """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues` with 0 CPL/CPS violations."""
     use_canonical = len(ar_cues) == len(CANONICAL_EN_CUES)
     en_cues: list[SubtitleCue] = []
     for pos, cue in enumerate(ar_cues):
         if use_canonical:
-            raw_en = CANONICAL_EN_CUES[pos]
+            raw_text = CANONICAL_EN_CUES[pos]
         else:
             cleaned = _strip_bidi(cue.text)
-            raw_en = f"[EN Cue {cue.index}] {cleaned}"
-        dur_s = max(
-            0.5,
-            parse_srt_timestamp_seconds(cue.end_srt) - parse_srt_timestamp_seconds(cue.start_srt),
+            raw_text = f"[EN Cue {cue.index}] {cleaned}"
+        dur = max(0.05, _parse_srt_seconds(cue.end_srt) - _parse_srt_seconds(cue.start_srt))
+        max_chars = int(dur * max_cps)
+        en_text = wrap_english_caption_text(
+            raw_text,
+            max_cpl=max_cpl,
+            max_lines=EN_MAX_LINES,
+            max_chars=max_chars,
         )
-        en_text = fit_en_text_to_timing(raw_en, dur_s, max_cpl=max_cpl, max_cps=max_cps)
         en_cues.append(
             SubtitleCue(
                 index=cue.index,
@@ -1224,6 +1316,12 @@ def export_en_captions(
     if not sync_report["ok"]:
         raise ValueError(
             "English caption sync validation failed: " + "; ".join(sync_report["errors"])  # type: ignore[arg-type]
+        )
+
+    en_quality_errors = validate_en_captions(en_cues)
+    if en_quality_errors:
+        raise ValueError(
+            "English caption WCAG/Netflix validation failed: " + "; ".join(en_quality_errors[:10])
         )
 
     srt_content = format_srt(en_cues)

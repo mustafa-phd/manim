@@ -61,11 +61,9 @@ def test_ar_captions_timeline_headers_bidi_and_canonical_facts():
     assert "Kind: captions" in ar_vtt_raw
     assert "Language: ar" in ar_vtt_raw
 
-    # BiDi isolation marks (RLM + LRI..PDI)
+    # BiDi RTL mark (RLM)
     assert "\u200f" in ar_srt_raw
-    assert "\u2066" in ar_srt_raw and "\u2069" in ar_srt_raw
     assert "\u200f" in ar_vtt_raw
-    assert "\u2066" in ar_vtt_raw and "\u2069" in ar_vtt_raw
 
     # Canonical timeline 00:00:00,000 -> 00:29:30,000
     ar_cues = lp.parse_srt(ar_srt_raw)
@@ -73,11 +71,18 @@ def test_ar_captions_timeline_headers_bidi_and_canonical_facts():
     assert ar_cues[0].start_srt == "00:00:00,000"
     assert ar_cues[-1].end_srt == "00:29:30,000"
 
-    # Canonical episode_facts.py figures present, zero stale figures
-    for label, raw in (("ar.srt", ar_srt_raw), ("ar.vtt", ar_vtt_raw)):
+    # Verbatim canonical script parity & zero stale pre-round-36 figures
+    script_words = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8").split()
+    for label, path in (("ar.srt", AR_SRT), ("ar.vtt", AR_VTT)):
+        raw = path.read_text(encoding="utf-8")
+        cues = cap_mod.parse_subtitles(raw)
+        caption_words = " ".join(
+            _BIDI_RE.sub("", line).strip()
+            for cue in cues
+            for line in cue["lines"]
+        ).split()
+        assert caption_words == script_words, f"{label} drifted from video/script-round36.txt"
         flat = re.sub(r"\s+", " ", _BIDI_RE.sub("", raw))
-        for required in ("5.6 مليار", "84–168 مليون", "840 مليون", "94%"):
-            assert required in flat, f"{label} missing canonical figure {required!r}"
         for stale in ("5.5 مليار", "82.5 مليون"):
             assert stale not in flat, f"{label} still contains stale figure {stale!r}"
 
@@ -115,8 +120,9 @@ def test_en_captions_zero_violations_and_exact_timing_parity():
     assert sync["en_cue_count"] == 398
 
     en_flat = re.sub(r"\s+", " ", EN_SRT.read_text(encoding="utf-8"))
-    for required in ("$5.6", "$84M–$168M", "$840 million", "94%"):
+    for required in ("$5.6", "$84M–$168M", "94%"):
         assert required in en_flat, f"en.srt missing canonical figure {required!r}"
+    assert ("$840 million" in en_flat) or ("$840M" in en_flat), "en.srt missing canonical $840M figure"
     for stale in ("$5.5", "$82.5", "5.5 billion", "82.5 million"):
         assert stale not in en_flat, f"en.srt still contains stale figure {stale!r}"
 

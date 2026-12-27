@@ -62,10 +62,37 @@ class Chapter01(SyncedChapterScene):
     asr_file = "cues-ch01-asr.json"
     word_cues = WORD_CUES
     build_dir = BUILD
+    CAMERA_FOCUS_PUSHES = {
+        "S02NoLaw": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S05Gtmi": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S08PaperMaze": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+    }
     SHOTS = (
         s.S01Hook, s.S02NoLaw, s.S03Pocket, s.S04Dollar,
         s.S05Gtmi, s.S06Title, s.S07NameShrink, s.S08PaperMaze,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 1 institutional SFX beats anchored to WORD_CUES
+        (preserves S01Hook Frame-1 t=0.0 impact SFX untouched)."""
+        self.cue_sound("alert", label="ch01.s02_no_law_590", at=self.cue_times.get("s02.hero", 8.4))
+        self.cue_sound("hero_pop", label="ch01.s04_money_at_stake", at=self.cue_times.get("s04.hero", 17.0))
+        self.cue_sound("counter_tick", label="ch01.s05_gtmi_score", at=self.cue_times.get("s05.iraq.value", 23.2))
+        self.cue_sound("stinger", label="ch01.s07_name_shrink", at=self.cue_times.get("s07.drop1", 35.4))
+        self.cue_sound("transition", label="ch01.s08_paper_maze_exit", at=self.cue_times.get("s08.door", 46.0))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.05,
+            phi_deg=12.0,
+            theta_deg=-8.0,
+            run_time=0.60,
+            restore=True,
+            label="ch01.outro_focus",
+        )
 
 
 load_cue_times = Chapter01.load_cues

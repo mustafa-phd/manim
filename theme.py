@@ -2,7 +2,7 @@
 
 Edit this file (only) to re-brand:  from theme import C, SIZE, SP, DUR, EASE, safe_bounds
 Contrast WCAG 2.2 AA (4.5:1 text, 3:1 large); data palette Okabe-Ito;
-motion IBM Carbon tokens; safe areas SMPTE 80 % / title-safe 90 % / action-safe 93 %.
+motion IBM Carbon tokens; safe areas SMPTE 80 % / title-safe 80 % / action-safe 93 %.
 
 This module is intentionally headless-safe and can be imported without Manim installed.
 """
@@ -113,7 +113,8 @@ C = SimpleNamespace(
     CORAL="#FB7185",
     CORAL_LIGHT="#FFB3C6",
     CRIMSON_DARK="#240618",
-    DANGER="#E23B3B",
+    DANGER="#C82333",      # WCAG 2.2 AA danger surface (>= 4.5:1 with TEXT & CREAM)
+    DANGER_LIGHT="#FF7080",  # WCAG 2.2 AA danger foreground on BG, SURFACE & INDIGO (>= 4.5:1)
     DANGER_DEEP="#922A2A",
     VIOLET="#A78BFA",
     CLAY="#D08C60",
@@ -150,6 +151,17 @@ INDIGO_AND_SURFACE_PAIRS = (
     ("BAD", "INDIGO", False),
 )
 
+# Danger / alert pairs: light text on danger surfaces & bright danger foreground on dark surfaces (>= 4.5:1 SC 1.4.3)
+DANGER_PAIRS = (
+    ("TEXT", "DANGER", False),
+    ("CREAM", "DANGER", False),
+    ("TEXT", "DANGER_DEEP", False),
+    ("CREAM", "DANGER_DEEP", False),
+    ("DANGER_LIGHT", "BG", False),
+    ("DANGER_LIGHT", "SURFACE", False),
+    ("DANGER_LIGHT", "INDIGO", False),
+)
+
 # Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (>= 3.0:1 SC 1.4.11)
 UI_PAIRS = (
     ("TRACK", "BG", True),
@@ -161,7 +173,7 @@ UI_PAIRS = (
 )
 
 DATA_BACKGROUNDS = ("BG", "SURFACE", "INDIGO")
-ALL_WCAG_PAIRS = WCAG_PALETTE_PAIRS + INDIGO_AND_SURFACE_PAIRS + UI_PAIRS
+ALL_WCAG_PAIRS = WCAG_PALETTE_PAIRS + INDIGO_AND_SURFACE_PAIRS + DANGER_PAIRS + UI_PAIRS
 
 
 def validate_all_wcag_pairs(palette=None):
@@ -264,11 +276,11 @@ EASE = SimpleNamespace(
     exit=cubic_bezier(0.2, 0, 1, 0.9), expressive=cubic_bezier(0.4, 0.14, 0.3, 1),
     expressive_enter=cubic_bezier(0, 0, 0.3, 1), emphasized=cubic_bezier(0.2, 0, 0, 1),
 )
-TITLE_SAFE, ACTION_SAFE = 0.90, 0.93
+TITLE_SAFE, ACTION_SAFE = 0.80, 0.93
 
 
 def safe_bounds(kind="title", frame_width=None, frame_height=None):
-    """(x0, x1, y0, y1) scene units: smpte (80 %), title-safe (90 %), or action-safe (93 %)
+    """(x0, x1, y0, y1) scene units: smpte (80 %), title-safe (80 %), or action-safe (93 %)
     landscape; vertical ad safe zone (top 15 %, bottom 35 %, left 4.4 %, right 17.8 %)."""
     w, h = _get_frame_dimensions(frame_width, frame_height)
     if w < h:

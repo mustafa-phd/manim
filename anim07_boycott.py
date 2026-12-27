@@ -89,6 +89,12 @@ class Chapter07(SyncedChapterScene):
     asr_file = "cues-ch05_07-asr.json"
     word_cues = WORD_CUES
     build_dir = BUILD
+    CAMERA_FOCUS_PUSHES = {
+        "S47Attendance261": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S50YasiriWarning": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S53PostsBeforeBudget": {"phi_deg": 18.0, "theta_deg": -14.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S53DTax20CancelledVs10": {"phi_deg": 22.0, "theta_deg": 14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
+    }
     SHOTS = (
         s.S45BoycottBlocs, s.S46WhyBoycott, s.S47Attendance261,
         s.S48BoycottersVsAbsent, s.S49QuotaFear, s.S50YasiriWarning,
@@ -97,6 +103,28 @@ class Chapter07(SyncedChapterScene):
         s.S53FCelebrityAdFees, s.S53CArticle19Retain80,
         s.S53DTax20CancelledVs10,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 7 institutional SFX beats anchored to WORD_CUES."""
+        self.cue_sound("hero_pop", label="ch07.s45_boycott_blocs", at=self.cue_times.get("s45.question", 0.70))
+        self.cue_sound("counter_tick", label="ch07.s47_attendance_261", at=self.cue_times.get("s47.present", 18.65))
+        self.cue_sound("alert", label="ch07.s50_yasiri_warning", at=self.cue_times.get("s50.trunk", 39.15))
+        self.cue_sound("counter_tick", label="ch07.s52_number_clash", at=self.cue_times.get("s52.cited", 57.75))
+        self.cue_sound("alert", label="ch07.s53c_article19_retain80", at=self.cue_times.get("s53c.eighty", 97.15))
+        self.cue_sound("stinger", label="ch07.s53d_tax_20_vs_10", at=self.cue_times.get("s53d.cancelled", 103.00))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.06,
+            phi_deg=14.0,
+            theta_deg=-10.0,
+            run_time=0.60,
+            restore=True,
+            label="ch07.outro_focus",
+        )
 
 
 load_cue_times = Chapter07.load_cues

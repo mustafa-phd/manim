@@ -300,8 +300,8 @@ class ThumbnailSpec:
         combined_text = f"{self.question_primary} {self.question_secondary} {self.hero_metric_text or ''}"
         if _WESTERN_DIGIT_RE.search(combined_text) and _EASTERN_ARABIC_DIGIT_RE.search(combined_text):
             raise ValueError(
-                f"ThumbnailSpec {self.variant_id!r} mixes Western (0-9) and Eastern Arabic (٠-٩) "
-                "numeral styles. Use one consistent numeral style per thumbnail."
+                "Mixed Western (0-9) and Eastern Arabic (٠-٩) numerals are forbidden in ThumbnailSpec; "
+                "use uniform numeral styling across all thumbnail text."
             )
         if not features.check("raqm"):
             raise RuntimeError(
@@ -331,7 +331,7 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             variant_id="variant_b",
             hero_style="stat_gauge",
             question_primary=f"{CASH_OUTSIDE_BANKS_AR} كاش خارج المصارف؟",
-            question_secondary="منو يدفع ضريبة التطبيقات؟",
+            question_secondary="منو يدفع الفاتورة بالأخير؟",
             hero_metric_text=CASH_OUTSIDE_BANKS_AR,
             primary_color=GOLD,
             secondary_color=WHITE,
@@ -499,17 +499,19 @@ def _rasterize_colored_svg(
 
 
 def _build_3d_hero_mobject(spec: ThumbnailSpec):
-    """Build a clean true-3D Manim hero mobject from `components/three_d.py` with zero redundant Arabic text.
+    """Build a true-3D Manim hero mobject from `components/three_d.py` for the given variant.
 
-    - Variant A (`medallion` / `institutional_plaque_3d`): icon-only 3D plaque (no repeated YouTube title words).
-    - Variant B (`stat_gauge` / `radial_gauge_3d`): 3D arc gauge with matching Western Arabic readout (`94%`),
-      no repeated Arabic subtitle text.
-    - Variant C (`comparison_bars` / `bar_chart_3d`): pure 3D extruded column height comparison with zero
-      repeated headline labels or float callouts.
+    Strictly omits extra embedded Arabic text inside the 3D hero mobjects so every
+    thumbnail obeys the two-question rule (`question_count: 2`) with zero word
+    repetition against the primary YouTube title.
     """
-    from manim import X_AXIS, Y_AXIS
-
-    from components.three_d import bar_chart_3d, institutional_plaque_3d, radial_gauge_3d
+    from components.three_d import (
+        _apply_tilt,
+        bar_chart_3d,
+        frame_3d_safe,
+        institutional_plaque_3d,
+        radial_gauge_3d,
+    )
 
     if spec.hero_style == "stat_gauge":
         hero = radial_gauge_3d(
@@ -521,8 +523,7 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             track_color="#2A1254",
             center_label=str(CASH_OUTSIDE_BANKS_PERCENT),
             subtitle=None,
-            label_size=64,
-            subtitle_size=40,
+            label_size=68,
             tilt_deg=(15, -14),
         )
     elif spec.hero_style == "comparison_bars":
@@ -540,11 +541,11 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             value_size=42,
             tilt_deg=(14, -16),
         )
-        # Hide numeric callouts so the 3D bar silhouette speaks cleanly without repeating headline copy
+        # Hide numeric callouts so the 3D bar comparison stands purely visual with zero extra text
         hero.callouts.set_opacity(0.0)
     else:
         hero = institutional_plaque_3d(
-            title="؟",
+            title="·",
             subtitle=None,
             value_text=None,
             icon_name="mobile-screen-button",
@@ -553,19 +554,19 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             depth=0.48,
             accent=spec.primary_color,
             body_color="#220C48",
-            title_size=46,
-            subtitle_size=38,
+            title_size=40,
             tilt_deg=None,
         )
-        # Keep only the crisp duotone 3D icon on the plaque face (zero embedded Arabic text)
-        if len(hero.content.submobjects) >= 2:
+        # Remove placeholder text mobject so zero embedded text appears on the 3D plaque,
+        # leaving a bold, centered 3D duotone mobile icon on the beveled institutional slab.
+        if len(hero.content.submobjects) > 1:
+            hero.content.remove(hero.content.submobjects[-1])
+        if hero.content.submobjects:
             icon_mob = hero.content.submobjects[0]
-            for extra in list(hero.content.submobjects[1:]):
-                hero.content.remove(extra)
-            icon_mob.scale_to_fit_height(2.25)
-            icon_mob.move_to([0.0, 0.0, 0.48 / 2.0 + 0.08])
-        hero.rotate(math.radians(12.0), axis=X_AXIS)
-        hero.rotate(math.radians(-16.0), axis=Y_AXIS)
+            icon_mob.scale_to_fit_height(2.15)
+            icon_mob.move_to([0.0, 0.0, 0.48 / 2.0 + 0.06])
+        _apply_tilt(hero, (12, -16))
+        frame_3d_safe(hero)
     hero.move_to([0.0, 0.0, 0.0])
     return hero
 
