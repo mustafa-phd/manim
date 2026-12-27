@@ -88,6 +88,18 @@ class ChapterDriver(SyncedChapterScene):
             "label": f"{self.chapter_id}.outro_focus",
         }
         cfg.update(overrides)
+        # Outro runs after the final narration cue; ensure it executes instead of
+        # returning budget_skipped (0.0s) when no subsequent narration cue exists.
+        if "respect_cue_budget" not in cfg and "max_budget" not in cfg:
+            target_dur = self.compensated_target_duration() if hasattr(self, "compensated_target_duration") else None
+            if target_dur is not None:
+                rem = max(0.0, (float(getattr(self, "t0", 0.0)) + float(target_dur)) - float(getattr(self, "now", 0.0)))
+                if rem >= float(cfg.get("run_time", 0.60)):
+                    cfg["max_budget"] = rem
+                else:
+                    cfg["respect_cue_budget"] = False
+            else:
+                cfg["respect_cue_budget"] = False
         return cfg
 
     def run_standard_chapter(self) -> None:

@@ -172,9 +172,9 @@ class S90OneRoofOneApp(Scene):
         )
         right_stack = Group(roof_plaque, badge).arrange(DOWN, buff=0.38)
 
-        layout_row = Group(phone, right_stack).arrange(RIGHT, buff=0.75)
-        fit(layout_row, HEADLINE_MAX_WIDTH)
-        layout_row.to_edge(DOWN, buff=0.62)
+        layout_row = Group(phone, right_stack).arrange(RIGHT, buff=0.65)
+        fit(layout_row, 9.8)
+        layout_row.set_x(0).to_edge(DOWN, buff=0.85)
         clamp_safe(layout_row)
 
         screen_glow = glow((45, 212, 191), 4.6, 34)

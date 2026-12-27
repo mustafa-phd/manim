@@ -134,37 +134,38 @@ class S55SevenDirectorates(Scene):
         hero.scale_to_fit_width(3.15)
 
         groups = [
-            ("فلوس وخدمات", ["اقتصاد رقمي", "مدفوعات إلكترونية", "حوكمة وتبسيط إجراءات"]),
-            ("تقنية", ["ذكاء اصطناعي", "ابتكار"]),
-            ("حماية", ["أمن سيبراني", "معلومات وبيانات"]),
+            ("فلوس وخدمات", [["اقتصاد رقمي", "مدفوعات إلكترونية"], ["حوكمة وتبسيط إجراءات"]]),
+            ("تقنية", [["ذكاء اصطناعي", "ابتكار"]]),
+            ("حماية", [["أمن سيبراني", "معلومات وبيانات"]]),
         ]
         rows = []
-        for i, (gname, fields) in enumerate(groups):
-            glab = big(gname, size=42, color=GOLD)
-            chips = []
-            for f in fields:
-                t = big(f, size=44, color=CREAM)
-                t.scale_to_fit_height(0.48)
-                pad_x = 0.32 if f.startswith("حوكمة") else 0.23
-                chips.append(label_plate(
-                    t, GOLD, pad_x=pad_x, pad_y=0.16, fill=C.BG,
-                    opacity=0.88, radius=0.14, stroke_width=3,
-                ))
-            row = Group(*chips).arrange(LEFT, buff=0.20)
-            cap = 8.15 if i == 0 else 7.95
-            if row.width > cap:
-                row.scale_to_fit_width(cap)
-            rows.append(Group(glab, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT))
+        for gname, field_lines in groups:
+            glab = big(gname, size=40, color=GOLD)
+            sub_rows = []
+            for line_fields in field_lines:
+                chips = []
+                for f in line_fields:
+                    t = big(f, size=40, color=CREAM)
+                    t.scale_to_fit_height(0.42)
+                    chips.append(label_plate(
+                        t, GOLD, pad_x=0.24, pad_y=0.14, fill=C.BG,
+                        opacity=0.92, radius=0.14, stroke_width=2.8,
+                    ))
+                sub_rows.append(Group(*chips).arrange(LEFT, buff=0.20))
+            field_stack = Group(*sub_rows).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+            if field_stack.width > 7.4:
+                field_stack.scale_to_fit_width(7.4)
+            rows.append(Group(glab, field_stack).arrange(DOWN, buff=0.14, aligned_edge=RIGHT))
 
-        rows_col = Group(*rows).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
+        rows_col = Group(*rows).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         main_row = Group(rows_col, hero).arrange(RIGHT, buff=0.45)
-        fit(main_row, HEADLINE_MAX_WIDTH + 1.0)
-        note = big("مو أسماء رسمية للدوائر", size=50, color=GOLD)
-        fit(note, 8.5)
-        layout = Group(main_row, note).arrange(DOWN, buff=0.34)
-        if layout.height > 5.15:
-            layout.scale_to_fit_height(5.15)
-        layout.to_edge(DOWN, buff=0.80)
+        fit(main_row, HEADLINE_MAX_WIDTH + 0.4)
+        note = big("مو أسماء رسمية للدوائر", size=46, color=GOLD)
+        fit(note, 8.2)
+        layout = Group(main_row, note).arrange(DOWN, buff=0.26)
+        if layout.height > 5.0:
+            layout.scale_to_fit_height(5.0)
+        layout.to_edge(DOWN, buff=0.92)
         clamp_safe(layout)
         def go(scene):
             pulse(*rows)(scene)

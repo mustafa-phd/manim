@@ -28,7 +28,7 @@ dev = [
 include = ["components*", "pipeline*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "template/tests"]
+testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
 

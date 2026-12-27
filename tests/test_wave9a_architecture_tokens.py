@@ -371,12 +371,10 @@ def test_plates_always_load_real_photos_and_fallback_to_clean_dark_indigo(tmp_pa
 def test_visual_simplicity_no_pyramid_tower_or_cluttered_icon_stacks():
     """Verify maximum visual simplicity:
     - building_tower_3d uses uniform non-tapering geometry (no stepped pyramid)
-    - shorts/cards.py load_multicolor_icon has clean circular frame + single icon (no floating dot)
     - components/icons.py exposes simple_icon()
-    - shorts/scene.py _build_studio_backdrop has zero yellow/gold procedural circles
+    - deleted vertical shorts/ directory does not exist for iraq-digital-govt
     """
     from components import icons, three_d
-    from shorts.cards import load_multicolor_icon
 
     # 1. building_tower_3d has uniform widths across all tiers (no pyramid taper)
     tower = three_d.building_tower_3d(
@@ -391,16 +389,10 @@ def test_visual_simplicity_no_pyramid_tower_or_cluttered_icon_stacks():
     assert max(tier_widths) - min(tier_widths) < 1e-3, f"Pyramid taper detected: {tier_widths}"
     assert tower.podium.width <= tower.tiers.submobjects[0].submobjects[0].width * 1.08
 
-    # 2. load_multicolor_icon has only outer frame + single icon (2 submobjects, no floating accent_dot)
-    ic_badge = load_multicolor_icon("file-lines", pack="fa_pro/duotone")
-    assert len(ic_badge.submobjects) == 2
-
-    # 3. simple_icon returns a clean single icon from icons/
+    # 2. simple_icon returns a clean single icon from icons/
     simple = icons.simple_icon("file-lines")
     assert simple.width > 0 and simple.height > 0
 
-    # 4. shorts/scene.py _build_studio_backdrop has no procedural glow_gold/glow_top/glow_mid circles
-    scene_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py").read_text(encoding="utf-8")
-    assert "glow_gold" not in scene_src
-    assert "glow_top" not in scene_src
+    # 3. Deleted vertical shorts/ module stays removed (main 16:9 video only policy)
+    assert not (REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").exists()
 

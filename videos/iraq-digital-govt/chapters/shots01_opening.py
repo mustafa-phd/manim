@@ -560,24 +560,27 @@ class S05Gtmi(Scene):
     def build(self):
         plate = bg(
             "ch11_14/datacenter.jpg",
-            darken=0.52,
+            darken=0.56,
             tint=0.28,
-            scrims=(("top", 0.78, 0.40), ("bottom", 0.84, 0.44)),
+            scrims=(("top", 0.86, 0.48), ("bottom", 0.84, 0.44)),
         )
         gauges = {k: gauge_group(spec) for k, spec in GAUGES.items()}
-        head = headline("أقل من النصف", size=66)
-        head.head_buff = 0.24
+        head = headline("أقل من النصف", size=60)
+        head.head_buff = 0.26
         context = fit(
             rtl_row(
-                big("الحكومة الرقمية", size=40, color=C.SKY_LIGHT),
-                bignum("2025", size=44, color=C.SKY_LIGHT),
+                big("الحكومة الرقمية", size=38, color=C.SKY_LIGHT),
+                bignum("2025", size=42, color=C.SKY_LIGHT),
                 big("— الدرجة من", size=38, color=SKY),
-                bignum("100", size=40, color=SKY),
+                bignum("100", size=38, color=SKY),
                 buff=0.22,
             ),
             8.4,
         )
-        context.to_edge(UP, buff=1.18)
+        context.to_edge(UP, buff=1.46)
+        for g in gauges.values():
+            for part in g.values():
+                part.shift(DOWN * 0.20)
         return plate, head, gauges, context
 
     def construct(self):
