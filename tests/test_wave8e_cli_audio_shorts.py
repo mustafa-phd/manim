@@ -549,11 +549,21 @@ class TestWave8EShortsQualityAndStandards:
         assert ratios["RED_ACCENT_on_SURFACE_ELEVATED"] >= 4.5
         assert all(val >= 4.5 for val in ratios.values())
 
-    def test_shorts_cards_deduplicated_rtl_and_3d_metric_card(self) -> None:
+    def test_shorts_cards_deduplicated_rtl_and_2d_metric_card_with_3d_heroes(self) -> None:
+        from manim import RoundedRectangle
+
         assert short_cards.ShortWriteRTL is WriteRTL
         assert short_cards.short_write_rtl is write_rtl
         assert short_cards.ShortPopIn is PopIn
         assert short_cards.short_pop_in is pop_in
+
+        # Simple single-bar metric indicators MUST stay clean 2D with WCAG 2.2 AA contrast
+        bar = short_cards.short_rtl_bar(percent=72.0, width=5.4)
+        assert getattr(bar, "is_three_d", False) is False
+        assert isinstance(bar.track, RoundedRectangle)
+        assert isinstance(bar.fill_bar, RoundedRectangle)
+        assert short_theme.contrast_ratio(bar.fill_hex, bar.track_hex) >= 3.0
+        assert short_theme.contrast_ratio(bar.border_hex, short_theme.SURFACE) >= 3.0
 
         card = short_cards.vertical_metric_card(
             label="الإنفاق النفطي",
@@ -561,10 +571,34 @@ class TestWave8EShortsQualityAndStandards:
             percent_fill=94.0,
             caption="إيرادات الموازنة",
         )
-        assert getattr(card, "is_three_d", False) is True
-        assert getattr(card, "three_d_source", "") == "components.charts.rtl_bar"
+        assert getattr(card, "is_three_d", False) is False
+        assert getattr(card.bar_mob, "is_three_d", False) is False
+        assert isinstance(card.bar_mob.track, RoundedRectangle)
+        assert isinstance(card.bar_mob.fill_bar, RoundedRectangle)
+        assert short_theme.contrast_ratio(card.label_mob.fg_hex, short_theme.SURFACE) >= 4.5
+        assert short_theme.contrast_ratio(card.stat_mob.fg_hex, short_theme.SURFACE) >= 4.5
+        assert short_theme.contrast_ratio(card.caption_mob.fg_hex, short_theme.SURFACE) >= 4.5
+        assert short_theme.contrast_ratio(card.bar_mob.fill_hex, card.bar_mob.track_hex) >= 3.0
+        assert short_theme.contrast_ratio(card.bar_mob.border_hex, short_theme.SURFACE) >= 3.0
         assert hasattr(card, "bar_mob")
         assert hasattr(card, "stat_mob")
+
+        # Genuinely complex 3D heroes MUST remain 3D
+        orbital = short_cards.vertical_3d_orbital_network(
+            title="الشبكة الرقمية",
+            center_label="العراق",
+            node_labels=["بغداد", "البصرة", "أربيل"],
+        )
+        assert getattr(orbital, "is_three_d", False) is True
+        assert getattr(orbital, "three_d_source", "") == "components.three_d.orbital_network_3d"
+
+        tower = short_cards.vertical_3d_tower_stack(
+            title="البنية التحتية",
+            tower_label="المصارف",
+            floors=4,
+        )
+        assert getattr(tower, "is_three_d", False) is True
+        assert getattr(tower, "three_d_source", "") == "components.three_d.building_tower_3d"
 
     def test_shorts_scene_no_static_holds_over_4s_and_sfx_teardown_export(self, tmp_path: Path) -> None:
         source = (REPO_ROOT / "shorts" / "scene.py").read_text(encoding="utf-8")
