@@ -6,11 +6,12 @@ from chapters._helpers import (fit_width as _fit_w, pct_value as pct_num,
                                play_pill_rehook as _play_rehook_beat,
                                show_cued as show)
 from pipeline.common import (CORAL, GOLD, TEAL, bar_chart_3d, clamp_safe,
-                    deep_icon, fit, frame_3d_safe, headline,
+                    deep_icon, frame_3d_safe, headline,
                     institutional_plaque_3d, label_plate, qmark as qmark,
                     rtl_row)
-from components.shot_helpers import (CH02_PLATES, H as H, W as W,
-                                     bar_rect as bar, path_mob, plaque,
+from components.shot_helpers import (CH02_PLATES, H as H, SMPTE_SIDE_BUFF,
+                                     SMPTE_TOP_BUFF, W as W, bar_rect as bar,
+                                     clamp_container, path_mob, plaque,
                                      shot_big as big, shot_bignum as bignum,
                                      shot_counter as counter, support_icon)
 from pipeline.theme import C
@@ -25,15 +26,15 @@ MUTED = C.TEXT_MUTED
 class S09IraqPass(Scene):
     """Macro fingerprint digital-identity plate with clean teal ring and RTL title."""
     def construct(self):
-        ring = Circle(radius=1.22, stroke_color=TEAL, stroke_width=6,
+        app = _fit_w(big("عراق باس", size=100, color=CREAM), 5.2)
+        rule = bar(app.width * 0.92, 0.1, TEAL)
+        title_col = Group(app, rule).arrange(DOWN, buff=0.32)
+        ring = Circle(radius=1.20, stroke_color=TEAL, stroke_width=6,
                       stroke_opacity=0.85, fill_opacity=0)
-        ring.move_to(ORIGIN).shift(LEFT * 0.7 + DOWN * 0.15)
+        hero_row = Group(ring, title_col).arrange(RIGHT, buff=1.45).move_to(ORIGIN)
+        clamp_container(hero_row)
         halo = CH02_PLATES.glow_mob((45, 212, 191), width=4.4, alpha=95)
         halo.move_to(ring.get_center())
-        app = _fit_w(big("عراق باس", size=104, color=CREAM), 5.6)
-        app.to_edge(RIGHT, buff=0.95).shift(UP * 1.05)
-        rule = bar(app.width * 0.92, 0.1, TEAL)
-        rule.next_to(app, DOWN, buff=0.35)
         plate_mob = CH02_PLATES.ext_plate(
             "fingerprint_macro_crop.jpg", darken=0.78, tint=0.16,
             focus=(0.42, 0.5), zoom=1.0, sat=1.12,
@@ -54,10 +55,11 @@ class S10UrExisting(Scene):
     """Ur Ziggurat at sunset with 2021 counter hero and بوابة أور title."""
     def construct(self):
         name = big("بوابة أور", size=68, color=CREAM)
-        year = _fit_w(counter(2021, size=205, color=GOLD), 5.7)
+        year = _fit_w(counter(2021, size=195, color=GOLD), 5.2)
         rule = bar(3.4, 0.09, TEAL)
-        col = Group(name, year, rule).arrange(DOWN, buff=0.45)
-        col.to_edge(RIGHT, buff=0.85).shift(UP * 0.45)
+        col = Group(name, year, rule).arrange(DOWN, buff=0.40)
+        col.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF).shift(UP * 0.25)
+        clamp_container(col)
         halo = CH02_PLATES.glow_mob((255, 190, 110), width=7.4, alpha=80)
         halo.move_to(year.get_center())
         plate_mob = CH02_PLATES.ext_plate(
@@ -83,59 +85,63 @@ class S11Counting(Scene):
             rzoom=1.08, rsat=1.18, lsat=1.02, rblur=5,
             scrims=(("top", 0.78, 0.40), ("bottom", 0.90, 0.46)),
         )
-        lab_e = _fit_w(big("إلكترونية", size=76, color=TEAL), 4.6)
-        lab_e.to_edge(UP, buff=0.68).shift(RIGHT * 3.55)
-        lab_p = big("ورقية", size=80, color=C.BAD)
-        lab_p.to_edge(UP, buff=0.68).shift(LEFT * 3.55)
+        lab_e = _fit_w(big("إلكترونية", size=72, color=TEAL), 4.2)
+        lab_p = big("ورقية", size=76, color=C.BAD)
+        top_labs = Group(lab_p, lab_e).arrange(RIGHT, buff=2.9)
+        top_labs.to_edge(UP, buff=SMPTE_TOP_BUFF)
+        clamp_container(top_labs)
         dark_lab_p = Group()
         for _ in range(2):
-            _pool = CH02_PLATES.glow_mob((9, 3, 26), width=6.0, alpha=228)
-            _pool.scale_to_fit_height(2.2).move_to(lab_p.get_center())
+            _pool = CH02_PLATES.glow_mob((9, 3, 26), width=5.4, alpha=228)
+            _pool.scale_to_fit_height(2.0).move_to(lab_p.get_center())
             dark_lab_p.add(_pool)
+        dark_lab_p._is_ambient_glow = True
 
-        n_e = counter(591, size=138, color=TEAL)
-        n_e.to_edge(DOWN, buff=0.62).align_to(lab_e, RIGHT)
-        n_e.shift(LEFT * (n_e.get_center()[0] - lab_e.get_center()[0]))
-        n_p = counter(457, size=138, color=C.BAD)
-        n_p.to_edge(DOWN, buff=0.62)
-        n_p.shift(RIGHT * (lab_p.get_center()[0] - n_p.get_center()[0]))
+        n_e = counter(591, size=128, color=TEAL)
+        n_e.to_edge(DOWN, buff=SMPTE_TOP_BUFF).set_x(lab_e.get_center()[0])
+        clamp_safe(n_e)
+        n_p = counter(457, size=128, color=C.BAD)
+        n_p.to_edge(DOWN, buff=SMPTE_TOP_BUFF).set_x(lab_p.get_center()[0])
+        clamp_safe(n_p)
 
-        dark_e = CH02_PLATES.glow_mob((8, 0, 26), width=8.2, alpha=200)
-        dark_e.move_to(lab_e.get_center()).shift(DOWN * 3.45)
-        glow_e = CH02_PLATES.glow_mob((45, 212, 191), width=7.4, alpha=80)
-        glow_e.move_to(dark_e.get_center())
-        glow_p = CH02_PLATES.glow_mob((232, 185, 138), width=7.4, alpha=72)
-        glow_p.move_to(lab_p.get_center()).shift(DOWN * 3.32)
-        dark_p = CH02_PLATES.glow_mob((9, 3, 26), width=7.8, alpha=208)
-        dark_p.scale_to_fit_height(3.3).move_to(n_p.get_center())
+        dark_e = CH02_PLATES.glow_mob((8, 0, 26), width=6.4, alpha=200)
+        dark_e.move_to(n_e.get_center())
+        glow_e = CH02_PLATES.glow_mob((45, 212, 191), width=6.0, alpha=80)
+        glow_e.move_to(n_e.get_center())
+        glow_p = CH02_PLATES.glow_mob((232, 185, 138), width=6.0, alpha=72)
+        glow_p.move_to(n_p.get_center())
+        dark_p = CH02_PLATES.glow_mob((9, 3, 26), width=6.2, alpha=208)
+        dark_p.scale_to_fit_height(3.0).move_to(n_p.get_center())
 
-        med = Circle(radius=0.52, fill_color=C.SURFACE_DEEP, fill_opacity=0.94,
+        med = Circle(radius=0.48, fill_color=C.SURFACE_DEEP, fill_opacity=0.94,
                      stroke_color=GOLD, stroke_width=6)
-        med.move_to(ORIGIN).shift(DOWN * 0.35)
-        plus = bignum("+", size=96, color=GOLD).move_to(med.get_center())
-        halo = CH02_PLATES.glow_mob((240, 180, 41), width=3.2, alpha=110)
+        med.move_to(ORIGIN).shift(DOWN * 0.25)
+        plus = bignum("+", size=88, color=GOLD).move_to(med.get_center())
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=3.0, alpha=110)
         halo.move_to(med.get_center())
 
-        ann_text = rtl_row(big("إعلان نيسان", size=42, color=CREAM),
-                           bignum("2025", size=46, color=GOLD), buff=0.22)
-        ann_box = plaque(ann_text.width + 0.72, 0.82, color=GOLD)
+        ann_text = rtl_row(big("إعلان نيسان", size=40, color=CREAM),
+                           bignum("2025", size=44, color=GOLD), buff=0.20)
+        ann_box = plaque(ann_text.width + 0.64, 0.78, color=GOLD)
         ann = VGroup(ann_box, ann_text)
-        ann.next_to(med, UP, buff=1.0)
+        ann.next_to(med, UP, buff=0.85)
+        clamp_safe(ann)
 
         chart_3d = bar_chart_3d(
             [591, 457],
             colors=[TEAL, C.BAD],
             max_value=650.0,
-            bar_width=0.92,
-            bar_depth=0.68,
-            max_height=1.75,
-            spacing=1.55,
+            bar_width=0.88,
+            bar_depth=0.62,
+            max_height=1.65,
+            spacing=1.45,
             rtl=True,
             base_color=C.SURFACE,
             tilt_deg=(12, -10),
         )
         frame_3d_safe(chart_3d)
-        chart_3d.scale(0.86).move_to(med.get_center()).shift(DOWN * 0.10)
+        chart_3d.scale(0.84).move_to(med.get_center()).shift(DOWN * 0.08)
+        clamp_safe(chart_3d)
         show(self, "S11", plate_mob, None,
              [("591", Group(dark_e, glow_e, n_e, ann, chart_3d.base, chart_3d.bars[0]), "count"),
               ("457", Group(dark_p, glow_p, n_p, chart_3d.bars[1]), "count"),
@@ -169,18 +175,21 @@ class S13SameName(Scene):
 
         right = sign(TEAL, -10, "التطبيق الجديد", "phone-fill")
         left = sign(GOLD, 10, "فحوص كورونا", "shield-fill-exclamation")
-        signs = Group(left, right).arrange(RIGHT, buff=2.05)
-        signs.to_edge(DOWN, buff=0.38)
+        signs = Group(left, right).arrange(RIGHT, buff=1.45)
+        signs.to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        clamp_container(signs)
 
-        nodetail_text = big("بلا تفاصيل منشورة", size=40, color=C.GOLD_LIGHT)
-        nodetail_box = plaque(nodetail_text.width + 0.8, 0.86, color=CORAL)
+        nodetail_text = _fit_w(big("بلا تفاصيل منشورة", size=38, color=C.GOLD_LIGHT), 4.0)
+        nodetail_box = plaque(nodetail_text.width + 0.65, 0.80, color=CORAL)
         nodetail = VGroup(nodetail_box, nodetail_text)
         nodetail.next_to(right, UP, buff=0.22)
+        clamp_safe(nodetail)
 
-        pts = [[0.14, 1.95, 0], [-0.16, 1.1, 0], [0.18, 0.25, 0],
-               [-0.15, -0.6, 0], [0.12, -1.45, 0], [-0.08, -2.25, 0]]
+        pts = [[0.14, 1.85, 0], [-0.16, 1.05, 0], [0.18, 0.25, 0],
+               [-0.15, -0.55, 0], [0.12, -1.35, 0], [-0.08, -2.10, 0]]
         crack = path_mob(pts, color=GOLD, width=6, glow_width=30)
-        mark = qmark(size=155, color=GOLD).to_edge(UP, buff=0.45)
+        mark = qmark(size=140, color=GOLD).to_edge(UP, buff=SMPTE_TOP_BUFF)
+        clamp_safe(mark)
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=5.6, alpha=105)
         halo.move_to(ORIGIN).shift(DOWN * 0.4)
         plate_mob = CH02_PLATES.split_rel(
@@ -202,45 +211,51 @@ class S13SameName(Scene):
 class S14UnifyOrRepeat(Scene):
     """Split server corridors: unify Ur (right) vs repeat (left) with branching streams."""
     def construct(self):
-        plank = plaque(3.95, 1.04, color=GOLD)
-        plank.to_edge(DOWN, buff=0.36)
-        sign_text = big("عراق باس", size=54, color=GOLD).move_to(plank.get_center())
+        plank = plaque(3.95, 0.96, color=GOLD)
+        plank.to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        sign_text = big("عراق باس", size=52, color=GOLD).move_to(plank.get_center())
         sign = VGroup(plank, sign_text)
+        clamp_safe(sign)
 
-        unify = _fit_w(big("توحيد أور", size=72, color=GOLD), 5.0)
-        unify.to_edge(UP, buff=0.68).shift(RIGHT * 3.05)
+        unify = _fit_w(big("توحيد أور", size=68, color=GOLD), 4.6)
+        repeat = big("تكرار", size=68, color=CREAM)
+        top_labs = Group(repeat, unify).arrange(RIGHT, buff=2.9)
+        top_labs.to_edge(UP, buff=SMPTE_TOP_BUFF)
+        clamp_container(top_labs)
         unify_pool = Group()
         for _ in range(2):
-            _pool = CH02_PLATES.glow_mob((8, 2, 26), width=6.4, alpha=225)
-            _pool.scale_to_fit_height(2.5).move_to(unify.get_center())
+            _pool = CH02_PLATES.glow_mob((8, 2, 26), width=5.8, alpha=225)
+            _pool.scale_to_fit_height(2.3).move_to(unify.get_center())
             unify_pool.add(_pool)
-        repeat = big("تكرار", size=72, color=CREAM)
-        repeat.to_edge(UP, buff=0.68).shift(LEFT * 3.35)
 
-        med = Circle(radius=0.88, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
+        med = Circle(radius=0.84, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
                      stroke_color=CREAM, stroke_width=5)
-        med.move_to(ORIGIN).shift(UP * 0.35)
-        or_lab = big("لو", size=72, color=CREAM).move_to(med.get_center())
-        halo = CH02_PLATES.glow_mob((255, 186, 84), width=7.2, alpha=85)
-        halo.move_to(ORIGIN).shift(RIGHT * 3.7 + DOWN * 0.2)
+        med.move_to(ORIGIN).shift(UP * 0.22)
+        or_lab = big("لو", size=68, color=CREAM).move_to(med.get_center())
+        halo = CH02_PLATES.glow_mob((255, 186, 84), width=6.4, alpha=85)
+        halo.move_to(unify.get_center()).shift(DOWN * 1.4)
 
-        stream_r = path_mob(
-            [[0.55, -2.55, 0], [1.75, -1.45, 0], [2.55, -0.15, 0],
-             [3.0, 1.55, 0], [3.05, 2.28, 0]],
-            color=TEAL, width=7, glow_width=26,
-        )
-        stream_l = path_mob(
-            [[-0.55, -2.55, 0], [-1.75, -1.45, 0], [-2.65, -0.15, 0],
-             [-3.25, 1.55, 0], [-3.35, 2.28, 0]],
-            color=CORAL, width=6, glow_width=22,
-        )
+        sr_start = sign.get_top() + RIGHT * 0.55
+        sr_end = unify.get_bottom() + DOWN * 0.16
+        sl_start = sign.get_top() + LEFT * 0.55
+        sl_end = repeat.get_bottom() + DOWN * 0.16
+        sr_mid = [
+            sr_start,
+            sr_start + RIGHT * 1.15 + UP * 0.85,
+            [sr_end[0] - 0.35, med.get_center()[1], 0],
+            sr_end,
+        ]
+        sl_mid = [
+            sl_start,
+            sl_start + LEFT * 1.15 + UP * 0.85,
+            [sl_end[0] + 0.35, med.get_center()[1], 0],
+            sl_end,
+        ]
+        stream_r = path_mob(sr_mid, color=TEAL, width=7, glow_width=26)
+        stream_l = path_mob(sl_mid, color=CORAL, width=6, glow_width=22)
         nodes = VGroup(
-            *[Dot(p, radius=r, color=TEAL) for p, r in
-              (([1.75, -1.45, 0], 0.13), ([2.55, -0.15, 0], 0.16),
-               ([3.0, 1.55, 0], 0.12))],
-            *[Dot(p, radius=r, color=CORAL) for p, r in
-              (([-1.75, -1.45, 0], 0.12), ([-2.65, -0.15, 0], 0.15),
-               ([-3.25, 1.55, 0], 0.11))],
+            *[Dot(p, radius=r, color=TEAL) for p, r in zip(sr_mid[1:-1], (0.13, 0.15))],
+            *[Dot(p, radius=r, color=CORAL) for p, r in zip(sl_mid[1:-1], (0.12, 0.14))],
         )
         lo_ring = Circle(radius=1.12, stroke_color=GOLD, stroke_width=5,
                          stroke_opacity=0.75).move_to(med.get_center())
@@ -270,62 +285,63 @@ class S14UnifyOrRepeat(Scene):
 class S16DigitalDinar(Scene):
     """Central Bank issuance hero (solid gold arrow) vs Ministry technical role (dashed teal)."""
     def construct(self):
-        def end_node(edge, icon_name, color, label, size, role, radius, role_size):
+        def end_node(icon_name, color, label, size, role, radius, role_size):
             med = Circle(radius=radius, fill_color=C.SURFACE_DEEP,
                          fill_opacity=0.94, stroke_color=color,
-                         stroke_width=7 if radius > 1 else 5)
-            med.to_edge(edge, buff=0.65).shift(UP * 0.55)
-            glyph = support_icon(icon_name, color, radius * 1.18).move_to(med.get_center())
-            lab = _fit_w(big(label, size=size, color=CREAM), 2.95)
-            lab.next_to(med, UP, buff=0.35)
-            sub = _fit_w(big(role, size=role_size, color=color), 2.95)
-            sub.next_to(med, DOWN, buff=0.35)
+                         stroke_width=7 if radius > 0.9 else 5)
+            glyph = support_icon(icon_name, color, radius * 1.15).move_to(med.get_center())
+            lab = _fit_w(big(label, size=size, color=CREAM), 2.55)
+            lab.next_to(med, UP, buff=0.28)
+            sub = _fit_w(big(role, size=role_size, color=color), 2.55)
+            sub.next_to(med, DOWN, buff=0.28)
             return Group(med, glyph, lab, sub)
 
-        ministry = end_node(RIGHT, "building-fill", TEAL, "الوزارة", 54,
-                            "بيئة تقنية", 0.86, 38)
-        bank = end_node(LEFT, "bank2", GOLD, "البنك المركزي", 52,
-                        "إصدار العملة", 1.10, 46)
+        ministry = end_node("building-fill", TEAL, "الوزارة", 44,
+                            "بيئة تقنية", 0.68, 38)
+        bank = end_node("bank2", GOLD, "البنك المركزي", 42,
+                        "إصدار العملة", 0.82, 38)
 
         coin_img = CH02_PLATES.disc_obj(
-            "s16_digital_dinar_coin.jpg", diam=4.05,
+            "s16_digital_dinar_coin.jpg", diam=2.75,
             rim=(240, 180, 41), focus=(0.45, 0.5),
         )
-        coin_img.move_to(ORIGIN).shift(UP * 0.68)
-
         ring = DashedVMobject(
-            Circle(radius=2.42, stroke_color=TEAL, stroke_width=7, stroke_opacity=0.9),
+            Circle(radius=1.65, stroke_color=TEAL, stroke_width=7, stroke_opacity=0.9),
             num_dashes=12, dashed_ratio=0.63,
         ).move_to(coin_img.get_center())
-        chip = deep_icon("microchip", TEAL, height=0.95)
-        chip.next_to(ring, UP + RIGHT, buff=-0.55).rotate(-0.18)
+        chip = deep_icon("microchip", TEAL, height=0.72)
+        chip.next_to(ring, UP + RIGHT, buff=-0.38).rotate(-0.18)
         coin = Group(coin_img, ring, chip)
 
+        trio = Group(bank, coin, ministry).arrange(RIGHT, buff=0.52).move_to(ORIGIN).shift(UP * 0.35)
+        clamp_container(trio)
+
         support_shaft = DashedVMobject(
-            Line(ministry[0].get_left() + LEFT * 0.12,
-                 ring.get_right() + RIGHT * 0.42,
+            Line(ministry[0].get_left() + LEFT * 0.10,
+                 ring.get_right() + RIGHT * 0.34,
                  color=TEAL, stroke_width=6, stroke_opacity=0.9),
             num_dashes=4,
         )
         support_tip = Arrow(
-            ring.get_right() + RIGHT * 0.52,
+            ring.get_right() + RIGHT * 0.42,
             ring.get_right() + RIGHT * 0.08,
             color=TEAL, stroke_width=6, buff=0,
             max_tip_length_to_length_ratio=0.75,
         )
         support_arrow = VGroup(support_shaft, support_tip)
 
-        hero_start = bank[0].get_right() + RIGHT * 0.14
+        hero_start = bank[0].get_right() + RIGHT * 0.12
         hero_end = ring.get_left() + LEFT * 0.10
-        hero_glow = Line(hero_start, hero_end, color=GOLD, stroke_width=36, stroke_opacity=0.26)
+        hero_glow = Line(hero_start, hero_end, color=GOLD, stroke_width=32, stroke_opacity=0.26)
         hero_main = Arrow(
-            hero_start, hero_end, color=GOLD, stroke_width=15, buff=0,
+            hero_start, hero_end, color=GOLD, stroke_width=14, buff=0,
             max_tip_length_to_length_ratio=0.32,
         )
         hero_arrow = VGroup(hero_glow, hero_main)
 
-        lab = _fit_w(big("دينار إلكتروني", size=74, color=GOLD), 4.6)
-        lab.next_to(ring, DOWN, buff=0.35)
+        lab = _fit_w(big("دينار إلكتروني", size=68, color=GOLD), 4.4)
+        lab.next_to(ring, DOWN, buff=0.32)
+        clamp_safe(lab)
         plate_mob = CH02_PLATES.ext_plate(
             "ch11_14/baghdad_night.jpg", darken=0.8, tint=0.3,
             focus=(0.5, 0.5), sat=1.12,
@@ -345,18 +361,18 @@ class S16DigitalDinar(Scene):
 class S12Total1048(Scene):
     """1,048 Ur portal services counter hero over datacenter plate."""
     def construct(self):
-        cnt = counter(1048, size=265, color=GOLD, group_with_commas=True)
-        cnt.move_to(ORIGIN).shift(UP * 1.15)
-        halo = CH02_PLATES.glow_mob((240, 180, 41), width=8.8, alpha=105)
-        halo.move_to(cnt.get_center())
+        cnt = counter(1048, size=245, color=GOLD, group_with_commas=True)
         line = _fit_w(
-            rtl_row(big("خدمات بوابة أور", size=58, color=CREAM),
-                    big("نيسان", size=52, color=CREAM),
-                    bignum("2025", size=56, color=CREAM),
-                    big("مو عدد اليوم", size=50, color=CORAL), buff=0.34),
-            11.4,
+            rtl_row(big("خدمات بوابة أور", size=50, color=CREAM),
+                    big("نيسان", size=46, color=CREAM),
+                    bignum("2025", size=50, color=CREAM),
+                    big("مو عدد اليوم", size=44, color=CORAL), buff=0.28),
+            10.6,
         )
-        line.next_to(cnt, DOWN, buff=0.85)
+        stack = Group(cnt, line).arrange(DOWN, buff=0.65).move_to(ORIGIN)
+        clamp_container(stack)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=8.2, alpha=105)
+        halo.move_to(cnt.get_center())
         plate_mob = CH02_PLATES.ext_plate(
             "s12_ur_portal_1048.jpg", darken=0.52, tint=0.3,
             focus=(0.5, 0.5), sat=1.1, blur=3,
@@ -373,30 +389,29 @@ class S12Total1048(Scene):
 class S15ZeroCash(Scene):
     """Zero cash hero standing alone with RTL cash-to-digital glowing path."""
     def construct(self):
-        zero = bignum("0", size=355, color=C.GOLD_LIGHT)
-        zero.move_to(ORIGIN).shift(UP * 0.25 + RIGHT * 0.2)
-        halo = CH02_PLATES.glow_mob((240, 180, 41), width=8.8, alpha=78)
-        halo.move_to(zero.get_center())
-
+        zero = bignum("0", size=290, color=C.GOLD_LIGHT)
         shaft = Arrow(
-            RIGHT * 3.35, LEFT * 3.55, color=TEAL, stroke_width=9, buff=0,
+            RIGHT * 3.1, LEFT * 3.1, color=TEAL, stroke_width=9, buff=0,
             max_tip_length_to_length_ratio=0.08,
-        ).next_to(zero, DOWN, buff=0.55)
+        ).next_to(zero, DOWN, buff=0.38)
         shaft_glow = Line(
             shaft.get_start(), shaft.get_end(),
-            color=TEAL, stroke_width=30, stroke_opacity=0.22,
+            color=TEAL, stroke_width=28, stroke_opacity=0.22,
         )
         dots = VGroup(*[
             Dot(shaft.point_from_proportion(p), radius=r, color=GOLD)
-            for p, r in ((0.09, 0.17), (0.22, 0.135), (0.35, 0.10),
+            for p, r in ((0.09, 0.16), (0.22, 0.13), (0.35, 0.095),
                          (0.48, 0.07), (0.61, 0.05))
         ])
         rule = VGroup(shaft_glow, shaft, dots)
 
-        cash = big("الكاش اليوم", size=58, color=CREAM)
-        cash.next_to(shaft, DOWN, buff=0.45).align_to(shaft, RIGHT).shift(RIGHT * 0.85)
-        pay = big("دفع رقمي", size=62, color=TEAL)
-        pay.next_to(shaft, DOWN, buff=0.45).align_to(shaft, LEFT).shift(LEFT * 0.55)
+        cash = big("الكاش اليوم", size=54, color=CREAM)
+        pay = big("دفع رقمي", size=56, color=TEAL)
+        labels = Group(pay, cash).arrange(RIGHT, buff=2.6).next_to(shaft, DOWN, buff=0.34)
+        body = Group(zero, rule, labels).to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        clamp_container(body)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=7.8, alpha=78)
+        halo.move_to(zero.get_center())
 
         head = headline("صفر نقد بالمعاملات؟", size=72)
         plate_mob = CH02_PLATES.ext_plate(
@@ -421,52 +436,47 @@ class S17Cash94(Scene):
             "piggy.jpg", side="left", frac=0.26, darken=0.34,
             tint=0.42, focus=(0.45, 0.72), zoom=1.12,
         )
-        pct = pct_num("94", size=144, color=CORAL)
-        approx = big("حوالي", size=40, color=CORAL)
-        pct_row = rtl_row(approx, pct, buff=0.22)
+        pct = pct_num("94", size=116, color=CORAL)
+        approx = big("حوالي", size=38, color=CORAL)
+        pct_row = rtl_row(approx, pct, buff=0.18)
 
-        pct_lab = _fit_w(big("من العملة المصدرة", size=46, color=CREAM), 5.2)
-        date_line = _fit_w(
+        pct_lab = _fit_w(big("من العملة المصدرة", size=40, color=CREAM), 4.6)
+        date_line = VGroup(
             rtl_row(big("أيلول", size=38, color=MUTED),
-                    bignum("2026", size=40, color=MUTED),
-                    big("منقولة عن المركزي", size=38, color=MUTED), buff=0.22),
-            5.2,
-        )
+                    bignum("2026", size=38, color=MUTED), buff=0.14),
+            big("منقولة عن المركزي", size=38, color=MUTED),
+        ).arrange(DOWN, buff=0.06, aligned_edge=RIGHT)
 
-        track = bar(4.3, 0.34, C.SLATE_LIGHT, opacity=0.95)
-        fill = bar(4.3 * 0.94, 0.34, CORAL, opacity=1.0)
+        track = bar(3.9, 0.30, C.SLATE_LIGHT, opacity=0.95)
+        fill = bar(3.9 * 0.94, 0.30, CORAL, opacity=1.0)
         fill.move_to(track.get_center()).align_to(track, RIGHT)
-        tick = Line(UP * 0.32, DOWN * 0.32, color=CREAM, stroke_width=6)
+        tick = Line(UP * 0.28, DOWN * 0.28, color=CREAM, stroke_width=6)
         tick.move_to(fill.get_left())
         bar_grp = Group(track, fill, tick)
 
-        rest_lab = _fit_w(
-            rtl_row(big("الباقي بالمصارف حوالي", size=38, color=CREAM),
-                    pct_num("6", size=46, color=CREAM), buff=0.18),
-            4.8,
-        )
+        rest_lab = rtl_row(big("بالمصارف حوالي", size=38, color=CREAM),
+                           pct_num("6", size=40, color=CREAM), buff=0.14)
 
         right_col = Group(pct_row, pct_lab, date_line, bar_grp, rest_lab).arrange(
-            DOWN, buff=0.24, aligned_edge=RIGHT,
+            DOWN, buff=0.16, aligned_edge=RIGHT,
         )
 
         reasons_inner = VGroup(
-            big("لا يفرّق:", size=44, color=GOLD),
-            rtl_row(big("تداول", size=44, color=CREAM),
-                    bignum("/", size=42, color=MUTED),
-                    big("اكتناز", size=44, color=CREAM), buff=0.20),
+            big("لا يفرّق:", size=38, color=GOLD),
+            rtl_row(big("تداول", size=38, color=CREAM),
+                    bignum("/", size=38, color=MUTED),
+                    big("اكتناز", size=38, color=CREAM), buff=0.14),
             big("ولا يقيس الدفع", size=38, color=CORAL),
             big("الإلكتروني", size=38, color=CORAL),
-        ).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        ).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
         reasons = label_plate(
-            reasons_inner, GOLD, pad_x=0.30, pad_y=0.24,
+            reasons_inner, GOLD, pad_x=0.22, pad_y=0.18,
             fill=C.BG, opacity=0.90, radius=0.18, stroke_width=2.5,
         )
 
-        main_row = Group(reasons, right_col).arrange(RIGHT, buff=0.45, aligned_edge=DOWN)
-        fit(main_row, 10.6)
-        main_row.set_x(0.0).to_edge(DOWN, buff=0.88)
-        clamp_safe(main_row)
+        main_row = Group(reasons, right_col).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
+        main_row.set_x(0.0).to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        clamp_container(main_row, max_width=10.8)
 
         halo = CH02_PLATES.glow_mob((251, 113, 133), width=7.2, alpha=68)
         halo.move_to(pct.get_center())
