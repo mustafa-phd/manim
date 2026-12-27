@@ -246,6 +246,9 @@ def ar(text, size=36, color=C.TEXT, allow_latin=False, keep_diacritics=False, **
     _nest_ba_dot(mob, size)
     _nest_kaf_hamza(mob, size)
     mob.source_text = text
+    mob._base_font_size = float(size)
+    mob._orig_height = float(mob.height)
+    mob._orig_width = float(mob.width)
     return mob
 
 

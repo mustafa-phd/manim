@@ -17,14 +17,16 @@ import numpy as np
 from manim import (DOWN, LEFT, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
                    Line3D, Prism, Rectangle, Sphere, Surface, Torus, VGroup)
 
-from components.badges import _flatten, big, bignum, deep_icon, pct_num
+from components.badges import big, bignum, pct_num, safe_deep_icon
 from components.layout import MIN_FONT_SIZE, SAFE_X, SAFE_Y
-from components.tokens import (C, WCAG_AA_LARGE, alpha_composite_hex,
-                               contrast_ratio, ensure_contrast)
+from components.tokens import C, WCAG_AA_LARGE, contrast_ratio, ensure_contrast
 
 _DEFAULT_3D_PALETTE = (C.GOLD, C.ACCENT, C.TEAL, C.CORAL, C.VIOLET)
 _UI_TRACK_FALLBACKS = (C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM, C.INK)
-_ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
+_DUAL_UI_FALLBACKS = (
+    C.GOLD, C.GOLD_DEEP, C.TRACK, C.BRONZE, C.BORDER,
+    C.SLATE_LIGHT, C.ACCENT, C.INDIGO, C.INK, C.CREAM,
+)
 
 
 def _ui_color(color, bg=C.BG):
@@ -32,26 +34,17 @@ def _ui_color(color, bg=C.BG):
     return ensure_contrast(color, bg, large=True, fallbacks=_UI_TRACK_FALLBACKS)
 
 
-def _mob_hex(color_obj):
-    if hasattr(color_obj, "to_hex"):
-        return str(color_obj.to_hex()).upper()
-    return str(color_obj).upper()
+def _ui_color_dual(color, bg1, bg2=C.BG):
+    """Ensure a non-text UI color meets WCAG SC 1.4.11 (>= 3.0:1) on BOTH bg1 and bg2."""
+    for cand in (color, *_DUAL_UI_FALLBACKS):
+        if contrast_ratio(cand, bg1) >= WCAG_AA_LARGE and contrast_ratio(cand, bg2) >= WCAG_AA_LARGE:
+            return cand
+    return _ui_color(color, bg1)
 
 
 def _safe_deep_icon(name, color, bg, height):
-    """Build a bundled duotone icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
-    safe_primary = _ui_color(color, bg)
-    mob = deep_icon(name, safe_primary, height=height, bg=bg)
-    safe_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=_ICON_SECONDARY_FALLBACKS)
-    for layer in _flatten(mob):
-        op = float(layer.get_fill_opacity() or 0.0)
-        if op <= 0.0:
-            continue
-        col_hex = _mob_hex(layer.get_fill_color())
-        comp = alpha_composite_hex(col_hex, bg, op)
-        if contrast_ratio(comp, bg) < WCAG_AA_LARGE:
-            layer.set_fill(safe_sec, opacity=1.0).set_stroke(width=0)
-    return mob
+    """Delegate to canonical WCAG-verified duotone icon builder in components.badges."""
+    return safe_deep_icon(name, color, bg, height=height)
 
 
 def _boxes_overlap(a, b, pad=0.06):
@@ -153,7 +146,7 @@ def bar_chart_3d(
     ceiling = float(max_value) if max_value is not None else max(max(numeric_vals), 1e-6)
     palette = colors if colors else _DEFAULT_3D_PALETTE
     plinth_color = base_color or C.SURFACE
-    trim_color = _ui_color(C.GOLD, plinth_color)
+    trim_color = _ui_color_dual(C.GOLD, plinth_color, C.BG)
 
     safe_label_pt = max(MIN_FONT_SIZE, int(label_size))
     safe_val_pt = max(MIN_FONT_SIZE, int(value_size))
@@ -191,12 +184,14 @@ def bar_chart_3d(
         dimensions=[plinth_w, plinth_h, plinth_d],
         fill_color=plinth_color,
         fill_opacity=1.0,
+        stroke_color=trim_color,
         stroke_width=0,
     )
     plinth_trim = Prism(
         dimensions=[plinth_w * 0.98, 0.05, plinth_d * 1.02],
         fill_color=trim_color,
         fill_opacity=1.0,
+        stroke_color=trim_color,
         stroke_width=0,
     )
     plinth_trim.move_to([0.0, plinth_h / 2.0 + 0.025, 0.0])
@@ -221,6 +216,7 @@ def bar_chart_3d(
             dimensions=[bar_width, h, bar_depth],
             fill_color=col_color,
             fill_opacity=1.0,
+            stroke_color=col_color,
             stroke_width=0,
         )
         column.move_to([x, base_top_y + h / 2.0, 0.0])
@@ -228,7 +224,7 @@ def bar_chart_3d(
         cap = Prism(
             dimensions=[bar_width * 0.92, 0.06, bar_depth * 0.92],
             fill_color=C.CREAM,
-            fill_opacity=0.90,
+            fill_opacity=1.0,
             stroke_width=0,
         )
         cap.move_to([x, base_top_y + h + 0.03, 0.0])
@@ -480,9 +476,16 @@ def orbital_network_3d(
             for m in sat_label_mobs:
                 m.scale(u_scale)
 
+    compact_ring = orbit_radius <= 1.85
     for sat, pos, lbl in sat_entries:
         x, y, z = float(pos[0]), float(pos[1]), float(pos[2])
-        if abs(x) > orbit_radius * 0.35:
+        if compact_ring:
+            if abs(x) > orbit_radius * 0.35:
+                lbl.next_to(sat, DOWN if y <= 0 else UP, buff=0.08)
+                lbl.shift((RIGHT if x > 0 else LEFT) * 0.62)
+            else:
+                lbl.next_to(sat, UP if y >= 0 else DOWN, buff=0.08)
+        elif abs(x) > orbit_radius * 0.35:
             lbl.next_to(sat, RIGHT if x > 0 else LEFT, buff=0.24)
             if abs(y) > orbit_radius * 0.25:
                 lbl.shift((UP if y > 0 else DOWN) * 0.14)
@@ -506,12 +509,27 @@ def orbital_network_3d(
 
     if center_label:
         c_lbl = big(str(center_label), size=safe_pt, color=label_fg)
-        lowest_y = min(
-            [orbit_ring.get_bottom()[1]]
-            + [m.get_bottom()[1] for m in nodes_grp.submobjects]
-            + [m.get_bottom()[1] for m in labels_grp.submobjects]
-        )
-        c_lbl.move_to([0.0, lowest_y - 0.34 - c_lbl.height / 2.0, center_radius + 0.08])
+        if compact_ring:
+            ring_bot_y = min(
+                [orbit_ring.get_bottom()[1], hub.get_bottom()[1]]
+                + [m.get_bottom()[1] for m in nodes_grp.submobjects]
+            )
+            c_lbl.move_to([0.0, ring_bot_y - 0.14 - c_lbl.height / 2.0, center_radius + 0.08])
+            # If center_label collides with any satellite label or node, drop below all of them
+            if any(_boxes_overlap(c_lbl, m, pad=0.04) for m in labels_grp.submobjects) or any(
+                _boxes_overlap(c_lbl, n, pad=0.04) for n in nodes_grp.submobjects
+            ):
+                lowest_y = min(
+                    [ring_bot_y] + [m.get_bottom()[1] for m in labels_grp.submobjects]
+                )
+                c_lbl.move_to([0.0, lowest_y - 0.16 - c_lbl.height / 2.0, center_radius + 0.08])
+        else:
+            lowest_y = min(
+                [orbit_ring.get_bottom()[1]]
+                + [m.get_bottom()[1] for m in nodes_grp.submobjects]
+                + [m.get_bottom()[1] for m in labels_grp.submobjects]
+            )
+            c_lbl.move_to([0.0, lowest_y - 0.34 - c_lbl.height / 2.0, center_radius + 0.08])
         labels_grp.add(c_lbl)
 
     network = VGroup(orbit_ring, connectors_grp, hub, nodes_grp, icons_grp, labels_grp)
@@ -545,13 +563,13 @@ def institutional_plaque_3d(
     """Multi-layered 3D institutional plaque with beveled Prism slab, metallic
     accent trims, optional bundled duotone icon, KPI readout, and Arabic typography."""
     slab_color = body_color or C.SURFACE
-    trim_color = _ui_color(accent or C.GOLD, slab_color)
-    trim_color = _ui_color(trim_color, C.BG)
+    trim_color = _ui_color_dual(accent or C.GOLD, slab_color, C.BG)
 
     back_plinth = Prism(
         dimensions=[width + 0.16, height + 0.16, depth * 0.45],
         fill_color=C.BG,
         fill_opacity=1.0,
+        stroke_color=trim_color,
         stroke_width=0,
     ).move_to([0.0, 0.0, -depth * 0.35])
 
@@ -560,6 +578,7 @@ def institutional_plaque_3d(
         dimensions=[width, height, depth],
         fill_color=slab_color,
         fill_opacity=1.0,
+        stroke_color=trim_color,
         stroke_width=0,
     )
 
@@ -576,6 +595,7 @@ def institutional_plaque_3d(
         dimensions=[width * 0.96, 0.09, depth * 1.12],
         fill_color=trim_color,
         fill_opacity=1.0,
+        stroke_color=trim_color,
         stroke_width=0,
     ).move_to([0.0, height / 2.0 + 0.045, 0.0])
 
@@ -583,11 +603,12 @@ def institutional_plaque_3d(
         dimensions=[width * 0.96, 0.06, depth * 1.08],
         fill_color=trim_color,
         fill_opacity=1.0,
+        stroke_color=trim_color,
         stroke_width=0,
     ).move_to([0.0, -height / 2.0 - 0.03, 0.0])
 
     slab_grp = VGroup(back_plinth, main_slab)
-    trim_grp = VGroup(front_border, top_trim, bot_trim)
+    trim_grp = VGroup(top_trim, bot_trim, front_border)
 
     content_parts = []
     max_inner = width - 0.85
@@ -655,6 +676,7 @@ def building_tower_3d(
         dimensions=[width * 1.04, podium_h, depth * 1.04],
         fill_color=C.INDIGO,
         fill_opacity=1.0,
+        stroke_color=trim_color,
         stroke_width=0,
     )
 
@@ -665,6 +687,7 @@ def building_tower_3d(
             dimensions=[width, floor_height * 0.90, depth],
             fill_color=tower_color,
             fill_opacity=1.0,
+            stroke_color=trim_color,
             stroke_width=0,
         )
         block.move_to([0.0, cur_y + floor_height * 0.45, 0.0])

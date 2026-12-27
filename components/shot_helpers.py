@@ -143,9 +143,12 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
                tint: float = 0.16, scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.62, 0.4),),
                flip: bool = False, sat: float = 1.18, warm: float = 0.0, glow: tuple | None = None,
                blur: float = 0, w: int = W, h: int = H, crop: tuple[float, float, float, float] | None = None):
+        src_path = self.resolve_source_path(name)
         key = self.key(
             f"fixb_{Path(name).stem}",
             (VER, name, crop, focus, darken, tint, scrims, flip, sat, warm, glow, blur, w, h),
+            source_path=src_path,
+            size=(w, h),
         )
         if (self.cache_dir / key).exists():
             return self.mob(None, key)
@@ -197,9 +200,16 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
     def photo_card_framed(self, name: str, width: float, height: float,
                           focal: tuple[float, float] = (0.5, 0.5), darken: float = 0.92,
                           tint: float = 0.12, border: str = C.CREAM, sat: float = 1.18):
-        key = cache_key(f"card_{Path(name).stem}", (name, width, height, focal, darken, tint, sat))
+        src_path = self.resolve_source_path(name)
+        key = cache_key(
+            f"card_{Path(name).stem}",
+            (name, width, height, focal, darken, tint, border, sat),
+            source_path=src_path,
+        )
+        out = self.cache_dir / f"{key}.jpg"
         return make_photo_card(
-            self.open(name), self.cache_dir / f"{key}.jpg", width, height, focus=focal,
+            None if out.is_file() and out.stat().st_size > 0 else self.open(name),
+            out, width, height, focus=focal,
             darken=darken, tint=tint, sat=sat, con=1.08, border=border,
             border_width=3, rounded=False, shadow_color=C.SHADOW,
             shadow_opacity=0.55, shadow_offset=(0.09, -0.09),
@@ -210,30 +220,35 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
            feather: float = 0.10, darken: float = 1.0, tint: float = 0.05, flip: bool = False,
            tilt: float = 0, sat: float = 1.12, shadow: bool = True, blur: float = 0):
         px_w, px_h = 1500, max(220, round(1500 * height / width))
-        img = self.cover(self.open(name), px_w, px_h, focus)
-        if flip:
-            img = img.transpose(Image.FLIP_LEFT_RIGHT)
-        img = self.grade(img, darken, tint, sat=sat, con=1.07, sharpen=True)
-        if blur:
-            img = img.filter(ImageFilter.GaussianBlur(blur))
         pad = 130
-        canvas = Image.new("RGBA", (px_w + pad * 2, px_h + pad * 2), (0, 0, 0, 0))
-        mask = Image.new("L", (px_w, px_h), 0)
-        inset = int(min(px_w, px_h) * feather)
-        ImageDraw.Draw(mask).rounded_rectangle([inset, inset, px_w - inset, px_h - inset], inset + 30, fill=255)
-        mask = mask.filter(ImageFilter.GaussianBlur(max(8, inset // 2)))
-        if shadow:
-            sh = Image.new("RGBA", (px_w, px_h), (2, 0, 14, 215))
-            sh.putalpha(mask.filter(ImageFilter.GaussianBlur(34)))
-            canvas.alpha_composite(sh, (pad + 26, pad + 42))
-        photo = img.convert("RGBA")
-        photo.putalpha(mask)
-        canvas.alpha_composite(photo, (pad, pad))
-        if tilt:
-            canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
-        key = cache_key("fg", (VER, name, width, height, focus, feather, darken, tint, flip, tilt, sat, shadow, blur)) + ".png"
+        src_path = self.resolve_source_path(name)
+        key = cache_key(
+            "fg",
+            (VER, name, width, height, focus, feather, darken, tint, flip, tilt, sat, shadow, blur),
+            source_path=src_path,
+        ) + ".png"
         out = self.cache_dir / key
-        if not out.exists():
+        if not (out.is_file() and out.stat().st_size > 0):
+            img = self.cover(self.open(name), px_w, px_h, focus)
+            if flip:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            img = self.grade(img, darken, tint, sat=sat, con=1.07, sharpen=True)
+            if blur:
+                img = img.filter(ImageFilter.GaussianBlur(blur))
+            canvas = Image.new("RGBA", (px_w + pad * 2, px_h + pad * 2), (0, 0, 0, 0))
+            mask = Image.new("L", (px_w, px_h), 0)
+            inset = int(min(px_w, px_h) * feather)
+            ImageDraw.Draw(mask).rounded_rectangle([inset, inset, px_w - inset, px_h - inset], inset + 30, fill=255)
+            mask = mask.filter(ImageFilter.GaussianBlur(max(8, inset // 2)))
+            if shadow:
+                sh = Image.new("RGBA", (px_w, px_h), (2, 0, 14, 215))
+                sh.putalpha(mask.filter(ImageFilter.GaussianBlur(34)))
+                canvas.alpha_composite(sh, (pad + 26, pad + 42))
+            photo = img.convert("RGBA")
+            photo.putalpha(mask)
+            canvas.alpha_composite(photo, (pad, pad))
+            if tilt:
+                canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
             atomic_save_image(canvas, out)
         mob = ImageMobject(str(out))
         mob.scale_to_fit_width(width * (px_w + pad * 2) / px_w)
@@ -244,8 +259,15 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
                   focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0,
                   darken: float = 0.96, sat: float = 1.14, bottom_shade: float = 0.55):
         rim_rgb = _rgb(rim)
-        key = cache_key("po_" + rel.replace("/", "_"),
-                        (ratio, radius, rim_rgb, tilt, focus, zoom, darken, sat, bottom_shade)) + ".png"
+        src_path = self.resolve_source_path(rel)
+        key = cache_key(
+            "po_" + rel.replace("/", "_"),
+            (rel, ratio, radius, rim_rgb, tilt, focus, zoom, darken, sat, bottom_shade),
+            source_path=src_path,
+        ) + ".png"
+        out = self.cache_dir / key
+        if out.is_file() and out.stat().st_size > 0:
+            return self.obj_mob(None, key, width)
         w, h = 900, int(900 * ratio)
         img = self.cover(self.open(rel), w, h, focus, zoom)
         img = ImageEnhance.Color(img).enhance(sat)

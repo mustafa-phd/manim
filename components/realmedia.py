@@ -21,8 +21,8 @@ from components.arabic import (
 )
 from components.plates import (
     ChapterPlateEngine as ChapterPlateEngine,
-    DEFAULT_H,
-    DEFAULT_W,
+    DEFAULT_H as DEFAULT_H,
+    DEFAULT_W as DEFAULT_W,
     INDIGO_RGB as INDIGO,
     _is_valid_cached_file,
     _source_fingerprint,
@@ -38,6 +38,7 @@ from components.plates import (
     make_radial_glow_image,
     open_asset_rgb,
     resolve_contained_asset_path as _resolve_contained,
+    resolve_plate_resolution as _resolve_plate_resolution,
     rounded_mask as _rounded_mask,
     scrim_image as _scrim,
     shadow_layer as _shadow_layer,  # noqa: F401
@@ -303,42 +304,58 @@ def _plate(out, width=None):
     return mob
 
 
-def render_bg_plate(name, darken=0.58, tint=0.22, scrims=(("bottom", 0.85, 0.55), ("top", 0.52, 0.32))):
-    """Headless 4K (3840x2160) graded real-photo background plate generator; returns cached file Path."""
+def render_bg_plate(
+    name,
+    darken=0.58,
+    tint=0.22,
+    scrims=(("bottom", 0.85, 0.55), ("top", 0.52, 0.32)),
+    target_size=None,
+):
+    """Headless graded real-photo background plate generator (4K default, or target_size); returns cached Path."""
     src_path = _ensure_src_path(name)
+    w, h = _resolve_plate_resolution(target_size)
+    norm_name = str(name).strip().replace("\\", "/")
     key = _cache_key(
         f"bg4k_{Path(name).stem}",
-        (DEFAULT_W, DEFAULT_H, darken, tint, tuple(scrims)),
+        (w, h, norm_name, darken, tint, tuple(scrims)),
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
         if src_path.exists():
-            img = _vignette(_grade(_cover(_open(name), DEFAULT_W, DEFAULT_H), darken, tint))
+            img = _vignette(_grade(_cover(_open(name), w, h), darken, tint))
             for side, s, f in scrims:
                 img = _scrim(img, side, s, f)
         else:
-            img = make_clean_indigo_backdrop(DEFAULT_W, DEFAULT_H, vignette_strength=0.32)
+            img = make_clean_indigo_backdrop(w, h, vignette_strength=0.32)
         _atomic_save(img, out, quality=92)
     return out
 
 
-def bg(name, darken=0.58, tint=0.22, scrims=(("bottom", 0.85, 0.55), ("top", 0.52, 0.32))):
-    """Full-bleed 3840x2160 (4K) graded real-photo background plate."""
-    return _plate(render_bg_plate(name, darken=darken, tint=tint, scrims=scrims))
+def bg(
+    name,
+    darken=0.58,
+    tint=0.22,
+    scrims=(("bottom", 0.85, 0.55), ("top", 0.52, 0.32)),
+    target_size=None,
+):
+    """Full-bleed graded real-photo background plate (4K default, or target_size)."""
+    return _plate(render_bg_plate(name, darken=darken, tint=tint, scrims=scrims, target_size=target_size))
 
 
-def gauge_plate(name="baghdad_clean.jpg"):
+def gauge_plate(name="baghdad_clean.jpg", target_size=None):
     """Baghdad night bridge, heavily softened behind the gauges."""
     src_path = _ensure_src_path(name)
+    w, h = _resolve_plate_resolution(target_size)
+    norm_name = str(name).strip().replace("\\", "/")
     key = _cache_key(
         f"gaugeplate7_{Path(name).stem}",
-        (DEFAULT_W, DEFAULT_H, "blur26", 1.02, 0.24, 0.95, 1.02),
+        (w, h, norm_name, "blur26", 1.02, 0.24, 0.95, 1.02),
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
-        img = _fast_blur(_cover(_open(name), DEFAULT_W, DEFAULT_H), 26)
+        img = _fast_blur(_cover(_open(name), w, h), 26)
         img = _grade(img, darken=1.02, tint=0.24, sat=0.95, con=1.02)
         img = _scrim(_scrim(_vignette(img, 0.34), "top", 0.55, 0.40), "bottom", 0.49, 0.52)
         _atomic_save(img, out, quality=92)
@@ -349,9 +366,10 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
          rim=(240, 180, 41), tilt=0):
     """Foreground photo card: rounded mask, gold rim, soft drop shadow."""
     src_path = _ensure_src_path(name)
+    norm_name = str(name).strip().replace("\\", "/")
     key = _cache_key(
         f"card_{Path(name).stem}",
-        (1100, ratio, radius, darken, tint, tuple(rim), tilt),
+        (norm_name, 1100, ratio, radius, darken, tint, tuple(rim), tilt),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
@@ -369,7 +387,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
 
 def render_glow_plate(color=(240, 180, 41), alpha=110, size=900, blur=40):
     """Headless vectorized radial light pool generator; returns cached file Path."""
-    key = _cache_key("glow", (tuple(color), alpha, size)) + ".png"
+    key = _cache_key("glow", (tuple(color), alpha, size, blur)) + ".png"
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
         img = make_radial_glow_image(color=color, alpha=alpha, size=size, blur=blur)
@@ -382,18 +400,27 @@ def glow(color=(240, 180, 41), width=6.0, alpha=110):
     return _plate(render_glow_plate(color=color, alpha=alpha), width)
 
 
-def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half=False):
+def split(
+    right_name,
+    left_name,
+    darken=0.72,
+    tint=0.18,
+    seam=0.5,
+    blur=60,
+    half=False,
+    target_size=None,
+):
     """Two real photos fused full-bleed, soft vertical seam (RTL: first photo on right)."""
     r_src = _ensure_src_path(right_name)
     l_src = _ensure_src_path(left_name)
+    w, h = _resolve_plate_resolution(target_size)
     key = _cache_key(
         f"split4k_{Path(right_name).stem}_{Path(left_name).stem}",
-        (DEFAULT_W, DEFAULT_H, darken, tint, seam, blur, half),
+        (w, h, str(right_name), str(left_name), darken, tint, seam, blur, half),
         source_path=(r_src, l_src),
     ) + ".jpg"
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
-        w, h = DEFAULT_W, DEFAULT_H
         if half:
             hw = int(w * seam) + blur * 2
             r, l = Image.new("RGB", (w, h)), Image.new("RGB", (w, h))
@@ -883,17 +910,17 @@ def document_real(width=8.6, tilt=-1.6):
     return _plate(render_document_real_plate(tilt=tilt), width)
 
 
-def delivery_driver_plate():
-    """S03: clean Iraqi commercial street 4K backdrop (zero U-Haul branding), warm key light."""
+def delivery_driver_plate(target_size=None):
+    """S03: clean Iraqi commercial street backdrop (zero U-Haul branding), warm key light."""
     src_path = _ensure_src_path("ch02_04/delivery_boxes.jpg")
+    w, h = _resolve_plate_resolution(target_size)
     key = _cache_key(
         "delivery_driver_v4_iraq_4k",
-        (DEFAULT_W, DEFAULT_H, "iraq-street-clean", "warm-key"),
+        (w, h, "iraq-street-clean", "warm-key"),
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
-        w, h = DEFAULT_W, DEFAULT_H
         src = _open("ch02_04/delivery_boxes.jpg")
         img = ImageOps.fit(src, (w, h), Image.Resampling.LANCZOS, centering=(0.55, 0.52))
         img = img.filter(ImageFilter.UnsharpMask(radius=2.5, percent=120, threshold=2))

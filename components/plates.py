@@ -108,6 +108,70 @@ def plate_resolution_for_frame(frame_width=None, frame_height=None):
     return DEFAULT_W, DEFAULT_H
 
 
+_RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
+    "480p": (854, 480),
+    "720p": (1280, 720),
+    "1080p": (1920, 1080),
+    "1440p": (2560, 1440),
+    "2160p": (DEFAULT_W, DEFAULT_H),
+    "4k": (DEFAULT_W, DEFAULT_H),
+}
+
+
+def resolve_plate_resolution(
+    target_size=None,
+    *,
+    frame_width=None,
+    frame_height=None,
+    respect_manim_config: bool = False,
+) -> tuple[int, int]:
+    """Resolve plate pixel dimensions (w, h) with optional draft/720p/1080p override.
+
+    Resolution precedence:
+    1. Explicit `target_size` tuple `(w, h)` or preset string (`"720p"`, `"1080p"`, `"4k"`, `"1280x720"`).
+    2. `MANIM_PLATE_RESOLUTION` environment variable (same preset / `WxH` formats).
+    3. Active Manim `config.pixel_width x pixel_height` when `respect_manim_config=True`.
+    4. Native 4K `plate_resolution_for_frame(frame_width, frame_height)`.
+    """
+    spec = target_size
+    if spec is None:
+        env_spec = os.environ.get("MANIM_PLATE_RESOLUTION", "").strip()
+        if env_spec:
+            spec = env_spec
+
+    if spec is not None:
+        if isinstance(spec, (tuple, list)) and len(spec) == 2:
+            w, h = int(spec[0]), int(spec[1])
+            if w <= 0 or h <= 0:
+                raise ValueError(f"target_size dimensions must be positive (got {spec!r})")
+            return w, h
+        if isinstance(spec, str):
+            token = spec.strip().lower()
+            if token in _RESOLUTION_PRESETS:
+                pw, ph = _RESOLUTION_PRESETS[token]
+                fw, fh = get_frame_dimensions(frame_width, frame_height)
+                return (ph, pw) if fw < fh else (pw, ph)
+            m = re.fullmatch(r"(\d+)\s*[xX×]\s*(\d+)", token)
+            if m:
+                w, h = int(m.group(1)), int(m.group(2))
+                if w <= 0 or h <= 0:
+                    raise ValueError(f"target_size dimensions must be positive (got {spec!r})")
+                return w, h
+        raise ValueError(f"Unsupported target_size specification: {spec!r}")
+
+    if respect_manim_config:
+        try:
+            cfg = _manim().config
+            pw = int(getattr(cfg, "pixel_width", 0) or 0)
+            ph = int(getattr(cfg, "pixel_height", 0) or 0)
+            if pw > 0 and ph > 0:
+                return pw, ph
+        except Exception:
+            pass
+
+    return plate_resolution_for_frame(frame_width, frame_height)
+
+
 def resolve_contained_asset_path(base_dir, name):
     """Strictly validate that `name` resolves inside `base_dir` via Path.resolve().is_relative_to()."""
     if not isinstance(name, (str, Path)):
@@ -127,12 +191,21 @@ def resolve_contained_asset_path(base_dir, name):
     return dest
 
 
+_FINGERPRINT_CACHE: dict[tuple[str, int, int, int, int], tuple[int, str]] = {}
+
+
+def clear_fingerprint_cache() -> None:
+    """Clear the in-process source file SHA-256 fingerprint cache."""
+    _FINGERPRINT_CACHE.clear()
+
+
 def _source_fingerprint(source_path):
     """Return a deterministic content-based fingerprint (size, sha256) for a source file.
 
-    Intentionally excludes filesystem st_mtime_ns so fresh git checkouts or `os.utime()`
-    never invalidate valid 4K plate caches, while any byte-level asset replacement
-    immediately produces a new cache key.
+    Uses an in-process stat-keyed cache `(resolved_path, size, mtime_ns, ctime_ns, ino)`
+    so warm cache hits avoid re-reading and re-hashing unchanged source files while
+    keeping the returned cache-key fingerprint purely `(st_size, sha256)` — immune to
+    `os.utime()` or fresh checkouts, yet immediately sensitive to any byte-level edits.
     """
     if source_path is None:
         return None
@@ -142,11 +215,17 @@ def _source_fingerprint(source_path):
     if not p.exists() or not p.is_file():
         return ("missing", str(p))
     st = p.stat()
+    stat_key = (str(p.resolve()), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
+    cached = _FINGERPRINT_CACHE.get(stat_key)
+    if cached is not None:
+        return cached
     h = hashlib.sha256()
     with p.open("rb") as fh:
         for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
-    return (st.st_size, h.hexdigest())
+    fp = (st.st_size, h.hexdigest())
+    _FINGERPRINT_CACHE[stat_key] = fp
+    return fp
 
 
 def _is_valid_cached_file(path: Path) -> bool:
@@ -598,6 +677,8 @@ class ChapterPlateEngine:
         real_root: str | Path | None = None,
         prefer_real_photo: bool = True,
         fetch_remote: bool | None = None,
+        target_size: tuple[int, int] | str | None = None,
+        respect_manim_config: bool = False,
     ):
         self.subdir = subdir
         base_root = (
@@ -611,6 +692,15 @@ class ChapterPlateEngine:
         self.center_mode = center_mode
         self.prefer_real_photo = bool(prefer_real_photo)
         self.fetch_remote = fetch_remote
+        self.target_size = target_size
+        self.respect_manim_config = bool(respect_manim_config)
+
+    def plate_size(self, target_size: tuple[int, int] | str | None = None) -> tuple[int, int]:
+        """Return effective `(w, h)` pixel dimensions for plate rendering."""
+        return resolve_plate_resolution(
+            target_size if target_size is not None else self.target_size,
+            respect_manim_config=self.respect_manim_config,
+        )
 
     def resolve_source_path(self, name: str) -> Path:
         """Resolve and strictly contain a source photo path without decoding pixels.
@@ -653,8 +743,16 @@ class ChapterPlateEngine:
     def open(self, name: str) -> Image.Image:
         return open_asset_rgb(self.assets_dir, self.subdir, name)
 
-    def key(self, prefix: str, params: object, source_path=None) -> str:
-        return f"{cache_key(prefix, (DEFAULT_W, DEFAULT_H, params), source_path=source_path)}.jpg"
+    def key(
+        self,
+        prefix: str,
+        params: object,
+        source_path=None,
+        *,
+        size: tuple[int, int] | None = None,
+    ) -> str:
+        w, h = size if size is not None else self.plate_size()
+        return f"{cache_key(prefix, (w, h, params), source_path=source_path)}.jpg"
 
     def cover(
         self,
@@ -767,19 +865,23 @@ class ChapterPlateEngine:
         blur: float = 0,
         sharpen: bool = False,
         quality: int = 92,
+        target_size: tuple[int, int] | str | None = None,
     ) -> Path:
-        """Headless cache-before-build 4K plate renderer returning the cached Path."""
+        """Headless cache-before-build plate renderer returning the cached Path."""
         src_path = self.resolve_source_path(name)
+        w, h = self.plate_size(target_size)
+        norm_name = str(name).strip().replace("\\", "/")
         key = self.key(
             f"p_{Path(name).stem}",
-            (darken, tint, focus, sat, scrims, zoom, blur, sharpen),
+            (norm_name, darken, tint, focus, sat, scrims, zoom, blur, sharpen),
             source_path=src_path,
+            size=(w, h),
         )
         out = self.cache_dir / key
         if _is_valid_cached_file(out):
             return out
         img = self.grade(
-            self.cover(self.open(name), DEFAULT_W, DEFAULT_H, focus, zoom),
+            self.cover(self.open(name), w, h, focus, zoom),
             darken, tint, sat, sharpen=sharpen,
         )
         if blur:
@@ -799,10 +901,12 @@ class ChapterPlateEngine:
         blur: float = 0,
         sharpen: bool = False,
         z_index: int | None = None,
+        target_size: tuple[int, int] | str | None = None,
     ):
         out = self.render_plate_to_cache(
             name, darken=darken, tint=tint, focus=focus, sat=sat,
             scrims=scrims, zoom=zoom, blur=blur, sharpen=sharpen,
+            target_size=target_size,
         )
         return build_plate_mob(None, out, z_index=z_index)
 
@@ -817,18 +921,21 @@ class ChapterPlateEngine:
         zoom: float = 1.0,
         blur: float = 0,
         quality: int = 92,
+        target_size: tuple[int, int] | str | None = None,
     ) -> Path:
-        """Vectorized cache-before-build 4K side-bleed plate renderer."""
+        """Vectorized cache-before-build side-bleed plate renderer."""
         src_path = self.resolve_source_path(name)
+        w, h = self.plate_size(target_size)
+        norm_name = str(name).strip().replace("\\", "/")
         key = self.key(
             f"b_{Path(name).stem}",
-            (side, frac, darken, tint, focus, zoom, blur),
+            (norm_name, side, frac, darken, tint, focus, zoom, blur),
             source_path=src_path,
+            size=(w, h),
         )
         out = self.cache_dir / key
         if _is_valid_cached_file(out):
             return out
-        w, h = DEFAULT_W, DEFAULT_H
         t_bg = np.arange(w, dtype=np.float32) / float(w)
         bg_row = np.stack([
             np.clip(13.0 + 20.0 * t_bg, 0, 255).astype(np.uint8),
@@ -863,10 +970,11 @@ class ChapterPlateEngine:
         zoom: float = 1.0,
         blur: float = 0,
         z_index: int | None = None,
+        target_size: tuple[int, int] | str | None = None,
     ):
         out = self.render_bleed_to_cache(
             name, side=side, frac=frac, darken=darken, tint=tint,
-            focus=focus, zoom=zoom, blur=blur,
+            focus=focus, zoom=zoom, blur=blur, target_size=target_size,
         )
         return build_plate_mob(None, out, z_index=z_index)
 
@@ -887,19 +995,21 @@ class ChapterPlateEngine:
         lblur: float = 0,
         scrims: tuple[tuple[str, float, float], ...] = (("top", 0.62, 0.36), ("bottom", 0.86, 0.46)),
         quality: int = 92,
+        target_size: tuple[int, int] | str | None = None,
     ) -> Path:
-        """Cache-before-build 4K split-plate compositor."""
+        """Cache-before-build split-plate compositor."""
         r_src = self.resolve_source_path(right_rel)
         l_src = self.resolve_source_path(left_rel)
+        w, h = self.plate_size(target_size)
         key = self.key(
             "xs_" + right_rel.replace("/", "_") + "_" + left_rel.replace("/", "_"),
-            (darken, tint, seam, rfocus, lfocus, rzoom, lzoom, rsat, lsat, rblur, lblur, scrims),
+            (right_rel, left_rel, darken, tint, seam, rfocus, lfocus, rzoom, lzoom, rsat, lsat, rblur, lblur, scrims),
             source_path=(r_src, l_src),
+            size=(w, h),
         )
         out = self.cache_dir / key
         if _is_valid_cached_file(out):
             return out
-        w, h = DEFAULT_W, DEFAULT_H
 
         def _side(rel, focus, zoom, sat, blur):
             im = self.cover(self.open(rel), w, h, focus, zoom)
@@ -938,11 +1048,13 @@ class ChapterPlateEngine:
         rblur: float = 0,
         lblur: float = 0,
         scrims: tuple[tuple[str, float, float], ...] = (("top", 0.62, 0.36), ("bottom", 0.86, 0.46)),
+        target_size: tuple[int, int] | str | None = None,
     ):
         out = self.render_split_to_cache(
             right_rel, left_rel, darken=darken, tint=tint, seam=seam,
             rfocus=rfocus, lfocus=lfocus, rzoom=rzoom, lzoom=lzoom,
             rsat=rsat, lsat=lsat, rblur=rblur, lblur=lblur, scrims=scrims,
+            target_size=target_size,
         )
         return build_plate_mob(None, out)
 
@@ -952,7 +1064,8 @@ __all__ = [
     "DEFAULT_W", "DEFAULT_H",
     "CANONICAL_ASSET_PREFIXES",
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "make_clean_indigo_backdrop",
-    "get_frame_dimensions", "plate_resolution_for_frame",
+    "get_frame_dimensions", "plate_resolution_for_frame", "resolve_plate_resolution",
+    "clear_fingerprint_cache",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
