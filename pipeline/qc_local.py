@@ -2,10 +2,9 @@
 """Standalone local sandbox QC gate for the institutional Arabic Manim pipeline.
 
 Acts as the single authoritative local quality gate:
-1. Exhaustive WCAG 2.2 AA contrast validation (`theme.validate_all_wcag_pairs`
-   + `shorts.theme.validate_shorts_palette`) using exact 0.04045 sRGB
-   linearization across all semantic, surface, indigo, Shorts, data-series
-   (>= 4.5:1), and non-text UI (>= 3.0:1) pairs.
+1. Exhaustive WCAG 2.2 AA contrast validation (`theme.validate_all_wcag_pairs`)
+   using exact 0.04045 sRGB linearization across all semantic, surface, indigo,
+   data-series (>= 4.5:1), and non-text UI (>= 3.0:1) pairs for the main 16:9 video.
 2. Streaming O(1)-memory RGB24 WCAG 2.2 SC 2.3.1 flash screener (both general
    luminance flashes AND saturated red flashes: R/(R+G+B) >= 0.80,
    |Delta((R-G-B)*320)| >= 20.0, > 3 flashes / 1s rolling window fails hard).
@@ -41,7 +40,7 @@ sys.path.insert(0, str(REPO_ROOT))
 # Core 12 workspace test suites (kept exact for backwards-compatible test_media_and_plates.py contract)
 ROOT_TEST_SUITES = (
     "tests/test_all_shots_4k_backgrounds.py",
-    "tests/test_shorts_thumbnails.py",
+    "tests/test_thumbnails.py",
     "tests/test_theme_and_components.py",
     "tests/test_domains_and_scripts.py",
     "tests/test_brand_and_sources.py",
@@ -106,9 +105,6 @@ MAX_CAPTION_CHARS_PER_LINE = 42
 MAX_CAPTION_CPS = 17.0
 MAX_EN_CAPTION_CHARS_PER_LINE = 64
 MAX_EN_CAPTION_CPS = 25.0
-MAX_SHORT_AR_CAPTION_CHARS_PER_LINE = 28
-MAX_SHORT_EN_CAPTION_CHARS_PER_LINE = 34
-MAX_SHORT_CAPTION_CPS = 20.0
 MIN_CAPTION_DUR_S = 0.833
 MAX_CAPTION_DUR_S = 7.0
 
@@ -451,22 +447,19 @@ def parse_args(argv=None):
 # ---------------------------------------------------------------------------
 
 def check_wcag_contrast():
-    """Verify exhaustive WCAG 2.2 AA contrast across main theme and vertical Shorts palettes."""
+    """Verify exhaustive WCAG 2.2 AA contrast across the main 16:9 theme palette."""
     from pipeline import theme
-    from shorts import theme as shorts_theme
 
     try:
         pairs = theme.validate_all_wcag_pairs()
-        shorts_pairs = shorts_theme.validate_shorts_palette()
         return {
             "name": "wcag_contrast",
             "ok": True,
             "detail": (
                 f"WCAG 2.2 AA gate passed "
-                f"({len(pairs)} main pairs + {len(shorts_pairs)} Shorts pairs verified)"
+                f"({len(pairs)} main 16:9 pairs verified)"
             ),
             "main_pairs": len(pairs),
-            "shorts_pairs": len(shorts_pairs),
         }
     except Exception as exc:
         return {
@@ -729,7 +722,7 @@ def check_media_mastering_readiness(timeout=DEFAULT_FFPROBE_TIMEOUT):
         except Exception as exc:
             errors.append(f"{binary} unavailable: {exc}")
 
-    for profile in ("youtube", "short"):
+    for profile in ("youtube",):
         tgt = audio_master.LOUDNESS_TARGETS.get(profile) or {}
         if tgt.get("lufs") != -14.0 or tgt.get("tp") != -1.0:
             errors.append(f"audio_master.LOUDNESS_TARGETS[{profile!r}]={tgt!r} != (-14.0 LUFS, -1.0 dBTP)")
@@ -1007,55 +1000,33 @@ def _parse_caption_cues(path):
     return cues
 
 
-def check_shorts_palette():
-    """Validate all core Shorts foreground/background pairs via shorts.theme.validate_shorts_palette()."""
-    from shorts.theme import validate_shorts_palette
-
-    try:
-        report = validate_shorts_palette()
-        return {
-            "ok": True,
-            "pairs_checked": len(report),
-            "violations": [],
-        }
-    except Exception as exc:
-        return {
-            "ok": False,
-            "pairs_checked": 0,
-            "violations": [f"shorts.theme.validate_shorts_palette() failed: {exc}"],
-        }
+def _validate_ar_webvtt(vtt_text):
+    """Validate Arabic WebVTT headers and basic timed-cue structure."""
+    errors = []
+    head_lines = [ln.strip() for ln in vtt_text.splitlines()[:5]]
+    if not head_lines or head_lines[0] != "WEBVTT":
+        errors.append("missing WEBVTT header")
+    if "Kind: captions" not in head_lines:
+        errors.append("missing 'Kind: captions' header")
+    if "Language: ar" not in head_lines:
+        errors.append("missing 'Language: ar' header")
+    return {"ok": not errors, "errors": errors}
 
 
 def check_captions_readability(deliver_dir):
-    """Validate caption readability (WebVTT headers/BiDi, line count, line length, overlaps, CPS/duration)."""
-    from shorts.captions import validate_webvtt
-
+    """Validate main 16:9 caption readability (WebVTT headers, line count, line length, overlaps, CPS/duration)."""
     d_dir = Path(deliver_dir)
     violations = []
     files_checked = []
 
     caption_specs = [
-        ("captions.ar.vtt", "ar", True, True, False),
-        ("captions_short.ar.vtt", "ar", True, True, False),
-        ("captions.en.vtt", "en", True, True, False),
-        ("captions_short.en.vtt", "en", True, True, True),
-        ("captions_short.ar.srt", "ar", False, True, False),
-        ("captions_short.en.srt", "en", False, True, True),
-        ("captions.ar.srt", "ar", False, False, False),
-        ("captions.en.srt", "en", False, False, False),
+        ("captions.ar.vtt", "ar", True, True),
+        ("captions.en.vtt", "en", True, True),
+        ("captions.ar.srt", "ar", False, False),
+        ("captions.en.srt", "en", False, False),
     ]
-    for s_idx in range(1, 6):
-        sid = f"short0{s_idx}"
-        caption_specs.extend(
-            [
-                (f"captions_{sid}.ar.srt", "ar", False, True, True),
-                (f"captions_{sid}.ar.vtt", "ar", True, True, True),
-                (f"captions_{sid}.en.srt", "en", False, True, True),
-                (f"captions_{sid}.en.vtt", "en", True, True, True),
-            ]
-        )
 
-    for fname, lang, is_vtt, strict_timing, is_short in caption_specs:
+    for fname, lang, is_vtt, strict_timing in caption_specs:
         fpath = d_dir / fname
         if not fpath.is_file():
             continue
@@ -1064,7 +1035,7 @@ def check_captions_readability(deliver_dir):
 
         if is_vtt:
             if lang == "ar":
-                vtt_rep = validate_webvtt(raw_text)
+                vtt_rep = _validate_ar_webvtt(raw_text)
                 if not vtt_rep.get("ok"):
                     for err in (vtt_rep.get("errors") or [])[:5]:
                         violations.append(f"dist/{fname}: {err}")
@@ -1083,12 +1054,8 @@ def check_captions_readability(deliver_dir):
             continue
 
         enforce_dur_cps = strict_timing or len(cues) > 2
-        if is_short:
-            max_chars = MAX_SHORT_EN_CAPTION_CHARS_PER_LINE if lang == "en" else MAX_SHORT_AR_CAPTION_CHARS_PER_LINE
-            max_cps = MAX_SHORT_CAPTION_CPS
-        else:
-            max_chars = MAX_EN_CAPTION_CHARS_PER_LINE if lang == "en" else MAX_CAPTION_CHARS_PER_LINE
-            max_cps = MAX_EN_CAPTION_CPS if lang == "en" else MAX_CAPTION_CPS
+        max_chars = MAX_EN_CAPTION_CHARS_PER_LINE if lang == "en" else MAX_CAPTION_CHARS_PER_LINE
+        max_cps = MAX_EN_CAPTION_CPS if lang == "en" else MAX_CAPTION_CPS
         prev_end = -1.0
         for ci, (start_s, end_s, lines) in enumerate(cues, start=1):
             dur = end_s - start_s
@@ -1499,59 +1466,24 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
     }
     all_violations.extend(stem_violations)
 
-    # --- 6. Shorts WCAG 2.2 AA palette validation (`shorts.theme.validate_shorts_palette`) ---
-    shorts_palette_res = check_shorts_palette()
-    checks["shorts_palette"] = shorts_palette_res
-    all_violations.extend(shorts_palette_res["violations"])
-
-    # --- 7. Caption readability & WebVTT RTL BiDi compliance ---
+    # --- 6. Caption readability & WebVTT RTL BiDi compliance (main 16:9 video only) ---
     captions_res = check_captions_readability(deliver_dir)
     checks["captions_readability"] = captions_res
     all_violations.extend(captions_res["violations"])
 
-    # --- 8. Multi-Short delivery completeness (all scheduled_shorts captions & metadata coverage) ---
-    multi_short_violations = []
-    cadence_path = deliver_dir / "analytics_cadence.json"
-    scheduled_shorts = []
-    if cadence_path.is_file():
-        try:
-            cadence_data = json.loads(cadence_path.read_text(encoding="utf-8"))
-            scheduled_shorts = (
-                cadence_data.get("publishing_cadence", {})
-                .get("vertical_shorts", {})
-                .get("scheduled_shorts", [])
-            )
-        except json.JSONDecodeError:
-            scheduled_shorts = []
-
-    has_full_delivery = (
-        any(deliver_dir.glob("captions_short0*.srt"))
-        or (ar_srt_path.is_file() and _parse_srt_end_seconds(ar_srt_path)[0] > 2)
-    )
-    if has_full_delivery and isinstance(scheduled_shorts, list) and scheduled_shorts:
-        meta_blob = meta_path.read_text(encoding="utf-8") if meta_path.is_file() else ""
-        for entry in scheduled_shorts:
-            sid = str(entry.get("short_id") or "").strip()
-            slug = str(entry.get("slug") or "").strip()
-            if not sid:
-                continue
-            for ext in ("ar.srt", "ar.vtt", "en.srt", "en.vtt"):
-                expected_cap = deliver_dir / f"captions_{sid}.{ext}"
-                if not expected_cap.is_file():
-                    multi_short_violations.append(
-                        f"Missing scheduled Short caption file: dist/captions_{sid}.{ext}"
-                    )
-            if meta_blob and slug and slug not in meta_blob:
-                multi_short_violations.append(
-                    f"dist/metadata_seo.md missing multi-platform copy/schedule entry for {slug}"
-                )
-
-    checks["multi_short_delivery"] = {
-        "ok": not multi_short_violations,
-        "scheduled_count": len(scheduled_shorts) if has_full_delivery else 0,
-        "violations": multi_short_violations,
+    # --- 7. Main 16:9 video only policy (zero vertical Shorts artifacts) ---
+    shorts_violations = []
+    for short_cap in sorted(deliver_dir.glob("captions_short*")):
+        shorts_violations.append(f"Forbidden vertical Shorts artifact found: {short_cap.name}")
+    if (deliver_dir / "shorts").exists():
+        shorts_violations.append("Forbidden vertical Shorts directory found: dist/shorts/")
+    if (root / "videos" / "iraq-digital-govt" / "shorts").exists():
+        shorts_violations.append("Forbidden vertical Shorts directory found: videos/iraq-digital-govt/shorts/")
+    checks["no_shorts_artifacts"] = {
+        "ok": not shorts_violations,
+        "violations": shorts_violations,
     }
-    all_violations.extend(multi_short_violations)
+    all_violations.extend(shorts_violations)
 
     ok = len(all_violations) == 0
     detail = (

@@ -24,7 +24,6 @@ _CANONICAL_FILES = (
     "Makefile",
     "README.md",
     "arabic_text.py",
-    "theme_vertical.py",
     ".gitignore",
 )
 _CANONICAL_DIRS = (

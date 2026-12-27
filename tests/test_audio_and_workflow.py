@@ -324,43 +324,12 @@ def test_concat_chapters_avoids_double_lossy_encoding():
     assert "-movflags +faststart" in joined_del
 
 
-def test_native_9_16_shorts_and_minus_14_lufs_loudness():
-    assert audio_master.LOUDNESS_TARGETS["short"] == {"lufs": -14.0, "tp": -1.0}
+def test_youtube_loudness_target_and_no_short_profile():
     assert audio_master.LOUDNESS_TARGETS["youtube"] == {"lufs": -14.0, "tp": -1.0}
-
-    # 1080x1920 vertical Short
-    cmd_1080 = audio_master.build_vertical_short_cmd(
-        "native_short.mp4", "short_1080x1920.mp4",
-        subtitles_srt="dist/captions_short.ar.srt",
-        width=1080, height=1920,
-    )
-    joined_1080 = " ".join(cmd_1080)
-    assert "scale=1080:1920:force_original_aspect_ratio=increase" in joined_1080
-    assert "crop=1080:1920" in joined_1080
-    assert "pad=" not in joined_1080, "16:9 letterboxing via pad= must not be used on Shorts"
-    assert "loudnorm=I=-14.0:TP=-1.0" in joined_1080
-    assert "-colorspace bt709" in joined_1080
-    assert "-color_primaries bt709" in joined_1080
-    assert "-color_trc bt709" in joined_1080
-    assert "-movflags +faststart" in joined_1080
-    assert "FontName=Noto Kufi Arabic" in joined_1080
-    assert "MarginV=260" in joined_1080
-
-    # 4K 2160x3840 vertical Short
-    cmd_4k = audio_master.build_vertical_short_cmd(
-        "native_short_4k.mp4", "short_2160x3840.mp4",
-        subtitles_srt="dist/captions_short.ar.srt",
-        width=2160, height=3840,
-    )
-    joined_4k = " ".join(cmd_4k)
-    assert "scale=2160:3840" in joined_4k
-    assert "crop=2160:3840" in joined_4k
-    assert "pad=" not in joined_4k
-    assert "loudnorm=I=-14.0:TP=-1.0" in joined_4k
-
-    # Non-9:16 resolution rejected
-    with pytest.raises(ValueError, match="9:16"):
-        audio_master.build_vertical_short_cmd("in.mp4", "out.mp4", width=1920, height=1080)
+    assert "short" not in audio_master.LOUDNESS_TARGETS
+    assert not hasattr(audio_master, "build_vertical_short_cmd")
+    assert not hasattr(audio_master, "render_vertical_short")
+    assert not hasattr(audio_master, "verify_vertical_short_stream")
 
 
 # ---------------------------------------------------------------------------
@@ -376,24 +345,22 @@ def test_root_makefile_reconciliation_and_targets():
     for forbidden in ("7th Loop", "round36", "helium"):
         assert forbidden.lower() not in mk_text.lower(), f"Internal jargon {forbidden!r} found in Makefile"
 
-    # Required targets exist
+    # Required targets exist (main 16:9 video only)
     for target in (
-        "help:", "preflight:", "assets:", "captions:", "short-captions:",
+        "help:", "preflight:", "assets:", "captions:",
         "validate-captions:", "sfx:", "align:", "thumbnails:", "smoke:",
-        "preview:", "master:", "finalize:", "short:", "short-4k:",
+        "preview:", "master:", "finalize:",
         "test:", "test-audio:", "qc:", "clean:",
     ):
         assert target in mk_text, f"Missing Makefile target: {target}"
 
+    # Shorts targets are permanently removed
+    for removed in ("short:", "short-4k:", "short-all:", "short-captions:", "short-package:"):
+        assert removed not in mk_text, f"Removed Shorts target still present: {removed}"
+
     # Preview & master must NOT force unnecessary `assets captions` rebuilds
     assert not re.search(r"^preview:\s*.*(assets|captions)", mk_text, re.MULTILINE)
     assert not re.search(r"^master:\s*.*(assets|captions)", mk_text, re.MULTILINE)
-
-    # Native 9:16 Shorts wiring
-    assert "SHORT_SCENE ?= IraqTrillionShortScene" in mk_text
-    assert "shorts/scene.py $(SHORT_SCENE)" in mk_text or "shorts/scene.py IraqTrillionShortScene" in mk_text
-    assert "1080,1920" in mk_text
-    assert "2160,3840" in mk_text
 
     # Finalize wires TIMELINE and MUSIC flags
     assert "--timeline" in mk_text and "TIMELINE" in mk_text
@@ -406,7 +373,7 @@ def test_root_makefile_reconciliation_and_targets():
     # `make help` executes cleanly
     res = subprocess.run(["make", "help"], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=15)
     assert res.returncode == 0, f"`make help` failed: {res.stderr}"
-    assert "preflight" in res.stdout and "thumbnails" in res.stdout and "short-4k" in res.stdout
+    assert "preflight" in res.stdout and "thumbnails" in res.stdout and "master" in res.stdout
 
 
 # ---------------------------------------------------------------------------
@@ -418,8 +385,9 @@ def test_delivered_captions_vtt_headers_rtl_marks_and_zero_drift():
     srt_files = sorted(deliver.glob("captions*.srt"))
     vtt_files = sorted(deliver.glob("captions*.vtt"))
 
-    assert len(srt_files) >= 2, "Expected long-form and short-form SRT files in dist/"
-    assert len(vtt_files) >= 2, "Expected long-form and short-form VTT files in dist/"
+    assert len(srt_files) >= 2, "Expected AR and EN long-form SRT files in dist/"
+    assert len(vtt_files) >= 2, "Expected AR and EN long-form VTT files in dist/"
+    assert not list(deliver.glob("captions_short*")), "Shorts captions must not exist in dist/"
 
     # Language-aware VTT header validation (.ar.vtt / default Arabic vs .en.vtt)
     for vtt in vtt_files:
@@ -461,7 +429,6 @@ def test_delivered_captions_vtt_headers_rtl_marks_and_zero_drift():
 
     # SRT and VTT cue parity
     assert len(parsed_by_name["captions.ar.srt"]) == len(parsed_by_name["captions.ar.vtt"])
-    assert len(parsed_by_name["captions_short.ar.srt"]) == len(parsed_by_name["captions_short.ar.vtt"])
     if "captions.en.srt" in parsed_by_name and "captions.en.vtt" in parsed_by_name:
         assert len(parsed_by_name["captions.en.srt"]) == len(parsed_by_name["captions.en.vtt"])
         assert len(parsed_by_name["captions.en.vtt"]) == len(parsed_by_name["captions.ar.vtt"])
@@ -479,9 +446,4 @@ def test_delivered_captions_vtt_headers_rtl_marks_and_zero_drift():
     )
     assert long_end > 1683.0, (
         f"Long-form caption end ({long_end:.1f}s) must be strictly after Chapter 14 (28:03 = 1683s)"
-    )
-    # - Short-form captions match <= 55.0s Short duration
-    short_end = parsed_by_name["captions_short.ar.srt"][-1]["end"]
-    assert 20.0 <= short_end <= 55.0, (
-        f"Short-form caption end outside canonical 20-55s window: {short_end:.1f}s"
     )

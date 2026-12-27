@@ -2,7 +2,7 @@
 """Mix narration + timeline sounds (+ music bed), normalise loudness, encode, verify. ffmpeg + ffprobe only.
 
   python finalize.py --video Scene_silent.mp4 --voice narration.wav --out Name_v3.mp4 \
-      [--timeline Scene.timeline.json] [--standard youtube|ebu|atsc|short] \
+      [--timeline Scene.timeline.json] [--standard youtube|ebu|atsc] \
       [--music bed.wav --music-db -26] [--codec h264|prores] [--crf 14] [--preset slow]
 
 Pipeline: mix (voice + timeline sounds at their times, music ducked under the voice) -> loudnorm pass 1
@@ -17,7 +17,7 @@ refuses to overwrite --out.
 --codec prores  QuickTime .mov, ProRes 422 HQ 10-bit 4:2:2, PCM 24-bit 48 kHz: archive / institutional master.
 
 Loudness standards (--standard): youtube -14 LUFS / -1 dBTP (web playback) | ebu -23 / -1 (EBU R 128)
-| atsc -24 / -2 (ATSC A/85) | short -16 / -1 (ITU-R BS.2434 short-form). loudnorm resamples to 192 kHz
+| atsc -24 / -2 (ATSC A/85). loudnorm resamples to 192 kHz
 internally (forced back to 48 kHz here) and misbehaves on clips shorter than ~3 s.
 
 AAC priming: the native AAC encoder prepends 1024 samples (21.3 ms) and an MP4 without edit list does not skip them, so audio
@@ -43,7 +43,7 @@ from pathlib import Path
 
 from mp4_atoms import inspect_mp4
 
-STANDARDS = {"youtube": (-14.0, -1.0, 1.0), "ebu": (-23.0, -1.0, 0.5), "atsc": (-24.0, -2.0, 2.0), "short": (-16.0, -1.0, 1.0)}
+STANDARDS = {"youtube": (-14.0, -1.0, 1.0), "ebu": (-23.0, -1.0, 0.5), "atsc": (-24.0, -2.0, 2.0)}
 MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
 DEFAULT_FFMPEG_TIMEOUT = 600

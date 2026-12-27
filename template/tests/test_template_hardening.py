@@ -39,7 +39,6 @@ import layout_lint
 import package_delivery
 import qc
 import theme
-import theme_vertical
 
 
 # ============================================================================================
@@ -322,8 +321,6 @@ def test_theme_all_12_wcag_aa_palette_pairs_and_strict_font():
     # Strict Noto Kufi Arabic (zero fallback)
     assert theme.FONT == "Noto Kufi Arabic"
     assert theme.AR_FONT == "Noto Kufi Arabic"
-    assert theme_vertical.FONT == "Noto Kufi Arabic"
-    assert theme_vertical.AR_FONT == "Noto Kufi Arabic"
     assert theme.require_canonical_font("Noto Kufi Arabic") == "Noto Kufi Arabic"
     for bad_font in ("Arial", "Cairo", "Amiri", "DejaVu Sans", "Monospace"):
         with pytest.raises(ValueError, match="Noto Kufi Arabic"):

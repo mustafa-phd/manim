@@ -1,10 +1,10 @@
 """Canonical design tokens & WCAG 2.2 AA colour math for the entire pipeline.
 
-Single source of truth for colour (`C`), typography (`FONT`, `AR_FONT`, `SIZE`,
-`SIZE_VERTICAL`), spacing (`SP`), motion (`DUR`, `EASE`), and safe zones
-(`safe_bounds`). Re-exported at root by `theme.py` and consumed directly by
-`components/`, `shorts/`, and `thumbnail_gen.py` so the dependency graph stays
-a strict DAG with zero upward imports.
+Single source of truth for colour (`C`), typography (`FONT`, `AR_FONT`, `SIZE`),
+spacing (`SP`), motion (`DUR`, `EASE`), and safe zones (`safe_bounds`).
+Re-exported by `pipeline/theme.py` and consumed directly by `components/` and
+`pipeline/thumbnail_gen.py` so the dependency graph stays a strict DAG with zero
+upward imports.
 
 This module is strictly headless-safe: importing it NEVER imports `manim` or `numpy`.
 """
@@ -126,7 +126,7 @@ def ensure_contrast(
 
 
 C = SimpleNamespace(
-    # Core dark indigo surfaces & elevation ramp (shared by Video, Shorts & Thumbnails)
+    # Core dark indigo surfaces & elevation ramp (shared by 16:9 Video & Thumbnails)
     BG="#12002B",
     BG_DEEP="#0A0018",
     BG_VOID="#050010",
@@ -305,7 +305,6 @@ def validate_palette(pairs=WCAG_PALETTE_PAIRS, palette=None, exhaustive=True):
 
 
 SIZE = SimpleNamespace(display=72, h1=52, h2=40, body=38, caption=38, minimum=MIN_FONT_SIZE)
-SIZE_VERTICAL = SimpleNamespace(display=48, h1=40, h2=38, body=38, caption=38, minimum=MIN_FONT_SIZE)
 SP = SimpleNamespace(xs=0.125, sm=0.25, md=0.5, lg=1.0, xl=1.5)
 DUR = SimpleNamespace(
     fast_01=0.07,
@@ -321,9 +320,9 @@ DUR = SimpleNamespace(
 
 
 def size(frame_width=None, frame_height=None):
-    """Type scale for the current frame (vertical frames need compact display caps)."""
-    w, h = _get_frame_dimensions(frame_width, frame_height)
-    return SIZE_VERTICAL if w < h else SIZE
+    """Type scale for the 16:9 landscape frame."""
+    _get_frame_dimensions(frame_width, frame_height)
+    return SIZE
 
 
 def cubic_bezier(x1: float, y1: float, x2: float, y2: float):
@@ -360,10 +359,8 @@ TITLE_SAFE, ACTION_SAFE = 0.80, 0.93
 
 def safe_bounds(kind: str = "title", frame_width=None, frame_height=None):
     """(x0, x1, y0, y1) scene units: smpte (80 %), title-safe (80 %), or action-safe (93 %)
-    landscape; vertical ad safe zone (top 15 %, bottom 35 %, left 4.4 %, right 17.8 %)."""
+    for the 16:9 landscape frame."""
     w, h = _get_frame_dimensions(frame_width, frame_height)
-    if w < h:
-        return (-w / 2 + 0.044 * w, w / 2 - 0.178 * w, -h / 2 + 0.35 * h, h / 2 - 0.15 * h)
     if kind == "smpte":
         r = SMPTE_SAFE_RATIO
     elif kind == "title":

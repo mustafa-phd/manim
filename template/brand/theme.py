@@ -399,7 +399,6 @@ def resolve_kufi_font_path(
 
 
 SIZE = SimpleNamespace(display=72, h1=52, h2=40, body=38, caption=38, minimum=MIN_FONT_SIZE)
-SIZE_VERTICAL = SimpleNamespace(display=64, h1=54, h2=48, body=44, caption=42, minimum=42)  # 9:16 2160x3840 Shorts >= 42pt
 
 
 def _get_frame_dimensions(frame_width=None, frame_height=None):
@@ -409,9 +408,9 @@ def _get_frame_dimensions(frame_width=None, frame_height=None):
 
 
 def size(frame_width=None, frame_height=None):
-    """Type scale for the current frame (vertical frames need larger minimums)."""
-    w, h = _get_frame_dimensions(frame_width, frame_height)
-    return SIZE_VERTICAL if w < h else SIZE
+    """Type scale for the 16:9 landscape frame."""
+    _get_frame_dimensions(frame_width, frame_height)
+    return SIZE
 
 
 # ---------- spacing (Manim units, 0.125 grid) ------------------------------------------------
@@ -464,11 +463,8 @@ SAFE_Y = round(DEFAULT_FRAME_HEIGHT * TITLE_SAFE / 2.0, 4)  # 3.2000 (80 % of 8.
 
 
 def safe_bounds(kind="title", frame_width=None, frame_height=None):
-    """(x0, x1, y0, y1) in scene units. Landscape: SMPTE 80 % title-safe / 90 % action-safe.
-    Vertical (Shorts/Reels/TikTok): conservative ad safe zone (top 15 %, bottom 35 %, left 4.4 %, right 17.8 %)."""
+    """(x0, x1, y0, y1) in scene units. Landscape: SMPTE 80 % title-safe / 90 % action-safe."""
     w, h = _get_frame_dimensions(frame_width, frame_height)
-    if w < h:
-        return (-w / 2 + 0.044 * w, w / 2 - 0.178 * w, -h / 2 + 0.35 * h, h / 2 - 0.15 * h)
     if kind == "smpte":
         r = SMPTE_SAFE_RATIO
     elif kind == "title":

@@ -1,4 +1,4 @@
-"""Comprehensive Wave 6E test suite for canonical episode facts, scene-bound Shorts captions,
+"""Comprehensive Wave 6E test suite for canonical episode facts,
 3D Manim hero thumbnails, portable manifest paths, delivery packaging, and subprocess timeouts.
 """
 from __future__ import annotations
@@ -15,13 +15,6 @@ from PIL import Image
 from pipeline import build_video
 from pipeline import episode_facts
 from pipeline import thumbnail_gen
-from shorts.captions import strip_bidi_controls, validate_webvtt
-from shorts.scene import (
-    DEFAULT_RETENTION_BEATS,
-    SHORTS_CATALOG,
-    IraqTrillionShortScene,
-    find_banned_disclaimers,
-)
 from pipeline.thumbnail_gen import (
     DARK_INDIGO,
     DEFAULT_MANIFEST_JSON,
@@ -35,8 +28,6 @@ from pipeline.thumbnail_gen import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SHORT_SRT = REPO_ROOT / "dist" / "captions_short.ar.srt"
-SHORT_VTT = REPO_ROOT / "dist" / "captions_short.ar.vtt"
 METADATA_MD = REPO_ROOT / "dist" / "metadata_seo.md"
 
 
@@ -81,12 +72,9 @@ def test_episode_facts_is_frozen_and_canonical():
         assert episode_facts.find_stale_figures(f"نص {stale} تجريبي") == [stale]
 
 
-def test_zero_stale_figures_across_shorts_thumbnails_captions_and_metadata():
+def test_zero_stale_figures_across_thumbnails_and_metadata():
     targets = [
-        REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
-        SHORT_SRT,
-        SHORT_VTT,
         DEFAULT_MANIFEST_JSON,
         METADATA_MD,
     ]
@@ -97,83 +85,10 @@ def test_zero_stale_figures_across_shorts_thumbnails_captions_and_metadata():
         assert not stale, f"Stale pre-round-36 figure(s) {stale} found in {path}"
 
     # Canonical figures must be present across deliverables
-    for path in (SHORT_SRT, SHORT_VTT, DEFAULT_MANIFEST_JSON, METADATA_MD):
-        visible = strip_bidi_controls(path.read_text(encoding="utf-8"))
+    for path in (DEFAULT_MANIFEST_JSON, METADATA_MD):
+        visible = path.read_text(encoding="utf-8")
         assert episode_facts.ECOMMERCE_SALES_AR in visible, f"Missing 5.6 مليار in {path}"
         assert episode_facts.PROFIT_TAX_RANGE_AR in visible, f"Missing 84–168 مليون in {path}"
-
-
-# ---------------------------------------------------------------------------
-# 2. Headless Scene-Bound Shorts Captions & Netflix Arabic Compliance
-# ---------------------------------------------------------------------------
-def test_headless_class_caption_export_without_manim_instantiation():
-    # Invoked directly on the scene class (zero ThreeDScene instantiation / OpenGL / Cairo)
-    cues = IraqTrillionShortScene.build_caption_cues()
-    assert len(cues) == 6
-    assert cues[0].start_s == 0.0
-    assert cues[-1].end_s == 25.0
-    assert DEFAULT_RETENTION_BEATS[0].cue_text in cues[0].text
-
-    # Every cue <= 7.0s, >= 0.833s, inter-cue gap >= 0.083s
-    for idx, cue in enumerate(cues):
-        dur = cue.end_s - cue.start_s
-        assert 0.833 <= dur <= 7.0 + 1e-6, f"Cue {idx + 1} duration {dur:.3f}s out of [0.833, 7.0]"
-        if idx + 1 < len(cues):
-            gap = cues[idx + 1].start_s - cue.end_s
-            assert gap >= 0.083 - 1e-6, f"Cue {idx + 1} gap {gap:.3f}s < 0.083s"
-
-    vtt = IraqTrillionShortScene.export_captions_vtt(language="ar")
-    srt = IraqTrillionShortScene.export_captions_srt()
-    assert vtt.startswith("WEBVTT\nKind: captions\nLanguage: ar\n")
-    assert "line:62% position:44% align:middle" in vtt
-    assert validate_webvtt(vtt)["ok"]
-
-    visible_srt = strip_bidi_controls(srt)
-    assert episode_facts.ECOMMERCE_SALES_AR in visible_srt
-    assert episode_facts.PROFIT_TAX_RANGE_AR in visible_srt
-    assert not find_banned_disclaimers(visible_srt)
-
-
-def test_all_catalog_shorts_export_netflix_compliant_captions(tmp_path):
-    tpl_caps = _load_template_captions()
-    for slug, entry in SHORTS_CATALOG.items():
-        srt_p, vtt_p, n_cues, problems = build_video.generate_short_captions(
-            scene_name=entry.scene_cls.__name__,
-            out_dir=tmp_path / slug,
-        )
-        assert n_cues >= 5
-        assert problems == [], f"{slug} caption validation failed: {problems}"
-        assert validate_webvtt(vtt_p.read_text(encoding="utf-8"))["ok"]
-        _, srt_probs = tpl_caps.validate_file(srt_p, max_cpl=28, max_cps=20.0)
-        _, vtt_probs = tpl_caps.validate_file(vtt_p, max_cpl=28, max_cps=20.0)
-        assert srt_probs == [] and vtt_probs == []
-
-
-def test_committed_short_captions_match_25s_scene_and_pass_validators():
-    tpl_caps = _load_template_captions()
-    assert SHORT_SRT.is_file() and SHORT_VTT.is_file()
-
-    vtt_text = SHORT_VTT.read_text(encoding="utf-8")
-    srt_text = SHORT_SRT.read_text(encoding="utf-8")
-
-    # Exact parity with headless scene export
-    assert srt_text == IraqTrillionShortScene.export_captions_srt()
-    assert vtt_text == IraqTrillionShortScene.export_captions_vtt(language="ar")
-
-    # WebVTT validator + Netflix Arabic caps (<= 28 CPL, <= 20 CPS, <= 7.0s, >= 0.083s gap)
-    vtt_check = validate_webvtt(vtt_text)
-    assert vtt_check["ok"], f"WebVTT validation failed: {vtt_check['errors']}"
-
-    srt_cues, srt_problems = tpl_caps.validate_file(SHORT_SRT, max_cpl=28, max_cps=20.0)
-    vtt_cues, vtt_problems = tpl_caps.validate_file(SHORT_VTT, max_cpl=28, max_cps=20.0)
-    assert srt_problems == [], f"Committed SRT violations: {srt_problems}"
-    assert vtt_problems == [], f"Committed VTT violations: {vtt_problems}"
-    assert srt_cues[0]["start"] == 0.0
-    assert srt_cues[-1]["end"] == 25.0
-    assert vtt_cues[-1]["end"] == 25.0
-    # Ensure stale 52s long-form opening text is completely gone
-    assert "بملتقى الثبات" not in srt_text
-    assert "هيام الياسري" not in srt_text
 
 
 def test_discover_default_package_files_includes_thumbnails_without_reserved_collision():

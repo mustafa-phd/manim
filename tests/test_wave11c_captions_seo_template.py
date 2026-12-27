@@ -6,8 +6,6 @@ from __future__ import annotations
 
 import ast
 import importlib.util
-import json
-import math
 import re
 import sys
 import time
@@ -34,7 +32,6 @@ def _load_module(name: str, path: Path):
 tpl_ar = _load_module("_wave11c_template_arabic_text", TEMPLATE_ROOT / "arabic_text.py")
 import captions as cap_mod  # noqa: E402
 import qc as qc_mod  # noqa: E402
-import short_captions as sc_mod  # noqa: E402
 from pipeline import localization_and_publish as lp  # noqa: E402
 
 
@@ -77,90 +74,6 @@ def test_captions_dp_wrap_direct_prefix_and_no_line_end():
         for ln in lines:
             assert cap_mod.visible_len(ln) <= 28
             assert ln.split()[-1] not in cap_mod.NO_LINE_END
-
-
-# ---------------------------------------------------------------------------
-# 2. Vertical Shorts ASS Burn-In (PlayResX/Y, MarginR >= 18%, MarginV >= 35%)
-#    & WebVTT Safe Zones (line:62% position:44%, <= 28 CPL)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(("width", "height"), [(2160, 3840), (1080, 1920)])
-def test_short_captions_ass_style_and_subtitle_filter_safe_zones(width: int, height: int):
-    style = sc_mod.to_ffmpeg_ass_style(width, height)
-    assert style["PlayResX"] == width
-    assert style["PlayResY"] == height
-    assert int(style["MarginR"]) >= math.ceil(width * 0.18)
-    assert int(style["MarginV"]) >= math.ceil(height * 0.35)
-    assert int(style["FontSize"]) >= 42
-    assert style["FontName"] == "Noto Kufi Arabic"
-
-    # Clamping undersized margins up to safe zone
-    clamped = sc_mod.to_ffmpeg_ass_style(width, height, margin_r=10, margin_v=50)
-    assert int(clamped["MarginR"]) >= math.ceil(width * 0.18)
-    assert int(clamped["MarginV"]) >= math.ceil(height * 0.35)
-
-    vf = sc_mod.build_subtitle_filter("subs.ar.srt", video_width=width, video_height=height)
-    assert f"PlayResX={width}" in vf
-    assert f"PlayResY={height}" in vf
-    assert f"MarginR={style['MarginR']}" in vf
-    assert f"MarginV={style['MarginV']}" in vf
-
-    cmd = sc_mod.build_burn_captions_cmd(
-        "in.mp4",
-        "subs.ar.srt",
-        "out.mp4",
-        video_width=width,
-        video_height=height,
-    )
-    cmd_vf = cmd[cmd.index("-vf") + 1]
-    assert f"PlayResX={width}" in cmd_vf
-    assert f"PlayResY={height}" in cmd_vf
-    assert f"MarginR={style['MarginR']}" in cmd_vf
-    assert f"MarginV={style['MarginV']}" in cmd_vf
-
-
-def test_short_captions_webvtt_ar_and_en_safe_zones_and_28_cpl(tmp_path: Path):
-    ar_words = [
-        {"word": "تطبيقات", "start": 0.0, "end": 0.5},
-        {"word": "التوصيل", "start": 0.55, "end": 1.1},
-        {"word": "تصير", "start": 1.15, "end": 1.6},
-        {"word": "أغلى؟", "start": 1.65, "end": 2.4},
-    ]
-    en_words = [
-        {"word": "Will", "start": 0.0, "end": 0.4},
-        {"word": "delivery", "start": 0.45, "end": 0.9},
-        {"word": "apps", "start": 0.95, "end": 1.4},
-        {"word": "get", "start": 1.45, "end": 1.8},
-        {"word": "pricier?", "start": 1.85, "end": 2.5},
-    ]
-    ar_wf = tmp_path / "ar_words.json"
-    en_wf = tmp_path / "en_words.json"
-    ar_vtt = tmp_path / "short.ar.vtt"
-    en_vtt = tmp_path / "short.en.vtt"
-    ar_wf.write_text(json.dumps(ar_words, ensure_ascii=False), encoding="utf-8")
-    en_wf.write_text(json.dumps(en_words, ensure_ascii=False), encoding="utf-8")
-
-    _, ar_probs = sc_mod.generate_short_captions(ar_wf, vtt_out=ar_vtt, max_cpl=28, apply_rtl=True, language="ar")
-    _, en_probs = sc_mod.generate_short_captions(en_wf, vtt_out=en_vtt, max_cpl=28, apply_rtl=False, language="en")
-    assert ar_probs == []
-    assert en_probs == []
-
-    ar_vtt_txt = ar_vtt.read_text(encoding="utf-8")
-    en_vtt_txt = en_vtt.read_text(encoding="utf-8")
-    assert "line:62% position:44%" in ar_vtt_txt
-    assert "line:62% position:44%" in en_vtt_txt
-    assert sc_mod.validate_short_vtt(ar_vtt_txt, expected_language="ar", max_cpl=28) == []
-    assert sc_mod.validate_short_vtt(en_vtt_txt, expected_language="en", max_cpl=28) == []
-
-    # Rejects > 28 CPL for Shorts
-    with pytest.raises(ValueError, match="<= 28"):
-        sc_mod.generate_short_captions(ar_wf, max_cpl=34)
-
-    bad_vtt = "WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.000 --> 00:00:02.000\nThis single line clearly exceeds twenty-eight characters.\n"
-    vtt_errs = sc_mod.validate_short_vtt(bad_vtt, expected_language="en", max_cpl=28)
-    assert any("line:62% position:44%" in e for e in vtt_errs)
-    assert any("exceeds 28 CPL" in e for e in vtt_errs)
 
 
 # ---------------------------------------------------------------------------
@@ -260,41 +173,7 @@ def test_chapter_titles_and_sfx_accessibility_cues():
     assert lp.validate_en_captions(sfx_en) == []
 
 
-def test_all_five_shorts_packaging_28_cpl_safe_zone_vtt_and_terminology(tmp_path: Path):
-    # Catalog-level validation (all 5 Shorts, consistent durations, <= 28 CPL AR & EN, كوكل only)
-    pkg = lp.validate_shorts_packaging_consistency()
-    assert pkg["passed"] is True, pkg["errors"]
-    assert pkg["shorts_count"] == 5
-
-    # Conflicting 45-55s Facebook Reel spec is caught explicitly
-    conflicting_cadence = json.loads(lp.DEFAULT_CADENCE_JSON.read_text(encoding="utf-8"))
-    conflict_report = lp.validate_shorts_packaging_consistency(conflicting_cadence)
-    assert conflict_report["passed"] is False
-    assert any("45-55s" in e for e in conflict_report["errors"])
-
-    # Aligned cadence passes cleanly
-    aligned_cadence = json.loads(lp.DEFAULT_CADENCE_JSON.read_text(encoding="utf-8"))
-    aligned_cadence["publishing_cadence"]["long_form"]["facebook_companion"]["format"] = (
-        "Facebook Reel (9:16 1080x1920, 25-36s)"
-    )
-    assert lp.validate_shorts_packaging_consistency(aligned_cadence)["passed"] is True
-
-    # Export all 5 Shorts to tmp_path and verify <= 28 CPL and line:62% position:44% on BOTH AR & EN VTT
-    out = lp.export_all_shorts_captions(deliver_dir=tmp_path, cadence_path=lp.DEFAULT_CADENCE_JSON)
-    assert out["passed"] is True
-    assert out["shorts_count"] == 5
-    for sid in ("short01", "short02", "short03", "short04", "short05"):
-        ar_vtt = (tmp_path / f"captions_{sid}.ar.vtt").read_text(encoding="utf-8")
-        en_vtt = (tmp_path / f"captions_{sid}.en.vtt").read_text(encoding="utf-8")
-        assert sc_mod.validate_short_vtt(ar_vtt, expected_language="ar", max_cpl=28) == []
-        assert sc_mod.validate_short_vtt(en_vtt, expected_language="en", max_cpl=28) == []
-
-    # Rendered metadata section enforces كوكل and contains no 45-55s conflict
-    sec6 = lp.render_shorts_metadata_section()
-    assert "كوكل" in sec6
-    assert "\u063a\u0648\u063a\u0644" not in sec6
-    assert "45-55s" not in sec6
-
+def test_terminology_helper_enforces_kokaal():
     # Terminology helper strictly rejects forbidden spelling
     with pytest.raises(ValueError, match="كوكل"):
         lp.enforce_approved_arabic_terminology("شركة \u063a\u0648\u063a\u0644 كلاود")

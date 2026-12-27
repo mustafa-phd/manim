@@ -49,10 +49,6 @@ _BANNED_DISCLAIMER_SAMPLE = "رسم" + " " + "توضيحي" + " - " + "بس" + "
 _FORBIDDEN_LEGACY_MANIFEST = "IMAGE-" + "SOURCES.md"
 
 _TYPING_CLEANUP_FILES = (
-    "videos/iraq-digital-govt/shorts/captions.py",
-    "videos/iraq-digital-govt/shorts/cards.py",
-    "videos/iraq-digital-govt/shorts/scene.py",
-    "videos/iraq-digital-govt/shorts/theme.py",
     "pipeline/thumbnail_gen.py",
     "pipeline/localization_and_publish.py",
 )
@@ -298,17 +294,14 @@ def test_validate_kit_passes_committed_deliver_artifacts():
 
     cadence = json.loads(CADENCE_JSON.read_text(encoding="utf-8"))
     lf = cadence["publishing_cadence"]["long_form"]
-    sh = cadence["publishing_cadence"]["vertical_shorts"]
+    assert "vertical_shorts" not in cadence["publishing_cadence"]
     assert lf["days"] == ["Tuesday", "Saturday"]
     assert lf["publish_time_local"] == "16:00"
     assert lf["timezone"] == "Asia/Baghdad"
-    assert sh["window_start_local"] == "19:30"
-    assert sh["window_end_local"] == "21:00"
-    assert sh["timezone"] == "Asia/Baghdad"
 
     for win in ("48h", "7d"):
         metrics = cadence["analytics_iteration_schema"]["review_windows"][win]["metrics"]
-        assert set(metrics.keys()) == {"ctr", "retention_0_30", "apv", "shorts_to_long_funnel"}
+        assert set(metrics.keys()) == {"ctr", "retention_0_30", "apv"}
         assert metrics["retention_0_30"]["floor_threshold"] == 60.0
         assert metrics["apv"]["floor_threshold"] == 26.0
 

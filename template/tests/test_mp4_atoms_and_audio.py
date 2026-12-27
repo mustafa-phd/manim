@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import io
-import re
 import struct
 import sys
 from pathlib import Path
@@ -207,7 +206,7 @@ def test_strict_true_peak_ceiling_in_finalize_and_qc():
     assert atsc_exceed[0][0] == "FAIL"
 
 
-def test_template_makefile_strict_qc_and_short_final_4k60():
+def test_template_makefile_strict_qc_and_main_video_only():
     mk = (TEMPLATE_ROOT / "Makefile").read_text(encoding="utf-8")
 
     # Zero error-swallowing on qc.py (no leading '-' and no '|| true')
@@ -217,13 +216,10 @@ def test_template_makefile_strict_qc_and_short_final_4k60():
             assert not stripped.startswith("-"), f"QC exit code swallowed by leading '-': {line}"
             assert "|| true" not in line, f"QC exit code swallowed by '|| true': {line}"
 
-    # Verify short-final target exists with 2160x3840 @ 60fps, short audio mastering, and strict QC
-    assert "short-final:" in mk
-    m = re.search(r"^short-final:\n((?:\t.*\n)+)", mk, flags=re.MULTILINE)
-    assert m is not None
-    recipe = m.group(1)
-    assert "2160,3840" in recipe
-    assert "--fps $(FPS)" in recipe
+    # Verify main 16:9 4K60 final target exists and Shorts targets are removed
     assert "FPS      ?= 60" in mk
-    assert "finalize.py" in recipe and "--standard short" in recipe
-    assert "qc.py" in recipe and "--standard short" in recipe
+    assert "final:" in mk
+    assert "short:" not in mk
+    assert "short-final:" not in mk
+    assert "short-captions:" not in mk
+

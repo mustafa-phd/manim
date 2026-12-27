@@ -290,7 +290,7 @@ def test_captions_and_seo_deliverables():
 
 
 # ---------------------------------------------------------------------------
-# 7b. 7th Loop Audio/Voiceover Sync, SFX, Loudness Master & Vertical Shorts
+# 7b. 7th Loop Audio/Voiceover Sync, SFX & Loudness Master (Main 16:9 Video)
 # ---------------------------------------------------------------------------
 
 def test_audio_voiceover_sync_sfx_and_mastering_hooks(tmp_path):
@@ -322,27 +322,13 @@ def test_audio_voiceover_sync_sfx_and_mastering_hooks(tmp_path):
     assert out_tl.exists()
     assert [s["t"] for s in payload["sounds"]] == [0.5, 12.5]
 
-    # 3. Vertical Shorts captions (<=28 CPL)
-    srt_s, vtt_s, n_short, short_problems = audio_master.generate_short_captions(
-        out_dir=tmp_path, max_sec=45.0, max_cpl=28,
-    )
-    assert srt_s.exists() and vtt_s.exists()
-    assert n_short > 5
-    assert len(short_problems) == 0, f"Short caption violations: {short_problems[:5]}"
-
-    # 4. Loudness mastering (YouTube -14 LUFS / ProRes archive) & Vertical Short FFmpeg hooks
+    # 3. Loudness mastering (YouTube -14 LUFS / ProRes archive)
     fin_cmd = audio_master.build_finalize_cmd(
         "silent.mp4", "narration_iq.wav", "master_4k60.mp4",
         timeline_path=out_tl, standard="youtube", codec="h264",
     )
     assert "--standard" in fin_cmd and "youtube" in fin_cmd
     assert "--timeline" in fin_cmd
-
-    short_cmd = audio_master.build_vertical_short_cmd(
-        "master_4k60.mp4", "short_1080x1920.mp4", subtitles_srt=srt_s,
-    )
-    assert "1080:1920" in " ".join(short_cmd)
-    assert "MarginV=260" in " ".join(short_cmd)
 
 
 # ---------------------------------------------------------------------------

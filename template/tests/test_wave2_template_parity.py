@@ -29,7 +29,6 @@ import new_project
 import preflight
 import qc
 import theme
-import theme_vertical
 
 
 # ============================================================================================
@@ -68,7 +67,7 @@ def test_exact_wcag_22_srgb_linearization_threshold():
     canonical_arabic_src = (TEMPLATE_ROOT / "arabic_text.py").read_text(encoding="utf-8")
     assert "0.03928" not in canonical_arabic_src, "template/arabic_text.py still contains legacy 0.03928 threshold"
 
-    for mod in (theme, theme_vertical, arabic_text):
+    for mod in (theme, arabic_text):
         src = Path(mod.__file__).read_text(encoding="utf-8")
         assert "0.03928" not in src, f"{mod.__name__} still contains legacy 0.03928 threshold"
         assert mod.luminance("#12002B") == pytest.approx(theme.luminance("#12002B"))
@@ -80,9 +79,8 @@ def test_exact_wcag_22_srgb_linearization_threshold():
 
 
 def test_exhaustive_wcag_palette_parity_and_blind_spot_detection():
-    # Default palettes pass exhaustively
+    # Default palette passes exhaustively
     theme.validate_palette()
-    theme_vertical.validate_vertical_theme()
 
     # Check all semantic pairs on BG, SURFACE, and INDIGO (>= 4.5:1)
     for bg_name in ("BG", "SURFACE", "INDIGO"):

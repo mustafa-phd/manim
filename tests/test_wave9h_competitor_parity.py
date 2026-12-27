@@ -155,73 +155,12 @@ def test_vectorized_visual_diff_and_threshold_gate(tmp_path: Path):
 
 
 # ===========================================================================
-# 2. Shorts Batch Mastering, Captions & Makefile
+# 2. Makefile Verification
 # ===========================================================================
 
 
-def test_vertical_short_cmd_uses_readable_9x16_caption_font_sizing():
-    cmd_1080 = audio_master.build_vertical_short_cmd(
-        "in.mp4", "out.mp4", subtitles_srt="dist/captions_short.ar.srt", width=1080, height=1920
-    )
-    vf_1080 = cmd_1080[cmd_1080.index("-vf") + 1]
-    assert f"FontSize={audio_master.SHORT_CAPTION_FONT_SIZE_1080}" in vf_1080
-    assert audio_master.SHORT_CAPTION_FONT_SIZE_1080 >= 42
-
-    cmd_4k = audio_master.build_vertical_short_cmd(
-        "in.mp4", "out.mp4", subtitles_srt="dist/captions_short.ar.srt", width=2160, height=3840
-    )
-    vf_4k = cmd_4k[cmd_4k.index("-vf") + 1]
-    assert f"FontSize={audio_master.SHORT_CAPTION_FONT_SIZE_4K}" in vf_4k
-    assert audio_master.SHORT_CAPTION_FONT_SIZE_4K >= 84
-
-
-def test_render_all_shorts_masters_audio_and_exports_ar_en_captions(tmp_path: Path, monkeypatch):
-    mastered_calls: list[dict] = []
-
-    def fake_render_native(scene_name, out_path, **_kw):
-        p = Path(out_path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"fake-mp4")
-        return p
-
-    def fake_master(in_vid, out_vid, **kw):
-        p = Path(out_vid)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"mastered-mp4")
-        mastered_calls.append({"in": str(in_vid), "out": str(out_vid), **kw})
-        return p
-
-    monkeypatch.setattr(build_video, "render_native_short", fake_render_native)
-    monkeypatch.setattr(audio_master, "render_vertical_short", fake_master)
-
-    out_dir = tmp_path / "shorts"
-    cap_dir = tmp_path / "dist"
-    outputs = build_video.render_all_shorts(
-        out_dir=out_dir,
-        resolution="1080,1920",
-        fps=30,
-        repo_root=REPO_ROOT,
-        master_audio=True,
-        export_captions=True,
-        burn_captions=True,
-        captions_out_dir=cap_dir,
-    )
-
-    assert len(outputs) == 5
-    assert len(mastered_calls) == 5
-    for call in mastered_calls:
-        assert call["subtitles_srt"] is not None
-        assert Path(call["subtitles_srt"]).is_file()
-    for slug in outputs:
-        assert (cap_dir / f"captions_short_{slug}.ar.srt").is_file()
-        assert (cap_dir / f"captions_short_{slug}.en.srt").is_file()
-        assert (cap_dir / f"captions_short_{slug}.en.vtt").is_file()
-
-
-def test_root_makefile_fixes_short_scene_and_ab_variants():
+def test_root_makefile_ab_variants_and_stems_dir():
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "shorts/scene.py $(SHORT_SCENE)" in mk
-    assert "shorts/scene.py IraqTrillionShortScene" not in mk
     assert "thumbnail_gen.py --ab-variants" in mk
     assert "STEMS_DIR   ?= dist/dubbing_stems" in mk
 
@@ -236,35 +175,24 @@ def test_complete_release_bundle_discovery_and_text_only_packaging_without_ffpro
 
     deliver = tmp_path / "dist"
     (deliver / "thumbnails").mkdir(parents=True)
-    (deliver / "shorts").mkdir(parents=True)
     (deliver / "dubbing_stems").mkdir(parents=True)
 
-    # Long-form captions ending at 00:30:00,000 + Short captions ending at 00:00:25,000
+    # Long-form captions ending at 00:30:00,000
     (deliver / "captions.ar.srt").write_text(
         "1\n00:00:00,000 --> 00:30:00,000\nمرحبا\n", encoding="utf-8"
     )
-    (deliver / "captions_short_s1.ar.srt").write_text(
-        "1\n00:00:00,000 --> 00:00:25,000\nمقطع قصير\n", encoding="utf-8"
-    )
-    (deliver / "captions_short_s1.en.srt").write_text(
-        "1\n00:00:00,000 --> 00:00:25,000\nShort clip\n", encoding="utf-8"
-    )
     (deliver / "thumbnails" / "variant_a.png").write_bytes(b"pngA")
     (deliver / "thumbnails" / "manifest.json").write_text('{"variant_count": 3}', encoding="utf-8")
-    (deliver / "shorts" / "short01_1080x1920.mp4").write_bytes(b"mp4")
     (deliver / "dubbing_stems" / "dialogue_ar_iq.wav").write_bytes(b"wav")
     (deliver / "dubbing_stems" / "stems_manifest.json").write_text("{}", encoding="utf-8")
 
     discovered = build_video.discover_default_package_files(repo_root=tmp_path)
     names = [p.name for p in discovered]
-    assert "captions_short_s1.ar.srt" in names
-    assert "captions_short_s1.en.srt" in names
-    assert "short01_1080x1920.mp4" in names
     assert "dialogue_ar_iq.wav" in names
     assert "stems_manifest.json" in names
     assert any(p.name == "manifest.json" and p.parent.name == "thumbnails" for p in discovered)
 
-    # Text-only bundle with long-form chapters + Short captions + thumbnails/manifest.json
+    # Text-only bundle with long-form chapters + thumbnails/manifest.json
     # must succeed even when ffprobe is unavailable!
     chapters_txt = tmp_path / "chapters.txt"
     chapters_txt.write_text("00:00 Intro\n15:00 Deep Dive\n", encoding="utf-8")
@@ -276,12 +204,9 @@ def test_complete_release_bundle_discovery_and_text_only_packaging_without_ffpro
         "--chapters", str(chapters_txt),
         "--files",
         str(deliver / "captions.ar.srt"),
-        str(deliver / "captions_short_s1.ar.srt"),
-        str(deliver / "captions_short_s1.en.srt"),
         str(deliver / "thumbnails" / "manifest.json"),
     ])
     assert (pkg_out / "captions.ar.srt").is_file()
-    assert (pkg_out / "captions_short_s1.ar.srt").is_file()
     assert (pkg_out / "thumbnails_manifest.json").is_file()
     assert (pkg_out / "manifest.json").is_file()
     assert (pkg_out / "checksums.sha256").is_file()
@@ -319,25 +244,13 @@ def test_cue_keyed_english_translation_immune_to_index_shift_and_terminology():
         lp.enforce_approved_arabic_terminology("خدمات غوغل السحابية")
 
 
-def test_export_short_en_captions_and_committed_en_captions_valid(tmp_path: Path):
+def test_committed_en_captions_valid():
     ar_cues = lp.parse_srt((REPO_ROOT / "dist" / "captions.ar.srt").read_text(encoding="utf-8"))
     en_cues = lp.parse_srt((REPO_ROOT / "dist" / "captions.en.srt").read_text(encoding="utf-8"))
     assert lp.validate_en_captions(en_cues) == []
     sync = lp.verify_caption_sync(ar_cues, en_cues)
     assert sync["ok"] is True
     assert sync["exact_timing_match"] is True
-
-    out_srt = tmp_path / "captions_short.en.srt"
-    out_vtt = tmp_path / "captions_short.en.vtt"
-    res = lp.export_short_en_captions(
-        ar_srt_path=REPO_ROOT / "dist" / "captions_short.ar.srt",
-        en_srt_path=out_srt,
-        en_vtt_path=out_vtt,
-    )
-    assert res["passed"] is True
-    assert res["cue_count"] == 6
-    assert out_srt.is_file() and out_vtt.is_file()
-    assert "Will delivery apps get pricier?" in out_srt.read_text(encoding="utf-8")
 
 
 def test_fourth_stem_and_mla_dubbing_mix_mux_commands():
@@ -587,68 +500,6 @@ def test_rxfark_c273f098_unblocked_real_4k_photos_and_clean_media_manifest(monke
     assert s04_entries[0]["aesthetic_tier"] == 1
     assert s04_entries[0]["ai_fallback"] is False
     assert "dinar" in (s04_entries[0].get("source_url", "") + " " + s04_entries[0].get("attribution", "")).lower()
-
-
-def test_rxfark_fbdd104b_non_silent_shorts_cue_timeline_audio_and_loop_risers(tmp_path: Path, monkeypatch):
-    import wave
-
-    # 1. Synthesize Short cue timeline audio WITHOUT voiceover -> NEVER silent!
-    tl_path = tmp_path / "sfx-short01_cash_vs_tech.timeline.json"
-    audio_master.build_sfx_timeline(
-        [
-            {"t": 0.0, "preset": "hero_pop", "gain_db": -10.0},
-            {"t": 1.2, "preset": "loop_bridge_riser", "gain_db": -11.0},
-            {"t": 2.4, "preset": "loop_seamless_return", "gain_db": -12.0},
-        ],
-        out_path=tl_path,
-    )
-    out_wav = tmp_path / "short_cue_audio.wav"
-    audio_master.render_short_cue_timeline_audio(
-        out_wav,
-        duration_sec=3.0,
-        timeline_path=tl_path,
-        voice_path=None,
-    )
-    assert out_wav.is_file() and out_wav.stat().st_size > 44
-    with wave.open(str(out_wav), "rb") as wf:
-        assert wf.getframerate() == 48000
-        assert wf.getnchannels() == 2
-        raw_bytes = wf.readframes(wf.getnframes())
-    # Verify non-zero audio energy (not silent anullsrc!)
-    assert any(b != 0 for b in raw_bytes), "Short cue timeline audio must NEVER be silent"
-
-    # 2. Verify build_video.master_single_short wires cue timeline + AR/EN captions + render_vertical_short
-    recorded_calls = []
-    (tmp_path / "build").mkdir(parents=True, exist_ok=True)
-    short_tl = tmp_path / "build" / "sfx-short01_cash_vs_tech.timeline.json"
-    short_tl.write_text(tl_path.read_text(encoding="utf-8"), encoding="utf-8")
-
-    def _fake_render_native(scene_name, out_path, **kw):
-        p = Path(out_path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"fake-mp4")
-        return p
-
-    monkeypatch.setattr(build_video, "render_native_short", _fake_render_native)
-
-    def _fake_render_vertical(inp, outp, **kw):
-        recorded_calls.append((inp, outp, kw))
-        return Path(outp)
-
-    monkeypatch.setattr(audio_master, "render_vertical_short", _fake_render_vertical)
-    res = build_video.master_single_short(
-        scene_name="short01_cash_vs_tech",
-        out_path=tmp_path / "dist" / "shorts" / "short01.mp4",
-        repo_root=tmp_path,
-        captions_out_dir=tmp_path / "dist",
-        export_captions=True,
-        burn_captions=True,
-    )
-    assert res == tmp_path / "dist" / "shorts" / "short01.mp4"
-    assert len(recorded_calls) == 1
-    assert recorded_calls[0][2]["timeline_path"] == short_tl
-    assert (tmp_path / "dist" / "captions_short_short01_cash_vs_tech.ar.srt").is_file()
-    assert (tmp_path / "dist" / "captions_short_short01_cash_vs_tech.en.srt").is_file()
 
 
 def test_rxfark_c8f0ef26_av_lock_tension_ducking_closing_bridge_and_template_qc(tmp_path: Path, monkeypatch):

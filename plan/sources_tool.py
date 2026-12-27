@@ -763,7 +763,7 @@ INSTITUTION_NAMES: dict[str, str] = {
     "rudawarabia.net": "رووداو عربية",
 }
 
-# Upcoming video slug mappings by domain (mirrors plan/فيديوهات-لاحقا.md)
+# Upcoming long-form video slug mappings by domain (mirrors plan/فيديوهات-لاحقا.md)
 UPCOMING_VIDEO_DOMAIN_MAP: dict[str, list[str]] = {
     "kitabat.com": ["science-technology-ministry"],
     "almadapaper.net": ["science-technology-ministry"],
@@ -771,33 +771,6 @@ UPCOMING_VIDEO_DOMAIN_MAP: dict[str, list[str]] = {
     "unesco.org": ["science-technology-ministry"],
     "ar.wikipedia.org": ["science-technology-ministry"],
     "al-aalem.com": ["science-technology-ministry"],
-    "ina.iq": ["iraq-pass-short", "second-revenue-ministry-short"],
-    "hathalyoum.net": ["iraq-pass-short", "second-revenue-ministry-short"],
-    "baidarcenter.org": ["iraq-pass-short"],
-    "iaict.iq": ["iraq-pass-short"],
-    "sajaalbayati.com": ["iraq-pass-short"],
-    "birdie-mena.com": ["iraq-pass-short"],
-    "transforat.iq": ["iraq-pass-short"],
-    "ur.gov.iq": ["iraq-pass-short"],
-    "cbi.iq": ["digital-dinar-short"],
-    "1news-iq.net": ["digital-dinar-short", "second-revenue-ministry-short"],
-    "amf.org.ae": ["digital-dinar-short"],
-    "research.kapita.iq": ["digital-dinar-short", "app-taxes-short"],
-    "deloitte.com": ["app-taxes-short"],
-    "lloydsbanktrade.com": ["app-taxes-short"],
-    "oecd.org": ["app-taxes-short"],
-    "shafaq.com": ["app-taxes-short", "second-revenue-ministry-short"],
-    "waey.org": ["app-taxes-short"],
-    "arabkhabar.com": ["app-taxes-short"],
-    "almutalee.com": ["app-taxes-short"],
-    "palms-news.com": ["app-taxes-short"],
-    "ultrasawt.com": ["second-revenue-ministry-short", "second-revenue-contradiction-short"],
-    "mof.gov.iq": ["second-revenue-ministry-short", "second-revenue-contradiction-short"],
-    "bayancenter.org": ["second-revenue-contradiction-short"],
-    "economy-news.net": ["second-revenue-contradiction-short"],
-    "tresor.economie.gouv.fr": ["second-revenue-contradiction-short"],
-    "data.worldbank.org": ["second-revenue-contradiction-short"],
-    "imf.org": ["second-revenue-contradiction-short"],
 }
 
 # Explicit unresolved claims from video/verification-round36.md (9 Category B + item 278)

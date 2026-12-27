@@ -26,7 +26,6 @@ from pipeline import episode_facts
 from pipeline import localization_and_publish as lp
 import sources_tool
 from pipeline import thumbnail_gen as tg
-from shorts.scene import SHORTS_CATALOG
 
 DELIVER_DIR = REPO_ROOT / "dist"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"
@@ -201,21 +200,12 @@ def test_metadata_seo_bilingual_opening_and_3d_thumbnail_alignment():
     assert len(set(deep_urls)) >= 24
 
 
-def test_analytics_cadence_schedules_all_five_cataloged_shorts():
+def test_analytics_cadence_is_main_video_only_with_zero_shorts():
     data = json.loads(CADENCE_JSON.read_text(encoding="utf-8"))
-    vs = data["publishing_cadence"]["vertical_shorts"]
-    scheduled = vs.get("scheduled_shorts")
-    assert isinstance(scheduled, list) and len(scheduled) == len(SHORTS_CATALOG) == 5
-
-    scheduled_slugs = {entry["slug"] for entry in scheduled}
-    catalog_slugs = set(SHORTS_CATALOG.keys())
-    assert scheduled_slugs == catalog_slugs
-
-    for entry in scheduled:
-        assert entry["timezone"] == "Asia/Baghdad"
-        assert "19:30" <= entry["publish_time_local"] <= "21:00"
-        assert entry["scene_class"]
-        assert entry["long_form_cta_target"].startswith("ep01_iraq_digital_ministry#")
+    pub = data["publishing_cadence"]
+    assert "vertical_shorts" not in pub
+    assert "long_form" in pub
+    assert "facebook_companion" not in pub["long_form"]
 
 
 # ---------------------------------------------------------------------------
@@ -307,20 +297,15 @@ def test_thumbnail_gen_help_exits_zero_without_import_crash():
         assert "--ab-variants" in proc.stdout
 
 
-def test_metadata_seo_has_fb_tiktok_copy_hashtags_tags_related_video_and_25s_short():
+def test_metadata_seo_has_youtube_tags_hashtags_and_zero_shorts_copy():
     text = METADATA_SEO.read_text(encoding="utf-8")
     # YouTube tags & hashtags
     assert "YouTube Tags" in text
     assert "Hashtags" in text
     assert "#العراق" in text and "#عراق_باس" in text
-    # Related Video slot
-    assert "Related Video" in text
-    assert "ep01_iraq_digital_ministry#ch01_opening" in text
-    # Ready-to-publish Facebook & TikTok copy blocks
-    assert "Facebook Reel / Post Copy" in text
-    assert "TikTok & Shorts Copy" in text
-    # Short duration aligned to 25.0s (no conflicting 45–55s Short spec)
-    assert "25.0s" in text
+    # Zero Shorts / Reel / TikTok copy blocks
+    assert "Facebook Reel / Post Copy" not in text
+    assert "TikTok & Shorts Copy" not in text
     assert "45–55" not in text
 
 

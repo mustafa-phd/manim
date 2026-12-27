@@ -99,14 +99,12 @@ def test_end_to_end_new_project_scaffolding_logos_workflows_and_smoke(tmp_path):
         "Makefile",
         "README.md",
         "arabic_text.py",
-        "theme_vertical.py",
         "brand/__init__.py",
         "brand/theme.py",
         "brand/components.py",
         "brand/three_d.py",
         "scripts/preflight.py",
         "scripts/captions.py",
-        "scripts/short_captions.py",
         "scripts/thumbnails.py",
         "scripts/finalize.py",
         "scripts/qc.py",
@@ -114,7 +112,6 @@ def test_end_to_end_new_project_scaffolding_logos_workflows_and_smoke(tmp_path):
         "scripts/package_delivery.py",
         "scripts/synced_scene.py",
         "src/video.py",
-        "src/short.py",
         "data/script_ar.txt",
         "references/sources.txt",
     ):
@@ -125,7 +122,6 @@ def test_end_to_end_new_project_scaffolding_logos_workflows_and_smoke(tmp_path):
     assert "NAME ?= ep02_cloud_iraq" in mk_text
     assert "validate-captions:" in mk_text
     assert "thumbnails:" in mk_text
-    assert "short-final:" in mk_text
     assert "package:" in mk_text
     assert "finalize:" in mk_text
 
@@ -214,29 +210,21 @@ def test_end_to_end_new_project_scaffolding_logos_workflows_and_smoke(tmp_path):
 def test_design_token_parity_between_root_and_template_themes():
     root_theme = _load_isolated("_wave9c_root_theme", REPO_ROOT / "pipeline" / "theme.py")
     tpl_theme = _load_isolated("_wave9c_tpl_theme", TEMPLATE_ROOT / "brand" / "theme.py")
-    tpl_vert = _load_isolated("_wave9c_tpl_vert", TEMPLATE_ROOT / "theme_vertical.py")
 
     # Typography constants
     assert tpl_theme.FONT == root_theme.FONT == "Noto Kufi Arabic"
     assert tpl_theme.AR_FONT == root_theme.AR_FONT == "Noto Kufi Arabic"
-    assert tpl_vert.FONT == tpl_vert.AR_FONT == "Noto Kufi Arabic"
     assert tpl_theme.MIN_FONT_SIZE == root_theme.MIN_FONT_SIZE == 38
-    assert tpl_vert.MIN_FONT_SIZE >= 42
 
-    # 1:1 palette parity: every color token in root theme.C exists with identical value in template C & C_VERTICAL
+    # 1:1 palette parity: every color token in root theme.C exists with identical value in template C
     for key, root_val in vars(root_theme.C).items():
         assert hasattr(tpl_theme.C, key), f"template/brand/theme.py C missing token {key}"
         assert getattr(tpl_theme.C, key) == root_val, (
             f"template/brand/theme.py C.{key} ({getattr(tpl_theme.C, key)!r}) != root ({root_val!r})"
         )
-        assert hasattr(tpl_vert.C_VERTICAL, key), f"template/theme_vertical.py C_VERTICAL missing token {key}"
-        assert getattr(tpl_vert.C_VERTICAL, key) == root_val, (
-            f"template/theme_vertical.py C_VERTICAL.{key} != root ({root_val!r})"
-        )
 
     # RED_ACCENT and all accent/danger colors pass WCAG 2.2 AA (>= 4.5:1 text) on dark surfaces
     assert hasattr(tpl_theme.C, "RED_ACCENT")
-    assert hasattr(tpl_vert.C_VERTICAL, "RED_ACCENT")
     for bg_name in ("BG", "SURFACE", "INDIGO"):
         bg_hex = getattr(tpl_theme.C, bg_name)
         for fg_name in ("RED_ACCENT", "DANGER_LIGHT", "ACCENT", "WARN", "GOOD", "BAD", "GOLD", "TEAL", "CORAL"):
@@ -247,7 +235,6 @@ def test_design_token_parity_between_root_and_template_themes():
     results = tpl_theme.validate_all_wcag_pairs()
     assert len(results) >= 35
     tpl_theme.validate_palette()
-    tpl_vert.validate_vertical_theme()
 
     # Landscape type scale, spacing, motion durations, and SMPTE title-safe bounds 1:1 parity
     assert vars(tpl_theme.SIZE) == vars(root_theme.SIZE)
@@ -261,12 +248,9 @@ def test_design_token_parity_between_root_and_template_themes():
     assert tpl_theme.safe_bounds("smpte", 14.2222, 8.0) == pytest.approx(
         root_theme.safe_bounds("smpte", 14.2222, 8.0)
     )
-    assert tpl_theme.safe_bounds("title", 4.5, 8.0) == pytest.approx(
-        root_theme.safe_bounds("title", 4.5, 8.0)
-    )
 
 
-def test_zero_raw_hex_literals_in_template_brand_scripts_and_vertical():
+def test_zero_raw_hex_literals_in_template_brand_and_scripts():
     checked_files: list[Path] = []
     for path in sorted((TEMPLATE_ROOT / "brand").glob("*.py")):
         if path.name == "theme.py":
@@ -274,7 +258,6 @@ def test_zero_raw_hex_literals_in_template_brand_scripts_and_vertical():
         checked_files.append(path)
     for path in sorted((TEMPLATE_ROOT / "scripts").glob("*.py")):
         checked_files.append(path)
-    checked_files.append(TEMPLATE_ROOT / "theme_vertical.py")
 
     offenders: list[str] = []
     for path in checked_files:

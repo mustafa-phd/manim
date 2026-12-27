@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Automated media QC for a finished video. Needs ffmpeg, ffprobe, numpy (stdlib otherwise).
 
-  python qc.py final.mp4 [--standard youtube|ebu|atsc|short] [--timeline Scene.timeline.json]
+  python qc.py final.mp4 [--standard youtube|ebu|atsc] [--timeline Scene.timeline.json]
                          [--frames frames/] [--json qc.json] [--report QC_REPORT.md]
 
 Checks: stream facts and colour tags, MP4 edit list / fast start, A/V length, loudness + true peak
@@ -30,7 +30,6 @@ STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
     "youtube": (-14.0, -1.0, 1.0),   # web / YouTube playback normalisation (~ -14 LUFS)
     "ebu": (-23.0, -1.0, 0.5),       # EBU R 128 programmes
     "atsc": (-24.0, -2.0, 2.0),      # ATSC A/85 (US broadcast)
-    "short": (-16.0, -1.0, 1.0),     # ITU-R BS.2434 short-form recommendation
 }
 
 

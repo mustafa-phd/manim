@@ -223,23 +223,20 @@ def test_qc_local_escape_ffmpeg_filter_path_deduplicated_and_strict():
     assert qc_local.escape_ffmpeg_filter_path(" leading_and_trailing.srt ") == " leading_and_trailing.srt "
 
 
-def test_qc_local_wires_shorts_palette_into_wcag_contrast(monkeypatch):
+def test_qc_local_wires_main_palette_into_wcag_contrast(monkeypatch):
     res = qc_local.check_wcag_contrast()
     assert res["ok"] is True
     assert res["main_pairs"] >= 20
-    assert res["shorts_pairs"] >= 10
-    assert "Shorts" in res["detail"]
 
-    # If shorts.theme.validate_shorts_palette fails, check_wcag_contrast MUST fail
-    from shorts import theme as shorts_theme
+    from pipeline import theme as main_theme
 
     def boom():
-        raise ValueError("simulated Shorts WCAG failure")
+        raise ValueError("simulated WCAG failure")
 
-    monkeypatch.setattr(shorts_theme, "validate_shorts_palette", boom)
+    monkeypatch.setattr(main_theme, "validate_all_wcag_pairs", boom)
     res_fail = qc_local.check_wcag_contrast()
     assert res_fail["ok"] is False
-    assert "simulated Shorts WCAG failure" in res_fail["detail"]
+    assert "simulated WCAG failure" in res_fail["detail"]
 
 
 def test_qc_local_retention_pacing_catches_computed_waits_and_premature_promises(tmp_path):
@@ -332,14 +329,14 @@ def test_makefile_onboarding_preflight_and_all_required_targets():
     assert "template/tests" in test_block.group(1)
 
     # All required Wave 8A targets exposed cleanly
-    for target in ("short:", "short-all:", "stems:", "package:", "thumbnails:", "qc:"):
+    for target in ("stems:", "package:", "thumbnails:", "qc:"):
         assert target in mk_text, f"Missing Makefile target: {target}"
 
 
 def test_readme_onboarding_commands_no_stale_refs_or_banned_disclaimers():
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
-    # Required onboarding, preflight, QC, and native Shorts CLI docs
+    # Required onboarding, preflight, and QC CLI docs (main 16:9 video only)
     for token in (
         'pip install -e ".[arabic,dev]"',
         "make preflight",
@@ -347,10 +344,6 @@ def test_readme_onboarding_commands_no_stale_refs_or_banned_disclaimers():
         "make test",
         "make qc",
         "pipeline/qc_local.py",
-        "make short",
-        "make short-4k",
-        "make short-all",
-        "pipeline/build_video.py --short",
         "make stems",
         "make package",
         "make thumbnails",

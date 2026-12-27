@@ -1,4 +1,4 @@
-"""Wave 8E comprehensive regression suite for CLI, audio mastering, and Shorts."""
+"""Wave 8E comprehensive regression suite for CLI, audio mastering, and code hygiene."""
 
 from __future__ import annotations
 
@@ -17,11 +17,6 @@ from PIL import Image
 
 from pipeline import audio_master
 from pipeline import build_video
-from pipeline.arabic_text import PopIn, WriteRTL, pop_in, write_rtl
-from shorts import captions as short_captions
-from shorts import cards as short_cards
-from shorts import scene as short_scene
-from shorts import theme as short_theme
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -143,11 +138,6 @@ class TestWave8EBuildVideoCLIAndPublishing:
             "2\n00:00:02,000 --> 00:01:05,000\nالمشهد الثاني\n",
             encoding="utf-8",
         )
-        # Short caption ending at 00:00:25 should be auto-excluded when validating long-form chapters
-        (deliver / "captions_short.ar.srt").write_text(
-            "1\n00:00:00,000 --> 00:00:25,000\nمقطع قصير\n",
-            encoding="utf-8",
-        )
         chapters = deliver / "chapters.txt"
         chapters.write_text("00:00 المقدمة\n01:00 الخلاصة\n", encoding="utf-8")
         metadata = deliver / "metadata_seo.md"
@@ -178,109 +168,6 @@ class TestWave8EBuildVideoCLIAndPublishing:
         assert metadata.name in bundled_names
         assert sources.name in bundled_names
         assert "checksums.sha256" in bundled_names
-        assert "captions_short.ar.srt" not in bundled_names
-
-    def test_resolve_short_entry_all_catalog_slugs_and_classes(self) -> None:
-        assert len(short_scene.SHORTS_CATALOG) >= 5
-        for slug, entry in short_scene.SHORTS_CATALOG.items():
-            scene_cls = entry.scene_cls
-            resolved_slug, resolved_name, resolved_cls = build_video.resolve_short_entry(slug)
-            assert resolved_slug == slug
-            assert resolved_name == scene_cls.__name__
-            assert resolved_cls is scene_cls
-
-            resolved_slug2, resolved_name2, resolved_cls2 = build_video.resolve_short_entry(scene_cls.__name__)
-            assert resolved_slug2 == slug
-            assert resolved_name2 == scene_cls.__name__
-            assert resolved_cls2 is scene_cls
-
-    def test_render_all_shorts_batches_entire_catalog(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        rendered: list[tuple[str, Path]] = []
-
-        def fake_render_native_short(scene_name, *, out_path=None, resolution="1080,1920", fps=30, timeout=900, repo_root=REPO_ROOT):
-            out = Path(out_path)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(b"short-mp4")
-            rendered.append((scene_name, out))
-            return out
-
-        monkeypatch.setattr(build_video, "render_native_short", fake_render_native_short)
-        results = build_video.render_all_shorts(out_dir=tmp_path / "shorts")
-        assert set(results.keys()) == set(short_scene.SHORTS_CATALOG.keys())
-        assert len(rendered) == len(short_scene.SHORTS_CATALOG)
-        for slug, out in results.items():
-            assert out.exists()
-            assert slug in out.name
-
-    def test_cli_short_all_short_all_arg_and_short_slug_dispatch(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        all_calls: list[dict[str, object]] = []
-        single_calls: list[dict[str, object]] = []
-
-        def fake_render_all_shorts(*, out_dir=None, resolution="1080,1920", fps=30, timeout=900, repo_root=REPO_ROOT):
-            all_calls.append({"out_dir": str(out_dir), "resolution": resolution, "fps": fps})
-            return {"short01_cash_vs_tech": tmp_path / "short01.mp4"}
-
-        def fake_render_native_short(
-            scene_name=build_video.DEFAULT_SHORT_SCENE,
-            *,
-            out_path=None,
-            resolution="1080,1920",
-            fps=30,
-            timeout=900,
-            repo_root=REPO_ROOT,
-        ):
-            single_calls.append(
-                {"scene_name": scene_name, "out_path": out_path, "resolution": resolution, "fps": fps}
-            )
-            return tmp_path / f"{scene_name}.mp4"
-
-        monkeypatch.setattr(build_video, "render_all_shorts", fake_render_all_shorts)
-        monkeypatch.setattr(build_video, "render_native_short", fake_render_native_short)
-
-        # 1. --short-all
-        build_video.main(["--short-all", "--out", str(tmp_path / "batch1")])
-        assert len(all_calls) == 1
-        assert all_calls[-1]["resolution"] == "1080,1920"
-
-        # 2. --short all (and --short all --short-4k)
-        build_video.main(["--short", "all", "--out", str(tmp_path / "batch2")])
-        assert len(all_calls) == 2
-        assert all_calls[-1]["resolution"] == "1080,1920"
-
-        build_video.main(["--short", "all", "--short-4k", "--out", str(tmp_path / "batch3")])
-        assert len(all_calls) == 3
-        assert all_calls[-1]["resolution"] == "2160,3840"
-        assert all_calls[-1]["fps"] == 60
-
-        # 3. --short <slug> (catalog slug and short_id)
-        build_video.main(["--short", "short02_cloud_iraq", "--out", str(tmp_path / "s2.mp4")])
-        assert single_calls[-1]["scene_name"] == "short02_cloud_iraq"
-        assert single_calls[-1]["out_path"] == str(tmp_path / "s2.mp4")
-
-        build_video.main(["--short", "short03"])
-        assert single_calls[-1]["scene_name"] == "short03"
-
-        # 4. Bare --short remains backward-compatible with default scene
-        build_video.main(["--short", "--out", str(tmp_path / "default.mp4")])
-        assert single_calls[-1]["scene_name"] == build_video.DEFAULT_SHORT_SCENE
-        assert single_calls[-1]["out_path"] == str(tmp_path / "default.mp4")
-
-    def test_generate_all_short_captions_isolates_filenames_and_preserves_short1(self, tmp_path: Path) -> None:
-        outputs = build_video.generate_all_short_captions(out_dir=tmp_path)
-        assert set(outputs.keys()) == set(short_scene.SHORTS_CATALOG.keys())
-        for slug, (srt_path, vtt_path, cue_count, violations) in outputs.items():
-            assert srt_path.exists()
-            assert vtt_path.exists()
-            assert cue_count > 0
-            assert not violations
-            # Every Short has its own isolated per-slug caption file
-            assert (tmp_path / f"captions_short_{slug}.ar.srt").exists()
-            assert (tmp_path / f"captions_short_{slug}.ar.vtt").exists()
-        # Backward compatibility for Short 1 default filename
-        assert (tmp_path / "captions_short.ar.srt").exists()
-        assert (tmp_path / "captions_short.ar.vtt").exists()
 
     def test_draft_mode_and_section_resolution(self) -> None:
         assert build_video._manim_quality_dir("draft") == "480p15"
@@ -531,59 +418,6 @@ class TestWave8EAudioMastering:
         subprocess.run(cmd, check=True, capture_output=True, timeout=60)
         assert out_wav.exists() and out_wav.stat().st_size > 44
 
-    def test_shorts_master_unified_14_lufs_bt709_faststart_and_silent_handling(self, tmp_path: Path) -> None:
-        # finalize standard="short" must map to -14.0 LUFS (youtube)
-        fin_cmd = audio_master.build_finalize_cmd(
-            tmp_path / "v.mp4",
-            tmp_path / "a.wav",
-            tmp_path / "out.mp4",
-            standard="short",
-        )
-        std_idx = fin_cmd.index("--standard")
-        assert fin_cmd[std_idx + 1] == "youtube"
-
-        # Silent video + external audio -> mixes audio, BT.709, +faststart, -14.0 LUFS / -1.0 dBTP
-        silent_vid = _make_color_mp4(tmp_path / "silent.mp4", duration_s=1.0, size="360x640")
-        ext_audio = _make_sine_wav(tmp_path / "short_voice.wav", duration_s=1.0)
-        out_short = tmp_path / "short_master.mp4"
-
-        cmd = audio_master.build_vertical_short_cmd(
-            silent_vid,
-            out_short,
-            duration_sec=0.8,
-            width=1080,
-            height=1920,
-            audio_path=ext_audio,
-            has_audio=False,
-        )
-        joined = " ".join(cmd)
-        assert "loudnorm=I=-14.0:TP=-1.0:LRA=11" in joined
-        assert "+faststart" in joined
-        assert "bt709" in joined
-
-        audio_master.render_vertical_short(
-            silent_vid,
-            out_short,
-            duration_sec=0.8,
-            width=1080,
-            height=1920,
-            audio_path=ext_audio,
-        )
-        assert out_short.exists()
-        assert audio_master._media_has_audio_stream(out_short)
-
-        # Silent video with NO external audio also produces valid playable audio stream
-        out_silent_fallback = tmp_path / "short_silent_fallback.mp4"
-        audio_master.render_vertical_short(
-            silent_vid,
-            out_silent_fallback,
-            duration_sec=0.8,
-            width=1080,
-            height=1920,
-        )
-        assert out_silent_fallback.exists()
-        assert audio_master._media_has_audio_stream(out_silent_fallback)
-
     def test_package_release_forwards_chapters_metadata_sources(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -608,123 +442,6 @@ class TestWave8EAudioMastering:
         assert "--sources" in cmd
 
 
-class TestWave8EShortsQualityAndStandards:
-    """Tests for shorts/theme.py, shorts/cards.py, shorts/scene.py, shorts/captions.py."""
-
-    def test_shorts_theme_red_accent_wcag_aa_and_palette_validation(self) -> None:
-        ratio_alt = short_theme.contrast_ratio(short_theme.RED_ACCENT, short_theme.SURFACE_ALT)
-        ratio_elev = short_theme.contrast_ratio(short_theme.RED_ACCENT, short_theme.SURFACE_ELEVATED)
-        assert ratio_alt >= 4.5, f"RED_ACCENT on SURFACE_ALT too low: {ratio_alt:.2f}"
-        assert ratio_elev >= 4.5, f"RED_ACCENT on SURFACE_ELEVATED too low: {ratio_elev:.2f}"
-
-        ratios = short_theme.validate_shorts_palette()
-        assert "RED_ACCENT_on_SURFACE_ALT" in ratios
-        assert "RED_ACCENT_on_SURFACE_ELEVATED" in ratios
-        assert ratios["RED_ACCENT_on_SURFACE_ALT"] >= 4.5
-        assert ratios["RED_ACCENT_on_SURFACE_ELEVATED"] >= 4.5
-        assert all(val >= 4.5 for val in ratios.values())
-
-    def test_shorts_cards_deduplicated_rtl_and_2d_metric_card_with_3d_heroes(self) -> None:
-        from manim import RoundedRectangle
-
-        assert short_cards.ShortWriteRTL is WriteRTL
-        assert short_cards.short_write_rtl is write_rtl
-        assert short_cards.ShortPopIn is PopIn
-        assert short_cards.short_pop_in is pop_in
-
-        # Simple single-bar metric indicators MUST stay clean 2D with WCAG 2.2 AA contrast
-        bar = short_cards.short_rtl_bar(percent=72.0, width=5.4)
-        assert getattr(bar, "is_three_d", False) is False
-        assert isinstance(bar.track, RoundedRectangle)
-        assert isinstance(bar.fill_bar, RoundedRectangle)
-        assert short_theme.contrast_ratio(bar.fill_hex, bar.track_hex) >= 3.0
-        assert short_theme.contrast_ratio(bar.border_hex, short_theme.SURFACE) >= 3.0
-
-        card = short_cards.vertical_metric_card(
-            label="الإنفاق النفطي",
-            value_str="94%",
-            percent_fill=94.0,
-            caption="إيرادات الموازنة",
-        )
-        assert getattr(card, "is_three_d", False) is False
-        assert getattr(card.bar_mob, "is_three_d", False) is False
-        assert isinstance(card.bar_mob.track, RoundedRectangle)
-        assert isinstance(card.bar_mob.fill_bar, RoundedRectangle)
-        assert short_theme.contrast_ratio(card.label_mob.fg_hex, short_theme.SURFACE) >= 4.5
-        assert short_theme.contrast_ratio(card.stat_mob.fg_hex, short_theme.SURFACE) >= 4.5
-        assert short_theme.contrast_ratio(card.caption_mob.fg_hex, short_theme.SURFACE) >= 4.5
-        assert short_theme.contrast_ratio(card.bar_mob.fill_hex, card.bar_mob.track_hex) >= 3.0
-        assert short_theme.contrast_ratio(card.bar_mob.border_hex, short_theme.SURFACE) >= 3.0
-        assert hasattr(card, "bar_mob")
-        assert hasattr(card, "stat_mob")
-
-        # Genuinely complex 3D heroes MUST remain 3D
-        orbital = short_cards.vertical_3d_orbital_network(
-            title="الشبكة الرقمية",
-            center_label="العراق",
-            node_labels=["بغداد", "البصرة", "أربيل"],
-        )
-        assert getattr(orbital, "is_three_d", False) is True
-        assert getattr(orbital, "three_d_source", "") == "components.three_d.orbital_network_3d"
-
-        tower = short_cards.vertical_3d_tower_stack(
-            title="البنية التحتية",
-            tower_label="المصارف",
-            floors=4,
-        )
-        assert getattr(tower, "is_three_d", False) is True
-        assert getattr(tower, "three_d_source", "") == "components.three_d.building_tower_3d"
-
-    def test_shorts_scene_no_static_holds_over_4s_and_sfx_teardown_export(self, tmp_path: Path) -> None:
-        source = (REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py").read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "wait":
-                if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, (int, float)):
-                    assert node.args[0].value <= 4.0, f"Static hold > 4.0s at line {node.lineno}"
-
-        s = short_scene.VerticalShortScene()
-        s.sfx_timeline_path = tmp_path / "short_sfx.timeline.json"
-        s.sfx_events = [
-            {"t": 0.5, "preset": "hero_pop"},
-            {"t": 22.8, "preset": "loop_bridge_riser"},
-        ]
-        s.tear_down()
-
-        assert s.sfx_timeline_path.exists()
-        payload = json.loads(s.sfx_timeline_path.read_text(encoding="utf-8"))
-        assert "sounds" in payload
-        assert len(payload["sounds"]) == 2
-        presets = [entry["preset"] for entry in payload["sounds"]]
-        assert "hero_pop" in presets
-        assert "loop_bridge_riser" in presets
-
-    def test_shorts_captions_9_16_safe_zone_and_contrast(self) -> None:
-        cues = [
-            short_captions.CaptionCue(0.0, 2.0, "العراق أنفق تريليون دولار"),
-            short_captions.CaptionCue(2.0, 4.0, "أين ذهبت هذه الأموال؟"),
-        ]
-        # Safe cue succeeds
-        vtt = short_captions.export_webvtt(cues, line_percent=62, position_percent=44)
-        report = short_captions.validate_webvtt(vtt)
-        assert report["ok"] is True
-        assert report["errors"] == []
-
-        # Unsafe bottom zone (> 65%) is rejected
-        with pytest.raises(ValueError, match="safe"):
-            short_captions.export_webvtt(cues, line_percent=80)
-
-        # Unsafe right-rail zone (> 82%) is rejected
-        with pytest.raises(ValueError, match="safe"):
-            short_captions.export_webvtt(cues, position_percent=90)
-
-        # Opacity and contrast checks
-        assert short_captions.MIN_CAPTION_BACKING_OPACITY >= 0.85
-        contrast = short_captions.verify_caption_bright_frame_contrast()
-        assert contrast["ok"] is True
-        assert contrast["contrast_ratio"] >= 4.5
-
-
 class TestWave8ECodeHygiene:
     """AST-level checks for PEP 585 typing and explicit subprocess timeouts."""
 
@@ -746,7 +463,7 @@ class TestWave8ECodeHygiene:
                 overlap = imported & deprecated_typing_abcs
                 assert not overlap, f"{rel_path} still imports deprecated typing ABCs: {overlap}"
 
-    @pytest.mark.parametrize("rel_path", ["pipeline/build_video.py", "pipeline/audio_master.py", "videos/iraq-digital-govt/shorts/cards.py"])
+    @pytest.mark.parametrize("rel_path", ["pipeline/build_video.py", "pipeline/audio_master.py"])
     def test_all_subprocess_calls_have_explicit_timeout(self, rel_path: str) -> None:
         tree = ast.parse((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
         checked = 0

@@ -1,6 +1,5 @@
 """Wave 9B Comprehensive Real-FFmpeg Mastering, Loudness (-14 LUFS / -1.0 dBTP),
-9:16 Vertical Short Geometry/Codec/VP9 Verification, Active OCR + Offline
-Watermark/Brand-Logo Screening & Code Hygiene Audit Suite.
+Active OCR + Offline Watermark/Brand-Logo Screening & Code Hygiene Audit Suite.
 
 Zero mocking of FFmpeg mastering, loudness measurement, or watermark/OCR detectors.
 Run via: pytest -v tests/test_wave9b_real_media_qc_ocr.py
@@ -8,7 +7,6 @@ Run via: pytest -v tests/test_wave9b_real_media_qc_ocr.py
 from __future__ import annotations
 
 import ast
-import json
 import math
 import re
 import shutil
@@ -185,92 +183,7 @@ def test_real_ffmpeg_mastering_loudness_ebur128_and_dubbing_stems(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# 2. Real 9:16 Vertical Short Rendering, Geometry, Codec, Audio & VP9 Verification
-# ---------------------------------------------------------------------------
-
-def test_real_vertical_short_9_16_render_geometry_loudness_and_vp9_verification(tmp_path):
-    """Render a real 9:16 Vertical Short via audio_master.render_vertical_short(),
-    verify 1080x1920 H.264/BT.709/AAC/+faststart/-14 LUFS via real ffprobe + ffmpeg,
-    and verify real VP9 (libvpx-vp9 WebM) encoding & stream probing."""
-    voice_wav = _synthesize_speech_like_wav(tmp_path / "short_voice.wav", duration_s=4.0, amplitude=0.20)
-    src_mp4 = _synthesize_mp4(
-        tmp_path / "src_16_9.mp4",
-        width=1280,
-        height=720,
-        duration_s=4.0,
-        fps=30,
-        audio_wav=voice_wav,
-    )
-    out_short = tmp_path / "short_9_16.mp4"
-    rendered = audio_master.render_vertical_short(
-        src_mp4,
-        out_short,
-        start_sec=0.0,
-        duration_sec=4.0,
-        width=1080,
-        height=1920,
-    )
-    assert rendered == out_short and out_short.is_file()
-
-    # Verify full 9:16 Short contract with real ffprobe + ffmpeg loudnorm
-    report = audio_master.verify_vertical_short_stream(
-        out_short,
-        expected_width=1080,
-        expected_height=1920,
-        check_loudness=True,
-    )
-    assert report["ok"] is True, f"9:16 Short verification failed: {report['errors']}"
-    assert report["faststart"] is True
-    assert report["video"]["width"] == 1080
-    assert report["video"]["height"] == 1920
-    assert report["video"]["codec_name"] == "h264"
-    assert report["video"]["color_space"] == "bt709"
-    assert report["audio"]["codec_name"] == "aac"
-    assert int(report["audio"]["sample_rate"]) == 48000
-    assert report["loudness"]["within_target"] is True
-    assert -15.0 <= report["loudness"]["integrated_lufs"] <= -13.0
-    assert report["loudness"]["true_peak_dbtp"] <= -0.9
-
-    # Real VP9 WebM transcode & ffprobe stream verification (YouTube VP9 delivery check)
-    vp9_webm = tmp_path / "short_vp9.webm"
-    subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-v", "error", "-y",
-            "-i", str(out_short),
-            "-t", "1.5",
-            "-vf", "scale=360:640",
-            "-c:v", "libvpx-vp9", "-crf", "36", "-b:v", "0", "-deadline", "realtime", "-cpu-used", "8",
-            "-c:a", "libopus", "-b:a", "96k",
-            str(vp9_webm),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert vp9_webm.is_file() and vp9_webm.stat().st_size > 1000
-    vp9_probe = subprocess.run(
-        [
-            "ffprobe", "-v", "error",
-            "-show_entries", "stream=codec_type,codec_name,width,height",
-            "-of", "json",
-            str(vp9_webm),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    vp9_streams = json.loads(vp9_probe.stdout)["streams"]
-    vp9_v = next(s for s in vp9_streams if s["codec_type"] == "video")
-    vp9_a = next(s for s in vp9_streams if s["codec_type"] == "audio")
-    assert vp9_v["codec_name"] == "vp9"
-    assert (int(vp9_v["width"]), int(vp9_v["height"])) == (360, 640)
-    assert vp9_a["codec_name"] == "opus"
-
-
-# ---------------------------------------------------------------------------
-# 3. Real FFmpeg WCAG 2.2 SC 2.3.1 Flash Screening (Clean vs Strobe)
+# 2. Real FFmpeg WCAG 2.2 SC 2.3.1 Flash Screening (Clean vs Strobe)
 # ---------------------------------------------------------------------------
 
 def test_real_ffmpeg_wcag_flash_screen_clean_vs_strobe(tmp_path):

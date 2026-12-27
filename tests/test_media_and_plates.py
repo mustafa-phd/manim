@@ -710,33 +710,19 @@ def test_lightweight_gauge_dynamic_and_updater():
     assert len(live.submobjects) == 4
 
 
-def test_aspect_aware_plates_landscape_and_vertical(tmp_path, monkeypatch):
+def test_aspect_aware_plates_landscape(tmp_path, monkeypatch):
     from manim import config
     from components import plates
 
     img_land = Image.new("RGB", (320, 180), (24, 10, 56))
-    img_vert = Image.new("RGB", (180, 320), (24, 10, 56))
 
-    # 16:9 Landscape
+    # 16:9 Landscape (main video format only)
     monkeypatch.setattr(config, "frame_width", 16.0 * 8.0 / 9.0)
     monkeypatch.setattr(config, "frame_height", 8.0)
     assert plates.plate_resolution_for_frame() == (3840, 2160)
     mob_land = plates.build_plate_mob(img_land, tmp_path / "land.jpg")
     assert mob_land.width == pytest.approx(config.frame_width, rel=1e-2)
     assert mob_land.height == pytest.approx(config.frame_height, rel=1e-2)
-
-    # 9:16 Vertical Shorts
-    monkeypatch.setattr(config, "frame_width", 9.0)
-    monkeypatch.setattr(config, "frame_height", 16.0)
-    assert plates.plate_resolution_for_frame() == (2160, 3840)
-    mob_vert = plates.build_plate_mob(img_vert, tmp_path / "vert.jpg")
-    assert mob_vert.width == pytest.approx(9.0, rel=1e-2)
-    assert mob_vert.height == pytest.approx(16.0, rel=1e-2)
-
-    # 16:9 source covering a 9:16 frame covers full height without letterboxing
-    mob_cover = plates.build_plate_mob(img_land, tmp_path / "land_in_vert.jpg", cover=True)
-    assert mob_cover.height >= 16.0 - 1e-2
-    assert mob_cover.width >= 9.0 - 1e-2
 
 
 # ---------------------------------------------------------------------------
@@ -893,7 +879,7 @@ def test_qc_local_wires_all_workspace_and_template_test_suites():
 
     expected_root_suites = {
         "tests/test_all_shots_4k_backgrounds.py",
-        "tests/test_shorts_thumbnails.py",
+        "tests/test_thumbnails.py",
         "tests/test_theme_and_components.py",
         "tests/test_domains_and_scripts.py",
         "tests/test_brand_and_sources.py",

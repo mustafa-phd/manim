@@ -22,8 +22,9 @@ LEGACY_COMM_EMBLEM = EMBLEMS_DIR / "iraq_ministry_of_communications.svg"
 def test_episode_directory_layout_and_clean_root():
     """All episode-specific files live under videos/iraq-digital-govt/ and people portraits under assets/people/ with zero stray root portrait PNGs/SVGs."""
     assert EPISODE_DIR.is_dir()
-    for sub in ("chapters", "shorts", "images"):
+    for sub in ("chapters", "images"):
         assert (EPISODE_DIR / sub).is_dir(), f"Missing episode subdirectory: {sub}"
+    assert not (EPISODE_DIR / "shorts").exists(), "Shorts directory must be removed"
     assert PEOPLE_DIR.is_dir(), "Missing shared people portraits directory: assets/people/"
     for fname in (
         "episode_facts.py",
@@ -200,8 +201,8 @@ def test_official_ministry_emblem_and_cover_thumbnail():
     assert "iraq_ministry_of_communications" not in src
 
 
-def test_shorts_theme_and_qc_audit_work_without_manim():
-    """shorts/theme.py and qc_local.py --audit-deliver must succeed in a headless environment without manim."""
+def test_qc_audit_works_without_manim():
+    """qc_local.py --audit-deliver must succeed in a headless environment without manim."""
     code = r"""
 import sys, importlib.abc
 
@@ -214,10 +215,6 @@ class BlockManim(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, BlockManim())
 sys.path.insert(0, ".")
 sys.path.insert(0, "videos/iraq-digital-govt")
-
-import shorts.theme as st
-assert st.FRAME_WIDTH == 9.0
-assert st.FRAME_HEIGHT == 16.0
 
 from pipeline import qc_local
 rc = qc_local.main(["--audit-deliver"])

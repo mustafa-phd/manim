@@ -39,9 +39,7 @@ def test_theme_imports_headlessly_without_manim():
         "assert theme.size().minimum >= 38; "
         "x0, x1, y0, y1 = theme.safe_bounds('smpte'); "
         "assert abs(x1 - 5.6889) < 0.02 and abs(y1 - 3.20) < 0.01; "
-        "vx0, vx1, vy0, vy1 = theme.safe_bounds('title', frame_width=9.0, frame_height=16.0); "
-        "assert vx0 < vx1 and vy0 < vy1; "
-        "assert theme.size(frame_width=9.0, frame_height=16.0) is theme.SIZE_VERTICAL; "
+        "assert theme.size() is theme.SIZE_LANDSCAPE; "
         "print('HEADLESS_OK')"
     )
     proc = subprocess.run(
