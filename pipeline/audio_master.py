@@ -268,6 +268,70 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
     },
 }
 
+# Strictly opt-in 9:16 vertical profile registry for FUTURE episodes only.
+# NEVER included in EXPORT_PROFILES and NEVER enabled by default for `iraq-digital-govt`.
+# Requires explicit `enable_vertical_profile=True` / `--enable-vertical-profile`.
+OPTIONAL_VERTICAL_PROFILES: dict[str, dict[str, object]] = {
+    "vertical-1080p30": {
+        "name": "vertical-1080p30",
+        "aliases": ("vertical_1080p30",),
+        "opt_in_only": True,
+        "enabled_for_current_episode": False,
+        "platform": "cross_platform_vertical",
+        "aspect_ratio": "9:16",
+        "width": 1080,
+        "height": 1920,
+        "resolution": "1080x1920",
+        "fps": 30,
+        "scan_type": "progressive",
+        "interlaced": False,
+        "video_codec": "libx264",
+        "video_profile": "high",
+        "video_level": "4.1",
+        "entropy_coding": "cabac",
+        "coder": 1,
+        "pix_fmt": "yuv420p",
+        "rate_control_mode": "constrained_vbr",
+        "supports_two_pass": True,
+        "video_bitrate": "6M",
+        "min_bitrate_floor": "5M",
+        "maxrate": "8M",
+        "bufsize": "12M",
+        "video_bitrate_mbps": 6,
+        "maxrate_mbps": 8,
+        "bufsize_mbps": 12,
+        "bitrate_range_mbps": "5-8",
+        "gop_seconds": 2,
+        "gop_frames": 60,
+        "closed_gop": True,
+        "sc_threshold": 0,
+        "b_frames": 2,
+        "refs": 4,
+        "tune": "animation",
+        "aq_mode": 2,
+        "deblock": "1,1",
+        "preset": "slow",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_trc": "bt709",
+        "color_range": "tv",
+        "faststart": True,
+        "audio_codec": "aac",
+        "audio_profile": "aac_low",
+        "audio_bitrate": "256k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "loudness_standard": "youtube",
+        "loudness_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+        "default_filename": "vertical_1080p30.mp4",
+    },
+}
+
+_OPTIONAL_VERTICAL_PROFILE_ALIASES: dict[str, str] = {
+    "vertical_1080p30": "vertical-1080p30",
+}
+
 # Future-only 9:16 vertical reference specification (DOCUMENTATION ONLY — NEVER enabled
 # for `iraq-digital-govt`, never registered in EXPORT_PROFILES or CLI flags).
 # Canonical future-episode baseline: 1080x1920 @ 30 fps, 5-8 Mbps Constrained VBR
@@ -2699,6 +2763,71 @@ def build_tts_mastering_filter(
     return ",".join(stages)
 
 
+def wrap_gemini_tts_pcm_to_wav(
+    pcm_input: bytes | bytearray | memoryview | str | Path,
+    out_wav: str | Path,
+    *,
+    sample_rate: int = 24000,
+    channels: int = 1,
+    sample_width: int = 2,
+) -> Path:
+    """Wrap raw Gemini 3.8 Flash TTS 24 kHz 16-bit signed little-endian PCM
+    (`pcm_s16le`) into an uncompressed RIFF WAVE (`.wav`) file without any lossy
+    transcoding. If `pcm_input` is already a valid uncompressed WAV matching the
+    requested format, validates and copies its PCM payload cleanly."""
+    if sample_rate <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+    if channels not in (1, 2):
+        raise ValueError(f"channels must be 1 or 2, got {channels!r}")
+    if sample_width != 2:
+        raise ValueError(f"Gemini TTS PCM requires 16-bit (sample_width=2), got {sample_width!r}")
+
+    dest = _validate_safe_path(out_wav, label="out_wav")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    if isinstance(pcm_input, (bytes, bytearray, memoryview)):
+        raw = bytes(pcm_input)
+    else:
+        src = _validate_safe_path(pcm_input, label="pcm_input")
+        if not src.is_file():
+            raise FileNotFoundError(f"Gemini TTS PCM input not found: {src}")
+        raw = src.read_bytes()
+
+    if not raw:
+        raise ValueError("Gemini TTS PCM input is empty")
+
+    # If already a RIFF/WAVE container, validate PCM parameters and extract frames
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+        import io
+        with wave.open(io.BytesIO(raw), "rb") as wf_in:
+            if wf_in.getcomptype() != "NONE":
+                raise ValueError(f"Expected uncompressed PCM WAV, got comptype={wf_in.getcomptype()!r}")
+            if wf_in.getsampwidth() != sample_width:
+                raise ValueError(
+                    f"Expected {sample_width * 8}-bit WAV, got {wf_in.getsampwidth() * 8}-bit"
+                )
+            if wf_in.getnchannels() != channels:
+                raise ValueError(f"Expected {channels} channel(s), got {wf_in.getnchannels()}")
+            if wf_in.getframerate() != sample_rate:
+                raise ValueError(f"Expected {sample_rate} Hz WAV, got {wf_in.getframerate()} Hz")
+            pcm_frames = wf_in.readframes(wf_in.getnframes())
+    else:
+        frame_bytes = channels * sample_width
+        if len(raw) % frame_bytes != 0:
+            raise ValueError(
+                f"Raw PCM byte length ({len(raw)}) is not aligned to {frame_bytes}-byte frames"
+            )
+        pcm_frames = raw
+
+    with wave.open(str(dest), "wb") as wf_out:
+        wf_out.setnchannels(channels)
+        wf_out.setsampwidth(sample_width)
+        wf_out.setframerate(sample_rate)
+        wf_out.writeframes(pcm_frames)
+
+    return dest
+
+
 def master_gemini_tts_wav(
     input_wav: str | Path,
     out_path: str | Path,
@@ -2710,8 +2839,9 @@ def master_gemini_tts_wav(
     use_soxr: bool | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object]:
-    """Master an uncompressed Gemini 3.8 Flash TTS PCM WAV using two-pass EBU R128
-    loudness normalization (-14.0 LUFS / <= -1.0 dBTP) and high-precision 48 kHz
+    """Master an uncompressed Gemini 3.8 Flash TTS PCM WAV (or raw 24 kHz 16-bit
+    little-endian `.pcm`/`.raw` file) using two-pass EBU R128 loudness
+    normalization (-14.0 LUFS / <= -1.0 dBTP) and high-precision 48 kHz
     resampling, writing either 48 kHz 24-bit stereo WAV (`output_format='wav'`)
     or 48 kHz stereo AAC-LC (`output_format='aac'`)."""
     if standard not in LOUDNESS_TARGETS:
@@ -2729,81 +2859,107 @@ def master_gemini_tts_wav(
     target_tp = float(target["tp"])
     soxr_enabled = ffmpeg_supports_soxr() if use_soxr is None else bool(use_soxr)
 
-    pass1_af = build_tts_mastering_filter(
-        use_soxr=soxr_enabled,
-        target_lufs=target_lufs,
-        true_peak_dbtp=target_tp,
-        include_loudnorm=True,
-        print_format="json",
-    )
-    pass1 = subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-y", "-vn",
-            "-i", str(src),
-            "-af", pass1_af,
-            "-f", "null", "-",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=timeout,
-    )
-    cand = _parse_loudnorm_json(pass1.stderr or "")
-    measured: dict[str, object] | None = None
-    if isinstance(cand, dict):
-        try:
-            vals = [
-                float(cand[k])
-                for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
-            ]
-            if all(math.isfinite(v) for v in vals):
-                measured = cand
-        except (ValueError, KeyError, TypeError):
-            measured = None
+    tmp_pcm_dir: tempfile.TemporaryDirectory[str] | None = None
+    ffmpeg_src = src
+    try:
+        is_raw_pcm = src.suffix.lower() in {".pcm", ".raw"}
+        if not is_raw_pcm and src.is_file():
+            with open(src, "rb") as fh:
+                hdr = fh.read(12)
+            if len(hdr) >= 4 and hdr[:4] != b"RIFF" and src.suffix.lower() not in {".wav", ".m4a", ".mp4", ".flac", ".aac", ".mp3", ".ogg"}:
+                is_raw_pcm = True
+        if is_raw_pcm:
+            tmp_pcm_dir = tempfile.TemporaryDirectory(prefix="gemini_tts_pcm_")
+            ffmpeg_src = wrap_gemini_tts_pcm_to_wav(
+                src,
+                Path(tmp_pcm_dir.name) / "gemini_tts_24k.wav",
+                sample_rate=int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"]),
+                channels=int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"]),
+                sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
+            )
 
-    pass2_af = build_tts_mastering_filter(
-        use_soxr=soxr_enabled,
-        measured_loudnorm=measured,
-        target_lufs=target_lufs,
-        true_peak_dbtp=target_tp,
-        include_loudnorm=True,
-    )
-
-    cmd: list[str] = [
-        "ffmpeg", "-hide_banner", "-v", "error", "-y",
-        "-i", str(src),
-        "-vn",
-        "-af", pass2_af,
-    ]
-    if fmt == "wav":
-        codec = DUBBING_STEM_CODEC
-        bitrate_used: str | None = None
-        cmd.extend([
-            "-c:a", codec,
-            "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-            "-ac", str(DUBBING_STEM_CHANNELS),
-            str(dest),
-        ])
-    else:
-        codec = str(GEMINI_TTS_AUDIO_SPEC["delivery_codec"])
-        bitrates = GEMINI_TTS_AUDIO_SPEC["delivery_bitrates"]
-        default_br = (
-            str(bitrates[profile_name])
-            if (profile_name and isinstance(bitrates, Mapping) and profile_name in bitrates)
-            else "384k"
+        pass1_af = build_tts_mastering_filter(
+            use_soxr=soxr_enabled,
+            target_lufs=target_lufs,
+            true_peak_dbtp=target_tp,
+            include_loudnorm=True,
+            print_format="json",
         )
-        bitrate_used = str(audio_bitrate or default_br)
-        cmd.extend([
-            "-c:a", codec,
-            "-profile:a", str(GEMINI_TTS_AUDIO_SPEC["delivery_profile"]),
-            "-b:a", bitrate_used,
-            "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-            "-ac", str(DUBBING_STEM_CHANNELS),
-            "-movflags", "+faststart",
-            str(dest),
-        ])
+        pass1 = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-y", "-vn",
+                "-i", str(ffmpeg_src),
+                "-af", pass1_af,
+                "-f", "null", "-",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=timeout,
+        )
+        cand = _parse_loudnorm_json(pass1.stderr or "")
+        measured: dict[str, object] | None = None
+        if isinstance(cand, dict):
+            try:
+                vals = [
+                    float(cand[k])
+                    for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+                ]
+                if all(math.isfinite(v) for v in vals):
+                    measured = cand
+            except (ValueError, KeyError, TypeError):
+                measured = None
 
-    subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+        pass2_af = build_tts_mastering_filter(
+            use_soxr=soxr_enabled,
+            measured_loudnorm=measured,
+            target_lufs=target_lufs,
+            true_peak_dbtp=target_tp,
+            include_loudnorm=True,
+        )
+        if fmt == "aac":
+            pass2_af = f"{pass2_af},atrim=start_sample=1024,asetpts=PTS-STARTPTS"
+
+        cmd: list[str] = [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-i", str(ffmpeg_src),
+            "-vn",
+            "-af", pass2_af,
+        ]
+        if fmt == "wav":
+            codec = DUBBING_STEM_CODEC
+            bitrate_used: str | None = None
+            cmd.extend([
+                "-c:a", codec,
+                "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+                "-ac", str(DUBBING_STEM_CHANNELS),
+                str(dest),
+            ])
+        else:
+            codec = str(GEMINI_TTS_AUDIO_SPEC["delivery_codec"])
+            bitrates = GEMINI_TTS_AUDIO_SPEC["delivery_bitrates"]
+            default_br = (
+                str(bitrates[profile_name])
+                if (profile_name and isinstance(bitrates, Mapping) and profile_name in bitrates)
+                else "384k"
+            )
+            bitrate_used = str(audio_bitrate or default_br)
+            cmd.extend([
+                "-c:a", codec,
+                "-profile:a", str(GEMINI_TTS_AUDIO_SPEC["delivery_profile"]),
+                "-b:a", bitrate_used,
+                "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+                "-ac", str(DUBBING_STEM_CHANNELS),
+                "-use_editlist", "0",
+                "-movflags", "+faststart+negative_cts_offsets",
+                str(dest),
+            ])
+
+        subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+    finally:
+        if tmp_pcm_dir is not None:
+            tmp_pcm_dir.cleanup()
+
     return {
         "out_path": dest,
         "used_soxr": soxr_enabled,
@@ -2844,13 +3000,28 @@ def _is_interlaced_field_order(field_order: str | None) -> bool:
     return (field_order or "").strip().lower() in {"tt", "bb", "tb", "bt"}
 
 
-def get_export_profile(profile_name: str) -> dict[str, object]:
-    """Return a deep copy of a canonical main 16:9 export profile specification."""
+def get_export_profile(
+    profile_name: str,
+    *,
+    enable_vertical_profile: bool = False,
+) -> dict[str, object]:
+    """Return a deep copy of a canonical main 16:9 export profile specification,
+    or an opt-in 9:16 vertical profile from `OPTIONAL_VERTICAL_PROFILES` only
+    when `enable_vertical_profile=True`."""
     key = str(profile_name or "").strip().lower()
-    if key not in EXPORT_PROFILES:
-        supported = ", ".join(EXPORT_PROFILES.keys())
-        raise ValueError(f"Unsupported export profile {profile_name!r}; expected one of: {supported}")
-    return copy.deepcopy(EXPORT_PROFILES[key])
+    if key in EXPORT_PROFILES:
+        return copy.deepcopy(EXPORT_PROFILES[key])
+    vkey = _OPTIONAL_VERTICAL_PROFILE_ALIASES.get(key, key)
+    if vkey in OPTIONAL_VERTICAL_PROFILES:
+        if not enable_vertical_profile:
+            raise ValueError(
+                f"Unsupported export profile {profile_name!r}: vertical 9:16 profiles are "
+                "opt-in only and disabled by default (pass enable_vertical_profile=True / "
+                "--enable-vertical-profile to opt in)."
+            )
+        return copy.deepcopy(OPTIONAL_VERTICAL_PROFILES[vkey])
+    supported = ", ".join(EXPORT_PROFILES.keys())
+    raise ValueError(f"Unsupported export profile {profile_name!r}; expected one of: {supported}")
 
 
 def build_export_profile_cmd(
@@ -2860,6 +3031,7 @@ def build_export_profile_cmd(
     *,
     audio_path: str | Path | None = None,
     preset: str | None = None,
+    crf: int | float | None = None,
     input_color_space: str | None = None,
     input_interlaced: bool = False,
     apply_loudnorm: bool = True,
@@ -2867,18 +3039,24 @@ def build_export_profile_cmd(
     measured_loudnorm: Mapping[str, object] | None = None,
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
+    enable_vertical_profile: bool = False,
 ) -> list[str]:
-    """Construct the canonical FFmpeg command for a main 16:9 export profile
-    (`youtube-8k60` or `facebook-1080p60`), enforcing progressive scan, CABAC,
-    Constrained VBR (or 2-pass VBR when `pass_num` is 1 or 2), 2-second Closed GOP,
-    Manim-tuned B-frames/refs, BT.709 color signaling, `+faststart`, and 48 kHz
-    stereo AAC-LC audio."""
+    """Construct the canonical FFmpeg command for an export profile
+    (`youtube-8k60`, `facebook-1080p60`, or opt-in `vertical-1080p30` when
+    `enable_vertical_profile=True`), enforcing progressive scan, CABAC,
+    Constrained VBR (or capped CRF-VBV when `crf` is provided, or 2-pass VBR
+    when `pass_num` is 1 or 2), 2-second Closed GOP (`+cgop-ildct-ilme`),
+    Manim-tuned B-frames/refs, BT.709 color signaling, `-use_editlist 0`,
+    `+faststart+negative_cts_offsets`, `-shortest`, AAC priming trim, and
+    48 kHz stereo AAC-LC audio."""
     if pass_num is not None and pass_num not in (1, 2):
         raise ValueError(f"pass_num must be 1, 2, or None, got {pass_num!r}")
     if pass_num is not None and passlogfile is None:
         raise ValueError("passlogfile is required when pass_num is 1 or 2")
+    if crf is not None and pass_num is not None:
+        raise ValueError("crf cannot be combined with 2-pass bitrate encoding (pass_num)")
 
-    spec = get_export_profile(profile_name)
+    spec = get_export_profile(profile_name, enable_vertical_profile=enable_vertical_profile)
     v_path = _validate_safe_path(video_path, label="video_path")
     o_path = (
         Path(os.devnull)
@@ -2927,6 +3105,12 @@ def build_export_profile_cmd(
     if a_path is not None:
         cmd.extend(["-i", str(a_path), "-map", "0:v:0", "-map", "1:a:0"])
 
+    rate_control_args = (
+        ["-crf", str(crf)]
+        if crf is not None
+        else ["-b:v", str(spec["video_bitrate"])]
+    )
+
     cmd.extend([
         "-vf", vf,
         "-c:v", str(spec["video_codec"]),
@@ -2935,7 +3119,7 @@ def build_export_profile_cmd(
         "-preset", str(preset or spec["preset"]),
         "-tune", str(spec["tune"]),
         "-coder", str(int(spec["coder"])),
-        "-flags", "-ildct-ilme",
+        "-flags", "+cgop-ildct-ilme",
         "-pix_fmt", pix_fmt,
         "-r", str(fps),
         "-g", str(gop),
@@ -2944,7 +3128,7 @@ def build_export_profile_cmd(
         "-bf", str(b_frames),
         "-refs", str(refs),
         "-x264-params", x264_params,
-        "-b:v", str(spec["video_bitrate"]),
+        *rate_control_args,
         "-maxrate", str(spec["maxrate"]),
         "-bufsize", str(spec["bufsize"]),
         *BT709_COLOR_FLAGS,
@@ -2957,6 +3141,7 @@ def build_export_profile_cmd(
         cmd.extend(["-an", "-f", "mp4", str(o_path)])
         return cmd
 
+    af_stages: list[str] = []
     if apply_loudnorm:
         lufs = float(spec["loudness_lufs"])
         tp = float(spec["true_peak_dbtp"])
@@ -2971,7 +3156,14 @@ def build_export_profile_cmd(
                 f":offset={measured_loudnorm['target_offset']}"
                 ":linear=true"
             )
-        cmd.extend(["-af", f"{resample},{ln},{resample}"])
+        af_stages.extend([resample, ln, resample])
+    else:
+        af_stages.append(_resample_48k_filter(use_soxr=use_soxr))
+
+    # Cancel native FFmpeg AAC encoder 1024-sample (21.3 ms @ 48 kHz) priming delay
+    # when muxing without edit lists (-use_editlist 0).
+    af_stages.extend(["atrim=start_sample=1024", "asetpts=PTS-STARTPTS"])
+    cmd.extend(["-af", ",".join(af_stages)])
 
     cmd.extend([
         "-c:a", str(spec["audio_codec"]),
@@ -2979,7 +3171,9 @@ def build_export_profile_cmd(
         "-b:a", str(spec["audio_bitrate"]),
         "-ar", str(int(spec["audio_sample_rate"])),
         "-ac", str(int(spec["audio_channels"])),
-        "-movflags", "+faststart",
+        "-use_editlist", "0",
+        "-movflags", "+faststart+negative_cts_offsets",
+        "-shortest",
         str(o_path),
     ])
     return cmd
@@ -2998,6 +3192,7 @@ def build_export_profile_two_pass_cmds(
     apply_loudnorm: bool = True,
     use_soxr: bool | None = None,
     measured_loudnorm: Mapping[str, object] | None = None,
+    enable_vertical_profile: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Construct the `(pass1_cmd, pass2_cmd)` pair for true 2-pass VBR export."""
     pass1_cmd = build_export_profile_cmd(
@@ -3010,6 +3205,7 @@ def build_export_profile_two_pass_cmds(
         apply_loudnorm=False,
         pass_num=1,
         passlogfile=passlogfile,
+        enable_vertical_profile=enable_vertical_profile,
     )
     pass2_cmd = build_export_profile_cmd(
         video_path,
@@ -3024,6 +3220,7 @@ def build_export_profile_two_pass_cmds(
         measured_loudnorm=measured_loudnorm,
         pass_num=2,
         passlogfile=passlogfile,
+        enable_vertical_profile=enable_vertical_profile,
     )
     return pass1_cmd, pass2_cmd
 
@@ -3035,14 +3232,21 @@ def export_for_profile(
     *,
     audio_path: str | Path | None = None,
     preset: str | None = None,
+    crf: int | float | None = None,
     apply_loudnorm: bool = True,
+    measured_loudnorm: Mapping[str, object] | None = None,
     two_pass: bool = False,
     use_soxr: bool | None = None,
+    enable_vertical_profile: bool = False,
     timeout: float = DEFAULT_FINALIZE_TIMEOUT,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> Path:
-    """Export a main 16:9 video using a canonical profile (`youtube-8k60` or `facebook-1080p60`),
-    with optional true 2-pass VBR (`two_pass=True`, automatically cleaning up temp passlogs)."""
+    """Export a video using a canonical main 16:9 profile (`youtube-8k60` or
+    `facebook-1080p60`), or an opt-in 9:16 vertical profile when
+    `enable_vertical_profile=True`, with optional true 2-pass VBR (`two_pass=True`,
+    automatically cleaning up temp passlogs) or capped CRF-VBV (`crf=18`)."""
+    # Validate profile & opt-in requirement before creating output directories or probing
+    get_export_profile(profile_name, enable_vertical_profile=enable_vertical_profile)
     out_file = Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     in_color_space: str | None = None
@@ -3073,6 +3277,8 @@ def export_for_profile(
                 input_interlaced=in_interlaced,
                 apply_loudnorm=apply_loudnorm,
                 use_soxr=use_soxr,
+                measured_loudnorm=measured_loudnorm,
+                enable_vertical_profile=enable_vertical_profile,
             )
             subprocess.run(pass1_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
             subprocess.run(pass2_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
@@ -3083,10 +3289,13 @@ def export_for_profile(
             profile_name,
             audio_path=audio_path,
             preset=preset,
+            crf=crf,
             input_color_space=in_color_space,
             input_interlaced=in_interlaced,
             apply_loudnorm=apply_loudnorm,
             use_soxr=use_soxr,
+            measured_loudnorm=measured_loudnorm,
+            enable_vertical_profile=enable_vertical_profile,
         )
         subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     return out_file
@@ -3319,6 +3528,7 @@ __all__ = [
     "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
     "EXPORT_PROFILES",
+    "OPTIONAL_VERTICAL_PROFILES",
     "FUTURE_VERTICAL_9X16_REFERENCE_SPEC",
     "GEMINI_TTS_AUDIO_SPEC",
     "DEFAULT_FFPROBE_TIMEOUT", "DEFAULT_FFMPEG_TIMEOUT",
@@ -3337,7 +3547,7 @@ __all__ = [
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path", "build_subtitle_filter",
     "probe_media_duration", "probe_audio_stream", "probe_video_field_order", "export_dubbing_stems",
-    "ffmpeg_supports_soxr", "build_tts_mastering_filter", "master_gemini_tts_wav",
+    "ffmpeg_supports_soxr", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "build_finalize_cmd", "finalize_master",
     "get_export_profile", "build_export_profile_cmd", "build_export_profile_two_pass_cmds", "export_for_profile",

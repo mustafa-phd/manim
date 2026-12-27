@@ -252,7 +252,7 @@ def test_build_export_profile_cmd_flags_and_bt709_handling(
     assert _flag_value(cmd_untagged, "-level:v") == expected_level
     assert _flag_value(cmd_untagged, "-tune") == "animation"
     assert _flag_value(cmd_untagged, "-coder") == "1"
-    assert _flag_value(cmd_untagged, "-flags") == "-ildct-ilme"
+    assert _flag_value(cmd_untagged, "-flags") == "+cgop-ildct-ilme"
     assert _flag_value(cmd_untagged, "-pix_fmt") == "yuv420p"
     assert _flag_value(cmd_untagged, "-r") == "60"
     assert _flag_value(cmd_untagged, "-g") == "120"
@@ -295,7 +295,10 @@ def test_build_export_profile_cmd_flags_and_bt709_handling(
     af = _flag_value(cmd_untagged, "-af")
     assert "loudnorm=I=-14.0:TP=-1.0:LRA=11" in af
     assert "aresample=48000:resampler=soxr:precision=28:dither_method=triangular" in af
-    assert _flag_value(cmd_untagged, "-movflags") == "+faststart"
+    assert "atrim=start_sample=1024,asetpts=PTS-STARTPTS" in af
+    assert _flag_value(cmd_untagged, "-use_editlist") == "0"
+    assert _flag_value(cmd_untagged, "-movflags") == "+faststart+negative_cts_offsets"
+    assert "-shortest" in cmd_untagged
     assert cmd_untagged[-1].endswith(f"{profile_name}.mp4")
 
     # Already BT.709 source skips BT.601->BT.709 matrix conversion; interlaced input prepends yadif
@@ -335,7 +338,9 @@ def test_build_export_profile_two_pass_cmds_and_temp_passlog_cleanup(tmp_path: P
     assert "-movflags" not in p1
     assert _flag_value(p2, "-pass") == "2"
     assert _flag_value(p2, "-passlogfile") == str(tmp_path / "passlog")
-    assert _flag_value(p2, "-movflags") == "+faststart"
+    assert _flag_value(p2, "-use_editlist") == "0"
+    assert _flag_value(p2, "-movflags") == "+faststart+negative_cts_offsets"
+    assert "-shortest" in p2
     assert p2[-1] == str(out)
 
     recorded_cmds: list[list[str]] = []
@@ -698,6 +703,11 @@ def test_e2e_facebook_1080p60_two_pass_and_youtube_8k60_probe(tmp_path: Path) ->
     )
     assert fb_out.is_file() and fb_out.stat().st_size > 0
     assert audio_master._mp4_has_faststart(fb_out) is True
+    sys.path.insert(0, str(REPO_ROOT / "template" / "scripts"))
+    import mp4_atoms  # noqa: E402
+    fb_atoms = mp4_atoms.inspect_mp4(fb_out)
+    assert fb_atoms["edit_list"] is False
+    assert fb_atoms["fast_start"] is True
 
     fb_streams = _ffprobe_streams(fb_out)
     v = fb_streams["video"]
@@ -719,6 +729,7 @@ def test_e2e_facebook_1080p60_two_pass_and_youtube_8k60_probe(tmp_path: Path) ->
     assert a["profile"] == "LC"
     assert int(a["sample_rate"]) == 48000
     assert int(a["channels"]) == 2
+    assert abs(float(v["duration"]) - float(a["duration"])) <= 0.05
 
     # Confirm Closed GOP 2s (keyframes at 0.0s and 2.0s) via ffprobe packet flags
     kf_proc = subprocess.run(
@@ -772,6 +783,9 @@ def test_e2e_facebook_1080p60_two_pass_and_youtube_8k60_probe(tmp_path: Path) ->
         timeout=120.0,
     )
     assert yt_out.is_file() and audio_master._mp4_has_faststart(yt_out) is True
+    yt_atoms = mp4_atoms.inspect_mp4(yt_out)
+    assert yt_atoms["edit_list"] is False
+    assert yt_atoms["fast_start"] is True
     yt_streams = _ffprobe_streams(yt_out)
     yv = yt_streams["video"]
     ya = yt_streams["audio"]
@@ -781,6 +795,7 @@ def test_e2e_facebook_1080p60_two_pass_and_youtube_8k60_probe(tmp_path: Path) ->
     assert int(yv["width"]) == 7680
     assert int(yv["height"]) == 4320
     assert yv["field_order"] == "progressive"
+    assert int(yv["has_b_frames"]) == 2
     assert yv["color_space"] == "bt709"
     assert ya["codec_name"] == "aac"
     assert ya["profile"] == "LC"
@@ -865,3 +880,429 @@ def test_inspect_frame_caps_repo_stored_shot_images_to_hd_1280x720(tmp_path: Pat
     report_native = build_video.inspect_frame(src_1080p, frame_spec=0, out_path=native_dest)
     assert report_native["width"] == 1920
     assert report_native["height"] == 1080
+
+
+# ---------------------------------------------------------------------------
+# 7. Wave 14A: CRF-VBV, Lossless Intermediates & Single-Lossy Master Routing
+# ---------------------------------------------------------------------------
+
+def test_build_export_profile_cmd_supports_capped_crf_vbv() -> None:
+    cmd = audio_master.build_export_profile_cmd(
+        "build/mezzanine.mkv",
+        "dist/fb_crf.mp4",
+        "facebook-1080p60",
+        crf=18,
+        input_color_space="bt709",
+        use_soxr=True,
+    )
+    assert _flag_value(cmd, "-crf") == "18"
+    assert "-b:v" not in cmd
+    assert "-minrate" not in cmd
+    assert _flag_value(cmd, "-maxrate") == "12M"
+    assert _flag_value(cmd, "-bufsize") == "20M"
+    assert _flag_value(cmd, "-flags") == "+cgop-ildct-ilme"
+    assert _flag_value(cmd, "-use_editlist") == "0"
+    assert _flag_value(cmd, "-movflags") == "+faststart+negative_cts_offsets"
+    assert "-shortest" in cmd
+
+
+def test_lossless_intermediate_cmd_and_render_chapter_lossless(tmp_path: Path) -> None:
+    cmd = build_video.build_lossless_intermediate_cmd("ch01.mp4", "ch01_lossless.mkv")
+    assert _flag_value(cmd, "-c:v") == "libx264"
+    assert _flag_value(cmd, "-crf") == "0"
+    assert _flag_value(cmd, "-preset") == "ultrafast"
+    assert _flag_value(cmd, "-colorspace") == "bt709"
+    assert _flag_value(cmd, "-color_primaries") == "bt709"
+    assert _flag_value(cmd, "-color_trc") == "bt709"
+    assert _flag_value(cmd, "-color_range") == "tv"
+
+    captured_cmds: list[list[str]] = []
+
+    def fake_run(c, **kwargs):
+        captured_cmds.append(list(c))
+        # Create expected .mov file inside media/videos/...
+        _, fname, cls_name, _ = build_video.CHAPTERS[0]
+        mov_path = (
+            tmp_path
+            / "media"
+            / "videos"
+            / Path(fname).stem
+            / build_video._manim_quality_dir("preview")
+            / f"{cls_name}.mov"
+        )
+        mov_path.parent.mkdir(parents=True, exist_ok=True)
+        mov_path.write_bytes(b"fake-lossless-mov")
+        return mock.Mock(returncode=0)
+
+    with mock.patch.object(build_video.subprocess, "run", side_effect=fake_run):
+        out = build_video.render_chapter(
+            1,
+            mode="preview",
+            output_dir=tmp_path / "out",
+            repo_root=tmp_path,
+            precomputed_hash="abc",
+            lossless=True,
+        )
+    assert out.suffix == ".mov"
+    assert out.is_file()
+    assert "--format" in captured_cmds[0]
+    assert _flag_value(captured_cmds[0], "--format") == "mov"
+
+
+def test_master_voice_profile_skips_double_lossy_finalize_and_cleans_intermediates(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # 1. Dry-run confirms skip_lossy_finalize and mezzanine export_source
+    build_video.main(["--dry-run", "--master", "--voice", "audio/v.wav", "--profile", "facebook-1080p60"])
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["skip_lossy_finalize"] is True
+    assert plan["cleanup_intermediates"] is True
+    assert plan["export_source"].endswith("ministry_digital_economy_master_mezzanine.mkv")
+
+    # 2. Execution routes lossless mezzanine directly into export_for_profile(), never calling finalize_master()
+    fake_ch = tmp_path / "ch01.mkv"
+    fake_ch.write_bytes(b"ch01")
+    fake_voice = tmp_path / "voice.wav"
+    fake_voice.write_bytes(b"wav")
+    mezz_path = tmp_path / "ministry_digital_economy_master_mezzanine.mkv"
+    out_mp4 = tmp_path / "fb_out.mp4"
+
+    def fake_concat(vids, out_p, **kwargs):
+        Path(out_p).parent.mkdir(parents=True, exist_ok=True)
+        Path(out_p).write_bytes(b"lossless-mezzanine")
+        return Path(out_p)
+
+    with (
+        mock.patch.object(build_video, "BUILD_DIR", tmp_path),
+        mock.patch.object(build_video, "ensure_preflight"),
+        mock.patch.object(build_video, "render_chapters_parallel", return_value=[fake_ch]),
+        mock.patch.object(build_video, "concat_chapters_crossfade", side_effect=fake_concat) as m_concat,
+        mock.patch.object(
+            build_video,
+            "build_master_sfx_timeline",
+            return_value=({"sounds": []}, tmp_path / "sfx.timeline.json"),
+        ),
+        mock.patch.object(audio_master, "finalize_master") as m_finalize,
+        mock.patch.object(audio_master, "export_for_profile", return_value=out_mp4) as m_export,
+    ):
+        build_video.main([
+            "--master",
+            "--voice", str(fake_voice),
+            "--profile", "facebook-1080p60",
+            "--out", str(out_mp4),
+        ])
+
+    m_concat.assert_called_once()
+    m_finalize.assert_not_called()
+    m_export.assert_called_once_with(
+        mezz_path,
+        out_mp4,
+        "facebook-1080p60",
+        audio_path=fake_voice,
+    )
+    # Temporary lossless mezzanine must be cleaned up automatically
+    assert not mezz_path.exists()
+
+
+# ---------------------------------------------------------------------------
+# 8. Wave 14A: Gemini 3.8 Flash TTS Raw 24 kHz PCM Ingest & Template Parity
+# ---------------------------------------------------------------------------
+
+def _generate_synthetic_24k_pcm_bytes(duration_s: float = 3.0) -> bytes:
+    sr = 24000
+    n = int(sr * duration_s)
+    frames = bytearray()
+    for i in range(n):
+        t = i / sr
+        env = 0.22 * (0.5 + 0.5 * math.sin(2.0 * math.pi * 2.5 * t))
+        sig = (
+            0.60 * math.sin(2.0 * math.pi * 180.0 * t)
+            + 0.25 * math.sin(2.0 * math.pi * 540.0 * t)
+            + 0.15 * math.sin(2.0 * math.pi * 1400.0 * t)
+        )
+        sample = max(-32767, min(32767, int(round(sig * env * 32767))))
+        frames.extend(struct.pack("<h", sample))
+    return bytes(frames)
+
+
+def test_wrap_gemini_tts_pcm_to_wav_and_validation(tmp_path: Path) -> None:
+    raw_pcm = _generate_synthetic_24k_pcm_bytes(duration_s=0.25)
+    pcm_file = tmp_path / "gemini_raw.pcm"
+    pcm_file.write_bytes(raw_pcm)
+
+    wav_from_file = audio_master.wrap_gemini_tts_pcm_to_wav(pcm_file, tmp_path / "wrapped_file.wav")
+    with wave.open(str(wav_from_file), "rb") as wf:
+        assert wf.getnchannels() == 1
+        assert wf.getsampwidth() == 2
+        assert wf.getframerate() == 24000
+        assert wf.getnframes() == int(24000 * 0.25)
+
+    wav_from_bytes = audio_master.wrap_gemini_tts_pcm_to_wav(raw_pcm, tmp_path / "wrapped_bytes.wav")
+    assert wav_from_bytes.read_bytes() == wav_from_file.read_bytes()
+
+    # Existing valid 24 kHz 16-bit mono WAV passes through cleanly
+    wav_passthrough = audio_master.wrap_gemini_tts_pcm_to_wav(wav_from_file, tmp_path / "passthrough.wav")
+    assert wav_passthrough.read_bytes() == wav_from_file.read_bytes()
+
+    # Empty or misaligned PCM is rejected
+    with pytest.raises(ValueError, match="empty"):
+        audio_master.wrap_gemini_tts_pcm_to_wav(b"", tmp_path / "empty.wav")
+    with pytest.raises(ValueError, match="not aligned"):
+        audio_master.wrap_gemini_tts_pcm_to_wav(b"\x00\x01\x02", tmp_path / "odd.wav")
+
+
+def test_template_finalize_gemini_pcm_soxr_and_two_pass_parity(tmp_path: Path) -> None:
+    if str(REPO_ROOT / "template" / "scripts") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "template" / "scripts"))
+    import finalize as tpl_fin  # noqa: E402
+
+    raw_pcm = _generate_synthetic_24k_pcm_bytes(duration_s=0.2)
+    pcm_file = tmp_path / "tts_24k.pcm"
+    pcm_file.write_bytes(raw_pcm)
+    out_wav = tpl_fin.wrap_gemini_tts_pcm_to_wav(pcm_file, tmp_path / "tts_24k.wav", base_dir=tmp_path)
+    with wave.open(str(out_wav), "rb") as wf:
+        assert wf.getframerate() == 24000
+        assert wf.getnchannels() == 1
+        assert wf.getsampwidth() == 2
+
+    mix_cmd_soxr = tpl_fin.build_mix_cmd(
+        str(out_wav), [], None, -26.0, 5.0, str(tmp_path / "mix.wav"),
+        base_dir=tmp_path, use_soxr=True, tts_mastering=True,
+    )
+    fc = _flag_value(mix_cmd_soxr, "-filter_complex")
+    assert "aresample=48000:resampler=soxr:precision=28:dither_method=triangular" in fc
+    assert "highpass=f=80" in fc
+    assert "equalizer=f=3200:t=q:w=1.4:g=-1.5" in fc
+    assert "equalizer=f=5200:t=q:w=1.2:g=1.2" in fc
+    assert "acompressor=threshold=-18dB:ratio=2.5:attack=10:release=120:makeup=1.5" in fc
+
+    p2_soxr = tpl_fin.build_normalise_pass2_cmd(
+        str(tmp_path / "mix.wav"),
+        str(tmp_path / "norm.wav"),
+        -14.0,
+        -1.0,
+        {
+            "input_i": "-18.5",
+            "input_tp": "-3.0",
+            "input_lra": "5.5",
+            "input_thresh": "-29.0",
+            "target_offset": "0.2",
+        },
+        use_soxr=True,
+    )
+    af_p2 = _flag_value(p2_soxr, "-af")
+    assert "loudnorm=I=-14.0:TP=-1.0:LRA=11" in af_p2
+    assert "linear=true" in af_p2
+    assert "aresample=48000:resampler=soxr:precision=28:dither_method=triangular" in af_p2
+
+    p2_fallback = tpl_fin.build_normalise_pass2_cmd(
+        str(tmp_path / "mix.wav"),
+        str(tmp_path / "norm.wav"),
+        -14.0,
+        -1.0,
+        {
+            "input_i": "-18.5",
+            "input_tp": "-3.0",
+            "input_lra": "5.5",
+            "input_thresh": "-29.0",
+            "target_offset": "0.2",
+        },
+        use_soxr=False,
+    )
+    assert "aresample=48000:filter_size=256" in _flag_value(p2_fallback, "-af")
+
+
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
+    reason="ffmpeg/ffprobe not installed",
+)
+def test_e2e_gemini_raw_pcm_ingest_and_mastering(tmp_path: Path) -> None:
+    if str(REPO_ROOT / "template" / "scripts") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "template" / "scripts"))
+    import mp4_atoms  # noqa: E402
+
+    raw_pcm_path = tmp_path / "gemini_24k_mono.pcm"
+    raw_pcm_path.write_bytes(_generate_synthetic_24k_pcm_bytes(duration_s=3.5))
+
+    mastered_m4a = tmp_path / "gemini_from_pcm.m4a"
+    res = audio_master.master_gemini_tts_wav(
+        raw_pcm_path,
+        mastered_m4a,
+        profile_name="youtube-8k60",
+        output_format="aac",
+    )
+    assert res["codec"] == "aac"
+    assert res["audio_bitrate"] == "384k"
+    assert res["pass1_measured"] is not None
+    atoms = mp4_atoms.inspect_mp4(mastered_m4a)
+    assert atoms["edit_list"] is False
+    assert atoms["fast_start"] is True
+    streams = _ffprobe_streams(mastered_m4a)
+    a = streams["audio"]
+    assert a["codec_name"] == "aac"
+    assert a["profile"] == "LC"
+    assert int(a["sample_rate"]) == 48000
+    assert int(a["channels"]) == 2
+    loud = audio_master.measure_loudness(mastered_m4a, standard="youtube", tolerance_lu=1.5)
+    assert loud["within_lufs"] is True, loud
+    assert loud["within_tp"] is True, loud
+
+
+# ---------------------------------------------------------------------------
+# 9. Wave 14A: Strictly Opt-In Vertical 9:16 30fps Profile Namespace
+# ---------------------------------------------------------------------------
+
+def test_optional_vertical_profiles_opt_in_contract() -> None:
+    # Default EXPORT_PROFILES stays strictly 16:9-only
+    assert set(audio_master.EXPORT_PROFILES.keys()) == {"youtube-8k60", "facebook-1080p60"}
+    assert "vertical-1080p30" not in audio_master.EXPORT_PROFILES
+    assert "vertical_1080p30" not in audio_master.EXPORT_PROFILES
+
+    assert set(audio_master.OPTIONAL_VERTICAL_PROFILES.keys()) == {"vertical-1080p30"}
+
+    # Rejected by default unless enable_vertical_profile=True
+    for alias in ("vertical-1080p30", "vertical_1080p30"):
+        with pytest.raises(ValueError, match="opt-in only"):
+            audio_master.get_export_profile(alias)
+        with pytest.raises(ValueError, match="opt-in only"):
+            audio_master.build_export_profile_cmd("in.mp4", "out.mp4", alias)
+
+    # Resolved cleanly with explicit opt-in
+    spec = audio_master.get_export_profile("vertical-1080p30", enable_vertical_profile=True)
+    spec_alias = audio_master.get_export_profile("vertical_1080p30", enable_vertical_profile=True)
+    assert spec == spec_alias
+    assert spec["aspect_ratio"] == "9:16"
+    assert spec["width"] == 1080
+    assert spec["height"] == 1920
+    assert spec["fps"] == 30
+    assert spec["video_profile"] == "high"
+    assert spec["video_level"] == "4.1"
+    assert spec["coder"] == 1
+    assert spec["b_frames"] == 2
+    assert spec["gop_frames"] == 60
+    assert spec["closed_gop"] is True
+    assert spec["video_bitrate"] == "6M"
+    assert spec["maxrate"] == "8M"
+    assert spec["bufsize"] == "12M"
+    assert "minrate" not in spec
+    assert spec["pix_fmt"] == "yuv420p"
+    assert spec["color_space"] == "bt709"
+    assert spec["audio_codec"] == "aac"
+    assert spec["audio_sample_rate"] == 48000
+    assert spec["loudness_lufs"] == -14.0
+
+    # CLI rejects vertical-1080p30 without --enable-vertical-profile and accepts with it
+    rejected = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "pipeline" / "build_video.py"), "--dry-run", "--profile", "vertical-1080p30"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert rejected.returncode != 0
+    assert "opt-in only" in rejected.stderr
+
+    for alias in ("vertical-1080p30", "vertical_1080p30"):
+        accepted = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "pipeline" / "build_video.py"),
+                "--dry-run",
+                "--profile",
+                alias,
+                "--enable-vertical-profile",
+            ],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        assert accepted.returncode == 0, accepted.stderr
+        payload = json.loads(accepted.stdout)
+        assert payload["enable_vertical_profile"] is True
+        assert payload["export_profile"]["resolution"] == "1080x1920"
+        assert payload["export_profile"]["fps"] == 30
+        assert _flag_value(payload["export_cmd"], "-level:v") == "4.1"
+        assert _flag_value(payload["export_cmd"], "-g") == "60"
+        assert _flag_value(payload["export_cmd"], "-flags") == "+cgop-ildct-ilme"
+        assert _flag_value(payload["export_cmd"], "-use_editlist") == "0"
+        assert _flag_value(payload["export_cmd"], "-movflags") == "+faststart+negative_cts_offsets"
+
+
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
+    reason="ffmpeg/ffprobe not installed",
+)
+def test_e2e_opt_in_vertical_1080p30_ffprobe_compliance(tmp_path: Path) -> None:
+    if str(REPO_ROOT / "template" / "scripts") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "template" / "scripts"))
+    import mp4_atoms  # noqa: E402
+
+    src_vid = tmp_path / "vert_src.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-hide_banner", "-v", "error",
+            "-f", "lavfi", "-i", "testsrc2=size=360x640:rate=30:duration=2.2",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            str(src_vid),
+        ],
+        check=True,
+        timeout=30,
+    )
+    tts_wav = _write_synthetic_24k_tts_wav(tmp_path / "vert_voice_24k.wav", duration_s=2.2)
+
+    vert_out = tmp_path / "vertical_1080p30.mp4"
+    audio_master.export_for_profile(
+        src_vid,
+        vert_out,
+        "vertical_1080p30",
+        audio_path=tts_wav,
+        preset="fast",
+        enable_vertical_profile=True,
+        timeout=120.0,
+    )
+    assert vert_out.is_file() and vert_out.stat().st_size > 0
+    atoms = mp4_atoms.inspect_mp4(vert_out)
+    assert atoms["edit_list"] is False
+    assert atoms["fast_start"] is True
+
+    streams = _ffprobe_streams(vert_out)
+    v = streams["video"]
+    a = streams["audio"]
+    assert v["codec_name"] == "h264"
+    assert v["profile"] == "High"
+    assert int(v["level"]) == 41
+    assert int(v["width"]) == 1080
+    assert int(v["height"]) == 1920
+    assert v["r_frame_rate"] == "30/1"
+    assert v["field_order"] == "progressive"
+    assert int(v["has_b_frames"]) == 2
+    assert v["pix_fmt"] == "yuv420p"
+    assert v["color_space"] == "bt709"
+    assert v["color_primaries"] == "bt709"
+    assert v["color_transfer"] == "bt709"
+    assert v["color_range"] == "tv"
+    assert a["codec_name"] == "aac"
+    assert a["profile"] == "LC"
+    assert int(a["sample_rate"]) == 48000
+    assert int(a["channels"]) == 2
+    assert abs(float(v["duration"]) - float(a["duration"])) <= 0.05
+
+    # Closed 60-frame (2.0s) GOP verification
+    kf_proc = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-skip_frame", "nokey", "-show_entries", "frame=pts_time",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(vert_out),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    kf_times = [float(ln.strip()) for ln in kf_proc.stdout.splitlines() if ln.strip()]
+    assert len(kf_times) == 2, kf_times
+    assert abs(kf_times[0] - 0.0) < 0.05
+    assert abs(kf_times[1] - 2.0) < 0.05
+
