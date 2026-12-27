@@ -13,9 +13,7 @@ colors resolve through `theme.C` tokens.
 from __future__ import annotations
 
 import math
-import os
 import re
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -77,7 +75,7 @@ from components.layout import (
     store_shot,
     transition_plate,
 )
-from components.icons import load_icon, load_sanitized_svg_mobject, sanitize_svg_markup
+from components.icons import load_icon
 from components.plates import (
     DEFAULT_H,
     DEFAULT_W,
@@ -90,7 +88,7 @@ from components.plates import (
     fast_gaussian_blur,
     make_photo_card,
 )
-from components.realmedia import bg, render_glow_plate, render_phone_plate
+from components.realmedia import render_glow_plate, render_phone_plate
 from components.tokens import C, EASE, ensure_contrast, hex_to_rgb
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
@@ -613,11 +611,6 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         return self.obj_mob(canvas, key, diam)
 
 
-CH02_PLATES = ChapterPlateEngine("ch02_04", cache_subdir="graded", center_mode=False)
-CH05_PLATES = ChapterPlateEngine("ch05_07", cache_subdir="graded", center_mode=False)
-CH11_PLATES = ChapterPlateEngine("ch11_14", cache_subdir="plates", center_mode=True)
-
-
 # ---------------------------------------------------------------------------
 # Shared Typography, Diagram & Institutional Visual Helpers
 # ---------------------------------------------------------------------------
@@ -647,39 +640,6 @@ def shot_counter(value: float, size: int = 170, color: str = GOLD,
 def question_row(text: str, size: int = 64, color: str = C.CREAM, qcolor: str | None = None):
     return rtl_row(shot_big(text, size=size, color=color),
                    qmark(size=int(size * 1.15), color=qcolor or color), buff=0.18)
-
-
-def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
-    """Glowing Iraq outline isolated from the licensed NordNordWest SVG map (sanitized & atomic)."""
-    src = REAL_ROOT / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
-    out = CH02_PLATES.cache_dir / "iraq_only.svg"
-    if not _is_valid_cached_file(out):
-        svg = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=False)
-        m = re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, re.S)
-        if m is None:
-            m = re.search(r'<path[^>]*d="([^"]+)"[^>]*fill="#FEFEE9"', svg, re.S)
-        d = m.group(1)
-        isolated = sanitize_svg_markup(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240.172 1263.234">'
-            f'<path d="{d}" fill="{TEAL}" fill-opacity="0.85" '
-            f'stroke="{GOLD}" stroke-width="7" stroke-linejoin="round"/></svg>',
-            reject_dtd=True,
-        )
-        out.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(dir=str(out.parent), prefix=".iraq_only.", suffix=".tmp.svg")
-        os.close(fd)
-        tmp_path = Path(tmp_name)
-        try:
-            tmp_path.write_text(isolated, encoding="utf-8")
-            os.replace(tmp_path, out)
-        except Exception:
-            tmp_path.unlink(missing_ok=True)
-            raise
-    mob = load_sanitized_svg_mobject(out)
-    mob.scale_to_fit_height(height)
-    mob.set_fill(fill, opacity=0.82)
-    mob.set_stroke(stroke, width=5, opacity=0.95)
-    return mob
 
 
 def plaque(width: float, height: float, color: str = GOLD, fill: str = C.SURFACE_DEEP, opacity: float = 0.88):
@@ -810,12 +770,6 @@ def count_motion(mob, value: float, run_time: float = 1.2):
     return go
 
 
-def ch08_plate(name: str, darken: float = 0.5, tint: float = 0.45):
-    canonical = name if any(name.startswith(p) for p in ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")) else f"ch08_10/{name}"
-    return bg(canonical, darken=darken, tint=tint,
-              scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)))
-
-
 def link(a, b, color: str = GOLD, opacity: float = 0.55, width: float = 5):
     return Line(a, b, color=color, stroke_width=width, stroke_opacity=opacity)
 
@@ -848,11 +802,6 @@ def disc_node(label: str, color: str, pos, icon_name: str, size: int = 40,
     lab = shot_big(label, size=size, color=C.CREAM)
     lab.move_to([pos[0], pos[1] - r - 0.45, 0])
     return Group(Group(disc, ic), lab)
-
-
-def decree_chip(size: int = 46, num_size: int = 80):
-    return rtl_row(shot_big("قرار", size=size, color=C.CREAM),
-                   shot_bignum("590", size=num_size, color=GOLD), buff=0.26)
 
 
 def subscribe_pill(text: str = "اشتركوا", width: float = 4.4):
@@ -1705,12 +1654,12 @@ __all__ = [
     "SMPTE_TOP_BUFF", "SMPTE_SIDE_BUFF", "SMPTE_SAFE_WIDTH", "SMPTE_SAFE_HEIGHT",
     "CAPTION_SAFE_BOTTOM_BUFF",
     "place_headline", "clamp_container",
-    "ChapterPlateEngine", "CH02_PLATES", "CH05_PLATES", "CH11_PLATES",
+    "ChapterPlateEngine",
     "shot_big", "shot_bignum", "shot_counter", "question_row",
-    "iraq_map_mob", "plaque", "support_icon", "bar_rect", "path_mob",
+    "plaque", "support_icon", "bar_rect", "path_mob",
     "paper", "container", "seat", "chair", "dark_band",
-    "head_q", "count_motion", "ch08_plate", "link", "pulse",
-    "disc_node", "decree_chip",
+    "head_q", "count_motion", "link", "pulse",
+    "disc_node",
     "subscribe_pill", "gauge",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
     "lock_2d_hud", "cue_word_timestamps", "cine", "play_rehook_beat",

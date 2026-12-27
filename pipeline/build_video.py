@@ -54,6 +54,7 @@ try:
         resolve_episode_dir,
         resolve_episode_dist_dir,
         resolve_episode_images_dir,
+        resolve_episode_script_path,
     )
     from pipeline.shot_discovery import (
         clear_shot_ast_cache,
@@ -71,6 +72,7 @@ except ImportError:
         resolve_episode_dir,
         resolve_episode_dist_dir,
         resolve_episode_images_dir,
+        resolve_episode_script_path,
     )
     from shot_discovery import (  # type: ignore[no-redef]
         clear_shot_ast_cache,  # noqa: F401
@@ -79,7 +81,7 @@ except ImportError:
 
 EPISODE_REL = f"videos/{DEFAULT_EPISODE_SLUG}"
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
-SCRIPT_PATH = EPISODE_DIR / "script-round36.txt"
+SCRIPT_PATH = resolve_episode_script_path(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT)
 
 
 def _episode_build_dir(
@@ -142,7 +144,11 @@ def discover_episode_script(
     except OSError:
         is_default = ep_dir.name == DEFAULT_EPISODE_SLUG
 
-    preferred = ep_dir / "script-round36.txt"
+    try:
+        configured = resolve_episode_script_path(ep_dir.name, repo_root=root)
+        preferred = ep_dir / configured.name
+    except ValueError:
+        preferred = ep_dir / "script.txt"
     if preferred.is_file():
         return preferred
     for search_dir in (ep_dir, ep_dir / "data"):
@@ -153,9 +159,6 @@ def discover_episode_script(
             if matches:
                 return matches[0]
     if is_default:
-        legacy = root / "video" / "script-round36.txt"
-        if legacy.is_file():
-            return legacy
         return preferred
     return ep_dir / "script.txt"
 

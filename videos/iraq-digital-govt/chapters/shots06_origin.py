@@ -2,13 +2,13 @@
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, Cylinder, Dot,
                    Group, Line, Rectangle, Scene, VGroup, VMobject)
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, cine_cued_hud as cine,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH05_PLATES,
+                               cine_cued_hud as cine,
                                framed_portrait_clean,
                                play_pill_rehook as _play_rehook_beat)
 from pipeline.common import (CORAL, GOLD, TEAL, VIOLET, big, bignum,
                     building_tower_3d, clamp_safe, deep_icon, fit,
                     frame_3d_safe, rtl_row)
-from components.shot_helpers import CH05_PLATES
 from components.tokens import C
 
 CREAM = C.CREAM

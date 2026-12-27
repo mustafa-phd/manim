@@ -513,6 +513,81 @@ CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = (
     ("ستة وأربعين وأربعة أعشار", "46.42%"),
 )
 
+PORTRAIT_REGISTRY: dict[str, str] = {
+    # Mohammed Sahib al-Darraji (Minister of Digital Economy & Governance)
+    "darraji": "محمد صاحب الدراجي.png",
+    "darraji.png": "محمد صاحب الدراجي.png",
+    "mohammed_al_darraji": "محمد صاحب الدراجي.png",
+    "mohammed_sahib_al_darraji": "محمد صاحب الدراجي.png",
+    "محمد الدراجي": "محمد صاحب الدراجي.png",
+    "محمد صاحب الدراجي": "محمد صاحب الدراجي.png",
+    "محمد صاحب الدراجي.png": "محمد صاحب الدراجي.png",
+    # Ali al-Zaidi (Prime Minister)
+    "zaidi": "علي الزيدي.png",
+    "zaidi.png": "علي الزيدي.png",
+    "ali_al_zaidi": "علي الزيدي.png",
+    "علي الزيدي": "علي الزيدي.png",
+    "علي الزيدي.png": "علي الزيدي.png",
+    # Mohammed Shia' al-Sudani (Former Prime Minister)
+    "sudani": "محمد شياع السوداني.png",
+    "sudani.png": "محمد شياع السوداني.png",
+    "mohammed_shia_al_sudani": "محمد شياع السوداني.png",
+    "السوداني": "محمد شياع السوداني.png",
+    "محمد شياع السوداني": "محمد شياع السوداني.png",
+    "محمد شياع السوداني.png": "محمد شياع السوداني.png",
+    # Hayam al-Yasiri (MP / Former Minister of Communications)
+    "yasiri": "هيام الياسري.png",
+    "yasiri.png": "هيام الياسري.png",
+    "hayam_al_yasiri": "هيام الياسري.png",
+    "هيام الياسري": "هيام الياسري.png",
+    "هيام الياسري.png": "هيام الياسري.png",
+    # Haider al-Abadi (Former Prime Minister)
+    "abadi": "حيدر العبادي.png",
+    "abadi.png": "حيدر العبادي.png",
+    "haider_al_abadi": "حيدر العبادي.png",
+    "العبادي": "حيدر العبادي.png",
+    "حيدر العبادي": "حيدر العبادي.png",
+    "حيدر العبادي.png": "حيدر العبادي.png",
+    # Mustafa Sanad (Minister of Communications)
+    "sanad": "مصطفى سند.png",
+    "sanad.png": "مصطفى سند.png",
+    "mustafa_sanad": "مصطفى سند.png",
+    "مصطفى سند": "مصطفى سند.png",
+    "مصطفى سند.png": "مصطفى سند.png",
+    # Mudher Mohammed Salih (Financial Advisor to the Prime Minister)
+    "salih": "مظهر محمد صالح.png",
+    "salih.png": "مظهر محمد صالح.png",
+    "mudher_salih": "مظهر محمد صالح.png",
+    "mudher_mohammed_salih": "مظهر محمد صالح.png",
+    "مظهر صالح": "مظهر محمد صالح.png",
+    "مظهر محمد صالح": "مظهر محمد صالح.png",
+    "مظهر محمد صالح.png": "مظهر محمد صالح.png",
+    # Yousef al-Kilabi (MP / Deputy Chair of Transport & Communications Committee)
+    "kilabi": "يوسف الكلابي.png",
+    "kilabi.png": "يوسف الكلابي.png",
+    "yousef_al_kilabi": "يوسف الكلابي.png",
+    "يوسف الكلابي": "يوسف الكلابي.png",
+    "يوسف الكلابي.png": "يوسف الكلابي.png",
+    # Mustafa al-Moussawi (Official Spokesperson, Ministry of Digital Economy & Governance)
+    "moussawi": "مصطفى الموسوي.png",
+    "moussawi.png": "مصطفى الموسوي.png",
+    "mustafa_al_moussawi": "مصطفى الموسوي.png",
+    "مصطفى الموسوي": "مصطفى الموسوي.png",
+    "مصطفى الموسوي.png": "مصطفى الموسوي.png",
+    # Riyadh al-Tamimi (Member of Parliament)
+    "tamimi": "رياض التميمي.png",
+    "tamimi.png": "رياض التميمي.png",
+    "riyadh_al_tamimi": "رياض التميمي.png",
+    "رياض التميمي": "رياض التميمي.png",
+    "رياض التميمي.png": "رياض التميمي.png",
+    # Nabil al-Marsoumi (Iraqi Economist)
+    "marsoumi": "نبيل المرسومي.png",
+    "marsoumi.png": "نبيل المرسومي.png",
+    "nabil_al_marsoumi": "نبيل المرسومي.png",
+    "نبيل المرسومي": "نبيل المرسومي.png",
+    "نبيل المرسومي.png": "نبيل المرسومي.png",
+}
+
 EPISODE_CONFIG: dict[str, object] = {
     "episode_slug": EPISODE_SLUG,
     "episode_id": EPISODE_ID,
@@ -532,6 +607,7 @@ EPISODE_CONFIG: dict[str, object] = {
     "wave9_required_ar_phrases": WAVE9_REQUIRED_AR_PHRASES,
     "fixed_future_promise_patterns": FIXED_FUTURE_PROMISE_PATTERNS,
     "canonical_ar_script_replacements": CANONICAL_AR_SCRIPT_REPLACEMENTS,
+    "portrait_registry": PORTRAIT_REGISTRY,
 }
 
 __all__ = [
@@ -551,6 +627,7 @@ __all__ = [
     "FIXED_FUTURE_PROMISE_PATTERNS",
     "LOCALIZED_DESCRIPTION_EN",
     "LOCALIZED_TITLE_EN",
+    "PORTRAIT_REGISTRY",
     "SOURCE_LANGUAGE",
     "TARGET_LANGUAGE",
     "WAVE9_REQUIRED_AR_PHRASES",

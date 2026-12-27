@@ -2,11 +2,12 @@
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Dot, Group, Line,
                    Scene, VGroup)
 
-from chapters._helpers import fit_width as _fit_w, show_cued as show
+from chapters._helpers import (CH02_PLATES, fit_width as _fit_w,
+                               iraq_map_mob, show_cued as show)
 from pipeline.common import (CORAL, GOLD, TEAL, building_tower_3d, clamp_safe,
                     frame_3d_safe, qmark, rtl_row)
-from components.shot_helpers import (CH02_PLATES, SMPTE_TOP_BUFF,
-                                     clamp_container, iraq_map_mob,
+from components.shot_helpers import (SMPTE_TOP_BUFF,
+                                     clamp_container,
                                      question_row, shot_big as big,
                                      shot_bignum as bignum, support_icon)
 from components.tokens import C

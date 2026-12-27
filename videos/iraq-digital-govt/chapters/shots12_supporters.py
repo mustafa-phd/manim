@@ -2,15 +2,14 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Arrow, Circle, Group, Line, Rectangle, Scene, VGroup
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
                                cine_linear_hud as cine, framed_portrait_clean)
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, orbital_network_3d,
                     rtl_row)
-from components.shot_helpers import (CH11_PLATES,
-                                     shot_big as big, shot_bignum as bignum)
+from components.shot_helpers import (shot_big as big, shot_bignum as bignum)
 from components.tokens import C, ensure_contrast
 
 CREAM = C.CREAM

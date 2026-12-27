@@ -6,6 +6,7 @@ from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
                    LaggedStart, Line, MoveAlongPath, Scene, Succession, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               ch08_plate as plate,
                                cine_graph_hud as cine, pct_value as pct_num,
                                portrait_pair_uniform)
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
@@ -13,8 +14,7 @@ from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                              headline, icon, institutional_plaque_3d,
                              load_icon, orbital_network_3d, rtl_row)
 from components.charts import rtl_bar
-from components.shot_helpers import (ch08_plate as plate,
-                                     disc_node, head_q, link,
+from components.shot_helpers import (disc_node, head_q, link,
                                      play_rehook_beat as _play_rehook_beat,
                                      pulse, shot_big as big,
                                      shot_bignum as bignum)

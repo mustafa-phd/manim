@@ -8,18 +8,93 @@ duplicated boilerplate.
 from __future__ import annotations
 
 from functools import partial
+import os
+from pathlib import Path
+import re
+import tempfile
 
+from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
+from components.layout import rtl_row
+from components.plates import _is_valid_cached_file
+from components.realmedia import bg as _bg
 from components.shot_helpers import (
     CAPTION_SAFE_BOTTOM_BUFF,
+    REAL_ROOT,
     SMPTE_TOP_BUFF as SMPTE_SAFE_EDGE_BUFF,
+    ChapterPlateEngine,
     cine as _cine,
     cue_word_timestamps as _cue_word_timestamps,
     lock_2d_hud as _lock_2d_hud,
     play_rehook_beat,
+    shot_big,
+    shot_bignum,
     show_shot as _show_shot,
 )
-from pipeline.common import GOLD, fit, pct_num
+from pipeline.common import GOLD, TEAL, fit, pct_num
 from components.tokens import C
+
+# Episode-specific 4K chapter plate engines for iraq-digital-govt
+CH02_PLATES = ChapterPlateEngine("ch02_04", cache_subdir="graded", center_mode=False)
+CH05_PLATES = ChapterPlateEngine("ch05_07", cache_subdir="graded", center_mode=False)
+CH11_PLATES = ChapterPlateEngine("ch11_14", cache_subdir="plates", center_mode=True)
+
+
+def ch08_plate(name: str, darken: float = 0.5, tint: float = 0.45):
+    """Graded 4K background plate helper scoped to iraq-digital-govt ch08_10 assets."""
+    canonical = (
+        name
+        if any(name.startswith(p) for p in ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/"))
+        else f"ch08_10/{name}"
+    )
+    return _bg(
+        canonical,
+        darken=darken,
+        tint=tint,
+        scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)),
+    )
+
+
+def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
+    """Glowing Iraq outline isolated from the licensed NordNordWest SVG map (sanitized & atomic)."""
+    src = REAL_ROOT / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
+    out = CH02_PLATES.cache_dir / "iraq_only.svg"
+    if not _is_valid_cached_file(out):
+        svg = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=False)
+        m = re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, re.S)
+        if m is None:
+            m = re.search(r'<path[^>]*d="([^"]+)"[^>]*fill="#FEFEE9"', svg, re.S)
+        d = m.group(1)
+        isolated = sanitize_svg_markup(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240.172 1263.234">'
+            f'<path d="{d}" fill="{TEAL}" fill-opacity="0.85" '
+            f'stroke="{GOLD}" stroke-width="7" stroke-linejoin="round"/></svg>',
+            reject_dtd=True,
+        )
+        out.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=str(out.parent), prefix=".iraq_only.", suffix=".tmp.svg")
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            tmp_path.write_text(isolated, encoding="utf-8")
+            os.replace(tmp_path, out)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+    mob = load_sanitized_svg_mobject(out)
+    mob.scale_to_fit_height(height)
+    mob.set_fill(fill, opacity=0.82)
+    mob.set_stroke(stroke, width=5, opacity=0.95)
+    return mob
+
+
+def decree_chip(size: int = 46, num_size: int = 80):
+    """Iraq Cabinet Decision 590 badge for iraq-digital-govt."""
+    return rtl_row(
+        shot_big("قرار", size=size, color=C.CREAM),
+        shot_bignum("590", size=num_size, color=GOLD),
+        buff=0.26,
+    )
+
 
 lock_2d_hud = partial(_lock_2d_hud, replace=True)
 show_cued = partial(_show_shot, lock_hud=True)
@@ -87,6 +162,12 @@ def portrait_pair_uniform(
 
 
 __all__ = [
+    "CH02_PLATES",
+    "CH05_PLATES",
+    "CH11_PLATES",
+    "ch08_plate",
+    "iraq_map_mob",
+    "decree_chip",
     "CAPTION_SAFE_BOTTOM_BUFF",
     "SMPTE_SAFE_EDGE_BUFF",
     "lock_2d_hud",

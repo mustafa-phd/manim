@@ -3,7 +3,7 @@
 import numpy as np
 from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Rectangle, Scene, VGroup
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
                                cine_linear_hud as cine, framed_portrait_clean)
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
@@ -11,7 +11,7 @@ from pipeline.common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
                     institutional_plaque_3d, load_icon, num,
                     qmark, reveal_text, rtl_row, transition_plate)
 from components.cards import paper_sheet
-from components.shot_helpers import (CH11_PLATES, H as H, W as W,
+from components.shot_helpers import (H as H, W as W,
                                      shot_big as big,
                                      shot_bignum as bignum)
 from components.tokens import C, ensure_contrast, hex_to_rgb as _hex_rgb

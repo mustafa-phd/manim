@@ -2,7 +2,7 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, Scene, VGroup
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
                                cine_linear_hud as cine,
                                cue_word_timestamps as _cue_word_timestamps,
                                lock_2d_hud as _lock_2d_hud)
@@ -12,8 +12,7 @@ from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
                     load_icon, rtl_row)
 from components.charts import rtl_timeline_3d
-from components.shot_helpers import (CH11_PLATES,
-                                     shot_big as big, shot_bignum as bignum)
+from components.shot_helpers import (shot_big as big, shot_bignum as bignum)
 from components.tokens import C, EASE
 
 CREAM = C.CREAM

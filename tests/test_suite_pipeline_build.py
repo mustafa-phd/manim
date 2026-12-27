@@ -732,9 +732,39 @@ def test_clip_discovery_export_resume_and_dry_run_makefile(tmp_path: Path, monke
 def test_removed_pipeline_passthrough_shims_and_load_episode_facts():
     from pipeline import episode
 
-    for removed in ("episode_facts.py", "arabic_text.py", "theme.py"):
+    for removed in ("episode_facts.py", "arabic_text.py", "theme.py", "align_sentences.py"):
         assert not (PIPELINE_DIR / removed).exists(), f"Redundant shim still exists: pipeline/{removed}"
 
     facts = episode.load_episode_facts()
     assert facts is not None
     assert hasattr(facts, "ECOMMERCE_SALES_AR") and hasattr(facts, "find_stale_figures")
+
+
+def test_wave22d_decoupled_episode_data_and_dynamic_fallbacks():
+    from components import realmedia, shot_helpers
+    from pipeline import episode
+
+    # Episode-agnostic fallback for new/nonexistent episodes
+    assert episode.load_episode_translations("nonexistent-demo-ep") == ()
+    assert episode.load_episode_portrait_registry("nonexistent-demo-ep") == {}
+    assert realmedia.load_portrait_registry("nonexistent-demo-ep") == {}
+
+    # Default episode loads translations and portrait registry dynamically
+    assert len(episode.load_episode_translations()) >= 390
+    reg = realmedia.load_portrait_registry()
+    assert "darraji" in reg and reg["darraji"] == "محمد صاحب الدراجي.png"
+
+    # components/realmedia.py has no hardcoded Iraqi official portrait entries
+    realmedia_src = (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
+    assert "محمد صاحب الدراجي.png" not in realmedia_src
+    assert "علي الزيدي.png" not in realmedia_src
+
+    # components/shot_helpers.py has no iraq-digital-govt plate singletons or episode helpers
+    for sym in ("CH02_PLATES", "CH05_PLATES", "CH11_PLATES", "ch08_plate", "iraq_map_mob", "decree_chip"):
+        assert not hasattr(shot_helpers, sym), f"Episode-specific symbol {sym!r} leaked in components/shot_helpers.py"
+
+    # template/scripts/align_sentences.py delegates directly to pipeline.align
+    tpl_align = (TEMPLATE_SCRIPTS_DIR / "align_sentences.py").read_text(encoding="utf-8")
+    assert "from pipeline import align as _impl" in tpl_align
+    assert "align_sentences" not in tpl_align.split('"""')[2]
+

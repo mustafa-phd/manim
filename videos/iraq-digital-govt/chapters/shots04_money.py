@@ -5,14 +5,14 @@ from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, Line, Polygon, Rectangle, Scene,
                    VGroup)
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH02_PLATES,
                                fit_width as _fit_w, pct_value as pct_num,
                                play_pill_rehook as _play_rehook_beat,
                                show_cued as show)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, bar_chart_3d, clamp_safe,
                     frame_3d_safe, headline,
                     radial_gauge_3d, rtl_row)
-from components.shot_helpers import (CH02_PLATES, SMPTE_SIDE_BUFF,
+from components.shot_helpers import (SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, bar_rect as bar,
                                      clamp_container, path_mob,
                                      question_row, shot_big as big,

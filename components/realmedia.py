@@ -8,8 +8,11 @@ Re-exported at root by `realmedia.py` for 100% backward compatibility.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import math
+import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -50,95 +53,81 @@ from components.plates import (
 )
 from components.tokens import C, _manim, ensure_contrast, hex_to_rgb
 
-REAL = Path(__file__).resolve().parent.parent / "assets" / "real"
-PEOPLE_DIR = Path(__file__).resolve().parent.parent / "assets" / "people"
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+REAL = _REPO_ROOT / "assets" / "real"
+PEOPLE_DIR = _REPO_ROOT / "assets" / "people"
 GRADED = REAL / "graded"
 _DEFAULT_REAL = REAL
 _DEFAULT_GRADED = GRADED
 
-PORTRAIT_REGISTRY: dict[str, str] = {
-    # Mohammed Sahib al-Darraji (Minister of Digital Economy & Governance)
-    "darraji": "محمد صاحب الدراجي.png",
-    "darraji.png": "محمد صاحب الدراجي.png",
-    "mohammed_al_darraji": "محمد صاحب الدراجي.png",
-    "mohammed_sahib_al_darraji": "محمد صاحب الدراجي.png",
-    "محمد الدراجي": "محمد صاحب الدراجي.png",
-    "محمد صاحب الدراجي": "محمد صاحب الدراجي.png",
-    "محمد صاحب الدراجي.png": "محمد صاحب الدراجي.png",
-    # Ali al-Zaidi (Prime Minister)
-    "zaidi": "علي الزيدي.png",
-    "zaidi.png": "علي الزيدي.png",
-    "ali_al_zaidi": "علي الزيدي.png",
-    "علي الزيدي": "علي الزيدي.png",
-    "علي الزيدي.png": "علي الزيدي.png",
-    # Mohammed Shia' al-Sudani (Former Prime Minister)
-    "sudani": "محمد شياع السوداني.png",
-    "sudani.png": "محمد شياع السوداني.png",
-    "mohammed_shia_al_sudani": "محمد شياع السوداني.png",
-    "السوداني": "محمد شياع السوداني.png",
-    "محمد شياع السوداني": "محمد شياع السوداني.png",
-    "محمد شياع السوداني.png": "محمد شياع السوداني.png",
-    # Hayam al-Yasiri (MP / Former Minister of Communications)
-    "yasiri": "هيام الياسري.png",
-    "yasiri.png": "هيام الياسري.png",
-    "hayam_al_yasiri": "هيام الياسري.png",
-    "هيام الياسري": "هيام الياسري.png",
-    "هيام الياسري.png": "هيام الياسري.png",
-    # Haider al-Abadi (Former Prime Minister)
-    "abadi": "حيدر العبادي.png",
-    "abadi.png": "حيدر العبادي.png",
-    "haider_al_abadi": "حيدر العبادي.png",
-    "العبادي": "حيدر العبادي.png",
-    "حيدر العبادي": "حيدر العبادي.png",
-    "حيدر العبادي.png": "حيدر العبادي.png",
-    # Mustafa Sanad (Minister of Communications)
-    "sanad": "مصطفى سند.png",
-    "sanad.png": "مصطفى سند.png",
-    "mustafa_sanad": "مصطفى سند.png",
-    "مصطفى سند": "مصطفى سند.png",
-    "مصطفى سند.png": "مصطفى سند.png",
-    # Mudher Mohammed Salih (Financial Advisor to the Prime Minister)
-    "salih": "مظهر محمد صالح.png",
-    "salih.png": "مظهر محمد صالح.png",
-    "mudher_salih": "مظهر محمد صالح.png",
-    "mudher_mohammed_salih": "مظهر محمد صالح.png",
-    "مظهر صالح": "مظهر محمد صالح.png",
-    "مظهر محمد صالح": "مظهر محمد صالح.png",
-    "مظهر محمد صالح.png": "مظهر محمد صالح.png",
-    # Yousef al-Kilabi (MP / Deputy Chair of Transport & Communications Committee)
-    "kilabi": "يوسف الكلابي.png",
-    "kilabi.png": "يوسف الكلابي.png",
-    "yousef_al_kilabi": "يوسف الكلابي.png",
-    "يوسف الكلابي": "يوسف الكلابي.png",
-    "يوسف الكلابي.png": "يوسف الكلابي.png",
-    # Mustafa al-Moussawi (Official Spokesperson, Ministry of Digital Economy & Governance)
-    "moussawi": "مصطفى الموسوي.png",
-    "moussawi.png": "مصطفى الموسوي.png",
-    "mustafa_al_moussawi": "مصطفى الموسوي.png",
-    "مصطفى الموسوي": "مصطفى الموسوي.png",
-    "مصطفى الموسوي.png": "مصطفى الموسوي.png",
-    # Riyadh al-Tamimi (Member of Parliament)
-    "tamimi": "رياض التميمي.png",
-    "tamimi.png": "رياض التميمي.png",
-    "riyadh_al_tamimi": "رياض التميمي.png",
-    "رياض التميمي": "رياض التميمي.png",
-    "رياض التميمي.png": "رياض التميمي.png",
-    # Nabil al-Marsoumi (Iraqi Economist)
-    "marsoumi": "نبيل المرسومي.png",
-    "marsoumi.png": "نبيل المرسومي.png",
-    "nabil_al_marsoumi": "نبيل المرسومي.png",
-    "نبيل المرسومي": "نبيل المرسومي.png",
-    "نبيل المرسومي.png": "نبيل المرسومي.png",
-}
+_EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_PORTRAIT_REGISTRY_CACHE: dict[tuple[str, str], dict[str, str]] = {}
 
 
-def resolve_portrait_path(name_or_key: str, *, people_dir: Path | None = None) -> Path:
+def load_portrait_registry(
+    episode_slug: str | None = None,
+    *,
+    repo_root: Path | None = None,
+) -> dict[str, str]:
+    """Dynamically load ``PORTRAIT_REGISTRY`` from ``videos/<slug>/episode_config.py``.
+
+    Returns an empty dict for episodes without an ``episode_config.py`` or portrait
+    registry, keeping ``components/realmedia.py`` episode-agnostic with zero
+    upward imports from ``pipeline/``.
+    """
+    slug = (
+        str(episode_slug).strip()
+        if episode_slug is not None and str(episode_slug).strip()
+        else os.environ.get("MANIM_EPISODE", "iraq-digital-govt").strip() or "iraq-digital-govt"
+    )
+    if not _EPISODE_SLUG_RE.match(slug):
+        return {}
+    root = (Path(repo_root) if repo_root is not None else _REPO_ROOT).resolve()
+    cache_key = (str(root), slug)
+    cached = _PORTRAIT_REGISTRY_CACHE.get(cache_key)
+    if cached is not None:
+        return dict(cached)
+    cfg_path = root / "videos" / slug / "episode_config.py"
+    if not cfg_path.is_file():
+        _PORTRAIT_REGISTRY_CACHE[cache_key] = {}
+        return {}
+    mod_name = f"_episode_config_{slug.replace('-', '_')}"
+    mod = sys.modules.get(mod_name)
+    if mod is None or getattr(mod, "__file__", None) != str(cfg_path):
+        spec = importlib.util.spec_from_file_location(mod_name, cfg_path)
+        if spec is None or spec.loader is None:
+            _PORTRAIT_REGISTRY_CACHE[cache_key] = {}
+            return {}
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    raw_reg = getattr(mod, "PORTRAIT_REGISTRY", None)
+    registry = dict(raw_reg) if isinstance(raw_reg, dict) else {}
+    _PORTRAIT_REGISTRY_CACHE[cache_key] = registry
+    return dict(registry)
+
+
+# Active-episode portrait registry loaded dynamically (empty dict for new episodes).
+PORTRAIT_REGISTRY: dict[str, str] = load_portrait_registry()
+
+
+def resolve_portrait_path(
+    name_or_key: str,
+    *,
+    people_dir: Path | None = None,
+    portrait_registry: dict[str, str] | None = None,
+    episode_slug: str | None = None,
+) -> Path:
     """Resolve a person portrait PNG strictly contained under `assets/people/` (or `people_dir`)."""
     raw = str(name_or_key or "").strip()
     if not raw:
         raise ValueError("Portrait name or key must be non-empty.")
     base_dir = Path(people_dir) if people_dir is not None else PEOPLE_DIR
-    filename = PORTRAIT_REGISTRY.get(raw) or PORTRAIT_REGISTRY.get(raw.lower()) or raw
+    registry = (
+        portrait_registry
+        if portrait_registry is not None
+        else (load_portrait_registry(episode_slug) if episode_slug is not None else PORTRAIT_REGISTRY)
+    )
+    filename = registry.get(raw) or registry.get(raw.lower()) or raw
     p = _resolve_contained(base_dir, filename)
     if not p.is_file():
         raise FileNotFoundError(
@@ -1395,6 +1384,7 @@ __all__ = [
     "INDIGO",
     "PEOPLE_DIR",
     "PORTRAIT_REGISTRY",
+    "load_portrait_registry",
     "REAL",
     "_arc",
     "_cached_source_fingerprint",

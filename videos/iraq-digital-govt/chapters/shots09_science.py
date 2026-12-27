@@ -6,14 +6,14 @@ from manim import (DOWN, LEFT, RIGHT, UP, Circle, Dot, Group, LaggedStart,
                    Line, MoveAlongPath, Scene, Succession, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               ch08_plate as plate,
                                cine_graph_hud as cine, framed_portrait_clean)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, building_tower_3d,
                              clamp_safe, fit, frame_3d_safe, headline, icon,
                              institutional_plaque_3d, rtl_row)
 from components.cards import paper_sheet
 from components.charts import rtl_timeline_3d
-from components.shot_helpers import (ch08_plate as plate,
-                                     count_motion, head_q, link,
+from components.shot_helpers import (count_motion, head_q, link,
                                      play_rehook_beat as _play_rehook_beat,
                                      pulse, shot_big as big,
                                      shot_bignum as bignum,

@@ -39,6 +39,7 @@ try:
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
         resolve_episode_dir,
+        resolve_episode_script_path,
     )
     from pipeline.qc_core import (
         inspect_mp4 as _inspect_mp4,
@@ -52,6 +53,7 @@ except ImportError:
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
         resolve_episode_dir,
+        resolve_episode_script_path,
     )
     from qc_core import (  # type: ignore[no-redef]
         inspect_mp4 as _inspect_mp4,
@@ -1956,9 +1958,18 @@ def _find_premature_closing_promises(root, episode_dir=None):
     """Flag unproduced future-dated video promises (e.g. 'January 2027') in script or closing shot."""
     findings = []
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
-    script_path = ep_dir / "script-round36.txt"
+    try:
+        configured = resolve_episode_script_path(ep_dir.name, repo_root=root)
+        script_path = ep_dir / configured.name
+    except ValueError:
+        script_path = ep_dir / "script.txt"
     if not script_path.is_file():
-        script_path = root / "video" / "script-round36.txt"
+        for search_dir in (ep_dir, root / "video"):
+            if search_dir.is_dir():
+                matches = sorted(search_dir.glob("script*.txt"))
+                if matches:
+                    script_path = matches[0]
+                    break
     if script_path.is_file():
         text = script_path.read_text(encoding="utf-8")
         for pat in _PREMATURE_PROMISE_PATTERNS:
