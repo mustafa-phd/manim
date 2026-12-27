@@ -4,7 +4,8 @@ from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
                    LaggedStart, Line, MoveAlongPath, Scene, Succession, VGroup)
 
 from chapters._helpers import (cine_graph_hud as cine, pct_value as pct_num,
-                               play_rehook_beat as _play_rehook_beat)
+                               play_rehook_beat as _play_rehook_beat,
+                               portrait_pair_uniform)
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     VIOLET, bignum as badge_bignum, clamp_safe, divider, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
@@ -820,50 +821,58 @@ class S85WhoIsResponsible(Scene):
 
 
 class S86SameSlogan(Scene):
-    """Two-ministry 3D plaque comparison over split data-centre plate."""
+    """Two-ministry 3D plaque comparison with uniform-dimension minister portraits."""
     def construct(self):
         p = split(A + "ethernet.jpg", A + "s86_digital_sovereignty_center.jpg",
                   darken=0.52, tint=0.38, blur=12)
+        sanad_p, darraji_p = portrait_pair_uniform(
+            ["مصطفى سند.png", "محمد صاحب الدراجي.png"],
+            width=1.95,
+            height=2.35,
+            border=GOLD,
+            border_width=10,
+        )
         comms = institutional_plaque_3d(
-            title="الاتصالات",
+            title="الاتصالات · مصطفى سند",
             subtitle="مركز بيانات بغداد الرقمي · 5 تشرين الثاني 2026",
             icon_name="hdd-stack-fill",
             width=4.85,
-            height=2.85,
-            depth=0.34,
+            height=2.25,
+            depth=0.30,
             accent=SKY,
             body_color=C.SURFACE,
-            title_size=48,
+            title_size=42,
             subtitle_size=38,
             tilt_deg=(9, -10),
         )
         frame_3d_safe(comms)
         ministry = institutional_plaque_3d(
-            title="الاقتصاد الرقمي",
+            title="الاقتصاد الرقمي · الدراجي",
             subtitle="«تكامل مو تداخل»",
             icon_name="landmark",
             width=4.85,
-            height=2.85,
-            depth=0.34,
+            height=2.25,
+            depth=0.30,
             accent=GOLD,
             body_color=C.SURFACE,
-            title_size=48,
-            subtitle_size=42,
+            title_size=42,
+            subtitle_size=40,
             tilt_deg=(9, 10),
         )
         frame_3d_safe(ministry)
-        pair = rtl_row(comms, ministry, buff=0.52)
+        comms_col = Group(sanad_p, comms).arrange(DOWN, buff=0.18)
+        ministry_col = Group(darraji_p, ministry).arrange(DOWN, buff=0.18)
+        pair = Group(ministry_col, comms_col).arrange(RIGHT, buff=0.52)
         fit(pair, HEADLINE_MAX_WIDTH)
-        pair.to_edge(DOWN, buff=0.62)
-        clamp_safe(pair)
 
-        tier_t = big("هدف معلن: السيادة الرقمية", size=44, color=CREAM)
+        tier_t = big("هدف معلن: السيادة الرقمية", size=42, color=CREAM)
         tier = label_plate(
-            tier_t, GOLD, pad_x=0.39, pad_y=0.17, fill=C.SHADOW,
+            tier_t, GOLD, pad_x=0.39, pad_y=0.15, fill=C.SHADOW,
             opacity=0.94, radius=0.40, stroke_width=4,
         )
-        tier.next_to(pair, DOWN, buff=0.42)
-        clamp_safe(tier)
+        full = Group(pair, tier).arrange(DOWN, buff=0.22)
+        full.to_edge(DOWN, buff=0.46)
+        clamp_safe(full)
 
         def go(scene):
             scene.play(comms.animate.scale(1.05), run_time=0.4)
@@ -871,5 +880,5 @@ class S86SameSlogan(Scene):
             scene.play(ministry.animate.scale(1.05), run_time=0.4)
             scene.play(ministry.animate.scale(1 / 1.05), run_time=0.4)
 
-        cine(self, p, headline("السيادة الرقمية… منو يقود؟", size=66),
-             [comms, ministry, tier], motion=go)
+        cine(self, p, headline("السيادة الرقمية… منو يقود؟", size=64),
+             [sanad_p, comms, darraji_p, ministry, tier], motion=go)

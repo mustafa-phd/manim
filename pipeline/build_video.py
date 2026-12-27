@@ -2321,6 +2321,12 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
     parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
+    parser.add_argument(
+        "--profile",
+        choices=tuple(audio_master.EXPORT_PROFILES.keys()),
+        default=None,
+        help="Canonical main 16:9 export profile (youtube-8k60 or facebook-1080p60).",
+    )
     parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec for master concat.")
     parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --frame, or --package.")
     parser.add_argument("--localize", action="store_true", help="Run pipeline/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
@@ -2356,12 +2362,13 @@ def main(argv: list[str] | None = None):
     episode_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
 
     if args.dry_run:
-        plan = {
+        plan: dict[str, Any] = {
             "dry_run": True,
             "episode": args.episode or DEFAULT_EPISODE_SLUG,
             "episode_dir": str(episode_dir),
             "log_level": args.log_level,
             "mode": "master" if args.master else ("draft" if args.draft else ("preview" if (args.preview or args.watch) else None)),
+            "profile": args.profile,
             "watch": bool(args.watch),
             "chapter": args.chapter,
             "shots": parse_shot_list(args.shots),
@@ -2372,6 +2379,19 @@ def main(argv: list[str] | None = None):
             "visual_diff": args.visual_diff,
             "diff_threshold": args.diff_threshold,
         }
+        if args.profile:
+            profile_spec = audio_master.get_export_profile(args.profile)
+            planned_src = Path(args.video) if args.video else (DELIVER_DIR / "ministry_digital_economy_master.mp4")
+            planned_out = Path(args.out) if args.out else (DELIVER_DIR / str(profile_spec["default_filename"]))
+            plan["export_profile"] = profile_spec
+            plan["export_source"] = str(planned_src)
+            plan["export_out"] = str(planned_out)
+            plan["export_cmd"] = audio_master.build_export_profile_cmd(
+                planned_src,
+                planned_out,
+                args.profile,
+                audio_path=args.voice,
+            )
         print(json.dumps(plan, ensure_ascii=False, indent=2))
         return
 
@@ -2418,6 +2438,9 @@ def main(argv: list[str] | None = None):
         if paths:
             print(f"[build_video] smoke stills: {', '.join(str(p) for p in paths)}")
 
+    produced_video: Path | None = None
+    produced_has_audio = False
+
     if args.preview or args.master or args.draft or args.watch:
         mode = "master" if args.master else ("draft" if args.draft else "preview")
         explicit_shots = parse_shot_list(args.shots)
@@ -2427,6 +2450,7 @@ def main(argv: list[str] | None = None):
                 parser.error(f"--section {args.section!r} matched no shot classes")
 
         def _execute_render_pass() -> None:
+            nonlocal produced_video, produced_has_audio
             if explicit_shots:
                 vids = render_shots_parallel(
                     explicit_shots, mode=mode, section=args.section, workers=args.workers,
@@ -2473,8 +2497,13 @@ def main(argv: list[str] | None = None):
                         f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): "
                         f"{mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})"
                     )
+                    produced_video = mezz_out
                     if args.voice:
-                        final_out = Path(args.out) if args.out else (DELIVER_DIR / "ministry_digital_economy_master.mp4")
+                        final_out = (
+                            DELIVER_DIR / "ministry_digital_economy_master.mp4"
+                            if args.profile
+                            else (Path(args.out) if args.out else (DELIVER_DIR / "ministry_digital_economy_master.mp4"))
+                        )
                         audio_master.finalize_master(
                             mezz_out,
                             args.voice,
@@ -2485,10 +2514,13 @@ def main(argv: list[str] | None = None):
                             codec=args.codec,
                             export_stems_dir=args.stems_dir if args.export_stems else None,
                         )
+                        produced_video = final_out
+                        produced_has_audio = True
                         print(f"[build_video] finalized master ({args.standard}/{args.codec}): {final_out}")
                 else:
                     out = DELIVER_DIR / f"ministry_digital_economy_{mode}.mp4"
                     concat_chapters_crossfade(vids, out, mezzanine=False)
+                    produced_video = out
                     print(f"[build_video] assembled 14 chapters ({mode}): {out}")
 
         if args.watch:
@@ -2556,6 +2588,8 @@ def main(argv: list[str] | None = None):
             export_stems_dir=stems_target,
             tension_ducking=True,
         )
+        produced_video = out
+        produced_has_audio = True
         print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
     elif args.export_stems and not (args.master and args.voice):
         if not args.voice:
@@ -2572,6 +2606,29 @@ def main(argv: list[str] | None = None):
             standard=args.standard,
         )
         print(f"[build_video] exported dubbing stems -> {stem_res['out_dir']} ({stem_res['manifest_path'].name})")
+
+    if args.profile:
+        profile_spec = audio_master.get_export_profile(args.profile)
+        default_master = DELIVER_DIR / "ministry_digital_economy_master.mp4"
+        if produced_video is not None:
+            src_video = produced_video
+        elif args.video:
+            src_video = Path(args.video)
+        elif default_master.is_file():
+            src_video = default_master
+        else:
+            parser.error("--profile requires --video (or --master / an existing master video)")
+        if args.out and not args.finalize:
+            export_out = Path(args.out)
+        else:
+            export_out = DELIVER_DIR / str(profile_spec["default_filename"])
+        exported = audio_master.export_for_profile(
+            src_video,
+            export_out,
+            args.profile,
+            audio_path=None if produced_has_audio else args.voice,
+        )
+        print(f"[build_video] exported profile ({args.profile}): {exported}")
 
     if args.localize:
         ran = run_localization_and_publish(

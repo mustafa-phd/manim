@@ -130,16 +130,22 @@ class S68Merged2015(Scene):
         )
         frame_3d_safe(tower_3d)
         tower_3d.scale_to_fit_height(1.85)
-        year = bignum("2015", size=100, color=CREAM)
-        merged = big("دمج بالتعليم العالي", size=46, color=CREAM)
-        left_col = Group(tower_3d, year, merged).arrange(DOWN, buff=0.28)
+        portrait = framed_portrait_clean(
+            "حيدر العبادي.png", 2.05, 2.50, border=SKY, border_width=10, focus=(0.5, 0.24),
+        )
+        abadi_tag = big("حكومة العبادي", size=38, color=SKY)
+        portrait_col = Group(portrait, abadi_tag).arrange(DOWN, buff=0.12)
+        year = bignum("2015", size=92, color=CREAM)
+        merged = big("دمج بالتعليم العالي", size=44, color=CREAM)
+        top_left = Group(tower_3d, portrait_col).arrange(RIGHT, buff=0.36)
+        left_col = Group(top_left, year, merged).arrange(DOWN, buff=0.22)
 
-        layout = Group(left_col, sep, right_col).arrange(RIGHT, buff=0.72)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
-        layout.to_edge(DOWN, buff=0.62)
+        layout = Group(left_col, sep, right_col).arrange(RIGHT, buff=0.55)
+        fit(layout, HEADLINE_MAX_WIDTH)
+        layout.to_edge(DOWN, buff=0.58)
         clamp_safe(layout)
         cine(self, p, headline("وزارة العلوم والتكنولوجيا", size=62),
-             [approx, total, who, attrib, sep, tower_3d, year, merged],
+             [approx, total, who, attrib, sep, tower_3d, portrait, abadi_tag, year, merged],
              motion=count_motion(total, 11000, 1.4))
 
 

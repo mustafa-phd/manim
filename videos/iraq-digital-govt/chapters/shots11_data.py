@@ -3,7 +3,7 @@
 import numpy as np
 from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Rectangle, Scene, VGroup
 
-from chapters._helpers import cine_linear_hud as cine
+from chapters._helpers import cine_linear_hud as cine, framed_portrait_clean
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, load_icon, num,
@@ -327,7 +327,7 @@ class S92bDataGovernance(Scene):
             title="الإطار الوطني لحوكمة البيانات",
             subtitle="أُقرّت وثيقة اللجنة العليا",
             icon_name="file-earmark-check-fill",
-            width=8.8,
+            width=7.4,
             height=2.15,
             depth=0.32,
             accent=TEAL,
@@ -338,18 +338,26 @@ class S92bDataGovernance(Scene):
         )
         frame_3d_safe(doc_plaque)
         not_law = rtl_row(icon("shield-exclamation", CORAL, 0.88),
-                          big("مو قانون حماية نافذ", size=50, color=CORAL),
+                          big("مو قانون حماية نافذ", size=48, color=CORAL),
                           buff=0.36)
-        fit(not_law, 7.2)
-        binding = big("قراراتها ملزمة للوزارات؟", size=50, color=GOLD)
-        fit(binding, 7.2)
+        fit(not_law, 6.8)
+        binding = big("قراراتها ملزمة للوزارات؟", size=48, color=GOLD)
+        fit(binding, 6.8)
 
-        stack = Group(date, doc_plaque, not_law, binding).arrange(DOWN, buff=0.34)
+        stack = Group(date, doc_plaque, not_law, binding).arrange(DOWN, buff=0.30)
         date.align_to(doc_plaque, RIGHT)
-        fit(stack, HEADLINE_MAX_WIDTH)
-        stack.to_edge(DOWN, buff=0.62)
-        clamp_safe(stack)
+
+        portrait = framed_portrait_clean(
+            "علي الزيدي.png", 2.65, 3.25, border=GOLD, border_width=10, focus=(0.5, 0.22),
+        )
+        chair_lbl = fit(big("برئاسة علي الزيدي", size=40, color=GOLD), 2.8)
+        chair_col = Group(portrait, chair_lbl).arrange(DOWN, buff=0.16)
+
+        row = Group(stack, chair_col).arrange(RIGHT, buff=0.48)
+        fit(row, HEADLINE_MAX_WIDTH)
+        row.to_edge(DOWN, buff=0.58)
+        clamp_safe(row)
         cine(self, p, headline("اجتماع اللجنة العليا", size=64),
-             [(date, "rise"), (doc_plaque, "grow"),
+             [(portrait, "grow"), (chair_lbl, "rise"), (date, "rise"), (doc_plaque, "grow"),
               (not_law, "rise"), (binding, "pop")],
              head_x=1.9, head_max_width=8.2)
