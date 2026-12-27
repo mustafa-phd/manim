@@ -2,13 +2,15 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, Rectangle, Scene, VGroup
 
+from chapters._helpers import (cine_linear_hud as cine,
+                               cue_word_timestamps as _cue_word_timestamps,
+                               lock_2d_hud as _lock_2d_hud)
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     arabic_question, clamp_safe, converge_arrow, divider, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
                     label_plate, load_icon, rtl_row, secondary_lines)
 from components.charts import rtl_timeline_3d
 from components.shot_helpers import (CH11_PLATES,
-                                     cine_linear as _cine_linear,
                                      shot_big as big, shot_bignum as bignum)
 from pipeline.theme import C, EASE
 
@@ -16,41 +18,12 @@ CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
 
 
-def _lock_2d_hud(scene, *mobs):
-    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    prev = getattr(scene, "_shot_fixed_hud", ())
-    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
-        scene.remove_fixed_in_frame_mobjects(*prev)
-    valid = [m for m in mobs if m is not None]
-    scene._shot_fixed_hud = tuple(valid)
-    if valid and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(*valid)
-
-
-def cine(scene, plate_mob, head, steps, **kw):
-    """Wrap `cine_linear` and lock 2D plate + Arabic headline HUD flat in frame."""
-    _cine_linear(scene, plate_mob, head, steps, **kw)
-    _lock_2d_hud(scene, plate_mob, head)
-
-
 def _bridge_word_timestamps(scene, text: str, run_time: float):
     """Build per-word (start, end) windows from S124 cue alignment when available."""
     cue_times = getattr(scene, "cue_times", None) or {}
-    words = [w for w in str(text).split() if w]
-    if not words or not any(k.startswith("s124.") for k in cue_times):
+    if not any(k.startswith("s124.") for k in cue_times):
         return None
-    span = max(0.35, float(run_time))
-    weights = [max(1, len(w)) for w in words]
-    total_w = float(sum(weights))
-    windows, acc = [], 0.0
-    for wt in weights:
-        s0 = span * (acc / total_w)
-        acc += wt
-        s1 = span * (acc / total_w)
-        windows.append((round(s0, 4), round(s1, 4)))
-    return windows
+    return _cue_word_timestamps(scene, text, None, run_time)
 
 
 class S111ThreeTests(Scene):
@@ -200,7 +173,7 @@ class S114HundredDayPlan(Scene):
             accent=SKY,
             body_color=C.SURFACE_DEEP,
             title_size=50,
-            subtitle_size=34,
+            subtitle_size=38,
             tilt_deg=(8, -8),
         )
         frame_3d_safe(plan)
@@ -728,7 +701,7 @@ class S122Verdict(Scene):
                 accent=color,
                 body_color=C.SURFACE_DEEP,
                 title_size=38,
-                subtitle_size=30,
+                subtitle_size=38,
                 tilt_deg=(9, -9),
             )
             frame_3d_safe(plq)
@@ -765,8 +738,8 @@ class S123Year2015(Scene):
                 depth=0.32,
                 accent=color,
                 body_color=C.SURFACE_DEEP,
-                title_size=36,
-                subtitle_size=28,
+                title_size=38,
+                subtitle_size=38,
                 value_size=50,
                 tilt_deg=(9, -9),
             )
@@ -873,7 +846,7 @@ class S124EndBridge(Scene):
             accent=TEAL,
             body_color=C.SURFACE,
             title_size=42,
-            subtitle_size=36,
+            subtitle_size=38,
             tilt_deg=(7, -8),
         )
         frame_3d_safe(right_plaque)
@@ -888,7 +861,7 @@ class S124EndBridge(Scene):
             accent=GOLD,
             body_color=C.SURFACE,
             title_size=42,
-            subtitle_size=36,
+            subtitle_size=38,
             tilt_deg=(7, 8),
         )
         frame_3d_safe(left_plaque)

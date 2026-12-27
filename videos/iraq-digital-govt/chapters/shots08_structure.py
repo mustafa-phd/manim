@@ -3,59 +3,22 @@ import math
 
 from manim import DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, DashedVMobject, Dot, Group, Line, MoveAlongPath, Scene, VGroup
 
-from pipeline.arabic_text import pop_in, write_rtl
+from chapters._helpers import (cine_graph_hud as cine,
+                               play_rehook_beat as _play_rehook_beat)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, VIOLET, building_tower_3d,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, load_icon,
                     orbital_network_3d, rtl_row)
 from components.shot_helpers import (ch08_plate as plate,
-                                     cine_graph as _cine_graph,
                                      count_motion, decree_chip, disc_node,
                                      head_q, plaque, pulse, shot_big as big,
                                      shot_bignum as bignum,
                                      shot_counter as counter)
 from pipeline.realmedia import bg, card, glow
-from pipeline.theme import C, EASE, HEADLINE_MAX_WIDTH, ensure_contrast
+from pipeline.theme import C, HEADLINE_MAX_WIDTH, ensure_contrast
 
 CREAM = C.CREAM
 A = "ch08_10/"
-
-
-def _lock_2d_hud(scene, *mobs):
-    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    prev = getattr(scene, "_shot_fixed_hud", ())
-    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
-        scene.remove_fixed_in_frame_mobjects(*prev)
-    valid = [m for m in mobs if m is not None]
-    scene._shot_fixed_hud = tuple(valid)
-    if valid and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(*valid)
-
-
-def cine(scene, plate_mob, head, chunks, motion=None, cues=None, shot_prefix=None):
-    """Wrap `cine_graph` and lock 2D plate + Arabic headline HUD flat in frame."""
-    _cine_graph(scene, plate_mob, head, chunks, motion=motion, cues=cues, shot_prefix=shot_prefix)
-    _lock_2d_hud(scene, plate_mob, head)
-
-
-def _cue_word_timestamps(scene, text: str, cue_key: str, run_time: float):
-    """Build per-word (start, end) windows from scene cue alignment when available."""
-    cue_times = getattr(scene, "cue_times", None) or {}
-    words = [w for w in str(text).split() if w]
-    if not words or cue_key not in cue_times:
-        return None
-    span = max(0.35, float(run_time))
-    weights = [max(1, len(w)) for w in words]
-    total_w = float(sum(weights))
-    windows, acc = [], 0.0
-    for wt in weights:
-        s0 = span * (acc / total_w)
-        acc += wt
-        s1 = span * (acc / total_w)
-        windows.append((round(s0, 4), round(s1, 4)))
-    return windows
 
 
 def play_rehook_beat(
@@ -66,34 +29,7 @@ def play_rehook_beat(
     icon_name: str = "lightning-charge-fill",
 ):
     """Clean single-icon mid-video re-hook visual beat using word-aligned WriteRTL."""
-    if not getattr(scene, "animate_mode", False):
-        return None
-    cue_times = getattr(scene, "cue_times", None) or {}
-    if cue_key not in cue_times:
-        return None
-    rt = min(scene.dur(cue_key, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.85
-    rt = max(0.35, min(float(rt), 1.2))
-    ic = icon(icon_name, accent, 0.50)
-    lbl = fit(big(text, size=42, color=CREAM), 6.2)
-    row = rtl_row(ic, lbl, buff=0.22)
-    pill = label_plate(
-        row, accent, pad_x=0.34, pad_y=0.16, fill=C.BG,
-        opacity=0.94, radius=0.22, stroke_width=3,
-    )
-    pill.to_edge(DOWN, buff=0.42)
-    clamp_safe(pill)
-    pill.set_z_index(40)
-    word_ts = _cue_word_timestamps(scene, text, cue_key, rt)
-    scene.play(
-        pop_in(pill[0], shift=UP * 0.14),
-        pop_in(ic, shift=UP * 0.14),
-        write_rtl(lbl, word_timestamps=word_ts, total_duration=rt),
-        run_time=rt,
-        rate_func=EASE.enter,
-    )
-    if hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(pill)
-    return pill
+    return _play_rehook_beat(scene, cue_key=cue_key, text=text, accent=accent, icon_name=icon_name)
 
 
 class S54NotFromZero(Scene):
@@ -228,7 +164,7 @@ class S55SevenDirectorates(Scene):
         layout = Group(main_row, note).arrange(DOWN, buff=0.34)
         if layout.height > 5.15:
             layout.scale_to_fit_height(5.15)
-        layout.to_edge(DOWN, buff=0.48)
+        layout.to_edge(DOWN, buff=0.80)
         clamp_safe(layout)
         def go(scene):
             pulse(*rows)(scene)
@@ -242,8 +178,9 @@ class S56TheCompany(Scene):
     """Company building card on the right with its name plate; three open
     transfer question chips and verdict question on the left."""
     def construct(self):
-        p = plate("binders.jpg", darken=0.16, tint=0.66)
-        hero = card(A + "office_night_fix.jpg", width=5.4, ratio=0.62,
+        p = bg("baghdad_clean.jpg", darken=0.16, tint=0.66,
+               scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)))
+        hero = card(A + "office_night_fix.jpg", width=5.2, ratio=0.60,
                     darken=0.98, tint=0.05)
         name = VGroup(
             big("الشركة العامة", size=58, color=CREAM),
@@ -291,7 +228,10 @@ class S56TheCompany(Scene):
         left_col = Group(qhead, chips_col, verdict).arrange(DOWN, buff=0.28)
 
         layout = Group(left_col, mid_col, right_col).arrange(RIGHT, buff=0.36)
-        fit(layout, HEADLINE_MAX_WIDTH + 1.4)
+        fit(layout, 12.2)
+        if layout.height > 6.3:
+            layout.scale_to_fit_height(6.3)
+        layout.center()
         clamp_safe(layout)
         cine(self, p, None,
              [hero, name_plate, status, tower_3d, arrow, qhead, *chips, verdict],
@@ -367,13 +307,13 @@ class S59WhereFrom(Scene):
         lane_rows = []
         lane_pill_groups = []
         for src, items in lanes:
-            src_lab = big(src, size=34, color=GOLD)
+            src_lab = big(src, size=38, color=GOLD)
             fit(src_lab, 3.2)
             src_lab.scale_to_fit_height(0.44)
             pills = []
             for lab, col in items:
                 ink = ensure_contrast(C.SURFACE_DEEP, col)
-                name = big(lab, size=36, color=ink)[0]
+                name = big(lab, size=38, color=ink)[0]
                 pills.append(label_plate(
                     name, col, pad_x=0.18, pad_y=0.14, fill=col,
                     opacity=0.94, radius=0.34, stroke_width=0,
@@ -500,7 +440,7 @@ class S61ToolsExisted(Scene):
             ("البيانات", SKY, "database-fill"),
             ("البحث", GOLD, "mortarboard-fill"),
         ]
-        nodes = [disc_node(lab, col, [0, 0, 0], ic, size=37, r=0.8, icon_h=0.95)
+        nodes = [disc_node(lab, col, [0, 0, 0], ic, size=38, r=0.8, icon_h=0.95)
                  for lab, col, ic in items]
         nodes_row = Group(*reversed(nodes)).arrange(RIGHT, buff=0.48)
         layout = Group(roof_word, dome, nodes_row).arrange(DOWN, buff=0.26)

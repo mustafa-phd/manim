@@ -1,27 +1,16 @@
-"""Chapter 3 (S18-S20 + S19b Google/Commerce) — word-cued cloud & sovereignty shots."""
+"""Chapter 3 (S18-S20 + S19b Google/Commerce) — word-cued cloud & sovereignty shots (2D HUD via register_fixed_hud)."""
 from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Dot, Group, Line,
                    Scene, VGroup)
 
+from chapters._helpers import fit_width as _fit_w, show_cued as show
 from pipeline.common import (CORAL, GOLD, TEAL, building_tower_3d, frame_3d_safe,
                     institutional_plaque_3d, qmark, rtl_row)
 from components.shot_helpers import (CH02_PLATES, iraq_map_mob, question_row,
                                      shot_big as big, shot_bignum as bignum,
-                                     show_shot as _show_shot, support_icon)
+                                     support_icon)
 from pipeline.theme import C
 
 CREAM = C.CREAM
-
-
-def show(scene, shot_id, plate_mob, head, steps):
-    _show_shot(scene, shot_id, plate_mob, head, steps)
-    if getattr(scene, "animate_mode", False) and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(*[m for m in (plate_mob, head) if m is not None])
-
-
-def _fit_w(mob, max_w):
-    if mob.width > max_w:
-        mob.scale_to_fit_width(max_w)
-    return mob
 
 
 class S18CloudPromise(Scene):

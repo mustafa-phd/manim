@@ -3,59 +3,21 @@
 from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
                    LaggedStart, Line, MoveAlongPath, Scene, Succession, VGroup)
 
-from pipeline.arabic_text import pop_in, write_rtl
+from chapters._helpers import (cine_graph_hud as cine, pct_value as pct_num,
+                               play_rehook_beat as _play_rehook_beat)
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     VIOLET, bignum as badge_bignum, clamp_safe, divider, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
-                    label_plate, load_icon, orbital_network_3d, rtl_row,
-                    status_chip)
+                    label_plate, load_icon, orbital_network_3d, rtl_row)
 from components.charts import rtl_bar
 from components.shot_helpers import (ch08_plate as plate,
-                                     cine_graph as _cine_graph,
                                      disc_node, head_q, link, plaque, pulse,
                                      shot_big as big, shot_bignum as bignum)
 from pipeline.realmedia import bg, card, glow, split
-from pipeline.theme import C, EASE, ensure_contrast
+from pipeline.theme import C, ensure_contrast
 
 A = "ch08_10/"
 CREAM = C.CREAM
-
-
-def _lock_2d_hud(scene, *mobs):
-    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    prev = getattr(scene, "_shot_fixed_hud", ())
-    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
-        scene.remove_fixed_in_frame_mobjects(*prev)
-    valid = [m for m in mobs if m is not None]
-    scene._shot_fixed_hud = tuple(valid)
-    if valid and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(*valid)
-
-
-def cine(scene, plate_mob, head, chunks, motion=None, cues=None, shot_prefix=None):
-    """Wrap `cine_graph` and lock 2D plate + Arabic headline HUD flat in frame."""
-    _cine_graph(scene, plate_mob, head, chunks, motion=motion, cues=cues, shot_prefix=shot_prefix)
-    _lock_2d_hud(scene, plate_mob, head)
-
-
-def _cue_word_timestamps(scene, text: str, cue_key: str, run_time: float):
-    """Build per-word (start, end) windows from scene cue alignment when available."""
-    cue_times = getattr(scene, "cue_times", None) or {}
-    words = [w for w in str(text).split() if w]
-    if not words or cue_key not in cue_times:
-        return None
-    span = max(0.35, float(run_time))
-    weights = [max(1, len(w)) for w in words]
-    total_w = float(sum(weights))
-    windows, acc = [], 0.0
-    for wt in weights:
-        s0 = span * (acc / total_w)
-        acc += wt
-        s1 = span * (acc / total_w)
-        windows.append((round(s0, 4), round(s1, 4)))
-    return windows
 
 
 def play_rehook_beat(
@@ -66,34 +28,7 @@ def play_rehook_beat(
     icon_name: str = "check-circle-fill",
 ):
     """Clean single-icon 60-70% peak-payoff re-hook beat using word-aligned WriteRTL."""
-    if not getattr(scene, "animate_mode", False):
-        return None
-    cue_times = getattr(scene, "cue_times", None) or {}
-    if cue_key not in cue_times:
-        return None
-    rt = min(scene.dur(cue_key, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.85
-    rt = max(0.35, min(float(rt), 1.2))
-    ic = icon(icon_name, accent, 0.50)
-    lbl = fit(big(text, size=42, color=CREAM), 6.2)
-    row = rtl_row(ic, lbl, buff=0.22)
-    pill = label_plate(
-        row, accent, pad_x=0.34, pad_y=0.16, fill=C.BG,
-        opacity=0.94, radius=0.22, stroke_width=3,
-    )
-    pill.to_edge(DOWN, buff=0.42)
-    clamp_safe(pill)
-    pill.set_z_index(40)
-    word_ts = _cue_word_timestamps(scene, text, cue_key, rt)
-    scene.play(
-        pop_in(pill[0], shift=UP * 0.14),
-        pop_in(ic, shift=UP * 0.14),
-        write_rtl(lbl, word_timestamps=word_ts, total_duration=rt),
-        run_time=rt,
-        rate_func=EASE.enter,
-    )
-    if hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(pill)
-    return pill
+    return _play_rehook_beat(scene, cue_key=cue_key, text=text, accent=accent, icon_name=icon_name)
 
 
 def _pulse_group(mobs, scale=1.05, run_time=1.2):
@@ -119,10 +54,18 @@ class S77AppBreaksDayOne(Scene):
                      ratio=1.14, darken=0.86, tint=0.1,
                      rim=(251, 113, 133))
         halo = glow((251, 113, 133), 5.6, 80)
-        ui_chip = status_chip(
-            "جار الرفع · %31", accent=CORAL,
-            icon_name="file-earmark-arrow-up-fill",
-            size=34, pad_x=0.28, pad_y=0.14, max_width=2.8,
+        ui_chip_row = fit(
+            rtl_row(
+                icon("file-earmark-arrow-up-fill", CORAL, 0.44),
+                big("جار الرفع", size=38, color=CREAM),
+                pct_num("31", size=38, color=CORAL),
+                buff=0.18,
+            ),
+            3.2,
+        )
+        ui_chip = label_plate(
+            ui_chip_row, CORAL, pad_x=0.28, pad_y=0.14, fill=C.BG,
+            opacity=0.92, radius=0.24, stroke_width=3,
         ).rotate(-0.24)
         hero = Group(halo, photo, ui_chip)
 
@@ -227,7 +170,7 @@ class S79ElectronicThenPaper(Scene):
         path = Arrow(RIGHT * 5.0, LEFT * 5.0, color=CORAL,
                      stroke_width=8, buff=0,
                      max_tip_length_to_length_ratio=0.08)
-        path.to_edge(DOWN, buff=0.45)
+        path.to_edge(DOWN, buff=0.80)
         clamp_safe(path)
         traveller = Dot(path.get_right(), radius=0.15, color=CREAM)
 
@@ -289,7 +232,7 @@ class S80GatewaysUnavailable(Scene):
         cine(self, p, None, [gateways, cross, merchant, cost], motion=go)
 
 
-def _dinar(color=CREAM, size=34):
+def _dinar(color=CREAM, size=38):
     """Currency word always placed visually left of its amount (RTL)."""
     return big("دينار", size=size, color=color)
 
@@ -301,11 +244,11 @@ def _lane(color, plan, deduction, remainder):
         bignum("←", size=44, color=color),
         big("خصم", size=42, color=CREAM),
         bignum(deduction, size=72, color=color),
-        _dinar(color, 36),
+        _dinar(color, 38),
         bignum("←", size=44, color=color),
         big("يبقى للبائع", size=42, color=CREAM),
         bignum(remainder, size=72, color=color),
-        _dinar(color, 36),
+        _dinar(color, 38),
         buff=0.24,
     )
     fit(row, HEADLINE_MAX_WIDTH)
@@ -384,9 +327,9 @@ class S81CommissionCap(Scene):
         eq_op = _op_disc("=")
         total_t = rtl_row(
             big("المجموع", size=50, color=CREAM),
-            bignum("%4", size=76, color=GOLD),
+            pct_num("4", size=76, color=GOLD),
             bignum("/", size=68, color=CREAM),
-            bignum("%4.5", size=76, color=SKY),
+            pct_num("4.5", size=76, color=SKY),
             bignum("+", size=68, color=CORAL),
             bignum("200", size=76, color=CORAL),
             _dinar(CORAL, 38),
@@ -403,7 +346,7 @@ class S81CommissionCap(Scene):
             stack.scale_to_fit_width(HEADLINE_MAX_WIDTH)
         if stack.height > 5.15:
             stack.scale_to_fit_height(5.15)
-        stack.to_edge(DOWN, buff=0.45)
+        stack.to_edge(DOWN, buff=0.80)
         clamp_safe(stack)
 
         def go(scene):
@@ -475,12 +418,12 @@ class S81cPlanLimits(Scene):
                       stroke_color=VIOLET, stroke_width=5)
         plan_inner = VGroup(
             fit(bignum("25,000", size=72, color=VIOLET), 1.45),
-            fit(big("شهرياً", size=36, color=CREAM), 1.25),
+            fit(big("شهرياً", size=38, color=CREAM), 1.35),
         ).arrange(DOWN, buff=0.14)
         plan = Group(ring, plan_inner)
         note_t = rtl_row(
             big("رسم نسبي", size=42, color=CREAM),
-            bignum("%0", size=54, color=VIOLET),
+            pct_num("0", size=54, color=VIOLET),
             big("· غير اشتراك أريبا", size=42, color=CREAM),
             buff=0.22,
         )
@@ -550,7 +493,7 @@ class S81dLocal(Scene):
             buff=0.30,
         )
         fit(ded, HEADLINE_MAX_WIDTH)
-        legend = _pair_legend(size=36)
+        legend = _pair_legend(size=38)
         bar = _layer_bar(None, None, 7.5, CORAL, "أريبا",
                          "100 + %1", h=0.84, font_scale=0.95, unit="دينار")
         note = fit(big("الخصم ويا رسم المنصة", size=52, color=CREAM), 8.0)
@@ -597,7 +540,7 @@ class S81d2Small(Scene):
         fit(fee, 8.4)
         over_t = rtl_row(
             big("أكثر من", size=44, color=CREAM),
-            bignum("%4", size=68, color=CORAL),
+            pct_num("4", size=68, color=CORAL),
             big("قبل الاشتراك", size=44, color=CREAM),
             buff=0.28,
         )
@@ -639,29 +582,34 @@ class S81eAlternatives(Scene):
             name_m = big(name, size=48, color=col)
             rule = divider(color=col, width=3.1, stroke_width=6, opacity=0.95)
             if key == "daf":
-                hero = fit(bignum("225 + %2.5", size=72, color=GOLD), 3.4)
+                hero = fit(rtl_row(
+                    pct_num("2.5", size=72, color=GOLD),
+                    bignum("+", size=56, color=GOLD),
+                    bignum("225", size=72, color=GOLD),
+                    buff=0.18,
+                ), 3.5)
                 sub = big("دولياً", size=38, color=CREAM)
             elif key == "qas":
                 hero = fit(rtl_row(
-                    bignum("%0", size=72, color=TEAL),
+                    pct_num("0", size=72, color=TEAL),
                     bignum("+", size=54, color=CORAL),
                     big("رسم منصة", size=40, color=CORAL),
                     buff=0.22,
                 ), 3.4)
                 sub = fit(rtl_row(
-                    big("عمولة بوابة فقط · محلياً جوّه", size=32, color=CREAM),
+                    big("عمولة بوابة فقط · محلياً جوّه", size=38, color=CREAM),
                     bignum("5,000", size=40, color=TEAL),
                     buff=0.18,
                 ), 3.6)
             else:
                 hero = big("شرط فقط", size=52, color=CREAM)
-                sub = fit(big("ذُكرت رسومها سابقاً", size=36, color=CORAL), 3.4)
+                sub = fit(big("ذُكرت رسومها سابقاً", size=38, color=CORAL), 3.4)
             disc_grp = Group(
                 Circle(radius=0.42, fill_color=C.BG, fill_opacity=0.85,
                        stroke_color=col, stroke_width=3),
                 icon(ic, col, 0.54),
             )
-            cond_m = fit(big(cond, size=36, color=CREAM), 3.6)
+            cond_m = fit(big(cond, size=38, color=CREAM), 3.6)
             cols.append(Group(name_m, rule, hero, sub, disc_grp, cond_m).arrange(DOWN, buff=0.20))
 
         div_col = ensure_contrast(C.BORDER, C.BG, large=True)
@@ -670,19 +618,19 @@ class S81eAlternatives(Scene):
         cols_row = Group(cols[2], vdiv2, cols[1], vdiv1, cols[0]).arrange(RIGHT, buff=0.26)
         dividers = VGroup(vdiv1, vdiv2)
 
-        badge_t = big("أمثلة شروط مختلفة", size=30, color=GOLD)
+        badge_t = big("أمثلة شروط مختلفة", size=38, color=GOLD)
         badge = label_plate(
             badge_t, GOLD, pad_x=0.38, pad_y=0.08, fill=C.BG,
             opacity=0.96, radius=0.32, stroke_width=3,
         )
 
         band_title = fit(rtl_row(
-            big("شنو يعني هذا لصاحب المشروع", size=36, color=GOLD),
+            big("شنو يعني هذا لصاحب المشروع", size=38, color=GOLD),
             big("؟", size=52, color=GOLD),
             buff=0.18,
         ), 8.2)
         chips = [
-            fit(rtl_row(icon(ic, col, 0.48), big(txt, size=36, color=col), buff=0.22), 3.2)
+            fit(rtl_row(icon(ic, col, 0.48), big(txt, size=38, color=col), buff=0.22), 3.2)
             for ic, col, txt in (
                 ("diagram-3-fill", CORAL, "طبقتان"),
                 ("receipt", CREAM, "رسم منصة فوق البوابة"),
@@ -810,7 +758,7 @@ class S84AiNeedsGround(Scene):
             center_icon="cpu-fill",
             node_icons=["hdd-stack-fill", "cloud-fill", "lightning-charge-fill", "snow"],
             ring_tilt_deg=20.0,
-            label_size=34,
+            label_size=38,
         )
         frame_3d_safe(net_3d)
         net_3d.scale_to_fit_height(3.65)

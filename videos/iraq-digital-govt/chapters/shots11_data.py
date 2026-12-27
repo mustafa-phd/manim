@@ -3,13 +3,13 @@
 import numpy as np
 from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Rectangle, Scene, VGroup
 
+from chapters._helpers import cine_linear_hud as cine
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, load_icon, num,
                     qmark, reveal_text, rtl_row, transition_plate)
 from components.cards import info_card, paper_sheet
 from components.shot_helpers import (CH11_PLATES, H as H, W as W,
-                                     cine_linear as _cine_linear,
                                      shot_big as big,
                                      shot_bignum as bignum)
 from pipeline.theme import C, HEADLINE_MAX_WIDTH, ensure_contrast, hex_to_rgb as _hex_rgb
@@ -18,25 +18,6 @@ CREAM = C.CREAM
 _transition = transition_plate
 _reveal_text = reveal_text
 glow = CH11_PLATES.glow_mob
-
-
-def _lock_2d_hud(scene, *mobs):
-    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    prev = getattr(scene, "_shot_fixed_hud", ())
-    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
-        scene.remove_fixed_in_frame_mobjects(*prev)
-    valid = [m for m in mobs if m is not None]
-    scene._shot_fixed_hud = tuple(valid)
-    if valid and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(*valid)
-
-
-def cine(scene, plate_mob, head, steps, **kw):
-    """Wrap `cine_linear` and lock 2D plate + Arabic headline HUD flat in frame."""
-    _cine_linear(scene, plate_mob, head, steps, **kw)
-    _lock_2d_hud(scene, plate_mob, head)
 
 
 def _s90_screen():
@@ -290,17 +271,17 @@ class S92NoDate(Scene):
         rings.next_to(page, UP, buff=-0.16)
 
         day_col = ensure_contrast(C.GOLD_DEEP, C.CREAM)
-        day_cells = []
-        for row_idx in range(4):
-            row_days = range(row_idx * 7 + 1, row_idx * 7 + 8)
-            # RTL: day 1 on the right, day 7 on the left
-            day_cells.extend(
-                num(str(d), size=26, color=day_col, bg=C.CREAM)
-                for d in reversed(row_days)
+        month_cells = []
+        for row_idx in range(3):
+            row_months = range(row_idx * 4 + 1, row_idx * 4 + 5)
+            # RTL: month 1 on the right, month 4 on the left (clean >= 38pt mobile grid)
+            month_cells.extend(
+                num(str(m), size=38, color=day_col, bg=C.CREAM)
+                for m in reversed(row_months)
             )
-        grid = VGroup(*day_cells).arrange_in_grid(rows=4, cols=7, buff=(0.30, 0.42))
-        fit(grid, cw - 0.85)
-        grid.next_to(band, DOWN, buff=0.45)
+        grid = VGroup(*month_cells).arrange_in_grid(rows=3, cols=4, buff=(0.48, 0.42))
+        fit(grid, cw - 0.75)
+        grid.next_to(band, DOWN, buff=0.48)
 
         calendar = Group(page, band, band_text, grid, rings)
         when = VGroup(

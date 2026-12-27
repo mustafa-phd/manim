@@ -2,37 +2,18 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Line, Rectangle, Scene, VGroup
 
+from chapters._helpers import cine_linear_hud as cine
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, orbital_network_3d,
                     rtl_row)
 from components.shot_helpers import (CH11_PLATES,
-                                     cine_linear as _cine_linear,
                                      shot_big as big, shot_bignum as bignum)
 from pipeline.theme import C, ensure_contrast
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
 photo_card = CH11_PLATES.photo_card_framed
-
-
-def _lock_2d_hud(scene, *mobs):
-    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
-    if not getattr(scene, "animate_mode", False):
-        return
-    prev = getattr(scene, "_shot_fixed_hud", ())
-    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
-        scene.remove_fixed_in_frame_mobjects(*prev)
-    valid = [m for m in mobs if m is not None]
-    scene._shot_fixed_hud = tuple(valid)
-    if valid and hasattr(scene, "register_fixed_hud"):
-        scene.register_fixed_hud(*valid)
-
-
-def cine(scene, plate_mob, head, steps, **kw):
-    """Wrap `cine_linear` and lock 2D plate + Arabic headline HUD flat in frame."""
-    _cine_linear(scene, plate_mob, head, steps, **kw)
-    _lock_2d_hud(scene, plate_mob, head)
 
 
 class S93ScatteredFields(Scene):
@@ -252,7 +233,7 @@ class S96DedicatedMinistry(Scene):
             accent=GOLD,
             body_color=C.SURFACE_DEEP,
             title_size=62,
-            subtitle_size=36,
+            subtitle_size=38,
             tilt_deg=(8, -8),
         )
         frame_3d_safe(hero_plaque)
@@ -436,7 +417,7 @@ class S100CompetitorNotUnifier(Scene):
             center_icon="person-fill",
             node_icons=["building-fill", "broadcast", "bank"],
             ring_tilt_deg=22.0,
-            label_size=34,
+            label_size=38,
         )
         frame_3d_safe(net)
         fit(net, HEADLINE_MAX_WIDTH)
