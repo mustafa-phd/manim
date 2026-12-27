@@ -75,6 +75,8 @@ SFX_PRESETS = {
     "riser": {"file": "riser_swell.wav", "gain_db": -16.0},
     "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -16.0},
     "tension_swell": {"file": "tension_swell.wav", "gain_db": -15.0},
+    "tension_riser": {"file": "tension_riser.wav", "gain_db": -15.0},
+    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -15.0},
     "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -18.0},
 }
 
@@ -82,8 +84,10 @@ TENSION_SFX_PRESETS = frozenset({
     "riser",
     "loop_bridge_riser",
     "tension_swell",
+    "tension_riser",
     "alert",
     "stinger",
+    "payoff_stinger",
 })
 
 _PRESET_SYNTH_ALIASES = {
@@ -100,6 +104,8 @@ _PRESET_SYNTH_ALIASES = {
     "loop_riser": "loop_bridge_riser",
     "swell": "tension_swell",
     "tension": "tension_swell",
+    "tension_rise": "tension_riser",
+    "payoff": "payoff_stinger",
     "loop_return": "loop_seamless_return",
     "loop_return_chime": "loop_seamless_return",
 }
@@ -132,10 +138,15 @@ def _normalize_preset_key(preset_name: str, file_hint: str | None = None) -> str
         return _PRESET_SYNTH_ALIASES[key]
     if file_hint:
         stem = Path(file_hint).stem.lower()
+        if stem in SFX_PRESETS:
+            return stem
         if stem in _PRESET_SYNTH_ALIASES:
             return _PRESET_SYNTH_ALIASES[stem]
         for token, target in (
             ("loop_bridge", "loop_bridge_riser"),
+            ("tension_riser", "tension_riser"),
+            ("payoff_stinger", "payoff_stinger"),
+            ("payoff", "payoff_stinger"),
             ("tension", "tension_swell"),
             ("riser", "riser"),
             ("swell", "tension_swell"),
@@ -321,6 +332,52 @@ def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[
             phase3 += 2.0 * math.pi * f3 / sr
             tone = 0.50 * math.sin(phase1) + 0.30 * math.sin(phase2) + 0.20 * math.sin(phase3)
             samples.append((0.32 * lp + 0.68 * tone) * env)
+        return samples
+
+    if preset_key == "tension_riser":
+        # Procedural tension riser: deep sub-bass + ascending fifth/octave pitch sweep + rising filtered air crescendo
+        dur = 1.25
+        n = int(sr * dur)
+        samples = []
+        state = 0x9B8C7D6E
+        lp = 0.0
+        phase1 = 0.0
+        phase2 = 0.0
+        phase3 = 0.0
+        for i in range(n):
+            u = i / max(1, n - 1)
+            tail = min(1.0, (1.0 - u) / 0.025) if u > 0.975 else 1.0
+            env = (0.07 + 0.93 * (u ** 1.85)) * tail
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            white = (state / 2147483648.0) - 1.0
+            cutoff = 0.02 + 0.22 * (u ** 1.55)
+            lp += cutoff * (white - lp)
+            f1 = 73.42 * (2.0 ** (1.5 * u))  # D2 -> A3 rising tension sweep
+            f2 = f1 * 1.4983                 # fifth harmonic
+            f3 = f1 * 2.0                    # octave shimmer
+            phase1 += 2.0 * math.pi * f1 / sr
+            phase2 += 2.0 * math.pi * f2 / sr
+            phase3 += 2.0 * math.pi * f3 / sr
+            tone = 0.48 * math.sin(phase1) + 0.32 * math.sin(phase2) + 0.20 * math.sin(phase3) * u
+            samples.append((0.38 * lp + 0.62 * tone) * env)
+        return samples
+
+    if preset_key == "payoff_stinger":
+        # Refined institutional payoff resolution stinger: D4 -> A4 -> D5 harmonic triad bloom
+        dur = 0.78
+        n = int(sr * dur)
+        samples = []
+        for i in range(n):
+            t = i / sr
+            n1_env = min(1.0, t / 0.008) * math.exp(-t * 6.0)
+            n1 = 0.48 * math.sin(2.0 * math.pi * 293.66 * t) + 0.18 * math.sin(2.0 * math.pi * 587.33 * t)
+            t2 = max(0.0, t - 0.09)
+            n2_env = (min(1.0, t2 / 0.008) * math.exp(-t2 * 5.2)) if t >= 0.09 else 0.0
+            n2 = 0.50 * math.sin(2.0 * math.pi * 440.0 * t2) + 0.18 * math.sin(2.0 * math.pi * 880.0 * t2)
+            t3 = max(0.0, t - 0.18)
+            n3_env = (min(1.0, t3 / 0.010) * math.exp(-t3 * 4.5)) if t >= 0.18 else 0.0
+            n3 = 0.56 * math.sin(2.0 * math.pi * 587.33 * t3) + 0.20 * math.sin(2.0 * math.pi * 1174.66 * t3)
+            samples.append(n1 * n1_env + n2 * n2_env + n3 * n3_env)
         return samples
 
     if preset_key == "loop_seamless_return":
@@ -1091,8 +1148,8 @@ def build_tension_ducking_filter(
     swell_delta = swell_gain - 1.0
     dip_delta = dip_gain - 1.0
 
-    riser_presets = {"riser", "loop_bridge_riser", "tension_swell"}
-    impact_presets = {"alert", "stinger", "hero_pop"}
+    riser_presets = {"riser", "loop_bridge_riser", "tension_swell", "tension_riser"}
+    impact_presets = {"alert", "stinger", "payoff_stinger", "hero_pop"}
 
     terms: list[str] = ["1.0"]
     for idx, ev in enumerate(tension_events):
