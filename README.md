@@ -33,7 +33,7 @@ manim/
 ├── tests/                      # Full root regression & QC test suite
 ├── assets/
 │   ├── people/                 # High-resolution people portraits (shared across episodes; framed + uniform sizing)
-│   ├── emblems/                # Official institutional emblems (e.g., Iraqi Ministry of Communications)
+│   ├── emblems/                # Official institutional emblems (Iraqi Ministry of Communications, MODEG bg/icon)
 │   └── media_manifest.json     # Curated 4K media manifest (assets/real/ gitignored)
 ├── brand/                      # Approved channel logo assets (logo_nobg.svg)
 ├── deliver/                    # Publishing deliverables (SEO, AR/EN captions, thumbnails manifest)
