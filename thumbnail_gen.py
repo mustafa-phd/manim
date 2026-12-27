@@ -26,6 +26,8 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
+from arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
+
 REPO_ROOT = Path(__file__).resolve().parent
 ICONS_ROOT = REPO_ROOT / "icons"
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "deliver" / "thumbnails"
@@ -115,12 +117,7 @@ def measure_region_contrast(
 # ---------------------------------------------------------------------------
 # Font & Arabic Text Preparation (Pillow RAQM / HarfBuzz + FriBidi)
 # ---------------------------------------------------------------------------
-REQUIRED_FONT_FAMILY = "Noto Kufi Arabic"
-_NOTO_KUFI_CANDIDATE_PATHS = (
-    Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf"),
-    Path("/usr/share/fonts/opentype/noto/NotoKufiArabic-Bold.ttf"),
-    Path("/usr/local/share/fonts/NotoKufiArabic-Bold.ttf"),
-)
+REQUIRED_FONT_FAMILY = AR_FONT
 
 
 def _is_valid_noto_kufi_path(path: Path) -> bool:
@@ -131,8 +128,10 @@ def resolve_noto_kufi_bold(
     search_paths: Optional[Sequence[Path]] = None,
 ) -> Path:
     """Strictly locate NotoKufiArabic-Bold.ttf on the system (zero fallback allowed)."""
-    candidates = _NOTO_KUFI_CANDIDATE_PATHS if search_paths is None else tuple(search_paths)
-    for p in candidates:
+    if search_paths is None:
+        return Path(resolve_kufi_font_path("Bold"))
+
+    for p in tuple(search_paths):
         candidate = Path(p)
         if _is_valid_noto_kufi_path(candidate):
             return candidate
@@ -157,18 +156,24 @@ def resolve_noto_kufi_bold(
 
     raise FileNotFoundError(
         f"Strict font requirement failed: {REQUIRED_FONT_FAMILY!r} Bold font not found "
-        f"(fontconfig resolved {out!r}). Fallback to DejaVu, Arial, or ImageFont.load_default() is forbidden."
+        f"(fontconfig resolved {out!r}). Fallback to any non-Kufi or default bitmap font is forbidden."
     )
 
 
 def load_noto_kufi_font(font_path: Path, size: int) -> ImageFont.FreeTypeFont:
-    """Strictly load a Noto Kufi Arabic TrueType font (raises on missing or wrong font family)."""
+    """Strictly load a Noto Kufi Arabic TrueType font via canonical load_kufi_pil_font()."""
     path = Path(font_path)
     if not path.is_file():
         raise FileNotFoundError(
             f"Strict font requirement failed: font file does not exist: {path}"
         )
-    font = ImageFont.truetype(str(path), size=size)
+    if not _is_valid_noto_kufi_path(path):
+        raise ValueError(
+            f"Strict font requirement violated: font file {path.name!r} is not {REQUIRED_FONT_FAMILY!r}."
+        )
+    stem_parts = path.stem.split("-", 1)
+    weight = stem_parts[1] if len(stem_parts) == 2 and stem_parts[1] else "Bold"
+    font = load_kufi_pil_font(size=size, weight=weight)
     loaded_family = font.getname()[0]
     if loaded_family != REQUIRED_FONT_FAMILY:
         raise ValueError(
