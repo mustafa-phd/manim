@@ -39,9 +39,12 @@ from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+try:
+    from pipeline.episode import REPO_ROOT, resolve_episode_dir
+    from pipeline.shot_discovery import is_scene_class as _canonical_is_scene_class
+except ImportError:
+    from episode import REPO_ROOT, resolve_episode_dir
+    from shot_discovery import is_scene_class as _canonical_is_scene_class
 
 try:
     import numpy as np
@@ -2450,7 +2453,7 @@ def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
     return {name: imgs for name, imgs in resolved.items() if imgs}
 
 
-def discover_shot_classes():
+def discover_shot_classes(episode: str | Path | None = None):
     """Discover all 140 Scene shot classes across shots01..shots14 via AST call-graph
     analysis (including helper-function plate calls such as delivery_driver_plate,
     container_plate, _s49_plate, _s90_hall_plate, and _s90_phone_mob).
@@ -2459,6 +2462,7 @@ def discover_shot_classes():
     """
     real_root = REAL_DIR.resolve()
     mod_base = _module_asset_bases()
+    ep_chapters_dir = resolve_episode_dir(episode, repo_root=REPO_ROOT) / "chapters"
 
     rm_helpers = {}
     rm_path = REPO_ROOT / "components" / "realmedia.py"
@@ -2472,7 +2476,7 @@ def discover_shot_classes():
     for fname, base in mod_base.items():
         if not fname.startswith("shots"):
             continue
-        fpath = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / fname
+        fpath = ep_chapters_dir / fname
         if not fpath.exists():
             fpath = REPO_ROOT / "chapters" / fname
         if not fpath.exists():
@@ -2483,7 +2487,7 @@ def discover_shot_classes():
         mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
 
         for node in tree.body:
-            if not _is_scene_class(node):
+            if not _canonical_is_scene_class(node):
                 continue
             assets = _extract_ast_image_literals(node, base, real_root)
             for callee in _extract_called_func_names(node):
@@ -2499,11 +2503,12 @@ def discover_shot_classes():
     return dict(sorted(shots_map.items()))
 
 
-def discover_referenced_assets():
+def discover_referenced_assets(episode: str | Path | None = None):
     """Scan all shots01..14 and realmedia.py via AST call-graph analysis to discover
     every canonical image path under assets/real/ and ALL 140 shot classes referencing it."""
     real_root = REAL_DIR.resolve()
     mod_base = _module_asset_bases()
+    ep_chapters_dir = resolve_episode_dir(episode, repo_root=REPO_ROOT) / "chapters"
     discovered = {}
 
     rm_helpers = {}
@@ -2518,7 +2523,7 @@ def discover_referenced_assets():
         if fname == "realmedia.py":
             fpath = REPO_ROOT / "components" / "realmedia.py"
         elif fname.startswith("shots"):
-            fpath = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / fname
+            fpath = ep_chapters_dir / fname
             if not fpath.exists():
                 fpath = REPO_ROOT / "chapters" / fname
         else:

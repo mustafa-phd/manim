@@ -6,44 +6,60 @@ PEP 562 lazy package initializer so importing ``pipeline`` never eagerly loads `
 from __future__ import annotations
 
 import importlib
-import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-VIDEOS_DIR = REPO_ROOT / "videos"
-DEFAULT_EPISODE = "iraq-digital-govt"
-EPISODE_DIR = VIDEOS_DIR / DEFAULT_EPISODE
+from pipeline.episode import (
+    DEFAULT_EPISODE as DEFAULT_EPISODE,
+    DEFAULT_EPISODE_SLUG as DEFAULT_EPISODE_SLUG,
+    DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+    DEFAULT_FFPROBE_TIMEOUT as DEFAULT_FFPROBE_TIMEOUT,
+    EPISODE_DIR as EPISODE_DIR,
+    REPO_ROOT as REPO_ROOT,
+    VIDEOS_DIR as VIDEOS_DIR,
+    resolve_episode_dir as resolve_episode_dir,
+)
 
 
 def ensure_episode_on_sys_path(episode_dir: Path | str = EPISODE_DIR) -> Path:
-    """Ensure the active episode directory (``videos/<episode>/``) is on ``sys.path``."""
-    ep = Path(episode_dir).resolve()
-    ep_str = str(ep)
-    if ep_str not in sys.path:
-        insert_idx = 1 if str(REPO_ROOT) in sys.path else 0
-        sys.path.insert(insert_idx, ep_str)
-    return ep
+    """Return the resolved episode directory (no-op on ``sys.path``; episode modules load via importlib)."""
+    return Path(episode_dir).resolve()
 
-
-ensure_episode_on_sys_path()
 
 _SUBMODULES = frozenset({
+    "align",
+    "align_sentences",
     "arabic_text",
     "audio_master",
     "build_video",
+    "captions",
     "common",
+    "episode",
     "episode_facts",
+    "finalize",
     "localization_and_publish",
     "media_selector",
+    "package_delivery",
+    "qc_core",
     "qc_local",
     "realmedia",
+    "shot_discovery",
     "theme",
     "thumbnail_gen",
 })
 
 __all__ = sorted(
     _SUBMODULES
-    | {"DEFAULT_EPISODE", "EPISODE_DIR", "REPO_ROOT", "VIDEOS_DIR", "ensure_episode_on_sys_path"}
+    | {
+        "DEFAULT_EPISODE",
+        "DEFAULT_EPISODE_SLUG",
+        "DEFAULT_FFMPEG_TIMEOUT",
+        "DEFAULT_FFPROBE_TIMEOUT",
+        "EPISODE_DIR",
+        "REPO_ROOT",
+        "VIDEOS_DIR",
+        "ensure_episode_on_sys_path",
+        "resolve_episode_dir",
+    }
 )
 
 

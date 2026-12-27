@@ -242,7 +242,7 @@ def test_kaf_hamza_nesting_in_template_arabic_text():
     assert template_ar._KAF_HAMZA_DX_EM == pytest.approx(0.030)
     assert template_ar._KAF_HAMZA_DY_EM == pytest.approx(-0.090)
 
-    # AST check: ar() invokes _nest_kaf_hamza
+    # AST check: ar() invokes _nest_kaf_hamza directly or delegates to components/arabic.py::ar() which invokes it
     src = (TEMPLATE_ROOT / "arabic_text.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     ar_fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "ar")
@@ -251,7 +251,17 @@ def test_kaf_hamza_nesting_in_template_arabic_text():
         for n in ast.walk(ar_fn)
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
     }
-    assert "_nest_kaf_hamza" in called
+    if "_nest_kaf_hamza" not in called:
+        assert "_canonical_ar" in called
+        comp_src = (TEMPLATE_ROOT.parent / "components" / "arabic.py").read_text(encoding="utf-8")
+        comp_tree = ast.parse(comp_src)
+        comp_ar_fn = next(n for n in ast.walk(comp_tree) if isinstance(n, ast.FunctionDef) and n.name == "ar")
+        comp_called = {
+            n.func.id
+            for n in ast.walk(comp_ar_fn)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+        }
+        assert "_nest_kaf_hamza" in comp_called
 
     # Synthetic connected final kaf at size=72 (1 em = 1.0):
     # body: width 0.80, height 0.76 (x in [0.0, 0.80], y in [0.0, 0.76])
@@ -394,7 +404,7 @@ def test_components_and_three_d_numeric_helpers_use_ar_with_strict_kufi(monkeypa
 
 def test_pep585_collections_abc_imports_in_mp4_atoms_and_preflight():
     expectations = {
-        SCRIPTS_DIR / "mp4_atoms.py": "Iterator",
+        TEMPLATE_ROOT.parent / "pipeline" / "qc_core.py": "Iterator",
         SCRIPTS_DIR / "preflight.py": "Callable",
     }
     for path, sym in expectations.items():

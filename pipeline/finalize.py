@@ -29,12 +29,12 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-TEMPLATE_SCRIPTS = REPO_ROOT / "template" / "scripts"
-if str(TEMPLATE_SCRIPTS) not in sys.path:
-    sys.path.append(str(TEMPLATE_SCRIPTS))
-
-from mp4_atoms import inspect_mp4  # noqa: E402
+try:
+    from pipeline.episode import DEFAULT_FFMPEG_TIMEOUT, DEFAULT_FFPROBE_TIMEOUT
+    from pipeline.qc_core import inspect_mp4
+except ImportError:
+    from episode import DEFAULT_FFMPEG_TIMEOUT, DEFAULT_FFPROBE_TIMEOUT
+    from qc_core import inspect_mp4
 
 STANDARDS: dict[str, tuple[float, float, float]] = {
     "youtube": (-14.0, -1.0, 1.0),
@@ -43,8 +43,50 @@ STANDARDS: dict[str, tuple[float, float, float]] = {
 }
 MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
-DEFAULT_FFMPEG_TIMEOUT = 600
-DEFAULT_FFPROBE_TIMEOUT = 30
+
+# Canonical 16:9 broadcast export profiles aligned with pipeline/audio_master.py
+EXPORT_PROFILES: dict[str, dict[str, object]] = {
+    "youtube-8k60": {
+        "name": "youtube-8k60",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "video_profile": "high",
+        "video_level": "6.2",
+        "video_bitrate": "80M",
+        "maxrate": "120M",
+        "bufsize": "160M",
+        "b_frames": 2,
+        "refs": 3,
+        "gop_seconds": 2,
+        "sc_threshold": 0,
+        "audio_profile": "aac_low",
+        "audio_bitrate": "384k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "standard": "youtube",
+    },
+    "facebook-1080p60": {
+        "name": "facebook-1080p60",
+        "width": 1920,
+        "height": 1080,
+        "fps": 60,
+        "video_profile": "high",
+        "video_level": "4.2",
+        "video_bitrate": "10M",
+        "maxrate": "12M",
+        "bufsize": "20M",
+        "b_frames": 2,
+        "refs": 4,
+        "gop_seconds": 2,
+        "sc_threshold": 0,
+        "audio_profile": "aac_low",
+        "audio_bitrate": "256k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "standard": "youtube",
+    },
+}
 
 GEMINI_TTS_INGEST_SAMPLE_RATE = 24000
 GEMINI_TTS_INGEST_CHANNELS = 1
@@ -658,43 +700,90 @@ def build_encode_cmd(
     vdur: float,
     *,
     video_info: Mapping[str, object] | None = None,
+    fps: int | str | Fraction | None = None,
+    vf: str | None = None,
+    profile: str | None = None,
 ) -> list[str]:
-    """Build broadcast-compliant encode command with 2-second closed GOP, `aac_low`, and `-shortest`."""
-    v_meta = video_info if video_info is not None else (probe_media(video).get("video") or {})
-    fps = Fraction(str(v_meta.get("r_frame_rate", "60/1")))  # type: ignore[union-attr]
-    gop_frames = max(1, round(fps * 2))
+    """Build broadcast-compliant encode command with 2-second closed GOP, `aac_low`, `-shortest`,
+    and optional `youtube-8k60` / `facebook-1080p60` delivery profile constraints."""
+    if profile is not None:
+        if profile not in EXPORT_PROFILES:
+            raise ValueError(f"Unknown export profile {profile!r} (expected one of {sorted(EXPORT_PROFILES)})")
+        if codec != "h264":
+            raise ValueError(f"--profile {profile!r} requires --codec h264, got {codec!r}")
+    spec = EXPORT_PROFILES[profile] if profile else None
+    v_meta = video_info if video_info is not None else (
+        {} if (fps is not None or spec is not None) and vf is not None else (probe_media(video).get("video") or {})
+    )
+    eff_fps = (
+        Fraction(int(spec["fps"]))  # type: ignore[arg-type]
+        if spec is not None
+        else (Fraction(fps) if fps is not None else Fraction(str(v_meta.get("r_frame_rate", "60/1"))))  # type: ignore[union-attr]
+    )
+    gop_frames = max(1, round(eff_fps * 2))
     cspace = str(v_meta.get("color_space", "unknown"))  # type: ignore[union-attr]
-    vf = color_filter(video, "yuv420p" if codec == "h264" else "yuv422p10le", color_space=cspace)
+    eff_vf = vf if vf is not None else color_filter(video, "yuv420p" if codec == "h264" else "yuv422p10le", color_space=cspace)
 
     if codec == "h264":
         pix = "yuv420p"
-        v = [
-            "-c:v", "libx264",
-            "-preset", str(preset),
-            "-crf", str(crf),
-            "-profile:v", "high",
-            "-bf", "2",
-            "-g", str(gop_frames),
-            "-keyint_min", str(gop_frames),
-            "-sc_threshold", "0",
-            "-flags", "+cgop-ildct-ilme",
-            "-coder", "cabac",
-            "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1",
-            "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
-        ]
+        if spec is not None:
+            eff_vf = f"{eff_vf},scale={spec['width']}:{spec['height']}:flags=lanczos,fps={spec['fps']},format={pix}"
+            v = [
+                "-c:v", "libx264",
+                "-preset", str(preset),
+                "-profile:v", str(spec["video_profile"]),
+                "-level:v", str(spec["video_level"]),
+                "-bf", str(spec["b_frames"]),
+                "-refs", str(spec["refs"]),
+                "-r", str(spec["fps"]),
+                "-g", str(gop_frames),
+                "-keyint_min", str(gop_frames),
+                "-sc_threshold", str(spec["sc_threshold"]),
+                "-flags", "+cgop-ildct-ilme",
+                "-coder", "cabac",
+                "-b:v", str(spec["video_bitrate"]),
+                "-maxrate", str(spec["maxrate"]),
+                "-bufsize", str(spec["bufsize"]),
+                "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1",
+                "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+            ]
+            audio_br = str(spec["audio_bitrate"])
+            audio_prof = str(spec["audio_profile"])
+            audio_sr = str(spec["audio_sample_rate"])
+            audio_ch = str(spec["audio_channels"])
+        else:
+            v = [
+                "-c:v", "libx264",
+                "-preset", str(preset),
+                "-crf", str(crf),
+                "-profile:v", "high",
+                "-bf", "2",
+                "-g", str(gop_frames),
+                "-keyint_min", str(gop_frames),
+                "-sc_threshold", "0",
+                "-flags", "+cgop-ildct-ilme",
+                "-coder", "cabac",
+                "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1",
+                "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+            ]
+            audio_br = "384k"
+            audio_prof = "aac_low"
+            audio_sr = "48000"
+            audio_ch = "2"
         a = [
             "-af", f"atrim=start_sample=1024,asetpts=PTS-STARTPTS,apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}",
             "-c:a", "aac",
-            "-profile:a", "aac_low",
-            "-b:a", "384k",
-            "-ac", "2",
+            "-profile:a", audio_prof,
+            "-b:a", audio_br,
+            "-ac", audio_ch,
         ]
         mov = ["-movflags", "+faststart+negative_cts_offsets", "-use_editlist", "0", "-shortest"]
     else:
         pix = "yuv422p10le"
-        vf += ",setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+        eff_vf += ",setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
         v = ["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0"]
         a = ["-af", f"apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}", "-c:a", "pcm_s24le", "-ac", "2"]
+        audio_sr = "48000"
         mov = ["-use_editlist", "0", "-shortest"]
 
     return [
@@ -702,12 +791,12 @@ def build_encode_cmd(
         "-i", _safe_ffmpeg_io_path(video, label="video"),
         "-i", _safe_ffmpeg_io_path(audio, label="audio"),
         "-map", "0:v:0", "-map", "1:a:0",
-        "-vf", vf,
+        "-vf", eff_vf,
         *v,
         "-pix_fmt", pix,
         *BT709_COLOR_FLAGS,
         *a,
-        "-ar", "48000",
+        "-ar", audio_sr,
         *mov,
         _safe_ffmpeg_io_path(out, label="out"),
     ]
@@ -723,8 +812,9 @@ def encode(
     vdur: float,
     *,
     video_info: Mapping[str, object] | None = None,
+    profile: str | None = None,
 ) -> None:
-    run(build_encode_cmd(video, audio, out, codec, crf, preset, vdur, video_info=video_info))
+    run(build_encode_cmd(video, audio, out, codec, crf, preset, vdur, video_info=video_info, profile=profile))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -735,6 +825,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     a.add_argument("--out", required=True)
     a.add_argument("--base-dir", default=None, help="allowed root directory for path containment (default: cwd)")
     a.add_argument("--codec", choices=["h264", "prores"], default="h264")
+    a.add_argument("--profile", choices=tuple(EXPORT_PROFILES.keys()), default=None, help="canonical 16:9 export profile (youtube-8k60 or facebook-1080p60)")
     a.add_argument("--crf", default="14", help="h264 quality, lower = better")
     a.add_argument("--preset", default="slow", help="x264 preset: ultrafast ... veryslow")
     a.add_argument("--standard", choices=STANDARDS, default="youtube", help="loudness standard")
@@ -797,7 +888,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "the first 21 ms of the mix are not silent: AAC delay compensation trims audible audio; "
                 "start the narration >= 0.1 s in"
             )
-        encode(video_path, final, out, args.codec, args.crf, args.preset, vdur, video_info=src_video_info)
+        encode(video_path, final, out, args.codec, args.crf, args.preset, vdur, video_info=src_video_info, profile=args.profile)
 
     # Single consolidated ffprobe call for output media
     out_probe = probe_media(out)

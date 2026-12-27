@@ -24,50 +24,49 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
-import importlib.util
 import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 from types import ModuleType
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+try:
+    from pipeline.episode import (
+        DEFAULT_EPISODE_SLUG,
+        DEFAULT_FFPROBE_TIMEOUT as _BASE_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
+        REPO_ROOT,
+        load_episode_config as _load_episode_config_base,
+        parse_chapters_from_markdown,
+        resolve_episode_script_path as _resolve_episode_script_path_base,
+    )
+    from pipeline import captions as _canonical_captions
+except ImportError:
+    from episode import (
+        DEFAULT_EPISODE_SLUG,
+        DEFAULT_FFPROBE_TIMEOUT as _BASE_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
+        REPO_ROOT,
+        load_episode_config as _load_episode_config_base,
+        parse_chapters_from_markdown,
+        resolve_episode_script_path as _resolve_episode_script_path_base,
+    )
+    import captions as _canonical_captions
+
 DIST_DIR = REPO_ROOT / "dist"
-DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-_EPISODE_CONFIG_CACHE: dict[str, ModuleType] = {}
 
 
 def load_episode_config(episode_slug: str = DEFAULT_EPISODE_SLUG) -> ModuleType:
     """Dynamically load `videos/<episode_slug>/episode_config.py` with path-traversal protection."""
-    slug = str(episode_slug or "").strip()
-    if not _EPISODE_SLUG_RE.match(slug):
-        raise ValueError(f"Invalid episode slug {episode_slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
-    cached = _EPISODE_CONFIG_CACHE.get(slug)
-    if cached is not None:
-        return cached
-    cfg_path = REPO_ROOT / "videos" / slug / "episode_config.py"
-    if not cfg_path.is_file():
-        raise FileNotFoundError(f"Episode config not found for slug {slug!r}: {cfg_path}")
-    mod_name = f"_episode_config_{slug.replace('-', '_')}"
-    spec = importlib.util.spec_from_file_location(mod_name, cfg_path)
-    if spec is None or spec.loader is None:  # pragma: no cover
-        raise ImportError(f"Unable to load episode config module from {cfg_path}")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[mod_name] = mod
-    spec.loader.exec_module(mod)
-    _EPISODE_CONFIG_CACHE[slug] = mod
-    return mod
+    cfg = _load_episode_config_base(episode_slug, repo_root=REPO_ROOT, required=True)
+    assert cfg is not None
+    return cfg
 
 
 def resolve_episode_script_path(episode_slug: str = DEFAULT_EPISODE_SLUG) -> Path:
     """Resolve the canonical narration script path for `episode_slug`."""
-    cfg = load_episode_config(episode_slug)
-    script_name = str(getattr(cfg, "CANONICAL_SCRIPT_FILENAME", "script.txt"))
-    return REPO_ROOT / "videos" / str(episode_slug).strip() / script_name
+    return _resolve_episode_script_path_base(episode_slug, repo_root=REPO_ROOT)
 
 
 DEFAULT_AR_SRT = DIST_DIR / "captions.ar.srt"
@@ -80,8 +79,8 @@ DEFAULT_METADATA_SEO = DIST_DIR / "metadata_seo.md"
 DEFAULT_CADENCE_JSON = DIST_DIR / "analytics_cadence.json"
 DEFAULT_ENGAGEMENT_MD = DIST_DIR / "engagement_kit.md"
 
-DEFAULT_FFPROBE_TIMEOUT = 30.0
-DEFAULT_FFMPEG_TIMEOUT = 120.0
+DEFAULT_FFPROBE_TIMEOUT = float(_BASE_FFPROBE_TIMEOUT)
+DEFAULT_FFMPEG_TIMEOUT = float(_BASE_QC_FFMPEG_TIMEOUT)
 
 TARGET_WIDTH = 3840
 TARGET_HEIGHT = 2160
@@ -963,10 +962,7 @@ def compile_ar_captions_from_script(
     WebVTT `Kind: captions` + `Language: ar`, BiDi `RLM` + `LRI..PDI` isolation,
     and zero Netflix Arabic violations (including zero `NO_LINE_END` violations).
     """
-    tpl_scripts = REPO_ROOT / "template" / "scripts"
-    if str(tpl_scripts) not in sys.path:
-        sys.path.insert(0, str(tpl_scripts))
-    import captions as cap_mod  # noqa: PLC0415
+    cap_mod = _canonical_captions
 
     text = script_path.read_text(encoding="utf-8")
     enforce_approved_arabic_terminology(text)
@@ -1082,19 +1078,16 @@ def parse_chapters_from_metadata_seo(
     metadata_path: Path,
     chapter_titles_en: Sequence[str] | None = None,
 ) -> list[dict[str, object]]:
-    """Extract monotonic chapter timestamps from `dist/metadata_seo.md` and pair with EN titles."""
+    """Extract monotonic chapter timestamps (`MM:SS` or `HH:MM:SS`) from `dist/metadata_seo.md` and pair with EN titles."""
     en_titles = tuple(chapter_titles_en) if chapter_titles_en is not None else CHAPTER_TITLES_EN
     text = metadata_path.read_text(encoding="utf-8")
-    m_sec = re.search(r"### الفصول الزمنية \(Chapters\)(.*?)(?=\n### |\Z)", text, re.S)
-    if not m_sec:
-        raise ValueError(f"Chapters section not found in {metadata_path}")
-    matches = re.findall(r"-\s+`(\d{2}):(\d{2})`\s+(.+)", m_sec.group(1))
-    if not matches:
+    parsed = parse_chapters_from_markdown(text)
+    if not parsed:
         raise ValueError(f"No chapter timestamps found in {metadata_path}")
 
     chapters: list[dict[str, object]] = []
-    for i, (mm, ss, title_ar) in enumerate(matches, start=1):
-        start_s = int(mm) * 60 + int(ss)
+    for item in parsed:
+        i = int(item["index"])
         title_en = (
             en_titles[i - 1]
             if i - 1 < len(en_titles)
@@ -1103,9 +1096,9 @@ def parse_chapters_from_metadata_seo(
         chapters.append(
             {
                 "index": i,
-                "timestamp": f"{mm}:{ss}",
-                "start_seconds": start_s,
-                "title_ar": title_ar.strip(),
+                "timestamp": item["timestamp"],
+                "start_seconds": int(item["start_seconds"]),
+                "title_ar": str(item["title_ar"]).strip(),
                 "title_en": title_en,
             }
         )
@@ -1713,11 +1706,15 @@ def validate_kit(
             if "vertical_shorts" in pub:
                 errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
 
-            vp9_chk = cadence.get("private_upload_vp9_4k60_checklist") or {}
+            vp9_chk = (
+                cadence.get("private_upload_vp9_8k60_checklist")
+                or cadence.get("private_upload_vp9_4k60_checklist")
+                or {}
+            )
             if vp9_chk.get("initial_visibility") != "Private":
                 errors.append("Private-upload checklist initial_visibility must be 'Private'.")
             steps_blob = json.dumps(vp9_chk.get("required_steps") or [], ensure_ascii=False).lower()
-            for token in ("vp09", "2160p60", "stats for nerds", "loudness", "caption"):
+            for token in ("vp09", "4320p60", "stats for nerds", "loudness", "caption"):
                 if token not in steps_blob:
                     errors.append(f"Private-upload VP9 checklist missing required check for {token!r}.")
 

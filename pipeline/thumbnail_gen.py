@@ -27,16 +27,16 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 import threading
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+try:
+    from pipeline.episode import REPO_ROOT, resolve_episode_dir
+except ImportError:
+    from episode import REPO_ROOT, resolve_episode_dir
 
 _MISSING_RENDER_DEPS: list[str] = []
 
@@ -126,9 +126,9 @@ OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
 
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "dist" / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
-DEFAULT_COVER_PNG = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover.png"
+DEFAULT_COVER_PNG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover.png"
 DEFAULT_FACEBOOK_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_facebook_1080p.png"
-DEFAULT_FACEBOOK_COVER_PNG = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover_facebook_1080p.png"
+DEFAULT_FACEBOOK_COVER_PNG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover_facebook_1080p.png"
 DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
 
 THUMB_WIDTH = 3840

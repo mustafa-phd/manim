@@ -15,7 +15,6 @@ import concurrent.futures
 import copy
 import functools
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -34,49 +33,44 @@ try:
 except ImportError:  # pragma: no cover
     _np = None
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-TEMPLATE_SCRIPTS = REPO_ROOT / "template" / "scripts"
+try:
+    from pipeline.episode import (
+        DEFAULT_EPISODE_SLUG,
+        DEFAULT_FFMPEG_TIMEOUT,
+        DEFAULT_FFPROBE_TIMEOUT,
+        REPO_ROOT,
+        load_episode_config as _load_ep_cfg,
+        resolve_episode_output_stem as _resolve_episode_output_stem,
+        resolve_episode_script_path,
+    )
+    from pipeline import align as align_mod
+    from pipeline import captions as cap_mod
+except ImportError:
+    from episode import (
+        DEFAULT_EPISODE_SLUG,
+        DEFAULT_FFMPEG_TIMEOUT,
+        DEFAULT_FFPROBE_TIMEOUT,
+        REPO_ROOT,
+        load_episode_config as _load_ep_cfg,
+        resolve_episode_output_stem as _resolve_episode_output_stem,
+        resolve_episode_script_path,
+    )
+    import align as align_mod
+    import captions as cap_mod
+
 PIPELINE_FINALIZE_SCRIPT = REPO_ROOT / "pipeline" / "finalize.py"
+PIPELINE_PACKAGE_SCRIPT = REPO_ROOT / "pipeline" / "package_delivery.py"
 AUDIO_DIR = REPO_ROOT / "audio"
 SFX_DIR = AUDIO_DIR / "sfx"
 BUILD_DIR = REPO_ROOT / "build"
 DIST_DIR = REPO_ROOT / "dist"
 DELIVER_DIR = DIST_DIR
-DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
 def _load_episode_config_module(episode_slug: str = DEFAULT_EPISODE_SLUG):
     """Load `videos/<episode_slug>/episode_config.py` if present, else return None."""
-    slug = str(episode_slug or "").strip()
-    if not _EPISODE_SLUG_RE.match(slug):
-        raise ValueError(f"Invalid episode slug {episode_slug!r}")
-    cfg_path = REPO_ROOT / "videos" / slug / "episode_config.py"
-    if not cfg_path.is_file():
-        return None
-    mod_name = f"_am_episode_config_{slug.replace('-', '_')}"
-    spec = importlib.util.spec_from_file_location(mod_name, cfg_path)
-    if spec is None or spec.loader is None:  # pragma: no cover
-        return None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def resolve_episode_script_path(episode_slug: str = DEFAULT_EPISODE_SLUG) -> Path:
-    """Resolve the canonical narration script path for `episode_slug`."""
-    cfg = _load_episode_config_module(episode_slug)
-    script_name = str(getattr(cfg, "CANONICAL_SCRIPT_FILENAME", "script.txt")) if cfg is not None else "script.txt"
-    return REPO_ROOT / "videos" / str(episode_slug).strip() / script_name
-
-
-def _resolve_episode_output_stem(episode_slug: str = DEFAULT_EPISODE_SLUG) -> str:
-    cfg = _load_episode_config_module(episode_slug)
-    if cfg is not None and getattr(cfg, "DEFAULT_OUTPUT_STEM", None):
-        return str(cfg.DEFAULT_OUTPUT_STEM)
-    return str(episode_slug).strip().replace("-", "_")
+    return _load_ep_cfg(episode_slug, repo_root=REPO_ROOT, required=False)
 
 
 SCRIPT_PATH = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
@@ -86,8 +80,6 @@ _DEFAULT_OUTPUT_STEM = _resolve_episode_output_stem(DEFAULT_EPISODE_SLUG)
 AR_FONT = "Noto Kufi Arabic"
 
 # Explicit subprocess timeout defaults (seconds) — prevents hung FFmpeg/ffprobe stalls
-DEFAULT_FFPROBE_TIMEOUT = 30
-DEFAULT_FFMPEG_TIMEOUT = 600
 DEFAULT_FINALIZE_TIMEOUT = 1800
 DEFAULT_PACKAGE_TIMEOUT = 300
 
@@ -119,12 +111,6 @@ DUBBING_STEM_FILENAMES = {
     "dub_en_guide": "dub_en_guide_48khz.wav",
 }
 DEFAULT_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "dubbing_stems"
-
-if str(TEMPLATE_SCRIPTS) not in sys.path:
-    sys.path.append(str(TEMPLATE_SCRIPTS))
-
-from pipeline import align as align_mod  # noqa: E402
-import captions as cap_mod  # noqa: E402
 
 # Subtle institutional SFX gain presets (dB relative to voiceover, WCAG 2.2 SC 1.4.7 <= -20.0 dB)
 SFX_PRESETS = {
@@ -921,7 +907,7 @@ def _synthesize_mono_samples_stdlib(preset_key: str, sample_rate: int = 48000) -
         return samples
 
     if preset_key == "loop_bridge_riser":
-        # Seamless Shorts loop-bridge riser: D3->A4 upward harmonic glide + airy shimmer into Frame 1
+        # Seamless loop-bridge riser: D3->A4 upward harmonic glide + airy shimmer into Frame 1
         dur = 1.05
         n = int(sr * dur)
         samples = []
@@ -3969,7 +3955,7 @@ def package_release(out_dir, files, qc_json=None, meta=None,
                     timeout=DEFAULT_PACKAGE_TIMEOUT):
     """Bundle final deliverables with SHA-256 checksums, chapters, metadata, sources & manifest.json."""
     cmd = [
-        sys.executable, str(TEMPLATE_SCRIPTS / "package_delivery.py"),
+        sys.executable, str(PIPELINE_PACKAGE_SCRIPT),
         "--out", str(out_dir),
         "--files", *[str(f) for f in files],
     ]

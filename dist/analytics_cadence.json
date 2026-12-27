@@ -85,16 +85,16 @@
       }
     }
   },
-  "private_upload_vp9_4k60_checklist": {
+  "private_upload_vp9_8k60_checklist": {
     "initial_visibility": "Private",
     "required_steps": [
       {
         "step_id": "upload_private",
-        "description": "Upload the finalized 4K60 BT.709 master as Private at least 6 hours before the 16:00 Asia/Baghdad slot."
+        "description": "Upload the finalized 8K60 BT.709 master as Private at least 6 hours before the 16:00 Asia/Baghdad slot."
       },
       {
-        "step_id": "verify_vp09_2160p60",
-        "description": "Open the Private watch page, enable Stats for Nerds, and confirm video codec is vp09 (VP9) and playback resolution reaches 2160p60 (3840x2160@60)."
+        "step_id": "verify_vp09_4320p60",
+        "description": "Open the Private watch page, enable Stats for Nerds, and confirm video codec is vp09 (VP9) and playback resolution reaches 4320p60 (7680x4320@60)."
       },
       {
         "step_id": "verify_audio_loudness",

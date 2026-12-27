@@ -415,6 +415,11 @@ class _Stub3DMob:
         return [self._cx, self._cy + self._height / 2.0, self._cz]
 
     def shift(self, dx, dy=0.0, dz=0.0):
+        if hasattr(dx, "__len__"):
+            vec = dx
+            dx = float(vec[0])
+            dy = float(vec[1]) if len(vec) > 1 else 0.0
+            dz = float(vec[2]) if len(vec) > 2 else 0.0
         self._cx += dx
         self._cy += dy
         self._cz += dz
@@ -441,6 +446,70 @@ class _Stub3DMob:
         return self
 
     def align_to(self, point, direction):
+        return self
+
+    @property
+    def depth(self):
+        return self._depth
+
+    def get_x(self):
+        return self._cx
+
+    def get_y(self):
+        return self._cy
+
+    def get_z(self):
+        return self._cz
+
+    def get_center(self):
+        return [self._cx, self._cy, self._cz]
+
+    def scale_to_fit_width(self, w):
+        if self._width > 0:
+            self.scale(float(w) / self._width)
+        return self
+
+    def scale_to_fit_height(self, h):
+        if self._height > 0:
+            self.scale(float(h) / self._height)
+        return self
+
+    def set_x(self, x):
+        self._cx = float(x)
+        return self
+
+    def set_y(self, y):
+        self._cy = float(y)
+        return self
+
+    def set_z(self, z):
+        self._cz = float(z)
+        return self
+
+    def set_z_index(self, _z):
+        return self
+
+    def set_color(self, color):
+        self.fill_color = color
+        return self
+
+    def set_fill(self, color=None, opacity=None):
+        if color is not None:
+            self.fill_color = color
+        return self
+
+    def set_stroke(self, color=None, width=None, opacity=None):
+        return self
+
+    def next_to(self, other, direction=(0, -1, 0), buff=0.25, aligned_edge=None):
+        dx, dy = direction[0], direction[1]
+        ox, oy = other.get_center()[0], other.get_center()[1]
+        if dx != 0:
+            tx = ox + (1 if dx > 0 else -1) * (other.width / 2.0 + self.width / 2.0 + buff)
+            self.move_to([tx, oy, self._cz])
+        else:
+            ty = oy + (1 if dy > 0 else -1) * (other.height / 2.0 + self.height / 2.0 + buff)
+            self.move_to([ox, ty, self._cz])
         return self
 
 
@@ -511,17 +580,20 @@ def test_brand_three_d_headless_import_and_full_api_parity(monkeypatch):
     assert three_d.arc_gauge_3d is three_d.radial_gauge_3d
 
     # 2. Exercise all 3D builders with a deterministic Manim 3D stub
+    import numpy as np
+
     fake_manim = types.ModuleType("manim")
     fake_manim.BOLD = "BOLD"
-    fake_manim.DOWN = (0, -1, 0)
-    fake_manim.LEFT = (-1, 0, 0)
-    fake_manim.RIGHT = (1, 0, 0)
-    fake_manim.UP = (0, 1, 0)
-    fake_manim.OUT = (0, 0, 1)
-    fake_manim.ORIGIN = (0, 0, 0)
-    fake_manim.X_AXIS = (1, 0, 0)
-    fake_manim.Y_AXIS = (0, 1, 0)
+    fake_manim.DOWN = np.array([0.0, -1.0, 0.0])
+    fake_manim.LEFT = np.array([-1.0, 0.0, 0.0])
+    fake_manim.RIGHT = np.array([1.0, 0.0, 0.0])
+    fake_manim.UP = np.array([0.0, 1.0, 0.0])
+    fake_manim.OUT = np.array([0.0, 0.0, 1.0])
+    fake_manim.ORIGIN = np.array([0.0, 0.0, 0.0])
+    fake_manim.X_AXIS = np.array([1.0, 0.0, 0.0])
+    fake_manim.Y_AXIS = np.array([0.0, 1.0, 0.0])
     fake_manim.VGroup = _Stub3DVGroup
+    fake_manim.Group = _Stub3DVGroup
     fake_manim.Prism = lambda dimensions=(1, 1, 1), **kw: _Stub3DMob(
         width=dimensions[0], height=dimensions[1], depth=dimensions[2], **kw
     )
@@ -554,9 +626,17 @@ def test_brand_three_d_headless_import_and_full_api_parity(monkeypatch):
         fill_color=color,
         **kw,
     )
+    fake_manim.MarkupText = fake_manim.Text
+    fake_manim.Arrow = fake_manim.Line
+    fake_manim.FadeIn = lambda mob, **kw: mob
+    fake_manim.ImageMobject = lambda *_a, **kw: _Stub3DMob(width=1.0, height=1.0, **kw)
+    fake_manim.SVGMobject = lambda *_a, **kw: _Stub3DMob(width=1.0, height=1.0, **kw)
+    fake_manim.ThreeDScene = object
 
     fake_ar = types.ModuleType("arabic_text")
     fake_ar.AR_FONT = "Noto Kufi Arabic"
+    fake_ar.pop_in = lambda mob, **kw: mob
+    fake_ar.write_rtl = lambda mob, **kw: mob
     fake_ar.ar = lambda text, size=38, color="#FFFFFF", **kw: _Stub3DMob(
         width=max(0.6, len(str(text)) * 0.16),
         height=float(size) / 72.0,
@@ -569,7 +649,8 @@ def test_brand_three_d_headless_import_and_full_api_parity(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "manim", fake_manim)
     monkeypatch.setitem(sys.modules, "arabic_text", fake_ar)
-    sys.modules.pop("components", None)
+    monkeypatch.setitem(sys.modules, "components.arabic", fake_ar)
+    sys.modules.pop("components.three_d", None)
     sys.modules.pop("brand.components", None)
 
     # bar_chart_3d with percentages

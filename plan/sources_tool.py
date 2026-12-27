@@ -1774,7 +1774,13 @@ def resolve_chapters_from_srt(
 
 
 def extract_chapters_from_metadata(meta_text: str) -> list[dict[str, Any]]:
-    """Extract chapter entries from the `### الفصول الزمنية (Chapters)` section of metadata_seo.md."""
+    """Extract chapter entries (`MM:SS` & `HH:MM:SS`) from the `### الفصول الزمنية (Chapters)` section of metadata_seo.md."""
+    try:
+        from pipeline.episode import parse_chapters_from_markdown
+
+        return parse_chapters_from_markdown(meta_text)
+    except ImportError:
+        pass
     m_sec = re.search(r"### الفصول الزمنية \(Chapters\)(.*?)(?=\n### |\n---\n|\n## |\Z)", meta_text, re.S)
     if not m_sec:
         return []
@@ -1787,6 +1793,7 @@ def extract_chapters_from_metadata(meta_text: str) -> list[dict[str, Any]]:
                 "index": idx,
                 "timestamp": ts_str,
                 "start_seconds": parse_timestamp_mmss(ts_str),
+                "title": title_ar,
                 "title_ar": title_ar,
             }
         )

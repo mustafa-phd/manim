@@ -1,6 +1,6 @@
 ---
 name: manim
-description: Studio-grade Manim Community (0.22) video production - Arabic RTL explainers, math, live code typing, 2D/3D, vertical Shorts. A project template with design tokens, reusable components, audio-locked timing, layout lint, Arabic captions, loudness/colour finalize and automated QC. Use for ANY Manim scene or animated-explainer task - create, edit, debug, render, sync to a voiceover, caption, audit - even when the user only says "make a video" or "animate this".
+description: Studio-grade Manim Community (0.22) video production - Arabic RTL explainers, math, live code typing, 2D/3D, 16:9 broadcast exports (YouTube 8K60 & Facebook 1080p60). A project template with design tokens, reusable components, audio-locked timing, layout lint, Arabic captions, loudness/colour finalize and automated QC. Use for ANY Manim scene or animated-explainer task - create, edit, debug, render, sync to a voiceover, caption, audit - even when the user only says "make a video" or "animate this".
 ---
 
 # Manim studio
@@ -24,7 +24,7 @@ Tested: Manim CE 0.22.1 (venv `<venv>`, installed as `pip install "manim[typst]"
 | `preflight.py` | one-command environment & font/palette preflight check (`--json` supported) |
 | `make_placeholder_voice.py` · `new_project.py` | test voice with exact ledger · one-command episode scaffolder |
 
-References, read when the task needs them: `references/motion.md` (updaters, transforms, easing, camera, 3D) · `references/code-typing.md` · `references/math.md` (formulas without TeX, LaTeX install) · `references/vertical.md` · `references/standards.md` (the published standards behind every number) · `references/alignment.md` · `references/sources.txt`. Inside a scaffolded project these live at `<project>/references/`; inside this skill they live at `<skill_dir>/references/`.
+References, read when the task needs them: `references/motion.md` (updaters, transforms, easing, camera, 3D) · `references/code-typing.md` · `references/math.md` (formulas without TeX, LaTeX install) · `references/standards.md` (the published standards behind every number) · `references/alignment.md` · `references/sources.txt`. Inside a scaffolded project these live at `<project>/references/`; inside this skill they live at `<skill_dir>/references/`.
 
 ## Precedence
 

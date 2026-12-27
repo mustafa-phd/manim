@@ -46,7 +46,12 @@ def _iter_template_py_files():
 # ============================================================================
 def test_all_template_subprocess_calls_enforce_explicit_timeout_and_no_shell():
     checked_calls = 0
-    for path in _iter_template_py_files():
+    promoted_pipeline_files = [
+        TEMPLATE_ROOT.parent / "pipeline" / name
+        for name in ("finalize.py", "package_delivery.py", "qc_core.py")
+        if (TEMPLATE_ROOT.parent / "pipeline" / name).is_file()
+    ]
+    for path in (*_iter_template_py_files(), *promoted_pipeline_files):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
