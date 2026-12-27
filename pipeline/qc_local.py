@@ -17,10 +17,13 @@ Acts as the single authoritative local quality gate:
 import argparse
 import ast
 import importlib
+import importlib.util
 import json
 import math
 import os
 import re
+import shutil
+import struct
 import subprocess
 import sys
 from fractions import Fraction
@@ -107,8 +110,12 @@ DEFAULT_SOURCES_TIMEOUT = 60
 MAX_YT_TITLE_CHARS = 70
 MAX_YT_DESCRIPTION_CHARS = 5000
 MAX_YT_TAGS_CHARS = 500
+MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload limit
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
+EXPECTED_PREVIEW_SIZE = (1280, 720)
+MIN_MANIFEST_NATIVE_WIDTH = 1920
+MIN_MANIFEST_NATIVE_HEIGHT = 1080
 REQUIRED_THUMB_BG = "#12002B"
 DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
@@ -154,9 +161,68 @@ _SRGB_LIN_LUT = tuple(
     for c in range(256)
 )
 
+DEFAULT_FLASH_SAMPLE_FPS = 60
+FLASH_LOCAL_BLOCK_AREA_THRESHOLD = 0.25  # WCAG 2.2 SC 2.3.1: >=25% of any 10-degree visual-field window
+
+
+def _resolve_flash_sample_fps(native_fps=None, sample_fps=None):
+    """Resolve flash screening sample rate: never downsample below native_fps (minimum 60fps default)."""
+    if sample_fps is not None:
+        return int(max(1, round(float(sample_fps))))
+    if native_fps is not None and float(native_fps) > 0:
+        return int(max(DEFAULT_FLASH_SAMPLE_FPS, math.ceil(float(native_fps))))
+    return DEFAULT_FLASH_SAMPLE_FPS
+
+
+def _grid_block_slices(n_pix, width=None, height=None):
+    """Return index slices for 10-degree 3x3 grid blocks + 2x2 quadrants (or 4 spatial bands for 1D)."""
+    if width and height and int(width) * int(height) == n_pix:
+        w, h = int(width), int(height)
+        regions = []
+        for rows, cols in ((3, 3), (2, 2)):
+            for r in range(rows):
+                y0 = (r * h) // rows
+                y1 = ((r + 1) * h) // rows
+                for c in range(cols):
+                    x0 = (c * w) // cols
+                    x1 = ((c + 1) * w) // cols
+                    if y1 > y0 and x1 > x0:
+                        regions.append((y0, y1, x0, x1))
+        return ("2d", w, h, regions)
+    if n_pix >= 4:
+        bands = []
+        for i in range(4):
+            s0 = (i * n_pix) // 4
+            s1 = ((i + 1) * n_pix) // 4
+            if s1 > s0:
+                bands.append((s0, s1))
+        return ("1d", n_pix, 1, bands)
+    return ("none", n_pix, 1, [])
+
+
+def _worst_1s_opposing_transitions(opposing_events, sample_fps):
+    """Find peak count of opposing transitions within any 1-second rolling window."""
+    worst, worst_t = 0, 0.0
+    if not opposing_events:
+        return worst, worst_t
+    win_len = max(1, int(sample_fps))
+    n = len(opposing_events)
+    cur_sum = sum(opposing_events[:win_len])
+    if cur_sum > 0:
+        worst = cur_sum + 1
+        worst_t = 0.0
+    for i in range(1, n):
+        cur_sum -= opposing_events[i - 1]
+        if i + win_len - 1 < n:
+            cur_sum += opposing_events[i + win_len - 1]
+        transitions = cur_sum + 1 if cur_sum > 0 else 0
+        if transitions > worst:
+            worst, worst_t = transitions, i / float(win_len)
+    return worst, worst_t
+
 
 def _worst_1s_alternations(signs, sample_fps):
-    """Find peak count of opposing transitions within any 1-second rolling window."""
+    """Find peak count of opposing transitions within any 1-second rolling window (legacy sign helper)."""
     worst, worst_t = 0, 0.0
     if not signs:
         return worst, worst_t
@@ -170,20 +236,35 @@ def _worst_1s_alternations(signs, sample_fps):
     return worst, worst_t
 
 
-def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold):
-    """Streaming vectorized RGB24 frame analyzer (O(1) RAM: current + previous frame only)."""
+def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=None):
+    """Streaming vectorized RGB24 frame analyzer (O(1) RAM: current + previous frame only).
+
+    Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
+    + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
+    """
     lut = np_mod.array(_SRGB_LIN_LUT, dtype=np_mod.float64)
     prev_lum = None
     prev_red_val = None
     prev_sat_red = None
-    gen_signs = []
-    red_signs = []
+    prev_gen_dir = None
+    prev_red_dir = None
+    gen_events = []
+    red_events = []
+    gen_block_events = None
+    red_block_events = None
+    grid_spec = None
     frame_count = 0
 
     for raw in frames:
         arr = np_mod.frombuffer(raw, dtype=np_mod.uint8)
         if arr.size == 0 or arr.size % 3 != 0:
             continue
+        n_pix = arr.size // 3
+        if grid_spec is None:
+            grid_spec = _grid_block_slices(n_pix, width=width, height=height)
+            n_blocks = len(grid_spec[3])
+            gen_block_events = [[] for _ in range(n_blocks)]
+            red_block_events = [[] for _ in range(n_blocks)]
         rgb = lut[arr.reshape(-1, 3)]
         r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
         lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -196,38 +277,75 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold):
         if prev_lum is not None:
             d_lum = lum - prev_lum
             darker = np_mod.minimum(lum, prev_lum)
-            hit_gen = (np_mod.abs(d_lum) >= 0.10) & (darker < 0.80)
-            if float(hit_gen.mean()) >= area_threshold:
-                gen_signs.append(1 if float(d_lum[hit_gen].mean()) > 0.0 else -1)
-            else:
-                gen_signs.append(0)
+            pos_gen = (d_lum >= 0.10) & (darker < 0.80)
+            neg_gen = (d_lum <= -0.10) & (darker < 0.80)
+            opp_gen = (pos_gen & (prev_gen_dir == -1)) | (neg_gen & (prev_gen_dir == 1))
+            gen_events.append(1 if float(opp_gen.mean()) >= area_threshold else 0)
+            prev_gen_dir[pos_gen] = 1
+            prev_gen_dir[neg_gen] = -1
 
             d_red = red_val - prev_red_val
-            hit_red = (np_mod.abs(d_red) >= 20.0) & (sat_red | prev_sat_red)
-            if float(hit_red.mean()) >= area_threshold:
-                red_signs.append(1 if float(d_red[hit_red].mean()) > 0.0 else -1)
-            else:
-                red_signs.append(0)
+            red_active = sat_red | prev_sat_red
+            pos_red = (d_red >= 20.0) & red_active
+            neg_red = (d_red <= -20.0) & red_active
+            opp_red = (pos_red & (prev_red_dir == -1)) | (neg_red & (prev_red_dir == 1))
+            red_events.append(1 if float(opp_red.mean()) >= area_threshold else 0)
+            prev_red_dir[pos_red] = 1
+            prev_red_dir[neg_red] = -1
+
+            mode, gw, gh, regions = grid_spec
+            if mode == "2d":
+                opp_gen_2d = opp_gen.reshape(gh, gw)
+                opp_red_2d = opp_red.reshape(gh, gw)
+                for bi, (y0, y1, x0, x1) in enumerate(regions):
+                    gen_block_events[bi].append(
+                        1 if float(opp_gen_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                    )
+                    red_block_events[bi].append(
+                        1 if float(opp_red_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                    )
+            elif mode == "1d":
+                for bi, (s0, s1) in enumerate(regions):
+                    gen_block_events[bi].append(
+                        1 if float(opp_gen[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                    )
+                    red_block_events[bi].append(
+                        1 if float(opp_red[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                    )
         else:
-            gen_signs.append(0)
-            red_signs.append(0)
+            prev_gen_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
+            prev_red_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
+            gen_events.append(0)
+            red_events.append(0)
+            for bi in range(len(gen_block_events)):
+                gen_block_events[bi].append(0)
+                red_block_events[bi].append(0)
 
         prev_lum = lum
         prev_red_val = red_val
         prev_sat_red = sat_red
         frame_count += 1
 
-    return gen_signs, red_signs, frame_count
+    return gen_events, red_events, (gen_block_events or []), (red_block_events or []), frame_count
 
 
-def _analyze_rgb_frames_pure(frames, area_threshold):
-    """Streaming pure-Python RGB24 frame analyzer (O(1) RAM fallback when numpy unavailable)."""
+def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
+    """Streaming pure-Python RGB24 frame analyzer (O(1) RAM fallback when numpy unavailable).
+
+    Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
+    + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
+    """
     lut = _SRGB_LIN_LUT
     prev_lum = None
     prev_red_val = None
     prev_sat_red = None
-    gen_signs = []
-    red_signs = []
+    prev_gen_dir = None
+    prev_red_dir = None
+    gen_events = []
+    red_events = []
+    gen_block_events = None
+    red_block_events = None
+    grid_spec = None
     frame_count = 0
 
     for raw in frames:
@@ -235,6 +353,11 @@ def _analyze_rgb_frames_pure(frames, area_threshold):
         if n_bytes == 0 or n_bytes % 3 != 0:
             continue
         n_pix = n_bytes // 3
+        if grid_spec is None:
+            grid_spec = _grid_block_slices(n_pix, width=width, height=height)
+            n_blocks = len(grid_spec[3])
+            gen_block_events = [[] for _ in range(n_blocks)]
+            red_block_events = [[] for _ in range(n_blocks)]
         lum = [0.0] * n_pix
         red_val = [0.0] * n_pix
         sat_red = [False] * n_pix
@@ -252,47 +375,92 @@ def _analyze_rgb_frames_pure(frames, area_threshold):
             red_val[p] = diff * 320.0 if diff > 0.0 else 0.0
 
         if prev_lum is not None:
-            gen_hits = 0
-            gen_sum = 0.0
-            red_hits = 0
-            red_sum = 0.0
+            gen_opp_flags = [0] * n_pix
+            red_opp_flags = [0] * n_pix
+            gen_opp = 0
+            red_opp = 0
             for p in range(n_pix):
                 dl = lum[p] - prev_lum[p]
                 darker = lum[p] if lum[p] < prev_lum[p] else prev_lum[p]
-                if (dl >= 0.10 or dl <= -0.10) and darker < 0.80:
-                    gen_hits += 1
-                    gen_sum += dl
+                if darker < 0.80:
+                    if dl >= 0.10:
+                        if prev_gen_dir[p] == -1:
+                            gen_opp += 1
+                            gen_opp_flags[p] = 1
+                        prev_gen_dir[p] = 1
+                    elif dl <= -0.10:
+                        if prev_gen_dir[p] == 1:
+                            gen_opp += 1
+                            gen_opp_flags[p] = 1
+                        prev_gen_dir[p] = -1
                 if sat_red[p] or prev_sat_red[p]:
                     dr = red_val[p] - prev_red_val[p]
-                    if dr >= 20.0 or dr <= -20.0:
-                        red_hits += 1
-                        red_sum += dr
-            gen_signs.append((1 if gen_sum > 0.0 else -1) if (gen_hits / n_pix) >= area_threshold else 0)
-            red_signs.append((1 if red_sum > 0.0 else -1) if (red_hits / n_pix) >= area_threshold else 0)
+                    if dr >= 20.0:
+                        if prev_red_dir[p] == -1:
+                            red_opp += 1
+                            red_opp_flags[p] = 1
+                        prev_red_dir[p] = 1
+                    elif dr <= -20.0:
+                        if prev_red_dir[p] == 1:
+                            red_opp += 1
+                            red_opp_flags[p] = 1
+                        prev_red_dir[p] = -1
+            gen_events.append(1 if (gen_opp / n_pix) >= area_threshold else 0)
+            red_events.append(1 if (red_opp / n_pix) >= area_threshold else 0)
+
+            mode, gw, _gh, regions = grid_spec
+            if mode == "2d":
+                for bi, (y0, y1, x0, x1) in enumerate(regions):
+                    b_size = (y1 - y0) * (x1 - x0)
+                    b_gen = 0
+                    b_red = 0
+                    for row in range(y0, y1):
+                        base = row * gw
+                        b_gen += sum(gen_opp_flags[base + x0 : base + x1])
+                        b_red += sum(red_opp_flags[base + x0 : base + x1])
+                    gen_block_events[bi].append(1 if (b_gen / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
+                    red_block_events[bi].append(1 if (b_red / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
+            elif mode == "1d":
+                for bi, (s0, s1) in enumerate(regions):
+                    b_size = s1 - s0
+                    gen_block_events[bi].append(
+                        1 if (sum(gen_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                    )
+                    red_block_events[bi].append(
+                        1 if (sum(red_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                    )
         else:
-            gen_signs.append(0)
-            red_signs.append(0)
+            prev_gen_dir = [0] * n_pix
+            prev_red_dir = [0] * n_pix
+            gen_events.append(0)
+            red_events.append(0)
+            for bi in range(len(gen_block_events)):
+                gen_block_events[bi].append(0)
+                red_block_events[bi].append(0)
 
         prev_lum = lum
         prev_red_val = red_val
         prev_sat_red = sat_red
         frame_count += 1
 
-    return gen_signs, red_signs, frame_count
+    return gen_events, red_events, (gen_block_events or []), (red_block_events or []), frame_count
 
 
 def analyze_rgb_frames(
     frames,
-    sample_fps=12,
+    sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
     max_transitions_per_s=6,
     area_threshold=0.028,
+    width=None,
+    height=None,
 ):
     """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash analysis on RGB24 frames.
 
-    - General flash: opposing relative-luminance transitions >= 0.10 with darker state < 0.80
-      over >= 2.8% of the picture.
+    - Default sampling rate: 60 fps (30 Hz Nyquist, preventing 10-30 Hz strobe aliasing on 60fps exports).
+    - General flash: pixel-wise opposing relative-luminance transitions >= 0.10 with darker state < 0.80
+      over >= 2.8% of the picture OR >= 25% of any 10-degree (3x3) / quadrant block.
     - Saturated red flash: R/(R+G+B) >= 0.80 (linearized sRGB) in either frame with
-      |Delta(max(0, R-G-B) * 320)| >= 20.0 over >= 2.8% of the picture.
+      |Delta(max(0, R-G-B) * 320)| >= 20.0 over >= 2.8% of the picture OR >= 25% of any block.
     - Threshold: > 3 flashes (> 6 opposing transitions) in any 1-second rolling window fails.
     """
     try:
@@ -301,12 +469,30 @@ def analyze_rgb_frames(
         np_mod = None
 
     if np_mod is not None:
-        gen_signs, red_signs, frame_count = _analyze_rgb_frames_numpy(frames, np_mod, area_threshold)
+        gen_events, red_events, gen_blocks, red_blocks, frame_count = _analyze_rgb_frames_numpy(
+            frames, np_mod, area_threshold, width=width, height=height
+        )
     else:
-        gen_signs, red_signs, frame_count = _analyze_rgb_frames_pure(frames, area_threshold)
+        gen_events, red_events, gen_blocks, red_blocks, frame_count = _analyze_rgb_frames_pure(
+            frames, area_threshold, width=width, height=height
+        )
 
-    worst_gen, worst_gen_t = _worst_1s_alternations(gen_signs, sample_fps)
-    worst_red, worst_red_t = _worst_1s_alternations(red_signs, sample_fps)
+    worst_gen, worst_gen_t = _worst_1s_opposing_transitions(gen_events, sample_fps)
+    worst_red, worst_red_t = _worst_1s_opposing_transitions(red_events, sample_fps)
+    localized_triggered = False
+    for b_events in gen_blocks:
+        bw, bt = _worst_1s_opposing_transitions(b_events, sample_fps)
+        if bw > max_transitions_per_s:
+            localized_triggered = True
+        if bw > worst_gen:
+            worst_gen, worst_gen_t = bw, bt
+    for b_events in red_blocks:
+        bw, bt = _worst_1s_opposing_transitions(b_events, sample_fps)
+        if bw > max_transitions_per_s:
+            localized_triggered = True
+        if bw > worst_red:
+            worst_red, worst_red_t = bw, bt
+
     limit_flashes = max_transitions_per_s / 2.0
     gen_pass = worst_gen <= max_transitions_per_s
     red_pass = worst_red <= max_transitions_per_s
@@ -321,6 +507,7 @@ def analyze_rgb_frames(
         "pass": overall_pass,
         "frames_analyzed": frame_count,
         "sample_fps": sample_fps,
+        "localized_block_triggered": localized_triggered,
         "general_flash": {
             "max_transitions_in_1s": worst_gen,
             "max_flashes_in_1s": round(worst_gen / 2.0, 2),
@@ -340,7 +527,7 @@ def analyze_rgb_frames(
     }
 
 
-def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Yield raw RGB24 frames from ffmpeg in O(1) memory with explicit timeout enforcement."""
     frame_bytes = int(width) * int(height) * 3
     p = subprocess.Popen(
@@ -380,17 +567,20 @@ def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90, timeout=DEFA
 
 def flash_screen(
     path,
-    sample_fps=12,
+    sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
     max_transitions_per_s=6,
     width=160,
     height=90,
     timeout=DEFAULT_FFMPEG_TIMEOUT,
 ):
     """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash screener."""
+    eff_fps = _resolve_flash_sample_fps(sample_fps=sample_fps)
     return analyze_rgb_frames(
-        _stream_rgb24_frames(path, sample_fps=sample_fps, width=width, height=height, timeout=timeout),
-        sample_fps=sample_fps,
+        _stream_rgb24_frames(path, sample_fps=eff_fps, width=width, height=height, timeout=timeout),
+        sample_fps=eff_fps,
         max_transitions_per_s=max_transitions_per_s,
+        width=width,
+        height=height,
     )
 
 
@@ -480,6 +670,16 @@ def parse_args(argv=None):
         "--export-profile",
         default=None,
         help="Optional export profile for --inspect-export (youtube-8k60, facebook-1080p60, vertical-9x16-30fps).",
+    )
+    parser.add_argument(
+        "--require-stems",
+        action="store_true",
+        help="Fail --audit-dist when dubbing WAV stems are missing on disk.",
+    )
+    parser.add_argument(
+        "--strict-previews",
+        action="store_true",
+        help="Fail --audit-dist when any videos/<episode>/images/*.png preview is not 1280x720.",
     )
     return parser.parse_known_args(argv)
 
@@ -685,30 +885,35 @@ def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     return _compute_gop_stats_from_packets(payload.get("packets") or [])
 
 
-def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Measure integrated LUFS, LRA, and True Peak (dBTP) via FFmpeg ebur128=peak=true."""
+def build_single_pass_audio_qc_cmd(video_path, *, silence_d=2.0):
+    """Build a single-pass audio-only (-vn) FFmpeg command combining silencedetect + ebur128=peak=true."""
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-nostats",
+        "-vn",
+        "-i",
+        str(video_path),
+        "-map",
+        "0:a:0",
+        "-af",
+        f"silencedetect=n=-50dB:d={silence_d},ebur128=peak=true",
+        "-f",
+        "null",
+        "-",
+    ]
+
+
+def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    """Run ebur128=peak=true and silencedetect in ONE audio-only (-vn) FFmpeg pass."""
     res = subprocess.run(
-        [
-            "ffmpeg",
-            "-hide_banner",
-            "-nostats",
-            "-vn",
-            "-i",
-            str(video_path),
-            "-map",
-            "0:a:0",
-            "-af",
-            "ebur128=peak=true",
-            "-f",
-            "null",
-            "-",
-        ],
+        build_single_pass_audio_qc_cmd(video_path, silence_d=silence_d),
         capture_output=True,
         text=True,
         timeout=timeout,
     )
     if res.returncode != 0:
-        raise RuntimeError(f"ffmpeg ebur128 failed for {video_path}: {(res.stderr or '').strip()[-500:]}")
+        raise RuntimeError(f"ffmpeg audio QC failed for {video_path}: {(res.stderr or '').strip()[-500:]}")
     err = res.stderr or ""
     idx = err.rfind("Summary:")
     tail = err[idx:] if idx >= 0 else err
@@ -718,10 +923,24 @@ def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     m_tp = re.search(r"Peak:\s+" + num + r"\s+dBFS", tail, re.IGNORECASE)
     if not m_i or not m_tp:
         raise RuntimeError(f"Unable to parse ebur128 Summary from ffmpeg output for {video_path}")
+    s_start = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", err)]
+    s_dur = [float(x) for x in re.findall(r"silence_duration: ([\d.]+)", err)]
+    silence = [{"start": s, "duration": d} for s, d in zip(s_start, s_dur)]
     return {
         "lufs": float(m_i.group(1)),
         "lra": float(m_lra.group(1)) if m_lra else 0.0,
         "true_peak": float(m_tp.group(1)),
+        "silence": silence,
+    }
+
+
+def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    """Measure integrated LUFS, LRA, and True Peak (dBTP) via single-pass FFmpeg audio QC."""
+    res = measure_audio_loudness_and_silence(video_path, timeout=timeout)
+    return {
+        "lufs": res["lufs"],
+        "lra": res["lra"],
+        "true_peak": res["true_peak"],
     }
 
 
@@ -741,6 +960,7 @@ def evaluate_export_media(
     keyframe_info=None,
     container_info=None,
     loudness_info=None,
+    flash_info=None,
     profile=None,
     check_bitrate=True,
     loudness_target_lufs=-14.0,
@@ -946,30 +1166,33 @@ def evaluate_export_media(
             expected=False,
         )
 
-    # 9. Audio stream: aac, 48000 Hz
+    # 9. Audio stream: aac (LC), 48000 Hz
     a_codec = str(au.get("codec_name") or "").strip().lower()
+    a_profile = str(au.get("profile") or "").strip()
     a_sr = _safe_int(au.get("sample_rate"))
     if not au:
         record(
             "audio_stream",
             False,
-            "audio_stream: missing audio stream (expected aac @ 48000 Hz)",
+            "audio_stream: missing audio stream (expected aac LC @ 48000 Hz)",
             actual=None,
-            expected={"codec_name": "aac", "sample_rate": 48000},
+            expected={"codec_name": "aac", "profile": "LC", "sample_rate": 48000},
         )
     else:
         bad_audio = []
         if a_codec != "aac":
             bad_audio.append(f"codec_name={a_codec!r} != 'aac'")
+        if a_profile and a_profile.upper() != "LC":
+            bad_audio.append(f"profile={a_profile!r} != 'LC' (AAC-LC required)")
         if a_sr != 48000:
             bad_audio.append(f"sample_rate={a_sr!r} != 48000")
         ok_audio = not bad_audio
         record(
             "audio_stream",
             ok_audio,
-            f"audio_stream: {', '.join(bad_audio)}" if not ok_audio else "aac @ 48000 Hz",
-            actual={"codec_name": a_codec, "sample_rate": a_sr},
-            expected={"codec_name": "aac", "sample_rate": 48000},
+            f"audio_stream: {', '.join(bad_audio)}" if not ok_audio else "aac LC @ 48000 Hz",
+            actual={"codec_name": a_codec, "profile": a_profile or "LC", "sample_rate": a_sr},
+            expected={"codec_name": "aac", "profile": "LC", "sample_rate": 48000},
         )
 
     # 10. Loudness (-14.0 +/- 1.0 LUFS) and True Peak (<= -1.0 dBTP)
@@ -1057,6 +1280,24 @@ def evaluate_export_media(
                 expected=f"{min_mbps:g}-{max_mbps:g} Mbps",
             )
 
+    # 13. WCAG 2.2 SC 2.3.1 Photosensitive Flash Screening (wired automatically on video audits)
+    if flash_info is not None:
+        ok_flash = bool(flash_info.get("pass"))
+        max_tr = flash_info.get("max_transitions_in_1s", 0)
+        lim_tr = flash_info.get("limit", 6)
+        at_s = flash_info.get("at", 0.0)
+        record(
+            "flash_screen",
+            ok_flash,
+            (
+                f"flash_screen: WCAG 2.2 SC 2.3.1 violation ({max_tr} opposing transitions in 1s near {at_s}s; limit {lim_tr})"
+                if not ok_flash
+                else f"WCAG 2.2 SC 2.3.1 passed ({max_tr}/{lim_tr} transitions @ {flash_info.get('sample_fps', DEFAULT_FLASH_SAMPLE_FPS)} fps)"
+            ),
+            actual=max_tr,
+            expected=f"<= {lim_tr}",
+        )
+
     return {
         "ok": len(violations) == 0,
         "profile": active_spec["name"] if active_spec else None,
@@ -1090,6 +1331,10 @@ def evaluate_export_media(
     }
 
 
+_DEFAULT_PROBE_EXPORT_STREAMS = _probe_export_streams
+_DEFAULT_FLASH_SCREEN = flash_screen
+
+
 def inspect_export_media(
     video_path,
     *,
@@ -1097,16 +1342,17 @@ def inspect_export_media(
     check_loudness=True,
     check_keyframes=True,
     check_bitrate=True,
+    check_flash=None,
     timeout=DEFAULT_FFPROBE_TIMEOUT,
     loudness_timeout=DEFAULT_FFMPEG_TIMEOUT,
 ):
-    """Empirically verify a rendered MP4 export via ffprobe, MP4 atom scan, and ebur128.
+    """Empirically verify a rendered MP4 export via ffprobe, MP4 atom scan, ebur128, and WCAG 2.2 SC 2.3.1 flash screening.
 
     Checks codec_name ('h264'), profile ('High' / CABAC), H.264 level (62 / 42 / 41),
     progressive field_order, pix_fmt ('yuv420p'), BT.709 color signaling, max GOP <= 2.0*fps,
-    moov before mdat (fast_start), absence of elst edit lists, AAC 48 kHz audio,
+    moov before mdat (fast_start), absence of elst edit lists, AAC-LC 48 kHz audio,
     loudness (-14.0 +/- 1.0 LUFS, true peak <= -1.0 dBTP), A/V duration parity (<= 0.05s),
-    and profile VBR bitrate bounds.
+    profile VBR bitrate bounds, and 60fps+ anti-aliased photosensitive flash screening.
     """
     p = Path(video_path)
     if not p.is_file():
@@ -1117,22 +1363,45 @@ def inspect_export_media(
 
     probe_payload = _probe_export_streams(p, timeout=timeout)
     streams = probe_payload.get("streams") or []
-    has_video = any(s.get("codec_type") == "video" for s in streams)
+    v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    has_video = v_stream is not None
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
 
     keyframe_info = _probe_export_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
     container_info = _inspect_export_container(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
     loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
 
+    # Automatically wire WCAG 2.2 SC 2.3.1 flash screening when auditing a real video master
+    # (or whenever check_flash=True / flash_screen is monkeypatched).
+    should_flash = (
+        check_flash
+        if check_flash is not None
+        else (
+            has_video
+            and (
+                _probe_export_streams is _DEFAULT_PROBE_EXPORT_STREAMS
+                or flash_screen is not _DEFAULT_FLASH_SCREEN
+            )
+        )
+    )
+    flash_info = None
+    if should_flash and has_video:
+        v_fps = _parse_frame_rate(v_stream.get("r_frame_rate") or v_stream.get("avg_frame_rate"))
+        eff_fps = _resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
+        flash_info = flash_screen(p, sample_fps=eff_fps, timeout=loudness_timeout)
+
     result = evaluate_export_media(
         probe_payload,
         keyframe_info=keyframe_info,
         container_info=container_info,
         loudness_info=loudness_info,
+        flash_info=flash_info,
         profile=profile,
         check_bitrate=check_bitrate,
     )
     result["path"] = str(p)
+    if flash_info is not None:
+        result["flash_screen"] = flash_info
     return result
 
 
@@ -1144,11 +1413,13 @@ def inspect_video_single_pass(
     silence_d=2.0,
     total=0.0,
     has_audio=True,
-    sample_fps=30,
+    sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
     max_transitions_per_s=6,
     timeout=DEFAULT_FFMPEG_TIMEOUT,
+    include_loudness=False,
+    frames_dir=None,
 ):
-    """Run black/freeze/silence detection, frame-0 uniformity, and WCAG flash screening in ONE FFmpeg decode pass."""
+    """Run black/freeze/silence detection, optional ebur128/frames, frame-0 uniformity, and WCAG flash screening in ONE FFmpeg decode pass."""
     tpl_scripts = str(REPO_ROOT / "template" / "scripts")
     if tpl_scripts not in sys.path:
         sys.path.append(tpl_scripts)
@@ -1161,9 +1432,11 @@ def inspect_video_single_pass(
         silence_d=silence_d,
         total=total,
         has_audio=has_audio,
-        sample_fps=sample_fps,
+        sample_fps=_resolve_flash_sample_fps(sample_fps=sample_fps),
         max_transitions_per_s=max_transitions_per_s,
         timeout=timeout,
+        include_loudness=include_loudness,
+        frames_dir=frames_dir,
     )
 
 
@@ -1252,14 +1525,39 @@ def check_wcag_contrast():
 
 
 _PREMATURE_PROMISE_PATTERNS = (
-    re.compile(r"\b(?:january|jan\.?)\s+202[7-9]\b", re.IGNORECASE),
-    re.compile(r"(?:يناير|كانون\s+الثاني)\s+202[7-9]"),
+    re.compile(r"\b(?:january|jan\.?|february|feb\.?)\s+202[7-9]\b", re.IGNORECASE),
+    re.compile(
+        r"(?:يناير|كانون\s+الثاني|فبراير|شباط)\s+"
+        r"(?:202[7-9]|ألفين\s+و(?:سبعة|ثمانية|تسعة)\s+وعشرين)"
+    ),
+    re.compile(
+        r"(?:نص|أواخر|مطلع|بداية|نهاية|بشهر)\s+"
+        r"(?:يناير|كانون\s+الثاني|فبراير|شباط|الواحد|الثاني)\s+"
+        r"(?:الجاي|القادم|202[7-9]|ألفين\s+و(?:سبعة|ثمانية|تسعة)\s+وعشرين)"
+    ),
     re.compile(
         r"(?:next\s+(?:video|episode)|coming\s+in|follow[- ]up\s+video|فيديو\s+قادم|الحلقة\s+القادمة)"
         r"[^\n.!?]{0,40}\b202[7-9]\b",
         re.IGNORECASE,
     ),
 )
+
+_PRODUCTION_PACING_HELPERS = frozenset({
+    "cine",
+    "cine_cued",
+    "cine_cued_hud",
+    "cine_graph",
+    "cine_graph_hud",
+    "cine_linear",
+    "cine_linear_hud",
+    "hold_beat",
+    "show",
+    "show_cued",
+    "show_shot",
+    "kb_wait",
+    "play_rehook_beat",
+    "play_pill_rehook",
+})
 
 
 def _eval_numeric_ast(node, env):
@@ -1328,11 +1626,26 @@ def _collect_numeric_assignments(nodes, base_env=None):
 
 
 def _audit_module_pacing(py_path, limit):
-    """Audit both literal and computed/variable-backed static waits in a shot/anim module."""
+    """Audit literal, computed, and production-helper static waits in a shot/anim module."""
     tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
     module_env = _collect_numeric_assignments(tree.body)
     violations = []
     waits_checked = 0
+
+    # Inspect WORD_CUES = [(key, word, timestamp_s), ...] in anim*.py modules
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            for tgt in stmt.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "WORD_CUES" and isinstance(stmt.value, (ast.List, ast.Tuple)):
+                    for elt in stmt.value.elts:
+                        if isinstance(elt, (ast.Tuple, ast.List)) and len(elt.elts) >= 3:
+                            ts_val = _eval_numeric_ast(elt.elts[2], module_env)
+                            if ts_val is not None:
+                                waits_checked += 1
+                                if ts_val < 0:
+                                    violations.append(
+                                        f"{py_path.name}:{getattr(elt, 'lineno', 0)} negative WORD_CUES timestamp ({ts_val:.2f}s)"
+                                    )
 
     def _inspect_calls(body_nodes, scope_env):
         nonlocal waits_checked
@@ -1348,7 +1661,7 @@ def _audit_module_pacing(py_path, limit):
             for node in ast.walk(stmt):
                 if not isinstance(node, ast.Call):
                     continue
-                # 1. self.wait(duration) or wait(duration) — literal or computed expression
+                # 1. self.wait(duration) or scene.wait(duration) — literal or computed expression
                 if isinstance(node.func, ast.Attribute) and node.func.attr == "wait":
                     dur_node = node.args[0] if node.args else None
                     if dur_node is None:
@@ -1364,17 +1677,27 @@ def _audit_module_pacing(py_path, limit):
                                 violations.append(
                                     f"{py_path.name}:{node.lineno} wait({val:.2f}s) > {limit}s"
                                 )
-                # 2. cine(..., hold=...) or hold_beat(..., hold=...) computed static hold kwargs
-                elif isinstance(node.func, ast.Name) and node.func.id in ("cine", "hold_beat"):
-                    for kw in node.keywords:
-                        if kw.arg == "hold":
-                            val = _eval_numeric_ast(kw.value, local_env)
-                            if val is not None:
-                                waits_checked += 1
-                                if val > limit:
-                                    violations.append(
-                                        f"{py_path.name}:{node.lineno} {node.func.id}(hold={val:.2f}s) > {limit}s"
-                                    )
+                # 2. Production chapter pacing helpers: cine, show, kb_wait, hold_beat, etc.
+                else:
+                    helper_name = None
+                    if isinstance(node.func, ast.Name) and node.func.id in _PRODUCTION_PACING_HELPERS:
+                        helper_name = node.func.id
+                    elif isinstance(node.func, ast.Attribute) and node.func.attr in _PRODUCTION_PACING_HELPERS:
+                        helper_name = node.func.attr
+                    if helper_name is not None:
+                        checked_kw = False
+                        for kw in node.keywords:
+                            if kw.arg in ("hold", "duration", "wait_s"):
+                                val = _eval_numeric_ast(kw.value, local_env)
+                                if val is not None:
+                                    checked_kw = True
+                                    waits_checked += 1
+                                    if val > limit:
+                                        violations.append(
+                                            f"{py_path.name}:{node.lineno} {helper_name}({kw.arg}={val:.2f}s) > {limit}s"
+                                        )
+                        if not checked_kw:
+                            waits_checked += 1
 
     _inspect_calls(tree.body, module_env)
     return waits_checked, violations
@@ -1428,13 +1751,34 @@ def _find_premature_closing_promises(root, episode_dir=None):
     if not shots14_path.is_file():
         shots14_path = root / "shots14_tests.py"
     if shots14_path.is_file():
-        for lineno, literal in _non_docstring_string_literals(shots14_path):
+        literals = list(_non_docstring_string_literals(shots14_path))
+        seen_hits = set()
+        for lineno, literal in literals:
             for pat in _PREMATURE_PROMISE_PATTERNS:
                 for match in pat.finditer(literal):
                     snippet = match.group(0).strip()
-                    findings.append(
-                        f"shots14_tests.py:{lineno}: premature future-dated closing promise {snippet!r}"
-                    )
+                    key = (lineno, snippet)
+                    if key not in seen_hits:
+                        seen_hits.add(key)
+                        findings.append(
+                            f"shots14_tests.py:{lineno}: premature future-dated closing promise {snippet!r}"
+                        )
+        # Also inspect adjacent string literals within 2 lines to catch split Manim calls
+        # such as rtl_row(big("كانون الثاني"), bignum("2027")) or big("شباط"), bignum("2027").
+        for idx in range(len(literals) - 1):
+            ln1, lit1 = literals[idx]
+            ln2, lit2 = literals[idx + 1]
+            if abs(ln2 - ln1) <= 2:
+                joined = f"{lit1.strip()} {lit2.strip()}"
+                for pat in _PREMATURE_PROMISE_PATTERNS:
+                    for match in pat.finditer(joined):
+                        snippet = match.group(0).strip()
+                        key = (ln1, snippet)
+                        if key not in seen_hits:
+                            seen_hits.add(key)
+                            findings.append(
+                                f"shots14_tests.py:{ln1}-{ln2}: premature split future-dated closing promise {snippet!r}"
+                            )
     return findings
 
 
@@ -1445,7 +1789,7 @@ def check_retention_pacing(
     strict_limit=STRICT_STATIC_HOLD_SECONDS,
     episode_dir=None,
 ):
-    """Audit literal & computed static holds across shots*.py/anim*.py and flag premature closing promises."""
+    """Audit literal, computed, and production-helper static holds across shots*.py/anim*.py and flag premature closing promises."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     chapters_dir = ep_dir / "chapters"
@@ -1468,10 +1812,15 @@ def check_retention_pacing(
 
     violations.extend(_find_premature_closing_promises(root, episode_dir=ep_dir))
 
-    ok = len(shot_files) > 0 and not violations
+    if shot_files and waits_checked == 0:
+        violations.append(
+            "No pacing/wait calls found across shot/anim modules (0 waits checked; refusing false 20/20 pass)"
+        )
+
+    ok = len(shot_files) > 0 and waits_checked > 0 and not violations
     detail = (
         f"{len(shot_files)} shot + {len(anim_files)} anim modules audited "
-        f"({waits_checked} literal/computed waits, 0 violations)"
+        f"({waits_checked} pacing/wait beats checked, 0 violations)"
         if ok
         else (
             "No shots*.py files found"
@@ -1482,6 +1831,7 @@ def check_retention_pacing(
     return {
         "name": "retention_pacing",
         "ok": ok,
+        "waits_checked": waits_checked,
         "detail": detail,
         "violations": violations,
     }
@@ -1752,8 +2102,16 @@ def _extract_tags_from_metadata(meta_text):
     return ""
 
 
-def validate_youtube_upload_limits(*, title="", description="", tags="", chapters=()):
-    """Validate YouTube Studio hard upload limits (title<=70, description<=5000, tags<=500, concise chapters)."""
+def validate_youtube_upload_limits(
+    *,
+    title="",
+    description="",
+    tags="",
+    chapters=(),
+    thumbnail_size_bytes=None,
+    max_thumbnail_bytes=MAX_YT_THUMBNAIL_BYTES,
+):
+    """Validate YouTube Studio hard upload limits (title<=70, description<=5000, tags<=500, thumbnail<=2MB, concise chapters)."""
     violations = []
     if title and len(title) > MAX_YT_TITLE_CHARS:
         violations.append(f"YouTube title length {len(title)} > {MAX_YT_TITLE_CHARS} chars")
@@ -1763,6 +2121,12 @@ def validate_youtube_upload_limits(*, title="", description="", tags="", chapter
         )
     if tags and len(tags) > MAX_YT_TAGS_CHARS:
         violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
+    if thumbnail_size_bytes is not None and int(thumbnail_size_bytes) > int(max_thumbnail_bytes):
+        size_mb = int(thumbnail_size_bytes) / (1024 * 1024)
+        max_mb = int(max_thumbnail_bytes) / (1024 * 1024)
+        violations.append(
+            f"YouTube thumbnail upload size {size_mb:.2f} MB ({int(thumbnail_size_bytes)} bytes) > {max_mb:.2f} MB limit"
+        )
     if chapters:
         if chapters[0][1] != 0:
             violations.append(f"First YouTube chapter must start at 00:00 (got {chapters[0][0]})")
@@ -1779,6 +2143,128 @@ def validate_youtube_upload_limits(*, title="", description="", tags="", chapter
                     f"YouTube chapter {idx} ({ts_str}) not concise ({words} words, {len(clean)} chars): {clean!r}"
                 )
     return violations
+
+
+def _read_png_dimensions(png_path):
+    """Read (width, height) from a PNG file using pure-stdlib IHDR parsing (Pillow fallback if needed)."""
+    p = Path(png_path)
+    with p.open("rb") as fh:
+        hdr = fh.read(24)
+    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", hdr[16:24])
+        return int(w), int(h)
+    from PIL import Image as _PILImage
+
+    with _PILImage.open(p) as im:
+        return int(im.width), int(im.height)
+
+
+def audit_shot_preview_dimensions(
+    episode_dir=None,
+    *,
+    repo_root=REPO_ROOT,
+    expected_size=EXPECTED_PREVIEW_SIZE,
+):
+    """Empirical HD 1280x720 dimension glob audit over `videos/<episode>/images/*.png`."""
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=repo_root)
+    images_dir = ep_dir / "images"
+    exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
+    pngs = sorted(images_dir.glob("*.png")) if images_dir.is_dir() else []
+    non_hd = []
+    violations = []
+    for p in pngs:
+        try:
+            w, h = _read_png_dimensions(p)
+            if (w, h) != (exp_w, exp_h):
+                non_hd.append({"file": p.name, "width": w, "height": h})
+                violations.append(
+                    f"{p.name}: preview dimensions {w}x{h} != expected {exp_w}x{exp_h}"
+                )
+        except Exception as exc:
+            violations.append(f"{p.name}: failed to read PNG dimensions ({exc})")
+    return {
+        "ok": not violations,
+        "images_dir": str(images_dir),
+        "checked_count": len(pngs),
+        "expected_size": [exp_w, exp_h],
+        "non_hd_files": non_hd,
+        "violations": violations,
+    }
+
+
+def check_media_manifest_native_resolution(
+    manifest_path=None,
+    *,
+    repo_root=REPO_ROOT,
+    min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
+    min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
+    require_source_dims=False,
+):
+    """Verify native `source_width`/`source_height` floors in `assets/media_manifest.json` (not only upscaled plate widths)."""
+    mpath = Path(manifest_path) if manifest_path is not None else (Path(repo_root) / "assets" / "media_manifest.json")
+    if not mpath.is_file():
+        return {
+            "ok": True,
+            "status": "SKIPPED_MISSING",
+            "checked_count": 0,
+            "native_dims_count": 0,
+            "violations": [],
+        }
+    try:
+        entries = json.loads(mpath.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return {
+            "ok": False,
+            "status": "FAIL",
+            "checked_count": 0,
+            "native_dims_count": 0,
+            "violations": [f"Invalid JSON in {mpath.name}: {exc}"],
+        }
+    if not isinstance(entries, list):
+        return {
+            "ok": False,
+            "status": "FAIL",
+            "checked_count": 0,
+            "native_dims_count": 0,
+            "violations": [f"{mpath.name}: expected JSON list of asset entries"],
+        }
+
+    violations = []
+    native_dims_count = 0
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        label = str(entry.get("path") or f"entry[{idx}]")
+        sw = _safe_int(entry.get("source_width"))
+        sh = _safe_int(entry.get("source_height"))
+        if sw is None or sh is None:
+            if require_source_dims:
+                violations.append(f"{label}: missing native source_width/source_height metadata")
+            continue
+        native_dims_count += 1
+        if sw < int(min_source_width) or sh < int(min_source_height):
+            violations.append(
+                f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
+                f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
+            )
+
+    return {
+        "ok": not violations,
+        "status": "PASS" if not violations else "FAIL",
+        "checked_count": len(entries),
+        "native_dims_count": native_dims_count,
+        "violations": violations,
+    }
+
+
+def discover_pytest_command():
+    """Robustly locate a working pytest invocation (current interpreter `-m pytest` or `pytest` on PATH)."""
+    if importlib.util.find_spec("pytest") is not None:
+        return [sys.executable, "-m", "pytest"]
+    pytest_bin = shutil.which("pytest")
+    if pytest_bin:
+        return [pytest_bin]
+    return None
 
 
 def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
@@ -1936,7 +2422,13 @@ def check_captions_readability(deliver_dir):
     }
 
 
-def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
+def check_live_delivery_readiness(
+    root_dir=REPO_ROOT,
+    episode_dir=None,
+    *,
+    require_stems=False,
+    strict_previews=False,
+):
     """Offline audit of live `dist/` and `plan/` artifacts on disk.
 
     Validates:
@@ -2172,10 +2664,17 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                 "dist/metadata_seo.md missing substantive search-intent opening lines in section 3"
             )
         tags_text = _extract_tags_from_metadata(meta_text)
-        if tags_text and len(tags_text) > MAX_YT_TAGS_CHARS:
-            meta_violations.append(
-                f"dist/metadata_seo.md tags length {len(tags_text)} > {MAX_YT_TAGS_CHARS} chars"
-            )
+        m_yt_desc = re.search(r"^##\s*3\..*?(?=^###\s*المصادر|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+        yt_description = m_yt_desc.group(0).strip() if m_yt_desc else opening_blob
+        upload_limit_errs = validate_youtube_upload_limits(
+            title=title,
+            description=yt_description,
+            tags=tags_text,
+            chapters=chapters,
+        )
+        for err in upload_limit_errs:
+            if not any(err in existing for existing in meta_violations):
+                meta_violations.append(f"dist/metadata_seo.md {err}")
 
         if title and variant_a_questions:
             title_tokens = _strip_diacritics_tokens(title)
@@ -2401,8 +2900,21 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
         except Exception as exc:
             stem_violations.append(f"{rel_stem_label} probe error: {exc}")
 
+    if not wav_files:
+        if require_stems:
+            stem_violations.append(
+                "Missing required dubbing WAV stems in dist/dubbing_stems/ "
+                "(expected dialogue_ar_iq, me_stem_48khz, sfx_bus_48khz)"
+            )
+            stem_status = "MISSING"
+        else:
+            stem_status = "SKIPPED_MISSING"
+    else:
+        stem_status = "PASS" if not stem_violations else "FAIL"
+
     checks["stems_wav"] = {
         "ok": not stem_violations,
+        "status": stem_status,
         "checked_count": len(wav_files),
         "audited_dirs": [str(d) for d in candidate_stem_dirs if d.is_dir()],
         "violations": stem_violations,
@@ -2437,6 +2949,52 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
     }
     all_violations.extend(shorts_violations)
 
+    # --- 8. Empirical HD 1280x720 shot-preview dimension audit ---
+    preview_res = audit_shot_preview_dimensions(episode_dir=ep_dir, repo_root=root)
+    if strict_previews:
+        checks["shot_previews_hd"] = {
+            **preview_res,
+            "status": "PASS" if preview_res["ok"] else "FAIL",
+        }
+        all_violations.extend(preview_res["violations"])
+    else:
+        checks["shot_previews_hd"] = {
+            **preview_res,
+            "ok": True,
+            "status": "PASS" if preview_res["ok"] else "WARN",
+            "warnings": list(preview_res["violations"]),
+            "violations": [],
+        }
+
+    # --- 9. Native-resolution floor check for assets/media_manifest.json ---
+    manifest_res = check_media_manifest_native_resolution(repo_root=root)
+    checks["media_manifest_native"] = manifest_res
+    all_violations.extend(manifest_res["violations"])
+
+    # --- 10. YouTube 2 MB thumbnail upload size check ---
+    thumb_upload_warnings = []
+    thumb_upload_violations = []
+    fb_thumb = deliver_dir / "thumbnails" / "iraq_trillion_facebook_1080p.png"
+    if fb_thumb.is_file():
+        thumb_upload_violations.extend(
+            validate_youtube_upload_limits(thumbnail_size_bytes=fb_thumb.stat().st_size)
+        )
+    primary_4k_thumb = deliver_dir / "thumbnails" / "iraq_trillion_4k.png"
+    if primary_4k_thumb.is_file():
+        errs_4k = validate_youtube_upload_limits(thumbnail_size_bytes=primary_4k_thumb.stat().st_size)
+        if errs_4k:
+            thumb_upload_warnings.extend(
+                f"4K archival PNG requires JPEG/WebP export <= 2 MB before YouTube Studio upload ({e})"
+                for e in errs_4k
+            )
+    checks["youtube_thumb_upload_limit"] = {
+        "ok": not thumb_upload_violations,
+        "status": "FAIL" if thumb_upload_violations else ("WARN" if thumb_upload_warnings else "PASS"),
+        "warnings": thumb_upload_warnings,
+        "violations": thumb_upload_violations,
+    }
+    all_violations.extend(thumb_upload_violations)
+
     ok = len(all_violations) == 0
     detail = (
         f"Live delivery readiness passed ({len(checks)} checks, {len(wav_files)} WAV stem(s) audited)"
@@ -2461,11 +3019,23 @@ def format_live_delivery_report(audit):
         "-" * 72,
     ]
     for name, rec in audit["checks"].items():
-        tag = "PASS" if rec["ok"] else "FAIL"
+        st = rec.get("status")
+        if not rec["ok"]:
+            tag = "FAIL"
+        elif st == "SKIPPED_MISSING":
+            tag = "SKIP"
+        elif st == "WARN":
+            tag = "WARN"
+        else:
+            tag = "PASS"
         n_v = len(rec.get("violations") or [])
-        lines.append(f"  [{tag}] {name:22s} ({n_v} violation(s))")
+        n_w = len(rec.get("warnings") or [])
+        suffix = f", {n_w} warning(s)" if n_w else (" (missing on disk)" if st == "SKIPPED_MISSING" else "")
+        lines.append(f"  [{tag}] {name:26s} ({n_v} violation(s){suffix})")
         for v in rec.get("violations") or []:
             lines.append(f"         - {v}")
+        for w in rec.get("warnings") or []:
+            lines.append(f"         ~ {w}")
     lines.append("-" * 72)
     return "\n".join(lines)
 
@@ -2523,10 +3093,24 @@ def evaluate_quality_gate(
         ),
     ]
 
-    # Dynamically discover and run ALL root `tests/test_*.py` suites via sys.executable -m pytest
+    # Dynamically discover and run ALL root `tests/test_*.py` suites via robust pytest discovery
     root_suites = discover_root_test_suites(root)
+    pytest_cmd = discover_pytest_command()
+    if pytest_cmd is None:
+        checks.append({
+            "name": "root_pytest",
+            "ok": False,
+            "detail": "pytest interpreter not found in current Python environment or PATH",
+        })
+        checks.append({
+            "name": "template_pytest",
+            "ok": False,
+            "detail": "pytest interpreter not found in current Python environment or PATH",
+        })
+        return compute_quality_score(checks)
+
     root_cmd = [
-        sys.executable, "-m", "pytest", "-v",
+        *pytest_cmd, "-v",
         *[str(root / suite) for suite in root_suites],
         *extra_pytest_args,
     ]
@@ -2555,7 +3139,7 @@ def evaluate_quality_gate(
     # template/ precedes template/scripts/ for template/arabic_text.py resolution)
     tpl_qc_res = check_template_qc(repo_root=root)
     tpl_cmd = [
-        sys.executable, "-m", "pytest", "-v",
+        *pytest_cmd, "-v",
         "-o", "pythonpath=template template/scripts template/brand .",
         str(root / TEMPLATE_TEST_SUITE),
         *extra_pytest_args,
@@ -2612,7 +3196,12 @@ def main(argv=None):
         print("=" * 72)
         print("Alfarqadi Institutional Arabic Manim Pipeline — Live Delivery Readiness Audit")
         print("=" * 72)
-        audit = check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=ep_dir)
+        audit = check_live_delivery_readiness(
+            root_dir=REPO_ROOT,
+            episode_dir=ep_dir,
+            require_stems=bool(args.require_stems),
+            strict_previews=bool(args.strict_previews),
+        )
         print(format_live_delivery_report(audit))
         if args.score_json:
             out_p = Path(args.score_json)

@@ -20,11 +20,13 @@ recast in platform indigo (`C.BG`) with a crisp pure white square official emble
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -73,14 +75,43 @@ from pipeline.theme import (
 )
 
 
+def _require_pillow() -> None:
+    """Raise a clear ImportError when Pillow is unavailable instead of an AttributeError on None."""
+    if Image is None or features is None:
+        raise ImportError(
+            "Pillow is required for Arabic thumbnail validation and rendering but is not installed in this Python "
+            "environment. Install it with `pip install pillow` (with HarfBuzz/FriBidi RAQM support) or activate "
+            "the project virtual environment."
+        )
+
+
 def _require_render_deps() -> None:
     """Raise a clear ImportError if rendering is invoked without numpy/Pillow."""
+    _require_pillow()
     if _MISSING_RENDER_DEPS:
         deps = ", ".join(_MISSING_RENDER_DEPS)
         raise ImportError(
             f"Thumbnail rendering requires optional dependencies not installed in this Python environment: {deps}. "
             "Activate the project virtual environment (with numpy and Pillow) to render thumbnails."
         )
+
+
+_FONT_CACHE_LOCK = threading.Lock()
+_FONT_CACHE: dict[tuple[str, int], object] = {}
+_BACKDROP_CACHE_LOCK = threading.Lock()
+_BACKDROP_CACHE: dict[tuple, tuple[object, str, str]] = {}
+_EMBLEM_CACHE_LOCK = threading.Lock()
+_EMBLEM_CACHE: dict[tuple[str, int, int], object] = {}
+
+
+def clear_thumbnail_caches() -> None:
+    """Clear in-memory font, backdrop, and emblem caches (useful for tests)."""
+    with _FONT_CACHE_LOCK:
+        _FONT_CACHE.clear()
+    with _BACKDROP_CACHE_LOCK:
+        _BACKDROP_CACHE.clear()
+    with _EMBLEM_CACHE_LOCK:
+        _EMBLEM_CACHE.clear()
 
 
 COVER_PLATES_DIR = REPO_ROOT / "assets" / "cover_plates"
@@ -330,8 +361,14 @@ def resolve_noto_kufi_bold(
 
 
 def load_noto_kufi_font(font_path: Path, size: int) -> ImageFont.FreeTypeFont:
-    """Strictly load a Noto Kufi Arabic TrueType font via canonical load_kufi_pil_font()."""
+    """Strictly load a Noto Kufi Arabic TrueType font via canonical load_kufi_pil_font() with caching."""
+    _require_pillow()
     path = Path(font_path)
+    cache_key = (str(path), int(size))
+    with _FONT_CACHE_LOCK:
+        cached = _FONT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached  # type: ignore[return-value]
     if not path.is_file():
         raise FileNotFoundError(
             f"Strict font requirement failed: font file does not exist: {path}"
@@ -349,6 +386,10 @@ def load_noto_kufi_font(font_path: Path, size: int) -> ImageFont.FreeTypeFont:
             f"Strict font requirement violated: loaded font family {loaded_family!r} from {path}, "
             f"expected {REQUIRED_FONT_FAMILY!r}."
         )
+    with _FONT_CACHE_LOCK:
+        if len(_FONT_CACHE) >= 128:
+            _FONT_CACHE.clear()
+        _FONT_CACHE[cache_key] = font
     return font
 
 
@@ -496,6 +537,7 @@ class ThumbnailSpec:
                 f"Total cover word count exceeds {MAX_TOTAL_COVER_WORDS} words "
                 f"({q1_words + q2_words} words): {q1_clean!r} / {q2_clean!r}"
             )
+        _require_pillow()
         if not features.check("raqm"):
             raise RuntimeError(
                 "Pillow RAQM (HarfBuzz/FriBidi) support is required for crisp Arabic RTL shaping."
@@ -688,9 +730,22 @@ def _build_editorial_backdrop(
     """
     canonical = _canonical_hero_style(hero_style)
     photo_path = _resolve_backdrop_photo_path(backdrop_image_path, hero_style=canonical)
-    raw_arr = _load_photographic_backdrop_plate(photo_path, width, height)
-
     is_portrait = orientation == "portrait" or height > width
+    cache_key = (
+        int(width),
+        int(height),
+        str(bg_hex).strip().upper(),
+        canonical,
+        str(photo_path.resolve()),
+        bool(is_portrait),
+    )
+    with _BACKDROP_CACHE_LOCK:
+        cached = _BACKDROP_CACHE.get(cache_key)
+    if cached is not None:
+        cached_canvas, cached_mode, cached_src = cached
+        return cached_canvas.copy(), cached_mode, cached_src  # type: ignore[union-attr]
+
+    raw_arr = _load_photographic_backdrop_plate(photo_path, width, height)
     scale = (width / float(VERTICAL_COVER_WIDTH)) * 0.5 if is_portrait else (width / float(THUMB_WIDTH))
 
     # Extract clean monochrome architectural relief luminance with refined tonal contrast
@@ -765,7 +820,12 @@ def _build_editorial_backdrop(
         bd.rectangle((third, y0, third * 2, height), fill=(0, 122, 61, 255))
         bd.rectangle((third * 2, y0, width, height), fill=(198, 28, 44, 255))
 
-    return canvas, "modeg_indigo_relief", _to_portable_path(photo_path)
+    src_rel = _to_portable_path(photo_path)
+    with _BACKDROP_CACHE_LOCK:
+        if len(_BACKDROP_CACHE) >= 8:
+            _BACKDROP_CACHE.clear()
+        _BACKDROP_CACHE[cache_key] = (canvas.copy(), "modeg_indigo_relief", src_rel)
+    return canvas, "modeg_indigo_relief", src_rel
 
 
 # ---------------------------------------------------------------------------
@@ -776,9 +836,14 @@ def _load_clean_official_emblem(
     max_w: int,
     max_h: int,
 ) -> Image.Image | None:
-    """Load official MoDEG emblem in authentic original colors on pure white without tinting."""
+    """Load official MoDEG emblem in authentic original colors on pure white without tinting (cached)."""
     if not emblem_path.is_file():
         return None
+    cache_key = (str(emblem_path.resolve()), int(max_w), int(max_h))
+    with _EMBLEM_CACHE_LOCK:
+        cached = _EMBLEM_CACHE.get(cache_key)
+    if cached is not None:
+        return cached.copy()  # type: ignore[union-attr]
     try:
         with Image.open(emblem_path) as raw:
             im = raw.convert("RGB")
@@ -791,7 +856,12 @@ def _load_clean_official_emblem(
         scale = min(max_w / max(1, im.width), max_h / max(1, im.height))
         new_w = max(1, int(round(im.width * scale)))
         new_h = max(1, int(round(im.height * scale)))
-        return im.resize((new_w, new_h), resample=Image.Resampling.LANCZOS).convert("RGBA")
+        result = im.resize((new_w, new_h), resample=Image.Resampling.LANCZOS).convert("RGBA")
+        with _EMBLEM_CACHE_LOCK:
+            if len(_EMBLEM_CACHE) >= 16:
+                _EMBLEM_CACHE.clear()
+            _EMBLEM_CACHE[cache_key] = result.copy()
+        return result
     except Exception:
         return None
 
@@ -868,14 +938,36 @@ def _fit_arabic_font(
     min_size: int,
     max_width: int,
 ) -> tuple[ImageFont.FreeTypeFont, tuple[int, int, int, int]]:
-    """Find the largest Noto Kufi Arabic font size that fits cleanly within max_width."""
-    size = start_size
-    while size >= min_size:
+    """Find the largest Noto Kufi Arabic font size that fits cleanly within max_width via binary search."""
+    if start_size < min_size:
+        font = load_noto_kufi_font(font_path, size=min_size)
+        bbox = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
+        return font, bbox
+
+    # Exact ascending step-6 candidate grid matching linear scan (start_size, start_size - 6, ..., >= min_size)
+    candidates = list(range(start_size, min_size - 1, -6))
+    candidates.reverse()
+
+    lo = 0
+    hi = len(candidates) - 1
+    best_font: ImageFont.FreeTypeFont | None = None
+    best_bbox: tuple[int, int, int, int] | None = None
+
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        size = candidates[mid]
         font = load_noto_kufi_font(font_path, size=size)
         bbox = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
         if (bbox[2] - bbox[0]) <= max_width:
-            return font, bbox
-        size -= 6
+            best_font = font
+            best_bbox = bbox
+            lo = mid + 1
+        else:
+            hi = mid - 1
+
+    if best_font is not None and best_bbox is not None:
+        return best_font, best_bbox
+
     font = load_noto_kufi_font(font_path, size=min_size)
     bbox = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
     return font, bbox
@@ -1144,13 +1236,27 @@ def generate_ab_variants(
 
     variants_meta: dict[str, dict] = {}
     spec_paths: dict[str, Path] = {}
-    for spec in variant_specs:
-        meta = generate_thumbnail(spec)
-        variants_meta[spec.variant_id] = meta
-        spec_paths[spec.variant_id] = Path(spec.output_path)
-
     first_spec = variant_specs[0]
     first_id = first_spec.variant_id
+
+    # Render primary variant first to populate shared backdrop/emblem/font caches,
+    # then render remaining independent variants concurrently.
+    first_meta = generate_thumbnail(first_spec)
+    variants_meta[first_id] = first_meta
+    spec_paths[first_id] = Path(first_spec.output_path)
+
+    remaining_specs = variant_specs[1:]
+    if len(remaining_specs) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(remaining_specs))) as pool:
+            futures = [(spec, pool.submit(generate_thumbnail, spec)) for spec in remaining_specs]
+            for spec, fut in futures:
+                variants_meta[spec.variant_id] = fut.result()
+                spec_paths[spec.variant_id] = Path(spec.output_path)
+    else:
+        for spec in remaining_specs:
+            variants_meta[spec.variant_id] = generate_thumbnail(spec)
+            spec_paths[spec.variant_id] = Path(spec.output_path)
+
     primary_meta = dict(variants_meta[first_id])
     if primary_output_path is not None:
         p_out = Path(primary_output_path)
