@@ -26,55 +26,15 @@ SHADOW = "#0A0018"
 
 
 
-def _nest_ba_dot(mob, size):
-    """helium14-F1 root fix (STANDARDS 2): Noto Kufi sets the dot of
-    an initial/medial ba tooth 0.056em right of the tooth centre
-    (measured at font_size=72: tooth 0.279em wide, dot centre
-    +0.056em), so before a lam-alef («بلا») the dot protrudes past
-    the word start and reads as a stray full stop. Centre any lone
-    below-tooth dot on its tooth, in the shared text builder, so
-    every «بلا/بيان/بالدولار» in every shot is fixed at once.
-    Geometry only: a narrow body (<0.35em) with exactly one small
-    detached subpath below it whose centre sits >0.03em right of
-    the body centre. Ya (two dots), jeem (wide body, dot already
-    centred) and final ba (wide bowl) never match."""
-    em = size / 72
-    for glyph in mob.submobjects:
-        subs = glyph.get_subpaths()
-        if len(subs) < 2:
-            continue
-        boxes = [(s[:, 0].min(), s[:, 0].max(),
-                  s[:, 1].min(), s[:, 1].max()) for s in subs]
-        main = max(range(len(boxes)),
-                   key=lambda i: (boxes[i][1] - boxes[i][0])
-                   * (boxes[i][3] - boxes[i][2]))
-        mx0, mx1, my0, my1 = boxes[main]
-        if mx1 - mx0 > 0.35 * em:
-            continue
-        below = [i for i, b in enumerate(boxes)
-                 if i != main and b[3] < my0
-                 and b[1] - b[0] < 0.25 * em and b[3] - b[2] < 0.25 * em]
-        if len(below) != 1:
-            continue
-        i = below[0]
-        dx = (mx0 + mx1) / 2 - (boxes[i][0] + boxes[i][1]) / 2
-        if dx > -0.03 * em:
-            continue
-        pts = glyph.points.copy()
-        start = sum(len(s) for s in subs[:i])
-        pts[start:start + len(subs[i]), 0] += dx
-        glyph.set_points(pts)
-    return mob
+from common import big as _common_big, bignum as _common_bignum
+
 
 def big(text, size=84, color=CREAM):
-    # Mustafa 2026-12-26: NO black shadow layer behind words -- the
-    # offset black copy showed through the gradual reveal and read
-    # as blackened/dimmed titles. One layer, full brightness.
-    return VGroup(_nest_ba_dot(ar(text, size=size, color=color), size))
+    return VGroup(_common_big(text, size=size, color=color))
 
 
 def bignum(text, size=200, color=GOLD):
-    return VGroup(num(text, size=size, color=color))
+    return VGroup(_common_bignum(text, size=size, color=color))
 
 
 def _head(head):
@@ -460,8 +420,9 @@ def _modern_chip(cx=-3.55, cy=0.05, size=4.35):
     from manim import ImageMobject as _ImageMobject
     from PIL import Image as _Image, ImageDraw as _Draw, ImageFilter as _Filter
 
-    out = (_Path(__file__).parent.parent / "assets" / "real" / "graded"
+    out = (_Path(__file__).resolve().parent / "assets" / "real" / "graded"
            / "chip_metallic_helium13c_v1.png")
+    out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists():
         S = 1600
         rng = _np.random.default_rng(13)

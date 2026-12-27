@@ -36,7 +36,7 @@ INK = "#241536"
 VIOLET = "#A78BFA"
 GREEN = "#4ADE80"
 CLAY = "#D08C60"
-ASSETS = Path(__file__).parent.parent / "assets" / "real" / "ch05_07"
+ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch05_07"
 GRADED = ASSETS / "graded"
 GRADED.mkdir(parents=True, exist_ok=True)
 INDIGO = (18, 0, 43)
@@ -45,7 +45,11 @@ VER = "mustafa-dec26"
 
 
 def _open(name):
-    return Image.open(ASSETS / name).convert("RGB")
+    path = ASSETS / name
+    if not path.exists():
+        from media_selector import ensure_asset
+        ensure_asset(f"ch05_07/{name}", fetch_remote=False)
+    return Image.open(path).convert("RGB")
 
 
 def _cover(img, w, h, focus=(0.5, 0.5)):
@@ -144,98 +148,8 @@ def photo_card(name, width, height, focus=(0.5, 0.4), border=GOLD, darken=0.98, 
     return Group(shadow, mob, frame)
 
 
-def big(text, size=84, color=CREAM, shadow=False):
-    # Mustafa 2026-12-26: zero blackness on titles/words - no shadow
-    # copy behind any text, ever. Readability comes from scrims/glow.
-    allow = any(ch.isdigit() for ch in text)
-    return ar(text, size=size, color=color, allow_latin=allow)
-
-
-def bignum(text, size=200, color=GOLD, shadow=False):
-    mob = num(text, size=size, color=color)
-    # helium14-F2 (STANDARDS 2): the thousands comma in Noto Kufi
-    # hangs far below the digit baseline at hero sizes (measured
-    # 0.32 units at size 195) and reads as a dangling mark; nest
-    # it up toward the baseline inside bignum itself, every shot.
-    if "," in text and len(mob.submobjects) == len(text):
-        mob.submobjects[text.index(",")].shift(
-            UP * mob.height * 0.10)
-    return mob
-
-
-def fit(mob, max_width):
-    if mob.width > max_width:
-        mob.scale(max_width / mob.width)
-    return mob
-
-
-# --- helium14-F2 shared layout kit (STANDARDS 2) -----------------
-# Recurring audit defects (text touching a neighbour/box/frame
-# edge, unequal type in one row, bands smaller than their text,
-# connectors striking through labels) are fixed here once, not
-# per shot in pixels. shots06/07 import these; shots08 carries
-# the same kit (its own cine/headline stack).
-SAFE_X, SAFE_Y = 6.35, 3.55  # title-safe bbox limits (frame 7.11x4)
-
-
-def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
-    """Shift mob (never scale) until its bbox is inside the safe
-    area; the measured replacement for guessed edge anchors."""
-    dx = dy = 0.0
-    if mob.get_right()[0] > safe_x:
-        dx = safe_x - mob.get_right()[0]
-    elif mob.get_left()[0] < -safe_x:
-        dx = -safe_x - mob.get_left()[0]
-    if mob.get_top()[1] > safe_y:
-        dy = safe_y - mob.get_top()[1]
-    elif mob.get_bottom()[1] < -safe_y:
-        dy = -safe_y - mob.get_bottom()[1]
-    if dx or dy:
-        mob.shift([dx, dy, 0])
-    return mob
-
-
-def uniform_fit(mobs, max_width):
-    """Scale every mob by the SAME factor (the tightest one), so
-    a row of labels keeps one type size instead of fit() each."""
-    factor = min(1.0, min(max_width / m.width for m in mobs))
-    if factor < 1.0:
-        for m in mobs:
-            m.scale(factor)
-    return mobs
-
-
-def clear_of(mob, obstacle, gap=0.35, side=LEFT):
-    """Shift mob along side until its bbox clears obstacle's bbox
-    by gap on that axis; no-op when already clear."""
-    if side is LEFT and mob.get_right()[0] > obstacle.get_left()[0] - gap:
-        mob.shift(LEFT * (mob.get_right()[0]
-                          - (obstacle.get_left()[0] - gap)))
-    elif side is RIGHT and mob.get_left()[0] < obstacle.get_right()[0] + gap:
-        mob.shift(RIGHT * ((obstacle.get_right()[0] + gap)
-                           - mob.get_left()[0]))
-    elif side is DOWN and mob.get_top()[1] > obstacle.get_bottom()[1] - gap:
-        mob.shift(DOWN * (mob.get_top()[1]
-                          - (obstacle.get_bottom()[1] - gap)))
-    elif side is UP and mob.get_bottom()[1] < obstacle.get_top()[1] + gap:
-        mob.shift(UP * ((obstacle.get_top()[1] + gap)
-                        - mob.get_bottom()[1]))
-    return mob
-
-
-def pill(text, color, pad_x=0.62, pad_y=0.38, fill="#12002B",
-         opacity=0.92, stroke_width=3.5, radius=0.24):
-    """Dark plaque measured FROM its text: padding on every side
-    by construction, so a band can never be smaller than, or cut
-    across, the words it carries. Returns Group(bg, text) with
-    the text centred; position the group, not the parts."""
-    bg = RoundedRectangle(
-        corner_radius=radius, width=text.width + pad_x,
-        height=text.height + pad_y, fill_color=fill,
-        fill_opacity=opacity, stroke_color=color,
-        stroke_width=stroke_width)
-    bg.move_to(text.get_center())
-    return Group(bg, text)
+from common import (SAFE_X, SAFE_Y, big, bignum, clamp_safe, clear_of,
+                    deep_icon, fit, pct_mark, pct_num, pill, uniform_fit)
 
 
 def paper(width=8.6, height=5.4, tilt=0.0, lines=7, color="#F6E8C8"):
@@ -475,47 +389,7 @@ def glow_mob(color=(240, 180, 41), width=5.0, alpha=120):
         img.filter(ImageFilter.GaussianBlur(36)).save(out)
     mob = ImageMobject(str(out)); mob.set_width(width); return mob
 
-_DEEP_SECOND = {GOLD: "#8A4B00", TEAL: "#0B4F4A", CORAL: "#7A1226",
-                SKY: "#123A5E", VIOLET: "#2E1065", GREEN: "#14532D",
-                CLAY: "#5E2F16", CREAM: GOLD}
-def deep_icon(name, color, height=0.9):
-    """Multicolour support icon, saturated deep tones only (no pastel):
-    primary colour over a deep shade of its own family."""
-    fa = _FA_MAP.get(name)
-    if fa and (_FA / f"{fa}.svg").exists():
-        mob = _SVG(str(_FA / f"{fa}.svg"))
-        layers = _flat(mob)
-        if len(layers) >= 2:
-            # helium14-F2: a secondary layer larger than the
-            # primary in BOTH dims is a halo/shadow copy (archive
-            # lid); left raw it peeks unevenly round the primary
-            # and reads misaligned. Nest it to the primary bbox.
-            # Detail secondaries (windows, dots) are smaller in
-            # at least one dim and are never touched.
-            halo = layers[0]
-            p_w = max(l.get_right()[0] for l in layers[1:]) - \
-                min(l.get_left()[0] for l in layers[1:])
-            p_h = max(l.get_top()[1] for l in layers[1:]) - \
-                min(l.get_bottom()[1] for l in layers[1:])
-            p_c = [(max(l.get_right()[0] for l in layers[1:])
-                    + min(l.get_left()[0] for l in layers[1:])) / 2,
-                   (max(l.get_top()[1] for l in layers[1:])
-                    + min(l.get_bottom()[1] for l in layers[1:])) / 2, 0]
-            # ratio guard: a body layer (building) is far larger
-            # than its detail layers and must never be nested
-            if (p_w < halo.width < p_w * 1.35
-                    and p_h < halo.height < p_h * 1.35):
-                halo.scale([p_w * 1.02 / halo.width,
-                            p_h * 1.02 / halo.height, 1])
-                halo.move_to(p_c)
-            layers[0].set_fill(_DEEP_SECOND.get(color, "#2E1065"), opacity=0.95).set_stroke(width=0)
-            for layer in layers[1:]:
-                layer.set_fill(color, opacity=1).set_stroke(width=0)
-        elif layers:
-            layers[0].set_fill(color, opacity=1).set_stroke(width=0)
-        mob.set_height(height)
-        return mob
-    return icon(name, color, height)
+# deep_icon imported from common.py above
 
 
 def clean_photo(name, width, height, focus=(0.5, 0.4), border=GOLD):
@@ -716,12 +590,7 @@ def pct_mark(height, color):
     return VGroup(slash, top, bot)
 
 
-def pct_num(text, size=138, color=GOLD):
-    """Digits with a drawn % visually left of them, with shadow."""
-    digits = bignum(text, size=size, color=color)
-    mark = pct_mark(digits.height * 0.92, color)
-    row = VGroup(mark, digits).arrange(RIGHT, buff=0.16)
-    return row
+# pct_num imported from common.py above
 
 
 def qmark(size=120, color=GOLD):

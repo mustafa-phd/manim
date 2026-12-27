@@ -24,7 +24,7 @@ from manim import Scene
 
 import shots01_opening as s
 
-BUILD = Path(__file__).parent.parent
+BUILD = Path(__file__).resolve().parent
 
 # cue_key -> (literal spoken word/phrase in the script, provisional start s)
 # Provisional spacing approximates phrase lengths for the silent preview.

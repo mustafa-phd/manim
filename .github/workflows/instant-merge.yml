@@ -14,7 +14,7 @@ permissions:
 jobs:
   merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
@@ -36,17 +36,40 @@ jobs:
             IFS=$'\t' read -r state is_draft mergeable merge_state head_oid <<< "$raw" || true
           }
 
-          merge_flag=$(gh api "repos/$GITHUB_REPOSITORY" --jq '
-            if .allow_squash_merge then "--squash"
-            elif .allow_merge_commit then "--merge"
-            elif .allow_rebase_merge then "--rebase"
-            else "--squash"
-            end
-          ' 2>/dev/null || echo "--squash")
-          merge_flag="${merge_flag:---squash}"
+          # Determine preferred and fallback merge strategies enabled on the repo
+          mapfile -t merge_flags < <(gh api "repos/$GITHUB_REPOSITORY" --jq '
+            [
+              (if .allow_squash_merge then "--squash" else empty end),
+              (if .allow_merge_commit then "--merge" else empty end),
+              (if .allow_rebase_merge then "--rebase" else empty end)
+            ] | if length == 0 then ["--squash", "--merge"] else . end | .[]
+          ' 2>/dev/null || printf '%s\n' "--squash" "--merge")
+
+          if [ "${#merge_flags[@]}" -eq 0 ]; then
+            merge_flags=("--squash" "--merge")
+          fi
+
+          try_merge() {
+            local extra_flag="${1:-}"
+            local flag
+            for flag in "${merge_flags[@]}"; do
+              if [ -n "$extra_flag" ]; then
+                if gh pr merge "$PR_URL" "$flag" "$extra_flag" --delete-branch --match-head-commit "$HEAD_SHA" 2>/dev/null \
+                  || gh pr merge "$PR_URL" "$flag" "$extra_flag" --match-head-commit "$HEAD_SHA" 2>/dev/null; then
+                  return 0
+                fi
+              else
+                if gh pr merge "$PR_URL" "$flag" --delete-branch --match-head-commit "$HEAD_SHA" 2>/dev/null \
+                  || gh pr merge "$PR_URL" "$flag" --match-head-commit "$HEAD_SHA" 2>/dev/null; then
+                  return 0
+                fi
+              fi
+            done
+            return 1
+          }
 
           state="" is_draft="" mergeable="" merge_state="" head_oid=""
-          for _ in $(seq 1 10); do
+          for _ in $(seq 1 12); do
             fetch_pr_state
             if [ "$state" = "MERGED" ] || [ "$state" = "CLOSED" ] || [ "$is_draft" = "true" ]; then
               echo "PR is not open/ready (state=${state:-unknown}, isDraft=${is_draft:-unknown}); skipping."
@@ -67,7 +90,14 @@ jobs:
             exit 0
           fi
 
-          if gh pr merge "$PR_URL" "$merge_flag" --delete-branch --match-head-commit "$HEAD_SHA"; then
+          if [ "$merge_state" = "BEHIND" ]; then
+            echo "PR branch is behind base; attempting branch update."
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/update-branch" >/dev/null 2>&1 || true
+            exit 0
+          fi
+
+          if try_merge ""; then
+            echo "PR merged successfully."
             exit 0
           fi
 
@@ -85,8 +115,8 @@ jobs:
             exit 0
           fi
 
-          if gh pr merge "$PR_URL" "$merge_flag" --admin --delete-branch --match-head-commit "$HEAD_SHA" \
-            || gh pr merge "$PR_URL" "$merge_flag" --auto --delete-branch --match-head-commit "$HEAD_SHA"; then
+          if try_merge "--admin" || try_merge "--auto"; then
+            echo "PR merged or queued for auto-merge."
             exit 0
           fi
 
@@ -104,5 +134,6 @@ jobs:
           exit 1
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}

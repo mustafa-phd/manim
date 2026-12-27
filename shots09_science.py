@@ -13,66 +13,13 @@ import math
 from manim import (DOWN, LEFT, RIGHT, UP, Arc, Circle, Dot, Group, Line,
                    MoveAlongPath, Rectangle, RoundedRectangle, Scene, VGroup)
 
-from common import CORAL, GOLD, SKY, TEAL, VIOLET, headline, icon, rtl_row
+from common import (CORAL, GOLD, SKY, TEAL, VIOLET, badge_clear, divider,
+                    headline, icon, label_plate, rtl_row, safe_clamp)
 from realmedia import bg, card, glow, split
 from shots08_structure import (A, CREAM, INK, big, bignum, cine,
                                count_motion, counter, decree_chip,
                                disc_node, doc_obj, fit, head_q, link,
                                node, plate, pulse, qmark, trim_link)
-
-
-
-# ------------------------------------------------------------------
-# helium14-F3 shared components (registered in ../STANDARDS.md §2).
-# Every later chapter imports these instead of re-deriving a pill,
-# a badge offset or a divider per shot -- the recurring F3 defects
-# (badge on hero, text on busy photo, vertical stub read as "!").
-
-def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22,
-                opacity=0.90, radius=0.28):
-    """Contrast plate sized FROM the measured label + fixed padding.
-
-    The label keeps its font size; the plate grows around it, so a
-    long label can never be shrunk below the floor to fit a box."""
-    bg = RoundedRectangle(
-        corner_radius=radius, width=mob.width + 2 * pad_x,
-        height=mob.height + 2 * pad_y, fill_color="#12002B",
-        fill_opacity=opacity, stroke_color=color, stroke_width=3)
-    bg.move_to(mob.get_center())
-    return Group(bg, mob)
-
-
-def badge_clear(badge, host, clearance=0.18, y=None):
-    """Place a badge wholly OUTSIDE its host's right edge.
-
-    Centre = host right + clearance + badge half-width, so the badge
-    can touch neither the host's icon nor its label at any size."""
-    x = host.get_right()[0] + clearance + badge.width / 2
-    badge.move_to([x, host.get_top()[1] if y is None else y, 0])
-    return badge
-
-
-def divider(color=GOLD, width=1.35):
-    """Horizontal rule between stacked lines. A vertical stub with
-    end dots reads as a lone "!" (S74) and is banned between lines."""
-    return Line([-width / 2, 0, 0], [width / 2, 0, 0],
-                color=color, stroke_width=5, stroke_opacity=0.9)
-
-
-def safe_clamp(mob, margin=0.42):
-    """Shift a settled group inside the title-safe frame."""
-    dx = dy = 0.0
-    if mob.get_right()[0] > 7.11 - margin:
-        dx = 7.11 - margin - mob.get_right()[0]
-    if mob.get_left()[0] < -7.11 + margin:
-        dx = -7.11 + margin - mob.get_left()[0]
-    if mob.get_top()[1] > 4.0 - margin:
-        dy = 4.0 - margin - mob.get_top()[1]
-    if mob.get_bottom()[1] < -4.0 + margin:
-        dy = -4.0 + margin - mob.get_bottom()[1]
-    if dx or dy:
-        mob.shift([dx, dy, 0])
-    return mob
 
 
 class S66NoExplanation(Scene):

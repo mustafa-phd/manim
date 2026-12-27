@@ -31,7 +31,7 @@ from theme import C
 CREAM = "#FFF3D6"
 MUTED = "#E6DEFF"  # brightened 2026-12-26: support text must not read dimmed
 SHADOW = "#0A0018"
-ASSETS = Path(__file__).parent.parent / "assets" / "real" / "ch02_04"
+ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch02_04"
 GRADED = ASSETS / "graded"
 GRADED.mkdir(parents=True, exist_ok=True)
 INDIGO = (18, 0, 43)
@@ -40,7 +40,11 @@ W, H = 2560, 1440
 
 # ---------------------------------------------------------------- plates
 def _open(name):
-    return Image.open(ASSETS / name).convert("RGB")
+    path = ASSETS / name
+    if not path.exists():
+        from media_selector import ensure_asset
+        ensure_asset(f"ch02_04/{name}", fetch_remote=False)
+    return Image.open(path).convert("RGB")
 
 
 def _key(prefix, params):
@@ -332,7 +336,11 @@ def droplet_obj(width=1.5):
 # "../ch05_07/x.jpg" reaches sibling chapter assets (documented in
 # SOURCES-ch02_04.md, fix-round section).
 def _open_rel(rel):
-    return Image.open(ASSETS / rel).convert("RGB")
+    path = ASSETS / rel
+    if not path.exists():
+        from media_selector import ensure_asset
+        ensure_asset(f"ch02_04/{rel}", fetch_remote=False)
+    return Image.open(path).convert("RGB")
 
 
 def ext_plate(rel, darken=0.66, tint=0.28, focus=(0.5, 0.5), sat=1.16,
@@ -730,13 +738,15 @@ def _nest_ba_dot(mob, size):
         glyph.set_points(pts)
     return mob
 
+from common import big as _common_big, bignum as _common_bignum
+
+
 def big(text, size=72, color=CREAM):
-    # Mustafa 2026-12-26: no black shadow layer behind any word.
-    return VGroup(_nest_ba_dot(ar(text, size=size, color=color), size))
+    return VGroup(_common_big(text, size=size, color=color))
 
 
 def bignum(text, size=180, color=GOLD):
-    return VGroup(num(text, size=size, color=color))
+    return VGroup(_common_bignum(text, size=size, color=color))
 
 
 def counter(value, size=170, color=GOLD, decimals=0, group_with_commas=False):
