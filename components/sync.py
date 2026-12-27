@@ -103,6 +103,7 @@ SMPTE_SAFE_BOUNDS = (-SAFE_X, SAFE_X, -SAFE_Y, SAFE_Y)
 # Construct-time layout lint thresholds
 CANONICAL_FONT = FONT  # "Noto Kufi Arabic"
 MIN_FONT_SIZE_LANDSCAPE = MIN_FONT_SIZE  # 38pt
+MIN_FONT_SIZE_VERTICAL = 42
 MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
 OVERLAP_AREA_THRESHOLD = 0.05
@@ -1190,10 +1191,12 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         # 1. 80% SMPTE title-safe bounds on visible foreground mobjects
         violations.extend(self.lint_frame_bounds(bounds=bounds))
 
+        frame_w = float(getattr(config, "frame_width", 14.222))
+        frame_h = float(getattr(config, "frame_height", 8.0))
         eff_min_pt = (
             float(min_font_size)
             if min_font_size is not None
-            else float(MIN_FONT_SIZE_LANDSCAPE)
+            else float(MIN_FONT_SIZE_VERTICAL if frame_w < frame_h else MIN_FONT_SIZE_LANDSCAPE)
         )
 
         # Collect active foreground texts, filled background shapes, and obstacle shapes with tree context
@@ -1552,6 +1555,7 @@ __all__ = [
     "LARGE_TEXT_FONT_SIZE",
     "MAX_STATIC_HOLD_SEC",
     "MIN_FONT_SIZE_LANDSCAPE",
+    "MIN_FONT_SIZE_VERTICAL",
     "MIN_TEXT_CLEARANCE",
     "MIN_TEXT_OPACITY",
     "OVERLAP_AREA_THRESHOLD",
