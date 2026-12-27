@@ -252,3 +252,99 @@ def test_official_portraits_inventory_present_and_high_res():
         with pil_img.open(p) as im:
             w, h = im.size
             assert min(w, h) >= 256, f"Low-res portrait {filename}: {w}x{h}"
+
+
+# ---------------------------------------------------------------------------
+# 5. Wave 25H: Canonical Plate Engine, Pillow Fallback, Resolution Floor & SVG Parity
+# ---------------------------------------------------------------------------
+
+def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path: Path, monkeypatch):
+    pil_img = pytest.importorskip("PIL.Image")
+    from components import plates, shot_helpers
+
+    assert shot_helpers.ChapterPlateEngine is plates.ChapterPlateEngine
+
+    # Pillow-only (NumPy-free) fallback for scrim_image, make_radial_glow_image, and render_bleed_to_cache
+    monkeypatch.setattr(plates, "_np", None)
+    sample = pil_img.new("RGB", (320, 180), (60, 80, 120))
+    scrimmed = plates.scrim_image(sample, "bottom", 0.7, 0.5)
+    assert scrimmed.size == (320, 180) and scrimmed.mode == "RGB"
+
+    glow = plates.make_radial_glow_image(128, (240, 180, 41), 0.7)
+    assert glow.size == (128, 128) and glow.mode == "RGBA"
+
+    # crop_mode + resolution in cache keys
+    eng = plates.ChapterPlateEngine(cache_dir=tmp_path, offline=True)
+    k_cover_4k = eng.key("demo", "a.jpg", "cover", (3840, 2160))
+    k_contain_4k = eng.key("demo", "a.jpg", "contain", (3840, 2160))
+    k_cover_8k = eng.key("demo", "a.jpg", "cover", (7680, 4320))
+    assert len({k_cover_4k, k_contain_4k, k_cover_8k}) == 3
+
+    # offline=True never triggers network fetch even for missing asset
+    def _boom(*_a, **_kw):
+        raise AssertionError("Network fetch must not be called when offline=True")
+
+    monkeypatch.setattr(media_selector, "ensure_asset", _boom)
+    opened = eng.open("nonexistent_wave25h_plate.jpg", fetch_remote=True)
+    assert opened.size[0] >= 1280 and opened.mode == "RGB"
+
+    # Active Manim config.pixel_width/pixel_height is respected lazily
+    fake_manim = type("FakeManim", (), {"config": type("Cfg", (), {"pixel_width": 7680, "pixel_height": 4320})()})()
+    monkeypatch.setitem(sys.modules, "manim", fake_manim)
+    monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
+    assert plates.resolve_plate_resolution(respect_manim_config=True) == (7680, 4320)
+
+
+def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Path, monkeypatch):
+    pil_img = pytest.importorskip("PIL.Image")
+    tiny_rel = "ch01/tiny_thumb_wave25h.jpg"
+    fake_real = tmp_path / "assets" / "real"
+    tiny_dest = fake_real / tiny_rel
+    tiny_dest.parent.mkdir(parents=True, exist_ok=True)
+    pil_img.new("RGB", (400, 250), (40, 50, 90)).save(tiny_dest)
+
+    monkeypatch.setattr(media_selector, "REAL_DIR", fake_real)
+    captured: dict[str, int] = {}
+
+    def _fake_resolve(rel, dest, **kwargs):
+        captured["min_width"] = kwargs["min_width"]
+        captured["min_height"] = kwargs["min_height"]
+        pil_img.new("RGB", (1920, 1080), (18, 0, 43)).save(dest)
+        return {"path": rel, "width": 1920, "height": 1080, "resolution": "1920x1080", "source_type": "procedural-cinematic"}
+
+    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve)
+    meta = media_selector.ensure_asset(tiny_rel, fetch_remote=False)
+    assert captured == {"min_width": media_selector.MIN_REMOTE_WIDTH, "min_height": media_selector.MIN_REMOTE_HEIGHT}
+    assert meta["width"] >= 1600 and meta["height"] >= 900
+
+
+def test_template_svg_sanitizer_fallback_parity():
+    import ast
+    import re
+
+    src_path = REPO_ROOT / "template" / "brand" / "components.py"
+    tree = ast.parse(src_path.read_text(encoding="utf-8"), filename=str(src_path))
+    fn_node = next(
+        n for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == "_sanitize_template_svg_fallback"
+    )
+    mod = ast.Module(body=[fn_node], type_ignores=[])
+    ns: dict = {"re": re}
+    exec(compile(mod, str(src_path), "exec"), ns)
+    _sanitize_template_svg_fallback = ns["_sanitize_template_svg_fallback"]
+
+    with pytest.raises(ValueError, match="DTD"):
+        _sanitize_template_svg_fallback("<!DOCTYPE svg><svg xmlns='http://www.w3.org/2000/svg'/>")
+
+    dirty = (
+        "<svg xmlns='http://www.w3.org/2000/svg'>"
+        "<style>path{fill:expr\\65 ssion(alert(1));background:url(http://evil.example/x</style>"
+        "<path d='M0 0' onclick='alert(1)' style='fill:url(javascript:alert(1))'/>"
+        "</svg>"
+    )
+    cleaned = _sanitize_template_svg_fallback(dirty)
+    assert "onclick" not in cleaned.lower()
+    assert "expression" not in cleaned.lower()
+    assert "javascript:" not in cleaned.lower()
+    assert "evil.example" not in cleaned.lower()
+

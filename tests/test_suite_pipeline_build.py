@@ -16,7 +16,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from components import cues  # noqa: E402
-from pipeline import audio_master, episode, finalize, qc_local, shot_discovery  # noqa: E402
+from pipeline import audio_master, build_video, episode, finalize, qc_local, shot_discovery  # noqa: E402
 from pipeline import localization_and_publish as lap  # noqa: E402
 
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
@@ -203,5 +203,100 @@ def test_makefile_and_pyproject_standards():
     assert "ruff check pipeline/ components/ tests/ template/ videos/ plan/" in mk
     assert "compileall -q pipeline/ components/ tests/ template/ videos/ plan/" in mk
     assert not re.search(r"(?m)^shorts\b", mk)
+    assert "EPISODE" in mk and "EPISODE_DIR          ?= videos/$(EPISODE)" in mk
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "ruff" in pyproject
+
+
+# ---------------------------------------------------------------------------
+# 4. Wave 25H: 8K Wiring, Single-Pass Finalize+Profile & Unified Scaffolder
+# ---------------------------------------------------------------------------
+
+def test_render_shot_propagates_plate_resolution_and_8k_cli_dry_run(tmp_path: Path, monkeypatch, capsys):
+    # render_shot propagates MANIM_PLATE_RESOLUTION into subprocess env
+    captured_env: dict[str, str] = {}
+    ep_dir = tmp_path / "videos" / "ep_demo"
+    ch_dir = ep_dir / "chapters"
+    ch_dir.mkdir(parents=True)
+    shot_file = ch_dir / "shots01_intro.py"
+    shot_file.write_text("from manim import Scene\nclass S01Demo(Scene):\n    pass\n", encoding="utf-8")
+    expected_mp4 = tmp_path / "media" / "videos" / "shots01_intro" / "4320p60" / "S01Demo.mp4"
+
+    def _fake_run(cmd, cwd=None, env=None, check=True, timeout=None):
+        captured_env.update(env or {})
+        expected_mp4.parent.mkdir(parents=True, exist_ok=True)
+        expected_mp4.write_bytes(b"mp4")
+
+    monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
+    monkeypatch.setattr(build_video.subprocess, "run", _fake_run)
+    out = build_video.render_shot("S01Demo", mode="8k", repo_root=tmp_path, episode="ep_demo")
+    assert out == expected_mp4
+    assert captured_env["MANIM_PLATE_RESOLUTION"] == "8k"
+    capsys.readouterr()
+
+    # --8k and --master --master-resolution 8k both plan 7680,4320 @ 60fps
+    for cli_args in (["--8k", "--chapter", "1", "--dry-run"], ["--master", "--master-resolution", "8k", "--chapter", "1", "--dry-run"]):
+        build_video.main(cli_args)
+        plan = json.loads(capsys.readouterr().out)
+        assert plan["mode"] == "8k"
+        assert plan["plate_resolution"] == "8k"
+        assert "7680,4320" in plan["render_commands"][0]
+        assert "60" in plan["render_commands"][0]
+
+
+def test_profile_aliases_and_single_pass_finalize_profile(tmp_path: Path, monkeypatch):
+    # Profile aliases resolve cleanly and vertical 9:16 profiles are rejected
+    assert audio_master.get_export_profile("youtube")["name"] == "youtube-8k60"
+    assert audio_master.get_export_profile("facebook")["name"] == "facebook-1080p60"
+    with pytest.raises(ValueError):
+        audio_master.get_export_profile("vertical-1080p30")
+
+    # --finalize + --profile runs single video encode via export_for_profile (never finalize_master)
+    vid = tmp_path / "mezz.mkv"
+    voice = tmp_path / "voice.wav"
+    out_mp4 = tmp_path / "final_yt.mp4"
+    vid.write_bytes(b"vid")
+    voice.write_bytes(b"wav")
+
+    calls: list[str] = []
+
+    def _forbid_finalize(*_a, **_kw):
+        calls.append("finalize_master")
+        raise AssertionError("finalize_master must not be called when --finalize is combined with --profile")
+
+    def _fake_export(src, out, profile, **kwargs):
+        calls.append(f"export:{profile}:{Path(out).name}")
+        return Path(out)
+
+    monkeypatch.setattr(audio_master, "finalize_master", _forbid_finalize)
+    monkeypatch.setattr(audio_master, "export_for_profile", _fake_export)
+    monkeypatch.setattr(audio_master, "discover_sfx_timeline", lambda *_a, **_kw: None)
+
+    build_video.main([
+        "--finalize",
+        "--profile", "youtube",
+        "--video", str(vid),
+        "--voice", str(voice),
+        "--out", str(out_mp4),
+    ])
+    assert calls == ["export:youtube:final_yt.mp4"]
+
+
+def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_path: Path):
+    dest = episode.scaffold_project(
+        "ep99-test",
+        title="حلقة اختبارية",
+        in_videos=True,
+        repo_root=tmp_path,
+        template_root=REPO_ROOT / "template",
+    )
+    assert (dest / "chapters" / "shots01_intro.py").is_file()
+    assert (dest / "chapters" / "drivers.py").is_file()
+    assert not (dest / "chapters" / "anim01_intro.py").exists()
+    assert (dest / "episode_config.py").is_file()
+    assert (dest / "episode_facts.py").is_file()
+    assert (dest / "clips" / ".gitkeep").is_file()
+
+    chapters = build_video.discover_episode_chapters(dest, repo_root=tmp_path)
+    assert len(chapters) == 1 and chapters[0][2] == "Chapter01"
+

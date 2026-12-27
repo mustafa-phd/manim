@@ -3901,7 +3901,7 @@ def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
 
 def download_verified_image(url, dest_path, allowed_domains, timeout=12,
                             screen=True, return_verdict=False,
-                            min_width=400, min_height=250, min_aspect=MIN_REMOTE_ASPECT,
+                            min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT, min_aspect=MIN_REMOTE_ASPECT,
                             resolve_dns=True, max_bytes=MAX_IMAGE_BYTES,
                             crop_box=None, out_context=None, short_circuit_ocr=True):
     """Download an image strictly from an allowlisted HTTPS domain (with single-resolution
@@ -4863,6 +4863,7 @@ def ensure_asset(
     norm_rel, dest = validate_asset_rel_path(rel_path)
     query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
     stem = Path(norm_rel).stem
+    fallback_errors: list[dict[str, str]] = []
 
     if prefer_indigo and not is_transparent:
         indigo_meta = resolve_aesthetic_background(
@@ -4897,40 +4898,52 @@ def ensure_asset(
             screening_passed = verdict["passed"]
             screening_score = verdict["score"]
             screening_flags = verdict["flags"]
-        return {
-            "path": norm_rel,
-            "query": query,
-            "context_ar": ar_desc,
-            "source_type": "cached",
-            "source_category": src_cat,
-            "source_domain": "local-cache",
-            "source_url": "",
-            "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
-            "scrim_color": REAL_PHOTO_SCRIM_HEX,
-            "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
-            "aesthetic_tier": tier,
-            "aesthetic_harmonious": True,
-            "is_error": False,
-            "license": "Existing verified asset",
-            "attribution": "Cached in assets/real/",
-            "width": w,
-            "height": h,
-            "plate_width": w if is_transparent else DEFAULT_W,
-            "plate_height": h if is_transparent else DEFAULT_H,
-            "resolution": f"{w}x{h}",
-            "is_4k": _is_native_4k(w, h),
-            "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
-            "ai_fallback": is_ai_fb,
-            "screening_passed": screening_passed,
-            "screening_score": screening_score,
-            "screening_flags": screening_flags,
-            "content_sha256": content_sha256,
-            "file_size": file_size,
-            "screening_schema_version": SCREENING_SCHEMA_VERSION,
-            "fallback_used": False,
-            "fallback_reason": "",
-            "fallback_errors": [],
-        }
+        if not is_transparent and (w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT):
+            logger.warning(
+                "Cached asset %s is undersized (%dx%d < %dx%d); rejecting and re-resolving.",
+                norm_rel, w, h, MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT,
+            )
+            fallback_errors.append({
+                "stage": "cached_resolution_floor",
+                "url": "",
+                "error_type": "ResolutionTooSmall",
+                "reason": f"cached {w}x{h} below {MIN_REMOTE_WIDTH}x{MIN_REMOTE_HEIGHT} floor",
+            })
+        else:
+            return {
+                "path": norm_rel,
+                "query": query,
+                "context_ar": ar_desc,
+                "source_type": "cached",
+                "source_category": src_cat,
+                "source_domain": "local-cache",
+                "source_url": "",
+                "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
+                "scrim_color": REAL_PHOTO_SCRIM_HEX,
+                "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
+                "aesthetic_tier": tier,
+                "aesthetic_harmonious": True,
+                "is_error": False,
+                "license": "Existing verified asset",
+                "attribution": "Cached in assets/real/",
+                "width": w,
+                "height": h,
+                "plate_width": w if is_transparent else DEFAULT_W,
+                "plate_height": h if is_transparent else DEFAULT_H,
+                "resolution": f"{w}x{h}",
+                "is_4k": _is_native_4k(w, h),
+                "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
+                "ai_fallback": is_ai_fb,
+                "screening_passed": screening_passed,
+                "screening_score": screening_score,
+                "screening_flags": screening_flags,
+                "content_sha256": content_sha256,
+                "file_size": file_size,
+                "screening_schema_version": SCREENING_SCHEMA_VERSION,
+                "fallback_used": False,
+                "fallback_reason": "",
+                "fallback_errors": [],
+            }
 
     # Reuse already-fetched sibling with the same logical stem (e.g. ch08_10/gavel.jpg & ch11_14/gavel.jpg)
     if cache and stem in cache and Path(cache[stem]["file"]).exists():
@@ -4950,7 +4963,6 @@ def ensure_asset(
         return meta
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
-    fallback_errors = []
     if fetch_remote and not is_transparent:
         curated = CURATED_REMOTE_ASSETS.get(norm_rel)
         if curated is not None:
@@ -5163,8 +5175,8 @@ def ensure_asset(
         used_urls=used_urls,
         strict=strict,
         check_aesthetic_harmony=check_aesthetic_harmony,
-        min_width=400,
-        min_height=250,
+        min_width=MIN_REMOTE_WIDTH,
+        min_height=MIN_REMOTE_HEIGHT,
         include_unaccepted=True,
         remote_source_type="remote",
         procedural_source_type="procedural-cinematic",

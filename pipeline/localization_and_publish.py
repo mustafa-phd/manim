@@ -3,11 +3,11 @@
 
 CLI capabilities:
 1. `--export-en-captions`:
-   - Generates and validates English subtitle tracks (`dist/captions.en.srt` and
-     `dist/captions.en.vtt` with `WEBVTT`, `Kind: captions`, `Language: en` headers)
-     strictly synced 1:1 to `dist/captions.ar.srt` cue indices and timing boundaries.
-   - Generates `dist/localization_manifest.json` with localized English title, SEO
-     description, 14 chapter timestamps aligned with `dist/metadata_seo.md`, caption
+   - Generates and validates English subtitle tracks (`videos/<episode>/captions/captions.en.srt` and
+     `videos/<episode>/captions/captions.en.vtt` with `WEBVTT`, `Kind: captions`, `Language: en` headers)
+     strictly synced 1:1 to `videos/<episode>/captions/captions.ar.srt` cue indices and timing boundaries.
+   - Generates `videos/<episode>/localization_manifest.json` with localized English title, SEO
+     description, chapter timestamps aligned with `videos/<episode>/metadata_seo.md`, caption
      sync verification, standalone MLA audio spec, and WCAG -20 dB 48 kHz dubbing M&E stem spec.
 2. `--verify-master` / `--verify-vp9 <video_path>`:
    - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.264
@@ -15,8 +15,8 @@ CLI capabilities:
      Facebook 1080p60 H.264 (`1920x1080`, `>= 59.94 fps`, `bt709`), or legacy 4K60 VP9
      with explicit `timeout=` on all `subprocess.run` calls and structured JSON output.
 3. `--validate-kit` / `--validate-mla`:
-   - Validates `dist/analytics_cadence.json`, `dist/engagement_kit.md`, and
-     `dist/localization_manifest.json` for schema integrity, 8K60 & Facebook 1080p60
+   - Validates `videos/<episode>/analytics_cadence.json`, `videos/<episode>/engagement_kit.md`, and
+     `videos/<episode>/localization_manifest.json` for schema integrity, 8K60 & Facebook 1080p60
      export/TTS mastering wiring, MLA & WCAG -20 dB dubbing packaging, Facebook-to-YouTube
      cross-platform funnel compliance, zero banned disclaimers, and zero legacy references.
 """
@@ -1214,7 +1214,7 @@ def compile_ar_captions_from_script(
 
 
 def parse_primary_title_from_metadata_seo(metadata_path: Path) -> str:
-    """Extract the canonical primary Arabic YouTube title from Section 1 of `dist/metadata_seo.md`."""
+    """Extract the canonical primary Arabic YouTube title from Section 1 of `videos/<episode>/metadata_seo.md`."""
     text = metadata_path.read_text(encoding="utf-8")
     m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
     if m_sec1:
@@ -1228,7 +1228,7 @@ def parse_chapters_from_metadata_seo(
     metadata_path: Path,
     chapter_titles_en: Sequence[str] | None = None,
 ) -> list[dict[str, object]]:
-    """Extract monotonic chapter timestamps (`MM:SS` or `HH:MM:SS`) from `dist/metadata_seo.md` and pair with EN titles."""
+    """Extract monotonic chapter timestamps (`MM:SS` or `HH:MM:SS`) from `videos/<episode>/metadata_seo.md` and pair with EN titles."""
     en_titles = tuple(chapter_titles_en) if chapter_titles_en is not None else CHAPTER_TITLES_EN
     text = metadata_path.read_text(encoding="utf-8")
     parsed = parse_chapters_from_markdown(text)
@@ -2109,7 +2109,7 @@ def validate_kit(
     cadence_path: Path = DEFAULT_CADENCE_JSON,
     engagement_path: Path = DEFAULT_ENGAGEMENT_MD,
 ) -> dict[str, object]:
-    """Validate `dist/analytics_cadence.json` and `dist/engagement_kit.md`, including
+    """Validate `videos/<episode>/analytics_cadence.json` and `videos/<episode>/engagement_kit.md`, including
     8K60 publish-gate alignment and the Facebook-to-YouTube cross-platform funnel."""
     errors: list[str] = []
     cadence: dict[str, object] = {}

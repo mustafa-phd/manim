@@ -236,12 +236,10 @@ def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
 
 
 EXPORT_PROFILES_QC = {
-    "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
-    "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
-    "vertical-1080p30": {"name": "vertical-1080p30", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
-    "vertical_1080p30": {"name": "vertical-1080p30", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
-    "vertical-9x16-30fps": {"name": "vertical-1080p30", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
-    "vertical-9x16": {"name": "vertical-1080p30", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
+    "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 80.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
+    "youtube": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 80.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
+    "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 10.0, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
+    "facebook": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 10.0, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
 }
 
 
@@ -257,60 +255,11 @@ def evaluate_export_encoding(
     standard="youtube",
     check_bitrate=True,
 ):
-    """Evaluate export encoding, GOP, container, A/V parity, and loudness invariants.
+    """Evaluate export encoding, GOP, container, A/V parity, bitrate floor/ceiling, and loudness invariants.
 
-    Delegates to ``pipeline.qc_local.evaluate_export_media`` when running inside the main repo,
-    and falls back to an identical standalone implementation when executed in an isolated template project.
+    Standalone, zero-circular-import implementation shared by `pipeline/qc_core.py` and template QC.
     Returns ``(issues, report_dict)`` where ``issues`` is a list of ``("FAIL", msg)`` tuples.
     """
-    lufs_t, tp_t, tol = STANDARDS[standard]
-    streams = []
-    if v:
-        v_copy = dict(v)
-        v_copy.setdefault("codec_type", "video")
-        streams.append(v_copy)
-    if au:
-        a_copy = dict(au)
-        a_copy.setdefault("codec_type", "audio")
-        streams.append(a_copy)
-    payload = {"format": dict(fmt or {}), "streams": streams}
-
-    try:
-        from pipeline import qc_local
-        if qc_local is not None:
-
-            res = qc_local.evaluate_export_media(
-                payload,
-                keyframe_info=keyframe_info,
-                container_info=mp4_info,
-                loudness_info=loudness_info,
-                profile=profile,
-                check_bitrate=check_bitrate,
-                loudness_target_lufs=lufs_t,
-                loudness_tolerance_lu=tol,
-                true_peak_max_dbtp=tp_t,
-            )
-            violations = list(res.get("violations") or [])
-            if au:
-                a_profile = str(au.get("profile") or "").strip()
-                if a_profile and a_profile.upper() != "LC" and not any("AAC-LC" in msg for msg in violations):
-                    violations.append(
-                        f"audio_stream: profile={a_profile!r} != 'LC' (AAC-LC required)"
-                    )
-                    res = dict(res)
-                    res["violations"] = violations
-                    res["ok"] = False
-                    if isinstance(res.get("checks"), dict) and "audio_stream" in res["checks"]:
-                        checks = dict(res["checks"])
-                        a_chk = dict(checks["audio_stream"])
-                        a_chk["ok"] = False
-                        checks["audio_stream"] = a_chk
-                        res["checks"] = checks
-            return [("FAIL", msg) for msg in violations], res
-    except Exception:
-        pass
-
-    # Standalone fallback when template/scripts/qc.py runs outside the monorepo
     violations = []
     if str(v.get("codec_name") or "").lower() != "h264":
         violations.append(f"video_codec: codec_name={v.get('codec_name')!r} (expected 'h264')")
@@ -326,6 +275,8 @@ def evaluate_export_encoding(
         )
     fps = float(Fraction(v["r_frame_rate"])) if v and v.get("r_frame_rate") else 0.0
     spec = EXPORT_PROFILES_QC.get(str(profile).strip().lower()) if profile else None
+    if profile and spec is None:
+        violations.append(f"export_profile: unsupported profile {profile!r}")
     if spec is not None:
         v_w = int(v["width"]) if v.get("width") not in (None, "", "N/A") else None
         v_h = int(v["height"]) if v.get("height") not in (None, "", "N/A") else None
@@ -342,13 +293,19 @@ def evaluate_export_encoding(
             violations.append(f"video_level: level={v_level!r} != expected {spec['level']} for profile {spec['name']!r}")
         if check_bitrate:
             raw_br = v.get("bit_rate") or (fmt or {}).get("bit_rate")
+            min_mbps = float(spec["min_bitrate_mbps"])
+            max_mbps = float(spec["max_bitrate_mbps"])
             if raw_br in (None, "", "N/A"):
-                violations.append(f"video_bitrate_bounds: missing video bit_rate for profile {spec['name']!r}")
+                violations.append(
+                    f"video_bitrate_bounds: missing video bit_rate for profile {spec['name']!r} "
+                    f"(expected [{min_mbps:g}, {max_mbps:g}] Mbps)"
+                )
             else:
                 br_mbps = float(raw_br) / 1_000_000.0
-                if not (0.0 < br_mbps <= spec["max_bitrate_mbps"]):
+                if not (min_mbps <= br_mbps <= max_mbps):
                     violations.append(
-                        f"video_bitrate_bounds: {br_mbps:.2f} Mbps outside Constrained VBR ceiling (0, {spec['max_bitrate_mbps']:g}] Mbps"
+                        f"video_bitrate_bounds: {br_mbps:.2f} Mbps outside [{min_mbps:g}, {max_mbps:g}] Mbps "
+                        f"for profile {spec['name']!r}"
                     )
     if keyframe_info is not None and fps > 0:
         max_gop = int(keyframe_info.get("max_gop_frames") or 0)
@@ -1312,7 +1269,7 @@ def main():
         "--profile",
         "--export-profile",
         dest="export_profile",
-        choices=("youtube-8k60", "facebook-1080p60", "vertical-9x16-30fps", "vertical-9x16", "vertical-1080p30"),
+        choices=("youtube-8k60", "youtube", "facebook-1080p60", "facebook"),
         default=None,
         help="Optional export profile for strict H.264 level & VBR bitrate bounds verification.",
     )

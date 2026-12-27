@@ -155,11 +155,12 @@ VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO = 0.25
 
 # Deterministic 100/100 Quality Gate weights (sum == 100)
 QUALITY_WEIGHTS = {
-    "wcag_contrast": 25,
-    "retention_pacing": 20,
+    "wcag_contrast": 20,
+    "retention_pacing": 15,
     "root_pytest": 25,
     "template_pytest": 15,
-    "core_and_smoke": 15,
+    "core_and_smoke": 10,
+    "clips_and_covers": 15,
 }
 MAX_STATIC_HOLD_SECONDS = 4.0
 STRICT_HOLD_SHOT_FILES = ("shots11_data.py", "shots14_tests.py")
@@ -259,7 +260,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--export-profile",
         default=None,
-        help="Optional export profile for --inspect-export (youtube-8k60, facebook-1080p60, vertical-1080p30, vertical-9x16-30fps).",
+        help="Optional 16:9 export profile for --inspect-export (youtube-8k60 / youtube or facebook-1080p60 / facebook).",
     )
     parser.add_argument(
         "--require-stems",
@@ -303,7 +304,7 @@ EXPORT_QC_PROFILES = {
         "height": 4320,
         "fps": 60,
         "level": 62,
-        "min_bitrate_mbps": 0.0,
+        "min_bitrate_mbps": 80.0,
         "target_bitrate_mbps": 80.0,
         "max_bitrate_mbps": 132.0,
         "audio_sample_rate": 48000,
@@ -317,23 +318,9 @@ EXPORT_QC_PROFILES = {
         "height": 1080,
         "fps": 60,
         "level": 42,
-        "min_bitrate_mbps": 0.0,
+        "min_bitrate_mbps": 10.0,
         "target_bitrate_mbps": 10.0,
         "max_bitrate_mbps": 13.2,
-        "audio_sample_rate": 48000,
-        "loudness_lufs": -14.0,
-        "loudness_tolerance_lu": 1.0,
-        "true_peak_max_dbtp": -1.0,
-    },
-    "vertical-9x16-30fps": {
-        "name": "vertical-9x16-30fps",
-        "width": 1080,
-        "height": 1920,
-        "fps": 30,
-        "level": 41,
-        "min_bitrate_mbps": 0.0,
-        "target_bitrate_mbps": 6.0,
-        "max_bitrate_mbps": 8.8,
         "audio_sample_rate": 48000,
         "loudness_lufs": -14.0,
         "loudness_tolerance_lu": 1.0,
@@ -343,13 +330,13 @@ EXPORT_QC_PROFILES = {
 
 EXPORT_QC_PROFILE_ALIASES = {
     "youtube-8k60": "youtube-8k60",
+    "youtube": "youtube-8k60",
+    "youtube-8k": "youtube-8k60",
+    "8k": "youtube-8k60",
     "facebook-1080p60": "facebook-1080p60",
-    "vertical-9x16-30fps": "vertical-9x16-30fps",
-    "vertical-9x16": "vertical-9x16-30fps",
-    "vertical-1080p30": "vertical-9x16-30fps",
-    "vertical_1080p30": "vertical-9x16-30fps",
-    "1080x1920-30fps": "vertical-9x16-30fps",
-    "shorts-1080p30": "vertical-9x16-30fps",
+    "facebook": "facebook-1080p60",
+    "facebook-1080p": "facebook-1080p60",
+    "fb": "facebook-1080p60",
 }
 
 
@@ -921,35 +908,36 @@ def evaluate_export_media(
             expected=f"<= {max_av_drift_s}s",
         )
 
-    # 12. Constrained VBR bitrate ceiling (no brittle CBR minimum floor; clean Manim vector frames compress freely)
+    # 12. Strict Constrained VBR bitrate floor and ceiling enforcement
     raw_v_br = _safe_float(v.get("bit_rate"))
     if raw_v_br is None:
         raw_v_br = _safe_float(fmt.get("bit_rate"))
     v_br_mbps = round(raw_v_br / 1_000_000.0, 3) if raw_v_br is not None else None
     if check_bitrate and active_spec is not None:
+        min_mbps = float(active_spec["min_bitrate_mbps"])
         max_mbps = float(active_spec["max_bitrate_mbps"])
         if v_br_mbps is None:
             record(
                 "video_bitrate_bounds",
                 False,
                 f"video_bitrate_bounds: missing video bit_rate for profile {active_spec['name']!r} "
-                f"(expected Constrained VBR <= {max_mbps:g} Mbps)",
+                f"(expected [{min_mbps:g}, {max_mbps:g}] Mbps)",
                 actual=None,
-                expected=f"(0, {max_mbps:g}] Mbps",
+                expected=f"[{min_mbps:g}, {max_mbps:g}] Mbps",
             )
         else:
-            ok_br = 0.0 < v_br_mbps <= max_mbps
+            ok_br = min_mbps <= v_br_mbps <= max_mbps
             record(
                 "video_bitrate_bounds",
                 ok_br,
                 (
-                    f"video_bitrate_bounds: video bitrate {v_br_mbps:.2f} Mbps outside Constrained VBR ceiling "
-                    f"(0, {max_mbps:g}] Mbps for profile {active_spec['name']!r}"
+                    f"video_bitrate_bounds: video bitrate {v_br_mbps:.2f} Mbps outside [{min_mbps:g}, {max_mbps:g}] Mbps "
+                    f"for profile {active_spec['name']!r}"
                     if not ok_br
-                    else f"{v_br_mbps:.2f} Mbps within Constrained VBR ceiling <= {max_mbps:g} Mbps ({active_spec['name']})"
+                    else f"{v_br_mbps:.2f} Mbps within [{min_mbps:g}, {max_mbps:g}] Mbps ({active_spec['name']})"
                 ),
                 actual=v_br_mbps,
-                expected=f"(0, {max_mbps:g}] Mbps",
+                expected=f"[{min_mbps:g}, {max_mbps:g}] Mbps",
             )
 
     # 13. WCAG 2.2 SC 2.3.1 Photosensitive Flash Screening (wired automatically on video audits)
@@ -1889,7 +1877,7 @@ def _is_portable_repo_posix_path(path_str):
 
 def _extract_primary_title_and_opening(meta_text):
     """Extract primary YouTube title (from ## 1.), opening description lines (from ## 3.),
-    and chapter `(ts_str, seconds, label)` entries from `dist/metadata_seo.md`."""
+    and chapter `(ts_str, seconds, label)` entries from `videos/<episode>/metadata_seo.md`."""
     title = ""
     m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     if m_sec1:
@@ -1920,7 +1908,7 @@ def _extract_primary_title_and_opening(meta_text):
 
 
 def _extract_tags_from_metadata(meta_text):
-    """Extract YouTube tags text from section 5 of `dist/metadata_seo.md`."""
+    """Extract YouTube tags text from section 5 of `videos/<episode>/metadata_seo.md`."""
     m_sec5 = re.search(r"^##\s*5\..*?(?=^##\s*\d+\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     if not m_sec5:
         return ""
@@ -3163,7 +3151,7 @@ def check_live_delivery_readiness(
     }
     all_violations.extend(kit_violations)
 
-    # --- 5. Existing WAV stems in canonical dist/dubbing_stems/ (plus legacy dist/stems/) ---
+    # --- 5. Existing WAV stems in canonical videos/<episode>/dubbing_stems/ ---
     stem_violations = []
     candidate_stem_dirs = [deliver_dir / "dubbing_stems", deliver_dir / "stems"]
     wav_files = []
@@ -3436,6 +3424,66 @@ def check_template_qc(repo_root=REPO_ROOT):
     }
 
 
+def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
+    """Verify HD clips/ (1280x720) and thumbnails/manifest.json covers for the target episode."""
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    violations: list[str] = []
+
+    clips_audit = audit_clips_directory(
+        episode_dir=ep_dir,
+        repo_root=root,
+        require_exists=True,
+        require_full_coverage=False,
+    )
+    if not clips_audit.get("ok"):
+        violations.extend(clips_audit.get("violations") or ["clips audit failed"])
+
+    thumb_manifest = ep_dir / "thumbnails" / "manifest.json"
+    cover_count = 0
+    if thumb_manifest.is_file():
+        try:
+            tdata = json.loads(thumb_manifest.read_text(encoding="utf-8"))
+        except Exception as exc:
+            violations.append(f"thumbnails/manifest.json invalid JSON: {exc}")
+        else:
+            pcovers = tdata.get("platform_covers") if isinstance(tdata, dict) else None
+            if isinstance(pcovers, dict) and pcovers:
+                for pname, cobj in pcovers.items():
+                    if not isinstance(cobj, dict):
+                        violations.append(f"platform_covers[{pname!r}] is not a dict")
+                        continue
+                    out_rel = str(cobj.get("output_path") or "").strip()
+                    if not out_rel:
+                        violations.append(f"platform_covers[{pname!r}] missing output_path")
+                        continue
+                    cpath = Path(out_rel)
+                    if not cpath.is_absolute():
+                        cpath = root / cpath
+                    if not cpath.is_file():
+                        violations.append(f"platform_covers[{pname!r}] file missing: {out_rel}")
+                    else:
+                        cover_count += 1
+            else:
+                violations.append("thumbnails/manifest.json missing platform_covers")
+    elif (ep_dir / "thumbnails").is_dir():
+        violations.append(f"missing thumbnails/manifest.json in {ep_dir.name}")
+
+    hd_n = int(clips_audit.get("hd_count", 0))
+    tot_n = int(clips_audit.get("png_count", 0))
+    ok = not violations
+    return {
+        "name": "clips_and_covers",
+        "ok": ok,
+        "detail": (
+            f"HD clips verified ({hd_n}/{tot_n} 1280x720) & {cover_count} platform cover(s) verified"
+            if ok
+            else f"{len(violations)} clips/cover violation(s): {'; '.join(violations[:3])}"
+        ),
+        "violations": violations,
+    }
+
+
 def evaluate_quality_gate(
     *,
     env,
@@ -3445,6 +3493,7 @@ def evaluate_quality_gate(
     all_smoke=False,
     base_ref=None,
     flash_videos=(),
+    episode_dir=None,
     repo_root=REPO_ROOT,
     run_fn=_run_subprocess,
 ):
@@ -3461,6 +3510,7 @@ def evaluate_quality_gate(
             flash_videos=flash_videos,
             repo_root=root,
         ),
+        check_clips_and_covers(episode_dir=episode_dir, repo_root=root),
     ]
 
     # Dynamically discover and run ALL root `tests/test_*.py` suites via robust pytest discovery
@@ -3622,13 +3672,14 @@ def main(argv=None):
         all_smoke=args.all_smoke,
         base_ref=args.base_ref,
         flash_videos=args.flash_screen,
+        episode_dir=ep_dir,
         repo_root=REPO_ROOT,
     )
 
     print(format_quality_score_report(report))
 
-    # Run offline live dist/ diagnostic summary (hard-gated via --audit-deliver / --audit-dist)
-    live_audit = check_live_delivery_readiness(root_dir=REPO_ROOT)
+    # Run offline live episode delivery diagnostic summary (hard-gated via --audit-deliver / --audit-dist)
+    live_audit = check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=ep_dir)
     print(format_live_delivery_report(live_audit))
 
     if args.score_json:

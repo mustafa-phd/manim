@@ -5,10 +5,11 @@ PYTHON          ?= python3
 STANDARD        ?= youtube
 CODEC           ?= h264
 MEZZANINE_CODEC ?= ffv1
-EPISODE_DIR          ?= videos/iraq-digital-govt
-OUT                  ?= $(EPISODE_DIR)/ministry_digital_economy_master.mp4
-YOUTUBE_8K60_OUT     ?= $(EPISODE_DIR)/ministry_digital_economy_youtube_8k60.mp4
-FACEBOOK_1080P60_OUT ?= $(EPISODE_DIR)/ministry_digital_economy_facebook_1080p60.mp4
+EPISODE              ?= iraq-digital-govt
+EPISODE_DIR          ?= videos/$(EPISODE)
+OUT                  ?= $(EPISODE_DIR)/$(EPISODE)_master.mp4
+YOUTUBE_8K60_OUT     ?= $(EPISODE_DIR)/$(EPISODE)_youtube_8k60.mp4
+FACEBOOK_1080P60_OUT ?= $(EPISODE_DIR)/$(EPISODE)_facebook_1080p60.mp4
 STEMS_DIR            ?= $(EPISODE_DIR)/dubbing_stems
 CLIPS_DIR            ?= $(EPISODE_DIR)/clips
 PKG_OUT     ?= $(EPISODE_DIR)/release_package
@@ -31,7 +32,7 @@ help:
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
 	@echo "  captions          Generate Arabic SRT + WebVTT captions (<=42 CPL, <=20 CPS) into videos/<episode>/captions/"
-	@echo "  validate-captions Validate Arabic & English videos/iraq-digital-govt/captions/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
+	@echo "  validate-captions Validate Arabic & English \$$(EPISODE_DIR)/captions/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Render Variant B YouTube 4K + Facebook 1080p covers natively into videos/<episode>/thumbnails/"
@@ -90,10 +91,10 @@ captions:
 	$(PYTHON) pipeline/build_video.py --captions $(if $(EPISODE),--episode $(EPISODE),)
 
 validate-captions:
-	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions/captions.ar.srt --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions/captions.ar.vtt --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
-	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.srt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.ar.vtt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate $(EPISODE_DIR)/captions/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
 
 sfx:
 	$(PYTHON) pipeline/build_video.py --sfx-timeline $(if $(EPISODE),--episode $(EPISODE),)
@@ -102,7 +103,7 @@ align:
 	$(PYTHON) pipeline/build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),) $(if $(EPISODE),--episode $(EPISODE),)
 
 thumbnails:
-	$(PYTHON) pipeline/thumbnail_gen.py
+	$(PYTHON) pipeline/thumbnail_gen.py $(if $(EPISODE),--episode $(EPISODE),)
 
 smoke:
 	$(PYTHON) pipeline/build_video.py --smoke $(if $(EPISODE),--episode $(EPISODE),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
@@ -157,10 +158,10 @@ youtube-8k60:
 		elif [ -f "$$MEZZ_BASE.mov" ]; then \
 			SRC_ARGS="--video $$MEZZ_BASE.mov"; \
 		else \
-			SRC_ARGS="--master --mezzanine-codec $(MEZZANINE_CODEC)"; \
+			SRC_ARGS="--8k --mezzanine-codec $(MEZZANINE_CODEC)"; \
 		fi; \
 	else \
-		SRC_ARGS="--master --mezzanine-codec $(MEZZANINE_CODEC)"; \
+		SRC_ARGS="--8k --mezzanine-codec $(MEZZANINE_CODEC)"; \
 	fi; \
 	$(PYTHON) pipeline/build_video.py --profile youtube-8k60 \
 		$$SRC_ARGS \
@@ -212,16 +213,19 @@ facebook-1080p60:
 
 finalize:
 	$(PYTHON) pipeline/build_video.py --finalize \
+		$(if $(EPISODE),--episode $(EPISODE),) \
 		--video $(VIDEO) \
 		--voice $(VOICE) \
 		--out $(OUT) \
 		--standard $(STANDARD) \
 		--codec $(CODEC) \
+		$(if $(PROFILE),--profile $(PROFILE),) \
 		$(if $(TIMELINE),--timeline $(TIMELINE),) \
 		$(if $(MUSIC),--music $(MUSIC),)
 
 dubbing-stems:
 	$(PYTHON) pipeline/build_video.py --dubbing-stems \
+		$(if $(EPISODE),--episode $(EPISODE),) \
 		--voice $(VOICE) \
 		--out $(STEMS_DIR) \
 		--standard $(STANDARD) \
@@ -233,6 +237,7 @@ stems: dubbing-stems
 
 package:
 	$(PYTHON) pipeline/build_video.py --package \
+		$(if $(EPISODE),--episode $(EPISODE),) \
 		--out $(PACKAGE_OUT) \
 		$(if $(VIDEO),--video $(VIDEO),) \
 		$(if $(QC_JSON),--qc-json $(QC_JSON),)
@@ -250,7 +255,7 @@ compile:
 	$(PYTHON) -m compileall -q pipeline/ components/ tests/ template/ videos/ plan/
 
 qc:
-	$(PYTHON) pipeline/qc_local.py $(if $(SHOTS),--shots $(SHOTS),)
+	$(PYTHON) pipeline/qc_local.py $(if $(EPISODE),--episode $(EPISODE),) $(if $(SHOTS),--shots $(SHOTS),)
 
 clean:
 	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ videos/*/chapters/__pycache__/

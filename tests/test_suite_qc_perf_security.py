@@ -182,3 +182,58 @@ def test_workflows_and_headless_pytest_collection():
     )
     res = subprocess.run([sys.executable, "-c", code], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
     assert res.returncode == 0, res.stderr
+
+
+def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate():
+    import ast
+    from pipeline import qc_core
+
+    # 1. Zero circular import from qc_core -> qc_local
+    qc_core_src = (REPO_ROOT / "pipeline" / "qc_core.py").read_text(encoding="utf-8")
+    tree = ast.parse(qc_core_src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and any(alias.name == "qc_local" for alias in node.names):
+            raise AssertionError("pipeline/qc_core.py must not import qc_local")
+
+    # 2. Strict non-zero bitrate floors (80 Mbps YouTube 8K60, 10 Mbps Facebook 1080p60)
+    assert qc_local.EXPORT_QC_PROFILES["youtube-8k60"]["min_bitrate_mbps"] == 80.0
+    assert qc_local.EXPORT_QC_PROFILES["facebook-1080p60"]["min_bitrate_mbps"] == 10.0
+    assert qc_core.EXPORT_PROFILES_QC["youtube-8k60"]["min_bitrate_mbps"] == 80.0
+    assert qc_core.EXPORT_PROFILES_QC["facebook-1080p60"]["min_bitrate_mbps"] == 10.0
+
+    def _probe(w, h, level, bitrate_bps):
+        return {
+            "format": {"duration": "10.0", "bit_rate": str(bitrate_bps)},
+            "streams": [
+                {
+                    "codec_type": "video", "codec_name": "h264", "profile": "High",
+                    "width": w, "height": h, "r_frame_rate": "60/1", "level": level,
+                    "field_order": "progressive", "pix_fmt": "yuv420p",
+                    "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
+                    "duration": "10.0", "bit_rate": str(bitrate_bps),
+                },
+                {
+                    "codec_type": "audio", "codec_name": "aac", "profile": "LC",
+                    "sample_rate": "48000", "duration": "10.0",
+                },
+            ],
+        }
+
+    # Under-floor bitrates fail both qc_local and qc_core
+    low_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 25_000_000), profile="youtube-8k60")
+    assert low_yt["ok"] is False and any("video_bitrate_bounds" in v for v in low_yt["violations"])
+    low_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 4_000_000), profile="facebook-1080p60")
+    assert low_fb["ok"] is False and any("video_bitrate_bounds" in v for v in low_fb["violations"])
+
+    # In-range bitrates pass
+    ok_yt = qc_local.evaluate_export_media(_probe(7680, 4320, 62, 90_000_000), profile="youtube")
+    assert ok_yt["ok"] is True, ok_yt["violations"]
+    ok_fb = qc_local.evaluate_export_media(_probe(1920, 1080, 42, 11_000_000), profile="facebook")
+    assert ok_fb["ok"] is True, ok_fb["violations"]
+
+    # 3. QUALITY_WEIGHTS includes clips_and_covers and sums to 100
+    assert sum(qc_local.QUALITY_WEIGHTS.values()) == 100
+    assert "clips_and_covers" in qc_local.QUALITY_WEIGHTS
+    cc = qc_local.check_clips_and_covers(repo_root=REPO_ROOT)
+    assert cc["ok"] is True, cc["detail"]
+
