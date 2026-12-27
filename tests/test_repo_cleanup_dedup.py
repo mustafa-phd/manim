@@ -3,12 +3,12 @@
 Verifies:
 1. Duplicate `preview_shots/` is removed and `videos/iraq-digital-govt/images/`
    holds the canonical shot preview PNGs; `README.md` has no stale `preview_shots/` links.
-2. `icons/` remains completely intact (all 36,053+ bundled icon files preserved) and
+2. `assets/icons/` remains completely intact (all 36,053+ bundled icon files preserved) and
    100% of icons referenced by `components/badges.py` (`FA_MAP`, `BRAND_MAP`),
    `pipeline/thumbnail_gen.py`, and icon loader examples resolve.
-3. `brand/` contains the 5 contracted channel assets intact.
-4. Repository root has zero leftover `video/`, `chapters/`, `shorts/` directories,
-   zero stray `.png` portraits, and zero `IMAGE-SOURCES.md`.
+3. `assets/brand/` contains the 5 contracted channel assets intact.
+4. Repository root has zero leftover `video/`, `chapters/`, `shorts/`, `icons/`, `brand/`
+   directories, zero stray `.png` portraits, and zero `IMAGE-SOURCES.md`.
 """
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from pathlib import Path
 from components import badges, icons
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ICONS_ROOT = REPO_ROOT / "icons"
-BRAND_ROOT = REPO_ROOT / "brand"
+ICONS_ROOT = REPO_ROOT / "assets" / "icons"
+BRAND_ROOT = REPO_ROOT / "assets" / "brand"
 IMAGES_ROOT = REPO_ROOT / "videos" / "iraq-digital-govt" / "images"
 
 CANONICAL_SHOT_PNGS = (
@@ -52,10 +52,10 @@ def test_preview_shots_removed_and_canonical_images_present():
 
 
 def test_icons_intact_and_all_referenced_icons_resolve():
-    # 0. Verify full bundled icons/ library is intact (never pruned without owner approval)
+    # 0. Verify full bundled assets/icons/ library is intact (never pruned without owner approval)
     all_icon_files = [p for p in ICONS_ROOT.rglob("*") if p.is_file()]
     assert len(all_icon_files) >= 36053, (
-        f"Expected full intact icons/ library (>= 36,053 files), found {len(all_icon_files)}"
+        f"Expected full intact assets/icons/ library (>= 36,053 files), found {len(all_icon_files)}"
     )
 
     # 1. Every entry in components/badges.py FA_MAP and BRAND_MAP
@@ -67,12 +67,12 @@ def test_icons_intact_and_all_referenced_icons_resolve():
         p = icons.resolve_icon_path(f"fa_pro/brands/{brand_name}")
         assert p.is_file(), f"Missing BRAND_MAP icon for {brand_key!r} -> {brand_name!r}"
 
-    # 2. Every explicit icons/...svg reference in pipeline/thumbnail_gen.py
+    # 2. Every explicit assets/icons/...svg reference in pipeline/thumbnail_gen.py
     thumb_src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")
-    explicit_paths = sorted(set(re.findall(r"icons/([a-zA-Z0-9_./-]+\.svg)", thumb_src)))
+    explicit_paths = sorted(set(re.findall(r"assets/icons/([a-zA-Z0-9_./-]+\.svg)", thumb_src)))
     assert explicit_paths, "Expected explicit icon references in pipeline/thumbnail_gen.py"
     for rel in explicit_paths:
-        assert (ICONS_ROOT / rel).is_file(), f"Missing explicit thumbnail icon: icons/{rel}"
+        assert (ICONS_ROOT / rel).is_file(), f"Missing explicit thumbnail icon: assets/icons/{rel}"
 
     # 3. Material & docstring examples
     assert icons.resolve_icon_path("verified", pack="material", style="rounded").is_file()
@@ -82,10 +82,10 @@ def test_icons_intact_and_all_referenced_icons_resolve():
 def test_brand_assets_and_root_directory_clean():
     brand_files = {p.name for p in BRAND_ROOT.iterdir() if p.is_file()}
     assert brand_files == EXPECTED_BRAND_FILES, (
-        f"Unexpected brand/ contents: {sorted(brand_files)}"
+        f"Unexpected assets/brand/ contents: {sorted(brand_files)}"
     )
 
-    for forbidden_dir in ("video", "chapters", "shorts"):
+    for forbidden_dir in ("video", "chapters", "shorts", "icons", "brand"):
         assert not (REPO_ROOT / forbidden_dir).exists(), (
             f"Leftover root directory must not exist: {forbidden_dir}/"
         )

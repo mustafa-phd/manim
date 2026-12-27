@@ -92,8 +92,8 @@ def _ignore_copy(_src_dir: str, names: list[str]) -> set[str]:
 
 
 def _copy_channel_brand_assets(dest: Path, repo_root: Path) -> list[str]:
-    """Copy channel logos (brand/logo_nobg.png and brand/*.svg) from repo_root/brand/ when present."""
-    src_brand = repo_root / "brand"
+    """Copy channel logos (assets/brand/logo_nobg.png and assets/brand/*.svg) from repo_root/assets/brand/ when present."""
+    src_brand = repo_root / "assets" / "brand"
     if not src_brand.is_dir():
         return []
     dst_brand = dest / "brand"

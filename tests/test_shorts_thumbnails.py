@@ -303,7 +303,7 @@ def test_thumbnail_generator_rejects_channel_logo(tmp_path):
         ThumbnailSpec(
             output_path=tmp_path / "bad2.png",
             manifest_path=None,
-            icon_path="brand/logo_nobg.svg",
+            icon_path="assets/brand/logo_nobg.svg",
         ).validate()
 
 

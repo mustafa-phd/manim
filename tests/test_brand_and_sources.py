@@ -1,6 +1,6 @@
 """Comprehensive pytest suite for Parallel Task B (Wave 2):
 
-1. WCAG 2.2 Level A accessibility across all 4 `brand/*.svg` files:
+1. WCAG 2.2 Level A accessibility across all 4 `assets/brand/*.svg` files:
    - Valid XML, `role="img"`, `xml:lang="ar"`, `lang="ar"`.
    - Valid `aria-labelledby` referencing non-empty Arabic `<title>` and `<desc>` elements.
    - `aria-hidden="true"` on decorative duplicate drop-shadow `<text>` elements.
@@ -31,7 +31,7 @@ from urllib.parse import urlparse
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-BRAND_DIR = REPO_ROOT / "brand"
+BRAND_DIR = REPO_ROOT / "assets" / "brand"
 PLAN_DIR = REPO_ROOT / "plan"
 DELIVER_DIR = REPO_ROOT / "deliver"
 VIDEO_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
@@ -73,7 +73,7 @@ def _strip_ns(tag: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. WCAG 2.2 Level A Accessibility on All 4 brand/*.svg Files
+# 1. WCAG 2.2 Level A Accessibility on All 4 assets/brand/*.svg Files
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("svg_path", SVG_FILES, ids=lambda p: p.name)

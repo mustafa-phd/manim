@@ -257,7 +257,7 @@ def test_no_forbidden_fonts_or_pango_overrides_in_code_and_svgs():
                         )
 
     # 2. Brand SVGs: font-family must strictly be Noto Kufi Arabic with no fallback list
-    for svg_path in sorted((REPO_ROOT / "brand").glob("*.svg")):
+    for svg_path in sorted((REPO_ROOT / "assets" / "brand").glob("*.svg")):
         rel = svg_path.relative_to(REPO_ROOT)
         content = svg_path.read_text(encoding="utf-8")
         for m in re.finditer(r'font-family\s*=\s*"([^"]+)"', content):

@@ -1,6 +1,6 @@
 """Brand logo, safe-bounds clamping, RTL layout helpers, and shot transitions.
 
-Owns the persistent top-left logo rasterizer (`brand/logo_nobg.svg`),
+Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 SMPTE title-safe bounds clamping.
 """
@@ -20,8 +20,8 @@ from components.cues import _load_cue_times as _canonical_load_cue_times
 from components.tokens import C, EASE, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-LOGO_SVG = REPO_ROOT / "brand" / "logo_nobg.svg"
-LOGO_BUNDLED_PNG = REPO_ROOT / "brand" / "logo_nobg.png"
+LOGO_SVG = REPO_ROOT / "assets" / "brand" / "logo_nobg.svg"
+LOGO_BUNDLED_PNG = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
 LOGO_CACHE_DIR = REPO_ROOT / "assets" / "real" / "graded"
 LOGO = LOGO_CACHE_DIR / "logo_nobg_trimmed.png"
 
@@ -366,11 +366,11 @@ def _load_flat_logo_svg(svg_path=None):
 
 
 def _rasterize_logo_png():
-    """Return a crisp 4K-ready trimmed transparent PNG for brand/logo_nobg.svg.
+    """Return a crisp 4K-ready trimmed transparent PNG for assets/brand/logo_nobg.svg.
 
-    Uses the bundled brand/logo_nobg.png when fresh so minimal environments without
+    Uses the bundled assets/brand/logo_nobg.png when fresh so minimal environments without
     cairosvg/rsvg-convert always render the full-color transparent brand logo, and
-    re-rasterizes via available sandbox renderers if brand/logo_nobg.svg is updated.
+    re-rasterizes via available sandbox renderers if assets/brand/logo_nobg.svg is updated.
     """
     svg_exists = LOGO_SVG.exists()
     bundled_ok = LOGO_BUNDLED_PNG.exists() and LOGO_BUNDLED_PNG.stat().st_size > 0
@@ -395,7 +395,7 @@ def _rasterize_logo_png():
 
 
 def header(chip_text=None):
-    """Persistent top-left channel logo (width 1.32, z_index 1000) from brand/logo_nobg.svg.
+    """Persistent top-left channel logo (width 1.32, z_index 1000) from assets/brand/logo_nobg.svg.
     Never placed on thumbnails; chip_text accepted and ignored for compatibility."""
     png_path = _rasterize_logo_png()
     if png_path is not None and png_path.exists():

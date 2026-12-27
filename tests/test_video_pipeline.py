@@ -142,13 +142,13 @@ def test_bidi_immune_pct_num_and_shared_components():
 
 
 # ---------------------------------------------------------------------------
-# 3. Brand Logo (brand/logo_nobg.svg) Loading & Placement
+# 3. Brand Logo (assets/brand/logo_nobg.svg) Loading & Placement
 # ---------------------------------------------------------------------------
 
 def test_brand_logo_svg_and_header():
     from pipeline import common
 
-    assert common.LOGO_SVG.exists(), "brand/logo_nobg.svg must exist"
+    assert common.LOGO_SVG.exists(), "assets/brand/logo_nobg.svg must exist"
     png_path = common._rasterize_logo_png()
     assert png_path is not None and png_path.exists()
     with Image.open(png_path) as im:

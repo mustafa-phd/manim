@@ -5,7 +5,7 @@ Provides parameterized 3D visual builders using native Manim 3D primitives
 - `theme.py` institutional palette & WCAG 2.2 AA contrast (`ensure_contrast`)
 - Strict `Noto Kufi Arabic` typography (`>= 38pt` floor via `MIN_FONT_SIZE`)
 - BiDi-immune percentage readouts (`pct_num()`)
-- Bundled duotone SVG icons (`icons/` via `deep_icon()`)
+- Bundled duotone SVG icons (`assets/icons/` via `deep_icon()`)
 - 80% SMPTE safe-area framing (`SAFE_X`, `SAFE_Y`)
 
 All builders work natively inside `ThreeDScene` (default `tilt_deg=None`) and
