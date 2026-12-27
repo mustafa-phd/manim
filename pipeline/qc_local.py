@@ -778,6 +778,21 @@ def parse_args(argv=None):
         action="store_true",
         help="Fail --audit-dist when any videos/<episode>/images/*.png preview is not 1280x720.",
     )
+    parser.add_argument(
+        "--audit-clips",
+        action="store_true",
+        help="Verify videos/<episode>/Clips/ exists, every PNG is exact HD 1280x720, and report coverage against all declared shot Scenes.",
+    )
+    parser.add_argument(
+        "--require-clips",
+        action="store_true",
+        help="Fail --audit-dist when videos/<episode>/Clips/ is missing, empty, or lacks full Scene coverage.",
+    )
+    parser.add_argument(
+        "--require-full-clips-coverage",
+        action="store_true",
+        help="Fail --audit-clips unless 100%% of declared Scene subclasses in chapters/shots*.py have an HD PNG in Clips/.",
+    )
     return parser.parse_known_args(argv)
 
 
@@ -2411,6 +2426,149 @@ def audit_shot_preview_dimensions(
     }
 
 
+def _discover_declared_episode_scenes(episode_dir, *, repo_root=REPO_ROOT):
+    """Return ordered list of declared Manim `Scene` subclasses across `videos/<episode>/chapters/shots*.py`."""
+    ep_dir = Path(episode_dir)
+    try:
+        from pipeline.shot_discovery import discover_shot_classes
+    except ImportError:
+        from shot_discovery import discover_shot_classes  # type: ignore[no-redef]
+    _by_name, by_file = discover_shot_classes(repo_root=repo_root, episode=ep_dir)
+    declared = []
+    seen = set()
+    for rel_fname in sorted(by_file.keys()):
+        for cls_name, _start_ln, _end_ln in by_file[rel_fname]:
+            if cls_name not in seen:
+                seen.add(cls_name)
+                declared.append(cls_name)
+    return declared
+
+
+def _match_clip_png_to_scene(png_stem, declared_set):
+    """Map a Clips PNG stem (e.g. `ch01_S01Hook` or `S01Hook`) to its declared Scene class name."""
+    if png_stem in declared_set:
+        return png_stem
+    m = re.match(r"^(?:ch\d+|shots\d+[^_]*)_(.+)$", png_stem, flags=re.IGNORECASE)
+    if m and m.group(1) in declared_set:
+        return m.group(1)
+    for scene_name in declared_set:
+        if png_stem.endswith(f"_{scene_name}"):
+            return scene_name
+    return None
+
+
+def audit_clips_directory(
+    episode_dir=None,
+    *,
+    repo_root=REPO_ROOT,
+    expected_size=EXPECTED_PREVIEW_SIZE,
+    require_exists=True,
+    require_full_coverage=False,
+):
+    """Verify `videos/<episode>/Clips/` exists, every PNG is exact HD `1280x720`,
+    and report coverage against all declared `Scene` subclasses across `chapters/shots*.py`."""
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    clips_dir = ep_dir / "Clips"
+    exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
+
+    declared_scenes = _discover_declared_episode_scenes(ep_dir, repo_root=root)
+    declared_set = set(declared_scenes)
+    dir_exists = clips_dir.is_dir()
+    pngs = sorted(clips_dir.glob("*.png")) if dir_exists else []
+
+    non_hd = []
+    violations = []
+    covered_scenes = set()
+    extra_files = []
+
+    if not dir_exists:
+        if require_exists:
+            violations.append(
+                f"Missing canonical HD Clips directory: {clips_dir} "
+                "(run `make export-clips` or `python3 pipeline/build_video.py --export-clips`)"
+            )
+    elif not pngs:
+        if require_exists:
+            violations.append(
+                f"Canonical HD Clips directory is empty (0 PNGs): {clips_dir}"
+            )
+    else:
+        for p in pngs:
+            matched = _match_clip_png_to_scene(p.stem, declared_set)
+            if matched is not None:
+                covered_scenes.add(matched)
+            else:
+                extra_files.append(p.name)
+            try:
+                w, h = _read_png_dimensions(p)
+                if (w, h) != (exp_w, exp_h):
+                    non_hd.append({"file": p.name, "width": w, "height": h})
+                    violations.append(
+                        f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}"
+                    )
+            except Exception as exc:
+                violations.append(f"{p.name}: failed to read PNG dimensions ({exc})")
+
+    missing_scenes = [s for s in declared_scenes if s not in covered_scenes]
+    declared_count = len(declared_scenes)
+    covered_count = len(covered_scenes)
+    coverage_ratio = round(covered_count / declared_count, 4) if declared_count > 0 else 1.0
+    coverage_pct = round(100.0 * covered_count / declared_count, 2) if declared_count > 0 else 100.0
+
+    if require_full_coverage and declared_count > 0 and missing_scenes:
+        sample = ", ".join(missing_scenes[:8])
+        suffix = f" (+{len(missing_scenes) - 8} more)" if len(missing_scenes) > 8 else ""
+        violations.append(
+            f"Incomplete Clips/ coverage: {covered_count}/{declared_count} ({coverage_pct:.1f}%) "
+            f"— missing {len(missing_scenes)} scene(s): {sample}{suffix}"
+        )
+
+    if not pngs and not require_exists and not violations:
+        status = "SKIPPED_MISSING"
+    else:
+        status = "PASS" if not violations else "FAIL"
+
+    return {
+        "ok": not violations,
+        "status": status,
+        "clips_dir": str(clips_dir),
+        "exists": dir_exists,
+        "checked_count": len(pngs),
+        "expected_size": [exp_w, exp_h],
+        "non_hd_files": non_hd,
+        "declared_scenes_count": declared_count,
+        "covered_scenes_count": covered_count,
+        "coverage_ratio": coverage_ratio,
+        "coverage_pct": coverage_pct,
+        "missing_scenes": missing_scenes,
+        "extra_files": extra_files,
+        "violations": violations,
+    }
+
+
+def format_clips_audit_report(audit):
+    """Format the canonical HD Clips/ audit report for console output."""
+    status = "PASS" if audit["ok"] else "FAIL"
+    exp_w, exp_h = audit["expected_size"]
+    lines = [
+        "-" * 72,
+        f"CLIPS HD AUDIT: {status} ({len(audit['violations'])} violation(s))",
+        "-" * 72,
+        f"  Directory : {audit['clips_dir']} (exists={audit['exists']})",
+        f"  PNGs      : {audit['checked_count']} checked (expected exact {exp_w}x{exp_h}, non_hd={len(audit['non_hd_files'])})",
+        f"  Coverage  : {audit['covered_scenes_count']}/{audit['declared_scenes_count']} declared Scene(s) ({audit['coverage_pct']:.1f}%)",
+    ]
+    if audit["missing_scenes"]:
+        sample = ", ".join(audit["missing_scenes"][:10])
+        suffix = f" (+{len(audit['missing_scenes']) - 10} more)" if len(audit["missing_scenes"]) > 10 else ""
+        lines.append(f"  Missing   : {sample}{suffix}")
+    for v in audit["violations"]:
+        lines.append(f"  [FAIL] {v}")
+    lines.append("-" * 72)
+    return "\n".join(lines)
+
+
 def check_media_manifest_native_resolution(
     manifest_path=None,
     *,
@@ -2791,6 +2949,7 @@ def check_live_delivery_readiness(
     *,
     require_stems=False,
     strict_previews=False,
+    require_clips=False,
 ):
     """Offline audit of live `dist/` and `plan/` artifacts on disk.
 
@@ -3439,6 +3598,16 @@ def check_live_delivery_readiness(
             "violations": [],
         }
 
+    # --- 8b. Canonical HD 1280x720 Clips/ directory & declared Scene coverage audit ---
+    clips_res = audit_clips_directory(
+        episode_dir=ep_dir,
+        repo_root=root,
+        require_exists=bool(require_clips),
+        require_full_coverage=bool(require_clips),
+    )
+    checks["clips_hd"] = clips_res
+    all_violations.extend(clips_res["violations"])
+
     # --- 9. Native-resolution floor check for assets/media_manifest.json ---
     manifest_res = check_media_manifest_native_resolution(repo_root=root)
     checks["media_manifest_native"] = manifest_res
@@ -3725,6 +3894,28 @@ def main(argv=None):
         if not args.audit_deliver:
             return
 
+    if args.audit_clips:
+        print("=" * 72)
+        print("Alfarqadi Institutional Arabic Manim Pipeline — Canonical HD Clips/ Audit")
+        print("=" * 72)
+        clips_audit = audit_clips_directory(
+            episode_dir=ep_dir,
+            repo_root=REPO_ROOT,
+            require_exists=True,
+            require_full_coverage=bool(args.require_full_clips_coverage),
+        )
+        print(format_clips_audit_report(clips_audit))
+        if args.score_json and not args.audit_deliver:
+            out_p = Path(args.score_json)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps(clips_audit, ensure_ascii=False, indent=2), encoding="utf-8")
+        if not clips_audit["ok"]:
+            print(f"\n[CLIPS AUDIT FAILED] {len(clips_audit['violations'])} violation(s) found.")
+            sys.exit(1)
+        print("\n[CLIPS AUDIT PASSED] Canonical HD Clips/ verified.")
+        if not args.audit_deliver:
+            return
+
     if args.audit_deliver:
         print("=" * 72)
         print("Alfarqadi Institutional Arabic Manim Pipeline — Live Delivery Readiness Audit")
@@ -3734,6 +3925,7 @@ def main(argv=None):
             episode_dir=ep_dir,
             require_stems=bool(args.require_stems),
             strict_previews=bool(args.strict_previews),
+            require_clips=bool(args.require_clips),
         )
         print(format_live_delivery_report(audit))
         if args.score_json:

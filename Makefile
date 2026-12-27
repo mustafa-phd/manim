@@ -10,13 +10,14 @@ OUT                  ?= $(EPISODE_DIR)/ministry_digital_economy_master.mp4
 YOUTUBE_8K60_OUT     ?= $(EPISODE_DIR)/ministry_digital_economy_youtube_8k60.mp4
 FACEBOOK_1080P60_OUT ?= $(EPISODE_DIR)/ministry_digital_economy_facebook_1080p60.mp4
 STEMS_DIR            ?= $(EPISODE_DIR)/dubbing_stems
+CLIPS_DIR            ?= $(EPISODE_DIR)/Clips
 PKG_OUT     ?= $(EPISODE_DIR)/release_package
 PACKAGE_OUT ?= $(PKG_OUT)
 VIDEOS_DIR   ?= videos
 EPISODES_DIR ?= videos
 
 .PHONY: help new-episode assets assets-offline captions validate-captions \
-        sfx align thumbnails preflight smoke draft preview master finalize \
+        sfx align thumbnails preflight smoke export-clips audit-clips draft preview master finalize \
         youtube-8k60 facebook-1080p60 \
         dubbing-stems stems package \
         test test-audio lint qc clean
@@ -34,6 +35,8 @@ help:
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (pipeline/thumbnail_gen.py --ab-variants)"
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
+	@echo "  export-clips      Render every Manim shot Scene (shots01..shots14) at exact HD (1280x720) PNG into videos/<episode>/Clips/ ([CHAPTER=1..14] [SHOTS=...] [WORKERS=4] [RESUME=1] [DRY_RUN=1])"
+	@echo "  audit-clips       Verify videos/<episode>/Clips/ exists, every PNG is exact HD 1280x720, and report coverage across all declared shot Scenes"
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
 	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1 [LOSSLESS=1] [MEZZANINE_CODEC=ffv1|prores])"
@@ -95,6 +98,21 @@ thumbnails:
 
 smoke:
 	$(PYTHON) pipeline/build_video.py --smoke $(if $(EPISODE),--episode $(EPISODE),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+
+export-clips:
+	$(PYTHON) pipeline/build_video.py --export-clips \
+		$(if $(EPISODE),--episode $(EPISODE),) \
+		$(if $(CHAPTER),--chapter $(CHAPTER),) \
+		$(if $(SHOTS),--shots $(SHOTS),) \
+		$(if $(WORKERS),--workers $(WORKERS),) \
+		$(if $(RESUME),--resume,) \
+		$(if $(CLIPS_OUT),--out $(CLIPS_OUT),) \
+		$(if $(DRY_RUN),--dry-run,)
+
+audit-clips:
+	$(PYTHON) pipeline/qc_local.py --audit-clips \
+		$(if $(EPISODE),--episode $(EPISODE),) \
+		$(if $(REQUIRE_FULL_COVERAGE),--require-full-clips-coverage,)
 
 draft:
 	$(PYTHON) pipeline/build_video.py --draft $(if $(EPISODE),--episode $(EPISODE),) $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
