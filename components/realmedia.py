@@ -7,9 +7,14 @@ Re-exported at root by `realmedia.py` for 100% backward compatibility.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import random
+import shutil
+import subprocess
 import sys
+import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -19,17 +24,16 @@ from components.arabic import (
     load_kufi_pil_font as _load_kufi_pil_font,
     resolve_kufi_font_path as _resolve_kufi_font_path,
 )
+from components.icons import sanitize_svg_markup
 from components.plates import (
     ChapterPlateEngine as ChapterPlateEngine,
     DEFAULT_H as DEFAULT_H,
     DEFAULT_W as DEFAULT_W,
     INDIGO_RGB as INDIGO,
     _is_valid_cached_file,
-    _source_fingerprint,
     assemble_rgba as _assemble,
     atomic_save_image as _atomic_save,
     atomic_save_image as atomic_save_image,
-    cache_key as _cache_key,
     composite_radial_glow,
     fast_gaussian_blur as _fast_blur,
     get_frame_dimensions as _get_frame_dimensions,
@@ -340,9 +344,247 @@ def _cover(img, w, h):
     return ImageOps.fit(img, (w, h), Image.Resampling.LANCZOS)
 
 
+DEFAULT_SVG_RASTER_TIMEOUT = 60
+_DEFAULT_SVG_RASTER_SIZE = 1440
+
+
+@lru_cache(maxsize=512)
+def _hash_asset_file_cached(resolved_path: str, st_size: int, st_mtime_ns: int) -> str:
+    """Stream-hash an asset file with SHA-256, cached by `(resolved_path, st_size, st_mtime_ns)`."""
+    h = hashlib.sha256()
+    with Path(resolved_path).open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def get_asset_content_hash(path: Path | str) -> str:
+    """Return SHA-256 hex digest for `path`, using a stat-keyed LRU cache for O(1) warm lookups."""
+    p = Path(path)
+    st = p.stat()
+    return _hash_asset_file_cached(str(p.resolve()), st.st_size, st.st_mtime_ns)
+
+
+def _cached_source_fingerprint(source_path):
+    """Return `(st_size, sha256_hex)` using the stat-keyed 4K asset hash cache."""
+    if source_path is None:
+        return None
+    if isinstance(source_path, (list, tuple)):
+        return tuple(_cached_source_fingerprint(p) for p in source_path)
+    p = Path(source_path)
+    if not p.exists() or not p.is_file():
+        return ("missing", str(p))
+    st = p.stat()
+    digest = _hash_asset_file_cached(str(p.resolve()), st.st_size, st.st_mtime_ns)
+    return (st.st_size, digest)
+
+
+def clear_asset_hash_cache() -> None:
+    """Clear the in-process stat-keyed 4K asset hash cache."""
+    _hash_asset_file_cached.cache_clear()
+
+
+def asset_hash_cache_info():
+    """Return `CacheInfo(hits, misses, maxsize, currsize)` for the 4K asset hash cache."""
+    return _hash_asset_file_cached.cache_info()
+
+
+def _cache_key(prefix, params, length=16, source_path=None):
+    """Deterministic SHA-256 cache key backed by the stat-keyed 4K asset hash cache."""
+    payload = repr(params)
+    if source_path is not None:
+        payload = f"{payload}|src={_cached_source_fingerprint(source_path)!r}"
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:length]
+    return f"{prefix}_{digest}" if prefix else digest
+
+
+def _rasterize_svg_to_png(
+    svg_path: Path | str,
+    out_png: Path | str,
+    size: int = _DEFAULT_SVG_RASTER_SIZE,
+    timeout: int = DEFAULT_SVG_RASTER_TIMEOUT,
+) -> bool:
+    """Sanitize an SVG file and rasterize it to a transparent RGBA PNG.
+
+    ALL SVG input is strictly sanitized via `sanitize_svg_markup(..., reject_dtd=True)`
+    BEFORE any rasterization backend (CairoSVG, rsvg-convert, resvg, Inkscape,
+    ImageMagick, Playwright/Chromium, or headless Chrome CLI) is invoked. Raw
+    unsanitized SVG file paths are never passed directly to any rasterizer.
+    """
+    svg_path = Path(svg_path)
+    out_png = Path(out_png)
+    if not svg_path.is_file():
+        return False
+
+    raw_markup = svg_path.read_text(encoding="utf-8")
+    sanitized_markup = sanitize_svg_markup(raw_markup, reject_dtd=True)
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    out_png.unlink(missing_ok=True)
+
+    tmp_svg_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".svg", encoding="utf-8", delete=False
+        ) as tmp_svg:
+            tmp_svg.write(sanitized_markup)
+            tmp_svg_path = Path(tmp_svg.name)
+
+        # 1. cairosvg (sanitized bytes only)
+        try:
+            import cairosvg
+            cairosvg.svg2png(
+                bytestring=sanitized_markup.encode("utf-8"),
+                write_to=str(out_png),
+                output_width=size,
+                output_height=size,
+            )
+            if out_png.exists() and out_png.stat().st_size > 0:
+                return True
+        except Exception:
+            out_png.unlink(missing_ok=True)
+
+        # 2. rsvg-convert (sanitized temp file only)
+        if shutil.which("rsvg-convert"):
+            try:
+                res = subprocess.run(
+                    ["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), str(tmp_svg_path)],
+                    capture_output=True, check=False, timeout=timeout,
+                )
+                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+                    return True
+            except subprocess.TimeoutExpired:
+                pass
+            out_png.unlink(missing_ok=True)
+
+        # 3. resvg (sanitized temp file only)
+        if shutil.which("resvg"):
+            try:
+                res = subprocess.run(
+                    ["resvg", "-w", str(size), "-h", str(size), str(tmp_svg_path), str(out_png)],
+                    capture_output=True, check=False, timeout=timeout,
+                )
+                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+                    return True
+            except subprocess.TimeoutExpired:
+                pass
+            out_png.unlink(missing_ok=True)
+
+        # 4. inkscape (sanitized temp file only)
+        if shutil.which("inkscape"):
+            try:
+                res = subprocess.run(
+                    [
+                        "inkscape",
+                        str(tmp_svg_path),
+                        "--export-type=png",
+                        f"--export-filename={out_png}",
+                        f"--export-width={size}",
+                        f"--export-height={size}",
+                        "--export-background-opacity=0",
+                    ],
+                    capture_output=True, check=False, timeout=timeout,
+                )
+                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+                    return True
+            except subprocess.TimeoutExpired:
+                pass
+            out_png.unlink(missing_ok=True)
+
+        # 5. ImageMagick (magick / convert, sanitized temp file only)
+        im_bin = shutil.which("magick") or shutil.which("convert")
+        if im_bin:
+            try:
+                res = subprocess.run(
+                    [
+                        im_bin,
+                        "-background", "none",
+                        "-density", "300",
+                        str(tmp_svg_path),
+                        "-resize", f"{size}x{size}",
+                        f"PNG32:{out_png}",
+                    ],
+                    capture_output=True, check=False, timeout=timeout,
+                )
+                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+                    return True
+            except subprocess.TimeoutExpired:
+                pass
+            out_png.unlink(missing_ok=True)
+
+        html_doc = (
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "html,body{margin:0;padding:0;width:100%;height:100%;"
+            "background:transparent;overflow:hidden;}"
+            "svg{display:block;width:100%;height:100%;}"
+            f"</style></head><body>{sanitized_markup}</body></html>"
+        )
+
+        # 6. Playwright headless Chromium (sanitized SVG)
+        try:
+            from playwright.sync_api import sync_playwright
+            timeout_ms = int(timeout * 1000)
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
+                try:
+                    page = browser.new_page(viewport={"width": size, "height": size})
+                    page.set_content(html_doc, wait_until="load", timeout=timeout_ms)
+                    page.screenshot(path=str(out_png), omit_background=True, timeout=timeout_ms)
+                finally:
+                    browser.close()
+            if out_png.exists() and out_png.stat().st_size > 0:
+                return True
+        except Exception:
+            out_png.unlink(missing_ok=True)
+
+        # 7. Headless Chromium / Google Chrome CLI (sanitized SVG)
+        chrome_bin = (
+            shutil.which("google-chrome")
+            or shutil.which("chromium")
+            or shutil.which("chromium-browser")
+        )
+        if chrome_bin:
+            tmp_html_path: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", suffix=".html", encoding="utf-8", delete=False
+                ) as tmp_html:
+                    tmp_html.write(html_doc)
+                    tmp_html_path = Path(tmp_html.name)
+                res = subprocess.run(
+                    [
+                        chrome_bin,
+                        "--headless",
+                        "--no-sandbox",
+                        "--disable-gpu",
+                        "--default-background-color=00000000",
+                        f"--window-size={size},{size}",
+                        f"--screenshot={out_png}",
+                        tmp_html_path.as_uri(),
+                    ],
+                    capture_output=True, check=False, timeout=timeout,
+                )
+                if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+                    return True
+            except subprocess.TimeoutExpired:
+                pass
+            finally:
+                if tmp_html_path is not None:
+                    tmp_html_path.unlink(missing_ok=True)
+            out_png.unlink(missing_ok=True)
+
+        return False
+    finally:
+        if tmp_svg_path is not None:
+            tmp_svg_path.unlink(missing_ok=True)
+
+
+rasterize_svg_to_png = _rasterize_svg_to_png
+
+
 def _src_stamp(name):
-    """Deterministic content-based source identity (SHA-256, immune to mtime changes)."""
-    fp = _source_fingerprint(_ensure_src_path(name))
+    """Deterministic content-based source identity (SHA-256, cached by stat metadata)."""
+    fp = _cached_source_fingerprint(_ensure_src_path(name))
     return f"{fp[0]}_{fp[1][:16]}" if isinstance(fp, tuple) and len(fp) >= 2 else str(fp)
 
 
@@ -1146,6 +1388,7 @@ def gauge_face_disc(rel, diam, rim_hex):
 
 
 __all__ = [
+    "DEFAULT_SVG_RASTER_TIMEOUT",
     "GAUGE_START",
     "GAUGE_SWEEP",
     "GRADED",
@@ -1154,6 +1397,7 @@ __all__ = [
     "PORTRAIT_REGISTRY",
     "REAL",
     "_arc",
+    "_cached_source_fingerprint",
     "_cover",
     "_ensure_src_path",
     "_gauge_parts",
@@ -1163,11 +1407,14 @@ __all__ = [
     "_needle_vertices",
     "_open",
     "_plate",
+    "_rasterize_svg_to_png",
     "_render_custom_phone_plate",
     "_resolve_kufi_font_path",
     "_src_stamp",
+    "asset_hash_cache_info",
     "bg",
     "card",
+    "clear_asset_hash_cache",
     "delivery_driver_plate",
     "document_real",
     "enforce_uniform_portrait_dimensions",
@@ -1178,9 +1425,11 @@ __all__ = [
     "gauge_face_disc",
     "gauge_plate",
     "gauge_static",
+    "get_asset_content_hash",
     "glow",
     "make_gauge_dynamic",
     "phone",
+    "rasterize_svg_to_png",
     "render_bg_plate",
     "render_document_real_plate",
     "render_framed_portrait_plate",
