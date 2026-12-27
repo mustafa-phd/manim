@@ -2050,26 +2050,35 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                     thumb_violations.append(
                         f"thumbnails/manifest.json [{scope}] total cover words exceed 7 ({q1_words + q2_words})"
                     )
-            # Enforce real photographic backdrop & forbid cheap/boxy cover regressions
-            if "backdrop_mode" in obj and obj.get("backdrop_mode") != "photographic_scrim":
+            # Enforce approved backdrop_mode & forbid cheap/boxy cover regressions
+            allowed_backdrop_modes = {"modeg_indigo_relief", "photographic_scrim"}
+            if "backdrop_mode" in obj and obj.get("backdrop_mode") not in allowed_backdrop_modes:
                 thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] forbids non-photographic backdrop_mode={obj.get('backdrop_mode')!r}"
+                    f"thumbnails/manifest.json [{scope}] forbids unapproved backdrop_mode={obj.get('backdrop_mode')!r}"
                 )
             if "backdrop_source" in obj:
                 bsrc = obj.get("backdrop_source")
                 if not bsrc or not _is_portable_repo_posix_path(bsrc) or not (root / str(bsrc)).is_file():
                     thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] missing or non-portable photographic backdrop_source: {bsrc!r}"
+                        f"thumbnails/manifest.json [{scope}] missing or non-portable backdrop_source: {bsrc!r}"
                     )
             if obj.get("emblem_style") == "white_sticker":
                 thumb_violations.append(
                     f"thumbnails/manifest.json [{scope}] forbids harsh white_sticker emblem_style"
                 )
+            if (
+                obj.get("hero_render_mode") == "modeg_indigo_identity"
+                and obj.get("emblem_style") != "clean_white_square"
+            ):
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] modeg_indigo_identity requires emblem_style='clean_white_square' "
+                    f"(got {obj.get('emblem_style')!r})"
+                )
             if isinstance(obj.get("divider_lines"), int) and obj["divider_lines"] > 0:
                 thumb_violations.append(
                     f"thumbnails/manifest.json [{scope}] forbids arbitrary divider_lines={obj['divider_lines']}"
                 )
-            # Pixel-level photographic variance & bottom-right timestamp clearance when PNG exists on disk
+            # Pixel-level relief/texture variance & bottom-right timestamp clearance when PNG exists on disk
             if isinstance(out_p, str) and _is_portable_repo_posix_path(out_p):
                 png_file = root / out_p
                 if png_file.is_file():
@@ -2083,7 +2092,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                                 thumb_violations.append(
                                     f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in dist/"
                                 )
-                            # Left photographic focal zone must have real photographic dynamic range (scaled to resolution)
+                            # Left relief/focal zone must have real visual dynamic range (scaled to resolution)
                             _fy0, _fy1 = int(_h * 350 / 2160), int(_h * 1800 / 2160)
                             _fx0, _fx1 = int(_w * 120 / 3840), int(_w * 1450 / 3840)
                             _focal_stat = _PILImageStat.Stat(_rgb.crop((_fx0, _fy0, _fx1, _fy1)))
@@ -2096,7 +2105,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                             ) ** 0.5
                             if _focal_std < 12.0:
                                 thumb_violations.append(
-                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks photographic dynamic range (std={_focal_std:.2f} < 12.0)"
+                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks relief/focal dynamic range (std={_focal_std:.2f} < 12.0)"
                                 )
                             # Bottom-right timestamp exclusion zone must remain clean & dark (scaled to resolution)
                             _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)

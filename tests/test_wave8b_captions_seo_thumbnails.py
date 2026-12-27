@@ -230,7 +230,8 @@ def test_sources_tool_qa_leak_detectors_reject_raw_audit_phrases():
 def test_thumbnail_manifest_and_3d_hero_cleanliness():
     assert THUMB_MANIFEST.is_file()
     manifest = json.loads(THUMB_MANIFEST.read_text(encoding="utf-8"))
-    assert manifest.get("hero_render_mode") == "cinematic_editorial"
+    assert manifest.get("hero_render_mode") == "modeg_indigo_identity"
+    assert manifest.get("emblem_style") == "clean_white_square"
     assert manifest.get("hero_embedded_text") is False
     assert manifest.get("divider_lines") == 0
     assert str(manifest.get("output_path", "")).startswith("dist/thumbnails/")
@@ -238,7 +239,8 @@ def test_thumbnail_manifest_and_3d_hero_cleanliness():
     variants = manifest.get("variants", {})
     assert set(variants.keys()) == {"variant_a", "variant_b", "variant_c"}
     for vid, entry in variants.items():
-        assert entry.get("hero_render_mode") == "cinematic_editorial", f"{vid} must use cinematic_editorial renderer"
+        assert entry.get("hero_render_mode") == "modeg_indigo_identity", f"{vid} must use modeg_indigo_identity renderer"
+        assert entry.get("emblem_style") == "clean_white_square", f"{vid} must use clean_white_square emblem"
         assert entry.get("hero_embedded_text") is False, f"{vid} must declare hero_embedded_text=False"
         assert entry.get("divider_lines") == 0, f"{vid} must have zero divider lines"
         assert str(entry.get("output_path", "")).startswith("dist/thumbnails/"), (
@@ -270,13 +272,13 @@ def test_thumbnail_spec_validate_rejects_mixed_numeral_styles():
 def test_metadata_seo_aligned_with_3d_manim_hero_and_preserves_canonical_blocks():
     text = METADATA_SEO.read_text(encoding="utf-8")
 
-    # Section 2 must reference the Cinematic Editorial Documentary cover pipeline
+    # Section 2 must reference the MoDEG Indigo Identity cover spec
     sec2_match = re.search(r"## 2\..*?(?=\n## 3\.)", text, flags=re.DOTALL)
     assert sec2_match is not None, "Section 2 missing from dist/metadata_seo.md"
     sec2 = sec2_match.group(0)
-    assert "thumbnail_gen.py" in sec2
-    assert "cinematic_editorial" in sec2
-    assert "obsidian_glass_crest" in sec2
+    assert "MoDEG Indigo Identity" in sec2
+    assert "#12002B" in sec2
+    assert "مربع أبيض نقي" in sec2
     assert "لقطة أرشيفية حقيقية للوزير" not in sec2
     assert "وجه بشري حقيقي" not in sec2
 
