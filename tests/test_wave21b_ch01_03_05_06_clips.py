@@ -1,10 +1,10 @@
-"""Wave 21B verification suite for Chapters 01, 03, 05, and 06 visual cleanup & HD Clips.
+"""Wave 21B verification suite for Chapters 01, 03, 05, and 06 visual cleanup & HD clips.
 
 Verifies:
 1. Every single `Scene` subclass in `shots01_opening.py`, `shots03_cloud.py`,
    `shots05_budget.py`, and `shots06_origin.py` has a rendered exact HD `1280x720`
-   PNG in `videos/iraq-digital-govt/Clips/` (`ch01_*.png`, `ch03_*.png`,
-   `ch05_*.png`, `ch06_*.png`).
+   PNG in `videos/iraq-digital-govt/clips/` (`ch01_*.png`, `ch03_*.png`,
+   `ch05_*.png`, `ch06_*.png`), and no uppercase `Clips/` directory exists.
 2. Every exported clip is non-blank, valid PNG, and exact `(1280, 720)` resolution.
 3. Zero forbidden `غوغل` strings exist in any of the four chapter modules.
 4. Unnecessary `pill()`, `plaque()`, `decree_card()`, and `status_chip()` box
@@ -22,7 +22,7 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 CHAPTERS_DIR = EPISODE_DIR / "chapters"
-CLIPS_DIR = EPISODE_DIR / "Clips"
+CLIPS_DIR = EPISODE_DIR / "clips"
 
 CHAPTER_SPECS = (
     ("ch01", CHAPTERS_DIR / "shots01_opening.py"),
@@ -51,6 +51,14 @@ ALL_EXPECTED_CLIPS: list[tuple[str, str, Path]] = [
     for prefix, ch_path in CHAPTER_SPECS
     for scene_name in _discover_scene_names(ch_path)
 ]
+
+
+def test_wave21b_clips_dir_is_lowercase_and_no_uppercase_clips_dir():
+    assert CLIPS_DIR.is_dir(), f"Expected lowercase clips directory: {CLIPS_DIR}"
+    uppercase_dir = EPISODE_DIR / "Clips"
+    assert not uppercase_dir.exists(), (
+        f"Forbidden uppercase Clips/ directory must not exist: {uppercase_dir}"
+    )
 
 
 def test_wave21b_discovers_all_27_scenes_across_ch01_03_05_06():
