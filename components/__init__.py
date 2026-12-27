@@ -65,6 +65,7 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "SUPPORTED_PACKS": ("components.icons", "SUPPORTED_PACKS"),
     "list_available_icons": ("components.icons", "list_available_icons"),
     "load_icon": ("components.icons", "load_icon"),
+    "simple_icon": ("components.icons", "simple_icon"),
     "load_icon_svg_text": ("components.icons", "load_icon_svg_text"),
     "resolve_icon_path": ("components.icons", "resolve_icon_path"),
     # layout
@@ -89,6 +90,7 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     # plates
     "ChapterPlateEngine": ("components.plates", "ChapterPlateEngine"),
     "atomic_save_image": ("components.plates", "atomic_save_image"),
+    "make_clean_indigo_backdrop": ("components.plates", "make_clean_indigo_backdrop"),
     "make_radial_glow_image": ("components.plates", "make_radial_glow_image"),
     "build_plate_mob": ("components.plates", "build_plate_mob"),
     "cover_crop": ("components.plates", "cover_crop"),
