@@ -765,18 +765,21 @@ def _stream_seg(x_right, x_left, h_right, h_left, darken):
     pd = ImageDraw.Draw(pat, "RGBA")
     for bx in range(-h, w, 210):
         pd.line([bx, h, bx + h, 0], fill=(255, 248, 220, 26), width=34)
-    try:
-        font = ImageFont.truetype(
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 104)
-    except OSError:
-        font = ImageFont.load_default()
+    def _draw_dollar(draw, x, y, fill):
+        # Crisp geometric '$' watermark (avoids .notdef tofu in Noto Kufi Arabic)
+        w_s, h_s, sw = 54, 86, 11
+        cx = x + w_s // 2
+        draw.line([(cx, y - 10), (cx, y + h_s + 10)], fill=fill, width=8)
+        draw.arc([x, y, x + w_s, y + h_s // 2 + 6], start=130, end=355, fill=fill, width=sw)
+        draw.arc([x, y + h_s // 2 - 6, x + w_s, y + h_s], start=310, end=175, fill=fill, width=sw)
+        draw.line([(x + 8, y + h_s // 2 - 2), (x + w_s - 8, y + h_s // 2 + 2)], fill=fill, width=sw)
+
     row = 0
     for yy in range(30, h - 60, 168):
         off = 105 if row % 2 else 0
         for xx in range(40 + off, w - 60, 210):
-            pd.text((xx + 3, yy + 3), "$", font=font,
-                    fill=(122, 66, 0, 58))
-            pd.text((xx, yy), "$", font=font, fill=(255, 250, 226, 66))
+            _draw_dollar(pd, xx + 3, yy + 3, (122, 66, 0, 58))
+            _draw_dollar(pd, xx, yy, (255, 250, 226, 66))
         row += 1
     tex = Image.alpha_composite(tex.convert("RGBA"), pat).convert("RGB")
     pad = 42

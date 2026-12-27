@@ -1015,11 +1015,6 @@ class S36WhyMinistry(Scene):
         phone = VGroup(chip_ring, chip_ic)
         phone.move_to([0.75, -0.96, 0])
 
-        scale_note_text = big("رسم توضيحي — مو بمقياس", size=34, color=CREAM)
-        scale_note = pill(scale_note_text, TEAL, pad_x=0.64, pad_y=0.26,
-                          fill="#140A33", opacity=0.94, stroke_width=2.8)
-        scale_note.move_to([0.75, -3.18, 0])
-
         useful_txt = VGroup(big("العائد", size=50, color=TEAL),
                             big("ممكن ومفيد", size=50, color=CREAM))
         useful_txt.arrange(DOWN, buff=0.08)
@@ -1063,7 +1058,6 @@ class S36WhyMinistry(Scene):
               (digital, "rise", "s36.useful"),
               (phone, "grow", "s36.useful"),
               (useful, "up", "s36.useful"),
-              (scale_note, "up", "s36.useful"),
               (second_line, "create", "s36.second"),
               (gap, "create", "s36.second"),
               (verdict, "up", "s36.second"),

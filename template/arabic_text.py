@@ -222,6 +222,11 @@ def ar(
     """Build a bold Noto Kufi Arabic ``MarkupText`` mobject with root glyph/BiDi/contrast fixes."""
     if not _HAS_MANIM or MarkupText is None:
         raise RuntimeError("Manim is required to construct MarkupText mobjects via ar()")
+    requested_font = kw.pop("font", None)
+    if requested_font is not None and requested_font != AR_FONT:
+        raise ValueError(
+            f"Only {AR_FONT!r} is permitted across the pipeline; got font={requested_font!r}"
+        )
     shown = prepare_arabic_text(text, allow_latin=allow_latin, keep_diacritics=keep_diacritics)
     if bg is not None:
         color = ensure_contrast(str(color), bg, large=(size >= 36))

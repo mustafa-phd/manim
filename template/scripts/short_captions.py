@@ -24,6 +24,7 @@ if str(_TEMPLATE_ROOT) not in sys.path:
 if str(_TEMPLATE_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(_TEMPLATE_ROOT / "scripts"))
 
+from arabic_text import AR_FONT
 from captions import build_cues, load_words, validate, write_srt, write_vtt
 from theme_vertical import MIN_FONT_SIZE, enforce_vertical_font_size
 
@@ -55,13 +56,15 @@ def build_burn_captions_cmd(
     video_in: str | Path,
     subtitle_path: str | Path,
     video_out: str | Path,
-    font_name: str = "Noto Kufi Arabic",
+    font_name: str = AR_FONT,
     font_size: int = MIN_FONT_SIZE,
     margin_v: int = 672,
     crf: str = "16",
     preset: str = "medium",
 ) -> list[str]:
     """Build an FFmpeg command to burn RTL Arabic captions onto a vertical Short post-render."""
+    if font_name != AR_FONT:
+        raise ValueError(f"Only {AR_FONT!r} is permitted for burned captions; got {font_name!r}")
     safe_size = int(enforce_vertical_font_size(font_size))
     sub_escaped = _escape_ffmpeg_path(subtitle_path)
     style = (

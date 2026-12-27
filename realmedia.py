@@ -274,13 +274,10 @@ def document_real(width=8.6, tilt=-1.6):
         std, ink = ImageDraw.Draw(stamp), (178, 38, 44, 225)
         std.rounded_rectangle([14, 14, 626, 286], 26, outline=ink, width=13)
         std.rounded_rectangle([40, 40, 600, 260], 18, outline=ink, width=4)
-        try:
-            font = ImageFont.truetype(
-                "/usr/share/fonts/truetype/noto/NotoKufiArabic-Black.ttf", 150)
-            std.text((320, 152), "مؤقت", font=font, fill=ink, anchor="mm",
-                     direction="rtl", language="ar")
-        except Exception:
-            pass
+        from arabic_text import load_kufi_pil_font
+        font = load_kufi_pil_font(150, weight="Black")
+        std.text((320, 152), "مؤقت", font=font, fill=ink, anchor="mm",
+                 direction="rtl", language="ar")
         holes = Image.effect_noise(stamp.size, 90).point(lambda v: 0 if v > 168 else 255)
         stamp.putalpha(Image.composite(stamp.split()[3],
                                        Image.new("L", stamp.size, 0), holes))
