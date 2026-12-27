@@ -1,29 +1,37 @@
-"""Chapter 10 (S77-S86) — digital obstacles, payment gateway fees & governance."""
+"""Chapter 10 (S77-S86) — digital obstacles, payment gateway fees & governance.
+
+Ground-up studio RTL rebuild using Wave 25B `RTLGrid`, `glass_card`,
+`comparison_columns`, `bar_chart_rtl`, `progress_bar_rtl`, `kpi_row_rtl`,
+`kpi_badge`, and uniform-dimension `portrait_card_rtl`.
+"""
+from __future__ import annotations
 
 from functools import partial
 
-from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
-                   LaggedStart, Line, MoveAlongPath, ThreeDScene, Succession, VGroup)
+from manim import DOWN, LEFT, RIGHT, UP, Group, LaggedStart, Succession, ThreeDScene
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
-                               ch08_plate as plate,
-                               cine_graph_hud as cine, pct_value as pct_num,
-                               portrait_pair_uniform)
-from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                             VIOLET, clamp_safe, divider, fit, frame_3d_safe,
-                             headline, icon, load_icon, orbital_network_3d,
-                             rtl_row)
-from components.charts import rtl_bar
-from components.shot_helpers import (disc_node, head_q, link,
-                                     play_rehook_beat as _play_rehook_beat,
-                                     pulse, shot_big as big,
-                                     shot_bignum as bignum)
-from components.realmedia import bg, card, glow, split
-from components.tokens import C, ensure_contrast
+from chapters._helpers import (
+    bar_chart_rtl,
+    ch08_plate as plate,
+    cine_graph_hud as cine,
+    comparison_columns,
+    glass_card,
+    kpi_badge,
+    kpi_row_rtl,
+    portrait_card_rtl,
+    progress_bar_rtl,
+    rtl_grid,
+    rtl_row,
+)
+from components.realmedia import bg, card
+from components.shot_helpers import (
+    play_rehook_beat as _play_rehook_beat,
+    pulse,
+    shot_big as big,
+)
+from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
-CREAM = C.CREAM
-_SAFE_BOTTOM = CAPTION_SAFE_BOTTOM_BUFF + 0.25
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -35,710 +43,750 @@ play_rehook_beat = partial(
 )
 
 
-def _pulse_group(mobs, scale=1.05, run_time=1.2):
-    """Native LaggedStart pulse animation replacing sequential for-play loops."""
+def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
+    """Native LaggedStart pulse animation for settled studio cards."""
     return LaggedStart(
-        *[Succession(
-            m.animate.scale(scale),
-            m.animate.scale(1.0 / scale),
-        ) for m in mobs],
+        *[
+            Succession(
+                m.animate.scale(scale),
+                m.animate.scale(1.0 / scale),
+            )
+            for m in mobs
+        ],
         lag_ratio=0.25,
         run_time=run_time,
     )
 
 
 class S77AppBreaksDayOne(ThreeDScene):
-    """Phone upload interrupted mid-way with stalled RTL progress bar (box-free text)."""
+    """Phone upload interrupted mid-way with stalled RTL progress bar + Ch10 peak payoff re-hook."""
+
     def construct(self):
-        p = bg(A + "baghdad_arches_fix2.jpg", darken=0.56, tint=0.36,
-               scrims=(("top", 0.90, 0.42), ("bottom", 0.92, 0.52),
-                       ("right", 0.78, 0.62)))
-        photo = card(A + "phone_upload_crop.jpg", width=4.0,
-                     ratio=1.10, darken=0.86, tint=0.1,
-                     rim=(251, 113, 133))
-        halo = glow((251, 113, 133), 5.2, 80)
-        hero = Group(halo, photo)
-
-        line = fit(big("تنقطع بنص الطريق", size=64, color=CORAL), 5.8)
-        sub = fit(big("تعيد من الصفر", size=54, color=CREAM), 5.8)
-        words = VGroup(line, sub).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
-        pct_row = rtl_row(pct_num("31", size=48, color=CORAL),
-                          big("رفع المستمسكات", size=40, color=TEAL), buff=0.24)
-        progress = rtl_bar(0.31, width=5.2, height=0.32, color=CORAL)
-
-        def _icon_word(name, color, word):
-            return VGroup(
-                icon(name, color, 0.72),
-                big(word, size=38, color=CREAM),
-            ).arrange(DOWN, buff=0.14)
-
-        icons = rtl_row(
-            _icon_word("wifi-off", TEAL, "انقطع"),
-            _icon_word("arrow-counterclockwise", GOLD, "إعادة"),
-            buff=1.4,
+        p = bg(
+            A + "baghdad_arches_fix2.jpg",
+            darken=0.52,
+            tint=0.40,
+            scrims=(("top", 0.90, 0.42), ("bottom", 0.92, 0.52)),
         )
-        right_col = Group(words, pct_row, progress, icons).arrange(
-            DOWN, buff=0.26, aligned_edge=RIGHT,
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "معاملتك تنقطع بنص الطريق",
+            kicker="الاختبار العملي من الموبايل",
+            accent=CORAL,
+            title_size=50,
         )
-        layout = Group(hero, right_col).arrange(RIGHT, buff=0.60)
-        fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.35:
-            layout.scale_to_fit_height(4.35)
-        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(layout)
+        info = glass_card(
+            "انقطاع مفاجئ",
+            body="ترفع مستمسكاتك فينقطع الاتصال وتعيد",
+            accent=CORAL,
+            icon_name="wifi-off",
+            width=6.45,
+            min_height=1.75,
+            title_size=38,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
+        )
+        pbar = progress_bar_rtl(
+            "توقّف الرفع",
+            0.31,
+            value_text="31%",
+            is_percent=True,
+            color=CORAL,
+            width=6.45,
+            height=0.26,
+            label_size=38,
+        )
+        right_col = Group(info, pbar).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        photo = card(
+            A + "phone_upload_crop.jpg",
+            width=3.10,
+            ratio=1.02,
+            darken=0.88,
+            tint=0.08,
+            rim=(251, 113, 133),
+        )
+        grid.split(right_col, photo, buff=0.50, header_mob=hdr, gap=0.26)
 
         def go(scene):
             play_rehook_beat(scene, cue_key="rehook.ch10_peak_payoff")
             scene.play(
                 Succession(
-                    hero.animate.shift(RIGHT * 0.07),
-                    hero.animate.shift(LEFT * 0.14),
-                    hero.animate.shift(RIGHT * 0.07),
+                    photo.animate.shift(RIGHT * 0.06),
+                    photo.animate.shift(LEFT * 0.12),
+                    photo.animate.shift(RIGHT * 0.06),
                 ),
                 run_time=0.45,
             )
-            scene.play(words.animate.scale(1.06), run_time=0.4)
-            scene.play(words.animate.scale(1 / 1.06), run_time=0.4)
 
-        cine(self, p, headline("مو العقبة الوحيدة", size=60),
-             [words, pct_row, progress, icons, hero], motion=go)
+        cine(self, p, None, [hdr, info, pbar, photo], motion=go)
 
 
 class S78ThreeObstacles(ThreeDScene):
-    """Three core digital obstacles as clean box-free columns in RTL order."""
+    """Three core digital obstacles in balanced RTL glass cards."""
+
     def construct(self):
-        p = plate("s78_internet_legacy_training.jpg", darken=0.44, tint=0.44)
-        items = [
-            ("إنترنت", "ضعيف", "router-fill", CORAL),
-            ("أنظمة", "ما تترابط", "database-fill", SKY),
-            ("نقص", "تدريب", "person-fill-gear", GOLD),
-        ]
-        nodes = []
-        for a, b, ic, accent in items:
-            col = VGroup(
-                load_icon(ic, pack="bootstrap", color=accent, height=0.82),
-                big(a, size=50, color=accent),
-                divider(color=accent, width=2.4, stroke_width=4, opacity=0.85),
-                big(b, size=44, color=CREAM),
-            ).arrange(DOWN, buff=0.20)
-            nodes.append(col)
-        row = rtl_row(*nodes, buff=0.65)
-        fit(row, HEADLINE_MAX_WIDTH)
-        if row.height > 4.35:
-            row.scale_to_fit_height(4.35)
-        row.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(row)
-        cine(self, p, headline("ثلاث عقبات", size=72),
-             [*nodes], motion=pulse(*nodes))
+        p = plate("s78_internet_legacy_training.jpg", darken=0.44, tint=0.46)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "ثلاث عقبات على الأرض",
+            kicker="قبل ما تكتمل أي معاملة",
+            accent=GOLD,
+            title_size=50,
+        )
+        c1 = glass_card(
+            "إنترنت ضعيف",
+            body="اتصال متقطع أو كلفة عالية",
+            accent=CORAL,
+            icon_name="router-fill",
+            width=3.55,
+            min_height=2.75,
+            title_size=38,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
+        )
+        c2 = glass_card(
+            "أنظمة منفصلة",
+            body="دوائر حكومية غير مترابطة",
+            accent=SKY,
+            icon_name="database-fill",
+            width=3.55,
+            min_height=2.75,
+            title_size=38,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
+        )
+        c3 = glass_card(
+            "نقص التدريب",
+            body="موظف غير مدرّب على النظام",
+            accent=GOLD,
+            icon_name="person-fill-gear",
+            width=3.55,
+            min_height=2.75,
+            title_size=38,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
+        )
+        cols = grid.columns(c1, c2, c3, buff=0.30, header_mob=hdr, gap=0.30, aligned_edge=UP)
+        cine(self, p, None, [hdr, cols], motion=pulse(c1, c2, c3))
 
 
 class S79ElectronicThenPaper(ThreeDScene):
-    """Box-free electronic submission returning to paper review with a bottom arrow."""
-    def construct(self):
-        p = plate("phone_paper_fix.jpg", darken=0.46, tint=0.40)
-        electronic = fit(big("تقديم إلكتروني", size=54, color=TEAL), 5.0)
-        paper = fit(big("تعال راجع بالورق", size=54, color=CORAL), 5.2)
-        labels = Group(paper, electronic).arrange(RIGHT, buff=1.1)
-        fit(labels, HEADLINE_MAX_WIDTH)
+    """Electronic submission returning to paper review in crisp RTL comparison columns."""
 
-        path = Arrow(RIGHT * 4.6, LEFT * 4.6, color=CORAL,
-                     stroke_width=8, buff=0,
-                     max_tip_length_to_length_ratio=0.08)
-        layout = Group(labels, path).arrange(DOWN, buff=0.60)
-        layout.to_edge(DOWN, buff=_SAFE_BOTTOM + 0.15)
-        clamp_safe(layout)
-        traveller = Dot(path.get_right(), radius=0.15, color=CREAM)
+    def construct(self):
+        p = plate("phone_paper_fix.jpg", darken=0.46, tint=0.44)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "من الموبايل… ترجع للورق",
+            kicker="لما الدوائر ما تترابط رقمياً",
+            accent=CORAL,
+            title_size=50,
+        )
+        comp = comparison_columns(
+            "الخطوة الأولى: إلكتروني",
+            "النتيجة الفعلية: ورقي",
+            right_items=[
+                "تقديم المعاملة من الموبايل",
+                "رفع المستمسكات بالواجهة",
+            ],
+            left_items=[
+                "تاليها: تعال راجع بالورق",
+                "ازدواجية وتكرار المعاملة",
+            ],
+            right_accent=TEAL,
+            left_accent=CORAL,
+            right_icon="phone-fill",
+            left_icon="file-earmark-text-fill",
+            col_width=5.30,
+            min_height=2.90,
+            buff=0.42,
+        )
+        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
 
         def go(scene):
-            scene.play(
-                MoveAlongPath(traveller, Line(path.get_right(), path.get_left())),
-                run_time=1.5,
-            )
+            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
 
-        cine(self, p, headline("من الهاتف… للورق", size=66),
-             [electronic, path, paper, traveller], motion=go)
+        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
 class S80GatewaysUnavailable(ThreeDScene):
-    """Merchant vs Stripe/PayPal blocked by a coral X (box-free columns)."""
+    """Global payment gateways unavailable in Iraq vs local licensed gateway reliance."""
+
     def construct(self):
-        p = plate("s80_global_payment_gateways.jpg", darken=0.44, tint=0.42)
-
-        def _col(ic_name, title_txt, sub_txt, accent):
-            return VGroup(
-                load_icon(ic_name, pack="bootstrap", color=accent, height=0.82),
-                big(title_txt, size=46, color=accent),
-                divider(color=accent, width=3.4, stroke_width=4, opacity=0.85),
-                big(sub_txt, size=40, color=CREAM),
-            ).arrange(DOWN, buff=0.18)
-
-        gateways = _col("globe", "سترايب وباي بال", "ما تدعم العراق", VIOLET)
-        cross = load_icon("x-circle-fill", pack="bootstrap", color=CORAL, height=0.88)
-        merchant = _col("shop-window", "بائع بالعراق", "حسابه ما ينفتح", TEAL)
-        top_row = rtl_row(gateways, cross, merchant, buff=0.55)
-        fit(top_row, HEADLINE_MAX_WIDTH)
-        cost = big("ربط صعب ومكلف", size=50, color=GOLD)
-        layout = Group(top_row, cost).arrange(DOWN, buff=0.45)
-        if layout.height > 4.35:
-            layout.scale_to_fit_height(4.35)
-        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(layout)
+        p = plate("s80_global_payment_gateways.jpg", darken=0.44, tint=0.46)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "بوابات الدفع العالمية مغلقة",
+            kicker="عائق أمام المشاريع الناشئة",
+            accent=CORAL,
+            title_size=50,
+        )
+        comp = comparison_columns(
+            "سترايب وباي بال",
+            "البديل للتاجر بالعراق",
+            right_items=[
+                "العراق غير مدعوم بقوائمهم",
+                "حساب البائع ما ينفتح هنا",
+            ],
+            left_items=[
+                "بوابات محلية مرخّصة فقط",
+                "عمولة ورسوم على كل بيع",
+            ],
+            right_accent=VIOLET,
+            left_accent=TEAL,
+            right_icon="globe2",
+            left_icon="shop-window",
+            col_width=5.30,
+            min_height=2.90,
+            buff=0.42,
+        )
+        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
 
         def go(scene):
-            scene.play(cross.animate.scale(1.22), run_time=0.4)
-            scene.play(cross.animate.scale(1 / 1.22), run_time=0.4)
+            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
 
-        cine(self, p, None, [gateways, cross, merchant, cost], motion=go)
-
-
-def _dinar(color=CREAM, size=38):
-    """Currency word always placed visually left of its amount (RTL)."""
-    return big("دينار", size=size, color=color)
-
-
-def _lane(color, plan, deduction, remainder):
-    """Box-free plan lane of the international sale effect read RTL."""
-    row = rtl_row(
-        big(plan, size=50, color=color),
-        bignum("←", size=44, color=color),
-        big("خصم", size=42, color=CREAM),
-        bignum(deduction, size=68, color=color),
-        bignum("←", size=44, color=color),
-        big("يبقى", size=42, color=CREAM),
-        bignum(remainder, size=68, color=color),
-        _dinar(color, 38),
-        buff=0.22,
-    )
-    return fit(row, HEADLINE_MAX_WIDTH)
-
-
-def _fee_row(color, label, value, unit=""):
-    """Box-free fee equation row directly over dark-scrimmed background."""
-    parts = [big(label, size=44, color=color)]
-    if value:
-        parts.append(bignum(value, size=56, color=CREAM))
-    if unit:
-        parts.append(big(unit, size=40, color=color))
-    return fit(rtl_row(*parts, buff=0.28), HEADLINE_MAX_WIDTH - 0.6)
-
-
-def _pair_legend(size=38):
-    """Legend for paired values: right = أساسية (gold), left = ربط (sky)."""
-    return rtl_row(
-        Dot(radius=0.11, color=GOLD),
-        big("أساسية", size=size, color=GOLD),
-        Dot(radius=0.11, color=SKY),
-        big("ربط", size=size, color=SKY),
-        buff=0.28,
-    )
+        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
 class S81CommissionCap(ThreeDScene):
-    """Box-free two-layer international fee equation: gateway + intermediary = total."""
+    """Two-layer international fee breakdown (Areeba + SwiftPay IQ) + RTL comparison bar chart."""
+
     def construct(self):
-        p = plate("s81_gateway_commission_cap.jpg", darken=0.44, tint=0.48)
-        row1 = _fee_row(CORAL, "أريبا · بوابة:", "200 + %3", unit="دينار")
-        row2 = _fee_row(VIOLET, "منصة وسيطة:", "%1.5 / %1")
-        bars = [row1, row2]
-
-        plus_op = bignum("+", size=56, color=GOLD)
-        eq_op = bignum("=", size=56, color=GOLD)
-        total = fit(
-            rtl_row(
-                big("المجموع", size=50, color=CREAM),
-                pct_num("4", size=78, color=GOLD),
-                bignum("/", size=68, color=CREAM),
-                pct_num("4.5", size=78, color=SKY),
-                bignum("+", size=64, color=CORAL),
-                bignum("200", size=74, color=CORAL),
-                _dinar(CORAL, 38),
-                buff=0.28,
-            ),
-            HEADLINE_MAX_WIDTH,
+        p = plate("s81_gateway_commission_cap.jpg", darken=0.46, tint=0.48)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "الدولي · طبقتان من الرسوم",
+            kicker="أريبا + سويفت باي · كانون الأول ٢٠٢٦",
+            accent=GOLD,
+            title_size=50,
         )
-        legend = _pair_legend(size=38)
-
-        stack = Group(row1, plus_op, row2, eq_op, total, legend).arrange(DOWN, buff=0.16)
-        if stack.width > HEADLINE_MAX_WIDTH:
-            stack.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        if stack.height > 4.35:
-            stack.scale_to_fit_height(4.35)
-        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(stack)
+        breakdown = glass_card(
+            "الطبقتان",
+            bullets=[
+                "أريبا: ٣٪ + ٢٠٠ دينار",
+                "المنصة: ١٪ أو ١.٥٪ فوقها",
+            ],
+            accent=CORAL,
+            icon_name="credit-card-fill",
+            width=5.65,
+            min_height=2.85,
+            title_size=40,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
+        )
+        chart = bar_chart_rtl(
+            [
+                ("أريبا فقط", 3.0, "3%", CORAL),
+                ("الأساسية", 4.0, "4%", GOLD),
+                ("خطة الربط", 4.5, "4.5%", SKY),
+            ],
+            max_value=5.0,
+            width=4.80,
+            bar_height=0.26,
+            row_buff=0.28,
+            label_size=38,
+            is_percent=True,
+        )
+        grid.split(breakdown, chart, buff=0.45, header_mob=hdr, gap=0.30)
 
         def go(scene):
-            scene.play(_pulse_group((*bars, total), scale=1.05))
+            scene.play(_pulse_seq((breakdown, *chart.rows), scale=1.04))
 
-        cine(self, p, headline("الدولي · طبقتان", size=60),
-             [*bars, plus_op, eq_op, total, legend], motion=go)
+        cine(self, p, None, [hdr, breakdown, chart], motion=go)
 
 
 class S81bSaleEffect(ThreeDScene):
-    """Box-free effect on a 100,000 dinar international sale with fixed-cost summary."""
+    """Effect of two-layer fees on a 100,000 IQD international sale + fixed merchant costs."""
+
     def construct(self):
         p = plate("s81b_international_sale_fee.jpg", darken=0.48, tint=0.46)
-        sale = fit(
-            rtl_row(
-                big("بيع دولي", size=48, color=CREAM),
-                bignum("100,000", size=84, color=CREAM),
-                _dinar(CREAM, 38),
-                buff=0.28,
-            ),
-            7.4,
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "أثر الرسوم على ١٠٠,٠٠٠ دينار",
+            kicker="بطاقة دولية · قبل الاشتراكات",
+            accent=GOLD,
+            title_size=50,
         )
-        lanes = [
-            _lane(GOLD, "أساسية", "4,200", "95,800"),
-            _lane(SKY, "ربط", "4,700", "95,300"),
-        ]
-        before = big("قبل الاشتراكات والتأسيس", size=44, color=GOLD)
-        fixed_row = rtl_row(
-            big("تأسيس", size=38, color=CREAM),
-            bignum("300", size=48, color=GOLD),
-            big("ألف · اشتراك", size=38, color=CREAM),
-            bignum("25", size=48, color=CORAL),
-            big("ألف شهرياً", size=38, color=CREAM),
-            buff=0.14,
+        kpis = kpi_row_rtl(
+            [
+                {
+                    "value": "4,200",
+                    "label": "الأساسية · يبقى ٩٥,٨٠٠",
+                    "accent": GOLD,
+                    "icon_name": "cash-coin",
+                },
+                {
+                    "value": "4,700",
+                    "label": "الربط · يبقى ٩٥,٣٠٠",
+                    "accent": SKY,
+                    "icon_name": "cash-stack",
+                },
+            ],
+            buff=0.42,
+            max_width=11.0,
+            card_width=5.20,
+            opacity=0.82,
         )
-        if fixed_row.width > HEADLINE_MAX_WIDTH:
-            fixed_row.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        stack = Group(sale, *lanes, before, fixed_row).arrange(DOWN, buff=0.24)
-        if stack.width > HEADLINE_MAX_WIDTH:
-            stack.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        if stack.height > 4.35:
-            stack.scale_to_fit_height(4.35)
-        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(stack)
+        fixed_card = big(
+            "تأسيس ٣٠٠ ألف · اشتراك دولي ٢٥ ألف/شهر",
+            size=38,
+            color=CORAL,
+        )
+        body = Group(kpis, fixed_card).arrange(DOWN, buff=0.36, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.30)
 
         def go(scene):
-            scene.play(_pulse_group((*lanes, before, fixed_row), scale=1.05))
+            scene.play(_pulse_seq((*kpis.badges, fixed_card), scale=1.04))
 
-        cine(self, p, headline("أثرها على البيع", size=58),
-             [sale, *lanes, before, fixed_row], motion=go)
+        cine(self, p, None, [hdr, *kpis.badges, fixed_card], motion=go)
 
 
 class S81cPlanLimits(ThreeDScene):
-    """Box-free limits scale + third-plan ring above, unified threshold scale below."""
+    """Ground-up rebuild: per-transaction fee caps vs third flat-subscription plan (zero ring overlap)."""
+
     def construct(self):
-        p = plate("market_baghdad.jpg", darken=0.38, tint=0.48)
-        limits_title = fit(big("حدود العملية", size=42, color=CREAM), 5.0)
-        limits_bar = rtl_bar(0.66, width=5.4, height=0.28, color=GOLD)
-        mark_items = []
-        for val, col, lab in (
-            ("100", CREAM, "أدنى"),
-            ("10,000", GOLD, "أساسية"),
-            ("15,000", SKY, "ربط"),
-        ):
-            num_m = fit(bignum(val, size=50, color=col), 1.7)
-            tick = Circle(
-                radius=0.12, fill_color=C.INK, fill_opacity=1,
-                stroke_color=ensure_contrast(CREAM, C.INK, large=True),
-                stroke_width=3,
-            )
-            lab_m = fit(big(lab, size=38, color=CREAM if col == CREAM else col), 1.7)
-            mark_items.append(Group(num_m, tick, lab_m).arrange(DOWN, buff=0.18))
-        marks_row = Group(*reversed(mark_items)).arrange(RIGHT, buff=0.42)
-        limits_zone = Group(limits_title, marks_row, limits_bar).arrange(DOWN, buff=0.20)
-
-        plan_title = big("خطة ثالثة", size=44, color=VIOLET)
-        ring = Circle(radius=0.88, fill_color=C.BG, fill_opacity=0.82,
-                      stroke_color=VIOLET, stroke_width=5)
-        plan_inner = VGroup(
-            fit(bignum("25,000", size=68, color=VIOLET), 1.40),
-            fit(big("شهرياً", size=38, color=CREAM), 1.30),
-        ).arrange(DOWN, buff=0.12)
-        plan = Group(ring, plan_inner)
-        note = fit(
-            rtl_row(big("رسم نسبي", size=40, color=CREAM),
-                    pct_num("0", size=50, color=VIOLET), buff=0.20),
-            4.2,
+        p = plate("market_baghdad.jpg", darken=0.42, tint=0.48)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "حدود الرسم وخطة الاشتراك",
+            kicker="سقف العمولة مقابل الاشتراك الثابت",
+            accent=GOLD,
+            title_size=50,
         )
-        plan_zone = Group(plan_title, plan, note).arrange(DOWN, buff=0.18)
-
-        top_row = Group(plan_zone, limits_zone).arrange(RIGHT, buff=0.72)
-
-        asasi_lab = fit(
-            rtl_row(big("أساسية فوق", size=38, color=GOLD),
-                    bignum("2.5", size=48, color=GOLD),
-                    big("مليون", size=38, color=GOLD), buff=0.18),
-            4.4,
+        comp = comparison_columns(
+            "حدود المنصة",
+            "الخطة الثالثة",
+            right_items=[
+                "أدنى ١٠٠ · أعلى ١٠–١٥ ألف",
+                "سقف لكل عملية بيع",
+            ],
+            left_items=[
+                "رسم صفر · ٢٥ ألف شهرياً",
+                "ترخص فوق ١.٧–٢.٥ مليون",
+            ],
+            right_accent=GOLD,
+            left_accent=VIOLET,
+            right_icon="calculator-fill",
+            left_icon="credit-card-fill",
+            col_width=5.30,
+            min_height=2.85,
+            buff=0.42,
         )
-        rabt_lab = fit(
-            rtl_row(big("ربط فوق", size=38, color=SKY),
-                    bignum("1.7", size=48, color=SKY),
-                    big("مليون", size=38, color=SKY), buff=0.18),
-            4.4,
-        )
-        scale_head = rtl_row(asasi_lab, rabt_lab, buff=1.10)
-        scale = rtl_bar(1.7 / 2.5, width=HEADLINE_MAX_WIDTH - 0.6, height=0.42,
-                        color=SKY, track_color=GOLD)
-        bottom_zone = Group(scale_head, scale).arrange(DOWN, buff=0.20)
-
-        layout = Group(top_row, bottom_zone).arrange(DOWN, buff=0.34)
-        fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.35:
-            layout.scale_to_fit_height(4.35)
-        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(layout)
-        traveller = Dot(limits_bar.get_right(), radius=0.14, color=CREAM)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.28)
 
         def go(scene):
-            scene.play(
-                MoveAlongPath(traveller, Line(limits_bar.get_right(), limits_bar.get_left())),
-                run_time=1.4,
-            )
-            scene.play(_pulse_group((plan, scale), scale=1.04))
+            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
 
-        cine(self, p, headline("حدود الرسم وخطة ثالثة", size=56),
-             [limits_title, limits_bar, *mark_items,
-              plan_title, plan, note, asasi_lab,
-              scale, rabt_lab, traveller],
-             motion=go)
+        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
 class S81dLocal(ThreeDScene):
-    """Box-free local 100,000 dinar sale deduction and gateway fee."""
-    def construct(self):
-        p = plate("s81d_local_card_sale.jpg", darken=0.46, tint=0.44)
-        sale = fit(
-            rtl_row(
-                big("بيع محلي", size=54, color=CREAM),
-                bignum("100,000", size=96, color=CREAM),
-                _dinar(CREAM, 38),
-                buff=0.30,
-            ),
-            8.0,
-        )
-        ded = rtl_row(
-            big("خصم", size=48, color=CREAM),
-            bignum("2,100", size=104, color=GOLD),
-            bignum("/", size=86, color=CREAM),
-            bignum("2,600", size=104, color=SKY),
-            _dinar(CREAM, 38),
-            buff=0.20,
-        )
-        if ded.width > HEADLINE_MAX_WIDTH:
-            ded.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        legend = _pair_legend(size=38)
-        bar = _fee_row(CORAL, "أريبا:", "100 + %1", unit="دينار")
+    """Local 100,000 IQD card sale deductions + Areeba 1% + 100 IQD fee note."""
 
-        stack = Group(sale, ded, legend, bar).arrange(DOWN, buff=0.30)
-        if stack.width > HEADLINE_MAX_WIDTH:
-            stack.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        if stack.height > 4.35:
-            stack.scale_to_fit_height(4.35)
-        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(stack)
+    def construct(self):
+        p = plate("s81d_local_card_sale.jpg", darken=0.46, tint=0.46)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "ثانياً: البطاقة المحلية",
+            kicker="عملية بيع بـ ١٠٠,٠٠٠ دينار",
+            accent=TEAL,
+            title_size=50,
+        )
+        kpis = kpi_row_rtl(
+            [
+                {
+                    "value": "2,100",
+                    "label": "خصم الأساسية (دينار)",
+                    "accent": GOLD,
+                    "icon_name": "credit-card-fill",
+                },
+                {
+                    "value": "2,600",
+                    "label": "خصم الربط (دينار)",
+                    "accent": SKY,
+                    "icon_name": "credit-card-fill",
+                },
+            ],
+            buff=0.42,
+            max_width=11.0,
+            card_width=5.20,
+            opacity=0.82,
+        )
+        detail = big(
+            "أريبا: ١٪ + ١٠٠ دينار · فوقها المنصة (١٪ أو ١.٥٪)",
+            size=38,
+            color=TEAL,
+        )
+        body = Group(kpis, detail).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.30)
 
         def go(scene):
-            scene.play(_pulse_group((ded, bar), scale=1.06))
+            scene.play(_pulse_seq((*kpis.badges, detail), scale=1.04))
 
-        cine(self, p, headline("ثانياً: المحلي", size=60),
-             [sale, ded, legend, bar], motion=go)
+        cine(self, p, None, [hdr, *kpis.badges, detail], motion=go)
 
 
 class S81d2Small(ThreeDScene):
-    """Box-free small ticket (< 5,000 dinar) fee comparison strip and 200 dinar hero."""
+    """Small ticket (< 5,000 IQD) fee impact: 200 IQD (>4%) across two layers."""
+
     def construct(self):
-        p = plate("s81d2_small_ticket_fee.jpg", darken=0.50, tint=0.42)
-        sale_lab = fit(
-            rtl_row(big("جوه", size=42, color=CREAM),
-                    bignum("5,000", size=54, color=CREAM),
-                    _dinar(CREAM, 38), buff=0.22),
-            4.6,
+        p = plate("s81d2_small_ticket_fee.jpg", darken=0.48, tint=0.44)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "ثالثاً: العمليات الصغيرة",
+            kicker="أقل من ٥,٠٠٠ دينار · طبقتان",
+            accent=CORAL,
+            title_size=50,
         )
-        fee_lab = fit(
-            rtl_row(big("رسومها", size=42, color=CORAL),
-                    bignum("200", size=54, color=CORAL), buff=0.22),
-            3.4,
+        kpi = kpi_badge(
+            "200",
+            "دينار جوه ٥,٠٠٠ دينار",
+            unit="أكثر من ٤٪",
+            accent=CORAL,
+            icon_name="exclamation-triangle-fill",
+            value_size=78,
+            label_size=38,
+            width=4.65,
+            opacity=0.82,
         )
-        strip_labels = rtl_row(fee_lab, sale_lab, buff=1.8)
-        strip_bar = rtl_bar(200 / 5000, width=HEADLINE_MAX_WIDTH - 0.6, height=0.44, color=CORAL)
-        strip = Group(strip_labels, strip_bar).arrange(DOWN, buff=0.16)
-
-        fee = fit(
-            rtl_row(big("رسوم", size=58, color=CREAM),
-                    bignum("200", size=155, color=CORAL),
-                    _dinar(CORAL, 44), buff=0.34),
-            8.2,
+        detail = glass_card(
+            "طبقتان مو وحدة",
+            bullets=[
+                "أريبا الثابتة: ١٠٠ دينار",
+                "حد المنصة الأدنى: ١٠٠ ثانية",
+            ],
+            accent=VIOLET,
+            icon_name="receipt",
+            width=6.05,
+            min_height=2.85,
+            title_size=40,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
         )
-        over = fit(
-            rtl_row(big("أكثر من", size=44, color=CREAM),
-                    pct_num("4", size=66, color=CORAL), buff=0.26),
-            5.6,
-        )
-        breakdown = fit(
-            rtl_row(big("أريبا", size=42, color=CORAL),
-                    bignum("100", size=52, color=CORAL),
-                    big("·  منصة", size=42, color=VIOLET),
-                    bignum("100", size=52, color=VIOLET), buff=0.22),
-            8.2,
-        )
-        layers = big("طبقتان، مو وحدة", size=50, color=CORAL)
-
-        stack = Group(strip, fee, over, breakdown, layers).arrange(DOWN, buff=0.22)
-        fit(stack, HEADLINE_MAX_WIDTH)
-        if stack.height > 4.35:
-            stack.scale_to_fit_height(4.35)
-        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(stack)
+        grid.split(kpi, detail, buff=0.42, header_mob=hdr, gap=0.28)
 
         def go(scene):
-            scene.play(_pulse_group((strip, fee, over, layers), scale=1.05))
+            scene.play(_pulse_seq((kpi, detail), scale=1.04))
 
-        cine(self, p, headline("ثالثاً: الصغيرة", size=60),
-             [strip, fee, over, breakdown, layers], motion=go)
+        cine(self, p, None, [hdr, kpi, detail], motion=go)
 
 
 class S81eAlternatives(ThreeDScene):
-    """Box-free three open comparison columns (دفع / القاصة / أريبا)."""
+    """Three local gateway alternatives (دفع / القاصة / أريبا) in balanced RTL glass cards."""
+
     def construct(self):
-        p = plate("s81e_merchant_alternatives.jpg", darken=0.38, tint=0.50)
-        cols = []
-        specs = [
-            (GOLD, "دفع", "daf", "محل ثابت", "shop-window"),
-            (TEAL, "القاصة", "qas", "موقع أو تطبيق", "file-earmark-text-fill"),
-            (CORAL, "أريبا", "ar", "سياسة إرجاع", "arrow-return-left"),
-        ]
-        for col, name, key, cond, ic in specs:
-            name_m = big(name, size=48, color=col)
-            rule = divider(color=col, width=2.8, stroke_width=6, opacity=0.95)
-            if key == "daf":
-                hero = fit(rtl_row(
-                    pct_num("2.5", size=68, color=GOLD),
-                    bignum("+", size=52, color=GOLD),
-                    bignum("225", size=68, color=GOLD),
-                    buff=0.16,
-                ), 3.2)
-                sub = big("دولياً", size=38, color=CREAM)
-            elif key == "qas":
-                hero = fit(rtl_row(
-                    pct_num("0", size=68, color=TEAL),
-                    bignum("+", size=50, color=CORAL),
-                    big("رسم منصة", size=38, color=CORAL),
-                    buff=0.18,
-                ), 3.2)
-                sub = big("عمولة بوابة فقط", size=38, color=CREAM)
-            else:
-                hero = big("شرط فقط", size=48, color=CREAM)
-                sub = big("رسومها سابقة", size=38, color=CORAL)
-            disc_grp = Group(
-                Circle(radius=0.40, fill_color=C.BG, fill_opacity=0.85,
-                       stroke_color=col, stroke_width=3),
-                icon(ic, col, 0.50),
-            )
-            cond_m = fit(big(cond, size=38, color=CREAM), 3.2)
-            cols.append(Group(name_m, rule, hero, sub, disc_grp, cond_m).arrange(DOWN, buff=0.18))
-
-        div_col = ensure_contrast(C.BORDER, C.BG, large=True)
-        vdiv1 = link([0, 1.7, 0], [0, -1.7, 0], div_col, 0.85, 3)
-        vdiv2 = link([0, 1.7, 0], [0, -1.7, 0], div_col, 0.85, 3)
-        cols_row = Group(cols[2], vdiv2, cols[1], vdiv1, cols[0]).arrange(RIGHT, buff=0.28)
-        dividers = VGroup(vdiv1, vdiv2)
-
-        summary = fit(big("طبقتان: رسم منصة فوق البوابة", size=46, color=GOLD), 9.0)
-        stack = Group(cols_row, summary).arrange(DOWN, buff=0.34)
-        fit(stack, HEADLINE_MAX_WIDTH)
-        if stack.height > 4.35:
-            stack.scale_to_fit_height(4.35)
-        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(stack)
-
-        def go(scene):
-            scene.play(_pulse_group((*cols, summary), scale=1.04))
-
-        cine(self, p, headline("البدائل والشروط", size=60),
-             [dividers, *cols, summary], motion=go)
+        p = plate("s81e_merchant_alternatives.jpg", darken=0.40, tint=0.50)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "البدائل والشروط بالسوق",
+            kicker="رسم المنصة يبقى فوگ البوابة",
+            accent=GOLD,
+            title_size=50,
+        )
+        c_daf = glass_card(
+            "دفع",
+            bullets=[
+                "٢.٥٪ + ٢٢٥ دولياً",
+                "شرط: محل أو زيارة",
+            ],
+            accent=GOLD,
+            icon_name="shop-window",
+            width=3.55,
+            min_height=2.90,
+            title_size=40,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
+        )
+        c_qas = glass_card(
+            "القاصة",
+            bullets=[
+                "بلا عمولة جوه ٥,٠٠٠",
+                "شرط: موقع أو تطبيق",
+            ],
+            accent=TEAL,
+            icon_name="file-earmark-text-fill",
+            width=3.55,
+            min_height=2.90,
+            title_size=40,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
+        )
+        c_are = glass_card(
+            "أريبا",
+            bullets=[
+                "عمولتها + رسم المنصة",
+                "شرط: سياسة إرجاع",
+            ],
+            accent=CORAL,
+            icon_name="shield-lock-fill",
+            width=3.55,
+            min_height=2.90,
+            title_size=40,
+            body_size=38,
+            accent_bar="both",
+            content_align="top",
+        )
+        cols = grid.columns(c_daf, c_qas, c_are, buff=0.30, header_mob=hdr, gap=0.30, aligned_edge=UP)
+        cine(self, p, None, [hdr, cols], motion=pulse(c_daf, c_qas, c_are))
 
 
 class S82EcommerceSystem(ThreeDScene):
-    """Box-free System No. 4 of 2025 paired with a relational 2x2 grid of covered areas."""
+    """E-Commerce Regulation No. 4 of 2025: 2x2 RTL grid of covered areas vs tax gap."""
+
     def construct(self):
-        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.46, tint=0.42)
-        system = VGroup(
-            rtl_row(big("رقم", size=50, color=CREAM),
-                    bignum("4", size=175, color=GOLD), buff=0.22),
-            rtl_row(big("لسنة", size=42, color=CREAM),
-                    bignum("2025", size=86, color=CREAM), buff=0.18),
-        ).arrange(DOWN, buff=0.22)
-
-        def _cover(label, color, icon_name):
-            disc = Circle(radius=0.62, fill_color=C.BG, fill_opacity=0.82,
-                          stroke_color=color, stroke_width=5)
-            ic = icon(icon_name, color, 0.72)
-            head_disc = Group(disc, ic)
-            lab = big(label, size=38, color=CREAM)
-            return Group(head_disc, lab).arrange(DOWN, buff=0.16), disc
-
-        specs = [
-            ("التراخيص", GREEN, "patch-check-fill"),
-            ("حقوق المستهلك", SKY, "person-check-fill"),
-            ("بيانات الزبائن", VIOLET, "shield-lock-fill"),
-            ("آلية الضريبة؟", GOLD, "calculator-fill"),
+        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.46, tint=0.44)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "نظام التجارة ٤ لسنة ٢٠٢٥",
+            kicker="التجارة · منصة التاجر نيسان ٢٠٢٦",
+            accent=GOLD,
+            title_size=50,
+        )
+        cards = [
+            glass_card(
+                "التراخيص",
+                body="منصة التاجر",
+                accent=GREEN,
+                icon_name="patch-check-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "المستهلك",
+                body="ضوابط منظّمة",
+                accent=SKY,
+                icon_name="person-check-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "البيانات",
+                body="حماية قطاعية",
+                accent=VIOLET,
+                icon_name="shield-lock-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "الضريبة؟",
+                body="آليتها غير منشورة",
+                accent=CORAL,
+                icon_name="calculator-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
         ]
-        covers, discs = [], []
-        for label, color, icn in specs:
-            grp, disc = _cover(label, color, icn)
-            covers.append(grp)
-            discs.append(disc)
-
-        q_badge = Group(
-            Circle(radius=0.28, fill_color=C.BG, fill_opacity=0.96,
-                   stroke_color=GOLD, stroke_width=4),
-            big("؟", size=46, color=GOLD),
-        )
-        q_badge.next_to(discs[3], LEFT, buff=0.12).align_to(discs[3], UP)
-        covers[3] = Group(covers[3], q_badge)
-
-        grid = Group(covers[1], covers[0], covers[3], covers[2]).arrange_in_grid(
-            rows=2, cols=2, buff=(0.45, 0.28),
-        )
-        layout = Group(grid, system).arrange(RIGHT, buff=0.55)
-        if layout.width > HEADLINE_MAX_WIDTH:
-            layout.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        if layout.height > 4.35:
-            layout.scale_to_fit_height(4.35)
-        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(layout)
-
-        def go(scene):
-            scene.play(system.animate.scale(1.06), run_time=0.45)
-            scene.play(system.animate.scale(1 / 1.06), run_time=0.45)
-            pulse(*covers)(scene)
-
-        cine(self, p, headline("نظام التجارة الإلكترونية", size=62),
-             [system, *covers], motion=go)
+        g2x2 = grid.grid_2x2(cards, h_buff=0.36, v_buff=0.22, header_mob=hdr, gap=0.24)
+        cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
 class S83NoDisputeMechanism(ThreeDScene):
-    """Merchant and buyer facing each other across one coral X."""
+    """Merchant vs buyer protection gaps in payment disputes."""
+
     def construct(self):
-        p = plate("s83_payment_dispute_gap.jpg", darken=0.55, tint=0.44)
-        merchant = disc_node("تاجر", GOLD, [0, 0, 0], "shop-window",
-                             size=50, r=0.95, icon_h=1.10)
-        buyer = disc_node("مشتري", GOLD, [0, 0, 0], "person-fill",
-                          size=50, r=0.95, icon_h=1.10)
-        cross = Group(
-            glow((251, 113, 133), width=3.4, alpha=140),
-            bignum("X", size=155, color=CORAL),
+        p = plate("s83_payment_dispute_gap.jpg", darken=0.52, tint=0.46)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "منو يحسم نزاع الدفع؟",
+            kicker="حماية التاجر والمشتري غير منشورة",
+            accent=CORAL,
+            title_size=50,
         )
-        top_row = Group(buyer, cross, merchant).arrange(RIGHT, buff=1.15)
-        missing = big("آلية الحسم مو واضحة", size=60, color=CORAL)
-        layout = Group(top_row, missing).arrange(DOWN, buff=0.55)
-        fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.35:
-            layout.scale_to_fit_height(4.35)
-        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(layout)
+        comp = comparison_columns(
+            "التاجر",
+            "المشتري",
+            right_items=[
+                "حماية من الاحتيال والاعتراض",
+                "بلا مسار تحكيم منشور",
+            ],
+            left_items=[
+                "ضمان استرجاع المبلغ",
+                "آلية الحسم غير واضحة",
+            ],
+            right_accent=GOLD,
+            left_accent=SKY,
+            right_icon="shop-window",
+            left_icon="person-fill",
+            col_width=5.30,
+            min_height=2.85,
+            buff=0.42,
+        )
+        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
 
         def go(scene):
-            scene.play(cross.animate.scale(1.18), run_time=0.4)
-            scene.play(cross.animate.scale(1 / 1.18), run_time=0.4)
-            scene.play(missing.animate.scale(1.08), run_time=0.4)
-            scene.play(missing.animate.scale(1 / 1.08), run_time=0.4)
+            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
 
-        cine(self, p, head_q("منو يحسم الخلاف؟", size=68),
-             [merchant, cross, buyer, missing], motion=go)
+        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
 
 
 class S84AiNeedsGround(ThreeDScene):
-    """3D orbital AI infrastructure network (zero redundant summary box)."""
+    """2x2 RTL grid of physical infrastructure prerequisites for AI & innovation."""
+
     def construct(self):
-        p = plate("s84_ai_power_cooling_compute.jpg", darken=0.46, tint=0.42)
-        net_3d = orbital_network_3d(
-            "الذكاء",
-            ["مراكز البيانات", "السحابة", "الكهرباء", "التبريد"],
-            orbit_radius=2.55,
-            center_radius=0.48,
-            node_radius=0.25,
-            center_color=GOLD,
-            node_colors=[TEAL, SKY, GOLD, VIOLET],
-            center_icon="cpu-fill",
-            node_icons=["hdd-stack-fill", "cloud-fill", "lightning-charge-fill", "snow"],
-            ring_tilt_deg=20.0,
-            label_size=38,
+        p = plate("s84_ai_power_cooling_compute.jpg", darken=0.46, tint=0.44)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "الذكاء يحتاج أرضية فعلية",
+            kicker="أسئلة البنية التحتية بلا جواب",
+            accent=GOLD,
+            title_size=50,
         )
-        frame_3d_safe(net_3d)
-        net_3d.scale_to_fit_height(4.30)
-        net_3d.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(net_3d)
-
-        def go(scene):
-            scene.play(net_3d.hub.animate.scale(1.08), run_time=0.4)
-            scene.play(net_3d.hub.animate.scale(1 / 1.08), run_time=0.4)
-
-        cine(self, p, headline("مديرية الذكاء الاصطناعي", size=64),
-             [net_3d.orbit_ring, net_3d.connectors, net_3d.hub,
-              net_3d.nodes, net_3d.icons, net_3d.labels], motion=go)
+        cards = [
+            glass_card(
+                "البيانات",
+                body="معالجة محلية؟",
+                accent=TEAL,
+                icon_name="hdd-stack-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "السحابة",
+                body="لأي جهة تنفتح؟",
+                accent=SKY,
+                icon_name="cloud-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "الكهرباء",
+                body="طاقة مستمرة؟",
+                accent=GOLD,
+                icon_name="lightning-charge-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "التبريد",
+                body="جاهزية صناعية؟",
+                accent=VIOLET,
+                icon_name="snow",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+        ]
+        g2x2 = grid.grid_2x2(cards, h_buff=0.36, v_buff=0.22, header_mob=hdr, gap=0.24)
+        cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
 class S85WhoIsResponsible(ThreeDScene):
-    """Four authorities contest digital governance around a 3D orbital hub."""
+    """Four authorities contesting digital governance in a crisp 2x2 RTL grid."""
+
     def construct(self):
         p = plate("s85_four_authorities_mandate.jpg", darken=0.48, tint=0.50)
-        net_3d = orbital_network_3d(
-            "منو يقود؟",
-            ["الاقتصاد الرقمي", "الاتصالات", "البنك المركزي", "الإعلام والاتصالات"],
-            orbit_radius=2.25,
-            center_radius=0.55,
-            node_radius=0.28,
-            center_color=GOLD,
-            node_colors=[GOLD, TEAL, SKY, CORAL],
-            center_icon="question-circle-fill",
-            node_icons=["landmark", "broadcast", "bank", "diagram-3-fill"],
-            ring_tilt_deg=26.0,
-            label_size=38,
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "منو يقود المنظومة الرقمية؟",
+            kicker="أربع جهات + العلاقة ويا الإقليم",
+            accent=GOLD,
+            title_size=50,
         )
-        frame_3d_safe(net_3d)
-        net_3d.scale_to_fit_height(4.30)
-        net_3d.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(net_3d)
-
-        def go(scene):
-            scene.play(net_3d.hub.animate.scale(1.12), run_time=0.45)
-            scene.play(net_3d.hub.animate.scale(1 / 1.12), run_time=0.45)
-
-        cine(self, p, head_q("منو يقود المنظومة؟", size=64),
-             [net_3d.orbit_ring, net_3d.connectors, net_3d.hub,
-              net_3d.nodes, net_3d.icons, net_3d.labels], motion=go)
+        cards = [
+            glass_card(
+                "الاقتصاد الرقمي",
+                body="التحول والحوكمة",
+                accent=GOLD,
+                icon_name="building-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "الاتصالات",
+                body="البنية والمراكز",
+                accent=TEAL,
+                icon_name="broadcast",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "البنك المركزي",
+                body="النقد والمدفوعات",
+                accent=SKY,
+                icon_name="bank",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+            glass_card(
+                "هيئة الإعلام",
+                body="تنظيم الاتصالات",
+                accent=CORAL,
+                icon_name="diagram-3-fill",
+                width=5.35,
+                min_height=1.35,
+                title_size=38,
+                body_size=38,
+            ),
+        ]
+        g2x2 = grid.grid_2x2(cards, h_buff=0.36, v_buff=0.22, header_mob=hdr, gap=0.24)
+        cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 
 class S86SameSlogan(ThreeDScene):
-    """Box-free two-ministry comparison with uniform-dimension high-res minister portraits."""
+    """Ground-up rebuild: two strictly uniform bordered minister portraits with generous RTL separation."""
+
     def construct(self):
-        p = split(A + "ethernet.jpg", A + "s86_digital_sovereignty_center.jpg",
-                  darken=0.34, tint=0.48, blur=12)
-        sanad_p, darraji_p = portrait_pair_uniform(
-            ["مصطفى سند.png", "محمد صاحب الدراجي.png"],
-            width=2.35,
-            height=2.75,
+        p = plate("s86_digital_sovereignty_center.jpg", darken=0.40, tint=0.48)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "السيادة الرقمية… منو يقود؟",
+            kicker="شعار واحد بمسارين بين وزارتين",
+            accent=GOLD,
+            title_size=50,
+        )
+        sanad_card = portrait_card_rtl(
+            "مصطفى سند.png",
+            "مصطفى سند",
+            role="الاتصالات · مركز بيانات بغداد",
+            width=2.15,
+            height=2.45,
+            border=SKY,
+            border_width=10,
+            focus=(0.5, 0.22),
+        )
+        darraji_card = portrait_card_rtl(
+            "محمد صاحب الدراجي.png",
+            "محمد الدراجي",
+            role="الاقتصاد الرقمي · تكامل مو تداخل",
+            width=2.15,
+            height=2.45,
             border=GOLD,
             border_width=10,
+            focus=(0.5, 0.22),
         )
-        comms = VGroup(
-            big("الاتصالات · مصطفى سند", size=38, color=SKY),
-            divider(color=SKY, width=3.4, stroke_width=4, opacity=0.85),
-            big("مركز بيانات بغداد", size=38, color=CREAM),
-        ).arrange(DOWN, buff=0.12)
-        ministry = VGroup(
-            big("الاقتصاد الرقمي · الدراجي", size=38, color=GOLD),
-            divider(color=GOLD, width=3.4, stroke_width=4, opacity=0.85),
-            big("«تكامل مو تداخل»", size=38, color=CREAM),
-        ).arrange(DOWN, buff=0.12)
-        comms_col = Group(sanad_p, comms).arrange(DOWN, buff=0.18)
-        ministry_col = Group(darraji_p, ministry).arrange(DOWN, buff=0.18)
-        pair = Group(ministry_col, comms_col).arrange(RIGHT, buff=0.45)
-        if pair.width > HEADLINE_MAX_WIDTH:
-            pair.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        if pair.height > 4.35:
-            pair.scale_to_fit_height(4.35)
-        pair.to_edge(DOWN, buff=_SAFE_BOTTOM)
-        clamp_safe(pair)
+        pair = rtl_row(sanad_card, darraji_card, buff=1.50, aligned_edge=UP)
+        grid.place_in_body(pair, header_mob=hdr, gap=0.28)
 
         def go(scene):
-            scene.play(comms.animate.scale(1.05), run_time=0.4)
-            scene.play(comms.animate.scale(1 / 1.05), run_time=0.4)
-            scene.play(ministry.animate.scale(1.05), run_time=0.4)
-            scene.play(ministry.animate.scale(1 / 1.05), run_time=0.4)
+            scene.play(_pulse_seq((sanad_card, darraji_card), scale=1.05))
 
-        cine(self, p, headline("السيادة الرقمية… منو يقود؟", size=64),
-             [sanad_p, comms, darraji_p, ministry], motion=go)
+        cine(self, p, None, [hdr, pair], motion=go)
