@@ -296,7 +296,7 @@ class S55SevenDirectorates(Scene):
     field its own chip -- no merged pairs, no «عنصر واحد», no
     dot numbering, one accent. مجالات عمل, مو أسماء رسمية."""
     def construct(self):
-        p = plate("servers_noir.jpg", darken=0.40, tint=0.58)
+        p = plate("s55_seven_directorates_org.jpg", darken=0.40, tint=0.58)
         hero = Group(glow((240, 180, 41), width=5.2, alpha=135)
                      .move_to([5.05, 0.95, 0]),
                      bignum("7", size=225, color=GOLD).move_to([5.05, 0.95, 0]))
@@ -676,7 +676,7 @@ class S62NameShrunk(Scene):
     Two nameplates, one downward arrow; no scissors, no strike,
     no river reflection. Script line 5."""
     def construct(self):
-        p = plate("seats.jpg", darken=0.42, tint=0.46)
+        p = plate("s62_ministry_name_shrunk.jpg", darken=0.42, tint=0.46)
         def nameplate(lines, color, y, w=10.9):
             texts = VGroup(*[big(t, size=56, color=c) for t, c in lines])
             texts.arrange(DOWN, buff=0.14)

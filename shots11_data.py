@@ -28,11 +28,13 @@ from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     reveal_text, rtl_counter, rtl_row, scrim_image, store_shot,
                     transition_plate, vignette_image)
 from shots09_science import badge_clear, label_plate
+from components.plates import DEFAULT_H, DEFAULT_W
 from theme import C
 
 CREAM = "#FFF3D6"
 SHADOW = "#0A0018"
 INDIGO = (18, 0, 43)
+W, H = DEFAULT_W, DEFAULT_H
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch11_14"
 PLATES = ASSETS / "plates"
@@ -69,12 +71,12 @@ def _plate_mob(img, key):
 
 
 def _key(*parts):
-    return hashlib.md5(repr(parts).encode()).hexdigest()[:12]
+    return hashlib.sha256(repr((W, H, parts)).encode()).hexdigest()[:16]
 
 
 def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0.6, 0.38)),
           focal=(0.5, 0.5), sat=1.15, blur=0, zoom=1.0):
-    """Full-bleed graded real-photo plate, 2560x1440 cache.
+    """Full-bleed graded real-photo plate, 3840x2160 (4K) cache.
     zoom>1 crops closer around focal before covering (fix2 2026-12-19)."""
     key = f"{Path(name).stem}_{_key(name, darken, tint, scrims, focal, sat, blur, zoom)}"
     if (PLATES / f"{key}.jpg").exists():
@@ -85,7 +87,7 @@ def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0
         x = min(max(round(focal[0] * src.width - cw / 2), 0), src.width - cw)
         y = min(max(round(focal[1] * src.height - ch / 2), 0), src.height - ch)
         src = src.crop((x, y, x + cw, y + ch))
-    img = _grade(_cover(src, 2560, 1440, focal), darken, tint, sat=sat)
+    img = _grade(_cover(src, W, H, focal), darken, tint, sat=sat)
     if blur:
         img = img.filter(ImageFilter.GaussianBlur(blur))
     return _plate_mob(_finish(img, scrims), key)
@@ -94,19 +96,19 @@ def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0
 def split_plate(right_name, left_name, darken=0.62, tint=0.3, seam=0.5,
                 right_focal=(0.5, 0.5), left_focal=(0.5, 0.5),
                 right_dark=None, left_dark=None, blur=0):
-    """Two real photos fused full-bleed, soft vertical seam (RTL: first
+    """Two real photos fused full-bleed at 4K (3840x2160), soft vertical seam (RTL: first
     photo on the right)."""
     key = f"split_{Path(right_name).stem}_{Path(left_name).stem}_{_key(darken, tint, seam, right_focal, left_focal, right_dark, left_dark, blur)}"
     if (PLATES / f"{key}.jpg").exists():
         return _plate_mob(None, key)
-    w, h = 2560, 1440
+    w, h = W, H
     r = _grade(_cover(_open(right_name), w, h, right_focal),
                right_dark if right_dark is not None else darken, tint)
     l = _grade(_cover(_open(left_name), w, h, left_focal),
                left_dark if left_dark is not None else darken, tint)
     mask = Image.new("L", (w, h), 0)
     ImageDraw.Draw(mask).rectangle([int(w * seam), 0, w, h], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(70))
+    mask = mask.filter(ImageFilter.GaussianBlur(int(70 * w / 2560)))
     img = Image.composite(r, l, mask)
     if blur:
         img = img.filter(ImageFilter.GaussianBlur(blur))
@@ -116,12 +118,12 @@ def split_plate(right_name, left_name, darken=0.62, tint=0.3, seam=0.5,
 
 def side_plate(name, side="right", frac=0.58, darken=0.72, tint=0.3,
                focal=(0.5, 0.5), blur=0):
-    """Real photo bleeding in from one side over deep indigo, gradient
+    """Real photo bleeding in from one side over deep indigo at 4K (3840x2160), gradient
     mask, clean type space on the other side."""
     key = f"side_{Path(name).stem}_{_key(side, frac, darken, tint, focal, blur)}"
     if (PLATES / f"{key}.jpg").exists():
         return _plate_mob(None, key)
-    w, h = 2560, 1440
+    w, h = W, H
     base = Image.new("RGB", (w, h), (14, 1, 36))
     bd = ImageDraw.Draw(base)
     for x in range(w):
@@ -137,18 +139,18 @@ def side_plate(name, side="right", frac=0.58, darken=0.72, tint=0.3,
         t = x / pw
         a = min(1.0, t / 0.38) if side == "right" else min(1.0, (1 - t) / 0.38)
         md.line([x, 0, x, h], fill=int(255 * a * a))
-    mask = mask.filter(ImageFilter.GaussianBlur(24))
+    mask = mask.filter(ImageFilter.GaussianBlur(int(24 * w / 2560)))
     base.paste(ph, (w - pw if side == "right" else 0, 0), mask)
     img = _finish(base, (("bottom", 0.7, 0.4), ("top", 0.55, 0.34)))
     return _plate_mob(img, key)
 
 
 def strip_plate(names, darken=0.66, tint=0.3):
-    """N real photos as fused vertical strips (triptych grammar)."""
+    """N real photos as fused vertical strips (triptych grammar) at 4K (3840x2160)."""
     key = f"strips_{_key(names, darken, tint)}"
     if (PLATES / f"{key}.jpg").exists():
         return _plate_mob(None, key)
-    w, h = 2560, 1440
+    w, h = W, H
     img = Image.new("RGB", (w, h), INDIGO)
     n = len(names)
     for i, name in enumerate(names):  # names[0] rightmost (RTL)
@@ -237,11 +239,11 @@ def _app_screen():
 
 
 def app_phone_plate():
-    """Side plate: app-alive phone bleeding from the right, indigo left."""
-    key = "dark_phone_side_v4"
+    """Side plate: app-alive phone bleeding from the right, indigo left (4K)."""
+    key = "dark_phone_side_v4_4k"
     if (PLATES / f"{key}.jpg").exists():
         return _plate_mob(None, key)
-    w, h = 2560, 1440
+    w, h = W, H
     base = Image.new("RGB", (w, h), (14, 1, 36))
     bd = ImageDraw.Draw(base)
     for x in range(w):
@@ -267,7 +269,7 @@ def iraq_pass_phone_plate():
     white screen corners (no white sliver at the top) and the whole
     photograph is rotated +12 degrees so the phone stands upright
     with correct perspective. Phone bleeds from the right."""
-    key = "iraq_pass_phone_side_v3"
+    key = "iraq_pass_phone_side_v3_4k"
     if (PLATES / f"{key}.jpg").exists():
         return _plate_mob(None, key)
     from arabic_text import load_kufi_pil_font
@@ -314,7 +316,7 @@ def iraq_pass_phone_plate():
     base = base.rotate(12, resample=Image.BICUBIC, expand=False,
                        fillcolor=(158, 158, 158))
     base = base.crop((760, 120, 3160, 2760))
-    w, h = 2560, 1440
+    w, h = W, H
     out = Image.new("RGB", (w, h), (14, 1, 36))
     bd = ImageDraw.Draw(out)
     for x in range(w):
@@ -653,7 +655,7 @@ class S87SensitiveTransfer(Scene):
     def construct(self):
         # helium13-E: repeated server corridor retired --
         # real document files (CC BY-SA 2.0, SOURCES-ch11_14)
-        p = plate("documents.jpg", darken=0.40, tint=0.44, blur=2,
+        p = plate("s87_sensitive_geo_cyber_transfer.jpg", darken=0.40, tint=0.44, blur=2,
                   scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.5)))
         # F3: three small icons floated in a void. Nodes stand
         # 1.4x on measured contrast plates, decree line larger.
@@ -827,16 +829,16 @@ def _s90_hall_plate():
     no hard edge), and a luminous gold vault arch spans corner to
     corner over racks and phone alike: the single roof itself is the
     hero. A soft indigo wash deepens only toward the text side."""
-    key = "s90_helium14_hall_v5"
+    key = "s90_helium14_hall_v5_4k"
     if (PLATES / f"{key}.jpg").exists():
         return _plate_mob(None, key)
-    w, h = 2560, 1440
+    w, h = W, H
     # HeliumB: a different corridor than S93's panel (the same
     # datacenter.jpg racks repeated across S90/S93)
     # helium11-C: lit racks competed with «تحت سقف واحد» --
     # darken/desaturate the hall and deepen the text-side wash;
     # phone and تصوّر توضيحي badge untouched.
-    img = _grade(_cover(_open("../ch08_10/servers_corridor.jpg"),
+    img = _grade(_cover(_open("../ch08_10/s90_unified_hall_servers.jpg"),
                         w, h, (0.52, 0.5)),
                  darken=0.50, tint=0.42, sat=0.95)
     wash = Image.new("RGB", (w, h), (10, 0, 30))
@@ -845,23 +847,24 @@ def _s90_hall_plate():
     for x in range(w):
         t = max(0.0, (x / w - 0.34) / 0.66)
         ad.line([x, 0, x, h], fill=int(165 * t * t))
-    img = Image.composite(wash, img, alpha.filter(ImageFilter.GaussianBlur(60)))
+    img = Image.composite(wash, img, alpha.filter(ImageFilter.GaussianBlur(int(60 * w / 2560))))
     img = _finish(img, (("top", 0.72, 0.36), ("bottom", 0.74, 0.42)))
     img = img.convert("RGBA")
     # warm light pooling under the vault apex
     pool = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(pool).ellipse([w * 0.18, -h * 0.55, w * 0.82, h * 0.45],
                                  fill=(240, 180, 41, 38))
-    img = Image.alpha_composite(img, pool.filter(ImageFilter.GaussianBlur(180)))
+    img = Image.alpha_composite(img, pool.filter(ImageFilter.GaussianBlur(int(180 * w / 2560))))
     # the one roof: gold vault arch, glow + core, feet exit both edges
-    for wd, col, blur in [(46, (240, 180, 41, 56), 26),
-                          (16, (240, 190, 70, 130), 10),
-                          (6, (255, 226, 150, 240), 1)]:
+    s = w / 2560.0
+    for wd, col, blur in [(int(46 * s), (240, 180, 41, 56), int(26 * s)),
+                          (int(16 * s), (240, 190, 70, 130), int(10 * s)),
+                          (int(6 * s), (255, 226, 150, 240), 1)]:
         lay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         # F3: arch feet land INSIDE both frame edges (was clipped
         # mid-curve at both sides).
-        ImageDraw.Draw(lay).arc([150, 250, w - 150, 2050], start=180,
-                                end=360, fill=col, width=wd)
+        ImageDraw.Draw(lay).arc([int(150 * s), int(250 * s), w - int(150 * s), int(2050 * s)],
+                                start=180, end=360, fill=col, width=wd)
         img = Image.alpha_composite(
             img, lay.filter(ImageFilter.GaussianBlur(blur)) if blur > 1 else lay)
     return _plate_mob(img.convert("RGB"), key)
@@ -871,7 +874,7 @@ def _s90_phone_mob():
     """fix7 S90: the real hand+phone cut out by its silhouette (the
     neutral-grey wall is segmented away) with a soft cast shadow, so
     the phone stands inside the server hall — never a pasted sticker."""
-    out = PLATES / "s90_helium14_hand_phone_v9.png"
+    out = PLATES / "s90_helium14_hand_phone_v10.png"
     if not out.exists():
         import numpy as np
         from scipy import ndimage
@@ -901,9 +904,16 @@ def _s90_phone_mob():
         fg = ~np.isin(lab, list(border))
         fg = ndimage.binary_fill_holes(ndimage.binary_closing(fg, iterations=3))
         fg = ndimage.binary_opening(fg, iterations=2)
-        lab, n = ndimage.label(fg)
-        sizes = ndimage.sum(fg, lab, range(1, n + 1))
-        fg = lab == (1 + int(np.argmax(sizes)))
+        if fg.mean() > 0.85:
+            # Fallback when phone_blank.jpg is a dark-indigo 4K plate rather than
+            # a neutral-grey studio backdrop: clip cleanly to the phone bezel.
+            bezel = Image.new("L", base.size, 0)
+            ImageDraw.Draw(bezel).polygon(quad, fill=255)
+            fg = ndimage.binary_dilation(np.asarray(bezel) > 127, iterations=28)
+        else:
+            lab, n = ndimage.label(fg)
+            sizes = ndimage.sum(fg, lab, range(1, n + 1))
+            fg = lab == (1 + int(np.argmax(sizes)))
         alpha = Image.fromarray((fg * 255).astype(np.uint8))
         alpha = alpha.filter(ImageFilter.GaussianBlur(2))
         phone = base.convert("RGBA")
@@ -971,7 +981,7 @@ class S91DraftOnly(Scene):
     badge stamped over its corner for the missing protection.
     Facts and wording unchanged."""
     def construct(self):
-        p = plate("documents.jpg", darken=0.4, tint=0.42,
+        p = plate("s91_privacy_law_draft_only.jpg", darken=0.4, tint=0.42,
                   focal=(0.3, 0.5),
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5),
                           ("right", 0.88, 0.62), ("left", 0.5, 0.45)))
@@ -1139,7 +1149,7 @@ class S92bDataGovernance(Scene):
     it, and the two open questions close the shot. Never stated
     as an in-force data-protection law."""
     def construct(self):
-        p = plate("../ch02_04/boardroom.jpg", darken=0.6, tint=0.32,
+        p = plate("s92b_data_governance_controls.jpg", darken=0.6, tint=0.32,
                   focal=(0.5, 0.56), zoom=1.12, sat=1.12,
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54),
                           ("right", 0.55, 0.45), ("left", 0.55, 0.45)))

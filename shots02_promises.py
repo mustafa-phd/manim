@@ -28,6 +28,7 @@ from common import (CORAL, GOLD, SKY, TEAL, VIOLET, build_plate_mob,
                     finish_plate_image, grade_image, header, headline, icon,
                     num, open_asset_rgb, qmark, rtl_counter, rtl_row,
                     scrim_image, store_shot, vignette_image)
+from components.plates import DEFAULT_H, DEFAULT_W
 from theme import C
 
 CREAM = "#FFF3D6"
@@ -37,7 +38,7 @@ ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch02_04"
 GRADED = ASSETS / "graded"
 GRADED.mkdir(parents=True, exist_ok=True)
 INDIGO = (18, 0, 43)
-W, H = 2560, 1440
+W, H = DEFAULT_W, DEFAULT_H
 
 
 # ---------------------------------------------------------------- plates
@@ -46,7 +47,7 @@ def _open(name):
 
 
 def _key(prefix, params):
-    return f"{cache_key(prefix, params)}.jpg"
+    return f"{cache_key(prefix, (W, H, params))}.jpg"
 
 
 def _cover(img, w, h, focus=(0.5, 0.5), zoom=1.0):
@@ -1121,7 +1122,7 @@ class S13SameName(Scene):
         mark.move_to([0, 2.9, 0])
         halo = glow2((240, 180, 41), width=5.6, alpha=105)
         halo.move_to([0, -0.4, 0])
-        plate_mob = split_rel("fingerprint_macro_crop.jpg",
+        plate_mob = split_rel("s13_iraqpass_identity.jpg",
                               "covid_antigen_test.jpg",
                               darken=0.66, tint=0.16, seam=0.5,
                               rfocus=(0.45, 0.5), rzoom=1.05,
@@ -1256,7 +1257,7 @@ class S16DigitalDinar(Scene):
                             [-2.56, 0.55, 0], fill_color=GOLD,
                             fill_opacity=1, stroke_width=0)
         hero_arrow = VGroup(hero_glow, hero_shaft, hero_head)
-        coin = disc_obj("../iraqi_dinar_bundles_crop.jpg", diam=4.05,
+        coin = disc_obj("s16_digital_dinar_coin.jpg", diam=4.05,
                         rim=(240, 180, 41), focus=(0.45, 0.5))
         coin.move_to([0, 0.68, 0])
         # helium8-A: the dinar is ELECTRONIC -- a dashed digital halo
@@ -1326,7 +1327,7 @@ class S12Total1048(Scene):
         line.move_to([0, -1.55, 0])
         # Mustafa 2026-12-26: no river -- the service network
         # itself (WMF servers, CC BY-SA 3.0) behind the 1048.
-        plate_mob = ext_plate("servers_cables.jpg", darken=0.52,
+        plate_mob = ext_plate("s12_ur_portal_1048.jpg", darken=0.52,
                               tint=0.3, focus=(0.5, 0.5), sat=1.1, blur=3,
                               scrims=(("bottom", 0.9, 0.52), ("top", 0.72, 0.42)))
         show(self, "S12", plate_mob, None,

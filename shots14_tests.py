@@ -55,13 +55,13 @@ class S111ThreeTests(Scene):
     empty office, not as «حساب شفاف») / signing / live phone.
     No icons over photos."""
     def construct(self):
-        p = plate("bridge_night.jpg", darken=0.4, tint=0.44,
+        p = plate("s111_three_practical_tests.jpg", darken=0.4, tint=0.44,
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
         panels = []
         for name, focal, color, number, text in [
-                ("../iraqi_dinar_bundles_crop.jpg", (0.36, 0.42), GOLD,
+                ("s111_test_transparent_account.jpg", (0.36, 0.42), GOLD,
                  "1", "حساب شفاف"),
-                ("signing.jpg", (0.5, 0.45), TEAL, "2", "قانون وشفافية"),
+                ("s111_test_law_transparency.jpg", (0.5, 0.45), TEAL, "2", "قانون وشفافية"),
                 # helium8-D: the POS/contactless-payment photo
                 # retired -- a government transaction is not a
                 # payment terminal. Now a phone scanning a paper
@@ -96,7 +96,7 @@ class S112FeasibilityStudy(Scene):
         # helium10-D: the giant yellow ؟ no longer overlaps either
         # photograph -- cards narrower and further out, ؟ smaller,
         # a clean gap on both sides of it
-        card_r = photo_card("signing.jpg", 4.45, 3.3,
+        card_r = photo_card("s112_draft_law_signing.jpg", 4.45, 3.3,
                             focal=(0.55, 0.45), border=TEAL,
                             darken=0.7, tint=0.36)
         card_r.move_to([3.55, 0.62, 0])
@@ -104,7 +104,7 @@ class S112FeasibilityStudy(Scene):
                         bignum("133", size=62, color=TEAL),
                         big("صفحة", size=48, color=CREAM), buff=0.32)
         fit(lab_r, 4.9).next_to(card_r, DOWN, buff=0.34)
-        card_l = photo_card("../ch08_10/binders.jpg", 4.45, 3.3,
+        card_l = photo_card("s112_feasibility_133_pages.jpg", 4.45, 3.3,
                             focal=(0.22, 0.5), border=CORAL,
                             darken=0.68, tint=0.34)
         card_l.move_to([-3.55, 0.62, 0])
@@ -146,7 +146,7 @@ class S113DraftDeadline(Scene):
     is NOT shown here: no start is published, so no end date can
     be computed -- a political promise, not a binding deadline."""
     def construct(self):
-        p = plate("signing.jpg", darken=0.58, tint=0.34, focal=(0.62, 0.45), blur=8,
+        p = plate("s113_draft_three_month_deadline.jpg", darken=0.58, tint=0.34, focal=(0.62, 0.45), blur=8,
                   scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48),
                           ("right", 0.75, 0.55)))
         hero = VGroup(rtl_row(bignum("3", size=230, color=GOLD),
@@ -171,7 +171,7 @@ class S114HundredDayPlan(Scene):
     darkened hard so the start label and the 100 no longer sit
     washed-out over the sun reflection on the Tigris."""
     def construct(self):
-        p = plate("dawn_baghdad.jpg", darken=0.42, tint=0.4,
+        p = plate("s114_hundred_day_plan.jpg", darken=0.42, tint=0.4,
                   scrims=(("top", 0.92, 0.5), ("bottom", 0.95, 0.68)))
         line = Line([5.4, 0.35, 0], [-5.4, 0.35, 0], color=CREAM,
                     stroke_width=6, stroke_opacity=0.85)
@@ -235,10 +235,10 @@ class S115DraftMustSettle(Scene):
     """Dec25: org-chart deleted. Real draft document hero centre,
     four names around it, no lines, no icons."""
     def construct(self):
-        p = plate("../ch08_10/binders.jpg", darken=0.42, tint=0.46,
+        p = plate("s115_draft_must_settle_powers.jpg", darken=0.42, tint=0.46,
                   blur=2, focal=(0.5, 0.45),
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5)))
-        card = photo_card("signing.jpg", 4.7, 3.5, focal=(0.55, 0.45),
+        card = photo_card("s115_legal_mandate_signing.jpg", 4.7, 3.5, focal=(0.55, 0.45),
                           border=GOLD)
         card.move_to([0, -0.95, 0])
         centre = big("القانون لازم يحسم", size=72, color=GOLD)
@@ -299,7 +299,7 @@ class S117PrepareNotPublish(Scene):
     جواب. وإذا انكتبت وما انشرت، خطوة صارت، بس الشفافية ما
     تحققت».) The 100-day requirements stay in S117b."""
     def construct(self):
-        p = plate("documents.jpg", darken=0.5, tint=0.38, blur=3,
+        p = plate("s117_prepare_not_publish.jpg", darken=0.5, tint=0.38, blur=3,
                   focal=(0.5, 0.45),
                   scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54),
                           ("left", 0.8, 0.52), ("right", 0.8, 0.52)))
@@ -337,7 +337,7 @@ class S117bHundredDayRequirements(Scene):
     beat: «فالمطلوب إعلان بدايتها ونهايتها، وشنو يخلص بيها
     بالضبط» -- calendar / flag / box nodes in RTL sequence."""
     def construct(self):
-        p = plate("bridge_night.jpg", darken=0.66, tint=0.32,
+        p = plate("s117b_hundred_day_requirements.jpg", darken=0.66, tint=0.32,
                   focal=(0.5, 0.55), sat=1.2,
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
         lower_lab = rtl_row(big("متطلبات خطة", size=56, color=SKY),
@@ -390,7 +390,7 @@ class S118TransparentAccount(Scene):
         # the bundles photo above, a solid label zone below,
         # split by a gold rule, «150 مليون دولار» centred in
         # its own zone with even padding on every side.
-        p = plate("archive.jpg", darken=0.52, tint=0.42, blur=6,
+        p = plate("s118_transparent_savings_audit.jpg", darken=0.52, tint=0.42, blur=6,
                   focal=(0.5, 0.45),
                   scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.52),
                           ("right", 0.86, 0.6)))
@@ -398,7 +398,7 @@ class S118TransparentAccount(Scene):
         photo_h, label_h = 3.8, 1.7
         card_top = 2.35
         hero_card = photo_card(
-            "../extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
+            "s118_savings_150m_dollars.jpg",
             card_w, photo_h, focal=(0.5, 0.42), border=GOLD,
             darken=0.98)
         # photo_card's bbox includes its offset shadow; shift
@@ -559,7 +559,7 @@ class S121SubscribeReturn(Scene):
     def construct(self):
         # helium10-D: bridge plate graded deeper so the pink
         # conditional line keeps AA contrast over the railings
-        p = plate("bridge_night.jpg", darken=0.52, tint=0.38,
+        p = plate("s121_subscribe_january_return.jpg", darken=0.52, tint=0.38,
                   focal=(0.5, 0.55), sat=1.15,
                   scrims=(("top", 0.94, 0.5), ("bottom", 0.92, 0.52),
                           ("left", 0.78, 0.55)))
@@ -644,7 +644,7 @@ class S121aBudgetVotePostponed(Scene):
     («وبالمتابعة…»). Saturday 26 stays as the timeline's
     origin node; no reason the script never gave."""
     def construct(self):
-        p = plate("baghdad_skyline.jpg", darken=0.52, tint=0.4,
+        p = plate("s121a_budget_vote_postponed.jpg", darken=0.52, tint=0.4,
                   focal=(0.5, 0.45),
                   scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)))
         line = Line([5.2, -0.08, 0], [-5.2, -0.08, 0], color=CREAM,
@@ -708,7 +708,7 @@ class S121bWhoPaysWhoBenefits(Scene):
     under «لليوم التشكيلات», balancing «أنت» opposite it.
     Existing closing shots untouched."""
     def construct(self):
-        p = plate("baghdad_night.jpg", darken=0.68, tint=0.34,
+        p = plate("s121b_who_pays_who_benefits.jpg", darken=0.68, tint=0.34,
                   focal=(0.5, 0.5), sat=1.15,
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
         pays = VGroup(icon("wallet-fill", CORAL, 1.1),
@@ -761,7 +761,7 @@ class S122Verdict(Scene):
         # helium14-F4: darkened/blurred with a hard top scrim --
         # the م of «الحكم» descended onto the gavel's pale band
         # and lost contrast; the gavel stays the hero below
-        p = plate("gavel.jpg", darken=0.40, tint=0.50, blur=4,
+        p = plate("s122_final_verdict_no_law.jpg", darken=0.40, tint=0.50, blur=4,
                   scrims=(("top", 0.96, 0.56), ("bottom", 0.92, 0.52)))
         items = []
         for name, color, text in [
@@ -785,7 +785,7 @@ class S123Year2015(Scene):
     of the 9, never split as «9 نحو سنين») — one row, equal
     number size, fitted labels that never touch (helium4-E)."""
     def construct(self):
-        p = plate("archive.jpg", darken=0.5, tint=0.4, focal=(0.5, 0.45),
+        p = plate("s123_year_2015_warning.jpg", darken=0.5, tint=0.4, focal=(0.5, 0.45),
                   scrims=(("top", 0.9, 0.46), ("bottom", 0.92, 0.56)))
         blocks = []
         for number, color, lines in [
@@ -853,7 +853,7 @@ class S124EndBridge(Scene):
         # helium5-D contrast only (content untouched): brighter
         # dawn plate + plaques behind the promise and both zone
         # labels, brighter teal sublines.
-        p = plate("dawn_baghdad.jpg", darken=0.7, tint=0.26,
+        p = plate("s124_end_bridge_science_story.jpg", darken=0.7, tint=0.26,
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
         promise_main = big("نختبر المعاملة من الموبايل، گدامكم",
                            size=62, color=CREAM)

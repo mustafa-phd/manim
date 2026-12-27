@@ -52,7 +52,7 @@ class S37Timeline(Scene):
     aligned row of light over the arches, thin gold leaders drop to
     glowing stations on the street. No domino buildings, no ribbon."""
     def construct(self):
-        plate_mob = plate2("baghdad_path.jpg", focus=(0.5, 0.45), darken=0.40,
+        plate_mob = plate2("s37_ministry_origin_timeline.jpg", focus=(0.5, 0.45), darken=0.40,
                            tint=0.30, warm=0.04, sat=0.82, blur=2.6,
                            scrims=(("top", 0.88, 0.52), ("bottom", 0.55, 0.34)),
                            glow=(0.5, 0.72, (255, 170, 70), 36))

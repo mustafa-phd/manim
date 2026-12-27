@@ -137,7 +137,7 @@ class S78ThreeObstacles(Scene):
     two-line narrow labels with clear air between them, no colour
     bars. One accent (gold)."""
     def construct(self):
-        p = plate("datacenter2.jpg", darken=0.72, tint=0.38)
+        p = plate("s78_internet_legacy_training.jpg", darken=0.72, tint=0.38)
         # helium4-C: «تدريب موظفين» read as a service on offer;
         # the spoken obstacle is its absence («الموظف ما متدرب
         # عليها صدگ») -- نقص تدريب.
@@ -181,7 +181,7 @@ class S80GatewaysUnavailable(Scene):
     بهالمنصتين»). The old وسيط -> بوابة discs put the X between
     a gateway and a globe, which is not what is blocked."""
     def construct(self):
-        p = plate("earth_night.jpg", darken=0.92, tint=0.17)
+        p = plate("s80_global_payment_gateways.jpg", darken=0.92, tint=0.17)
         # F3: one long line forced fit() to shrink the whole
         # block; the qualifier now stands on two full-size lines.
         names = VGroup(bignum("Stripe", size=108, color=VIOLET),
@@ -271,7 +271,7 @@ class S81CommissionCap(Scene):
     kept verbatim: مثال منشور واحد، مو سقف. Percent left of
     digits; gold=أساسية, sky=ربط."""
     def construct(self):
-        p = plate("card_laptop.jpg", darken=0.52, tint=0.46)
+        p = plate("s81_gateway_commission_cap.jpg", darken=0.52, tint=0.46)
         bars = [_layer_bar(4.7, 2.02, 9.0, CORAL, "أريبا · بوابة",
                            "200 + %3", h=0.84, font_scale=0.95,
                            unit="دينار"),
@@ -318,7 +318,7 @@ class S81bSaleEffect(Scene):
     as two pills: تأسيس 300 ألف مرة وحدة, اشتراك أريبا 25
     ألف شهرياً دولياً. Percent left of digits."""
     def construct(self):
-        p = plate("card_laptop.jpg", darken=0.58, tint=0.42)
+        p = plate("s81b_international_sale_fee.jpg", darken=0.58, tint=0.42)
         sale = rtl_row(big("بيع دولي", size=48, color=CREAM),
                        bignum("100,000", size=86, color=CREAM),
                        _dinar(CREAM, 36),
@@ -527,7 +527,7 @@ class S81dLocal(Scene):
     أريبا %1+100 bar; الخصم ويا رسم المنصة. Percent left of
     digits."""
     def construct(self):
-        p = plate("bank.jpg", darken=0.52, tint=0.42)
+        p = plate("s81d_local_card_sale.jpg", darken=0.52, tint=0.42)
         sale = rtl_row(big("بيع محلي", size=54, color=CREAM),
                        bignum("100,000", size=100, color=CREAM),
                        _dinar(CREAM, 38),
@@ -566,7 +566,7 @@ class S81d2Small(Scene):
     حدّها الأدنى بالخطتين النسبيتين); طبقتان، مو وحدة closes.
     Percent left of digits."""
     def construct(self):
-        p = plate("bank.jpg", darken=0.58, tint=0.38)
+        p = plate("s81d2_small_ticket_fee.jpg", darken=0.58, tint=0.38)
         # comparison strip: full track = the sale, coral slice
         # at the right (RTL start) = the 200 fee
         strip_w = 10.6
@@ -643,7 +643,7 @@ class S81eAlternatives(Scene):
     المقارنة. Caveats kept: أمثلة شروط مختلفة, عمولة بوابة
     فقط, محلياً جوّه 5,000. Percent left of digits."""
     def construct(self):
-        p = plate("market_baghdad.jpg", darken=0.42, tint=0.48)
+        p = plate("s81e_merchant_alternatives.jpg", darken=0.42, tint=0.48)
         cols = []
         specs = [
             (4.55, GOLD, "دفع", "daf", "محل ثابت أو زيارة",
@@ -744,7 +744,7 @@ class S82EcommerceSystem(Scene):
     covered areas are discs in a calm grid. No cream card, no fan
     of lines."""
     def construct(self):
-        p = plate("market_baghdad.jpg", darken=0.84, tint=0.27)
+        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.84, tint=0.27)
         system = VGroup(rtl_row(big("رقم", size=60, color=CREAM),
                                 bignum("4", size=230, color=GOLD),
                                 buff=0.28),
@@ -812,7 +812,7 @@ class S83NoDisputeMechanism(Scene):
     """Merchant and buyer face each other across one X over the
     Kirkuk bazaar; بلا آلية حسم centred, no shield."""
     def construct(self):
-        p = plate("../ch02_04/kirkuk_bazaar.jpg", darken=0.6, tint=0.44)
+        p = plate("s83_payment_dispute_gap.jpg", darken=0.6, tint=0.44)
         merchant = disc_node("تاجر", GOLD, [4.3, 0.65, 0], "shop-window",
                              size=50, r=1.0, icon_h=1.15)
         buyer = disc_node("مشتري", GOLD, [-4.3, 0.65, 0], "person-fill",
@@ -841,7 +841,7 @@ class S84AiNeedsGround(Scene):
     chip row under them. Headline is only «مديرية الذكاء
     الاصطناعي». One accent (gold)."""
     def construct(self):
-        p = plate("servers_corridor.jpg", darken=0.82, tint=0.28)
+        p = plate("s84_ai_power_cooling_compute.jpg", darken=0.82, tint=0.28)
         # main node: AI + innovation, one wide hub pill
         hub_bg = RoundedRectangle(width=7.2, height=1.28,
                                   corner_radius=0.64,
@@ -904,7 +904,7 @@ class S85WhoIsResponsible(Scene):
     through the centre toward a big ؟ disc over the head
     chair -- who leads is contested from every side."""
     def construct(self):
-        p = plate("../ch02_04/boardroom.jpg", darken=0.48, tint=0.5)
+        p = plate("s85_four_authorities_mandate.jpg", darken=0.48, tint=0.5)
         centre = [0.2, -0.35, 0]
         halo = glow((240, 180, 41), width=5.5, alpha=120).move_to(centre)
         spots = [("الاقتصاد الرقمي", GOLD, [4.55, 1.7, 0]),
@@ -959,7 +959,7 @@ class S86SameSlogan(Scene):
     helium11-C: Tier III is not in the script -- the pill now
     carries only the declared goal, هدف معلن: السيادة الرقمية."""
     def construct(self):
-        p = split(A + "ethernet.jpg", A + "servers_noir.jpg",
+        p = split(A + "ethernet.jpg", A + "s86_digital_sovereignty_center.jpg",
                   darken=0.52, tint=0.38, blur=12)
         opened = rtl_row(big("افتتحه مصطفى سند ·", size=38,
                              color=CREAM),

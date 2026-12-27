@@ -37,7 +37,7 @@ class S102GtmiRecall(Scene):
     axes WITH their values (core systems restored), overall
     46.42 needle lands exactly."""
     def construct(self):
-        p = plate("baghdad_night.jpg", darken=0.82, tint=0.3, sat=1.25,
+        p = plate("s102_gtmi_index_recall.jpg", darken=0.82, tint=0.3, sat=1.25,
                   scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48)))
         g, needle, needle_final = gauge(46.42, color=GOLD,
                                         center=(-3.3, -0.35), r=2.35)
@@ -115,7 +115,7 @@ class S103Services64(Scene):
     """Bar grammar: services 63.88 fills its track from the
     right; hero number above, chips below."""
     def construct(self):
-        p = plate("../ch02_04/card_laptop.jpg", darken=0.44, tint=0.46,
+        p = plate("s103_public_services_64.jpg", darken=0.44, tint=0.46,
                   blur=8, focal=(0.42, 0.55),
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
         # helium9-D: script «حوالي أربعة وستين» -- حوالي right
@@ -187,7 +187,7 @@ class S105Engagement25(Scene):
     def construct(self):
         # helium7-D: background darkened hard so the framed
         # 10x10 grid and its lit quarter carry the shot
-        p = plate("mutanabbi.jpg", darken=0.3, tint=0.55,
+        p = plate("s105_citizen_engagement_25.jpg", darken=0.3, tint=0.55,
                   focal=(0.5, 0.42),
                   scrims=(("top", 0.94, 0.44), ("bottom", 0.95, 0.54),
                           ("left", 0.85, 0.55), ("right", 0.8, 0.5)))
@@ -219,7 +219,7 @@ class S106CoreAndTotal(Scene):
     """Equation grammar: the overall is the mean of the four
     axes -- core systems 60.48 back in the sum, 46.42 below."""
     def construct(self):
-        p = plate("datacenter.jpg", darken=0.4, tint=0.5,
+        p = plate("s106_gtmi_core_and_total.jpg", darken=0.4, tint=0.5,
                   focal=(0.5, 0.4),
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
         terms = []
@@ -289,7 +289,7 @@ class S107RealProblem(Scene):
     """Ranked bars: all four axes on one scale, the two weak
     ones carry the verdict. Core systems restored."""
     def construct(self):
-        p = plate("baghdad_night.jpg", darken=0.66, tint=0.36, sat=1.22,
+        p = plate("s107_governance_real_problem.jpg", darken=0.66, tint=0.36, sat=1.22,
                   scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.48)))
         steps = []
         for text, val, color, y in [("تقديم الخدمات", 63.88, TEAL, 1.65),
@@ -414,7 +414,7 @@ class S110Benchmark(Scene):
     def construct(self):
         # helium14-F4: right scrim + hero plaque -- «حوالي 46.4»
         # and its GTMI tag no longer sit on the crowded boats
-        p = plate("dawn_baghdad.jpg", darken=0.60, tint=0.34,
+        p = plate("s110_gtmi_benchmark_tigris.jpg", darken=0.60, tint=0.34,
                   scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.5),
                           ("left", 0.6, 0.45), ("right", 0.88, 0.58)))
         base = VGroup(bignum("GTMI 2025", size=54, color=SKY),

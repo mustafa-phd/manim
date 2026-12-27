@@ -295,7 +295,7 @@ class S21bDinarConversion(Scene):
         if foot.width > 12.4:
             foot.scale(12.4 / foot.width)
         foot.move_to([0.4, -2.62, 0])
-        plate_mob = ext_plate("../iraqi_dinar_bundles_crop.jpg",
+        plate_mob = ext_plate("s21b_dinar_exchange_rate.jpg",
                               darken=0.42, tint=0.38, blur=4, sat=1.02,
                               focus=(0.45, 0.45),
                               scrims=(("bottom", 0.9, 0.5),
@@ -580,14 +580,14 @@ def _s26_plate():
     # warm shopfront light pool on the left where cash changes hands
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer, "RGBA")
-    d.ellipse([-260, 420, 980, 1440], fill=(255, 196, 100, 34))
-    layer = layer.filter(ImageFilter.GaussianBlur(110))
+    d.ellipse([int(-0.102 * W), int(0.292 * H), int(0.383 * W), H], fill=(255, 196, 100, 34))
+    layer = layer.filter(ImageFilter.GaussianBlur(int(110 * W / 2560)))
     img = Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
-    img = _glow_at(img, 820, 760, 620, (255, 196, 100), 44)
-    img = _glow_at(img, 1850, 700, 760, (45, 212, 191), 38)
+    img = _glow_at(img, int(0.320 * W), int(0.528 * H), int(0.242 * W), (255, 196, 100), 44)
+    img = _glow_at(img, int(0.723 * W), int(0.486 * H), int(0.297 * W), (45, 212, 191), 38)
     return _mob(_finish(img, (("bottom", 0.78, 0.48), ("top", 0.78, 0.44),
                               ("right", 0.55, 0.42), ("left", 0.45, 0.40))),
-                "scene_s26_helium12.jpg")
+                "scene_s26_helium12_4k.jpg")
 
 
 def _cash_fan(width_units=2.6):
@@ -1000,7 +1000,7 @@ class S29bImpossible840(Scene):
         billion_lab.next_to(boundary, LEFT, buff=0.28)
         # blurred bazaar, not the calculator photo: its screen
         # showed an unspoken 5,885 behind the hero (helium8-A audit)
-        plate_mob = ext_plate("kirkuk_bazaar.jpg", darken=0.42, tint=0.36,
+        plate_mob = ext_plate("s29b_ecommerce_tax_ceiling.jpg", darken=0.42, tint=0.36,
                               focus=(0.42, 0.55), blur=7, sat=1.0,
                               scrims=(("bottom", 0.88, 0.48),
                                       ("top", 0.8, 0.42)))

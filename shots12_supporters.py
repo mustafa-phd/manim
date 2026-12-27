@@ -29,7 +29,7 @@ class S93ScatteredFields(Scene):
                   scrims=(("top", 0.9, 0.42), ("bottom", 0.92, 0.5)))
         panels = []
         for name, focal, color, text in [
-                ("datacenter.jpg", (0.5, 0.45), TEAL, "التحول الرقمي"),
+                ("s93_digital_transform_hub.jpg", (0.5, 0.45), TEAL, "التحول الرقمي"),
                 # F3: robot_arm_fix carries a readable ABB logo;
                 # the gripper photo (same documented set) has none.
                 ("../ch08_10/robot_gripper_helium7.jpg", (0.34, 0.34), VIOLET, "الذكاء الاصطناعي"),
@@ -129,12 +129,12 @@ class S94NoMinisterNoBudget(Scene):
     blurred government-quarter plate, card shadows and glows;
     multicolour icon badges support only."""
     def construct(self):
-        p = plate("../ch05_07/greenzone.jpg", darken=0.52, tint=0.34,
+        p = plate("s94_no_minister_no_budget.jpg", darken=0.52, tint=0.34,
                   focal=(0.5, 0.36), zoom=1.3, sat=1.25, blur=3,
                   scrims=(("top", 0.92, 0.42), ("bottom", 0.9, 0.48)))
         panels = []
         for name, focal, color, icon_name, text, text_color, size, w, h in [
-                ("../ch02_04/boardroom.jpg", (0.55, 0.55), SKY,
+                ("s94_cabinet_table_chair.jpg", (0.55, 0.55), SKY,
                  "person-fill", "لا وزير يمثّلها", CREAM, 64, 6.4, 5.3),
                 ("iraqi_dinar_bundles_s101.jpg", (0.55, 0.5), GOLD,
                  "wallet-fill", "لا ميزانية مستقلة", CREAM, 54, 5.3, 2.45),
@@ -237,7 +237,7 @@ class S96DedicatedMinistry(Scene):
         # the buildings, hero type on a plaque, and the two jobs
         # as real photo panels (network cabling = ربط البيانات,
         # the script's own words; gavel = تحديث التشريعات).
-        p = plate("../ch05_07/greenzone.jpg", darken=0.82, tint=0.16,
+        p = plate("s96_dedicated_ministry_case.jpg", darken=0.82, tint=0.16,
                   focal=(0.5, 0.34), zoom=1.35, sat=1.3,
                   scrims=(("top", 0.9, 0.42), ("bottom", 0.88, 0.5)))
         hero = big("وزارة متفرغة", size=104, color=GOLD)
@@ -251,8 +251,8 @@ class S96DedicatedMinistry(Scene):
         hero_plaque.move_to(hero.get_center())
         panels = []
         for name, focal, color, text in [
-                ("cables.jpg", (0.5, 0.45), TEAL, "ربط البيانات"),
-                ("gavel.jpg", (0.5, 0.45), VIOLET, "تحديث التشريعات")]:
+                ("s96_data_linking_fiber.jpg", (0.5, 0.45), TEAL, "ربط البيانات"),
+                ("s96_legislation_update_law.jpg", (0.5, 0.45), VIOLET, "تحديث التشريعات")]:
             card = photo_card(name, 5.5, 2.55, focal=focal,
                               border=color)
             lab = big(text, size=50, color=CREAM)
@@ -311,7 +311,7 @@ class S97SignatureLaw2012(Scene):
 class S98Instructions2025(Scene):
     """Document stamp lands; the new ministry did not exist yet."""
     def construct(self):
-        p = plate("documents.jpg", darken=0.52, tint=0.38,
+        p = plate("s98_esignature_instructions_2025.jpg", darken=0.52, tint=0.38,
                   scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.52)))
         stamp = VGroup(
             Circle(radius=1.8, stroke_color=TEAL, stroke_width=9),
@@ -354,7 +354,7 @@ class S99MarketActivation(Scene):
         # helium5-C: text never sits bare over passers-by -- deep
         # indigo panels behind both groups, bigger type, crowd
         # kept low in frame (focal down)
-        p = plate("mutanabbi.jpg", darken=0.5, tint=0.38,
+        p = plate("s99_market_esignature_activation.jpg", darken=0.5, tint=0.38,
                   focal=(0.5, 0.62), sat=1.18,
                   scrims=(("top", 0.97, 0.72), ("bottom", 0.5, 0.34),
                           ("right", 0.72, 0.5), ("left", 0.72, 0.5)))
@@ -388,7 +388,7 @@ class S100CompetitorNotUnifier(Scene):
     three gold lines run from him to the three bodies (last step,
     cue «يوحّدهم»), names one equal-size line each at the bottom."""
     def construct(self):
-        p = plate("baghdad_night.jpg", darken=0.82, tint=0.22,
+        p = plate("s100_competitor_not_unifier.jpg", darken=0.82, tint=0.22,
                   zoom=1.7, focal=(0.5, 0.54), sat=1.15,
                   scrims=(("top", 0.88, 0.4), ("bottom", 0.9, 0.46)))
         minister = big("الوزير الدراجي", size=92, color=GOLD)
@@ -419,7 +419,7 @@ class S101PowersUnsettled(Scene):
     """Dec25: diagram deleted; three small real photos in one row,
     labels below, no wires, no icons."""
     def construct(self):
-        p = plate("datacenter.jpg", darken=0.4, tint=0.46, blur=2,
+        p = plate("s101_powers_unsettled_triad.jpg", darken=0.4, tint=0.46, blur=2,
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5)))
         panels = []
         # helium8-D: the Banque de France gold ingot retired for
@@ -436,7 +436,7 @@ class S101PowersUnsettled(Scene):
                  "الاتصالات موجودة أصلاً", 0.98),
                 # bottom-half crop of the same DVIDS original
                 # (bundles only, no blurred soldiers above)
-                ("iraqi_dinar_bundles_s101.jpg",
+                ("s101_central_bank_monetary.jpg",
                  (0.55, 0.5), TEAL, "إصدار العملة بيد المركزي", 1.0),
                 ("pexels_7968067.jpg", (0.58, 0.42), GOLD,
                  "مسودة قانون الاقتصاد|الرقمي ما منشورة", 0.98)]:
