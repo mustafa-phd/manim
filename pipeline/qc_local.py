@@ -781,17 +781,17 @@ def parse_args(argv=None):
     parser.add_argument(
         "--audit-clips",
         action="store_true",
-        help="Verify videos/<episode>/Clips/ exists, every PNG is exact HD 1280x720, and report coverage against all declared shot Scenes.",
+        help="Verify videos/<episode>/clips/ exists, every PNG is exact HD 1280x720, and report coverage against all declared shot Scenes.",
     )
     parser.add_argument(
         "--require-clips",
         action="store_true",
-        help="Fail --audit-dist when videos/<episode>/Clips/ is missing, empty, or lacks full Scene coverage.",
+        help="Fail --audit-dist when videos/<episode>/clips/ is missing, empty, or lacks full Scene coverage.",
     )
     parser.add_argument(
         "--require-full-clips-coverage",
         action="store_true",
-        help="Fail --audit-clips unless 100%% of declared Scene subclasses in chapters/shots*.py have an HD PNG in Clips/.",
+        help="Fail --audit-clips unless 100%% of declared Scene subclasses in chapters/shots*.py have an HD PNG in clips/.",
     )
     return parser.parse_known_args(argv)
 
@@ -2445,7 +2445,7 @@ def _discover_declared_episode_scenes(episode_dir, *, repo_root=REPO_ROOT):
 
 
 def _match_clip_png_to_scene(png_stem, declared_set):
-    """Map a Clips PNG stem (e.g. `ch01_S01Hook` or `S01Hook`) to its declared Scene class name."""
+    """Map a clips/ PNG stem (e.g. `ch01_S01Hook` or `S01Hook`) to its declared Scene class name."""
     if png_stem in declared_set:
         return png_stem
     m = re.match(r"^(?:ch\d+|shots\d+[^_]*)_(.+)$", png_stem, flags=re.IGNORECASE)
@@ -2465,11 +2465,11 @@ def audit_clips_directory(
     require_exists=True,
     require_full_coverage=False,
 ):
-    """Verify `videos/<episode>/Clips/` exists, every PNG is exact HD `1280x720`,
+    """Verify `videos/<episode>/clips/` exists, every PNG is exact HD `1280x720`,
     and report coverage against all declared `Scene` subclasses across `chapters/shots*.py`."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
-    clips_dir = ep_dir / "Clips"
+    clips_dir = ep_dir / "clips"
     exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
 
     declared_scenes = _discover_declared_episode_scenes(ep_dir, repo_root=root)
@@ -2485,13 +2485,13 @@ def audit_clips_directory(
     if not dir_exists:
         if require_exists:
             violations.append(
-                f"Missing canonical HD Clips directory: {clips_dir} "
+                f"Missing canonical HD clips/ directory: {clips_dir} "
                 "(run `make export-clips` or `python3 pipeline/build_video.py --export-clips`)"
             )
     elif not pngs:
         if require_exists:
             violations.append(
-                f"Canonical HD Clips directory is empty (0 PNGs): {clips_dir}"
+                f"Canonical HD clips/ directory is empty (0 PNGs): {clips_dir}"
             )
     else:
         for p in pngs:
@@ -2520,7 +2520,7 @@ def audit_clips_directory(
         sample = ", ".join(missing_scenes[:8])
         suffix = f" (+{len(missing_scenes) - 8} more)" if len(missing_scenes) > 8 else ""
         violations.append(
-            f"Incomplete Clips/ coverage: {covered_count}/{declared_count} ({coverage_pct:.1f}%) "
+            f"Incomplete clips/ coverage: {covered_count}/{declared_count} ({coverage_pct:.1f}%) "
             f"— missing {len(missing_scenes)} scene(s): {sample}{suffix}"
         )
 
@@ -2548,7 +2548,7 @@ def audit_clips_directory(
 
 
 def format_clips_audit_report(audit):
-    """Format the canonical HD Clips/ audit report for console output."""
+    """Format the canonical HD clips/ audit report for console output."""
     status = "PASS" if audit["ok"] else "FAIL"
     exp_w, exp_h = audit["expected_size"]
     lines = [
@@ -3598,7 +3598,7 @@ def check_live_delivery_readiness(
             "violations": [],
         }
 
-    # --- 8b. Canonical HD 1280x720 Clips/ directory & declared Scene coverage audit ---
+    # --- 8b. Canonical HD 1280x720 clips/ directory & declared Scene coverage audit ---
     clips_res = audit_clips_directory(
         episode_dir=ep_dir,
         repo_root=root,
@@ -3896,7 +3896,7 @@ def main(argv=None):
 
     if args.audit_clips:
         print("=" * 72)
-        print("Alfarqadi Institutional Arabic Manim Pipeline — Canonical HD Clips/ Audit")
+        print("Alfarqadi Institutional Arabic Manim Pipeline — Canonical HD clips/ Audit")
         print("=" * 72)
         clips_audit = audit_clips_directory(
             episode_dir=ep_dir,
@@ -3912,7 +3912,7 @@ def main(argv=None):
         if not clips_audit["ok"]:
             print(f"\n[CLIPS AUDIT FAILED] {len(clips_audit['violations'])} violation(s) found.")
             sys.exit(1)
-        print("\n[CLIPS AUDIT PASSED] Canonical HD Clips/ verified.")
+        print("\n[CLIPS AUDIT PASSED] Canonical HD clips/ verified.")
         if not args.audit_deliver:
             return
 

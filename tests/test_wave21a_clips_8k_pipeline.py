@@ -1,4 +1,4 @@
-"""Wave 21A: Canonical HD Clips/ export, 8K photographic plates & box-free typography tests."""
+"""Wave 21A: Canonical HD clips/ export, 8K photographic plates & box-free typography tests."""
 from __future__ import annotations
 
 import json
@@ -32,7 +32,7 @@ def _write_png(path: Path, size: tuple[int, int] = (1280, 720), color: tuple[int
 
 
 # ---------------------------------------------------------------------------
-# 1. Canonical HD (1280x720) Clips/ Discovery, Export & Makefile Targets
+# 1. Canonical HD (1280x720) clips/ Discovery, Export & Makefile Targets
 # ---------------------------------------------------------------------------
 
 
@@ -42,7 +42,10 @@ def test_clip_filename_and_full_episode_discovery():
     assert build_video.clip_filename_for_shot("shots01_opening.py", "ch01_S01Hook") == "ch01_S01Hook.png"
 
     clips_dir = build_video.resolve_episode_clips_dir(repo_root=REPO_ROOT)
-    assert clips_dir == REPO_ROOT / "videos" / "iraq-digital-govt" / "Clips"
+    assert clips_dir == REPO_ROOT / "videos" / "iraq-digital-govt" / "clips"
+    assert clips_dir.name == "clips"
+    assert build_video._is_repo_shot_images_path(clips_dir / "ch01_S01Hook.png") is True
+    assert build_video._is_repo_shot_images_path(REPO_ROOT / "videos" / "iraq-digital-govt" / "Clips" / "ch01_S01Hook.png") is False
 
     all_targets = build_video.discover_episode_clip_targets(repo_root=REPO_ROOT)
     assert len(all_targets) >= 100
@@ -103,7 +106,9 @@ def test_export_episode_clips_enforces_exact_hd_and_resume(tmp_path, monkeypatch
     for cmd in seen_cmds:
         assert "-r" in cmd and "1280,720" in cmd
 
-    clips_dir = ep_root / "Clips"
+    clips_dir = ep_root / "clips"
+    assert clips_dir.is_dir()
+    assert not (ep_root / "Clips").exists()
     for fname in ("ch01_S01Alpha.png", "ch01_S02Beta.png"):
         p = clips_dir / fname
         assert p.is_file()
@@ -130,12 +135,14 @@ def test_build_video_cli_export_clips_dry_run_and_makefile_targets(capsys):
     assert plan["dry_run"] is True
     assert plan["export_clips"] is True
     assert plan["clips_resolution"] == "1280x720"
-    assert plan["clips_dir"].endswith("videos/iraq-digital-govt/Clips")
+    assert plan["clips_dir"].endswith("videos/iraq-digital-govt/clips")
     assert plan["clip_count"] >= 5
     assert all(t["filename"].startswith("ch01_") for t in plan["clips_targets"])
     assert len(plan["render_commands"]) == plan["clip_count"]
 
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "CLIPS_DIR            ?= $(EPISODE_DIR)/clips" in mk
+    assert "/Clips" not in mk
     assert "export-clips:" in mk
     assert "audit-clips:" in mk
     assert "--export-clips" in mk
@@ -143,7 +150,7 @@ def test_build_video_cli_export_clips_dry_run_and_makefile_targets(capsys):
 
 
 # ---------------------------------------------------------------------------
-# 2. qc_local.py Clips/ HD Verification & Declared Scene Coverage Reporting
+# 2. qc_local.py clips/ HD Verification & Declared Scene Coverage Reporting
 # ---------------------------------------------------------------------------
 
 
@@ -159,10 +166,11 @@ def test_qc_local_audit_clips_directory_dimensions_and_coverage(tmp_path):
         encoding="utf-8",
     )
 
-    # 1. Missing Clips/ fails when require_exists=True, skips cleanly when require_exists=False
+    # 1. Missing clips/ fails when require_exists=True, skips cleanly when require_exists=False
     missing_strict = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, require_exists=True)
     assert missing_strict["ok"] is False
     assert missing_strict["exists"] is False
+    assert Path(missing_strict["clips_dir"]).name == "clips"
     assert missing_strict["declared_scenes_count"] == 3
     assert missing_strict["covered_scenes_count"] == 0
 
@@ -172,7 +180,7 @@ def test_qc_local_audit_clips_directory_dimensions_and_coverage(tmp_path):
     assert missing_opt["violations"] == []
 
     # 2. Partial HD coverage (2/3) passes dimension check, reports 66.67%, fails require_full_coverage
-    clips_dir = ep_dir / "Clips"
+    clips_dir = ep_dir / "clips"
     _write_png(clips_dir / "ch01_S01One.png", size=(1280, 720))
     _write_png(clips_dir / "S02Two.png", size=(1280, 720))
 
@@ -186,7 +194,7 @@ def test_qc_local_audit_clips_directory_dimensions_and_coverage(tmp_path):
 
     partial_full_req = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, require_exists=True, require_full_coverage=True)
     assert partial_full_req["ok"] is False
-    assert any("Incomplete Clips/ coverage" in v for v in partial_full_req["violations"])
+    assert any("Incomplete clips/ coverage" in v for v in partial_full_req["violations"])
 
     # 3. Non-HD PNG fails hard
     _write_png(clips_dir / "ch01_S03Three.png", size=(1920, 1080))
