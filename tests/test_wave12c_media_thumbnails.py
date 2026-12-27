@@ -455,3 +455,26 @@ def test_zero_legacy_pillow_resampling_aliases():
                 and node.attr in legacy_attrs
             ):
                 pytest.fail(f"Legacy Pillow resampling alias Image.{node.attr} found in {rel}:{node.lineno}")
+
+
+def test_qc_local_png_inspection_works_without_numpy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """pipeline/qc_local.py PNG dynamic-range/corner & indigo checks must work without numpy."""
+    import sys
+    from PIL import Image
+    from pipeline import qc_local
+
+    # Simulate lightweight Python environment where numpy is not installed
+    monkeypatch.setitem(sys.modules, "numpy", None)
+
+    report = qc_local.check_live_delivery_readiness(REPO_ROOT)
+    assert report["ok"] is True, f"qc_local live audit failed without numpy: {report['violations']}"
+    assert report["checks"]["thumbnails_manifest"]["ok"] is True
+    assert report["checks"]["thumbnails_manifest"]["violations"] == []
+
+    # Also verify check_rendered_png_indigo_dominance works purely with Pillow
+    indigo_png = tmp_path / "indigo_test.png"
+    Image.new("RGB", (64, 36), (18, 0, 43)).save(indigo_png)
+    res = qc_local.check_rendered_png_indigo_dominance(indigo_png)
+    assert res["ok"] is True
+    assert res["indigo_ratio"] == 1.0
+    assert res["mean_rgb"] == (18.0, 0.0, 43.0)

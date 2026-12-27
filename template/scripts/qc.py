@@ -53,6 +53,164 @@ def probe(path):
     return j["format"], v, a
 
 
+def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    """Run packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
+    out = run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "packet=pts_time,dts_time,flags",
+            "-of",
+            "json",
+            "-i",
+            _safe_ffmpeg_io_path(path),
+        ],
+        timeout=timeout,
+    ).stdout
+    packets = (json.loads(out or "{}")).get("packets") or []
+    total_frames = len(packets)
+    keyframe_indices = [
+        idx for idx, pkt in enumerate(packets) if "K" in str(pkt.get("flags") or "")
+    ]
+    if total_frames == 0 or not keyframe_indices:
+        return {
+            "total_frames": total_frames,
+            "keyframe_indices": keyframe_indices,
+            "max_gop_frames": total_frames,
+        }
+    intervals = [
+        keyframe_indices[i] - keyframe_indices[i - 1]
+        for i in range(1, len(keyframe_indices))
+    ]
+    tail = total_frames - keyframe_indices[-1]
+    if tail > 0:
+        intervals.append(tail)
+    return {
+        "total_frames": total_frames,
+        "keyframe_indices": keyframe_indices,
+        "max_gop_frames": int(max(intervals) if intervals else total_frames),
+    }
+
+
+EXPORT_PROFILES_QC = {
+    "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 60.0, "max_bitrate_mbps": 132.0},
+    "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 6.0, "max_bitrate_mbps": 13.2},
+    "vertical-9x16-30fps": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 4.0, "max_bitrate_mbps": 8.8},
+    "vertical-9x16": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 4.0, "max_bitrate_mbps": 8.8},
+}
+
+
+def evaluate_export_encoding(
+    fmt,
+    v,
+    au,
+    *,
+    mp4_info=None,
+    keyframe_info=None,
+    loudness_info=None,
+    profile=None,
+    standard="youtube",
+    check_bitrate=True,
+):
+    """Evaluate export encoding, GOP, container, A/V parity, and loudness invariants.
+
+    Delegates to ``pipeline.qc_local.evaluate_export_media`` when running inside the main repo,
+    and falls back to an identical standalone implementation when executed in an isolated template project.
+    Returns ``(issues, report_dict)`` where ``issues`` is a list of ``("FAIL", msg)`` tuples.
+    """
+    lufs_t, tp_t, tol = STANDARDS[standard]
+    streams = []
+    if v:
+        v_copy = dict(v)
+        v_copy.setdefault("codec_type", "video")
+        streams.append(v_copy)
+    if au:
+        a_copy = dict(au)
+        a_copy.setdefault("codec_type", "audio")
+        streams.append(a_copy)
+    payload = {"format": dict(fmt or {}), "streams": streams}
+
+    try:
+        repo_root = Path(__file__).resolve().parents[2]
+        if (repo_root / "pipeline" / "qc_local.py").is_file():
+            if str(repo_root) not in sys.path:
+                sys.path.append(str(repo_root))
+            from pipeline import qc_local  # noqa: E402
+
+            res = qc_local.evaluate_export_media(
+                payload,
+                keyframe_info=keyframe_info,
+                container_info=mp4_info,
+                loudness_info=loudness_info,
+                profile=profile,
+                check_bitrate=check_bitrate,
+                loudness_target_lufs=lufs_t,
+                loudness_tolerance_lu=tol,
+                true_peak_max_dbtp=tp_t,
+            )
+            return [("FAIL", msg) for msg in res["violations"]], res
+    except Exception:
+        pass
+
+    # Standalone fallback when template/scripts/qc.py runs outside the monorepo
+    violations = []
+    if str(v.get("codec_name") or "").lower() != "h264":
+        violations.append(f"video_codec: codec_name={v.get('codec_name')!r} (expected 'h264')")
+    if str(v.get("profile") or "") != "High":
+        violations.append(f"video_profile: profile={v.get('profile')!r} (expected 'High')")
+    if str(v.get("field_order") or "").lower() != "progressive":
+        violations.append(f"field_order: field_order={v.get('field_order')!r} (expected 'progressive')")
+    if str(v.get("pix_fmt") or "").lower() != "yuv420p":
+        violations.append(f"pix_fmt: pix_fmt={v.get('pix_fmt')!r} (expected 'yuv420p')")
+    if (v.get("color_space"), v.get("color_primaries"), v.get("color_transfer")) != ("bt709",) * 3:
+        violations.append(
+            f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ('bt709', 'bt709', 'bt709')"
+        )
+    fps = float(Fraction(v["r_frame_rate"])) if v and v.get("r_frame_rate") else 0.0
+    spec = EXPORT_PROFILES_QC.get(str(profile).lower()) if profile else None
+    if spec is not None:
+        v_level = int(v["level"]) if v.get("level") not in (None, "", "N/A") else None
+        if v_level != spec["level"]:
+            violations.append(f"video_level: level={v_level!r} != expected {spec['level']} for profile {spec['name']!r}")
+        if check_bitrate:
+            raw_br = v.get("bit_rate") or (fmt or {}).get("bit_rate")
+            if raw_br in (None, "", "N/A"):
+                violations.append(f"video_bitrate_bounds: missing video bit_rate for profile {spec['name']!r}")
+            else:
+                br_mbps = float(raw_br) / 1_000_000.0
+                if not (spec["min_bitrate_mbps"] <= br_mbps <= spec["max_bitrate_mbps"]):
+                    violations.append(
+                        f"video_bitrate_bounds: {br_mbps:.2f} Mbps outside [{spec['min_bitrate_mbps']:g}, {spec['max_bitrate_mbps']:g}] Mbps"
+                    )
+    if keyframe_info is not None and fps > 0:
+        max_gop = int(keyframe_info.get("max_gop_frames") or 0)
+        limit_gop = int(round(2.0 * fps))
+        if max_gop > limit_gop or not keyframe_info.get("keyframe_indices"):
+            violations.append(f"gop_interval: max keyframe interval {max_gop} frames > {limit_gop} frames (2.0s @ {fps:g} fps)")
+    if mp4_info is not None:
+        if not mp4_info.get("fast_start"):
+            violations.append("container_fast_start: moov atom is not before mdat (fast_start=False)")
+        if mp4_info.get("edit_list"):
+            violations.append("container_no_edit_list: MP4 elst edit list present (edit_list=True)")
+    if not au:
+        violations.append("audio_stream: missing audio stream (expected aac @ 48000 Hz)")
+    else:
+        if str(au.get("codec_name") or "").lower() != "aac" or str(au.get("sample_rate") or "") != "48000":
+            violations.append(f"audio_stream: codec={au.get('codec_name')!r}, sample_rate={au.get('sample_rate')!r} (expected aac @ 48000)")
+        vdur = float(v.get("duration") or (fmt or {}).get("duration") or 0.0)
+        adur = float(au.get("duration") or (fmt or {}).get("duration") or 0.0)
+        if abs(vdur - adur) > 0.05:
+            violations.append(f"av_duration_parity: |video({vdur:.3f}s) - audio({adur:.3f}s)| = {abs(vdur - adur):.3f}s > 0.05s")
+    if loudness_info:
+        for _lvl, msg in evaluate_loudness(loudness_info, standard):
+            violations.append(f"audio_loudness: {msg}")
+    return [("FAIL", msg) for msg in violations], {"ok": not violations, "violations": violations}
+
+
 def loudness(path):
     err = run(["ffmpeg", "-hide_banner", "-nostats", "-vn", "-i", _safe_ffmpeg_io_path(path), "-map", "0:a:0", "-af", "ebur128=peak=true",
                "-f", "null", "-"]).stderr
@@ -601,6 +759,8 @@ def extract_frames(path, out_dir):
     return len(list(Path(out_dir).glob("*.jpg")))
 
 
+_DEFAULT_PROBE = probe
+_DEFAULT_PROBE_KEYFRAMES = probe_keyframes
 _DEFAULT_DETECTORS = detectors
 _DEFAULT_OPENING_FRAME_UNIFORM = opening_frame_uniform
 _DEFAULT_FLASH_SCREEN = flash_screen
@@ -610,6 +770,14 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("file")
     a.add_argument("--standard", choices=STANDARDS, default="youtube")
+    a.add_argument(
+        "--profile",
+        "--export-profile",
+        dest="export_profile",
+        choices=("youtube-8k60", "facebook-1080p60", "vertical-9x16-30fps", "vertical-9x16"),
+        default=None,
+        help="Optional export profile for strict H.264 level & VBR bitrate bounds verification.",
+    )
     a.add_argument("--timeline", help="*.timeline.json from SyncedScene")
     a.add_argument("--frames", help="directory for 1 frame/s full-resolution JPEGs")
     a.add_argument("--json", default="qc.json")
@@ -621,10 +789,6 @@ def main():
 
     fmt, v, au = probe(a.file)
     fps = Fraction(v["r_frame_rate"]) if v else Fraction(30)
-    frame = float(1 / fps)
-    vdur = float(v.get("duration") or fmt["duration"])
-    adur = float(au.get("duration") or fmt["duration"]) if au else 0.0
-    lufs_t, tp_t, tol = STANDARDS[a.standard]
     findings = []                       # (level, text)
 
     def add(level, text):
@@ -634,27 +798,34 @@ def main():
              "bitrate_mbps": round(int(fmt["bit_rate"]) / 1e6, 2), "video": f'{v.get("codec_name")} {v.get("profile", "")} {v.get("pix_fmt")} {v.get("width")}x{v.get("height")} @ {float(fps):g} fps',
              "color": f'{v.get("color_space")}/{v.get("color_primaries")}/{v.get("color_transfer")}/{v.get("color_range")}',
              "audio": f'{au.get("codec_name")} {au.get("sample_rate")} Hz {au.get("channels")} ch' if au else "none"}
-    if (v.get("color_space"), v.get("color_primaries"), v.get("color_transfer")) != ("bt709",) * 3:
-        add("WARN", f"colour tags are {facts['color']}: players will guess BT.709 (run finalize.py colour conversion)")
-    if not au:
-        add("FAIL", "no audio stream")
-    if au and au.get("sample_rate") != "48000":
-        add("WARN", f"audio sample rate {au.get('sample_rate')} Hz (use 48 kHz)")
-    if abs(vdur - adur) > 2 * frame and au:
-        add("FAIL", f"video {vdur:.3f}s vs audio {adur:.3f}s differ by more than 2 frames")
+    mp4_info = None
     if str(a.file).lower().endswith((".mp4", ".mov")):
-        m = mp4_facts(a.file)
-        facts.update(m)
-        if m["edit_list"]:
-            add("WARN", "edit list present (YouTube: edit lists can break processing / A/V sync)")
-        if not m["fast_start"] and str(a.file).lower().endswith(".mp4"):
-            add("WARN", "moov atom is not before mdat (no fast start)")
+        mp4_info = mp4_facts(a.file)
+        facts.update(mp4_info)
 
-    ld = loudness(a.file) if au else {}
+    keyframe_info = None
+    if v and (probe is _DEFAULT_PROBE or probe_keyframes is not _DEFAULT_PROBE_KEYFRAMES):
+        keyframe_info = probe_keyframes(a.file)
+        facts["max_gop_frames"] = keyframe_info.get("max_gop_frames")
+
+    ld = loudness(a.file) if au else None
     if ld:
         facts["loudness"] = ld
-        for level, text in evaluate_loudness(ld, a.standard):
-            add(level, text)
+
+    export_issues, export_report = evaluate_export_encoding(
+        fmt,
+        v,
+        au,
+        mp4_info=mp4_info,
+        keyframe_info=keyframe_info,
+        loudness_info=ld,
+        profile=a.export_profile,
+        standard=a.standard,
+        check_bitrate=bool(a.export_profile),
+    )
+    facts["export_encoding_ok"] = bool(export_report.get("ok"))
+    for level, text in export_issues:
+        add(level, text)
 
     if (
         detectors is _DEFAULT_DETECTORS

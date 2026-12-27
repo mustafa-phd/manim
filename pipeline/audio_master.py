@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import wave
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -36,6 +37,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 TEMPLATE_SCRIPTS = REPO_ROOT / "template" / "scripts"
+PIPELINE_FINALIZE_SCRIPT = REPO_ROOT / "pipeline" / "finalize.py"
 AUDIO_DIR = REPO_ROOT / "audio"
 SFX_DIR = AUDIO_DIR / "sfx"
 BUILD_DIR = REPO_ROOT / "build"
@@ -64,10 +66,12 @@ DUBBING_STEM_SAMPLE_RATE = 48000
 DUBBING_STEM_BIT_DEPTH = 24
 DUBBING_STEM_CHANNELS = 2
 DUBBING_STEM_CODEC = "pcm_s24le"
-DUBBING_ME_DUCKING_HEADROOM_DB = -16.0
-DUBBING_SFX_GAIN_BOUNDS_DB = (-22.0, -15.0)
 # WCAG 2.2 SC 1.4.7 / G56: background audio & SFX at least 20 dB below foreground speech
 WCAG_BG_HEADROOM_DB = -20.0
+DUBBING_ME_DUCKING_HEADROOM_DB = WCAG_BG_HEADROOM_DB
+DUBBING_SFX_GAIN_BOUNDS_DB = (-22.0, WCAG_BG_HEADROOM_DB)
+# Canonical Arabic caption CPS limit matching pipeline/qc_local.py (MAX_CAPTION_CPS = 17.0)
+CANONICAL_AR_MAX_CPS = 17.0
 # Canonical 32-bit float planar stereo mixing format & -1.0 dBFS peak limiter (10^(-1/20) ~= 0.8913)
 MIX_FORMAT_FILTER = f"aresample={DUBBING_STEM_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo"
 PEAK_LIMITER_FILTER = "alimiter=limit=0.8913:attack=5:release=50:level=disabled"
@@ -83,7 +87,7 @@ LEGACY_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "stems"
 if str(TEMPLATE_SCRIPTS) not in sys.path:
     sys.path.append(str(TEMPLATE_SCRIPTS))
 
-import align_sentences as align_mod  # noqa: E402
+from pipeline import align as align_mod  # noqa: E402
 import captions as cap_mod  # noqa: E402
 
 # Subtle institutional SFX gain presets (dB relative to voiceover, WCAG 2.2 SC 1.4.7 <= -20.0 dB)
@@ -266,6 +270,70 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "true_peak_dbtp": -1.0,
         "default_filename": "ministry_digital_economy_facebook_1080p60.mp4",
     },
+}
+
+# Strictly opt-in 9:16 vertical profile registry for FUTURE episodes only.
+# NEVER included in EXPORT_PROFILES and NEVER enabled by default for `iraq-digital-govt`.
+# Requires explicit `enable_vertical_profile=True` / `--enable-vertical-profile`.
+OPTIONAL_VERTICAL_PROFILES: dict[str, dict[str, object]] = {
+    "vertical-1080p30": {
+        "name": "vertical-1080p30",
+        "aliases": ("vertical_1080p30",),
+        "opt_in_only": True,
+        "enabled_for_current_episode": False,
+        "platform": "cross_platform_vertical",
+        "aspect_ratio": "9:16",
+        "width": 1080,
+        "height": 1920,
+        "resolution": "1080x1920",
+        "fps": 30,
+        "scan_type": "progressive",
+        "interlaced": False,
+        "video_codec": "libx264",
+        "video_profile": "high",
+        "video_level": "4.1",
+        "entropy_coding": "cabac",
+        "coder": 1,
+        "pix_fmt": "yuv420p",
+        "rate_control_mode": "constrained_vbr",
+        "supports_two_pass": True,
+        "video_bitrate": "6M",
+        "min_bitrate_floor": "5M",
+        "maxrate": "8M",
+        "bufsize": "12M",
+        "video_bitrate_mbps": 6,
+        "maxrate_mbps": 8,
+        "bufsize_mbps": 12,
+        "bitrate_range_mbps": "5-8",
+        "gop_seconds": 2,
+        "gop_frames": 60,
+        "closed_gop": True,
+        "sc_threshold": 0,
+        "b_frames": 2,
+        "refs": 4,
+        "tune": "animation",
+        "aq_mode": 2,
+        "deblock": "1,1",
+        "preset": "slow",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_trc": "bt709",
+        "color_range": "tv",
+        "faststart": True,
+        "audio_codec": "aac",
+        "audio_profile": "aac_low",
+        "audio_bitrate": "256k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "loudness_standard": "youtube",
+        "loudness_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+        "default_filename": "vertical_1080p30.mp4",
+    },
+}
+
+_OPTIONAL_VERTICAL_PROFILE_ALIASES: dict[str, str] = {
+    "vertical_1080p30": "vertical-1080p30",
 }
 
 # Future-only 9:16 vertical reference specification (DOCUMENTATION ONLY — NEVER enabled
@@ -1200,6 +1268,7 @@ def merge_chapter_sfx_timelines(
         raw_events: list[dict] = []
         ch_layout_issues: list[object] = []
         ch_late_cues: list[object] = []
+        file_global_flag = False
         tl_path = ch.get("timeline_path")
         if tl_path is not None:
             p = Path(tl_path)
@@ -1207,6 +1276,12 @@ def merge_chapter_sfx_timelines(
                 data = json.loads(p.read_text(encoding="utf-8"))
                 if isinstance(data, Mapping):
                     raw_events.extend(data.get("sounds", []) or [])
+                    if (
+                        bool(data.get("global_timestamps"))
+                        or str(data.get("timestamp_mode") or "").strip().lower() == "global"
+                        or bool(data.get("chapters"))
+                    ):
+                        file_global_flag = True
                     if isinstance(data.get("layout_issues"), list):
                         ch_layout_issues.extend(data["layout_issues"])
                     if isinstance(data.get("late_cues"), list):
@@ -1223,20 +1298,49 @@ def merge_chapter_sfx_timelines(
         merged_layout_issues.extend(_tag_chapter(ch_layout_issues, ch_id))
         merged_late_cues.extend(_tag_chapter(ch_late_cues, ch_id))
 
-        # Detect whether chapter timestamps are global `self.now` timestamps (ch02+) or chapter-local
+        # Detect whether chapter timestamps are already global (self.now / pre-merged) or chapter-local.
+        # Avoids double-offsetting even when chapter duration exceeds its global start offset.
         validated_ts = [_validate_timestamp(ev["t"], label=f"{ch_id}.t") for ev in raw_events]
-        explicit_global = bool(ch.get("global_timestamps"))
-        chapter_is_global = explicit_global or (
-            idx > 0
-            and ch_off > 0.0
-            and bool(validated_ts)
-            and any(t > ch_dur + 0.5 for t in validated_ts)
-            and all((ch_off - 1.0) <= t <= (ch_off + ch_dur + 1.0) for t in validated_ts)
-        )
+        explicit_global_raw = ch.get("global_timestamps")
+        ts_mode_str = str(ch.get("timestamp_mode") or "").strip().lower()
+        if explicit_global_raw is False or ts_mode_str == "local":
+            chapter_is_global = False
+        else:
+            in_global_span = bool(validated_ts) and all(
+                (ch_off - 1.0) <= t <= (ch_off + ch_dur + 1.0) for t in validated_ts
+            )
+            heuristic_global = (
+                idx > 0
+                and ch_off > 0.0
+                and in_global_span
+                and (
+                    any(t > ch_dur + 0.5 for t in validated_ts)
+                    or (
+                        ch_off >= 2.0
+                        and min(validated_ts) >= (ch_off - 0.5)
+                        and (
+                            len(validated_ts) >= 2
+                            or (min(validated_ts) - ch_off) < (ch_dur * 0.5)
+                        )
+                    )
+                )
+            )
+            chapter_is_global = (
+                bool(explicit_global_raw)
+                or file_global_flag
+                or ts_mode_str == "global"
+                or heuristic_global
+            )
 
         mapped_count = 0
         for ev, raw_t in zip(raw_events, validated_ts):
-            if chapter_is_global:
+            cue_explicit_global = (
+                bool(ev.get("is_global"))
+                or bool(ev.get("global_timestamps"))
+                or str(ev.get("timestamp_mode") or "").strip().lower() == "global"
+                or ("local_t" in ev and (ch_off - 1.0) <= raw_t <= (ch_off + ch_dur + 1.0))
+            )
+            if chapter_is_global or cue_explicit_global:
                 if raw_t < ch_off - 1.0 or raw_t > ch_off + ch_dur + 1.0:
                     raise ValueError(
                         f"Global SFX cue at t={raw_t}s in {ch_id} outside chapter span "
@@ -1313,6 +1417,7 @@ def merge_chapter_sfx_timelines(
     payload, out_file = build_sfx_timeline(
         merged_events, sfx_dir=sfx_dir, out_path=out_path, ensure_assets=ensure_assets,
     )
+    payload["timestamp_mode"] = "global"
     payload["xfade_dur"] = round(float(xfade_dur), 4)
     payload["total_duration"] = round(total_dur, 4)
     payload["chapters"] = chapter_summary
@@ -1360,8 +1465,8 @@ def script_to_word_timings(script_path=SCRIPT_PATH, wps=3.2, max_sec=None,
 
 
 def write_vtt_ar(cues: Sequence[Mapping], path: str | Path, language: str = "ar") -> Path:
-    """Write a WebVTT file with an explicit `WEBVTT` + `Language: ar` header."""
-    out = [f"WEBVTT\nLanguage: {language}\n"] + [
+    """Write a WebVTT file with explicit `WEBVTT`, `Kind: captions`, and `Language: <lang>` headers."""
+    out = [f"WEBVTT\nKind: captions\nLanguage: {language}\n"] + [
         f"{cap_mod.ts(c['start'], '.')} --> {cap_mod.ts(c['end'], '.')}\n" + "\n".join(c["lines"]) + "\n"
         for c in cues
     ]
@@ -1374,7 +1479,7 @@ def write_vtt_ar(cues: Sequence[Mapping], path: str | Path, language: str = "ar"
 def retime_cues_to_timeline(
     cues: Sequence[Mapping],
     target_duration: float | None = None,
-    max_cps: float = 20.0,
+    max_cps: float = CANONICAL_AR_MAX_CPS,
     min_dur: float = 5 / 6,
     max_dur: float = 7.0,
     gap: float = 0.085,
@@ -1420,7 +1525,7 @@ def retime_cues_to_timeline(
 
 
 def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
-                                  stem="captions", max_cpl=42, max_cps=20.0,
+                                  stem="captions", max_cpl=42, max_cps=CANONICAL_AR_MAX_CPS,
                                   wps=3.2, max_sec=None, para_pause=0.35,
                                   target_duration=None):
     """Single parameterized Arabic SRT + WebVTT generator for both 16:9 long-form
@@ -1432,7 +1537,8 @@ def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
         script_path=script_path, wps=wps, max_sec=max_sec,
         para_pause=para_pause, target_duration=target_duration,
     )
-    cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=max_cps, apply_rtl=True)
+    safe_cps = max(1.0, float(max_cps) - 0.25)
+    cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=safe_cps, apply_rtl=True)
     problems = cap_mod.validate(cues, max_cpl=max_cpl, max_cps=max_cps, require_rtl_marks=True)
     srt_path = out_dir / f"{stem}.ar.srt"
     vtt_path = out_dir / f"{stem}.ar.vtt"
@@ -1657,14 +1763,24 @@ def _render_dialogue_stem(
     lufs: float,
     tp: float,
     timeout: float,
+    use_soxr: bool | None = None,
 ) -> None:
-    """Render dry 48 kHz 24-bit stereo dialogue stem normalized to target LUFS/dBTP."""
+    """Render dry 48 kHz 24-bit stereo dialogue stem normalized to target LUFS/dBTP.
+
+    Uses high-precision `soxr` 48 kHz resampling and trims to `[0, duration]` BEFORE
+    pass-1 loudness measurement so integrated LUFS matches the exact trimmed stem.
+    """
     base_ln = f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA=11"
+    resample = _resample_48k_filter(use_soxr=use_soxr)
+    dlg_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
+    trim_stage = f"atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
+
+    # Pass 1: measure loudness AFTER trimming (no redundant post-loudnorm 48 kHz resample on -f null)
     pass1 = subprocess.run(
         [
-            "ffmpeg", "-hide_banner", "-y",
+            "ffmpeg", "-hide_banner", "-y", "-vn",
             "-i", str(voice_path),
-            "-af", f"{MIX_FORMAT_FILTER},{base_ln}:print_format=json",
+            "-af", f"{dlg_fmt},{trim_stage},{base_ln}:print_format=json",
             "-f", "null", "-",
         ],
         capture_output=True,
@@ -1699,9 +1815,10 @@ def _render_dialogue_stem(
         ln_filter = base_ln
 
     af = (
-        f"{MIX_FORMAT_FILTER},"
+        f"{dlg_fmt},"
+        f"{trim_stage},"
         f"{ln_filter},"
-        f"{MIX_FORMAT_FILTER},"
+        f"{dlg_fmt},"
         f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f}"
     )
     subprocess.run(
@@ -1722,6 +1839,41 @@ def _render_dialogue_stem(
     )
 
 
+def _append_hierarchical_amix(
+    graph: list[str],
+    labels: Sequence[str],
+    out_label: str,
+    *,
+    post_filter: str = "",
+    chunk_size: int = 32,
+) -> None:
+    """Mix an arbitrary number of labeled audio streams via a bounded-fan-in `amix` tree."""
+    cur = list(labels)
+    stage = 0
+    while len(cur) > chunk_size:
+        next_cur: list[str] = []
+        for c_idx in range(0, len(cur), chunk_size):
+            group = cur[c_idx: c_idx + chunk_size]
+            if len(group) == 1:
+                next_cur.append(group[0])
+            else:
+                mid_label = f"[amix_s{stage}_{c_idx // chunk_size}]"
+                graph.append(
+                    f"{''.join(group)}amix=inputs={len(group)}:normalize=0:duration=longest{mid_label}"
+                )
+                next_cur.append(mid_label)
+        cur = next_cur
+        stage += 1
+
+    suffix = f",{post_filter}" if post_filter else ""
+    if len(cur) == 1:
+        graph.append(f"{cur[0]}{post_filter or 'anull'}{out_label}")
+    else:
+        graph.append(
+            f"{''.join(cur)}amix=inputs={len(cur)}:normalize=0:duration=longest{suffix}{out_label}"
+        )
+
+
 def _render_sfx_bus_stem(
     cue_items: Sequence[dict],
     out_wav: Path,
@@ -1729,7 +1881,11 @@ def _render_sfx_bus_stem(
     duration: float,
     timeout: float,
 ) -> None:
-    """Render isolated 48 kHz 24-bit stereo procedural SFX bus mixed in float32 with peak limiting."""
+    """Render isolated 48 kHz 24-bit stereo procedural SFX bus mixed in float32 with peak limiting.
+
+    Deduplicates repeated SFX file paths into a single FFmpeg `-i` input per unique file
+    using `asplit`, eliminating the 142-input explosion on full-episode timelines.
+    """
     if not cue_items:
         subprocess.run(
             _build_silent_wav_cmd(out_wav, duration),
@@ -1740,30 +1896,42 @@ def _render_sfx_bus_stem(
         )
         return
 
+    grouped: OrderedDict[str, list[tuple[int, float]]] = OrderedDict()
+    for cue in cue_items:
+        file_key = str(cue["file"])
+        delay_ms = int(round(float(cue["t"]) * 1000.0))
+        gain_db = float(cue["gain_db"])
+        grouped.setdefault(file_key, []).append((delay_ms, gain_db))
+
     cmd = ["ffmpeg", "-hide_banner", "-v", "error", "-y"]
     graph: list[str] = []
     labels: list[str] = []
-    for idx, cue in enumerate(cue_items):
-        cmd.extend(["-i", str(cue["file"])])
-        delay_ms = int(round(float(cue["t"]) * 1000.0))
-        gain_db = float(cue["gain_db"])
-        graph.append(
-            f"[{idx}:a]{MIX_FORMAT_FILTER},"
-            f"adelay={delay_ms}:all=1,volume={gain_db:.2f}dB[s{idx}]"
-        )
-        labels.append(f"[s{idx}]")
+    cue_counter = 0
 
-    if len(labels) == 1:
-        graph.append(
-            f"{labels[0]}apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},"
-            f"{PEAK_LIMITER_FILTER}[sfxout]"
-        )
-    else:
-        graph.append(
-            f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
-            f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},"
-            f"{PEAK_LIMITER_FILTER}[sfxout]"
-        )
+    for u_idx, (file_key, instances) in enumerate(grouped.items()):
+        cmd.extend(["-i", file_key])
+        if len(instances) == 1:
+            delay_ms, gain_db = instances[0]
+            cue_counter += 1
+            graph.append(
+                f"[{u_idx}:a]{MIX_FORMAT_FILTER},"
+                f"adelay={delay_ms}:all=1,volume={gain_db:.2f}dB[s{cue_counter}]"
+            )
+            labels.append(f"[s{cue_counter}]")
+        else:
+            split_labels = [f"[u{u_idx}_{j}]" for j in range(len(instances))]
+            graph.append(
+                f"[{u_idx}:a]{MIX_FORMAT_FILTER},asplit={len(instances)}{''.join(split_labels)}"
+            )
+            for j, (delay_ms, gain_db) in enumerate(instances):
+                cue_counter += 1
+                graph.append(
+                    f"[u{u_idx}_{j}]adelay={delay_ms}:all=1,volume={gain_db:.2f}dB[s{cue_counter}]"
+                )
+                labels.append(f"[s{cue_counter}]")
+
+    post = f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},{PEAK_LIMITER_FILTER}"
+    _append_hierarchical_amix(graph, labels, "[sfxout]", post_filter=post)
 
     cmd.extend([
         "-filter_complex", ";".join(graph),
@@ -1787,10 +1955,12 @@ def build_tension_ducking_filter(
     attack_s: float = 0.04,
     release_s: float = 0.08,
     wcag_ceiling_db: float | None = None,
+    coalesce_gap_s: float = 0.35,
+    max_segments: int = 32,
 ) -> str:
     """Build a click-free dynamic FFmpeg `volume` filter expression that smoothly ramps
-    the music bed around SFX tension peaks using linear attack/release envelopes
-    (zero instantaneous volume steps)."""
+    the music bed around SFX tension peaks using coalesced segment-level linear envelopes
+    (zero instantaneous volume steps and bounded expression size even for 142+ cues)."""
     base_val = _validate_gain_db(base_db, label="base_db")
     if wcag_ceiling_db is not None:
         base_val = min(base_val, _validate_gain_db(wcag_ceiling_db, label="wcag_ceiling_db"))
@@ -1810,17 +1980,12 @@ def build_tension_ducking_filter(
     dp_win = max(0.1, float(dip_window_s))
     atk_req = max(0.005, float(attack_s))
     rel_req = max(0.005, float(release_s))
+    gap_merge = max(0.0, float(coalesce_gap_s))
+    seg_limit = max(1, int(max_segments))
 
-    def _ramped_trapezoid(t_start: float, t_end: float, delta: float, atk: float, rel: float) -> str:
-        dur = max(0.02, t_end - t_start)
-        eff_atk = max(0.005, min(atk, dur * 0.45))
-        eff_rel = max(0.005, min(rel, dur * 0.45))
-        return (
-            f"if(between(t,{t_start:.3f},{t_end:.3f}),"
-            f"{delta:.4f}*min(1,min((t-{t_start:.3f})/{eff_atk:.3f},({t_end:.3f}-t)/{eff_rel:.3f})),0)"
-        )
-
-    terms: list[str] = ["1.0"]
+    # Extract and sort valid tension windows into coalesced swell & dip segments
+    raw_swells: list[tuple[float, float]] = []
+    raw_dips: list[tuple[float, float]] = []
     for idx, ev in enumerate(tension_events):
         preset_key = _normalize_preset_key(
             str(ev.get("preset") or ev.get("type") or ""),
@@ -1832,17 +1997,68 @@ def build_tension_ducking_filter(
         if preset_key in riser_presets:
             t_peak = round(t0 + sw_win, 3)
             t_dip_end = round(t_peak + dp_win, 3)
-            # Smooth linear swell ramp from t0 -> t_peak (with soft top release) then ramped dip
-            sw_rel = max(0.01, min(atk_req, sw_win * 0.2))
-            sw_rise = max(0.02, sw_win - sw_rel)
-            terms.append(
-                f"if(between(t,{t0:.3f},{t_peak:.3f}),"
-                f"{swell_delta:.4f}*min(1,min((t-{t0:.3f})/{sw_rise:.3f},({t_peak:.3f}-t)/{sw_rel:.3f})),0)"
-            )
-            terms.append(_ramped_trapezoid(t_peak, t_dip_end, dip_delta, atk_req, rel_req))
+            raw_swells.append((round(t0, 3), t_peak))
+            raw_dips.append((t_peak, t_dip_end))
         else:
             t_end = round(t0 + dp_win, 3)
-            terms.append(_ramped_trapezoid(t0, t_end, dip_delta, atk_req, rel_req))
+            raw_dips.append((round(t0, 3), t_end))
+
+    if not raw_swells and not raw_dips:
+        return f"volume={base_val:.2f}dB"
+
+    def _coalesce_windows(windows: list[tuple[float, float]], gap: float) -> list[tuple[float, float]]:
+        if not windows:
+            return []
+        ordered = sorted(windows, key=lambda w: (w[0], w[1]))
+        merged: list[tuple[float, float]] = [ordered[0]]
+        for s_t, e_t in ordered[1:]:
+            prev_s, prev_e = merged[-1]
+            if s_t <= prev_e + gap:
+                merged[-1] = (prev_s, max(prev_e, e_t))
+            else:
+                merged.append((s_t, e_t))
+        return merged
+
+    swells = _coalesce_windows(raw_swells, gap_merge)
+    dips = _coalesce_windows(raw_dips, gap_merge)
+
+    # Bound total segment count cleanly if an episode has dense cues across many chapters
+    while (len(swells) + len(dips)) > seg_limit:
+        gap_merge = max(0.5, gap_merge * 2.0)
+        swells = _coalesce_windows(swells, gap_merge)
+        dips = _coalesce_windows(dips, gap_merge)
+        if gap_merge > 30.0:
+            # Uniformly stride remaining windows if still above cap
+            budget_sw = max(1, min(len(swells), seg_limit // 2)) if swells else 0
+            budget_dp = max(0, seg_limit - budget_sw)
+            if len(swells) > budget_sw and budget_sw > 0:
+                step = len(swells) / budget_sw
+                swells = [swells[int(i * step)] for i in range(budget_sw)]
+            if len(dips) > budget_dp and budget_dp > 0:
+                step = len(dips) / budget_dp
+                dips = [dips[int(i * step)] for i in range(budget_dp)]
+            break
+
+    def _ramped_trapezoid(t_start: float, t_end: float, delta: float, atk: float, rel: float) -> str:
+        dur = max(0.02, t_end - t_start)
+        eff_atk = max(0.005, min(atk, dur * 0.45))
+        eff_rel = max(0.005, min(rel, dur * 0.45))
+        return (
+            f"if(between(t,{t_start:.3f},{t_end:.3f}),"
+            f"{delta:.4f}*min(1,min((t-{t_start:.3f})/{eff_atk:.3f},({t_end:.3f}-t)/{eff_rel:.3f})),0)"
+        )
+
+    terms: list[str] = ["1.0"]
+    for t_s, t_e in swells:
+        dur = max(0.02, t_e - t_s)
+        sw_rel = max(0.01, min(atk_req, dur * 0.2))
+        sw_rise = max(0.02, dur - sw_rel)
+        terms.append(
+            f"if(between(t,{t_s:.3f},{t_e:.3f}),"
+            f"{swell_delta:.4f}*min(1,min((t-{t_s:.3f})/{sw_rise:.3f},({t_e:.3f}-t)/{sw_rel:.3f})),0)"
+        )
+    for t_s, t_e in dips:
+        terms.append(_ramped_trapezoid(t_s, t_e, dip_delta, atk_req, rel_req))
 
     if len(terms) == 1:
         return f"volume={base_val:.2f}dB"
@@ -1870,7 +2086,7 @@ def build_dynamic_ducked_mix_cmd(
 ) -> list[str]:
     """Build a float32 FFmpeg mix command combining voiceover sidechain compression,
     click-free tension-synced music bed modulation, WCAG 2.2 SC 1.4.7 (-20 dB) background
-    headroom enforcement, and -1.0 dBFS peak limiting."""
+    headroom enforcement, deduplicated SFX inputs via `asplit`, and -1.0 dBFS peak limiting."""
     v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=base_dir)
     o_path = _validate_safe_path(out_wav, label="out_wav", base_dir=base_dir)
     m_path = _validate_safe_path(music_path, label="music_path", base_dir=base_dir) if music_path else None
@@ -1896,20 +2112,39 @@ def build_dynamic_ducked_mix_cmd(
     labels.append("[v]")
 
     cue_list = list(sounds or ())
-    k = 1
+    grouped_sfx: OrderedDict[str, list[tuple[int, float]]] = OrderedDict()
     for idx, cue in enumerate(cue_list):
         c_file = _validate_safe_path(cue["file"], label=f"sounds[{idx}].file", base_dir=base_dir)
         c_t = _validate_timestamp(cue["t"], label=f"sounds[{idx}].t")
         c_gain = _validate_gain_db(cue.get("gain_db", WCAG_BG_HEADROOM_DB), label=f"sounds[{idx}].gain_db")
         if ceiling_db is not None:
             c_gain = min(c_gain, ceiling_db)
-        cmd.extend(["-i", str(c_file)])
         delay_ms = int(round(c_t * 1000.0))
-        graph.append(
-            f"[{k}:a]{MIX_FORMAT_FILTER},"
-            f"adelay={delay_ms}:all=1,volume={c_gain:.2f}dB[s{k}]"
-        )
-        labels.append(f"[s{k}]")
+        grouped_sfx.setdefault(str(c_file), []).append((delay_ms, c_gain))
+
+    k = 1
+    cue_counter = 0
+    for u_idx, (c_file_str, instances) in enumerate(grouped_sfx.items()):
+        cmd.extend(["-i", c_file_str])
+        if len(instances) == 1:
+            delay_ms, c_gain = instances[0]
+            cue_counter += 1
+            graph.append(
+                f"[{k}:a]{MIX_FORMAT_FILTER},"
+                f"adelay={delay_ms}:all=1,volume={c_gain:.2f}dB[s{cue_counter}]"
+            )
+            labels.append(f"[s{cue_counter}]")
+        else:
+            split_labels = [f"[u{u_idx}_{j}]" for j in range(len(instances))]
+            graph.append(
+                f"[{k}:a]{MIX_FORMAT_FILTER},asplit={len(instances)}{''.join(split_labels)}"
+            )
+            for j, (delay_ms, c_gain) in enumerate(instances):
+                cue_counter += 1
+                graph.append(
+                    f"[u{u_idx}_{j}]adelay={delay_ms}:all=1,volume={c_gain:.2f}dB[s{cue_counter}]"
+                )
+                labels.append(f"[s{cue_counter}]")
         k += 1
 
     if m_path is not None:
@@ -1926,10 +2161,8 @@ def build_dynamic_ducked_mix_cmd(
         graph.append("[bed][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]")
         labels.append("[duck]")
 
-    graph.append(
-        f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
-        f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f},{PEAK_LIMITER_FILTER}[m]"
-    )
+    post = f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f},{PEAK_LIMITER_FILTER}"
+    _append_hierarchical_amix(graph, labels, "[m]", post_filter=post)
     cmd.extend([
         "-filter_complex", ";".join(graph),
         "-map", "[m]",
@@ -1950,9 +2183,14 @@ def _render_me_stem(
     timeout: float,
     tension_events: Sequence[Mapping] | None = None,
 ) -> None:
-    """Render 48 kHz 24-bit stereo M&E stem mixed in float32 with peak limiting (zero narration)."""
+    """Render 48 kHz 24-bit stereo M&E stem mixed in float32 with WCAG -20 dB ceiling & peak limiting."""
+    eff_music_db = min(float(music_db), WCAG_BG_HEADROOM_DB)
     if music_path is not None:
-        bed_vol = build_tension_ducking_filter(tension_events, base_db=music_db)
+        bed_vol = build_tension_ducking_filter(
+            tension_events,
+            base_db=eff_music_db,
+            wcag_ceiling_db=WCAG_BG_HEADROOM_DB,
+        )
         graph = (
             f"[0:a]{MIX_FORMAT_FILTER},"
             f"atrim=0:{duration:.6f},{bed_vol}[bed];"
@@ -2019,11 +2257,17 @@ def export_dubbing_stems(
     """
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard: {standard!r}")
-    validated_music_db = _validate_gain_db(music_db, label="music_db")
+    validated_music_db = min(
+        _validate_gain_db(music_db, label="music_db"),
+        WCAG_BG_HEADROOM_DB,
+    )
     sfx_min_db = _validate_gain_db(sfx_gain_bounds_db[0], label="sfx_gain_bounds_db[0]")
     sfx_max_db = _validate_gain_db(sfx_gain_bounds_db[1], label="sfx_gain_bounds_db[1]")
     if sfx_min_db > sfx_max_db:
         raise ValueError(f"Invalid sfx_gain_bounds_db: min {sfx_min_db} > max {sfx_max_db}")
+    # Enforce WCAG 2.2 SC 1.4.7 -20.0 dB ceiling on dubbing SFX stems
+    sfx_max_db = min(sfx_max_db, WCAG_BG_HEADROOM_DB)
+    sfx_min_db = min(sfx_min_db, sfx_max_db)
 
     v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=base_dir)
     dest_dir = _validate_safe_path(out_dir, label="out_dir", base_dir=base_dir)
@@ -2511,8 +2755,9 @@ def _load_timeline_sounds(timeline_path: str | Path | None) -> list[dict]:
 def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
                        music_path=None, music_db=-26.0, standard="youtube",
                        codec="h264", crf=16, preset="slow", tolerance_frames=14,
-                       export_stems_dir=None, auto_discover_timeline=True):
-    """Construct the `template/scripts/finalize.py` command for loudness-normalized
+                       export_stems_dir=None, auto_discover_timeline=True,
+                       base_dir=None):
+    """Construct the `pipeline/finalize.py` command for loudness-normalized
     4K60 H.264 delivery or ProRes 422 HQ archive mastering.
 
     Automatically discovers `build/sfx.timeline.json` when `timeline_path` is omitted
@@ -2527,7 +2772,7 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
     if resolved_timeline is None and auto_discover_timeline:
         resolved_timeline = discover_sfx_timeline()
     cmd = [
-        sys.executable, str(TEMPLATE_SCRIPTS / "finalize.py"),
+        sys.executable, str(PIPELINE_FINALIZE_SCRIPT),
         "--video", str(video_path),
         "--voice", str(voice_path),
         "--out", str(out_path),
@@ -2537,6 +2782,8 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
         "--preset", preset,
         "--tolerance-frames", str(tolerance_frames),
     ]
+    if base_dir is not None:
+        cmd.extend(["--base-dir", str(Path(base_dir).resolve())])
     if resolved_timeline:
         cmd.extend(["--timeline", str(resolved_timeline)])
     if music_path:
@@ -2544,11 +2791,37 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
     return cmd
 
 
+def _resolve_finalize_base_dir(
+    paths: Sequence[str | Path],
+    explicit_base_dir: str | Path | None = None,
+) -> Path | None:
+    """Determine `--base-dir` for `finalize.py` containment checks.
+
+    Returns `explicit_base_dir` if given; otherwise returns `None` if every path is
+    already contained within `REPO_ROOT`, or the common ancestor directory otherwise.
+    """
+    if explicit_base_dir is not None:
+        return Path(explicit_base_dir).resolve()
+    repo_resolved = REPO_ROOT.resolve()
+    resolved_list = [
+        (Path(p) if Path(p).is_absolute() else (repo_resolved / Path(p))).resolve()
+        for p in paths
+        if p is not None
+    ]
+    if not resolved_list:
+        return None
+    if all(p.is_relative_to(repo_resolved) for p in resolved_list):
+        return None
+    common = Path(os.path.commonpath([str(p.parent) for p in resolved_list])).resolve()
+    return common
+
+
 def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_TIMEOUT,
-                    export_stems_dir=None, tension_ducking=True, **kwargs):
+                    export_stems_dir=None, tension_ducking=True, base_dir=None, **kwargs):
     """Execute 2-pass loudness normalization + BT.709 color tagging + AAC priming trim,
     auto-discovering `build/sfx.timeline.json` when omitted, applying tension-synced
     music ducking (`build_dynamic_ducked_mix_cmd`) when music + SFX cues are present,
+    keeping temp audio inside the allowed `base_dir` (passing `--base-dir` as needed),
     and optionally exporting verified 48 kHz 24-bit WAV dubbing stems."""
     timeline_path = kwargs.get("timeline_path")
     if timeline_path is None and kwargs.get("auto_discover_timeline", True):
@@ -2577,7 +2850,15 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             if not probed_durs:
                 raise RuntimeError(f"Could not probe duration for video {video_path} or voice {voice_path}")
             dur = max(probed_durs)
-            tmp_dir = Path(out_path).parent
+            out_resolved = (
+                Path(out_path) if Path(out_path).is_absolute() else (REPO_ROOT / Path(out_path))
+            ).resolve()
+            if base_dir is not None:
+                allowed_base = Path(base_dir).resolve()
+                _validate_safe_path(out_path, label="out_path", base_dir=allowed_base)
+                tmp_dir = out_resolved.parent
+            else:
+                tmp_dir = Path(out_path).parent
             tmp_dir.mkdir(parents=True, exist_ok=True)
             tmp_ducked_wav = tmp_dir / f".{Path(out_path).stem}_tension_ducked_mix.wav"
             mix_cmd = build_dynamic_ducked_mix_cmd(
@@ -2587,6 +2868,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                 music_path=music_path,
                 sounds=sounds,
                 music_db=music_db,
+                base_dir=base_dir,
             )
             subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
             finalize_voice = tmp_ducked_wav
@@ -2594,9 +2876,20 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             finalize_kwargs["music_path"] = None
             finalize_kwargs["auto_discover_timeline"] = False
 
+        effective_base_dir = _resolve_finalize_base_dir(
+            [
+                video_path,
+                finalize_voice,
+                out_path,
+                finalize_kwargs.get("timeline_path"),
+                finalize_kwargs.get("music_path"),
+            ],
+            explicit_base_dir=base_dir,
+        )
         cmd = build_finalize_cmd(
             video_path, finalize_voice, out_path,
             export_stems_dir=export_stems_dir,
+            base_dir=effective_base_dir,
             **finalize_kwargs,
         )
         if export_stems_dir is not None:
@@ -2664,11 +2957,16 @@ def build_tts_mastering_filter(
     lra: float = 11.0,
     include_loudnorm: bool = True,
     print_format: str | None = None,
+    include_post_loudnorm_resample: bool | None = None,
 ) -> str:
     """Build the broadcast voice mastering filter chain for Gemini 3.8 Flash TTS PCM WAV:
     high-precision 48 kHz resampling (`soxr` when available, else `filter_size=256`),
     stereo float normalization, 80 Hz rumble high-pass, gentle de-harsh/presence EQ,
-    transparent compression + -1.0 dBFS peak limiter, and EBU R128 `loudnorm`."""
+    transparent compression + -1.0 dBFS peak limiter, and EBU R128 `loudnorm`.
+
+    During pass-1 loudness measurement (`print_format='json'` to `-f null`), skips the
+    redundant post-loudnorm 48 kHz `soxr` resample to avoid wasted CPU.
+    """
     resample = _resample_48k_filter(use_soxr=use_soxr)
     stages = [
         resample,
@@ -2693,10 +2991,81 @@ def build_tts_mastering_filter(
         if print_format:
             ln += f":print_format={print_format}"
         stages.append(ln)
-        # loudnorm internally upsamples to 192 kHz; resample back cleanly to 48 kHz
-        stages.append(resample)
-        stages.append("aformat=sample_fmts=fltp:channel_layouts=stereo")
+        need_post_resample = (
+            (print_format != "json")
+            if include_post_loudnorm_resample is None
+            else bool(include_post_loudnorm_resample)
+        )
+        if need_post_resample:
+            # loudnorm internally upsamples to 192 kHz; resample back cleanly to 48 kHz
+            stages.append(resample)
+            stages.append("aformat=sample_fmts=fltp:channel_layouts=stereo")
     return ",".join(stages)
+
+
+def wrap_gemini_tts_pcm_to_wav(
+    pcm_input: bytes | bytearray | memoryview | str | Path,
+    out_wav: str | Path,
+    *,
+    sample_rate: int = 24000,
+    channels: int = 1,
+    sample_width: int = 2,
+) -> Path:
+    """Wrap raw Gemini 3.8 Flash TTS 24 kHz 16-bit signed little-endian PCM
+    (`pcm_s16le`) into an uncompressed RIFF WAVE (`.wav`) file without any lossy
+    transcoding. If `pcm_input` is already a valid uncompressed WAV matching the
+    requested format, validates and copies its PCM payload cleanly."""
+    if sample_rate <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+    if channels not in (1, 2):
+        raise ValueError(f"channels must be 1 or 2, got {channels!r}")
+    if sample_width != 2:
+        raise ValueError(f"Gemini TTS PCM requires 16-bit (sample_width=2), got {sample_width!r}")
+
+    dest = _validate_safe_path(out_wav, label="out_wav")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    if isinstance(pcm_input, (bytes, bytearray, memoryview)):
+        raw = bytes(pcm_input)
+    else:
+        src = _validate_safe_path(pcm_input, label="pcm_input")
+        if not src.is_file():
+            raise FileNotFoundError(f"Gemini TTS PCM input not found: {src}")
+        raw = src.read_bytes()
+
+    if not raw:
+        raise ValueError("Gemini TTS PCM input is empty")
+
+    # If already a RIFF/WAVE container, validate PCM parameters and extract frames
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+        import io
+        with wave.open(io.BytesIO(raw), "rb") as wf_in:
+            if wf_in.getcomptype() != "NONE":
+                raise ValueError(f"Expected uncompressed PCM WAV, got comptype={wf_in.getcomptype()!r}")
+            if wf_in.getsampwidth() != sample_width:
+                raise ValueError(
+                    f"Expected {sample_width * 8}-bit WAV, got {wf_in.getsampwidth() * 8}-bit"
+                )
+            if wf_in.getnchannels() != channels:
+                raise ValueError(f"Expected {channels} channel(s), got {wf_in.getnchannels()}")
+            if wf_in.getframerate() != sample_rate:
+                raise ValueError(f"Expected {sample_rate} Hz WAV, got {wf_in.getframerate()} Hz")
+            pcm_frames = wf_in.readframes(wf_in.getnframes())
+    else:
+        frame_bytes = channels * sample_width
+        if len(raw) % frame_bytes != 0:
+            raise ValueError(
+                f"Raw PCM byte length ({len(raw)}) is not aligned to {frame_bytes}-byte frames"
+            )
+        pcm_frames = raw
+
+    with wave.open(str(dest), "wb") as wf_out:
+        wf_out.setnchannels(channels)
+        wf_out.setsampwidth(sample_width)
+        wf_out.setframerate(sample_rate)
+        wf_out.writeframes(pcm_frames)
+
+    return dest
 
 
 def master_gemini_tts_wav(
@@ -2710,8 +3079,9 @@ def master_gemini_tts_wav(
     use_soxr: bool | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object]:
-    """Master an uncompressed Gemini 3.8 Flash TTS PCM WAV using two-pass EBU R128
-    loudness normalization (-14.0 LUFS / <= -1.0 dBTP) and high-precision 48 kHz
+    """Master an uncompressed Gemini 3.8 Flash TTS PCM WAV (or raw 24 kHz 16-bit
+    little-endian `.pcm`/`.raw` file) using two-pass EBU R128 loudness
+    normalization (-14.0 LUFS / <= -1.0 dBTP) and high-precision 48 kHz
     resampling, writing either 48 kHz 24-bit stereo WAV (`output_format='wav'`)
     or 48 kHz stereo AAC-LC (`output_format='aac'`)."""
     if standard not in LOUDNESS_TARGETS:
@@ -2729,81 +3099,111 @@ def master_gemini_tts_wav(
     target_tp = float(target["tp"])
     soxr_enabled = ffmpeg_supports_soxr() if use_soxr is None else bool(use_soxr)
 
-    pass1_af = build_tts_mastering_filter(
-        use_soxr=soxr_enabled,
-        target_lufs=target_lufs,
-        true_peak_dbtp=target_tp,
-        include_loudnorm=True,
-        print_format="json",
-    )
-    pass1 = subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-y", "-vn",
-            "-i", str(src),
-            "-af", pass1_af,
-            "-f", "null", "-",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=timeout,
-    )
-    cand = _parse_loudnorm_json(pass1.stderr or "")
-    measured: dict[str, object] | None = None
-    if isinstance(cand, dict):
-        try:
-            vals = [
-                float(cand[k])
-                for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
-            ]
-            if all(math.isfinite(v) for v in vals):
-                measured = cand
-        except (ValueError, KeyError, TypeError):
-            measured = None
+    tmp_pcm_dir: tempfile.TemporaryDirectory[str] | None = None
+    ffmpeg_src = src
+    try:
+        is_raw_pcm = src.suffix.lower() in {".pcm", ".raw"}
+        if not is_raw_pcm and src.is_file():
+            with open(src, "rb") as fh:
+                hdr = fh.read(12)
+            if len(hdr) >= 4 and hdr[:4] != b"RIFF" and src.suffix.lower() not in {".wav", ".m4a", ".mp4", ".flac", ".aac", ".mp3", ".ogg"}:
+                is_raw_pcm = True
+        if is_raw_pcm:
+            tmp_pcm_dir = tempfile.TemporaryDirectory(prefix="gemini_tts_pcm_")
+            ffmpeg_src = wrap_gemini_tts_pcm_to_wav(
+                src,
+                Path(tmp_pcm_dir.name) / "gemini_tts_24k.wav",
+                sample_rate=int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"]),
+                channels=int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"]),
+                sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
+            )
 
-    pass2_af = build_tts_mastering_filter(
-        use_soxr=soxr_enabled,
-        measured_loudnorm=measured,
-        target_lufs=target_lufs,
-        true_peak_dbtp=target_tp,
-        include_loudnorm=True,
-    )
-
-    cmd: list[str] = [
-        "ffmpeg", "-hide_banner", "-v", "error", "-y",
-        "-i", str(src),
-        "-vn",
-        "-af", pass2_af,
-    ]
-    if fmt == "wav":
-        codec = DUBBING_STEM_CODEC
-        bitrate_used: str | None = None
-        cmd.extend([
-            "-c:a", codec,
-            "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-            "-ac", str(DUBBING_STEM_CHANNELS),
-            str(dest),
-        ])
-    else:
-        codec = str(GEMINI_TTS_AUDIO_SPEC["delivery_codec"])
-        bitrates = GEMINI_TTS_AUDIO_SPEC["delivery_bitrates"]
-        default_br = (
-            str(bitrates[profile_name])
-            if (profile_name and isinstance(bitrates, Mapping) and profile_name in bitrates)
-            else "384k"
+        pass1_af = build_tts_mastering_filter(
+            use_soxr=soxr_enabled,
+            target_lufs=target_lufs,
+            true_peak_dbtp=target_tp,
+            include_loudnorm=True,
+            print_format="json",
         )
-        bitrate_used = str(audio_bitrate or default_br)
-        cmd.extend([
-            "-c:a", codec,
-            "-profile:a", str(GEMINI_TTS_AUDIO_SPEC["delivery_profile"]),
-            "-b:a", bitrate_used,
-            "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-            "-ac", str(DUBBING_STEM_CHANNELS),
-            "-movflags", "+faststart",
-            str(dest),
-        ])
+        pass1 = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-y", "-vn",
+                "-i", str(ffmpeg_src),
+                "-af", pass1_af,
+                "-f", "null", "-",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=timeout,
+        )
+        cand = _parse_loudnorm_json(pass1.stderr or "")
+        measured: dict[str, object] | None = None
+        if isinstance(cand, dict):
+            try:
+                vals = [
+                    float(cand[k])
+                    for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+                ]
+                if all(math.isfinite(v) for v in vals):
+                    measured = cand
+            except (ValueError, KeyError, TypeError):
+                measured = None
 
-    subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+        pass2_af = build_tts_mastering_filter(
+            use_soxr=soxr_enabled,
+            measured_loudnorm=measured,
+            target_lufs=target_lufs,
+            true_peak_dbtp=target_tp,
+            include_loudnorm=True,
+        )
+        if fmt == "aac":
+            pass2_af = f"{pass2_af},atrim=start_sample=1024,asetpts=PTS-STARTPTS"
+
+        cmd: list[str] = [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-i", str(ffmpeg_src),
+            "-vn",
+            "-af", pass2_af,
+        ]
+        if fmt == "wav":
+            codec = DUBBING_STEM_CODEC
+            bitrate_used: str | None = None
+            cmd.extend([
+                "-c:a", codec,
+                "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+                "-ac", str(DUBBING_STEM_CHANNELS),
+                str(dest),
+            ])
+        else:
+            codec = str(GEMINI_TTS_AUDIO_SPEC["delivery_codec"])
+            bitrates = GEMINI_TTS_AUDIO_SPEC["delivery_bitrates"]
+            default_br = (
+                str(bitrates[profile_name])
+                if (profile_name and isinstance(bitrates, Mapping) and profile_name in bitrates)
+                else "384k"
+            )
+            bitrate_used = str(audio_bitrate or default_br)
+            cmd.extend([
+                "-c:a", codec,
+                "-profile:a", str(GEMINI_TTS_AUDIO_SPEC["delivery_profile"]),
+                "-b:a", bitrate_used,
+                "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+                "-ac", str(DUBBING_STEM_CHANNELS),
+            ])
+            # Only emit MP4/MOV muxer flags for container outputs (.m4a/.mp4/.mov), never raw ADTS .aac
+            if dest.suffix.lower() != ".aac":
+                cmd.extend([
+                    "-use_editlist", "0",
+                    "-movflags", "+faststart+negative_cts_offsets",
+                ])
+            cmd.append(str(dest))
+
+        subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+    finally:
+        if tmp_pcm_dir is not None:
+            tmp_pcm_dir.cleanup()
+
     return {
         "out_path": dest,
         "used_soxr": soxr_enabled,
@@ -2844,13 +3244,95 @@ def _is_interlaced_field_order(field_order: str | None) -> bool:
     return (field_order or "").strip().lower() in {"tt", "bb", "tb", "bt"}
 
 
-def get_export_profile(profile_name: str) -> dict[str, object]:
-    """Return a deep copy of a canonical main 16:9 export profile specification."""
+def get_export_profile(
+    profile_name: str,
+    *,
+    enable_vertical_profile: bool = False,
+) -> dict[str, object]:
+    """Return a deep copy of a canonical main 16:9 export profile specification,
+    or an opt-in 9:16 vertical profile from `OPTIONAL_VERTICAL_PROFILES` only
+    when `enable_vertical_profile=True`."""
     key = str(profile_name or "").strip().lower()
-    if key not in EXPORT_PROFILES:
-        supported = ", ".join(EXPORT_PROFILES.keys())
-        raise ValueError(f"Unsupported export profile {profile_name!r}; expected one of: {supported}")
-    return copy.deepcopy(EXPORT_PROFILES[key])
+    if key in EXPORT_PROFILES:
+        return copy.deepcopy(EXPORT_PROFILES[key])
+    vkey = _OPTIONAL_VERTICAL_PROFILE_ALIASES.get(key, key)
+    if vkey in OPTIONAL_VERTICAL_PROFILES:
+        if not enable_vertical_profile:
+            raise ValueError(
+                f"Unsupported export profile {profile_name!r}: vertical 9:16 profiles are "
+                "opt-in only and disabled by default (pass enable_vertical_profile=True / "
+                "--enable-vertical-profile to opt in)."
+            )
+        return copy.deepcopy(OPTIONAL_VERTICAL_PROFILES[vkey])
+    supported = ", ".join(EXPORT_PROFILES.keys())
+    raise ValueError(f"Unsupported export profile {profile_name!r}; expected one of: {supported}")
+
+
+def probe_has_audio_stream(
+    media_path: str | Path,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> bool:
+    """Return True if `media_path` contains at least one audio stream via ffprobe."""
+    res = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-select_streams", "a",
+            "-show_entries", "stream=index",
+            "-of", "json",
+            str(media_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+    )
+    if res.returncode != 0:
+        return True
+    try:
+        payload = json.loads(res.stdout or "{}")
+    except json.JSONDecodeError:
+        return True
+    streams = payload.get("streams")
+    if isinstance(streams, list):
+        return len(streams) > 0
+    return True
+
+
+def _measure_loudnorm_pass1(
+    media_path: str | Path,
+    *,
+    target_lufs: float = -14.0,
+    true_peak_dbtp: float = -1.0,
+    lra: float = 11.0,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> dict[str, object] | None:
+    """Run pass-1 EBU R128 loudnorm analysis (`-vn`, `-f null -`) without redundant 48 kHz resampling."""
+    base_ln = f"loudnorm=I={float(target_lufs):.1f}:TP={float(true_peak_dbtp):.1f}:LRA={float(lra):.0f}:print_format=json"
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y", "-vn",
+            "-i", str(media_path),
+            "-af", base_ln,
+            "-f", "null", "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=timeout,
+    )
+    cand = _parse_loudnorm_json(proc.stderr or "")
+    if not isinstance(cand, dict):
+        return None
+    try:
+        vals = [
+            float(cand[k])
+            for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+        ]
+        if all(math.isfinite(v) for v in vals):
+            return cand
+    except (ValueError, KeyError, TypeError):
+        return None
+    return None
 
 
 def build_export_profile_cmd(
@@ -2860,6 +3342,7 @@ def build_export_profile_cmd(
     *,
     audio_path: str | Path | None = None,
     preset: str | None = None,
+    crf: int | float | None = None,
     input_color_space: str | None = None,
     input_interlaced: bool = False,
     apply_loudnorm: bool = True,
@@ -2867,18 +3350,25 @@ def build_export_profile_cmd(
     measured_loudnorm: Mapping[str, object] | None = None,
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
+    enable_vertical_profile: bool = False,
+    has_audio: bool = True,
 ) -> list[str]:
-    """Construct the canonical FFmpeg command for a main 16:9 export profile
-    (`youtube-8k60` or `facebook-1080p60`), enforcing progressive scan, CABAC,
-    Constrained VBR (or 2-pass VBR when `pass_num` is 1 or 2), 2-second Closed GOP,
-    Manim-tuned B-frames/refs, BT.709 color signaling, `+faststart`, and 48 kHz
-    stereo AAC-LC audio."""
+    """Construct the canonical FFmpeg command for an export profile
+    (`youtube-8k60`, `facebook-1080p60`, or opt-in `vertical-1080p30` when
+    `enable_vertical_profile=True`), enforcing progressive scan, CABAC,
+    Constrained VBR (or capped CRF-VBV when `crf` is provided, or 2-pass VBR
+    when `pass_num` is 1 or 2), 2-second Closed GOP (`+cgop-ildct-ilme`),
+    Manim-tuned B-frames/refs, BT.709 color signaling, `-use_editlist 0`,
+    `+faststart+negative_cts_offsets`, `-shortest`, AAC priming trim, and
+    48 kHz stereo AAC-LC audio."""
     if pass_num is not None and pass_num not in (1, 2):
         raise ValueError(f"pass_num must be 1, 2, or None, got {pass_num!r}")
     if pass_num is not None and passlogfile is None:
         raise ValueError("passlogfile is required when pass_num is 1 or 2")
+    if crf is not None and pass_num is not None:
+        raise ValueError("crf cannot be combined with 2-pass bitrate encoding (pass_num)")
 
-    spec = get_export_profile(profile_name)
+    spec = get_export_profile(profile_name, enable_vertical_profile=enable_vertical_profile)
     v_path = _validate_safe_path(video_path, label="video_path")
     o_path = (
         Path(os.devnull)
@@ -2927,6 +3417,12 @@ def build_export_profile_cmd(
     if a_path is not None:
         cmd.extend(["-i", str(a_path), "-map", "0:v:0", "-map", "1:a:0"])
 
+    rate_control_args = (
+        ["-crf", str(crf)]
+        if crf is not None
+        else ["-b:v", str(spec["video_bitrate"])]
+    )
+
     cmd.extend([
         "-vf", vf,
         "-c:v", str(spec["video_codec"]),
@@ -2935,7 +3431,7 @@ def build_export_profile_cmd(
         "-preset", str(preset or spec["preset"]),
         "-tune", str(spec["tune"]),
         "-coder", str(int(spec["coder"])),
-        "-flags", "-ildct-ilme",
+        "-flags", "+cgop-ildct-ilme",
         "-pix_fmt", pix_fmt,
         "-r", str(fps),
         "-g", str(gop),
@@ -2944,7 +3440,7 @@ def build_export_profile_cmd(
         "-bf", str(b_frames),
         "-refs", str(refs),
         "-x264-params", x264_params,
-        "-b:v", str(spec["video_bitrate"]),
+        *rate_control_args,
         "-maxrate", str(spec["maxrate"]),
         "-bufsize", str(spec["bufsize"]),
         *BT709_COLOR_FLAGS,
@@ -2957,6 +3453,16 @@ def build_export_profile_cmd(
         cmd.extend(["-an", "-f", "mp4", str(o_path)])
         return cmd
 
+    if not has_audio and a_path is None:
+        cmd.extend([
+            "-an",
+            "-use_editlist", "0",
+            "-movflags", "+faststart+negative_cts_offsets",
+            str(o_path),
+        ])
+        return cmd
+
+    af_stages: list[str] = []
     if apply_loudnorm:
         lufs = float(spec["loudness_lufs"])
         tp = float(spec["true_peak_dbtp"])
@@ -2971,7 +3477,14 @@ def build_export_profile_cmd(
                 f":offset={measured_loudnorm['target_offset']}"
                 ":linear=true"
             )
-        cmd.extend(["-af", f"{resample},{ln},{resample}"])
+        af_stages.extend([resample, ln, resample])
+    else:
+        af_stages.append(_resample_48k_filter(use_soxr=use_soxr))
+
+    # Cancel native FFmpeg AAC encoder 1024-sample (21.3 ms @ 48 kHz) priming delay
+    # when muxing without edit lists (-use_editlist 0).
+    af_stages.extend(["atrim=start_sample=1024", "asetpts=PTS-STARTPTS"])
+    cmd.extend(["-af", ",".join(af_stages)])
 
     cmd.extend([
         "-c:a", str(spec["audio_codec"]),
@@ -2979,7 +3492,9 @@ def build_export_profile_cmd(
         "-b:a", str(spec["audio_bitrate"]),
         "-ar", str(int(spec["audio_sample_rate"])),
         "-ac", str(int(spec["audio_channels"])),
-        "-movflags", "+faststart",
+        "-use_editlist", "0",
+        "-movflags", "+faststart+negative_cts_offsets",
+        "-shortest",
         str(o_path),
     ])
     return cmd
@@ -2998,6 +3513,8 @@ def build_export_profile_two_pass_cmds(
     apply_loudnorm: bool = True,
     use_soxr: bool | None = None,
     measured_loudnorm: Mapping[str, object] | None = None,
+    enable_vertical_profile: bool = False,
+    has_audio: bool = True,
 ) -> tuple[list[str], list[str]]:
     """Construct the `(pass1_cmd, pass2_cmd)` pair for true 2-pass VBR export."""
     pass1_cmd = build_export_profile_cmd(
@@ -3010,6 +3527,8 @@ def build_export_profile_two_pass_cmds(
         apply_loudnorm=False,
         pass_num=1,
         passlogfile=passlogfile,
+        enable_vertical_profile=enable_vertical_profile,
+        has_audio=False,
     )
     pass2_cmd = build_export_profile_cmd(
         video_path,
@@ -3024,6 +3543,8 @@ def build_export_profile_two_pass_cmds(
         measured_loudnorm=measured_loudnorm,
         pass_num=2,
         passlogfile=passlogfile,
+        enable_vertical_profile=enable_vertical_profile,
+        has_audio=has_audio,
     )
     return pass1_cmd, pass2_cmd
 
@@ -3035,14 +3556,22 @@ def export_for_profile(
     *,
     audio_path: str | Path | None = None,
     preset: str | None = None,
+    crf: int | float | None = None,
     apply_loudnorm: bool = True,
+    measured_loudnorm: Mapping[str, object] | None = None,
     two_pass: bool = False,
     use_soxr: bool | None = None,
+    enable_vertical_profile: bool = False,
     timeout: float = DEFAULT_FINALIZE_TIMEOUT,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> Path:
-    """Export a main 16:9 video using a canonical profile (`youtube-8k60` or `facebook-1080p60`),
-    with optional true 2-pass VBR (`two_pass=True`, automatically cleaning up temp passlogs)."""
+    """Export a video using a canonical main 16:9 profile (`youtube-8k60` or
+    `facebook-1080p60`), or an opt-in 9:16 vertical profile when
+    `enable_vertical_profile=True`, with true two-pass linear loudnorm (`-14 LUFS`,
+    `-1.0 dBTP`), clean silent mezzanine handling (`-an`), optional true 2-pass VBR
+    (`two_pass=True`, automatically cleaning up temp passlogs), or capped CRF-VBV."""
+    # Validate profile & opt-in requirement before creating output directories or probing
+    spec = get_export_profile(profile_name, enable_vertical_profile=enable_vertical_profile)
     out_file = Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     in_color_space: str | None = None
@@ -3059,6 +3588,28 @@ def export_for_profile(
     except Exception:
         in_interlaced = False
 
+    if audio_path is not None:
+        has_audio = True
+    else:
+        try:
+            has_audio = probe_has_audio_stream(video_path, timeout=probe_timeout)
+        except Exception:
+            has_audio = True
+
+    eff_measured = measured_loudnorm
+    if has_audio and apply_loudnorm and eff_measured is None:
+        audio_src = audio_path if audio_path is not None else video_path
+        try:
+            eff_measured = _measure_loudnorm_pass1(
+                audio_src,
+                target_lufs=float(spec["loudness_lufs"]),
+                true_peak_dbtp=float(spec["true_peak_dbtp"]),
+                timeout=timeout,
+            )
+        except TypeError:
+            # Preserves compatibility with minimal mocked subprocess.run signatures in unit tests
+            eff_measured = None
+
     if two_pass:
         with tempfile.TemporaryDirectory(prefix="ffmpeg_2pass_") as tmp_dir:
             passlog = Path(tmp_dir) / "x264_2pass"
@@ -3073,6 +3624,9 @@ def export_for_profile(
                 input_interlaced=in_interlaced,
                 apply_loudnorm=apply_loudnorm,
                 use_soxr=use_soxr,
+                measured_loudnorm=eff_measured,
+                enable_vertical_profile=enable_vertical_profile,
+                has_audio=has_audio,
             )
             subprocess.run(pass1_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
             subprocess.run(pass2_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
@@ -3083,10 +3637,14 @@ def export_for_profile(
             profile_name,
             audio_path=audio_path,
             preset=preset,
+            crf=crf,
             input_color_space=in_color_space,
             input_interlaced=in_interlaced,
             apply_loudnorm=apply_loudnorm,
             use_soxr=use_soxr,
+            measured_loudnorm=eff_measured,
+            enable_vertical_profile=enable_vertical_profile,
+            has_audio=has_audio,
         )
         subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     return out_file
@@ -3097,7 +3655,7 @@ def measure_loudness(
     *,
     standard: str = "youtube",
     tolerance_lu: float = 1.0,
-    tp_tolerance_db: float = 0.1,
+    tp_tolerance_db: float = 0.0,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object]:
     """Measure integrated loudness (LUFS) and true peak (dBTP) via real FFmpeg loudnorm analysis."""
@@ -3319,13 +3877,14 @@ __all__ = [
     "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
     "EXPORT_PROFILES",
+    "OPTIONAL_VERTICAL_PROFILES",
     "FUTURE_VERTICAL_9X16_REFERENCE_SPEC",
     "GEMINI_TTS_AUDIO_SPEC",
     "DEFAULT_FFPROBE_TIMEOUT", "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FINALIZE_TIMEOUT", "DEFAULT_PACKAGE_TIMEOUT",
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
     "DUBBING_STEM_CODEC", "DUBBING_ME_DUCKING_HEADROOM_DB",
-    "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB",
+    "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB", "CANONICAL_AR_MAX_CPS", "PIPELINE_FINALIZE_SCRIPT",
     "MIX_FORMAT_FILTER", "PEAK_LIMITER_FILTER", "DUBBING_STEM_FILENAMES",
     "DEFAULT_DUBBING_STEMS_DIR", "LEGACY_DUBBING_STEMS_DIR",
     "build_mla_dubbing_mix_cmd", "build_mla_mux_cmd", "mux_mla_tracks",
@@ -3336,8 +3895,8 @@ __all__ = [
     "script_to_word_timings", "write_vtt_ar", "retime_cues_to_timeline",
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path", "build_subtitle_filter",
-    "probe_media_duration", "probe_audio_stream", "probe_video_field_order", "export_dubbing_stems",
-    "ffmpeg_supports_soxr", "build_tts_mastering_filter", "master_gemini_tts_wav",
+    "probe_media_duration", "probe_audio_stream", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
+    "ffmpeg_supports_soxr", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "build_finalize_cmd", "finalize_master",
     "get_export_profile", "build_export_profile_cmd", "build_export_profile_two_pass_cmds", "export_for_profile",

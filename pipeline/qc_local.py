@@ -18,10 +18,12 @@ import argparse
 import ast
 import importlib
 import json
+import math
 import os
 import re
 import subprocess
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -468,7 +470,670 @@ def parse_args(argv=None):
         action="store_true",
         help="Run offline live dist/ & plan/ readiness audit as a hard failing gate.",
     )
+    parser.add_argument(
+        "--inspect-export",
+        action="append",
+        default=[],
+        help="Optional rendered MP4 export path(s) to verify via ffprobe + ebur128 + MP4 atom QC gate.",
+    )
+    parser.add_argument(
+        "--export-profile",
+        default=None,
+        help="Optional export profile for --inspect-export (youtube-8k60, facebook-1080p60, vertical-9x16-30fps).",
+    )
     return parser.parse_known_args(argv)
+
+
+# ---------------------------------------------------------------------------
+# Empirical ffprobe + ebur128 + MP4 Atom Export Encoding & Bitrate QC Gate
+# ---------------------------------------------------------------------------
+
+MAX_AV_DURATION_DRIFT_S = 0.05
+MAX_GOP_SECONDS = 2.0
+
+EXPORT_QC_PROFILES = {
+    "youtube-8k60": {
+        "name": "youtube-8k60",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "level": 62,
+        "min_bitrate_mbps": 60.0,
+        "max_bitrate_mbps": 132.0,
+        "audio_sample_rate": 48000,
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_max_dbtp": -1.0,
+    },
+    "facebook-1080p60": {
+        "name": "facebook-1080p60",
+        "width": 1920,
+        "height": 1080,
+        "fps": 60,
+        "level": 42,
+        "min_bitrate_mbps": 6.0,
+        "max_bitrate_mbps": 13.2,
+        "audio_sample_rate": 48000,
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_max_dbtp": -1.0,
+    },
+    "vertical-9x16-30fps": {
+        "name": "vertical-9x16-30fps",
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "level": 41,
+        "min_bitrate_mbps": 4.0,
+        "max_bitrate_mbps": 8.8,
+        "audio_sample_rate": 48000,
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_max_dbtp": -1.0,
+    },
+}
+
+EXPORT_QC_PROFILE_ALIASES = {
+    "youtube-8k60": "youtube-8k60",
+    "facebook-1080p60": "facebook-1080p60",
+    "vertical-9x16-30fps": "vertical-9x16-30fps",
+    "vertical-9x16": "vertical-9x16-30fps",
+    "1080x1920-30fps": "vertical-9x16-30fps",
+    "shorts-1080p30": "vertical-9x16-30fps",
+}
+
+
+def _resolve_export_qc_profile(profile):
+    """Resolve an export QC profile name or alias to its canonical spec dict."""
+    if profile is None:
+        return None
+    key = str(profile).strip().lower()
+    canonical = EXPORT_QC_PROFILE_ALIASES.get(key)
+    if canonical is None:
+        valid = ", ".join(sorted(EXPORT_QC_PROFILES.keys()))
+        raise ValueError(f"Unsupported export QC profile {profile!r}; expected one of: {valid}")
+    return dict(EXPORT_QC_PROFILES[canonical])
+
+
+def _infer_export_qc_profile(width, height, fps):
+    """Infer a canonical export QC profile when (width, height, fps) exactly matches one."""
+    if width is None or height is None or not fps:
+        return None
+    fps_i = int(round(float(fps)))
+    for spec in EXPORT_QC_PROFILES.values():
+        if int(width) == spec["width"] and int(height) == spec["height"] and fps_i == spec["fps"]:
+            return dict(spec)
+    return None
+
+
+def _parse_frame_rate(raw):
+    """Parse an ffprobe frame-rate fraction string (e.g. '60/1', '30000/1001') to float."""
+    if raw is None:
+        return 0.0
+    text = str(raw).strip()
+    if not text or text in ("0/0", "N/A"):
+        return 0.0
+    try:
+        return float(Fraction(text))
+    except (ValueError, ZeroDivisionError):
+        try:
+            return float(text)
+        except ValueError:
+            return 0.0
+
+
+def _safe_float(raw):
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text or text == "N/A":
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _safe_int(raw):
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text or text == "N/A":
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        try:
+            return int(float(text))
+        except ValueError:
+            return None
+
+
+def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Run ffprobe to retrieve format + video/audio stream metadata as JSON."""
+    res = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_streams",
+            "-show_format",
+            "-of",
+            "json",
+            str(video_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(f"ffprobe stream probe failed for {video_path}: {(res.stderr or '').strip()}")
+    return json.loads(res.stdout or "{}")
+
+
+def _compute_gop_stats_from_packets(packets):
+    """Compute total frame count, keyframe indices, and max GOP length from ffprobe packets."""
+    total_frames = len(packets)
+    keyframe_indices = [
+        idx
+        for idx, pkt in enumerate(packets)
+        if "K" in str(pkt.get("flags") or "")
+    ]
+    if total_frames == 0 or not keyframe_indices:
+        return {
+            "total_frames": total_frames,
+            "keyframe_indices": keyframe_indices,
+            "max_gop_frames": total_frames,
+        }
+    intervals = [
+        keyframe_indices[i] - keyframe_indices[i - 1]
+        for i in range(1, len(keyframe_indices))
+    ]
+    tail_interval = total_frames - keyframe_indices[-1]
+    if tail_interval > 0:
+        intervals.append(tail_interval)
+    max_gop = max(intervals) if intervals else total_frames
+    return {
+        "total_frames": total_frames,
+        "keyframe_indices": keyframe_indices,
+        "max_gop_frames": int(max_gop),
+    }
+
+
+def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Run packet-level ffprobe (no full pixel decode) to measure keyframe cadence / max GOP length."""
+    res = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "packet=pts_time,dts_time,flags",
+            "-of",
+            "json",
+            str(video_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(f"ffprobe keyframe probe failed for {video_path}: {(res.stderr or '').strip()}")
+    payload = json.loads(res.stdout or "{}")
+    return _compute_gop_stats_from_packets(payload.get("packets") or [])
+
+
+def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    """Measure integrated LUFS, LRA, and True Peak (dBTP) via FFmpeg ebur128=peak=true."""
+    res = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-nostats",
+            "-vn",
+            "-i",
+            str(video_path),
+            "-map",
+            "0:a:0",
+            "-af",
+            "ebur128=peak=true",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(f"ffmpeg ebur128 failed for {video_path}: {(res.stderr or '').strip()[-500:]}")
+    err = res.stderr or ""
+    idx = err.rfind("Summary:")
+    tail = err[idx:] if idx >= 0 else err
+    num = r"(-?[\d.]+|-?inf|nan)"
+    m_i = re.search(r"I:\s+" + num + r"\s+LUFS", tail, re.IGNORECASE)
+    m_lra = re.search(r"LRA:\s+" + num + r"\s+LU", tail, re.IGNORECASE)
+    m_tp = re.search(r"Peak:\s+" + num + r"\s+dBFS", tail, re.IGNORECASE)
+    if not m_i or not m_tp:
+        raise RuntimeError(f"Unable to parse ebur128 Summary from ffmpeg output for {video_path}")
+    return {
+        "lufs": float(m_i.group(1)),
+        "lra": float(m_lra.group(1)) if m_lra else 0.0,
+        "true_peak": float(m_tp.group(1)),
+    }
+
+
+def _inspect_export_container(video_path):
+    """Inspect MP4 container atoms (moov before mdat, absence of elst edit lists) in O(1) RAM."""
+    tpl_scripts = str(REPO_ROOT / "template" / "scripts")
+    if tpl_scripts not in sys.path:
+        sys.path.append(tpl_scripts)
+    import mp4_atoms  # noqa: E402
+
+    return mp4_atoms.inspect_mp4(video_path)
+
+
+def evaluate_export_media(
+    probe_payload,
+    *,
+    keyframe_info=None,
+    container_info=None,
+    loudness_info=None,
+    profile=None,
+    check_bitrate=True,
+    loudness_target_lufs=-14.0,
+    loudness_tolerance_lu=1.0,
+    true_peak_max_dbtp=-1.0,
+    max_av_drift_s=MAX_AV_DURATION_DRIFT_S,
+):
+    """Evaluate empirical ffprobe, keyframe GOP, MP4 atom, and ebur128 measurements.
+
+    Returns a structured dict with ``ok``, ``profile``, ``checks``, ``violations``, and ``metrics``.
+    Every violated invariant produces a clear diagnostic string in ``violations``.
+    """
+    explicit_spec = _resolve_export_qc_profile(profile)
+    streams = (probe_payload or {}).get("streams") or []
+    fmt = (probe_payload or {}).get("format") or {}
+    v = next((s for s in streams if s.get("codec_type") == "video"), {})
+    au = next((s for s in streams if s.get("codec_type") == "audio"), {})
+
+    width = _safe_int(v.get("width"))
+    height = _safe_int(v.get("height"))
+    fps = _parse_frame_rate(v.get("r_frame_rate") or v.get("avg_frame_rate"))
+    inferred_spec = explicit_spec or _infer_export_qc_profile(width, height, fps)
+    active_spec = explicit_spec or inferred_spec
+
+    checks = {}
+    violations = []
+
+    def record(name, ok, detail, *, actual=None, expected=None):
+        checks[name] = {
+            "ok": bool(ok),
+            "detail": detail,
+            "actual": actual,
+            "expected": expected,
+        }
+        if not ok:
+            violations.append(detail)
+
+    # 1. Video stream presence & codec_name == "h264"
+    codec_name = str(v.get("codec_name") or "").strip().lower()
+    if not v:
+        record("video_codec", False, "video_codec: missing video stream (expected codec_name='h264')", actual=None, expected="h264")
+    else:
+        ok_codec = codec_name == "h264"
+        record(
+            "video_codec",
+            ok_codec,
+            f"video_codec: codec_name={codec_name!r} (expected 'h264')" if not ok_codec else "codec_name='h264'",
+            actual=codec_name,
+            expected="h264",
+        )
+
+    # 2. H.264 High Profile (CABAC)
+    v_profile = str(v.get("profile") or "").strip()
+    ok_prof = v_profile == "High"
+    record(
+        "video_profile",
+        ok_prof,
+        f"video_profile: profile={v_profile!r} (expected 'High' for CABAC / High Profile)" if not ok_prof else "profile='High'",
+        actual=v_profile,
+        expected="High",
+    )
+
+    # 3. H.264 Level (62 for youtube-8k60, 42 for facebook-1080p60, 41 for vertical 1080x1920@30fps)
+    v_level = _safe_int(v.get("level"))
+    if active_spec is not None:
+        exp_level = int(active_spec["level"])
+        ok_level = v_level == exp_level
+        record(
+            "video_level",
+            ok_level,
+            (
+                f"video_level: level={v_level!r} != expected {exp_level} for profile {active_spec['name']!r}"
+                if not ok_level
+                else f"level={v_level} ({active_spec['name']})"
+            ),
+            actual=v_level,
+            expected=exp_level,
+        )
+    else:
+        ok_level = v_level is not None and v_level > 0
+        record(
+            "video_level",
+            ok_level,
+            f"video_level: missing/invalid H.264 level={v_level!r}" if not ok_level else f"level={v_level}",
+            actual=v_level,
+            expected=">0",
+        )
+
+    # 4. Progressive scan (field_order == "progressive")
+    field_order = str(v.get("field_order") or "").strip().lower()
+    ok_field = field_order == "progressive"
+    record(
+        "field_order",
+        ok_field,
+        f"field_order: field_order={field_order!r} (expected 'progressive', non-interlaced)" if not ok_field else "field_order='progressive'",
+        actual=field_order,
+        expected="progressive",
+    )
+
+    # 5. Pixel format (pix_fmt == "yuv420p")
+    pix_fmt = str(v.get("pix_fmt") or "").strip().lower()
+    ok_pix = pix_fmt == "yuv420p"
+    record(
+        "pix_fmt",
+        ok_pix,
+        f"pix_fmt: pix_fmt={pix_fmt!r} (expected 'yuv420p')" if not ok_pix else "pix_fmt='yuv420p'",
+        actual=pix_fmt,
+        expected="yuv420p",
+    )
+
+    # 6. BT.709 color signaling (color_space, color_primaries, color_transfer == "bt709")
+    c_space = str(v.get("color_space") or "").strip().lower()
+    c_prim = str(v.get("color_primaries") or "").strip().lower()
+    c_trc = str(v.get("color_transfer") or "").strip().lower()
+    bad_color = []
+    if c_space != "bt709":
+        bad_color.append(f"color_space={c_space!r}")
+    if c_prim != "bt709":
+        bad_color.append(f"color_primaries={c_prim!r}")
+    if c_trc != "bt709":
+        bad_color.append(f"color_transfer={c_trc!r}")
+    ok_color = not bad_color
+    record(
+        "color_bt709",
+        ok_color,
+        (
+            f"color_bt709: non-BT.709 signaling ({', '.join(bad_color)}; expected all 'bt709')"
+            if not ok_color
+            else "color_space/color_primaries/color_transfer='bt709'"
+        ),
+        actual={"color_space": c_space, "color_primaries": c_prim, "color_transfer": c_trc},
+        expected={"color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709"},
+    )
+
+    # 7. Max keyframe interval / GOP length <= 2.0 * fps
+    max_gop_frames = None
+    max_gop_limit = int(round(MAX_GOP_SECONDS * fps)) if fps > 0 else None
+    if keyframe_info is not None:
+        max_gop_frames = _safe_int(keyframe_info.get("max_gop_frames"))
+        kf_indices = list(keyframe_info.get("keyframe_indices") or [])
+        total_frames = _safe_int(keyframe_info.get("total_frames")) or 0
+        if total_frames == 0 or not kf_indices:
+            record(
+                "gop_interval",
+                False,
+                f"gop_interval: no keyframes detected in video stream (total_frames={total_frames})",
+                actual=max_gop_frames,
+                expected=f"<= {max_gop_limit} frames",
+            )
+        elif kf_indices[0] != 0:
+            record(
+                "gop_interval",
+                False,
+                f"gop_interval: stream does not start with a keyframe (first keyframe at frame {kf_indices[0]})",
+                actual=kf_indices[0],
+                expected=0,
+            )
+        elif max_gop_limit is None or max_gop_limit <= 0:
+            record(
+                "gop_interval",
+                False,
+                f"gop_interval: invalid fps ({fps}) prevents GOP verification",
+                actual=max_gop_frames,
+                expected="<= 2.0 * fps",
+            )
+        else:
+            ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
+            record(
+                "gop_interval",
+                ok_gop,
+                (
+                    f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames "
+                    f"(2.0s @ {fps:g} fps)"
+                    if not ok_gop
+                    else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps)"
+                ),
+                actual=max_gop_frames,
+                expected=max_gop_limit,
+            )
+
+    # 8. Container hygiene: moov before mdat (fast_start == True) & no elst edit lists (edit_list == False)
+    fast_start = None
+    edit_list = None
+    if container_info is not None:
+        fast_start = bool(container_info.get("fast_start"))
+        edit_list = bool(container_info.get("edit_list"))
+        record(
+            "container_fast_start",
+            fast_start,
+            "container_fast_start: moov atom is not before mdat (fast_start=False; run -movflags +faststart)"
+            if not fast_start
+            else "moov before mdat (fast_start=True)",
+            actual=fast_start,
+            expected=True,
+        )
+        record(
+            "container_no_edit_list",
+            not edit_list,
+            "container_no_edit_list: MP4 elst edit list present (edit_list=True; breaks sync/processing)"
+            if edit_list
+            else "no MP4 elst edit list (edit_list=False)",
+            actual=edit_list,
+            expected=False,
+        )
+
+    # 9. Audio stream: aac, 48000 Hz
+    a_codec = str(au.get("codec_name") or "").strip().lower()
+    a_sr = _safe_int(au.get("sample_rate"))
+    if not au:
+        record(
+            "audio_stream",
+            False,
+            "audio_stream: missing audio stream (expected aac @ 48000 Hz)",
+            actual=None,
+            expected={"codec_name": "aac", "sample_rate": 48000},
+        )
+    else:
+        bad_audio = []
+        if a_codec != "aac":
+            bad_audio.append(f"codec_name={a_codec!r} != 'aac'")
+        if a_sr != 48000:
+            bad_audio.append(f"sample_rate={a_sr!r} != 48000")
+        ok_audio = not bad_audio
+        record(
+            "audio_stream",
+            ok_audio,
+            f"audio_stream: {', '.join(bad_audio)}" if not ok_audio else "aac @ 48000 Hz",
+            actual={"codec_name": a_codec, "sample_rate": a_sr},
+            expected={"codec_name": "aac", "sample_rate": 48000},
+        )
+
+    # 10. Loudness (-14.0 +/- 1.0 LUFS) and True Peak (<= -1.0 dBTP)
+    lufs = None
+    true_peak = None
+    if loudness_info is not None:
+        lufs = _safe_float(loudness_info.get("lufs"))
+        true_peak = _safe_float(loudness_info.get("true_peak"))
+        tgt_lufs = float(active_spec["loudness_lufs"]) if active_spec else float(loudness_target_lufs)
+        tol_lu = float(active_spec["loudness_tolerance_lu"]) if active_spec else float(loudness_tolerance_lu)
+        max_tp = float(active_spec["true_peak_max_dbtp"]) if active_spec else float(true_peak_max_dbtp)
+
+        bad_loud = []
+        if lufs is None or not math.isfinite(lufs) or abs(lufs - tgt_lufs) > tol_lu:
+            bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
+        if true_peak is None or not math.isfinite(true_peak) or true_peak > max_tp:
+            bad_loud.append(f"true peak {true_peak} dBTP > ceiling {max_tp} dBTP")
+        ok_loud = not bad_loud
+        record(
+            "audio_loudness",
+            ok_loud,
+            f"audio_loudness: {'; '.join(bad_loud)}" if not ok_loud else f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP",
+            actual={"lufs": lufs, "true_peak": true_peak},
+            expected={"lufs": f"{tgt_lufs} +/- {tol_lu}", "true_peak": f"<= {max_tp}"},
+        )
+
+    # 11. A/V duration parity: abs(video_duration - audio_duration) <= 0.05s
+    vdur = _safe_float(v.get("duration"))
+    if vdur is None:
+        vdur = _safe_float(fmt.get("duration"))
+    adur = _safe_float(au.get("duration")) if au else None
+    av_diff = None
+    if vdur is not None and adur is not None:
+        av_diff = round(abs(vdur - adur), 6)
+        ok_av = av_diff <= float(max_av_drift_s) + 1e-9
+        record(
+            "av_duration_parity",
+            ok_av,
+            (
+                f"av_duration_parity: |video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s > {max_av_drift_s:.2f}s"
+                if not ok_av
+                else f"|video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s <= {max_av_drift_s:.2f}s"
+            ),
+            actual=av_diff,
+            expected=f"<= {max_av_drift_s}s",
+        )
+    elif au:
+        record(
+            "av_duration_parity",
+            False,
+            f"av_duration_parity: missing stream duration (video={vdur!r}, audio={adur!r})",
+            actual=None,
+            expected=f"<= {max_av_drift_s}s",
+        )
+
+    # 12. VBR bitrate bounds (enforced when profile is selected or inferred with check_bitrate=True)
+    raw_v_br = _safe_float(v.get("bit_rate"))
+    if raw_v_br is None:
+        raw_v_br = _safe_float(fmt.get("bit_rate"))
+    v_br_mbps = round(raw_v_br / 1_000_000.0, 3) if raw_v_br is not None else None
+    if check_bitrate and active_spec is not None:
+        min_mbps = float(active_spec["min_bitrate_mbps"])
+        max_mbps = float(active_spec["max_bitrate_mbps"])
+        if v_br_mbps is None:
+            record(
+                "video_bitrate_bounds",
+                False,
+                f"video_bitrate_bounds: missing video bit_rate for profile {active_spec['name']!r} "
+                f"(expected {min_mbps:g}-{max_mbps:g} Mbps)",
+                actual=None,
+                expected=f"{min_mbps:g}-{max_mbps:g} Mbps",
+            )
+        else:
+            ok_br = min_mbps <= v_br_mbps <= max_mbps
+            record(
+                "video_bitrate_bounds",
+                ok_br,
+                (
+                    f"video_bitrate_bounds: video bitrate {v_br_mbps:.2f} Mbps outside VBR bounds "
+                    f"[{min_mbps:g}, {max_mbps:g}] Mbps for profile {active_spec['name']!r}"
+                    if not ok_br
+                    else f"{v_br_mbps:.2f} Mbps within [{min_mbps:g}, {max_mbps:g}] Mbps ({active_spec['name']})"
+                ),
+                actual=v_br_mbps,
+                expected=f"{min_mbps:g}-{max_mbps:g} Mbps",
+            )
+
+    return {
+        "ok": len(violations) == 0,
+        "profile": active_spec["name"] if active_spec else None,
+        "checks": checks,
+        "violations": violations,
+        "metrics": {
+            "codec_name": codec_name,
+            "profile": v_profile,
+            "level": v_level,
+            "field_order": field_order,
+            "pix_fmt": pix_fmt,
+            "width": width,
+            "height": height,
+            "fps": round(fps, 3),
+            "color_space": c_space,
+            "color_primaries": c_prim,
+            "color_transfer": c_trc,
+            "max_gop_frames": max_gop_frames,
+            "max_gop_limit_frames": max_gop_limit,
+            "fast_start": fast_start,
+            "edit_list": edit_list,
+            "audio_codec": a_codec,
+            "audio_sample_rate": a_sr,
+            "lufs": lufs,
+            "true_peak": true_peak,
+            "video_duration": vdur,
+            "audio_duration": adur,
+            "av_duration_diff_s": av_diff,
+            "video_bitrate_mbps": v_br_mbps,
+        },
+    }
+
+
+def inspect_export_media(
+    video_path,
+    *,
+    profile=None,
+    check_loudness=True,
+    check_keyframes=True,
+    check_bitrate=True,
+    timeout=DEFAULT_FFPROBE_TIMEOUT,
+    loudness_timeout=DEFAULT_FFMPEG_TIMEOUT,
+):
+    """Empirically verify a rendered MP4 export via ffprobe, MP4 atom scan, and ebur128.
+
+    Checks codec_name ('h264'), profile ('High' / CABAC), H.264 level (62 / 42 / 41),
+    progressive field_order, pix_fmt ('yuv420p'), BT.709 color signaling, max GOP <= 2.0*fps,
+    moov before mdat (fast_start), absence of elst edit lists, AAC 48 kHz audio,
+    loudness (-14.0 +/- 1.0 LUFS, true peak <= -1.0 dBTP), A/V duration parity (<= 0.05s),
+    and profile VBR bitrate bounds.
+    """
+    p = Path(video_path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Export media file not found: {p}")
+
+    # Validate profile early before running external probes
+    _resolve_export_qc_profile(profile)
+
+    probe_payload = _probe_export_streams(p, timeout=timeout)
+    streams = probe_payload.get("streams") or []
+    has_video = any(s.get("codec_type") == "video" for s in streams)
+    has_audio = any(s.get("codec_type") == "audio" for s in streams)
+
+    keyframe_info = _probe_export_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
+    container_info = _inspect_export_container(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
+    loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
+
+    result = evaluate_export_media(
+        probe_payload,
+        keyframe_info=keyframe_info,
+        container_info=container_info,
+        loudness_info=loudness_info,
+        profile=profile,
+        check_bitrate=check_bitrate,
+    )
+    result["path"] = str(p)
+    return result
 
 
 def inspect_video_single_pass(
@@ -509,9 +1174,8 @@ def check_rendered_png_indigo_dominance(
     max_channel_delta=45,
     min_indigo_ratio=0.35,
 ):
-    """Manim-free Pillow+NumPy check verifying a rendered 16:9 PNG uses deep indigo (#12002B) background dominance."""
-    import numpy as np
-    from PIL import Image
+    """Manim-free pure-Pillow check verifying a rendered 16:9 PNG uses deep indigo (#12002B) background dominance."""
+    from PIL import Image, ImageChops, ImageStat
 
     p = Path(png_path)
     if not p.is_file():
@@ -519,12 +1183,16 @@ def check_rendered_png_indigo_dominance(
     with Image.open(p) as im:
         rgb = im.convert("RGB")
         width, height = rgb.size
-        arr = np.asarray(rgb, dtype=np.int16)
+        mean_rgb = tuple(round(float(m), 2) for m in ImageStat.Stat(rgb).mean)
+        target_img = Image.new("RGB", (width, height), tuple(int(c) for c in target_rgb))
+        diff = ImageChops.difference(rgb, target_img)
+        r_d, g_d, b_d = diff.split()
+        max_diff = ImageChops.lighter(ImageChops.lighter(r_d, g_d), b_d)
+        hist = max_diff.histogram()
+        limit = max(0, min(255, int(max_channel_delta)))
+        total_px = max(1, width * height)
+        indigo_ratio = float(sum(hist[: limit + 1])) / float(total_px)
 
-    target = np.array(target_rgb, dtype=np.int16).reshape(1, 1, 3)
-    diff = np.abs(arr - target).max(axis=2)
-    indigo_ratio = float((diff <= int(max_channel_delta)).mean())
-    mean_rgb = tuple(round(float(arr[:, :, c].mean()), 2) for c in range(3))
     ok = indigo_ratio >= float(min_indigo_ratio)
     return {
         "ok": ok,
@@ -1406,31 +2074,38 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                 png_file = root / out_p
                 if png_file.is_file():
                     try:
-                        import numpy as _np
-                        from PIL import Image as _PILImage
+                        from PIL import Image as _PILImage, ImageStat as _PILImageStat
 
                         with _PILImage.open(png_file) as _im:
-                            _arr = _np.asarray(_im.convert("RGB"), dtype=_np.float32)
-                        _h, _w = _arr.shape[0], _arr.shape[1]
-                        if _h > _w or (_w, _h) == (1080, 1920):
-                            thumb_violations.append(
-                                f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in dist/"
-                            )
-                        # Left photographic focal zone must have real photographic dynamic range (scaled to resolution)
-                        _fy0, _fy1 = int(_h * 350 / 2160), int(_h * 1800 / 2160)
-                        _fx0, _fx1 = int(_w * 120 / 3840), int(_w * 1450 / 3840)
-                        _focal_std = float(_arr[_fy0:_fy1, _fx0:_fx1].std())
-                        if _focal_std < 12.0:
-                            thumb_violations.append(
-                                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks photographic dynamic range (std={_focal_std:.2f} < 12.0)"
-                            )
-                        # Bottom-right timestamp exclusion zone must remain clean & dark (scaled to resolution)
-                        _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
-                        _ts_mean = float(_arr[_ty0:_h, _tx0:_w].mean())
-                        if _ts_mean >= 45.0:
-                            thumb_violations.append(
-                                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
-                            )
+                            _rgb = _im.convert("RGB")
+                            _w, _h = _rgb.size
+                            if _h > _w or (_w, _h) == (1080, 1920):
+                                thumb_violations.append(
+                                    f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in dist/"
+                                )
+                            # Left photographic focal zone must have real photographic dynamic range (scaled to resolution)
+                            _fy0, _fy1 = int(_h * 350 / 2160), int(_h * 1800 / 2160)
+                            _fx0, _fx1 = int(_w * 120 / 3840), int(_w * 1450 / 3840)
+                            _focal_stat = _PILImageStat.Stat(_rgb.crop((_fx0, _fy0, _fx1, _fy1)))
+                            _ch_means = _focal_stat.mean
+                            _ch_vars = _focal_stat.var
+                            _overall_mean = sum(_ch_means) / len(_ch_means)
+                            _focal_std = (
+                                (sum(_ch_vars) + sum((_m - _overall_mean) ** 2 for _m in _ch_means))
+                                / len(_ch_means)
+                            ) ** 0.5
+                            if _focal_std < 12.0:
+                                thumb_violations.append(
+                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks photographic dynamic range (std={_focal_std:.2f} < 12.0)"
+                                )
+                            # Bottom-right timestamp exclusion zone must remain clean & dark (scaled to resolution)
+                            _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
+                            _ts_means = _PILImageStat.Stat(_rgb.crop((_tx0, _ty0, _w, _h))).mean
+                            _ts_mean = sum(_ts_means) / len(_ts_means)
+                            if _ts_mean >= 45.0:
+                                thumb_violations.append(
+                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
+                                )
                     except Exception as exc:
                         thumb_violations.append(
                             f"thumbnails/manifest.json [{scope}] failed to inspect rendered PNG {out_p!r}: {exc}"
@@ -1903,6 +2578,18 @@ def evaluate_quality_gate(
 def main(argv=None):
     args, extra_pytest_args = parse_args(argv)
     ep_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
+
+    if args.inspect_export:
+        export_results = [
+            inspect_export_media(vp, profile=args.export_profile)
+            for vp in args.inspect_export
+        ]
+        all_ok = all(r["ok"] for r in export_results)
+        print(json.dumps({"ok": all_ok, "results": export_results}, ensure_ascii=False, indent=2))
+        if not all_ok:
+            sys.exit(1)
+        if not args.audit_deliver and not args.check_png:
+            return
 
     if args.check_png:
         png_audit = audit_rendered_pngs(args.check_png)

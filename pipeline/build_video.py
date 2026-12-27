@@ -786,16 +786,17 @@ def _expected_manim_video_path(
     source_file: str | Path,
     scene_name: str,
     quality_dir: str,
+    ext: str = "mp4",
 ) -> Path:
-    """Resolve the exact Manim output MP4 path deterministically without mtime scanning."""
+    """Resolve the exact Manim output video path deterministically without mtime scanning."""
     stem = Path(source_file).stem
-    exact = media_root / "videos" / stem / quality_dir / f"{scene_name}.mp4"
+    exact = media_root / "videos" / stem / quality_dir / f"{scene_name}.{ext}"
     if exact.is_file():
         return exact
     # Deterministic fallback within the exact file stem directory (never cross-file mtime scan)
     stem_dir = media_root / "videos" / stem
     if stem_dir.is_dir():
-        candidates = sorted(stem_dir.glob(f"*/{scene_name}.mp4"))
+        candidates = sorted(stem_dir.glob(f"*/{scene_name}.{ext}"))
         if candidates:
             return candidates[-1]
     raise FileNotFoundError(
@@ -1010,6 +1011,38 @@ def _state_key(chapter_num: int, mode: str) -> str:
     return f"ch{chapter_num:02d}:{mode}"
 
 
+def build_lossless_intermediate_cmd(
+    video_path: str | Path,
+    out_path: str | Path,
+    *,
+    input_color_space: str | None = None,
+) -> list[str]:
+    """Build an FFmpeg command that writes a lossless H.264 (`-crf 0 -preset ultrafast`)
+    intermediate with explicit BT.709 color tagging to prevent multi-generation loss."""
+    cs = (input_color_space or "").strip().lower()
+    if cs == "bt709":
+        vf = "format=yuv420p"
+    else:
+        vf = (
+            "scale=in_color_matrix=bt601:in_range=tv,"
+            "format=gbrp,"
+            "scale=out_color_matrix=bt709:out_range=tv,"
+            "format=yuv420p"
+        )
+    return [
+        "ffmpeg", "-y",
+        "-i", str(video_path),
+        "-vf", vf,
+        "-c:v", "libx264",
+        "-crf", "0",
+        "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p",
+        *audio_master.BT709_COLOR_FLAGS,
+        "-an",
+        str(out_path),
+    ]
+
+
 def render_chapter(
     chapter_num: int,
     mode: str = "preview",
@@ -1021,9 +1054,11 @@ def render_chapter(
     timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
     repo_root: str | Path = REPO_ROOT,
     precomputed_hash: str | None = None,
+    lossless: bool = False,
 ) -> Path:
     """Render a single animated chapter via Manim with explicit timeout, deterministic
-    audio-alignment handoff, atomic output promotion, and optional `--resume` skipping."""
+    audio-alignment handoff, atomic output promotion, optional lossless intermediate
+    output (`lossless=True`), and optional `--resume` skipping."""
     match = [c for c in CHAPTERS if c[0] == chapter_num]
     if not match:
         raise ValueError(f"Unknown chapter number: {chapter_num}")
@@ -1066,17 +1101,20 @@ def render_chapter(
     cmd = [
         sys.executable, "-m", "manim", "render",
         *_manim_quality_args(mode),
-        str(root / fname), cls_name,
     ]
+    out_ext = "mov" if lossless else "mp4"
+    if lossless:
+        cmd.extend(["--format", "mov"])
+    cmd.extend([str(root / fname), cls_name])
     print(f"[build_video] running: {' '.join(cmd)}")
     try:
         subprocess.run(cmd, cwd=str(root), env=env, check=True, timeout=timeout)
         media_root = root / "media"
         rendered = _expected_manim_video_path(
-            media_root, fname, cls_name, _manim_quality_dir(mode)
+            media_root, fname, cls_name, _manim_quality_dir(mode), ext=out_ext
         )
         if output_dir is not None:
-            dest = Path(output_dir) / f"{cls_name}.mp4"
+            dest = Path(output_dir) / f"{cls_name}.{out_ext}"
             final_path = _atomic_copy_file(rendered, dest)
         else:
             final_path = rendered
@@ -1108,7 +1146,11 @@ def render_chapter(
 
 def _render_chapter_worker(task: tuple) -> tuple[int, str, str]:
     """Top-level picklable worker for `ProcessPoolExecutor` parallel chapter builds."""
-    chapter_num, mode, alignment_path, output_dir, timeout, repo_root, content_hash = task
+    if len(task) == 8:
+        chapter_num, mode, alignment_path, output_dir, timeout, repo_root, content_hash, lossless = task
+    else:
+        chapter_num, mode, alignment_path, output_dir, timeout, repo_root, content_hash = task
+        lossless = False
     out_path = render_chapter(
         chapter_num,
         mode=mode,
@@ -1119,6 +1161,7 @@ def _render_chapter_worker(task: tuple) -> tuple[int, str, str]:
         timeout=timeout,
         repo_root=repo_root,
         precomputed_hash=content_hash,
+        lossless=lossless,
     )
     return chapter_num, str(out_path), content_hash
 
@@ -1135,6 +1178,7 @@ def render_chapters_parallel(
     timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
     repo_root: str | Path = REPO_ROOT,
     render_fn: Callable[..., Path] | None = None,
+    lossless: bool = False,
 ) -> list[Path]:
     """Render chapters with bounded parallelism (`ProcessPoolExecutor`), deterministic
     ordering, atomic `--resume` state tracking, and clean error aggregation."""
@@ -1187,6 +1231,7 @@ def render_chapters_parallel(
                             timeout=timeout,
                             repo_root=root,
                             precomputed_hash=hashes[num],
+                            lossless=lossless,
                         )
                     results[num] = vp
                     state["chapters"][_state_key(num, mode)] = {
@@ -1214,7 +1259,7 @@ def render_chapters_parallel(
                     fut_map = {
                         pool.submit(
                             _render_chapter_worker,
-                            (num, mode, alignment_path, out_dir, timeout, root, hashes[num]),
+                            (num, mode, alignment_path, out_dir, timeout, root, hashes[num], lossless),
                         ): num
                         for num in to_build
                     }
@@ -2451,14 +2496,36 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
     parser.add_argument(
         "--profile",
-        choices=tuple(audio_master.EXPORT_PROFILES.keys()),
+        choices=(
+            *audio_master.EXPORT_PROFILES.keys(),
+            *audio_master.OPTIONAL_VERTICAL_PROFILES.keys(),
+            "vertical_1080p30",
+        ),
         default=None,
-        help="Canonical main 16:9 export profile (youtube-8k60 or facebook-1080p60).",
+        help=(
+            "Canonical main 16:9 export profile (youtube-8k60 or facebook-1080p60), "
+            "or opt-in vertical-1080p30 when --enable-vertical-profile is explicitly passed."
+        ),
+    )
+    parser.add_argument(
+        "--enable-vertical-profile",
+        action="store_true",
+        help="Explicitly opt into OPTIONAL_VERTICAL_PROFILES (disabled by default; never enabled for iraq-digital-govt).",
     )
     parser.add_argument(
         "--two-pass",
         action="store_true",
         help="Enable true 2-pass Constrained VBR encoding for --profile exports (auto-cleans temp passlogs).",
+    )
+    parser.add_argument(
+        "--lossless-intermediates",
+        action="store_true",
+        help="Render chapter intermediates in lossless format to eliminate multi-generation loss.",
+    )
+    parser.add_argument(
+        "--keep-intermediates",
+        action="store_true",
+        help="Keep temporary lossless mezzanine / audio mix intermediates after --master --profile export.",
     )
     parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec for master concat.")
     parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --frame, or --package.")
@@ -2502,6 +2569,7 @@ def main(argv: list[str] | None = None):
             "log_level": args.log_level,
             "mode": "master" if args.master else ("draft" if args.draft else ("preview" if (args.preview or args.watch) else None)),
             "profile": args.profile,
+            "enable_vertical_profile": bool(args.enable_vertical_profile),
             "two_pass": bool(args.two_pass),
             "watch": bool(args.watch),
             "chapter": args.chapter,
@@ -2514,8 +2582,20 @@ def main(argv: list[str] | None = None):
             "diff_threshold": args.diff_threshold,
         }
         if args.profile:
-            profile_spec = audio_master.get_export_profile(args.profile)
-            planned_src = Path(args.video) if args.video else (DELIVER_DIR / "ministry_digital_economy_master.mp4")
+            try:
+                profile_spec = audio_master.get_export_profile(
+                    args.profile,
+                    enable_vertical_profile=bool(args.enable_vertical_profile),
+                )
+            except ValueError as exc:
+                parser.error(str(exc))
+            if args.master and not args.video:
+                ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
+                planned_src = BUILD_DIR / f"ministry_digital_economy_master_mezzanine{ext}"
+                plan["skip_lossy_finalize"] = True
+                plan["cleanup_intermediates"] = not bool(args.keep_intermediates)
+            else:
+                planned_src = Path(args.video) if args.video else (DELIVER_DIR / "ministry_digital_economy_master.mp4")
             planned_out = Path(args.out) if args.out else (DELIVER_DIR / str(profile_spec["default_filename"]))
             plan["export_profile"] = profile_spec
             plan["export_source"] = str(planned_src)
@@ -2527,6 +2607,7 @@ def main(argv: list[str] | None = None):
                     args.profile,
                     passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / "x264_2pass",
                     audio_path=args.voice,
+                    enable_vertical_profile=bool(args.enable_vertical_profile),
                 )
                 plan["export_cmds"] = [pass1_cmd, pass2_cmd]
                 plan["export_cmd"] = pass2_cmd
@@ -2536,6 +2617,7 @@ def main(argv: list[str] | None = None):
                     planned_out,
                     args.profile,
                     audio_path=args.voice,
+                    enable_vertical_profile=bool(args.enable_vertical_profile),
                 )
         print(json.dumps(plan, ensure_ascii=False, indent=2))
         return
@@ -2585,6 +2667,8 @@ def main(argv: list[str] | None = None):
 
     produced_video: Path | None = None
     produced_has_audio = False
+    profile_audio_override: Path | None = None
+    temp_intermediates: list[Path] = []
 
     if args.preview or args.master or args.draft or args.watch:
         mode = "master" if args.master else ("draft" if args.draft else "preview")
@@ -2595,7 +2679,7 @@ def main(argv: list[str] | None = None):
                 parser.error(f"--section {args.section!r} matched no shot classes")
 
         def _execute_render_pass() -> None:
-            nonlocal produced_video, produced_has_audio
+            nonlocal produced_video, produced_has_audio, profile_audio_override
             if explicit_shots:
                 vids = render_shots_parallel(
                     explicit_shots, mode=mode, section=args.section, workers=args.workers,
@@ -2616,6 +2700,7 @@ def main(argv: list[str] | None = None):
                     mode=mode,
                     resume=args.resume,
                     alignment_path=args.alignment,
+                    lossless=bool(args.lossless_intermediates),
                 )
                 print(f"[build_video] rendered chapter {args.chapter} ({mode}): {vp}")
             else:
@@ -2627,6 +2712,7 @@ def main(argv: list[str] | None = None):
                     workers=args.workers,
                     resume=args.resume,
                     alignment_path=args.alignment,
+                    lossless=bool(args.lossless_intermediates),
                 )
                 if mode == "master":
                     ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
@@ -2643,12 +2729,46 @@ def main(argv: list[str] | None = None):
                         f"{mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})"
                     )
                     produced_video = mezz_out
-                    if args.voice:
-                        final_out = (
-                            DELIVER_DIR / "ministry_digital_economy_master.mp4"
-                            if args.profile
-                            else (Path(args.out) if args.out else (DELIVER_DIR / "ministry_digital_economy_master.mp4"))
+                    if args.voice and args.profile:
+                        # Single-lossy-encode routing: feed the lossless mezzanine directly
+                        # into export_for_profile() instead of writing an intermediate lossy
+                        # H.264 master via finalize_master().
+                        if not args.keep_intermediates:
+                            temp_intermediates.append(mezz_out)
+                        if args.export_stems:
+                            stems_target = args.stems_dir or str(DEFAULT_DUBBING_STEMS_DIR)
+                            audio_master.export_dubbing_stems(
+                                args.voice,
+                                stems_target,
+                                timeline_path=args.timeline or merged_tl_path,
+                                music_path=args.music,
+                                reference_media=mezz_out,
+                                standard=args.standard,
+                            )
+                        profile_audio_override = Path(args.voice)
+                        if args.music or (merged_tl and merged_tl.get("sounds")):
+                            try:
+                                dur = audio_master.probe_media_duration(mezz_out)
+                                tmp_mix_wav = BUILD_DIR / f".{mezz_out.stem}_profile_mix.wav"
+                                mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+                                    args.voice,
+                                    tmp_mix_wav,
+                                    duration=dur,
+                                    music_path=args.music,
+                                    sounds=merged_tl.get("sounds", []),
+                                )
+                                subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
+                                profile_audio_override = tmp_mix_wav
+                                if not args.keep_intermediates:
+                                    temp_intermediates.append(tmp_mix_wav)
+                            except Exception:
+                                profile_audio_override = Path(args.voice)
+                        print(
+                            f"[build_video] routing lossless mezzanine directly to --profile {args.profile} "
+                            "(avoiding double lossy H.264 re-encoding)"
                         )
+                    elif args.voice:
+                        final_out = Path(args.out) if args.out else (DELIVER_DIR / "ministry_digital_economy_master.mp4")
                         audio_master.finalize_master(
                             mezz_out,
                             args.voice,
@@ -2753,7 +2873,13 @@ def main(argv: list[str] | None = None):
         print(f"[build_video] exported dubbing stems -> {stem_res['out_dir']} ({stem_res['manifest_path'].name})")
 
     if args.profile:
-        profile_spec = audio_master.get_export_profile(args.profile)
+        try:
+            profile_spec = audio_master.get_export_profile(
+                args.profile,
+                enable_vertical_profile=bool(args.enable_vertical_profile),
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
         default_master = DELIVER_DIR / "ministry_digital_economy_master.mp4"
         if produced_video is not None:
             src_video = produced_video
@@ -2767,17 +2893,32 @@ def main(argv: list[str] | None = None):
             export_out = Path(args.out)
         else:
             export_out = DELIVER_DIR / str(profile_spec["default_filename"])
+        resolved_audio = (
+            None
+            if produced_has_audio
+            else (profile_audio_override if profile_audio_override is not None else args.voice)
+        )
         export_kwargs: dict[str, Any] = {
-            "audio_path": None if produced_has_audio else args.voice,
+            "audio_path": resolved_audio,
         }
         if args.two_pass:
             export_kwargs["two_pass"] = True
-        exported = audio_master.export_for_profile(
-            src_video,
-            export_out,
-            args.profile,
-            **export_kwargs,
-        )
+        if args.enable_vertical_profile:
+            export_kwargs["enable_vertical_profile"] = True
+        try:
+            exported = audio_master.export_for_profile(
+                src_video,
+                export_out,
+                args.profile,
+                **export_kwargs,
+            )
+        finally:
+            for tmp_path in temp_intermediates:
+                try:
+                    if tmp_path.exists():
+                        tmp_path.unlink()
+                except OSError:
+                    pass
         print(f"[build_video] exported profile ({args.profile}): {exported}")
 
     if args.localize:

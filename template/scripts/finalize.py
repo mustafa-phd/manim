@@ -32,12 +32,16 @@ h264_metadata bitstream filter (FFmpeg 6+ compatible); scale's out_primaries/out
 """
 import argparse
 import array
+import functools
+import io
 import json
 import math
 import re
 import subprocess
 import sys
 import tempfile
+import warnings
+import wave
 from fractions import Fraction
 from pathlib import Path
 
@@ -49,6 +53,128 @@ MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
 DEFAULT_FFMPEG_TIMEOUT = 600
 DEFAULT_FFPROBE_TIMEOUT = 30
+
+# Aligned with pipeline/audio_master.py GEMINI_TTS_AUDIO_SPEC
+GEMINI_TTS_INGEST_SAMPLE_RATE = 24000
+GEMINI_TTS_INGEST_CHANNELS = 1
+GEMINI_TTS_INGEST_SAMPLE_WIDTH = 2
+RESAMPLER_SOXR = "aresample=48000:resampler=soxr:precision=28:dither_method=triangular"
+RESAMPLER_FALLBACK = "aresample=48000:filter_size=256"
+TTS_VOICE_PREP_STAGES = (
+    "highpass=f=80",
+    "equalizer=f=3200:t=q:w=1.4:g=-1.5",
+    "equalizer=f=5200:t=q:w=1.2:g=1.2",
+    "acompressor=threshold=-18dB:ratio=2.5:attack=10:release=120:makeup=1.5",
+    "alimiter=limit=0.8913:attack=5:release=50:level=disabled",
+)
+
+
+@functools.lru_cache(maxsize=1)
+def ffmpeg_supports_soxr(timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Return True if the installed FFmpeg build was compiled with `--enable-libsoxr`."""
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-buildconf"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    return "--enable-libsoxr" in combined
+
+
+def _resample_48k_filter(use_soxr=None):
+    """Return the high-precision 48 kHz resampler filter (`libsoxr` precision=28,
+    falling back explicitly with a warning if the host FFmpeg lacks `libsoxr`)."""
+    soxr = ffmpeg_supports_soxr() if use_soxr is None else bool(use_soxr)
+    if soxr:
+        return RESAMPLER_SOXR
+    if use_soxr is None:
+        warnings.warn(
+            "FFmpeg build lacks --enable-libsoxr; falling back to swr filter_size=256 resampling.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return RESAMPLER_FALLBACK
+
+
+def wrap_gemini_tts_pcm_to_wav(
+    pcm_input,
+    out_wav,
+    *,
+    sample_rate=GEMINI_TTS_INGEST_SAMPLE_RATE,
+    channels=GEMINI_TTS_INGEST_CHANNELS,
+    sample_width=GEMINI_TTS_INGEST_SAMPLE_WIDTH,
+    base_dir=None,
+):
+    """Wrap raw Gemini 3.8 Flash TTS 24 kHz 16-bit signed little-endian PCM
+    into an uncompressed RIFF WAVE (`.wav`) file without any lossy transcoding."""
+    if sample_rate <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+    if channels not in (1, 2):
+        raise ValueError(f"channels must be 1 or 2, got {channels!r}")
+    if sample_width != 2:
+        raise ValueError(f"Gemini TTS PCM requires 16-bit (sample_width=2), got {sample_width!r}")
+
+    if base_dir is not None:
+        dest = validate_contained_path(out_wav, base_dir, label="out_wav")
+    else:
+        dest = _reject_traversal(out_wav, label="out_wav")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    if isinstance(pcm_input, (bytes, bytearray, memoryview)):
+        raw = bytes(pcm_input)
+    else:
+        if base_dir is not None:
+            src = validate_contained_path(pcm_input, base_dir, label="pcm_input")
+        else:
+            src = _reject_traversal(pcm_input, label="pcm_input")
+        if not src.is_file():
+            raise FileNotFoundError(f"Gemini TTS PCM input not found: {src}")
+        raw = src.read_bytes()
+
+    if not raw:
+        raise ValueError("Gemini TTS PCM input is empty")
+
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+        with wave.open(io.BytesIO(raw), "rb") as wf_in:
+            if wf_in.getcomptype() != "NONE":
+                raise ValueError(f"Expected uncompressed PCM WAV, got comptype={wf_in.getcomptype()!r}")
+            if wf_in.getsampwidth() != sample_width:
+                raise ValueError(f"Expected {sample_width * 8}-bit WAV, got {wf_in.getsampwidth() * 8}-bit")
+            if wf_in.getnchannels() != channels:
+                raise ValueError(f"Expected {channels} channel(s), got {wf_in.getnchannels()}")
+            if wf_in.getframerate() != sample_rate:
+                raise ValueError(f"Expected {sample_rate} Hz WAV, got {wf_in.getframerate()} Hz")
+            pcm_frames = wf_in.readframes(wf_in.getnframes())
+    else:
+        frame_bytes = channels * sample_width
+        if len(raw) % frame_bytes != 0:
+            raise ValueError(
+                f"Raw PCM byte length ({len(raw)}) is not aligned to {frame_bytes}-byte frames"
+            )
+        pcm_frames = raw
+
+    with wave.open(str(dest), "wb") as wf_out:
+        wf_out.setnchannels(channels)
+        wf_out.setsampwidth(sample_width)
+        wf_out.setframerate(sample_rate)
+        wf_out.writeframes(pcm_frames)
+
+    return dest
+
+
+def build_tts_voice_prep_filter(use_soxr=None):
+    """Build the Gemini 3.8 Flash TTS voice clarity chain aligned with `pipeline/audio_master.py`."""
+    resample = _resample_48k_filter(use_soxr=use_soxr)
+    return ",".join([
+        resample,
+        "aformat=sample_fmts=fltp:channel_layouts=stereo",
+        *TTS_VOICE_PREP_STAGES,
+    ])
 
 
 def _reject_traversal(path, label="path"):
@@ -135,15 +261,20 @@ def lead_peak(wav, samples=1024, timeout=DEFAULT_FFPROBE_TIMEOUT):
     return max((abs(x) for x in a), default=0.0)
 
 
-def build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=None):
+def build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=None, *, use_soxr=None, tts_mastering=False):
     """Build the FFmpeg amix command writing 32-bit float WAV (pcm_f32le) to prevent integer clipping before loudnorm."""
     if base_dir is not None:
         voice = str(validate_contained_path(voice, base_dir, label="voice"))
     else:
         _reject_traversal(voice, label="voice")
 
+    resample = _resample_48k_filter(use_soxr=use_soxr)
     cmd, graph, labels = ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(voice, label="voice")], [], []
-    voice_pad = f"aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur={dur},atrim=0:{dur}"
+    if tts_mastering:
+        voice_prep = build_tts_voice_prep_filter(use_soxr=use_soxr)
+        voice_pad = f"{voice_prep},apad=whole_dur={dur},atrim=0:{dur}"
+    else:
+        voice_pad = f"{resample},aformat=channel_layouts=stereo,apad=whole_dur={dur},atrim=0:{dur}"
     if music:
         music_gain = validate_gain_db(music_db, label="music_db")
         if base_dir is not None:
@@ -164,13 +295,13 @@ def build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=None):
             _reject_traversal(sound_file, label=f"sounds[{idx}].file")
         gain = validate_gain_db(s.get("gain_db", 0), label=f"sounds[{idx}].gain_db")
         cmd += ["-i", _safe_ffmpeg_io_path(sound_file, label=f"sounds[{idx}].file")]
-        graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,"
+        graph.append(f"[{k}:a]{resample},aformat=channel_layouts=stereo,"
                      f"adelay={int(round(s['t'] * 1000))}:all=1,volume={gain}dB[s{k}]")
         labels.append(f"[s{k}]")
         k += 1
     if music:
         cmd += ["-stream_loop", "-1", "-i", _safe_ffmpeg_io_path(music, label="music")]
-        graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,volume={music_gain}dB,atrim=0:{dur}[bed]")
+        graph.append(f"[{k}:a]{resample},aformat=channel_layouts=stereo,volume={music_gain}dB,atrim=0:{dur}[bed]")
         # sidechain: the voice pushes the bed down while speech is present
         graph.append("[bed][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]")
         labels.append("[duck]")
@@ -179,24 +310,26 @@ def build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=None):
     return cmd + ["-filter_complex", ";".join(graph), "-map", "[m]", "-c:a", "pcm_f32le", "-ar", 48000, _safe_ffmpeg_io_path(wav, label="wav")]
 
 
-def mix(voice, sounds, music, music_db, dur, wav, base_dir=None):
+def mix(voice, sounds, music, music_db, dur, wav, base_dir=None, *, use_soxr=None, tts_mastering=False):
     """voice at t=0 plus each timeline sound at its time; music bed ducked under the voice; padded/trimmed to dur."""
-    run(build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=base_dir))
+    run(build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=base_dir, use_soxr=use_soxr, tts_mastering=tts_mastering))
 
 
-def build_normalise_pass2_cmd(src, dst, lufs, tp, measured, lra=11):
-    """Build pass-2 linear loudnorm command outputting 32-bit float WAV (pcm_f32le) at 48 kHz."""
+def build_normalise_pass2_cmd(src, dst, lufs, tp, measured, lra=11, *, use_soxr=None):
+    """Build pass-2 linear loudnorm command outputting 32-bit float WAV (pcm_f32le) at 48 kHz
+    with high-precision `libsoxr` resampling back from loudnorm's internal 192 kHz rate."""
     base = f"loudnorm=I={lufs}:TP={tp}:LRA={lra}"
+    resample = _resample_48k_filter(use_soxr=use_soxr)
     second = (f"{base}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}:measured_LRA={measured['input_lra']}"
-              f":measured_thresh={measured['input_thresh']}:offset={measured['target_offset']}:linear=true")
+              f":measured_thresh={measured['input_thresh']}:offset={measured['target_offset']}:linear=true,{resample}")
     return ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(src, label="src"), "-af", second, "-c:a", "pcm_f32le", "-ar", 48000, _safe_ffmpeg_io_path(dst, label="dst")]
 
 
-def normalise(src, dst, lufs, tp, lra=11):
+def normalise(src, dst, lufs, tp, lra=11, *, use_soxr=None):
     base = f"loudnorm=I={lufs}:TP={tp}:LRA={lra}"
     err = run(["ffmpeg", "-hide_banner", "-i", _safe_ffmpeg_io_path(src, label="src"), "-af", base + ":print_format=json", "-f", "null", "-"]).stderr
     m = json.loads(err[err.rfind("{"):err.rfind("}") + 1])
-    run(build_normalise_pass2_cmd(src, dst, lufs, tp, m, lra=lra))  # loudnorm resamples to 192 kHz: force 48 kHz float32
+    run(build_normalise_pass2_cmd(src, dst, lufs, tp, m, lra=lra, use_soxr=use_soxr))  # loudnorm resamples to 192 kHz: force 48 kHz float32 via libsoxr
 
 
 def check_true_peak(peak, ceiling):
@@ -250,6 +383,8 @@ def main(argv=None):
     a.add_argument("--standard", choices=STANDARDS, default="youtube", help="loudness standard")
     a.add_argument("--music", help="music bed, ducked under the voice")
     a.add_argument("--music-db", type=float, default=-26.0, help="bed level before ducking (dB)")
+    a.add_argument("--voice-pcm", action="store_true", help="treat --voice as raw Gemini 3.8 Flash TTS 24 kHz 16-bit mono PCM")
+    a.add_argument("--tts-mastering", action="store_true", help="apply Gemini 3.8 Flash TTS broadcast speech EQ/dynamics chain before mixing")
     a.add_argument("--tolerance-frames", type=int, default=2, help="allowed video/audio length mismatch; use the chapter count for chaptered videos")
     a = a.parse_args(argv)
     base_dir = Path(a.base_dir).resolve() if a.base_dir else Path.cwd().resolve()
@@ -279,7 +414,16 @@ def main(argv=None):
     vdur = duration(video_path)
     with tempfile.TemporaryDirectory() as tmp:
         mixed, final = Path(tmp, "mix.wav"), Path(tmp, "final.wav")
-        mix(voice_path, sounds, music_path, a.music_db, vdur, mixed, base_dir=base_dir)
+        effective_voice = voice_path
+        if a.voice_pcm or voice_path.suffix.lower() in {".pcm", ".raw"}:
+            effective_voice = wrap_gemini_tts_pcm_to_wav(
+                voice_path,
+                Path(tmp, "voice_gemini_24k.wav"),
+            )
+            mix_base_dir = None
+        else:
+            mix_base_dir = base_dir
+        mix(effective_voice, sounds, music_path, a.music_db, vdur, mixed, base_dir=mix_base_dir, tts_mastering=a.tts_mastering)
         normalise(mixed, final, lufs, tp)
         warnings = []
         if a.codec == "h264" and lead_peak(final) > 0.003:
