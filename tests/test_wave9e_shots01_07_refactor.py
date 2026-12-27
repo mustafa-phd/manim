@@ -6,7 +6,7 @@ Locks in:
 - Zero division-scaling anti-patterns (`mob.scale(target / mob.width)`)
 - Zero `غوغل` (always `كوكل`) and zero banned disclaimers
 - Zero `ruff F401,UP035` errors across shots01..07
-- Valid 1920x1080 photographic `preview_shots/` renders for S01Hook..S05Gtmi
+- Valid 1920x1080 photographic `videos/iraq-digital-govt/images/` renders for S01Hook..S05Gtmi
 """
 import ast
 import re
@@ -135,7 +135,7 @@ def test_ruff_zero_unused_imports_and_modern_typing():
 
 @pytest.mark.parametrize("png_name", PREVIEW_PNGS)
 def test_preview_shots_are_valid_1080p_photographic_renders(png_name: str):
-    path = REPO_ROOT / "preview_shots" / png_name
+    path = REPO_ROOT / "videos" / "iraq-digital-govt" / "images" / png_name
     assert path.exists(), f"Missing preview shot: {path}"
     assert path.stat().st_size >= 150_000, f"Preview {png_name} suspiciously small ({path.stat().st_size} bytes)"
     with Image.open(path) as im:

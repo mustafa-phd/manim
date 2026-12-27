@@ -37,9 +37,8 @@ manim/
 │   └── media_manifest.json     # Curated 4K media manifest (assets/real/ gitignored)
 ├── brand/                      # Approved channel logo assets (logo_nobg.svg)
 ├── deliver/                    # Publishing deliverables (SEO, AR/EN captions, thumbnails manifest)
-├── icons/                      # Bundled duotone SVG icon packs
-├── plan/                       # Authoritative domain sources registry & upcoming topics
-└── preview_shots/              # Local shot preview stills
+├── icons/                      # Curated bundled SVG icon packs (bootstrap, fa_pro, material)
+└── plan/                       # Authoritative domain sources registry & upcoming topics
 ```
 
 | Path | Role |
