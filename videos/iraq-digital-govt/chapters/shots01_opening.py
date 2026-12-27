@@ -1,4 +1,4 @@
-"""Chapter 1 (S01-S08) — real-media cinematic model, S05 gauges v6.
+"""Chapter 1 (S01-S08) — real-media cinematic model, S05 gauges v6 (2D HUD via register_fixed_hud).
 
 Word-cue animation: every visual element/movement is bound to a literal
 spoken word from the script (see build/cues-ch01.md). The animated scene
@@ -41,10 +41,8 @@ from pipeline.arabic_text import pop_in, write_rtl
 from pipeline.common import (
     CORAL,
     GOLD,
-    HEADLINE_MAX_WIDTH,
     SKY,
     TEAL,
-    decree_card,
     deep_icon,
     ensure_logo,
     fit,
@@ -52,9 +50,7 @@ from pipeline.common import (
     headline,
     institutional_plaque_3d,
     num,
-    pill,
     rtl_row,
-    status_chip,
     store_shot,
 )
 from pipeline.realmedia import (
@@ -101,7 +97,7 @@ class S01Hook(Scene):
 
         # Thumbnail-continuity primary + secondary questions (relational stack, clear of logo)
         q = fit(big("تخلصك من الورق؟", size=74, color=CREAM), 9.4)
-        sub_txt = fit(big("لو رسوم التطبيقات ترفع التوصيل؟", size=46, color=GOLD), 8.8)
+        sub_txt = fit(big("لو ترفع التوصيل؟", size=48, color=GOLD), 8.2)
         app_ic = deep_icon("mobile-screen-button", GOLD, height=0.50)
         sub = VGroup(sub_txt, app_ic).arrange(RIGHT, buff=0.22)
         copy_header = VGroup(q, sub).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
@@ -111,47 +107,37 @@ class S01Hook(Scene):
         # single crisp phone icon and flush metallic side rails (zero wireframe tower).
         mobile_plaque = institutional_plaque_3d(
             title="معاملة بالموبايل",
-            subtitle="بلا ورق ومراجعات",
+            subtitle=None,
             icon_name="phone-fill",
-            width=7.4,
-            height=2.15,
+            width=6.8,
+            height=1.85,
             depth=0.26,
             accent=TEAL,
             body_color=C.SURFACE,
-            title_size=46,
-            subtitle_size=40,
+            title_size=48,
             tilt_deg=(4, -6),
         )
         rail_l = Prism(
-            dimensions=[0.06, 2.08, 0.28],
+            dimensions=[0.06, 1.78, 0.28],
             fill_color=TEAL,
             fill_opacity=0.88,
             stroke_width=0,
         ).next_to(mobile_plaque, LEFT, buff=0.0)
         rail_r = Prism(
-            dimensions=[0.06, 2.08, 0.28],
+            dimensions=[0.06, 1.78, 0.28],
             fill_color=TEAL,
             fill_opacity=0.88,
             stroke_width=0,
         ).next_to(mobile_plaque, RIGHT, buff=0.0)
         focal = VGroup(mobile_plaque, rail_l, rail_r)
         frame_3d_safe(focal)
-        focal.next_to(copy_header, DOWN, buff=0.26)
+        focal.next_to(copy_header, DOWN, buff=0.34)
         focal.set_x(0.0)
 
-        # Zeigarnik Open Loop pill (clear of YouTube's bottom 15% caption zone)
-        loop_txt = fit(big("منو يدفع… ومنو يستفيد؟", size=46, color=GOLD), 7.6)
-        loop_ic = deep_icon("scale-balanced", GOLD, height=0.50)
-        loop_row = rtl_row(loop_ic, loop_txt, buff=0.26)
-        loop_badge = pill(
-            loop_row,
-            GOLD,
-            pad_x=0.68,
-            pad_y=0.28,
-            fill=C.BG,
-            opacity=0.92,
-            stroke_width=3.0,
-        )
+        # Zeigarnik Open Loop — clean box-free typography over dark bottom scrim
+        loop_txt = fit(big("منو يدفع… ومنو يستفيد؟", size=50, color=GOLD), 8.0)
+        loop_ic = deep_icon("scale-balanced", GOLD, height=0.54)
+        loop_badge = rtl_row(loop_ic, loop_txt, buff=0.26)
         loop_badge.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
 
         return plate, None, [halo, q, sub, focal, loop_badge]
@@ -190,20 +176,11 @@ class S01Hook(Scene):
                 ("s01.google_cloud", "كوكل كلاود", GOLD, "server"),
             )
             entity_chips = [
-                status_chip(
-                    lbl,
-                    accent=col,
-                    icon_name=ic,
-                    fill=C.SURFACE_DEEP,
-                    size=38,
-                    pad_x=0.30,
-                    pad_y=0.14,
-                    max_width=3.6,
-                )
+                fit(rtl_row(deep_icon(ic, col, height=0.42), big(lbl, size=40, color=col), buff=0.16), 3.6)
                 for _ck, lbl, col, ic in entity_specs
             ]
-            entity_row = Group(*reversed(entity_chips)).arrange(RIGHT, buff=0.24)
-            entity_row.next_to(focal, DOWN, buff=0.22)
+            entity_row = Group(*reversed(entity_chips)).arrange(RIGHT, buff=0.38)
+            entity_row.next_to(focal, DOWN, buff=0.26)
             entity_by_cue = {
                 spec[0]: chip for spec, chip in zip(entity_specs, entity_chips)
             }
@@ -271,69 +248,63 @@ class S01Hook(Scene):
 
 
 class S02NoLaw(Scene):
-    """Institutional architectural decree hero for Decision 590 («قرار 590 — بلا قانون خاص»).
+    """Box-free typographic decree hero for Decision 590 («قرار 590 — بلا قانون خاص»).
 
-    Built on shared components (`decree_card`, `status_chip`): full-bleed real
-    office-documents photograph (`paper.jpg`) with subtle dark scrim for WCAG 2.2 AA
-    contrast, elevated dark-indigo glass institutional decree card with duotone legal
-    emblems, razor-sharp gold 590 hero, and WCAG 2.2 AA verified double-bordered seal.
+    Full-bleed real office-documents photograph (`paper.jpg`) with rich dark scrims
+    for WCAG 2.2 AA contrast, clean gold 590 hero, and coral no-law stamp directly
+    over the photograph without boxes or cards.
     """
 
     def build(self):
         plate = bg(
             "paper.jpg",
-            darken=0.58,
-            tint=0.22,
-            scrims=(("top", 0.82, 0.38), ("bottom", 0.84, 0.42)),
+            darken=0.52,
+            tint=0.24,
+            scrims=(("top", 0.84, 0.42), ("bottom", 0.86, 0.46)),
         )
-        head = headline("شنو سند الوزارة؟", size=60)
-        head.head_buff = 0.34
+        head = headline("شنو سند الوزارة؟", size=58)
+        head.head_buff = 0.36
 
-        decree = decree_card(
-            kicker="قرار مجلس الوزراء",
-            kicker_icon="landmark",
-            hero_prefix="قرار",
-            hero_number="590",
-            hero_emblem="scale-balanced",
-            secondary_prefix="مع قرار نيابي",
-            secondary_number="76",
-            seal_text=None,
-            accent=GOLD,
-            seal_accent=CORAL,
-            width=HEADLINE_MAX_WIDTH,
-            fill=C.SHADOW,
-            opacity=0.88,
+        backdrop_glow = glow((12, 2, 34), width=11.5, alpha=190)
+        backdrop_glow.scale_to_fit_height(5.2)
+        backdrop_glow.center()
+
+        meta = rtl_row(
+            deep_icon("landmark", GOLD, height=0.46),
+            big("قرار مجلس الوزراء", size=44, color=CREAM),
+            buff=0.22,
         )
-        decree["card"].to_edge(UP, buff=1.22)
-        decree["hero"].next_to(decree["meta"], DOWN, buff=0.22)
-
-        seal = status_chip(
-            "بلا قانون خاص",
-            accent=CORAL,
-            icon_name="ban",
-            fill=C.CRIMSON_DARK,
-            size=38,
-            pad_x=0.52,
-            pad_y=0.18,
-            max_width=6.4,
+        hero = fit(
+            rtl_row(
+                big("قرار", size=88, color=CREAM),
+                bignum("590", size=195, color=GOLD),
+                buff=0.34,
+                aligned_edge=DOWN,
+            ),
+            9.2,
         )
-        seal.next_to(decree["hero"], DOWN, buff=0.22)
-
-        attr = status_chip(
-            "حسب بيان وزيرها",
-            accent=GOLD,
-            icon_name="file-earmark-text-fill",
-            fill=C.BG,
-            size=38,
-            pad_x=0.38,
-            pad_y=0.14,
-            max_width=5.2,
+        seal = rtl_row(
+            deep_icon("ban", CORAL, height=0.52),
+            big("بلا قانون خاص", size=56, color=CORAL),
+            buff=0.24,
         )
-        attr.next_to(decree["card"], DOWN, buff=0.22)
-        if attr.get_bottom()[1] < -2.75:
-            attr.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        attr = fit(
+            rtl_row(
+                big("مع قرار", size=40, color=C.GOLD_LIGHT),
+                bignum("76", size=44, color=GOLD),
+                buff=0.18,
+            ),
+            5.2,
+        )
 
-        return plate, head, [decree["shell"], decree["meta"], decree["hero"], seal, attr]
+        stack = Group(meta, hero, seal, attr).arrange(DOWN, buff=0.30)
+        stack.next_to(head, DOWN, buff=0.32)
+        stack.set_x(0.0)
+        if stack.get_bottom()[1] < -2.75:
+            stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        backdrop_glow.move_to(stack.get_center())
+
+        return plate, head, [backdrop_glow, meta, hero, seal, attr]
 
     def construct(self):
         plate, head, (shell, meta, hero, seal, attr) = self.build()
@@ -371,7 +342,7 @@ class S03Pocket(Scene):
     def build(self):
         plate = delivery_driver_plate()
         q = big("بأي ثمن؟", size=96, color=CREAM)
-        lab = fit(big("خدمات… لو توصيل أغلى؟", size=52, color=C.GOLD_LIGHT), 5.6)
+        lab = fit(big("لو توصيل أغلى؟", size=54, color=C.GOLD_LIGHT), 5.6)
         copy_block = VGroup(q, lab).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
         copy_block.to_edge(LEFT, buff=0.72).to_edge(UP, buff=1.35)
 
@@ -521,13 +492,13 @@ class S05Gtmi(Scene):
         head.head_buff = 0.26
         context = fit(
             rtl_row(
-                big("الحكومة الرقمية", size=38, color=C.SKY_LIGHT),
-                bignum("2025", size=42, color=C.SKY_LIGHT),
-                big("— الدرجة من", size=38, color=SKY),
-                bignum("100", size=38, color=SKY),
-                buff=0.22,
+                big("مؤشر", size=40, color=C.SKY_LIGHT),
+                bignum("2025", size=44, color=C.SKY_LIGHT),
+                big("من", size=40, color=SKY),
+                bignum("100", size=42, color=SKY),
+                buff=0.20,
             ),
-            8.4,
+            6.8,
         )
         context.to_edge(UP, buff=1.46)
         for g in gauges.values():
@@ -588,17 +559,8 @@ class S06Title(Scene):
             tint=0.16,
             scrims=(("left", 0.92, 0.56), ("top", 0.80, 0.38), ("bottom", 0.84, 0.42)),
         )
-        tag_text = big("عبارة منقولة بلا مصدر رسمي منشور", size=38, color=C.GOLD_LIGHT)
-        tag = pill(
-            tag_text,
-            CORAL,
-            pad_x=0.68,
-            pad_y=0.20,
-            fill=C.SURFACE_DEEP,
-            opacity=0.92,
-            stroke_width=3,
-        )
-        tag.to_edge(UP, buff=1.18)
+        tag = big("بلا مصدر رسمي", size=42, color=CORAL)
+        tag.to_edge(UP, buff=1.22)
 
         chip = emblem_medallion(
             "cpu-fill",

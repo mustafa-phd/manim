@@ -4,7 +4,7 @@ from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Dot, Group, Line,
 
 from chapters._helpers import fit_width as _fit_w, show_cued as show
 from pipeline.common import (CORAL, GOLD, TEAL, building_tower_3d, clamp_safe,
-                    frame_3d_safe, institutional_plaque_3d, qmark, rtl_row)
+                    frame_3d_safe, qmark, rtl_row)
 from components.shot_helpers import (CH02_PLATES, SMPTE_TOP_BUFF,
                                      clamp_container, iraq_map_mob,
                                      question_row, shot_big as big,
@@ -36,23 +36,19 @@ class S18CloudPromise(Scene):
         right_col = Group(iraq, inside).arrange(DOWN, buff=0.35)
 
         question = _fit_w(
-            question_row("البيانات وين تنحفظ", size=62, color=CREAM, qcolor=GOLD),
+            question_row("وين تنحفظ البيانات", size=64, color=CREAM, qcolor=GOLD),
             5.6,
         )
-        cloud_lab = _fit_w(big("سحابة وطنية", size=68, color=TEAL), 5.4)
-        shield = institutional_plaque_3d(
-            title="بلا قانون حماية عام",
-            icon_name="shield-exclamation",
-            width=4.9,
-            height=1.20,
-            depth=0.24,
-            accent=CORAL,
-            body_color=C.SURFACE_DEEP,
-            title_size=40,
-            tilt_deg=(8, 10),
+        cloud_lab = _fit_w(big("سحابة وطنية", size=70, color=TEAL), 5.4)
+        shield = _fit_w(
+            rtl_row(
+                support_icon("shield-exclamation", CORAL, 0.56),
+                big("بلا قانون حماية", size=48, color=CORAL),
+                buff=0.22,
+            ),
+            5.4,
         )
-        frame_3d_safe(shield)
-        left_col = Group(question, cloud_lab, shield).arrange(DOWN, buff=0.45)
+        left_col = Group(question, cloud_lab, shield).arrange(DOWN, buff=0.52)
 
         layout = Group(left_col, right_col).arrange(RIGHT, buff=0.85).move_to(ORIGIN)
         clamp_container(layout)
@@ -95,8 +91,8 @@ class S19CloudExists(Scene):
                 items.append(big(sub, size=40, color=color))
             return _fit_w(VGroup(*items).arrange(DOWN, buff=0.10), 4.6)
 
-        y23 = side("2023", "مركز قائم", "آب", TEAL)
-        y25 = side("2026", "استعداد ومذكرة", "كانون الأول", GOLD)
+        y23 = side("2023", "مركز قائم", None, TEAL)
+        y25 = side("2026", "مذكرة تعاون", None, GOLD)
 
         med23 = building_tower_3d(
             floors=2,
@@ -111,20 +107,7 @@ class S19CloudExists(Scene):
         frame_3d_safe(med23)
         med23.scale_to_fit_height(1.95)
 
-        med25 = institutional_plaque_3d(
-            title="مذكرة تعاون",
-            subtitle="تحضير واستعداد",
-            icon_name="file-earmark-text-fill",
-            width=3.45,
-            height=1.85,
-            depth=0.28,
-            accent=GOLD,
-            body_color=C.AMBER_DARK,
-            title_size=40,
-            subtitle_size=38,
-            tilt_deg=(10, 12),
-        )
-        frame_3d_safe(med25)
+        med25 = support_icon("file-earmark-text-fill", GOLD, 1.65)
 
         col23 = Group(med23, y23).arrange(DOWN, buff=0.42)
         col25 = Group(med25, y25).arrange(DOWN, buff=0.42)
@@ -170,33 +153,28 @@ class S19bGoogleCommerce(Scene):
             scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
         )
 
-        def node(day, icon_name, color, title, sub, tilt_y):
-            card = institutional_plaque_3d(
-                title=title,
-                subtitle=sub,
-                icon_name=icon_name,
-                width=4.15,
-                height=1.95,
-                depth=0.26,
-                accent=color,
-                body_color=C.SURFACE_DEEP,
-                title_size=40,
-                subtitle_size=38,
-                tilt_deg=(10, tilt_y),
+        def node(day, icon_name, color, title, sub):
+            ic = support_icon(icon_name, color, 1.05)
+            body = _fit_w(
+                VGroup(
+                    big(title, size=50, color=color),
+                    big(sub, size=40, color=CREAM),
+                ).arrange(DOWN, buff=0.10),
+                4.3,
             )
-            frame_3d_safe(card)
-            date = rtl_row(bignum(day, size=80, color=color),
+            card = Group(ic, body).arrange(DOWN, buff=0.22)
+            date = rtl_row(bignum(day, size=82, color=color),
                            big("كانون الأول", size=38, color=CREAM), buff=0.22)
-            col = Group(date, card).arrange(DOWN, buff=0.32)
+            col = Group(date, card).arrange(DOWN, buff=0.30)
             return col, date, card
 
         meet_col, meet_date, meet_card = node(
             "13", "people-fill", TEAL,
-            "كوكل وكوميرس", "تهيئة مذكرة", -10,
+            "كوكل وكوميرس", "تهيئة مذكرة",
         )
         sign_col, sign_date, sign_card = node(
             "14", "file-earmark-check-fill", GOLD,
-            "كوميرس فقط", "مذكرة تعاون", 10,
+            "كوميرس فقط", "مذكرة تعاون",
         )
 
         year = bignum("2026", size=44, color=GOLD).to_edge(UP, buff=SMPTE_TOP_BUFF)
@@ -220,10 +198,10 @@ class S19bGoogleCommerce(Scene):
         path = VGroup(shaft_glow, shaft)
 
         verdict = _fit_w(
-            rtl_row(big("مذكرة واستعداد", size=50, color=GOLD),
+            rtl_row(big("مذكرة", size=54, color=GOLD),
                     bignum("≠", size=68, color=CORAL),
-                    big("مركز مشتغل", size=50, color=CREAM), buff=0.28),
-            8.6,
+                    big("مركز مشتغل", size=54, color=CREAM), buff=0.28),
+            8.4,
         )
         verdict.next_to(cards_row, DOWN, buff=0.38)
         clamp_container(verdict, max_width=10.4)
@@ -249,9 +227,9 @@ class S20CloudQuestion(Scene):
                     ("top", 0.80, 0.44), ("bottom", 0.90, 0.50)),
         )
         source = _fit_w(
-            rtl_row(big("مركز موجود من", size=52, color=CREAM),
-                    bignum("2023", size=62, color=GOLD), buff=0.26),
-            8.0,
+            rtl_row(big("مركز", size=54, color=CREAM),
+                    bignum("2023", size=64, color=GOLD), buff=0.24),
+            6.2,
         )
         source.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(RIGHT * 0.45)
         clamp_safe(source)
@@ -294,7 +272,7 @@ class S20CloudQuestion(Scene):
             max_tip_length_to_length_ratio=0.16,
         )
 
-        closing = _fit_w(big("بأي كلفة؟ ومنو يملكها؟", size=52, color=CREAM), 8.2)
+        closing = _fit_w(big("بأي كلفة؟", size=56, color=CREAM), 6.2)
         closing.next_to(mid_row, DOWN, buff=0.38)
         clamp_container(closing, max_width=10.4)
 
