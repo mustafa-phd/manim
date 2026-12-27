@@ -157,11 +157,24 @@ def test_wave13a_url_deduplication_across_shots():
 def test_wave13a_updated_16x9_preview_images_valid():
     assert IMAGES_DIR.is_dir(), "videos/iraq-digital-govt/images/ directory missing"
     expected_updated = [
+        "04_S04Dollar.png",
         "05_S05Gtmi.png",
         "06_S06Title.png",
         "ch02_S14UnifyOrRepeat.png",
+        "ch02_S17Cash94.png",
+        "ch03_S19bGoogleCommerce.png",
         "ch04_S29TheMath.png",
+        "ch05_S32OilShare.png",
+        "ch06_S37Timeline.png",
+        "ch07_S47Attendance261.png",
+        "ch07_S53CArticle19Retain80.png",
+        "ch08_S55SevenDirectorates.png",
+        "ch09_S67Founded2003.png",
+        "ch10_S78ThreeObstacles.png",
         "ch11_S90OneRoofOneApp.png",
+        "ch12_S97SignatureLaw2012.png",
+        "ch13_S106CoreAndTotal.png",
+        "ch14_S111ThreeTests.png",
         "ch14_S124EndBridge.png",
     ]
     for name in expected_updated:
@@ -169,5 +182,5 @@ def test_wave13a_updated_16x9_preview_images_valid():
         assert path.is_file() and path.stat().st_size > 50_000, f"Missing or tiny preview PNG: {name}"
         with Image.open(path) as im:
             w, h = im.size
-            assert w >= 1280 and h >= 720, f"Preview {name} too small: {w}x{h}"
+            assert (w, h) == (1280, 720), f"Preview {name} must be HD 1280x720, got {w}x{h}"
             assert w > h, f"Preview {name} must be 16:9 landscape, not vertical: {w}x{h}"
