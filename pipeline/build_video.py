@@ -42,6 +42,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+if __name__ == "__main__" and __package__ in (None, ""):
+    _repo_root = str(Path(__file__).resolve().parent.parent)
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
+
 try:
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
@@ -1363,7 +1368,7 @@ def compute_chapter_content_hash(
     _, anim_fname, cls_name, _title = match[0]
 
     h = hashlib.sha256()
-    h.update(f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}\n".encode("utf-8"))
+    h.update(f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}\n".encode())
 
     media_manifest_dep = root / "assets" / "media_manifest.json"
     default_align_dep = ep_build_dir / "alignment-manifest.json"
@@ -1392,7 +1397,7 @@ def compute_chapter_content_hash(
             rel_label = str(dep.relative_to(root))
         except ValueError:
             rel_label = dep.name
-        h.update(f"file={rel_label}\n".encode("utf-8"))
+        h.update(f"file={rel_label}\n".encode())
         if dep in shared_dep_set:
             if hash_context is not None and dep in hash_context.shared_digests:
                 h.update(hash_context.shared_digests[dep])
@@ -2792,43 +2797,62 @@ def export_episode_clips(
     if plate_resolution and not base_env.get("MANIM_PLATE_RESOLUTION"):
         base_env["MANIM_PLATE_RESOLUTION"] = str(plate_resolution)
 
-    def _export_one(target: tuple[str, str, str]) -> tuple[str, Path, bool]:
-        rel_fname, cls_name, out_name = target
+    # Partition targets into already-cached HD PNGs vs pending shots grouped by chapter file
+    # so Manim is invoked once per chapter file instead of once per shot (~10x fewer startups).
+    skipped_set: set[str] = set()
+    pending_by_file: dict[Path, list[tuple[str, Path]]] = {}
+    target_dests: list[tuple[str, Path]] = []
+    for rel_fname, cls_name, out_name in targets:
         dest = dest_dir / out_name
+        target_dests.append((cls_name, dest))
         if resume and _is_exact_hd_png(dest):
-            return cls_name, dest, True
-
+            skipped_set.add(cls_name)
+            continue
         src_path = Path(rel_fname)
         if not src_path.is_absolute():
             src_path = root / src_path
+        pending_by_file.setdefault(src_path, []).append((cls_name, dest))
 
-        def _render_into(m_dir: Path) -> Path:
+    def _export_chapter_batch(batch: tuple[Path, list[tuple[str, Path]]]) -> list[tuple[str, Path]]:
+        src_path, shot_items = batch
+        scene_names = [cls_name for cls_name, _dest in shot_items]
+
+        def _render_into(m_dir: Path) -> list[tuple[str, Path]]:
             cmd = [
                 sys.executable, "-m", "manim", "render", "-s",
                 "-r", str(resolution), "--format", "png",
                 "--media_dir", str(m_dir),
-                str(src_path), cls_name,
+                str(src_path), *scene_names,
             ]
             subprocess.run(cmd, cwd=str(root), env=base_env, check=True, timeout=timeout)
-            imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-            if not imgs:
-                raise FileNotFoundError(f"Clip PNG not found for {cls_name} in {m_dir}")
-            return _atomic_save_exact_hd_png(imgs[0], dest)
+            saved_items: list[tuple[str, Path]] = []
+            for cls_name, dest in shot_items:
+                imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+                if not imgs:
+                    raise FileNotFoundError(f"Clip PNG not found for {cls_name} in {m_dir}")
+                saved_items.append((cls_name, _atomic_save_exact_hd_png(imgs[0], dest)))
+            return saved_items
 
         if media_dir is not None and workers == 1:
-            saved = _render_into(Path(media_dir))
-        else:
-            with tempfile.TemporaryDirectory(prefix=f"manim_clip_{cls_name}_") as tmp_dir:
-                saved = _render_into(Path(tmp_dir))
-        return cls_name, saved, False
+            return _render_into(Path(media_dir))
+        with tempfile.TemporaryDirectory(prefix=f"manim_clip_{src_path.stem}_") as tmp_dir:
+            return _render_into(Path(tmp_dir))
 
-    results = _run_batch_parallel(targets, _export_one, workers=workers, key_fn=lambda t: t[1])
+    chapter_batches = list(pending_by_file.items())
+    if chapter_batches:
+        _run_batch_parallel(
+            chapter_batches,
+            _export_chapter_batch,
+            workers=workers,
+            key_fn=lambda item: item[0].stem,
+        )
+
     exported: list[str] = []
     skipped: list[str] = []
     files: list[str] = []
-    for cls_name, path, was_skipped in results:
-        files.append(str(path))
-        if was_skipped:
+    for cls_name, dest in target_dests:
+        files.append(str(dest))
+        if cls_name in skipped_set:
             skipped.append(cls_name)
         else:
             exported.append(cls_name)
@@ -3048,12 +3072,21 @@ def discover_default_package_files(
         p = dist_dir / rel
         if p.is_file():
             candidates.append(p)
-    # Include 3-variant thumbnails + unified A/B/C thumbnail manifest
+    # Include compliant 16:9 thumbnails + thumbnail manifest.
+    # Prefer < 2 MB youtube_upload.jpg over > 2 MB PNGs (e.g. youtube_4k.png) for YouTube upload compliance.
     thumbs_dir = dist_dir / "thumbnails"
     if thumbs_dir.is_dir():
+        yt_upload_max_bytes = 2 * 1024 * 1024
+        yt_upload_jpg = thumbs_dir / "youtube_upload.jpg"
+        has_compliant_yt_jpg = yt_upload_jpg.is_file() and yt_upload_jpg.stat().st_size < yt_upload_max_bytes
+        if has_compliant_yt_jpg and yt_upload_jpg not in candidates:
+            candidates.append(yt_upload_jpg)
         for png in sorted(thumbs_dir.glob("*.png")):
-            if png.is_file() and png.name not in reserved_names and png not in candidates:
-                candidates.append(png)
+            if not png.is_file() or png.name in reserved_names or png in candidates:
+                continue
+            if has_compliant_yt_jpg and png.stat().st_size >= yt_upload_max_bytes:
+                continue
+            candidates.append(png)
         thumb_manifest = thumbs_dir / "manifest.json"
         if thumb_manifest.is_file() and thumb_manifest not in candidates:
             candidates.append(thumb_manifest)
@@ -3079,6 +3112,7 @@ def build_package_delivery_cmd(
     sources: str | Path | None = None,
     qc_json: str | Path | None = None,
     meta: dict[str, str] | None = None,
+    allow_missing_masters: bool = False,
     repo_root: str | Path = REPO_ROOT,
 ) -> list[str]:
     """Construct the full `pipeline/package_delivery.py` command wiring
@@ -3116,6 +3150,8 @@ def build_package_delivery_cmd(
         cmd.extend(["--sources", str(sources)])
     if qc_json is not None:
         cmd.extend(["--qc", str(qc_json)])
+    if allow_missing_masters:
+        cmd.append("--allow-missing-masters")
     for k, v in (meta or {}).items():
         cmd.extend(["--meta", f"{k}={v}"])
     return cmd

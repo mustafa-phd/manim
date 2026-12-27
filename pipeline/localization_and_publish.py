@@ -29,7 +29,13 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from types import ModuleType
+
+if __name__ == "__main__" and __package__ in (None, ""):
+    _repo_root = str(Path(__file__).resolve().parent.parent)
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
 
 try:
     from pipeline.episode import (
@@ -263,6 +269,9 @@ def format_vtt(
     cues: Sequence[SubtitleCue],
     language: str = "en",
     kind: str = "captions",
+    *,
+    include_style: bool = True,
+    cue_settings: str = _canonical_captions.WEBVTT_CUE_SETTINGS,
 ) -> str:
     """Serialize SubtitleCue sequence to standards-compliant WebVTT (.vtt)."""
     if not cues:
@@ -273,8 +282,12 @@ def format_vtt(
         f"Language: {language}",
         "",
     ]
+    if include_style:
+        out.append(_canonical_captions.WEBVTT_STYLE_BLOCK.rstrip("\n"))
+        out.append("")
+    settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
     for cue in cues:
-        out.append(f"{cue.start_vtt} --> {cue.end_vtt}")
+        out.append(f"{cue.start_vtt} --> {cue.end_vtt}{settings_suffix}")
         out.append(cue.text.strip())
         out.append("")
     return "\n".join(out)
@@ -699,11 +712,59 @@ def wrap_english_caption_text(
     return "\n".join(lines[:max_lines])
 
 
+_EVERGREEN_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
+    (
+        "بالاختبارات الثلاثة نفسها، وببنود محددة وقابلة للقياس بالوثائق المنشورة،",
+        "By those same 3 tests, with measurable\ncriteria backed by published documents,",
+    ),
+    (
+        "حساب وقانون ومعاملة سوا. بعيداً عن المهل الإعلامية غير الثابتة والوعود",
+        "math, law, and a service together—apart\nfrom shifting media deadlines and vows",
+    ),
+    (
+        "المعلّقة بلا تواريخ رسمية منشورة تحدد بدايتها ونهايتها بالوثائق.",
+        "left open without official published\ndates defining start and end.",
+    ),
+    (
+        "أولاً، الحساب: نحتاج تعريفاً مكتوباً للثانية بعد النفط، وسنة هدف واضحة،",
+        "First, math: a written definition of #2\nafter oil, and a clear target year,",
+    ),
+    (
+        "ثانياً، القانون: نحتاج دليل تقدم موثّقاً ومنشوراً بخطوات واضحة،",
+        "Second, law: we need documented,\npublished progress in clear steps,",
+    ),
+    (
+        "بما فيها مصدر وعد الثلاثة أشهر وبدايته الرسمية الموثّقة بالوثائق،",
+        "including the source and official start\nof the 3-month pledge in documents,",
+    ),
+    (
+        "وبدون تحديد رسمي معلن لموعدها، يبقى القياس على الوثائق المنشورة.",
+        "Without an official published schedule,\njudgment rests on published documents.",
+    ),
+    (
+        "الخطر اليوم نفسه بتشكيلات وموظفين بلا غطاء قانوني محسوم ومنشور.",
+        "Same risk today: units and staff with\nno clear, published legal cover.",
+    ),
+    (
+        "وأي مشروع موازنة ما يُعدّ نافذاً إلا بعد التصويت الرسمي ونشره بالقانون.",
+        "No draft budget takes effect until\nformally voted and published into law.",
+    ),
+    (
+        "وبالمتابعة: المسودة، والموازنة بنصها الرسمي، ونتائج خطة المية يوم،",
+        "In follow-up: the draft law, official\nbudget text, and 100-day plan results,",
+    ),
+)
+
 CANONICAL_EN_BY_AR_KEY: dict[str, str] = {
-    normalize_ar_cue_key(ar): en for ar, en in CANONICAL_EN_BY_AR_KEY_PAIRS
+    normalize_ar_cue_key(ar): en
+    for ar, en in (*CANONICAL_EN_BY_AR_KEY_PAIRS, *_EVERGREEN_EN_BY_AR_KEY_PAIRS)
 }
 
 _CANONICAL_EN_BY_AR_KEY_CACHE: dict[str, str] | None = None
+_CUE_TOKEN_INDEX_CACHE: dict[
+    tuple[int, int],
+    tuple[dict[str, tuple[int, ...]], tuple[tuple[int, str], ...]],
+] = {}
 
 BILINGUAL_ENTITY_ANCHORS: tuple[tuple[str, str, str], ...] = tuple(
     getattr(_DEFAULT_EPISODE_CFG, "BILINGUAL_ENTITY_ANCHORS", ())
@@ -813,6 +874,33 @@ def get_canonical_en_cue_map() -> dict[str, str]:
     return _CANONICAL_EN_BY_AR_KEY_CACHE
 
 
+def _get_cue_token_index(
+    cue_map: dict[str, str],
+) -> tuple[dict[str, tuple[int, ...]], tuple[tuple[int, str], ...]]:
+    """Return cached `(inverted_token_index, entries)` for fast Jaccard cue lookup."""
+    cache_key = (id(cue_map), len(cue_map))
+    cached = _CUE_TOKEN_INDEX_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    postings: dict[str, list[int]] = {}
+    entries: list[tuple[int, str]] = []
+    for idx, (k, en) in enumerate(cue_map.items()):
+        tokens = set(k.split())
+        entries.append((len(tokens), en))
+        for tok in tokens:
+            postings.setdefault(tok, []).append(idx)
+
+    built = (
+        {tok: tuple(idxs) for tok, idxs in postings.items()},
+        tuple(entries),
+    )
+    if len(_CUE_TOKEN_INDEX_CACHE) >= 32:
+        _CUE_TOKEN_INDEX_CACHE.clear()
+    _CUE_TOKEN_INDEX_CACHE[cache_key] = built
+    return built
+
+
 def _lookup_en_by_cue_key(ar_text: str, cue_map: dict[str, str]) -> str | None:
     """Resolve English translation strictly by normalized Arabic cue key (or high token overlap)."""
     key = normalize_ar_cue_key(ar_text)
@@ -821,18 +909,28 @@ def _lookup_en_by_cue_key(ar_text: str, cue_map: dict[str, str]) -> str | None:
     if not key:
         return None
     q_tokens = set(key.split())
-    if len(q_tokens) < 2:
+    q_len = len(q_tokens)
+    if q_len < 2:
         return None
+
+    postings, entries = _get_cue_token_index(cue_map)
+    overlap_counts: dict[int, int] = {}
+    for tok in q_tokens:
+        idxs = postings.get(tok)
+        if not idxs:
+            continue
+        for idx in idxs:
+            overlap_counts[idx] = overlap_counts.get(idx, 0) + 1
+    if not overlap_counts:
+        return None
+
     best_en: str | None = None
     best_score = 0.0
-    for k, en in cue_map.items():
-        k_tokens = set(k.split())
-        if not k_tokens:
+    for idx, inter in overlap_counts.items():
+        k_len, en = entries[idx]
+        if k_len == 0:
             continue
-        inter = len(q_tokens & k_tokens)
-        if inter == 0:
-            continue
-        score = inter / len(q_tokens | k_tokens)
+        score = inter / (q_len + k_len - inter)
         if score > best_score:
             best_score = score
             best_en = en
@@ -1483,6 +1581,8 @@ def export_en_captions(
     """Generate and validate EN SRT, EN VTT, and localization_manifest.json."""
     ep_cfg = load_episode_config(episode_slug, required=False)
     ep_pairs = _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT)
+    if episode_slug == DEFAULT_EPISODE_SLUG:
+        ep_pairs = (*ep_pairs, *_EVERGREEN_EN_BY_AR_KEY_PAIRS)
     ep_cue_map = {
         normalize_ar_cue_key(ar): en
         for ar, en in ep_pairs

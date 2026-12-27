@@ -243,7 +243,7 @@ test-audio:
 	$(PYTHON) -m pytest -v tests/test_suite_pipeline_build.py
 
 lint:
-	ruff check --select F401,UP035 .
+	ruff check pipeline/ components/ tests/ template/ videos/
 
 qc:
 	$(PYTHON) pipeline/qc_local.py $(if $(SHOTS),--shots $(SHOTS),)

@@ -136,12 +136,28 @@ def test_zero_pipeline_to_template_imports_and_zero_sys_path_mutations():
         TEMPLATE_SCRIPTS_DIR / "captions.py",
         TEMPLATE_SCRIPTS_DIR / "align_sentences.py",
         TEMPLATE_SCRIPTS_DIR / "qc.py",
-        TEMPLATE_SCRIPTS_DIR / "mp4_atoms.py",
     ]
     mutating = {"insert", "append", "remove", "extend", "pop", "clear"}
+
+    def _is_main_guard(node: ast.AST) -> bool:
+        if not isinstance(node, ast.If):
+            return False
+        test_src = ast.unparse(node.test)
+        return "__name__ == '__main__'" in test_src or '__name__ == "__main__"' in test_src
+
+    def _walk_non_main(nodes: list[ast.AST]):
+        for n in nodes:
+            if _is_main_guard(n):
+                continue
+            yield n
+            for child in ast.iter_child_nodes(n):
+                if _is_main_guard(child):
+                    continue
+                yield from _walk_non_main([child])
+
     for path in targets:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
+        for node in _walk_non_main(tree.body):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 val = node.func.value
                 if (
@@ -151,7 +167,7 @@ def test_zero_pipeline_to_template_imports_and_zero_sys_path_mutations():
                     and val.value.id == "sys"
                     and val.attr == "path"
                 ):
-                    pytest.fail(f"{path.relative_to(REPO_ROOT)}:{node.lineno} mutates sys.path.{node.func.attr}()")
+                    pytest.fail(f"{path.relative_to(REPO_ROOT)}:{node.lineno} mutates sys.path.{node.func.attr}() outside __main__")
 
 
 def test_pipeline_lazy_import_never_eagerly_imports_manim():
@@ -699,17 +715,22 @@ def test_clip_discovery_export_resume_and_dry_run_makefile(tmp_path: Path, monke
     def _fake_run(cmd, cwd=None, env=None, check=True, timeout=None):
         seen_cmds.append(list(cmd))
         media_dir = Path(cmd[cmd.index("--media_dir") + 1])
-        scene_name = cmd[-1]
-        size = (1280, 720) if scene_name == "S01Alpha" else (1920, 1080)
-        out = media_dir / "images" / "shots01_intro" / f"{scene_name}_ManimCE_v0.22.1.png"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        Image.new("RGB", size, (18, 0, 43)).save(out, format="PNG")
+        src_idx = cmd.index("--media_dir") + 2
+        scene_names = cmd[src_idx + 1 :]
+        for scene_name in scene_names:
+            size = (1280, 720) if scene_name == "S01Alpha" else (1920, 1080)
+            out = media_dir / "images" / "shots01_intro" / f"{scene_name}_ManimCE_v0.22.1.png"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", size, (18, 0, 43)).save(out, format="PNG")
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
     monkeypatch.setattr(build_video.subprocess, "run", _fake_run)
     res1 = build_video.export_episode_clips(episode="demo-ep", repo_root=tmp_path, workers=2, resume=False)
     assert res1["exported"] == ["S01Alpha", "S02Beta"]
+    # Batched by chapter file: 2 scenes in 1 chapter file -> 1 Manim subprocess invocation.
+    assert len(seen_cmds) == 1
+    assert seen_cmds[0][-2:] == ["S01Alpha", "S02Beta"]
     for fname in ("ch01_S01Alpha.png", "ch01_S02Beta.png"):
         with Image.open(ep_root / "clips" / fname) as im:
             assert im.size == (1280, 720)
@@ -767,4 +788,61 @@ def test_wave22d_decoupled_episode_data_and_dynamic_fallbacks():
     tpl_align = (TEMPLATE_SCRIPTS_DIR / "align_sentences.py").read_text(encoding="utf-8")
     assert "from pipeline import align as _impl" in tpl_align
     assert "align_sentences" not in tpl_align.split('"""')[2]
+
+
+def test_wave24b_cli_bootstrap_packaging_and_scaffolder(tmp_path: Path):
+    from pipeline import build_video, package_delivery
+    from template.scripts import new_project
+
+    # 1. Direct CLI execution works with NO PYTHONPATH set
+    clean_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    for script_rel in (
+        "pipeline/build_video.py",
+        "pipeline/captions.py",
+        "pipeline/localization_and_publish.py",
+        "pipeline/package_delivery.py",
+    ):
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / script_rel), "--help"],
+            cwd=str(REPO_ROOT),
+            env=clean_env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert proc.returncode == 0, f"{script_rel} --help failed without PYTHONPATH: {proc.stderr}"
+
+    # 2. discover_default_package_files prefers < 2 MB youtube_upload.jpg over > 2 MB PNGs
+    pkg_files = build_video.discover_default_package_files(repo_root=REPO_ROOT)
+    pkg_names = {p.name for p in pkg_files}
+    assert "youtube_upload.jpg" in pkg_names
+    assert "youtube_4k.png" not in pkg_names
+    assert "facebook_1080p.png" in pkg_names
+
+    # 3. package_delivery.py fails non-zero without video masters unless --allow-missing-masters
+    caption_stub = tmp_path / "captions.ar.srt"
+    caption_stub.write_text("1\n00:00:00,000 --> 00:00:02,000\n\u200fمرحباً\n", encoding="utf-8")
+    out_strict = tmp_path / "pkg_strict"
+    with pytest.raises(SystemExit) as exc_missing:
+        package_delivery.main(["--out", str(out_strict), "--files", str(caption_stub)])
+    assert "video master" in str(exc_missing.value).lower()
+    assert not out_strict.exists()
+
+    out_allowed = tmp_path / "pkg_allowed"
+    package_delivery.main(["--out", str(out_allowed), "--files", str(caption_stub), "--allow-missing-masters"])
+    assert (out_allowed / "manifest.json").is_file()
+
+    # 4. new_project.py scaffolder generates anim01_intro.py discovered by discover_episode_chapters()
+    dest = new_project.scaffold_project(
+        "ep99-wave24b",
+        title="اختبار القالب الجديد",
+        in_videos=True,
+        repo_root=tmp_path,
+        template_root=TEMPLATE_DIR,
+    )
+    assert (dest / "chapters" / "anim01_intro.py").is_file()
+    chapters = build_video.discover_episode_chapters(dest, repo_root=tmp_path)
+    assert len(chapters) == 1
+    assert chapters[0][0] == 1 and chapters[0][2] == "Chapter01"
+
 

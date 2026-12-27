@@ -14,6 +14,11 @@ import json
 import sys
 from pathlib import Path
 
+if __name__ == "__main__" and __package__ in (None, ""):
+    _repo_root = str(Path(__file__).resolve().parent.parent.parent)
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
+
 from pipeline.episode import (
     _CANONICAL_TEMPLATE_DIRS as _CANONICAL_DIRS,
     _CANONICAL_TEMPLATE_FILES as _CANONICAL_FILES,
@@ -74,6 +79,43 @@ class S01Intro(SyncedScene):
 
 
 __all__ = ["EPISODE_SLUG", "EPISODE_TITLE", "S01Intro", "Scene"]
+'''
+
+
+def _render_starter_chapter_anim(slug: str) -> str:
+    """Return a ready-to-render starter ``chapters/anim01_intro.py`` chapter module."""
+    safe_slug = json.dumps(slug, ensure_ascii=False)
+    return f'''"""Chapter 1 starter assembly for episode {safe_slug}.
+
+Discovered automatically by ``pipeline.build_video.discover_episode_chapters()``
+so ``python3 pipeline/build_video.py --episode <slug> --chapter 1 --draft`` works out of the box.
+"""
+from __future__ import annotations
+
+from manim import UP
+
+from components.arabic import pop_in
+from template.scripts.synced_scene import SyncedScene
+
+try:
+    from .shots01_intro import EPISODE_SLUG, EPISODE_TITLE, S01Intro
+except ImportError:
+    from shots01_intro import EPISODE_SLUG, EPISODE_TITLE, S01Intro
+
+
+class Chapter01(SyncedScene):
+    """Starter chapter assembling ``S01Intro``."""
+
+    audio_duration = 4.0
+
+    def construct(self):
+        shot = S01Intro()
+        stack = shot.build()
+        self.play(pop_in(stack, shift=UP * 0.18), run_time=0.8)
+        self.wait(0.8)
+
+
+__all__ = ["Chapter01", "EPISODE_SLUG", "EPISODE_TITLE", "S01Intro"]
 '''
 
 
@@ -147,6 +189,7 @@ def _write_episode_starter_files(
     chapters_dir.mkdir(parents=True, exist_ok=True)
     starter_files = {
         chapters_dir / "shots01_intro.py": _render_starter_shot_intro(slug, title),
+        chapters_dir / "anim01_intro.py": _render_starter_chapter_anim(slug),
         dest / "episode_config.py": _render_episode_config(slug, title),
         dest / "episode_facts.py": _render_episode_facts(slug, title),
     }
