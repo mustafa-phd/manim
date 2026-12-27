@@ -13,7 +13,19 @@ Checks (each issue is a dict with kind, time, detail):
 Opt out for one object (brand marks, deliberate overlays): `mob.lint_ignore = True`.
 SyncedScene calls this after every play/wait when `lint = True` (the default).
 """
+import importlib.util
+from pathlib import Path
 from types import SimpleNamespace
+
+
+def _default_bg_color():
+    brand_theme = Path(__file__).resolve().parent.parent / "brand" / "theme.py"
+    spec = importlib.util.spec_from_file_location("_layout_lint_brand_theme", brand_theme)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.C.BG
+
 
 try:
     from manim import DecimalNumber, MarkupText, MathTex, Tex, Text, config
@@ -27,7 +39,7 @@ except ImportError:  # pragma: no cover - allows pure-Python tests without Manim
     config = SimpleNamespace(
         frame_width=16.0 / 9.0 * 8.0,
         frame_height=8.0,
-        background_color="#12002B",
+        background_color=_default_bg_color(),
     )
     TEXT_TYPES = ()
 

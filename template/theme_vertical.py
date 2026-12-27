@@ -29,38 +29,7 @@ SAFE_MARGIN_BOTTOM = 0.35
 SAFE_MARGIN_LEFT = 0.044
 SAFE_MARGIN_RIGHT = 0.178
 
-FONT = "Noto Kufi Arabic"
-AR_FONT = FONT
-MIN_FONT_SIZE = 42
-
-SIZE_VERTICAL = SimpleNamespace(
-    display=64,
-    h1=54,
-    h2=48,
-    body=44,
-    caption=42,
-    minimum=MIN_FONT_SIZE,
-)
-
-SP_VERTICAL = SimpleNamespace(xs=0.125, sm=0.25, md=0.40, lg=0.75, xl=1.25)
-
-C_VERTICAL = SimpleNamespace(
-    BG="#12002B",
-    INDIGO="#4B0082",
-    SURFACE="#241047",
-    TRACK="#8B7AA8",
-    BORDER="#9E8CC0",
-    TEXT="#FFFFFF",
-    TEXT_MUTED="#CFC6E6",
-    ACCENT="#56B4E9",
-    WARN="#E69F00",
-    GOOD="#00B383",
-    BAD="#F27B29",
-    DATA=["#E69F00", "#56B4E9", "#00B383", "#F0E442", "#4AA3FF", "#F27B29", "#DB89B8"],
-)
-
-
-# ---------- WCAG 2.2 AA contrast helpers (single source of truth in brand/theme.py; sRGB 0.04045) ---
+# ---------- WCAG 2.2 AA contrast helpers & palette (single source of truth in brand/theme.py; sRGB 0.04045) ---
 def _load_canonical_theme():
     brand_theme = Path(__file__).resolve().parent / "brand" / "theme.py"
     for mod_name in ("theme", "brand.theme"):
@@ -93,6 +62,20 @@ wcag_ok = _THEME.wcag_ok
 best_text_color = _THEME.best_text_color
 ensure_contrast = _THEME.ensure_contrast
 validate_palette = _THEME.validate_palette
+validate_all_wcag_pairs = _THEME.validate_all_wcag_pairs
+
+FONT = _THEME.FONT
+AR_FONT = _THEME.AR_FONT
+MIN_FONT_SIZE = _THEME.SIZE_VERTICAL.minimum
+
+SIZE_VERTICAL = SimpleNamespace(**vars(_THEME.SIZE_VERTICAL))
+
+SP_VERTICAL = SimpleNamespace(xs=0.125, sm=0.25, md=0.40, lg=0.75, xl=1.25)
+
+# Mirror all canonical brand/theme.py colour tokens without duplicating raw hex literals
+C_VERTICAL = SimpleNamespace(
+    **{k: (list(v) if isinstance(v, list) else v) for k, v in vars(_THEME.C).items()}
+)
 
 
 def enforce_vertical_font_size(font_size: float) -> float:
