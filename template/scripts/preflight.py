@@ -29,6 +29,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from _helpers import load_brand_theme
+
 TEMPLATE_ROOT = Path(__file__).resolve().parent.parent
 BRAND_DIR = TEMPLATE_ROOT / "brand"
 CANONICAL_FONT = "Noto Kufi Arabic"
@@ -83,10 +85,8 @@ def _check_noto_kufi_font(
         "macOS/Windows: install NotoKufiArabic-Bold.ttf or set MANIM_KUFI_FONT_PATH"
     )
     if not which_fn("fc-list"):
-        if str(BRAND_DIR) not in sys.path:
-            sys.path.insert(0, str(BRAND_DIR))
         try:
-            import theme as tpl_theme
+            tpl_theme = load_brand_theme(TEMPLATE_ROOT)
 
             resolved = tpl_theme.resolve_kufi_font_path(weight="Bold", which_fn=which_fn)
             return {
@@ -140,10 +140,8 @@ def _check_noto_kufi_font(
 
 def _check_palette() -> dict[str, Any]:
     """Verify template/brand/theme.py passes exhaustive WCAG 2.2 AA validation."""
-    if str(BRAND_DIR) not in sys.path:
-        sys.path.insert(0, str(BRAND_DIR))
     try:
-        import theme as tpl_theme
+        tpl_theme = load_brand_theme(TEMPLATE_ROOT)
 
         tpl_theme.validate_palette()
         return {

@@ -1268,6 +1268,37 @@ def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROB
     return float(res.stdout.strip())
 
 
+def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
+    """Probe the primary video stream color_space via ffprobe (returns lowercased tag or '')."""
+    res = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=color_space",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            str(media_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+    )
+    return (res.stdout or "").strip().lower()
+
+
+def _bt709_conversion_filter(pix_fmt: str, input_color_space: str | None) -> str | None:
+    """Return a BT.601->BT.709 matrix conversion filter chain when source is not already BT.709."""
+    cs = (input_color_space or "").strip().lower()
+    if cs == "bt709":
+        return None
+    return (
+        f"scale=in_color_matrix=bt601:in_range=tv,"
+        f"format=gbrp,"
+        f"scale=out_color_matrix=bt709:out_range=tv,"
+        f"format={pix_fmt}"
+    )
+
+
 def _validate_safe_path(
     path: str | Path,
     label: str = "path",
@@ -2083,6 +2114,7 @@ def build_concat_chapters_cmd(
     delivery: bool = False,
     crf: int = 16,
     preset: str = "slow",
+    input_color_space: str | None = None,
 ) -> list[str]:
     """Construct a chapter-concatenation FFmpeg command that avoids double lossy H.264 encoding.
 
@@ -2105,6 +2137,13 @@ def build_concat_chapters_cmd(
     for vp in paths:
         inputs.extend(["-i", vp])
 
+    target_pix_fmt = (
+        "yuv420p"
+        if (delivery or mezzanine_codec not in ("ffv1", "prores"))
+        else "yuv422p10le"
+    )
+    bt709_vf = _bt709_conversion_filter(target_pix_fmt, input_color_space)
+
     cmd = ["ffmpeg", "-y", *inputs]
     if len(paths) > 1:
         if durations is None or len(durations) != len(paths):
@@ -2119,7 +2158,13 @@ def build_concat_chapters_cmd(
                 f"{cur_label}[{i}:v]xfade=transition=fade:duration={eff_xfade:.3f}:offset={offsets[i]:.3f}{next_label}"
             )
             cur_label = next_label
-        cmd.extend(["-filter_complex", ";".join(filters), "-map", "[vout]"])
+        out_map = "[vout]"
+        if bt709_vf is not None:
+            filters.append(f"[vout]{bt709_vf}[vout_bt709]")
+            out_map = "[vout_bt709]"
+        cmd.extend(["-filter_complex", ";".join(filters), "-map", out_map])
+    elif bt709_vf is not None:
+        cmd.extend(["-vf", bt709_vf])
 
     if delivery:
         cmd.extend([
@@ -2170,6 +2215,12 @@ def concat_chapters_mezzanine(
             )
     else:
         durations = None
+    in_color_space: str | None = None
+    if video_paths:
+        try:
+            in_color_space = probe_video_color_space(video_paths[0], timeout=probe_timeout) or None
+        except Exception:
+            in_color_space = None
     cmd = build_concat_chapters_cmd(
         video_paths,
         out_file,
@@ -2177,6 +2228,7 @@ def concat_chapters_mezzanine(
         xfade_dur=xfade_dur,
         mezzanine_codec=mezzanine_codec,
         delivery=delivery,
+        input_color_space=in_color_space,
     )
     subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     return out_file
@@ -2350,7 +2402,7 @@ def measure_loudness(
     base_ln = f"loudnorm=I={target['lufs']:.1f}:TP={target['tp']:.1f}:LRA=11:print_format=json"
     proc = subprocess.run(
         [
-            "ffmpeg", "-hide_banner", "-y",
+            "ffmpeg", "-hide_banner", "-y", "-vn",
             "-i", str(media_path),
             "-af", base_ln,
             "-f", "null", "-",

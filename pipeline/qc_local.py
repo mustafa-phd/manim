@@ -25,10 +25,25 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
+DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
+EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+
+
+def resolve_episode_dir(episode=None, repo_root=REPO_ROOT):
+    """Resolve an episode slug or directory path to its absolute episode root."""
+    root = Path(repo_root)
+    if episode is None or not str(episode).strip():
+        return root / "videos" / DEFAULT_EPISODE_SLUG
+    raw = str(episode).strip()
+    cand = Path(raw)
+    if cand.is_absolute():
+        return cand
+    if "/" in raw or "\\" in raw or (root / cand).is_dir():
+        return (root / cand).resolve()
+    return root / "videos" / raw
 
 from pipeline.audio_master import escape_ffmpeg_filter_path  # noqa: E402
 
@@ -88,9 +103,12 @@ DEFAULT_FFPROBE_TIMEOUT = 30
 DEFAULT_SOURCES_TIMEOUT = 60
 
 MAX_YT_TITLE_CHARS = 70
+MAX_YT_DESCRIPTION_CHARS = 5000
+MAX_YT_TAGS_CHARS = 500
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 REQUIRED_THUMB_BG = "#12002B"
+DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
 _CHAPTER_LINE_RE = re.compile(r"^\s*-\s*`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)$")
@@ -433,6 +451,17 @@ def parse_args(argv=None):
         help="Optional path to write structured 0-100 quality gate breakdown JSON.",
     )
     parser.add_argument(
+        "--episode",
+        default=None,
+        help=f"Episode slug under videos/ or explicit path (default: {DEFAULT_EPISODE_SLUG}).",
+    )
+    parser.add_argument(
+        "--check-png",
+        action="append",
+        default=[],
+        help="Optional rendered PNG path(s) to audit for #12002B indigo dominance (Manim-free).",
+    )
+    parser.add_argument(
         "--audit-deliver",
         "--audit-dist",
         dest="audit_deliver",
@@ -440,6 +469,91 @@ def parse_args(argv=None):
         help="Run offline live dist/ & plan/ readiness audit as a hard failing gate.",
     )
     return parser.parse_known_args(argv)
+
+
+def inspect_video_single_pass(
+    video_path,
+    *,
+    black_d=0.5,
+    freeze_d=6.0,
+    silence_d=2.0,
+    total=0.0,
+    has_audio=True,
+    sample_fps=30,
+    max_transitions_per_s=6,
+    timeout=DEFAULT_FFMPEG_TIMEOUT,
+):
+    """Run black/freeze/silence detection, frame-0 uniformity, and WCAG flash screening in ONE FFmpeg decode pass."""
+    tpl_scripts = str(REPO_ROOT / "template" / "scripts")
+    if tpl_scripts not in sys.path:
+        sys.path.append(tpl_scripts)
+    import qc as template_qc  # noqa: E402
+
+    return template_qc.run_video_inspection_single_pass(
+        video_path,
+        black_d=black_d,
+        freeze_d=freeze_d,
+        silence_d=silence_d,
+        total=total,
+        has_audio=has_audio,
+        sample_fps=sample_fps,
+        max_transitions_per_s=max_transitions_per_s,
+        timeout=timeout,
+    )
+
+
+def check_rendered_png_indigo_dominance(
+    png_path,
+    *,
+    target_rgb=DEFAULT_INDIGO_BG_RGB,
+    max_channel_delta=45,
+    min_indigo_ratio=0.35,
+):
+    """Manim-free Pillow+NumPy check verifying a rendered 16:9 PNG uses deep indigo (#12002B) background dominance."""
+    import numpy as np
+    from PIL import Image
+
+    p = Path(png_path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Rendered PNG not found: {p}")
+    with Image.open(p) as im:
+        rgb = im.convert("RGB")
+        width, height = rgb.size
+        arr = np.asarray(rgb, dtype=np.int16)
+
+    target = np.array(target_rgb, dtype=np.int16).reshape(1, 1, 3)
+    diff = np.abs(arr - target).max(axis=2)
+    indigo_ratio = float((diff <= int(max_channel_delta)).mean())
+    mean_rgb = tuple(round(float(arr[:, :, c].mean()), 2) for c in range(3))
+    ok = indigo_ratio >= float(min_indigo_ratio)
+    return {
+        "ok": ok,
+        "path": str(p),
+        "width": int(width),
+        "height": int(height),
+        "indigo_ratio": round(indigo_ratio, 4),
+        "min_indigo_ratio": float(min_indigo_ratio),
+        "mean_rgb": mean_rgb,
+    }
+
+
+def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35):
+    """Run Manim-free indigo dominance checks across one or more rendered PNG paths."""
+    results = []
+    violations = []
+    for p in png_paths:
+        rec = check_rendered_png_indigo_dominance(p, min_indigo_ratio=min_indigo_ratio)
+        results.append(rec)
+        if not rec["ok"]:
+            violations.append(
+                f"{rec['path']}: indigo dominance {rec['indigo_ratio']:.2%} < {rec['min_indigo_ratio']:.2%} "
+                f"(mean_rgb={rec['mean_rgb']})"
+            )
+    return {
+        "ok": len(violations) == 0,
+        "results": results,
+        "violations": violations,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -620,11 +734,11 @@ def _non_docstring_string_literals(py_path):
             yield getattr(node, "lineno", 0), node.value
 
 
-def _find_premature_closing_promises(root):
+def _find_premature_closing_promises(root, episode_dir=None):
     """Flag unproduced future-dated video promises (e.g. 'January 2027') in script or closing shot."""
     findings = []
-    episode_dir = root / "videos" / "iraq-digital-govt"
-    script_path = episode_dir / "script-round36.txt"
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    script_path = ep_dir / "script-round36.txt"
     if not script_path.is_file():
         script_path = root / "video" / "script-round36.txt"
     if script_path.is_file():
@@ -632,11 +746,15 @@ def _find_premature_closing_promises(root):
         for pat in _PREMATURE_PROMISE_PATTERNS:
             for match in pat.finditer(text):
                 snippet = match.group(0).strip()
+                try:
+                    rel_script = script_path.relative_to(root).as_posix()
+                except ValueError:
+                    rel_script = str(script_path)
                 findings.append(
-                    f"{script_path.relative_to(root).as_posix()}: premature future-dated closing promise {snippet!r}"
+                    f"{rel_script}: premature future-dated closing promise {snippet!r}"
                 )
 
-    shots14_path = episode_dir / "chapters" / "shots14_tests.py"
+    shots14_path = ep_dir / "chapters" / "shots14_tests.py"
     if not shots14_path.is_file():
         shots14_path = root / "chapters" / "shots14_tests.py"
     if not shots14_path.is_file():
@@ -657,10 +775,12 @@ def check_retention_pacing(
     max_static_hold=MAX_STATIC_HOLD_SECONDS,
     strict_files=STRICT_HOLD_SHOT_FILES,
     strict_limit=STRICT_STATIC_HOLD_SECONDS,
+    episode_dir=None,
 ):
     """Audit literal & computed static holds across shots*.py/anim*.py and flag premature closing promises."""
     root = Path(repo_root)
-    chapters_dir = root / "videos" / "iraq-digital-govt" / "chapters"
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    chapters_dir = ep_dir / "chapters"
     if not chapters_dir.is_dir():
         chapters_dir = root / "chapters"
     shot_files = sorted(
@@ -678,7 +798,7 @@ def check_retention_pacing(
         waits_checked += checked
         violations.extend(mod_violations)
 
-    violations.extend(_find_premature_closing_promises(root))
+    violations.extend(_find_premature_closing_promises(root, episode_dir=ep_dir))
 
     ok = len(shot_files) > 0 and not violations
     detail = (
@@ -948,6 +1068,51 @@ def _extract_primary_title_and_opening(meta_text):
     return title, opening_lines, chapters
 
 
+def _extract_tags_from_metadata(meta_text):
+    """Extract YouTube tags text from section 5 of `dist/metadata_seo.md`."""
+    m_sec5 = re.search(r"^##\s*5\..*?(?=^##\s*\d+\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    if not m_sec5:
+        return ""
+    sec5 = m_sec5.group(0)
+    m_fence = re.search(r"```[^\n]*\n(.*?)```", sec5, flags=re.DOTALL)
+    if m_fence:
+        return m_fence.group(1).strip()
+    for m_bt in re.finditer(r"`([^`]+)`", sec5):
+        cand = m_bt.group(1).strip()
+        if "," in cand or "،" in cand:
+            return cand
+    return ""
+
+
+def validate_youtube_upload_limits(*, title="", description="", tags="", chapters=()):
+    """Validate YouTube Studio hard upload limits (title<=70, description<=5000, tags<=500, concise chapters)."""
+    violations = []
+    if title and len(title) > MAX_YT_TITLE_CHARS:
+        violations.append(f"YouTube title length {len(title)} > {MAX_YT_TITLE_CHARS} chars")
+    if description and len(description) > MAX_YT_DESCRIPTION_CHARS:
+        violations.append(
+            f"YouTube description length {len(description)} > {MAX_YT_DESCRIPTION_CHARS} chars"
+        )
+    if tags and len(tags) > MAX_YT_TAGS_CHARS:
+        violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
+    if chapters:
+        if chapters[0][1] != 0:
+            violations.append(f"First YouTube chapter must start at 00:00 (got {chapters[0][0]})")
+        for idx in range(1, len(chapters)):
+            if chapters[idx][1] <= chapters[idx - 1][1]:
+                violations.append(
+                    f"YouTube chapters not strictly monotonic: {chapters[idx - 1][0]} -> {chapters[idx][0]}"
+                )
+        for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
+            clean = ch_label.strip()
+            words = len(clean.split())
+            if words > MAX_CHAPTER_TITLE_WORDS or len(clean) > MAX_CHAPTER_TITLE_CHARS:
+                violations.append(
+                    f"YouTube chapter {idx} ({ts_str}) not concise ({words} words, {len(clean)} chars): {clean!r}"
+                )
+    return violations
+
+
 def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Probe a WAV stem with ffprobe (explicit timeout=) and return stream metadata."""
     res = subprocess.run(
@@ -1103,7 +1268,7 @@ def check_captions_readability(deliver_dir):
     }
 
 
-def check_live_delivery_readiness(root_dir=REPO_ROOT):
+def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
     """Offline audit of live `dist/` and `plan/` artifacts on disk.
 
     Validates:
@@ -1232,6 +1397,11 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
         if len(opening_blob) < 40:
             meta_violations.append(
                 "dist/metadata_seo.md missing substantive search-intent opening lines in section 3"
+            )
+        tags_text = _extract_tags_from_metadata(meta_text)
+        if tags_text and len(tags_text) > MAX_YT_TAGS_CHARS:
+            meta_violations.append(
+                f"dist/metadata_seo.md tags length {len(tags_text)} > {MAX_YT_TAGS_CHARS} chars"
             )
 
         if title and variant_a_questions:
@@ -1477,8 +1647,9 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
         shorts_violations.append(f"Forbidden vertical Shorts artifact found: {short_cap.name}")
     if (deliver_dir / "shorts").exists():
         shorts_violations.append("Forbidden vertical Shorts directory found: dist/shorts/")
-    if (root / "videos" / "iraq-digital-govt" / "shorts").exists():
-        shorts_violations.append("Forbidden vertical Shorts directory found: videos/iraq-digital-govt/shorts/")
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    if (ep_dir / "shorts").exists():
+        shorts_violations.append(f"Forbidden vertical Shorts directory found: {ep_dir / 'shorts'}")
     checks["no_shorts_artifacts"] = {
         "ok": not shorts_violations,
         "violations": shorts_violations,
@@ -1634,12 +1805,21 @@ def evaluate_quality_gate(
 
 def main(argv=None):
     args, extra_pytest_args = parse_args(argv)
+    ep_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
+
+    if args.check_png:
+        png_audit = audit_rendered_pngs(args.check_png)
+        print(json.dumps(png_audit, ensure_ascii=False, indent=2))
+        if not png_audit["ok"]:
+            sys.exit(1)
+        if not args.audit_deliver:
+            return
 
     if args.audit_deliver:
         print("=" * 72)
         print("Alfarqadi Institutional Arabic Manim Pipeline — Live Delivery Readiness Audit")
         print("=" * 72)
-        audit = check_live_delivery_readiness(root_dir=REPO_ROOT)
+        audit = check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=ep_dir)
         print(format_live_delivery_report(audit))
         if args.score_json:
             out_p = Path(args.score_json)

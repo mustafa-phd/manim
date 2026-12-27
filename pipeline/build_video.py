@@ -41,12 +41,137 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EPISODE_REL = "videos/iraq-digital-govt"
-EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
+DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
+EPISODE_REL = f"videos/{DEFAULT_EPISODE_SLUG}"
+EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 SCRIPT_PATH = EPISODE_DIR / "script-round36.txt"
+
+
+def resolve_episode_dir(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Resolve an episode slug or directory path to its absolute episode root."""
+    root = Path(repo_root)
+    if episode is None or not str(episode).strip():
+        return root / "videos" / DEFAULT_EPISODE_SLUG
+    raw = str(episode).strip()
+    cand = Path(raw)
+    if cand.is_absolute():
+        return cand
+    if "/" in raw or "\\" in raw or (root / cand).is_dir():
+        return (root / cand).resolve()
+    return root / "videos" / raw
+
+
+def discover_episode_script(
+    episode_dir: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Locate the canonical script file for an episode directory."""
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(repo_root=root)
+    preferred = ep_dir / "script-round36.txt"
+    if preferred.is_file():
+        return preferred
+    for pattern in ("script*.txt", "narration*.txt"):
+        matches = sorted(ep_dir.glob(pattern))
+        if matches:
+            return matches[0]
+    legacy = root / "video" / "script-round36.txt"
+    if legacy.is_file():
+        return legacy
+    return preferred
+
+
+def discover_episode_chapters(
+    episode_dir: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> list[tuple[int, str, str, str]]:
+    """Return ordered `(chapter_num, rel_anim_path, scene_class, title)` tuples for an episode."""
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(repo_root=root)
+    default_ep = (root / "videos" / DEFAULT_EPISODE_SLUG).resolve()
+    try:
+        is_default = ep_dir.resolve() == default_ep
+    except OSError:
+        is_default = ep_dir.name == DEFAULT_EPISODE_SLUG
+    if is_default:
+        return list(CHAPTERS)
+
+    chapters_dir = ep_dir / "chapters" if (ep_dir / "chapters").is_dir() else ep_dir
+    discovered: list[tuple[int, str, str, str]] = []
+    for idx, anim_path in enumerate(sorted(chapters_dir.glob("anim*.py")), start=1):
+        if anim_path.name == "anim_base.py":
+            continue
+        try:
+            rel_path = anim_path.relative_to(root).as_posix()
+        except ValueError:
+            rel_path = str(anim_path)
+        cls_name = f"Chapter{idx:02d}"
+        try:
+            tree = ast.parse(anim_path.read_text(encoding="utf-8"), filename=str(anim_path))
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    bases = [ast.unparse(b) for b in node.bases]
+                    if any("Scene" in b or "Chapter" in b for b in bases) or node.name.startswith("Chapter"):
+                        cls_name = node.name
+                        break
+        except (OSError, SyntaxError):
+            pass
+        m = re.search(r"(\d+)", anim_path.stem)
+        ch_num = int(m.group(1)) if m else idx
+        discovered.append((ch_num, rel_path, cls_name, anim_path.stem))
+    return discovered or list(CHAPTERS)
+
+
+def resolve_watch_targets(
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
+    chapter: int | None = None,
+    explicit_shots: Sequence[str] | None = None,
+) -> list[Path]:
+    """Build the deduplicated list of existing watch targets for `--watch` hot re-render."""
+    root = Path(repo_root)
+    ep_dir = resolve_episode_dir(episode, repo_root=root)
+    ep_chapters = ep_dir / "chapters" if (ep_dir / "chapters").is_dir() else ep_dir
+
+    targets: list[Path] = [
+        root / "pipeline" / "theme.py",
+        root / "pipeline" / "arabic_text.py",
+        root / "components",
+    ]
+    if chapter is not None:
+        ep_ch_list = discover_episode_chapters(ep_dir, repo_root=root)
+        match = [c for c in ep_ch_list if c[0] == chapter]
+        if match:
+            targets.append(root / match[0][1])
+        for sname in CHAPTER_SHOT_DEPS.get(chapter, ()):
+            targets.append(root / sname)
+    elif explicit_shots:
+        by_name, _ = discover_shot_classes(repo_root=root, episode=episode)
+        for s in explicit_shots:
+            if s in by_name:
+                targets.append(root / by_name[s][0])
+    else:
+        targets.extend(sorted(ep_chapters.glob("shots*.py")))
+        if not list(ep_chapters.glob("shots*.py")):
+            targets.extend(sorted(root.glob("shots*.py")))
+
+    seen: set[Path] = set()
+    unique: list[Path] = []
+    for t in targets:
+        if t not in seen:
+            seen.add(t)
+            unique.append(t)
+    return unique
 BUILD_DIR = REPO_ROOT / "build"
 DIST_DIR = REPO_ROOT / "dist"
 DELIVER_DIR = DIST_DIR
@@ -259,6 +384,7 @@ def _default_preflight_run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
 def run_preflight(
     *,
     repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
     which_fn: Callable[[str], str | None] = shutil.which,
     import_fn: Callable[[str], Any] = _default_import,
     run_fn: Callable[[list[str]], Any] = _default_preflight_run,
@@ -372,17 +498,20 @@ def run_preflight(
             "fix": "Run `python3 pipeline/theme.py` and fix failing WCAG 2.2 AA color tokens",
         })
 
-    # 6. Canonical script (videos/iraq-digital-govt/script-round36.txt)
-    script_file = root / "videos" / "iraq-digital-govt" / "script-round36.txt"
-    if not script_file.is_file():
-        script_file = root / "video" / "script-round36.txt"
+    # 6. Canonical script for the selected episode
+    ep_dir = resolve_episode_dir(episode, repo_root=root)
+    script_file = discover_episode_script(ep_dir, repo_root=root)
     if script_file.is_file() and script_file.stat().st_size > 0:
         line_count = len([ln for ln in script_file.read_text(encoding="utf-8").splitlines() if ln.strip()])
+        try:
+            script_rel = str(script_file.relative_to(root))
+        except ValueError:
+            script_rel = str(script_file)
         checks.append({
             "name": "script:canonical",
             "required": True,
             "ok": True,
-            "detail": f"{script_file.relative_to(root)} ({line_count} non-empty paragraphs)",
+            "detail": f"{script_rel} ({line_count} non-empty paragraphs)",
             "fix": "",
         })
     else:
@@ -391,7 +520,7 @@ def run_preflight(
             "required": True,
             "ok": False,
             "detail": f"Missing or empty canonical script: {script_file}",
-            "fix": "Restore videos/iraq-digital-govt/script-round36.txt before building",
+            "fix": f"Restore {script_file} before building",
         })
 
     # 7. Asset manifest integrity (assets/media_manifest.json)
@@ -658,17 +787,21 @@ def _expected_manim_video_path(
     )
 
 
-def _chapter_owned_shot_tokens(repo_root: Path) -> dict[int, set[str]]:
+def _chapter_owned_shot_tokens(
+    repo_root: Path,
+    episode: str | Path | None = None,
+) -> dict[int, set[str]]:
     """Map each chapter number to its owned shot class names, module stems, and chapter tags."""
-    _, by_file = discover_shot_classes(repo_root=repo_root)
+    _, by_file = discover_shot_classes(repo_root=repo_root, episode=episode)
     classes_by_stem: dict[str, set[str]] = {}
     for rel_name, entries in by_file.items():
         stem = Path(rel_name).stem
         cls_names = {cls_name for cls_name, _, _ in entries}
         classes_by_stem.setdefault(stem, set()).update(cls_names)
 
+    ep_chapters = discover_episode_chapters(resolve_episode_dir(episode, repo_root=repo_root), repo_root=repo_root)
     tokens_by_chapter: dict[int, set[str]] = {}
-    for ch_num, anim_fname, cls_name, _title in CHAPTERS:
+    for ch_num, anim_fname, cls_name, _title in ep_chapters:
         tokens: set[str] = {
             cls_name,
             Path(anim_fname).stem,
@@ -686,6 +819,7 @@ def _project_media_manifest_for_chapter(
     manifest_path: Path,
     chapter_num: int,
     repo_root: Path,
+    episode: str | Path | None = None,
 ) -> bytes:
     """Return a deterministic chapter-scoped JSON projection of `assets/media_manifest.json`.
 
@@ -701,7 +835,7 @@ def _project_media_manifest_for_chapter(
     if not isinstance(data, list) or not all(isinstance(rec, dict) for rec in data):
         return raw_bytes
 
-    tokens_by_chapter = _chapter_owned_shot_tokens(repo_root)
+    tokens_by_chapter = _chapter_owned_shot_tokens(repo_root, episode=episode)
     owned = tokens_by_chapter.get(chapter_num, set())
     all_mapped: set[str] = set()
     for toks in tokens_by_chapter.values():
@@ -758,16 +892,19 @@ def compute_chapter_content_hash(
     mode: str = "preview",
     alignment_path: str | Path | None = None,
     repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
 ) -> str:
     """Compute a deterministic SHA-256 content hash for a chapter build, including
     shared rendering modules (`theme.py`, `arabic_text.py`, `common.py`, `episode_facts.py`,
     `realmedia.py`, `components/*.py`) and chapter-scoped projections of
     `assets/media_manifest.json` and `build/alignment-manifest.json`."""
-    match = [c for c in CHAPTERS if c[0] == chapter_num]
+    root = Path(repo_root)
+    ep_dir = resolve_episode_dir(episode, repo_root=root)
+    ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
+    match = [c for c in ep_chapters if c[0] == chapter_num]
     if not match:
         raise ValueError(f"Unknown chapter number: {chapter_num}")
     _, anim_fname, cls_name, _title = match[0]
-    root = Path(repo_root)
 
     h = hashlib.sha256()
     h.update(f"chapter={chapter_num}|cls={cls_name}|mode={mode}\n".encode("utf-8"))
@@ -785,8 +922,8 @@ def compute_chapter_content_hash(
     dep_files: list[Path] = [
         root / anim_fname,
         *[root / sname for sname in CHAPTER_SHOT_DEPS.get(chapter_num, ())],
-        root / "videos" / "iraq-digital-govt" / "chapters" / "anim_base.py",
-        root / "videos" / "iraq-digital-govt" / "episode_facts.py",
+        ep_dir / "chapters" / "anim_base.py",
+        ep_dir / "episode_facts.py",
         root / "pipeline" / "theme.py",
         root / "pipeline" / "arabic_text.py",
         root / "pipeline" / "common.py",
@@ -813,7 +950,7 @@ def compute_chapter_content_hash(
         h.update(f"file={rel_label}\n".encode("utf-8"))
         if dep.is_file():
             if dep == media_manifest_dep:
-                h.update(_project_media_manifest_for_chapter(dep, chapter_num, root))
+                h.update(_project_media_manifest_for_chapter(dep, chapter_num, root, episode=episode))
             elif dep == default_align_dep or (explicit_align_dep is not None and dep == explicit_align_dep):
                 h.update(_project_alignment_manifest_for_chapter(dep, chapter_num))
             else:
@@ -824,14 +961,20 @@ def compute_chapter_content_hash(
 
 
 def load_build_state(state_path: str | Path = DEFAULT_STATE_PATH) -> dict[str, Any]:
+    """Load persisted chapter build state, safely recovering from corrupt or malformed JSON."""
     p = Path(state_path)
     if not p.is_file():
         return {"chapters": {}}
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
         if isinstance(data, dict) and isinstance(data.get("chapters"), dict):
-            return data
-    except (json.JSONDecodeError, OSError):
+            cleaned = {
+                str(k): v
+                for k, v in data["chapters"].items()
+                if isinstance(v, dict) and isinstance(v.get("status"), str)
+            }
+            return {**data, "chapters": cleaned}
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
         pass
     return {"chapters": {}}
 
@@ -904,8 +1047,6 @@ def render_chapter(
         if default_manifest.is_file():
             env[ALIGNMENT_ENV_VAR] = str(default_manifest.resolve())
 
-    res_str, fps_val = _manim_quality_spec(mode)
-    q_folder = _manim_quality_folder(res_str, fps_val)
     cmd = [
         sys.executable, "-m", "manim", "render",
         *_manim_quality_args(mode),
@@ -1244,8 +1385,24 @@ def build_master_sfx_timeline(
 # Modified-Shot Discovery & Visual Verification (--modified-only)
 # ---------------------------------------------------------------------------
 
-def discover_shot_classes(repo_root=REPO_ROOT):
+_SHOT_AST_CACHE_LOCK = threading.Lock()
+_SHOT_AST_CACHE: dict[
+    tuple[str, tuple[tuple[str, int, int], ...]],
+    tuple[dict[str, tuple[str, int, int]], dict[str, list[tuple[str, int, int]]]],
+] = {}
+
+
+def clear_shot_ast_cache() -> None:
+    """Clear the stat-keyed AST shot discovery cache (useful in tests)."""
+    with _SHOT_AST_CACHE_LOCK:
+        _SHOT_AST_CACHE.clear()
+
+
+def discover_shot_classes(repo_root=REPO_ROOT, episode: str | Path | None = None):
     """Parse all shots*.py files via AST and index Scene subclasses by name and file.
+
+    Results are cached per `(resolved_root, episode_dir, file_stat_signature)` so repeated
+    calls across 14 chapters parse each shots*.py file once instead of 14 times.
 
     Returns:
         (by_name, by_file) where:
@@ -1253,18 +1410,44 @@ def discover_shot_classes(repo_root=REPO_ROOT):
           by_file: dict[str, list[tuple[str, int, int]]] -> {fname: [(cls_name, start_line, end_line), ...]}
     """
     root = Path(repo_root)
-    by_name = {}
-    by_file = {}
-    ep_chapters = root / "videos" / "iraq-digital-govt" / "chapters"
-    shot_candidates = (
+    ep_dir = resolve_episode_dir(episode, repo_root=root)
+    ep_chapters = ep_dir / "chapters"
+    raw_candidates = (
         sorted(list(ep_chapters.glob("shots*.py")) if ep_chapters.is_dir() else [])
         + sorted(list((root / "chapters").glob("shots*.py")) if (root / "chapters").is_dir() else [])
         + sorted(root.glob("shots*.py"))
     )
+    seen_paths: set[Path] = set()
+    shot_candidates: list[Path] = []
+    for cand in raw_candidates:
+        if cand not in seen_paths:
+            seen_paths.add(cand)
+            shot_candidates.append(cand)
+
+    stat_sig_list: list[tuple[str, int, int]] = []
     for p in shot_candidates:
-        rel_name = p.relative_to(root).as_posix()
+        try:
+            st = p.stat()
+            stat_sig_list.append((str(p), st.st_mtime_ns, st.st_size))
+        except OSError:
+            stat_sig_list.append((str(p), -1, -1))
+    cache_key = (f"{root.resolve()}|{ep_dir.resolve()}", tuple(stat_sig_list))
+
+    with _SHOT_AST_CACHE_LOCK:
+        cached = _SHOT_AST_CACHE.get(cache_key)
+    if cached is not None:
+        cached_by_name, cached_by_file = cached
+        return dict(cached_by_name), {k: list(v) for k, v in cached_by_file.items()}
+
+    by_name: dict[str, tuple[str, int, int]] = {}
+    by_file: dict[str, list[tuple[str, int, int]]] = {}
+    for p in shot_candidates:
+        try:
+            rel_name = p.relative_to(root).as_posix()
+        except ValueError:
+            rel_name = str(p)
         tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
-        classes = []
+        classes: list[tuple[str, int, int]] = []
         for node in tree.body:
             if not isinstance(node, ast.ClassDef):
                 continue
@@ -1276,6 +1459,9 @@ def discover_shot_classes(repo_root=REPO_ROOT):
             classes.append((node.name, start_line, end_line))
             by_name[node.name] = (rel_name, start_line, end_line)
         by_file[rel_name] = classes
+
+    with _SHOT_AST_CACHE_LOCK:
+        _SHOT_AST_CACHE[cache_key] = (dict(by_name), {k: list(v) for k, v in by_file.items()})
     return by_name, by_file
 
 
@@ -2117,6 +2303,7 @@ def run_delivery_packaging(
 
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description="Build & assemble the 14-chapter Manim video pipeline.")
+    parser.add_argument("--episode", default=None, help=f"Episode slug under videos/ or explicit path (default: {DEFAULT_EPISODE_SLUG}).")
     parser.add_argument("--preflight", action="store_true", help="Run environment, font, WCAG, script & asset preflight.")
     parser.add_argument("--preflight-json", action="store_true", help="Emit preflight report as JSON.")
     parser.add_argument("--skip-preflight", action="store_true", help="Skip automatic preflight before full builds.")
@@ -2166,10 +2353,13 @@ def main(argv: list[str] | None = None):
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=getattr(logging, args.log_level, logging.INFO), format="[%(levelname)s] %(message)s")
+    episode_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
 
     if args.dry_run:
         plan = {
             "dry_run": True,
+            "episode": args.episode or DEFAULT_EPISODE_SLUG,
+            "episode_dir": str(episode_dir),
             "log_level": args.log_level,
             "mode": "master" if args.master else ("draft" if args.draft else ("preview" if (args.preview or args.watch) else None)),
             "watch": bool(args.watch),
@@ -2186,7 +2376,7 @@ def main(argv: list[str] | None = None):
         return
 
     if args.preflight or args.preflight_json:
-        report = run_preflight()
+        report = run_preflight(episode=args.episode)
         if args.preflight_json:
             print(json.dumps(report, ensure_ascii=False, indent=2))
         else:
@@ -2195,7 +2385,8 @@ def main(argv: list[str] | None = None):
             sys.exit(1)
 
     if args.captions:
-        srt, vtt, n_cues, problems = generate_captions()
+        ep_script = discover_episode_script(episode_dir, repo_root=REPO_ROOT)
+        srt, vtt, n_cues, problems = generate_captions(script_path=ep_script)
         print(f"[build_video] captions: {n_cues} cues -> {srt.name}, {vtt.name} (violations={len(problems)})")
         if problems:
             for idx, msg in problems[:10]:
@@ -2309,20 +2500,12 @@ def main(argv: list[str] | None = None):
                     f"[build_video] initial watch render failed ({type(exc).__name__}: {exc}); "
                     f"entering watch loop..."
                 )
-            watch_targets: list[Path] = [REPO_ROOT / "theme.py", REPO_ROOT / "arabic_text.py", REPO_ROOT / "components"]
-            if args.chapter:
-                match = [c for c in CHAPTERS if c[0] == args.chapter]
-                if match:
-                    watch_targets.append(REPO_ROOT / match[0][1])
-                for sname in CHAPTER_SHOT_DEPS.get(args.chapter, ()):
-                    watch_targets.append(REPO_ROOT / sname)
-            elif explicit_shots:
-                by_name, _ = discover_shot_classes()
-                for s in explicit_shots:
-                    if s in by_name:
-                        watch_targets.append(REPO_ROOT / by_name[s][0])
-            else:
-                watch_targets.extend(sorted(REPO_ROOT.glob("shots*.py")))
+            watch_targets = resolve_watch_targets(
+                repo_root=REPO_ROOT,
+                episode=args.episode,
+                chapter=args.chapter,
+                explicit_shots=explicit_shots,
+            )
             print(f"[build_video] watch mode active ({len(watch_targets)} targets, interval={args.watch_interval}s)")
             watch_and_rerender(
                 watch_targets,

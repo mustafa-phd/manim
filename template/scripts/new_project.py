@@ -34,6 +34,7 @@ _CANONICAL_DIRS = (
     "references",
 )
 _EMPTY_WORK_DIRS = (
+    "chapters",
     "audio",
     "dist",
     "qc",
@@ -137,6 +138,23 @@ def _apply_customizations(dest: Path, title: str | None, name: str | None) -> No
                     script_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def resolve_episode_dest(
+    dest_dir: str | Path,
+    *,
+    in_videos: bool = False,
+    repo_root: str | Path | None = None,
+) -> Path:
+    """Resolve an episode destination directory, optionally placing bare slugs under ``videos/<video-name>/``."""
+    raw = str(dest_dir).strip()
+    if not raw:
+        raise ValueError("Destination directory must not be empty.")
+    if in_videos:
+        slug = _validate_slug(raw)
+        root = Path(repo_root).resolve() if repo_root is not None else TEMPLATE_ROOT.parent.resolve()
+        return root / "videos" / slug
+    return Path(raw)
+
+
 def scaffold_project(
     dest_dir: str | Path,
     *,
@@ -144,14 +162,18 @@ def scaffold_project(
     name: str | None = None,
     base_dir: str | Path | None = None,
     force: bool = False,
+    in_videos: bool = False,
     template_root: Path | None = None,
     repo_root: Path | None = None,
 ) -> Path:
     """Create a ready-to-render episode workspace from the studio template."""
     tpl = (template_root or TEMPLATE_ROOT).resolve()
     root_dir = (repo_root or tpl.parent).resolve()
-    dest = _validate_dest(dest_dir, base_dir=base_dir, template_root=tpl)
-    validated_name = _validate_slug(name) if name is not None else None
+    target_dir = resolve_episode_dest(dest_dir, in_videos=in_videos, repo_root=root_dir)
+    dest = _validate_dest(target_dir, base_dir=base_dir, template_root=tpl)
+    validated_name = _validate_slug(name) if name is not None else (
+        _validate_slug(str(dest_dir)) if in_videos else None
+    )
     if title and "غوغل" in title:
         raise ValueError("Episode title must use 'كوكل' (never 'غوغل').")
 
@@ -200,6 +222,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional base directory containment boundary; rejects any destination escaping it.",
     )
+    parser.add_argument(
+        "--in-videos",
+        action="store_true",
+        help="Interpret dest_dir as a video slug and scaffold under videos/<slug>/.",
+    )
     parser.add_argument("--force", action="store_true", help="Allow scaffolding into a non-empty directory.")
     args = parser.parse_args(argv)
 
@@ -210,6 +237,7 @@ def main(argv: list[str] | None = None) -> int:
             name=args.name,
             base_dir=args.base_dir,
             force=args.force,
+            in_videos=args.in_videos,
         )
     except (ValueError, FileExistsError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

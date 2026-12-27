@@ -41,6 +41,7 @@ import tempfile
 from fractions import Fraction
 from pathlib import Path
 
+from _helpers import safe_ffmpeg_io_path as _safe_ffmpeg_io_path
 from mp4_atoms import inspect_mp4
 
 STANDARDS = {"youtube": (-14.0, -1.0, 1.0), "ebu": (-23.0, -1.0, 0.5), "atsc": (-24.0, -2.0, 2.0)}
@@ -48,18 +49,6 @@ MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
 DEFAULT_FFMPEG_TIMEOUT = 600
 DEFAULT_FFPROBE_TIMEOUT = 30
-
-
-def _safe_ffmpeg_io_path(path, label="path"):
-    """Reject ASCII control characters and guard leading-hyphen relative paths against CLI flag parsing."""
-    raw = str(path)
-    if not raw:
-        raise ValueError(f"{label} must not be empty")
-    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
-        raise ValueError(f"Unsafe {label} {raw!r}: ASCII control characters are forbidden")
-    if raw.startswith("-") and raw != "-":
-        return f"./{raw}"
-    return raw
 
 
 def _reject_traversal(path, label="path"):
@@ -123,10 +112,10 @@ def duration(path, timeout=DEFAULT_FFPROBE_TIMEOUT):
 
 
 def measure(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Integrated loudness (LUFS) and true peak (dBTP) of an audio or video file."""
+    """Integrated loudness (LUFS) and true peak (dBTP) of an audio or video file (audio-only with -vn)."""
     err = run(
         ["ffmpeg", "-hide_banner", "-nostats", "-i", _safe_ffmpeg_io_path(path, label="measure path"),
-         "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-"],
+         "-vn", "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-"],
         timeout=timeout,
     ).stderr
     tail = err[err.rfind("Summary:"):]
@@ -154,15 +143,17 @@ def build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=None):
         _reject_traversal(voice, label="voice")
 
     cmd, graph, labels = ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(voice, label="voice")], [], []
+    voice_pad = f"aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur={dur},atrim=0:{dur}"
     if music:
         music_gain = validate_gain_db(music_db, label="music_db")
         if base_dir is not None:
             music = str(validate_contained_path(music, base_dir, label="music"))
         else:
             _reject_traversal(music, label="music")
-        graph.append("[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit=2[v][vkey]")
+        # Pad voiceover to full video duration before asplit so sidechaincompress never truncates outro music
+        graph.append(f"[0:a]{voice_pad},asplit=2[v][vkey]")
     else:
-        graph.append("[0:a]aresample=48000,aformat=channel_layouts=stereo[v]")
+        graph.append(f"[0:a]{voice_pad}[v]")
     labels.append("[v]")
     k = 1
     for idx, s in enumerate(sounds):
