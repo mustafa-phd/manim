@@ -40,11 +40,13 @@ from manim import (
     VMobject,
 )
 
-from arabic_text import AR_FONT, ar as canonical_ar, resolve_kufi_font_path
+from arabic_text import AR_FONT, ar as canonical_ar, load_kufi_pil_font, resolve_kufi_font_path
 from components.badges import pct_num as canonical_pct_num
 from components.three_d import (
     bar_chart_3d as canonical_bar_chart_3d,
+    building_tower_3d as canonical_building_tower_3d,
     institutional_plaque_3d as canonical_institutional_plaque_3d,
+    orbital_network_3d as canonical_orbital_network_3d,
     radial_gauge_3d as canonical_radial_gauge_3d,
 )
 from shorts.captions import (
@@ -139,6 +141,16 @@ def _resolve_installed_noto_kufi(
 def ensure_noto_kufi_available() -> Path:
     """Verify once per process that `Noto Kufi Arabic` is installed (zero silent Pango fallback)."""
     return _resolve_installed_noto_kufi()
+
+
+def load_short_kufi_pil_font(size: int, weight: str = "Bold"):
+    """Load a PIL ImageFont strictly from `Noto Kufi Arabic` via `arabic_text.load_kufi_pil_font()`.
+
+    Enforces vertical Shorts minimum size >= 42pt with zero silent fallback.
+    """
+    validated = int(round(validate_arabic_font_size(size)))
+    ensure_noto_kufi_available()
+    return load_kufi_pil_font(validated, weight=weight)
 
 
 # ---------------------------------------------------------------------------
@@ -687,6 +699,7 @@ def vertical_3d_metric_gauge(
     tilt_deg: tuple[float, float] = (14.0, -16.0),
     outer_radius: float = 0.96,
     inner_radius: float = 0.64,
+    allow_latin: bool = False,
 ) -> VGroup:
     """True-3D radial gauge card wrapping `components.three_d.radial_gauge_3d` + multicolor icon."""
     inner_w = width - 0.64
@@ -703,6 +716,7 @@ def vertical_3d_metric_gauge(
         size=SHORTS_TYPE.body,
         color=CREAM,
         bg_color=bg_color,
+        allow_latin=allow_latin,
         max_width=inner_w - 1.05,
     )
     header_row = VGroup(icon_badge, lbl_mob).arrange(RIGHT, buff=0.22)
@@ -738,6 +752,7 @@ def vertical_3d_metric_gauge(
             size=SHORTS_TYPE.caption,
             color=TEXT_MUTED,
             bg_color=bg_color,
+            allow_latin=allow_latin,
             max_width=inner_w,
         )
         items.append(cap_mob)
@@ -874,6 +889,209 @@ def vertical_3d_plaque(
     return plaque
 
 
+def vertical_3d_orbital_network(
+    title: str,
+    center_label: str,
+    node_labels: Sequence[str],
+    caption: str = "",
+    center_icon: str | None = "cloud",
+    node_icons: Sequence[str | None] | None = None,
+    accent_color: str = GOLD,
+    secondary_color: str = BLUE,
+    node_colors: Sequence[str] | None = None,
+    icon_name: str = "globe",
+    icon_pack: str = "fa_pro/duotone",
+    bg_color: str = SURFACE,
+    width: float = CONTENT_WIDTH,
+    orbit_radius: float = 1.52,
+    ring_tilt_deg: float = 68.0,
+    allow_latin: bool = False,
+) -> VGroup:
+    """True-3D orbital network card wrapping `components.three_d.orbital_network_3d`."""
+    inner_w = width - 0.50
+    icon_badge = load_multicolor_icon(
+        icon_name,
+        pack=icon_pack,
+        primary_color=accent_color,
+        secondary_color=secondary_color,
+        height=0.36,
+        badge_bg=SURFACE_ELEVATED,
+    )
+    title_mob = short_ar(
+        title,
+        size=SHORTS_TYPE.caption,
+        color=CREAM,
+        bg_color=bg_color,
+        allow_latin=allow_latin,
+        max_width=inner_w - 0.72,
+    )
+    header_row = VGroup(icon_badge, title_mob).arrange(RIGHT, buff=0.14)
+
+    net_3d = canonical_orbital_network_3d(
+        center_label=center_label,
+        node_labels=list(node_labels),
+        orbit_radius=orbit_radius,
+        center_radius=0.30,
+        node_radius=0.16,
+        center_color=INDIGO,
+        node_colors=list(node_colors) if node_colors else [GOLD, BLUE, GREEN],
+        center_icon=center_icon,
+        node_icons=list(node_icons) if node_icons else None,
+        ring_tilt_deg=ring_tilt_deg,
+        label_size=44,
+    )
+    # Keep 3D spheres/torus brightly lit inside ThreeDCamera without dark back-face normals
+    net_3d.hub.set_shade_in_3d(False)
+    net_3d.orbit_ring.set_shade_in_3d(False)
+    for node in net_3d.nodes:
+        node.set_shade_in_3d(False)
+    _tag_3d_text_metrics(net_3d, fallback_size=44)
+    if net_3d.width > inner_w:
+        _fit_width_updating_font(net_3d, inner_w)
+    net_3d.is_three_d = True
+    net_3d.three_d_source = "components.three_d.orbital_network_3d"
+
+    items: list[Mobject] = [header_row, net_3d]
+    cap_mob = None
+    if caption:
+        cap_mob = short_ar(
+            caption,
+            size=SHORTS_TYPE.caption,
+            color=TEXT_MUTED,
+            bg_color=bg_color,
+            allow_latin=allow_latin,
+            max_width=inner_w,
+        )
+        items.append(cap_mob)
+
+    buff = 0.28
+    pad_y = 0.30
+    content = VGroup(*items).arrange(DOWN, buff=buff)
+    if content.height + 2.0 * pad_y > 5.55:
+        buff = 0.10
+        pad_y = 0.14
+        content = VGroup(*items).arrange(DOWN, buff=buff)
+    card = _card_shell(
+        content,
+        width=width,
+        pad_y=pad_y,
+        bg_color=bg_color,
+        border_color=secondary_color,
+        accent_bar_color=accent_color,
+    )
+    card.shell.shift([0.0, 0.0, -0.60])
+    net_3d.shift([0.0, 0.0, 0.35])
+    net_3d.set_z_index(10)
+    card.is_three_d = True
+    card.three_d_source = "components.three_d.orbital_network_3d"
+    card.network_3d = net_3d
+    card.title_mob = title_mob
+    card.icon_mob = icon_badge
+    card.caption_mob = cap_mob
+    return card
+
+
+def vertical_3d_tower_stack(
+    title: str,
+    tower_label: str,
+    floors: int = 4,
+    caption: str = "",
+    accent_color: str = GOLD,
+    secondary_color: str = BLUE,
+    icon_name: str = "landmark",
+    tower_icon: str | None = "building-columns",
+    icon_pack: str = "fa_pro/duotone",
+    bg_color: str = SURFACE,
+    width: float = CONTENT_WIDTH,
+    tilt_deg: tuple[float, float] = (10.0, -14.0),
+    allow_latin: bool = False,
+) -> VGroup:
+    """True-3D architectural institutional tower card wrapping `components.three_d.building_tower_3d`."""
+    inner_w = width - 0.50
+    icon_badge = load_multicolor_icon(
+        icon_name,
+        pack=icon_pack,
+        primary_color=accent_color,
+        secondary_color=secondary_color,
+        height=0.36,
+        badge_bg=SURFACE_ELEVATED,
+    )
+    title_mob = short_ar(
+        title,
+        size=SHORTS_TYPE.caption,
+        color=CREAM,
+        bg_color=bg_color,
+        allow_latin=allow_latin,
+        max_width=inner_w - 0.72,
+    )
+    header_row = VGroup(icon_badge, title_mob).arrange(RIGHT, buff=0.14)
+
+    floor_h = min(0.20, 0.80 / max(1, int(floors)))
+    tower_3d = canonical_building_tower_3d(
+        label=tower_label,
+        floors=floors,
+        width=1.28,
+        depth=0.86,
+        floor_height=floor_h,
+        accent=accent_color,
+        body_color=SURFACE_ELEVATED,
+        icon_name=tower_icon,
+        label_size=44,
+        tilt_deg=tilt_deg,
+    )
+    # Keep 3D architectural tiers and gold cornice bands vivid inside ThreeDCamera
+    tower_3d.podium.set_shade_in_3d(False)
+    tower_3d.crown.set_shade_in_3d(False)
+    for tier in tower_3d.tiers:
+        for part in tier.get_family():
+            if hasattr(part, "set_shade_in_3d"):
+                part.set_shade_in_3d(False)
+    _tag_3d_text_metrics(tower_3d, fallback_size=44)
+    if tower_3d.width > inner_w:
+        _fit_width_updating_font(tower_3d, inner_w)
+    tower_3d.is_three_d = True
+    tower_3d.three_d_source = "components.three_d.building_tower_3d"
+
+    items: list[Mobject] = [header_row, tower_3d]
+    cap_mob = None
+    if caption:
+        cap_mob = short_ar(
+            caption,
+            size=SHORTS_TYPE.caption,
+            color=TEXT_MUTED,
+            bg_color=bg_color,
+            allow_latin=allow_latin,
+            max_width=inner_w,
+        )
+        items.append(cap_mob)
+
+    buff = 0.24
+    pad_y = 0.30
+    content = VGroup(*items).arrange(DOWN, buff=buff)
+    if content.height + 2.0 * pad_y > 5.55:
+        buff = 0.10
+        pad_y = 0.14
+        content = VGroup(*items).arrange(DOWN, buff=buff)
+    card = _card_shell(
+        content,
+        width=width,
+        pad_y=pad_y,
+        bg_color=bg_color,
+        border_color=accent_color,
+        accent_bar_color=accent_color,
+    )
+    card.shell.shift([0.0, 0.0, -0.60])
+    tower_3d.shift([0.0, 0.0, 0.35])
+    tower_3d.set_z_index(10)
+    card.is_three_d = True
+    card.three_d_source = "components.three_d.building_tower_3d"
+    card.tower_3d = tower_3d
+    card.title_mob = title_mob
+    card.icon_mob = icon_badge
+    card.caption_mob = cap_mob
+    return card
+
+
 # ---------------------------------------------------------------------------
 # Parameterized Vertical Shorts Cards (Relational Layout Only)
 # ---------------------------------------------------------------------------
@@ -926,6 +1144,7 @@ def vertical_hook_card(
     icon_pack: str = "fa_pro/duotone",
     bg_color: str = SURFACE,
     width: float = CONTENT_WIDTH,
+    allow_latin: bool = False,
 ) -> VGroup:
     """First-second attention hook touching the viewer's pocket/transaction with gold hero focal point."""
     inner_w = width - 0.64
@@ -942,6 +1161,7 @@ def vertical_hook_card(
         size=SHORTS_TYPE.subtitle,
         color=accent_color,
         bg_color=bg_color,
+        allow_latin=allow_latin,
         max_width=inner_w,
     )
     sub_mob = short_ar(
@@ -949,6 +1169,7 @@ def vertical_hook_card(
         size=SHORTS_TYPE.body,
         color=CREAM,
         bg_color=bg_color,
+        allow_latin=allow_latin,
         max_width=inner_w,
     )
     rule = Line(
@@ -1216,6 +1437,90 @@ def vertical_bridge_cta_card(
     card.headline_mob = head_mob
     card.subline_mob = sub_mob
     card.icon_mob = icon_badge
+    return card
+
+
+def vertical_loop_bridge_card(
+    bridge_phrase: str,
+    hook_echo: str,
+    long_form_cta: str = "التفاصيل الكاملة بالرابط",
+    accent_color: str = GOLD,
+    secondary_color: str = BLUE,
+    icon_name: str = "arrows-rotate",
+    icon_pack: str = "fa_pro/duotone",
+    bg_color: str = SURFACE,
+    width: float = CONTENT_WIDTH,
+) -> VGroup:
+    """Seamless end-to-start loop-bridge card morphing the closing beat back into Frame 1.
+
+    Designed for >= 85-100%+ loopable APV: uses an open-loop Arabic bridge phrase leading
+    syntactically into the Frame-1 hook question with zero premature end-signals.
+    """
+    inner_w = width - 0.38
+    icon_badge = load_multicolor_icon(
+        icon_name,
+        pack=icon_pack,
+        primary_color=accent_color,
+        secondary_color=secondary_color,
+        height=0.34,
+        badge_bg=SURFACE_ELEVATED,
+    )
+    cta_txt = short_ar(
+        long_form_cta,
+        size=SHORTS_TYPE.caption,
+        color=SURFACE,
+        bg_color=accent_color,
+        max_width=inner_w - 0.68,
+    )
+    cta_pill = RoundedRectangle(
+        width=min(inner_w - 0.56, cta_txt.width + 0.24),
+        height=cta_txt.height + 0.12,
+        corner_radius=0.18,
+        fill_color=accent_color,
+        fill_opacity=1.0,
+        stroke_width=0,
+    )
+    cta_txt.move_to(cta_pill.get_center())
+    cta_badge = VGroup(cta_pill, cta_txt)
+
+    top_row = VGroup(icon_badge, cta_badge).arrange(RIGHT, buff=0.12)
+    bridge_mob = short_ar(
+        bridge_phrase,
+        size=SHORTS_TYPE.body,
+        color=CREAM,
+        bg_color=bg_color,
+        allow_latin=True,
+        max_width=inner_w,
+    )
+    rule = Line(
+        LEFT * (inner_w * 0.26),
+        RIGHT * (inner_w * 0.26),
+        color=accent_color,
+        stroke_width=2.4,
+    )
+    echo_mob = short_ar(
+        hook_echo,
+        size=SHORTS_TYPE.body,
+        color=accent_color,
+        bg_color=bg_color,
+        allow_latin=True,
+        max_width=inner_w,
+    )
+
+    content = VGroup(top_row, bridge_mob, rule, echo_mob).arrange(DOWN, buff=0.06)
+    card = _card_shell(
+        content,
+        width=width,
+        pad_y=0.12,
+        bg_color=bg_color,
+        border_color=accent_color,
+        accent_bar_color=accent_color,
+    )
+    card.bridge_mob = bridge_mob
+    card.echo_mob = echo_mob
+    card.cta_badge = cta_badge
+    card.icon_mob = icon_badge
+    card.is_loop_bridge = True
     return card
 
 
