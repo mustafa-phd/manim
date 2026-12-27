@@ -1,0 +1,178 @@
+"""Unit tests for the Iraq Digital Government episode reorg, high-res framed people portraits,
+official Iraqi Ministry of Communications emblem in cover/thumbnails, and headless shorts import."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
+PEOPLE_DIR = REPO_ROOT / "assets" / "people"
+EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
+
+
+def test_episode_directory_layout_and_clean_root():
+    """All episode-specific files live under videos/iraq-digital-govt/ with zero stray root PNGs."""
+    assert EPISODE_DIR.is_dir()
+    for sub in ("chapters", "shorts", "images"):
+        assert (EPISODE_DIR / sub).is_dir(), f"Missing episode subdirectory: {sub}"
+    for fname in (
+        "episode_facts.py",
+        "script-round36.txt",
+        "STANDARDS.md",
+        "verification-round36.md",
+        "cover.png",
+    ):
+        assert (EPISODE_DIR / fname).is_file(), f"Missing episode file: {fname}"
+
+    # Old root episode directories must not exist
+    for old_dir in ("chapters", "shorts", "video"):
+        assert not (REPO_ROOT / old_dir).exists(), f"Legacy root dir still exists: {old_dir}"
+
+    # Zero stray portrait PNGs at repo root
+    root_pngs = list(REPO_ROOT.glob("*.png"))
+    assert root_pngs == [], f"Stray PNG files at repo root: {root_pngs}"
+
+    # Zero IMAGE-SOURCES.md anywhere
+    assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists()
+
+
+def test_people_portraits_present_and_high_resolution():
+    """Owner-supplied people portraits live in assets/people/ and resolve cleanly via registry."""
+    from components.realmedia import PORTRAIT_REGISTRY, resolve_portrait_path
+
+    expected_files = [
+        PEOPLE_DIR / "علي الزيدي.png",
+        PEOPLE_DIR / "محمد صاحب الدراجي.png",
+    ]
+    for path in expected_files:
+        assert path.is_file(), f"Missing portrait file: {path}"
+        with Image.open(path) as im:
+            assert im.width >= 500 and im.height >= 500, f"Portrait too small: {path} {im.size}"
+
+    assert resolve_portrait_path("zaidi") == PEOPLE_DIR / "علي الزيدي.png"
+    assert resolve_portrait_path("darraji") == PEOPLE_DIR / "محمد صاحب الدراجي.png"
+    assert set(PORTRAIT_REGISTRY.keys()) >= {"zaidi", "darraji"}
+
+
+def test_portrait_mandatory_clean_border_enforcement(tmp_path):
+    """Every person portrait must have a clean visible border/frame (border_width <= 0 rejected)."""
+    from components.realmedia import render_framed_portrait_plate
+    from components.tokens import C
+
+    with pytest.raises(ValueError, match="border_width"):
+        render_framed_portrait_plate("darraji", border=C.GOLD, border_width=0)
+
+    with pytest.raises(ValueError, match="border_width"):
+        render_framed_portrait_plate("zaidi", border=C.GOLD, border_width=-4)
+
+    plate_path = render_framed_portrait_plate(
+        "darraji", width=4.0, height=5.0, border=C.GOLD, border_width=10
+    )
+    assert plate_path.is_file()
+    with Image.open(plate_path) as im:
+        assert im.mode == "RGBA"
+        assert im.width >= 400 and im.height >= 500
+
+
+def test_multi_person_portraits_enforce_identical_dimensions():
+    """Whenever >1 person portrait appears in the same shot, all portraits share identical width & height."""
+    from components.realmedia import (
+        enforce_uniform_portrait_dimensions,
+        framed_portrait_pair,
+    )
+    from components.tokens import C
+
+    pair = framed_portrait_pair(
+        ["darraji", "zaidi"],
+        width=3.2,
+        height=3.8,
+        border=C.GOLD,
+    )
+    assert len(pair) == 2
+    p0, p1 = pair[0], pair[1]
+    assert abs(p0.width - p1.width) < 1e-3, f"Width mismatch: {p0.width} vs {p1.width}"
+    assert abs(p0.height - p1.height) < 1e-3, f"Height mismatch: {p0.height} vs {p1.height}"
+
+    # Verify enforce_uniform_portrait_dimensions normalizes mismatched sizes
+    p1.scale(1.35)
+    assert abs(p0.width - p1.width) > 0.1
+    enforce_uniform_portrait_dimensions([p0, p1], width=3.0, height=3.6)
+    assert abs(p0.width - p1.width) < 1e-3
+    assert abs(p0.height - p1.height) < 1e-3
+
+
+def test_official_ministry_emblem_and_cover_thumbnail():
+    """Official Iraqi Ministry of Communications emblem is bundled and composited into 4K cover."""
+    from pipeline import thumbnail_gen
+
+    assert EMBLEM_SVG.is_file(), "Official ministry emblem SVG missing"
+    svg_text = EMBLEM_SVG.read_text(encoding="utf-8", errors="ignore")
+    assert "<svg" in svg_text.lower()
+
+    assert thumbnail_gen.OFFICIAL_MINISTRY_EMBLEM_SVG == EMBLEM_SVG
+
+    cover = EPISODE_DIR / "cover.png"
+    assert cover.is_file(), "videos/iraq-digital-govt/cover.png missing"
+    with Image.open(cover) as im:
+        assert im.size == (3840, 2160), f"Cover must be 4K (3840x2160), got {im.size}"
+
+    # Deleted legacy SVG must never be referenced
+    src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")
+    assert "خلفية فيديو يوتيوب" not in src
+
+
+def test_shorts_theme_and_qc_audit_work_without_manim():
+    """shorts/theme.py and qc_local.py --audit-deliver must succeed in a headless environment without manim."""
+    code = r"""
+import sys, importlib.abc
+
+class BlockManim(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path, target=None):
+        if fullname == "manim" or fullname.startswith("manim."):
+            raise ModuleNotFoundError("manim blocked for headless test")
+        return None
+
+sys.meta_path.insert(0, BlockManim())
+sys.path.insert(0, ".")
+sys.path.insert(0, "videos/iraq-digital-govt")
+
+import shorts.theme as st
+assert st.FRAME_WIDTH == 9.0
+assert st.FRAME_HEIGHT == 16.0
+
+import qc_local
+rc = qc_local.main(["--audit-deliver"])
+assert rc in (0, None), f"qc_local --audit-deliver returned {rc}"
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, f"Headless audit failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+
+def test_visual_defect_fixes_and_episode_images():
+    """Verified shot PNGs live in videos/iraq-digital-govt/images/ and U-Haul URL is removed."""
+    images_dir = EPISODE_DIR / "images"
+    for png in (
+        "03_S03Pocket.png",
+        "05_S05Gtmi.png",
+        "S43CvMinistries.png",
+        "S73PmGuarantee.png",
+    ):
+        p = images_dir / png
+        assert p.is_file(), f"Missing verified shot PNG: {p}"
+        with Image.open(p) as im:
+            assert im.width >= 1280 and im.height >= 720
+
+    ms_src = (REPO_ROOT / "pipeline" / "media_selector.py").read_text(encoding="utf-8")
+    assert "U-Haul" not in ms_src and "u-haul" not in ms_src.lower()

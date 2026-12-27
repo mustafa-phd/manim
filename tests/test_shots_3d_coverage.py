@@ -22,20 +22,20 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 EXPECTED_SHOT_MODULES = [
-    "chapters/shots01_opening.py",
-    "chapters/shots02_promises.py",
-    "chapters/shots03_cloud.py",
-    "chapters/shots04_money.py",
-    "chapters/shots05_budget.py",
-    "chapters/shots06_origin.py",
-    "chapters/shots07_boycott.py",
-    "chapters/shots08_structure.py",
-    "chapters/shots09_science.py",
-    "chapters/shots10_obstacles.py",
-    "chapters/shots11_data.py",
-    "chapters/shots12_supporters.py",
-    "chapters/shots13_gtmi.py",
-    "chapters/shots14_tests.py",
+    "videos/iraq-digital-govt/chapters/shots01_opening.py",
+    "videos/iraq-digital-govt/chapters/shots02_promises.py",
+    "videos/iraq-digital-govt/chapters/shots03_cloud.py",
+    "videos/iraq-digital-govt/chapters/shots04_money.py",
+    "videos/iraq-digital-govt/chapters/shots05_budget.py",
+    "videos/iraq-digital-govt/chapters/shots06_origin.py",
+    "videos/iraq-digital-govt/chapters/shots07_boycott.py",
+    "videos/iraq-digital-govt/chapters/shots08_structure.py",
+    "videos/iraq-digital-govt/chapters/shots09_science.py",
+    "videos/iraq-digital-govt/chapters/shots10_obstacles.py",
+    "videos/iraq-digital-govt/chapters/shots11_data.py",
+    "videos/iraq-digital-govt/chapters/shots12_supporters.py",
+    "videos/iraq-digital-govt/chapters/shots13_gtmi.py",
+    "videos/iraq-digital-govt/chapters/shots14_tests.py",
 ]
 
 THREE_D_BUILDERS = frozenset({

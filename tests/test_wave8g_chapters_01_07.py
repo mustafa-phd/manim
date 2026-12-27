@@ -32,13 +32,13 @@ from pipeline import theme
 from components.sync import SMPTE_SAFE_BOUNDS, SyncedChapterScene
 
 CH01_07_SHOT_FILES = (
-    "chapters/shots01_opening.py",
-    "chapters/shots02_promises.py",
-    "chapters/shots03_cloud.py",
-    "chapters/shots04_money.py",
-    "chapters/shots05_budget.py",
-    "chapters/shots06_origin.py",
-    "chapters/shots07_boycott.py",
+    "videos/iraq-digital-govt/chapters/shots01_opening.py",
+    "videos/iraq-digital-govt/chapters/shots02_promises.py",
+    "videos/iraq-digital-govt/chapters/shots03_cloud.py",
+    "videos/iraq-digital-govt/chapters/shots04_money.py",
+    "videos/iraq-digital-govt/chapters/shots05_budget.py",
+    "videos/iraq-digital-govt/chapters/shots06_origin.py",
+    "videos/iraq-digital-govt/chapters/shots07_boycott.py",
 )
 
 CH01_07_ANIM_SPECS = (
@@ -53,8 +53,8 @@ CH01_07_ANIM_SPECS = (
 
 # Intentional module-level re-exports verified by tests/test_video_pipeline.py
 INTENTIONAL_EXPORTS = {
-    "chapters/shots02_promises.py": {"W", "H", "qmark"},
-    "chapters/shots05_budget.py": {"W", "H", "pct_mark", "qmark"},
+    "videos/iraq-digital-govt/chapters/shots02_promises.py": {"W", "H", "qmark"},
+    "videos/iraq-digital-govt/chapters/shots05_budget.py": {"W", "H", "pct_mark", "qmark"},
 }
 
 THREE_D_PRIMITIVES = (Prism, Surface, Sphere, Cylinder, Torus)
@@ -77,7 +77,7 @@ def _walk_mobjects(root):
 # ---------------------------------------------------------------------------
 
 def test_s52_number_950_vs_590_upgraded_to_3d_bars_and_bundled_svg_icons():
-    tree = _parse("chapters/shots07_boycott.py")
+    tree = _parse("videos/iraq-digital-govt/chapters/shots07_boycott.py")
     s52_cls = next(
         n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S52Number950vs590"
     )
@@ -104,7 +104,7 @@ def test_s52_number_950_vs_590_upgraded_to_3d_bars_and_bundled_svg_icons():
 
 
 def test_s26_market_reality_uses_realistic_3d_hardware_smartphone_and_relational_layout():
-    tree = _parse("chapters/shots04_money.py")
+    tree = _parse("videos/iraq-digital-govt/chapters/shots04_money.py")
     s26_cls = next(
         n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S26MarketReality"
     )
@@ -148,7 +148,7 @@ def test_s37_timeline_fits_true_80_percent_smpte_safe_bounds():
 # ---------------------------------------------------------------------------
 
 def test_shots01_opening_eliminates_always_redraw_and_uses_lightweight_2d_gauge_updater():
-    tree = _parse("chapters/shots01_opening.py")
+    tree = _parse("videos/iraq-digital-govt/chapters/shots01_opening.py")
     redraw_calls = [
         n.lineno
         for n in ast.walk(tree)
@@ -173,7 +173,7 @@ def test_shots01_opening_eliminates_always_redraw_and_uses_lightweight_2d_gauge_
 # ---------------------------------------------------------------------------
 
 def test_s23_app_tax_law_wcag_danger_contrast():
-    tree = _parse("chapters/shots04_money.py")
+    tree = _parse("videos/iraq-digital-govt/chapters/shots04_money.py")
     s23_cls = next(
         n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S23AppTaxLaw"
     )
@@ -223,7 +223,7 @@ def test_zero_banned_fadeout_across_chapters_01_07(filename):
 
 @pytest.mark.parametrize("mod_name,cls_name,ch_id", CH01_07_ANIM_SPECS)
 def test_anim01_07_wire_camera_focus_push_and_sfx_cues(mod_name, cls_name, ch_id):
-    tree = _parse(f"chapters/{mod_name}.py")
+    tree = _parse(f"videos/iraq-digital-govt/chapters/{mod_name}.py")
     cam_calls = [
         n.lineno
         for n in ast.walk(tree)

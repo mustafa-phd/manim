@@ -392,33 +392,37 @@ class S72Protests(Scene):
 
 
 class S73PmGuarantee(Scene):
-    """PM directive guarantee vs «مو بقانون» stamp."""
+    """PM directive guarantee with framed Ali Al-Zaidi portrait vs «مو بقانون» stamp."""
     def construct(self):
+        from components.realmedia import framed_portrait
         p = plate("s73_pm_allowances_guarantee.jpg", darken=0.9, tint=0.16)
+        portrait = framed_portrait("zaidi", 2.55, 2.95, border=GOLD, focus=(0.5, 0.22))
         identity = VGroup(
-            big("رئيس الوزراء", size=44, color=GOLD),
-            big("علي الزيدي", size=72, color=CREAM),
-        ).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
-        keep = big("بقاء المخصصات", size=58, color=CREAM)
-        right_col = VGroup(identity, keep).arrange(DOWN, buff=0.48, aligned_edge=RIGHT)
+            big("رئيس الوزراء", size=38, color=GOLD),
+            big("علي الزيدي", size=50, color=CREAM),
+        ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+        keep = big("بقاء المخصصات", size=42, color=CREAM)
+        right_col = Group(portrait, identity, keep).arrange(DOWN, buff=0.16)
 
         stamp = VGroup(
-            Circle(radius=1.42, stroke_color=CORAL, stroke_width=10,
+            Circle(radius=1.30, stroke_color=CORAL, stroke_width=10,
                    fill_color=C.CRIMSON_DARK, fill_opacity=0.42),
-            Circle(radius=1.20, stroke_color=CORAL, stroke_width=4, fill_opacity=0),
-            big("ضمانة", size=56, color=CORAL),
+            Circle(radius=1.10, stroke_color=CORAL, stroke_width=4, fill_opacity=0),
+            big("ضمانة", size=52, color=CORAL),
         ).rotate(-0.1)
-        missing = big("مو بقانون", size=58, color=CORAL)
+        missing = big("مو بقانون", size=52, color=CORAL)
         cross = VGroup(
-            link([-0.25, 0.25, 0], [0.25, -0.25, 0], CORAL, 1, 11),
-            link([0.25, 0.25, 0], [-0.25, -0.25, 0], CORAL, 1, 11),
+            link([-0.24, 0.24, 0], [0.24, -0.24, 0], CORAL, 1, 11),
+            link([0.24, 0.24, 0], [-0.24, -0.24, 0], CORAL, 1, 11),
         )
         missing_row = rtl_row(missing, cross, buff=0.34)
-        left_col = Group(stamp, missing_row).arrange(DOWN, buff=0.48)
+        left_col = Group(stamp, missing_row).arrange(DOWN, buff=0.44)
 
         layout = Group(left_col, right_col).arrange(RIGHT, buff=1.10)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
+        fit(layout, HEADLINE_MAX_WIDTH + 0.4)
+        if layout.height > 5.15:
+            layout.scale_to_fit_height(5.15)
+        layout.to_edge(DOWN, buff=0.40)
         clamp_safe(layout)
 
         def go(scene):
@@ -428,7 +432,7 @@ class S73PmGuarantee(Scene):
             scene.play(cross.animate.scale(1 / 1.25), run_time=0.35)
 
         cine(self, p, headline("ضمانة بتوجيه", size=68),
-             [identity, keep, stamp, missing, cross], motion=go)
+             [portrait, identity, keep, stamp, missing, cross], motion=go)
 
 
 class S74CourtCase(Scene):

@@ -1,10 +1,10 @@
 # Alfarqadi Aliraqi — Institutional Arabic Manim Video Production Pipeline
 
-Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22**, **FFmpeg**, and **Noto Kufi Arabic**, engineered to meet `video/STANDARDS.md` (WCAG 2.2 AA contrast across main and vertical Shorts palettes, SMPTE title-safe bounds, Arabic glyph/hamza/initial-baa root fixes, BiDi-immune percentages, direct image-to-image crossfades, and Iraqi voiceover sync & `-14 LUFS` mastering).
+Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22**, **FFmpeg**, and **Noto Kufi Arabic**, engineered to meet `videos/iraq-digital-govt/STANDARDS.md` (WCAG 2.2 AA contrast across main and vertical Shorts palettes, SMPTE title-safe bounds, Arabic glyph/hamza/initial-baa root fixes, BiDi-immune percentages, direct image-to-image crossfades, and Iraqi voiceover sync & `-14 LUFS` mastering).
 
 ## Repository Architecture
 
-Strict acyclic dependency graph (DAG): `components/tokens.py → components/* → pipeline/* → chapters/* & shorts/* → build_video.py / qc_local.py`.
+Strict acyclic dependency graph (DAG): `components/tokens.py → components/* → pipeline/* → videos/<episode>/{chapters,shorts}/* → build_video.py / qc_local.py`.
 
 ```text
 manim/
@@ -14,22 +14,32 @@ manim/
 ├── pyproject.toml              # Package metadata, pytest & ruff configuration
 ├── image-source-domains.txt    # Strict HTTPS open-license media allowlist
 ├── README.md
-├── chapters/                   # 14 chapter drivers & shot libraries (anim_base, anim01..14, shots01..14)
-├── pipeline/                   # Core production modules (theme, arabic_text, common, realmedia,
-│                               #   audio_master, media_selector, thumbnail_gen, episode_facts)
+├── videos/
+│   └── iraq-digital-govt/      # Self-contained episode directory
+│       ├── chapters/           # 14 chapter drivers & shot libraries (anim_base, anim01..14, shots01..14)
+│       ├── shorts/             # Native 9:16 vertical Shorts package (5 catalog scenes + captions)
+│       ├── images/             # Rendered & visually verified shot PNGs
+│       ├── episode_facts.py    # Canonical episode facts registry
+│       ├── script-round36.txt  # Canonical narration script
+│       ├── verification-round36.md
+│       ├── STANDARDS.md        # Binding studio production standards
+│       └── cover.png           # 4K 16:9 YouTube cover with official Iraqi Ministry emblem
+├── pipeline/                   # Shared production modules (theme, arabic_text, common, realmedia,
+│                               #   audio_master, media_selector, thumbnail_gen)
 ├── components/                 # Reusable Manim/PIL primitives (tokens, arabic, plates, badges,
 │                               #   cards, charts, three_d, layout, icons, cues, sync, realmedia)
-├── shorts/                     # Native 9:16 vertical Shorts package (5 catalog scenes + captions)
 ├── scripts/                    # Publishing & localization automation (localization_and_publish.py)
 ├── template/                   # Self-contained multi-episode studio template + isolated tests
 ├── tests/                      # Full root regression & QC test suite
-├── assets/                     # Media manifest & local real/graded plates (real/ gitignored)
+├── assets/
+│   ├── people/                 # High-resolution people portraits (framed + uniform multi-person sizing)
+│   ├── emblems/                # Official institutional emblems (e.g., Iraqi Ministry of Communications)
+│   └── media_manifest.json     # Curated 4K media manifest (assets/real/ gitignored)
 ├── brand/                      # Approved channel logo assets (logo_nobg.svg)
 ├── deliver/                    # Publishing deliverables (SEO, AR/EN captions, thumbnails manifest)
 ├── icons/                      # Bundled duotone SVG icon packs
 ├── plan/                       # Authoritative domain sources registry & upcoming topics
-├── preview_shots/              # Local shot preview stills
-└── video/                      # Canonical script (script-round36.txt), verification & STANDARDS.md
+└── preview_shots/              # Local shot preview stills
 ```
 
 | Path | Role |

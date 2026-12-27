@@ -30,13 +30,13 @@ from manim import config
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 SHOTS_08_14 = (
-    "chapters/shots08_structure.py",
-    "chapters/shots09_science.py",
-    "chapters/shots10_obstacles.py",
-    "chapters/shots11_data.py",
-    "chapters/shots12_supporters.py",
-    "chapters/shots13_gtmi.py",
-    "chapters/shots14_tests.py",
+    "videos/iraq-digital-govt/chapters/shots08_structure.py",
+    "videos/iraq-digital-govt/chapters/shots09_science.py",
+    "videos/iraq-digital-govt/chapters/shots10_obstacles.py",
+    "videos/iraq-digital-govt/chapters/shots11_data.py",
+    "videos/iraq-digital-govt/chapters/shots12_supporters.py",
+    "videos/iraq-digital-govt/chapters/shots13_gtmi.py",
+    "videos/iraq-digital-govt/chapters/shots14_tests.py",
 )
 
 RELATIONAL_PAT = re.compile(

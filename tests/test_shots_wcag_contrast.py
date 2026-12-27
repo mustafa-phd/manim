@@ -31,9 +31,9 @@ sys.path.insert(0, _repo_root_str)
 from pipeline.theme import C, WCAG_AA_LARGE, WCAG_AA_NORMAL, contrast_ratio, ensure_contrast
 
 TARGET_SHOT_FILES = (
-    REPO_ROOT / "chapters" / "shots10_obstacles.py",
-    REPO_ROOT / "chapters" / "shots11_data.py",
-    REPO_ROOT / "chapters" / "shots12_supporters.py",
+    REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots10_obstacles.py",
+    REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots11_data.py",
+    REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots12_supporters.py",
 )
 
 HEX_LITERAL_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
@@ -217,7 +217,7 @@ def test_institutional_standards_preserved_in_target_shots(shot_path):
 
 def test_shots11_calendar_no_longer_uses_low_contrast_sand_on_cream():
     """S92NoDate calendar grid and day numerals must not use low-contrast C.SAND on C.CREAM."""
-    source = (REPO_ROOT / "chapters" / "shots11_data.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots11_data.py").read_text(encoding="utf-8")
     assert "C.SAND" not in source, "Low-contrast C.SAND (1.54:1 on C.CREAM) must not remain in shots11_data.py"
 
 

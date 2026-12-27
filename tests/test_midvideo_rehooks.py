@@ -31,8 +31,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
-SHOT_MODULES = ("chapters/shots03_cloud.py", "chapters/shots04_money.py")
+SCRIPT_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
+SHOT_MODULES = ("videos/iraq-digital-govt/chapters/shots03_cloud.py", "videos/iraq-digital-govt/chapters/shots04_money.py")
 ANIM_MODULES = ("anim03_cloud", "anim04_money")
 
 # Natural Iraqi narration rate established by arc audit (4,423 words / 1,721.4s = 2.5694 w/s)

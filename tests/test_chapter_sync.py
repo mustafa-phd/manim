@@ -32,7 +32,7 @@ from components.sync import (
     load_cue_times,
 )
 
-SCRIPT_TEXT = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8")
+SCRIPT_TEXT = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8")
 
 CHAPTER_SPECS = [
     ("anim01_opening", "Chapter01", "ch01"),
@@ -102,7 +102,7 @@ def test_single_canonical_load_cue_times_no_duplicates():
     assert common.load_cue_times is load_cue_times
 
     # AST check: zero duplicate `def load_cue_times` outside components/sync.py
-    checked_files = list((REPO_ROOT / "chapters").glob("anim*.py")) + list((REPO_ROOT / "components").glob("*.py"))
+    checked_files = list((REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters").glob("anim*.py")) + list((REPO_ROOT / "components").glob("*.py"))
     defs = []
     for pf in checked_files:
         tree = ast.parse(pf.read_text(encoding="utf-8"), filename=str(pf))

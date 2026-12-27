@@ -83,7 +83,7 @@ def test_episode_facts_is_frozen_and_canonical():
 
 def test_zero_stale_figures_across_shorts_thumbnails_captions_and_metadata():
     targets = [
-        REPO_ROOT / "shorts" / "scene.py",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         SHORT_SRT,
         SHORT_VTT,

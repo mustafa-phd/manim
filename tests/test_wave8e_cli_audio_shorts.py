@@ -676,7 +676,7 @@ class TestWave8EShortsQualityAndStandards:
         assert getattr(tower, "three_d_source", "") == "components.three_d.building_tower_3d"
 
     def test_shorts_scene_no_static_holds_over_4s_and_sfx_teardown_export(self, tmp_path: Path) -> None:
-        source = (REPO_ROOT / "shorts" / "scene.py").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "wait":
@@ -746,7 +746,7 @@ class TestWave8ECodeHygiene:
                 overlap = imported & deprecated_typing_abcs
                 assert not overlap, f"{rel_path} still imports deprecated typing ABCs: {overlap}"
 
-    @pytest.mark.parametrize("rel_path", ["build_video.py", "pipeline/audio_master.py", "shorts/cards.py"])
+    @pytest.mark.parametrize("rel_path", ["build_video.py", "pipeline/audio_master.py", "videos/iraq-digital-govt/shorts/cards.py"])
     def test_all_subprocess_calls_have_explicit_timeout(self, rel_path: str) -> None:
         tree = ast.parse((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
         checked = 0

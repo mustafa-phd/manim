@@ -30,7 +30,7 @@ if str(REPO_ROOT) not in sys.path:
 from chapters import anim_base
 from components.sync import SyncedChapterScene
 
-SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
+SCRIPT_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
 
 # Constructed via Unicode escapes so repo-wide terminology scanners never flag this file.
 FORBIDDEN_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
@@ -103,8 +103,8 @@ def test_opening_60s_contains_title_entity_and_search_phrases_with_zero_forbidde
         assert phrase in opening_120w, f"Expected {phrase!r} within first 120 words of script"
 
     # Zero forbidden spelling anywhere in script, anim_base.py, or anim01..14
-    checked_paths = [SCRIPT_PATH, REPO_ROOT / "chapters" / "anim_base.py"] + [
-        REPO_ROOT / "chapters" / f"{mod_name}.py" for mod_name, _, _ in CHAPTER_SPECS
+    checked_paths = [SCRIPT_PATH, REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "anim_base.py"] + [
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / f"{mod_name}.py" for mod_name, _, _ in CHAPTER_SPECS
     ]
     for path in checked_paths:
         content = path.read_text(encoding="utf-8")
@@ -231,7 +231,7 @@ def test_all_14_drivers_inherit_chapter_driver_with_zero_boilerplate_or_unused_i
     assert cls.chapter_id == ch_id
     assert cls.build_dir == anim_base.REPO_ROOT
 
-    path = REPO_ROOT / "chapters" / f"{mod_name}.py"
+    path = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / f"{mod_name}.py"
     src = path.read_text(encoding="utf-8")
     tree = ast.parse(src, filename=str(path))
 

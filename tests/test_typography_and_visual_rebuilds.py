@@ -22,7 +22,7 @@ sys.path.insert(0, _repo_root_str)
 
 def test_zero_shift_glyph_subpath_in_shots_02_to_14():
     shot_files = sorted(
-        p for p in (REPO_ROOT / "chapters").glob("shots*.py") if p.name != "shots01_opening.py"
+        p for p in (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters").glob("shots*.py") if p.name != "shots01_opening.py"
     )
     assert len(shot_files) >= 13, "Expected shots02..shots14 modules in repository root"
     offenders = []

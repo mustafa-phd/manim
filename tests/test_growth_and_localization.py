@@ -49,10 +49,10 @@ _BANNED_DISCLAIMER_SAMPLE = "رسم" + " " + "توضيحي" + " - " + "بس" + "
 _FORBIDDEN_LEGACY_MANIFEST = "IMAGE-" + "SOURCES.md"
 
 _TYPING_CLEANUP_FILES = (
-    "shorts/captions.py",
-    "shorts/cards.py",
-    "shorts/scene.py",
-    "shorts/theme.py",
+    "videos/iraq-digital-govt/shorts/captions.py",
+    "videos/iraq-digital-govt/shorts/cards.py",
+    "videos/iraq-digital-govt/shorts/scene.py",
+    "videos/iraq-digital-govt/shorts/theme.py",
     "pipeline/thumbnail_gen.py",
     "scripts/localization_and_publish.py",
 )

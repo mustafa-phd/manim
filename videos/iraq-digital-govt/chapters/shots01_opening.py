@@ -512,8 +512,8 @@ GAUGES = {
         accent=C.GOLD_LIGHT,
         deep=C.BAD,
         light=C.CREAM,
-        center=(0.55, -0.48),
-        radius=2.08,
+        center=(0.55, -0.78),
+        radius=1.94,
         name="العراق",
         name_size=34,
         num_size=118,
@@ -594,7 +594,7 @@ class S05Gtmi(Scene):
             ),
             9.2,
         )
-        context.to_edge(UP, buff=1.18).shift(RIGHT * 0.55)
+        context.to_edge(UP, buff=1.34).shift(RIGHT * 0.55)
         return plate, head, gauges, context
 
     def construct(self):

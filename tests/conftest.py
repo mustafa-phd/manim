@@ -5,9 +5,11 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = str(Path(__file__).resolve().parent.parent)
-if REPO_ROOT in sys.path:
-    sys.path.remove(REPO_ROOT)
-sys.path.insert(0, REPO_ROOT)
+EPISODE_DIR = str(Path(__file__).resolve().parent.parent / "videos" / "iraq-digital-govt")
+for _p in (EPISODE_DIR, REPO_ROOT):
+    if _p in sys.path:
+        sys.path.remove(_p)
+    sys.path.insert(0, _p)
 
 _DEFAULT_FRAME_WIDTH = 16.0 * 8.0 / 9.0
 _DEFAULT_FRAME_HEIGHT = 8.0

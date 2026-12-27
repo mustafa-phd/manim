@@ -376,8 +376,8 @@ def test_reusable_cards_3d_primitives_and_strict_kufi_pil_font():
 def test_pep585_604_typing_and_zero_banned_disclaimers_in_wave5c_files():
     legacy_typing_names = {"List", "Dict", "Tuple", "Set", "Optional", "Union", "Callable"}
     targets = (
-        REPO_ROOT / "shorts" / "scene.py",
-        REPO_ROOT / "shorts" / "cards.py",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "cards.py",
         REPO_ROOT / "tests" / "test_shorts_loop_and_catalog.py",
     )
     for path in targets:

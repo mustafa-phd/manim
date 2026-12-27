@@ -11,6 +11,8 @@ Provides:
 - Full-color PNG top-left logo & 25s 3-5-10-20s `ThreeDScene` (`VerticalShortScene` +
   `IraqTrillionShortScene`).
 """
+import importlib
+
 from shorts.captions import (
     BRIGHT_FRAME_HEX,
     DEFAULT_CAPTION_STYLE,
@@ -32,39 +34,6 @@ from shorts.captions import (
     validate_rtl_bidi_text,
     validate_webvtt,
     verify_caption_bright_frame_contrast,
-)
-from shorts.cards import (
-    AR_FONT,
-    ICONS_ROOT,
-    ShortPopIn,
-    ShortWriteRTL,
-    discover_icon_path,
-    ensure_noto_kufi_available,
-    load_multicolor_icon,
-    measure_effective_font_size,
-    short_ar,
-    short_num,
-    short_pct,
-    short_pop_in,
-    short_rtl_bar,
-    short_write_rtl,
-    validate_strict_noto_kufi_font,
-    vertical_3d_bar_chart,
-    vertical_3d_metric_gauge,
-    vertical_3d_plaque,
-    vertical_bridge_cta_card,
-    vertical_caption_bar,
-    vertical_comparison_card,
-    vertical_hook_card,
-    vertical_metric_card,
-)
-from shorts.scene import (
-    DEFAULT_RETENTION_BEATS,
-    LOGO_PNG_PATH,
-    LOGO_SVG_PATH,
-    IraqTrillionShortScene,
-    RetentionBeat,
-    VerticalShortScene,
 )
 from shorts.theme import (
     BLUE,
@@ -121,6 +90,59 @@ from shorts.theme import (
     validate_shorts_palette,
     wcag_ok,
 )
+
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    name: ("shorts.cards", name)
+    for name in (
+        "AR_FONT",
+        "ICONS_ROOT",
+        "ShortPopIn",
+        "ShortWriteRTL",
+        "discover_icon_path",
+        "ensure_noto_kufi_available",
+        "load_multicolor_icon",
+        "measure_effective_font_size",
+        "short_ar",
+        "short_num",
+        "short_pct",
+        "short_pop_in",
+        "short_rtl_bar",
+        "short_write_rtl",
+        "validate_strict_noto_kufi_font",
+        "vertical_3d_bar_chart",
+        "vertical_3d_metric_gauge",
+        "vertical_3d_plaque",
+        "vertical_bridge_cta_card",
+        "vertical_caption_bar",
+        "vertical_comparison_card",
+        "vertical_hook_card",
+        "vertical_metric_card",
+    )
+}
+_LAZY_EXPORTS.update(
+    {
+        name: ("shorts.scene", name)
+        for name in (
+            "DEFAULT_RETENTION_BEATS",
+            "LOGO_PNG_PATH",
+            "LOGO_SVG_PATH",
+            "IraqTrillionShortScene",
+            "RetentionBeat",
+            "VerticalShortScene",
+        )
+    }
+)
+
+
+def __getattr__(name: str):
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod_name, attr_name = target
+    mod = importlib.import_module(mod_name)
+    val = getattr(mod, attr_name)
+    globals()[name] = val
+    return val
 
 __all__ = [
     "AR_FONT",

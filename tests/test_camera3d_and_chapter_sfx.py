@@ -62,7 +62,7 @@ BANNED_DISCLAIMER_SHORT = "\u0631\u0633\u0645 \u062a\u0648\u0636\u064a\u062d\u06
 
 
 def _chapter_path(mod_name: str) -> Path:
-    return REPO_ROOT / "chapters" / f"{mod_name}.py"
+    return REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / f"{mod_name}.py"
 
 
 def _extract_method_calls(tree: ast.AST, attr_name: str) -> list[ast.Call]:

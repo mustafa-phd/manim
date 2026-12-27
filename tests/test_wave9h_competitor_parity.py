@@ -676,7 +676,7 @@ def test_rxfark_c8f0ef26_av_lock_tension_ducking_closing_bridge_and_template_qc(
     assert "--timeline" in cmd and str(tl_p) in cmd
 
     # 3. High-retention next-video curiosity bridge CTA in video/script-round36.txt
-    script_text = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8")
+    script_text = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8")
     tail = script_text.strip().splitlines()[-1]
     assert "اكتبوا بالتعليقات" not in tail
     assert "گولولنا بالتعليقات" not in tail

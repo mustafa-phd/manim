@@ -131,10 +131,10 @@ package:
 		$(if $(QC_JSON),--qc-json $(QC_JSON),)
 
 short:
-	$(PYTHON) -m manim render -r $(SHORT_RES) --fps $(SHORT_FPS) shorts/scene.py $(SHORT_SCENE)
+	$(PYTHON) -m manim render -r $(SHORT_RES) --fps $(SHORT_FPS) videos/iraq-digital-govt/shorts/scene.py $(SHORT_SCENE)
 
 short-4k:
-	$(PYTHON) -m manim render -r 2160,3840 --fps 60 shorts/scene.py $(SHORT_SCENE)
+	$(PYTHON) -m manim render -r 2160,3840 --fps 60 videos/iraq-digital-govt/shorts/scene.py $(SHORT_SCENE)
 
 short-all:
 	$(PYTHON) build_video.py --short-all $(if $(SHORT_4K),--short-4k,) $(if $(BURN_CAPTIONS),--burn-captions,)
@@ -156,4 +156,4 @@ qc:
 	$(PYTHON) qc_local.py $(if $(SHOTS),--shots $(SHOTS),)
 
 clean:
-	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ chapters/__pycache__/ shorts/__pycache__/
+	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ videos/iraq-digital-govt/chapters/__pycache__/ videos/iraq-digital-govt/shorts/__pycache__/

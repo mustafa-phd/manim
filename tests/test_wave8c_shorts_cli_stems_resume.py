@@ -84,7 +84,7 @@ def test_shorts_cards_reuses_root_arabic_text_without_duplication():
     assert ShortPopIn is arabic_text.PopIn
     assert short_pop_in is arabic_text.pop_in
 
-    tree = ast.parse((REPO_ROOT / "shorts" / "cards.py").read_text(encoding="utf-8"))
+    tree = ast.parse((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "cards.py").read_text(encoding="utf-8"))
     defined_classes = {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
     defined_funcs = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
     assert "ShortWriteRTL" not in defined_classes

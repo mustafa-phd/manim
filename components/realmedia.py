@@ -43,9 +43,177 @@ from components.plates import (
 from components.tokens import C, ensure_contrast, hex_to_rgb
 
 REAL = Path(__file__).resolve().parent.parent / "assets" / "real"
+PEOPLE_DIR = Path(__file__).resolve().parent.parent / "assets" / "people"
 GRADED = REAL / "graded"
 _DEFAULT_REAL = REAL
 _DEFAULT_GRADED = GRADED
+
+PORTRAIT_REGISTRY: dict[str, str] = {
+    "darraji": "محمد صاحب الدراجي.png",
+    "darraji.png": "محمد صاحب الدراجي.png",
+    "mohammed_al_darraji": "محمد صاحب الدراجي.png",
+    "محمد الدراجي": "محمد صاحب الدراجي.png",
+    "محمد صاحب الدراجي": "محمد صاحب الدراجي.png",
+    "محمد صاحب الدراجي.png": "محمد صاحب الدراجي.png",
+    "zaidi": "علي الزيدي.png",
+    "zaidi.png": "علي الزيدي.png",
+    "ali_al_zaidi": "علي الزيدي.png",
+    "علي الزيدي": "علي الزيدي.png",
+    "علي الزيدي.png": "علي الزيدي.png",
+}
+
+
+def resolve_portrait_path(name_or_key: str) -> Path:
+    """Resolve a person portrait PNG strictly contained under `assets/people/`."""
+    raw = str(name_or_key or "").strip()
+    if not raw:
+        raise ValueError("Portrait name or key must be non-empty.")
+    filename = PORTRAIT_REGISTRY.get(raw) or PORTRAIT_REGISTRY.get(raw.lower()) or raw
+    p = _resolve_contained(PEOPLE_DIR, filename)
+    if not p.is_file():
+        raise FileNotFoundError(f"High-resolution portrait not found in assets/people/: {p}")
+    return p
+
+
+def render_framed_portrait_plate(
+    name_or_key: str,
+    width: float = 4.4,
+    height: float = 5.4,
+    *,
+    border: str = C.GOLD,
+    border_width: int = 10,
+    radius: int = 44,
+    focus: tuple[float, float] = (0.5, 0.25),
+) -> Path:
+    """Render a high-resolution person portrait with a mandatory clean border and unified soft shadow."""
+    if border_width <= 0:
+        raise ValueError("Portrait border_width must be > 0 (every person portrait requires a clean border).")
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Portrait dimensions must be positive (got {width}x{height}).")
+    src_path = resolve_portrait_path(name_or_key)
+    px_w = 1200
+    px_h = max(240, round(px_w * float(height) / float(width)))
+    key = _cache_key(
+        "portrait_framed_v1",
+        (src_path.name, round(float(width), 3), round(float(height), 3), border, int(border_width), int(radius), focus),
+        source_path=src_path,
+    ) + ".png"
+    out = _graded_path(key)
+    if not out.exists():
+        src = Image.open(src_path).convert("RGB")
+        img = ImageOps.fit(src, (px_w, px_h), Image.LANCZOS, centering=focus)
+        img = ImageEnhance.Color(img).enhance(1.04)
+        img = ImageEnhance.Contrast(img).enhance(1.04)
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=115, threshold=2))
+
+        pad = 72
+        canvas = Image.new("RGBA", (px_w + pad * 2, px_h + pad * 2), (0, 0, 0, 0))
+        mask = _rounded_mask(px_w, px_h, radius)
+        shadow = _shadow_layer(px_w, px_h, radius, blur=26, alpha=190)
+        canvas.alpha_composite(shadow, (pad + 14, pad + 24))
+
+        photo = img.convert("RGBA")
+        photo.putalpha(mask)
+        canvas.alpha_composite(photo, (pad, pad))
+
+        border_rgb = hex_to_rgb(border) if isinstance(border, str) else tuple(border)
+        draw = ImageDraw.Draw(canvas, "RGBA")
+        # Outer clean institutional frame + subtle inner dark keyline for crisp separation
+        draw.rounded_rectangle(
+            [pad + border_width, pad + border_width, pad + px_w - 1 - border_width, pad + px_h - 1 - border_width],
+            radius=max(8, radius - border_width),
+            outline=(18, 0, 43, 180),
+            width=3,
+        )
+        draw.rounded_rectangle(
+            [pad, pad, pad + px_w - 1, pad + px_h - 1],
+            radius=radius,
+            outline=border_rgb + (255,),
+            width=int(border_width),
+        )
+        _atomic_save(canvas, out)
+    return out
+
+
+def framed_portrait(
+    name_or_key: str,
+    width: float = 4.4,
+    height: float = 5.4,
+    *,
+    border: str = C.GOLD,
+    border_width: int = 10,
+    radius: int = 44,
+    focus: tuple[float, float] = (0.5, 0.25),
+):
+    """Build a framed high-resolution person portrait ImageMobject from `assets/people/`."""
+    out = render_framed_portrait_plate(
+        name_or_key,
+        width=width,
+        height=height,
+        border=border,
+        border_width=border_width,
+        radius=radius,
+        focus=focus,
+    )
+    m = _manim()
+    mob = m.ImageMobject(str(out))
+    mob.scale_to_fit_width(float(width))
+    # Guarantee exact requested target height & width proportions
+    if abs(mob.height - float(height)) > 1e-3 and mob.height > 0:
+        mob.stretch_to_fit_height(float(height))
+    mob.portrait_width = float(width)
+    mob.portrait_height = float(height)
+    mob.portrait_border = border
+    mob.portrait_border_width = int(border_width)
+    mob.portrait_source = str(resolve_portrait_path(name_or_key))
+    mob.portrait_plate_path = str(out)
+    return mob
+
+
+def enforce_uniform_portrait_dimensions(portraits, width: float | None = None, height: float | None = None):
+    """Ensure every portrait in a multi-person shot has identical width and height dimensions."""
+    items = list(portraits)
+    if len(items) < 2:
+        return items
+    target_w = float(width) if width is not None else min(float(p.width) for p in items)
+    target_h = float(height) if height is not None else min(float(p.height) for p in items)
+    for p in items:
+        p.stretch_to_fit_width(target_w)
+        p.stretch_to_fit_height(target_h)
+        p.portrait_width = target_w
+        p.portrait_height = target_h
+    return items
+
+
+def framed_portrait_pair(
+    names_or_keys,
+    width: float = 3.8,
+    height: float = 4.6,
+    *,
+    border: str = C.GOLD,
+    borders=None,
+    border_width: int = 10,
+    radius: int = 44,
+    focus: tuple[float, float] = (0.5, 0.25),
+):
+    """Build multiple framed person portraits with guaranteed identical width and height."""
+    keys = list(names_or_keys)
+    border_list = list(borders) if borders is not None else [border] * len(keys)
+    if len(border_list) != len(keys):
+        raise ValueError("`borders` length must match `names_or_keys` length.")
+    portraits = [
+        framed_portrait(
+            k,
+            width=width,
+            height=height,
+            border=b,
+            border_width=border_width,
+            radius=radius,
+            focus=focus,
+        )
+        for k, b in zip(keys, border_list)
+    ]
+    return enforce_uniform_portrait_dimensions(portraits, width=width, height=height)
 
 
 def _get_real_dir() -> Path:
@@ -702,31 +870,29 @@ def document_real(width=8.6, tilt=-1.6):
 
 
 def delivery_driver_plate():
-    """S03: real delivery driver, tight crop on hands+parcels, warm key light."""
+    """S03: clean Iraqi commercial street 4K backdrop (zero U-Haul branding), warm key light."""
     src_path = _ensure_src_path("ch02_04/delivery_boxes.jpg")
     key = _cache_key(
-        "delivery_driver_v3_4k",
-        (DEFAULT_W, DEFAULT_H, "crop06-92", "warm-key"),
+        "delivery_driver_v4_iraq_4k",
+        (DEFAULT_W, DEFAULT_H, "iraq-street-clean", "warm-key"),
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
     if not out.exists():
         w, h = DEFAULT_W, DEFAULT_H
         src = _open("ch02_04/delivery_boxes.jpg")
-        src = src.crop((int(src.width * 0.06), int(src.height * 0.02),
-                        int(src.width * 0.92), int(src.height * 0.98)))
-        img = ImageOps.fit(src, (w, h), Image.LANCZOS, centering=(0.60, 0.46))
-        img = img.filter(ImageFilter.UnsharpMask(radius=3, percent=130, threshold=2))
+        img = ImageOps.fit(src, (w, h), Image.LANCZOS, centering=(0.55, 0.52))
+        img = img.filter(ImageFilter.UnsharpMask(radius=2.5, percent=120, threshold=2))
         img = ImageEnhance.Brightness(ImageEnhance.Contrast(
-            ImageEnhance.Color(img).enhance(1.24)).enhance(1.16)).enhance(0.92)
-        img = Image.blend(img, Image.new("RGB", (w, h), INDIGO), 0.20)
+            ImageEnhance.Color(img).enhance(1.16)).enhance(1.12)).enhance(0.76)
+        img = Image.blend(img, Image.new("RGB", (w, h), INDIGO), 0.28)
         glow_img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        ImageDraw.Draw(glow_img).ellipse([w * 0.38, h * 0.02, w * 1.08, h * 1.05],
-                                         fill=(255, 158, 64, 74))
+        ImageDraw.Draw(glow_img).ellipse([w * 0.42, h * 0.05, w * 1.08, h * 1.02],
+                                         fill=(255, 168, 72, 62))
         img = Image.alpha_composite(img.convert("RGBA"),
                                     glow_img.filter(ImageFilter.GaussianBlur(120))).convert("RGB")
-        img = _scrim(_scrim(_scrim(_vignette(img, 0.42), "left", 0.88, 0.52),
-                            "top", 0.55, 0.34), "bottom", 0.62, 0.34)
+        img = _scrim(_scrim(_scrim(_vignette(img, 0.44), "left", 0.90, 0.56),
+                            "top", 0.58, 0.34), "bottom", 0.64, 0.34)
         _atomic_save(img, out, quality=93)
     return _plate(out)
 
@@ -851,17 +1017,19 @@ def make_gauge_dynamic(center, radius, tracker, accent, deep, light):
 
 
 def gauge_face_disc(rel, diam, rim_hex):
-    """Real city photograph disc filling a gauge centre, accent rim, sheen."""
+    """Real city photograph disc filling a gauge centre with darkened sky scrim behind the yellow needle."""
     src_path = _ensure_src_path(rel)
-    key = _cache_key("gdisc2", (rel, rim_hex, 900), source_path=src_path) + ".png"
+    key = _cache_key("gdisc2_skyscrim", (rel, rim_hex, 900), source_path=src_path) + ".png"
     out = _graded_path(key)
     if not out.exists():
         rim = hex_to_rgb(rim_hex)
         s = 900
         img = ImageOps.fit(_open(rel), (s, s), Image.LANCZOS, centering=(0.5, 0.42))
         img = ImageEnhance.Brightness(ImageEnhance.Contrast(
-            ImageEnhance.Color(img).enhance(1.18)).enhance(1.08)).enhance(0.94)
-        img = Image.blend(img, Image.new("RGB", (s, s), INDIGO), 0.16)
+            ImageEnhance.Color(img).enhance(1.10)).enhance(1.12)).enhance(0.62)
+        img = Image.blend(img, Image.new("RGB", (s, s), INDIGO), 0.38)
+        # Strong upper-sky dark indigo scrim so the yellow needle pops with high contrast
+        img = _scrim(_vignette(img, 0.36), "top", 0.82, 0.72)
         canvas = Image.new("RGBA", (s + 200, s + 200), (0, 0, 0, 0))
         mask = Image.new("L", (s, s), 0)
         ImageDraw.Draw(mask).ellipse([0, 0, s, s], fill=255)
@@ -873,7 +1041,7 @@ def gauge_face_disc(rel, diam, rim_hex):
         sheen = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
         ImageDraw.Draw(sheen).ellipse([100 + s * 0.18, 100 + s * 0.08,
                                        100 + s * 0.64, 100 + s * 0.36],
-                                      fill=(255, 255, 255, 34))
+                                      fill=(255, 255, 255, 12))
         out_img = Image.alpha_composite(canvas, sheen.filter(ImageFilter.GaussianBlur(26)))
         _atomic_save(out_img, out)
     return _plate(out, diam)
@@ -884,6 +1052,8 @@ __all__ = [
     "GAUGE_SWEEP",
     "GRADED",
     "INDIGO",
+    "PEOPLE_DIR",
+    "PORTRAIT_REGISTRY",
     "REAL",
     "_arc",
     "_cover",
@@ -902,6 +1072,9 @@ __all__ = [
     "card",
     "delivery_driver_plate",
     "document_real",
+    "enforce_uniform_portrait_dimensions",
+    "framed_portrait",
+    "framed_portrait_pair",
     "gauge_angle",
     "gauge_dynamic",
     "gauge_face_disc",
@@ -912,7 +1085,9 @@ __all__ = [
     "phone",
     "render_bg_plate",
     "render_document_real_plate",
+    "render_framed_portrait_plate",
     "render_glow_plate",
     "render_phone_plate",
+    "resolve_portrait_path",
     "split",
 ]

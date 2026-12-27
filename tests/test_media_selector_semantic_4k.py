@@ -117,7 +117,7 @@ def test_ast_timeout_enforced_on_all_subprocess_and_network_calls_in_media_selec
 def test_complete_140_shot_discovery_zero_missed_classes():
     # Ground truth: count all Scene subclasses across shots01..shots14
     expected_scenes = set()
-    for p in sorted((REPO_ROOT / "chapters").glob("shots[0-9][0-9]_*.py")):
+    for p in sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters").glob("shots[0-9][0-9]_*.py")):
         tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
         for node in tree.body:
             if isinstance(node, ast.ClassDef):

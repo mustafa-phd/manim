@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOMAINS_FILE = REPO_ROOT / "image-source-domains.txt"
-VIDEO_DIR = REPO_ROOT / "video"
+VIDEO_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 CANONICAL_SCRIPT = VIDEO_DIR / "script-round36.txt"
 SUPERSEDED_SCRIPT = VIDEO_DIR / "script-working-eval11.txt"
 STANDARDS_MD = VIDEO_DIR / "STANDARDS.md"
@@ -227,10 +227,10 @@ def test_single_canonical_script_no_dual_script_drift():
 def test_canonical_script_opening_and_chapter_word_cues_aligned():
     script_text = CANONICAL_SCRIPT.read_text(encoding="utf-8")
     for anim_file in (
-        "chapters/anim01_opening.py",
-        "chapters/anim05_budget.py",
-        "chapters/anim06_origin.py",
-        "chapters/anim07_boycott.py",
+        "videos/iraq-digital-govt/chapters/anim01_opening.py",
+        "videos/iraq-digital-govt/chapters/anim05_budget.py",
+        "videos/iraq-digital-govt/chapters/anim06_origin.py",
+        "videos/iraq-digital-govt/chapters/anim07_boycott.py",
     ):
         path = REPO_ROOT / anim_file
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

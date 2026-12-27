@@ -132,7 +132,7 @@ def test_s37_timeline_bounding_boxes_zero_overlap_smpte_safe_and_logo_clear():
 # ---------------------------------------------------------------------------
 
 def test_shots06_origin_strict_noto_kufi_arabic_typography_ast_and_runtime():
-    src_path = REPO_ROOT / "chapters" / "shots06_origin.py"
+    src_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots06_origin.py"
     tree = ast.parse(src_path.read_text(encoding="utf-8"), filename="shots06_origin.py")
 
     raw_text_calls = []

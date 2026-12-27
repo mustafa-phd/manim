@@ -23,11 +23,13 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 _SHORTS_DIR = str(Path(__file__).resolve().parent)
-_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+_EPISODE_DIR = str(Path(__file__).resolve().parent.parent)
+_REPO_ROOT = str(Path(__file__).resolve().parents[3])
 while _SHORTS_DIR in sys.path:
     sys.path.remove(_SHORTS_DIR)
-if _REPO_ROOT not in sys.path:
-    sys.path.insert(0, _REPO_ROOT)
+for _p in (_EPISODE_DIR, _REPO_ROOT):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from manim import (
     DOWN,
@@ -114,7 +116,7 @@ from shorts.theme import (
     wcag_ok,
 )
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
 LOGO_SVG_PATH = REPO_ROOT / "brand" / "logo_nobg.svg"
 LOGO_PNG_PATH = LOGO_BUNDLED_PNG
 

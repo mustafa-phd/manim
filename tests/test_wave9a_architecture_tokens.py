@@ -189,7 +189,7 @@ def test_zero_raw_hex_literals_in_components_shorts_and_thumbnail():
     must flow through theme.C tokens with zero hardcoded #RGB/#RRGGBB hex string literals."""
     targets = [
         *[p for p in sorted((REPO_ROOT / "components").glob("*.py")) if p.name != "tokens.py"],
-        *sorted((REPO_ROOT / "shorts").glob("*.py")),
+        *sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").glob("*.py")),
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
     ]
     found: list[str] = []
@@ -287,7 +287,7 @@ def test_zero_deprecated_typing_abcs_in_wave9a_scope():
         REPO_ROOT / "build_video.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         *sorted((REPO_ROOT / "components").glob("*.py")),
-        *sorted((REPO_ROOT / "shorts").glob("*.py")),
+        *sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").glob("*.py")),
     ]
     violations: list[str] = []
     for path in scoped:
@@ -315,7 +315,7 @@ def test_owner_standards_strict_kufi_and_terminology():
         REPO_ROOT / "pipeline" / "arabic_text.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         *sorted((REPO_ROOT / "components").glob("*.py")),
-        *sorted((REPO_ROOT / "shorts").glob("*.py")),
+        *sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").glob("*.py")),
     ]
     for path in scoped:
         text = path.read_text(encoding="utf-8")
@@ -407,7 +407,7 @@ def test_visual_simplicity_no_pyramid_tower_or_cluttered_icon_stacks():
     assert simple.width > 0 and simple.height > 0
 
     # 4. shorts/scene.py _build_studio_backdrop has no procedural glow_gold/glow_top/glow_mid circles
-    scene_src = (REPO_ROOT / "shorts" / "scene.py").read_text(encoding="utf-8")
+    scene_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py").read_text(encoding="utf-8")
     assert "glow_gold" not in scene_src
     assert "glow_top" not in scene_src
 

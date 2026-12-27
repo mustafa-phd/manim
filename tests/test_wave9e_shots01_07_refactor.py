@@ -20,13 +20,13 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 CH01_07_FILES = [
-    "chapters/shots01_opening.py",
-    "chapters/shots02_promises.py",
-    "chapters/shots03_cloud.py",
-    "chapters/shots04_money.py",
-    "chapters/shots05_budget.py",
-    "chapters/shots06_origin.py",
-    "chapters/shots07_boycott.py",
+    "videos/iraq-digital-govt/chapters/shots01_opening.py",
+    "videos/iraq-digital-govt/chapters/shots02_promises.py",
+    "videos/iraq-digital-govt/chapters/shots03_cloud.py",
+    "videos/iraq-digital-govt/chapters/shots04_money.py",
+    "videos/iraq-digital-govt/chapters/shots05_budget.py",
+    "videos/iraq-digital-govt/chapters/shots06_origin.py",
+    "videos/iraq-digital-govt/chapters/shots07_boycott.py",
 ]
 
 RELATIONAL_METHODS = {
@@ -146,7 +146,7 @@ def test_preview_shots_are_valid_1080p_photographic_renders(png_name: str):
 
 def test_s01_hook_removes_wireframe_tower_and_uses_single_focal_point():
     """S01Hook must NOT invoke building_tower_3d (no 5-floor wireframe stack)."""
-    tree = ast.parse(_read("chapters/shots01_opening.py"))
+    tree = ast.parse(_read("videos/iraq-digital-govt/chapters/shots01_opening.py"))
     s01_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
     tower_calls = [
         n.lineno
@@ -180,12 +180,12 @@ def test_opening_entity_and_wave6f_rehook_cta_handlers_with_word_timestamps():
     """Opening 60s entity cues and Wave 6F re-hook / 32.4% subscribe prompt cues
     have clean handlers with word_timestamps passed to write_rtl."""
     expected = {
-        "chapters/shots01_opening.py": ("s01.iraq_pass", "عراق باس", "s01.cloud", "الحوسبة السحابية", "s01.google_cloud", "كوكل كلاود", "word_timestamps="),
-        "chapters/shots02_promises.py": ("rehook.ch02_zero_cash", "word_timestamps="),
-        "chapters/shots04_money.py": ("rehook.ch04_math_twist", "word_timestamps="),
-        "chapters/shots05_budget.py": ("cta.midroll_subscribe", "word_timestamps="),
-        "chapters/shots06_origin.py": ("rehook.ch06_budget_stakes", "word_timestamps="),
-        "chapters/shots07_boycott.py": ("rehook.ch07_pocket_tax", "word_timestamps="),
+        "videos/iraq-digital-govt/chapters/shots01_opening.py": ("s01.iraq_pass", "عراق باس", "s01.cloud", "الحوسبة السحابية", "s01.google_cloud", "كوكل كلاود", "word_timestamps="),
+        "videos/iraq-digital-govt/chapters/shots02_promises.py": ("rehook.ch02_zero_cash", "word_timestamps="),
+        "videos/iraq-digital-govt/chapters/shots04_money.py": ("rehook.ch04_math_twist", "word_timestamps="),
+        "videos/iraq-digital-govt/chapters/shots05_budget.py": ("cta.midroll_subscribe", "word_timestamps="),
+        "videos/iraq-digital-govt/chapters/shots06_origin.py": ("rehook.ch06_budget_stakes", "word_timestamps="),
+        "videos/iraq-digital-govt/chapters/shots07_boycott.py": ("rehook.ch07_pocket_tax", "word_timestamps="),
     }
     for fname, tokens in expected.items():
         src = _read(fname)

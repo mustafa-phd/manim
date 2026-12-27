@@ -24,12 +24,14 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 _SHORTS_DIR = str(Path(__file__).resolve().parent)
-_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+_EPISODE_DIR = str(Path(__file__).resolve().parent.parent)
+_REPO_ROOT = str(Path(__file__).resolve().parents[3])
 while _SHORTS_DIR in sys.path:
     sys.path.remove(_SHORTS_DIR)
-if _REPO_ROOT in sys.path:
-    sys.path.remove(_REPO_ROOT)
-sys.path.insert(0, _REPO_ROOT)
+for _p in (_EPISODE_DIR, _REPO_ROOT):
+    if _p in sys.path:
+        sys.path.remove(_p)
+    sys.path.insert(0, _p)
 if "arabic_text" in sys.modules and not hasattr(sys.modules["arabic_text"], "WriteRTL"):
     del sys.modules["arabic_text"]
 if "theme" in sys.modules and not hasattr(getattr(sys.modules["theme"], "C", None), "CREAM"):
@@ -101,7 +103,7 @@ from shorts.theme import (
 )
 from pipeline.theme import C as ROOT_PALETTE
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
 ICONS_ROOT = REPO_ROOT / "icons"
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 

@@ -22,13 +22,13 @@ from pipeline.theme import SMPTE_SAFE_RATIO
 ROOT = Path(__file__).resolve().parent.parent
 
 CH08_14_SHOT_FILES = (
-    "chapters/shots08_structure.py",
-    "chapters/shots09_science.py",
-    "chapters/shots10_obstacles.py",
-    "chapters/shots11_data.py",
-    "chapters/shots12_supporters.py",
-    "chapters/shots13_gtmi.py",
-    "chapters/shots14_tests.py",
+    "videos/iraq-digital-govt/chapters/shots08_structure.py",
+    "videos/iraq-digital-govt/chapters/shots09_science.py",
+    "videos/iraq-digital-govt/chapters/shots10_obstacles.py",
+    "videos/iraq-digital-govt/chapters/shots11_data.py",
+    "videos/iraq-digital-govt/chapters/shots12_supporters.py",
+    "videos/iraq-digital-govt/chapters/shots13_gtmi.py",
+    "videos/iraq-digital-govt/chapters/shots14_tests.py",
 )
 
 CH08_14_ANIM_MODULES = (
@@ -42,8 +42,8 @@ CH08_14_ANIM_MODULES = (
 )
 
 KEEP_EXPORTS = {
-    "chapters/shots11_data.py": {"W", "H", "_transition", "_reveal_text"},
-    "chapters/shots13_gtmi.py": {"hbar", "ring", "waffle", "column"},
+    "videos/iraq-digital-govt/chapters/shots11_data.py": {"W", "H", "_transition", "_reveal_text"},
+    "videos/iraq-digital-govt/chapters/shots13_gtmi.py": {"hbar", "ring", "waffle", "column"},
 }
 
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}\b")
@@ -152,7 +152,7 @@ def test_anim08_14_camera_focus_pushes_and_sfx_cues(mod_name: str, cls_name: str
     for target in pushes:
         assert target in shot_names, f"{mod_name}.{cls_name} camera push {target!r} not in SHOTS"
 
-    src = Path(ROOT / "chapters" / f"{mod_name}.py").read_text(encoding="utf-8")
+    src = Path(ROOT / "videos" / "iraq-digital-govt" / "chapters" / f"{mod_name}.py").read_text(encoding="utf-8")
     assert "camera_focus_push(" in src
     assert src.count("self.cue_sound(") >= 4
 
@@ -181,7 +181,7 @@ def test_ch08_14_code_health_no_unused_imports_fadeout_hex_or_dup_wrappers(fname
     unused = [name for name in imported if name not in used and name not in keep]
     assert unused == [], f"{fname} has unused imports: {unused}"
 
-    if fname in ("chapters/shots11_data.py", "chapters/shots12_supporters.py", "chapters/shots13_gtmi.py", "chapters/shots14_tests.py"):
+    if fname in ("videos/iraq-digital-govt/chapters/shots11_data.py", "videos/iraq-digital-govt/chapters/shots12_supporters.py", "videos/iraq-digital-govt/chapters/shots13_gtmi.py", "videos/iraq-digital-govt/chapters/shots14_tests.py"):
         dup_defs = [
             node.name
             for node in tree.body

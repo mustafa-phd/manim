@@ -554,6 +554,13 @@ CURATED_REMOTE_ASSETS = {
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Debating chamber of the Scottish Parliament (2025) (2).jpg)",
     },
+    "ch02_04/delivery_boxes.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/14_Ramadhan_Street.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/14_Ramadhan_Street.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:14 Ramadhan Street.jpg — Baghdad commercial boulevard)",
+    },
     "ch02_04/s18_iraqi_cloud_promise.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
@@ -1968,7 +1975,9 @@ def discover_shot_classes():
     for fname, base in mod_base.items():
         if not fname.startswith("shots"):
             continue
-        fpath = REPO_ROOT / "chapters" / fname
+        fpath = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / fname
+        if not fpath.exists():
+            fpath = REPO_ROOT / "chapters" / fname
         if not fpath.exists():
             fpath = REPO_ROOT / fname
         if not fpath.exists():
@@ -2012,7 +2021,9 @@ def discover_referenced_assets():
         if fname == "realmedia.py":
             fpath = REPO_ROOT / "components" / "realmedia.py"
         elif fname.startswith("shots"):
-            fpath = REPO_ROOT / "chapters" / fname
+            fpath = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / fname
+            if not fpath.exists():
+                fpath = REPO_ROOT / "chapters" / fname
         else:
             fpath = REPO_ROOT / fname
         if not fpath.exists():

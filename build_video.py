@@ -42,7 +42,12 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent
-SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
+EPISODE_REL = "videos/iraq-digital-govt"
+EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
+for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+SCRIPT_PATH = EPISODE_DIR / "script-round36.txt"
 BUILD_DIR = REPO_ROOT / "build"
 DELIVER_DIR = REPO_ROOT / "deliver"
 MEDIA_DIR = REPO_ROOT / "media"
@@ -63,48 +68,48 @@ DEFAULT_SHOT_RENDER_TIMEOUT = 300
 DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
 DEFAULT_PACKAGE_TIMEOUT = 300
 
-SHORTS_SCENE_FILE = REPO_ROOT / "shorts" / "scene.py"
+SHORTS_SCENE_FILE = EPISODE_DIR / "shorts" / "scene.py"
 DEFAULT_SHORT_SCENE = "IraqTrillionShortScene"
 LOCALIZATION_SCRIPT = REPO_ROOT / "scripts" / "localization_and_publish.py"
 
 DEFAULT_SMOKE_TARGETS = [
-    ("chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
-    ("chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
-    ("chapters/shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
+    (f"{EPISODE_REL}/chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
+    (f"{EPISODE_REL}/chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
+    (f"{EPISODE_REL}/chapters/shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
 ]
 
 CHAPTERS = [
-    (1, "chapters/anim01_opening.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
-    (2, "chapters/anim02_promises.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
-    (3, "chapters/anim03_cloud.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
-    (4, "chapters/anim04_money.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
-    (5, "chapters/anim05_budget.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
-    (6, "chapters/anim06_origin.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
-    (7, "chapters/anim07_boycott.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
-    (8, "chapters/anim08_structure.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
-    (9, "chapters/anim09_science.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
-    (10, "chapters/anim10_obstacles.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
-    (11, "chapters/anim11_data.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
-    (12, "chapters/anim12_supporters.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
-    (13, "chapters/anim13_gtmi.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
-    (14, "chapters/anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
+    (1, f"{EPISODE_REL}/chapters/anim01_opening.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
+    (2, f"{EPISODE_REL}/chapters/anim02_promises.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
+    (3, f"{EPISODE_REL}/chapters/anim03_cloud.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
+    (4, f"{EPISODE_REL}/chapters/anim04_money.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
+    (5, f"{EPISODE_REL}/chapters/anim05_budget.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
+    (6, f"{EPISODE_REL}/chapters/anim06_origin.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
+    (7, f"{EPISODE_REL}/chapters/anim07_boycott.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
+    (8, f"{EPISODE_REL}/chapters/anim08_structure.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
+    (9, f"{EPISODE_REL}/chapters/anim09_science.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
+    (10, f"{EPISODE_REL}/chapters/anim10_obstacles.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
+    (11, f"{EPISODE_REL}/chapters/anim11_data.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
+    (12, f"{EPISODE_REL}/chapters/anim12_supporters.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
+    (13, f"{EPISODE_REL}/chapters/anim13_gtmi.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
+    (14, f"{EPISODE_REL}/chapters/anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
 ]
 
 CHAPTER_SHOT_DEPS = {
-    1: ("chapters/shots01_opening.py",),
-    2: ("chapters/shots02_promises.py",),
-    3: ("chapters/shots03_cloud.py",),
-    4: ("chapters/shots04_money.py",),
-    5: ("chapters/shots05_budget.py", "chapters/shots04_money.py"),
-    6: ("chapters/shots06_origin.py",),
-    7: ("chapters/shots07_boycott.py",),
-    8: ("chapters/shots08_structure.py",),
-    9: ("chapters/shots09_science.py",),
-    10: ("chapters/shots10_obstacles.py",),
-    11: ("chapters/shots11_data.py",),
-    12: ("chapters/shots12_supporters.py",),
-    13: ("chapters/shots13_gtmi.py",),
-    14: ("chapters/shots14_tests.py",),
+    1: (f"{EPISODE_REL}/chapters/shots01_opening.py",),
+    2: (f"{EPISODE_REL}/chapters/shots02_promises.py",),
+    3: (f"{EPISODE_REL}/chapters/shots03_cloud.py",),
+    4: (f"{EPISODE_REL}/chapters/shots04_money.py",),
+    5: (f"{EPISODE_REL}/chapters/shots05_budget.py", f"{EPISODE_REL}/chapters/shots04_money.py"),
+    6: (f"{EPISODE_REL}/chapters/shots06_origin.py",),
+    7: (f"{EPISODE_REL}/chapters/shots07_boycott.py",),
+    8: (f"{EPISODE_REL}/chapters/shots08_structure.py",),
+    9: (f"{EPISODE_REL}/chapters/shots09_science.py",),
+    10: (f"{EPISODE_REL}/chapters/shots10_obstacles.py",),
+    11: (f"{EPISODE_REL}/chapters/shots11_data.py",),
+    12: (f"{EPISODE_REL}/chapters/shots12_supporters.py",),
+    13: (f"{EPISODE_REL}/chapters/shots13_gtmi.py",),
+    14: (f"{EPISODE_REL}/chapters/shots14_tests.py",),
 }
 
 from pipeline import audio_master
@@ -321,8 +326,10 @@ def run_preflight(
             "fix": "Run `python3 pipeline/theme.py` and fix failing WCAG 2.2 AA color tokens",
         })
 
-    # 6. Canonical script (video/script-round36.txt)
-    script_file = root / "video" / "script-round36.txt"
+    # 6. Canonical script (videos/iraq-digital-govt/script-round36.txt)
+    script_file = root / "videos" / "iraq-digital-govt" / "script-round36.txt"
+    if not script_file.is_file():
+        script_file = root / "video" / "script-round36.txt"
     if script_file.is_file() and script_file.stat().st_size > 0:
         line_count = len([ln for ln in script_file.read_text(encoding="utf-8").splitlines() if ln.strip()])
         checks.append({
@@ -338,7 +345,7 @@ def run_preflight(
             "required": True,
             "ok": False,
             "detail": f"Missing or empty canonical script: {script_file}",
-            "fix": "Restore video/script-round36.txt before building",
+            "fix": "Restore videos/iraq-digital-govt/script-round36.txt before building",
         })
 
     # 7. Asset manifest integrity (assets/media_manifest.json)
@@ -739,7 +746,8 @@ def compute_chapter_content_hash(
     dep_files: list[Path] = [
         root / anim_fname,
         *[root / sname for sname in CHAPTER_SHOT_DEPS.get(chapter_num, ())],
-        root / "chapters" / "anim_base.py",
+        root / "videos" / "iraq-digital-govt" / "chapters" / "anim_base.py",
+        root / "videos" / "iraq-digital-govt" / "episode_facts.py",
         root / "pipeline" / "theme.py",
         root / "pipeline" / "arabic_text.py",
         root / "pipeline" / "common.py",
@@ -1240,9 +1248,12 @@ def discover_shot_classes(repo_root=REPO_ROOT):
     root = Path(repo_root)
     by_name = {}
     by_file = {}
-    shot_candidates = sorted(
-        list((root / "chapters").glob("shots*.py")) if (root / "chapters").is_dir() else []
-    ) + sorted(root.glob("shots*.py"))
+    ep_chapters = root / "videos" / "iraq-digital-govt" / "chapters"
+    shot_candidates = (
+        sorted(list(ep_chapters.glob("shots*.py")) if ep_chapters.is_dir() else [])
+        + sorted(list((root / "chapters").glob("shots*.py")) if (root / "chapters").is_dir() else [])
+        + sorted(root.glob("shots*.py"))
+    )
     for p in shot_candidates:
         rel_name = p.relative_to(root).as_posix()
         tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
@@ -1351,9 +1362,10 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
                 seen.add(pair)
                 matched.append(pair)
 
+    _shot_globs = ("videos/iraq-digital-govt/chapters/shots*.py", "chapters/shots*.py", "shots*.py")
     # Untracked shots*.py files count as modified
     rc_untracked, out_untracked = _git_run(
-        ["ls-files", "--others", "--exclude-standard", "--", "chapters/shots*.py", "shots*.py"],
+        ["ls-files", "--others", "--exclude-standard", "--", *_shot_globs],
         repo_root=repo_root,
     )
     if rc_untracked == 0:
@@ -1364,7 +1376,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
 
     if base_ref:
         rc, diff_out = _git_run(
-            ["diff", "-M", "--unified=0", base_ref, "--", "chapters/shots*.py", "shots*.py"],
+            ["diff", "-M", "--unified=0", base_ref, "--", *_shot_globs],
             repo_root=repo_root,
         )
         if rc == 0 and diff_out:
@@ -1372,7 +1384,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
         return matched
 
     # 1. Working tree & staged changes vs HEAD
-    rc, diff_wt = _git_run(["diff", "-M", "--unified=0", "HEAD", "--", "chapters/shots*.py", "shots*.py"], repo_root=repo_root)
+    rc, diff_wt = _git_run(["diff", "-M", "--unified=0", "HEAD", "--", *_shot_globs], repo_root=repo_root)
     if rc == 0 and diff_wt:
         _add(parse_git_diff_modified_shots(diff_wt, by_file))
     if matched:
@@ -1390,7 +1402,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
         if rc_mb == 0 and mb_sha:
             if mb_sha != head_sha:
                 rc_br, diff_br = _git_run(
-                    ["diff", "-M", "--unified=0", f"{mb_sha}..HEAD", "--", "chapters/shots*.py", "shots*.py"],
+                    ["diff", "-M", "--unified=0", f"{mb_sha}..HEAD", "--", *_shot_globs],
                     repo_root=repo_root,
                 )
                 if rc_br == 0 and diff_br:
@@ -1796,7 +1808,9 @@ def build_native_short_cmd(
     """Build a Manim command to render directly from the native 9:16 `shorts/` package.
     Accepts catalog slugs (`short01_cash_vs_tech`), `short_id`s (`short01`), or class names."""
     root = Path(repo_root)
-    scene_file = root / "shorts" / "scene.py"
+    scene_file = root / "videos" / "iraq-digital-govt" / "shorts" / "scene.py"
+    if not scene_file.is_file():
+        scene_file = root / "shorts" / "scene.py"
     resolved_cls = str(scene_name)
     try:
         _, resolved_cls, _ = resolve_short_entry(scene_name)
@@ -1828,7 +1842,9 @@ def render_native_short(
     """Render a native 9:16 vertical Short directly from `shorts/scene.py` without `--video`.
     Resolves catalog slugs, `short_id`s, or class names cleanly."""
     root = Path(repo_root)
-    scene_file = root / "shorts" / "scene.py"
+    scene_file = root / "videos" / "iraq-digital-govt" / "shorts" / "scene.py"
+    if not scene_file.is_file():
+        scene_file = root / "shorts" / "scene.py"
     if not scene_file.is_file():
         raise FileNotFoundError(f"Native 9:16 Shorts scene file not found: {scene_file}")
 
