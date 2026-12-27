@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Post-Master Multilingual Localization, VP9/4K60 Pre-Publish Verifier & Growth Kit Validator.
+"""Post-Master Multilingual Localization, 8K60/1080p60 Pre-Publish Verifier & Growth Kit Validator.
 
 CLI capabilities:
 1. `--export-en-captions`:
@@ -8,21 +8,22 @@ CLI capabilities:
      strictly synced 1:1 to `dist/captions.ar.srt` cue indices and timing boundaries.
    - Generates `dist/localization_manifest.json` with localized English title, SEO
      description, 14 chapter timestamps aligned with `dist/metadata_seo.md`, caption
-     sync verification, and a 48 kHz multi-language dubbing M&E stem specification.
-2. `--verify-vp9 <video_path>`:
-   - `ffprobe`-based pre-publish quality gate verifying VP9/4K60 compliance
-     (`3840x2160`, `>= 59.94 fps`, `bt709` color space/primaries/transfer, and
-     48 kHz audio + loudness/true-peak checks) with explicit `timeout=` on all
-     `subprocess.run` calls, structured JSON output, and actionable diagnostics.
-3. `--validate-kit`:
-   - Validates `dist/analytics_cadence.json` and `dist/engagement_kit.md`
-     for schema integrity, required cadence & 48h/7d analytics fields, zero banned
-     disclaimers, and zero forbidden legacy image-source manifest references.
+     sync verification, standalone MLA audio spec, and WCAG -20 dB 48 kHz dubbing M&E stem spec.
+2. `--verify-master` / `--verify-vp9 <video_path>`:
+   - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.264
+     (`7680x4320`, `>= 59.94 fps`, `bt709` color space/primaries/transfer, 48 kHz audio),
+     Facebook 1080p60 H.264 (`1920x1080`, `>= 59.94 fps`, `bt709`), or legacy 4K60 VP9
+     with explicit `timeout=` on all `subprocess.run` calls and structured JSON output.
+3. `--validate-kit` / `--validate-mla`:
+   - Validates `dist/analytics_cadence.json`, `dist/engagement_kit.md`, and
+     `dist/localization_manifest.json` for schema integrity, 8K60 & Facebook 1080p60
+     export/TTS mastering wiring, MLA & WCAG -20 dB dubbing packaging, Facebook-to-YouTube
+     cross-platform funnel compliance, zero banned disclaimers, and zero legacy references.
 """
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -84,12 +85,17 @@ DEFAULT_FFMPEG_TIMEOUT = float(_BASE_QC_FFMPEG_TIMEOUT)
 
 TARGET_WIDTH = 3840
 TARGET_HEIGHT = 2160
+TARGET_8K_WIDTH = 7680
+TARGET_8K_HEIGHT = 4320
+CANONICAL_DEFAULT_PROFILE = "youtube-8k60"
 MIN_FPS = 59.94
 REQUIRED_COLOR = "bt709"
 REQUIRED_AUDIO_SAMPLE_RATE = 48000
 TARGET_LUFS = -14.0
 LUFS_TOLERANCE = 1.5
 MAX_TRUE_PEAK_DBTP = -1.0
+WCAG_BG_HEADROOM_DB = -20.0
+DUBBING_SFX_GAIN_BOUNDS_DB = (-22.0, WCAG_BG_HEADROOM_DB)
 EN_MAX_CPL = 42
 EN_MAX_LINES = 2
 EN_MAX_CPS = 20.0
@@ -1109,6 +1115,7 @@ def build_dubbing_me_stem_spec() -> dict[str, object]:
     """Return structured 48 kHz multi-language dubbing M&E stem specification."""
     return {
         "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
+        "resampler": "aresample=48000:resampler=soxr:precision=28:dither_method=triangular",
         "bit_depth": 24,
         "channels": 2,
         "channel_layout": "stereo",
@@ -1127,13 +1134,13 @@ def build_dubbing_me_stem_spec() -> dict[str, object]:
                 "stem_id": "me_stem_48khz",
                 "role": "Full Music & Effects (M&E) minus dialogue for multi-language YouTube Audio Track dubbing",
                 "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
-                "ducking_headroom_db": -16.0,
+                "ducking_headroom_db": WCAG_BG_HEADROOM_DB,
             },
             {
                 "stem_id": "sfx_bus_48khz",
                 "role": "Procedural institutional SFX bus (transition, hero_pop, counter_tick, alert, stinger) synced to master timecode",
                 "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
-                "gain_bounds_db": [-22.0, -15.0],
+                "gain_bounds_db": list(DUBBING_SFX_GAIN_BOUNDS_DB),
             },
             {
                 "stem_id": "dub_en_guide",
@@ -1165,6 +1172,282 @@ def build_mla_audio_spec() -> dict[str, object]:
         "true_peak_max_dbtp": MAX_TRUE_PEAK_DBTP,
         "two_pass_loudnorm": True,
         "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out dist/mla_audio_en.m4a",
+    }
+
+
+def build_tts_mastering_spec() -> dict[str, object]:
+    """Return Gemini 3.8 Flash TTS mastering spec aligned with `pipeline/audio_master.py`."""
+    return {
+        "source_model": "gemini-3.8-flash-tts",
+        "ingest_sample_rate_hz": 24000,
+        "ingest_format": "pcm_s16le",
+        "target_sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
+        "resampler": "aresample=48000:resampler=soxr:precision=28:dither_method=triangular",
+        "voice_chain": [
+            "highpass=f=80",
+            "equalizer=f=3200:t=q:w=1.4:g=-1.5",
+            "equalizer=f=5200:t=q:w=1.2:g=1.2",
+            "deesser=i=0.4:m=0.5:f=0.5:s=o",
+            "acompressor=threshold=-18dB:ratio=2.5:attack=10:release=120:makeup=1.5",
+            "alimiter=limit=0.8913:attack=5:release=50:level=disabled",
+        ],
+        "loudness_target_lufs": TARGET_LUFS,
+        "true_peak_max_dbtp": MAX_TRUE_PEAK_DBTP,
+        "two_pass_loudnorm": True,
+        "delivery_codec": "aac",
+        "delivery_profile": "aac_low",
+    }
+
+
+_TRACKING_PARAM_RE = re.compile(r"(?:[?&]|\b)(?:utm_[a-z0-9_]+|fbclid|gclid)=", re.IGNORECASE)
+
+
+def verify_mla_packaging(
+    manifest_path: Path = DEFAULT_LOCALIZATION_MANIFEST,
+    cadence_path: Path = DEFAULT_CADENCE_JSON,
+    *,
+    stems_dir: Path | None = None,
+) -> dict[str, object]:
+    """Verify Multi-Language Audio (MLA), WCAG -20 dB dubbing stems, and TTS mastering packaging."""
+    errors: list[str] = []
+    checks: dict[str, bool] = {}
+
+    if not manifest_path.is_file():
+        errors.append(f"Missing localization manifest: {manifest_path}")
+        manifest: dict[str, object] = {}
+    else:
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in {manifest_path}: {exc}")
+            manifest = {}
+
+    mla = manifest.get("mla_audio_spec") if isinstance(manifest, Mapping) else None
+    mla_ok = True
+    if not isinstance(mla, Mapping):
+        errors.append("localization_manifest.json missing 'mla_audio_spec'.")
+        mla_ok = False
+    else:
+        if str(mla.get("codec") or "").lower() != "aac":
+            errors.append(f"MLA codec must be 'aac', got {mla.get('codec')!r}.")
+            mla_ok = False
+        if str(mla.get("audio_profile") or "").lower() != "aac_low":
+            errors.append(f"MLA audio_profile must be 'aac_low', got {mla.get('audio_profile')!r}.")
+            mla_ok = False
+        if int(mla.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
+            errors.append(f"MLA sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}, got {mla.get('sample_rate_hz')!r}.")
+            mla_ok = False
+        if int(mla.get("channels") or 0) != 2:
+            errors.append(f"MLA channels must be 2, got {mla.get('channels')!r}.")
+            mla_ok = False
+        if float(mla.get("loudness_target_lufs") or 0.0) != TARGET_LUFS:
+            errors.append(f"MLA loudness_target_lufs must be {TARGET_LUFS}, got {mla.get('loudness_target_lufs')!r}.")
+            mla_ok = False
+        if float(mla.get("true_peak_max_dbtp") or 0.0) > MAX_TRUE_PEAK_DBTP:
+            errors.append(f"MLA true_peak_max_dbtp must be <= {MAX_TRUE_PEAK_DBTP}, got {mla.get('true_peak_max_dbtp')!r}.")
+            mla_ok = False
+        if mla.get("two_pass_loudnorm") is not True:
+            errors.append("MLA spec must enable two_pass_loudnorm=True.")
+            mla_ok = False
+    checks["mla_audio_spec"] = mla_ok
+
+    me_spec = manifest.get("dubbing_me_stem_spec") if isinstance(manifest, Mapping) else None
+    wcag_ok = True
+    if not isinstance(me_spec, Mapping):
+        errors.append("localization_manifest.json missing 'dubbing_me_stem_spec'.")
+        wcag_ok = False
+    else:
+        if int(me_spec.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
+            errors.append(f"Dubbing stem sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}.")
+            wcag_ok = False
+        stems = me_spec.get("stems") if isinstance(me_spec.get("stems"), list) else []
+        by_id = {str(s.get("stem_id")): s for s in stems if isinstance(s, Mapping)}
+        me_stem = by_id.get("me_stem_48khz")
+        sfx_stem = by_id.get("sfx_bus_48khz")
+        if not isinstance(me_stem, Mapping):
+            errors.append("dubbing_me_stem_spec missing 'me_stem_48khz'.")
+            wcag_ok = False
+        else:
+            hd = me_stem.get("ducking_headroom_db")
+            if not isinstance(hd, (int, float)) or float(hd) > WCAG_BG_HEADROOM_DB:
+                errors.append(
+                    f"me_stem_48khz ducking_headroom_db={hd!r} violates WCAG 2.2 SC 1.4.7 (<= {WCAG_BG_HEADROOM_DB} dB)."
+                )
+                wcag_ok = False
+        if not isinstance(sfx_stem, Mapping):
+            errors.append("dubbing_me_stem_spec missing 'sfx_bus_48khz'.")
+            wcag_ok = False
+        else:
+            bounds = sfx_stem.get("gain_bounds_db")
+            if (
+                not isinstance(bounds, list)
+                or len(bounds) != 2
+                or not all(isinstance(v, (int, float)) for v in bounds)
+                or float(bounds[1]) > WCAG_BG_HEADROOM_DB
+            ):
+                errors.append(
+                    f"sfx_bus_48khz gain_bounds_db={bounds!r} violates WCAG 2.2 SC 1.4.7 (upper bound <= {WCAG_BG_HEADROOM_DB} dB)."
+                )
+                wcag_ok = False
+    checks["dubbing_wcag_20db"] = wcag_ok
+
+    tts_ok = True
+    if not cadence_path.is_file():
+        errors.append(f"Missing cadence file for TTS/8K60 check: {cadence_path}")
+        tts_ok = False
+    else:
+        try:
+            cadence = json.loads(cadence_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in {cadence_path}: {exc}")
+            cadence = {}
+            tts_ok = False
+        if isinstance(cadence, Mapping):
+            pub = cadence.get("publishing_cadence") or {}
+            lf = pub.get("long_form") if isinstance(pub, Mapping) else {}
+            profiles = lf.get("export_profiles") if isinstance(lf, Mapping) else {}
+            if not isinstance(profiles, Mapping):
+                errors.append("analytics_cadence.json missing publishing_cadence.long_form.export_profiles.")
+                tts_ok = False
+            else:
+                for prof_key, exp_res in (("youtube-8k60", "7680x4320"), ("facebook-1080p60", "1920x1080")):
+                    prof = profiles.get(prof_key)
+                    if not isinstance(prof, Mapping):
+                        errors.append(f"analytics_cadence.json missing export profile {prof_key!r}.")
+                        tts_ok = False
+                        continue
+                    if str(prof.get("resolution") or "") != exp_res:
+                        errors.append(
+                            f"Export profile {prof_key!r} resolution must be {exp_res}, got {prof.get('resolution')!r}."
+                        )
+                        tts_ok = False
+                    tts_cfg = prof.get("tts_mastering")
+                    if not isinstance(tts_cfg, Mapping):
+                        errors.append(f"Export profile {prof_key!r} missing 'tts_mastering' configuration.")
+                        tts_ok = False
+                    else:
+                        if str(tts_cfg.get("source_model") or "") != "gemini-3.8-flash-tts":
+                            errors.append(
+                                f"{prof_key} tts_mastering.source_model must be 'gemini-3.8-flash-tts'."
+                            )
+                            tts_ok = False
+                        if "soxr" not in str(tts_cfg.get("resample") or "").lower():
+                            errors.append(f"{prof_key} tts_mastering.resample must reference 48 kHz soxr.")
+                            tts_ok = False
+                        if "aac" not in str(tts_cfg.get("delivery") or "").lower():
+                            errors.append(f"{prof_key} tts_mastering.delivery must target AAC-LC 48 kHz.")
+                            tts_ok = False
+    checks["tts_mastering_8k60_wired"] = tts_ok
+
+    if stems_dir is not None:
+        stems_ok = True
+        required_wavs = ("dialogue_ar_iq.wav", "sfx_bus_48khz.wav", "me_stem_48khz.wav")
+        for wav_name in required_wavs:
+            if not (stems_dir / wav_name).is_file():
+                errors.append(f"Missing required dubbing stem WAV: {stems_dir / wav_name}")
+                stems_ok = False
+        checks["stems_dir_files"] = stems_ok
+
+    return {
+        "passed": len(errors) == 0,
+        "manifest_path": str(manifest_path),
+        "cadence_path": str(cadence_path),
+        "checks": checks,
+        "errors": errors,
+    }
+
+
+def check_facebook_to_youtube_funnel(
+    cadence: Mapping[str, object],
+    engagement_text: str,
+) -> dict[str, object]:
+    """Validate the Facebook 1080p60 -> YouTube 8K60 cross-platform funnel contract."""
+    errors: list[str] = []
+    checks: dict[str, bool] = {}
+
+    pub = cadence.get("publishing_cadence") if isinstance(cadence, Mapping) else {}
+    lf = pub.get("long_form") if isinstance(pub, Mapping) else {}
+    profiles = lf.get("export_profiles") if isinstance(lf, Mapping) else {}
+
+    # 1. Both 16:9 platform profiles (YouTube 8K60 & Facebook 1080p60) must be wired with TTS mastering
+    profiles_ok = True
+    if not isinstance(profiles, Mapping):
+        errors.append("Cross-platform funnel requires publishing_cadence.long_form.export_profiles.")
+        profiles_ok = False
+    else:
+        yt = profiles.get("youtube-8k60")
+        fb = profiles.get("facebook-1080p60")
+        if not isinstance(yt, Mapping) or yt.get("resolution") != "7680x4320" or yt.get("fps") != 60:
+            errors.append("YouTube publish profile must be aligned to 8K60 (7680x4320 @ 60fps).")
+            profiles_ok = False
+        elif not isinstance(yt.get("tts_mastering"), Mapping):
+            errors.append("youtube-8k60 profile missing tts_mastering specification.")
+            profiles_ok = False
+        if not isinstance(fb, Mapping) or fb.get("resolution") != "1920x1080" or fb.get("fps") != 60:
+            errors.append("Facebook publish profile must be aligned to 1080p60 (1920x1080 @ 60fps).")
+            profiles_ok = False
+        elif not isinstance(fb.get("tts_mastering"), Mapping):
+            errors.append("facebook-1080p60 profile missing tts_mastering specification.")
+            profiles_ok = False
+    checks["platform_profiles_8k60_and_fb1080p60"] = profiles_ok
+
+    # 2. Both YouTube 8K60 and Facebook 1080p60 pre-upload checklists must be present and aligned
+    yt_chk = cadence.get("private_upload_vp9_8k60_checklist") if isinstance(cadence, Mapping) else None
+    fb_chk = cadence.get("facebook_1080p60_publish_checklist") if isinstance(cadence, Mapping) else None
+    checklists_ok = True
+    if not isinstance(yt_chk, Mapping):
+        errors.append("Missing 8K60 YouTube checklist 'private_upload_vp9_8k60_checklist' (do not use legacy 4K60 gate).")
+        checklists_ok = False
+    else:
+        yt_gate = str(yt_chk.get("automated_pre_upload_gate") or "")
+        if "--profile youtube-8k60" not in yt_gate:
+            errors.append("YouTube pre-upload gate must target '--profile youtube-8k60'.")
+            checklists_ok = False
+    if not isinstance(fb_chk, Mapping):
+        errors.append("Missing Facebook-to-YouTube funnel checklist 'facebook_1080p60_publish_checklist'.")
+        checklists_ok = False
+    else:
+        if str(fb_chk.get("export_profile") or "") != "facebook-1080p60":
+            errors.append("facebook_1080p60_publish_checklist.export_profile must be 'facebook-1080p60'.")
+            checklists_ok = False
+        if str(fb_chk.get("aspect_ratio") or "") != "16:9":
+            errors.append("facebook_1080p60_publish_checklist.aspect_ratio must be '16:9'.")
+            checklists_ok = False
+        fb_gate = str(fb_chk.get("automated_pre_upload_gate") or "")
+        if "--profile facebook-1080p60" not in fb_gate:
+            errors.append("Facebook pre-upload gate must target '--profile facebook-1080p60'.")
+            checklists_ok = False
+    checks["cross_platform_checklists"] = checklists_ok
+
+    # 3. Engagement kit must include Facebook 1080p60 publishing + pinned first comment + tracking-free links
+    eng_ok = True
+    if engagement_text:
+        for marker in ("Facebook 1080p60", "Meta Business Suite"):
+            if marker not in engagement_text:
+                errors.append(f"Facebook-to-YouTube funnel missing required engagement marker: {marker!r}.")
+                eng_ok = False
+        if "التعليق الأول المثبّت على فيسبوك" not in engagement_text and "Pinned" not in engagement_text:
+            errors.append("Facebook-to-YouTube funnel missing Facebook pinned first comment guidance.")
+            eng_ok = False
+        if _TRACKING_PARAM_RE.search(engagement_text):
+            errors.append("Facebook-to-YouTube funnel links must not contain tracking parameters (utm_/fbclid/gclid).")
+            eng_ok = False
+    else:
+        errors.append("Engagement kit text is empty; cannot verify Facebook-to-YouTube funnel.")
+        eng_ok = False
+    checks["engagement_funnel_markers"] = eng_ok
+
+    # 4. Shorts funnel keys must stay disabled for main 16:9 episode
+    no_shorts_ok = True
+    if "shorts_to_long_funnel" in cadence or (isinstance(pub, Mapping) and "vertical_shorts" in pub):
+        errors.append("Shorts funnel keys must not be present; main 16:9 episode uses Facebook 1080p60 -> YouTube 8K60 funnel.")
+        no_shorts_ok = False
+    checks["no_shorts_funnel_regression"] = no_shorts_ok
+
+    return {
+        "ok": len(errors) == 0,
+        "checks": checks,
+        "errors": errors,
     }
 
 
@@ -1679,21 +1962,27 @@ def validate_kit(
     cadence_path: Path = DEFAULT_CADENCE_JSON,
     engagement_path: Path = DEFAULT_ENGAGEMENT_MD,
 ) -> dict[str, object]:
-    """Validate `dist/analytics_cadence.json` and `dist/engagement_kit.md`."""
+    """Validate `dist/analytics_cadence.json` and `dist/engagement_kit.md`, including
+    8K60 publish-gate alignment and the Facebook-to-YouTube cross-platform funnel."""
     errors: list[str] = []
+    cadence: dict[str, object] = {}
+    eng_text = ""
 
     if not cadence_path.is_file():
         errors.append(f"Missing cadence file: {cadence_path}")
     else:
         raw_cadence = cadence_path.read_text(encoding="utf-8")
         errors.extend(_scan_forbidden_strings(raw_cadence, cadence_path.name))
+        if _TRACKING_PARAM_RE.search(raw_cadence):
+            errors.append(f"{cadence_path.name} contains banned tracking query parameters (utm_/fbclid/gclid).")
         try:
-            cadence = json.loads(raw_cadence)
+            parsed_cadence = json.loads(raw_cadence)
+            if isinstance(parsed_cadence, dict):
+                cadence = parsed_cadence
         except json.JSONDecodeError as exc:
             errors.append(f"Invalid JSON in {cadence_path}: {exc}")
-            cadence = {}
 
-        if isinstance(cadence, dict):
+        if cadence:
             pub = cadence.get("publishing_cadence") or {}
             lf = pub.get("long_form") or {}
 
@@ -1706,17 +1995,19 @@ def validate_kit(
             if "vertical_shorts" in pub:
                 errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
 
-            vp9_chk = (
-                cadence.get("private_upload_vp9_8k60_checklist")
-                or cadence.get("private_upload_vp9_4k60_checklist")
-                or {}
-            )
-            if vp9_chk.get("initial_visibility") != "Private":
-                errors.append("Private-upload checklist initial_visibility must be 'Private'.")
-            steps_blob = json.dumps(vp9_chk.get("required_steps") or [], ensure_ascii=False).lower()
-            for token in ("vp09", "4320p60", "stats for nerds", "loudness", "caption"):
-                if token not in steps_blob:
-                    errors.append(f"Private-upload VP9 checklist missing required check for {token!r}.")
+            vp9_chk = cadence.get("private_upload_vp9_8k60_checklist") or {}
+            if not isinstance(vp9_chk, dict) or not vp9_chk:
+                errors.append(
+                    "Missing canonical 8K60 checklist 'private_upload_vp9_8k60_checklist' "
+                    "(publish gate must align with 8K60, not legacy 4K60)."
+                )
+            else:
+                if vp9_chk.get("initial_visibility") != "Private":
+                    errors.append("Private-upload checklist initial_visibility must be 'Private'.")
+                steps_blob = json.dumps(vp9_chk.get("required_steps") or [], ensure_ascii=False).lower()
+                for token in ("vp09", "4320p60", "stats for nerds", "loudness", "caption"):
+                    if token not in steps_blob:
+                        errors.append(f"Private-upload VP9 checklist missing required check for {token!r}.")
 
             schema = cadence.get("analytics_iteration_schema") or {}
             windows = schema.get("review_windows") or {}
@@ -1764,10 +2055,19 @@ def validate_kit(
                     f"{engagement_path.name} contains unproduced fixed future date promise: {label!r}."
                 )
 
+    funnel_report = check_facebook_to_youtube_funnel(cadence, eng_text) if (cadence and eng_text) else {
+        "ok": False,
+        "checks": {},
+        "errors": ["Skipped Facebook-to-YouTube funnel check due to missing cadence or engagement kit."],
+    }
+    if cadence and eng_text and not funnel_report["ok"]:
+        errors.extend(funnel_report["errors"])  # type: ignore[arg-type]
+
     return {
         "passed": len(errors) == 0,
         "cadence_path": str(cadence_path),
         "engagement_path": str(engagement_path),
+        "facebook_to_youtube_funnel": funnel_report,
         "errors": errors,
     }
 
@@ -1775,8 +2075,8 @@ def validate_kit(
 def build_cli() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Post-master multilingual localization exporter, VP9/4K60 ffprobe verifier, "
-            "and publishing/engagement kit validator."
+            "Post-master multilingual localization exporter, 8K60/1080p60 pre-upload ffprobe verifier, "
+            "MLA/TTS packaging verifier, and Facebook-to-YouTube growth kit validator."
         )
     )
     parser.add_argument(
@@ -1816,7 +2116,18 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--validate-kit",
         action="store_true",
-        help="Validate dist/analytics_cadence.json and dist/engagement_kit.md.",
+        help="Validate dist/analytics_cadence.json, dist/engagement_kit.md, and Facebook-to-YouTube funnel.",
+    )
+    parser.add_argument(
+        "--validate-mla",
+        action="store_true",
+        help="Validate MLA packaging, WCAG -20 dB dubbing stems spec, and 8K60/1080p60 TTS mastering wiring.",
+    )
+    parser.add_argument(
+        "--stems-dir",
+        type=Path,
+        default=None,
+        help="Optional dubbing stems directory to verify alongside --validate-mla.",
     )
     parser.add_argument(
         "--episode",
@@ -1852,6 +2163,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         or args.verify_master
         or args.verify_vp9
         or args.validate_kit
+        or args.validate_mla
     ):
         parser.print_help()
         return 2
@@ -1918,6 +2230,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         results["validate_kit"] = kit_report
         if not kit_report["passed"]:
+            exit_code = 1
+
+    if args.validate_mla:
+        mla_report = verify_mla_packaging(
+            manifest_path=args.manifest,
+            cadence_path=args.cadence_json,
+            stems_dir=args.stems_dir,
+        )
+        results["validate_mla"] = mla_report
+        if not mla_report["passed"]:
             exit_code = 1
 
     print(json.dumps(results, ensure_ascii=False, indent=2))
