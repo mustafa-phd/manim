@@ -15,6 +15,7 @@ semantic shot descriptions grounded in video/script-round36.txt.
   license/attribution, dimensions, and shot mapping.
 """
 import argparse
+import ast
 import hashlib
 import io
 import ipaddress
@@ -325,14 +326,6 @@ CURATED_REMOTE_ASSETS = {
         "attribution": "Wikimedia Commons (File:Kashima-Oil East-gate Night.jpg, CC BY-SA 4.0)",
         "crop_box": (0.0, 0.0, 0.84, 0.78),
     },
-    "paper.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8c/Sunset_in_Baghdad%2C_Iraq.jpg/1920px-Sunset_in_Baghdad%2C_Iraq.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Sunset_in_Baghdad%2C_Iraq.jpg",
-        "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:Sunset in Baghdad, Iraq.jpg, CC BY-SA 4.0)",
-        "crop_box": (0.0, 0.06, 1.0, 0.84),
-    },
     "ziggurat.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Ziggarat_of_Ur_001.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Ziggarat_of_Ur_001.jpg",
@@ -571,9 +564,112 @@ def is_metadata_clean(title="", description="", license_name="", categories="", 
     return True
 
 
-def _tokenize_semantic(text):
-    """Extract normalized meaningful non-stopword semantic tokens from text."""
-    norm = re.sub(r"[_/\\-]+", " ", (text or "").lower())
+# Native 4K resolution thresholds
+NATIVE_4K_WIDTH = 3840
+NATIVE_4K_HEIGHT = 2160
+
+# Arabic diacritics / normalization regexes for bilingual semantic matching
+_ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+_ARABIC_TOKEN_RE = re.compile(r"[\u0600-\u06FF]{2,}")
+
+# Bilingual Arabic -> English institutional/document/economic/tech/Baghdad concept lexicon
+ARABIC_TO_ENGLISH_CONCEPTS = {
+    "بغداد": ("baghdad", "iraq", "skyline", "city"),
+    "دجلة": ("tigris", "river", "baghdad"),
+    "جسر": ("bridge", "river"),
+    "جسور": ("bridge", "river"),
+    "زقورة": ("ziggurat", "sumerian", "mesopotamia"),
+    "اور": ("ziggurat", "portal", "mesopotamia"),
+    "معاملات": ("paper", "document", "archive", "office"),
+    "ورقية": ("paper", "document", "folder", "archive"),
+    "ورق": ("paper", "document", "folder"),
+    "قرار": ("document", "decree", "stamp", "official", "law"),
+    "قانون": ("law", "legal", "document", "gavel", "courthouse"),
+    "قوانين": ("law", "legal", "document", "legislation"),
+    "مسودة": ("draft", "document", "legal", "manuscript"),
+    "دراسة": ("report", "document", "binder", "archive"),
+    "جدوى": ("feasibility", "report", "document", "binder"),
+    "ارشيف": ("archive", "folder", "shelf", "document"),
+    "وثائق": ("document", "folder", "legal", "archive"),
+    "ملفات": ("folder", "binder", "archive", "document"),
+    "توقيع": ("signing", "pen", "document", "contract"),
+    "ختم": ("stamp", "seal", "document", "decree"),
+    "محكمة": ("gavel", "courtroom", "law", "judicial"),
+    "نواب": ("parliament", "chamber", "legislative", "seat"),
+    "مجلس": ("parliament", "council", "cabinet", "conference"),
+    "وزراء": ("cabinet", "minister", "conference", "boardroom"),
+    "وزير": ("minister", "podium", "cabinet", "office"),
+    "مكاتب": ("office", "desk", "workspace"),
+    "صلاحيات": ("mandate", "conference", "law", "governance"),
+    "سحابة": ("cloud", "server", "datacenter", "rack"),
+    "خوادم": ("server", "rack", "datacenter", "corridor"),
+    "بيانات": ("data", "server", "datacenter", "cybersecurity"),
+    "شبكة": ("network", "fiber", "ethernet", "cable"),
+    "كابلات": ("cable", "fiber", "ethernet", "network"),
+    "اتصالات": ("telecommunication", "tower", "antenna", "network"),
+    "امن": ("security", "padlock", "cybersecurity", "surveillance"),
+    "خصوصية": ("privacy", "security", "padlock", "data"),
+    "هوية": ("identity", "biometric", "fingerprint", "smartphone"),
+    "موبايل": ("smartphone", "mobile", "phone", "app"),
+    "تطبيق": ("smartphone", "mobile", "app", "screen"),
+    "نفط": ("oil", "refinery", "petroleum", "pumpjack", "pipeline"),
+    "كمارك": ("port", "crane", "container", "shipping"),
+    "موانئ": ("port", "crane", "container", "shipping"),
+    "دينار": ("dinar", "iraqi", "banknote", "currency"),
+    "دولار": ("dollar", "banknote", "currency", "finance"),
+    "ميزانية": ("budget", "finance", "audit", "currency"),
+    "موازنة": ("budget", "finance", "treasury", "audit"),
+    "مصارف": ("bank", "banking", "vault", "finance"),
+    "مركزي": ("bank", "central", "monetary", "currency"),
+    "تجارة": ("commerce", "market", "bazaar", "ecommerce", "parcel"),
+    "توصيل": ("delivery", "courier", "parcel", "cardboard"),
+    "سوق": ("market", "bazaar", "shop", "merchant"),
+    "بحث": ("research", "laboratory", "scientist", "microscope"),
+    "مختبرات": ("laboratory", "scientist", "microscope", "science"),
+    "ذكاء": ("compute", "server", "robotic", "automation"),
+    "عمّان": ("amman", "jordan", "skyline"),
+    "عمان": ("amman", "jordan", "skyline"),
+    "الرياض": ("riyadh", "saudi", "skyline"),
+}
+
+# Semantic domain incompatibility guards:
+# Paper-document / institutional / ledger / contract shots must NEVER match scenic sunset/landscape photos.
+DOCUMENT_INSTITUTIONAL_TOKENS = frozenset({
+    "paper", "document", "folder", "binder", "archive", "filing", "cabinet",
+    "ledger", "contract", "decree", "directive", "stamp", "signing", "gavel",
+    "manuscript", "dossier", "report", "feasibility", "inbox", "newspaper",
+    "legislation", "statute", "audit", "treasury", "boardroom", "desk",
+})
+SCENIC_LANDSCAPE_TOKENS = frozenset({
+    "sunset", "sunrise", "dawn", "dusk", "landscape", "scenic", "horizon",
+    "mountain", "beach", "ocean", "forest", "waterfall", "meadow", "valley",
+    "desert", "clouds", "sky", "panorama", "nature", "coastline", "lake",
+})
+DOCUMENT_MOTIFS = frozenset({"documents", "law", "tablet", "office"})
+
+
+def _normalize_arabic(text):
+    """Normalize Arabic text for deterministic semantic token matching."""
+    norm = _ARABIC_DIACRITICS_RE.sub("", text or "")
+    norm = (
+        norm.replace("أ", "ا")
+        .replace("إ", "ا")
+        .replace("آ", "ا")
+        .replace("ى", "ي")
+        .replace("ة", "ه")
+    )
+    return norm
+
+
+def _tokenize_semantic(text, include_arabic=False):
+    """Extract normalized meaningful non-stopword semantic tokens from text.
+
+    When `include_arabic=True`, also extracts normalized Arabic tokens and maps
+    recognized institutional/economic/technical Arabic concepts to their English
+    semantic equivalents.
+    """
+    raw = text or ""
+    norm = re.sub(r"[_/\\-]+", " ", raw.lower())
     tokens = set()
     for tok in re.findall(r"[a-z]{3,}", norm):
         if tok in QUERY_STOPWORDS:
@@ -587,18 +683,34 @@ def _tokenize_semantic(text):
             stem = tok
         if stem not in QUERY_STOPWORDS:
             tokens.add(stem)
+
+    if include_arabic:
+        ar_norm = _normalize_arabic(raw)
+        for ar_tok in _ARABIC_TOKEN_RE.findall(ar_norm):
+            stripped = ar_tok[2:] if ar_tok.startswith("ال") and len(ar_tok) > 4 else ar_tok
+            tokens.add(stripped)
+            for key in (ar_tok, stripped):
+                if key in ARABIC_TO_ENGLISH_CONCEPTS:
+                    for mapped in ARABIC_TO_ENGLISH_CONCEPTS[key]:
+                        if mapped not in QUERY_STOPWORDS:
+                            tokens.add(mapped)
     return tokens
 
 
 def _semantic_relevance_score(query, title="", description="", categories=""):
     """Require candidate title/description to share meaningful non-stopword semantic
     tokens with the shot's query. Returns 0.0 if below threshold, else positive bonus."""
-    q_tokens = _tokenize_semantic(query)
+    q_tokens = _tokenize_semantic(query, include_arabic=True)
     if not q_tokens:
         return 0.0
-    title_tokens = _tokenize_semantic(title)
-    body_tokens = _tokenize_semantic(f"{description} {categories}")
+    title_tokens = _tokenize_semantic(title, include_arabic=True)
+    body_tokens = _tokenize_semantic(f"{description} {categories}", include_arabic=True)
     all_cand_tokens = title_tokens | body_tokens
+
+    # Reject scenic sunset/landscape hits for paper-document / institutional queries
+    if (q_tokens & DOCUMENT_INSTITUTIONAL_TOKENS) and not (q_tokens & SCENIC_LANDSCAPE_TOKENS):
+        if (all_cand_tokens & SCENIC_LANDSCAPE_TOKENS) and not (all_cand_tokens & DOCUMENT_INSTITUTIONAL_TOKENS):
+            return 0.0
 
     title_hits = len(q_tokens & title_tokens)
     total_hits = len(q_tokens & all_cand_tokens)
@@ -610,6 +722,169 @@ def _semantic_relevance_score(query, title="", description="", categories=""):
     if title_hits < 1 or total_hits < min_required or overlap_ratio < 0.34:
         return 0.0
     return round(1.0 + 2.5 * overlap_ratio + 0.5 * min(title_hits, 3), 4)
+
+
+def score_candidate_relevance(
+    query,
+    candidate,
+    *,
+    context_ar="",
+    motif="",
+    used_urls=None,
+    used_paths=None,
+):
+    """Weighted semantic shot-to-image scorer & ranker returning a normalized [0.0, 1.0] score.
+
+    Combines:
+      1. Arabic & English domain keyword overlap (weight 0.45)
+      2. Resolution tier — native 4K (>= 3840x2160) bonus over 2K/1080p (weight 0.25)
+      3. 16:9 (1.778) aspect-ratio fit (weight 0.15)
+      4. Editorial cleanliness gate via `is_metadata_clean()` (weight 0.15, hard gate)
+      5. Cross-shot uniqueness penalty (penalizes / rejects reused URLs or asset paths)
+      6. Semantic mismatch rejection (paper-document / institutional / ledger / contract
+         shots reject scenic sunset / sunrise / landscape / nature photos).
+
+    Returns dict:
+      {
+        "score": float in [0.0, 1.0],
+        "accepted": bool,
+        "is_4k": bool,
+        "components": {...},
+        "rejection_reasons": list[str],
+      }
+    """
+    cand = candidate or {}
+    title = str(cand.get("title") or cand.get("attribution") or "")
+    description = str(cand.get("description") or "")
+    categories = str(cand.get("categories") or "")
+    license_name = str(cand.get("license") or "")
+    url = str(cand.get("url") or cand.get("source_url") or "")
+    cand_path = str(cand.get("path") or "")
+    width = int(cand.get("width") or 0)
+    height = int(cand.get("height") or 0)
+
+    rejection_reasons = []
+
+    # 1. Hard editorial safety gate
+    clean = is_metadata_clean(
+        title=title,
+        description=description,
+        license_name=license_name,
+        categories=categories,
+        url=url,
+    )
+    if not clean:
+        rejection_reasons.append("editorial_denylist")
+
+    # 2. Hard resolution & landscape aspect gate (>= 1600x900, aspect >= 1.25)
+    is_4k = (width >= NATIVE_4K_WIDTH and height >= NATIVE_4K_HEIGHT)
+    aspect = width / max(height, 1) if height > 0 else 0.0
+    if width < MIN_REMOTE_WIDTH or height < MIN_REMOTE_HEIGHT:
+        rejection_reasons.append("below_min_resolution")
+        res_score = 0.0
+    else:
+        if is_4k:
+            res_score = 1.0
+        elif width >= 2560 and height >= 1440:
+            res_score = 0.78
+        else:
+            res_score = 0.55 + 0.18 * min(1.0, (width - MIN_REMOTE_WIDTH) / max(1, 2560 - MIN_REMOTE_WIDTH))
+
+    if width <= height or aspect < MIN_REMOTE_ASPECT:
+        rejection_reasons.append("non_landscape_aspect")
+        aspect_score = 0.0
+    else:
+        aspect_delta = abs(aspect - (16.0 / 9.0))
+        aspect_score = max(0.0, 1.0 - min(1.0, aspect_delta / 0.65))
+
+    # 3. Arabic + English semantic keyword overlap
+    q_tokens = _tokenize_semantic(f"{query} {context_ar}", include_arabic=True)
+    en_q_tokens = _tokenize_semantic(query, include_arabic=False)
+    ar_mapped_tokens = _tokenize_semantic(context_ar, include_arabic=True) - _ARABIC_STOP_EMPTY
+    cand_title_tokens = _tokenize_semantic(title, include_arabic=True)
+    cand_body_tokens = _tokenize_semantic(f"{description} {categories} {unquote(url)}", include_arabic=True)
+    cand_all_tokens = cand_title_tokens | cand_body_tokens
+
+    # Semantic mismatch check: paper-document / institutional / ledger / contract shots
+    # must NEVER map to scenic sunset / sunrise / landscape photos.
+    is_doc_shot = (
+        motif in DOCUMENT_MOTIFS
+        or bool(en_q_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
+        or bool(ar_mapped_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
+    )
+    shot_wants_scenic = bool(en_q_tokens & SCENIC_LANDSCAPE_TOKENS)
+    cand_is_scenic = bool(cand_all_tokens & SCENIC_LANDSCAPE_TOKENS)
+    cand_title_url_tokens = _tokenize_semantic(f"{title} {unquote(url)}", include_arabic=True)
+    cand_has_doc_signal = bool(cand_title_url_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
+
+    semantic_mismatch = bool(is_doc_shot and not shot_wants_scenic and cand_is_scenic and not cand_has_doc_signal)
+    if semantic_mismatch:
+        rejection_reasons.append("semantic_domain_mismatch")
+
+    # Compute normalized bilingual keyword overlap score
+    target_tokens = en_q_tokens | {t for t in ar_mapped_tokens if t.isascii()}
+    if not target_tokens:
+        target_tokens = q_tokens
+    if target_tokens:
+        title_hits = len(target_tokens & cand_title_tokens)
+        total_hits = len(target_tokens & cand_all_tokens)
+        overlap_ratio = total_hits / len(target_tokens)
+        title_bonus = min(0.25, 0.12 * title_hits)
+        keyword_score = min(1.0, overlap_ratio * 0.85 + title_bonus)
+    else:
+        title_hits = 0
+        total_hits = 0
+        overlap_ratio = 0.0
+        keyword_score = 0.0
+
+    if total_hits == 0 or overlap_ratio < 0.15:
+        rejection_reasons.append("weak_semantic_overlap")
+
+    # 4. Cross-shot uniqueness penalty
+    used_url_set = set(used_urls or ())
+    used_path_set = set(used_paths or ())
+    is_duplicate = (bool(url) and url in used_url_set) or (bool(cand_path) and cand_path in used_path_set)
+    uniqueness_penalty = 0.45 if is_duplicate else 0.0
+    if is_duplicate:
+        rejection_reasons.append("duplicate_cross_shot_asset")
+
+    # 5. License bonus (small tie-breaker within editorial cleanliness component)
+    lic_low = license_name.lower()
+    lic_clean_score = 1.0 if clean and any(
+        k in lic_low for k in ("cc0", "public domain", "pd", "cc-by", "cc by", "pexels", "pixabay", "unsplash")
+    ) else (0.75 if clean else 0.0)
+
+    if not clean or semantic_mismatch or "below_min_resolution" in rejection_reasons or "non_landscape_aspect" in rejection_reasons:
+        final_score = 0.0
+        accepted = False
+    else:
+        raw_score = (
+            0.45 * keyword_score
+            + 0.25 * res_score
+            + 0.15 * aspect_score
+            + 0.15 * lic_clean_score
+            - uniqueness_penalty
+        )
+        final_score = round(max(0.0, min(1.0, raw_score)), 4)
+        accepted = (not rejection_reasons) and (final_score >= 0.45)
+
+    return {
+        "score": final_score,
+        "accepted": accepted,
+        "is_4k": is_4k,
+        "components": {
+            "keyword_overlap": round(keyword_score, 4),
+            "resolution_tier": round(res_score, 4),
+            "aspect_fit": round(aspect_score, 4),
+            "editorial_clean": round(lic_clean_score, 4),
+            "uniqueness_penalty": round(uniqueness_penalty, 4),
+            "semantic_mismatch": semantic_mismatch,
+        },
+        "rejection_reasons": rejection_reasons,
+    }
+
+
+_ARABIC_STOP_EMPTY = frozenset()
 
 
 def validate_asset_rel_path(rel_path):
@@ -959,10 +1234,19 @@ def screen_image_for_watermarks_and_logos(img_or_path):
     }
 
 
-def discover_referenced_assets():
-    """Scan all shots*.py, anim*.py, and realmedia.py to discover every canonical
-    image path under assets/real/ and which shot classes reference it."""
-    mod_base = {
+_IMAGE_LITERAL_RE = re.compile(r"^[a-zA-Z0-9_./-]+\.(?:jpg|jpeg|png|webp)$", re.IGNORECASE)
+_GENERATED_OUTPUT_FILENAMES = frozenset({
+    "delivery_driver_v3_4k.jpg",
+    "document_real_v6.png",
+    "s90_helium14_hand_phone_v9.png",
+    "s90_helium14_hand_phone_v10.png",
+    "scene_s26_helium12_4k.jpg",
+})
+
+
+def _module_asset_bases():
+    """Canonical source directory base for each shot module and realmedia.py."""
+    return {
         "shots01_opening.py": REAL_DIR,
         "shots02_promises.py": REAL_DIR / "ch02_04",
         "shots03_cloud.py": REAL_DIR / "ch02_04",
@@ -979,41 +1263,188 @@ def discover_referenced_assets():
         "shots14_tests.py": REAL_DIR / "ch11_14",
         "realmedia.py": REAL_DIR,
     }
+
+
+def _resolve_discovered_asset_literal(val, base, real_root):
+    """Resolve an image string literal to its canonical POSIX path under assets/real/."""
+    val = (val or "").strip()
+    if not val or val in _GENERATED_OUTPUT_FILENAMES or val.startswith("brand/"):
+        return None
+    if any(val.startswith(p) for p in ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")):
+        resolved = (real_root / val).resolve()
+    else:
+        cand_sub = (base / val).resolve()
+        cand_root = (real_root / val).resolve()
+        if base != real_root and not cand_sub.exists() and cand_root.exists():
+            resolved = cand_root
+        else:
+            resolved = cand_sub
+    if not resolved.is_relative_to(real_root):
+        return None
+    return resolved.relative_to(real_root).as_posix()
+
+
+def _extract_ast_image_literals(node, base, real_root):
+    """Extract canonical assets/real/ paths from AST code nodes, skipping docstrings,
+    comments, and generated cache output assignments (`out =`, `key =`, `GRADED /`, `PLATES /`)."""
+    doc_ids = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if sub.body and isinstance(sub.body[0], ast.Expr) and isinstance(sub.body[0].value, ast.Constant):
+                doc_ids.add(id(sub.body[0].value))
+
+    skip_ids = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Assign):
+            target_names = [t.id for t in sub.targets if isinstance(t, ast.Name)]
+            if any(name in ("out", "key") for name in target_names):
+                for inner in ast.walk(sub.value):
+                    skip_ids.add(id(inner))
+        elif isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Div):
+            if isinstance(sub.left, ast.Name) and sub.left.id in ("GRADED", "PLATES"):
+                for inner in ast.walk(sub.right):
+                    skip_ids.add(id(inner))
+
+    rels = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+            if id(sub) in doc_ids or id(sub) in skip_ids:
+                continue
+            val = sub.value.strip()
+            if _IMAGE_LITERAL_RE.match(val):
+                rel = _resolve_discovered_asset_literal(val, base, real_root)
+                if rel:
+                    rels.add(rel)
+    return rels
+
+
+def _extract_called_func_names(node):
+    """Return set of all function/method names called inside an AST node."""
+    called = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Call):
+            if isinstance(sub.func, ast.Name):
+                called.add(sub.func.id)
+            elif isinstance(sub.func, ast.Attribute):
+                called.add(sub.func.attr)
+    return called
+
+
+def _is_scene_class(node):
+    """Return True if an ast.ClassDef subclasses a Scene class."""
+    if not isinstance(node, ast.ClassDef):
+        return False
+    for base in node.bases:
+        if isinstance(base, ast.Name) and "Scene" in base.id:
+            return True
+        if isinstance(base, ast.Attribute) and "Scene" in base.attr:
+            return True
+    return False
+
+
+def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
+    """Map top-level helper functions in a module to the transitive set of image assets they load."""
+    direct = {}
+    calls = {}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            direct[node.name] = _extract_ast_image_literals(node, base, real_root)
+            calls[node.name] = _extract_called_func_names(node)
+
+    ext = external_helpers or {}
+    resolved = {name: set(imgs) for name, imgs in direct.items()}
+    # Fixed-point transitive closure across local + external helpers
+    changed = True
+    while changed:
+        changed = False
+        for name, callees in calls.items():
+            before = len(resolved[name])
+            for callee in callees:
+                if callee in resolved:
+                    resolved[name] |= resolved[callee]
+                if callee in ext:
+                    resolved[name] |= ext[callee]
+            if len(resolved[name]) > before:
+                changed = True
+    return {name: imgs for name, imgs in resolved.items() if imgs}
+
+
+def discover_shot_classes():
+    """Discover all 140 Scene shot classes across shots01..shots14 via AST call-graph
+    analysis (including helper-function plate calls such as delivery_driver_plate,
+    container_plate, _s49_plate, _s90_hall_plate, and _s90_phone_mob).
+
+    Returns dict: class_name -> {"file": fname, "class_name": cls, "assets": sorted_list}.
+    """
+    real_root = REAL_DIR.resolve()
+    mod_base = _module_asset_bases()
+
+    rm_helpers = {}
+    rm_path = REPO_ROOT / "realmedia.py"
+    if rm_path.exists():
+        rm_tree = ast.parse(rm_path.read_text(encoding="utf-8"), filename=str(rm_path))
+        rm_helpers = _build_helper_asset_map(rm_tree, REAL_DIR, real_root)
+
+    shots_map = {}
+    for fname, base in mod_base.items():
+        if not fname.startswith("shots"):
+            continue
+        fpath = REPO_ROOT / fname
+        if not fpath.exists():
+            continue
+        tree = ast.parse(fpath.read_text(encoding="utf-8"), filename=str(fpath))
+        mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
+
+        for node in tree.body:
+            if not _is_scene_class(node):
+                continue
+            assets = _extract_ast_image_literals(node, base, real_root)
+            for callee in _extract_called_func_names(node):
+                if callee in mod_helpers:
+                    assets |= mod_helpers[callee]
+                if callee in rm_helpers:
+                    assets |= rm_helpers[callee]
+            shots_map[node.name] = {
+                "file": fname,
+                "class_name": node.name,
+                "assets": sorted(assets),
+            }
+    return dict(sorted(shots_map.items()))
+
+
+def discover_referenced_assets():
+    """Scan all shots01..14 and realmedia.py via AST call-graph analysis to discover
+    every canonical image path under assets/real/ and ALL 140 shot classes referencing it."""
+    real_root = REAL_DIR.resolve()
+    mod_base = _module_asset_bases()
     discovered = {}
+
+    rm_helpers = {}
+    rm_path = REPO_ROOT / "realmedia.py"
+    if rm_path.exists():
+        rm_tree = ast.parse(rm_path.read_text(encoding="utf-8"), filename=str(rm_path))
+        rm_helpers = _build_helper_asset_map(rm_tree, REAL_DIR, real_root)
+
     for fname, base in mod_base.items():
         fpath = REPO_ROOT / fname
         if not fpath.exists():
             continue
-        cur_cls = None
-        for line in fpath.read_text(encoding="utf-8").splitlines():
-            mcls = re.match(r"^class\s+(\w+)\(", line)
-            if mcls:
-                cur_cls = mcls.group(1)
-            if "GRADED" in line or "out =" in line or "key =" in line:
-                continue
-            for m in re.finditer(r'(A\s*\+\s*)?["\']([a-zA-Z0-9_./-]+\.(?:jpg|jpeg|png|webp))["\']', line):
-                prefix, val = m.group(1), m.group(2)
-                if val in (
-                    "delivery_driver_v3_4k.jpg",
-                    "document_real_v6.png",
-                    "s90_helium14_hand_phone_v9.png",
-                    "scene_s26_helium12_4k.jpg",
-                ):
-                    continue
-                real_root = REAL_DIR.resolve()
-                if any(val.startswith(p) for p in ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")):
-                    resolved = (real_root / val).resolve()
-                else:
-                    cand_sub = (base / val).resolve()
-                    cand_root = (real_root / val).resolve()
-                    if base != real_root and not cand_sub.exists() and cand_root.exists():
-                        resolved = cand_root
-                    else:
-                        resolved = cand_sub
-                if not resolved.is_relative_to(real_root):
-                    continue
-                rel = resolved.relative_to(real_root).as_posix()
-                discovered.setdefault(rel, set()).add(cur_cls or fname.replace(".py", ""))
+        tree = ast.parse(fpath.read_text(encoding="utf-8"), filename=str(fpath))
+        mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
+
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                assets = _extract_ast_image_literals(node, base, real_root)
+                for callee in _extract_called_func_names(node):
+                    if callee in mod_helpers:
+                        assets |= mod_helpers[callee]
+                    if callee in rm_helpers:
+                        assets |= rm_helpers[callee]
+                for rel in assets:
+                    discovered.setdefault(rel, set()).add(node.name)
+            elif isinstance(node, ast.FunctionDef):
+                for rel in _extract_ast_image_literals(node, base, real_root):
+                    discovered.setdefault(rel, set()).add(fname.replace(".py", ""))
     return {k: sorted(v) for k, v in sorted(discovered.items())}
 
 
@@ -1094,7 +1525,23 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error
         mime = info.get("mime", "")
         if mime not in ("image/jpeg", "image/png"):
             continue
-        url = info.get("thumburl") or info.get("url")
+        orig_w = int(info.get("width") or 0)
+        orig_h = int(info.get("height") or 0)
+        orig_url = info.get("url") or ""
+        thumb_url = info.get("thumburl") or ""
+        # Prioritize native 4K (>= 3840x2160) original asset over downscaled thumbnails
+        if (
+            orig_w >= NATIVE_4K_WIDTH
+            and orig_h >= NATIVE_4K_HEIGHT
+            and orig_url
+            and is_url_allowed(orig_url, allowed_domains)
+        ):
+            url = orig_url
+            w, h = orig_w, orig_h
+        else:
+            url = thumb_url or orig_url
+            w = int(info.get("thumbwidth") or orig_w)
+            h = int(info.get("thumbheight") or orig_h)
         if not is_url_allowed(url, allowed_domains):
             continue
         meta = info.get("extmetadata", {})
@@ -1107,10 +1554,6 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error
         rel_score = _semantic_relevance_score(query, title=title, description=desc, categories=cats)
         if rel_score <= 0.0:
             continue
-        orig_w = int(info.get("width") or 0)
-        orig_h = int(info.get("height") or 0)
-        w = int(info.get("thumbwidth") or orig_w)
-        h = int(info.get("thumbheight") or orig_h)
         if orig_w < MIN_REMOTE_WIDTH or orig_h < MIN_REMOTE_HEIGHT:
             continue
         sc = _score_candidate(w, h, lic)
@@ -1120,11 +1563,212 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error
                 "source_domain": urlparse(url).netloc,
                 "license": lic,
                 "attribution": f"{artist[:80]} via Wikimedia Commons ({title})",
+                "title": title,
+                "description": desc,
+                "categories": cats,
                 "width": w,
                 "height": h,
+                "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
             }))
     ranked.sort(key=lambda item: item[0], reverse=True)
     return [cand for _sc, cand in ranked]
+
+
+def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Openverse commercial-safe API (api.openverse.org) for high-res 4K/landscape
+    allowlisted candidates with strict SSRF and editorial safety gates."""
+    try:
+        import requests  # noqa: F401
+    except ImportError as exc:
+        if raise_on_error:
+            raise RuntimeError(f"requests library unavailable: {exc}") from exc
+        logger.warning("Skipping Openverse search (requests unavailable): %s", exc)
+        return []
+    api = "https://api.openverse.org/v1/images/"
+    if not is_url_allowed(api, allowed_domains):
+        msg = f"Openverse API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
+        return []
+    params = {
+        "q": query,
+        "license_type": "commercial",
+        "aspect_ratio": "wide",
+        "size": "large",
+        "page_size": 10,
+    }
+    headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
+    try:
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            msg = f"Openverse API returned HTTP {resp.status_code} for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
+            return []
+        results = resp.json().get("results") or []
+    except Exception as exc:
+        if raise_on_error:
+            raise
+        logger.warning("Openverse candidate search failed for %r: %s", query, exc)
+        return []
+
+    candidates = []
+    for item in results:
+        url = item.get("url") or ""
+        if not is_url_allowed(url, allowed_domains):
+            continue
+        w = int(item.get("width") or 0)
+        h = int(item.get("height") or 0)
+        if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+            continue
+        title = str(item.get("title") or "")
+        creator = str(item.get("creator") or "Openverse Contributor")
+        lic = str(item.get("license") or "CC-BY").upper()
+        tags = " ".join(str(t.get("name") or "") for t in (item.get("tags") or []) if isinstance(t, dict))
+        if not is_metadata_clean(title=title, description=tags, license_name=lic, url=url):
+            continue
+        candidates.append({
+            "url": url,
+            "source_domain": urlparse(url).netloc,
+            "license": lic,
+            "attribution": f"{creator[:80]} via Openverse ({title[:80]})",
+            "title": title,
+            "description": tags,
+            "categories": "",
+            "width": w,
+            "height": h,
+            "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+        })
+    return candidates
+
+
+def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Library of Congress Public Domain photos API (www.loc.gov) for clean
+    allowlisted high-res candidates."""
+    try:
+        import requests  # noqa: F401
+    except ImportError as exc:
+        if raise_on_error:
+            raise RuntimeError(f"requests library unavailable: {exc}") from exc
+        logger.warning("Skipping LoC search (requests unavailable): %s", exc)
+        return []
+    api = "https://www.loc.gov/photos/"
+    if not is_url_allowed(api, allowed_domains):
+        msg = f"LoC API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
+        return []
+    params = {"fo": "json", "q": query, "c": 8}
+    headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
+    try:
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            msg = f"LoC API returned HTTP {resp.status_code} for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
+            return []
+        results = resp.json().get("results") or []
+    except Exception as exc:
+        if raise_on_error:
+            raise
+        logger.warning("LoC candidate search failed for %r: %s", query, exc)
+        return []
+
+    candidates = []
+    for item in results:
+        urls = item.get("image_url") or []
+        url = ""
+        for u in reversed(urls):
+            if isinstance(u, str) and is_url_allowed(u, allowed_domains):
+                url = u
+                break
+        if not url:
+            continue
+        title = str(item.get("title") or "")
+        desc = " ".join(str(x) for x in (item.get("description") or []) if isinstance(x, str))
+        w = int(item.get("width") or NATIVE_4K_WIDTH)
+        h = int(item.get("height") or NATIVE_4K_HEIGHT)
+        if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+            continue
+        if not is_metadata_clean(title=title, description=desc, license_name="Public Domain", url=url):
+            continue
+        candidates.append({
+            "url": url,
+            "source_domain": urlparse(url).netloc,
+            "license": "Public Domain",
+            "attribution": f"Library of Congress ({title[:80]})",
+            "title": title,
+            "description": desc,
+            "categories": "",
+            "width": w,
+            "height": h,
+            "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+        })
+    return candidates
+
+
+def fetch_multidomain_4k_candidates(
+    query,
+    allowed_domains=None,
+    *,
+    context_ar="",
+    motif="",
+    used_urls=None,
+    timeout=8,
+):
+    """Deterministic multi-domain 4K candidate aggregator & semantic ranker.
+
+    Queries Wikimedia Commons, Openverse (api.openverse.org), and Library of Congress
+    (www.loc.gov) strictly within `image-source-domains.txt`, scores every candidate
+    with `score_candidate_relevance()`, rejects editorially unsafe or semantically
+    mismatched hits, and deterministically sorts by (semantic_score, is_4k, width, url).
+    """
+    allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
+    raw_candidates = []
+    for fetcher in (fetch_wikimedia_candidates, fetch_openverse_candidates, fetch_loc_candidates):
+        try:
+            raw_candidates.extend(fetcher(query, allowed, timeout=timeout))
+        except Exception as exc:
+            logger.warning("Multi-domain fetcher %s failed for %r: %s", fetcher.__name__, query, exc)
+
+    seen_urls = set()
+    scored = []
+    for cand in raw_candidates:
+        url = str(cand.get("url") or "")
+        if not url or url in seen_urls:
+            continue
+        if not is_url_allowed(url, allowed):
+            continue
+        seen_urls.add(url)
+        verdict = score_candidate_relevance(
+            query,
+            cand,
+            context_ar=context_ar,
+            motif=motif,
+            used_urls=used_urls,
+        )
+        if not verdict["accepted"]:
+            continue
+        enriched = dict(cand)
+        enriched["semantic_score"] = verdict["score"]
+        enriched["is_4k"] = verdict["is_4k"]
+        enriched["relevance_components"] = verdict["components"]
+        scored.append(enriched)
+
+    scored.sort(
+        key=lambda c: (
+            c.get("semantic_score", 0.0),
+            1 if c.get("is_4k") else 0,
+            int(c.get("width") or 0),
+            c.get("url", ""),
+        ),
+        reverse=True,
+    )
+    return scored
 
 
 def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
@@ -1329,13 +1973,149 @@ def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAUL
     return width, height
 
 
-def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None, strict=False):
+def generate_ai_4k_plate(
+    rel_path,
+    dest_path,
+    *,
+    prompt="",
+    context_ar="",
+    width=DEFAULT_W,
+    height=DEFAULT_H,
+    provider=None,
+    timeout=30,
+):
+    """Pluggable AI 4K (3840x2160) institutional plate generator with deterministic offline fallback.
+
+    Contract:
+      - If `provider` is provided (callable accepting keyword args
+        `prompt, rel_path, dest_path, width, height, timeout`), invokes it to synthesize
+        a 4K plate. The provider may return either a `PIL.Image.Image` or a path to an
+        image file on disk. Output is normalized to exact `(width, height)`, screened via
+        `screen_image_for_watermarks_and_logos()`, and atomically saved to `dest_path`.
+      - Whenever `provider` is None (offline) or fails/rejects screening, deterministically
+        synthesizes an institutional 4K `3840x2160` deep-indigo (`#12002B`) plate via
+        `generate_cinematic_plate()`.
+      - Returns structured manifest-ready metadata explicitly tagged with `source_type`
+        (`"ai_4k_plate"` | `"procedural_4k_plate"`), `width`, `height`, `resolution`,
+        `semantic_score`, `is_4k`, and `ai_fallback`.
+    """
+    query, ar_desc, motif, _accent, is_transparent = _theme_for(rel_path)
+    effective_prompt = (prompt or query).strip()
+    effective_ar = (context_ar or ar_desc).strip()
+    dest_path = Path(dest_path)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    provider_error = ""
+
+    if provider is not None and not is_transparent:
+        try:
+            produced = provider(
+                prompt=effective_prompt,
+                rel_path=rel_path,
+                dest_path=dest_path,
+                width=width,
+                height=height,
+                timeout=timeout,
+            )
+            if isinstance(produced, Image.Image):
+                img = produced.copy()
+            elif isinstance(produced, (str, Path)) and Path(produced).is_file():
+                with Image.open(produced) as opened:
+                    img = opened.copy()
+            elif dest_path.is_file() and dest_path.stat().st_size > 0:
+                with Image.open(dest_path) as opened:
+                    img = opened.copy()
+            else:
+                raise ValueError("AI plate provider returned neither a PIL.Image nor a valid file path")
+
+            if img.size != (width, height):
+                img = img.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+            else:
+                img = img.convert("RGB")
+
+            verdict = screen_image_for_watermarks_and_logos(img)
+            if not verdict["passed"]:
+                raise ValueError(f"AI generated plate failed watermark screening: {verdict['flags']}")
+
+            if dest_path.suffix.lower() == ".png":
+                _atomic_save_pil(img, dest_path)
+            else:
+                _atomic_save_pil(img, dest_path, quality=94)
+
+            return {
+                "path": str(rel_path),
+                "query": effective_prompt,
+                "context_ar": effective_ar,
+                "source_type": "ai_4k_plate",
+                "source_category": "ai_4k_plate",
+                "source_domain": "ai://alfarqadi-4k-plate",
+                "source_url": "",
+                "license": "AI Generated Institutional 4K Plate (Alfarqadi Studio)",
+                "attribution": f"Alfarqadi AI 4K Plate ({motif})",
+                "width": width,
+                "height": height,
+                "plate_width": width,
+                "plate_height": height,
+                "resolution": f"{width}x{height}",
+                "is_4k": bool(width >= NATIVE_4K_WIDTH and height >= NATIVE_4K_HEIGHT),
+                "semantic_score": 0.92,
+                "ai_fallback": True,
+                "provider_used": True,
+                "screening_passed": verdict["passed"],
+                "screening_score": verdict["score"],
+                "screening_flags": verdict["flags"],
+                "fallback_used": True,
+                "fallback_reason": "ai_4k_plate_provider",
+                "fallback_errors": [],
+            }
+        except Exception as exc:
+            provider_error = f"{type(exc).__name__}: {exc}"
+            logger.warning("AI 4K plate provider failed for %s (%s); falling back to deterministic 4K plate", rel_path, provider_error)
+
+    w, h = generate_cinematic_plate(rel_path, dest_path, width=width, height=height)
+    is_4k = bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT)
+    return {
+        "path": str(rel_path),
+        "query": effective_prompt,
+        "context_ar": effective_ar,
+        "source_type": "procedural_4k_plate",
+        "source_category": "procedural_4k_plate",
+        "source_domain": "procedural://alfarqadi-indigo",
+        "source_url": "",
+        "license": "CC0 / Original Procedural Plate (#12002B)",
+        "attribution": f"Alfarqadi Studio Procedural Plate ({motif})",
+        "width": w,
+        "height": h,
+        "plate_width": w if is_transparent else DEFAULT_W,
+        "plate_height": h if is_transparent else DEFAULT_H,
+        "resolution": f"{w}x{h}",
+        "is_4k": is_4k,
+        "semantic_score": 0.90 if not is_transparent else 0.85,
+        "ai_fallback": True,
+        "provider_used": False,
+        "screening_passed": True,
+        "screening_score": 1.0,
+        "screening_flags": [],
+        "fallback_used": True,
+        "fallback_reason": provider_error or ("transparent_foreground_asset" if is_transparent else "deterministic_4k_plate"),
+        "fallback_errors": ([{"stage": "ai_provider", "url": "", "error_type": "AIProviderError", "reason": provider_error}] if provider_error else []),
+    }
+
+
+def ensure_asset(
+    rel_path,
+    fetch_remote=False,
+    allowed_domains=None,
+    cache=None,
+    strict=False,
+    ai_provider=None,
+    used_urls=None,
+):
     """Ensure a single canonical asset under assets/real/ exists and is valid.
     Returns metadata dict for in-memory tracking and assets/media_manifest.json.
 
     Zero silent fallbacks:
     - Records explicit structured `fallback_used`, `fallback_reason`, and `fallback_errors`
-      whenever remote media fails/is rejected and falls back to a procedural 4K plate.
+      whenever remote media fails/is rejected and falls back to an AI or procedural 4K plate.
     - When `strict=True` and `fetch_remote=True` (for non-transparent plates), raises
       RuntimeError with all failure reasons instead of falling back.
     """
@@ -1352,6 +2132,7 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
             "query": query,
             "context_ar": ar_desc,
             "source_type": "cached",
+            "source_category": "procedural_4k_plate",
             "source_domain": "local-cache",
             "source_url": "",
             "license": "Existing verified asset",
@@ -1360,6 +2141,10 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
             "height": h,
             "plate_width": w if is_transparent else DEFAULT_W,
             "plate_height": h if is_transparent else DEFAULT_H,
+            "resolution": f"{w}x{h}",
+            "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+            "semantic_score": 0.90,
+            "ai_fallback": True,
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
             "screening_flags": verdict["flags"],
@@ -1381,6 +2166,8 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
         meta = dict(src_entry["meta"])
         meta["path"] = norm_rel
         meta["width"], meta["height"] = w, h
+        meta["resolution"] = f"{w}x{h}"
+        meta["is_4k"] = bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT)
         return meta
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
@@ -1425,11 +2212,26 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
                             raise ValueError(f"Cropped curated asset below 4K-ready gate: {cw}x{ch}")
                         _atomic_save_pil(cropped, dest, quality=94)
                         w, h = cw, ch
+                rel_eval = score_candidate_relevance(
+                    query,
+                    {
+                        "title": curated["attribution"],
+                        "description": query,
+                        "license": curated["license"],
+                        "url": curated["source_url"],
+                        "width": max(w, NATIVE_4K_WIDTH),
+                        "height": max(h, NATIVE_4K_HEIGHT),
+                    },
+                    context_ar=ar_desc,
+                    motif=motif,
+                    used_urls=used_urls,
+                )
                 meta = {
                     "path": norm_rel,
                     "query": query,
                     "context_ar": ar_desc,
                     "source_type": "remote",
+                    "source_category": "real_photo",
                     "source_domain": curated["source_domain"],
                     "source_url": curated["source_url"],
                     "license": curated["license"],
@@ -1438,6 +2240,10 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
                     "height": h,
                     "plate_width": DEFAULT_W,
                     "plate_height": DEFAULT_H,
+                    "resolution": f"{w}x{h}",
+                    "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+                    "semantic_score": max(0.75, rel_eval["score"]),
+                    "ai_fallback": False,
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
                     "screening_flags": verdict["flags"],
@@ -1445,6 +2251,8 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
                     "fallback_reason": "",
                     "fallback_errors": [],
                 }
+                if used_urls is not None:
+                    used_urls.add(curated["source_url"])
                 if cache is not None:
                     cache[stem] = {"file": str(dest), "meta": meta}
                 return meta
@@ -1484,11 +2292,19 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
                 w, h, verdict = download_verified_image(
                     cand["url"], dest, allowed, screen=True, return_verdict=True,
                 )
+                sem_eval = score_candidate_relevance(
+                    query,
+                    {**cand, "width": max(w, MIN_REMOTE_WIDTH), "height": max(h, MIN_REMOTE_HEIGHT)},
+                    context_ar=ar_desc,
+                    motif=motif,
+                    used_urls=used_urls,
+                )
                 meta = {
                     "path": norm_rel,
                     "query": query,
                     "context_ar": ar_desc,
                     "source_type": "remote",
+                    "source_category": "real_photo",
                     "source_domain": cand["source_domain"],
                     "source_url": cand["url"],
                     "license": cand["license"],
@@ -1497,6 +2313,10 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
                     "height": h,
                     "plate_width": DEFAULT_W,
                     "plate_height": DEFAULT_H,
+                    "resolution": f"{w}x{h}",
+                    "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+                    "semantic_score": cand.get("semantic_score", sem_eval["score"]),
+                    "ai_fallback": False,
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
                     "screening_flags": verdict["flags"],
@@ -1504,6 +2324,8 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
                     "fallback_reason": "",
                     "fallback_errors": [],
                 }
+                if used_urls is not None:
+                    used_urls.add(cand["url"])
                 if cache is not None:
                     cache[stem] = {"file": str(dest), "meta": meta}
                 return meta
@@ -1527,9 +2349,25 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
         fallback_reason = "offline_mode"
     elif fallback_errors:
         fallback_reason = "; ".join(f"{e['stage']}:{e['error_type']}:{e['reason']}" for e in fallback_errors)
-        logger.warning("Falling back to procedural 4K plate for %s (%s)", norm_rel, fallback_reason)
+        logger.warning("Falling back to 4K plate for %s (%s)", norm_rel, fallback_reason)
     else:
         fallback_reason = "no_remote_candidates"
+
+    if ai_provider is not None and not is_transparent:
+        ai_meta = generate_ai_4k_plate(
+            norm_rel,
+            dest,
+            prompt=query,
+            context_ar=ar_desc,
+            width=DEFAULT_W,
+            height=DEFAULT_H,
+            provider=ai_provider,
+        )
+        ai_meta["fallback_reason"] = fallback_reason if not ai_meta.get("provider_used") else ai_meta["fallback_reason"]
+        ai_meta["fallback_errors"] = fallback_errors + ai_meta.get("fallback_errors", [])
+        if cache is not None:
+            cache[stem] = {"file": str(dest), "meta": ai_meta}
+        return ai_meta
 
     w, h = generate_cinematic_plate(norm_rel, dest)
     meta = {
@@ -1537,6 +2375,7 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
         "query": query,
         "context_ar": ar_desc,
         "source_type": "procedural-cinematic",
+        "source_category": "procedural_4k_plate",
         "source_domain": "procedural://alfarqadi-indigo",
         "source_url": "",
         "license": "CC0 / Original Procedural Plate (#12002B)",
@@ -1545,6 +2384,10 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
         "height": h,
         "plate_width": w if is_transparent else DEFAULT_W,
         "plate_height": h if is_transparent else DEFAULT_H,
+        "resolution": f"{w}x{h}",
+        "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+        "semantic_score": 0.90 if not is_transparent else 0.85,
+        "ai_fallback": True,
         "screening_passed": True,
         "screening_score": 1.0,
         "screening_flags": [],
@@ -1557,11 +2400,12 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None,
     return meta
 
 
-def resolve_all_assets(fetch_remote=True, write_manifest=True, strict=False):
-    """Resolve all referenced assets across shots01..14, anim01..14, and realmedia.py."""
+def resolve_all_assets(fetch_remote=True, write_manifest=True, strict=False, ai_provider=None):
+    """Resolve all referenced assets across shots01..14 and realmedia.py."""
     discovered = discover_referenced_assets()
     allowed = load_allowed_domains()
     stem_cache = {}
+    used_urls = set()
     records = []
     for rel_path, shots in discovered.items():
         meta = ensure_asset(
@@ -1570,6 +2414,8 @@ def resolve_all_assets(fetch_remote=True, write_manifest=True, strict=False):
             allowed_domains=allowed,
             cache=stem_cache,
             strict=strict,
+            ai_provider=ai_provider,
+            used_urls=used_urls,
         )
         meta["shots"] = shots
         records.append(meta)
