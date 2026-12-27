@@ -141,7 +141,7 @@ _ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
 
 
 def deep_icon(name, color, height=0.9, bg=None):
-    """Multicolour support icon in saturated deep tones (STANDARDS.md §6)."""
+    """Multicolour support icon in saturated deep tones."""
     eff_bg = C.BG if bg is None else bg
     safe_color = _ui_color(color, eff_bg)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
@@ -333,7 +333,7 @@ def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH):
 
 def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=0.90,
                 radius=0.28, fill=C.BG, stroke_width=3):
-    """Contrast plate sized FROM the measured label + fixed padding (STANDARDS.md §2/F3)."""
+    """Contrast plate sized FROM the measured label + fixed padding."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     safe_border = _ui_color(color, eff_bg)
     bg = RoundedRectangle(
