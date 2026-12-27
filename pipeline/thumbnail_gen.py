@@ -95,6 +95,8 @@ DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
 
 THUMB_WIDTH = 3840
 THUMB_HEIGHT = 2160
+PNG_COMPRESS_LEVEL = 1
+FAST_BLUR_DOWNSCALE = 4
 
 DARK_INDIGO = _ROOT_C.BG
 INDIGO = _ROOT_C.INDIGO
@@ -282,6 +284,7 @@ class ThumbnailSpec:
     hero_metric_text: str | None = None
     icon_path: str | None = "assets/icons/fa_pro/duotone/mobile-screen-button.svg"
     secondary_icon_path: str | None = "assets/icons/fa_pro/duotone/file-lines.svg"
+    backdrop_image_path: str | None = None
     include_logo: bool = False  # Strictly forbidden — enforced below
 
     def validate(self) -> None:
@@ -293,7 +296,7 @@ class ThumbnailSpec:
             raise ValueError(
                 f"Invalid hero_style {self.hero_style!r}; expected one of {VALID_HERO_STYLES}."
             )
-        for p_attr in (self.icon_path, self.secondary_icon_path):
+        for p_attr in (self.icon_path, self.secondary_icon_path, self.backdrop_image_path):
             if p_attr:
                 lower = str(p_attr).lower()
                 if any(tok in lower for tok in _FORBIDDEN_LOGO_PATTERNS):
@@ -387,8 +390,73 @@ DEFAULT_AB_VARIANTS: tuple[ThumbnailSpec, ...] = build_default_ab_specs()
 
 
 # ---------------------------------------------------------------------------
-# Studio Backdrop & Multicolor Vector Accent Helpers
+# Fast Blur & Photographic Studio Backdrop Helpers
 # ---------------------------------------------------------------------------
+def _fast_blur(img: Image.Image, radius: float, downscale: int = FAST_BLUR_DOWNSCALE) -> Image.Image:
+    """Fast 1/N-resolution downscale -> GaussianBlur -> bilinear upscale (avoids full-4K blur)."""
+    if radius <= 0.5:
+        return img
+    scale = max(1, int(downscale))
+    if scale == 1 or img.width < scale * 16 or img.height < scale * 16:
+        return img.filter(ImageFilter.GaussianBlur(radius=radius))
+    small_w = max(1, img.width // scale)
+    small_h = max(1, img.height // scale)
+    small = img.resize((small_w, small_h), resample=Image.Resampling.BILINEAR)
+    blurred = small.filter(ImageFilter.GaussianBlur(radius=max(0.5, float(radius) / scale)))
+    return blurred.resize(img.size, resample=Image.Resampling.BILINEAR)
+
+
+def _resolve_backdrop_photo_path(backdrop_image_path: str | None = None) -> Path | None:
+    """Resolve the concrete photographic backdrop path (explicit override or official MoDEG architectural banner)."""
+    if backdrop_image_path:
+        cand = Path(backdrop_image_path)
+        if not cand.is_absolute():
+            cand = REPO_ROOT / cand
+        if cand.is_file():
+            return cand
+    if OFFICIAL_MODEG_BANNER.is_file():
+        return OFFICIAL_MODEG_BANNER
+    return None
+
+
+def _load_photographic_backdrop_plate(
+    photo_path: Path,
+    target_w: int,
+    target_h: int,
+) -> np.ndarray | None:
+    """Load and cover-crop a concrete photographic backdrop at `(target_w, target_h)` as float32 RGB.
+
+    For `assets/emblems/modeg-bg.png`, extracts the clean text-free Babylonian Ishtar Gate
+    architectural relief panel on the left so zero competing text appears behind Arabic copy.
+    """
+    try:
+        with Image.open(photo_path) as raw:
+            im = raw.convert("RGB")
+        iw, ih = im.size
+        if photo_path.name.lower() == "modeg-bg.png" and iw > ih * 2:
+            # Clean text-free Babylonian Ishtar Gate relief & arch (blue banner text begins at x=423 for y<360)
+            crop_x1 = min(iw, int(iw * 0.252))  # ~413px (strictly left of all banner text)
+            crop_y1 = min(ih, int(ih * 0.56))   # ~349px (above bottom subtitle & flag stripe)
+            im = im.crop((0, 0, crop_x1, crop_y1))
+            iw, ih = im.size
+
+        target_aspect = target_w / float(target_h)
+        cur_aspect = iw / float(max(1, ih))
+        if cur_aspect > target_aspect:
+            new_w = max(1, int(round(ih * target_aspect)))
+            x0 = (iw - new_w) // 2
+            im = im.crop((x0, 0, x0 + new_w, ih))
+        elif cur_aspect < target_aspect:
+            new_h = max(1, int(round(iw / target_aspect)))
+            y0 = max(0, (ih - new_h) // 2)
+            im = im.crop((0, y0, iw, min(ih, y0 + new_h)))
+
+        resized = im.resize((target_w, target_h), resample=Image.Resampling.LANCZOS)
+        return np.asarray(resized, dtype=np.float32)
+    except Exception:
+        return None
+
+
 def _build_studio_backdrop(
     width: int,
     height: int,
@@ -396,8 +464,12 @@ def _build_studio_backdrop(
     accent_hex: str,
     gold_hex: str,
     hero_style: str = "medallion",
-) -> Image.Image:
-    """Create a rich dark indigo #12002B institutional studio backdrop with radial lighting."""
+    backdrop_image_path: str | None = None,
+) -> tuple[Image.Image, str, str | None]:
+    """Create a 4K photographic institutional backdrop with deep indigo #12002B scrim and lighting.
+
+    Returns `(rgba_canvas, backdrop_mode, backdrop_source_rel)`.
+    """
     bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)
     accent_rgb = np.array(hex_to_rgb(accent_hex), dtype=np.float32)
     gold_rgb = np.array(hex_to_rgb(gold_hex), dtype=np.float32)
@@ -409,49 +481,88 @@ def _build_studio_backdrop(
 
     # Subtle lighting position variation per A/B variant while keeping #12002B base
     key_y = 0.48 if hero_style == "medallion" else (0.52 if hero_style == "stat_gauge" else 0.44)
-    d_left = np.sqrt(((xn - 0.24) * 1.45) ** 2 + ((yn - key_y) * 1.15) ** 2)
-    glow_left = np.exp(-(d_left ** 2) / 0.22) * 0.42
+    d_left = np.sqrt(((xn - 0.25) * 1.35) ** 2 + ((yn - key_y) * 1.15) ** 2)
+    glow_left = np.exp(-(d_left ** 2) / 0.24) * 0.40
 
-    d_tr = np.sqrt(((xn - 0.82) * 1.3) ** 2 + ((yn - 0.18) * 1.2) ** 2)
-    glow_tr = np.exp(-(d_tr ** 2) / 0.28) * 0.22
+    d_tr = np.sqrt(((xn - 0.80) * 1.3) ** 2 + ((yn - 0.20) * 1.2) ** 2)
+    glow_tr = np.exp(-(d_tr ** 2) / 0.28) * 0.18
 
-    d_gold = np.sqrt(((xn - 0.24) * 1.8) ** 2 + ((yn - key_y) * 1.4) ** 2)
-    glow_gold = np.exp(-(d_gold ** 2) / 0.08) * 0.14
+    d_gold = np.sqrt(((xn - 0.24) * 1.75) ** 2 + ((yn - key_y) * 1.35) ** 2)
+    glow_gold = np.exp(-(d_gold ** 2) / 0.09) * 0.16
 
     d_center = np.sqrt((xn - 0.5) ** 2 + (yn - 0.5) ** 2)
-    vignette = np.clip(1.0 - 0.28 * (d_center ** 2), 0.78, 1.0)
+    vignette = np.clip(1.0 - 0.30 * (d_center ** 2), 0.76, 1.0)
 
-    canvas = np.zeros((gh, gw, 3), dtype=np.float32)
+    studio_base = np.zeros((gh, gw, 3), dtype=np.float32)
     for c in range(3):
         val = (
             bg_rgb[c]
             + (accent_rgb[c] - bg_rgb[c]) * (glow_left + glow_tr)
             + (gold_rgb[c] - bg_rgb[c]) * glow_gold
         ) * vignette
-        canvas[:, :, c] = np.clip(val, 0, 255)
+        studio_base[:, :, c] = np.clip(val, 0, 255)
 
-    img = Image.fromarray(canvas.astype(np.uint8), mode="RGB").resize(
-        (width, height), resample=Image.Resampling.BICUBIC
+    photo_path = _resolve_backdrop_photo_path(backdrop_image_path)
+    photo_arr = (
+        _load_photographic_backdrop_plate(photo_path, gw, gh)
+        if photo_path is not None
+        else None
     )
 
+    if photo_arr is not None and photo_path is not None:
+        # Enhance local architectural relief contrast, then grade into deep institutional indigo + warm gold highlights
+        lum = (
+            0.299 * photo_arr[:, :, 0]
+            + 0.587 * photo_arr[:, :, 1]
+            + 0.114 * photo_arr[:, :, 2]
+        )
+        p5, p95 = float(np.percentile(lum, 5)), float(np.percentile(lum, 95))
+        norm_lum = np.clip((lum - p5) / max(12.0, p95 - p5), 0.0, 1.0)
+        # Blend natural photo chroma with institutional indigo-gold cinematic grade
+        photo_graded = np.zeros_like(photo_arr)
+        tint_hi = np.array([156.0, 128.0, 214.0], dtype=np.float32)
+        for c in range(3):
+            graded = bg_rgb[c] + (tint_hi[c] - bg_rgb[c]) * (norm_lum ** 0.85)
+            photo_graded[:, :, c] = 0.55 * graded + 0.45 * photo_arr[:, :, c] * (0.42 + 0.35 * norm_lum)
+
+        # Directional visibility mask:
+        # - Strongest photographic relief across left/mid hero zone (x in 0.08..0.56)
+        # - Clean dark indigo scrim over right-hand Arabic text column (x > 0.46) for AAA mobile contrast
+        # - Clean dark indigo corners (top-left #12002B signature & bottom-right YouTube timestamp clearance)
+        right_scrim = np.clip((xn - 0.34) / 0.28, 0.0, 1.0)
+        tl_corner = np.exp(-((xn / 0.11) ** 2 + (yn / 0.14) ** 2))
+        br_corner = np.exp(-(((1.0 - xn) / 0.24) ** 2 + ((1.0 - yn) / 0.26) ** 2))
+        photo_weight = (0.58 - 0.48 * right_scrim) * (1.0 - 0.92 * tl_corner) * (1.0 - 0.90 * br_corner)
+        photo_weight = np.clip(photo_weight, 0.04, 0.62)[:, :, None]
+
+        blended = studio_base * (1.0 - photo_weight) + photo_graded * photo_weight
+        # Reinforce corner dark indigo signature cleanly
+        corner_dark = np.clip(0.88 * tl_corner + 0.72 * br_corner, 0.0, 0.92)[:, :, None]
+        blended = blended * (1.0 - corner_dark) + bg_rgb[None, None, :] * corner_dark
+        canvas_arr = np.clip(blended, 0, 255).astype(np.uint8)
+        backdrop_mode = "photographic_scrim"
+        backdrop_source_rel = _to_portable_path(photo_path)
+    else:
+        canvas_arr = studio_base.astype(np.uint8)
+        backdrop_mode = "studio_indigo"
+        backdrop_source_rel = None
+
+    img = Image.fromarray(canvas_arr, mode="RGB").resize(
+        (width, height), resample=Image.Resampling.BICUBIC
+    ).convert("RGBA")
+
+    # Minimal institutional framing accents (no flat grid plate)
     overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
-    grid_color = (*hex_to_rgb(accent_hex), 28)
-    step = 192
-    for gx in range(step, width, step):
-        od.line([(gx, 0), (gx, height)], fill=grid_color, width=2)
-    for gy in range(step, height, step):
-        od.line([(0, gy), (width, gy)], fill=grid_color, width=2)
-
     div_x = int(width * 0.425)
-    od.line([(div_x, 300), (div_x, height - 300)], fill=(*hex_to_rgb(gold_hex), 95), width=6)
+    od.line([(div_x, 300), (div_x, height - 300)], fill=(*hex_to_rgb(gold_hex), 115), width=6)
     od.rectangle(
         [(SAFE_MARGIN_X, 130), (width - SAFE_MARGIN_X, 140)],
-        fill=(*hex_to_rgb(gold_hex), 110),
+        fill=(*hex_to_rgb(gold_hex), 125),
     )
 
-    img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
-    return img
+    img.alpha_composite(overlay)
+    return img, backdrop_mode, backdrop_source_rel
 
 
 def _rasterize_colored_svg(
@@ -718,14 +829,14 @@ def _draw_ministry_emblem_badge(canvas: Image.Image, spec: ThumbnailSpec) -> str
     badge_h = card_h + pad * 2
     badge = Image.new("RGBA", (badge_w, badge_h), (0, 0, 0, 0))
 
-    # Soft studio drop shadow behind the institutional MoDEG badge
+    # Soft studio drop shadow behind the institutional MoDEG badge (fast 1/4-res blur)
     shadow = Image.new("RGBA", (badge_w, badge_h), (0, 0, 0, 0))
     ImageDraw.Draw(shadow).rounded_rectangle(
         (pad + 8, pad + 14, pad + card_w + 8, pad + card_h + 14),
         radius=radius,
         fill=(*hex_to_rgb(_ROOT_C.BG_DEEP), 215),
     )
-    badge = Image.alpha_composite(badge, shadow.filter(ImageFilter.GaussianBlur(radius=18)))
+    badge = Image.alpha_composite(badge, _fast_blur(shadow, radius=18))
 
     # Pure white institutional card matching modeg-icon.jpg ground + primary-color accent rim
     bd = ImageDraw.Draw(badge)
@@ -750,9 +861,7 @@ def _draw_ministry_emblem_badge(canvas: Image.Image, spec: ThumbnailSpec) -> str
     # Position cleanly in the upper-left safe zone above the 3D hero plate
     paste_x = SAFE_MARGIN_X - 10
     paste_y = SAFE_MARGIN_Y - 12
-    merged = canvas.convert("RGBA")
-    merged.alpha_composite(badge, (paste_x, paste_y))
-    canvas.paste(merged.convert("RGB"))
+    canvas.alpha_composite(badge, (paste_x, paste_y))
     return _to_portable_path(OFFICIAL_MODEG_EMBLEM)
 
 
@@ -766,22 +875,26 @@ def _draw_left_visual_hero(
     cx, cy = 960, 1080
     plate = _render_3d_hero_plate(spec, plate_size=1360)
 
-    # Subtle radial studio backlight halo behind the 3D hero plate (zero flat 2D shapes)
-    halo = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    hd = ImageDraw.Draw(halo)
+    # Subtle radial studio backlight halo rendered at 1/4 resolution for fast blur
+    scale = FAST_BLUR_DOWNSCALE
+    small_w = max(1, canvas.width // scale)
+    small_h = max(1, canvas.height // scale)
+    halo_small = Image.new("RGBA", (small_w, small_h), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(halo_small)
     halo_hex = CORAL if spec.hero_style == "stat_gauge" else INDIGO
-    r_halo = 540
+    r_halo = 540 // scale
+    scx, scy = cx // scale, cy // scale
     hd.ellipse(
-        (cx - r_halo, cy - r_halo, cx + r_halo, cy + r_halo),
+        (scx - r_halo, scy - r_halo, scx + r_halo, scy + r_halo),
         fill=(*hex_to_rgb(halo_hex), 105),
     )
-    halo = halo.filter(ImageFilter.GaussianBlur(radius=85))
+    halo_small = halo_small.filter(ImageFilter.GaussianBlur(radius=85.0 / scale))
+    halo = halo_small.resize(canvas.size, resample=Image.Resampling.BILINEAR)
 
-    overlay = Image.alpha_composite(canvas.convert("RGBA"), halo)
+    canvas.alpha_composite(halo)
     paste_x = max(SAFE_MARGIN_X - 100, cx - plate.width // 2)
     paste_y = max(SAFE_MARGIN_Y - 60, cy - plate.height // 2)
-    overlay.alpha_composite(plate, (paste_x, paste_y))
-    canvas.paste(overlay.convert("RGB"))
+    canvas.alpha_composite(plate, (paste_x, paste_y))
 
 
 def _fit_arabic_font(
@@ -813,7 +926,7 @@ def _draw_rtl_text_with_shadow(
     font: ImageFont.FreeTypeFont,
     fill_hex: str,
 ) -> tuple[int, int, int, int]:
-    """Draw crisp RTL Arabic text right-aligned at (right_x, top_y) with subtle studio drop shadow."""
+    """Draw crisp RTL Arabic text right-aligned at (right_x, top_y) with fast tight-bbox drop shadow."""
     probe = ImageDraw.Draw(canvas)
     rel = probe.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
     tw = rel[2] - rel[0]
@@ -821,13 +934,29 @@ def _draw_rtl_text_with_shadow(
     y = top_y - rel[1]
     abs_bbox = (int(x + rel[0]), int(y + rel[1]), int(x + rel[2]), int(y + rel[3]))
 
-    shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    sd.text((x + 10, y + 14), text, font=font, fill=(8, 0, 22, 200), direction="rtl", language="ar")
-    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=14))
+    # Render drop shadow only inside a tight padded bounding box using 1/4-res blur
+    pad = 48
+    sx0 = max(0, abs_bbox[0] - pad)
+    sy0 = max(0, abs_bbox[1] - pad)
+    sx1 = min(canvas.width, abs_bbox[2] + pad + 16)
+    sy1 = min(canvas.height, abs_bbox[3] + pad + 20)
+    sw, sh = max(1, sx1 - sx0), max(1, sy1 - sy0)
 
-    fg_layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    fd = ImageDraw.Draw(fg_layer)
+    shadow = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    sd.text(
+        (x - sx0 + 10, y - sy0 + 14),
+        text,
+        font=font,
+        fill=(8, 0, 22, 215),
+        direction="rtl",
+        language="ar",
+    )
+    shadow = _fast_blur(shadow, radius=14)
+    canvas.alpha_composite(shadow, (sx0, sy0))
+
+    # Draw crisp foreground Arabic text directly onto the RGBA canvas (zero extra 4K layer allocation)
+    fd = ImageDraw.Draw(canvas)
     fd.text(
         (x, y),
         text,
@@ -836,10 +965,6 @@ def _draw_rtl_text_with_shadow(
         direction="rtl",
         language="ar",
     )
-
-    merged = Image.alpha_composite(canvas.convert("RGBA"), shadow)
-    merged = Image.alpha_composite(merged, fg_layer)
-    canvas.paste(merged.convert("RGB"))
     return abs_bbox
 
 
@@ -857,19 +982,20 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     q1_draw = _prepare_pil_kufi_render_text(q1)
     q2_draw = _prepare_pil_kufi_render_text(q2)
 
-    canvas = _build_studio_backdrop(
+    canvas, backdrop_mode, backdrop_source_rel = _build_studio_backdrop(
         spec.width,
         spec.height,
         spec.bg_color,
         spec.accent_color,
         spec.primary_color,
         hero_style=spec.hero_style,
+        backdrop_image_path=spec.backdrop_image_path,
     )
     _draw_left_visual_hero(canvas, spec, font_path)
     emblem_rel = _draw_ministry_emblem_badge(canvas, spec)
 
     # Snapshot rendered background BEFORE drawing text so WCAG contrast measurement is exact
-    bg_snapshot = canvas.copy()
+    bg_snapshot = canvas.convert("RGB")
     probe_draw = ImageDraw.Draw(canvas)
 
     right_edge_x = SAFE_BOX[2]  # 3456 (10% right margin)
@@ -901,14 +1027,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     )
 
     rule_y = q1_box[3] + gap_questions // 2
-    rule_overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    rd = ImageDraw.Draw(rule_overlay)
+    rd = ImageDraw.Draw(canvas)
     rd.rounded_rectangle(
         (right_edge_x - 520, rule_y - 6, right_edge_x, rule_y + 6),
         radius=6,
         fill=(*hex_to_rgb(spec.primary_color), 235),
     )
-    canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), rule_overlay).convert("RGB"))
 
     q2_top = q1_box[3] + gap_questions
     q2_box = _draw_rtl_text_with_shadow(canvas, q2_draw, right_edge_x, q2_top, font_q2, spec.secondary_color)
@@ -933,7 +1057,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     out_path = Path(spec.output_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.save(out_path, format="PNG", optimize=True)
+    canvas.convert("RGB").save(
+        out_path,
+        format="PNG",
+        compress_level=PNG_COMPRESS_LEVEL,
+        optimize=False,
+    )
 
     cache_key = (spec.hero_style, spec.hero_metric_text, spec.primary_color, spec.accent_color)
     hero_embedded_text = _HERO_3D_EMBEDDED_TEXT_CACHE.get(cache_key, False)
@@ -944,6 +1073,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "hero_render_mode": HERO_RENDER_MODE,
         "hero_three_d_component": HERO_THREE_D_COMPONENTS[spec.hero_style],
         "hero_embedded_text": hero_embedded_text,
+        "backdrop_mode": backdrop_mode,
+        "backdrop_source": backdrop_source_rel,
         "output_path": _to_portable_path(out_path),
         "width": spec.width,
         "height": spec.height,
