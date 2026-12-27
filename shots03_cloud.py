@@ -6,10 +6,16 @@ from common import (CORAL, GOLD, TEAL, building_tower_3d, frame_3d_safe,
                     institutional_plaque_3d, qmark, rtl_row)
 from components.shot_helpers import (CH02_PLATES, iraq_map_mob, question_row,
                                      shot_big as big, shot_bignum as bignum,
-                                     show_shot as show, support_icon)
+                                     show_shot as _show_shot, support_icon)
 from theme import C
 
 CREAM = C.CREAM
+
+
+def show(scene, shot_id, plate_mob, head, steps):
+    _show_shot(scene, shot_id, plate_mob, head, steps)
+    if getattr(scene, "animate_mode", False) and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*[m for m in (plate_mob, head) if m is not None])
 
 
 def _fit_w(mob, max_w):

@@ -2,12 +2,49 @@
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, Dot, Group,
                    Line, Rectangle, Scene, VGroup, VMobject)
 
+from arabic_text import pop_in, write_rtl
 from common import (CORAL, GOLD, TEAL, VIOLET, big, bignum, deep_icon, fit,
                     frame_3d_safe, institutional_plaque_3d, pill, rtl_row)
-from components.shot_helpers import CH05_PLATES, cine_cued as cine, plaque
+from components.shot_helpers import CH05_PLATES, cine_cued as _cine_cued, plaque
 from theme import C
 
 CREAM = C.CREAM
+
+
+def cine(scene, plate_mob, items):
+    _cine_cued(scene, plate_mob, items)
+    if getattr(scene, "animate_mode", False) and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(plate_mob)
+
+
+def _play_rehook_beat(scene, cue_key, text, accent=GOLD, icon_name="arrow-left-circle-fill"):
+    """Clean, budgeted visual handler for Wave 6F mid-video re-hook cues."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if not getattr(scene, "animate_mode", False) or cue_key not in cue_times:
+        return
+    scene.at(cue_key)
+    rt = min(0.75, scene.dur(cue_key, cap=0.75)) if hasattr(scene, "dur") else 0.65
+    label = fit(big(text, size=38, color=CREAM), 8.2)
+    ic = deep_icon(icon_name, accent, height=0.44)
+    badge = pill(
+        rtl_row(ic, label, buff=0.22), accent,
+        pad_x=0.52, pad_y=0.22, fill=C.BG, opacity=0.94, stroke_width=3.0,
+    )
+    badge.to_edge(DOWN, buff=0.38)
+    words = [w for w in text.split() if w]
+    t0 = float(cue_times[cue_key])
+    step = rt / max(len(words), 1)
+    ts = [(t0 + i * step, t0 + (i + 1) * step) for i in range(len(words))] if len(words) >= 2 else None
+    scene.play(
+        pop_in(badge, shift=UP * 0.14),
+        write_rtl(label[0], word_timestamps=ts, total_duration=rt),
+        run_time=rt,
+    )
+    if hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(badge)
+    prev = getattr(scene, "_prev_shot_group", None)
+    if prev is not None:
+        prev.add(badge)
 
 
 # ------------------------------------------------------------------ S37
@@ -377,6 +414,7 @@ class S41BothExplain(Scene):
              [(trails, "fade", "s41.thread_r"),
               (line1, "up", "s41.right"), (line2, "up", "s41.left"),
               (verdict, "zoom", "s41.verdict")])
+        _play_rehook_beat(self, "rehook.ch06_budget_stakes", "بس قبل لا نحكم على ولادة الوزارة")
 
 
 # ------------------------------------------------------------------ S42

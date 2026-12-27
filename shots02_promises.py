@@ -2,17 +2,55 @@
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, Line, Scene, VGroup)
 
+from arabic_text import pop_in, write_rtl
 from common import (CORAL, GOLD, TEAL, bar_chart_3d, deep_icon, frame_3d_safe,
-                    headline, institutional_plaque_3d, qmark as qmark, rtl_row)
+                    headline, institutional_plaque_3d, pill, qmark as qmark,
+                    rtl_row)
 from components.shot_helpers import (CH02_PLATES, H as H, W as W,
                                      bar_rect as bar, path_mob, plaque,
                                      shot_big as big, shot_bignum as bignum,
-                                     shot_counter as counter, show_shot as show,
+                                     shot_counter as counter, show_shot as _show_shot,
                                      support_icon)
 from theme import C
 
 CREAM = C.CREAM
 MUTED = C.TEXT_MUTED
+
+
+def show(scene, shot_id, plate_mob, head, steps):
+    _show_shot(scene, shot_id, plate_mob, head, steps)
+    if getattr(scene, "animate_mode", False) and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*[m for m in (plate_mob, head) if m is not None])
+
+
+def _play_rehook_beat(scene, cue_key, text, accent=GOLD, icon_name="arrow-left-circle-fill"):
+    """Clean, budgeted visual handler for Wave 6F mid-video re-hook cues."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if not getattr(scene, "animate_mode", False) or cue_key not in cue_times:
+        return
+    scene.at(cue_key)
+    rt = min(0.75, scene.dur(cue_key, cap=0.75)) if hasattr(scene, "dur") else 0.65
+    label = _fit_w(big(text, size=38, color=CREAM), 8.2)
+    ic = deep_icon(icon_name, accent, height=0.44)
+    badge = pill(
+        rtl_row(ic, label, buff=0.22), accent,
+        pad_x=0.52, pad_y=0.22, fill=C.BG, opacity=0.94, stroke_width=3.0,
+    )
+    badge.to_edge(DOWN, buff=0.38)
+    words = [w for w in text.split() if w]
+    t0 = float(cue_times[cue_key])
+    step = rt / max(len(words), 1)
+    ts = [(t0 + i * step, t0 + (i + 1) * step) for i in range(len(words))] if len(words) >= 2 else None
+    scene.play(
+        pop_in(badge, shift=UP * 0.14),
+        write_rtl(label[0], word_timestamps=ts, total_duration=rt),
+        run_time=rt,
+    )
+    if hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(badge)
+    prev = getattr(scene, "_prev_shot_group", None)
+    if prev is not None:
+        prev.add(badge)
 
 
 def _fit_w(mob, max_w):
@@ -260,6 +298,7 @@ class S14UnifyOrRepeat(Scene):
               ("يوحّد", unify, "rise"),
               ("لو", Group(streams, lo_ring, med, or_lab), "pop"),
               ("يكررها", repeat, "rise")])
+        _play_rehook_beat(self, "rehook.ch02_zero_cash", "بس السؤال الأهم بعده جاي")
 
 
 # ------------------------------------------------------------------ S16
