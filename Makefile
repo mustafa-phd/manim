@@ -4,14 +4,17 @@
 PYTHON      ?= python3
 STANDARD    ?= youtube
 CODEC       ?= h264
-OUT         ?= dist/ministry_digital_economy_master.mp4
-STEMS_DIR   ?= dist/dubbing_stems
+OUT                  ?= dist/ministry_digital_economy_master.mp4
+YOUTUBE_8K60_OUT     ?= dist/ministry_digital_economy_youtube_8k60.mp4
+FACEBOOK_1080P60_OUT ?= dist/ministry_digital_economy_facebook_1080p60.mp4
+STEMS_DIR            ?= dist/dubbing_stems
 PKG_OUT     ?= dist/release_package
 PACKAGE_OUT ?= $(PKG_OUT)
 EPISODES_DIR ?= episodes
 
 .PHONY: help new-episode assets assets-offline captions validate-captions \
         sfx align thumbnails preflight smoke draft preview master finalize \
+        youtube-8k60 facebook-1080p60 \
         dubbing-stems stems package \
         test test-audio lint qc clean
 
@@ -31,6 +34,8 @@ help:
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
 	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
+	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, 80-120M, BT.709) (VIDEO=... [VOICE=...] [YOUTUBE_8K60_OUT=...])"
+	@echo "  facebook-1080p60  Export Facebook main 16:9 1080p60 (1920x1080@60, 10-12M, BT.709) (VIDEO=... [VOICE=...] [FACEBOOK_1080P60_OUT=...])"
 	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [STANDARD=youtube] [CODEC=h264|prores])"
 	@echo "  dubbing-stems     Export 48kHz 24-bit WAV dubbing stems (VOICE=... [STEMS_DIR=...] [TIMELINE=...] [MUSIC=...])"
 	@echo "  stems             Alias for dubbing-stems"
@@ -88,6 +93,22 @@ preview:
 
 master:
 	$(PYTHON) pipeline/build_video.py --master $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,)
+
+youtube-8k60:
+	$(PYTHON) pipeline/build_video.py --profile youtube-8k60 \
+		$(if $(VIDEO),--video $(VIDEO),) \
+		$(if $(VOICE),--voice $(VOICE),) \
+		--out $(YOUTUBE_8K60_OUT) \
+		$(if $(EPISODE),--episode $(EPISODE),) \
+		$(if $(DRY_RUN),--dry-run,)
+
+facebook-1080p60:
+	$(PYTHON) pipeline/build_video.py --profile facebook-1080p60 \
+		$(if $(VIDEO),--video $(VIDEO),) \
+		$(if $(VOICE),--voice $(VOICE),) \
+		--out $(FACEBOOK_1080P60_OUT) \
+		$(if $(EPISODE),--episode $(EPISODE),) \
+		$(if $(DRY_RUN),--dry-run,)
 
 finalize:
 	$(PYTHON) pipeline/build_video.py --finalize \

@@ -148,6 +148,76 @@ BT709_COLOR_FLAGS = [
     "-color_range", "tv",
 ]
 
+# Canonical main 16:9 delivery export profiles (YouTube 8K60 & Facebook 1080p60)
+EXPORT_PROFILES: dict[str, dict[str, object]] = {
+    "youtube-8k60": {
+        "name": "youtube-8k60",
+        "platform": "youtube",
+        "aspect_ratio": "16:9",
+        "width": 7680,
+        "height": 4320,
+        "resolution": "7680x4320",
+        "fps": 60,
+        "video_codec": "libx264",
+        "video_profile": "high",
+        "pix_fmt": "yuv420p",
+        "video_bitrate": "80M",
+        "minrate": "80M",
+        "maxrate": "120M",
+        "bufsize": "160M",
+        "video_bitrate_mbps": 80,
+        "maxrate_mbps": 120,
+        "bufsize_mbps": 160,
+        "preset": "slow",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_trc": "bt709",
+        "color_range": "tv",
+        "faststart": True,
+        "audio_codec": "aac",
+        "audio_bitrate": "384k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "loudness_standard": "youtube",
+        "loudness_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+        "default_filename": "ministry_digital_economy_youtube_8k60.mp4",
+    },
+    "facebook-1080p60": {
+        "name": "facebook-1080p60",
+        "platform": "facebook",
+        "aspect_ratio": "16:9",
+        "width": 1920,
+        "height": 1080,
+        "resolution": "1920x1080",
+        "fps": 60,
+        "video_codec": "libx264",
+        "video_profile": "high",
+        "pix_fmt": "yuv420p",
+        "video_bitrate": "10M",
+        "minrate": "10M",
+        "maxrate": "12M",
+        "bufsize": "20M",
+        "video_bitrate_mbps": 10,
+        "maxrate_mbps": 12,
+        "bufsize_mbps": 20,
+        "preset": "slow",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_trc": "bt709",
+        "color_range": "tv",
+        "faststart": True,
+        "audio_codec": "aac",
+        "audio_bitrate": "256k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "loudness_standard": "youtube",
+        "loudness_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+        "default_filename": "ministry_digital_economy_facebook_1080p60.mp4",
+    },
+}
+
 
 # ---------------------------------------------------------------------------
 # Procedural Institutional SFX Synthesis (Python stdlib: wave, struct, math)
@@ -2387,6 +2457,114 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     return Path(out_path)
 
 
+def get_export_profile(profile_name: str) -> dict[str, object]:
+    """Return a copy of a canonical main 16:9 export profile specification."""
+    key = str(profile_name or "").strip().lower()
+    if key not in EXPORT_PROFILES:
+        supported = ", ".join(EXPORT_PROFILES.keys())
+        raise ValueError(f"Unsupported export profile {profile_name!r}; expected one of: {supported}")
+    return dict(EXPORT_PROFILES[key])
+
+
+def build_export_profile_cmd(
+    video_path: str | Path,
+    out_path: str | Path,
+    profile_name: str,
+    *,
+    audio_path: str | Path | None = None,
+    preset: str | None = None,
+    input_color_space: str | None = None,
+    apply_loudnorm: bool = True,
+) -> list[str]:
+    """Construct the canonical FFmpeg command for a main 16:9 export profile
+    (`youtube-8k60` or `facebook-1080p60`), preserving BT.709 color tagging,
+    `yuv420p`, `+faststart`, and 48 kHz stereo AAC audio."""
+    spec = get_export_profile(profile_name)
+    v_path = _validate_safe_path(video_path, label="video_path")
+    o_path = _validate_safe_path(out_path, label="out_path")
+    a_path = _validate_safe_path(audio_path, label="audio_path") if audio_path is not None else None
+
+    width = int(spec["width"])
+    height = int(spec["height"])
+    fps = int(spec["fps"])
+    pix_fmt = str(spec["pix_fmt"])
+    cs = (input_color_space or "").strip().lower()
+    if cs == "bt709":
+        vf = f"scale={width}:{height}:flags=lanczos,fps={fps},format={pix_fmt}"
+    else:
+        vf = (
+            f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt601:in_range=tv,"
+            f"format=gbrp,"
+            f"scale=out_color_matrix=bt709:out_range=tv,"
+            f"fps={fps},format={pix_fmt}"
+        )
+
+    cmd: list[str] = ["ffmpeg", "-y", "-i", str(v_path)]
+    if a_path is not None:
+        cmd.extend(["-i", str(a_path), "-map", "0:v:0", "-map", "1:a:0"])
+
+    cmd.extend([
+        "-vf", vf,
+        "-c:v", str(spec["video_codec"]),
+        "-profile:v", str(spec["video_profile"]),
+        "-preset", str(preset or spec["preset"]),
+        "-pix_fmt", pix_fmt,
+        "-r", str(fps),
+        "-b:v", str(spec["video_bitrate"]),
+        "-minrate", str(spec["minrate"]),
+        "-maxrate", str(spec["maxrate"]),
+        "-bufsize", str(spec["bufsize"]),
+        *BT709_COLOR_FLAGS,
+    ])
+
+    if apply_loudnorm:
+        lufs = float(spec["loudness_lufs"])
+        tp = float(spec["true_peak_dbtp"])
+        cmd.extend(["-af", f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA=11"])
+
+    cmd.extend([
+        "-c:a", str(spec["audio_codec"]),
+        "-b:a", str(spec["audio_bitrate"]),
+        "-ar", str(int(spec["audio_sample_rate"])),
+        "-ac", str(int(spec["audio_channels"])),
+        "-movflags", "+faststart",
+        str(o_path),
+    ])
+    return cmd
+
+
+def export_for_profile(
+    video_path: str | Path,
+    out_path: str | Path,
+    profile_name: str,
+    *,
+    audio_path: str | Path | None = None,
+    preset: str | None = None,
+    apply_loudnorm: bool = True,
+    timeout: float = DEFAULT_FINALIZE_TIMEOUT,
+    probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> Path:
+    """Export a main 16:9 video using a canonical profile (`youtube-8k60` or `facebook-1080p60`)."""
+    out_file = Path(out_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    in_color_space: str | None = None
+    try:
+        in_color_space = probe_video_color_space(video_path, timeout=probe_timeout) or None
+    except Exception:
+        in_color_space = None
+    cmd = build_export_profile_cmd(
+        video_path,
+        out_file,
+        profile_name,
+        audio_path=audio_path,
+        preset=preset,
+        input_color_space=in_color_space,
+        apply_loudnorm=apply_loudnorm,
+    )
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+    return out_file
+
+
 def measure_loudness(
     media_path: str | Path,
     *,
@@ -2613,6 +2791,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 __all__ = [
     "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
+    "EXPORT_PROFILES",
     "DEFAULT_FFPROBE_TIMEOUT", "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FINALIZE_TIMEOUT", "DEFAULT_PACKAGE_TIMEOUT",
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
@@ -2631,6 +2810,7 @@ __all__ = [
     "probe_media_duration", "probe_audio_stream", "export_dubbing_stems",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "build_finalize_cmd", "finalize_master",
+    "get_export_profile", "build_export_profile_cmd", "export_for_profile",
     "measure_loudness", "package_release",
     "build_arg_parser", "main",
 ]
