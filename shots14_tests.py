@@ -14,32 +14,23 @@ $150M saving reported (annual or once unsettled), 2015 merger,
 years without a law."""
 from manim import DOWN, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, Rectangle, RoundedRectangle, Scene, VGroup
 
-from common import (CORAL, GOLD, SKY, TEAL, VIOLET, fit, frame_3d_safe,
-                    headline, icon, institutional_plaque_3d, load_icon, rtl_row)
+from common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
+                    arabic_question, clamp_safe, converge_arrow, fit,
+                    frame_3d_safe, headline, icon, institutional_plaque_3d,
+                    load_icon, rtl_row, secondary_lines)
 from components.shot_helpers import (CH11_PLATES, cine_linear as cine,
                                      shot_big as big, shot_bignum as bignum)
+from components.charts import rtl_timeline_3d
 from theme import C
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
 
 
-def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0.6, 0.38)),
-          focal=(0.5, 0.5), sat=1.15, blur=0, zoom=1.0):
-    return CH11_PLATES.plate(name, darken=darken, tint=tint, focus=focal, sat=sat,
-                             scrims=scrims, zoom=zoom, blur=blur, z_index=-10)
-
-
-def side_plate(name, side="right", frac=0.58, darken=0.72, tint=0.3, focal=(0.5, 0.5), blur=0):
-    return CH11_PLATES.bleed(name, side=side, frac=frac, darken=darken, tint=tint,
-                             focus=focal, blur=blur, z_index=-10)
-
-
 def numbered(number, icon_name, color, label):
     return VGroup(bignum(number, size=105, color=color),
                   icon(icon_name, color, 1.8),
                   big(label, size=56, color=CREAM)).arrange(DOWN, buff=0.4)
-
 
 
 def _plaque(mob, color, fill=C.SURFACE_DEEP, opacity=0.78, pad_x=0.45,
@@ -56,9 +47,6 @@ def _plaque(mob, color, fill=C.SURFACE_DEEP, opacity=0.78, pad_x=0.45,
     return Group(rect, mob)
 
 
-from common import arabic_question, converge_arrow, secondary_lines
-
-
 class S111ThreeTests(Scene):
     """Three framed real-photo panels, equal size, clean gaps:
     Iraqi dinar bundles with the 25,000 numerals large and clear
@@ -66,8 +54,10 @@ class S111ThreeTests(Scene):
     empty office, not as «حساب شفاف») / signing / live phone.
     No icons over photos."""
     def construct(self):
-        p = plate("s111_three_practical_tests.jpg", darken=0.4, tint=0.44,
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
+        p = CH11_PLATES.plate(
+            "s111_three_practical_tests.jpg", darken=0.4, tint=0.44,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10)
         panels = []
         for name, focal, color, number, text, ic_name in [
                 ("s111_test_transparent_account.jpg", (0.36, 0.42), GOLD,
@@ -109,9 +99,11 @@ class S112FeasibilityStudy(Scene):
     موعد نشرها، وكلفة الوزارة وميزانيتها، ودراسة الجدوى»)
     survive as one compact strip under the hero."""
     def construct(self):
-        p = plate("archive.jpg", darken=0.42, tint=0.46, blur=5,
-                  focal=(0.5, 0.45),
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.52)))
+        p = CH11_PLATES.plate(
+            "archive.jpg", darken=0.42, tint=0.46, blur=5,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.52)),
+            z_index=-10)
         # helium10-D: the giant yellow ؟ no longer overlaps either
         # photograph -- cards narrower and further out, ؟ smaller,
         # a clean gap on both sides of it
@@ -165,9 +157,12 @@ class S113DraftDeadline(Scene):
     is NOT shown here: no start is published, so no end date can
     be computed -- a political promise, not a binding deadline."""
     def construct(self):
-        p = plate("s113_draft_three_month_deadline.jpg", darken=0.58, tint=0.34, focal=(0.62, 0.45), blur=8,
-                  scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48),
-                          ("right", 0.75, 0.55)))
+        p = CH11_PLATES.plate(
+            "s113_draft_three_month_deadline.jpg", darken=0.58, tint=0.34,
+            focus=(0.62, 0.45), blur=8,
+            scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48),
+                    ("right", 0.75, 0.55)),
+            z_index=-10)
         hero = VGroup(rtl_row(bignum("3", size=230, color=GOLD),
                               big("أشهر", size=84, color=GOLD), buff=0.4),
                       big("وعد منقول… بلا بداية ثابتة", size=58,
@@ -190,63 +185,45 @@ class S114HundredDayPlan(Scene):
     darkened hard so the start label and the 100 no longer sit
     washed-out over the sun reflection on the Tigris."""
     def construct(self):
-        p = plate("s114_hundred_day_plan.jpg", darken=0.42, tint=0.4,
-                  scrims=(("top", 0.92, 0.5), ("bottom", 0.95, 0.68)))
-        line = Line([5.4, 0.35, 0], [-5.4, 0.35, 0], color=CREAM,
-                    stroke_width=6, stroke_opacity=0.85)
-        # helium6-D: the two conditional lines sit as ONE phrase
-        # (tight leading), clear of the headline above them
-        start_a = big("إذا انحسبت", size=56, color=CORAL)
-        start_b = big("من إعلانها", size=56, color=CREAM)
-        start = VGroup(start_a, start_b).arrange(DOWN, buff=0.02)
-        fit(start, 4.6).move_to([3.9, 1.45, 0])
-        # helium8-D: «توصل أواخر شباط 2027» is tied directly
-        # below the LEFT (end) point with its own tick, mirroring
-        # the announcement date below the right point; the
-        # «خطة 100 يوم» hero stands alone centre-bottom.
-        plan = rtl_row(big("خطة", size=72, color=SKY),
-                       bignum("100", size=175, color=SKY),
-                       big("يوم", size=72, color=SKY), buff=0.35)
-        fit(plan, 6.4).move_to([0.2, -2.35, 0])
-        end_tick = Line([-3.9, 0.08, 0], [-3.9, -0.3, 0], color=SKY,
-                        stroke_width=5, stroke_opacity=0.9)
-        end_label = rtl_row(big("توصل أواخر شباط", size=54,
-                                color=CREAM),
-                            bignum("2027", size=72, color=SKY),
-                            buff=0.34)
-        fit(end_label, 4.9).move_to([-3.9, -0.85, 0])
-        dot1 = Circle(radius=0.24, fill_color=GOLD, fill_opacity=1,
-                      stroke_color=CREAM, stroke_width=4)
-        dot1.move_to([3.9, 0.35, 0])
-        # helium5-D: the announcement date itself, directly below
-        # the start point (script: «حچى الوزير بثمانية عشر تشرين
-        # الثاني… عن خطة مية يوم»); the condition «إذا انحسبت من
-        # إعلانها» stays above the point, so the late-February end
-        # still reads as conditional on counting from that date.
-        tick = Line([3.9, 0.08, 0], [3.9, -0.3, 0], color=GOLD,
-                    stroke_width=5, stroke_opacity=0.9)
-        announced_word = big("إعلان", size=56, color=GOLD)
-        announced = rtl_row(announced_word,
-                            bignum("18", size=72, color=GOLD),
-                            big("تشرين الثاني", size=48, color=CREAM),
-                            bignum("2026", size=72, color=GOLD),
-                            buff=0.32)
-        fit(announced, 5.15).move_to([3.48, -0.78, 0])
-        dot2 = Circle(radius=0.24, fill_color=SKY, fill_opacity=1,
-                      stroke_color=CREAM, stroke_width=4)
-        dot2.move_to([-3.9, 0.35, 0])
-        arrow = icon("arrow-left", GOLD, 0.85).move_to([0, 0.35, 0])
-        # helium12-D: one form inside the shot -- «خطة 100 يوم»
-        # in the headline too, digits as their own object
+        p = CH11_PLATES.plate(
+            "s114_hundred_day_plan.jpg", darken=0.42, tint=0.4,
+            scrims=(("top", 0.92, 0.5), ("bottom", 0.95, 0.68)),
+            z_index=-10)
+        tl = rtl_timeline_3d(
+            milestones=[
+                ("18 تشرين الثاني 2026", "إعلان الخطة", GOLD),
+                ("100 يوم", "إذا انحسبت من إعلانها", CORAL),
+                ("أواخر شباط 2027", "موعد النهاية المشروط", SKY),
+            ],
+            width=9.8,
+            depth=0.22,
+            tilt_deg=(10, -8),
+        )
+        frame_3d_safe(tl)
+        fit(tl, HEADLINE_MAX_WIDTH)
+        plan = institutional_plaque_3d(
+            title="خطة 100 يوم",
+            subtitle="مشروطة ببداية معلنة ونتائج قابلة للقياس",
+            icon_name="calendar-check-fill",
+            width=7.6,
+            height=1.75,
+            depth=0.28,
+            accent=SKY,
+            body_color=C.SURFACE_DEEP,
+            title_size=50,
+            subtitle_size=34,
+            tilt_deg=(8, -8),
+        )
+        frame_3d_safe(plan)
+        stack = Group(tl, plan).arrange(DOWN, buff=0.45)
+        stack.move_to([0, -0.55, 0])
+        clamp_safe(stack)
         head114 = rtl_row(big("خطة", size=70, color=C.TEXT),
                           bignum("100", size=92, color=C.TEXT),
                           big("يوم وحدها", size=70, color=C.TEXT),
                           buff=0.36)
         cine(self, p, head114,
-             [(line, "create"),
-              (Group(start, tick, announced), "rise"), (dot1, "pop"),
-              (arrow, "fade"), (plan, "rise"),
-              (Group(dot2, end_tick, end_label), "pop")],
+             [(tl, "grow"), (plan, "rise")],
              head_x=1.0, head_max_width=9.2)
 
 
@@ -254,9 +231,11 @@ class S115DraftMustSettle(Scene):
     """Dec25: org-chart deleted. Real draft document hero centre,
     four names around it, no lines, no icons."""
     def construct(self):
-        p = plate("s115_draft_must_settle_powers.jpg", darken=0.42, tint=0.46,
-                  blur=2, focal=(0.5, 0.45),
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5)))
+        p = CH11_PLATES.plate(
+            "s115_draft_must_settle_powers.jpg", darken=0.42, tint=0.46,
+            blur=2, focus=(0.5, 0.45),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5)),
+            z_index=-10)
         card = photo_card("s115_legal_mandate_signing.jpg", 4.7, 3.5, focal=(0.55, 0.45),
                           border=GOLD)
         card.move_to([0, -0.95, 0])
@@ -297,8 +276,9 @@ class S116DataAndResearchers(Scene):
     Steps/cues unchanged. helium12-final: triple dark shadow copy
     removed (zero blackness behind words)."""
     def construct(self):
-        p = side_plate("pexels_17155842.jpg", side="right", frac=0.56,
-                       darken=0.94, tint=0.08, focal=(0.64, 0.5))
+        p = CH11_PLATES.bleed(
+            "pexels_17155842.jpg", side="right", frac=0.56,
+            darken=0.94, tint=0.08, focus=(0.64, 0.5), z_index=-10)
         rows = [big(t, size=58, color=c) for t, c in
                 [("بيانات المواطنين", TEAL), ("بيانات حساسة", CORAL),
                  ("حقوق الباحثين", GOLD)]]
@@ -318,10 +298,12 @@ class S117PrepareNotPublish(Scene):
     جواب. وإذا انكتبت وما انشرت، خطوة صارت، بس الشفافية ما
     تحققت».) The 100-day requirements stay in S117b."""
     def construct(self):
-        p = plate("s117_prepare_not_publish.jpg", darken=0.5, tint=0.38, blur=3,
-                  focal=(0.5, 0.45),
-                  scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54),
-                          ("left", 0.8, 0.52), ("right", 0.8, 0.52)))
+        p = CH11_PLATES.plate(
+            "s117_prepare_not_publish.jpg", darken=0.5, tint=0.38, blur=3,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54),
+                    ("left", 0.8, 0.52), ("right", 0.8, 0.52)),
+            z_index=-10)
 
         def path(icon_name, color, condition, verdict, x):
             cond = VGroup(*[big(t, size=62, color=CREAM)
@@ -356,9 +338,11 @@ class S117bHundredDayRequirements(Scene):
     beat: «فالمطلوب إعلان بدايتها ونهايتها، وشنو يخلص بيها
     بالضبط» -- calendar / flag / box nodes in RTL sequence."""
     def construct(self):
-        p = plate("s117b_hundred_day_requirements.jpg", darken=0.66, tint=0.32,
-                  focal=(0.5, 0.55), sat=1.2,
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
+        p = CH11_PLATES.plate(
+            "s117b_hundred_day_requirements.jpg", darken=0.66, tint=0.32,
+            focus=(0.5, 0.55), sat=1.2,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10)
         lower_lab = rtl_row(big("متطلبات خطة", size=56, color=SKY),
                             bignum("100", size=76, color=SKY),
                             big("يوم", size=56, color=SKY), buff=0.3)
@@ -409,10 +393,12 @@ class S118TransparentAccount(Scene):
         # the bundles photo above, a solid label zone below,
         # split by a gold rule, «150 مليون دولار» centred in
         # its own zone with even padding on every side.
-        p = plate("s118_transparent_savings_audit.jpg", darken=0.52, tint=0.42, blur=6,
-                  focal=(0.5, 0.45),
-                  scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.52),
-                          ("right", 0.86, 0.6)))
+        p = CH11_PLATES.plate(
+            "s118_transparent_savings_audit.jpg", darken=0.52, tint=0.42, blur=6,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.52),
+                    ("right", 0.86, 0.6)),
+            z_index=-10)
         card_x, card_w = -3.6, 5.5
         photo_h, label_h = 3.8, 1.7
         card_top = 2.35
@@ -503,30 +489,35 @@ class S119RealTransaction(Scene):
         # labels (AppGallery, PayPal, Telegram...) were legible
         # distractions; now the hand/phone read as one scene and
         # no app text survives.
-        p = plate("pexels_5807811.jpg", darken=0.64, tint=0.32,
-                  focal=(0.58, 0.5), sat=1.1, blur=7,
-                  scrims=(("top", 0.95, 0.5), ("bottom", 0.9, 0.5),
-                          ("right", 0.94, 0.62), ("left", 0.45, 0.45)))
+        p = CH11_PLATES.plate(
+            "pexels_5807811.jpg", darken=0.64, tint=0.32,
+            focus=(0.58, 0.5), sat=1.1, blur=7,
+            scrims=(("top", 0.95, 0.5), ("bottom", 0.9, 0.5),
+                    ("right", 0.94, 0.62), ("left", 0.45, 0.45)),
+            z_index=-10)
         steps = []
-        for number, name, color, text, y in [
-                ("1", "chat-dots-fill", GOLD,
-                 "نختارها من تعليقاتكم", 1.2),
-                ("2", "megaphone-fill", SKY,
-                 "نعلنها قبل الاختبار", -0.4),
-                ("3", "phone-fill", TEAL,
-                 "تخلص من الموبايل بلا ورق", -2.0)]:
-            disc = Circle(radius=0.34, fill_color=color,
-                          fill_opacity=1, stroke_color=CREAM,
-                          stroke_width=3)
-            digit = bignum(number, size=48, color=C.SURFACE_DEEP)[0]
-            digit.move_to(disc.get_center())
-            row = rtl_row(VGroup(disc, digit), icon(name, color, 0.95),
-                          big(text, size=52, color=CREAM), buff=0.36)
-            fit(row, 5.2).move_to([3.5, y, 0])
-            # helium9-D: near-opaque deep plaque -- no phone
-            # app icon or label may show through behind the words
-            steps.append(_plaque(row, color, fill=C.SHADOW,
-                                 opacity=0.97, pad_x=0.55, pad_y=0.34))
+        for number, name, color, text in [
+                ("1", "chat-dots-fill", GOLD, "نختارها من تعليقاتكم"),
+                ("2", "megaphone-fill", SKY, "نعلنها قبل الاختبار"),
+                ("3", "phone-fill", TEAL, "تخلص من الموبايل بلا ورق")]:
+            plq = institutional_plaque_3d(
+                title=text,
+                value_text=number,
+                icon_name=name,
+                width=5.65,
+                height=1.42,
+                depth=0.28,
+                accent=color,
+                body_color=C.SURFACE_DEEP,
+                title_size=40,
+                value_size=48,
+                tilt_deg=(7, -9),
+            )
+            frame_3d_safe(plq)
+            steps.append(plq)
+        stack = Group(*steps).arrange(DOWN, buff=0.34)
+        stack.move_to([2.65, -0.45, 0])
+        clamp_safe(stack)
         cine(self, p, headline("اختبار واحد يكفي", size=70),
              [(r, "rise") for r in steps],
              head_x=1.6, head_max_width=8.6)
@@ -543,11 +534,11 @@ class S120CommentsQuestion(Scene):
         # a market stall, not a government transaction. Pexels
         # License, Božo Gunjajević -- documented in
         # extra-sources manifest.
-        p = side_plate(
+        p = CH11_PLATES.bleed(
             "extra-sources/"
             "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
             side="right", frac=0.47, darken=0.95, tint=0.1,
-            focal=(0.55, 0.5))
+            focus=(0.55, 0.5), z_index=-10)
         question = VGroup(big("شنو أكثر معاملة", size=84, color=GOLD),
                           big("حكومية تعبّتكم؟", size=84, color=GOLD)
                           ).arrange(DOWN, buff=0.3, aligned_edge=RIGHT)
@@ -578,10 +569,12 @@ class S121SubscribeReturn(Scene):
     def construct(self):
         # helium10-D: bridge plate graded deeper so the pink
         # conditional line keeps AA contrast over the railings
-        p = plate("s121_subscribe_january_return.jpg", darken=0.52, tint=0.38,
-                  focal=(0.5, 0.55), sat=1.15,
-                  scrims=(("top", 0.94, 0.5), ("bottom", 0.92, 0.52),
-                          ("left", 0.78, 0.55)))
+        p = CH11_PLATES.plate(
+            "s121_subscribe_january_return.jpg", darken=0.52, tint=0.38,
+            focus=(0.5, 0.55), sat=1.15,
+            scrims=(("top", 0.94, 0.5), ("bottom", 0.92, 0.52),
+                    ("left", 0.78, 0.55)),
+            z_index=-10)
         path_y = -0.45
         # remainder of the road: dashed, from the traveller to
         # the late-February node (left)
@@ -663,9 +656,11 @@ class S121aBudgetVotePostponed(Scene):
     («وبالمتابعة…»). Saturday 26 stays as the timeline's
     origin node; no reason the script never gave."""
     def construct(self):
-        p = plate("s121a_budget_vote_postponed.jpg", darken=0.52, tint=0.4,
-                  focal=(0.5, 0.45),
-                  scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)))
+        p = CH11_PLATES.plate(
+            "s121a_budget_vote_postponed.jpg", darken=0.52, tint=0.4,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)),
+            z_index=-10)
         line = Line([5.2, -0.08, 0], [-5.2, -0.08, 0], color=CREAM,
                     stroke_width=6, stroke_opacity=0.85)
         # right node: the Saturday session that postponed it
@@ -727,136 +722,128 @@ class S121bWhoPaysWhoBenefits(Scene):
     under «لليوم التشكيلات», balancing «أنت» opposite it.
     Existing closing shots untouched."""
     def construct(self):
-        p = plate("s121b_who_pays_who_benefits.jpg", darken=0.68, tint=0.34,
-                  focal=(0.5, 0.5), sat=1.15,
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
-        pays = VGroup(icon("wallet-fill", CORAL, 1.1),
-                      big("منو يدفع؟", size=72, color=CREAM),
-                      big("أنت", size=92, color=CORAL)
-                      ).arrange(DOWN, buff=0.36)
-        fit(pays, 4.8).move_to([3.55, 0.75, 0])
-        # helium11-D: «لليوم التشكيلات» lifted from violet to a
-        # warm white-yellow, high contrast over the night plate
-        # and bright enough to balance «أنت» opposite it
-        benefits = VGroup(icon("building-fill", VIOLET, 1.55),
-                          big("منو يستفيد؟", size=72, color=CREAM),
-                          big("لليوم التشكيلات", size=76, color=C.CREAM)
-                          ).arrange(DOWN, buff=0.36)
-        fit(benefits, 4.8).move_to([-3.55, 0.75, 0])
-        for _g in (pays, benefits):  # one top line for both icons
-            _g.shift([0, 2.55 - _g.get_top()[1], 0])
-        divider = Line([0, 2.05, 0], [0, -0.25, 0], color=CREAM,
-                       stroke_width=3, stroke_opacity=0.45)
-        # helium12-E: quiet conditional line under «لليوم
-        # التشكيلات». Helium14-F4: it was small blue type (one
-        # 9.25-unit line fitted into 5.6 = effective size ~27);
-        # now two stacked cream lines on a plaque via
-        # secondary_lines, at a readable effective size, with
-        # the two hero columns fitted slightly smaller to pay
-        # for the height. Wording unchanged.
-        quiet = secondary_lines(["وتصير أنت بس",
-                                 "بتحقق الاختبارات"], TEAL,
-                                max_width=4.5)
-        quiet.next_to(benefits, DOWN, buff=0.32)
+        p = CH11_PLATES.plate(
+            "s121b_who_pays_who_benefits.jpg", darken=0.68, tint=0.34,
+            focus=(0.5, 0.5), sat=1.15,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10)
+        pays = institutional_plaque_3d(
+            title="منو يدفع؟",
+            value_text="أنت",
+            icon_name="wallet-fill",
+            width=4.65,
+            height=2.35,
+            depth=0.32,
+            accent=CORAL,
+            body_color=C.SURFACE_DEEP,
+            title_size=46,
+            value_size=56,
+            tilt_deg=(8, -9),
+        )
+        frame_3d_safe(pays)
+        benefits = institutional_plaque_3d(
+            title="منو يستفيد؟",
+            value_text="لليوم التشكيلات",
+            icon_name="building-fill",
+            width=4.65,
+            height=2.35,
+            depth=0.32,
+            accent=VIOLET,
+            body_color=C.SURFACE_DEEP,
+            title_size=46,
+            value_size=44,
+            tilt_deg=(8, 9),
+        )
+        frame_3d_safe(benefits)
+        pair = rtl_row(pays, benefits, buff=0.55)
+        fit(pair, HEADLINE_MAX_WIDTH)
+        quiet = secondary_lines(["وتصير أنت بس", "بتحقق الاختبارات"],
+                                TEAL, max_width=4.4)
         quiet = _plaque(quiet, TEAL, fill=C.SHADOW, opacity=0.92,
-                        pad_x=0.42, pad_y=0.22)
+                        pad_x=0.40, pad_y=0.18)
         bottom = VGroup(
-            big("ثبتت تشكيلات ومناصب", size=54, color=GOLD),
-            big("وما ثبتت معاملة بلا ورق", size=54, color=TEAL)
-            ).arrange(DOWN, buff=0.28)
-        # helium13-B: bottom lines centred on the frame axis
-        # only; wording/content untouched
-        fit(bottom, 7.8).move_to([0, -2.88, 0])
+            big("ثبتت تشكيلات ومناصب", size=50, color=GOLD),
+            big("وما ثبتت معاملة بلا ورق", size=50, color=TEAL),
+        ).arrange(DOWN, buff=0.22)
+        fit(bottom, 7.6)
+        layout = Group(pair, quiet, bottom).arrange(DOWN, buff=0.32)
+        layout.move_to([0, -0.55, 0])
+        clamp_safe(layout)
         cine(self, p, headline("الحسم", size=76),
-             [(pays, "rise"), (divider, "fade"),
-              (benefits, "rise"), (quiet, "rise"),
-              (bottom, "rise")])
-
+             [(pays, "rise"), (benefits, "rise"),
+              (quiet, "rise"), (bottom, "rise")])
 
 
 class S122Verdict(Scene):
-    """Verdict over a real gavel: three unmet conditions."""
+    """Verdict over a real gavel: three unmet conditions as 3D pillars."""
     def construct(self):
-        # helium14-F4: darkened/blurred with a hard top scrim --
-        # the م of «الحكم» descended onto the gavel's pale band
-        # and lost contrast; the gavel stays the hero below
-        p = plate("s122_final_verdict_no_law.jpg", darken=0.40, tint=0.50, blur=4,
-                  scrims=(("top", 0.96, 0.56), ("bottom", 0.92, 0.52)))
+        p = CH11_PLATES.plate(
+            "s122_final_verdict_no_law.jpg", darken=0.40, tint=0.50, blur=4,
+            scrims=(("top", 0.96, 0.56), ("bottom", 0.92, 0.52)),
+            z_index=-10)
         items = []
-        for name, color, text in [
-                ("file-earmark-x-fill", CORAL, "بلا قانون خاص"),
-                ("wallet-fill", GOLD, "كلفة غير معلنة"),
-                ("diagram-3-fill", VIOLET, "صلاحيات مو محسومة")]:
-            items.append(VGroup(icon(name, color, 1.25),
-                                big(text, size=50, color=CREAM)
-                                ).arrange(DOWN, buff=0.38))
-        # helium12-audit-4: the three condition labels read as one
-        # run-on line; wider row + larger group buff separates them
-        row = rtl_row(*items, buff=1.0)
-        fit(row, 12.75).move_to([0, -1.35, 0])
+        for name, color, text, sub in [
+                ("file-earmark-x-fill", CORAL, "بلا قانون خاص", "بلا مسودة منشورة"),
+                ("wallet-fill", GOLD, "كلفة غير معلنة", "بلا ميزانية واضحة"),
+                ("diagram-3-fill", VIOLET, "صلاحيات مو محسومة", "تداخل بين الجهات")]:
+            plq = institutional_plaque_3d(
+                title=text,
+                subtitle=sub,
+                icon_name=name,
+                width=3.25,
+                height=2.45,
+                depth=0.32,
+                accent=color,
+                body_color=C.SURFACE_DEEP,
+                title_size=38,
+                subtitle_size=30,
+                tilt_deg=(9, -9),
+            )
+            frame_3d_safe(plq)
+            items.append(plq)
+        row = rtl_row(*items, buff=0.35)
+        fit(row, HEADLINE_MAX_WIDTH)
+        row.move_to([0, -0.75, 0])
+        clamp_safe(row)
         cine(self, p, headline("الحكم بالنتائج", size=72),
              [(i, "rise") for i in items])
 
 
 class S123Year2015(Scene):
     """Numbers in reading order, RTL: 2015 merged, then 11
-    thousand staff, then نحو 9 سنين بلا تثبيت بقانون (نحو right
-    of the 9, never split as «9 نحو سنين») — one row, equal
-    number size, fitted labels that never touch (helium4-E)."""
+    thousand staff, then نحو 9 سنين بلا تثبيت بقانون — 3D stat pillars."""
     def construct(self):
-        p = plate("s123_year_2015_warning.jpg", darken=0.5, tint=0.4, focal=(0.5, 0.45),
-                  scrims=(("top", 0.9, 0.46), ("bottom", 0.92, 0.56)))
+        p = CH11_PLATES.plate(
+            "s123_year_2015_warning.jpg", darken=0.5, tint=0.4,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.9, 0.46), ("bottom", 0.92, 0.56)),
+            z_index=-10)
         blocks = []
-        for number, color, lines in [
-                ("2015", CORAL, ["وزارة العلوم", "دُمجت"]),
-                # helium10-D: middle column decompressed -- one
-                # label line instead of two stacked narrow ones
-                ("11", GOLD, ["ألف موظف تحوّلوا"]),
-                ("9", CORAL, ["سنين", "بلا تثبيت بقانون"])]:
-            if number == "11":
-                # helium9-D: «حسب المدى عن مسؤولين بألفين
-                # وستطعش» -- the 11 thousand is a reported
-                # figure, labelled as such on screen.
-                # Helium14-F4: the label was small blue type
-                # (effective size ~25 after fitting); now cream/
-                # gold, stacked on a plaque at a readable
-                # effective size, each part fitted on its own so
-                # no fit() silently shrinks the qualifier.
-                main_lab = fit(big(lines[0], size=52, color=color),
-                               4.15)
-                reported = VGroup(
-                    big("حسب منقول", size=54, color=CREAM),
-                    bignum("2016", size=66, color=GOLD)
-                    ).arrange(DOWN, buff=0.10)
-                fit(reported, 3.55)
-                reported = _plaque(reported, GOLD, fill=C.SHADOW,
-                                   opacity=0.92, pad_x=0.38,
-                                   pad_y=0.20)
-                reported.next_to(main_lab, DOWN, buff=0.30)
-                lab = VGroup(main_lab, *reported.submobjects)
-            else:
-                lab = VGroup(*[big(t, size=46, color=color)
-                               for t in lines]
-                             ).arrange(DOWN, buff=0.16)
-                fit(lab, 3.55)
-            if number == "9":  # «نحو 9 سنين»: نحو sits right of the 9
-                head = rtl_row(big("نحو", size=62, color=color),
-                               bignum(number, size=132, color=color),
-                               buff=0.32)
-            elif number == "11":
-                # helium7-D: «حوالي 11,000» -- حوالي sits right
-                # of the 11, «ألف موظف» stays in the label below
-                head = rtl_row(big("حوالي", size=62, color=color),
-                               bignum(number, size=132, color=color),
-                               buff=0.32)
-                fit(head, 3.55)
-            else:
-                head = bignum(number, size=132, color=color)
-            blocks.append(VGroup(head, lab).arrange(DOWN, buff=0.42))
-        for block, x in zip(blocks, (4.6, 0, -4.6)):
-            # no fit: digits stay equal height; tops aligned so the
-            # three numbers sit on one line whatever the label lines
-            block.move_to([x, 0.95 - block.height / 2, 0])
+        for val, color, title, sub, ic in [
+                ("2015", CORAL, "وزارة العلوم دُمجت", "سابقة الدمج الإداري", "building-fill"),
+                ("حوالي 11", GOLD, "ألف موظف تحوّلوا", "حسب منقول 2016", "people-fill"),
+                ("نحو 9", CORAL, "سنين بلا تثبيت", "من دون قانون خاص", "clock-history")]:
+            plq = institutional_plaque_3d(
+                title=title,
+                subtitle=sub,
+                value_text=val,
+                icon_name=ic,
+                width=3.25,
+                height=2.85,
+                depth=0.32,
+                accent=color,
+                body_color=C.SURFACE_DEEP,
+                title_size=36,
+                subtitle_size=28,
+                value_size=50,
+                tilt_deg=(9, -9),
+            )
+            frame_3d_safe(plq)
+            blocks.append(plq)
+        row = rtl_row(*blocks, buff=0.35)
+        fit(row, HEADLINE_MAX_WIDTH)
+        row.move_to([0, -0.55, 0])
+        clamp_safe(row)
         cine(self, p, headline("سابقة خطرة", size=72),
              [(b, "pop") for b in blocks])
 
@@ -942,70 +929,71 @@ class S124EndBridge(Scene):
         from common import deep_icon
 
         # Curated 4K (3840x2160) Baghdad Tigris dawn skyline plate
-        p = plate(
+        p = CH11_PLATES.plate(
             "s124_end_bridge_science_story.jpg",
             darken=0.58,
             tint=0.34,
             scrims=(("top", 0.94, 0.48), ("bottom", 0.88, 0.46)),
+            z_index=-10,
         )
 
-        # Top unbroken forward-bridge promise (strictly clear of top-left logo
-        # and strictly above y = -0.95 YouTube overlay zone ceiling).
+        # Top unbroken forward-bridge curiosity hook (evergreen — zero unproduced
+        # future-dated promises; strictly clear of top-left logo and strictly above
+        # y = -0.95 YouTube overlay zone ceiling).
         promise_main = big("نختبر المعاملة من الموبايل، گدامكم", size=58, color=CREAM)
         fit(promise_main, 9.2)
-        promise_sub = rtl_row(
-            big("متابعة منتصف كانون الثاني", size=46, color=C.TEAL_LIGHT),
-            bignum("2027", size=62, color=GOLD),
-            buff=0.34,
-        )
+        promise_sub = big("اختبار عملي خطوة بخطوة على الواقع", size=46, color=C.TEAL_LIGHT)
         fit(promise_sub, 8.2)
-        promise_stack = VGroup(promise_main, promise_sub).arrange(DOWN, buff=0.34)
-        promise_stack.move_to([0.75, 2.58, 0])
+        promise_stack = VGroup(promise_main, promise_sub).arrange(DOWN, buff=0.32)
+        promise_stack.move_to([0.55, 2.52, 0])
         promise_sub_plaque = _plaque(
             promise_sub, TEAL, fill=C.BG, opacity=0.94, pad_x=0.40, pad_y=0.18
         )
         promise_group = Group(promise_main, promise_sub_plaque)
 
-        # Upper-mid 3D focal plaques positioned strictly in y in [-0.55, +1.35],
-        # leaving >= 0.40 Manim units of clean margin above y = -0.95 overlay band.
+        # Upper-mid 3D focal plaques arranged relationally inside SMPTE 80% safe bounds
+        # (|x| <= 5.69) and strictly above y = -0.95 YouTube clickable overlay band.
         right_plaque = institutional_plaque_3d(
             title="اختبار المعاملة",
             subtitle="من الموبايل بلا ورق",
             icon_name="phone-fill",
-            width=4.65,
+            width=4.35,
             height=1.72,
             depth=0.28,
             accent=TEAL,
             body_color=C.SURFACE,
             title_size=42,
-            subtitle_size=38,
+            subtitle_size=36,
             tilt_deg=(7, -8),
         )
         frame_3d_safe(right_plaque)
-        right_plaque.move_to([3.55, 0.38, 0])
 
         left_plaque = institutional_plaque_3d(
             title="اشتركوا للمتابعة",
-            subtitle="موعدنا كانون الثاني",
+            subtitle="لا تفوّتوا الاختبار القادم",
             icon_name="bell-fill",
-            width=4.65,
+            width=4.35,
             height=1.72,
             depth=0.28,
             accent=GOLD,
             body_color=C.SURFACE,
             title_size=42,
-            subtitle_size=38,
+            subtitle_size=36,
             tilt_deg=(7, 8),
         )
         frame_3d_safe(left_plaque)
-        left_plaque.move_to([-3.55, 0.38, 0])
 
         # Center bundled duotone bridge icon guiding viewer eyes toward the
         # unobstructed clickable YouTube End-Screen overlay cards below.
         bridge_arrow = deep_icon("arrow-down", GOLD, height=0.68)
-        bridge_arrow.move_to([0.0, 0.38, 0])
 
-        # Foreground content mobjects (100% outside YOUTUBE_ENDSCREEN_SAFE_ZONES)
+        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.38)
+        fit(plaques_row, HEADLINE_MAX_WIDTH)
+        plaques_row.move_to([0.0, 0.42, 0])
+        clamp_safe(plaques_row)
+
+        # Foreground content mobjects (100% outside YOUTUBE_ENDSCREEN_SAFE_ZONES
+        # and 100% inside SMPTE_SAFE_BOUNDS)
         foreground = [promise_group, right_plaque, left_plaque, bridge_arrow]
         return p, foreground
 

@@ -36,6 +36,9 @@ class Chapter11(SyncedChapterScene):
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
         "S87SensitiveTransfer": {"phi_deg": 18.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S90OneRoofOneApp": {"phi_deg": 20.0, "theta_deg": -14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S92bDataGovernance": {"phi_deg": 18.0, "theta_deg": 10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S91DraftOnly": {"phi_deg": 20.0, "theta_deg": -12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
         "S89WhoSeesData": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
     }
     SHOTS = (
@@ -46,6 +49,7 @@ class Chapter11(SyncedChapterScene):
     def cue_chapter_sfx(self):
         """Schedule Chapter 11 institutional SFX beats anchored to WORD_CUES."""
         self.cue_sound("hero_pop", label="ch11.s87_sensitive_data", at=self.cue_times.get("s87.sensitive", 0.0))
+        self.cue_sound("hero_pop", label="ch11.s90_unified_app", at=self.cue_times.get("s90.unified_app", 4.6))
         self.cue_sound("transition", label="ch11.s92b_data_governance", at=self.cue_times.get("s92b.framework", 13.0))
         self.cue_sound("alert", label="ch11.s91_no_protection_law", at=self.cue_times.get("s91.no_law", 16.2))
         self.cue_sound("stinger", label="ch11.s89_leak_accountability", at=self.cue_times.get("s89.leaked", 26.6))
