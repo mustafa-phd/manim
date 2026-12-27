@@ -508,14 +508,13 @@ def rtl_timeline_3d(
     rail = Prism(
         dimensions=[width, 0.16, depth],
         fill_color=safe_track,
-        fill_opacity=0.90,
-        stroke_color=safe_border,
-        stroke_width=1.4,
+        fill_opacity=1.0,
+        stroke_width=0,
     )
     rail_trim = Prism(
         dimensions=[width * 0.98, 0.04, depth * 1.06],
         fill_color=_ui_color(accent, C.BG),
-        fill_opacity=0.92,
+        fill_opacity=1.0,
         stroke_width=0,
     ).move_to([0.0, 0.08, 0.0])
     rail_grp = VGroup(rail, rail_trim)
@@ -533,6 +532,7 @@ def rtl_timeline_3d(
     )
     step_w = usable_w / max(1, n - 1) if n > 1 else usable_w
 
+    label_specs = []
     for i, item in enumerate(milestones):
         if isinstance(item, dict):
             tag_txt = item.get("tag")
@@ -591,16 +591,31 @@ def rtl_timeline_3d(
             text_parts.append(big(str(lbl_txt), size=safe_label_pt, color=label_fg))
         if text_parts:
             lbl_grp = VGroup(*text_parts).arrange(DOWN, buff=0.12)
-            max_lbl_w = max(1.8, step_w * 0.88)
-            if lbl_grp.width > max_lbl_w and lbl_grp.width > 0:
-                lbl_grp.scale_to_fit_width(max_lbl_w)
-            y_offset = sign * (pillar_height + 0.42 + lbl_grp.height / 2.0)
-            lbl_grp.move_to([x, y_offset, depth * 0.55])
+            label_specs.append((node, above, lbl_grp))
+
+    # Tilt 3D geometry FIRST so milestone labels position cleanly off post-tilt node edges
+    geom_grp = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp)
+    geom_grp.move_to([0.0, 0.0, 0.0])
+    _apply_tilt(geom_grp, tilt_deg)
+
+    if label_specs:
+        same_side_span = (step_w * 2.0 * 0.86) if n >= 3 else (step_w * 0.90)
+        max_lbl_w = max(1.9, same_side_span)
+        max_raw_w = max(g.width for _, _, g in label_specs)
+        uniform_scale = min(1.0, max_lbl_w / max_raw_w) if max_raw_w > 0 else 1.0
+        front_z = geom_grp.get_z() + geom_grp.depth / 2.0 + 0.08
+        for node, above, lbl_grp in label_specs:
+            if uniform_scale < 1.0:
+                lbl_grp.scale(uniform_scale)
+            if above:
+                y_pos = node.get_top()[1] + 0.28 + lbl_grp.height / 2.0
+            else:
+                y_pos = node.get_bottom()[1] - 0.28 - lbl_grp.height / 2.0
+            lbl_grp.move_to([node.get_center()[0], y_pos, front_z])
             labels_grp.add(lbl_grp)
 
     timeline = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp, labels_grp)
     timeline.move_to([0.0, 0.0, 0.0])
-    _apply_tilt(timeline, tilt_deg)
     frame_3d_safe(timeline)
 
     timeline.rail = rail_grp
