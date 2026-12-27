@@ -30,7 +30,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 7728,
+    "source_height": 4354
   },
   {
     "path": "ch02_04/boardroom.jpg",
@@ -170,7 +172,9 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "fallback_used": false,
-    "fallback_reason": ""
+    "fallback_reason": "",
+    "source_width": 4000,
+    "source_height": 2667
   },
   {
     "path": "ch02_04/earth_night.jpg",
@@ -178,10 +182,10 @@
     "context_ar": "الكرة الأرضية ليلاً — التطبيقات والبوابات العالمية",
     "source_type": "real_photo",
     "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Dust_from_Sahara_over_the_Mediterranean_Sea_2017_02_07_%2840138375691%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-    "license": "CC BY 2.0",
-    "attribution": "Wikimedia Commons (File:Dust from Sahara over the Mediterranean Sea 2017 02 07 (40138375691).jpg)",
+    "source_domain": "images-assets.nasa.gov",
+    "source_url": "https://images-assets.nasa.gov/image/iss025e015176/iss025e015176~orig.jpg",
+    "license": "NASA Public Domain",
+    "attribution": "NASA Image and Video Library (iss025e015176 — Night view of Earth from ISS)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -202,8 +206,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 3840,
-    "source_height": 2246,
+    "source_width": 4256,
+    "source_height": 2913,
     "fallback_used": false,
     "fallback_reason": ""
   },
@@ -284,9 +288,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:فئه العمله 238.jpg — Iraqi dinar banknote)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Banknotes_%28x4%29_%28AM_607476-6%29.jpg",
+    "license": "CC BY 4.0",
+    "attribution": "Wikimedia Commons (File:Banknotes (x4) (AM 607476-6).jpg)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -309,7 +313,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 5184,
+    "source_height": 3456
   },
   {
     "path": "ch02_04/kirkuk_bazaar.jpg",
@@ -495,9 +501,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Banknote_Arabian_horse.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Banknote Arabian horse.jpg — Iraqi dinar currency)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Banknotes_%28AM_607511-3%29.jpg",
+    "license": "CC BY 4.0",
+    "attribution": "Wikimedia Commons (File:Banknotes (AM 607511-3).jpg)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -519,7 +525,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 5184,
+    "source_height": 3456
   },
   {
     "path": "ch02_04/s18_iraqi_cloud_promise.jpg",
@@ -703,9 +711,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:فئه العمله 182.jpg — Iraqi dinar exchange)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Banknotes_%28AM_607500-4%29.jpg",
+    "license": "CC BY 4.0",
+    "attribution": "Wikimedia Commons (File:Banknotes (AM 607500-4).jpg)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -727,7 +735,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 5184,
+    "source_height": 3456
   },
   {
     "path": "ch02_04/s29b_ecommerce_tax_ceiling.jpg",
@@ -1404,9 +1414,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Container-port_in_Buenos_Aires.jpg",
-    "license": "CC BY 2.0",
-    "attribution": "Dan DeLuca via Wikimedia Commons (File:Container-port in Buenos Aires.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Red_Hook_Container_Terminal_New_York_September_2016_001.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Red Hook Container Terminal New York September 2016 001.jpg)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -1428,7 +1438,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 4800,
+    "source_height": 2700
   },
   {
     "path": "ch05_07/s33b_half_oil_day_export.jpg",
@@ -1999,9 +2011,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Cranes_at_sunset_in_Halifax%2C_Nova_Scotia.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "CC BY 2.0",
-    "attribution": "InAweofGod'sCreation via Wikimedia Commons (File:Cranes at sunset in Halifax, Nova Scotia.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Gantry_Crane_and_Container_loader%2C_Purfleet_-_geograph.org.uk_-_3215354.jpg",
+    "license": "CC BY-SA 2.0",
+    "attribution": "Wikimedia Commons (File:Gantry Crane and Container loader, Purfleet - geograph.org.uk - 3215354.jpg)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -2019,7 +2031,9 @@
     "background_color": "#12002B",
     "aesthetic_tier": 1,
     "aesthetic_harmonious": true,
-    "is_error": false
+    "is_error": false,
+    "source_width": 4288,
+    "source_height": 3216
   },
   {
     "path": "ch08_10/archive_shelves.jpg",
@@ -2122,7 +2136,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 8256,
+    "source_height": 5504
   },
   {
     "path": "ch08_10/bank.jpg",
@@ -2445,10 +2461,10 @@
     "context_ar": "مختبرات البحث العلمي وممكنات الابتكار",
     "source_type": "real_photo",
     "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Chemistry_lab_of_HTG.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-    "license": "CC BY-SA 3.0",
-    "attribution": "Wikimedia Commons (File:Chemistry lab of HTG.jpg)",
+    "source_domain": "images-assets.nasa.gov",
+    "source_url": "https://images-assets.nasa.gov/image/PIA24324/PIA24324~orig.jpg",
+    "license": "NASA Public Domain",
+    "attribution": "NASA Image and Video Library (PIA24324 — Aerospace Cleanroom Engineering Laboratory)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -2469,8 +2485,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 5208,
-    "source_height": 3030,
+    "source_width": 4032,
+    "source_height": 3024,
     "fallback_used": false,
     "fallback_reason": ""
   },
@@ -2610,7 +2626,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 4000,
+    "source_height": 2667
   },
   {
     "path": "ch08_10/phone_blank.jpg",
@@ -2724,9 +2742,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Scientists_use_a_low_temperature_scanning_electron_microscope_%28LT-SEM%29_to_view_anatomical_structures_needed_to_identify_nematodes_like_the_Parasitorhabditis_-_USDA-ARS.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Doctor_looking_in_the_microscope.jpg",
     "license": "CC BY 2.0",
-    "attribution": "U.S. Department of Agriculture via Wikimedia Commons (File:Scientists use a low temperature scanning electron microscope (LT-SEM) to view anatomical structures needed to identify nematodes like the Parasitorhabditis - USDA-ARS.jpg)",
+    "attribution": "Wikimedia Commons (File:Doctor looking in the microscope.jpg)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -2748,7 +2766,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 7360,
+    "source_height": 4912
   },
   {
     "path": "ch08_10/robot_gripper_helium7.jpg",
@@ -2861,10 +2881,10 @@
     "context_ar": "تسع سنوات معلّقة بلا غطاء قانوني من 2015 حتى قانون 17/2024",
     "source_type": "real_photo",
     "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Stockholm_City_Hall_ilummniated_by_night.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-    "license": "CC BY-SA 2.0",
-    "attribution": "Wikimedia Commons (File:Stockholm City Hall ilummniated by night.jpg)",
+    "source_domain": "images-assets.nasa.gov",
+    "source_url": "https://images-assets.nasa.gov/image/iss025e011731/iss025e011731~orig.jpg",
+    "license": "NASA Public Domain",
+    "attribution": "NASA Image and Video Library (iss025e011731 — Night views of Earth from ISS)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -2885,8 +2905,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6130,
-    "source_height": 3527,
+    "source_width": 4256,
+    "source_height": 2913,
     "fallback_used": false,
     "fallback_reason": ""
   },
@@ -3036,10 +3056,10 @@
     "context_ar": "بوابات الدفع العالمية مثل سترايب وباي بال غير متوفرة في العراق",
     "source_type": "real_photo",
     "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b7/Dust_Storm_2018_03_29_%2841054762622%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-    "license": "CC BY 2.0",
-    "attribution": "Wikimedia Commons (File:Dust Storm 2018 03 29 (41054762622).jpg)",
+    "source_domain": "images-assets.nasa.gov",
+    "source_url": "https://images-assets.nasa.gov/image/iss025e009840/iss025e009840~orig.jpg",
+    "license": "NASA Public Domain",
+    "attribution": "NASA Image and Video Library (iss025e009840 — Night Earth Observation from ISS)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -3060,8 +3080,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 3840,
-    "source_height": 2246,
+    "source_width": 4256,
+    "source_height": 2913,
     "fallback_used": false,
     "fallback_reason": ""
   },
@@ -3657,7 +3677,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 8256,
+    "source_height": 5504
   },
   {
     "path": "ch11_14/baghdad_skyline.jpg",
@@ -3839,9 +3861,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Surveillance_camera_on_a_building_wall_recording_the_activity_in_a_pedestrian_area_%2851166574352%29.jpg",
-    "license": "CC BY 2.0",
-    "attribution": "Ivan Radic via Wikimedia Commons (File:Surveillance camera on a building wall recording the activity in a pedestrian area (51166574352).jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/CCTV_cameras_in_Mumbai.jpg",
+    "license": "CC0",
+    "attribution": "Wikimedia Commons (File:CCTV cameras in Mumbai.jpg)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -3863,7 +3885,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 5184,
+    "source_height": 2592
   },
   {
     "path": "ch11_14/datacenter.jpg",
@@ -3907,9 +3931,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:فئه العمله 186.jpg — Iraqi dinar currency)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Banknotes_%289%29_%28AM_1996.30.13-13%29.jpg",
+    "license": "CC BY 4.0",
+    "attribution": "Wikimedia Commons (File:Banknotes (9) (AM 1996.30.13-13).jpg)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -3931,7 +3955,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 4971,
+    "source_height": 3314
   },
   {
     "path": "ch11_14/mutanabbi.jpg",
@@ -4279,7 +4305,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 4109,
+    "source_height": 2311
   },
   {
     "path": "ch11_14/s100_competitor_not_unifier.jpg",
@@ -5887,7 +5915,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 4358,
+    "source_height": 2449
   },
   {
     "path": "iraqi_dinar_bundles_crop.jpg",
@@ -5955,7 +5985,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 5472,
+    "source_height": 3648
   },
   {
     "path": "paper.jpg",
@@ -5988,7 +6020,9 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 4000,
+    "source_height": 2667
   },
   {
     "path": "ziggurat_first.jpg",
@@ -6021,6 +6055,8 @@
     "fallback_used": false,
     "fallback_reason": "",
     "scrim_color": "#060914",
-    "scrim_opacity": 0.45
+    "scrim_opacity": 0.45,
+    "source_width": 7728,
+    "source_height": 5152
   }
 ]

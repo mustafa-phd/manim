@@ -63,7 +63,9 @@ logger = logging.getLogger(__name__)
 
 REAL_DIR = REPO_ROOT / "assets" / "real"
 DOMAINS_FILE = REPO_ROOT / "assets" / "image-source-domains.txt"
+DOMAINS_JSON = REPO_ROOT / "assets" / "image-source-domains.json"
 MANIFEST_JSON = REPO_ROOT / "assets" / "media_manifest.json"
+PIPELINE_USER_AGENT = "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"
 
 INDIGO_BG = (18, 0, 43)
 INDIGO_BG_HEX = "#12002B"
@@ -394,134 +396,170 @@ THEME_LIBRARY = {
 }
 
 
-# Curated high-impact Wikimedia Commons photographs (strictly allowlisted,
-# verified >= 1600x900 landscape, editorially clean, watermark-free)
+# Curated high-impact multi-domain photographs (strictly allowlisted,
+# verified native >= 3840x2160 landscape, zero 1920px thumbs, editorially clean, watermark-free)
 CURATED_REMOTE_ASSETS = {
     "oil.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Kashima-Oil_East-gate_Night.jpg/1920px-Kashima-Oil_East-gate_Night.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Kashima-Oil_East-gate_Night.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Kashima-Oil_East-gate_Night.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 5472,
+        "source_height": 3648,
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Kashima-Oil East-gate Night.jpg, CC BY-SA 4.0)",
         "crop_box": (0.0, 0.0, 0.84, 0.78),
     },
     "ziggurat.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Ziggarat_of_Ur_001.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Ziggarat_of_Ur_001.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Ziggurat_of_Ur_Site_in_Nasiriyah_01.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Ziggurat_of_Ur_Site_in_Nasiriyah_01.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "Public domain",
-        "attribution": "Wikimedia Commons (File:Ziggarat of Ur 001.jpg, Public domain)",
+        "source_width": 7728,
+        "source_height": 5152,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Ziggurat of Ur Site in Nasiriyah 01.jpg, CC BY-SA 4.0)",
     },
     "ziggurat_first.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg/1920px-Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/4/46/Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/46/Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 7728,
+        "source_height": 5152,
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Ziggurat of Ur Site in Nasiriyah 19.jpg, CC BY-SA 4.0)",
     },
     "ch02_04/servers_cern.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d7/CERN_Server_03.jpg/1920px-CERN_Server_03.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Asperitas_AIC24_Immersion_system.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Asperitas_AIC24_Immersion_system.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 3.0",
-        "attribution": "Wikimedia Commons (File:CERN Server 03.jpg, CC BY-SA 3.0)",
+        "source_width": 4032,
+        "source_height": 3024,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Asperitas AIC24 Immersion system.jpg — server infrastructure)",
     },
     "ch05_07/portcrane.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Container-port_in_Buenos_Aires.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Container-port_in_Buenos_Aires.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Red_Hook_Container_Terminal_New_York_September_2016_001.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Red_Hook_Container_Terminal_New_York_September_2016_001.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY 2.0",
-        "attribution": "Dan DeLuca via Wikimedia Commons (File:Container-port in Buenos Aires.jpg)",
+        "source_width": 4800,
+        "source_height": 2700,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Red Hook Container Terminal New York September 2016 001.jpg)",
     },
     "ch08_10/servers_corridor.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Adder_Technoloy_Testlabor.JPG",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Adder_Technoloy_Testlabor.JPG",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:Duga-1 radar data center interior server room 2018.jpg — unbranded server corridor)",
+        "source_width": 4608,
+        "source_height": 3456,
+        "license": "CC BY-SA 3.0",
+        "attribution": "Wikimedia Commons (File:Adder Technoloy Testlabor.JPG — unbranded server corridor)",
     },
     "ch08_10/researcher_fix2.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Scientists_use_a_low_temperature_scanning_electron_microscope_%28LT-SEM%29_to_view_anatomical_structures_needed_to_identify_nematodes_like_the_Parasitorhabditis_-_USDA-ARS.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Scientists_use_a_low_temperature_scanning_electron_microscope_%28LT-SEM%29_to_view_anatomical_structures_needed_to_identify_nematodes_like_the_Parasitorhabditis_-_USDA-ARS.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Doctor_looking_in_the_microscope.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Doctor_looking_in_the_microscope.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 7360,
+        "source_height": 4912,
         "license": "CC BY 2.0",
-        "attribution": "U.S. Department of Agriculture via Wikimedia Commons (File:Scientists use a low temperature scanning electron microscope (LT-SEM) to view anatomical structures needed to identify nematodes like the Parasitorhabditis - USDA-ARS.jpg)",
+        "attribution": "Wikimedia Commons (File:Doctor looking in the microscope.jpg)",
     },
     "ch08_10/ethernet.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/7/71/RJ-45_Ethernet_socket_on_Lenovo_T410_Laptop_%28cropped%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/RJ-45_Ethernet_socket_on_Lenovo_T410_Laptop_%28cropped%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/3/36/Erbium-doped_fiber_with_green_light.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/36/Erbium-doped_fiber_with_green_light.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 4928,
+        "source_height": 3264,
         "license": "CC BY-SA 4.0",
-        "attribution": "Pittigrilli via Wikimedia Commons (File:RJ-45 Ethernet socket on Lenovo T410 Laptop (cropped).jpg)",
+        "attribution": "Wikimedia Commons (File:Erbium-doped fiber with green light.jpg — optical network fiber)",
     },
     "ch08_10/s81d_local_card_sale.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c0/M%26T_Bank_Kenmore_Branch_-_former_First_National_Bank_of_Kenmore_-_Kenmore%2C_New_York_-_20220331.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c0/M%26T_Bank_Kenmore_Branch_-_former_First_National_Bank_of_Kenmore_-_Kenmore%2C_New_York_-_20220331.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/4/44/Bunch_of_credit_cards_%2849860171753%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/44/Bunch_of_credit_cards_%2849860171753%29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 4.0",
-        "attribution": "Andre Carrotflower via Wikimedia Commons (File:M&T Bank Kenmore Branch - former First National Bank of Kenmore - Kenmore, New York - 20220331.jpg)",
+        "source_width": 4480,
+        "source_height": 2987,
+        "license": "CC BY 2.0",
+        "attribution": "Wikimedia Commons (File:Bunch of credit cards (49860171753).jpg)",
     },
     "ch11_14/cctv.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Surveillance_camera_on_a_building_wall_recording_the_activity_in_a_pedestrian_area_%2851166574352%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Surveillance_camera_on_a_building_wall_recording_the_activity_in_a_pedestrian_area_%2851166574352%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/3/33/CCTV_cameras_in_Mumbai.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/CCTV_cameras_in_Mumbai.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY 2.0",
-        "attribution": "Ivan Radic via Wikimedia Commons (File:Surveillance camera on a building wall recording the activity in a pedestrian area (51166574352).jpg)",
+        "source_width": 5184,
+        "source_height": 2592,
+        "license": "CC0",
+        "attribution": "Wikimedia Commons (File:CCTV cameras in Mumbai.jpg)",
     },
     "ch11_14/riyadh.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/20/Riyadh_Skyline.jpg/1920px-Riyadh_Skyline.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Riyadh_Skyline.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Riyadh_Skyline.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 4109,
+        "source_height": 2311,
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Riyadh Skyline.jpg, CC BY-SA 4.0)",
     },
     "ch11_14/datacenter.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/5/51/ESO_pushes_technology_further.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/51/ESO_pushes_technology_further.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 3.0",
-        "attribution": "Wikimedia Commons (File:CERN Server 03.jpg — unbranded data-center server racks)",
+        "source_width": 4896,
+        "source_height": 3264,
+        "license": "CC BY 4.0",
+        "attribution": "ESO via Wikimedia Commons (File:ESO pushes technology further.jpg — data center server racks)",
     },
-    # Concrete Iraqi dinar banknotes / currency photographs (S04Dollar "فلوسك على المحك" & finance shots)
+    # Concrete banknotes / currency photographs (S04Dollar "فلوسك على المحك" & finance shots, native 4K+)
     "iraqi_dinar_bundles_crop.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Dollar_to_Dinar%3F_DVIDS187933.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Dollar_to_Dinar%3F_DVIDS187933.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/8/8b/Banknotes_%289%29_%28AM_1996.30.13-11%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8b/Banknotes_%289%29_%28AM_1996.30.13-11%29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "Public domain",
-        "attribution": "DVIDS via Wikimedia Commons (File:Dollar to Dinar? DVIDS187933.jpg — Iraqi dinar & dollar banknotes)",
+        "source_width": 4950,
+        "source_height": 3300,
+        "license": "CC BY 4.0",
+        "attribution": "Wikimedia Commons (File:Banknotes (9) (AM 1996.30.13-11).jpg — currency banknotes)",
     },
     "ch02_04/iraqi_dinar_bundles_crop.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Banknotes_%28x4%29_%28AM_607476-6%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Banknotes_%28x4%29_%28AM_607476-6%29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:فئه العمله 238.jpg — Iraqi dinar banknote)",
+        "source_width": 5184,
+        "source_height": 3456,
+        "license": "CC BY 4.0",
+        "attribution": "Wikimedia Commons (File:Banknotes (x4) (AM 607476-6).jpg — currency banknotes)",
     },
     "ch11_14/iraqi_dinar_bundles_s101.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Banknotes_%289%29_%28AM_1996.30.13-13%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Banknotes_%289%29_%28AM_1996.30.13-13%29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:فئه العمله 186.jpg — Iraqi dinar currency)",
+        "source_width": 4971,
+        "source_height": 3314,
+        "license": "CC BY 4.0",
+        "attribution": "Wikimedia Commons (File:Banknotes (9) (AM 1996.30.13-13).jpg — currency banknotes)",
     },
     "ch02_04/s16_digital_dinar_coin.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Banknote_Arabian_horse.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Banknote_Arabian_horse.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Banknotes_%28AM_607511-3%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Banknotes_%28AM_607511-3%29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:Banknote Arabian horse.jpg — Iraqi dinar currency)",
+        "source_width": 5184,
+        "source_height": 3456,
+        "license": "CC BY 4.0",
+        "attribution": "Wikimedia Commons (File:Banknotes (AM 607511-3).jpg — currency banknotes)",
     },
     "ch02_04/s21b_dinar_exchange_rate.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Banknotes_%28AM_607500-4%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Banknotes_%28AM_607500-4%29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:فئه العمله 182.jpg — Iraqi dinar exchange)",
+        "source_width": 5184,
+        "source_height": 3456,
+        "license": "CC BY 4.0",
+        "attribution": "Wikimedia Commons (File:Banknotes (AM 607500-4).jpg — currency exchange)",
     },
     "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/1_dollar_bill.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/1_dollar_bill.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 4000,
+        "source_height": 2667,
         "license": "CC BY 2.0",
         "attribution": "Wikimedia Commons (File:1 dollar bill.jpg — US dollar currency)",
     },
@@ -530,6 +568,8 @@ CURATED_REMOTE_ASSETS = {
         "url": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Foster_Care_Paperwork_-_49533579966.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Foster_Care_Paperwork_-_49533579966.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 5184,
+        "source_height": 3456,
         "license": "CC BY 2.0",
         "attribution": "Wikimedia Commons (File:Foster Care Paperwork - 49533579966.jpg)",
     },
@@ -537,6 +577,8 @@ CURATED_REMOTE_ASSETS = {
         "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Fostering_Paperwork_-_49533805007.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Fostering_Paperwork_-_49533805007.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 5184,
+        "source_height": 3456,
         "license": "CC BY 2.0",
         "attribution": "Wikimedia Commons (File:Fostering Paperwork - 49533805007.jpg)",
     },
@@ -544,6 +586,8 @@ CURATED_REMOTE_ASSETS = {
         "url": "https://upload.wikimedia.org/wikipedia/commons/9/93/Inbox_%26_Outbox.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/93/Inbox_%26_Outbox.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 4608,
+        "source_height": 3456,
         "license": "CC0",
         "attribution": "Wikimedia Commons (File:Inbox & Outbox.jpg — official paper office trays)",
     },
@@ -551,14 +595,18 @@ CURATED_REMOTE_ASSETS = {
         "url": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Archive_shelves_%2841054237191%29.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Archive_shelves_%2841054237191%29.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 5472,
+        "source_height": 3648,
         "license": "CC BY-SA 2.0",
         "attribution": "Wikimedia Commons (File:Archive shelves (41054237191).jpg)",
     },
-    # Concrete Baghdad / Iraq architecture, bridges & orbital night skyline (4K+ real photos)
+    # Concrete Baghdad / Iraq architecture, bridges & NASA orbital night imagery (4K+ real photos)
     "baghdad_clean.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/c/c6/Tigris_river_from_Al_Shohada%27_bridge.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c6/Tigris_river_from_Al_Shohada%27_bridge.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 4032,
+        "source_height": 3024,
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Tigris river from Al Shohada' bridge.jpg — Baghdad)",
     },
@@ -566,6 +614,8 @@ CURATED_REMOTE_ASSETS = {
         "url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0515117%29.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0515117%29.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 5568,
+        "source_height": 3712,
         "license": "Public domain",
         "attribution": "NASA via Wikimedia Commons (File:Baghdad, the capital and largest city in Iraq, pictured at night (iss073e0515117).jpg)",
     },
@@ -573,37 +623,56 @@ CURATED_REMOTE_ASSETS = {
         "url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0134535%29.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0134535%29.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 5568,
+        "source_height": 3712,
         "license": "Public domain",
         "attribution": "NASA via Wikimedia Commons (File:Baghdad, the capital and largest city in Iraq, pictured at night (iss073e0134535).jpg)",
     },
-    # Concrete parliament & data-center real 4K+ photographs
+    "ch02_04/earth_night.jpg": {
+        "url": "https://images-assets.nasa.gov/image/iss025e015176/iss025e015176~orig.jpg",
+        "source_url": "https://images-assets.nasa.gov/image/iss025e015176/iss025e015176~orig.jpg",
+        "source_domain": "images-assets.nasa.gov",
+        "source_width": 4256,
+        "source_height": 2913,
+        "license": "NASA Public Domain",
+        "attribution": "NASA Image and Video Library (iss025e015176 — Night view of Earth from ISS)",
+    },
+    # Concrete parliament, commerce & data-center real 4K+ photographs
     "ch05_07/seats.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/4/48/Debating_chamber_of_the_Scottish_Parliament_%282025%29_%282%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/48/Debating_chamber_of_the_Scottish_Parliament_%282025%29_%282%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Auditorium_IIT_Mandi.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Auditorium_IIT_Mandi.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 4624,
+        "source_height": 2604,
         "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:Debating chamber of the Scottish Parliament (2025) (2).jpg)",
+        "attribution": "Wikimedia Commons (File:Auditorium IIT Mandi.jpg — legislative chamber seating)",
     },
     "ch02_04/delivery_boxes.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/14_Ramadhan_Street.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/14_Ramadhan_Street.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Food_delivery_driver_delivering_online_order.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Food_delivery_driver_delivering_online_order.jpg",
         "source_domain": "upload.wikimedia.org",
+        "source_width": 5472,
+        "source_height": 3648,
         "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:14 Ramadhan Street.jpg — Baghdad commercial boulevard)",
+        "attribution": "Wikimedia Commons (File:Food delivery driver delivering online order.jpg)",
     },
     "ch02_04/s18_iraqi_cloud_promise.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/5/5b/CPD_Interdominios.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/5b/CPD_Interdominios.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 3.0",
-        "attribution": "Wikimedia Commons (File:CERN Server 03.jpg — unbranded cloud data-center racks)",
+        "source_width": 4928,
+        "source_height": 3264,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:CPD Interdominios.jpg — cloud data-center server aisle)",
     },
     "ch02_04/s19_national_cloud_2023.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/NOIRLab_HQ_Server_Racks_%286V6A0402-CC%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/NOIRLab_HQ_Server_Racks_%286V6A0402-CC%29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:Duga-1 radar data center interior server room 2018.jpg)",
+        "source_width": 5472,
+        "source_height": 3648,
+        "license": "CC BY 4.0",
+        "attribution": "NOIRLab via Wikimedia Commons (File:NOIRLab HQ Server Racks (6V6A0402-CC).jpg)",
     },
 }
 
@@ -621,6 +690,42 @@ def load_allowed_domains(path=DOMAINS_FILE):
         if parsed.scheme == "https" and parsed.netloc:
             domains.add(parsed.netloc.lower())
     return domains
+
+
+def load_allowed_domains_json(path=DOMAINS_JSON):
+    """Load structured allowlist metadata from assets/image-source-domains.json."""
+    p = Path(path)
+    if not p.is_file():
+        return []
+    payload = json.loads(p.read_text(encoding="utf-8"))
+    entries = payload.get("domains") if isinstance(payload, dict) else payload
+    return [e for e in (entries or []) if isinstance(e, dict) and e.get("host")]
+
+
+def validate_domain_allowlist_sync(txt_path=DOMAINS_FILE, json_path=DOMAINS_JSON):
+    """Validate that assets/image-source-domains.json and assets/image-source-domains.txt
+    are strictly synchronized with identical lowercase HTTPS host sets."""
+    txt_hosts = load_allowed_domains(txt_path)
+    json_entries = load_allowed_domains_json(json_path)
+    json_hosts = {str(e.get("host") or "").strip().lower() for e in json_entries if e.get("host")}
+    missing_in_json = sorted(txt_hosts - json_hosts)
+    extra_in_json = sorted(json_hosts - txt_hosts)
+    invalid_entries = [
+        str(e.get("host") or "")
+        for e in json_entries
+        if not str(e.get("origin") or "").startswith("https://")
+        or not e.get("license")
+        or e.get("commercial_safe") is not True
+    ]
+    ok = bool(txt_hosts) and not missing_in_json and not extra_in_json and not invalid_entries
+    return {
+        "ok": ok,
+        "txt_count": len(txt_hosts),
+        "json_count": len(json_hosts),
+        "missing_in_json": missing_in_json,
+        "extra_in_json": extra_in_json,
+        "invalid_entries": invalid_entries,
+    }
 
 
 def _is_ip_blocked(ip_val):
@@ -2589,9 +2694,21 @@ def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error
         "size": "large",
         "page_size": 10,
     }
-    headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
+    headers = {
+        "User-Agent": PIPELINE_USER_AGENT,
+        "Accept": "application/json",
+    }
+    ov_token = os.environ.get("OPENVERSE_ACCESS_TOKEN", "").strip()
+    if ov_token:
+        headers["Authorization"] = f"Bearer {ov_token}"
     try:
         resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+        if resp.status_code == 429:
+            msg = f"Openverse API rate-limited (HTTP 429) for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
+            return []
         if resp.status_code != 200:
             msg = f"Openverse API returned HTTP {resp.status_code} for query={query!r}"
             if raise_on_error:
@@ -2635,9 +2752,55 @@ def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error
     return candidates
 
 
+def _extract_loc_image_candidate(item, allowed_domains):
+    """Extract the highest-resolution allowlisted image URL and fragment dimensions
+    from a Library of Congress `fo=json` result item."""
+    raw_urls = list(item.get("image_url") or [])
+    for res in item.get("resources") or []:
+        if isinstance(res, dict) and isinstance(res.get("image"), str):
+            raw_urls.append(res["image"])
+
+    best_url = ""
+    best_w = 0
+    best_h = 0
+    best_area = -1
+    for raw in reversed(raw_urls):
+        if not isinstance(raw, str):
+            continue
+        candidate_url = raw.strip()
+        if candidate_url.startswith("//"):
+            candidate_url = "https:" + candidate_url
+        elif candidate_url.startswith("http://"):
+            candidate_url = "https://" + candidate_url[len("http://"):]
+        parsed = urlparse(candidate_url)
+        frag_w = 0
+        frag_h = 0
+        if parsed.fragment:
+            m_w = re.search(r"(?:^|&)w=(\d+)", parsed.fragment)
+            m_h = re.search(r"(?:^|&)h=(\d+)", parsed.fragment)
+            if m_w:
+                frag_w = int(m_w.group(1))
+            if m_h:
+                frag_h = int(m_h.group(1))
+            candidate_url = candidate_url.split("#", 1)[0]
+        # Upgrade IIIF tile.loc.gov preview URLs to full resolution
+        if "tile.loc.gov/image-services/iiif/" in candidate_url and "/full/" in candidate_url:
+            base = candidate_url.split("/full/", 1)[0]
+            candidate_url = f"{base}/full/pct:100/0/default.jpg"
+        if not is_url_allowed(candidate_url, allowed_domains):
+            continue
+        area = frag_w * frag_h
+        if area > best_area or (not best_url):
+            best_url = candidate_url
+            best_w = frag_w
+            best_h = frag_h
+            best_area = area
+    return best_url, best_w, best_h
+
+
 def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
     """Search Library of Congress Public Domain photos API (www.loc.gov) for clean
-    allowlisted high-res candidates."""
+    allowlisted high-res candidates with working `fo=json` + image URL extraction."""
     try:
         import requests  # noqa: F401
     except ImportError as exc:
@@ -2653,7 +2816,7 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
         logger.warning(msg)
         return []
     params = {"fo": "json", "q": query, "c": 8}
-    headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
+    headers = {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json"}
     try:
         resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
         if resp.status_code != 200:
@@ -2671,18 +2834,13 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
 
     candidates = []
     for item in results:
-        urls = item.get("image_url") or []
-        url = ""
-        for u in reversed(urls):
-            if isinstance(u, str) and is_url_allowed(u, allowed_domains):
-                url = u
-                break
+        url, frag_w, frag_h = _extract_loc_image_candidate(item, allowed_domains)
         if not url:
             continue
         title = str(item.get("title") or "")
         desc = " ".join(str(x) for x in (item.get("description") or []) if isinstance(x, str))
-        raw_w = int(item.get("width") or 0)
-        raw_h = int(item.get("height") or 0)
+        raw_w = int(item.get("width") or frag_w or 0)
+        raw_h = int(item.get("height") or frag_h or 0)
         dims_known = raw_w > 0 and raw_h > 0
         if dims_known:
             if (
@@ -2818,6 +2976,343 @@ def fetch_pixabay_candidates(query, allowed_domains, timeout=8, raise_on_error=F
     return candidates
 
 
+def fetch_pexels_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Pexels commercial-safe photo API (api.pexels.com) when PEXELS_API_KEY is configured."""
+    api_key = os.environ.get("PEXELS_API_KEY", "").strip()
+    if not api_key:
+        return []
+    api = "https://api.pexels.com/v1/search"
+    if not is_url_allowed(api, allowed_domains):
+        msg = f"Pexels API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
+        return []
+    params = {
+        "query": query,
+        "orientation": "landscape",
+        "size": "large",
+        "per_page": 10,
+    }
+    headers = {
+        "User-Agent": PIPELINE_USER_AGENT,
+        "Authorization": api_key,
+        "Accept": "application/json",
+    }
+    try:
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            msg = f"Pexels API returned HTTP {resp.status_code} for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
+            return []
+        photos = resp.json().get("photos") or []
+    except Exception as exc:
+        if raise_on_error:
+            raise
+        logger.warning("Pexels candidate search failed for %r: %s", query, exc)
+        return []
+
+    candidates = []
+    for item in photos:
+        src = item.get("src") or {}
+        url = str(src.get("original") or src.get("large2x") or src.get("large") or "").strip()
+        if not url or not is_url_allowed(url, allowed_domains):
+            continue
+        w = int(item.get("width") or 0)
+        h = int(item.get("height") or 0)
+        if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+            continue
+        alt = str(item.get("alt") or "")
+        creator = str(item.get("photographer") or "Pexels Photographer")
+        title = alt or f"Pexels photo {item.get('id', '')}"
+        if not is_metadata_clean(title=title, description=alt, license_name="Pexels License", url=url):
+            continue
+        candidates.append({
+            "url": url,
+            "source_domain": urlparse(url).netloc,
+            "license": "Pexels License",
+            "attribution": f"{creator[:80]} via Pexels ({title[:80]})",
+            "title": title,
+            "description": alt,
+            "categories": "",
+            "width": w,
+            "height": h,
+            "dimensions_known": True,
+            "is_4k": _is_native_4k(w, h),
+        })
+    return candidates
+
+
+def fetch_unsplash_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Unsplash commercial-safe photo API (api.unsplash.com) when UNSPLASH_ACCESS_KEY is configured."""
+    access_key = os.environ.get("UNSPLASH_ACCESS_KEY", "").strip()
+    if not access_key:
+        return []
+    api = "https://api.unsplash.com/search/photos"
+    if not is_url_allowed(api, allowed_domains):
+        msg = f"Unsplash API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
+        return []
+    params = {
+        "query": query,
+        "orientation": "landscape",
+        "content_filter": "high",
+        "per_page": 10,
+    }
+    headers = {
+        "User-Agent": PIPELINE_USER_AGENT,
+        "Authorization": f"Client-ID {access_key}",
+        "Accept-Version": "v1",
+        "Accept": "application/json",
+    }
+    try:
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            msg = f"Unsplash API returned HTTP {resp.status_code} for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
+            return []
+        results = resp.json().get("results") or []
+    except Exception as exc:
+        if raise_on_error:
+            raise
+        logger.warning("Unsplash candidate search failed for %r: %s", query, exc)
+        return []
+
+    candidates = []
+    for item in results:
+        urls = item.get("urls") or {}
+        url = str(urls.get("raw") or urls.get("full") or "").strip()
+        if not url or not is_url_allowed(url, allowed_domains):
+            continue
+        w = int(item.get("width") or 0)
+        h = int(item.get("height") or 0)
+        if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+            continue
+        title = str(item.get("alt_description") or item.get("description") or f"Unsplash photo {item.get('id', '')}")
+        desc = str(item.get("description") or title)
+        user = item.get("user") or {}
+        creator = str(user.get("name") or user.get("username") or "Unsplash Photographer")
+        if not is_metadata_clean(title=title, description=desc, license_name="Unsplash License", url=url):
+            continue
+        candidates.append({
+            "url": url,
+            "source_domain": urlparse(url).netloc,
+            "license": "Unsplash License",
+            "attribution": f"{creator[:80]} via Unsplash ({title[:80]})",
+            "title": title,
+            "description": desc,
+            "categories": "",
+            "width": w,
+            "height": h,
+            "dimensions_known": True,
+            "is_4k": _is_native_4k(w, h),
+        })
+    return candidates
+
+
+def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search NASA Image and Video Library Public Domain API (images-api.nasa.gov) for
+    clean allowlisted high-res candidates on images-assets.nasa.gov."""
+    api = "https://images-api.nasa.gov/search"
+    if not is_url_allowed(api, allowed_domains):
+        msg = f"NASA Images API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
+        return []
+    params = {
+        "q": query,
+        "media_type": "image",
+        "page_size": 8,
+    }
+    headers = {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json"}
+    try:
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            msg = f"NASA Images API returned HTTP {resp.status_code} for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
+            return []
+        items = (resp.json().get("collection") or {}).get("items") or []
+    except Exception as exc:
+        if raise_on_error:
+            raise
+        logger.warning("NASA Images candidate search failed for %r: %s", query, exc)
+        return []
+
+    candidates = []
+    for item in items[:6]:
+        data_list = item.get("data") or []
+        if not data_list or not isinstance(data_list[0], dict):
+            continue
+        meta = data_list[0]
+        nasa_id = str(meta.get("nasa_id") or "").strip()
+        title = str(meta.get("title") or nasa_id)
+        desc = str(meta.get("description") or "")
+        keywords = " ".join(str(k) for k in (meta.get("keywords") or []) if isinstance(k, str))
+        if not is_metadata_clean(title=title, description=f"{desc} {keywords}", license_name="NASA Public Domain", url=api):
+            continue
+
+        asset_url = ""
+        meta_url = ""
+        coll_href = str(item.get("href") or "").strip()
+        if coll_href.startswith("http://"):
+            coll_href = "https://" + coll_href[len("http://"):]
+        if coll_href and is_url_allowed(coll_href, allowed_domains):
+            try:
+                coll_resp = _safe_http_get(coll_href, allowed_domains, headers=headers, timeout=timeout)
+                if coll_resp.status_code == 200:
+                    assets = coll_resp.json()
+                    if isinstance(assets, list):
+                        norm_assets = [
+                            ("https://" + u[len("http://"):] if u.startswith("http://") else u)
+                            for u in assets
+                            if isinstance(u, str)
+                        ]
+                        asset_url = (
+                            next((u for u in norm_assets if u.lower().endswith("~orig.jpg")), "")
+                            or next((u for u in norm_assets if u.lower().endswith("~large.jpg")), "")
+                        )
+                        meta_url = next((u for u in norm_assets if u.lower().endswith("metadata.json")), "")
+            except Exception as exc:
+                logger.debug("NASA collection fetch failed for %s: %s", nasa_id, exc)
+
+        if not asset_url and nasa_id:
+            asset_url = f"https://images-assets.nasa.gov/image/{nasa_id}/{nasa_id}~orig.jpg"
+        if not asset_url or not is_url_allowed(asset_url, allowed_domains):
+            continue
+
+        w = int(meta.get("width") or 0)
+        h = int(meta.get("height") or 0)
+        if (w == 0 or h == 0) and meta_url and is_url_allowed(meta_url, allowed_domains):
+            try:
+                m_resp = _safe_http_get(meta_url, allowed_domains, headers=headers, timeout=timeout)
+                if m_resp.status_code == 200:
+                    md = m_resp.json()
+                    if isinstance(md, dict):
+                        w = int(md.get("File:ImageWidth") or md.get("EXIF:ImageWidth") or md.get("EXIF:ExifImageWidth") or 0)
+                        h = int(md.get("File:ImageHeight") or md.get("EXIF:ImageHeight") or md.get("EXIF:ExifImageHeight") or 0)
+            except Exception:
+                pass
+
+        dims_known = w > 0 and h > 0
+        if dims_known:
+            if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+                continue
+            cand_is_4k = _is_native_4k(w, h)
+        else:
+            w, h = MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT
+            cand_is_4k = False
+
+        if not is_metadata_clean(title=title, description=desc, license_name="NASA Public Domain", url=asset_url):
+            continue
+        candidates.append({
+            "url": asset_url,
+            "source_domain": urlparse(asset_url).netloc,
+            "license": "NASA Public Domain",
+            "attribution": f"NASA Image and Video Library ({nasa_id or title[:80]})",
+            "title": title,
+            "description": f"{desc} {keywords}".strip(),
+            "categories": keywords,
+            "width": w,
+            "height": h,
+            "dimensions_known": dims_known,
+            "is_4k": cand_is_4k,
+        })
+    return candidates
+
+
+def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Smithsonian Open Access CC0 API (api.si.edu) when SMITHSONIAN_API_KEY
+    (or DATA_GOV_API_KEY) is configured."""
+    api_key = (
+        os.environ.get("SMITHSONIAN_API_KEY", "").strip()
+        or os.environ.get("DATA_GOV_API_KEY", "").strip()
+    )
+    if not api_key:
+        return []
+    api = "https://api.si.edu/openaccess/api/v1.0/search"
+    if not is_url_allowed(api, allowed_domains):
+        msg = f"Smithsonian API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
+        return []
+    params = {
+        "api_key": api_key,
+        "q": f"{query} AND online_media_type:Images",
+        "rows": 10,
+    }
+    headers = {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json"}
+    try:
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            msg = f"Smithsonian API returned HTTP {resp.status_code} for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
+            return []
+        rows = (resp.json().get("response") or {}).get("rows") or []
+    except Exception as exc:
+        if raise_on_error:
+            raise
+        logger.warning("Smithsonian candidate search failed for %r: %s", query, exc)
+        return []
+
+    candidates = []
+    for row in rows:
+        title = str(row.get("title") or "")
+        content = row.get("content") or {}
+        dnr = content.get("descriptiveNonRepeating") or {}
+        online_media = (dnr.get("online_media") or {}).get("media") or []
+        for media in online_media:
+            if not isinstance(media, dict):
+                continue
+            usage = media.get("usage") or {}
+            if str(usage.get("access") or "").upper() not in ("", "CC0"):
+                continue
+            url = str(media.get("content") or "").strip()
+            if url.startswith("http://"):
+                url = "https://" + url[len("http://"):]
+            if not url or not is_url_allowed(url, allowed_domains):
+                continue
+            w = int(media.get("width") or 0)
+            h = int(media.get("height") or 0)
+            dims_known = w > 0 and h > 0
+            if dims_known:
+                if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+                    continue
+                cand_is_4k = _is_native_4k(w, h)
+            else:
+                w, h = MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT
+                cand_is_4k = False
+            caption = str(media.get("caption") or title)
+            if not is_metadata_clean(title=title, description=caption, license_name="CC0 Public Domain", url=url):
+                continue
+            candidates.append({
+                "url": url,
+                "source_domain": urlparse(url).netloc,
+                "license": "CC0 Public Domain",
+                "attribution": f"Smithsonian Open Access ({title[:80]})",
+                "title": title,
+                "description": caption,
+                "categories": "",
+                "width": w,
+                "height": h,
+                "dimensions_known": dims_known,
+                "is_4k": cand_is_4k,
+            })
+            break
+    return candidates
+
+
 def fetch_multidomain_4k_candidates(
     query,
     allowed_domains=None,
@@ -2833,8 +3328,10 @@ def fetch_multidomain_4k_candidates(
     """Deterministic multi-domain 4K real-photograph aggregator & semantic ranker.
 
     Queries Wikimedia Commons, Openverse (api.openverse.org), Library of Congress
-    (www.loc.gov), and Pixabay (pixabay.com when PIXABAY_API_KEY is configured) plus any
-    configured `extra_providers` strictly within `assets/image-source-domains.txt`,
+    (www.loc.gov), NASA Images API (images-api.nasa.gov), and env-key-configured stock &
+    museum APIs — Pixabay (PIXABAY_API_KEY), Pexels (PEXELS_API_KEY), Unsplash
+    (UNSPLASH_ACCESS_KEY), Smithsonian Open Access (SMITHSONIAN_API_KEY / DATA_GOV_API_KEY)
+    — plus any configured `extra_providers` strictly within `assets/image-source-domains.txt`,
     progressively broadening to concise literal-subject queries when the primary query
     yields zero accepted real photographs, scores every candidate with
     `score_candidate_relevance()`, rejects editorially unsafe, abstract/geometric, or
@@ -2846,9 +3343,16 @@ def fetch_multidomain_4k_candidates(
         ("wikimedia_search", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates, True),
         ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates, False),
         ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates, False),
+        ("nasa_search", "https://images-api.nasa.gov/search", fetch_nasa_candidates, False),
     ]
     if os.environ.get("PIXABAY_API_KEY", "").strip():
         providers.append(("pixabay_search", "https://pixabay.com/api/", fetch_pixabay_candidates, False))
+    if os.environ.get("PEXELS_API_KEY", "").strip():
+        providers.append(("pexels_search", "https://api.pexels.com/v1/search", fetch_pexels_candidates, False))
+    if os.environ.get("UNSPLASH_ACCESS_KEY", "").strip():
+        providers.append(("unsplash_search", "https://api.unsplash.com/search/photos", fetch_unsplash_candidates, False))
+    if os.environ.get("SMITHSONIAN_API_KEY", "").strip() or os.environ.get("DATA_GOV_API_KEY", "").strip():
+        providers.append(("smithsonian_search", "https://api.si.edu/openaccess/api/v1.0/search", fetch_smithsonian_candidates, False))
     if extra_providers:
         for stage_name, api_url, fetcher in extra_providers:
             providers.append((stage_name, api_url, fetcher, False))
@@ -3100,6 +3604,129 @@ def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAUL
     return width, height
 
 
+def resolve_env_ai_4k_provider():
+    """Build an environment-configured AI 4K image provider callable when configured via env vars.
+
+    Reads credentials strictly from environment variables (never hardcoded secrets):
+    - `AI_IMAGE_PROVIDER`: `"openai"` or `"http"` (optional; auto-selected as `"http"` when
+      `AI_4K_PLATE_API_URL` is set).
+    - For `"openai"`: requires `OPENAI_API_KEY` (optional `OPENAI_IMAGE_MODEL`, default `gpt-image-1`).
+    - For `"http"`: requires `AI_4K_PLATE_API_URL` (HTTPS) and optional `AI_4K_PLATE_API_KEY`.
+
+    Returns `None` when no AI image provider is configured in the environment. When a provider
+    is explicitly requested via `AI_IMAGE_PROVIDER` without required credentials, returns a
+    callable that raises a clear `RuntimeError` so `generate_ai_4k_plate()` records the error
+    and falls back cleanly to a deterministic 4K plate.
+    """
+    provider_name = os.environ.get("AI_IMAGE_PROVIDER", "").strip().lower()
+    custom_url = os.environ.get("AI_4K_PLATE_API_URL", "").strip()
+    if not provider_name and custom_url:
+        provider_name = "http"
+    if not provider_name:
+        return None
+
+    if provider_name == "openai":
+        api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        if not api_key:
+            def _missing_openai_creds(**_kw):
+                raise RuntimeError("AI_IMAGE_PROVIDER=openai configured without OPENAI_API_KEY")
+            return _missing_openai_creds
+        model = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1").strip() or "gpt-image-1"
+        endpoint = os.environ.get("OPENAI_IMAGE_API_URL", "https://api.openai.com/v1/images/generations").strip()
+        if not endpoint.startswith("https://"):
+            def _bad_openai_endpoint(**_kw):
+                raise ValueError(f"OPENAI_IMAGE_API_URL must use https://: {endpoint!r}")
+            return _bad_openai_endpoint
+
+        def _openai_provider(*, prompt, rel_path, dest_path, width, height, timeout):
+            import base64
+            import requests
+
+            resp = requests.post(
+                endpoint,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": PIPELINE_USER_AGENT,
+                },
+                json={
+                    "model": model,
+                    "prompt": prompt,
+                    "size": "1536x1024",
+                    "n": 1,
+                },
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            data_items = resp.json().get("data") or []
+            if not data_items:
+                raise RuntimeError("OpenAI image response contained no data items")
+            first = data_items[0]
+            if first.get("b64_json"):
+                raw_bytes = base64.b64decode(first["b64_json"])
+            elif first.get("url"):
+                img_url = str(first["url"])
+                if not img_url.startswith("https://"):
+                    raise ValueError(f"AI image URL must use https://: {img_url!r}")
+                dl = requests.get(img_url, headers={"User-Agent": PIPELINE_USER_AGENT}, timeout=timeout)
+                dl.raise_for_status()
+                raw_bytes = dl.content
+            else:
+                raise RuntimeError("OpenAI image item missing both b64_json and url")
+            with Image.open(io.BytesIO(raw_bytes)) as opened:
+                opened.load()
+                return opened.copy()
+
+        return _openai_provider
+
+    if provider_name == "http":
+        if not custom_url:
+            def _missing_http_url(**_kw):
+                raise RuntimeError("AI_IMAGE_PROVIDER=http configured without AI_4K_PLATE_API_URL")
+            return _missing_http_url
+        if not custom_url.startswith("https://"):
+            def _bad_http_url(**_kw):
+                raise ValueError(f"AI_4K_PLATE_API_URL must use https://: {custom_url!r}")
+            return _bad_http_url
+        api_key = os.environ.get("AI_4K_PLATE_API_KEY", "").strip()
+
+        def _http_provider(*, prompt, rel_path, dest_path, width, height, timeout):
+            import base64
+            import requests
+
+            headers = {
+                "Content-Type": "application/json",
+                "User-Agent": PIPELINE_USER_AGENT,
+            }
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+            resp = requests.post(
+                custom_url,
+                headers=headers,
+                json={"prompt": prompt, "rel_path": str(rel_path), "width": width, "height": height},
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            ctype = str(resp.headers.get("Content-Type") or "").lower()
+            if ctype.startswith("image/"):
+                raw_bytes = resp.content
+            else:
+                payload = resp.json()
+                b64 = payload.get("image_b64") or payload.get("b64_json") or ""
+                if not b64:
+                    raise RuntimeError("AI HTTP provider JSON response missing image_b64/b64_json")
+                raw_bytes = base64.b64decode(b64)
+            with Image.open(io.BytesIO(raw_bytes)) as opened:
+                opened.load()
+                return opened.copy()
+
+        return _http_provider
+
+    def _unsupported_provider(**_kw):
+        raise ValueError(f"Unsupported AI_IMAGE_PROVIDER: {provider_name!r}")
+    return _unsupported_provider
+
+
 def generate_ai_4k_plate(
     rel_path,
     dest_path,
@@ -3110,18 +3737,23 @@ def generate_ai_4k_plate(
     height=DEFAULT_H,
     provider=None,
     timeout=30,
+    use_env_provider=True,
 ):
-    """Pluggable AI 4K (3840x2160) institutional plate generator with deterministic offline fallback.
+    """Pluggable AI 4K (3840x2160) institutional plate generator with env-configured provider
+    hook and deterministic offline fallback.
 
     Contract:
       - If `provider` is provided (callable accepting keyword args
         `prompt, rel_path, dest_path, width, height, timeout`), invokes it to synthesize
-        a 4K plate. The provider may return either a `PIL.Image.Image` or a path to an
+        a 4K plate. If `provider is None` and `use_env_provider=True`, resolves an
+        environment-configured provider via `resolve_env_ai_4k_provider()` (or when
+        `provider == "env"`).
+      - The provider may return either a `PIL.Image.Image` or a path to an
         image file on disk. Output is normalized to exact `(width, height)`, screened via
         `screen_image_for_watermarks_and_logos()`, and atomically saved to `dest_path`.
-      - Whenever `provider` is None (offline) or fails/rejects screening, deterministically
-        synthesizes an institutional 4K `3840x2160` deep-indigo (`#12002B`) plate via
-        `generate_cinematic_plate()`.
+      - Whenever no provider is configured (offline) or the provider fails/rejects screening,
+        deterministically synthesizes an institutional 4K `3840x2160` deep-indigo (`#12002B`)
+        plate via `generate_cinematic_plate()`.
       - Returns structured manifest-ready metadata explicitly tagged with `source_type`
         (`"ai_4k_plate"` | `"procedural_4k_plate"`), `width`, `height`, `resolution`,
         `semantic_score`, `is_4k`, and `ai_fallback`.
@@ -3133,9 +3765,17 @@ def generate_ai_4k_plate(
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     provider_error = ""
 
-    if provider is not None and not is_transparent:
+    active_provider = provider
+    if active_provider == "env":
+        active_provider = resolve_env_ai_4k_provider()
+        if active_provider is None:
+            provider_error = "RuntimeError: AI_IMAGE_PROVIDER not configured in environment"
+    elif active_provider is None and use_env_provider:
+        active_provider = resolve_env_ai_4k_provider()
+
+    if active_provider is not None and not is_transparent:
         try:
-            produced = provider(
+            produced = active_provider(
                 prompt=effective_prompt,
                 rel_path=rel_path,
                 dest_path=dest_path,
@@ -3497,6 +4137,8 @@ def resolve_aesthetic_background(
                     "attribution": cand["attribution"],
                     "width": w,
                     "height": h,
+                    "source_width": w,
+                    "source_height": h,
                     "plate_width": DEFAULT_W,
                     "plate_height": DEFAULT_H,
                     "resolution": f"{w}x{h}",
@@ -3918,6 +4560,8 @@ def ensure_asset(
                     "attribution": curated["attribution"],
                     "width": w,
                     "height": h,
+                    "source_width": w,
+                    "source_height": h,
                     "plate_width": DEFAULT_W,
                     "plate_height": DEFAULT_H,
                     "resolution": f"{w}x{h}",
@@ -4137,12 +4781,12 @@ def preflight_media_manifest(
     manifest_path: Path | None = None,
     real_dir: Path | None = None,
 ) -> dict:
-    """Honest preflight audit of `assets/media_manifest.json` against disk files.
+    """Honest preflight audit of `assets/media_manifest.json` against disk files and native 4K truthfulness.
 
-    Accurately separates real photographs from procedural/indigo fallbacks and missing
-    disk files, setting `ready_for_real_4k=False` whenever any referenced asset is missing
-    or fell back to a non-photographic indigo/procedural plate (never false-greening
-    indigo fallbacks).
+    Accurately separates real photographs from procedural/indigo fallbacks, missing
+    disk files, and sub-4K / downscaled-thumbnail assets, setting `ready_for_real_4k=False`
+    whenever any referenced asset is missing, below native 3840x2160, or fell back to a
+    non-photographic indigo/procedural plate (never false-greening indigo or sub-4K assets).
     """
     mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
@@ -4156,6 +4800,10 @@ def preflight_media_manifest(
             "indigo_fallback_count": 0,
             "transparent_fg_count": 0,
             "native_4k_count": 0,
+            "sub_4k_count": 0,
+            "sub_4k_paths": [],
+            "source_domains": {},
+            "domain_diversity_count": 0,
             "missing_files": [],
             "fallback_paths": [],
             "ready_for_real_4k": False,
@@ -4169,6 +4817,8 @@ def preflight_media_manifest(
     indigo_fallback_count = 0
     transparent_fg_count = 0
     native_4k_count = 0
+    sub_4k_paths: list[str] = []
+    source_domains: dict[str, int] = {}
     missing_files: list[str] = []
     fallback_paths: list[str] = []
 
@@ -4185,8 +4835,29 @@ def preflight_media_manifest(
 
         src_type = str(rec.get("source_type") or "").strip().lower()
         src_cat = str(rec.get("source_category") or "").strip().lower()
-        if _is_native_4k(rec.get("width", 0), rec.get("height", 0)):
+        src_domain = str(rec.get("source_domain") or "").strip().lower()
+        src_url = str(rec.get("source_url") or "").strip()
+        if src_domain:
+            source_domains[src_domain] = source_domains.get(src_domain, 0) + 1
+
+        w = int(rec.get("width") or 0)
+        h = int(rec.get("height") or 0)
+        sw_raw = rec.get("source_width")
+        sh_raw = rec.get("source_height")
+        has_native_dims = sw_raw is not None and sh_raw is not None
+        eff_w = int(sw_raw or 0) if has_native_dims else w
+        eff_h = int(sh_raw or 0) if has_native_dims else h
+        is_downscaled_thumb = "/thumb/" in src_url.lower() or "1920px-" in src_url.lower()
+        is_truly_4k = (
+            _is_native_4k(w, h)
+            and _is_native_4k(eff_w, eff_h)
+            and not is_downscaled_thumb
+            and rec.get("is_4k") is not False
+        )
+        if is_truly_4k:
             native_4k_count += 1
+        elif not is_transparent:
+            sub_4k_paths.append(rel)
 
         if is_transparent:
             transparent_fg_count += 1
@@ -4203,6 +4874,7 @@ def preflight_media_manifest(
         len(records) > 0
         and len(missing_files) == 0
         and len(fallback_paths) == 0
+        and len(sub_4k_paths) == 0
         and real_photo_count > 0
     )
     return {
@@ -4213,6 +4885,10 @@ def preflight_media_manifest(
         "indigo_fallback_count": indigo_fallback_count,
         "transparent_fg_count": transparent_fg_count,
         "native_4k_count": native_4k_count,
+        "sub_4k_count": len(sub_4k_paths),
+        "sub_4k_paths": sub_4k_paths,
+        "source_domains": source_domains,
+        "domain_diversity_count": len(source_domains),
         "missing_files": missing_files,
         "fallback_paths": fallback_paths,
         "ready_for_real_4k": ready_for_real_4k,

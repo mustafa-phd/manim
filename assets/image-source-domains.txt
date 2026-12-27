@@ -21,6 +21,8 @@ https://upload.wikimedia.org
 https://www.pexels.com
 # License: Pexels License (Pexels image CDN; free commercial use)
 https://images.pexels.com
+# License: Pexels License (Pexels REST search API; free commercial use)
+https://api.pexels.com
 # License: Pixabay License (free commercial use; no attribution required)
 https://pixabay.com
 # License: Pixabay License (Pixabay image CDN; free commercial use)
@@ -29,6 +31,8 @@ https://cdn.pixabay.com
 https://unsplash.com
 # License: Unsplash License (Unsplash image CDN; free commercial use)
 https://images.unsplash.com
+# License: Unsplash License (Unsplash REST search API; free commercial use)
+https://api.unsplash.com
 # License: CC0 Public Domain (StockSnap; free commercial use)
 https://stocksnap.io
 
@@ -49,6 +53,8 @@ https://www.nasa.gov
 https://images.nasa.gov
 # License: NASA Public Domain (NASA Image and Video Library asset CDN; free commercial use)
 https://images-assets.nasa.gov
+# License: NASA Public Domain (NASA Image and Video Library search API; free commercial use)
+https://images-api.nasa.gov
 # License: Public Domain (NOAA / U.S. Government work; free commercial use)
 https://www.noaa.gov
 # License: Public Domain (USGS / U.S. Government work; free commercial use)
@@ -69,6 +75,8 @@ https://tile.loc.gov
 https://www.si.edu
 # License: CC0 Public Domain (Smithsonian Open Access Image Delivery Service CDN; free commercial use)
 https://ids.si.edu
+# License: CC0 Public Domain (Smithsonian Open Access REST search API; free commercial use)
+https://api.si.edu
 # License: CC0 Public Domain (The Metropolitan Museum of Art Open Access; free commercial use)
 https://www.metmuseum.org
 # License: CC0 Public Domain (The Met Open Access image CDN; free commercial use)
