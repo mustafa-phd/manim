@@ -12,7 +12,8 @@ from components.badges import (BRAND_MAP, BRANDS, CLAY, CORAL, CREAM, FA,
                                SECONDARY, SKY, TEAL, VIOLET, _flatten, arabic_question,
                                badge_clear, best_text_color, big, bignum,
                                bottom_note, deep_icon, divider,
-                               ensure_contrast, headline, hero_plaque, icon,
+                               emblem_medallion, ensure_contrast, headline,
+                               hero_plaque, icon, icon_divider,
                                institutional_seal, label_plate, num, pct_mark,
                                pct_num, pill, qmark, secondary_lines,
                                status_chip)
@@ -43,7 +44,7 @@ __all__ = [
     "icon", "deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
     "hero_plaque", "bottom_note", "secondary_lines", "arabic_question", "qmark",
-    "badge_clear", "divider",
+    "badge_clear", "divider", "emblem_medallion", "icon_divider",
     # Cards
     "info_card", "stat_card", "compare_card", "paper_sheet", "decree_card",
     # Charts

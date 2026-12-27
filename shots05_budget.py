@@ -262,10 +262,10 @@ from manim import SVGMobject as _SVG
 
 def plate2(name, focus=(0.5, 0.5), darken=0.82, tint=0.16,
            scrims=(("bottom", 0.62, 0.4),), flip=False, sat=1.18,
-           warm=0.0, glow=None, blur=0):
+           warm=0.0, glow=None, blur=0, w=W, h=H):
     """Full-bleed real plate, rich grade + optional warm light pool.
     glow=(x_frac, y_frac, (r,g,b), alpha)."""
-    img = _cover(_open(name), W, H, focus)
+    img = _cover(_open(name), w, h, focus)
     if blur:
         img = img.filter(ImageFilter.GaussianBlur(blur))
     if flip:
@@ -279,16 +279,18 @@ def plate2(name, focus=(0.5, 0.5), darken=0.82, tint=0.16,
     img = img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
     if glow:
         gx, gy, col, alpha = glow
-        g = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        g = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        rx, ry = int(w * 1150 / W), int(h * 720 / H)
         ImageDraw.Draw(g).ellipse(
-            [W * gx - 1150, H * gy - 720, W * gx + 1150, H * gy + 720],
+            [w * gx - rx, h * gy - ry, w * gx + rx, h * gy + ry],
             fill=col + (alpha,))
         img = Image.alpha_composite(
-            img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(210))).convert("RGB")
+            img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(int(210 * w / W)))).convert("RGB")
     img = _vignette(img)
     for side, a, f in scrims:
         img = _scrim(img, side, a, f)
-    return _mob(img, f"fixb|plate|{name}|{focus}|{darken}|{tint}|{scrims}|{flip}|{sat}|{warm}|{glow}|{blur}")
+    res_tag = "" if (w == W and h == H) else f"|{w}x{h}"
+    return _mob(img, f"fixb|plate|{name}|{focus}|{darken}|{tint}|{scrims}|{flip}|{sat}|{warm}|{glow}|{blur}{res_tag}")
 
 def fg(name, width, height, focus=(0.5, 0.45), feather=0.10, darken=1.0,
        tint=0.05, flip=False, tilt=0, sat=1.12, shadow=True, blur=0):
@@ -945,73 +947,116 @@ class S35FarFromSecond(Scene):
               (tower, "rise", "s35.tower"),
               (tall_lab, "grow", "s35.tower_lab")])
 
+def _duotone_fa(name, primary, secondary, height=0.8):
+    """Load a bundled Font Awesome Pro duotone SVG from icons/fa_pro/duotone/."""
+    mob = _SVG(str(_FA / f"{name}.svg"))
+    layers = _flat(mob)
+    for i, layer in enumerate(layers):
+        if i == 0 and len(layers) >= 2:
+            layer.set_fill(secondary, opacity=0.92).set_stroke(width=0)
+        else:
+            layer.set_fill(primary, opacity=1.0).set_stroke(width=0)
+    mob.height = height
+    return mob
+
+
 class S36WhyMinistry(Scene):
-    """helium8-B: a real visual hero, not a text card. ONE
-    sentence -- «خلصنا الحساب: العائد ممكن ومفيد، بس ما يوصل
-    للثانية بعد النفط بالتعريف الضيق» -- as a ranking the eye
-    reads without sound: a tall gold oil tower ranked 1 (right,
-    first in RTL), a short teal digital-revenue column with a
-    phone on top that visibly stops far below a dashed coral
-    «الثانية» line, the gap arrowed.
-    Elements enter in spoken order on their cue words."""
+    """«ثاني مصدر بعد النفط» — curated 4K graded oilfield plate + duotone icons.
+
+    ONE sentence -- «خلصنا الحساب: العائد ممكن ومفيد، بس ما يوصل
+    للثانية بعد النفط بالتعريف الضيق» -- as a ranking the eye reads
+    without sound: a tall gold oil tower ranked 1 (right, first in RTL)
+    crowned with an oil-well duotone emblem, a short teal digital-revenue
+    column with a microchip emblem that visibly stops far below a dashed
+    coral «الثانية» line, and a high-contrast institutional verdict plaque
+    on the left. Elements enter in spoken order on Chapter05 cue words.
+    """
     def construct(self):
         plate_mob = plate2("oilfield.jpg", focus=(0.5, 0.42),
-                           darken=0.44, tint=0.34, sat=0.72, blur=3.0,
-                           scrims=(("top", 0.78, 0.42),
-                                   ("bottom", 0.80, 0.44),
-                                   ("left", 0.55, 0.45)),
-                           glow=(0.78, 0.40, (240, 180, 41), 40))
-        base_y = -2.55
-        title = big("خلصنا الحساب", size=76, color=GOLD)
-        fit(title, 6.0).move_to([0.35, 3.18, 0])
-        baseline = Line([-6.45, base_y, 0], [6.45, base_y, 0],
+                           darken=0.58, tint=0.26, sat=0.92, blur=1.8,
+                           scrims=(("top", 0.72, 0.38),
+                                   ("bottom", 0.76, 0.40),
+                                   ("left", 0.62, 0.44)),
+                           glow=(0.76, 0.42, (240, 180, 41), 54),
+                           w=3840, h=2160)
+        base_y = -2.48
+        title = big("خلصنا الحساب", size=72, color=GOLD)
+        fit(title, 5.8).move_to([0.35, 3.24, 0])
+        baseline = Line([-6.35, base_y, 0], [6.35, base_y, 0],
                         color=CREAM, stroke_width=7)
-        # oil: four stacked gold containers, ranked 1
+
+        # Oil (Right, RTL #1): four stacked gold containers + oil-well duotone emblem
         oil = VGroup()
         for i, color in enumerate(("#A87408", "#C48A10",
                                    "#E8AA28", "#FFCE66")):
-            layer = container(width=2.35, height=1.02, color=color)
-            layer.move_to([4.55, base_y + 1.02 * (i + 0.5), 0])
+            layer = container(width=2.35, height=1.00, color=color)
+            layer.move_to([4.55, base_y + 1.00 * (i + 0.5), 0])
             oil.add(layer)
-        # helium9-A: «النفط (الأول)», never a bare ranking digit
-        oil_lab = rtl_row(big("النفط", size=66, color=GOLD),
-                          big("(الأول)", size=56, color=GOLD), buff=0.28)
-        fit(oil_lab, 3.6).move_to([4.55, 2.12, 0])
-        # digital revenue: a short teal column, phone on top
-        # helium10-A: revenue column thinned (was ~1/3 of the oil
-        # tower, implying a share the numbers never claim) and
-        # labelled illustrative below.
+        oil_ic = _duotone_fa("oil-well", GOLD, "#8A4B00", height=0.52)
+        oil_txt = rtl_row(big("النفط", size=54, color=GOLD),
+                          big("(الأول)", size=44, color=CREAM), buff=0.20)
+        oil_inner = rtl_row(oil_ic, oil_txt, buff=0.22)
+        fit(oil_inner, 3.15)
+        oil_lab = pill(oil_inner, GOLD, pad_x=0.44, pad_y=0.24,
+                       fill="#140732", opacity=0.93, stroke_width=3.0)
+        oil_lab.move_to([4.55, 2.22, 0])
+        clamp_safe(oil_lab)
+
+        # Digital revenue (Center): short teal column + microchip medallion
         digital = VGroup()
         for i, color in enumerate(("#0B6E63", "#14B8A6")):
             layer = container(width=2.05, height=0.40, color=color)
-            layer.move_to([0.85, base_y + 0.40 * (i + 0.5), 0])
+            layer.move_to([0.75, base_y + 0.40 * (i + 0.5), 0])
             digital.add(layer)
-        phone = deep_icon("phone-fill", TEAL, height=1.25)
-        phone.move_to([0.85, -1.08, 0])
+        chip_ring = Circle(radius=0.56, fill_color="#0D1F33", fill_opacity=0.95,
+                           stroke_color=TEAL, stroke_width=3.2)
+        chip_ic = _duotone_fa("microchip", TEAL, "#0B4F4A", height=0.62)
+        chip_ic.move_to(chip_ring.get_center())
+        phone = VGroup(chip_ring, chip_ic)
+        phone.move_to([0.75, -0.96, 0])
+
         scale_note_text = big("رسم توضيحي — مو بمقياس", size=34, color=CREAM)
-        scale_note_box = RoundedRectangle(
-            corner_radius=0.28, width=scale_note_text.width + 0.64,
-            height=0.66, fill_color="#140A33", fill_opacity=0.92,
-            stroke_color=TEAL, stroke_width=3)
-        scale_note = VGroup(scale_note_box, scale_note_text)
-        scale_note.move_to([0.85, -3.28, 0])
-        useful = VGroup(big("العائد", size=58, color=TEAL),
-                        big("ممكن ومفيد", size=58, color=TEAL))
-        useful.arrange(DOWN, buff=0.10)
-        fit(useful, 3.4).move_to([0.85, 1.28, 0])
-        # the second-place line it never reaches, gap arrowed
-        second_line = DashedLine([-1.75, 0.42, 0], [3.05, 0.42, 0],
+        scale_note = pill(scale_note_text, TEAL, pad_x=0.64, pad_y=0.26,
+                          fill="#140A33", opacity=0.94, stroke_width=2.8)
+        scale_note.move_to([0.75, -3.18, 0])
+
+        useful_txt = VGroup(big("العائد", size=50, color=TEAL),
+                            big("ممكن ومفيد", size=50, color=CREAM))
+        useful_txt.arrange(DOWN, buff=0.08)
+        fit(useful_txt, 2.70)
+        useful = pill(useful_txt, TEAL, pad_x=0.46, pad_y=0.24,
+                      fill="#12062B", opacity=0.92, stroke_width=2.5)
+        useful.move_to([0.55, 1.56, 0])
+        clear_of(useful, oil_lab, gap=0.45, side=LEFT)
+
+        # Verdict plaque (Left): high-contrast coral-accented institutional panel
+        warn_ic = _duotone_fa("triangle-exclamation", CREAM, CORAL, height=0.56)
+        v_top = rtl_row(warn_ic, big("بس مو الثانية", size=62, color=CORAL), buff=0.24)
+        v_bot = big("بعد النفط", size=66, color=CREAM)
+        verdict_inner = VGroup(v_top, v_bot).arrange(DOWN, buff=0.14)
+        fit(verdict_inner, 4.05)
+        verdict = pill(verdict_inner, CORAL, pad_x=0.56, pad_y=0.34,
+                       fill="#1E0724", opacity=0.94, stroke_width=3.5)
+        verdict.move_to([-4.08, 0.65, 0])
+        clamp_safe(verdict)
+
+        narrow_txt = big("بالتعريف الضيق", size=48, color=CREAM)
+        fit(narrow_txt, 3.80)
+        narrow = pill(narrow_txt, GOLD, pad_x=0.54, pad_y=0.26,
+                      fill="#140732", opacity=0.92, stroke_width=2.6)
+        narrow.move_to([-4.08, -1.08, 0])
+        clamp_safe(narrow)
+
+        # Second-place dashed coral threshold & gap arrow (measured clear of verdict & oil)
+        line_x0 = verdict.get_right()[0] + 0.18
+        line_x1 = oil.get_left()[0] - 0.18
+        second_line = DashedLine([line_x0, 0.42, 0], [line_x1, 0.42, 0],
                                  color=CORAL, stroke_width=7,
                                  dash_length=0.22)
-        gap = Arrow([2.15, -1.62, 0], [2.15, 0.34, 0], color=CORAL,
+        gap = Arrow([2.15, -1.58, 0], [2.15, 0.32, 0], color=CORAL,
                     stroke_width=9, buff=0,
                     max_tip_length_to_length_ratio=0.30)
-        verdict = VGroup(big("بس مو الثانية", size=72, color=CORAL),
-                         big("بعد النفط", size=72, color=CORAL))
-        verdict.arrange(DOWN, buff=0.14)
-        fit(verdict, 4.3).move_to([-4.05, 0.72, 0])
-        narrow = big("بالتعريف الضيق", size=54, color=CREAM)
-        fit(narrow, 4.0).move_to([-4.05, -0.92, 0])
+
         cine(self, plate_mob,
              [(title, "zoom", "s36.promise"),
               (baseline, "create", "s36.promise"),

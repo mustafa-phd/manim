@@ -97,7 +97,7 @@ def _svg(path, color, height, secondary=None):
 def icon(name, color, height=0.8):
     """Two-tone duotone icon; layered Bootstrap glyph only as fallback."""
     secondary = SECONDARY.get(color, GOLD)
-    fa_name = FA_MAP.get(name)
+    fa_name = FA_MAP.get(name) or (name if (FA / f"{name}.svg").exists() else None)
     if fa_name and (FA / f"{fa_name}.svg").exists():
         return _svg(FA / f"{fa_name}.svg", color, height, secondary)
     if name in BRAND_MAP and (BRANDS / f"{BRAND_MAP[name]}.svg").exists():
@@ -114,7 +114,7 @@ def icon(name, color, height=0.8):
 
 def deep_icon(name, color, height=0.9):
     """Multicolour support icon in saturated deep tones (STANDARDS.md §6)."""
-    fa = FA_MAP.get(name)
+    fa = FA_MAP.get(name) or (name if (FA / f"{name}.svg").exists() else None)
     if fa and (FA / f"{fa}.svg").exists():
         mob = SVGMobject(str(FA / f"{fa}.svg"))
         layers = _flatten(mob)
@@ -313,6 +313,34 @@ def divider(color=GOLD, width=1.35, stroke_width=5, opacity=0.9):
                 color=color, stroke_width=stroke_width, stroke_opacity=opacity)
 
 
+def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill="#1E0C46",
+                     icon_scale=0.96, stroke_width=3.2):
+    """Double-ringed institutional medallion housing a bundled duotone SVG icon."""
+    outer = Circle(
+        radius=radius, fill_color=fill, fill_opacity=0.96,
+        stroke_color=color, stroke_width=stroke_width,
+    )
+    inner = Circle(
+        radius=radius * 0.85, fill_opacity=0,
+        stroke_color=color, stroke_width=1.2, stroke_opacity=0.45,
+    )
+    ic = deep_icon(icon_name, color, height=radius * icon_scale)
+    ic.move_to(outer.get_center())
+    return VGroup(outer, inner, ic)
+
+
+def icon_divider(icon_name, color=GOLD, width=4.4, icon_height=0.46,
+                 stroke_width=3.5, opacity=0.92, buff=0.28):
+    """Split horizontal gold hairline rule flanking a centered duotone icon."""
+    ic = deep_icon(icon_name, color, height=icon_height)
+    arm_w = max(0.55, (width - ic.width - 2 * buff) / 2)
+    left_arm = Line([-arm_w / 2, 0, 0], [arm_w / 2, 0, 0],
+                    color=color, stroke_width=stroke_width, stroke_opacity=opacity)
+    right_arm = Line([-arm_w / 2, 0, 0], [arm_w / 2, 0, 0],
+                     color=color, stroke_width=stroke_width, stroke_opacity=opacity)
+    return VGroup(left_arm, ic, right_arm).arrange(RIGHT, buff=buff)
+
+
 __all__ = [
     "REPO_ROOT", "ICONS", "FA", "BRANDS",
     "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
@@ -321,5 +349,5 @@ __all__ = [
     "icon", "deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
     "hero_plaque", "bottom_note", "secondary_lines", "arabic_question", "qmark",
-    "badge_clear", "divider",
+    "badge_clear", "divider", "emblem_medallion", "icon_divider",
 ]

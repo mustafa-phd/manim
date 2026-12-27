@@ -11,7 +11,6 @@ unannounced, powers unsettled."""
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, DashedLine, Dot, Group, Line,
                    Rectangle, RoundedRectangle, Scene, VGroup)
 
-from arabic_text import shift_glyph_subpath
 from common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, headline, icon, rtl_row
 from shots11_data import (CREAM, big, bignum, cine, fit, glow,
                           node_label, photo_card, plate, side_plate)
@@ -206,9 +205,6 @@ class S95MinisterSolved(Scene):
             icon("check-circle-fill", "#0D1B2E", 0.56)
             .move_to(check_pos))
         solved = big("صار إلها وزير", size=88, color=TEAL)
-        # hamza of إ (glyph 7, subpath 1) lifted to nest against
-        # the alif foot in both layers (evaluator 2026-12-26)
-        shift_glyph_subpath(solved, 7, 1, 0, 0.19)
         fit(solved, 5.8).move_to([-3.3, 0.85, 0])
         remain = VGroup(big("بلا قانون خاص", size=80, color=GOLD),
                         big("ولا ميزانية معلنة", size=60, color=CREAM)
@@ -413,10 +409,7 @@ class S100CompetitorNotUnifier(Scene):
             Dot([x, -1.9, 0], radius=0.09, color=GOLD))
             for x in (4.35, 0, -4.35)]
         wires[0].add(Dot(hub, radius=0.12, color=GOLD))
-        # helium9-audit-D: hamza of إذا (glyph 13, subpath 1) lifted
-        # to nest against the alif foot, as in S95
         head = headline("إذا وحّد… ما نافس", size=64)
-        shift_glyph_subpath(head, 13, 1, 0, 0.15)
         cine(self, p, head,
              [(minister, "rise")] + [(n, "rise") for n in names]
              + [(w, "create") for w in wires])

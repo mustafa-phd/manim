@@ -11,7 +11,6 @@ from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, DashedVMobject, Dot,
                    FadeOut, Group, LaggedStart, Line, Polygon, Rectangle,
                    RoundedRectangle, Scene, Succession, VGroup, VMobject)
 
-from arabic_text import shift_glyph_subpath
 from common import CORAL, GOLD, SKY, TEAL, icon, rtl_row
 from shots05_budget import (CREAM, GREEN, INK, VIOLET, big, bignum, chair,
                             cine, clamp_safe, clear_of, container, dark_band,
@@ -77,10 +76,6 @@ class S45BoycottBlocs(Scene):
                                    fill_color=color, fill_opacity=1,
                                    stroke_width=0)
             label = big(name, size=52, color=color)
-            if name.startswith("إ"):
-                # helium12-audit-2: hamza of إشراقة (glyph 10)
-                # nested against its alif foot, not floating below
-                shift_glyph_subpath(label, 10, 1, 0, 0.12)
             fit(label, 4.0)
             row = rtl_row(bar, label, buff=0.28)
             row.shift([6.15 - row.get_right()[0],
@@ -806,8 +801,6 @@ class S53BBudgetTax10(Scene):
                      color=GOLD)
         fit(attrib, 9.5).move_to([0.35, 2.12, 0])
         net = big("على النقال والإنترنت", size=66, color=CREAM)
-        # helium12-audit-2: hamza of والإنترنت (glyph 5) nested
-        shift_glyph_subpath(net, 5, 1, 0, 0.15)
         # F2: drawn ٪ via pct_num with measured buff -- the glyph
         # ٪ sat touching «على»
         hero = rtl_row(big("ضريبة مبيعات", size=66, color=CREAM),
@@ -999,8 +992,6 @@ class S53CArticle19Retain80(Scene):
                   size=54, color=CREAM)
         fit(who, 11.6).move_to([0, 1.32, 0])  # helium11-audit-2: clear of controls chip
         controls_t = big("بضوابط إدارية", size=42, color=TEAL)
-        # helium12-audit-2: hamza of إدارية (glyph 5) nested
-        shift_glyph_subpath(controls_t, 5, 1, 0, 0.10)
         controls_bg = RoundedRectangle(
             corner_radius=0.30, width=controls_t.width + 0.72,
             height=controls_t.height + 0.32, fill_color="#12002B",
@@ -1089,8 +1080,6 @@ class S53DTax20CancelledVs10(Scene):
         # left: the draft 10%, smaller rate, different base
         bar10 = bar(-3.55, 10, TEAL)
         net10 = big("هاتف نقال وإنترنت", size=50, color=CREAM)
-        # helium12-audit-2: hamza of وإنترنت (glyph 5) nested
-        shift_glyph_subpath(net10, 5, 1, 0, 0.12)
         lab10 = VGroup(
             rtl_row(bignum("%10", size=118, color=TEAL),
                     big("بالمسودة", size=52, color=CREAM), buff=0.26),

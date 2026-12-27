@@ -16,7 +16,7 @@ from manim import (DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot,
                    Group, Line, Rectangle, RoundedRectangle, Scene,
                    Triangle, VGroup)
 
-from arabic_text import ar, shift_glyph_subpath
+from arabic_text import ar
 from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, header,
                     headline, icon, rtl_row)
 from shots11_data import (CREAM, calendar_card, big, bignum, cine,
@@ -177,12 +177,8 @@ class S114HundredDayPlan(Scene):
                     stroke_width=6, stroke_opacity=0.85)
         # helium6-D: the two conditional lines sit as ONE phrase
         # (tight leading), clear of the headline above them
-        # helium9-audit-D: hamzas of إذا/إعلانها lifted to nest
-        # against their alif feet, as in S95
         start_a = big("إذا انحسبت", size=56, color=CORAL)
-        shift_glyph_subpath(start_a, 8, 1, 0, 0.14)
         start_b = big("من إعلانها", size=56, color=CREAM)
-        shift_glyph_subpath(start_b, 5, 1, -0.02, 0.20)
         start = VGroup(start_a, start_b).arrange(DOWN, buff=0.02)
         fit(start, 4.6).move_to([3.9, 1.45, 0])
         # helium8-D: «توصل أواخر شباط 2027» is tied directly
@@ -210,21 +206,7 @@ class S114HundredDayPlan(Scene):
         # still reads as conditional on counting from that date.
         tick = Line([3.9, 0.08, 0], [3.9, -0.3, 0], color=GOLD,
                     stroke_width=5, stroke_opacity=0.9)
-        # helium10-D: hamza of إعلان was a stray mark at the
-        # baseline -- lifted to nest under the alif, word enlarged
         announced_word = big("إعلان", size=56, color=GOLD)
-        shift_glyph_subpath(announced_word, 3, 1, 0, 0.24)
-        # helium10-D: scale the hamza itself up (Kufi sets it
-        # tiny at this size, it read as a stray baseline mark)
-        for _layer in announced_word.submobjects:
-            _glyph = _layer.submobjects[3]
-            _subs = _glyph.get_subpaths()
-            _pts = _glyph.points.copy()
-            _a = sum(len(x) for x in _subs[:1])
-            _b = _a + len(_subs[1])
-            _c = _pts[_a:_b].mean(axis=0)
-            _pts[_a:_b] = _c + (_pts[_a:_b] - _c) * 1.35  # helium10-audit: 1.9 clipped إ
-            _glyph.set_points(_pts)
         announced = rtl_row(announced_word,
                             bignum("18", size=72, color=GOLD),
                             big("تشرين الثاني", size=48, color=CREAM),
@@ -272,12 +254,6 @@ class S115DraftMustSettle(Scene):
                 (TEAL, "البنك المركزي", 4.85, -2.45, -2.05),
                 (GOLD, "الإقليم", -4.85, -2.45, -2.05)]:
             lab = big(text, size=40, color=color)
-            # helium9-audit-D: hamzas of الإعلام/الإقليم lifted to
-            # nest against their alif feet, as in S95
-            if text == "الإعلام والاتصالات":
-                shift_glyph_subpath(lab, 13, 1, 0, 0.10)
-            elif text == "الإقليم":
-                shift_glyph_subpath(lab, 4, 1, 0, 0.10)
             fit(lab, 2.95).move_to([x, y, 0])
             plaque = RoundedRectangle(
                 corner_radius=0.16, width=lab.width + 0.55,
@@ -630,9 +606,7 @@ class S121SubscribeReturn(Scene):
         # helium10-D: light pink, larger -- CORAL at 38 washed
         # out over the lit bridge; wording/content untouched
         cond_a = big("إذا انحسبت", size=46, color="#FFB3C6")
-        shift_glyph_subpath(cond_a, 8, 1, -0.02, 0.13)
         cond_b = big("من إعلانها", size=46, color="#FFB3C6")
-        shift_glyph_subpath(cond_b, 5, 1, -0.02, 0.13)
         pill = VGroup(big("الخطة تنتهي", size=52, color="#FFD34D"),
                       big("أواخر شباط", size=52, color="#FFD34D"),
                       rtl_row(cond_a, cond_b, buff=0.22)
@@ -717,8 +691,6 @@ class S121aBudgetVotePostponed(Scene):
         chip = _plaque(chip_text, GOLD, fill="#0B0120",
                        opacity=0.92, pad_x=0.45, pad_y=0.12)
         head = headline("تأجّل التصويت إلى الثلاثاء", size=68)
-        # hamza of إلى nested against its alif foot, not stray
-        shift_glyph_subpath(head, 9, 1, 0, 0.2)
         cine(self, p, head,
              [(chip, "pop"), (line, "create"),
               (Group(sat, dot_r), "rise"),

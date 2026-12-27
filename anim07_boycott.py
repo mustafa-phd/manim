@@ -8,11 +8,9 @@ word. Times come from build/cues-ch05_07-asr.json when it exists
 of the final narration); until the voice exists the PROVISIONAL times
 below only time the silent preview and must never ship as a lock.
 """
-import json
 from pathlib import Path
 
-from manim import Scene
-
+from components.sync import SyncedChapterScene, load_cue_times as _load_cue_times
 import shots07_boycott as s
 
 BUILD = Path(__file__).resolve().parent
@@ -94,19 +92,21 @@ WORD_CUES = [
 ]
 
 
-from common import WordCuedScene, load_cue_times as _load_cue_times
-
-
 def load_cue_times():
-    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD)
+    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD, chapter_id="ch07")
 
 
-class Chapter07(WordCuedScene):
+class Chapter07(SyncedChapterScene):
     animate_mode = True
+    chapter_id = "ch07"
     asr_file = "cues-ch05_07-asr.json"
     word_cues = WORD_CUES
-
-    def construct(self):
-        self.init_cues(build_dir=BUILD)
-        for cls in (s.S45BoycottBlocs, s.S46WhyBoycott, s.S47Attendance261, s.S48BoycottersVsAbsent, s.S49QuotaFear, s.S50YasiriWarning, s.S51SecondFormula, s.S52Number950vs590, s.S52bStaff300to600, s.S53PostsBeforeBudget, s.S53ETwoBudgetDates, s.S53BBudgetTax10, s.S53FCelebrityAdFees, s.S53CArticle19Retain80, s.S53DTax20CancelledVs10):
-            cls.construct(self)
+    build_dir = BUILD
+    SHOTS = (
+        s.S45BoycottBlocs, s.S46WhyBoycott, s.S47Attendance261,
+        s.S48BoycottersVsAbsent, s.S49QuotaFear, s.S50YasiriWarning,
+        s.S51SecondFormula, s.S52Number950vs590, s.S52bStaff300to600,
+        s.S53PostsBeforeBudget, s.S53ETwoBudgetDates, s.S53BBudgetTax10,
+        s.S53FCelebrityAdFees, s.S53CArticle19Retain80,
+        s.S53DTax20CancelledVs10,
+    )

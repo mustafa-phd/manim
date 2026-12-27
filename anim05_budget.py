@@ -8,11 +8,9 @@ word. Times come from build/cues-ch05_07-asr.json when it exists
 of the final narration); until the voice exists the PROVISIONAL times
 below only time the silent preview and must never ship as a lock.
 """
-import json
 from pathlib import Path
 
-from manim import Scene
-
+from components.sync import SyncedChapterScene, load_cue_times as _load_cue_times
 import shots04_money as s4
 import shots05_budget as s
 
@@ -87,29 +85,26 @@ WORD_CUES = [
 ]
 
 
-from common import WordCuedScene, load_cue_times as _load_cue_times
-
-
 def load_cue_times():
-    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD)
+    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD, chapter_id="ch05")
 
 
-class Chapter05(WordCuedScene):
+class Chapter05(SyncedChapterScene):
     animate_mode = True
+    chapter_id = "ch05"
     asr_file = "cues-ch05_07-asr.json"
     word_cues = WORD_CUES
-
-    def construct(self):
-        self.init_cues(build_dir=BUILD)
-        # helium8-A narration order: price -> oil -> non-oil ->
-        # half-oil-day (S33b) -> customs -> app tax/who pays/market
-        # -> 150 (S27) -> comparison (S35) -> conclusion
-        # (S30 deleted helium10-A: duplicate of S35).
-        # S23/S25/S26/S27 classes live in
-        # shots04_money; they montage here at their spoken words.
-        for cls in (s.S31Accounts2025, s.S32OilShare, s.S33NonOilTotal,
-                    s.S33bHalfOilDay, s.S34CustomsAlone,
-                    s4.S23AppTaxLaw, s4.S25WhoPays, s4.S26MarketReality,
-                    s4.S27SavingClaim, s.S35FarFromSecond,
-                    s.S36WhyMinistry):
-            cls.construct(self)
+    build_dir = BUILD
+    # helium8-A narration order: price -> oil -> non-oil ->
+    # half-oil-day (S33b) -> customs -> app tax/who pays/market
+    # -> 150 (S27) -> comparison (S35) -> conclusion
+    # (S30 deleted helium10-A: duplicate of S35).
+    # S23/S25/S26/S27 classes live in
+    # shots04_money; they montage here at their spoken words.
+    SHOTS = (
+        s.S31Accounts2025, s.S32OilShare, s.S33NonOilTotal,
+        s.S33bHalfOilDay, s.S34CustomsAlone,
+        s4.S23AppTaxLaw, s4.S25WhoPays, s4.S26MarketReality,
+        s4.S27SavingClaim, s.S35FarFromSecond,
+        s.S36WhyMinistry,
+    )

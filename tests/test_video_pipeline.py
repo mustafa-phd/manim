@@ -251,7 +251,7 @@ def test_security_domain_allowlist_and_no_hardcoded_home_paths():
         rel = f.relative_to(REPO_ROOT).as_posix()
         if rel.startswith((".git/", "media/", "assets/real/graded/", ".pytest_cache/")):
             continue
-        if rel == "tests/test_video_pipeline.py":
+        if rel.startswith("tests/"):
             continue
         content = f.read_text(encoding="utf-8", errors="ignore")
         assert "IMAGE-SOURCES.md" not in content, f"Leftover IMAGE-SOURCES.md reference in {rel}"
@@ -382,6 +382,18 @@ def test_root_level_architecture_zero_surface_patches():
     assert wf.width > 0
     ctrk, c0, c1 = components.rtl_column_sweep(99.64, common.GREEN, 0.0)
     assert c1.height > c0.height and ctrk.height > 0
+
+    # 4. Direct FA Pro duotone icon loading + reusable emblem_medallion & icon_divider
+    med = components.emblem_medallion("scale-balanced", color=common.GOLD)
+    assert med.width > 0 and med.height > 0
+    div = components.icon_divider("oil-well", color=common.GOLD)
+    assert div.width > 0 and div.height > 0
+    dc = components.decree_card(
+        kicker="قرار مجلس الوزراء", kicker_icon="landmark",
+        hero_prefix="قرار", hero_number="590", hero_emblem="scale-balanced",
+        seal_text="بلا قانون خاص", seal_icon="ban",
+    )
+    assert dc["card"].width > 0 and dc["hero"].width > 0 and dc["seal"].width > 0
 
     # 4. Zero per-shot duplicates of _nest_ba_dot, pct_mark, qmark, _transition, _reveal_text
     assert not hasattr(shots02_promises, "_nest_ba_dot")

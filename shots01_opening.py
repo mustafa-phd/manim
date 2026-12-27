@@ -9,13 +9,14 @@ word start, dur() spans to the next cue word start (the word's own span).
 Still renders show the settled state of the same constructions.
 """
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, Create, Dot, FadeIn,
-                   FadeOut, Group, Line, RoundedRectangle, Scene,
+                   FadeOut, Group, Line, RoundedRectangle, Scene, SVGMobject,
                    ValueTracker, VGroup, always_redraw)
 from manim.utils.rate_functions import ease_out_cubic
 
-from arabic_text import ar, pop_in, shift_glyph_subpath, write_rtl
-from common import (CORAL, GOLD, SKY, TEAL, crossfade_plate, ensure_logo,
-                    header, headline, icon, num, rtl_row, store_shot)
+from arabic_text import ar, pop_in, write_rtl
+from common import (CORAL, FA, GOLD, SKY, TEAL, _flatten, crossfade_plate,
+                    ensure_contrast, ensure_logo, header, headline, icon, num,
+                    rtl_row, store_shot)
 from realmedia import (bg, delivery_driver_plate, document_real, gauge_angle,
                        gauge_dynamic, gauge_face_disc, gauge_plate,
                        gauge_static, glow, split)
@@ -74,28 +75,31 @@ def _end(scene, plate, head, chunks, cue):
 
 class S01Hook(Scene):
     def build(self):
-        from common import divider
+        from common import deep_icon, icon_divider
         # Real high-resolution night oil refinery photograph (Wikimedia Commons,
         # CC BY-SA 4.0), richly graded in deep indigo #12002B with vignette and
         # directional scrims so the glowing towers shine above the hero Arabic type.
-        plate = bg("oil.jpg", darken=0.70, tint=0.28,
-                   scrims=(("bottom", 0.94, 0.58), ("top", 0.56, 0.28)))
+        plate = bg("oil.jpg", darken=0.68, tint=0.36,
+                   scrims=(("bottom", 0.94, 0.58), ("top", 0.58, 0.28)))
         q = big("ثاني مصدر بعد النفط؟", size=88, color=CREAM)
         if q.width > 11.4:
             q.scale(11.4 / q.width)
-        q.move_to([0.20, -1.05, 0])
-        rule = divider(color=GOLD, width=2.8, stroke_width=4, opacity=0.90)
-        rule.next_to(q, DOWN, buff=0.26)
+        q.move_to([0.20, -0.95, 0])
+        rule = icon_divider("oil-well", color=GOLD, width=4.6,
+                            icon_height=0.46, stroke_width=3.5, opacity=0.92)
+        rule.next_to(q, DOWN, buff=0.22)
         rule.set_x(q.get_center()[0])
         # helium4: the sub-line is a question too (script: رسوم على
         # التطبيقات ترفع كلفة التوصيل؟) -- true Arabic ؟ at its end.
-        sub = big("من جيبك… بالتطبيقات؟", size=54, color=GOLD)
-        sub.next_to(rule, DOWN, buff=0.24)
+        sub_txt = big("من جيبك… بالتطبيقات؟", size=54, color=GOLD)
+        app_ic = deep_icon("mobile-screen-button", GOLD, height=0.58)
+        sub = VGroup(sub_txt, app_ic).arrange(RIGHT, buff=0.26)
+        sub.next_to(rule, DOWN, buff=0.20)
         sub.set_x(q.get_center()[0])
         # Soft radial indigo pool behind the hero lines so bright refinery lights
         # never compete with Arabic glyph contrast (>= 4.5:1 WCAG AA guaranteed).
-        halo = glow((12, 2, 34), width=12.6, alpha=175)
-        halo.scale_to_fit_height(4.2)
+        halo = glow((12, 2, 34), width=12.8, alpha=182)
+        halo.scale_to_fit_height(4.4)
         halo.move_to([0.20, -1.55, 0])
         return plate, None, [halo, q, rule, sub]
 
@@ -112,12 +116,22 @@ class S01Hook(Scene):
                   plate.animate.scale(1.07).shift(LEFT * 0.18),
                   run_time=self.dur("s01.q", cap=1.6))
         self.at("s01.sub")
-        self.play(Create(rule), pop_in(sub, shift=UP * 0.22),
+        self.play(pop_in(rule, shift=UP * 0.10), pop_in(sub, shift=UP * 0.22),
                   run_time=self.dur("s01.sub", cap=0.8))
         _end(self, plate, head, [halo, q, rule, sub], "s01.out")
 
 
 class S02NoLaw(Scene):
+    """Institutional architectural decree hero for Decision 590 («قرار 590 — بلا قانون خاص»).
+
+    Built on shared components (`decree_card`, `institutional_seal`, `status_chip`,
+    `emblem_medallion`, `deep_icon`): full-bleed graded Baghdad Tigris sunset plate,
+    elevated dark-indigo glass institutional decree card with duotone legal emblems
+    (`landmark`, `scale-balanced`, `ban`, `file-lines`), razor-sharp gold 590 hero,
+    and WCAG 2.2 AA verified double-bordered seal. Compatible with all Chapter01
+    word cues (s02.plate, s02.doc, s02.hero, s02.out).
+    """
+
     def build(self):
         from common import decree_card, status_chip
         # Real modern Baghdad Tigris sunset photograph (Wikimedia Commons,
@@ -129,21 +143,23 @@ class S02NoLaw(Scene):
         head.head_buff = 0.34
 
         # Single architectural institutional decree card (100% relational layout,
-        # clear single hero «قرار 590», subordinate parliamentary ref 76,
-        # high-contrast WCAG AA double-bordered seal «بلا قانون خاص»).
+        # duotone landmark + scale-balanced medallion + ban seal, single hero
+        # «قرار 590», subordinate parliamentary ref 76, WCAG AA double-bordered seal).
         decree = decree_card(
             kicker="قرار مجلس الوزراء",
+            kicker_icon="landmark",
             hero_prefix="قرار",
             hero_number="590",
+            hero_emblem="scale-balanced",
             secondary_prefix="مع قرار نيابي",
             secondary_number="76",
             seal_text="بلا قانون خاص",
-            seal_icon="exclamation-triangle-fill",
+            seal_icon="ban",
             accent=GOLD,
             seal_accent=CORAL,
-            width=10.2,
+            width=10.6,
             fill="#100426",
-            opacity=0.90,
+            opacity=0.92,
         )
         decree["card"].move_to([0.20, 0.02, 0])
 
@@ -238,14 +254,10 @@ class S04Dollar(Scene):
         # 1520 deleted 2026-12-19: unspoken in eval11 (spoken rate is
         # 1310, shown once in S31 at its word). Hero = literal opening.
         price = big("فلوسك", size=230, color=GOLD)
-        # kaf hamza (glyph 0, subpath 1) nests into the bowl instead
-        # of floating above it (evaluator 2026-12-26)
-        shift_glyph_subpath(price, 0, 1, 0.10, -0.30)
         if price.width > 6.4:  # measured fit: never spill off-frame
             price.scale(6.4 / price.width)
         price.move_to([-3.55, 0.55, 0])
         unit = big("على المحك", size=72, color=CREAM)
-        shift_glyph_subpath(unit, 0, 1, 0.03, -0.09)
         unit.next_to(price, DOWN, buff=0.3)
         return plate, None, [price, unit]
 

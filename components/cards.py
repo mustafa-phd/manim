@@ -8,8 +8,8 @@ import math
 from manim import DOWN, LEFT, RIGHT, UP, Group, Line, RoundedRectangle, VGroup
 
 from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum, deep_icon,
-                               divider, ensure_contrast, institutional_seal,
-                               pct_num)
+                               divider, emblem_medallion, ensure_contrast,
+                               institutional_seal, pct_num)
 
 
 def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
@@ -102,6 +102,7 @@ def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color="#F6E8C8",
 def decree_card(kicker, hero_prefix, hero_number,
                 secondary_prefix=None, secondary_number=None,
                 seal_text=None, seal_icon="shield-slash-fill",
+                kicker_icon=None, hero_emblem=None,
                 accent=GOLD, seal_accent=CORAL, width=10.6,
                 fill="#110428", opacity=0.90, radius=0.26):
     """Architectural dark-indigo institutional decree card (100% relational RTL layout).
@@ -114,10 +115,15 @@ def decree_card(kicker, hero_prefix, hero_number,
     fg_main = ensure_contrast(CREAM, fill)
     fg_muted = ensure_contrast("#D9D0F2", fill)
 
-    # 1. Top RTL meta bar: primary issuer right, secondary reference left
-    kicker_mob = big(kicker, size=36, color=accent)
-    if kicker_mob.width > inner_w * 0.50:
-        kicker_mob.scale((inner_w * 0.50) / kicker_mob.width)
+    # 1. Top RTL meta bar: primary issuer right (with optional duotone icon), secondary reference left
+    kicker_txt = big(kicker, size=36, color=accent)
+    if kicker_icon:
+        k_ic = deep_icon(kicker_icon, accent, height=0.38)
+        kicker_mob = VGroup(kicker_txt, k_ic).arrange(RIGHT, buff=0.20)
+    else:
+        kicker_mob = kicker_txt
+    if kicker_mob.width > inner_w * 0.52:
+        kicker_mob.scale((inner_w * 0.52) / kicker_mob.width)
 
     meta_items = [kicker_mob]
     if secondary_prefix or secondary_number:
@@ -138,12 +144,16 @@ def decree_card(kicker, hero_prefix, hero_number,
         color=accent, stroke_width=2.0, stroke_opacity=0.35,
     )
 
-    # 2. Indisputable center visual hero (RTL: Arabic prefix right, big numeral left)
+    # 2. Indisputable center visual hero (RTL: optional medallion right, Arabic prefix middle, big numeral left)
     hero_num = bignum(str(hero_number), size=168, color=accent)
     hero_word = big(hero_prefix, size=78, color=fg_main)
-    hero_mob = VGroup(hero_num, hero_word).arrange(RIGHT, buff=0.38)
-    if hero_mob.width > inner_w * 0.84:
-        hero_mob.scale((inner_w * 0.84) / hero_mob.width)
+    if hero_emblem:
+        med = emblem_medallion(hero_emblem, color=accent, radius=0.68)
+        hero_mob = VGroup(hero_num, hero_word, med).arrange(RIGHT, buff=0.42)
+    else:
+        hero_mob = VGroup(hero_num, hero_word).arrange(RIGHT, buff=0.38)
+    if hero_mob.width > inner_w * 0.88:
+        hero_mob.scale((inner_w * 0.88) / hero_mob.width)
 
     # 3. Bottom institutional status seal
     seal_mob = None
