@@ -214,10 +214,13 @@ def compute_timestamp_exclusion_box(
     height: int,
     profile: str = DEFAULT_COVER_PROFILE,
 ) -> tuple[int, int, int, int]:
-    """Compute platform UI / timestamp exclusion box scaled to target resolution."""
+    """Compute platform UI / timestamp exclusion box scaled to target resolution.
+
+    Covers YouTube's bottom-right duration badge overlay (~22% width x ~14%+ height).
+    """
     if profile == "vertical-9x16" or height > width:
         return (0, height - int(height * 0.35), width, height)
-    tx0 = int(round(width * (3120.0 / THUMB_WIDTH)))
+    tx0 = int(round(width * 0.78))
     ty0 = int(round(height * (1760.0 / THUMB_HEIGHT)))
     return (tx0, ty0, width, height)
 
@@ -258,8 +261,8 @@ SAFE_BOX = (
     THUMB_HEIGHT - SAFE_MARGIN_Y,
 )
 
-# Bottom-right YouTube timestamp exclusion zone (kept strictly clear of text/badges)
-TIMESTAMP_EXCLUSION_BOX = (3120, 1760, THUMB_WIDTH, THUMB_HEIGHT)
+# Bottom-right YouTube timestamp exclusion zone (~22% width x ~18.5% height; kept strictly clear of text & emblem)
+TIMESTAMP_EXCLUSION_BOX = (int(round(THUMB_WIDTH * 0.78)), 1760, THUMB_WIDTH, THUMB_HEIGHT)
 
 # Editorial brevity & quality constants
 MAX_HEADLINE_WORDS_PER_LINE = 4
@@ -891,12 +894,19 @@ def _load_photographic_backdrop_plate(
     with Image.open(resolved) as raw:
         im = raw.convert("RGB")
     iw, ih = im.size
+    is_modeg_banner = resolved == OFFICIAL_MODEG_BANNER.resolve()
+    if is_modeg_banner:
+        # Trim the source banner's bottom tricolor bar (~2.5%) and left-align the 16:9 crop
+        # so the complete Babylon / Ishtar Gate architectural relief on the left is preserved.
+        crop_h = max(1, int(round(ih * 0.975)))
+        im = im.crop((0, 0, iw, crop_h))
+        iw, ih = im.size
     target_aspect = target_w / float(target_h)
     cur_aspect = iw / float(max(1, ih))
     if cur_aspect > target_aspect:
         new_w = max(1, int(round(ih * target_aspect)))
-        x0 = (iw - new_w) // 2
-        im = im.crop((x0, 0, x0 + new_w, ih))
+        x0 = 0 if is_modeg_banner else (iw - new_w) // 2
+        im = im.crop((x0, 0, min(iw, x0 + new_w), ih))
     elif cur_aspect < target_aspect:
         new_h = max(1, int(round(iw / target_aspect)))
         y0 = max(0, (ih - new_h) // 2)
@@ -920,13 +930,13 @@ def _build_editorial_backdrop(
     backdrop_image_path: str | None = None,
     orientation: str = "landscape",
 ) -> tuple[Image.Image, str, str]:
-    """Render the platform indigo institutional backdrop with subtle photographic relief texture.
+    """Render the platform indigo institutional backdrop with Babylon / Ishtar Gate relief texture.
 
-    Mirrors `assets/emblems/modeg-bg.png` recast into platform indigo (`C.BG`) with Variant B's
-    original warm Iraqi gold orbital relief (`baghdad_orbital_night_4k.jpg`):
-    - Landscape (`16:9`): subtle tinted photographic relief on the left fading smoothly into pure
-      deep platform indigo toward center-right, with the full-width Iraqi flag tricolor footer bar
-      (~1.8% height: black / green / red) and clean dark bottom-right timestamp zone.
+    Isolates the Babylon / Ishtar Gate architectural relief from `assets/emblems/modeg-bg.png`
+    (stripping embedded chromatic Arabic text) and recasts it onto deep platform indigo (`C.BG`):
+    - Landscape (`16:9`): clean gold-tinted Babylon / Ishtar Gate relief on the left fading smoothly
+      into pure deep platform indigo toward center-right, with the full-width Iraqi flag tricolor
+      footer bar (~1.8% height: black / green / red) and clean dark bottom-right timestamp zone.
     - Portrait (`9:16`, future episodes only): subtle architectural relief in the upper-left zone
       fading smoothly into pure deep platform indigo across the middle and bottom UI zone.
     """
@@ -961,12 +971,12 @@ def _build_editorial_backdrop(
     ) / 255.0
     is_modeg_banner = resolved_photo == OFFICIAL_MODEG_BANNER.resolve()
     if is_modeg_banner:
-        # modeg-bg.png has neutral greyscale Babylon/Ishtar Gate relief on white plus saturated
-        # blue embedded Arabic copy; strip chromatic pixels (dilated for AA edges) and invert
-        # light-on-white relief so only the clean architectural carvings tint the deep indigo ground.
+        # modeg-bg.png has neutral greyscale Babylon/Ishtar Gate relief (chroma <= 12) plus saturated
+        # blue embedded Arabic copy (chroma up to ~153); strip chromatic text pixels (dilated for AA
+        # edges) and invert light-on-white relief so only the clean Ishtar Gate carvings tint indigo.
         chroma = raw_arr.max(axis=2) - raw_arr.min(axis=2)
-        text_mask_img = Image.fromarray(((chroma > 8.0) * 255).astype(np.uint8), mode="L").filter(
-            ImageFilter.MaxFilter(size=max(5, int(round(13 * (width / float(THUMB_WIDTH)))) | 1))
+        text_mask_img = Image.fromarray(((chroma > 14.0) * 255).astype(np.uint8), mode="L").filter(
+            ImageFilter.MaxFilter(size=max(5, int(round(11 * (width / float(THUMB_WIDTH)))) | 1))
         )
         text_mask = np.asarray(text_mask_img, dtype=np.uint8) > 0
         neutral_left = (~text_mask[: int(height * 0.95), : int(width * 0.45)])
@@ -975,14 +985,15 @@ def _build_editorial_backdrop(
         p_low = float(np.percentile(sample_lum, 2))
         p_high = float(np.percentile(sample_lum, 92))
         # Normalized-convolution fill so masked text pixels adopt the surrounding Babylon brick tone
-        # instead of punching a flat dark silhouette into the architectural relief.
+        # instead of punching a flat dark silhouette or ghost text into the architectural relief.
         valid = (~text_mask).astype(np.float32)
+        infill_radius = max(8.0, 26.0 * (width / float(THUMB_WIDTH)))
         bg_num = np.asarray(
-            _fast_blur(Image.fromarray((lum * valid * 255.0).astype(np.uint8), mode="L"), radius=max(8.0, 28.0 * (width / float(THUMB_WIDTH)))),
+            _fast_blur(Image.fromarray((lum * valid * 255.0).astype(np.uint8), mode="L"), radius=infill_radius),
             dtype=np.float32,
         ) / 255.0
         bg_den = np.asarray(
-            _fast_blur(Image.fromarray((valid * 255.0).astype(np.uint8), mode="L"), radius=max(8.0, 28.0 * (width / float(THUMB_WIDTH)))),
+            _fast_blur(Image.fromarray((valid * 255.0).astype(np.uint8), mode="L"), radius=infill_radius),
             dtype=np.float32,
         ) / 255.0
         local_bg = np.where(bg_den > 0.05, bg_num / np.maximum(bg_den, 0.05), p_high)
@@ -1022,8 +1033,8 @@ def _build_editorial_backdrop(
         top_soft = 0.60 + 0.40 * _smoothstep(0.0, 0.10, yn)
         mask_small = np.clip(fade_y * fade_x * top_soft * relief_strength, 0.0, max_alpha)
     elif canonical == "editorial_orbital":
-        # Orbital Baghdad golden arterial glow across left ~54%; top-left corner kept pure indigo
-        fade_x = 1.0 - _smoothstep(0.14, 0.54, xn)
+        # Babylon / Ishtar Gate warm golden relief across left ~48%; top-left corner kept pure indigo
+        fade_x = 1.0 - _smoothstep(0.14, 0.48, xn)
         tl_guard = _smoothstep(0.04, 0.14, yn) * 0.85 + 0.15 * _smoothstep(0.04, 0.12, xn)
         bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.30
         mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
@@ -1601,13 +1612,17 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         block_min_top_y = avail_top
     else:
         scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
-        # Right side: commanding pure-white MoDEG emblem panel (~79.6% of frame height, 1600x1720 on 4K)
-        # matching assets/emblems/modeg-bg.png's full visual weight above the bottom Iraqi tricolor bar.
-        bar_h = max(6, int(round(height * 0.018)))
-        emblem_h = int(round(1720 * scale))
-        emblem_w = int(round(1600 * scale))
+        # Right side: commanding pure-white MoDEG emblem panel (~74.1% of frame height, 1480x1600 on 4K)
+        # positioned strictly ABOVE the bottom-right YouTube duration badge exclusion zone (ts_box[1])
+        # and above the bottom Iraqi flag tricolor bar.
+        emblem_h = int(round(1600 * scale))
+        emblem_w = int(round(1480 * scale))
         emblem_right_x = width - int(round(180 * scale))
-        emblem_top_y = max(int(round(120 * scale)), ((height - bar_h) - emblem_h) // 2)
+        emblem_clearance = max(12, int(round(30 * scale)))
+        emblem_top_y = min(
+            int(round(130 * scale)),
+            max(int(round(80 * scale)), ts_box[1] - emblem_clearance - emblem_h),
+        )
         emblem_rel, emblem_box = _draw_ministry_emblem_crest(
             canvas,
             emblem_right_x,
@@ -1708,6 +1723,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             raise ValueError(
                 f"WCAG 2.2 AA contrast failure on thumbnail region {key!r}: {ratio:.2f}:1 < 4.5:1."
             )
+
+    if emblem_box is not None and _boxes_intersect(emblem_box, ts_box):
+        raise ValueError(
+            f"Ministry emblem box {emblem_box} invades platform exclusion zone {ts_box}."
+        )
 
     for key, bx in rendered_boxes.items():
         if bx[0] < safe_box[0] or bx[1] < safe_box[1] or bx[2] > safe_box[2] or bx[3] > safe_box[3]:

@@ -11,8 +11,8 @@ import math
 from functools import partial
 
 import numpy as np
-from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Cylinder, DecimalNumber,
-                   Group, Line3D, Prism, Sphere, Text, VGroup)
+from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Circle, Cylinder, DecimalNumber,
+                   Group, Line, Line3D, Prism, RoundedRectangle, Sphere, Text, VGroup)
 
 from components.arabic import AR_FONT
 from components.badges import (_dark_ui_opacity, big, bignum, fit_arabic_text,
@@ -741,6 +741,221 @@ def rtl_stat_card_3d(
     )
 
 
+def progress_bar_rtl(
+    label,
+    frac,
+    *,
+    value_text=None,
+    is_percent=False,
+    color=C.GOLD,
+    track_color=C.TRACK,
+    width=6.2,
+    height=0.24,
+    label_size=38,
+    bg=C.BG,
+):
+    """Sleek lightweight 2D RTL progress bar: Arabic label top-right, value top-left, fill growing right-to-left."""
+    clamped = max(0.02, min(1.0, float(frac)))
+    safe_size = max(MIN_FONT_SIZE, int(label_size))
+    safe_track = _ui_color(track_color, bg)
+    safe_fill = _ui_color(color, bg)
+    lbl_fg = _text_color(C.CREAM, bg)
+    val_fg = _text_color(color, bg)
+
+    radius = min(height / 2.0, 0.12)
+    track = RoundedRectangle(
+        corner_radius=radius,
+        width=float(width),
+        height=float(height),
+        fill_color=safe_track,
+        fill_opacity=_dark_ui_opacity(safe_track, 0.45, bg=bg),
+        stroke_width=0,
+    )
+    fill_w = max(float(height), float(width) * clamped)
+    fill = RoundedRectangle(
+        corner_radius=radius,
+        width=fill_w,
+        height=float(height),
+        fill_color=safe_fill,
+        fill_opacity=1.0,
+        stroke_width=0,
+    )
+    fill.align_to(track, RIGHT).set_y(track.get_center()[1])
+    bar_grp = VGroup(track, fill)
+
+    val_mob = None
+    val_reserve = 0.0
+    if value_text is not None:
+        use_pct = is_percent or _has_percent(value_text)
+        val_mob = (
+            pct_num(str(value_text), size=safe_size, color=val_fg, bg=bg)
+            if use_pct
+            else bignum(str(value_text), size=safe_size, color=val_fg, bg=bg)
+        )
+        _fit_mob(val_mob, max_width=float(width) * 0.30, min_font_size=MIN_FONT_SIZE)
+        val_reserve = float(val_mob.width) + 0.32
+
+    lbl_max_w = max(1.8, float(width) - val_reserve)
+    lbl = fit_arabic_text(
+        str(label),
+        max_width=lbl_max_w,
+        size=safe_size,
+        color=lbl_fg,
+        bg=bg,
+        max_lines=2,
+        aligned_edge=RIGHT,
+    )
+    eff_w = max(float(width), float(lbl.width) + val_reserve)
+    if eff_w > float(width) + 1e-3:
+        track.stretch_to_fit_width(eff_w)
+        fill.stretch_to_fit_width(max(float(height), eff_w * clamped))
+        fill.align_to(track, RIGHT).set_y(track.get_center()[1])
+
+    header_y = track.get_top()[1] + 0.16 + lbl.height / 2.0
+    lbl.move_to([track.get_right()[0] - lbl.width / 2.0, header_y, 0.0])
+
+    parts = [bar_grp, lbl]
+    if val_mob is not None:
+        val_mob.move_to([track.get_left()[0] + val_mob.width / 2.0, track.get_top()[1] + 0.16 + val_mob.height / 2.0, 0.0])
+        parts.append(val_mob)
+
+    grp = Group(*parts)
+    grp.track = track
+    grp.fill = fill
+    grp.label_mob = lbl
+    grp.value_mob = val_mob
+    return grp
+
+
+def timeline_nodes_rtl(
+    items,
+    *,
+    orientation="vertical",
+    accent=C.GOLD,
+    rail_color=C.BORDER,
+    width=10.2,
+    max_item_width=7.8,
+    label_size=38,
+    tag_size=40,
+    buff=0.38,
+    bg=C.BG,
+):
+    """Clean, non-cluttered RTL timeline nodes (vertical or horizontal).
+
+    - `orientation="vertical"`: vertical rail + circular nodes on the RIGHT, right-aligned
+      tag & label flowing LEFT (`next_to(..., LEFT)` with `aligned_edge=RIGHT`).
+    - `orientation="horizontal"`: horizontal rail with index 0 rightmost and milestone labels.
+    """
+    if not items:
+        raise ValueError("timeline_nodes_rtl requires at least one item")
+
+    safe_rail = _ui_color(rail_color, bg)
+    safe_lbl_pt = max(MIN_FONT_SIZE, int(label_size))
+    safe_tag_pt = max(MIN_FONT_SIZE, int(tag_size))
+    lbl_fg = _text_color(C.CREAM, bg)
+
+    parsed = []
+    for idx, it in enumerate(items):
+        if isinstance(it, dict):
+            tag = it.get("tag")
+            label = it.get("label", "")
+            col = it.get("color", accent if idx == 0 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)])
+        elif isinstance(it, (tuple, list)):
+            tag = it[0] if len(it) > 0 else None
+            label = it[1] if len(it) > 1 else ""
+            col = it[2] if len(it) > 2 else (accent if idx == 0 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)])
+        else:
+            tag = None
+            label = str(it)
+            col = accent if idx == 0 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]
+        parsed.append((tag, label, _ui_color(col, bg)))
+
+    if orientation == "horizontal":
+        n = len(parsed)
+        usable_w = max(3.0, float(width) - 1.2)
+        xs = [0.0] if n == 1 else [usable_w / 2.0 - i * (usable_w / (n - 1)) for i in range(n)]
+        rail = Line([xs[-1], 0.0, 0.0], [xs[0], 0.0, 0.0], color=safe_rail, stroke_width=4.0)
+        nodes = VGroup()
+        labels = Group()
+        col_w = max(1.8, (usable_w / max(1, n - 1)) * 0.88 if n > 1 else usable_w)
+        for i, (tag, label, col) in enumerate(parsed):
+            node = Circle(radius=0.18, fill_color=col, fill_opacity=1.0, stroke_color=C.CREAM, stroke_width=2.2)
+            node.move_to([xs[i], 0.0, 0.0])
+            nodes.add(node)
+            t_parts = []
+            if tag is not None and str(tag).strip():
+                t_parts.append(bignum(str(tag), size=safe_tag_pt, color=_text_color(col, bg), bg=bg))
+            if label:
+                t_parts.append(
+                    fit_arabic_text(str(label), max_width=col_w, size=safe_lbl_pt, color=lbl_fg, bg=bg, max_lines=2, aligned_edge=RIGHT)
+                )
+            if t_parts:
+                lbl_g = VGroup(*t_parts).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+                above = (i % 2 == 0)
+                lbl_g.next_to(node, UP if above else DOWN, buff=0.24)
+                labels.add(lbl_g)
+        tl = Group(rail, nodes, labels)
+        tl.rail = rail
+        tl.nodes = nodes
+        tl.labels = labels
+        return tl
+
+    # Vertical RTL timeline: nodes & rail on the RIGHT, right-aligned text flowing LEFT
+    rows = []
+    node_mobs = []
+    text_max_w = max(2.4, float(max_item_width) - 0.85)
+    for tag, label, col in parsed:
+        outer = Circle(radius=0.18, fill_color=C.SURFACE_CARD, fill_opacity=0.95, stroke_color=col, stroke_width=3.2)
+        inner = Circle(radius=0.075, fill_color=col, fill_opacity=1.0, stroke_width=0).move_to(outer.get_center())
+        node = VGroup(outer, inner)
+
+        t_parts = []
+        if tag is not None and str(tag).strip():
+            tag_str = str(tag).strip()
+            tag_fg = _text_color(col, bg)
+            tag_mob = (
+                bignum(tag_str, size=safe_tag_pt, color=tag_fg, bg=bg)
+                if all(ch.isdigit() or ch in ".-/%٪+" for ch in tag_str)
+                else fit_arabic_text(tag_str, max_width=text_max_w, size=safe_tag_pt, color=tag_fg, bg=bg, max_lines=1, aligned_edge=RIGHT)
+            )
+            t_parts.append(tag_mob)
+        if label:
+            t_parts.append(
+                fit_arabic_text(str(label), max_width=text_max_w, size=safe_lbl_pt, color=lbl_fg, bg=bg, max_lines=2, aligned_edge=RIGHT)
+            )
+        txt = VGroup(*t_parts).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+        txt.next_to(node, LEFT, buff=0.30)
+        node.set_y(t_parts[0].get_center()[1] if t_parts else txt.get_center()[1])
+        row = VGroup(txt, node)
+        row.node = node
+        row.text_mob = txt
+        rows.append(row)
+        node_mobs.append(node)
+
+    stack = VGroup(*rows).arrange(DOWN, buff=buff, aligned_edge=RIGHT)
+    rail_x = node_mobs[0].get_center()[0]
+    for r in rows:
+        dx = rail_x - r.node.get_center()[0]
+        if abs(dx) > 1e-6:
+            r.shift(RIGHT * dx)
+    rail = (
+        Line(
+            [rail_x, node_mobs[0].get_center()[1], 0.0],
+            [rail_x, node_mobs[-1].get_center()[1], 0.0],
+            color=safe_rail,
+            stroke_width=3.4,
+            stroke_opacity=0.85,
+        )
+        if len(node_mobs) >= 2
+        else VGroup()
+    )
+    tl = VGroup(rail, stack)
+    tl.rail = rail
+    tl.nodes = VGroup(*node_mobs)
+    tl.rows = rows
+    return tl
+
+
 def __getattr__(name: str):
     if name == "rtl_gauge_3d":
         return radial_gauge_3d
@@ -752,4 +967,5 @@ __all__ = [
     "rtl_bar", "rtl_bar_row", "rtl_column", "rtl_ring", "rtl_waffle",
     "rtl_hbar_sweep", "rtl_ring_sweep", "rtl_waffle_grid", "rtl_column_sweep",
     "rtl_timeline_3d", "radial_gauge_3d", "rtl_comparison_chart_3d", "rtl_stat_card_3d",
+    "progress_bar_rtl", "timeline_nodes_rtl",
 ]

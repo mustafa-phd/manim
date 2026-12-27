@@ -5,9 +5,10 @@ while enforcing WCAG 2.2 AA contrast and RTL visual hierarchy.
 """
 import math
 
-from manim import DOWN, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VGroup
+from manim import DOWN, LEFT, ORIGIN, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VGroup
 
-from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum,
+from components.arabic import ar_bullets, ar_paragraph
+from components.badges import (CORAL, CREAM, GOLD, SKY, TEAL, big, bignum,
                                divider, emblem_medallion, ensure_contrast,
                                fit_arabic_text, institutional_seal, pct_num,
                                safe_deep_icon)
@@ -19,18 +20,33 @@ from components.tokens import (C, MIN_FONT_SIZE, WCAG_AA_LARGE,
                                ui_color as _ui_color)
 
 
-def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
-    """Build clean, uncluttered card backing with WCAG-verified stroke and optional 3D plinth."""
+def _build_card_shell(
+    width,
+    height,
+    radius,
+    fill,
+    opacity,
+    accent,
+    *,
+    bevel=True,
+    depth_3d=False,
+    accent_bar="top",
+    stroke_color=None,
+    stroke_width=2.4,
+    stroke_opacity=1.0,
+):
+    """Build clean, uncluttered card backing with WCAG-verified stroke and crisp top/right accent bar."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
-    border_col = _ui_color(accent, eff_bg)
-    if contrast_ratio(border_col, C.BG) < WCAG_AA_LARGE:
-        border_col = _ui_color(border_col, C.BG)
+    accent_col = _ui_color(accent, eff_bg)
+    if contrast_ratio(accent_col, C.BG) < WCAG_AA_LARGE:
+        accent_col = _ui_color(accent_col, C.BG)
+    border_col = _ui_color(stroke_color, eff_bg) if stroke_color is not None else accent_col
     bg = RoundedRectangle(
         corner_radius=radius, width=width, height=height,
         fill_color=fill, fill_opacity=opacity,
-        stroke_color=border_col, stroke_width=2.8, stroke_opacity=1.0,
+        stroke_color=border_col, stroke_width=stroke_width, stroke_opacity=stroke_opacity,
     )
-    if not bevel and not depth_3d:
+    if not bevel and not depth_3d and accent_bar is None:
         return bg
 
     layers = []
@@ -43,56 +59,208 @@ def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=Tru
     else:
         shadow = RoundedRectangle(
             corner_radius=radius, width=width + 0.04, height=height + 0.04,
-            fill_color=C.SHADOW, fill_opacity=0.40, stroke_width=0,
-        ).shift([0.06, -0.07, 0])
+            fill_color=C.SHADOW, fill_opacity=0.34, stroke_width=0,
+        ).shift([0.05, -0.06, 0])
         layers.append(shadow)
 
     layers.append(bg)
-    if bevel:
-        bevel_op = _safe_ui_opacity(border_col, eff_bg, 0.95)
+    z_bar = 0.02 if depth_3d else 0.0
+    if bevel and accent_bar in ("top", "both"):
+        bevel_op = _safe_ui_opacity(accent_col, eff_bg, 0.95)
         top_bevel = RoundedRectangle(
-            corner_radius=0.03, width=max(0.4, width - radius * 2.2), height=0.04,
-            fill_color=border_col, fill_opacity=bevel_op, stroke_width=0,
+            corner_radius=0.03, width=max(0.4, width - radius * 2.2), height=0.055,
+            fill_color=accent_col, fill_opacity=bevel_op, stroke_width=0,
         )
-        top_bevel.move_to([0, bg.get_top()[1] - 0.035, 0.02 if depth_3d else 0])
+        top_bevel.move_to([0, bg.get_top()[1] - 0.04, z_bar])
         layers.append(top_bevel)
-    return VGroup(*layers)
+    if accent_bar in ("right", "both"):
+        bar_op = _safe_ui_opacity(accent_col, eff_bg, 0.98)
+        right_bar = RoundedRectangle(
+            corner_radius=0.04, width=0.085, height=max(0.5, height - radius * 1.5),
+            fill_color=accent_col, fill_opacity=bar_op, stroke_width=0,
+        )
+        right_bar.move_to([bg.get_right()[0] - 0.095, bg.get_center()[1], z_bar])
+        layers.append(right_bar)
+    shell = VGroup(*layers)
+    shell.bg = bg
+    return shell
 
 
 def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
-              width=4.4, min_height=2.2, fill=C.BG, opacity=0.92,
-              title_size=46, sub_size=38, radius=0.22, bevel=True, depth_3d=False):
-    """Parameterized institutional Arabic info card with optional icon, subtitle, and 3D bevel."""
+              width=4.4, min_height=2.2, fill=C.SURFACE_CARD, opacity=0.80,
+              title_size=46, sub_size=38, radius=0.22, bevel=True, depth_3d=False,
+              aligned_edge=RIGHT, accent_bar="right"):
+    """Parameterized institutional Arabic info card with RTL right-alignment, crisp accent bar, and optional 3D bevel."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     fg_title = ensure_contrast(CREAM, eff_bg)
     safe_accent = _ui_color(accent, eff_bg)
     safe_title_pt = max(MIN_FONT_SIZE, int(title_size))
     safe_sub_pt = max(MIN_FONT_SIZE, int(sub_size))
+    is_right = bool(aligned_edge is RIGHT or (hasattr(aligned_edge, "__len__") and aligned_edge[0] > 0.5))
+    right_pad = 0.44 if accent_bar in ("right", "both") else 0.34
+    max_inner = max(2.2, float(width) - right_pad - 0.36)
+
+    parts = []
+    t_mob = fit_arabic_text(
+        title, max_width=max_inner - (0.82 if (icon_name and is_right) else 0.0),
+        size=safe_title_pt, color=fg_title, max_lines=2, aligned_edge=aligned_edge,
+    )
+    if icon_name and is_right:
+        ic = safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.58)
+        t_mob.next_to(ic, LEFT, buff=0.22)
+        ic.set_y(t_mob.get_center()[1])
+        parts.append(Group(t_mob, ic))
+    else:
+        if icon_name:
+            parts.append(safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.72))
+        parts.append(t_mob)
+
+    if subtitle:
+        div_op = _safe_ui_opacity(safe_accent, eff_bg, 0.90)
+        parts.append(divider(color=safe_accent, width=min(1.8, max_inner * 0.48), stroke_width=3.2, opacity=div_op, bg=eff_bg))
+        s_fg = ensure_contrast(C.TEXT_LAVENDER, eff_bg)
+        s_mob = fit_arabic_text(
+            subtitle, max_width=max_inner, size=safe_sub_pt, color=s_fg,
+            max_lines=3, aligned_edge=aligned_edge,
+        )
+        parts.append(s_mob)
+
+    content = Group(*parts).arrange(DOWN, buff=0.22, aligned_edge=aligned_edge)
+    w = max(float(width), content.width + right_pad + 0.38)
+    h = max(float(min_height), content.height + 0.66)
+    border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.60)
+    bg = _build_card_shell(
+        w, h, radius, fill, opacity, safe_accent,
+        bevel=bevel, depth_3d=depth_3d, accent_bar=accent_bar,
+        stroke_color=C.BORDER if opacity < 0.88 else safe_accent,
+        stroke_width=1.8 if opacity < 0.88 else 2.6,
+        stroke_opacity=border_op if opacity < 0.88 else 1.0,
+    )
+    z_content = 0.04 if depth_3d else 0.0
+    if is_right:
+        shell_rect = getattr(bg, "bg", bg)
+        content.move_to([shell_rect.get_right()[0] - right_pad - content.width / 2.0, 0.0, z_content])
+    else:
+        content.move_to([0.0, 0.0, z_content])
+    card = Group(bg, content)
+    card.shell = bg
+    card.content = content
+    return card
+
+
+def glass_card(
+    title,
+    body=None,
+    *,
+    bullets=None,
+    accent=GOLD,
+    icon_name=None,
+    width=5.4,
+    min_height=2.2,
+    fill=C.SURFACE_CARD,
+    opacity=0.72,
+    title_size=44,
+    body_size=38,
+    radius=0.22,
+    accent_bar="right",
+    aligned_edge=RIGHT,
+):
+    """Sleek translucent glass card with crisp right/top accent bar and right-aligned Arabic body/bullets."""
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    safe_accent = _ui_color(accent, eff_bg)
+    fg_title = ensure_contrast(CREAM, eff_bg)
+    fg_body = ensure_contrast(C.TEXT_SOFT, eff_bg)
+    is_right = bool(aligned_edge is RIGHT or (hasattr(aligned_edge, "__len__") and aligned_edge[0] > 0.5))
+    right_pad = 0.46 if accent_bar in ("right", "both") else 0.36
+    max_inner = max(2.4, float(width) - right_pad - 0.38)
+
     parts = []
     if icon_name:
-        parts.append(safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.72))
-    max_inner = width - 0.65
-    t_mob = fit_arabic_text(title, max_width=max_inner, size=safe_title_pt, color=fg_title, max_lines=2)
-    parts.append(t_mob)
-    if subtitle:
-        div_op = _safe_ui_opacity(safe_accent, eff_bg, 0.95)
-        parts.append(divider(color=safe_accent, width=min(1.6, max_inner * 0.45), opacity=div_op, bg=eff_bg))
-        s_fg = ensure_contrast(C.TEXT_LAVENDER, eff_bg)
-        s_mob = fit_arabic_text(subtitle, max_width=max_inner, size=safe_sub_pt, color=s_fg, max_lines=3)
-        parts.append(s_mob)
-    content = VGroup(*parts).arrange(DOWN, buff=0.22)
-    w = max(width, content.width + 0.65)
-    h = max(min_height, content.height + 0.65)
-    bg = _build_card_shell(
-        w, h, radius, fill, opacity, safe_accent, bevel=bevel, depth_3d=depth_3d
+        ic = safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.54)
+        t_mob = fit_arabic_text(
+            str(title),
+            max_width=max(1.8, max_inner - ic.width - 0.24),
+            size=max(MIN_FONT_SIZE, int(title_size)),
+            color=fg_title,
+            bg=eff_bg,
+            max_lines=2,
+            aligned_edge=aligned_edge,
+        )
+        t_mob.next_to(ic, LEFT, buff=0.22)
+        ic.set_y(t_mob.get_center()[1])
+        parts.append(Group(t_mob, ic))
+    else:
+        parts.append(
+            fit_arabic_text(
+                str(title),
+                max_width=max_inner,
+                size=max(MIN_FONT_SIZE, int(title_size)),
+                color=fg_title,
+                bg=eff_bg,
+                max_lines=2,
+                aligned_edge=aligned_edge,
+            )
+        )
+
+    if body or bullets:
+        rule_op = _safe_ui_opacity(safe_accent, eff_bg, 0.80)
+        parts.append(
+            divider(color=safe_accent, width=min(2.2, max_inner * 0.52), stroke_width=2.8, opacity=rule_op, bg=eff_bg)
+        )
+    if body:
+        parts.append(
+            ar_paragraph(
+                str(body),
+                max_width=max_inner,
+                size=max(MIN_FONT_SIZE, int(body_size)),
+                color=fg_body,
+                line_buff=0.16,
+                aligned_edge=aligned_edge,
+                max_lines=4,
+            )
+        )
+    if bullets:
+        parts.append(
+            ar_bullets(
+                bullets,
+                size=max(MIN_FONT_SIZE, int(body_size)),
+                color=fg_body,
+                bullet_color=safe_accent,
+                max_width=max_inner,
+                buff=0.20,
+                item_buff=0.20,
+                bg=eff_bg,
+            )
+        )
+
+    content = Group(*parts).arrange(DOWN, buff=0.22, aligned_edge=aligned_edge)
+    w = max(float(width), content.width + right_pad + 0.40)
+    h = max(float(min_height), content.height + 0.68)
+    border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.55)
+    shell = _build_card_shell(
+        w, h, radius, fill, opacity, safe_accent,
+        bevel=(accent_bar in ("top", "both")),
+        depth_3d=False,
+        accent_bar=accent_bar,
+        stroke_color=C.BORDER,
+        stroke_width=1.6,
+        stroke_opacity=border_op,
     )
-    content.move_to([0, 0, 0.04 if depth_3d else 0])
-    return Group(bg, content)
+    shell_rect = getattr(shell, "bg", shell)
+    if is_right:
+        content.move_to([shell_rect.get_right()[0] - right_pad - content.width / 2.0, 0.0, 0.0])
+    else:
+        content.move_to([0.0, 0.0, 0.0])
+    card = Group(shell, content)
+    card.shell = shell
+    card.content = content
+    return card
 
 
 def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
-              width=4.2, min_height=2.5, fill=C.BG, opacity=0.92,
-              num_size=110, label_size=42, radius=0.24, bevel=True, depth_3d=False):
+              width=4.2, min_height=2.5, fill=C.SURFACE_CARD, opacity=0.80,
+              num_size=110, label_size=42, radius=0.24, bevel=True, depth_3d=False,
+              aligned_edge=ORIGIN):
     """Parameterized KPI / statistic card with BiDi-immune percentage option, WCAG contrast, and 3D bevel."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     val_str = str(value)
@@ -105,15 +273,15 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     if unit:
         u_mob = fit_arabic_text(
             unit, max_width=max_inner, size=max(MIN_FONT_SIZE, int(label_size * 0.9)),
-            color=ensure_contrast(CREAM, eff_bg), max_lines=2,
+            color=ensure_contrast(CREAM, eff_bg), max_lines=2, aligned_edge=aligned_edge,
         )
         parts.append(u_mob)
     l_mob = fit_arabic_text(
         label, max_width=max_inner, size=max(MIN_FONT_SIZE, label_size),
-        color=ensure_contrast(CREAM, eff_bg), max_lines=2,
+        color=ensure_contrast(CREAM, eff_bg), max_lines=2, aligned_edge=aligned_edge,
     )
     parts.append(l_mob)
-    content = VGroup(*parts).arrange(DOWN, buff=0.2)
+    content = VGroup(*parts).arrange(DOWN, buff=0.2, aligned_edge=aligned_edge)
     w = max(width, content.width + 0.60)
     h = max(min_height, content.height + 0.65)
     bg = _build_card_shell(
@@ -136,6 +304,81 @@ def compare_card(right_title, left_title, right_accent=GOLD, left_accent=CORAL,
         bevel=bevel, depth_3d=depth_3d,
     )
     return Group(l_card, r_card).arrange(RIGHT, buff=buff)
+
+
+def comparison_columns(
+    right_title,
+    left_title,
+    *,
+    right_items=None,
+    left_items=None,
+    right_body=None,
+    left_body=None,
+    right_accent=TEAL,
+    left_accent=CORAL,
+    right_icon=None,
+    left_icon=None,
+    col_width=5.2,
+    min_height=3.4,
+    buff=0.55,
+    opacity=0.72,
+):
+    """Clean RTL two-column comparison with translucent glass panels, crisp accent bars, and right-aligned lists."""
+    r_col = glass_card(
+        right_title,
+        body=right_body,
+        bullets=right_items,
+        accent=right_accent,
+        icon_name=right_icon,
+        width=col_width,
+        min_height=min_height,
+        opacity=opacity,
+        accent_bar="both",
+        aligned_edge=RIGHT,
+    )
+    l_col = glass_card(
+        left_title,
+        body=left_body,
+        bullets=left_items,
+        accent=left_accent,
+        icon_name=left_icon,
+        width=col_width,
+        min_height=min_height,
+        opacity=opacity,
+        accent_bar="both",
+        aligned_edge=RIGHT,
+    )
+    target_h = max(r_col.height, l_col.height)
+    if abs(r_col.height - target_h) > 0.05:
+        r_col = glass_card(
+            right_title,
+            body=right_body,
+            bullets=right_items,
+            accent=right_accent,
+            icon_name=right_icon,
+            width=col_width,
+            min_height=target_h,
+            opacity=opacity,
+            accent_bar="both",
+            aligned_edge=RIGHT,
+        )
+    if abs(l_col.height - target_h) > 0.05:
+        l_col = glass_card(
+            left_title,
+            body=left_body,
+            bullets=left_items,
+            accent=left_accent,
+            icon_name=left_icon,
+            width=col_width,
+            min_height=target_h,
+            opacity=opacity,
+            accent_bar="both",
+            aligned_edge=RIGHT,
+        )
+    pair = Group(l_col, r_col).arrange(RIGHT, buff=buff, aligned_edge=UP)
+    pair.right_col = r_col
+    pair.left_col = l_col
+    return pair
 
 
 def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color=C.PAPER,
@@ -305,5 +548,6 @@ def decree_card(kicker, hero_prefix, hero_number,
 
 
 __all__ = [
-    "info_card", "stat_card", "compare_card", "paper_sheet", "decree_card",
+    "info_card", "glass_card", "stat_card", "compare_card", "comparison_columns",
+    "paper_sheet", "decree_card",
 ]

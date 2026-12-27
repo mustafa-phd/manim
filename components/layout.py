@@ -19,7 +19,14 @@ from components.realmedia import (
     DEFAULT_SVG_RASTER_TIMEOUT,
     _rasterize_svg_to_png,
 )
-from components.tokens import C, EASE, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
+from components.tokens import (
+    C,
+    EASE,
+    HEADLINE_MAX_WIDTH,
+    MIN_FONT_SIZE,
+    MOBILE_CAPTION_FLOOR_Y,
+    SMPTE_SAFE_RATIO,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOGO_SVG = REPO_ROOT / "assets" / "brand" / "logo_nobg.svg"
@@ -263,8 +270,49 @@ def reveal_text(scene, mob, run_time=0.9):
 
 def rtl_row(*items, buff=0.5, aligned_edge=None):
     """Row read right-to-left: first item lands rightmost."""
+    from manim import Group, VMobject
+
     kw = {"aligned_edge": aligned_edge} if aligned_edge is not None else {}
-    return VGroup(*reversed(items)).arrange(RIGHT, buff=buff, **kw)
+    cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
+    return cls(*reversed(items)).arrange(RIGHT, buff=buff, **kw)
+
+
+def rtl_stack(*items, buff=0.24, aligned_edge=RIGHT):
+    """Vertical Arabic stack right-aligned (`aligned_edge=RIGHT`) by default."""
+    from manim import Group, VMobject
+
+    cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
+    return cls(*items).arrange(DOWN, buff=buff, aligned_edge=aligned_edge)
+
+
+def place_rtl(
+    mob,
+    *,
+    x_right=SAFE_X,
+    top_y=None,
+    bottom_floor=MOBILE_CAPTION_FLOOR_Y,
+    max_width=None,
+    max_height=None,
+):
+    """Position an Arabic RTL block flush to `x_right` inside SMPTE title-safe bounds
+    and strictly above the bottom-15% mobile caption zone (`y >= -2.55`)."""
+    if max_width is not None and mob.width > max_width:
+        fit(mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+    if max_height is not None and mob.height > max_height and mob.width > 0:
+        fit(mob, max_width=mob.width * (max_height / mob.height), min_font_size=MIN_FONT_SIZE)
+    dx = float(x_right) - float(mob.get_right()[0])
+    mob.shift(RIGHT * dx)
+    if top_y is not None:
+        mob.shift(UP * (float(top_y) - float(mob.get_top()[1])))
+    if mob.get_left()[0] < -SAFE_X:
+        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
+    if mob.get_right()[0] > SAFE_X:
+        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
+    if mob.get_bottom()[1] < float(bottom_floor):
+        mob.shift(UP * (float(bottom_floor) - mob.get_bottom()[1]))
+    if mob.get_top()[1] > SAFE_Y:
+        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
+    return mob
 
 
 def _text_descendants(mob):
@@ -479,12 +527,12 @@ class WordCuedScene(ThreeDScene):
 
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
-    "CAPTION_SAFE_RATIO", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
+    "CAPTION_SAFE_RATIO", "MOBILE_CAPTION_FLOOR_Y", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
     "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
     "DEFAULT_SUBPROCESS_TIMEOUT", "DEFAULT_SVG_RASTER_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
-    "transition_plate", "store_shot", "reveal_text", "rtl_row",
+    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",
     "effective_font_size", "fit",
     "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
     "WordCuedScene",

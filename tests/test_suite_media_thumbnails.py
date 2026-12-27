@@ -151,6 +151,28 @@ def test_shipped_variant_b_covers_intact_and_youtube_upload_under_2mb(tmp_path: 
     with pil_img.open(fb_1080) as im:
         assert im.size == (1920, 1080)
 
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest.get("has_tricolor_bar") is True
+    for scope_obj in (
+        manifest,
+        manifest["platform_covers"]["youtube-4k"],
+        manifest["platform_covers"]["facebook-1080p"],
+    ):
+        assert scope_obj["backdrop_source"] == "assets/emblems/modeg-bg.png"
+        assert "cover_plates" not in scope_obj["backdrop_source"]
+        w, h = int(scope_obj["width"]), int(scope_obj["height"])
+        # YouTube bottom-right duration badge zone (~22% width x ~14% height) + manifest ts_box
+        yt_badge_zone = (int(round(w * 0.78)), int(round(h * 0.86)), w, h)
+        ts_box = tuple(int(v) for v in scope_obj["timestamp_exclusion_box"])
+        emblem_box = tuple(int(v) for v in scope_obj["emblem_box"])
+        assert float(scope_obj["emblem_height_ratio"]) >= 0.72
+        assert not thumbnail_gen._boxes_intersect(emblem_box, yt_badge_zone)
+        assert not thumbnail_gen._boxes_intersect(emblem_box, ts_box)
+        for box in scope_obj["rendered_boxes"].values():
+            bx = tuple(int(v) for v in box)
+            assert not thumbnail_gen._boxes_intersect(bx, yt_badge_zone)
+            assert not thumbnail_gen._boxes_intersect(bx, ts_box)
+
     # Export helper enforces tight byte budget
     sample = pil_img.new("RGB", (640, 360), (18, 0, 43))
     out = tmp_path / "yt_test.jpg"
