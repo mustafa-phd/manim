@@ -181,16 +181,24 @@
             "label": "0:30 Intro Retention",
             "unit": "percent",
             "floor_threshold": 60.0,
-            "target_threshold": 68.0,
-            "strong_threshold": 75.0,
+            "target_threshold": 75.0,
+            "strong_threshold": 85.0,
+            "shuhra_target_range": [
+              75.0,
+              85.0
+            ],
             "single_variable_action_if_below_floor": "Tighten the 0-15s visual-to-question pacing in the next episode's opening hook (sharper pocket-and-transaction question in seconds 0-5) without removing any core facts."
           },
           "apv": {
             "label": "Average Percentage Viewed (APV)",
             "unit": "percent",
             "floor_threshold": 26.0,
-            "target_threshold": 30.0,
-            "strong_threshold": 32.0,
+            "target_threshold": 45.0,
+            "strong_threshold": 55.0,
+            "shuhra_target_range": [
+              45.0,
+              55.0
+            ],
             "single_variable_action_if_below_floor": "Identify the single steepest mid-video drop-off timestamp and add a stronger 30-45s visual focus push or micro-turn in the next episode's equivalent chapter."
           },
           "shorts_to_long_funnel": {
@@ -219,16 +227,24 @@
             "label": "7-Day 0:30 Intro Retention",
             "unit": "percent",
             "floor_threshold": 60.0,
-            "target_threshold": 65.0,
-            "strong_threshold": 72.0,
+            "target_threshold": 75.0,
+            "strong_threshold": 85.0,
+            "shuhra_target_range": [
+              75.0,
+              85.0
+            ],
             "single_variable_action_if_below_floor": "Audit whether browse viewers need earlier visual context in seconds 5-15 and adjust only the opening visual plate transition on the next episode."
           },
           "apv": {
             "label": "7-Day Average Percentage Viewed (APV)",
             "unit": "percent",
             "floor_threshold": 26.0,
-            "target_threshold": 32.0,
-            "strong_threshold": 36.0,
+            "target_threshold": 45.0,
+            "strong_threshold": 55.0,
+            "shuhra_target_range": [
+              45.0,
+              55.0
+            ],
             "single_variable_action_if_below_floor": "Inspect chapter-by-chapter retention curve (14 chapters) and upgrade only the single lowest-retention chapter template with stronger 3D data motion in the next episode."
           },
           "shorts_to_long_funnel": {
