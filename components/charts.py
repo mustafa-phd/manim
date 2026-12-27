@@ -70,6 +70,11 @@ def rtl_bar(frac, width=6.4, height=0.46, color=GOLD, track_color="#241046",
     return VGroup(track, fill)
 
 
+def _has_percent(value_text):
+    s = str(value_text)
+    return "%" in s or "٪" in s
+
+
 def rtl_bar_row(label, frac, value_text=None, is_percent=False, color=GOLD,
                 bar_width=5.8, bar_height=0.44, label_size=40):
     """Labeled RTL horizontal bar row: label on right, bar in middle, value on left."""
@@ -77,15 +82,16 @@ def rtl_bar_row(label, frac, value_text=None, is_percent=False, color=GOLD,
     bar_mob = rtl_bar(frac, width=bar_width, height=bar_height, color=color)
     parts = []
     if value_text is not None:
-        val = pct_num(str(value_text), size=label_size, color=color) if is_percent else big(str(value_text), size=label_size, color=color)
+        use_pct = is_percent or _has_percent(value_text)
+        val = pct_num(str(value_text), size=label_size, color=color) if use_pct else big(str(value_text), size=label_size, color=color)
         parts.append(val)
     parts.extend([bar_mob, lbl])
     return Group(*parts).arrange(RIGHT, buff=0.35)
 
 
 def rtl_column(frac, width=1.15, max_height=3.6, color=GOLD, track_color="#241046",
-               label=None, value_text=None, label_size=36):
-    """Vertical column bar with optional bottom label and top value."""
+               label=None, value_text=None, is_percent=False, label_size=38):
+    """Vertical column bar with optional bottom label and BiDi-safe top value."""
     frac = max(0.03, min(1.0, float(frac)))
     track = RoundedRectangle(
         corner_radius=0.12, width=width, height=max_height,
@@ -101,7 +107,8 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=GOLD, track_color="#24104
     bar_grp = VGroup(track, fill)
     parts = []
     if value_text is not None:
-        v_mob = big(str(value_text), size=label_size, color=color)
+        use_pct = is_percent or _has_percent(value_text)
+        v_mob = pct_num(str(value_text), size=label_size, color=color) if use_pct else big(str(value_text), size=label_size, color=color)
         v_mob.next_to(bar_grp, UP, buff=0.18)
         parts.append(v_mob)
     parts.append(bar_grp)

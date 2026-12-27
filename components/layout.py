@@ -17,6 +17,7 @@ from manim import (DOWN, LEFT, RIGHT, UP, FadeIn, Group, ImageMobject, Line,
 from PIL import Image
 
 from arabic_text import pop_in, write_rtl
+from theme import HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOGO_SVG = REPO_ROOT / "brand" / "logo_nobg.svg"
@@ -24,7 +25,11 @@ LOGO_BUNDLED_PNG = REPO_ROOT / "brand" / "logo_nobg.png"
 LOGO_CACHE_DIR = REPO_ROOT / "assets" / "real" / "graded"
 LOGO = LOGO_CACHE_DIR / "logo_nobg_trimmed.png"
 
-SAFE_X, SAFE_Y = 6.35, 3.55  # SMPTE title-safe bbox limits (frame 14.22 x 8.0)
+# 80% SMPTE safe bounds on standard 16:9 frame (14.2222 x 8.0 -> ±5.69, ±3.20)
+_FRAME_HALF_W = (16.0 * 8.0 / 9.0) / 2.0
+_FRAME_HALF_H = 8.0 / 2.0
+SAFE_X = round(_FRAME_HALF_W * SMPTE_SAFE_RATIO, 2)
+SAFE_Y = round(_FRAME_HALF_H * SMPTE_SAFE_RATIO, 2)
 
 _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
@@ -387,27 +392,53 @@ def rtl_row(*items, buff=0.5, aligned_edge=None):
     return VGroup(*reversed(items)).arrange(RIGHT, buff=buff, **kw)
 
 
-def fit(mob, max_width):
-    """Scale mob down proportionally only if it exceeds max_width."""
-    if mob.width > max_width and mob.width > 0:
-        mob.scale(max_width / mob.width)
+def _text_descendants(mob):
+    """Return mobjects in mob's family that carry a positive font_size attribute."""
+    out = []
+    for m in mob.get_family():
+        fs = getattr(m, "_effective_font_size", None)
+        if fs is None:
+            fs = getattr(m, "_font_size", None)
+        if fs is None:
+            fs = getattr(m, "font_size", None)
+        if isinstance(fs, (int, float)) and fs > 0:
+            out.append((m, float(fs)))
+    return out
+
+
+def effective_font_size(mob):
+    """Return the minimum effective font size (pt) among text mobjects in mob, or None."""
+    items = _text_descendants(mob)
+    return min(fs for _, fs in items) if items else None
+
+
+def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
+    """Scale mob down proportionally only if it exceeds max_width, enforcing the
+    38pt minimum typography floor so text is never silently shrunk below min_font_size."""
+    if mob.width <= max_width or mob.width <= 0:
+        return mob
+    desired = max_width / mob.width
+    text_items = _text_descendants(mob)
+    scale_factor = desired
+    if text_items and min_font_size is not None and min_font_size > 0:
+        min_pt = min(fs for _, fs in text_items)
+        if min_pt * desired < min_font_size:
+            floor_scale = min(1.0, min_font_size / min_pt)
+            scale_factor = max(desired, floor_scale)
+    if scale_factor < 1.0:
+        mob.scale(scale_factor)
+        for m, fs in text_items:
+            m._effective_font_size = fs * scale_factor
     return mob
 
 
-def safe_clamp(mob, margin=0.42):
-    """Shift a settled group inside the title-safe frame."""
-    dx = dy = 0.0
-    if mob.get_right()[0] > 7.11 - margin:
-        dx = 7.11 - margin - mob.get_right()[0]
-    if mob.get_left()[0] < -7.11 + margin:
-        dx = -7.11 + margin - mob.get_left()[0]
-    if mob.get_top()[1] > 4.0 - margin:
-        dy = 4.0 - margin - mob.get_top()[1]
-    if mob.get_bottom()[1] < -4.0 + margin:
-        dy = -4.0 + margin - mob.get_bottom()[1]
-    if dx or dy:
-        mob.shift([dx, dy, 0])
-    return mob
+def safe_clamp(mob, margin=None):
+    """Shift a settled group inside the 80% SMPTE safe frame (or custom margin)."""
+    if margin is None:
+        return clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y)
+    bound_x = min(SAFE_X, _FRAME_HALF_W - margin)
+    bound_y = min(SAFE_Y, _FRAME_HALF_H - margin)
+    return clamp_safe(mob, safe_x=bound_x, safe_y=bound_y)
 
 
 def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
@@ -426,14 +457,26 @@ def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
     return mob
 
 
-def uniform_fit(mobs, max_width):
-    """Scale every mob by the SAME factor so parallel rows keep one type size."""
+def uniform_fit(mobs, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
+    """Scale every mob by the SAME factor so parallel rows keep one type size,
+    respecting the 38pt minimum typography floor."""
     if not mobs:
         return mobs
-    factor = min(1.0, min(max_width / m.width for m in mobs if m.width > 0))
-    if factor < 1.0:
+    widths = [m.width for m in mobs if m.width > 0]
+    if not widths:
+        return mobs
+    desired = min(1.0, min(max_width / w for w in widths))
+    scale_factor = desired
+    all_text = [item for m in mobs for item in _text_descendants(m)]
+    if all_text and min_font_size is not None and min_font_size > 0:
+        min_pt = min(fs for _, fs in all_text)
+        if min_pt * desired < min_font_size:
+            scale_factor = max(desired, min(1.0, min_font_size / min_pt))
+    if scale_factor < 1.0:
         for m in mobs:
-            m.scale(factor)
+            m.scale(scale_factor)
+        for t, fs in all_text:
+            t._effective_font_size = fs * scale_factor
     return mobs
 
 
@@ -516,10 +559,12 @@ class WordCuedScene(Scene):
 
 
 __all__ = [
-    "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO", "SAFE_X", "SAFE_Y",
+    "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
+    "SAFE_X", "SAFE_Y", "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
-    "transition_plate", "store_shot", "reveal_text", "rtl_row", "fit",
+    "transition_plate", "store_shot", "reveal_text", "rtl_row",
+    "effective_font_size", "fit",
     "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
     "load_cue_times", "WordCuedScene",
 ]

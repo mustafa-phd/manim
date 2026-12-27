@@ -1,11 +1,12 @@
 """Reusable parameterized visual component library for the Arabic Manim pipeline.
 
 Submodules:
-- components.badges: icons, Arabic display typography, BiDi-immune pct_num, badges, pills, plaques
-- components.cards:  parameterized info_card, stat_card, compare_card, paper_sheet
-- components.charts: RTL counters, horizontal bars, columns, clockwise rings, waffles
-- components.layout: persistent brand logo, crossfade transitions, RTL rows, safe clamping
-- components.plates: unified PIL cover-crop, indigo grading, vignette, scrims, photo cards
+- components.badges:  icons, Arabic display typography, BiDi-immune pct_num, badges, pills, plaques
+- components.cards:   parameterized info_card, stat_card, compare_card, paper_sheet
+- components.charts:  RTL counters, horizontal bars, columns, clockwise rings, waffles
+- components.layout:  persistent brand logo, crossfade transitions, RTL rows, safe clamping
+- components.plates:  unified PIL cover-crop, indigo grading, vignette, scrims, photo cards
+- components.three_d: true-3D Manim CE 0.22 charts, gauges, orbital networks, plaques & towers
 """
 from components.badges import (BRAND_MAP, BRANDS, CLAY, CORAL, CREAM, FA,
                                FA_MAP, GOLD, GREEN, ICONS, REPO_ROOT,
@@ -23,17 +24,24 @@ from components.charts import (RTLDecimalCounter, prime_counters, rtl_bar,
                                rtl_bar_row, rtl_column, rtl_column_sweep,
                                rtl_counter, rtl_hbar_sweep, rtl_ring,
                                rtl_ring_sweep, rtl_waffle, rtl_waffle_grid)
-from components.layout import (LOGO, LOGO_CACHE_DIR, LOGO_SVG, SAFE_X, SAFE_Y,
-                               WordCuedScene, _rasterize_logo_png, clamp_safe,
-                               clear_of, converge_arrow, crossfade_plate,
-                               ensure_logo, fit, header, load_cue_times,
-                               reveal_text, rtl_row, safe_clamp, store_shot,
-                               transition_plate, uniform_fit)
+from components.layout import (HEADLINE_MAX_WIDTH, LOGO, LOGO_CACHE_DIR,
+                               LOGO_SVG, MIN_FONT_SIZE, SAFE_X, SAFE_Y,
+                               SMPTE_SAFE_RATIO, WordCuedScene,
+                               _rasterize_logo_png, clamp_safe, clear_of,
+                               converge_arrow, crossfade_plate,
+                               effective_font_size, ensure_logo, fit, header,
+                               load_cue_times, reveal_text, rtl_row,
+                               safe_clamp, store_shot, transition_plate,
+                               uniform_fit)
 from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB, SHADOW_HEX,
                                assemble_rgba, build_plate_mob, cache_key,
                                cover_crop, finish_plate_image, grade_image,
                                make_photo_card, open_asset_rgb, rounded_mask,
                                scrim_image, shadow_layer, vignette_image)
+from components.three_d import (arc_gauge_3d, bar_chart_3d, building_tower_3d,
+                                column_chart_3d, frame_3d_safe,
+                                institutional_plaque_3d, orbital_network_3d,
+                                radial_gauge_3d)
 
 __all__ = [
     # Badges & typography
@@ -53,8 +61,10 @@ __all__ = [
     "rtl_hbar_sweep", "rtl_ring_sweep", "rtl_waffle_grid", "rtl_column_sweep",
     # Layout & brand
     "LOGO_SVG", "LOGO_CACHE_DIR", "LOGO", "SAFE_X", "SAFE_Y",
+    "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
-    "transition_plate", "store_shot", "reveal_text", "rtl_row", "fit",
+    "transition_plate", "store_shot", "reveal_text", "rtl_row",
+    "effective_font_size", "fit",
     "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
     "load_cue_times", "WordCuedScene",
     # Plates
@@ -63,4 +73,8 @@ __all__ = [
     "vignette_image", "scrim_image", "finish_plate_image",
     "build_plate_mob", "make_photo_card",
     "rounded_mask", "shadow_layer", "assemble_rgba",
+    # True 3D components
+    "frame_3d_safe", "bar_chart_3d", "column_chart_3d",
+    "radial_gauge_3d", "arc_gauge_3d", "orbital_network_3d",
+    "institutional_plaque_3d", "building_tower_3d",
 ]

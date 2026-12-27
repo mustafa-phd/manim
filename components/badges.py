@@ -4,6 +4,7 @@ All visual badges and plaques automatically enforce WCAG 2.2 AA contrast via
 theme.ensure_contrast / theme.best_text_color and measure their backing box
 from the rendered Arabic label so text never clips or touches borders.
 """
+import re
 from pathlib import Path
 
 from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
@@ -141,10 +142,31 @@ def deep_icon(name, color, height=0.9):
     return icon(name, color, height)
 
 
+_PCT_TOKEN_RE = re.compile(r"(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])")
+_PURE_PCT_RE = re.compile(r"^\s*(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])\s*$")
+
+
 def num(text, size=44, color=C.TEXT):
-    """Latin digits/symbols in bold Noto Kufi Arabic (percent mapped to ٪)."""
-    return Text(str(text).replace("%", "٪"), font=AR_FONT,
-                weight=BOLD, font_size=size, color=color)
+    """Latin digits/symbols in bold Noto Kufi Arabic; any '%' or '٪' routes through BiDi-immune pct_num()."""
+    s = str(text)
+    if "%" in s or "٪" in s:
+        if _PURE_PCT_RE.match(s):
+            return pct_num(s, size=size, color=color)
+        parts = []
+        pos = 0
+        for match in _PCT_TOKEN_RE.finditer(s):
+            before = s[pos:match.start()].strip()
+            if before:
+                parts.append(Text(before, font=AR_FONT, weight=BOLD, font_size=size, color=color))
+            parts.append(pct_num(match.group(0), size=size, color=color))
+            pos = match.end()
+        tail = s[pos:].strip()
+        if tail:
+            parts.append(Text(tail, font=AR_FONT, weight=BOLD, font_size=size, color=color))
+        if len(parts) == 1:
+            return parts[0]
+        return VGroup(*parts).arrange(RIGHT, buff=max(0.08, size / 700.0))
+    return Text(s, font=AR_FONT, weight=BOLD, font_size=size, color=color)
 
 
 def big(text, size=84, color=CREAM, shadow=False):
@@ -154,8 +176,10 @@ def big(text, size=84, color=CREAM, shadow=False):
 
 
 def bignum(text, size=200, color=GOLD, shadow=False):
-    """Hero numeral with thousands-comma lifted 0.10*height toward baseline."""
+    """Hero numeral with thousands-comma lifted 0.10*height toward baseline (BiDi-safe for %)."""
     s = str(text)
+    if "%" in s or "٪" in s:
+        return num(s, size=size, color=color)
     mob = num(s, size=size, color=color)
     if "," in s and len(mob.submobjects) == len(s):
         mob.submobjects[s.index(",")].shift(UP * mob.height * 0.10)
@@ -174,9 +198,12 @@ def pct_mark(height, color=GOLD):
 def pct_num(text, size=138, color=GOLD):
     """BiDi-immune percentage: % explicitly placed visually LEFT of its digits."""
     clean = str(text).replace("%", "").replace("٪", "").strip()
+    if not clean:
+        return VGroup(pct_mark(max(0.18, size / 95.0), color))
     digits = bignum(clean, size=size, color=color)
     mark = pct_mark(digits.height * 0.92, color)
-    return VGroup(mark, digits).arrange(RIGHT, buff=0.16)
+    buff = max(0.06, min(0.18, digits.height * 0.14))
+    return VGroup(mark, digits).arrange(RIGHT, buff=buff)
 
 
 def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH):
