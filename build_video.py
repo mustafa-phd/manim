@@ -37,38 +37,17 @@ CHAPTERS = [
     (14, "anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
 ]
 
-# Reuse Netflix Arabic timed-text rules from template/scripts/captions.py
-sys.path.insert(0, str(REPO_ROOT / "template" / "scripts"))
-import captions as cap_mod  # noqa: E402
+import audio_master
 
 
 def generate_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR, wps=2.35):
     """Build Arabic SRT and WebVTT captions from video/script-round36.txt
     strictly complying with Netflix Arabic Timed Text rules (<=42 CPL, <=2 lines,
     <=20 CPS, 0.833-7.0s duration, >=2-frame gap, no trailing function word)."""
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    raw = Path(script_path).read_text(encoding="utf-8")
-    paragraphs = [p.strip() for p in raw.splitlines() if p.strip()]
-    words = []
-    t = 0.0
-    for pi, para in enumerate(paragraphs):
-        tokens = [tok for tok in re.split(r"\s+", para) if tok]
-        for tok in tokens:
-            # Duration proportional to character length so CPS stays comfortably below 20
-            dur = max(0.32, len(tok) / 11.5, 1.0 / wps)
-            words.append({"word": tok, "start": round(t, 3), "end": round(t + dur, 3)})
-            t += dur + 0.04
-        if pi < len(paragraphs) - 1:
-            t += 0.65  # chapter/paragraph breathing pause
-
-    cues = cap_mod.build_cues(words, max_cpl=42, max_cps=20.0)
-    problems = cap_mod.validate(cues, max_cpl=42, max_cps=20.0)
-    srt_path = out_dir / "captions.ar.srt"
-    vtt_path = out_dir / "captions.ar.vtt"
-    cap_mod.write_srt(cues, srt_path)
-    cap_mod.write_vtt(cues, vtt_path)
-    return srt_path, vtt_path, len(cues), problems
+    return audio_master.generate_captions_for_profile(
+        script_path=script_path, out_dir=out_dir, stem="captions",
+        max_cpl=42, max_cps=20.0, wps=wps, max_sec=None, para_pause=0.65,
+    )
 
 
 def _manim_quality_args(mode):
@@ -146,6 +125,7 @@ def render_smoke_stills(out_dir=Path("/tmp")):
     targets = [
         ("shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
         ("shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
+        ("shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
     ]
     produced = []
     for fname, cls_name, out_name in targets:

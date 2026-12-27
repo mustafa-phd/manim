@@ -161,10 +161,47 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
     return Group(shadow, mob, frame)
 
 
+def rounded_mask(w, h, radius, blur=0):
+    """L-mode rounded rectangle alpha mask with optional Gaussian feather."""
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], radius, fill=255)
+    return mask.filter(ImageFilter.GaussianBlur(blur)) if blur else mask
+
+
+def shadow_layer(w, h, radius, blur, alpha=255):
+    """Unified soft drop shadow (scales blurred alpha by alpha/255 before
+    putalpha so it never leaves a solid black rectangle under images/docs)."""
+    shadow = Image.new("RGBA", (w, h), (0, 0, 0, alpha))
+    mask = rounded_mask(w, h, radius, blur)
+    shadow.putalpha(mask.point(lambda v: v * alpha // 255))
+    return shadow
+
+
+def assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur,
+                  alpha=255, tilt=0, rim=None):
+    """Composite an RGBA foreground body over its unified drop shadow with
+    optional rim stroke (drawn last so alpha isn't pre-blended) and tilt."""
+    canvas = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
+    canvas.alpha_composite(
+        shadow_layer(body.width, body.height, radius, blur, alpha),
+        (pos[0], pos[1] + shadow_dy),
+    )
+    canvas.alpha_composite(body, pos)
+    if rim is not None:
+        ImageDraw.Draw(canvas).rounded_rectangle(
+            [pos[0], pos[1], pos[0] + body.width, pos[1] + body.height],
+            radius, outline=rim, width=6,
+        )
+    if tilt:
+        canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
+    return canvas
+
+
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
     "DEFAULT_W", "DEFAULT_H",
     "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
     "build_plate_mob", "make_photo_card",
+    "rounded_mask", "shadow_layer", "assemble_rgba",
 ]

@@ -10,58 +10,28 @@ import math
 import random
 from pathlib import Path
 
-from manim import Arc, Circle, Dot, ImageMobject, Line, Polygon, Sector, VGroup
+from manim import (Arc, Circle, Dot, ImageMobject, Line, Polygon, Sector,
+                   VGroup, color_gradient)
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
+
+from components.plates import (INDIGO_RGB as INDIGO, assemble_rgba as _assemble,
+                               grade_image as _grade, open_asset_rgb,
+                               rounded_mask as _rounded_mask,
+                               scrim_image as _scrim,
+                               shadow_layer as _shadow_layer,
+                               vignette_image as _vignette)
 
 REAL = Path(__file__).resolve().parent / "assets" / "real"
 GRADED = REAL / "graded"
 GRADED.mkdir(parents=True, exist_ok=True)
-INDIGO = (18, 0, 43)
 
 
 def _open(name):
-    path = REAL / name
-    if not path.exists():
-        from media_selector import ensure_asset
-        ensure_asset(name, fetch_remote=False)
-    return Image.open(path).convert("RGB")
+    return open_asset_rgb(REAL, "", name)
 
 
 def _cover(img, w, h):
     return ImageOps.fit(img, (w, h), Image.LANCZOS)
-
-
-def _grade(img, darken=0.55, tint=0.35, sat=1.15, con=1.08):
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(con)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    return Image.blend(img, Image.new("RGB", img.size, INDIGO), tint)
-
-
-def _vignette(img, strength=0.55):
-    w, h = img.size
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).ellipse([-w * 0.25, -h * 0.35, w * 1.25, h * 1.35], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(w // 8))
-    dark = Image.new("RGB", (w, h), (6, 0, 18))
-    return Image.composite(img, Image.blend(img, dark, strength), mask)
-
-
-def _scrim(img, side="bottom", strength=0.85, frac=0.55):
-    """Dark gradient scrim so big type sits on the photo with depth."""
-    w, h = img.size
-    n = w if side in ("left", "right") else h
-    vals = []
-    for i in range(n):
-        t = i / n
-        if side in ("bottom", "right"):
-            a = max(0.0, (t - (1 - frac)) / frac)
-        else:
-            a = max(0.0, (frac - t) / frac)
-        vals.append(int(255 * strength * a * a))
-    grad = Image.new("L", (n, 1) if side in ("left", "right") else (1, n))
-    grad.putdata(vals)
-    return Image.composite(Image.new("RGB", (w, h), (8, 0, 24)), img, grad.resize((w, h)))
 
 
 def _src_stamp(name):
@@ -77,39 +47,6 @@ def _plate(out, width=None):
     else:
         mob.set_width(width)
     return mob
-
-
-def _rounded_mask(w, h, radius, blur=0):
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], radius, fill=255)
-    return mask.filter(ImageFilter.GaussianBlur(blur)) if blur else mask
-
-
-def _shadow_layer(w, h, radius, blur, alpha=255):
-    """Soft drop shadow. putalpha REPLACES alpha, so the blurred mask is
-    scaled to `alpha` first — unscaled it keeps a solid black core (the
-    old black-rectangle slab under the paper)."""
-    shadow = Image.new("RGBA", (w, h), (0, 0, 0, alpha))
-    mask = _rounded_mask(w, h, radius, blur)
-    shadow.putalpha(mask.point(lambda v: v * alpha // 255))
-    return shadow
-
-
-def _assemble(body, canvas_size, pos, shadow_dy, radius, blur, alpha=255, tilt=0, rim=None):
-    """Body on transparent canvas over its shadow, optional tilt. rim is
-    drawn on the canvas last (ImageDraw replaces alpha; drawing it on the
-    body first would blend it over the shadow and change the edge)."""
-    canvas = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
-    canvas.alpha_composite(_shadow_layer(body.width, body.height, radius, blur, alpha),
-                           (pos[0], pos[1] + shadow_dy))
-    canvas.alpha_composite(body, pos)
-    if rim is not None:
-        ImageDraw.Draw(canvas).rounded_rectangle(
-            [pos[0], pos[1], pos[0] + body.width, pos[1] + body.height],
-            radius, outline=rim, width=6)
-    if tilt:
-        canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
-    return canvas
 
 
 def bg(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), ("top", 0.55, 0.35))):
@@ -362,12 +299,6 @@ def gauge_angle(value):
     return GAUGE_START + GAUGE_SWEEP * value / 100.0
 
 
-def _lerp_color(c1, c2, t):
-    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
-    b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
-    return "#" + "".join(f"{round(a[i] + (b[i] - a[i]) * t):02X}" for i in range(3))
-
-
 def _arc(center, radius, start_deg, sweep_deg, color, width, opacity=1.0):
     arc = Arc(radius=radius, start_angle=math.radians(start_deg),
               angle=math.radians(sweep_deg), color=color,
@@ -401,15 +332,13 @@ def gauge_static(center, radius, accent, deep, light, cream="#FFF3D6"):
 
 
 def gauge_dynamic(center, radius, value, accent, deep, light):
-    """Lit gradient arc (60 segments deep->accent->light) + tapered needle
-    stopping at 0.84r, no tip ball (it hid ticks) + hub."""
+    """Lit angular gradient arc via native Manim color_gradient(deep->accent->light)
+    + tapered needle stopping at 0.84r + hub."""
     cx, cy = center
     parts, sweep = [], GAUGE_SWEEP * value / 100.0
     if sweep > 0.01:
-        for i in range(60):
-            t = (i + 0.5) / 60
-            col = (_lerp_color(deep, accent, t * 2) if t < 0.5
-                   else _lerp_color(accent, light, (t - 0.5) * 2))
+        grad_colors = color_gradient([deep, accent, light], 60)
+        for i, col in enumerate(grad_colors):
             parts.append(_arc(center, radius, GAUGE_START + sweep * i / 60,
                               sweep / 60 + 0.35, col, max(11, radius * 16.5)))
     a = math.radians(gauge_angle(value))

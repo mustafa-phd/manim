@@ -26,8 +26,8 @@ from arabic_text import ar, write_rtl, pop_in
 from common import (CORAL, GOLD, SKY, TEAL, VIOLET, build_plate_mob,
                     cache_key, cover_crop, crossfade_plate, ensure_logo,
                     finish_plate_image, grade_image, header, headline, icon,
-                    num, open_asset_rgb, rtl_row, scrim_image, store_shot,
-                    vignette_image)
+                    num, open_asset_rgb, qmark, rtl_counter, rtl_row,
+                    scrim_image, store_shot, vignette_image)
 from theme import C
 
 CREAM = "#FFF3D6"
@@ -603,13 +603,6 @@ def split_rel(right_rel, left_rel, darken=0.66, tint=0.28, seam=0.5,
     return _mob(_finish(img, scrims), key)
 
 
-def qmark(size=120, color=GOLD):
-    """Arabic ؟ — Noto Kufi's glyph is the Latin shape, so the mark
-    alone is set in Noto Naskh Arabic where ؟ is truly mirrored."""
-    return VGroup(MarkupText("؟", font="Noto Naskh Arabic",
-                             weight=BOLD, font_size=size, color=color))
-
-
 def question_row(text, size=64, color=CREAM, qcolor=None):
     """Arabic question with a true Arabic ؟ at its left end."""
     return rtl_row(big(text, size=size, color=color),
@@ -657,46 +650,8 @@ def plaque(width, height, color=GOLD, fill="#140A33", opacity=0.88):
 
 
 # ------------------------------------------------------------------ type
-
-def _nest_ba_dot(mob, size):
-    """helium14-F1 root fix (STANDARDS 2): Noto Kufi sets the dot of
-    an initial/medial ba tooth 0.056em right of the tooth centre
-    (measured at font_size=72: tooth 0.279em wide, dot centre
-    +0.056em), so before a lam-alef («بلا») the dot protrudes past
-    the word start and reads as a stray full stop. Centre any lone
-    below-tooth dot on its tooth, in the shared text builder, so
-    every «بلا/بيان/بالدولار» in every shot is fixed at once.
-    Geometry only: a narrow body (<0.35em) with exactly one small
-    detached subpath below it whose centre sits >0.03em right of
-    the body centre. Ya (two dots), jeem (wide body, dot already
-    centred) and final ba (wide bowl) never match."""
-    em = size / 72
-    for glyph in mob.submobjects:
-        subs = glyph.get_subpaths()
-        if len(subs) < 2:
-            continue
-        boxes = [(s[:, 0].min(), s[:, 0].max(),
-                  s[:, 1].min(), s[:, 1].max()) for s in subs]
-        main = max(range(len(boxes)),
-                   key=lambda i: (boxes[i][1] - boxes[i][0])
-                   * (boxes[i][3] - boxes[i][2]))
-        mx0, mx1, my0, my1 = boxes[main]
-        if mx1 - mx0 > 0.35 * em:
-            continue
-        below = [i for i, b in enumerate(boxes)
-                 if i != main and b[3] < my0
-                 and b[1] - b[0] < 0.25 * em and b[3] - b[2] < 0.25 * em]
-        if len(below) != 1:
-            continue
-        i = below[0]
-        dx = (mx0 + mx1) / 2 - (boxes[i][0] + boxes[i][1]) / 2
-        if dx > -0.03 * em:
-            continue
-        pts = glyph.points.copy()
-        start = sum(len(s) for s in subs[:i])
-        pts[start:start + len(subs[i]), 0] += dx
-        glyph.set_points(pts)
-    return mob
+# Note: initial-baa dot centering & hamza nesting are handled at the root
+# inside arabic_text.ar() for all shots.
 
 from common import big as _common_big, bignum as _common_bignum
 
@@ -710,14 +665,11 @@ def bignum(text, size=180, color=GOLD):
 
 
 def counter(value, size=170, color=GOLD, decimals=0, group_with_commas=False):
-    # helium6-A: thousands separator only where asked (S12 1,048);
-    # years (S10 2021) and small counts stay bare.
-    mob = DecimalNumber(value, num_decimal_places=decimals,
-                        group_with_commas=group_with_commas,
-                        mob_class=partial(Text, font="Noto Kufi Arabic", weight=BOLD),
-                        font_size=size, color=color)
-    mob._final = value
-    return mob
+    """Delegated to unified components.charts.rtl_counter."""
+    return rtl_counter(
+        value, size=size, color=color, decimal_places=decimals,
+        group_with_commas=group_with_commas, use_font_size=True,
+    )
 
 
 def support_icon(name, color, height=0.85):

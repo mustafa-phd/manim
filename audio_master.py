@@ -90,35 +90,55 @@ def build_sfx_timeline(cue_events, sfx_dir=SFX_DIR, out_path=BUILD_DIR / "sfx.ti
     return payload, out_path
 
 
-def generate_short_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
-                            max_sec=55.0, max_cpl=28, wps=2.35):
-    """Generate vertical Shorts / Reels Arabic captions (<=28 CPL, <=2 lines, <=20 CPS)."""
+def script_to_word_timings(script_path=SCRIPT_PATH, wps=2.35, max_sec=None, para_pause=0.65):
+    """Convert an Arabic script into provisional word-level timings tuned so
+    reading speed stays comfortably within Netflix Arabic Timed Text <=20 CPS."""
     import re
 
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
     raw = Path(script_path).read_text(encoding="utf-8")
     paragraphs = [p.strip() for p in raw.splitlines() if p.strip()]
     words = []
     t = 0.0
-    for para in paragraphs:
+    for pi, para in enumerate(paragraphs):
         for tok in [x for x in re.split(r"\s+", para) if x]:
             dur = max(0.32, len(tok) / 11.5, 1.0 / wps)
-            if t + dur > max_sec:
-                break
+            if max_sec is not None and t + dur > max_sec:
+                return words
             words.append({"word": tok, "start": round(t, 3), "end": round(t + dur, 3)})
             t += dur + 0.04
-        if t >= max_sec:
-            break
-        t += 0.45
+        if pi < len(paragraphs) - 1:
+            t += para_pause
+            if max_sec is not None and t >= max_sec:
+                return words
+    return words
 
-    cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=20.0)
-    problems = cap_mod.validate(cues, max_cpl=max_cpl, max_cps=20.0)
-    srt_path = out_dir / "captions_short.ar.srt"
-    vtt_path = out_dir / "captions_short.ar.vtt"
+
+def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
+                                  stem="captions", max_cpl=42, max_cps=20.0,
+                                  wps=2.35, max_sec=None, para_pause=0.65):
+    """Single parameterized Arabic SRT + WebVTT generator for both 16:9 long-form
+    (<=42 CPL) and 9:16 vertical Shorts/Reels (<=28 CPL)."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    words = script_to_word_timings(
+        script_path=script_path, wps=wps, max_sec=max_sec, para_pause=para_pause,
+    )
+    cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=max_cps)
+    problems = cap_mod.validate(cues, max_cpl=max_cpl, max_cps=max_cps)
+    srt_path = out_dir / f"{stem}.ar.srt"
+    vtt_path = out_dir / f"{stem}.ar.vtt"
     cap_mod.write_srt(cues, srt_path)
     cap_mod.write_vtt(cues, vtt_path)
     return srt_path, vtt_path, len(cues), problems
+
+
+def generate_short_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
+                            max_sec=55.0, max_cpl=28, wps=2.35):
+    """Generate vertical Shorts / Reels Arabic captions (<=28 CPL, <=2 lines, <=20 CPS)."""
+    return generate_captions_for_profile(
+        script_path=script_path, out_dir=out_dir, stem="captions_short",
+        max_cpl=max_cpl, max_cps=20.0, wps=wps, max_sec=max_sec, para_pause=0.45,
+    )
 
 
 def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,

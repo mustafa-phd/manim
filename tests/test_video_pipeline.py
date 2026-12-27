@@ -308,6 +308,67 @@ def test_audio_voiceover_sync_sfx_and_mastering_hooks(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# 7c. Loop 8 Root-Level Architecture & Zero Surface-Patch Guards
+# ---------------------------------------------------------------------------
+
+def test_root_level_architecture_zero_surface_patches():
+    import anim01_opening
+    import anim05_budget
+    import anim06_origin
+    import anim07_boycott
+    import common
+    import components
+    import realmedia
+    import shots02_promises
+    import shots05_budget
+    import shots11_data
+    import shots13_gtmi
+
+    # 1. Unified PIL grading & shadow layer shared between realmedia and components.plates
+    assert realmedia._shadow_layer is components.shadow_layer
+    assert realmedia._rounded_mask is components.rounded_mask
+    assert realmedia._assemble is components.assemble_rgba
+    assert realmedia._grade is components.grade_image
+    assert realmedia._vignette is components.vignette_image
+    assert realmedia._scrim is components.scrim_image
+
+    # 2. Unified WordCuedScene base class across word-cued chapters
+    for mod, cls_name in (
+        (anim01_opening, "Chapter01"),
+        (anim05_budget, "Chapter05"),
+        (anim06_origin, "Chapter06"),
+        (anim07_boycott, "Chapter07"),
+    ):
+        assert issubclass(getattr(mod, cls_name), common.WordCuedScene)
+
+    # 3. Unified sweepable RTL charts in components.charts shared by shots13_gtmi
+    assert shots13_gtmi.hbar is components.rtl_hbar_sweep
+    assert shots13_gtmi.ring is components.rtl_ring_sweep
+    assert shots13_gtmi.waffle is components.rtl_waffle_grid
+    assert shots13_gtmi.column is components.rtl_column_sweep
+    grp, fill0, fill1 = components.rtl_hbar_sweep(63.88, common.GOLD, (0, 0))
+    assert fill1.width > fill0.width and grp.width > 0
+    trk, l0, l1 = components.rtl_ring_sweep(36.31, common.TEAL, (0, 0))
+    assert trk.width > 0 and l0 is not None and l1 is not None
+    wf = components.rtl_waffle_grid(25.04, common.CORAL, (0, 0))
+    assert wf.width > 0
+    ctrk, c0, c1 = components.rtl_column_sweep(99.64, common.GREEN, 0.0)
+    assert c1.height > c0.height and ctrk.height > 0
+
+    # 4. Zero per-shot duplicates of _nest_ba_dot, pct_mark, qmark, _transition, _reveal_text
+    assert not hasattr(shots02_promises, "_nest_ba_dot")
+    assert shots02_promises.qmark is components.qmark
+    assert shots05_budget.pct_mark is components.pct_mark
+    assert shots05_budget.qmark is components.qmark
+    assert shots11_data._transition is components.transition_plate
+    assert shots11_data._reveal_text is components.reveal_text
+
+    # 5. Native Manim color_gradient in realmedia.gauge_dynamic
+    g_dyn = realmedia.gauge_dynamic((0, 0), 1.8, 46.42, common.GOLD, "#6B3800", "#FFF3D6")
+    assert len(g_dyn.submobjects) > 60
+
+
+# ---------------------------------------------------------------------------
 # 8. Actual Manim Smoke Render Verification
 # ---------------------------------------------------------------------------
 
@@ -315,7 +376,7 @@ def test_manim_smoke_render_frames():
     import build_video
 
     paths = build_video.render_smoke_stills(out_dir=Path("/tmp"))
-    assert len(paths) >= 2
+    assert len(paths) >= 3
     for p in paths:
         assert p.exists()
         with Image.open(p) as im:

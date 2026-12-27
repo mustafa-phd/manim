@@ -21,11 +21,12 @@ from manim import (BOLD, DOWN, LEFT, RIGHT, UP, AnimationGroup, Arc, Circle, Das
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from arabic_text import ar, shift_glyph_subpath, write_rtl, pop_in
-from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, build_plate_mob,
-                    cover_crop, crossfade_plate, ensure_logo,
-                    finish_plate_image, grade_image, header, headline, icon,
-                    make_photo_card, num, open_asset_rgb, rtl_row,
-                    scrim_image, store_shot, vignette_image)
+from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
+                    VIOLET, build_plate_mob, cover_crop, crossfade_plate,
+                    ensure_logo, finish_plate_image, fit, grade_image, header,
+                    headline, icon, make_photo_card, num, open_asset_rgb,
+                    reveal_text, rtl_counter, rtl_row, scrim_image, store_shot,
+                    transition_plate, vignette_image)
 from shots09_science import badge_clear, label_plate
 from theme import C
 
@@ -426,22 +427,11 @@ def bignum(text, size=160, color=GOLD):
 
 
 def counter(value, size=150, color=GOLD, decimals=2):
-    """Animated counter; still state is the exact final value. The number
-    lands exactly on `value` when its cue word is spoken."""
-    from functools import partial
-    from manim import BOLD
-    mob = DecimalNumber(0, num_decimal_places=decimals,
-                        mob_class=partial(Text, font="Noto Kufi Arabic",
-                                          weight=BOLD),
-                        color=color, font_size=size)
-    mob._final_value = value
-    return mob
-
-
-def fit(mob, max_width):
-    if mob.width > max_width:
-        mob.scale(max_width / mob.width)
-    return mob
+    """Animated counter delegated to unified components.charts.rtl_counter."""
+    return rtl_counter(
+        value, size=size, color=color, decimal_places=decimals,
+        group_with_commas=False, use_font_size=True, initial_value=0,
+    )
 
 
 # ---------------------------------------------------------------- data viz
@@ -557,51 +547,12 @@ def np_origin(mob):
 
 
 # ---------------------------------------------------------------- cine
-def _transition(scene, plate_mob, run_time=0.55):
-    """Direct dissolve with ZERO dimming (Mustafa 2026-12-26): the
-    outgoing shot's words leave at full brightness in a single frame
-    (never faded/blackened), only the two background plates crossfade
-    (never through black), and the logo stays frontmost throughout.
-    Replaces common.crossfade_plate here, which faded the outgoing
-    words out (visible dimming)."""
-    ensure_logo(scene)
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is None:
-        scene.add(plate_mob)
-    else:
-        parts = list(prev.submobjects)
-        # sweep EVERYTHING except the logo and the outgoing plate:
-        # motion extras (arcs, travellers) are added outside the shot
-        # group and otherwise leak into the next shot
-        keep = {id(parts[0]), id(getattr(scene, "_logo_mob", None))}
-        for mob in list(scene.mobjects):
-            if id(mob) not in keep:
-                scene.remove(mob)
-        scene.play(FadeIn(plate_mob), run_time=run_time)
-        scene.remove(parts[0])
-        scene._prev_shot_group = None
-    ensure_logo(scene)
-
-
-def _reveal_text(scene, mob, run_time=0.9):
-    """Headline reveal, RTL, full brightness from the first frame:
-    a (text + trailing ؟) pair writes the text right-to-left first,
-    then the ؟ pops in at the left end."""
-    if isinstance(mob, VGroup) and len(mob.submobjects) == 2:
-        a, b = mob.submobjects
-        if abs(a.get_x() - b.get_x()) > 0.3:
-            right, left = (a, b) if a.get_x() > b.get_x() else (b, a)
-            scene.play(write_rtl(right), run_time=run_time)
-            scene.play(pop_in(left), run_time=0.3)
-            return
-    if isinstance(mob, VGroup):
-        scene.play(pop_in(mob, shift=UP * 0.18), run_time=0.6)
-        return
-    scene.play(write_rtl(mob), run_time=run_time)
+_transition = transition_plate
+_reveal_text = reveal_text
 
 
 def cine(scene, plate_mob, head, steps, hold=1.9,
-         head_x=0.45, head_max_width=10.6):
+         head_x=0.45, head_max_width=HEADLINE_MAX_WIDTH):
     """Settled still or word-cued animation of the same layout.
 
     steps: list of (mob, kind) or (mob, kind, final_mob). Kinds:

@@ -27,7 +27,7 @@ from common import (CORAL, GOLD, SKY, TEAL, VIOLET, crossfade_plate,
                     qmark, reveal_text, rtl_counter, rtl_row, store_shot,
                     transition_plate)
 from realmedia import bg, card, glow, split
-from theme import C
+from theme import C, HEADLINE_MAX_WIDTH
 
 CREAM = "#FFF3D6"
 SHADOW = "#0A0018"
@@ -45,8 +45,8 @@ def cine(scene, plate, head, chunks, motion=None):
     logo = header()
     if head is None:
         head = Dot(radius=0.01).set_opacity(0)
-    if head.width > 10.6:
-        head.scale(10.6 / head.width)
+    if head.width > HEADLINE_MAX_WIDTH:
+        head.scale(HEADLINE_MAX_WIDTH / head.width)
     head.to_edge(UP, buff=0.42)
     head.set_x(0.55)
     if not getattr(scene, "animate_mode", False):

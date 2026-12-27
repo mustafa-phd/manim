@@ -110,7 +110,7 @@ def photo_card(name, width, height, focus=(0.5, 0.4), border=GOLD, darken=0.98, 
 
 
 from common import (SAFE_X, SAFE_Y, big, bignum, clamp_safe, clear_of,
-                    deep_icon, fit, pct_mark, pct_num, pill, uniform_fit)
+                    deep_icon, fit, pct_mark, pct_num, pill, qmark, uniform_fit)
 
 
 def paper(width=8.6, height=5.4, tilt=0.0, lines=7, color="#F6E8C8"):
@@ -524,29 +524,7 @@ def plate_crop(name, crop, focus=(0.5, 0.5), darken=0.78, tint=0.20,
     return _mob(img, f"{VER}|platecrop|{name}|{crop}|{focus}|{darken}|{tint}|{scrims}|{flip}|{sat}|{warm}|{glow}|{blur}")
 
 
-def pct_mark(height, color):
-    """A clean drawn percent sign: two rings and a slash. Noto Kufi's
-    U+066A glyph renders as square dots, so it is never typeset."""
-    r = height * 0.15
-    sw = max(4, height * 13)
-    top = Circle(radius=r, stroke_color=color, stroke_width=sw)
-    top.move_to([-height * 0.20, height * 0.32, 0])
-    bot = Circle(radius=r, stroke_color=color, stroke_width=sw)
-    bot.move_to([height * 0.20, -height * 0.32, 0])
-    slash = Line([height * 0.30, height * 0.5, 0],
-                 [-height * 0.30, -height * 0.5, 0],
-                 color=color, stroke_width=sw)
-    return VGroup(slash, top, bot)
-
-
-# pct_num imported from common.py above
-
-
-def qmark(size=120, color=GOLD):
-    """Arabic ؟ alone in Noto Naskh Arabic (mirrored), as chapter 2:
-    Noto Kufi's glyph is the Latin shape."""
-    return MarkupText("؟", font="Noto Naskh Arabic",
-                      weight=BOLD, font_size=size, color=color)
+# pct_mark, pct_num, and qmark imported from common.py above
 
 def container_plate(darken=0.30, tint=0.38, sat=0.55, blur=4.0):
     """fix3 S34: the lifted white container itself is the canvas.
