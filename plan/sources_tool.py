@@ -79,6 +79,34 @@ def find_qa_leaks(text: str) -> list[str]:
     return hits
 
 
+# Additional viewer-facing QA/verification-log leak patterns filtered out of
+# `export-youtube`, `sync-metadata`, and `deliver/metadata_seo.md`.
+EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("unregistered-before-run log", re.compile(r"لم يكن له مصدر مسجل|قبل هذا التشغيل")),
+    ("negative regulatory-basis verdict", re.compile(r"بلا سند تنظيمي ظاهر|لا يقول إن السحابة")),
+    ("unpublished-status audit note", re.compile(r"ما زال غير منشور|بأي مصدر ظهر")),
+    ("temporal staleness warning", re.compile(r"مهددة بالتقادم قبل النشر|متنازع عليه بالتغطيات")),
+    ("source-attribution audit critique", re.compile(r"أقرب مصدر أولي للرقم|نفسه يقول «نُقلت عن»")),
+    ("verification-confirmation log phrasing", re.compile(r"(?:وقع|أُطلقت)\s+فعلاً")),
+    ("category-b 25/75 phrasing", re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة")),
+    ("category-b 4000 staff phrasing", re.compile(r"(?:حوالي\s+)?(?:أربعة آلاف|4[،,]?000)\s+موظف\s+وباحث")),
+    ("category-b case 261 phrasing", re.compile(r"261/اتحادية/2026")),
+    ("recheck/deleted/cat-b status marker", re.compile(r"يُعاد التحقق|محذوف من السكربت|لم يُستشهد|الفئة ب")),
+)
+
+
+def find_export_audit_leaks(text: str) -> list[str]:
+    """Return all QA/audit-log or unverified Category B leak labels found in viewer-facing copy."""
+    hits = find_qa_leaks(text)
+    for label, pat in EXPORT_QA_AUDIT_PATTERNS:
+        if pat.search(text) and label not in hits:
+            hits.append(label)
+    for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
+        if pat.search(text) and label not in hits:
+            hits.append(label)
+    return hits
+
+
 def is_unresolved_ref(ref: str | None) -> bool:
     if not ref:
         return False
@@ -1416,7 +1444,7 @@ def iter_publishable_youtube_citations(
             if not url or not HTTPS_RE.match(url) or is_bare_homepage_url(url) or url in seen_urls:
                 continue
             summary = " ".join(cit["claim_ar"].split())
-            if find_qa_leaks(summary):
+            if find_export_audit_leaks(summary):
                 continue
             seen_urls.add(url)
             rows.append((src, cit))
@@ -1441,7 +1469,7 @@ def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
             raise ValueError(
                 f"Curated metadata URL not found as verified citation in plan/sources.json: {domain} -> {url}"
             )
-        leaks = find_qa_leaks(desc)
+        leaks = find_export_audit_leaks(desc)
         if leaks:
             raise ValueError(f"Curated metadata description contains QA leak ({leaks}): {desc}")
         lines.append(f"- **{label}:** `{url}` — {desc}")
@@ -1879,7 +1907,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else DEFAULT_METADATA
     if meta_path.exists():
         meta_text = meta_path.read_text(encoding="utf-8")
-        m_leaks = find_qa_leaks(meta_text)
+        m_leaks = find_export_audit_leaks(meta_text)
         if m_leaks:
             errors.append(f"{meta_path}: leaked internal QA note(s): {', '.join(m_leaks)}")
         for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
