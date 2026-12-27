@@ -60,11 +60,37 @@ class Chapter02(SyncedChapterScene):
     asr_file = "cues-ch02_04-asr.json"
     word_cues = WORD_CUES
     build_dir = BUILD
+    CAMERA_FOCUS_PUSHES = {
+        "S12Total1048": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S15ZeroCash": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S17Cash94": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
+    }
     SHOTS = (
         s.S09IraqPass, s.S10UrExisting, s.S12Total1048, s.S11Counting,
         s.S13SameName, s.S14UnifyOrRepeat, s.S15ZeroCash, s.S16DigitalDinar,
         s.S17Cash94,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 2 institutional SFX beats anchored to WORD_CUES."""
+        self.cue_sound("hero_pop", label="ch02.s09_iraq_pass", at=self.cue_times.get("S09:الاستعداد", 0.0))
+        self.cue_sound("counter_tick", label="ch02.s12_total_1048", at=self.cue_times.get("S12:ألف", 10.4))
+        self.cue_sound("alert", label="ch02.s14_unify_or_repeat", at=self.cue_times.get("S14:يوحّد", 30.5))
+        self.cue_sound("stinger", label="ch02.s15_zero_cash", at=self.cue_times.get("S15:صفر", 37.0))
+        self.cue_sound("counter_tick", label="ch02.s17_cash_94", at=self.cue_times.get("S17:وتسعين", 55.9))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.06,
+            phi_deg=14.0,
+            theta_deg=-10.0,
+            run_time=0.60,
+            restore=True,
+            label="ch02.outro_focus",
+        )
 
 
 load_cue_times = Chapter02.load_cues
