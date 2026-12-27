@@ -518,14 +518,32 @@ def _get_animation_classes():
                 )
             else:
                 self._word_groups = None
+            self._last_visible = None
             super().__init__(mob, **kw)
 
         def _set_visible(self, count):
-            for i, glyph in enumerate(self._ordered):
-                fill, stroke = self._orig[i] if i < count else (0, 0)
-                glyph.set_fill(opacity=fill).set_stroke(opacity=stroke)
+            n = len(self._ordered)
+            target = max(0, min(n, int(count)))
+            prev = self._last_visible
+            if prev is None:
+                for i, glyph in enumerate(self._ordered):
+                    fill, stroke = self._orig[i] if i < target else (0, 0)
+                    glyph.set_fill(opacity=fill).set_stroke(opacity=stroke)
+                self._last_visible = target
+                return
+            if target == prev:
+                return
+            if target > prev:
+                for i in range(prev, target):
+                    fill, stroke = self._orig[i]
+                    self._ordered[i].set_fill(opacity=fill).set_stroke(opacity=stroke)
+            else:
+                for i in range(target, prev):
+                    self._ordered[i].set_fill(opacity=0).set_stroke(opacity=0)
+            self._last_visible = target
 
         def begin(self):
+            self._last_visible = None
             super().begin()
             self._set_visible(0)
 

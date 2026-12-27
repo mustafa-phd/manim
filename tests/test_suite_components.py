@@ -449,3 +449,128 @@ def test_frame_linter_caption_zone_scaled_text_photo_contrast_and_sfx_presets(tm
     rsc.run_chapter_shots(rsc.SHOTS)
     labels = [ev.get("label") for ev in rsc._sfx_events]
     assert labels.count("ch02.rehook_a") == 1 and "ch02.turn_b" in labels
+
+
+# ---------------------------------------------------------------------------
+# 7. Wave 24C: WriteRTL Delta-Tracking, Fused 8K Plates, Media Screening & Portraits
+# ---------------------------------------------------------------------------
+
+def test_write_rtl_delta_tracking_updates_only_changed_glyphs():
+    pytest.importorskip("manim")
+    from components import arabic
+
+    mob = arabic.ar("وزارة الاقتصاد الرقمي والحوكمة في العراق", size=44, color=C.TEXT)
+    anim = arabic.WriteRTL(mob, run_time=2.0)
+    n = len(anim._ordered)
+    assert n >= 10
+
+    call_count = 0
+    for g in anim._ordered:
+        orig_fill = g.set_fill
+
+        def _wrap(fn):
+            def _inner(*a, **kw):
+                nonlocal call_count
+                call_count += 1
+                return fn(*a, **kw)
+            return _inner
+
+        g.set_fill = _wrap(orig_fill)
+
+    anim.begin()
+    assert call_count <= n + 1  # Initial full hide (+1 delta from Animation.begin() interpolate(0))
+    call_count = 0
+
+    # 120 frames forward: each glyph should only be updated once on reveal (total == n, not 120 * n)
+    for i in range(120):
+        anim.interpolate_mobject(i / 119.0)
+    assert call_count == n, f"Expected O(n)={n} glyph updates across 120 frames, got {call_count}"
+
+    # Repeated call at same alpha is O(1) no-op
+    anim.interpolate_mobject(1.0)
+    assert call_count == n
+
+    # Backward seek hides only the delta range
+    anim.interpolate_mobject(0.5)
+    assert anim._last_visible < n and call_count > n
+    prev_calls = call_count
+    anim.finish()
+    assert anim._last_visible == n and call_count > prev_calls
+
+
+def test_cover_crop_pre_crops_before_upscale_and_finish_plate_fused_parity():
+    np = pytest.importorskip("numpy")
+    Image = pytest.importorskip("PIL.Image")
+
+    # 3:2 source -> 16:9 target: verify resize() is called directly with target (w, h), never larger
+    src = _make_synthetic_plate(1200, 800, low=30, high=220, seed=17)
+    resize_sizes: list[tuple[int, int]] = []
+    orig_resize = Image.Image.resize
+
+    def _spy_resize(self, size, *a, **kw):
+        resize_sizes.append(tuple(size))
+        return orig_resize(self, size, *a, **kw)
+
+    monkey_orig = Image.Image.resize
+    Image.Image.resize = _spy_resize
+    try:
+        out = plates.cover_crop(src, 1920, 1080, focus=(0.5, 0.5), zoom=1.25)
+    finally:
+        Image.Image.resize = monkey_orig
+
+    assert out.size == (1920, 1080)
+    assert resize_sizes == [(1920, 1080)], f"Expected single resize to (1920, 1080), got {resize_sizes}"
+
+    # Fused finish_plate_image matches sequential vignette + scrims closely and is faster at 4K
+    src_hd = _make_synthetic_plate(640, 360, low=40, high=210, seed=23)
+    scrims = (("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
+    seq = plates.vignette_image(src_hd, strength=0.5)
+    for side, s, f in scrims:
+        seq = plates.scrim_image(seq, side, s, f)
+    fused = plates.finish_plate_image(src_hd, scrims=scrims, vignette_strength=0.5)
+    assert fused.size == src_hd.size and fused.mode == "RGB"
+    diff = np.abs(np.asarray(seq, dtype=np.int16) - np.asarray(fused, dtype=np.int16))
+    assert float(diff.mean()) <= 4.0 and int(diff.max()) <= 16
+
+
+def test_wave24c_media_selector_screening_and_highres_official_portraits():
+    Image = pytest.importorskip("PIL.Image")
+    from pipeline import media_selector as ms
+    from components.realmedia import PEOPLE_DIR, framed_portrait_pair
+
+    # Editorial denylist blocks foreign currency, passports, Nigerian law books, sports & NASA AFRC/rovers
+    for bad_title, bad_url in [
+        ("Algerian dinar 1000 banknote", "https://upload.wikimedia.org/wikipedia/commons/a/a1/Algerian_dinar.jpg"),
+        ("Bank of Japan 10000 yen note", "https://upload.wikimedia.org/wikipedia/commons/b/b1/10000_yen.jpg"),
+        ("DDR passport East German Reisepass", "https://upload.wikimedia.org/wikipedia/commons/c/c1/DDR_passport.jpg"),
+        ("Books at Ghalib Chamber Law Library", "https://upload.wikimedia.org/wikipedia/commons/d/d1/Ghalib_Chamber_Law_Library.jpg"),
+        ("Soccer cleat on grass field", "https://upload.wikimedia.org/wikipedia/commons/e/e1/Soccer_cleat.jpg"),
+        ("NASA AFRC2025-0033-14 Temperature and Strain", "https://images-assets.nasa.gov/image/AFRC2025-0033-14/AFRC2025-0033-14~orig.jpg"),
+        ("Mars Rover with MOXIE", "https://images-assets.nasa.gov/image/PIA23154/PIA23154~orig.jpg"),
+    ]:
+        assert not ms.is_metadata_clean(title=bad_title, url=bad_url), f"Should reject {bad_title!r}"
+
+    # Domain mismatch guard: bank query rejects river photo; dinar query rejects foreign currency
+    river_cand = {
+        "title": "Shatt al-Basra river view",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Shatt_al-Basra.jpg",
+        "license": "CC BY-SA 4.0",
+        "width": 5000,
+        "height": 3333,
+    }
+    res_bank = ms.score_candidate_relevance("central bank building", river_cand)
+    assert not res_bank["accepted"] and "semantic_domain_mismatch" in res_bank["rejection_reasons"]
+
+    # Every portrait in assets/people/ must be >= 1000px on both width & height
+    portraits = sorted(PEOPLE_DIR.glob("*.png"))
+    assert len(portraits) >= 11
+    for p in portraits:
+        with Image.open(p) as im:
+            assert im.width >= 1000 and im.height >= 1000, f"{p.name} too small: {im.size}"
+
+    # framed_portrait_pair guarantees identical width & height with clean borders
+    p1, p2 = framed_portrait_pair(["darraji", "yasiri"], width=3.6, height=4.4, border_width=10)
+    assert abs(float(p1.width) - float(p2.width)) < 1e-3
+    assert abs(float(p1.height) - float(p2.height)) < 1e-3
+    assert p1.portrait_border_width == 10 and p2.portrait_border_width == 10
+

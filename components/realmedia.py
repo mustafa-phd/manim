@@ -39,6 +39,7 @@ from components.plates import (
     atomic_save_image as atomic_save_image,
     composite_radial_glow,
     fast_gaussian_blur as _fast_blur,
+    finish_plate_image as _finish_plate,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
     make_clean_indigo_backdrop as make_clean_indigo_backdrop,
@@ -49,7 +50,7 @@ from components.plates import (
     rounded_mask as _rounded_mask,
     scrim_image as _scrim,
     shadow_layer as _shadow_layer,  # noqa: F401
-    vignette_image as _vignette,
+    vignette_image as _vignette,  # noqa: F401
 )
 from components.tokens import C, _manim, ensure_contrast, hex_to_rgb
 
@@ -609,9 +610,8 @@ def render_bg_plate(
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
         if src_path.exists():
-            img = _vignette(_grade(_cover(_open(name), w, h), darken, tint))
-            for side, s, f in scrims:
-                img = _scrim(img, side, s, f)
+            img = _grade(_cover(_open(name), w, h), darken, tint)
+            img = _finish_plate(img, scrims=scrims, vignette_strength=0.5)
         else:
             img = make_clean_indigo_backdrop(w, h, vignette_strength=0.32)
         _atomic_save(img, out, quality=92)
@@ -643,7 +643,7 @@ def gauge_plate(name="baghdad_clean.jpg", target_size=None):
     if not _is_valid_cached_file(out):
         img = _fast_blur(_cover(_open(name), w, h), 26)
         img = _grade(img, darken=1.02, tint=0.24, sat=0.95, con=1.02)
-        img = _scrim(_scrim(_vignette(img, 0.34), "top", 0.55, 0.40), "bottom", 0.49, 0.52)
+        img = _finish_plate(img, scrims=(("top", 0.55, 0.40), ("bottom", 0.49, 0.52)), vignette_strength=0.34)
         _atomic_save(img, out, quality=92)
     return _plate(out)
 
@@ -721,7 +721,7 @@ def split(
             mask_1d = mask_1d.filter(ImageFilter.GaussianBlur(blur))
         mask = mask_1d.resize((w, h), Image.Resampling.NEAREST)
         img = Image.composite(r, l, mask)
-        img = _scrim(_scrim(_vignette(img, 0.45), "top", 0.75, 0.4), "bottom", 0.8, 0.45)
+        img = _finish_plate(img, scrims=(("top", 0.75, 0.4), ("bottom", 0.8, 0.45)), vignette_strength=0.45)
         _atomic_save(img, out, quality=92)
     return _plate(out)
 
@@ -1210,9 +1210,7 @@ def delivery_driver_plate(target_size=None):
         src = _open("ch02_04/delivery_boxes.jpg")
         img = ImageOps.fit(src, (w, h), Image.Resampling.LANCZOS, centering=(0.55, 0.52))
         img = img.filter(ImageFilter.UnsharpMask(radius=2.5, percent=120, threshold=2))
-        img = ImageEnhance.Brightness(ImageEnhance.Contrast(
-            ImageEnhance.Color(img).enhance(1.16)).enhance(1.12)).enhance(0.76)
-        img = Image.blend(img, Image.new("RGB", (w, h), INDIGO), 0.28)
+        img = _grade(img, darken=0.76, tint=0.28, sat=1.16, con=1.12, tint_rgb=INDIGO)
         img = composite_radial_glow(
             img,
             (w * 0.42, h * 0.05, w * 1.08, h * 1.02),
@@ -1220,8 +1218,11 @@ def delivery_driver_plate(target_size=None):
             alpha=62,
             blur_radius=120,
         )
-        img = _scrim(_scrim(_scrim(_vignette(img, 0.44), "left", 0.90, 0.56),
-                            "top", 0.58, 0.34), "bottom", 0.64, 0.34)
+        img = _finish_plate(
+            img,
+            scrims=(("left", 0.90, 0.56), ("top", 0.58, 0.34), ("bottom", 0.64, 0.34)),
+            vignette_strength=0.44,
+        )
         _atomic_save(img, out, quality=93)
     return _plate(out)
 
@@ -1354,11 +1355,9 @@ def gauge_face_disc(rel, diam, rim_hex):
         rim = hex_to_rgb(rim_hex)
         s = 900
         img = ImageOps.fit(_open(rel), (s, s), Image.Resampling.LANCZOS, centering=(0.5, 0.42))
-        img = ImageEnhance.Brightness(ImageEnhance.Contrast(
-            ImageEnhance.Color(img).enhance(1.10)).enhance(1.12)).enhance(0.62)
-        img = Image.blend(img, Image.new("RGB", (s, s), INDIGO), 0.38)
+        img = _grade(img, darken=0.62, tint=0.38, sat=1.10, con=1.12, tint_rgb=INDIGO)
         # Strong upper-sky dark indigo scrim so the yellow needle pops with high contrast
-        img = _scrim(_vignette(img, 0.36), "top", 0.82, 0.72)
+        img = _finish_plate(img, scrims=(("top", 0.82, 0.72),), vignette_strength=0.36)
         canvas = Image.new("RGBA", (s + 200, s + 200), (0, 0, 0, 0))
         mask = Image.new("L", (s, s), 0)
         ImageDraw.Draw(mask).ellipse([0, 0, s, s], fill=255)
