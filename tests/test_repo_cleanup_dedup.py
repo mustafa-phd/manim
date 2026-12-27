@@ -1,13 +1,12 @@
-"""Regression tests for the Deep Repository Cleanup & Deduplication Pass.
+"""Regression tests for safe non-destructive repository cleanup invariants.
 
 Verifies:
 1. Duplicate `preview_shots/` is removed and `videos/iraq-digital-govt/images/`
    holds the canonical shot preview PNGs; `README.md` has no stale `preview_shots/` links.
-2. `icons/` is pruned to a lean, curated set (< 1,000 SVGs, zero non-SVG bloat,
-   zero unused style directories) while keeping 100% of icons referenced by
-   `components/badges.py` (`FA_MAP`, `BRAND_MAP`), `pipeline/thumbnail_gen.py`,
-   `videos/iraq-digital-govt/shorts/scene.py`, and `videos/iraq-digital-govt/chapters/`.
-3. `brand/` contains only the 5 contracted channel assets with zero stray files.
+2. `icons/` remains completely intact (all 36,053+ bundled icon files preserved) and
+   100% of icons referenced by `components/badges.py` (`FA_MAP`, `BRAND_MAP`),
+   `pipeline/thumbnail_gen.py`, and icon loader examples resolve.
+3. `brand/` contains the 5 contracted channel assets intact.
 4. Repository root has zero leftover `video/`, `chapters/`, `shorts/` directories,
    zero stray `.png` portraits, and zero `IMAGE-SOURCES.md`.
 """
@@ -39,19 +38,6 @@ EXPECTED_BRAND_FILES = {
     "logo_nobg.svg",
 }
 
-PRUNED_UNUSED_ICON_DIRS = (
-    "fa_pro/graphite-thin",
-    "fa_pro/jelly-duo",
-    "fa_pro/mosaic-solid",
-    "fa_pro/notdog-duo",
-    "fa_pro/regular",
-    "fa_pro/sharp-duotone-thin",
-    "fa_pro/slab-duo",
-    "fa_pro/solid",
-    "fa_pro/utility-duo",
-    "material/sharp",
-)
-
 
 def test_preview_shots_removed_and_canonical_images_present():
     assert not (REPO_ROOT / "preview_shots").exists(), (
@@ -65,22 +51,13 @@ def test_preview_shots_removed_and_canonical_images_present():
     assert "preview_shots" not in readme, "README.md still references removed preview_shots/"
 
 
-def test_icons_pruned_lean_and_free_of_non_svg_bloat():
-    all_files = [p for p in ICONS_ROOT.rglob("*") if p.is_file()]
-    assert 300 <= len(all_files) < 1000, (
-        f"Expected lean pruned icons/ (300..999 files), found {len(all_files)}"
+def test_icons_intact_and_all_referenced_icons_resolve():
+    # 0. Verify full bundled icons/ library is intact (never pruned without owner approval)
+    all_icon_files = [p for p in ICONS_ROOT.rglob("*") if p.is_file()]
+    assert len(all_icon_files) >= 36053, (
+        f"Expected full intact icons/ library (>= 36,053 files), found {len(all_icon_files)}"
     )
 
-    non_svg = [p.relative_to(ICONS_ROOT).as_posix() for p in all_files if p.suffix.lower() != ".svg"]
-    assert non_svg == [], f"Unexpected non-SVG bloat files in icons/: {non_svg}"
-
-    for unused_dir in PRUNED_UNUSED_ICON_DIRS:
-        assert not (ICONS_ROOT / unused_dir).exists(), (
-            f"Unused icon style directory should be pruned: icons/{unused_dir}"
-        )
-
-
-def test_all_registered_and_explicitly_referenced_icons_resolve():
     # 1. Every entry in components/badges.py FA_MAP and BRAND_MAP
     for bs_name, fa_name in badges.FA_MAP.items():
         p = icons.resolve_icon_path(f"fa_pro/duotone/{fa_name}")
