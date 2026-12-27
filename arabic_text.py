@@ -13,6 +13,7 @@ letter. So ar() fixes all three classes for every string it builds:
   3. dot clusters with anomalous gap (> 0.09 em) nest to 0.045 em —
      natural dots and counters/inner kaf hamza are never touched.
 """
+import functools
 import re
 import shutil
 import subprocess
@@ -37,6 +38,7 @@ _KUFI_WEIGHT_FILES = {
 }
 
 
+@functools.lru_cache(maxsize=32)
 def resolve_kufi_font_path(weight="Bold"):
     """Resolve an installed Noto Kufi Arabic .ttf file path (never falls back to other fonts)."""
     fname = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")
@@ -64,6 +66,7 @@ def resolve_kufi_font_path(weight="Bold"):
     )
 
 
+@functools.lru_cache(maxsize=128)
 def load_kufi_pil_font(size, weight="Bold"):
     """Load a PIL ImageFont strictly from Noto Kufi Arabic (no fallback to DejaVu/default)."""
     from PIL import ImageFont

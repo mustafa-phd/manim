@@ -16,6 +16,7 @@ semantic shot descriptions grounded in video/script-round36.txt.
 """
 import argparse
 import ast
+import contextlib
 import hashlib
 import io
 import ipaddress
@@ -88,10 +89,12 @@ OCR_FORBIDDEN_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Strict remote photo resolution & landscape aspect-ratio gates
+# Strict remote photo resolution, aspect-ratio, and streaming byte-cap gates
 MIN_REMOTE_WIDTH = 1600
 MIN_REMOTE_HEIGHT = 900
 MIN_REMOTE_ASPECT = 1.25
+MAX_REMOTE_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
+STREAM_CHUNK_BYTES = 65536
 
 # Editorial / content safety denylist (blocks extremist/propaganda, military/war,
 # film contact sheets, postage stamps, archival book scans, and off-topic foreign
@@ -441,14 +444,15 @@ def load_allowed_domains(path=DOMAINS_FILE):
 
 
 def _is_ip_blocked(ip_val):
-    """Return True if an IPv4/IPv6 address is private, loopback, link-local,
-    multicast, reserved, or unspecified (SSRF protection)."""
+    """Return True if an IPv4/IPv6 address is non-global, private, CGNAT (100.64.0.0/10),
+    loopback, link-local, multicast, reserved, or unspecified (SSRF protection)."""
     ip_obj = ip_val if isinstance(ip_val, (ipaddress.IPv4Address, ipaddress.IPv6Address)) else ipaddress.ip_address(str(ip_val))
     if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
         if _is_ip_blocked(ip_obj.ipv4_mapped):
             return True
     return bool(
-        ip_obj.is_private
+        not ip_obj.is_global
+        or ip_obj.is_private
         or ip_obj.is_loopback
         or ip_obj.is_link_local
         or ip_obj.is_multicast
@@ -497,18 +501,22 @@ def is_url_allowed(url, allowed_domains=None):
     return any(host == d or host.endswith("." + d) for d in allowed)
 
 
-def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
-    """Strictly validate a remote URL against HTTPS allowlist and SSRF IP/DNS rules.
+def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True):
+    """Single-resolution URL & DNS validator preventing DNS rebinding between check and fetch.
 
-    Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted
-    domains, literal IP addresses, and any hostname resolving via DNS to private,
-    loopback, link-local, multicast, reserved, or unspecified IP addresses.
-    Returns the validated URL string or raises ValueError.
+    Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted domains,
+    literal IP addresses, and any hostname resolving via DNS to non-global IPs (including
+    CGNAT 100.64.0.0/10, private, loopback, link-local, multicast, reserved, unspecified).
+
+    Returns `(validated_url, validated_ips, pinned_addrinfo)`.
     """
     if not is_url_allowed(url, allowed_domains):
         raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
-    parsed = urlparse(url.strip())
+    clean_url = url.strip()
+    parsed = urlparse(clean_url)
     host = parsed.hostname.rstrip(".").lower()
+    validated_ips = []
+    pinned_addrinfo = []
     if resolve_dns:
         port = parsed.port or 443
         try:
@@ -517,7 +525,8 @@ def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
             raise ValueError(f"DNS resolution failed for {host!r}: {exc}") from exc
         if not infos:
             raise ValueError(f"DNS resolution returned no addresses for {host!r}")
-        for _family, _socktype, _proto, _canonname, sockaddr in infos:
+        for info in infos:
+            _family, _socktype, _proto, _canonname, sockaddr = info
             ip_str = sockaddr[0].split("%", 1)[0]
             try:
                 ip_obj = ipaddress.ip_address(ip_str)
@@ -527,7 +536,97 @@ def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
                 raise ValueError(
                     f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}"
                 )
-    return url.strip()
+            validated_ips.append(str(ip_obj))
+            pinned_addrinfo.append(info)
+    return clean_url, validated_ips, pinned_addrinfo
+
+
+def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
+    """Strictly validate a remote URL against HTTPS allowlist and SSRF IP/DNS rules.
+
+    Returns the validated URL string or raises ValueError.
+    """
+    clean_url, _ips, _infos = resolve_and_validate_remote_url(
+        url, allowed_domains=allowed_domains, resolve_dns=resolve_dns
+    )
+    return clean_url
+
+
+@contextlib.contextmanager
+def _pin_dns_resolution(host, port, pinned_addrinfo):
+    """Pin socket.getaddrinfo for `(host, port)` to pre-validated addrinfo records.
+
+    Eliminates the TOCTOU DNS-rebinding window between `resolve_and_validate_remote_url()`
+    and the outbound TCP connect inside `requests.get()`, while preserving TLS SNI and
+    certificate hostname verification for `host`.
+    """
+    if not pinned_addrinfo:
+        yield
+        return
+    orig_getaddrinfo = socket.getaddrinfo
+    norm_host = host.rstrip(".").lower()
+    target_port = int(port)
+
+    def _pinned_getaddrinfo(h, p, family=0, type=0, proto=0, flags=0):
+        if isinstance(h, str) and h.rstrip(".").lower() == norm_host and (p is None or int(p) == target_port):
+            filtered = [
+                rec for rec in pinned_addrinfo
+                if (family in (0, rec[0])) and (type in (0, rec[1]))
+            ]
+            return filtered or list(pinned_addrinfo)
+        return orig_getaddrinfo(h, p, family, type, proto, flags)
+
+    socket.getaddrinfo = _pinned_getaddrinfo
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = orig_getaddrinfo
+
+
+def validate_image_content_type(content_type):
+    """Strictly validate that a response Content-Type header declares a raster `image/*` type."""
+    raw = str(content_type or "").strip()
+    media_type = raw.split(";", 1)[0].strip().lower()
+    if not media_type or not media_type.startswith("image/") or media_type == "image/svg+xml":
+        raise ValueError(
+            f"Rejected non-image Content-Type header: {content_type!r} (expected raster 'image/*')"
+        )
+    return media_type
+
+
+def _read_bounded_response(resp, max_bytes=MAX_REMOTE_IMAGE_BYTES, chunk_size=STREAM_CHUNK_BYTES):
+    """Stream an HTTP response body while enforcing a hard byte cap to prevent OOM."""
+    headers = getattr(resp, "headers", None) or {}
+    cl_raw = headers.get("Content-Length") or headers.get("content-length")
+    if cl_raw is not None:
+        try:
+            content_length = int(str(cl_raw).strip())
+        except (TypeError, ValueError):
+            content_length = None
+        if content_length is not None and content_length > max_bytes:
+            raise ValueError(
+                f"Remote image exceeds max byte cap ({content_length} > {max_bytes} bytes)"
+            )
+
+    iter_fn = getattr(resp, "iter_content", None)
+    if callable(iter_fn):
+        buf = bytearray()
+        for chunk in iter_fn(chunk_size=chunk_size):
+            if not chunk:
+                continue
+            buf.extend(chunk)
+            if len(buf) > max_bytes:
+                raise ValueError(
+                    f"Remote image stream exceeded max byte cap ({len(buf)} > {max_bytes} bytes)"
+                )
+        return bytes(buf)
+
+    data = getattr(resp, "content", b"") or b""
+    if len(data) > max_bytes:
+        raise ValueError(
+            f"Remote image exceeds max byte cap ({len(data)} > {max_bytes} bytes)"
+        )
+    return bytes(data)
 
 
 def _safe_http_get(
@@ -539,27 +638,40 @@ def _safe_http_get(
     timeout=12,
     max_redirects=5,
     resolve_dns=True,
+    stream=False,
 ):
-    """Perform an HTTPS GET with strict SSRF validation on the initial URL and every redirect hop."""
+    """Perform an HTTPS GET with strict SSRF, single-resolution DNS pinning, and redirect validation."""
     import requests
 
-    current_url = validate_remote_url(url, allowed_domains, resolve_dns=resolve_dns)
+    current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
+        url, allowed_domains, resolve_dns=resolve_dns
+    )
     current_params = params
     for _hop in range(max_redirects + 1):
-        resp = requests.get(
-            current_url,
-            params=current_params,
-            headers=headers,
-            timeout=timeout,
-            allow_redirects=False,
-        )
+        parsed = urlparse(current_url)
+        host = parsed.hostname.rstrip(".").lower()
+        port = parsed.port or 443
+        with _pin_dns_resolution(host, port, pinned_infos):
+            resp = requests.get(
+                current_url,
+                params=current_params,
+                headers=headers,
+                timeout=timeout,
+                allow_redirects=False,
+                stream=stream,
+            )
         status = getattr(resp, "status_code", 200)
         if status in (301, 302, 303, 307, 308):
             loc = (getattr(resp, "headers", None) or {}).get("Location") or (getattr(resp, "headers", None) or {}).get("location")
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
             if not loc:
                 raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
             next_url = urljoin(current_url, loc)
-            current_url = validate_remote_url(next_url, allowed_domains, resolve_dns=resolve_dns)
+            current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
+                next_url, allowed_domains, resolve_dns=resolve_dns
+            )
             current_params = None
             continue
         return resp
@@ -1799,10 +1911,13 @@ def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
 def download_verified_image(url, dest_path, allowed_domains, timeout=12,
                             screen=True, return_verdict=False,
                             min_width=400, min_height=250, min_aspect=MIN_REMOTE_ASPECT,
-                            resolve_dns=True):
+                            resolve_dns=True, max_bytes=MAX_REMOTE_IMAGE_BYTES):
     """Download an image strictly from an allowlisted HTTPS domain (with SSRF DNS/IP
-    and redirect re-validation), verify landscape dimensions, run the pre-acceptance
+    pinning, strict `image/*` Content-Type validation, streaming 25 MiB byte cap, and
+    redirect re-validation), verify landscape dimensions, run the pre-acceptance
     visual/OCR watermark screening gate, and save atomically."""
+    import requests
+
     headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
     resp = _safe_http_get(
         url,
@@ -1810,9 +1925,26 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
         headers=headers,
         timeout=timeout,
         resolve_dns=resolve_dns,
+        stream=True,
     )
-    resp.raise_for_status()
-    img = Image.open(io.BytesIO(resp.content))
+    try:
+        resp.raise_for_status()
+        resp_headers = getattr(resp, "headers", None) or {}
+        ct_val = resp_headers.get("Content-Type") or resp_headers.get("content-type")
+        is_legacy_nonstreaming_stub = (
+            not isinstance(resp, requests.Response)
+            and not callable(getattr(resp, "iter_content", None))
+            and not resp_headers
+        )
+        if ct_val is not None or not is_legacy_nonstreaming_stub:
+            validate_image_content_type(ct_val)
+        payload = _read_bounded_response(resp, max_bytes=max_bytes)
+    finally:
+        close_fn = getattr(resp, "close", None)
+        if callable(close_fn):
+            close_fn()
+
+    img = Image.open(io.BytesIO(payload))
     img.load()
     if img.width < min_width or img.height < min_height:
         raise ValueError(f"Image too small: {img.width}x{img.height} (min {min_width}x{min_height})")

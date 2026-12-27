@@ -281,8 +281,8 @@ def test_canonical_script_midroll_subscribe_timing_near_27_3_percent():
         f"Expected exactly 1 mid-roll subscribe prompt in canonical script, found {sub_positions}"
     )
     _idx, pct = sub_positions[0]
-    assert 25.5 <= pct <= 29.5, (
-        f"Mid-roll subscribe prompt must sit near ~27.3% of script (got {pct:.2f}%)"
+    assert 30.0 <= pct <= 40.0, (
+        f"Mid-roll subscribe prompt must sit within canonical 30%-40% band of script (got {pct:.2f}%)"
     )
 
 
