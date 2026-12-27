@@ -142,3 +142,53 @@ def test_preview_shots_are_valid_1080p_photographic_renders(png_name: str):
         assert im.size == (1920, 1080), f"{png_name} expected 1920x1080, got {im.size}"
         arr = np.asarray(im.convert("RGB"), dtype=np.float32)
         assert float(arr.std()) > 20.0, f"{png_name} looks flat/blank (std={arr.std():.2f})"
+
+
+def test_s01_hook_removes_wireframe_tower_and_uses_single_focal_point():
+    """S01Hook must NOT invoke building_tower_3d (no 5-floor wireframe stack)."""
+    tree = ast.parse(_read("shots01_opening.py"))
+    s01_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
+    tower_calls = [
+        n.lineno
+        for n in ast.walk(s01_cls)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "building_tower_3d"
+    ]
+    assert tower_calls == [], f"S01Hook still calls building_tower_3d at lines {tower_calls}"
+
+
+@pytest.mark.parametrize("fname", CH01_07_FILES)
+def test_flat_2d_hud_registration_and_zero_unbudgeted_camera_pushes(fname: str):
+    """Every shots01..07 module registers flat 2D HUD/plates and never adds
+    unbudgeted camera_focus_push or raw wait() calls."""
+    src = _read(fname)
+    assert "register_fixed_hud" in src, f"{fname} missing register_fixed_hud for flat 2D plates/HUD"
+    assert "camera_focus_push" not in src, f"{fname} must not add unbudgeted camera_focus_push calls"
+    tree = ast.parse(src)
+    waits = [
+        n.lineno
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "wait"
+    ]
+    assert waits == [], f"Unbudgeted .wait() calls found in {fname} at lines {waits}"
+
+
+def test_opening_entity_and_wave6f_rehook_cta_handlers_with_word_timestamps():
+    """Opening 60s entity cues and Wave 6F re-hook / 32.4% subscribe prompt cues
+    have clean handlers with word_timestamps passed to write_rtl."""
+    expected = {
+        "shots01_opening.py": ("s01.iraq_pass", "عراق باس", "s01.cloud", "الحوسبة السحابية", "s01.google_cloud", "كوكل كلاود", "word_timestamps="),
+        "shots02_promises.py": ("rehook.ch02_zero_cash", "word_timestamps="),
+        "shots04_money.py": ("rehook.ch04_math_twist", "word_timestamps="),
+        "shots05_budget.py": ("cta.midroll_subscribe", "word_timestamps="),
+        "shots06_origin.py": ("rehook.ch06_budget_stakes", "word_timestamps="),
+        "shots07_boycott.py": ("rehook.ch07_pocket_tax", "word_timestamps="),
+    }
+    for fname, tokens in expected.items():
+        src = _read(fname)
+        for tok in tokens:
+            assert tok in src, f"Missing {tok!r} in {fname}"
+

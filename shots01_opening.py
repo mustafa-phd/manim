@@ -20,6 +20,7 @@ from manim import (
     Dot,
     FadeIn,
     Group,
+    Prism,
     Scene,
     ValueTracker,
     VGroup,
@@ -34,7 +35,6 @@ from common import (
     HEADLINE_MAX_WIDTH,
     SKY,
     TEAL,
-    building_tower_3d,
     crossfade_plate,
     decree_card,
     deep_icon,
@@ -66,6 +66,37 @@ from theme import C
 CREAM = C.CREAM
 
 
+def _lock_hud(scene, *mobs):
+    """Keep 2D background plates and Arabic HUD text flat/fixed during 3D camera pushes."""
+    if hasattr(scene, "register_fixed_hud"):
+        valid = [m for m in mobs if m is not None]
+        if valid:
+            scene.register_fixed_hud(*valid)
+
+
+def _cue_word_timestamps(scene, cue_key, mob, run_time):
+    """Build per-word (start, end) windows from scene cue alignment for write_rtl()."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if not cue_key or cue_key not in cue_times:
+        return None
+    src = getattr(mob, "source_text", None) or ""
+    words = [w for w in str(src).split() if w]
+    if len(words) < 2:
+        return None
+    t0 = float(cue_times[cue_key])
+    dur = max(0.15, float(run_time or 0.7))
+    weights = [max(1, len(w)) for w in words]
+    tot = float(sum(weights))
+    out = []
+    acc = 0.0
+    for wt in weights:
+        s = t0 + dur * (acc / tot)
+        acc += wt
+        e = t0 + dur * (acc / tot)
+        out.append((s, e))
+    return out
+
+
 def _head(head):
     if head is None:
         head = Dot(radius=0.01).set_opacity(0)
@@ -90,21 +121,26 @@ def _begin(scene, plate, head, cue):
     crossfade_plate(scene, plate, run_time=min(0.6, scene.dur(cue)))
     head = _head(head)
     if head.width > 0.1:
-        scene.play(write_rtl(head), run_time=0.7)
+        rt = min(0.7, scene.dur(cue, cap=0.7))
+        ts = _cue_word_timestamps(scene, cue, head, rt)
+        scene.play(write_rtl(head, word_timestamps=ts, total_duration=rt), run_time=rt)
+    _lock_hud(scene, plate, head)
     return head
 
 
-def _end(scene, plate, head, chunks, cue):
+def _end(scene, plate, head, chunks, cue, hud_mobs=None):
     # No fade to empty indigo: the settled shot stays until the next
     # shot's plate crossfades straight over it.
+    _lock_hud(scene, plate, head, *(hud_mobs or ()))
     scene.at(cue)
     store_shot(scene, Group(plate, head, *chunks))
 
 
 class S01Hook(Scene):
-    """0-20s Extreme Hook with thumbnail continuity (digital mobile transaction vs
-    paper bureaucracy stakes), Frame-1 immediate kinetic motion + SFX, true 3D
-    components (`components.three_d`), bundled `icons/`, and Zeigarnik Open Loop.
+    """0-20s Extreme Hook with thumbnail continuity, Frame-1 immediate kinetic
+    motion + SFX, opening 60s entity beats (عراق باس / الحوسبة السحابية / كوكل كلاود),
+    and Zeigarnik Open Loop. Replaces the cluttered 5-floor building_tower_3d
+    wireframe stack with a clean, ultra-simple single focal point over a 4K photo.
     """
 
     # Documents the disconnected oil-refinery plate replaced by the semantic
@@ -138,43 +174,36 @@ class S01Hook(Scene):
         sub.next_to(q, DOWN, buff=0.22)
         sub.align_to(q, RIGHT).shift(LEFT * 0.15)
 
-        # Clean simplified 3D visual stakes: Digital mobile card (right / RTL start)
-        # vs single-tier document pedestal with one crisp icon (NO 5-floor pyramid stack).
+        # Ultra-simple single focal point: ONE centered 3D mobile plaque with
+        # single crisp phone icon and flush metallic side rails (zero wireframe tower).
         mobile_plaque = institutional_plaque_3d(
             title="معاملة بالموبايل",
             subtitle="بلا ورق ومراجعات",
             icon_name="phone-fill",
-            width=4.55,
-            height=2.15,
-            depth=0.28,
+            width=5.65,
+            height=2.35,
+            depth=0.26,
             accent=TEAL,
             body_color=C.SURFACE,
-            title_size=42,
+            title_size=44,
             subtitle_size=38,
-            tilt_deg=(6, -8),
+            tilt_deg=(4, -6),
         )
-        frame_3d_safe(mobile_plaque)
-
-        paper_tower = building_tower_3d(
-            label="أوراق ومراجعات",
-            floors=1,
-            width=2.15,
-            depth=0.72,
-            floor_height=0.82,
-            accent=CORAL,
-            body_color=C.SURFACE,
-            icon_name="file-earmark-text-fill",
-            label_size=38,
-            tilt_deg=(6, 8),
-        )
-        frame_3d_safe(paper_tower)
-        if paper_tower.height > 2.35:
-            paper_tower.scale_to_fit_height(2.35)
-
-        # Single crisp duotone contrast icon centered relationally between both stakes
-        rule = deep_icon("arrow-left-right", GOLD, height=0.70)
-        stakes_row = VGroup(paper_tower, rule, mobile_plaque).arrange(RIGHT, buff=1.15)
-        stakes_row.next_to(sub, DOWN, buff=0.52)
+        rail_l = Prism(
+            dimensions=[0.06, 2.25, 0.28],
+            fill_color=TEAL,
+            fill_opacity=0.88,
+            stroke_width=0,
+        ).next_to(mobile_plaque, LEFT, buff=0.0)
+        rail_r = Prism(
+            dimensions=[0.06, 2.25, 0.28],
+            fill_color=TEAL,
+            fill_opacity=0.88,
+            stroke_width=0,
+        ).next_to(mobile_plaque, RIGHT, buff=0.0)
+        focal = VGroup(mobile_plaque, rail_l, rail_r)
+        frame_3d_safe(focal)
+        focal.move_to(halo.get_center()).shift(DOWN * 0.22)
 
         # Zeigarnik Open Loop pill (unified badge builder, zero raw RoundedRectangle)
         loop_txt = fit(big("منو يدفع… ومنو يستفيد؟", size=46, color=GOLD), 7.6)
@@ -189,13 +218,13 @@ class S01Hook(Scene):
             opacity=0.92,
             stroke_width=3.0,
         )
-        loop_badge.to_edge(DOWN, buff=0.48)
+        loop_badge.to_edge(DOWN, buff=0.46)
 
-        return plate, None, [halo, q, sub, mobile_plaque, rule, paper_tower, loop_badge]
+        return plate, None, [halo, q, sub, focal, loop_badge]
 
     def construct(self):
-        plate, head, (halo, q, sub, mobile_plaque, rule, paper_tower, loop_badge) = self.build()
-        chunks = [halo, q, sub, mobile_plaque, rule, paper_tower, loop_badge]
+        plate, head, (halo, q, sub, focal, loop_badge) = self.build()
+        chunks = [halo, q, sub, focal, loop_badge]
         if not getattr(self, "animate_mode", False):
             return _still(self, plate, head, chunks)
 
@@ -208,33 +237,79 @@ class S01Hook(Scene):
         head = _head(head)
         self.add(plate, halo)
         ensure_logo(self)
+        _lock_hud(self, plate, halo, head)
 
-        # Immediate Frame-1 kinetic launch: plate push-in + headline + 3D stakes
-        frame1_rt = self.dur("s01.plate", cap=1.15) if "s01.plate" in getattr(self, "cue_times", {}) else 1.0
+        cue_times = getattr(self, "cue_times", {})
+
+        # Immediate Frame-1 kinetic launch: plate push-in + headline + single focal plaque
+        frame1_rt = self.dur("s01.plate", cap=0.55) if "s01.plate" in cue_times else 0.85
+        q_ts = _cue_word_timestamps(self, "s01.plate", q[0], frame1_rt)
         self.play(
-            write_rtl(q[0]),
-            pop_in(mobile_plaque, shift=LEFT * 0.24),
-            pop_in(paper_tower, shift=RIGHT * 0.24),
-            plate.animate.scale(1.045).shift(LEFT * 0.12),
+            write_rtl(q[0], word_timestamps=q_ts, total_duration=frame1_rt),
+            pop_in(focal, shift=UP * 0.20),
+            plate.animate.scale(1.04).shift(LEFT * 0.10),
             run_time=frame1_rt,
             rate_func=ease_out_cubic,
         )
+        _lock_hud(self, q)
 
-        # Contrast divider beat
-        if "s01.q" in getattr(self, "cue_times", {}):
+        # Opening 60s entity cue visual handlers (عراق باس / الحوسبة السحابية / كوكل كلاود)
+        entity_specs = (
+            ("s01.iraq_pass", "عراق باس", TEAL, "phone-fill"),
+            ("s01.cloud", "الحوسبة السحابية", SKY, "cloud"),
+            ("s01.google_cloud", "كوكل كلاود", GOLD, "server"),
+        )
+        entity_chips = [
+            status_chip(
+                lbl,
+                accent=col,
+                icon_name=ic,
+                fill=C.SURFACE_DEEP,
+                size=28,
+                pad_x=0.34,
+                pad_y=0.14,
+                max_width=3.6,
+            )
+            for _ck, lbl, col, ic in entity_specs
+        ]
+        entity_row = Group(*reversed(entity_chips)).arrange(RIGHT, buff=0.28)
+        entity_row.next_to(focal, DOWN, buff=0.24)
+        entity_by_cue = {
+            spec[0]: chip for spec, chip in zip(entity_specs, entity_chips)
+        }
+
+        if "s01.iraq_pass" in cue_times:
+            self.at("s01.iraq_pass")
+            rt = self.dur("s01.iraq_pass", cap=0.52)
+            chip = entity_by_cue["s01.iraq_pass"]
+            self.play(pop_in(chip, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
+            _lock_hud(self, chip)
+            chunks.append(chip)
+
+        # Focal emphasis beat
+        if "s01.q" in cue_times:
             self.at("s01.q")
-            q_rt = self.dur("s01.q", cap=1.35)
+            q_rt = self.dur("s01.q", cap=0.62)
         else:
-            q_rt = 0.85
+            q_rt = 0.65
         self.play(
-            pop_in(rule, shift=UP * 0.12),
-            plate.animate.scale(1.02),
+            focal.animate.scale(1.03),
+            plate.animate.scale(1.015),
             run_time=q_rt,
             rate_func=ease_out_cubic,
         )
 
+        for ck in ("s01.cloud", "s01.google_cloud"):
+            if ck in cue_times:
+                self.at(ck)
+                rt = self.dur(ck, cap=0.38)
+                chip = entity_by_cue[ck]
+                self.play(pop_in(chip, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
+                _lock_hud(self, chip)
+                chunks.append(chip)
+
         # Secondary thumbnail-continuity stakes beat
-        if "s01.sub" in getattr(self, "cue_times", {}):
+        if "s01.sub" in cue_times:
             self.at("s01.sub")
             sub_rt = self.dur("s01.sub", cap=1.0)
         else:
@@ -244,9 +319,10 @@ class S01Hook(Scene):
             run_time=sub_rt,
             rate_func=ease_out_cubic,
         )
+        _lock_hud(self, sub)
 
         # Zeigarnik Open Loop surfaced well within the first 20s
-        if "s01.loop" in getattr(self, "cue_times", {}):
+        if "s01.loop" in cue_times:
             self.at("s01.loop")
             loop_rt = self.dur("s01.loop", cap=0.95)
         else:
@@ -255,10 +331,11 @@ class S01Hook(Scene):
             self.cue_sound("alert", label="S01Hook.zeigarnik_open_loop")
         self.play(
             pop_in(loop_badge, shift=UP * 0.16),
-            plate.animate.shift(LEFT * 0.06),
+            plate.animate.shift(LEFT * 0.05),
             run_time=loop_rt,
             rate_func=ease_out_cubic,
         )
+        _lock_hud(self, loop_badge)
 
         _end(self, plate, head, chunks, "s01.out")
 
@@ -354,6 +431,7 @@ class S02NoLaw(Scene):
             pop_in(seal, shift=UP * 0.12),
             run_time=min(0.55, self.dur("s02.out")),
         )
+        _lock_hud(self, plate, head, shell, meta, hero, seal, attr)
         store_shot(self, Group(plate, head, *chunks))
 
 
@@ -380,14 +458,15 @@ class S03Pocket(Scene):
         self.add(halo, q_shadow)
         ensure_logo(self)
         self.at("s03.q")
+        q_rt = self.dur("s03.q", cap=1.4)
         self.play(
-            write_rtl(q[0]),
+            write_rtl(q[0], word_timestamps=_cue_word_timestamps(self, "s03.q", q[0], q_rt), total_duration=q_rt),
             plate.animate.scale(1.06).shift(RIGHT * 0.15),
-            run_time=self.dur("s03.q", cap=1.4),
+            run_time=q_rt,
         )
         self.at("s03.lab")
         self.play(pop_in(lab, shift=UP * 0.22), run_time=self.dur("s03.lab", cap=0.8))
-        _end(self, plate, head, [halo, q_shadow, q, lab], "s03.out")
+        _end(self, plate, head, [halo, q_shadow, q, lab], "s03.out", hud_mobs=[halo, q_shadow, q, lab])
 
 
 class S04Dollar(Scene):
@@ -423,7 +502,7 @@ class S04Dollar(Scene):
         )
         self.at("s04.unit")
         self.play(pop_in(unit, shift=UP * 0.2), run_time=self.dur("s04.unit", cap=0.8))
-        _end(self, plate, head, [price, unit], "s04.out")
+        _end(self, plate, head, [price, unit], "s04.out", hud_mobs=[price, unit])
 
 
 GAUGES = {
@@ -557,7 +636,7 @@ class S05Gtmi(Scene):
         self.remove(dyn)
         self.add(g["dynamic"])
         chunks.append(dyn)
-        _end(self, plate, head, chunks, "s05.out")
+        _end(self, plate, head, chunks, "s05.out", hud_mobs=chunks)
 
 
 def _chip_emblem(radius=1.72):
@@ -629,7 +708,7 @@ class S06Title(Scene):
         )
         self.at("s06.tag")
         self.play(pop_in(tag, shift=UP * 0.12), run_time=min(0.6, self.dur("s06.tag")))
-        _end(self, plate, head, chunks, "s06.out")
+        _end(self, plate, head, chunks, "s06.out", hud_mobs=chunks)
 
 
 class S07NameShrink(Scene):
@@ -659,7 +738,15 @@ class S07NameShrink(Scene):
             return _still(self, plate, head, [keep, drop1, drop2, q])
         head = _begin(self, plate, head, "s07.plate")
         self.at("s07.keep")
-        self.play(write_rtl(keep[0]), run_time=self.dur("s07.keep", cap=1.2))
+        keep_rt = self.dur("s07.keep", cap=1.2)
+        self.play(
+            write_rtl(
+                keep[0],
+                word_timestamps=_cue_word_timestamps(self, "s07.keep", keep[0], keep_rt),
+                total_duration=keep_rt,
+            ),
+            run_time=keep_rt,
+        )
 
         drop1.save_state()
         drop1.shift(UP * 2.6).rotate(0.35)
@@ -677,7 +764,7 @@ class S07NameShrink(Scene):
             plate.animate.scale(1.05),
             run_time=self.dur("s07.q", cap=1.0),
         )
-        _end(self, plate, head, [keep, drop1, drop2, q], "s07.out")
+        _end(self, plate, head, [keep, drop1, drop2, q], "s07.out", hud_mobs=[keep, drop1, drop2, q])
 
 
 class S08PaperMaze(Scene):
@@ -728,11 +815,16 @@ class S08PaperMaze(Scene):
             return _still(self, plate, head, chunks)
         head = _begin(self, plate, head, "s08.plate")
         self.at("s08.citizen")
+        cit_rt = self.dur("s08.citizen", cap=1.0)
         self.play(
-            write_rtl(citizen[0]),
+            write_rtl(
+                citizen[0],
+                word_timestamps=_cue_word_timestamps(self, "s08.citizen", citizen[0], cit_rt),
+                total_duration=cit_rt,
+            ),
             pop_in(maze, shift=UP * 0.2),
             plate.animate.scale(1.05).shift(LEFT * 0.15),
-            run_time=self.dur("s08.citizen", cap=1.0),
+            run_time=cit_rt,
         )
         self.at("s08.path")
         self.play(
@@ -744,4 +836,4 @@ class S08PaperMaze(Scene):
         )
         self.at("s08.door")
         self.play(pop_in(checks), pop_in(door), run_time=self.dur("s08.door", cap=0.9))
-        _end(self, plate, head, chunks, "s08.out")
+        _end(self, plate, head, chunks, "s08.out", hud_mobs=chunks)
