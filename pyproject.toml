@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "manim-studio"
+version = "0.1.0"
+description = "Studio-grade Arabic RTL Manim video production pipeline and 4K60 project template"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "manim>=0.22.0,<0.23.0",
+    "numpy>=1.26",
+    "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+arabic = [
+    "arabic-reshaper>=3.0",
+    "python-bidi>=0.4",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["template/tests"]
+pythonpath = ["template", "template/scripts", "template/brand", "."]
+addopts = "-q"

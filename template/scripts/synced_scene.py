@@ -11,7 +11,7 @@ with no updaters rounds down to whole frames, everything else rounds up, minimum
             for i, (s, e) in enumerate(spans):  # spans = spans_from_starts(starts, audio_duration)
                 self.next_section(f"s{i:02d}")
                 self.sync_to(s)
-                self.play_until(s + 1.0, write_rtl(label))
+                self.play_until(s + 1.0, reveal_rtl(label))
                 self.cue_sound("sfx/pop.wav")   # lands at the current time
             self.sync_to(self.audio_duration)
 

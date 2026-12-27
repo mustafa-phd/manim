@@ -27,9 +27,11 @@ deliver/ qc/          outputs: finished files, QC reports and frames
 | `make final` | 3840×2160 at 60 fps (`FPS=30` to change; default `FPS=60`) |
 | `make finalize` | mix, loudness (`STANDARD=youtube|ebu|atsc|short`, default `youtube`), BT.709 colour, H.264 MP4, verification (`SCENE=Video` selects the scene class to finalize; `TOLERANCE_FRAMES=2` is the allowed video/audio length mismatch in frames — use the chapter count for chaptered videos) |
 | `make master` | ProRes 422 HQ archive master (`.mov`) |
-| `make captions` | Arabic SRT + WebVTT from `data/words.json` (run before `make short` — the Short renders the captions with `caption_box` inside Manim) |
+| `make captions` | Arabic SRT + WebVTT from `data/words.json` (Netflix Arabic <=20 CPS, RTL marks) |
+| `make short-captions` | decoupled Shorts Arabic SRT + WebVTT generation & validation (`--max-cpl 16`) |
 | `make qc` | QC report + 1 frame/s extraction for the visual audit (`SCENE=Video` selects the scene class to check) |
-| `make short` | the vertical sample (renders the burned-in captions from `caption_box`; run `make captions` first) |
+| `make short` | vertical 9:16 preview (1080×1920 @ 30fps) + finalize (`--standard short`) + strict QC |
+| `make short-final` | vertical 9:16 4K60 master (2160×3840 @ 60fps) + audio master (`--standard short`) + strict QC |
 | `make package` | checksums + manifest |
 
 Each version gets a new file name: change `VER=v2` (default `VER=v1`); `finalize.py` refuses to overwrite.
@@ -40,6 +42,6 @@ There is no `make chapters` target: render each chapter class separately with it
 
 ## Rules that the tools enforce
 
-Arabic only through `ar()` (never `Text()`); text revealed with `write_rtl` for headings and primary statements (directional `FadeIn` allowed for secondary labels and sub-0.5 s beats); every cue on an absolute time from the ledger; no empty screen beyond 0.4 s (except a marked intentional fade/chapter pause; a persistent corner logo does not count as content);
+Arabic only through `ar()` (never `Text()`); text revealed with `reveal_rtl` or `pop_in` (never `WriteRTL` / `Write`); every cue on an absolute time from the ledger; no empty screen beyond 0.4 s (except a marked intentional fade/chapter pause; a persistent corner logo does not count as content);
 text inside the title-safe area, font size ≥28 landscape (≥42 vertical 9:16), WCAG AA contrast; ≤6 active elements; picture and sound within one frame; loudness to the chosen standard;
 no strobing; BT.709 tags; checksums on delivery. A `PASS` from QC never replaces viewing the extracted frames.

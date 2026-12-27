@@ -9,8 +9,8 @@ config.frame_width = 4.5                                # REQUIRED; frame_height
 ```
 
 Changing only the pixel size (also `-r 1080,1920`) keeps the 14.2 x 8 unit frame: the picture shrinks into a letterboxed 16:9 band in the middle of the canvas (verified).
-The frame is 4.5 units wide. A 22-character Arabic title at `size=40` is wider than the frame: use `size >= 28` for readable text, wrap with `"\n"`, or scale to fit.
-The pipeline is unchanged: `SyncedScene`, `ar()`, `write_rtl`, `finalize.py`. A complete sample (hook callout, burned-in captions, safe box) is `assets/project-template/src/short.py` (`make short`); `brand/theme.safe_bounds()` returns the vertical safe box automatically when the frame is vertical.
+The frame is 4.5 units wide. A 22-character Arabic title at `size=48` is wider than the frame: use `size >= 42` (`theme_vertical.MIN_FONT_SIZE`) for readable text, wrap with `"\n"`, or scale to fit.
+The pipeline is unchanged: `SyncedScene`, `ar()`, `reveal_rtl`, `finalize.py`. A complete sample (hook callout, decoupled captions, safe box) is `src/short.py` (`make short` / `make short-final`); `theme_vertical.vertical_safe_bounds()` and `brand/theme.safe_bounds()` return the vertical safe box automatically when the frame is vertical.
 
 ## Safe box
 
