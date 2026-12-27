@@ -76,10 +76,12 @@ def _fill(m):
     return _hex(g.get_fill_color()), float(g.get_fill_opacity())
 
 
-def lint_scene(scene, bounds=None, max_active=6, min_size=18, check_contrast=True):
+def lint_scene(scene, bounds=None, max_active=6, min_size=None, check_contrast=True):
     """Return a list of issues for the scene's current state. bounds = (x0, x1, y0, y1) safe area."""
+    w, h = config.frame_width, config.frame_height
+    if min_size is None:
+        min_size = 42 if w < h else 18
     if bounds is None:
-        w, h = config.frame_width, config.frame_height
         bounds = (-w * 0.45, w * 0.45, -h * 0.45, h * 0.45)  # SMPTE/EBU title-safe 90 %
     x0, x1, y0, y1 = bounds
     t = round(scene.time, 3)
