@@ -158,6 +158,27 @@ THEME_LIBRARY = {
 }
 
 
+# Curated high-impact Wikimedia Commons photographs (strictly allowlisted)
+CURATED_REMOTE_ASSETS = {
+    "oil.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Kashima-Oil_East-gate_Night.jpg/1920px-Kashima-Oil_East-gate_Night.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Kashima-Oil_East-gate_Night.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Kashima-Oil East-gate Night.jpg, CC BY-SA 4.0)",
+        "crop_box": (0.0, 0.0, 0.84, 0.78),
+    },
+    "paper.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8c/Sunset_in_Baghdad%2C_Iraq.jpg/1920px-Sunset_in_Baghdad%2C_Iraq.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Sunset_in_Baghdad%2C_Iraq.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Sunset in Baghdad, Iraq.jpg, CC BY-SA 4.0)",
+        "crop_box": (0.0, 0.06, 1.0, 0.84),
+    },
+}
+
+
 def load_allowed_domains(path=DOMAINS_FILE):
     """Parse strict HTTPS allowlist of approved image domains."""
     domains = set()
@@ -529,6 +550,38 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     if fetch_remote and not is_transparent:
+        curated = CURATED_REMOTE_ASSETS.get(norm_rel)
+        if curated is not None:
+            try:
+                w, h = download_verified_image(curated["url"], dest, allowed)
+                crop_box = curated.get("crop_box")
+                if crop_box is not None:
+                    with Image.open(dest) as im:
+                        im_rgb = im.convert("RGB")
+                        iw, ih = im_rgb.size
+                        cropped = im_rgb.crop((
+                            int(iw * crop_box[0]), int(ih * crop_box[1]),
+                            int(iw * crop_box[2]), int(ih * crop_box[3]),
+                        ))
+                        cropped.save(dest, quality=94)
+                        w, h = cropped.size
+                meta = {
+                    "path": norm_rel,
+                    "query": query,
+                    "context_ar": ar_desc,
+                    "source_type": "remote",
+                    "source_domain": curated["source_domain"],
+                    "source_url": curated["source_url"],
+                    "license": curated["license"],
+                    "attribution": curated["attribution"],
+                    "width": w,
+                    "height": h,
+                }
+                if cache is not None:
+                    cache[stem] = {"file": str(dest), "meta": meta}
+                return meta
+            except Exception:
+                pass
         cand = fetch_wikimedia_candidate(query, allowed)
         if cand is not None:
             try:

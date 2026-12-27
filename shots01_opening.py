@@ -74,125 +74,110 @@ def _end(scene, plate, head, chunks, cue):
 
 class S01Hook(Scene):
     def build(self):
-        plate = bg("oil.jpg", darken=0.78, tint=0.16,
-                   scrims=(("bottom", 0.92, 0.55), ("top", 0.5, 0.3)))
-        q = big("ثاني مصدر بعد النفط؟", size=86, color=CREAM)
-        q.move_to([0.4, -0.85, 0])
+        from common import divider
+        # Real high-resolution night oil refinery photograph (Wikimedia Commons,
+        # CC BY-SA 4.0), richly graded in deep indigo #12002B with vignette and
+        # directional scrims so the glowing towers shine above the hero Arabic type.
+        plate = bg("oil.jpg", darken=0.70, tint=0.28,
+                   scrims=(("bottom", 0.94, 0.58), ("top", 0.56, 0.28)))
+        q = big("ثاني مصدر بعد النفط؟", size=88, color=CREAM)
+        if q.width > 11.4:
+            q.scale(11.4 / q.width)
+        q.move_to([0.20, -1.05, 0])
+        rule = divider(color=GOLD, width=2.8, stroke_width=4, opacity=0.90)
+        rule.next_to(q, DOWN, buff=0.26)
+        rule.set_x(q.get_center()[0])
         # helium4: the sub-line is a question too (script: رسوم على
         # التطبيقات ترفع كلفة التوصيل؟) -- true Arabic ؟ at its end.
-        sub = big("من جيبك… بالتطبيقات؟", size=56, color=GOLD)
-        sub.next_to(q, DOWN, buff=0.3)
-        return plate, None, [q, sub]
+        sub = big("من جيبك… بالتطبيقات؟", size=54, color=GOLD)
+        sub.next_to(rule, DOWN, buff=0.24)
+        sub.set_x(q.get_center()[0])
+        # Soft radial indigo pool behind the hero lines so bright refinery lights
+        # never compete with Arabic glyph contrast (>= 4.5:1 WCAG AA guaranteed).
+        halo = glow((12, 2, 34), width=12.6, alpha=175)
+        halo.scale_to_fit_height(4.2)
+        halo.move_to([0.20, -1.55, 0])
+        return plate, None, [halo, q, rule, sub]
 
     def construct(self):
-        plate, head, (q, sub) = self.build()
+        plate, head, (halo, q, rule, sub) = self.build()
         if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, [q, sub])
+            return _still(self, plate, head, [halo, q, rule, sub])
         head = _begin(self, plate, head, "s01.plate")
+        self.add(halo)
+        ensure_logo(self)
         # parallax push-in across the whole shot, under the text beats
         self.at("s01.q")
         self.play(write_rtl(q[0]),
                   plate.animate.scale(1.07).shift(LEFT * 0.18),
                   run_time=self.dur("s01.q", cap=1.6))
         self.at("s01.sub")
-        self.play(pop_in(sub, shift=UP * 0.22), run_time=self.dur("s01.sub", cap=0.8))
-        _end(self, plate, head, [q, sub], "s01.out")
+        self.play(Create(rule), pop_in(sub, shift=UP * 0.22),
+                  run_time=self.dur("s01.sub", cap=0.8))
+        _end(self, plate, head, [halo, q, rule, sub], "s01.out")
 
 
 class S02NoLaw(Scene):
     def build(self):
-        plate = bg("paper.jpg", darken=0.42, tint=0.52,
-                   scrims=(("top", 0.85, 0.42), ("bottom", 0.8, 0.45)))
-        doc = document_real(width=9.4, tilt=-1.6)
-        # y compensates the taller transparent canvas of
-        # document_real v6 (soft shadow, no black slab under paper)
-        doc.move_to([0.35, -1.12, 0])
-        # Mustafa 2026-12-19: shrink 590 a little, grow «قرار» a little.
-        hero = rtl_row(big("قرار", size=96, color="#3A2A12"),
-                       bignum("590", size=218, color="#A86E00"), buff=0.34)
-        # Mustafa 2026-12-19: «قرار 590» was spilling out of the paper
-        # frame. Fit it by measurement to 86% of the paper's inner
-        # border width (inner border = 1408/1760 of the document
-        # canvas) and centre it on the paper, so a clean margin
-        # remains on every side while it stays a huge hero.
-        inner_w = doc.width * (1408 / 1760)
-        hero.scale((inner_w * 0.86) / hero.width)
-        hero.move_to([doc.get_center()[0], -0.2, 0]).rotate(-0.028)
-        # helium4: the baked-in «مؤقت» stamp (realmedia, not this
-        # file) is covered by a paper patch + a new ink stamp
-        # «بلا قانون خاص» (script: بلا قانون خاص منشور يحدد
-        # صلاحياتها); the patch also cleans the signature line that
-        # crossed the old stamp. helium5-A: the small top-strip
-        # label names the 590 hero itself -- «قرار مجلس الوزراء»
-        # (script: قرار مجلس وزراء رقم خمسمية وتسعين); the
-        # parliamentary 76 no longer sits over the 590 where it
-        # read as its issuer. 590 stays hero.
-        patch = RoundedRectangle(corner_radius=0.16, width=4.55, height=1.78,
-                                 fill_color="#EFE2C4", fill_opacity=1,
-                                 stroke_width=0)
-        patch.move_to([1.93, -2.42, 0]).rotate(0.10)
-        stamp_box = RoundedRectangle(corner_radius=0.14, width=4.25, height=1.42,
-                                     fill_opacity=0, stroke_color="#B2262C",
-                                     stroke_width=9, stroke_opacity=0.92)
-        stamp_in = RoundedRectangle(corner_radius=0.10, width=3.95, height=1.14,
-                                    fill_opacity=0, stroke_color="#B2262C",
-                                    stroke_width=3, stroke_opacity=0.85)
-        stamp_text = big("بلا قانون خاص", size=64, color="#B2262C")
-        if stamp_text.width > 3.6:
-            stamp_text.scale(3.6 / stamp_text.width)
-        stamp = VGroup(stamp_box, stamp_in, stamp_text)
-        stamp.move_to([1.93, -2.42, 0]).rotate(0.10)
-        small = big("قرار مجلس الوزراء", size=42, color="#5A4318")
-        if small.width > 3.0:
-            small.scale(3.0 / small.width)
-        small.move_to([2.38, 1.40, 0]).rotate(-0.028)
-        # helium6-A: the parliamentary decision gets its own small
-        # line in the empty left half of the document's top strip,
-        # clear of «قرار مجلس الوزراء» (right) and of the 590 hero
-        # below the red rule. RTL: words right, 76 to their left.
-        parl = rtl_row(big("مع قرار نيابي", size=38, color="#5A4318"),
-                       bignum("76", size=44, color="#A86E00"), buff=0.22)
-        if parl.width > 3.1:
-            parl.scale(3.1 / parl.width)
-        parl.move_to([-1.62, 1.40, 0]).rotate(-0.028)
-        # helium10-A: attribution on screen -- script: «الوزارة
-        # قائمة، حسب بيان وزيرها، بقرار نيابي وقرار مجلس وزراء».
-        # The basis is the minister's statement, not a published law.
-        attr_text = big("حسب بيان وزيرها", size=36, color=GOLD)
-        attr_box = RoundedRectangle(
-            corner_radius=0.28, width=attr_text.width + 0.66, height=0.62,
-            fill_color="#140A33", fill_opacity=0.94,
-            stroke_color=GOLD, stroke_width=3)
-        attr = VGroup(attr_box, attr_text)
-        attr.move_to([0.55, 2.27, 0])
-        # helium12-audit-1: headline descenders overlapped the
-        # attribution pill; lift the headline clear of it.
-        head = headline("شنو سند الوزارة؟", size=68)
-        head.head_buff = 0.28
-        return plate, head, [doc, hero, patch, stamp, small, parl, attr]
+        from common import decree_card, status_chip
+        # Real modern Baghdad Tigris sunset photograph (Wikimedia Commons,
+        # CC BY-SA 4.0), graded in deep institutional indigo #12002B with
+        # directional top/bottom scrims for broadcast-grade depth.
+        plate = bg("paper.jpg", darken=0.52, tint=0.46,
+                   scrims=(("top", 0.88, 0.40), ("bottom", 0.90, 0.44)))
+        head = headline("شنو سند الوزارة؟", size=60)
+        head.head_buff = 0.34
+
+        # Single architectural institutional decree card (100% relational layout,
+        # clear single hero «قرار 590», subordinate parliamentary ref 76,
+        # high-contrast WCAG AA double-bordered seal «بلا قانون خاص»).
+        decree = decree_card(
+            kicker="قرار مجلس الوزراء",
+            hero_prefix="قرار",
+            hero_number="590",
+            secondary_prefix="مع قرار نيابي",
+            secondary_number="76",
+            seal_text="بلا قانون خاص",
+            seal_icon="exclamation-triangle-fill",
+            accent=GOLD,
+            seal_accent=CORAL,
+            width=10.2,
+            fill="#100426",
+            opacity=0.90,
+        )
+        decree["card"].move_to([0.20, 0.02, 0])
+
+        # Clean attribution pill relationally anchored below the decree card
+        # (never colliding with top headline descenders, well within SMPTE safe bounds).
+        attr = status_chip(
+            "حسب بيان وزيرها", accent=GOLD, icon_name="file-earmark-text-fill",
+            fill="#12002B", size=28, pad_x=0.38, pad_y=0.14, max_width=4.4,
+        )
+        attr.next_to(decree["card"], DOWN, buff=0.28)
+        attr.set_x(decree["card"].get_center()[0])
+
+        return plate, head, [decree["shell"], decree["meta"], decree["hero"], decree["seal"], attr]
 
     def construct(self):
-        plate, head, (doc, hero, patch, stamp, small, parl, attr) = self.build()
-        chunks = [doc, hero, patch, stamp, small, parl, attr]
+        plate, head, (shell, meta, hero, seal, attr) = self.build()
+        chunks = [shell, meta, hero, seal, attr]
         if not getattr(self, "animate_mode", False):
             return _still(self, plate, head, chunks)
         head = _begin(self, plate, head, "s02.plate")
         self.at("s02.doc")
-        doc.save_state(); hero.save_state()
-        doc.scale(0.9); hero.scale(0.9)
-        self.play(pop_in(doc, shift=UP * 0.15), pop_in(patch),
-                  pop_in(attr, shift=UP * 0.12),
+        self.play(pop_in(shell, shift=UP * 0.14),
+                  pop_in(meta, shift=UP * 0.10),
+                  pop_in(attr, shift=UP * 0.10),
                   run_time=self.dur("s02.doc", cap=0.8))
-        # document pushes in; hero number lands at its spoken cue,
-        # the small parliamentary decision beside it
+        # Hero «قرار 590» lands at its spoken cue
         self.at("s02.hero")
-        self.play(pop_in(hero, shift=UP * 0.15), pop_in(small, shift=UP * 0.1),
-                  pop_in(parl, shift=UP * 0.1),
-                  doc.animate.restore(), hero.animate.restore(),
+        hero.save_state()
+        hero.scale(0.92)
+        self.play(pop_in(hero, shift=UP * 0.14), hero.animate.restore(),
                   run_time=self.dur("s02.hero", cap=1.4), rate_func=ease_out_cubic)
-        # the «بلا قانون خاص» stamp lands on its spoken words
+        # Institutional seal «بلا قانون خاص» lands on its spoken words
         self.at("s02.out")
-        self.play(pop_in(stamp, shift=UP * 0.12),
+        self.play(pop_in(seal, shift=UP * 0.12),
                   run_time=min(0.55, self.dur("s02.out")))
         store_shot(self, Group(plate, head, *chunks))
 

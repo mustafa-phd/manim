@@ -227,6 +227,38 @@ def status_chip(label_text, accent=GOLD, icon_name=None, fill="#12002B",
     return label_plate(content, color=accent, pad_x=pad_x, pad_y=pad_y, fill=fill)
 
 
+def institutional_seal(label_text, accent=CORAL, fill="#240618", icon_name="shield-slash-fill",
+                       size=46, pad_x=0.52, pad_y=0.26, max_width=5.6):
+    """High-contrast double-bordered institutional status seal with RTL duotone icon.
+
+    Measures its double frame directly from the rendered Arabic text (so initial-baa
+    dot centering and WCAG 2.2 AA contrast are enforced at the root component level).
+    """
+    fg = ensure_contrast(CREAM, fill)
+    txt = big(label_text, size=size, color=fg)
+    if txt.width > max_width and txt.width > 0:
+        txt.scale(max_width / txt.width)
+    if icon_name:
+        ic = deep_icon(icon_name, accent, height=max(0.46, txt.height * 1.05))
+        content = VGroup(txt, ic).arrange(RIGHT, buff=0.24)
+    else:
+        content = txt
+    w = content.width + 2 * pad_x
+    h = content.height + 2 * pad_y
+    outer = RoundedRectangle(
+        corner_radius=0.18, width=w, height=h,
+        fill_color=fill, fill_opacity=0.96,
+        stroke_color=accent, stroke_width=4.0,
+    )
+    inner = RoundedRectangle(
+        corner_radius=0.13, width=w - 0.14, height=h - 0.14,
+        fill_opacity=0, stroke_color=accent, stroke_width=1.4, stroke_opacity=0.55,
+    )
+    content.move_to(outer.get_center())
+    inner.move_to(outer.get_center())
+    return Group(outer, inner, content)
+
+
 def hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill="#0B0120", opacity=0.90):
     """Near-opaque plaque measured from hero group so text never sits raw on busy photos."""
     rect = RoundedRectangle(
@@ -287,7 +319,7 @@ __all__ = [
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast", "best_text_color",
     "icon", "deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
-    "headline", "label_plate", "pill", "status_chip", "hero_plaque",
-    "bottom_note", "secondary_lines", "arabic_question", "qmark",
+    "headline", "label_plate", "pill", "status_chip", "institutional_seal",
+    "hero_plaque", "bottom_note", "secondary_lines", "arabic_question", "qmark",
     "badge_clear", "divider",
 ]

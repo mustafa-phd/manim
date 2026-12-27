@@ -13,9 +13,11 @@ from components.badges import (BRAND_MAP, BRANDS, CLAY, CORAL, CREAM, FA,
                                badge_clear, best_text_color, big, bignum,
                                bottom_note, deep_icon, divider,
                                ensure_contrast, headline, hero_plaque, icon,
-                               label_plate, num, pct_mark, pct_num, pill,
-                               qmark, secondary_lines, status_chip)
-from components.cards import compare_card, info_card, paper_sheet, stat_card
+                               institutional_seal, label_plate, num, pct_mark,
+                               pct_num, pill, qmark, secondary_lines,
+                               status_chip)
+from components.cards import (compare_card, decree_card, info_card,
+                              paper_sheet, stat_card)
 from components.charts import (RTLDecimalCounter, prime_counters, rtl_bar,
                                rtl_bar_row, rtl_column, rtl_column_sweep,
                                rtl_counter, rtl_hbar_sweep, rtl_ring,
@@ -39,11 +41,11 @@ __all__ = [
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast", "best_text_color",
     "icon", "deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
-    "headline", "label_plate", "pill", "status_chip", "hero_plaque",
-    "bottom_note", "secondary_lines", "arabic_question", "qmark",
+    "headline", "label_plate", "pill", "status_chip", "institutional_seal",
+    "hero_plaque", "bottom_note", "secondary_lines", "arabic_question", "qmark",
     "badge_clear", "divider",
     # Cards
-    "info_card", "stat_card", "compare_card", "paper_sheet",
+    "info_card", "stat_card", "compare_card", "paper_sheet", "decree_card",
     # Charts
     "RTLDecimalCounter", "rtl_counter", "prime_counters",
     "rtl_bar", "rtl_bar_row", "rtl_column", "rtl_ring", "rtl_waffle",

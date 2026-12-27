@@ -98,6 +98,19 @@ def test_bidi_immune_pct_num_and_shared_components():
     chip = components.status_chip("بلا قانون برلماني", icon_name="exclamation-triangle-fill")
     assert chip.width > 0
 
+    seal = components.institutional_seal("بلا قانون خاص", icon_name="exclamation-triangle-fill")
+    assert seal.width > 0 and seal.height > 0
+
+    dec = components.decree_card(
+        kicker="قرار مجلس الوزراء",
+        hero_prefix="قرار",
+        hero_number="590",
+        secondary_prefix="مع قرار نيابي",
+        secondary_number="76",
+        seal_text="بلا قانون خاص",
+    )
+    assert dec["card"].width > 0 and dec["hero"].width > 0 and dec["seal"].width > 0
+
     cnt = components.rtl_counter(4000, size=120)
     assert cnt._final_value == 4000
     bar_row = components.rtl_bar_row("العراق", 0.4642, value_text="46.42", is_percent=True)
