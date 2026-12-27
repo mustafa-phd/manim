@@ -14,8 +14,10 @@ import pytest
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+_repo_root_str = str(REPO_ROOT)
+if _repo_root_str in sys.path:
+    sys.path.remove(_repo_root_str)
+sys.path.insert(0, _repo_root_str)
 
 
 # ---------------------------------------------------------------------------
@@ -423,14 +425,119 @@ def test_instant_merge_workflow_hardening():
 
 
 # ---------------------------------------------------------------------------
-# 8. Actual Manim Smoke Render Verification
+# 8. Modified-Shot-Only Visual Verification & Manim Smoke Render Verification
 # ---------------------------------------------------------------------------
 
+def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
+    import build_video
+    import qc_local
+
+    # 1. AST shot discovery covers all 14 shots*.py modules
+    by_name, by_file = build_video.discover_shot_classes()
+    assert len(by_file) == 14
+    assert len(by_name) >= 100
+    assert by_name["S01Hook"][0] == "shots01_opening.py"
+    assert by_name["S02NoLaw"][0] == "shots01_opening.py"
+    assert by_name["S105Engagement25"][0] == "shots13_gtmi.py"
+
+    # 2. Single-shot diff hunk maps ONLY to the modified shot, never untouched shots
+    s02_file, s02_start, s02_end = by_name["S02NoLaw"]
+    s02_mid = (s02_start + s02_end) // 2
+    single_shot_diff = (
+        f"diff --git a/{s02_file} b/{s02_file}\n"
+        f"--- a/{s02_file}\n"
+        f"+++ b/{s02_file}\n"
+        f"@@ -{s02_mid},1 +{s02_mid},2 @@\n"
+        "+        self.wait(0.2)\n"
+    )
+    detected = build_video.parse_git_diff_modified_shots(single_shot_diff, by_file)
+    assert detected == [("shots01_opening.py", "S02NoLaw")]
+
+    # 3. Pure deletion hunk (count=0) still maps to the enclosing shot class
+    s105_file, s105_start, s105_end = by_name["S105Engagement25"]
+    s105_mid = (s105_start + s105_end) // 2
+    deletion_diff = (
+        f"diff --git a/{s105_file} b/{s105_file}\n"
+        f"--- a/{s105_file}\n"
+        f"+++ b/{s105_file}\n"
+        f"@@ -{s105_mid},2 +{s105_mid},0 @@\n"
+        "-        pass\n"
+    )
+    assert build_video.parse_git_diff_modified_shots(deletion_diff, by_file) == [
+        ("shots13_gtmi.py", "S105Engagement25")
+    ]
+
+    # 4. Non-shot file diffs return empty list (never trigger untouched shot renders)
+    non_shot_diff = (
+        "diff --git a/README.md b/README.md\n"
+        "--- a/README.md\n"
+        "+++ b/README.md\n"
+        "@@ -1,1 +1,2 @@\n"
+        "+# updated\n"
+    )
+    assert build_video.parse_git_diff_modified_shots(non_shot_diff, by_file) == []
+
+    # 5. Module-level edit in shots03_cloud.py affects only shots03_cloud.py classes
+    mod_level_diff = (
+        "diff --git a/shots03_cloud.py b/shots03_cloud.py\n"
+        "--- a/shots03_cloud.py\n"
+        "+++ b/shots03_cloud.py\n"
+        "@@ -1,1 +1,2 @@\n"
+        "+# module-level tweak\n"
+    )
+    mod_hits = build_video.parse_git_diff_modified_shots(mod_level_diff, by_file)
+    assert len(mod_hits) == len(by_file["shots03_cloud.py"])
+    assert all(f == "shots03_cloud.py" for f, _ in mod_hits)
+
+    # 6. resolve_smoke_targets respects --shots, --modified-only, and --all-smoke
+    assert build_video.resolve_smoke_targets(shots="S02NoLaw") == [
+        ("shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png")
+    ]
+    with pytest.raises(ValueError, match="Unknown shot class"):
+        build_video.resolve_smoke_targets(shots="S999NonExistent")
+
+    monkeypatch.setattr(build_video, "detect_modified_shots", lambda base_ref=None, repo_root=None: [])
+    assert build_video.resolve_smoke_targets(modified_only=True) == []
+    assert build_video.resolve_smoke_targets(modified_only=False) == build_video.DEFAULT_SMOKE_TARGETS
+
+    # 7. render_smoke_stills invokes Manim 0 times when no shots were modified
+    invoked = []
+    monkeypatch.setattr(build_video.subprocess, "run", lambda cmd, **kw: invoked.append(cmd))
+    assert build_video.render_smoke_stills(out_dir=tmp_path, modified_only=True) == []
+    assert invoked == []
+
+    # 8. qc_local CLI env wiring defaults to modified-only and supports --shots / --all-smoke
+    env_default = qc_local.build_qc_env(base_env={})
+    assert env_default["MANIM_SMOKE_MODIFIED_ONLY"] == "1"
+    assert "MANIM_SMOKE_SHOTS" not in env_default
+
+    env_shots = qc_local.build_qc_env(shots=["S02NoLaw,S105Engagement25"], base_env={})
+    assert env_shots["MANIM_SMOKE_SHOTS"] == "S02NoLaw,S105Engagement25"
+    assert env_shots["MANIM_SMOKE_MODIFIED_ONLY"] == "0"
+
+    env_all = qc_local.build_qc_env(all_smoke=True, base_env={})
+    assert env_all["MANIM_SMOKE_MODIFIED_ONLY"] == "0"
+    assert "MANIM_SMOKE_SHOTS" not in env_all
+
+
 def test_manim_smoke_render_frames():
+    import os
     import build_video
 
-    paths = build_video.render_smoke_stills(out_dir=Path("/tmp"))
-    assert len(paths) >= 3
+    explicit_shots = build_video.parse_shot_list(os.environ.get("MANIM_SMOKE_SHOTS", ""))
+    modified_only = os.environ.get("MANIM_SMOKE_MODIFIED_ONLY", "1").strip().lower() not in ("0", "false", "no")
+    base_ref = os.environ.get("MANIM_SMOKE_BASE_REF") or None
+
+    paths = build_video.render_smoke_stills(
+        out_dir=Path("/tmp"),
+        shots=explicit_shots or None,
+        modified_only=modified_only if not explicit_shots else False,
+        base_ref=base_ref,
+    )
+    if not paths and modified_only and not explicit_shots:
+        pytest.skip("No modified shots detected; skipping untouched smoke renders.")
+
+    assert len(paths) >= 1
     for p in paths:
         assert p.exists()
         with Image.open(p) as im:

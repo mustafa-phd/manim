@@ -4,12 +4,16 @@ institutional Arabic Manim pipeline.
 
 Targets:
   python3 build_video.py --captions              # Arabic SRT + WebVTT (Netflix Arabic rules)
-  python3 build_video.py --smoke                 # Fast 720p smoke stills for QC
+  python3 build_video.py --smoke                 # Fast 720p smoke stills for modified shots only
+  python3 build_video.py --smoke --shots S02NoLaw  # Smoke still for specific shot(s) only
+  python3 build_video.py --smoke --all-smoke     # All default representative smoke stills
+  python3 build_video.py --preview --modified-only # 720p30 preview for modified shots only
   python3 build_video.py --preview               # 720p30 14-chapter assembly
   python3 build_video.py --master                # 4K60 14-chapter master assembly
   python3 build_video.py --chapter 1 --preview   # Single chapter render
 """
 import argparse
+import ast
 import re
 import subprocess
 import sys
@@ -19,6 +23,12 @@ REPO_ROOT = Path(__file__).resolve().parent
 SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
 DELIVER_DIR = REPO_ROOT / "deliver"
 MEDIA_DIR = REPO_ROOT / "media"
+
+DEFAULT_SMOKE_TARGETS = [
+    ("shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
+    ("shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
+    ("shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
+]
 
 CHAPTERS = [
     (1, "anim01_opening.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
@@ -118,15 +128,221 @@ def concat_chapters_crossfade(video_paths, out_path, xfade_dur=0.45):
     return out_path
 
 
-def render_smoke_stills(out_dir=Path("/tmp")):
-    """Render fast 720p smoke-test stills from representative shots."""
+def discover_shot_classes(repo_root=REPO_ROOT):
+    """Parse all shots*.py files via AST and index Scene subclasses by name and file.
+
+    Returns:
+        (by_name, by_file) where:
+          by_name: dict[str, tuple[str, int, int]] -> {cls_name: (fname, start_line, end_line)}
+          by_file: dict[str, list[tuple[str, int, int]]] -> {fname: [(cls_name, start_line, end_line), ...]}
+    """
+    root = Path(repo_root)
+    by_name = {}
+    by_file = {}
+    for p in sorted(root.glob("shots*.py")):
+        tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+        classes = []
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            bases = [ast.unparse(b) for b in node.bases]
+            if bases and not any("Scene" in b for b in bases):
+                continue
+            start_line = min([node.lineno] + [d.lineno for d in node.decorator_list])
+            end_line = node.end_lineno or node.lineno
+            classes.append((node.name, start_line, end_line))
+            by_name[node.name] = (p.name, start_line, end_line)
+        by_file[p.name] = classes
+    return by_name, by_file
+
+
+def parse_shot_list(shots):
+    """Normalize a string or iterable of shot names (comma/whitespace-separated) into a unique list."""
+    if not shots:
+        return []
+    items = [shots] if isinstance(shots, str) else list(shots)
+    out = []
+    seen = set()
+    for item in items:
+        for tok in re.split(r"[\s,]+", str(item).strip()):
+            if tok and tok not in seen:
+                seen.add(tok)
+                out.append(tok)
+    return out
+
+
+_DIFF_HEADER_RE = re.compile(r"^\+\+\+\s+b/(.+)$")
+_HUNK_HEADER_RE = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,(\d+))?\s+@@")
+
+
+def parse_git_diff_modified_shots(diff_text, by_file):
+    """Map unified-0 git diff hunks to the exact modified (filename, shot_class) pairs."""
+    matched_set = set()
+    module_wide_files = set()
+    cur_file = None
+
+    for line in diff_text.splitlines():
+        if line.startswith("+++ "):
+            m = _DIFF_HEADER_RE.match(line)
+            fname = m.group(1).strip() if m else None
+            cur_file = fname if fname in by_file else None
+            continue
+        if cur_file is None:
+            continue
+        hm = _HUNK_HEADER_RE.match(line)
+        if not hm:
+            continue
+        new_start = int(hm.group(1))
+        new_count = int(hm.group(2)) if hm.group(2) is not None else 1
+        changed_lines = [max(1, new_start)] if new_count == 0 else range(new_start, new_start + new_count)
+        classes = by_file[cur_file]
+        for lineno in changed_lines:
+            hit_class = False
+            for cls_name, start_line, end_line in classes:
+                if start_line <= lineno <= end_line:
+                    matched_set.add((cur_file, cls_name))
+                    hit_class = True
+            if not hit_class:
+                module_wide_files.add(cur_file)
+
+    for fname in module_wide_files:
+        for cls_name, _, _ in by_file.get(fname, []):
+            matched_set.add((fname, cls_name))
+
+    ordered = []
+    for fname, classes in by_file.items():
+        for cls_name, _, _ in classes:
+            if (fname, cls_name) in matched_set:
+                ordered.append((fname, cls_name))
+    return ordered
+
+
+def _git_run(args, repo_root=REPO_ROOT):
+    res = subprocess.run(
+        ["git", *args],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+    )
+    return res.returncode, res.stdout
+
+
+def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
+    """Detect shots*.py Scene subclasses modified in git diff (working tree or branch).
+
+    When base_ref is omitted:
+      1. Inspects working-tree/staged changes against HEAD + untracked shots*.py files.
+      2. If working tree has no shots*.py edits, inspects commits on HEAD since merge-base
+         with origin/main (or main).
+    """
+    _, by_file = discover_shot_classes(repo_root=repo_root)
+    matched = []
+    seen = set()
+
+    def _add(pairs):
+        for pair in pairs:
+            if pair not in seen:
+                seen.add(pair)
+                matched.append(pair)
+
+    # Untracked shots*.py files count as modified
+    rc_untracked, out_untracked = _git_run(
+        ["ls-files", "--others", "--exclude-standard", "--", "shots*.py"],
+        repo_root=repo_root,
+    )
+    if rc_untracked == 0:
+        for rel in out_untracked.splitlines():
+            fname = rel.strip()
+            if fname in by_file:
+                _add([(fname, cls_name) for cls_name, _, _ in by_file[fname]])
+
+    if base_ref:
+        rc, diff_out = _git_run(
+            ["diff", "--unified=0", base_ref, "--", "shots*.py"],
+            repo_root=repo_root,
+        )
+        if rc == 0 and diff_out:
+            _add(parse_git_diff_modified_shots(diff_out, by_file))
+        return matched
+
+    # 1. Working tree & staged changes vs HEAD
+    rc, diff_wt = _git_run(["diff", "--unified=0", "HEAD", "--", "shots*.py"], repo_root=repo_root)
+    if rc == 0 and diff_wt:
+        _add(parse_git_diff_modified_shots(diff_wt, by_file))
+    if matched:
+        return matched
+
+    # 2. Clean working tree -> compare committed branch changes against base branch merge-base
+    rc_head, head_sha = _git_run(["rev-parse", "HEAD"], repo_root=repo_root)
+    head_sha = head_sha.strip()
+    if rc_head != 0 or not head_sha:
+        return matched
+
+    for candidate in ("origin/main", "main"):
+        rc_mb, mb_out = _git_run(["merge-base", "HEAD", candidate], repo_root=repo_root)
+        mb_sha = mb_out.strip()
+        if rc_mb == 0 and mb_sha:
+            if mb_sha != head_sha:
+                rc_br, diff_br = _git_run(
+                    ["diff", "--unified=0", f"{mb_sha}..HEAD", "--", "shots*.py"],
+                    repo_root=repo_root,
+                )
+                if rc_br == 0 and diff_br:
+                    _add(parse_git_diff_modified_shots(diff_br, by_file))
+            break
+    return matched
+
+
+def resolve_smoke_targets(shots=None, modified_only=True, base_ref=None, repo_root=REPO_ROOT):
+    """Resolve smoke-render targets respecting explicit --shots or --modified-only git-diff filtering."""
+    shot_names = parse_shot_list(shots)
+    if shot_names:
+        by_name, _ = discover_shot_classes(repo_root=repo_root)
+        unknown = [s for s in shot_names if s not in by_name]
+        if unknown:
+            raise ValueError(f"Unknown shot class(es): {', '.join(unknown)}")
+        return [(by_name[s][0], s, f"smoke_{s}.png") for s in shot_names]
+
+    if modified_only:
+        mod_shots = detect_modified_shots(base_ref=base_ref, repo_root=repo_root)
+        return [(fname, cls_name, f"smoke_{cls_name}.png") for fname, cls_name in mod_shots]
+
+    return list(DEFAULT_SMOKE_TARGETS)
+
+
+def render_shot(shot_name, mode="preview"):
+    """Render a single shot Scene via Manim without rendering untouched shots."""
+    by_name, _ = discover_shot_classes()
+    if shot_name not in by_name:
+        raise ValueError(f"Unknown shot class: {shot_name}")
+    fname, _, _ = by_name[shot_name]
+    cmd = [
+        sys.executable, "-m", "manim", "render",
+        *_manim_quality_args(mode),
+        str(REPO_ROOT / fname), shot_name,
+    ]
+    print(f"[build_video] running: {' '.join(cmd)}")
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+    matches = sorted(MEDIA_DIR.rglob(f"{shot_name}.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not matches:
+        raise FileNotFoundError(f"Rendered video not found for {shot_name}")
+    return matches[0]
+
+
+def render_smoke_stills(out_dir=Path("/tmp"), shots=None, modified_only=True, base_ref=None):
+    """Render fast 720p smoke-test stills.
+
+    By default (modified_only=True), renders ONLY shots modified in git diff and skips
+    untouched shots. Pass explicit `shots` to render only specific shot class(es), or
+    `modified_only=False` to render all DEFAULT_SMOKE_TARGETS.
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    targets = [
-        ("shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
-        ("shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
-        ("shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
-    ]
+    targets = resolve_smoke_targets(shots=shots, modified_only=modified_only, base_ref=base_ref)
+    if not targets:
+        print("[build_video] No modified shots detected; skipping untouched smoke renders.")
+        return []
+
     produced = []
     for fname, cls_name, out_name in targets:
         cmd = [
@@ -162,7 +378,11 @@ def main():
     parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
     parser.add_argument("--out", help="Output path for --finalize or --short.")
     parser.add_argument("--short", action="store_true", help="Render 1080x1920 vertical Short/Reel from --video.")
-    parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp.")
+    parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp (modified shots only by default).")
+    parser.add_argument("--shots", action="append", help="Render ONLY specified shot class(es) (comma-separated or repeated).")
+    parser.add_argument("--modified-only", action="store_true", help="Render ONLY shots modified in git diff (default for --smoke; also filters --preview).")
+    parser.add_argument("--all-smoke", action="store_true", help="Render all default smoke stills even if unmodified.")
+    parser.add_argument("--base-ref", help="Optional git ref (e.g. HEAD, origin/main, HEAD~1) for modified-shot detection.")
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
     parser.add_argument("--master", action="store_true", help="Render 4K60 master video.")
     parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
@@ -196,12 +416,28 @@ def main():
         print(f"[build_video] sfx timeline: {len(payload['sounds'])} cues -> {out_tl}")
 
     if args.smoke:
-        paths = render_smoke_stills()
-        print(f"[build_video] smoke stills: {', '.join(str(p) for p in paths)}")
+        paths = render_smoke_stills(
+            shots=args.shots,
+            modified_only=not args.all_smoke,
+            base_ref=args.base_ref,
+        )
+        if paths:
+            print(f"[build_video] smoke stills: {', '.join(str(p) for p in paths)}")
 
     if args.preview or args.master:
         mode = "master" if args.master else "preview"
-        if args.chapter:
+        explicit_shots = parse_shot_list(args.shots)
+        if explicit_shots:
+            vids = [render_shot(s, mode=mode) for s in explicit_shots]
+            print(f"[build_video] rendered shots ({mode}): {', '.join(str(v) for v in vids)}")
+        elif args.modified_only:
+            mod_shots = detect_modified_shots(base_ref=args.base_ref)
+            if not mod_shots:
+                print(f"[build_video] No modified shots detected; skipping untouched {mode} renders.")
+            else:
+                vids = [render_shot(cls_name, mode=mode) for _, cls_name in mod_shots]
+                print(f"[build_video] rendered modified shots ({mode}): {', '.join(str(v) for v in vids)}")
+        elif args.chapter:
             vp = render_chapter(args.chapter, mode=mode)
             print(f"[build_video] rendered chapter {args.chapter} ({mode}): {vp}")
         else:
