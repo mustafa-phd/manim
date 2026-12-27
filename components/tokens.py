@@ -10,6 +10,7 @@ This module is strictly headless-safe: importing it NEVER imports `manim` or `nu
 """
 from __future__ import annotations
 
+import math
 from types import SimpleNamespace
 
 _DEFAULT_FRAME_WIDTH = 16.0 * 8.0 / 9.0  # Manim 16:9 default (14.2222...)
@@ -186,6 +187,50 @@ C = SimpleNamespace(
     SLATE_LIGHT="#8FA3C8",
     DATA=["#E69F00", "#56B4E9", "#00B383", "#F0E442", "#4AA3FF", "#F27B29", "#DB89B8"],
 )
+
+UI_COLOR_FALLBACKS: tuple[str, ...] = (
+    C.GOLD, C.BORDER, C.TRACK, C.SLATE_LIGHT, C.CREAM, C.INK,
+)
+TEXT_COLOR_FALLBACKS: tuple[str, ...] = (C.TEXT, C.CREAM, C.SHADOW)
+
+
+def ui_color(
+    color: str,
+    bg: str = C.BG,
+    *,
+    fallbacks: tuple[str, ...] = UI_COLOR_FALLBACKS,
+) -> str:
+    """Ensure a non-text UI/badge/track colour meets WCAG 2.2 AA SC 1.4.11 (>= 3.0:1) on bg."""
+    return ensure_contrast(color, bg, large=True, fallbacks=fallbacks)
+
+
+def text_color(
+    color: str,
+    bg: str = C.BG,
+    large: bool = False,
+    *,
+    fallbacks: tuple[str, ...] = TEXT_COLOR_FALLBACKS,
+) -> str:
+    """Ensure a text colour meets WCAG 2.2 AA SC 1.4.3 (>= 4.5:1 normal, >= 3.0:1 large) on bg."""
+    return ensure_contrast(color, bg, large=large, fallbacks=fallbacks)
+
+
+def safe_ui_opacity(fg_hex: str, bg_hex: str, opacity: float) -> float:
+    """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 composited SC 1.4.11 contrast."""
+    op = max(0.0, min(1.0, float(opacity)))
+    if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, op), bg_hex) >= WCAG_AA_LARGE:
+        return op
+    for step in range(int(math.ceil(op * 20)), 21):
+        cand = step / 20.0
+        if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, cand), bg_hex) >= WCAG_AA_LARGE:
+            return cand
+    return 1.0
+
+
+def _manim():
+    """Lazily import Manim only when building scene mobjects (keeps callers headless-safe)."""
+    import manim
+    return manim
 
 # Core 12 institutional WCAG 2.2 AA foreground/background pairs across dark BG,
 # card/badge SURFACE, and brand INDIGO (4.5:1 normal text).

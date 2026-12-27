@@ -4,7 +4,6 @@ All visual badges and plaques automatically enforce WCAG 2.2 AA contrast via
 theme.ensure_contrast / theme.best_text_color and measure their backing box
 from the rendered Arabic label so text never clips or touches borders.
 """
-import math
 import re
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -13,10 +12,13 @@ from manim import (BOLD, DOWN, RIGHT, UP, Circle, Group, Line,
                    MarkupText, RoundedRectangle, VGroup)
 
 from components.arabic import AR_FONT, ar
-from components.icons import ICONS_ROOT, load_sanitized_svg_mobject, resolve_icon_path
-from components.tokens import (C, HEADLINE_MAX_WIDTH, WCAG_AA_LARGE,
-                               alpha_composite_hex, best_text_color,
-                               contrast_ratio, ensure_contrast)
+from components.icons import (ICONS_ROOT, flatten_icon_layers as _flatten,
+                              load_icon, resolve_icon_path)
+from components.tokens import (C, HEADLINE_MAX_WIDTH, alpha_composite_hex,
+                               best_text_color, ensure_contrast,
+                               safe_ui_opacity as _safe_ui_opacity,
+                               text_color as _text_color,
+                               ui_color as _ui_color)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS = REPO_ROOT / "assets" / "icons" / "bootstrap"
@@ -26,31 +28,6 @@ BRANDS = REPO_ROOT / "assets" / "icons" / "fa_pro" / "brands"
 CREAM = C.CREAM
 GOLD, TEAL, CORAL = C.GOLD, C.TEAL, C.CORAL
 VIOLET, GREEN, SKY, CLAY = C.VIOLET, C.GREEN, C.ACCENT, C.CLAY
-
-_UI_FALLBACKS = (C.GOLD, C.BORDER, C.CREAM, C.BG)
-_TEXT_FALLBACKS = (C.TEXT, C.CREAM, C.SHADOW)
-
-
-def _ui_color(color, bg=C.BG):
-    """Ensure a non-text UI/badge color meets WCAG 2.2 AA SC 1.4.11 (>= 3.0:1) on bg."""
-    return ensure_contrast(color, bg, large=True, fallbacks=_UI_FALLBACKS)
-
-
-def _text_color(color, bg=C.BG, large=False):
-    """Ensure a text color meets WCAG 2.2 AA SC 1.4.3 (>= 4.5:1 normal, >= 3.0:1 large)."""
-    return ensure_contrast(color, bg, large=large, fallbacks=_TEXT_FALLBACKS)
-
-
-def _safe_ui_opacity(fg_hex, bg_hex, opacity):
-    """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 composited SC 1.4.11 contrast."""
-    op = max(0.0, min(1.0, float(opacity)))
-    if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, op), bg_hex) >= WCAG_AA_LARGE:
-        return op
-    for step in range(int(math.ceil(op * 20)), 21):
-        cand = step / 20.0
-        if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, cand), bg_hex) >= WCAG_AA_LARGE:
-            return cand
-    return 1.0
 
 
 SECONDARY = {
@@ -108,30 +85,6 @@ FA_MAP = {
 }
 
 
-def _mob_hex(color_obj):
-    if hasattr(color_obj, "to_hex"):
-        return str(color_obj.to_hex()).upper()
-    return str(color_obj).upper()
-
-
-def _flatten(mob):
-    if not mob.submobjects:
-        return [mob]
-    return [leaf for sub in mob.submobjects for leaf in _flatten(sub)]
-
-
-def _svg(path, color, height, secondary=None, sec_opacity=0.55):
-    mob = load_sanitized_svg_mobject(path, icons_root=ICONS_ROOT)
-    layers = _flatten(mob)
-    for i, layer in enumerate(layers):
-        if secondary is not None and i == 0 and len(layers) >= 2:
-            layer.set_fill(secondary, opacity=sec_opacity).set_stroke(width=0)
-        else:
-            layer.set_fill(color, opacity=1).set_stroke(width=0)
-    mob.scale_to_fit_height(height)
-    return mob
-
-
 def _resolve_badge_icon_path(name, *, prefer_fa=True):
     """Resolve a badge/card icon via canonical components.icons with strict containment."""
     if prefer_fa:
@@ -157,12 +110,17 @@ def icon(name, color, height=0.8, bg=None):
     """Clean single icon from bundled `assets/icons/` (duotone FA Pro, Brands, or single Bootstrap SVG)."""
     safe_color = _ui_color(color, bg) if bg is not None else color
     secondary = SECONDARY.get(safe_color, GOLD)
-    sec_op = 0.55
-    if bg is not None:
-        secondary = _ui_color(secondary, bg)
-        sec_op = _safe_ui_opacity(secondary, bg, sec_op)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
-    return _svg(svg_path, safe_color, height, secondary if is_fa else None, sec_opacity=sec_op)
+    return load_icon(
+        svg_path,
+        color=safe_color,
+        secondary_color=secondary if is_fa else None,
+        height=height,
+        icons_root=ICONS_ROOT,
+        secondary_opacity=0.55,
+        bg=bg,
+        enforce_wcag=bg is not None,
+    )
 
 
 _ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
@@ -173,7 +131,18 @@ def deep_icon(name, color, height=0.9, bg=None):
     safe_color = _ui_color(color, bg) if bg is not None else color
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
     if is_fa:
-        mob = load_sanitized_svg_mobject(svg_path, icons_root=ICONS_ROOT)
+        sec = _DEEP_SECOND.get(safe_color, C.AMBER_DARK)
+        mob = load_icon(
+            svg_path,
+            color=safe_color,
+            secondary_color=sec,
+            height=height,
+            icons_root=ICONS_ROOT,
+            secondary_opacity=0.95,
+            bg=bg,
+            enforce_wcag=bg is not None,
+            secondary_fallbacks=_ICON_SECONDARY_FALLBACKS,
+        )
         layers = _flatten(mob)
         if len(layers) >= 2:
             halo = layers[0]
@@ -185,36 +154,25 @@ def deep_icon(name, color, height=0.9, bg=None):
                 0,
             ]
             if p_w > 0 and p_h > 0 and (p_w < halo.width < p_w * 1.35 and p_h < halo.height < p_h * 1.35):
-                halo.scale([p_w * 1.02 / halo.width, p_h * 1.02 / halo.height, 1])
+                halo.stretch_to_fit_width(p_w * 1.02)
+                halo.stretch_to_fit_height(p_h * 1.02)
                 halo.move_to(p_c)
-        sec = _DEEP_SECOND.get(safe_color, C.AMBER_DARK)
-        if bg is not None:
-            comp = alpha_composite_hex(sec, bg, 0.95)
-            if contrast_ratio(comp, bg) < WCAG_AA_LARGE:
-                sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=_ICON_SECONDARY_FALLBACKS)
-        for i, layer in enumerate(layers):
-            if i == 0 and len(layers) >= 2:
-                layer.set_fill(sec, opacity=0.95).set_stroke(width=0)
-            else:
-                layer.set_fill(safe_color, opacity=1).set_stroke(width=0)
-        mob.scale_to_fit_height(height)
+                mob.scale_to_fit_height(height)
         return mob
-    return _svg(svg_path, safe_color, height)
+    return load_icon(
+        svg_path,
+        color=safe_color,
+        height=height,
+        icons_root=ICONS_ROOT,
+        bg=bg,
+        enforce_wcag=bg is not None,
+    )
 
 
 def safe_deep_icon(name, color, bg, height=0.8):
     """Build a bundled duotone icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
-    safe_primary = ensure_contrast(color, bg, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM, C.INK))
-    mob = deep_icon(name, safe_primary, height=height, bg=bg)
-    safe_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=_ICON_SECONDARY_FALLBACKS)
-    for layer in _flatten(mob):
-        op = float(layer.get_fill_opacity() or 0.0)
-        if op <= 0.0:
-            continue
-        col_hex = _mob_hex(layer.get_fill_color())
-        if contrast_ratio(alpha_composite_hex(col_hex, bg, op), bg) < WCAG_AA_LARGE:
-            layer.set_fill(safe_sec, opacity=1.0).set_stroke(width=0)
-    return mob
+    safe_primary = _ui_color(color, bg)
+    return deep_icon(name, safe_primary, height=height, bg=bg)
 
 
 _PCT_TOKEN_RE = re.compile(r"(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])")

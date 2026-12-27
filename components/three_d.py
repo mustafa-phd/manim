@@ -19,19 +19,14 @@ from manim import (DOWN, LEFT, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
 
 from components.badges import big, bignum, pct_num, safe_deep_icon
 from components.layout import MIN_FONT_SIZE, SAFE_X, SAFE_Y
-from components.tokens import C, WCAG_AA_LARGE, contrast_ratio, ensure_contrast
+from components.tokens import (C, WCAG_AA_LARGE, contrast_ratio,
+                               ensure_contrast, ui_color as _ui_color)
 
 _DEFAULT_3D_PALETTE = (C.GOLD, C.ACCENT, C.TEAL, C.CORAL, C.VIOLET)
-_UI_TRACK_FALLBACKS = (C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM, C.INK)
 _DUAL_UI_FALLBACKS = (
     C.GOLD, C.GOLD_DEEP, C.TRACK, C.BRONZE, C.BORDER,
     C.SLATE_LIGHT, C.ACCENT, C.INDIGO, C.INK, C.CREAM,
 )
-
-
-def _ui_color(color, bg=C.BG):
-    """Ensure a non-text 3D track/rail/UI color meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on bg."""
-    return ensure_contrast(color, bg, large=True, fallbacks=_UI_TRACK_FALLBACKS)
 
 
 def _ui_color_dual(color, bg1, bg2=C.BG):
@@ -40,11 +35,6 @@ def _ui_color_dual(color, bg1, bg2=C.BG):
         if contrast_ratio(cand, bg1) >= WCAG_AA_LARGE and contrast_ratio(cand, bg2) >= WCAG_AA_LARGE:
             return cand
     return _ui_color(color, bg1)
-
-
-def _safe_deep_icon(name, color, bg, height):
-    """Delegate to canonical WCAG-verified duotone icon builder in components.badges."""
-    return safe_deep_icon(name, color, bg, height=height)
 
 
 def _boxes_overlap(a, b, pad=0.06):
@@ -441,7 +431,7 @@ def orbital_network_3d(
     labels_grp = VGroup()
 
     if center_icon:
-        c_ic = _safe_deep_icon(center_icon, orbit_color, hub_color, height=center_radius * 1.15)
+        c_ic = safe_deep_icon(center_icon, orbit_color, hub_color, height=center_radius * 1.15)
         c_ic.move_to([0.0, 0.0, center_radius + 0.08])
         icons_grp.add(c_ic)
 
@@ -476,7 +466,7 @@ def orbital_network_3d(
         connectors_grp.add(conn)
 
         if node_icons and i < len(node_icons) and node_icons[i]:
-            n_ic = _safe_deep_icon(node_icons[i], C.CREAM, n_col, height=node_radius * 1.15)
+            n_ic = safe_deep_icon(node_icons[i], C.CREAM, n_col, height=node_radius * 1.15)
             n_ic.move_to(pos + np.array([0.0, 0.0, node_radius + 0.06]))
             icons_grp.add(n_ic)
 
@@ -632,7 +622,7 @@ def institutional_plaque_3d(
     content_parts = []
     max_inner = width - 0.90
     if icon_name:
-        content_parts.append(_safe_deep_icon(icon_name, trim_color, slab_color, height=0.62))
+        content_parts.append(safe_deep_icon(icon_name, trim_color, slab_color, height=0.62))
 
     if value_text is not None:
         vs = str(value_text)
@@ -742,7 +732,7 @@ def building_tower_3d(
 
     emblem_mob = None
     if icon_name:
-        emblem_mob = _safe_deep_icon(icon_name, trim_color, C.BG, height=0.78)
+        emblem_mob = safe_deep_icon(icon_name, trim_color, C.BG, height=0.78)
         emblem_mob.move_to([0.0, cur_y + 0.56, depth * 0.38])
         parts.append(emblem_mob)
 

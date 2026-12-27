@@ -44,7 +44,7 @@ from components.plates import (
     shadow_layer as _shadow_layer,  # noqa: F401
     vignette_image as _vignette,
 )
-from components.tokens import C, ensure_contrast, hex_to_rgb
+from components.tokens import C, _manim, ensure_contrast, hex_to_rgb
 
 REAL = Path(__file__).resolve().parent.parent / "assets" / "real"
 PEOPLE_DIR = Path(__file__).resolve().parent.parent / "assets" / "people"
@@ -311,12 +311,6 @@ def _get_graded_dir() -> Path:
         if facade_graded != _DEFAULT_GRADED:
             return facade_graded
     return GRADED
-
-
-def _manim():
-    """Lazily import Manim only when building scene mobjects (keeps realmedia headless-safe)."""
-    import manim
-    return manim
 
 
 def _graded_path(filename):

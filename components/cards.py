@@ -12,24 +12,8 @@ from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum,
                                institutional_seal, pct_num, safe_deep_icon)
 from components.plates import atomic_save_image as atomic_save_image
 from components.tokens import (C, MIN_FONT_SIZE, WCAG_AA_LARGE,
-                               alpha_composite_hex, contrast_ratio)
-
-
-def _safe_ui_opacity(fg_hex, bg_hex, opacity):
-    """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 composited SC 1.4.11 contrast."""
-    op = max(0.0, min(1.0, float(opacity)))
-    if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, op), bg_hex) >= WCAG_AA_LARGE:
-        return op
-    for step in range(int(math.ceil(op * 20)), 21):
-        cand = step / 20.0
-        if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, cand), bg_hex) >= WCAG_AA_LARGE:
-            return cand
-    return 1.0
-
-
-def _safe_deep_icon(name, color, bg, height):
-    """Delegate to canonical WCAG-verified duotone icon builder in components.badges."""
-    return safe_deep_icon(name, color, bg, height=height)
+                               alpha_composite_hex, contrast_ratio,
+                               safe_ui_opacity as _safe_ui_opacity)
 
 
 def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
@@ -83,7 +67,7 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     safe_sub_pt = max(MIN_FONT_SIZE, int(sub_size))
     parts = []
     if icon_name:
-        parts.append(_safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.72))
+        parts.append(safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.72))
     t_mob = big(title, size=safe_title_pt, color=fg_title)
     max_inner = width - 0.65
     if t_mob.width > max_inner and t_mob.width > 0:
@@ -207,7 +191,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     # 1. Top RTL meta bar: primary issuer right (with optional duotone icon), secondary reference left
     kicker_txt = big(kicker, size=MIN_FONT_SIZE, color=safe_accent_txt)
     if kicker_icon:
-        k_ic = _safe_deep_icon(kicker_icon, safe_accent, eff_bg, height=0.38)
+        k_ic = safe_deep_icon(kicker_icon, safe_accent, eff_bg, height=0.38)
         kicker_mob = VGroup(kicker_txt, k_ic).arrange(RIGHT, buff=0.20)
     else:
         kicker_mob = kicker_txt

@@ -3,7 +3,7 @@
 Unifies the duplicated PIL helpers previously copy-pasted across shots02,
 shots05, and shots11 into a single parameterized module with deterministic
 disk caching, headless importability (no top-level Manim import), strict
-path containment, and dynamic aspect-aware scaling (16:9 landscape & 9:16 vertical).
+path containment, and dynamic aspect-aware scaling for 16:9 landscape frames.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from components.tokens import C
+from components.tokens import C, _manim
 
 try:
     import numpy as np
@@ -79,12 +79,6 @@ def _ensure_asset_via_resolver(rel: str, fetch_remote: bool = True):
 
 _DEFAULT_FRAME_W = 16.0 * 8.0 / 9.0
 _DEFAULT_FRAME_H = 8.0
-
-
-def _manim():
-    """Lazily import Manim only when building scene mobjects (keeps module headless-safe)."""
-    import manim
-    return manim
 
 
 def get_frame_dimensions(width=None, height=None):
@@ -544,8 +538,8 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
 
     Checks the disk cache before invoking `img` when a lazy callable builder is provided,
     and writes via `atomic_save_image()` (temp file + os.replace) to prevent corruption.
-    Dynamically adapts to `config.frame_width` and `config.frame_height` (supporting both
-    16:9 landscape and 9:16 vertical Shorts) whenever `width`/`height` are omitted.
+    Dynamically adapts to `config.frame_width` and `config.frame_height` whenever
+    `width`/`height` are omitted.
     """
     cache_path = Path(cache_path)
     if not _is_valid_cached_file(cache_path) and img is not None:
