@@ -223,20 +223,30 @@ def _nest_kaf_hamza(mob, size):
     return mob
 
 
-def ar(text, size=MIN_FONT_SIZE, color=C.TEXT, allow_latin=False, keep_diacritics=False, **kw):
-    """Arabic label, bold Noto Kufi Arabic, via MarkupText (enforces >= 38pt mobile floor)."""
+def _resolve_alignment_edge(alignment):
+    """Map 'RIGHT' | 'CENTER' | 'LEFT' (or Manim direction vectors) to a Manim edge vector."""
+    from manim import LEFT, ORIGIN, RIGHT
+
+    if alignment is None:
+        return RIGHT
+    if isinstance(alignment, str):
+        key = alignment.strip().upper()
+        if key == "RIGHT":
+            return RIGHT
+        if key in ("CENTER", "CENTRE", "MID", "MIDDLE"):
+            return ORIGIN
+        if key == "LEFT":
+            return LEFT
+        raise ValueError(f"Unsupported Arabic alignment {alignment!r}; expected 'RIGHT', 'CENTER', or 'LEFT'")
+    return alignment
+
+
+def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, kw):
+    """Render a single Arabic line via MarkupText with Noto Kufi mark nesting."""
     from manim import BOLD, MarkupText
 
-    effective_size = max(float(size), float(MIN_FONT_SIZE))
-    text = unicodedata.normalize("NFC", text)
-    text = text.replace("...", "…").replace("?", "؟").replace("%", "٪")
     if not allow_latin and _LATIN.search(text):
         raise ValueError(f"Latin letters/digits in Arabic text {text!r}: use a separate mobject")
-    requested_font = kw.pop("font", None)
-    if requested_font is not None and requested_font != AR_FONT:
-        raise ValueError(
-            f"Only {AR_FONT!r} is permitted across the pipeline; got font={requested_font!r}"
-        )
     shown = text if keep_diacritics else _DIACRITICS.sub("", text)
     mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=effective_size, color=color, **kw)
     if len(mob) == 0 or mob.width == 0:
@@ -254,8 +264,446 @@ def ar(text, size=MIN_FONT_SIZE, color=C.TEXT, allow_latin=False, keep_diacritic
     return mob
 
 
+def ar(
+    text,
+    size=MIN_FONT_SIZE,
+    color=C.TEXT,
+    allow_latin=False,
+    keep_diacritics=False,
+    alignment="RIGHT",
+    line_buff=0.18,
+    **kw,
+):
+    """Arabic label, bold Noto Kufi Arabic, via MarkupText (enforces >= 38pt mobile floor).
+
+    Multi-line Arabic text (containing '\\n') is split per line and stacked with
+    `aligned_edge=RIGHT` by default so Arabic lines always start from the RIGHT
+    (never Pango's LTR left-aligned default). Pass `alignment="CENTER"` explicitly
+    only when centered multi-line hero titles are desired.
+    """
+    effective_size = max(float(size), float(MIN_FONT_SIZE))
+    text = unicodedata.normalize("NFC", str(text))
+    text = text.replace("...", "…").replace("?", "؟").replace("%", "٪")
+    requested_font = kw.pop("font", None)
+    if requested_font is not None and requested_font != AR_FONT:
+        raise ValueError(
+            f"Only {AR_FONT!r} is permitted across the pipeline; got font={requested_font!r}"
+        )
+    # Strip any alignment/aligned_edge kwarg so MarkupText never fails with unexpected kwargs
+    aligned_edge = kw.pop("aligned_edge", None)
+    raw_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if len(raw_lines) <= 1:
+        single = raw_lines[0] if raw_lines else text
+        return _ar_single_line(single, effective_size, color, allow_latin, keep_diacritics, kw)
+
+    from manim import DOWN, VGroup
+
+    edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
+    line_mobs = [
+        _ar_single_line(ln, effective_size, color, allow_latin, keep_diacritics, kw)
+        for ln in raw_lines
+    ]
+    grp = VGroup(*line_mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
+    grp._is_ar_multiline = True
+    grp._ar_alignment = alignment if isinstance(alignment, str) else "CUSTOM"
+    grp.source_text = "\n".join(raw_lines)
+    grp._base_font_size = effective_size
+    grp._effective_font_size = effective_size
+    grp._orig_height = float(grp.height)
+    grp._orig_width = float(grp.width)
+    return grp
+
+
+def ar_text(
+    text,
+    size=MIN_FONT_SIZE,
+    color=C.TEXT,
+    *,
+    alignment="RIGHT",
+    max_width=None,
+    max_lines=4,
+    line_buff=0.18,
+    allow_latin=False,
+    keep_diacritics=False,
+    **kw,
+):
+    """Right-aligned-by-default Arabic text helper with optional width-aware wrapping."""
+    if max_width is not None and "\n" not in str(text):
+        return ar_paragraph(
+            str(text),
+            max_width=max_width,
+            size=size,
+            color=color,
+            line_buff=line_buff,
+            alignment=alignment,
+            max_lines=max_lines,
+            allow_latin=allow_latin,
+            keep_diacritics=keep_diacritics,
+            **kw,
+        )
+    mob = ar(
+        text,
+        size=size,
+        color=color,
+        allow_latin=allow_latin,
+        keep_diacritics=keep_diacritics,
+        alignment=alignment,
+        line_buff=line_buff,
+        **kw,
+    )
+    if max_width is not None and mob.width > max_width:
+        from components.layout import fit as _fit_mob
+
+        _fit_mob(mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+    return mob
+
+
+def ar_lines(
+    lines,
+    size=MIN_FONT_SIZE,
+    color=C.TEXT,
+    *,
+    buff=0.20,
+    alignment="RIGHT",
+    aligned_edge=None,
+    max_width=None,
+    allow_latin=False,
+    keep_diacritics=False,
+    **kw,
+):
+    """Stack multiple Arabic lines vertically, right-aligned (`aligned_edge=RIGHT`) by default."""
+    from manim import DOWN, VGroup
+
+    clean = [str(ln).strip() for ln in lines if str(ln).strip()]
+    if not clean:
+        raise ValueError("ar_lines requires at least one non-empty line")
+    edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
+    mobs = [
+        ar(
+            ln,
+            size=size,
+            color=color,
+            allow_latin=allow_latin,
+            keep_diacritics=keep_diacritics,
+            alignment=alignment,
+            **kw,
+        )
+        for ln in clean
+    ]
+    grp = VGroup(*mobs).arrange(DOWN, buff=buff, aligned_edge=edge)
+    if max_width is not None and grp.width > max_width:
+        from components.layout import fit as _fit_mob
+
+        _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+    grp._is_ar_multiline = True
+    grp.source_text = "\n".join(clean)
+    return grp
+
+
+def ar_paragraph(
+    text,
+    max_width=9.6,
+    size=MIN_FONT_SIZE,
+    color=C.TEXT,
+    *,
+    line_buff=0.20,
+    alignment="RIGHT",
+    aligned_edge=None,
+    max_lines=6,
+    allow_latin=False,
+    keep_diacritics=False,
+    **kw,
+):
+    """Right-aligned-by-default multi-line Arabic paragraph fitting cleanly within `max_width`."""
+    from manim import DOWN, VGroup
+    from components.layout import fit as _fit_mob
+
+    effective_size = max(float(size), float(MIN_FONT_SIZE))
+    edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
+    raw = str(text).strip()
+    if "\n" in raw:
+        return ar_lines(
+            raw.splitlines(),
+            size=effective_size,
+            color=color,
+            buff=line_buff,
+            alignment=alignment,
+            aligned_edge=edge,
+            max_width=max_width,
+            allow_latin=allow_latin,
+            keep_diacritics=keep_diacritics,
+            **kw,
+        )
+    probe = _ar_single_line(
+        unicodedata.normalize("NFC", raw).replace("...", "…").replace("?", "؟").replace("%", "٪"),
+        effective_size,
+        color,
+        allow_latin,
+        keep_diacritics,
+        kw,
+    )
+    if max_width is None or max_width <= 0 or probe.width <= max_width:
+        return probe
+    # Try balanced line counts from 2..max_lines and pick the first that fits max_width
+    words = [w for w in raw.split() if w]
+    if len(words) < 2 or max_lines < 2:
+        return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+
+    from components.badges import _split_arabic_lines
+
+    best_grp = None
+    limit = min(int(max_lines), len(words))
+    for n_lines in range(2, limit + 1):
+        wrapped = _split_arabic_lines(raw, n_lines)
+        mobs = [
+            ar(
+                ln,
+                size=effective_size,
+                color=color,
+                allow_latin=allow_latin,
+                keep_diacritics=keep_diacritics,
+                alignment=alignment,
+                **kw,
+            )
+            for ln in wrapped
+        ]
+        grp = VGroup(*mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
+        grp._is_ar_multiline = True
+        grp.source_text = "\n".join(wrapped)
+        best_grp = grp
+        if grp.width <= max_width + 1e-6:
+            return grp
+    if best_grp is not None:
+        return _fit_mob(best_grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+    return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+
+
+def ar_title(
+    text,
+    size=56,
+    color=C.TEXT,
+    *,
+    max_width=10.4,
+    alignment="RIGHT",
+    aligned_edge=None,
+    max_lines=2,
+    line_buff=0.16,
+    allow_latin=False,
+    **kw,
+):
+    """Mobile-first Arabic chapter/shot headline (right-aligned by default; pass `alignment='CENTER'` for hero titles)."""
+    return ar_paragraph(
+        text,
+        max_width=max_width,
+        size=max(float(size), float(MIN_FONT_SIZE)),
+        color=color,
+        line_buff=line_buff,
+        alignment=alignment,
+        aligned_edge=aligned_edge,
+        max_lines=max_lines,
+        allow_latin=allow_latin,
+        **kw,
+    )
+
+
+def ar_bullets(
+    items,
+    size=MIN_FONT_SIZE,
+    color=C.CREAM,
+    *,
+    bullet_color=C.GOLD,
+    max_width=9.2,
+    buff=0.24,
+    item_buff=0.26,
+    icon_name=None,
+    allow_latin=False,
+    bg=C.BG,
+):
+    """RTL Arabic bullet list: bullet dot or icon on the RIGHT, text flowing LEFT, stack right-aligned."""
+    from manim import DOWN, LEFT, RIGHT, Dot, Group, VGroup
+    from components.tokens import text_color as _text_color, ui_color as _ui_color
+
+    clean = [str(it).strip() for it in items if str(it).strip()]
+    if not clean:
+        raise ValueError("ar_bullets requires at least one non-empty item")
+    fg = _text_color(color, bg) if bg is not None else color
+    marker_col = _ui_color(bullet_color, bg if bg is not None else C.BG)
+    marker_reserve = 0.62 if icon_name else 0.42
+    text_max_w = max(2.0, float(max_width) - marker_reserve - float(buff))
+
+    rows = []
+    for item in clean:
+        if icon_name:
+            from components.badges import safe_deep_icon
+
+            marker = safe_deep_icon(icon_name, marker_col, bg if bg is not None else C.BG, height=0.38)
+        else:
+            marker = Dot(radius=0.085, color=marker_col)
+        txt = ar_paragraph(
+            item,
+            max_width=text_max_w,
+            size=size,
+            color=fg,
+            line_buff=0.14,
+            alignment="RIGHT",
+            max_lines=3,
+            allow_latin=allow_latin,
+        )
+        # Place Arabic text to the LEFT of the right-side bullet marker
+        txt.next_to(marker, LEFT, buff=buff)
+        if getattr(txt, "_is_ar_multiline", False) and txt.submobjects:
+            first_line = txt.submobjects[0]
+            marker.set_y(first_line.get_center()[1])
+        else:
+            marker.set_y(txt.get_center()[1])
+        row = Group(txt, marker) if icon_name else VGroup(txt, marker)
+        row.marker = marker
+        row.text_mob = txt
+        rows.append(row)
+
+    lst = Group(*rows) if icon_name else VGroup(*rows)
+    lst.arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
+    # Re-align markers to a crisp common right column
+    right_x = max(r.marker.get_right()[0] for r in rows)
+    for r in rows:
+        dx = right_x - r.marker.get_right()[0]
+        if abs(dx) > 1e-6:
+            r.shift(RIGHT * dx)
+    lst.rows = rows
+    return lst
+
+
+def ar_numbered_list(
+    items,
+    size=MIN_FONT_SIZE,
+    color=C.CREAM,
+    *,
+    num_color=C.GOLD,
+    badge_fill=C.SURFACE,
+    max_width=9.2,
+    buff=0.26,
+    item_buff=0.28,
+    start=1,
+    allow_latin=False,
+    bg=C.BG,
+):
+    """RTL Arabic numbered list: circular number badge on the RIGHT, right-aligned text flowing LEFT."""
+    from manim import BOLD, DOWN, LEFT, RIGHT, Circle, MarkupText, VGroup
+    from components.tokens import text_color as _text_color, ui_color as _ui_color
+
+    clean = [str(it).strip() for it in items if str(it).strip()]
+    if not clean:
+        raise ValueError("ar_numbered_list requires at least one non-empty item")
+    fg = _text_color(color, bg) if bg is not None else color
+    accent_col = _ui_color(num_color, bg if bg is not None else C.BG)
+    num_fg = _text_color(accent_col, badge_fill)
+    badge_r = 0.28
+    text_max_w = max(2.0, float(max_width) - (badge_r * 2.0 + float(buff) + 0.1))
+
+    rows = []
+    for idx, item in enumerate(clean, start=int(start)):
+        ring = Circle(
+            radius=badge_r,
+            fill_color=badge_fill,
+            fill_opacity=0.92,
+            stroke_color=accent_col,
+            stroke_width=2.6,
+        )
+        num_mob = MarkupText(escape(str(idx)), font=AR_FONT, weight=BOLD, font_size=38, color=num_fg)
+        if num_mob.width > badge_r * 1.25:
+            num_mob.scale_to_fit_width(badge_r * 1.25)
+        if num_mob.height > badge_r * 1.25:
+            num_mob.scale_to_fit_height(badge_r * 1.25)
+        num_mob.move_to(ring.get_center())
+        badge = VGroup(ring, num_mob)
+
+        txt = ar_paragraph(
+            item,
+            max_width=text_max_w,
+            size=size,
+            color=fg,
+            line_buff=0.14,
+            alignment="RIGHT",
+            max_lines=3,
+            allow_latin=allow_latin,
+        )
+        txt.next_to(badge, LEFT, buff=buff)
+        if getattr(txt, "_is_ar_multiline", False) and txt.submobjects:
+            badge.set_y(txt.submobjects[0].get_center()[1])
+        else:
+            badge.set_y(txt.get_center()[1])
+        row = VGroup(txt, badge)
+        row.badge = badge
+        row.text_mob = txt
+        rows.append(row)
+
+    lst = VGroup(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
+    lst.rows = rows
+    return lst
+
+
+def ar_stat(
+    value,
+    label,
+    *,
+    unit=None,
+    is_percent=False,
+    value_size=120,
+    label_size=44,
+    value_color=C.GOLD,
+    label_color=C.CREAM,
+    alignment="CENTER",
+    aligned_edge=None,
+    max_width=5.4,
+    buff=0.18,
+    bg=C.BG,
+):
+    """Hero KPI / statistic lockup (BiDi-immune value + Arabic label; centered by default for hero stats or RIGHT when requested)."""
+    from manim import DOWN, VGroup
+    from components.badges import bignum, pct_num
+    from components.layout import fit as _fit_mob
+
+    edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
+    val_str = str(value)
+    use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
+    val_mob = (
+        pct_num(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=value_color, bg=bg)
+        if use_pct
+        else bignum(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=value_color, bg=bg)
+    )
+    _fit_mob(val_mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+    parts = [val_mob]
+    if unit:
+        u_mob = ar_paragraph(
+            str(unit),
+            max_width=max_width,
+            size=max(MIN_FONT_SIZE, int(label_size * 0.9)),
+            color=label_color,
+            alignment=alignment,
+            aligned_edge=edge,
+            max_lines=2,
+        )
+        parts.append(u_mob)
+    lbl_mob = ar_paragraph(
+        str(label),
+        max_width=max_width,
+        size=max(MIN_FONT_SIZE, int(label_size)),
+        color=label_color,
+        alignment=alignment,
+        aligned_edge=edge,
+        max_lines=2,
+    )
+    parts.append(lbl_mob)
+    grp = VGroup(*parts).arrange(DOWN, buff=buff, aligned_edge=edge)
+    grp.value_mob = val_mob
+    grp.label_mob = lbl_mob
+    return grp
+
+
 def _lines(mob):
     """Glyphs grouped by line, top to bottom, each line left-to-right."""
+    if getattr(mob, "_is_ar_multiline", False) and mob.submobjects:
+        return [list(line_mob.submobjects) for line_mob in mob.submobjects if line_mob.submobjects]
     subs = list(mob.submobjects)
     if not subs:
         return []
@@ -686,6 +1134,13 @@ __all__ = [
     "_lines",
     "active_word_timestamps",
     "ar",
+    "ar_bullets",
+    "ar_lines",
+    "ar_numbered_list",
+    "ar_paragraph",
+    "ar_stat",
+    "ar_text",
+    "ar_title",
     "get_active_word_timestamps",
     "load_kufi_pil_font",
     "pop_in",

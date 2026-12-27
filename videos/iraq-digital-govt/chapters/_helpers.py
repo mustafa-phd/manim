@@ -13,8 +13,28 @@ from pathlib import Path
 import re
 import tempfile
 
+from components.arabic import (
+    ar,
+    ar_bullets,
+    ar_lines,
+    ar_numbered_list,
+    ar_paragraph,
+    ar_stat,
+    ar_text,
+    ar_title,
+)
+from components.badges import icon_label_block, kpi_badge
+from components.cards import comparison_columns, glass_card, info_card, stat_card
+from components.charts import progress_bar_rtl, timeline_nodes_rtl
 from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
-from components.layout import SAFE_X, SAFE_Y, rtl_row
+from components.layout import (
+    MOBILE_CAPTION_FLOOR_Y,
+    SAFE_X,
+    SAFE_Y,
+    place_rtl,
+    rtl_row,
+    rtl_stack,
+)
 from components.plates import _is_valid_cached_file
 from components.realmedia import bg as _bg
 from components.shot_helpers import (
@@ -31,7 +51,7 @@ from components.shot_helpers import (
     show_shot as _show_shot,
 )
 from pipeline.common import GOLD, TEAL, fit, pct_num
-from components.tokens import C
+from components.tokens import C, SIZE, SP, TYPOGRAPHY_TIERS
 
 # Episode-specific 4K chapter plate engines for iraq-digital-govt
 CH02_PLATES = ChapterPlateEngine("ch02_04", cache_subdir="graded", center_mode=False)
@@ -203,9 +223,32 @@ __all__ = [
     "iraq_map_mob",
     "decree_chip",
     "CAPTION_SAFE_BOTTOM_BUFF",
+    "MOBILE_CAPTION_FLOOR_Y",
     "SMPTE_SAFE_EDGE_BUFF",
+    "SIZE",
+    "SP",
+    "TYPOGRAPHY_TIERS",
     "_CAPTION_FLOOR_Y",
     "_place_caption_safe",
+    "ar",
+    "ar_text",
+    "ar_lines",
+    "ar_paragraph",
+    "ar_title",
+    "ar_bullets",
+    "ar_numbered_list",
+    "ar_stat",
+    "rtl_row",
+    "rtl_stack",
+    "place_rtl",
+    "glass_card",
+    "info_card",
+    "stat_card",
+    "comparison_columns",
+    "kpi_badge",
+    "icon_label_block",
+    "progress_bar_rtl",
+    "timeline_nodes_rtl",
     "lock_2d_hud",
     "show_cued",
     "cine_cued_hud",
