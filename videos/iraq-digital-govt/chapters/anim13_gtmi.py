@@ -39,11 +39,20 @@ class Chapter13(ChapterDriver):
         s.S108SaudiJordan, s.S109JordanOneEntity, s.S110Benchmark,
     )
 
+    RETENTION_BEATS = (
+        ("s102.score", "ch13.rehook_gtmi_score", "benchmark_rehook_ch13"),
+        ("s107.gap", "ch13.rehook_governance_gap", "sub_drop_ch13"),
+        ("s109.lesson", "ch13.rehook_single_entity", "tension_rise_ch13"),
+    )
+
     def cue_chapter_sfx(self):
+        self.cue_sound("tension_swell", gain_db=-21.5, label="ch13.rehook_gtmi_score", at=self.cue_at("s102.score", 2.0))
         self.cue_sound("counter_tick", label="ch13.s102_gtmi_46_4", at=self.cue_at("s102.score", 2.0))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch13.rehook_governance_gap", at=self.cue_at("s107.gap", 18.6))
         self.cue_sound("alert", label="ch13.s107_governance_gap", at=self.cue_at("s107.gap", 18.6))
         self.cue_sound("counter_tick", label="ch13.s106_core_total_3d", at=self.cue_at("s106.rounded", 22.0))
         self.cue_sound("hero_pop", label="ch13.s108_saudi_jordan", at=self.cue_at("s108.saudi", 25.4))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch13.rehook_single_entity", at=self.cue_at("s109.lesson", 33.0))
         self.cue_sound("transition", label="ch13.s109_single_entity", at=self.cue_at("s109.lesson", 33.0))
         self.cue_sound("stinger", label="ch13.s110_benchmark", at=self.cue_at("s110.benchmark", 36.2))
 

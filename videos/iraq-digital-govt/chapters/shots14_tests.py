@@ -2,9 +2,11 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, Rectangle, Scene, VGroup
 
-from chapters._helpers import (cine_linear_hud as cine,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               cine_linear_hud as cine,
                                cue_word_timestamps as _cue_word_timestamps,
                                lock_2d_hud as _lock_2d_hud)
+from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     arabic_question, clamp_safe, converge_arrow, divider, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
@@ -16,6 +18,30 @@ from pipeline.theme import C, EASE
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
+_CAPTION_FLOOR_Y = -2.75
+
+
+def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
+                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF):
+    """Fit and position foreground content inside SMPTE 10% margins and above the
+    bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
+    if mob.width > max_width:
+        mob.scale(max_width / mob.width)
+    if mob.height > max_height:
+        mob.scale(max_height / mob.height)
+    if edge is not None:
+        mob.to_corner(DOWN + edge, buff=bottom_buff)
+    else:
+        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
+    if mob.get_left()[0] < -SAFE_X:
+        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
+    if mob.get_right()[0] > SAFE_X:
+        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
+    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
+        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
+    if mob.get_top()[1] > SAFE_Y:
+        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
+    return mob
 
 
 def _bridge_word_timestamps(scene, text: str, run_time: float):
@@ -57,10 +83,8 @@ class S111ThreeTests(Scene):
             ic_badge = load_icon(ic_name, pack="bootstrap", color=color, height=0.44)
             panels.append(Group(ic_badge, card, badge_3d).arrange(DOWN, buff=0.18))
 
-        row = Group(*reversed(panels)).arrange(RIGHT, buff=0.42)
-        fit(row, HEADLINE_MAX_WIDTH + 0.6)
-        row.to_edge(DOWN, buff=0.62)
-        clamp_safe(row)
+        row = Group(*reversed(panels)).arrange(RIGHT, buff=0.38)
+        _place_caption_safe(row, max_width=10.8, max_height=4.65)
         cine(self, p, headline("ثلاثة اختبارات", size=74),
              [(pn, "rise") for pn in panels])
 
@@ -111,10 +135,8 @@ class S112FeasibilityStudy(Scene):
             demands_t, GOLD, pad_x=0.36, pad_y=0.24, fill=C.BG,
             opacity=0.94, radius=0.26, stroke_width=3.5,
         )
-        layout = Group(docs_row, demands).arrange(DOWN, buff=0.42)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(docs_row, demands).arrange(DOWN, buff=0.36)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("الدراسة والجدوى: وثيقتان؟", size=68),
              [(right_doc, "rise"), (left_doc, "rise"), (q, "pop"), (demands, "rise")])
 
@@ -138,8 +160,7 @@ class S113DraftDeadline(Scene):
             ).arrange(DOWN, buff=0.45),
             8.6,
         )
-        hero.to_edge(DOWN, buff=0.62)
-        clamp_safe(hero)
+        _place_caption_safe(hero, max_width=8.6, max_height=4.55)
         cine(self, p, headline("مهلة الثلاثة أشهر", size=64), [(hero, "rise")])
 
 
@@ -155,7 +176,7 @@ class S114HundredDayPlan(Scene):
             milestones=[
                 ("18 تشرين الثاني 2026", "إعلان الخطة", GOLD),
                 ("100 يوم", "إذا انحسبت من إعلانها", CORAL),
-                ("أواخر شباط 2027", "موعد النهاية المشروط", SKY),
+                ("نهاية 100 يوم", "موعد النهاية المشروط", SKY),
             ],
             width=9.8,
             depth=0.22,
@@ -177,9 +198,8 @@ class S114HundredDayPlan(Scene):
             tilt_deg=(8, -8),
         )
         frame_3d_safe(plan)
-        stack = Group(tl, plan).arrange(DOWN, buff=0.45)
-        stack.to_edge(DOWN, buff=0.62)
-        clamp_safe(stack)
+        stack = Group(tl, plan).arrange(DOWN, buff=0.38)
+        _place_caption_safe(stack, max_width=10.5, max_height=4.65)
         head114 = rtl_row(
             big("خطة", size=70, color=C.TEXT),
             bignum("100", size=92, color=C.TEXT),
@@ -216,12 +236,10 @@ class S115DraftMustSettle(Scene):
         p_cmc = _auth_plate(VIOLET, "الإعلام والاتصالات")
         p_krg = _auth_plate(GOLD, "الإقليم")
 
-        right_col = Group(p_comms, p_cbi).arrange(DOWN, buff=1.55)
-        left_col = Group(p_cmc, p_krg).arrange(DOWN, buff=1.55)
-        layout = Group(left_col, center_col, right_col).arrange(RIGHT, buff=0.65)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        right_col = Group(p_comms, p_cbi).arrange(DOWN, buff=1.35)
+        left_col = Group(p_cmc, p_krg).arrange(DOWN, buff=1.35)
+        layout = Group(left_col, center_col, right_col).arrange(RIGHT, buff=0.55)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
 
         frame_mob = card.submobjects[-1]
         names = [
@@ -249,9 +267,8 @@ class S116DataAndResearchers(Scene):
                 ("حقوق الباحثين", GOLD),
             ]
         ]
-        group = fit(VGroup(*rows).arrange(DOWN, buff=0.95, aligned_edge=RIGHT), 5.5)
-        group.to_corner(DOWN + LEFT, buff=0.85)
-        clamp_safe(group)
+        group = fit(VGroup(*rows).arrange(DOWN, buff=0.78, aligned_edge=RIGHT), 5.5)
+        _place_caption_safe(group, max_width=5.5, max_height=4.5, edge=LEFT)
         from pipeline.arabic_text import ar as _ar
         head = VGroup(_ar("حماية بنص قانوني", size=54, color=C.TEXT))
         cine(self, p, head, [(r, "rise") for r in rows],
@@ -288,10 +305,8 @@ class S117PrepareNotPublish(Scene):
         left_path = path("eye-slash-fill", CORAL, ["انكتبت", "بلا نشر"], "نقص شفافية")
         vdiv = Line([0, 2.2, 0], [0, -2.2, 0], color=CREAM, stroke_width=3, stroke_opacity=0.45)
 
-        layout = Group(left_path, vdiv, right_path).arrange(RIGHT, buff=0.55)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(left_path, vdiv, right_path).arrange(RIGHT, buff=0.50)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("المسودة: وين الدليل؟", size=64),
              [(right_path, "rise"), (vdiv, "fade"), (left_path, "rise")])
 
@@ -324,11 +339,10 @@ class S117bHundredDayRequirements(Scene):
         seq = rtl_row(nodes[0], arrows[0], nodes[1], arrows[1], nodes[2], buff=0.35)
         ask = fit(big("بالضبط؟", size=60, color=GOLD), 3.6)
 
-        layout = Group(lower_lab, seq).arrange(DOWN, buff=0.55)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        ask.next_to(nodes[2], DOWN, buff=0.30)
-        clamp_safe(Group(layout, ask))
+        layout = Group(lower_lab, seq).arrange(DOWN, buff=0.45)
+        ask.next_to(nodes[2], DOWN, buff=0.24)
+        full_grp = Group(layout, ask)
+        _place_caption_safe(full_grp, max_width=10.8, max_height=4.65)
         cine(self, p, headline("شنو المطلوب؟", size=64),
              [(lower_lab, "rise"), (nodes[0], "pop"),
               (arrows[0], "fade"), (nodes[1], "pop"),
@@ -391,10 +405,8 @@ class S118TransparentAccount(Scene):
         )
         right_col = Group(def_group, rule, badge_grp, questions).arrange(DOWN, buff=0.34)
 
-        layout = Group(hero, right_col).arrange(RIGHT, buff=0.58)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(hero, right_col).arrange(RIGHT, buff=0.50)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("اختبار الحساب", size=66),
              [(hero, "grow"), (def_group, "rise"),
               (Group(rule, badge_grp), "pop"), (questions, "rise")],
@@ -432,9 +444,8 @@ class S119RealTransaction(Scene):
             )
             frame_3d_safe(plq)
             steps.append(plq)
-        stack = Group(*steps).arrange(DOWN, buff=0.34)
-        stack.to_corner(DOWN + RIGHT, buff=0.85)
-        clamp_safe(stack)
+        stack = Group(*steps).arrange(DOWN, buff=0.28)
+        _place_caption_safe(stack, max_width=5.65, max_height=4.65, edge=RIGHT)
         cine(self, p, headline("اختبار واحد يكفي", size=70),
              [(r, "rise") for r in steps],
              head_x=1.6, head_max_width=8.6)
@@ -462,16 +473,15 @@ class S120CommentsQuestion(Scene):
             6.0,
         )
         promise = fit(big("هي اللي نختبرها گدامكم", size=62, color=TEAL), 6.2)
-        col = Group(question, answer, promise).arrange(DOWN, buff=0.62, aligned_edge=RIGHT)
-        col.to_corner(DOWN + LEFT, buff=0.85)
-        clamp_safe(col)
+        col = Group(question, answer, promise).arrange(DOWN, buff=0.48, aligned_edge=RIGHT)
+        _place_caption_safe(col, max_width=6.2, max_height=4.55, edge=LEFT)
         cine(self, p, headline("سؤال التعليقات", size=70),
              [(question, "write"), (answer, "rise"), (promise, "rise")],
              head_x=-2.15, head_max_width=5.6)
 
 
 class S121SubscribeReturn(Scene):
-    """RTL follow-up timeline from mid-January 2027 to late February."""
+    """Evergreen RTL follow-up timeline tracking the 100-day plan and published budget."""
     def construct(self):
         p = CH11_PLATES.plate(
             "s121_subscribe_january_return.jpg", darken=0.52, tint=0.38,
@@ -504,27 +514,24 @@ class S121SubscribeReturn(Scene):
 
         date_line = fit(
             VGroup(
-                big("نرجع بمنتصف", size=54, color=CREAM),
-                rtl_row(big("كانون الثاني", size=54, color=CREAM),
-                        bignum("2027", size=72, color=GOLD), buff=0.34),
-            ).arrange(DOWN, buff=0.24),
+                big("نرجع بالمتابعة", size=54, color=CREAM),
+                big("عند صدور النتائج", size=54, color=GOLD),
+            ).arrange(DOWN, buff=0.22),
             5.0,
         )
         sub = fit(
             VGroup(
-                big("نتابع تقدّم", size=52, color=C.TEAL_LIGHT),
-                big("خطة المية يوم", size=52, color=C.TEAL_LIGHT),
-            ).arrange(DOWN, buff=0.24),
-            5.2,
+                big("نتابع تقدّم", size=50, color=C.TEAL_LIGHT),
+                big("خطة المية يوم", size=50, color=C.TEAL_LIGHT),
+            ).arrange(DOWN, buff=0.20),
+            5.0,
         )
         pill_inner = fit(
             VGroup(
-                big("الخطة تنتهي", size=50, color=C.GOLD_LIGHT),
-                big("أواخر شباط", size=50, color=C.GOLD_LIGHT),
-                rtl_row(big("إذا انحسبت", size=44, color=C.CORAL_LIGHT),
-                        big("من إعلانها", size=44, color=C.CORAL_LIGHT), buff=0.22),
-            ).arrange(DOWN, buff=0.18),
-            4.2,
+                big("نهاية خطة المية يوم", size=46, color=C.GOLD_LIGHT),
+                big("تُقاس من تاريخ بدئها", size=42, color=C.CORAL_LIGHT),
+            ).arrange(DOWN, buff=0.16),
+            4.4,
         )
         pill = label_plate(
             pill_inner, C.CORAL_LIGHT, pad_x=0.38, pad_y=0.20,
@@ -532,18 +539,16 @@ class S121SubscribeReturn(Scene):
         )
         small = fit(
             VGroup(
-                big("والمسودة والموازنة", size=48, color=CREAM),
-                big("بالأرقام المنشورة وقتها", size=48, color=CREAM),
-            ).arrange(DOWN, buff=0.24),
-            5.2,
+                big("والمسودة والموازنة", size=46, color=CREAM),
+                big("بالأرقام المنشورة وقتها", size=46, color=CREAM),
+            ).arrange(DOWN, buff=0.20),
+            5.0,
         )
 
-        top_row = Group(pill, date_line).arrange(RIGHT, buff=1.2)
-        bot_row = rtl_row(sub, small, buff=1.2)
-        layout = Group(top_row, rail_row, bot_row).arrange(DOWN, buff=0.36)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        top_row = Group(pill, date_line).arrange(RIGHT, buff=1.0)
+        bot_row = rtl_row(sub, small, buff=1.0)
+        layout = Group(top_row, rail_row, bot_row).arrange(DOWN, buff=0.30)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("موعد المتابعة", size=70),
              [(Group(node_jan, date_line), "rise"),
               (Group(progress, traveller, sub), "rise"),
@@ -600,18 +605,15 @@ class S121aBudgetVotePostponed(Scene):
         )
         verdict = fit(
             rtl_row(
-                big("موازنة", size=60, color=CREAM),
-                bignum("2027", size=80, color=GOLD),
-                big("لم يُصوَّت عليها بعد لحد التسجيل", size=60, color=CORAL),
-                buff=0.34,
+                big("الموازنة الاتحادية", size=58, color=GOLD),
+                big("لم يُصوَّت عليها بعد لحد التسجيل", size=58, color=CORAL),
+                buff=0.30,
             ),
-            HEADLINE_MAX_WIDTH + 0.4,
+            HEADLINE_MAX_WIDTH,
         )
 
-        layout = Group(dates_row, rail, chip, verdict).arrange(DOWN, buff=0.36)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(dates_row, rail, chip, verdict).arrange(DOWN, buff=0.30)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("تأجّل التصويت إلى الثلاثاء", size=68),
              [(chip, "pop"), (line, "create"),
               (Group(sat, dot_r), "rise"), (arrow, "fade"),
@@ -669,9 +671,8 @@ class S121bWhoPaysWhoBenefits(Scene):
             ).arrange(DOWN, buff=0.22),
             7.6,
         )
-        layout = Group(pair, quiet, bottom).arrange(DOWN, buff=0.32)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(pair, quiet, bottom).arrange(DOWN, buff=0.28)
+        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
         cine(self, p, headline("الحسم", size=76),
              [(pays, "rise"), (benefits, "rise"),
               (quiet, "rise"), (bottom, "rise")])
@@ -707,9 +708,7 @@ class S122Verdict(Scene):
             frame_3d_safe(plq)
             items.append(plq)
         row = rtl_row(*items, buff=0.35)
-        fit(row, HEADLINE_MAX_WIDTH)
-        row.to_edge(DOWN, buff=0.62)
-        clamp_safe(row)
+        _place_caption_safe(row, max_width=10.5, max_height=4.55)
         cine(self, p, headline("الحكم بالنتائج", size=72),
              [(i, "rise") for i in items])
 
@@ -746,9 +745,7 @@ class S123Year2015(Scene):
             frame_3d_safe(plq)
             blocks.append(plq)
         row = rtl_row(*blocks, buff=0.35)
-        fit(row, HEADLINE_MAX_WIDTH)
-        row.to_edge(DOWN, buff=0.62)
-        clamp_safe(row)
+        _place_caption_safe(row, max_width=10.5, max_height=4.55)
         cine(self, p, headline("سابقة خطرة", size=72),
              [(b, "pop") for b in blocks])
 
