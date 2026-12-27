@@ -1,31 +1,19 @@
-"""Chapter 1 animated — word-cue synchronisation, not total-duration.
+"""Chapter 1 animated — word-cue forced-alignment synchronisation.
 
-Every visual element/movement is bound to one literal spoken word from
-script-working-eval11.txt (full map: build/cues-ch01.md). The scene
-exposes two primitives the shots use:
-
-  at(cue_key)   wait until the cue word's start time (absolute sync,
-                never summed durations, so rounding cannot drift)
-  dur(cue_key)  seconds from that word's start to the next cue word's
-                start -- the movement runs inside its own word/phrase
-                span and completes as the next word begins
-
-Times come from build/cues-ch01-asr.json when it exists
-({cue_key: {"word": ..., "start": s, "end": s}}, produced from ASR
-word timestamps of the final narration). Until the voice exists, the
-PROVISIONAL times below only time the silent preview; they are not a
-timing lock and must never ship as one. Equal total duration alone is
-explicitly rejected: sync is per word, element by element.
+Every visual element/movement is bound to a literal spoken word/phrase from
+`video/script-round36.txt`. `SyncedChapterScene` loads verified ASR timestamps
+from `build/cues-ch01-asr.json` (or `MANIM_ALIGNMENT_JSON`) via the single
+canonical `components.sync.load_cue_times()` and falls back to provisional
+preview timings only until forced alignment is generated.
 """
 from pathlib import Path
 
-from components.sync import SyncedChapterScene, load_cue_times as _load_cue_times
+from components.sync import SyncedChapterScene
 import shots01_opening as s
 
 BUILD = Path(__file__).resolve().parent
 
-# cue_key -> (literal spoken word/phrase in the script, provisional start s)
-# Provisional spacing approximates phrase lengths for the silent preview.
+# (cue_key, literal spoken word/phrase in video/script-round36.txt, provisional start s)
 WORD_CUES = [
     ("s01.plate", "معاملتك", 0.0),
     ("s01.q", "الثانية", 1.2),
@@ -39,17 +27,12 @@ WORD_CUES = [
     ("s03.q", "ترفع", 12.0),
     ("s03.lab", "التوصيل", 13.4),
     ("s03.out", "مناصب", 15.2),
-    # S04 resolved 2026-12-19: 1520 (unspoken) deleted; hero/unit are
-    # the literal opening words. Spoken 1310 lives in S31 at its word.
     ("s04.plate", "فلوسك", 15.8),
     ("s04.hero", "فلوسك", 17.0),
     ("s04.unit", "المحك", 18.6),
     ("s04.out", "الوزارة", 20.0),
     ("s05.plate", "مقياس", 20.6),
     ("s05.iraq.name", "العراق", 21.8),
-    # helium10-A: Iraq gauge under half only, exact score and the
-    # neighbours burned nowhere early -- dead Saudi/Jordan cues
-    # deleted; the needle stops under half on «أقل من النصف».
     ("s05.iraq.value", "أقل من النصف", 23.2),
     ("s05.out", "درجات من مية", 31.4),
     ("s06.plate", "انولدت", 32.0),
@@ -71,11 +54,6 @@ WORD_CUES = [
 ]
 
 
-def load_cue_times():
-    """ASR word times if present, else provisional preview times."""
-    return _load_cue_times("cues-ch01-asr.json", WORD_CUES, build_dir=BUILD, chapter_id="ch01")
-
-
 class Chapter01(SyncedChapterScene):
     animate_mode = True
     opening_mode = True
@@ -87,3 +65,6 @@ class Chapter01(SyncedChapterScene):
         s.S01Hook, s.S02NoLaw, s.S03Pocket, s.S04Dollar,
         s.S05Gtmi, s.S06Title, s.S07NameShrink, s.S08PaperMaze,
     )
+
+
+load_cue_times = Chapter01.load_cues

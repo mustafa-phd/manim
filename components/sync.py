@@ -1,23 +1,39 @@
-"""Unified chapter synchronisation, SFX timeline hooks, SMPTE layout lint,
-and shared shot runner for the 14-chapter institutional Arabic Manim pipeline.
+"""Unified chapter synchronisation, forced-alignment handoff, construct-time
+layout lint, 3D camera focus pushes, SFX timeline hooks, and shared shot runner
+for the 14-chapter institutional Arabic Manim pipeline.
 
 `SyncedChapterScene` unifies:
-- `WordCuedScene` word-cue protocol (`at()`, `dur()`, `init_cues()`, `load_cue_times()`)
+- `WordCuedScene` word-cue protocol (`at()`, `dur()`, `init_cues()`, `load_cues()`)
   with frame-accurate `dt = 1 / config.frame_rate` alignment (30fps preview & 4K60 master)
 - `SyncedScene` absolute timeline protocol (`frame`, `now`, `sync_to()`, `play_until()`)
 - Shot-cue dictionary protocol (`self.cue_times` for `show()` / `cine()` chapters)
+- Deterministic forced-alignment / ASR audio timing handoff (`load_cue_times()`,
+  `align_word_cues_to_words()`, `MANIM_ALIGNMENT_JSON` env var)
+- Construct-time layout lint (`lint_frame()`, `lint_frame_bounds()`, `LayoutLintError`):
+  80% SMPTE safe bounds, scaled >=38pt font floor, strict Noto Kufi Arabic,
+  WCAG 2.2 AA contrast & opacity, persistent top-left logo presence, and text
+  overlap/collision detection
+- Smooth 3D camera focus pushes (`camera_focus_push()`, `register_fixed_hud()`,
+  `clamp_camera_focus()`, `CAMERA_FOCUS_PUSHES`) preserving fixed-in-frame 2D HUD
+  overlays and the persistent top-left logo
 - Institutional SFX timeline hooks (`cue_sound()`, `export_sfx_timeline()`) compatible
   with `audio_master.py` and `template/scripts/finalize.py`
-- Non-intrusive 80% SMPTE safe-bounds layout lint (`lint_frame_bounds()`)
 - Shared chapter runner (`run_chapter_shots()`) with transition SFX and zero mobject leaks
 """
+from __future__ import annotations
+
 import json
 import logging
+import math
+import os
+import re
 from pathlib import Path
 
-from manim import ImageMobject, config
+from manim import (DecimalNumber, ImageMobject, MarkupText, MathTex, Tex, Text,
+                   config)
 
 from components.layout import REPO_ROOT, WordCuedScene
+from theme import C, FONT, MIN_FONT_SIZE, contrast_ratio, wcag_ok
 
 try:
     from audio_master import BUILD_DIR, SFX_DIR, SFX_PRESETS
@@ -33,38 +49,236 @@ except ImportError:  # pragma: no cover - defensive fallback
 
 logger = logging.getLogger(__name__)
 
+# Environment variable set by build_video.py for deterministic audio-alignment handoff
+ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
+
 # 80% SMPTE title-safe bounds on 16:9 Manim frame (14.22 x 8.0)
 SMPTE_SAFE_BOUNDS = (-6.4, 6.4, -3.6, 3.6)
 
+# Construct-time layout lint thresholds
+CANONICAL_FONT = FONT  # "Noto Kufi Arabic"
+MIN_FONT_SIZE_LANDSCAPE = MIN_FONT_SIZE  # 38pt
+MIN_FONT_SIZE_VERTICAL = 42
+MIN_TEXT_OPACITY = 0.85
+LARGE_TEXT_FONT_SIZE = 52
+OVERLAP_AREA_THRESHOLD = 0.05
 
-def _parse_asr_payload(raw_data):
-    """Parse ASR JSON mapping into {cue_key: float_start_seconds}."""
-    parsed = {}
+# Safe cinematic bounds for 3D camera focus pushes (prevents clipping & inverted poles)
+CAMERA_FOCUS_BOUNDS = {
+    "phi_min": 0.0,
+    "phi_max": 78.0,
+    "theta_min": -180.0,
+    "theta_max": 180.0,
+    "zoom_min": 0.85,
+    "zoom_max": 1.35,
+    "max_shift": 0.45,
+}
+
+TEXT_MOBJECT_TYPES = (Text, MarkupText, MathTex, Tex, DecimalNumber)
+
+_AR_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+_NON_WORD_RE = re.compile(r"[^\w\u0600-\u06FF]+")
+
+
+class LayoutLintError(AssertionError):
+    """Raised when `SyncedChapterScene.lint_frame(..., strict=True)` detects layout violations."""
+
+    def __init__(self, violations):
+        self.violations = list(violations)
+        summary = "; ".join(
+            f"[{v.get('kind', 'unknown')}] {v.get('detail') or v.get('label', '')}"
+            for v in self.violations[:8]
+        )
+        super().__init__(
+            f"Construct-time layout lint failed with {len(self.violations)} violation(s): {summary}"
+        )
+
+
+def _normalize_ar_token(text: str) -> str:
+    """Normalize an Arabic/numeric token for deterministic forced-alignment matching."""
+    cleaned = _AR_DIACRITICS_RE.sub("", str(text or ""))
+    cleaned = (
+        cleaned.replace("أ", "ا")
+        .replace("إ", "ا")
+        .replace("آ", "ا")
+        .replace("ى", "ي")
+        .replace("ة", "ه")
+        .replace("گ", "ك")
+        .replace("چ", "ج")
+    )
+    return _NON_WORD_RE.sub(" ", cleaned).strip().lower()
+
+
+def _validate_cue_time(value, cue_key: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Malformed timestamp for cue {cue_key!r}: {value!r}")
+    t = float(value)
+    if not math.isfinite(t) or t < 0.0:
+        raise ValueError(f"Invalid timestamp for cue {cue_key!r}: {t!r} (must be finite and >= 0)")
+    return t
+
+
+def align_word_cues_to_words(word_cues, words) -> dict[str, dict]:
+    """Deterministically align chapter `WORD_CUES` tuples `(cue_key, literal_word, provisional_t)`
+    to ASR forced-alignment word timestamps `[{'word': ..., 'start': s, 'end': e}, ...]`.
+
+    Advances a monotonic cursor through `words` so repeated spoken words bind in
+    narration order without drifting backward.
+    """
+    norm_words = []
+    for idx, entry in enumerate(words or ()):
+        if not isinstance(entry, dict) or "start" not in entry:
+            continue
+        start = _validate_cue_time(entry["start"], f"words[{idx}]")
+        end = _validate_cue_time(entry.get("end", start), f"words[{idx}].end")
+        norm_words.append({
+            "raw": str(entry.get("word", "")),
+            "norm": _normalize_ar_token(entry.get("word", "")),
+            "start": start,
+            "end": max(start, end),
+        })
+
+    aligned: dict[str, dict] = {}
+    cursor = 0
+    last_time = 0.0
+    for cue_key, literal_phrase, prov_t in word_cues:
+        tokens = [tok for tok in _normalize_ar_token(literal_phrase).split() if tok]
+        matched_idx = None
+        if tokens and norm_words:
+            first_tok = tokens[0]
+            # Prefer exact/substring match from monotonic cursor forward
+            for i in range(cursor, len(norm_words)):
+                w_norm = norm_words[i]["norm"]
+                if not w_norm:
+                    continue
+                if w_norm == first_tok or first_tok in w_norm or w_norm in first_tok:
+                    matched_idx = i
+                    break
+            # Fallback: full-array scan only if forward cursor missed
+            if matched_idx is None:
+                for i, w_item in enumerate(norm_words):
+                    w_norm = w_item["norm"]
+                    if w_norm and (w_norm == first_tok or first_tok in w_norm):
+                        matched_idx = i
+                        break
+
+        if matched_idx is not None:
+            w_hit = norm_words[matched_idx]
+            start_t = w_hit["start"]
+            end_t = w_hit["end"]
+            cursor = matched_idx + 1
+            last_time = max(last_time, start_t)
+            aligned[cue_key] = {
+                "word": literal_phrase,
+                "start": round(start_t, 4),
+                "end": round(end_t, 4),
+                "matched": True,
+            }
+        else:
+            fallback_t = max(last_time, _validate_cue_time(prov_t, cue_key))
+            last_time = fallback_t
+            aligned[cue_key] = {
+                "word": literal_phrase,
+                "start": round(fallback_t, 4),
+                "end": round(fallback_t, 4),
+                "matched": False,
+            }
+    return aligned
+
+
+def _parse_asr_payload(raw_data, chapter_id=None, word_cues=()) -> dict[str, float]:
+    """Parse ASR JSON / chapter alignment manifest into `{cue_key: float_start_seconds}`."""
+    if isinstance(raw_data, list):
+        if not word_cues:
+            raise ValueError("Word-list ASR payload requires non-empty word_cues to map cue keys")
+        mapped = align_word_cues_to_words(word_cues, raw_data)
+        return {k: float(v["start"]) for k, v in mapped.items()}
+
     if not isinstance(raw_data, dict):
-        return parsed
+        raise ValueError(f"Malformed ASR cue payload: expected JSON object or word list, got {type(raw_data).__name__}")
+
+    # Unified multi-chapter alignment manifest: {"chapters": {"ch01": {...}, ...}}
+    if "chapters" in raw_data and isinstance(raw_data["chapters"], dict):
+        if chapter_id and chapter_id in raw_data["chapters"]:
+            return _parse_asr_payload(raw_data["chapters"][chapter_id], chapter_id=None, word_cues=word_cues)
+        if chapter_id:
+            return {}
+        merged: dict[str, float] = {}
+        for ch_payload in raw_data["chapters"].values():
+            merged.update(_parse_asr_payload(ch_payload, chapter_id=None, word_cues=word_cues))
+        return merged
+
+    if "cues" in raw_data and isinstance(raw_data["cues"], dict):
+        return _parse_asr_payload(raw_data["cues"], chapter_id=chapter_id, word_cues=word_cues)
+
+    if "words" in raw_data and isinstance(raw_data["words"], list):
+        if not word_cues:
+            raise ValueError("Alignment payload with 'words' requires non-empty word_cues")
+        mapped = align_word_cues_to_words(word_cues, raw_data["words"])
+        return {k: float(v["start"]) for k, v in mapped.items()}
+
+    parsed: dict[str, float] = {}
     for key, val in raw_data.items():
-        if isinstance(val, dict) and "start" in val:
-            parsed[key] = float(val["start"])
-        elif isinstance(val, (int, float)):
-            parsed[key] = float(val)
+        if isinstance(val, dict):
+            if "start" not in val:
+                raise ValueError(f"Malformed cue entry for {key!r}: missing 'start' field")
+            parsed[key] = _validate_cue_time(val["start"], key)
+        else:
+            parsed[key] = _validate_cue_time(val, key)
     return parsed
 
 
-def load_cue_times(asr_filename="", word_cues=(), build_dir=None, chapter_id=None):
-    """Load ASR word timestamps from `build/<asr_filename>` (or `<build_dir>`),
-    falling back cleanly to provisional `word_cues` tuples or silent preview.
+def load_cue_times(
+    asr_filename="",
+    word_cues=(),
+    build_dir=None,
+    chapter_id=None,
+    alignment_path=None,
+    strict=False,
+):
+    """Canonical unified cue-time loader for all 14 chapter drivers and build handoff.
 
-    Returns `(cue_times_dict, source_str)` where `source_str` is one of:
-    - `"asr"`: loaded from an ASR JSON file
-    - `"provisional"`: derived from provisional `word_cues` tuples
-    - `"silent_preview"`: no ASR file and no provisional `word_cues`
+    Resolution priority (deterministic):
+      1. Explicit `alignment_path` (or `MANIM_ALIGNMENT_JSON` env var set by `build_video.py`).
+      2. Per-chapter ASR JSON `cues-{chapter_id}-asr.json` in `<build_dir>/build`, `<build_dir>`,
+         `REPO_ROOT/build`, `REPO_ROOT`.
+      3. Group ASR JSON `<asr_filename>` in the same candidate directories.
+      4. Unified manifest `alignment-manifest.json` in `<build_dir>/build`, `<build_dir>`,
+         `REPO_ROOT/build`.
+      5. Fallback (when `strict=False`): `"provisional"` from `word_cues`, else `"silent_preview"`.
+
+    Returns `(cue_times_dict, source_str)` where `source_str` is `"asr"`, `"provisional"`,
+    or `"silent_preview"`.
+    Raises `FileNotFoundError` / `ValueError` when an explicit `alignment_path` is missing/malformed
+    or when `strict=True` and no verified ASR alignment is available.
     """
+    env_alignment = os.environ.get(ALIGNMENT_ENV_VAR, "").strip()
+    explicit_path = alignment_path if alignment_path is not None else (env_alignment or None)
+
+    if explicit_path is not None:
+        exp = Path(explicit_path)
+        if not exp.exists() or not exp.is_file():
+            raise FileNotFoundError(f"Explicit alignment manifest not found: {exp}")
+        try:
+            raw = json.loads(exp.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Malformed JSON in alignment manifest {exp}: {exc}") from exc
+        parsed = _parse_asr_payload(raw, chapter_id=chapter_id, word_cues=word_cues)
+        if parsed:
+            return parsed, "asr"
+        if strict:
+            raise ValueError(
+                f"Alignment manifest {exp} contains no cues for chapter {chapter_id or '(default)'}"
+            )
+
     filenames = []
     if chapter_id:
         ch_fname = f"cues-{chapter_id}-asr.json"
         filenames.append(ch_fname)
     if asr_filename and asr_filename not in filenames:
         filenames.append(asr_filename)
+    if "alignment-manifest.json" not in filenames:
+        filenames.append("alignment-manifest.json")
 
     candidates = []
     for fname in filenames:
@@ -73,7 +287,8 @@ def load_cue_times(asr_filename="", word_cues=(), build_dir=None, chapter_id=Non
             candidates.append(bdir / "build" / fname)
             candidates.append(bdir / fname)
         candidates.append(REPO_ROOT / "build" / fname)
-        candidates.append(REPO_ROOT / fname)
+        if fname != "alignment-manifest.json":
+            candidates.append(REPO_ROOT / fname)
 
     seen = set()
     for asr_path in candidates:
@@ -82,12 +297,202 @@ def load_cue_times(asr_filename="", word_cues=(), build_dir=None, chapter_id=Non
             continue
         seen.add(resolved)
         if asr_path.exists() and asr_path.is_file():
-            raw = json.loads(asr_path.read_text(encoding="utf-8"))
-            return _parse_asr_payload(raw), "asr"
+            try:
+                raw = json.loads(asr_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Malformed JSON in ASR cue file {asr_path}: {exc}") from exc
+            parsed = _parse_asr_payload(raw, chapter_id=chapter_id, word_cues=word_cues)
+            if parsed:
+                return parsed, "asr"
+
+    if strict:
+        raise FileNotFoundError(
+            f"Strict ASR sync requested for chapter {chapter_id or '(unknown)'}, "
+            f"but no verified alignment file was found ({', '.join(filenames)})"
+        )
 
     if word_cues:
-        return {k: float(t) for k, _w, t in word_cues}, "provisional"
+        return {k: _validate_cue_time(t, k) for k, _w, t in word_cues}, "provisional"
     return {}, "silent_preview"
+
+
+# ---------------------------------------------------------------------------
+# Headless-safe construct-time layout lint helpers
+# ---------------------------------------------------------------------------
+
+def _to_hex(color) -> str | None:
+    if color is None:
+        return None
+    if hasattr(color, "to_hex"):
+        return str(color.to_hex())
+    s = str(color).strip()
+    if re.fullmatch(r"#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})", s):
+        return s if s.startswith("#") else f"#{s}"
+    return None
+
+
+def _blend_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
+    a = max(0.0, min(1.0, float(alpha)))
+    f_h = fg_hex.lstrip("#")
+    b_h = bg_hex.lstrip("#")
+    if len(f_h) == 3:
+        f_h = "".join(c * 2 for c in f_h)
+    if len(b_h) == 3:
+        b_h = "".join(c * 2 for c in b_h)
+    f_rgb = [int(f_h[i:i + 2], 16) for i in (0, 2, 4)]
+    b_rgb = [int(b_h[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#" + "".join(f"{round(a * x + (1.0 - a) * y):02X}" for x, y in zip(f_rgb, b_rgb))
+
+
+def _is_text_mobject(mob) -> bool:
+    if isinstance(mob, TEXT_MOBJECT_TYPES):
+        return True
+    return bool(getattr(mob, "_is_text", False))
+
+
+def _walk_mobjects(mobjects):
+    """Yield `(mob, is_text)` without descending into leaf text glyph submobjects."""
+    for m in mobjects:
+        if _is_text_mobject(m):
+            yield m, True
+        else:
+            yield m, False
+            yield from _walk_mobjects(getattr(m, "submobjects", ()))
+
+
+def _bbox(mob) -> tuple[float, float, float, float]:
+    return (
+        float(mob.get_left()[0]),
+        float(mob.get_right()[0]),
+        float(mob.get_bottom()[1]),
+        float(mob.get_top()[1]),
+    )
+
+
+def effective_font_size_for_mobject(mob) -> float | None:
+    """Return the scaled (effective) font size in points for a text mobject.
+
+    Respects `_effective_font_size` (set by `components.layout.fit`), explicit
+    `scale_factor`, or recorded `_orig_height` / `_orig_width` scaling ratios so
+    shrunk text cannot bypass the >=38pt typography floor.
+    """
+    eff = getattr(mob, "_effective_font_size", None)
+    if isinstance(eff, (int, float)) and not isinstance(eff, bool) and eff > 0:
+        return float(eff)
+
+    fs = getattr(mob, "font_size", None)
+    if fs is None:
+        fs = getattr(mob, "_font_size", None)
+    if not isinstance(fs, (int, float)) or isinstance(fs, bool) or fs <= 0:
+        return None
+    fs = float(fs)
+
+    scale = getattr(mob, "scale_factor", None)
+    if isinstance(scale, (int, float)) and not isinstance(scale, bool) and scale > 0:
+        return fs * float(scale)
+
+    orig_h = getattr(mob, "_orig_height", None) or getattr(mob, "original_height", None)
+    cur_h = getattr(mob, "height", None)
+    if (
+        isinstance(orig_h, (int, float))
+        and isinstance(cur_h, (int, float))
+        and orig_h > 0
+        and cur_h > 0
+    ):
+        return fs * (float(cur_h) / float(orig_h))
+
+    orig_w = getattr(mob, "_orig_width", None) or getattr(mob, "original_width", None)
+    cur_w = getattr(mob, "width", None)
+    if (
+        isinstance(orig_w, (int, float))
+        and isinstance(cur_w, (int, float))
+        and orig_w > 0
+        and cur_w > 0
+    ):
+        return fs * (float(cur_w) / float(orig_w))
+
+    return fs
+
+
+def _extract_text_font(mob) -> str | None:
+    font = getattr(mob, "font", None)
+    if isinstance(font, str) and font.strip():
+        return font.strip()
+    return None
+
+
+def _extract_fill(mob) -> tuple[str | None, float]:
+    try:
+        members = mob.family_members_with_points()
+    except Exception:
+        members = []
+    target = members[0] if members else mob
+    try:
+        col = _to_hex(target.get_fill_color())
+    except Exception:
+        col = None
+    try:
+        op = float(target.get_fill_opacity())
+    except Exception:
+        op = 1.0
+    return col, op
+
+
+def _effective_bg_at(cx: float, cy: float, base_bg: str, shapes: list, exclude) -> str:
+    back = base_bg
+    for s in shapes:
+        if s is exclude:
+            continue
+        try:
+            sl, sr, sb, st = _bbox(s)
+        except Exception:
+            continue
+        if sl <= cx <= sr and sb <= cy <= st:
+            try:
+                alpha = float(getattr(s, "fill_opacity", 0.0) or 0.0)
+                plate_hex = _to_hex(getattr(s, "fill_color", None))
+            except Exception:
+                continue
+            if plate_hex and alpha > 0.0:
+                back = _blend_hex(plate_hex, back, alpha) if alpha < 1.0 else plate_hex
+    return back
+
+
+def clamp_camera_focus(
+    phi_deg: float | None = None,
+    theta_deg: float | None = None,
+    zoom: float = 1.0,
+    frame_center=None,
+    bounds: dict | None = None,
+) -> dict:
+    """Clamp 3D camera focus push parameters into safe cinematic & SMPTE-safe bounds."""
+    b = CAMERA_FOCUS_BOUNDS if bounds is None else bounds
+    clamped_phi = None
+    if phi_deg is not None:
+        clamped_phi = max(float(b["phi_min"]), min(float(b["phi_max"]), float(phi_deg)))
+    clamped_theta = None
+    if theta_deg is not None:
+        clamped_theta = max(float(b["theta_min"]), min(float(b["theta_max"]), float(theta_deg)))
+    clamped_zoom = max(float(b["zoom_min"]), min(float(b["zoom_max"]), float(zoom)))
+
+    clamped_center = None
+    if frame_center is not None:
+        max_shift = float(b["max_shift"])
+        coords = list(frame_center)
+        while len(coords) < 3:
+            coords.append(0.0)
+        clamped_center = [
+            max(-max_shift, min(max_shift, float(coords[0]))),
+            max(-max_shift, min(max_shift, float(coords[1]))),
+            max(-max_shift, min(max_shift, float(coords[2]))),
+        ]
+
+    return {
+        "phi_deg": clamped_phi,
+        "theta_deg": clamped_theta,
+        "zoom": clamped_zoom,
+        "frame_center": clamped_center,
+    }
 
 
 class SyncedChapterScene(WordCuedScene):
@@ -103,16 +508,21 @@ class SyncedChapterScene(WordCuedScene):
     asr_file = ""
     word_cues = []
     SHOTS = ()
+    CAMERA_FOCUS_PUSHES = {}
     build_dir = None
+    alignment_path = None
+    strict_cues = False
 
     # SyncedScene protocol attributes
     t0 = 0.0
     audio_duration = None
     tolerance_frames = 2
 
-    # Non-intrusive SMPTE safe-bounds lint & SFX timeline defaults
+    # Construct-time layout lint & SFX timeline defaults
     lint_bounds = SMPTE_SAFE_BOUNDS
     lint_enabled = True
+    strict_lint = False
+    require_logo_lint = True
     export_sfx_on_teardown = False
     sfx_timeline_path = None
 
@@ -127,6 +537,8 @@ class SyncedChapterScene(WordCuedScene):
         self._sfx_events = []
         self._layout_violations = []
         self._late_cues = []
+        self._fixed_hud_mobjects = []
+        self._camera_focus_history = []
 
     def _ensure_sync_state(self):
         if not hasattr(self, "_sfx_events"):
@@ -135,6 +547,24 @@ class SyncedChapterScene(WordCuedScene):
     def setup(self):
         super().setup()
         self._init_sync_state()
+
+    # ------------------------------------------------------------------
+    # Class-level canonical cue loader (eliminates per-chapter wrappers)
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def load_cues(cls, build_dir=None, alignment_path=None, strict=False):
+        """Load chapter cues via the single canonical `load_cue_times()`."""
+        bdir = cls.build_dir if build_dir is None else build_dir
+        apath = cls.alignment_path if alignment_path is None else alignment_path
+        return load_cue_times(
+            cls.asr_file,
+            cls.word_cues,
+            build_dir=bdir,
+            chapter_id=cls.chapter_id or None,
+            alignment_path=apath,
+            strict=strict,
+        )
 
     # ------------------------------------------------------------------
     # Frame-accurate timing properties & SyncedScene protocol
@@ -192,15 +622,22 @@ class SyncedChapterScene(WordCuedScene):
     # Word-cue & shot-cue dictionary protocol
     # ------------------------------------------------------------------
 
-    def init_cues(self, asr_filename=None, word_cues=None, build_dir=None):
-        """Populate `self.cue_times` from ASR JSON if present, else provisional
-        `word_cues` or empty silent-preview dict."""
+    def init_cues(self, asr_filename=None, word_cues=None, build_dir=None, alignment_path=None, strict=None):
+        """Populate `self.cue_times` from verified ASR/alignment JSON if present,
+        else provisional `word_cues` or empty silent-preview dict."""
         self._ensure_sync_state()
         fname = asr_filename if asr_filename is not None else self.asr_file
         cues = self.word_cues if word_cues is None else word_cues
         bdir = self.build_dir if build_dir is None else build_dir
+        apath = self.alignment_path if alignment_path is None else alignment_path
+        is_strict = self.strict_cues if strict is None else bool(strict)
         self.cue_times, self.cue_source = load_cue_times(
-            fname, cues, build_dir=bdir, chapter_id=self.chapter_id or None,
+            fname,
+            cues,
+            build_dir=bdir,
+            chapter_id=self.chapter_id or None,
+            alignment_path=apath,
+            strict=is_strict,
         )
         self._ordered = sorted(self.cue_times.items(), key=lambda kv: kv[1])
         print(f"[cues] chapter={self.chapter_id or type(self).__name__} "
@@ -293,7 +730,110 @@ class SyncedChapterScene(WordCuedScene):
         return payload, out_path
 
     # ------------------------------------------------------------------
-    # Non-intrusive SMPTE safe-bounds layout lint
+    # 3D camera focus pushes & fixed-in-frame HUD protection
+    # ------------------------------------------------------------------
+
+    def register_fixed_hud(self, *mobs):
+        """Register 2D HUD overlays and the persistent top-left logo so they stay
+        locked in frame during 3D camera focus pushes / orbital framing."""
+        self._ensure_sync_state()
+        to_lock = []
+        logo = getattr(self, "_logo_mob", None)
+        if logo is not None:
+            to_lock.append(logo)
+        for m in mobs:
+            if m is not None:
+                to_lock.append(m)
+
+        new_fixed = []
+        existing_ids = {id(m) for m in self._fixed_hud_mobjects}
+        for m in to_lock:
+            if id(m) not in existing_ids:
+                self._fixed_hud_mobjects.append(m)
+                existing_ids.add(id(m))
+                new_fixed.append(m)
+
+        if to_lock and hasattr(self, "add_fixed_in_frame_mobjects"):
+            self.add_fixed_in_frame_mobjects(*to_lock)
+        return list(self._fixed_hud_mobjects)
+
+    def camera_focus_push(
+        self,
+        target=None,
+        zoom: float = 1.08,
+        phi_deg: float | None = None,
+        theta_deg: float | None = None,
+        frame_center=None,
+        run_time: float = 0.75,
+        restore: bool = False,
+        label: str | None = None,
+    ) -> dict:
+        """Apply a smooth, clamped 3D camera focus push compatible with `ThreeDScene`
+        and 2D `Scene` while keeping 2D HUD overlays and the persistent top-left logo
+        (`brand/logo_nobg.png`) fixed in frame."""
+        self._ensure_sync_state()
+        self.register_fixed_hud()
+
+        if frame_center is None and target is not None and hasattr(target, "get_center"):
+            c = target.get_center()
+            frame_center = [float(c[0]) * 0.25, float(c[1]) * 0.25, 0.0]
+
+        clamped = clamp_camera_focus(
+            phi_deg=phi_deg,
+            theta_deg=theta_deg,
+            zoom=zoom,
+            frame_center=frame_center,
+        )
+        rt = max(self.frame, float(run_time))
+
+        mode = "noop"
+        if hasattr(self, "move_camera"):
+            mode = "three_d_camera"
+            cam_kw = {"zoom": clamped["zoom"], "run_time": rt}
+            if clamped["phi_deg"] is not None:
+                cam_kw["phi"] = math.radians(clamped["phi_deg"])
+            if clamped["theta_deg"] is not None:
+                cam_kw["theta"] = math.radians(clamped["theta_deg"])
+            if clamped["frame_center"] is not None:
+                cam_kw["frame_center"] = clamped["frame_center"]
+            self.move_camera(**cam_kw)
+            if restore:
+                self.move_camera(zoom=1.0, frame_center=[0.0, 0.0, 0.0], run_time=rt * 0.75)
+        elif hasattr(getattr(self, "camera", None), "frame"):
+            mode = "moving_camera_2d"
+            cam_frame = self.camera.frame
+            if clamped["zoom"] != 1.0:
+                self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt)
+                if restore:
+                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=rt * 0.75)
+        elif target is not None and not self._is_fixed_hud(target) and clamped["zoom"] != 1.0:
+            mode = "target_focal_push"
+            self.play(target.animate.scale(clamped["zoom"]), run_time=rt)
+            if restore:
+                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=rt * 0.75)
+
+        record = {
+            "time": round(self.now, 3),
+            "mode": mode,
+            "label": label or "",
+            "phi_deg": clamped["phi_deg"],
+            "theta_deg": clamped["theta_deg"],
+            "zoom": clamped["zoom"],
+            "frame_center": clamped["frame_center"],
+            "fixed_hud_count": len(self._fixed_hud_mobjects),
+        }
+        self._camera_focus_history.append(record)
+        return record
+
+    def _is_fixed_hud(self, mob) -> bool:
+        logo = getattr(self, "_logo_mob", None)
+        if logo is not None and mob is logo:
+            return True
+        return any(mob is h for h in getattr(self, "_fixed_hud_mobjects", ()))
+
+    # ------------------------------------------------------------------
+    # Construct-time layout lint (SMPTE 80%, >=38pt, Noto Kufi Arabic,
+    # WCAG 2.2 AA contrast & opacity, persistent logo, text overlap)
     # ------------------------------------------------------------------
 
     def _is_lint_excluded(self, mob):
@@ -327,6 +867,23 @@ class SyncedChapterScene(WordCuedScene):
                 return True
         return False
 
+    def _has_persistent_top_left_logo(self) -> bool:
+        logo = getattr(self, "_logo_mob", None)
+        candidates = []
+        if logo is not None and logo in self.mobjects:
+            candidates.append(logo)
+        for m in self.mobjects:
+            if getattr(m, "z_index", 0) >= 1000 and m not in candidates:
+                candidates.append(m)
+        for cand in candidates:
+            try:
+                left, _right, _bottom, top = _bbox(cand)
+                if left < -4.0 and top > 2.0 and float(cand.width) > 0.1:
+                    return True
+            except Exception:
+                continue
+        return False
+
     def lint_frame_bounds(self, bounds=None):
         """Check top-level visible mobjects against 80% SMPTE safe bounds
         `[-6.4, 6.4]` x `[-3.6, 3.6]` (excluding full-bleed plates and top-left logo).
@@ -343,10 +900,7 @@ class SyncedChapterScene(WordCuedScene):
             if self._is_lint_excluded(mob):
                 continue
             try:
-                left = float(mob.get_left()[0])
-                right = float(mob.get_right()[0])
-                bottom = float(mob.get_bottom()[1])
-                top = float(mob.get_top()[1])
+                left, right, bottom, top = _bbox(mob)
             except Exception:
                 continue
             if left < x0 - 1e-3 or right > x1 + 1e-3 or bottom < y0 - 1e-3 or top > y1 + 1e-3:
@@ -357,11 +911,16 @@ class SyncedChapterScene(WordCuedScene):
                 )
                 violation = {
                     "kind": "outside_smpte_safe",
+                    "severity": "error",
                     "time": now,
                     "mobject": type(mob).__name__,
                     "label": str(label),
                     "bbox": [round(left, 3), round(right, 3), round(bottom, 3), round(top, 3)],
                     "bounds": [x0, x1, y0, y1],
+                    "detail": (
+                        f"{type(mob).__name__} ({label}) bbox={[round(left, 2), round(right, 2), round(bottom, 2), round(top, 2)]} "
+                        f"exceeds SMPTE safe bounds {[x0, x1, y0, y1]}"
+                    ),
                 }
                 violations.append(violation)
                 self._layout_violations.append(violation)
@@ -371,6 +930,190 @@ class SyncedChapterScene(WordCuedScene):
                     violation["bbox"], violation["bounds"], now,
                 )
 
+        return violations
+
+    def lint_frame(
+        self,
+        bounds=None,
+        min_font_size: float | None = None,
+        min_opacity: float = MIN_TEXT_OPACITY,
+        check_contrast: bool = True,
+        require_logo: bool | None = None,
+        check_overlap: bool = True,
+        strict: bool | None = None,
+    ) -> list[dict]:
+        """Run full construct-time layout lint on the active scene frame.
+
+        Enforces all 6 institutional layout gates:
+          1. `outside_smpte_safe`: 80% SMPTE title-safe bounds on visible foreground elements.
+          2. `font_too_small`: scaled effective font size >= 38pt (landscape) / >= 42pt (vertical).
+          3. `forbidden_font`: strict `Noto Kufi Arabic` font enforcement (zero fallback fonts).
+          4. `low_opacity` & `low_contrast`: WCAG 2.2 AA contrast (>=4.5:1 normal, >=3.0:1 large)
+             and minimum text opacity (>=0.85) against effective alpha-composited background.
+          5. `missing_logo`: persistent full-color top-left logo (`brand/logo_nobg.png`) presence.
+          6. `text_overlap`: active foreground text collision detection (>5% of smaller bbox area).
+
+        Returns the list of structured violation dicts; raises `LayoutLintError` when
+        `strict=True` (or `self.strict_lint=True` when `strict is None`).
+        """
+        self._ensure_sync_state()
+        now = round(self.now, 3)
+        violations: list[dict] = []
+
+        # 1. 80% SMPTE title-safe bounds on visible foreground mobjects
+        violations.extend(self.lint_frame_bounds(bounds=bounds))
+
+        frame_w = float(getattr(config, "frame_width", 14.222))
+        frame_h = float(getattr(config, "frame_height", 8.0))
+        eff_min_pt = (
+            float(min_font_size)
+            if min_font_size is not None
+            else float(MIN_FONT_SIZE_VERTICAL if frame_w < frame_h else MIN_FONT_SIZE_LANDSCAPE)
+        )
+
+        # Collect active foreground texts & filled background shapes
+        texts = []
+        shapes = []
+        logo = getattr(self, "_logo_mob", None)
+        for top_mob in list(self.mobjects):
+            if getattr(top_mob, "lint_ignore", False) or (logo is not None and top_mob is logo):
+                continue
+            if getattr(top_mob, "z_index", 0) >= 1000:
+                continue
+            for m, is_text in _walk_mobjects([top_mob]):
+                if getattr(m, "lint_ignore", False):
+                    continue
+                if is_text:
+                    texts.append(m)
+                else:
+                    try:
+                        if m.has_points() and float(getattr(m, "fill_opacity", 0.0) or 0.0) > 0.0:
+                            shapes.append(m)
+                    except Exception:
+                        pass
+
+        raw_bg = getattr(getattr(self, "camera", None), "background_color", C.BG)
+        base_bg = _to_hex(raw_bg) or C.BG
+
+        def _record(kind, mob, label, detail, **extra):
+            v = {
+                "kind": kind,
+                "severity": "error",
+                "time": now,
+                "mobject": type(mob).__name__ if mob is not None else "Scene",
+                "label": str(label),
+                "detail": detail,
+                **extra,
+            }
+            violations.append(v)
+            self._layout_violations.append(v)
+            logger.warning("[layout-lint] %s: %s at t=%.3fs", kind, detail, now)
+
+        for m in texts:
+            label = getattr(m, "source_text", None) or getattr(m, "text", None) or type(m).__name__
+
+            # 2. Scaled >=38pt minimum font size floor
+            eff_fs = effective_font_size_for_mobject(m)
+            if eff_fs is not None and eff_fs < eff_min_pt - 1e-3:
+                _record(
+                    "font_too_small",
+                    m,
+                    label,
+                    f"{label!r} scaled font_size {eff_fs:.1f}pt < {eff_min_pt:.0f}pt floor",
+                    font_size=round(eff_fs, 2),
+                    min_font_size=eff_min_pt,
+                )
+
+            # 3. Strict Noto Kufi Arabic font enforcement (zero fallback fonts)
+            font_name = _extract_text_font(m)
+            if font_name is not None and font_name != CANONICAL_FONT:
+                _record(
+                    "forbidden_font",
+                    m,
+                    label,
+                    f"{label!r} uses forbidden font {font_name!r} (required: {CANONICAL_FONT!r})",
+                    font=font_name,
+                    required_font=CANONICAL_FONT,
+                )
+
+            # 4. Opacity & WCAG 2.2 AA contrast check
+            fg_hex, alpha = _extract_fill(m)
+            if fg_hex is not None and alpha < float(min_opacity) - 1e-6:
+                _record(
+                    "low_opacity",
+                    m,
+                    label,
+                    f"{label!r} fill_opacity {alpha:.2f} < {min_opacity:.2f}",
+                    opacity=round(alpha, 3),
+                    min_opacity=min_opacity,
+                )
+
+            if check_contrast and fg_hex is not None:
+                try:
+                    l, r, b, tp = _bbox(m)
+                    cx, cy = (l + r) / 2.0, (b + tp) / 2.0
+                    back_hex = _effective_bg_at(cx, cy, base_bg, shapes, exclude=m)
+                    eff_fg = _blend_hex(fg_hex, back_hex, alpha) if alpha < 1.0 else fg_hex
+                    is_large = eff_fs is not None and eff_fs >= LARGE_TEXT_FONT_SIZE
+                    ratio = contrast_ratio(eff_fg, back_hex)
+                    if not wcag_ok(eff_fg, back_hex, large=is_large):
+                        need = 3.0 if is_large else 4.5
+                        _record(
+                            "low_contrast",
+                            m,
+                            label,
+                            f"{label!r} contrast {eff_fg} on {back_hex} = {ratio:.2f}:1 (< {need:.1f}:1 WCAG 2.2 AA)",
+                            fg=eff_fg,
+                            bg=back_hex,
+                            ratio=round(ratio, 2),
+                            required_ratio=need,
+                        )
+                except Exception:
+                    pass
+
+        # 5. Persistent full-color top-left logo presence
+        need_logo = self.require_logo_lint if require_logo is None else bool(require_logo)
+        if need_logo and not self._has_persistent_top_left_logo():
+            _record(
+                "missing_logo",
+                None,
+                "brand/logo_nobg.png",
+                "Persistent full-color top-left logo (brand/logo_nobg.png) is missing from frame",
+            )
+
+        # 6. Text overlap / collision detection across active foreground text mobjects
+        if check_overlap and len(texts) > 1:
+            boxes = []
+            for m in texts:
+                try:
+                    l, r, b, tp = _bbox(m)
+                    area = max(0.0, (r - l) * (tp - b))
+                    if area > 1e-6:
+                        boxes.append((m, l, r, b, tp, area))
+                except Exception:
+                    continue
+            for i in range(len(boxes)):
+                ma, al, ar_, ab, at, area_a = boxes[i]
+                for j in range(i + 1, len(boxes)):
+                    mb, bl, br, bb, bt, area_b = boxes[j]
+                    ix = max(0.0, min(ar_, br) - max(al, bl))
+                    iy = max(0.0, min(at, bt) - max(ab, bb))
+                    inter = ix * iy
+                    smaller = min(area_a, area_b)
+                    if smaller > 0.0 and (inter / smaller) > OVERLAP_AREA_THRESHOLD:
+                        la = getattr(ma, "source_text", None) or getattr(ma, "text", None) or type(ma).__name__
+                        lb = getattr(mb, "source_text", None) or getattr(mb, "text", None) or type(mb).__name__
+                        _record(
+                            "text_overlap",
+                            ma,
+                            f"{la} <-> {lb}",
+                            f"Text collision ({inter / smaller:.0%}): {la!r} overlaps {lb!r}",
+                            overlap_ratio=round(inter / smaller, 3),
+                        )
+
+        is_strict = self.strict_lint if strict is None else bool(strict)
+        if is_strict and violations:
+            raise LayoutLintError(violations)
         return violations
 
     # ------------------------------------------------------------------
@@ -399,9 +1142,11 @@ class SyncedChapterScene(WordCuedScene):
 
     def run_chapter_shots(self, shot_classes):
         """Execute `shot_classes` cleanly in sequence, trigger `cue_sound("transition")`
-        between shots, run non-intrusive SMPTE layout lint, and prevent mobject leaks."""
+        between shots, apply configured 3D camera focus pushes, run construct-time
+        layout lint, and prevent mobject leaks."""
         self._ensure_sync_state()
         shots = tuple(shot_classes)
+        focus_map = getattr(self, "CAMERA_FOCUS_PUSHES", None) or {}
         for idx, cls in enumerate(shots):
             prev_before = getattr(self, "_prev_shot_group", None)
             if idx > 0:
@@ -431,12 +1176,25 @@ class SyncedChapterScene(WordCuedScene):
                         self.remove(m)
                 self._prev_shot_group = None
 
+            # Optional 3D camera focus push for shots showcasing upgraded 3D visual components
+            push_spec = focus_map.get(cls.__name__)
+            if push_spec:
+                self.camera_focus_push(
+                    zoom=push_spec.get("zoom", 1.06),
+                    phi_deg=push_spec.get("phi_deg"),
+                    theta_deg=push_spec.get("theta_deg"),
+                    frame_center=push_spec.get("frame_center"),
+                    run_time=push_spec.get("run_time", 0.65),
+                    restore=push_spec.get("restore", False),
+                    label=cls.__name__,
+                )
+
             if self.lint_enabled:
-                self.lint_frame_bounds()
+                self.lint_frame()
 
     def construct(self):
         """Default chapter driver: load cues and run `self.SHOTS` in sequence."""
-        self.init_cues(build_dir=self.build_dir)
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
         self.run_chapter_shots(self.SHOTS)
 
     def tear_down(self):
@@ -446,9 +1204,21 @@ class SyncedChapterScene(WordCuedScene):
 
 
 __all__ = [
+    "ALIGNMENT_ENV_VAR",
+    "CAMERA_FOCUS_BOUNDS",
+    "CANONICAL_FONT",
+    "LARGE_TEXT_FONT_SIZE",
+    "MIN_FONT_SIZE_LANDSCAPE",
+    "MIN_FONT_SIZE_VERTICAL",
+    "MIN_TEXT_OPACITY",
+    "OVERLAP_AREA_THRESHOLD",
     "SMPTE_SAFE_BOUNDS",
     "SFX_PRESETS",
     "SFX_DIR",
+    "LayoutLintError",
+    "align_word_cues_to_words",
+    "clamp_camera_focus",
+    "effective_font_size_for_mobject",
     "load_cue_times",
     "SyncedChapterScene",
 ]

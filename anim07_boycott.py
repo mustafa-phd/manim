@@ -1,21 +1,18 @@
-"""Chapter 7 animated, radical rebuild 2026-12-19.
+"""Chapter 7 animated — word-cue forced-alignment synchronisation.
 
-Word-cue synchronisation, not total-duration: every element/movement is
-bound to one literal spoken word (build/cues-ch05_07.md). at(cue) syncs
-to the cue word's absolute ASR start; dur(cue) spans to the next cue
-word. Times come from build/cues-ch05_07-asr.json when it exists
-({cue_key: {"word": ..., "start": s, "end": s}} from forced alignment
-of the final narration); until the voice exists the PROVISIONAL times
-below only time the silent preview and must never ship as a lock.
+Every element/movement is bound to a literal spoken word from
+`video/script-round36.txt` (lines 35–45: parliament vote boycott, attendance,
+administrative expansion, al-Yasiri warning, 300–600 staff, 2027 budget draft,
+Article 19, and 20% cancelled vs 10% tax).
 """
 from pathlib import Path
 
-from components.sync import SyncedChapterScene, load_cue_times as _load_cue_times
+from components.sync import SyncedChapterScene
 import shots07_boycott as s
 
 BUILD = Path(__file__).resolve().parent
 
-# cue_key -> (literal spoken word in script-working-eval11.txt, provisional s)
+# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("s45.question", "أعلنت", 0.70),
     ("s45.huquq", "حقوق", 1.85),
@@ -43,7 +40,6 @@ WORD_CUES = [
     ("s50.dept", "خمسة", 41.45),
     ("s50.leaves", "وعشرات", 42.60),
     ("s50.section", "خمسة", 43.75),
-    # S51 (helium2): spoken order, units apart.
     ("s51.departments", "خمسة", 47.30),
     ("s51.dozens", "وعشرات", 48.45),
     ("s51.over75", "وبعض", 49.60),
@@ -52,9 +48,6 @@ WORD_CUES = [
     ("s52.cited", "تسعمية", 57.75),
     ("s52.published", "خمسمية", 58.90),
     ("s52.clash", "بينما", 60.05),
-    # S52b (helium14-A): montage after S52, before S53; cue
-    # words are line 39's literal words (تلثمية/ستمية/تشمل/
-    # أربعة), provisional times shifted accordingly below.
     ("s52b.start300", "تلثمية", 61.20),
     ("s52b.to600", "ستمية", 62.35),
     ("s52b.question", "تشمل", 63.50),
@@ -63,8 +56,6 @@ WORD_CUES = [
     ("s53.roof", "شعبة", 69.35),
     ("s53.crane", "مناصب", 70.50),
     ("s53.late", "منين", 71.65),
-    # Spoken order: S53 posts, S53E 15 vs 19 Dec (line 41),
-    # S53B tax 10, S53F celebrity ad fees (line 43), S53C, S53D.
     ("s53e.discussed", "بخمسطعش", 72.80),
     ("s53e.statement", "بيان", 73.95),
     ("s53e.reports", "تقارير", 75.10),
@@ -92,10 +83,6 @@ WORD_CUES = [
 ]
 
 
-def load_cue_times():
-    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD, chapter_id="ch07")
-
-
 class Chapter07(SyncedChapterScene):
     animate_mode = True
     chapter_id = "ch07"
@@ -110,3 +97,6 @@ class Chapter07(SyncedChapterScene):
         s.S53FCelebrityAdFees, s.S53CArticle19Retain80,
         s.S53DTax20CancelledVs10,
     )
+
+
+load_cue_times = Chapter07.load_cues

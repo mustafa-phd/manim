@@ -3606,7 +3606,7 @@
     ]
   },
   {
-    "path": "ziggurat.jpg",
+    "path": "ch02_04/ziggurat.jpg",
     "query": "Ziggurat of Ur Nasiriyah Sumerian temple facade",
     "context_ar": "زقورة أور — بوابة أور والخدمات الحكومية",
     "source_type": "remote",
@@ -3643,6 +3643,26 @@
     "screening_flags": [],
     "shots": [
       "S07NameShrink"
+    ]
+  },
+  {
+    "path": "ch02_04/iraqi_dinar_bundles_crop.jpg",
+    "query": "Iraqi dinar banknotes currency closeup",
+    "context_ar": "الدينار العراقي وسعر الصرف والمحفظة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S25WhoPays"
     ]
   }
 ]
