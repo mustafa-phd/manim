@@ -11,14 +11,18 @@ to a literal trigger word in build/cues-ch08_10.md and fires at that
 word's ASR start time when the voice exists; provisional holds here
 are NOT the final timing.
 """
-from manim import Scene
-
+from components.sync import SyncedChapterScene
 import shots10_obstacles as s
 
 
-class Chapter10(Scene):
+class Chapter10(SyncedChapterScene):
     animate_mode = True
-
-    def construct(self):
-        for cls in (s.S77AppBreaksDayOne, s.S78ThreeObstacles, s.S79ElectronicThenPaper, s.S80GatewaysUnavailable, s.S81CommissionCap, s.S81bSaleEffect, s.S81cPlanLimits, s.S81dLocal, s.S81d2Small, s.S81eAlternatives, s.S82EcommerceSystem, s.S83NoDisputeMechanism, s.S84AiNeedsGround, s.S85WhoIsResponsible, s.S86SameSlogan):
-            cls.construct(self)
+    chapter_id = "ch10"
+    asr_file = "cues-ch08_10-asr.json"
+    SHOTS = (
+        s.S77AppBreaksDayOne, s.S78ThreeObstacles, s.S79ElectronicThenPaper,
+        s.S80GatewaysUnavailable, s.S81CommissionCap, s.S81bSaleEffect,
+        s.S81cPlanLimits, s.S81dLocal, s.S81d2Small, s.S81eAlternatives,
+        s.S82EcommerceSystem, s.S83NoDisputeMechanism, s.S84AiNeedsGround,
+        s.S85WhoIsResponsible, s.S86SameSlogan,
+    )
