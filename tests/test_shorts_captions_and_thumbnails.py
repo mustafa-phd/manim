@@ -19,7 +19,6 @@ from pipeline.thumbnail_gen import (
     DARK_INDIGO,
     DEFAULT_MANIFEST_JSON,
     HERO_RENDER_MODE,
-    HERO_THREE_D_COMPONENTS,
     THUMB_HEIGHT,
     THUMB_WIDTH,
     ThumbnailSpec,
@@ -157,7 +156,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
     assert "highlight_badge" not in raw_json, "Forbidden highlight_badge leaked into manifest.json"
 
     manifest = json.loads(raw_json)
-    assert manifest["hero_render_mode"] == HERO_RENDER_MODE == "manim_3d"
+    assert manifest["hero_render_mode"] == HERO_RENDER_MODE == "cinematic_editorial"
     assert manifest["question_count"] == 2
     assert manifest["has_channel_logo"] is False
     assert manifest["bg_color"] == DARK_INDIGO
@@ -167,7 +166,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
     assert set(manifest["rendered_boxes"].keys()) == {"question_primary", "question_secondary"}
     assert set(manifest["wcag_contrast"].keys()) == {"question_primary", "question_secondary"}
 
-    seen_components: set[str] = set()
+    seen_styles: set[str] = set()
     for vid, vmeta in manifest["variants"].items():
         rel_path = vmeta["output_path"]
         assert not rel_path.startswith("/"), f"Non-portable absolute path for {vid}: {rel_path}"
@@ -177,21 +176,22 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
         with Image.open(full_path) as im:
             assert im.size == (3840, 2160)
 
-        assert vmeta["hero_render_mode"] == "manim_3d"
-        assert vmeta["hero_three_d_component"] == HERO_THREE_D_COMPONENTS[vmeta["hero_style"]]
-        seen_components.add(vmeta["hero_three_d_component"])
+        assert vmeta["hero_render_mode"] == "cinematic_editorial"
+        seen_styles.add(vmeta["hero_style"])
         assert vmeta["question_count"] == 2
         assert vmeta["has_channel_logo"] is False
         assert vmeta["bg_color"] == DARK_INDIGO
+        assert vmeta["divider_lines"] == 0
         assert "highlight_badge" not in vmeta
         assert "badge" not in vmeta["rendered_boxes"]
         assert vmeta["wcag_contrast"]["question_primary"] >= 4.5
         assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5
 
-    assert seen_components == {"institutional_plaque_3d", "radial_gauge_3d", "bar_chart_3d"}
+    assert seen_styles == {"editorial_skyline", "editorial_orbital", "editorial_heritage"}
     vc = manifest["variants"]["variant_c"]
-    assert episode_facts.ECOMMERCE_SALES_AR in vc["question_primary"]
-    assert episode_facts.PROFIT_TAX_RANGE_AR in vc["question_primary"]
+    vc_combined = f"{vc['question_primary']} {vc['question_secondary']}"
+    assert episode_facts.ECOMMERCE_SALES_AR in vc_combined
+    assert episode_facts.PROFIT_TAX_RANGE_AR in vc_combined
 
 
 # ---------------------------------------------------------------------------
@@ -215,4 +215,5 @@ def test_all_subprocess_run_calls_have_explicit_timeout():
                 assert "timeout" in kw_names, (
                     f"{rel}:{node.lineno} subprocess.run() is missing explicit timeout="
                 )
-        assert run_calls >= 1
+        if rel == "pipeline/build_video.py":
+            assert run_calls >= 1

@@ -1346,6 +1346,66 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                 thumb_violations.append(
                     f"thumbnails/manifest.json [{scope}] must define both question_primary and question_secondary"
                 )
+            else:
+                q1_words = len(q1.split())
+                q2_words = len(q2.split())
+                if q1_words > 4:
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json [{scope}] question_primary exceeds 4 words ({q1_words}): {q1!r}"
+                    )
+                if q2_words > 4:
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json [{scope}] question_secondary exceeds 4 words ({q2_words}): {q2!r}"
+                    )
+                if (q1_words + q2_words) > 7:
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json [{scope}] total cover words exceed 7 ({q1_words + q2_words})"
+                    )
+            # Enforce real photographic backdrop & forbid cheap/boxy cover regressions
+            if "backdrop_mode" in obj and obj.get("backdrop_mode") != "photographic_scrim":
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] forbids non-photographic backdrop_mode={obj.get('backdrop_mode')!r}"
+                )
+            if "backdrop_source" in obj:
+                bsrc = obj.get("backdrop_source")
+                if not bsrc or not _is_portable_repo_posix_path(bsrc) or not (root / str(bsrc)).is_file():
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json [{scope}] missing or non-portable photographic backdrop_source: {bsrc!r}"
+                    )
+            if obj.get("emblem_style") == "white_sticker":
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] forbids harsh white_sticker emblem_style"
+                )
+            if isinstance(obj.get("divider_lines"), int) and obj["divider_lines"] > 0:
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] forbids arbitrary divider_lines={obj['divider_lines']}"
+                )
+            # Pixel-level photographic variance & bottom-right timestamp clearance when PNG exists on disk
+            if isinstance(out_p, str) and _is_portable_repo_posix_path(out_p):
+                png_file = root / out_p
+                if png_file.is_file():
+                    try:
+                        import numpy as _np
+                        from PIL import Image as _PILImage
+
+                        with _PILImage.open(png_file) as _im:
+                            _arr = _np.asarray(_im.convert("RGB"), dtype=_np.float32)
+                        # Left photographic focal zone must have real photographic dynamic range (not flat indigo)
+                        _focal_std = float(_arr[350:1800, 120:1450].std())
+                        if _focal_std < 12.0:
+                            thumb_violations.append(
+                                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks photographic dynamic range (std={_focal_std:.2f} < 12.0)"
+                            )
+                        # Bottom-right YouTube timestamp exclusion zone must remain clean & dark
+                        _ts_mean = float(_arr[1760:2160, 3120:3840].mean())
+                        if _ts_mean >= 45.0:
+                            thumb_violations.append(
+                                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
+                            )
+                    except Exception as exc:
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] failed to inspect rendered PNG {out_p!r}: {exc}"
+                        )
             # Forbidden third badge text (highlight_badge / badge / rendered_boxes.badge)
             badge_val = obj.get("highlight_badge")
             if isinstance(badge_val, str) and badge_val.strip():
