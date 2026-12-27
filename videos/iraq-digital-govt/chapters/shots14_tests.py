@@ -1,21 +1,68 @@
-"""Chapter 14 (S111-S124) — the three practical tests, verdict & YouTube end-bridge."""
+"""Chapter 14 (S111–S124, three practical tests, verdict & YouTube end-bridge) — studio RTL rebuild."""
+from __future__ import annotations
 
-from manim import DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, ThreeDScene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Group, Rectangle, ThreeDScene
 
-from chapters._helpers import (CH11_PLATES,
-                               _place_caption_safe, cine_linear_hud as cine,
-                               cue_word_timestamps as _cue_word_timestamps,
-                               lock_2d_hud as _lock_2d_hud)
-from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
-                    arabic_question, clamp_safe, divider, fit,
-                    frame_3d_safe, headline, icon,
-                    load_icon, orbital_network_3d, rtl_row)
-from components.charts import rtl_timeline_3d
-from components.shot_helpers import (shot_big as big, shot_bignum as bignum)
+from chapters._helpers import (
+    CH11_PLATES,
+    ar_numbered_list,
+    ar_paragraph,
+    cine_linear_hud as cine,
+    comparison_columns,
+    cue_word_timestamps as _cue_word_timestamps,
+    fit_width,
+    glass_card,
+    icon_label_list,
+    kpi_badge,
+    lock_2d_hud as _lock_2d_hud,
+    rtl_grid,
+    rtl_row,
+    timeline_nodes_rtl,
+)
+from components.shot_helpers import shot_big as big
 from components.tokens import C, EASE
+from pipeline.common import (
+    CORAL,
+    GOLD,
+    HEADLINE_MAX_WIDTH,
+    SKY,
+    TEAL,
+    VIOLET,
+    clamp_safe,
+)
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
+
+
+def _hdr_kw(grid, hdr):
+    """Keep `cine()` headline aligned flush to the RTLGrid header position."""
+    return {
+        "head_x": float(hdr.get_center()[0]),
+        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
+    }
+
+
+def _framed_labeled_photo(name, w, h, focal, border, text, *, darken=0.95):
+    """Framed photo card with auto-wrapped Arabic caption inside a bottom dark strip."""
+    card = photo_card(name, w, h, focal=focal, border=border, darken=darken)
+    lab = ar_paragraph(
+        text,
+        max_width=w - 0.34,
+        size=38,
+        color=CREAM,
+        line_buff=0.12,
+        alignment="CENTER",
+        max_lines=2,
+        allow_latin=True,
+    )
+    strip_h = max(0.92, float(lab.height) + 0.30)
+    strip = Rectangle(width=w, height=strip_h, fill_color=C.SHADOW, fill_opacity=0.86, stroke_width=0)
+    strip.align_to(card[1], DOWN).align_to(card[1], LEFT)
+    lab.align_to(strip, UP).align_to(strip, LEFT).shift(
+        DOWN * ((strip_h - lab.height) / 2) + RIGHT * ((w - lab.width) / 2)
+    )
+    return Group(card, strip, lab)
 
 
 def _bridge_word_timestamps(scene, text: str, run_time: float):
@@ -26,555 +73,649 @@ def _bridge_word_timestamps(scene, text: str, run_time: float):
     return _cue_word_timestamps(scene, text, None, run_time)
 
 
+# ================================================================ chapter 14
 class S111ThreeTests(ThreeDScene):
-    """Three framed real-photo panels paired with 3D numbered test plaques."""
+    """Three practical tests framed as uniform photo cards in RTL order."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s111_three_practical_tests.jpg", darken=0.4, tint=0.44,
+            "s111_three_practical_tests.jpg",
+            darken=0.44,
+            tint=0.44,
             scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
             z_index=-10,
         )
-        panels = []
-        for name, focal, color, number, text, ic_name in [
-            ("s111_test_transparent_account.jpg", (0.36, 0.42), GOLD, "1", "حساب شفاف", "calculator-fill"),
-            ("s111_test_law_transparency.jpg", (0.5, 0.45), TEAL, "2", "قانون وشفافية", "file-earmark-text-fill"),
-            ("pexels_6282081.jpg", (0.58, 0.55), VIOLET, "3", "معاملة بالموبايل", "phone-fill"),
-        ]:
-            card = photo_card(name, 3.45, 3.10, focal=focal, border=color)
-            label_row = fit(
-                rtl_row(bignum(number, size=54, color=color),
-                        big(text, size=44, color=CREAM), buff=0.22),
-                3.45,
-            )
-            ic_badge = load_icon(ic_name, pack="bootstrap", color=color, height=0.44)
-            panels.append(Group(ic_badge, card, label_row).arrange(DOWN, buff=0.22))
-
+        g = rtl_grid()
+        hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=54)
+        panels = [
+            _framed_labeled_photo("s111_test_transparent_account.jpg", 3.35, 3.25, (0.36, 0.42), GOLD, "1 · حساب شفاف"),
+            _framed_labeled_photo("s111_test_law_transparency.jpg", 3.35, 3.25, (0.50, 0.45), TEAL, "2 · قانون وشفافية"),
+            _framed_labeled_photo("pexels_6282081.jpg", 3.35, 3.25, (0.58, 0.55), VIOLET, "3 · معاملة بالموبايل"),
+        ]
         row = Group(*reversed(panels)).arrange(RIGHT, buff=0.38)
-        _place_caption_safe(row, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("ثلاثة اختبارات", size=74),
-             [(pn, "rise") for pn in panels])
+        g.place_in_body(row, header_mob=hdr, gap=0.34)
+        cine(self, p, hdr, [(pn, "rise") for pn in panels], **_hdr_kw(g, hdr))
 
 
 class S112FeasibilityStudy(ThreeDScene):
-    """Two real document photos flanking ؟ above a canonical demands strip."""
+    """Two document cards (133-page study vs June 2026 feasibility) above demands strip."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "archive.jpg", darken=0.42, tint=0.46, blur=5, focus=(0.5, 0.45),
+            "archive.jpg",
+            darken=0.44,
+            tint=0.46,
+            blur=5,
+            focus=(0.5, 0.45),
             scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.52)),
             z_index=-10,
         )
-        card_r = photo_card("s112_draft_law_signing.jpg", 4.35, 3.15,
-                            focal=(0.55, 0.45), border=TEAL, darken=0.7, tint=0.36)
-        lab_r = fit(
-            rtl_row(big("دراسة منقولة", size=48, color=CREAM),
-                    bignum("133", size=62, color=TEAL),
-                    big("صفحة", size=48, color=CREAM), buff=0.30),
-            4.6,
+        g = rtl_grid()
+        hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=52)
+        doc_r = _framed_labeled_photo(
+            "s112_draft_law_signing.jpg", 4.95, 2.55, (0.55, 0.45), TEAL, "دراسة منقولة · 133 صفحة", darken=0.80,
         )
-        right_doc = Group(card_r, lab_r).arrange(DOWN, buff=0.28)
-
-        card_l = photo_card("s112_feasibility_133_pages.jpg", 4.35, 3.15,
-                            focal=(0.22, 0.5), border=CORAL, darken=0.68, tint=0.34)
-        lab_l = fit(
-            rtl_row(big("دراسة جدوى حزيران", size=48, color=CREAM),
-                    bignum("2026", size=62, color=CORAL), buff=0.30),
-            4.6,
+        doc_l = _framed_labeled_photo(
+            "s112_feasibility_133_pages.jpg", 4.95, 2.55, (0.22, 0.50), CORAL, "دراسة جدوى حزيران 2026", darken=0.80,
         )
-        left_doc = Group(card_l, lab_l).arrange(DOWN, buff=0.28)
-
-        q = arabic_question(size=220, color=GOLD)
-        docs_row = Group(left_doc, q, right_doc).arrange(RIGHT, buff=0.42)
-
-        demands = fit(
-            rtl_row(
-                big("مسودة القانون", size=50, color=CREAM),
-                big("·", size=50, color=GOLD),
-                big("الكلفة والميزانية", size=50, color=CREAM),
-                big("·", size=50, color=GOLD),
-                big("دراسة الجدوى", size=50, color=GOLD),
-                buff=0.30,
-            ),
-            HEADLINE_MAX_WIDTH,
+        docs_row = Group(doc_l, doc_r).arrange(RIGHT, buff=0.50)
+        demands = glass_card(
+            "المطلوب نشره: المسودة · الكلفة · دراسة الجدوى",
+            accent=GOLD,
+            icon_name="file-earmark-text-fill",
+            width=10.4,
+            min_height=0.88,
+            title_size=38,
+            opacity=0.82,
+            accent_bar="right",
         )
-        layout = Group(docs_row, demands).arrange(DOWN, buff=0.42)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("الدراسة والجدوى: وثيقتان؟", size=68),
-             [(right_doc, "rise"), (left_doc, "rise"), (q, "pop"), (demands, "rise")])
+        body = Group(docs_row, demands).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.26)
+        cine(
+            self,
+            p,
+            hdr,
+            [(doc_r, "rise"), (doc_l, "rise"), (demands, "pop")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S113DraftDeadline(ThreeDScene):
-    """Reported three-month promise alone — political promise, not binding deadline."""
+    """Reported three-month promise — political promise, not binding legal deadline."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s113_draft_three_month_deadline.jpg", darken=0.58, tint=0.34,
-            focus=(0.62, 0.45), blur=8,
-            scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48),
-                    ("right", 0.75, 0.55)),
+            "s113_draft_three_month_deadline.jpg",
+            darken=0.56,
+            tint=0.38,
+            focus=(0.62, 0.45),
+            blur=8,
+            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.50)),
             z_index=-10,
         )
-        hero = fit(
-            VGroup(
-                rtl_row(bignum("3", size=230, color=GOLD),
-                        big("أشهر", size=84, color=GOLD), buff=0.4),
-                big("بلا بداية ثابتة", size=60, color=CREAM),
-                big("مو موعد ملزم", size=56, color=CORAL),
-            ).arrange(DOWN, buff=0.45),
-            8.6,
+        g = rtl_grid()
+        hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=54)
+        badge = kpi_badge(
+            "3 أشهر",
+            "وعد إعلامي غير ملزم",
+            accent=GOLD,
+            icon_name="hourglass-split",
+            value_size=68,
+            label_size=38,
+            width=4.2,
+            opacity=0.82,
         )
-        _place_caption_safe(hero, max_width=8.6, max_height=4.55)
-        cine(self, p, headline("مهلة الثلاثة أشهر", size=64), [(hero, "rise")])
+        questions = glass_card(
+            "أسئلة بلا جواب",
+            bullets=[
+                "ما مصدر الوعد وبدايته؟",
+                "أين نص مسودة القانون؟",
+            ],
+            accent=CORAL,
+            icon_name="question-circle-fill",
+            width=6.2,
+            min_height=3.0,
+            title_size=40,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="both",
+        )
+        g.place_in_body(rtl_row(questions, badge, buff=0.50), header_mob=hdr, gap=0.30)
+        cine(self, p, hdr, [(badge, "pop"), (questions, "rise")], **_hdr_kw(g, hdr))
 
 
 class S114HundredDayPlan(ThreeDScene):
-    """Conditional 100-day plan as a 3D RTL timeline above a 3D institutional plaque."""
+    """Conditional 100-day plan presented as a clean RTL vertical timeline."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s114_hundred_day_plan.jpg", darken=0.42, tint=0.4,
-            scrims=(("top", 0.92, 0.5), ("bottom", 0.95, 0.68)),
+            "s114_hundred_day_plan.jpg",
+            darken=0.46,
+            tint=0.42,
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.58)),
             z_index=-10,
         )
-        tl = rtl_timeline_3d(
-            milestones=[
-                ("18 تشرين الثاني 2026", "إعلان الخطة", GOLD),
-                ("100 يوم", "إذا انحسبت من إعلانها", CORAL),
-                ("نهاية 100 يوم", "موعد النهاية المشروط", SKY),
+        g = rtl_grid()
+        hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=54)
+        tl = timeline_nodes_rtl(
+            [
+                ("18 تشرين الثاني 2026", "إعلان خطة المئة يوم بالبرلمان", GOLD),
+                ("100 يوم", "تُقاس فقط من تاريخ بدئها المعلن", CORAL),
+                ("الشرط", "إعلان البداية والنهاية والمخرجات", SKY),
             ],
-            width=9.8,
-            depth=0.22,
-            tilt_deg=(10, -8),
+            orientation="vertical",
+            max_item_width=9.6,
+            label_size=38,
+            tag_size=40,
+            buff=0.38,
         )
-        frame_3d_safe(tl)
-        fit(tl, HEADLINE_MAX_WIDTH)
-        plan = fit(
-            rtl_row(
-                icon("calendar-check-fill", SKY, 0.78),
-                big("مشروطة ببداية معلنة", size=54, color=SKY),
-                buff=0.32,
-            ),
-            HEADLINE_MAX_WIDTH,
-        )
-        stack = Group(tl, plan).arrange(DOWN, buff=0.48)
-        _place_caption_safe(stack, max_width=10.5, max_height=4.65)
-        head114 = rtl_row(
-            big("خطة", size=70, color=C.TEXT),
-            bignum("100", size=92, color=C.TEXT),
-            big("يوم وحدها", size=70, color=C.TEXT),
-            buff=0.36,
-        )
-        cine(self, p, head114, [(tl, "grow"), (plan, "rise")],
-             head_x=1.0, head_max_width=9.2)
+        g.place_in_body(tl, header_mob=hdr, gap=0.30, align="RIGHT")
+        tl.align_to(hdr, RIGHT)
+        cine(self, p, hdr, [(tl.rail, "fade")] + [(r, "rise") for r in tl.rows], **_hdr_kw(g, hdr))
 
 
 class S115DraftMustSettle(ThreeDScene):
-    """Four authorities converging on the draft law as a box-free 3D orbital network."""
+    """Four authorities whose powers the draft law must settle explicitly."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s115_draft_must_settle_powers.jpg", darken=0.40, tint=0.46,
-            blur=2, focus=(0.5, 0.45),
+            "s115_draft_must_settle_powers.jpg",
+            darken=0.44,
+            tint=0.46,
+            blur=2,
+            focus=(0.5, 0.45),
             scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)),
             z_index=-10,
         )
-        net = orbital_network_3d(
-            "القانون يحسم",
-            ["الاتصالات", "البنك المركزي", "الإعلام والاتصالات", "الإقليم"],
-            orbit_radius=2.35,
-            center_radius=0.52,
-            node_radius=0.28,
-            center_color=GOLD,
-            node_colors=[SKY, TEAL, VIOLET, GOLD],
-            center_icon="file-earmark-text-fill",
-            node_icons=["broadcast", "bank", "diagram-3-fill", "building-fill"],
-            ring_tilt_deg=22.0,
-            label_size=38,
-        )
-        frame_3d_safe(net)
-        _place_caption_safe(net, max_width=10.4, max_height=4.35)
-        cine(self, p, headline("الصلاحيات مو محسومة", size=66),
-             [(net.orbit_ring, "fade"), (net.connectors, "fade"),
-              (net.hub, "grow"), (net.nodes, "grow"),
-              (net.icons, "pop"), (net.labels, "rise")])
+        g = rtl_grid()
+        hdr = g.header_zone("القانون يجب أن يحسم الصلاحيات", accent=GOLD, title_size=48)
+        cards = [
+            glass_card("وزارة الاتصالات", accent=SKY, icon_name="broadcast", width=5.1, min_height=1.55, title_size=40, opacity=0.80),
+            glass_card("البنك المركزي", accent=TEAL, icon_name="bank", width=5.1, min_height=1.55, title_size=40, opacity=0.80),
+            glass_card("هيئة الإعلام والاتصالات", accent=VIOLET, icon_name="diagram-3-fill", width=5.1, min_height=1.55, title_size=40, opacity=0.80),
+            glass_card("العلاقة مع الإقليم", accent=GOLD, icon_name="building-fill", width=5.1, min_height=1.55, title_size=40, opacity=0.80),
+        ]
+        grid = Group(
+            rtl_row(cards[0], cards[1], buff=0.46),
+            rtl_row(cards[2], cards[3], buff=0.46),
+        ).arrange(DOWN, buff=0.36)
+        g.place_in_body(grid, header_mob=hdr, gap=0.34)
+        cine(self, p, hdr, [(c, "pop") for c in cards], **_hdr_kw(g, hdr))
 
 
 class S116DataAndResearchers(ThreeDScene):
-    """Reader hero right; three legal protection lines stacked relationally left."""
+    """Three legal protection pillars right-aligned left of right-bleed reader photo."""
+
     def construct(self):
         p = CH11_PLATES.bleed(
-            "pexels_17155842.jpg", side="right", frac=0.56,
-            darken=0.56, tint=0.32, focus=(0.64, 0.5), z_index=-10,
+            "pexels_17155842.jpg",
+            side="left",
+            frac=0.44,
+            darken=0.54,
+            tint=0.34,
+            focus=(0.55, 0.5),
+            z_index=-10,
         )
-        rows = [
-            big(t, size=58, color=c)
-            for t, c in [
-                ("بيانات المواطنين", TEAL),
-                ("بيانات حساسة", CORAL),
-                ("حقوق الباحثين", GOLD),
-            ]
-        ]
-        group = fit(VGroup(*rows).arrange(DOWN, buff=0.78, aligned_edge=RIGHT), 5.5)
-        _place_caption_safe(group, max_width=5.5, max_height=4.5, edge=LEFT)
-        from components.arabic import ar as _ar
-        head = VGroup(_ar("حماية بنص قانوني", size=54, color=C.TEXT))
-        cine(self, p, head, [(r, "rise") for r in rows],
-             head_x=-2.6, head_max_width=5.0)
+        g = rtl_grid()
+        hdr = g.header_zone("حماية بنص قانوني صريح", accent=TEAL, title_size=52)
+        items = icon_label_list(
+            [
+                ("people-fill", "حماية بيانات المواطنين", None, TEAL),
+                ("shield-lock-fill", "ضوابط البيانات الحساسة", None, CORAL),
+                ("mortarboard-fill", "ضمان حقوق الباحثين", None, GOLD),
+            ],
+            title_size=42,
+            max_width=6.6,
+            icon_height=0.54,
+            item_buff=0.44,
+        )
+        g.place_in_body(items, header_mob=hdr, gap=0.36, align="RIGHT")
+        items.align_to(hdr, RIGHT)
+        cine(self, p, hdr, [(r, "rise") for r in items.rows], **_hdr_kw(g, hdr))
 
 
 class S117PrepareNotPublish(ThreeDScene):
-    """Two parallel RTL verification paths separated by a vertical divider."""
+    """Two parallel RTL verification paths for the draft law."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s117_prepare_not_publish.jpg", darken=0.5, tint=0.38, blur=3,
-            focus=(0.5, 0.45),
-            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54),
-                    ("left", 0.8, 0.52), ("right", 0.8, 0.52)),
-            z_index=-10,
-        )
-
-        def path(icon_name, color, condition, verdict):
-            cond = VGroup(*[big(t, size=60, color=CREAM) for t in condition]).arrange(DOWN, buff=0.18)
-            verd = big(verdict, size=64, color=color)
-            col = Group(
-                icon(icon_name, color, 1.22),
-                cond,
-                icon("arrow-down", color, 0.78),
-                verd,
-            ).arrange(DOWN, buff=0.36)
-            return fit(col, 5.2)
-
-        right_path = path("megaphone-fill", TEAL, ["لا إعلان", "عن إعدادها"], "جواب بحد ذاته")
-        left_path = path("eye-slash-fill", CORAL, ["انكتبت", "بلا نشر"], "نقص شفافية")
-        vdiv = Line([0, 2.2, 0], [0, -2.2, 0], color=CREAM, stroke_width=3, stroke_opacity=0.45)
-
-        layout = Group(left_path, vdiv, right_path).arrange(RIGHT, buff=0.50)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("المسودة: وين الدليل؟", size=64),
-             [(right_path, "rise"), (vdiv, "fade"), (left_path, "rise")])
-
-
-class S117bHundredDayRequirements(ThreeDScene):
-    """100-day plan requirements in an RTL icon-arrow sequence."""
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s117b_hundred_day_requirements.jpg", darken=0.46, tint=0.40,
-            focus=(0.5, 0.55), sat=1.15,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)),
-            z_index=-10,
-        )
-        lower_lab = fit(
-            rtl_row(big("متطلبات خطة", size=56, color=SKY),
-                    bignum("100", size=76, color=SKY),
-                    big("يوم", size=56, color=SKY), buff=0.3),
-            7.2,
-        )
-        nodes = []
-        for name, color, text in [
-            ("calendar-check-fill", TEAL, "إعلان|البداية"),
-            ("flag-fill", GOLD, "إعلان|النهاية"),
-            ("box-seam-fill", VIOLET, "شنو يخلص|بيها"),
-        ]:
-            lab = VGroup(*[big(t, size=50, color=CREAM) for t in text.split("|")]).arrange(DOWN, buff=0.14)
-            nodes.append(fit(VGroup(icon(name, color, 1.40), lab).arrange(DOWN, buff=0.30), 3.6))
-
-        arrows = [icon("arrow-left", SKY, 0.80) for _ in range(2)]
-        seq = rtl_row(nodes[0], arrows[0], nodes[1], arrows[1], nodes[2], buff=0.35)
-        ask = fit(big("بالضبط؟", size=60, color=GOLD), 3.6)
-
-        layout = Group(lower_lab, seq).arrange(DOWN, buff=0.45)
-        ask.next_to(nodes[2], DOWN, buff=0.24)
-        full_grp = Group(layout, ask)
-        _place_caption_safe(full_grp, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("شنو المطلوب؟", size=64),
-             [(lower_lab, "rise"), (nodes[0], "pop"),
-              (arrows[0], "fade"), (nodes[1], "pop"),
-              (arrows[1], "fade"), (nodes[2], "pop"), (ask, "rise")])
-
-
-class S118TransparentAccount(ThreeDScene):
-    """$150M dollar-bundles card left paired with two separated question zones right."""
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s118_transparent_savings_audit.jpg", darken=0.52, tint=0.42, blur=6,
-            focus=(0.5, 0.45),
-            scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.52),
-                    ("right", 0.86, 0.6)),
-            z_index=-10,
-        )
-        card_w, photo_h = 4.9, 3.35
-        hero_card = photo_card(
-            "s118_savings_150m_dollars.jpg", card_w, photo_h,
-            focal=(0.5, 0.42), border=GOLD, darken=0.98,
-        )
-        hero_text = fit(
-            rtl_row(bignum("150", size=112, color=GOLD),
-                    big("مليون دولار", size=58, color=CREAM), buff=0.30),
-            4.8,
-        )
-        hero = Group(hero_card, hero_text).arrange(DOWN, buff=0.24)
-
-        def_group = fit(big("تعريف الثانية بعد النفط؟", size=52, color=GOLD), 5.6)
-        rule = divider(color=CREAM, width=5.6, stroke_width=4, opacity=0.7)
-        badge_grp = fit(big("بلا مدة ولا منهجية", size=56, color=CORAL), 5.6)
-        questions = fit(
-            VGroup(
-                big("سنوي لو مرة وحدة؟", size=54, color=CREAM),
-                big("وين خط الأساس؟", size=54, color=C.TEAL_LIGHT),
-            ).arrange(DOWN, buff=0.38, aligned_edge=RIGHT),
-            5.6,
-        )
-        right_col = Group(def_group, rule, badge_grp, questions).arrange(
-            DOWN, buff=0.34, aligned_edge=RIGHT,
-        )
-
-        layout = Group(hero, right_col).arrange(RIGHT, buff=0.65)
-        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
-        cine(self, p, headline("اختبار الحساب", size=66),
-             [(hero, "grow"), (def_group, "rise"),
-              (Group(rule, badge_grp), "pop"), (questions, "rise")],
-             head_x=2.9, head_max_width=6.8)
-
-
-class S119RealTransaction(ThreeDScene):
-    """Three numbered box-free test steps stacked relationally right over phone plate."""
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "pexels_5807811.jpg", darken=0.52, tint=0.36,
-            focus=(0.58, 0.5), sat=1.1, blur=7,
-            scrims=(("top", 0.95, 0.5), ("bottom", 0.9, 0.5),
-                    ("right", 0.94, 0.65), ("left", 0.45, 0.45)),
-            z_index=-10,
-        )
-        steps = []
-        for number, name, color, text in [
-            ("1", "chat-dots-fill", GOLD, "من تعليقاتكم"),
-            ("2", "megaphone-fill", SKY, "نعلنها قبل الاختبار"),
-            ("3", "phone-fill", TEAL, "بالموبايل بلا ورق"),
-        ]:
-            row_mob = rtl_row(
-                bignum(number, size=64, color=color),
-                icon(name, color, 0.72),
-                big(text, size=50, color=CREAM),
-                buff=0.30,
-            )
-            steps.append(fit(row_mob, 5.8))
-        stack = Group(*steps).arrange(DOWN, buff=0.62, aligned_edge=RIGHT)
-        _place_caption_safe(stack, max_width=5.8, max_height=4.55, edge=RIGHT)
-        cine(self, p, headline("اختبار واحد يكفي", size=70),
-             [(r, "rise") for r in steps],
-             head_x=1.6, head_max_width=8.6)
-
-
-class S120CommentsQuestion(ThreeDScene):
-    """Closing comments question stacked relationally left over bound paper files."""
-    def construct(self):
-        p = CH11_PLATES.bleed(
-            "extra-sources/"
-            "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
-            side="right", frac=0.47, darken=0.56, tint=0.32,
-            focus=(0.55, 0.5), z_index=-10,
-        )
-        question = fit(
-            VGroup(
-                big("شنو أكثر معاملة", size=84, color=GOLD),
-                big("حكومية تعبّتكم؟", size=84, color=GOLD),
-            ).arrange(DOWN, buff=0.3, aligned_edge=RIGHT),
-            6.2,
-        )
-        answer = fit(
-            rtl_row(icon("chat-dots-fill", SKY, 1.05),
-                    big("گولولنا بالتعليقات", size=60, color=CREAM), buff=0.4),
-            6.0,
-        )
-        promise = fit(big("هي اللي نختبرها گدامكم", size=62, color=TEAL), 6.2)
-        col = Group(question, answer, promise).arrange(DOWN, buff=0.48, aligned_edge=RIGHT)
-        _place_caption_safe(col, max_width=6.2, max_height=4.55, edge=LEFT)
-        cine(self, p, headline("سؤال التعليقات", size=70),
-             [(question, "write"), (answer, "rise"), (promise, "rise")],
-             head_x=-2.15, head_max_width=5.6)
-
-
-class S121SubscribeReturn(ThreeDScene):
-    """Evergreen RTL follow-up timeline tracking the 100-day plan and published budget."""
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s121_subscribe_january_return.jpg", darken=0.52, tint=0.38,
-            focus=(0.5, 0.55), sat=1.15,
-            scrims=(("top", 0.94, 0.5), ("bottom", 0.92, 0.52),
-                    ("left", 0.78, 0.55)),
-            z_index=-10,
-        )
-
-        def _node(color):
-            return VGroup(
-                Circle(radius=0.42, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
-                       stroke_color=color, stroke_width=8),
-                Dot(radius=0.15, color=color),
-            )
-
-        node_jan = _node(GOLD)
-        node_feb = _node(SKY)
-        traveller = VGroup(
-            Circle(radius=0.28, fill_color=TEAL, fill_opacity=0.35, stroke_width=0),
-            Dot(radius=0.14, color=C.TEAL_LIGHT),
-        )
-        progress = Line(RIGHT * 1.4, LEFT * 1.4, color=GOLD, stroke_width=9)
-        remainder = DashedVMobject(
-            Line(RIGHT * 1.4, LEFT * 1.4, color=SKY, stroke_width=7, stroke_opacity=0.85),
-            num_dashes=14,
-        )
-        arrow = icon("arrow-left", GOLD, 0.78)
-        rail_row = rtl_row(node_jan, progress, traveller, remainder, node_feb, arrow, buff=0.05)
-
-        date_line = fit(big("نرجع عند النتائج", size=58, color=GOLD), 5.0)
-        sub = fit(big("تقدّم خطة 100 يوم", size=50, color=C.TEAL_LIGHT), 5.0)
-        pill = fit(big("تُقاس من تاريخ بدئها", size=48, color=C.CORAL_LIGHT), 4.8)
-        small = fit(big("المسودة والموازنة", size=50, color=CREAM), 5.0)
-
-        top_row = Group(pill, date_line).arrange(RIGHT, buff=1.15)
-        bot_row = rtl_row(sub, small, buff=1.15)
-        layout = Group(top_row, rail_row, bot_row).arrange(DOWN, buff=0.45)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("موعد المتابعة", size=70),
-             [(Group(node_jan, date_line), "rise"),
-              (Group(progress, traveller, sub), "rise"),
-              (Group(remainder, arrow, node_feb, pill), "rise"),
-              (small, "pop")])
-
-
-class S121aBudgetVotePostponed(ThreeDScene):
-    """Dated update timeline: Saturday 26 Dec -> Tuesday 29 Dec 2026."""
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s121a_budget_vote_postponed.jpg", darken=0.52, tint=0.4,
+            "s117_prepare_not_publish.jpg",
+            darken=0.50,
+            tint=0.40,
+            blur=3,
             focus=(0.5, 0.45),
             scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)),
             z_index=-10,
         )
-        sat = fit(
-            VGroup(
-                rtl_row(big("السبت", size=56, color=CORAL),
-                        bignum("26", size=92, color=CORAL), buff=0.32),
-                big("كانون الأول", size=48, color=CREAM),
-            ).arrange(DOWN, buff=0.24),
-            4.5,
+        g = rtl_grid()
+        hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=54)
+        cols = comparison_columns(
+            "لا إعلان عن إعدادها",
+            "انكتبت بلا نشر",
+            right_items=[
+                "غياب مصدر الوعد وبدايته",
+                "فهذا وحده جواب واضح",
+            ],
+            left_items=[
+                "خطوة إجرائية صارت",
+                "بس الشفافية ما تحققت",
+            ],
+            right_accent=TEAL,
+            left_accent=CORAL,
+            right_icon="megaphone-fill",
+            left_icon="eye-slash-fill",
+            col_width=5.35,
+            min_height=3.2,
+            buff=0.48,
+            opacity=0.82,
         )
-        tue = fit(
-            VGroup(
-                rtl_row(big("الثلاثاء", size=62, color=GOLD),
-                        bignum("29", size=104, color=GOLD), buff=0.32),
-                rtl_row(big("كانون الأول", size=54, color=CREAM),
-                        bignum("2026", size=70, color=GOLD), buff=0.30),
-            ).arrange(DOWN, buff=0.24),
-            4.6,
+        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(cols.right_col, "rise"), (cols.left_col, "rise")],
+            **_hdr_kw(g, hdr),
         )
-        dates_row = Group(tue, sat).arrange(RIGHT, buff=1.55)
 
-        dot_r = Circle(radius=0.24, fill_color=CORAL, fill_opacity=1,
-                       stroke_color=CREAM, stroke_width=4)
-        dot_l = Circle(radius=0.24, fill_color=GOLD, fill_opacity=1,
-                       stroke_color=CREAM, stroke_width=4)
-        arrow = icon("arrow-left", GOLD, 0.90)
-        line = Line(RIGHT * 4.8, LEFT * 4.8, color=CREAM, stroke_width=6, stroke_opacity=0.85)
-        dot_r.align_to(line, RIGHT).shift(LEFT * 0.9)
-        dot_l.align_to(line, LEFT).shift(RIGHT * 0.9)
-        rail = Group(line, dot_r, arrow, dot_l)
 
-        chip = big("تحديث", size=44, color=GOLD)
-        verdict = fit(
-            rtl_row(
-                big("الموازنة", size=58, color=GOLD),
-                big("لم يُصوَّت بعد", size=58, color=CORAL),
-                buff=0.30,
+class S117bHundredDayRequirements(ThreeDScene):
+    """Three transparent requirements for the 100-day plan."""
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s117b_hundred_day_requirements.jpg",
+            darken=0.48,
+            tint=0.42,
+            focus=(0.5, 0.55),
+            sat=1.12,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("مطلوب خطة المئة يوم", accent=SKY, title_size=52)
+        req_cards = [
+            glass_card(
+                "البداية",
+                body="إعلان تاريخ الانطلاق",
+                accent=TEAL,
+                icon_name="calendar-check-fill",
+                width=3.25,
+                min_height=2.25,
+                title_size=42,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
             ),
-            HEADLINE_MAX_WIDTH,
-        )
+            glass_card(
+                "النهاية",
+                body="موعد ختام محدد",
+                accent=GOLD,
+                icon_name="flag-fill",
+                width=3.25,
+                min_height=2.25,
+                title_size=42,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
+            ),
+            glass_card(
+                "النتائج",
+                body="شنو يخلص بالأرقام",
+                accent=VIOLET,
+                icon_name="box-seam-fill",
+                width=3.25,
+                min_height=2.25,
+                title_size=42,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
+            ),
+        ]
+        reqs = rtl_row(*req_cards, buff=0.32)
+        g.place_in_body(reqs, header_mob=hdr, gap=0.36)
+        cine(self, p, hdr, [(c, "pop") for c in req_cards], **_hdr_kw(g, hdr))
 
-        layout = Group(dates_row, rail, chip, verdict).arrange(DOWN, buff=0.34)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("تأجّل التصويت إلى الثلاثاء", size=68),
-             [(chip, "pop"), (line, "create"),
-              (Group(sat, dot_r), "rise"), (arrow, "fade"),
-              (Group(tue, dot_l), "pop"), (verdict, "rise")])
+
+class S118TransparentAccount(ThreeDScene):
+    """$150M savings audit with clean SMPTE top margin & right-aligned audit criteria."""
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s118_transparent_savings_audit.jpg",
+            darken=0.52,
+            tint=0.42,
+            blur=6,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.52), ("right", 0.86, 0.60)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=54)
+        cash_card = _framed_labeled_photo(
+            "s118_savings_150m_dollars.jpg", 4.25, 3.20, (0.5, 0.42), GOLD, "150 مليون دولار", darken=0.95,
+        )
+        audit_card = glass_card(
+            "بلا منهجية منشورة",
+            bullets=[
+                "تعريف الثانية بعد النفط؟",
+                "سنوي أم مرة؟ ووين الكشف؟",
+            ],
+            accent=CORAL,
+            icon_name="calculator-fill",
+            width=6.2,
+            min_height=2.95,
+            title_size=40,
+            body_size=38,
+            opacity=0.82,
+            accent_bar="both",
+        )
+        g.place_in_body(rtl_row(audit_card, cash_card, buff=0.48), header_mob=hdr, gap=0.30)
+        cine(self, p, hdr, [(cash_card, "grow"), (audit_card, "rise")], **_hdr_kw(g, hdr))
+
+
+class S119RealTransaction(ThreeDScene):
+    """Three numbered practical transaction test steps stacked right-aligned."""
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "pexels_5807811.jpg",
+            darken=0.52,
+            tint=0.38,
+            focus=(0.58, 0.5),
+            sat=1.08,
+            blur=7,
+            scrims=(("top", 0.95, 0.50), ("bottom", 0.92, 0.52), ("right", 0.94, 0.65)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=54)
+        steps = ar_numbered_list(
+            [
+                "نختار معاملة من تعليقاتكم",
+                "نعلنها قبل الاختبار للشفافية",
+                "ننجزها بالموبايل بلا ورق",
+            ],
+            size=42,
+            color=CREAM,
+            num_color=TEAL,
+            max_width=7.8,
+            buff=0.32,
+            item_buff=0.40,
+        )
+        g.place_in_body(steps, header_mob=hdr, gap=0.36, align="RIGHT")
+        steps.align_to(hdr, RIGHT)
+        cine(self, p, hdr, [(r, "rise") for r in steps], **_hdr_kw(g, hdr))
+
+
+class S120CommentsQuestion(ThreeDScene):
+    """Closing comments question right-aligned in a crisp glass card."""
+
+    def construct(self):
+        p = CH11_PLATES.bleed(
+            "extra-sources/"
+            "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
+            side="left",
+            frac=0.44,
+            darken=0.56,
+            tint=0.34,
+            focus=(0.55, 0.5),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=54)
+        card = glass_card(
+            "أي معاملة حكومية تعبّتكم؟",
+            bullets=[
+                "گولولنا اسمها بالتعليقات",
+                "نختبرها گدامكم بالموبايل",
+            ],
+            accent=GOLD,
+            icon_name="chat-dots-fill",
+            width=7.0,
+            min_height=3.0,
+            title_size=40,
+            body_size=38,
+            opacity=0.82,
+            accent_bar="both",
+        )
+        g.place_in_body(card, header_mob=hdr, gap=0.34, align="RIGHT")
+        card.align_to(hdr, RIGHT)
+        cine(self, p, hdr, [(card, "rise")], **_hdr_kw(g, hdr))
+
+
+class S121SubscribeReturn(ThreeDScene):
+    """Evergreen RTL follow-up timeline tracking the draft law, budget, and 100-day plan."""
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s121_subscribe_january_return.jpg",
+            darken=0.52,
+            tint=0.40,
+            focus=(0.5, 0.55),
+            sat=1.12,
+            scrims=(("top", 0.94, 0.50), ("bottom", 0.92, 0.52)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=52)
+        tl = timeline_nodes_rtl(
+            [
+                ("المسودة", "نص قانون الاقتصاد الرقمي المنشور", GOLD),
+                ("الموازنة", "الكلفة والتخصيصات الرسمية", SKY),
+                ("100 يوم", "نتائج الخطة بالأرقام والوثائق", TEAL),
+            ],
+            orientation="vertical",
+            max_item_width=9.6,
+            label_size=38,
+            tag_size=40,
+            buff=0.38,
+        )
+        g.place_in_body(tl, header_mob=hdr, gap=0.30, align="RIGHT")
+        cine(self, p, hdr, [(tl.rail, "fade")] + [(r, "rise") for r in tl.rows], **_hdr_kw(g, hdr))
+
+
+class S121aBudgetVotePostponed(ThreeDScene):
+    """Dated update comparison: Saturday 26 Dec -> Tuesday 29 Dec 2026."""
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s121a_budget_vote_postponed.jpg",
+            darken=0.52,
+            tint=0.42,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("تأجّل التصويت إلى الثلاثاء", accent=GOLD, title_size=52)
+        cols = comparison_columns(
+            "السبت 26 كانون الأول",
+            "الثلاثاء 29 كانون الأول",
+            right_items=[
+                "موعد التصويت السابق",
+                "لم يُحسم التصويت بعد",
+            ],
+            left_items=[
+                "الموعد المؤجل الجديد",
+                "الموازنة بانتظار الإقرار",
+            ],
+            right_accent=CORAL,
+            left_accent=GOLD,
+            right_icon="calendar-x-fill",
+            left_icon="calendar-event-fill",
+            col_width=5.35,
+            min_height=3.15,
+            buff=0.48,
+            opacity=0.82,
+        )
+        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(cols.right_col, "rise"), (cols.left_col, "pop")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S121bWhoPaysWhoBenefits(ThreeDScene):
-    """Closing verdict: box-free who pays vs who benefits typography over dark scrim."""
+    """Closing verdict: who pays vs who benefits unless the three tests pass."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s121b_who_pays_who_benefits.jpg", darken=0.52, tint=0.40,
-            focus=(0.5, 0.5), sat=1.15,
+            "s121b_who_pays_who_benefits.jpg",
+            darken=0.52,
+            tint=0.42,
+            focus=(0.5, 0.5),
+            sat=1.12,
             scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.56)),
             z_index=-10,
         )
-        pays = VGroup(
-            icon("wallet-fill", CORAL, 0.85),
-            big("منو يدفع؟", size=52, color=CREAM),
-            big("أنت", size=84, color=CORAL),
-        ).arrange(DOWN, buff=0.22)
-        benefits = VGroup(
-            icon("building-fill", VIOLET, 0.85),
-            big("منو يستفيد؟", size=52, color=CREAM),
-            big("التشكيلات", size=68, color=VIOLET),
-        ).arrange(DOWN, buff=0.22)
-        pair = rtl_row(pays, benefits, buff=1.55)
-        fit(pair, HEADLINE_MAX_WIDTH)
-        quiet = fit(big("وتصير أنت بتحقق الاختبارات", size=52, color=TEAL), 8.2)
-        bottom = fit(big("تشكيلات بلا معاملة رقمية", size=48, color=GOLD), 7.6)
-        layout = Group(pair, quiet, bottom).arrange(DOWN, buff=0.42)
-        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
-        cine(self, p, headline("الحسم", size=76),
-             [(pays, "rise"), (benefits, "rise"),
-              (quiet, "rise"), (bottom, "rise")])
+        g = rtl_grid()
+        hdr = g.header_zone("منو يدفع ومنو يستفيد؟", accent=GOLD, title_size=52)
+        cols = comparison_columns(
+            "منو يدفع؟ أنت",
+            "منو يستفيد؟",
+            right_items=[
+                "رسوم الطلبات على أسعارك",
+                "كلفة التشكيلات بالموازنة",
+            ],
+            left_items=[
+                "تثبيت تشكيلات ومناصب",
+                "وأنت إذا تحققت الاختبارات",
+            ],
+            right_accent=CORAL,
+            left_accent=VIOLET,
+            right_icon="wallet-fill",
+            left_icon="building-fill",
+            col_width=5.35,
+            min_height=3.0,
+            buff=0.48,
+            opacity=0.82,
+        )
+        g.place_in_body(cols, header_mob=hdr, gap=0.30)
+        cine(
+            self,
+            p,
+            hdr,
+            [(cols.right_col, "rise"), (cols.left_col, "pop")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S122Verdict(ThreeDScene):
-    """Verdict over a real gavel: three unmet conditions as clean box-free columns."""
+    """Verdict by results: three unmet institutional conditions."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s122_final_verdict_no_law.jpg", darken=0.38, tint=0.50, blur=4,
-            scrims=(("top", 0.96, 0.56), ("bottom", 0.94, 0.56)),
+            "s122_final_verdict_no_law.jpg",
+            darken=0.42,
+            tint=0.50,
+            blur=4,
+            scrims=(("top", 0.96, 0.54), ("bottom", 0.94, 0.56)),
             z_index=-10,
         )
-        items = []
-        for name, color, text in [
-            ("file-earmark-x-fill", CORAL, "بلا قانون خاص"),
-            ("wallet-fill", GOLD, "كلفة غير معلنة"),
-            ("diagram-3-fill", VIOLET, "صلاحيات مو محسومة"),
-        ]:
-            col = VGroup(
-                load_icon(name, pack="bootstrap", color=color, height=0.88),
-                divider(color=color, width=2.8, stroke_width=4, opacity=0.85),
-                fit(big(text, size=44, color=CREAM), 3.2),
-            ).arrange(DOWN, buff=0.24)
-            items.append(col)
-        row = rtl_row(*items, buff=0.55)
-        _place_caption_safe(row, max_width=10.4, max_height=4.35)
-        cine(self, p, headline("الحكم بالنتائج", size=72),
-             [(i, "rise") for i in items])
+        g = rtl_grid()
+        hdr = g.header_zone("الحكم بالنتائج لا بالنية", accent=GOLD, title_size=52)
+        verdict_cards = [
+            glass_card(
+                "القانون",
+                body="بلا قانون خاص منشور",
+                accent=CORAL,
+                icon_name="file-earmark-x-fill",
+                width=3.25,
+                min_height=2.25,
+                title_size=42,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
+            ),
+            glass_card(
+                "الكلفة",
+                body="ميزانية غير معلنة",
+                accent=GOLD,
+                icon_name="wallet-fill",
+                width=3.25,
+                min_height=2.25,
+                title_size=42,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
+            ),
+            glass_card(
+                "القيادة",
+                body="صلاحيات مو محسومة",
+                accent=VIOLET,
+                icon_name="diagram-3-fill",
+                width=3.25,
+                min_height=2.25,
+                title_size=42,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
+            ),
+        ]
+        items = rtl_row(*verdict_cards, buff=0.32)
+        g.place_in_body(items, header_mob=hdr, gap=0.36)
+        cine(self, p, hdr, [(c, "rise") for c in verdict_cards], **_hdr_kw(g, hdr))
 
 
 class S123Year2015(ThreeDScene):
-    """2015 precedent as three box-free stat columns in RTL reading order."""
+    """2015 Science & Technology merger precedent as three stat cards."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s123_year_2015_warning.jpg", darken=0.44, tint=0.44, focus=(0.5, 0.45),
-            scrims=(("top", 0.9, 0.46), ("bottom", 0.94, 0.58)),
+            "s123_year_2015_warning.jpg",
+            darken=0.46,
+            tint=0.44,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.90, 0.46), ("bottom", 0.94, 0.58)),
             z_index=-10,
         )
-        blocks = []
-        for val, color, title, ic in [
-            ("2015", CORAL, "دمج العلوم", "building-fill"),
-            ("11 ألف", GOLD, "موظف تحوّلوا", "people-fill"),
-            ("9 سنين", CORAL, "بلا قانون", "clock-history"),
-        ]:
-            col = VGroup(
-                icon(ic, color, 0.85),
-                bignum(val, size=76, color=color),
-                big(title, size=48, color=CREAM),
-            ).arrange(DOWN, buff=0.24)
-            blocks.append(fit(col, 3.2))
-        row = rtl_row(*blocks, buff=0.65)
-        _place_caption_safe(row, max_width=10.4, max_height=4.55)
-        cine(self, p, headline("سابقة خطرة", size=72),
-             [(b, "pop") for b in blocks])
+        g = rtl_grid()
+        hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=54)
+        stat_cards = [
+            glass_card(
+                "2015",
+                body="دمج وزارة العلوم",
+                accent=CORAL,
+                icon_name="building-fill",
+                width=3.25,
+                min_height=2.25,
+                title_size=44,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
+            ),
+            glass_card(
+                "11 ألف",
+                body="موظف تحوّلوا",
+                accent=GOLD,
+                icon_name="people-fill",
+                width=3.25,
+                min_height=2.25,
+                title_size=44,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
+            ),
+            glass_card(
+                "9 سنين",
+                body="غطاء قانوني متأخر",
+                accent=CORAL,
+                icon_name="clock-history",
+                width=3.25,
+                min_height=2.25,
+                title_size=44,
+                body_size=38,
+                opacity=0.82,
+                accent_bar="right",
+            ),
+        ]
+        kpis = rtl_row(*stat_cards, buff=0.32)
+        g.place_in_body(kpis, header_mob=hdr, gap=0.36)
+        cine(self, p, hdr, [(c, "pop") for c in stat_cards], **_hdr_kw(g, hdr))
 
 
 # Explicit reusable YouTube 16:9 End-Screen Overlay Safe Zones.
@@ -611,32 +752,43 @@ class S124EndBridge(ThreeDScene):
         p = CH11_PLATES.plate(
             "s124_end_bridge_science_story.jpg",
             darken=0.44,
-            tint=0.40,
-            scrims=(("top", 0.94, 0.52), ("bottom", 0.88, 0.48)),
+            tint=0.42,
+            scrims=(("top", 0.94, 0.54), ("bottom", 0.88, 0.48)),
             z_index=-10,
         )
 
-        promise_main = fit(big("نختبر المعاملة من الموبايل، گدامكم", size=58, color=CREAM), 8.6)
-        promise_sub = fit(big("اختبار عملي خطوة بخطوة", size=46, color=C.TEAL_LIGHT), 7.4)
-        promise_group = Group(promise_main, promise_sub).arrange(DOWN, buff=0.26)
-        promise_group.to_edge(UP, buff=0.56)
+        promise_main = fit_width(big("نختبر المعاملة من الموبايل، گدامكم", size=54, color=CREAM), 8.8)
+        promise_sub = fit_width(big("ملف بوابة أور وعراق باس خطوة بخطوة", size=42, color=C.TEAL_LIGHT), 8.2)
+        promise_group = Group(promise_main, promise_sub).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        promise_group.to_edge(UP, buff=0.80)
+        promise_group.align_to([5.69, 0, 0], RIGHT)
         clamp_safe(promise_group)
 
-        right_plaque = rtl_row(
-            icon("phone-fill", TEAL, 0.78),
-            big("اختبار المعاملة", size=50, color=TEAL),
-            buff=0.26,
+        right_plaque = glass_card(
+            "اختبار المعاملة",
+            accent=TEAL,
+            icon_name="phone-fill",
+            width=4.35,
+            min_height=1.05,
+            title_size=42,
+            opacity=0.82,
+            accent_bar="right",
         )
-        left_plaque = rtl_row(
-            icon("bell-fill", GOLD, 0.78),
-            big("اشتركوا للمتابعة", size=50, color=GOLD),
-            buff=0.26,
+        left_plaque = glass_card(
+            "اشتركوا للمتابعة",
+            accent=GOLD,
+            icon_name="bell-fill",
+            width=4.35,
+            min_height=1.05,
+            title_size=42,
+            opacity=0.82,
+            accent_bar="right",
         )
 
-        bridge_arrow = deep_icon("arrow-left", GOLD, height=0.64)
-        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.65)
-        fit(plaques_row, HEADLINE_MAX_WIDTH)
-        plaques_row.next_to(promise_group, DOWN, buff=0.45)
+        bridge_arrow = deep_icon("arrow-left", GOLD, height=0.58)
+        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.45)
+        fit_width(plaques_row, HEADLINE_MAX_WIDTH)
+        plaques_row.next_to(promise_group, DOWN, buff=0.42)
         clamp_safe(plaques_row)
 
         foreground = [promise_group, right_plaque, left_plaque, bridge_arrow]

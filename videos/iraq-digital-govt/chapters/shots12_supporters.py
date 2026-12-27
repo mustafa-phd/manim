@@ -1,412 +1,492 @@
-"""Chapter 12 (S93-S101) — supporters' argument, e-signature history & unsettled powers."""
+"""Chapter 12 (S93–S101, supporters' argument, e-signature history & unsettled powers) — studio RTL rebuild."""
+from __future__ import annotations
 
-from manim import DOWN, LEFT, RIGHT, UP, Arrow, Circle, Group, Line, Rectangle, ThreeDScene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Group, Rectangle, ThreeDScene
 
-from chapters._helpers import (CH11_PLATES,
-                               _place_caption_safe, cine_linear_hud as cine,
-                               framed_portrait_clean)
-from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
-                    clamp_safe, divider, fit, frame_3d_safe, headline, icon,
-                    orbital_network_3d, rtl_row)
-from components.shot_helpers import (shot_big as big, shot_bignum as bignum)
-from components.tokens import C, ensure_contrast
+from chapters._helpers import (
+    CH11_PLATES,
+    ar_paragraph,
+    cine_linear_hud as cine,
+    comparison_columns,
+    glass_card,
+    icon_label_list,
+    kpi_badge,
+    portrait_card_rtl,
+    progress_bar_rtl,
+    rtl_grid,
+    rtl_row,
+)
+from components.tokens import C
+from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
-glow = CH11_PLATES.glow_mob
 photo_card = CH11_PLATES.photo_card_framed
 
 
+def _hdr_kw(grid, hdr):
+    """Keep `cine()` headline aligned flush to the RTLGrid header position."""
+    return {
+        "head_x": float(hdr.get_center()[0]),
+        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
+    }
+
+
+def _framed_labeled_photo(name, w, h, focal, border, text, *, darken=0.95):
+    """Framed photo card with auto-wrapped Arabic caption inside a bottom dark strip."""
+    card = photo_card(name, w, h, focal=focal, border=border, darken=darken)
+    lab = ar_paragraph(
+        text,
+        max_width=w - 0.34,
+        size=38,
+        color=CREAM,
+        line_buff=0.12,
+        alignment="CENTER",
+        max_lines=2,
+        allow_latin=True,
+    )
+    strip_h = max(0.92, float(lab.height) + 0.30)
+    strip = Rectangle(width=w, height=strip_h, fill_color=C.SHADOW, fill_opacity=0.86, stroke_width=0)
+    strip.align_to(card[1], DOWN).align_to(card[1], LEFT)
+    lab.align_to(strip, UP).align_to(strip, LEFT).shift(
+        DOWN * ((strip_h - lab.height) / 2) + RIGHT * ((w - lab.width) / 2)
+    )
+    return Group(card, strip, lab)
+
+
+# ================================================================ chapter 12
 class S93ScatteredFields(ThreeDScene):
-    """Three real-photo panels (data centre / robot gripper / cabling) with
-    bottom dark strips and prior-home caption."""
+    """Three prior-home digital portfolios previously under the Prime Minister's Office."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "baghdad_view_crop.jpg", darken=0.52, tint=0.4,
-            focus=(0.5, 0.78), zoom=1.7,
-            scrims=(("top", 0.9, 0.42), ("bottom", 0.92, 0.5)),
+            "baghdad_view_crop.jpg",
+            darken=0.50,
+            tint=0.42,
+            focus=(0.5, 0.78),
+            zoom=1.6,
+            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.52)),
             z_index=-10,
         )
-        panels = []
-        for name, focal, color, text in [
-            ("s93_digital_transform_hub.jpg", (0.5, 0.45), TEAL, "التحول الرقمي"),
-            ("ch08_10/robot_gripper_helium7.jpg", (0.34, 0.34), VIOLET, "الذكاء الاصطناعي"),
-            ("ch08_10/ethernet_fix2.jpg", (0.5, 0.5), SKY, "الأمن السيبراني"),
-        ]:
-            card = photo_card(name, 3.75, 4.15, focal=focal, border=color)
-            strip = Rectangle(width=3.75, height=1.08, fill_color=C.SHADOW,
-                              fill_opacity=0.74, stroke_width=0)
-            strip.align_to(card[1], DOWN).align_to(card[1], LEFT)
-            lab = fit(big(text, size=42, color=CREAM), 3.35)
-            lab.shift(strip.get_center() - lab.get_center())
-            panels.append(Group(card, strip, lab))
-
-        panels_row = Group(*reversed(panels)).arrange(RIGHT, buff=0.42)
-        missing = fit(
-            rtl_row(
-                icon("building-fill", GOLD, 0.90),
-                big("بمكتب رئيس الوزراء", size=54, color=CREAM),
-                buff=0.34,
-            ),
-            HEADLINE_MAX_WIDTH,
+        g = rtl_grid()
+        hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=50)
+        panels = [
+            _framed_labeled_photo("s93_digital_transform_hub.jpg", 3.35, 2.95, (0.5, 0.45), TEAL, "التحول الرقمي"),
+            _framed_labeled_photo("ch08_10/robot_gripper_helium7.jpg", 3.35, 2.95, (0.34, 0.34), VIOLET, "الذكاء الاصطناعي"),
+            _framed_labeled_photo("ch08_10/ethernet_fix2.jpg", 3.35, 2.95, (0.5, 0.5), SKY, "الأمن السيبراني"),
+        ]
+        panels_row = Group(*reversed(panels)).arrange(RIGHT, buff=0.36)
+        note = glass_card(
+            "تشكيلات بمكتب رئيس الوزراء بتعليمات 2025",
+            accent=GOLD,
+            icon_name="building-fill",
+            width=10.6,
+            min_height=0.92,
+            title_size=38,
+            opacity=0.80,
+            accent_bar="right",
         )
-        layout = Group(panels_row, missing).arrange(DOWN, buff=0.38)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("حجة المؤيدين", size=66),
-             [(panels[0], "rise"), (panels[1], "rise"),
-              (panels[2], "rise"), (missing, "pop")])
+        body = Group(panels_row, note).arrange(DOWN, buff=0.32, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.28)
+        cine(
+            self,
+            p,
+            hdr,
+            [(panels[0], "rise"), (panels[1], "rise"), (panels[2], "rise"), (note, "pop")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S93bAhmedKazem(ThreeDScene):
-    """Supporters' voice built relationally with clean box-free identity and quote."""
+    """Supporters' voice (Ahmed Kazem, Al-Sabah) in a crisp RTL glass dossier."""
+
     def construct(self):
         p = CH11_PLATES.bleed(
-            "ch05_07/newspapers.jpg", side="left",
-            frac=0.52, darken=0.46, tint=0.42, blur=13,
-            focus=(0.5, 0.5), z_index=-10,
+            "ch05_07/newspapers.jpg",
+            side="left",
+            frac=0.45,
+            darken=0.48,
+            tint=0.42,
+            blur=10,
+            focus=(0.5, 0.5),
+            z_index=-10,
         )
-        identity = Group(
-            rtl_row(
-                icon("person-fill", TEAL, 0.78),
-                big("أحمد كاظم", size=58, color=CREAM),
-                buff=0.28,
-            ),
-            big("خبير رقمي", size=40, color=TEAL),
-        ).arrange(DOWN, buff=0.14)
-        rule = divider(color=GOLD, width=7.2, stroke_width=3.5, opacity=0.75)
-        chance = fit(
-            rtl_row(icon("patch-check-fill", TEAL, 0.88),
-                    big("فرصة مهمة", size=74, color=TEAL), buff=0.34),
-            7.2,
+        g = rtl_grid()
+        hdr = g.header_zone("صوت المؤيدين", accent=TEAL, title_size=54)
+        quote_card = glass_card(
+            "أحمد كاظم — خبير تحول رقمي",
+            bullets=[
+                "فرصة مهمة لتنظيم التحول",
+                "بشرط صلاحيات واضحة",
+                "المصدر: صحيفة الصباح",
+            ],
+            accent=TEAL,
+            icon_name="patch-check-fill",
+            width=7.1,
+            min_height=3.45,
+            title_size=40,
+            body_size=38,
+            opacity=0.82,
+            accent_bar="both",
         )
-        condition = fit(big("بشرط صلاحيات واضحة", size=60, color=GOLD), 7.4)
-        press = fit(
-            rtl_row(icon("newspaper", CREAM, 0.60),
-                    big("الصباح", size=44, color=CREAM), buff=0.26),
-            4.2,
-        )
-        inner = Group(identity, rule, chance, condition, press).arrange(DOWN, buff=0.26)
-        _place_caption_safe(inner, max_width=8.6, max_height=4.35)
-        card_glow = glow((240, 180, 41), 10.0, 52)
-        card_glow.shift(inner.get_center() - card_glow.get_center())
-        cine(self, p, headline("صوت المؤيدين", size=64),
-             [(card_glow, "fade"), (identity, "rise"), (rule, "fade"),
-              (chance, "pop"), (condition, "rise"), (press, "rise")],
-             head_x=0.1, head_max_width=9.4)
+        g.place_in_body(quote_card, header_mob=hdr, gap=0.34, align="RIGHT")
+        quote_card.align_to(hdr, RIGHT)
+        cine(self, p, hdr, [(quote_card, "rise")], **_hdr_kw(g, hdr))
 
 
 class S94NoMinisterNoBudget(ThreeDScene):
-    """Empty boardroom photo left + stacked dinar bundles & cabling cards right."""
+    """Three institutional bottlenecks cited by supporters before the ministry."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s94_no_minister_no_budget.jpg", darken=0.52, tint=0.34,
-            focus=(0.5, 0.36), zoom=1.3, sat=1.25, blur=3,
-            scrims=(("top", 0.92, 0.42), ("bottom", 0.9, 0.48)),
+            "s94_no_minister_no_budget.jpg",
+            darken=0.50,
+            tint=0.38,
+            focus=(0.5, 0.36),
+            zoom=1.25,
+            sat=1.20,
+            blur=3,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.50)),
             z_index=-10,
         )
-        panels = []
-        for name, focal, color, icon_name, text, text_color, size, w, h in [
-            ("s94_cabinet_table_chair.jpg", (0.55, 0.55), SKY,
-             "person-fill", "لا وزير يمثّلها", CREAM, 64, 6.2, 5.15),
-            ("iraqi_dinar_bundles_s101.jpg", (0.55, 0.5), GOLD,
-             "wallet-fill", "لا ميزانية مستقلة", CREAM, 54, 5.15, 2.40),
-            ("cables.jpg", (0.5, 0.4), CORAL,
-             "link-45deg", "يصعّب الربط", CORAL, 66, 5.15, 2.40),
-        ]:
-            card = photo_card(name, w, h, focal=focal, border=color, darken=1.0)
-            strip_h = 1.32 if h > 4 else 0.96
-            strip = Rectangle(width=w, height=strip_h, fill_color=C.SHADOW,
-                              fill_opacity=0.84, stroke_width=0)
-            strip.align_to(card[1], DOWN).align_to(card[1], LEFT)
-            lab = fit(big(text, size=size, color=text_color), w - 0.75)
-            if lab.height > strip_h - 0.30:
-                lab.scale_to_fit_height(strip_h - 0.30)
-            lab.shift(strip.get_center() - lab.get_center())
-            badge_ink = ensure_contrast(C.INK, color)
-            badge = VGroup(
-                Circle(radius=0.42, fill_color=color, fill_opacity=1,
-                       stroke_color=badge_ink, stroke_width=4),
-                icon(icon_name, badge_ink, 0.52, bg=color),
-            )
-            badge.align_to(card[1], UP).align_to(card[1], RIGHT).shift(DOWN * 0.14 + LEFT * 0.14)
-            panels.append(Group(card, strip, lab, badge))
-
-        right_stack = Group(panels[1], panels[2]).arrange(DOWN, buff=0.34)
-        layout = Group(panels[0], right_stack).arrange(RIGHT, buff=0.40)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        verdict_glow = glow((251, 113, 133), 6.0, 54)
-        verdict_glow.shift(panels[2].get_center() - verdict_glow.get_center())
-        hero_glow = glow((56, 189, 248), 7.0, 40)
-        hero_glow.shift(panels[0].get_center() - hero_glow.get_center())
-        cine(self, p, headline("توزيع يشتت المسؤولية", size=64),
-             [(hero_glow, "fade"), (panels[0], "rise"),
-              (panels[1], "rise"), (verdict_glow, "fade"),
-              (panels[2], "pop")])
+        g = rtl_grid()
+        hdr = g.header_zone("توزيع يشتت المسؤولية", accent=CORAL, title_size=52)
+        cards = [
+            _framed_labeled_photo("s94_cabinet_table_chair.jpg", 3.35, 3.25, (0.55, 0.55), SKY, "لا وزير يمثّلها"),
+            _framed_labeled_photo("iraqi_dinar_bundles_s101.jpg", 3.35, 3.25, (0.55, 0.50), GOLD, "لا ميزانية مستقلة"),
+            _framed_labeled_photo("cables.jpg", 3.35, 3.25, (0.50, 0.40), CORAL, "يصعّب الربط"),
+        ]
+        row = Group(*reversed(cards)).arrange(RIGHT, buff=0.38)
+        g.place_in_body(row, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(cards[0], "rise"), (cards[1], "rise"), (cards[2], "pop")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S95MinisterSolved(ThreeDScene):
-    """Framed minister portrait right over office bleed; solved vs remaining stacked left."""
+    """Uniform framed minister portrait paired with solved vs remaining RTL checklist."""
+
     def construct(self):
         p = CH11_PLATES.bleed(
-            "pexels_3778622.jpg", side="right", frac=0.52,
-            darken=0.44, tint=0.40, focus=(0.5, 0.45), z_index=-10,
+            "pexels_3778622.jpg",
+            side="left",
+            frac=0.45,
+            darken=0.46,
+            tint=0.42,
+            focus=(0.5, 0.45),
+            z_index=-10,
         )
-        portrait = framed_portrait_clean(
-            "darraji", 3.10, 3.85, border=GOLD, border_width=10, focus=(0.5, 0.24),
+        g = rtl_grid()
+        hdr = g.header_zone("شنو انحل؟ شنو بقى؟", accent=GOLD, title_size=52)
+        minister = portrait_card_rtl(
+            "darraji",
+            "محمد صاحب الدراجي",
+            "وزير الاقتصاد الرقمي",
+            width=2.60,
+            height=3.0,
+            border=GOLD,
+            border_width=10,
+            focus=(0.5, 0.24),
         )
-        check_ink = ensure_contrast(C.NAVY_DEEP, TEAL)
-        check = Group(
-            Circle(radius=0.44, fill_color=TEAL, fill_opacity=1,
-                   stroke_color=check_ink, stroke_width=5),
-            icon("check-circle-fill", check_ink, 0.50, bg=TEAL),
+        status = icon_label_list(
+            [
+                ("check-circle-fill", "صار إلها وزير يمثّلها", None, TEAL),
+                ("file-earmark-x-fill", "بلا قانون خاص منشور", None, GOLD),
+                ("wallet-fill", "بلا ميزانية مستقلة معلنة", None, CORAL),
+            ],
+            title_size=40,
+            max_width=7.1,
+            icon_height=0.50,
+            item_buff=0.38,
         )
-        check.move_to(portrait.get_corner(DOWN + RIGHT)).shift(LEFT * 0.24 + UP * 0.24)
-        seal_bundle = Group(portrait, check)
-
-        solved = fit(big("صار إلها وزير", size=86, color=TEAL), 5.6)
-        remain = fit(
-            VGroup(
-                big("بلا قانون خاص", size=78, color=GOLD),
-                big("ولا ميزانية معلنة", size=58, color=CREAM),
-            ).arrange(DOWN, buff=0.34, aligned_edge=RIGHT),
-            5.6,
+        g.place_in_body(rtl_row(status, minister, buff=0.65), header_mob=hdr, gap=0.30)
+        cine(
+            self,
+            p,
+            hdr,
+            [(minister.portrait, "grow"), (minister.caption, "rise")] + [(r, "rise") for r in status.rows],
+            **_hdr_kw(g, hdr),
         )
-        missing_marks = VGroup()
-        for name, color in [("file-earmark-x-fill", GOLD), ("wallet-fill", CORAL)]:
-            missing_marks.add(VGroup(
-                Circle(radius=0.44, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
-                       stroke_color=color, stroke_width=5),
-                icon(name, color, 0.58),
-            ))
-        missing_marks.arrange(RIGHT, buff=0.52)
-        left_col = Group(solved, remain, missing_marks).arrange(
-            DOWN, buff=0.52, aligned_edge=RIGHT,
-        )
-
-        layout = Group(left_col, seal_bundle).arrange(RIGHT, buff=0.95)
-        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
-        seal_glow = glow((240, 180, 41), 5.4, 62)
-        seal_glow.shift(portrait.get_center() - seal_glow.get_center())
-        cine(self, p, headline("شنو انحل؟ شنو بقى؟", size=64),
-             [(seal_glow, "fade"), (portrait, "grow"), (check, "pop"),
-              (solved, "rise"), (remain, "rise"), (missing_marks, "pop")])
 
 
 class S96DedicatedMinistry(ThreeDScene):
-    """Box-free dedicated-ministry title over two real-photo task cards."""
+    """Two core promises of a dedicated ministry: data linking & legislation updates."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s96_dedicated_ministry_case.jpg", darken=0.44, tint=0.40,
-            focus=(0.5, 0.34), zoom=1.35, sat=1.2,
+            "s96_dedicated_ministry_case.jpg",
+            darken=0.46,
+            tint=0.42,
+            focus=(0.5, 0.34),
+            zoom=1.30,
+            sat=1.15,
             scrims=(("top", 0.94, 0.50), ("bottom", 0.92, 0.54)),
             z_index=-10,
         )
-        hero_plaque = rtl_row(
-            icon("building-fill", GOLD, 0.95),
-            big("وزارة متفرغة", size=74, color=GOLD),
-            buff=0.36,
+        g = rtl_grid()
+        hdr = g.header_zone("ليش وزارة متفرغة؟", accent=GOLD, title_size=52)
+        cols = comparison_columns(
+            "ربط البيانات",
+            "تحديث التشريعات",
+            right_items=[
+                "فرض التكامل بين الوزارات",
+                "توحيد المنصات والملفات",
+            ],
+            left_items=[
+                "تحديث قوانين متأخرة",
+                "حسم الأطر القانونية",
+            ],
+            right_accent=TEAL,
+            left_accent=VIOLET,
+            right_icon="link-45deg",
+            left_icon="file-earmark-check-fill",
+            col_width=5.35,
+            min_height=3.1,
+            buff=0.48,
+            opacity=0.80,
         )
-        panels = []
-        for name, focal, color, text in [
-            ("s96_data_linking_fiber.jpg", (0.5, 0.45), TEAL, "ربط البيانات"),
-            ("s96_legislation_update_law.jpg", (0.5, 0.45), VIOLET, "تحديث التشريعات"),
-        ]:
-            card = photo_card(name, 4.95, 2.55, focal=focal, border=color)
-            strip = Rectangle(width=4.95, height=0.94, fill_color=C.SHADOW,
-                              fill_opacity=0.82, stroke_width=0)
-            strip.align_to(card[1], DOWN).align_to(card[1], LEFT)
-            lab = fit(big(text, size=48, color=CREAM), 4.3)
-            lab.shift(strip.get_center() - lab.get_center())
-            panels.append(Group(card, strip, lab))
-        panels_row = Group(panels[1], panels[0]).arrange(RIGHT, buff=0.55)
-        fit(panels_row, HEADLINE_MAX_WIDTH)
-        layout = Group(hero_plaque, panels_row).arrange(DOWN, buff=0.45)
-        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
-        cine(self, p, headline("ليش وزارة وحدها؟", size=64),
-             [(hero_plaque, "rise"), (panels[0], "rise"), (panels[1], "rise")])
+        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(cols.right_col, "rise"), (cols.left_col, "rise")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S97SignatureLaw2012(ThreeDScene):
-    """2012 e-signature law + 13 sleeping years progress track directly over dark scrim."""
+    """2012 e-signature law + ~13 sleeping years without executive instructions."""
+
     def construct(self):
         p = CH11_PLATES.bleed(
-            "signing.jpg", side="right", frac=0.54,
-            darken=0.38, tint=0.48, blur=8, z_index=-10,
+            "signing.jpg",
+            side="left",
+            frac=0.44,
+            darken=0.42,
+            tint=0.46,
+            blur=6,
+            z_index=-10,
         )
-        law = fit(
-            rtl_row(big("التوقيع الإلكتروني", size=58, color=CREAM),
-                    bignum("2012", size=82, color=SKY), buff=0.36),
-            6.0,
+        g = rtl_grid()
+        hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=54)
+        kpi = kpi_badge(
+            "13 سنة",
+            "قانون التوقيع الإلكتروني بلا تعليمات",
+            accent=GOLD,
+            icon_name="clock-history",
+            value_size=68,
+            label_size=38,
+            width=6.8,
+            opacity=0.82,
         )
-        years = fit(
-            rtl_row(big("نحو", size=58, color=CREAM),
-                    bignum("13", size=168, color=GOLD),
-                    big("سنة", size=64, color=GOLD), buff=0.28),
-            5.8,
+        bar = progress_bar_rtl(
+            "فترة الانتظار من 2012 إلى 2025",
+            1.0,
+            value_text="2012 – 2025",
+            color=CORAL,
+            width=6.8,
+            height=0.28,
+            label_size=38,
         )
-        sub = fit(big("بلا تعليمات", size=54, color=CORAL), 5.8)
-        track = Rectangle(
-            width=5.8, height=0.28, fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
-            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True), stroke_width=2.5,
-        )
-        y2012 = bignum("2012", size=38, color=CREAM)
-        y2025 = bignum("2025", size=38, color=CREAM)
-        y2012.next_to(track, DOWN, buff=0.14).align_to(track, RIGHT)
-        y2025.next_to(track, DOWN, buff=0.14).align_to(track, LEFT)
-        timeline_grp = Group(track, y2012, y2025)
-
-        col_inner = Group(law, years, sub, timeline_grp).arrange(
-            DOWN, buff=0.30, aligned_edge=RIGHT,
-        )
-        _place_caption_safe(col_inner, max_width=6.6, max_height=4.65, edge=LEFT)
-
-        fill_col = ensure_contrast(GOLD, C.SURFACE_DEEP, large=True)
-        fill = Rectangle(width=0.02, height=track.height, fill_color=fill_col,
-                         fill_opacity=1, stroke_width=0)
-        fill.align_to(track, RIGHT).align_to(track, DOWN)
-        fill_final = Rectangle(width=track.width, height=track.height, fill_color=fill_col,
-                               fill_opacity=1, stroke_width=0)
-        fill_final.shift(track.get_center() - fill_final.get_center())
-        cine(self, p, headline("قانون نام سنين", size=64),
-             [(law, "rise"), (years, "pop"), (sub, "rise"),
-              (track, "fade"), (fill, "sweep", fill_final),
-              (VGroup(y2012, y2025), "fade")])
+        stack = Group(kpi, bar).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
+        g.place_in_body(stack, header_mob=hdr, gap=0.34, align="RIGHT")
+        stack.align_to(hdr, RIGHT)
+        cine(self, p, hdr, [(kpi, "pop"), (bar, "rise")], **_hdr_kw(g, hdr))
 
 
 class S98Instructions2025(ThreeDScene):
-    """Instructions No. 1 of 2025 stamp right; absent new ministry left."""
+    """Instructions No. 1 of 2025 issued by MoC vs absent new ministry (zero ring overlap)."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s98_esignature_instructions_2025.jpg", darken=0.52, tint=0.38,
-            scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.52)),
+            "s98_esignature_instructions_2025.jpg",
+            darken=0.50,
+            tint=0.40,
+            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.52)),
             z_index=-10,
         )
-        stamp_inner = VGroup(
-            fit(rtl_row(big("تعليمات رقم", size=46, color=TEAL),
-                        bignum("1", size=72, color=TEAL), buff=0.26), 2.8),
-            bignum("2025", size=72, color=GOLD),
-        ).arrange(DOWN, buff=0.28)
-        stamp = VGroup(
-            Circle(radius=1.78, stroke_color=TEAL, stroke_width=9),
-            stamp_inner,
-        ).rotate(-0.03)
-        issuer = fit(big("وزارة الاتصالات", size=62, color=CREAM), 5.2)
-        right_col = Group(stamp, issuer).arrange(DOWN, buff=0.45)
-
-        bld = icon("building-fill", GOLD, 1.35)
-        badge_ink = ensure_contrast(C.INK, CORAL)
-        badge = VGroup(
-            Circle(radius=0.34, fill_color=CORAL, fill_opacity=1,
-                   stroke_color=badge_ink, stroke_width=4),
-            Line([-0.15, -0.15, 0], [0.15, 0.15, 0], color=badge_ink, stroke_width=9),
-            Line([-0.15, 0.15, 0], [0.15, -0.15, 0], color=badge_ink, stroke_width=9),
+        g = rtl_grid()
+        hdr = g.header_zone("منو أصدر التعليمات؟", accent=TEAL, title_size=54)
+        cols = comparison_columns(
+            "تعليمات 1 لسنة 2025",
+            "الوزارة الجديدة",
+            right_items=[
+                "نُشرت بالوقائع العراقية في أيار",
+                "صدرت عن الاتصالات وحدها",
+            ],
+            left_items=[
+                "ما چانت موجودة أصلاً",
+                "الإصدار سبق تأسيسها",
+            ],
+            right_accent=TEAL,
+            left_accent=CORAL,
+            right_icon="file-earmark-check-fill",
+            left_icon="building-x",
+            col_width=5.35,
+            min_height=3.15,
+            buff=0.48,
+            opacity=0.82,
         )
-        badge.next_to(bld, LEFT, buff=0.18).align_to(bld, DOWN)
-        before = fit(
-            VGroup(
-                VGroup(bld, badge),
-                big("الوزارة الجديدة", size=60, color=GOLD),
-                big("ما چانت موجودة", size=54, color=CORAL),
-            ).arrange(DOWN, buff=0.32),
-            5.2,
+        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(cols.right_col, "pop"), (cols.left_col, "rise")],
+            **_hdr_kw(g, hdr),
         )
-
-        layout = Group(before, right_col).arrange(RIGHT, buff=1.0)
-        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
-        cine(self, p, headline("منو أصدر التعليمات؟", size=64),
-             [(stamp, "pop"), (issuer, "rise"), (before, "rise")])
 
 
 class S99MarketActivation(ThreeDScene):
-    """Box-free typographic contrast in the upper sky band over daytime Mutanabbi crowd."""
+    """Legislation on paper vs unknown actual market adoption."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s99_market_esignature_activation.jpg", darken=0.44, tint=0.42,
-            focus=(0.5, 0.62), sat=1.18,
-            scrims=(("top", 0.97, 0.72), ("bottom", 0.5, 0.34),
-                    ("right", 0.78, 0.52), ("left", 0.78, 0.52)),
+            "s99_market_esignature_activation.jpg",
+            darken=0.46,
+            tint=0.42,
+            focus=(0.5, 0.60),
+            sat=1.12,
+            scrims=(("top", 0.94, 0.54), ("bottom", 0.90, 0.48)),
             z_index=-10,
         )
-        exists = VGroup(
-            rtl_row(icon("file-earmark-check-fill", TEAL, 0.80),
-                    big("قانون وتعليمات", size=54, color=TEAL), buff=0.26),
-            rtl_row(
-                bignum("2012", size=50, color=CREAM),
-                Arrow(RIGHT * 0.45, LEFT * 0.45, color=TEAL, stroke_width=6, buff=0,
-                      max_tip_length_to_length_ratio=0.35),
-                bignum("2025", size=50, color=CREAM),
-                buff=0.20,
-            ),
-        ).arrange(DOWN, buff=0.26)
-        market = VGroup(
-            rtl_row(icon("question-circle-fill", CORAL, 0.80),
-                    big("شگد بالسوق؟", size=54, color=CORAL), buff=0.26),
-            big("ما نعرف", size=56, color=GOLD),
-        ).arrange(DOWN, buff=0.26)
-        pair = rtl_row(exists, market, buff=1.15)
-        fit(pair, HEADLINE_MAX_WIDTH)
-        pair.to_edge(UP, buff=2.25)
-        clamp_safe(pair)
-        cine(self, p, headline("التشريع وحده ما يكفي", size=64),
-             [(exists, "rise"), (market, "rise")])
+        g = rtl_grid()
+        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=52)
+        cols = comparison_columns(
+            "قانون وتعليمات",
+            "شگد بالسوق؟",
+            right_items=[
+                "قانون التوقيع الإلكتروني موجود",
+                "التعليمات التنفيذية نُشرت",
+            ],
+            left_items=[
+                "الاستخدام الفعلي غير معلوم",
+                "المعيار بالتطبيق لا بالنص",
+            ],
+            right_accent=TEAL,
+            left_accent=CORAL,
+            right_icon="file-earmark-check-fill",
+            left_icon="question-circle-fill",
+            col_width=5.35,
+            min_height=3.15,
+            buff=0.48,
+            opacity=0.82,
+        )
+        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(cols.right_col, "rise"), (cols.left_col, "pop")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S100CompetitorNotUnifier(ThreeDScene):
-    """3D orbital network over darkened Baghdad plate linking the ministry to three bodies (zero redundant minister title)."""
+    """Unifier vs competitor across the three existing digital/monetary institutions."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s100_competitor_not_unifier.jpg", darken=0.40, tint=0.46,
-            zoom=1.7, focus=(0.5, 0.54), sat=1.05,
-            scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.56),
-                    ("left", 0.78, 0.50), ("right", 0.78, 0.50)),
+            "s100_competitor_not_unifier.jpg",
+            darken=0.44,
+            tint=0.46,
+            zoom=1.45,
+            focus=(0.5, 0.54),
+            sat=1.05,
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.56)),
             z_index=-10,
         )
-        net = orbital_network_3d(
-            "الوزارة",
-            ["وزارة الاتصالات", "هيئة الإعلام والاتصالات", "البنك المركزي"],
-            orbit_radius=2.35,
-            center_radius=0.50,
-            node_radius=0.28,
-            center_color=GOLD,
-            node_colors=[SKY, VIOLET, TEAL],
-            center_icon="landmark",
-            node_icons=["building-fill", "broadcast", "bank"],
-            ring_tilt_deg=22.0,
-            label_size=38,
+        g = rtl_grid()
+        hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=54)
+        hub = glass_card(
+            "الحجة تضعف إذا نافست الوزارة الجهات القائمة بدل توحيدها",
+            accent=GOLD,
+            icon_name="bank",
+            width=10.4,
+            min_height=1.05,
+            title_size=38,
+            opacity=0.82,
+            accent_bar="right",
         )
-        frame_3d_safe(net)
-        _place_caption_safe(net, max_width=10.4, max_height=4.30)
-        cine(self, p, headline("إذا وحّد… ما نافس", size=64), [(net, "grow")])
+        body_cards = [
+            glass_card(
+                "الاتصالات",
+                body="البنية والبيانات",
+                accent=SKY,
+                icon_name="building-fill",
+                width=3.25,
+                min_height=1.95,
+                title_size=40,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+            glass_card(
+                "الإعلام",
+                body="هيئة التنظيم",
+                accent=VIOLET,
+                icon_name="broadcast",
+                width=3.25,
+                min_height=1.95,
+                title_size=40,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+            glass_card(
+                "المركزي",
+                body="السياسة النقدية",
+                accent=TEAL,
+                icon_name="bank",
+                width=3.25,
+                min_height=1.95,
+                title_size=40,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+        ]
+        bodies = rtl_row(*body_cards, buff=0.32)
+        body = Group(hub, bodies).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.32)
+        cine(
+            self,
+            p,
+            hdr,
+            [(hub, "rise")] + [(c, "pop") for c in body_cards],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S101PowersUnsettled(ThreeDScene):
-    """Three real-photo cards in one relational RTL row with labels below."""
+    """Three framed photo cards showing why ministerial powers remain unsettled."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s101_powers_unsettled_triad.jpg", darken=0.4, tint=0.46, blur=2,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5)),
+            "s101_powers_unsettled_triad.jpg",
+            darken=0.44,
+            tint=0.46,
+            blur=2,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
             z_index=-10,
         )
-        panels = []
-        for name, focal, color, text, dark in [
-            ("telecom_mast_sunset.jpg", (0.36, 0.42), SKY, "الاتصالات موجودة أصلاً", 0.98),
-            ("s101_central_bank_monetary.jpg", (0.55, 0.5), TEAL, "إصدار العملة بيد المركزي", 1.0),
-            ("pexels_7968067.jpg", (0.58, 0.42), GOLD, "مسودة قانون الاقتصاد|الرقمي ما منشورة", 0.98),
-        ]:
-            card = photo_card(name, 3.75, 2.85, focal=focal, border=color, darken=dark)
-            if "|" in text:
-                line1, line2 = text.split("|")
-                lab = VGroup(
-                    big(line1, size=50, color=CREAM),
-                    big(line2, size=50, color=CORAL),
-                ).arrange(DOWN, buff=0.14)
-            else:
-                lab = big(text, size=46, color=CREAM)
-            fit(lab, 3.85).next_to(card, DOWN, buff=0.34)
-            panels.append(Group(card, lab))
-
-        row = Group(*reversed(panels)).arrange(RIGHT, buff=0.36)
-        for pn in panels[1:]:
-            pn.align_to(panels[0], UP)
-        _place_caption_safe(row, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("الصلاحيات مو محسومة", size=64),
-             [(pn, "rise") for pn in panels])
+        g = rtl_grid()
+        hdr = g.header_zone("الصلاحيات مو محسومة", accent=CORAL, title_size=54)
+        cards = [
+            _framed_labeled_photo("telecom_mast_sunset.jpg", 3.35, 3.25, (0.36, 0.42), SKY, "الاتصالات موجودة أصلاً"),
+            _framed_labeled_photo("s101_central_bank_monetary.jpg", 3.35, 3.25, (0.55, 0.50), TEAL, "العملة بيد المركزي"),
+            _framed_labeled_photo("pexels_7968067.jpg", 3.35, 3.25, (0.58, 0.42), CORAL, "مسودة القانون ما منشورة"),
+        ]
+        row = Group(*reversed(cards)).arrange(RIGHT, buff=0.38)
+        g.place_in_body(row, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(c, "rise") for c in cards],
+            **_hdr_kw(g, hdr),
+        )
