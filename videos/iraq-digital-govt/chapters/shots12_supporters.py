@@ -2,7 +2,9 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Line, Rectangle, Scene, VGroup
 
-from chapters._helpers import cine_linear_hud as cine, framed_portrait_clean
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               cine_linear_hud as cine, framed_portrait_clean)
+from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, orbital_network_3d,
@@ -14,6 +16,30 @@ from pipeline.theme import C, ensure_contrast
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
 photo_card = CH11_PLATES.photo_card_framed
+_CAPTION_FLOOR_Y = -2.75
+
+
+def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
+                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF):
+    """Fit and position foreground content inside SMPTE 10% margins and above the
+    bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
+    if mob.width > max_width:
+        mob.scale(max_width / mob.width)
+    if mob.height > max_height:
+        mob.scale(max_height / mob.height)
+    if edge is not None:
+        mob.to_corner(DOWN + edge, buff=bottom_buff)
+    else:
+        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
+    if mob.get_left()[0] < -SAFE_X:
+        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
+    if mob.get_right()[0] > SAFE_X:
+        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
+    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
+        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
+    if mob.get_top()[1] > SAFE_Y:
+        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
+    return mob
 
 
 class S93ScatteredFields(Scene):
@@ -49,10 +75,8 @@ class S93ScatteredFields(Scene):
             ),
             HEADLINE_MAX_WIDTH + 0.6,
         )
-        layout = Group(panels_row, missing).arrange(DOWN, buff=0.45)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(panels_row, missing).arrange(DOWN, buff=0.38)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("حجة المؤيدين", size=66),
              [(panels[0], "rise"), (panels[1], "rise"),
               (panels[2], "rise"), (missing, "pop")])
@@ -97,9 +121,7 @@ class S93bAhmedKazem(Scene):
             inner, GOLD, pad_x=0.52, pad_y=0.34, fill=C.SURFACE_DEEP,
             opacity=0.94, radius=0.34, stroke_width=4,
         )
-        fit(card_grp, 9.2)
-        card_grp.to_edge(DOWN, buff=0.62)
-        clamp_safe(card_grp)
+        _place_caption_safe(card_grp, max_width=9.2, max_height=4.65)
         card_glow = glow((240, 180, 41), 10.0, 52)
         card_glow.shift(card_grp.get_center() - card_glow.get_center())
         cine(self, p, headline("صوت من المؤيدين", size=64),
@@ -146,10 +168,8 @@ class S94NoMinisterNoBudget(Scene):
             panels.append(Group(card, strip, lab, badge))
 
         right_stack = Group(panels[1], panels[2]).arrange(DOWN, buff=0.34)
-        layout = Group(panels[0], right_stack).arrange(RIGHT, buff=0.45)
-        fit(layout, HEADLINE_MAX_WIDTH + 1.0)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(panels[0], right_stack).arrange(RIGHT, buff=0.40)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         verdict_glow = glow((251, 113, 133), 6.0, 54)
         verdict_glow.shift(panels[2].get_center() - verdict_glow.get_center())
         hero_glow = glow((56, 189, 248), 7.0, 40)
@@ -199,10 +219,8 @@ class S95MinisterSolved(Scene):
             DOWN, buff=0.52, aligned_edge=RIGHT,
         )
 
-        layout = Group(left_col, seal_bundle).arrange(RIGHT, buff=1.10)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.4)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(left_col, seal_bundle).arrange(RIGHT, buff=0.95)
+        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
         seal_glow = glow((240, 180, 41), 5.4, 62)
         seal_glow.shift(portrait.get_center() - seal_glow.get_center())
         cine(self, p, headline("شنو انحل؟ شنو بقى؟", size=64),
@@ -247,57 +265,61 @@ class S96DedicatedMinistry(Scene):
             panels.append(Group(card, strip, lab))
         panels_row = Group(panels[1], panels[0]).arrange(RIGHT, buff=0.55)
         fit(panels_row, HEADLINE_MAX_WIDTH)
-        layout = Group(hero_plaque, panels_row).arrange(DOWN, buff=0.45)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(hero_plaque, panels_row).arrange(DOWN, buff=0.38)
+        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
         cine(self, p, headline("ليش وزارة وحدها؟", size=64),
              [(hero_plaque, "grow"), (panels[0], "rise"), (panels[1], "rise")])
 
 
 class S97SignatureLaw2012(Scene):
-    """2012 e-signature law + 13 sleeping years progress track on the left."""
+    """2012 e-signature law + 13 sleeping years progress track over a WCAG-safe dark scrim."""
     def construct(self):
         p = CH11_PLATES.bleed(
-            "signing.jpg", side="right", frac=0.62,
-            darken=0.8, tint=0.26, blur=7, z_index=-10,
+            "signing.jpg", side="right", frac=0.58,
+            darken=0.42, tint=0.48, blur=8, z_index=-10,
         )
         law = fit(
-            rtl_row(big("التوقيع الإلكتروني", size=64, color=CREAM),
-                    bignum("2012", size=92, color=SKY), buff=0.4),
+            rtl_row(big("التوقيع الإلكتروني", size=58, color=CREAM),
+                    bignum("2012", size=82, color=SKY), buff=0.36),
             6.0,
         )
         years = fit(
-            rtl_row(big("نحو", size=64, color=CREAM),
-                    bignum("13", size=195, color=GOLD),
-                    big("سنة", size=70, color=GOLD), buff=0.32),
+            rtl_row(big("نحو", size=58, color=CREAM),
+                    bignum("13", size=168, color=GOLD),
+                    big("سنة", size=64, color=GOLD), buff=0.28),
             5.8,
         )
-        sub = fit(big("بلا تعليمات تنفيذية", size=56, color=CORAL), 5.8)
-        attrib = fit(big("بكلام وزارة الاتصالات نفسها", size=42, color=SKY), 5.8)
+        sub = fit(big("بلا تعليمات تنفيذية", size=52, color=CORAL), 5.8)
+        attrib = fit(big("بكلام وزارة الاتصالات نفسها", size=40, color=SKY), 5.8)
         track = Rectangle(
-            width=5.9, height=0.30, fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
+            width=5.8, height=0.28, fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
             stroke_color=ensure_contrast(C.BORDER, C.BG, large=True), stroke_width=2.5,
         )
-        y2012 = bignum("2012", size=40, color=CREAM)
-        y2025 = bignum("2025", size=40, color=CREAM)
+        y2012 = bignum("2012", size=38, color=CREAM)
+        y2025 = bignum("2025", size=38, color=CREAM)
+        y2012.next_to(track, DOWN, buff=0.14).align_to(track, RIGHT)
+        y2025.next_to(track, DOWN, buff=0.14).align_to(track, LEFT)
+        timeline_grp = Group(track, y2012, y2025)
 
-        col = Group(law, years, sub, attrib, track).arrange(
-            DOWN, buff=0.34, aligned_edge=RIGHT,
+        col_inner = Group(law, years, sub, attrib, timeline_grp).arrange(
+            DOWN, buff=0.24, aligned_edge=RIGHT,
         )
-        col.to_corner(DOWN + LEFT, buff=0.85)
-        clamp_safe(col)
-        y2012.next_to(track, DOWN, buff=0.16).align_to(track, RIGHT)
-        y2025.next_to(track, DOWN, buff=0.16).align_to(track, LEFT)
+        col_plate = label_plate(
+            col_inner, GOLD, pad_x=0.42, pad_y=0.26,
+            fill=C.SURFACE_DEEP, opacity=0.92, radius=0.24, stroke_width=2.5,
+        )
+        _place_caption_safe(col_plate, max_width=7.4, max_height=4.75, edge=LEFT)
+
         fill_col = ensure_contrast(GOLD, C.SURFACE_DEEP, large=True)
-        fill = Rectangle(width=0.02, height=0.30, fill_color=fill_col,
+        fill = Rectangle(width=0.02, height=track.height, fill_color=fill_col,
                          fill_opacity=1, stroke_width=0)
         fill.align_to(track, RIGHT).align_to(track, DOWN)
-        fill_final = Rectangle(width=5.9, height=0.30, fill_color=fill_col,
+        fill_final = Rectangle(width=track.width, height=track.height, fill_color=fill_col,
                                fill_opacity=1, stroke_width=0)
         fill_final.shift(track.get_center() - fill_final.get_center())
         cine(self, p, headline("قانون نام سنين", size=64),
-             [(law, "rise"), (years, "pop"), (sub, "rise"), (attrib, "rise"),
-              (track, "fade"), (fill, "sweep", fill_final),
+             [(col_plate[0], "fade"), (law, "rise"), (years, "pop"), (sub, "rise"),
+              (attrib, "rise"), (track, "fade"), (fill, "sweep", fill_final),
               (VGroup(y2012, y2025), "fade")])
 
 
@@ -339,10 +361,8 @@ class S98Instructions2025(Scene):
             5.2,
         )
 
-        layout = Group(before, right_col).arrange(RIGHT, buff=1.25)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(before, right_col).arrange(RIGHT, buff=1.0)
+        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
         cine(self, p, headline("منو أصدر التعليمات؟", size=64),
              [(stamp, "pop"), (issuer, "rise"), (before, "rise")])
 
@@ -416,10 +436,7 @@ class S100CompetitorNotUnifier(Scene):
             label_size=38,
         )
         frame_3d_safe(net)
-        fit(net, HEADLINE_MAX_WIDTH)
-        net.scale_to_fit_height(min(net.height, 4.45))
-        net.to_edge(DOWN, buff=0.62)
-        clamp_safe(net)
+        _place_caption_safe(net, max_width=10.4, max_height=4.45)
         cine(self, p, headline("إذا وحّد… ما نافس", size=64), [(net, "grow")])
 
 
@@ -449,11 +466,9 @@ class S101PowersUnsettled(Scene):
             fit(lab, 3.85).next_to(card, DOWN, buff=0.34)
             panels.append(Group(card, lab))
 
-        row = Group(*reversed(panels)).arrange(RIGHT, buff=0.45)
+        row = Group(*reversed(panels)).arrange(RIGHT, buff=0.36)
         for pn in panels[1:]:
             pn.align_to(panels[0], UP)
-        fit(row, HEADLINE_MAX_WIDTH + 0.8)
-        row.to_edge(DOWN, buff=0.62)
-        clamp_safe(row)
+        _place_caption_safe(row, max_width=10.8, max_height=4.65)
         cine(self, p, headline("الصلاحيات مو محسومة", size=64),
              [(pn, "rise") for pn in panels])

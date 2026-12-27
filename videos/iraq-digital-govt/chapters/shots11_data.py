@@ -3,7 +3,9 @@
 import numpy as np
 from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Rectangle, Scene, VGroup
 
-from chapters._helpers import cine_linear_hud as cine, framed_portrait_clean
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               cine_linear_hud as cine, framed_portrait_clean)
+from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, load_icon, num,
@@ -12,12 +14,36 @@ from components.cards import info_card, paper_sheet
 from components.shot_helpers import (CH11_PLATES, H as H, W as W,
                                      shot_big as big,
                                      shot_bignum as bignum)
-from pipeline.theme import C, HEADLINE_MAX_WIDTH, ensure_contrast, hex_to_rgb as _hex_rgb
+from pipeline.theme import C, ensure_contrast, hex_to_rgb as _hex_rgb
 
 CREAM = C.CREAM
 _transition = transition_plate
 _reveal_text = reveal_text
 glow = CH11_PLATES.glow_mob
+_CAPTION_FLOOR_Y = -2.75
+
+
+def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
+                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF):
+    """Fit and position foreground content inside SMPTE 10% margins and above the
+    bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
+    if mob.width > max_width:
+        mob.scale(max_width / mob.width)
+    if mob.height > max_height:
+        mob.scale(max_height / mob.height)
+    if edge is not None:
+        mob.to_corner(DOWN + edge, buff=bottom_buff)
+    else:
+        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
+    if mob.get_left()[0] < -SAFE_X:
+        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
+    if mob.get_right()[0] > SAFE_X:
+        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
+    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
+        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
+    if mob.get_top()[1] > SAFE_Y:
+        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
+    return mob
 
 
 def _s90_screen():
@@ -75,10 +101,8 @@ class S87SensitiveTransfer(Scene):
         )
         fit(decree_inner, 9.8)
         decree = label_plate(decree_inner, CORAL, pad_x=0.5, pad_y=0.24)
-        layout = Group(nodes_row, decree).arrange(DOWN, buff=0.62)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(nodes_row, decree).arrange(DOWN, buff=0.52)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("بيانات حساسة", size=72),
              [(geo, "grow"), (cyber, "grow"), (citizens, "grow"), (decree, "rise")])
 
@@ -95,8 +119,7 @@ class S88FearNotTransfer(Scene):
         hero = fit(big("ضوابط قطاعية بس", size=92, color=TEAL), 5.6)
         sub = fit(big("بلا قانون حماية عام", size=56, color=CORAL), 5.6)
         block = VGroup(hero, sub).arrange(DOWN, buff=0.42, aligned_edge=RIGHT)
-        block.to_corner(DOWN + LEFT, buff=0.85)
-        clamp_safe(block)
+        _place_caption_safe(block, max_width=5.6, max_height=4.4, edge=LEFT)
         cine(self, p, headline("مو النقل… الحماية", size=64),
              [(hero, "write"), (sub, "rise")])
 
@@ -117,10 +140,8 @@ class S89WhoSeesData(Scene):
                 ("محاسبة عند التسرب؟", CORAL, "shield-exclamation"),
             )
         ]
-        group = Group(*rows).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
-        fit(group, 5.3)
-        group.to_corner(DOWN + RIGHT, buff=0.85)
-        clamp_safe(group)
+        group = Group(*rows).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        _place_caption_safe(group, max_width=5.3, max_height=4.6, edge=RIGHT)
         cine(self, p, headline("منو يحمي بياناتنا؟", size=64),
              [(r, "rise") for r in rows])
 
@@ -172,10 +193,8 @@ class S90OneRoofOneApp(Scene):
         )
         right_stack = Group(roof_plaque, badge).arrange(DOWN, buff=0.38)
 
-        layout_row = Group(phone, right_stack).arrange(RIGHT, buff=0.65)
-        fit(layout_row, 9.8)
-        layout_row.set_x(0).to_edge(DOWN, buff=0.85)
-        clamp_safe(layout_row)
+        layout_row = Group(phone, right_stack).arrange(RIGHT, buff=0.55)
+        _place_caption_safe(layout_row, max_width=10.5, max_height=4.65)
 
         screen_glow = glow((45, 212, 191), 4.6, 34)
         screen_glow.shift(phone.get_center() - screen_glow.get_center())
@@ -225,12 +244,12 @@ class S91DraftOnly(Scene):
         facts = VGroup(app, law, reg).arrange(DOWN, buff=0.68, aligned_edge=RIGHT)
         fit(facts, 6.2)
 
-        row = Group(phone, facts).arrange(RIGHT, buff=0.68)
-        fit(row, HEADLINE_MAX_WIDTH)
-        row.to_edge(DOWN, buff=0.62)
-        clamp_safe(row)
+        row = Group(phone, facts).arrange(RIGHT, buff=0.60)
+        _place_caption_safe(row, max_width=10.4, max_height=4.55)
         phone_glow.shift(phone.get_center() - phone_glow.get_center())
         badge.next_to(phone, DOWN, buff=-0.42).align_to(phone, RIGHT)
+        if badge.get_bottom()[1] < _CAPTION_FLOOR_Y:
+            badge.shift(UP * (_CAPTION_FLOOR_Y - badge.get_bottom()[1]))
         clamp_safe(badge)
 
         cine(self, p, headline("تطبيق موعود… قانون غائب", size=64),
@@ -290,10 +309,8 @@ class S92NoDate(Scene):
         ).arrange(DOWN, buff=0.42, aligned_edge=RIGHT)
         fit(when, 5.8)
 
-        layout = Group(calendar, when).arrange(RIGHT, buff=0.85)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(calendar, when).arrange(RIGHT, buff=0.68)
+        _place_caption_safe(layout, max_width=10.5, max_height=4.55)
 
         calendar_glow = glow((251, 113, 133), 6.8, 78)
         calendar_glow.shift(page.get_center() - calendar_glow.get_center())
@@ -353,10 +370,8 @@ class S92bDataGovernance(Scene):
         chair_lbl = fit(big("برئاسة علي الزيدي", size=40, color=GOLD), 2.8)
         chair_col = Group(portrait, chair_lbl).arrange(DOWN, buff=0.16)
 
-        row = Group(stack, chair_col).arrange(RIGHT, buff=0.48)
-        fit(row, HEADLINE_MAX_WIDTH)
-        row.to_edge(DOWN, buff=0.58)
-        clamp_safe(row)
+        row = Group(stack, chair_col).arrange(RIGHT, buff=0.45)
+        _place_caption_safe(row, max_width=10.5, max_height=4.65)
         cine(self, p, headline("اجتماع اللجنة العليا", size=64),
              [(portrait, "grow"), (chair_lbl, "rise"), (date, "rise"), (doc_plaque, "grow"),
               (not_law, "rise"), (binding, "pop")],

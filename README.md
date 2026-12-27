@@ -58,7 +58,7 @@ manim/
 | `videos/iraq-digital-govt/chapters/shots01_*.py` .. `shots14_*.py` | Modular shot definitions across all 14 chapters. |
 | `videos/iraq-digital-govt/chapters/anim_base.py` & `anim01_*.py` .. `anim14_*.py` | Word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
 | `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), 2-pass loudness normalization (`-14 LUFS` YouTube / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
-| `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, dubbing stems, and release packaging for the main 16:9 video. |
+| `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / YouTube 8K60 (`7680x4320` @ 60fps) & Facebook 1080p60 (`1920x1080` @ 60fps) master assembly, loudness-normalized mastering, dubbing stems, and release packaging for the main 16:9 video under `videos/<video-name>/`. |
 | `videos/iraq-digital-govt/` | Self-contained episode directory: canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), binding standards (`STANDARDS.md`), chapters, shot previews, 4K YouTube cover (`cover.png`, `cover_youtube_upload.jpg`), and all publishing deliverables (`metadata_seo.md`, `captions.{ar,en}.{srt,vtt}`, `localization_manifest.json`, `analytics_cadence.json`, `engagement_kit.md`, `thumbnails/`). |
 | `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live episode delivery readiness audit). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
@@ -122,8 +122,8 @@ make align WORDS=audio/words.json
 # Generate institutional SFX timeline -> build/sfx.timeline.json
 make sfx
 
-# Loudness-normalize (-14 LUFS YouTube) + BT.709 + AAC priming trim
-make finalize VIDEO=videos/iraq-digital-govt/ministry_digital_economy_master.mp4 VOICE=audio/narration_iq.wav OUT=videos/iraq-digital-govt/ministry_v1_4k60.mp4
+# Loudness-normalize (-14 LUFS) + BT.709 + AAC priming trim (YouTube 8K60: 7680x4320@60fps / Facebook 1080p60: 1920x1080@60fps)
+make finalize VIDEO=videos/iraq-digital-govt/ministry_digital_economy_master.mp4 VOICE=audio/narration_iq.wav OUT=videos/iraq-digital-govt/ministry_v1_youtube_8k60.mp4
 
 # Export verified 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX bus, M&E)
 make stems VOICE=audio/narration_iq.wav STEMS_DIR=videos/iraq-digital-govt/dubbing_stems
@@ -149,7 +149,7 @@ make qc SHOTS=S02NoLaw
 python3 pipeline/build_video.py --preview --modified-only
 python3 pipeline/build_video.py --chapter 1 --preview
 
-# Full 14-chapter preview (720p30) or 4K60 master
+# Full 14-chapter preview (720p30) or YouTube 8K60 (7680x4320 @ 60fps) / Facebook 1080p60 (1920x1080 @ 60fps) master
 make preview
 make master
 ```

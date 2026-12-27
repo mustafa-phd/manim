@@ -10,6 +10,7 @@ Targets:
   python3 pipeline/build_video.py --smoke                        # Fast 720p smoke stills for modified shots only
   python3 pipeline/build_video.py --smoke --shots S02NoLaw       # Smoke still for specific shot(s) only
   python3 pipeline/build_video.py --smoke --all-smoke            # All default representative smoke stills
+  python3 pipeline/build_video.py --export-clips                 # Render all chapter shots at HD 1280x720 -> videos/<ep>/clips/
   python3 pipeline/build_video.py --preview --modified-only      # 720p30 preview for modified shots only
   python3 pipeline/build_video.py --draft --workers 4 --resume   # Fast 480p15 draft preview
   python3 pipeline/build_video.py --preview --workers 4 --resume # Parallel resumable 720p30 14-chapter build
@@ -2444,10 +2445,10 @@ def check_visual_diff_threshold(
 
 
 def _is_repo_shot_images_path(path: Path) -> bool:
-    """Return True when `path` targets a repo-stored `videos/<video-name>/images/` PNG."""
+    """Return True when `path` targets a repo-stored `videos/<video-name>/images/` or `clips/` PNG."""
     parts = path.parts
     for idx in range(len(parts) - 2):
-        if parts[idx] == "videos" and parts[idx + 2] == "images":
+        if parts[idx] == "videos" and parts[idx + 2] in ("images", "clips"):
             return True
     return False
 
@@ -2626,6 +2627,216 @@ def export_shot_preview_png(
         return _run_in_media_dir(Path(media_dir))
     with tempfile.TemporaryDirectory(prefix=f"manim_preview_{scene_name}_") as tmp_dir:
         return _run_in_media_dir(Path(tmp_dir))
+
+
+def resolve_episode_clips_dir(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Return the canonical HD (`1280x720`) full-episode shot export directory (`videos/<slug>/clips/`)."""
+    return resolve_episode_dir(episode, repo_root=repo_root) / "clips"
+
+
+def clip_filename_for_shot(source_file: str | Path, scene_name: str) -> str:
+    """Return deterministic `<chapter>_<SceneName>.png` filename (e.g. `ch01_S01Hook.png`)."""
+    stem = Path(source_file).stem
+    m = re.match(r"shots(\d+)", stem, flags=re.IGNORECASE)
+    chapter_tag = f"ch{int(m.group(1)):02d}" if m else stem
+    clean_scene = str(scene_name).strip()
+    if clean_scene.lower().startswith(f"{chapter_tag.lower()}_"):
+        return f"{clean_scene}.png"
+    return f"{chapter_tag}_{clean_scene}.png"
+
+
+def discover_episode_clip_targets(
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
+    chapter: int | None = None,
+    shots: Sequence[str] | None = None,
+) -> list[tuple[str, str, str]]:
+    """Discover every declared Manim shot `Scene` subclass across `shots*.py` in deterministic order.
+
+    Returns a list of `(rel_source_file, scene_name, clip_filename)` tuples.
+    """
+    root = Path(repo_root)
+    by_name, by_file = discover_shot_classes(repo_root=root, episode=episode)
+
+    explicit = parse_shot_list(shots)
+    if explicit:
+        targets: list[tuple[str, str, str]] = []
+        missing: list[str] = []
+        for sname in explicit:
+            if sname not in by_name:
+                missing.append(sname)
+                continue
+            rel_fname = by_name[sname][0]
+            targets.append((rel_fname, sname, clip_filename_for_shot(rel_fname, sname)))
+        if missing:
+            raise ValueError(f"Unknown shot class(es) for --export-clips: {', '.join(missing)}")
+        return targets
+
+    chapter_prefix = f"shots{int(chapter):02d}" if chapter is not None else None
+    targets = []
+    for rel_fname in sorted(by_file.keys()):
+        if chapter_prefix is not None and not Path(rel_fname).stem.lower().startswith(chapter_prefix):
+            continue
+        for cls_name, _start_ln, _end_ln in by_file[rel_fname]:
+            targets.append((rel_fname, cls_name, clip_filename_for_shot(rel_fname, cls_name)))
+    return targets
+
+
+def _is_exact_hd_png(path: Path, expected_size: tuple[int, int] = (PREVIEW_PNG_WIDTH, PREVIEW_PNG_HEIGHT)) -> bool:
+    """Return True if `path` is a valid PNG with exact `expected_size` `(1280, 720)`."""
+    if not path.is_file() or path.stat().st_size < 24:
+        return False
+    try:
+        from PIL import Image
+
+        with Image.open(path) as im:
+            return im.size == (int(expected_size[0]), int(expected_size[1]))
+    except Exception:
+        return False
+
+
+def _atomic_save_exact_hd_png(
+    src: Path,
+    dest: Path,
+    target_size: tuple[int, int] = (PREVIEW_PNG_WIDTH, PREVIEW_PNG_HEIGHT),
+) -> Path:
+    """Atomically save `src` to `dest` guaranteed to be exact `(1280, 720)` PNG."""
+    from PIL import Image, ImageOps
+
+    tw, th = int(target_size[0]), int(target_size[1])
+    with Image.open(src) as im:
+        if im.size == (tw, th) and src.suffix.lower() == ".png":
+            return _atomic_copy_file(src, dest)
+        fitted = ImageOps.fit(im.convert("RGBA"), (tw, th), Image.Resampling.LANCZOS)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=str(dest.parent),
+                prefix=f".{dest.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as fh:
+                fitted.save(fh, format="PNG", optimize=True)
+                fh.flush()
+                os.fsync(fh.fileno())
+                tmp_path = Path(fh.name)
+            os.replace(tmp_path, dest)
+            tmp_path = None
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
+    return dest
+
+
+def export_episode_clips(
+    *,
+    episode: str | Path | None = None,
+    out_dir: str | Path | None = None,
+    chapter: int | None = None,
+    shots: Sequence[str] | None = None,
+    workers: int = 1,
+    resume: bool = False,
+    resolution: str = PREVIEW_PNG_MANIM_RES,
+    plate_resolution: str = "720p",
+    timeout: float = DEFAULT_SHOT_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+    media_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Render every Manim shot `Scene` across all chapters (`shots01..shots14`) at exact HD
+    (`1280x720`) PNG into `videos/<video-name>/clips/` using deterministic `<chapter>_<SceneName>.png` names.
+
+    Defaults `MANIM_PLATE_RESOLUTION=720p` in child render processes unless already set in the
+    environment so full-episode HD clip exports stay fast and low-memory.
+    """
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
+    root = Path(repo_root)
+    ep_slug = _episode_slug(episode, repo_root=root)
+    dest_dir = (
+        Path(out_dir)
+        if out_dir is not None
+        else resolve_episode_clips_dir(episode, repo_root=root)
+    )
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    targets = discover_episode_clip_targets(
+        repo_root=root,
+        episode=episode,
+        chapter=chapter,
+        shots=shots,
+    )
+    if not targets:
+        return {
+            "episode": ep_slug,
+            "clips_dir": str(dest_dir),
+            "resolution": PREVIEW_PNG_RESOLUTION,
+            "total": 0,
+            "exported": [],
+            "skipped": [],
+            "files": [],
+        }
+
+    base_env = dict(os.environ)
+    if plate_resolution and not base_env.get("MANIM_PLATE_RESOLUTION"):
+        base_env["MANIM_PLATE_RESOLUTION"] = str(plate_resolution)
+
+    def _export_one(target: tuple[str, str, str]) -> tuple[str, Path, bool]:
+        rel_fname, cls_name, out_name = target
+        dest = dest_dir / out_name
+        if resume and _is_exact_hd_png(dest):
+            return cls_name, dest, True
+
+        src_path = Path(rel_fname)
+        if not src_path.is_absolute():
+            src_path = root / src_path
+
+        def _render_into(m_dir: Path) -> Path:
+            cmd = [
+                sys.executable, "-m", "manim", "render", "-s",
+                "-r", str(resolution), "--format", "png",
+                "--media_dir", str(m_dir),
+                str(src_path), cls_name,
+            ]
+            subprocess.run(cmd, cwd=str(root), env=base_env, check=True, timeout=timeout)
+            imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if not imgs:
+                raise FileNotFoundError(f"Clip PNG not found for {cls_name} in {m_dir}")
+            return _atomic_save_exact_hd_png(imgs[0], dest)
+
+        if media_dir is not None and workers == 1:
+            saved = _render_into(Path(media_dir))
+        else:
+            with tempfile.TemporaryDirectory(prefix=f"manim_clip_{cls_name}_") as tmp_dir:
+                saved = _render_into(Path(tmp_dir))
+        return cls_name, saved, False
+
+    results = _run_batch_parallel(targets, _export_one, workers=workers, key_fn=lambda t: t[1])
+    exported: list[str] = []
+    skipped: list[str] = []
+    files: list[str] = []
+    for cls_name, path, was_skipped in results:
+        files.append(str(path))
+        if was_skipped:
+            skipped.append(cls_name)
+        else:
+            exported.append(cls_name)
+
+    return {
+        "episode": ep_slug,
+        "clips_dir": str(dest_dir),
+        "resolution": PREVIEW_PNG_RESOLUTION,
+        "total": len(targets),
+        "exported": exported,
+        "skipped": skipped,
+        "files": files,
+    }
 
 
 def render_smoke_stills(
@@ -3061,6 +3272,11 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--sources", help="Optional sources JSON (e.g. plan/sources.json) for --package.")
     parser.add_argument("--qc-json", help="Optional qc.json path to embed in --package manifest.")
     parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp (modified shots only by default).")
+    parser.add_argument(
+        "--export-clips",
+        action="store_true",
+        help="Render every Manim shot Scene across all episode chapters at exact HD (1280x720) PNG into videos/<episode>/clips/.",
+    )
     parser.add_argument("--shots", action="append", help="Render ONLY specified shot class(es) (comma-separated or repeated).")
     parser.add_argument("--section", help="Render targeted section or shot group (e.g. S01Hook, ch01).")
     parser.add_argument("--modified-only", action="store_true", help="Render ONLY shots modified in git diff (default for --smoke; also filters --preview/--draft).")
@@ -3092,6 +3308,7 @@ def main(argv: list[str] | None = None):
         bool(args.align),
         args.sfx_timeline,
         args.smoke,
+        args.export_clips,
         args.preview,
         args.master,
         args.draft,
@@ -3179,6 +3396,32 @@ def main(argv: list[str] | None = None):
             "visual_diff": args.visual_diff,
             "diff_threshold": args.diff_threshold,
         }
+        if args.export_clips:
+            clip_dir = Path(args.out) if args.out else resolve_episode_clips_dir(args.episode, repo_root=REPO_ROOT)
+            clip_targets = discover_episode_clip_targets(
+                repo_root=REPO_ROOT,
+                episode=args.episode,
+                chapter=args.chapter,
+                shots=args.shots,
+            )
+            clip_cmds = [
+                [
+                    sys.executable, "-m", "manim", "render", "-s",
+                    "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
+                    str(REPO_ROOT / rel_fname), cls_name,
+                ]
+                for rel_fname, cls_name, _out_name in clip_targets
+            ]
+            plan["export_clips"] = True
+            plan["clips_dir"] = str(clip_dir)
+            plan["clips_resolution"] = PREVIEW_PNG_RESOLUTION
+            plan["clip_count"] = len(clip_targets)
+            plan["clips_targets"] = [
+                {"source": rel_fname, "scene": cls_name, "filename": out_name}
+                for rel_fname, cls_name, out_name in clip_targets
+            ]
+            if dry_mode is None or not render_commands:
+                plan["render_commands"] = clip_cmds
         if args.profile:
             try:
                 profile_spec = audio_master.get_export_profile(
@@ -3265,6 +3508,20 @@ def main(argv: list[str] | None = None):
         paths = render_smoke_stills(**smoke_kwargs)
         if paths:
             print(f"[build_video] smoke stills: {', '.join(str(p) for p in paths)}")
+
+    if args.export_clips:
+        clip_summary = export_episode_clips(
+            episode=args.episode,
+            out_dir=args.out,
+            chapter=args.chapter,
+            shots=args.shots,
+            workers=args.workers,
+            resume=args.resume,
+        )
+        print(
+            f"[build_video] exported HD ({clip_summary['resolution']}) clips -> {clip_summary['clips_dir']} "
+            f"(exported={len(clip_summary['exported'])}, skipped={len(clip_summary['skipped'])}, total={clip_summary['total']})"
+        )
 
     produced_video: Path | None = None
     produced_has_audio = False
