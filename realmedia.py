@@ -5,7 +5,6 @@ Simplified 2026-12-27: dead plates (document, phone_bleed/hero,
 delivery_night, race, podium — imported by no shot) removed; one shared
 _shadow_layer/_assemble; cache keys and pixels unchanged.
 """
-import hashlib
 import math
 import random
 from pathlib import Path
@@ -14,7 +13,10 @@ from manim import (Arc, Circle, Dot, ImageMobject, Line, Polygon, Sector,
                    VGroup, color_gradient)
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
-from components.plates import (INDIGO_RGB as INDIGO, assemble_rgba as _assemble,
+from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB as INDIGO,
+                               assemble_rgba as _assemble,
+                               atomic_save_image as _atomic_save,
+                               cache_key as _cache_key,
                                grade_image as _grade, open_asset_rgb,
                                rounded_mask as _rounded_mask,
                                scrim_image as _scrim,
@@ -30,68 +32,94 @@ def _open(name):
     return open_asset_rgb(REAL, "", name)
 
 
+def _ensure_src_path(name):
+    """Ensure source file exists under assets/real/ and return its Path."""
+    p = REAL / name
+    if not p.exists():
+        _open(name).close()
+    return p
+
+
 def _cover(img, w, h):
     return ImageOps.fit(img, (w, h), Image.LANCZOS)
 
 
 def _src_stamp(name):
     """Cache-key source identity: replacing a photo rebuilds its plate."""
-    st = (REAL / name).stat()
+    st = _ensure_src_path(name).stat()
     return f"{st.st_size}_{int(st.st_mtime)}"
 
 
 def _plate(out, width=None):
     mob = ImageMobject(str(out))
     if width is None:
-        mob.set_width(14.222).set_height(8.0)
+        mob.scale_to_fit_width(14.222).scale_to_fit_height(8.0)
     else:
-        mob.set_width(width)
+        mob.scale_to_fit_width(width)
     return mob
 
 
 def bg(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), ("top", 0.55, 0.35))):
     """Full-bleed 1920x1080 graded background plate (built at 4K)."""
-    key = (f"bg4k_{Path(name).stem}_{darken}_{tint}_"
-           f"{'_'.join(f'{s}{a}-{f}' for s, a, f in scrims)}_{_src_stamp(name)}.jpg")
+    src_path = _ensure_src_path(name)
+    key = _cache_key(
+        f"bg4k_{Path(name).stem}",
+        (DEFAULT_W, DEFAULT_H, darken, tint, tuple(scrims)),
+        source_path=src_path,
+    ) + ".jpg"
     out = GRADED / key
     if not out.exists():
-        img = _vignette(_grade(_cover(_open(name), 3840, 2160), darken, tint))
+        img = _vignette(_grade(_cover(_open(name), DEFAULT_W, DEFAULT_H), darken, tint))
         for side, s, f in scrims:
             img = _scrim(img, side, s, f)
-        img.save(out, quality=92)
+        _atomic_save(img, out, quality=92)
     return _plate(out)
 
 
 def gauge_plate(name="baghdad_clean.jpg"):
     """Baghdad night bridge, heavily softened behind the gauges; lightened
     so the plate alone never reads black (mean ~33/255, 2026-12-19)."""
-    out = GRADED / f"gaugeplate7_{Path(name).stem}_{_src_stamp(name)}.jpg"
+    src_path = _ensure_src_path(name)
+    key = _cache_key(
+        f"gaugeplate7_{Path(name).stem}",
+        (DEFAULT_W, DEFAULT_H, "blur26", 1.02, 0.24, 0.95, 1.02),
+        source_path=src_path,
+    ) + ".jpg"
+    out = GRADED / key
     if not out.exists():
-        img = _cover(_open(name), 3840, 2160).filter(ImageFilter.GaussianBlur(26))
+        img = _cover(_open(name), DEFAULT_W, DEFAULT_H).filter(ImageFilter.GaussianBlur(26))
         img = _grade(img, darken=1.02, tint=0.24, sat=0.95, con=1.02)
         img = _scrim(_scrim(_vignette(img, 0.34), "top", 0.55, 0.40), "bottom", 0.49, 0.52)
-        img.save(out, quality=92)
+        _atomic_save(img, out, quality=92)
     return _plate(out)
 
 
 def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
          rim=(240, 180, 41), tilt=0):
     """Foreground photo card: rounded mask, gold rim, soft drop shadow."""
-    out = GRADED / f"card_{Path(name).stem}_{ratio}_{darken}_{tilt}.png"
+    src_path = _ensure_src_path(name)
+    key = _cache_key(
+        f"card_{Path(name).stem}",
+        (1100, ratio, radius, darken, tint, tuple(rim), tilt),
+        source_path=src_path,
+    ) + ".png"
+    out = GRADED / key
     if not out.exists():
         w, h = 1100, int(1100 * ratio)
         img = _scrim(_grade(_cover(_open(name), w, h), darken, tint, sat=1.12),
                      "bottom", 0.45, 0.4)
         photo = img.convert("RGBA")
         photo.putalpha(_rounded_mask(w, h, radius))
-        _assemble(photo, (w + 160, h + 160), (80, 64), 32, radius, 28,
-                  tilt=tilt, rim=rim + (235,)).save(out)
+        out_img = _assemble(photo, (w + 160, h + 160), (80, 64), 32, radius, 28,
+                            tilt=tilt, rim=rim + (235,))
+        _atomic_save(out_img, out)
     return _plate(out, width)
 
 
 def glow(color=(240, 180, 41), width=6.0, alpha=110):
     """Soft radial light pool behind a hero."""
-    out = GRADED / f"glow_{color[0]}_{color[1]}_{color[2]}.png"
+    key = _cache_key("glow", (tuple(color), alpha, 900)) + ".png"
+    out = GRADED / key
     if not out.exists():
         s = 900
         img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
@@ -99,18 +127,23 @@ def glow(color=(240, 180, 41), width=6.0, alpha=110):
         for r in range(s // 2, 0, -4):
             a = int(alpha * (1 - r / (s // 2)) ** 2)
             d.ellipse([s // 2 - r, s // 2 - r, s // 2 + r, s // 2 + r], fill=color + (a,))
-        img.filter(ImageFilter.GaussianBlur(40)).save(out)
+        _atomic_save(img.filter(ImageFilter.GaussianBlur(40)), out)
     return _plate(out, width)
 
 
 def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half=False):
     """Two real photos fused full-bleed, soft vertical seam (RTL: first
     photo on the right). half=True covers each into its own half-frame."""
-    key = (f"split4k_{Path(right_name).stem}_{Path(left_name).stem}_{blur}_"
-           f"{darken}_{tint}_{half}_{_src_stamp(right_name)}_{_src_stamp(left_name)}.jpg")
+    r_src = _ensure_src_path(right_name)
+    l_src = _ensure_src_path(left_name)
+    key = _cache_key(
+        f"split4k_{Path(right_name).stem}_{Path(left_name).stem}",
+        (DEFAULT_W, DEFAULT_H, darken, tint, seam, blur, half),
+        source_path=(r_src, l_src),
+    ) + ".jpg"
     out = GRADED / key
     if not out.exists():
-        w, h = 3840, 2160
+        w, h = DEFAULT_W, DEFAULT_H
         if half:
             hw = int(w * seam) + blur * 2
             r, l = Image.new("RGB", (w, h)), Image.new("RGB", (w, h))
@@ -123,13 +156,14 @@ def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half
         ImageDraw.Draw(mask).rectangle([int(w * seam), 0, w, h], fill=255)
         img = Image.composite(r, l, mask.filter(ImageFilter.GaussianBlur(blur)))
         img = _scrim(_scrim(_vignette(img, 0.45), "top", 0.75, 0.4), "bottom", 0.8, 0.45)
-        img.save(out, quality=92)
+        _atomic_save(img, out, quality=92)
     return _plate(out)
 
 
 def phone(width=3.1, tilt=3):
     """Smartphone object: glowing app grid, gold pay button, soft shadow."""
-    out = GRADED / f"phone_fg_{tilt}.png"
+    key = _cache_key("phone_fg", (tilt, 560, 1140)) + ".png"
+    out = GRADED / key
     if not out.exists():
         w, h = 560, 1140
         body = Image.new("RGBA", (w, h), (16, 14, 30, 255))
@@ -155,7 +189,8 @@ def phone(width=3.1, tilt=3):
         d.ellipse([w // 2 - 34, h - 282, w // 2 + 34, h - 214], fill=(24, 16, 4, 255))
         d.rounded_rectangle([w // 2 - 110, h - 128, w // 2 + 110, h - 112], 8,
                             fill=(190, 190, 210, 255))
-        _assemble(body, (w + 220, h + 220), (110, 100), 32, 78, 34, tilt=tilt).save(out)
+        out_img = _assemble(body, (w + 220, h + 220), (110, 100), 32, 78, 34, tilt=tilt)
+        _atomic_save(out_img, out)
     return _plate(out, width)
 
 
@@ -163,7 +198,8 @@ def document_real(width=8.6, tilt=-1.6):
     """Photographic decree: fibrous aged paper, raking light, curled
     corner, embossed seal, ink signature, distressed مؤقت stamp printed
     into the paper. Hero text is typeset in Manim on top."""
-    out = GRADED / "document_real_v6.png"
+    key = _cache_key("document_real_v6", (1500, 1020, tilt)) + ".png"
+    out = GRADED / key
     if not out.exists():
         random.seed(590)
         w, h = 1500, 1020
@@ -259,17 +295,24 @@ def document_real(width=8.6, tilt=-1.6):
         body = paper.convert("RGBA")
         body.putalpha(_rounded_mask(w, h, 14))
         # lighter/wider shadow (alpha 118, blur 85): no black slab
-        _assemble(body, (w + 260, h + 360), (130, 118), 24, 14, 85,
-                  alpha=118, tilt=tilt).save(out)
+        out_img = _assemble(body, (w + 260, h + 360), (130, 118), 24, 14, 85,
+                            alpha=118, tilt=tilt)
+        _atomic_save(out_img, out)
     return _plate(out, width)
 
 
 def delivery_driver_plate():
     """S03: real delivery driver, tight crop on hands+parcels, warm key
     light so the parcel is a lit hero. Source ch02_04/delivery_boxes.jpg."""
-    out = GRADED / "delivery_driver_v3_4k.jpg"
+    src_path = _ensure_src_path("ch02_04/delivery_boxes.jpg")
+    key = _cache_key(
+        "delivery_driver_v3_4k",
+        (DEFAULT_W, DEFAULT_H, "crop06-92", "warm-key"),
+        source_path=src_path,
+    ) + ".jpg"
+    out = GRADED / key
     if not out.exists():
-        w, h = 3840, 2160
+        w, h = DEFAULT_W, DEFAULT_H
         src = _open("ch02_04/delivery_boxes.jpg")
         src = src.crop((int(src.width * 0.06), int(src.height * 0.02),
                         int(src.width * 0.92), int(src.height * 0.98)))
@@ -285,7 +328,7 @@ def delivery_driver_plate():
                                     glow_img.filter(ImageFilter.GaussianBlur(120))).convert("RGB")
         img = _scrim(_scrim(_scrim(_vignette(img, 0.42), "left", 0.88, 0.52),
                             "top", 0.55, 0.34), "bottom", 0.62, 0.34)
-        img.save(out, quality=93)
+        _atomic_save(img, out, quality=93)
     return _plate(out)
 
 
@@ -359,7 +402,8 @@ def gauge_dynamic(center, radius, value, accent, deep, light):
 
 def gauge_face_disc(rel, diam, rim_hex):
     """Real city photograph disc filling a gauge centre, accent rim, sheen."""
-    key = "gdisc2_" + hashlib.md5((rel + rim_hex).encode()).hexdigest()[:12] + ".png"
+    src_path = _ensure_src_path(rel)
+    key = _cache_key("gdisc2", (rel, rim_hex, 900), source_path=src_path) + ".png"
     out = GRADED / key
     if not out.exists():
         rim = tuple(int(rim_hex[i:i + 2], 16) for i in (1, 3, 5))
@@ -380,5 +424,6 @@ def gauge_face_disc(rel, diam, rim_hex):
         ImageDraw.Draw(sheen).ellipse([100 + s * 0.18, 100 + s * 0.08,
                                        100 + s * 0.64, 100 + s * 0.36],
                                       fill=(255, 255, 255, 34))
-        Image.alpha_composite(canvas, sheen.filter(ImageFilter.GaussianBlur(26))).save(out)
+        out_img = Image.alpha_composite(canvas, sheen.filter(ImageFilter.GaussianBlur(26)))
+        _atomic_save(out_img, out)
     return _plate(out, diam)

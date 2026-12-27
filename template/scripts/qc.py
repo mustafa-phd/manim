@@ -13,13 +13,14 @@ tool, not a certification (it samples at 12 fps and ignores red flashes).
 """
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
 from fractions import Fraction
 from pathlib import Path
 
-import numpy as np
+from mp4_atoms import inspect_mp4
 
 STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
     "youtube": (-14.0, -1.0, 1.0),   # web / YouTube playback normalisation (~ -14 LUFS)
@@ -73,6 +74,8 @@ def detectors(path, black_d, freeze_d, silence_d, total):
 def flash_screen(path, sample_fps=12, max_transitions_per_s=6):
     """Heuristic of WCAG 2.2 SC 2.3.1 general flash: opposing relative-luminance changes >= 0.10 (darker
     state < 0.80) over >= 2.8 % of the picture (25 % of a 10-degree field, about 1/9 of the screen)."""
+    import numpy as np
+
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"fps={sample_fps},scale=160:90,format=gray",
                           "-f", "rawvideo", "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE)
     size, prev, signs = 160 * 90, None, []
@@ -109,15 +112,28 @@ def opening_frame_uniform(path):
     """True when frame 0 is one flat colour (an empty opening). Brand marks or background motion make it non-uniform."""
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
                           "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
-    return len(raw) == 160 * 90 and float(np.frombuffer(raw, np.uint8).std()) < 1.0
+    if len(raw) != 160 * 90:
+        return False
+    mean = sum(raw) / len(raw)
+    var = sum((b - mean) ** 2 for b in raw) / len(raw)
+    return math.sqrt(var) < 1.0
 
 
 def mp4_facts(path):
-    data = Path(path).read_bytes()
-    head, tail = data[:4_000_000], data[-4_000_000:]
-    edit_list = b"elst" in head or b"elst" in tail
-    moov, mdat = data.find(b"moov"), data.find(b"mdat")
-    return {"edit_list": edit_list, "fast_start": 0 <= moov < mdat}
+    """Inspect MP4/MOV container atoms via streaming seeks (O(1) memory, safe for multi-GB 4K60 files)."""
+    atoms = inspect_mp4(path)
+    return {"edit_list": atoms["edit_list"], "fast_start": atoms["fast_start"]}
+
+
+def evaluate_loudness(ld, standard):
+    """Evaluate integrated loudness and strict true-peak ceiling against STANDARDS[standard]."""
+    lufs_t, tp_t, tol = STANDARDS[standard]
+    issues = []
+    if abs(ld["lufs"] - lufs_t) > tol:
+        issues.append(("FAIL", f"integrated loudness {ld['lufs']} LUFS, target {lufs_t} +-{tol} ({standard})"))
+    if ld["true_peak"] > tp_t:
+        issues.append(("FAIL", f"true peak {ld['true_peak']} dBTP exceeds ceiling {tp_t} dBTP"))
+    return issues
 
 
 def extract_frames(path, out_dir):
@@ -173,10 +189,8 @@ def main():
     ld = loudness(a.file) if au else {}
     if ld:
         facts["loudness"] = ld
-        if abs(ld["lufs"] - lufs_t) > tol:
-            add("FAIL", f"integrated loudness {ld['lufs']} LUFS, target {lufs_t} +-{tol} ({a.standard})")
-        if ld["true_peak"] > tp_t + 0.2:
-            add("FAIL", f"true peak {ld['true_peak']} dBTP above {tp_t}")
+        for level, text in evaluate_loudness(ld, a.standard):
+            add(level, text)
 
     black, freeze, silence = detectors(a.file, a.black, a.freeze, a.silence, float(fmt["duration"]))
     if opening_frame_uniform(a.file):

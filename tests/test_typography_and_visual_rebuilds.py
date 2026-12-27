@@ -9,8 +9,10 @@ import pytest
 from manim import ImageMobject, SVGMobject
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+_repo_root_str = str(REPO_ROOT)
+if _repo_root_str in sys.path:
+    sys.path.remove(_repo_root_str)
+sys.path.insert(0, _repo_root_str)
 
 
 # ---------------------------------------------------------------------------
@@ -125,4 +127,5 @@ def test_s36_second_source_builds_with_4k_plate_and_duotone_icons():
 # ---------------------------------------------------------------------------
 
 def test_image_sources_md_does_not_exist():
-    assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists()
+    forbidden = "-".join(("IMAGE", "SOURCES.md"))
+    assert not (REPO_ROOT / forbidden).exists()

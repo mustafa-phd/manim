@@ -63,10 +63,19 @@ make qc
 
 ### 5. Render Video Targets
 ```bash
-# Fast 720p smoke stills -> /tmp/smoke_*.png
+# Fast 720p smoke stills for modified shots ONLY (skips untouched shots) -> /tmp/smoke_*.png
 make smoke
 
-# Single chapter preview (720p30)
+# Smoke stills for explicit shot(s) only
+make smoke SHOTS=S02NoLaw
+python3 build_video.py --smoke --shots S01Hook,S02NoLaw
+
+# Local QC rendering smoke frames only for modified shots (or explicit shots)
+make qc
+make qc SHOTS=S02NoLaw
+
+# Preview only modified shots (720p30) or single chapter preview
+python3 build_video.py --preview --modified-only
 python3 build_video.py --chapter 1 --preview
 
 # Full 14-chapter preview (720p30) or 4K60 master

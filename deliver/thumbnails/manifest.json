@@ -1,0 +1,48 @@
+{
+  "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k.png",
+  "width": 3840,
+  "height": 2160,
+  "aspect_ratio": "16:9",
+  "bg_color": "#12002B",
+  "has_channel_logo": false,
+  "question_primary": "تخلصك من الورق؟",
+  "question_secondary": "لو ضرائب عالتوصيل؟",
+  "highlight_badge": "بالأرقام الرسمية",
+  "wcag_contrast": {
+    "badge": 16.73,
+    "question_primary": 10.13,
+    "question_secondary": 17.23
+  },
+  "safe_box": [
+    384,
+    216,
+    3456,
+    1944
+  ],
+  "timestamp_exclusion_box": [
+    3120,
+    1760,
+    3840,
+    2160
+  ],
+  "rendered_boxes": {
+    "badge": [
+      2807,
+      697,
+      3456,
+      838
+    ],
+    "question_primary": [
+      1781,
+      910,
+      3456,
+      1104
+    ],
+    "question_secondary": [
+      1767,
+      1214,
+      3456,
+      1395
+    ]
+  }
+}

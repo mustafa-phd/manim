@@ -36,8 +36,22 @@ def wcag_ok(fg, bg, large=False):
     return contrast_ratio(fg, bg) >= (3.0 if large else 4.5)
 
 
+def best_text_color(bg_hex, candidates=("#FFFFFF", "#0B0120")):
+    """Pick the candidate text colour with the highest WCAG contrast ratio on bg_hex."""
+    return max(candidates, key=lambda fg: contrast_ratio(fg, bg_hex))
+
+
+def ensure_contrast(fg_hex, bg_hex, large=False, fallbacks=("#FFFFFF", "#FFF7E6", "#0B0120")):
+    """Return fg_hex if it satisfies WCAG 2.2 AA on bg_hex (4.5:1 normal, 3.0:1 large),
+    otherwise return the highest-contrast fallback colour."""
+    if wcag_ok(fg_hex, bg_hex, large=large):
+        return fg_hex
+    return best_text_color(bg_hex, candidates=(fg_hex, *fallbacks))
+
+
 C = SimpleNamespace(
     BG="#12002B",          # dark indigo: the video background
+    INDIGO="#4B0082",      # primary brand indigo
     SURFACE="#241047",     # raised panels, cards, caption boxes
     TEXT="#FFFFFF",
     TEXT_MUTED="#CFC6E6",
@@ -62,7 +76,7 @@ def validate_palette():
 
 # ---------- typography (Manim font_size) -----------------------------------------------------
 SIZE = SimpleNamespace(display=72, h1=52, h2=40, body=32, caption=24, minimum=18)
-SIZE_VERTICAL = SimpleNamespace(display=48, h1=40, h2=34, body=30, caption=28, minimum=28)  # frame is 4.5 units wide
+SIZE_VERTICAL = SimpleNamespace(display=64, h1=54, h2=48, body=44, caption=42, minimum=42)  # 9:16 2160x3840 Shorts >= 42pt
 
 
 def size():

@@ -18,10 +18,10 @@ sfx:
 	$(PYTHON) build_video.py --sfx-timeline
 
 smoke:
-	$(PYTHON) build_video.py --smoke
+	$(PYTHON) build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),)
 
 preview: assets captions
-	$(PYTHON) build_video.py --preview
+	$(PYTHON) build_video.py --preview $(if $(SHOTS),--shots $(SHOTS),)
 
 master: assets captions
 	$(PYTHON) build_video.py --master
@@ -36,7 +36,7 @@ test:
 	pytest -v tests/test_video_pipeline.py
 
 qc:
-	$(PYTHON) qc_local.py
+	$(PYTHON) qc_local.py $(if $(SHOTS),--shots $(SHOTS),)
 
 clean:
 	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/

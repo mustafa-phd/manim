@@ -5,8 +5,11 @@ shots05, and shots11 into a single parameterized module with deterministic
 disk caching.
 """
 import hashlib
+import os
+import tempfile
 from pathlib import Path
 
+import numpy as np
 from manim import Group, ImageMobject, Rectangle, RoundedRectangle
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
@@ -14,7 +17,48 @@ INDIGO_RGB = (18, 0, 43)
 DARK_VIGNETTE_RGB = (6, 0, 18)
 SCRIM_RGB = (8, 0, 24)
 SHADOW_HEX = "#0A0018"
-DEFAULT_W, DEFAULT_H = 2560, 1440
+DEFAULT_W, DEFAULT_H = 3840, 2160
+
+
+def _source_fingerprint(source_path):
+    """Return a deterministic fingerprint tuple (size, mtime_ns, sha256) for a source file."""
+    if source_path is None:
+        return None
+    if isinstance(source_path, (list, tuple)):
+        return tuple(_source_fingerprint(p) for p in source_path)
+    p = Path(source_path)
+    if not p.exists() or not p.is_file():
+        return ("missing", str(p))
+    st = p.stat()
+    h = hashlib.sha256()
+    with p.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return (st.st_size, st.st_mtime_ns, h.hexdigest())
+
+
+def atomic_save_image(img, dest_path, **save_kwargs):
+    """Write a PIL image atomically via a sibling temp file + os.replace()."""
+    dest_path = Path(dest_path)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    suffix = dest_path.suffix or ".png"
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(dest_path.parent),
+        prefix=f".{dest_path.stem}.",
+        suffix=f".tmp{suffix}",
+    )
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        img.save(tmp_path, **save_kwargs)
+        os.replace(tmp_path, dest_path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return dest_path
 
 
 def open_asset_rgb(assets_dir, subdir_prefix, name):
@@ -27,9 +71,12 @@ def open_asset_rgb(assets_dir, subdir_prefix, name):
     return Image.open(path).convert("RGB")
 
 
-def cache_key(prefix, params, length=12):
-    """Deterministic short MD5 cache key."""
-    digest = hashlib.md5(repr(params).encode()).hexdigest()[:length]
+def cache_key(prefix, params, length=16, source_path=None):
+    """Deterministic SHA-256 cache key incorporating params and optional source file identity."""
+    payload = repr(params)
+    if source_path is not None:
+        payload = f"{payload}|src={_source_fingerprint(source_path)!r}"
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:length]
     return f"{prefix}_{digest}" if prefix else digest
 
 
@@ -79,23 +126,30 @@ def vignette_image(img, strength=0.5, blur_div=8):
 
 
 def scrim_image(img, side, strength, frac):
-    """Quadratic edge scrim (top/bottom/left/right) for clean text contrast."""
+    """Vectorized quadratic edge scrim (top/bottom/left/right) for clean text contrast."""
     w, h = img.size
+    if frac <= 0 or strength <= 0:
+        return img.copy()
     if side in ("left", "right"):
-        grad = Image.new("L", (w, 1), 0)
-        for x in range(w):
-            t = x / w
-            a = max(0.0, (frac - t) / frac) if side == "left" else max(0.0, (t - (1 - frac)) / frac)
-            grad.putpixel((x, 0), int(255 * strength * a * a))
-        grad = grad.resize((w, h))
+        t = np.arange(w, dtype=np.float32) / float(w)
+        a = np.clip(
+            (frac - t) / frac if side == "left" else (t - (1.0 - frac)) / frac,
+            0.0,
+            1.0,
+        )
+        alpha_1d = np.clip(255.0 * strength * (a * a), 0.0, 255.0).astype(np.uint8)
+        grad = Image.fromarray(alpha_1d[None, :], mode="L").resize((w, h), Image.Resampling.NEAREST)
     else:
-        grad = Image.new("L", (1, h), 0)
-        for y in range(h):
-            t = y / h
-            a = max(0.0, (t - (1 - frac)) / frac) if side == "bottom" else max(0.0, (frac - t) / frac)
-            grad.putpixel((0, y), int(255 * strength * a * a))
-        grad = grad.resize((w, h))
-    return Image.composite(Image.new("RGB", (w, h), SCRIM_RGB), img, grad)
+        t = np.arange(h, dtype=np.float32) / float(h)
+        a = np.clip(
+            (t - (1.0 - frac)) / frac if side == "bottom" else (frac - t) / frac,
+            0.0,
+            1.0,
+        )
+        alpha_1d = np.clip(255.0 * strength * (a * a), 0.0, 255.0).astype(np.uint8)
+        grad = Image.fromarray(alpha_1d[:, None], mode="L").resize((w, h), Image.Resampling.NEAREST)
+    fill = SCRIM_RGB + (255,) if img.mode == "RGBA" else SCRIM_RGB
+    return Image.composite(Image.new(img.mode, (w, h), fill), img, grad)
 
 
 def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32)),
@@ -108,13 +162,13 @@ def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
 
 
 def build_plate_mob(img, cache_path, width=14.222, height=8.0, quality=92, z_index=None):
-    """Save (if needed) and wrap a graded PIL image as a full-frame ImageMobject."""
+    """Save atomically (if needed) and wrap a graded PIL image as a full-frame ImageMobject."""
     cache_path = Path(cache_path)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     if img is not None and not cache_path.exists():
-        img.save(cache_path, quality=quality)
+        atomic_save_image(img, cache_path, quality=quality)
     mob = ImageMobject(str(cache_path))
-    mob.set_width(width).set_height(height)
+    mob.scale_to_fit_width(width).scale_to_fit_height(height)
     if z_index is not None:
         mob.set_z_index(z_index)
     return mob
@@ -136,9 +190,9 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
             cover_crop(src_img, px_w, px_h, focus=focus, center_mode=center_mode),
             darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen,
         )
-        graded.save(cache_path, quality=93)
+        atomic_save_image(graded, cache_path, quality=93)
     mob = ImageMobject(str(cache_path))
-    mob.set_width(width).set_height(height)
+    mob.scale_to_fit_width(width).scale_to_fit_height(height)
     if rounded:
         frame = RoundedRectangle(
             corner_radius=corner_radius, width=width + 0.07, height=height + 0.07,
@@ -200,7 +254,7 @@ def assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur,
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
     "DEFAULT_W", "DEFAULT_H",
-    "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
+    "atomic_save_image", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
     "build_plate_mob", "make_photo_card",
     "rounded_mask", "shadow_layer", "assemble_rgba",

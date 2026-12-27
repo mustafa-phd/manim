@@ -40,6 +40,8 @@ import tempfile
 from fractions import Fraction
 from pathlib import Path
 
+from mp4_atoms import inspect_mp4
+
 STANDARDS = {"youtube": (-14.0, -1.0, 1.0), "ebu": (-23.0, -1.0, 0.5), "atsc": (-24.0, -2.0, 2.0), "short": (-16.0, -1.0, 1.0)}
 
 
@@ -78,8 +80,8 @@ def lead_peak(wav, samples=1024):
     return max((abs(x) for x in a), default=0.0)
 
 
-def mix(voice, sounds, music, music_db, dur, wav):
-    """voice at t=0 plus each timeline sound at its time; music bed ducked under the voice; padded/trimmed to dur."""
+def build_mix_cmd(voice, sounds, music, music_db, dur, wav):
+    """Build the FFmpeg amix command writing 32-bit float WAV (pcm_f32le) to prevent integer clipping before loudnorm."""
     cmd, graph, labels = ["ffmpeg", "-y", "-i", voice], [], []
     if music:
         graph.append("[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit=2[v][vkey]")
@@ -101,16 +103,32 @@ def mix(voice, sounds, music, music_db, dur, wav):
         labels.append("[duck]")
     graph.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
                  f"apad=whole_dur={dur},atrim=0:{dur}[m]")
-    run(cmd + ["-filter_complex", ";".join(graph), "-map", "[m]", "-ar", 48000, wav])
+    return cmd + ["-filter_complex", ";".join(graph), "-map", "[m]", "-c:a", "pcm_f32le", "-ar", 48000, wav]
+
+
+def mix(voice, sounds, music, music_db, dur, wav):
+    """voice at t=0 plus each timeline sound at its time; music bed ducked under the voice; padded/trimmed to dur."""
+    run(build_mix_cmd(voice, sounds, music, music_db, dur, wav))
+
+
+def build_normalise_pass2_cmd(src, dst, lufs, tp, measured, lra=11):
+    """Build pass-2 linear loudnorm command outputting 32-bit float WAV (pcm_f32le) at 48 kHz."""
+    base = f"loudnorm=I={lufs}:TP={tp}:LRA={lra}"
+    second = (f"{base}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}:measured_LRA={measured['input_lra']}"
+              f":measured_thresh={measured['input_thresh']}:offset={measured['target_offset']}:linear=true")
+    return ["ffmpeg", "-y", "-i", src, "-af", second, "-c:a", "pcm_f32le", "-ar", 48000, dst]
 
 
 def normalise(src, dst, lufs, tp, lra=11):
     base = f"loudnorm=I={lufs}:TP={tp}:LRA={lra}"
     err = run(["ffmpeg", "-hide_banner", "-i", src, "-af", base + ":print_format=json", "-f", "null", "-"]).stderr
     m = json.loads(err[err.rfind("{"):err.rfind("}") + 1])
-    second = (f"{base}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
-              f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
-    run(["ffmpeg", "-y", "-i", src, "-af", second, "-ar", 48000, dst])  # loudnorm resamples to 192 kHz: force 48 kHz
+    run(build_normalise_pass2_cmd(src, dst, lufs, tp, m, lra=lra))  # loudnorm resamples to 192 kHz: force 48 kHz float32
+
+
+def check_true_peak(peak, ceiling):
+    """Strict true-peak verification: any exceedance above the configured dBTP ceiling fails."""
+    return peak <= ceiling
 
 
 def color_filter(video, pix_fmt):
@@ -183,14 +201,15 @@ def main():
     got_lufs, peak = measure(out)
     frame = float(1 / Fraction(v["r_frame_rate"]))
     odur, adur = duration(out), float(probe(out, "a:0", "duration")["duration"])
-    data = out.read_bytes()
+    atoms = inspect_mp4(out)
     checks = {
         "codec": v["codec_name"] == ("h264" if a.codec == "h264" else "prores"),
         "pix_fmt": v["pix_fmt"] == ("yuv420p" if a.codec == "h264" else "yuv422p10le"),
         "color_tags_bt709": (v.get("color_space"), v.get("color_primaries"), v.get("color_transfer")) == ("bt709",) * 3,
-        "no_edit_list": b"elst" not in data[:4_000_000] + data[-4_000_000:],
+        "no_edit_list": not atoms["edit_list"],
+        "fast_start": atoms["fast_start"] if a.codec == "h264" else True,
         "loudness": abs(got_lufs - lufs) <= tol,
-        "true_peak": peak <= tp + 0.2,
+        "true_peak": check_true_peak(peak, tp),
         "duration": abs(odur - vdur) <= a.tolerance_frames * frame and abs(adur - vdur) <= a.tolerance_frames * frame,
     }
     print(json.dumps({"file": str(out), **v, "duration_s": round(odur, 3), "silent_video_s": round(vdur, 3),

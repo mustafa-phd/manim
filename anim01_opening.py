@@ -17,11 +17,9 @@ PROVISIONAL times below only time the silent preview; they are not a
 timing lock and must never ship as one. Equal total duration alone is
 explicitly rejected: sync is per word, element by element.
 """
-import json
 from pathlib import Path
 
-from manim import Scene
-
+from components.sync import SyncedChapterScene, load_cue_times as _load_cue_times
 import shots01_opening as s
 
 BUILD = Path(__file__).resolve().parent
@@ -73,23 +71,19 @@ WORD_CUES = [
 ]
 
 
-from common import WordCuedScene, load_cue_times as _load_cue_times
-
-
 def load_cue_times():
     """ASR word times if present, else provisional preview times."""
-    return _load_cue_times("cues-ch01-asr.json", WORD_CUES, build_dir=BUILD)
+    return _load_cue_times("cues-ch01-asr.json", WORD_CUES, build_dir=BUILD, chapter_id="ch01")
 
 
-class Chapter01(WordCuedScene):
+class Chapter01(SyncedChapterScene):
     animate_mode = True
     opening_mode = True
+    chapter_id = "ch01"
     asr_file = "cues-ch01-asr.json"
     word_cues = WORD_CUES
-
-    def construct(self):
-        self.init_cues(build_dir=BUILD)
-        for cls in (s.S01Hook, s.S02NoLaw, s.S03Pocket, s.S04Dollar,
-                    s.S05Gtmi, s.S06Title, s.S07NameShrink, s.S08PaperMaze):
-            self.build = lambda cls=cls: cls.build(self)
-            cls.construct(self)
+    build_dir = BUILD
+    SHOTS = (
+        s.S01Hook, s.S02NoLaw, s.S03Pocket, s.S04Dollar,
+        s.S05Gtmi, s.S06Title, s.S07NameShrink, s.S08PaperMaze,
+    )

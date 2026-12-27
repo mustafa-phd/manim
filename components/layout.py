@@ -68,7 +68,7 @@ def header(chip_text=None):
         logo = ImageMobject(str(png_path))
     else:
         logo = SVGMobject(str(LOGO_SVG))
-    logo.set_width(1.32).to_corner(UP + LEFT, buff=0.28)
+    logo.scale_to_fit_width(1.32).to_corner(UP + LEFT, buff=0.28)
     logo.set_z_index(1000)
     return logo
 

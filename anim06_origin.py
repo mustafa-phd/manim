@@ -8,11 +8,9 @@ word. Times come from build/cues-ch05_07-asr.json when it exists
 of the final narration); until the voice exists the PROVISIONAL times
 below only time the silent preview and must never ship as a lock.
 """
-import json
 from pathlib import Path
 
-from manim import Scene
-
+from components.sync import SyncedChapterScene, load_cue_times as _load_cue_times
 import shots06_origin as s
 
 BUILD = Path(__file__).resolve().parent
@@ -66,19 +64,18 @@ WORD_CUES = [
 ]
 
 
-from common import WordCuedScene, load_cue_times as _load_cue_times
-
-
 def load_cue_times():
-    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD)
+    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD, chapter_id="ch06")
 
 
-class Chapter06(WordCuedScene):
+class Chapter06(SyncedChapterScene):
     animate_mode = True
+    chapter_id = "ch06"
     asr_file = "cues-ch05_07-asr.json"
     word_cues = WORD_CUES
-
-    def construct(self):
-        self.init_cues(build_dir=BUILD)
-        for cls in (s.S37Timeline, s.S38Overlap, s.S39Study133, s.S40TwoStories, s.S41BothExplain, s.S42VoteFirstMinister, s.S43CvMinistries, s.S44CvVerdict):
-            cls.construct(self)
+    build_dir = BUILD
+    SHOTS = (
+        s.S37Timeline, s.S38Overlap, s.S39Study133, s.S40TwoStories,
+        s.S41BothExplain, s.S42VoteFirstMinister, s.S43CvMinistries,
+        s.S44CvVerdict,
+    )
