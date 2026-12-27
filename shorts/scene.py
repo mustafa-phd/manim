@@ -321,6 +321,8 @@ class VerticalShortScene(ThreeDScene):
 
     retention_beats: tuple[RetentionBeat, ...] = DEFAULT_RETENTION_BEATS
     caption_style: ShortsCaptionStyle = DEFAULT_CAPTION_STYLE
+    export_sfx_on_teardown: bool = True
+    sfx_timeline_path: Path | str | None = None
 
     def setup(self) -> None:
         super().setup()
@@ -330,6 +332,8 @@ class VerticalShortScene(ThreeDScene):
         self.sfx_events: list[dict] = []
         self._fixed_transient: list[Mobject] = []
         self._static_holds: list[float] = []
+        self._consecutive_wait_s: float = 0.0
+        self._max_consecutive_hold_s: float = 0.0
         self._pacing_events: list[dict] = []
         self._used_three_d: bool = False
         self._frame1_hook_mobject: Mobject | None = None
@@ -338,6 +342,7 @@ class VerticalShortScene(ThreeDScene):
         self._frame1_hook_caption_text: str = ""
         self._loop_bridge_record: dict | None = None
         self.loop_bridge_invoked: bool = False
+        self.exported_sfx_timeline_path: Path | None = None
 
         self.backdrop_group = self._build_studio_backdrop()
         self.backdrop_group.shift([0.0, 0.0, -2.0])
@@ -419,20 +424,81 @@ class VerticalShortScene(ThreeDScene):
         """Return recorded SFX timeline hooks."""
         return list(self.sfx_events)
 
+    def export_sfx_timeline(self, out_path: Path | str | None = None) -> tuple[dict, Path]:
+        """Export recorded `self.sfx_events` to an `audio_master.py`/`finalize.py`-compatible
+        JSON timeline (`{"sounds": [...]}`)."""
+        import audio_master
+
+        if out_path is None:
+            if self.sfx_timeline_path is not None:
+                dest = Path(self.sfx_timeline_path)
+            else:
+                slug = None
+                for entry in SHORTS_CATALOG.values():
+                    if entry.scene_cls is type(self):
+                        slug = entry.slug
+                        break
+                tag = slug or type(self).__name__.lower()
+                dest = REPO_ROOT / "build" / f"sfx-{tag}.timeline.json"
+        else:
+            dest = Path(out_path)
+
+        preset_aliases = {
+            "loop_bridge_riser": "transition",
+            "loop_seamless_return": "hero_pop",
+        }
+        cue_events: list[dict] = []
+        for ev in self.sfx_events:
+            raw_type = str(ev.get("type", "transition"))
+            preset = preset_aliases.get(raw_type, raw_type)
+            if preset not in audio_master.SFX_PRESETS:
+                preset = "transition"
+            item: dict = {
+                "t": max(0.0, float(ev.get("time_s", 0.0))),
+                "preset": preset,
+                "label": str(ev.get("note") or raw_type),
+            }
+            cue_events.append(item)
+
+        payload, written_path = audio_master.build_sfx_timeline(
+            cue_events,
+            out_path=dest,
+            ensure_assets=True,
+        )
+        self.exported_sfx_timeline_path = written_path
+        return payload, written_path
+
+    def tear_down(self) -> None:
+        """Export recorded SFX cues cleanly on teardown when enabled."""
+        if getattr(self, "export_sfx_on_teardown", True) and getattr(self, "sfx_events", None):
+            self.export_sfx_timeline()
+        super().tear_down()
+
     def wait(self, duration: float = 1.0, *args, **kwargs) -> None:
-        """Advance scene clock while strictly enforcing the <= 4.0s static-hold ceiling."""
+        """Advance scene clock while strictly enforcing the <= 4.0s cumulative static-hold ceiling."""
         dur = float(duration)
         if dur > MAX_STATIC_HOLD_SECONDS + 1e-6:
             raise ValueError(
                 f"Static hold {dur:.2f}s exceeds the Shorts <= {MAX_STATIC_HOLD_SECONDS:.1f}s ceiling. "
                 "Insert a kinetic motion beat instead of holding static frames."
             )
+        consecutive = getattr(self, "_consecutive_wait_s", 0.0) + dur
+        if consecutive > MAX_STATIC_HOLD_SECONDS + 1e-6:
+            raise ValueError(
+                f"Cumulative static hold {consecutive:.2f}s exceeds the Shorts <= "
+                f"{MAX_STATIC_HOLD_SECONDS:.1f}s ceiling. Insert a kinetic motion beat between waits."
+            )
+        self._consecutive_wait_s = consecutive
+        self._max_consecutive_hold_s = max(
+            getattr(self, "_max_consecutive_hold_s", 0.0), consecutive
+        )
         self._static_holds.append(round(dur, 4))
         self._pacing_events.append({"kind": "wait", "duration_s": round(dur, 4)})
         super().wait(dur, *args, **kwargs)
 
     def play(self, *args, **kwargs) -> None:
-        """Play animations and record kinetic pacing telemetry."""
+        """Play animations, reset consecutive static-hold timer, and record kinetic pacing telemetry."""
+        self._consecutive_wait_s = 0.0
         rt = float(kwargs.get("run_time", 1.0))
         self._pacing_events.append({"kind": "play", "duration_s": round(rt, 4), "count": len(args)})
         super().play(*args, **kwargs)
@@ -453,36 +519,38 @@ class VerticalShortScene(ThreeDScene):
             return 0.0
 
         ceiling = min(float(max_hold), MAX_STATIC_HOLD_SECONDS)
-        target_mob = pulse_mobject or (self._tracked_content[-1] if self._tracked_content else None)
+        target_mob = (
+            pulse_mobject
+            or (self._tracked_content[-1] if self._tracked_content else None)
+            or self._tracked_caption
+            or getattr(self, "backdrop_group", None)
+        )
         advanced = 0.0
-        while remaining > ceiling:
-            seg_wait = min(ceiling - 0.85, 3.0)
+        while remaining > min_wait:
+            headroom = max(0.0, ceiling - getattr(self, "_consecutive_wait_s", 0.0))
+            if remaining <= headroom + 1e-6:
+                self.wait(remaining)
+                advanced += remaining
+                remaining = 0.0
+                break
+
+            seg_wait = min(max(0.0, headroom - 0.65), 3.0)
             if seg_wait > min_wait:
                 self.wait(seg_wait)
                 remaining -= seg_wait
                 advanced += seg_wait
+
             pulse_rt = min(0.55, max(0.25, remaining * 0.25))
             if target_mob is not None and remaining > pulse_rt + min_wait:
                 self.play(Indicate(target_mob, scale_factor=1.025, color=GOLD), run_time=pulse_rt)
                 remaining -= pulse_rt
                 advanced += pulse_rt
+            elif target_mob is not None and remaining > min_wait:
+                self.play(Indicate(target_mob, scale_factor=1.02, color=GOLD), run_time=remaining)
+                advanced += remaining
+                remaining = 0.0
             else:
                 break
-
-        if remaining > min_wait:
-            # Guard final tail if still slightly above ceiling
-            while remaining > ceiling:
-                chunk = min(ceiling - 0.5, remaining / 2.0)
-                self.wait(chunk)
-                remaining -= chunk
-                advanced += chunk
-                if target_mob is not None and remaining > 0.35:
-                    self.play(Indicate(target_mob, scale_factor=1.02, color=GOLD), run_time=0.35)
-                    remaining -= 0.35
-                    advanced += 0.35
-            if remaining > min_wait:
-                self.wait(remaining)
-                advanced += remaining
         return round(advanced, 3)
 
     def place_hero(self, mob: Mobject, y_center: float = HERO_CENTER_Y) -> Mobject:
@@ -901,7 +969,10 @@ class VerticalShortScene(ThreeDScene):
         if banned_disc_hits:
             errors.append(f"Banned disclaimer detected: {banned_disc_hits}.")
 
-        max_hold = max(self._static_holds) if self._static_holds else 0.0
+        max_hold = max(
+            max(self._static_holds) if self._static_holds else 0.0,
+            getattr(self, "_max_consecutive_hold_s", 0.0),
+        )
         if max_hold > MAX_STATIC_HOLD_SECONDS + 1e-6:
             errors.append(
                 f"Static hold {max_hold:.2f}s exceeds <= {MAX_STATIC_HOLD_SECONDS:.1f}s ceiling."

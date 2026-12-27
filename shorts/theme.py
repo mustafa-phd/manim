@@ -51,7 +51,7 @@ SURFACE_ELEVATED = "#37196B"
 GOLD = "#F5B82E"
 GREEN = "#10B981"
 RED = "#F87171"
-RED_ACCENT = "#EF4444"
+RED_ACCENT = "#FF8585"
 BLUE = "#38BDF8"
 
 TEXT = "#FFFFFF"
@@ -320,14 +320,32 @@ def validate_shorts_palette() -> dict:
         ("GOLD", "BG", False),
         ("GREEN", "BG", False),
         ("RED", "BG", False),
+        ("RED_ACCENT", "BG", False),
         ("BLUE", "BG", False),
         ("TEXT", "SURFACE", False),
         ("CREAM", "SURFACE", False),
+        ("TEXT_MUTED", "SURFACE", False),
         ("GOLD", "SURFACE", False),
         ("GREEN", "SURFACE", False),
         ("RED", "SURFACE", False),
+        ("RED_ACCENT", "SURFACE", False),
         ("BLUE", "SURFACE", False),
         ("TEXT", "SURFACE_ALT", False),
+        ("CREAM", "SURFACE_ALT", False),
+        ("TEXT_MUTED", "SURFACE_ALT", False),
+        ("GOLD", "SURFACE_ALT", False),
+        ("GREEN", "SURFACE_ALT", False),
+        ("RED", "SURFACE_ALT", False),
+        ("RED_ACCENT", "SURFACE_ALT", False),
+        ("BLUE", "SURFACE_ALT", False),
+        ("TEXT", "SURFACE_ELEVATED", False),
+        ("CREAM", "SURFACE_ELEVATED", False),
+        ("TEXT_MUTED", "SURFACE_ELEVATED", False),
+        ("GOLD", "SURFACE_ELEVATED", False),
+        ("GREEN", "SURFACE_ELEVATED", False),
+        ("RED", "SURFACE_ELEVATED", False),
+        ("RED_ACCENT", "SURFACE_ELEVATED", False),
+        ("BLUE", "SURFACE_ELEVATED", False),
     ]
     report = {}
     failures = []
