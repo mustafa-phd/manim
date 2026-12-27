@@ -1,97 +1,159 @@
-"""Reusable parameterized visual component library for the Arabic Manim pipeline.
+"""Reusable, parameterized Manim CE 0.22 component library for Arabic RTL explainers.
 
-Submodules:
-- components.badges:  icons, Arabic display typography, BiDi-immune pct_num, badges, pills, plaques
-- components.cards:   parameterized info_card, stat_card, compare_card, paper_sheet
-- components.charts:  RTL counters, horizontal bars, columns, clockwise rings, waffles
-- components.layout:  persistent brand logo, crossfade transitions, RTL rows, safe clamping
-- components.plates:  unified PIL cover-crop, indigo grading, vignette, scrims, photo cards
-- components.three_d: true-3D Manim CE 0.22 charts, gauges, orbital networks, plaques & towers
+PEP 562 lazy package initializer: importing `components` or lightweight leaf
+submodules (`components.tokens`, `components.icons`, `components.cues`) NEVER
+eagerly imports `manim` or `numpy`.
 """
-from components.icons import (ICONS_ROOT, SUPPORTED_PACKS, index_icons,
-                              load_icon, load_icon_svg_text, resolve_icon_path)
-from components.plates import (CANONICAL_ASSET_PREFIXES, DEFAULT_H, DEFAULT_W,
-                               INDIGO_RGB, SHADOW_HEX, VERTICAL_H, VERTICAL_W,
-                               assemble_rgba, build_plate_mob, cache_key,
-                               cover_crop, finish_plate_image,
-                               get_frame_dimensions, grade_image,
-                               make_photo_card, open_asset_rgb,
-                               plate_resolution_for_frame,
-                               resolve_canonical_asset_path,
-                               resolve_contained_asset_path, rounded_mask,
-                               scrim_image, shadow_layer, vignette_image)
+from __future__ import annotations
 
-try:
-    from components.badges import (BRAND_MAP, BRANDS, CLAY, CORAL, CREAM, FA,
-                                   FA_MAP, GOLD, GREEN, ICONS, REPO_ROOT,
-                                   SECONDARY, SKY, TEAL, VIOLET, _flatten,
-                                   arabic_question, badge_clear,
-                                   best_text_color, big, bignum, bottom_note,
-                                   deep_icon, divider, emblem_medallion,
-                                   ensure_contrast, headline, hero_plaque,
-                                   icon, icon_divider, institutional_seal,
-                                   label_plate, num, pct_mark, pct_num, pill,
-                                   qmark, secondary_lines, status_chip)
-    from components.cards import (compare_card, decree_card, info_card,
-                                  paper_sheet, stat_card)
-    from components.charts import (RTLDecimalCounter, prime_counters, rtl_bar,
-                                   rtl_bar_row, rtl_column, rtl_column_sweep,
-                                   rtl_counter, rtl_hbar_sweep, rtl_ring,
-                                   rtl_ring_sweep, rtl_waffle, rtl_waffle_grid)
-    from components.layout import (HEADLINE_MAX_WIDTH, LOGO, LOGO_CACHE_DIR,
-                                   LOGO_SVG, MIN_FONT_SIZE, SAFE_X, SAFE_Y,
-                                   SMPTE_SAFE_RATIO, WordCuedScene,
-                                   _rasterize_logo_png, clamp_safe, clear_of,
-                                   converge_arrow, crossfade_plate,
-                                   effective_font_size, ensure_logo, fit,
-                                   header, reveal_text,
-                                   rtl_row, safe_clamp, store_shot,
-                                   transition_plate, uniform_fit)
-    from components.sync import (LayoutLintError, SyncedChapterScene,
-                                 clamp_camera_focus, load_cue_times)
-    from components.three_d import (arc_gauge_3d, bar_chart_3d,
-                                    building_tower_3d, column_chart_3d,
-                                    frame_3d_safe, institutional_plaque_3d,
-                                    orbital_network_3d, radial_gauge_3d)
-except ImportError:  # pragma: no cover - headless import without Manim
-    pass
+import importlib
 
-__all__ = [
-    # Badges & typography
-    "REPO_ROOT", "ICONS", "FA", "BRANDS",
-    "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
-    "SECONDARY", "BRAND_MAP", "FA_MAP",
-    "ensure_contrast", "best_text_color",
-    "icon", "deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
-    "headline", "label_plate", "pill", "status_chip", "institutional_seal",
-    "hero_plaque", "bottom_note", "secondary_lines", "arabic_question", "qmark",
-    "badge_clear", "divider", "emblem_medallion", "icon_divider",
-    # Cards
-    "info_card", "stat_card", "compare_card", "paper_sheet", "decree_card",
-    # Charts
-    "RTLDecimalCounter", "rtl_counter", "prime_counters",
-    "rtl_bar", "rtl_bar_row", "rtl_column", "rtl_ring", "rtl_waffle",
-    "rtl_hbar_sweep", "rtl_ring_sweep", "rtl_waffle_grid", "rtl_column_sweep",
-    # Layout & brand
-    "LOGO_SVG", "LOGO_CACHE_DIR", "LOGO", "SAFE_X", "SAFE_Y",
-    "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
-    "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
-    "transition_plate", "store_shot", "reveal_text", "rtl_row",
-    "effective_font_size", "fit",
-    "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
-    "load_cue_times", "WordCuedScene",
-    # Icons
-    "ICONS_ROOT", "SUPPORTED_PACKS", "index_icons",
-    "resolve_icon_path", "load_icon_svg_text", "load_icon",
-    # Plates
-    "INDIGO_RGB", "SHADOW_HEX", "DEFAULT_W", "DEFAULT_H", "VERTICAL_W", "VERTICAL_H",
-    "get_frame_dimensions", "plate_resolution_for_frame", "resolve_contained_asset_path",
-    "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
-    "vignette_image", "scrim_image", "finish_plate_image",
-    "build_plate_mob", "make_photo_card",
-    "rounded_mask", "shadow_layer", "assemble_rgba",
-    # True 3D components
-    "frame_3d_safe", "bar_chart_3d", "column_chart_3d",
-    "radial_gauge_3d", "arc_gauge_3d", "orbital_network_3d",
-    "institutional_plaque_3d", "building_tower_3d",
-]
+_EXPORT_MAP: dict[str, tuple[str, str]] = {
+    # tokens
+    "C": ("components.tokens", "C"),
+    "FONT": ("components.tokens", "FONT"),
+    "AR_FONT": ("components.tokens", "AR_FONT"),
+    "SIZE": ("components.tokens", "SIZE"),
+    "SIZE_VERTICAL": ("components.tokens", "SIZE_VERTICAL"),
+    "SP": ("components.tokens", "SP"),
+    "DUR": ("components.tokens", "DUR"),
+    "EASE": ("components.tokens", "EASE"),
+    "safe_bounds": ("components.tokens", "safe_bounds"),
+    "hex_to_rgb": ("components.tokens", "hex_to_rgb"),
+    "rgb_to_hex": ("components.tokens", "rgb_to_hex"),
+    "rgb_luminance": ("components.tokens", "rgb_luminance"),
+    "contrast_ratio": ("components.tokens", "contrast_ratio"),
+    "contrast_ratio_rgb": ("components.tokens", "contrast_ratio_rgb"),
+    "alpha_composite_hex": ("components.tokens", "alpha_composite_hex"),
+    "ensure_contrast": ("components.tokens", "ensure_contrast"),
+    "best_text_color": ("components.tokens", "best_text_color"),
+    # badges
+    "big": ("components.badges", "big"),
+    "bignum": ("components.badges", "bignum"),
+    "pct_num": ("components.badges", "pct_num"),
+    "headline": ("components.badges", "headline"),
+    "label_plate": ("components.badges", "label_plate"),
+    "pill": ("components.badges", "pill"),
+    "status_chip": ("components.badges", "status_chip"),
+    "institutional_seal": ("components.badges", "institutional_seal"),
+    "hero_plaque": ("components.badges", "hero_plaque"),
+    "bottom_note": ("components.badges", "bottom_note"),
+    "secondary_lines": ("components.badges", "secondary_lines"),
+    "icon": ("components.badges", "icon"),
+    "deep_icon": ("components.badges", "deep_icon"),
+    "emblem_medallion": ("components.badges", "emblem_medallion"),
+    "divider": ("components.badges", "divider"),
+    "arabic_question": ("components.badges", "arabic_question"),
+    # cards
+    "info_card": ("components.cards", "info_card"),
+    "stat_card": ("components.cards", "stat_card"),
+    "compare_card": ("components.cards", "compare_card"),
+    "paper_sheet": ("components.cards", "paper_sheet"),
+    "decree_card": ("components.cards", "decree_card"),
+    # charts
+    "RTLDecimalCounter": ("components.charts", "RTLDecimalCounter"),
+    "rtl_counter": ("components.charts", "rtl_counter"),
+    "prime_counters": ("components.charts", "prime_counters"),
+    "rtl_bar": ("components.charts", "rtl_bar"),
+    "rtl_bar_row": ("components.charts", "rtl_bar_row"),
+    "rtl_column": ("components.charts", "rtl_column"),
+    "rtl_ring": ("components.charts", "rtl_ring"),
+    "rtl_waffle": ("components.charts", "rtl_waffle"),
+    "timeline_3d": ("components.charts", "timeline_3d"),
+    "stat_card_3d": ("components.charts", "stat_card_3d"),
+    # icons
+    "SUPPORTED_PACKS": ("components.icons", "SUPPORTED_PACKS"),
+    "list_available_icons": ("components.icons", "list_available_icons"),
+    "load_icon": ("components.icons", "load_icon"),
+    "load_icon_svg_text": ("components.icons", "load_icon_svg_text"),
+    "resolve_icon_path": ("components.icons", "resolve_icon_path"),
+    # layout
+    "SAFE_X": ("components.layout", "SAFE_X"),
+    "SAFE_Y": ("components.layout", "SAFE_Y"),
+    "HEADLINE_MAX_WIDTH": ("components.layout", "HEADLINE_MAX_WIDTH"),
+    "MIN_FONT_SIZE": ("components.layout", "MIN_FONT_SIZE"),
+    "SMPTE_SAFE_RATIO": ("components.layout", "SMPTE_SAFE_RATIO"),
+    "header": ("components.layout", "header"),
+    "ensure_logo": ("components.layout", "ensure_logo"),
+    "crossfade_plate": ("components.layout", "crossfade_plate"),
+    "transition_plate": ("components.layout", "transition_plate"),
+    "store_shot": ("components.layout", "store_shot"),
+    "reveal_text": ("components.layout", "reveal_text"),
+    "rtl_row": ("components.layout", "rtl_row"),
+    "safe_clamp": ("components.layout", "safe_clamp"),
+    "clamp_safe": ("components.layout", "clamp_safe"),
+    "uniform_fit": ("components.layout", "uniform_fit"),
+    "clear_of": ("components.layout", "clear_of"),
+    "converge_arrow": ("components.layout", "converge_arrow"),
+    "WordCuedScene": ("components.layout", "WordCuedScene"),
+    # plates
+    "ChapterPlateEngine": ("components.plates", "ChapterPlateEngine"),
+    "atomic_save_image": ("components.plates", "atomic_save_image"),
+    "make_radial_glow_image": ("components.plates", "make_radial_glow_image"),
+    "build_plate_mob": ("components.plates", "build_plate_mob"),
+    "cover_crop": ("components.plates", "cover_crop"),
+    "finish_plate_image": ("components.plates", "finish_plate_image"),
+    "grade_image": ("components.plates", "grade_image"),
+    "make_photo_card": ("components.plates", "make_photo_card"),
+    "open_asset_rgb": ("components.plates", "open_asset_rgb"),
+    "scrim_image": ("components.plates", "scrim_image"),
+    "vignette_image": ("components.plates", "vignette_image"),
+    # cues & sync
+    "ALIGNMENT_ENV_VAR": ("components.cues", "ALIGNMENT_ENV_VAR"),
+    "DEFAULT_CHAPTER_XFADE_SEC": ("components.cues", "DEFAULT_CHAPTER_XFADE_SEC"),
+    "align_word_cues_to_words": ("components.cues", "align_word_cues_to_words"),
+    "align_chapters_word_cues": ("components.cues", "align_chapters_word_cues"),
+    "compensate_crossfade_duration": ("components.cues", "compensate_crossfade_duration"),
+    "load_cue_times": ("components.sync", "load_cue_times"),
+    "CAMERA_FOCUS_BOUNDS": ("components.sync", "CAMERA_FOCUS_BOUNDS"),
+    "LayoutLintError": ("components.sync", "LayoutLintError"),
+    "SyncedChapterScene": ("components.sync", "SyncedChapterScene"),
+    "clamp_camera_focus": ("components.sync", "clamp_camera_focus"),
+    "run_chapter_shots": ("components.sync", "run_chapter_shots"),
+    # three_d
+    "bar_chart_3d": ("components.three_d", "bar_chart_3d"),
+    "column_chart_3d": ("components.three_d", "column_chart_3d"),
+    "radial_gauge_3d": ("components.three_d", "radial_gauge_3d"),
+    "arc_gauge_3d": ("components.three_d", "arc_gauge_3d"),
+    "orbital_network_3d": ("components.three_d", "orbital_network_3d"),
+    "network_hub_3d": ("components.three_d", "network_hub_3d"),
+    "institutional_plaque_3d": ("components.three_d", "institutional_plaque_3d"),
+    "building_tower_3d": ("components.three_d", "building_tower_3d"),
+    "frame_3d_safe": ("components.three_d", "frame_3d_safe"),
+}
+
+_SUBMODULES = frozenset({
+    "arabic",
+    "badges",
+    "cards",
+    "charts",
+    "cues",
+    "icons",
+    "layout",
+    "plates",
+    "realmedia",
+    "shot_helpers",
+    "sync",
+    "three_d",
+    "tokens",
+})
+
+__all__ = sorted(_EXPORT_MAP)
+
+
+def __getattr__(name: str):
+    if name in _EXPORT_MAP:
+        mod_name, attr_name = _EXPORT_MAP[name]
+        mod = importlib.import_module(mod_name)
+        val = getattr(mod, attr_name)
+        globals()[name] = val
+        return val
+    if name in _SUBMODULES:
+        mod = importlib.import_module(f"components.{name}")
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__) | set(_SUBMODULES))

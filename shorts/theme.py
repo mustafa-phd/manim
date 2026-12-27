@@ -14,7 +14,7 @@ Instagram Reels platform UI safe zones:
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,35 +29,39 @@ if _REPO_ROOT not in sys.path:
 from manim import config
 
 from theme import (
-    WCAG_AA_LARGE,
-    WCAG_AA_NORMAL,
-    _lin as _srgb_to_linear,
+    C as _ROOT_C,
+    WCAG_AA_LARGE as WCAG_AA_LARGE,
+    WCAG_AA_NORMAL as WCAG_AA_NORMAL,
+    alpha_composite_hex as alpha_composite_hex,
     best_text_color as _canonical_best_text_color,
-    contrast_ratio,
+    contrast_ratio as contrast_ratio,
     ensure_contrast as _canonical_ensure_contrast,
-    luminance,
-    wcag_ok,
+    hex_to_rgb as hex_to_rgb,
+    luminance as luminance,
+    rgb_luminance as rgb_luminance,
+    rgb_to_hex as rgb_to_hex,
+    wcag_ok as wcag_ok,
 )
 
 # ---------------------------------------------------------------------------
-# Brand Palette Tokens (Alfarqadi Aliraqi)
+# Brand Palette Tokens (Alfarqadi Aliraqi — derived canonically from theme.C)
 # ---------------------------------------------------------------------------
-DARK_INDIGO = "#12002B"
-INDIGO = "#4B0082"
-SURFACE = "#1F0A40"
-SURFACE_ALT = "#2C1259"
-SURFACE_ELEVATED = "#37196B"
+DARK_INDIGO = _ROOT_C.BG
+INDIGO = _ROOT_C.INDIGO
+SURFACE = _ROOT_C.SURFACE
+SURFACE_ALT = _ROOT_C.SURFACE_ALT
+SURFACE_ELEVATED = _ROOT_C.SURFACE_ELEVATED
 
-GOLD = "#F5B82E"
-GREEN = "#10B981"
-RED = "#F87171"
-RED_ACCENT = "#FF8585"
-BLUE = "#38BDF8"
+GOLD = _ROOT_C.GOLD
+GREEN = _ROOT_C.GOOD
+RED = _ROOT_C.DANGER_LIGHT
+RED_ACCENT = _ROOT_C.RED_ACCENT
+BLUE = _ROOT_C.ACCENT
 
-TEXT = "#FFFFFF"
-CREAM = "#FFF7E6"
-TEXT_MUTED = "#D6CCEE"
-DARK_INK = "#0B0120"
+TEXT = _ROOT_C.TEXT
+CREAM = _ROOT_C.CREAM
+TEXT_MUTED = _ROOT_C.TEXT_MUTED
+DARK_INK = _ROOT_C.SHADOW
 
 PALETTE = SimpleNamespace(
     BG=DARK_INDIGO,
@@ -241,47 +245,11 @@ def configure_vertical_preview(
 # ---------------------------------------------------------------------------
 # Canonical WCAG 2.2 AA Contrast & Alpha-Compositing Helpers (via theme.py)
 # ---------------------------------------------------------------------------
-def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    h = hex_color.strip().lstrip("#")
-    if len(h) == 3:
-        h = "".join(ch * 2 for ch in h)
-    if len(h) != 6:
-        raise ValueError(f"Invalid hex color: {hex_color!r}")
-    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-
-
-def rgb_to_hex(rgb: Sequence[float]) -> str:
-    r, g, b = (max(0, min(255, int(round(float(c))))) for c in rgb[:3])
-    return f"#{r:02X}{g:02X}{b:02X}"
-
-
-def rgb_luminance(rgb: tuple[int, int, int]) -> float:
-    """Compute WCAG 2.2 relative luminance using canonical `theme._lin`."""
-    r, g, b = rgb
-    return (
-        0.2126 * _srgb_to_linear(r)
-        + 0.7152 * _srgb_to_linear(g)
-        + 0.0722 * _srgb_to_linear(b)
-    )
-
-
-def alpha_composite_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
-    """Alpha-composite fg_hex at `alpha` (0..1) over opaque bg_hex (Porter-Duff source-over)."""
-    a = max(0.0, min(1.0, float(alpha)))
-    fr, fg, fb = hex_to_rgb(fg_hex)
-    br, bg, bb = hex_to_rgb(bg_hex)
-    return rgb_to_hex((
-        a * fr + (1.0 - a) * br,
-        a * fg + (1.0 - a) * bg,
-        a * fb + (1.0 - a) * bb,
-    ))
-
-
 def contrast_over_frame(
     text_hex: str,
     backing_hex: str,
     backing_opacity: float,
-    frame_hex: str = "#FFFFFF",
+    frame_hex: str = TEXT,
 ) -> float:
     """Compute WCAG 2.2 contrast of text_hex on a semi-transparent backing over frame_hex."""
     effective_bg = alpha_composite_hex(backing_hex, frame_hex, backing_opacity)

@@ -8,10 +8,13 @@ path containment, and dynamic aspect-aware scaling (16:9 landscape & 9:16 vertic
 from __future__ import annotations
 
 import hashlib
+import importlib
 import os
 import re
 import tempfile
 from pathlib import Path
+
+from components.tokens import C
 
 try:
     import numpy as np
@@ -26,9 +29,25 @@ except ImportError:  # pragma: no cover - optional in bare stdlib CLI environmen
 INDIGO_RGB = (18, 0, 43)
 DARK_VIGNETTE_RGB = (6, 0, 18)
 SCRIM_RGB = (8, 0, 24)
-SHADOW_HEX = "#0A0018"
+SHADOW_HEX = C.BG_DEEP
 DEFAULT_W, DEFAULT_H = 3840, 2160
 VERTICAL_W, VERTICAL_H = 2160, 3840
+
+_ASSET_RESOLVER = None
+
+
+def register_asset_resolver(fn):
+    """Register an optional asset-resolver callback `(rel, fetch_remote=False)`."""
+    global _ASSET_RESOLVER
+    _ASSET_RESOLVER = fn
+
+
+def _ensure_asset_via_resolver(rel: str, fetch_remote: bool = False):
+    """Resolve a missing local asset without a static upward import of `media_selector`."""
+    if _ASSET_RESOLVER is not None:
+        return _ASSET_RESOLVER(rel, fetch_remote=fetch_remote)
+    mod = importlib.import_module("media_selector")
+    return mod.ensure_asset(rel, fetch_remote=fetch_remote)
 
 _DEFAULT_FRAME_W = 16.0 * 8.0 / 9.0
 _DEFAULT_FRAME_H = 8.0
@@ -168,16 +187,14 @@ def open_asset_rgb(assets_dir, subdir_prefix, name):
         real_root = base.parent
         path, rel = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
         if not path.exists():
-            from media_selector import ensure_asset
-            ensure_asset(rel, fetch_remote=False)
+            _ensure_asset_via_resolver(rel, fetch_remote=False)
             path, _ = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
         return Image.open(path).convert("RGB")
 
     path = resolve_contained_asset_path(base, name)
     if not path.exists():
-        from media_selector import ensure_asset
         rel = f"{subdir_prefix}/{name}" if subdir_prefix else str(name)
-        ensure_asset(rel, fetch_remote=False)
+        _ensure_asset_via_resolver(rel, fetch_remote=False)
         path = resolve_contained_asset_path(base, name)
     return Image.open(path).convert("RGB")
 
@@ -311,20 +328,18 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
 
 def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
                     darken=0.92, tint=0.12, sat=1.18, con=1.04,
-                    border="#FFF7E6", border_width=3, rounded=False,
-                    corner_radius=0.09, shadow_color="#050010",
+                    border=C.CREAM, border_width=3, rounded=False,
+                    corner_radius=0.09, shadow_color=C.BG_VOID,
                     shadow_opacity=0.55, shadow_offset=(0.09, -0.09),
                     px_scale=220, sharpen=False, center_mode=False):
     """Parameterized framed photo card with depth shadow (unifies shots05 & shots11)."""
     cache_path = Path(cache_path)
     if not cache_path.exists():
         resolved_img = src_img() if callable(src_img) else src_img
+        if isinstance(resolved_img, (str, Path)):
+            resolved_img = Image.open(resolved_img).convert("RGB")
         px_w = max(400, round(width * px_scale))
         px_h = max(200, round(height * px_scale))
-        if callable(src_img):
-            src_img = src_img()
-        elif isinstance(src_img, (str, Path)):
-            src_img = Image.open(src_img).convert("RGB")
         graded = grade_image(
             cover_crop(resolved_img, px_w, px_h, focus=focus, center_mode=center_mode),
             darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen,
@@ -369,6 +384,21 @@ def shadow_layer(w, h, radius, blur, alpha=255):
     mask = rounded_mask(w, h, radius, blur)
     shadow.putalpha(mask.point(lambda v: v * alpha // 255))
     return shadow
+
+
+def make_radial_glow_image(color=(240, 180, 41), alpha: int = 110, size: int = 900, blur: int = 40):
+    """Canonical vectorized PIL RGBA radial glow generator shared across plates & realmedia."""
+    half = size / 2.0
+    yy, xx = np.ogrid[:size, :size]
+    dist = np.hypot(xx - half, yy - half) / half
+    falloff = np.clip(1.0 - dist, 0.0, 1.0)
+    a_arr = np.clip(alpha * (falloff * falloff), 0.0, 255.0).astype(np.uint8)
+    rgba = np.empty((size, size, 4), dtype=np.uint8)
+    rgba[:, :, 0] = color[0]
+    rgba[:, :, 1] = color[1]
+    rgba[:, :, 2] = color[2]
+    rgba[:, :, 3] = a_arr
+    return Image.fromarray(rgba, mode="RGBA").filter(ImageFilter.GaussianBlur(blur))
 
 
 def assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur,
@@ -432,15 +462,13 @@ class ChapterPlateEngine:
         ):
             path, rel = resolve_canonical_asset_path(base.parent, self.subdir, raw)
             if not path.exists():
-                from media_selector import ensure_asset
-                ensure_asset(rel, fetch_remote=False)
+                _ensure_asset_via_resolver(rel, fetch_remote=False)
                 path, _ = resolve_canonical_asset_path(base.parent, self.subdir, raw)
             return path
         path = resolve_contained_asset_path(base, name)
         if not path.exists():
-            from media_selector import ensure_asset
             rel = f"{self.subdir}/{name}" if self.subdir else str(name)
-            ensure_asset(rel, fetch_remote=False)
+            _ensure_asset_via_resolver(rel, fetch_remote=False)
             path = resolve_contained_asset_path(base, name)
         return path
 
@@ -722,6 +750,7 @@ __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
     "DEFAULT_W", "DEFAULT_H", "VERTICAL_W", "VERTICAL_H",
     "CANONICAL_ASSET_PREFIXES",
+    "register_asset_resolver", "make_radial_glow_image",
     "get_frame_dimensions", "plate_resolution_for_frame",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",

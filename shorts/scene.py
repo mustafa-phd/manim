@@ -15,7 +15,6 @@ Enforces:
 """
 from __future__ import annotations
 
-import json
 import math
 import re
 import sys
@@ -82,7 +81,6 @@ from shorts.cards import (
     vertical_3d_orbital_network,
     vertical_3d_plaque,
     vertical_3d_tower_stack,
-    vertical_bridge_cta_card,
     vertical_caption_bar,
     vertical_comparison_card,
     vertical_hook_card,

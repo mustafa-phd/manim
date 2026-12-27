@@ -11,12 +11,13 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from manim import (DOWN, LEFT, RIGHT, UP, FadeIn, Group, ImageMobject, Line,
-                   Scene, SVGMobject, ThreeDScene, Triangle, VGroup)
+from manim import (DOWN, LEFT, RIGHT, UP, Arrow, FadeIn, ImageMobject,
+                   SVGMobject, ThreeDScene, VGroup)
 from PIL import Image
 
-from arabic_text import pop_in, write_rtl
-from theme import C, EASE, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
+from components.arabic import pop_in, write_rtl
+from components.cues import _load_cue_times as _canonical_load_cue_times
+from components.tokens import C, EASE, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOGO_SVG = REPO_ROOT / "brand" / "logo_nobg.svg"
@@ -600,24 +601,24 @@ def clear_of(mob, obstacle, gap=0.35, side=LEFT):
 
 
 def converge_arrow(plaque, frame, color, target_y):
-    """Arrow from a side plaque to a photo frame whose head stops 0.18 outside the frame."""
+    """Native Manim Arrow from a side plaque to a photo frame stopping 0.18 outside the frame."""
     right_side = plaque.get_center()[0] > frame.get_center()[0]
-    head = Triangle(fill_color=color, fill_opacity=1, stroke_width=0)
-    head.scale(0.17)
-    head.rotate(1.5708 if right_side else -1.5708)
     if right_side:
-        tip_x = frame.get_right()[0] + 0.18
-        head.shift([tip_x - head.get_left()[0], target_y - head.get_center()[1], 0])
-        start_x = plaque.get_left()[0]
-        base_x = head.get_right()[0]
+        start = [plaque.get_left()[0], plaque.get_center()[1], 0]
+        end = [frame.get_right()[0] + 0.18, target_y, 0]
     else:
-        tip_x = frame.get_left()[0] - 0.18
-        head.shift([tip_x - head.get_right()[0], target_y - head.get_center()[1], 0])
-        start_x = plaque.get_right()[0]
-        base_x = head.get_left()[0]
-    shaft = Line([start_x, plaque.get_center()[1], 0], [base_x, target_y, 0],
-                 color=color, stroke_width=6, stroke_opacity=0.95)
-    return Group(shaft, head)
+        start = [plaque.get_right()[0], plaque.get_center()[1], 0]
+        end = [frame.get_left()[0] - 0.18, target_y, 0]
+    return Arrow(
+        start=start,
+        end=end,
+        buff=0,
+        color=color,
+        stroke_width=6,
+        stroke_opacity=0.95,
+        tip_length=0.28,
+        max_tip_length_to_length_ratio=0.35,
+    )
 
 
 class WordCuedScene(ThreeDScene):
@@ -634,8 +635,6 @@ class WordCuedScene(ThreeDScene):
     word_cues = []
 
     def init_cues(self, asr_filename=None, word_cues=None, build_dir=None):
-        from components.sync import load_cue_times as _canonical_load_cue_times
-
         fname = asr_filename or self.asr_file
         cues = self.word_cues if word_cues is None else word_cues
         self.cue_times, self.cue_source = _canonical_load_cue_times(fname, cues, build_dir=build_dir)

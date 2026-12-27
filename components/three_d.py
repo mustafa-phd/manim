@@ -14,12 +14,12 @@ also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene
 import math
 
 import numpy as np
-from manim import (DOWN, LEFT, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
+from manim import (DOWN, OUT, X_AXIS, Y_AXIS, Cylinder,
                    Line3D, Prism, Sphere, Surface, Torus, VGroup)
 
 from components.badges import big, bignum, deep_icon, pct_num
 from components.layout import MIN_FONT_SIZE, SAFE_X, SAFE_Y
-from theme import C, ensure_contrast
+from components.tokens import C, ensure_contrast
 
 _DEFAULT_3D_PALETTE = (C.GOLD, C.ACCENT, C.TEAL, C.CORAL, C.VIOLET)
 _UI_TRACK_FALLBACKS = (C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM, C.INK)
@@ -50,9 +50,9 @@ def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
     max_w = 2.0 * safe_x
     max_h = 2.0 * safe_y
     if mob.width > max_w and mob.width > 0:
-        mob.scale(max_w / mob.width)
+        mob.scale_to_fit_width(max_w)
     if mob.height > max_h and mob.height > 0:
-        mob.scale(max_h / mob.height)
+        mob.scale_to_fit_height(max_h)
     return mob
 
 
@@ -191,7 +191,7 @@ def bar_chart_3d(
             lbl_mob = big(str(labels[idx]), size=safe_label_pt, color=label_fg)
             max_lbl_w = step * 0.82
             if lbl_mob.width > max_lbl_w and lbl_mob.width > 0:
-                lbl_mob.scale(max_lbl_w / lbl_mob.width)
+                lbl_mob.scale_to_fit_width(max_lbl_w)
             lbl_mob.move_to([x, -plinth_h / 2.0 - 0.42, bar_depth / 2.0 + 0.08])
             labels_grp.add(lbl_mob)
 
@@ -274,7 +274,7 @@ def radial_gauge_3d(
     readout = pct_num(readout_text, size=max(MIN_FONT_SIZE, int(label_size)), color=readout_color)
     max_inner = inner_radius * 1.55
     if readout.width > max_inner and readout.width > 0:
-        readout.scale(max_inner / readout.width)
+        readout.scale_to_fit_width(max_inner)
     readout.move_to([0.0, 0.0, depth * 0.45])
 
     parts = [track, active_arc, core, readout]
@@ -399,7 +399,7 @@ def orbital_network_3d(
         if n_lbl:
             lbl = big(str(n_lbl), size=safe_pt, color=label_fg)
             if lbl.width > 2.4 and lbl.width > 0:
-                lbl.scale(2.4 / lbl.width)
+                lbl.scale_to_fit_width(2.4)
             y_off = (node_radius + 0.34) * (1.0 if y >= 0 else -1.0)
             lbl.move_to(pos + np.array([0.0, y_off, node_radius + 0.08]))
             labels_grp.add(lbl)
@@ -480,26 +480,26 @@ def institutional_plaque_3d(
         v_col = ensure_contrast(trim_color, slab_color, large=True)
         v_mob = pct_num(vs, size=max(MIN_FONT_SIZE, int(value_size)), color=v_col) if use_pct else bignum(vs, size=max(MIN_FONT_SIZE, int(value_size)), color=v_col)
         if v_mob.width > max_inner and v_mob.width > 0:
-            v_mob.scale(max_inner / v_mob.width)
+            v_mob.scale_to_fit_width(max_inner)
         content_parts.append(v_mob)
 
     t_fg = ensure_contrast(C.CREAM, slab_color)
     t_mob = big(str(title), size=max(MIN_FONT_SIZE, int(title_size)), color=t_fg)
     if t_mob.width > max_inner and t_mob.width > 0:
-        t_mob.scale(max_inner / t_mob.width)
+        t_mob.scale_to_fit_width(max_inner)
     content_parts.append(t_mob)
 
     if subtitle:
         s_fg = ensure_contrast(C.TEXT_MUTED, slab_color)
         s_mob = big(str(subtitle), size=max(MIN_FONT_SIZE, int(subtitle_size)), color=s_fg)
         if s_mob.width > max_inner and s_mob.width > 0:
-            s_mob.scale(max_inner / s_mob.width)
+            s_mob.scale_to_fit_width(max_inner)
         content_parts.append(s_mob)
 
     content_grp = VGroup(*content_parts).arrange(DOWN, buff=0.18)
     max_inner_h = height - 0.55
     if content_grp.height > max_inner_h and content_grp.height > 0:
-        content_grp.scale(max_inner_h / content_grp.height)
+        content_grp.scale_to_fit_height(max_inner_h)
     content_grp.move_to([0.0, 0.0, depth / 2.0 + 0.06])
 
     plaque = VGroup(slab_grp, trim_grp, content_grp)

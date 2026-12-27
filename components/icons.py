@@ -20,6 +20,8 @@ import xml.etree.ElementTree as ET
 from functools import lru_cache
 from pathlib import Path
 
+from components.tokens import C
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "icons"
 SUPPORTED_PACKS = ("bootstrap", "fa_pro", "material")
@@ -254,7 +256,7 @@ def load_icon(
     name: str,
     pack: str | None = None,
     style: str | None = None,
-    color: str = "#FFFFFF",
+    color: str = C.TEXT,
     secondary_color: str | None = None,
     height: float = 0.8,
     icons_root: Path = ICONS_ROOT,

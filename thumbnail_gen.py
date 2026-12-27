@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import re
 import shutil
 import subprocess
@@ -60,14 +59,15 @@ from episode_facts import (
     find_stale_figures,
 )
 
-try:
-    from theme import _lin as _canonical_srgb_to_linear, contrast_ratio, luminance, wcag_ok
-except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
-    _canonical_srgb_to_linear = None  # type: ignore[assignment]
-    contrast_ratio = None  # type: ignore[assignment]
-    luminance = None  # type: ignore[assignment]
-    wcag_ok = None  # type: ignore[assignment]
-    _MISSING_RENDER_DEPS.append("theme")
+from theme import (
+    C as _ROOT_C,
+    contrast_ratio as contrast_ratio,
+    contrast_ratio_rgb as contrast_ratio_rgb,
+    hex_to_rgb as hex_to_rgb,
+    luminance as luminance,
+    rgb_luminance as rgb_luminance,
+    wcag_ok as wcag_ok,
+)
 
 
 def _require_render_deps() -> None:
@@ -88,15 +88,15 @@ DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
 THUMB_WIDTH = 3840
 THUMB_HEIGHT = 2160
 
-DARK_INDIGO = "#12002B"
-INDIGO = "#4B0082"
-GOLD = "#F5B82E"
-CREAM = "#FFF7E6"
-WHITE = "#FFFFFF"
-CORAL = "#FF7A90"
-BLUE = "#38BDF8"
-GREEN = "#10B981"
-SURFACE_BADGE = "#26104D"
+DARK_INDIGO = _ROOT_C.BG
+INDIGO = _ROOT_C.INDIGO
+GOLD = _ROOT_C.GOLD
+CREAM = _ROOT_C.CREAM
+WHITE = _ROOT_C.TEXT
+CORAL = _ROOT_C.CORAL
+BLUE = _ROOT_C.ACCENT
+GREEN = _ROOT_C.GOOD
+SURFACE_BADGE = _ROOT_C.SURFACE_BADGE
 
 # Safe margins: 10% all sides (80% content zone)
 SAFE_MARGIN_X = int(THUMB_WIDTH * 0.10)   # 384
@@ -140,29 +140,6 @@ def _to_portable_path(path: Path, repo_root: Path = REPO_ROOT) -> str:
 # ---------------------------------------------------------------------------
 # WCAG 2.2 Contrast Helpers (reusing canonical theme.py math)
 # ---------------------------------------------------------------------------
-def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    h = hex_color.strip().lstrip("#")
-    if len(h) == 3:
-        h = "".join(ch * 2 for ch in h)
-    if len(h) != 6:
-        raise ValueError(f"Invalid hex color: {hex_color!r}")
-    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-
-
-def rgb_luminance(rgb: Sequence[float]) -> float:
-    """Compute WCAG 2.2 relative luminance using canonical `theme._lin`."""
-    return (
-        0.2126 * _canonical_srgb_to_linear(float(rgb[0]))
-        + 0.7152 * _canonical_srgb_to_linear(float(rgb[1]))
-        + 0.0722 * _canonical_srgb_to_linear(float(rgb[2]))
-    )
-
-
-def contrast_ratio_rgb(fg_rgb: Sequence[float], bg_rgb: Sequence[float]) -> float:
-    l1, l2 = sorted((rgb_luminance(fg_rgb), rgb_luminance(bg_rgb)), reverse=True)
-    return (l1 + 0.05) / (l2 + 0.05)
-
-
 def measure_region_contrast(
     background_img: Image.Image,
     bbox: tuple[int, int, int, int],
@@ -371,7 +348,7 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             hero_metric_text=CASH_OUTSIDE_BANKS_AR,
             primary_color=GOLD,
             secondary_color=WHITE,
-            accent_color="#5B128C",
+            accent_color=_ROOT_C.INDIGO_ACCENT,
             icon_path="icons/fa_pro/duotone/coins.svg",
             secondary_icon_path="icons/fa_pro/duotone/wallet.svg",
             output_path=out_dir / "iraq_trillion_4k_variant_b.png",
@@ -386,7 +363,7 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             hero_metric_text=ECOMMERCE_SALES_AR,
             primary_color=GOLD,
             secondary_color=CREAM,
-            accent_color="#3B0B78",
+            accent_color=_ROOT_C.INDIGO_DEEP,
             icon_path="icons/fa_pro/duotone/scale-balanced.svg",
             secondary_icon_path="icons/fa_pro/duotone/chart-column.svg",
             output_path=out_dir / "iraq_trillion_4k_variant_c.png",
@@ -556,7 +533,7 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             inner_radius=1.45,
             depth=0.52,
             color=spec.primary_color,
-            track_color="#2A1254",
+            track_color=_ROOT_C.TRACK_DARK,
             center_label=str(CASH_OUTSIDE_BANKS_PERCENT),
             subtitle=None,
             label_size=68,
@@ -589,7 +566,7 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             height=4.0,
             depth=0.48,
             accent=spec.primary_color,
-            body_color="#220C48",
+            body_color=_ROOT_C.BODY_DARK,
             title_size=40,
             tilt_deg=None,
         )
