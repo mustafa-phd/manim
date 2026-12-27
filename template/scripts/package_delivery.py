@@ -49,8 +49,21 @@ def ensure_ffprobe():
     return ffprobe_bin
 
 
+def _safe_ffprobe_path(path) -> str:
+    """Reject ASCII control characters and guard leading-hyphen relative paths against CLI flag parsing."""
+    raw = str(path)
+    if not raw:
+        raise ValueError("ffprobe path must not be empty")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError(f"Unsafe ffprobe path {raw!r}: ASCII control characters are forbidden")
+    if raw.startswith("-") and raw != "-":
+        return f"./{raw}"
+    return raw
+
+
 def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
     ffprobe_bin = ensure_ffprobe()
+    safe_path = _safe_ffprobe_path(path)
     try:
         p = subprocess.run(
             [
@@ -61,7 +74,8 @@ def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
                 "stream=codec_name,codec_type,width,height,r_frame_rate,pix_fmt,sample_rate:format=duration",
                 "-of",
                 "json",
-                str(path),
+                "-i",
+                safe_path,
             ],
             capture_output=True,
             text=True,

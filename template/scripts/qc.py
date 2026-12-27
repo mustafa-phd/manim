@@ -12,11 +12,15 @@ Optionally extracts 1 frame per second at full resolution for the visual audit.
 Exit code 1 when any FAIL is found. WARN items need a human decision.
 """
 import argparse
+import io
 import json
 import math
+import os
 import re
+import select
 import subprocess
 import sys
+import time
 from fractions import Fraction
 from pathlib import Path
 
@@ -33,6 +37,18 @@ STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
 DEFAULT_FFMPEG_TIMEOUT = 120
 
 
+def _safe_ffmpeg_io_path(path, label="path"):
+    """Reject ASCII control characters and guard leading-hyphen relative paths against CLI flag parsing."""
+    raw = str(path)
+    if not raw:
+        raise ValueError(f"{label} must not be empty")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError(f"Unsafe {label} {raw!r}: ASCII control characters are forbidden")
+    if raw.startswith("-") and raw != "-":
+        return f"./{raw}"
+    return raw
+
+
 def run(cmd, check=True, timeout=DEFAULT_FFMPEG_TIMEOUT):
     p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     if check and p.returncode:
@@ -41,7 +57,7 @@ def run(cmd, check=True, timeout=DEFAULT_FFMPEG_TIMEOUT):
 
 
 def probe(path):
-    out = run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path]).stdout
+    out = run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", "-i", _safe_ffmpeg_io_path(path)]).stdout
     j = json.loads(out)
     v = next((s for s in j["streams"] if s["codec_type"] == "video"), {})
     a = next((s for s in j["streams"] if s["codec_type"] == "audio"), {})
@@ -49,7 +65,7 @@ def probe(path):
 
 
 def loudness(path):
-    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-af", "ebur128=peak=true",
+    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", _safe_ffmpeg_io_path(path), "-map", "0:a:0", "-af", "ebur128=peak=true",
                "-f", "null", "-"]).stderr
     tail = err[err.rfind("Summary:"):]
     g = lambda pat: float(re.search(pat, tail).group(1))  # noqa: E731
@@ -58,7 +74,7 @@ def loudness(path):
 
 
 def detectors(path, black_d, freeze_d, silence_d, total):
-    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", path,
+    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", _safe_ffmpeg_io_path(path),
                "-vf", f"scale=640:-2,blackdetect=d={black_d}:pix_th=0.07:pic_th=1.0,freezedetect=n=-80dB:d={freeze_d}",
                "-af", f"silencedetect=n=-50dB:d={silence_d}", "-f", "null", "-"]).stderr
     black = [{"start": float(a), "end": float(b), "duration": float(c)} for a, b, c in
@@ -271,48 +287,93 @@ def analyze_rgb_frames(
     }
 
 
+def _read_exact_with_deadline(stream, n_bytes, deadline, cmd, timeout):
+    """Read up to ``n_bytes`` from ``stream`` enforcing a strict wall-clock ``deadline``."""
+    fd = None
+    try:
+        fd = stream.fileno()
+    except (AttributeError, OSError, io.UnsupportedOperation, ValueError):
+        fd = None
+
+    if fd is not None and os.name != "nt":
+        buf = bytearray()
+        while len(buf) < n_bytes:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            try:
+                ready, _, _ = select.select([fd], [], [], remaining)
+            except (OSError, ValueError):
+                break
+            if not ready:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            chunk = os.read(fd, n_bytes - len(buf))
+            if not chunk:
+                break
+            buf.extend(chunk)
+        return bytes(buf)
+
+    if time.monotonic() > deadline:
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    data = stream.read(n_bytes)
+    if time.monotonic() > deadline:
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    return data
+
+
 def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Yield raw RGB24 frames from ffmpeg in O(1) memory (never loads full video into RAM)."""
+    """Yield raw RGB24 frames from ffmpeg in O(1) memory with an enforced wall-clock deadline."""
     frame_bytes = width * height * 3
-    p = subprocess.Popen(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-i",
-            str(path),
-            "-vf",
-            f"fps={sample_fps},scale={width}:{height},format=rgb24",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "-",
-        ],
-        stdout=subprocess.PIPE,
-    )
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        _safe_ffmpeg_io_path(path),
+        "-vf",
+        f"fps={sample_fps},scale={width}:{height},format=rgb24",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
+    ]
+    deadline = time.monotonic() + float(timeout)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    timed_out = False
     try:
         assert p.stdout is not None
         while True:
-            buf = p.stdout.read(frame_bytes)
+            try:
+                buf = _read_exact_with_deadline(p.stdout, frame_bytes, deadline, cmd, timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                p.kill()
+                try:
+                    p.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                raise
             if len(buf) < frame_bytes:
                 break
             yield buf
     finally:
         if p.stdout is not None:
             p.stdout.close()
-        try:
-            p.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.wait(timeout=5)
-            raise
+        if not timed_out:
+            remaining = max(0.05, deadline - time.monotonic())
+            try:
+                p.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=5)
+                raise
 
 
-def flash_screen(path, sample_fps=12, max_transitions_per_s=6, width=160, height=90):
+def flash_screen(path, sample_fps=12, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash screener."""
     return analyze_rgb_frames(
-        _stream_rgb24_frames(path, sample_fps=sample_fps, width=width, height=height),
+        _stream_rgb24_frames(path, sample_fps=sample_fps, width=width, height=height, timeout=timeout),
         sample_fps=sample_fps,
         max_transitions_per_s=max_transitions_per_s,
     )
@@ -321,7 +382,7 @@ def flash_screen(path, sample_fps=12, max_transitions_per_s=6, width=160, height
 def opening_frame_uniform(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """True when frame 0 is one flat colour (an empty opening). Brand marks or background motion make it non-uniform."""
     raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
+        ["ffmpeg", "-v", "error", "-i", _safe_ffmpeg_io_path(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
          "-f", "rawvideo", "-pix_fmt", "gray", "-"],
         capture_output=True,
         timeout=timeout,
@@ -362,7 +423,7 @@ def evaluate_timeline(tl):
 
 def extract_frames(path, out_dir):
     Path(out_dir).mkdir(parents=True, exist_ok=True)
-    run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", "fps=1", "-q:v", "2", str(Path(out_dir) / "%05d.jpg")])
+    run(["ffmpeg", "-v", "error", "-y", "-i", _safe_ffmpeg_io_path(path), "-vf", "fps=1", "-q:v", "2", _safe_ffmpeg_io_path(Path(out_dir) / "%05d.jpg")])
     return len(list(Path(out_dir).glob("*.jpg")))
 
 
