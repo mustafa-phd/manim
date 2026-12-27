@@ -45,18 +45,21 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
 def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
               width=4.2, min_height=2.5, fill="#12002B", opacity=0.92,
               num_size=110, label_size=42, radius=0.24):
-    """Parameterized KPI / statistic card with BiDi-immune percentage option."""
-    num_mob = pct_num(str(value), size=num_size, color=accent) if is_percent else bignum(str(value), size=num_size, color=accent)
+    """Parameterized KPI / statistic card with BiDi-immune percentage option and WCAG contrast."""
+    val_str = str(value)
+    use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
+    num_color = ensure_contrast(accent, fill, large=True)
+    num_mob = pct_num(val_str, size=num_size, color=num_color) if use_pct else bignum(val_str, size=num_size, color=num_color)
     max_inner = width - 0.6
     if num_mob.width > max_inner and num_mob.width > 0:
         num_mob.scale(max_inner / num_mob.width)
     parts = [num_mob]
     if unit:
-        u_mob = big(unit, size=int(label_size * 0.9), color=ensure_contrast(CREAM, fill))
+        u_mob = big(unit, size=max(38, int(label_size * 0.9)), color=ensure_contrast(CREAM, fill))
         if u_mob.width > max_inner and u_mob.width > 0:
             u_mob.scale(max_inner / u_mob.width)
         parts.append(u_mob)
-    l_mob = big(label, size=label_size, color=ensure_contrast(CREAM, fill))
+    l_mob = big(label, size=max(38, label_size), color=ensure_contrast(CREAM, fill))
     if l_mob.width > max_inner and l_mob.width > 0:
         l_mob.scale(max_inner / l_mob.width)
     parts.append(l_mob)

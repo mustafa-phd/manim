@@ -1,0 +1,609 @@
+"""Institutional-grade true-3D Manim CE 0.22 component library.
+
+Provides parameterized 3D visual builders using native Manim 3D primitives
+(`Prism`, `Sphere`, `Cylinder`, `Torus`, `Surface`, `Line3D`) aligned with:
+- `theme.py` institutional palette & WCAG 2.2 AA contrast (`ensure_contrast`)
+- Strict `Noto Kufi Arabic` typography (`>= 38pt` floor via `MIN_FONT_SIZE`)
+- BiDi-immune percentage readouts (`pct_num()`)
+- Bundled duotone SVG icons (`icons/` via `deep_icon()`)
+- 80% SMPTE safe-area framing (`SAFE_X`, `SAFE_Y`)
+
+All builders work natively inside `ThreeDScene` (default `tilt_deg=None`) and
+also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene`.
+"""
+import math
+
+import numpy as np
+from manim import (DOWN, LEFT, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
+                   Line3D, Prism, Sphere, Surface, Torus, VGroup)
+
+from components.badges import (CORAL, CREAM, GOLD, SKY, TEAL, VIOLET, big,
+                               bignum, deep_icon, pct_num)
+from components.layout import MIN_FONT_SIZE, SAFE_X, SAFE_Y
+from theme import C, ensure_contrast
+
+_DEFAULT_3D_PALETTE = (GOLD, SKY, TEAL, CORAL, VIOLET)
+
+
+def _apply_tilt(mob, tilt_deg):
+    """Optionally apply (rx_deg, ry_deg) 3D perspective tilt in degrees."""
+    if not tilt_deg:
+        return mob
+    if isinstance(tilt_deg, (int, float)):
+        rx, ry = float(tilt_deg), 0.0
+    else:
+        rx, ry = float(tilt_deg[0]), float(tilt_deg[1])
+    if rx:
+        mob.rotate(math.radians(rx), axis=X_AXIS)
+    if ry:
+        mob.rotate(math.radians(ry), axis=Y_AXIS)
+    return mob
+
+
+def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
+    """Scale mob down proportionally only if its projected XY extent exceeds 80% SMPTE safe bounds."""
+    max_w = 2.0 * safe_x
+    max_h = 2.0 * safe_y
+    if mob.width > max_w and mob.width > 0:
+        mob.scale(max_w / mob.width)
+    if mob.height > max_h and mob.height > 0:
+        mob.scale(max_h / mob.height)
+    return mob
+
+
+def _extruded_arc_3d(inner_r, outer_r, depth, start_angle, angle, color,
+                     resolution=(10, 32), opacity=0.96):
+    """Parametric true-3D extruded annular arc shell with smooth shading normals."""
+    r_mid = (inner_r + outer_r) / 2.0
+    r_rad = max(0.02, (outer_r - inner_r) / 2.0)
+    z_rad = max(0.02, depth / 2.0)
+
+    def _surf(u, v):
+        r = r_mid + r_rad * math.cos(v)
+        z = z_rad * math.sin(v)
+        return np.array([r * math.cos(u), r * math.sin(u), z])
+
+    u0, u1 = (start_angle, start_angle + angle)
+    if u0 > u1:
+        u0, u1 = u1, u0
+
+    return Surface(
+        _surf,
+        u_range=[u0, u1],
+        v_range=[0.0, 2.0 * math.pi],
+        resolution=resolution,
+        fill_color=color,
+        fill_opacity=opacity,
+        checkerboard_colors=[color, color],
+        stroke_width=0,
+    )
+
+
+def bar_chart_3d(
+    values,
+    labels=None,
+    colors=None,
+    max_value=None,
+    bar_width=0.72,
+    bar_depth=0.65,
+    max_height=3.1,
+    spacing=0.56,
+    is_percent=False,
+    rtl=True,
+    base_color=None,
+    label_size=38,
+    value_size=38,
+    tilt_deg=None,
+):
+    """Institutional 3D extruded column / bar chart with architectural plinth,
+    shading, Arabic Noto Kufi Arabic labels, and BiDi-safe numeric/percentage callouts."""
+    if not values:
+        raise ValueError("bar_chart_3d requires at least one numeric value")
+
+    n = len(values)
+    numeric_vals = []
+    raw_texts = []
+    for v in values:
+        s = str(v)
+        raw_texts.append(s)
+        clean = s.replace("%", "").replace("٪", "").replace(",", "").strip()
+        numeric_vals.append(float(clean))
+
+    ceiling = float(max_value) if max_value is not None else max(max(numeric_vals), 1e-6)
+    palette = colors if colors else _DEFAULT_3D_PALETTE
+    plinth_color = base_color or C.SURFACE
+
+    total_span = n * bar_width + (n - 1) * spacing
+    plinth_w = total_span + 0.90
+    plinth_h = 0.24
+    plinth_d = bar_depth + 0.50
+
+    plinth = Prism(
+        dimensions=[plinth_w, plinth_h, plinth_d],
+        fill_color=plinth_color,
+        fill_opacity=0.96,
+        stroke_color=C.INDIGO,
+        stroke_width=1.2,
+    )
+    plinth_trim = Prism(
+        dimensions=[plinth_w * 0.98, 0.05, plinth_d * 1.02],
+        fill_color=GOLD,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    plinth_trim.move_to([0.0, plinth_h / 2.0 + 0.025, 0.0])
+    base_grp = VGroup(plinth, plinth_trim)
+
+    bars_grp = VGroup()
+    callouts_grp = VGroup()
+    labels_grp = VGroup()
+
+    base_top_y = plinth_h / 2.0 + 0.05
+    step = bar_width + spacing
+    start_x = total_span / 2.0 - bar_width / 2.0 if rtl else -total_span / 2.0 + bar_width / 2.0
+    direction = -1.0 if rtl else 1.0
+
+    safe_label_pt = max(MIN_FONT_SIZE, int(label_size))
+    safe_val_pt = max(MIN_FONT_SIZE, int(value_size))
+    label_fg = ensure_contrast(CREAM, C.BG)
+
+    for idx, (val, raw_s) in enumerate(zip(numeric_vals, raw_texts)):
+        frac = max(0.06, min(1.0, val / ceiling))
+        h = max(0.28, max_height * frac)
+        col_color = palette[idx % len(palette)]
+        x = start_x + direction * idx * step
+
+        column = Prism(
+            dimensions=[bar_width, h, bar_depth],
+            fill_color=col_color,
+            fill_opacity=0.96,
+            stroke_color=C.BG,
+            stroke_width=1.0,
+        )
+        column.move_to([x, base_top_y + h / 2.0, 0.0])
+
+        cap = Prism(
+            dimensions=[bar_width * 0.92, 0.06, bar_depth * 0.92],
+            fill_color=CREAM,
+            fill_opacity=0.85,
+            stroke_width=0,
+        )
+        cap.move_to([x, base_top_y + h + 0.03, 0.0])
+        bars_grp.add(VGroup(column, cap))
+
+        use_pct = is_percent or ("%" in raw_s) or ("٪" in raw_s)
+        callout_color = ensure_contrast(col_color, C.BG, large=True)
+        if use_pct:
+            val_mob = pct_num(raw_s, size=safe_val_pt, color=callout_color)
+        else:
+            val_mob = bignum(raw_s, size=safe_val_pt, color=callout_color)
+        val_mob.move_to([x, base_top_y + h + 0.36, bar_depth / 2.0 + 0.05])
+        callouts_grp.add(val_mob)
+
+        if labels and idx < len(labels) and labels[idx]:
+            lbl_mob = big(str(labels[idx]), size=safe_label_pt, color=label_fg)
+            max_lbl_w = step * 0.82
+            if lbl_mob.width > max_lbl_w and lbl_mob.width > 0:
+                lbl_mob.scale(max_lbl_w / lbl_mob.width)
+            lbl_mob.move_to([x, -plinth_h / 2.0 - 0.42, bar_depth / 2.0 + 0.08])
+            labels_grp.add(lbl_mob)
+
+    chart = VGroup(base_grp, bars_grp, callouts_grp, labels_grp)
+    chart.move_to([0.0, 0.0, 0.0])
+    _apply_tilt(chart, tilt_deg)
+    frame_3d_safe(chart)
+
+    chart.base = base_grp
+    chart.bars = bars_grp
+    chart.callouts = callouts_grp
+    chart.labels = labels_grp
+    return chart
+
+
+column_chart_3d = bar_chart_3d
+
+
+def radial_gauge_3d(
+    fraction,
+    outer_radius=1.65,
+    inner_radius=1.18,
+    depth=0.38,
+    color=None,
+    track_color=None,
+    center_label=None,
+    subtitle=None,
+    label_size=52,
+    subtitle_size=38,
+    resolution=(10, 32),
+    clockwise=True,
+    tilt_deg=None,
+):
+    """True-3D extruded radial / arc gauge with metallic institutional palette
+    and BiDi-immune percentage readout."""
+    frac = max(0.01, min(1.0, float(fraction)))
+    arc_color = color or GOLD
+    ring_track_color = track_color or C.SURFACE
+
+    sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
+    rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
+    if frac < 0.995:
+        track = _extruded_arc_3d(
+            inner_r=inner_radius,
+            outer_r=outer_radius,
+            depth=depth * 0.82,
+            start_angle=math.pi / 2.0 + sweep,
+            angle=rem_sweep,
+            color=ring_track_color,
+            resolution=resolution,
+            opacity=0.90,
+        )
+    else:
+        track = VGroup()
+
+    active_arc = _extruded_arc_3d(
+        inner_r=inner_radius - 0.02,
+        outer_r=outer_radius + 0.02,
+        depth=depth * 1.15,
+        start_angle=math.pi / 2.0,
+        angle=sweep,
+        color=arc_color,
+        resolution=resolution,
+        opacity=0.98,
+    )
+
+    core = Cylinder(
+        radius=inner_radius * 0.92,
+        height=depth * 0.40,
+        direction=OUT,
+        resolution=(1, 24),
+        fill_color=C.BG,
+        fill_opacity=0.96,
+        checkerboard_colors=[C.BG, C.BG],
+        stroke_width=0,
+    )
+
+    readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
+    readout_color = ensure_contrast(arc_color, C.BG, large=True)
+    readout = pct_num(readout_text, size=max(MIN_FONT_SIZE, int(label_size)), color=readout_color)
+    max_inner = inner_radius * 1.55
+    if readout.width > max_inner and readout.width > 0:
+        readout.scale(max_inner / readout.width)
+    readout.move_to([0.0, 0.0, depth * 0.45])
+
+    parts = [track, active_arc, core, readout]
+    sub_mob = None
+    if subtitle:
+        sub_mob = big(
+            str(subtitle),
+            size=max(MIN_FONT_SIZE, int(subtitle_size)),
+            color=ensure_contrast(CREAM, C.BG),
+        )
+        sub_mob.move_to([0.0, -outer_radius - 0.48, depth * 0.35])
+        parts.append(sub_mob)
+
+    gauge = VGroup(*parts)
+    _apply_tilt(gauge, tilt_deg)
+    frame_3d_safe(gauge)
+
+    gauge.track = track
+    gauge.arc = active_arc
+    gauge.core = core
+    gauge.readout = readout
+    gauge.subtitle = sub_mob
+    return gauge
+
+
+arc_gauge_3d = radial_gauge_3d
+
+
+def orbital_network_3d(
+    center_label,
+    node_labels,
+    orbit_radius=2.30,
+    center_radius=0.56,
+    node_radius=0.28,
+    center_color=None,
+    node_colors=None,
+    center_icon=None,
+    node_icons=None,
+    ring_tilt_deg=26.0,
+    label_size=38,
+):
+    """True-3D orbital network with central Sphere hub, tilted Torus orbit,
+    3D satellite Spheres, Line3D connectors, optional bundled SVG icons, and Arabic labels."""
+    if not node_labels:
+        raise ValueError("orbital_network_3d requires at least one satellite node label")
+
+    hub_color = center_color or C.INDIGO
+    palette = node_colors if node_colors else _DEFAULT_3D_PALETTE
+    safe_pt = max(MIN_FONT_SIZE, int(label_size))
+    label_fg = ensure_contrast(CREAM, C.BG)
+
+    hub = Sphere(
+        radius=center_radius,
+        resolution=(14, 24),
+        fill_color=hub_color,
+        fill_opacity=0.96,
+        checkerboard_colors=[hub_color, hub_color],
+        stroke_width=0,
+    )
+
+    orbit_ring = Torus(
+        major_radius=orbit_radius,
+        minor_radius=0.045,
+        resolution=(12, 36),
+        fill_color=GOLD,
+        fill_opacity=0.82,
+        checkerboard_colors=[GOLD, GOLD],
+        stroke_width=0,
+    )
+    tilt_rad = math.radians(ring_tilt_deg)
+    orbit_ring.rotate(tilt_rad, axis=X_AXIS)
+
+    nodes_grp = VGroup()
+    connectors_grp = VGroup()
+    icons_grp = VGroup()
+    labels_grp = VGroup()
+
+    if center_icon:
+        c_ic = deep_icon(center_icon, GOLD, height=center_radius * 1.15)
+        c_ic.move_to([0.0, 0.0, center_radius + 0.08])
+        icons_grp.add(c_ic)
+
+    if center_label:
+        c_lbl = big(str(center_label), size=safe_pt, color=label_fg)
+        c_lbl.move_to([0.0, -center_radius - 0.36, center_radius + 0.08])
+        labels_grp.add(c_lbl)
+
+    n = len(node_labels)
+    for i, n_lbl in enumerate(node_labels):
+        angle = math.pi / 2.0 - (2.0 * math.pi * i / n)
+        x = orbit_radius * math.cos(angle)
+        y_flat = orbit_radius * math.sin(angle)
+        y = y_flat * math.cos(tilt_rad)
+        z = y_flat * math.sin(tilt_rad)
+        pos = np.array([x, y, z])
+
+        n_col = palette[i % len(palette)]
+        sat = Sphere(
+            radius=node_radius,
+            resolution=(12, 20),
+            fill_color=n_col,
+            fill_opacity=0.96,
+            checkerboard_colors=[n_col, n_col],
+            stroke_width=0,
+        ).move_to(pos)
+        nodes_grp.add(sat)
+
+        conn = Line3D(
+            start=np.array([0.0, 0.0, 0.0]),
+            end=pos,
+            thickness=0.028,
+            color=n_col,
+        )
+        connectors_grp.add(conn)
+
+        if node_icons and i < len(node_icons) and node_icons[i]:
+            n_ic = deep_icon(node_icons[i], CREAM, height=node_radius * 1.15)
+            n_ic.move_to(pos + np.array([0.0, 0.0, node_radius + 0.06]))
+            icons_grp.add(n_ic)
+
+        if n_lbl:
+            lbl = big(str(n_lbl), size=safe_pt, color=label_fg)
+            if lbl.width > 2.4 and lbl.width > 0:
+                lbl.scale(2.4 / lbl.width)
+            y_off = (node_radius + 0.34) * (1.0 if y >= 0 else -1.0)
+            lbl.move_to(pos + np.array([0.0, y_off, node_radius + 0.08]))
+            labels_grp.add(lbl)
+
+    network = VGroup(orbit_ring, connectors_grp, hub, nodes_grp, icons_grp, labels_grp)
+    frame_3d_safe(network)
+
+    network.hub = hub
+    network.orbit_ring = orbit_ring
+    network.nodes = nodes_grp
+    network.connectors = connectors_grp
+    network.icons = icons_grp
+    network.labels = labels_grp
+    return network
+
+
+def institutional_plaque_3d(
+    title,
+    subtitle=None,
+    value_text=None,
+    is_percent=False,
+    icon_name=None,
+    width=5.8,
+    height=2.8,
+    depth=0.38,
+    accent=None,
+    body_color=None,
+    title_size=46,
+    subtitle_size=38,
+    value_size=64,
+    tilt_deg=None,
+):
+    """Multi-layered 3D institutional plaque with beveled Prism slab, metallic
+    accent trims, optional bundled duotone icon, KPI readout, and Arabic typography."""
+    trim_color = accent or GOLD
+    slab_color = body_color or C.SURFACE
+
+    back_plinth = Prism(
+        dimensions=[width + 0.16, height + 0.16, depth * 0.45],
+        fill_color=C.BG,
+        fill_opacity=0.92,
+        stroke_width=0,
+    ).move_to([0.0, 0.0, -depth * 0.35])
+
+    main_slab = Prism(
+        dimensions=[width, height, depth],
+        fill_color=slab_color,
+        fill_opacity=0.97,
+        stroke_color=trim_color,
+        stroke_width=1.4,
+    )
+
+    top_trim = Prism(
+        dimensions=[width * 0.96, 0.09, depth * 1.12],
+        fill_color=trim_color,
+        fill_opacity=0.98,
+        stroke_width=0,
+    ).move_to([0.0, height / 2.0 + 0.045, 0.0])
+
+    bot_trim = Prism(
+        dimensions=[width * 0.96, 0.06, depth * 1.08],
+        fill_color=trim_color,
+        fill_opacity=0.82,
+        stroke_width=0,
+    ).move_to([0.0, -height / 2.0 - 0.03, 0.0])
+
+    slab_grp = VGroup(back_plinth, main_slab)
+    trim_grp = VGroup(top_trim, bot_trim)
+
+    content_parts = []
+    max_inner = width - 0.85
+    if icon_name:
+        content_parts.append(deep_icon(icon_name, trim_color, height=0.62))
+
+    if value_text is not None:
+        vs = str(value_text)
+        use_pct = is_percent or ("%" in vs) or ("٪" in vs)
+        v_col = ensure_contrast(trim_color, slab_color, large=True)
+        v_mob = pct_num(vs, size=max(MIN_FONT_SIZE, int(value_size)), color=v_col) if use_pct else bignum(vs, size=max(MIN_FONT_SIZE, int(value_size)), color=v_col)
+        if v_mob.width > max_inner and v_mob.width > 0:
+            v_mob.scale(max_inner / v_mob.width)
+        content_parts.append(v_mob)
+
+    t_fg = ensure_contrast(CREAM, slab_color)
+    t_mob = big(str(title), size=max(MIN_FONT_SIZE, int(title_size)), color=t_fg)
+    if t_mob.width > max_inner and t_mob.width > 0:
+        t_mob.scale(max_inner / t_mob.width)
+    content_parts.append(t_mob)
+
+    if subtitle:
+        s_fg = ensure_contrast(C.TEXT_MUTED, slab_color)
+        s_mob = big(str(subtitle), size=max(MIN_FONT_SIZE, int(subtitle_size)), color=s_fg)
+        if s_mob.width > max_inner and s_mob.width > 0:
+            s_mob.scale(max_inner / s_mob.width)
+        content_parts.append(s_mob)
+
+    content_grp = VGroup(*content_parts).arrange(DOWN, buff=0.18)
+    max_inner_h = height - 0.55
+    if content_grp.height > max_inner_h and content_grp.height > 0:
+        content_grp.scale(max_inner_h / content_grp.height)
+    content_grp.move_to([0.0, 0.0, depth / 2.0 + 0.06])
+
+    plaque = VGroup(slab_grp, trim_grp, content_grp)
+    _apply_tilt(plaque, tilt_deg)
+    frame_3d_safe(plaque)
+
+    plaque.slab = slab_grp
+    plaque.trim = trim_grp
+    plaque.content = content_grp
+    return plaque
+
+
+def building_tower_3d(
+    label=None,
+    floors=5,
+    width=1.75,
+    depth=1.35,
+    floor_height=0.40,
+    accent=None,
+    body_color=None,
+    icon_name=None,
+    label_size=38,
+    tilt_deg=None,
+):
+    """Multi-tiered 3D architectural institutional tower with podium, floor
+    cornice bands, roof crown, optional bundled SVG emblem, and Arabic label."""
+    floors = max(1, int(floors))
+    trim_color = accent or GOLD
+    tower_color = body_color or C.SURFACE
+
+    podium_h = 0.28
+    podium = Prism(
+        dimensions=[width * 1.32, podium_h, depth * 1.28],
+        fill_color=C.INDIGO,
+        fill_opacity=0.96,
+        stroke_color=trim_color,
+        stroke_width=1.2,
+    )
+
+    tiers_grp = VGroup()
+    cur_y = podium_h / 2.0
+    for f in range(floors):
+        taper = 1.0 - 0.04 * f
+        w_f = width * taper
+        d_f = depth * taper
+        block = Prism(
+            dimensions=[w_f, floor_height * 0.84, d_f],
+            fill_color=tower_color,
+            fill_opacity=0.96,
+            stroke_color=C.INDIGO,
+            stroke_width=1.0,
+        )
+        block.move_to([0.0, cur_y + floor_height * 0.42, 0.0])
+
+        band = Prism(
+            dimensions=[w_f * 1.03, floor_height * 0.14, d_f * 1.03],
+            fill_color=trim_color,
+            fill_opacity=0.92,
+            stroke_width=0,
+        )
+        band.move_to([0.0, cur_y + floor_height * 0.91, 0.0])
+
+        tiers_grp.add(VGroup(block, band))
+        cur_y += floor_height
+
+    top_taper = 1.0 - 0.04 * (floors - 1)
+    crown = Prism(
+        dimensions=[width * top_taper * 0.72, 0.22, depth * top_taper * 0.72],
+        fill_color=trim_color,
+        fill_opacity=0.96,
+        stroke_width=0,
+    )
+    crown.move_to([0.0, cur_y + 0.11, 0.0])
+
+    parts = [podium, tiers_grp, crown]
+
+    emblem_mob = None
+    if icon_name:
+        emblem_mob = deep_icon(icon_name, trim_color, height=0.56)
+        emblem_mob.move_to([0.0, cur_y + 0.56, depth * top_taper * 0.38])
+        parts.append(emblem_mob)
+
+    label_mob = None
+    if label:
+        label_mob = big(
+            str(label),
+            size=max(MIN_FONT_SIZE, int(label_size)),
+            color=ensure_contrast(CREAM, C.BG),
+        )
+        label_mob.move_to([0.0, -podium_h / 2.0 - 0.42, depth * 0.68])
+        parts.append(label_mob)
+
+    tower = VGroup(*parts)
+    tower.move_to([0.0, 0.0, 0.0])
+    _apply_tilt(tower, tilt_deg)
+    frame_3d_safe(tower)
+
+    tower.podium = podium
+    tower.tiers = tiers_grp
+    tower.crown = crown
+    tower.emblem = emblem_mob
+    tower.label_mob = label_mob
+    return tower
+
+
+__all__ = [
+    "frame_3d_safe",
+    "bar_chart_3d",
+    "column_chart_3d",
+    "radial_gauge_3d",
+    "arc_gauge_3d",
+    "orbital_network_3d",
+    "institutional_plaque_3d",
+    "building_tower_3d",
+]
