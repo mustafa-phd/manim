@@ -1,372 +1,348 @@
-"""Chapter 6 (S37-S44) — origin timeline, study comparison, two accounts, and CV shots (2D HUD via register_fixed_hud)."""
-from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, Cylinder, Dot,
-                   Group, Line, Rectangle, ThreeDScene, VGroup, VMobject)
+"""Chapter 06 (S37-S44) — origin timeline, study audit, two accounts, and minister CV.
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH05_PLATES,
-                               cine_cued_hud as cine,
-                               framed_portrait_clean,
-                               play_pill_rehook as _play_rehook_beat)
-from pipeline.common import (CORAL, GOLD, TEAL, VIOLET, big, bignum,
-                    building_tower_3d, clamp_safe, deep_icon, fit,
-                    frame_3d_safe, rtl_row)
-from components.tokens import C
+Ground-up studio RTL rebuild using Wave 25B `RTLGrid`, `timeline_nodes_rtl`,
+`glass_card`, `comparison_columns`, `bar_chart_rtl`, `kpi_badge`, and uniform
+bordered portraits (`framed_portrait_clean` / `portrait_pair_uniform`).
+"""
+from __future__ import annotations
 
-CREAM = C.CREAM
+from manim import RIGHT, ThreeDScene
+
+from chapters._helpers import (
+    CH05_PLATES,
+    bar_chart_rtl,
+    cine_cued_hud as cine,
+    comparison_columns,
+    framed_portrait_clean,
+    glass_card,
+    kpi_badge,
+    play_pill_rehook as _play_rehook_beat,
+    portrait_pair_uniform,
+    rtl_grid,
+    rtl_row,
+    rtl_stack,
+    timeline_nodes_rtl,
+)
+from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 
 # ------------------------------------------------------------------ S37
 
 
 class S37Timeline(ThreeDScene):
-    """Balanced staggered 2-above / 2-below RTL origin timeline over Baghdad arcades
-    inside 80% SMPTE safe bounds (-5.69, 5.69, -3.2, 3.2)."""
+    """RTL horizontal 4-milestone origin timeline inside SMPTE & mobile caption bounds."""
+
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "s37_ministry_origin_timeline.jpg", focus=(0.5, 0.45), darken=0.40,
-            tint=0.30, warm=0.04, sat=0.82, blur=2.6,
-            scrims=(("top", 0.88, 0.52), ("bottom", 0.55, 0.34)),
-            glow=(0.5, 0.72, (255, 170, 70), 36),
+            "s37_ministry_origin_timeline.jpg",
+            focus=(0.5, 0.45),
+            darken=0.46,
+            tint=0.30,
+            warm=0.04,
+            sat=0.80,
+            blur=2.8,
+            scrims=(("top", 0.88, 0.50), ("bottom", 0.84, 0.46)),
+            glow=(0.5, 0.72, (255, 170, 70), 30),
+        )
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "مسار تأسيس الوزارة",
+            kicker="التسلسل الزمني المنقول",
+            accent=GOLD,
+            title_size=46,
         )
 
-        rail_y = -0.08
-        rail_right, rail_left = 4.65, -4.65
-        timeline_rail = Arrow(
-            [rail_right, rail_y, 0], [rail_left - 0.34, rail_y, 0],
-            color=GOLD, stroke_width=6, buff=0,
-            max_tip_length_to_length_ratio=0.04,
+        tl = timeline_nodes_rtl(
+            [
+                ("أيار 2025", "نقاش الوزارة (تقديراً)", GOLD),
+                ("أيلول 2025", "نهاية المستشارية", TEAL),
+                ("حزيران 2026", "دراسة الجدوى", SKY),
+                ("تشرين 2026", "تصويت البرلمان", CORAL),
+            ],
+            orientation="horizontal",
+            accent=GOLD,
+            width=10.6,
+            label_size=38,
+            tag_size=38,
         )
-        items = [(timeline_rail, "create", "s37.road")]
+        grid.place_in_body(tl, header_mob=hdr, gap=0.30)
 
-        stations_spec = [
-            (4.10, 3.10, 1.25, True, "أيار 2025", "نقاش الوزارة", "s37.apr", "calendar-event-fill"),
-            (1.35, 2.65, -1.48, False, "أيلول 2025", "نهاية المستشارية", "s37.sep", "clock-history"),
-            (-1.35, -2.65, 1.25, True, "حزيران 2026", "دراسة الجدوى", "s37.jun", "file-earmark-text-fill"),
-            (-4.10, -3.05, -1.48, False, "تشرين الأول 2026", "تصويت البرلمان", "s37.oct", "bank"),
-        ]
-
-        for sx, px, py, is_top, when, what, cue, ic_name in stations_spec:
-            plaque_mob = fit(
-                VGroup(
-                    big(when, size=44, color=GOLD),
-                    big(what, size=42, color=CREAM),
-                ).arrange(DOWN, buff=0.10),
-                4.5,
-            )
-            plaque_mob.move_to(ORIGIN).shift(RIGHT * px + UP * py)
-            clamp_safe(plaque_mob)
-
-            if cue == "s37.oct":
-                milestone_3d = building_tower_3d(
-                    floors=1, width=0.52, depth=0.36, floor_height=0.36,
-                    accent=GOLD, body_color=C.BG, icon_name=ic_name,
-                    tilt_deg=(8, -10),
-                )
-                frame_3d_safe(milestone_3d)
-                milestone_3d.scale_to_fit_height(0.56)
-                station = Group(
-                    CH05_PLATES.glow_mob((240, 180, 41), 1.15, 130),
-                    milestone_3d,
-                )
-            else:
-                milestone_3d = Cylinder(
-                    radius=0.30, height=0.16, direction=[0, 0, 1],
-                    fill_color=C.BG, fill_opacity=0.96,
-                    stroke_color=GOLD, stroke_width=3,
-                )
-                frame_3d_safe(milestone_3d)
-                station_icon = deep_icon(ic_name, GOLD, height=0.30)
-                station = Group(
-                    CH05_PLATES.glow_mob((240, 180, 41), 1.15, 130),
-                    milestone_3d,
-                    station_icon,
-                )
-            station.move_to(ORIGIN).shift(RIGHT * sx + UP * rail_y)
-
-            if is_top:
-                leader = Line(
-                    [sx, plaque_mob.get_bottom()[1] - 0.06, 0],
-                    [sx, rail_y + 0.34, 0],
-                    color=GOLD, stroke_width=4, stroke_opacity=0.82,
-                )
-            else:
-                leader = Line(
-                    [sx, rail_y - 0.34, 0],
-                    [sx, plaque_mob.get_top()[1] + 0.06, 0],
-                    color=GOLD, stroke_width=4, stroke_opacity=0.82,
-                )
-
-            if cue == "s37.apr":
-                attrib_txt = big("تقديراً", size=38, color=C.GOLD_LIGHT)
-                attrib_txt.next_to(plaque_mob, UP, buff=0.14)
-                clamp_safe(attrib_txt)
-                items += [
-                    (leader, "create", cue),
-                    (station, "grow", cue),
-                    (plaque_mob, "up", cue),
-                    (attrib_txt, "up", cue),
-                ]
-            else:
-                items += [
-                    (leader, "create", cue),
-                    (station, "grow", cue),
-                    (plaque_mob, "up", cue),
-                ]
-
-        cine(self, plate_mob, items)
+        cine(
+            self,
+            plate_mob,
+            [
+                (hdr, "right", "s37.road"),
+                (tl.rail, "create", "s37.road"),
+                (tl.nodes[0], "grow", "s37.apr"),
+                (tl.labels[0], "up", "s37.apr"),
+                (tl.nodes[1], "grow", "s37.sep"),
+                (tl.labels[1], "up", "s37.sep"),
+                (tl.nodes[2], "grow", "s37.jun"),
+                (tl.labels[2], "up", "s37.jun"),
+                (tl.nodes[3], "grow", "s37.oct"),
+                (tl.labels[3], "up", "s37.oct"),
+            ],
+        )
 
 
 # ------------------------------------------------------------------ S38
 
 
 class S38Overlap(ThreeDScene):
-    """Single RTL month axis (Apr-Sep 2025) showing 4-5 months overlap between tracks."""
+    """Overlap audit: 4-5 months intersection between adviser term and ministry talks."""
+
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "planning_desk.jpg", focus=(0.5, 0.45), darken=0.34,
-            tint=0.34, sat=0.72, blur=3.2,
-            scrims=(("top", 0.82, 0.46), ("bottom", 0.86, 0.50)),
+            "planning_desk.jpg",
+            focus=(0.5, 0.45),
+            darken=0.46,
+            tint=0.34,
+            sat=0.70,
+            blur=3.4,
+            scrims=(("top", 0.86, 0.48), ("bottom", 0.88, 0.50)),
         )
-        mw, xr, xl = 1.66, 5.0, -5.0
-        may1, mid_may = xr - mw, xr - 1.5 * mw
-        sep_end = xl
-
-        def bar(x_from, x_to, y, color, opacity=0.95):
-            return Rectangle(
-                width=x_from - x_to, height=0.52,
-                fill_color=color, fill_opacity=opacity, stroke_width=0,
-            ).move_to(ORIGIN).shift(RIGHT * ((x_from + x_to) / 2) + UP * y)
-
-        adv_y, dis_y = 1.68, 0.08
-        zone = Rectangle(
-            width=mid_may - sep_end, height=adv_y - dis_y + 0.52,
-            fill_color=GOLD, fill_opacity=0.13,
-            stroke_color=GOLD, stroke_width=2, stroke_opacity=0.45,
-        ).move_to(ORIGIN).shift(RIGHT * ((mid_may + sep_end) / 2) + UP * ((adv_y + dis_y) / 2))
-
-        adv_bar = bar(5.45, sep_end, adv_y, TEAL)
-        adv_lab = fit(big("مستشارية الدراجي", size=48, color=TEAL), 5.8)
-        adv_lab.next_to(adv_bar, UP, buff=0.14).shift(RIGHT * 0.40)
-        clamp_safe(adv_lab)
-        adv_break = VGroup(*[
-            Line([xr + dx - 0.09, adv_y - 0.30, 0],
-                 [xr + dx + 0.09, adv_y + 0.30, 0], color=C.BG, stroke_width=7)
-            for dx in (-0.10, 0.14)
-        ])
-        adv_cut = Line(UP * 0.40, DOWN * 0.40, color=CREAM, stroke_width=8).move_to(adv_bar.get_left())
-
-        dis_uncertain = bar(may1, mid_may, dis_y, GOLD, opacity=0.38)
-        dis_bar = bar(mid_may, -5.45, dis_y, GOLD)
-        dis_lab = fit(big("نقاش الوزارة (تقديراً)", size=48, color=GOLD), 6.2)
-        dis_lab.next_to(dis_bar, UP, buff=0.18)
-        dis_lab.shift(LEFT * (dis_lab.get_right()[0] - mid_may))
-        clamp_safe(dis_lab)
-
-        dis_break = VGroup(*[
-            Line([xl + dx - 0.09, dis_y - 0.30, 0],
-                 [xl + dx + 0.09, dis_y + 0.30, 0], color=C.BG, stroke_width=7)
-            for dx in (-0.14, 0.10)
-        ])
-        dis_start = Dot(ORIGIN, radius=0.11, color=CREAM).shift(RIGHT * mid_may + UP * dis_y)
-
-        bracket = VGroup(
-            Line([mid_may, -0.52, 0], [sep_end, -0.52, 0], color=CREAM, stroke_width=7),
-            Line([mid_may, -0.36, 0], [mid_may, -0.68, 0], color=CREAM, stroke_width=6),
-            Line([sep_end, -0.36, 0], [sep_end, -0.68, 0], color=CREAM, stroke_width=6),
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "تداخل المستشارية مع النقاش",
+            kicker="تقاطع المدد الزمنية",
+            accent=GOLD,
+            title_size=46,
         )
-        badge = fit(
-            rtl_row(bignum("5–4", size=56, color=GOLD),
-                    big("أشهر تداخل", size=44, color=CREAM), buff=0.20),
-            5.6,
-        ).next_to(bracket, DOWN, buff=0.12)
 
-        axis = Arrow(
-            [xr, -1.72, 0], [xl - 0.28, -1.72, 0],
-            color=GOLD, stroke_width=5, buff=0,
-            max_tip_length_to_length_ratio=0.03,
+        tracks = bar_chart_rtl(
+            [
+                ("مستشارية الدراجي", 100, "9/2025", TEAL),
+                ("نقاش الوزارة (تقديراً)", 75, "5/2025", GOLD),
+            ],
+            max_value=100.0,
+            width=10.4,
+            bar_height=0.26,
+            row_buff=0.18,
+            label_size=38,
         )
-        ticks = Group()
-        for i in range(7):
-            bx = xr - mw * i
-            ticks.add(Line([bx, -1.58, 0], [bx, -1.86, 0],
-                           color=CREAM, stroke_width=4, stroke_opacity=0.85))
-        for i, name in enumerate(["نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول"]):
-            cx = xr - mw * (i + 0.5)
-            dot = Dot(ORIGIN, radius=0.08, color=GOLD).shift(RIGHT * cx + DOWN * 1.72)
-            ring = Circle(radius=0.15, stroke_color=CREAM, stroke_width=4).move_to(dot.get_center())
-            lab = fit(big(name, size=40, color=CREAM), 1.38)
-            lab.next_to(ring, DOWN, buff=0.14)
-            ticks.add(Group(dot, ring), lab)
+        overlap_kpi = kpi_badge(
+            "4–5",
+            "أشهر تداخل زمني",
+            accent=GOLD,
+            icon_name="clock-history",
+            value_size=60,
+            label_size=38,
+            width=10.4,
+            opacity=0.80,
+        )
+        body = rtl_stack(tracks, overlap_kpi, buff=0.22, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
-        year = bignum("2025", size=40, color=GOLD)
-        year.next_to(axis, UP, buff=0.18).align_to(axis, RIGHT).shift(LEFT * 0.25)
-
-        cine(self, plate_mob,
-             [(adv_bar, "bar", "s38.adviser"),
-              (adv_break, "fade", "s38.adviser"),
-              (adv_cut, "create", "s38.adviser"),
-              (adv_lab, "up", "s38.adviser"),
-              (dis_uncertain, "fade", "s38.idea"),
-              (dis_bar, "bar", "s38.idea"),
-              (dis_break, "fade", "s38.idea"),
-              (dis_start, "grow", "s38.idea"),
-              (dis_lab, "up", "s38.idea"),
-              (zone, "fade", "s38.overlap"),
-              (bracket, "create", "s38.overlap"),
-              (Group(axis, ticks, year), "create", "s38.overlap"),
-              (badge, "zoom", "s38.badge")])
+        cine(
+            self,
+            plate_mob,
+            [
+                (hdr, "right", "s38.adviser"),
+                (tracks.rows[0], "right", "s38.adviser"),
+                (tracks.rows[1], "right", "s38.idea"),
+                (overlap_kpi, "zoom", "s38.badge"),
+            ],
+        )
 
 
 # ------------------------------------------------------------------ S39
 
 
 class S39Study133(ThreeDScene):
-    """Two separate documents: June 2026 feasibility study vs reported 133-page study."""
+    """Two reported documents: June 2026 feasibility study vs 133-page study (unpublished)."""
+
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch08_10/paper_stack.jpg", focus=(0.42, 0.5),
-            darken=0.30, tint=0.24, flip=True, sat=0.92, blur=2.2,
-            scrims=(("left", 0.90, 0.60), ("right", 0.86, 0.56),
-                    ("top", 0.86, 0.46), ("bottom", 0.90, 0.50)),
-            glow=(0.72, 0.45, (255, 190, 90), 28),
+            "ch08_10/paper_stack.jpg",
+            focus=(0.42, 0.5),
+            darken=0.44,
+            tint=0.28,
+            flip=True,
+            sat=0.86,
+            blur=2.6,
+            scrims=(
+                ("left", 0.90, 0.58),
+                ("right", 0.86, 0.56),
+                ("top", 0.86, 0.46),
+                ("bottom", 0.90, 0.50),
+            ),
+            glow=(0.72, 0.45, (255, 190, 90), 26),
         )
-        divider = Line(UP * 2.4, DOWN * 1.25, color=GOLD, stroke_width=4, stroke_opacity=0.70)
-        divider.shift(RIGHT * 0.2)
-
-        feas = fit(
-            VGroup(
-                big("دراسة الجدوى", size=72, color=TEAL),
-                big("حزيران 2026", size=54, color=CREAM),
-            ).arrange(DOWN, buff=0.24),
-            5.0,
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "وثيقتان بلا نص منشور",
+            kicker="ملف الدراسة والجدوى",
+            accent=GOLD,
+            title_size=46,
         )
-        feas.next_to(divider, RIGHT, buff=0.60).shift(UP * 0.24)
-        clamp_safe(feas)
 
-        hero = fit(
-            rtl_row(bignum("133", size=162, color=GOLD),
-                    big("صفحة", size=60, color=CREAM), buff=0.28),
-            5.0,
+        cols = comparison_columns(
+            "دراسة الجدوى · 2026",
+            "دراسة 133 صفحة",
+            right_items=[
+                "جاءت بحزيران بحكومة الزيدي",
+                "أوصت بجهة متخصصة",
+            ],
+            left_items=[
+                "بلا وثيقة منشورة تثبتها",
+                "النشر هو طريق التحقق",
+            ],
+            right_accent=TEAL,
+            left_accent=GOLD,
+            right_icon="file-earmark-text-fill",
+            left_icon="journal-text",
+            col_width=5.2,
+            min_height=2.5,
+            buff=0.48,
+            opacity=0.80,
         )
-        reported = fit(big("بلا وثيقة منشورة", size=50, color=CORAL), 5.0)
-        left_col = Group(hero, reported).arrange(DOWN, buff=0.36)
-        left_col.next_to(divider, LEFT, buff=0.60).shift(UP * 0.24)
-        clamp_safe(left_col)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.30)
 
-        question = fit(big("وثيقتين لو وحدة؟", size=64, color=GOLD), 7.4)
-        question.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22).shift(RIGHT * 0.2)
-        clamp_safe(question)
-
-        backdrop = CH05_PLATES.glow_ellipse(12.2, 5.8, (12, 2, 34), 210).move_to(ORIGIN)
-
-        cine(self, plate_mob,
-             [(backdrop, "fade", "s39.feasibility"),
-              (divider, "create", "s39.feasibility"),
-              (feas, "up", "s39.feasibility"),
-              (hero, "zoom", "s39.hero"),
-              (reported, "up", "s39.reported"),
-              (question, "zoom", "s39.two")])
+        cine(
+            self,
+            plate_mob,
+            [
+                (hdr, "right", "s39.feasibility"),
+                (cols.right_col, "right", "s39.feasibility"),
+                (cols.left_col, "zoom", "s39.hero"),
+            ],
+        )
 
 
 # ------------------------------------------------------------------ S40
 
 
 class S40TwoStories(ThreeDScene):
-    """Visual parity: two identical twin cards with uniform framed portraits for al-Darraji vs INA/al-Tamimi accounts."""
+    """Visual parity: uniform-dimension portraits + twin translucent account cards."""
+
     def construct(self):
-        from components.realmedia import framed_portrait_pair
-
         plate_mob = CH05_PLATES.plate2(
-            "greenzone.jpg", focus=(0.5, 0.5), darken=0.45, tint=0.30, sat=1.05,
-            scrims=(("bottom", 0.86, 0.50), ("top", 0.72, 0.40)),
+            "greenzone.jpg",
+            focus=(0.5, 0.5),
+            darken=0.48,
+            tint=0.30,
+            sat=0.95,
+            scrims=(("bottom", 0.88, 0.50), ("top", 0.84, 0.46)),
+        )
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "روايتان لولادة الوزارة",
+            kicker="التصريحات المتقابلة",
+            accent=GOLD,
+            title_size=46,
         )
 
-        darraji_p, tamimi_p = framed_portrait_pair(
+        darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=2.05,
-            height=2.25,
-            borders=[TEAL, VIOLET],
+            width=2.0,
+            height=2.5,
+            border=GOLD,
             border_width=10,
-            focus=(0.5, 0.24),
         )
+        right_card = glass_card(
+            "محمد الدراجي",
+            body="قرار اقتصادي بدأ قبل سنة ونصف.",
+            accent=TEAL,
+            width=3.2,
+            min_height=2.5,
+            title_size=38,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="right",
+        )
+        left_card = glass_card(
+            "رياض التميمي",
+            body="الحقيبة راحت لكتلة خدمات (واع).",
+            accent=VIOLET,
+            width=3.2,
+            min_height=2.5,
+            title_size=38,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="right",
+        )
+        right_pair = rtl_row(darraji_p, right_card, buff=0.20)
+        left_pair = rtl_row(tamimi_p, left_card, buff=0.20)
+        grid.columns(right_pair, left_pair, buff=0.42, header_mob=hdr, gap=0.34)
 
-        def story_col(color, portrait_mob, name_line):
-            name_mob = fit(big(name_line, size=44, color=color), 4.4)
-            return Group(portrait_mob, name_mob).arrange(DOWN, buff=0.18)
-
-        right_card = story_col(TEAL, darraji_p, "محمد الدراجي")
-        left_card = story_col(VIOLET, tamimi_p, "رياض التميمي")
-        cards = Group(left_card, right_card).arrange(RIGHT, buff=2.10)
-
-        right_words = fit(big("قرار اقتصادي", size=48, color=CREAM), 4.4)
-        right_words.next_to(right_card, DOWN, buff=0.18)
-        left_words = fit(big("حصة كتلة خدمات", size=48, color=CREAM), 4.4)
-        left_words.next_to(left_card, DOWN, buff=0.18)
-
-        vs = big("روايتان", size=52, color=GOLD)
-        vs.to_edge(UP, buff=0.82)
-        clamp_safe(vs)
-
-        body_group = Group(cards, right_words, left_words)
-        body_group.next_to(vs, DOWN, buff=0.26)
-        body_group.set_x(0)
-        clamp_safe(body_group)
-
-        cine(self, plate_mob,
-             [(right_card, "right", "s40.darraji"),
-              (right_words, "up", "s40.right_words"),
-              (left_card, "grow", "s40.left_words"),
-              (left_words, "up", "s40.left_words"),
-              (vs, "grow", "s40.vs")])
+        cine(
+            self,
+            plate_mob,
+            [
+                (hdr, "right", "s40.vs"),
+                (darraji_p, "right", "s40.darraji"),
+                (right_card, "up", "s40.right_words"),
+                (tamimi_p, "grow", "s40.left_words"),
+                (left_card, "up", "s40.left_words"),
+            ],
+        )
 
 
 # ------------------------------------------------------------------ S41
 
 
 class S41BothExplain(ThreeDScene):
-    """Boardroom plate with two converging threads leaving the quota question open."""
+    """Both accounts can coexist: preparation + political allocation leave question open."""
+
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch02_04/boardroom.jpg", crop=(0.18, 0.26, 0.82, 0.96), focus=(0.5, 0.62),
-            darken=0.40, tint=0.28, sat=0.62,
-            scrims=(("top", 0.78, 0.44), ("bottom", 0.64, 0.38),
-                    ("left", 0.60, 0.44), ("right", 0.60, 0.44)),
-            glow=(0.5, 0.58, (255, 190, 90), 44),
+            "ch02_04/boardroom.jpg",
+            crop=(0.18, 0.26, 0.82, 0.96),
+            focus=(0.5, 0.62),
+            darken=0.46,
+            tint=0.30,
+            sat=0.60,
+            scrims=(
+                ("top", 0.84, 0.46),
+                ("bottom", 0.86, 0.48),
+                ("left", 0.64, 0.46),
+                ("right", 0.64, 0.46),
+            ),
+            glow=(0.5, 0.58, (255, 190, 90), 36),
+        )
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "الروايتان يمكن أن تجتمعا",
+            kicker="سؤال التخصيص يبقى مفتوحاً",
+            accent=GOLD,
+            title_size=46,
         )
 
-        def trail(x_from, color):
-            path = VMobject(color=color, stroke_width=4.5, stroke_opacity=0.88)
-            end_x = 0.42 if x_from > 0 else -0.42
-            path.set_points_smoothly([
-                [x_from, 0.48, 0], [x_from * 0.72, 0.18, 0],
-                [x_from * 0.34, -0.05, 0], [end_x, 0.12, 0],
-            ])
-            dot = Group(CH05_PLATES.glow_mob((240, 180, 41), 0.8, 110),
-                        Dot(radius=0.09, color=color))
-            dot.move_to(ORIGIN).shift(RIGHT * end_x + UP * 0.12)
-            return Group(path, dot)
-
-        trails = Group(
-            CH05_PLATES.glow_ellipse(9.5, 5.2, (240, 180, 41), 34).move_to(ORIGIN).shift(UP * 0.75),
-            trail(3.35, TEAL),
-            trail(-3.35, GOLD),
+        cols = comparison_columns(
+            "التحضير المسبق",
+            "التخصيص السياسي",
+            right_items=[
+                "دراسة بدأت قبل الحكومة",
+                "تفرض نشر الوثيقة",
+            ],
+            left_items=[
+                "قيادي بتحالف خدمات",
+                "سؤال التخصيص مفتوح",
+            ],
+            right_accent=TEAL,
+            left_accent=GOLD,
+            right_icon="file-earmark-check-fill",
+            left_icon="people-fill",
+            col_width=5.2,
+            min_height=2.3,
+            buff=0.48,
+            opacity=0.80,
         )
+        grid.place_in_body(cols, header_mob=hdr, gap=0.26)
 
-        line1 = fit(big("قيادي بكتلة خدمات", size=54, color=TEAL), 4.8)
-        line2 = fit(big("حصة سياسية", size=54, color=GOLD), 4.4)
-        pair = Group(line2, line1).arrange(RIGHT, buff=1.15)
-        pair.move_to(ORIGIN).shift(UP * 1.15)
-        clamp_safe(pair)
-
-        verdict = fit(big("السؤال يبقى مفتوحاً", size=70, color=CREAM), 7.0)
-        verdict.to_edge(UP, buff=0.84)
-        clamp_safe(verdict)
-
-        cine(self, plate_mob,
-             [(trails, "fade", "s41.thread_r"),
-              (line1, "up", "s41.right"), (line2, "up", "s41.left"),
-              (verdict, "zoom", "s41.verdict")])
+        cine(
+            self,
+            plate_mob,
+            [
+                (hdr, "right", "s41.verdict"),
+                (cols.right_col, "right", "s41.right"),
+                (cols.left_col, "up", "s41.left"),
+            ],
+        )
         _play_rehook_beat(
-            self, "rehook.ch06_budget_stakes", "بس قبل لا نحكم على ولادة الوزارة",
+            self,
+            "rehook.ch06_budget_stakes",
+            "بس قبل لا نحكم على ولادة الوزارة",
             word_timestamps=None,
         )
 
@@ -375,135 +351,199 @@ class S41BothExplain(ThreeDScene):
 
 
 class S42VoteFirstMinister(ThreeDScene):
-    """Parliament vote naming Mohammed al-Darraji as first minister."""
+    """Parliament vote on 15 Oct 2026 naming Mohammed al-Darraji as first minister."""
+
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "seats.jpg", focus=(0.5, 0.38), darken=0.40, tint=0.34, sat=0.48,
-            scrims=(("top", 0.78, 0.46), ("bottom", 0.80, 0.48)),
-            glow=(0.5, 0.45, (240, 180, 41), 44),
+            "seats.jpg",
+            focus=(0.5, 0.38),
+            darken=0.46,
+            tint=0.34,
+            sat=0.48,
+            scrims=(("top", 0.84, 0.48), ("bottom", 0.86, 0.48)),
+            glow=(0.5, 0.45, (240, 180, 41), 36),
         )
-        vote = fit(
-            VGroup(big("تصويت البرلمان", size=52, color=CREAM),
-                   big("15 تشرين الأول 2026", size=44, color=GOLD)).arrange(DOWN, buff=0.12),
-            5.2,
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "محمد الدراجي أول وزير",
+            kicker="تصويت البرلمان العراقي",
+            accent=GOLD,
+            title_size=48,
         )
-        vote.to_edge(UP, buff=0.82).to_edge(RIGHT, buff=1.42)
-        clamp_safe(vote)
 
-        minister = fit(big("محمد الدراجي", size=158, color=GOLD), 9.3)
-        minister.move_to(ORIGIN).shift(UP * 0.45 + RIGHT * 0.45)
-        first = big("أول وزير", size=68, color=CREAM).next_to(minister, DOWN, buff=0.45)
-        glow = CH05_PLATES.glow_ellipse(10.5, 4.6, (240, 180, 41), 58).move_to(minister.get_center())
+        portrait = framed_portrait_clean(
+            "darraji",
+            width=2.6,
+            height=3.2,
+            border=GOLD,
+            border_width=10,
+            focus=(0.5, 0.24),
+        )
+        card = glass_card(
+            "جلسة 15 تشرين الأول 2026",
+            bullets=[
+                "نال الثقة لقيادة الوزارة الجديدة",
+                "وزير الاقتصاد الرقمي والحوكمة",
+            ],
+            accent=GOLD,
+            icon_name="bank",
+            width=7.4,
+            min_height=2.8,
+            title_size=40,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="right",
+        )
+        grid.split(portrait, card, buff=0.55, header_mob=hdr, gap=0.32)
 
-        cine(self, plate_mob,
-             [(glow, "fade", "s42.box"),
-              (vote, "right", "s42.vote"),
-              (minister, "zoom", "s42.minister"),
-              (first, "up", "s42.minister")])
+        cine(
+            self,
+            plate_mob,
+            [
+                (hdr, "right", "s42.vote"),
+                (portrait, "right", "s42.minister"),
+                (card, "up", "s42.box"),
+            ],
+        )
 
 
 # ------------------------------------------------------------------ S43
 
 
 class S43CvMinistries(ThreeDScene):
-    """Minister portrait paired with vertical three-station CV timeline."""
+    """Minister portrait paired with vertical three-station RTL CV timeline."""
+
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "baghdad_medical.jpg", focus=(0.5, 0.45), darken=0.46,
-            tint=0.36, sat=0.85, blur=2,
-            scrims=(("left", 0.80, 0.56), ("bottom", 0.62, 0.38),
-                    ("top", 0.55, 0.34)),
-            glow=(0.78, 0.42, (240, 180, 41), 40),
+            "baghdad_medical.jpg",
+            focus=(0.5, 0.45),
+            darken=0.48,
+            tint=0.36,
+            sat=0.80,
+            blur=2.4,
+            scrims=(
+                ("left", 0.84, 0.56),
+                ("bottom", 0.84, 0.46),
+                ("top", 0.82, 0.44),
+            ),
+            glow=(0.78, 0.42, (240, 180, 41), 34),
         )
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "سيرة محمد الدراجي",
+            kicker="الخلفية الأكاديمية والوزارية",
+            accent=GOLD,
+            title_size=46,
+        )
+
         portrait = framed_portrait_clean(
-            "darraji", 2.85, 3.60, border=GOLD, border_width=10, focus=(0.5, 0.25),
+            "darraji",
+            width=2.55,
+            height=3.15,
+            border=GOLD,
+            border_width=10,
+            focus=(0.5, 0.24),
         )
-        portrait.to_edge(RIGHT, buff=1.42).shift(DOWN * 0.15)
-        clamp_safe(portrait)
+        cv_tl = timeline_nodes_rtl(
+            [
+                ("2001", "ماجستير تقنية المعلومات · لندن", TEAL),
+                ("2010–2014", "وزير الإعمار والإسكان", GOLD),
+                ("2015–2016", "وزير الصناعة (استقال)", CORAL),
+            ],
+            orientation="vertical",
+            accent=GOLD,
+            max_item_width=7.4,
+            label_size=38,
+            tag_size=38,
+            buff=0.22,
+        )
+        grid.split(portrait, cv_tl, buff=0.55, header_mob=hdr, gap=0.28)
 
-        rail = Line(UP * 1.55, DOWN * 1.55, color=GOLD, stroke_width=5, stroke_opacity=0.8)
-        rail.next_to(portrait, LEFT, buff=0.40)
-        rail_x = rail.get_center()[0]
-
-        name = fit(big("سيرة محمد الدراجي", size=52, color=GOLD), 5.2)
-        name.to_edge(UP, buff=0.82).shift(LEFT * 1.35)
-        clamp_safe(name)
-
-        stations = [
-            ("ماجستير إدارة مشاريع هندسية", "2001", TEAL, 0.08, "s43.masters"),
-            ("وزير الإعمار", "2010–2014", GOLD, 0.50, "s43.reconstruction"),
-            ("وزير الصناعة", "2015–2016", CORAL, 0.92, "s43.industry"),
-        ]
-        items = [(portrait, "slide_l", "s43.masters"),
-                 (rail, "create", "s43.masters")]
-        for what, when, color, prop, cue in stations:
-            pt = rail.point_from_proportion(prop)
-            dot = Group(CH05_PLATES.glow_mob((240, 180, 41), 0.95, 120),
-                        Dot(radius=0.12, color=color)).move_to(pt)
-            if cue == "s43.masters":
-                row = VGroup(
-                    big("ماجستير تقنية المعلومات", size=44, color=CREAM),
-                    bignum(when, size=44, color=color),
-                ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
-            else:
-                row = VGroup(
-                    big(what, size=46, color=CREAM),
-                    bignum(when, size=44, color=color),
-                ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
-            fit(row, 5.8)
-            row.next_to(dot, LEFT, buff=0.30)
-            row.shift(RIGHT * (rail_x - 0.36 - row.get_right()[0]))
-            clamp_safe(row)
-            items += [(dot, "grow", cue), (row, "right", cue)]
-        items.append((name, "up", "s43.name"))
-        cine(self, plate_mob, items)
+        cine(
+            self,
+            plate_mob,
+            [
+                (hdr, "right", "s43.name"),
+                (portrait, "right", "s43.masters"),
+                (cv_tl.rail, "create", "s43.masters"),
+                (cv_tl.rows[0], "right", "s43.masters"),
+                (cv_tl.rows[1], "right", "s43.reconstruction"),
+                (cv_tl.rows[2], "right", "s43.industry"),
+            ],
+        )
 
 
 # ------------------------------------------------------------------ S44
 
 
 class S44CvVerdict(ThreeDScene):
-    """Two institutional post cards over steel-works plate with open leadership question."""
+    """Later institutional posts (Military Industrialization & Adviser) + open question."""
+
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "steel.jpg", focus=(0.5, 0.42), darken=0.46, tint=0.30, sat=0.70, blur=1.6,
-            scrims=(("left", 0.62, 0.48), ("right", 0.62, 0.48),
-                    ("bottom", 0.70, 0.42), ("top", 0.80, 0.46)),
+            "steel.jpg",
+            focus=(0.5, 0.42),
+            darken=0.48,
+            tint=0.32,
+            sat=0.68,
+            blur=2.0,
+            scrims=(
+                ("left", 0.68, 0.48),
+                ("right", 0.68, 0.48),
+                ("bottom", 0.86, 0.48),
+                ("top", 0.84, 0.46),
+            ),
             glow=(0.5, 0.30, (240, 180, 41), 26),
         )
-
-        post1 = fit(
-            VGroup(
-                rtl_row(big("التصنيع الحربي", size=60, color=CORAL),
-                        deep_icon("gear-fill", CORAL, height=0.78), buff=0.28),
-                bignum("2021–2022", size=58, color=CREAM),
-                big("أُلغي بطعن", size=46, color=CORAL),
-            ).arrange(DOWN, buff=0.18),
-            5.0,
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "تكفي السيرة لقيادة التحول؟",
+            kicker="المناصب اللاحقة والفريق الفني",
+            accent=GOLD,
+            title_size=46,
         )
-        sudani_portrait = framed_portrait_clean(
-            "محمد شياع السوداني.png", 1.95, 2.40, border=TEAL, border_width=10, focus=(0.5, 0.22),
-        )
-        sudani_body = fit(
-            VGroup(
-                big("مستشار السوداني", size=48, color=TEAL),
-                bignum("2022–2025", size=52, color=CREAM),
-            ).arrange(DOWN, buff=0.16, aligned_edge=RIGHT),
-            3.6,
-        )
-        post2 = Group(sudani_body, sudani_portrait).arrange(RIGHT, buff=0.30)
-        posts = Group(post2, post1).arrange(RIGHT, buff=1.15)
-        posts.scale_to_fit_width(min(posts.width, 10.6))
-        posts.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
-        clamp_safe(posts)
 
-        label = fit(big("تكفي لقيادة التحول؟", size=68, color=GOLD), 9.0)
-        label.to_edge(UP, buff=0.84)
-        clamp_safe(label)
+        mil_card = glass_card(
+            "التصنيع الحربي",
+            body="ألغت المحكمة تعيينه بطعن.",
+            accent=CORAL,
+            icon_name="gear-fill",
+            width=4.4,
+            min_height=2.4,
+            title_size=38,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="right",
+        )
+        sudani_p = framed_portrait_clean(
+            "محمد شياع السوداني.png",
+            width=1.85,
+            height=2.4,
+            border=TEAL,
+            border_width=10,
+            focus=(0.5, 0.22),
+        )
+        adv_card = glass_card(
+            "مستشار السوداني",
+            body="مستشار فني حتى أيلول.",
+            accent=TEAL,
+            width=3.8,
+            min_height=2.4,
+            title_size=38,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="right",
+        )
+        adv_pair = rtl_row(sudani_p, adv_card, buff=0.18)
+        top_row = rtl_row(mil_card, adv_pair, buff=0.35)
+        grid.place_in_body(top_row, header_mob=hdr, gap=0.32)
 
-        label_pool = CH05_PLATES.glow_ellipse(11.4, 3.8, (18, 0, 43), 235).move_to(label.get_center())
-        cine(self, plate_mob,
-             [(post1, "up", "s44.military"),
-              (post2, "up", "s44.adviser"),
-              (label_pool, "fade", "s44.digital"),
-              (label, "zoom", "s44.digital")])
+        cine(
+            self,
+            plate_mob,
+            [
+                (hdr, "right", "s44.digital"),
+                (mil_card, "right", "s44.military"),
+                (adv_pair, "up", "s44.adviser"),
+            ],
+        )
