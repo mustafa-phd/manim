@@ -38,15 +38,13 @@ def test_episode_directory_layout_and_clean_root():
         "People portraits must live in root assets/people/, not videos/iraq-digital-govt/images/people/"
     )
 
-    # Zero stray portrait PNGs or SVGs at repo root (preserve owner-uploaded non-portrait assets like modeg-bg.png)
-    stray_portraits = [
-        p
-        for p in list(REPO_ROOT.glob("*.png")) + list(REPO_ROOT.glob("*.svg"))
-        if any(stem in p.stem for stem in ("علي الزيدي", "محمد صاحب الدراجي", "خلفية فيديو يوتيوب"))
-    ]
-    root_svgs = list(REPO_ROOT.glob("*.svg"))
-    assert stray_portraits == [], f"Stray portrait/legacy files at repo root: {stray_portraits}"
-    assert root_svgs == [], f"Stray SVG files at repo root: {root_svgs}"
+    # Zero stray image/SVG files at repo root (portraits live in assets/people/, emblems/MODEG assets in assets/emblems/)
+    root_images = sorted(
+        p.name
+        for ext in ("*.png", "*.jpg", "*.jpeg", "*.svg")
+        for p in REPO_ROOT.glob(ext)
+    )
+    assert root_images == [], f"Stray image/SVG files at repo root: {root_images}"
 
     # Zero IMAGE-SOURCES.md anywhere
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists()
@@ -156,6 +154,14 @@ def test_official_ministry_emblem_and_cover_thumbnail():
     assert EMBLEM_SVG.is_file(), "Official ministry emblem SVG missing"
     svg_text = EMBLEM_SVG.read_text(encoding="utf-8", errors="ignore")
     assert "<svg" in svg_text.lower()
+
+    # Official Ministry of Digital Economy & Governance (MODEG) assets preserved in assets/emblems/
+    emblems_dir = REPO_ROOT / "assets" / "emblems"
+    for modeg_asset in ("modeg-bg.png", "modeg-icon.jpg"):
+        asset_path = emblems_dir / modeg_asset
+        assert asset_path.is_file(), f"Missing preserved MODEG asset: {asset_path}"
+        with Image.open(asset_path) as im:
+            assert im.width > 0 and im.height > 0, f"Invalid MODEG image dimensions: {asset_path}"
 
     assert thumbnail_gen.OFFICIAL_MINISTRY_EMBLEM_SVG == EMBLEM_SVG
 
