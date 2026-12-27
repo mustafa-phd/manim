@@ -9,7 +9,7 @@ Tested: Manim CE 0.22.1 (venv `<venv>`, installed as `pip install "manim[typst]"
 
 ## Start here
 
-`python <skill_dir>/scripts/new_project.py <project_dir>` copies `assets/project-template/` (brand tokens, components, sample scenes, `references/`) and the scripts into a self-contained project. `make help` lists the targets; `make demo` (needs espeak-ng) proves the toolchain in about two minutes and ends with a QC report.
+`python template/scripts/new_project.py <project_dir> --title "..."` scaffolds a self-contained episode workspace (brand tokens, 2D/3D components, sample scenes, `references/`, and `scripts/`). `make preflight` verifies your environment (Python, packages, `ffmpeg`/`ffprobe`, `Noto Kufi Arabic` Bold, WCAG palette); `make help` lists the targets; `make demo` (needs espeak-ng) proves the toolchain in about two minutes and ends with a QC report.
 
 | `scripts/` | Job |
 |---|---|
@@ -19,9 +19,10 @@ Tested: Manim CE 0.22.1 (venv `<venv>`, installed as `pip install "manim[typst]"
 | `align_sentences.py` | script + word timestamps → timing ledger |
 | `captions.py` | Arabic SRT/WebVTT (Netflix Arabic editorial/timing rules, exported as SRT/WebVTT, not TTML1) |
 | `finalize.py` | mix, loudness, colour, encode (H.264 MP4 or ProRes master), verify |
-| `qc.py` | automated QC, 1 frame/s extraction |
+| `qc.py` | automated QC (including streaming RGB general + saturated-red flash screening), 1 frame/s extraction |
 | `package_delivery.py` | checksums + manifest |
-| `make_placeholder_voice.py` · `new_project.py` | test voice with exact ledger · scaffold |
+| `preflight.py` | one-command environment & font/palette preflight check (`--json` supported) |
+| `make_placeholder_voice.py` · `new_project.py` | test voice with exact ledger · one-command episode scaffolder |
 
 References, read when the task needs them: `references/motion.md` (updaters, transforms, easing, camera, 3D) · `references/code-typing.md` · `references/math.md` (formulas without TeX, LaTeX install) · `references/vertical.md` · `references/standards.md` (the published standards behind every number) · `references/alignment.md` · `references/sources.txt`. Inside a scaffolded project these live at `<project>/references/`; inside this skill they live at `<skill_dir>/references/`.
 

@@ -18,13 +18,21 @@ except ImportError:  # pragma: no cover - allows pure-Python tests without Manim
 
 
 # ---------- colour + WCAG contrast ----------------------------------------------------------
+WCAG_AA_NORMAL = 4.5
+WCAG_AA_LARGE = 3.0
+
+
 def _lin(c):
-    c = c / 255
-    return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    c = c / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
 def luminance(hex_color):
-    h = hex_color.lstrip("#")
+    h = str(hex_color).strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(ch * 2 for ch in h)
+    if len(h) != 6:
+        raise ValueError(f"Invalid hex colour: {hex_color!r}")
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
     return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
 
@@ -35,8 +43,8 @@ def contrast_ratio(fg, bg):
 
 
 def wcag_ok(fg, bg, large=False):
-    """WCAG 2.2 AA: 4.5:1 for text, 3:1 for large text (>= 24 px, or >= 18.66 px bold)."""
-    return contrast_ratio(fg, bg) >= (3.0 if large else 4.5)
+    """WCAG 2.2 AA: 4.5:1 for normal text (SC 1.4.3), 3.0:1 for large text / UI graphics (SC 1.4.11)."""
+    return contrast_ratio(fg, bg) >= (WCAG_AA_LARGE if large else WCAG_AA_NORMAL)
 
 
 def best_text_color(bg_hex, candidates=("#FFFFFF", "#0B0120")):
@@ -45,7 +53,7 @@ def best_text_color(bg_hex, candidates=("#FFFFFF", "#0B0120")):
 
 
 def ensure_contrast(fg_hex, bg_hex, large=False, fallbacks=("#FFFFFF", "#FFF7E6", "#0B0120")):
-    """Return fg_hex if it satisfies WCAG 2.2 AA on bg_hex (4.5:1 normal, 3.0:1 large),
+    """Return fg_hex if it satisfies WCAG 2.2 AA on bg_hex (4.5:1 normal, 3.0:1 large/UI),
     otherwise return the highest-contrast fallback colour."""
     if wcag_ok(fg_hex, bg_hex, large=large):
         return fg_hex
@@ -60,17 +68,19 @@ C = SimpleNamespace(
     BG=DARK_INDIGO,        # dark indigo: the video background
     INDIGO=INDIGO,         # primary brand indigo
     SURFACE="#241047",     # raised panels, cards, caption boxes
+    TRACK="#8B7AA8",       # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
+    BORDER="#9E8CC0",      # card/badge/panel borders & dividers (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
     TEXT="#FFFFFF",
     TEXT_MUTED="#CFC6E6",
     ACCENT="#56B4E9",      # Okabe-Ito sky blue
     WARN="#E69F00",        # Okabe-Ito orange
-    GOOD="#009E73",        # Okabe-Ito bluish green
-    BAD="#E66B14",         # Okabe-Ito vermillion (tuned for >= 4.5:1 WCAG AA on BG & SURFACE)
-    # Okabe-Ito: distinguishable under the common colour-vision deficiencies. Use for charts/series.
-    DATA=["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#E66B14", "#CC79A7"],
+    GOOD="#00B383",        # Okabe-Ito bluish green (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
+    BAD="#F27B29",         # Okabe-Ito vermillion (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
+    # Okabe-Ito colour-blind-safe series (every series passes >= 4.5:1 on BG, SURFACE & INDIGO)
+    DATA=["#E69F00", "#56B4E9", "#00B383", "#F0E442", "#4AA3FF", "#F27B29", "#DB89B8"],
 )
 
-# All 12 foreground x background palette pairs (6 foregrounds x 2 backgrounds)
+# Core 12 foreground x background palette pairs (6 foregrounds x 2 primary surfaces: BG, SURFACE)
 PALETTE_PAIRS = (
     ("TEXT", "BG", False),
     ("TEXT_MUTED", "BG", False),
@@ -86,15 +96,53 @@ PALETTE_PAIRS = (
     ("BAD", "SURFACE", False),
 )
 
+# All 6 semantic foregrounds on brand INDIGO (SC 1.4.3 normal text >= 4.5:1)
+INDIGO_PAIRS = (
+    ("TEXT", "INDIGO", False),
+    ("TEXT_MUTED", "INDIGO", False),
+    ("ACCENT", "INDIGO", False),
+    ("WARN", "INDIGO", False),
+    ("GOOD", "INDIGO", False),
+    ("BAD", "INDIGO", False),
+)
+
+# Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (SC 1.4.11 >= 3.0:1)
+UI_PAIRS = (
+    ("TRACK", "BG", True),
+    ("TRACK", "SURFACE", True),
+    ("TRACK", "INDIGO", True),
+    ("BORDER", "BG", True),
+    ("BORDER", "SURFACE", True),
+    ("BORDER", "INDIGO", True),
+)
+
+DATA_BACKGROUNDS = ("BG", "SURFACE", "INDIGO")
+ALL_WCAG_PAIRS = PALETTE_PAIRS + INDIGO_PAIRS + UI_PAIRS
+
 
 def validate_palette(palette=None):
-    """Raise if any of the 12 foreground/background palette pairs fails WCAG 2.2 AA."""
+    """Exhaustively validate all semantic, indigo, chart track/border, and data-series WCAG 2.2 AA pairs.
+
+    Raises ValueError listing every failing pair if any check falls below WCAG 2.2 AA
+    (4.5:1 for normal text & data labels, 3.0:1 for non-text UI graphics).
+    """
     pal = C if palette is None else palette
-    bad = [
-        f"{f} on {b}: {contrast_ratio(getattr(pal, f), getattr(pal, b)):.2f}:1"
-        for f, b, large in PALETTE_PAIRS
-        if not wcag_ok(getattr(pal, f), getattr(pal, b), large)
-    ]
+    bad = []
+    for f, b, large in ALL_WCAG_PAIRS:
+        if not (hasattr(pal, f) and hasattr(pal, b)):
+            continue
+        ratio = contrast_ratio(getattr(pal, f), getattr(pal, b))
+        if not wcag_ok(getattr(pal, f), getattr(pal, b), large):
+            thresh = WCAG_AA_LARGE if large else WCAG_AA_NORMAL
+            bad.append(f"{f} on {b}: {ratio:.2f}:1 (< {thresh:.1f}:1)")
+    for b in DATA_BACKGROUNDS:
+        if not hasattr(pal, b):
+            continue
+        bg_hex = getattr(pal, b)
+        for idx, col in enumerate(getattr(pal, "DATA", ())):
+            ratio = contrast_ratio(col, bg_hex)
+            if not wcag_ok(col, bg_hex, large=False):
+                bad.append(f"DATA[{idx}] ({col}) on {b}: {ratio:.2f}:1 (< {WCAG_AA_NORMAL:.1f}:1)")
     if bad:
         raise ValueError("WCAG contrast failures: " + "; ".join(bad))
 
@@ -183,5 +231,9 @@ def safe_bounds(kind="title"):
 
 if __name__ == "__main__":
     validate_palette()
-    for f, b, _ in PALETTE_PAIRS:
-        print(f"{f:10s} on {b:8s} {contrast_ratio(getattr(C, f), getattr(C, b)):5.2f}:1")
+    for f, b, large in ALL_WCAG_PAIRS:
+        tag = "AA-UI" if large else "AA-text"
+        print(f"{f:10s} on {b:8s} {contrast_ratio(getattr(C, f), getattr(C, b)):5.2f}:1  [{tag}]")
+    for b in DATA_BACKGROUNDS:
+        for idx, col in enumerate(C.DATA):
+            print(f"DATA[{idx}]   on {b:8s} {contrast_ratio(col, getattr(C, b)):5.2f}:1  [AA-text]")

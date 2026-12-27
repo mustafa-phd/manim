@@ -5,11 +5,11 @@
                          [--frames frames/] [--json qc.json] [--report QC_REPORT.md]
 
 Checks: stream facts and colour tags, MP4 edit list / fast start, A/V length, loudness + true peak
-(EBU R 128 / ATSC A/85 / web presets), black frames, long freezes, long silences, flash screening
-(WCAG 2.2 SC 2.3.1 heuristic), plus the layout-lint issues and late cues recorded by SyncedScene.
+(EBU R 128 / ATSC A/85 / web presets), black frames, long freezes, long silences, streaming RGB
+flash screening (WCAG 2.2 SC 2.3.1 general luminance + saturated red flashes), plus the layout-lint
+issues and late cues recorded by SyncedScene.
 Optionally extracts 1 frame per second at full resolution for the visual audit.
-Exit code 1 when any FAIL is found. WARN items need a human decision. The flash check is a screening
-tool, not a certification (it samples at 12 fps and ignores red flashes).
+Exit code 1 when any FAIL is found. WARN items need a human decision.
 """
 import argparse
 import json
@@ -71,41 +71,243 @@ def detectors(path, black_d, freeze_d, silence_d, total):
     return black, freeze, silence
 
 
-def flash_screen(path, sample_fps=12, max_transitions_per_s=6):
-    """Heuristic of WCAG 2.2 SC 2.3.1 general flash: opposing relative-luminance changes >= 0.10 (darker
-    state < 0.80) over >= 2.8 % of the picture (25 % of a 10-degree field, about 1/9 of the screen)."""
-    import numpy as np
+_SRGB_LIN_LUT = tuple(
+    (c / 255.0) / 12.92 if (c / 255.0) <= 0.04045 else (((c / 255.0) + 0.055) / 1.055) ** 2.4
+    for c in range(256)
+)
 
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"fps={sample_fps},scale=160:90,format=gray",
-                          "-f", "rawvideo", "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE)
-    size, prev, signs = 160 * 90, None, []
-    while True:
-        buf = p.stdout.read(size)
-        if len(buf) < size:
-            break
-        v = np.frombuffer(buf, np.uint8).astype(np.float64) / 255
-        lin = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
-        if prev is not None:
-            d = lin - prev
-            darker = np.minimum(lin, prev)
-            hit = (np.abs(d) >= 0.10) & (darker < 0.80)
-            if hit.mean() >= 0.028:
-                signs.append(1 if d[hit].mean() > 0 else -1)
-            else:
-                signs.append(0)
-        else:
-            signs.append(0)
-        prev = lin
-    p.wait()
+
+def _worst_1s_alternations(signs, sample_fps):
+    """Find the peak count of opposing transitions within any 1-second rolling window."""
     worst, worst_t = 0, 0.0
+    if not signs:
+        return worst, worst_t
+    win_len = max(1, int(sample_fps))
     for i in range(len(signs)):
-        win = signs[i:i + sample_fps]            # one second of samples
+        win = signs[i:i + win_len]
         seq = [s for s in win if s]
         alternations = sum(1 for a, b in zip(seq, seq[1:]) if a != b) + (1 if seq else 0)
         if alternations > worst:
-            worst, worst_t = alternations, i / sample_fps
-    return {"max_transitions_in_1s": worst, "at": round(worst_t, 2), "limit": max_transitions_per_s,
-            "pass": worst <= max_transitions_per_s}
+            worst, worst_t = alternations, i / float(win_len)
+    return worst, worst_t
+
+
+def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold):
+    """Streaming vectorized RGB24 frame analyzer (O(1) RAM: keeps only current + previous frame)."""
+    lut = np_mod.array(_SRGB_LIN_LUT, dtype=np_mod.float64)
+    prev_lum = None
+    prev_red_val = None
+    prev_sat_red = None
+    gen_signs = []
+    red_signs = []
+    frame_count = 0
+
+    for raw in frames:
+        arr = np_mod.frombuffer(raw, dtype=np_mod.uint8)
+        if arr.size == 0 or arr.size % 3 != 0:
+            continue
+        rgb = lut[arr.reshape(-1, 3)]
+        r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
+        lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        rgb_sum = r + g + b
+        sat_red = np_mod.zeros(r.shape, dtype=bool)
+        nonzero = rgb_sum > 0.0
+        sat_red[nonzero] = (r[nonzero] / rgb_sum[nonzero]) >= 0.8
+        red_val = np_mod.maximum(0.0, r - g - b) * 320.0
+
+        if prev_lum is not None:
+            d_lum = lum - prev_lum
+            darker = np_mod.minimum(lum, prev_lum)
+            hit_gen = (np_mod.abs(d_lum) >= 0.10) & (darker < 0.80)
+            if float(hit_gen.mean()) >= area_threshold:
+                gen_signs.append(1 if float(d_lum[hit_gen].mean()) > 0.0 else -1)
+            else:
+                gen_signs.append(0)
+
+            d_red = red_val - prev_red_val
+            hit_red = (np_mod.abs(d_red) >= 20.0) & (sat_red | prev_sat_red)
+            if float(hit_red.mean()) >= area_threshold:
+                red_signs.append(1 if float(d_red[hit_red].mean()) > 0.0 else -1)
+            else:
+                red_signs.append(0)
+        else:
+            gen_signs.append(0)
+            red_signs.append(0)
+
+        prev_lum = lum
+        prev_red_val = red_val
+        prev_sat_red = sat_red
+        frame_count += 1
+
+    return gen_signs, red_signs, frame_count
+
+
+def _analyze_rgb_frames_pure(frames, area_threshold):
+    """Streaming pure-Python RGB24 frame analyzer (O(1) RAM fallback when numpy is unavailable)."""
+    lut = _SRGB_LIN_LUT
+    prev_lum = None
+    prev_red_val = None
+    prev_sat_red = None
+    gen_signs = []
+    red_signs = []
+    frame_count = 0
+
+    for raw in frames:
+        n_bytes = len(raw)
+        if n_bytes == 0 or n_bytes % 3 != 0:
+            continue
+        n_pix = n_bytes // 3
+        lum = [0.0] * n_pix
+        red_val = [0.0] * n_pix
+        sat_red = [False] * n_pix
+        mv = memoryview(raw)
+        for p in range(n_pix):
+            off = p * 3
+            r = lut[mv[off]]
+            g = lut[mv[off + 1]]
+            b = lut[mv[off + 2]]
+            lum[p] = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            s = r + g + b
+            if s > 0.0 and (r / s) >= 0.8:
+                sat_red[p] = True
+            diff = r - g - b
+            red_val[p] = diff * 320.0 if diff > 0.0 else 0.0
+
+        if prev_lum is not None:
+            gen_hits = 0
+            gen_sum = 0.0
+            red_hits = 0
+            red_sum = 0.0
+            for p in range(n_pix):
+                dl = lum[p] - prev_lum[p]
+                darker = lum[p] if lum[p] < prev_lum[p] else prev_lum[p]
+                if (dl >= 0.10 or dl <= -0.10) and darker < 0.80:
+                    gen_hits += 1
+                    gen_sum += dl
+                if sat_red[p] or prev_sat_red[p]:
+                    dr = red_val[p] - prev_red_val[p]
+                    if dr >= 20.0 or dr <= -20.0:
+                        red_hits += 1
+                        red_sum += dr
+            if (gen_hits / n_pix) >= area_threshold:
+                gen_signs.append(1 if gen_sum > 0.0 else -1)
+            else:
+                gen_signs.append(0)
+            if (red_hits / n_pix) >= area_threshold:
+                red_signs.append(1 if red_sum > 0.0 else -1)
+            else:
+                red_signs.append(0)
+        else:
+            gen_signs.append(0)
+            red_signs.append(0)
+
+        prev_lum = lum
+        prev_red_val = red_val
+        prev_sat_red = sat_red
+        frame_count += 1
+
+    return gen_signs, red_signs, frame_count
+
+
+def analyze_rgb_frames(
+    frames,
+    sample_fps=12,
+    max_transitions_per_s=6,
+    area_threshold=0.028,
+):
+    """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash analysis on RGB24 frames.
+
+    - General flash: opposing relative-luminance transitions >= 0.10 with darker state < 0.80
+      over >= 2.8% of the picture (25% of a 10-degree field).
+    - Saturated red flash: R / (R + G + B) >= 0.80 (linearized sRGB) in either frame with
+      red transition |(R - G - B) * 320| delta >= 20.0 over >= 2.8% of the picture.
+    - Threshold: > 3 flashes (> 6 opposing transitions) in any 1-second rolling window fails.
+    """
+    try:
+        import numpy as np_mod
+    except ImportError:
+        np_mod = None
+
+    if np_mod is not None:
+        gen_signs, red_signs, frame_count = _analyze_rgb_frames_numpy(frames, np_mod, area_threshold)
+    else:
+        gen_signs, red_signs, frame_count = _analyze_rgb_frames_pure(frames, area_threshold)
+
+    worst_gen, worst_gen_t = _worst_1s_alternations(gen_signs, sample_fps)
+    worst_red, worst_red_t = _worst_1s_alternations(red_signs, sample_fps)
+    limit_flashes = max_transitions_per_s / 2.0
+    gen_pass = worst_gen <= max_transitions_per_s
+    red_pass = worst_red <= max_transitions_per_s
+    overall_pass = gen_pass and red_pass
+    worst = max(worst_gen, worst_red)
+    worst_t = worst_red_t if worst_red > worst_gen else worst_gen_t
+
+    return {
+        "max_transitions_in_1s": worst,
+        "at": round(worst_t, 2),
+        "limit": max_transitions_per_s,
+        "pass": overall_pass,
+        "frames_analyzed": frame_count,
+        "sample_fps": sample_fps,
+        "general_flash": {
+            "max_transitions_in_1s": worst_gen,
+            "max_flashes_in_1s": round(worst_gen / 2.0, 2),
+            "at": round(worst_gen_t, 2),
+            "limit_transitions": max_transitions_per_s,
+            "limit_flashes": limit_flashes,
+            "pass": gen_pass,
+        },
+        "red_flash": {
+            "max_transitions_in_1s": worst_red,
+            "max_flashes_in_1s": round(worst_red / 2.0, 2),
+            "at": round(worst_red_t, 2),
+            "limit_transitions": max_transitions_per_s,
+            "limit_flashes": limit_flashes,
+            "pass": red_pass,
+        },
+    }
+
+
+def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90):
+    """Yield raw RGB24 frames from ffmpeg in O(1) memory (never loads full video into RAM)."""
+    frame_bytes = width * height * 3
+    p = subprocess.Popen(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(path),
+            "-vf",
+            f"fps={sample_fps},scale={width}:{height},format=rgb24",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-",
+        ],
+        stdout=subprocess.PIPE,
+    )
+    try:
+        assert p.stdout is not None
+        while True:
+            buf = p.stdout.read(frame_bytes)
+            if len(buf) < frame_bytes:
+                break
+            yield buf
+    finally:
+        if p.stdout is not None:
+            p.stdout.close()
+        p.wait()
+
+
+def flash_screen(path, sample_fps=12, max_transitions_per_s=6, width=160, height=90):
+    """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash screener."""
+    return analyze_rgb_frames(
+        _stream_rgb24_frames(path, sample_fps=sample_fps, width=width, height=height),
+        sample_fps=sample_fps,
+        max_transitions_per_s=max_transitions_per_s,
+    )
 
 
 def opening_frame_uniform(path):
@@ -216,7 +418,24 @@ def main():
     fl = flash_screen(a.file)
     facts["flash_screen"] = fl
     if not fl["pass"]:
-        add("FAIL", f"flash screening: {fl['max_transitions_in_1s']} luminance reversals within 1 s near {fl['at']}s (limit {fl['limit']}; WCAG 2.3.1)")
+        gen = fl.get("general_flash")
+        red = fl.get("red_flash")
+        if gen and not gen["pass"]:
+            add(
+                "FAIL",
+                f"general flash screening: {gen['max_transitions_in_1s']} luminance reversals "
+                f"({gen['max_flashes_in_1s']} flashes) within 1 s near {gen['at']}s "
+                f"(limit {gen['limit_transitions']} transitions / {gen['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
+            )
+        if red and not red["pass"]:
+            add(
+                "FAIL",
+                f"saturated red flash screening: {red['max_transitions_in_1s']} red transitions "
+                f"({red['max_flashes_in_1s']} flashes) within 1 s near {red['at']}s "
+                f"(limit {red['limit_transitions']} transitions / {red['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
+            )
+        if not gen and not red:
+            add("FAIL", f"flash screening: {fl['max_transitions_in_1s']} reversals within 1 s near {fl['at']}s (limit {fl['limit']}; WCAG 2.2 SC 2.3.1)")
 
     if a.timeline and Path(a.timeline).exists():
         tl = json.loads(Path(a.timeline).read_text(encoding="utf-8"))

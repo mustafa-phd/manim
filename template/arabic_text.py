@@ -57,7 +57,7 @@ _HAMZA_GAP_EM, _DOT_GAP_EM, _DOT_ANOMALY_EM = 0.025, 0.045, 0.09
 # ---------- WCAG 2.2 AA contrast helpers ----------------------------------------------------
 def _lin(c: int) -> float:
     v = c / 255.0
-    return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
 
 
 def luminance(hex_color: str) -> float:

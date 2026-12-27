@@ -10,6 +10,7 @@ SILENT   ?= $(firstword $(wildcard media/videos/video/2160p$(FPS)/$(SCENE).mp4))
 OUT      = deliver/$(NAME)_$(VER)
 
 help:
+	@echo "preflight  verify Python, packages, ffmpeg/ffprobe, Noto Kufi Arabic Bold & WCAG palette"
 	@echo "new-voice  placeholder narration + ledger from data/script_ar.txt (needs espeak-ng)"
 	@echo "align      ledger from real word timestamps: data/words.json + data/script_ar.txt (AUDIO=seconds)"
 	@echo "smoke      fast 480p30 preview            stills  1280x720 stills of the last frame"
@@ -20,6 +21,9 @@ help:
 	@echo "short      sample vertical 9:16 Short (1080x1920 @ 30fps) + finalize + strict qc"
 	@echo "short-final  vertical 9:16 4K60 Short (2160x3840 @ 60fps) + audio master + strict qc"
 	@echo "demo       new-voice + 1080p30 render + finalize + strict qc (proves the template end to end)"
+
+preflight:
+	$(PY) scripts/preflight.py
 
 new-voice:
 	$(PY) scripts/make_placeholder_voice.py data/script_ar.txt audio/narration.wav data/ledger.json
@@ -76,4 +80,4 @@ demo: new-voice
 	    --timeline $(SCENE).timeline.json --out $(OUT).mp4 --preset veryfast --standard $(STANDARD)
 	$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
 
-.PHONY: short short-final short-captions help new-voice align smoke stills final finalize master captions qc package demo
+.PHONY: preflight short short-final short-captions help new-voice align smoke stills final finalize master captions qc package demo

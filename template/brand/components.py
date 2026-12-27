@@ -24,7 +24,7 @@ from manim import (
 )
 
 from arabic_text import ar
-from theme import AR_FONT, C, SP, require_canonical_font, safe_bounds, size
+from theme import AR_FONT, C, SP, ensure_contrast, require_canonical_font, safe_bounds, size
 
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
 _PERCENT_SUFFIXES = frozenset({"%", "٪"})
@@ -81,14 +81,15 @@ def wrap_balanced(text):
 
 
 def callout(text, color=None, width=None):
-    """Rounded panel with a coloured border around one short Arabic phrase (wraps to two lines if wider than `width`)."""
-    color = color or C.ACCENT
-    t = ar(text, size().body)
+    """Rounded panel with a WCAG-checked coloured border around one short Arabic phrase (wraps to two lines if wider than `width`)."""
+    stroke = ensure_contrast(color or C.ACCENT, C.BG, large=True, fallbacks=(C.ACCENT, C.BORDER, C.TEXT))
+    fg = ensure_contrast(C.TEXT, C.SURFACE, large=False)
+    t = ar(text, size().body, color=fg)
     if width and t.width > width - SP.lg:
-        t = ar(wrap_balanced(text), size().body)
+        t = ar(wrap_balanced(text), size().body, color=fg)
         _fit(t, width - SP.lg)
     box = RoundedRectangle(corner_radius=0.2, width=t.width + SP.lg, height=t.height + SP.md,
-                           stroke_color=color, stroke_width=3, fill_color=C.SURFACE, fill_opacity=0.95)
+                           stroke_color=stroke, stroke_width=3, fill_color=C.SURFACE, fill_opacity=0.95)
     return VGroup(box, t.move_to(box))
 
 
@@ -143,12 +144,14 @@ def big_number(value, label, decimals=0, suffix=""):
     return VGroup(row, lab).arrange(DOWN, buff=SP.md), counter
 
 
-def chip(text):
+def chip(text, color=None):
     """Small pill label (section name) anchored top-right inside the title-safe area."""
     _, x1, _, y1 = safe_bounds()
-    t = ar(text, size().caption)
+    stroke = ensure_contrast(color or C.ACCENT, C.BG, large=True, fallbacks=(C.ACCENT, C.BORDER, C.TEXT))
+    fg = ensure_contrast(C.TEXT, C.SURFACE, large=False)
+    t = ar(text, size().caption, color=fg)
     pill = RoundedRectangle(corner_radius=0.18, width=t.width + SP.md, height=t.height + SP.sm,
-                            stroke_color=C.ACCENT, stroke_width=2, fill_color=C.SURFACE, fill_opacity=0.9)
+                            stroke_color=stroke, stroke_width=2, fill_color=C.SURFACE, fill_opacity=0.9)
     g = VGroup(pill, t.move_to(pill))
     return g.move_to([0, 0, 0]).align_to([x1 - SP.sm, 0, 0], RIGHT).align_to([0, y1 - SP.sm, 0], UP)
 

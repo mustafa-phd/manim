@@ -45,19 +45,21 @@ C_VERTICAL = SimpleNamespace(
     BG="#12002B",
     INDIGO="#4B0082",
     SURFACE="#241047",
+    TRACK="#8B7AA8",
+    BORDER="#9E8CC0",
     TEXT="#FFFFFF",
     TEXT_MUTED="#CFC6E6",
     ACCENT="#56B4E9",
     WARN="#E69F00",
-    GOOD="#009E73",
-    BAD="#E66B14",
-    DATA=["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#E66B14", "#CC79A7"],
+    GOOD="#00B383",
+    BAD="#F27B29",
+    DATA=["#E69F00", "#56B4E9", "#00B383", "#F0E442", "#4AA3FF", "#F27B29", "#DB89B8"],
 )
 
 
 def _lin(c: int) -> float:
     v = c / 255.0
-    return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
 
 
 def luminance(hex_color: str) -> float:
@@ -128,7 +130,7 @@ def configure_vertical_scene(cfg=None, master_4k: bool = False) -> None:
 
 
 def validate_vertical_theme() -> None:
-    """Validate all 12 WCAG 2.2 AA palette pairs and the >= 42 pt vertical Shorts type scale."""
+    """Exhaustively validate all WCAG 2.2 AA palette pairs (BG, SURFACE, INDIGO, UI tracks/borders, DATA) and >= 42 pt vertical Shorts type scale."""
     pairs = [
         ("TEXT", "BG", False),
         ("TEXT_MUTED", "BG", False),
@@ -142,12 +144,29 @@ def validate_vertical_theme() -> None:
         ("WARN", "SURFACE", False),
         ("GOOD", "SURFACE", False),
         ("BAD", "SURFACE", False),
+        ("TEXT", "INDIGO", False),
+        ("TEXT_MUTED", "INDIGO", False),
+        ("ACCENT", "INDIGO", False),
+        ("WARN", "INDIGO", False),
+        ("GOOD", "INDIGO", False),
+        ("BAD", "INDIGO", False),
+        ("TRACK", "BG", True),
+        ("TRACK", "SURFACE", True),
+        ("TRACK", "INDIGO", True),
+        ("BORDER", "BG", True),
+        ("BORDER", "SURFACE", True),
+        ("BORDER", "INDIGO", True),
     ]
     bad = [
         f"{f} on {b}: {contrast_ratio(getattr(C_VERTICAL, f), getattr(C_VERTICAL, b)):.2f}:1"
         for f, b, large in pairs
         if not wcag_ok(getattr(C_VERTICAL, f), getattr(C_VERTICAL, b), large)
     ]
+    for b in ("BG", "SURFACE", "INDIGO"):
+        bg_hex = getattr(C_VERTICAL, b)
+        for idx, col in enumerate(C_VERTICAL.DATA):
+            if not wcag_ok(col, bg_hex, large=False):
+                bad.append(f"DATA[{idx}] ({col}) on {b}: {contrast_ratio(col, bg_hex):.2f}:1")
     if bad:
         raise ValueError("Vertical theme WCAG contrast failures: " + "; ".join(bad))
     for name, val in vars(SIZE_VERTICAL).items():
