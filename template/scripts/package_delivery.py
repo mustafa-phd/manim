@@ -23,6 +23,28 @@ from pathlib import Path
 RESERVED_NAMES = frozenset({"checksums.sha256", "manifest.json"})
 CHAPTERS_FILENAME = "chapters.txt"
 DEFAULT_FFPROBE_TIMEOUT = 30.0
+MEDIA_EXTENSIONS = frozenset({
+    ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v",
+    ".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus",
+})
+SHORT_DELIVERABLE_RE = re.compile(r"(?:^|[_\-/])short(?:s)?(?:[_\-.]|$)", re.IGNORECASE)
+
+
+def is_media_file(path: str | Path) -> bool:
+    """Return True if path has an audio or video media container extension."""
+    return Path(path).suffix.lower() in MEDIA_EXTENSIONS
+
+
+def is_short_deliverable(path: str | Path) -> bool:
+    """Return True if path belongs to a vertical Short deliverable (captions or video).
+
+    Short deliverables have 30-60s durations and must not be checked against
+    long-form episode chapter timestamps.
+    """
+    p = Path(path)
+    if SHORT_DELIVERABLE_RE.search(p.name):
+        return True
+    return any(part.lower() == "shorts" for part in p.parts[:-1])
 
 _MD_CHAPTER_RE = re.compile(r"-\s+`(\d{2}:\d{2}(?::\d{2})?)`\s+(.+)")
 _TXT_CHAPTER_RE = re.compile(r"^(\d{2}:\d{2}(?::\d{2})?)\s+(.+)$")
@@ -208,6 +230,13 @@ def parse_subtitle_end_seconds(path: Path) -> float | None:
     return eh * 3600 + em * 60 + es + ems / 1000.0
 
 
+def _target_package_name(src: Path) -> str:
+    """Return destination filename inside the release package, disambiguating thumbnails/manifest.json."""
+    if src.name == "manifest.json" and src.parent.name == "thumbnails":
+        return "thumbnails_manifest.json"
+    return src.name
+
+
 def validate_package_files(files, extra_reserved=()):
     """Validate deliverable inputs for existence, reserved-name conflicts, and basename collisions."""
     reserved = RESERVED_NAMES | frozenset(extra_reserved)
@@ -219,7 +248,7 @@ def validate_package_files(files, extra_reserved=()):
             raise FileNotFoundError(f"Deliverable file not found: {src}")
         if not src.is_file():
             raise ValueError(f"Deliverable path is not a regular file: {src}")
-        name = src.name
+        name = _target_package_name(src)
         if name in reserved:
             raise ValueError(f"Filename collision with reserved package metadata file: {name!r}")
         if name in seen_names:
@@ -279,15 +308,19 @@ def main(argv=None):
     try:
         validated_all = validate_package_files(all_inputs, extra_reserved=extra_reserved)
         chapters = parse_chapters_file(a.chapters) if a.chapters else []
-        ensure_ffprobe()
+        n_primary = len(a.files)
+        primary_sources = validated_all[:n_primary]
+        has_media_inputs = any(is_media_file(src) for src in primary_sources)
+        if has_media_inputs:
+            ensure_ffprobe()
     except (ValueError, FileNotFoundError, RuntimeError, json.JSONDecodeError) as exc:
         raise SystemExit(str(exc)) from exc
 
-    # Validate chapters against any bundled SRT/VTT caption end time before creating output directory
+    # Validate long-form chapters against bundled long-form SRT/VTT captions (excluding Short captions)
     if chapters:
         last_ch_sec = int(chapters[-1]["start_seconds"])
         for src in validated_all:
-            if src.suffix.lower() in {".srt", ".vtt"}:
+            if src.suffix.lower() in {".srt", ".vtt"} and not is_short_deliverable(src):
                 sub_end = parse_subtitle_end_seconds(src)
                 if sub_end is not None and last_ch_sec >= sub_end:
                     raise SystemExit(
@@ -295,8 +328,6 @@ def main(argv=None):
                         f">= bundled caption end ({sub_end:.3f}s) in {src.name}"
                     )
 
-    n_primary = len(a.files)
-    primary_sources = validated_all[:n_primary]
     cursor = n_primary
     metadata_src = validated_all[cursor] if a.metadata else None
     if a.metadata:
@@ -307,12 +338,13 @@ def main(argv=None):
     entries = []
     try:
         for src in primary_sources:
-            dst = out / src.name
+            target_name = _target_package_name(src)
+            dst = out / target_name
             if dst.exists():
                 raise SystemExit(f"Output collision: {dst} already exists")
             shutil.copy2(src, dst)
-            facts = media_facts(dst, timeout=a.timeout)
-            if chapters and facts and facts.get("duration") is not None:
+            facts = media_facts(dst, timeout=a.timeout) if is_media_file(dst) else None
+            if chapters and facts and facts.get("duration") is not None and not is_short_deliverable(src):
                 try:
                     media_dur = float(facts["duration"])
                 except (TypeError, ValueError):
@@ -320,9 +352,9 @@ def main(argv=None):
                 if media_dur is not None and int(chapters[-1]["start_seconds"]) >= media_dur:
                     raise ValueError(
                         f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = "
-                        f"{chapters[-1]['start_seconds']}s) >= media duration ({media_dur:.3f}s) in {src.name}"
+                        f"{chapters[-1]['start_seconds']}s) >= media duration ({media_dur:.3f}s) in {target_name}"
                     )
-            entries.append({"name": src.name, "role": "deliverable", "bytes": dst.stat().st_size, "sha256": sha256(dst), "media": facts})
+            entries.append({"name": target_name, "role": "deliverable", "bytes": dst.stat().st_size, "sha256": sha256(dst), "media": facts})
 
         metadata_entry = None
         if metadata_src is not None:

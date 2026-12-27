@@ -55,7 +55,12 @@ DUBBING_STEM_FILENAMES = {
     "dialogue_ar_iq": "dialogue_ar_iq.wav",
     "sfx_bus_48khz": "sfx_bus_48khz.wav",
     "me_stem_48khz": "me_stem_48khz.wav",
+    "dub_en_guide": "dub_en_guide_48khz.wav",
 }
+DEFAULT_DUBBING_STEMS_DIR = REPO_ROOT / "deliver" / "dubbing_stems"
+LEGACY_DUBBING_STEMS_DIR = REPO_ROOT / "deliver" / "stems"
+SHORT_CAPTION_FONT_SIZE_1080 = 44
+SHORT_CAPTION_FONT_SIZE_4K = 88
 
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -1344,6 +1349,8 @@ def export_dubbing_stems(
     base_dir: str | Path | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    dub_voice_path: str | Path | None = None,
+    include_dub_guide: bool = False,
 ) -> dict[str, object]:
     """Export 48 kHz 24-bit stereo WAV dubbing stems matching `deliver/localization_manifest.json`:
 
@@ -1440,6 +1447,7 @@ def export_dubbing_stems(
     dialogue_wav = dest_dir / DUBBING_STEM_FILENAMES["dialogue_ar_iq"]
     sfx_wav = dest_dir / DUBBING_STEM_FILENAMES["sfx_bus_48khz"]
     me_wav = dest_dir / DUBBING_STEM_FILENAMES["me_stem_48khz"]
+    dub_en_wav = dest_dir / DUBBING_STEM_FILENAMES["dub_en_guide"]
 
     target_spec = LOUDNESS_TARGETS[standard]
     _render_dialogue_stem(
@@ -1466,13 +1474,37 @@ def export_dubbing_stems(
         tension_events=validated_cues if m_path is not None else None,
     )
 
-    # Verify every exported stem via ffprobe and compute SHA-256 checksums
-    stem_records: dict[str, dict[str, object]] = {}
-    for stem_id, wav_path in (
+    exported_pairs: list[tuple[str, Path]] = [
         ("dialogue_ar_iq", dialogue_wav),
         ("sfx_bus_48khz", sfx_wav),
         ("me_stem_48khz", me_wav),
-    ):
+    ]
+    if dub_voice_path is not None:
+        dub_v_path = _validate_input_path(dub_voice_path, label="dub_voice_path")
+        _render_dialogue_stem(
+            dub_v_path,
+            dub_en_wav,
+            duration=target_dur,
+            lufs=target_spec["lufs"],
+            tp=target_spec["tp"],
+            timeout=timeout,
+        )
+        exported_pairs.append(("dub_en_guide", dub_en_wav))
+    elif include_dub_guide:
+        # Render a 48 kHz 24-bit stereo silent guide track timed to target_dur for MLA EN voice actors
+        cmd_guide = [
+            "ffmpeg", "-y",
+            "-f", "lavfi", "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
+            "-t", f"{target_dur:.4f}",
+            "-c:a", DUBBING_STEM_CODEC, "-ar", str(DUBBING_STEM_SAMPLE_RATE), "-ac", str(DUBBING_STEM_CHANNELS),
+            str(dub_en_wav),
+        ]
+        subprocess.run(cmd_guide, capture_output=True, text=True, check=True, timeout=timeout)
+        exported_pairs.append(("dub_en_guide", dub_en_wav))
+
+    # Verify every exported stem via ffprobe and compute SHA-256 checksums
+    stem_records: dict[str, dict[str, object]] = {}
+    for stem_id, wav_path in exported_pairs:
         info = probe_audio_stream(wav_path, timeout=probe_timeout)
         errors: list[str] = []
         if info["codec_name"] != DUBBING_STEM_CODEC:
@@ -1526,12 +1558,99 @@ def export_dubbing_stems(
         "out_dir": dest_dir,
         "manifest_path": manifest_path,
         "manifest": manifest,
-        "stems": {
-            "dialogue_ar_iq": dialogue_wav,
-            "sfx_bus_48khz": sfx_wav,
-            "me_stem_48khz": me_wav,
-        },
+        "stems": {stem_id: wav_p for stem_id, wav_p in exported_pairs},
     }
+
+
+def build_mla_dubbing_mix_cmd(
+    dub_voice_path: str | Path,
+    me_stem_path: str | Path,
+    out_wav: str | Path,
+    *,
+    standard: str = "youtube",
+    me_gain_db: float = 0.0,
+) -> list[str]:
+    """Build an FFmpeg command to mix an alternate-language dubbing voiceover (4th stem)
+    over the clean 48 kHz M&E stem (`me_stem_48khz.wav`) and loudness-normalize to target LUFS."""
+    if standard not in LOUDNESS_TARGETS:
+        raise ValueError(f"Unsupported loudness standard {standard!r}")
+    target = LOUDNESS_TARGETS[standard]
+    gain = float(me_gain_db)
+    if gain < MIN_GAIN_DB or gain > MAX_GAIN_DB:
+        raise ValueError(f"me_gain_db={gain} outside [{MIN_GAIN_DB}, {MAX_GAIN_DB}]")
+    filt = (
+        f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo[dub];"
+        f"[1:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+        f"volume={gain:.2f}dB[me];"
+        f"[dub][me]amix=inputs=2:duration=longest:normalize=0,"
+        f"loudnorm=I={target['lufs']:.1f}:TP={target['tp']:.1f}:LRA=11[outa]"
+    )
+    return [
+        "ffmpeg", "-y",
+        "-i", str(dub_voice_path),
+        "-i", str(me_stem_path),
+        "-filter_complex", filt,
+        "-map", "[outa]",
+        "-c:a", DUBBING_STEM_CODEC,
+        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+        "-ac", str(DUBBING_STEM_CHANNELS),
+        str(out_wav),
+    ]
+
+
+def build_mla_mux_cmd(
+    video_path: str | Path,
+    audio_tracks: Sequence[dict[str, str | Path]],
+    out_video: str | Path,
+    *,
+    audio_bitrate: str = "256k",
+) -> list[str]:
+    """Build an FFmpeg command to mux Multi-Language Audio (MLA) tracks into one MP4 container.
+
+    Each entry in `audio_tracks` is a dict with:
+      - `path`: path to audio track (WAV/AAC/M4A)
+      - `lang`: ISO-639-2 language code (e.g. `'ara'`, `'eng'`)
+      - `title`: human-readable track label (e.g. `'Arabic (Iraq)'`, `'English Dub'`)
+      - `default` (optional bool): marks track disposition as default
+    """
+    if not audio_tracks:
+        raise ValueError("audio_tracks must contain at least one language audio track")
+    cmd: list[str] = ["ffmpeg", "-y", "-i", str(video_path)]
+    for track in audio_tracks:
+        cmd.extend(["-i", str(track["path"])])
+    cmd.extend(["-map", "0:v:0"])
+    for idx in range(len(audio_tracks)):
+        cmd.extend(["-map", f"{idx + 1}:a:0"])
+    cmd.extend(["-c:v", "copy", "-c:a", "aac", "-b:a", str(audio_bitrate), "-ar", str(DUBBING_STEM_SAMPLE_RATE)])
+    for idx, track in enumerate(audio_tracks):
+        lang = str(track.get("lang") or "und")
+        title = str(track.get("title") or lang)
+        cmd.extend([
+            f"-metadata:s:a:{idx}", f"language={lang}",
+            f"-metadata:s:a:{idx}", f"title={title}",
+        ])
+        if track.get("default") or (idx == 0 and not any(t.get("default") for t in audio_tracks)):
+            cmd.extend([f"-disposition:a:{idx}", "default"])
+        else:
+            cmd.extend([f"-disposition:a:{idx}", "0"])
+    cmd.extend(["-movflags", "+faststart", str(out_video)])
+    return cmd
+
+
+def mux_mla_tracks(
+    video_path: str | Path,
+    audio_tracks: Sequence[dict[str, str | Path]],
+    out_video: str | Path,
+    *,
+    audio_bitrate: str = "256k",
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> Path:
+    """Execute Multi-Language Audio (MLA) muxing via FFmpeg and return the output path."""
+    out_p = Path(out_video)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    cmd = build_mla_mux_cmd(video_path, audio_tracks, out_p, audio_bitrate=audio_bitrate)
+    subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+    return out_p
 
 
 def build_concat_chapters_cmd(
@@ -1724,7 +1843,7 @@ def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
     ]
     if subtitles_srt:
         margin_v = 260 if h == 1920 else 520
-        font_size = 18 if h == 1920 else 36
+        font_size = SHORT_CAPTION_FONT_SIZE_1080 if h == 1920 else SHORT_CAPTION_FONT_SIZE_4K
         vf_parts.append(
             build_subtitle_filter(
                 subtitles_srt,
@@ -2015,6 +2134,9 @@ __all__ = [
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
     "DUBBING_STEM_CODEC", "DUBBING_ME_DUCKING_HEADROOM_DB",
     "DUBBING_SFX_GAIN_BOUNDS_DB", "DUBBING_STEM_FILENAMES",
+    "DEFAULT_DUBBING_STEMS_DIR", "LEGACY_DUBBING_STEMS_DIR",
+    "SHORT_CAPTION_FONT_SIZE_1080", "SHORT_CAPTION_FONT_SIZE_4K",
+    "build_mla_dubbing_mix_cmd", "build_mla_mux_cmd", "mux_mla_tracks",
     "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
     "align_voiceover_cues", "build_sfx_timeline",
     "compute_chapter_offsets", "merge_chapter_sfx_timelines",

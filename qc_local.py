@@ -1403,31 +1403,36 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
     }
     all_violations.extend(kit_violations)
 
-    # --- 5. Existing WAV stems in deliver/stems/ ---
+    # --- 5. Existing WAV stems in canonical deliver/dubbing_stems/ (plus legacy deliver/stems/) ---
     stem_violations = []
-    stems_dir = deliver_dir / "stems"
-    wav_files = sorted(stems_dir.glob("*.wav")) if stems_dir.is_dir() else []
+    candidate_stem_dirs = [deliver_dir / "dubbing_stems", deliver_dir / "stems"]
+    wav_files = []
+    for sdir in candidate_stem_dirs:
+        if sdir.is_dir():
+            wav_files.extend(sorted(sdir.glob("*.wav")))
     for wav_p in wav_files:
+        rel_stem_label = f"deliver/{wav_p.parent.name}/{wav_p.name}"
         try:
             info = _probe_wav_stem_spec(wav_p, timeout=DEFAULT_FFPROBE_TIMEOUT)
             if info["codec_name"] != "pcm_s24le":
                 stem_violations.append(
-                    f"deliver/stems/{wav_p.name} codec={info['codec_name']!r} != 'pcm_s24le'"
+                    f"{rel_stem_label} codec={info['codec_name']!r} != 'pcm_s24le'"
                 )
             if info["sample_rate"] != 48000:
                 stem_violations.append(
-                    f"deliver/stems/{wav_p.name} sample_rate={info['sample_rate']} != 48000"
+                    f"{rel_stem_label} sample_rate={info['sample_rate']} != 48000"
                 )
             if info["channels"] != 2:
                 stem_violations.append(
-                    f"deliver/stems/{wav_p.name} channels={info['channels']} != 2"
+                    f"{rel_stem_label} channels={info['channels']} != 2"
                 )
         except Exception as exc:
-            stem_violations.append(f"deliver/stems/{wav_p.name} probe error: {exc}")
+            stem_violations.append(f"{rel_stem_label} probe error: {exc}")
 
     checks["stems_wav"] = {
         "ok": not stem_violations,
         "checked_count": len(wav_files),
+        "audited_dirs": [str(d) for d in candidate_stem_dirs if d.is_dir()],
         "violations": stem_violations,
     }
     all_violations.extend(stem_violations)

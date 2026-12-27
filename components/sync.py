@@ -41,6 +41,8 @@ from components.cues import (
     align_chapters_word_cues as align_chapters_word_cues,
     align_word_cues_to_words as align_word_cues_to_words,
     compensate_crossfade_duration as compensate_crossfade_duration,
+    compute_chapter_crossfade_schedule as compute_chapter_crossfade_schedule,
+    load_chapter_timing_metadata as load_chapter_timing_metadata,
 )
 from components.layout import REPO_ROOT, SAFE_X, SAFE_Y, WordCuedScene
 from components.tokens import (
@@ -540,6 +542,21 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             alignment_path=apath,
             strict=is_strict,
         )
+        # Hydrate chapter crossfade & duration metadata from alignment manifest when not explicitly set
+        timing_meta = load_chapter_timing_metadata(
+            self.chapter_id or None,
+            build_dir=bdir,
+            alignment_path=apath,
+        )
+        if timing_meta:
+            if self.audio_duration is None and timing_meta.get("audio_duration") is not None:
+                self.audio_duration = float(timing_meta["audio_duration"])
+            if "is_last_chapter" in timing_meta and not getattr(self, "_explicit_is_last_chapter", False):
+                self.is_last_chapter = bool(timing_meta["is_last_chapter"])
+            if timing_meta.get("xfade_dur") is not None:
+                self.xfade_dur = float(timing_meta["xfade_dur"])
+            if float(self.t0) == 0.0 and timing_meta.get("t0") is not None:
+                self.t0 = float(timing_meta["t0"])
         self._ordered = sorted(self.cue_times.items(), key=lambda kv: kv[1])
         print(f"[cues] chapter={self.chapter_id or type(self).__name__} "
               f"source={self.cue_source} cues={len(self.cue_times)}")
@@ -1287,7 +1304,9 @@ __all__ = [
     "align_word_cues_to_words",
     "clamp_camera_focus",
     "compensate_crossfade_duration",
+    "compute_chapter_crossfade_schedule",
     "effective_font_size_for_mobject",
+    "load_chapter_timing_metadata",
     "load_cue_times",
     "SyncedChapterScene",
 ]

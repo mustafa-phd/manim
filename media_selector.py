@@ -2929,6 +2929,66 @@ def resolve_aesthetic_background(
     )
 
 
+REAL_PHOTO_SCRIM_HEX = "#060914"
+REAL_PHOTO_SCRIM_OPACITY = 0.45
+
+
+def classify_cached_asset_category(path: Path, is_transparent: bool = False) -> tuple[str, int, bool]:
+    """Classify an existing cached asset under assets/real/ as real_photo vs procedural_4k_plate.
+
+    Returns `(source_category, aesthetic_tier, ai_fallback)`.
+    Real photographic JPEGs/PNGs with rich natural texture (high unique color/variance) are
+    classified as Tier-1 `real_photo` with `ai_fallback=False`.
+    """
+    if is_transparent:
+        return "procedural_4k_plate", 2, True
+    try:
+        with Image.open(path) as im:
+            rgb = im.convert("RGB")
+            thumb = rgb.resize((64, 36), Image.Resampling.BILINEAR)
+            arr = np.asarray(thumb, dtype=np.uint8).reshape(-1, 3)
+            unique_colors = int(np.unique(arr, axis=0).shape[0])
+            # Natural real photographs have high color diversity; flat/procedural indigo plates have low diversity
+            if unique_colors >= 600:
+                return "real_photo", 1, False
+    except Exception:
+        pass
+    return "procedural_4k_plate", 2, True
+
+
+def select_real_photo_background(
+    rel_path: str,
+    *,
+    fetch_remote: bool = True,
+    allowed_domains=None,
+    cache=None,
+    strict: bool = False,
+    used_urls=None,
+    scrim_opacity: float = REAL_PHOTO_SCRIM_OPACITY,
+) -> dict:
+    """Owner-priority wrapper that strongly prefers real concrete 4K photographs matched
+    to the shot's literal subject with a subtle dark scrim for WCAG 2.2 AA contrast.
+
+    Always sets `prefer_indigo=False` and attaches scrim metadata (`scrim_color`,
+    `scrim_opacity`, `real_photo_priority=True`) so downstream plates preserve
+    photographic clarity without indigo/yellow geometric clutter.
+    """
+    meta = ensure_asset(
+        rel_path,
+        fetch_remote=fetch_remote,
+        allowed_domains=allowed_domains,
+        cache=cache,
+        strict=strict,
+        used_urls=used_urls,
+        prefer_indigo=False,
+    )
+    meta = dict(meta)
+    meta["real_photo_priority"] = True
+    meta["scrim_color"] = REAL_PHOTO_SCRIM_HEX
+    meta["scrim_opacity"] = max(0.35, min(0.65, float(scrim_opacity)))
+    return meta
+
+
 def ensure_asset(
     rel_path,
     fetch_remote=False,
@@ -2946,9 +3006,9 @@ def ensure_asset(
 
     Aesthetic-first 3-tier policy & zero silent errors (wired through
     `resolve_aesthetic_background()` and `fetch_multidomain_4k_candidates()`):
-    - Tier 1: Real photo fetched across allowlisted domains (`image-source-domains.txt`)
-      passing SSRF, editorial safety, watermark screening, semantic ranking, and
-      aesthetic harmony checks.
+    - Tier 1 (Priority): Real concrete 4K photo fetched across allowlisted domains
+      (`image-source-domains.txt`) matched to the shot's literal subject, passing SSRF,
+      editorial safety, watermark screening, semantic ranking, and aesthetic harmony checks.
     - Tier 2: 4K plate via `generate_ai_4k_plate()` / `generate_cinematic_plate()` when
       no suitable real photo is found (or offline).
     - Tier 3: Deep indigo (`#12002B`, `source_type="indigo_backdrop"`) when `prefer_indigo=True`
@@ -2975,16 +3035,19 @@ def ensure_asset(
         with Image.open(dest) as im:
             w, h = im.size
             verdict = screen_image_for_watermarks_and_logos(im)
+        src_cat, tier, is_ai_fb = classify_cached_asset_category(dest, is_transparent=is_transparent)
         return {
             "path": norm_rel,
             "query": query,
             "context_ar": ar_desc,
             "source_type": "cached",
-            "source_category": "procedural_4k_plate",
+            "source_category": src_cat,
             "source_domain": "local-cache",
             "source_url": "",
-            "background_color": INDIGO_BG_HEX,
-            "aesthetic_tier": 2,
+            "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
+            "scrim_color": REAL_PHOTO_SCRIM_HEX,
+            "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
+            "aesthetic_tier": tier,
             "aesthetic_harmonious": True,
             "is_error": False,
             "license": "Existing verified asset",
@@ -2996,7 +3059,7 @@ def ensure_asset(
             "resolution": f"{w}x{h}",
             "is_4k": _is_native_4k(w, h),
             "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
-            "ai_fallback": True,
+            "ai_fallback": is_ai_fb,
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
             "screening_flags": verdict["flags"],
