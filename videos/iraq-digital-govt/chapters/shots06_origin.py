@@ -502,10 +502,23 @@ class S44CvVerdict(Scene):
 
         post1 = post_card(CORAL, "gear-fill", "التصنيع الحربي", "2021–2022",
                           ("أُلغي التعيين بطعنٍ", "لمخالفة شروط قانون الهيئة"))
-        post2 = post_card(TEAL, "person-fill-gear", "مستشار السوداني", "2022–2025",
-                          ("مستشار فني", "لرئيس الوزراء"))
-        posts = Group(post2, post1).arrange(RIGHT, buff=0.52)
-        posts.to_edge(DOWN, buff=0.52)
+        sudani_card = plaque(6.05, 3.05, color=TEAL)
+        sudani_portrait = framed_portrait_clean(
+            "محمد شياع السوداني.png", 1.75, 2.20, border=TEAL, border_width=10, focus=(0.5, 0.22),
+        )
+        sudani_portrait.move_to(sudani_card.get_right()).shift(LEFT * 1.15)
+        sudani_body = VGroup(
+            big("مستشار السوداني", size=40, color=TEAL),
+            bignum("2022–2025", size=44, color=CREAM),
+            big("مستشار فني للرئاسة", size=38, color=CREAM),
+        ).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        sudani_body.scale_to_fit_width(min(sudani_body.width, 3.55))
+        sudani_body.next_to(sudani_portrait, LEFT, buff=0.26)
+        post2 = Group(sudani_card, sudani_portrait, sudani_body)
+        posts = Group(post2, post1).arrange(RIGHT, buff=0.45)
+        posts.scale_to_fit_width(min(posts.width, 12.2))
+        posts.move_to(ORIGIN).to_edge(DOWN, buff=0.50)
+        clamp_safe(posts)
 
         label = fit(
             VGroup(

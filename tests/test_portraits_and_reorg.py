@@ -108,17 +108,22 @@ def test_episode_directory_layout_and_clean_root():
 
 
 def test_people_portraits_present_and_high_resolution():
-    """Owner-supplied people portraits live in assets/people/ and resolve cleanly via registry."""
+    """Verified high-resolution official people portraits live in assets/people/ and resolve cleanly."""
     from components.realmedia import PORTRAIT_REGISTRY, resolve_portrait_path
 
     expected_files = [
         PEOPLE_DIR / "علي الزيدي.png",
         PEOPLE_DIR / "محمد صاحب الدراجي.png",
+        PEOPLE_DIR / "محمد شياع السوداني.png",
+        PEOPLE_DIR / "هيام الياسري.png",
+        PEOPLE_DIR / "حيدر العبادي.png",
+        PEOPLE_DIR / "مصطفى سند.png",
     ]
     for path in expected_files:
         assert path.is_file(), f"Missing portrait file: {path}"
         with Image.open(path) as im:
             assert im.width >= 500 and im.height >= 500, f"Portrait too small: {path} {im.size}"
+        assert resolve_portrait_path(path.name) == path
 
     assert resolve_portrait_path("zaidi") == PEOPLE_DIR / "علي الزيدي.png"
     assert resolve_portrait_path("darraji") == PEOPLE_DIR / "محمد صاحب الدراجي.png"
@@ -136,13 +141,20 @@ def test_portrait_mandatory_clean_border_enforcement(tmp_path):
     with pytest.raises(ValueError, match="border_width"):
         render_framed_portrait_plate("zaidi", border=C.GOLD, border_width=-4)
 
-    plate_path = render_framed_portrait_plate(
-        "darraji", width=4.0, height=5.0, border=C.GOLD, border_width=10
-    )
-    assert plate_path.is_file()
-    with Image.open(plate_path) as im:
-        assert im.mode == "RGBA"
-        assert im.width >= 400 and im.height >= 500
+    for key in (
+        "darraji",
+        "محمد شياع السوداني.png",
+        "هيام الياسري.png",
+        "حيدر العبادي.png",
+        "مصطفى سند.png",
+    ):
+        plate_path = render_framed_portrait_plate(
+            key, width=4.0, height=5.0, border=C.GOLD, border_width=10
+        )
+        assert plate_path.is_file()
+        with Image.open(plate_path) as im:
+            assert im.mode == "RGBA"
+            assert im.width >= 400 and im.height >= 500
 
 
 def test_multi_person_portraits_enforce_identical_dimensions():
@@ -164,12 +176,102 @@ def test_multi_person_portraits_enforce_identical_dimensions():
     assert abs(p0.width - p1.width) < 1e-3, f"Width mismatch: {p0.width} vs {p1.width}"
     assert abs(p0.height - p1.height) < 1e-3, f"Height mismatch: {p0.height} vs {p1.height}"
 
+    # Verify portrait_pair_uniform across newly added officials (2-person and 4-person groups)
+    if str(EPISODE_DIR) not in sys.path:
+        sys.path.insert(0, str(EPISODE_DIR))
+    from chapters._helpers import portrait_pair_uniform
+
+    ministers = portrait_pair_uniform(
+        ["مصطفى سند.png", "محمد صاحب الدراجي.png"],
+        width=2.0,
+        height=2.4,
+        border=C.GOLD,
+        border_width=10,
+    )
+    assert len(ministers) == 2
+    assert abs(ministers[0].width - ministers[1].width) < 1e-3
+    assert abs(ministers[0].height - ministers[1].height) < 1e-3
+
+    quad = portrait_pair_uniform(
+        ["محمد شياع السوداني.png", "هيام الياسري.png", "حيدر العبادي.png", "مصطفى سند.png"],
+        width=2.4,
+        height=2.9,
+        border=C.GOLD,
+        border_width=10,
+    )
+    assert len(quad) == 4
+    for m in quad[1:]:
+        assert abs(m.width - quad[0].width) < 1e-3
+        assert abs(m.height - quad[0].height) < 1e-3
+        assert getattr(m, "portrait_border_width", 0) >= 8
+
     # Verify enforce_uniform_portrait_dimensions normalizes mismatched sizes
     p1.scale(1.35)
     assert abs(p0.width - p1.width) > 0.1
     enforce_uniform_portrait_dimensions([p0, p1], width=3.0, height=3.6)
     assert abs(p0.width - p1.width) < 1e-3
     assert abs(p0.height - p1.height) < 1e-3
+
+
+@pytest.mark.parametrize(
+    ("module_name", "scene_name", "expected_portraits"),
+    [
+        ("shots06_origin", "S44CvVerdict", 1),
+        ("shots07_boycott", "S50YasiriWarning", 1),
+        ("shots09_science", "S68Merged2015", 1),
+        ("shots10_obstacles", "S86SameSlogan", 2),
+        ("shots11_data", "S92bDataGovernance", 1),
+    ],
+)
+def test_wired_official_portrait_shots_construct_with_clean_borders(
+    module_name: str, scene_name: str, expected_portraits: int
+):
+    """Every newly wired official portrait shot constructs cleanly with bordered portraits and uniform pair sizing."""
+    import importlib
+    from manim import config
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    if str(EPISODE_DIR) not in sys.path:
+        sys.path.insert(0, str(EPISODE_DIR))
+
+    config.dry_run = True
+    config.write_to_movie = False
+    config.save_last_frame = False
+    config.verbosity = "ERROR"
+
+    mod = importlib.import_module(f"chapters.{module_name}")
+    sc = getattr(mod, scene_name)()
+    sc.animate_mode = False
+    sc.play = lambda *a, **kw: None
+    sc.wait = lambda *a, **kw: None
+    sc.construct()
+
+    portraits = []
+    seen = set()
+
+    def _walk(mob):
+        if id(mob) in seen:
+            return
+        seen.add(id(mob))
+        if hasattr(mob, "portrait_source"):
+            portraits.append(mob)
+        for sub in getattr(mob, "submobjects", []):
+            _walk(sub)
+
+    for top in sc.mobjects:
+        _walk(top)
+
+    assert len(portraits) == expected_portraits, (
+        f"{scene_name}: expected {expected_portraits} portrait(s), found {len(portraits)}"
+    )
+    for p in portraits:
+        assert getattr(p, "portrait_border_width", 0) >= 8, f"{scene_name}: missing clean border"
+        assert Path(p.portrait_source).is_file(), f"{scene_name}: missing source {p.portrait_source}"
+    if len(portraits) >= 2:
+        for p in portraits[1:]:
+            assert abs(p.width - portraits[0].width) < 1e-3, f"{scene_name}: portrait width mismatch"
+            assert abs(p.height - portraits[0].height) < 1e-3, f"{scene_name}: portrait height mismatch"
 
 
 def test_official_ministry_emblem_and_cover_thumbnail():

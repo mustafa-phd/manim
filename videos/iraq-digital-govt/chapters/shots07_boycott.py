@@ -5,7 +5,7 @@ from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, LaggedStart, Line, Rectangle,
                    Scene, ShrinkToCenter, Succession, VGroup)
 
-from chapters._helpers import (cine_cued_hud as cine,
+from chapters._helpers import (cine_cued_hud as cine, framed_portrait_clean,
                                play_pill_rehook as _play_rehook_beat)
 from pipeline.arabic_text import pop_in
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
@@ -360,27 +360,25 @@ class S50YasiriWarning(Scene):
         dept.to_edge(LEFT, buff=0.55).shift(UP * 0.95)
 
         section = figure_card(
-            6.85, CORAL, "diagram-3-fill",
-            rtl_row(big("بعض النقلات:", size=42, color=CORAL),
-                    big("أكثر من", size=42, color=CREAM),
-                    bignum("75", size=118, color=CORAL),
-                    big("شعبة", size=56, color=CREAM), buff=0.24),
+            6.55, CORAL, "diagram-3-fill",
+            rtl_row(big("بعض النقلات:", size=40, color=CORAL),
+                    big("أكثر من", size=40, color=CREAM),
+                    bignum("75", size=108, color=CORAL),
+                    big("شعبة", size=52, color=CREAM), buff=0.22),
         )
-        section.next_to(dept, DOWN, buff=0.58).align_to(dept, LEFT).shift(RIGHT * 0.45)
+        section.next_to(dept, DOWN, buff=0.55).align_to(dept, LEFT)
 
-        hero_ring = Circle(radius=1.58, stroke_color=CORAL, stroke_width=5, stroke_opacity=0.55)
-        hero_ring.next_to(who, DOWN, buff=0.65)
-        hero_icon = deep_icon("archive-fill", CORAL, height=2.05).move_to(hero_ring.get_center())
-        drawers = Group(
-            CH05_PLATES.glow_ellipse(5.6, 4.6, (251, 113, 133), 46).move_to(hero_ring.get_center()),
-            hero_ring, hero_icon,
+        portrait = framed_portrait_clean(
+            "هيام الياسري.png", 2.85, 3.45, border=CORAL, border_width=10, focus=(0.5, 0.26),
         )
+        portrait.next_to(who, DOWN, buff=0.26).align_to(who, RIGHT)
+        clamp_safe(portrait)
         who_glow = CH05_PLATES.glow_ellipse(6.2, 4.4, (251, 113, 133), 54).move_to(who.get_center())
 
         cine(self, plate_mob,
              [(who_glow, "fade", "s50.who"),
               (who, "right", "s50.who"),
-              (drawers, "up", "s50.who"),
+              (portrait, "up", "s50.who"),
               (dept, "zoom", "s50.dept"),
               (section, "zoom", "s50.section")])
 
