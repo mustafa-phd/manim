@@ -52,6 +52,14 @@ def test_episode_directory_layout_and_clean_root():
     # Zero IMAGE-SOURCES.md anywhere
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists()
 
+    # Moved root files live in assets/ and pipeline/ (zero copies at repo root)
+    assert not (REPO_ROOT / "image-source-domains.txt").exists()
+    assert (REPO_ROOT / "assets" / "image-source-domains.txt").is_file()
+    assert not (REPO_ROOT / "build_video.py").exists()
+    assert (REPO_ROOT / "pipeline" / "build_video.py").is_file()
+    assert not (REPO_ROOT / "qc_local.py").exists()
+    assert (REPO_ROOT / "pipeline" / "qc_local.py").is_file()
+
     # All 23 PR #79 rendered shot PNGs + portrait shot PNGs live under videos/iraq-digital-govt/images/
     rendered_pngs = sorted(p.name for p in (EPISODE_DIR / "images").glob("*.png"))
     assert len(rendered_pngs) >= 25, f"Expected >=25 rendered PNGs, got {len(rendered_pngs)}"
@@ -198,7 +206,7 @@ import shorts.theme as st
 assert st.FRAME_WIDTH == 9.0
 assert st.FRAME_HEIGHT == 16.0
 
-import qc_local
+from pipeline import qc_local
 rc = qc_local.main(["--audit-deliver"])
 assert rc in (0, None), f"qc_local --audit-deliver returned {rc}"
 """

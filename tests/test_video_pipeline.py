@@ -262,7 +262,7 @@ def test_security_domain_allowlist_and_no_hardcoded_home_paths():
 # ---------------------------------------------------------------------------
 
 def test_captions_and_seo_deliverables():
-    import build_video
+    from pipeline import build_video
 
     srt_orig_path = REPO_ROOT / "deliver" / "captions.ar.srt"
     vtt_orig_path = REPO_ROOT / "deliver" / "captions.ar.vtt"
@@ -572,8 +572,8 @@ def test_instant_merge_workflow_hardening():
 # ---------------------------------------------------------------------------
 
 def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
-    import build_video
-    import qc_local
+    from pipeline import build_video
+    from pipeline import qc_local
 
     # 1. AST shot discovery covers all 14 shots*.py modules
     by_name, by_file = build_video.discover_shot_classes()
@@ -665,7 +665,7 @@ def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
 
 def test_manim_smoke_render_frames():
     import os
-    import build_video
+    from pipeline import build_video
 
     explicit_shots = build_video.parse_shot_list(os.environ.get("MANIM_SMOKE_SHOTS", ""))
     modified_only = os.environ.get("MANIM_SMOKE_MODIFIED_ONLY", "1").strip().lower() not in ("0", "false", "no")

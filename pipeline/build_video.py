@@ -4,20 +4,20 @@ captioning, assembly, and smoke-render CLI for the 14-chapter institutional Arab
 Manim pipeline.
 
 Targets:
-  python3 build_video.py --preflight                    # Environment & asset preflight gate
-  python3 build_video.py --align words.json             # Forced-alignment ledger + per-chapter ASR cues
-  python3 build_video.py --captions                     # Arabic SRT + WebVTT (Netflix Arabic rules)
-  python3 build_video.py --smoke                        # Fast 720p smoke stills for modified shots only
-  python3 build_video.py --smoke --shots S02NoLaw       # Smoke still for specific shot(s) only
-  python3 build_video.py --smoke --all-smoke            # All default representative smoke stills
-  python3 build_video.py --preview --modified-only      # 720p30 preview for modified shots only
-  python3 build_video.py --draft --workers 4 --resume   # Fast 480p15 draft preview
-  python3 build_video.py --preview --workers 4 --resume # Parallel resumable 720p30 14-chapter build
-  python3 build_video.py --master --workers 4 --resume  # Parallel resumable 4K60 14-chapter master
-  python3 build_video.py --chapter 1 --preview          # Single chapter render
-  python3 build_video.py --short-all                    # Batch export all 5 cataloged Shorts + isolated captions
-  python3 build_video.py --dubbing-stems --voice v.wav --out deliver/dubbing_stems
-  python3 build_video.py --package                      # Full release bundle with chapters, metadata & sources
+  python3 pipeline/build_video.py --preflight                    # Environment & asset preflight gate
+  python3 pipeline/build_video.py --align words.json             # Forced-alignment ledger + per-chapter ASR cues
+  python3 pipeline/build_video.py --captions                     # Arabic SRT + WebVTT (Netflix Arabic rules)
+  python3 pipeline/build_video.py --smoke                        # Fast 720p smoke stills for modified shots only
+  python3 pipeline/build_video.py --smoke --shots S02NoLaw       # Smoke still for specific shot(s) only
+  python3 pipeline/build_video.py --smoke --all-smoke            # All default representative smoke stills
+  python3 pipeline/build_video.py --preview --modified-only      # 720p30 preview for modified shots only
+  python3 pipeline/build_video.py --draft --workers 4 --resume   # Fast 480p15 draft preview
+  python3 pipeline/build_video.py --preview --workers 4 --resume # Parallel resumable 720p30 14-chapter build
+  python3 pipeline/build_video.py --master --workers 4 --resume  # Parallel resumable 4K60 14-chapter master
+  python3 pipeline/build_video.py --chapter 1 --preview          # Single chapter render
+  python3 pipeline/build_video.py --short-all                    # Batch export all 5 cataloged Shorts + isolated captions
+  python3 pipeline/build_video.py --dubbing-stems --voice v.wav --out deliver/dubbing_stems
+  python3 pipeline/build_video.py --package                      # Full release bundle with chapters, metadata & sources
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = Path(__file__).resolve().parent.parent
 EPISODE_REL = "videos/iraq-digital-govt"
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 for _p in (str(EPISODE_DIR), str(REPO_ROOT)):

@@ -17,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import build_video  # noqa: E402
+from pipeline import build_video  # noqa: E402
 from pipeline import audio_master  # noqa: E402
 
 
@@ -536,7 +536,7 @@ class TestVectorizedSfxSynthesisAndBulkPacking:
 
 class TestParallelFfmpegAndFfprobe:
     def test_single_build_master_sfx_timeline_definition_in_ast(self) -> None:
-        tree = ast.parse((REPO_ROOT / "build_video.py").read_text(encoding="utf-8"))
+        tree = ast.parse((REPO_ROOT / "pipeline" / "build_video.py").read_text(encoding="utf-8"))
         defs = [
             node.lineno
             for node in tree.body

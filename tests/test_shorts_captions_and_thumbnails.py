@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-import build_video
+from pipeline import build_video
 from pipeline import episode_facts
 from pipeline import thumbnail_gen
 from shorts.captions import strip_bidi_controls, validate_webvtt
@@ -283,7 +283,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
 # 4. Strict Engineering Gates: Explicit `timeout=` on all `subprocess.run` calls
 # ---------------------------------------------------------------------------
 def test_all_subprocess_run_calls_have_explicit_timeout():
-    for rel in ("build_video.py", "pipeline/thumbnail_gen.py"):
+    for rel in ("pipeline/build_video.py", "pipeline/thumbnail_gen.py"):
         path = REPO_ROOT / rel
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         run_calls = 0

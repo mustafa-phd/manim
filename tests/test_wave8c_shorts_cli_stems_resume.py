@@ -15,7 +15,7 @@ from unittest import mock
 import pytest
 
 from pipeline import arabic_text
-import build_video
+from pipeline import build_video
 from shorts.cards import (
     LRI,
     PDI,
@@ -476,11 +476,11 @@ def test_makefile_has_wave8c_targets_and_help_succeeds():
     content = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     for target in ["preflight:", "draft:", "short-all:", "dubbing-stems:", "package:", "test:"]:
         assert target in content, f"Missing Makefile target {target}"
-    assert "build_video.py --preflight" in content
-    assert "build_video.py --draft" in content
-    assert "build_video.py --short-all" in content
-    assert "build_video.py --dubbing-stems" in content
-    assert "build_video.py --package" in content
+    assert "pipeline/build_video.py --preflight" in content
+    assert "pipeline/build_video.py --draft" in content
+    assert "pipeline/build_video.py --short-all" in content
+    assert "pipeline/build_video.py --dubbing-stems" in content
+    assert "pipeline/build_video.py --package" in content
     assert "tests/" in content and "template/tests/" in content
 
     proc = subprocess.run(

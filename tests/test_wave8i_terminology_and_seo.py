@@ -159,6 +159,7 @@ def test_metadata_seo_has_no_leaked_repo_paths_or_style_guide_notes():
     forbidden_leaks = (
         "components/three_d.py",
         "assets/media_manifest.json",
+        "assets/image-source-domains.txt",
         "image-source-domains.txt",
         "وفق دليل الشهرة",
     )

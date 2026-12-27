@@ -40,9 +40,9 @@ for _p in (str(REPO_ROOT), str(TEMPLATE_SCRIPTS)):
         sys.path.insert(0, _p)
 
 from pipeline import audio_master  # noqa: E402
-import build_video  # noqa: E402
+from pipeline import build_video  # noqa: E402
 import captions as cap_mod  # noqa: E402
-import qc_local  # noqa: E402
+from pipeline import qc_local  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -93,8 +93,8 @@ def test_language_aware_vtt_headers_rtl_and_zero_drift():
 TIMEOUT_AUDIT_FILES = (
     "pipeline/arabic_text.py",
     "pipeline/audio_master.py",
-    "build_video.py",
-    "qc_local.py",
+    "pipeline/build_video.py",
+    "pipeline/qc_local.py",
     "pipeline/thumbnail_gen.py",
     "plan/sources_tool.py",
     "template/scripts/qc.py",

@@ -62,7 +62,7 @@ new-episode:
 		$(if $(FORCE),--force,)
 
 preflight: validate-captions
-	$(PYTHON) build_video.py --preflight
+	$(PYTHON) pipeline/build_video.py --preflight
 
 assets:
 	$(PYTHON) pipeline/media_selector.py --resolve --write-manifest
@@ -71,10 +71,10 @@ assets-offline:
 	$(PYTHON) pipeline/media_selector.py --resolve --offline --write-manifest
 
 captions:
-	$(PYTHON) build_video.py --captions
+	$(PYTHON) pipeline/build_video.py --captions
 
 short-captions:
-	$(PYTHON) build_video.py --short-captions
+	$(PYTHON) pipeline/build_video.py --short-captions
 
 validate-captions:
 	$(PYTHON) template/scripts/captions.py --validate deliver/captions.ar.srt --max-cpl 42 --max-cps 20
@@ -83,28 +83,28 @@ validate-captions:
 	$(PYTHON) template/scripts/captions.py --validate deliver/captions_short.ar.vtt --max-cpl 28 --max-cps 20
 
 sfx:
-	$(PYTHON) build_video.py --sfx-timeline
+	$(PYTHON) pipeline/build_video.py --sfx-timeline
 
 align:
-	$(PYTHON) build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),)
+	$(PYTHON) pipeline/build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),)
 
 thumbnails:
 	$(PYTHON) pipeline/thumbnail_gen.py --ab-variants
 
 smoke:
-	$(PYTHON) build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+	$(PYTHON) pipeline/build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
 draft:
-	$(PYTHON) build_video.py --draft $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+	$(PYTHON) pipeline/build_video.py --draft $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
 preview:
-	$(PYTHON) build_video.py --preview $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+	$(PYTHON) pipeline/build_video.py --preview $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
 master:
-	$(PYTHON) build_video.py --master $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,)
+	$(PYTHON) pipeline/build_video.py --master $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,)
 
 finalize:
-	$(PYTHON) build_video.py --finalize \
+	$(PYTHON) pipeline/build_video.py --finalize \
 		--video $(VIDEO) \
 		--voice $(VOICE) \
 		--out $(OUT) \
@@ -114,7 +114,7 @@ finalize:
 		$(if $(MUSIC),--music $(MUSIC),)
 
 dubbing-stems:
-	$(PYTHON) build_video.py --dubbing-stems \
+	$(PYTHON) pipeline/build_video.py --dubbing-stems \
 		--voice $(VOICE) \
 		--out $(STEMS_DIR) \
 		--standard $(STANDARD) \
@@ -125,7 +125,7 @@ dubbing-stems:
 stems: dubbing-stems
 
 package:
-	$(PYTHON) build_video.py --package \
+	$(PYTHON) pipeline/build_video.py --package \
 		--out $(PACKAGE_OUT) \
 		$(if $(VIDEO),--video $(VIDEO),) \
 		$(if $(QC_JSON),--qc-json $(QC_JSON),)
@@ -137,10 +137,10 @@ short-4k:
 	$(PYTHON) -m manim render -r 2160,3840 --fps 60 videos/iraq-digital-govt/shorts/scene.py $(SHORT_SCENE)
 
 short-all:
-	$(PYTHON) build_video.py --short-all $(if $(SHORT_4K),--short-4k,) $(if $(BURN_CAPTIONS),--burn-captions,)
+	$(PYTHON) pipeline/build_video.py --short-all $(if $(SHORT_4K),--short-4k,) $(if $(BURN_CAPTIONS),--burn-captions,)
 
 short-package:
-	$(PYTHON) build_video.py --short --video $(VIDEO) --out $(SHORT_OUT)
+	$(PYTHON) pipeline/build_video.py --short --video $(VIDEO) --out $(SHORT_OUT)
 
 test:
 	$(PYTHON) -m pytest -v tests/
@@ -153,7 +153,7 @@ lint:
 	ruff check --select F401,UP035 .
 
 qc:
-	$(PYTHON) qc_local.py $(if $(SHOTS),--shots $(SHOTS),)
+	$(PYTHON) pipeline/qc_local.py $(if $(SHOTS),--shots $(SHOTS),)
 
 clean:
 	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ videos/iraq-digital-govt/chapters/__pycache__/ videos/iraq-digital-govt/shorts/__pycache__/

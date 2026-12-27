@@ -25,7 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = Path(__file__).resolve().parent.parent
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
     if _p not in sys.path:
@@ -125,7 +125,7 @@ CORE_MODULES = (
     "pipeline.theme",
     "pipeline.arabic_text",
     "pipeline.audio_master",
-    "build_video",
+    "pipeline.build_video",
     "components",
     "pipeline.realmedia",
 )
@@ -760,9 +760,9 @@ def check_core_and_smoke(
     """Verify core pipeline modules import cleanly, media mastering tools are ready,
     modified-shot smoke policy resolves without re-rendering unmodified shots,
     and any requested flash screens pass."""
-    import build_video
+    from pipeline import build_video
 
-    # build_video.py prepends template/scripts to sys.path; keep REPO_ROOT first so
+    # pipeline/build_video.py prepends template/scripts to sys.path; keep REPO_ROOT first so
     # root CORE_MODULES (arabic_text, components, realmedia, theme) are never shadowed.
     repo_str = str(REPO_ROOT)
     if repo_str in sys.path:

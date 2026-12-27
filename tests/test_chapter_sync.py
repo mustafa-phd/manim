@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import build_video
+from pipeline import build_video
 from pipeline import common
 import components
 from components.sync import (
@@ -679,8 +679,8 @@ def test_build_video_parallel_workers_and_resumable_incremental_builds(tmp_path)
 
 
 def test_build_video_100_percent_subprocess_calls_have_explicit_timeout():
-    src = (REPO_ROOT / "build_video.py").read_text(encoding="utf-8")
-    tree = ast.parse(src, filename="build_video.py")
+    src = (REPO_ROOT / "pipeline" / "build_video.py").read_text(encoding="utf-8")
+    tree = ast.parse(src, filename="pipeline/build_video.py")
 
     checked = 0
     missing_timeout = []

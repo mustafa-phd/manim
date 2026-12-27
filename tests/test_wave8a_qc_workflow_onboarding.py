@@ -34,7 +34,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from pipeline import audio_master  # noqa: E402
-import qc_local  # noqa: E402
+from pipeline import qc_local  # noqa: E402
 
 # Constructed via concatenation so repo-wide disclaimer scanners do not flag this test file.
 _BANNED_DISCLAIMERS = (
@@ -207,7 +207,7 @@ def test_qc_local_escape_ffmpeg_filter_path_deduplicated_and_strict():
     # Must be the exact canonical function imported from audio_master (no local copy)
     assert qc_local.escape_ffmpeg_filter_path is audio_master.escape_ffmpeg_filter_path
 
-    qc_tree = ast.parse((REPO_ROOT / "qc_local.py").read_text(encoding="utf-8"))
+    qc_tree = ast.parse((REPO_ROOT / "pipeline" / "qc_local.py").read_text(encoding="utf-8"))
     local_defs = [
         node.name for node in ast.walk(qc_tree)
         if isinstance(node, ast.FunctionDef) and node.name == "escape_ffmpeg_filter_path"
@@ -321,8 +321,8 @@ def test_pyproject_toml_pytest_discovers_root_and_template_without_shadowing():
 def test_makefile_onboarding_preflight_and_all_required_targets():
     mk_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
 
-    # Preflight delegates to real build_video.py --preflight
-    assert "build_video.py --preflight" in mk_text
+    # Preflight delegates to real pipeline/build_video.py --preflight
+    assert "pipeline/build_video.py --preflight" in mk_text
 
     # `make test` runs both root tests and template/tests
     test_block = re.search(r"^test:\n((?:\t.*\n)+)", mk_text, flags=re.MULTILINE)
@@ -343,14 +343,14 @@ def test_readme_onboarding_commands_no_stale_refs_or_banned_disclaimers():
     for token in (
         'pip install -e ".[arabic,dev]"',
         "make preflight",
-        "build_video.py --preflight",
+        "pipeline/build_video.py --preflight",
         "make test",
         "make qc",
-        "qc_local.py",
+        "pipeline/qc_local.py",
         "make short",
         "make short-4k",
         "make short-all",
-        "build_video.py --short",
+        "pipeline/build_video.py --short",
         "make stems",
         "make package",
         "make thumbnails",
