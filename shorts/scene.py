@@ -32,7 +32,6 @@ if _REPO_ROOT not in sys.path:
 from manim import (
     DOWN,
     UP,
-    Circle,
     ImageMobject,
     Indicate,
     Line,
@@ -362,34 +361,15 @@ class VerticalShortScene(ThreeDScene):
             self.camera.frame_height = FRAME_HEIGHT
 
     def _build_studio_backdrop(self) -> VGroup:
-        """Subtle institutional dark indigo radial glow (never flat dull, never pure black)."""
-        glow_top = Circle(
-            radius=4.4,
-            fill_color=INDIGO,
-            fill_opacity=0.22,
-            stroke_width=0,
-        ).move_to([1.6, 5.2, 0.0])
-        glow_mid = Circle(
-            radius=3.8,
-            fill_color=INDIGO,
-            fill_opacity=0.14,
-            stroke_width=0,
-        ).move_to([-2.4, 0.4, 0.0])
-        glow_gold = Circle(
-            radius=2.1,
-            fill_color=GOLD,
-            fill_opacity=0.05,
-            stroke_width=0,
-        ).move_to([1.8, -1.6, 0.0])
-        # Subtle top header separator line below the fixed logo band, strictly within safe X
+        """Clean, minimal, uncluttered dark indigo backdrop (zero yellow/indigo procedural blobs)."""
         header_rule = Line(
             [SAFE_X_MIN, 5.40, 0.0],
             [SAFE_X_MAX, 5.40, 0.0],
             color=INDIGO,
-            stroke_width=1.5,
-            stroke_opacity=0.58,
+            stroke_width=1.4,
+            stroke_opacity=0.52,
         )
-        bg = VGroup(glow_top, glow_mid, glow_gold, header_rule)
+        bg = VGroup(header_rule)
         bg.set_z_index(-10)
         return bg
 

@@ -170,6 +170,69 @@ def compensate_crossfade_duration(
     return dur if is_last_chapter else (dur + xf)
 
 
+def compute_chapter_crossfade_schedule(
+    chapter_durations: dict[str, float],
+    xfade_dur: float = DEFAULT_CHAPTER_XFADE_SEC,
+) -> dict[str, dict[str, float | bool]]:
+    """Compute monotonic per-chapter `t0`, `audio_duration`, `compensated_duration`,
+    `is_last_chapter`, and `xfade_dur` for ordered chapters.
+
+    Guarantees that concatenating rendered chapters with FFmpeg `xfade` of length
+    `xfade_dur` yields exact global audio duration with zero cumulative drift.
+    """
+    items = list(chapter_durations.items())
+    total = len(items)
+    xf = max(0.0, float(xfade_dur))
+    schedule: dict[str, dict[str, float | bool]] = {}
+    cursor_t = 0.0
+    for idx, (ch_id, raw_dur) in enumerate(items):
+        dur = max(0.0, float(raw_dur))
+        is_last = idx == (total - 1)
+        comp = compensate_crossfade_duration(dur, is_last_chapter=is_last, xfade_dur=xf)
+        schedule[str(ch_id)] = {
+            "t0": round(cursor_t, 4),
+            "audio_duration": round(dur, 4),
+            "compensated_duration": round(comp, 4),
+            "is_last_chapter": is_last,
+            "xfade_dur": round(xf, 4),
+        }
+        cursor_t += dur
+    return schedule
+
+
+def load_chapter_timing_metadata(
+    chapter_id: str | None,
+    build_dir=None,
+    alignment_path=None,
+) -> dict[str, float | bool] | None:
+    """Load optional `chapter_timings[chapter_id]` metadata from an alignment manifest."""
+    if not chapter_id:
+        return None
+    env_alignment = os.environ.get(ALIGNMENT_ENV_VAR, "").strip()
+    explicit_path = alignment_path if alignment_path is not None else (env_alignment or None)
+    candidates: list[Path] = []
+    if explicit_path is not None:
+        candidates.append(Path(explicit_path))
+    if build_dir is not None:
+        bdir = Path(build_dir)
+        candidates.append(bdir / "build" / "alignment-manifest.json")
+        candidates.append(bdir / "alignment-manifest.json")
+    candidates.append(REPO_ROOT / "build" / "alignment-manifest.json")
+
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(raw, dict):
+            timings = raw.get("chapter_timings")
+            if isinstance(timings, dict) and chapter_id in timings and isinstance(timings[chapter_id], dict):
+                return dict(timings[chapter_id])
+    return None
+
+
 def _parse_asr_payload(raw_data, chapter_id=None, word_cues=()) -> dict[str, float]:
     """Parse ASR JSON / chapter alignment manifest into `{cue_key: float_start_seconds}`."""
     if isinstance(raw_data, list):
@@ -294,5 +357,7 @@ __all__ = [
     "align_chapters_word_cues",
     "align_word_cues_to_words",
     "compensate_crossfade_duration",
+    "compute_chapter_crossfade_schedule",
+    "load_chapter_timing_metadata",
     "_load_cue_times",
 ]

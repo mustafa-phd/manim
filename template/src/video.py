@@ -17,9 +17,51 @@ from synced_scene import SyncedScene, spans_from_starts                      # n
 from theme import C, DUR, EASE, validate_palette                             # noqa: E402
 
 DEFAULT_LEDGER_PATH = ROOT / "data" / "ledger.json"
+DEFAULT_BG_PHOTO_CANDIDATES = (
+    ROOT / "assets" / "background_4k.jpg",
+    ROOT / "assets" / "background_4k.png",
+    ROOT / "assets" / "background.jpg",
+    ROOT / "assets" / "background.png",
+)
+PHOTO_SCRIM_OPACITY = 0.46
 
 validate_palette()
 config.background_color = C.BG
+
+
+def build_photo_backdrop(photo_path=None, scrim_opacity: float = PHOTO_SCRIM_OPACITY):
+    """Build a real concrete 4K photograph background with a subtle dark scrim for WCAG 2.2 AA contrast.
+
+    Returns a Group(photo, scrim) when a real photo exists on disk, or None so the
+    caller can fall back to a minimal clean backdrop without clutter.
+    """
+    candidates = [Path(photo_path)] if photo_path is not None else list(DEFAULT_BG_PHOTO_CANDIDATES)
+    resolved = next((p for p in candidates if p.is_file()), None)
+    if resolved is None:
+        return None
+    photo = ImageMobject(str(resolved))
+    photo.scale_to_fit_width(config.frame_width)
+    if photo.height < config.frame_height:
+        photo.scale_to_fit_height(config.frame_height)
+    photo.move_to(ORIGIN)
+    photo.lint_ignore = True
+    scrim = Rectangle(
+        width=config.frame_width + 0.2,
+        height=config.frame_height + 0.2,
+        fill_color="#050814",
+        fill_opacity=max(0.38, min(0.65, float(scrim_opacity))),
+        stroke_width=0,
+    )
+    scrim.lint_ignore = True
+    return Group(photo, scrim)
+
+
+def build_formula_mobject(expression: str = "v = c / n"):
+    """Render a math formula using MathTypst when available, or clean Noto Kufi fallback."""
+    try:
+        return MathTypst(expression, font_size=64).set_color(C.TEXT)
+    except Exception:
+        return Text(expression, font="Noto Kufi Arabic", font_size=56, color=C.TEXT)
 
 
 def load_ledger(path=None):
@@ -44,6 +86,7 @@ def load_ledger(path=None):
 class Video(SyncedScene):
     audio_duration = None
     ledger_path = None
+    background_photo_path = None
 
     def construct(self):
         ledger = load_ledger(self.ledger_path)
@@ -53,11 +96,20 @@ class Video(SyncedScene):
 
         # Channel brand mark (auto-loads brand/logo_nobg.png or brand/logo_nobg.svg when present)
         logo = logo_corner(brand_dir=ROOT / "brand")
-        # structure tier (opacity ~0.12): a faint grid keeps the frame alive between sections
-        grid = NumberPlane(x_range=[-8, 8, 1], y_range=[-5, 5, 1], faded_line_ratio=0, axis_config={"stroke_opacity": 0},
-                           background_line_style={"stroke_color": C.ACCENT, "stroke_opacity": 0.12, "stroke_width": 1})
-        grid.lint_ignore = True
-        self.add(grid, logo)
+        backdrop = build_photo_backdrop(self.background_photo_path)
+        if backdrop is not None:
+            self.add(backdrop, logo)
+        else:
+            # Minimal fallback structure tier when no real photo is supplied yet
+            grid = NumberPlane(
+                x_range=[-8, 8, 1],
+                y_range=[-5, 5, 1],
+                faded_line_ratio=0,
+                axis_config={"stroke_opacity": 0},
+                background_line_style={"stroke_color": C.ACCENT, "stroke_opacity": 0.08, "stroke_width": 1},
+            )
+            grid.lint_ignore = True
+            self.add(grid, logo)
         current = None
         for i, (start, end) in enumerate(spans):
             self.next_section(f"s{i:02d}")
@@ -83,8 +135,8 @@ class Video(SyncedScene):
                 current = group
                 self.play_until(start + 0.8, pop_in(group))
                 self.play_until(end - DUR.exit - 0.2, ChangeDecimalToValue(counter, 299792), rate_func=EASE.expressive)
-            elif i == 3:                                 # formula without LaTeX (Typst)
-                formula = MathTypst("v = c / n", font_size=64).set_color(C.TEXT).shift(UP * 0.4)
+            elif i == 3:                                 # formula (Typst with safe fallback)
+                formula = build_formula_mobject("v = c / n").shift(UP * 0.4)
                 box = callout(key).next_to(formula, DOWN, buff=1.0)
                 current = VGroup(formula, box)
                 self.play_until(start + 1.0, Write(formula))

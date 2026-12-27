@@ -46,13 +46,15 @@ def _apply_tilt(mob, tilt_deg):
 
 
 def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
-    """Scale mob down proportionally only if its projected XY extent exceeds 80% SMPTE safe bounds."""
+    """Scale mob down proportionally only if its projected XY extent exceeds 80% SMPTE safe bounds,
+    and tag it with `_is_3d = True` so 2D HUD/plate auto-protection leaves true-3D geometry free."""
     max_w = 2.0 * safe_x
     max_h = 2.0 * safe_y
     if mob.width > max_w and mob.width > 0:
         mob.scale_to_fit_width(max_w)
     if mob.height > max_h and mob.height > 0:
         mob.scale_to_fit_height(max_h)
+    mob._is_3d = True
     return mob
 
 
@@ -531,9 +533,9 @@ def building_tower_3d(
     trim_color = _ui_color(accent or C.GOLD, C.BG)
     border_color = _ui_color(C.BORDER, C.BG)
 
-    podium_h = 0.28
+    podium_h = 0.14
     podium = Prism(
-        dimensions=[width * 1.32, podium_h, depth * 1.28],
+        dimensions=[width * 1.04, podium_h, depth * 1.04],
         fill_color=C.INDIGO,
         fill_opacity=0.96,
         stroke_color=trim_color,
@@ -542,45 +544,41 @@ def building_tower_3d(
 
     tiers_grp = VGroup()
     cur_y = podium_h / 2.0
-    for f in range(floors):
-        taper = 1.0 - 0.04 * f
-        w_f = width * taper
-        d_f = depth * taper
+    for _ in range(floors):
         block = Prism(
-            dimensions=[w_f, floor_height * 0.84, d_f],
+            dimensions=[width, floor_height * 0.90, depth],
             fill_color=tower_color,
             fill_opacity=0.96,
             stroke_color=border_color,
             stroke_width=1.0,
         )
-        block.move_to([0.0, cur_y + floor_height * 0.42, 0.0])
+        block.move_to([0.0, cur_y + floor_height * 0.45, 0.0])
 
         band = Prism(
-            dimensions=[w_f * 1.03, floor_height * 0.14, d_f * 1.03],
+            dimensions=[width * 1.01, floor_height * 0.06, depth * 1.01],
             fill_color=trim_color,
-            fill_opacity=0.92,
+            fill_opacity=0.88,
             stroke_width=0,
         )
-        band.move_to([0.0, cur_y + floor_height * 0.91, 0.0])
+        band.move_to([0.0, cur_y + floor_height * 0.94, 0.0])
 
         tiers_grp.add(VGroup(block, band))
         cur_y += floor_height
 
-    top_taper = 1.0 - 0.04 * (floors - 1)
     crown = Prism(
-        dimensions=[width * top_taper * 0.72, 0.22, depth * top_taper * 0.72],
+        dimensions=[width, 0.08, depth],
         fill_color=trim_color,
         fill_opacity=0.96,
         stroke_width=0,
     )
-    crown.move_to([0.0, cur_y + 0.11, 0.0])
+    crown.move_to([0.0, cur_y + 0.04, 0.0])
 
     parts = [podium, tiers_grp, crown]
 
     emblem_mob = None
     if icon_name:
-        emblem_mob = deep_icon(icon_name, trim_color, height=0.56)
-        emblem_mob.move_to([0.0, cur_y + 0.56, depth * top_taper * 0.38])
+        emblem_mob = deep_icon(icon_name, trim_color, height=0.78)
+        emblem_mob.move_to([0.0, cur_y + 0.56, depth * 0.38])
         parts.append(emblem_mob)
 
     label_mob = None

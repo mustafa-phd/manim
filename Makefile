@@ -31,7 +31,7 @@ help:
 	@echo "  validate-captions Validate all deliver/captions*.{srt,vtt} against Netflix Arabic rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
-	@echo "  thumbnails        Generate 4K 16:9 Arabic thumbnails (thumbnail_gen.py)"
+	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (thumbnail_gen.py --ab-variants)"
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
@@ -88,7 +88,7 @@ align:
 	$(PYTHON) build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),)
 
 thumbnails:
-	$(PYTHON) thumbnail_gen.py
+	$(PYTHON) thumbnail_gen.py --ab-variants
 
 smoke:
 	$(PYTHON) build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
@@ -130,13 +130,13 @@ package:
 		$(if $(QC_JSON),--qc-json $(QC_JSON),)
 
 short:
-	$(PYTHON) -m manim render -r $(SHORT_RES) --fps $(SHORT_FPS) shorts/scene.py IraqTrillionShortScene
+	$(PYTHON) -m manim render -r $(SHORT_RES) --fps $(SHORT_FPS) shorts/scene.py $(SHORT_SCENE)
 
 short-4k:
 	$(PYTHON) -m manim render -r 2160,3840 --fps 60 shorts/scene.py $(SHORT_SCENE)
 
 short-all:
-	$(PYTHON) build_video.py --short-all $(if $(SHORT_4K),--short-4k,)
+	$(PYTHON) build_video.py --short-all $(if $(SHORT_4K),--short-4k,) $(if $(BURN_CAPTIONS),--burn-captions,)
 
 short-package:
 	$(PYTHON) build_video.py --short --video $(VIDEO) --out $(SHORT_OUT)

@@ -28,6 +28,7 @@ import hashlib
 import importlib
 import inspect
 import json
+import logging
 import os
 import re
 import shutil
@@ -431,7 +432,7 @@ def build_chapter_alignment_manifest(
     """Align voiceover word timestamps to the canonical script AND generate verified
     per-chapter ASR cue JSONs (`cues-chXX-asr.json`) plus unified `alignment-manifest.json`
     for deterministic frame-locked handoff into `SyncedChapterScene`."""
-    from components.sync import align_word_cues_to_words
+    from components.cues import align_chapters_word_cues, compute_chapter_crossfade_schedule
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -443,22 +444,43 @@ def build_chapter_alignment_manifest(
     )
     words = audio_master.align_mod.load_words(words_path)
 
-    chapters_payload: dict[str, dict[str, Any]] = {}
+    chapter_word_cues: dict[str, list] = {}
     for ch_num, anim_fname, _cls_name, _title in CHAPTERS:
         ch_id = f"ch{ch_num:02d}"
         mod = importlib.import_module(Path(anim_fname).stem)
-        word_cues = getattr(mod, "WORD_CUES", ())
-        aligned = align_word_cues_to_words(word_cues, words)
-        chapters_payload[ch_id] = aligned
+        chapter_word_cues[ch_id] = list(getattr(mod, "WORD_CUES", ()))
+
+    # Monotonic cross-chapter alignment cursor: repeated Arabic words never jump backward
+    chapters_payload = align_chapters_word_cues(chapter_word_cues, words)
+    chapter_durations: dict[str, float] = {}
+    ordered_ids = list(chapters_payload.keys())
+    total_audio_dur = float(ledger.get("audio_duration") or 0.0)
+    for idx, ch_id in enumerate(ordered_ids):
+        aligned = chapters_payload[ch_id]
         _atomic_write_text(
             out_dir / f"cues-{ch_id}-asr.json",
             json.dumps(aligned, ensure_ascii=False, indent=2),
         )
+        starts = [float(v["start"]) for v in aligned.values() if isinstance(v, dict) and "start" in v]
+        ends = [float(v.get("end", v["start"])) for v in aligned.values() if isinstance(v, dict) and "start" in v]
+        ch_start = min(starts) if starts else 0.0
+        if idx + 1 < len(ordered_ids):
+            next_aligned = chapters_payload[ordered_ids[idx + 1]]
+            next_starts = [
+                float(v["start"]) for v in next_aligned.values() if isinstance(v, dict) and "start" in v
+            ]
+            ch_end = min(next_starts) if next_starts else (max(ends) if ends else ch_start)
+        else:
+            ch_end = max(total_audio_dur, max(ends) if ends else ch_start)
+        chapter_durations[ch_id] = max(0.0, ch_end - ch_start)
 
+    chapter_timings = compute_chapter_crossfade_schedule(chapter_durations)
     manifest = {
         "source_words": str(Path(words_path).resolve()),
         "audio_duration": ledger["audio_duration"],
+        "monotonic_cross_chapter": True,
         "chapters": chapters_payload,
+        "chapter_timings": chapter_timings,
     }
     manifest_path = _atomic_write_text(
         out_dir / "alignment-manifest.json",
@@ -724,6 +746,9 @@ def compute_chapter_content_hash(
         root / "realmedia.py",
         *component_files,
         root / "assets" / "media_manifest.json",
+        root / "build" / "alignment-manifest.json",
+        root / "build" / f"cues-ch{chapter_num:02d}-asr.json",
+        root / "build" / f"cues-ch{chapter_num:02d}.json",
     ]
     if alignment_path is not None:
         dep_files.append(Path(alignment_path))
@@ -1454,6 +1479,39 @@ def _snapshot_watch_files(paths: Iterable[str | Path]) -> dict[Path, tuple[int, 
     return snap
 
 
+DEFAULT_ERROR_STATE_PATH = BUILD_DIR / "last_error.json"
+
+
+def save_error_state(
+    exc: BaseException | str,
+    *,
+    stage: str = "build",
+    changed_files: Sequence[str | Path] | None = None,
+    state_path: str | Path = DEFAULT_ERROR_STATE_PATH,
+) -> Path:
+    """Persist structured error diagnostics to JSON so watch mode and CLI runs never lose failure state."""
+    payload = {
+        "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "stage": str(stage),
+        "error_type": type(exc).__name__ if isinstance(exc, BaseException) else "Error",
+        "message": str(exc),
+        "changed_files": [str(p) for p in (changed_files or ())],
+    }
+    return _atomic_write_text(state_path, json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def load_error_state(state_path: str | Path = DEFAULT_ERROR_STATE_PATH) -> dict[str, Any] | None:
+    """Load persisted error state JSON if present, else None."""
+    p = Path(state_path)
+    if not p.is_file():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
 def watch_and_rerender(
     watch_paths: Sequence[str | Path],
     render_callback: Callable[[list[Path]], Any],
@@ -1461,9 +1519,15 @@ def watch_and_rerender(
     poll_interval: float = 0.5,
     max_cycles: int | None = None,
     stop_event: threading.Event | None = None,
+    error_state_path: str | Path | None = None,
 ) -> list[list[Path]]:
-    """Poll `watch_paths` for file saves and invoke `render_callback(changed_files)` on change."""
+    """Poll `watch_paths` for file saves and invoke `render_callback(changed_files)` on change.
+
+    Hardened to catch render/syntax exceptions without crashing the watch loop, persisting
+    structured error diagnostics to `error_state_path` (`build/last_error.json` by default).
+    """
     interval = max(0.01, float(poll_interval))
+    err_path = Path(error_state_path) if error_state_path is not None else DEFAULT_ERROR_STATE_PATH
     prev = _snapshot_watch_files(watch_paths)
     triggered: list[list[Path]] = []
     cycles = 0
@@ -1482,7 +1546,14 @@ def watch_and_rerender(
             prev = curr
             if changed:
                 triggered.append(changed)
-                render_callback(changed)
+                try:
+                    render_callback(changed)
+                except Exception as exc:
+                    save_error_state(exc, stage="watch_rerender", changed_files=changed, state_path=err_path)
+                    print(
+                        f"[build_video] watch render failed ({type(exc).__name__}: {exc}); "
+                        f"error saved to {err_path} — waiting for next edit..."
+                    )
     except KeyboardInterrupt:
         print("[build_video] watch mode stopped.")
     return triggered
@@ -1547,38 +1618,28 @@ def _apply_layout_overlay(image_path: Path, out_path: Path) -> Path:
 
 
 def _compute_visual_diff(current_path: Path, baseline_path: Path, diff_out_path: Path) -> dict[str, Any]:
-    """Compute pixel-level visual diff metrics and write a highlighted diff PNG."""
-    from PIL import Image, ImageChops
+    """Compute vectorized pixel-level visual diff metrics and write a highlighted diff PNG."""
+    import numpy as np
+    from PIL import Image
 
     with Image.open(current_path).convert("RGB") as cur_img, Image.open(baseline_path).convert("RGB") as base_img:
         if cur_img.size != base_img.size:
             base_img = base_img.resize(cur_img.size)
-        diff_img = ImageChops.difference(cur_img, base_img)
         w, h = cur_img.size
-        raw = diff_img.tobytes()
-        n_pixels = w * h
-        total_abs = 0
-        total_sq = 0
-        changed = 0
-        max_diff = 0
-        for i in range(0, len(raw), 3):
-            dr, dg, db = raw[i], raw[i + 1], raw[i + 2]
-            m = max(dr, dg, db)
-            if m > max_diff:
-                max_diff = m
-            if m > 4:
-                changed += 1
-            total_abs += dr + dg + db
-            total_sq += dr * dr + dg * dg + db * db
+        cur_arr = np.asarray(cur_img, dtype=np.int16)
+        base_arr = np.asarray(base_img, dtype=np.int16)
+        diff_arr = np.abs(cur_arr - base_arr)
 
-        mae = total_abs / max(1, n_pixels * 3)
-        rmse = (total_sq / max(1, n_pixels * 3)) ** 0.5
-        changed_ratio = changed / max(1, n_pixels)
+        mae = float(diff_arr.mean())
+        rmse = float(np.sqrt(np.mean(diff_arr.astype(np.float64) ** 2)))
+        max_diff = int(diff_arr.max()) if diff_arr.size else 0
+        per_pixel_max = diff_arr.max(axis=2) if diff_arr.ndim == 3 else diff_arr
+        changed_ratio = float(np.mean(per_pixel_max > 4)) if per_pixel_max.size else 0.0
 
         # Amplify diff by 4x for clear visual inspection
-        amplified = diff_img.point(lambda p: min(255, p * 4))
+        amplified_arr = np.clip(diff_arr * 4, 0, 255).astype(np.uint8)
         diff_out_path.parent.mkdir(parents=True, exist_ok=True)
-        amplified.save(diff_out_path)
+        Image.fromarray(amplified_arr, mode="RGB").save(diff_out_path)
 
     return {
         "baseline": str(baseline_path),
@@ -1587,9 +1648,20 @@ def _compute_visual_diff(current_path: Path, baseline_path: Path, diff_out_path:
         "height": h,
         "mae": round(mae, 4),
         "rmse": round(rmse, 4),
-        "max_diff": int(max_diff),
+        "max_diff": max_diff,
         "changed_pixel_ratio": round(changed_ratio, 6),
     }
+
+
+def check_visual_diff_threshold(
+    diff_report: dict[str, Any],
+    *,
+    threshold: float,
+    metric: str = "mae",
+) -> tuple[bool, float]:
+    """Return `(passed, actual_value)` comparing visual diff metric against `threshold`."""
+    actual = float(diff_report.get(metric, 0.0))
+    return actual <= float(threshold), actual
 
 
 def inspect_frame(
@@ -1838,6 +1910,110 @@ def export_all_shorts(
     return exported
 
 
+def discover_short_sfx_timeline(
+    scene_or_slug: str,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path | None:
+    """Auto-discover an exported Short SFX cue timeline (`build/sfx-<slug>.timeline.json`)."""
+    root = Path(repo_root)
+    bdir = root / "build"
+    candidates: list[Path] = []
+    try:
+        slug, cls_name, _ = resolve_short_entry(scene_or_slug)
+        candidates.append(bdir / f"sfx-{slug}.timeline.json")
+        candidates.append(bdir / f"sfx-{cls_name.lower()}.timeline.json")
+    except KeyError:
+        candidates.append(bdir / f"sfx-{str(scene_or_slug).lower()}.timeline.json")
+    for cand in candidates:
+        if cand.is_file() and cand.stat().st_size > 0:
+            return cand
+    return None
+
+
+def master_single_short(
+    scene_name: str = DEFAULT_SHORT_SCENE,
+    *,
+    out_path: str | Path | None = None,
+    resolution: str = "1080,1920",
+    fps: int = 30,
+    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+    voice_path: str | Path | None = None,
+    music_path: str | Path | None = None,
+    timeline_path: str | Path | None = None,
+    export_captions: bool = True,
+    burn_captions: bool = False,
+    captions_out_dir: str | Path | None = None,
+) -> Path:
+    """Render a single native 9:16 Short, export canonical AR+EN captions, auto-discover
+    its exported cue timeline (frame-1 audio hook, SFX, loop risers), and master to
+    -14.0 LUFS / -1.0 dBTP / BT.709 (NEVER silent)."""
+    root = Path(repo_root)
+    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (root / "deliver")
+    cap_dir.mkdir(parents=True, exist_ok=True)
+    slug, cls_name = resolve_short_scene_name(scene_name)
+    res_parts = [int(p.strip()) for p in str(resolution).split(",")]
+    width, height = (res_parts[0], res_parts[1]) if len(res_parts) == 2 else (1080, 1920)
+    res_tag = f"{width}x{height}"
+
+    ar_srt: Path | None = None
+    if export_captions:
+        srt_p, _vtt_p, _n, _probs = generate_short_captions(
+            scene_name=slug,
+            out_dir=cap_dir,
+            language="ar",
+            isolated=True,
+        )
+        ar_srt = Path(srt_p)
+        try:
+            from scripts import localization_and_publish as lp_mod
+            if hasattr(lp_mod, "export_short_en_captions"):
+                lp_mod.export_short_en_captions(
+                    ar_srt_path=ar_srt,
+                    en_srt_path=cap_dir / f"captions_short_{slug}.en.srt",
+                    en_vtt_path=cap_dir / f"captions_short_{slug}.en.vtt",
+                )
+        except Exception as exc:
+            print(f"[build_video] warning: Short EN caption export skipped ({exc})")
+
+    final_dest = Path(out_path) if out_path is not None else (root / "deliver" / "shorts" / f"{slug}_{res_tag}.mp4")
+    final_dest.parent.mkdir(parents=True, exist_ok=True)
+
+    rendered = render_native_short(
+        scene_name=scene_name,
+        out_path=out_path,
+        resolution=resolution,
+        fps=fps,
+        timeout=timeout,
+        repo_root=root,
+    )
+    rendered_path = Path(rendered)
+    if not rendered_path.is_file():
+        return rendered_path
+    src_for_master = rendered_path
+    if rendered_path.resolve() == final_dest.resolve():
+        raw_dest = final_dest.parent / f"{final_dest.stem}_raw.mp4"
+        shutil.move(str(rendered_path), str(raw_dest))
+        src_for_master = raw_dest
+    resolved_tl = (
+        Path(timeline_path)
+        if timeline_path is not None
+        else discover_short_sfx_timeline(slug, repo_root=root)
+    )
+    srt_for_burn = ar_srt if burn_captions else None
+    return audio_master.render_vertical_short(
+        src_for_master,
+        final_dest,
+        subtitles_srt=srt_for_burn,
+        width=width,
+        height=height,
+        audio_path=voice_path,
+        timeline_path=resolved_tl,
+        music_path=music_path,
+    )
+
+
 def render_all_shorts(
     *,
     out_dir: str | Path = DELIVER_DIR / "shorts",
@@ -1845,25 +2021,80 @@ def render_all_shorts(
     fps: int = 30,
     timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
     repo_root: str | Path = REPO_ROOT,
+    master_audio: bool = False,
+    export_captions: bool = False,
+    burn_captions: bool = False,
+    captions_out_dir: str | Path | None = None,
+    voice_map: dict[str, str | Path] | None = None,
+    music_path: str | Path | None = None,
 ) -> dict[str, Path]:
-    """Batch-render all 5 cataloged native 9:16 Shorts from `shorts.scene.SHORTS_CATALOG`."""
+    """Batch-render all 5 cataloged native 9:16 Shorts from `shorts.scene.SHORTS_CATALOG`.
+
+    When `export_captions=True`, also exports canonical Arabic and English captions per Short.
+    When `master_audio=True`, auto-discovers each Short's exported cue timeline and runs
+    `-14.0 LUFS` / `-1.0 dBTP` / BT.709 mastering via `audio_master.render_vertical_short`
+    (synthesizing frame-1 hook + SFX + loop risers even when no voiceover is supplied)
+    with optional caption burn-in (`burn_captions=True`).
+    """
     _ensure_repo_root_import_order()
     from shorts.scene import SHORTS_CATALOG
 
     dest_dir = Path(out_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    res_tag = str(resolution).replace(",", "x")
+    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (Path(repo_root) / "deliver")
+    res_parts = [int(p.strip()) for p in str(resolution).split(",")]
+    width, height = (res_parts[0], res_parts[1]) if len(res_parts) == 2 else (1080, 1920)
+    res_tag = f"{width}x{height}"
+
+    caption_ar_map: dict[str, Path] = {}
+    if export_captions:
+        ar_batch = generate_all_short_captions(out_dir=cap_dir)
+        for slug, (srt_p, _vtt_p, _n, _probs) in ar_batch.items():
+            caption_ar_map[slug] = Path(srt_p)
+        try:
+            from scripts import localization_and_publish as lp_mod
+            if hasattr(lp_mod, "export_short_en_captions"):
+                for slug, ar_srt in caption_ar_map.items():
+                    lp_mod.export_short_en_captions(
+                        ar_srt_path=ar_srt,
+                        en_srt_path=cap_dir / f"captions_short_{slug}.en.srt",
+                        en_vtt_path=cap_dir / f"captions_short_{slug}.en.vtt",
+                    )
+        except Exception as exc:
+            print(f"[build_video] warning: Shorts EN caption export skipped ({exc})")
+
     outputs: dict[str, Path] = {}
     for slug, entry in SHORTS_CATALOG.items():
-        target = dest_dir / f"{slug}_{res_tag}.mp4"
-        outputs[slug] = render_native_short(
+        raw_target = dest_dir / (f"{slug}_{res_tag}_raw.mp4" if master_audio else f"{slug}_{res_tag}.mp4")
+        rendered = render_native_short(
             scene_name=entry.scene_cls.__name__,
-            out_path=target,
+            out_path=raw_target,
             resolution=resolution,
             fps=fps,
             timeout=timeout,
             repo_root=repo_root,
         )
+        if master_audio:
+            final_target = dest_dir / f"{slug}_{res_tag}.mp4"
+            srt_for_burn = caption_ar_map.get(slug) if burn_captions else None
+            if srt_for_burn is None and burn_captions:
+                cand_srt = cap_dir / f"captions_short_{slug}.ar.srt"
+                if cand_srt.is_file():
+                    srt_for_burn = cand_srt
+            voice_p = (voice_map or {}).get(slug)
+            short_tl = discover_short_sfx_timeline(slug, repo_root=repo_root)
+            outputs[slug] = audio_master.render_vertical_short(
+                rendered,
+                final_target,
+                subtitles_srt=srt_for_burn,
+                width=width,
+                height=height,
+                audio_path=voice_p,
+                timeline_path=short_tl,
+                music_path=music_path,
+            )
+        else:
+            outputs[slug] = rendered
     return outputs
 
 
@@ -1913,12 +2144,16 @@ def run_localization_and_publish(
     return True
 
 
+DEFAULT_DUBBING_STEMS_DIR = DELIVER_DIR / "dubbing_stems"
+
+
 def discover_default_package_files(
     *,
     repo_root: str | Path = REPO_ROOT,
     extra_files: list[str | Path] | None = None,
 ) -> list[Path]:
-    """Collect standard delivery artifacts (captions, metadata, thumbnails, manifests, optional video)."""
+    """Collect complete release bundle artifacts: captions (AR+EN + per-Short), metadata,
+    3-variant thumbnails + manifest, rendered Shorts, dubbing stems, and optional video."""
     root = Path(repo_root)
     deliver = root / "deliver"
     reserved_names = {"checksums.sha256", "manifest.json"}
@@ -1930,6 +2165,8 @@ def discover_default_package_files(
         "captions.en.vtt",
         "captions_short.ar.srt",
         "captions_short.ar.vtt",
+        "captions_short.en.srt",
+        "captions_short.en.vtt",
         "metadata_seo.md",
         "localization_manifest.json",
         "analytics_cadence.json",
@@ -1938,16 +2175,34 @@ def discover_default_package_files(
         p = deliver / rel
         if p.is_file():
             candidates.append(p)
+    # Include all per-Short AR and EN caption files (captions_short_<slug>.{ar,en}.{srt,vtt})
+    if deliver.is_dir():
+        for short_cap in sorted(
+            list(deliver.glob("captions_short_*.srt")) + list(deliver.glob("captions_short_*.vtt"))
+        ):
+            if short_cap.is_file() and short_cap not in candidates:
+                candidates.append(short_cap)
+    # Include 3-variant thumbnails + unified A/B/C thumbnail manifest
     thumbs_dir = deliver / "thumbnails"
     if thumbs_dir.is_dir():
         for png in sorted(thumbs_dir.glob("*.png")):
             if png.is_file() and png.name not in reserved_names and png not in candidates:
                 candidates.append(png)
-    stems_dir = deliver / "stems"
-    if stems_dir.is_dir():
-        for stem_file in sorted(list(stems_dir.glob("*.wav")) + [stems_dir / "stems_manifest.json"]):
-            if stem_file.is_file() and stem_file.name not in reserved_names and stem_file not in candidates:
-                candidates.append(stem_file)
+        thumb_manifest = thumbs_dir / "manifest.json"
+        if thumb_manifest.is_file() and thumb_manifest not in candidates:
+            candidates.append(thumb_manifest)
+    # Include rendered Shorts MP4s
+    shorts_dir = deliver / "shorts"
+    if shorts_dir.is_dir():
+        for short_mp4 in sorted(shorts_dir.glob("*.mp4")):
+            if short_mp4.is_file() and short_mp4.name not in reserved_names and short_mp4 not in candidates:
+                candidates.append(short_mp4)
+    # Include dubbing stems from canonical deliver/dubbing_stems/ (and legacy deliver/stems/)
+    for stems_dir in (deliver / "dubbing_stems", deliver / "stems"):
+        if stems_dir.is_dir():
+            for stem_file in sorted(list(stems_dir.glob("*.wav")) + [stems_dir / "stems_manifest.json"]):
+                if stem_file.is_file() and stem_file.name not in reserved_names and stem_file not in candidates:
+                    candidates.append(stem_file)
     for f in extra_files or ():
         fp = Path(f)
         if fp.is_file() and fp.name not in reserved_names and fp not in candidates:
@@ -1979,11 +2234,10 @@ def build_package_delivery_cmd(
     seen_names: set[str] = set()
     for f in files:
         fp = Path(f)
-        if fp.name in reserved_names or fp.name in seen_names:
+        effective_name = "thumbnails_manifest.json" if (fp.name == "manifest.json" and fp.parent.name == "thumbnails") else fp.name
+        if effective_name in reserved_names or effective_name in seen_names:
             continue
-        if chapters is not None and fp.name.startswith("captions_short") and fp.suffix in {".srt", ".vtt"}:
-            continue
-        seen_names.add(fp.name)
+        seen_names.add(effective_name)
         filtered_files.append(str(f))
 
     cmd = [
@@ -2149,13 +2403,38 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--watch-interval", type=float, default=0.5, help="Polling interval in seconds for --watch (default: 0.5).")
     parser.add_argument("--frame", help="Extract exact frame index (N) or timestamp (e.g. 2.5s / 00:02.5) from --video.")
     parser.add_argument("--layout-overlay", action="store_true", help="Draw SMPTE 80%% / 9:16 safe-zone overlays onto --frame output.")
-    parser.add_argument("--visual-diff", metavar="BASELINE_PNG", help="Compute pixel-level visual diff against BASELINE_PNG for --frame.")
+    parser.add_argument("--visual-diff", "--diff", dest="visual_diff", metavar="BASELINE_PNG", help="Compute pixel-level visual diff against BASELINE_PNG for --frame.")
+    parser.add_argument("--diff-threshold", "--visual-diff-threshold", dest="diff_threshold", type=float, default=None, help="Fail with exit code 1 if visual diff MAE exceeds this threshold.")
+    parser.add_argument("--burn-captions", "--short-burn-captions", dest="burn_captions", action="store_true", help="Burn canonical Arabic captions onto batch-rendered Shorts.")
+    parser.add_argument("--dry-run", action="store_true", help="Print planned pipeline actions as JSON without invoking Manim or FFmpeg.")
+    parser.add_argument("--log-level", default="INFO", choices=("DEBUG", "INFO", "WARNING", "ERROR"), help="Logging verbosity level (default: INFO).")
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
     parser.add_argument("--master", action="store_true", help="Render 4K60 master video (lossless mezzanine + merged chapter SFX).")
     parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
     parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapter builds (default: 1).")
     parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
     args = parser.parse_args(argv)
+
+    logging.basicConfig(level=getattr(logging, args.log_level, logging.INFO), format="[%(levelname)s] %(message)s")
+
+    if args.dry_run:
+        plan = {
+            "dry_run": True,
+            "log_level": args.log_level,
+            "mode": "master" if args.master else ("draft" if args.draft else ("preview" if (args.preview or args.watch) else None)),
+            "watch": bool(args.watch),
+            "chapter": args.chapter,
+            "shots": parse_shot_list(args.shots),
+            "short_all": bool(args.short_all),
+            "burn_captions": bool(args.burn_captions),
+            "stems_dir": args.stems_dir or str(DEFAULT_DUBBING_STEMS_DIR),
+            "package": bool(args.package),
+            "frame": args.frame,
+            "visual_diff": args.visual_diff,
+            "diff_threshold": args.diff_threshold,
+        }
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+        return
 
     short_target_is_all = isinstance(args.short, str) and args.short.strip().lower() == "all"
     short_all_requested = bool(args.short_all or short_target_is_all)
@@ -2229,7 +2508,7 @@ def main(argv: list[str] | None = None):
         if paths:
             print(f"[build_video] smoke stills: {', '.join(str(p) for p in paths)}")
 
-    if args.preview or args.master or args.draft:
+    if args.preview or args.master or args.draft or args.watch:
         mode = "master" if args.master else ("draft" if args.draft else "preview")
         explicit_shots = parse_shot_list(args.shots)
         if not explicit_shots and args.section:
@@ -2298,8 +2577,15 @@ def main(argv: list[str] | None = None):
                     concat_chapters_crossfade(vids, out, mezzanine=False)
                     print(f"[build_video] assembled 14 chapters ({mode}): {out}")
 
-        _execute_render_pass()
         if args.watch:
+            try:
+                _execute_render_pass()
+            except Exception as exc:
+                save_error_state(exc, stage="watch_initial_render")
+                print(
+                    f"[build_video] initial watch render failed ({type(exc).__name__}: {exc}); "
+                    f"entering watch loop..."
+                )
             watch_targets: list[Path] = [REPO_ROOT / "theme.py", REPO_ROOT / "arabic_text.py", REPO_ROOT / "components"]
             if args.chapter:
                 match = [c for c in CHAPTERS if c[0] == args.chapter]
@@ -2320,6 +2606,8 @@ def main(argv: list[str] | None = None):
                 lambda _changed: _execute_render_pass(),
                 poll_interval=args.watch_interval,
             )
+        else:
+            _execute_render_pass()
     if args.frame is not None:
         if not args.video:
             parser.error("--frame requires --video (or image path via --video)")
@@ -2330,31 +2618,48 @@ def main(argv: list[str] | None = None):
             layout_overlay=args.layout_overlay,
             visual_diff_baseline=args.visual_diff,
         )
-        print(json.dumps(insp, ensure_ascii=False, indent=2))
+        if args.diff_threshold is not None and insp.get("visual_diff") is not None:
+            passed, actual_mae = check_visual_diff_threshold(
+                insp["visual_diff"], threshold=args.diff_threshold, metric="mae"
+            )
+            insp["visual_diff"]["threshold"] = float(args.diff_threshold)
+            insp["visual_diff"]["gate_passed"] = passed
+            print(json.dumps(insp, ensure_ascii=False, indent=2))
+            if not passed:
+                save_error_state(
+                    f"Visual diff gate failed: mae={actual_mae:.4f} > threshold={args.diff_threshold:.4f}",
+                    stage="visual_diff_gate",
+                )
+                sys.exit(1)
+        else:
+            print(json.dumps(insp, ensure_ascii=False, indent=2))
 
     if args.finalize:
         if not args.video or not args.voice or not args.out:
             parser.error("--finalize requires --video, --voice, and --out")
         stems_target = (
-            args.stems_dir or str(DELIVER_DIR / "stems")
+            args.stems_dir or str(DEFAULT_DUBBING_STEMS_DIR)
             if args.export_stems
             else None
         )
+        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(BUILD_DIR)
         out = audio_master.finalize_master(
             args.video, args.voice, args.out,
-            timeline_path=args.timeline, music_path=args.music,
+            timeline_path=resolved_tl, music_path=args.music,
             standard=args.standard, codec=args.codec,
             export_stems_dir=stems_target,
+            tension_ducking=True,
         )
         print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
     elif args.export_stems and not (args.master and args.voice):
         if not args.voice:
             parser.error("--dubbing-stems/--export-stems requires --voice")
-        stems_target = args.stems_dir or args.out or str(DELIVER_DIR / "stems")
+        stems_target = args.stems_dir or args.out or str(DEFAULT_DUBBING_STEMS_DIR)
+        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(BUILD_DIR)
         stem_res = audio_master.export_dubbing_stems(
             args.voice,
             stems_target,
-            timeline_path=args.timeline,
+            timeline_path=resolved_tl,
             music_path=args.music,
             reference_media=args.video,
             duration=args.audio_duration,
@@ -2368,20 +2673,31 @@ def main(argv: list[str] | None = None):
             res_str = "2160,3840" if is_4k else "1080,1920"
             fps_val = 60 if is_4k else 30
             batch_out = args.out or str(DELIVER_DIR / "shorts")
-            rendered_map = render_all_shorts(
-                out_dir=batch_out,
-                resolution=res_str,
-                fps=fps_val,
-            )
+            batch_kwargs: dict[str, Any] = {
+                "out_dir": batch_out,
+                "resolution": res_str,
+                "fps": fps_val,
+            }
+            sig_params = inspect.signature(render_all_shorts).parameters
+            if "master_audio" in sig_params:
+                batch_kwargs["master_audio"] = True
+            if "export_captions" in sig_params:
+                batch_kwargs["export_captions"] = True
+            if args.burn_captions and "burn_captions" in sig_params:
+                batch_kwargs["burn_captions"] = True
+            if args.music and "music_path" in sig_params:
+                batch_kwargs["music_path"] = args.music
+            rendered_map = render_all_shorts(**batch_kwargs)
             print(
-                f"[build_video] batch rendered {len(rendered_map)} native 9:16 Shorts "
-                f"({res_str} @ {fps_val}fps) -> {batch_out}"
+                f"[build_video] batch rendered & mastered {len(rendered_map)} native 9:16 Shorts "
+                f"({res_str} @ {fps_val}fps, -14 LUFS cue audio, AR+EN captions, burn={bool(args.burn_captions)}) -> {batch_out}"
             )
         elif args.video:
             # Optional legacy crop/master fallback from an existing rendered video
             w, h = (2160, 3840) if is_4k else (1080, 1920)
             out = args.out or str(DELIVER_DIR / f"ministry_digital_economy_short_{w}x{h}.mp4")
             srt_short = DELIVER_DIR / "captions_short.ar.srt"
+            short_tl = args.timeline or discover_short_sfx_timeline(effective_short_scene)
             out_path = audio_master.render_vertical_short(
                 args.video,
                 out,
@@ -2389,19 +2705,26 @@ def main(argv: list[str] | None = None):
                 width=w,
                 height=h,
                 audio_path=args.voice,
+                timeline_path=short_tl,
+                music_path=args.music,
             )
             print(f"[build_video] vertical short legacy fallback ({w}x{h}): {out_path}")
         else:
-            # Default: render directly from the native 9:16 `shorts/` vertical package
+            # Default: render native 9:16 Short + mux -14 LUFS cue-timeline audio + AR/EN captions
             res_str = "2160,3840" if is_4k else "1080,1920"
             fps_val = 60 if is_4k else 30
-            out_path = render_native_short(
+            out_path = master_single_short(
                 scene_name=effective_short_scene,
                 out_path=args.out,
                 resolution=res_str,
                 fps=fps_val,
+                voice_path=args.voice,
+                music_path=args.music,
+                timeline_path=args.timeline,
+                export_captions=True,
+                burn_captions=bool(args.burn_captions),
             )
-            print(f"[build_video] native 9:16 vertical short ({res_str} @ {fps_val}fps): {out_path}")
+            print(f"[build_video] native 9:16 vertical short mastered ({res_str} @ {fps_val}fps, -14 LUFS): {out_path}")
 
     if args.localize:
         ran = run_localization_and_publish(

@@ -424,11 +424,21 @@ def ensure_logo(scene):
 
 
 def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
-    """Unified direct image-to-image plate dissolve (never through black, never FadeOut on text)."""
+    """Unified direct image-to-image plate dissolve (never through black, never FadeOut on text).
+
+    Automatically registers the 2D background plate as fixed-in-frame on 3D scenes
+    so 2D photo plates never tilt or skew during 3D camera focus pushes.
+    """
     ensure_logo(scene)
+    if plate is not None:
+        plate._is_2d_plate = True
     prev = getattr(scene, "_prev_shot_group", None)
     if prev is None:
         scene.add(plate)
+        if hasattr(scene, "register_fixed_hud"):
+            scene.register_fixed_hud(plate)
+        elif hasattr(scene, "add_fixed_in_frame_mobjects"):
+            scene.add_fixed_in_frame_mobjects(plate)
     else:
         parts = list(prev.submobjects)  # parts[0] is the previous plate
         prev_plate = parts[0] if parts else None
@@ -444,6 +454,10 @@ def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
         else:
             for m in parts[1:]:
                 scene.remove(*m.get_family())
+        if hasattr(scene, "register_fixed_hud"):
+            scene.register_fixed_hud(plate)
+        elif hasattr(scene, "add_fixed_in_frame_mobjects"):
+            scene.add_fixed_in_frame_mobjects(plate)
         scene.play(FadeIn(plate), run_time=run_time, rate_func=EASE.standard)
         if prev_plate is not None:
             scene.remove(*prev_plate.get_family())

@@ -36,18 +36,46 @@ VERTICAL_W, VERTICAL_H = 2160, 3840
 _ASSET_RESOLVER = None
 
 
+_PROCEDURAL_SOURCE_TYPES = frozenset({
+    "procedural_4k_plate",
+    "procedural-cinematic",
+    "ai_4k_plate",
+})
+
+
+def _is_procedural_meta(meta) -> bool:
+    """Return True if a media_selector metadata dict indicates procedural art instead of a real photo."""
+    if not isinstance(meta, dict):
+        return False
+    src_type = str(meta.get("source_type", "")).strip().lower()
+    if src_type in _PROCEDURAL_SOURCE_TYPES:
+        return True
+    if src_type in ("remote", "real_photo", "cached"):
+        return False
+    return bool(meta.get("ai_fallback"))
+
+
+def make_clean_indigo_backdrop(w: int = DEFAULT_W, h: int = DEFAULT_H, vignette_strength: float = 0.32):
+    """Clean, minimal, uncluttered dark indigo backdrop (zero yellow/geometric procedural noise)."""
+    base = Image.new("RGB", (int(w), int(h)), INDIGO_RGB)
+    return vignette_image(base, strength=vignette_strength) if vignette_strength > 0 else base
+
+
 def register_asset_resolver(fn):
-    """Register an optional asset-resolver callback `(rel, fetch_remote=False)`."""
+    """Register an optional asset-resolver callback `(rel, fetch_remote=True)`."""
     global _ASSET_RESOLVER
     _ASSET_RESOLVER = fn
 
 
-def _ensure_asset_via_resolver(rel: str, fetch_remote: bool = False):
-    """Resolve a missing local asset without a static upward import of `media_selector`."""
-    if _ASSET_RESOLVER is not None:
-        return _ASSET_RESOLVER(rel, fetch_remote=fetch_remote)
-    mod = importlib.import_module("media_selector")
-    return mod.ensure_asset(rel, fetch_remote=fetch_remote)
+def _ensure_asset_via_resolver(rel: str, fetch_remote: bool = True):
+    """Resolve a missing local photo via registered resolver or lazy `media_selector` import."""
+    try:
+        if _ASSET_RESOLVER is not None:
+            return _ASSET_RESOLVER(rel, fetch_remote=fetch_remote)
+        mod = importlib.import_module("media_selector")
+        return mod.ensure_asset(rel, fetch_remote=fetch_remote)
+    except Exception:
+        return None
 
 _DEFAULT_FRAME_W = 16.0 * 8.0 / 9.0
 _DEFAULT_FRAME_H = 8.0
@@ -175,10 +203,15 @@ def resolve_canonical_asset_path(real_dir, chapter_subdir, name):
     return dest, dest.relative_to(real_root).as_posix()
 
 
-def open_asset_rgb(assets_dir, subdir_prefix, name):
-    """Open an asset under assets_dir as RGB, strictly contained via is_relative_to()."""
+def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool = True):
+    """Open a real photographic asset under assets_dir as RGB, strictly contained via is_relative_to().
+
+    Always loads existing local photographic files directly without procedural replacement.
+    When a local photo is missing, attempts real photo resolution via `media_selector`;
+    if unavailable or if only procedural geometric art is produced, falls back to a
+    clean, minimal dark indigo backdrop (`make_clean_indigo_backdrop()`).
+    """
     base = Path(assets_dir).resolve()
-    # Support canonical root-prefixed keys (e.g. ch08_10/bank.jpg) when assets_dir is a chapter dir
     raw = str(name).strip().replace("\\", "/")
     if subdir_prefix and base.name == subdir_prefix and (
         any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES)
@@ -186,17 +219,37 @@ def open_asset_rgb(assets_dir, subdir_prefix, name):
     ):
         real_root = base.parent
         path, rel = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
-        if not path.exists():
-            _ensure_asset_via_resolver(rel, fetch_remote=False)
-            path, _ = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
-        return Image.open(path).convert("RGB")
+        if path.exists():
+            return Image.open(path).convert("RGB")
+        meta = _ensure_asset_via_resolver(rel, fetch_remote=allow_remote)
+        path, _ = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
+        if _is_procedural_meta(meta):
+            if path.exists():
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+            return make_clean_indigo_backdrop()
+        if path.exists():
+            return Image.open(path).convert("RGB")
+        return make_clean_indigo_backdrop()
 
     path = resolve_contained_asset_path(base, name)
-    if not path.exists():
-        rel = f"{subdir_prefix}/{name}" if subdir_prefix else str(name)
-        _ensure_asset_via_resolver(rel, fetch_remote=False)
-        path = resolve_contained_asset_path(base, name)
-    return Image.open(path).convert("RGB")
+    if path.exists():
+        return Image.open(path).convert("RGB")
+    rel = f"{subdir_prefix}/{name}" if subdir_prefix else str(name)
+    meta = _ensure_asset_via_resolver(rel, fetch_remote=allow_remote)
+    path = resolve_contained_asset_path(base, name)
+    if _is_procedural_meta(meta):
+        if path.exists():
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        return make_clean_indigo_backdrop()
+    if path.exists():
+        return Image.open(path).convert("RGB")
+    return make_clean_indigo_backdrop()
 
 
 def cache_key(prefix, params, length=16, source_path=None):
@@ -231,9 +284,63 @@ def cover_crop(img, w, h, focus=(0.5, 0.5), zoom=1.0, center_mode=False):
     return img.crop((x, y, x + w, y + h))
 
 
-def grade_image(img, darken=0.55, tint=0.34, sat=1.14, con=1.09,
+NEUTRAL_SCRIM_RGB = (6, 9, 20)
+REAL_PHOTO_DEFAULT_DARKEN = 0.64
+REAL_PHOTO_DEFAULT_TINT = 0.12
+REAL_PHOTO_DEFAULT_SCRIM_STRENGTH = 0.48
+
+
+def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
+    """Return whether PlateBuilder should attempt remote real-photo resolution when a local asset is missing.
+
+    Production renders allow remote real 4K photo fetches by default; deterministic
+    offline fallback is used only when explicitly disabled via `fetch_remote=False`,
+    `MANIM_FETCH_REMOTE_PHOTOS=0/false`, `MANIM_OFFLINE=1/true`, or during pytest
+    runs unless `MANIM_FETCH_REMOTE_PHOTOS=1` or `fetch_remote=True` is explicitly set.
+    """
+    if fetch_remote is not None:
+        return bool(fetch_remote)
+    env_flag = os.environ.get("MANIM_FETCH_REMOTE_PHOTOS", "").strip().lower()
+    if env_flag in {"1", "true", "yes", "on"}:
+        return True
+    if env_flag in {"0", "false", "no", "off"}:
+        return False
+    offline_flag = os.environ.get("MANIM_OFFLINE", "").strip().lower()
+    if offline_flag in {"1", "true", "yes", "on"}:
+        return False
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return True
+
+
+def photo_scrim_grade(
+    img,
+    darken=REAL_PHOTO_DEFAULT_DARKEN,
+    tint=REAL_PHOTO_DEFAULT_TINT,
+    sat=1.08,
+    con=1.07,
+    tint_rgb=NEUTRAL_SCRIM_RGB,
+    sharpen=False,
+):
+    """Preserve real concrete 4K photo detail with a subtle neutral dark scrim for WCAG 2.2 AA contrast.
+
+    Unlike heavy indigo/yellow procedural washes, this keeps photographic textures and
+    natural colors clearly recognizable while keeping text contrast >= 4.5:1.
+    """
+    return grade_image(
+        img,
+        darken=darken,
+        tint=tint,
+        sat=sat,
+        con=con,
+        tint_rgb=tint_rgb,
+        sharpen=sharpen,
+    )
+
+
+def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
                 tint_rgb=INDIGO_RGB, sharpen=False):
-    """Apply institutional indigo color grading (saturation, contrast, brightness, tint)."""
+    """Apply subtle dark-indigo grading so real photographs stay crisp behind contrast scrims."""
     img = ImageEnhance.Color(img).enhance(sat)
     img = ImageEnhance.Contrast(img).enhance(con)
     img = ImageEnhance.Brightness(img).enhance(darken)
@@ -440,6 +547,8 @@ class ChapterPlateEngine:
         cache_subdir: str = "graded",
         center_mode: bool = False,
         real_root: str | Path | None = None,
+        prefer_real_photo: bool = True,
+        fetch_remote: bool | None = None,
     ):
         self.subdir = subdir
         base_root = (
@@ -451,25 +560,45 @@ class ChapterPlateEngine:
         self.assets_dir = base_root / subdir if subdir else base_root
         self.cache_dir = self.assets_dir / cache_subdir
         self.center_mode = center_mode
+        self.prefer_real_photo = bool(prefer_real_photo)
+        self.fetch_remote = fetch_remote
 
     def resolve_source_path(self, name: str) -> Path:
-        """Resolve and strictly contain a source asset path without decoding pixels."""
+        """Resolve and strictly contain a source photo path without decoding pixels.
+
+        Always preserves existing local photos under `assets/real/`. When missing,
+        attempts real photo resolution via `media_selector` and discards procedural
+        geometric fallbacks so callers render a clean dark indigo backdrop instead.
+        """
         base = self.assets_dir.resolve()
         raw = str(name).strip().replace("\\", "/")
+        should_fetch = _remote_photo_fetch_enabled(self.fetch_remote)
         if self.subdir and base.name == self.subdir and (
             any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES)
             or (not (base / raw).exists() and (base.parent / raw).exists())
         ):
             path, rel = resolve_canonical_asset_path(base.parent, self.subdir, raw)
-            if not path.exists():
-                _ensure_asset_via_resolver(rel, fetch_remote=False)
-                path, _ = resolve_canonical_asset_path(base.parent, self.subdir, raw)
+            if path.exists():
+                return path
+            meta = _ensure_asset_via_resolver(rel, fetch_remote=should_fetch)
+            path, _ = resolve_canonical_asset_path(base.parent, self.subdir, raw)
+            if _is_procedural_meta(meta) and path.exists():
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
             return path
         path = resolve_contained_asset_path(base, name)
-        if not path.exists():
-            rel = f"{self.subdir}/{name}" if self.subdir else str(name)
-            _ensure_asset_via_resolver(rel, fetch_remote=False)
-            path = resolve_contained_asset_path(base, name)
+        if path.exists():
+            return path
+        rel = f"{self.subdir}/{name}" if self.subdir else str(name)
+        meta = _ensure_asset_via_resolver(rel, fetch_remote=should_fetch)
+        path = resolve_contained_asset_path(base, name)
+        if _is_procedural_meta(meta) and path.exists():
+            try:
+                path.unlink()
+            except OSError:
+                pass
         return path
 
     def open(self, name: str) -> Image.Image:
@@ -488,13 +617,33 @@ class ChapterPlateEngine:
     ) -> Image.Image:
         return cover_crop(img, w, h, focus=focus, zoom=zoom, center_mode=self.center_mode)
 
+    def grade_real_photo(
+        self,
+        img: Image.Image,
+        darken: float = REAL_PHOTO_DEFAULT_DARKEN,
+        tint: float = REAL_PHOTO_DEFAULT_TINT,
+        sat: float = 1.08,
+        con: float = 1.07,
+        sharpen: bool = False,
+    ) -> Image.Image:
+        """Grade a real concrete 4K photograph with a subtle neutral dark scrim (WCAG 2.2 AA)."""
+        return photo_scrim_grade(
+            img,
+            darken=darken,
+            tint=tint,
+            sat=sat,
+            con=con,
+            tint_rgb=NEUTRAL_SCRIM_RGB,
+            sharpen=sharpen,
+        )
+
     def grade(
         self,
         img: Image.Image,
-        darken: float = 0.55,
-        tint: float = 0.34,
-        sat: float = 1.14,
-        con: float = 1.09,
+        darken: float = 0.60,
+        tint: float = 0.22,
+        sat: float = 1.12,
+        con: float = 1.08,
         sharpen: bool = False,
     ) -> Image.Image:
         return grade_image(
@@ -750,7 +899,7 @@ __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
     "DEFAULT_W", "DEFAULT_H", "VERTICAL_W", "VERTICAL_H",
     "CANONICAL_ASSET_PREFIXES",
-    "register_asset_resolver", "make_radial_glow_image",
+    "register_asset_resolver", "make_radial_glow_image", "make_clean_indigo_backdrop",
     "get_frame_dimensions", "plate_resolution_for_frame",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",

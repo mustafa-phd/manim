@@ -699,3 +699,156 @@ def test_media_manifest_4k_schema_uniqueness_and_zero_semantic_mismatches(tmp_pa
 
     # Zero IMAGE-SOURCES.md anywhere
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists()
+
+
+# ---------------------------------------------------------------------------
+# 8. Real Concrete 4K Photo Prioritization & Zero Abstract Indigo/Yellow Plates
+# ---------------------------------------------------------------------------
+
+def test_concrete_real_photo_priority_curated_coverage_and_no_yellow_indigo_patterns(tmp_path, monkeypatch):
+    """Owner visual feedback regression gate:
+    1. Curated remote assets cover Iraqi dinar banknotes (S04Dollar), office paperwork,
+       Baghdad skyline/Tigris, parliament, and data centers — all allowlisted & clean.
+    2. Bilingual Arabic money/stakes prompts ("فلوسك على المحك — أموال عراقية كثيرة")
+       score real Iraqi dinar banknote photos highly and reject abstract/geometric patterns.
+    3. fetch_multidomain_4k_candidates() progressively broadens long queries to concrete
+       literal-subject queries to recover real 4K photographs as Tier 1.
+    4. resolve_aesthetic_background(..., ai_provider=None) falls back to a clean minimal
+       dark-indigo (#12002B) backdrop when network/real photos are unavailable, and
+       generate_cinematic_plate() NEVER paints yellow/indigo abstract geometric patterns.
+    5. ensure_asset() preserves source_category='real_photo' for cached real photographs.
+    """
+    import numpy as np
+
+    allowed = media_selector.load_allowed_domains()
+
+    # 1. All CURATED_REMOTE_ASSETS pass allowlist + editorial safety, including S04Dollar dinars & paperwork
+    for required_curated in (
+        "iraqi_dinar_bundles_crop.jpg",
+        "ch02_04/iraqi_dinar_bundles_crop.jpg",
+        "ch11_14/iraqi_dinar_bundles_s101.jpg",
+        "paper.jpg",
+        "ch05_07/archive_shelves.jpg",
+        "baghdad_clean.jpg",
+        "ch11_14/baghdad_night.jpg",
+        "ch05_07/seats.jpg",
+        "ch11_14/datacenter.jpg",
+    ):
+        assert required_curated in media_selector.CURATED_REMOTE_ASSETS, (
+            f"Missing curated concrete photograph for {required_curated}"
+        )
+
+    for rel, entry in media_selector.CURATED_REMOTE_ASSETS.items():
+        assert media_selector.is_url_allowed(entry["url"], allowed), f"Disallowed curated URL for {rel}"
+        assert media_selector.is_url_allowed(entry["source_url"], allowed), f"Disallowed source URL for {rel}"
+        assert media_selector.is_metadata_clean(
+            title=entry["attribution"],
+            description=rel,
+            license_name=entry["license"],
+            url=entry["source_url"],
+        ), f"Curated entry failed editorial safety gate: {rel}"
+
+    # 2. Bilingual Arabic money/stakes prompt accepts real Iraqi dinar photo & rejects abstract indigo/yellow pattern
+    dinar_photo = {
+        "title": "Abundant Iraqi dinar banknotes stacks currency closeup",
+        "description": "Real photograph of Iraqi dinar currency notes",
+        "license": "Public domain",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Iraqi_dinar_banknotes_4k.jpg",
+        "width": 3840,
+        "height": 2160,
+    }
+    abstract_pattern = {
+        "title": "Abstract indigo yellow geometric pattern background",
+        "description": "Abstract geometric gradient wallpaper for finance",
+        "license": "CC0",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/00/Abstract_geometric_indigo_yellow.jpg",
+        "width": 3840,
+        "height": 2160,
+    }
+    res_dinar = media_selector.score_candidate_relevance(
+        "Iraqi dinar banknotes currency",
+        dinar_photo,
+        context_ar="فلوسك على المحك — أموال عراقية كثيرة",
+        motif="finance",
+    )
+    res_abstract = media_selector.score_candidate_relevance(
+        "Iraqi dinar banknotes currency",
+        abstract_pattern,
+        context_ar="فلوسك على المحك — أموال عراقية كثيرة",
+        motif="finance",
+    )
+    assert res_dinar["accepted"] is True and res_dinar["score"] >= 0.75
+    assert res_abstract["accepted"] is False
+    assert res_abstract["score"] == 0.0
+    assert "abstract_non_photo_candidate" in res_abstract["rejection_reasons"]
+
+    # 3. Progressive concrete-subject query broadening recovers real 4K Iraqi dinar photo when primary query misses
+    seen_queries = []
+
+    def _fake_wiki(q, a, timeout=8):
+        seen_queries.append(q)
+        if q == "Iraqi dinar banknotes":
+            return [dict(dinar_photo, source_domain="upload.wikimedia.org", attribution="Wikimedia", is_4k=True)]
+        return []
+
+    monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", _fake_wiki)
+    monkeypatch.setattr(media_selector, "fetch_openverse_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(media_selector, "fetch_loc_candidates", lambda q, a, timeout=8: [])
+
+    broadened = media_selector.fetch_multidomain_4k_candidates(
+        "Iraqi dinar banknotes currency closeup macro",
+        allowed,
+        context_ar="فلوسك على المحك — أموال عراقية كثيرة",
+        motif="finance",
+    )
+    assert len(broadened) == 1
+    assert broadened[0]["url"] == dinar_photo["url"]
+    assert broadened[0]["is_4k"] is True
+    assert "Iraqi dinar banknotes" in seen_queries
+
+    # 4. When no clean real photo can be fetched and ai_provider is None, resolve_aesthetic_background()
+    #    falls back cleanly to Tier 3 minimal dark indigo (#12002B), NOT procedural patterns.
+    monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", lambda q, a, timeout=8: [])
+    fallback_meta = media_selector.resolve_aesthetic_background(
+        "iraqi_dinar_bundles_crop.jpg",
+        tmp_path / "fallback_indigo.jpg",
+        fetch_remote=True,
+        allowed_domains=allowed,
+        ai_provider=None,
+    )
+    assert fallback_meta["source_type"] == "indigo_backdrop"
+    assert fallback_meta["source_category"] == "indigo_backdrop"
+    assert fallback_meta["aesthetic_tier"] == 3
+    assert fallback_meta["background_color"] == "#12002B"
+    assert fallback_meta["is_error"] is False
+
+    # Even direct generate_cinematic_plate() MUST produce clean dark indigo with ZERO yellow/gold blobs
+    plate_out = tmp_path / "clean_plate.jpg"
+    media_selector.generate_cinematic_plate("iraqi_dinar_bundles_crop.jpg", plate_out, width=640, height=360)
+    with Image.open(plate_out) as im:
+        arr = np.asarray(im.convert("RGB"), dtype=np.uint8)
+        yellow_pixels = int(((arr[:, :, 0] > 140) & (arr[:, :, 1] > 100) & (arr[:, :, 2] < 100)).sum())
+        assert yellow_pixels == 0, f"Found {yellow_pixels} yellow pixels in procedural fallback plate!"
+        assert int(arr[:, :, 0].max()) < 45
+        assert int(arr[:, :, 1].max()) < 30
+        assert int(arr[:, :, 2].max()) < 80
+
+    # 5. Cached real photograph on disk is classified as real_photo (Tier 1), not procedural_4k_plate
+    monkeypatch.setattr(media_selector, "REAL_DIR", tmp_path / "real_cache")
+    cached_photo_path = tmp_path / "real_cache" / "iraqi_dinar_bundles_crop.jpg"
+    cached_photo_path.parent.mkdir(parents=True, exist_ok=True)
+    # Create a varied photographic gradient/scene texture (std >> 8) that passes watermark screening
+    yy = np.linspace(0.0, 1.0, 540, dtype=np.float32)[:, None]
+    xx = np.linspace(0.0, 1.0, 960, dtype=np.float32)[None, :]
+    photo_arr = np.stack([
+        np.clip(55.0 + 70.0 * xx + 30.0 * np.sin(yy * np.pi), 0, 255),
+        np.clip(48.0 + 60.0 * yy + 20.0 * np.cos(xx * np.pi), 0, 255),
+        np.clip(40.0 + 50.0 * (1.0 - yy) + 0.0 * xx, 0, 255),
+    ], axis=-1).astype(np.uint8)
+    Image.fromarray(photo_arr, mode="RGB").save(cached_photo_path, format="JPEG", quality=92)
+    cached_meta = media_selector.ensure_asset("iraqi_dinar_bundles_crop.jpg", fetch_remote=False)
+    assert cached_meta["source_type"] == "cached"
+    assert cached_meta["source_category"] == "real_photo"
+    assert cached_meta["aesthetic_tier"] == 1
+    assert cached_meta["ai_fallback"] is False
+
