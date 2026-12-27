@@ -26,7 +26,6 @@ from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB as INDIGO,
 
 REAL = Path(__file__).resolve().parent / "assets" / "real"
 GRADED = REAL / "graded"
-GRADED.mkdir(parents=True, exist_ok=True)
 
 
 def _manim():

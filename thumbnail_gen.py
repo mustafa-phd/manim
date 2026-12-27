@@ -121,6 +121,7 @@ def measure_region_contrast(
 # Font & Arabic Text Preparation (Pillow RAQM / HarfBuzz + FriBidi)
 # ---------------------------------------------------------------------------
 REQUIRED_FONT_FAMILY = AR_FONT
+DEFAULT_SUBPROCESS_TIMEOUT = 30
 
 
 def _is_valid_noto_kufi_path(path: Path) -> bool:
@@ -143,6 +144,7 @@ def resolve_noto_kufi_bold(
             ["fc-match", "-f", "%{family}\t%{file}\n", f"{REQUIRED_FONT_FAMILY}:style=Bold"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=DEFAULT_SUBPROCESS_TIMEOUT,
         ).strip()
     except Exception as exc:
         raise FileNotFoundError(
@@ -437,6 +439,7 @@ def _rasterize_colored_svg(
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                timeout=DEFAULT_SUBPROCESS_TIMEOUT,
             )
             return Image.open(tmp_png).convert("RGBA")
         except Exception:

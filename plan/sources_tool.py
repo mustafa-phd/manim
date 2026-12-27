@@ -29,6 +29,7 @@ DEFAULT_LOG = REPO_ROOT / "video" / "verification-round36.md"
 DEFAULT_METADATA = REPO_ROOT / "deliver" / "metadata_seo.md"
 
 CATALOG_UPDATED_AT = "2026-12-26"
+DEFAULT_SCHEMA_CHECK_TIMEOUT = 60
 
 UNRESOLVED_ITEM_NUMBERS: frozenset[int] = frozenset({141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 278})
 UNRESOLVED_CATEGORY_B_NUMBERS: frozenset[int] = frozenset({141, 142, 143, 144, 146, 147, 148, 149, 150, 278})
@@ -1487,6 +1488,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
             [check_bin, "--schemafile", str(schema_path), str(catalog_path)],
             capture_output=True,
             text=True,
+            timeout=DEFAULT_SCHEMA_CHECK_TIMEOUT,
         )
         if proc.returncode != 0:
             errors.append(f"check-jsonschema failed:\n{proc.stdout}\n{proc.stderr}")

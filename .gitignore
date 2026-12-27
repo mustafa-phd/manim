@@ -29,3 +29,13 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 .DS_Store
+
+# Secrets, credentials & private keys (never commit)
+.env
+.env.*
+*.key
+*.pem
+*.p12
+credentials*.json
+*secret*
+
