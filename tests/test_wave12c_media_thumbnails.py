@@ -57,37 +57,40 @@ def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
         assert im.mode == "RGB"
         arr = np.asarray(im, dtype=np.float32)
 
-    # Confirm rich 4K photographic texture & dynamic range in left focal hero (never flat indigo)
+    # Confirm subtle relief + typography dynamic range in left zone and clean dark timestamp corner
     focal_crop = arr[350:1800, 120:1450]
-    assert float(focal_crop.std()) > 12.0, "Expected rich 4K photographic dynamic range in cover focal zone"
+    assert float(focal_crop.std()) > 12.0, "Expected rich visual dynamic range in cover left zone"
+    # Confirm clean pure-white square MoDEG emblem on the right side
+    emblem_corner = arr[440:480, 2240:2280].mean(axis=(0, 1))
+    assert float(emblem_corner.min()) > 245.0, f"Expected crisp pure white emblem square, got {emblem_corner}"
     # Confirm clean dark bottom-right YouTube timestamp exclusion zone
     ts_crop = arr[1760:2160, 3120:3840]
     assert float(ts_crop.mean()) < 45.0, "Bottom-right YouTube timestamp zone must remain clean and dark"
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert manifest["hero_render_mode"] == "cinematic_editorial"
-    assert manifest["backdrop_mode"] == "photographic_scrim"
+    assert manifest["hero_render_mode"] == "modeg_indigo_identity"
+    assert manifest["backdrop_mode"] == "modeg_indigo_relief"
     assert manifest["backdrop_source"].startswith("assets/cover_plates/")
     assert (REPO_ROOT / manifest["backdrop_source"]).is_file()
     assert manifest["ministry_emblem"] == "assets/emblems/modeg-icon.jpg"
-    assert manifest["emblem_style"] == "obsidian_glass_crest"
+    assert manifest["emblem_style"] == "clean_white_square"
     assert manifest["divider_lines"] == 0
     assert manifest["has_channel_logo"] is False
-    seen_plates: set[str] = set()
+    seen_hooks: set[tuple[str, str]] = set()
     for vid, vmeta in manifest["variants"].items():
-        assert vmeta["hero_render_mode"] == "cinematic_editorial", vid
-        assert vmeta["backdrop_mode"] == "photographic_scrim", vid
+        assert vmeta["hero_render_mode"] == "modeg_indigo_identity", vid
+        assert vmeta["backdrop_mode"] == "modeg_indigo_relief", vid
         assert vmeta["backdrop_source"].startswith("assets/cover_plates/"), vid
         assert (REPO_ROOT / vmeta["backdrop_source"]).is_file(), vid
-        seen_plates.add(vmeta["backdrop_source"])
+        seen_hooks.add((vmeta["question_primary"], vmeta["question_secondary"]))
         assert vmeta["ministry_emblem"] == "assets/emblems/modeg-icon.jpg", vid
-        assert vmeta["emblem_style"] == "obsidian_glass_crest", vid
+        assert vmeta["emblem_style"] == "clean_white_square", vid
         assert vmeta["divider_lines"] == 0, vid
         assert len(vmeta["question_primary"].split()) <= 4, vid
         assert len(vmeta["question_secondary"].split()) <= 4, vid
         assert vmeta["wcag_contrast"]["question_primary"] >= 4.5, vid
         assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5, vid
-    assert len(seen_plates) == 3, "Each A/B/C variant should use a distinct 4K documentary plate"
+    assert len(seen_hooks) == 3, "Each A/B/C variant should have a distinct Arabic headline hook"
 
     # Guard against regressions to clip-art phone icons, crooked 3D plaques, or divider lines
     src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")
@@ -187,7 +190,7 @@ def test_thumbnail_custom_photographic_backdrop_and_fast_blur(tmp_path):
     )
     meta = thumbnail_gen.generate_thumbnail(spec)
     assert out_png.is_file()
-    assert meta["backdrop_mode"] == "photographic_scrim"
+    assert meta["backdrop_mode"] == "modeg_indigo_relief"
     assert meta["backdrop_source"].endswith("baghdad_4k.jpg")
     assert meta["wcag_contrast"]["question_primary"] >= 4.5
     assert meta["wcag_contrast"]["question_secondary"] >= 4.5
