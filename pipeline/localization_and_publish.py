@@ -60,6 +60,50 @@ MAX_TRUE_PEAK_DBTP = -1.0
 EN_MAX_CPL = 42
 EN_MAX_LINES = 2
 EN_MAX_CPS = 20.0
+
+# Canonical 16:9 pre-upload verification profiles (YouTube 8K60 H.264, Facebook 1080p60 H.264,
+# plus legacy YouTube 4K60 VP9 watch/upload verification for backward compatibility).
+PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
+    "youtube-8k60": {
+        "platform": "YouTube",
+        "width": 7680,
+        "height": 4320,
+        "codecs": ("h264", "avc1"),
+        "codec_label": "H.264 (h264/avc1)",
+        "min_fps": MIN_FPS,
+        "color": REQUIRED_COLOR,
+        "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
+        "fix_codec": "Encode with `-c:v libx264 -profile:v high -level 6.2 -pix_fmt yuv420p`.",
+        "fix_resolution": "Export canonical YouTube master at native 7680x4320 (8K60 16:9).",
+    },
+    "facebook-1080p60": {
+        "platform": "Facebook",
+        "width": 1920,
+        "height": 1080,
+        "codecs": ("h264", "avc1"),
+        "codec_label": "H.264 (h264/avc1)",
+        "min_fps": MIN_FPS,
+        "color": REQUIRED_COLOR,
+        "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
+        "fix_codec": "Encode with `-c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p`.",
+        "fix_resolution": "Export canonical Facebook master at native 1920x1080 (1080p60 16:9).",
+    },
+    "youtube-4k60-vp9": {
+        "platform": "YouTube (VP9 4K60)",
+        "width": TARGET_WIDTH,
+        "height": TARGET_HEIGHT,
+        "codecs": ("vp9", "vp09"),
+        "codec_label": "VP9 (vp9/vp09)",
+        "min_fps": MIN_FPS,
+        "color": REQUIRED_COLOR,
+        "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
+        "fix_codec": (
+            "Transcode with `-c:v libvpx-vp9` (or export canonical YouTube 8K60 H.264 "
+            "7680x4320 / Facebook 1080p60 H.264 1920x1080)."
+        ),
+        "fix_resolution": "Render master at native 3840x2160 (`-r 3840,2160`) to guarantee VP9 allocation.",
+    },
+}
 # Main 16:9 long-form caption & localization configuration.
 
 NON_SPEECH_SFX_AR_TO_EN: dict[str, str] = {
@@ -67,7 +111,7 @@ NON_SPEECH_SFX_AR_TO_EN: dict[str, str] = {
     "[موسيقى هادئة]": "[SFX: Soft music]",
     "[موسيقى تمهيدية]": "[SFX: Intro music]",
     "[مؤثر صوتي]": "[SFX: Sound effect]",
-    "[مؤثر انتقالي]": "[SFX: Transition whoosh]",
+    "[مؤثر انتقالي]": "[SFX: Whoosh]",
     "[صوت تنبيه]": "[SFX: Alert chime]",
     "[تنبيه]": "[SFX: Alert chime]",
     "[تصفيق]": "[SFX: Applause]",
@@ -133,7 +177,7 @@ CHAPTER_TITLES_EN: tuple[str, ...] = (
 # Explicit Arabic-keyed 1:1 English subtitle translations synced to dist/captions.ar.srt (cues 1..398).
 # Explicit normalized-Arabic-keyed mapping so reordering, inserting, or editing Arabic cues never causes positional drift.
 CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
-    ('معاملتك وفلوسك، الاثنين على المحك. وزارة الاقتصاد الرقمي والحوكمة الجديدة،', 'Your paperwork & wallet are on the line.\nDigital Ministry (November 4, 2026):'),
+    ('معاملتك وفلوسك، الاثنين على المحك. وزارة الاقتصاد الرقمي والحوكمة الجديدة،', "Your paperwork & wallet are on the line.\nIraq's new Digital Economy Ministry:"),
     ('بوعود عراق باس والحوسبة السحابية ولقاءاتها ويا كوكل كلاود، تخلصك من الورق؟', 'With Iraq Pass, cloud computing, and\nGoogle Cloud talks—will it end paper?'),
     ('لو رسوم يدعمها وزيرها على التطبيقات ترفع كلفة التوصيل؟ لو تفتح باب', 'Or will app fees backed by its minister\nraise delivery costs, or open doors to'),
     ('مناصب ومخصصات جديدة، مثل ما حذّرت النائبة هيام الياسري؟ ووعدها جبير:', 'new administrative posts and allowances,\nas MP Hayam Al-Yasiri warned? Big vow:'),
@@ -1704,25 +1748,68 @@ def _measure_audio_loudness_ffmpeg(
         return None, None, f"Invalid loudnorm JSON payload: {exc}"
 
 
-def verify_vp9_4k60(
+def _resolve_pre_upload_profile(
+    profile: str,
+    codec_name: str,
+    codec_tag: str,
+    width: int,
+    height: int,
+) -> str:
+    """Resolve explicit or auto-detected 16:9 master export profile."""
+    norm = str(profile or "auto").strip().lower()
+    if norm != "auto":
+        if norm not in PRE_UPLOAD_PROFILES:
+            supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
+            raise ValueError(f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})")
+        return norm
+
+    is_h264 = codec_name in {"h264", "avc", "avc1"} or codec_tag.startswith(("avc1", "h264"))
+    if is_h264 and (width, height) == (7680, 4320):
+        return "youtube-8k60"
+    if is_h264 and (width, height) == (1920, 1080):
+        return "facebook-1080p60"
+    return "youtube-4k60-vp9"
+
+
+def verify_master_export(
     video_path: Path | str,
+    *,
+    profile: str = "auto",
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     measure_loudness: bool = False,
 ) -> dict[str, object]:
-    """Verify VP9/4K60/BT.709/48kHz pre-publish compliance using `ffprobe`."""
+    """Verify canonical 16:9 pre-upload master compliance via `ffprobe`.
+
+    Supports canonical YouTube 8K60 H.264 (`7680x4320@60fps`, BT.709, 48 kHz),
+    Facebook 1080p60 H.264 (`1920x1080@60fps`, BT.709, 48 kHz), and legacy
+    YouTube 4K60 VP9 (`3840x2160@60fps`, BT.709, 48 kHz).
+    """
     path = Path(video_path)
     errors: list[str] = []
     fixes: list[str] = []
     checks: dict[str, object] = {}
 
+    norm_profile = str(profile or "auto").strip().lower()
+    if norm_profile != "auto" and norm_profile not in PRE_UPLOAD_PROFILES:
+        supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
+        return {
+            "passed": False,
+            "profile": norm_profile,
+            "video_path": str(path),
+            "checks": {},
+            "errors": [f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})."],
+            "actionable_fixes": [f"Pass --profile auto|{ '|'.join(sorted(PRE_UPLOAD_PROFILES)) }."],
+        }
+
     if not path.is_file():
         return {
             "passed": False,
+            "profile": norm_profile,
             "video_path": str(path),
             "checks": {},
             "errors": [f"Video file does not exist: {path}"],
             "actionable_fixes": [
-                "Render or export the 4K60 master before running --verify-vp9."
+                "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification."
             ],
         }
 
@@ -1747,6 +1834,7 @@ def verify_vp9_4k60(
     except subprocess.TimeoutExpired:
         return {
             "passed": False,
+            "profile": norm_profile,
             "video_path": str(path),
             "checks": {"ffprobe_timeout": False},
             "errors": [f"ffprobe timed out after {timeout}s on {path}."],
@@ -1757,6 +1845,7 @@ def verify_vp9_4k60(
     except FileNotFoundError:
         return {
             "passed": False,
+            "profile": norm_profile,
             "video_path": str(path),
             "checks": {"ffprobe_available": False},
             "errors": ["ffprobe binary not found in PATH."],
@@ -1766,11 +1855,12 @@ def verify_vp9_4k60(
     if proc.returncode != 0:
         return {
             "passed": False,
+            "profile": norm_profile,
             "video_path": str(path),
             "checks": {"ffprobe_exit_code": proc.returncode},
             "errors": [f"ffprobe exited with code {proc.returncode}: {proc.stderr.strip()}"],
             "actionable_fixes": [
-                "Verify the input file is a valid readable WebM/MP4/MKV media container."
+                "Verify the input file is a valid readable MP4/WebM/MKV media container."
             ],
         }
 
@@ -1779,6 +1869,7 @@ def verify_vp9_4k60(
     except json.JSONDecodeError as exc:
         return {
             "passed": False,
+            "profile": norm_profile,
             "video_path": str(path),
             "checks": {"ffprobe_json": False},
             "errors": [f"ffprobe returned malformed JSON: {exc}"],
@@ -1789,46 +1880,69 @@ def verify_vp9_4k60(
     fmt_tags = (probe.get("format") or {}).get("tags") or {}
     video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    resolved_profile = norm_profile if norm_profile != "auto" else "youtube-4k60-vp9"
 
     if video_stream is None:
         errors.append("No video stream found in container.")
-        fixes.append("Mux a 3840x2160@60fps VP9 video stream into the master container.")
+        fixes.append("Mux a 16:9 60fps H.264 (8K60 YouTube / 1080p60 Facebook) or VP9 video stream into the master container.")
     else:
         codec_name = str(video_stream.get("codec_name") or "").lower()
         codec_tag = str(video_stream.get("codec_tag_string") or "").lower()
-        codec_ok = codec_name in {"vp9", "vp09"} or codec_tag.startswith("vp09")
-        checks["video_codec"] = {"actual": codec_name or codec_tag, "ok": codec_ok}
-        if not codec_ok:
-            errors.append(
-                f"Video codec must be VP9 (vp9/vp09), got {codec_name or codec_tag!r}."
-            )
-            fixes.append("Transcode with `-c:v libvpx-vp9` (or verify YouTube vp09 encode).")
-
         width = int(video_stream.get("width") or 0)
         height = int(video_stream.get("height") or 0)
-        res_ok = width == TARGET_WIDTH and height == TARGET_HEIGHT
-        checks["resolution"] = {"actual": f"{width}x{height}", "expected": "3840x2160", "ok": res_ok}
+
+        resolved_profile = _resolve_pre_upload_profile(
+            norm_profile, codec_name, codec_tag, width, height
+        )
+        spec = PRE_UPLOAD_PROFILES[resolved_profile]
+        allowed_codecs: tuple[str, ...] = spec["codecs"]  # type: ignore[assignment]
+        expected_w = int(spec["width"])  # type: ignore[arg-type]
+        expected_h = int(spec["height"])  # type: ignore[arg-type]
+        codec_label = str(spec["codec_label"])
+
+        codec_ok = codec_name in allowed_codecs or any(codec_tag.startswith(c) for c in allowed_codecs)
+        checks["video_codec"] = {
+            "actual": codec_name or codec_tag,
+            "expected": list(allowed_codecs),
+            "ok": codec_ok,
+        }
+        if not codec_ok:
+            errors.append(
+                f"Video codec for {resolved_profile} must be {codec_label}, got {codec_name or codec_tag!r}."
+            )
+            fixes.append(str(spec["fix_codec"]))
+
+        res_ok = width == expected_w and height == expected_h
+        checks["resolution"] = {
+            "actual": f"{width}x{height}",
+            "expected": f"{expected_w}x{expected_h}",
+            "ok": res_ok,
+        }
         if not res_ok:
-            errors.append(f"Resolution must be 3840x2160 (4K UHD), got {width}x{height}.")
-            fixes.append("Render master at native 3840x2160 (`-r 3840,2160`) to guarantee VP9 allocation.")
+            errors.append(
+                f"Resolution for {resolved_profile} must be {expected_w}x{expected_h}, got {width}x{height}."
+            )
+            fixes.append(str(spec["fix_resolution"]))
 
         fps = _parse_fps(video_stream.get("avg_frame_rate")) or _parse_fps(
             video_stream.get("r_frame_rate")
         )
-        fps_ok = fps is not None and fps >= MIN_FPS
+        min_fps = float(spec["min_fps"])  # type: ignore[arg-type]
+        fps_ok = fps is not None and fps >= min_fps
         checks["frame_rate"] = {
             "actual": round(fps, 3) if fps is not None else None,
-            "min_expected": MIN_FPS,
+            "min_expected": min_fps,
             "ok": fps_ok,
         }
         if not fps_ok:
-            errors.append(f"Frame rate must be >= {MIN_FPS} fps, got {fps}.")
+            errors.append(f"Frame rate must be >= {min_fps} fps, got {fps}.")
             fixes.append("Render and mux at 60 fps (`--fps 60` / `-r 60`).")
 
         cs = str(video_stream.get("color_space") or "").lower()
         cp = str(video_stream.get("color_primaries") or "").lower()
         ct = str(video_stream.get("color_transfer") or "").lower()
-        color_ok = cs == REQUIRED_COLOR and cp == REQUIRED_COLOR and ct == REQUIRED_COLOR
+        req_color = str(spec["color"])
+        color_ok = cs == req_color and cp == req_color and ct == req_color
         checks["color_bt709"] = {
             "color_space": cs or None,
             "color_primaries": cp or None,
@@ -1837,7 +1951,7 @@ def verify_vp9_4k60(
         }
         if not color_ok:
             errors.append(
-                f"Color metadata must be bt709 across space/primaries/transfer, "
+                f"Color metadata must be {req_color} across space/primaries/transfer, "
                 f"got space={cs!r}, primaries={cp!r}, transfer={ct!r}."
             )
             fixes.append(
@@ -1915,11 +2029,27 @@ def verify_vp9_4k60(
 
     return {
         "passed": len(errors) == 0,
+        "profile": resolved_profile,
         "video_path": str(path),
         "checks": checks,
         "errors": errors,
         "actionable_fixes": fixes,
     }
+
+
+def verify_vp9_4k60(
+    video_path: Path | str,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    measure_loudness: bool = False,
+    profile: str = "auto",
+) -> dict[str, object]:
+    """Verify canonical 8K60 YouTube H.264, 1080p60 Facebook H.264, or legacy 4K60 VP9 master via `ffprobe`."""
+    return verify_master_export(
+        video_path=video_path,
+        profile=profile,
+        timeout=timeout,
+        measure_loudness=measure_loudness,
+    )
 
 
 def _scan_forbidden_strings(text: str, source_label: str) -> list[str]:
@@ -2049,9 +2179,23 @@ def build_cli() -> argparse.ArgumentParser:
         help="Run compile-ar-captions and export-en-captions in one unified pass.",
     )
     parser.add_argument(
+        "--verify-master",
+        metavar="VIDEO_PATH",
+        help=(
+            "Verify canonical 16:9 pre-upload master compliance via ffprobe "
+            "(YouTube 8K60 H.264, Facebook 1080p60 H.264, or legacy 4K60 VP9)."
+        ),
+    )
+    parser.add_argument(
         "--verify-vp9",
         metavar="VIDEO_PATH",
-        help="Verify VP9/4K60/BT.709/48kHz pre-publish compliance via ffprobe.",
+        help="Verify 8K60 YouTube H.264 / 1080p60 Facebook H.264 / legacy 4K60 VP9 compliance via ffprobe.",
+    )
+    parser.add_argument(
+        "--profile",
+        default="auto",
+        choices=("auto", "youtube-8k60", "facebook-1080p60", "youtube-4k60-vp9"),
+        help="Target pre-upload verification profile (default: auto).",
     )
     parser.add_argument(
         "--validate-kit",
@@ -2084,6 +2228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.compile_ar_captions
         or args.export_en_captions
         or args.sync_all
+        or args.verify_master
         or args.verify_vp9
         or args.validate_kit
     ):
@@ -2117,11 +2262,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             "manifest": str(args.manifest),
         }
 
+    if args.verify_master:
+        master_report = verify_master_export(
+            video_path=args.verify_master,
+            profile=args.profile,
+            timeout=args.timeout,
+            measure_loudness=args.measure_loudness,
+        )
+        results["verify_master"] = master_report
+        if not master_report["passed"]:
+            exit_code = 1
+
     if args.verify_vp9:
         vp9_report = verify_vp9_4k60(
             video_path=args.verify_vp9,
             timeout=args.timeout,
             measure_loudness=args.measure_loudness,
+            profile=args.profile,
         )
         results["verify_vp9"] = vp9_report
         if not vp9_report["passed"]:

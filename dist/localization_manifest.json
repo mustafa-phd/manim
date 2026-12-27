@@ -68,8 +68,8 @@
     },
     {
       "index": 9,
-      "timestamp": "18:37",
-      "start_seconds": 1117,
+      "timestamp": "18:02",
+      "start_seconds": 1082,
       "title_ar": "أزمة هيئة البحث العلمي",
       "title_en": "Research Council Crisis"
     },
@@ -103,18 +103,18 @@
     },
     {
       "index": 14,
-      "timestamp": "28:03",
-      "start_seconds": 1683,
+      "timestamp": "27:07",
+      "start_seconds": 1627,
       "title_ar": "الخاتمة",
       "title_en": "Outro"
     }
   ],
   "captions_sync": {
     "ok": true,
-    "ar_cue_count": 398,
-    "en_cue_count": 398,
+    "ar_cue_count": 403,
+    "en_cue_count": 403,
     "first_timestamp": "00:00:00,000",
-    "last_timestamp": "00:29:30,000",
+    "last_timestamp": "00:29:31,600",
     "exact_timing_match": true,
     "errors": []
   },
@@ -127,7 +127,7 @@
       "Kind: captions",
       "Language: en"
     ],
-    "cue_count": 398
+    "cue_count": 403
   },
   "dubbing_me_stem_spec": {
     "sample_rate_hz": 48000,

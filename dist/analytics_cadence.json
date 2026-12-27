@@ -113,7 +113,28 @@
         "description": "Only after all checks pass, schedule or flip visibility from Private to Public at 16:00 Asia/Baghdad (Tuesday or Saturday)."
       }
     ],
-    "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-vp9 <master_video_path>"
+    "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60"
+  },
+  "facebook_1080p60_publish_checklist": {
+    "platform": "Facebook",
+    "aspect_ratio": "16:9",
+    "export_profile": "facebook-1080p60",
+    "initial_visibility": "Draft",
+    "required_steps": [
+      {
+        "step_id": "verify_facebook_1080p60_master",
+        "description": "Run the automated pre-upload gate (`--verify-master <facebook_video_path> --profile facebook-1080p60`) to confirm 1920x1080@60fps H.264 High@L4.2, BT.709 color, 48 kHz AAC-LC 256k stereo, and -14 LUFS / <= -1.0 dBTP."
+      },
+      {
+        "step_id": "upload_draft_with_captions",
+        "description": "Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach dist/captions.ar.srt (including WCAG 2.2 SC 1.2.2 non-speech SFX cues), and select the approved 16:9 thumbnail (no channel logo)."
+      },
+      {
+        "step_id": "publish_and_pin_comment",
+        "description": "Publish at 16:00 Asia/Baghdad (Tuesday or Saturday) and pin the Iraqi-dialect engagement comment with clean tracking-free source references."
+      }
+    ],
+    "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-master <facebook_video_path> --profile facebook-1080p60"
   },
   "analytics_iteration_schema": {
     "policy": {
