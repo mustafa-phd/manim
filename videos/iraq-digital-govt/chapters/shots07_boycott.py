@@ -12,7 +12,7 @@ from components.arabic import pop_in
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                              VIOLET, bar_chart_3d, big, bignum, clamp_safe,
                              deep_icon, fit, frame_3d_safe, icon,
-                             institutional_plaque_3d, load_icon, pct_num,
+                             load_icon, pct_num,
                              qmark, radial_gauge_3d, rtl_row)
 from components.shot_helpers import (SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, bar_rect,
@@ -31,8 +31,8 @@ class S45BoycottBlocs(Scene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s45_boycott_blocs_chamber.jpg", crop=(0.02, 0.30, 0.98, 1.0),
-            focus=(0.5, 0.5), flip=True, darken=0.52, tint=0.28, sat=0.78,
-            scrims=(("top", 0.72, 0.44), ("bottom", 0.78, 0.46), ("right", 0.72, 0.52)),
+            focus=(0.5, 0.5), flip=True, darken=0.40, tint=0.30, sat=0.78,
+            scrims=(("top", 0.78, 0.46), ("bottom", 0.84, 0.48), ("right", 0.78, 0.54)),
             glow=(0.55, 0.45, (240, 180, 41), 32),
         )
         question = fit(
@@ -58,10 +58,10 @@ class S45BoycottBlocs(Scene):
 
         list_grp = Group(*rows).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         full_col = Group(question, list_grp).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
-        if full_col.height > 5.0:
-            full_col.scale_to_fit_height(5.0)
-        full_col.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
-        clamp_container(full_col, max_height=5.2)
+        if full_col.height > 4.65:
+            full_col.scale_to_fit_height(4.65)
+        full_col.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF + 0.05).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
+        clamp_container(full_col, max_height=4.8)
 
         items = [(question, "fade", "s45.question")]
         for row, (_name, _color, rgb), cue in zip(rows, blocs, cues):
@@ -78,9 +78,9 @@ class S46WhyBoycott(Scene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s46_cabinet_expansion_25.jpg", focus=(0.5, 0.45),
-            darken=0.52, tint=0.28, sat=0.85,
-            scrims=(("top", 0.78, 0.46), ("bottom", 0.80, 0.46),
-                    ("left", 0.65, 0.48), ("right", 0.65, 0.48)),
+            darken=0.40, tint=0.30, sat=0.85,
+            scrims=(("top", 0.82, 0.48), ("bottom", 0.84, 0.48),
+                    ("left", 0.68, 0.48), ("right", 0.68, 0.48)),
             glow=(0.55, 0.42, (251, 113, 133), 34),
         )
         hero = VGroup(
@@ -110,9 +110,9 @@ class S46WhyBoycott(Scene):
         expansion = Group(deputies, tiles).arrange(DOWN, buff=0.28)
 
         main_row = Group(hero, expansion).arrange(RIGHT, buff=0.55, aligned_edge=DOWN)
-        if main_row.height > 3.6:
-            main_row.scale_to_fit_height(3.6)
-        main_row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if main_row.height > 3.45:
+            main_row.scale_to_fit_height(3.45)
+        main_row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(main_row, max_width=HEADLINE_MAX_WIDTH)
 
         reasons = []
@@ -185,13 +185,13 @@ class S47Attendance261(Scene):
                     big("غاب", size=48, color=CREAM), buff=0.24),
             3.3,
         )
-        top_row = Group(absent, hero).arrange(RIGHT, buff=1.55).to_edge(UP, buff=SMPTE_TOP_BUFF)
+        top_row = Group(absent, hero).arrange(RIGHT, buff=1.55).to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06)
         clamp_container(top_row, max_width=HEADLINE_MAX_WIDTH)
 
         total = rtl_row(big("من", size=44, color=CREAM),
                         bignum("329", size=72, color=GOLD),
                         big("نائباً", size=44, color=CREAM), buff=0.22)
-        total.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        total.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_safe(total)
 
         def light_rtl(scene):
@@ -215,7 +215,7 @@ class S48BoycottersVsAbsent(Scene):
             scrims=(("bottom", 0.78, 0.46), ("top", 0.68, 0.40),
                     ("left", 0.55, 0.42), ("right", 0.55, 0.42)),
         )
-        side68 = 3.35
+        side68 = 2.85
         side18 = side68 * math.sqrt(18 / 68)
         sq68 = Rectangle(width=side68, height=side68, fill_color=C.SURFACE_DEEP,
                          fill_opacity=0.68, stroke_color=SKY, stroke_width=4)
@@ -223,30 +223,30 @@ class S48BoycottersVsAbsent(Scene):
                          fill_opacity=0.68, stroke_color=CORAL, stroke_width=4)
 
         q = fit(
-            VGroup(big("شگد منهم", size=46, color=GOLD),
-                   big("مقاطع صدگ؟", size=46, color=CREAM)).arrange(DOWN, buff=0.10),
-            3.4,
+            rtl_row(big("شگد منهم", size=50, color=GOLD),
+                    big("مقاطع صدگ؟", size=50, color=CREAM), buff=0.20),
+            8.2,
         )
-        tag = fit(big("المساحة متناسبة مع العدد", size=38, color=GOLD), 3.6)
+        q.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.04)
+        clamp_safe(q)
 
-        mid_col = Group(q, tag).arrange(DOWN, buff=0.55)
-        trio = Group(sq68, mid_col, sq18).arrange(RIGHT, buff=0.45, aligned_edge=DOWN)
-        if trio.height > 4.2:
-            trio.scale_to_fit_height(4.2)
-        trio.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
-        clamp_container(trio, max_width=HEADLINE_MAX_WIDTH)
+        tag = fit(big("المساحة متناسبة مع العدد", size=38, color=GOLD), 6.2)
+        tag.next_to(q, DOWN, buff=0.14)
+        clamp_safe(tag)
+
+        squares = Group(sq68, sq18).arrange(RIGHT, buff=1.65, aligned_edge=DOWN)
+        squares.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
+        clamp_container(squares, max_width=HEADLINE_MAX_WIDTH)
 
         absent = fit(
-            VGroup(bignum("68", size=175, color=SKY),
-                   big("الغائبون", size=50, color=CREAM)).arrange(DOWN, buff=0.18),
-            sq68.width - 0.45,
+            VGroup(bignum("68", size=148, color=SKY),
+                   big("الغائبون", size=46, color=CREAM)).arrange(DOWN, buff=0.14),
+            sq68.width - 0.36,
         ).move_to(sq68.get_center())
 
-        declared = fit(
-            VGroup(bignum("18", size=92, color=CORAL),
-                   big("المقاطعون", size=38, color=CREAM)).arrange(DOWN, buff=0.08),
-            sq18.width - 0.24,
-        ).move_to(sq18.get_center())
+        num18 = bignum("18", size=80, color=CORAL).move_to(sq18.get_center())
+        lbl18 = fit(big("المقاطعون", size=40, color=CREAM), 2.8).next_to(sq18, UP, buff=0.14)
+        declared = Group(num18, lbl18)
         clamp_safe(declared)
 
         cine(self, plate_mob,
@@ -265,9 +265,9 @@ class S49QuotaFear(Scene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "door_open.jpg", crop=(0.35, 0.06, 1.0, 0.78), focus=(0.55, 0.50),
-            darken=0.50, tint=0.30, sat=1.02,
-            scrims=(("top", 0.65, 0.38), ("bottom", 0.78, 0.44),
-                    ("right", 0.62, 0.48)),
+            darken=0.40, tint=0.32, sat=1.0,
+            scrims=(("top", 0.76, 0.42), ("bottom", 0.84, 0.46),
+                    ("right", 0.72, 0.50)),
             glow=(0.58, 0.52, (255, 176, 82), 42),
         )
         spill = CH05_PLATES.glow_ellipse(9.5, 6.2, (255, 175, 80), 46)
@@ -275,13 +275,13 @@ class S49QuotaFear(Scene):
 
         phrase = fit(
             VGroup(
-                big("باب", size=165, color=GOLD),
-                rtl_row(big("محاصصة", size=145, color=GOLD),
-                        qmark(size=145, color=CORAL), buff=0.16),
-            ).arrange(DOWN, buff=0.30, aligned_edge=RIGHT),
-            4.85,
+                big("باب", size=150, color=GOLD),
+                rtl_row(big("محاصصة", size=134, color=GOLD),
+                        qmark(size=134, color=CORAL), buff=0.16),
+            ).arrange(DOWN, buff=0.24, aligned_edge=RIGHT),
+            4.55,
         )
-        phrase.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF).to_edge(UP, buff=SMPTE_TOP_BUFF)
+        phrase.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF + 0.05).to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06)
         clamp_safe(phrase)
 
         phrase_glow = CH05_PLATES.glow_mob((18, 0, 43), 6.6, 215)
@@ -298,7 +298,7 @@ class S49QuotaFear(Scene):
         or_word = big("لو", size=54, color=GOLD)
         chip_l = choice(TEAL, "wallet-fill", "ضبط الصرف؟")
         bottom_row = Group(chip_l, or_word, chip_r).arrange(RIGHT, buff=0.55)
-        bottom_row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        bottom_row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(bottom_row, max_width=HEADLINE_MAX_WIDTH)
 
         cine(self, plate_mob,
@@ -355,9 +355,9 @@ class S50YasiriWarning(Scene):
         )
         left_col = Group(dept, section).arrange(DOWN, buff=0.55, aligned_edge=RIGHT)
         layout = Group(left_col, right_col).arrange(RIGHT, buff=0.75)
-        if layout.height > 4.65:
-            layout.scale_to_fit_height(4.65)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(layout, max_width=HEADLINE_MAX_WIDTH)
         who_glow = CH05_PLATES.glow_ellipse(5.4, 3.8, (251, 113, 133), 54).move_to(who.get_center())
 
@@ -399,10 +399,10 @@ class S51SecondFormula(Scene):
 
         panels = Group(sec_col, divider, dept).arrange(RIGHT, buff=0.65)
         unit = fit(big("وحدة العدّ غير محسومة", size=46, color=GOLD), 9.0)
-        full = Group(panels, unit).arrange(DOWN, buff=0.36)
-        if full.height > 4.75:
-            full.scale_to_fit_height(4.75)
-        full.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        full = Group(panels, unit).arrange(DOWN, buff=0.32)
+        if full.height > 4.45:
+            full.scale_to_fit_height(4.45)
+        full.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(full, max_width=HEADLINE_MAX_WIDTH)
 
         cine(self, plate_mob,
@@ -419,61 +419,51 @@ class S51SecondFormula(Scene):
 
 
 class S52Number950vs590(Scene):
-    """True 3D comparison towers (950 vs 590) with bundled SVG icons and 3D badge."""
+    """True 3D comparison towers (950 vs 590) with bundled SVG icons and clean box-free clash cue."""
     def construct(self):
         plate_mob = CH05_PLATES.plate(
-            "stamp_office.jpg", focus=(0.5, 0.5), darken=0.48,
-            tint=0.32, scrims=(("bottom", 0.78, 0.46), ("top", 0.72, 0.42)),
+            "stamp_office.jpg", focus=(0.5, 0.5), darken=0.38,
+            tint=0.34, scrims=(("bottom", 0.84, 0.48), ("top", 0.82, 0.46)),
         )
         chart_3d = bar_chart_3d(
             values=["950", "590"],
             labels=["الياسري", "المتداول"],
             colors=[C.DANGER_LIGHT, GREEN],
             max_value=1000.0,
-            bar_width=1.32,
-            bar_depth=0.90,
-            max_height=2.35,
-            spacing=3.40,
+            bar_width=1.28,
+            bar_depth=0.86,
+            max_height=1.72,
+            spacing=4.20,
             rtl=True,
-            label_size=42,
-            value_size=54,
+            label_size=40,
+            value_size=50,
             tilt_deg=(12, -10),
         )
         frame_3d_safe(chart_3d)
-        chart_3d.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        chart_3d.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
 
-        chart_3d.callouts[0].shift(UP * 0.14)
-        chart_3d.callouts[1].shift(UP * 0.14)
+        chart_3d.callouts[0].shift(UP * 0.12)
+        chart_3d.callouts[1].shift(UP * 0.12)
 
-        icon_950 = load_icon("exclamation-triangle-fill", color=C.DANGER_LIGHT, height=0.56)
-        icon_950.next_to(chart_3d.callouts[0], UP, buff=0.14)
+        icon_950 = load_icon("exclamation-triangle-fill", color=C.DANGER_LIGHT, height=0.48)
+        icon_950.next_to(chart_3d.callouts[0], UP, buff=0.10)
 
-        icon_590 = load_icon("file-earmark-text-fill", color=GREEN, height=0.56)
-        icon_590.next_to(chart_3d.callouts[1], UP, buff=0.14)
+        icon_590 = load_icon("file-earmark-text-fill", color=GREEN, height=0.48)
+        icon_590.next_to(chart_3d.callouts[1], UP, buff=0.10)
 
         cited = Group(chart_3d.base, chart_3d.bars[0], chart_3d.callouts[0], chart_3d.labels[0], icon_950)
         published = Group(chart_3d.bars[1], chart_3d.callouts[1], chart_3d.labels[1], icon_590)
 
-        clash_badge = institutional_plaque_3d(
-            title="؟",
-            subtitle="فرق الرقمين",
-            icon_name="question-circle-fill",
-            width=2.15,
-            height=1.42,
-            depth=0.22,
-            accent=GOLD,
-            body_color=C.SURFACE_DEEP,
-            title_size=50,
-            subtitle_size=38,
-            tilt_deg=(8, -6),
-        )
-        frame_3d_safe(clash_badge)
-        clash_badge.move_to(ORIGIN).shift(DOWN * 0.05)
-        clash_pool = CH05_PLATES.glow_ellipse(3.0, 2.6, (18, 0, 43), 230).move_to(clash_badge.get_center())
+        clash_badge = VGroup(
+            qmark(size=74, color=GOLD),
+            big("فرق الرقمين", size=38, color=CREAM),
+        ).arrange(DOWN, buff=0.08)
+        clash_badge.move_to(ORIGIN).shift(UP * 0.35)
+        clash_pool = CH05_PLATES.glow_ellipse(2.8, 2.2, (18, 0, 43), 230).move_to(clash_badge.get_center())
 
-        question = fit(big("خطأ استشهاد لو وثيقة؟", size=58, color=CREAM),
-                       min(9.0, HEADLINE_MAX_WIDTH))
-        question.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(RIGHT * 0.20)
+        question = fit(big("خطأ استشهاد لو وثيقة؟", size=54, color=CREAM),
+                       min(8.8, HEADLINE_MAX_WIDTH))
+        question.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.04).shift(RIGHT * 0.20)
         clamp_safe(question)
 
         cine(self, plate_mob,
@@ -499,49 +489,48 @@ class S52bStaff300to600(Scene):
         )
 
         def people(n, color):
-            return VGroup(*[icon("person-fill", color, 0.52) for _ in range(n)]).arrange(RIGHT, buff=0.14)
+            return VGroup(*[icon("person-fill", color, 0.46) for _ in range(n)]).arrange(RIGHT, buff=0.12)
 
-        start = rtl_row(big("نحو", size=42, color=CREAM),
-                        bignum("300", size=112, color=SKY), buff=0.18)
-        start_people = people(3, SKY).next_to(start, DOWN, buff=0.16)
+        start = rtl_row(big("نحو", size=38, color=CREAM),
+                        bignum("300", size=78, color=SKY), buff=0.14)
+        start_people = people(3, SKY).next_to(start, DOWN, buff=0.12)
         start_block = Group(start, start_people)
 
-        reach = rtl_row(big("نحو", size=42, color=CREAM),
-                        bignum("600", size=112, color=GOLD),
-                        big("موظف", size=44, color=CREAM), buff=0.18)
-        reach_people = people(6, GOLD).next_to(reach, DOWN, buff=0.16)
+        reach = rtl_row(big("نحو", size=38, color=CREAM),
+                        bignum("600", size=78, color=GOLD),
+                        big("موظف", size=38, color=CREAM), buff=0.14)
+        reach_people = people(6, GOLD).next_to(reach, DOWN, buff=0.12)
         reach_pair = Group(reach, reach_people)
 
-        top_row = Group(reach_pair, start_block).arrange(RIGHT, buff=1.15, aligned_edge=UP)
+        top_row = Group(reach_pair, start_block).arrange(RIGHT, buff=1.10, aligned_edge=UP)
 
         divider = DashedVMobject(
-            Line(RIGHT * 5.0, LEFT * 5.0, color=CREAM, stroke_width=3.5, stroke_opacity=0.50),
-            num_dashes=24,
+            Line(RIGHT * 4.5, LEFT * 4.5, color=CREAM, stroke_width=3.5, stroke_opacity=0.50),
+            num_dashes=22,
         )
-        versus_txt = big("مقابل", size=40, color=GOLD)
-        versus = Group(divider, versus_txt).arrange(DOWN, buff=0.10)
+        versus_txt = big("مقابل", size=38, color=GOLD)
+        versus = Group(divider, versus_txt).arrange(DOWN, buff=0.06)
 
         staff = rtl_row(
-            big("كوادر الهيئة", size=42, color=CREAM),
-            bignum("4,000", size=104, color=TEAL),
-            buff=0.28,
+            big("كوادر الهيئة", size=38, color=CREAM),
+            bignum("4,000", size=74, color=TEAL),
+            buff=0.20,
         )
-        question = big("المركز بس لو المنقولين؟", size=42, color=CORAL)
+        question = fit(big("المركز بس لو المنقولين؟", size=38, color=CORAL), 8.2)
 
-        bot_row = Group(question, staff).arrange(RIGHT, buff=0.55)
-        full = Group(top_row, versus, bot_row).arrange(DOWN, buff=0.26)
-        if full.height > 4.65:
-            full.scale_to_fit_height(4.65)
-        full.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
-        clamp_container(full, max_width=HEADLINE_MAX_WIDTH)
+        full = Group(top_row, versus, staff, question).arrange(DOWN, buff=0.18)
+        if full.height > 4.25:
+            full.scale_to_fit_height(4.25)
+        full.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
+        clamp_container(full, max_width=9.6)
 
         arrow = Arrow(
             start.get_left() + LEFT * 0.14, reach.get_right() + RIGHT * 0.14,
-            color=GOLD, stroke_width=9, buff=0,
+            color=GOLD, stroke_width=8, buff=0,
             max_tip_length_to_length_ratio=0.30,
         )
-        nodate = fit(big("بلا موعد وصول", size=38, color=CORAL), 2.55)
-        nodate.next_to(arrow, DOWN, buff=0.20)
+        nodate = fit(big("بلا موعد وصول", size=38, color=CORAL), 3.4)
+        nodate.next_to(top_row, UP, buff=0.18).set_x(arrow.get_center()[0])
         clamp_safe(nodate)
         reach_block = Group(arrow, reach, reach_people, nodate)
         staff_block = Group(versus, staff)
@@ -560,37 +549,37 @@ class S53PostsBeforeBudget(Scene):
     """Posts created before announced budget: giant ؟ hanging from crane cable."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "crane_night.jpg", focus=(0.46, 0.62), darken=0.46,
-            tint=0.14, sat=0.95, blur=5.0,
-            scrims=(("bottom", 0.78, 0.44), ("left", 0.62, 0.48),
-                    ("top", 0.55, 0.36)),
+            "crane_night.jpg", focus=(0.46, 0.62), darken=0.40,
+            tint=0.18, sat=0.92, blur=5.0,
+            scrims=(("bottom", 0.84, 0.46), ("left", 0.68, 0.48),
+                    ("top", 0.62, 0.38)),
         )
         building = CH05_PLATES.fg(
-            "ch08_10/bank.jpg", 4.2, 4.6, focus=(0.45, 0.74),
+            "ch08_10/bank.jpg", 3.8, 3.85, focus=(0.45, 0.74),
             feather=0.20, darken=0.90, tint=0.24, sat=0.85,
         )
-        building.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        building.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_safe(building)
 
         late = fit(
-            VGroup(big("بلا ميزانية", size=136, color=TEAL),
-                   big("معلنة", size=82, color=GOLD)).arrange(DOWN, buff=0.18),
-            5.6,
+            VGroup(big("بلا ميزانية", size=124, color=TEAL),
+                   big("معلنة", size=78, color=GOLD)).arrange(DOWN, buff=0.16),
+            5.4,
         )
-        posts = fit(big("مناصب ورواتب", size=56, color=C.CORAL_LIGHT), 5.6)
-        question = fit(big("منين تندفع؟", size=62, color=CREAM), 5.0)
-        left_col = Group(late, posts, question).arrange(DOWN, buff=0.34)
-        left_col.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
-        clamp_container(left_col, max_width=5.8)
+        posts = fit(big("مناصب ورواتب", size=54, color=C.CORAL_LIGHT), 5.4)
+        question = fit(big("منين تندفع؟", size=58, color=CREAM), 4.8)
+        left_col = Group(late, posts, question).arrange(DOWN, buff=0.30)
+        left_col.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
+        clamp_container(left_col, max_width=5.6)
 
         late_glow = Group(
             CH05_PLATES.glow_ellipse(8.2, 5.6, (18, 0, 43), 252).move_to(late.get_center()),
             CH05_PLATES.glow_ellipse(7.6, 4.0, (18, 0, 43), 248).move_to(late.get_center()).shift(UP * 0.4),
         )
 
-        hero_ring = Circle(radius=0.96, stroke_color=GOLD, stroke_width=10,
+        hero_ring = Circle(radius=0.88, stroke_color=GOLD, stroke_width=10,
                            fill_color=C.BG, fill_opacity=0.82)
-        hero_ring.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF + 0.45).to_edge(UP, buff=SMPTE_TOP_BUFF + 0.35)
+        hero_ring.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF + 0.45).to_edge(UP, buff=SMPTE_TOP_BUFF + 0.24)
         clamp_safe(hero_ring)
         hero_q = qmark(size=140, color=GOLD).move_to(hero_ring.get_center())
         hook_pt = hero_ring.get_top() + UP * 0.36
@@ -641,8 +630,8 @@ class S53BBudgetTax10(Scene):
         )
         question = fit(big("استمرار لو فرض جديد؟", size=60, color=CORAL), 9.6)
 
-        col = Group(title, hero, question).arrange(DOWN, buff=0.44)
-        col.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25)
+        col = Group(title, hero, question).arrange(DOWN, buff=0.40)
+        col.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.30)
         clamp_container(col, max_width=HEADLINE_MAX_WIDTH)
 
         cine(self, plate_mob,
@@ -691,10 +680,10 @@ class S53ETwoBudgetDates(Scene):
             buff=0.16,
         )
 
-        full = Group(title, cards, update).arrange(DOWN, buff=0.34)
-        if full.height > 4.75:
-            full.scale_to_fit_height(4.75)
-        full.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        full = Group(title, cards, update).arrange(DOWN, buff=0.30)
+        if full.height > 4.45:
+            full.scale_to_fit_height(4.45)
+        full.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(full, max_width=HEADLINE_MAX_WIDTH)
 
         cine(self, plate_mob,
@@ -727,10 +716,10 @@ class S53FCelebrityAdFees(Scene):
         hero = Group(hero_glow, hero_ring, hero_icon)
         norate = big("بلا نسبة منشورة", size=52, color=CORAL)
 
-        col = Group(line1, line2, hero, norate).arrange(DOWN, buff=0.28)
-        if col.height > 4.70:
-            col.scale_to_fit_height(4.70)
-        col.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.15)
+        col = Group(line1, line2, hero, norate).arrange(DOWN, buff=0.26)
+        if col.height > 4.45:
+            col.scale_to_fit_height(4.45)
+        col.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(col, max_width=HEADLINE_MAX_WIDTH)
 
         cine(self, plate_mob,
@@ -777,10 +766,10 @@ class S53CArticle19Retain80(Scene):
         )
         frame_3d_safe(gauge_3d)
 
-        col = Group(title, who, gauge_3d).arrange(DOWN, buff=0.24)
-        if col.height > 4.75:
-            col.scale_to_fit_height(4.75)
-        col.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        col = Group(title, who, gauge_3d).arrange(DOWN, buff=0.22)
+        if col.height > 4.45:
+            col.scale_to_fit_height(4.45)
+        col.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(col, max_width=HEADLINE_MAX_WIDTH)
 
         _vig = CH05_PLATES.glow_mob((18, 0, 43), 8.6, 235)
@@ -808,7 +797,7 @@ class S53DTax20CancelledVs10(Scene):
             glow=(0.5, 0.42, (251, 113, 133), 40),
         )
         baseline = Line(RIGHT * 5.2, LEFT * 5.2, color=CREAM, stroke_width=6, stroke_opacity=0.9)
-        baseline.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.85)
+        baseline.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 1.08)
         clamp_safe(baseline)
 
         bar20 = bar_rect(2.20, 20 * 0.125, CORAL, opacity=0.92)
