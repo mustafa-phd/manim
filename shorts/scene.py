@@ -54,6 +54,7 @@ from episode_facts import (
     CASH_OUTSIDE_BANKS_PERCENT,
     ECOMMERCE_SALES_AR,
     ECOMMERCE_SALES_BILLIONS,
+    GTMI_IRAQ_SCORE,
     PROFIT_TAX_HIGH_MILLIONS,
     PROFIT_TAX_LOW_MILLIONS,
     PROFIT_TAX_RANGE_AR,
@@ -1335,8 +1336,11 @@ SHORT03_BEATS: tuple[RetentionBeat, ...] = (
         beat_id="PAYOFF_10_20S",
         start_s=15.0,
         end_s=26.0,
-        purpose="3D bar chart comparing one oil day ($228M) vs annual e-commerce tax ($84M) vs customs ($1800M).",
-        cue_text="84 مليون أقل من نصف يوم نفط",
+        purpose=(
+            "3D bar chart comparing one oil day ($228M) vs annual e-commerce profit tax "
+            "($84M at 10% net margin, up to $168M at 20% margin) vs customs ($1800M)."
+        ),
+        cue_text="84 مليون بهامش 10% أقل من نصف يوم نفط",
     ),
     RetentionBeat(
         beat_id="BRIDGE_OUTRO",
@@ -1407,7 +1411,7 @@ class Short03OilVsTechScene(VerticalShortScene):
             colors=[BLUE, GOLD, GREEN],
             icon_name="chart-column",
         )
-        cap3 = vertical_caption_bar("ضريبة التجارة 84 مليون سنوياً فقط", allow_latin=True)
+        cap3 = vertical_caption_bar("ضريبة 84 مليون سنوياً بهامش ربح 10%", allow_latin=True)
         self.place_hero(bar_3d, y_center=2.20)
         self.set_caption(cap3)
         self.add(bar_3d)
@@ -1417,16 +1421,16 @@ class Short03OilVsTechScene(VerticalShortScene):
 
         self.clear_stage()
         comp = vertical_comparison_card(
-            title="النفط مقابل أرباح التجارة الرقمية",
+            title="النفط مقابل أرباح التجارة بهامش عشرة بالمئة",
             right_label="يوم نفط واحد",
             right_value="228 مليون",
-            left_label="ضريبة سنة كاملة",
+            left_label="ضريبة سنة بهامش عشرة بالمئة",
             left_value="84 مليون",
             right_is_good=True,
             right_icon="droplet",
             left_icon="microchip",
         )
-        cap4 = vertical_caption_bar("84 مليون أقل من نصف يوم نفط واحد", allow_latin=True)
+        cap4 = vertical_caption_bar("84 مليون بهامش 10% أقل من نصف يوم نفط", allow_latin=True)
         self.place_hero(comp, y_center=2.20)
         self.set_caption(cap4)
         self.add(comp)
@@ -1662,8 +1666,8 @@ SHORT05_BEATS: tuple[RetentionBeat, ...] = (
         beat_id="ESCALATE_5_10S",
         start_s=7.0,
         end_s=17.0,
-        purpose="3D bar chart comparing GTMI 2025 scores: Iraq 46.4 vs Jordan 91 vs Saudi 99.5.",
-        cue_text="العراق 46.4 مقابل الأردن 91",
+        purpose=f"3D bar chart comparing GTMI 2025 scores: Iraq {GTMI_IRAQ_SCORE}% vs Jordan 91% vs Saudi 99.5%.",
+        cue_text=f"العراق {GTMI_IRAQ_SCORE}% مقابل الأردن 91%",
     ),
     RetentionBeat(
         beat_id="PAYOFF_10_20S",
@@ -1716,7 +1720,7 @@ class Short05FutureDecisionScene(VerticalShortScene):
         self.clear_stage()
         gtmi_chart = vertical_3d_bar_chart(
             title="مؤشر نضج الحكومة الرقمية",
-            values=[99.5, 91.0, 46.4],
+            values=[99.5, 91.0, GTMI_IRAQ_SCORE],
             labels=["السعودية", "الأردن", "العراق"],
             colors=[GREEN, BLUE, GOLD],
             icon_name="chart-column",
@@ -1740,7 +1744,7 @@ class Short05FutureDecisionScene(VerticalShortScene):
             right_icon="circle-check",
             left_icon="circle-xmark",
         )
-        cap3 = vertical_caption_bar("العراق 46.4 والأردن تجاوز 91 نقطة", allow_latin=True)
+        cap3 = vertical_caption_bar(f"العراق {GTMI_IRAQ_SCORE}% والأردن تجاوز 91%", allow_latin=True)
         self.place_hero(comp, y_center=2.20)
         self.set_caption(cap3)
         self.add(comp)
@@ -1771,8 +1775,8 @@ class Short05FutureDecisionScene(VerticalShortScene):
         closing_plaque = vertical_3d_plaque(
             title="الاختبارات الثلاثة الحاسمة",
             subtitle="الحساب والقانون ومعاملة الموبايل",
-            value_text="46.4",
-            is_percent=False,
+            value_text=f"{GTMI_IRAQ_SCORE}",
+            is_percent=True,
             icon_name="compass",
             accent_color=GOLD,
         )
@@ -1891,7 +1895,7 @@ SHORTS_CATALOG: dict[str, ShortCatalogEntry] = {
         hook_text="المادة 19 تغيّر فاتورتك؟",
         loop_bridge_phrase="وإذا أُقرت صلاحية 80% فالسؤال",
         duration_target_s=34.0,
-        long_form_cta_target="ep01_iraq_digital_ministry#ch05_budget",
+        long_form_cta_target="ep01_iraq_digital_ministry#ch07_boycott",
         long_form_cta_label="التحليل القانوني الكامل بالرابط",
         three_d_components=("institutional_plaque_3d", "radial_gauge_3d", "building_tower_3d"),
     ),
