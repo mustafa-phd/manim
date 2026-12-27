@@ -1,35 +1,28 @@
 """Chapter 8 (S54-S65) — ministry structure & institutional transfer choreography."""
 import math
 
-from manim import DOWN, LEFT, RIGHT, Arc, Arrow, Circle, DashedVMobject, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, DashedVMobject, Dot, Group, Line, MoveAlongPath, Scene, VGroup
 
 from common import (CORAL, GOLD, SKY, TEAL, VIOLET, building_tower_3d,
-                    clamp_safe, fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, load_icon, orbital_network_3d,
-                    rtl_row)
-from components.shot_helpers import ch08_plate as plate, cine_graph as cine, count_motion, decree_chip, disc_node, head_q, link, pulse, shot_big as big, shot_bignum as bignum, shot_counter as counter
+                    clamp_safe, divider, fit, frame_3d_safe, headline, icon,
+                    institutional_plaque_3d, label_plate, load_icon,
+                    orbital_network_3d, rtl_row)
+from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
+                                     count_motion, decree_chip, disc_node,
+                                     head_q, plaque, pulse, shot_big as big,
+                                     shot_bignum as bignum,
+                                     shot_counter as counter)
 from realmedia import bg, card, glow
-from theme import C, HEADLINE_MAX_WIDTH
+from theme import C, HEADLINE_MAX_WIDTH, ensure_contrast
 
 CREAM = C.CREAM
-SHADOW = C.SHADOW
-INK = C.AMBER_DARK
 A = "ch08_10/"
 
 
 class S54NotFromZero(Scene):
-    """helium2 dec26: no 8+5=13 equation and no company as a
-    new formation. Script: five bodies transferred by a
-    reported letter, seven reported FIELDS (مجالات عمل مو
-    أسماء رسمية للدوائر), and an existing company whose fate
-    is an open question. Three separate groups, no total
-    asserted; decree 590 named as the minister's statement
-    basis, not as a published certainty."""
+    """Three separate groups (5 bodies, 7 work fields, 1 existing company) with
+    no asserted total; decree 590 named as the minister's statement basis."""
     def construct(self):
-        # helium10-B: aerial plate dimmed hard (it was bright
-        # speckle competing with the numbers) and each group
-        # sits in its own bubble so the three read as three
-        # separate things, never one equation.
         p = plate("baghdad_nasa.jpg", darken=0.58, tint=0.38)
         halo = glow((240, 180, 41), width=9.5, alpha=110)
 
@@ -79,32 +72,28 @@ class S54NotFromZero(Scene):
         triad = rtl_row(five, seven, company, buff=0.32)
         fit(triad, HEADLINE_MAX_WIDTH)
         frame_3d_safe(triad)
-        triad.shift(DOWN * 0.25)
+        triad.to_edge(DOWN, buff=0.62)
         clamp_safe(triad)
-        halo.move_to(triad.get_center())
+        halo.shift(triad.get_center() - halo.get_center())
 
-        decree_t = VGroup(decree_chip(size=38, num_size=56),
-                          big("حسب بيان الوزير", size=38, color=CREAM))
-        decree_t.arrange(DOWN, buff=0.08)
+        decree_t = VGroup(
+            decree_chip(size=38, num_size=56),
+            big("حسب بيان الوزير", size=38, color=CREAM),
+        ).arrange(DOWN, buff=0.08)
         fit(decree_t, 4.4)
-        decree_bg = RoundedRectangle(
-            corner_radius=0.18, width=decree_t.width + 0.48,
-            height=decree_t.height + 0.30, fill_color=C.AMBER_DARK,
-            fill_opacity=0.94, stroke_color=GOLD, stroke_width=4)
-        decree_t.move_to(decree_bg.get_center())
-        decree = Group(decree_bg, decree_t)
+        decree = label_plate(
+            decree_t, GOLD, pad_x=0.24, pad_y=0.15, fill=C.AMBER_DARK,
+            opacity=0.94, radius=0.18, stroke_width=4,
+        )
         decree.next_to(triad, DOWN, buff=0.34).align_to(company, LEFT)
         clamp_safe(decree)
 
-        letter_t = big("بكتاب منقول عن الأمانة العامة", size=44,
-                       color=SKY)
+        letter_t = big("بكتاب منقول عن الأمانة العامة", size=44, color=SKY)
         fit(letter_t, 4.8)
-        letter_bg = RoundedRectangle(
-            corner_radius=0.34, width=letter_t.width + 0.62,
-            height=letter_t.height + 0.34, fill_color=C.BG,
-            fill_opacity=0.88, stroke_color=SKY, stroke_width=3.5)
-        letter_t.move_to(letter_bg.get_center())
-        letter = Group(letter_bg, letter_t)
+        letter = label_plate(
+            letter_t, SKY, pad_x=0.31, pad_y=0.17, fill=C.BG,
+            opacity=0.88, radius=0.34, stroke_width=3.5,
+        )
         letter.next_to(triad, DOWN, buff=0.34).align_to(five, RIGHT)
         clamp_safe(letter)
 
@@ -113,13 +102,11 @@ class S54NotFromZero(Scene):
 
 
 class S55SevenDirectorates(Scene):
-    """helium5-B: seven WORK FIELDS in the script's three spoken
-    groups (line 49: فلوس وخدمات 3 / تقنية 2 / حماية 2), each
-    field its own chip -- no merged pairs, no «عنصر واحد», no
-    dot numbering, one accent. مجالات عمل, مو أسماء رسمية."""
+    """Seven work fields in three spoken groups (3 / 2 / 2), each field its own
+    canonical label plate beside a 3D orbital hub."""
     def construct(self):
         p = plate("s55_seven_directorates_org.jpg", darken=0.40, tint=0.58)
-        orbit_3d = orbital_network_3d(
+        hero = orbital_network_3d(
             "7 مجالات",
             ["فلوس", "تقنية", "حماية"],
             orbit_radius=1.45,
@@ -130,71 +117,62 @@ class S55SevenDirectorates(Scene):
             ring_tilt_deg=24.0,
             label_size=38,
         )
-        frame_3d_safe(orbit_3d)
-        orbit_3d.scale_to_fit_width(3.15).move_to([4.55, 0.25, 0])
-        hero = orbit_3d
-        # F2: no «مجالات عمل» under the 7 -- headline + hero said
-        # سبعة/7 مجالات twice, and the label touched «حماية»
-        groups = [("فلوس وخدمات",
-                   ["اقتصاد رقمي", "مدفوعات إلكترونية", "حوكمة وتبسيط إجراءات"]),
-                  ("تقنية", ["ذكاء اصطناعي", "ابتكار"]),
-                  ("حماية", ["أمن سيبراني", "معلومات وبيانات"])]
+        frame_3d_safe(hero)
+        hero.scale_to_fit_width(3.15)
+
+        groups = [
+            ("فلوس وخدمات", ["اقتصاد رقمي", "مدفوعات إلكترونية", "حوكمة وتبسيط إجراءات"]),
+            ("تقنية", ["ذكاء اصطناعي", "ابتكار"]),
+            ("حماية", ["أمن سيبراني", "معلومات وبيانات"]),
+        ]
         rows = []
         for i, (gname, fields) in enumerate(groups):
-            y = 1.72 - i * 1.52
-            glab = big(gname, size=42, color=GOLD)  # F2: group labels a size step up
-            glab.shift([2.15 - glab.get_right()[0], (y + 0.44) - glab.get_center()[1], 0])
+            glab = big(gname, size=42, color=GOLD)
             chips = []
             for f in fields:
                 t = big(f, size=44, color=CREAM)
-                t.scale_to_fit_height(0.48)  # F2: chip text a size step up
-                pad = 0.64 if f.startswith("حوكمة") else 0.46
-                chip = RoundedRectangle(
-                    corner_radius=0.14, width=t.width + pad,
-                    height=t.height + 0.32, fill_color=C.BG,
-                    fill_opacity=0.88, stroke_color=GOLD, stroke_width=3)
-                t.move_to(chip.get_center())
-                chips.append(VGroup(chip, t))
-            row = VGroup(*chips).arrange(LEFT, buff=0.20)
+                t.scale_to_fit_height(0.48)
+                pad_x = 0.32 if f.startswith("حوكمة") else 0.23
+                chips.append(label_plate(
+                    t, GOLD, pad_x=pad_x, pad_y=0.16, fill=C.BG,
+                    opacity=0.88, radius=0.14, stroke_width=3,
+                ))
+            row = Group(*chips).arrange(LEFT, buff=0.20)
             cap = 8.15 if i == 0 else 7.95
-            right_edge = 2.15
             if row.width > cap:
-                row.scale(cap / row.width)
-            row.shift([right_edge - row.get_right()[0], (y - 0.30) - row.get_center()[1], 0])
-            rows.append(Group(glab, row))
+                row.scale_to_fit_width(cap)
+            rows.append(Group(glab, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT))
+
+        rows_col = Group(*rows).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
+        main_row = Group(rows_col, hero).arrange(RIGHT, buff=0.45)
+        fit(main_row, HEADLINE_MAX_WIDTH + 1.0)
         note = big("مو أسماء رسمية للدوائر", size=50, color=GOLD)
-        fit(note, 8.5).move_to([-1.55, -2.95, 0])
+        fit(note, 8.5)
+        layout = Group(main_row, note).arrange(DOWN, buff=0.34)
+        if layout.height > 5.15:
+            layout.scale_to_fit_height(5.15)
+        layout.to_edge(DOWN, buff=0.48)
+        clamp_safe(layout)
         cine(self, p, headline("مجالات العمل", size=68),
              [hero, *rows, note], motion=pulse(*rows))
 
 
 class S56TheCompany(Scene):
-    """helium5-B: the company is the visual hero -- its building
-    card large on the right with the name plate on it; the
-    transfer questions stand left as three open chips and one
-    verdict question. Script line 51: a 15 December official
-    publication still calls it تابعة لوزارة الصناعة والمعادن,
-    so أكو نقل مقرر أصلاً؟ stays open, nothing asserted."""
+    """Company building card on the right with its name plate; three open
+    transfer question chips and verdict question on the left."""
     def construct(self):
-        # helium13-E: background no longer repeats the hero
-        # building -- office binders (CC BY 2.0, documented in
-        # SOURCES-ch08_10), dimmed hard behind the questions
         p = plate("binders.jpg", darken=0.16, tint=0.66)
-        hero = card(A + "office_night_fix.jpg", width=5.6, ratio=0.62,
+        hero = card(A + "office_night_fix.jpg", width=5.4, ratio=0.62,
                     darken=0.98, tint=0.05)
-        hero.move_to([3.85, 1.38, 0])  # F2: name plate clear below it
-        name2 = big("للأنظمة الإلكترونية", size=58, color=GOLD)
-        name = VGroup(big("الشركة العامة", size=58, color=CREAM),
-                      name2)
-        name.arrange(DOWN, buff=0.12)
-        fit(name, 5.3).move_to([3.85, -1.18, 0])
-        name_bg = RoundedRectangle(
-            corner_radius=0.16, width=name.width + 0.62,
-            height=name.height + 0.44, fill_color=C.BG,
-            fill_opacity=0.90, stroke_color=GOLD, stroke_width=3
-        ).move_to(name.get_center())
-        # helium13-E: status split into two balanced bigger
-        # lines (was one small line squeezed to 6.1 wide)
+        name = VGroup(
+            big("الشركة العامة", size=58, color=CREAM),
+            big("للأنظمة الإلكترونية", size=58, color=GOLD),
+        ).arrange(DOWN, buff=0.12)
+        fit(name, 5.1)
+        name_plate = label_plate(
+            name, GOLD, pad_x=0.31, pad_y=0.22, fill=C.BG,
+            opacity=0.90, radius=0.16, stroke_width=3,
+        )
         status = VGroup(
             rtl_row(big("منشور", size=54, color=TEAL),
                     bignum("15", size=62, color=TEAL),
@@ -202,313 +180,258 @@ class S56TheCompany(Scene):
                     buff=0.24),
             big("تابعة للصناعة والمعادن", size=54, color=TEAL),
         ).arrange(DOWN, buff=0.14)
-        fit(status, 5.65).move_to([3.78, -2.78, 0])
-        clamp_safe(status)
-        qhead = rtl_row(
-            load_icon("diagram-3-fill", pack="bootstrap", color=CORAL, height=0.54),
-            big("شنو ينتقل؟", size=60, color=CREAM),
-            buff=0.24,
-        )
-        qhead.move_to([-3.55, 2.45, 0])
+        fit(status, 5.4)
+        right_col = Group(hero, name_plate, status).arrange(DOWN, buff=0.26)
+
         tower_3d = building_tower_3d(
             floors=4, width=0.95, depth=0.75, floor_height=0.24,
             accent=GOLD, icon_name="building", tilt_deg=(12, -16),
         )
         frame_3d_safe(tower_3d)
-        tower_3d.scale_to_fit_height(1.55).move_to([0.10, -1.20, 0])
-        chips = []
-        for i, text in enumerate(["بملاكاتها؟", "بأصولها؟", "بمقراتها؟"]):
-            t = big(text, size=52, color=CREAM)
-            chip = RoundedRectangle(
-                corner_radius=0.16, width=4.35, height=1.02,
-                fill_color=C.BG, fill_opacity=0.88,
-                stroke_color=CORAL, stroke_width=4)
-            t.move_to(chip.get_center())
-            chips.append(Group(chip, t).move_to([-3.55, 1.25 - i * 1.32, 0]))
-        verdict = big("أكو نقل مقرر أصلاً؟", size=56, color=CORAL)
-        fit(verdict, 5.9).move_to([-3.55, -2.55, 0])
-        arrow = Arrow([0.55, 0.55, 0], [-1.05, 0.55, 0], color=GOLD,
+        tower_3d.scale_to_fit_height(1.55)
+        arrow = Arrow(RIGHT * 0.75, LEFT * 0.75, color=GOLD,
                       stroke_width=8, buff=0,
                       max_tip_length_to_length_ratio=0.30)
+        mid_col = Group(arrow, tower_3d).arrange(DOWN, buff=0.55)
+
+        qhead = rtl_row(
+            load_icon("diagram-3-fill", pack="bootstrap", color=CORAL, height=0.54),
+            big("شنو ينتقل؟", size=60, color=CREAM),
+            buff=0.24,
+        )
+        chips = []
+        for text in ("بملاكاتها؟", "بأصولها؟", "بمقراتها؟"):
+            t = big(text, size=52, color=CREAM)
+            chip_bg = plaque(4.35, 1.02, color=CORAL, fill=C.BG, opacity=0.88)
+            chips.append(Group(chip_bg, t))
+        chips_col = Group(*chips).arrange(DOWN, buff=0.26)
+        verdict = big("أكو نقل مقرر أصلاً؟", size=56, color=CORAL)
+        fit(verdict, 5.4)
+        left_col = Group(qhead, chips_col, verdict).arrange(DOWN, buff=0.28)
+
+        layout = Group(left_col, mid_col, right_col).arrange(RIGHT, buff=0.36)
+        fit(layout, HEADLINE_MAX_WIDTH + 1.4)
+        clamp_safe(layout)
         cine(self, p, None,
-             [hero, Group(name_bg, name), status, tower_3d, arrow, qhead,
-              *chips, verdict], motion=pulse(*chips))
+             [hero, name_plate, status, tower_3d, arrow, qhead, *chips, verdict],
+             motion=pulse(*chips))
+
 
 class S57StaffWithoutAssets(Scene):
-    """helium9-C: radical break from S56 (dark office card +
-    question chips). Bright daylight Baghdad plate and ONE
-    unknown-share ring: gold arc «ينتقل» against coral
-    «يبقى؟», ؟ at the centre, because the split point is
-    exactly what is unpublished (script line 51: تنتقل
-    بملاكاتها وأصولها ومقراتها لو بجزء منها؟)."""
+    """Unknown-share dashed ring with ؟ hub flanked by relational side panels."""
     def construct(self):
-        # helium10-B: plate dimmed so ring/labels carry.
         p = bg(A + "dawn_baghdad.jpg", darken=0.60, tint=0.30,
                scrims=(("top", 0.85, 0.42), ("bottom", 0.88, 0.50),
                        ("left", 0.55, 0.42), ("right", 0.55, 0.42)))
-        # helium14-B: ring calmed to two NEUTRALS (cream /
-        # slate), exact dashed halves as before -- the split
-        # is unpublished, so the ring asserts nothing and no
-        # longer shouts gold/coral over the boats. Colour
-        # lives only in the words. Each side's pair sits on
-        # its own dimmed panel with a clear divider line
-        # between the upper pair (ينتقل/يبقى؟) and the lower
-        # pair (الكل/لو جزء منها؟), real air between them.
-        centre = [0.55, -0.08, 0]
-        halo = glow((237, 230, 214), width=7.2, alpha=85).move_to(centre)
-        ring_bg = Circle(radius=1.88, stroke_color=C.BG,
-                         stroke_width=46, stroke_opacity=0.55,
-                         fill_opacity=0).move_to(centre)
+        halo = glow((237, 230, 214), width=6.6, alpha=85)
+        ring_bg = Circle(radius=1.78, stroke_color=C.BG,
+                         stroke_width=44, stroke_opacity=0.55,
+                         fill_opacity=0)
+
         def half_arc(angle, color):
-            arc = Arc(radius=1.88, start_angle=math.pi / 2,
-                      angle=angle, color=color, stroke_width=40)
-            arc.move_arc_center_to(centre)
-            return DashedVMobject(arc, num_dashes=12,
-                                  dashed_ratio=0.62)
+            arc = Arc(radius=1.78, start_angle=math.pi / 2,
+                      angle=angle, color=color, stroke_width=38)
+            return DashedVMobject(arc, num_dashes=12, dashed_ratio=0.62)
+
         right_arc = half_arc(-math.pi, C.PAPER)
         left_arc = half_arc(math.pi, C.SLATE_LIGHT)
-        hub = Group(Circle(radius=1.16, fill_color=C.BG,
-                           fill_opacity=0.88, stroke_color=C.PAPER,
-                           stroke_width=5).move_to(centre),
-                    big("؟", size=150, color=CREAM).move_to(centre))
+        hub = Group(
+            Circle(radius=1.10, fill_color=C.BG, fill_opacity=0.88,
+                   stroke_color=C.PAPER, stroke_width=5),
+            big("؟", size=144, color=CREAM),
+        )
+        ring_grp = Group(halo, ring_bg, left_arc, right_arc, hub)
 
-        def side_panel(cx, width, top_text, top_color,
-                       bot_text, bot_color):
-            # F2: panel measured to its two lines (4.30 tall left
-            # an empty middle band in both side boxes)
-            panel = RoundedRectangle(
-                corner_radius=0.22, width=width, height=3.35,
-                fill_color=C.BG, fill_opacity=0.74,
-                stroke_color=C.SLATE_LIGHT, stroke_width=2.5,
-                stroke_opacity=0.55).move_to([cx, -0.55, 0])
-            top = big(top_text, size=76, color=top_color)
-            fit(top, width - 0.75).move_to([cx, 0.32, 0])
-            divider = Line([cx - width / 2 + 0.38, -0.55, 0],
-                           [cx + width / 2 - 0.38, -0.55, 0],
-                           color=C.PAPER, stroke_width=3,
-                           stroke_opacity=0.50)
-            bot = big(bot_text, size=72, color=bot_color)
-            fit(bot, width - 0.75).move_to([cx, -1.42, 0])
-            return Group(panel, top, divider, bot)
+        def side_panel(width, top_text, top_color, bot_text, bot_color):
+            top = big(top_text, size=72, color=top_color)
+            fit(top, width - 0.75)
+            rule = divider(color=C.PAPER, width=width - 0.76, stroke_width=3, opacity=0.50)
+            bot = big(bot_text, size=68, color=bot_color)
+            fit(bot, width - 0.75)
+            body = VGroup(top, rule, bot).arrange(DOWN, buff=0.34)
+            return label_plate(
+                body, C.SLATE_LIGHT, pad_x=0.38, pad_y=0.34, fill=C.BG,
+                opacity=0.74, radius=0.22, stroke_width=2.5,
+            )
 
-        moved_panel = side_panel(5.12, 3.45, "ينتقل", GOLD,
-                                 "الكل", GOLD)
-        rest_panel = side_panel(-4.42, 5.15, "يبقى؟", CORAL,
-                                "لو جزء منها؟", CORAL)
+        moved_panel = side_panel(3.45, "ينتقل", GOLD, "الكل", GOLD)
+        rest_panel = side_panel(4.85, "يبقى؟", CORAL, "لو جزء منها؟", CORAL)
+        main_row = Group(rest_panel, ring_grp, moved_panel).arrange(RIGHT, buff=0.40)
+        fit(main_row, HEADLINE_MAX_WIDTH + 1.2)
+        main_row.to_edge(DOWN, buff=0.62)
+        clamp_safe(main_row)
 
         def go(scene):
-            scene.play(right_arc.animate.rotate(
-                -0.22, about_point=centre), run_time=0.6)
-            scene.play(right_arc.animate.rotate(
-                0.22, about_point=centre), run_time=0.6)
+            centre = hub.get_center()
+            scene.play(right_arc.animate.rotate(-0.22, about_point=centre), run_time=0.6)
+            scene.play(right_arc.animate.rotate(0.22, about_point=centre), run_time=0.6)
             scene.play(hub.animate.scale(1.12), run_time=0.4)
             scene.play(hub.animate.scale(1 / 1.12), run_time=0.4)
-        cine(self, p, head_q("شگد ينتقل؟", size=68),
-             [halo, ring_bg, left_arc, right_arc, hub,
-              moved_panel, rest_panel], motion=go)
 
-# helium12-B: S58FiveBodies DELETED (was the five-body name
-# list «كتاب منقول: ضم خمس جهات»). It repeated the same five
-# bodies already counted in S54 («5 جهات منقولة»), mapped by
-# origin in S59 and gathered under one roof in S61, so the
-# list shot added a fourth telling with no new fact. Order
-# now runs S57 -> S59 with no narrative break: S54 states
-# the five, S59 names them by source, S61 closes the roof.
-# FOR LATER cues/manifest UPDATE (not done here): drop the
-# S58 row/elements from cues-ch08_10.md (its spoken span
-# «قرار ضم خمس جهات إلها» -> «والخامسة هيئة البحث العلمي»
-# must re-attach to S59's lanes) and remove S58 from the
-# helium manifest/sheets; total shot count drops by one.
+        cine(self, p, head_q("شگد ينتقل؟", size=68),
+             [halo, ring_bg, left_arc, right_arc, hub, moved_panel, rest_panel],
+             motion=go)
 
 
 class S59WhereFrom(Scene):
-    """helium6-C, angle = ORIGIN only; helium10-B simplified:
-    three HORIZONTAL lanes (source right, body pills riding
-    the lane) into one vertical bus and ONE arrow into the
-    ministry hub -- no diagonal arrow fan. التحول/الذكاء/
-    الأمن from the PM office, البيانات الجغرافية from
-    مستشارية الأمن القومي, هيئة البحث from التعليم العالي.
-    Count is S54 (S58 list deleted helium12-B), roof is S61.
-    Map itself unchanged (protected)."""
+    """Three horizontal source lanes converging through one vertical bus and
+    arrow into the ministry hub."""
     def construct(self):
         p = plate("ch11_14/baghdad_skyline.jpg", darken=0.55, tint=0.34)
-        hub_pos = [-4.95, -0.25, 0]  # F2: الوزارة off the edge
-        bus_x = -3.35
         lanes = [
-            ("مكتب رئيس الوزراء", 1.85,
-             # helium13-auditfix: pills shifted left -- the hamza
-             # of «الوزراء» touched the التحول pill's right edge.
-             [("التحول", TEAL, 1.38), ("الذكاء", VIOLET, -0.62),  # F2: clear of source label
-              ("الأمن", CORAL, -2.42)]),
-            ("مستشارية الأمن القومي", 0.15,
-             [("بيانات جغرافية", SKY, 0.35)]),
-            ("التعليم العالي", -1.55,
-             [("هيئة البحث", GOLD, 0.35)]),
+            ("مكتب رئيس الوزراء", [("التحول", TEAL), ("الذكاء", VIOLET), ("الأمن", CORAL)]),
+            ("مستشارية الأمن القومي", [("بيانات جغرافية", SKY)]),
+            ("التعليم العالي", [("هيئة البحث", GOLD)]),
         ]
-        chunks = []
-        for src, y, items in lanes:
+        lane_rows = []
+        lane_pill_groups = []
+        for src, items in lanes:
             src_lab = big(src, size=34, color=GOLD)
-            fit(src_lab, 3.4)
-            src_lab.scale_to_fit_height(0.44)  # one measured height, all lanes
-            src_lab.shift([6.30 - src_lab.get_right()[0],
-                           y - src_lab.get_center()[1], 0])
-            chunks.append(src_lab)
-            # F2: lane drawn as segments that STOP clear of every
-            # pill and of the source label -- one long line struck
-            # through the black pill text and touched both edges.
+            fit(src_lab, 3.2)
+            src_lab.scale_to_fit_height(0.44)
             pills = []
-            for lab, col, x in items:
-                name = big(lab, size=36, color=C.SURFACE_DEEP)[0]
-                pill_bg = RoundedRectangle(
-                    width=name.width + 0.34, height=0.72,
-                    corner_radius=0.36, fill_color=col,
-                    fill_opacity=0.94, stroke_width=0)
-                pill_bg.move_to([x, y, 0])
-                name.move_to(pill_bg.get_center())
-                pills.append(pill_bg)
-                chunks.append(Group(pill_bg, name))
-            stops = [src_lab.get_left()[0] - 0.30]
-            for pill_bg in pills:
-                stops += [pill_bg.get_right()[0] + 0.14,
-                          pill_bg.get_left()[0] - 0.14]
-            stops.append(bus_x)
-            for a, b in zip(stops[::2], stops[1::2]):
-                if a - b > 0.08:
-                    chunks.append(Line(
-                        [a, y, 0], [b, y, 0], color=GOLD,
-                        stroke_width=5, stroke_opacity=0.55))
-        bus = Line([bus_x, 1.85, 0], [bus_x, -1.55, 0], color=GOLD,
-                   stroke_width=5, stroke_opacity=0.55)
-        feed = Arrow([bus_x, hub_pos[1], 0],
-                     [hub_pos[0] + 0.98, hub_pos[1], 0], color=GOLD,
+            for lab, col in items:
+                ink = ensure_contrast(C.SURFACE_DEEP, col)
+                name = big(lab, size=36, color=ink)[0]
+                pills.append(label_plate(
+                    name, col, pad_x=0.18, pad_y=0.14, fill=col,
+                    opacity=0.94, radius=0.34, stroke_width=0,
+                ))
+            pill_row = Group(*pills).arrange(LEFT, buff=0.22)
+            lane_pill_groups.append(pill_row)
+            lane_rows.append(Group(pill_row, src_lab).arrange(RIGHT, buff=0.35))
+
+        lanes_col = Group(*lane_rows).arrange(DOWN, buff=0.65, aligned_edge=RIGHT)
+        hub = Group(
+            glow((240, 180, 41), width=4.0, alpha=140),
+            Circle(radius=0.86, fill_color=C.BG, fill_opacity=0.90,
+                   stroke_color=GOLD, stroke_width=6),
+            icon("building-fill", GOLD, 0.96),
+        )
+        hub_lab = big("الوزارة", size=52, color=GOLD)
+        hub_col = Group(hub, hub_lab).arrange(DOWN, buff=0.22)
+        feed = Arrow(RIGHT * 0.65, LEFT * 0.65, color=GOLD,
                      stroke_width=9, buff=0,
                      max_tip_length_to_length_ratio=0.42)
-        chunks += [bus, feed]
-        hub = Group(glow((240, 180, 41), width=4.2, alpha=140)
-                    .move_to(hub_pos),
-                    Circle(radius=0.88, fill_color=C.BG,
-                           fill_opacity=0.90, stroke_color=GOLD,
-                           stroke_width=6).move_to(hub_pos),
-                    icon("building-fill", GOLD, 1.0).move_to(hub_pos))
-        hub_lab = big("الوزارة", size=52, color=GOLD)
-        hub_lab.move_to([hub_pos[0], hub_pos[1] - 1.5, 0])
+
+        diagram = Group(hub_col, feed, lanes_col).arrange(RIGHT, buff=0.32)
+        fit(diagram, HEADLINE_MAX_WIDTH + 1.2)
+        diagram.to_edge(DOWN, buff=0.62)
+        clamp_safe(diagram)
+
+        bus_x = feed.get_right()[0] + 0.08
+        top_y = lane_rows[0].get_center()[1]
+        bot_y = lane_rows[-1].get_center()[1]
+        bus = Line([bus_x, top_y, 0], [bus_x, bot_y, 0], color=GOLD,
+                   stroke_width=5, stroke_opacity=0.55)
+        connectors = VGroup(bus)
+        for row, pgrp in zip(lane_rows, lane_pill_groups):
+            y = row.get_center()[1]
+            left_x = pgrp.get_left()[0] - 0.14
+            if left_x - bus_x > 0.08:
+                connectors.add(Line([left_x, y, 0], [bus_x, y, 0],
+                                    color=GOLD, stroke_width=5, stroke_opacity=0.55))
 
         def go(scene):
             scene.play(hub.animate.scale(1.14), run_time=0.4)
             scene.play(hub.animate.scale(1 / 1.14), run_time=0.4)
-        hq = head_q("منين إجت؟", size=68)
-        cine(self, p, hq,
-             [*chunks, hub, hub_lab], motion=go)
+
+        cine(self, p, head_q("منين إجت؟", size=68),
+             [*lane_rows, connectors, feed, hub, hub_lab], motion=go)
 
 
 class S60BuiltOnTransferred(Scene):
-    """helium8-B: readable with the sound off. The abstract
-    gripper/circuit split said nothing; now two named heroes
-    face each other -- right (first in RTL) the EXISTING
-    transferred body «مديرية الذكاء الاصطناعي / جهة موجودة
-    منقولة» under a giant chip, left the reported work FIELD
-    «مجال الابتكار / مجال عمل منقول» under a giant bulb --
-    both arrows converging on one ؟, because the script's
-    question is whether each field becomes its own directorate
-    or is merged with another («الكتاب المنقول دمج بعضها»)."""
+    """Existing transferred AI directorate vs reported innovation field
+    converging on ؟ to illustrate possible merging."""
     def construct(self):
         p = plate("servers_corridor.jpg", darken=0.46, tint=0.38)
 
-        def hero(x, color, icon_name, name, sub, sub_color):
+        def hero(color, icon_name, name, sub, sub_color):
             disc = Group(
-                glow((240, 180, 41), width=5.2, alpha=110)
-                .move_to([x, 0.62, 0]),
-                Circle(radius=1.52, fill_color=C.BG,
-                       fill_opacity=0.84, stroke_color=color,
-                       stroke_width=7).move_to([x, 0.62, 0]),
-                icon(icon_name, color, 1.85).move_to([x, 0.62, 0]))
-            lab = big(name, size=52, color=CREAM)
-            fit(lab, 4.9).move_to([x, -1.48, 0])
-            sub_lab = big(sub, size=44, color=sub_color)
-            fit(sub_lab, 4.6).move_to([x, -2.28, 0])
-            return Group(disc, lab, sub_lab)
+                glow((240, 180, 41), width=4.8, alpha=110),
+                Circle(radius=1.42, fill_color=C.BG, fill_opacity=0.84,
+                       stroke_color=color, stroke_width=7),
+                icon(icon_name, color, 1.72),
+            )
+            lab = big(name, size=48, color=CREAM)
+            fit(lab, 4.4)
+            sub_lab = big(sub, size=42, color=sub_color)
+            fit(sub_lab, 4.2)
+            return Group(disc, lab, sub_lab).arrange(DOWN, buff=0.22)
 
-        right = hero(3.95, VIOLET, "cpu-fill",
-                     "مديرية الذكاء الاصطناعي",
+        right = hero(VIOLET, "cpu-fill", "مديرية الذكاء الاصطناعي",
                      "جهة موجودة منقولة", TEAL)
-        left = hero(-3.95, GOLD, "lightbulb-fill",
-                    "مجال الابتكار", "مجال عمل منقول", GOLD)
-        arrows = Group(
-            Arrow([2.22, 0.62, 0], [0.88, 0.62, 0], color=VIOLET,
-                  stroke_width=10, buff=0,
-                  max_tip_length_to_length_ratio=0.34),
-            Arrow([-2.22, 0.62, 0], [-0.88, 0.62, 0], color=GOLD,
-                  stroke_width=10, buff=0,
-                  max_tip_length_to_length_ratio=0.34))
-        q = Group(glow((240, 180, 41), width=3.2, alpha=150)
-                  .move_to([0, 0.62, 0]),
-                  Circle(radius=0.74, fill_color=C.BG,
-                         fill_opacity=0.90, stroke_color=CORAL,
-                         stroke_width=6).move_to([0, 0.62, 0]),
-                  big("؟", size=92, color=CORAL).move_to([0, 0.62, 0]))
-        # helium9-C: the ذكاء+ابتكار pairing is a hypothetical
-        # illustration of merging, not a reported merger --
-        # said in small type above the ؟.
-        example_t = big("مثال افتراضي", size=44, color=CORAL)  # F2: size step up
-        example_bg = RoundedRectangle(
-            corner_radius=0.30, width=example_t.width + 0.62,
-            height=example_t.height + 0.34, fill_color=C.BG,
-            fill_opacity=0.90, stroke_color=CORAL, stroke_width=3)
-        example_bg.move_to([0, 2.02, 0])
-        example_t.move_to(example_bg.get_center())
-        example = Group(example_bg, example_t)
-        merged_t = VGroup(big("الكتاب المنقول", size=52, color=CREAM),
-                          big("دمج بعضها", size=52, color=GOLD))
-        merged_t.arrange(DOWN, buff=0.16)
-        fit(merged_t, 2.70).move_to([0, -2.88, 0])  # F2: bigger, clear of side labels
-        # helium10-B: caption on its own dark pill -- cream/
-        # gold directly on the server racks failed contrast.
-        merged_bg = RoundedRectangle(
-            corner_radius=0.20, width=merged_t.width + 0.52,
-            height=merged_t.height + 0.48, fill_color=C.BG,
-            fill_opacity=0.94, stroke_color=GOLD, stroke_width=3.5)
-        merged_bg.move_to(merged_t.get_center())
-        merged = Group(merged_bg, merged_t)
+        left = hero(GOLD, "lightbulb-fill", "مجال الابتكار",
+                    "مجال عمل منقول", GOLD)
+        q = Group(
+            glow((240, 180, 41), width=3.0, alpha=150),
+            Circle(radius=0.72, fill_color=C.BG, fill_opacity=0.90,
+                   stroke_color=CORAL, stroke_width=6),
+            big("؟", size=88, color=CORAL),
+        )
+        example_t = big("مثال افتراضي", size=42, color=CORAL)
+        example = label_plate(
+            example_t, CORAL, pad_x=0.31, pad_y=0.17, fill=C.BG,
+            opacity=0.90, radius=0.30, stroke_width=3,
+        )
+        merged_t = VGroup(
+            big("الكتاب المنقول", size=48, color=CREAM),
+            big("دمج بعضها", size=48, color=GOLD),
+        ).arrange(DOWN, buff=0.14)
+        fit(merged_t, 2.70)
+        merged = label_plate(
+            merged_t, GOLD, pad_x=0.26, pad_y=0.22, fill=C.BG,
+            opacity=0.94, radius=0.20, stroke_width=3.5,
+        )
+        center_col = Group(example, q, merged).arrange(DOWN, buff=0.36)
+
+        arr_r = Arrow(RIGHT * 0.55, LEFT * 0.55, color=VIOLET,
+                      stroke_width=10, buff=0, max_tip_length_to_length_ratio=0.34)
+        arr_l = Arrow(LEFT * 0.55, RIGHT * 0.55, color=GOLD,
+                      stroke_width=10, buff=0, max_tip_length_to_length_ratio=0.34)
+        layout = Group(left, arr_l, center_col, arr_r, right).arrange(RIGHT, buff=0.22)
+        fit(layout, HEADLINE_MAX_WIDTH + 1.2)
+        layout.to_edge(DOWN, buff=0.62)
+        clamp_safe(layout)
+        arr_r.align_to(q, DOWN).shift(UP * (q.height / 2 - arr_r.height / 2))
+        arr_l.align_to(q, DOWN).shift(UP * (q.height / 2 - arr_l.height / 2))
+        arrows = Group(arr_r, arr_l)
 
         def go(scene):
             scene.play(q.animate.scale(1.16), run_time=0.45)
             scene.play(q.animate.scale(1 / 1.16), run_time=0.45)
-        cine(self, p,
-             head_q("كل مجال دائرة وحدها لو مدموج؟", size=66),  # F2: no dangling comma
+
+        cine(self, p, head_q("كل مجال دائرة وحدها لو مدموج؟", size=66),
              [right, left, arrows, q, example, merged], motion=go)
 
+
 class S61ToolsExisted(Scene):
-    """One gold dome arc over the night bridge, five discs beneath
-    it: tools that existed, gathered under one roof. No house
-    outline."""
+    """One gold dome arc over five discs gathered under one roof."""
     def construct(self):
         p = plate("bridge_night.jpg", darken=0.86, tint=0.27)
-        roof_word = big("سقف واحد", size=58, color=GOLD).move_to([0.2, 1.92, 0])  # F2: clear of headline and dome
-        # F2: arc ends land ABOVE the outer discs (start 0.60),
-        # never cutting through their icons
+        roof_word = big("سقف واحد", size=58, color=GOLD)
         dome = Arc(radius=3.9, start_angle=0.60, angle=1.94, color=GOLD,
-                   stroke_width=8, stroke_opacity=0.95)
-        dome.move_arc_center_to([0.2, -2.60, 0]).scale([1.59, 1, 1])
-        items = [("التحول", TEAL, "globe2"),
-                 ("الذكاء", VIOLET, "cpu-fill"),
-                 ("الأمن", CORAL, "shield-lock-fill"),
-                 ("البيانات", SKY, "database-fill"),
-                 ("البحث", GOLD, "mortarboard-fill")]
-        nodes = [disc_node(lab, col, [5.0 - i * 2.5, -1.35, 0], ic,
-                           size=37, r=0.8, icon_h=0.95)
-                 for i, (lab, col, ic) in enumerate(items)]
+                   stroke_width=8, stroke_opacity=0.95).scale([1.59, 1, 1])
+        items = [
+            ("التحول", TEAL, "globe2"),
+            ("الذكاء", VIOLET, "cpu-fill"),
+            ("الأمن", CORAL, "shield-lock-fill"),
+            ("البيانات", SKY, "database-fill"),
+            ("البحث", GOLD, "mortarboard-fill"),
+        ]
+        nodes = [disc_node(lab, col, [0, 0, 0], ic, size=37, r=0.8, icon_h=0.95)
+                 for lab, col, ic in items]
+        nodes_row = Group(*reversed(nodes)).arrange(RIGHT, buff=0.48)
+        layout = Group(roof_word, dome, nodes_row).arrange(DOWN, buff=0.26)
+        fit(layout, HEADLINE_MAX_WIDTH + 1.2)
+        layout.to_edge(DOWN, buff=0.62)
+        clamp_safe(layout)
         cine(self, p, headline("موجودة قبل الوزارة", size=66),
              [roof_word, dome, *nodes], motion=pulse(*nodes))
 
 
-
-
-
 class S62NameShrunk(Scene):
-    """helium5-B, one idea only: the name as voted (full, science
-    included) versus the name on the official website (short).
-    Two nameplates, one downward arrow; no scissors, no strike,
-    no river reflection. Script line 5."""
+    """Voted full ministry name vs shortened official website name as 3D plaques."""
     def construct(self):
         p = plate("s62_ministry_name_shrunk.jpg", darken=0.42, tint=0.46)
         voted_lab = big("كما صوّت البرلمان", size=44, color=GOLD)
@@ -547,67 +470,62 @@ class S62NameShrunk(Scene):
         site_lab.align_to(site, RIGHT)
         fit(stack, HEADLINE_MAX_WIDTH)
         clamp_safe(stack)
-        cine(self, p, None,
-             [voted_lab, voted, arrow, site_lab, site])
+        cine(self, p, None, [voted_lab, voted, arrow, site_lab, site])
 
 
 class S65NotCosmetic(Scene):
-    """helium5-B, one idea only: the science name is the LINK
-    between the ~4,000 staff and the new ministry -- one dashed
-    line with a ؟ above it (helium6-C), not a cosmetic detail.
-    No website, no strike, no
-    decree (those live in S62/S74). Script line 51:
-    «ما چان تفصيل شكلي عند كوادر الهيئة. لأن اسم العلوم هو
-    اللي يربطهم بالوزارة الجديدة»."""
+    """Science name as the dashed link between ~4,000 staff and the new ministry."""
     def construct(self):
         p = plate("researcher_fix2.jpg", darken=0.46, tint=0.42)
-        # helium7-C: the 4,000 is the staff's own figure («حسب
-        # الكوادر المحتجّة... حوالي أربعة آلاف», بلا جدول ملاك
-        # منشور) -- attribution sits directly under حوالي 4,000.
         staff = VGroup(
             rtl_row(big("حوالي", size=50, color=CREAM),
                     counter(4000, size=150, color=GOLD), buff=0.30),
             big("موظف وباحث", size=56, color=CREAM),
-            big("حسب الكوادر", size=44, color=SKY))
-        staff.arrange(DOWN, buff=0.20)
-        fit(staff, 4.7).move_to([4.15, 0.75, 0])
-        staff_bg = RoundedRectangle(
-            corner_radius=0.18, width=staff.width + 0.85,
-            height=staff.height + 0.75, fill_color=C.BG,
-            fill_opacity=0.88, stroke_color=GOLD, stroke_width=4
-        ).move_to(staff.get_center())
-        ministry = VGroup(big("الوزارة", size=62, color=CREAM),
-                          big("الجديدة", size=62, color=CREAM))
-        ministry.arrange(DOWN, buff=0.12).move_to([-5.05, 0.75, 0])
-        # helium6-C: the two red circular arcs and the crammed ؟
-        # are gone. ONE clean dashed line spans the wide gap
-        # between the 4,000 box and the ministry, arrowhead
-        # pointing left (RTL), ؟ alone in a disc above its
-        # midpoint, clear of both ends.
-        dash_y = 0.55
-        dashes = VGroup(*[
-            link([x, dash_y, 0], [x - 0.42, dash_y, 0], GOLD, 0.95, 8)
-            for x in (1.15, 0.35, -0.45, -1.25, -2.05)])
-        tip = Arrow([-2.55, dash_y, 0], [-3.25, dash_y, 0],
-                    color=GOLD, stroke_width=8, buff=0,
-                    max_tip_length_to_length_ratio=0.55)
+            big("حسب الكوادر", size=44, color=SKY),
+        ).arrange(DOWN, buff=0.20)
+        fit(staff, 4.7)
+        staff_plate = label_plate(
+            staff, GOLD, pad_x=0.42, pad_y=0.36, fill=C.BG,
+            opacity=0.88, radius=0.18, stroke_width=4,
+        )
+        ministry = VGroup(
+            big("الوزارة", size=62, color=CREAM),
+            big("الجديدة", size=62, color=CREAM),
+        ).arrange(DOWN, buff=0.12)
+
+        dashes = DashedVMobject(
+            Line(RIGHT * 1.65, LEFT * 1.25, color=GOLD, stroke_width=8, stroke_opacity=0.95),
+            num_dashes=6, dashed_ratio=0.58,
+        )
+        tip = Arrow(RIGHT * 0.35, LEFT * 0.35, color=GOLD,
+                    stroke_width=8, buff=0, max_tip_length_to_length_ratio=0.55)
+        bridge_line = VGroup(tip, dashes).arrange(RIGHT, buff=0.06)
         qdisc = Group(
             Circle(radius=0.58, fill_color=C.BG, fill_opacity=0.92,
-                   stroke_color=CORAL, stroke_width=5)
-            .move_to([-0.85, 1.72, 0]),
-            big("؟", size=72, color=CORAL).move_to([-0.85, 1.72, 0]))
-        traveller = Dot([1.15, dash_y, 0], radius=0.14, color=CREAM)
+                   stroke_color=CORAL, stroke_width=5),
+            big("؟", size=72, color=CORAL),
+        )
+        connector = Group(qdisc, bridge_line).arrange(DOWN, buff=0.26)
+
+        main_row = Group(ministry, connector, staff_plate).arrange(RIGHT, buff=0.38)
+        fit(main_row, HEADLINE_MAX_WIDTH + 1.0)
         link_lab = big("اسم العلوم يربطهم", size=56, color=GOLD)
-        fit(link_lab, 7.5).move_to([-0.85, -1.35, 0])
+        fit(link_lab, 7.5)
+        layout = Group(main_row, link_lab).arrange(DOWN, buff=0.52)
+        layout.to_edge(DOWN, buff=0.62)
+        clamp_safe(layout)
+
+        traveller = Dot(dashes.get_right(), radius=0.14, color=CREAM)
+
         def go(scene):
-            scene.play(MoveAlongPath(
-                traveller, Line([1.15, dash_y, 0], [-3.1, dash_y, 0])),
-                run_time=1.3)
+            scene.play(
+                MoveAlongPath(traveller, Line(dashes.get_right(), tip.get_left())),
+                run_time=1.3,
+            )
             scene.play(qdisc.animate.scale(1.16), run_time=0.4)
             scene.play(qdisc.animate.scale(1 / 1.16), run_time=0.4)
             count_motion(staff[0][1], 4000, 1.2)(scene)
-        cine(self, p, headline("مو تفصيل شكلي", size=70),
-             [Group(staff_bg, staff), dashes, tip, qdisc, traveller,
-              ministry, link_lab],
-             motion=go)
 
+        cine(self, p, headline("مو تفصيل شكلي", size=70),
+             [staff_plate, dashes, tip, qdisc, traveller, ministry, link_lab],
+             motion=go)
