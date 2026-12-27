@@ -96,6 +96,8 @@ FORBIDDEN_KEYWORDS = (
     "shutterstock", "gettyimages", "getty", "alamy", "istock", "dreamstime",
     "123rf", "watermark", "stockphoto", "depositphotos", "vecteezy",
     "adobe stock", "adobestock", "abb logo", "corporate logo", "brand logo", "trademark",
+    "pond5", "canstockphoto", "bigstock", "megapixl", "colourbox", "panthermedia",
+    "agefotostock", "corbis", "wireimage", "associated press", "ap photo", "sputnik",
 )
 
 OCR_FORBIDDEN_RE = re.compile(
@@ -103,8 +105,9 @@ OCR_FORBIDDEN_RE = re.compile(
     r"shutterstock|getty\s*images|gettyimages|getty|alamy\s*stock|alamy|"
     r"istockphoto|istock|dreamstime|123rf|depositphotos|adobe\s*stock|adobestock|"
     r"watermark|stock\s*photo|stockphoto|vecteezy|abb|"
-    r"reuters|afp|bbc\s*news|cnn|al\s*jazeera|aljazeera|sky\s*news|"
-    r"france\s*24|al\s*arabiya|alarabiya|rudaw|alsharqiya|alsumaria|iraqiya"
+    r"pond5|canstockphoto|bigstock|megapixl|colourbox|panthermedia|agefotostock|corbis|wireimage|"
+    r"reuters|afp|ap\s*photo|associated\s*press|bbc\s*news|cnn|al\s*jazeera|aljazeera|sky\s*news|"
+    r"france\s*24|al\s*arabiya|alarabiya|rudaw|alsharqiya|alsumaria|iraqiya|sputnik"
     r")\b",
     re.IGNORECASE,
 )
@@ -116,6 +119,7 @@ MIN_REMOTE_ASPECT = 1.25
 MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
 MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
 MAX_API_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 64_000_000  # 64 MP decompression-bomb cap (8000x8000)
 STREAM_CHUNK_BYTES = 65536
 ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
     "image/jpeg",
@@ -123,6 +127,7 @@ ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
     "image/webp",
     "image/tiff",
 })
+ALLOWED_PIL_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "TIFF"})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 # Manifest content-hash screening cache version (bump whenever screening/classification rules change)
@@ -652,7 +657,7 @@ def is_url_allowed(url, allowed_domains=None):
     if not url or not isinstance(url, str):
         return False
     raw = url.strip()
-    if any(ch in raw for ch in ("\r", "\n", "\x00")):
+    if not raw or "\\" in raw or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
         return False
     parsed = urlparse(raw)
     if parsed.scheme != "https" or not parsed.hostname:
@@ -666,7 +671,7 @@ def is_url_allowed(url, allowed_domains=None):
     if port is not None and port != 443:
         return False
     host = parsed.hostname.rstrip(".").lower()
-    if not host or _is_literal_ip(host):
+    if not host or ".." in host or _is_literal_ip(host):
         return False
     low_url = raw.lower()
     if any(bad in low_url for bad in FORBIDDEN_KEYWORDS):
@@ -958,6 +963,10 @@ def _get_thread_pinned_session(host: str, port: int, pinned_addrs):
             pass
 
     sess = requests.Session()
+    # Strictly disable env proxies (HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/.netrc) so proxies
+    # cannot bypass DNS pinning or SSRF IP validation.
+    sess.trust_env = False
+    sess.proxies = {}
     adapter = _make_pinned_http_adapter(host, port, pinned_addrs, pool_connections=8, pool_maxsize=8)
     sess.mount("https://", adapter)
     sessions[key] = sess
@@ -1108,6 +1117,29 @@ def validate_image_content_type(content_type):
     return media_type
 
 
+def validate_image_magic_bytes(payload: bytes) -> str:
+    """Strictly validate leading raster image magic bytes BEFORE Pillow decodes untrusted bytes.
+
+    Accepts only JPEG, PNG, WebP, and TIFF signatures; rejects HTML, SVG, XML, PDF, ZIP,
+    GIF, BMP, EPS, and disguised polyglot payloads.
+    """
+    if not isinstance(payload, (bytes, bytearray, memoryview)) or len(payload) < 12:
+        raise ValueError("Invalid or truncated image payload (fewer than 12 bytes)")
+    head = bytes(payload[:16])
+    if head.startswith(b"\xff\xd8\xff"):
+        return "JPEG"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "PNG"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "WEBP"
+    if head.startswith((b"II*\x00", b"MM\x00*")):
+        return "TIFF"
+    raise ValueError(
+        f"Disallowed or unrecognized image magic bytes ({head[:8].hex()}); "
+        f"expected one of {sorted(ALLOWED_PIL_FORMATS)}"
+    )
+
+
 def _validate_content_type(resp, allowed_content_types, url):
     """Enforce strict Content-Type allowlist on remote media payloads."""
     if not allowed_content_types:
@@ -1202,6 +1234,7 @@ def _safe_http_get(
     )
     current_params = params
     requests_get_patched = requests.get is not requests.api.get
+    visited_urls = {current_url}
 
     for _hop in range(max_redirects + 1):
         parsed = urlparse(current_url)
@@ -1258,6 +1291,9 @@ def _safe_http_get(
             current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
                 next_url, allowed_domains, resolve_dns=resolve_dns
             )
+            if current_url in visited_urls:
+                raise ValueError(f"Redirect loop detected fetching {url}: {current_url}")
+            visited_urls.add(current_url)
             current_params = None
             continue
         if status == 200 and allowed_content_types is not None:
@@ -1726,9 +1762,25 @@ def _prepare_ocr_variants(crop):
     return variants
 
 
+def _crop_has_text_energy(crop) -> bool:
+    """Fast NumPy pre-filter returning True only if a crop has sufficient contrast and edge
+    energy to plausibly contain watermark/logo text (avoids spawning tesseract on flat crops)."""
+    arr = np.asarray(crop.convert("L"), dtype=np.float32)
+    if arr.size == 0:
+        return False
+    p2, p98 = float(np.percentile(arr, 2)), float(np.percentile(arr, 98))
+    if (p98 - p2) < 18.0:
+        return False
+    gx = np.abs(np.diff(arr, axis=1))
+    gy = np.abs(np.diff(arr, axis=0))
+    edge_frac = max(float((gx > 22.0).mean()), float((gy > 22.0).mean()))
+    return edge_frac >= 0.004
+
+
 def _ocr_extract_text(crops, timeout=10):
     """Active OCR hook using pytesseract or local `tesseract` CLI binary when installed,
-    with explicit `timeout=` enforcement and early exit on forbidden watermark hit.
+    with explicit `timeout=` enforcement, flat-crop short-circuiting, and early exit on
+    forbidden watermark hit.
     Returns (ocr_used: bool, combined_text: str).
     """
     try:
@@ -1752,8 +1804,12 @@ def _ocr_extract_text(crops, timeout=10):
     if not tesseract_bin:
         return False, ""
 
+    active_crops = [c for c in crops if _crop_has_text_energy(c)]
+    if not active_crops:
+        return False, ""
+
     chunks = []
-    for crop in crops:
+    for crop in active_crops:
         for variant in _prepare_ocr_variants(crop):
             fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
             os.close(fd)
@@ -1933,16 +1989,20 @@ def _detect_diagonal_and_tiled_watermarks(arr_rgb):
 
     def _diag_coherence(sub):
         sh, sw = sub.shape
-        # Project along 45° and 135° diagonals of reasonable length (>= 40% of min dim)
+        # Vectorized projection along 45° and 135° diagonals via np.bincount (zero Python offset loops)
         min_len = max(32, int(min(sh, sw) * 0.4))
+        n_diags = sh + sw - 1
+        rows = np.arange(sh, dtype=np.int32)[:, None]
+        cols = np.arange(sw, dtype=np.int32)[None, :]
+        weights = sub.astype(np.float64, copy=False).ravel()
         peaks = []
-        for mat in (sub, sub[:, ::-1]):
-            diag_means = []
-            for offset in range(-(sh - min_len), sw - min_len + 1):
-                d = np.diagonal(mat, offset=offset)
-                if d.size >= min_len:
-                    diag_means.append(abs(float(d.mean())))
-            if diag_means:
+        for idx_2d in (cols - rows + (sh - 1), rows + cols):
+            flat_idx = idx_2d.ravel()
+            counts = np.bincount(flat_idx, minlength=n_diags)
+            sums = np.bincount(flat_idx, weights=weights, minlength=n_diags)
+            valid = counts >= min_len
+            if np.any(valid):
+                diag_means = np.abs(sums[valid] / counts[valid])
                 peaks.append(float(np.percentile(diag_means, 98)))
         return max(peaks) if peaks else 0.0
 
@@ -2021,14 +2081,16 @@ def _prepare_working_rgb_image(img_or_path, max_width: int):
     raise TypeError(f"Expected PIL.Image or path, got {type(img_or_path).__name__}")
 
 
-def screen_image_for_watermarks_and_logos(img_or_path):
+def screen_image_for_watermarks_and_logos(img_or_path, *, short_circuit_ocr: bool = False):
     """Deterministic pre-acceptance visual + optional OCR screening gate.
 
     Inspects an image (PIL.Image or file path) for:
       1. Corner/edge TV bugs, corporate logos, and bottom/top watermark banners.
       2. Diagonal or tiled repeating stock watermarks across center & quadrants.
       3. Optional OCR detection of stock agency / TV channel watermark strings
-         (gracefully falls back to PIL/NumPy heuristics when OCR is unavailable).
+         (gracefully falls back to PIL/NumPy heuristics when OCR is unavailable;
+         when `short_circuit_ocr=True`, skips OCR subprocesses if cheaper visual
+         heuristics already rejected the image).
 
     Returns a dict:
       {
@@ -2045,27 +2107,29 @@ def screen_image_for_watermarks_and_logos(img_or_path):
     corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
     diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
 
-    # Active OCR on 4 corners + top/bottom-center strips + center crop (when tesseract is installed)
-    w, h = work.size
-    cw, ch = max(80, int(w * 0.25)), max(50, int(h * 0.18))
-    strip_h = max(56, int(h * 0.15))
-    ocr_crops = [
-        work.crop((0, 0, cw, ch)),
-        work.crop((w - cw, 0, w, ch)),
-        work.crop((0, h - ch, cw, h)),
-        work.crop((w - cw, h - ch, w, h)),
-        work.crop((int(w * 0.18), 0, int(w * 0.82), strip_h)),
-        work.crop((int(w * 0.18), h - strip_h, int(w * 0.82), h)),
-        work.crop((int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70))),
-    ]
-    ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
+    ocr_used = False
     ocr_flags = []
-    if ocr_text:
-        for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
-            tok = re.sub(r"\s+", "_", m.group(1).lower())
-            flag = f"ocr_watermark:{tok}"
-            if flag not in ocr_flags:
-                ocr_flags.append(flag)
+    if not (short_circuit_ocr and (corner_flags or diag_flags)):
+        # Active OCR on 4 corners + top/bottom-center strips + center crop (when tesseract is installed)
+        w, h = work.size
+        cw, ch = max(80, int(w * 0.25)), max(50, int(h * 0.18))
+        strip_h = max(56, int(h * 0.15))
+        ocr_crops = [
+            work.crop((0, 0, cw, ch)),
+            work.crop((w - cw, 0, w, ch)),
+            work.crop((0, h - ch, cw, h)),
+            work.crop((w - cw, h - ch, w, h)),
+            work.crop((int(w * 0.18), 0, int(w * 0.82), strip_h)),
+            work.crop((int(w * 0.18), h - strip_h, int(w * 0.82), h)),
+            work.crop((int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70))),
+        ]
+        ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
+        if ocr_text:
+            for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
+                tok = re.sub(r"\s+", "_", m.group(1).lower())
+                flag = f"ocr_watermark:{tok}"
+                if flag not in ocr_flags:
+                    ocr_flags.append(flag)
 
     flags = corner_flags + diag_flags + ocr_flags
     ocr_risk = 1.0 if ocr_flags else 0.0
@@ -2768,11 +2832,13 @@ def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
 def download_verified_image(url, dest_path, allowed_domains, timeout=12,
                             screen=True, return_verdict=False,
                             min_width=400, min_height=250, min_aspect=MIN_REMOTE_ASPECT,
-                            resolve_dns=True, max_bytes=MAX_IMAGE_BYTES):
+                            resolve_dns=True, max_bytes=MAX_IMAGE_BYTES,
+                            crop_box=None, out_context=None, short_circuit_ocr=True):
     """Download an image strictly from an allowlisted HTTPS domain (with single-resolution
-    DNS pinning, redirect re-validation, strict Content-Type allowlist, and streaming
-    byte cap), verify landscape dimensions, run the pre-acceptance visual/OCR watermark
-    screening gate, and save atomically."""
+    DNS pinning, redirect re-validation, strict Content-Type + magic-byte + PIL format
+    allowlist, pixel-bomb cap, and streaming byte cap), optionally crop in-memory, verify
+    landscape dimensions, run the pre-acceptance visual/OCR watermark screening gate, and
+    save atomically with a single decode."""
     headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
     resp = _safe_http_get(
         url,
@@ -2787,8 +2853,26 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
     payload = getattr(resp, "_bounded_content", None)
     if payload is None:
         payload = resp.content
-    img = Image.open(io.BytesIO(payload))
-    img.load()
+    expected_fmt = validate_image_magic_bytes(payload)
+    with Image.open(io.BytesIO(payload), formats=list(ALLOWED_PIL_FORMATS)) as opened:
+        if opened.format not in ALLOWED_PIL_FORMATS or opened.format != expected_fmt:
+            raise ValueError(
+                f"Image format mismatch/disallowed: magic={expected_fmt!r}, pil={opened.format!r}"
+            )
+        if opened.width * opened.height > MAX_IMAGE_PIXELS:
+            raise ValueError(
+                f"Image exceeds max pixel cap ({opened.width}x{opened.height} > {MAX_IMAGE_PIXELS} px): {url}"
+            )
+        opened.load()
+        img = opened.copy()
+
+    if crop_box is not None:
+        iw, ih = img.size
+        img = img.crop((
+            int(iw * crop_box[0]), int(ih * crop_box[1]),
+            int(iw * crop_box[2]), int(ih * crop_box[3]),
+        ))
+
     if img.width < min_width or img.height < min_height:
         raise ValueError(f"Image too small: {img.width}x{img.height} (min {min_width}x{min_height})")
     aspect = img.width / max(img.height, 1)
@@ -2797,20 +2881,26 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
             f"Image is not landscape ({img.width}x{img.height}, aspect={aspect:.2f} < {min_aspect})"
         )
 
+    work_rgb = None
     verdict = {"passed": True, "score": 1.0, "flags": [], "ocr_used": False, "metrics": {}}
+    if screen or out_context is not None:
+        work_rgb, _nw, _nh = _prepare_working_rgb_image(img, 960)
     if screen:
-        verdict = screen_image_for_watermarks_and_logos(img)
+        verdict = screen_image_for_watermarks_and_logos(work_rgb, short_circuit_ocr=short_circuit_ocr)
         if not verdict["passed"]:
             raise ValueError(
                 f"Image rejected by watermark/logo screening gate "
                 f"(score={verdict['score']}, flags={verdict['flags']}): {url}"
             )
 
+    if out_context is not None and work_rgb is not None:
+        out_context["working_image"] = work_rgb
+
     dest_path = Path(dest_path)
     if dest_path.suffix.lower() == ".png":
         _atomic_save_pil(img.convert("RGBA"), dest_path)
     else:
-        _atomic_save_pil(img.convert("RGB"), dest_path, quality=92)
+        _atomic_save_pil(img.convert("RGB"), dest_path, quality=94 if crop_box is not None else 92)
     if return_verdict:
         return img.width, img.height, verdict
     return img.width, img.height
@@ -3219,6 +3309,7 @@ def resolve_aesthetic_background(
             })
         for cand in candidates:
             try:
+                dl_ctx: dict = {}
                 w, h, verdict = download_verified_image(
                     cand["url"],
                     dest,
@@ -3229,9 +3320,11 @@ def resolve_aesthetic_background(
                     min_width=min_width,
                     min_height=min_height,
                     min_aspect=min_aspect,
+                    out_context=dl_ctx,
                 )
+                harmony_src = dl_ctx.get("working_image", dest)
                 harmony = (
-                    evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+                    evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
                     if check_aesthetic_harmony
                     else {"harmonious": True, "score": 1.0, "reasons": []}
                 )
@@ -3635,6 +3728,7 @@ def ensure_asset(
                     url=curated["source_url"],
                 ):
                     raise ValueError(f"Curated asset failed editorial metadata gate: {norm_rel}")
+                dl_ctx: dict = {}
                 w, h, verdict = download_verified_image(
                     curated["url"],
                     dest,
@@ -3644,28 +3738,12 @@ def ensure_asset(
                     min_width=MIN_REMOTE_WIDTH,
                     min_height=MIN_REMOTE_HEIGHT,
                     min_aspect=MIN_REMOTE_ASPECT,
+                    crop_box=curated.get("crop_box"),
+                    out_context=dl_ctx,
                 )
-                crop_box = curated.get("crop_box")
-                if crop_box is not None:
-                    with Image.open(dest) as im:
-                        im_rgb = im.convert("RGB")
-                        iw, ih = im_rgb.size
-                        cropped = im_rgb.crop((
-                            int(iw * crop_box[0]), int(ih * crop_box[1]),
-                            int(iw * crop_box[2]), int(ih * crop_box[3]),
-                        ))
-                        cw, ch = cropped.size
-                        if (
-                            cw < MIN_REMOTE_WIDTH
-                            or ch < MIN_REMOTE_HEIGHT
-                            or cw <= ch
-                            or (cw / max(ch, 1)) < MIN_REMOTE_ASPECT
-                        ):
-                            raise ValueError(f"Cropped curated asset below minimum gate: {cw}x{ch}")
-                        _atomic_save_pil(cropped, dest, quality=94)
-                        w, h = cw, ch
+                harmony_src = dl_ctx.get("working_image", dest)
                 harmony = (
-                    evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+                    evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
                     if check_aesthetic_harmony
                     else {"harmonious": True, "score": 1.0, "reasons": []}
                 )
@@ -3922,11 +4000,98 @@ def resolve_all_assets(
     return records
 
 
+def preflight_media_manifest(
+    manifest_path: Path | None = None,
+    real_dir: Path | None = None,
+) -> dict:
+    """Honest preflight audit of `assets/media_manifest.json` against disk files.
+
+    Accurately separates real photographs from procedural/indigo fallbacks and missing
+    disk files, setting `ready_for_real_4k=False` whenever any referenced asset is missing
+    or fell back to a non-photographic indigo/procedural plate (never false-greening
+    indigo fallbacks).
+    """
+    mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
+    rdir = Path(real_dir) if real_dir is not None else REAL_DIR
+
+    if not mpath.is_file():
+        return {
+            "manifest_exists": False,
+            "total_assets": 0,
+            "real_photo_count": 0,
+            "procedural_fallback_count": 0,
+            "indigo_fallback_count": 0,
+            "transparent_fg_count": 0,
+            "native_4k_count": 0,
+            "missing_files": [],
+            "fallback_paths": [],
+            "ready_for_real_4k": False,
+        }
+
+    raw = json.loads(mpath.read_text(encoding="utf-8"))
+    records = raw if isinstance(raw, list) else []
+
+    real_photo_count = 0
+    procedural_fallback_count = 0
+    indigo_fallback_count = 0
+    transparent_fg_count = 0
+    native_4k_count = 0
+    missing_files: list[str] = []
+    fallback_paths: list[str] = []
+
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        rel = str(rec.get("path") or "").strip()
+        if not rel:
+            continue
+        _q, _ar, _motif, _acc, is_transparent = _theme_for(rel)
+        disk_path = rdir / rel
+        if not disk_path.is_file() or disk_path.stat().st_size == 0:
+            missing_files.append(rel)
+
+        src_type = str(rec.get("source_type") or "").strip().lower()
+        src_cat = str(rec.get("source_category") or "").strip().lower()
+        if _is_native_4k(rec.get("width", 0), rec.get("height", 0)):
+            native_4k_count += 1
+
+        if is_transparent:
+            transparent_fg_count += 1
+        elif src_type in ("indigo_backdrop", "deep_indigo") or src_cat in ("indigo_backdrop", "deep_indigo"):
+            indigo_fallback_count += 1
+            fallback_paths.append(rel)
+        elif src_type in ("remote", "real_photo") or src_cat == "real_photo":
+            real_photo_count += 1
+        else:
+            procedural_fallback_count += 1
+            fallback_paths.append(rel)
+
+    ready_for_real_4k = (
+        len(records) > 0
+        and len(missing_files) == 0
+        and len(fallback_paths) == 0
+        and real_photo_count > 0
+    )
+    return {
+        "manifest_exists": True,
+        "total_assets": len(records),
+        "real_photo_count": real_photo_count,
+        "procedural_fallback_count": procedural_fallback_count,
+        "indigo_fallback_count": indigo_fallback_count,
+        "transparent_fg_count": transparent_fg_count,
+        "native_4k_count": native_4k_count,
+        "missing_files": missing_files,
+        "fallback_paths": fallback_paths,
+        "ready_for_real_4k": ready_for_real_4k,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="Resolve and document all Manim video media assets.")
     parser.add_argument("--resolve", action="store_true", help="Resolve all referenced assets.")
     parser.add_argument("--offline", action="store_true", help="Use procedural cinematic fallback without network calls.")
     parser.add_argument("--write-manifest", action="store_true", help="Write assets/media_manifest.json.")
+    parser.add_argument("--preflight", action="store_true", help="Audit assets/media_manifest.json for missing/fallback photos.")
     parser.add_argument(
         "--workers",
         type=int,
@@ -3934,6 +4099,10 @@ def main():
         help=f"Bounded concurrent worker count for remote resolution (default: {DEFAULT_RESOLVE_WORKERS}).",
     )
     args = parser.parse_args()
+    if args.preflight:
+        report = preflight_media_manifest()
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return
     if args.resolve or args.write_manifest:
         records = resolve_all_assets(
             fetch_remote=not args.offline,
