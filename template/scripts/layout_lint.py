@@ -106,48 +106,97 @@ def _fill(m):
     return _hex(g.get_fill_color()), float(g.get_fill_opacity())
 
 
-def effective_font_size(m):
+def effective_font_size(m, *, box=None):
     """Return the scaled (effective) font size in points for a text mobject.
 
     Manim mutates point coordinates on `.scale()` / `.scale_to_fit_width()` without updating
-    `m.font_size`. This accounts for explicit `scale_factor` or recorded `_orig_height` /
-    `_orig_width` so shrunk text cannot bypass the minimum font-size gate.
+    `m.font_size`. This accounts for `_effective_font_size`, explicit `scale_factor`, and
+    recorded `_orig_height` / `original_height` / `initial_height` or `_orig_width` /
+    `original_width` / `initial_width` scaling ratios so shrunk text cannot bypass the
+    minimum font-size gate.
     """
-    fs = getattr(m, "font_size", None)
-    if not isinstance(fs, (int, float)) or isinstance(fs, bool):
-        return None
-    fs = float(fs)
-    scale = getattr(m, "scale_factor", None)
-    if isinstance(scale, (int, float)) and not isinstance(scale, bool) and scale > 0:
-        return fs * float(scale)
-    orig_h = getattr(m, "_orig_height", None) or getattr(m, "original_height", None)
-    cur_h = getattr(m, "height", None)
-    if (
-        isinstance(orig_h, (int, float))
-        and isinstance(cur_h, (int, float))
-        and orig_h > 0
-        and cur_h > 0
-    ):
-        return fs * (float(cur_h) / float(orig_h))
-    orig_w = getattr(m, "_orig_width", None) or getattr(m, "original_width", None)
-    cur_w = getattr(m, "width", None)
-    if (
-        isinstance(orig_w, (int, float))
-        and isinstance(cur_w, (int, float))
-        and orig_w > 0
-        and cur_w > 0
-    ):
-        return fs * (float(cur_w) / float(orig_w))
-    return fs
+    estimates = []
+
+    eff = getattr(m, "_effective_font_size", None)
+    if isinstance(eff, (int, float)) and not isinstance(eff, bool) and eff > 0:
+        estimates.append(float(eff))
+
+    live_fs = getattr(m, "font_size", None)
+    has_live_fs = isinstance(live_fs, (int, float)) and not isinstance(live_fs, bool) and live_fs > 0
+
+    base_fs = getattr(m, "_base_font_size", None)
+    if not (isinstance(base_fs, (int, float)) and not isinstance(base_fs, bool) and base_fs > 0):
+        base_fs = getattr(m, "_font_size", None)
+    if not (isinstance(base_fs, (int, float)) and not isinstance(base_fs, bool) and base_fs > 0):
+        base_fs = live_fs if has_live_fs else None
+
+    used_scale_or_ratio = False
+    if isinstance(base_fs, (int, float)) and not isinstance(base_fs, bool) and base_fs > 0:
+        bfs = float(base_fs)
+        scale = getattr(m, "scale_factor", None)
+        if isinstance(scale, (int, float)) and not isinstance(scale, bool) and scale > 0:
+            estimates.append(bfs * float(scale))
+            used_scale_or_ratio = True
+
+        orig_h = (
+            getattr(m, "_orig_height", None)
+            or getattr(m, "original_height", None)
+            or getattr(m, "initial_height", None)
+            or getattr(m, "_initial_height", None)
+        )
+        cur_h = (box[3] - box[2]) if box is not None else getattr(m, "height", None)
+        if (
+            isinstance(orig_h, (int, float))
+            and not isinstance(orig_h, bool)
+            and isinstance(cur_h, (int, float))
+            and not isinstance(cur_h, bool)
+            and orig_h > 0
+            and cur_h > 0
+        ):
+            estimates.append(bfs * (float(cur_h) / float(orig_h)))
+            used_scale_or_ratio = True
+
+        orig_w = (
+            getattr(m, "_orig_width", None)
+            or getattr(m, "original_width", None)
+            or getattr(m, "initial_width", None)
+            or getattr(m, "_initial_width", None)
+        )
+        cur_w = (box[1] - box[0]) if box is not None else getattr(m, "width", None)
+        if (
+            isinstance(orig_w, (int, float))
+            and not isinstance(orig_w, bool)
+            and isinstance(cur_w, (int, float))
+            and not isinstance(cur_w, bool)
+            and orig_w > 0
+            and cur_w > 0
+        ):
+            estimates.append(bfs * (float(cur_w) / float(orig_w)))
+            used_scale_or_ratio = True
+
+        if not estimates:
+            estimates.append(bfs)
+
+    if has_live_fs and not used_scale_or_ratio:
+        estimates.append(float(live_fs))
+
+    return min(estimates) if estimates else None
 
 
-def _effective_background(cx, cy, bg_hex, shapes, exclude):
+def _effective_background(cx, cy, bg_hex, shapes, exclude, box_cache=None):
     """Alpha-composite all filled plates/shapes covering (cx, cy) over bg_hex in painter's order."""
     back = bg_hex
     for s in shapes:
         if s is exclude:
             continue
-        sl, sr, sb, st = _box(s)
+        if box_cache is not None:
+            box = box_cache.get(id(s))
+            if box is None:
+                box = _box(s)
+                box_cache[id(s)] = box
+        else:
+            box = _box(s)
+        sl, sr, sb, st = box
         if sl <= cx <= sr and sb <= cy <= st:
             plate_alpha = float(s.get_fill_opacity())
             if plate_alpha > 0.0:
@@ -176,13 +225,24 @@ def lint_scene(scene, bounds=None, max_active=6, min_size=None, check_contrast=T
         elif m.has_points() and float(m.get_fill_opacity()) > 0.0:
             shapes.append(m)
 
+    # Pre-cache bounding boxes once per lint pass to eliminate O(T*S + T^2) _box() recomputations.
+    box_cache = {}
+    if check_contrast and texts:
+        for s in shapes:
+            box_cache[id(s)] = _box(s)
+
     bg = _hex(getattr(getattr(scene, "camera", None), "background_color", config.background_color))
+    boxed_texts = []
     for m in texts:
         label = getattr(m, "source_text", None) or getattr(m, "text", None) or type(m).__name__
         if len(m.family_members_with_points()) == 0 or m.width == 0:
             issues.append({"kind": "empty", "time": t, "detail": f"{label!r} has no glyphs", "_id": id(m)})
             continue
-        eff_fs = effective_font_size(m)
+        box = _box(m)
+        box_cache[id(m)] = box
+        boxed_texts.append((m, box, label))
+        l, r, b, tp = box
+        eff_fs = effective_font_size(m, box=box)
         if eff_fs is not None and eff_fs < min_size:
             raw_fs = getattr(m, "font_size", eff_fs)
             issues.append({
@@ -191,7 +251,6 @@ def lint_scene(scene, bounds=None, max_active=6, min_size=None, check_contrast=T
                 "detail": f"{label!r} scaled font_size {eff_fs:.1f}pt (raw {raw_fs:.0f}pt) < {min_size}pt",
                 "_id": id(m),
             })
-        l, r, b, tp = _box(m)
         if l < x0 - 1e-3 or r > x1 + 1e-3 or b < y0 - 1e-3 or tp > y1 + 1e-3:
             issues.append({"kind": "outside", "time": t, "_id": id(m),
                            "detail": f"{label!r} box x[{l:.2f},{r:.2f}] y[{b:.2f},{tp:.2f}] leaves safe x[{x0:.2f},{x1:.2f}] y[{y0:.2f},{y1:.2f}]"})
@@ -205,7 +264,7 @@ def lint_scene(scene, bounds=None, max_active=6, min_size=None, check_contrast=T
             })
         if check_contrast and fg:
             cx, cy = (l + r) / 2, (b + tp) / 2
-            back = _effective_background(cx, cy, bg, shapes, exclude=m)
+            back = _effective_background(cx, cy, bg, shapes, exclude=m, box_cache=box_cache)
             eff = _blend(fg, back, alpha) if alpha < 1.0 else fg
             large = (eff_fs is not None and eff_fs >= LARGE_TEXT_FONT_SIZE)
             need = 3.0 if large else 4.5
@@ -214,17 +273,15 @@ def lint_scene(scene, bounds=None, max_active=6, min_size=None, check_contrast=T
                 issues.append({"kind": "contrast", "time": t, "_id": id(m),
                                "detail": f"{label!r} {eff} on {back} = {ratio:.2f}:1 < {need}:1"})
 
-    for i in range(len(texts)):
-        for j in range(i + 1, len(texts)):
-            a, b = texts[i], texts[j]
-            al, ar_, ab, at = _box(a)
-            bl, br, bb, bt = _box(b)
+    for i in range(len(boxed_texts)):
+        a, (al, ar_, ab, at), la = boxed_texts[i]
+        area_a = (ar_ - al) * (at - ab)
+        for j in range(i + 1, len(boxed_texts)):
+            b, (bl, br, bb, bt), lb = boxed_texts[j]
             ix = max(0.0, min(ar_, br) - max(al, bl))
             iy = max(0.0, min(at, bt) - max(ab, bb))
-            smaller = min((ar_ - al) * (at - ab), (br - bl) * (bt - bb))
+            smaller = min(area_a, (br - bl) * (bt - bb))
             if smaller > 0 and ix * iy > 0.05 * smaller:
-                la = getattr(a, "source_text", None) or getattr(a, "text", None) or type(a).__name__
-                lb = getattr(b, "source_text", None) or getattr(b, "text", None) or type(b).__name__
                 issues.append({"kind": "overlap", "time": t, "_id": (id(a), id(b)), "detail": f"{la!r} overlaps {lb!r}"})
 
     n_active = active_count(scene)

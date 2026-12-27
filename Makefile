@@ -1,9 +1,10 @@
 # Institutional Arabic Manim Video Pipeline — Root Makefile
 # Run `make help` to list all targets and configurable CLI variables.
 
-PYTHON      ?= python3
-STANDARD    ?= youtube
-CODEC       ?= h264
+PYTHON          ?= python3
+STANDARD        ?= youtube
+CODEC           ?= h264
+MEZZANINE_CODEC ?= ffv1
 OUT                  ?= dist/ministry_digital_economy_master.mp4
 YOUTUBE_8K60_OUT     ?= dist/ministry_digital_economy_youtube_8k60.mp4
 FACEBOOK_1080P60_OUT ?= dist/ministry_digital_economy_facebook_1080p60.mp4
@@ -34,9 +35,9 @@ help:
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
-	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
-	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, 80-120M VBR, BT.709) (VIDEO=... [VOICE=...] [TWO_PASS=1] [YOUTUBE_8K60_OUT=...])"
-	@echo "  facebook-1080p60  Export Facebook main 16:9 1080p60 (1920x1080@60, 10-12M VBR, BT.709) (VIDEO=... [VOICE=...] [TWO_PASS=1] [FACEBOOK_1080P60_OUT=...])"
+	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1 [LOSSLESS=1] [MEZZANINE_CODEC=ffv1|prores])"
+	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, 80-120M VBR, BT.709) from lossless mezzanine or --master ([VIDEO=...] [MASTER=1] [VOICE=...] [TWO_PASS=1])"
+	@echo "  facebook-1080p60  Export Facebook main 16:9 1080p60 (1920x1080@60, 10-12M VBR, BT.709) from lossless mezzanine or --master ([VIDEO=...] [MASTER=1] [VOICE=...] [TWO_PASS=1])"
 	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [STANDARD=youtube] [CODEC=h264|prores])"
 	@echo "  dubbing-stems     Export 48kHz 24-bit WAV dubbing stems (VOICE=... [STEMS_DIR=...] [TIMELINE=...] [MUSIC=...])"
 	@echo "  stems             Alias for dubbing-stems"
@@ -101,21 +102,82 @@ preview:
 	$(PYTHON) pipeline/build_video.py --preview $(if $(EPISODE),--episode $(EPISODE),) $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
 master:
-	$(PYTHON) pipeline/build_video.py --master $(if $(EPISODE),--episode $(EPISODE),) $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,)
+	$(PYTHON) pipeline/build_video.py --master \
+		--mezzanine-codec $(MEZZANINE_CODEC) \
+		$(if $(LOSSLESS),--lossless-intermediates,) \
+		$(if $(EPISODE),--episode $(EPISODE),) \
+		$(if $(CHAPTER),--chapter $(CHAPTER),) \
+		$(if $(SHOTS),--shots $(SHOTS),) \
+		$(if $(WORKERS),--workers $(WORKERS),) \
+		$(if $(RESUME),--resume,) \
+		$(if $(VOICE),--voice $(VOICE),) \
+		$(if $(PROFILE),--profile $(PROFILE),) \
+		$(if $(TWO_PASS),--two-pass,) \
+		$(if $(DRY_RUN),--dry-run,)
 
 youtube-8k60:
+	@SRC_ARGS=""; \
+	if [ -n "$(VIDEO)" ]; then \
+		SRC_ARGS="--video $(VIDEO)"; \
+	elif [ -z "$(MASTER)" ]; then \
+		if [ -n "$(EPISODE)" ]; then \
+			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine"; \
+		else \
+			MEZZ_BASE="build/ministry_digital_economy_master_mezzanine"; \
+		fi; \
+		if [ -f "$$MEZZ_BASE.mkv" ]; then \
+			SRC_ARGS="--video $$MEZZ_BASE.mkv"; \
+		elif [ -f "$$MEZZ_BASE.mov" ]; then \
+			SRC_ARGS="--video $$MEZZ_BASE.mov"; \
+		else \
+			SRC_ARGS="--master --mezzanine-codec $(MEZZANINE_CODEC)"; \
+		fi; \
+	else \
+		SRC_ARGS="--master --mezzanine-codec $(MEZZANINE_CODEC)"; \
+	fi; \
 	$(PYTHON) pipeline/build_video.py --profile youtube-8k60 \
-		$(if $(VIDEO),--video $(VIDEO),) \
+		$$SRC_ARGS \
+		$(if $(LOSSLESS),--lossless-intermediates,) \
+		$(if $(KEEP_INTERMEDIATES),--keep-intermediates,) \
+		$(if $(WORKERS),--workers $(WORKERS),) \
+		$(if $(RESUME),--resume,) \
 		$(if $(VOICE),--voice $(VOICE),) \
+		$(if $(TIMELINE),--timeline $(TIMELINE),) \
+		$(if $(MUSIC),--music $(MUSIC),) \
 		--out $(YOUTUBE_8K60_OUT) \
 		$(if $(EPISODE),--episode $(EPISODE),) \
 		$(if $(TWO_PASS),--two-pass,) \
 		$(if $(DRY_RUN),--dry-run,)
 
 facebook-1080p60:
+	@SRC_ARGS=""; \
+	if [ -n "$(VIDEO)" ]; then \
+		SRC_ARGS="--video $(VIDEO)"; \
+	elif [ -z "$(MASTER)" ]; then \
+		if [ -n "$(EPISODE)" ]; then \
+			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine"; \
+		else \
+			MEZZ_BASE="build/ministry_digital_economy_master_mezzanine"; \
+		fi; \
+		if [ -f "$$MEZZ_BASE.mkv" ]; then \
+			SRC_ARGS="--video $$MEZZ_BASE.mkv"; \
+		elif [ -f "$$MEZZ_BASE.mov" ]; then \
+			SRC_ARGS="--video $$MEZZ_BASE.mov"; \
+		else \
+			SRC_ARGS="--master --mezzanine-codec $(MEZZANINE_CODEC)"; \
+		fi; \
+	else \
+		SRC_ARGS="--master --mezzanine-codec $(MEZZANINE_CODEC)"; \
+	fi; \
 	$(PYTHON) pipeline/build_video.py --profile facebook-1080p60 \
-		$(if $(VIDEO),--video $(VIDEO),) \
+		$$SRC_ARGS \
+		$(if $(LOSSLESS),--lossless-intermediates,) \
+		$(if $(KEEP_INTERMEDIATES),--keep-intermediates,) \
+		$(if $(WORKERS),--workers $(WORKERS),) \
+		$(if $(RESUME),--resume,) \
 		$(if $(VOICE),--voice $(VOICE),) \
+		$(if $(TIMELINE),--timeline $(TIMELINE),) \
+		$(if $(MUSIC),--music $(MUSIC),) \
 		--out $(FACEBOOK_1080P60_OUT) \
 		$(if $(EPISODE),--episode $(EPISODE),) \
 		$(if $(TWO_PASS),--two-pass,) \
