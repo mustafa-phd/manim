@@ -114,7 +114,7 @@ def build_plate_mob(img, cache_path, width=14.222, height=8.0, quality=92, z_ind
     if img is not None and not cache_path.exists():
         img.save(cache_path, quality=quality)
     mob = ImageMobject(str(cache_path))
-    mob.set_width(width).set_height(height)
+    mob.scale_to_fit_width(width).scale_to_fit_height(height)
     if z_index is not None:
         mob.set_z_index(z_index)
     return mob
@@ -138,7 +138,7 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
         )
         graded.save(cache_path, quality=93)
     mob = ImageMobject(str(cache_path))
-    mob.set_width(width).set_height(height)
+    mob.scale_to_fit_width(width).scale_to_fit_height(height)
     if rounded:
         frame = RoundedRectangle(
             corner_radius=corner_radius, width=width + 0.07, height=height + 0.07,

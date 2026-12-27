@@ -218,15 +218,28 @@ def test_security_domain_allowlist_and_no_hardcoded_home_paths():
     assert not media_selector.is_url_allowed("https://upload.wikimedia.org/shutterstock_watermark.jpg", allowed)
     assert not media_selector.is_metadata_clean("Sample photo", "Shutterstock watermarked", "CC-BY")
 
-    # Zero hardcoded /home/ or workspace/assets paths in repo Python files
+    # Zero hardcoded /home/, /Users/, or workspace/assets paths in repo Python files
     py_files = [
-        p for p in REPO_ROOT.glob("*.py")
+        p for p in list(REPO_ROOT.glob("*.py")) + list((REPO_ROOT / "components").glob("*.py"))
         if p.name not in ("qc_local.py",)
     ]
     for pf in py_files:
         txt = pf.read_text(encoding="utf-8")
-        assert "workspace/assets" not in txt, f"Hardcoded workspace/assets in {pf.name}"
-        assert not re.search(r"/home/[a-zA-Z0-9_-]+/", txt), f"Hardcoded /home/ path in {pf.name}"
+        assert "workspace/assets" not in txt, f"Hardcoded workspace/assets in {pf}"
+        assert not re.search(r"/(home|Users)/[a-zA-Z0-9_-]+/", txt), f"Hardcoded user path in {pf}"
+
+    # Zero leftover IMAGE-SOURCES.md references across the entire repository
+    scan_exts = {".py", ".md", ".txt", ".yml", ".yaml", ".json"}
+    for f in REPO_ROOT.rglob("*"):
+        if not f.is_file() or f.suffix not in scan_exts:
+            continue
+        rel = f.relative_to(REPO_ROOT).as_posix()
+        if rel.startswith((".git/", "media/", "assets/real/graded/", ".pytest_cache/")):
+            continue
+        if rel == "tests/test_video_pipeline.py":
+            continue
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        assert "IMAGE-SOURCES.md" not in content, f"Leftover IMAGE-SOURCES.md reference in {rel}"
 
 
 # ---------------------------------------------------------------------------
@@ -366,6 +379,47 @@ def test_root_level_architecture_zero_surface_patches():
     # 5. Native Manim color_gradient in realmedia.gauge_dynamic
     g_dyn = realmedia.gauge_dynamic((0, 0), 1.8, 46.42, common.GOLD, "#6B3800", "#FFF3D6")
     assert len(g_dyn.submobjects) > 60
+
+    # 6. Zero deprecated Manim .set_width() / .set_height() calls in components/ and realmedia.py
+    for core_file in list((REPO_ROOT / "components").glob("*.py")) + [REPO_ROOT / "realmedia.py"]:
+        src = core_file.read_text(encoding="utf-8")
+        assert not re.search(r"\.set_(width|height)\(", src), (
+            f"Deprecated .set_width/.set_height call found in {core_file.relative_to(REPO_ROOT)}"
+        )
+
+
+def test_instant_merge_workflow_hardening():
+    import subprocess
+
+    wf_path = REPO_ROOT / ".github" / "workflows" / "instant-merge.yml"
+    assert wf_path.exists(), ".github/workflows/instant-merge.yml must exist"
+    wf_text = wf_path.read_text(encoding="utf-8")
+
+    # Required structural hardening guarantees
+    for required in (
+        "concurrency:",
+        "pull-requests: write",
+        "contents: write",
+        "set -euo pipefail",
+        "--match-head-commit",
+        "BEHIND",
+        "update-branch",
+        "CONFLICTING",
+        "allow_squash_merge",
+        "allow_merge_commit",
+        "--auto",
+    ):
+        assert required in wf_text, f"Missing workflow hardening token: {required}"
+
+    # Extract bash run block and validate syntax via `bash -n`
+    m = re.search(r"run:\s*\|\n((?:[ \t]+.*\n|\n)+)", wf_text)
+    assert m is not None, "Could not locate bash run block in instant-merge.yml"
+    raw_lines = m.group(1).splitlines()
+    non_empty = [ln for ln in raw_lines if ln.strip()]
+    indent = min(len(ln) - len(ln.lstrip(" ")) for ln in non_empty)
+    script = "\n".join(ln[indent:] if len(ln) >= indent else "" for ln in raw_lines) + "\n"
+    res = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
+    assert res.returncode == 0, f"Bash syntax error in instant-merge.yml: {res.stderr}"
 
 
 # ---------------------------------------------------------------------------
