@@ -91,12 +91,16 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
 GEMINI_TTS_INGEST_SAMPLE_RATE = 24000
 GEMINI_TTS_INGEST_CHANNELS = 1
 GEMINI_TTS_INGEST_SAMPLE_WIDTH = 2
+MIN_LOUDNORM_DURATION_S = 0.4
+AAC_PRIMING_TRIM_SAMPLES = 1024
+MIN_AAC_TRIM_DURATION_S = AAC_PRIMING_TRIM_SAMPLES / 48000.0
 RESAMPLER_SOXR = "aresample=48000:resampler=soxr:precision=28:dither_method=triangular"
 RESAMPLER_FALLBACK = "aresample=48000:filter_size=256"
 TTS_VOICE_PREP_STAGES = (
     "highpass=f=80",
     "equalizer=f=3200:t=q:w=1.4:g=-1.5",
     "equalizer=f=5200:t=q:w=1.2:g=1.2",
+    "deesser=i=0.4:m=0.5:f=0.5:s=o",
     "acompressor=threshold=-18dB:ratio=2.5:attack=10:release=120:makeup=1.5",
     "alimiter=limit=0.8913:attack=5:release=50:level=disabled",
 )
@@ -355,8 +359,8 @@ def _read_wav_lead_peak_bounded(wav_path: Path, samples: int = 1024) -> float | 
             bits_per_sample: int = 0
             data_size: int | None = None
 
-            # Scan RIFF chunks until both `fmt ` and `data` are located
-            while True:
+            # Scan bounded RIFF chunks until both `fmt ` and `data` are located
+            for _ in range(64):
                 chdr = fh.read(8)
                 if len(chdr) < 8:
                     return None
@@ -368,6 +372,9 @@ def _read_wav_lead_peak_bounded(wav_path: Path, samples: int = 1024) -> float | 
                     audio_format, num_channels, sample_rate, _, _, bits_per_sample = struct.unpack(
                         "<HHIIHH", fmt_bytes[:16]
                     )
+                    if audio_format == 0xFFFE and len(fmt_bytes) >= 26:
+                        # WAVE_FORMAT_EXTENSIBLE: decode SubFormat tag (1=PCM, 3=IEEE float)
+                        audio_format = struct.unpack("<H", fmt_bytes[24:26])[0]
                     remaining = chunk_size - len(fmt_bytes)
                     if remaining > 0:
                         fh.seek(remaining, io.SEEK_CUR)
@@ -669,8 +676,35 @@ def normalise(
             "-f", "null", "-",
         ]
     ).stderr
-    m = json.loads(err[err.rfind("{"): err.rfind("}") + 1])
-    run(build_normalise_pass2_cmd(src, dst, lufs, tp, m, lra=lra, use_soxr=use_soxr))
+    measured: dict[str, object] | None = None
+    j_start = err.rfind("{")
+    j_end = err.rfind("}")
+    if j_start != -1 and j_end > j_start:
+        try:
+            cand = json.loads(err[j_start: j_end + 1])
+            vals = [
+                float(cand[k])
+                for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+            ]
+            if all(math.isfinite(v) for v in vals):
+                measured = cand
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+            measured = None
+
+    if measured is not None:
+        run(build_normalise_pass2_cmd(src, dst, lufs, tp, measured, lra=lra, use_soxr=use_soxr))
+        return
+
+    # Guard against FFmpeg 6.1.1 single-pass loudnorm hangs on short (<0.4s) or silent clips
+    resample = _resample_48k_filter(use_soxr=use_soxr)
+    run([
+        "ffmpeg", "-y",
+        "-i", _safe_ffmpeg_io_path(src, label="src"),
+        "-af", f"alimiter=limit=0.8913:attack=5:release=50:level=disabled,{resample}",
+        "-c:a", "pcm_f32le",
+        "-ar", "48000",
+        _safe_ffmpeg_io_path(dst, label="dst"),
+    ])
 
 
 def check_true_peak(peak: float, ceiling: float) -> bool:
@@ -727,7 +761,12 @@ def build_encode_cmd(
     if codec == "h264":
         pix = "yuv420p"
         if spec is not None:
-            eff_vf = f"{eff_vf},scale={spec['width']}:{spec['height']}:flags=lanczos,fps={spec['fps']},format={pix}"
+            eff_vf = (
+                f"{eff_vf},scale={spec['width']}:{spec['height']}:flags=lanczos,setsar=1,"
+                f"fps={spec['fps']},"
+                f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
+                f"format={pix}"
+            )
             v = [
                 "-c:v", "libx264",
                 "-preset", str(preset),
@@ -744,7 +783,7 @@ def build_encode_cmd(
                 "-b:v", str(spec["video_bitrate"]),
                 "-maxrate", str(spec["maxrate"]),
                 "-bufsize", str(spec["bufsize"]),
-                "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1",
+                "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:colorprim=bt709:transfer=bt709:colormatrix=bt709",
                 "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
             ]
             audio_br = str(spec["audio_bitrate"])
@@ -752,6 +791,7 @@ def build_encode_cmd(
             audio_sr = str(spec["audio_sample_rate"])
             audio_ch = str(spec["audio_channels"])
         else:
+            eff_vf += ",setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
             v = [
                 "-c:v", "libx264",
                 "-preset", str(preset),
@@ -763,15 +803,20 @@ def build_encode_cmd(
                 "-sc_threshold", "0",
                 "-flags", "+cgop-ildct-ilme",
                 "-coder", "cabac",
-                "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1",
+                "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:colorprim=bt709:transfer=bt709:colormatrix=bt709",
                 "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
             ]
             audio_br = "384k"
             audio_prof = "aac_low"
             audio_sr = "48000"
             audio_ch = "2"
+        # Guard AAC priming trim so ultra-short clips (<= 21.33 ms @ 48 kHz) are never emptied
+        if int(round(float(vdur) * 48000)) > AAC_PRIMING_TRIM_SAMPLES:
+            af_chain = f"atrim=start_sample={AAC_PRIMING_TRIM_SAMPLES},asetpts=PTS-STARTPTS,apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}"
+        else:
+            af_chain = f"apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}"
         a = [
-            "-af", f"atrim=start_sample=1024,asetpts=PTS-STARTPTS,apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}",
+            "-af", af_chain,
             "-c:a", "aac",
             "-profile:a", audio_prof,
             "-b:a", audio_br,
