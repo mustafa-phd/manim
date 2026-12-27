@@ -96,12 +96,21 @@ def test_youtube_description_above_the_fold_two_lines_chapters_and_24_deep_urls(
             f"Opening line {idx} length {len(line)} outside 40..160 chars: {line!r}"
         )
 
-    # All 14 canonical chapters preserved (00:00 -> 28:03, strictly monotonic)
+    # All 14 canonical chapters preserved (00:00 -> 28:03, strictly monotonic & concise <= 4 words / <= 30 chars)
     assert len(chapters) == 14, f"Expected 14 canonical chapters, got {len(chapters)}"
     assert chapters[0][0] == "00:00"
+    assert chapters[0][2] == "المقدمة"
     assert chapters[-1][0] == "28:03"
+    assert chapters[-1][2] == "الخاتمة"
     secs = [c[1] for c in chapters]
     assert secs == sorted(secs) and len(set(secs)) == 14
+    for ts_str, _, ch_label in chapters:
+        assert len(ch_label.split()) <= qc_local.MAX_CHAPTER_TITLE_WORDS, (
+            f"Chapter {ts_str} title exceeds {qc_local.MAX_CHAPTER_TITLE_WORDS} words: {ch_label!r}"
+        )
+        assert len(ch_label) <= qc_local.MAX_CHAPTER_TITLE_CHARS, (
+            f"Chapter {ts_str} title exceeds {qc_local.MAX_CHAPTER_TITLE_CHARS} chars: {ch_label!r}"
+        )
 
     # All 24 verified deep HTTPS institutional URLs preserved
     m_src = re.search(r"### المصادر الموثّقة.*?(?=\n---|\Z)", meta_text, flags=re.S)

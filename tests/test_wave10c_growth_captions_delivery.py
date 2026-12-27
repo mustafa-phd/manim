@@ -159,11 +159,16 @@ def test_srt_chapter_resolver_and_evergreen_metadata_sync(tmp_path: Path) -> Non
         assert metrics["apv"]["target_threshold"] == 45.0
         assert metrics["apv"]["strong_threshold"] == 55.0
 
-    # All localized chapter titles <= 60 chars
+    # All localized chapter titles are concise (<= 4 words, <= 30 chars) and match canonical chapters
     manifest = json.loads((DELIVER_DIR / "localization_manifest.json").read_text(encoding="utf-8"))
+    assert [(c["timestamp"], c["title_ar"]) for c in manifest["chapters"]] == list(
+        sources_tool.CANONICAL_CHAPTERS
+    )
     for ch in manifest["chapters"]:
-        assert len(ch["title_ar"]) <= 60
-        assert len(ch["title_en"]) <= 60
+        assert len(ch["title_ar"].split()) <= sources_tool.MAX_CHAPTER_TITLE_WORDS
+        assert len(ch["title_ar"]) <= sources_tool.MAX_CHAPTER_TITLE_CHARS
+        assert len(ch["title_en"].split()) <= sources_tool.MAX_CHAPTER_TITLE_WORDS
+        assert len(ch["title_en"]) <= sources_tool.MAX_CHAPTER_TITLE_CHARS
 
 
 # ---------------------------------------------------------------------------

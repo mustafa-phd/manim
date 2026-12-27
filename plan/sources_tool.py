@@ -416,48 +416,52 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ),
 )
 
+# Concise YouTube chapter-title permanent standard (1-4 words, <= 30 chars, no long sentences).
+MAX_CHAPTER_TITLE_WORDS = 4
+MAX_CHAPTER_TITLE_CHARS = 30
+
 # Canonical single-source-of-truth 14-chapter timestamps aligned with anim01..anim14
 # and the ~4,423-word canonical script (video/script-round36.txt, ~29:30 documentary timeline).
 CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = (
-    ("00:00", "الافتتاح: وعد «الثانية بعد النفط» والاختبارات الثلاثة"),
-    ("01:58", "خريطة الأهداف: «عراق باس» وبوابة أور و94% كاش"),
-    ("03:36", "الهدف الثالث: السحابة الوطنية ومباحثات كوكل وكوميرس"),
-    ("04:28", "حسابات الفلوس: مبيعات 5.6 مليار وضريبة 84–168 مليون"),
-    ("07:05", "موازنة 2025: النفط 88% والكمارك 2.4–2.6 تريليون"),
-    ("09:37", "كيف وُلدت الوزارة؟ القراران المؤقتان وسيرة الوزير"),
-    ("11:50", "جلسة التصويت ومسودة موازنة 2027 والمادة 19"),
-    ("16:43", "هيكل الوزارة: 5 جهات منقولة و7 مجالات عمل"),
-    ("18:37", "أزمة هيئة البحث العلمي: احتجاجات الجادرية والمخصصات"),
-    ("20:03", "اختبار المعاملة: بوابات الدفع ونظام التجارة 4/2025"),
-    ("22:54", "الذكاء الاصطناعي وصراع الصلاحيات وحماية البيانات"),
-    ("24:09", "حجة مؤيدي الوزارة ودروس قانون التوقيع الإلكتروني"),
-    ("25:28", "مؤشر GTMI 2025: العراق 46.42% ودرس هيكل الأردن"),
-    ("28:03", "الاختبارات الثلاثة ومعاملة الموبايل وسؤال التعليقات"),
+    ("00:00", "المقدمة"),
+    ("01:58", "الأهداف"),
+    ("03:36", "السحابة الوطنية"),
+    ("04:28", "الحسابات"),
+    ("07:05", "موازنة 2025"),
+    ("09:37", "ولادة الوزارة"),
+    ("11:50", "التصويت وموازنة 2027"),
+    ("16:43", "هيكل الوزارة"),
+    ("18:37", "أزمة هيئة البحث العلمي"),
+    ("20:03", "اختبار المعاملة"),
+    ("22:54", "صراع الصلاحيات"),
+    ("24:09", "مؤيدي الوزارة"),
+    ("25:28", "مؤشر GTMI 2025"),
+    ("28:03", "الخاتمة"),
 )
 
 # Canonical spoken-SRT anchor map for dynamic chapter resolution via `resolve_chapters_from_srt`.
 # Each tuple is (index, title_ar, title_en, anchor_regex_on_stripped_ar_cue).
 CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = (
-    (1, "الافتتاح: وعد «الثانية بعد النفط» والاختبارات الثلاثة", "Opening: Second Only to Oil? & Three Tests", r"معاملتك وفلوسك، الاثنين على المحك"),
-    (2, "خريطة الأهداف: «عراق باس» وبوابة أور و94% كاش", "Targets Map: Iraq Pass, Ur Portal & 94% Cash", r"هاي خريطة الأهداف"),
-    (3, "الهدف الثالث: السحابة الوطنية ومباحثات كوكل وكوميرس", "Target 3: National Cloud & Google Talks", r"توطين البيانات\.\s*مركز البيانات الوطني"),
-    (4, "حسابات الفلوس: مبيعات 5.6 مليار وضريبة 84–168 مليون", "The Math: $5.6B Sales vs $84M-168M Tax", r"هسه الهدف الرابع، وهو الحساب"),
-    (5, "موازنة 2025: النفط 88% والكمارك 2.4–2.6 تريليون", "2025 Budget: 88% Oil & 2.4-2.6T Customs", r"النفط غطى حوالي ثمانية وثمانين بالمية"),
-    (6, "كيف وُلدت الوزارة؟ القراران المؤقتان وسيرة الوزير", "How the Ministry Was Born & Minister Bio", r"شلون انولدت الوزارة ومنو يقودها"),
-    (7, "جلسة التصويت ومسودة موازنة 2027 والمادة 19", "Vote Session, 2027 Draft Budget & Article 19", r"هالتوسّع الإداري شگد يكلّف"),
-    (8, "هيكل الوزارة: 5 جهات منقولة و7 مجالات عمل", "Ministry Structure: 5 Agencies & 7 Domains", r"قرار ضم خمس جهات إلها"),
-    (9, "أزمة هيئة البحث العلمي: احتجاجات الجادرية والمخصصات", "Scientific Research Commission Protests", r"وأسّس هيئة البحث العلمي مرتبطة بالتعليم العالي"),
-    (10, "اختبار المعاملة: بوابات الدفع ونظام التجارة 4/2025", "Service Test: Payment Gateways & Reg 4/2025", r"من الموبايل لو لا؟ وينفحص هسه"),
-    (11, "الذكاء الاصطناعي وصراع الصلاحيات وحماية البيانات", "AI, Jurisdiction Clashes & Data Protection", r"مرتبطين بمراكز البيانات والسحابة"),
-    (12, "حجة مؤيدي الوزارة ودروس قانون التوقيع الإلكتروني", "Proponents' Case & E-Signature Law Lessons", r"هي قوية بثلاث طبقات"),
-    (13, "مؤشر GTMI 2025: العراق 46.42% ودرس هيكل الأردن", "GTMI 2025: Iraq 46.42% & Jordan's Model", r"العراق بمؤشر البنك الدولي لنضج"),
-    (14, "الاختبارات الثلاثة ومعاملة الموبايل وسؤال التعليقات", "Three Tests, Mobile Demo & Viewer Prompt", r"بالاختبارات الثلاثة نفسها، وببنود محددة"),
+    (1, "المقدمة", "Intro", r"معاملتك وفلوسك، الاثنين على المحك"),
+    (2, "الأهداف", "The Goals", r"هاي خريطة الأهداف"),
+    (3, "السحابة الوطنية", "National Cloud", r"توطين البيانات\.\s*مركز البيانات الوطني"),
+    (4, "الحسابات", "The Math", r"هسه الهدف الرابع، وهو الحساب"),
+    (5, "موازنة 2025", "2025 Budget", r"النفط غطى حوالي ثمانية وثمانين بالمية"),
+    (6, "ولادة الوزارة", "Birth of the Ministry", r"شلون انولدت الوزارة ومنو يقودها"),
+    (7, "التصويت وموازنة 2027", "Vote & 2027 Budget", r"هالتوسّع الإداري شگد يكلّف"),
+    (8, "هيكل الوزارة", "Ministry Structure", r"قرار ضم خمس جهات إلها"),
+    (9, "أزمة هيئة البحث العلمي", "Research Council Crisis", r"وأسّس هيئة البحث العلمي مرتبطة بالتعليم العالي"),
+    (10, "اختبار المعاملة", "Transaction Test", r"من الموبايل لو لا؟ وينفحص هسه"),
+    (11, "صراع الصلاحيات", "Power Struggle", r"مرتبطين بمراكز البيانات والسحابة"),
+    (12, "مؤيدي الوزارة", "Ministry Supporters", r"هي قوية بثلاث طبقات"),
+    (13, "مؤشر GTMI 2025", "GTMI 2025 Index", r"العراق بمؤشر البنك الدولي لنضج"),
+    (14, "الخاتمة", "Outro", r"بالاختبارات الثلاثة نفسها، وببنود محددة"),
 )
 
 # Single-source-of-truth canonical episode metadata synced across metadata_seo.md,
 # engagement_kit.md, localization_manifest.json, and analytics_cadence.json.
 CANONICAL_EPISODE_METADATA: dict[str, Any] = {
-    "title_ar": "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس ورسوم التطبيقات",
+    "title_ar": "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية",
     "title_ar_ab": "وزارة الاقتصاد الرقمي بالعراق: بين وعود صفر نقد وكلفة التطبيقات",
     "customs_revenue_iqd_trillion": "2.4–2.6",
     "retention_0_30_target_range_pct": (75.0, 85.0),
@@ -1858,6 +1862,16 @@ def validate_chapter_sync(
             errors.append(
                 f"{meta_path}: chapter timestamps not strictly monotonic at chapter {i + 1} "
                 f"({chapters[i]['timestamp']} <= {chapters[i - 1]['timestamp']})"
+            )
+
+    for idx, ch in enumerate(chapters, start=1):
+        title_ar = ch["title_ar"].strip()
+        word_count = len(title_ar.split())
+        if word_count > MAX_CHAPTER_TITLE_WORDS or len(title_ar) > MAX_CHAPTER_TITLE_CHARS:
+            errors.append(
+                f"{meta_path}: chapter {idx} title not concise "
+                f"({word_count} words, {len(title_ar)} chars; max {MAX_CHAPTER_TITLE_WORDS} words / "
+                f"{MAX_CHAPTER_TITLE_CHARS} chars): {title_ar!r}"
             )
 
     expected_block = render_metadata_chapters_block(expected_chapters)

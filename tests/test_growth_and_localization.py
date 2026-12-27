@@ -148,7 +148,14 @@ def test_committed_en_captions_and_manifest_in_exact_sync():
     assert manifest["localized_description"]
     assert len(manifest["chapters"]) == 14
     assert manifest["chapters"][0]["timestamp"] == "00:00"
+    assert manifest["chapters"][0]["title_ar"] == "المقدمة"
     assert manifest["chapters"][-1]["timestamp"] == "28:03"
+    assert manifest["chapters"][-1]["title_ar"] == "الخاتمة"
+    for ch in manifest["chapters"]:
+        assert len(ch["title_ar"].split()) <= 4
+        assert len(ch["title_ar"]) <= 30
+        assert len(ch["title_en"].split()) <= 4
+        assert len(ch["title_en"]) <= 30
 
     me_spec = manifest["dubbing_me_stem_spec"]
     assert me_spec["sample_rate_hz"] == 48000

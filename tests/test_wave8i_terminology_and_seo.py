@@ -107,7 +107,6 @@ def test_canonical_kokaal_present_in_script_captions_metadata_and_ch03():
         DELIVER_DIR / "captions.ar.srt",
         DELIVER_DIR / "captions.ar.vtt",
         DELIVER_DIR / "metadata_seo.md",
-        DELIVER_DIR / "localization_manifest.json",
         PLAN_DIR / "مصادر.md",
         PLAN_DIR / "sources.json",
         PLAN_DIR / "sources_tool.py",
@@ -120,11 +119,30 @@ def test_canonical_kokaal_present_in_script_captions_metadata_and_ch03():
 
 
 # ---------------------------------------------------------------------------
-# 2. Concise Chapters (<= 60 chars), Monotonicity & Zero Internal Leaks
+# 2. Concise Chapters (<= 4 words, <= 30 chars), Exact Match & Zero Leaks
 # ---------------------------------------------------------------------------
 
 
+EXPECTED_CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = (
+    ("00:00", "المقدمة"),
+    ("01:58", "الأهداف"),
+    ("03:36", "السحابة الوطنية"),
+    ("04:28", "الحسابات"),
+    ("07:05", "موازنة 2025"),
+    ("09:37", "ولادة الوزارة"),
+    ("11:50", "التصويت وموازنة 2027"),
+    ("16:43", "هيكل الوزارة"),
+    ("18:37", "أزمة هيئة البحث العلمي"),
+    ("20:03", "اختبار المعاملة"),
+    ("22:54", "صراع الصلاحيات"),
+    ("24:09", "مؤيدي الوزارة"),
+    ("25:28", "مؤشر GTMI 2025"),
+    ("28:03", "الخاتمة"),
+)
+
+
 def test_canonical_chapters_concise_and_strictly_monotonic():
+    assert st.CANONICAL_CHAPTERS == EXPECTED_CANONICAL_CHAPTERS
     assert len(st.CANONICAL_CHAPTERS) == 14
     assert st.CANONICAL_CHAPTERS[0][0] == "00:00"
     assert st.CANONICAL_CHAPTERS[-1][0] == "28:03"
@@ -134,24 +152,62 @@ def test_canonical_chapters_concise_and_strictly_monotonic():
         sec = st.parse_timestamp_mmss(ts)
         assert sec > prev_sec, f"Chapter {idx} timestamp {ts} is not strictly monotonic"
         prev_sec = sec
-        assert len(title) <= 60, f"Chapter {idx} title exceeds 60 chars ({len(title)}): {title!r}"
+        assert len(title.split()) <= st.MAX_CHAPTER_TITLE_WORDS, (
+            f"Chapter {idx} title exceeds {st.MAX_CHAPTER_TITLE_WORDS} words: {title!r}"
+        )
+        assert len(title) <= st.MAX_CHAPTER_TITLE_CHARS, (
+            f"Chapter {idx} title exceeds {st.MAX_CHAPTER_TITLE_CHARS} chars ({len(title)}): {title!r}"
+        )
 
     # Verify metadata_seo.md and localization_manifest.json match 1:1
     meta_chapters = st.extract_chapters_from_metadata(
         (DELIVER_DIR / "metadata_seo.md").read_text(encoding="utf-8")
     )
     assert len(meta_chapters) == 14
-    for (exp_ts, exp_title), ch in zip(st.CANONICAL_CHAPTERS, meta_chapters):
+    for (exp_ts, exp_title), ch in zip(EXPECTED_CANONICAL_CHAPTERS, meta_chapters):
         assert ch["timestamp"] == exp_ts
         assert ch["title_ar"] == exp_title
-        assert len(ch["title_ar"]) <= 60
+        assert len(ch["title_ar"].split()) <= st.MAX_CHAPTER_TITLE_WORDS
+        assert len(ch["title_ar"]) <= st.MAX_CHAPTER_TITLE_CHARS
 
     manifest = json.loads((DELIVER_DIR / "localization_manifest.json").read_text(encoding="utf-8"))
     assert len(manifest["chapters"]) == 14
-    for (exp_ts, exp_title), ch in zip(st.CANONICAL_CHAPTERS, manifest["chapters"]):
+    for (exp_ts, exp_title), ch in zip(EXPECTED_CANONICAL_CHAPTERS, manifest["chapters"]):
         assert ch["timestamp"] == exp_ts
         assert ch["title_ar"] == exp_title
-        assert len(ch["title_ar"]) <= 60
+        assert len(ch["title_ar"].split()) <= st.MAX_CHAPTER_TITLE_WORDS
+        assert len(ch["title_ar"]) <= st.MAX_CHAPTER_TITLE_CHARS
+        assert len(ch["title_en"].split()) <= st.MAX_CHAPTER_TITLE_WORDS
+        assert len(ch["title_en"]) <= st.MAX_CHAPTER_TITLE_CHARS
+
+
+def test_long_sentence_chapter_titles_rejected_by_qc_and_sources_tool(tmp_path: Path):
+    import shutil
+    from pipeline import qc_local
+
+    # Copy real dist/ + plan/ into isolated tmp_path and inject a long sentence-style chapter title
+    shutil.copytree(DELIVER_DIR, tmp_path / "dist")
+    shutil.copytree(REPO_ROOT / "plan", tmp_path / "plan")
+
+    meta_p = tmp_path / "dist" / "metadata_seo.md"
+    mutated = meta_p.read_text(encoding="utf-8").replace(
+        "- `00:00` المقدمة",
+        "- `00:00` الافتتاح: وعد «الثانية بعد النفط» والاختبارات الثلاثة",
+        1,
+    )
+    meta_p.write_text(mutated, encoding="utf-8")
+
+    # 1. sources_tool.validate_chapter_sync must flag conciseness violation
+    st_errors = st.validate_chapter_sync(meta_p, srt_path=tmp_path / "dist" / "captions.ar.srt")
+    assert any("not concise" in e for e in st_errors), f"Expected conciseness error, got: {st_errors}"
+
+    # 2. qc_local.check_live_delivery_readiness must flag conciseness violation
+    qc_report = qc_local.check_live_delivery_readiness(tmp_path)
+    assert qc_report["ok"] is False
+    assert qc_report["checks"]["metadata_seo"]["ok"] is False
+    assert any(
+        "not concise" in v for v in qc_report["checks"]["metadata_seo"]["violations"]
+    ), f"Expected concise chapter violation in qc_local: {qc_report['checks']['metadata_seo']['violations']}"
 
 
 def test_metadata_seo_has_no_leaked_repo_paths_or_style_guide_notes():
@@ -199,7 +255,7 @@ def test_short3_margin_caveat_short4_chapter_link_and_short5_gtmi_precision():
     # Short 4: Article 19 links to canonical Chapter 7 (ch07_boycott), not ch05_budget
     short4 = SHORTS_CATALOG["short04_article_19"]
     assert short4.long_form_cta_target == "ep01_iraq_digital_ministry#ch07_boycott"
-    assert "المادة 19" in st.CANONICAL_CHAPTERS[6][1]  # Chapter 7 (0-indexed 6)
+    assert st.CANONICAL_CHAPTERS[6] == ("11:50", "التصويت وموازنة 2027")  # Chapter 7 (0-indexed 6)
 
     cadence = json.loads((DELIVER_DIR / "analytics_cadence.json").read_text(encoding="utf-8"))
     sched4 = next(
