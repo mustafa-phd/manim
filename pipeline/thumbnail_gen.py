@@ -95,19 +95,102 @@ OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "dist" / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
 DEFAULT_COVER_PNG = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover.png"
+DEFAULT_FACEBOOK_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_facebook_1080p.png"
+DEFAULT_FACEBOOK_COVER_PNG = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover_facebook_1080p.png"
 DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
 
 THUMB_WIDTH = 3840
 THUMB_HEIGHT = 2160
+FACEBOOK_THUMB_WIDTH = 1920
+FACEBOOK_THUMB_HEIGHT = 1080
+VERTICAL_COVER_WIDTH = 1080
+VERTICAL_COVER_HEIGHT = 1920
+
+DEFAULT_COVER_PROFILE = "youtube-4k"
+COVER_PROFILES: dict[str, dict[str, object]] = {
+    "youtube-4k": {
+        "name": "youtube-4k",
+        "platform": "youtube",
+        "width": THUMB_WIDTH,
+        "height": THUMB_HEIGHT,
+        "aspect_ratio": "16:9",
+        "orientation": "landscape",
+        "future_episodes_only": False,
+        "enabled_for_current_episode": True,
+    },
+    "facebook-1080p": {
+        "name": "facebook-1080p",
+        "platform": "facebook",
+        "width": FACEBOOK_THUMB_WIDTH,
+        "height": FACEBOOK_THUMB_HEIGHT,
+        "aspect_ratio": "16:9",
+        "orientation": "landscape",
+        "future_episodes_only": False,
+        "enabled_for_current_episode": True,
+    },
+    "vertical-9x16": {
+        "name": "vertical-9x16",
+        "platform": "vertical",
+        "width": VERTICAL_COVER_WIDTH,
+        "height": VERTICAL_COVER_HEIGHT,
+        "aspect_ratio": "9:16",
+        "orientation": "portrait",
+        "future_episodes_only": True,
+        "enabled_for_current_episode": False,
+    },
+}
+
+
+def get_cover_profile(profile_name: str = DEFAULT_COVER_PROFILE) -> dict[str, object]:
+    """Return a copy of the canonical cover profile metadata."""
+    if profile_name not in COVER_PROFILES:
+        raise ValueError(
+            f"Unknown cover profile {profile_name!r}; expected one of {tuple(COVER_PROFILES.keys())}."
+        )
+    return dict(COVER_PROFILES[profile_name])
+
+
+def compute_safe_box(
+    width: int,
+    height: int,
+    profile: str = DEFAULT_COVER_PROFILE,
+) -> tuple[int, int, int, int]:
+    """Compute safe content box for 16:9 (10% margins) or 9:16 (top 15%, bottom 35%, sides 10%)."""
+    if profile == "vertical-9x16" or height > width:
+        mx = int(width * 0.10)
+        top = int(height * 0.15)
+        bottom = height - int(height * 0.35)
+        return (mx, top, width - mx, bottom)
+    mx = int(width * 0.10)
+    my = int(height * 0.10)
+    return (mx, my, width - mx, height - my)
+
+
+def compute_timestamp_exclusion_box(
+    width: int,
+    height: int,
+    profile: str = DEFAULT_COVER_PROFILE,
+) -> tuple[int, int, int, int]:
+    """Compute platform UI / timestamp exclusion box scaled to target resolution."""
+    if profile == "vertical-9x16" or height > width:
+        return (0, height - int(height * 0.35), width, height)
+    tx0 = int(round(width * (3120.0 / THUMB_WIDTH)))
+    ty0 = int(round(height * (1760.0 / THUMB_HEIGHT)))
+    return (tx0, ty0, width, height)
+
+
 PNG_COMPRESS_LEVEL = 1
 FAST_BLUR_DOWNSCALE = 4
 
 DARK_INDIGO = _ROOT_C.BG
 INDIGO = _ROOT_C.INDIGO
 GOLD = _ROOT_C.GOLD
+GREEN = _ROOT_C.GOOD
+BLUE = _ROOT_C.ACCENT
+CORAL = _ROOT_C.CORAL
 CREAM = _ROOT_C.CREAM
-WHITE = "#F8F7F4"
-PURE_WHITE = "#FFFFFF"
+WHITE = _ROOT_C.TEXT
+PURE_WHITE = _ROOT_C.TEXT
 
 # Safe margins: 10% all sides (80% content zone)
 SAFE_MARGIN_X = int(THUMB_WIDTH * 0.10)   # 384
@@ -296,7 +379,13 @@ def _boxes_intersect(a: tuple[int, int, int, int], b: tuple[int, int, int, int])
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class ThumbnailSpec:
-    """Parameterized specification for a 4K 16:9 cinematic editorial documentary cover."""
+    """Parameterized specification for a cinematic editorial documentary cover.
+
+    Supports platform profiles:
+    - `youtube-4k` (3840x2160, 16:9 — primary YouTube cover)
+    - `facebook-1080p` (1920x1080, 16:9 — Facebook cover)
+    - `vertical-9x16` (1080x1920, 9:16 — future episodes only; disabled for `iraq-digital-govt`)
+    """
 
     variant_id: str = "variant_a"
     hero_style: str = "editorial_skyline"
@@ -304,8 +393,9 @@ class ThumbnailSpec:
     question_secondary: str = "لو ضرائب عالتوصيل؟"
     output_path: Path = DEFAULT_OUTPUT_PNG
     manifest_path: Path | None = DEFAULT_MANIFEST_JSON
-    width: int = THUMB_WIDTH
-    height: int = THUMB_HEIGHT
+    profile: str = DEFAULT_COVER_PROFILE
+    width: int | None = None
+    height: int | None = None
     bg_color: str = DARK_INDIGO
     accent_color: str = GOLD
     primary_color: str = PURE_WHITE
@@ -317,11 +407,27 @@ class ThumbnailSpec:
     backdrop_image_path: str | None = None
     include_logo: bool = False  # Strictly forbidden — enforced below
 
+    def __post_init__(self) -> None:
+        prof = COVER_PROFILES.get(self.profile)
+        default_w = int(prof["width"]) if prof is not None else THUMB_WIDTH
+        default_h = int(prof["height"]) if prof is not None else THUMB_HEIGHT
+        if self.width is None:
+            object.__setattr__(self, "width", default_w)
+        if self.height is None:
+            object.__setattr__(self, "height", default_h)
+
     def validate(self) -> None:
         if self.include_logo:
             raise ValueError(
                 "Channel logo is strictly forbidden on thumbnails (shuhra rule: no logo on thumbnail)."
             )
+        if self.profile not in COVER_PROFILES:
+            raise ValueError(
+                f"Invalid cover profile {self.profile!r}; expected one of {tuple(COVER_PROFILES.keys())}."
+            )
+        prof = COVER_PROFILES[self.profile]
+        expected_w = int(prof["width"])
+        expected_h = int(prof["height"])
         if self.hero_style not in VALID_HERO_STYLES:
             raise ValueError(
                 f"Invalid hero_style {self.hero_style!r}; expected one of {VALID_HERO_STYLES}."
@@ -333,11 +439,23 @@ class ThumbnailSpec:
                     raise ValueError(
                         f"Forbidden channel logo asset referenced in thumbnail spec: {p_attr!r}"
                     )
-        if self.width != THUMB_WIDTH or self.height != THUMB_HEIGHT:
+        if self.width != expected_w or self.height != expected_h:
             raise ValueError(
-                f"Thumbnail must be exact 4K 16:9 ({THUMB_WIDTH}x{THUMB_HEIGHT}), "
+                f"Cover profile {self.profile!r} requires exact resolution {expected_w}x{expected_h}, "
                 f"got {self.width}x{self.height}."
             )
+        if self.profile == "vertical-9x16":
+            out_resolved = Path(self.output_path).resolve()
+            forbidden_dirs = (
+                (REPO_ROOT / "dist").resolve(),
+                (REPO_ROOT / "videos" / "iraq-digital-govt").resolve(),
+            )
+            for fdir in forbidden_dirs:
+                if out_resolved == fdir or fdir in out_resolved.parents:
+                    raise ValueError(
+                        "Cover profile 'vertical-9x16' is for future episodes only and is strictly "
+                        f"disabled for iraq-digital-govt / dist/: {self.output_path}"
+                    )
         q1_clean = self.question_primary.strip()
         q2_clean = self.question_secondary.strip()
         if not q1_clean or not q2_clean:
@@ -556,12 +674,13 @@ def _build_editorial_backdrop(
     bg_hex: str,
     hero_style: str = "editorial_skyline",
     backdrop_image_path: str | None = None,
+    orientation: str = "landscape",
 ) -> tuple[Image.Image, str, str]:
-    """Render a 4K cinematic documentary photographic backdrop with directional editorial scrim.
+    """Render a cinematic documentary photographic backdrop with directional editorial scrim.
 
-    - Keeps the left focal hero (Baghdad skyline / orbital lights / Ishtar relief) sharp and luminous.
-    - Smoothly transitions via optical depth-of-field + directional obsidian-indigo scrim on the right
-      for effortless AAA Arabic typography legibility.
+    - Landscape (`16:9`): keeps left focal hero sharp/luminous, melts into right obsidian-indigo scrim.
+    - Portrait (`9:16`, future episodes only): keeps upper focal hero sharp/luminous, melts into
+      lower vertical obsidian-indigo scrim with clean dark bottom platform-UI zone.
     - ZERO flat purple washes, ZERO divider lines, ZERO geometric clutter.
     """
     canonical = _canonical_hero_style(hero_style)
@@ -569,13 +688,16 @@ def _build_editorial_backdrop(
     raw_arr = _load_photographic_backdrop_plate(photo_path, width, height)
     graded_arr = _apply_filmic_grade(raw_arr, canonical)
 
-    # Subtle atmospheric depth-of-field: keep left focal hero razor-sharp, gently soften right typography side
+    is_portrait = orientation == "portrait" or height > width
+    scale = (width / float(VERTICAL_COVER_WIDTH)) * 0.5 if is_portrait else (width / float(THUMB_WIDTH))
+
+    # Subtle atmospheric depth-of-field: keep focal hero razor-sharp, gently soften typography zone
     sharp_img = Image.fromarray(graded_arr.astype(np.uint8), mode="RGB")
-    soft_img = _fast_blur(sharp_img, radius=10.0, downscale=4)
+    soft_img = _fast_blur(sharp_img, radius=max(2.0, 10.0 * scale), downscale=4)
     soft_arr = np.asarray(soft_img, dtype=np.float32)
 
     # Compute smooth spatial lighting, DoF, scrim, and vignette masks at 1/4 res then upscale bilinearly
-    gw, gh = width // 4, height // 4
+    gw, gh = max(64, width // 4), max(64, height // 4)
     yy, xx = np.mgrid[0:gh, 0:gw].astype(np.float32)
     xn = xx / float(gw)
     yn = yy / float(gh)
@@ -585,8 +707,53 @@ def _build_editorial_backdrop(
         t = np.clip((x - edge0) / max(1e-5, edge1 - edge0), 0.0, 1.0)
         return t * t * (3.0 - 2.0 * t)
 
-    # 1. Optical DoF blend: 0% blur on left hero (x < 0.44), gentle 55% optical falloff on right (x > 0.68)
-    dof_small = (_smoothstep(0.44, 0.72, xn) * 0.55)
+    if is_portrait:
+        # Portrait 9:16 (future episodes only): sharp upper hero, smooth vertical scrim below
+        dof_small = _smoothstep(0.36, 0.62, yn) * 0.55
+        d_focal = np.sqrt(((xn - 0.50) * 1.20) ** 2 + ((yn - 0.28) * 1.60) ** 2)
+        focal_lift = np.exp(-(d_focal ** 2) / 0.28) * 0.16
+
+        lower_scrim = _smoothstep(0.30, 0.56, yn) * 0.93
+        d_text = np.sqrt(((xn - 0.52) * 1.15) ** 2 + ((yn - 0.54) * 1.55) ** 2)
+        text_cushion = np.exp(-(d_text ** 2) / 0.34) * 0.94
+        top_nd = (1.0 - _smoothstep(0.0, 0.20, yn)) * 0.88
+        bottom_ui = _smoothstep(0.62, 0.80, yn) * 0.96
+        scrim_alpha_small = np.clip(
+            np.maximum.reduce([lower_scrim, text_cushion, top_nd, bottom_ui]),
+            0.0,
+            0.96,
+        )
+    else:
+        # 1. Optical DoF blend: 0% blur on left hero (x < 0.44), gentle 55% optical falloff on right (x > 0.68)
+        dof_small = _smoothstep(0.44, 0.72, xn) * 0.55
+
+        # 2. Chiaroscuro directional key-light lift on left focal third + smooth dark editorial scrim on right
+        focal_cx = 0.26 if canonical != "editorial_orbital" else 0.30
+        focal_cy = 0.54 if canonical == "editorial_skyline" else 0.50
+        d_focal = np.sqrt(((xn - focal_cx) * 1.45) ** 2 + ((yn - focal_cy) * 1.25) ** 2)
+        focal_lift = np.exp(-(d_focal ** 2) / 0.28) * 0.16  # gentle chiaroscuro key light
+
+        # Smooth horizontal editorial scrim on right side for effortless AAA Arabic readability
+        right_scrim = _smoothstep(0.28, 0.60, xn) * 0.92
+        d_text = np.sqrt(((xn - 0.72) * 1.40) ** 2 + ((yn - 0.55) * 1.35) ** 2)
+        text_cushion = np.exp(-(d_text ** 2) / 0.32) * 0.93
+
+        # Seamless full-width graduated cinema ND filter across upper sky
+        top_nd = (1.0 - _smoothstep(0.0, 0.30, yn)) * 0.92
+        bottom_vignette = _smoothstep(0.76, 1.0, yn) * 0.40
+        left_edge = (1.0 - _smoothstep(0.0, 0.14, xn)) * 0.16
+
+        # Clean dark bottom-right YouTube timestamp exclusion zone
+        br_corner = _smoothstep(0.68, 0.92, xn) * _smoothstep(0.66, 0.92, yn) * 0.96
+
+        scrim_alpha_small = np.clip(
+            np.maximum.reduce([right_scrim, text_cushion, top_nd, br_corner])
+            + bottom_vignette * 0.45
+            + left_edge * 0.35,
+            0.0,
+            0.96,
+        )
+
     dof_mask = np.asarray(
         Image.fromarray((dof_small * 255.0).astype(np.uint8), mode="L").resize(
             (width, height), resample=Image.Resampling.BILINEAR
@@ -595,36 +762,6 @@ def _build_editorial_backdrop(
     )[:, :, None] / 255.0
 
     photo_dof = graded_arr * (1.0 - dof_mask) + soft_arr * dof_mask
-
-    # 2. Chiaroscuro directional key-light lift on left focal third + smooth dark editorial scrim on right
-    focal_cx = 0.26 if canonical != "editorial_orbital" else 0.30
-    focal_cy = 0.54 if canonical == "editorial_skyline" else 0.50
-    d_focal = np.sqrt(((xn - focal_cx) * 1.45) ** 2 + ((yn - focal_cy) * 1.25) ** 2)
-    focal_lift = np.exp(-(d_focal ** 2) / 0.28) * 0.16  # gentle chiaroscuro key light
-
-    # Smooth horizontal editorial scrim on right side for effortless AAA Arabic readability
-    # Left focal hero stays crisp and luminous; silky cubic melt from 0.28..0.60 into rich dark scrim
-    right_scrim = _smoothstep(0.28, 0.60, xn) * 0.92
-    # Radial editorial readability cushion centered behind the right-hand headline block
-    d_text = np.sqrt(((xn - 0.72) * 1.40) ** 2 + ((yn - 0.55) * 1.35) ** 2)
-    text_cushion = np.exp(-(d_text ** 2) / 0.32) * 0.93
-
-    # Seamless full-width graduated cinema ND filter across upper sky (zero localized corner blob!)
-    # Naturally reaches deep twilight #12002B along the very top edge and fades silkily into the sky
-    top_nd = (1.0 - _smoothstep(0.0, 0.30, yn)) * 0.92
-    bottom_vignette = _smoothstep(0.76, 1.0, yn) * 0.40
-    left_edge = (1.0 - _smoothstep(0.0, 0.14, xn)) * 0.16
-
-    # Clean dark bottom-right YouTube timestamp exclusion zone
-    br_corner = _smoothstep(0.68, 0.92, xn) * _smoothstep(0.66, 0.92, yn) * 0.96
-
-    scrim_alpha_small = np.clip(
-        np.maximum.reduce([right_scrim, text_cushion, top_nd, br_corner])
-        + bottom_vignette * 0.45
-        + left_edge * 0.35,
-        0.0,
-        0.96,
-    )
     # Deep obsidian-indigo scrim color derived from canonical DARK_INDIGO (#12002B)
     bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)  # (18, 0, 43)
     scrim_rgb = np.array(
@@ -764,32 +901,39 @@ def _draw_ministry_emblem_crest(
     canvas: Image.Image,
     right_x: int,
     top_y: int,
+    scale: float = 1.0,
 ) -> tuple[str | None, tuple[int, int, int, int] | None]:
     """Composite the official MoDEG emblem as a restrained obsidian-glass & hairline-gold crest.
 
-    Right-aligned above the Arabic display headline so the entire left photographic hero
+    Right-aligned above the Arabic display headline so the photographic hero
     remains 100% pure and unobstructed (ZERO jarring white rounded-square sticker).
     """
-    emblem = _load_matted_official_emblem(OFFICIAL_MODEG_EMBLEM, max_w=192, max_h=220)
+    emblem = _load_matted_official_emblem(
+        OFFICIAL_MODEG_EMBLEM,
+        max_w=max(48, int(round(192 * scale))),
+        max_h=max(56, int(round(220 * scale))),
+    )
     if emblem is None:
         return None, None
 
-    card_w = 258
-    card_h = 284
-    radius = 36
-    pad = 40
+    card_w = max(64, int(round(258 * scale)))
+    card_h = max(72, int(round(284 * scale)))
+    radius = max(10, int(round(36 * scale)))
+    pad = max(12, int(round(40 * scale)))
     layer_w = card_w + pad * 2
     layer_h = card_h + pad * 2
     crest = Image.new("RGBA", (layer_w, layer_h), (0, 0, 0, 0))
 
     # Soft ambient cinematic drop shadow
     shadow = Image.new("RGBA", (layer_w, layer_h), (0, 0, 0, 0))
+    sh_dx = max(1, int(round(4 * scale)))
+    sh_dy = max(3, int(round(12 * scale)))
     ImageDraw.Draw(shadow).rounded_rectangle(
-        (pad + 4, pad + 12, pad + card_w + 4, pad + card_h + 12),
+        (pad + sh_dx, pad + sh_dy, pad + card_w + sh_dx, pad + card_h + sh_dy),
         radius=radius,
         fill=(4, 1, 14, 170),
     )
-    crest = Image.alpha_composite(crest, _fast_blur(shadow, radius=18))
+    crest = Image.alpha_composite(crest, _fast_blur(shadow, radius=max(4.0, 18.0 * scale)))
 
     # Smoked obsidian frosted-glass architectural crest + whisper-thin brushed gold hairline
     cd = ImageDraw.Draw(crest)
@@ -798,12 +942,13 @@ def _draw_ministry_emblem_crest(
         radius=radius,
         fill=(14, 7, 30, 178),
         outline=(*hex_to_rgb(GOLD), 145),
-        width=3,
+        width=max(1, int(round(3 * scale))),
     )
     # Subtle inner specular rim
+    inset = max(2, int(round(5 * scale)))
     cd.rounded_rectangle(
-        (pad + 5, pad + 5, pad + card_w - 5, pad + card_h - 5),
-        radius=max(10, radius - 5),
+        (pad + inset, pad + inset, pad + card_w - inset, pad + card_h - inset),
+        radius=max(6, radius - inset),
         outline=(255, 255, 255, 26),
         width=1,
     )
@@ -850,6 +995,7 @@ def _draw_rtl_text_with_shadow(
     top_y: int,
     font: ImageFont.FreeTypeFont,
     fill_hex: str,
+    scale: float = 1.0,
 ) -> tuple[int, int, int, int]:
     """Draw crisp RTL Arabic display text right-aligned at (right_x, top_y) with soft cinema shadow."""
     probe = ImageDraw.Draw(canvas)
@@ -860,24 +1006,26 @@ def _draw_rtl_text_with_shadow(
     abs_bbox = (int(x + rel[0]), int(y + rel[1]), int(x + rel[2]), int(y + rel[3]))
 
     # Soft, diffused cinematic shadow (never harsh outline or fake neon glow)
-    pad = 72
+    pad = max(18, int(round(72 * scale)))
+    sh_dx = max(2, int(round(6 * scale)))
+    sh_dy = max(4, int(round(18 * scale)))
     sx0 = max(0, abs_bbox[0] - pad)
     sy0 = max(0, abs_bbox[1] - pad)
-    sx1 = min(canvas.width, abs_bbox[2] + pad + 18)
-    sy1 = min(canvas.height, abs_bbox[3] + pad + 28)
+    sx1 = min(canvas.width, abs_bbox[2] + pad + max(4, int(round(18 * scale))))
+    sy1 = min(canvas.height, abs_bbox[3] + pad + max(6, int(round(28 * scale))))
     sw, sh = max(1, sx1 - sx0), max(1, sy1 - sy0)
 
     shadow = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow)
     sd.text(
-        (x - sx0 + 6, y - sy0 + 18),
+        (x - sx0 + sh_dx, y - sy0 + sh_dy),
         text,
         font=font,
         fill=(4, 1, 14, 195),
         direction="rtl",
         language="ar",
     )
-    shadow = _fast_blur(shadow, radius=24)
+    shadow = _fast_blur(shadow, radius=max(5.0, 24.0 * scale))
     canvas.alpha_composite(shadow, (sx0, sy0))
 
     fd = ImageDraw.Draw(canvas)
@@ -893,13 +1041,21 @@ def _draw_rtl_text_with_shadow(
 
 
 # ---------------------------------------------------------------------------
-# Main Generator API (Single + Multi-Variant A/B/C)
+# Main Generator API (Single + Multi-Variant A/B/C + Platform Profiles)
 # ---------------------------------------------------------------------------
 def generate_thumbnail(spec: ThumbnailSpec) -> dict:
-    """Generate a deterministic 4K 16:9 cinematic editorial documentary cover and verify WCAG."""
+    """Generate a deterministic cinematic editorial documentary cover and verify WCAG."""
     _require_render_deps()
     spec.validate()
     font_path = resolve_noto_kufi_bold()
+
+    prof = COVER_PROFILES[spec.profile]
+    width = int(spec.width or prof["width"])
+    height = int(spec.height or prof["height"])
+    orientation = str(prof["orientation"])
+    is_portrait = orientation == "portrait"
+    safe_box = compute_safe_box(width, height, profile=spec.profile)
+    ts_box = compute_timestamp_exclusion_box(width, height, profile=spec.profile)
 
     q1 = normalize_arabic_thumbnail_text(spec.question_primary)
     q2 = normalize_arabic_thumbnail_text(spec.question_secondary)
@@ -907,55 +1063,79 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     q2_draw = _prepare_pil_kufi_render_text(q2)
 
     canvas, backdrop_mode, backdrop_source_rel = _build_editorial_backdrop(
-        spec.width,
-        spec.height,
+        width,
+        height,
         spec.bg_color,
         hero_style=spec.hero_style,
         backdrop_image_path=spec.backdrop_image_path,
+        orientation=orientation,
     )
 
     # Snapshot rendered photographic backdrop BEFORE drawing text so WCAG contrast is exact
     bg_snapshot = canvas.convert("RGB")
     probe_draw = ImageDraw.Draw(canvas)
 
-    right_edge_x = SAFE_BOX[2]  # 3456 (10% right margin)
-    text_max_width = 1820       # Crisp right-half RTL column (leaves >= 45% pure left photographic hero)
+    right_edge_x = safe_box[2]
+    if is_portrait:
+        scale = 0.45
+        text_max_width = safe_box[2] - safe_box[0]  # 864px on 1080x1920
+        q1_start = 112 if count_cover_words(q1) <= 2 else 98
+        q2_start = 98 if count_cover_words(q2) <= 3 else 88
+        min_q1, min_q2 = 54, 48
+        gap_crest_to_text = 36
+        crest_h = max(72, int(round(284 * scale)))
+        gap_lines = 30
+    else:
+        scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
+        text_max_width = int(round(1820 * scale))
+        q1_start = int(round((272 if count_cover_words(q1) <= 2 else 236) * scale))
+        q2_start = int(round((236 if count_cover_words(q2) <= 3 else 214) * scale))
+        min_q1 = max(48, int(round(128 * scale)))
+        min_q2 = max(44, int(round(120 * scale)))
+        gap_crest_to_text = max(24, int(round(88 * scale)))
+        crest_h = max(72, int(round(284 * scale)))
+        gap_lines = max(20, int(round(74 * scale)))
 
-    # Size display typography boldly for instant 320x180 mobile feed impact
-    q1_start = 272 if count_cover_words(q1) <= 2 else 236
-    q2_start = 236 if count_cover_words(q2) <= 3 else 214
     font_q1, bbox_q1 = _fit_arabic_font(
-        probe_draw, q1_draw, font_path, start_size=q1_start, min_size=128, max_width=text_max_width
+        probe_draw, q1_draw, font_path, start_size=q1_start, min_size=min_q1, max_width=text_max_width
     )
     font_q2, bbox_q2 = _fit_arabic_font(
-        probe_draw, q2_draw, font_path, start_size=q2_start, min_size=120, max_width=text_max_width
+        probe_draw, q2_draw, font_path, start_size=q2_start, min_size=min_q2, max_width=text_max_width
     )
 
     h1 = bbox_q1[3] - bbox_q1[1]
     h2 = bbox_q2[3] - bbox_q2[1]
-    gap_crest_to_text = 88
-    crest_h = 284
-    gap_lines = 74
-
     total_lockup_h = crest_h + gap_crest_to_text + h1 + gap_lines + h2
-    lockup_top = max(SAFE_BOX[1] + 24, int((spec.height - total_lockup_h) / 2) - 44)
+
+    if is_portrait:
+        # Place editorial lockup in the lower-middle safe zone so upper 40% showcases the photo
+        lockup_top = max(safe_box[1] + 24, safe_box[3] - total_lockup_h - 44)
+    else:
+        lockup_top = max(
+            safe_box[1] + int(round(24 * scale)),
+            int((height - total_lockup_h) / 2) - int(round(44 * scale)),
+        )
 
     # 1. Seamless obsidian-glass Ministry crest right-aligned at top of editorial lockup
-    emblem_rel, _ = _draw_ministry_emblem_crest(canvas, right_edge_x, lockup_top)
+    emblem_rel, _ = _draw_ministry_emblem_crest(canvas, right_edge_x, lockup_top, scale=scale)
 
     # 2. Ultra-bold two-line Arabic display typography (ZERO divider lines between lines)
     rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
     contrast_report: dict[str, float] = {}
 
     q1_top = lockup_top + crest_h + gap_crest_to_text
-    q1_box = _draw_rtl_text_with_shadow(canvas, q1_draw, right_edge_x, q1_top, font_q1, spec.primary_color)
+    q1_box = _draw_rtl_text_with_shadow(
+        canvas, q1_draw, right_edge_x, q1_top, font_q1, spec.primary_color, scale=scale
+    )
     rendered_boxes["question_primary"] = q1_box
     contrast_report["question_primary"] = round(
         measure_region_contrast(bg_snapshot, q1_box, spec.primary_color), 2
     )
 
     q2_top = q1_box[3] + gap_lines
-    q2_box = _draw_rtl_text_with_shadow(canvas, q2_draw, right_edge_x, q2_top, font_q2, spec.secondary_color)
+    q2_box = _draw_rtl_text_with_shadow(
+        canvas, q2_draw, right_edge_x, q2_top, font_q2, spec.secondary_color, scale=scale
+    )
     rendered_boxes["question_secondary"] = q2_box
     contrast_report["question_secondary"] = round(
         measure_region_contrast(bg_snapshot, q2_box, spec.secondary_color), 2
@@ -968,11 +1148,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             )
 
     for key, bx in rendered_boxes.items():
-        if bx[0] < SAFE_BOX[0] or bx[1] < SAFE_BOX[1] or bx[2] > SAFE_BOX[2] or bx[3] > SAFE_BOX[3]:
-            raise ValueError(f"Thumbnail element {key!r} box {bx} exceeds 10% safe zone {SAFE_BOX}.")
-        if _boxes_intersect(bx, TIMESTAMP_EXCLUSION_BOX):
+        if bx[0] < safe_box[0] or bx[1] < safe_box[1] or bx[2] > safe_box[2] or bx[3] > safe_box[3]:
+            raise ValueError(f"Thumbnail element {key!r} box {bx} exceeds safe zone {safe_box}.")
+        if _boxes_intersect(bx, ts_box):
             raise ValueError(
-                f"Thumbnail element {key!r} box {bx} invades bottom-right timestamp zone {TIMESTAMP_EXCLUSION_BOX}."
+                f"Thumbnail element {key!r} box {bx} invades platform exclusion zone {ts_box}."
             )
 
     out_path = Path(spec.output_path)
@@ -986,6 +1166,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     canonical_style = _canonical_hero_style(spec.hero_style)
     metadata = {
+        "profile": spec.profile,
+        "platform": str(prof["platform"]),
         "variant_id": spec.variant_id,
         "hero_style": canonical_style,
         "hero_render_mode": HERO_RENDER_MODE,
@@ -995,9 +1177,9 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "emblem_style": EMBLEM_STYLE,
         "divider_lines": 0,
         "output_path": _to_portable_path(out_path),
-        "width": spec.width,
-        "height": spec.height,
-        "aspect_ratio": "16:9",
+        "width": width,
+        "height": height,
+        "aspect_ratio": str(prof["aspect_ratio"]),
         "bg_color": spec.bg_color,
         "has_channel_logo": False,
         "ministry_emblem": emblem_rel,
@@ -1015,8 +1197,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             "total": count_cover_words(q1) + count_cover_words(q2),
         },
         "wcag_contrast": contrast_report,
-        "safe_box": list(SAFE_BOX),
-        "timestamp_exclusion_box": list(TIMESTAMP_EXCLUSION_BOX),
+        "safe_box": list(safe_box),
+        "timestamp_exclusion_box": list(ts_box),
         "rendered_boxes": {k: list(v) for k, v in rendered_boxes.items()},
     }
 
@@ -1034,8 +1216,13 @@ def generate_ab_variants(
     primary_output_path: Path | None = DEFAULT_OUTPUT_PNG,
     manifest_path: Path | None = DEFAULT_MANIFEST_JSON,
     cover_output_path: Path | None = None,
+    facebook_output_path: Path | None = None,
+    facebook_cover_output_path: Path | None = None,
 ) -> dict:
-    """Generate multi-variant A/B/C 4K documentary covers and write a unified A/B manifest."""
+    """Generate multi-variant A/B/C YouTube 4K covers + Facebook 1080p cover and write manifest.
+
+    Note: `vertical-9x16` (1080x1920) is strictly for future episodes only and is NEVER emitted here.
+    """
     variant_specs = tuple(specs) if specs is not None else build_default_ab_specs(output_dir=output_dir)
     if len(variant_specs) < 2:
         raise ValueError("A/B thumbnail generation requires at least 2 distinct variants.")
@@ -1047,7 +1234,8 @@ def generate_ab_variants(
         variants_meta[spec.variant_id] = meta
         spec_paths[spec.variant_id] = Path(spec.output_path)
 
-    first_id = variant_specs[0].variant_id
+    first_spec = variant_specs[0]
+    first_id = first_spec.variant_id
     primary_meta = dict(variants_meta[first_id])
     if primary_output_path is not None:
         p_out = Path(primary_output_path)
@@ -1057,8 +1245,9 @@ def generate_ab_variants(
             shutil.copy2(src, p_out)
         primary_meta["output_path"] = _to_portable_path(p_out)
 
+    is_default_dir = Path(output_dir).resolve() == DEFAULT_OUTPUT_DIR.resolve()
     effective_cover = cover_output_path
-    if effective_cover is None and Path(output_dir).resolve() == DEFAULT_OUTPUT_DIR.resolve():
+    if effective_cover is None and is_default_dir:
         effective_cover = DEFAULT_COVER_PNG
     if effective_cover is not None:
         c_out = Path(effective_cover)
@@ -1068,11 +1257,51 @@ def generate_ab_variants(
             shutil.copy2(src, c_out)
         primary_meta["cover_output_path"] = _to_portable_path(c_out)
 
+    # Render native 1080p Facebook cover (`facebook-1080p`, 1920x1080) from the primary variant
+    fb_out = (
+        Path(facebook_output_path)
+        if facebook_output_path is not None
+        else Path(output_dir) / "iraq_trillion_facebook_1080p.png"
+    )
+    fb_spec = ThumbnailSpec(
+        variant_id=f"{first_id}_facebook_1080p",
+        hero_style=first_spec.hero_style,
+        question_primary=first_spec.question_primary,
+        question_secondary=first_spec.question_secondary,
+        output_path=fb_out,
+        manifest_path=None,
+        profile="facebook-1080p",
+        bg_color=first_spec.bg_color,
+        accent_color=first_spec.accent_color,
+        primary_color=first_spec.primary_color,
+        secondary_color=first_spec.secondary_color,
+        hero_metric_text=first_spec.hero_metric_text,
+        backdrop_image_path=first_spec.backdrop_image_path,
+        include_logo=False,
+    )
+    fb_meta = generate_thumbnail(fb_spec)
+
+    effective_fb_cover = facebook_cover_output_path
+    if effective_fb_cover is None and is_default_dir:
+        effective_fb_cover = DEFAULT_FACEBOOK_COVER_PNG
+    if effective_fb_cover is not None:
+        fc_out = Path(effective_fb_cover)
+        fc_out.parent.mkdir(parents=True, exist_ok=True)
+        if fb_out.resolve() != fc_out.resolve():
+            shutil.copy2(fb_out, fc_out)
+        fb_meta["cover_output_path"] = _to_portable_path(fc_out)
+
+    platform_covers = {
+        "youtube-4k": dict(primary_meta),
+        "facebook-1080p": fb_meta,
+    }
+
     manifest = {
         **primary_meta,
         "ab_test_ready": True,
         "primary_variant": first_id,
         "variant_count": len(variants_meta),
+        "platform_covers": platform_covers,
         "variants": variants_meta,
     }
 
@@ -1086,12 +1315,24 @@ def generate_ab_variants(
 
 def _build_cli() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Generate cinematic editorial 4K 16:9 (3840x2160) Arabic documentary thumbnails."
+        description=(
+            "Generate cinematic editorial Arabic documentary covers "
+            "(youtube-4k 3840x2160, facebook-1080p 1920x1080, future-only vertical-9x16 1080x1920)."
+        )
     )
     parser.add_argument(
         "--ab-variants",
         action="store_true",
-        help="Generate all default A/B/C 4K variants and update dist/thumbnails/manifest.json.",
+        help=(
+            "Generate all default A/B/C YouTube 4K variants + Facebook 1080p cover "
+            "and update dist/thumbnails/manifest.json."
+        ),
+    )
+    parser.add_argument(
+        "--profile",
+        default=DEFAULT_COVER_PROFILE,
+        choices=tuple(COVER_PROFILES.keys()),
+        help="Target platform cover profile (vertical-9x16 is for future episodes only).",
     )
     parser.add_argument("--variant-id", default="variant_a", help="Variant identifier.")
     parser.add_argument(
@@ -1126,6 +1367,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             backdrop_image_path=args.backdrop,
             output_path=Path(args.output),
             manifest_path=Path(args.manifest) if args.manifest else None,
+            profile=args.profile,
             include_logo=False,
         )
         meta = generate_thumbnail(spec)
