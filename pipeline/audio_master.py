@@ -270,24 +270,47 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
 
 # Future-only 9:16 vertical reference specification (DOCUMENTATION ONLY — NEVER enabled
 # for `iraq-digital-govt`, never registered in EXPORT_PROFILES or CLI flags).
+# Canonical future-episode baseline: 1080x1920 @ 30 fps, 5-8 Mbps Constrained VBR
+# (minimum appropriate bitrate), progressive, CABAC, Closed GOP 2s (60 frames),
+# BT.709, +faststart, AAC-LC 48 kHz.
 FUTURE_VERTICAL_9X16_REFERENCE_SPEC: dict[str, object] = {
     "enabled_for_current_episode": False,
     "scope": "future_episodes_reference_only",
+    "canonical_baseline": (
+        "1080x1920 @ 30 fps, 5-8 Mbps Constrained VBR (minimum appropriate bitrate), "
+        "progressive, CABAC, Closed GOP 2s (60 frames), BT.709, +faststart, AAC-LC 48 kHz"
+    ),
     "aspect_ratio": "9:16",
     "resolution": "1080x1920",
     "width": 1080,
     "height": 1920,
+    "fps": 30,
+    "recommended_default_fps": 30,
+    "scan_type": "progressive",
+    "interlaced": False,
     "video_codec": "libx264",
     "video_profile": "high",
-    "pix_fmt": "yuv420p",
-    "scan_type": "progressive",
+    "video_level": "4.1",
     "entropy_coding": "cabac",
+    "coder": 1,
+    "pix_fmt": "yuv420p",
+    "rate_control_mode": "constrained_vbr",
+    "video_bitrate": "6M",
+    "min_bitrate_floor": "5M",
+    "maxrate": "8M",
+    "bufsize": "12M",
+    "bitrate_range_mbps": "5-8",
     "closed_gop": True,
     "gop_seconds": 2,
+    "gop_frames": 60,
+    "sc_threshold": 0,
     "b_frames": 2,
     "refs": 4,
     "tune": "animation",
     "color_space": "bt709",
+    "color_primaries": "bt709",
+    "color_trc": "bt709",
+    "color_range": "tv",
     "faststart": True,
     "audio_codec": "aac",
     "audio_profile": "aac_low",
@@ -296,9 +319,10 @@ FUTURE_VERTICAL_9X16_REFERENCE_SPEC: dict[str, object] = {
     "audio_bitrate": "256k",
     "loudness_lufs": -14.0,
     "true_peak_dbtp": -1.0,
-    "recommended_default_fps": 30,
     "fps_decision_rationale": (
-        "Default to 30 fps (6M target, 5-8 Mbps Constrained VBR, 60-frame closed GOP, Level 4.1) "
+        "Canonical future-episode baseline is 1080x1920 @ 30 fps at 5-8 Mbps Constrained VBR "
+        "(6M target, 5M minimum appropriate floor, 8M maxrate, 12M 2s VBV buffer, progressive, "
+        "CABAC, Closed GOP 2s = 60 frames, Level 4.1, BT.709, +faststart, AAC-LC 48 kHz) "
         "for cross-platform 9:16 delivery (YouTube Shorts, Facebook Reels, TikTok): TikTok and "
         "Facebook Reels aggressively re-encode uploads down to ~2-6 Mbps and smear 60 fps motion "
         "when bitrate-starved, whereas 30 fps doubles bits-per-frame for razor-sharp Arabic Manim "
