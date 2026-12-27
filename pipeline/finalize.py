@@ -30,9 +30,21 @@ from fractions import Fraction
 from pathlib import Path
 
 try:
+    from pipeline.audio_master import (
+        BT709_COLOR_FLAGS,
+        EXPORT_PROFILES,
+        LOUDNORM_SHORT_CLIP_PAD_S,
+        get_export_profile,
+    )
     from pipeline.episode import DEFAULT_FFMPEG_TIMEOUT, DEFAULT_FFPROBE_TIMEOUT
     from pipeline.qc_core import inspect_mp4
 except ImportError:
+    from audio_master import (
+        BT709_COLOR_FLAGS,
+        EXPORT_PROFILES,
+        LOUDNORM_SHORT_CLIP_PAD_S,
+        get_export_profile,
+    )
     from episode import DEFAULT_FFMPEG_TIMEOUT, DEFAULT_FFPROBE_TIMEOUT
     from qc_core import inspect_mp4
 
@@ -43,50 +55,6 @@ STANDARDS: dict[str, tuple[float, float, float]] = {
 }
 MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
-
-# Canonical 16:9 broadcast export profiles aligned with pipeline/audio_master.py
-EXPORT_PROFILES: dict[str, dict[str, object]] = {
-    "youtube-8k60": {
-        "name": "youtube-8k60",
-        "width": 7680,
-        "height": 4320,
-        "fps": 60,
-        "video_profile": "high",
-        "video_level": "6.2",
-        "video_bitrate": "80M",
-        "maxrate": "120M",
-        "bufsize": "160M",
-        "b_frames": 2,
-        "refs": 3,
-        "gop_seconds": 2,
-        "sc_threshold": 0,
-        "audio_profile": "aac_low",
-        "audio_bitrate": "384k",
-        "audio_sample_rate": 48000,
-        "audio_channels": 2,
-        "standard": "youtube",
-    },
-    "facebook-1080p60": {
-        "name": "facebook-1080p60",
-        "width": 1920,
-        "height": 1080,
-        "fps": 60,
-        "video_profile": "high",
-        "video_level": "4.2",
-        "video_bitrate": "10M",
-        "maxrate": "12M",
-        "bufsize": "20M",
-        "b_frames": 2,
-        "refs": 4,
-        "gop_seconds": 2,
-        "sc_threshold": 0,
-        "audio_profile": "aac_low",
-        "audio_bitrate": "256k",
-        "audio_sample_rate": 48000,
-        "audio_channels": 2,
-        "standard": "youtube",
-    },
-}
 
 GEMINI_TTS_INGEST_SAMPLE_RATE = 24000
 GEMINI_TTS_INGEST_CHANNELS = 1
@@ -104,12 +72,6 @@ TTS_VOICE_PREP_STAGES = (
     "acompressor=threshold=-18dB:ratio=2.5:attack=10:release=120:makeup=1.5",
     "alimiter=limit=0.8913:attack=5:release=50:level=disabled",
 )
-BT709_COLOR_FLAGS = [
-    "-colorspace", "bt709",
-    "-color_primaries", "bt709",
-    "-color_trc", "bt709",
-    "-color_range", "tv",
-]
 
 
 def _safe_ffmpeg_io_path(path: str | Path, label: str = "path") -> str:
@@ -143,17 +105,24 @@ def ffmpeg_supports_soxr(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     return "--enable-libsoxr" in combined
 
 
-def _resample_48k_filter(use_soxr: bool | None = None) -> str:
-    """Return the high-precision 48 kHz resampler filter (`libsoxr` precision=28 with fallback)."""
-    soxr = ffmpeg_supports_soxr() if use_soxr is None else bool(use_soxr)
-    if soxr:
+def _resample_48k_filter(use_soxr: bool | None = None, *, require_soxr: bool = False) -> str:
+    """Return the high-precision 48 kHz resampler filter (`libsoxr` precision=28 with explicit guard)."""
+    if use_soxr is False:
+        if require_soxr:
+            raise RuntimeError("libsoxr resampling is required (require_soxr=True), cannot disable soxr.")
+        return RESAMPLER_FALLBACK
+    supported = ffmpeg_supports_soxr()
+    if supported:
         return RESAMPLER_SOXR
-    if use_soxr is None:
-        warnings.warn(
-            "FFmpeg build lacks --enable-libsoxr; falling back to swr filter_size=256 resampling.",
-            RuntimeWarning,
-            stacklevel=2,
+    if use_soxr is True or require_soxr:
+        raise RuntimeError(
+            "FFmpeg build lacks --enable-libsoxr; refusing silent degraded resampling fallback."
         )
+    warnings.warn(
+        "FFmpeg build lacks --enable-libsoxr; falling back to swr filter_size=256 resampling.",
+        RuntimeWarning,
+        stacklevel=2,
+    )
     return RESAMPLER_FALLBACK
 
 
@@ -639,23 +608,50 @@ def build_normalise_pass2_cmd(
     lra: float = 11,
     *,
     use_soxr: bool | None = None,
+    pad_duration_s: float | None = None,
+    trim_duration_s: float | None = None,
 ) -> list[str]:
     """Build pass-2 linear loudnorm command outputting 32-bit float WAV (pcm_f32le) at 48 kHz."""
     base = f"loudnorm=I={lufs}:TP={tp}:LRA={lra}"
     resample = _resample_48k_filter(use_soxr=use_soxr)
-    second = (
+    stages: list[str] = []
+    if pad_duration_s is not None and pad_duration_s > 0.0:
+        stages.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
+    stages.append(
         f"{base}:measured_I={measured['input_i']}:measured_TP={measured['input_tp']}"
         f":measured_LRA={measured['input_lra']}:measured_thresh={measured['input_thresh']}"
-        f":offset={measured['target_offset']}:linear=true,{resample}"
+        f":offset={measured['target_offset']}:linear=true"
     )
+    stages.append(resample)
+    if trim_duration_s is not None and trim_duration_s > 0.0:
+        stages.extend([f"atrim=0:{float(trim_duration_s):.6f}", "asetpts=PTS-STARTPTS"])
     return [
         "ffmpeg", "-y",
         "-i", _safe_ffmpeg_io_path(src, label="src"),
-        "-af", second,
+        "-af", ",".join(stages),
         "-c:a", "pcm_f32le",
         "-ar", "48000",
         _safe_ffmpeg_io_path(dst, label="dst"),
     ]
+
+
+def _parse_measured_loudnorm(stderr_text: str) -> dict[str, object] | None:
+    err = stderr_text or ""
+    j_start = err.rfind("{")
+    j_end = err.rfind("}")
+    if j_start == -1 or j_end <= j_start:
+        return None
+    try:
+        cand = json.loads(err[j_start: j_end + 1])
+        vals = [
+            float(cand[k])
+            for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+        ]
+        if all(math.isfinite(v) for v in vals):
+            return cand
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        return None
+    return None
 
 
 def normalise(
@@ -676,26 +672,48 @@ def normalise(
             "-f", "null", "-",
         ]
     ).stderr
-    measured: dict[str, object] | None = None
-    j_start = err.rfind("{")
-    j_end = err.rfind("}")
-    if j_start != -1 and j_end > j_start:
-        try:
-            cand = json.loads(err[j_start: j_end + 1])
-            vals = [
-                float(cand[k])
-                for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
-            ]
-            if all(math.isfinite(v) for v in vals):
-                measured = cand
-        except (ValueError, KeyError, TypeError, json.JSONDecodeError):
-            measured = None
-
+    measured = _parse_measured_loudnorm(err)
     if measured is not None:
         run(build_normalise_pass2_cmd(src, dst, lufs, tp, measured, lra=lra, use_soxr=use_soxr))
         return
 
-    # Guard against FFmpeg 6.1.1 single-pass loudnorm hangs on short (<0.4s) or silent clips
+    # Short audio (< 0.4 s) returns non-finite EBU R128 momentary loudness; pad to 450 ms,
+    # run two-pass linear loudnorm targeting exact LUFS/dBTP, then trim back cleanly.
+    src_dur: float | None = None
+    try:
+        d = duration(src)
+        if math.isfinite(d) and d > 0.0:
+            src_dur = d
+    except Exception:
+        src_dur = None
+
+    if src_dur is not None and src_dur < MIN_LOUDNORM_DURATION_S:
+        err_pad = run(
+            [
+                "ffmpeg", "-hide_banner",
+                "-i", _safe_ffmpeg_io_path(src, label="src"),
+                "-af", f"apad=whole_dur={LOUDNORM_SHORT_CLIP_PAD_S:.6f},{base}:print_format=json",
+                "-f", "null", "-",
+            ]
+        ).stderr
+        measured_pad = _parse_measured_loudnorm(err_pad)
+        if measured_pad is not None:
+            run(
+                build_normalise_pass2_cmd(
+                    src,
+                    dst,
+                    lufs,
+                    tp,
+                    measured_pad,
+                    lra=lra,
+                    use_soxr=use_soxr,
+                    pad_duration_s=LOUDNORM_SHORT_CLIP_PAD_S,
+                    trim_duration_s=src_dur,
+                )
+            )
+            return
+
+    # Guard against FFmpeg 6.1.1 single-pass loudnorm hangs on silent/unmeasurable clips
     resample = _resample_48k_filter(use_soxr=use_soxr)
     run([
         "ffmpeg", "-y",
@@ -737,15 +755,22 @@ def build_encode_cmd(
     fps: int | str | Fraction | None = None,
     vf: str | None = None,
     profile: str | None = None,
+    enable_vertical_profile: bool = False,
+    pass_num: int | None = None,
+    passlogfile: str | Path | None = None,
 ) -> list[str]:
     """Build broadcast-compliant encode command with 2-second closed GOP, `aac_low`, `-shortest`,
-    and optional `youtube-8k60` / `facebook-1080p60` delivery profile constraints."""
+    progressive + BT.709 metadata, Lanczos scaling BEFORE 4:2:0 chroma subsampling, animation
+    tuning/AQ/deblocking/refs, optional 2-pass VBR, and shared canonical delivery profiles."""
+    if pass_num is not None and pass_num not in (1, 2):
+        raise ValueError(f"pass_num must be 1, 2, or None, got {pass_num!r}")
+    if pass_num is not None and passlogfile is None:
+        raise ValueError("passlogfile is required when pass_num is 1 or 2")
+    spec: dict[str, object] | None = None
     if profile is not None:
-        if profile not in EXPORT_PROFILES:
-            raise ValueError(f"Unknown export profile {profile!r} (expected one of {sorted(EXPORT_PROFILES)})")
+        spec = get_export_profile(profile, enable_vertical_profile=enable_vertical_profile)
         if codec != "h264":
             raise ValueError(f"--profile {profile!r} requires --codec h264, got {codec!r}")
-    spec = EXPORT_PROFILES[profile] if profile else None
     v_meta = video_info if video_info is not None else (
         {} if (fps is not None or spec is not None) and vf is not None else (probe_media(video).get("video") or {})
     )
@@ -755,25 +780,54 @@ def build_encode_cmd(
         else (Fraction(fps) if fps is not None else Fraction(str(v_meta.get("r_frame_rate", "60/1"))))  # type: ignore[union-attr]
     )
     gop_frames = max(1, round(eff_fps * 2))
-    cspace = str(v_meta.get("color_space", "unknown"))  # type: ignore[union-attr]
-    eff_vf = vf if vf is not None else color_filter(video, "yuv420p" if codec == "h264" else "yuv422p10le", color_space=cspace)
+    cspace = str(v_meta.get("color_space", "unknown")).strip().lower()  # type: ignore[union-attr]
 
     if codec == "h264":
         pix = "yuv420p"
         if spec is not None:
-            eff_vf = (
-                f"{eff_vf},scale={spec['width']}:{spec['height']}:flags=lanczos,setsar=1,"
-                f"fps={spec['fps']},"
-                f"setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
-                f"format={pix}"
+            if vf is not None:
+                eff_vf = (
+                    f"{vf},scale={spec['width']}:{spec['height']}:flags=lanczos,setsar=1,"
+                    f"fps={spec['fps']},"
+                    "setparams=field_mode=prog:color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
+                    f"format={pix}"
+                )
+            else:
+                # Scale and convert color matrix BEFORE downsampling chroma to 4:2:0
+                vf_parts: list[str] = []
+                if cspace == "bt709":
+                    vf_parts.append(f"scale={spec['width']}:{spec['height']}:flags=lanczos")
+                else:
+                    vf_parts.extend([
+                        f"scale={spec['width']}:{spec['height']}:flags=lanczos:in_color_matrix=bt601:in_range=tv",
+                        "format=gbrp",
+                        "scale=out_color_matrix=bt709:out_range=tv",
+                    ])
+                vf_parts.extend([
+                    "setsar=1",
+                    f"fps={spec['fps']}",
+                    "setparams=field_mode=prog:color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+                    f"format={pix}",
+                ])
+                eff_vf = ",".join(vf_parts)
+
+            refs = int(spec["refs"])
+            aq_mode = int(spec.get("aq_mode", 2))
+            deblock = str(spec.get("deblock", "1,1"))
+            tune = str(spec.get("tune", "animation"))
+            x264_params = (
+                f"open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:"
+                f"aq-mode={aq_mode}:deblock={deblock}:ref={refs}:"
+                "colorprim=bt709:transfer=bt709:colormatrix=bt709"
             )
             v = [
                 "-c:v", "libx264",
                 "-preset", str(preset),
+                "-tune", tune,
                 "-profile:v", str(spec["video_profile"]),
                 "-level:v", str(spec["video_level"]),
                 "-bf", str(spec["b_frames"]),
-                "-refs", str(spec["refs"]),
+                "-refs", str(refs),
                 "-r", str(spec["fps"]),
                 "-g", str(gop_frames),
                 "-keyint_min", str(gop_frames),
@@ -783,15 +837,20 @@ def build_encode_cmd(
                 "-b:v", str(spec["video_bitrate"]),
                 "-maxrate", str(spec["maxrate"]),
                 "-bufsize", str(spec["bufsize"]),
-                "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:colorprim=bt709:transfer=bt709:colormatrix=bt709",
-                "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+                "-x264-params", x264_params,
             ]
+            if pass_num != 1:
+                v.extend([
+                    "-bsf:v",
+                    "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+                ])
             audio_br = str(spec["audio_bitrate"])
             audio_prof = str(spec["audio_profile"])
             audio_sr = str(spec["audio_sample_rate"])
             audio_ch = str(spec["audio_channels"])
         else:
-            eff_vf += ",setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+            eff_vf = vf if vf is not None else color_filter(video, pix, color_space=cspace)
+            eff_vf += ",setparams=field_mode=prog:color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
             v = [
                 "-c:v", "libx264",
                 "-preset", str(preset),
@@ -804,12 +863,34 @@ def build_encode_cmd(
                 "-flags", "+cgop-ildct-ilme",
                 "-coder", "cabac",
                 "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:colorprim=bt709:transfer=bt709:colormatrix=bt709",
-                "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
             ]
+            if pass_num != 1:
+                v.extend([
+                    "-bsf:v",
+                    "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+                ])
             audio_br = "384k"
             audio_prof = "aac_low"
             audio_sr = "48000"
             audio_ch = "2"
+
+        if pass_num is not None:
+            v.extend(["-pass", str(pass_num), "-passlogfile", str(passlogfile)])
+
+        if pass_num == 1:
+            return [
+                "ffmpeg", "-y",
+                "-i", _safe_ffmpeg_io_path(video, label="video"),
+                "-map", "0:v:0",
+                "-vf", eff_vf,
+                *v,
+                "-pix_fmt", pix,
+                *BT709_COLOR_FLAGS,
+                "-an",
+                "-f", "mp4",
+                str(Path("/dev/null")),
+            ]
+
         # Guard AAC priming trim so ultra-short clips (<= 21.33 ms @ 48 kHz) are never emptied
         if int(round(float(vdur) * 48000)) > AAC_PRIMING_TRIM_SAMPLES:
             af_chain = f"atrim=start_sample={AAC_PRIMING_TRIM_SAMPLES},asetpts=PTS-STARTPTS,apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}"
@@ -825,7 +906,8 @@ def build_encode_cmd(
         mov = ["-movflags", "+faststart+negative_cts_offsets", "-use_editlist", "0", "-shortest"]
     else:
         pix = "yuv422p10le"
-        eff_vf += ",setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+        eff_vf = vf if vf is not None else color_filter(video, pix, color_space=cspace)
+        eff_vf += ",setparams=field_mode=prog:color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
         v = ["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0"]
         a = ["-af", f"apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}", "-c:a", "pcm_s24le", "-ac", "2"]
         audio_sr = "48000"
@@ -858,8 +940,36 @@ def encode(
     *,
     video_info: Mapping[str, object] | None = None,
     profile: str | None = None,
+    enable_vertical_profile: bool = False,
+    two_pass: bool = False,
 ) -> None:
-    run(build_encode_cmd(video, audio, out, codec, crf, preset, vdur, video_info=video_info, profile=profile))
+    if two_pass and codec == "h264" and profile is not None:
+        with tempfile.TemporaryDirectory(prefix="finalize_2pass_") as tmp_dir:
+            passlog = Path(tmp_dir) / "x264_2pass"
+            run(
+                build_encode_cmd(
+                    video, audio, out, codec, crf, preset, vdur,
+                    video_info=video_info, profile=profile,
+                    enable_vertical_profile=enable_vertical_profile,
+                    pass_num=1, passlogfile=passlog,
+                )
+            )
+            run(
+                build_encode_cmd(
+                    video, audio, out, codec, crf, preset, vdur,
+                    video_info=video_info, profile=profile,
+                    enable_vertical_profile=enable_vertical_profile,
+                    pass_num=2, passlogfile=passlog,
+                )
+            )
+        return
+    run(
+        build_encode_cmd(
+            video, audio, out, codec, crf, preset, vdur,
+            video_info=video_info, profile=profile,
+            enable_vertical_profile=enable_vertical_profile,
+        )
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -878,6 +988,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     a.add_argument("--music-db", type=float, default=-26.0, help="bed level before ducking (dB)")
     a.add_argument("--voice-pcm", action="store_true", help="treat --voice as raw Gemini 3.8 Flash TTS 24 kHz PCM")
     a.add_argument("--tts-mastering", action="store_true", help="apply Gemini 3.8 Flash TTS speech EQ/dynamics chain")
+    a.add_argument("--two-pass", action="store_true", help="run true 2-pass Constrained VBR when --profile is set")
     a.add_argument("--tolerance-frames", type=int, default=2, help="allowed video/audio length mismatch")
     args = a.parse_args(argv)
     base_dir = Path(args.base_dir).resolve() if args.base_dir else Path.cwd().resolve()
@@ -933,7 +1044,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "the first 21 ms of the mix are not silent: AAC delay compensation trims audible audio; "
                 "start the narration >= 0.1 s in"
             )
-        encode(video_path, final, out, args.codec, args.crf, args.preset, vdur, video_info=src_video_info, profile=args.profile)
+        encode(video_path, final, out, args.codec, args.crf, args.preset, vdur, video_info=src_video_info, profile=args.profile, two_pass=args.two_pass)
 
     # Single consolidated ffprobe call for output media
     out_probe = probe_media(out)

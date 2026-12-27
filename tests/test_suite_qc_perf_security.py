@@ -1172,3 +1172,41 @@ def test_qc_local_audit_clips_directory_and_live_delivery_clips_hd(tmp_path):
     live = qc_local.check_live_delivery_readiness(root_dir=REPO_ROOT)
     assert live["ok"] is True and live["checks"]["clips_hd"]["ok"] is True
     assert live["checks"]["clips_hd"]["declared_scenes_count"] == 140
+
+
+def test_wave24a_flash_screener_catches_seam_straddling_flashes():
+    np = pytest.importorskip("numpy")
+    w, h = 60, 36  # cleanly divisible by 2, 3, 4, 6
+    bg = (18, 0, 43)
+    bright = (255, 255, 255)
+
+    # 12x8 flashing patch (96 px = 4.4% of frame) centered directly on the center crosshair
+    # (x=24..36, y=14..22), straddling BOTH the 2x2 quadrant seam AND 3x3 grid seams.
+    # In every non-overlapping 2x2 quadrant it is only 24/540 = 4.4% (< 25%);
+    # in the center 3x3 cell it is 96/240 = 40% — so also test a patch centered on (w//3, h//3) = (20, 12)
+    # where non-overlapping 3x3 cells each see only 1/4 of the patch (~10% < 25%), while the
+    # half-step shifted 3x3 window sees 100% of the patch (>= 25%).
+    def _patch_frame(cx: int, cy: int, pw: int, ph: int, color):
+        arr = bytearray()
+        x0, x1 = cx - pw // 2, cx + pw // 2
+        y0, y1 = cy - ph // 2, cy + ph // 2
+        for y in range(h):
+            for x in range(w):
+                arr.extend(color if (x0 <= x < x1 and y0 <= y < y1) else bg)
+        return bytes(arr)
+
+    dark_f = _solid_frame(w, h, bg)
+    seam_f = _patch_frame(w // 3, h // 3, 10, 8, bright)  # 80 px: 20 px per adjacent 3x3 cell (8.3% < 25%), 80/240 = 33.3% >= 25% in shifted window
+    strobe = [dark_f if (i // 5) % 2 == 0 else seam_f for i in range(60)]
+
+    # Use high full-frame area_threshold=0.50 so ONLY localized 10-degree block detection can trigger
+    res_np = qc_core.analyze_rgb_frames(strobe, sample_fps=60, area_threshold=0.50, width=w, height=h)
+    assert res_np["pass"] is False
+    assert res_np["localized_block_triggered"] is True
+    assert res_np["general_flash"]["max_transitions_in_1s"] > 6
+
+    # Pure-Python and NumPy paths must agree bit-for-bit on seam-straddling flashes
+    pure_out = qc_core._analyze_rgb_frames_pure(strobe, 0.50, width=w, height=h)
+    np_out = qc_core._analyze_rgb_frames_numpy(strobe, np, 0.50, width=w, height=h)
+    assert pure_out == np_out
+
