@@ -138,7 +138,38 @@ def test_future_vertical_9x16_reference_spec_is_documentation_only_and_disabled(
     assert spec["enabled_for_current_episode"] is False
     assert spec["aspect_ratio"] == "9:16"
     assert spec["resolution"] == "1080x1920"
+    assert spec["width"] == 1080
+    assert spec["height"] == 1920
+    # Canonical future-episode baseline: 1080x1920 @ 30 fps, 5-8 Mbps, progressive,
+    # CABAC, Closed GOP 2s (60 frames), BT.709, +faststart, AAC-LC 48 kHz
+    assert spec["fps"] == 30
     assert spec["recommended_default_fps"] == 30
+    assert spec["scan_type"] == "progressive"
+    assert spec["interlaced"] is False
+    assert spec["video_codec"] == "libx264"
+    assert spec["video_profile"] == "high"
+    assert spec["video_level"] == "4.1"
+    assert spec["entropy_coding"] == "cabac"
+    assert spec["coder"] == 1
+    assert spec["rate_control_mode"] == "constrained_vbr"
+    assert spec["min_bitrate_floor"] == "5M"
+    assert spec["video_bitrate"] == "6M"
+    assert spec["maxrate"] == "8M"
+    assert spec["bufsize"] == "12M"
+    assert spec["bitrate_range_mbps"] == "5-8"
+    assert spec["closed_gop"] is True
+    assert spec["gop_seconds"] == 2
+    assert spec["gop_frames"] == 60
+    assert spec["sc_threshold"] == 0
+    assert spec["color_space"] == "bt709"
+    assert spec["color_primaries"] == "bt709"
+    assert spec["color_trc"] == "bt709"
+    assert spec["color_range"] == "tv"
+    assert spec["faststart"] is True
+    assert spec["audio_codec"] == "aac"
+    assert spec["audio_profile"] == "aac_low"
+    assert spec["audio_sample_rate"] == 48000
+    assert spec["audio_channels"] == 2
     assert "30 fps" in str(spec["fps_decision_rationale"])
     assert "60 fps" in str(spec["fps_decision_rationale"])
     opts = spec["fps_options"]
@@ -755,3 +786,83 @@ def test_e2e_facebook_1080p60_two_pass_and_youtube_8k60_probe(tmp_path: Path) ->
     assert ya["profile"] == "LC"
     assert int(ya["sample_rate"]) == 48000
     assert int(ya["channels"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# 6. Repo-Stored Preview/Shot PNGs (`videos/<video-name>/images/` -> HD 1280x720)
+# ---------------------------------------------------------------------------
+
+def test_repo_stored_preview_png_defaults_target_hd_1280x720(tmp_path: Path) -> None:
+    assert build_video.PREVIEW_PNG_WIDTH == 1280
+    assert build_video.PREVIEW_PNG_HEIGHT == 720
+    assert build_video.PREVIEW_PNG_RESOLUTION == "1280x720"
+    assert build_video.PREVIEW_PNG_MANIM_RES == "1280,720"
+    assert build_video._manim_quality_spec("preview") == ("1280,720", 30)
+
+    img_dir = build_video.resolve_episode_images_dir("ep02-demo", repo_root=tmp_path)
+    assert img_dir == tmp_path / "videos" / "ep02-demo" / "images"
+
+    captured_cmds: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
+        captured_cmds.append(list(cmd))
+        m_dir = Path(cmd[cmd.index("--media_dir") + 1])
+        out_img = m_dir / "images" / "shots01_opening" / "S01Hook_ManimCE.png"
+        out_img.parent.mkdir(parents=True, exist_ok=True)
+        out_img.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    with mock.patch.object(build_video.subprocess, "run", side_effect=fake_run):
+        dest = build_video.export_shot_preview_png(
+            "videos/ep02-demo/chapters/shots01_opening.py",
+            "S01Hook",
+            episode="ep02-demo",
+            repo_root=tmp_path,
+        )
+
+    assert dest == tmp_path / "videos" / "ep02-demo" / "images" / "S01Hook.png"
+    assert dest.is_file()
+    assert len(captured_cmds) == 1
+    cmd = captured_cmds[0]
+    assert "-s" in cmd
+    assert _flag_value(cmd, "-r") == "1280,720"
+    assert _flag_value(cmd, "--format") == "png"
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_inspect_frame_caps_repo_stored_shot_images_to_hd_1280x720(tmp_path: Path) -> None:
+    from PIL import Image
+
+    # 1. Extracting a frame from a 1920x1080 video into videos/<name>/images/ scales to 1280x720
+    src_1080p = tmp_path / "src_1080p.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-hide_banner", "-v", "error",
+            "-f", "lavfi", "-i", "color=c=#12002B:s=1920x1080:r=30:d=0.2",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            str(src_1080p),
+        ],
+        check=True,
+        timeout=30,
+    )
+    repo_img_dest = tmp_path / "videos" / "ep02-demo" / "images" / "S01Hook.png"
+    report = build_video.inspect_frame(src_1080p, frame_spec=0, out_path=repo_img_dest)
+    assert repo_img_dest.is_file()
+    assert report["width"] == 1280
+    assert report["height"] == 720
+
+    # 2. Copying a 4K PNG into videos/<name>/images/ via inspect_frame downscales to 1280x720
+    src_4k_png = tmp_path / "shot_4k.png"
+    Image.new("RGB", (3840, 2160), (18, 0, 43)).save(src_4k_png, format="PNG")
+    repo_png_dest = tmp_path / "videos" / "ep02-demo" / "images" / "S02NoLaw.png"
+    report_png = build_video.inspect_frame(src_4k_png, frame_spec=0, out_path=repo_png_dest)
+    assert repo_png_dest.is_file()
+    assert report_png["width"] == 1280
+    assert report_png["height"] == 720
+
+    # 3. Outside videos/<name>/images/, inspect_frame preserves native resolution by default
+    native_dest = tmp_path / "native_1080p.png"
+    report_native = build_video.inspect_frame(src_1080p, frame_spec=0, out_path=native_dest)
+    assert report_native["width"] == 1920
+    assert report_native["height"] == 1080
+

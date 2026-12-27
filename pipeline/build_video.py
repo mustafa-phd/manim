@@ -68,6 +68,15 @@ def resolve_episode_dir(
     return root / "videos" / raw
 
 
+def resolve_episode_images_dir(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Return the repo-stored preview/shot PNG directory (`videos/<video-name>/images/`)."""
+    return resolve_episode_dir(episode, repo_root=repo_root) / "images"
+
+
 def discover_episode_script(
     episode_dir: str | Path | None = None,
     *,
@@ -183,6 +192,13 @@ DEFAULT_STATE_PATH = BUILD_DIR / "chapter_build_state.json"
 CANONICAL_FONT = "Noto Kufi Arabic"
 MIN_PYTHON = (3, 11)
 ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
+
+# Canonical HD (1280x720) target for repo-stored preview/shot PNGs (`videos/<video-name>/images/`):
+# fast, lightweight, sharp mobile inspection without bloating the repo.
+PREVIEW_PNG_WIDTH = 1280
+PREVIEW_PNG_HEIGHT = 720
+PREVIEW_PNG_RESOLUTION = f"{PREVIEW_PNG_WIDTH}x{PREVIEW_PNG_HEIGHT}"
+PREVIEW_PNG_MANIM_RES = f"{PREVIEW_PNG_WIDTH},{PREVIEW_PNG_HEIGHT}"
 
 # Explicit timeout constants (seconds) — 100% of subprocess calls enforce timeout=
 DEFAULT_GIT_TIMEOUT = 30
@@ -705,7 +721,7 @@ def _manim_quality_spec(mode: str) -> tuple[str, int]:
         return "3840,2160", 60
     if mode == "draft":
         return "854,480", 15
-    return "1280,720", 30
+    return PREVIEW_PNG_MANIM_RES, 30
 
 
 def _manim_quality_args(mode: str) -> list[str]:
@@ -1914,6 +1930,48 @@ def check_visual_diff_threshold(
     return actual <= float(threshold), actual
 
 
+def _is_repo_shot_images_path(path: Path) -> bool:
+    """Return True when `path` targets a repo-stored `videos/<video-name>/images/` PNG."""
+    parts = path.parts
+    for idx in range(len(parts) - 2):
+        if parts[idx] == "videos" and parts[idx + 2] == "images":
+            return True
+    return False
+
+
+def _atomic_save_png_resized(src: Path, dest: Path, max_size: tuple[int, int]) -> Path:
+    """Atomically write `src` as an HD-capped PNG (Lanczos downscale only when larger)."""
+    from PIL import Image
+
+    max_w, max_h = int(max_size[0]), int(max_size[1])
+    with Image.open(src) as im:
+        if im.width <= max_w and im.height <= max_h and src.suffix.lower() == ".png":
+            return _atomic_copy_file(src, dest)
+        resized = im.copy()
+        if resized.width > max_w or resized.height > max_h:
+            resized.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=str(dest.parent),
+                prefix=f".{dest.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as fh:
+                resized.save(fh, format="PNG", optimize=True)
+                fh.flush()
+                os.fsync(fh.fileno())
+                tmp_path = Path(fh.name)
+            os.replace(tmp_path, dest)
+            tmp_path = None
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
+    return dest
+
+
 def inspect_frame(
     source_path: str | Path,
     frame_spec: str | int | float = 0,
@@ -1921,10 +1979,15 @@ def inspect_frame(
     *,
     layout_overlay: bool = False,
     visual_diff_baseline: str | Path | None = None,
+    max_resolution: tuple[int, int] | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, Any]:
     """Extract an exact frame (by index N or timestamp) from a rendered video (or inspect a PNG),
-    optionally draw SMPTE/9:16 safe-zone overlays, and optionally compute a pixel-level visual diff."""
+    optionally draw SMPTE/9:16 safe-zone overlays, and optionally compute a pixel-level visual diff.
+
+    When saving into a repo-stored `videos/<video-name>/images/` directory (or when `max_resolution`
+    is explicitly provided), outputs are automatically capped at HD (`1280x720`) via Lanczos scaling
+    for fast, lightweight, sharp mobile inspection without bloating the repo."""
     from PIL import Image
 
     src = Path(source_path)
@@ -1935,14 +1998,32 @@ def inspect_frame(
     dest = Path(out_path) if out_path is not None else (BUILD_DIR / f"inspect_{src.stem}.png")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
+    effective_max_res = (
+        max_resolution
+        if max_resolution is not None
+        else ((PREVIEW_PNG_WIDTH, PREVIEW_PNG_HEIGHT) if _is_repo_shot_images_path(dest) else None)
+    )
+
     if src.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
-        _atomic_copy_file(src, dest)
+        if effective_max_res is not None:
+            _atomic_save_png_resized(src, dest, effective_max_res)
+        else:
+            _atomic_copy_file(src, dest)
     else:
+        scale_filter = (
+            f"scale=min(iw\\,{int(effective_max_res[0])}):min(ih\\,{int(effective_max_res[1])})"
+            ":force_original_aspect_ratio=decrease:flags=lanczos"
+            if effective_max_res is not None
+            else None
+        )
         if kind == "index":
+            vf = f"select=eq(n\\,{int(value)})"
+            if scale_filter:
+                vf = f"{vf},{scale_filter}"
             cmd = [
                 "ffmpeg", "-hide_banner", "-v", "error", "-y",
                 "-i", str(src),
-                "-vf", f"select=eq(n\\,{int(value)})",
+                "-vf", vf,
                 "-vsync", "vfr",
                 "-frames:v", "1",
                 str(dest),
@@ -1952,9 +2033,10 @@ def inspect_frame(
                 "ffmpeg", "-hide_banner", "-v", "error", "-y",
                 "-ss", f"{float(value):.3f}",
                 "-i", str(src),
-                "-frames:v", "1",
-                str(dest),
             ]
+            if scale_filter:
+                cmd.extend(["-vf", scale_filter])
+            cmd.extend(["-frames:v", "1", str(dest)])
         subprocess.run(cmd, check=True, timeout=timeout)
         if not dest.is_file() or dest.stat().st_size == 0:
             raise RuntimeError(f"Failed to extract frame {frame_spec!r} from {src}")
@@ -1987,6 +2069,52 @@ def inspect_frame(
     return report
 
 
+def export_shot_preview_png(
+    source_file: str | Path,
+    scene_name: str,
+    *,
+    episode: str | Path | None = None,
+    out_name: str | None = None,
+    out_dir: str | Path | None = None,
+    resolution: str = PREVIEW_PNG_MANIM_RES,
+    timeout: float = DEFAULT_SHOT_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+    media_dir: str | Path | None = None,
+) -> Path:
+    """Render a single repo-stored shot preview PNG at HD (`1280x720`) into
+    `videos/<video-name>/images/` (fast, lightweight, sharp mobile inspection
+    without bloating the repo)."""
+    root = Path(repo_root)
+    src_path = Path(source_file)
+    if not src_path.is_absolute():
+        src_path = root / src_path
+    dest_dir = (
+        Path(out_dir)
+        if out_dir is not None
+        else resolve_episode_images_dir(episode, repo_root=root)
+    )
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / (out_name or f"{scene_name}.png")
+
+    def _run_in_media_dir(m_dir: Path) -> Path:
+        cmd = [
+            sys.executable, "-m", "manim", "render", "-s",
+            "-r", str(resolution), "--format", "png",
+            "--media_dir", str(m_dir),
+            str(src_path), scene_name,
+        ]
+        subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
+        imgs = sorted(m_dir.rglob(f"{scene_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if not imgs:
+            raise FileNotFoundError(f"Preview PNG not found for {scene_name}")
+        return _atomic_copy_file(imgs[0], dest)
+
+    if media_dir is not None:
+        return _run_in_media_dir(Path(media_dir))
+    with tempfile.TemporaryDirectory(prefix=f"manim_preview_{scene_name}_") as tmp_dir:
+        return _run_in_media_dir(Path(tmp_dir))
+
+
 def render_smoke_stills(
     out_dir=Path("/tmp"),
     shots=None,
@@ -1996,7 +2124,7 @@ def render_smoke_stills(
     workers: int = 1,
     media_dir: str | Path | None = None,
 ):
-    """Render fast 720p smoke-test stills.
+    """Render fast HD (1280x720) smoke-test stills.
 
     By default (modified_only=True), renders ONLY shots modified in git diff and skips
     untouched shots. Pass explicit `shots` to render only specific shot class(es), or
@@ -2018,7 +2146,7 @@ def render_smoke_stills(
             m_dir = Path(media_dir)
             cmd = [
                 sys.executable, "-m", "manim", "render", "-s",
-                "-r", "1280,720", "--format", "png",
+                "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
                 "--media_dir", str(m_dir),
                 str(REPO_ROOT / fname), cls_name,
             ]
@@ -2035,7 +2163,7 @@ def render_smoke_stills(
                 m_dir = Path(tmp_dir)
                 cmd = [
                     sys.executable, "-m", "manim", "render", "-s",
-                    "-r", "1280,720", "--format", "png",
+                    "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
                     "--media_dir", str(m_dir),
                     str(REPO_ROOT / fname), cls_name,
                 ]
@@ -2049,7 +2177,7 @@ def render_smoke_stills(
 
         cmd = [
             sys.executable, "-m", "manim", "render", "-s",
-            "-r", "1280,720", "--format", "png",
+            "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
             str(REPO_ROOT / fname), cls_name,
         ]
         subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
