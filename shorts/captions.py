@@ -62,6 +62,8 @@ MIN_CAPTION_BACKING_OPACITY = 0.85
 BRIGHT_FRAME_HEX = "#FFFFFF"
 SHORTS_MAX_CPL = 28
 SHORTS_MAX_LINES = 2
+MAX_VTT_LINE_PERCENT = int(round((1.0 - BOTTOM_EXCLUSION_RATIO) * 100))       # <= 65% (above 35% bottom UI)
+MAX_VTT_POSITION_PERCENT = int(round((1.0 - RIGHT_EXCLUSION_RATIO) * 100))    # <= 82% (clear of 18% right rail)
 
 
 @dataclass(frozen=True)
@@ -356,6 +358,16 @@ def export_webvtt(
     cue_list = list(cues)
     if not cue_list:
         raise ValueError("Cannot export WebVTT with zero caption cues.")
+    if not (0 <= int(line_percent) <= MAX_VTT_LINE_PERCENT):
+        raise ValueError(
+            f"WebVTT line_percent={line_percent}% violates 9:16 safe zone "
+            f"(must be <= {MAX_VTT_LINE_PERCENT}% to stay above {int(BOTTOM_EXCLUSION_RATIO * 100)}% bottom UI)."
+        )
+    if not (5 <= int(position_percent) <= MAX_VTT_POSITION_PERCENT):
+        raise ValueError(
+            f"WebVTT position_percent={position_percent}% violates 9:16 safe zone "
+            f"(must be in [5, {MAX_VTT_POSITION_PERCENT}]% to stay clear of right action rail)."
+        )
     out = [
         "WEBVTT",
         "Kind: captions",
@@ -425,6 +437,18 @@ def validate_webvtt(vtt_text: str) -> dict:
             continue
         if _VTT_TIMING_RE.match(line):
             cue_count += 1
+            line_m = re.search(r"\bline:(\d+(?:\.\d+)?)%", line)
+            if line_m and float(line_m.group(1)) > MAX_VTT_LINE_PERCENT:
+                errors.append(
+                    f"VTT cue {cue_count}: line:{line_m.group(1)}% invades >=35% bottom platform UI zone "
+                    f"(max {MAX_VTT_LINE_PERCENT}%)."
+                )
+            pos_m = re.search(r"\bposition:(\d+(?:\.\d+)?)%", line)
+            if pos_m and float(pos_m.group(1)) > MAX_VTT_POSITION_PERCENT:
+                errors.append(
+                    f"VTT cue {cue_count}: position:{pos_m.group(1)}% invades >=18% right action rail "
+                    f"(max {MAX_VTT_POSITION_PERCENT}%)."
+                )
             idx += 1
             payload_lines: list[str] = []
             while idx < len(lines) and lines[idx].strip() != "":

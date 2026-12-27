@@ -341,8 +341,8 @@
       "beat": "regional-media",
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
-      "primary_url": "https://www.alarabiya.net/aswaq/iraq-economy/2026/12/14/العراق-يسعى-لانشاء-مراكز-بيانات-بالتعاون-مع-غوغل",
-      "proof_summary_ar": "لقاء الدراجي بغوغل وتوطين الخدمات السحابية الوطنية وبناء مراكز بيانات (2026-12-14)",
+      "primary_url": "https://www.alarabiya.net/aswaq/iraq-economy/2026/12/14/العراق-يسعى-لانشاء-مراكز-بيانات-بالتعاون-مع-%D8%BA%D9%88%D8%BA%D9%84",
+      "proof_summary_ar": "لقاء الدراجي بكوكل وتوطين الخدمات السحابية الوطنية وبناء مراكز بيانات (2026-12-14)",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -356,7 +356,7 @@
       "citations": [
         {
           "claim_ar": "وعد توطين البيانات/السحابة",
-          "url": "https://www.alarabiya.net/aswaq/iraq-economy/2026/12/14/العراق-يسعى-لانشاء-مراكز-بيانات-بالتعاون-مع-غوغل",
+          "url": "https://www.alarabiya.net/aswaq/iraq-economy/2026/12/14/العراق-يسعى-لانشاء-مراكز-بيانات-بالتعاون-مع-%D8%BA%D9%88%D8%BA%D9%84",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-21",
@@ -1872,7 +1872,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://campaignme.com",
-      "proof_summary_ar": "11 تموز 2023 — Aleph الموزع الرسمي لإعلانات غوغل بالعراق",
+      "proof_summary_ar": "11 تموز 2023 — Aleph الموزع الرسمي لإعلانات كوكل بالعراق",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -1962,7 +1962,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://communicateonline.me",
-      "proof_summary_ar": "11 تموز 2023 — Connect Ads by Aleph الموزع الرسمي المعتمد لإعلانات غوغل بالعراق والمغرب عبر Mediam Group",
+      "proof_summary_ar": "11 تموز 2023 — Connect Ads by Aleph الموزع الرسمي المعتمد لإعلانات كوكل بالعراق والمغرب عبر Mediam Group",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"

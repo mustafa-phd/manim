@@ -6,7 +6,6 @@ rebuilt shots, no section chip, logo top-left. Passing shots
 Cue words: build/cues-ch02_04.md. Photos: SOURCES-ch02_04.md.
 """
 import math
-import random
 
 from manim import (Group, DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject,
                    Dot, Line, Polygon, Rectangle, RoundedRectangle, Scene,
@@ -20,23 +19,10 @@ from components.shot_helpers import (CH02_PLATES, H, W, bar_rect as bar,
                                      shot_big as big, shot_bignum as bignum,
                                      shot_counter as counter, show_shot as show,
                                      support_icon)
-from theme import C
+from theme import C, ensure_contrast
 
 CREAM = C.CREAM
 MUTED = C.TEXT_MUTED
-_base = CH02_PLATES.base
-_cover = CH02_PLATES.cover
-_finish = CH02_PLATES.finish
-_glow_at = CH02_PLATES.glow_at
-_mob = CH02_PLATES.mob
-_obj_mob = CH02_PLATES.obj_mob
-_open = CH02_PLATES.open
-_open_rel = CH02_PLATES.open
-ext_plate = CH02_PLATES.ext_plate
-glow2 = CH02_PLATES.glow_mob
-phone_black = CH02_PLATES.phone_black
-photo_obj = CH02_PLATES.photo_obj
-plate = CH02_PLATES.plate
 
 
 def money(value, unit, color, size=76):
@@ -51,115 +37,9 @@ def big_hamza(text, size, color):
 
 # ------------------------------------------------------------------ S21
 
-def _compare_column(value, color, hero=False):
-    """helium14-F1 root fix (STANDARDS 3): ONE clean comparison
-    column -- a solid bar on a zero baseline, height strictly
-    proportional to value on one shared scale. The old column was
-    a tile of miniature container-photo crops whose baked-in
-    lettering was unreadable noise at any size; a comparison bar
-    carries no texture and no text of its own, the direct value
-    label above it is the only reading. Hero column gets a light
-    top cap; the rest stay muted so one column is the hero."""
-    height = value * 0.50
-    bar_mob = RoundedRectangle(
-        corner_radius=0.09, width=1.78, height=height,
-        fill_color=color, fill_opacity=1.0 if hero else 0.88,
-        stroke_color=C.CREAM, stroke_width=2, stroke_opacity=0.28)
-    cap = RoundedRectangle(
-        corner_radius=0.07, width=1.62, height=0.17,
-        fill_color=C.TEXT, fill_opacity=0.38 if hero else 0.16,
-        stroke_width=0)
-    cap.move_to([0, height / 2 - 0.16, 0])
-    # depth without texture: one soft side sheen, same geometry
-    # on every column, so the bars read as objects not flat
-    # stickers -- never a horizontal band, which would read as a
-    # stacked segment and falsify the proportion.
-    sheen = RoundedRectangle(
-        corner_radius=0.07, width=0.30, height=height - 0.24,
-        fill_color=C.TEXT, fill_opacity=0.16 if hero else 0.10,
-        stroke_width=0)
-    sheen.move_to([-0.62, 0, 0])
-    return VGroup(bar_mob, sheen, cap), height
 
 
-def _liquid_column(width_units=2.5, height_units=5.2):
-    """Tall column of glowing gold liquid: gradient, bubbles,
-    glass highlight — the 5.6 مليار before it shrinks."""
-    w, h = 560, 1160
-    canvas = Image.new("RGBA", (w + 260, h + 260), (0, 0, 0, 0))
-    glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).rounded_rectangle([70, 60, w + 190, h + 200], 90,
-                                           fill=(240, 180, 41, 84))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(56)), (0, 0))
-    grad = Image.new("RGB", (w, h))
-    gd = ImageDraw.Draw(grad)
-    for yy in range(h):
-        t = yy / h
-        gd.line([0, yy, w, yy],
-                fill=(int(255 - 58 * t), int(202 - 92 * t), int(84 - 48 * t)))
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], 64, fill=255)
-    body = grad.convert("RGBA")
-    body.putalpha(mask)
-    canvas.alpha_composite(body, (130, 110))
-    d = ImageDraw.Draw(canvas, "RGBA")
-    d.ellipse([130, 110, 130 + w, 110 + 120], fill=(255, 232, 160, 255))
-    d.ellipse([130 + w * 0.22, 126, 130 + w * 0.58, 196],
-              fill=(255, 250, 228, 180))
-    random.seed(29)
-    for _ in range(46):
-        bx = random.uniform(170, 90 + w)
-        by = random.uniform(300, 60 + h)
-        br = random.uniform(7, 30)
-        d.ellipse([bx - br, by - br, bx + br, by + br],
-                  outline=(255, 244, 200, 130), width=4)
-    hl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(hl).rounded_rectangle([w * 0.14, 30, w * 0.34, h - 40], 50,
-                                         fill=(255, 255, 255, 58))
-    hl.putalpha(Image.composite(hl.split()[3], Image.new("L", (w, h), 0), mask))
-    canvas.alpha_composite(hl.filter(ImageFilter.GaussianBlur(16)), (130, 110))
-    d = ImageDraw.Draw(canvas, "RGBA")
-    d.rounded_rectangle([130, 110, 130 + w, 110 + h], 64,
-                        outline=(255, 226, 150, 240), width=8)
-    mob = _obj_mob(canvas, "liquid_col.png", width_units)
-    mob.scale_to_fit_height(height_units)
-    return mob
 
-def _box_tower(width_units, height_px, seed, lean=0):
-    """Tower of stacked cardboard boxes (real box texture crops)."""
-    src = _open("boxes.jpg")
-    random.seed(seed)
-    tw = 560
-    canvas = Image.new("RGBA", (tw + 240, height_px + 240), (0, 0, 0, 0))
-    shadow = Image.new("RGBA", (tw, 90), (0, 0, 0, 190))
-    shadow.putalpha(Image.new("L", (tw, 90), 0))
-    sm = Image.new("L", (tw, 90), 0)
-    ImageDraw.Draw(sm).ellipse([0, 0, tw, 90], fill=255)
-    shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(24)))
-    canvas.alpha_composite(shadow, (120, height_px + 96))
-    y = height_px + 110
-    while y > 120:
-        bh = random.randint(150, 230)
-        bw = tw - random.randint(0, 70)
-        x0 = 120 + (tw - bw) // 2 + random.randint(-16, 16)
-        cx = random.uniform(0.15, 0.6); cy = random.uniform(0.15, 0.6)
-        box = src.crop((int(src.width * cx), int(src.height * cy),
-                        int(src.width * (cx + 0.34)), int(src.height * (cy + 0.34))))
-        box = box.resize((bw, bh), Image.LANCZOS)
-        box = ImageEnhance.Brightness(box).enhance(random.uniform(0.82, 1.02))
-        box = ImageEnhance.Color(box).enhance(1.05)
-        mask = Image.new("L", (bw, bh), 0)
-        ImageDraw.Draw(mask).rounded_rectangle([0, 0, bw, bh], 12, fill=255)
-        canvas.paste(box, (x0, y - bh), mask)
-        d = ImageDraw.Draw(canvas, "RGBA")
-        d.rounded_rectangle([x0, y - bh, x0 + bw, y], 12, outline=(46, 28, 12, 220), width=6)
-        d.line([x0 + bw // 2, y - bh, x0 + bw // 2, y], fill=(70, 46, 20, 130), width=5)
-        d.rectangle([x0 + bw // 2 - 26, y - bh, x0 + bw // 2 + 26, y], fill=(226, 205, 165, 84))
-        d.line([x0, y - bh + 8, x0 + bw, y - bh + 8], fill=(255, 226, 170, 110), width=5)
-        y -= bh - 6
-    if lean:
-        canvas = canvas.rotate(lean, resample=Image.BICUBIC, expand=True)
-    return _obj_mob(canvas, f"tower_{seed}_{height_px}_{lean}.png", width_units)
 
 
 class S21TradeJump(Scene):
@@ -219,7 +99,7 @@ class S21TradeJump(Scene):
                 approx.align_to(val, UP)
                 extra.append(approx)
             if hero:
-                halo = glow2((240, 180, 41), width=5.4, alpha=115)
+                halo = CH02_PLATES.glow_mob((240, 180, 41), width=5.4, alpha=115)
                 halo.scale_to_fit_height(col_h + 1.7)
                 halo.move_to([x, base_y + col_h / 2 + 0.3, 0])
                 extra.append(halo)
@@ -240,7 +120,7 @@ class S21TradeJump(Scene):
         if verdict.width > 10.4:
             verdict.scale(10.4 / verdict.width)
         verdict.move_to([0, base_y - 2.02, 0])
-        plate_mob = ext_plate("ch05_07/terminal_cranes.jpg", darken=0.34,
+        plate_mob = CH02_PLATES.ext_plate("ch05_07/terminal_cranes.jpg", darken=0.34,
                               tint=0.46, blur=7, focus=(0.5, 0.42), sat=0.9,
                               scrims=(("top", 0.7, 0.4), ("bottom", 0.9, 0.5)))
         steps += [("مليارات", Group(chart_3d.base, baseline, unit), "rise"),
@@ -279,7 +159,7 @@ class S21bDinarConversion(Scene):
         if equation.width > 12.4:
             equation.scale(12.4 / equation.width)
         equation.move_to([0.15, 0.72, 0])
-        halo = glow2((240, 180, 41), width=5.2, alpha=85)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=5.2, alpha=85)
         halo.move_to(result.get_center())
         foot = institutional_plaque_3d(
             title="سعر المركزي 2025",
@@ -296,7 +176,7 @@ class S21bDinarConversion(Scene):
         )
         frame_3d_safe(foot)
         foot.move_to([0.3, -2.35, 0])
-        plate_mob = ext_plate("s21b_dinar_exchange_rate.jpg",
+        plate_mob = CH02_PLATES.ext_plate("s21b_dinar_exchange_rate.jpg",
                               darken=0.42, tint=0.38, blur=4, sat=1.02,
                               focus=(0.45, 0.45),
                               scrims=(("bottom", 0.9, 0.5),
@@ -309,34 +189,6 @@ class S21bDinarConversion(Scene):
               ("أربعة", Group(halo, result, foot), "pop")])
 
 
-def _invoice_obj(width_units, tilt, seed):
-    w, h = 860, 1120
-    canvas = Image.new("RGBA", (w + 260, h + 260), (0, 0, 0, 0))
-    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 205))
-    sm = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], 22, fill=255)
-    shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(36)))
-    canvas.alpha_composite(shadow, (130, 156))
-    paper = Image.new("RGBA", (w, h), (244, 235, 216, 255))
-    d = ImageDraw.Draw(paper, "RGBA")
-    random.seed(seed)
-    for _ in range(1400):
-        x, y = random.randrange(w), random.randrange(h)
-        d.line([x, y, x + random.randint(4, 18), y + random.randint(-3, 3)],
-               fill=(196, 176, 138, 42), width=1)
-    d.rectangle([36, 36, w - 36, h - 36], outline=(150, 122, 74, 190), width=3)
-    d.line([70, 300, w - 70, 300], fill=(178, 44, 44, 230), width=6)
-    y = 400
-    for i in range(9):
-        ln = w - 180 - (i % 3) * 130
-        d.rounded_rectangle([w - 90 - ln, y, w - 90, y + 22], 11, fill=(110, 98, 78, 72))
-        y += 66
-    # total box
-    d.rounded_rectangle([70, h - 210, w - 70, h - 90], 16, outline=(178, 44, 44, 220), width=6)
-    d.ellipse([w // 2 - 44, h - 182, w // 2 + 44, h - 118], fill=(178, 44, 44, 200))
-    canvas.alpha_composite(paper, (130, 118))
-    canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
-    return _obj_mob(canvas, f"invoice_{seed}_{tilt}.png", width_units)
 
 
 def _notification_card(cx, cy, width=3.08, height=3.72, band_h=0.62):
@@ -384,14 +236,19 @@ def _notification_card(cx, cy, width=3.08, height=3.72, band_h=0.62):
 class S23AppTaxLaw(Scene):
     """Real phone notification card paired with 3D constitutional no-tax-without-law plaque."""
     def construct(self):
-        tilt = -0.23
-        cx, cy = 0.43, 0.62
-        halo = glow2((251, 113, 133), width=7.2, alpha=70)
+        tilt = -0.16
+        cx, cy = -1.65, 0.18
+        danger_on_cream = ensure_contrast(C.DANGER, C.CREAM)
+        danger_on_dark = ensure_contrast(C.DANGER_LIGHT, C.SURFACE_DEEP)
+        ink_on_cream = ensure_contrast(C.AMBER_DARK, C.CREAM)
+
+        halo = CH02_PLATES.glow_mob((251, 113, 133), width=6.6, alpha=70)
         halo.move_to([cx, cy, 0])
         note = Group(halo, _notification_card(cx, cy))
         note.rotate(tilt, about_point=[cx, cy, 0])
         note._from_shift = RIGHT * 1.6
         axis = (math.sin(-tilt), math.cos(-tilt))
+
         def on_screen_col(text, along, size, color, maxw=2.3):
             lab = big(text, size=size, color=color)
             if lab.width > maxw:
@@ -399,13 +256,14 @@ class S23AppTaxLaw(Scene):
             lab.move_to([cx + axis[0] * along, cy + axis[1] * along, 0])
             lab.rotate(tilt)
             return lab
-        tax_lab = on_screen_col("ضرائب التطبيقات", 0.84, 62, C.AMBER_DARK, maxw=2.88)
-        tax_sub = on_screen_col("دعم مباشر", 0.32, 58, C.DANGER, maxw=2.5)
+
+        tax_lab = on_screen_col("ضرائب التطبيقات", 0.84, 62, ink_on_cream, maxw=2.88)
+        tax_sub = on_screen_col("دعم مباشر", 0.32, 58, danger_on_cream, maxw=2.5)
         divider = Line([cx - 1.22, cy - 0.10, 0], [cx + 1.22, cy - 0.10, 0],
-                       color=C.DANGER, stroke_width=5, stroke_opacity=0.55)
+                       color=danger_on_cream, stroke_width=5, stroke_opacity=0.88)
         divider.rotate(tilt, about_point=[cx, cy, 0])
-        fee_lab = on_screen_col("رسوم عالمية", -0.62, 60, C.AMBER_DARK, maxw=2.7)
-        fee_note = on_screen_col("منقول عنه", -1.24, 50, C.DANGER, maxw=2.5)
+        fee_lab = on_screen_col("رسوم عالمية", -0.62, 60, ink_on_cream, maxw=2.7)
+        fee_note = on_screen_col("منقول عنه", -1.24, 50, danger_on_cream, maxw=2.5)
         lab_r = Group(tax_lab, tax_sub)
         lab_l = Group(divider, fee_lab, fee_note)
         stamp = institutional_plaque_3d(
@@ -413,21 +271,23 @@ class S23AppTaxLaw(Scene):
             subtitle="قاعدة دستورية",
             icon_name="bank2",
             width=4.35,
-            height=1.85,
+            height=1.95,
             depth=0.26,
-            accent=CORAL,
+            accent=danger_on_dark,
             body_color=C.SURFACE_DEEP,
             title_size=40,
             subtitle_size=38,
             tilt_deg=(10, -10),
         )
         frame_3d_safe(stamp)
-        stamp.move_to([4.55, -1.45, 0])
-        plate_mob = ext_plate("ch08_10/phone_blank.jpg", darken=0.64,
-                              tint=0.3, sat=1.12,
-                              crop=(0.02, 0.16, 0.894, 0.814),
-                              scrims=(("bottom", 0.86, 0.44), ("top", 0.6, 0.34),
-                                      ("right", 0.5, 0.42), ("left", 0.45, 0.4)))
+        stamp.move_to([3.10, -0.35, 0])
+        plate_mob = CH02_PLATES.ext_plate(
+            "ch08_10/phone_blank.jpg", darken=0.64,
+            tint=0.3, sat=1.12,
+            crop=(0.02, 0.16, 0.894, 0.814),
+            scrims=(("bottom", 0.86, 0.44), ("top", 0.6, 0.34),
+                    ("right", 0.5, 0.42), ("left", 0.45, 0.4)),
+        )
         show(self, "S23", plate_mob, None,
              [("فرض", note, "from"),
               ("ضرائب", lab_r, "rise"), ("رسوم", lab_l, "rise"),
@@ -437,7 +297,7 @@ class S23AppTaxLaw(Scene):
 class S24SocialAds(Scene):
     """Empty desk & laptop hero: ad-spend outflow medallions streaming off-frame left."""
     def construct(self):
-        halo = glow2((255, 190, 110), width=7.6, alpha=72)
+        halo = CH02_PLATES.glow_mob((255, 190, 110), width=7.6, alpha=72)
         halo.move_to([5.0, 1.05, 0])
         ads = big_hamza("إعلانات", size=130, color=C.GOLD_LIGHT)
         if ads.width > 3.35:
@@ -494,7 +354,7 @@ class S24SocialAds(Scene):
         # helium11-audit-1: coral qualifier sat on the pale chair
         # back at ~2:1 contrast; darken the plate and deepen the
         # bottom/left scrims so the text zone is dark throughout.
-        plate_mob = ext_plate("extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
+        plate_mob = CH02_PLATES.ext_plate("extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
                               darken=0.58, tint=0.14, focus=(0.42, 0.52),
                               sat=1.14,
                               scrims=(("right", 0.88, 0.52), ("bottom", 0.92, 0.62),
@@ -513,7 +373,7 @@ class S25WhoPays(Scene):
     Cues: انفرض/طلب/تنتقل/المواطن."""
     def construct(self):
         def domino(rel, label, color, x, y, tilt, foc=(0.5, 0.45)):
-            photo = photo_obj(rel, width=3.5, ratio=1.2, rim=color,
+            photo = CH02_PLATES.photo_obj(rel, width=3.5, ratio=1.2, rim=color,
                               focus=foc, tilt=tilt, darken=1.0)
             photo.move_to([x, y, 0])
             lab = (big_hamza(label, 64, CREAM) if label.startswith("إ")
@@ -531,7 +391,7 @@ class S25WhoPays(Scene):
         q.move_to([3.05, 2.9, 0])
         arrow = VGroup(*[Dot([x, 1.62 - 0.09 * i, 0], radius=0.09, color=GOLD)
                          for i, x in enumerate((2.4, 1.2, 0.0, -1.2, -2.4))])
-        plate_mob = ext_plate("ch05_07/baghdad_path.jpg", darken=0.42,
+        plate_mob = CH02_PLATES.ext_plate("ch05_07/baghdad_path.jpg", darken=0.42,
                               tint=0.4, blur=4, sat=0.95, focus=(0.55, 0.5),
                               scrims=(("top", 0.78, 0.42), ("bottom", 0.9, 0.5)))
         show(self, "S25", plate_mob, None,
@@ -548,7 +408,7 @@ def _s26_plate():
     # scrims on all four sides; the phone and the bundle carry
     # their own halos and grow a step, so they are the heroes and
     # the market is only place.
-    img = _base("kirkuk_bazaar2.jpg", 0.40, 0.36, focus=(0.42, 0.6), sat=0.58,
+    img = CH02_PLATES.base("kirkuk_bazaar2.jpg", 0.40, 0.36, focus=(0.42, 0.6), sat=0.58,
                 blur=6, crop=(0.0, 0.34, 1.0, 1.0))
     # warm shopfront light pool on the left where cash changes hands
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -556,28 +416,13 @@ def _s26_plate():
     d.ellipse([int(-0.102 * W), int(0.292 * H), int(0.383 * W), H], fill=(255, 196, 100, 34))
     layer = layer.filter(ImageFilter.GaussianBlur(int(110 * W / 2560)))
     img = Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
-    img = _glow_at(img, int(0.320 * W), int(0.528 * H), int(0.242 * W), (255, 196, 100), 44)
-    img = _glow_at(img, int(0.723 * W), int(0.486 * H), int(0.297 * W), (45, 212, 191), 38)
-    return _mob(_finish(img, (("bottom", 0.78, 0.48), ("top", 0.78, 0.44),
+    img = CH02_PLATES.glow_at(img, int(0.320 * W), int(0.528 * H), int(0.242 * W), (255, 196, 100), 44)
+    img = CH02_PLATES.glow_at(img, int(0.723 * W), int(0.486 * H), int(0.297 * W), (45, 212, 191), 38)
+    return CH02_PLATES.mob(CH02_PLATES.finish(img, (("bottom", 0.78, 0.48), ("top", 0.78, 0.44),
                               ("right", 0.55, 0.42), ("left", 0.45, 0.40))),
                 "scene_s26_helium12_4k.jpg")
 
 
-def _cash_fan(width_units=2.6):
-    canvas = Image.new("RGBA", (900, 620), (0, 0, 0, 0))
-    for i, ang in enumerate((-26, -13, 0, 13, 26)):
-        note = Image.new("RGBA", (520, 270), (0, 0, 0, 0))
-        d = ImageDraw.Draw(note, "RGBA")
-        tone = [(64, 140, 92), (84, 160, 104), (104, 178, 116), (84, 160, 104), (64, 140, 92)][i]
-        d.rounded_rectangle([0, 0, 520, 270], 18, fill=tone + (255,),
-                            outline=(230, 255, 235, 220), width=6)
-        d.ellipse([190, 45, 330, 225], outline=(240, 255, 244, 200), width=7)
-        d.ellipse([238, 92, 282, 178], fill=(240, 255, 244, 190))
-        for cx, cy in ((52, 52), (468, 52), (52, 218), (468, 218)):
-            d.ellipse([cx - 30, cy - 30, cx + 30, cy + 30], outline=(240, 255, 244, 170), width=5)
-        note = note.rotate(ang, resample=Image.BICUBIC, expand=True)
-        canvas.alpha_composite(note, (450 - note.width // 2, 560 - note.height))
-    return _obj_mob(canvas, "cash_fan.png", width_units)
 
 
 def _cash_blend(width_units=4.7):
@@ -586,10 +431,10 @@ def _cash_blend(width_units=4.7):
     an ellipse mask. Tight crop on the top bundle, feathered
     rounded-rectangle mask (no ellipse bite), street-matched grade
     (slightly desaturated/darkened), no tilt against the street."""
-    src = _open_rel("iraqi_dinar_bundles_crop.jpg")
+    src = CH02_PLATES.open("iraqi_dinar_bundles_crop.jpg")
     src = src.crop((int(src.width * 0.15), int(src.height * 0.05),
                     int(src.width * 0.80), int(src.height * 0.63)))
-    img = _cover(src, 1300, 620, focus=(0.45, 0.5))
+    img = CH02_PLATES.cover(src, 1300, 620, focus=(0.45, 0.5))
     img = ImageEnhance.Color(img).enhance(0.94)
     img = ImageEnhance.Contrast(img).enhance(1.03)
     img = ImageEnhance.Brightness(img).enhance(0.88)
@@ -610,52 +455,60 @@ def _cash_blend(width_units=4.7):
     ImageDraw.Draw(canvas).rounded_rectangle(
         [pad + 6, pad + 6, pad + 1294, pad + 614], 64,
         outline=(240, 180, 41, 215), width=7)
-    return _obj_mob(canvas, "cash_blend_helium10.png", width_units)
+    return CH02_PLATES.obj_mob(canvas, "cash_blend_helium10.png", width_units)
 
 
 class S26MarketReality(Scene):
-    """Fix dec25: dinar bundles at a real Kirkuk market (left)
-    against a black phone (right). helium4-G: «تم الدفع» + green
-    check deleted -- they claimed a solved digital payment; the
-    script asks how collection works from a cash-on-delivery
-    seller. Phone now asks «الجباية شلون؟», cash is «كاش عند الباب».
-    Cues: بائع/ياخذ/دفع/الاستلام."""
+    """Dinar bundles at a real Kirkuk market (left) paired with the realistic 3D
+    hardware smartphone (`CH02_PLATES.phone_obj`, right). Phone asks «الجباية شلون؟»,
+    cash is «كاش عند الباب». Cues: بائع/ياخذ/دفع/الاستلام."""
     def construct(self):
-        # helium8-A radical rebuild: bright market, the seller named
-        # (script: بائع سوشال ميديا ياخذ دفع عند الاستلام), the cash
-        # as a real rectangular bundle photograph tilted on the
-        # doorstep -- no circular composite disc -- and its label
-        # on a plaque under it, clear of the frame bottom.
-        seller = big("بائع سوشال ميديا", size=62, color=CREAM)
-        if seller.width > 5.2:
-            seller.scale(5.2 / seller.width)
-        seller.move_to([-2.62, 2.82, 0])
-        # helium12-A: hero halos + a size step for phone and cash
-        phone_halo = glow2((45, 212, 191), width=6.2, alpha=95)
-        phone_halo.move_to([4.15, 0.35, 0])
-        phone = phone_black(width=3.35, rim=(45, 212, 191), tilt=3)
-        phone.move_to([4.15, 0.35, 0])
-        phone = Group(phone_halo, phone)
-        # two lines INSIDE the screen (one line overflowed it)
-        paid = VGroup(big("الجباية", size=66, color=CORAL),
-                      big("شلون؟", size=66, color=CORAL),
-                      ).arrange(DOWN, buff=0.22)
-        if paid.width > 2.0:
-            paid.scale(2.0 / paid.width)
-        paid.move_to([4.15, 0.45, 0]).rotate(0.052)
-        cash_halo = glow2((240, 180, 41), width=7.0, alpha=90)
-        cash_halo.move_to([-3.55, -0.42, 0])
-        cash = _cash_blend(width_units=5.15)
-        cash.move_to([-3.55, -0.42, 0])
-        cash = Group(cash_halo, cash)
+        phone_pos = [3.45, 0.10, 0]
+        phone_halo = CH02_PLATES.glow_mob((45, 212, 191), width=5.6, alpha=95)
+        phone_halo.move_to(phone_pos)
+        phone_hw = CH02_PLATES.phone_obj(
+            width=3.30,
+            top=(20, 32, 68),
+            bottom=(14, 6, 40),
+            rim=(45, 212, 191),
+            dots=False,
+            tilt=3,
+            screen_title=None,
+            screen_subtitle=None,
+        )
+        phone_hw.move_to(phone_pos)
+        phone = Group(phone_halo, phone_hw)
+
+        # Two crisp lines centred inside the realistic OLED screen
+        paid_fg = ensure_contrast(C.DANGER_LIGHT, C.BG)
+        paid = VGroup(big("الجباية", size=64, color=paid_fg),
+                      big("شلون؟", size=64, color=paid_fg),
+                      ).arrange(DOWN, buff=0.20)
+        if paid.width > 1.85:
+            paid.scale(1.85 / paid.width)
+        paid.move_to(phone_hw.get_center()).rotate(0.052)
+
+        cash_pos = [-2.95, -0.32, 0]
+        cash_halo = CH02_PLATES.glow_mob((240, 180, 41), width=6.2, alpha=90)
+        cash_halo.move_to(cash_pos)
+        cash_img = _cash_blend(width_units=4.85)
+        cash_img.move_to(cash_pos)
+        cash = Group(cash_halo, cash_img)
         cash._from_shift = RIGHT * 1.6  # starts right of place, moves left (RTL)
-        lab = big("كاش عند الباب", size=72, color=GOLD)
-        if lab.width > 4.4:
-            lab.scale(4.4 / lab.width)
-        lab.move_to([-3.55, -2.72, 0])
-        lab_glow = glow2((240, 180, 41), width=6.4, alpha=84)
-        lab_glow.move_to([-3.55, -2.72, 0])
+
+        seller = big("بائع سوشال ميديا", size=58, color=ensure_contrast(CREAM, C.BG))
+        if seller.width > 4.9:
+            seller.scale(4.9 / seller.width)
+        seller.next_to(cash_img, UP, buff=0.45)
+
+        lab = big("كاش عند الباب", size=66, color=ensure_contrast(GOLD, C.BG))
+        if lab.width > 4.3:
+            lab.scale(4.3 / lab.width)
+        lab.next_to(cash_img, DOWN, buff=0.32)
+        lab_glow = CH02_PLATES.glow_mob((240, 180, 41), width=5.6, alpha=84)
+        lab_glow.move_to(lab.get_center())
         lab_grp = Group(lab_glow, lab)
+
         plate_mob = _s26_plate()
         show(self, "S26", plate_mob, None,
              [("بائع", Group(seller, phone), "pop"),
@@ -663,54 +516,6 @@ class S26MarketReality(Scene):
               ("دفع", cash, "from"), ("الاستلام", lab_grp, "rise")])
 
 
-def _funnel_obj(width_units=7.6):
-    w, h = 1500, 1050
-    canvas = Image.new("RGBA", (w + 300, h + 300), (0, 0, 0, 0))
-    glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse([150, 60, w + 150, h + 240], fill=(240, 180, 41, 74))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(80)), (0, 0))
-    body = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(body, "RGBA")
-    # glass funnel: wide mouth -> narrow stem
-    mouth = [(60, 90), (w - 60, 90), (w // 2 + 90, 760), (w // 2 + 90, h - 40),
-             (w // 2 - 90, h - 40), (w // 2 - 90, 760)]
-    d.polygon(mouth, fill=(170, 220, 255, 40), outline=(200, 235, 255, 235), width=10)
-    # gold liquid filling upper funnel
-    liq = [(120, 150), (w - 120, 150), (w // 2 + 210, 600), (w // 2 - 210, 600)]
-    grad = Image.new("RGB", (w, h))
-    gd = ImageDraw.Draw(grad)
-    for y in range(h):
-        t = y / h
-        gd.line([0, y, w, y], fill=(int(255 - 46 * t), int(196 - 70 * t), int(74 - 40 * t)))
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).polygon(liq, fill=255)
-    body.paste(grad, (0, 0), mask)
-    d = ImageDraw.Draw(body, "RGBA")
-    d.ellipse([120, 118, w - 120, 196], fill=(255, 226, 150, 255))
-    d.ellipse([w * 0.30, 132, w * 0.52, 172], fill=(255, 250, 226, 170))
-    # sieve bands across the funnel
-    for yy, half in ((470, 470), (640, 300)):
-        d.line([w // 2 - half, yy, w // 2 + half, yy], fill=(230, 245, 255, 235), width=9)
-        for x in range(w // 2 - half + 26, w // 2 + half, 52):
-            d.line([x, yy - 16, x, yy + 16], fill=(230, 245, 255, 170), width=5)
-    # glass highlight + cylindrical shading for depth
-    shade = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shade)
-    for x in range(w):
-        t = abs(x - w / 2) / (w / 2)
-        sd.line([x, 0, x, h], fill=(30, 10, 60, int(120 * t * t)))
-    smask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(smask).polygon(mouth, fill=255)
-    shade.putalpha(Image.composite(shade.split()[3], Image.new("L", (w, h), 0), smask))
-    body = Image.alpha_composite(body, shade)
-    hl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(hl).polygon([(w * 0.30, 110), (w * 0.42, 110),
-                                (w * 0.50, 740), (w * 0.44, 740)],
-                               fill=(255, 255, 255, 52))
-    hl.putalpha(Image.composite(hl.split()[3], Image.new("L", (w, h), 0), smask))
-    body = Image.alpha_composite(body, hl.filter(ImageFilter.GaussianBlur(14)))
-    canvas.alpha_composite(body, (150, 130))
-    return _obj_mob(canvas, "funnel_r2.png", width_units)
 
 
 def _stream_seg(x_right, x_left, h_right, h_left, darken):
@@ -775,7 +580,7 @@ def _stream_seg(x_right, x_left, h_right, h_left, darken):
     d.polygon(pts, outline=(255, 220, 140, 245), width=8)
     d.line([pts[0], pts[1]], fill=(255, 248, 220, 200), width=6)
     key = f"stream_gold_{x_right}_{x_left}_{h_right}_{h_left}_{darken}.png"
-    mob = _obj_mob(canvas, key, width_u)
+    mob = CH02_PLATES.obj_mob(canvas, key, width_u)
     mob.move_to([(x_right + x_left) / 2, -0.6, 0])
     return mob
 
@@ -833,7 +638,7 @@ class S29TheMath(Scene):
         # so a measured gap stands on both sides of «=».
         eq = bignum("=", size=96, color=CREAM)
         eq.move_to([-2.28, 0.92, 0])
-        halo = glow2((240, 180, 41), width=4.8, alpha=110)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.8, alpha=110)
         halo.move_to([-4.88, 0.92, 0])
         # helium10-A: 84 enlarged to hero size
         result = rtl_row(counter(84, size=188, color=GOLD, decimals=0),
@@ -875,7 +680,7 @@ class S29TheMath(Scene):
         alt_card.move_to([-0.55, -2.62, 0])
         # helium11-A: background darkened deeper (funnel/content
         # untouched -- the stream segments are separate objects).
-        plate_mob = ext_plate("kirkuk_bazaar.jpg", darken=0.38, tint=0.40,
+        plate_mob = CH02_PLATES.ext_plate("kirkuk_bazaar.jpg", darken=0.38, tint=0.40,
                               focus=(0.42, 0.55), blur=6, sat=1.02,
                               crop=(0.0, 0.3, 1.0, 1.0),
                               scrims=(("bottom", 0.9, 0.5), ("top", 0.8, 0.42)))
@@ -900,7 +705,7 @@ class S29bImpossible840(Scene):
         if sub.width > 8.5:
             sub.scale(8.5 / sub.width)
         sub.move_to([0.2, 2.25, 0])
-        halo = glow2((251, 113, 133), width=8.4, alpha=95)
+        halo = CH02_PLATES.glow_mob((251, 113, 133), width=8.4, alpha=95)
         halo.move_to([-1.2, 0.45, 0])
         hero = rtl_row(counter(840, size=220, color=GOLD, decimals=0),
                        big("مليون دولار", size=66, color=GOLD), buff=0.34)
@@ -967,7 +772,7 @@ class S29bImpossible840(Scene):
         billion_lab = rtl_row(bignum("1", size=52, color=CREAM),
                               big("مليار", size=46, color=CREAM), buff=0.18)
         billion_lab.next_to(boundary, LEFT, buff=0.28)
-        plate_mob = ext_plate("s29b_ecommerce_tax_ceiling.jpg", darken=0.42, tint=0.36,
+        plate_mob = CH02_PLATES.ext_plate("s29b_ecommerce_tax_ceiling.jpg", darken=0.42, tint=0.36,
                               focus=(0.42, 0.55), blur=7, sat=1.0,
                               scrims=(("bottom", 0.88, 0.48),
                                       ("top", 0.8, 0.42)))
@@ -982,12 +787,12 @@ class S29bImpossible840(Scene):
 class S22OutsideTax(Scene):
     """Passing shot kept; hero gold home, arcs muted, tax coral."""
     def construct(self):
-        plate_mob = plate("earth_night.jpg", darken=0.78, tint=0.2,
+        plate_mob = CH02_PLATES.plate("earth_night.jpg", darken=0.78, tint=0.2,
                           focus=(0.52, 0.42), sat=1.2,
                           scrims=(("bottom", 0.92, 0.55), ("top", 0.85, 0.42),
                                   ("left", 0.65, 0.45)))
         home = Dot([0.5, 1.05, 0], radius=0.22, color=GOLD)
-        halo = glow2((240, 180, 41), width=5.6, alpha=125)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=5.6, alpha=125)
         halo.move_to([0.5, 1.05, 0])
         arcs = VGroup()
         for end in ([-4.9, 1.9, 0], [-5.4, 0.2, 0], [-4.4, -1.5, 0]):
@@ -1023,7 +828,7 @@ class S27SavingClaim(Scene):
     150 alone as hero and one question. No brown coins, no rows.
     Cues: مية/وخمسين/مليون/توفير."""
     def construct(self):
-        halo = glow2((240, 180, 41), width=7.8, alpha=110)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=7.8, alpha=110)
         halo.move_to([3.85, 0.2, 0])
         cnt = counter(150, size=275, color=GOLD)
         if cnt.width > 6.1:
@@ -1036,7 +841,7 @@ class S27SavingClaim(Scene):
         if question.width > 7.8:
             question.scale(7.8 / question.width)
         question.move_to([0.55, 3.25, 0])
-        plate_mob = ext_plate("extra-sources/s27-vault-door-commons-joe-mabel.jpg",
+        plate_mob = CH02_PLATES.ext_plate("extra-sources/s27-vault-door-commons-joe-mabel.jpg",
                               darken=0.66, tint=0.2, focus=(0.4, 0.5),
                               zoom=1.12, sat=0.92, con=1.18,
                               crop=(0.0, 0.0, 0.88, 1.0),
@@ -1080,9 +885,9 @@ class S28SalesNotProfit(Scene):
         profit = VGroup(pl_l, profit_lab); profit.move_to([-3.65, -2.2, 0])
         neq = bignum("≠", size=210, color=CORAL)
         neq.move_to([0, 0.45, 0])
-        halo = glow2((251, 113, 133), width=6.2, alpha=110)
+        halo = CH02_PLATES.glow_mob((251, 113, 133), width=6.2, alpha=110)
         halo.move_to([0, 0.45, 0])
-        plate_mob = ext_plate("card_laptop.jpg", darken=0.62, tint=0.28,
+        plate_mob = CH02_PLATES.ext_plate("card_laptop.jpg", darken=0.62, tint=0.28,
                               focus=(0.45, 0.5), sat=1.14,
                               scrims=(("bottom", 0.88, 0.48), ("top", 0.76, 0.42)))
         show(self, "S28", plate_mob, headline("مبيعات مو أرباح", size=72),

@@ -15,6 +15,7 @@ Enforces:
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import sys
@@ -53,6 +54,7 @@ from episode_facts import (
     CASH_OUTSIDE_BANKS_PERCENT,
     ECOMMERCE_SALES_AR,
     ECOMMERCE_SALES_BILLIONS,
+    GTMI_IRAQ_SCORE,
     PROFIT_TAX_HIGH_MILLIONS,
     PROFIT_TAX_LOW_MILLIONS,
     PROFIT_TAX_RANGE_AR,
@@ -321,6 +323,8 @@ class VerticalShortScene(ThreeDScene):
 
     retention_beats: tuple[RetentionBeat, ...] = DEFAULT_RETENTION_BEATS
     caption_style: ShortsCaptionStyle = DEFAULT_CAPTION_STYLE
+    export_sfx_on_teardown: bool = True
+    sfx_timeline_path: Path | str | None = None
 
     def setup(self) -> None:
         super().setup()
@@ -330,6 +334,8 @@ class VerticalShortScene(ThreeDScene):
         self.sfx_events: list[dict] = []
         self._fixed_transient: list[Mobject] = []
         self._static_holds: list[float] = []
+        self._consecutive_wait_s: float = 0.0
+        self._max_consecutive_hold_s: float = 0.0
         self._pacing_events: list[dict] = []
         self._used_three_d: bool = False
         self._frame1_hook_mobject: Mobject | None = None
@@ -338,6 +344,7 @@ class VerticalShortScene(ThreeDScene):
         self._frame1_hook_caption_text: str = ""
         self._loop_bridge_record: dict | None = None
         self.loop_bridge_invoked: bool = False
+        self.exported_sfx_timeline_path: Path | None = None
 
         self.backdrop_group = self._build_studio_backdrop()
         self.backdrop_group.shift([0.0, 0.0, -2.0])
@@ -419,20 +426,87 @@ class VerticalShortScene(ThreeDScene):
         """Return recorded SFX timeline hooks."""
         return list(self.sfx_events)
 
+    def export_sfx_timeline(
+        self,
+        out_path: str | Path | None = None,
+        *,
+        ensure_assets: bool = False,
+    ) -> tuple[dict, Path]:
+        """Export recorded `self.sfx_events` to an `audio_master.py` / `finalize.py`
+        compatible JSON file (`{"sounds": [...]}`)."""
+        import audio_master
+
+        if out_path is not None:
+            dest = Path(out_path)
+        elif self.sfx_timeline_path is not None:
+            dest = Path(self.sfx_timeline_path)
+        else:
+            slug = type(self).__name__.lower()
+            for entry_slug, entry in SHORTS_CATALOG.items():
+                if entry.scene_cls is type(self):
+                    slug = entry_slug
+                    break
+            dest = REPO_ROOT / "build" / f"sfx-{slug}.timeline.json"
+
+        cue_events: list[dict] = []
+        for ev in self.sfx_events:
+            raw_type = str(ev.get("type") or ev.get("preset") or "transition")
+            preset_key = audio_master._normalize_preset_key(raw_type)
+            preset_cfg = audio_master.SFX_PRESETS.get(preset_key, audio_master.SFX_PRESETS["transition"])
+            raw_t = ev["time_s"] if "time_s" in ev else ev.get("t", 0.0)
+            item: dict = {
+                "t": round(max(0.0, float(raw_t)), 4),
+                "preset": preset_key,
+                "file": preset_cfg["file"],
+                "gain_db": preset_cfg["gain_db"],
+            }
+            note = str(ev.get("note") or raw_type).strip()
+            if note:
+                item["label"] = note
+            cue_events.append(item)
+
+        payload, written = audio_master.build_sfx_timeline(
+            cue_events,
+            out_path=dest,
+            ensure_assets=ensure_assets,
+        )
+        self.exported_sfx_timeline_path = written
+        self._last_sfx_timeline_path = written
+        return payload, written
+
+    def tear_down(self) -> None:
+        """Emit valid `audio_master.py`-compatible SFX timeline JSON on teardown."""
+        if (getattr(self, "export_sfx_on_teardown", True) or self.sfx_timeline_path is not None) and getattr(
+            self, "sfx_events", None
+        ):
+            self.export_sfx_timeline()
+        super().tear_down()
+
     def wait(self, duration: float = 1.0, *args, **kwargs) -> None:
-        """Advance scene clock while strictly enforcing the <= 4.0s static-hold ceiling."""
+        """Advance scene clock while strictly enforcing the <= 4.0s cumulative static-hold ceiling."""
         dur = float(duration)
         if dur > MAX_STATIC_HOLD_SECONDS + 1e-6:
             raise ValueError(
                 f"Static hold {dur:.2f}s exceeds the Shorts <= {MAX_STATIC_HOLD_SECONDS:.1f}s ceiling. "
                 "Insert a kinetic motion beat instead of holding static frames."
             )
+        consecutive = getattr(self, "_consecutive_wait_s", 0.0) + dur
+        if consecutive > MAX_STATIC_HOLD_SECONDS + 1e-6:
+            raise ValueError(
+                f"Cumulative static hold {consecutive:.2f}s exceeds the Shorts <= "
+                f"{MAX_STATIC_HOLD_SECONDS:.1f}s ceiling. Insert a kinetic motion beat between waits."
+            )
+        self._consecutive_wait_s = consecutive
+        self._max_consecutive_hold_s = max(
+            getattr(self, "_max_consecutive_hold_s", 0.0), consecutive
+        )
         self._static_holds.append(round(dur, 4))
         self._pacing_events.append({"kind": "wait", "duration_s": round(dur, 4)})
         super().wait(dur, *args, **kwargs)
 
     def play(self, *args, **kwargs) -> None:
-        """Play animations and record kinetic pacing telemetry."""
+        """Play animations, reset consecutive static-hold timer, and record kinetic pacing telemetry."""
+        self._consecutive_wait_s = 0.0
         rt = float(kwargs.get("run_time", 1.0))
         self._pacing_events.append({"kind": "play", "duration_s": round(rt, 4), "count": len(args)})
         super().play(*args, **kwargs)
@@ -453,36 +527,38 @@ class VerticalShortScene(ThreeDScene):
             return 0.0
 
         ceiling = min(float(max_hold), MAX_STATIC_HOLD_SECONDS)
-        target_mob = pulse_mobject or (self._tracked_content[-1] if self._tracked_content else None)
+        target_mob = (
+            pulse_mobject
+            or (self._tracked_content[-1] if self._tracked_content else None)
+            or self._tracked_caption
+            or getattr(self, "backdrop_group", None)
+        )
         advanced = 0.0
-        while remaining > ceiling:
-            seg_wait = min(ceiling - 0.85, 3.0)
+        while remaining > min_wait:
+            headroom = max(0.0, ceiling - getattr(self, "_consecutive_wait_s", 0.0))
+            if remaining <= headroom + 1e-6:
+                self.wait(remaining)
+                advanced += remaining
+                remaining = 0.0
+                break
+
+            seg_wait = min(max(0.0, headroom - 0.65), 3.0)
             if seg_wait > min_wait:
                 self.wait(seg_wait)
                 remaining -= seg_wait
                 advanced += seg_wait
+
             pulse_rt = min(0.55, max(0.25, remaining * 0.25))
             if target_mob is not None and remaining > pulse_rt + min_wait:
                 self.play(Indicate(target_mob, scale_factor=1.025, color=GOLD), run_time=pulse_rt)
                 remaining -= pulse_rt
                 advanced += pulse_rt
+            elif target_mob is not None and remaining > min_wait:
+                self.play(Indicate(target_mob, scale_factor=1.02, color=GOLD), run_time=remaining)
+                advanced += remaining
+                remaining = 0.0
             else:
                 break
-
-        if remaining > min_wait:
-            # Guard final tail if still slightly above ceiling
-            while remaining > ceiling:
-                chunk = min(ceiling - 0.5, remaining / 2.0)
-                self.wait(chunk)
-                remaining -= chunk
-                advanced += chunk
-                if target_mob is not None and remaining > 0.35:
-                    self.play(Indicate(target_mob, scale_factor=1.02, color=GOLD), run_time=0.35)
-                    remaining -= 0.35
-                    advanced += 0.35
-            if remaining > min_wait:
-                self.wait(remaining)
-                advanced += remaining
         return round(advanced, 3)
 
     def place_hero(self, mob: Mobject, y_center: float = HERO_CENTER_Y) -> Mobject:
@@ -901,7 +977,10 @@ class VerticalShortScene(ThreeDScene):
         if banned_disc_hits:
             errors.append(f"Banned disclaimer detected: {banned_disc_hits}.")
 
-        max_hold = max(self._static_holds) if self._static_holds else 0.0
+        max_hold = max(
+            max(self._static_holds) if self._static_holds else 0.0,
+            getattr(self, "_max_consecutive_hold_s", 0.0),
+        )
         if max_hold > MAX_STATIC_HOLD_SECONDS + 1e-6:
             errors.append(
                 f"Static hold {max_hold:.2f}s exceeds <= {MAX_STATIC_HOLD_SECONDS:.1f}s ceiling."
@@ -1257,8 +1336,11 @@ SHORT03_BEATS: tuple[RetentionBeat, ...] = (
         beat_id="PAYOFF_10_20S",
         start_s=15.0,
         end_s=26.0,
-        purpose="3D bar chart comparing one oil day ($228M) vs annual e-commerce tax ($84M) vs customs ($1800M).",
-        cue_text="84 مليون أقل من نصف يوم نفط",
+        purpose=(
+            "3D bar chart comparing one oil day ($228M) vs annual e-commerce profit tax "
+            "($84M at 10% net margin, up to $168M at 20% margin) vs customs ($1800M)."
+        ),
+        cue_text="84 مليون بهامش 10% أقل من نصف يوم نفط",
     ),
     RetentionBeat(
         beat_id="BRIDGE_OUTRO",
@@ -1329,7 +1411,7 @@ class Short03OilVsTechScene(VerticalShortScene):
             colors=[BLUE, GOLD, GREEN],
             icon_name="chart-column",
         )
-        cap3 = vertical_caption_bar("ضريبة التجارة 84 مليون سنوياً فقط", allow_latin=True)
+        cap3 = vertical_caption_bar("ضريبة 84 مليون سنوياً بهامش ربح 10%", allow_latin=True)
         self.place_hero(bar_3d, y_center=2.20)
         self.set_caption(cap3)
         self.add(bar_3d)
@@ -1339,16 +1421,16 @@ class Short03OilVsTechScene(VerticalShortScene):
 
         self.clear_stage()
         comp = vertical_comparison_card(
-            title="النفط مقابل أرباح التجارة الرقمية",
+            title="النفط مقابل أرباح التجارة بهامش عشرة بالمئة",
             right_label="يوم نفط واحد",
             right_value="228 مليون",
-            left_label="ضريبة سنة كاملة",
+            left_label="ضريبة سنة بهامش عشرة بالمئة",
             left_value="84 مليون",
             right_is_good=True,
             right_icon="droplet",
             left_icon="microchip",
         )
-        cap4 = vertical_caption_bar("84 مليون أقل من نصف يوم نفط واحد", allow_latin=True)
+        cap4 = vertical_caption_bar("84 مليون بهامش 10% أقل من نصف يوم نفط", allow_latin=True)
         self.place_hero(comp, y_center=2.20)
         self.set_caption(cap4)
         self.add(comp)
@@ -1584,8 +1666,8 @@ SHORT05_BEATS: tuple[RetentionBeat, ...] = (
         beat_id="ESCALATE_5_10S",
         start_s=7.0,
         end_s=17.0,
-        purpose="3D bar chart comparing GTMI 2025 scores: Iraq 46.4 vs Jordan 91 vs Saudi 99.5.",
-        cue_text="العراق 46.4 مقابل الأردن 91",
+        purpose=f"3D bar chart comparing GTMI 2025 scores: Iraq {GTMI_IRAQ_SCORE}% vs Jordan 91% vs Saudi 99.5%.",
+        cue_text=f"العراق {GTMI_IRAQ_SCORE}% مقابل الأردن 91%",
     ),
     RetentionBeat(
         beat_id="PAYOFF_10_20S",
@@ -1638,7 +1720,7 @@ class Short05FutureDecisionScene(VerticalShortScene):
         self.clear_stage()
         gtmi_chart = vertical_3d_bar_chart(
             title="مؤشر نضج الحكومة الرقمية",
-            values=[99.5, 91.0, 46.4],
+            values=[99.5, 91.0, GTMI_IRAQ_SCORE],
             labels=["السعودية", "الأردن", "العراق"],
             colors=[GREEN, BLUE, GOLD],
             icon_name="chart-column",
@@ -1662,7 +1744,7 @@ class Short05FutureDecisionScene(VerticalShortScene):
             right_icon="circle-check",
             left_icon="circle-xmark",
         )
-        cap3 = vertical_caption_bar("العراق 46.4 والأردن تجاوز 91 نقطة", allow_latin=True)
+        cap3 = vertical_caption_bar(f"العراق {GTMI_IRAQ_SCORE}% والأردن تجاوز 91%", allow_latin=True)
         self.place_hero(comp, y_center=2.20)
         self.set_caption(cap3)
         self.add(comp)
@@ -1693,8 +1775,8 @@ class Short05FutureDecisionScene(VerticalShortScene):
         closing_plaque = vertical_3d_plaque(
             title="الاختبارات الثلاثة الحاسمة",
             subtitle="الحساب والقانون ومعاملة الموبايل",
-            value_text="46.4",
-            is_percent=False,
+            value_text=f"{GTMI_IRAQ_SCORE}",
+            is_percent=True,
             icon_name="compass",
             accent_color=GOLD,
         )
@@ -1813,7 +1895,7 @@ SHORTS_CATALOG: dict[str, ShortCatalogEntry] = {
         hook_text="المادة 19 تغيّر فاتورتك؟",
         loop_bridge_phrase="وإذا أُقرت صلاحية 80% فالسؤال",
         duration_target_s=34.0,
-        long_form_cta_target="ep01_iraq_digital_ministry#ch05_budget",
+        long_form_cta_target="ep01_iraq_digital_ministry#ch07_boycott",
         long_form_cta_label="التحليل القانوني الكامل بالرابط",
         three_d_components=("institutional_plaque_3d", "radial_gauge_3d", "building_tower_3d"),
     ),

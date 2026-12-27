@@ -8,16 +8,15 @@ An element appears/completes exactly at its cue word: at() syncs to the
 word start, dur() spans to the next cue word start (the word's own span).
 Still renders show the settled state of the same constructions.
 """
-from manim import DOWN, LEFT, RIGHT, UP, Create, Dot, FadeIn, Group, RoundedRectangle, Scene, ValueTracker, VGroup, always_redraw
+from manim import DOWN, LEFT, RIGHT, UP, Create, Dot, FadeIn, Group, RoundedRectangle, Scene, ValueTracker, VGroup
 from manim.utils.rate_functions import ease_out_cubic
 
 from arabic_text import pop_in, write_rtl
 from common import CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, crossfade_plate, ensure_logo, header, headline, num, rtl_row, store_shot
-from realmedia import bg, delivery_driver_plate, gauge_angle, gauge_dynamic, gauge_face_disc, gauge_static, glow
+from realmedia import bg, delivery_driver_plate, gauge_angle, gauge_dynamic, gauge_face_disc, gauge_static, glow, make_gauge_dynamic
 from theme import C
 
 CREAM = C.CREAM
-SHADOW = C.SHADOW
 
 
 
@@ -516,9 +515,10 @@ class S05Gtmi(Scene):
                       pop_in(g["ends"]), *early,
                       run_time=min(0.6, self.dur(f"s05.{key}.name")))
             tracker = ValueTracker(0.0)
-            dyn = always_redraw(lambda t=tracker, s=spec: gauge_dynamic(
-                s["center"], s["radius"], t.get_value(),
-                s["accent"], s["deep"], s["light"]))
+            dyn = make_gauge_dynamic(
+                spec["center"], spec["radius"], tracker,
+                spec["accent"], spec["deep"], spec["light"],
+            )
             self.add(dyn)
             self.at(f"s05.{key}.value")
             late = [pop_in(g["name"], shift=UP * 0.1)] if key == "iraq" else []

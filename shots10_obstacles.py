@@ -11,13 +11,14 @@ Word sync: build/cues-ch08_10.md. Licences: SOURCES-ch08_10.md.
 from manim import DOWN, LEFT, RIGHT, Arrow, Circle, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
 
 from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, bignum as badge_bignum, fit, frame_3d_safe,
-                    headline, icon, institutional_plaque_3d, label_plate,
-                    rtl_row)
+                    VIOLET, bignum as badge_bignum, clamp_safe,
+                    fit, frame_3d_safe, headline, icon,
+                    institutional_plaque_3d, label_plate, load_icon,
+                    orbital_network_3d, rtl_row)
 from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
-                                     disc_node, disc_node2, head_q, link,
+                                     disc_node, head_q, link,
                                      pulse, shot_big as big,
-                                     shot_bignum as bignum, trim_link)
+                                     shot_bignum as bignum)
 from realmedia import bg, card, glow, split
 from theme import C, ensure_contrast
 
@@ -213,38 +214,48 @@ class S80GatewaysUnavailable(Scene):
     a gateway and a globe, which is not what is blocked."""
     def construct(self):
         p = plate("s80_global_payment_gateways.jpg", darken=0.92, tint=0.17)
-        # F3: one long line forced fit() to shrink the whole
-        # block; the qualifier now stands on two full-size lines.
-        names = VGroup(bignum("Stripe", size=108, color=VIOLET),
-                       bignum("PayPal", size=108, color=SKY),
-                       big("ما يدعمون بائعا", size=54, color=CORAL),
-                       big("مقيما بالعراق", size=54, color=CORAL))
-        names.arrange(DOWN, buff=0.34)
-        fit(names, 5.6).move_to([3.85, 0.32, 0])
-        merchant = disc_node2("بائع مقيم", "بالعراق", TEAL,
-                              [-4.85, 1.15, 0], "shop-window",
-                              size=42, r=0.95, icon_h=1.1)
-        # ONE direct line merchant <-> Stripe/PayPal, broken by the
-        # X sitting exactly on it (helium5-C): two segments, gap at X
-        line = VGroup(
-            trim_link([-4.85, 1.15, 0], [-2.35, 1.15, 0], 1.1, 0.0,
-                      GOLD, 0.95, 8),
-            trim_link([-1.05, 1.15, 0], [1.45, 1.15, 0], 0.0, 0.0,
-                      GOLD, 0.95, 8))
-        cross = VGroup(link([-2.18, 1.68, 0], [-1.22, 0.62, 0],
-                            CORAL, 1, 17),
-                       link([-1.22, 1.68, 0], [-2.18, 0.62, 0],
-                            CORAL, 1, 17))
-        blocked = big("حسابه ما ينفتح", size=50, color=CORAL)
-        blocked.move_to([-2.35, -2.05, 0])
-        cost = big("ربط صعب ومكلف", size=52, color=GOLD)
-        cost.move_to([-2.35, -3.18, 0])
+        gateways = institutional_plaque_3d(
+            title="سترايب وباي بال",
+            subtitle="ما يدعمون بائعاً مقيماً بالعراق",
+            icon_name="globe",
+            width=4.65,
+            height=2.65,
+            depth=0.34,
+            accent=VIOLET,
+            body_color=C.SURFACE,
+            title_size=46,
+            subtitle_size=38,
+            tilt_deg=(9, -10),
+        )
+        frame_3d_safe(gateways)
+        cross = load_icon("x-circle-fill", pack="bootstrap", color=CORAL, height=0.88)
+        merchant = institutional_plaque_3d(
+            title="بائع مقيم بالعراق",
+            subtitle="حسابه ما ينفتح",
+            icon_name="shop-window",
+            width=4.45,
+            height=2.65,
+            depth=0.34,
+            accent=TEAL,
+            body_color=C.SURFACE,
+            title_size=44,
+            subtitle_size=38,
+            tilt_deg=(9, 10),
+        )
+        frame_3d_safe(merchant)
+        top_row = rtl_row(gateways, cross, merchant, buff=0.36)
+        fit(top_row, HEADLINE_MAX_WIDTH)
+        top_row.shift(DOWN * 0.15)
+        clamp_safe(top_row)
+        cost = big("ربط صعب ومكلف", size=50, color=GOLD)
+        cost.next_to(top_row, DOWN, buff=0.52)
+        clamp_safe(cost)
 
         def go(scene):
-            scene.play(cross.animate.scale(1.3), run_time=0.4)
-            scene.play(cross.animate.scale(1 / 1.3), run_time=0.4)
+            scene.play(cross.animate.scale(1.22), run_time=0.4)
+            scene.play(cross.animate.scale(1 / 1.22), run_time=0.4)
         cine(self, p, None,
-             [names, merchant, line, cross, blocked, cost], motion=go)
+             [gateways, cross, merchant, cost], motion=go)
 
 
 def _dinar(color=CREAM, size=34):
@@ -888,173 +899,127 @@ class S84AiNeedsGround(Scene):
     الاصطناعي». One accent (gold)."""
     def construct(self):
         p = plate("s84_ai_power_cooling_compute.jpg", darken=0.82, tint=0.28)
-        # main node: AI + innovation, one wide hub pill
-        hub_bg = RoundedRectangle(width=7.2, height=1.28,
-                                  corner_radius=0.64,
-                                  fill_color=C.BG,
-                                  fill_opacity=0.90,
-                                  stroke_color=GOLD, stroke_width=5)
-        hub_bg.move_to([0.2, 1.72, 0])
-        hub_txt = rtl_row(icon("lightbulb-fill", GOLD, 0.92),
-                          big("الذكاء الاصطناعي والابتكار",
-                              size=54, color=CREAM),
-                          buff=0.34)
-        fit(hub_txt, 6.7).move_to(hub_bg.get_center())
-        hub = Group(glow((240, 180, 41), width=8.6, alpha=110)
-                    .move_to([0.2, 1.72, 0]),
-                    hub_bg, hub_txt)
-        # two big linked nodes
-        centres = disc_node("مراكز البيانات", GOLD, [3.45, -0.55, 0],
-                            "hdd-stack-fill", size=46, r=1.02,
-                            icon_h=1.18)
-        cloud = disc_node("السحابة", GOLD, [-3.05, -0.55, 0],
-                          "cloud-fill", size=46, r=1.02,
-                          icon_h=1.18)
-        links = VGroup(
-            trim_link([2.1, 1.15, 0], [3.45, -0.55, 0], 0.15, 1.14,
-                      GOLD, 0.8, 6),
-            trim_link([-1.7, 1.15, 0], [-3.05, -0.55, 0], 0.15, 1.14,
-                      GOLD, 0.8, 6))
-        # quiet needs row, kept from the old shot
-        need_specs = [("بيانات", "database-fill"),
-                      ("معالجة", "cpu-fill"),
-                      ("كهرباء", "lightning-charge-fill"),
-                      ("تبريد", "snow")]
-        needs = []
-        for (lab, ic), x in zip(need_specs,
-                                (4.95, 1.85, -1.25, -4.35)):
-            chip_bg = RoundedRectangle(
-                width=2.75, height=0.82, corner_radius=0.41,
-                fill_color=C.BG, fill_opacity=0.85,
-                stroke_color=GOLD, stroke_width=3,
-                stroke_opacity=0.75)
-            chip_bg.move_to([x, -2.95, 0])
-            chip = rtl_row(icon(ic, GOLD, 0.52),
-                           big(lab, size=40, color=CREAM), buff=0.26)
-            fit(chip, 2.45).move_to(chip_bg.get_center())
-            needs.append(Group(chip_bg, chip))
+        net_3d = orbital_network_3d(
+            "الذكاء",
+            ["مراكز البيانات", "السحابة", "الكهرباء", "التبريد"],
+            orbit_radius=2.55,
+            center_radius=0.48,
+            node_radius=0.25,
+            center_color=GOLD,
+            node_colors=[TEAL, SKY, GOLD, VIOLET],
+            center_icon="cpu-fill",
+            node_icons=["hdd-stack-fill", "cloud-fill", "lightning-charge-fill", "snow"],
+            ring_tilt_deg=20.0,
+            label_size=34,
+        )
+        frame_3d_safe(net_3d)
+        net_3d.scale_to_fit_height(3.65)
+
+        summary = institutional_plaque_3d(
+            title="بيانات · معالجة · كهرباء · تبريد",
+            width=8.8,
+            height=0.95,
+            depth=0.22,
+            accent=GOLD,
+            body_color=C.SURFACE,
+            title_size=38,
+            tilt_deg=(6, 0),
+        )
+        frame_3d_safe(summary)
+        stack = Group(net_3d, summary).arrange(DOWN, buff=0.32)
+        stack.move_to([0, -0.52, 0])
+        clamp_safe(stack)
 
         def go(scene):
-            scene.play(hub.animate.scale(1.05), run_time=0.4)
-            scene.play(hub.animate.scale(1 / 1.05), run_time=0.4)
-            pulse(centres, cloud)(scene)
+            scene.play(net_3d.hub.animate.scale(1.08), run_time=0.4)
+            scene.play(net_3d.hub.animate.scale(1 / 1.08), run_time=0.4)
+            scene.play(summary.animate.scale(1.04), run_time=0.4)
+            scene.play(summary.animate.scale(1 / 1.04), run_time=0.4)
         cine(self, p, headline("مديرية الذكاء الاصطناعي", size=64),
-             [hub, links, centres, cloud, *needs], motion=go)
+             [net_3d.orbit_ring, net_3d.connectors, net_3d.hub,
+              net_3d.nodes, net_3d.icons, net_3d.labels, summary], motion=go)
 
 
 class S85WhoIsResponsible(Scene):
-    """helium6-C: the empty middle is filled. The four
-    authorities as narrated (الاقتصاد الرقمي، الاتصالات،
-    البنك المركزي، الإعلام والاتصالات) stand in the four
-    corners of the boardroom and four arrows cross diagonally
-    through the centre toward a big ؟ disc over the head
-    chair -- who leads is contested from every side."""
+    """Four authorities contest digital governance around a 3D orbital hub."""
     def construct(self):
         p = plate("s85_four_authorities_mandate.jpg", darken=0.48, tint=0.5)
-        centre = [0.2, -0.35, 0]
-        halo = glow((240, 180, 41), width=5.5, alpha=120).move_to(centre)
-        spots = [("الاقتصاد الرقمي", GOLD, [4.55, 1.7, 0]),
-                 ("الاتصالات", TEAL, [-4.55, 1.7, 0]),
-                 ("البنك المركزي", SKY, [4.55, -2.45, 0]),
-                 ("الإعلام والاتصالات", CORAL, [-4.55, -2.45, 0])]
-        pills, arrows = [], []
-        for name, col, pos in spots:
-            pill = RoundedRectangle(
-                width=4.15, height=1.05, corner_radius=0.52,
-                fill_color=C.BG, fill_opacity=0.85,
-                stroke_color=col, stroke_width=4)
-            pill.move_to(pos)
-            lab = big(name, size=42, color=CREAM)
-            fit(lab, 3.75).move_to(pos)
-            pills.append(Group(pill, lab))
-            # arrow from the pill's inner edge to just short of
-            # the centre disc: the four diagonals cross there
-            import numpy as np
-            a = np.array(pos, dtype=float)
-            c = np.array(centre, dtype=float)
-            u = (c - a) / np.linalg.norm(c - a)
-            start = a + u * 1.90
-            end = c - u * 1.02
-            arrows.append(Arrow(start, end, color=col,
-                                stroke_width=8, buff=0,
-                                stroke_opacity=0.92,
-                                max_tip_length_to_length_ratio=0.16))
-        qdisc = Group(
-            Circle(radius=0.82, fill_color=C.BG, fill_opacity=0.92,
-                   stroke_color=GOLD, stroke_width=6).move_to(centre),
-            big("؟", size=112, color=GOLD).move_to(centre))
+        net_3d = orbital_network_3d(
+            "منو يقود؟",
+            ["الاقتصاد الرقمي", "الاتصالات", "البنك المركزي", "الإعلام والاتصالات"],
+            orbit_radius=2.25,
+            center_radius=0.55,
+            node_radius=0.28,
+            center_color=GOLD,
+            node_colors=[GOLD, TEAL, SKY, CORAL],
+            center_icon="question-circle-fill",
+            node_icons=["landmark", "broadcast", "bank", "diagram-3-fill"],
+            ring_tilt_deg=26.0,
+            label_size=38,
+        )
+        frame_3d_safe(net_3d)
+        net_3d.scale_to_fit_height(4.85).shift(DOWN * 0.35)
+        clamp_safe(net_3d)
 
         def go(scene):
-            scene.play(qdisc.animate.scale(1.15), run_time=0.45)
-            scene.play(qdisc.animate.scale(1 / 1.15), run_time=0.45)
-            for pill in pills:
-                scene.play(pill.animate.scale(1.1), run_time=0.32)
-                scene.play(pill.animate.scale(1 / 1.1), run_time=0.32)
+            scene.play(net_3d.hub.animate.scale(1.12), run_time=0.45)
+            scene.play(net_3d.hub.animate.scale(1 / 1.12), run_time=0.45)
         cine(self, p, head_q("منو يقود المنظومة الرقمية؟", size=64),
-             [halo, *arrows, *pills, qdisc], motion=go)
+             [net_3d.orbit_ring, net_3d.connectors, net_3d.hub,
+              net_3d.nodes, net_3d.icons, net_3d.labels], motion=go)
 
 class S86SameSlogan(Scene):
-    """Two real photos facing each other: network cabling
-    (الاتصالات, right) against the data-centre corridor
-    (الاقتصاد الرقمي, left), no icons. One accent (gold).
-    helium10-C: full name مركز بيانات بغداد الرقمي with its
-    opening fact (افتتحه وزير الاتصالات مصطفى سند، الخميس
-    5 تشرين الثاني 2026); the bright blue cables are
-    dimmed/softened and both labels sit on dark backing so
-    text contrast no longer fights the photo.
-    helium11-C: Tier III is not in the script -- the pill now
-    carries only the declared goal, هدف معلن: السيادة الرقمية."""
+    """Two-ministry 3D plaque comparison over split data-centre plate."""
     def construct(self):
         p = split(A + "ethernet.jpg", A + "s86_digital_sovereignty_center.jpg",
                   darken=0.52, tint=0.38, blur=12)
-        opened = rtl_row(big("افتتحه مصطفى سند ·", size=38,
-                             color=CREAM),
-                         bignum("5", size=44, color=CREAM),
-                         big("تشرين الثاني", size=38, color=CREAM),
-                         bignum("2026", size=44, color=CREAM),
-                         buff=0.22)
-        # helium13-A: balance the two boxes -- right text smaller
-        # and less stacked, left lines spread to the same height,
-        # both backs identical width and height.
-        comms = VGroup(big("الاتصالات", size=56, color=CREAM),
-                       big("مركز بيانات بغداد الرقمي", size=48,
-                           color=GOLD),
-                       opened)
-        comms.arrange(DOWN, buff=0.28)
-        fit(comms, 5.9).move_to([3.55, -1.28, 0])
-        # F3: «...»؟ rendered the ؟ inside the quote -- the
-        # headline already asks; the slogan stands as a quote.
-        ministry = VGroup(big("الاقتصاد الرقمي", size=60, color=CREAM),
-                          big("«تكامل مو تداخل»", size=56, color=GOLD))
-        ministry.arrange(DOWN, buff=0.55)
-        fit(ministry, 5.9).move_to([-3.55, -1.28, 0])
-        backs = []
-        back_h = max(comms.height, ministry.height) + 0.65
-        for grp in (comms, ministry):
-            back = RoundedRectangle(
-                corner_radius=0.3, width=6.45,
-                height=back_h, fill_color=C.SHADOW,
-                fill_opacity=0.84, stroke_color=GOLD,
-                stroke_width=3, stroke_opacity=0.65)
-            back.move_to(grp.get_center())
-            backs.append(back)
-        # helium13-auditfix: boxes raised, strip lowered and a
-        # step smaller -- it covered both box borders. The short
-        # floating vertical line on the seam is deleted.
-        tier_t = big("هدف معلن: السيادة الرقمية", size=46,
-                     color=CREAM)
+        comms = institutional_plaque_3d(
+            title="الاتصالات",
+            subtitle="مركز بيانات بغداد الرقمي · 5 تشرين الثاني 2026",
+            icon_name="hdd-stack-fill",
+            width=4.85,
+            height=2.85,
+            depth=0.34,
+            accent=SKY,
+            body_color=C.SURFACE,
+            title_size=48,
+            subtitle_size=38,
+            tilt_deg=(9, -10),
+        )
+        frame_3d_safe(comms)
+        ministry = institutional_plaque_3d(
+            title="الاقتصاد الرقمي",
+            subtitle="«تكامل مو تداخل»",
+            icon_name="landmark",
+            width=4.85,
+            height=2.85,
+            depth=0.34,
+            accent=GOLD,
+            body_color=C.SURFACE,
+            title_size=48,
+            subtitle_size=42,
+            tilt_deg=(9, 10),
+        )
+        frame_3d_safe(ministry)
+        pair = rtl_row(comms, ministry, buff=0.52)
+        fit(pair, HEADLINE_MAX_WIDTH)
+        pair.shift(DOWN * 0.15)
+        clamp_safe(pair)
+
+        tier_t = big("هدف معلن: السيادة الرقمية", size=44, color=CREAM)
         tier_bg = RoundedRectangle(
-            corner_radius=0.4, width=tier_t.width + 0.85,
-            height=tier_t.height + 0.36, fill_color=C.SHADOW,
+            corner_radius=0.4, width=tier_t.width + 0.78,
+            height=tier_t.height + 0.34, fill_color=C.SHADOW,
             fill_opacity=0.94, stroke_color=GOLD, stroke_width=4)
-        tier_bg.move_to([0.2, -3.32, 0])
         tier_t.move_to(tier_bg.get_center())
         tier = Group(tier_bg, tier_t)
+        tier.next_to(pair, DOWN, buff=0.42)
+        clamp_safe(tier)
 
         def go(scene):
-            scene.play(comms.animate.scale(1.06), run_time=0.4)
-            scene.play(comms.animate.scale(1 / 1.06), run_time=0.4)
-            scene.play(ministry.animate.scale(1.06), run_time=0.4)
-            scene.play(ministry.animate.scale(1 / 1.06), run_time=0.4)
+            scene.play(comms.animate.scale(1.05), run_time=0.4)
+            scene.play(comms.animate.scale(1 / 1.05), run_time=0.4)
+            scene.play(ministry.animate.scale(1.05), run_time=0.4)
+            scene.play(ministry.animate.scale(1 / 1.05), run_time=0.4)
         cine(self, p, headline("السيادة الرقمية… منو يقود؟", size=66),
-             [*backs, comms, ministry, tier], motion=go)
+             [comms, ministry, tier], motion=go)

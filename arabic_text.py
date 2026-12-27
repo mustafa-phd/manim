@@ -38,7 +38,7 @@ _KUFI_WEIGHT_FILES = {
 }
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=32)
 def resolve_kufi_font_path(weight="Bold"):
     """Resolve an installed Noto Kufi Arabic .ttf file path (never falls back to other fonts)."""
     fname = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")
@@ -66,7 +66,7 @@ def resolve_kufi_font_path(weight="Bold"):
     )
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=128)
 def load_kufi_pil_font(size, weight="Bold"):
     """Load a PIL ImageFont strictly from Noto Kufi Arabic (no fallback to DejaVu/default)."""
     from PIL import ImageFont
