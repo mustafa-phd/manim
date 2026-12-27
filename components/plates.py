@@ -493,6 +493,37 @@ def shadow_layer(w, h, radius, blur, alpha=255):
     return shadow
 
 
+def composite_radial_glow(
+    img: Image.Image,
+    bbox: tuple[float, float, float, float],
+    color: tuple[int, int, int],
+    alpha: int = 110,
+    blur_radius: int | None = None,
+) -> Image.Image:
+    """Composite a soft radial glow using a 1/4-resolution L-mask blur for 4K speed."""
+    if alpha <= 0:
+        return img.copy()
+    w, h = img.size
+    x0, y0, x1, y1 = bbox
+    scale = 4 if max(w, h) >= 1600 else 1
+    mw, mh = max(16, w // scale), max(16, h // scale)
+    mask = Image.new("L", (mw, mh), 0)
+    clamped_alpha = max(0, min(255, int(alpha)))
+    ImageDraw.Draw(mask).ellipse(
+        [x0 / scale, y0 / scale, x1 / scale, y1 / scale],
+        fill=clamped_alpha,
+    )
+    radius = max(1, int(round(abs(x1 - x0) / 4.0))) if blur_radius is None else int(blur_radius)
+    if radius > 0:
+        scaled_radius = max(1, radius // scale) if scale > 1 else radius
+        mask = mask.filter(ImageFilter.GaussianBlur(scaled_radius))
+    if scale > 1:
+        mask = mask.resize((w, h), Image.Resampling.BILINEAR)
+    base_rgb = img if img.mode == "RGB" else img.convert("RGB")
+    glow_rgb = Image.new("RGB", (w, h), tuple(color[:3]))
+    return Image.composite(glow_rgb, base_rgb, mask)
+
+
 def make_radial_glow_image(color=(240, 180, 41), alpha: int = 110, size: int = 900, blur: int = 40):
     """Canonical vectorized PIL RGBA radial glow generator shared across plates & realmedia."""
     half = size / 2.0
@@ -696,12 +727,13 @@ class ChapterPlateEngine:
         color: tuple[int, int, int],
         alpha: int = 110,
     ) -> Image.Image:
-        w, h = img.size
-        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        ImageDraw.Draw(layer).ellipse([cx - r, cy - r, cx + r, cy + r], fill=color + (alpha,))
-        return Image.alpha_composite(
-            img.convert("RGBA"), layer.filter(ImageFilter.GaussianBlur(max(1, r // 2)))
-        ).convert("RGB")
+        return composite_radial_glow(
+            img,
+            (cx - r, cy - r, cx + r, cy + r),
+            color,
+            alpha=alpha,
+            blur_radius=max(1, r // 2),
+        )
 
     def render_plate_to_cache(
         self,
@@ -793,9 +825,9 @@ class ChapterPlateEngine:
         t_m = np.arange(pw, dtype=np.float32) / float(max(pw, 1))
         a = np.clip(t_m / 0.36 if side == "right" else (1.0 - t_m) / 0.36, 0.0, 1.0)
         mask_row = np.clip(255.0 * (a * a), 0, 255).astype(np.uint8)
-        mask = Image.fromarray(mask_row[None, :], mode="L").resize(
-            (pw, h), Image.Resampling.NEAREST
-        ).filter(ImageFilter.GaussianBlur(24))
+        mask = Image.fromarray(mask_row[None, :], mode="L").filter(
+            ImageFilter.GaussianBlur(24)
+        ).resize((pw, h), Image.Resampling.NEAREST)
         base_img.paste(ph, (w - pw if side == "right" else 0, 0), mask)
         finished = self.finish(base_img, (("bottom", 0.7, 0.4), ("top", 0.5, 0.32)))
         return atomic_save_image(finished, out, quality=quality)
@@ -857,16 +889,16 @@ class ChapterPlateEngine:
 
         r_img = _side(right_rel, rfocus, rzoom, rsat, rblur)
         l_img = _side(left_rel, lfocus, lzoom, lsat, lblur)
-        mask = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(mask).rectangle([int(w * seam), 0, w, h], fill=255)
-        img = Image.composite(r_img, l_img, mask.filter(ImageFilter.GaussianBlur(46)))
-        seam_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        ImageDraw.Draw(seam_layer).rectangle(
-            [int(w * seam) - 26, 0, int(w * seam) + 26, h], fill=(4, 0, 16, 120)
+        mask_1d = Image.new("L", (w, 1), 0)
+        ImageDraw.Draw(mask_1d).rectangle([int(w * seam), 0, w, 0], fill=255)
+        mask = mask_1d.filter(ImageFilter.GaussianBlur(46)).resize((w, h), Image.Resampling.NEAREST)
+        img = Image.composite(r_img, l_img, mask)
+        seam_1d = Image.new("RGBA", (w, 1), (0, 0, 0, 0))
+        ImageDraw.Draw(seam_1d).rectangle(
+            [int(w * seam) - 26, 0, int(w * seam) + 26, 0], fill=(4, 0, 16, 120)
         )
-        img = Image.alpha_composite(
-            img.convert("RGBA"), seam_layer.filter(ImageFilter.GaussianBlur(30))
-        ).convert("RGB")
+        seam_layer = seam_1d.filter(ImageFilter.GaussianBlur(30)).resize((w, h), Image.Resampling.NEAREST)
+        img = Image.alpha_composite(img.convert("RGBA"), seam_layer).convert("RGB")
         finished = self.finish(img, scrims)
         return atomic_save_image(finished, out, quality=quality)
 
@@ -899,7 +931,7 @@ __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
     "DEFAULT_W", "DEFAULT_H", "VERTICAL_W", "VERTICAL_H",
     "CANONICAL_ASSET_PREFIXES",
-    "register_asset_resolver", "make_radial_glow_image", "make_clean_indigo_backdrop",
+    "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "make_clean_indigo_backdrop",
     "get_frame_dimensions", "plate_resolution_for_frame",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",

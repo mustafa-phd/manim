@@ -133,6 +133,54 @@ class ChapterBuildError(RuntimeError):
         super().__init__(f"{len(self.failures)} chapter render(s) failed: {summary}")
 
 
+class BatchBuildError(RuntimeError):
+    """Raised when one or more batch render items fail during parallel execution."""
+
+    def __init__(self, failures: dict[str, str]):
+        self.failures = dict(failures)
+        summary = "; ".join(f"{k}: {msg}" for k, msg in sorted(self.failures.items()))
+        super().__init__(f"{len(self.failures)} batch render(s) failed: {summary}")
+
+
+def _run_batch_parallel(
+    items: Sequence[Any],
+    worker_fn: Callable[[Any], Any],
+    *,
+    workers: int = 1,
+    key_fn: Callable[[Any], str] | None = None,
+) -> list[Any]:
+    """Execute `worker_fn` across `items` sequentially when `workers == 1` or in a
+    bounded `ThreadPoolExecutor` when `workers > 1`, returning results in exact input
+    order and aggregating parallel failures deterministically in `BatchBuildError`."""
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
+    item_list = list(items)
+    if not item_list:
+        return []
+    if workers == 1:
+        return [worker_fn(item) for item in item_list]
+
+    pool_workers = min(int(workers), len(item_list))
+    results_by_idx: dict[int, Any] = {}
+    failures: dict[str, str] = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=pool_workers) as pool:
+        fut_map = {
+            pool.submit(worker_fn, item): (idx, item)
+            for idx, item in enumerate(item_list)
+        }
+        for fut in concurrent.futures.as_completed(fut_map):
+            idx, item = fut_map[fut]
+            try:
+                results_by_idx[idx] = fut.result()
+            except Exception as exc:
+                err_key = key_fn(item) if key_fn is not None else str(idx)
+                failures[err_key] = str(exc)
+
+    if failures:
+        raise BatchBuildError(failures)
+    return [results_by_idx[i] for i in range(len(item_list))]
+
+
 # ---------------------------------------------------------------------------
 # Atomic File & State Persistence Helpers
 # ---------------------------------------------------------------------------
@@ -719,6 +767,101 @@ def _expected_manim_video_path(
     )
 
 
+def _chapter_owned_shot_tokens(repo_root: Path) -> dict[int, set[str]]:
+    """Map each chapter number to its owned shot class names, module stems, and chapter tags."""
+    _, by_file = discover_shot_classes(repo_root=repo_root)
+    classes_by_stem: dict[str, set[str]] = {}
+    for rel_name, entries in by_file.items():
+        stem = Path(rel_name).stem
+        cls_names = {cls_name for cls_name, _, _ in entries}
+        classes_by_stem.setdefault(stem, set()).update(cls_names)
+
+    tokens_by_chapter: dict[int, set[str]] = {}
+    for ch_num, anim_fname, cls_name, _title in CHAPTERS:
+        tokens: set[str] = {
+            cls_name,
+            Path(anim_fname).stem,
+            f"ch{ch_num:02d}",
+        }
+        for dep_fname in CHAPTER_SHOT_DEPS.get(ch_num, ()):
+            dep_stem = Path(dep_fname).stem
+            tokens.add(dep_stem)
+            tokens.update(classes_by_stem.get(dep_stem, ()))
+        tokens_by_chapter[ch_num] = tokens
+    return tokens_by_chapter
+
+
+def _project_media_manifest_for_chapter(
+    manifest_path: Path,
+    chapter_num: int,
+    repo_root: Path,
+) -> bytes:
+    """Return a deterministic chapter-scoped JSON projection of `assets/media_manifest.json`.
+
+    Falls back to raw file bytes if the manifest is unreadable, malformed, or not a list of
+    dict records. Shared (`realmedia`), empty-`shots`, or unmapped records are conservatively
+    included in every chapter to guarantee sound cache invalidation.
+    """
+    raw_bytes = manifest_path.read_bytes()
+    try:
+        data = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return raw_bytes
+    if not isinstance(data, list) or not all(isinstance(rec, dict) for rec in data):
+        return raw_bytes
+
+    tokens_by_chapter = _chapter_owned_shot_tokens(repo_root)
+    owned = tokens_by_chapter.get(chapter_num, set())
+    all_mapped: set[str] = set()
+    for toks in tokens_by_chapter.values():
+        all_mapped.update(toks)
+
+    selected: list[dict[str, Any]] = []
+    for rec in data:
+        shots = rec.get("shots")
+        if not isinstance(shots, list) or len(shots) == 0:
+            selected.append(rec)
+            continue
+        include = False
+        for tok in shots:
+            if not isinstance(tok, str) or not tok.strip():
+                include = True
+                break
+            if tok == "realmedia" or tok in owned or tok not in all_mapped:
+                include = True
+                break
+        if include:
+            selected.append(rec)
+
+    return json.dumps(selected, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _project_alignment_manifest_for_chapter(
+    align_path: Path,
+    chapter_num: int,
+) -> bytes:
+    """Return a deterministic chapter-scoped JSON projection of a multi-chapter alignment manifest.
+
+    Projects only `chapters[chXX]` and `chapter_timings[chXX]` (matching `components/cues.py`).
+    Falls back to raw file bytes for malformed JSON or flat legacy cue maps.
+    """
+    raw_bytes = align_path.read_bytes()
+    try:
+        data = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return raw_bytes
+    if not isinstance(data, dict) or not isinstance(data.get("chapters"), dict):
+        return raw_bytes
+
+    ch_id = f"ch{chapter_num:02d}"
+    timings = data.get("chapter_timings")
+    projected = {
+        "chapter": data["chapters"].get(ch_id),
+        "chapter_timing": timings.get(ch_id) if isinstance(timings, dict) else None,
+    }
+    return json.dumps(projected, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
 def compute_chapter_content_hash(
     chapter_num: int,
     mode: str = "preview",
@@ -727,7 +870,8 @@ def compute_chapter_content_hash(
 ) -> str:
     """Compute a deterministic SHA-256 content hash for a chapter build, including
     shared rendering modules (`theme.py`, `arabic_text.py`, `common.py`, `episode_facts.py`,
-    `realmedia.py`, `components/*.py`) and `assets/media_manifest.json` so edits invalidate stale cache."""
+    `realmedia.py`, `components/*.py`) and chapter-scoped projections of
+    `assets/media_manifest.json` and `build/alignment-manifest.json`."""
     match = [c for c in CHAPTERS if c[0] == chapter_num]
     if not match:
         raise ValueError(f"Unknown chapter number: {chapter_num}")
@@ -743,6 +887,10 @@ def compute_chapter_content_hash(
         if comp_dir.is_dir()
         else [comp_dir / "sync.py"]
     )
+    media_manifest_dep = root / "assets" / "media_manifest.json"
+    default_align_dep = root / "build" / "alignment-manifest.json"
+    explicit_align_dep = Path(alignment_path) if alignment_path is not None else None
+
     dep_files: list[Path] = [
         root / anim_fname,
         *[root / sname for sname in CHAPTER_SHOT_DEPS.get(chapter_num, ())],
@@ -754,13 +902,13 @@ def compute_chapter_content_hash(
         root / "pipeline" / "episode_facts.py",
         root / "pipeline" / "realmedia.py",
         *component_files,
-        root / "assets" / "media_manifest.json",
-        root / "build" / "alignment-manifest.json",
+        media_manifest_dep,
+        default_align_dep,
         root / "build" / f"cues-ch{chapter_num:02d}-asr.json",
         root / "build" / f"cues-ch{chapter_num:02d}.json",
     ]
-    if alignment_path is not None:
-        dep_files.append(Path(alignment_path))
+    if explicit_align_dep is not None:
+        dep_files.append(explicit_align_dep)
 
     seen_deps: set[Path] = set()
     for dep in dep_files:
@@ -773,7 +921,12 @@ def compute_chapter_content_hash(
             rel_label = dep.name
         h.update(f"file={rel_label}\n".encode("utf-8"))
         if dep.is_file():
-            h.update(dep.read_bytes())
+            if dep == media_manifest_dep:
+                h.update(_project_media_manifest_for_chapter(dep, chapter_num, root))
+            elif dep == default_align_dep or (explicit_align_dep is not None and dep == explicit_align_dep):
+                h.update(_project_alignment_manifest_for_chapter(dep, chapter_num))
+            else:
+                h.update(dep.read_bytes())
         else:
             h.update(b"<missing>\n")
     return h.hexdigest()
@@ -817,6 +970,7 @@ def render_chapter(
     output_dir: str | Path | None = None,
     timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
     repo_root: str | Path = REPO_ROOT,
+    precomputed_hash: str | None = None,
 ) -> Path:
     """Render a single animated chapter via Manim with explicit timeout, deterministic
     audio-alignment handoff, atomic output promotion, and optional `--resume` skipping."""
@@ -828,8 +982,12 @@ def render_chapter(
     st_path = Path(state_path) if state_path is not None else (root / "build" / "chapter_build_state.json")
     s_key = _state_key(chapter_num, mode)
 
-    content_hash = compute_chapter_content_hash(
-        chapter_num, mode=mode, alignment_path=alignment_path, repo_root=root,
+    content_hash = (
+        precomputed_hash
+        if precomputed_hash is not None
+        else compute_chapter_content_hash(
+            chapter_num, mode=mode, alignment_path=alignment_path, repo_root=root,
+        )
     )
 
     if resume:
@@ -912,6 +1070,7 @@ def _render_chapter_worker(task: tuple) -> tuple[int, str, str]:
         output_dir=output_dir,
         timeout=timeout,
         repo_root=repo_root,
+        precomputed_hash=content_hash,
     )
     return chapter_num, str(out_path), content_hash
 
@@ -979,6 +1138,7 @@ def render_chapters_parallel(
                             output_dir=out_dir,
                             timeout=timeout,
                             repo_root=root,
+                            precomputed_hash=hashes[num],
                         )
                     results[num] = vp
                     state["chapters"][_state_key(num, mode)] = {
@@ -1064,72 +1224,6 @@ def render_chapters_parallel(
     return [results[num] for num in nums]
 
 
-def build_master_sfx_timeline(
-    chapter_videos: Sequence[str | Path] | None = None,
-    *,
-    chapter_nums: Sequence[int] | None = None,
-    xfade_dur: float = 0.45,
-    build_dir: str | Path = BUILD_DIR,
-    out_path: str | Path | None = None,
-    add_chapter_transitions: bool = True,
-    probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-) -> tuple[dict[str, Any], Path]:
-    """Merge actual per-chapter SFX timelines (`build/sfx-chXX.timeline.json`) using
-    probed chapter durations (or per-chapter timeline bounds) via `audio_master.merge_chapter_sfx_timelines()`.
-
-    Never fabricates fake 60-second chapter intervals.
-    """
-    bdir = Path(build_dir)
-    dest = Path(out_path) if out_path is not None else (bdir / "sfx.timeline.json")
-    nums = list(chapter_nums) if chapter_nums is not None else [c[0] for c in CHAPTERS]
-
-    if chapter_videos is not None:
-        vids = [Path(vp) for vp in chapter_videos]
-        if len(vids) != len(nums):
-            nums = list(range(1, len(vids) + 1))
-    else:
-        vids = []
-        for num in nums:
-            cls_name = f"Chapter{num:02d}"
-            found = None
-            for mode_dir in ("master", "preview", "draft"):
-                cand = bdir / "chapters" / mode_dir / f"{cls_name}.mp4"
-                if cand.is_file():
-                    found = cand
-                    break
-            vids.append(found)
-
-    chapter_entries: list[dict[str, Any]] = []
-    for num, vp in zip(nums, vids):
-        ch_id = f"ch{num:02d}"
-        tl_file = bdir / f"sfx-{ch_id}.timeline.json"
-        dur: float | None = None
-        if vp is not None and Path(vp).is_file():
-            dur = audio_master.probe_media_duration(vp, timeout=probe_timeout)
-        elif tl_file.is_file():
-            data = json.loads(tl_file.read_text(encoding="utf-8"))
-            sounds = data.get("sounds") or []
-            if sounds:
-                dur = max(float(ev.get("t", 0.0)) for ev in sounds) + 1.0
-        if dur is None or dur <= 0.0:
-            continue
-        entry: dict[str, Any] = {
-            "chapter_id": ch_id,
-            "duration": dur,
-        }
-        if tl_file.is_file():
-            entry["timeline_path"] = tl_file
-        chapter_entries.append(entry)
-
-    return audio_master.merge_chapter_sfx_timelines(
-        chapter_entries,
-        xfade_dur=xfade_dur,
-        out_path=dest,
-        add_chapter_transitions=add_chapter_transitions,
-        ensure_assets=True,
-    )
-
-
 def concat_chapters_crossfade(
     video_paths,
     out_path,
@@ -1168,6 +1262,7 @@ def build_master_sfx_timeline(
     build_dir: str | Path = BUILD_DIR,
     out_path: str | Path | None = None,
     xfade_dur: float = 0.45,
+    add_chapter_transitions: bool = True,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> tuple[dict[str, Any], Path]:
     """Merge real per-chapter `sfx-chXX.timeline.json` files using exact crossfade offsets
@@ -1186,13 +1281,34 @@ def build_master_sfx_timeline(
                 ch_n = int(m.group(1)) if m else idx
             vid_by_chapter[ch_n] = p
 
+    probe_targets: list[tuple[int, Path]] = []
+    for ch_num, _fname, _cls_name, _title in CHAPTERS:
+        vp = vid_by_chapter.get(ch_num)
+        if vp is not None and vp.is_file():
+            probe_targets.append((ch_num, vp))
+
+    probed_durations: dict[int, float] = {}
+    if len(probe_targets) > 1:
+        max_w = min(8, len(probe_targets))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_w) as pool:
+            durs = list(
+                pool.map(
+                    lambda item: audio_master.probe_media_duration(item[1], timeout=probe_timeout),
+                    probe_targets,
+                )
+            )
+        for (ch_num, _vp), dur_val in zip(probe_targets, durs):
+            probed_durations[ch_num] = dur_val
+    elif len(probe_targets) == 1:
+        ch_num, vp = probe_targets[0]
+        probed_durations[ch_num] = audio_master.probe_media_duration(vp, timeout=probe_timeout)
+
     chapter_specs: list[dict[str, Any]] = []
     for ch_num, _fname, _cls_name, _title in CHAPTERS:
         ch_id = f"ch{ch_num:02d}"
         tl_candidate = bdir / f"sfx-{ch_id}.timeline.json"
-        vp = vid_by_chapter.get(ch_num)
-        if vp is not None and vp.is_file():
-            dur = audio_master.probe_media_duration(vp, timeout=probe_timeout)
+        if ch_num in probed_durations:
+            dur = probed_durations[ch_num]
         elif tl_candidate.is_file():
             try:
                 tl_data = json.loads(tl_candidate.read_text(encoding="utf-8"))
@@ -1228,7 +1344,7 @@ def build_master_sfx_timeline(
         chapter_specs,
         xfade_dur=xfade_dur,
         out_path=dest,
-        add_chapter_transitions=True,
+        add_chapter_transitions=add_chapter_transitions,
         ensure_assets=True,
     )
 
@@ -1438,27 +1554,74 @@ def render_shot(
     section: str | None = None,
     timeout: float = DEFAULT_SHOT_RENDER_TIMEOUT,
     repo_root: str | Path = REPO_ROOT,
+    media_dir: str | Path | None = None,
 ) -> Path:
-    """Render a single shot Scene via Manim without rendering untouched shots."""
+    """Render a single shot Scene via Manim without rendering untouched shots.
+
+    When `media_dir` is provided, Manim writes intermediate cache files to `media_dir`
+    and the finished MP4 is atomically promoted to the canonical `media/videos/<stem>/<quality>/<shot>.mp4` path.
+    """
     root = Path(repo_root)
     by_name, _ = discover_shot_classes(repo_root=root)
     if shot_name not in by_name:
         raise ValueError(f"Unknown shot class: {shot_name}")
     fname, _, _ = by_name[shot_name]
-    res_str, fps_val = _manim_quality_spec(mode)
-    q_folder = _manim_quality_folder(res_str, fps_val)
     cmd = [
         sys.executable, "-m", "manim", "render",
         *_manim_quality_args(mode),
     ]
     if section:
         cmd.append("--save_sections")
+    if media_dir is not None:
+        cmd.extend(["--media_dir", str(media_dir)])
     cmd.extend([str(root / fname), shot_name])
     print(f"[build_video] running: {' '.join(cmd)}")
     subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
-    return _expected_manim_video_path(
-        root / "media", fname, shot_name, _manim_quality_dir(mode)
+    quality_dir = _manim_quality_dir(mode)
+    effective_media = Path(media_dir) if media_dir is not None else (root / "media")
+    rendered = _expected_manim_video_path(
+        effective_media, fname, shot_name, quality_dir
     )
+    if media_dir is not None:
+        canonical = root / "media" / "videos" / Path(fname).stem / quality_dir / f"{shot_name}.mp4"
+        if rendered.resolve() != canonical.resolve():
+            return _atomic_copy_file(rendered, canonical)
+    return rendered
+
+
+def render_shots_parallel(
+    shot_names: Sequence[str],
+    mode: str = "preview",
+    *,
+    section: str | None = None,
+    workers: int = 1,
+    timeout: float = DEFAULT_SHOT_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+) -> list[Path]:
+    """Render multiple shot Scenes sequentially (`workers == 1`) or concurrently (`workers > 1`)
+    in isolated per-shot temporary media directories, returning canonical MP4 paths in input order."""
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
+    names = list(shot_names)
+    if not names:
+        return []
+    sig_params = inspect.signature(render_shot).parameters
+
+    def _render_one(shot_name: str) -> Path:
+        call_kwargs: dict[str, Any] = {"mode": mode}
+        if section is not None and "section" in sig_params:
+            call_kwargs["section"] = section
+        if "timeout" in sig_params:
+            call_kwargs["timeout"] = timeout
+        if "repo_root" in sig_params:
+            call_kwargs["repo_root"] = repo_root
+        if workers > 1 and "media_dir" in sig_params:
+            with tempfile.TemporaryDirectory(prefix=f"manim_shot_{shot_name}_") as tmp_dir:
+                call_kwargs["media_dir"] = Path(tmp_dir)
+                return render_shot(shot_name, **call_kwargs)
+        return render_shot(shot_name, **call_kwargs)
+
+    return _run_batch_parallel(names, _render_one, workers=workers, key_fn=str)
 
 
 def resolve_section_targets(
@@ -1763,13 +1926,18 @@ def render_smoke_stills(
     modified_only=True,
     base_ref=None,
     timeout=DEFAULT_SHOT_RENDER_TIMEOUT,
+    workers: int = 1,
+    media_dir: str | Path | None = None,
 ):
     """Render fast 720p smoke-test stills.
 
     By default (modified_only=True), renders ONLY shots modified in git diff and skips
     untouched shots. Pass explicit `shots` to render only specific shot class(es), or
-    `modified_only=False` to render all DEFAULT_SMOKE_TARGETS.
+    `modified_only=False` to render all DEFAULT_SMOKE_TARGETS. Supports bounded parallel
+    execution (`workers > 1`) with isolated per-target `--media_dir` directories.
     """
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     targets = resolve_smoke_targets(shots=shots, modified_only=modified_only, base_ref=base_ref)
@@ -1777,8 +1945,41 @@ def render_smoke_stills(
         print("[build_video] No modified shots detected; skipping untouched smoke renders.")
         return []
 
-    produced = []
-    for fname, cls_name, out_name in targets:
+    def _render_target(target: tuple[str, str, str]) -> Path:
+        fname, cls_name, out_name = target
+        if media_dir is not None:
+            m_dir = Path(media_dir)
+            cmd = [
+                sys.executable, "-m", "manim", "render", "-s",
+                "-r", "1280,720", "--format", "png",
+                "--media_dir", str(m_dir),
+                str(REPO_ROOT / fname), cls_name,
+            ]
+            subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+            imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if not imgs:
+                raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
+            dest = out_dir / out_name
+            _atomic_copy_file(imgs[0], dest)
+            return dest
+
+        if workers > 1:
+            with tempfile.TemporaryDirectory(prefix=f"manim_smoke_{cls_name}_") as tmp_dir:
+                m_dir = Path(tmp_dir)
+                cmd = [
+                    sys.executable, "-m", "manim", "render", "-s",
+                    "-r", "1280,720", "--format", "png",
+                    "--media_dir", str(m_dir),
+                    str(REPO_ROOT / fname), cls_name,
+                ]
+                subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+                imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+                if not imgs:
+                    raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
+                dest = out_dir / out_name
+                _atomic_copy_file(imgs[0], dest)
+                return dest
+
         cmd = [
             sys.executable, "-m", "manim", "render", "-s",
             "-r", "1280,720", "--format", "png",
@@ -1790,8 +1991,9 @@ def render_smoke_stills(
             raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
         dest = out_dir / out_name
         _atomic_copy_file(imgs[0], dest)
-        produced.append(dest)
-    return produced
+        return dest
+
+    return _run_batch_parallel(targets, _render_target, workers=workers, key_fn=lambda t: t[1])
 
 
 # ---------------------------------------------------------------------------
@@ -1804,6 +2006,7 @@ def build_native_short_cmd(
     resolution: str = "1080,1920",
     fps: int = 30,
     repo_root: str | Path = REPO_ROOT,
+    media_dir: str | Path | None = None,
 ) -> list[str]:
     """Build a Manim command to render directly from the native 9:16 `shorts/` package.
     Accepts catalog slugs (`short01_cash_vs_tech`), `short_id`s (`short01`), or class names."""
@@ -1816,7 +2019,7 @@ def build_native_short_cmd(
         _, resolved_cls, _ = resolve_short_entry(scene_name)
     except KeyError:
         resolved_cls = str(scene_name)
-    return [
+    cmd = [
         sys.executable,
         "-m",
         "manim",
@@ -1825,9 +2028,11 @@ def build_native_short_cmd(
         str(resolution),
         "--fps",
         str(int(fps)),
-        str(scene_file),
-        str(resolved_cls),
     ]
+    if media_dir is not None:
+        cmd.extend(["--media_dir", str(media_dir)])
+    cmd.extend([str(scene_file), str(resolved_cls)])
+    return cmd
 
 
 def render_native_short(
@@ -1838,6 +2043,7 @@ def render_native_short(
     fps: int = 30,
     timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
     repo_root: str | Path = REPO_ROOT,
+    media_dir: str | Path | None = None,
 ) -> Path:
     """Render a native 9:16 vertical Short directly from `shorts/scene.py` without `--video`.
     Resolves catalog slugs, `short_id`s, or class names cleanly."""
@@ -1859,11 +2065,12 @@ def render_native_short(
         resolution=resolution,
         fps=fps,
         repo_root=root,
+        media_dir=media_dir,
     )
     print(f"[build_video] running native 9:16 short: {' '.join(cmd)}")
     subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
 
-    media_root = root / "media"
+    media_root = Path(media_dir) if media_dir is not None else (root / "media")
     rendered = _expected_manim_video_path(
         media_root,
         scene_file,
@@ -1884,9 +2091,12 @@ def export_all_shorts(
     language: str = "ar",
     timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
     repo_root: str | Path = REPO_ROOT,
+    workers: int = 1,
 ) -> list[dict[str, Any]]:
     """Batch-export all 5 cataloged Shorts with per-Short isolated caption files
     (`deliver/captions_short_<slug>.ar.{srt,vtt}`) and native 9:16 videos."""
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
     _ensure_repo_root_import_order()
     from shorts.scene import SHORTS_CATALOG
 
@@ -1897,9 +2107,10 @@ def export_all_shorts(
     cap_root = Path(captions_dir)
     out_root.mkdir(parents=True, exist_ok=True)
     cap_root.mkdir(parents=True, exist_ok=True)
+    render_sig_params = inspect.signature(render_native_short).parameters
 
-    exported: list[dict[str, Any]] = []
-    for slug, entry in SHORTS_CATALOG.items():
+    def _export_one(item: tuple[str, Any]) -> dict[str, Any]:
+        slug, entry = item
         cls_name = entry.scene_cls.__name__
         srt_path, vtt_path, n_cues, problems = generate_short_captions(
             scene_name=slug,
@@ -1914,15 +2125,21 @@ def export_all_shorts(
         video_path: Path | None = None
         if not captions_only:
             video_dest = out_root / f"{slug}_{w_tag}.mp4"
-            video_path = render_native_short(
-                scene_name=slug,
-                out_path=video_dest,
-                resolution=res_str,
-                fps=fps_val,
-                timeout=timeout,
-                repo_root=repo_root,
-            )
-        exported.append({
+            call_kwargs: dict[str, Any] = {
+                "scene_name": slug,
+                "out_path": video_dest,
+                "resolution": res_str,
+                "fps": fps_val,
+                "timeout": timeout,
+                "repo_root": repo_root,
+            }
+            if workers > 1 and "media_dir" in render_sig_params:
+                with tempfile.TemporaryDirectory(prefix=f"manim_short_{slug}_") as tmp_dir:
+                    call_kwargs["media_dir"] = Path(tmp_dir)
+                    video_path = render_native_short(**call_kwargs)
+            else:
+                video_path = render_native_short(**call_kwargs)
+        return {
             "slug": slug,
             "short_id": entry.short_id,
             "scene_class": cls_name,
@@ -1930,8 +2147,14 @@ def export_all_shorts(
             "vtt": vtt_path,
             "cues": n_cues,
             "video": video_path,
-        })
-    return exported
+        }
+
+    return _run_batch_parallel(
+        list(SHORTS_CATALOG.items()),
+        _export_one,
+        workers=workers,
+        key_fn=lambda item: item[0],
+    )
 
 
 def discover_short_sfx_timeline(
@@ -2051,6 +2274,7 @@ def render_all_shorts(
     captions_out_dir: str | Path | None = None,
     voice_map: dict[str, str | Path] | None = None,
     music_path: str | Path | None = None,
+    workers: int = 1,
 ) -> dict[str, Path]:
     """Batch-render all 5 cataloged native 9:16 Shorts from `shorts.scene.SHORTS_CATALOG`.
 
@@ -2058,8 +2282,11 @@ def render_all_shorts(
     When `master_audio=True`, auto-discovers each Short's exported cue timeline and runs
     `-14.0 LUFS` / `-1.0 dBTP` / BT.709 mastering via `audio_master.render_vertical_short`
     (synthesizing frame-1 hook + SFX + loop risers even when no voiceover is supplied)
-    with optional caption burn-in (`burn_captions=True`).
+    with optional caption burn-in (`burn_captions=True`). Supports bounded parallel execution
+    (`workers > 1`) with isolated per-Short `--media_dir` directories.
     """
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
     _ensure_repo_root_import_order()
     from shorts.scene import SHORTS_CATALOG
 
@@ -2087,17 +2314,25 @@ def render_all_shorts(
         except Exception as exc:
             print(f"[build_video] warning: Shorts EN caption export skipped ({exc})")
 
-    outputs: dict[str, Path] = {}
-    for slug, entry in SHORTS_CATALOG.items():
+    render_sig_params = inspect.signature(render_native_short).parameters
+
+    def _render_one(item: tuple[str, Any]) -> tuple[str, Path]:
+        slug, entry = item
         raw_target = dest_dir / (f"{slug}_{res_tag}_raw.mp4" if master_audio else f"{slug}_{res_tag}.mp4")
-        rendered = render_native_short(
-            scene_name=entry.scene_cls.__name__,
-            out_path=raw_target,
-            resolution=resolution,
-            fps=fps,
-            timeout=timeout,
-            repo_root=repo_root,
-        )
+        call_kwargs: dict[str, Any] = {
+            "scene_name": entry.scene_cls.__name__,
+            "out_path": raw_target,
+            "resolution": resolution,
+            "fps": fps,
+            "timeout": timeout,
+            "repo_root": repo_root,
+        }
+        if workers > 1 and "media_dir" in render_sig_params:
+            with tempfile.TemporaryDirectory(prefix=f"manim_short_{slug}_") as tmp_dir:
+                call_kwargs["media_dir"] = Path(tmp_dir)
+                rendered = render_native_short(**call_kwargs)
+        else:
+            rendered = render_native_short(**call_kwargs)
         if master_audio:
             final_target = dest_dir / f"{slug}_{res_tag}.mp4"
             srt_for_burn = caption_ar_map.get(slug) if burn_captions else None
@@ -2107,7 +2342,7 @@ def render_all_shorts(
                     srt_for_burn = cand_srt
             voice_p = (voice_map or {}).get(slug)
             short_tl = discover_short_sfx_timeline(slug, repo_root=repo_root)
-            outputs[slug] = audio_master.render_vertical_short(
+            out_p = audio_master.render_vertical_short(
                 rendered,
                 final_target,
                 subtitles_srt=srt_for_burn,
@@ -2117,9 +2352,16 @@ def render_all_shorts(
                 timeline_path=short_tl,
                 music_path=music_path,
             )
-        else:
-            outputs[slug] = rendered
-    return outputs
+            return slug, out_p
+        return slug, rendered
+
+    pairs = _run_batch_parallel(
+        list(SHORTS_CATALOG.items()),
+        _render_one,
+        workers=workers,
+        key_fn=lambda item: item[0],
+    )
+    return dict(pairs)
 
 
 def build_localization_cmd(
@@ -2435,7 +2677,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
     parser.add_argument("--master", action="store_true", help="Render 4K60 master video (lossless mezzanine + merged chapter SFX).")
     parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
-    parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapter builds (default: 1).")
+    parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapters, shots, smoke stills, and batch Shorts (default: 1).")
     parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
     args = parser.parse_args(argv)
 
@@ -2451,6 +2693,7 @@ def main(argv: list[str] | None = None):
             "shots": parse_shot_list(args.shots),
             "short_all": bool(args.short_all),
             "burn_captions": bool(args.burn_captions),
+            "workers": args.workers,
             "stems_dir": args.stems_dir or str(DEFAULT_DUBBING_STEMS_DIR),
             "package": bool(args.package),
             "frame": args.frame,
@@ -2524,11 +2767,14 @@ def main(argv: list[str] | None = None):
         print(f"[build_video] sfx timeline (merged real chapters): {len(payload['sounds'])} cues -> {out_tl}")
 
     if args.smoke:
-        paths = render_smoke_stills(
-            shots=args.shots,
-            modified_only=not args.all_smoke,
-            base_ref=args.base_ref,
-        )
+        smoke_kwargs: dict[str, Any] = {
+            "shots": args.shots,
+            "modified_only": not args.all_smoke,
+            "base_ref": args.base_ref,
+        }
+        if "workers" in inspect.signature(render_smoke_stills).parameters:
+            smoke_kwargs["workers"] = args.workers
+        paths = render_smoke_stills(**smoke_kwargs)
         if paths:
             print(f"[build_video] smoke stills: {', '.join(str(p) for p in paths)}")
 
@@ -2542,14 +2788,18 @@ def main(argv: list[str] | None = None):
 
         def _execute_render_pass() -> None:
             if explicit_shots:
-                vids = [render_shot(s, mode=mode, section=args.section) for s in explicit_shots]
+                vids = render_shots_parallel(
+                    explicit_shots, mode=mode, section=args.section, workers=args.workers,
+                )
                 print(f"[build_video] rendered shots ({mode}): {', '.join(str(v) for v in vids)}")
             elif args.modified_only:
                 mod_shots = detect_modified_shots(base_ref=args.base_ref)
                 if not mod_shots:
                     print(f"[build_video] No modified shots detected; skipping untouched {mode} renders.")
                 else:
-                    vids = [render_shot(cls_name, mode=mode) for _, cls_name in mod_shots]
+                    vids = render_shots_parallel(
+                        [cls_name for _, cls_name in mod_shots], mode=mode, workers=args.workers,
+                    )
                     print(f"[build_video] rendered modified shots ({mode}): {', '.join(str(v) for v in vids)}")
             elif args.chapter:
                 vp = render_chapter(
@@ -2711,6 +2961,8 @@ def main(argv: list[str] | None = None):
                 batch_kwargs["burn_captions"] = True
             if args.music and "music_path" in sig_params:
                 batch_kwargs["music_path"] = args.music
+            if "workers" in sig_params:
+                batch_kwargs["workers"] = args.workers
             rendered_map = render_all_shorts(**batch_kwargs)
             print(
                 f"[build_video] batch rendered & mastered {len(rendered_map)} native 9:16 Shorts "

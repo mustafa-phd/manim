@@ -83,10 +83,16 @@ def test_components_zero_upward_root_imports():
 
 
 def test_strict_acyclic_import_graph():
-    """Static import graph across components/, pipeline/, shorts/, and chapters/ must be a strict DAG."""
+    """Static import graph across components/, pipeline/, and episode shorts/chapters must be a strict DAG."""
     module_files: dict[str, Path] = {}
-    for pkg in ("components", "pipeline", "shorts", "chapters"):
-        for p in sorted((REPO_ROOT / pkg).glob("*.py")):
+    pkg_dirs = {
+        "components": REPO_ROOT / "components",
+        "pipeline": REPO_ROOT / "pipeline",
+        "shorts": REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts",
+        "chapters": REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters",
+    }
+    for pkg, pkg_dir in pkg_dirs.items():
+        for p in sorted(pkg_dir.glob("*.py")):
             if p.name == "__init__.py":
                 continue
             module_files[f"{pkg}.{p.stem}"] = p

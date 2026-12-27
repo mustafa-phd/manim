@@ -1,10 +1,10 @@
 """Comprehensive Wave 9D verification suite (Insights 7aee77dd & 6e849b9c):
 
-1. Opening 60s of `video/script-round36.txt` naturally weaves in the title entity
+1. Opening 60s of `videos/iraq-digital-govt/script-round36.txt` naturally weaves in the title entity
    (`عراق باس`) and target search phrases (`الحوسبة السحابية`, `كوكل كلاود`),
    strictly enforcing `كوكل` with zero forbidden spelling across script & drivers.
 2. Crisp Iraqi Arabic curiosity re-hook in the 60–70% word-position window of
-   `video/script-round36.txt` with zero premature exit signals, while preserving
+   `videos/iraq-digital-govt/script-round36.txt` with zero premature exit signals, while preserving
    the 30–40% earned mid-roll subscribe prompt and all canonical verified numbers.
 3. Full `WORD_CUES`, `RETENTION_BEATS`, and runtime `cue_chapter_sfx()` bindings
    across `anim01..14` for all 7 Wave 6F retention re-hooks, the new 60–70%

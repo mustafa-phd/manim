@@ -14,6 +14,7 @@ Features:
 """
 from __future__ import annotations
 
+import os
 import re
 import tempfile
 import xml.etree.ElementTree as ET
@@ -82,32 +83,63 @@ def _assert_contained(path: Path, icons_root: Path) -> Path:
 
 @lru_cache(maxsize=16)
 def _build_pack_index(icons_root_str: str, pack: str) -> dict[str, tuple[str, ...]]:
-    """Build {icon_stem: (relative_posix_paths, ...)} for a single pack."""
+    """Build {icon_stem: (relative_posix_paths, ...)} for a single pack using os.scandir."""
     root = Path(icons_root_str).resolve()
     pack_dir = (root / pack).resolve()
     if not pack_dir.is_relative_to(root) or not pack_dir.is_dir():
         return {}
 
-    buckets: dict[str, list[str]] = {}
+    buckets: dict[str, list[tuple[int, str]]] = {}
     style_order = {s: idx for idx, s in enumerate(_PACK_DEFAULT_STYLES.get(pack, ()))}
-    for svg_file in sorted(pack_dir.rglob("*.svg")):
-        if not svg_file.is_file():
+    visited_dirs: set[Path] = {pack_dir}
+    # Stack items: (fs_dir_path, rel_posix_prefix, style_rank)
+    stack: list[tuple[str, str, int]] = [
+        (str(pack_dir), pack, style_order.get("", 999))
+    ]
+
+    while stack:
+        cur_dir, rel_prefix, dir_rank = stack.pop()
+        try:
+            with os.scandir(cur_dir) as it:
+                for entry in it:
+                    name = entry.name
+                    try:
+                        is_sym = entry.is_symlink()
+                    except OSError:
+                        continue
+                    if is_sym:
+                        try:
+                            resolved = Path(entry.path).resolve()
+                        except OSError:
+                            continue
+                        if not resolved.is_relative_to(root):
+                            continue
+                        if resolved.is_dir():
+                            if resolved not in visited_dirs:
+                                visited_dirs.add(resolved)
+                                sub_rank = style_order.get("" if name == pack else name, 999)
+                                stack.append((entry.path, f"{rel_prefix}/{name}", sub_rank))
+                        elif name.endswith(".svg") and resolved.is_file():
+                            rel = f"{rel_prefix}/{name}"
+                            buckets.setdefault(name[:-4], []).append((dir_rank, rel))
+                    else:
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                sub_rank = style_order.get("" if name == pack else name, 999)
+                                stack.append((entry.path, f"{rel_prefix}/{name}", sub_rank))
+                            elif name.endswith(".svg") and entry.is_file(follow_symlinks=False):
+                                rel = f"{rel_prefix}/{name}"
+                                buckets.setdefault(name[:-4], []).append((dir_rank, rel))
+                        except OSError:
+                            continue
+        except OSError:
             continue
-        resolved = svg_file.resolve()
-        if not resolved.is_relative_to(root):
-            continue
-        rel = svg_file.relative_to(root).as_posix()
-        buckets.setdefault(svg_file.stem, []).append(rel)
 
     ordered: dict[str, tuple[str, ...]] = {}
-    for stem, rels in buckets.items():
-        rels.sort(
-            key=lambda r: (
-                style_order.get(Path(r).parent.name if Path(r).parent.name != pack else "", 999),
-                r,
-            )
-        )
-        ordered[stem] = tuple(rels)
+    for stem, items in buckets.items():
+        if len(items) > 1:
+            items.sort()
+        ordered[stem] = tuple(rel for _, rel in items)
     return ordered
 
 
@@ -168,6 +200,18 @@ def resolve_icon_path(
             if contained.is_file():
                 return contained
             continue
+
+        # Fast-path: probe default style directories in priority order without scanning the pack
+        for default_style in _PACK_DEFAULT_STYLES.get(p, ()):
+            candidate = (
+                (root / p / f"{norm}.svg")
+                if default_style == ""
+                else (root / p / default_style / f"{norm}.svg")
+            )
+            if candidate.is_symlink() or candidate.is_file():
+                contained = _assert_contained(candidate, root)
+                if contained.is_file():
+                    return contained
 
         idx = _build_pack_index(str(root), p)
         matches = idx.get(norm)

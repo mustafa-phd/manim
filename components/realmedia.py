@@ -29,6 +29,7 @@ from components.plates import (
     atomic_save_image as _atomic_save,
     atomic_save_image as atomic_save_image,
     cache_key as _cache_key,
+    composite_radial_glow,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
     make_clean_indigo_backdrop as make_clean_indigo_backdrop,
@@ -63,15 +64,18 @@ PORTRAIT_REGISTRY: dict[str, str] = {
 }
 
 
-def resolve_portrait_path(name_or_key: str) -> Path:
-    """Resolve a person portrait PNG strictly contained under `assets/people/`."""
+def resolve_portrait_path(name_or_key: str, *, people_dir: Path | None = None) -> Path:
+    """Resolve a person portrait PNG strictly contained under `assets/people/` (or `people_dir`)."""
     raw = str(name_or_key or "").strip()
     if not raw:
         raise ValueError("Portrait name or key must be non-empty.")
+    base_dir = Path(people_dir) if people_dir is not None else PEOPLE_DIR
     filename = PORTRAIT_REGISTRY.get(raw) or PORTRAIT_REGISTRY.get(raw.lower()) or raw
-    p = _resolve_contained(PEOPLE_DIR, filename)
+    p = _resolve_contained(base_dir, filename)
     if not p.is_file():
-        raise FileNotFoundError(f"High-resolution portrait not found in assets/people/: {p}")
+        raise FileNotFoundError(
+            f"High-resolution portrait not found in {base_dir}: {p}"
+        )
     return p
 
 
@@ -84,13 +88,14 @@ def render_framed_portrait_plate(
     border_width: int = 10,
     radius: int = 44,
     focus: tuple[float, float] = (0.5, 0.25),
+    people_dir: Path | None = None,
 ) -> Path:
     """Render a high-resolution person portrait with a mandatory clean border and unified soft shadow."""
     if border_width <= 0:
         raise ValueError("Portrait border_width must be > 0 (every person portrait requires a clean border).")
     if width <= 0 or height <= 0:
         raise ValueError(f"Portrait dimensions must be positive (got {width}x{height}).")
-    src_path = resolve_portrait_path(name_or_key)
+    src_path = resolve_portrait_path(name_or_key, people_dir=people_dir)
     px_w = 1200
     px_h = max(240, round(px_w * float(height) / float(width)))
     key = _cache_key(
@@ -144,6 +149,7 @@ def framed_portrait(
     border_width: int = 10,
     radius: int = 44,
     focus: tuple[float, float] = (0.5, 0.25),
+    people_dir: Path | None = None,
 ):
     """Build a framed high-resolution person portrait ImageMobject from `assets/people/`."""
     out = render_framed_portrait_plate(
@@ -154,6 +160,7 @@ def framed_portrait(
         border_width=border_width,
         radius=radius,
         focus=focus,
+        people_dir=people_dir,
     )
     m = _manim()
     mob = m.ImageMobject(str(out))
@@ -165,7 +172,7 @@ def framed_portrait(
     mob.portrait_height = float(height)
     mob.portrait_border = border
     mob.portrait_border_width = int(border_width)
-    mob.portrait_source = str(resolve_portrait_path(name_or_key))
+    mob.portrait_source = str(resolve_portrait_path(name_or_key, people_dir=people_dir))
     mob.portrait_plate_path = str(out)
     return mob
 
@@ -195,6 +202,7 @@ def framed_portrait_pair(
     border_width: int = 10,
     radius: int = 44,
     focus: tuple[float, float] = (0.5, 0.25),
+    people_dir: Path | None = None,
 ):
     """Build multiple framed person portraits with guaranteed identical width and height."""
     keys = list(names_or_keys)
@@ -210,6 +218,7 @@ def framed_portrait_pair(
             border_width=border_width,
             radius=radius,
             focus=focus,
+            people_dir=people_dir,
         )
         for k, b in zip(keys, border_list)
     ]
@@ -391,9 +400,12 @@ def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half
         else:
             r = _grade(_cover(_open(right_name), w, h), darken, tint)
             l = _grade(_cover(_open(left_name), w, h), darken, tint)
-        mask = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(mask).rectangle([int(w * seam), 0, w, h], fill=255)
-        img = Image.composite(r, l, mask.filter(ImageFilter.GaussianBlur(blur)))
+        mask_1d = Image.new("L", (w, 1), 0)
+        ImageDraw.Draw(mask_1d).rectangle([int(w * seam), 0, w, 0], fill=255)
+        if blur > 0:
+            mask_1d = mask_1d.filter(ImageFilter.GaussianBlur(blur))
+        mask = mask_1d.resize((w, h), Image.Resampling.NEAREST)
+        img = Image.composite(r, l, mask)
         img = _scrim(_scrim(_vignette(img, 0.45), "top", 0.75, 0.4), "bottom", 0.8, 0.45)
         _atomic_save(img, out, quality=92)
     return _plate(out)
@@ -886,11 +898,13 @@ def delivery_driver_plate():
         img = ImageEnhance.Brightness(ImageEnhance.Contrast(
             ImageEnhance.Color(img).enhance(1.16)).enhance(1.12)).enhance(0.76)
         img = Image.blend(img, Image.new("RGB", (w, h), INDIGO), 0.28)
-        glow_img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        ImageDraw.Draw(glow_img).ellipse([w * 0.42, h * 0.05, w * 1.08, h * 1.02],
-                                         fill=(255, 168, 72, 62))
-        img = Image.alpha_composite(img.convert("RGBA"),
-                                    glow_img.filter(ImageFilter.GaussianBlur(120))).convert("RGB")
+        img = composite_radial_glow(
+            img,
+            (w * 0.42, h * 0.05, w * 1.08, h * 1.02),
+            (255, 168, 72),
+            alpha=62,
+            blur_radius=120,
+        )
         img = _scrim(_scrim(_scrim(_vignette(img, 0.44), "left", 0.90, 0.56),
                             "top", 0.58, 0.34), "bottom", 0.64, 0.34)
         _atomic_save(img, out, quality=93)
