@@ -420,20 +420,59 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
 # and the ~4,423-word canonical script (video/script-round36.txt, ~29:30 documentary timeline).
 CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = (
     ("00:00", "الافتتاح: وعد «الثانية بعد النفط» والاختبارات الثلاثة"),
-    ("01:55", "خريطة الأهداف: «عراق باس» وبوابة أور و94% كاش"),
+    ("01:58", "خريطة الأهداف: «عراق باس» وبوابة أور و94% كاش"),
     ("03:36", "الهدف الثالث: السحابة الوطنية ومباحثات كوكل وكوميرس"),
-    ("04:34", "حسابات الفلوس: مبيعات 5.6 مليار وضريبة 84–168 مليون"),
-    ("07:12", "موازنة 2025: النفط 88% والكمارك 2.4–2.6 تريليون"),
-    ("09:50", "كيف وُلدت الوزارة؟ القراران المؤقتان وسيرة الوزير"),
-    ("13:24", "جلسة التصويت ومسودة موازنة 2027 والمادة 19"),
-    ("17:19", "هيكل الوزارة: 5 جهات منقولة و7 مجالات عمل"),
-    ("18:52", "أزمة هيئة البحث العلمي: احتجاجات الجادرية والمخصصات"),
-    ("20:29", "اختبار المعاملة: بوابات الدفع ونظام التجارة 4/2025"),
-    ("23:40", "الذكاء الاصطناعي وصراع الصلاحيات وحماية البيانات"),
-    ("25:00", "حجة مؤيدي الوزارة ودروس قانون التوقيع الإلكتروني"),
-    ("26:30", "مؤشر GTMI 2025: العراق 46.42% ودرس هيكل الأردن"),
-    ("28:03", "الاختبارات الثلاثة في كانون الثاني 2027 وسؤال التعليقات"),
+    ("04:28", "حسابات الفلوس: مبيعات 5.6 مليار وضريبة 84–168 مليون"),
+    ("07:05", "موازنة 2025: النفط 88% والكمارك 2.4–2.6 تريليون"),
+    ("09:37", "كيف وُلدت الوزارة؟ القراران المؤقتان وسيرة الوزير"),
+    ("11:50", "جلسة التصويت ومسودة موازنة 2027 والمادة 19"),
+    ("16:43", "هيكل الوزارة: 5 جهات منقولة و7 مجالات عمل"),
+    ("18:37", "أزمة هيئة البحث العلمي: احتجاجات الجادرية والمخصصات"),
+    ("20:03", "اختبار المعاملة: بوابات الدفع ونظام التجارة 4/2025"),
+    ("22:54", "الذكاء الاصطناعي وصراع الصلاحيات وحماية البيانات"),
+    ("24:09", "حجة مؤيدي الوزارة ودروس قانون التوقيع الإلكتروني"),
+    ("25:28", "مؤشر GTMI 2025: العراق 46.42% ودرس هيكل الأردن"),
+    ("28:03", "الاختبارات الثلاثة ومعاملة الموبايل وسؤال التعليقات"),
 )
+
+# Canonical spoken-SRT anchor map for dynamic chapter resolution via `resolve_chapters_from_srt`.
+# Each tuple is (index, title_ar, title_en, anchor_regex_on_stripped_ar_cue).
+CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = (
+    (1, "الافتتاح: وعد «الثانية بعد النفط» والاختبارات الثلاثة", "Opening: Second Only to Oil? & Three Tests", r"معاملتك وفلوسك، الاثنين على المحك"),
+    (2, "خريطة الأهداف: «عراق باس» وبوابة أور و94% كاش", "Targets Map: Iraq Pass, Ur Portal & 94% Cash", r"هاي خريطة الأهداف"),
+    (3, "الهدف الثالث: السحابة الوطنية ومباحثات كوكل وكوميرس", "Target 3: National Cloud & Google Talks", r"توطين البيانات\.\s*مركز البيانات الوطني"),
+    (4, "حسابات الفلوس: مبيعات 5.6 مليار وضريبة 84–168 مليون", "The Math: $5.6B Sales vs $84M-168M Tax", r"هسه الهدف الرابع، وهو الحساب"),
+    (5, "موازنة 2025: النفط 88% والكمارك 2.4–2.6 تريليون", "2025 Budget: 88% Oil & 2.4-2.6T Customs", r"النفط غطى حوالي ثمانية وثمانين بالمية"),
+    (6, "كيف وُلدت الوزارة؟ القراران المؤقتان وسيرة الوزير", "How the Ministry Was Born & Minister Bio", r"شلون انولدت الوزارة ومنو يقودها"),
+    (7, "جلسة التصويت ومسودة موازنة 2027 والمادة 19", "Vote Session, 2027 Draft Budget & Article 19", r"هالتوسّع الإداري شگد يكلّف"),
+    (8, "هيكل الوزارة: 5 جهات منقولة و7 مجالات عمل", "Ministry Structure: 5 Agencies & 7 Domains", r"قرار ضم خمس جهات إلها"),
+    (9, "أزمة هيئة البحث العلمي: احتجاجات الجادرية والمخصصات", "Scientific Research Commission Protests", r"وأسّس هيئة البحث العلمي مرتبطة بالتعليم العالي"),
+    (10, "اختبار المعاملة: بوابات الدفع ونظام التجارة 4/2025", "Service Test: Payment Gateways & Reg 4/2025", r"من الموبايل لو لا؟ وينفحص هسه"),
+    (11, "الذكاء الاصطناعي وصراع الصلاحيات وحماية البيانات", "AI, Jurisdiction Clashes & Data Protection", r"مرتبطين بمراكز البيانات والسحابة"),
+    (12, "حجة مؤيدي الوزارة ودروس قانون التوقيع الإلكتروني", "Proponents' Case & E-Signature Law Lessons", r"هي قوية بثلاث طبقات"),
+    (13, "مؤشر GTMI 2025: العراق 46.42% ودرس هيكل الأردن", "GTMI 2025: Iraq 46.42% & Jordan's Model", r"العراق بمؤشر البنك الدولي لنضج"),
+    (14, "الاختبارات الثلاثة ومعاملة الموبايل وسؤال التعليقات", "Three Tests, Mobile Demo & Viewer Prompt", r"بالاختبارات الثلاثة نفسها، وببنود محددة"),
+)
+
+# Single-source-of-truth canonical episode metadata synced across metadata_seo.md,
+# engagement_kit.md, localization_manifest.json, and analytics_cadence.json.
+CANONICAL_EPISODE_METADATA: dict[str, Any] = {
+    "title_ar": "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس ورسوم التطبيقات",
+    "title_ar_ab": "وزارة الاقتصاد الرقمي بالعراق: بين وعود صفر نقد وكلفة التطبيقات",
+    "customs_revenue_iqd_trillion": "2.4–2.6",
+    "retention_0_30_target_range_pct": (75.0, 85.0),
+    "apv_target_range_pct": (45.0, 55.0),
+    "evergreen_followup_ar": "حلقة المتابعة القادمة (بعد إعلان مسودة قانون الوزارة واختبار معاملة حقيقية من الموبايل)",
+    "evergreen_followup_en": "our upcoming follow-up episode testing a real mobile government service",
+}
+
+UNPRODUCED_FIXED_DATE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("unproduced fixed promise: كانون الثاني 2027", re.compile(r"كانون\s+الثاني\s+2027")),
+    ("unproduced fixed promise: January 2027", re.compile(r"\bJanuary\s+2027\b", re.IGNORECASE)),
+    ("unproduced fixed promise: Jan 2027", re.compile(r"\bJan\.?\s+2027\b", re.IGNORECASE)),
+)
+
+_BIDI_STRIP_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 _SRT_CUE_END_RE = re.compile(
     r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
@@ -1684,6 +1723,74 @@ def parse_srt_end_seconds(srt_path: pathlib.Path) -> tuple[float, str]:
     return end_sec, end_srt
 
 
+def find_unproduced_date_promises(text: str) -> list[str]:
+    """Return labels for any unproduced fixed January 2027 follow-up promise found in text."""
+    hits: list[str] = []
+    for label, pat in UNPRODUCED_FIXED_DATE_PATTERNS:
+        if pat.search(text):
+            hits.append(label)
+    return hits
+
+
+def resolve_chapters_from_srt(
+    srt_path: pathlib.Path,
+    anchors: tuple[tuple[int, str, str, str], ...] = CHAPTER_CUE_ANCHORS,
+) -> tuple[tuple[str, str], ...]:
+    """Dynamically resolve monotonic chapter timestamps from spoken Arabic cues in an SRT/VTT file.
+
+    Raises ValueError if any chapter anchor is missing, ambiguous, non-monotonic, or does not
+    begin at 00:00.
+    """
+    if not srt_path.exists():
+        raise ValueError(f"SRT file not found for chapter resolution: {srt_path}")
+    raw = srt_path.read_text(encoding="utf-8")
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", raw.strip()) if b.strip()]
+    cues: list[tuple[int, str]] = []
+    for block in blocks:
+        lines = block.splitlines()
+        ts_idx = next((i for i, ln in enumerate(lines) if "-->" in ln), None)
+        if ts_idx is None:
+            continue
+        m = _SRT_CUE_END_RE.search(lines[ts_idx])
+        if not m:
+            continue
+        start_sec = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
+        body = _BIDI_STRIP_RE.sub("", " ".join(lines[ts_idx + 1 :]))
+        body = re.sub(r"\s+", " ", body).strip()
+        cues.append((start_sec, body))
+    if not cues:
+        raise ValueError(f"No valid subtitle cues found in {srt_path}")
+
+    resolved: list[tuple[str, str]] = []
+    prev_sec = -1
+    for ch_idx, title_ar, _title_en, pattern in anchors:
+        pat = re.compile(pattern)
+        matched_secs = [sec for sec, body in cues if pat.search(body)]
+        if not matched_secs:
+            raise ValueError(
+                f"Chapter {ch_idx:02d} anchor pattern {pattern!r} not found in {srt_path}"
+            )
+        if len(matched_secs) > 1:
+            raise ValueError(
+                f"Chapter {ch_idx:02d} anchor pattern {pattern!r} is ambiguous "
+                f"({len(matched_secs)} matches) in {srt_path}"
+            )
+        sec = matched_secs[0]
+        if ch_idx == 1 and sec != 0:
+            raise ValueError(
+                f"Chapter 01 anchor must start at 00:00, got {format_timestamp_mmss(sec)} in {srt_path}"
+            )
+        if sec <= prev_sec:
+            raise ValueError(
+                f"Chapter {ch_idx:02d} resolved non-monotonically: "
+                f"{format_timestamp_mmss(sec)} <= {format_timestamp_mmss(prev_sec)}"
+            )
+        prev_sec = sec
+        resolved.append((format_timestamp_mmss(sec), title_ar))
+
+    return tuple(resolved)
+
+
 def extract_chapters_from_metadata(meta_text: str) -> list[dict[str, Any]]:
     """Extract chapter entries from the `### الفصول الزمنية (Chapters)` section of metadata_seo.md."""
     m_sec = re.search(r"### الفصول الزمنية \(Chapters\)(.*?)(?=\n### |\n---\n|\n## |\Z)", meta_text, re.S)
@@ -1886,11 +1993,17 @@ def cmd_sync_chapters(args: argparse.Namespace) -> int:
     manifest_path = pathlib.Path(args.manifest) if args.manifest else None
     chapters_txt_path = pathlib.Path(args.chapters_txt) if args.chapters_txt else None
     try:
+        chapters_to_sync = (
+            resolve_chapters_from_srt(srt_path)
+            if getattr(args, "from_srt", False) and srt_path is not None
+            else CANONICAL_CHAPTERS
+        )
         synced = sync_chapters_to_files(
             meta_path=meta_path,
             srt_path=srt_path,
             manifest_path=manifest_path,
             chapters_txt_path=chapters_txt_path,
+            chapters=chapters_to_sync,
         )
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -2076,6 +2189,22 @@ def cmd_lint(args: argparse.Namespace) -> int:
         for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
             if pat.search(meta_text):
                 errors.append(f"{meta_path}: unresolved Category B claim stated as fact ({label})")
+        for promise_hit in find_unproduced_date_promises(meta_text):
+            errors.append(f"{meta_path}: {promise_hit}")
+        engagement_path = meta_path.parent / "engagement_kit.md"
+        if engagement_path.exists():
+            eng_text = engagement_path.read_text(encoding="utf-8")
+            for promise_hit in find_unproduced_date_promises(eng_text):
+                errors.append(f"{engagement_path}: {promise_hit}")
+        loc_manifest_path = (
+            pathlib.Path(getattr(args, "manifest", None))
+            if getattr(args, "manifest", None)
+            else meta_path.parent / "localization_manifest.json"
+        )
+        if loc_manifest_path.exists():
+            loc_text = loc_manifest_path.read_text(encoding="utf-8")
+            for promise_hit in find_unproduced_date_promises(loc_text):
+                errors.append(f"{loc_manifest_path}: {promise_hit}")
         m_sec = re.search(
             r"### المصادر الموثّقة \(كل رابط وما يثبته تحديداً\)(.*?)(?=\n---\n|\n## |\Z)",
             meta_text,
@@ -2179,6 +2308,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_ch.add_argument("--srt", default=str(DEFAULT_AR_SRT), help="Path to deliver/captions.ar.srt for timeline validation")
     p_ch.add_argument("--manifest", default=str(DEFAULT_LOCALIZATION_MANIFEST), help="Path to deliver/localization_manifest.json")
     p_ch.add_argument("--chapters-txt", default=None, help="Optional output path for plain-text chapters.txt")
+    p_ch.add_argument(
+        "--from-srt",
+        action="store_true",
+        help="Dynamically resolve chapter timestamps from spoken Arabic anchors in --srt",
+    )
     p_ch.set_defaults(func=cmd_sync_chapters)
 
     p_lint = sub.add_parser("lint", help="Validate schema, normalization, sync, chapter timeline, and optional verification log")

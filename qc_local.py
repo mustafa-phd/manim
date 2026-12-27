@@ -104,6 +104,9 @@ MAX_CAPTION_CHARS_PER_LINE = 42
 MAX_CAPTION_CPS = 17.0
 MAX_EN_CAPTION_CHARS_PER_LINE = 64
 MAX_EN_CAPTION_CPS = 25.0
+MAX_SHORT_AR_CAPTION_CHARS_PER_LINE = 28
+MAX_SHORT_EN_CAPTION_CHARS_PER_LINE = 34
+MAX_SHORT_CAPTION_CPS = 20.0
 MIN_CAPTION_DUR_S = 0.833
 MAX_CAPTION_DUR_S = 7.0
 
@@ -1027,16 +1030,28 @@ def check_captions_readability(deliver_dir):
     violations = []
     files_checked = []
 
-    caption_specs = (
-        ("captions.ar.vtt", "ar", True, True),
-        ("captions_short.ar.vtt", "ar", True, True),
-        ("captions.en.vtt", "en", True, True),
-        ("captions_short.ar.srt", "ar", False, True),
-        ("captions.ar.srt", "ar", False, False),
-        ("captions.en.srt", "en", False, False),
-    )
+    caption_specs = [
+        ("captions.ar.vtt", "ar", True, True, False),
+        ("captions_short.ar.vtt", "ar", True, True, False),
+        ("captions.en.vtt", "en", True, True, False),
+        ("captions_short.en.vtt", "en", True, True, True),
+        ("captions_short.ar.srt", "ar", False, True, False),
+        ("captions_short.en.srt", "en", False, True, True),
+        ("captions.ar.srt", "ar", False, False, False),
+        ("captions.en.srt", "en", False, False, False),
+    ]
+    for s_idx in range(1, 6):
+        sid = f"short0{s_idx}"
+        caption_specs.extend(
+            [
+                (f"captions_{sid}.ar.srt", "ar", False, True, True),
+                (f"captions_{sid}.ar.vtt", "ar", True, True, True),
+                (f"captions_{sid}.en.srt", "en", False, True, True),
+                (f"captions_{sid}.en.vtt", "en", True, True, True),
+            ]
+        )
 
-    for fname, lang, is_vtt, strict_timing in caption_specs:
+    for fname, lang, is_vtt, strict_timing, is_short in caption_specs:
         fpath = d_dir / fname
         if not fpath.is_file():
             continue
@@ -1064,8 +1079,12 @@ def check_captions_readability(deliver_dir):
             continue
 
         enforce_dur_cps = strict_timing or len(cues) > 2
-        max_chars = MAX_EN_CAPTION_CHARS_PER_LINE if lang == "en" else MAX_CAPTION_CHARS_PER_LINE
-        max_cps = MAX_EN_CAPTION_CPS if lang == "en" else MAX_CAPTION_CPS
+        if is_short:
+            max_chars = MAX_SHORT_EN_CAPTION_CHARS_PER_LINE if lang == "en" else MAX_SHORT_AR_CAPTION_CHARS_PER_LINE
+            max_cps = MAX_SHORT_CAPTION_CPS
+        else:
+            max_chars = MAX_EN_CAPTION_CHARS_PER_LINE if lang == "en" else MAX_CAPTION_CHARS_PER_LINE
+            max_cps = MAX_EN_CAPTION_CPS if lang == "en" else MAX_CAPTION_CPS
         prev_end = -1.0
         for ci, (start_s, end_s, lines) in enumerate(cues, start=1):
             dur = end_s - start_s
@@ -1179,6 +1198,12 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
                 thumb_violations.append(
                     f"thumbnails/manifest.json [{scope}] has_channel_logo must be false (got {obj.get('has_channel_logo')!r})"
                 )
+            if "hero_embedded_text" in obj or obj.get("hero_render_mode") == "manim_3d":
+                if obj.get("hero_embedded_text") is not False:
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json [{scope}] hero_embedded_text must be false "
+                        f"(got {obj.get('hero_embedded_text')!r})"
+                    )
             q1 = str(obj.get("question_primary") or "").strip()
             q2 = str(obj.get("question_secondary") or "").strip()
             if not q1 or not q2:
@@ -1469,6 +1494,50 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
     captions_res = check_captions_readability(deliver_dir)
     checks["captions_readability"] = captions_res
     all_violations.extend(captions_res["violations"])
+
+    # --- 8. Multi-Short delivery completeness (all scheduled_shorts captions & metadata coverage) ---
+    multi_short_violations = []
+    cadence_path = deliver_dir / "analytics_cadence.json"
+    scheduled_shorts = []
+    if cadence_path.is_file():
+        try:
+            cadence_data = json.loads(cadence_path.read_text(encoding="utf-8"))
+            scheduled_shorts = (
+                cadence_data.get("publishing_cadence", {})
+                .get("vertical_shorts", {})
+                .get("scheduled_shorts", [])
+            )
+        except json.JSONDecodeError:
+            scheduled_shorts = []
+
+    has_full_delivery = (
+        any(deliver_dir.glob("captions_short0*.srt"))
+        or (ar_srt_path.is_file() and _parse_srt_end_seconds(ar_srt_path)[0] > 2)
+    )
+    if has_full_delivery and isinstance(scheduled_shorts, list) and scheduled_shorts:
+        meta_blob = meta_path.read_text(encoding="utf-8") if meta_path.is_file() else ""
+        for entry in scheduled_shorts:
+            sid = str(entry.get("short_id") or "").strip()
+            slug = str(entry.get("slug") or "").strip()
+            if not sid:
+                continue
+            for ext in ("ar.srt", "ar.vtt", "en.srt", "en.vtt"):
+                expected_cap = deliver_dir / f"captions_{sid}.{ext}"
+                if not expected_cap.is_file():
+                    multi_short_violations.append(
+                        f"Missing scheduled Short caption file: deliver/captions_{sid}.{ext}"
+                    )
+            if meta_blob and slug and slug not in meta_blob:
+                multi_short_violations.append(
+                    f"deliver/metadata_seo.md missing multi-platform copy/schedule entry for {slug}"
+                )
+
+    checks["multi_short_delivery"] = {
+        "ok": not multi_short_violations,
+        "scheduled_count": len(scheduled_shorts) if has_full_delivery else 0,
+        "violations": multi_short_violations,
+    }
+    all_violations.extend(multi_short_violations)
 
     ok = len(all_violations) == 0
     detail = (

@@ -90,12 +90,19 @@ def test_brand_assets_and_root_directory_clean():
             f"Leftover root directory must not exist: {forbidden_dir}/"
         )
 
-    stray_portrait_pngs = sorted(
+    root_images = sorted(
         p.name
-        for p in REPO_ROOT.glob("*.png")
-        if any(stem in p.stem for stem in ("علي الزيدي", "محمد صاحب الدراجي"))
+        for ext in ("*.png", "*.jpg", "*.jpeg", "*.svg")
+        for p in REPO_ROOT.glob(ext)
     )
-    assert stray_portrait_pngs == [], f"Stray root portrait PNG files found: {stray_portrait_pngs}"
+    assert root_images == [], f"Stray root image/SVG files found: {root_images}"
+    for emblem_name in ("modeg-bg.png", "modeg-icon.jpg"):
+        assert (REPO_ROOT / "assets" / "emblems" / emblem_name).is_file(), (
+            f"Missing preserved official MoDEG emblem asset: assets/emblems/{emblem_name}"
+        )
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), (
         "Leftover IMAGE-SOURCES.md must not exist at repo root"
+    )
+    assert not (REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg").exists(), (
+        "Legacy Communications emblem must be deleted"
     )

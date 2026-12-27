@@ -85,7 +85,9 @@ def _require_render_deps() -> None:
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "assets" / "icons"
-OFFICIAL_MINISTRY_EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
+OFFICIAL_MODEG_EMBLEM = REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
+OFFICIAL_MODEG_BANNER = REPO_ROOT / "assets" / "emblems" / "modeg-bg.png"
+OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "deliver" / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
 DEFAULT_COVER_PNG = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover.png"
@@ -598,6 +600,34 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
     return hero
 
 
+def _mobject_has_embedded_text(mob: object) -> bool:
+    """Return True if a Manim mobject tree contains any visible Text/MarkupText/Tex/Paragraph."""
+    from manim import MarkupText, MathTex, Paragraph, Tex, Text
+
+    text_types = (Text, MarkupText, Tex, MathTex, Paragraph)
+    stack = [mob]
+    seen: set[int] = set()
+    while stack:
+        cur = stack.pop()
+        obj_id = id(cur)
+        if obj_id in seen:
+            continue
+        seen.add(obj_id)
+        if isinstance(cur, text_types):
+            fill_op = float(getattr(cur, "fill_opacity", 0.0) or 0.0)
+            stroke_op = float(getattr(cur, "stroke_opacity", 0.0) or 0.0)
+            has_points = bool(getattr(cur, "points", None) is not None and len(getattr(cur, "points", ())) > 0)
+            if fill_op > 0.0 or stroke_op > 0.0 or has_points:
+                return True
+        submobs = getattr(cur, "submobjects", None)
+        if submobs:
+            stack.extend(submobs)
+    return False
+
+
+_HERO_3D_EMBEDDED_TEXT_CACHE: dict[tuple[str, str, str, str], bool] = {}
+
+
 def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.Image:
     """Render a deterministic offline Manim `ThreeDScene` hero plate (RGBA) from `components/three_d.py`."""
     cache_key = (spec.hero_style, spec.hero_metric_text, spec.primary_color, spec.accent_color)
@@ -607,9 +637,18 @@ def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.
 
     from manim import ThreeDScene, tempconfig
 
+    inspected_embedded_text: list[bool] = []
+
     class _ThumbnailHero3DScene(ThreeDScene):
         def construct(self) -> None:
             hero_mob = _build_3d_hero_mobject(spec)
+            has_text = _mobject_has_embedded_text(hero_mob)
+            inspected_embedded_text.append(has_text)
+            if has_text:
+                raise ValueError(
+                    f"3D hero mobject for {spec.variant_id!r} ({spec.hero_style!r}) "
+                    "contains embedded text/readout mobjects; strip all embedded text before rendering."
+                )
             if hero_mob.width > 6.6 and hero_mob.width > 0:
                 hero_mob.scale(6.6 / hero_mob.width)
             if hero_mob.height > 6.4 and hero_mob.height > 0:
@@ -637,73 +676,75 @@ def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.
         plate = scene.camera.get_image().convert("RGBA")
 
     _HERO_3D_CACHE[cache_key] = plate.copy()
+    _HERO_3D_EMBEDDED_TEXT_CACHE[cache_key] = bool(inspected_embedded_text and inspected_embedded_text[0])
     return plate
 
 
-def _rasterize_official_emblem(svg_path: Path, size_px: int = 260) -> Image.Image | None:
-    """Rasterize the official Iraqi ministry SVG emblem preserving its authentic colors."""
-    if not svg_path.is_file():
+def _load_official_emblem(
+    emblem_path: Path,
+    max_w: int = 264,
+    max_h: int = 308,
+) -> Image.Image | None:
+    """Load the official MoDEG emblem image, auto-trim excess white margin, and scale crisply."""
+    if not emblem_path.is_file():
         return None
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmp_png = Path(tmpdir) / "emblem.png"
-        try:
-            subprocess.run(
-                [
-                    "rsvg-convert",
-                    "-w",
-                    str(size_px),
-                    "-h",
-                    str(size_px),
-                    "--keep-aspect-ratio",
-                    str(svg_path),
-                    "-o",
-                    str(tmp_png),
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=DEFAULT_SUBPROCESS_TIMEOUT,
-            )
-            return Image.open(tmp_png).convert("RGBA")
-        except Exception:
-            return None
+    try:
+        with Image.open(emblem_path) as raw:
+            im = raw.convert("RGBA")
+        arr = np.asarray(im)
+        non_white = (arr[:, :, 0] < 245) | (arr[:, :, 1] < 245) | (arr[:, :, 2] < 245)
+        ys, xs = np.where(non_white)
+        if xs.size > 0 and ys.size > 0:
+            im = im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+        scale = min(max_w / max(1, im.width), max_h / max(1, im.height))
+        new_w = max(1, int(round(im.width * scale)))
+        new_h = max(1, int(round(im.height * scale)))
+        return im.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    except Exception:
+        return None
 
 
 def _draw_ministry_emblem_badge(canvas: Image.Image, spec: ThumbnailSpec) -> str | None:
-    """Composite the verified official Iraqi Ministry of Communications emblem in a clean circular seal."""
-    emblem = _rasterize_official_emblem(OFFICIAL_MINISTRY_EMBLEM_SVG, size_px=250)
+    """Composite the official Iraqi Ministry of Digital Economy & Governance (MoDEG) emblem in a crisp badge."""
+    emblem = _load_official_emblem(OFFICIAL_MODEG_EMBLEM, max_w=264, max_h=308)
     if emblem is None:
         return None
 
-    seal_d = 320
+    card_w = 328
+    card_h = 372
+    radius = 40
     pad = 44
-    badge_size = seal_d + pad * 2
-    badge = Image.new("RGBA", (badge_size, badge_size), (0, 0, 0, 0))
+    badge_w = card_w + pad * 2
+    badge_h = card_h + pad * 2
+    badge = Image.new("RGBA", (badge_w, badge_h), (0, 0, 0, 0))
 
-    # Soft studio drop shadow behind the circular seal
-    shadow = Image.new("RGBA", (badge_size, badge_size), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).ellipse(
-        (pad + 8, pad + 14, pad + seal_d + 8, pad + seal_d + 14),
-        fill=(*hex_to_rgb(_ROOT_C.BG_DEEP), 210),
+    # Soft studio drop shadow behind the institutional MoDEG badge
+    shadow = Image.new("RGBA", (badge_w, badge_h), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle(
+        (pad + 8, pad + 14, pad + card_w + 8, pad + card_h + 14),
+        radius=radius,
+        fill=(*hex_to_rgb(_ROOT_C.BG_DEEP), 215),
     )
-    badge = Image.alpha_composite(badge, shadow.filter(ImageFilter.GaussianBlur(radius=16)))
+    badge = Image.alpha_composite(badge, shadow.filter(ImageFilter.GaussianBlur(radius=18)))
 
-    # Crisp cream institutional disc + gold ring so the dark navy & flag-colored emblem pops cleanly
+    # Pure white institutional card matching modeg-icon.jpg ground + primary-color accent rim
     bd = ImageDraw.Draw(badge)
-    bd.ellipse(
-        (pad, pad, pad + seal_d, pad + seal_d),
-        fill=(*hex_to_rgb(CREAM), 255),
+    bd.rounded_rectangle(
+        (pad, pad, pad + card_w, pad + card_h),
+        radius=radius,
+        fill=(255, 255, 255, 255),
         outline=(*hex_to_rgb(spec.primary_color), 255),
         width=10,
     )
-    bd.ellipse(
-        (pad + 14, pad + 14, pad + seal_d - 14, pad + seal_d - 14),
-        outline=(*hex_to_rgb(DARK_INDIGO), 85),
+    bd.rounded_rectangle(
+        (pad + 14, pad + 14, pad + card_w - 14, pad + card_h - 14),
+        radius=max(12, radius - 12),
+        outline=(*hex_to_rgb(DARK_INDIGO), 75),
         width=3,
     )
 
-    ex = pad + (seal_d - emblem.width) // 2
-    ey = pad + (seal_d - emblem.height) // 2
+    ex = pad + (card_w - emblem.width) // 2
+    ey = pad + (card_h - emblem.height) // 2
     badge.alpha_composite(emblem, (ex, ey))
 
     # Position cleanly in the upper-left safe zone above the 3D hero plate
@@ -712,7 +753,7 @@ def _draw_ministry_emblem_badge(canvas: Image.Image, spec: ThumbnailSpec) -> str
     merged = canvas.convert("RGBA")
     merged.alpha_composite(badge, (paste_x, paste_y))
     canvas.paste(merged.convert("RGB"))
-    return _to_portable_path(OFFICIAL_MINISTRY_EMBLEM_SVG)
+    return _to_portable_path(OFFICIAL_MODEG_EMBLEM)
 
 
 def _draw_left_visual_hero(
@@ -832,13 +873,13 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     probe_draw = ImageDraw.Draw(canvas)
 
     right_edge_x = SAFE_BOX[2]  # 3456 (10% right margin)
-    text_max_width = 1680       # Fits cleanly right of divider (x=1632..3456) with breathing room
+    text_max_width = 1760       # Mobile-first wide Arabic text column right of 3D hero (x=1696..3456)
 
     font_q1, bbox_q1 = _fit_arabic_font(
-        probe_draw, q1_draw, font_path, start_size=220, min_size=92, max_width=text_max_width
+        probe_draw, q1_draw, font_path, start_size=232, min_size=96, max_width=text_max_width
     )
     font_q2, bbox_q2 = _fit_arabic_font(
-        probe_draw, q2_draw, font_path, start_size=198, min_size=92, max_width=text_max_width
+        probe_draw, q2_draw, font_path, start_size=208, min_size=96, max_width=text_max_width
     )
 
     h1 = bbox_q1[3] - bbox_q1[1]
@@ -894,12 +935,15 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_path, format="PNG", optimize=True)
 
+    cache_key = (spec.hero_style, spec.hero_metric_text, spec.primary_color, spec.accent_color)
+    hero_embedded_text = _HERO_3D_EMBEDDED_TEXT_CACHE.get(cache_key, False)
+
     metadata = {
         "variant_id": spec.variant_id,
         "hero_style": spec.hero_style,
         "hero_render_mode": HERO_RENDER_MODE,
         "hero_three_d_component": HERO_THREE_D_COMPONENTS[spec.hero_style],
-        "hero_embedded_text": False,
+        "hero_embedded_text": hero_embedded_text,
         "output_path": _to_portable_path(out_path),
         "width": spec.width,
         "height": spec.height,
@@ -907,6 +951,9 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "bg_color": spec.bg_color,
         "has_channel_logo": False,
         "ministry_emblem": emblem_rel,
+        "ministry_emblem_banner": (
+            _to_portable_path(OFFICIAL_MODEG_BANNER) if OFFICIAL_MODEG_BANNER.is_file() else None
+        ),
         "font_family": REQUIRED_FONT_FAMILY,
         "font_file": font_path.name,
         "question_count": 2,
