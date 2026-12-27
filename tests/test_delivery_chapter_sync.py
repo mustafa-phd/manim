@@ -2,11 +2,11 @@
 
 Covers:
 1. Canonical ~29:00 script timeline & caption parity across all 4 files:
-   - `deliver/captions.ar.srt`, `deliver/captions.ar.vtt`, `deliver/captions.en.srt`, `deliver/captions.en.vtt`
+   - `dist/captions.ar.srt`, `dist/captions.ar.vtt`, `dist/captions.en.srt`, `dist/captions.en.vtt`
    - 398 cues in all 4 files, exact 1:1 millisecond timing alignment, WebVTT `Kind: captions` + `Language: ar|en`
    - RTL/BiDi marks and 0 Netflix Arabic violations on `.ar.*`
    - Final caption end strictly after Chapter 14 (`28:03` = 1683s) and inside canonical ~29:00 window (1740..1860s)
-   - `deliver/localization_manifest.json` 1:1 chapter + `captions_sync.last_timestamp` parity
+   - `dist/localization_manifest.json` 1:1 chapter + `captions_sync.last_timestamp` parity
 2. Deterministic single-source-of-truth chapter sync & lint in `plan/sources_tool.py`:
    - `sync-chapters`, `sync-metadata`, and `lint` on committed artifacts
    - Negative drift-detection tests: drifted chapter timestamp, non-monotonic chapters,
@@ -33,7 +33,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLAN_DIR = REPO_ROOT / "plan"
-DELIVER_DIR = REPO_ROOT / "deliver"
+DELIVER_DIR = REPO_ROOT / "dist"
 TEMPLATE_SCRIPTS_DIR = REPO_ROOT / "template" / "scripts"
 
 for _p in (REPO_ROOT, PLAN_DIR, TEMPLATE_SCRIPTS_DIR):

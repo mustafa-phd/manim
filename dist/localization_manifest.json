@@ -36,7 +36,7 @@
       "timestamp": "04:28",
       "start_seconds": 268,
       "title_ar": "حسابات الفلوس: مبيعات 5.6 مليار وضريبة 84–168 مليون",
-      "title_en": "Money Math: .6B Sales vs 4M–68M Tax"
+      "title_en": "Money Math: $5.6B Sales vs $84M–$168M Tax"
     },
     {
       "index": 5,
@@ -119,9 +119,9 @@
     "errors": []
   },
   "caption_tracks": {
-    "ar_srt": "deliver/captions.ar.srt",
-    "en_srt": "deliver/captions.en.srt",
-    "en_vtt": "deliver/captions.en.vtt",
+    "ar_srt": "dist/captions.ar.srt",
+    "en_srt": "dist/captions.en.srt",
+    "en_vtt": "dist/captions.en.vtt",
     "en_vtt_headers": [
       "WEBVTT",
       "Kind: captions",
@@ -162,7 +162,7 @@
       },
       {
         "stem_id": "dub_en_guide",
-        "role": "English dubbing reference track timed strictly to deliver/captions.en.srt boundaries",
+        "role": "English dubbing reference track timed strictly to dist/captions.en.srt boundaries",
         "sample_rate_hz": 48000,
         "target_lufs": -14.0
       }

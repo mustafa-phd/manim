@@ -1,7 +1,7 @@
 """Comprehensive Wave 8C regression test suite:
 1. Canonical AR & EN captions (script-round36.txt verbatim parity, 0 Netflix/WCAG/NO_LINE_END violations)
 2. plan/sources_tool.py QA-log leak filter (0 leaked audit status lines in export-youtube / metadata_seo.md)
-3. deliver/metadata_seo.md bilingual opening, 3D thumbnail spec alignment & deliver/analytics_cadence.json 5-Shorts schedule
+3. dist/metadata_seo.md bilingual opening, 3D thumbnail spec alignment & dist/analytics_cadence.json 5-Shorts schedule
 4. thumbnail_gen.py clean 3D Manim heroes (zero embedded Arabic text, zero title-word repetition, uniform numerals, 4K manifest)
 """
 from __future__ import annotations
@@ -19,18 +19,16 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-if str(REPO_ROOT / "scripts") not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / "scripts"))
 if str(REPO_ROOT / "plan") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "plan"))
 
 from pipeline import episode_facts
-import localization_and_publish as lp
+from pipeline import localization_and_publish as lp
 import sources_tool
 from pipeline import thumbnail_gen as tg
 from shorts.scene import SHORTS_CATALOG
 
-DELIVER_DIR = REPO_ROOT / "deliver"
+DELIVER_DIR = REPO_ROOT / "dist"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"
 AR_VTT = DELIVER_DIR / "captions.ar.vtt"
 EN_SRT = DELIVER_DIR / "captions.en.srt"
@@ -166,7 +164,7 @@ def test_sources_tool_audit_leak_detector_catches_qa_status_phrases():
 
 
 # ---------------------------------------------------------------------------
-# 3. deliver/metadata_seo.md & deliver/analytics_cadence.json
+# 3. dist/metadata_seo.md & dist/analytics_cadence.json
 # ---------------------------------------------------------------------------
 
 
@@ -221,7 +219,7 @@ def test_analytics_cadence_schedules_all_five_cataloged_shorts():
 
 
 # ---------------------------------------------------------------------------
-# 4. 3D Manim Thumbnail Heroes (thumbnail_gen.py & deliver/thumbnails/*)
+# 4. 3D Manim Thumbnail Heroes (thumbnail_gen.py & dist/thumbnails/*)
 # ---------------------------------------------------------------------------
 
 

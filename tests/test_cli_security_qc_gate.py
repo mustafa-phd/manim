@@ -10,7 +10,7 @@ Covers all 6 Wave 4B requirements:
   3. .gitignore security/credential ignore pattern hygiene
   4. build_video.py --short native 9:16 CLI without --video (+ optional legacy
      --video fallback) and delivery packaging wiring (package_delivery.py +
-     scripts/localization_and_publish.py)
+     pipeline/localization_and_publish.py)
   5. qc_local.py deterministic 100/100 Quality Score Gate (passes at 100,
      exits non-zero whenever score < 100)
   6. Import-time filesystem I/O isolation for realmedia, components.realmedia,
@@ -50,14 +50,14 @@ from pipeline import qc_local  # noqa: E402
 # ---------------------------------------------------------------------------
 
 def test_language_aware_vtt_headers_rtl_and_zero_drift():
-    deliver = REPO_ROOT / "deliver"
+    deliver = REPO_ROOT / "dist"
     ar_vtt = deliver / "captions.ar.vtt"
     ar_short_vtt = deliver / "captions_short.ar.vtt"
     en_vtt = deliver / "captions.en.vtt"
 
-    assert ar_vtt.is_file(), "Missing deliver/captions.ar.vtt"
-    assert ar_short_vtt.is_file(), "Missing deliver/captions_short.ar.vtt"
-    assert en_vtt.is_file(), "Missing deliver/captions.en.vtt"
+    assert ar_vtt.is_file(), "Missing dist/captions.ar.vtt"
+    assert ar_short_vtt.is_file(), "Missing dist/captions_short.ar.vtt"
+    assert en_vtt.is_file(), "Missing dist/captions.en.vtt"
 
     # Arabic VTTs declare WEBVTT + Language: ar and pass strict RTL/BiDi validation
     for path, max_cpl in ((ar_vtt, 42), (ar_short_vtt, 28)):
@@ -285,7 +285,7 @@ def test_build_video_delivery_packaging_and_localization_wiring(tmp_path, monkey
         timeout=120,
     )
     assert result == out_pkg
-    # scripts/localization_and_publish.py exists in repo -> invoked with explicit timeout=
+    # pipeline/localization_and_publish.py exists in repo -> invoked with explicit timeout=
     assert len(sub_calls) == 1
     loc_cmd, loc_kw = sub_calls[0]
     assert any(str(tok).endswith("localization_and_publish.py") for tok in loc_cmd)

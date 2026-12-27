@@ -27,8 +27,8 @@ from pipeline import qc_local  # noqa: E402
 from components import charts, shot_helpers, three_d  # noqa: E402
 from pipeline.theme import C, WCAG_AA_LARGE, contrast_ratio  # noqa: E402
 
-METADATA_SEO_PATH = REPO_ROOT / "deliver" / "metadata_seo.md"
-THUMB_MANIFEST_PATH = REPO_ROOT / "deliver" / "thumbnails" / "manifest.json"
+METADATA_SEO_PATH = REPO_ROOT / "dist" / "metadata_seo.md"
+THUMB_MANIFEST_PATH = REPO_ROOT / "dist" / "thumbnails" / "manifest.json"
 THREE_D_PATH = REPO_ROOT / "components" / "three_d.py"
 
 HEX_LITERAL_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
@@ -43,7 +43,7 @@ def _mob_hex(color_obj) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. deliver/metadata_seo.md: Live Delivery QC, Title Length & 0 Variant A Overlap
+# 1. dist/metadata_seo.md: Live Delivery QC, Title Length & 0 Variant A Overlap
 # ---------------------------------------------------------------------------
 
 def test_live_delivery_metadata_seo_check_passes_with_zero_violations():
@@ -59,7 +59,7 @@ def test_primary_youtube_title_length_single_line_and_zero_variant_a_overlap():
     meta_text = METADATA_SEO_PATH.read_text(encoding="utf-8")
     title, _, _ = qc_local._extract_primary_title_and_opening(meta_text)
 
-    assert title, "Primary YouTube title missing in deliver/metadata_seo.md section 1"
+    assert title, "Primary YouTube title missing in dist/metadata_seo.md section 1"
     assert "\n" not in title, f"Primary title must be single-line: {title!r}"
     assert len(title) <= qc_local.MAX_YT_TITLE_CHARS, (
         f"Primary title length {len(title)} exceeds {qc_local.MAX_YT_TITLE_CHARS} chars: {title!r}"
@@ -105,7 +105,7 @@ def test_youtube_description_above_the_fold_two_lines_chapters_and_24_deep_urls(
 
     # All 24 verified deep HTTPS institutional URLs preserved
     m_src = re.search(r"### المصادر الموثّقة.*?(?=\n---|\Z)", meta_text, flags=re.S)
-    assert m_src, "Missing verified sources section in deliver/metadata_seo.md"
+    assert m_src, "Missing verified sources section in dist/metadata_seo.md"
     urls = [u.rstrip("`.,;:)") for u in URL_RE.findall(m_src.group(0))]
     assert len(urls) == 24, f"Expected 24 verified deep HTTPS URLs, got {len(urls)}"
     for u in urls:

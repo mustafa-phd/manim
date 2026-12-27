@@ -16,7 +16,7 @@ Targets:
   python3 pipeline/build_video.py --master --workers 4 --resume  # Parallel resumable 4K60 14-chapter master
   python3 pipeline/build_video.py --chapter 1 --preview          # Single chapter render
   python3 pipeline/build_video.py --short-all                    # Batch export all 5 cataloged Shorts + isolated captions
-  python3 pipeline/build_video.py --dubbing-stems --voice v.wav --out deliver/dubbing_stems
+  python3 pipeline/build_video.py --dubbing-stems --voice v.wav --out dist/dubbing_stems
   python3 pipeline/build_video.py --package                      # Full release bundle with chapters, metadata & sources
 """
 from __future__ import annotations
@@ -49,7 +49,8 @@ for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
         sys.path.insert(0, _p)
 SCRIPT_PATH = EPISODE_DIR / "script-round36.txt"
 BUILD_DIR = REPO_ROOT / "build"
-DELIVER_DIR = REPO_ROOT / "deliver"
+DIST_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = DIST_DIR
 MEDIA_DIR = REPO_ROOT / "media"
 MANIFEST_PATH = REPO_ROOT / "assets" / "media_manifest.json"
 LOGO_PNG_PATH = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
@@ -70,7 +71,7 @@ DEFAULT_PACKAGE_TIMEOUT = 300
 
 SHORTS_SCENE_FILE = EPISODE_DIR / "shorts" / "scene.py"
 DEFAULT_SHORT_SCENE = "IraqTrillionShortScene"
-LOCALIZATION_SCRIPT = REPO_ROOT / "scripts" / "localization_and_publish.py"
+LOCALIZATION_SCRIPT = REPO_ROOT / "pipeline" / "localization_and_publish.py"
 
 DEFAULT_SMOKE_TARGETS = [
     (f"{EPISODE_REL}/chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
@@ -2094,7 +2095,7 @@ def export_all_shorts(
     workers: int = 1,
 ) -> list[dict[str, Any]]:
     """Batch-export all 5 cataloged Shorts with per-Short isolated caption files
-    (`deliver/captions_short_<slug>.ar.{srt,vtt}`) and native 9:16 videos."""
+    (`dist/captions_short_<slug>.ar.{srt,vtt}`) and native 9:16 videos."""
     if workers < 1:
         raise ValueError(f"workers must be >= 1, got {workers}")
     _ensure_repo_root_import_order()
@@ -2197,7 +2198,7 @@ def master_single_short(
     its exported cue timeline (frame-1 audio hook, SFX, loop risers), and master to
     -14.0 LUFS / -1.0 dBTP / BT.709 (NEVER silent)."""
     root = Path(repo_root)
-    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (root / "deliver")
+    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (root / "dist")
     cap_dir.mkdir(parents=True, exist_ok=True)
     slug, cls_name = resolve_short_scene_name(scene_name)
     res_parts = [int(p.strip()) for p in str(resolution).split(",")]
@@ -2214,7 +2215,7 @@ def master_single_short(
         )
         ar_srt = Path(srt_p)
         try:
-            from scripts import localization_and_publish as lp_mod
+            from pipeline import localization_and_publish as lp_mod
             if hasattr(lp_mod, "export_short_en_captions"):
                 lp_mod.export_short_en_captions(
                     ar_srt_path=ar_srt,
@@ -2224,7 +2225,7 @@ def master_single_short(
         except Exception as exc:
             print(f"[build_video] warning: Short EN caption export skipped ({exc})")
 
-    final_dest = Path(out_path) if out_path is not None else (root / "deliver" / "shorts" / f"{slug}_{res_tag}.mp4")
+    final_dest = Path(out_path) if out_path is not None else (root / "dist" / "shorts" / f"{slug}_{res_tag}.mp4")
     final_dest.parent.mkdir(parents=True, exist_ok=True)
 
     rendered = render_native_short(
@@ -2292,7 +2293,7 @@ def render_all_shorts(
 
     dest_dir = Path(out_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (Path(repo_root) / "deliver")
+    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (Path(repo_root) / "dist")
     res_parts = [int(p.strip()) for p in str(resolution).split(",")]
     width, height = (res_parts[0], res_parts[1]) if len(res_parts) == 2 else (1080, 1920)
     res_tag = f"{width}x{height}"
@@ -2303,7 +2304,7 @@ def render_all_shorts(
         for slug, (srt_p, _vtt_p, _n, _probs) in ar_batch.items():
             caption_ar_map[slug] = Path(srt_p)
         try:
-            from scripts import localization_and_publish as lp_mod
+            from pipeline import localization_and_publish as lp_mod
             if hasattr(lp_mod, "export_short_en_captions"):
                 for slug, ar_srt in caption_ar_map.items():
                     lp_mod.export_short_en_captions(
@@ -2371,9 +2372,9 @@ def build_localization_cmd(
     validate_kit: bool = True,
     verify_vp9_video: str | Path | None = None,
 ) -> list[str]:
-    """Construct the `scripts/localization_and_publish.py` invocation command."""
+    """Construct the `pipeline/localization_and_publish.py` invocation command."""
     root = Path(repo_root)
-    script = root / "scripts" / "localization_and_publish.py"
+    script = root / "pipeline" / "localization_and_publish.py"
     cmd = [sys.executable, str(script)]
     if export_en_captions:
         cmd.append("--export-en-captions")
@@ -2392,9 +2393,9 @@ def run_localization_and_publish(
     verify_vp9_video: str | Path | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
 ) -> bool:
-    """Run `scripts/localization_and_publish.py` if present, enforcing explicit `timeout=`."""
+    """Run `pipeline/localization_and_publish.py` if present, enforcing explicit `timeout=`."""
     root = Path(repo_root)
-    script = root / "scripts" / "localization_and_publish.py"
+    script = root / "pipeline" / "localization_and_publish.py"
     if not script.is_file():
         return False
     cmd = build_localization_cmd(
@@ -2421,7 +2422,7 @@ def discover_default_package_files(
     """Collect complete release bundle artifacts: captions (AR+EN + per-Short), metadata,
     3-variant thumbnails + manifest, rendered Shorts, dubbing stems, and optional video."""
     root = Path(repo_root)
-    deliver = root / "deliver"
+    dist_dir = root / "dist"
     reserved_names = {"checksums.sha256", "manifest.json"}
     candidates: list[Path] = []
     for rel in (
@@ -2438,18 +2439,18 @@ def discover_default_package_files(
         "analytics_cadence.json",
         "engagement_kit.md",
     ):
-        p = deliver / rel
+        p = dist_dir / rel
         if p.is_file():
             candidates.append(p)
     # Include all per-Short AR and EN caption files (captions_short_<slug>.{ar,en}.{srt,vtt})
-    if deliver.is_dir():
+    if dist_dir.is_dir():
         for short_cap in sorted(
-            list(deliver.glob("captions_short_*.srt")) + list(deliver.glob("captions_short_*.vtt"))
+            list(dist_dir.glob("captions_short_*.srt")) + list(dist_dir.glob("captions_short_*.vtt"))
         ):
             if short_cap.is_file() and short_cap not in candidates:
                 candidates.append(short_cap)
     # Include 3-variant thumbnails + unified A/B/C thumbnail manifest
-    thumbs_dir = deliver / "thumbnails"
+    thumbs_dir = dist_dir / "thumbnails"
     if thumbs_dir.is_dir():
         for png in sorted(thumbs_dir.glob("*.png")):
             if png.is_file() and png.name not in reserved_names and png not in candidates:
@@ -2458,13 +2459,13 @@ def discover_default_package_files(
         if thumb_manifest.is_file() and thumb_manifest not in candidates:
             candidates.append(thumb_manifest)
     # Include rendered Shorts MP4s
-    shorts_dir = deliver / "shorts"
+    shorts_dir = dist_dir / "shorts"
     if shorts_dir.is_dir():
         for short_mp4 in sorted(shorts_dir.glob("*.mp4")):
             if short_mp4.is_file() and short_mp4.name not in reserved_names and short_mp4 not in candidates:
                 candidates.append(short_mp4)
-    # Include dubbing stems from canonical deliver/dubbing_stems/ (and legacy deliver/stems/)
-    for stems_dir in (deliver / "dubbing_stems", deliver / "stems"):
+    # Include dubbing stems from canonical dist/dubbing_stems/ (and legacy dist/stems/)
+    for stems_dir in (dist_dir / "dubbing_stems", dist_dir / "stems"):
         if stems_dir.is_dir():
             for stem_file in sorted(list(stems_dir.glob("*.wav")) + [stems_dir / "stems_manifest.json"]):
                 if stem_file.is_file() and stem_file.name not in reserved_names and stem_file not in candidates:
@@ -2571,8 +2572,8 @@ def run_delivery_packaging(
     resolved_sources = Path(sources) if sources is not None else None
 
     if auto_mode:
-        default_meta = root / "deliver" / "metadata_seo.md"
-        default_loc = root / "deliver" / "localization_manifest.json"
+        default_meta = root / "dist" / "metadata_seo.md"
+        default_loc = root / "dist" / "localization_manifest.json"
         default_sources = root / "plan" / "sources.json"
         if resolved_chapters is None:
             if default_meta.is_file():
@@ -2631,7 +2632,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--sfx-timeline", action="store_true", help="Merge real per-chapter SFX timelines into build/sfx.timeline.json.")
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
     parser.add_argument("--dubbing-stems", "--export-stems", dest="export_stems", action="store_true", help="Export 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX, M&E).")
-    parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or deliver/stems).")
+    parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or dist/dubbing_stems).")
     parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package VP9 check, --frame, or legacy --short fallback.")
     parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
@@ -2651,11 +2652,11 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--short-4k", action="store_true", help="Render native 9:16 vertical Short at 2160x3840 @ 60fps.")
     parser.add_argument("--short-all", action="store_true", help="Batch-render all 5 cataloged native 9:16 Shorts (or batch-export all 5 captions with --short-captions).")
     parser.add_argument("--short-scene", default=DEFAULT_SHORT_SCENE, help="Native 9:16 Shorts catalog slug, short_id, or scene class in shorts/scene.py.")
-    parser.add_argument("--localize", action="store_true", help="Run scripts/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
+    parser.add_argument("--localize", action="store_true", help="Run pipeline/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
     parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums, chapters, metadata & sources via package_delivery.py.")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
     parser.add_argument("--chapters", help="Optional chapters source (metadata_seo.md / localization_manifest.json / chapters.txt) for --package.")
-    parser.add_argument("--metadata", help="Optional metadata file (e.g. deliver/metadata_seo.md) for --package.")
+    parser.add_argument("--metadata", help="Optional metadata file (e.g. dist/metadata_seo.md) for --package.")
     parser.add_argument("--sources", help="Optional sources JSON (e.g. plan/sources.json) for --package.")
     parser.add_argument("--qc-json", help="Optional qc.json path to embed in --package manifest.")
     parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp (modified shots only by default).")

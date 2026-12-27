@@ -8,7 +8,7 @@ Creates a self-contained, ready-to-render episode workspace from ``template/`` w
   - Path-traversal & self-overwrite protection
   - Strict Noto Kufi Arabic typography (zero fallback)
   - Single canonical references/ layout (zero duplicate reference copies)
-  - Clean starter structure (brand/, scripts/, src/, data/, references/, audio/, deliver/, qc/)
+  - Clean starter structure (brand/, scripts/, src/, data/, references/, audio/, dist/, qc/)
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ _CANONICAL_DIRS = (
 )
 _EMPTY_WORK_DIRS = (
     "audio",
-    "deliver",
+    "dist",
     "qc",
 )
 _SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")

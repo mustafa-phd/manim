@@ -3,7 +3,7 @@
   2. `audio_master.py` procedural SFX, chapter SFX timeline mapping, subprocess timeouts,
      FFmpeg subtitle path escaping, lossless mezzanine concat, and native 9:16 -14 LUFS Shorts
   3. Root `Makefile` reconciliation, CLI flags, help target, and native 9:16 Shorts wiring
-  4. `deliver/captions*.{srt,vtt}` WebVTT `Language: ar`, RTL/BiDi compliance, and zero drift
+  4. `dist/captions*.{srt,vtt}` WebVTT `Language: ar`, RTL/BiDi compliance, and zero drift
 
 Run via: pytest -v tests/test_audio_and_workflow.py
 """
@@ -331,7 +331,7 @@ def test_native_9_16_shorts_and_minus_14_lufs_loudness():
     # 1080x1920 vertical Short
     cmd_1080 = audio_master.build_vertical_short_cmd(
         "native_short.mp4", "short_1080x1920.mp4",
-        subtitles_srt="deliver/captions_short.ar.srt",
+        subtitles_srt="dist/captions_short.ar.srt",
         width=1080, height=1920,
     )
     joined_1080 = " ".join(cmd_1080)
@@ -349,7 +349,7 @@ def test_native_9_16_shorts_and_minus_14_lufs_loudness():
     # 4K 2160x3840 vertical Short
     cmd_4k = audio_master.build_vertical_short_cmd(
         "native_short_4k.mp4", "short_2160x3840.mp4",
-        subtitles_srt="deliver/captions_short.ar.srt",
+        subtitles_srt="dist/captions_short.ar.srt",
         width=2160, height=3840,
     )
     joined_4k = " ".join(cmd_4k)
@@ -410,16 +410,16 @@ def test_root_makefile_reconciliation_and_targets():
 
 
 # ---------------------------------------------------------------------------
-# 4. Delivered Captions (`deliver/captions*.{srt,vtt}`)
+# 4. Delivered Captions (`dist/captions*.{srt,vtt}`)
 # ---------------------------------------------------------------------------
 
 def test_delivered_captions_vtt_headers_rtl_marks_and_zero_drift():
-    deliver = REPO_ROOT / "deliver"
+    deliver = REPO_ROOT / "dist"
     srt_files = sorted(deliver.glob("captions*.srt"))
     vtt_files = sorted(deliver.glob("captions*.vtt"))
 
-    assert len(srt_files) >= 2, "Expected long-form and short-form SRT files in deliver/"
-    assert len(vtt_files) >= 2, "Expected long-form and short-form VTT files in deliver/"
+    assert len(srt_files) >= 2, "Expected long-form and short-form SRT files in dist/"
+    assert len(vtt_files) >= 2, "Expected long-form and short-form VTT files in dist/"
 
     # Language-aware VTT header validation (.ar.vtt / default Arabic vs .en.vtt)
     for vtt in vtt_files:

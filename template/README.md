@@ -14,7 +14,7 @@ data/ledger.json      timing ledger (make new-voice, or make align from real wor
 audio/narration.wav   the narration (placeholder voice until replaced)
 scripts/              the toolchain (copied from the skill)
 references/           the skill's reference guides (motion, code-typing, math, vertical, standards, alignment, sources)
-deliver/ qc/          outputs: finished files, QC reports and frames
+dist/ qc/             outputs: finished files, QC reports and frames
 ```
 
 ## Commands

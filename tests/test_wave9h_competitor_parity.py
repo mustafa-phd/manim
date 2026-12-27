@@ -41,7 +41,7 @@ from pipeline import media_selector
 from pipeline import qc_local
 from components import cues as cues_mod
 from components import plates as plates_mod
-from scripts import localization_and_publish as lp
+from pipeline import localization_and_publish as lp
 
 
 # ===========================================================================
@@ -161,14 +161,14 @@ def test_vectorized_visual_diff_and_threshold_gate(tmp_path: Path):
 
 def test_vertical_short_cmd_uses_readable_9x16_caption_font_sizing():
     cmd_1080 = audio_master.build_vertical_short_cmd(
-        "in.mp4", "out.mp4", subtitles_srt="deliver/captions_short.ar.srt", width=1080, height=1920
+        "in.mp4", "out.mp4", subtitles_srt="dist/captions_short.ar.srt", width=1080, height=1920
     )
     vf_1080 = cmd_1080[cmd_1080.index("-vf") + 1]
     assert f"FontSize={audio_master.SHORT_CAPTION_FONT_SIZE_1080}" in vf_1080
     assert audio_master.SHORT_CAPTION_FONT_SIZE_1080 >= 42
 
     cmd_4k = audio_master.build_vertical_short_cmd(
-        "in.mp4", "out.mp4", subtitles_srt="deliver/captions_short.ar.srt", width=2160, height=3840
+        "in.mp4", "out.mp4", subtitles_srt="dist/captions_short.ar.srt", width=2160, height=3840
     )
     vf_4k = cmd_4k[cmd_4k.index("-vf") + 1]
     assert f"FontSize={audio_master.SHORT_CAPTION_FONT_SIZE_4K}" in vf_4k
@@ -195,7 +195,7 @@ def test_render_all_shorts_masters_audio_and_exports_ar_en_captions(tmp_path: Pa
     monkeypatch.setattr(audio_master, "render_vertical_short", fake_master)
 
     out_dir = tmp_path / "shorts"
-    cap_dir = tmp_path / "deliver"
+    cap_dir = tmp_path / "dist"
     outputs = build_video.render_all_shorts(
         out_dir=out_dir,
         resolution="1080,1920",
@@ -223,7 +223,7 @@ def test_root_makefile_fixes_short_scene_and_ab_variants():
     assert "shorts/scene.py $(SHORT_SCENE)" in mk
     assert "shorts/scene.py IraqTrillionShortScene" not in mk
     assert "thumbnail_gen.py --ab-variants" in mk
-    assert "STEMS_DIR   ?= deliver/dubbing_stems" in mk
+    assert "STEMS_DIR   ?= dist/dubbing_stems" in mk
 
 
 # ===========================================================================
@@ -234,7 +234,7 @@ def test_root_makefile_fixes_short_scene_and_ab_variants():
 def test_complete_release_bundle_discovery_and_text_only_packaging_without_ffprobe(tmp_path: Path, monkeypatch):
     import package_delivery
 
-    deliver = tmp_path / "deliver"
+    deliver = tmp_path / "dist"
     (deliver / "thumbnails").mkdir(parents=True)
     (deliver / "shorts").mkdir(parents=True)
     (deliver / "dubbing_stems").mkdir(parents=True)
@@ -288,10 +288,10 @@ def test_complete_release_bundle_discovery_and_text_only_packaging_without_ffpro
 
 
 def test_qc_local_audits_canonical_dubbing_stems_dir(tmp_path: Path):
-    deliver = tmp_path / "deliver"
+    deliver = tmp_path / "dist"
     stems_dir = deliver / "dubbing_stems"
     stems_dir.mkdir(parents=True)
-    # Minimal check: verify qc_local scans deliver/dubbing_stems/ in addition to deliver/stems/
+    # Minimal check: verify qc_local scans dist/dubbing_stems/ in addition to dist/stems/
     src = (REPO_ROOT / "pipeline" / "qc_local.py").read_text(encoding="utf-8")
     assert 'deliver_dir / "dubbing_stems"' in src
     assert 'deliver_dir / "stems"' in src
@@ -303,7 +303,7 @@ def test_qc_local_audits_canonical_dubbing_stems_dir(tmp_path: Path):
 
 
 def test_cue_keyed_english_translation_immune_to_index_shift_and_terminology():
-    ar_cues = lp.parse_srt((REPO_ROOT / "deliver" / "captions.ar.srt").read_text(encoding="utf-8"))
+    ar_cues = lp.parse_srt((REPO_ROOT / "dist" / "captions.ar.srt").read_text(encoding="utf-8"))
     # Reverse a slice of Arabic cues: cue-keyed translation must follow each Arabic cue, not position
     subset = [ar_cues[10], ar_cues[0], ar_cues[50]]
     en_forward = lp.translate_cues_to_english([ar_cues[0], ar_cues[10], ar_cues[50]])
@@ -320,8 +320,8 @@ def test_cue_keyed_english_translation_immune_to_index_shift_and_terminology():
 
 
 def test_export_short_en_captions_and_committed_en_captions_valid(tmp_path: Path):
-    ar_cues = lp.parse_srt((REPO_ROOT / "deliver" / "captions.ar.srt").read_text(encoding="utf-8"))
-    en_cues = lp.parse_srt((REPO_ROOT / "deliver" / "captions.en.srt").read_text(encoding="utf-8"))
+    ar_cues = lp.parse_srt((REPO_ROOT / "dist" / "captions.ar.srt").read_text(encoding="utf-8"))
+    en_cues = lp.parse_srt((REPO_ROOT / "dist" / "captions.en.srt").read_text(encoding="utf-8"))
     assert lp.validate_en_captions(en_cues) == []
     sync = lp.verify_caption_sync(ar_cues, en_cues)
     assert sync["ok"] is True
@@ -330,7 +330,7 @@ def test_export_short_en_captions_and_committed_en_captions_valid(tmp_path: Path
     out_srt = tmp_path / "captions_short.en.srt"
     out_vtt = tmp_path / "captions_short.en.vtt"
     res = lp.export_short_en_captions(
-        ar_srt_path=REPO_ROOT / "deliver" / "captions_short.ar.srt",
+        ar_srt_path=REPO_ROOT / "dist" / "captions_short.ar.srt",
         en_srt_path=out_srt,
         en_vtt_path=out_vtt,
     )
@@ -345,8 +345,8 @@ def test_fourth_stem_and_mla_dubbing_mix_mux_commands():
     assert len(audio_master.DUBBING_STEM_FILENAMES) == 4
 
     mix_cmd = audio_master.build_mla_dubbing_mix_cmd(
-        "deliver/dubbing_stems/dub_en_guide_48khz.wav",
-        "deliver/dubbing_stems/me_stem_48khz.wav",
+        "dist/dubbing_stems/dub_en_guide_48khz.wav",
+        "dist/dubbing_stems/me_stem_48khz.wav",
         "build/mix_en.wav",
         standard="youtube",
     )
@@ -354,12 +354,12 @@ def test_fourth_stem_and_mla_dubbing_mix_mux_commands():
     assert "pcm_s24le" in mix_cmd
 
     mux_cmd = audio_master.build_mla_mux_cmd(
-        "deliver/master.mp4",
+        "dist/master.mp4",
         [
-            {"path": "deliver/mix_ar.wav", "lang": "ara", "title": "Arabic (Iraq)", "default": True},
+            {"path": "dist/mix_ar.wav", "lang": "ara", "title": "Arabic (Iraq)", "default": True},
             {"path": "build/mix_en.wav", "lang": "eng", "title": "English Dub"},
         ],
-        "deliver/master_mla.mp4",
+        "dist/master_mla.mp4",
     )
     joined = " ".join(mux_cmd)
     assert "language=ara" in joined
@@ -378,7 +378,7 @@ def test_template_makefile_preflight_and_video_photo_backdrop():
 
     tpl_mk = (REPO_ROOT / "template" / "Makefile").read_text(encoding="utf-8")
     assert "PY       ?= python3" in tpl_mk
-    assert "STEMS_DIR ?= deliver/dubbing_stems" in tpl_mk
+    assert "STEMS_DIR ?= dist/dubbing_stems" in tpl_mk
     assert "command -v espeak-ng" in tpl_mk
 
     # Preflight checks typst and espeak-ng with actionable hints
@@ -638,17 +638,17 @@ def test_rxfark_fbdd104b_non_silent_shorts_cue_timeline_audio_and_loop_risers(tm
     monkeypatch.setattr(audio_master, "render_vertical_short", _fake_render_vertical)
     res = build_video.master_single_short(
         scene_name="short01_cash_vs_tech",
-        out_path=tmp_path / "deliver" / "shorts" / "short01.mp4",
+        out_path=tmp_path / "dist" / "shorts" / "short01.mp4",
         repo_root=tmp_path,
-        captions_out_dir=tmp_path / "deliver",
+        captions_out_dir=tmp_path / "dist",
         export_captions=True,
         burn_captions=True,
     )
-    assert res == tmp_path / "deliver" / "shorts" / "short01.mp4"
+    assert res == tmp_path / "dist" / "shorts" / "short01.mp4"
     assert len(recorded_calls) == 1
     assert recorded_calls[0][2]["timeline_path"] == short_tl
-    assert (tmp_path / "deliver" / "captions_short_short01_cash_vs_tech.ar.srt").is_file()
-    assert (tmp_path / "deliver" / "captions_short_short01_cash_vs_tech.en.srt").is_file()
+    assert (tmp_path / "dist" / "captions_short_short01_cash_vs_tech.ar.srt").is_file()
+    assert (tmp_path / "dist" / "captions_short_short01_cash_vs_tech.en.srt").is_file()
 
 
 def test_rxfark_c8f0ef26_av_lock_tension_ducking_closing_bridge_and_template_qc(tmp_path: Path, monkeypatch):

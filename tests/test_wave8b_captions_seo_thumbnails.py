@@ -20,14 +20,14 @@ for extra_dir in (REPO_ROOT / "template" / "scripts", REPO_ROOT / "plan"):
 import captions as cap_mod  # noqa: E402
 import sources_tool as st  # noqa: E402
 from pipeline import thumbnail_gen as tg  # noqa: E402
-from scripts import localization_and_publish as lp  # noqa: E402
+from pipeline import localization_and_publish as lp  # noqa: E402
 
-AR_SRT = REPO_ROOT / "deliver" / "captions.ar.srt"
-AR_VTT = REPO_ROOT / "deliver" / "captions.ar.vtt"
-EN_SRT = REPO_ROOT / "deliver" / "captions.en.srt"
-EN_VTT = REPO_ROOT / "deliver" / "captions.en.vtt"
-METADATA_SEO = REPO_ROOT / "deliver" / "metadata_seo.md"
-THUMB_MANIFEST = REPO_ROOT / "deliver" / "thumbnails" / "manifest.json"
+AR_SRT = REPO_ROOT / "dist" / "captions.ar.srt"
+AR_VTT = REPO_ROOT / "dist" / "captions.ar.vtt"
+EN_SRT = REPO_ROOT / "dist" / "captions.en.srt"
+EN_VTT = REPO_ROOT / "dist" / "captions.en.vtt"
+METADATA_SEO = REPO_ROOT / "dist" / "metadata_seo.md"
+THUMB_MANIFEST = REPO_ROOT / "dist" / "thumbnails" / "manifest.json"
 
 _BIDI_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
@@ -232,14 +232,14 @@ def test_thumbnail_manifest_and_3d_hero_cleanliness():
     manifest = json.loads(THUMB_MANIFEST.read_text(encoding="utf-8"))
     assert manifest.get("hero_render_mode") == "manim_3d"
     assert manifest.get("hero_embedded_text") is False
-    assert str(manifest.get("output_path", "")).startswith("deliver/thumbnails/")
+    assert str(manifest.get("output_path", "")).startswith("dist/thumbnails/")
 
     variants = manifest.get("variants", {})
     assert set(variants.keys()) == {"variant_a", "variant_b", "variant_c"}
     for vid, entry in variants.items():
         assert entry.get("hero_render_mode") == "manim_3d", f"{vid} must use manim_3d renderer"
         assert entry.get("hero_embedded_text") is False, f"{vid} must declare hero_embedded_text=False"
-        assert str(entry.get("output_path", "")).startswith("deliver/thumbnails/"), (
+        assert str(entry.get("output_path", "")).startswith("dist/thumbnails/"), (
             f"{vid} output_path must be repo-relative: {entry.get('output_path')!r}"
         )
 
@@ -287,7 +287,7 @@ def test_metadata_seo_aligned_with_3d_manim_hero_and_preserves_canonical_blocks(
 
     # Section 2 must reference the 3D Manim hero pipeline and NOT mandate a real photo hero
     sec2_match = re.search(r"## 2\..*?(?=\n## 3\.)", text, flags=re.DOTALL)
-    assert sec2_match is not None, "Section 2 missing from deliver/metadata_seo.md"
+    assert sec2_match is not None, "Section 2 missing from dist/metadata_seo.md"
     sec2 = sec2_match.group(0)
     assert "thumbnail_gen.py" in sec2
     assert "manim_3d" in sec2

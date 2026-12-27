@@ -1,10 +1,12 @@
 1
 00:00:00,000 --> 00:00:02,915
-Finish gov paperwork by phone?
+Finish gov paperwork
+by phone?
 
 2
 00:00:03,000 --> 00:00:06,915
-World Bank GTMI shows the gap.
+World Bank GTMI
+shows the gap.
 
 3
 00:00:07,000 --> 00:00:11,915
@@ -24,4 +26,5 @@ mandate, no overlap.
 
 7
 00:00:30,000 --> 00:00:36,000
-Between overlap and action, ask:
+Between overlap and
+action, ask:

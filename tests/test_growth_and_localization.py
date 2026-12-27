@@ -1,22 +1,22 @@
 """Comprehensive pytest suite for Wave 3 Parallel Task B:
 
-1. `scripts/localization_and_publish.py` CLI & module functions:
+1. `pipeline/localization_and_publish.py` CLI & module functions:
    - `--export-en-captions` output generation & exact 1:1 cue/timing sync against
-     `deliver/captions.ar.srt`, `deliver/captions.en.vtt` headers (`WEBVTT`,
-     `Kind: captions`, `Language: en`), and `deliver/localization_manifest.json`
-     structure, 14 chapters aligned with `deliver/metadata_seo.md`, and 48 kHz M&E spec.
+     `dist/captions.ar.srt`, `dist/captions.en.vtt` headers (`WEBVTT`,
+     `Kind: captions`, `Language: en`), and `dist/localization_manifest.json`
+     structure, 14 chapters aligned with `dist/metadata_seo.md`, and 48 kHz M&E spec.
    - `--verify-vp9` logic using mocked `ffprobe` outputs (passing 4K60 VP9/bt709/48kHz
      case + failing resolution, fps, codec, color, audio, missing-file, and timeout cases).
-   - `--validate-kit` validation of `deliver/analytics_cadence.json` and
-     `deliver/engagement_kit.md` (schema integrity, required cadence & 48h/7d fields,
+   - `--validate-kit` validation of `dist/analytics_cadence.json` and
+     `dist/engagement_kit.md` (schema integrity, required cadence & 48h/7d fields,
      zero banned disclaimers, zero forbidden legacy image-source manifest references).
 2. AST enforcement:
    - Zero legacy `typing.List`, `typing.Dict`, `typing.Tuple`, `typing.Optional`,
      `typing.Union` aliases across `shorts/captions.py`, `shorts/cards.py`,
      `shorts/scene.py`, `shorts/theme.py`, `thumbnail_gen.py`, and
-     `scripts/localization_and_publish.py`.
+     `pipeline/localization_and_publish.py`.
    - Explicit `timeout=` on 100% of `subprocess.run` calls in
-     `scripts/localization_and_publish.py`.
+     `pipeline/localization_and_publish.py`.
 """
 from __future__ import annotations
 
@@ -33,9 +33,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts import localization_and_publish as lp
+from pipeline import localization_and_publish as lp
 
-DELIVER_DIR = REPO_ROOT / "deliver"
+DELIVER_DIR = REPO_ROOT / "dist"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"
 EN_SRT = DELIVER_DIR / "captions.en.srt"
 EN_VTT = DELIVER_DIR / "captions.en.vtt"
@@ -54,7 +54,7 @@ _TYPING_CLEANUP_FILES = (
     "videos/iraq-digital-govt/shorts/scene.py",
     "videos/iraq-digital-govt/shorts/theme.py",
     "pipeline/thumbnail_gen.py",
-    "scripts/localization_and_publish.py",
+    "pipeline/localization_and_publish.py",
 )
 _LEGACY_TYPING_ALIASES = {"List", "Dict", "Tuple", "Optional", "Union"}
 
@@ -376,7 +376,7 @@ def test_zero_legacy_typing_aliases_in_modernized_modules(rel_path: str):
 
 
 def test_localization_and_publish_all_subprocess_run_calls_have_explicit_timeout():
-    script_path = REPO_ROOT / "scripts" / "localization_and_publish.py"
+    script_path = REPO_ROOT / "pipeline" / "localization_and_publish.py"
     tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=str(script_path))
 
     checked = 0

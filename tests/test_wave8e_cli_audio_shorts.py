@@ -75,7 +75,7 @@ class TestWave8EBuildVideoCLIAndPublishing:
     """Tests for build_video.py Wave 8E features."""
 
     def test_discover_default_package_files_includes_stems(self, tmp_path: Path) -> None:
-        deliver = tmp_path / "deliver"
+        deliver = tmp_path / "dist"
         stems = deliver / "stems"
         thumbs = deliver / "thumbnails"
         stems.mkdir(parents=True)
@@ -99,7 +99,7 @@ class TestWave8EBuildVideoCLIAndPublishing:
 
     def test_export_stems_cli_standalone(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         voice = _make_sine_wav(tmp_path / "voice.wav", duration_s=1.0)
-        stems_dir = tmp_path / "deliver" / "stems"
+        stems_dir = tmp_path / "dist" / "stems"
         called: dict[str, object] = {}
 
         def fake_export_dubbing_stems(voice_path, out_dir, **kwargs):
@@ -129,7 +129,7 @@ class TestWave8EBuildVideoCLIAndPublishing:
         assert called["out_dir"] == stems_dir
 
     def test_run_delivery_packaging_end_to_end_with_chapters_metadata_sources(self, tmp_path: Path) -> None:
-        deliver = tmp_path / "deliver"
+        deliver = tmp_path / "dist"
         plan = tmp_path / "plan"
         thumbs = deliver / "thumbnails"
         deliver.mkdir(parents=True)

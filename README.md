@@ -21,11 +21,11 @@ manim/
 │       ├── verification-round36.md
 │       ├── STANDARDS.md        # Binding studio production standards
 │       └── cover.png           # 4K 16:9 YouTube cover with official Iraqi Ministry emblem
-├── pipeline/                   # Shared production modules & CLIs (build_video.py, qc_local.py, theme,
-│                               #   arabic_text, common, realmedia, audio_master, media_selector, thumbnail_gen)
+├── pipeline/                   # Shared production modules & CLIs (build_video.py, qc_local.py,
+│                               #   localization_and_publish.py, theme, arabic_text, common,
+│                               #   realmedia, audio_master, media_selector, thumbnail_gen)
 ├── components/                 # Reusable Manim/PIL primitives (tokens, arabic, plates, badges,
 │                               #   cards, charts, three_d, layout, icons, cues, sync, realmedia)
-├── scripts/                    # Publishing & localization automation (localization_and_publish.py)
 ├── template/                   # Self-contained multi-episode studio template + isolated tests
 ├── tests/                      # Full root regression & QC test suite
 ├── assets/
@@ -35,7 +35,7 @@ manim/
 │   ├── image-source-domains.txt # Strict HTTPS open-license media allowlist
 │   ├── people/                 # High-resolution people portraits (shared across episodes; framed + uniform sizing)
 │   └── media_manifest.json     # Curated 4K media manifest (assets/real/ gitignored)
-├── deliver/                    # Publishing deliverables (SEO, AR/EN captions, thumbnails manifest)
+├── dist/                       # Publishing deliverables (SEO, AR/EN captions, thumbnails manifest)
 └── plan/                       # Authoritative domain sources registry & upcoming topics
 ```
 
@@ -55,8 +55,8 @@ manim/
 | `videos/iraq-digital-govt/shorts/` | Native 9:16 vertical Shorts package (`theme.py`, `captions.py`, `cards.py`, `scene.py`) with 5 catalog scenes (`IraqTrillionShortScene`, `Short02CloudIraqScene`, `Short03OilVsTechScene`, `Short04Article19Scene`, `Short05FutureDecisionScene`) and full TikTok/YouTube Shorts/Reels UI safe zones. |
 | `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), vertical Shorts `<=28 CPL` captions, 2-pass loudness normalization (`-14 LUFS` YouTube/Shorts / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
 | `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, dubbing stems, release packaging, and native 9:16 vertical Shorts. |
-| `deliver/` | Publishing deliverables: `metadata_seo.md`, `captions.ar.srt`, `captions.ar.vtt`, `captions.en.srt`, `captions.en.vtt`, `captions_short.ar.srt`, `captions_short.ar.vtt`, `captions_short.en.srt`, `captions_short.en.vtt`, `localization_manifest.json`, and `thumbnails/manifest.json`. |
-| `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, main + Shorts WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `deliver/` readiness audit). |
+| `dist/` | Publishing deliverables: `metadata_seo.md`, `captions.ar.srt`, `captions.ar.vtt`, `captions.en.srt`, `captions.en.vtt`, `captions_short.ar.srt`, `captions_short.ar.vtt`, `captions_short.en.srt`, `captions_short.en.vtt`, `localization_manifest.json`, and `thumbnails/manifest.json`. |
+| `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, main + Shorts WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `dist/` readiness audit). |
 | `videos/iraq-digital-govt/docs/` | Canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), binding standards (`STANDARDS.md`), and 4K YouTube cover (`cover.png`). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
 | `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py` & `theme_vertical.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |
@@ -103,7 +103,7 @@ This populates `assets/real/` (excluded from Git via `.gitignore`) and updates `
 ```bash
 make captions           # 16:9 main video (<=42 CPL, <=2 lines, <=20 CPS)
 make short-captions     # 9:16 vertical Shorts/Reels (<=28 CPL, <=2 lines, <=20 CPS)
-make validate-captions  # Validate all deliver/captions*.{srt,vtt}
+make validate-captions  # Validate all dist/captions*.{srt,vtt}
 ```
 
 ### 3. Native 9:16 Vertical Shorts & Thumbnails
@@ -135,13 +135,13 @@ make align WORDS=audio/words.json
 make sfx
 
 # Loudness-normalize (-14 LUFS YouTube/Shorts) + BT.709 + AAC priming trim
-make finalize VIDEO=deliver/ministry_digital_economy_master.mp4 VOICE=audio/narration_iq.wav OUT=deliver/ministry_v1_4k60.mp4
+make finalize VIDEO=dist/ministry_digital_economy_master.mp4 VOICE=audio/narration_iq.wav OUT=dist/ministry_v1_4k60.mp4
 
 # Export verified 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX bus, M&E)
-make stems VOICE=audio/narration_iq.wav STEMS_DIR=deliver/stems
+make stems VOICE=audio/narration_iq.wav STEMS_DIR=dist/dubbing_stems
 
 # Bundle final deliverables with SHA-256 checksums
-make package PACKAGE_OUT=deliver/release_bundle
+make package PACKAGE_OUT=dist/release_bundle
 ```
 
 ### 5. Render Main 16:9 Video Targets

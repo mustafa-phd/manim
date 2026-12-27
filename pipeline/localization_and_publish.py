@@ -3,11 +3,11 @@
 
 CLI capabilities:
 1. `--export-en-captions`:
-   - Generates and validates English subtitle tracks (`deliver/captions.en.srt` and
-     `deliver/captions.en.vtt` with `WEBVTT`, `Kind: captions`, `Language: en` headers)
-     strictly synced 1:1 to `deliver/captions.ar.srt` cue indices and timing boundaries.
-   - Generates `deliver/localization_manifest.json` with localized English title, SEO
-     description, 14 chapter timestamps aligned with `deliver/metadata_seo.md`, caption
+   - Generates and validates English subtitle tracks (`dist/captions.en.srt` and
+     `dist/captions.en.vtt` with `WEBVTT`, `Kind: captions`, `Language: en` headers)
+     strictly synced 1:1 to `dist/captions.ar.srt` cue indices and timing boundaries.
+   - Generates `dist/localization_manifest.json` with localized English title, SEO
+     description, 14 chapter timestamps aligned with `dist/metadata_seo.md`, caption
      sync verification, and a 48 kHz multi-language dubbing M&E stem specification.
 2. `--verify-vp9 <video_path>`:
    - `ffprobe`-based pre-publish quality gate verifying VP9/4K60 compliance
@@ -15,7 +15,7 @@ CLI capabilities:
      48 kHz audio + loudness/true-peak checks) with explicit `timeout=` on all
      `subprocess.run` calls, structured JSON output, and actionable diagnostics.
 3. `--validate-kit`:
-   - Validates `deliver/analytics_cadence.json` and `deliver/engagement_kit.md`
+   - Validates `dist/analytics_cadence.json` and `dist/engagement_kit.md`
      for schema integrity, required cadence & 48h/7d analytics fields, zero banned
      disclaimers, and zero forbidden legacy image-source manifest references.
 """
@@ -31,17 +31,20 @@ import subprocess
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DELIVER_DIR = REPO_ROOT / "deliver"
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+DIST_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = DIST_DIR
 
-DEFAULT_AR_SRT = DELIVER_DIR / "captions.ar.srt"
-DEFAULT_AR_VTT = DELIVER_DIR / "captions.ar.vtt"
-DEFAULT_EN_SRT = DELIVER_DIR / "captions.en.srt"
-DEFAULT_EN_VTT = DELIVER_DIR / "captions.en.vtt"
+DEFAULT_AR_SRT = DIST_DIR / "captions.ar.srt"
+DEFAULT_AR_VTT = DIST_DIR / "captions.ar.vtt"
+DEFAULT_EN_SRT = DIST_DIR / "captions.en.srt"
+DEFAULT_EN_VTT = DIST_DIR / "captions.en.vtt"
 DEFAULT_CANONICAL_SCRIPT = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
-DEFAULT_LOCALIZATION_MANIFEST = DELIVER_DIR / "localization_manifest.json"
-DEFAULT_METADATA_SEO = DELIVER_DIR / "metadata_seo.md"
-DEFAULT_CADENCE_JSON = DELIVER_DIR / "analytics_cadence.json"
-DEFAULT_ENGAGEMENT_MD = DELIVER_DIR / "engagement_kit.md"
+DEFAULT_LOCALIZATION_MANIFEST = DIST_DIR / "localization_manifest.json"
+DEFAULT_METADATA_SEO = DIST_DIR / "metadata_seo.md"
+DEFAULT_CADENCE_JSON = DIST_DIR / "analytics_cadence.json"
+DEFAULT_ENGAGEMENT_MD = DIST_DIR / "engagement_kit.md"
 
 DEFAULT_FFPROBE_TIMEOUT = 30.0
 DEFAULT_FFMPEG_TIMEOUT = 120.0
@@ -129,7 +132,7 @@ CHAPTER_TITLES_EN: tuple[str, ...] = (
     "Three Practical Tests & Mobile Service Verdict",
 )
 
-# Explicit Arabic-keyed 1:1 English subtitle translations synced to deliver/captions.ar.srt (cues 1..398).
+# Explicit Arabic-keyed 1:1 English subtitle translations synced to dist/captions.ar.srt (cues 1..398).
 # Modeled on SHORTS_EN_BY_AR_KEY so reordering, inserting, or editing Arabic cues never causes positional drift.
 CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
     ('معاملتك وفلوسك، الاثنين على المحك. وزارة الاقتصاد الرقمي والحوكمة الجديدة،', 'Your paperwork & wallet are on the line.\nDigital Ministry (November 4, 2026):'),
@@ -1420,7 +1423,7 @@ def export_short_en_captions(
     }
 
 
-# Manim-free multi-Short packaging catalog (synced with deliver/analytics_cadence.json & shorts/scene.py).
+# Manim-free multi-Short packaging catalog (synced with dist/analytics_cadence.json & shorts/scene.py).
 # Each cue obeys <= 28 CPL Arabic vertical Shorts readability and maps 1:1 into SHORTS_EN_BY_AR_KEY.
 SHORTS_CATALOG_DATA: dict[str, dict[str, object]] = {
     "short01": {
@@ -1678,7 +1681,7 @@ def validate_shorts_packaging_consistency(
 
 
 def render_shorts_metadata_section(cadence_path: Path = DEFAULT_CADENCE_JSON) -> str:
-    """Render complete per-Short publish copy blocks (short01..short05) for deliver/metadata_seo.md."""
+    """Render complete per-Short publish copy blocks (short01..short05) for dist/metadata_seo.md."""
     scheduled: list[dict[str, object]] = []
     if cadence_path.is_file():
         cad = json.loads(cadence_path.read_text(encoding="utf-8"))
@@ -1724,7 +1727,7 @@ def render_shorts_metadata_section(cadence_path: Path = DEFAULT_CADENCE_JSON) ->
         lines.append(f"- **موعد النشر:** `{day}` الساعة `{pub_time}` بتوقيت بغداد.")
         lines.append(f"- **خانة الفيديو المرتبط (`Related Video`):** `{cta}`")
         lines.append(
-            f"- **ملفات الترجمة:** `deliver/captions_{sid}.ar.srt`, `deliver/captions_{sid}.ar.vtt`, `deliver/captions_{sid}.en.srt`, `deliver/captions_{sid}.en.vtt`"
+            f"- **ملفات الترجمة:** `dist/captions_{sid}.ar.srt`, `dist/captions_{sid}.ar.vtt`, `dist/captions_{sid}.en.srt`, `dist/captions_{sid}.en.vtt`"
         )
         lines.append("")
         lines.append("#### نص منشور فيسبوك الجاهز للنشر (Facebook Reel / Post Copy)")
@@ -1999,7 +2002,7 @@ def compile_ar_captions_from_script(
 
 
 def parse_primary_title_from_metadata_seo(metadata_path: Path) -> str:
-    """Extract the canonical primary Arabic YouTube title from Section 1 of `deliver/metadata_seo.md`."""
+    """Extract the canonical primary Arabic YouTube title from Section 1 of `dist/metadata_seo.md`."""
     text = metadata_path.read_text(encoding="utf-8")
     m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
     if m_sec1:
@@ -2010,7 +2013,7 @@ def parse_primary_title_from_metadata_seo(metadata_path: Path) -> str:
 
 
 def parse_chapters_from_metadata_seo(metadata_path: Path) -> list[dict[str, object]]:
-    """Extract monotonic chapter timestamps from `deliver/metadata_seo.md` and pair with EN titles."""
+    """Extract monotonic chapter timestamps from `dist/metadata_seo.md` and pair with EN titles."""
     text = metadata_path.read_text(encoding="utf-8")
     m_sec = re.search(r"### الفصول الزمنية \(Chapters\)(.*?)(?=\n### |\Z)", text, re.S)
     if not m_sec:
@@ -2071,7 +2074,7 @@ def build_dubbing_me_stem_spec() -> dict[str, object]:
             },
             {
                 "stem_id": "dub_en_guide",
-                "role": "English dubbing reference track timed strictly to deliver/captions.en.srt boundaries",
+                "role": "English dubbing reference track timed strictly to dist/captions.en.srt boundaries",
                 "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
                 "target_lufs": -14.0,
             },
@@ -2475,7 +2478,7 @@ def validate_kit(
     cadence_path: Path = DEFAULT_CADENCE_JSON,
     engagement_path: Path = DEFAULT_ENGAGEMENT_MD,
 ) -> dict[str, object]:
-    """Validate `deliver/analytics_cadence.json` and `deliver/engagement_kit.md`."""
+    """Validate `dist/analytics_cadence.json` and `dist/engagement_kit.md`."""
     errors: list[str] = []
 
     if not cadence_path.is_file():
@@ -2577,12 +2580,12 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--compile-ar-captions",
         action="store_true",
-        help="Compile canonical deliver/captions.ar.srt and deliver/captions.ar.vtt from videos/iraq-digital-govt/script-round36.txt.",
+        help="Compile canonical dist/captions.ar.srt and dist/captions.ar.vtt from videos/iraq-digital-govt/script-round36.txt.",
     )
     parser.add_argument(
         "--export-en-captions",
         action="store_true",
-        help="Generate & validate deliver/captions.en.srt, deliver/captions.en.vtt, and deliver/localization_manifest.json.",
+        help="Generate & validate dist/captions.en.srt, dist/captions.en.vtt, and dist/localization_manifest.json.",
     )
     parser.add_argument(
         "--export-short-en-captions",
@@ -2609,7 +2612,7 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--validate-kit",
         action="store_true",
-        help="Validate deliver/analytics_cadence.json and deliver/engagement_kit.md.",
+        help="Validate dist/analytics_cadence.json and dist/engagement_kit.md.",
     )
     parser.add_argument("--script", type=Path, default=DEFAULT_CANONICAL_SCRIPT)
     parser.add_argument("--ar-srt", type=Path, default=DEFAULT_AR_SRT)

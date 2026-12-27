@@ -157,7 +157,7 @@
         "description": "Only after all checks pass, schedule or flip visibility from Private to Public at 16:00 Asia/Baghdad (Tuesday or Saturday)."
       }
     ],
-    "automated_pre_upload_gate": "python3 scripts/localization_and_publish.py --verify-vp9 <master_video_path>"
+    "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-vp9 <master_video_path>"
   },
   "analytics_iteration_schema": {
     "policy": {
@@ -175,7 +175,7 @@
             "floor_threshold": 4.5,
             "target_threshold": 6.5,
             "strong_threshold": 8.5,
-            "single_variable_action_if_below_floor": "Swap to the pre-rendered A/B thumbnail variant (deliver/thumbnails/iraq_trillion_4k_variant_b.png) while keeping the title unchanged for 24h; if still below floor, test the shorter A/B title without altering the thumbnail."
+            "single_variable_action_if_below_floor": "Swap to the pre-rendered A/B thumbnail variant (dist/thumbnails/iraq_trillion_4k_variant_b.png) while keeping the title unchanged for 24h; if still below floor, test the shorter A/B title without altering the thumbnail."
           },
           "retention_0_30": {
             "label": "0:30 Intro Retention",

@@ -14,7 +14,7 @@ Covers:
    bottom-right YouTube timestamp exclusion zone clearance.
 9. Strict guard confirming `IMAGE-SOURCES.md` does not exist and is not referenced.
 10. Strict guard confirming zero forbidden illustration disclaimer phrase (or variants)
-    across `shorts/`, `thumbnail_gen.py`, `deliver/thumbnails/`, and `tests/test_shorts_thumbnails.py`.
+    across `shorts/`, `thumbnail_gen.py`, `dist/thumbnails/`, and `tests/test_shorts_thumbnails.py`.
 11. Strict `Noto Kufi Arabic` enforcement (zero fallback to DejaVu, Arial, sans-serif,
     or `ImageFont.load_default()`) across both `shorts/` and `thumbnail_gen.py`.
 """
@@ -417,7 +417,7 @@ def test_zero_forbidden_illustration_disclaimer_phrase():
         REPO_ROOT / "tests" / "test_shorts_thumbnails.py",
         *sorted(
             p
-            for p in (REPO_ROOT / "deliver" / "thumbnails").glob("*")
+            for p in (REPO_ROOT / "dist" / "thumbnails").glob("*")
             if p.suffix.lower() in {".json", ".txt", ".md", ".svg", ".py"}
         ),
     ]
@@ -799,12 +799,12 @@ def test_multi_variant_ab_4k_thumbnails_and_deliverable_manifest(tmp_path):
         styles.add(vmeta["hero_style"])
     assert len(styles) == 3
 
-    # Verify committed deliverable manifest & all 3 variant PNGs under deliver/thumbnails/
+    # Verify committed deliverable manifest & all 3 variant PNGs under dist/thumbnails/
     deliver_manifest = json.loads(DEFAULT_MANIFEST_JSON.read_text(encoding="utf-8"))
     assert deliver_manifest["ab_test_ready"] is True
     assert deliver_manifest["variant_count"] >= 3
     for vid, vmeta in deliver_manifest["variants"].items():
-        vfile = REPO_ROOT / "deliver" / "thumbnails" / Path(vmeta["output_path"]).name
+        vfile = REPO_ROOT / "dist" / "thumbnails" / Path(vmeta["output_path"]).name
         assert vfile.is_file(), f"Missing deliverable thumbnail for {vid}: {vfile}"
         with Image.open(vfile) as im:
             assert im.size == (3840, 2160)

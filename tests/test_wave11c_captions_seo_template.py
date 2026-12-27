@@ -35,7 +35,7 @@ tpl_ar = _load_module("_wave11c_template_arabic_text", TEMPLATE_ROOT / "arabic_t
 import captions as cap_mod  # noqa: E402
 import qc as qc_mod  # noqa: E402
 import short_captions as sc_mod  # noqa: E402
-from scripts import localization_and_publish as lp  # noqa: E402
+from pipeline import localization_and_publish as lp  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -313,7 +313,7 @@ def test_legacy_nest_ba_dot_and_dead_helpers_removed():
     assert not hasattr(cap_mod, "_split_word_group")
 
     # Duplicate helpers removed from localization_and_publish.py
-    lp_tree = ast.parse((REPO_ROOT / "scripts" / "localization_and_publish.py").read_text(encoding="utf-8"))
+    lp_tree = ast.parse((REPO_ROOT / "pipeline" / "localization_and_publish.py").read_text(encoding="utf-8"))
     lp_funcs = {n.name for n in lp_tree.body if isinstance(n, ast.FunctionDef)}
     assert "_split_two_lines_en" not in lp_funcs
     assert "_parse_srt_seconds" not in lp_funcs

@@ -7,10 +7,10 @@ CODEC       ?= h264
 SHORT_RES   ?= 1080,1920
 SHORT_FPS   ?= 30
 SHORT_SCENE ?= IraqTrillionShortScene
-OUT         ?= deliver/ministry_digital_economy_master.mp4
-SHORT_OUT   ?= deliver/ministry_digital_economy_short_1080x1920.mp4
-STEMS_DIR   ?= deliver/dubbing_stems
-PKG_OUT     ?= deliver/release_package
+OUT         ?= dist/ministry_digital_economy_master.mp4
+SHORT_OUT   ?= dist/ministry_digital_economy_short_1080x1920.mp4
+STEMS_DIR   ?= dist/dubbing_stems
+PKG_OUT     ?= dist/release_package
 PACKAGE_OUT ?= $(PKG_OUT)
 EPISODES_DIR ?= episodes
 
@@ -28,7 +28,7 @@ help:
 	@echo "  assets-offline    Resolve real media assets in offline mode"
 	@echo "  captions          Generate Arabic SRT + WebVTT captions (<=42 CPL, <=20 CPS)"
 	@echo "  short-captions    Generate vertical Shorts Arabic SRT + WebVTT (<=28 CPL, <=20 CPS)"
-	@echo "  validate-captions Validate all deliver/captions*.{srt,vtt} against Netflix Arabic rules"
+	@echo "  validate-captions Validate all dist/captions*.{srt,vtt} against Netflix Arabic rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (pipeline/thumbnail_gen.py --ab-variants)"
@@ -77,10 +77,10 @@ short-captions:
 	$(PYTHON) pipeline/build_video.py --short-captions
 
 validate-captions:
-	$(PYTHON) template/scripts/captions.py --validate deliver/captions.ar.srt --max-cpl 42 --max-cps 20
-	$(PYTHON) template/scripts/captions.py --validate deliver/captions.ar.vtt --max-cpl 42 --max-cps 20
-	$(PYTHON) template/scripts/captions.py --validate deliver/captions_short.ar.srt --max-cpl 28 --max-cps 20
-	$(PYTHON) template/scripts/captions.py --validate deliver/captions_short.ar.vtt --max-cpl 28 --max-cps 20
+	$(PYTHON) template/scripts/captions.py --validate dist/captions.ar.srt --max-cpl 42 --max-cps 20
+	$(PYTHON) template/scripts/captions.py --validate dist/captions.ar.vtt --max-cpl 42 --max-cps 20
+	$(PYTHON) template/scripts/captions.py --validate dist/captions_short.ar.srt --max-cpl 28 --max-cps 20
+	$(PYTHON) template/scripts/captions.py --validate dist/captions_short.ar.vtt --max-cpl 28 --max-cps 20
 
 sfx:
 	$(PYTHON) pipeline/build_video.py --sfx-timeline

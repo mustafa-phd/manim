@@ -35,9 +35,9 @@ from pipeline.thumbnail_gen import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SHORT_SRT = REPO_ROOT / "deliver" / "captions_short.ar.srt"
-SHORT_VTT = REPO_ROOT / "deliver" / "captions_short.ar.vtt"
-METADATA_MD = REPO_ROOT / "deliver" / "metadata_seo.md"
+SHORT_SRT = REPO_ROOT / "dist" / "captions_short.ar.srt"
+SHORT_VTT = REPO_ROOT / "dist" / "captions_short.ar.vtt"
+METADATA_MD = REPO_ROOT / "dist" / "metadata_seo.md"
 
 
 def _load_template_captions():
@@ -186,7 +186,7 @@ def test_discover_default_package_files_includes_thumbnails_without_reserved_col
     assert "iraq_trillion_4k_variant_b.png" in names
     assert "iraq_trillion_4k_variant_c.png" in names
     # Only thumbnails/manifest.json may be present (safely mapped to thumbnails_manifest.json);
-    # no root deliver/manifest.json or checksums.sha256 collision.
+    # no root dist/manifest.json or checksums.sha256 collision.
     assert not any(p.name == "manifest.json" and p.parent.name != "thumbnails" for p in files)
     assert "checksums.sha256" not in names
 
@@ -238,7 +238,7 @@ def test_pil_kufi_render_text_has_zero_missing_glyphs():
 def test_deliverable_3d_thumbnails_and_portable_manifest():
     assert DEFAULT_MANIFEST_JSON.is_file()
     raw_json = DEFAULT_MANIFEST_JSON.read_text(encoding="utf-8")
-    assert "/app/" not in raw_json, "Absolute container path leaked into deliver/thumbnails/manifest.json"
+    assert "/app/" not in raw_json, "Absolute container path leaked into dist/thumbnails/manifest.json"
     assert "highlight_badge" not in raw_json, "Forbidden highlight_badge leaked into manifest.json"
 
     manifest = json.loads(raw_json)
@@ -256,7 +256,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
     for vid, vmeta in manifest["variants"].items():
         rel_path = vmeta["output_path"]
         assert not rel_path.startswith("/"), f"Non-portable absolute path for {vid}: {rel_path}"
-        assert rel_path.startswith("deliver/thumbnails/"), f"Expected repo-relative path for {vid}: {rel_path}"
+        assert rel_path.startswith("dist/thumbnails/"), f"Expected repo-relative path for {vid}: {rel_path}"
         full_path = REPO_ROOT / rel_path
         assert full_path.is_file(), f"Missing thumbnail file {full_path}"
         with Image.open(full_path) as im:

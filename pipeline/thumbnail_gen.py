@@ -88,7 +88,7 @@ ICONS_ROOT = REPO_ROOT / "assets" / "icons"
 OFFICIAL_MODEG_EMBLEM = REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
 OFFICIAL_MODEG_BANNER = REPO_ROOT / "assets" / "emblems" / "modeg-bg.png"
 OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
-DEFAULT_OUTPUT_DIR = REPO_ROOT / "deliver" / "thumbnails"
+DEFAULT_OUTPUT_DIR = REPO_ROOT / "dist" / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
 DEFAULT_COVER_PNG = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover.png"
 DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
@@ -1036,7 +1036,7 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--ab-variants",
         action="store_true",
-        help="Generate all default A/B/C 4K variants and update deliver/thumbnails/manifest.json.",
+        help="Generate all default A/B/C 4K variants and update dist/thumbnails/manifest.json.",
     )
     parser.add_argument("--variant-id", default="variant_a", help="Variant identifier.")
     parser.add_argument(
