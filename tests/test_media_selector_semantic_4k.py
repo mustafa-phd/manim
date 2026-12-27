@@ -324,6 +324,11 @@ def test_fetch_multidomain_4k_candidates_prioritizes_4k_and_filters_unsafe(monke
         "fetch_loc_candidates",
         lambda q, a, timeout=8: [],
     )
+    monkeypatch.setattr(
+        media_selector,
+        "fetch_nasa_candidates",
+        lambda q, a, timeout=8: [],
+    )
 
     ranked = media_selector.fetch_multidomain_4k_candidates(
         "data center server racks corridor",
@@ -512,6 +517,7 @@ def test_three_tier_aesthetic_fallback_hierarchy_end_to_end(tmp_path, monkeypatc
         ],
     )
     monkeypatch.setattr(media_selector, "fetch_loc_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(media_selector, "fetch_nasa_candidates", lambda q, a, timeout=8: [])
     monkeypatch.setattr(requests, "get", lambda url, **kw: _Resp(dark_4k_bytes))
 
     tier1 = media_selector.resolve_aesthetic_background(
@@ -794,6 +800,7 @@ def test_concrete_real_photo_priority_curated_coverage_and_no_yellow_indigo_patt
     monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", _fake_wiki)
     monkeypatch.setattr(media_selector, "fetch_openverse_candidates", lambda q, a, timeout=8: [])
     monkeypatch.setattr(media_selector, "fetch_loc_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(media_selector, "fetch_nasa_candidates", lambda q, a, timeout=8: [])
 
     broadened = media_selector.fetch_multidomain_4k_candidates(
         "Iraqi dinar banknotes currency closeup macro",

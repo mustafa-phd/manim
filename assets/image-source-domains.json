@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "source_of_truth": "assets/image-source-domains.txt",
+  "domains": [
+    {
+      "host": "commons.wikimedia.org",
+      "origin": "https://commons.wikimedia.org",
+      "category": "wikimedia",
+      "role": "api",
+      "license": "CC0 / Public Domain / CC-BY / CC-BY-SA",
+      "commercial_safe": true
+    },
+    {
+      "host": "upload.wikimedia.org",
+      "origin": "https://upload.wikimedia.org",
+      "category": "wikimedia",
+      "role": "cdn",
+      "license": "CC0 / Public Domain / CC-BY / CC-BY-SA",
+      "commercial_safe": true
+    },
+    {
+      "host": "www.pexels.com",
+      "origin": "https://www.pexels.com",
+      "category": "stock",
+      "role": "web",
+      "license": "Pexels License",
+      "commercial_safe": true
+    },
+    {
+      "host": "images.pexels.com",
+      "origin": "https://images.pexels.com",
+      "category": "stock",
+      "role": "cdn",
+      "license": "Pexels License",
+      "commercial_safe": true
+    },
+    {
+      "host": "api.pexels.com",
+      "origin": "https://api.pexels.com",
+      "category": "stock",
+      "role": "api",
+      "license": "Pexels License",
+      "commercial_safe": true
+    },
+    {
+      "host": "pixabay.com",
+      "origin": "https://pixabay.com",
+      "category": "stock",
+      "role": "api",
+      "license": "Pixabay License",
+      "commercial_safe": true
+    },
+    {
+      "host": "cdn.pixabay.com",
+      "origin": "https://cdn.pixabay.com",
+      "category": "stock",
+      "role": "cdn",
+      "license": "Pixabay License",
+      "commercial_safe": true
+    },
+    {
+      "host": "unsplash.com",
+      "origin": "https://unsplash.com",
+      "category": "stock",
+      "role": "web",
+      "license": "Unsplash License",
+      "commercial_safe": true
+    },
+    {
+      "host": "images.unsplash.com",
+      "origin": "https://images.unsplash.com",
+      "category": "stock",
+      "role": "cdn",
+      "license": "Unsplash License",
+      "commercial_safe": true
+    },
+    {
+      "host": "api.unsplash.com",
+      "origin": "https://api.unsplash.com",
+      "category": "stock",
+      "role": "api",
+      "license": "Unsplash License",
+      "commercial_safe": true
+    },
+    {
+      "host": "stocksnap.io",
+      "origin": "https://stocksnap.io",
+      "category": "stock",
+      "role": "web",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "openverse.org",
+      "origin": "https://openverse.org",
+      "category": "aggregator",
+      "role": "web",
+      "license": "CC0 / Public Domain / CC-BY",
+      "commercial_safe": true
+    },
+    {
+      "host": "api.openverse.org",
+      "origin": "https://api.openverse.org",
+      "category": "aggregator",
+      "role": "api",
+      "license": "CC0 / Public Domain / CC-BY",
+      "commercial_safe": true
+    },
+    {
+      "host": "www.nasa.gov",
+      "origin": "https://www.nasa.gov",
+      "category": "government",
+      "role": "web",
+      "license": "NASA Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "images.nasa.gov",
+      "origin": "https://images.nasa.gov",
+      "category": "government",
+      "role": "web",
+      "license": "NASA Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "images-assets.nasa.gov",
+      "origin": "https://images-assets.nasa.gov",
+      "category": "government",
+      "role": "cdn",
+      "license": "NASA Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "images-api.nasa.gov",
+      "origin": "https://images-api.nasa.gov",
+      "category": "government",
+      "role": "api",
+      "license": "NASA Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "www.noaa.gov",
+      "origin": "https://www.noaa.gov",
+      "category": "government",
+      "role": "web",
+      "license": "Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "www.usgs.gov",
+      "origin": "https://www.usgs.gov",
+      "category": "government",
+      "role": "web",
+      "license": "Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "www.dvidshub.net",
+      "origin": "https://www.dvidshub.net",
+      "category": "government",
+      "role": "web",
+      "license": "Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "d1ldvf68ux039x.cloudfront.net",
+      "origin": "https://d1ldvf68ux039x.cloudfront.net",
+      "category": "government",
+      "role": "cdn",
+      "license": "Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "www.loc.gov",
+      "origin": "https://www.loc.gov",
+      "category": "archive",
+      "role": "api",
+      "license": "Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "tile.loc.gov",
+      "origin": "https://tile.loc.gov",
+      "category": "archive",
+      "role": "cdn",
+      "license": "Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "www.si.edu",
+      "origin": "https://www.si.edu",
+      "category": "archive",
+      "role": "web",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "ids.si.edu",
+      "origin": "https://ids.si.edu",
+      "category": "archive",
+      "role": "cdn",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "api.si.edu",
+      "origin": "https://api.si.edu",
+      "category": "archive",
+      "role": "api",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "www.metmuseum.org",
+      "origin": "https://www.metmuseum.org",
+      "category": "archive",
+      "role": "web",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "images.metmuseum.org",
+      "origin": "https://images.metmuseum.org",
+      "category": "archive",
+      "role": "cdn",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "digitalcollections.nypl.org",
+      "origin": "https://digitalcollections.nypl.org",
+      "category": "archive",
+      "role": "web",
+      "license": "Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "wellcomecollection.org",
+      "origin": "https://wellcomecollection.org",
+      "category": "archive",
+      "role": "web",
+      "license": "Public Domain / CC-BY 4.0",
+      "commercial_safe": true
+    },
+    {
+      "host": "archive.org",
+      "origin": "https://archive.org",
+      "category": "archive",
+      "role": "web",
+      "license": "Public Domain / CC0 / CC-BY",
+      "commercial_safe": true
+    }
+  ]
+}
