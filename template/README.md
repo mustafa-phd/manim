@@ -1,11 +1,12 @@
 # Manim studio project
 
 Self-contained template: design tokens, components, audio-locked timing, layout lint, captions, loudness/colour finalize and automated QC.
-Create a project with `python scripts/new_project.py DEST` (from the skill) and run everything inside the Manim venv (`pip install "manim[typst]"` for MathTypst).
+Create a project with `python template/scripts/new_project.py DEST --title "..."` and run everything inside the Manim venv (`pip install "manim[typst]"` for MathTypst). Run `make preflight` first to verify your environment.
 
 ```
-brand/theme.py        colour (WCAG-checked), type scale, spacing, Carbon motion tokens, safe areas: edit only this to re-brand
-brand/components.py   title_card, lower_third, callout, big_number, chip, caption_box, logo_corner (all lint-clean)
+brand/theme.py        colour (WCAG 2.2 AA checked across BG/SURFACE/INDIGO/DATA/UI), type scale, spacing, Carbon motion tokens, safe areas
+brand/components.py   title_card, lower_third, callout, big_number, pct_num, chip, caption_box, logo_corner (all lint-clean)
+brand/three_d.py      true-3D Manim CE 0.22 builders: bar_chart_3d, radial_gauge_3d, orbital_network_3d, institutional_plaque_3d, building_tower_3d
 src/video.py          landscape sample: one section per narration sentence
 src/short.py          vertical 9:16 sample with burned-in captions inside the safe box
 data/script_ar.txt    sentence<TAB>on-screen key phrase, one line per sentence
@@ -20,6 +21,7 @@ deliver/ qc/          outputs: finished files, QC reports and frames
 
 | Command | What it does |
 |---|---|
+| `make preflight` | verify Python, required packages (`manim`, `PIL`, `numpy`, `pytest`), `ffmpeg`/`ffprobe`, `Noto Kufi Arabic` Bold, and WCAG 2.2 AA palette |
 | `make demo` | placeholder voice + 1080p30 render + finalize + QC: proves the toolchain end to end |
 | `make new-voice` | placeholder narration and exact ledger from `data/script_ar.txt` (espeak-ng) |
 | `make align AUDIO=187.5` | ledger from `data/words.json` (ASR / forced-alignment words) and the script; `AUDIO` is the narration length in seconds (required) |
