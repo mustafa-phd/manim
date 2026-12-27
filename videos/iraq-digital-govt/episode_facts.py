@@ -3,7 +3,7 @@
 Single source of truth shared across vertical Shorts (`shorts/scene.py`),
 Shorts captions (`deliver/captions_short.ar.{srt,vtt}`), and 4K thumbnails
 (`thumbnail_gen.py`), eliminating factual drift against `deliver/metadata_seo.md`
-and `video/script-round36.txt`.
+and `videos/iraq-digital-govt/script-round36.txt`.
 """
 from __future__ import annotations
 

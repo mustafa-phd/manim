@@ -11,7 +11,7 @@
      and 0 unresolved Category B claims (`round36-item-141`..`150`, `round36-item-278`).
    - Strict lint rules reject QA leaks and bare domain-root URLs.
 3. `plan/مصادر.md` deterministic sync with `plan/sources.json` and 0 leaked QA-log lines.
-4. `deliver/metadata_seo.md` alignment with canonical `video/script-round36.txt`:
+4. `deliver/metadata_seo.md` alignment with canonical `videos/iraq-digital-govt/script-round36.txt`:
    - 0 bare domain-root source URLs, 0 leaked internal QA notes, 0 unresolved Category B
      claims stated as verified facts, 0 banned disclaimers.
    - YouTube, Facebook, and TikTok/Shorts sections present.
