@@ -22,9 +22,9 @@ except ImportError:  # pragma: no cover - optional in bare stdlib CLI environmen
     np = None
 
 try:
-    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+    from PIL import Image, ImageDraw, ImageFilter
 except ImportError:  # pragma: no cover - optional in bare stdlib CLI environments
-    Image = ImageDraw = ImageEnhance = ImageFilter = None
+    Image = ImageDraw = ImageFilter = None
 
 INDIGO_RGB = (18, 0, 43)
 DARK_VIGNETTE_RGB = (6, 0, 18)
@@ -470,11 +470,34 @@ def photo_scrim_grade(
 
 def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
                 tint_rgb=INDIGO_RGB, sharpen=False):
-    """Apply subtle dark-indigo grading so real photographs stay crisp behind contrast scrims."""
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(con)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    img = Image.blend(img, Image.new("RGB", img.size, tint_rgb), tint)
+    """Apply subtle dark-indigo grading via a single-pass 3x4 color matrix transform."""
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+    darken = float(darken)
+    tint = float(tint)
+    sat = float(sat)
+    con = float(con)
+    if con != 1.0:
+        hist = img.histogram()
+        total = float(max(1, img.width * img.height))
+        mr = sum(i * hist[i] for i in range(256)) / total
+        mg = sum(i * hist[256 + i] for i in range(256)) / total
+        mb = sum(i * hist[512 + i] for i in range(256)) / total
+        mean = float(int(0.299 * mr + 0.587 * mg + 0.114 * mb + 0.5))
+    else:
+        mean = 0.0
+    scale = darken * (1.0 - tint)
+    a = scale * con * sat
+    b = scale * con * (1.0 - sat)
+    off = scale * (1.0 - con) * mean
+    wr, wg, wb = 0.299, 0.587, 0.114
+    tr, tg, tb = float(tint_rgb[0]), float(tint_rgb[1]), float(tint_rgb[2])
+    matrix = (
+        a + b * wr, b * wg, b * wb, off + tint * tr,
+        b * wr, a + b * wg, b * wb, off + tint * tg,
+        b * wr, b * wg, a + b * wb, off + tint * tb,
+    )
+    img = img.convert("RGB", matrix)
     if sharpen:
         img = img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
     return img
@@ -1056,11 +1079,18 @@ class ChapterPlateEngine:
         mask = mask_1d.filter(ImageFilter.GaussianBlur(46)).resize((w, h), Image.Resampling.NEAREST)
         img = Image.composite(r_img, l_img, mask)
         seam_1d = Image.new("RGBA", (w, 1), (0, 0, 0, 0))
+        sx = int(w * seam)
         ImageDraw.Draw(seam_1d).rectangle(
-            [int(w * seam) - 26, 0, int(w * seam) + 26, 0], fill=(4, 0, 16, 120)
+            [sx - 26, 0, sx + 26, 0], fill=(4, 0, 16, 120)
         )
-        seam_layer = seam_1d.filter(ImageFilter.GaussianBlur(30)).resize((w, h), Image.Resampling.NEAREST)
-        img = Image.alpha_composite(img.convert("RGBA"), seam_layer).convert("RGB")
+        seam_blurred = seam_1d.filter(ImageFilter.GaussianBlur(30))
+        bbox = seam_blurred.getbbox()
+        if bbox is not None:
+            x0, _, x1, _ = bbox
+            seam_strip = seam_blurred.crop((x0, 0, x1, 1)).resize(
+                (x1 - x0, h), Image.Resampling.NEAREST
+            )
+            img.paste(seam_strip, (x0, 0), seam_strip)
         finished = self.finish(img, scrims)
         return atomic_save_image(finished, out, quality=quality)
 
