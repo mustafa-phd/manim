@@ -53,7 +53,7 @@ BG_PLATE_CALLS = {
 }
 
 IMAGE_EXT_RE = re.compile(r"^[\w./-]+\.(?:jpg|jpeg|png)$", re.IGNORECASE)
-FORBIDDEN_DISCLAIMER = "رسم توضيحي - بس مو بمقاس"
+FORBIDDEN_DISCLAIMER = "\u0631\u0633\u0645 \u062a\u0648\u0636\u064a\u062d\u064a - \u0628\u0633 \u0645\u0648 \u0628\u0645\u0642\u0627\u0633"
 
 
 def _iter_scene_classes():
@@ -249,3 +249,216 @@ def test_pr12_preserved_and_institutional_guardrails():
         if FORBIDDEN_DISCLAIMER in path.read_text(encoding="utf-8"):
             offenders.append(path.name)
     assert offenders == [], f"Forbidden scale disclaimer found in: {offenders}"
+
+
+# ---------------------------------------------------------------------------
+# 6. Editorial Safety, Landscape & High-Res Gates for Remote Manifest Entries
+# ---------------------------------------------------------------------------
+
+def test_all_remote_manifest_entries_pass_editorial_safety_and_resolution_gates():
+    import media_selector
+
+    manifest_path = REPO_ROOT / "assets" / "media_manifest.json"
+    assert manifest_path.exists(), "assets/media_manifest.json is missing"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    allowed = media_selector.load_allowed_domains()
+
+    remote_entries = [e for e in manifest if e.get("source_type") == "remote"]
+    assert len(remote_entries) >= 10, (
+        f"Expected curated high-res remote entries in media_manifest.json, found {len(remote_entries)}"
+    )
+
+    for entry in remote_entries:
+        rel = entry["path"]
+        w = int(entry.get("width") or 0)
+        h = int(entry.get("height") or 0)
+        assert w >= 1600, f"Remote entry {rel} width {w} < 1600"
+        assert h >= 900, f"Remote entry {rel} height {h} < 900"
+        assert w > h, f"Remote entry {rel} is not landscape ({w}x{h})"
+        aspect = w / h
+        assert aspect >= 1.25, f"Remote entry {rel} aspect {aspect:.2f} < 1.25 ({w}x{h})"
+
+        url = entry.get("source_url", "")
+        assert url.startswith("https://"), f"Non-HTTPS remote URL for {rel}: {url}"
+        assert media_selector.is_url_allowed(url, allowed), (
+            f"Remote URL not in image-source-domains.txt for {rel}: {url}"
+        )
+        assert media_selector.is_metadata_clean(
+            title=entry.get("attribution", ""),
+            description=entry.get("query", ""),
+            license_name=entry.get("license", ""),
+            url=url,
+        ), f"Remote entry {rel} failed editorial safety metadata gate: {entry}"
+        assert entry.get("screening_passed") is True, f"Screening failed for {rel}: {entry}"
+        assert entry.get("screening_flags") == [], f"Screening flags present for {rel}: {entry}"
+
+
+def test_is_metadata_clean_blocks_pr17_editorial_failure_modes():
+    import media_selector
+
+    blocked_samples = [
+        # Nazi propaganda / Hitler Youth / swastika
+        (
+            "File:FHM-282358 Hitler Youth (Hitlerjugend) HQ-building Berlin (c 1933-36) swastika flag Nazi propaganda photo.jpg",
+            "Press office uniformed boys",
+            "https://upload.wikimedia.org/wikipedia/commons/f/f5/FHM-282358_Hitler_Youth.jpg",
+        ),
+        # Gerald Ford Library / NLGRF film contact sheets
+        (
+            "File:Ford A4203 NLGRF photo contact sheet (1975-04-24)(Gerald Ford Library).jpg",
+            "White House Photographic Office",
+            "https://upload.wikimedia.org/wikipedia/commons/f/f1/Ford_A4203_NLGRF_photo_contact_sheet_%281975-04-24%29.jpg",
+        ),
+        (
+            "File:Ford B0605 NLGRF photo contact sheet (1976-06-30)(Gerald Ford Library).jpg",
+            "Contact sheet scan",
+            "",
+        ),
+        # Pre-1980 vintage / archival / book scans
+        (
+            "File:Clan Maclean in The Scottish Nation by William Anderson (1877).png",
+            "Historical illustration",
+            "",
+        ),
+        (
+            "File:Canadian forest industries 1880-1881 (1881) (20523392795).jpg",
+            "Internet Archive Book Images",
+            "",
+        ),
+        (
+            "File:100 Dollars (Piastres) - Tongmenghui (1906) 01.jpg",
+            "Banknote scan",
+            "",
+        ),
+        (
+            "File:Beverly Shores Hotel, circa 1945 - Beverly Shores, Indiana.jpg",
+            "Vintage postcard",
+            "",
+        ),
+        (
+            "File:EssoOfficeBatonRouge1950.jpg",
+            "Gottscho-Schleisner photographer",
+            "https://upload.wikimedia.org/wikipedia/commons/6/66/EssoOfficeBatonRouge1950.jpg",
+        ),
+        # War memorials / military / postage stamps
+        (
+            "File:Hornsea War Memorial.jpg",
+            "Memorial monument",
+            "",
+        ),
+        (
+            "File:Navy Elevated Causeway System 2.jpg",
+            "US Navy military logistics",
+            "",
+        ),
+        (
+            "File:IMA Postage Stamp.jpg",
+            "India Post / Indian Army postage stamp",
+            "",
+        ),
+        # Named foreign politicians / unrelated national seals / off-topic institutions
+        (
+            "File:French Foreign Minister Jean-Noël Barrot and United States Secretary of State Antony Blinken.jpg",
+            "Official State Department photo",
+            "",
+        ),
+        (
+            "File:Rajnath Singh and the Minister of Commerce and Industry signing agreement.jpg",
+            "Ministry of Home Affairs",
+            "",
+        ),
+        (
+            "File:Creating Seal of the President of Ukraine.jpg",
+            "Presidential seal",
+            "",
+        ),
+        (
+            "File:Hallway, Log Cabin Association Elementary School, Barkers Creek, NC.jpg",
+            "School hallway",
+            "",
+        ),
+        (
+            "File:D.C. Booth Historic NFH National Fish and Aquatic Conservation Archives rolling shelves.png",
+            "USFWS archive",
+            "",
+        ),
+        (
+            "File:2026-03-03 Afroza Khanam, Minister of Civil Aviation and Tourism, chairs inter-ministerial meeting.jpg",
+            "Press Information Department",
+            "",
+        ),
+    ]
+    for title, desc, url in blocked_samples:
+        assert not media_selector.is_metadata_clean(title=title, description=desc, url=url), (
+            f"is_metadata_clean() failed to block unsafe candidate: {title}"
+        )
+
+    clean_samples = [
+        (
+            "Wikimedia Commons (File:Kashima-Oil East-gate Night.jpg, CC BY-SA 4.0)",
+            "oil refinery night lights industrial",
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Kashima-Oil_East-gate_Night.jpg/1920px-Kashima-Oil_East-gate_Night.jpg",
+        ),
+        (
+            "Wikimedia Commons (File:Sunset in Baghdad, Iraq.jpg, CC BY-SA 4.0)",
+            "Baghdad sunset cityscape",
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8c/Sunset_in_Baghdad%2C_Iraq.jpg/1920px-Sunset_in_Baghdad%2C_Iraq.jpg",
+        ),
+        (
+            "Dan DeLuca via Wikimedia Commons (File:Container-port in Buenos Aires.jpg)",
+            "shipping port gantry cranes containers",
+            "https://upload.wikimedia.org/wikipedia/commons/a/af/Container-port_in_Buenos_Aires.jpg",
+        ),
+        (
+            "Wikimedia Commons (File:Ziggarat of Ur 001.jpg, Public domain)",
+            "Ziggurat of Ur Nasiriyah Sumerian temple facade",
+            "https://upload.wikimedia.org/wikipedia/commons/6/6b/Ziggarat_of_Ur_001.jpg",
+        ),
+        (
+            "Wikimedia Commons (File:CERN Server 03.jpg, CC BY-SA 3.0)",
+            "computing data center server hall",
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d7/CERN_Server_03.jpg/1920px-CERN_Server_03.jpg",
+        ),
+    ]
+    for title, desc, url in clean_samples:
+        assert media_selector.is_metadata_clean(title=title, description=desc, url=url), (
+            f"is_metadata_clean() falsely rejected clean candidate: {title}"
+        )
+
+
+def test_remote_candidate_resolution_aspect_and_semantic_gates():
+    import media_selector
+
+    # Low-res and portrait/square candidates must be rejected
+    assert media_selector._score_candidate(400, 325, "CC BY 4.0") < 0
+    assert media_selector._score_candidate(720, 525, "Public domain") < 0
+    assert media_selector._score_candidate(1280, 720, "CC0") < 0
+    assert media_selector._score_candidate(2448, 3264, "CC BY-SA 3.0") < 0
+    assert media_selector._score_candidate(3024, 4032, "CC BY 2.0") < 0
+    assert media_selector._score_candidate(1663, 1836, "CC BY-SA 4.0") < 0
+    assert media_selector._score_candidate(1600, 1500, "CC0") < 0
+
+    # High-res landscape (>= 1600x900, aspect >= 1.25) candidates pass
+    assert media_selector._score_candidate(1612, 998, "CC BY-SA 4.0") > 0
+    assert media_selector._score_candidate(1920, 1080, "CC0") > 0
+    assert media_selector._score_candidate(3840, 2160, "Public domain") > 0
+
+    # Zero-overlap / weak-overlap Wikimedia hits must be rejected
+    assert media_selector._semantic_relevance_score(
+        "national data infrastructure center corridor",
+        title="File:Landsat 2 First Light.png",
+        description="Satellite orbital imagery from 1975",
+    ) == 0.0
+    assert media_selector._semantic_relevance_score(
+        "Iraqi local shops market merchants street",
+        title="File:Hornsea War Memorial.jpg",
+        description="Stone war memorial in Yorkshire",
+    ) == 0.0
+
+    # Strong semantic overlap passes
+    assert media_selector._semantic_relevance_score(
+        "shipping port gantry cranes containers",
+        title="File:Container-port in Buenos Aires.jpg",
+        description="Cargo shipping containers and gantry cranes at the port",
+    ) > 0.0
+

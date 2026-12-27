@@ -26,7 +26,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -62,6 +62,59 @@ OCR_FORBIDDEN_RE = re.compile(
     r")\b",
     re.IGNORECASE,
 )
+
+# Strict remote photo resolution & landscape aspect-ratio gates
+MIN_REMOTE_WIDTH = 1600
+MIN_REMOTE_HEIGHT = 900
+MIN_REMOTE_ASPECT = 1.25
+
+# Editorial / content safety denylist (blocks extremist/propaganda, military/war,
+# film contact sheets, postage stamps, archival book scans, and off-topic foreign
+# politicians or national seals).
+EDITORIAL_DENYLIST_SUBSTRINGS = (
+    # Offensive / extremist / propaganda
+    "nazi", "hitler", "swastika", "propaganda", "fascis", "hitlerjugend",
+    "third reich", "wehrmacht", "gestapo",
+    # War memorials / cemeteries / military institutions
+    "war memorial", "cemetery", "indian army", "india post",
+    "white house photographic",
+    # Film contact sheets / postage stamps / archival book scans
+    "contact sheet", "nlgrf", "gerald ford library", "postage stamp",
+    "book images", "internet archive", "circa 19", "circa 18",
+    # Named foreign politicians / unrelated national seals / off-topic noise
+    "blinken", "barrot", "rajnath", "president of ukraine",
+    "foreign minister", "secretary of state", "state department",
+    "minister of ", "home secretary", "ministry of home",
+    "prime minister's office", "press information department",
+    "press information bureau", "mutual legal assistance",
+    "chairs inter-ministerial",
+    "clan maclean", "elementary school", "fish and aquatic",
+    "tongmenghui", "beverly shores", "hornsea", "scottish nation",
+    "usfws", "essooffice",
+)
+
+EDITORIAL_DENYLIST_REGEXES = (
+    # Military / war / weapons / graves (word-bounded to avoid false positives)
+    re.compile(
+        r"\b(?:grave(?:s|yard)?|battle(?:s|field)?|navy|army|military|"
+        r"soldier(?:s)?|weapon(?:s|ry)?|gun(?:s)?|tank(?:s)?)\b",
+        re.IGNORECASE,
+    ),
+    # Pre-1980 vintage / historical archival years (sparing pixel widths like 1920px / 1920x1080)
+    re.compile(r"(?<!\d)(?:18\d{2}|19[0-7]\d)(?!\d|px\b|x\d)", re.IGNORECASE),
+)
+
+# Generic stopwords excluded from semantic query-to-candidate relevance matching
+QUERY_STOPWORDS = frozenset({
+    "the", "and", "for", "with", "from", "into", "that", "this", "are", "was",
+    "file", "jpg", "jpeg", "png", "webp", "photo", "image", "picture", "view",
+    "cropped", "wikimedia", "commons", "modern", "local", "official", "public",
+    "national", "new", "old", "dark", "night", "light", "lights", "closeup",
+    "macro", "perspective", "activity", "system", "area", "room", "hall",
+    "building", "city", "street", "historic", "traditional", "digital",
+    "electronic", "government", "state", "global", "international", "high",
+    "small", "large", "open", "closed", "front", "back", "side", "top",
+})
 
 # Semantic theme library: logical stem -> (search query, Arabic shot context, visual motif, accent RGB, transparent)
 THEME_LIBRARY = {
@@ -256,7 +309,8 @@ THEME_LIBRARY = {
 }
 
 
-# Curated high-impact Wikimedia Commons photographs (strictly allowlisted)
+# Curated high-impact Wikimedia Commons photographs (strictly allowlisted,
+# verified >= 1600x900 landscape, editorially clean, watermark-free)
 CURATED_REMOTE_ASSETS = {
     "oil.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Kashima-Oil_East-gate_Night.jpg/1920px-Kashima-Oil_East-gate_Night.jpg",
@@ -273,6 +327,83 @@ CURATED_REMOTE_ASSETS = {
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Sunset in Baghdad, Iraq.jpg, CC BY-SA 4.0)",
         "crop_box": (0.0, 0.06, 1.0, 0.84),
+    },
+    "ziggurat.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Ziggarat_of_Ur_001.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Ziggarat_of_Ur_001.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "Public domain",
+        "attribution": "Wikimedia Commons (File:Ziggarat of Ur 001.jpg, Public domain)",
+    },
+    "ziggurat_first.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg/1920px-Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/46/Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Ziggurat of Ur Site in Nasiriyah 19.jpg, CC BY-SA 4.0)",
+    },
+    "ch02_04/servers_cern.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d7/CERN_Server_03.jpg/1920px-CERN_Server_03.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 3.0",
+        "attribution": "Wikimedia Commons (File:CERN Server 03.jpg, CC BY-SA 3.0)",
+    },
+    "ch05_07/portcrane.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Container-port_in_Buenos_Aires.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Container-port_in_Buenos_Aires.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY 2.0",
+        "attribution": "Dan DeLuca via Wikimedia Commons (File:Container-port in Buenos Aires.jpg)",
+    },
+    "ch08_10/servers_corridor.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/Wikimedia_Foundation_Servers-8055_35.jpg/1920px-Wikimedia_Foundation_Servers-8055_35.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Wikimedia_Foundation_Servers-8055_35.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 3.0",
+        "attribution": "Victorgrigas via Wikimedia Commons (File:Wikimedia Foundation Servers-8055 35.jpg)",
+    },
+    "ch08_10/researcher_fix2.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Scientists_use_a_low_temperature_scanning_electron_microscope_%28LT-SEM%29_to_view_anatomical_structures_needed_to_identify_nematodes_like_the_Parasitorhabditis_-_USDA-ARS.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Scientists_use_a_low_temperature_scanning_electron_microscope_%28LT-SEM%29_to_view_anatomical_structures_needed_to_identify_nematodes_like_the_Parasitorhabditis_-_USDA-ARS.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY 2.0",
+        "attribution": "U.S. Department of Agriculture via Wikimedia Commons (File:Scientists use a low temperature scanning electron microscope (LT-SEM) to view anatomical structures needed to identify nematodes like the Parasitorhabditis - USDA-ARS.jpg)",
+    },
+    "ch08_10/ethernet.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/7/71/RJ-45_Ethernet_socket_on_Lenovo_T410_Laptop_%28cropped%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/RJ-45_Ethernet_socket_on_Lenovo_T410_Laptop_%28cropped%29.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Pittigrilli via Wikimedia Commons (File:RJ-45 Ethernet socket on Lenovo T410 Laptop (cropped).jpg)",
+    },
+    "ch08_10/s81d_local_card_sale.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c0/M%26T_Bank_Kenmore_Branch_-_former_First_National_Bank_of_Kenmore_-_Kenmore%2C_New_York_-_20220331.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c0/M%26T_Bank_Kenmore_Branch_-_former_First_National_Bank_of_Kenmore_-_Kenmore%2C_New_York_-_20220331.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Andre Carrotflower via Wikimedia Commons (File:M&T Bank Kenmore Branch - former First National Bank of Kenmore - Kenmore, New York - 20220331.jpg)",
+    },
+    "ch11_14/cctv.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Surveillance_camera_on_a_building_wall_recording_the_activity_in_a_pedestrian_area_%2851166574352%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Surveillance_camera_on_a_building_wall_recording_the_activity_in_a_pedestrian_area_%2851166574352%29.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY 2.0",
+        "attribution": "Ivan Radic via Wikimedia Commons (File:Surveillance camera on a building wall recording the activity in a pedestrian area (51166574352).jpg)",
+    },
+    "ch11_14/riyadh.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/20/Riyadh_Skyline.jpg/1920px-Riyadh_Skyline.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Riyadh_Skyline.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Riyadh Skyline.jpg, CC BY-SA 4.0)",
+    },
+    "ch11_14/datacenter.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/Wikimedia_Foundation_Servers-8055_07.jpg/1920px-Wikimedia_Foundation_Servers-8055_07.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/46/Wikimedia_Foundation_Servers-8055_07.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 3.0",
+        "attribution": "Victorgrigas via Wikimedia Commons (File:Wikimedia Foundation Servers-8055 07.jpg)",
     },
 }
 
@@ -310,10 +441,62 @@ def is_url_allowed(url, allowed_domains=None):
     return any(host == d or host.endswith("." + d) for d in allowed)
 
 
-def is_metadata_clean(title="", description="", license_name=""):
-    """Reject candidates mentioning stock watermarks or corporate logos."""
-    blob = f"{title} {description} {license_name}".lower()
-    return not any(bad in blob for bad in FORBIDDEN_KEYWORDS)
+def is_metadata_clean(title="", description="", license_name="", categories="", url=""):
+    """Reject candidates mentioning stock watermarks, corporate logos, propaganda,
+    extremist/military/war content, film contact sheets, postage stamps, pre-1980
+    archival scans, or off-topic foreign politicians and national seals."""
+    decoded_url = unquote(url or "")
+    raw_blob = f"{title} {description} {license_name} {categories} {decoded_url}".lower()
+    # Normalize underscores/hyphens/slashes to spaces so filename tokens match cleanly
+    norm_blob = re.sub(r"[_/\\|]+", " ", raw_blob)
+    if any(bad in raw_blob or bad in norm_blob for bad in FORBIDDEN_KEYWORDS):
+        return False
+    if any(bad in raw_blob or bad in norm_blob for bad in EDITORIAL_DENYLIST_SUBSTRINGS):
+        return False
+    if any(rx.search(norm_blob) for rx in EDITORIAL_DENYLIST_REGEXES):
+        return False
+    return True
+
+
+def _tokenize_semantic(text):
+    """Extract normalized meaningful non-stopword semantic tokens from text."""
+    norm = re.sub(r"[_/\\-]+", " ", (text or "").lower())
+    tokens = set()
+    for tok in re.findall(r"[a-z]{3,}", norm):
+        if tok in QUERY_STOPWORDS:
+            continue
+        # Simple plural normalization for robust token overlap
+        if len(tok) > 4 and tok.endswith("ies"):
+            stem = tok[:-3] + "y"
+        elif len(tok) > 4 and tok.endswith("s") and not tok.endswith("ss"):
+            stem = tok[:-1]
+        else:
+            stem = tok
+        if stem not in QUERY_STOPWORDS:
+            tokens.add(stem)
+    return tokens
+
+
+def _semantic_relevance_score(query, title="", description="", categories=""):
+    """Require candidate title/description to share meaningful non-stopword semantic
+    tokens with the shot's query. Returns 0.0 if below threshold, else positive bonus."""
+    q_tokens = _tokenize_semantic(query)
+    if not q_tokens:
+        return 0.0
+    title_tokens = _tokenize_semantic(title)
+    body_tokens = _tokenize_semantic(f"{description} {categories}")
+    all_cand_tokens = title_tokens | body_tokens
+
+    title_hits = len(q_tokens & title_tokens)
+    total_hits = len(q_tokens & all_cand_tokens)
+    min_required = 2 if len(q_tokens) >= 3 else 1
+    overlap_ratio = total_hits / len(q_tokens)
+
+    # Require at least one meaningful query token in the candidate title AND
+    # sufficient overall overlap so zero/weak-overlap random hits are rejected.
+    if title_hits < 1 or total_hits < min_required or overlap_ratio < 0.34:
+        return 0.0
+    return round(1.0 + 2.5 * overlap_ratio + 0.5 * min(title_hits, 3), 4)
 
 
 def validate_asset_rel_path(rel_path):
@@ -722,10 +905,14 @@ def _theme_for(rel_path):
 
 
 def _score_candidate(width, height, license_name=""):
-    """Rank higher-resolution 16:9 open-license candidates first."""
-    if width < 800 or height < 450:
+    """Rank higher-resolution landscape (>=1600x900, aspect >=1.25) open-license candidates."""
+    if width < MIN_REMOTE_WIDTH or height < MIN_REMOTE_HEIGHT:
+        return -1.0
+    if width <= height:
         return -1.0
     aspect = width / max(height, 1)
+    if aspect < MIN_REMOTE_ASPECT:
+        return -1.0
     aspect_penalty = abs(aspect - (16.0 / 9.0)) * 2.0
     res_score = min(width / 1920.0, 2.5) * 3.0
     lic = (license_name or "").lower()
@@ -734,7 +921,8 @@ def _score_candidate(width, height, license_name=""):
 
 
 def fetch_wikimedia_candidates(query, allowed_domains, timeout=8):
-    """Search Wikimedia Commons and return ranked clean, high-res, allowlisted candidates."""
+    """Search Wikimedia Commons and return ranked clean, high-res landscape,
+    semantically verified, allowlisted candidates."""
     try:
         import requests
     except ImportError:
@@ -779,13 +967,21 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8):
         lic = meta.get("LicenseShortName", {}).get("value", "Wikimedia Commons Open License")
         artist = re.sub(r"<[^>]+>", "", meta.get("Artist", {}).get("value", "Wikimedia Contributor")).strip()
         desc = re.sub(r"<[^>]+>", "", meta.get("ImageDescription", {}).get("value", "")).strip()
-        if not is_metadata_clean(title, desc, lic):
+        cats = re.sub(r"<[^>]+>", "", meta.get("Categories", {}).get("value", "")).strip()
+        if not is_metadata_clean(title, desc, lic, categories=cats, url=url):
             continue
-        w = int(info.get("thumbwidth") or info.get("width") or 0)
-        h = int(info.get("thumbheight") or info.get("height") or 0)
+        rel_score = _semantic_relevance_score(query, title=title, description=desc, categories=cats)
+        if rel_score <= 0.0:
+            continue
+        orig_w = int(info.get("width") or 0)
+        orig_h = int(info.get("height") or 0)
+        w = int(info.get("thumbwidth") or orig_w)
+        h = int(info.get("thumbheight") or orig_h)
+        if orig_w < MIN_REMOTE_WIDTH or orig_h < MIN_REMOTE_HEIGHT:
+            continue
         sc = _score_candidate(w, h, lic)
         if sc > 0.0:
-            ranked.append((sc, {
+            ranked.append((sc + rel_score, {
                 "url": url,
                 "source_domain": urlparse(url).netloc,
                 "license": lic,
@@ -804,9 +1000,10 @@ def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
 
 
 def download_verified_image(url, dest_path, allowed_domains, timeout=12,
-                            screen=True, return_verdict=False):
-    """Download an image strictly from an allowlisted HTTPS domain, run the
-    pre-acceptance visual/OCR watermark screening gate, and save atomically."""
+                            screen=True, return_verdict=False,
+                            min_width=400, min_height=250, min_aspect=MIN_REMOTE_ASPECT):
+    """Download an image strictly from an allowlisted HTTPS domain, verify landscape
+    dimensions, run the pre-acceptance visual/OCR watermark screening gate, and save atomically."""
     if not is_url_allowed(url, allowed_domains):
         raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
     import requests
@@ -815,8 +1012,13 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
     resp.raise_for_status()
     img = Image.open(io.BytesIO(resp.content))
     img.load()
-    if img.width < 400 or img.height < 250:
-        raise ValueError(f"Image too small: {img.width}x{img.height}")
+    if img.width < min_width or img.height < min_height:
+        raise ValueError(f"Image too small: {img.width}x{img.height} (min {min_width}x{min_height})")
+    aspect = img.width / max(img.height, 1)
+    if img.width <= img.height or aspect < min_aspect:
+        raise ValueError(
+            f"Image is not landscape ({img.width}x{img.height}, aspect={aspect:.2f} < {min_aspect})"
+        )
 
     verdict = {"passed": True, "score": 1.0, "flags": [], "ocr_used": False, "metrics": {}}
     if screen:
@@ -1041,8 +1243,22 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
         curated = CURATED_REMOTE_ASSETS.get(norm_rel)
         if curated is not None:
             try:
+                if not is_metadata_clean(
+                    title=curated["attribution"],
+                    description=query,
+                    license_name=curated["license"],
+                    url=curated["source_url"],
+                ):
+                    raise ValueError(f"Curated asset failed editorial metadata gate: {norm_rel}")
                 w, h, verdict = download_verified_image(
-                    curated["url"], dest, allowed, screen=True, return_verdict=True,
+                    curated["url"],
+                    dest,
+                    allowed,
+                    screen=True,
+                    return_verdict=True,
+                    min_width=MIN_REMOTE_WIDTH,
+                    min_height=MIN_REMOTE_HEIGHT,
+                    min_aspect=MIN_REMOTE_ASPECT,
                 )
                 crop_box = curated.get("crop_box")
                 if crop_box is not None:
@@ -1053,8 +1269,16 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
                             int(iw * crop_box[0]), int(ih * crop_box[1]),
                             int(iw * crop_box[2]), int(ih * crop_box[3]),
                         ))
+                        cw, ch = cropped.size
+                        if (
+                            cw < MIN_REMOTE_WIDTH
+                            or ch < MIN_REMOTE_HEIGHT
+                            or cw <= ch
+                            or (cw / max(ch, 1)) < MIN_REMOTE_ASPECT
+                        ):
+                            raise ValueError(f"Cropped curated asset below 4K-ready gate: {cw}x{ch}")
                         _atomic_save_pil(cropped, dest, quality=94)
-                        w, h = cropped.size
+                        w, h = cw, ch
                 meta = {
                     "path": norm_rel,
                     "query": query,
