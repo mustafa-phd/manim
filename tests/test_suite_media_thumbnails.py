@@ -158,6 +158,24 @@ def test_shipped_variant_b_covers_intact_and_youtube_upload_under_2mb(tmp_path: 
     assert out.is_file() and out.stat().st_size <= 120_000 and res["youtube_upload_bytes"] <= 120_000
 
 
+def test_subtitle_pillars_share_exact_typographic_baseline():
+    pil_features = pytest.importorskip("PIL.features")
+    if not pil_features.check("raqm"):
+        pytest.skip("Pillow RAQM not available")
+    pil_img = pytest.importorskip("PIL.Image")
+    pil_draw = pytest.importorskip("PIL.ImageDraw")
+    probe = pil_draw.Draw(pil_img.new("RGBA", (2000, 400)))
+    layout = thumbnail_gen._layout_subtitle_pillars_rtl(
+        probe, thumbnail_gen.DEFAULT_SUBTITLE, thumbnail_gen.resolve_noto_kufi_bold(), 1880, 100, 1500, 76, 52
+    )
+    assert layout is not None
+    font, parts, bboxes, _, _, baseline_y, _ = layout
+    assert len(parts) == 3 and all(
+        thumbnail_gen._compute_rtl_text_bbox(probe, p, 1880, 100, font, baseline_y=baseline_y)[1] - b[1] == baseline_y
+        for p, b in zip(parts, bboxes)
+    )
+
+
 # ---------------------------------------------------------------------------
 # 4. Official Portraits Inventory
 # ---------------------------------------------------------------------------
