@@ -16,7 +16,9 @@ semantic shot descriptions grounded in video/script-round36.txt.
 """
 import argparse
 import ast
+import concurrent.futures
 import contextlib
+import email.utils
 import hashlib
 import io
 import ipaddress
@@ -32,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
@@ -121,7 +124,23 @@ ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
     "image/tiff",
 })
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
-_DNS_PIN_LOCK = threading.RLock()
+
+# Manifest content-hash screening cache version (bump whenever screening/classification rules change)
+SCREENING_SCHEMA_VERSION = 1
+DEFAULT_RESOLVE_WORKERS = 6
+MAX_CONCURRENT_PER_HOST = 3
+_MAX_THREAD_SESSIONS = 32
+_MANIFEST_CACHE_LOCK = threading.Lock()
+_MANIFEST_INDEX_CACHE: dict[str, tuple[int, int, dict[str, dict]]] = {}
+_HOST_SEMAPHORES_LOCK = threading.Lock()
+_HOST_SEMAPHORES: dict[str, threading.BoundedSemaphore] = {}
+_THREAD_LOCAL_HTTP = threading.local()
+_DISPATCH_INSTALL_LOCK = threading.Lock()
+_TLS_DNS_STATE = threading.local()
+_GETADDRINFO_ORIG = None
+_GETADDRINFO_REFCOUNT = 0
+_CREATE_CONN_ORIG = None
+_CREATE_CONN_REFCOUNT = 0
 
 # Editorial / content safety denylist (blocks extremist/propaganda, military/war,
 # film contact sheets, postage stamps, archival book scans, and off-topic foreign
@@ -764,47 +783,276 @@ def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
     return clean_url
 
 
+def _get_host_semaphore(host: str) -> threading.BoundedSemaphore:
+    """Return a per-host BoundedSemaphore capping concurrent in-flight requests per API host."""
+    norm = str(host or "").rstrip(".").lower()
+    sem = _HOST_SEMAPHORES.get(norm)
+    if sem is not None:
+        return sem
+    with _HOST_SEMAPHORES_LOCK:
+        sem = _HOST_SEMAPHORES.get(norm)
+        if sem is None:
+            sem = threading.BoundedSemaphore(MAX_CONCURRENT_PER_HOST)
+            _HOST_SEMAPHORES[norm] = sem
+        return sem
+
+
+def _parse_retry_after(raw_header, default_delay: float) -> float:
+    """Parse HTTP Retry-After header (seconds or HTTP-date), clamped to [0.0, 10.0] seconds."""
+    if raw_header is None:
+        return default_delay
+    text = str(raw_header).strip()
+    if not text:
+        return default_delay
+    try:
+        val = float(text)
+        return max(0.0, min(10.0, val))
+    except ValueError:
+        pass
+    try:
+        dt = email.utils.parsedate_to_datetime(text)
+        delta = dt.timestamp() - time.time()
+        return max(0.0, min(10.0, delta))
+    except Exception:
+        return default_delay
+
+
+def _connect_pinned_socket(
+    pinned_addrs,
+    target_host,
+    timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+    source_address=None,
+    socket_options=None,
+):
+    """Connect directly to pre-validated `(family, ip_str, port)` without a second DNS lookup."""
+    last_err = None
+    for family, ip_str, pinned_port in pinned_addrs:
+        ip_obj = ipaddress.ip_address(ip_str)
+        if _is_ip_blocked(ip_obj):
+            raise ValueError(f"SSRF blocked at socket connect: {ip_obj}")
+        sock = None
+        try:
+            sock = socket.socket(family, socket.SOCK_STREAM)
+            if socket_options is not None:
+                for opt in socket_options:
+                    sock.setsockopt(*opt)
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect((ip_str, pinned_port))
+            return sock
+        except OSError as exc:
+            last_err = exc
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+    if last_err is not None:
+        raise last_err
+    raise OSError(f"Failed to connect to pinned addresses for {target_host!r}")
+
+
+def _make_pinned_https_pool_class(target_host: str, target_port: int, pinned_addrs):
+    """Build a urllib3 HTTPSConnectionPool subclass pinned to pre-validated IPs.
+
+    Preserves the original `host` on the connection object so urllib3 sends the exact
+    HTTP `Host` header, TLS SNI `server_hostname`, and certificate hostname verification
+    while connecting directly to pre-validated public IPs with zero second DNS lookups
+    and zero global locking.
+    """
+    from urllib3.connection import HTTPSConnection
+    from urllib3.connectionpool import HTTPSConnectionPool
+    from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
+
+    norm_target = target_host.rstrip(".").lower()
+    pinned_tuple = tuple(pinned_addrs)
+
+    class _PinnedHTTPSConnection(HTTPSConnection):
+        _pinned_target_host = norm_target
+        _pinned_target_port = int(target_port)
+        _pinned_addrs = pinned_tuple
+
+        def _new_conn(self):
+            conn_host = str(self.host).rstrip(".").lower()
+            conn_port = int(self.port) if self.port is not None else 443
+            if (
+                self._pinned_addrs
+                and conn_host == self._pinned_target_host
+                and conn_port == self._pinned_target_port
+            ):
+                try:
+                    return _connect_pinned_socket(
+                        self._pinned_addrs,
+                        self._pinned_target_host,
+                        timeout=self.timeout,
+                        source_address=self.source_address,
+                        socket_options=self.socket_options,
+                    )
+                except socket.timeout as exc:
+                    raise ConnectTimeoutError(
+                        self,
+                        f"Connection to {self.host} timed out. (connect timeout={self.timeout})",
+                    ) from exc
+                except ValueError:
+                    raise
+                except OSError as exc:
+                    raise NewConnectionError(
+                        self, f"Failed to establish a new pinned connection: {exc}"
+                    ) from exc
+            return super()._new_conn()
+
+    class _PinnedHTTPSConnectionPool(HTTPSConnectionPool):
+        ConnectionCls = _PinnedHTTPSConnection
+
+    return _PinnedHTTPSConnectionPool
+
+
+def _make_pinned_http_adapter(
+    target_host: str,
+    target_port: int,
+    pinned_addrs,
+    pool_connections: int = 8,
+    pool_maxsize: int = 8,
+):
+    """Build a requests HTTPAdapter backed by a DNS-pinned HTTPSConnectionPool."""
+    from requests.adapters import HTTPAdapter
+
+    pool_cls = _make_pinned_https_pool_class(target_host, target_port, pinned_addrs)
+
+    class _PinnedDNSHTTPAdapter(HTTPAdapter):
+        def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
+            super().init_poolmanager(connections, maxsize, block=block, **pool_kwargs)
+            self.poolmanager.pool_classes_by_scheme = {
+                **self.poolmanager.pool_classes_by_scheme,
+                "https": pool_cls,
+            }
+
+    return _PinnedDNSHTTPAdapter(
+        pool_connections=pool_connections,
+        pool_maxsize=pool_maxsize,
+    )
+
+
+def _get_thread_pinned_session(host: str, port: int, pinned_addrs):
+    """Return a thread-local pooled requests.Session pinned to `(host, port, pinned_addrs)`."""
+    import requests
+
+    sessions = getattr(_THREAD_LOCAL_HTTP, "sessions", None)
+    if sessions is None:
+        sessions = {}
+        _THREAD_LOCAL_HTTP.sessions = sessions
+
+    key = (host.rstrip(".").lower(), int(port), tuple(pinned_addrs))
+    sess = sessions.get(key)
+    if sess is not None:
+        return sess
+
+    if len(sessions) >= _MAX_THREAD_SESSIONS:
+        oldest_key = next(iter(sessions))
+        old_sess = sessions.pop(oldest_key)
+        try:
+            old_sess.close()
+        except Exception:
+            pass
+
+    sess = requests.Session()
+    adapter = _make_pinned_http_adapter(host, port, pinned_addrs, pool_connections=8, pool_maxsize=8)
+    sess.mount("https://", adapter)
+    sessions[key] = sess
+    return sess
+
+
+def _thread_local_getaddrinfo_dispatch(h, p, family=0, type=0, proto=0, flags=0):
+    stack = getattr(_TLS_DNS_STATE, "getaddrinfo_stack", None)
+    if stack:
+        norm_host, target_port, pinned_addrinfo = stack[-1]
+        if isinstance(h, str) and h.rstrip(".").lower() == norm_host and (p is None or int(p) == target_port):
+            filtered = [
+                rec for rec in pinned_addrinfo
+                if (family in (0, rec[0])) and (type in (0, rec[1]))
+            ]
+            return filtered or list(pinned_addrinfo)
+    return _GETADDRINFO_ORIG(h, p, family, type, proto, flags)
+
+
 @contextlib.contextmanager
 def _pin_dns_resolution(host, port, pinned_addrinfo):
-    """Pin socket.getaddrinfo for `(host, port)` to pre-validated addrinfo records.
-
-    Eliminates the TOCTOU DNS-rebinding window between `resolve_and_validate_remote_url()`
-    and the outbound TCP connect inside `requests.get()`, while preserving TLS SNI and
-    certificate hostname verification for `host`.
-    """
+    """Lock-free thread-local DNS pin for compatibility with monkeypatched `requests.get`."""
+    global _GETADDRINFO_ORIG, _GETADDRINFO_REFCOUNT
     if not pinned_addrinfo:
         yield
         return
-    with _DNS_PIN_LOCK:
-        orig_getaddrinfo = socket.getaddrinfo
-        norm_host = host.rstrip(".").lower()
-        target_port = int(port)
 
-        def _pinned_getaddrinfo(h, p, family=0, type=0, proto=0, flags=0):
-            if isinstance(h, str) and h.rstrip(".").lower() == norm_host and (p is None or int(p) == target_port):
-                filtered = [
-                    rec for rec in pinned_addrinfo
-                    if (family in (0, rec[0])) and (type in (0, rec[1]))
-                ]
-                return filtered or list(pinned_addrinfo)
-            return orig_getaddrinfo(h, p, family, type, proto, flags)
+    norm_host = host.rstrip(".").lower()
+    target_port = int(port)
+    stack = getattr(_TLS_DNS_STATE, "getaddrinfo_stack", None)
+    if stack is None:
+        stack = []
+        _TLS_DNS_STATE.getaddrinfo_stack = stack
 
-        socket.getaddrinfo = _pinned_getaddrinfo
-        try:
-            yield
-        finally:
-            socket.getaddrinfo = orig_getaddrinfo
+    with _DISPATCH_INSTALL_LOCK:
+        if _GETADDRINFO_REFCOUNT == 0:
+            _GETADDRINFO_ORIG = socket.getaddrinfo
+            socket.getaddrinfo = _thread_local_getaddrinfo_dispatch
+        _GETADDRINFO_REFCOUNT += 1
+    stack.append((norm_host, target_port, pinned_addrinfo))
+    try:
+        yield
+    finally:
+        stack.pop()
+        with _DISPATCH_INSTALL_LOCK:
+            _GETADDRINFO_REFCOUNT -= 1
+            if _GETADDRINFO_REFCOUNT == 0 and _GETADDRINFO_ORIG is not None:
+                socket.getaddrinfo = _GETADDRINFO_ORIG
+                _GETADDRINFO_ORIG = None
+
+
+def _thread_local_create_connection_dispatch(
+    address,
+    timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+    source_address=None,
+    socket_options=None,
+):
+    stack = getattr(_TLS_DNS_STATE, "create_conn_stack", None)
+    if stack:
+        norm_target, target_port, pinned_addrs = stack[-1]
+        host, port = address
+        norm_host = str(host).rstrip(".").lower()
+        if norm_host != norm_target or int(port) != int(target_port):
+            try:
+                ip_obj = ipaddress.ip_address(norm_host.strip("[]"))
+                if _is_ip_blocked(ip_obj):
+                    raise ValueError(f"SSRF blocked at socket connect: {ip_obj}")
+            except ValueError as exc:
+                if "SSRF blocked" in str(exc):
+                    raise
+            return _CREATE_CONN_ORIG(
+                address,
+                timeout=timeout,
+                source_address=source_address,
+                socket_options=socket_options,
+            )
+        return _connect_pinned_socket(
+            pinned_addrs,
+            norm_target,
+            timeout=timeout,
+            source_address=source_address,
+            socket_options=socket_options,
+        )
+    return _CREATE_CONN_ORIG(
+        address,
+        timeout=timeout,
+        source_address=source_address,
+        socket_options=socket_options,
+    )
 
 
 @contextlib.contextmanager
 def _pinned_dns_connection(target_host, target_port, pinned_addrs):
-    """Pin urllib3 socket connections for `target_host` to pre-validated IPs.
-
-    Eliminates DNS rebinding TOCTOU by preventing a second DNS lookup during
-    `requests.get(...)` and re-validating the target IP at socket-connect time,
-    while preserving TLS SNI (`server_hostname`), certificate verification, and
-    the HTTP `Host` header.
-    """
+    """Lock-free thread-local urllib3 connection pin (backward-compatible helper)."""
+    global _CREATE_CONN_ORIG, _CREATE_CONN_REFCOUNT
     if not pinned_addrs:
         yield
         return
@@ -816,66 +1064,26 @@ def _pinned_dns_connection(target_host, target_port, pinned_addrs):
         return
 
     norm_target = target_host.rstrip(".").lower()
-    with _DNS_PIN_LOCK:
-        orig_create_connection = urllib3_conn.create_connection
+    stack = getattr(_TLS_DNS_STATE, "create_conn_stack", None)
+    if stack is None:
+        stack = []
+        _TLS_DNS_STATE.create_conn_stack = stack
 
-        def _pinned_create_connection(
-            address,
-            timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
-            source_address=None,
-            socket_options=None,
-        ):
-            host, port = address
-            norm_host = str(host).rstrip(".").lower()
-            if norm_host != norm_target or int(port) != int(target_port):
-                # Re-validate any unexpected host at connect time as defense-in-depth
-                try:
-                    ip_obj = ipaddress.ip_address(norm_host.strip("[]"))
-                    if _is_ip_blocked(ip_obj):
-                        raise ValueError(f"SSRF blocked at socket connect: {ip_obj}")
-                except ValueError as exc:
-                    if "SSRF blocked" in str(exc):
-                        raise
-                return orig_create_connection(
-                    address,
-                    timeout=timeout,
-                    source_address=source_address,
-                    socket_options=socket_options,
-                )
-
-            last_err = None
-            for family, ip_str, pinned_port in pinned_addrs:
-                ip_obj = ipaddress.ip_address(ip_str)
-                if _is_ip_blocked(ip_obj):
-                    raise ValueError(f"SSRF blocked at socket connect: {ip_obj}")
-                sock = None
-                try:
-                    sock = socket.socket(family, socket.SOCK_STREAM)
-                    if socket_options is not None:
-                        for opt in socket_options:
-                            sock.setsockopt(*opt)
-                    if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
-                        sock.settimeout(timeout)
-                    if source_address:
-                        sock.bind(source_address)
-                    sock.connect((ip_str, pinned_port))
-                    return sock
-                except OSError as exc:
-                    last_err = exc
-                    if sock is not None:
-                        try:
-                            sock.close()
-                        except OSError:
-                            pass
-            if last_err is not None:
-                raise last_err
-            raise OSError(f"Failed to connect to pinned addresses for {target_host!r}")
-
-        urllib3_conn.create_connection = _pinned_create_connection
-        try:
-            yield
-        finally:
-            urllib3_conn.create_connection = orig_create_connection
+    with _DISPATCH_INSTALL_LOCK:
+        if _CREATE_CONN_REFCOUNT == 0:
+            _CREATE_CONN_ORIG = urllib3_conn.create_connection
+            urllib3_conn.create_connection = _thread_local_create_connection_dispatch
+        _CREATE_CONN_REFCOUNT += 1
+    stack.append((norm_target, int(target_port), pinned_addrs))
+    try:
+        yield
+    finally:
+        stack.pop()
+        with _DISPATCH_INSTALL_LOCK:
+            _CREATE_CONN_REFCOUNT -= 1
+            if _CREATE_CONN_REFCOUNT == 0 and _CREATE_CONN_ORIG is not None:
+                urllib3_conn.create_connection = _CREATE_CONN_ORIG
+                _CREATE_CONN_ORIG = None
 
 
 def _get_header_ci(headers, name):
@@ -982,29 +1190,62 @@ def _safe_http_get(
     stream=True,
     max_bytes=MAX_API_BYTES,
     allowed_content_types=None,
+    max_retries=2,
 ):
-    """Perform an HTTPS GET with single-resolution DNS pinning, redirect re-validation,
-    strict Content-Type allowlisting, and bounded streaming size caps."""
+    """Perform an HTTPS GET with pooled DNS-pinned connections, per-host concurrency caps,
+    429/503 Retry-After backoff, redirect re-validation, Content-Type allowlisting, and
+    bounded streaming size caps."""
     import requests
 
     current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
         url, allowed_domains, resolve_dns=resolve_dns
     )
     current_params = params
+    requests_get_patched = requests.get is not requests.api.get
+
     for _hop in range(max_redirects + 1):
         parsed = urlparse(current_url)
         host = parsed.hostname.rstrip(".").lower()
         port = parsed.port or 443
         pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
-        with _pin_dns_resolution(host, port, pinned_infos), _pinned_dns_connection(host, port, pinned_addrs):
-            resp = requests.get(
-                current_url,
-                params=current_params,
-                headers=headers,
-                timeout=timeout,
-                allow_redirects=False,
-                stream=stream,
-            )
+        host_sem = _get_host_semaphore(host)
+
+        resp = None
+        for attempt in range(max_retries + 1):
+            with host_sem:
+                if requests_get_patched:
+                    with _pin_dns_resolution(host, port, pinned_infos):
+                        resp = requests.get(
+                            current_url,
+                            params=current_params,
+                            headers=headers,
+                            timeout=timeout,
+                            allow_redirects=False,
+                            stream=stream,
+                        )
+                else:
+                    session = _get_thread_pinned_session(host, port, pinned_addrs)
+                    resp = session.get(
+                        current_url,
+                        params=current_params,
+                        headers=headers,
+                        timeout=timeout,
+                        allow_redirects=False,
+                        stream=stream,
+                    )
+
+            status = getattr(resp, "status_code", 200)
+            if status in (429, 503) and attempt < max_retries:
+                retry_hdr = _get_header_ci(getattr(resp, "headers", None), "Retry-After")
+                close_fn = getattr(resp, "close", None)
+                if callable(close_fn):
+                    close_fn()
+                delay = _parse_retry_after(retry_hdr, min(8.0, 0.5 * (2 ** attempt)))
+                if delay > 0:
+                    time.sleep(delay)
+                continue
+            break
+
         status = getattr(resp, "status_code", 200)
         if status in (301, 302, 303, 307, 308):
             loc = _get_header_ci(getattr(resp, "headers", None), "Location")
@@ -1734,6 +1975,52 @@ def _detect_diagonal_and_tiled_watermarks(arr_rgb):
     }
 
 
+def _prepare_working_rgb_image(img_or_path, max_width: int):
+    """Prepare a downscaled RGB working image (max_width) via single-open JPEG draft decode.
+
+    Returns `(work_rgb, native_w, native_h)` without redundant full-4K `.copy()` calls,
+    preserving exact RGBA -> INDIGO_BG alpha compositing for transparent PNGs.
+    """
+    if isinstance(img_or_path, (str, Path)):
+        with Image.open(img_or_path) as opened:
+            native_w, native_h = opened.size
+            target_h = max(1, int(round(native_h * (float(max_width) / native_w)))) if native_w > max_width else native_h
+            if opened.format == "JPEG" and opened.mode != "RGBA" and native_w > max_width:
+                opened.draft("RGB", (max_width, target_h))
+            if opened.mode == "RGBA":
+                bg = Image.new("RGBA", opened.size, INDIGO_BG + (255,))
+                rgb = Image.alpha_composite(bg, opened).convert("RGB")
+            elif opened.mode != "RGB":
+                rgb = opened.convert("RGB")
+            else:
+                opened.load()
+                rgb = opened if opened.width > max_width else opened.copy()
+            if rgb.width > max_width:
+                scale = float(max_width) / rgb.width
+                work = rgb.resize((max_width, max(1, int(round(rgb.height * scale)))), Image.Resampling.LANCZOS)
+            else:
+                work = rgb
+        return work, native_w, native_h
+
+    if isinstance(img_or_path, Image.Image):
+        native_w, native_h = img_or_path.size
+        if img_or_path.mode == "RGBA":
+            bg = Image.new("RGBA", img_or_path.size, INDIGO_BG + (255,))
+            rgb = Image.alpha_composite(bg, img_or_path).convert("RGB")
+        elif img_or_path.mode != "RGB":
+            rgb = img_or_path.convert("RGB")
+        else:
+            rgb = img_or_path
+        if rgb.width > max_width:
+            scale = float(max_width) / rgb.width
+            work = rgb.resize((max_width, max(1, int(round(rgb.height * scale)))), Image.Resampling.LANCZOS)
+        else:
+            work = rgb
+        return work, native_w, native_h
+
+    raise TypeError(f"Expected PIL.Image or path, got {type(img_or_path).__name__}")
+
+
 def screen_image_for_watermarks_and_logos(img_or_path):
     """Deterministic pre-acceptance visual + optional OCR screening gate.
 
@@ -1752,26 +2039,7 @@ def screen_image_for_watermarks_and_logos(img_or_path):
         "metrics": dict,       # Diagnostic metrics for auditing
       }
     """
-    if isinstance(img_or_path, (str, Path)):
-        with Image.open(img_or_path) as opened:
-            img = opened.copy()
-    elif isinstance(img_or_path, Image.Image):
-        img = img_or_path.copy()
-    else:
-        raise TypeError(f"Expected PIL.Image or path, got {type(img_or_path).__name__}")
-
-    if img.mode == "RGBA":
-        bg = Image.new("RGBA", img.size, INDIGO_BG + (255,))
-        rgb = Image.alpha_composite(bg, img).convert("RGB")
-    else:
-        rgb = img.convert("RGB")
-
-    # Normalize analysis size to max width 960 for deterministic, fast screening
-    if rgb.width > 960:
-        scale = 960.0 / rgb.width
-        work = rgb.resize((960, max(1, int(round(rgb.height * scale)))), Image.Resampling.LANCZOS)
-    else:
-        work = rgb
+    work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 960)
 
     arr = np.asarray(work, dtype=np.uint8)
     corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
@@ -2389,13 +2657,33 @@ def fetch_multidomain_4k_candidates(
     )
 
     def _query_and_score(search_query, seen_urls, record_errors=True):
+        active_providers = [
+            (stage_name, api_url, fetcher)
+            for stage_name, api_url, fetcher, always_invoke in providers
+            if always_invoke or is_url_allowed(api_url, allowed)
+        ]
         raw_candidates = []
-        for stage_name, api_url, fetcher, always_invoke in providers:
-            if not always_invoke and not is_url_allowed(api_url, allowed):
-                continue
-            try:
-                raw_candidates.extend(fetcher(search_query, allowed, timeout=timeout))
-            except Exception as exc:
+        if len(active_providers) <= 1:
+            provider_results = []
+            for stage_name, api_url, fetcher in active_providers:
+                try:
+                    provider_results.append((stage_name, api_url, fetcher, fetcher(search_query, allowed, timeout=timeout), None))
+                except Exception as exc:
+                    provider_results.append((stage_name, api_url, fetcher, None, exc))
+        else:
+            def _invoke_provider(item):
+                stage_name, api_url, fetcher = item
+                try:
+                    return (stage_name, api_url, fetcher, fetcher(search_query, allowed, timeout=timeout), None)
+                except Exception as exc:
+                    return (stage_name, api_url, fetcher, None, exc)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(active_providers)) as pool:
+                # Preserve exact fixed provider order (wikimedia_search, openverse_search, loc_search)
+                provider_results = list(pool.map(_invoke_provider, active_providers))
+
+        for stage_name, api_url, fetcher, items, exc in provider_results:
+            if exc is not None:
                 if record_errors and error_sink is not None:
                     error_sink.append({
                         "stage": stage_name,
@@ -2404,6 +2692,8 @@ def fetch_multidomain_4k_candidates(
                         "reason": str(exc),
                     })
                 logger.warning("Multi-domain fetcher %s failed for %r: %s", fetcher.__name__, search_query, exc)
+            elif items:
+                raw_candidates.extend(items)
 
         batch = []
         for cand in raw_candidates:
@@ -2741,25 +3031,7 @@ def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45)
         "metrics": dict,
       }
     """
-    if isinstance(img_or_path, (str, Path)):
-        with Image.open(img_or_path) as opened:
-            img = opened.copy()
-    elif isinstance(img_or_path, Image.Image):
-        img = img_or_path.copy()
-    else:
-        raise TypeError(f"Expected PIL.Image or path, got {type(img_or_path).__name__}")
-
-    if img.mode == "RGBA":
-        bg = Image.new("RGBA", img.size, INDIGO_BG + (255,))
-        rgb = Image.alpha_composite(bg, img).convert("RGB")
-    else:
-        rgb = img.convert("RGB")
-
-    if rgb.width > 640:
-        scale = 640.0 / rgb.width
-        work = rgb.resize((640, max(1, int(round(rgb.height * scale)))), Image.Resampling.LANCZOS)
-    else:
-        work = rgb
+    work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 640)
 
     arr = np.asarray(work, dtype=np.float32)
     lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
@@ -3095,24 +3367,106 @@ REAL_PHOTO_SCRIM_HEX = "#060914"
 REAL_PHOTO_SCRIM_OPACITY = 0.45
 
 
-def classify_cached_asset_category(path: Path, is_transparent: bool = False) -> tuple[str, int, bool]:
+_MANIFEST_REUSE_FIELDS = (
+    "width",
+    "height",
+    "source_category",
+    "aesthetic_tier",
+    "ai_fallback",
+    "screening_passed",
+    "screening_score",
+    "screening_flags",
+)
+
+
+def _compute_file_sha256_and_size(path: Path) -> tuple[int, str]:
+    """Compute `(file_size, sha256_hex)` using 64 KiB streaming reads."""
+    h = hashlib.sha256()
+    total = 0
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(STREAM_CHUNK_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            h.update(chunk)
+    return total, h.hexdigest()
+
+
+def _load_manifest_index(manifest_path: Path | None = None) -> dict[str, dict]:
+    """Load `assets/media_manifest.json` into a path-indexed lookup map, cached by (path, mtime_ns, size)."""
+    path = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    cache_key = str(path.resolve())
+    with _MANIFEST_CACHE_LOCK:
+        cached = _MANIFEST_INDEX_CACHE.get(cache_key)
+        if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+            return cached[2]
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    if not isinstance(raw, list):
+        return {}
+    index: dict[str, dict] = {}
+    for rec in raw:
+        if isinstance(rec, dict) and isinstance(rec.get("path"), str):
+            index[rec["path"]] = rec
+    with _MANIFEST_CACHE_LOCK:
+        _MANIFEST_INDEX_CACHE[cache_key] = (st.st_mtime_ns, st.st_size, index)
+    return index
+
+
+def _can_reuse_manifest_record(rec: dict | None, file_size: int, content_sha256: str) -> bool:
+    """Return True if a manifest record matches the file's size, SHA-256, schema version, and required fields."""
+    if not isinstance(rec, dict):
+        return False
+    if rec.get("file_size") != file_size:
+        return False
+    if rec.get("content_sha256") != content_sha256:
+        return False
+    if rec.get("screening_schema_version") != SCREENING_SCHEMA_VERSION:
+        return False
+    for field in _MANIFEST_REUSE_FIELDS:
+        if field not in rec or rec[field] is None:
+            return False
+    return isinstance(rec.get("width"), int) and isinstance(rec.get("height"), int) and isinstance(rec.get("screening_flags"), list)
+
+
+def classify_cached_asset_category(
+    path: Path,
+    is_transparent: bool = False,
+    *,
+    working_image=None,
+) -> tuple[str, int, bool]:
     """Classify an existing cached asset under assets/real/ as real_photo vs procedural_4k_plate.
 
     Returns `(source_category, aesthetic_tier, ai_fallback)`.
     Real photographic JPEGs/PNGs with rich natural texture (high unique color/variance) are
     classified as Tier-1 `real_photo` with `ai_fallback=False`.
+    When `working_image` (an already-downscaled RGB PIL.Image) is provided, derives the
+    64x36 thumbnail directly in memory without re-opening disk.
     """
     if is_transparent:
         return "procedural_4k_plate", 2, True
     try:
-        with Image.open(path) as im:
-            rgb = im.convert("RGB")
+        if working_image is not None:
+            rgb = working_image if working_image.mode == "RGB" else working_image.convert("RGB")
             thumb = rgb.resize((64, 36), Image.Resampling.BILINEAR)
-            arr = np.asarray(thumb, dtype=np.uint8).reshape(-1, 3)
-            unique_colors = int(np.unique(arr, axis=0).shape[0])
-            # Natural real photographs have high color diversity; flat/procedural indigo plates have low diversity
-            if unique_colors >= 600:
-                return "real_photo", 1, False
+        else:
+            with Image.open(path) as im:
+                if im.format == "JPEG" and im.mode != "RGBA" and im.width > 256:
+                    im.draft("RGB", (256, 144))
+                rgb = im.convert("RGB")
+                thumb = rgb.resize((64, 36), Image.Resampling.BILINEAR)
+        arr = np.asarray(thumb, dtype=np.uint8).reshape(-1, 3)
+        unique_colors = int(np.unique(arr, axis=0).shape[0])
+        # Natural real photographs have high color diversity; flat/procedural indigo plates have low diversity
+        if unique_colors >= 600:
+            return "real_photo", 1, False
     except Exception:
         pass
     return "procedural_4k_plate", 2, True
@@ -3162,6 +3516,7 @@ def ensure_asset(
     prefer_indigo=False,
     check_aesthetic_harmony=True,
     min_harmony_score=0.45,
+    manifest_index=None,
 ):
     """Ensure a single canonical asset under assets/real/ exists and is valid.
     Returns metadata dict for in-memory tracking and assets/media_manifest.json.
@@ -3194,10 +3549,27 @@ def ensure_asset(
         return indigo_meta
 
     if dest.exists() and dest.stat().st_size > 0:
-        with Image.open(dest) as im:
-            w, h = im.size
-            verdict = screen_image_for_watermarks_and_logos(im)
-        src_cat, tier, is_ai_fb = classify_cached_asset_category(dest, is_transparent=is_transparent)
+        file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+        idx = manifest_index if manifest_index is not None else _load_manifest_index()
+        cached_rec = idx.get(norm_rel)
+        if _can_reuse_manifest_record(cached_rec, file_size, content_sha256):
+            w = int(cached_rec["width"])
+            h = int(cached_rec["height"])
+            src_cat = cached_rec["source_category"]
+            tier = cached_rec["aesthetic_tier"]
+            is_ai_fb = bool(cached_rec["ai_fallback"])
+            screening_passed = bool(cached_rec["screening_passed"])
+            screening_score = float(cached_rec["screening_score"])
+            screening_flags = list(cached_rec["screening_flags"])
+        else:
+            work_img, w, h = _prepare_working_rgb_image(dest, 960)
+            verdict = screen_image_for_watermarks_and_logos(work_img)
+            src_cat, tier, is_ai_fb = classify_cached_asset_category(
+                dest, is_transparent=is_transparent, working_image=work_img
+            )
+            screening_passed = verdict["passed"]
+            screening_score = verdict["score"]
+            screening_flags = verdict["flags"]
         return {
             "path": norm_rel,
             "query": query,
@@ -3222,9 +3594,12 @@ def ensure_asset(
             "is_4k": _is_native_4k(w, h),
             "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
             "ai_fallback": is_ai_fb,
-            "screening_passed": verdict["passed"],
-            "screening_score": verdict["score"],
-            "screening_flags": verdict["flags"],
+            "screening_passed": screening_passed,
+            "screening_score": screening_score,
+            "screening_flags": screening_flags,
+            "content_sha256": content_sha256,
+            "file_size": file_size,
+            "screening_schema_version": SCREENING_SCHEMA_VERSION,
             "fallback_used": False,
             "fallback_reason": "",
             "fallback_errors": [],
@@ -3386,25 +3761,145 @@ def ensure_asset(
     return meta
 
 
-def resolve_all_assets(fetch_remote=True, write_manifest=True, strict=False, ai_provider=None):
+class _ThreadSafeSet(set):
+    """Minimal lock-guarded set for coordinating `used_urls` across worker threads."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._lock = threading.Lock()
+
+    def add(self, elem):
+        with self._lock:
+            super().add(elem)
+
+    def __contains__(self, elem):
+        with self._lock:
+            return super().__contains__(elem)
+
+    def __iter__(self):
+        with self._lock:
+            return iter(list(super().__iter__()))
+
+
+def _attach_file_hash_metadata(meta: dict, rel_path: str) -> dict:
+    """Ensure `content_sha256`, `file_size`, and `screening_schema_version` are persisted on manifest records."""
+    if (
+        "content_sha256" in meta
+        and "file_size" in meta
+        and meta.get("screening_schema_version") == SCREENING_SCHEMA_VERSION
+    ):
+        return meta
+    try:
+        _norm, dest = validate_asset_rel_path(rel_path)
+        if dest.exists() and dest.stat().st_size > 0:
+            file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+            meta["file_size"] = file_size
+            meta["content_sha256"] = content_sha256
+            meta["screening_schema_version"] = SCREENING_SCHEMA_VERSION
+    except Exception:
+        pass
+    return meta
+
+
+def resolve_all_assets(
+    fetch_remote=True,
+    write_manifest=True,
+    strict=False,
+    ai_provider=None,
+    workers=None,
+):
     """Resolve all referenced assets across shots01..14 and realmedia.py."""
     discovered = discover_referenced_assets()
     allowed = load_allowed_domains()
+    manifest_index = _load_manifest_index()
     stem_cache = {}
-    used_urls = set()
-    records = []
-    for rel_path, shots in discovered.items():
-        meta = ensure_asset(
-            rel_path,
-            fetch_remote=fetch_remote,
-            allowed_domains=allowed,
-            cache=stem_cache,
-            strict=strict,
-            ai_provider=ai_provider,
-            used_urls=used_urls,
-        )
-        meta["shots"] = shots
-        records.append(meta)
+    used_urls = _ThreadSafeSet()
+    cache_lock = threading.Lock()
+
+    if workers is None:
+        effective_workers = DEFAULT_RESOLVE_WORKERS if fetch_remote else 1
+    else:
+        effective_workers = max(1, int(workers))
+
+    ordered_items = list(discovered.items())
+    results_by_rel: dict[str, dict] = {}
+
+    if effective_workers <= 1 or not fetch_remote:
+        for rel_path, shots in ordered_items:
+            meta = ensure_asset(
+                rel_path,
+                fetch_remote=fetch_remote,
+                allowed_domains=allowed,
+                cache=stem_cache,
+                strict=strict,
+                ai_provider=ai_provider,
+                used_urls=used_urls,
+                manifest_index=manifest_index,
+            )
+            _attach_file_hash_metadata(meta, rel_path)
+            meta["shots"] = shots
+            results_by_rel[rel_path] = meta
+    else:
+        # Deduplicate logical stems before dispatching so sibling paths never fetch the same asset twice
+        primary_items = []
+        sibling_items = []
+        seen_stems = set()
+        for rel_path, shots in ordered_items:
+            stem = Path(rel_path).stem
+            if stem not in seen_stems:
+                seen_stems.add(stem)
+                primary_items.append((rel_path, shots, stem))
+            else:
+                sibling_items.append((rel_path, shots, stem))
+
+        def _resolve_primary(item):
+            rel_path, shots, stem = item
+            local_cache = {}
+            meta = ensure_asset(
+                rel_path,
+                fetch_remote=fetch_remote,
+                allowed_domains=allowed,
+                cache=local_cache,
+                strict=strict,
+                ai_provider=ai_provider,
+                used_urls=used_urls,
+                manifest_index=manifest_index,
+            )
+            _attach_file_hash_metadata(meta, rel_path)
+            meta["shots"] = shots
+            if stem in local_cache:
+                with cache_lock:
+                    stem_cache[stem] = local_cache[stem]
+            else:
+                try:
+                    _norm, dest = validate_asset_rel_path(rel_path)
+                    if dest.exists():
+                        with cache_lock:
+                            stem_cache[stem] = {"file": str(dest), "meta": meta}
+                except Exception:
+                    pass
+            return rel_path, meta
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=effective_workers) as pool:
+            for rel_path, meta in pool.map(_resolve_primary, primary_items):
+                results_by_rel[rel_path] = meta
+
+        for rel_path, shots, _stem in sibling_items:
+            meta = ensure_asset(
+                rel_path,
+                fetch_remote=fetch_remote,
+                allowed_domains=allowed,
+                cache=stem_cache,
+                strict=strict,
+                ai_provider=ai_provider,
+                used_urls=used_urls,
+                manifest_index=manifest_index,
+            )
+            _attach_file_hash_metadata(meta, rel_path)
+            meta["shots"] = shots
+            results_by_rel[rel_path] = meta
+
+    records = [results_by_rel[rel_path] for rel_path, _shots in ordered_items]
 
     if write_manifest:
         MANIFEST_JSON.parent.mkdir(parents=True, exist_ok=True)
@@ -3432,9 +3927,19 @@ def main():
     parser.add_argument("--resolve", action="store_true", help="Resolve all referenced assets.")
     parser.add_argument("--offline", action="store_true", help="Use procedural cinematic fallback without network calls.")
     parser.add_argument("--write-manifest", action="store_true", help="Write assets/media_manifest.json.")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help=f"Bounded concurrent worker count for remote resolution (default: {DEFAULT_RESOLVE_WORKERS}).",
+    )
     args = parser.parse_args()
     if args.resolve or args.write_manifest:
-        records = resolve_all_assets(fetch_remote=not args.offline, write_manifest=True)
+        records = resolve_all_assets(
+            fetch_remote=not args.offline,
+            write_manifest=True,
+            workers=args.workers,
+        )
         remote_n = sum(1 for r in records if r["source_type"] in ("remote", "real_photo"))
         proc_n = sum(1 for r in records if r["source_type"] in ("procedural-cinematic", "procedural_4k_plate", "ai_4k_plate"))
         indigo_n = sum(1 for r in records if r["source_type"] in ("indigo_backdrop", "deep_indigo"))
