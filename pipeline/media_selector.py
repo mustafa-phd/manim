@@ -28,7 +28,6 @@ import json
 import logging
 import math
 import os
-import random
 import re
 import shutil
 import socket
@@ -3900,8 +3899,6 @@ def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAUL
     at native 4K (3840x2160) tailored to each shot's motif (or transparent RGBA
     graphic for foreground PNGs)."""
     _query, _ar_desc, motif, accent, is_transparent = _theme_for(rel_path)
-    seed = int(hashlib.sha256(rel_path.encode("utf-8")).hexdigest()[:8], 16)
-    rng = random.Random(seed)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
     if is_transparent:
