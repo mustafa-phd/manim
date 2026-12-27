@@ -278,52 +278,69 @@ class S39Study133(Scene):
 
 
 class S40TwoStories(Scene):
-    """Visual parity: two identical twin cards for al-Darraji vs INA/al-Tamimi accounts."""
+    """Visual parity: two identical twin cards with uniform framed portraits for al-Darraji vs INA/al-Tamimi accounts."""
     def construct(self):
+        from components.realmedia import framed_portrait_pair
+
         plate_mob = CH05_PLATES.plate2(
             "greenzone.jpg", focus=(0.5, 0.5), darken=0.55, tint=0.28, sat=1.1,
             scrims=(("bottom", 0.72, 0.42), ("top", 0.55, 0.36)),
         )
 
-        def story_card(color, icon_name, top_lines, bottom_lines):
-            card = plaque(4.55, 3.85, color=color)
-            top = fit(VGroup(*[big(line, size=38, color=CREAM) for line in top_lines]).arrange(DOWN, buff=0.10), 4.05)
-            disc = Circle(radius=0.54, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
-                          stroke_color=color, stroke_width=3, stroke_opacity=0.75)
-            icon_mob = deep_icon(icon_name, color, height=0.74).move_to(disc.get_center())
-            bottom = fit(VGroup(*[big(line, size=38, color=CREAM) for line in bottom_lines]).arrange(DOWN, buff=0.08), 4.05)
-            disc_grp = Group(disc, icon_mob).move_to(card.get_center())
-            top.next_to(disc_grp, UP, buff=0.22)
-            bottom.next_to(disc_grp, DOWN, buff=0.22)
-            return Group(card, top, disc_grp, bottom)
+        darraji_p, tamimi_p = framed_portrait_pair(
+            ["darraji", "tamimi"],
+            width=1.68,
+            height=1.88,
+            borders=[TEAL, VIOLET],
+            border_width=10,
+            focus=(0.5, 0.24),
+        )
 
-        right_card = story_card(TEAL, "megaphone-fill",
+        def story_card(color, portrait_mob, top_lines, bottom_lines):
+            card = plaque(5.05, 3.82, color=color)
+            top = VGroup(*[big(line, size=30, color=CREAM) for line in top_lines]).arrange(DOWN, buff=0.04)
+            if top.width > 4.35:
+                top.scale_to_fit_width(4.35)
+            bottom = VGroup(*[big(line, size=32, color=color) for line in bottom_lines]).arrange(DOWN, buff=0.04)
+            if bottom.width > 4.35:
+                bottom.scale_to_fit_width(4.35)
+            portrait_mob.move_to(card.get_center())
+            top.next_to(portrait_mob, UP, buff=0.12)
+            bottom.next_to(portrait_mob, DOWN, buff=0.12)
+            inner = Group(top, portrait_mob, bottom)
+            inner.move_to(card.get_center())
+            return Group(card, top, portrait_mob, bottom)
+
+        right_card = story_card(TEAL, darraji_p,
                                 ("تصريحات الدراجي", "تشرين الثاني"),
-                                ("حسب", "الدراجي"))
-        left_card = story_card(VIOLET, "newspaper",
+                                ("محمد الدراجي",))
+        left_card = story_card(VIOLET, tamimi_p,
                                ("وكالة الأنباء العراقية", "15 تشرين الأول"),
-                               ("نقلاً عن", "رياض التميمي"))
-        cards = Group(left_card, right_card).arrange(RIGHT, buff=2.65)
-        cards.move_to(ORIGIN).shift(UP * 0.95)
+                               ("رياض التميمي",))
+        cards = Group(left_card, right_card).arrange(RIGHT, buff=1.15)
 
         def words(color, line1, line2, anchor):
-            mob = VGroup(big(line1, size=54, color=color),
-                         big(line2, size=48, color=CREAM)).arrange(DOWN, buff=0.12)
-            bg = plaque(4.70, 1.85, color=color)
+            mob = VGroup(big(line1, size=48, color=color),
+                         big(line2, size=42, color=CREAM)).arrange(DOWN, buff=0.08)
+            if mob.width > 4.45:
+                mob.scale_to_fit_width(4.45)
+            bg = plaque(5.05, 1.56, color=color)
             grp = Group(bg, mob.move_to(bg.get_center()))
-            grp.next_to(anchor, DOWN, buff=0.35)
+            grp.next_to(anchor[0], DOWN, buff=0.22)
             return grp
 
         right_words = words(TEAL, "قرار اقتصادي", "بدأ قبل سنة ونص", right_card)
         left_words = words(VIOLET, "الحقيبة راحت", "لكتلة خدمات", left_card)
-        _scale = min(1.0, 4.35 / max(right_words[1].width, left_words[1].width))
-        for _w in (right_words, left_words):
-            _w[1].scale(_scale)
 
-        vs = pill(big("روايتان", size=44, color=GOLD), GOLD,
-                  pad_x=0.45, pad_y=0.20, fill=C.BG, opacity=0.90, stroke_width=3)
-        vs.to_edge(UP, buff=0.55)
+        vs = pill(big("روايتان", size=42, color=GOLD), GOLD,
+                  pad_x=0.45, pad_y=0.14, fill=C.BG, opacity=0.92, stroke_width=3)
+        vs.to_edge(UP, buff=0.32)
         clamp_safe(vs)
+
+        body_group = Group(cards, right_words, left_words)
+        body_group.next_to(vs, DOWN, buff=0.26)
+        body_group.set_x(0)
+        clamp_safe(body_group)
 
         cine(self, plate_mob,
              [(right_card, "right", "s40.darraji"),

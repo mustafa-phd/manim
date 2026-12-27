@@ -2,7 +2,7 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Line, Rectangle, Scene, VGroup
 
-from chapters._helpers import cine_linear_hud as cine
+from chapters._helpers import cine_linear_hud as cine, framed_portrait_clean
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, orbital_network_3d,
@@ -161,27 +161,23 @@ class S94NoMinisterNoBudget(Scene):
 
 
 class S95MinisterSolved(Scene):
-    """Ministerial seal right over office bleed; solved vs remaining stacked left."""
+    """Framed minister portrait right over office bleed; solved vs remaining stacked left."""
     def construct(self):
         p = CH11_PLATES.bleed(
             "pexels_3778622.jpg", side="right", frac=0.52,
             darken=0.60, tint=0.30, focus=(0.5, 0.45), z_index=-10,
         )
-        seal = VGroup(
-            Circle(radius=1.24, fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
-                   stroke_color=GOLD, stroke_width=9),
-            Circle(radius=0.98, fill_opacity=0, stroke_color=GOLD,
-                   stroke_width=3, stroke_opacity=0.65),
-            icon("person-fill", GOLD, 1.34),
+        portrait = framed_portrait_clean(
+            "darraji", 3.10, 3.85, border=GOLD, border_width=10, focus=(0.5, 0.24),
         )
         check_ink = ensure_contrast(C.NAVY_DEEP, TEAL)
         check = Group(
-            Circle(radius=0.48, fill_color=TEAL, fill_opacity=1,
+            Circle(radius=0.44, fill_color=TEAL, fill_opacity=1,
                    stroke_color=check_ink, stroke_width=5),
-            icon("check-circle-fill", check_ink, 0.54, bg=TEAL),
+            icon("check-circle-fill", check_ink, 0.50, bg=TEAL),
         )
-        check.next_to(seal, DOWN, buff=-0.45).align_to(seal, RIGHT)
-        seal_bundle = Group(seal, check)
+        check.move_to(portrait.get_corner(DOWN + RIGHT)).shift(LEFT * 0.24 + UP * 0.24)
+        seal_bundle = Group(portrait, check)
 
         solved = fit(big("صار إلها وزير", size=86, color=TEAL), 5.6)
         remain = fit(
@@ -203,14 +199,14 @@ class S95MinisterSolved(Scene):
             DOWN, buff=0.52, aligned_edge=RIGHT,
         )
 
-        layout = Group(left_col, seal_bundle).arrange(RIGHT, buff=1.15)
+        layout = Group(left_col, seal_bundle).arrange(RIGHT, buff=1.10)
         fit(layout, HEADLINE_MAX_WIDTH + 0.4)
         layout.to_edge(DOWN, buff=0.62)
         clamp_safe(layout)
         seal_glow = glow((240, 180, 41), 5.4, 62)
-        seal_glow.shift(seal.get_center() - seal_glow.get_center())
+        seal_glow.shift(portrait.get_center() - seal_glow.get_center())
         cine(self, p, headline("شنو انحل؟ شنو بقى؟", size=64),
-             [(seal_glow, "fade"), (seal, "grow"), (check, "pop"),
+             [(seal_glow, "fade"), (portrait, "grow"), (check, "pop"),
               (solved, "rise"), (remain, "rise"), (missing_marks, "pop")])
 
 
