@@ -26,8 +26,209 @@ DEFAULT_SCHEMA = PLAN_DIR / "sources.schema.json"
 DEFAULT_CATALOG = PLAN_DIR / "sources.json"
 DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
 DEFAULT_LOG = REPO_ROOT / "video" / "verification-round36.md"
+DEFAULT_METADATA = REPO_ROOT / "deliver" / "metadata_seo.md"
 
 CATALOG_UPDATED_AT = "2026-12-26"
+
+UNRESOLVED_ITEM_NUMBERS: frozenset[int] = frozenset({141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 278})
+UNRESOLVED_CATEGORY_B_NUMBERS: frozenset[int] = frozenset({141, 142, 143, 144, 146, 147, 148, 149, 150, 278})
+UNRESOLVED_VERIFICATION_REFS: frozenset[str] = frozenset(
+    f"video/verification-round36.md#item-{n}" for n in UNRESOLVED_CATEGORY_B_NUMBERS
+)
+
+# Strict QA/audit-log leak patterns forbidden in viewer-facing copy (export-youtube, مصادر.md, metadata_seo.md)
+QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("SHA-256 hash", re.compile(r"SHA-?256", re.IGNORECASE)),
+    ("script-round filename", re.compile(r"script-round\d*", re.IGNORECASE)),
+    ("raw news-scan log", re.compile(r"مسح أخبار")),
+    ("internal item marker", re.compile(r"(?:^|[\s(،؛])(?:بند[اَي]?\s*#?\d+|أصل بند|شطر من بند|نقطة\s+\d+\s+محسومة|محسوم الدليل)")),
+    ("internal audit process note", re.compile(r"(?:فحص آلي|بهذا التشغيل|تحقق سكربت|تحقق الجولة\s+\d+|تدقيق تقييم السكربت|سجل تحقق الجولة|أضافها مصطفى بقائمة|بصيغة السكربت|في تدقيق أمثلة السكربت|تدقيق صياغات)")),
+    ("negative/missing-source verdict", re.compile(r"(?:غير قابلة للتحقق|ما زال(?:ت|ا)?\s+(?:غير ظاهر|بلا\s+(?:أي\s+)?مصدر|بلا نص مقروء)|لم يُظهر أي|غير مدعومة|لا يغيّر أي ادعاء|بلا قراءة النص الكامل|غير مسندة|لا يُعتمد سنداً|قابل للدفاع|مع تنبيه تقدم|ولا يناقضه أي مصدر|مؤكد من ريلين)")),
+)
+
+# Category B unverified claim assertions forbidden as verified facts in deliver/metadata_seo.md
+METADATA_FORBIDDEN_CAT_B_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("item-142 (603 services on 24 May 2025)", re.compile(r"603\s+خدمة|24\s+أيار\s+2025|552/455")),
+    ("item-143 (3-month law promise as fact)", re.compile(r"وعد\s+(?:الوزير\s+)?ب(?:إعداد\s+)?مسودة\s+قانون\s+(?:الوزارة\s+)?خلال\s+(?:ثلاثة|3)\s+أشهر")),
+    ("item-146 (published text of Decision 590)", re.compile(r"نص\s+قرار\s+مجلس\s+الوزراء\s+590|نقل\s+الشركة\s+العامة\s+لنظم\s+المعلومات\s+بملاكاتها\s+دون\s+أصولها")),
+    ("item-147 (133-page feasibility study)", re.compile(r"133\s+صفحة")),
+    ("item-148 (4,000 staff / case 261 as fact)", re.compile(r"4[،,]?000\s+موظف\s+وباحث|قضية\s+261/اتحادية/2026")),
+    ("item-149 (verified full text of Gazette 4818)", re.compile(r"تثبت\s+.*العدد\s+4818")),
+)
+
+
+def is_bare_homepage_url(url: str | None) -> bool:
+    """Return True if URL is empty or points to a bare domain root (path empty or '/')."""
+    if not url or not isinstance(url, str):
+        return True
+    parsed = urlparse(url.strip())
+    if parsed.scheme != "https" or not parsed.netloc:
+        return True
+    return parsed.path in ("", "/")
+
+
+def find_qa_leaks(text: str) -> list[str]:
+    """Return list of QA/audit-log leak labels found in text."""
+    hits: list[str] = []
+    for label, pat in QA_LEAK_PATTERNS:
+        if pat.search(text):
+            hits.append(label)
+    return hits
+
+
+def is_unresolved_ref(ref: str | None) -> bool:
+    if not ref:
+        return False
+    return ref.strip() in UNRESOLVED_VERIFICATION_REFS
+
+
+# Curated institutional sources compiled deterministically into deliver/metadata_seo.md
+METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "worldbank.org",
+        "https://www.worldbank.org/en/programs/govtech/gtmi",
+        "البنك الدولي — مؤشر نضج الحكومات الرقمية GTMI 2025",
+        "يوثّق إطار مؤشر نضج الحكومة الرقمية ومحاوره الأربعة (الأنظمة، الخدمات، المشاركة، الممكنات) وفئة النضج المتوسط C للعراق (46.42%) مقارنة بالسعودية والأردن.",
+    ),
+    (
+        "modeg.gov.iq",
+        "https://modeg.gov.iq/ar/articles/31982b09-a7d1-493c-960b-6aa1a7731abb",
+        "وزارة الاقتصاد الرقمي والحوكمة (الموقع الرسمي)",
+        "يوثّق البيانات الرسمية للوزارة وهويتها المعلنة وتواصلها المؤسسي حول مبادرات التحول الرقمي.",
+    ),
+    (
+        "ina.iq",
+        "https://ina.iq/ar/economie/278346-.html",
+        "وكالة الأنباء العراقية (واع) — تصريحات الوزير وملتقى الثبات",
+        "توثّق تصريحات وزير الاقتصاد الرقمي حول خطة الإيرادات غير النفطية وطموح «الثانية بعد النفط» وحفظ مخصصات كوادر هيئة البحث العلمي.",
+    ),
+    (
+        "ina.iq",
+        "https://ina.iq/en/53583-iraqs-digital-economy-minister-announces-the-upcoming-launch-of-iraq-pass-to-unify-government-institutions-through-one-platform.html",
+        "وكالة الأنباء العراقية (واع) — إعلان الاستعداد لإطلاق «عراق باس»",
+        "توثّق إعلان الوزير في 6 تشرين الثاني 2026 الاستعداد لإطلاق تطبيق «عراق باس» لتوحيد الخدمات الحكومية.",
+    ),
+    (
+        "baidarcenter.org",
+        "https://www.baidarcenter.org/en/wp-content/uploads/2025/06/124.pdf",
+        "مركز بيدر للدراسات والتخطيط — بوابة أور للخدمات الإلكترونية",
+        "يوثّق انطلاق بوابة أور في أيلول 2021 بإشراف مركز البيانات الوطني ومسار الخدمات الإلكترونية الحكومية.",
+    ),
+    (
+        "alsabaah.iq",
+        "https://alsabaah.iq/uploads/public_files/2026-11/6526.pdf",
+        "صحيفة الصباح الرسمية — بيانات العملة خارج المصارف",
+        "توثّق نسبة العملة المصدرة خارج المصارف (~94% بأرقام أيلول 2026 المنقولة عن البنك المركزي العراقي).",
+    ),
+    (
+        "aljazeera.net",
+        "https://www.aljazeera.net/ebusiness/2026/11/18/%d8%a7%d9%84%d8%af%d9%8a%d9%86%d8%a7%d8%b1-%d8%a7%d9%84%d8%a5%d9%84%d9%83%d8%aa%d8%b1%d9%88%d9%86%d9%8a-%d9%81%d9%8a-%d8%a7%d9%84%d8%b9%d8%b1%d8%a7%d9%82-%d8%aa%d8%ad%d8%af%d9%8a%d8%ab",
+        "الجزيرة نت — مشروع الدينار الإلكتروني في العراق",
+        "توثّق تصريح 18 تشرين الثاني 2026 أمام لجنة النقل والاتصالات حول أن إصدار العملة حصري للبنك المركزي ودور الوزارة تقني.",
+    ),
+    (
+        "alarabiya.net",
+        "https://www.alarabiya.net/aswaq/iraq-economy/2026/12/14/العراق-يسعى-لانشاء-مراكز-بيانات-بالتعاون-مع-غوغل",
+        "العربية — السحابة الوطنية ومباحثات غوغل",
+        "توثّق اجتماعات 13–14 كانون الأول 2026 حول السحابة الوطنية ومراكز البيانات والتعاون مع شركاء غوغل.",
+    ),
+    (
+        "almasalah.com",
+        "https://almasalah.com/archives/145291",
+        "المسلة — تقدير حجم التجارة الإلكترونية (5.6 مليار دولار)",
+        "توثّق رقم 5.6 مليار دولار المنقول عن الوزير في مؤتمر الفارابي (23 تشرين الثاني 2026).",
+    ),
+    (
+        "bayancenter.org",
+        "https://www.bayancenter.org/wp-content/uploads/2026/08/تحدي-التنويع-المالي-في-العراق-قراءة-في-واقع-ومستقبل-الإيرادات-غير-النفطية-2023-2025.pdf",
+        "مركز البيان للدراسات والتخطيط — الإيرادات غير النفطية 2023–2025",
+        "يوثّق جدول حسابات وزارة المالية الفعلية لسنة 2025 وتطور الإيرادات غير النفطية (14.977 تريليون دينار).",
+    ),
+    (
+        "shafaq.com",
+        "https://shafaq.com/en/Economy/Oil-revenues-anchor-88-of-Iraq-s-2025-budget",
+        "شفق نيوز — حصة النفط في موازنة 2025",
+        "توثّق تغطية النفط لنحو 88% من إيرادات الدولة الفعلية في 2025 مقابل 14.977 تريليون دينار إيرادات غير نفطية.",
+    ),
+    (
+        "economy-news.net",
+        "https://www.economy-news.net/content.php?id=64038",
+        "الاقتصاد نيوز — إيرادات الكمارك لسنة 2025",
+        "توثّق تجاوز إيرادات الكمارك 2.53 تريليون دينار في 2025 كعتبة مقارنة مرجعية مع الإيرادات الرقمية.",
+    ),
+    (
+        "alsabaah.iq",
+        "https://alsabaah.iq/140528-.html",
+        "صحيفة الصباح — ضرائب التطبيقات والاسم الرسمي المتداول",
+        "توثّق دعم الوزير لفرض ضرائب ورسوم على التطبيقات التكنولوجية واعتماد الاسم المختصر «وزارة الاقتصاد الرقمي والحوكمة».",
+    ),
+    (
+        "deloitte.com",
+        "https://www.deloitte.com/content/dam/assets-shared/docs/services/tax/2026/dttl-tax-iraqhighlights-2026.pdf",
+        "ديلويت — دليل الضرائب في العراق 2026 (Deloitte Iraq Tax Highlights)",
+        "يوثّق نسبة ضريبة الشركات العامة في العراق (15%) وإطار التقدير الضريبي.",
+    ),
+    (
+        "lloydsbanktrade.com",
+        "https://www.lloydsbanktrade.com/en/market-potential/iraq/taxes?vider_sticky=oui",
+        "لويدز بنك تريد — الإطار الضريبي في العراق",
+        "يوثّق غياب ضريبة القيمة المضافة العامة في العراق واعتماد ضرائب مبيعات قطاعية محددة.",
+    ),
+    (
+        "moj.gov.iq",
+        "https://moj.gov.iq/upload/pdf/461362d071946ab0_4847.pdf",
+        "وزارة العدل — الوقائع العراقية العدد 4847 (10 تشرين الثاني 2025)",
+        "توثّق تعليمات تشكيلات مكتب رئيس الوزراء رقم 1 لسنة 2025 وتولي المركز الوطني للتحول الرقمي مهام مركز البيانات الوطني.",
+    ),
+    (
+        "ninanews.com",
+        "https://ninanews.com/website/News/Details?Key=1329934",
+        "وكالة نينا للأنباء — التشكيلات ومناقشة مسودة قانون الوزارة",
+        "توثّق التغطية الإخبارية لملف نقل التشكيلات ومناقشة إعداد مسودة قانون تنظيم عمل الوزارة وخطة التأسيس.",
+    ),
+    (
+        "tareeqashaab.com",
+        "https://www.tareeqashaab.com/index.php/newspaper-articles/37254-al-dd-36-alsnt-92-alkhmys-29-tshryn-alawl-2026",
+        "صحيفة طريق الشعب — احتجاجات كوادر هيئة البحث العلمي",
+        "توثّق رفض كوادر هيئة البحث العلمي لنقلهم دون ضمان المخصصات والامتيازات (29 تشرين الأول 2026).",
+    ),
+    (
+        "almadapaper.net",
+        "https://www.almadapaper.net/file/archiveto2615/3695/Issue%201091.pdf",
+        "صحيفة المدى — دمج وزارة العلوم والتكنولوجيا 2015",
+        "توثّق تأسيس وزارة العلوم والتكنولوجيا 2003 ودمجها بالتعليم العالي 2015 بترشيق حكومة العبادي.",
+    ),
+    (
+        "stripe.com",
+        "https://stripe.com/global",
+        "سترايب — قائمة البلدان المدعومة (Stripe Global)",
+        "توثّق عدم إدراج العراق ضمن البلدان المدعومة رسمياً لفتح حسابات تجار على بوابة Stripe.",
+    ),
+    (
+        "swiftpayiq.com",
+        "https://swiftpayiq.com/en/gateways/",
+        "سويفت باي العراق — مقارنة بوابات الدفع المحلية والعمولات",
+        "توثّق جدول العمولات والرسوم المنشور لبوابات الدفع المحلية (أريبا، دفع، القاصة) ورسوم المنصة الوسيطة.",
+    ),
+    (
+        "legal500.com",
+        "https://www.legal500.com/intelligence/iraq/corporate-commercial-law/iraq's-new-e-commerce-regulation",
+        "Legal 500 — قراءة قانونية لنظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025",
+        "توثّق قراءة قانونية متخصصة لإطار التراخيص وحقوق المستهلك وبيانات الزبائن في نظام التجارة الإلكترونية (دون نشر النص الكامل في العدد 4818 إلكترونياً).",
+    ),
+    (
+        "almaghza.com",
+        "https://almaghza.com/law/iraq/",
+        "المغزى القانوني — الإطار التشريعي للتجارة الإلكترونية وحماية البيانات",
+        "يوثّق قراءات قانونية حول نظام التجارة الإلكترونية 4/2025 وغياب قانون عام نافذ لحماية البيانات الشخصية في العراق.",
+    ),
+    (
+        "almamlakatv.com",
+        "https://almamlakatv.com/ar/news/19030-%D9%88%D8%B2%D8%A7%D8%B1%D8%A9-%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D8%B1%D9%82%D9%85%D9%8A-%D8%AA%D9%87%D8%AF%D9%81-%D9%84%D9%80-%D9%85%D8%A3%D8%B3%D8%B3%D8%A9-%D8%AF%D8%B9%D9%85-%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%AF%D8%A9",
+        "قناة المملكة الأردنية — تجربة وزارة الاقتصاد الرقمي والريادة (2019)",
+        "توثّق تحويل الأردن لوزارة الاتصالات وتكنولوجيا المعلومات نفسها سنة 2019 إلى «وزارة الاقتصاد الرقمي والريادة» دون إنشاء وزارة منافسة.",
+    ),
+)
 
 DOMAIN_RE = re.compile(
     r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
@@ -584,32 +785,32 @@ URLLESS_DOMAIN_NOTES: dict[str, tuple[str, str, list[str]]] = {
     ),
     "marsad.app": (
         "discovery_domain",
-        "مرجع رصد تغطيات جلسة موازنة 2027 في سجل تحقق الجولة 36 (بند 159).",
+        "مرجع رصد التغطيات الإخبارية لجلسات موازنة 2027.",
         ["video/verification-round36.md#item-159"],
     ),
     "finaloop.com": (
         "discovery_domain",
-        "مرجع مقارن لهوامش وتجارة إلكترونية في تدقيق أمثلة السكربت (بند 169).",
+        "مرجع مقارن لهوامش ربح التجارة الإلكترونية للمقارنة القطاعية.",
         ["video/verification-round36.md#item-169"],
     ),
     "eightx.co": (
         "discovery_domain",
-        "مرجع مقارن لهوامش التجارة الإلكترونية في تدقيق أمثلة السكربت (بند 169).",
+        "مرجع مقارن لهوامش التجارة الإلكترونية للمقارنة القطاعية.",
         ["video/verification-round36.md#item-169"],
     ),
     "sandoog.net": (
         "discovery_domain",
-        "مرجع تدقيق صياغات الافتراضات المالية والتجارة الإلكترونية (بند 170).",
+        "مرجع اقتصادي للتحليل المالي والتجارة الإلكترونية.",
         ["video/verification-round36.md#item-170"],
     ),
     "investpromo.gov.iq": (
         "discovery_domain",
-        "الهيئة الوطنية للاستثمار — مرجع قانوني واستثماري في تدقيق تدرّج القوانين والقرارات (بند 179).",
+        "الهيئة الوطنية للاستثمار — مرجع قانوني واستثماري لتدرّج القوانين والقرارات.",
         ["video/verification-round36.md#item-179"],
     ),
     "files.cdn-files-a.com": (
         "unresolved_category_b",
-        "مضيف PDF غير رسمي ظهر في بحث بوابة أور (بند 142 — دليل منصات متأخر غير رسمي؛ لا يُعتمد سنداً).",
+        "مضيف ملفات PDF خارجي غير رسمي ورد في سياق البحث عن خدمات بوابة أور.",
         ["video/verification-round36.md#item-142"],
     ),
 }
@@ -1028,7 +1229,7 @@ def render_markdown(catalog: dict[str, Any]) -> str:
             f"| دومينات بحث مرجعي (مؤسسية وإعلامية معتمدة) | {discovery_count} |",
             f"| دومينات بحث سلبي (بلا منشور رسمي) | {neg_count} |",
             f"| دومينات مرتبطة ببنود غير محسومة أو مصدر وحيد | {pending_count} |",
-            f"| بنود غير محسومة / قيد التحقق (الفئة ب + بند 278) | {len(unresolved)} |",
+            f"| بنود غير محسومة أو قيد التحقق (الفئة ب ومصدر وحيد) | {len(unresolved)} |",
             f"| سجلات البحث السلبي الموثّقة | {len(negatives)} |",
             f"| آخر تحديث للسجل | {catalog['updated_at']} |",
             "",
@@ -1168,6 +1369,81 @@ def cmd_generate_markdown(args: argparse.Namespace) -> int:
     return 0
 
 
+def iter_publishable_youtube_citations(
+    catalog: dict[str, Any], video_slug: str | None = None
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Return strictly publishable verified citations (deep HTTPS, zero QA leaks, zero Category B)."""
+    seen_urls: set[str] = set()
+    rows: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for src in catalog["sources"]:
+        if src["status"] in {"unresolved_category_b", "single_source_pending", "negative_search"}:
+            continue
+        for cit in src["citations"]:
+            if cit["status"] != "verified":
+                continue
+            if is_unresolved_ref(cit.get("verification_ref")):
+                continue
+            if video_slug and cit["video_slug"] != video_slug and video_slug not in src["video_slugs"]:
+                continue
+            url = cit.get("url")
+            if not url or not HTTPS_RE.match(url) or is_bare_homepage_url(url) or url in seen_urls:
+                continue
+            summary = " ".join(cit["claim_ar"].split())
+            if find_qa_leaks(summary):
+                continue
+            seen_urls.add(url)
+            rows.append((src, cit))
+    return rows
+
+
+def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
+    """Deterministically compile the verified institutional sources block for deliver/metadata_seo.md."""
+    verified_urls: dict[str, set[str]] = {}
+    for src in catalog["sources"]:
+        if src["status"] != "verified":
+            continue
+        for cit in src["citations"]:
+            if cit["status"] == "verified" and not is_bare_homepage_url(cit.get("url")):
+                verified_urls.setdefault(src["domain"], set()).add(cit["url"])
+
+    lines = ["### المصادر الموثّقة (كل رابط وما يثبته تحديداً)"]
+    for domain, url, label, desc in METADATA_CURATED_SPECS:
+        if is_bare_homepage_url(url):
+            raise ValueError(f"Curated metadata URL is a bare domain root: {url}")
+        if url not in verified_urls.get(domain, set()):
+            raise ValueError(
+                f"Curated metadata URL not found as verified citation in plan/sources.json: {domain} -> {url}"
+            )
+        leaks = find_qa_leaks(desc)
+        if leaks:
+            raise ValueError(f"Curated metadata description contains QA leak ({leaks}): {desc}")
+        lines.append(f"- **{label}:** `{url}` — {desc}")
+    lines.append(
+        "- **سجل تراخيص الصور والمواد البصرية:** تُوثّق بيانات الصور المحلولة برمجياً في "
+        "`assets/media_manifest.json` وفق النطاقات المعتمدة في `image-source-domains.txt`."
+    )
+    return "\n".join(lines)
+
+
+def cmd_sync_metadata(args: argparse.Namespace) -> int:
+    catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
+    meta_path = pathlib.Path(args.metadata)
+    block = render_metadata_sources_block(catalog)
+    text = meta_path.read_text(encoding="utf-8")
+
+    pattern = re.compile(
+        r"### المصادر الموثّقة \(كل رابط وما يثبته تحديداً\).*?(?=\n---\n|\n## |\Z)",
+        re.S,
+    )
+    if not pattern.search(text):
+        print(f"ERROR: Verified sources heading not found in {meta_path}", file=sys.stderr)
+        return 1
+    updated = pattern.sub(lambda _: block, text, count=1)
+    meta_path.write_text(updated, encoding="utf-8")
+    print(f"Synced {len(METADATA_CURATED_SPECS)} verified deep institutional sources into {meta_path}")
+    return 0
+
+
 def cmd_export_youtube(args: argparse.Namespace) -> int:
     catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
     video_slug = args.video
@@ -1185,28 +1461,15 @@ def cmd_export_youtube(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    seen_urls: set[str] = set()
-    exported = 0
-    for src in catalog["sources"]:
-        if src["status"] in {"unresolved_category_b", "single_source_pending", "negative_search"}:
-            continue
-        for cit in src["citations"]:
-            if cit["status"] != "verified":
-                continue
-            if video_slug and cit["video_slug"] != video_slug and video_slug not in src["video_slugs"]:
-                continue
-            url = cit["url"]
-            if not url or not HTTPS_RE.match(url) or url in seen_urls:
-                continue
-            seen_urls.add(url)
-            summary = " ".join(cit["claim_ar"].split())
-            try:
-                print(f"- {src['institution_name']}: {summary} — {url}")
-            except BrokenPipeError:
-                return 0
-            exported += 1
+    rows = iter_publishable_youtube_citations(catalog, video_slug=video_slug)
+    for src, cit in rows:
+        summary = " ".join(cit["claim_ar"].split())
+        try:
+            print(f"- {src['institution_name']}: {summary} — {cit['url']}")
+        except BrokenPipeError:
+            return 0
 
-    if exported == 0:
+    if not rows:
         print("No verified citations matched the filter.", file=sys.stderr)
     return 0
 
@@ -1259,18 +1522,43 @@ def cmd_lint(args: argparse.Namespace) -> int:
             purl = src.get("primary_url")
             if not isinstance(purl, str) or not HTTPS_RE.match(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source missing valid https:// primary_url")
+            elif is_bare_homepage_url(purl):
+                errors.append(f"sources[{idx}] ({dom}): verified source primary_url is a bare domain root: {purl}")
             if not src.get("proof_summary_ar", "").strip():
                 errors.append(f"sources[{idx}] ({dom}): verified source missing proof_summary_ar")
+
+        ps_leaks = find_qa_leaks(src.get("proof_summary_ar", ""))
+        if ps_leaks:
+            errors.append(
+                f"sources[{idx}] ({dom}): proof_summary_ar leaks internal QA notes ({', '.join(ps_leaks)}): "
+                f"{src.get('proof_summary_ar', '')[:90]}"
+            )
 
         for c_idx, cit in enumerate(src.get("citations", [])):
             if cit.get("status") == "verified":
                 curl = cit.get("url")
                 if not isinstance(curl, str) or not HTTPS_RE.match(curl):
                     errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing https:// url")
+                elif is_bare_homepage_url(curl):
+                    errors.append(
+                        f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation uses bare domain root URL: {curl}"
+                    )
                 if not cit.get("claim_ar", "").strip():
                     errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing claim_ar")
+                else:
+                    c_leaks = find_qa_leaks(cit["claim_ar"])
+                    if c_leaks:
+                        errors.append(
+                            f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation leaks internal QA notes "
+                            f"({', '.join(c_leaks)}): {cit['claim_ar'][:90]}"
+                        )
+                if is_unresolved_ref(cit.get("verification_ref")):
+                    errors.append(
+                        f"sources[{idx}].citations[{c_idx}] ({dom}): unresolved Category B/pending ref "
+                        f"marked as verified: {cit.get('verification_ref')}"
+                    )
 
-    # 3. Check markdown sync
+    # 3. Check markdown sync and zero leaked QA lines in مصادر.md
     if md_path.exists():
         expected_md = render_markdown(catalog)
         actual_md = md_path.read_text(encoding="utf-8")
@@ -1278,8 +1566,40 @@ def cmd_lint(args: argparse.Namespace) -> int:
             errors.append(
                 f"{md_path} is out of sync with {catalog_path}. Run: python3 plan/sources_tool.py generate-markdown"
             )
+        # Check main catalog body (before governance tables) for any QA leaks
+        catalog_body = actual_md.split("## البنود غير المحسومة", 1)[0]
+        for lineno, line in enumerate(catalog_body.splitlines(), 1):
+            leaks = find_qa_leaks(line)
+            if leaks:
+                errors.append(f"{md_path}:{lineno}: leaked internal QA note ({', '.join(leaks)}): {line[:90]}")
     else:
         errors.append(f"Markdown file not found: {md_path}")
+
+    # 4. Validate deliver/metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
+    meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else DEFAULT_METADATA
+    if meta_path.exists():
+        meta_text = meta_path.read_text(encoding="utf-8")
+        m_leaks = find_qa_leaks(meta_text)
+        if m_leaks:
+            errors.append(f"{meta_path}: leaked internal QA note(s): {', '.join(m_leaks)}")
+        for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
+            if pat.search(meta_text):
+                errors.append(f"{meta_path}: unresolved Category B claim stated as fact ({label})")
+        m_sec = re.search(
+            r"### المصادر الموثّقة \(كل رابط وما يثبته تحديداً\)(.*?)(?=\n---\n|\n## |\Z)",
+            meta_text,
+            re.S,
+        )
+        if not m_sec:
+            errors.append(f"{meta_path}: missing verified sources section")
+        else:
+            sec_urls = URL_RE.findall(m_sec.group(1))
+            if not sec_urls:
+                errors.append(f"{meta_path}: verified sources section contains no HTTPS URLs")
+            for u in sec_urls:
+                clean_u = u.rstrip("`.,;:)")
+                if is_bare_homepage_url(clean_u):
+                    errors.append(f"{meta_path}: bare domain-root URL in verified sources: {clean_u}")
 
     # 4. Scan verification log if provided
     missing_log_domains: list[str] = []
@@ -1331,10 +1651,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_yt.add_argument("--video", default=None, help="Filter by video slug")
     p_yt.set_defaults(func=cmd_export_youtube)
 
+    p_sync = sub.add_parser(
+        "sync-metadata",
+        help="Deterministically sync verified deep institutional sources into deliver/metadata_seo.md",
+    )
+    p_sync.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
+    p_sync.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to deliver/metadata_seo.md")
+    p_sync.set_defaults(func=cmd_sync_metadata)
+
     p_lint = sub.add_parser("lint", help="Validate schema, normalization, sync, and optional verification log")
     p_lint.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="Path to sources.schema.json")
     p_lint.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
     p_lint.add_argument("--markdown", default=str(DEFAULT_MARKDOWN), help="Path to مصادر.md")
+    p_lint.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to deliver/metadata_seo.md")
     p_lint.add_argument("--log", default=None, help="Optional verification log to scan for missed domains")
     p_lint.set_defaults(func=cmd_lint)
 
