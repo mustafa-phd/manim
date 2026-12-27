@@ -52,12 +52,23 @@ class Chapter14(ChapterDriver):
         s.S121bWhoPaysWhoBenefits, s.S120CommentsQuestion, s.S124EndBridge,
     )
 
+    RETENTION_BEATS = (
+        ("s111.three_tests", "ch14.rehook_three_tests", "climax_rehook_ch14"),
+        ("s117.transparency", "ch14.rehook_transparency_gap", "tension_rise_ch14"),
+        ("s122.verdict", "ch14.rehook_results_verdict", "sub_drop_ch14"),
+        ("s121b.who_pays", "ch14.rehook_who_pays_payoff", "closing_payoff_ch14"),
+    )
+
     def cue_chapter_sfx(self):
+        self.cue_sound("riser", gain_db=-21.5, label="ch14.rehook_three_tests", at=self.cue_at("s111.three_tests", 0.0))
         self.cue_sound("hero_pop", label="ch14.s111_three_tests", at=self.cue_at("s111.three_tests", 0.0))
         self.cue_sound("counter_tick", label="ch14.s114_hundred_days", at=self.cue_at("s114.hundred_days", 6.2))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch14.rehook_transparency_gap", at=self.cue_at("s117.transparency", 22.2))
         self.cue_sound("alert", label="ch14.s117_transparency_gap", at=self.cue_at("s117.transparency", 22.2))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch14.rehook_results_verdict", at=self.cue_at("s122.verdict", 31.8))
         self.cue_sound("stinger", label="ch14.s122_results_verdict", at=self.cue_at("s122.verdict", 31.8))
         self.cue_sound("counter_tick", label="ch14.s123_year_2015_warning", at=self.cue_at("s123.year_2015", 35.0))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch14.rehook_who_pays_payoff", at=self.cue_at("s121b.who_pays", 44.6))
         self.cue_sound("hero_pop", label="ch14.s121b_who_pays_payoff", at=self.cue_at("s121b.who_pays", 44.6))
 
     def construct(self):

@@ -5,7 +5,8 @@ from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, Line, Polygon, Rectangle, Scene,
                    VGroup)
 
-from chapters._helpers import (fit_width as _fit_w, pct_value as pct_num,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               fit_width as _fit_w, pct_value as pct_num,
                                play_pill_rehook as _play_rehook_beat,
                                show_cued as show)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, bar_chart_3d, clamp_safe,
@@ -456,9 +457,8 @@ class S26MarketReality(Scene):
 # ------------------------------------------------------------------ S29
 
 
-def _funnel_segment(x_right, x_left, h_right, h_left, opacity=0.92):
+def _funnel_segment(x_right, x_left, h_right, h_left, opacity=0.92, cy=-0.35):
     """Native Manim gold dollar-funnel trapezoid segment (zero raw PIL)."""
-    cy = -0.6
     pts = [
         [x_left, cy - h_left / 2, 0],
         [x_right, cy - h_right / 2, 0],
@@ -470,61 +470,74 @@ def _funnel_segment(x_right, x_left, h_right, h_left, opacity=0.92):
         stroke_color=C.GOLD_LIGHT, stroke_width=3.5,
     )
     sheen = Line(pts[3], pts[2], color=CREAM, stroke_width=3, stroke_opacity=0.65)
-    mark = bignum("$", size=int(max(38, min(h_right, h_left) * 34)), color=C.AMBER_DARK)
-    mark.set_opacity(0.35).move_to(body.get_center())
+    mark = bignum(
+        "$",
+        size=int(max(38, min(h_right, h_left) * 34)),
+        color=ensure_contrast(C.INK, GOLD),
+    )
+    mark.set_opacity(0.65).move_to(body.get_center())
     return VGroup(body, sheen, mark)
 
 
 class S29TheMath(Scene):
     """RTL gold dollar funnel: $5.6B through 10% margin and 15% tax gates to $84M / $168M."""
     def construct(self):
-        seg1 = _funnel_segment(5.3, 1.6, 2.35, 1.45, opacity=0.92)
-        seg2 = _funnel_segment(1.6, -1.9, 1.45, 0.78, opacity=0.84)
-        seg3 = _funnel_segment(-1.9, -5.1, 0.78, 0.34, opacity=0.76)
+        seg1 = _funnel_segment(5.3, 1.6, 2.25, 1.40, opacity=0.92, cy=-0.32)
+        seg2 = _funnel_segment(1.6, -1.9, 1.40, 0.74, opacity=0.86, cy=-0.32)
+        seg3 = _funnel_segment(-1.9, -5.1, 0.74, 0.34, opacity=0.80, cy=-0.32)
 
         top = VGroup(
-            bignum("5.6", size=64, color=GOLD),
+            bignum("5.6", size=60, color=GOLD),
             big("مليار دولار", size=38, color=GOLD),
         ).arrange(DOWN, buff=0.06)
-        pl = plaque(top.width + 0.42, top.height + 0.30, color=GOLD)
+        pl = plaque(top.width + 0.40, top.height + 0.28, color=GOLD)
         start_node = VGroup(pl, top)
 
         def gate(seg_left_edge, height, color, label, pct, sub=None,
-                 label_size=38, pct_size=48, sub_size=38, tag_shift=0.0, tag_buff=0.95):
+                 label_size=38, pct_size=46, sub_size=38, tag_shift=0.0, tag_buff=0.48):
             bar_m = bar(0.22, height, color, opacity=0.96)
             bar_m.move_to(seg_left_edge)
             lab = rtl_row(big(label, size=label_size, color=color),
-                          pct_num(pct, size=pct_size, color=color), buff=0.18)
+                          pct_num(pct, size=pct_size, color=color), buff=0.16)
             if sub is not None:
-                lab = VGroup(lab, big(sub, size=sub_size, color=CREAM)).arrange(DOWN, buff=0.08)
-            tag_pl = plaque(lab.width + 0.38, lab.height + 0.34, color=color)
+                lab = VGroup(lab, big(sub, size=sub_size, color=CREAM)).arrange(DOWN, buff=0.06)
+            tag_pl = plaque(lab.width + 0.28, lab.height + 0.26, color=color)
             tag = VGroup(tag_pl, lab)
             tag.next_to(bar_m, UP, buff=tag_buff).shift(RIGHT * tag_shift)
             clamp_safe(tag)
             return Group(bar_m, tag)
 
-        gate1 = gate(seg1.get_left(), 1.80, TEAL, "هامش", "10",
-                     label_size=38, pct_size=46, tag_shift=0.72, tag_buff=1.05)
+        gate1 = gate(seg1.get_left(), 1.72, TEAL, "هامش", "10",
+                     label_size=38, pct_size=40, tag_shift=1.95, tag_buff=0.82)
         start_node.next_to(gate1[0], RIGHT, buff=0.18).set_y(seg1.get_center()[1])
         clamp_safe(start_node)
-        gate2 = gate(seg2.get_left(), 1.15, CORAL, "ضريبة شركات", "15",
-                     sub="افتراض عام", label_size=38, pct_size=44, sub_size=38,
-                     tag_shift=0.10, tag_buff=1.28)
+        gate2 = gate(seg2.get_left(), 1.08, CORAL, "ضريبة شركات", "15",
+                     sub="افتراض عام", label_size=38, pct_size=38, sub_size=38,
+                     tag_shift=0.95, tag_buff=1.18)
 
-        result = _fit_w(
-            rtl_row(counter(84, size=136, color=GOLD, decimals=0),
-                    big("مليون دولار", size=48, color=GOLD), buff=0.22),
-            3.25,
-        )
-        result.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).shift(UP * 0.65)
-        clamp_safe(result)
-        eq = bignum("=", size=76, color=CREAM).next_to(result, RIGHT, buff=0.22)
-        clamp_safe(eq)
+        result_inner = VGroup(
+            rtl_row(
+                bignum("=", size=48, color=CREAM),
+                counter(84, size=70, color=GOLD, decimals=0),
+                buff=0.12,
+            ),
+            big("مليون دولار", size=38, color=GOLD),
+        ).arrange(DOWN, buff=0.04)
+        result_pl = plaque(result_inner.width + 0.28, result_inner.height + 0.22, color=GOLD)
+        result = Group(result_pl, result_inner)
+        # Keep top plaques strictly non-overlapping left-to-right above the funnel
+        result.next_to(seg3, UP, buff=0.45).align_to(seg3, LEFT)
+        gate2[1].next_to(result, RIGHT, buff=0.14).align_to(result, DOWN)
+        gate1[1].next_to(gate2[1], RIGHT, buff=0.14).align_to(gate2[1], DOWN)
+        top_plaques = Group(result, gate2[1], gate1[1])
+        top_plaques.set_x(0.0).next_to(Group(seg1, seg2, seg3), UP, buff=0.38)
+        clamp_container(top_plaques, max_width=10.8)
+        clamp_safe(top_plaques)
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.4, alpha=110)
         halo.move_to(result.get_center())
 
         scen = big("سيناريو افتراضي", size=38, color=CREAM)
-        scen_pl = plaque(scen.width + 0.34, scen.height + 0.28, color=GOLD)
+        scen_pl = plaque(scen.width + 0.34, scen.height + 0.26, color=GOLD)
         scenario = Group(scen_pl, scen)
 
         alt_arrow = Arrow(
@@ -539,24 +552,25 @@ class S29TheMath(Scene):
             big("مليون", size=38, color=CREAM),
             buff=0.12,
         )
-        alt_pl = plaque(alt_text.width + 0.34, alt_text.height + 0.28, color=TEAL)
+        alt_pl = plaque(alt_text.width + 0.34, alt_text.height + 0.26, color=TEAL)
         alt_card = Group(alt_pl, alt_text)
         bottom_row = Group(alt_card, scenario).arrange(RIGHT, buff=0.24)
-        bottom_row.set_x(0).to_edge(DOWN, buff=SMPTE_TOP_BUFF)
         clamp_container(bottom_row, max_width=10.8)
+        bottom_row.set_x(0).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        clamp_safe(bottom_row)
 
         plate_mob = CH02_PLATES.ext_plate(
-            "kirkuk_bazaar.jpg", darken=0.46, tint=0.36,
-            focus=(0.5, 0.5), blur=4, sat=0.92,
+            "kirkuk_bazaar.jpg", darken=0.32, tint=0.48,
+            focus=(0.5, 0.5), blur=4, sat=0.88,
             crop=(0.0, 0.0, 1.0, 1.0),
-            scrims=(("bottom", 0.90, 0.52), ("top", 0.85, 0.48)),
+            scrims=(("bottom", 0.94, 0.58), ("top", 0.92, 0.54)),
         )
         show(self, "S29", plate_mob, None,
              [("خمسة", Group(seg1, start_node), "pop"),
               ("هامش", Group(gate1, seg2), "rise"),
               ("ضريبة", Group(gate2, seg3), "rise"),
-              ("الناتج", Group(halo, eq), "pop"),
-              ("مليون", result, "count"),
+              ("الناتج", halo, "pop"),
+              ("مليون", result, "pop"),
               ("مليون", scenario, "pop"),
               ("عشرين", alt_card, "pop")])
 
