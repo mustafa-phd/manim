@@ -9,7 +9,6 @@ from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, DashedVMobject, Dot, Gr
                    Line, Polygon, Rectangle, RoundedRectangle, Scene, VGroup,
                    VMobject)
 
-from arabic_text import shift_glyph_subpath
 from common import CORAL, GOLD, SKY, TEAL, icon, rtl_row
 from shots05_budget import (CREAM, GREEN, INK, VIOLET, big, bignum, chair,
                             cine, clamp_safe, clean_photo, dark_band,
@@ -197,9 +196,6 @@ class S38Overlap(Scene):
         # line 33) -- second line inside the plaque.
         dis_line = big("نقاش الوزارة · يبدأ نحو أيار 2025 ويستمر إلى 2026",
                        size=46, color=GOLD)
-        # helium12-audit-2: hamza of إلى (glyph 6) lifted to nest
-        # against its alif foot, not a stray mark below the line
-        shift_glyph_subpath(dis_line, 6, 1, 0, 0.11)
         dis_text = VGroup(
             dis_line,
             big("برواية السنة ونص · تقديراً", size=48, color=CREAM))  # helium13-D: enlarged only
@@ -529,10 +525,6 @@ class S43CvMinistries(Scene):
             dot = Group(glow_mob((240, 180, 41), 0.95, 120),
                          Dot(radius=0.12, color=color)).move_to([1.30, y, 0])
             what_mob = big(what, size=56, color=CREAM)
-            if what == "وزير الإعمار":
-                # hamza of إ (glyph 4, subpath 1) lifted to nest
-                # against the alif foot (evaluator 2026-12-26)
-                shift_glyph_subpath(what_mob, 4, 1, 0, 0.12)
             if cue == "s43.masters":
                 # helium6-B: the degree in full, two lines --
                 # إدارة مشاريع هندسية بتقنية المعلومات (script),
@@ -540,8 +532,6 @@ class S43CvMinistries(Scene):
                 # the second line so the station stays compact.
                 masters = big("ماجستير إدارة مشاريع هندسية", size=50,
                               color=CREAM)
-                # helium12-audit-2: hamza of إدارة (glyph 16) nested
-                shift_glyph_subpath(masters, 16, 1, 0, 0.12)
                 row = VGroup(
                     masters,
                     rtl_row(big("بتقنية المعلومات", size=50, color=CREAM),
