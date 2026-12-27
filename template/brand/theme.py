@@ -1,17 +1,20 @@
 """Design tokens: the single source of truth for colour, type, spacing, motion and safe areas.
 
 Edit this file (and only this file) to re-brand a project. Everything else imports from it:
-    from theme import C, SIZE, SP, DUR, EASE, safe_bounds
+    from theme import C, SIZE, SP, DUR, EASE, SAFE_X, SAFE_Y, safe_bounds
 
 Standards behind the numbers (see references/standards.md):
-  colour contrast  WCAG 2.2 SC 1.4.3 (4.5:1 text, 3:1 large text)
+  colour contrast  WCAG 2.2 SC 1.4.3 (4.5:1 text, 3:1 large text) across all 12 palette pairs
   data palette     Okabe-Ito colour-blind-safe set
   motion           IBM Carbon duration tokens and cubic-bezier easing curves
-  safe areas       SMPTE ST 2046-1 / EBU R 95: title-safe 90 %, action-safe 93 %
+  safe areas       SMPTE 80 % title-safe / 90 % action-safe
 """
 from types import SimpleNamespace
 
-from manim import config
+try:
+    from manim import config
+except ImportError:  # pragma: no cover - allows pure-Python tests without Manim installed
+    config = SimpleNamespace(frame_width=16.0 / 9.0 * 8.0, frame_height=8.0)
 
 
 # ---------- colour + WCAG contrast ----------------------------------------------------------
@@ -49,27 +52,49 @@ def ensure_contrast(fg_hex, bg_hex, large=False, fallbacks=("#FFFFFF", "#FFF7E6"
     return best_text_color(bg_hex, candidates=(fg_hex, *fallbacks))
 
 
+INDIGO = "#4B0082"
+DARK_INDIGO = "#12002B"
+HEADLINE_MAX_WIDTH = 10.4
+
 C = SimpleNamespace(
-    BG="#12002B",          # dark indigo: the video background
-    INDIGO="#4B0082",      # primary brand indigo
+    BG=DARK_INDIGO,        # dark indigo: the video background
+    INDIGO=INDIGO,         # primary brand indigo
     SURFACE="#241047",     # raised panels, cards, caption boxes
     TEXT="#FFFFFF",
     TEXT_MUTED="#CFC6E6",
     ACCENT="#56B4E9",      # Okabe-Ito sky blue
     WARN="#E69F00",        # Okabe-Ito orange
     GOOD="#009E73",        # Okabe-Ito bluish green
-    BAD="#D55E00",         # Okabe-Ito vermillion
+    BAD="#E66B14",         # Okabe-Ito vermillion (tuned for >= 4.5:1 WCAG AA on BG & SURFACE)
     # Okabe-Ito: distinguishable under the common colour-vision deficiencies. Use for charts/series.
-    DATA=["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7"],
+    DATA=["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#E66B14", "#CC79A7"],
+)
+
+# All 12 foreground x background palette pairs (6 foregrounds x 2 backgrounds)
+PALETTE_PAIRS = (
+    ("TEXT", "BG", False),
+    ("TEXT_MUTED", "BG", False),
+    ("ACCENT", "BG", False),
+    ("WARN", "BG", False),
+    ("GOOD", "BG", False),
+    ("BAD", "BG", False),
+    ("TEXT", "SURFACE", False),
+    ("TEXT_MUTED", "SURFACE", False),
+    ("ACCENT", "SURFACE", False),
+    ("WARN", "SURFACE", False),
+    ("GOOD", "SURFACE", False),
+    ("BAD", "SURFACE", False),
 )
 
 
-def validate_palette():
-    """Raise if a text colour fails WCAG AA on the background it is meant for."""
-    pairs = [("TEXT", "BG", False), ("TEXT_MUTED", "BG", False), ("ACCENT", "BG", False),
-             ("WARN", "BG", False), ("GOOD", "BG", True), ("TEXT", "SURFACE", False)]
-    bad = [f"{f} on {b}: {contrast_ratio(getattr(C, f), getattr(C, b)):.2f}:1"
-           for f, b, large in pairs if not wcag_ok(getattr(C, f), getattr(C, b), large)]
+def validate_palette(palette=None):
+    """Raise if any of the 12 foreground/background palette pairs fails WCAG 2.2 AA."""
+    pal = C if palette is None else palette
+    bad = [
+        f"{f} on {b}: {contrast_ratio(getattr(pal, f), getattr(pal, b)):.2f}:1"
+        for f, b, large in PALETTE_PAIRS
+        if not wcag_ok(getattr(pal, f), getattr(pal, b), large)
+    ]
     if bad:
         raise ValueError("WCAG contrast failures: " + "; ".join(bad))
 
@@ -77,7 +102,18 @@ def validate_palette():
 # ---------- typography (Manim font_size) -----------------------------------------------------
 FONT = "Noto Kufi Arabic"
 AR_FONT = FONT
-SIZE = SimpleNamespace(display=72, h1=52, h2=40, body=32, caption=24, minimum=18)
+
+
+def require_canonical_font(font=None):
+    """Enforce strict Noto Kufi Arabic usage with zero fallback to any other font."""
+    if font is None:
+        return AR_FONT
+    if font != AR_FONT:
+        raise ValueError(f"Only {AR_FONT!r} is permitted (zero fallback); got font={font!r}")
+    return AR_FONT
+
+
+SIZE = SimpleNamespace(display=72, h1=52, h2=44, body=40, caption=38, minimum=38)
 SIZE_VERTICAL = SimpleNamespace(display=64, h1=54, h2=48, body=44, caption=42, minimum=42)  # 9:16 2160x3840 Shorts >= 42pt
 
 
@@ -127,11 +163,16 @@ EASE = SimpleNamespace(
 
 
 # ---------- safe areas -----------------------------------------------------------------------
-TITLE_SAFE, ACTION_SAFE = 0.90, 0.93
+# 80 % SMPTE title-safe / 90 % action-safe on 16:9 Manim frame (14.2222 x 8.0)
+TITLE_SAFE, ACTION_SAFE = 0.80, 0.90
+DEFAULT_FRAME_WIDTH = 16.0 / 9.0 * 8.0
+DEFAULT_FRAME_HEIGHT = 8.0
+SAFE_X = round(DEFAULT_FRAME_WIDTH * TITLE_SAFE / 2.0, 4)   # 5.6889 (80 % of 14.2222)
+SAFE_Y = round(DEFAULT_FRAME_HEIGHT * TITLE_SAFE / 2.0, 4)  # 3.2000 (80 % of 8.0)
 
 
 def safe_bounds(kind="title"):
-    """(x0, x1, y0, y1) in scene units. Landscape: SMPTE title-safe 90 % / action-safe 93 %.
+    """(x0, x1, y0, y1) in scene units. Landscape: SMPTE 80 % title-safe / 90 % action-safe.
     Vertical (Shorts/Reels/TikTok): conservative ad safe zone (top 15 %, bottom 35 %, left 4.4 %, right 17.8 %)."""
     w, h = config.frame_width, config.frame_height
     if w < h:
@@ -142,5 +183,5 @@ def safe_bounds(kind="title"):
 
 if __name__ == "__main__":
     validate_palette()
-    for f, b in [("TEXT", "BG"), ("TEXT_MUTED", "BG"), ("ACCENT", "BG"), ("WARN", "BG"), ("GOOD", "BG"), ("TEXT", "SURFACE")]:
+    for f, b, _ in PALETTE_PAIRS:
         print(f"{f:10s} on {b:8s} {contrast_ratio(getattr(C, f), getattr(C, b)):5.2f}:1")

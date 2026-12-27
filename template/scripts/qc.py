@@ -136,6 +136,16 @@ def evaluate_loudness(ld, standard):
     return issues
 
 
+def evaluate_timeline(tl):
+    """Evaluate SyncedScene timeline report: layout lint issues and late cues are hard FAILs."""
+    issues = []
+    for it in tl.get("layout_issues", []):
+        issues.append(("FAIL", f"layout lint {it['kind']} at {it['time']}s: {it['detail']}"))
+    for late in tl.get("late_cues", []):
+        issues.append(("FAIL", f"late cue {late}"))
+    return issues
+
+
 def extract_frames(path, out_dir):
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     run(["ffmpeg", "-v", "error", "-y", "-i", path, "-vf", "fps=1", "-q:v", "2", str(Path(out_dir) / "%05d.jpg")])
@@ -209,11 +219,9 @@ def main():
         add("FAIL", f"flash screening: {fl['max_transitions_in_1s']} luminance reversals within 1 s near {fl['at']}s (limit {fl['limit']}; WCAG 2.3.1)")
 
     if a.timeline and Path(a.timeline).exists():
-        tl = json.loads(Path(a.timeline).read_text())
-        for it in tl.get("layout_issues", []):
-            add("WARN", f"layout lint {it['kind']} at {it['time']}s: {it['detail']}")
-        for late in tl.get("late_cues", []):
-            add("FAIL", f"late cue {late}")
+        tl = json.loads(Path(a.timeline).read_text(encoding="utf-8"))
+        for level, text in evaluate_timeline(tl):
+            add(level, text)
 
     if a.frames:
         facts["frames_extracted"] = extract_frames(a.file, a.frames)
