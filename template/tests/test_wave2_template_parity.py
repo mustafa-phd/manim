@@ -59,13 +59,25 @@ def test_single_clean_reference_layout():
 def test_exact_wcag_22_srgb_linearization_threshold():
     # Exact WCAG 2.2 threshold is 0.04045 (c=10 -> 10/255 = 0.0392157 <= 0.04045;
     # c=11 -> 11/255 = 0.043137 > 0.04045). At c=10, 0.0392157/12.92 = 0.00303527.
-    # For c=10 (v=0.0392157), 0.03928 vs 0.04045 agree, so test exact boundary directly via source + value.
+    # theme.py is the canonical single source of truth; theme_vertical and arabic_text delegate to it.
+    theme_src = Path(theme.__file__).read_text(encoding="utf-8")
+    assert "0.04045" in theme_src, "theme must use exact WCAG 2.2 0.04045 threshold"
+    assert theme._lin(0) == pytest.approx(0.0)
+    assert theme._lin(255) == pytest.approx(1.0)
+    assert theme._lin(10) == pytest.approx((10 / 255.0) / 12.92)
+
+    canonical_arabic_src = (TEMPLATE_ROOT / "arabic_text.py").read_text(encoding="utf-8")
+    assert "0.03928" not in canonical_arabic_src, "template/arabic_text.py still contains legacy 0.03928 threshold"
+
     for mod in (theme, theme_vertical, arabic_text):
         src = Path(mod.__file__).read_text(encoding="utf-8")
-        assert "0.04045" in src, f"{mod.__name__} must use exact WCAG 2.2 0.04045 threshold"
         assert "0.03928" not in src, f"{mod.__name__} still contains legacy 0.03928 threshold"
-        assert mod._lin(0) == pytest.approx(0.0)
-        assert mod._lin(255) == pytest.approx(1.0)
+        assert mod.luminance("#12002B") == pytest.approx(theme.luminance("#12002B"))
+        lin_fn = getattr(mod, "_lin", None) or getattr(getattr(mod, "_MOD", None), "_lin", None)
+        assert lin_fn is not None, f"{mod.__name__} must expose or delegate _lin"
+        assert lin_fn(0) == pytest.approx(0.0)
+        assert lin_fn(255) == pytest.approx(1.0)
+        assert lin_fn(10) == pytest.approx(theme._lin(10))
 
 
 def test_exhaustive_wcag_palette_parity_and_blind_spot_detection():
