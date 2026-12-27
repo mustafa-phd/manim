@@ -208,7 +208,7 @@ def test_vertical_short_scene_exports_sfx_timeline_on_teardown(tmp_path):
     payload = json.loads(out_file.read_text(encoding="utf-8"))
     sounds = payload["sounds"]
     assert len(sounds) == 3
-    assert [e["preset"] for e in sounds] == ["transition", "transition", "hero_pop"]
+    assert [e["preset"] for e in sounds] == ["transition", "loop_bridge_riser", "loop_seamless_return"]
     assert [e["label"] for e in sounds] == ["card_in", "loop_bridge_riser", "loop_seamless_return"]
     assert sounds[0]["t"] == pytest.approx(4.0)
     assert sounds[1]["t"] == pytest.approx(22.0)

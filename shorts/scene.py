@@ -15,6 +15,7 @@ Enforces:
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import sys
@@ -424,53 +425,59 @@ class VerticalShortScene(ThreeDScene):
         """Return recorded SFX timeline hooks."""
         return list(self.sfx_events)
 
-    def export_sfx_timeline(self, out_path: Path | str | None = None) -> tuple[dict, Path]:
-        """Export recorded `self.sfx_events` to an `audio_master.py`/`finalize.py`-compatible
-        JSON timeline (`{"sounds": [...]}`)."""
+    def export_sfx_timeline(
+        self,
+        out_path: str | Path | None = None,
+        *,
+        ensure_assets: bool = False,
+    ) -> tuple[dict, Path]:
+        """Export recorded `self.sfx_events` to an `audio_master.py` / `finalize.py`
+        compatible JSON file (`{"sounds": [...]}`)."""
         import audio_master
 
-        if out_path is None:
-            if self.sfx_timeline_path is not None:
-                dest = Path(self.sfx_timeline_path)
-            else:
-                slug = None
-                for entry in SHORTS_CATALOG.values():
-                    if entry.scene_cls is type(self):
-                        slug = entry.slug
-                        break
-                tag = slug or type(self).__name__.lower()
-                dest = REPO_ROOT / "build" / f"sfx-{tag}.timeline.json"
-        else:
+        if out_path is not None:
             dest = Path(out_path)
+        elif self.sfx_timeline_path is not None:
+            dest = Path(self.sfx_timeline_path)
+        else:
+            slug = type(self).__name__.lower()
+            for entry_slug, entry in SHORTS_CATALOG.items():
+                if entry.scene_cls is type(self):
+                    slug = entry_slug
+                    break
+            dest = REPO_ROOT / "build" / f"sfx-{slug}.timeline.json"
 
-        preset_aliases = {
-            "loop_bridge_riser": "transition",
-            "loop_seamless_return": "hero_pop",
-        }
         cue_events: list[dict] = []
         for ev in self.sfx_events:
-            raw_type = str(ev.get("type", "transition"))
-            preset = preset_aliases.get(raw_type, raw_type)
-            if preset not in audio_master.SFX_PRESETS:
-                preset = "transition"
+            raw_type = str(ev.get("type") or ev.get("preset") or "transition")
+            preset_key = audio_master._normalize_preset_key(raw_type)
+            preset_cfg = audio_master.SFX_PRESETS.get(preset_key, audio_master.SFX_PRESETS["transition"])
+            raw_t = ev["time_s"] if "time_s" in ev else ev.get("t", 0.0)
             item: dict = {
-                "t": max(0.0, float(ev.get("time_s", 0.0))),
-                "preset": preset,
-                "label": str(ev.get("note") or raw_type),
+                "t": round(max(0.0, float(raw_t)), 4),
+                "preset": preset_key,
+                "file": preset_cfg["file"],
+                "gain_db": preset_cfg["gain_db"],
             }
+            note = str(ev.get("note") or raw_type).strip()
+            if note:
+                item["label"] = note
             cue_events.append(item)
 
-        payload, written_path = audio_master.build_sfx_timeline(
+        payload, written = audio_master.build_sfx_timeline(
             cue_events,
             out_path=dest,
-            ensure_assets=True,
+            ensure_assets=ensure_assets,
         )
-        self.exported_sfx_timeline_path = written_path
-        return payload, written_path
+        self.exported_sfx_timeline_path = written
+        self._last_sfx_timeline_path = written
+        return payload, written
 
     def tear_down(self) -> None:
-        """Export recorded SFX cues cleanly on teardown when enabled."""
-        if getattr(self, "export_sfx_on_teardown", True) and getattr(self, "sfx_events", None):
+        """Emit valid `audio_master.py`-compatible SFX timeline JSON on teardown."""
+        if (getattr(self, "export_sfx_on_teardown", True) or self.sfx_timeline_path is not None) and getattr(
+            self, "sfx_events", None
+        ):
             self.export_sfx_timeline()
         super().tear_down()
 

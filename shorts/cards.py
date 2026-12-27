@@ -56,6 +56,7 @@ from arabic_text import (
     AR_FONT,
     PopIn,
     WriteRTL,
+    _lines,
     ar as canonical_ar,
     load_kufi_pil_font,
     pop_in,
@@ -64,6 +65,7 @@ from arabic_text import (
 )
 from components.badges import pct_num as canonical_pct_num
 from components.charts import rtl_bar as canonical_rtl_bar
+canonical_rtl_bar_3d = canonical_rtl_bar
 from components.three_d import (
     bar_chart_3d as canonical_bar_chart_3d,
     building_tower_3d as canonical_building_tower_3d,
@@ -103,6 +105,7 @@ from shorts.theme import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "icons"
+DEFAULT_FONT_MATCH_TIMEOUT = 15
 
 _INLINE_LTR_RE = re.compile(
     r"(?:"
@@ -141,6 +144,7 @@ def _resolve_installed_noto_kufi(
             ["fc-match", "-f", "%{family}\t%{file}\n", f"{AR_FONT}:style=Bold"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=DEFAULT_FONT_MATCH_TIMEOUT,
         ).strip()
     except Exception as exc:
         raise FileNotFoundError(
@@ -480,6 +484,7 @@ def short_rtl_bar(
 # ---------------------------------------------------------------------------
 # Non-Dimming RTL Reveal Animations (delegated to canonical arabic_text.py)
 # ---------------------------------------------------------------------------
+_group_lines = _lines
 ShortWriteRTL = WriteRTL
 short_write_rtl = write_rtl
 ShortPopIn = PopIn
@@ -1142,15 +1147,23 @@ def vertical_metric_card(
         stat_mob = short_num(value_str, size=SHORTS_TYPE.hero, color=accent_color, bg_color=bg_color)
     _fit_width_updating_font(stat_mob, inner_w)
 
-    bar_mob = short_rtl_bar(
-        percent=percent_fill,
+    bar_mob = canonical_rtl_bar_3d(
+        frac=max(0.0, min(100.0, float(percent_fill))) / 100.0,
         width=inner_w,
         height=0.34,
-        fill_color=accent_color,
+        color=accent_color,
         track_color=SURFACE_ALT,
-        depth=0.24,
-        tilt_deg=(8.0, -10.0),
+        depth=0.22,
+        tilt_deg=(10.0, -12.0),
     )
+    for part in bar_mob.get_family():
+        if hasattr(part, "set_shade_in_3d"):
+            part.set_shade_in_3d(False)
+    bar_mob.track = bar_mob[0]
+    bar_mob.fill_bar = bar_mob[1]
+    bar_mob.percent = max(0.0, min(100.0, float(percent_fill)))
+    bar_mob.is_three_d = True
+    bar_mob.three_d_source = "components.charts.rtl_bar"
 
     items: list[Mobject] = [header_row, stat_mob, bar_mob]
     cap_mob = None

@@ -34,10 +34,21 @@ import threading
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - allows `--help` in bare stdlib environments
+    np = None
 
-from components.plates import DEFAULT_H, DEFAULT_W, atomic_save_image
+try:
+    from PIL import Image, ImageDraw, ImageFilter
+except ImportError:  # pragma: no cover - allows `--help` in bare stdlib environments
+    Image = ImageDraw = ImageFilter = None
+
+try:
+    from components.plates import DEFAULT_H, DEFAULT_W, atomic_save_image
+except ImportError:  # pragma: no cover - fallback when invoked without repo/deps
+    DEFAULT_W, DEFAULT_H = 3840, 2160
+    atomic_save_image = None
 
 logger = logging.getLogger(__name__)
 
@@ -94,8 +105,10 @@ OCR_FORBIDDEN_RE = re.compile(
 MIN_REMOTE_WIDTH = 1600
 MIN_REMOTE_HEIGHT = 900
 MIN_REMOTE_ASPECT = 1.25
-MAX_IMAGE_BYTES = 25 * 1024 * 1024
+MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
+MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
 MAX_API_BYTES = 5 * 1024 * 1024
+STREAM_CHUNK_BYTES = 65536
 ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
     "image/jpeg",
     "image/png",
@@ -527,21 +540,22 @@ def is_url_allowed(url, allowed_domains=None):
     return any(host.endswith("." + suf) and len(host) > len(suf) + 1 for suf in wildcard_suffixes)
 
 
-def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
-    """Resolve hostname ONCE and validate ALL resolved IPs against `ip.is_global`.
+def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True):
+    """Single-resolution URL & DNS validator preventing DNS rebinding between check and fetch.
 
-    Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted
-    domains, literal IP addresses, and any hostname resolving to CGNAT (`100.64.0.0/10`),
-    private, loopback, link-local, multicast, reserved, or unspecified IP addresses.
-    Returns `(clean_url, pinned_addrs)` where `pinned_addrs` is a list of
-    `(family, ip_str, port)` tuples for DNS-pinned connection establishment.
+    Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted domains,
+    literal IP addresses, and any hostname resolving via DNS to non-global IPs (including
+    CGNAT 100.64.0.0/10, private, loopback, link-local, multicast, reserved, unspecified).
+
+    Returns `(validated_url, validated_ips, pinned_addrinfo)`.
     """
     if not is_url_allowed(url, allowed_domains):
         raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
     clean_url = url.strip()
     parsed = urlparse(clean_url)
     host = parsed.hostname.rstrip(".").lower()
-    pinned_addrs = []
+    validated_ips = []
+    pinned_addrinfo = []
     if resolve_dns:
         port = parsed.port or 443
         try:
@@ -550,8 +564,8 @@ def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
             raise ValueError(f"DNS resolution failed for {host!r}: {exc}") from exc
         if not infos:
             raise ValueError(f"DNS resolution returned no addresses for {host!r}")
-        seen = set()
-        for family, _socktype, _proto, _canonname, sockaddr in infos:
+        for info in infos:
+            _family, _socktype, _proto, _canonname, sockaddr = info
             ip_str = sockaddr[0].split("%", 1)[0]
             try:
                 ip_obj = ipaddress.ip_address(ip_str)
@@ -561,11 +575,36 @@ def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
                 raise ValueError(
                     f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}"
                 )
-            key = (family, str(ip_obj), port)
-            if key not in seen:
-                seen.add(key)
-                pinned_addrs.append(key)
-    return clean_url, pinned_addrs
+            validated_ips.append(str(ip_obj))
+            pinned_addrinfo.append(info)
+    return clean_url, validated_ips, pinned_addrinfo
+
+
+def _addrinfo_to_pinned_addrs(pinned_addrinfo, default_port=443):
+    """Convert raw getaddrinfo records to deduplicated `(family, ip_str, port)` tuples."""
+    pinned_addrs = []
+    seen = set()
+    for family, _socktype, _proto, _canonname, sockaddr in pinned_addrinfo:
+        ip_str = str(ipaddress.ip_address(sockaddr[0].split("%", 1)[0]))
+        port = sockaddr[1] if len(sockaddr) > 1 and sockaddr[1] else default_port
+        key = (family, ip_str, port)
+        if key not in seen:
+            seen.add(key)
+            pinned_addrs.append(key)
+    return pinned_addrs
+
+
+def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
+    """Resolve hostname ONCE and validate ALL resolved IPs against `ip.is_global`.
+
+    Returns `(clean_url, pinned_addrs)` where `pinned_addrs` is a list of
+    `(family, ip_str, port)` tuples for DNS-pinned connection establishment.
+    """
+    clean_url, _ips, pinned_infos = resolve_and_validate_remote_url(
+        url, allowed_domains=allowed_domains, resolve_dns=resolve_dns
+    )
+    port = urlparse(clean_url).port or 443
+    return clean_url, _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
 
 
 def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
@@ -573,10 +612,42 @@ def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
 
     Returns the validated URL string or raises ValueError.
     """
-    clean_url, _pinned = resolve_and_validate_url(
+    clean_url, _ips, _infos = resolve_and_validate_remote_url(
         url, allowed_domains=allowed_domains, resolve_dns=resolve_dns
     )
     return clean_url
+
+
+@contextlib.contextmanager
+def _pin_dns_resolution(host, port, pinned_addrinfo):
+    """Pin socket.getaddrinfo for `(host, port)` to pre-validated addrinfo records.
+
+    Eliminates the TOCTOU DNS-rebinding window between `resolve_and_validate_remote_url()`
+    and the outbound TCP connect inside `requests.get()`, while preserving TLS SNI and
+    certificate hostname verification for `host`.
+    """
+    if not pinned_addrinfo:
+        yield
+        return
+    with _DNS_PIN_LOCK:
+        orig_getaddrinfo = socket.getaddrinfo
+        norm_host = host.rstrip(".").lower()
+        target_port = int(port)
+
+        def _pinned_getaddrinfo(h, p, family=0, type=0, proto=0, flags=0):
+            if isinstance(h, str) and h.rstrip(".").lower() == norm_host and (p is None or int(p) == target_port):
+                filtered = [
+                    rec for rec in pinned_addrinfo
+                    if (family in (0, rec[0])) and (type in (0, rec[1]))
+                ]
+                return filtered or list(pinned_addrinfo)
+            return orig_getaddrinfo(h, p, family, type, proto, flags)
+
+        socket.getaddrinfo = _pinned_getaddrinfo
+        try:
+            yield
+        finally:
+            socket.getaddrinfo = orig_getaddrinfo
 
 
 @contextlib.contextmanager
@@ -672,6 +743,17 @@ def _get_header_ci(headers, name):
     return None
 
 
+def validate_image_content_type(content_type):
+    """Strictly validate that a response Content-Type header declares a raster `image/*` type."""
+    raw = str(content_type or "").strip()
+    media_type = raw.split(";", 1)[0].strip().lower()
+    if not media_type or not media_type.startswith("image/") or media_type == "image/svg+xml":
+        raise ValueError(
+            f"Disallowed Content-Type header: {content_type!r} (expected raster 'image/*')"
+        )
+    return media_type
+
+
 def _validate_content_type(resp, allowed_content_types, url):
     """Enforce strict Content-Type allowlist on remote media payloads."""
     if not allowed_content_types:
@@ -691,34 +773,34 @@ def _validate_content_type(resp, allowed_content_types, url):
         )
 
 
-def _read_bounded_response(resp, max_bytes, url):
+def _read_bounded_response(resp, max_bytes=MAX_REMOTE_IMAGE_BYTES, url="", chunk_size=STREAM_CHUNK_BYTES):
     """Read HTTP response body with a strict streaming byte cap, aborting mid-stream if exceeded."""
     headers = getattr(resp, "headers", None)
     raw_cl = _get_header_ci(headers, "Content-Length")
     if raw_cl is not None:
         try:
             declared = int(str(raw_cl).strip())
-        except ValueError:
+        except (TypeError, ValueError):
             declared = -1
         if declared > max_bytes:
             close_fn = getattr(resp, "close", None)
             if callable(close_fn):
                 close_fn()
             raise ValueError(
-                f"Remote payload Content-Length ({declared} bytes) exceeds cap ({max_bytes} bytes): {url}"
+                f"Remote payload Content-Length ({declared} bytes) exceeds max byte cap ({max_bytes} bytes): {url}"
             )
 
-    if hasattr(resp, "iter_content"):
+    if callable(getattr(resp, "iter_content", None)):
         buf = bytearray()
         total = 0
         try:
-            for chunk in resp.iter_content(chunk_size=65536):
+            for chunk in resp.iter_content(chunk_size=chunk_size):
                 if not chunk:
                     continue
                 total += len(chunk)
                 if total > max_bytes:
                     raise ValueError(
-                        f"Remote payload exceeded streaming cap ({max_bytes} bytes) mid-stream: {url}"
+                        f"Remote payload exceeded streaming max byte cap ({max_bytes} bytes) mid-stream: {url}"
                     )
                 buf.extend(chunk)
         finally:
@@ -730,7 +812,7 @@ def _read_bounded_response(resp, max_bytes, url):
         data = bytes(getattr(resp, "content", b"") or b"")
         if len(data) > max_bytes:
             raise ValueError(
-                f"Remote payload ({len(data)} bytes) exceeds cap ({max_bytes} bytes): {url}"
+                f"Remote payload ({len(data)} bytes) exceeds max byte cap ({max_bytes} bytes): {url}"
             )
 
     try:
@@ -751,6 +833,7 @@ def _safe_http_get(
     timeout=12,
     max_redirects=5,
     resolve_dns=True,
+    stream=True,
     max_bytes=MAX_API_BYTES,
     allowed_content_types=None,
 ):
@@ -758,7 +841,7 @@ def _safe_http_get(
     strict Content-Type allowlisting, and bounded streaming size caps."""
     import requests
 
-    current_url, pinned_addrs = resolve_and_validate_url(
+    current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
         url, allowed_domains, resolve_dns=resolve_dns
     )
     current_params = params
@@ -766,14 +849,15 @@ def _safe_http_get(
         parsed = urlparse(current_url)
         host = parsed.hostname.rstrip(".").lower()
         port = parsed.port or 443
-        with _pinned_dns_connection(host, port, pinned_addrs):
+        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
+        with _pin_dns_resolution(host, port, pinned_infos), _pinned_dns_connection(host, port, pinned_addrs):
             resp = requests.get(
                 current_url,
                 params=current_params,
                 headers=headers,
                 timeout=timeout,
                 allow_redirects=False,
-                stream=True,
+                stream=stream,
             )
         status = getattr(resp, "status_code", 200)
         if status in (301, 302, 303, 307, 308):
@@ -784,7 +868,7 @@ def _safe_http_get(
             if not loc:
                 raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
             next_url = urljoin(current_url, loc)
-            current_url, pinned_addrs = resolve_and_validate_url(
+            current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
                 next_url, allowed_domains, resolve_dns=resolve_dns
             )
             current_params = None
@@ -822,6 +906,18 @@ def is_metadata_clean(title="", description="", license_name="", categories="", 
 # Native 4K resolution thresholds
 NATIVE_4K_WIDTH = 3840
 NATIVE_4K_HEIGHT = 2160
+
+# Honest semantic_score baselines for synthetic / fallback plates so procedural
+# fallbacks never hardcode a 0.90 score above real verified photography.
+PROCEDURAL_PLATE_SEMANTIC_SCORE = 0.50
+PROCEDURAL_FG_SEMANTIC_SCORE = 0.45
+INDIGO_BACKDROP_SEMANTIC_SCORE = 0.50
+AI_4K_PLATE_SEMANTIC_SCORE = 0.72
+
+
+def _is_native_4k(width, height):
+    """Return True strictly when actual source pixel dimensions are >= 3840x2160."""
+    return bool(int(width or 0) >= NATIVE_4K_WIDTH and int(height or 0) >= NATIVE_4K_HEIGHT)
 
 # Arabic diacritics / normalization regexes for bilingual semantic matching
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
@@ -1924,10 +2020,24 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
             continue
         title = str(item.get("title") or "")
         desc = " ".join(str(x) for x in (item.get("description") or []) if isinstance(x, str))
-        w = int(item.get("width") or NATIVE_4K_WIDTH)
-        h = int(item.get("height") or NATIVE_4K_HEIGHT)
-        if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
-            continue
+        raw_w = int(item.get("width") or 0)
+        raw_h = int(item.get("height") or 0)
+        dims_known = raw_w > 0 and raw_h > 0
+        if dims_known:
+            if (
+                raw_w < MIN_REMOTE_WIDTH
+                or raw_h < MIN_REMOTE_HEIGHT
+                or raw_w <= raw_h
+                or (raw_w / max(raw_h, 1)) < MIN_REMOTE_ASPECT
+            ):
+                continue
+            w, h = raw_w, raw_h
+            cand_is_4k = _is_native_4k(w, h)
+        else:
+            # Never fabricate native 4K dimensions when the API omits width/height;
+            # actual pixel dimensions are verified strictly upon download.
+            w, h = MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT
+            cand_is_4k = False
         if not is_metadata_clean(title=title, description=desc, license_name="Public Domain", url=url):
             continue
         candidates.append({
@@ -1940,7 +2050,8 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
             "categories": "",
             "width": w,
             "height": h,
-            "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+            "dimensions_known": dims_known,
+            "is_4k": cand_is_4k,
         })
     return candidates
 
@@ -1953,20 +2064,36 @@ def fetch_multidomain_4k_candidates(
     motif="",
     used_urls=None,
     timeout=8,
+    error_sink=None,
+    include_unaccepted=False,
 ):
     """Deterministic multi-domain 4K candidate aggregator & semantic ranker.
 
     Queries Wikimedia Commons, Openverse (api.openverse.org), and Library of Congress
     (www.loc.gov) strictly within `image-source-domains.txt`, scores every candidate
     with `score_candidate_relevance()`, rejects editorially unsafe or semantically
-    mismatched hits, and deterministically sorts by (semantic_score, is_4k, width, url).
+    mismatched hits, and deterministically sorts by (accepted, semantic_score, is_4k, width, url).
     """
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     raw_candidates = []
-    for fetcher in (fetch_wikimedia_candidates, fetch_openverse_candidates, fetch_loc_candidates):
+    providers = (
+        ("wikimedia_search", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates, True),
+        ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates, False),
+        ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates, False),
+    )
+    for stage_name, api_url, fetcher, always_invoke in providers:
+        if not always_invoke and not is_url_allowed(api_url, allowed):
+            continue
         try:
             raw_candidates.extend(fetcher(query, allowed, timeout=timeout))
         except Exception as exc:
+            if error_sink is not None:
+                error_sink.append({
+                    "stage": stage_name,
+                    "url": api_url,
+                    "error_type": type(exc).__name__,
+                    "reason": str(exc),
+                })
             logger.warning("Multi-domain fetcher %s failed for %r: %s", fetcher.__name__, query, exc)
 
     seen_urls = set()
@@ -1977,6 +2104,14 @@ def fetch_multidomain_4k_candidates(
             continue
         if not is_url_allowed(url, allowed):
             continue
+        if not is_metadata_clean(
+            title=str(cand.get("title") or cand.get("attribution") or ""),
+            description=str(cand.get("description") or ""),
+            license_name=str(cand.get("license") or ""),
+            categories=str(cand.get("categories") or ""),
+            url=url,
+        ):
+            continue
         seen_urls.add(url)
         verdict = score_candidate_relevance(
             query,
@@ -1985,16 +2120,21 @@ def fetch_multidomain_4k_candidates(
             motif=motif,
             used_urls=used_urls,
         )
-        if not verdict["accepted"]:
+        if verdict["components"].get("semantic_mismatch"):
+            continue
+        if not include_unaccepted and not verdict["accepted"]:
             continue
         enriched = dict(cand)
         enriched["semantic_score"] = verdict["score"]
-        enriched["is_4k"] = verdict["is_4k"]
+        # Truthful is_4k: if API omitted dimensions, never claim native 4K pre-download
+        enriched["is_4k"] = False if cand.get("dimensions_known") is False else verdict["is_4k"]
         enriched["relevance_components"] = verdict["components"]
+        enriched["_rel_accepted"] = verdict["accepted"]
         scored.append(enriched)
 
     scored.sort(
         key=lambda c: (
+            1 if c.get("_rel_accepted") else 0,
             c.get("semantic_score", 0.0),
             1 if c.get("is_4k") else 0,
             int(c.get("width") or 0),
@@ -2300,8 +2440,8 @@ def generate_ai_4k_plate(
                 "plate_width": width,
                 "plate_height": height,
                 "resolution": f"{width}x{height}",
-                "is_4k": bool(width >= NATIVE_4K_WIDTH and height >= NATIVE_4K_HEIGHT),
-                "semantic_score": 0.92,
+                "is_4k": _is_native_4k(width, height),
+                "semantic_score": AI_4K_PLATE_SEMANTIC_SCORE,
                 "ai_fallback": True,
                 "provider_used": True,
                 "screening_passed": verdict["passed"],
@@ -2316,7 +2456,7 @@ def generate_ai_4k_plate(
             logger.warning("AI 4K plate provider failed for %s (%s); falling back to deterministic 4K plate", rel_path, provider_error)
 
     w, h = generate_cinematic_plate(rel_path, dest_path, width=width, height=height)
-    is_4k = bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT)
+    is_4k = _is_native_4k(w, h)
     return {
         "path": str(rel_path),
         "query": effective_prompt,
@@ -2337,7 +2477,7 @@ def generate_ai_4k_plate(
         "plate_height": h if is_transparent else DEFAULT_H,
         "resolution": f"{w}x{h}",
         "is_4k": is_4k,
-        "semantic_score": 0.90 if not is_transparent else 0.85,
+        "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
         "ai_fallback": True,
         "provider_used": False,
         "screening_passed": True,
@@ -2461,7 +2601,7 @@ def generate_indigo_backdrop_plate(
     else:
         _atomic_save_pil(img, dest_path, quality=94)
 
-    is_4k = bool(width >= NATIVE_4K_WIDTH and height >= NATIVE_4K_HEIGHT)
+    is_4k = _is_native_4k(width, height)
     return {
         "path": str(rel_path),
         "query": effective_prompt,
@@ -2483,7 +2623,7 @@ def generate_indigo_backdrop_plate(
         "plate_height": height,
         "resolution": f"{width}x{height}",
         "is_4k": is_4k,
-        "semantic_score": 0.90,
+        "semantic_score": INDIGO_BACKDROP_SEMANTIC_SCORE,
         "ai_fallback": False,
         "screening_passed": True,
         "screening_score": 1.0,
@@ -2505,18 +2645,27 @@ def resolve_aesthetic_background(
     min_harmony_score=0.45,
     used_urls=None,
     timeout=8,
+    strict=False,
+    check_aesthetic_harmony=True,
+    min_width=MIN_REMOTE_WIDTH,
+    min_height=MIN_REMOTE_HEIGHT,
+    min_aspect=MIN_REMOTE_ASPECT,
+    include_unaccepted=False,
+    remote_source_type="real_photo",
+    procedural_source_type="procedural_4k_plate",
+    fallback_errors=None,
 ):
     """3-tier aesthetic-first background media resolver.
 
     Hierarchy:
-      - Tier 1 (`source_type="real_photo"`): Real 4K/high-res photo fetched across
-        allowlisted domains in `image-source-domains.txt` (Wikimedia Commons,
-        Openverse, Library of Congress) passing SSRF, editorial safety
-        (`is_metadata_clean()`), watermark screening, semantic ranking, and
-        `evaluate_aesthetic_harmony()`.
-      - Tier 2 (`source_type="ai_4k_plate"` | `"procedural_4k_plate"`): If no
-        suitable real photo is found (or offline), synthesize a 4K plate via
-        `generate_ai_4k_plate()` and verify aesthetic harmony.
+      - Tier 1 (`source_type="real_photo"` or caller-specified `remote_source_type`):
+        Real 4K/high-res photo fetched across allowlisted domains in
+        `image-source-domains.txt` (Wikimedia Commons, Openverse, Library of Congress)
+        passing SSRF, editorial safety (`is_metadata_clean()`), watermark screening,
+        semantic ranking, and `evaluate_aesthetic_harmony()`.
+      - Tier 2 (`source_type="ai_4k_plate"` | `"procedural_4k_plate"` |
+        `"procedural-cinematic"`): If no suitable real photo is found (or offline),
+        synthesize a 4K plate via `generate_ai_4k_plate()` and verify aesthetic harmony.
       - Tier 3 (`source_type="indigo_backdrop"`, `background_color="#12002B"`):
         If photos/plates are not visually appealing or harmonious with the shot's
         foreground/aesthetics (or `prefer_indigo=True`), explicitly select a clean
@@ -2538,6 +2687,7 @@ def resolve_aesthetic_background(
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     aesthetic_notes = []
+    err_list = list(fallback_errors) if fallback_errors is not None else []
 
     # Tier 1: Multi-domain real 4K/high-res photo fetch + semantic + editorial + aesthetic harmony
     if fetch_remote and not is_transparent:
@@ -2548,7 +2698,16 @@ def resolve_aesthetic_background(
             motif=motif,
             used_urls=used_urls,
             timeout=timeout,
+            error_sink=err_list,
+            include_unaccepted=include_unaccepted,
         )
+        if not candidates and not err_list:
+            err_list.append({
+                "stage": "multidomain_search",
+                "url": "https://commons.wikimedia.org/w/api.php",
+                "error_type": "NoCandidates",
+                "reason": f"No allowlisted, clean multi-domain candidates matched query {query!r}",
+            })
         for cand in candidates:
             try:
                 w, h, verdict = download_verified_image(
@@ -2558,12 +2717,14 @@ def resolve_aesthetic_background(
                     timeout=max(timeout, 12),
                     screen=True,
                     return_verdict=True,
-                    min_width=MIN_REMOTE_WIDTH,
-                    min_height=MIN_REMOTE_HEIGHT,
-                    min_aspect=MIN_REMOTE_ASPECT,
+                    min_width=min_width,
+                    min_height=min_height,
+                    min_aspect=min_aspect,
                 )
-                harmony = evaluate_aesthetic_harmony(
-                    dest, motif=motif, min_harmony_score=min_harmony_score,
+                harmony = (
+                    evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+                    if check_aesthetic_harmony
+                    else {"harmonious": True, "score": 1.0, "reasons": []}
                 )
                 if not harmony["harmonious"]:
                     aesthetic_notes.append(
@@ -2574,13 +2735,21 @@ def resolve_aesthetic_background(
                     except OSError:
                         pass
                     continue
+                # Re-score with actual verified source pixel dimensions (never inflated)
+                actual_eval = score_candidate_relevance(
+                    query,
+                    {**cand, "width": w, "height": h},
+                    context_ar=ar_desc,
+                    motif=motif,
+                    used_urls=used_urls,
+                )
                 if used_urls is not None:
                     used_urls.add(cand["url"])
                 return {
                     "path": norm_rel,
                     "query": query,
                     "context_ar": ar_desc,
-                    "source_type": "real_photo",
+                    "source_type": remote_source_type,
                     "source_category": "real_photo",
                     "source_domain": cand["source_domain"],
                     "source_url": cand["url"],
@@ -2596,8 +2765,8 @@ def resolve_aesthetic_background(
                     "plate_width": DEFAULT_W,
                     "plate_height": DEFAULT_H,
                     "resolution": f"{w}x{h}",
-                    "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
-                    "semantic_score": cand.get("semantic_score", 0.85),
+                    "is_4k": _is_native_4k(w, h),
+                    "semantic_score": actual_eval["score"] if actual_eval["score"] > 0 else cand.get("semantic_score", 0.0),
                     "ai_fallback": False,
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
@@ -2607,7 +2776,27 @@ def resolve_aesthetic_background(
                     "fallback_errors": [],
                 }
             except Exception as exc:
+                err_list.append({
+                    "stage": "candidate_download",
+                    "url": cand.get("url", ""),
+                    "error_type": type(exc).__name__,
+                    "reason": str(exc),
+                })
                 logger.warning("Tier 1 real photo candidate failed for %s (%s): %s", norm_rel, cand.get("url", ""), exc)
+
+        if strict:
+            summary = "; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in err_list)
+            raise RuntimeError(f"Strict remote fetch failed for {norm_rel}: {summary}")
+
+    if is_transparent:
+        fallback_reason = "transparent_foreground_asset"
+    elif not fetch_remote:
+        fallback_reason = "offline_mode"
+    elif err_list:
+        fallback_reason = "; ".join(f"{e['stage']}:{e['error_type']}:{e['reason']}" for e in err_list)
+        logger.warning("Falling back to 4K plate for %s (%s)", norm_rel, fallback_reason)
+    else:
+        fallback_reason = "no_remote_candidates"
 
     # Tier 2: AI / Procedural 4K plate fallback via generate_ai_4k_plate()
     ai_meta = generate_ai_4k_plate(
@@ -2620,18 +2809,30 @@ def resolve_aesthetic_background(
         provider=ai_provider,
         timeout=max(timeout, 15),
     )
+    if not ai_meta.get("provider_used"):
+        ai_meta["source_type"] = procedural_source_type
+        ai_meta["fallback_reason"] = fallback_reason
+    ai_meta["fallback_errors"] = err_list + ai_meta.get("fallback_errors", [])
+
     if not is_transparent:
-        harmony = evaluate_aesthetic_harmony(
-            dest, motif=motif, min_harmony_score=min_harmony_score,
-        )
-        if harmony["harmonious"]:
+        if check_aesthetic_harmony:
+            harmony = evaluate_aesthetic_harmony(
+                dest, motif=motif, min_harmony_score=min_harmony_score,
+            )
+            if harmony["harmonious"]:
+                ai_meta["aesthetic_tier"] = 2
+                ai_meta["aesthetic_harmonious"] = True
+                ai_meta["aesthetic_score"] = harmony["score"]
+                ai_meta["background_color"] = INDIGO_BG_HEX
+                ai_meta["is_error"] = False
+                return ai_meta
+            aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
+        else:
             ai_meta["aesthetic_tier"] = 2
             ai_meta["aesthetic_harmonious"] = True
-            ai_meta["aesthetic_score"] = harmony["score"]
             ai_meta["background_color"] = INDIGO_BG_HEX
             ai_meta["is_error"] = False
             return ai_meta
-        aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
     else:
         return ai_meta
 
@@ -2663,7 +2864,8 @@ def ensure_asset(
     """Ensure a single canonical asset under assets/real/ exists and is valid.
     Returns metadata dict for in-memory tracking and assets/media_manifest.json.
 
-    Aesthetic-first 3-tier policy & zero silent errors:
+    Aesthetic-first 3-tier policy & zero silent errors (wired through
+    `resolve_aesthetic_background()` and `fetch_multidomain_4k_candidates()`):
     - Tier 1: Real photo fetched across allowlisted domains (`image-source-domains.txt`)
       passing SSRF, editorial safety, watermark screening, semantic ranking, and
       aesthetic harmony checks.
@@ -2679,13 +2881,11 @@ def ensure_asset(
     stem = Path(norm_rel).stem
 
     if prefer_indigo and not is_transparent:
-        indigo_meta = generate_indigo_backdrop_plate(
+        indigo_meta = resolve_aesthetic_background(
             norm_rel,
             dest,
-            prompt=query,
-            context_ar=ar_desc,
-            reason="explicit_indigo_backdrop",
-            fallback_used=False,
+            fetch_remote=False,
+            prefer_indigo=True,
         )
         if cache is not None:
             cache[stem] = {"file": str(dest), "meta": indigo_meta}
@@ -2703,6 +2903,10 @@ def ensure_asset(
             "source_category": "procedural_4k_plate",
             "source_domain": "local-cache",
             "source_url": "",
+            "background_color": INDIGO_BG_HEX,
+            "aesthetic_tier": 2,
+            "aesthetic_harmonious": True,
+            "is_error": False,
             "license": "Existing verified asset",
             "attribution": "Cached in assets/real/",
             "width": w,
@@ -2710,8 +2914,8 @@ def ensure_asset(
             "plate_width": w if is_transparent else DEFAULT_W,
             "plate_height": h if is_transparent else DEFAULT_H,
             "resolution": f"{w}x{h}",
-            "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
-            "semantic_score": 0.90,
+            "is_4k": _is_native_4k(w, h),
+            "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
             "ai_fallback": True,
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
@@ -2735,7 +2939,7 @@ def ensure_asset(
         meta["path"] = norm_rel
         meta["width"], meta["height"] = w, h
         meta["resolution"] = f"{w}x{h}"
-        meta["is_4k"] = bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT)
+        meta["is_4k"] = _is_native_4k(w, h)
         return meta
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
@@ -2777,9 +2981,21 @@ def ensure_asset(
                             or cw <= ch
                             or (cw / max(ch, 1)) < MIN_REMOTE_ASPECT
                         ):
-                            raise ValueError(f"Cropped curated asset below 4K-ready gate: {cw}x{ch}")
+                            raise ValueError(f"Cropped curated asset below minimum gate: {cw}x{ch}")
                         _atomic_save_pil(cropped, dest, quality=94)
                         w, h = cw, ch
+                harmony = (
+                    evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+                    if check_aesthetic_harmony
+                    else {"harmonious": True, "score": 1.0, "reasons": []}
+                )
+                if not harmony["harmonious"]:
+                    try:
+                        dest.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    raise ValueError(f"Curated asset disharmonious: {','.join(harmony['reasons'])}")
+                # Score with actual verified pixel dimensions (never inflated to 4K)
                 rel_eval = score_candidate_relevance(
                     query,
                     {
@@ -2787,8 +3003,8 @@ def ensure_asset(
                         "description": query,
                         "license": curated["license"],
                         "url": curated["source_url"],
-                        "width": max(w, NATIVE_4K_WIDTH),
-                        "height": max(h, NATIVE_4K_HEIGHT),
+                        "width": w,
+                        "height": h,
                     },
                     context_ar=ar_desc,
                     motif=motif,
@@ -2805,6 +3021,7 @@ def ensure_asset(
                     "background_color": INDIGO_BG_HEX,
                     "aesthetic_tier": 1,
                     "aesthetic_harmonious": True,
+                    "aesthetic_score": harmony["score"],
                     "is_error": False,
                     "license": curated["license"],
                     "attribution": curated["attribution"],
@@ -2813,7 +3030,7 @@ def ensure_asset(
                     "plate_width": DEFAULT_W,
                     "plate_height": DEFAULT_H,
                     "resolution": f"{w}x{h}",
-                    "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+                    "is_4k": _is_native_4k(w, h),
                     "semantic_score": max(0.75, rel_eval["score"]),
                     "ai_fallback": False,
                     "screening_passed": verdict["passed"],
@@ -2838,233 +3055,26 @@ def ensure_asset(
                 fallback_errors.append(err_rec)
                 logger.warning("Curated remote fetch failed for %s: %s", norm_rel, exc)
 
-        candidates = []
-        seen_cand_urls = set()
-
-        def _collect_candidates(raw_list):
-            for c in raw_list or ():
-                u = str(c.get("url") or "")
-                if not u or u in seen_cand_urls or not is_url_allowed(u, allowed):
-                    continue
-                if not is_metadata_clean(
-                    title=str(c.get("title") or c.get("attribution") or ""),
-                    description=str(c.get("description") or ""),
-                    license_name=str(c.get("license") or ""),
-                    categories=str(c.get("categories") or ""),
-                    url=u,
-                ):
-                    continue
-                verdict_rel = score_candidate_relevance(
-                    query,
-                    c,
-                    context_ar=ar_desc,
-                    motif=motif,
-                    used_urls=used_urls,
-                )
-                if verdict_rel["components"].get("semantic_mismatch"):
-                    continue
-                seen_cand_urls.add(u)
-                enriched = dict(c)
-                enriched.setdefault("semantic_score", verdict_rel["score"])
-                enriched["_rel_accepted"] = verdict_rel["accepted"]
-                candidates.append(enriched)
-
-        try:
-            _collect_candidates(fetch_wikimedia_candidates(query, allowed))
-        except Exception as exc:
-            err_rec = {
-                "stage": "wikimedia_search",
-                "url": "https://commons.wikimedia.org/w/api.php",
-                "error_type": type(exc).__name__,
-                "reason": str(exc),
-            }
-            fallback_errors.append(err_rec)
-            logger.warning("Wikimedia search raised for %s: %s", norm_rel, exc)
-
-        # Query additional allowlisted real-photo providers (Openverse & Library of Congress)
-        for stage_name, api_url, fetcher_fn in (
-            ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates),
-            ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates),
-        ):
-            if not is_url_allowed(api_url, allowed):
-                continue
-            try:
-                _collect_candidates(fetcher_fn(query, allowed))
-            except Exception as exc:
-                fallback_errors.append({
-                    "stage": stage_name,
-                    "url": api_url,
-                    "error_type": type(exc).__name__,
-                    "reason": str(exc),
-                })
-                logger.warning("%s raised for %s: %s", stage_name, norm_rel, exc)
-
-        # Rank multi-domain candidates: semantically accepted & native 4K hits first
-        candidates.sort(
-            key=lambda c: (
-                1 if c.get("_rel_accepted") else 0,
-                float(c.get("semantic_score") or 0.0),
-                1 if c.get("is_4k") else 0,
-                int(c.get("width") or 0),
-            ),
-            reverse=True,
-        )
-
-        if not candidates and not fallback_errors:
-            fallback_errors.append({
-                "stage": "multidomain_search",
-                "url": "https://commons.wikimedia.org/w/api.php",
-                "error_type": "NoCandidates",
-                "reason": f"No allowlisted, clean multi-domain candidates matched query {query!r}",
-            })
-
-        for cand in candidates:
-            try:
-                w, h, verdict = download_verified_image(
-                    cand["url"], dest, allowed, screen=True, return_verdict=True,
-                )
-                harmony = (
-                    evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
-                    if check_aesthetic_harmony
-                    else {"harmonious": True, "score": 1.0, "reasons": []}
-                )
-                if not harmony["harmonious"]:
-                    try:
-                        dest.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-                    logger.info(
-                        "Skipping visually disharmonious candidate for %s (%s): %s",
-                        norm_rel, cand.get("url", ""), harmony["reasons"],
-                    )
-                    continue
-                sem_eval = score_candidate_relevance(
-                    query,
-                    {**cand, "width": max(w, MIN_REMOTE_WIDTH), "height": max(h, MIN_REMOTE_HEIGHT)},
-                    context_ar=ar_desc,
-                    motif=motif,
-                    used_urls=used_urls,
-                )
-                meta = {
-                    "path": norm_rel,
-                    "query": query,
-                    "context_ar": ar_desc,
-                    "source_type": "remote",
-                    "source_category": "real_photo",
-                    "source_domain": cand["source_domain"],
-                    "source_url": cand["url"],
-                    "background_color": INDIGO_BG_HEX,
-                    "aesthetic_tier": 1,
-                    "aesthetic_harmonious": True,
-                    "aesthetic_score": harmony["score"],
-                    "is_error": False,
-                    "license": cand["license"],
-                    "attribution": cand["attribution"],
-                    "width": w,
-                    "height": h,
-                    "plate_width": DEFAULT_W,
-                    "plate_height": DEFAULT_H,
-                    "resolution": f"{w}x{h}",
-                    "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
-                    "semantic_score": cand.get("semantic_score", sem_eval["score"]),
-                    "ai_fallback": False,
-                    "screening_passed": verdict["passed"],
-                    "screening_score": verdict["score"],
-                    "screening_flags": verdict["flags"],
-                    "fallback_used": False,
-                    "fallback_reason": "",
-                    "fallback_errors": [],
-                }
-                if used_urls is not None:
-                    used_urls.add(cand["url"])
-                if cache is not None:
-                    cache[stem] = {"file": str(dest), "meta": meta}
-                return meta
-            except Exception as exc:
-                err_rec = {
-                    "stage": "candidate_download",
-                    "url": cand.get("url", ""),
-                    "error_type": type(exc).__name__,
-                    "reason": str(exc),
-                }
-                fallback_errors.append(err_rec)
-                logger.warning("Candidate download/screening failed for %s (%s): %s", norm_rel, cand.get("url", ""), exc)
-
-        if strict:
-            summary = "; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in fallback_errors)
-            raise RuntimeError(f"Strict remote fetch failed for {norm_rel}: {summary}")
-
-    if is_transparent:
-        fallback_reason = "transparent_foreground_asset"
-    elif not fetch_remote:
-        fallback_reason = "offline_mode"
-    elif fallback_errors:
-        fallback_reason = "; ".join(f"{e['stage']}:{e['error_type']}:{e['reason']}" for e in fallback_errors)
-        logger.warning("Falling back to 4K plate for %s (%s)", norm_rel, fallback_reason)
-    else:
-        fallback_reason = "no_remote_candidates"
-
-    if ai_provider is not None and not is_transparent:
-        ai_meta = generate_ai_4k_plate(
-            norm_rel,
-            dest,
-            prompt=query,
-            context_ar=ar_desc,
-            width=DEFAULT_W,
-            height=DEFAULT_H,
-            provider=ai_provider,
-        )
-        if check_aesthetic_harmony:
-            harmony = evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
-            if not harmony["harmonious"]:
-                indigo_meta = generate_indigo_backdrop_plate(
-                    norm_rel,
-                    dest,
-                    prompt=query,
-                    context_ar=ar_desc,
-                    reason=f"tier2_disharmonious:{','.join(harmony['reasons'])}",
-                    fallback_used=True,
-                )
-                if cache is not None:
-                    cache[stem] = {"file": str(dest), "meta": indigo_meta}
-                return indigo_meta
-            ai_meta["aesthetic_score"] = harmony["score"]
-        ai_meta["fallback_reason"] = fallback_reason if not ai_meta.get("provider_used") else ai_meta["fallback_reason"]
-        ai_meta["fallback_errors"] = fallback_errors + ai_meta.get("fallback_errors", [])
-        if cache is not None:
-            cache[stem] = {"file": str(dest), "meta": ai_meta}
-        return ai_meta
-
-    w, h = generate_cinematic_plate(norm_rel, dest)
-    meta = {
-        "path": norm_rel,
-        "query": query,
-        "context_ar": ar_desc,
-        "source_type": "procedural-cinematic",
-        "source_category": "procedural_4k_plate",
-        "source_domain": "procedural://alfarqadi-indigo",
-        "source_url": "",
-        "background_color": INDIGO_BG_HEX,
-        "aesthetic_tier": 2,
-        "aesthetic_harmonious": True,
-        "is_error": False,
-        "license": "CC0 / Original Procedural Plate (#12002B)",
-        "attribution": f"Alfarqadi Studio Procedural Plate ({motif})",
-        "width": w,
-        "height": h,
-        "plate_width": w if is_transparent else DEFAULT_W,
-        "plate_height": h if is_transparent else DEFAULT_H,
-        "resolution": f"{w}x{h}",
-        "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
-        "semantic_score": 0.90 if not is_transparent else 0.85,
-        "ai_fallback": True,
-        "screening_passed": True,
-        "screening_score": 1.0,
-        "screening_flags": [],
-        "fallback_used": True,
-        "fallback_reason": fallback_reason,
-        "fallback_errors": fallback_errors,
-    }
+    # Delegate full 3-tier resolution (multi-domain fetch -> AI/procedural 4K plate -> #12002B indigo)
+    # directly to resolve_aesthetic_background() so it is actively wired into the manifest pipeline.
+    meta = resolve_aesthetic_background(
+        norm_rel,
+        dest,
+        fetch_remote=fetch_remote,
+        allowed_domains=allowed,
+        ai_provider=ai_provider,
+        prefer_indigo=prefer_indigo,
+        min_harmony_score=min_harmony_score,
+        used_urls=used_urls,
+        strict=strict,
+        check_aesthetic_harmony=check_aesthetic_harmony,
+        min_width=400,
+        min_height=250,
+        include_unaccepted=True,
+        remote_source_type="remote",
+        procedural_source_type="procedural-cinematic",
+        fallback_errors=fallback_errors,
+    )
     if cache is not None:
         cache[stem] = {"file": str(dest), "meta": meta}
     return meta
@@ -3119,9 +3129,13 @@ def main():
     args = parser.parse_args()
     if args.resolve or args.write_manifest:
         records = resolve_all_assets(fetch_remote=not args.offline, write_manifest=True)
-        remote_n = sum(1 for r in records if r["source_type"] == "remote")
-        proc_n = sum(1 for r in records if r["source_type"] == "procedural-cinematic")
-        print(f"[media_selector] resolved={len(records)} remote={remote_n} procedural={proc_n} manifest={MANIFEST_JSON.relative_to(REPO_ROOT)}")
+        remote_n = sum(1 for r in records if r["source_type"] in ("remote", "real_photo"))
+        proc_n = sum(1 for r in records if r["source_type"] in ("procedural-cinematic", "procedural_4k_plate", "ai_4k_plate"))
+        indigo_n = sum(1 for r in records if r["source_type"] in ("indigo_backdrop", "deep_indigo"))
+        print(
+            f"[media_selector] resolved={len(records)} remote={remote_n} "
+            f"procedural={proc_n} indigo={indigo_n} manifest={MANIFEST_JSON.relative_to(REPO_ROOT)}"
+        )
     else:
         discovered = discover_referenced_assets()
         print(f"[media_selector] discovered {len(discovered)} unique canonical asset paths")
