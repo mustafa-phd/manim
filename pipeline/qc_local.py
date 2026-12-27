@@ -27,7 +27,6 @@ import shutil
 import struct
 import subprocess
 import sys
-import threading
 from fractions import Fraction
 from pathlib import Path
 
@@ -42,6 +41,18 @@ try:
         resolve_episode_script_path,
     )
     from pipeline.qc_core import (
+        DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
+        FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
+        _SRGB_LIN_LUT as _SRGB_LIN_LUT,
+        _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
+        _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
+        _grid_block_slices as _grid_block_slices,
+        _resolve_flash_sample_fps as _resolve_flash_sample_fps,
+        _safe_ffmpeg_io_path,
+        _stream_rgb24_frames as _stream_rgb24_frames,
+        _worst_1s_opposing_transitions as _worst_1s_opposing_transitions,
+        analyze_rgb_frames as analyze_rgb_frames,
+        flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
         run_video_inspection_single_pass as _qc_core_single_pass,
     )
@@ -56,6 +67,18 @@ except ImportError:
         resolve_episode_script_path,
     )
     from qc_core import (  # type: ignore[no-redef]
+        DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
+        FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
+        _SRGB_LIN_LUT as _SRGB_LIN_LUT,
+        _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
+        _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
+        _grid_block_slices as _grid_block_slices,
+        _resolve_flash_sample_fps as _resolve_flash_sample_fps,
+        _safe_ffmpeg_io_path,
+        _stream_rgb24_frames as _stream_rgb24_frames,
+        _worst_1s_opposing_transitions as _worst_1s_opposing_transitions,
+        analyze_rgb_frames as analyze_rgb_frames,
+        flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
         run_video_inspection_single_pass as _qc_core_single_pass,
     )
@@ -147,526 +170,6 @@ CORE_MODULES = (
     "components",
     "pipeline.realmedia",
 )
-
-# Exact WCAG 2.2 sRGB linearization LUT (0.04045 threshold)
-_SRGB_LIN_LUT = tuple(
-    (c / 255.0) / 12.92 if (c / 255.0) <= 0.04045 else (((c / 255.0) + 0.055) / 1.055) ** 2.4
-    for c in range(256)
-)
-
-DEFAULT_FLASH_SAMPLE_FPS = 60
-FLASH_LOCAL_BLOCK_AREA_THRESHOLD = 0.25  # WCAG 2.2 SC 2.3.1: >=25% of any 10-degree visual-field window
-
-
-def _resolve_flash_sample_fps(native_fps=None, sample_fps=None):
-    """Resolve flash screening sample rate: never downsample below native_fps (minimum 60fps default)."""
-    if sample_fps is not None:
-        return int(max(1, round(float(sample_fps))))
-    if native_fps is not None and float(native_fps) > 0:
-        return int(max(DEFAULT_FLASH_SAMPLE_FPS, math.ceil(float(native_fps))))
-    return DEFAULT_FLASH_SAMPLE_FPS
-
-
-def _grid_block_slices(n_pix, width=None, height=None):
-    """Return index slices for 10-degree 3x3 grid blocks + 2x2 quadrants (or 4 spatial bands for 1D)."""
-    if width and height and int(width) * int(height) == n_pix:
-        w, h = int(width), int(height)
-        regions = []
-        for rows, cols in ((3, 3), (2, 2)):
-            for r in range(rows):
-                y0 = (r * h) // rows
-                y1 = ((r + 1) * h) // rows
-                for c in range(cols):
-                    x0 = (c * w) // cols
-                    x1 = ((c + 1) * w) // cols
-                    if y1 > y0 and x1 > x0:
-                        regions.append((y0, y1, x0, x1))
-        return ("2d", w, h, regions)
-    if n_pix >= 4:
-        bands = []
-        for i in range(4):
-            s0 = (i * n_pix) // 4
-            s1 = ((i + 1) * n_pix) // 4
-            if s1 > s0:
-                bands.append((s0, s1))
-        return ("1d", n_pix, 1, bands)
-    return ("none", n_pix, 1, [])
-
-
-def _worst_1s_opposing_transitions(opposing_events, sample_fps):
-    """Find peak count of opposing transitions within any 1-second rolling window."""
-    worst, worst_t = 0, 0.0
-    if not opposing_events:
-        return worst, worst_t
-    win_len = max(1, int(sample_fps))
-    n = len(opposing_events)
-    cur_sum = sum(opposing_events[:win_len])
-    if cur_sum > 0:
-        worst = cur_sum + 1
-        worst_t = 0.0
-    for i in range(1, n):
-        cur_sum -= opposing_events[i - 1]
-        if i + win_len - 1 < n:
-            cur_sum += opposing_events[i + win_len - 1]
-        transitions = cur_sum + 1 if cur_sum > 0 else 0
-        if transitions > worst:
-            worst, worst_t = transitions, i / float(win_len)
-    return worst, worst_t
-
-
-def _worst_1s_alternations(signs, sample_fps):
-    """Find peak count of opposing transitions within any 1-second rolling window (legacy sign helper)."""
-    worst, worst_t = 0, 0.0
-    if not signs:
-        return worst, worst_t
-    win_len = max(1, int(sample_fps))
-    for i in range(len(signs)):
-        win = signs[i:i + win_len]
-        seq = [s for s in win if s]
-        alternations = sum(1 for a, b in zip(seq, seq[1:]) if a != b) + (1 if seq else 0)
-        if alternations > worst:
-            worst, worst_t = alternations, i / float(win_len)
-    return worst, worst_t
-
-
-def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=None):
-    """Streaming vectorized RGB24 frame analyzer (O(1) RAM: current + previous frame only).
-
-    Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
-    + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
-    Uses identical-frame fast-skip and zero-opposing-pixel grid skip for 60fps hold-and-cut renders.
-    """
-    lut = np_mod.array(_SRGB_LIN_LUT, dtype=np_mod.float64)
-    prev_raw = None
-    prev_arr = None
-    prev_lum = None
-    prev_red_val = None
-    prev_sat_red = None
-    prev_gen_dir = None
-    prev_red_dir = None
-    gen_events = []
-    red_events = []
-    gen_block_events = None
-    red_block_events = None
-    grid_spec = None
-    frame_count = 0
-
-    for raw in frames:
-        if prev_raw is not None and isinstance(raw, bytes) and raw == prev_raw:
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
-            frame_count += 1
-            continue
-
-        arr = np_mod.frombuffer(raw, dtype=np_mod.uint8)
-        if arr.size == 0 or arr.size % 3 != 0:
-            continue
-
-        if prev_arr is not None and arr.size == prev_arr.size and np_mod.array_equal(arr, prev_arr):
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
-            frame_count += 1
-            continue
-
-        n_pix = arr.size // 3
-        if grid_spec is None:
-            grid_spec = _grid_block_slices(n_pix, width=width, height=height)
-            n_blocks = len(grid_spec[3])
-            gen_block_events = [[] for _ in range(n_blocks)]
-            red_block_events = [[] for _ in range(n_blocks)]
-        rgb = lut[arr.reshape(-1, 3)]
-        r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]
-        lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        rgb_sum = r + g + b
-        sat_red = np_mod.zeros(r.shape, dtype=bool)
-        nonzero = rgb_sum > 0.0
-        sat_red[nonzero] = (r[nonzero] / rgb_sum[nonzero]) >= 0.80
-        red_val = np_mod.maximum(0.0, r - g - b) * 320.0
-
-        if prev_lum is not None:
-            d_lum = lum - prev_lum
-            darker = np_mod.minimum(lum, prev_lum)
-            pos_gen = (d_lum >= 0.10) & (darker < 0.80)
-            neg_gen = (d_lum <= -0.10) & (darker < 0.80)
-            opp_gen = (pos_gen & (prev_gen_dir == -1)) | (neg_gen & (prev_gen_dir == 1))
-            gen_opp_count = int(opp_gen.sum())
-            gen_events.append(1 if (gen_opp_count / n_pix) >= area_threshold else 0)
-            prev_gen_dir[pos_gen] = 1
-            prev_gen_dir[neg_gen] = -1
-
-            d_red = red_val - prev_red_val
-            red_active = sat_red | prev_sat_red
-            pos_red = (d_red >= 20.0) & red_active
-            neg_red = (d_red <= -20.0) & red_active
-            opp_red = (pos_red & (prev_red_dir == -1)) | (neg_red & (prev_red_dir == 1))
-            red_opp_count = int(opp_red.sum())
-            red_events.append(1 if (red_opp_count / n_pix) >= area_threshold else 0)
-            prev_red_dir[pos_red] = 1
-            prev_red_dir[neg_red] = -1
-
-            mode, gw, gh, regions = grid_spec
-            if gen_opp_count == 0 and red_opp_count == 0:
-                for bi in range(len(regions)):
-                    gen_block_events[bi].append(0)
-                    red_block_events[bi].append(0)
-            elif mode == "2d":
-                opp_gen_2d = opp_gen.reshape(gh, gw) if gen_opp_count else None
-                opp_red_2d = opp_red.reshape(gh, gw) if red_opp_count else None
-                for bi, (y0, y1, x0, x1) in enumerate(regions):
-                    gen_block_events[bi].append(
-                        1
-                        if opp_gen_2d is not None and float(opp_gen_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
-                        else 0
-                    )
-                    red_block_events[bi].append(
-                        1
-                        if opp_red_2d is not None and float(opp_red_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
-                        else 0
-                    )
-            elif mode == "1d":
-                for bi, (s0, s1) in enumerate(regions):
-                    gen_block_events[bi].append(
-                        1
-                        if gen_opp_count and float(opp_gen[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
-                        else 0
-                    )
-                    red_block_events[bi].append(
-                        1
-                        if red_opp_count and float(opp_red[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
-                        else 0
-                    )
-        else:
-            prev_gen_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
-            prev_red_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
-
-        prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
-        prev_arr = arr.copy() if not isinstance(raw, bytes) else arr
-        prev_lum = lum
-        prev_red_val = red_val
-        prev_sat_red = sat_red
-        frame_count += 1
-
-    return gen_events, red_events, (gen_block_events or []), (red_block_events or []), frame_count
-
-
-def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
-    """Streaming pure-Python RGB24 frame analyzer (O(1) RAM fallback when numpy unavailable).
-
-    Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
-    + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
-    Uses identical-frame fast-skip and zero-opposing-pixel grid skip to avoid timeouts on 60fps holds.
-    """
-    lut = _SRGB_LIN_LUT
-    prev_raw = None
-    prev_lum = None
-    prev_red_val = None
-    prev_sat_red = None
-    prev_gen_dir = None
-    prev_red_dir = None
-    gen_events = []
-    red_events = []
-    gen_block_events = None
-    red_block_events = None
-    grid_spec = None
-    frame_count = 0
-
-    for raw in frames:
-        n_bytes = len(raw)
-        if n_bytes == 0 or n_bytes % 3 != 0:
-            continue
-        if prev_raw is not None and raw == prev_raw:
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
-            frame_count += 1
-            continue
-
-        n_pix = n_bytes // 3
-        if grid_spec is None:
-            grid_spec = _grid_block_slices(n_pix, width=width, height=height)
-            n_blocks = len(grid_spec[3])
-            gen_block_events = [[] for _ in range(n_blocks)]
-            red_block_events = [[] for _ in range(n_blocks)]
-        lum = [0.0] * n_pix
-        red_val = [0.0] * n_pix
-        sat_red = [False] * n_pix
-        mv = memoryview(raw)
-        for p in range(n_pix):
-            off = p * 3
-            r = lut[mv[off]]
-            g = lut[mv[off + 1]]
-            b = lut[mv[off + 2]]
-            lum[p] = 0.2126 * r + 0.7152 * g + 0.0722 * b
-            s = r + g + b
-            if s > 0.0 and (r / s) >= 0.80:
-                sat_red[p] = True
-            diff = r - g - b
-            red_val[p] = diff * 320.0 if diff > 0.0 else 0.0
-
-        if prev_lum is not None:
-            gen_opp_flags = [0] * n_pix
-            red_opp_flags = [0] * n_pix
-            gen_opp = 0
-            red_opp = 0
-            for p in range(n_pix):
-                dl = lum[p] - prev_lum[p]
-                darker = lum[p] if lum[p] < prev_lum[p] else prev_lum[p]
-                if darker < 0.80:
-                    if dl >= 0.10:
-                        if prev_gen_dir[p] == -1:
-                            gen_opp += 1
-                            gen_opp_flags[p] = 1
-                        prev_gen_dir[p] = 1
-                    elif dl <= -0.10:
-                        if prev_gen_dir[p] == 1:
-                            gen_opp += 1
-                            gen_opp_flags[p] = 1
-                        prev_gen_dir[p] = -1
-                if sat_red[p] or prev_sat_red[p]:
-                    dr = red_val[p] - prev_red_val[p]
-                    if dr >= 20.0:
-                        if prev_red_dir[p] == -1:
-                            red_opp += 1
-                            red_opp_flags[p] = 1
-                        prev_red_dir[p] = 1
-                    elif dr <= -20.0:
-                        if prev_red_dir[p] == 1:
-                            red_opp += 1
-                            red_opp_flags[p] = 1
-                        prev_red_dir[p] = -1
-            gen_events.append(1 if (gen_opp / n_pix) >= area_threshold else 0)
-            red_events.append(1 if (red_opp / n_pix) >= area_threshold else 0)
-
-            mode, gw, _gh, regions = grid_spec
-            if gen_opp == 0 and red_opp == 0:
-                for bi in range(len(regions)):
-                    gen_block_events[bi].append(0)
-                    red_block_events[bi].append(0)
-            elif mode == "2d":
-                for bi, (y0, y1, x0, x1) in enumerate(regions):
-                    b_size = (y1 - y0) * (x1 - x0)
-                    if gen_opp:
-                        b_gen = 0
-                        for row in range(y0, y1):
-                            base = row * gw
-                            b_gen += sum(gen_opp_flags[base + x0 : base + x1])
-                        gen_block_events[bi].append(1 if (b_gen / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
-                    else:
-                        gen_block_events[bi].append(0)
-                    if red_opp:
-                        b_red = 0
-                        for row in range(y0, y1):
-                            base = row * gw
-                            b_red += sum(red_opp_flags[base + x0 : base + x1])
-                        red_block_events[bi].append(1 if (b_red / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
-                    else:
-                        red_block_events[bi].append(0)
-            elif mode == "1d":
-                for bi, (s0, s1) in enumerate(regions):
-                    b_size = s1 - s0
-                    gen_block_events[bi].append(
-                        1 if gen_opp and (sum(gen_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
-                    )
-                    red_block_events[bi].append(
-                        1 if red_opp and (sum(red_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
-                    )
-        else:
-            prev_gen_dir = [0] * n_pix
-            prev_red_dir = [0] * n_pix
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
-
-        prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
-        prev_lum = lum
-        prev_red_val = red_val
-        prev_sat_red = sat_red
-        frame_count += 1
-
-    return gen_events, red_events, (gen_block_events or []), (red_block_events or []), frame_count
-
-
-def analyze_rgb_frames(
-    frames,
-    sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
-    max_transitions_per_s=6,
-    area_threshold=0.028,
-    width=None,
-    height=None,
-):
-    """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash analysis on RGB24 frames.
-
-    - Default sampling rate: 60 fps (30 Hz Nyquist, preventing 10-30 Hz strobe aliasing on 60fps exports).
-    - General flash: pixel-wise opposing relative-luminance transitions >= 0.10 with darker state < 0.80
-      over >= 2.8% of the picture OR >= 25% of any 10-degree (3x3) / quadrant block.
-    - Saturated red flash: R/(R+G+B) >= 0.80 (linearized sRGB) in either frame with
-      |Delta(max(0, R-G-B) * 320)| >= 20.0 over >= 2.8% of the picture OR >= 25% of any block.
-    - Threshold: > 3 flashes (> 6 opposing transitions) in any 1-second rolling window fails.
-    """
-    try:
-        import numpy as np_mod
-    except ImportError:
-        np_mod = None
-
-    if np_mod is not None:
-        gen_events, red_events, gen_blocks, red_blocks, frame_count = _analyze_rgb_frames_numpy(
-            frames, np_mod, area_threshold, width=width, height=height
-        )
-    else:
-        gen_events, red_events, gen_blocks, red_blocks, frame_count = _analyze_rgb_frames_pure(
-            frames, area_threshold, width=width, height=height
-        )
-
-    worst_gen, worst_gen_t = _worst_1s_opposing_transitions(gen_events, sample_fps)
-    worst_red, worst_red_t = _worst_1s_opposing_transitions(red_events, sample_fps)
-    localized_triggered = False
-    for b_events in gen_blocks:
-        bw, bt = _worst_1s_opposing_transitions(b_events, sample_fps)
-        if bw > max_transitions_per_s:
-            localized_triggered = True
-        if bw > worst_gen:
-            worst_gen, worst_gen_t = bw, bt
-    for b_events in red_blocks:
-        bw, bt = _worst_1s_opposing_transitions(b_events, sample_fps)
-        if bw > max_transitions_per_s:
-            localized_triggered = True
-        if bw > worst_red:
-            worst_red, worst_red_t = bw, bt
-
-    limit_flashes = max_transitions_per_s / 2.0
-    decode_error = None
-    if frame_count == 0:
-        decode_error = "no frames decoded (0 frames analyzed)"
-        gen_pass = False
-        red_pass = False
-        overall_pass = False
-    else:
-        gen_pass = worst_gen <= max_transitions_per_s
-        red_pass = worst_red <= max_transitions_per_s
-        overall_pass = gen_pass and red_pass
-    worst = max(worst_gen, worst_red)
-    worst_t = worst_red_t if worst_red > worst_gen else worst_gen_t
-
-    result = {
-        "max_transitions_in_1s": worst,
-        "at": round(worst_t, 2),
-        "limit": max_transitions_per_s,
-        "pass": overall_pass,
-        "frames_analyzed": frame_count,
-        "sample_fps": sample_fps,
-        "localized_block_triggered": localized_triggered,
-        "general_flash": {
-            "max_transitions_in_1s": worst_gen,
-            "max_flashes_in_1s": round(worst_gen / 2.0, 2),
-            "at": round(worst_gen_t, 2),
-            "limit_transitions": max_transitions_per_s,
-            "limit_flashes": limit_flashes,
-            "pass": gen_pass,
-        },
-        "red_flash": {
-            "max_transitions_in_1s": worst_red,
-            "max_flashes_in_1s": round(worst_red / 2.0, 2),
-            "at": round(worst_red_t, 2),
-            "limit_transitions": max_transitions_per_s,
-            "limit_flashes": limit_flashes,
-            "pass": red_pass,
-        },
-    }
-    if decode_error is not None:
-        result["decode_error"] = decode_error
-    return result
-
-
-def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Yield raw RGB24 frames from ffmpeg in O(1) memory with explicit timeout and exit-code enforcement."""
-    frame_bytes = int(width) * int(height) * 3
-    p = subprocess.Popen(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-i",
-            str(path),
-            "-vf",
-            f"fps={sample_fps},scale={int(width)}:{int(height)},format=rgb24",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "-",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    stderr_chunks: list[bytes] = []
-
-    def _drain_stderr():
-        if p.stderr is None:
-            return
-        while True:
-            chunk = p.stderr.read(65536)
-            if not chunk:
-                break
-            stderr_chunks.append(chunk)
-
-    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
-    stderr_thread.start()
-    try:
-        assert p.stdout is not None
-        while True:
-            buf = p.stdout.read(frame_bytes)
-            if len(buf) < frame_bytes:
-                break
-            yield buf
-    finally:
-        if p.stdout is not None:
-            p.stdout.close()
-        try:
-            p.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.wait(timeout=5)
-            raise
-        stderr_thread.join(timeout=5)
-        if p.stderr is not None:
-            p.stderr.close()
-    if p.returncode not in (0, None):
-        err_tail = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()[-1000:]
-        raise RuntimeError(f"ffmpeg flash decode failed (exit {p.returncode}) for {path}: {err_tail}")
-
-
-def flash_screen(
-    path,
-    sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
-    max_transitions_per_s=6,
-    width=160,
-    height=90,
-    timeout=DEFAULT_FFMPEG_TIMEOUT,
-):
-    """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash screener."""
-    eff_fps = _resolve_flash_sample_fps(sample_fps=sample_fps)
-    return analyze_rgb_frames(
-        _stream_rgb24_frames(path, sample_fps=eff_fps, width=width, height=height, timeout=timeout),
-        sample_fps=eff_fps,
-        max_transitions_per_s=max_transitions_per_s,
-        width=width,
-        height=height,
-    )
 
 
 def build_qc_env(shots=None, modified_only=True, all_smoke=False, base_ref=None, base_env=None):
@@ -764,7 +267,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--strict-previews",
         action="store_true",
-        help="Fail --audit-dist when any videos/<episode>/images/*.png preview is not 1280x720.",
+        help="Fail --audit-dist when any videos/<episode>/clips/*.png preview fails HD or visual QC.",
     )
     parser.add_argument(
         "--audit-clips",
@@ -925,7 +428,8 @@ def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
             "-show_format",
             "-of",
             "json",
-            str(video_path),
+            "-i",
+            _safe_ffmpeg_io_path(video_path),
         ],
         capture_output=True,
         text=True,
@@ -965,8 +469,42 @@ def _compute_gop_stats_from_packets(packets):
     }
 
 
+def _compute_gop_stats_from_csv(csv_text):
+    """Compute total frame count, keyframe indices, and max GOP length from compact ffprobe CSV (`packet=pts_time,flags`)."""
+    total_frames = 0
+    keyframe_indices = []
+    for raw_line in (csv_text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        parts = line.split(",")
+        flags = parts[1].strip() if len(parts) >= 2 else parts[0].strip()
+        if "K" in flags:
+            keyframe_indices.append(total_frames)
+        total_frames += 1
+    if total_frames == 0 or not keyframe_indices:
+        return {
+            "total_frames": total_frames,
+            "keyframe_indices": keyframe_indices,
+            "max_gop_frames": total_frames,
+        }
+    intervals = [
+        keyframe_indices[i] - keyframe_indices[i - 1]
+        for i in range(1, len(keyframe_indices))
+    ]
+    tail_interval = total_frames - keyframe_indices[-1]
+    if tail_interval > 0:
+        intervals.append(tail_interval)
+    max_gop = max(intervals) if intervals else total_frames
+    return {
+        "total_frames": total_frames,
+        "keyframe_indices": keyframe_indices,
+        "max_gop_frames": int(max_gop),
+    }
+
+
 def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Run packet-level ffprobe (no full pixel decode) to measure keyframe cadence / max GOP length."""
+    """Run compact CSV packet-level ffprobe (no full pixel decode or JSON bloat) to measure keyframe cadence / max GOP length."""
     res = subprocess.run(
         [
             "ffprobe",
@@ -975,10 +513,11 @@ def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
             "-select_streams",
             "v:0",
             "-show_entries",
-            "packet=pts_time,dts_time,flags",
+            "packet=pts_time,flags",
             "-of",
-            "json",
-            str(video_path),
+            "csv=p=0",
+            "-i",
+            _safe_ffmpeg_io_path(video_path),
         ],
         capture_output=True,
         text=True,
@@ -986,8 +525,14 @@ def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     )
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe keyframe probe failed for {video_path}: {(res.stderr or '').strip()}")
-    payload = json.loads(res.stdout or "{}")
-    return _compute_gop_stats_from_packets(payload.get("packets") or [])
+    raw_out = res.stdout or ""
+    if raw_out.lstrip().startswith("{"):
+        payload = json.loads(raw_out)
+        return _compute_gop_stats_from_packets(payload.get("packets") or [])
+    return _compute_gop_stats_from_csv(raw_out)
+
+
+probe_keyframes = _probe_export_keyframes
 
 
 def build_single_pass_audio_qc_cmd(video_path, *, silence_d=2.0):
@@ -998,7 +543,7 @@ def build_single_pass_audio_qc_cmd(video_path, *, silence_d=2.0):
         "-nostats",
         "-vn",
         "-i",
-        str(video_path),
+        _safe_ffmpeg_io_path(video_path),
         "-map",
         "0:a:0",
         "-af",
@@ -1565,31 +1110,28 @@ def inspect_video_single_pass(
     )
 
 
-def check_rendered_png_indigo_dominance(
-    png_path,
+def _evaluate_png_indigo_dominance(
+    im,
+    p,
     *,
     target_rgb=DEFAULT_INDIGO_BG_RGB,
     max_channel_delta=45,
     min_indigo_ratio=0.35,
 ):
-    """Manim-free pure-Pillow check verifying a rendered 16:9 PNG uses deep indigo (#12002B) background dominance."""
+    """Evaluate deep indigo (#12002B) background dominance on an already-decoded PIL Image."""
     from PIL import Image, ImageChops, ImageStat
 
-    p = Path(png_path)
-    if not p.is_file():
-        raise FileNotFoundError(f"Rendered PNG not found: {p}")
-    with Image.open(p) as im:
-        rgb = im.convert("RGB")
-        width, height = rgb.size
-        mean_rgb = tuple(round(float(m), 2) for m in ImageStat.Stat(rgb).mean)
-        target_img = Image.new("RGB", (width, height), tuple(int(c) for c in target_rgb))
-        diff = ImageChops.difference(rgb, target_img)
-        r_d, g_d, b_d = diff.split()
-        max_diff = ImageChops.lighter(ImageChops.lighter(r_d, g_d), b_d)
-        hist = max_diff.histogram()
-        limit = max(0, min(255, int(max_channel_delta)))
-        total_px = max(1, width * height)
-        indigo_ratio = float(sum(hist[: limit + 1])) / float(total_px)
+    rgb = im if im.mode == "RGB" else im.convert("RGB")
+    width, height = rgb.size
+    mean_rgb = tuple(round(float(m), 2) for m in ImageStat.Stat(rgb).mean)
+    target_img = Image.new("RGB", (width, height), tuple(int(c) for c in target_rgb))
+    diff = ImageChops.difference(rgb, target_img)
+    r_d, g_d, b_d = diff.split()
+    max_diff = ImageChops.lighter(ImageChops.lighter(r_d, g_d), b_d)
+    hist = max_diff.histogram()
+    limit = max(0, min(255, int(max_channel_delta)))
+    total_px = max(1, width * height)
+    indigo_ratio = float(sum(hist[: limit + 1])) / float(total_px)
 
     ok = indigo_ratio >= float(min_indigo_ratio)
     return {
@@ -1603,43 +1145,64 @@ def check_rendered_png_indigo_dominance(
     }
 
 
-def check_rendered_png_visual_qc(
+def check_rendered_png_indigo_dominance(
     png_path,
     *,
-    max_edge_bright_ratio=VISUAL_QC_MAX_EDGE_BRIGHT_RATIO,
-    max_bottom_caption_bright_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO,
-    bright_luma_threshold=200,
+    target_rgb=DEFAULT_INDIGO_BG_RGB,
+    max_channel_delta=45,
+    min_indigo_ratio=0.35,
 ):
-    """Headless pure-Pillow visual QC checking outer-2% edge clipping & bottom-15% caption safe zone."""
+    """Manim-free pure-Pillow check verifying a rendered 16:9 PNG uses deep indigo (#12002B) background dominance."""
     from PIL import Image
 
     p = Path(png_path)
     if not p.is_file():
         raise FileNotFoundError(f"Rendered PNG not found: {p}")
-
-    luma_th = max(0, min(255, int(bright_luma_threshold)))
     with Image.open(p) as im:
-        gray = im if im.mode == "L" else im.convert("L")
-        w, h = gray.size
-        margin = max(1, int(min(w, h) * 0.02))
-        edge_boxes = {
-            "top": (0, 0, w, margin),
-            "bottom": (0, max(0, h - margin), w, h),
-            "left": (0, 0, margin, h),
-            "right": (max(0, w - margin), 0, w, h),
-        }
-        edge_ratios = {}
-        for edge_name, box in edge_boxes.items():
-            strip = gray.crop(box)
-            px = max(1, strip.width * strip.height)
-            edge_ratios[edge_name] = round(float(sum(strip.histogram()[luma_th:])) / float(px), 4)
-        worst_edge_name = max(edge_ratios, key=edge_ratios.get)
-        worst_edge_ratio = edge_ratios[worst_edge_name]
+        return _evaluate_png_indigo_dominance(
+            im,
+            p,
+            target_rgb=target_rgb,
+            max_channel_delta=max_channel_delta,
+            min_indigo_ratio=min_indigo_ratio,
+        )
 
-        bot_box = (int(w * 0.10), int(h * 0.85), max(int(w * 0.10) + 1, int(w * 0.90)), h)
-        bot_strip = gray.crop(bot_box)
-        bot_px = max(1, bot_strip.width * bot_strip.height)
-        bottom_caption_ratio = round(float(sum(bot_strip.histogram()[luma_th:])) / float(bot_px), 4)
+
+def _evaluate_png_visual_qc(
+    im,
+    p,
+    *,
+    max_edge_bright_ratio=VISUAL_QC_MAX_EDGE_BRIGHT_RATIO,
+    max_bottom_caption_bright_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO,
+    bright_luma_threshold=200,
+):
+    """Evaluate outer-2% edge clipping & bottom-15% caption safe zone on an already-decoded PIL Image."""
+    luma_th = max(0, min(255, int(bright_luma_threshold)))
+    w, h = im.size
+    margin = max(1, int(min(w, h) * 0.02))
+    edge_boxes = {
+        "top": (0, 0, w, margin),
+        "bottom": (0, max(0, h - margin), w, h),
+        "left": (0, 0, margin, h),
+        "right": (max(0, w - margin), 0, w, h),
+    }
+
+    def _strip_luma(box):
+        strip = im.crop(box)
+        return strip if strip.mode == "L" else strip.convert("L")
+
+    edge_ratios = {}
+    for edge_name, box in edge_boxes.items():
+        strip = _strip_luma(box)
+        px = max(1, strip.width * strip.height)
+        edge_ratios[edge_name] = round(float(sum(strip.histogram()[luma_th:])) / float(px), 4)
+    worst_edge_name = max(edge_ratios, key=edge_ratios.get)
+    worst_edge_ratio = edge_ratios[worst_edge_name]
+
+    bot_box = (int(w * 0.10), int(h * 0.85), max(int(w * 0.10) + 1, int(w * 0.90)), h)
+    bot_strip = _strip_luma(bot_box)
+    bot_px = max(1, bot_strip.width * bot_strip.height)
+    bottom_caption_ratio = round(float(sum(bot_strip.histogram()[luma_th:])) / float(bot_px), 4)
 
     violations = []
     if worst_edge_ratio > float(max_edge_bright_ratio):
@@ -1662,6 +1225,30 @@ def check_rendered_png_visual_qc(
         "bottom_caption_zone_bright_ratio": bottom_caption_ratio,
         "violations": violations,
     }
+
+
+def check_rendered_png_visual_qc(
+    png_path,
+    *,
+    max_edge_bright_ratio=VISUAL_QC_MAX_EDGE_BRIGHT_RATIO,
+    max_bottom_caption_bright_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO,
+    bright_luma_threshold=200,
+):
+    """Headless pure-Pillow visual QC checking outer-2% edge clipping & bottom-15% caption safe zone."""
+    from PIL import Image
+
+    p = Path(png_path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Rendered PNG not found: {p}")
+
+    with Image.open(p) as im:
+        return _evaluate_png_visual_qc(
+            im,
+            p,
+            max_edge_bright_ratio=max_edge_bright_ratio,
+            max_bottom_caption_bright_ratio=max_bottom_caption_bright_ratio,
+            bright_luma_threshold=bright_luma_threshold,
+        )
 
 
 def audit_shot_previews_visual_qc(
@@ -1705,12 +1292,18 @@ def audit_shot_previews_visual_qc(
 
 
 def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35):
-    """Run Manim-free indigo dominance + visual QC checks across one or more rendered PNG paths."""
+    """Run Manim-free indigo dominance + visual QC checks in a single PNG decode pass per file."""
+    from PIL import Image
+
     results = []
     violations = []
-    for p in png_paths:
-        rec = check_rendered_png_indigo_dominance(p, min_indigo_ratio=min_indigo_ratio)
-        vis = check_rendered_png_visual_qc(p)
+    for png_path in png_paths:
+        p = Path(png_path)
+        if not p.is_file():
+            raise FileNotFoundError(f"Rendered PNG not found: {p}")
+        with Image.open(p) as im:
+            rec = _evaluate_png_indigo_dominance(im, p, min_indigo_ratio=min_indigo_ratio)
+            vis = _evaluate_png_visual_qc(im, p)
         rec["visual_qc"] = vis
         results.append(rec)
         if not rec["ok"]:
@@ -2484,6 +2077,12 @@ def audit_clips_directory(
     covered_scenes = set()
     extra_files = []
 
+    legacy_images_dir = ep_dir / "images"
+    if legacy_images_dir.exists():
+        violations.append(
+            f"Legacy duplicate directory exists: {legacy_images_dir} (canonical HD previews live in clips/ only)"
+        )
+
     if not dir_exists:
         if require_exists:
             violations.append(
@@ -2654,7 +2253,7 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
             "-select_streams", "a:0",
             "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample",
             "-of", "json",
-            str(wav_path),
+            "-i", _safe_ffmpeg_io_path(wav_path),
         ],
         capture_output=True,
         text=True,
@@ -3026,13 +2625,14 @@ def check_live_delivery_readiness(
         except json.JSONDecodeError as exc:
             thumb_violations.append(f"Invalid JSON in dist/thumbnails/manifest.json: {exc}")
 
+    # Enforce NO cover* files at episode root (covers must live ONLY in thumbnails/)
+    for stray_cover in sorted(deliver_dir.glob("cover*")):
+        if stray_cover.is_file():
+            thumb_violations.append(
+                f"Forbidden episode-root cover file {stray_cover.name!r}; covers must live ONLY under thumbnails/"
+            )
+
     if isinstance(thumb_data, dict):
-        # Enforce NO cover* files at episode root (covers must live ONLY in thumbnails/)
-        for stray_cover in sorted(deliver_dir.glob("cover*")):
-            if stray_cover.is_file():
-                thumb_violations.append(
-                    f"Forbidden episode-root cover file {stray_cover.name!r}; covers must live ONLY under thumbnails/"
-                )
         thumbs_dir = deliver_dir / "thumbnails"
         if thumbs_dir.is_dir():
             for stray_var in sorted(thumbs_dir.glob("iraq_trillion_*")):
