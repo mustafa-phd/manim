@@ -1,0 +1,1351 @@
+#!/usr/bin/env python3
+"""Zero-dependency Python 3 stdlib tool for the Shuhra editorial source catalog.
+
+Commands:
+  migrate            Import legacy plan/مصادر.md + video/verification-round36.md into plan/sources.json
+  generate-markdown  Deterministically render plan/مصادر.md from plan/sources.json
+  export-youtube     Export verified citations only as YouTube-ready Arabic lines
+  lint               Validate schema, normalization, uniqueness, markdown sync, and log coverage
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+from typing import Any
+from urllib.parse import urlparse
+
+PLAN_DIR = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = PLAN_DIR.parent
+DEFAULT_SCHEMA = PLAN_DIR / "sources.schema.json"
+DEFAULT_CATALOG = PLAN_DIR / "sources.json"
+DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
+DEFAULT_LOG = REPO_ROOT / "video" / "verification-round36.md"
+
+CATALOG_UPDATED_AT = "2026-12-26"
+
+DOMAIN_RE = re.compile(
+    r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+)
+HTTPS_RE = re.compile(r"^https://[^\s]+$")
+URL_RE = re.compile(r"https?://[^\s\)\]>»\"]+")
+SITE_RE = re.compile(r"site:([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", re.IGNORECASE)
+PROSE_DOMAIN_RE = re.compile(
+    r"(?<![/@\w.-])([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+)(?![/\w.-])"
+)
+
+VALID_TLDS = {
+    "com", "org", "net", "iq", "gov", "edu", "info", "io", "co", "me",
+    "tv", "fm", "news", "app", "dk", "uk", "sa", "jo", "tr", "us", "fr",
+    "int", "ae", "krd", "exchange", "garden",
+}
+
+BEAT_LABELS_AR = {
+    "official-gov": "جهات حكومية ومؤسسات رسمية",
+    "legal-gazette": "تشريعات ووقائع قانونية",
+    "international-org": "منظمات ومؤشرات دولية",
+    "news-agency": "وكالات أنباء",
+    "iraqi-media": "وسائل إعلام عراقية",
+    "regional-media": "إعلام عربي وإقليمي ودولي",
+    "academic-research": "مراكز أبحاث ومجلات أكاديمية",
+    "tech-fintech": "تقنية ومالية رقمية وبوابات دفع",
+    "social-platform": "منصات تواصل ومجمّعات أخبار",
+}
+
+TIER_LABELS_AR = {
+    "tier_1_primary": "المستوى 1 (مصدر أولي/رسمي)",
+    "tier_2_wire_or_research": "المستوى 2 (وكالة/بحث متخصص)",
+    "tier_3_secondary_media": "المستوى 3 (إعلام ثانوي)",
+    "tier_4_social_or_aggregator": "المستوى 4 (تواصل/مجمّع)",
+}
+
+STATUS_LABELS_AR = {
+    "verified": "موثّق",
+    "negative_search": "بحث سلبي (بلا منشور)",
+    "single_source_pending": "مصدر وحيد قيد التحقق",
+    "unresolved_category_b": "غير محسوم (الفئة ب)",
+    "discovery_domain": "دومين بحث مرجعي",
+}
+
+EDITORIAL_RULES = [
+    {
+        "id": "rule-domain-reuse-2026-11-10",
+        "date": "2026-11-10",
+        "rule_ar": (
+            "قاعدة (أمر مصطفى 2026-11-10): كل موقع جديد آخذ منه مصدراً لفيديو، "
+            "يُسجل دومينه هنا حتى أرجع لهذه المواقع نفسها للفيديوهات اللاحقة بدل البحث من الصفر. "
+            "وكل موقع كبير ألقى عليه معلومة مهمة أثناء أي بحث يُضاف هنا أيضاً، حتى لو لم يُستخدم بالفيديو النهائي."
+        ),
+    },
+    {
+        "id": "rule-search-scope-2026-11-17",
+        "date": "2026-11-17",
+        "rule_ar": (
+            "قاعدة البحث المعتمدة (أمر مصطفى 2026-11-10، وتوضيح 2026-11-17): "
+            "بحث كل فيديو يستخدم كل ما يلي معاً: دومينات هذا الملف كلها + فيسبوك (بحث داخلي والصفحات الرسمية) "
+            "+ محرك بحث Google + أخبار Google + مركز شفافية إعلانات Google (Google Ads) + أي مصادر مهمة أخرى تظهر أثناء البحث."
+        ),
+    },
+    {
+        "id": "rule-shuhra-youtube-citations",
+        "date": "2026-12-26",
+        "rule_ar": (
+            "معيار شهرة للنشر: يُصدَّر لوصف يوتيوب فقط الروابط الكاملة الموثّقة (https://) "
+            "مع سطر عربي واحد يبيّن ما يثبته كل مصدر، وتُستثنى تماماً البنود غير المحسومة (الفئة ب) "
+            "والأخبار ذات المصدر الوحيد قيد التحقق والبحث السلبي."
+        ),
+    },
+]
+
+# Controlled beat & tier classification overrides
+OFFICIAL_GOV_DOMAINS = {
+    "modeg.gov.iq", "hfd.gov.iq", "moc.gov.iq", "cmc.iq", "industry.gov.iq",
+    "tcm.mot.gov.iq", "investpromo.gov.iq", "cbi.iq", "cabinet.iq",
+    "parliament.iq", "mof.gov.iq", "dga.gov.sa", "gbd.gov.jo",
+    "tresor.economie.gouv.fr", "iraqiembassy.us", "sjc.iq", "ur.gov.iq",
+}
+LEGAL_GAZETTE_DOMAINS = {
+    "moj.gov.iq", "iraqld.msla.iq", "constituteproject.org", "ajc.iq",
+    "osamatumalegal.com", "legal500.com", "almaghza.com", "etihad-law.com",
+    "lexismiddleeast.com", "alpha.mondaq.com", "wiki.dorar-aliraq.net",
+}
+INTERNATIONAL_ORG_DOMAINS = {
+    "worldbank.org", "data.worldbank.org", "imf.org", "itu.int",
+    "publicadministration.un.org", "oecd.org", "unesco.org", "unescwa.org",
+    "amf.org.ae", "arab-digital-economy.org",
+}
+NEWS_AGENCY_DOMAINS = {
+    "ina.iq", "ninanews.com", "aa.com.tr", "acimena.com", "alforatnews.iq",
+    "shafaqna.com", "imn.iq", "mustaqila.com",
+}
+ACADEMIC_RESEARCH_DOMAINS = {
+    "mjpis.uomisan.edu.iq", "iasj.mohesr.gov.iq", "iasj.rdd.edu.iq",
+    "jqlap.qu.edu.iq", "iraqieconomists.net", "baidarcenter.org",
+    "bayancenter.org", "research.kapita.iq", "atlanticcouncil.org",
+    "kurdishpolicyanalysis.com", "itach.dk", "jport.co", "deloitte.com",
+    "lloydsbanktrade.com", "iraqbritainbusiness.org", "britannica.com",
+    "smarthistory.org", "ar.wikipedia.org", "datareportal.com",
+    "worlddata.info", "gsmaintelligence.com", "gop-iraq.org",
+    "arabifactshub.com", "nationsinquiry.com",
+}
+TECH_FINTECH_DOMAINS = {
+    "swiftpayiq.com", "aman.exchange", "qi.iq", "stripe.com", "iraqtech.io",
+    "sajaalbayati.com", "symplysis.com", "mojod.app", "getproofsnap.com",
+    "chrome-stats.com", "mawaidi.app", "arabfun.co", "app.kurdify.app",
+    "getpaidatlas.com", "nooraisolutions.com", "twokeyok.iq", "telecomreview.com",
+    "ispreview.co.uk", "todaytesting.com", "finaloop.com", "eightx.co",
+    "sandoog.net", "speedtest.net", "radar.cloudflare.com", "iaict.iq",
+    "birdie-mena.com", "transforat.iq", "wesamweb.com", "dijlex.com",
+    "akameng.com", "marsad.app", "almerja.net", "ofesd.com", "meashar.com",
+    "communicateonline.me", "campaignme.com", "bizpreneurme.com", "mubasher.info",
+    "tele.garden",
+}
+REGIONAL_MEDIA_DOMAINS = {
+    "asharq.com", "asharqbusiness.com", "youm7.com", "shorouknews.com",
+    "erembusiness.com", "alarabiya.net", "annahar.com", "aljazeera.net",
+    "jordantimes.com", "almamlakatv.com", "alwatanvoice.com",
+    "saudigazette.com.sa", "al-ain.com", "alsaudi.news", "aajeg.com",
+    "ultrasawt.com", "arabkhabar.com",
+}
+SOCIAL_PLATFORM_DOMAINS = {
+    "facebook.com", "nabd.com", "nabdapp.com", "klyoum.com", "prezi.com",
+    "files.cdn-files-a.com",
+}
+
+# Clean institution display names (Arabic / bilingual) for domains that lacked clear names
+INSTITUTION_NAMES: dict[str, str] = {
+    "ultrasawt.com": "الترا صوت / الترا عراق",
+    "al-aalem.com": "العالم الجديد",
+    "tareeqashaab.com": "صحيفة طريق الشعب",
+    "shafaq.com": "شفق نيوز",
+    "asharq.com": "الشرق للأخبار",
+    "youm7.com": "اليوم السابع",
+    "shorouknews.com": "بوابة الشروق",
+    "ninanews.com": "الوكالة الوطنية العراقية للأنباء (نينا)",
+    "964media.com": "شبكة 964",
+    "hathalyoum.net": "هذا اليوم (ناقل واع)",
+    "1news-iq.net": "وان نيوز (1News Iraq)",
+    "kalimaiq.com": "موقع كلمة الإخباري",
+    "iaict.iq": "الجمعية العراقية لتكنولوجيا المعلومات والاتصالات",
+    "amedia.fm": "مؤسسة أمديا الإعلامية",
+    "almasalah.com": "المسلة",
+    "kitabat.com": "كتابات",
+    "ar.wikipedia.org": "ويكيبيديا العربية",
+    "alssaa.com": "شبكة الساعة الإعلامية",
+    "almadapaper.net": "صحيفة المدى",
+    "mjpis.uomisan.edu.iq": "مجلة ميسان للدراسات الأكاديمية (جامعة ميسان)",
+    "iraqieconomists.net": "شبكة الاقتصاديين العراقيين",
+    "sajaalbayati.com": "مدونة سجى البياتي المتخصصة",
+    "modeg.gov.iq": "وزارة الاقتصاد الرقمي والحوكمة (الموقع الرسمي)",
+    "erembusiness.com": "إرم بزنس",
+    "alarabiya.net": "العربية",
+    "aa.com.tr": "وكالة الأناضول",
+    "worldbank.org": "البنك الدولي (World Bank)",
+    "data.worldbank.org": "البنك الدولي — البيانات المفتوحة (World Bank Open Data)",
+    "imf.org": "صندوق النقد الدولي (IMF)",
+    "itu.int": "الاتحاد الدولي للاتصالات (ITU)",
+    "publicadministration.un.org": "الأمم المتحدة — إدارة الشؤون الاقتصادية والاجتماعية (UNDESA)",
+    "oecd.org": "منظمة التعاون الاقتصادي والتنمية (OECD)",
+    "unesco.org": "اليونسكو — تقرير العلوم (UNESCO)",
+    "unescwa.org": "الإسكوا — اللجنة الاقتصادية والاجتماعية لغربي آسيا (UN ESCWA)",
+    "amf.org.ae": "صندوق النقد العربي (AMF)",
+    "gsmaintelligence.com": "GSMA Intelligence",
+    "speedtest.net": "Ookla Speedtest Global Index",
+    "radar.cloudflare.com": "Cloudflare Radar",
+    "cbi.iq": "البنك المركزي العراقي (CBI)",
+    "cabinet.iq": "الأمانة العامة لمجلس الوزراء العراقي",
+    "parliament.iq": "مجلس النواب العراقي",
+    "mof.gov.iq": "وزارة المالية العراقية",
+    "moj.gov.iq": "وزارة العدل العراقية (الوقائع العراقية)",
+    "moc.gov.iq": "وزارة الاتصالات العراقية",
+    "cmc.iq": "هيئة الإعلام والاتصالات العراقية",
+    "industry.gov.iq": "وزارة الصناعة والمعادن العراقية",
+    "tcm.mot.gov.iq": "الشركة العامة لتجارة المواد الإنشائية (وزارة التجارة)",
+    "investpromo.gov.iq": "الهيئة الوطنية للاستثمار العراقية",
+    "ur.gov.iq": "بوابة أور للخدمات الإلكترونية (الموقع الرسمي)",
+    "sjc.iq": "مجلس القضاء الأعلى العراقي",
+    "ajc.iq": "المركز القضائي العراقي / بوابة القوانين",
+    "iraqld.msla.iq": "قاعدة التشريعات العراقية",
+    "constituteproject.org": "مشروع الدساتير المقارنة (Constitute Project)",
+    "stripe.com": "سترايب (Stripe)",
+    "qi.iq": "كي كارد (QiCard)",
+    "swiftpayiq.com": "سويفت باي العراق (SwiftPay Iraq)",
+    "aman.exchange": "أمان إكستشينج (Aman Exchange)",
+    "alsabaah.iq": "صحيفة الصباح الرسمية",
+    "baidarcenter.org": "مركز بيدر للدراسات والتخطيط",
+    "bayancenter.org": "مركز البيان للدراسات والتخطيط",
+    "research.kapita.iq": "كابيتا للأبحاث (Kapita Research)",
+    "tresor.economie.gouv.fr": "القسم الاقتصادي بالسفارة الفرنسية ببغداد (DG Trésor)",
+    "economy-news.net": "الاقتصاد نيوز",
+    "deloitte.com": "ديلويت (Deloitte Iraq Tax Highlights)",
+    "lloydsbanktrade.com": "لويدز بنك تريد (Lloyds Bank Trade)",
+    "birdie-mena.com": "بيردي مينا (Birdie MENA)",
+    "transforat.iq": "ترانس فرات (Transforat Iraq)",
+    "facebook.com": "فيسبوك (الصفحات الرسمية والمنشورات)",
+    "karbala-tv.iq": "قناة كربلاء الفضائية",
+    "aletejahtv.iq": "قناة الاتجاه الفضائية",
+    "files.cdn-files-a.com": "مضيف ملفات PDF خارجي (دليل منصات غير رسمي)",
+    "dga.gov.sa": "هيئة الحكومة الرقمية السعودية (DGA)",
+    "gbd.gov.jo": "دائرة الموازنة العامة الأردنية",
+    "jordantimes.com": "جوردان تايمز (Jordan Times)",
+    "almamlakatv.com": "قناة المملكة الأردنية",
+    "atlanticcouncil.org": "المجلس الأطلسي (Atlantic Council)",
+    "itach.dk": "معهد iTach Denmark للتحليل",
+    "altaakhi.net": "صحيفة التآخي",
+    "legal500.com": "Legal 500",
+    "almaghza.com": "المغزى القانوني",
+    "alpha.mondaq.com": "Mondaq للتحليل القانوني",
+    "datareportal.com": "DataReportal",
+    "ispreview.co.uk": "ISPreview UK",
+    "todaytesting.com": "TodayTesting",
+    "kurdistantv.net": "قناة كوردستان TV",
+    "pukmedia.com": "PUKmedia",
+    "marsad.app": "تطبيق مرصد",
+    "finaloop.com": "Finaloop",
+    "eightx.co": "Eightx",
+    "sandoog.net": "صندوق للتقارير الرقمية",
+    "britannica.com": "الموسوعة البريطانية (Britannica)",
+    "smarthistory.org": "Smarthistory",
+    "ashourland.net": "آشور لاند",
+    "al-ain.com": "العين الإخبارية",
+    "arab-digital-economy.org": "الاتحاد العربي للاقتصاد الرقمي",
+    "tele.garden": "Tele.garden",
+    "nabd.com": "مجمّع أخبار نبض (Nabd)",
+    "nabdapp.com": "تطبيق نبض الإخباري (NabdApp)",
+    "klyoum.com": "مجمّع أخبار كل يوم",
+    "aljazeera.net": "الجزيرة نت",
+    "khalfelhadth.com": "خلف الحدث",
+    "jadidan.news": "جديدان نيوز",
+    "wesamweb.com": "وسام ويب",
+    "alwassatiq.com": "الوسط الإخباري العراقي",
+    "aajeg.com": "أخبار عاجل مصر/العرب",
+    "alsaudi.news": "السعودي نيوز",
+    "wiki.dorar-aliraq.net": "درر العراق (أرشيف القوانين)",
+    "iraqiembassy.us": "السفارة العراقية في واشنطن",
+    "dijlex.com": "دجلكس (Dijlex)",
+    "kurdishpolicyanalysis.com": "مركز تحليل السياسات الكردية",
+    "app.kurdify.app": "تطبيق كرديفاي (Kurdify)",
+    "getpaidatlas.com": "GetPaidAtlas",
+    "nooraisolutions.com": "نور لحلول الذكاء الاصطناعي",
+    "etihad-law.com": "مكتب الاتحاد للمحاماة والاستشارات القانونية",
+    "worlddata.info": "WorldData.info",
+    "lexismiddleeast.com": "Lexis Middle East",
+    "twokeyok.iq": "TwoKeyOK Iraq",
+    "akameng.com": "أكام للهندسة والتقنية",
+    "gop-iraq.org": "المرصد الحكومي/السياسي العراقي (GOP Iraq)",
+    "nationsinquiry.com": "Nations Inquiry",
+    "akhbariraq.com": "أخبار العراق",
+    "telecomreview.com": "Telecom Review Middle East",
+    "asharqbusiness.com": "اقتصاد الشرق مع بلومبرغ",
+    "alwatanvoice.com": "دنيا الوطن",
+    "prezi.com": "Prezi (عروض تقديمية)",
+    "iasj.rdd.edu.iq": "المجلات الأكاديمية العلمية العراقية (IASJ)",
+    "iasj.mohesr.gov.iq": "المجلات الأكاديمية العلمية العراقية — التعليم العالي",
+    "jqlap.qu.edu.iq": "مجلة القادسية للقانون والعلوم السياسية",
+    "mubasher.info": "مباشر الإخبارية",
+    "saudigazette.com.sa": "سعودي جازيت (Saudi Gazette)",
+    "arabifactshub.com": "ArabiFactsHub",
+    "waey.org": "وعي الإخباري",
+    "almutalee.com": "المطلع",
+    "palms-news.com": "نخيل نيوز",
+    "jport.co": "بوابة الدراسات القانونية (JPort)",
+    "annahar.com": "صحيفة النهار",
+    "arabkhabar.com": "عرب خبر",
+    "communicateonline.me": "Communicate Middle East",
+    "campaignme.com": "Campaign Middle East",
+    "bizpreneurme.com": "Bizpreneur Middle East",
+    "symplysis.com": "Symplysis",
+    "mojod.app": "تطبيق موجود (Mojod)",
+    "osamatumalegal.com": "مكتب أسامة طعمة للاستشارات القانونية",
+    "getproofsnap.com": "ProofSnap",
+    "mustaqila.com": "وكالة الصحافة المستقلة",
+    "meashar.com": "معشار الاقتصادي",
+    "ofesd.com": "OFESD لأسعار الصرف",
+    "rudawarabia.net": "رووداو عربية",
+}
+
+# Upcoming video slug mappings by domain (mirrors plan/فيديوهات-لاحقا.md)
+UPCOMING_VIDEO_DOMAIN_MAP: dict[str, list[str]] = {
+    "kitabat.com": ["science-technology-ministry"],
+    "almadapaper.net": ["science-technology-ministry"],
+    "iraqieconomists.net": ["science-technology-ministry"],
+    "unesco.org": ["science-technology-ministry"],
+    "ar.wikipedia.org": ["science-technology-ministry"],
+    "al-aalem.com": ["science-technology-ministry"],
+    "ina.iq": ["iraq-pass-short", "second-revenue-ministry-short"],
+    "hathalyoum.net": ["iraq-pass-short", "second-revenue-ministry-short"],
+    "baidarcenter.org": ["iraq-pass-short"],
+    "iaict.iq": ["iraq-pass-short"],
+    "sajaalbayati.com": ["iraq-pass-short"],
+    "birdie-mena.com": ["iraq-pass-short"],
+    "transforat.iq": ["iraq-pass-short"],
+    "ur.gov.iq": ["iraq-pass-short"],
+    "cbi.iq": ["digital-dinar-short"],
+    "1news-iq.net": ["digital-dinar-short", "second-revenue-ministry-short"],
+    "amf.org.ae": ["digital-dinar-short"],
+    "research.kapita.iq": ["digital-dinar-short", "app-taxes-short"],
+    "deloitte.com": ["app-taxes-short"],
+    "lloydsbanktrade.com": ["app-taxes-short"],
+    "oecd.org": ["app-taxes-short"],
+    "shafaq.com": ["app-taxes-short", "second-revenue-ministry-short"],
+    "waey.org": ["app-taxes-short"],
+    "arabkhabar.com": ["app-taxes-short"],
+    "almutalee.com": ["app-taxes-short"],
+    "palms-news.com": ["app-taxes-short"],
+    "ultrasawt.com": ["second-revenue-ministry-short", "second-revenue-contradiction-short"],
+    "mof.gov.iq": ["second-revenue-ministry-short", "second-revenue-contradiction-short"],
+    "bayancenter.org": ["second-revenue-contradiction-short"],
+    "economy-news.net": ["second-revenue-contradiction-short"],
+    "tresor.economie.gouv.fr": ["second-revenue-contradiction-short"],
+    "data.worldbank.org": ["second-revenue-contradiction-short"],
+    "imf.org": ["second-revenue-contradiction-short"],
+}
+
+# Explicit unresolved claims from video/verification-round36.md (9 Category B + item 278)
+UNRESOLVED_CLAIMS_DATA = [
+    {
+        "id": "round36-item-141",
+        "item_number": 141,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "ادعاء «360 مقترحاً صُفّيت لأربعين» والجلسة الحوارية للشباب على قناة الوزارة لاختيار الهوية البصرية.",
+        "reason_ar": "8 صيغ بحث ويب لم تُظهر الرقمين ولا الجلسة؛ ما ظهر جلستان مختلفتان (سداسية الشباب ومؤتمر الفارابي). أُغلق البحث المتكرر ورُفع لمصطفى.",
+        "verification_ref": "video/verification-round36.md#item-141",
+        "related_domains": ["khalfelhadth.com", "almasalah.com", "modeg.gov.iq"],
+        "related_urls": [
+            "https://khalfelhadth.com/159381",
+            "https://almasalah.com/archives/145291",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-142",
+        "item_number": 142,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "رقما خدمات بوابة أور (552/455 بتاريخ 6 آذار 2025 و603 بتاريخ 24 أيار 2025).",
+        "reason_ar": "7 صيغ بحث ويب لم تُظهر نصاً بالرقمين أو التاريخين المحددين؛ ما ظهر أرقام محيطة (591 إلكترونية و457 ورقية، ثم 637 بتموز 2025).",
+        "verification_ref": "video/verification-round36.md#item-142",
+        "related_domains": ["arabkhabar.com", "files.cdn-files-a.com", "ur.gov.iq"],
+        "related_urls": [
+            "https://www.arabkhabar.com/tag/بوابة-أور-الإلکترونیة",
+            "https://files.cdn-files-a.com/uploads/4873141/normal_6866b34571145.pdf",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-143",
+        "item_number": 143,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "وعد إعداد مسودة قانون الوزارة خلال ثلاثة أشهر (وموعد متابعة نصف كانون الثاني 2027).",
+        "reason_ar": "3 جولات بحث لم تُظهر أي نص يذكر أجل الثلاثة أشهر؛ الموثق خطة المائة يوم وتوجيه الإسراع بإرسال المسودة بلا أجل محدد.",
+        "verification_ref": "video/verification-round36.md#item-143",
+        "related_domains": ["ninanews.com", "klyoum.com", "ina.iq"],
+        "related_urls": [
+            "https://ninanews.com/website/News/Details?Key=1329934",
+            "https://www.klyoum.com/u/GK12HL",
+            "https://ina.iq/en/politics/53038-al-halbousi-and-the-minister-of-digital-economy-and-governance-discuss-the-ministrys-role-in-supporting-reform-path.html",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-144",
+        "item_number": 144,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "صيغة «25 قسماً وأكثر من 75 شعبة» ونسبتها إلى شفق نيوز والساعة في تغطية مؤتمر هيام الياسري.",
+        "reason_ar": "الأصل مؤكد (مؤتمر 27 تشرين الأول وريل رسمي ورقم 950)، لكن وحدة عدّ الأقسام/الشعب ونقل شفق والساعة بلا نص مقروء.",
+        "verification_ref": "video/verification-round36.md#item-144",
+        "related_domains": ["facebook.com", "shafaq.com", "alssaa.com"],
+        "related_urls": [
+            "https://www.facebook.com/reel/1757653035318235/",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-146",
+        "item_number": 146,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "نص قرار مجلس الوزراء 590 لسنة 2026 وتفاصيل نقل الشركة العامة للأنظمة الإلكترونية بملاكاتها وعدد التشكيلات.",
+        "reason_ar": "نص القرار غير منشور، وموقع حكومي (tcm.mot.gov.iq) بتاريخ 15 كانون الأول 2026 ما زال يصف الشركة تابعة لوزارة الصناعة والمعادن.",
+        "verification_ref": "video/verification-round36.md#item-146",
+        "related_domains": ["tcm.mot.gov.iq", "nabdapp.com", "ninanews.com", "cabinet.iq", "modeg.gov.iq"],
+        "related_urls": [
+            "https://tcm.mot.gov.iq/?article=1165",
+            "https://nabdapp.com/t/180132592-a2b608",
+            "https://ninanews.com/website/News/Details?Key=1329934",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-147",
+        "item_number": 147,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "رقم «133 صفحة» لدراسة الجدوى ونسبة فكرة إنشاء الوزارة إلى علي الزيدي على لسان الدراجي.",
+        "reason_ar": "لا يوجد نص مقروء بالرقم 133 أو بنسبة الفكرة للزيدي؛ تصريحات الدراجي الموثقة تشير لبدء العمل منذ سنة ونصف قبل تشكيل الحكومة.",
+        "verification_ref": "video/verification-round36.md#item-147",
+        "related_domains": ["kalimaiq.com", "ina.iq", "klyoum.com"],
+        "related_urls": [
+            "https://kalimaiq.com/news/details/74017",
+            "https://ina.iq/ar/economie/278346-.html",
+            "https://www.klyoum.com/u/GK12HL",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-148",
+        "item_number": 148,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "رقم «حوالي أربعة آلاف موظف وباحث» وخوف تهميش البحث غير سريع الربح وقضية 261/اتحادية/2026.",
+        "reason_ar": "لم يظهر نص مقروء للرقم أو لرقم القضية أو لصيغة خوف التهميش؛ الموثق هو رفض النقل دون الامتيازات وردّ الدراجي بحفظ المخصصات.",
+        "verification_ref": "video/verification-round36.md#item-148",
+        "related_domains": ["tareeqashaab.com", "ina.iq"],
+        "related_urls": [
+            "https://www.tareeqashaab.com/index.php/newspaper-articles/37254-al-dd-36-alsnt-92-alkhmys-29-tshryn-alawl-2026",
+            "https://ina.iq/ar/economie/278346-.html",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-149",
+        "item_number": 149,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "إثبات غياب إجراء نزاع الدفع في النص الكامل للـ28 مادة من نظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025.",
+        "reason_ar": "النص الكامل في عدد الوقائع 4818 غير مقروء إلكترونياً رغم ثلاث قرائن مستقلة (المغزى وMondaq وLegal 500 والتآخي) تؤيد غياب الإجراء.",
+        "verification_ref": "video/verification-round36.md#item-149",
+        "related_domains": ["altaakhi.net", "legal500.com", "almaghza.com", "moj.gov.iq"],
+        "related_urls": [
+            "https://altaakhi.net/2026/11/304364/",
+            "https://www.legal500.com/intelligence/iraq/corporate-commercial-law/iraq's-new-e-commerce-regulation",
+            "https://almaghza.com/law/iraq/",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-150",
+        "item_number": 150,
+        "video_slug": "digital-economy-ministry",
+        "status": "unresolved_category_b",
+        "claim_ar": "الشطر السببي الحرفي لحجة المؤيدين: «بقاء الملفات متوزعة بلا وزير وبلا ميزانية مستقلة هو اللي شلّ الربط بين الدوائر».",
+        "reason_ar": "المصادر الموثقة (الصباح وiTach Denmark) تتحدث عن تشتت المسؤوليات والصلاحيات، لا عن الصيغة السببية الحرفية المنسوبة للمؤيدين.",
+        "verification_ref": "video/verification-round36.md#item-150",
+        "related_domains": ["alsabaah.iq", "itach.dk"],
+        "related_urls": [
+            "https://alsabaah.iq/139941-.html",
+            "https://itach.dk/analysis-2026-012/",
+        ],
+        "updated_at": "2026-12-17",
+    },
+    {
+        "id": "round36-item-278",
+        "item_number": 278,
+        "video_slug": "digital-economy-ministry",
+        "status": "single_source_pending",
+        "claim_ar": "خبر تشكيل لجنة برئاسة وزارة الاقتصاد الرقمي لتدقيق أعداد المنتسبين ومطابقة بياناتهم مع البطاقة الوطنية الموحدة.",
+        "reason_ar": "مصدر وحيد عبر مجمّع nabd.com ناقلاً عن شبكة الساعة دون رقم قرار أو بيان رسمي أو وكالة ثانية مستقلة (أُعيد التحقق ببنود 279–284).",
+        "verification_ref": "video/verification-round36.md#item-278",
+        "related_domains": ["nabd.com", "alssaa.com"],
+        "related_urls": [
+            "https://nabd.com/s/182341453-85b470/كشف-وزير-الدولة-محمد-سمعان،-في-مقابلة-تلفزيونية،-عن-قرار-لمجلس-الوزراء-بتشكيل-لجنة-برئاسة-وزارة-الاقتصاد-الرقمي-لتدقيق-أعداد-المنتسبين-في-الوزارات-والأجهزة-الأمنية،-بما-فيها-الحشد-الشعبي-ووزارتا",
+        ],
+        "updated_at": "2026-12-17",
+    },
+]
+
+NEGATIVE_SEARCHES_DATA = [
+    {
+        "domain": "cabinet.iq",
+        "query_scope_ar": "بحث site:cabinet.iq عن نص قرار مجلس الوزراء 590 لسنة 2026 والسحابة الوطنية وأرقام خدمات بوابة أور.",
+        "result_ar": "لم يرجع أي نص منشور لقرار 590 أو أرقام الخدمات على موقع الأمانة العامة لمجلس الوزراء.",
+        "video_slug": "digital-economy-ministry",
+        "verification_ref": "video/verification-round36.md#item-280",
+        "searched_at": "2026-12-17",
+    },
+    {
+        "domain": "parliament.iq",
+        "query_scope_ar": "بحث site:parliament.iq عن نص القرار النيابي رقم 76 الخاص باستحداث الوزارة.",
+        "result_ar": "لم يرجع أي نص منشور للقرار النيابي 76 على موقع مجلس النواب العراقي.",
+        "video_slug": "digital-economy-ministry",
+        "verification_ref": "video/verification-round36.md#item-280",
+        "searched_at": "2026-12-17",
+    },
+    {
+        "domain": "modeg.gov.iq",
+        "query_scope_ar": "بحث site:modeg.gov.iq عن الهيكل التنظيمي والدوائر والتشكيلات والهوية البصرية/الشعار.",
+        "result_ar": "الموقع ينشر الأخبار الرسمية للوزارة، لكن البحث عن الهيكل التنظيمي والشعار لم يرجع نتائج منشورة بعد.",
+        "video_slug": "digital-economy-ministry",
+        "verification_ref": "video/verification-round36.md#item-146",
+        "searched_at": "2026-12-17",
+    },
+    {
+        "domain": "moj.gov.iq",
+        "query_scope_ar": "بحث site:moj.gov.iq عن النص الكامل لنظام تنظيم التجارة الإلكترونية في الوقائع العراقية العدد 4818.",
+        "result_ar": "توفّر العدد 4847 (تعليمات مكتب رئيس الوزراء 1/2025)، بينما لم يُظهر البحث النص الكامل للعدد 4818 بصيغة مقروءة.",
+        "video_slug": "digital-economy-ministry",
+        "verification_ref": "video/verification-round36.md#item-149",
+        "searched_at": "2026-12-17",
+    },
+    {
+        "domain": "ur.gov.iq",
+        "query_scope_ar": "بحث عن أرشيف عداد الخدمات على ur.gov.iq بتاريخ 6 آذار 2025 (552/455 خدمة).",
+        "result_ar": "لم يرجع أي نص مؤرشف يثبت الرقمين 552/455 بالتاريخ المحدد.",
+        "video_slug": "digital-economy-ministry",
+        "verification_ref": "video/verification-round36.md#item-142",
+        "searched_at": "2026-12-17",
+    },
+]
+
+# URL-less domain proof summaries from verification-round36.md (for non-negative items without explicit URLs)
+URLLESS_DOMAIN_NOTES: dict[str, tuple[str, str, list[str]]] = {
+    "stripe.com": (
+        "verified",
+        "قائمة البلدان المدعومة في سترايب تؤكد أن العراق غير مدرج كبلد تاجر مدعوم.",
+        ["video/verification-round36.md#item-64", "video/verification-round36.md#item-280"],
+    ),
+    "cbi.iq": (
+        "discovery_domain",
+        "الاستراتيجية الوطنية للشمول المالي 2025–2029 (ملحق التشخيص الوطني 2024): 95% من العراقيين يستخدمون النقد.",
+        ["video/verification-round36.md#item-213"],
+    ),
+    "constituteproject.org": (
+        "discovery_domain",
+        "نص الدستور العراقي المؤيِّد لمادة عدم فرض الضرائب إلا بقانون.",
+        ["video/verification-round36.md#item-179", "video/verification-round36.md#item-280"],
+    ),
+    "mof.gov.iq": (
+        "discovery_domain",
+        "تقارير وزارة المالية العراقية (In-Year 2025) وحسابات الدولة والإيرادات غير النفطية.",
+        ["video/verification-round36.md#item-280"],
+    ),
+    "cabinet.iq": (
+        "negative_search",
+        "بحث site: عن قرار مجلس الوزراء 590 والسحابة الوطنية وأرقام خدمات بوابة أور — بلا نتيجة منشورة.",
+        ["video/verification-round36.md#item-280"],
+    ),
+    "parliament.iq": (
+        "negative_search",
+        "بحث site: عن نص القرار النيابي 76 لاستحداث الوزارة — بلا نتيجة منشورة.",
+        ["video/verification-round36.md#item-280"],
+    ),
+    "ur.gov.iq": (
+        "negative_search",
+        "بوابة أور للخدمات الإلكترونية — بحث أرشيف آذار 2025 عن رقمي 552/455 بلا نتيجة مقروءة.",
+        ["video/verification-round36.md#item-142"],
+    ),
+    "marsad.app": (
+        "discovery_domain",
+        "مرجع رصد تغطيات جلسة موازنة 2027 في سجل تحقق الجولة 36 (بند 159).",
+        ["video/verification-round36.md#item-159"],
+    ),
+    "finaloop.com": (
+        "discovery_domain",
+        "مرجع مقارن لهوامش وتجارة إلكترونية في تدقيق أمثلة السكربت (بند 169).",
+        ["video/verification-round36.md#item-169"],
+    ),
+    "eightx.co": (
+        "discovery_domain",
+        "مرجع مقارن لهوامش التجارة الإلكترونية في تدقيق أمثلة السكربت (بند 169).",
+        ["video/verification-round36.md#item-169"],
+    ),
+    "sandoog.net": (
+        "discovery_domain",
+        "مرجع تدقيق صياغات الافتراضات المالية والتجارة الإلكترونية (بند 170).",
+        ["video/verification-round36.md#item-170"],
+    ),
+    "investpromo.gov.iq": (
+        "discovery_domain",
+        "الهيئة الوطنية للاستثمار — مرجع قانوني واستثماري في تدقيق تدرّج القوانين والقرارات (بند 179).",
+        ["video/verification-round36.md#item-179"],
+    ),
+    "files.cdn-files-a.com": (
+        "unresolved_category_b",
+        "مضيف PDF غير رسمي ظهر في بحث بوابة أور (بند 142 — دليل منصات متأخر غير رسمي؛ لا يُعتمد سنداً).",
+        ["video/verification-round36.md#item-142"],
+    ),
+}
+
+
+def normalize_domain(raw: str) -> str:
+    d = raw.strip().lower()
+    if "://" in d:
+        d = urlparse(d).netloc.lower()
+    d = d.split("/")[0].split(":")[0].strip(".,;:()[]{}")
+    if d.startswith("www."):
+        d = d[4:]
+    return d
+
+
+def normalize_url(url: str) -> str:
+    clean = url.strip().rstrip(".,;:)'\"")
+    if clean.startswith("http://"):
+        clean = "https://" + clean[len("http://"):]
+    return clean
+
+
+def classify_beat_and_tier(domain: str, raw_type: str = "") -> tuple[str, str]:
+    if domain in ACADEMIC_RESEARCH_DOMAINS or ".edu.iq" in domain:
+        return "academic-research", "tier_2_wire_or_research"
+    if domain in OFFICIAL_GOV_DOMAINS or domain.endswith(".gov.iq") or domain.endswith(".gov.sa") or domain.endswith(".gov.jo"):
+        return "official-gov", "tier_1_primary"
+    if domain in LEGAL_GAZETTE_DOMAINS:
+        tier = "tier_1_primary" if domain in {"moj.gov.iq", "iraqld.msla.iq", "constituteproject.org", "ajc.iq"} else "tier_2_wire_or_research"
+        return "legal-gazette", tier
+    if domain in INTERNATIONAL_ORG_DOMAINS:
+        return "international-org", "tier_1_primary"
+    if domain in NEWS_AGENCY_DOMAINS:
+        tier = "tier_1_primary" if domain in {"ina.iq", "imn.iq"} else "tier_2_wire_or_research"
+        return "news-agency", tier
+    if domain in TECH_FINTECH_DOMAINS:
+        tier = "tier_2_wire_or_research" if domain in {"stripe.com", "qi.iq", "swiftpayiq.com", "aman.exchange", "speedtest.net", "radar.cloudflare.com", "iaict.iq"} else "tier_3_secondary_media"
+        return "tech-fintech", tier
+    if domain in REGIONAL_MEDIA_DOMAINS:
+        return "regional-media", "tier_3_secondary_media"
+    if domain in SOCIAL_PLATFORM_DOMAINS:
+        return "social-platform", "tier_4_social_or_aggregator"
+    # Default: Iraqi media (channels, newspapers, portals)
+    if "صحيفة" in raw_type or "وكالة" in raw_type:
+        return "iraqi-media", "tier_2_wire_or_research"
+    return "iraqi-media", "tier_3_secondary_media"
+
+
+def parse_verification_log(log_path: pathlib.Path) -> tuple[dict[int, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """Parse numbered items and build a domain -> list of citation dicts index."""
+    text = log_path.read_text(encoding="utf-8")
+    item_pattern = re.compile(r"^(\d+)\.\s+\*\*(.*?)\*\*(.*?)(?=^\d+\.\s+\*\*|^## |\Z)", re.M | re.S)
+    items: dict[int, dict[str, Any]] = {}
+    domain_citations: dict[str, list[dict[str, Any]]] = {}
+
+    unresolved_item_nums = {141, 142, 143, 144, 146, 147, 148, 149, 150}
+
+    for m in item_pattern.finditer(text):
+        num = int(m.group(1))
+        title = " ".join(m.group(2).strip().split())
+        body = m.group(3).strip()
+        raw_urls = [normalize_url(u) for u in URL_RE.findall(body)]
+        # Deduplicate while preserving order
+        seen_u: set[str] = set()
+        urls: list[str] = []
+        for u in raw_urls:
+            if u not in seen_u:
+                seen_u.add(u)
+                urls.append(u)
+
+        items[num] = {"title": title, "urls": urls, "body": body}
+
+        if num in unresolved_item_nums:
+            cit_status = "unresolved_category_b"
+        elif num == 278:
+            cit_status = "single_source_pending"
+        else:
+            cit_status = "verified"
+
+        for u in urls:
+            host = normalize_domain(u)
+            if not host:
+                continue
+            effective_status = "unresolved_category_b" if host == "files.cdn-files-a.com" else cit_status
+            domain_citations.setdefault(host, []).append(
+                {
+                    "claim_ar": title,
+                    "url": u,
+                    "status": effective_status,
+                    "video_slug": "digital-economy-ministry",
+                    "verification_ref": f"video/verification-round36.md#item-{num}",
+                    "verified_at": "2026-12-17",
+                }
+            )
+
+    return items, domain_citations
+
+
+def parse_legacy_markdown(md_text: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Parse legacy plan/مصادر.md into raw records and return migration stats."""
+    records: list[dict[str, Any]] = []
+    stats = {
+        "raw_table_rows": 0,
+        "raw_bullet_rows": 0,
+        "legacy_entries_before_inst": 0,
+        "institutional_reference_rows": 0,
+    }
+    in_institutional_section = False
+
+    for lineno, raw_line in enumerate(md_text.splitlines(), 1):
+        line = raw_line.strip()
+        if line.startswith("## مصادر مؤسسية ودولية مرجعية"):
+            in_institutional_section = True
+            continue
+        if line.startswith("|") and not line.startswith("|---") and not line.startswith("| الدومين"):
+            cols = [c.strip() for c in line.strip("|").split("|")]
+            if len(cols) < 3:
+                continue
+            dom_cell, type_cell, usage_cell = cols[0], cols[1], cols[2]
+            m_paren = re.match(r"^([^\s(]+)\s*(?:\((.+)\))?$", dom_cell)
+            if not m_paren:
+                continue
+            raw_dom = m_paren.group(1)
+            paren_name = (m_paren.group(2) or "").strip()
+            stats["raw_table_rows"] += 1
+            if in_institutional_section:
+                stats["institutional_reference_rows"] += 1
+            else:
+                stats["legacy_entries_before_inst"] += 1
+            records.append(
+                {
+                    "raw_domain": raw_dom,
+                    "paren_name": paren_name,
+                    "raw_type": type_cell,
+                    "raw_usage": usage_cell,
+                    "section": "institutional" if in_institutional_section else "table",
+                    "lineno": lineno,
+                }
+            )
+        elif line.startswith("- "):
+            body = line[2:].strip()
+            stats["raw_bullet_rows"] += 1
+            stats["legacy_entries_before_inst"] += 1
+            # Check for packed multi-domain row: "birdie-mena.com + transforat.iq (...)"
+            prefix = body.split("(")[0].split("—")[0]
+            if " + " in prefix:
+                parts = [p.strip() for p in prefix.split("+")]
+                rest = body[len(prefix):].strip().strip("()")
+                for p in parts:
+                    records.append(
+                        {
+                            "raw_domain": p,
+                            "paren_name": "",
+                            "raw_type": "",
+                            "raw_usage": rest,
+                            "section": "bullet_split",
+                            "lineno": lineno,
+                        }
+                    )
+            else:
+                m_b = re.match(r"^([^\s(—]+)\s*(.*)$", body)
+                if not m_b:
+                    continue
+                raw_dom = m_b.group(1)
+                rest = m_b.group(2).strip()
+                paren_name = ""
+                usage = rest
+                if rest.startswith("(") and "—" in rest and rest.find(")") < rest.find("—"):
+                    close_i = rest.find(")")
+                    paren_name = rest[1:close_i].strip()
+                    usage = rest[close_i + 1:].lstrip(" —-").strip()
+                elif rest.startswith("(") and rest.endswith(")"):
+                    usage = rest[1:-1].strip()
+                else:
+                    usage = rest.lstrip("—- ").strip()
+                records.append(
+                    {
+                        "raw_domain": raw_dom,
+                        "paren_name": paren_name,
+                        "raw_type": "",
+                        "raw_usage": usage,
+                        "section": "bullet",
+                        "lineno": lineno,
+                    }
+                )
+    return records, stats
+
+
+def build_catalog(md_text: str, log_path: pathlib.Path) -> tuple[dict[str, Any], dict[str, int]]:
+    raw_records, stats = parse_legacy_markdown(md_text)
+    log_items, domain_citations = parse_verification_log(log_path)
+
+    merged: dict[str, dict[str, Any]] = {}
+    aliases_by_target: dict[str, set[str]] = {"facebook.com": {"fb.com"}}
+    duplicates_merged = 0
+    www_stripped = 0
+    aliases_moved = 0
+    split_added = 0
+
+    for rec in raw_records:
+        raw_dom = rec["raw_domain"].strip().lower()
+        if raw_dom.startswith("www."):
+            www_stripped += 1
+        dom = normalize_domain(raw_dom)
+        if not dom or not DOMAIN_RE.match(dom):
+            continue
+        if rec["section"] == "bullet_split":
+            split_added += 1
+        if dom == "fb.com":
+            aliases_moved += 1
+            aliases_by_target.setdefault("facebook.com", set()).add("fb.com")
+            continue
+        if dom in merged:
+            duplicates_merged += 1
+            # Keep richer usage note if existing is generic bulk note
+            if "أضافها مصطفى بقائمة" in merged[dom]["raw_usage"] and "أضافها مصطفى بقائمة" not in rec["raw_usage"]:
+                merged[dom]["raw_usage"] = rec["raw_usage"]
+            continue
+        merged[dom] = rec
+
+    # Ensure log-discovered domains (ur.gov.iq, files.cdn-files-a.com) are registered
+    log_added = 0
+    for extra_dom in ("ur.gov.iq", "files.cdn-files-a.com"):
+        if extra_dom not in merged:
+            log_added += 1
+            merged[extra_dom] = {
+                "raw_domain": extra_dom,
+                "paren_name": "",
+                "raw_type": "",
+                "raw_usage": "",
+                "section": "log_audit",
+                "lineno": 0,
+            }
+
+    sources: list[dict[str, Any]] = []
+    for dom in sorted(merged.keys()):
+        rec = merged[dom]
+        beat, tier = classify_beat_and_tier(dom, rec.get("raw_type", ""))
+
+        # Determine clean institution name
+        if dom in INSTITUTION_NAMES:
+            inst_name = INSTITUTION_NAMES[dom]
+        elif rec.get("paren_name"):
+            inst_name = rec["paren_name"]
+        elif rec.get("raw_type") and rec["raw_type"] != "وسيلة إعلام عراقية":
+            inst_name = rec["raw_type"]
+        else:
+            inst_name = f"{dom} ({BEAT_LABELS_AR[beat]})"
+
+        # Collect matching citations from verification-round36.md (exact host or subdomain when not a separate record)
+        cits: list[dict[str, Any]] = []
+        seen_cit_keys: set[tuple[str, str]] = set()
+        for host, host_cits in domain_citations.items():
+            if host == dom or (host.endswith("." + dom) and host not in merged):
+                for c in host_cits:
+                    key = (c["url"], c["verification_ref"])
+                    if key not in seen_cit_keys:
+                        seen_cit_keys.add(key)
+                        cits.append(dict(c))
+
+        # Special case: stripe.com verified via stripe.com/global in item 64
+        if dom == "stripe.com" and not cits:
+            cits.append(
+                {
+                    "claim_ar": "قائمة البلدان المدعومة في سترايب (stripe.com/global) تؤكد أن العراق غير مدرج كبلد تاجر مدعوم.",
+                    "url": "https://stripe.com/global",
+                    "status": "verified",
+                    "video_slug": "digital-economy-ministry",
+                    "verification_ref": "video/verification-round36.md#item-64",
+                    "verified_at": "2026-12-17",
+                }
+            )
+
+        # Collect verification_refs from raw_usage + citations
+        ver_refs: set[str] = set()
+        for c in cits:
+            if c.get("verification_ref"):
+                ver_refs.add(c["verification_ref"])
+        for m_item in re.finditer(r"بند(?:ا|َي)?\s+(\d+)(?:\s+و(\d+))?", rec.get("raw_usage", "")):
+            ver_refs.add(f"video/verification-round36.md#item-{m_item.group(1)}")
+            if m_item.group(2):
+                ver_refs.add(f"video/verification-round36.md#item-{m_item.group(2)}")
+
+        # Determine status, primary_url, proof_summary_ar
+        verified_cits = [c for c in cits if c["status"] == "verified"]
+        if dom in URLLESS_DOMAIN_NOTES and not verified_cits:
+            st, note, extra_refs = URLLESS_DOMAIN_NOTES[dom]
+            status = st
+            proof_summary_ar = note
+            ver_refs.update(extra_refs)
+            primary_url = cits[0]["url"] if cits else (f"https://{dom}" if status == "discovery_domain" else None)
+            if status == "verified" and not primary_url:
+                primary_url = f"https://{dom}"
+        elif verified_cits:
+            status = "verified"
+            primary_url = verified_cits[0]["url"]
+            # Prefer specific legacy usage if not generic/bare pointer, else citation claim
+            raw_u = rec.get("raw_usage", "").strip()
+            if (
+                raw_u
+                and "أضافها مصطفى بقائمة" not in raw_u
+                and not raw_u.startswith("تحقق سكربت الوزارة")
+            ):
+                proof_summary_ar = raw_u
+            else:
+                proof_summary_ar = verified_cits[0]["claim_ar"]
+        elif cits:
+            # Has citations, all unresolved or single_source_pending
+            status = cits[0]["status"]
+            primary_url = cits[0]["url"]
+            proof_summary_ar = cits[0]["claim_ar"]
+        else:
+            status = "discovery_domain"
+            primary_url = f"https://{dom}"
+            raw_u = rec.get("raw_usage", "").strip()
+            if raw_u and "أضافها مصطفى بقائمة" not in raw_u:
+                proof_summary_ar = raw_u
+            elif rec.get("section") == "institutional":
+                proof_summary_ar = raw_u or f"مرجع دولي/مؤسسي معتمد للتحقق المقارن ({inst_name})."
+            else:
+                proof_summary_ar = f"مصدر بحث معتمد من قائمة مصطفى (2026-11-10) ضمن فئة {BEAT_LABELS_AR[beat]}."
+
+        # Video slugs
+        v_slugs: set[str] = set(UPCOMING_VIDEO_DOMAIN_MAP.get(dom, []))
+        if cits or ver_refs or rec.get("section") in {"table", "bullet", "bullet_split"}:
+            if "أضافها مصطفى بقائمة" not in rec.get("raw_usage", "") or cits:
+                v_slugs.add("digital-economy-ministry")
+
+        sources.append(
+            {
+                "domain": dom,
+                "aliases": sorted(aliases_by_target.get(dom, set())),
+                "institution_name": inst_name,
+                "beat": beat,
+                "reliability_tier": tier,
+                "status": status,
+                "primary_url": primary_url,
+                "proof_summary_ar": proof_summary_ar,
+                "updated_at": CATALOG_UPDATED_AT,
+                "video_slugs": sorted(v_slugs),
+                "verification_refs": sorted(ver_refs),
+                "citations": cits,
+            }
+        )
+
+    catalog = {
+        "schema_version": "1.0.0",
+        "updated_at": CATALOG_UPDATED_AT,
+        "editorial_rules": EDITORIAL_RULES,
+        "sources": sources,
+        "unresolved_claims": UNRESOLVED_CLAIMS_DATA,
+        "negative_searches": NEGATIVE_SEARCHES_DATA,
+    }
+
+    report = {
+        "legacy_entries_before_inst": stats["legacy_entries_before_inst"],
+        "institutional_reference_rows": stats["institutional_reference_rows"],
+        "duplicates_merged": duplicates_merged,
+        "www_stripped": www_stripped,
+        "aliases_moved": aliases_moved,
+        "split_rows_created": split_added,
+        "log_audit_added": log_added,
+        "final_domain_count": len(sources),
+        "verified_domain_count": sum(1 for s in sources if s["status"] == "verified"),
+        "verified_citation_count": sum(
+            1 for s in sources for c in s["citations"] if c["status"] == "verified"
+        ),
+    }
+    return catalog, report
+
+
+def _md_escape(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ").strip()
+
+
+def render_markdown(catalog: dict[str, Any]) -> str:
+    sources = catalog["sources"]
+    unresolved = catalog["unresolved_claims"]
+    negatives = catalog["negative_searches"]
+
+    total = len(sources)
+    verified_count = sum(1 for s in sources if s["status"] == "verified")
+    discovery_count = sum(1 for s in sources if s["status"] == "discovery_domain")
+    neg_count = sum(1 for s in sources if s["status"] == "negative_search")
+    pending_count = sum(
+        1 for s in sources if s["status"] in {"unresolved_category_b", "single_source_pending"}
+    )
+    verified_cits = sum(
+        1 for s in sources for c in s["citations"] if c["status"] == "verified"
+    )
+
+    lines: list[str] = [
+        "# مصادر — السجل التحريري الموحّد للدومينات",
+        "",
+        "> **تنبيه مرجعي:** الملف المعياري المعتمد آلياً هو [`plan/sources.json`](./sources.json) "
+        "المُدقّق بمخطط [`plan/sources.schema.json`](./sources.schema.json). "
+        "يُعاد توليد هذا الملف حتمياً عبر الأمر `python3 plan/sources_tool.py generate-markdown` — لا تُعدّله يدوياً.",
+        "",
+        "## القواعد التحريرية المعتمدة",
+        "",
+    ]
+
+    for rule in catalog["editorial_rules"]:
+        lines.append(f"- {rule['rule_ar']}")
+
+    lines.extend(
+        [
+            "",
+            "## ملخص السجل",
+            "",
+            "| المؤشر | العدد |",
+            "|--------|-------|",
+            f"| إجمالي الدومينات الموحّدة (بدون تكرار أو `www.`) | {total} |",
+            f"| دومينات موثّقة بروابط `https://` كاملة | {verified_count} |",
+            f"| إجمالي الاستشهادات الموثّقة الجاهزة لوصف يوتيوب | {verified_cits} |",
+            f"| دومينات بحث مرجعي (مؤسسية وإعلامية معتمدة) | {discovery_count} |",
+            f"| دومينات بحث سلبي (بلا منشور رسمي) | {neg_count} |",
+            f"| دومينات مرتبطة ببنود غير محسومة أو مصدر وحيد | {pending_count} |",
+            f"| بنود غير محسومة / قيد التحقق (الفئة ب + بند 278) | {len(unresolved)} |",
+            f"| سجلات البحث السلبي الموثّقة | {len(negatives)} |",
+            f"| آخر تحديث للسجل | {catalog['updated_at']} |",
+            "",
+            "## فهرس الدومينات الموحّد حسب التصنيف (Beat)",
+            "",
+        ]
+    )
+
+    beat_order = [
+        "official-gov",
+        "legal-gazette",
+        "international-org",
+        "news-agency",
+        "academic-research",
+        "tech-fintech",
+        "regional-media",
+        "iraqi-media",
+        "social-platform",
+    ]
+
+    for beat in beat_order:
+        group = [s for s in sources if s["beat"] == beat]
+        if not group:
+            continue
+        lines.extend(
+            [
+                f"### {BEAT_LABELS_AR[beat]} (`{beat}` — {len(group)})",
+                "",
+                "| الدومين | الجهة / المؤسسة | الموثوقية | الحالة | الرابط الرئيسي | ملخص الإثبات / نطاق الاستخدام |",
+                "|---------|-----------------|-----------|--------|----------------|-------------------------------|",
+            ]
+        )
+        for s in group:
+            dom_disp = f"`{s['domain']}`"
+            if s["aliases"]:
+                dom_disp += " (بدائل: " + "، ".join(f"`{a}`" for a in s["aliases"]) + ")"
+            tier_disp = TIER_LABELS_AR[s["reliability_tier"]]
+            status_disp = STATUS_LABELS_AR[s["status"]]
+            url_disp = f"[رابط]({s['primary_url']})" if s.get("primary_url") else "—"
+            lines.append(
+                f"| {dom_disp} | {_md_escape(s['institution_name'])} | {tier_disp} | "
+                f"{status_disp} | {url_disp} | {_md_escape(s['proof_summary_ar'])} |"
+            )
+        lines.append("")
+
+    lines.extend(
+        [
+            "## البنود غير المحسومة والمصادر الوحيدة قيد التحقق (مُستثناة من وصف يوتيوب)",
+            "",
+            "| البند | الحالة | الادعاء قيد التدقيق | سبب عدم الحسم | المرجع |",
+            "|-------|--------|---------------------|---------------|--------|",
+        ]
+    )
+    for u in unresolved:
+        lines.append(
+            f"| #{u['item_number']} | {STATUS_LABELS_AR[u['status']]} | "
+            f"{_md_escape(u['claim_ar'])} | {_md_escape(u['reason_ar'])} | `{u['verification_ref']}` |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## سجلات البحث السلبي الموثّقة (Negative Searches)",
+            "",
+            "| الدومين | نطاق البحث | النتيجة | المرجع | التاريخ |",
+            "|---------|------------|---------|--------|---------|",
+        ]
+    )
+    for n in negatives:
+        lines.append(
+            f"| `{n['domain']}` | {_md_escape(n['query_scope_ar'])} | "
+            f"{_md_escape(n['result_ar'])} | `{n['verification_ref']}` | {n['searched_at']} |"
+        )
+
+    lines.append("")
+    return "\n".join(lines)
+
+
+def is_domain_covered(host: str, known_domains: set[str]) -> bool:
+    if host in known_domains:
+        return True
+    parts = host.split(".")
+    for i in range(1, len(parts) - 1):
+        if ".".join(parts[i:]) in known_domains:
+            return True
+    return False
+
+
+def scan_log_domains(log_path: pathlib.Path) -> set[str]:
+    text = log_path.read_text(encoding="utf-8")
+    found: set[str] = set()
+
+    for u in URL_RE.findall(text):
+        h = normalize_domain(u)
+        if h and DOMAIN_RE.match(h):
+            found.add(h)
+
+    for s in SITE_RE.findall(text):
+        h = normalize_domain(s)
+        if h and DOMAIN_RE.match(h):
+            found.add(h)
+
+    for p in PROSE_DOMAIN_RE.findall(text):
+        h = normalize_domain(p)
+        if not h or not DOMAIN_RE.match(h):
+            continue
+        tld = h.rsplit(".", 1)[-1]
+        if tld in VALID_TLDS and not h.startswith("gov."):
+            found.add(h)
+
+    return found
+
+
+def cmd_migrate(args: argparse.Namespace) -> int:
+    source_md = pathlib.Path(args.input_md)
+    log_path = pathlib.Path(args.log)
+    out_json = pathlib.Path(args.output)
+
+    md_text = source_md.read_text(encoding="utf-8")
+    catalog, report = build_catalog(md_text, log_path)
+    out_json.write_text(
+        json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    print("Migration complete:")
+    for k, v in report.items():
+        print(f"  {k}: {v}")
+    return 0
+
+
+def cmd_generate_markdown(args: argparse.Namespace) -> int:
+    catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
+    rendered = render_markdown(catalog)
+    out_md = pathlib.Path(args.output)
+    out_md.write_text(rendered, encoding="utf-8")
+    print(f"Generated {out_md} ({len(rendered.splitlines())} lines, {len(catalog['sources'])} domains)")
+    return 0
+
+
+def cmd_export_youtube(args: argparse.Namespace) -> int:
+    catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
+    video_slug = args.video
+
+    # Warn on stderr if video has unresolved claims
+    unresolved = [
+        u for u in catalog["unresolved_claims"]
+        if not video_slug or u["video_slug"] == video_slug
+    ]
+    if unresolved:
+        print(
+            f"WARNING: {len(unresolved)} unresolved/pending claim(s) exist"
+            + (f" for video '{video_slug}'" if video_slug else "")
+            + " and were excluded from YouTube export.",
+            file=sys.stderr,
+        )
+
+    seen_urls: set[str] = set()
+    exported = 0
+    for src in catalog["sources"]:
+        if src["status"] in {"unresolved_category_b", "single_source_pending", "negative_search"}:
+            continue
+        for cit in src["citations"]:
+            if cit["status"] != "verified":
+                continue
+            if video_slug and cit["video_slug"] != video_slug and video_slug not in src["video_slugs"]:
+                continue
+            url = cit["url"]
+            if not url or not HTTPS_RE.match(url) or url in seen_urls:
+                continue
+            seen_urls.add(url)
+            summary = " ".join(cit["claim_ar"].split())
+            try:
+                print(f"- {src['institution_name']}: {summary} — {url}")
+            except BrokenPipeError:
+                return 0
+            exported += 1
+
+    if exported == 0:
+        print("No verified citations matched the filter.", file=sys.stderr)
+    return 0
+
+
+def cmd_lint(args: argparse.Namespace) -> int:
+    schema_path = pathlib.Path(args.schema)
+    catalog_path = pathlib.Path(args.catalog)
+    md_path = pathlib.Path(args.markdown)
+    errors: list[str] = []
+
+    # 1. Run check-jsonschema if available
+    check_bin = shutil.which("check-jsonschema")
+    if check_bin:
+        proc = subprocess.run(
+            [check_bin, "--schemafile", str(schema_path), str(catalog_path)],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            errors.append(f"check-jsonschema failed:\n{proc.stdout}\n{proc.stderr}")
+    else:
+        errors.append("check-jsonschema binary not found in PATH")
+
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    sources = catalog.get("sources", [])
+
+    # 2. Check uniqueness, normalization, www., HTTPS URLs
+    seen_domains: set[str] = set()
+    all_registered: set[str] = set()
+
+    for idx, src in enumerate(sources):
+        dom = src.get("domain", "")
+        if dom.startswith("www."):
+            errors.append(f"sources[{idx}]: domain has www. prefix: {dom}")
+        if not DOMAIN_RE.match(dom):
+            errors.append(f"sources[{idx}]: invalid normalized domain: {dom}")
+        if dom in seen_domains:
+            errors.append(f"sources[{idx}]: duplicate domain: {dom}")
+        seen_domains.add(dom)
+        all_registered.add(dom)
+
+        for alias in src.get("aliases", []):
+            if alias.startswith("www.") or not DOMAIN_RE.match(alias):
+                errors.append(f"sources[{idx}]: invalid alias: {alias}")
+            if alias in all_registered:
+                errors.append(f"sources[{idx}]: alias collides with existing domain/alias: {alias}")
+            all_registered.add(alias)
+
+        if src.get("status") == "verified":
+            purl = src.get("primary_url")
+            if not isinstance(purl, str) or not HTTPS_RE.match(purl):
+                errors.append(f"sources[{idx}] ({dom}): verified source missing valid https:// primary_url")
+            if not src.get("proof_summary_ar", "").strip():
+                errors.append(f"sources[{idx}] ({dom}): verified source missing proof_summary_ar")
+
+        for c_idx, cit in enumerate(src.get("citations", [])):
+            if cit.get("status") == "verified":
+                curl = cit.get("url")
+                if not isinstance(curl, str) or not HTTPS_RE.match(curl):
+                    errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing https:// url")
+                if not cit.get("claim_ar", "").strip():
+                    errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing claim_ar")
+
+    # 3. Check markdown sync
+    if md_path.exists():
+        expected_md = render_markdown(catalog)
+        actual_md = md_path.read_text(encoding="utf-8")
+        if actual_md != expected_md:
+            errors.append(
+                f"{md_path} is out of sync with {catalog_path}. Run: python3 plan/sources_tool.py generate-markdown"
+            )
+    else:
+        errors.append(f"Markdown file not found: {md_path}")
+
+    # 4. Scan verification log if provided
+    missing_log_domains: list[str] = []
+    if args.log:
+        log_path = pathlib.Path(args.log)
+        if not log_path.exists():
+            errors.append(f"Log file not found: {log_path}")
+        else:
+            log_domains = scan_log_domains(log_path)
+            for h in sorted(log_domains):
+                if not is_domain_covered(h, all_registered):
+                    missing_log_domains.append(h)
+            if missing_log_domains:
+                errors.append(
+                    f"Unregistered domains in {log_path} ({len(missing_log_domains)}): "
+                    + ", ".join(missing_log_domains)
+                )
+
+    if errors:
+        for e in errors:
+            print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+
+    print(
+        f"OK: {len(sources)} unique domains, 0 duplicates, 0 www. prefixes, "
+        f"schema valid, markdown in sync"
+        + (f", 0 unregistered domains in {args.log}" if args.log else "")
+    )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Shuhra editorial source catalog CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_mig = sub.add_parser("migrate", help="One-time migration from legacy مصادر.md and verification log")
+    p_mig.add_argument("--input-md", default=str(DEFAULT_MARKDOWN), help="Path to legacy مصادر.md")
+    p_mig.add_argument("--log", default=str(DEFAULT_LOG), help="Path to verification-round36.md")
+    p_mig.add_argument("--output", default=str(DEFAULT_CATALOG), help="Output path for sources.json")
+    p_mig.set_defaults(func=cmd_migrate)
+
+    p_gen = sub.add_parser("generate-markdown", help="Deterministically regenerate plan/مصادر.md")
+    p_gen.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
+    p_gen.add_argument("--output", default=str(DEFAULT_MARKDOWN), help="Output path for مصادر.md")
+    p_gen.set_defaults(func=cmd_generate_markdown)
+
+    p_yt = sub.add_parser("export-youtube", help="Export verified citations only for YouTube descriptions")
+    p_yt.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
+    p_yt.add_argument("--video", default=None, help="Filter by video slug")
+    p_yt.set_defaults(func=cmd_export_youtube)
+
+    p_lint = sub.add_parser("lint", help="Validate schema, normalization, sync, and optional verification log")
+    p_lint.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="Path to sources.schema.json")
+    p_lint.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
+    p_lint.add_argument("--markdown", default=str(DEFAULT_MARKDOWN), help="Path to مصادر.md")
+    p_lint.add_argument("--log", default=None, help="Optional verification log to scan for missed domains")
+    p_lint.set_defaults(func=cmd_lint)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

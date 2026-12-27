@@ -1,0 +1,363 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/mustafa-phd/manim/plan/sources.schema.json",
+  "title": "Shuhra Editorial Source Catalog",
+  "description": "Canonical schema for normalized editorial domains, verified citations, unresolved claims, and negative search records in plan/sources.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "updated_at",
+    "editorial_rules",
+    "sources",
+    "unresolved_claims",
+    "negative_searches"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic version of the source catalog schema."
+    },
+    "updated_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "ISO 8601 date (YYYY-MM-DD) when the catalog was last updated."
+    },
+    "editorial_rules": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Editorial research and publishing rules governing this catalog.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "date", "rule_ar"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "rule_ar": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Normalized institutional and media domain records.",
+      "items": {
+        "$ref": "#/definitions/source_record"
+      }
+    },
+    "unresolved_claims": {
+      "type": "array",
+      "description": "Unresolved Category B claims and single-source pending items excluded from verified YouTube exports.",
+      "items": {
+        "$ref": "#/definitions/unresolved_claim"
+      }
+    },
+    "negative_searches": {
+      "type": "array",
+      "description": "Documented site: or institutional searches that returned no published record.",
+      "items": {
+        "$ref": "#/definitions/negative_search"
+      }
+    }
+  },
+  "definitions": {
+    "normalized_domain": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$",
+      "not": {
+        "pattern": "^www\\."
+      },
+      "description": "Lowercase ASCII hostname without www. prefix."
+    },
+    "https_url": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "description": "Full HTTPS URL."
+    },
+    "iso_date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "beat_enum": {
+      "type": "string",
+      "enum": [
+        "official-gov",
+        "legal-gazette",
+        "international-org",
+        "news-agency",
+        "iraqi-media",
+        "regional-media",
+        "academic-research",
+        "tech-fintech",
+        "social-platform"
+      ]
+    },
+    "reliability_tier_enum": {
+      "type": "string",
+      "enum": [
+        "tier_1_primary",
+        "tier_2_wire_or_research",
+        "tier_3_secondary_media",
+        "tier_4_social_or_aggregator"
+      ]
+    },
+    "status_enum": {
+      "type": "string",
+      "enum": [
+        "verified",
+        "negative_search",
+        "single_source_pending",
+        "unresolved_category_b",
+        "discovery_domain"
+      ]
+    },
+    "citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_ar",
+        "url",
+        "status",
+        "video_slug",
+        "verified_at"
+      ],
+      "properties": {
+        "claim_ar": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One-line Arabic proof summary explaining what this citation proves."
+        },
+        "url": {
+          "type": ["string", "null"],
+          "description": "Full https:// URL (required for verified citations)."
+        },
+        "status": {
+          "$ref": "#/definitions/status_enum"
+        },
+        "video_slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "verification_ref": {
+          "type": ["string", "null"],
+          "description": "Reference to verification log item, e.g. video/verification-round36.md#item-65."
+        },
+        "verified_at": {
+          "$ref": "#/definitions/iso_date"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": { "const": "verified" }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "url": { "$ref": "#/definitions/https_url" },
+          "claim_ar": { "type": "string", "minLength": 5 }
+        }
+      }
+    },
+    "source_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "aliases",
+        "institution_name",
+        "beat",
+        "reliability_tier",
+        "status",
+        "primary_url",
+        "proof_summary_ar",
+        "updated_at",
+        "video_slugs",
+        "verification_refs",
+        "citations"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/definitions/normalized_domain"
+        },
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/normalized_domain"
+          }
+        },
+        "institution_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "beat": {
+          "$ref": "#/definitions/beat_enum"
+        },
+        "reliability_tier": {
+          "$ref": "#/definitions/reliability_tier_enum"
+        },
+        "status": {
+          "$ref": "#/definitions/status_enum"
+        },
+        "primary_url": {
+          "type": ["string", "null"],
+          "description": "Primary verified https:// URL (required when status is verified)."
+        },
+        "proof_summary_ar": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One-line Arabic summary of what this domain proves or its research scope."
+        },
+        "updated_at": {
+          "$ref": "#/definitions/iso_date"
+        },
+        "video_slugs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          }
+        },
+        "verification_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/citation"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "status": { "const": "verified" }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "primary_url": { "$ref": "#/definitions/https_url" },
+          "proof_summary_ar": { "type": "string", "minLength": 5 },
+          "citations": { "minItems": 1 }
+        }
+      }
+    },
+    "unresolved_claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "item_number",
+        "video_slug",
+        "status",
+        "claim_ar",
+        "reason_ar",
+        "verification_ref",
+        "related_domains",
+        "related_urls",
+        "updated_at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "item_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "video_slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unresolved_category_b", "single_source_pending"]
+        },
+        "claim_ar": {
+          "type": "string",
+          "minLength": 5
+        },
+        "reason_ar": {
+          "type": "string",
+          "minLength": 5
+        },
+        "verification_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "related_domains": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/normalized_domain"
+          }
+        },
+        "related_urls": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/https_url"
+          }
+        },
+        "updated_at": {
+          "$ref": "#/definitions/iso_date"
+        }
+      }
+    },
+    "negative_search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "query_scope_ar",
+        "result_ar",
+        "video_slug",
+        "verification_ref",
+        "searched_at"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/definitions/normalized_domain"
+        },
+        "query_scope_ar": {
+          "type": "string",
+          "minLength": 5
+        },
+        "result_ar": {
+          "type": "string",
+          "minLength": 5
+        },
+        "video_slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "verification_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "searched_at": {
+          "$ref": "#/definitions/iso_date"
+        }
+      }
+    }
+  }
+}
