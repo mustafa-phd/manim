@@ -826,29 +826,33 @@ class S53CArticle19Retain80(Scene):
                     bignum("2027", size=72, color=GOLD), buff=0.26),
             HEADLINE_MAX_WIDTH,
         )
-        attrib = fit(big("حسب استعراض نبيل المرسومي", size=42, color=GOLD), 10.5)
-        who = fit(big("صلاحية للوزراء والمحافظين: فرض الرسوم وتعديلها", size=54, color=CREAM), 11.6)
-        controls = pill(big("بضوابط إدارية", size=42, color=TEAL),
-                        TEAL, pad_x=0.58, pad_y=0.22, fill=C.BG, opacity=0.92, stroke_width=3.5)
+        attrib = fit(big("حسب استعراض نبيل المرسومي", size=40, color=GOLD), 10.2)
+        who = VGroup(
+            big("صلاحية للوزراء والمحافظين:", size=40, color=CREAM),
+            big("فرض الرسوم وتعديلها", size=40, color=CREAM),
+        ).arrange(DOWN, buff=0.10)
+        controls = pill(big("بضوابط إدارية", size=40, color=TEAL),
+                        TEAL, pad_x=0.52, pad_y=0.18, fill=C.BG, opacity=0.92, stroke_width=3.5)
 
         gauge_3d = radial_gauge_3d(
             0.80,
-            outer_radius=1.12,
-            inner_radius=0.78,
-            depth=0.32,
+            outer_radius=1.00,
+            inner_radius=0.68,
+            depth=0.30,
             color=GOLD,
             track_color=C.SLATE,
             center_label="80%",
             subtitle="يحتفظون بيها",
-            label_size=46,
-            subtitle_size=40,
+            label_size=44,
+            subtitle_size=38,
             tilt_deg=(12, -12),
         )
         frame_3d_safe(gauge_3d)
 
-        col = Group(title, attrib, who, controls, gauge_3d).arrange(DOWN, buff=0.28)
+        col = Group(title, attrib, who, controls, gauge_3d).arrange(DOWN, buff=0.18)
         col.move_to(ORIGIN)
         title.shift(RIGHT * 0.45)
+        clamp_safe(col)
 
         _vig = CH05_PLATES.glow_mob((18, 0, 43), 8.6, 235)
         _vig.scale_to_fit_height(3.2).move_to(gauge_3d.get_center())

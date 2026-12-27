@@ -512,16 +512,16 @@ class S29TheMath(Scene):
         alt_pl = plaque(alt_text.width + 0.46, alt_text.height + 0.36, color=TEAL)
         alt_card = Group(alt_pl, alt_text)
         bottom_row = Group(alt_card, scenario).arrange(RIGHT, buff=0.30)
-        if bottom_row.width > 12.2:
-            bottom_row.scale_to_fit_width(12.2)
-        bottom_row.set_x(0).to_edge(DOWN, buff=0.80)
+        if bottom_row.width > 11.2:
+            bottom_row.scale_to_fit_width(11.2)
+        bottom_row.set_x(0).to_edge(DOWN, buff=0.92)
         clamp_safe(bottom_row)
 
         plate_mob = CH02_PLATES.ext_plate(
-            "kirkuk_bazaar.jpg", darken=0.38, tint=0.40,
-            focus=(0.42, 0.55), blur=6, sat=1.02,
-            crop=(0.0, 0.3, 1.0, 1.0),
-            scrims=(("bottom", 0.9, 0.5), ("top", 0.8, 0.42)),
+            "kirkuk_bazaar.jpg", darken=0.46, tint=0.36,
+            focus=(0.5, 0.5), blur=4, sat=0.92,
+            crop=(0.0, 0.0, 1.0, 1.0),
+            scrims=(("bottom", 0.90, 0.52), ("top", 0.85, 0.48)),
         )
         show(self, "S29", plate_mob, None,
              [("خمسة", Group(seg1, start_node), "pop"),

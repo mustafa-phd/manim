@@ -307,8 +307,8 @@ class S108SaudiJordan(Scene):
     """True-3D extruded comparison columns: Saudi (99.64), Jordan (91.40), Iraq (46.42)."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "riyadh.jpg", darken=0.44, tint=0.46,
-            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)), z_index=-10,
+            "riyadh.jpg", darken=0.48, tint=0.36,
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.54)), z_index=-10,
         )
         chart_3d = bar_chart_3d(
             [99.64, 91.40, 46.42],
@@ -317,15 +317,15 @@ class S108SaudiJordan(Scene):
             max_value=100.0,
             bar_width=1.05,
             bar_depth=0.72,
-            max_height=3.25,
-            spacing=1.05,
+            max_height=3.15,
+            spacing=1.15,
             rtl=True,
-            label_size=44,
-            value_size=44,
+            label_size=42,
+            value_size=42,
             tilt_deg=(12, -14),
         )
         frame_3d_safe(chart_3d)
-        chart_3d.to_edge(DOWN, buff=0.62)
+        chart_3d.to_edge(DOWN, buff=0.88)
         clamp_safe(chart_3d)
         cine(self, p, headline("العراق وجيرانه", size=64).shift(UP * 0.10),
              [(chart_3d.base, "fade"), (chart_3d.bars, "grow"),

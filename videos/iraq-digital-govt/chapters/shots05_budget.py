@@ -63,8 +63,8 @@ class S32OilShare(Scene):
     """True-3D extruded oil-share radial gauge (88% oil vs 12% non-oil) over 4K oilfield plate."""
     def construct(self):
         plate_mob = CH05_PLATES.plate(
-            "oilfield.jpg", focus=(0.5, 0.42), darken=0.58,
-            tint=0.14, scrims=(("bottom", 0.45, 0.30),),
+            "oilfield.jpg", focus=(0.5, 0.45), darken=0.56,
+            tint=0.24, scrims=(("top", 0.80, 0.48), ("left", 0.82, 0.56), ("bottom", 0.82, 0.52)),
         )
         gauge_3d = radial_gauge_3d(
             0.88,

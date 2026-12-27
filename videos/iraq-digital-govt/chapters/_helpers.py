@@ -163,6 +163,8 @@ def play_rehook_beat(
     cue_times = getattr(scene, "cue_times", None) or {}
     if cue_key not in cue_times:
         return None
+    if hasattr(scene, "at"):
+        scene.at(cue_key)
     rt = min(scene.dur(cue_key, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.85
     rt = max(0.35, min(float(rt), 1.2))
     ic = icon(icon_name, accent, 0.50)
