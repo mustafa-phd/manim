@@ -14,99 +14,99 @@
       "index": 1,
       "timestamp": "00:00",
       "start_seconds": 0,
-      "title_ar": "الافتتاح: وعد «الثانية بعد النفط» والاختبارات الثلاثة",
-      "title_en": "Opening: 'Second After Oil' Vow & Three Tests"
+      "title_ar": "المقدمة",
+      "title_en": "Intro"
     },
     {
       "index": 2,
       "timestamp": "01:58",
       "start_seconds": 118,
-      "title_ar": "خريطة الأهداف: «عراق باس» وبوابة أور و94% كاش",
-      "title_en": "Goal Map: Iraq Pass, Ur Portal & 94% Cash"
+      "title_ar": "الأهداف",
+      "title_en": "The Goals"
     },
     {
       "index": 3,
       "timestamp": "03:36",
       "start_seconds": 216,
-      "title_ar": "الهدف الثالث: السحابة الوطنية ومباحثات كوكل وكوميرس",
-      "title_en": "Goal 3: National Cloud & Google/Commerz Talks"
+      "title_ar": "السحابة الوطنية",
+      "title_en": "National Cloud"
     },
     {
       "index": 4,
       "timestamp": "04:28",
       "start_seconds": 268,
-      "title_ar": "حسابات الفلوس: مبيعات 5.6 مليار وضريبة 84–168 مليون",
-      "title_en": "Money Math: $5.6B Sales vs $84M–$168M Tax"
+      "title_ar": "الحسابات",
+      "title_en": "The Math"
     },
     {
       "index": 5,
       "timestamp": "07:05",
       "start_seconds": 425,
-      "title_ar": "موازنة 2025: النفط 88% والكمارك 2.4–2.6 تريليون",
-      "title_en": "2025 Budget: 88% Oil & 2.4–2.6T IQD Customs"
+      "title_ar": "موازنة 2025",
+      "title_en": "2025 Budget"
     },
     {
       "index": 6,
       "timestamp": "09:37",
       "start_seconds": 577,
-      "title_ar": "كيف وُلدت الوزارة؟ القراران المؤقتان وسيرة الوزير",
-      "title_en": "How It Was Born: Temp Decrees & Minister Bio"
+      "title_ar": "ولادة الوزارة",
+      "title_en": "Birth of the Ministry"
     },
     {
       "index": 7,
       "timestamp": "11:50",
       "start_seconds": 710,
-      "title_ar": "جلسة التصويت ومسودة موازنة 2027 والمادة 19",
-      "title_en": "The Vote, Draft 2027 Budget & Article 19"
+      "title_ar": "التصويت وموازنة 2027",
+      "title_en": "Vote & 2027 Budget"
     },
     {
       "index": 8,
       "timestamp": "16:43",
       "start_seconds": 1003,
-      "title_ar": "هيكل الوزارة: 5 جهات منقولة و7 مجالات عمل",
-      "title_en": "Structure: 5 Transferred Bodies & 7 Domains"
+      "title_ar": "هيكل الوزارة",
+      "title_en": "Ministry Structure"
     },
     {
       "index": 9,
       "timestamp": "18:37",
       "start_seconds": 1117,
-      "title_ar": "أزمة هيئة البحث العلمي: احتجاجات الجادرية والمخصصات",
-      "title_en": "Research Authority Crisis: Jadriya Protests"
+      "title_ar": "أزمة هيئة البحث العلمي",
+      "title_en": "Research Council Crisis"
     },
     {
       "index": 10,
       "timestamp": "20:03",
       "start_seconds": 1203,
-      "title_ar": "اختبار المعاملة: بوابات الدفع ونظام التجارة 4/2025",
-      "title_en": "Mobile Test: Payment Gateways & Reg 4/2025"
+      "title_ar": "اختبار المعاملة",
+      "title_en": "Transaction Test"
     },
     {
       "index": 11,
       "timestamp": "22:54",
       "start_seconds": 1374,
-      "title_ar": "الذكاء الاصطناعي وصراع الصلاحيات وحماية البيانات",
-      "title_en": "AI, Jurisdiction Overlap & Data Privacy"
+      "title_ar": "صراع الصلاحيات",
+      "title_en": "Power Struggle"
     },
     {
       "index": 12,
       "timestamp": "24:09",
       "start_seconds": 1449,
-      "title_ar": "حجة مؤيدي الوزارة ودروس قانون التوقيع الإلكتروني",
-      "title_en": "Supporters' Case & 2012 E-Signature Lesson"
+      "title_ar": "مؤيدي الوزارة",
+      "title_en": "Ministry Supporters"
     },
     {
       "index": 13,
       "timestamp": "25:28",
       "start_seconds": 1528,
-      "title_ar": "مؤشر GTMI 2025: العراق 46.42% ودرس هيكل الأردن",
-      "title_en": "World Bank GTMI 2025: Iraq 46.42% vs Jordan"
+      "title_ar": "مؤشر GTMI 2025",
+      "title_en": "GTMI 2025 Index"
     },
     {
       "index": 14,
       "timestamp": "28:03",
       "start_seconds": 1683,
-      "title_ar": "الاختبارات الثلاثة ومعاملة الموبايل وسؤال التعليقات",
-      "title_en": "Three Practical Tests & Mobile Service Verdict"
+      "title_ar": "الخاتمة",
+      "title_en": "Outro"
     }
   ],
   "captions_sync": {

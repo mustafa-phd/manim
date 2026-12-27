@@ -116,20 +116,20 @@ LOCALIZED_DESCRIPTION_EN = (
 )
 
 CHAPTER_TITLES_EN: tuple[str, ...] = (
-    "Opening: 'Second After Oil' Vow & Three Tests",
-    "Goal Map: Iraq Pass, Ur Portal & 94% Cash",
-    "Goal 3: National Cloud & Google/Commerz Talks",
-    "Money Math: $5.6B Sales vs $84M–$168M Tax",
-    "2025 Budget: 88% Oil & 2.4–2.6T IQD Customs",
-    "How It Was Born: Temp Decrees & Minister Bio",
-    "The Vote, Draft 2027 Budget & Article 19",
-    "Structure: 5 Transferred Bodies & 7 Domains",
-    "Research Authority Crisis: Jadriya Protests",
-    "Mobile Test: Payment Gateways & Reg 4/2025",
-    "AI, Jurisdiction Overlap & Data Privacy",
-    "Supporters' Case & 2012 E-Signature Lesson",
-    "World Bank GTMI 2025: Iraq 46.42% vs Jordan",
-    "Three Practical Tests & Mobile Service Verdict",
+    "Intro",
+    "The Goals",
+    "National Cloud",
+    "The Math",
+    "2025 Budget",
+    "Birth of the Ministry",
+    "Vote & 2027 Budget",
+    "Ministry Structure",
+    "Research Council Crisis",
+    "Transaction Test",
+    "Power Struggle",
+    "Ministry Supporters",
+    "GTMI 2025 Index",
+    "Outro",
 )
 
 # Explicit Arabic-keyed 1:1 English subtitle translations synced to dist/captions.ar.srt (cues 1..398).

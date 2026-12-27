@@ -89,6 +89,8 @@ DEFAULT_FFPROBE_TIMEOUT = 30
 DEFAULT_SOURCES_TIMEOUT = 60
 
 MAX_YT_TITLE_CHARS = 70
+MAX_CHAPTER_TITLE_WORDS = 4
+MAX_CHAPTER_TITLE_CHARS = 30
 REQUIRED_THUMB_BG = "#12002B"
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
@@ -1288,6 +1290,16 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
                     meta_violations.append(
                         f"dist/metadata_seo.md chapter timestamps not strictly monotonic: "
                         f"{chapters[idx - 1][0]} -> {chapters[idx][0]}"
+                    )
+
+            for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
+                clean_label = ch_label.strip()
+                word_count = len(clean_label.split())
+                if word_count > MAX_CHAPTER_TITLE_WORDS or len(clean_label) > MAX_CHAPTER_TITLE_CHARS:
+                    meta_violations.append(
+                        f"dist/metadata_seo.md chapter {idx} ({ts_str}) title not concise "
+                        f"({word_count} words, {len(clean_label)} chars; max "
+                        f"{MAX_CHAPTER_TITLE_WORDS} words / {MAX_CHAPTER_TITLE_CHARS} chars): {clean_label!r}"
                     )
 
             if not ar_srt_path.is_file():

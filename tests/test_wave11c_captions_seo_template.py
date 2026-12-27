@@ -235,10 +235,15 @@ def test_flash_screener_no_false_positive_on_monotonic_ramp():
 
 
 def test_chapter_titles_and_sfx_accessibility_cues():
-    # Fixed Chapter 4 dollar figure corruption (no missing $5 / $8 / $1)
-    assert lp.CHAPTER_TITLES_EN[3] == "Money Math: $5.6B Sales vs $84M–$168M Tax"
+    # Concise English chapter titles (1-4 words, <= 30 chars, no long sentence titles)
+    assert len(lp.CHAPTER_TITLES_EN) == 14
+    assert lp.CHAPTER_TITLES_EN[0] == "Intro"
+    assert lp.CHAPTER_TITLES_EN[3] == "The Math"
+    assert lp.CHAPTER_TITLES_EN[-1] == "Outro"
     for ch in lp.CHAPTER_TITLES_EN:
         assert not re.search(r"(?<!\d)\.\d+B", ch), f"Corrupted figure in chapter title: {ch!r}"
+        assert len(ch.split()) <= 4, f"EN chapter title exceeds 4 words: {ch!r}"
+        assert len(ch) <= 30, f"EN chapter title exceeds 30 chars ({len(ch)}): {ch!r}"
 
     # Non-speech [SFX] accessibility cues translate cleanly without error or dropping
     sfx_ar_cues = [
