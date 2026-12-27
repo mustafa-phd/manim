@@ -13,18 +13,16 @@ Checks (each issue is a dict with kind, time, detail):
 Opt out for one object (brand marks, deliberate overlays): `mob.lint_ignore = True`.
 SyncedScene calls this after every play/wait when `lint = True` (the default).
 """
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
+
+try:
+    from _helpers import load_brand_theme
+except ImportError:  # pragma: no cover
+    from template.scripts._helpers import load_brand_theme
 
 
 def _default_bg_color():
-    brand_theme = Path(__file__).resolve().parent.parent / "brand" / "theme.py"
-    spec = importlib.util.spec_from_file_location("_layout_lint_brand_theme", brand_theme)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.C.BG
+    return load_brand_theme(module_name="_layout_lint_brand_theme").C.BG
 
 
 try:
