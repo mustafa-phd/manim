@@ -71,8 +71,6 @@ _NEGATIVE_FONT_TEST_FILES = {
 # to assert they never appear anywhere in template/ or chapter source files.
 _NEGATIVE_DISCLAIMER_TEST_FILES = {
     Path("template/tests/test_template_hardening.py"),
-    Path("tests/test_wave9e_shots01_07_refactor.py"),
-    Path("tests/test_wave9f_shots08_14_refactor.py"),
 }
 
 
