@@ -6,7 +6,7 @@ Strict `shuhra` thumbnail rules enforced programmatically:
 - Dark indigo `#12002B` base with institutional radial studio lighting (never flat, never pure black).
 - Multi-variant A/B/C high-CTR generation (`variant_a`, `variant_b`, `variant_c`) with distinct
   left-side visual heroes (`medallion`, `stat_gauge`, `comparison_bars`) and manifest metadata.
-- Strictly NO channel logo: forbids `brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
+- Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
 - Two large emotional questions in crisp, bold, properly shaped RTL `Noto Kufi Arabic`
   (via Pillow RAQM / HarfBuzz + FriBidi — zero fallback to DejaVu/Arial/default bitmap fonts).
@@ -84,7 +84,7 @@ def _require_render_deps() -> None:
         )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ICONS_ROOT = REPO_ROOT / "icons"
+ICONS_ROOT = REPO_ROOT / "assets" / "icons"
 OFFICIAL_MINISTRY_EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "deliver" / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
@@ -278,8 +278,8 @@ class ThumbnailSpec:
     primary_color: str = GOLD
     secondary_color: str = CREAM
     hero_metric_text: str | None = None
-    icon_path: str | None = "icons/fa_pro/duotone/mobile-screen-button.svg"
-    secondary_icon_path: str | None = "icons/fa_pro/duotone/file-lines.svg"
+    icon_path: str | None = "assets/icons/fa_pro/duotone/mobile-screen-button.svg"
+    secondary_icon_path: str | None = "assets/icons/fa_pro/duotone/file-lines.svg"
     include_logo: bool = False  # Strictly forbidden — enforced below
 
     def validate(self) -> None:
@@ -342,8 +342,8 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             primary_color=GOLD,
             secondary_color=CREAM,
             accent_color=INDIGO,
-            icon_path="icons/fa_pro/duotone/mobile-screen-button.svg",
-            secondary_icon_path="icons/fa_pro/duotone/file-lines.svg",
+            icon_path="assets/icons/fa_pro/duotone/mobile-screen-button.svg",
+            secondary_icon_path="assets/icons/fa_pro/duotone/file-lines.svg",
             output_path=out_dir / "iraq_trillion_4k_variant_a.png",
             manifest_path=None,
             include_logo=False,
@@ -357,8 +357,8 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             primary_color=GOLD,
             secondary_color=WHITE,
             accent_color=_ROOT_C.INDIGO_ACCENT,
-            icon_path="icons/fa_pro/duotone/coins.svg",
-            secondary_icon_path="icons/fa_pro/duotone/wallet.svg",
+            icon_path="assets/icons/fa_pro/duotone/coins.svg",
+            secondary_icon_path="assets/icons/fa_pro/duotone/wallet.svg",
             output_path=out_dir / "iraq_trillion_4k_variant_b.png",
             manifest_path=None,
             include_logo=False,
@@ -372,8 +372,8 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             primary_color=GOLD,
             secondary_color=CREAM,
             accent_color=_ROOT_C.INDIGO_DEEP,
-            icon_path="icons/fa_pro/duotone/scale-balanced.svg",
-            secondary_icon_path="icons/fa_pro/duotone/chart-column.svg",
+            icon_path="assets/icons/fa_pro/duotone/scale-balanced.svg",
+            secondary_icon_path="assets/icons/fa_pro/duotone/chart-column.svg",
             output_path=out_dir / "iraq_trillion_4k_variant_c.png",
             manifest_path=None,
             include_logo=False,
@@ -1000,8 +1000,8 @@ def _build_cli() -> argparse.ArgumentParser:
     )
     parser.add_argument("--primary", default="تخلصك من الورق؟", help="Primary emotional Arabic question.")
     parser.add_argument("--secondary", default="لو ضرائب عالتوصيل؟", help="Secondary tension Arabic question.")
-    parser.add_argument("--icon", default="icons/fa_pro/duotone/mobile-screen-button.svg", help="Primary SVG icon under icons/.")
-    parser.add_argument("--secondary-icon", default="icons/fa_pro/duotone/file-lines.svg", help="Secondary SVG icon under icons/.")
+    parser.add_argument("--icon", default="assets/icons/fa_pro/duotone/mobile-screen-button.svg", help="Primary SVG icon under assets/icons/.")
+    parser.add_argument("--secondary-icon", default="assets/icons/fa_pro/duotone/file-lines.svg", help="Secondary SVG icon under assets/icons/.")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PNG), help="Output PNG path (single mode).")
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Output directory (A/B mode).")
     parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST_JSON), help="Optional JSON manifest path.")

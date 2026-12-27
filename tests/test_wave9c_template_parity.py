@@ -19,7 +19,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_ROOT = REPO_ROOT / "template"
-ROOT_BRAND_DIR = REPO_ROOT / "brand"
+ROOT_BRAND_DIR = REPO_ROOT / "assets" / "brand"
 
 _DEPRECATED_TYPING_ABCS = frozenset({
     "AbstractSet",
@@ -87,10 +87,10 @@ def test_end_to_end_new_project_scaffolding_logos_workflows_and_smoke(tmp_path):
     ])
     assert rc == 0
 
-    # Channel logos copied from repo root brand/
+    # Channel logos copied from repo root assets/brand/
     assert (dest / "brand" / "logo_nobg.png").is_file()
     expected_svgs = sorted(p.name for p in ROOT_BRAND_DIR.glob("*.svg"))
-    assert expected_svgs, "Repo root brand/ must contain approved SVG assets"
+    assert expected_svgs, "Repo assets/brand/ must contain approved SVG assets"
     for svg_name in expected_svgs:
         assert (dest / "brand" / svg_name).is_file(), f"Missing scaffolded brand/{svg_name}"
 

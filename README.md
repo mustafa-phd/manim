@@ -32,12 +32,12 @@ manim/
 ├── template/                   # Self-contained multi-episode studio template + isolated tests
 ├── tests/                      # Full root regression & QC test suite
 ├── assets/
-│   ├── people/                 # High-resolution people portraits (shared across episodes; framed + uniform sizing)
+│   ├── brand/                  # Approved channel logo assets (logo_nobg.svg, logo_nobg.png, banners)
 │   ├── emblems/                # Official institutional emblems (e.g., Iraqi Ministry of Communications)
+│   ├── icons/                  # Bundled SVG icon packs (bootstrap, fa_pro, material)
+│   ├── people/                 # High-resolution people portraits (shared across episodes; framed + uniform sizing)
 │   └── media_manifest.json     # Curated 4K media manifest (assets/real/ gitignored)
-├── brand/                      # Approved channel logo assets (logo_nobg.svg)
 ├── deliver/                    # Publishing deliverables (SEO, AR/EN captions, thumbnails manifest)
-├── icons/                      # Bundled SVG icon packs (bootstrap, fa_pro, material)
 └── plan/                       # Authoritative domain sources registry & upcoming topics
 ```
 
@@ -47,7 +47,7 @@ manim/
 | `pipeline/arabic_text.py` | Root-fix Arabic typography (`ar()`, `WriteRTL`, `PopIn`): strips optional diacritics, nests detached hamza/madda (`0.025em`) and anomalous dot clusters (`0.045em`), and centres initial/medial baa dots (`STANDARDS.md` §1–§2). |
 | `components/` | Reusable parameterized visual component package with zero upward imports: `tokens.py`, `plates.py` (PIL cover-crop, indigo grading, vignette, scrims, framed photo cards), `badges.py` (duotone icons, BiDi-immune `pct_num`, `label_plate`, `pill`, `status_chip`, `hero_plaque`, `bottom_note`, `qmark`), `cards.py` (`info_card`, `stat_card`, `compare_card`, `paper_sheet`, `decree_card`), `charts.py` (`rtl_counter`, `rtl_bar`, `rtl_bar_row`, `rtl_column`, `rtl_ring`, `rtl_waffle`), `three_d.py` (native 3D institutional charts/gauges/plaques), `realmedia.py`, and `layout.py` (persistent top-left brand logo, zero-dimming crossfade transitions, SMPTE clamping, RTL rows). |
 | `pipeline/common.py` | Backwards-compatible facade re-exporting all `components/` symbols so chapter imports stay clean and unified. |
-| `brand/logo_nobg.svg` | Approved transparent ziggurat-and-orbit channel logo, rasterized at 4K-crisp resolution and pinned top-left (`width=1.32`, `z_index=1000`, never placed on thumbnails). |
+| `assets/brand/logo_nobg.svg` | Approved transparent ziggurat-and-orbit channel logo, rasterized at 4K-crisp resolution and pinned top-left (`width=1.32`, `z_index=1000`, never placed on thumbnails). |
 | `pipeline/media_selector.py` | Smart shot-to-image sourcing pipeline: maps every image reference across `videos/iraq-digital-govt/chapters/shots01..14` and `components/realmedia.py`, enforces the strict HTTPS allowlist in `image-source-domains.txt`, filters watermarks/logos, ranks high-res 16:9 open-license candidates, provides a deterministic `#12002B` cinematic plate fallback, and writes `assets/media_manifest.json`. |
 | `pipeline/realmedia.py` | Facade over `components/realmedia.py` for PIL cinematic grading, scrims, rounded photo cards, unified soft drop shadow (`_shadow_layer`), and RTL GTMI gauge factory. |
 | `pipeline/episode_facts.py` | Canonical episode facts registry (`$5.6B`, `$84M–$168M`, `94%`, GTMI `0.4642`, etc.) shared across chapters, captions, thumbnails, and SEO. |
@@ -169,7 +169,7 @@ make master
 ```
 
 ### 6. Multi-Episode Studio Scaffolding (`template/`)
-Spin up a self-contained, ready-to-render episode workspace with unified WCAG 2.2 AA design tokens, channel logos (`brand/logo_nobg.png` and `brand/*.svg`), strict `Noto Kufi Arabic` typography, forced-alignment Arabic reveals, 2D/3D components, 9:16 Shorts, 4K thumbnails, captions, `-14 LUFS` / `-1.0 dBTP` mastering, layout lint, and QC:
+Spin up a self-contained, ready-to-render episode workspace with unified WCAG 2.2 AA design tokens, channel logos (`assets/brand/logo_nobg.png` and `assets/brand/*.svg`), strict `Noto Kufi Arabic` typography, forced-alignment Arabic reveals, 2D/3D components, 9:16 Shorts, 4K thumbnails, captions, `-14 LUFS` / `-1.0 dBTP` mastering, layout lint, and QC:
 ```bash
 # Scaffold a new episode via root Makefile (default destination: episodes/<SLUG>)
 make new-episode SLUG=ep02_cloud_iraq TITLE="الحوسبة السحابية في العراق"

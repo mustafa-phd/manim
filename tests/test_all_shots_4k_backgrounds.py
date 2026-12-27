@@ -112,7 +112,7 @@ def _extract_bg_stems_from_ast(node, const_map=None):
             val = _eval_str_expr(sub, const_map)
         if not val:
             continue
-        if IMAGE_EXT_RE.match(val) and not val.startswith("brand/"):
+        if IMAGE_EXT_RE.match(val) and not val.startswith(("brand/", "assets/brand/")):
             # Exclude foreground transparent PNG overlays (e.g. baghdad_bus.png)
             if val.lower().endswith(".png"):
                 continue
@@ -217,7 +217,7 @@ def _find_duplicate_backgrounds(shot_files=SHOT_FILES, realmedia_path=REPO_ROOT 
                 # Direct arguments passed to the background plate call
                 for arg in list(call.args) + [kw.value for kw in call.keywords]:
                     val = _eval_str_expr(arg, consts)
-                    if val and IMAGE_EXT_RE.match(val) and not val.startswith("brand/") and not val.lower().endswith(".png"):
+                    if val and IMAGE_EXT_RE.match(val) and not val.startswith(("brand/", "assets/brand/")) and not val.lower().endswith(".png"):
                         resolved_bg.add(Path(val).stem)
                 # Indirect stems resolved inside the called background helper
                 if fname in helper_map and helper_map[fname]:

@@ -3,7 +3,7 @@
 Enforces:
 - Native 9:16 vertical aspect ratio (2160x3840 @ 60fps master; zero horizontal cropping/black bars).
 - Full platform UI safe zones (>= 35% bottom exclusion, >= 17.8% right exclusion, safe top/left).
-- Full-color top-left channel logo via `components/layout.py`'s PNG pipeline (`brand/logo_nobg.png`
+- Full-color top-left channel logo via `components/layout.py`'s PNG pipeline (`assets/brand/logo_nobg.png`
   loaded as `ImageMobject` — never solid-black raw `SVGMobject`), pinned via `add_fixed_in_frame_mobjects`.
 - True-3D visual components powered by `components/three_d.py` inside `ThreeDScene`, while 2D HUD
   elements (backdrop, logo, captions) stay crisp and fixed in frame.
@@ -117,7 +117,7 @@ from shorts.theme import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-LOGO_SVG_PATH = REPO_ROOT / "brand" / "logo_nobg.svg"
+LOGO_SVG_PATH = REPO_ROOT / "assets" / "brand" / "logo_nobg.svg"
 LOGO_PNG_PATH = LOGO_BUNDLED_PNG
 
 _ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
@@ -376,7 +376,7 @@ class VerticalShortScene(ThreeDScene):
         return bg
 
     def ensure_fixed_logo(self) -> ImageMobject:
-        """Pin full-color `brand/logo_nobg.png` (via components/layout.py) top-left in safe zone."""
+        """Pin full-color `assets/brand/logo_nobg.png` (via components/layout.py) top-left in safe zone."""
         png_path = _rasterize_logo_png()
         if png_path is None or not Path(png_path).is_file():
             png_path = LOGO_PNG_PATH

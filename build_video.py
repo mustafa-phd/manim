@@ -52,7 +52,7 @@ BUILD_DIR = REPO_ROOT / "build"
 DELIVER_DIR = REPO_ROOT / "deliver"
 MEDIA_DIR = REPO_ROOT / "media"
 MANIFEST_PATH = REPO_ROOT / "assets" / "media_manifest.json"
-LOGO_PNG_PATH = REPO_ROOT / "brand" / "logo_nobg.png"
+LOGO_PNG_PATH = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
 DEFAULT_STATE_PATH = BUILD_DIR / "chapter_build_state.json"
 
 CANONICAL_FONT = "Noto Kufi Arabic"
@@ -430,15 +430,15 @@ def run_preflight(
                 "fix": "Regenerate via `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
             })
 
-    # 8. Persistent brand logo (brand/logo_nobg.png)
-    logo_file = root / "brand" / "logo_nobg.png"
+    # 8. Persistent brand logo (assets/brand/logo_nobg.png)
+    logo_file = root / "assets" / "brand" / "logo_nobg.png"
     logo_ok = logo_file.is_file() and logo_file.stat().st_size > 0
     checks.append({
         "name": "brand:logo",
         "required": True,
         "ok": logo_ok,
-        "detail": "brand/logo_nobg.png present" if logo_ok else f"Missing persistent logo: {logo_file}",
-        "fix": "" if logo_ok else "Restore brand/logo_nobg.png",
+        "detail": "assets/brand/logo_nobg.png present" if logo_ok else f"Missing persistent logo: {logo_file}",
+        "fix": "" if logo_ok else "Restore assets/brand/logo_nobg.png",
     })
 
     required_failures = [c for c in checks if c["required"] and not c["ok"]]

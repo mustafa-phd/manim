@@ -5,7 +5,7 @@ Provides:
   reusing canonical headless-safe WCAG 2.2 AA contrast helpers from root `theme.py`.
 - Canonical Arabic RTL components routed through `arabic_text.py` & `components/badges.py`
   with post-scaling effective font size >= 42pt enforcement.
-- True-3D visual builders wrapping `components/three_d.py` with multicolor `icons/` badges.
+- True-3D visual builders wrapping `components/three_d.py` with multicolor `assets/icons/` badges.
 - Root-level RTL BiDi / WebVTT (`Kind: captions`, `Language: ar`) / SRT & bright-frame-safe
   caption module (`shorts/captions.py`).
 - Full-color PNG top-left logo & 25s 3-5-10-20s `ThreeDScene` (`VerticalShortScene` +

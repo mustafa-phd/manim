@@ -1170,7 +1170,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
           3. `forbidden_font`: strict `Noto Kufi Arabic` font enforcement (zero fallback fonts).
           4. `low_opacity` & `low_contrast`: WCAG 2.2 AA contrast (>=4.5:1 normal, >=3.0:1 large)
              and minimum text opacity (>=0.85) against effective alpha-composited background.
-          5. `missing_logo`: persistent full-color top-left logo (`brand/logo_nobg.png`) presence.
+          5. `missing_logo`: persistent full-color top-left logo (`assets/brand/logo_nobg.png`) presence.
           6. `text_overlap` & `text_sticking`: zero-tolerance foreground text overlap and minimum
              clearance padding enforcement across all active text mobjects.
           7. `text_element_collision`: text-on-card / text-on-badge / text-on-sibling-element
@@ -1311,8 +1311,8 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             _record(
                 "missing_logo",
                 None,
-                "brand/logo_nobg.png",
-                "Persistent full-color top-left logo (brand/logo_nobg.png) is missing from frame",
+                "assets/brand/logo_nobg.png",
+                "Persistent full-color top-left logo (assets/brand/logo_nobg.png) is missing from frame",
             )
 
         # Precompute bounding boxes for active foreground text mobjects
