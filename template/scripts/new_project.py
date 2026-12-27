@@ -91,6 +91,27 @@ def _ignore_copy(_src_dir: str, names: list[str]) -> set[str]:
     return ignored
 
 
+def _copy_channel_brand_assets(dest: Path, repo_root: Path) -> list[str]:
+    """Copy channel logos (brand/logo_nobg.png and brand/*.svg) from repo_root/brand/ when present."""
+    src_brand = repo_root / "brand"
+    if not src_brand.is_dir():
+        return []
+    dst_brand = dest / "brand"
+    dst_brand.mkdir(parents=True, exist_ok=True)
+    copied: list[str] = []
+
+    logo_png = src_brand / "logo_nobg.png"
+    if logo_png.is_file():
+        shutil.copy2(logo_png, dst_brand / logo_png.name)
+        copied.append(f"brand/{logo_png.name}")
+
+    for svg_file in sorted(src_brand.glob("*.svg")):
+        if svg_file.is_file():
+            shutil.copy2(svg_file, dst_brand / svg_file.name)
+            copied.append(f"brand/{svg_file.name}")
+    return copied
+
+
 def _apply_customizations(dest: Path, title: str | None, name: str | None) -> None:
     """Apply optional --name and --title customizations to the scaffolded project."""
     if name:
@@ -102,6 +123,8 @@ def _apply_customizations(dest: Path, title: str | None, name: str | None) -> No
 
     if title:
         clean_title = " ".join(title.splitlines()).strip()
+        if "غوغل" in clean_title:
+            raise ValueError("Episode title must use 'كوكل' (never 'غوغل').")
         if clean_title:
             script_path = dest / "data" / "script_ar.txt"
             if script_path.is_file():
@@ -123,11 +146,15 @@ def scaffold_project(
     base_dir: str | Path | None = None,
     force: bool = False,
     template_root: Path | None = None,
+    repo_root: Path | None = None,
 ) -> Path:
     """Create a ready-to-render episode workspace from the studio template."""
     tpl = (template_root or TEMPLATE_ROOT).resolve()
+    root_dir = (repo_root or tpl.parent).resolve()
     dest = _validate_dest(dest_dir, base_dir=base_dir, template_root=tpl)
     validated_name = _validate_slug(name) if name is not None else None
+    if title and "غوغل" in title:
+        raise ValueError("Episode title must use 'كوكل' (never 'غوغل').")
 
     if dest.exists():
         if not dest.is_dir():
@@ -148,6 +175,8 @@ def scaffold_project(
         src_dir = tpl / rel_dir
         if src_dir.is_dir():
             shutil.copytree(src_dir, dest / rel_dir, ignore=_ignore_copy, dirs_exist_ok=True)
+
+    _copy_channel_brand_assets(dest, root_dir)
 
     for work_dir in _EMPTY_WORK_DIRS:
         target = dest / work_dir

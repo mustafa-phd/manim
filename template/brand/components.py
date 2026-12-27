@@ -4,6 +4,7 @@
 
 All text is built with arabic_text.ar() (never Text()); reveal it with reveal_rtl() or pop_in().
 """
+from pathlib import Path
 import re
 
 from manim import (
@@ -170,9 +171,86 @@ def caption_box(lines, text_size=None):
     return g.move_to([(x0 + x1) / 2, y0 + g.height / 2 + SP.xs, 0])
 
 
-def logo_corner(logo, height=0.7):
-    """Persistent logo, top-left inside the title-safe area. Pass a transparent SVGMobject/ImageMobject."""
+def status_chip(text, color=None):
+    """Clean 2D institutional status indicator pill with WCAG 2.2 AA contrast."""
+    accent = ensure_contrast(color or C.GOOD, C.BG, large=True, fallbacks=(C.GOOD, C.ACCENT, C.TEXT))
+    fg = ensure_contrast(C.TEXT, C.SURFACE, large=False)
+    dot = Circle(radius=0.07, fill_color=accent, fill_opacity=1.0, stroke_width=0)
+    lbl = ar(text, size().caption, color=fg)
+    content = VGroup(lbl, dot).arrange(RIGHT, buff=SP.xs)
+    pill = RoundedRectangle(
+        corner_radius=0.18,
+        width=content.width + SP.md,
+        height=content.height + SP.sm,
+        stroke_color=accent,
+        stroke_width=2,
+        fill_color=C.SURFACE,
+        fill_opacity=0.92,
+    )
+    return VGroup(pill, content.move_to(pill))
+
+
+def bottom_note(text, color=None):
+    """Clean 2D bottom institutional note anchored inside the SMPTE title-safe lower edge."""
+    x0, x1, y0, _ = safe_bounds()
+    fg = ensure_contrast(color or C.TEXT_MUTED, C.SURFACE, large=False)
+    lbl = ar(text, size().caption, color=fg)
+    _fit(lbl, (x1 - x0) - SP.lg)
+    panel = RoundedRectangle(
+        corner_radius=0.14,
+        width=lbl.width + SP.md,
+        height=lbl.height + SP.sm,
+        stroke_color=C.BORDER,
+        stroke_width=1.5,
+        fill_color=C.SURFACE,
+        fill_opacity=0.90,
+    )
+    g = VGroup(panel, lbl.move_to(panel))
+    return g.move_to([(x0 + x1) / 2, y0 + g.height / 2 + SP.xs, 0])
+
+
+def brand_logo(height=0.7, brand_dir=None):
+    """Load the approved transparent channel logo from ``brand/logo_nobg.png`` or ``brand/logo_nobg.svg``,
+    falling back to a clean geometric ziggurat mark when no logo file is present."""
+    search_dir = Path(brand_dir) if brand_dir is not None else Path(__file__).resolve().parent
+    png_path = search_dir / "logo_nobg.png"
+    svg_path = search_dir / "logo_nobg.svg"
+    if png_path.is_file():
+        from manim import ImageMobject
+
+        mob = ImageMobject(str(png_path))
+    elif svg_path.is_file():
+        from manim import SVGMobject
+
+        mob = SVGMobject(str(svg_path))
+    else:
+        mob = VGroup(
+            *[
+                Rectangle(
+                    width=0.9 - 0.25 * k,
+                    height=0.2,
+                    stroke_width=0,
+                    fill_color=C.ACCENT,
+                    fill_opacity=1,
+                ).shift(UP * 0.2 * k)
+                for k in range(3)
+            ]
+        ).arrange(UP, buff=0.04)
+    mob.scale_to_fit_height(height)
+    mob.lint_ignore = True
+    return mob
+
+
+def logo_corner(logo=None, height=0.7, brand_dir=None):
+    """Persistent logo, top-left inside the title-safe area.
+
+    Pass a transparent SVGMobject/ImageMobject, or omit ``logo`` to auto-load
+    ``brand/logo_nobg.png`` / ``brand/logo_nobg.svg``.
+    """
     x0, _, _, y1 = safe_bounds()
-    logo.scale_to_fit_height(height)
+    if logo is None:
+        logo = brand_logo(height=height, brand_dir=brand_dir)
+    else:
+        logo.scale_to_fit_height(height)
     logo.lint_ignore = True     # brand mark: exempt from overlap/count checks
     return logo.move_to([0, 0, 0]).align_to([x0 + SP.sm, 0, 0], LEFT).align_to([0, y1 - SP.sm, 0], UP)

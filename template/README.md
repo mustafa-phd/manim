@@ -30,7 +30,9 @@ deliver/ qc/          outputs: finished files, QC reports and frames
 | `make finalize` | mix, loudness (`STANDARD=youtube|ebu|atsc|short`, default `youtube`), BT.709 colour, H.264 MP4, verification (`SCENE=Video` selects the scene class to finalize; `TOLERANCE_FRAMES=2` is the allowed video/audio length mismatch in frames — use the chapter count for chaptered videos) |
 | `make master` | ProRes 422 HQ archive master (`.mov`) |
 | `make captions` | Arabic SRT + WebVTT from `data/words.json` (Netflix Arabic <=20 CPS, RTL marks) |
+| `make validate-captions` | validate generated Arabic SRT + WebVTT captions (`<=42 CPL`, `<=20 CPS`) |
 | `make short-captions` | decoupled Shorts Arabic SRT + WebVTT generation & validation (`--max-cpl 16`) |
+| `make thumbnails HEADLINE="..."` | generate 4K 16:9 Arabic thumbnail (`3840x2160`, Noto Kufi Arabic, WCAG AA, no channel logo) |
 | `make qc` | QC report + 1 frame/s extraction for the visual audit (`SCENE=Video` selects the scene class to check) |
 | `make short` | vertical 9:16 preview (1080×1920 @ 30fps) + finalize (`--standard short`) + strict QC |
 | `make short-final` | vertical 9:16 4K60 master (2160×3840 @ 60fps) + audio master (`--standard short`) + strict QC |
@@ -44,6 +46,6 @@ There is no `make chapters` target: render each chapter class separately with it
 
 ## Rules that the tools enforce
 
-Arabic only through `ar()` (never `Text()`); text revealed with `reveal_rtl` or `pop_in` (never `WriteRTL` / `Write`); every cue on an absolute time from the ledger; no empty screen beyond 0.4 s (except a marked intentional fade/chapter pause; a persistent corner logo does not count as content);
-text inside the title-safe area, font size ≥28 landscape (≥42 vertical 9:16), WCAG AA contrast; ≤6 active elements; picture and sound within one frame; loudness to the chosen standard;
+Arabic only through `ar()` (never `Text()`); strict `Noto Kufi Arabic` typography and `كوكل` terminology; text revealed with `reveal_rtl` or `pop_in` (never `WriteRTL` / `Write`); every cue on an absolute time from the ledger; no empty screen beyond 0.4 s (except a marked intentional fade/chapter pause; a persistent corner logo does not count as content);
+text inside the title-safe area, font size ≥38 landscape (≥42 vertical 9:16), WCAG AA contrast; ≤6 active elements; picture and sound within one frame; loudness to the chosen standard (`-14 LUFS` / `-1.0 dBTP` YouTube default);
 no strobing; BT.709 tags; checksums on delivery. A `PASS` from QC never replaces viewing the extracted frames.

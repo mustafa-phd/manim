@@ -159,6 +159,38 @@ def _check_palette() -> dict[str, Any]:
         }
 
 
+def _check_terminology() -> dict[str, Any]:
+    """Verify data/script_ar.txt (when present) uses approved terminology ('كوكل', never 'غوغل')."""
+    script_path = TEMPLATE_ROOT / "data" / "script_ar.txt"
+    if not script_path.is_file():
+        return {
+            "name": "terminology:script_ar",
+            "category": "content",
+            "required": False,
+            "ok": True,
+            "detail": "data/script_ar.txt not present yet (skipped)",
+            "fix": "",
+        }
+    text = script_path.read_text(encoding="utf-8", errors="ignore")
+    if "غوغل" in text:
+        return {
+            "name": "terminology:script_ar",
+            "category": "content",
+            "required": True,
+            "ok": False,
+            "detail": "Found banned spelling 'غوغل' in data/script_ar.txt",
+            "fix": "Replace 'غوغل' with 'كوكل' across data/script_ar.txt",
+        }
+    return {
+        "name": "terminology:script_ar",
+        "category": "content",
+        "required": True,
+        "ok": True,
+        "detail": "Approved Arabic terminology verified (zero 'غوغل')",
+        "fix": "",
+    }
+
+
 def run_preflight(
     *,
     strict_optional: bool = False,
@@ -252,6 +284,7 @@ def run_preflight(
 
     checks.append(_check_noto_kufi_font(which_fn=which_fn, run_fn=run_fn))
     checks.append(_check_palette())
+    checks.append(_check_terminology())
 
     required_failures = [c for c in checks if c["required"] and not c["ok"]]
     optional_warnings = [c for c in checks if not c["required"] and not c["ok"]]

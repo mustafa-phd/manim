@@ -640,7 +640,19 @@ def building_tower_3d(
     return tower
 
 
+def configure_3d_camera(scene, phi_deg: float = 65.0, theta_deg: float = -45.0, zoom: float = 1.0):
+    """Configure a Manim ``ThreeDScene`` camera orientation using clean institutional framing."""
+    if hasattr(scene, "set_camera_orientation"):
+        scene.set_camera_orientation(
+            phi=math.radians(float(phi_deg)),
+            theta=math.radians(float(theta_deg)),
+            zoom=float(zoom),
+        )
+    return scene
+
+
 __all__ = [
+    "configure_3d_camera",
     "frame_3d_safe",
     "bar_chart_3d",
     "column_chart_3d",

@@ -16,6 +16,8 @@ help:
 	@echo "smoke      fast 480p30 preview            stills  1280x720 stills of the last frame"
 	@echo "final      3840x2160 at FPS (default 60)  finalize  mix + loudness + colour + H.264 + checks"
 	@echo "master     ProRes 422 HQ archive master   captions  Arabic SRT + WebVTT from data/words.json"
+	@echo "validate-captions  validate generated SRT/WebVTT captions against Netflix Arabic rules"
+	@echo "thumbnails 4K 16:9 Arabic thumbnail (HEADLINE=... [SUBLINE=...], no channel logo)"
 	@echo "qc         automated QC + 1 frame/s extraction     package  checksums + manifest"
 	@echo "short-captions  generate & validate Shorts Arabic SRT/VTT captions (decoupled)"
 	@echo "short      sample vertical 9:16 Short (1080x1920 @ 30fps) + finalize + strict qc"
@@ -51,6 +53,13 @@ master:
 captions:
 	$(PY) scripts/captions.py --words data/words.json --srt $(OUT).ar.srt --vtt $(OUT).ar.vtt
 
+validate-captions:
+	$(PY) scripts/captions.py --validate $(OUT).ar.srt --max-cpl 42 --max-cps 20
+	$(PY) scripts/captions.py --validate $(OUT).ar.vtt --max-cpl 42 --max-cps 20
+
+thumbnails:
+	$(PY) scripts/thumbnails.py --headline "$(HEADLINE)" $(if $(SUBLINE),--subline "$(SUBLINE)",) --out deliver/thumbnails/$(NAME)_$(VER)_4k.png --manifest deliver/thumbnails/manifest.json
+
 short-captions:
 	$(PY) scripts/short_captions.py --words data/words.json --srt $(OUT)_short.ar.srt --vtt $(OUT)_short.ar.vtt --max-cpl 16
 
@@ -80,4 +89,4 @@ demo: new-voice
 	    --timeline $(SCENE).timeline.json --out $(OUT).mp4 --preset veryfast --standard $(STANDARD)
 	$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
 
-.PHONY: preflight short short-final short-captions help new-voice align smoke stills final finalize master captions qc package demo
+.PHONY: preflight short short-final short-captions validate-captions thumbnails help new-voice align smoke stills final finalize master captions qc package demo

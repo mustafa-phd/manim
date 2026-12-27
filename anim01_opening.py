@@ -1,22 +1,13 @@
-"""Chapter 1 animated — word-cue forced-alignment synchronisation.
-
-Every visual element/movement is bound to a literal spoken word/phrase from
-`video/script-round36.txt`. `SyncedChapterScene` loads verified ASR timestamps
-from `build/cues-ch01-asr.json` (or `MANIM_ALIGNMENT_JSON`) via the single
-canonical `components.sync.load_cue_times()` and falls back to provisional
-preview timings only until forced alignment is generated.
-"""
-from pathlib import Path
-
-from components.sync import SyncedChapterScene
+"""Chapter 1 animated — word-cue forced-alignment synchronisation."""
+from anim_base import ChapterDriver, focus
 import shots01_opening as s
 
-BUILD = Path(__file__).resolve().parent
-
-# (cue_key, literal spoken word/phrase in video/script-round36.txt, provisional start s)
 WORD_CUES = [
     ("s01.plate", "معاملتك", 0.0),
+    ("s01.iraq_pass", "عراق باس", 0.6),
     ("s01.q", "الثانية", 1.2),
+    ("s01.cloud", "الحوسبة السحابية", 1.9),
+    ("s01.google_cloud", "كوكل كلاود", 2.4),
     ("s01.sub", "التطبيقات", 2.8),
     ("s01.loop", "منو يدفع", 4.0),
     ("s01.out", "تخلصك من الورق", 5.0),
@@ -55,44 +46,35 @@ WORD_CUES = [
 ]
 
 
-class Chapter01(SyncedChapterScene):
-    animate_mode = True
+class Chapter01(ChapterDriver):
     opening_mode = True
     chapter_id = "ch01"
     asr_file = "cues-ch01-asr.json"
     word_cues = WORD_CUES
-    build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
-        "S02NoLaw": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S05Gtmi": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
-        "S08PaperMaze": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S02NoLaw": focus(16.0, -10.0, 1.07, 0.65),
+        "S05Gtmi": focus(20.0, 12.0, 1.08, 0.70),
+        "S08PaperMaze": focus(18.0, -12.0, 1.07, 0.65),
     }
     SHOTS = (
         s.S01Hook, s.S02NoLaw, s.S03Pocket, s.S04Dollar,
         s.S05Gtmi, s.S06Title, s.S07NameShrink, s.S08PaperMaze,
     )
+    RETENTION_BEATS = (
+        ("s01.loop", "ch01.rehook_opening_loop", "opening_hook"),
+    )
 
     def cue_chapter_sfx(self):
-        """Schedule Chapter 1 institutional SFX beats anchored to WORD_CUES
-        (preserves S01Hook Frame-1 t=0.0 impact SFX untouched)."""
-        self.cue_sound("alert", label="ch01.s02_no_law_590", at=self.cue_times.get("s02.hero", 8.4))
-        self.cue_sound("hero_pop", label="ch01.s04_money_at_stake", at=self.cue_times.get("s04.hero", 17.0))
-        self.cue_sound("counter_tick", label="ch01.s05_gtmi_score", at=self.cue_times.get("s05.iraq.value", 23.2))
-        self.cue_sound("stinger", label="ch01.s07_name_shrink", at=self.cue_times.get("s07.drop1", 35.4))
-        self.cue_sound("transition", label="ch01.s08_paper_maze_exit", at=self.cue_times.get("s08.door", 46.0))
+        self.cue_sound("stinger", label="ch01.rehook_opening_loop", at=self.cue_at("s01.loop", 4.0))
+        self.cue_sound("alert", label="ch01.s02_no_law_590", at=self.cue_at("s02.hero", 8.4))
+        self.cue_sound("hero_pop", label="ch01.s04_money_at_stake", at=self.cue_at("s04.hero", 17.0))
+        self.cue_sound("counter_tick", label="ch01.s05_gtmi_score", at=self.cue_at("s05.iraq.value", 23.2))
+        self.cue_sound("stinger", label="ch01.s07_name_shrink", at=self.cue_at("s07.drop1", 35.4))
+        self.cue_sound("transition", label="ch01.s08_paper_maze_exit", at=self.cue_at("s08.door", 46.0))
 
     def construct(self):
-        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
-        self.cue_chapter_sfx()
-        self.run_chapter_shots(self.SHOTS)
-        self.camera_focus_push(
-            zoom=1.05,
-            phi_deg=12.0,
-            theta_deg=-8.0,
-            run_time=0.60,
-            restore=True,
-            label="ch01.outro_focus",
-        )
+        self.run_standard_chapter()
+        self.camera_focus_push(**self.outro_focus_kwargs(zoom=1.05, phi_deg=12.0, theta_deg=-8.0))
 
 
 load_cue_times = Chapter01.load_cues

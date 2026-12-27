@@ -71,19 +71,52 @@ def ensure_contrast(fg_hex, bg_hex, large=False, fallbacks=("#FFFFFF", "#FFF7E6"
 INDIGO = "#4B0082"
 DARK_INDIGO = "#12002B"
 HEADLINE_MAX_WIDTH = 10.4
+MIN_FONT_SIZE = 38
+SMPTE_SAFE_RATIO = 0.80
 
 C = SimpleNamespace(
-    BG=DARK_INDIGO,        # dark indigo: the video background
-    INDIGO=INDIGO,         # primary brand indigo
-    SURFACE="#241047",     # raised panels, cards, caption boxes
-    TRACK="#8B7AA8",       # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
-    BORDER="#9E8CC0",      # card/badge/panel borders & dividers (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
+    BG=DARK_INDIGO,          # dark indigo: the video background
+    INDIGO=INDIGO,           # primary brand indigo
+    SURFACE="#241047",       # raised panels, cards, caption boxes
+    SURFACE_DEEP="#160836",
+    SHADOW="#0B0120",
+    INDIGO_SOFT="#5A4A8A",
+    TRACK="#8B7AA8",         # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
+    BORDER="#9E8CC0",        # card/badge/panel borders & dividers (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
     TEXT="#FFFFFF",
     TEXT_MUTED="#CFC6E6",
-    ACCENT="#56B4E9",      # Okabe-Ito sky blue
-    WARN="#E69F00",        # Okabe-Ito orange
-    GOOD="#00B383",        # Okabe-Ito bluish green (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
-    BAD="#F27B29",         # Okabe-Ito vermillion (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
+    MUTED="#9A92C4",
+    CREAM="#FFF7E6",
+    PAPER="#F6E8C8",
+    SAND="#D8C9A3",
+    BRONZE="#8A7648",
+    INK="#12002B",
+    ACCENT="#56B4E9",        # Okabe-Ito sky blue
+    SKY_LIGHT="#7DD3FC",
+    WARN="#E69F00",          # Okabe-Ito orange
+    GOLD="#F0B429",
+    GOLD_LIGHT="#FFD166",
+    GOLD_DEEP="#8A5A00",
+    AMBER_DARK="#3A2A12",
+    GOOD="#00B383",          # Okabe-Ito bluish green (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
+    GREEN="#4ADE80",
+    TEAL="#2DD4BF",
+    TEAL_LIGHT="#7CF7E3",
+    TEAL_DEEP="#0B4F4A",
+    BAD="#F27B29",           # Okabe-Ito vermillion (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
+    CORAL="#FB7185",
+    CORAL_LIGHT="#FFB3C6",
+    CRIMSON_DARK="#240618",
+    DANGER="#C82333",        # WCAG 2.2 AA danger surface (>= 4.5:1 with TEXT & CREAM)
+    DANGER_LIGHT="#FF7080",  # WCAG 2.2 AA danger foreground on BG, SURFACE & INDIGO (>= 4.5:1)
+    DANGER_FILL="#C62828",   # WCAG 2.2 AA danger fill (>= 4.5:1 for TEXT/CREAM on top; >= 3.0:1 UI on BG/SURFACE)
+    DANGER_DEEP="#922A2A",
+    RED_ACCENT="#FF8585",    # WCAG 2.2 AA red accent foreground on BG, SURFACE & INDIGO (>= 4.5:1)
+    VIOLET="#A78BFA",
+    CLAY="#D08C60",
+    NAVY_DEEP="#0D1B2E",
+    SLATE="#46506B",
+    SLATE_LIGHT="#8FA3C8",
     # Okabe-Ito colour-blind-safe series (every series passes >= 4.5:1 on BG, SURFACE & INDIGO)
     DATA=["#E69F00", "#56B4E9", "#00B383", "#F0E442", "#4AA3FF", "#F27B29", "#DB89B8"],
 )
@@ -103,6 +136,7 @@ PALETTE_PAIRS = (
     ("GOOD", "SURFACE", False),
     ("BAD", "SURFACE", False),
 )
+WCAG_PALETTE_PAIRS = PALETTE_PAIRS
 
 # All 6 semantic foregrounds on brand INDIGO (SC 1.4.3 normal text >= 4.5:1)
 INDIGO_PAIRS = (
@@ -112,6 +146,25 @@ INDIGO_PAIRS = (
     ("WARN", "INDIGO", False),
     ("GOOD", "INDIGO", False),
     ("BAD", "INDIGO", False),
+)
+INDIGO_AND_SURFACE_PAIRS = INDIGO_PAIRS
+
+# Danger & red-accent pairs: light text on danger surfaces & bright danger/red accents on dark surfaces
+DANGER_PAIRS = (
+    ("TEXT", "DANGER", False),
+    ("CREAM", "DANGER", False),
+    ("TEXT", "DANGER_DEEP", False),
+    ("CREAM", "DANGER_DEEP", False),
+    ("TEXT", "DANGER_FILL", False),
+    ("CREAM", "DANGER_FILL", False),
+    ("DANGER_LIGHT", "BG", False),
+    ("DANGER_LIGHT", "SURFACE", False),
+    ("DANGER_LIGHT", "INDIGO", False),
+    ("RED_ACCENT", "BG", False),
+    ("RED_ACCENT", "SURFACE", False),
+    ("RED_ACCENT", "INDIGO", False),
+    ("DANGER_FILL", "BG", True),
+    ("DANGER_FILL", "SURFACE", True),
 )
 
 # Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (SC 1.4.11 >= 3.0:1)
@@ -125,22 +178,27 @@ UI_PAIRS = (
 )
 
 DATA_BACKGROUNDS = ("BG", "SURFACE", "INDIGO")
-ALL_WCAG_PAIRS = PALETTE_PAIRS + INDIGO_PAIRS + UI_PAIRS
+ALL_WCAG_PAIRS = PALETTE_PAIRS + INDIGO_PAIRS + DANGER_PAIRS + UI_PAIRS
 
 
-def validate_palette(palette=None):
-    """Exhaustively validate all semantic, indigo, chart track/border, and data-series WCAG 2.2 AA pairs.
+def validate_all_wcag_pairs(palette=None):
+    """Exhaustively validate all semantic, indigo, danger, non-text UI (>= 3.0:1),
+    and data-series (>= 4.5:1) WCAG 2.2 AA pairs using exact 0.04045 sRGB linearization.
 
-    Raises ValueError listing every failing pair if any check falls below WCAG 2.2 AA
-    (4.5:1 for normal text & data labels, 3.0:1 for non-text UI graphics).
+    Returns a list of (fg_label, bg_name, ratio, is_large) tuples.
+    Raises ValueError listing every failing pair if any check falls below threshold.
     """
     pal = C if palette is None else palette
+    results = []
     bad = []
     for f, b, large in ALL_WCAG_PAIRS:
         if not (hasattr(pal, f) and hasattr(pal, b)):
             continue
-        ratio = contrast_ratio(getattr(pal, f), getattr(pal, b))
-        if not wcag_ok(getattr(pal, f), getattr(pal, b), large):
+        fg_hex = getattr(pal, f)
+        bg_hex = getattr(pal, b)
+        ratio = contrast_ratio(fg_hex, bg_hex)
+        results.append((f, b, ratio, large))
+        if not wcag_ok(fg_hex, bg_hex, large):
             thresh = WCAG_AA_LARGE if large else WCAG_AA_NORMAL
             bad.append(f"{f} on {b}: {ratio:.2f}:1 (< {thresh:.1f}:1)")
     for b in DATA_BACKGROUNDS:
@@ -149,10 +207,22 @@ def validate_palette(palette=None):
         bg_hex = getattr(pal, b)
         for idx, col in enumerate(getattr(pal, "DATA", ())):
             ratio = contrast_ratio(col, bg_hex)
+            label = f"DATA[{idx}]"
+            results.append((label, b, ratio, False))
             if not wcag_ok(col, bg_hex, large=False):
-                bad.append(f"DATA[{idx}] ({col}) on {b}: {ratio:.2f}:1 (< {WCAG_AA_NORMAL:.1f}:1)")
+                bad.append(f"{label} ({col}) on {b}: {ratio:.2f}:1 (< {WCAG_AA_NORMAL:.1f}:1)")
     if bad:
         raise ValueError("WCAG contrast failures: " + "; ".join(bad))
+    return results
+
+
+def validate_palette(palette=None):
+    """Exhaustively validate all semantic, indigo, danger, chart track/border, and data-series WCAG 2.2 AA pairs.
+
+    Raises ValueError listing every failing pair if any check falls below WCAG 2.2 AA
+    (4.5:1 for normal text & data labels, 3.0:1 for non-text UI graphics).
+    """
+    return validate_all_wcag_pairs(palette=palette)
 
 
 # ---------- typography (Manim font_size) -----------------------------------------------------
@@ -315,13 +385,20 @@ def resolve_kufi_font_path(
     )
 
 
-SIZE = SimpleNamespace(display=72, h1=52, h2=44, body=40, caption=38, minimum=38)
+SIZE = SimpleNamespace(display=72, h1=52, h2=40, body=38, caption=38, minimum=MIN_FONT_SIZE)
 SIZE_VERTICAL = SimpleNamespace(display=64, h1=54, h2=48, body=44, caption=42, minimum=42)  # 9:16 2160x3840 Shorts >= 42pt
 
 
-def size():
+def _get_frame_dimensions(frame_width=None, frame_height=None):
+    w = config.frame_width if frame_width is None else frame_width
+    h = config.frame_height if frame_height is None else frame_height
+    return float(w), float(h)
+
+
+def size(frame_width=None, frame_height=None):
     """Type scale for the current frame (vertical frames need larger minimums)."""
-    return SIZE_VERTICAL if config.frame_width < config.frame_height else SIZE
+    w, h = _get_frame_dimensions(frame_width, frame_height)
+    return SIZE_VERTICAL if w < h else SIZE
 
 
 # ---------- spacing (Manim units, 0.125 grid) ------------------------------------------------
@@ -373,13 +450,18 @@ SAFE_X = round(DEFAULT_FRAME_WIDTH * TITLE_SAFE / 2.0, 4)   # 5.6889 (80 % of 14
 SAFE_Y = round(DEFAULT_FRAME_HEIGHT * TITLE_SAFE / 2.0, 4)  # 3.2000 (80 % of 8.0)
 
 
-def safe_bounds(kind="title"):
+def safe_bounds(kind="title", frame_width=None, frame_height=None):
     """(x0, x1, y0, y1) in scene units. Landscape: SMPTE 80 % title-safe / 90 % action-safe.
     Vertical (Shorts/Reels/TikTok): conservative ad safe zone (top 15 %, bottom 35 %, left 4.4 %, right 17.8 %)."""
-    w, h = config.frame_width, config.frame_height
+    w, h = _get_frame_dimensions(frame_width, frame_height)
     if w < h:
         return (-w / 2 + 0.044 * w, w / 2 - 0.178 * w, -h / 2 + 0.35 * h, h / 2 - 0.15 * h)
-    r = TITLE_SAFE if kind == "title" else ACTION_SAFE
+    if kind == "smpte":
+        r = SMPTE_SAFE_RATIO
+    elif kind == "title":
+        r = TITLE_SAFE
+    else:
+        r = ACTION_SAFE
     return (-w * r / 2, w * r / 2, -h * r / 2, h * r / 2)
 
 

@@ -1,19 +1,8 @@
-"""Chapter 5 animated — word-cue forced-alignment synchronisation & 3D focus push.
-
-Every element/movement is bound to a literal spoken word from
-`video/script-round36.txt` (lines 21–27: 2025 budget comparison, 88% oil share
-with `radial_gauge_3d`, non-oil revenue, half oil day, customs, app tax, $150M
-saving claim, and narrow-definition conclusion).
-"""
-from pathlib import Path
-
-from components.sync import SyncedChapterScene
+"""Chapter 5 animated — word-cue forced-alignment synchronisation & 3D focus push."""
+from anim_base import ChapterDriver, focus
 import shots04_money as s4
 import shots05_budget as s
 
-BUILD = Path(__file__).resolve().parent
-
-# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("s31.sheet", "بسعر", 0.0),
     ("s31.label", "للمصارف", 1.85),
@@ -61,6 +50,7 @@ WORD_CUES = [
     ("s35.baseline", "بعيد", 66.95),
     ("s35.tower", "كمارك", 68.10),
     ("s35.tower_lab", "فوگ", 69.25),
+    ("cta.midroll_subscribe", "فاشتركوا من هسه حتى توصلكم المقارنة", 70.00),
     ("s36.promise", "خلصنا", 70.80),
     ("s36.useful", "ممكن", 71.95),
     ("s36.second", "للثانية", 73.10),
@@ -68,17 +58,15 @@ WORD_CUES = [
 ]
 
 
-class Chapter05(SyncedChapterScene):
-    animate_mode = True
+class Chapter05(ChapterDriver):
     chapter_id = "ch05"
     asr_file = "cues-ch05_07-asr.json"
     word_cues = WORD_CUES
-    build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
-        "S32OilShare": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S34CustomsAlone": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
-        "S26MarketReality": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S35FarFromSecond": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
+        "S32OilShare": focus(18.0, -12.0, 1.07, 0.65),
+        "S34CustomsAlone": focus(20.0, 12.0, 1.08, 0.70),
+        "S26MarketReality": focus(16.0, -10.0, 1.07, 0.65),
+        "S35FarFromSecond": focus(22.0, -14.0, 1.09, 0.70),
     }
     SHOTS = (
         s.S31Accounts2025, s.S32OilShare, s.S33NonOilTotal,
@@ -87,27 +75,21 @@ class Chapter05(SyncedChapterScene):
         s4.S27SavingClaim, s.S35FarFromSecond,
         s.S36WhyMinistry,
     )
+    RETENTION_BEATS = (
+        ("cta.midroll_subscribe", "ch05.cta_midroll_subscribe", "earned_cta"),
+    )
 
     def cue_chapter_sfx(self):
-        """Schedule Chapter 5 institutional SFX beats anchored to WORD_CUES."""
-        self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_times.get("s31.hero", 3.00))
-        self.cue_sound("hero_pop", label="ch05.s32_oil_share_88", at=self.cue_times.get("s32.centre", 12.30))
-        self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_times.get("s33b.half", 29.55))
-        self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_times.get("S23:بقانون", 43.40))
-        self.cue_sound("stinger", label="ch05.s35_customs_tower", at=self.cue_times.get("s35.tower", 68.10))
+        self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_at("s31.hero", 3.00))
+        self.cue_sound("hero_pop", label="ch05.s32_oil_share_88", at=self.cue_at("s32.centre", 12.30))
+        self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_at("s33b.half", 29.55))
+        self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_at("S23:بقانون", 43.40))
+        self.cue_sound("stinger", label="ch05.s35_customs_tower", at=self.cue_at("s35.tower", 68.10))
+        self.cue_sound("hero_pop", label="ch05.cta_midroll_subscribe", at=self.cue_at("cta.midroll_subscribe", 70.00))
 
     def construct(self):
-        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
-        self.cue_chapter_sfx()
-        self.run_chapter_shots(self.SHOTS)
-        self.camera_focus_push(
-            zoom=1.06,
-            phi_deg=14.0,
-            theta_deg=-10.0,
-            run_time=0.60,
-            restore=True,
-            label="ch05.outro_focus",
-        )
+        self.run_standard_chapter()
+        self.camera_focus_push(**self.outro_focus_kwargs())
 
 
 load_cue_times = Chapter05.load_cues

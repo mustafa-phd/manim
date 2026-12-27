@@ -1,18 +1,7 @@
-"""Chapter 4 animated — word-cue forced-alignment synchronisation.
-
-Every element/motion is bound to a literal spoken word from
-`video/script-round36.txt` (lines 15–19: e-commerce estimates $4B -> $5.5B ->
-$5.6B, dinar unit conversion 5.6bn/1310 = $4.3M, outside tax collection,
-social media ads, sales vs profit, $84M/$168M math, impossible $840M ceiling).
-"""
-from pathlib import Path
-
-from components.sync import SyncedChapterScene
+"""Chapter 4 animated — word-cue forced-alignment synchronisation."""
+from anim_base import ChapterDriver, focus
 import shots04_money as s
 
-BUILD = Path(__file__).resolve().parent
-
-# (cue_key matching shots04_money.show_shot, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("S21:أربعة", "أربعة", 0.0),
     ("S21:خمسة", "خمسة", 1.8),
@@ -32,6 +21,7 @@ WORD_CUES = [
     ("S24:بلا", "بلا", 25.4),
     ("S24:مكاتب", "مكاتب", 26.8),
     ("S24:لبرّا", "لبرّا", 28.2),
+    ("rehook.ch04_math_twist", "وهنا تنفتح المفاجأة اللي تغيّر كل الحساب", 29.6),
     ("S28:خمسة", "خمسة", 31.0),
     ("S28:مو", "مو", 32.4),
     ("S28:أرباح", "أرباح", 33.8),
@@ -48,16 +38,14 @@ WORD_CUES = [
 ]
 
 
-class Chapter04(SyncedChapterScene):
-    animate_mode = True
+class Chapter04(ChapterDriver):
     chapter_id = "ch04"
     asr_file = "cues-ch02_04-asr.json"
     word_cues = WORD_CUES
-    build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
-        "S21bDinarConversion": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S28SalesNotProfit": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
-        "S29bImpossible840": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
+        "S21bDinarConversion": focus(18.0, -12.0, 1.07, 0.65),
+        "S28SalesNotProfit": focus(20.0, 12.0, 1.08, 0.70),
+        "S29bImpossible840": focus(22.0, -14.0, 1.09, 0.70),
     }
     SHOTS = (
         s.S21TradeJump, s.S21bDinarConversion,
@@ -65,27 +53,21 @@ class Chapter04(SyncedChapterScene):
         s.S28SalesNotProfit, s.S29TheMath,
         s.S29bImpossible840,
     )
+    RETENTION_BEATS = (
+        ("rehook.ch04_math_twist", "ch04.rehook_math_twist", "rehook_5m30_6m00"),
+    )
 
     def cue_chapter_sfx(self):
-        """Schedule Chapter 4 institutional SFX beats anchored to WORD_CUES."""
-        self.cue_sound("counter_tick", label="ch04.s21_trade_jump", at=self.cue_times.get("S21:وستمية", 3.6))
-        self.cue_sound("hero_pop", label="ch04.s21b_dinar_conversion", at=self.cue_times.get("S21b:يساوي", 10.4))
-        self.cue_sound("alert", label="ch04.s22_outside_tax", at=self.cue_times.get("S22:التحصيل", 19.9))
-        self.cue_sound("counter_tick", label="ch04.s29_tax_math", at=self.cue_times.get("S29:الناتج", 42.2))
-        self.cue_sound("stinger", label="ch04.s29b_impossible_840", at=self.cue_times.get("S29b:المستحيل", 48.0))
+        self.cue_sound("counter_tick", label="ch04.s21_trade_jump", at=self.cue_at("S21:وستمية", 3.6))
+        self.cue_sound("hero_pop", label="ch04.s21b_dinar_conversion", at=self.cue_at("S21b:يساوي", 10.4))
+        self.cue_sound("alert", label="ch04.s22_outside_tax", at=self.cue_at("S22:التحصيل", 19.9))
+        self.cue_sound("stinger", label="ch04.rehook_math_twist", at=self.cue_at("rehook.ch04_math_twist", 29.6))
+        self.cue_sound("counter_tick", label="ch04.s29_tax_math", at=self.cue_at("S29:الناتج", 42.2))
+        self.cue_sound("stinger", label="ch04.s29b_impossible_840", at=self.cue_at("S29b:المستحيل", 48.0))
 
     def construct(self):
-        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
-        self.cue_chapter_sfx()
-        self.run_chapter_shots(self.SHOTS)
-        self.camera_focus_push(
-            zoom=1.06,
-            phi_deg=14.0,
-            theta_deg=-10.0,
-            run_time=0.60,
-            restore=True,
-            label="ch04.outro_focus",
-        )
+        self.run_standard_chapter()
+        self.camera_focus_push(**self.outro_focus_kwargs())
 
 
 load_cue_times = Chapter04.load_cues

@@ -1,17 +1,7 @@
-"""Chapter 2 animated — word-cue forced-alignment synchronisation.
-
-Every element/motion is bound to a literal spoken word from
-`video/script-round36.txt` (lines 7–11: Iraq Pass, Ur Portal, 1,048 services,
-Zero Cash, Digital Dinar, 94% currency outside banks).
-"""
-from pathlib import Path
-
-from components.sync import SyncedChapterScene
+"""Chapter 2 animated — word-cue forced-alignment synchronisation."""
+from anim_base import ChapterDriver, focus
 import shots02_promises as s
 
-BUILD = Path(__file__).resolve().parent
-
-# (cue_key matching shots02_promises.show_shot, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("S09:الاستعداد", "الاستعداد", 0.0),
     ("S09:لإطلاقه", "لإطلاقه", 1.4),
@@ -34,6 +24,7 @@ WORD_CUES = [
     ("S14:يوحّد", "يوحّد", 30.5),
     ("S14:لو", "لو", 31.8),
     ("S14:يكررها", "يكررها", 33.0),
+    ("rehook.ch02_zero_cash", "بس السؤال الأهم بعده جاي", 34.4),
     ("S15:الهدف", "الهدف", 35.8),
     ("S15:صفر", "صفر", 37.0),
     ("S15:نقد", "نقد", 38.2),
@@ -54,43 +45,35 @@ WORD_CUES = [
 ]
 
 
-class Chapter02(SyncedChapterScene):
-    animate_mode = True
+class Chapter02(ChapterDriver):
     chapter_id = "ch02"
     asr_file = "cues-ch02_04-asr.json"
     word_cues = WORD_CUES
-    build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
-        "S12Total1048": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S15ZeroCash": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
-        "S17Cash94": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
+        "S12Total1048": focus(18.0, -12.0, 1.07, 0.65),
+        "S15ZeroCash": focus(20.0, 14.0, 1.08, 0.70),
+        "S17Cash94": focus(22.0, -14.0, 1.09, 0.70),
     }
     SHOTS = (
         s.S09IraqPass, s.S10UrExisting, s.S12Total1048, s.S11Counting,
         s.S13SameName, s.S14UnifyOrRepeat, s.S15ZeroCash, s.S16DigitalDinar,
         s.S17Cash94,
     )
+    RETENTION_BEATS = (
+        ("rehook.ch02_zero_cash", "ch02.rehook_zero_cash", "rehook_2m30_3m00"),
+    )
 
     def cue_chapter_sfx(self):
-        """Schedule Chapter 2 institutional SFX beats anchored to WORD_CUES."""
-        self.cue_sound("hero_pop", label="ch02.s09_iraq_pass", at=self.cue_times.get("S09:الاستعداد", 0.0))
-        self.cue_sound("counter_tick", label="ch02.s12_total_1048", at=self.cue_times.get("S12:ألف", 10.4))
-        self.cue_sound("alert", label="ch02.s14_unify_or_repeat", at=self.cue_times.get("S14:يوحّد", 30.5))
-        self.cue_sound("stinger", label="ch02.s15_zero_cash", at=self.cue_times.get("S15:صفر", 37.0))
-        self.cue_sound("counter_tick", label="ch02.s17_cash_94", at=self.cue_times.get("S17:وتسعين", 55.9))
+        self.cue_sound("hero_pop", label="ch02.s09_iraq_pass", at=self.cue_at("S09:الاستعداد", 0.0))
+        self.cue_sound("counter_tick", label="ch02.s12_total_1048", at=self.cue_at("S12:ألف", 10.4))
+        self.cue_sound("alert", label="ch02.s14_unify_or_repeat", at=self.cue_at("S14:يوحّد", 30.5))
+        self.cue_sound("stinger", label="ch02.rehook_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 34.4))
+        self.cue_sound("stinger", label="ch02.s15_zero_cash", at=self.cue_at("S15:صفر", 37.0))
+        self.cue_sound("counter_tick", label="ch02.s17_cash_94", at=self.cue_at("S17:وتسعين", 55.9))
 
     def construct(self):
-        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
-        self.cue_chapter_sfx()
-        self.run_chapter_shots(self.SHOTS)
-        self.camera_focus_push(
-            zoom=1.06,
-            phi_deg=14.0,
-            theta_deg=-10.0,
-            run_time=0.60,
-            restore=True,
-            label="ch02.outro_focus",
-        )
+        self.run_standard_chapter()
+        self.camera_focus_push(**self.outro_focus_kwargs())
 
 
 load_cue_times = Chapter02.load_cues

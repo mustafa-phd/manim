@@ -1,18 +1,7 @@
-"""Chapter 7 animated — word-cue forced-alignment synchronisation.
-
-Every element/movement is bound to a literal spoken word from
-`video/script-round36.txt` (lines 35–45: parliament vote boycott, attendance,
-administrative expansion, al-Yasiri warning, 300–600 staff, 2027 budget draft,
-Article 19, and 20% cancelled vs 10% tax).
-"""
-from pathlib import Path
-
-from components.sync import SyncedChapterScene
+"""Chapter 7 animated — word-cue forced-alignment synchronisation."""
+from anim_base import ChapterDriver, focus
 import shots07_boycott as s
 
-BUILD = Path(__file__).resolve().parent
-
-# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("s45.question", "أعلنت", 0.70),
     ("s45.huquq", "حقوق", 1.85),
@@ -56,6 +45,7 @@ WORD_CUES = [
     ("s53.roof", "شعبة", 69.35),
     ("s53.crane", "مناصب", 70.50),
     ("s53.late", "منين", 71.65),
+    ("rehook.ch07_pocket_tax", "والسؤال اللي يهم جيبك أكثر من عدد الأقسام", 72.20),
     ("s53e.discussed", "بخمسطعش", 72.80),
     ("s53e.statement", "بيان", 73.95),
     ("s53e.reports", "تقارير", 75.10),
@@ -83,18 +73,16 @@ WORD_CUES = [
 ]
 
 
-class Chapter07(SyncedChapterScene):
-    animate_mode = True
+class Chapter07(ChapterDriver):
     chapter_id = "ch07"
     asr_file = "cues-ch05_07-asr.json"
     word_cues = WORD_CUES
-    build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
-        "S47Attendance261": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S50YasiriWarning": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
-        "S52Number950vs590": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.08, "run_time": 0.65, "restore": True},
-        "S53PostsBeforeBudget": {"phi_deg": 18.0, "theta_deg": -14.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S53DTax20CancelledVs10": {"phi_deg": 22.0, "theta_deg": 14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
+        "S47Attendance261": focus(18.0, -12.0, 1.07, 0.65),
+        "S50YasiriWarning": focus(20.0, 12.0, 1.08, 0.70),
+        "S52Number950vs590": focus(18.0, -12.0, 1.08, 0.65),
+        "S53PostsBeforeBudget": focus(18.0, -14.0, 1.07, 0.65),
+        "S53DTax20CancelledVs10": focus(22.0, 14.0, 1.09, 0.70),
     }
     SHOTS = (
         s.S45BoycottBlocs, s.S46WhyBoycott, s.S47Attendance261,
@@ -104,28 +92,22 @@ class Chapter07(SyncedChapterScene):
         s.S53FCelebrityAdFees, s.S53CArticle19Retain80,
         s.S53DTax20CancelledVs10,
     )
+    RETENTION_BEATS = (
+        ("rehook.ch07_pocket_tax", "ch07.rehook_pocket_tax", "trough_turn_2"),
+    )
 
     def cue_chapter_sfx(self):
-        """Schedule Chapter 7 institutional SFX beats anchored to WORD_CUES."""
-        self.cue_sound("hero_pop", label="ch07.s45_boycott_blocs", at=self.cue_times.get("s45.question", 0.70))
-        self.cue_sound("counter_tick", label="ch07.s47_attendance_261", at=self.cue_times.get("s47.present", 18.65))
-        self.cue_sound("alert", label="ch07.s50_yasiri_warning", at=self.cue_times.get("s50.trunk", 39.15))
-        self.cue_sound("counter_tick", label="ch07.s52_number_clash", at=self.cue_times.get("s52.cited", 57.75))
-        self.cue_sound("alert", label="ch07.s53c_article19_retain80", at=self.cue_times.get("s53c.eighty", 97.15))
-        self.cue_sound("stinger", label="ch07.s53d_tax_20_vs_10", at=self.cue_times.get("s53d.cancelled", 103.00))
+        self.cue_sound("hero_pop", label="ch07.s45_boycott_blocs", at=self.cue_at("s45.question", 0.70))
+        self.cue_sound("counter_tick", label="ch07.s47_attendance_261", at=self.cue_at("s47.present", 18.65))
+        self.cue_sound("alert", label="ch07.s50_yasiri_warning", at=self.cue_at("s50.trunk", 39.15))
+        self.cue_sound("counter_tick", label="ch07.s52_number_clash", at=self.cue_at("s52.cited", 57.75))
+        self.cue_sound("stinger", label="ch07.rehook_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 72.20))
+        self.cue_sound("alert", label="ch07.s53c_article19_retain80", at=self.cue_at("s53c.eighty", 97.15))
+        self.cue_sound("stinger", label="ch07.s53d_tax_20_vs_10", at=self.cue_at("s53d.cancelled", 103.00))
 
     def construct(self):
-        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
-        self.cue_chapter_sfx()
-        self.run_chapter_shots(self.SHOTS)
-        self.camera_focus_push(
-            zoom=1.06,
-            phi_deg=14.0,
-            theta_deg=-10.0,
-            run_time=0.60,
-            restore=True,
-            label="ch07.outro_focus",
-        )
+        self.run_standard_chapter()
+        self.camera_focus_push(**self.outro_focus_kwargs())
 
 
 load_cue_times = Chapter07.load_cues
