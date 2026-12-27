@@ -8,11 +8,11 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                show_cued as show)
 from pipeline.common import (CORAL, GOLD, TEAL, bar_chart_3d, clamp_safe,
                     deep_icon, frame_3d_safe, headline,
-                    institutional_plaque_3d, label_plate, qmark as qmark,
+                    institutional_plaque_3d, qmark as qmark,
                     rtl_row)
 from components.shot_helpers import (CH02_PLATES, H as H, SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, W as W, bar_rect as bar,
-                                     clamp_container, path_mob, plaque,
+                                     clamp_container, path_mob,
                                      shot_big as big, shot_bignum as bignum,
                                      shot_counter as counter, support_icon)
 from pipeline.theme import C
@@ -99,10 +99,10 @@ class S11Counting(Scene):
         dark_lab_p._is_ambient_glow = True
 
         n_e = counter(591, size=128, color=TEAL)
-        n_e.to_edge(DOWN, buff=SMPTE_TOP_BUFF).set_x(lab_e.get_center()[0])
+        n_e.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF).set_x(lab_e.get_center()[0])
         clamp_safe(n_e)
         n_p = counter(457, size=128, color=C.BAD)
-        n_p.to_edge(DOWN, buff=SMPTE_TOP_BUFF).set_x(lab_p.get_center()[0])
+        n_p.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF).set_x(lab_p.get_center()[0])
         clamp_safe(n_p)
 
         dark_e = CH02_PLATES.glow_mob((8, 0, 26), width=6.4, alpha=200)
@@ -121,10 +121,8 @@ class S11Counting(Scene):
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=3.0, alpha=110)
         halo.move_to(med.get_center())
 
-        ann_text = rtl_row(big("إعلان نيسان", size=40, color=CREAM),
-                           bignum("2025", size=44, color=GOLD), buff=0.20)
-        ann_box = plaque(ann_text.width + 0.64, 0.78, color=GOLD)
-        ann = VGroup(ann_box, ann_text)
+        ann = rtl_row(big("نيسان", size=44, color=CREAM),
+                      bignum("2025", size=48, color=GOLD), buff=0.20)
         ann.next_to(med, UP, buff=0.85)
         clamp_safe(ann)
 
@@ -177,13 +175,11 @@ class S13SameName(Scene):
         right = sign(TEAL, -10, "التطبيق الجديد", "phone-fill")
         left = sign(GOLD, 10, "فحوص كورونا", "shield-fill-exclamation")
         signs = Group(left, right).arrange(RIGHT, buff=1.45)
-        signs.to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        signs.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_container(signs)
 
-        nodetail_text = _fit_w(big("بلا تفاصيل منشورة", size=38, color=C.GOLD_LIGHT), 4.0)
-        nodetail_box = plaque(nodetail_text.width + 0.65, 0.80, color=CORAL)
-        nodetail = VGroup(nodetail_box, nodetail_text)
-        nodetail.next_to(right, UP, buff=0.22)
+        nodetail = _fit_w(big("بلا تفاصيل", size=44, color=C.GOLD_LIGHT), 4.0)
+        nodetail.next_to(right, UP, buff=0.28)
         clamp_safe(nodetail)
 
         pts = [[0.14, 1.85, 0], [-0.16, 1.05, 0], [0.18, 0.25, 0],
@@ -212,10 +208,10 @@ class S13SameName(Scene):
 class S14UnifyOrRepeat(Scene):
     """Split server corridors: unify Ur (right) vs repeat (left) with branching streams."""
     def construct(self):
-        plank = plaque(3.95, 0.96, color=GOLD)
-        plank.to_edge(DOWN, buff=SMPTE_TOP_BUFF)
-        sign_text = big("عراق باس", size=52, color=GOLD).move_to(plank.get_center())
-        sign = VGroup(plank, sign_text)
+        sign_text = big("عراق باس", size=58, color=GOLD)
+        sign_rule = bar(sign_text.width * 0.9, 0.08, GOLD)
+        sign = VGroup(sign_text, sign_rule).arrange(DOWN, buff=0.12)
+        sign.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(sign)
 
         unify = _fit_w(big("توحيد أور", size=68, color=GOLD), 4.6)
@@ -364,11 +360,10 @@ class S12Total1048(Scene):
     def construct(self):
         cnt = counter(1048, size=245, color=GOLD, group_with_commas=True)
         line = _fit_w(
-            rtl_row(big("خدمات بوابة أور", size=50, color=CREAM),
-                    big("نيسان", size=46, color=CREAM),
-                    bignum("2025", size=50, color=CREAM),
-                    big("مو عدد اليوم", size=44, color=CORAL), buff=0.28),
-            10.6,
+            rtl_row(big("خدمات أور", size=54, color=CREAM),
+                    bignum("2025", size=54, color=GOLD),
+                    big("مو اليوم", size=46, color=CORAL), buff=0.34),
+            10.4,
         )
         stack = Group(cnt, line).arrange(DOWN, buff=0.65).move_to(ORIGIN)
         clamp_container(stack)
@@ -406,15 +401,15 @@ class S15ZeroCash(Scene):
         ])
         rule = VGroup(shaft_glow, shaft, dots)
 
-        cash = big("الكاش اليوم", size=54, color=CREAM)
+        cash = big("الكاش", size=56, color=CREAM)
         pay = big("دفع رقمي", size=56, color=TEAL)
         labels = Group(pay, cash).arrange(RIGHT, buff=2.6).next_to(shaft, DOWN, buff=0.34)
-        body = Group(zero, rule, labels).to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        body = Group(zero, rule, labels).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_container(body)
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=7.8, alpha=78)
         halo.move_to(zero.get_center())
 
-        head = headline("صفر نقد بالمعاملات؟", size=72)
+        head = headline("صفر نقد؟", size=72)
         plate_mob = CH02_PLATES.ext_plate(
             "wallet_coins.jpg", darken=0.5, tint=0.38,
             focus=(0.6, 0.45), blur=5, sat=1.05,
@@ -441,12 +436,9 @@ class S17Cash94(Scene):
         approx = big("حوالي", size=38, color=CORAL)
         pct_row = rtl_row(approx, pct, buff=0.18)
 
-        pct_lab = _fit_w(big("من العملة المصدرة", size=38, color=CREAM), 4.5)
-        date_line = VGroup(
-            rtl_row(big("أيلول", size=38, color=MUTED),
-                    bignum("2026", size=38, color=MUTED), buff=0.14),
-            big("منقولة عن المركزي", size=38, color=MUTED),
-        ).arrange(DOWN, buff=0.05, aligned_edge=RIGHT)
+        pct_lab = _fit_w(big("خارج المصارف", size=44, color=CREAM), 4.5)
+        date_line = rtl_row(big("أيلول", size=40, color=MUTED),
+                            bignum("2026", size=40, color=MUTED), buff=0.14)
 
         track = bar(3.8, 0.28, C.SLATE_LIGHT, opacity=0.95)
         fill = bar(3.8 * 0.94, 0.28, CORAL, opacity=1.0)
@@ -455,28 +447,22 @@ class S17Cash94(Scene):
         tick.move_to(fill.get_left())
         bar_grp = Group(track, fill, tick)
 
-        rest_lab = rtl_row(big("بالمصارف حوالي", size=38, color=CREAM),
-                           pct_num("6", size=38, color=CREAM), buff=0.14)
+        rest_lab = rtl_row(big("بالمصارف", size=40, color=CREAM),
+                           pct_num("6", size=40, color=CREAM), buff=0.14)
 
         right_col = Group(pct_row, pct_lab, date_line, bar_grp, rest_lab).arrange(
-            DOWN, buff=0.13, aligned_edge=RIGHT,
+            DOWN, buff=0.16, aligned_edge=RIGHT,
         )
 
-        reasons_inner = VGroup(
-            big("لا يفرّق:", size=38, color=GOLD),
-            rtl_row(big("تداول", size=38, color=CREAM),
-                    bignum("/", size=38, color=MUTED),
-                    big("اكتناز", size=38, color=CREAM), buff=0.14),
-            big("ولا يقيس الدفع", size=38, color=CORAL),
-            big("الإلكتروني", size=38, color=CORAL),
-        ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
-        reasons = label_plate(
-            reasons_inner, GOLD, pad_x=0.34, pad_y=0.22,
-            fill=C.SURFACE_DEEP, opacity=0.94, radius=0.18, stroke_width=2.5,
-        )
+        reasons = VGroup(
+            rtl_row(big("تداول", size=44, color=CREAM),
+                    bignum("/", size=44, color=GOLD),
+                    big("اكتناز", size=44, color=CREAM), buff=0.16),
+            big("لا يقيس الإلكتروني", size=42, color=CORAL),
+        ).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
-        main_row = Group(reasons, right_col).arrange(RIGHT, buff=0.38, aligned_edge=DOWN)
-        clamp_container(main_row, max_width=10.6, max_height=4.75)
+        main_row = Group(reasons, right_col).arrange(RIGHT, buff=0.75, aligned_edge=DOWN)
+        clamp_container(main_row, max_width=10.4, max_height=4.75)
         main_row.set_x(0.0).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(main_row)
 

@@ -6,9 +6,9 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                cine_linear_hud as cine)
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, bar_chart_3d, bottom_note, clamp_safe, fit,
+                    VIOLET, bar_chart_3d, clamp_safe, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
-                    label_plate, load_icon, rtl_column_sweep as column,
+                    load_icon, rtl_column_sweep as column,
                     rtl_hbar_sweep as hbar, rtl_ring_sweep as ring, rtl_row,
                     rtl_waffle_grid as waffle)
 from components.shot_helpers import (CH11_PLATES, gauge,
@@ -24,9 +24,9 @@ def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
     """Fit and position foreground content inside SMPTE 10% margins and above the
     bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
     if mob.width > max_width:
-        mob.scale(max_width / mob.width)
+        mob.scale_to_fit_width(max_width)
     if mob.height > max_height:
-        mob.scale(max_height / mob.height)
+        mob.scale_to_fit_height(max_height)
     if edge is not None:
         mob.to_corner(DOWN + edge, buff=bottom_buff)
     else:
@@ -207,11 +207,10 @@ class S105Engagement25(Scene):
         )
         dots = waffle(25.04, CORAL, (0.0, 0.0), cell=0.45)
         quarter = fit(
-            rtl_row(bignum("25", size=52, color=CORAL),
+            rtl_row(bignum("25", size=54, color=CORAL),
                     big("من", size=44, color=CREAM),
-                    bignum("100", size=52, color=CREAM),
-                    big("— ربع الشبكة", size=44, color=CREAM), buff=0.26),
-            4.8,
+                    bignum("100", size=54, color=CREAM), buff=0.26),
+            4.2,
         )
         right_col = Group(dots, quarter).arrange(DOWN, buff=0.38)
 
@@ -236,7 +235,7 @@ class S105Engagement25(Scene):
 
 
 class S106CoreAndTotal(Scene):
-    """True-3D 4-pillar GTMI benchmark chart paired with a 3D overall average plaque."""
+    """True-3D 4-pillar GTMI benchmark chart paired with box-free 46.4 overall average."""
     def construct(self):
         p = CH11_PLATES.plate(
             "s106_gtmi_core_and_total.jpg", darken=0.4, tint=0.5, focus=(0.5, 0.4),
@@ -249,7 +248,7 @@ class S106CoreAndTotal(Scene):
             max_value=100.0,
             bar_width=0.72,
             bar_depth=0.56,
-            max_height=2.25,
+            max_height=2.35,
             spacing=0.58,
             rtl=True,
             label_size=38,
@@ -258,29 +257,23 @@ class S106CoreAndTotal(Scene):
         )
         frame_3d_safe(pillars_3d)
         total_plaque = institutional_plaque_3d(
-            title="الدرجة الكلية",
-            subtitle="متوسط 4 محاور",
-            value_text="46.4",
-            icon_name="calculator-fill",
+            "46.4",
+            subtitle="الدرجة الكلية · متوسط 4 محاور",
             width=3.65,
-            height=2.55,
-            depth=0.34,
+            height=2.35,
+            depth=0.26,
             accent=GOLD,
-            body_color=C.SURFACE,
-            title_size=42,
+            title_size=92,
             subtitle_size=38,
-            value_size=68,
-            tilt_deg=(10, 12),
+            tilt_deg=(10, -14),
         )
         frame_3d_safe(total_plaque)
-        note = bottom_note("أرقام المحاور مقرّبة · الكلية محسوبة قبل التقريب", -2.55)
-        main_row = rtl_row(pillars_3d, total_plaque, buff=0.50)
-        layout = Group(main_row, note).arrange(DOWN, buff=0.32)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
+        main_row = rtl_row(pillars_3d, total_plaque, buff=0.70)
+        _place_caption_safe(main_row, max_width=10.4, max_height=4.65)
         cine(self, p, headline("المحصلة: أقل من النصف", size=64),
              [(pillars_3d.base, "fade"), (pillars_3d.bars, "grow"),
               (pillars_3d.callouts, "pop"), (pillars_3d.labels, "rise"),
-              (total_plaque, "grow"), (note, "rise")])
+              (total_plaque, "pop")])
 
 
 class S107RealProblem(Scene):
@@ -347,91 +340,58 @@ class S108SaudiJordan(Scene):
 
 
 class S109JordanOneEntity(Scene):
-    """Jordan 2019 transformation rendered as two true-3D institutional plaques."""
+    """Jordan 2019 transformation rendered with clean box-free typography over Amman plate."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "amman.jpg", darken=0.36, tint=0.44, zoom=1.9,
+            "amman.jpg", darken=0.34, tint=0.46, zoom=1.9,
             focus=(0.5, 0.42), sat=1.15,
             scrims=(("top", 0.95, 0.48), ("bottom", 0.96, 0.58),
                     ("left", 0.85, 0.55), ("right", 0.85, 0.55)), z_index=-10,
         )
-        before = institutional_plaque_3d(
-            title="الاتصالات وتكنولوجيا",
-            subtitle="المعلومات (سابقاً)",
-            icon_name="broadcast",
-            width=4.35,
-            height=2.55,
-            depth=0.32,
-            accent=SKY,
-            body_color=C.SURFACE,
-            title_size=40,
-            subtitle_size=38,
-            tilt_deg=(9, -10),
-        )
-        frame_3d_safe(before)
+        before = VGroup(
+            icon("broadcast", SKY, 0.95),
+            big("الاتصالات سابقاً", size=50, color=SKY),
+        ).arrange(DOWN, buff=0.28)
         arrow = load_icon("arrow-left", pack="bootstrap", color=GOLD, height=0.72)
-        mid = VGroup(arrow, bignum("2019", size=68, color=GOLD)).arrange(DOWN, buff=0.26)
-        after = institutional_plaque_3d(
-            title="الاقتصاد الرقمي والريادة",
-            subtitle="جهة وحدة تقود",
-            icon_name="landmark",
-            width=4.35,
-            height=2.55,
-            depth=0.32,
-            accent=GOLD,
-            body_color=C.SURFACE,
-            title_size=40,
-            subtitle_size=38,
-            tilt_deg=(9, 10),
-        )
-        frame_3d_safe(after)
-        main_row = rtl_row(before, mid, after, buff=0.34)
+        mid = VGroup(arrow, bignum("2019", size=72, color=GOLD)).arrange(DOWN, buff=0.22)
+        after = VGroup(
+            icon("landmark", GOLD, 0.95),
+            big("الاقتصاد الرقمي", size=52, color=GOLD),
+            big("جهة وحدة", size=42, color=CREAM),
+        ).arrange(DOWN, buff=0.22)
+        main_row = rtl_row(before, mid, after, buff=0.70)
 
-        strip_text = fit(big("مع هيئة تنظيم مستقلة", size=46, color=CREAM), 7.2)
-        strip_grp = label_plate(
-            strip_text, SKY, pad_x=0.45, pad_y=0.18, fill=C.SHADOW,
-            opacity=0.92, radius=0.24, stroke_width=3,
-        )
-        layout = Group(main_row, strip_grp).arrange(DOWN, buff=0.36)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
+        strip_grp = fit(big("مع هيئة تنظيم مستقلة", size=48, color=SKY), 7.2)
+        layout = Group(main_row, strip_grp).arrange(DOWN, buff=0.55)
+        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
         cine(self, p, headline("الأردن: تحويل لا إضافة", size=64),
-             [(before, "grow"), (mid, "pop"), (after, "grow"), (strip_grp, "rise")])
+             [(before, "rise"), (mid, "pop"), (after, "rise"), (strip_grp, "rise")])
 
 
 class S110Benchmark(Scene):
-    """Baseline over the Tigris at dawn: 3D benchmark plaque right, three tests left."""
+    """Baseline over the Tigris at dawn: box-free 46.4 benchmark right, three tests left."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s110_gtmi_benchmark_tigris.jpg", darken=0.60, tint=0.34,
+            "s110_gtmi_benchmark_tigris.jpg", darken=0.52, tint=0.38,
             scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.5),
-                    ("left", 0.6, 0.45), ("right", 0.88, 0.58)), z_index=-10,
+                    ("left", 0.65, 0.48), ("right", 0.88, 0.58)), z_index=-10,
         )
-        base = institutional_plaque_3d(
-            "خط أساس",
-            subtitle="GTMI 2025",
-            value_text="46.4",
-            icon_name="landmark",
-            accent=GOLD,
-            width=4.7,
-            height=3.1,
-            depth=0.38,
-            title_size=48,
-            subtitle_size=40,
-            value_size=72,
-            tilt_deg=(10, -14),
-        )
-        frame_3d_safe(base)
+        base = VGroup(
+            bignum("46.4", size=142, color=GOLD),
+            big("خط أساس", size=56, color=CREAM),
+            bignum("GTMI 2025", size=40, color=SKY),
+        ).arrange(DOWN, buff=0.22)
         rows = [
             rtl_row(load_icon(name, pack="bootstrap", color=color, height=0.88),
-                    big(text, size=60, color=CREAM), buff=0.40)
+                    big(text, size=62, color=CREAM), buff=0.40)
             for name, color, text in [
                 ("calculator-fill", GOLD, "حساب"),
                 ("file-earmark-text-fill", TEAL, "قانون"),
                 ("phone-fill", VIOLET, "معاملة"),
             ]
         ]
-        col = fit(VGroup(*rows).arrange(DOWN, buff=0.82, aligned_edge=RIGHT), 4.6)
-        layout = rtl_row(base, col, buff=1.05)
-        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
+        col = fit(VGroup(*rows).arrange(DOWN, buff=0.78, aligned_edge=RIGHT), 4.6)
+        layout = rtl_row(base, col, buff=1.35)
+        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
         cine(self, p, headline("قبل الحكم", size=72),
-             [(base, "rise")] + [(r, "rise") for r in rows])
+             [(base, "pop")] + [(r, "rise") for r in rows])
