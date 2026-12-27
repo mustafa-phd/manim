@@ -18,6 +18,7 @@ import ast
 import importlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -42,11 +43,12 @@ ROOT_TEST_SUITES = (
     "tests/test_typography_and_visual_rebuilds.py",
 )
 
-# Extended Wave 3 / Wave 4B root test suites executed alongside ROOT_TEST_SUITES
+# Extended Wave 3 / Wave 4B / Wave 6D root test suites executed alongside ROOT_TEST_SUITES
 EXTENDED_ROOT_TEST_SUITES = (
     "tests/test_growth_and_localization.py",
     "tests/test_retention_hook_endscreen.py",
     "tests/test_cli_security_qc_gate.py",
+    "tests/test_me_stems_and_live_qc.py",
 )
 
 ALL_ROOT_TEST_SUITES = ROOT_TEST_SUITES + EXTENDED_ROOT_TEST_SUITES
@@ -56,6 +58,18 @@ TEMPLATE_TEST_SUITE = "template/tests"
 DEFAULT_PYTEST_TIMEOUT = 600
 DEFAULT_TEMPLATE_TIMEOUT = 300
 DEFAULT_FFMPEG_TIMEOUT = 120
+DEFAULT_FFPROBE_TIMEOUT = 30
+DEFAULT_SOURCES_TIMEOUT = 60
+
+MAX_YT_TITLE_CHARS = 70
+REQUIRED_THUMB_BG = "#12002B"
+_ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+_WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
+_CHAPTER_LINE_RE = re.compile(r"^\s*-\s*`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)$")
+_SRT_TIME_RE = re.compile(
+    r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
+)
+_URL_RE = re.compile(r"https?://[^\s\)\]>»\"'`]+")
 
 # Deterministic 100/100 Quality Gate weights (sum == 100)
 QUALITY_WEIGHTS = {
@@ -389,6 +403,11 @@ def parse_args(argv=None):
         "--score-json",
         help="Optional path to write structured 0-100 quality gate breakdown JSON.",
     )
+    parser.add_argument(
+        "--audit-deliver",
+        action="store_true",
+        help="Run offline live deliver/ & plan/ readiness audit as a hard failing gate.",
+    )
     return parser.parse_known_args(argv)
 
 
@@ -573,6 +592,486 @@ def _run_subprocess(cmd, *, cwd=None, env=None, timeout=DEFAULT_PYTEST_TIMEOUT):
     return subprocess.run(cmd, cwd=cwd, env=env, timeout=timeout)
 
 
+# ---------------------------------------------------------------------------
+# Live Delivery Packaging, SEO, Chapter-Sync & QA-Leak QC Gate (Offline)
+# ---------------------------------------------------------------------------
+
+def _strip_diacritics_tokens(text):
+    """Strip Arabic diacritics/tatweel and return normalized lowercase word tokens."""
+    cleaned = _ARABIC_DIACRITICS_RE.sub("", str(text or ""))
+    return {tok.lower() for tok in _WORD_TOKEN_RE.findall(cleaned)}
+
+
+def _parse_chapter_timestamp_seconds(ts_str):
+    parts = [int(p) for p in str(ts_str).strip().split(":")]
+    if len(parts) == 2:
+        return parts[0] * 60 + parts[1]
+    if len(parts) == 3:
+        return parts[0] * 3600 + parts[1] * 60 + parts[2]
+    raise ValueError(f"Invalid chapter timestamp: {ts_str!r}")
+
+
+def _parse_srt_end_seconds(srt_path):
+    """Return `(cue_count, last_cue_end_seconds)` parsed from an SRT file."""
+    text = Path(srt_path).read_text(encoding="utf-8")
+    matches = list(_SRT_TIME_RE.finditer(text))
+    if not matches:
+        return 0, 0.0
+    m = matches[-1]
+    eh, em, es, ems = int(m.group(5)), int(m.group(6)), int(m.group(7)), int(m.group(8))
+    end_s = eh * 3600 + em * 60 + es + ems / 1000.0
+    return len(matches), round(end_s, 3)
+
+
+def _is_portable_repo_posix_path(path_str):
+    if not isinstance(path_str, str) or not path_str.strip():
+        return False
+    p = path_str.strip()
+    if p.startswith("/") or "/app/" in p or "\\" in p:
+        return False
+    if re.match(r"^[A-Za-z]:", p):
+        return False
+    parts = p.split("/")
+    if ".." in parts:
+        return False
+    return True
+
+
+def _extract_primary_title_and_opening(meta_text):
+    """Extract primary YouTube title (from ## 1.), opening description lines (from ## 3.),
+    and chapter `(ts_str, seconds, label)` entries from `deliver/metadata_seo.md`."""
+    title = ""
+    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec1:
+        m_bt = re.search(r"`([^`]+)`", m_sec1.group(0))
+        if m_bt:
+            title = m_bt.group(1).strip()
+
+    opening_lines = []
+    m_sec3 = re.search(r"^##\s*3\..*?(?=^###\s*|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec3:
+        for raw_ln in m_sec3.group(0).splitlines()[1:]:
+            ln = raw_ln.strip()
+            if not ln or ln == "---":
+                continue
+            if ln.startswith(">"):
+                ln = ln.lstrip(">").strip()
+            if ln:
+                opening_lines.append(ln)
+
+    chapters = []
+    for raw_ln in meta_text.splitlines():
+        m_ch = _CHAPTER_LINE_RE.match(raw_ln)
+        if m_ch:
+            ts_str = m_ch.group(1)
+            chapters.append((ts_str, _parse_chapter_timestamp_seconds(ts_str), m_ch.group(2).strip()))
+
+    return title, opening_lines, chapters
+
+
+def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Probe a WAV stem with ffprobe (explicit timeout=) and return stream metadata."""
+    res = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-select_streams", "a:0",
+            "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample",
+            "-of", "json",
+            str(wav_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(f"ffprobe failed on {wav_path.name}: {(res.stderr or '').strip()}")
+    payload = json.loads(res.stdout or "{}")
+    streams = payload.get("streams") or []
+    if not streams:
+        raise RuntimeError(f"No audio stream found in {wav_path.name}")
+    st = streams[0]
+    return {
+        "codec_name": str(st.get("codec_name") or ""),
+        "sample_rate": int(st.get("sample_rate") or 0),
+        "channels": int(st.get("channels") or 0),
+    }
+
+
+def check_live_delivery_readiness(root_dir=REPO_ROOT):
+    """Offline audit of live `deliver/` and `plan/` artifacts on disk.
+
+    Validates:
+      1. `deliver/metadata_seo.md` (title <= 70 chars, search-intent opening lines,
+         zero literal diacritic-stripped token overlap with Variant A thumbnail questions,
+         and strictly monotonic chapters within the final cue end of `deliver/captions.ar.srt`).
+      2. `deliver/thumbnails/manifest.json` (portable repo-relative POSIX paths with zero `/app/`,
+         `#12002B` background, `has_channel_logo: false`, >= 2 A/B variants, and strictly two
+         emotional questions with no forbidden third badge text).
+      3. `plan/sources_tool.py export-youtube` (explicit timeout=, zero QA_LEAK_PATTERNS hits,
+         100% deep HTTPS URLs).
+      4. `scripts/localization_and_publish.py::validate_kit` + `deliver/localization_manifest.json`
+         (`dubbing_me_stem_spec` + `captions_sync`).
+      5. Any existing WAV stems in `deliver/stems/` (`pcm_s24le`, `48000` Hz, `2` channels).
+    """
+    from plan import sources_tool as src_mod
+    from scripts import localization_and_publish as loc_mod
+
+    root = Path(root_dir)
+    deliver_dir = root / "deliver"
+    checks = {}
+    all_violations = []
+
+    # --- 1. Thumbnails manifest (parsed first so Variant A questions are available for overlap check) ---
+    thumb_violations = []
+    thumb_manifest_path = deliver_dir / "thumbnails" / "manifest.json"
+    thumb_data = None
+    variant_a_questions = []
+
+    if not thumb_manifest_path.is_file():
+        thumb_violations.append(f"Missing thumbnail manifest: {thumb_manifest_path.relative_to(root)}")
+    else:
+        try:
+            thumb_data = json.loads(thumb_manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            thumb_violations.append(f"Invalid JSON in deliver/thumbnails/manifest.json: {exc}")
+
+    if isinstance(thumb_data, dict):
+        # Validate top-level & per-variant fields
+        entries_to_check = [("top-level", thumb_data)]
+        variants = thumb_data.get("variants")
+        if not isinstance(variants, dict) or len(variants) < 2:
+            thumb_violations.append(
+                f"deliver/thumbnails/manifest.json must define >= 2 A/B variants (found {len(variants) if isinstance(variants, dict) else 0})"
+            )
+        else:
+            for vid, vobj in variants.items():
+                if isinstance(vobj, dict):
+                    entries_to_check.append((f"variant:{vid}", vobj))
+
+        for scope, obj in entries_to_check:
+            out_p = obj.get("output_path")
+            if not _is_portable_repo_posix_path(out_p):
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] non-portable output_path: {out_p!r}"
+                )
+            bg = str(obj.get("bg_color") or "").strip().upper()
+            if bg != REQUIRED_THUMB_BG:
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] bg_color={obj.get('bg_color')!r} != {REQUIRED_THUMB_BG!r}"
+                )
+            if obj.get("has_channel_logo") is not False:
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] has_channel_logo must be false (got {obj.get('has_channel_logo')!r})"
+                )
+            q1 = str(obj.get("question_primary") or "").strip()
+            q2 = str(obj.get("question_secondary") or "").strip()
+            if not q1 or not q2:
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] must define both question_primary and question_secondary"
+                )
+            # Forbidden third badge text (highlight_badge / badge / rendered_boxes.badge)
+            badge_val = obj.get("highlight_badge")
+            if isinstance(badge_val, str) and badge_val.strip():
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] contains forbidden third badge text: highlight_badge={badge_val!r}"
+                )
+            rendered_boxes = obj.get("rendered_boxes")
+            if isinstance(rendered_boxes, dict) and "badge" in rendered_boxes:
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] contains forbidden rendered_boxes['badge']"
+                )
+
+        # Extract Variant A questions for title overlap check
+        var_a = None
+        if isinstance(variants, dict):
+            primary_key = thumb_data.get("primary_variant", "variant_a")
+            var_a = variants.get(primary_key) or variants.get("variant_a")
+        if not isinstance(var_a, dict):
+            var_a = thumb_data
+        for q_key in ("question_primary", "question_secondary"):
+            qv = str(var_a.get(q_key) or "").strip()
+            if qv:
+                variant_a_questions.append(qv)
+
+    checks["thumbnails_manifest"] = {
+        "ok": not thumb_violations,
+        "violations": thumb_violations,
+    }
+    all_violations.extend(thumb_violations)
+
+    # --- 2. metadata_seo.md + captions.ar.srt chapter sync & title/thumbnail overlap ---
+    meta_violations = []
+    meta_path = deliver_dir / "metadata_seo.md"
+    ar_srt_path = deliver_dir / "captions.ar.srt"
+
+    if not meta_path.is_file():
+        meta_violations.append("Missing deliver/metadata_seo.md")
+    else:
+        meta_text = meta_path.read_text(encoding="utf-8")
+        title, opening_lines, chapters = _extract_primary_title_and_opening(meta_text)
+        if not title:
+            meta_violations.append("deliver/metadata_seo.md missing primary title in section 1")
+        elif len(title) > MAX_YT_TITLE_CHARS:
+            meta_violations.append(
+                f"deliver/metadata_seo.md primary title length {len(title)} > {MAX_YT_TITLE_CHARS} chars"
+            )
+
+        opening_blob = " ".join(opening_lines).strip()
+        if len(opening_blob) < 40:
+            meta_violations.append(
+                "deliver/metadata_seo.md missing substantive search-intent opening lines in section 3"
+            )
+
+        if title and variant_a_questions:
+            title_tokens = _strip_diacritics_tokens(title)
+            thumb_tokens = set()
+            for q in variant_a_questions:
+                thumb_tokens.update(_strip_diacritics_tokens(q))
+            overlap = sorted(title_tokens & thumb_tokens)
+            if overlap:
+                meta_violations.append(
+                    f"deliver/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}"
+                )
+
+        if not chapters:
+            meta_violations.append("deliver/metadata_seo.md has no chapter timestamps")
+        else:
+            if chapters[0][1] != 0:
+                meta_violations.append(
+                    f"deliver/metadata_seo.md first chapter must start at 00:00 (got {chapters[0][0]})"
+                )
+            for idx in range(1, len(chapters)):
+                if chapters[idx][1] <= chapters[idx - 1][1]:
+                    meta_violations.append(
+                        f"deliver/metadata_seo.md chapter timestamps not strictly monotonic: "
+                        f"{chapters[idx - 1][0]} -> {chapters[idx][0]}"
+                    )
+
+            if not ar_srt_path.is_file():
+                meta_violations.append("Missing deliver/captions.ar.srt for chapter-sync verification")
+            else:
+                ar_cue_count, srt_end_s = _parse_srt_end_seconds(ar_srt_path)
+                if ar_cue_count == 0 or srt_end_s <= 0.0:
+                    meta_violations.append("deliver/captions.ar.srt has no valid timestamped cues")
+                else:
+                    over_chapters = [
+                        f"{ts} ({sec}s > {srt_end_s:.3f}s)"
+                        for ts, sec, _ in chapters
+                        if sec > srt_end_s
+                    ]
+                    if over_chapters:
+                        meta_violations.append(
+                            f"deliver/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
+                            f"{', '.join(over_chapters[:5])}"
+                        )
+
+    checks["metadata_seo"] = {
+        "ok": not meta_violations,
+        "violations": meta_violations,
+    }
+    all_violations.extend(meta_violations)
+
+    # --- 3. plan/sources_tool.py export-youtube (QA leaks & 100% deep HTTPS URLs) ---
+    src_violations = []
+    sources_tool_path = root / "plan" / "sources_tool.py"
+    if not sources_tool_path.is_file():
+        src_violations.append("Missing plan/sources_tool.py")
+    else:
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(sources_tool_path), "export-youtube"],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                timeout=DEFAULT_SOURCES_TIMEOUT,
+            )
+            if proc.returncode != 0:
+                src_violations.append(
+                    f"plan/sources_tool.py export-youtube exited {proc.returncode}: {(proc.stderr or '').strip()[:200]}"
+                )
+            else:
+                exported = proc.stdout or ""
+                if not exported.strip():
+                    src_violations.append("plan/sources_tool.py export-youtube produced empty output")
+                else:
+                    leaks = src_mod.find_qa_leaks(exported)
+                    if leaks:
+                        src_violations.append(
+                            f"plan/sources_tool.py export-youtube leaked internal QA note(s): {leaks}"
+                        )
+                    urls = _URL_RE.findall(exported)
+                    if not urls:
+                        src_violations.append("plan/sources_tool.py export-youtube emitted zero URLs")
+                    else:
+                        bad_urls = [u for u in urls if src_mod.is_bare_homepage_url(u)]
+                        if bad_urls:
+                            src_violations.append(
+                                f"plan/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
+                            )
+        except subprocess.TimeoutExpired:
+            src_violations.append(
+                f"plan/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s"
+            )
+
+    checks["sources_export"] = {
+        "ok": not src_violations,
+        "violations": src_violations,
+    }
+    all_violations.extend(src_violations)
+
+    # --- 4. validate_kit + deliver/localization_manifest.json ---
+    kit_violations = []
+    kit_report = loc_mod.validate_kit(
+        cadence_path=deliver_dir / "analytics_cadence.json",
+        engagement_path=deliver_dir / "engagement_kit.md",
+    )
+    if not kit_report.get("passed"):
+        kit_violations.extend(kit_report.get("errors") or ["validate_kit failed"])
+
+    loc_manifest_path = deliver_dir / "localization_manifest.json"
+    if not loc_manifest_path.is_file():
+        kit_violations.append("Missing deliver/localization_manifest.json")
+    else:
+        try:
+            loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            kit_violations.append(f"Invalid JSON in deliver/localization_manifest.json: {exc}")
+            loc_data = None
+
+        if isinstance(loc_data, dict):
+            cap_sync = loc_data.get("captions_sync") or {}
+            if cap_sync.get("ok") is not True or cap_sync.get("exact_timing_match") is not True:
+                kit_violations.append(
+                    "deliver/localization_manifest.json captions_sync must have ok=true and exact_timing_match=true"
+                )
+            if cap_sync.get("errors"):
+                kit_violations.append(
+                    f"deliver/localization_manifest.json captions_sync has errors: {cap_sync['errors']}"
+                )
+            if ar_srt_path.is_file() and (deliver_dir / "captions.en.srt").is_file():
+                ar_n, _ = _parse_srt_end_seconds(ar_srt_path)
+                en_n, _ = _parse_srt_end_seconds(deliver_dir / "captions.en.srt")
+                if ar_n != en_n or ar_n == 0:
+                    kit_violations.append(
+                        f"Caption cue count mismatch between captions.ar.srt ({ar_n}) and captions.en.srt ({en_n})"
+                    )
+                elif cap_sync.get("ar_cue_count") != ar_n or cap_sync.get("en_cue_count") != en_n:
+                    kit_violations.append(
+                        f"localization_manifest.json cue counts ({cap_sync.get('ar_cue_count')}/{cap_sync.get('en_cue_count')}) "
+                        f"do not match SRT files ({ar_n}/{en_n})"
+                    )
+
+            stem_spec = loc_data.get("dubbing_me_stem_spec")
+            if not isinstance(stem_spec, dict):
+                kit_violations.append("deliver/localization_manifest.json missing dubbing_me_stem_spec")
+            else:
+                if stem_spec.get("sample_rate_hz") != 48000:
+                    kit_violations.append(
+                        f"dubbing_me_stem_spec sample_rate_hz={stem_spec.get('sample_rate_hz')!r} != 48000"
+                    )
+                if stem_spec.get("bit_depth") != 24:
+                    kit_violations.append(
+                        f"dubbing_me_stem_spec bit_depth={stem_spec.get('bit_depth')!r} != 24"
+                    )
+                if stem_spec.get("channels") != 2:
+                    kit_violations.append(
+                        f"dubbing_me_stem_spec channels={stem_spec.get('channels')!r} != 2"
+                    )
+                if stem_spec.get("loudness_target_lufs") != -14.0:
+                    kit_violations.append(
+                        f"dubbing_me_stem_spec loudness_target_lufs={stem_spec.get('loudness_target_lufs')!r} != -14.0"
+                    )
+                if stem_spec.get("true_peak_max_dbtp") != -1.0:
+                    kit_violations.append(
+                        f"dubbing_me_stem_spec true_peak_max_dbtp={stem_spec.get('true_peak_max_dbtp')!r} != -1.0"
+                    )
+                stems_by_id = {
+                    s.get("stem_id"): s
+                    for s in (stem_spec.get("stems") or [])
+                    if isinstance(s, dict)
+                }
+                for req_id in ("dialogue_ar_iq", "me_stem_48khz", "sfx_bus_48khz"):
+                    if req_id not in stems_by_id:
+                        kit_violations.append(f"dubbing_me_stem_spec missing stem {req_id!r}")
+                me_entry = stems_by_id.get("me_stem_48khz")
+                if me_entry and me_entry.get("ducking_headroom_db") != -16.0:
+                    kit_violations.append(
+                        f"me_stem_48khz ducking_headroom_db={me_entry.get('ducking_headroom_db')!r} != -16.0"
+                    )
+                sfx_entry = stems_by_id.get("sfx_bus_48khz")
+                if sfx_entry and list(sfx_entry.get("gain_bounds_db") or []) != [-22.0, -15.0]:
+                    kit_violations.append(
+                        f"sfx_bus_48khz gain_bounds_db={sfx_entry.get('gain_bounds_db')!r} != [-22.0, -15.0]"
+                    )
+
+    checks["localization_and_kit"] = {
+        "ok": not kit_violations,
+        "violations": kit_violations,
+    }
+    all_violations.extend(kit_violations)
+
+    # --- 5. Existing WAV stems in deliver/stems/ ---
+    stem_violations = []
+    stems_dir = deliver_dir / "stems"
+    wav_files = sorted(stems_dir.glob("*.wav")) if stems_dir.is_dir() else []
+    for wav_p in wav_files:
+        try:
+            info = _probe_wav_stem_spec(wav_p, timeout=DEFAULT_FFPROBE_TIMEOUT)
+            if info["codec_name"] != "pcm_s24le":
+                stem_violations.append(
+                    f"deliver/stems/{wav_p.name} codec={info['codec_name']!r} != 'pcm_s24le'"
+                )
+            if info["sample_rate"] != 48000:
+                stem_violations.append(
+                    f"deliver/stems/{wav_p.name} sample_rate={info['sample_rate']} != 48000"
+                )
+            if info["channels"] != 2:
+                stem_violations.append(
+                    f"deliver/stems/{wav_p.name} channels={info['channels']} != 2"
+                )
+        except Exception as exc:
+            stem_violations.append(f"deliver/stems/{wav_p.name} probe error: {exc}")
+
+    checks["stems_wav"] = {
+        "ok": not stem_violations,
+        "checked_count": len(wav_files),
+        "violations": stem_violations,
+    }
+    all_violations.extend(stem_violations)
+
+    ok = len(all_violations) == 0
+    detail = (
+        f"Live delivery readiness passed ({len(checks)} checks, {len(wav_files)} WAV stem(s) audited)"
+        if ok
+        else f"Live delivery readiness failed with {len(all_violations)} violation(s)"
+    )
+    return {
+        "name": "live_delivery_readiness",
+        "ok": ok,
+        "detail": detail,
+        "checks": checks,
+        "violations": all_violations,
+    }
+
+
+def format_live_delivery_report(audit):
+    """Format the offline live delivery readiness audit for console output."""
+    status = "PASS" if audit["ok"] else "FAIL"
+    lines = [
+        "-" * 72,
+        f"LIVE DELIVER AUDIT: {status} ({len(audit['violations'])} violation(s))",
+        "-" * 72,
+    ]
+    for name, rec in audit["checks"].items():
+        tag = "PASS" if rec["ok"] else "FAIL"
+        n_v = len(rec.get("violations") or [])
+        lines.append(f"  [{tag}] {name:22s} ({n_v} violation(s))")
+        for v in rec.get("violations") or []:
+            lines.append(f"         - {v}")
+    lines.append("-" * 72)
+    return "\n".join(lines)
+
+
 def evaluate_quality_gate(
     *,
     env,
@@ -649,6 +1148,23 @@ def evaluate_quality_gate(
 
 def main(argv=None):
     args, extra_pytest_args = parse_args(argv)
+
+    if args.audit_deliver:
+        print("=" * 72)
+        print("Alfarqadi Institutional Arabic Manim Pipeline — Live Delivery Readiness Audit")
+        print("=" * 72)
+        audit = check_live_delivery_readiness(root_dir=REPO_ROOT)
+        print(format_live_delivery_report(audit))
+        if args.score_json:
+            out_p = Path(args.score_json)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
+        if not audit["ok"]:
+            print(f"\n[DELIVER AUDIT FAILED] {len(audit['violations'])} live delivery violation(s) found.")
+            sys.exit(1)
+        print("\n[DELIVER AUDIT PASSED] All live deliver/ & plan/ readiness checks passed.")
+        return
+
     env = build_qc_env(
         shots=args.shots,
         modified_only=args.modified_only,
@@ -680,6 +1196,10 @@ def main(argv=None):
     )
 
     print(format_quality_score_report(report))
+
+    # Run offline live deliver/ diagnostic summary (hard-gated via --audit-deliver)
+    live_audit = check_live_delivery_readiness(root_dir=REPO_ROOT)
+    print(format_live_delivery_report(live_audit))
 
     if args.score_json:
         out_p = Path(args.score_json)

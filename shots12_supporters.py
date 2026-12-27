@@ -14,7 +14,7 @@ from common import (CORAL, GOLD, SKY, TEAL, VIOLET, fit, frame_3d_safe,
                     headline, icon, institutional_plaque_3d, rtl_row)
 from components.shot_helpers import (CH11_PLATES, cine_linear as cine,
                                      shot_big as big, shot_bignum as bignum)
-from theme import C
+from theme import C, ensure_contrast
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
@@ -173,10 +173,11 @@ class S94NoMinisterNoBudget(Scene):
                 lab.scale((strip_h - 0.30) / lab.height)
             lab.move_to(strip.get_center()
                         + [0, -0.12 if h > 4 else 0, 0])
+            badge_ink = ensure_contrast(C.INK, color)
             badge = VGroup(
                 Circle(radius=0.44, fill_color=color, fill_opacity=1,
-                       stroke_color=CREAM, stroke_width=4),
-                icon(icon_name, C.SURFACE_DEEP, 0.54))
+                       stroke_color=badge_ink, stroke_width=4),
+                icon(icon_name, badge_ink, 0.54, bg=color))
             badge[1].move_to(badge[0].get_center())
             badge.move_to(photo_c + [w / 2 - 0.28, h / 2 - 0.28, 0])
             panels.append(Group(card, strip, lab, badge))
@@ -217,11 +218,12 @@ class S95MinisterSolved(Scene):
             icon("person-fill", GOLD, 1.38)).move_to(seal_c)
         seal[2].move_to(seal_c)
         check_pos = [seal_c[0] + 0.94, seal_c[1] - 0.94, 0]
+        check_ink = ensure_contrast(C.NAVY_DEEP, TEAL)
         check = Group(
             Circle(radius=0.5, fill_color=TEAL, fill_opacity=1,
-                   stroke_color=CREAM, stroke_width=5)
+                   stroke_color=check_ink, stroke_width=5)
             .move_to(check_pos),
-            icon("check-circle-fill", C.NAVY_DEEP, 0.56)
+            icon("check-circle-fill", check_ink, 0.56, bg=TEAL)
             .move_to(check_pos))
         solved = big("صار إلها وزير", size=88, color=TEAL)
         fit(solved, 5.8).move_to([-3.3, 0.85, 0])
@@ -307,13 +309,17 @@ class S97SignatureLaw2012(Scene):
         # the Communications Ministry's own account, said on screen
         attrib = big("بكلام وزارة الاتصالات نفسها", size=42, color=SKY)
         fit(attrib, 5.8).next_to(sub, DOWN, buff=0.24).align_to(years, RIGHT)
-        track = Rectangle(width=6.0, height=0.3, fill_color=C.SURFACE,
-                          fill_opacity=0.95, stroke_width=0)
+        track = Rectangle(
+            width=6.0, height=0.3, fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.96,
+            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
+            stroke_width=2.5)
         track.move_to([-2.95, -3.02, 0])
-        fill = Rectangle(width=0.02, height=0.3, fill_color=GOLD,
+        fill_col = ensure_contrast(GOLD, C.SURFACE_DEEP, large=True)
+        fill = Rectangle(width=0.02, height=0.3, fill_color=fill_col,
                          fill_opacity=1, stroke_width=0)
         fill.align_to(track, RIGHT).set_y(track.get_y())
-        fill_final = Rectangle(width=6.0, height=0.3, fill_color=GOLD,
+        fill_final = Rectangle(width=6.0, height=0.3, fill_color=fill_col,
                                fill_opacity=1, stroke_width=0)
         fill_final.move_to(track.get_center())
         y2012 = bignum("2012", size=40, color=CREAM)
@@ -345,13 +351,14 @@ class S98Instructions2025(Scene):
         # fix2: building-x glyph was clipped by its own x badge;
         # whole building + separate badge clear of the glyph
         bld = icon("building-fill", GOLD, 1.35)
+        badge_ink = ensure_contrast(C.INK, CORAL)
         badge = VGroup(Circle(radius=0.34, fill_color=CORAL,
-                              fill_opacity=1, stroke_color=CREAM,
+                              fill_opacity=1, stroke_color=badge_ink,
                               stroke_width=4),
                        Line([-0.15, -0.15, 0], [0.15, 0.15, 0],
-                            color=C.TEXT, stroke_width=9),
+                            color=badge_ink, stroke_width=9),
                        Line([-0.15, 0.15, 0], [0.15, -0.15, 0],
-                            color=C.TEXT, stroke_width=9))
+                            color=badge_ink, stroke_width=9))
         badge.next_to(bld, LEFT, buff=0.18).align_to(bld, DOWN)
         before = VGroup(VGroup(bld, badge),
                         big("الوزارة الجديدة", size=60, color=GOLD),

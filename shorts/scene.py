@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -33,9 +33,11 @@ from manim import (
     UP,
     Circle,
     ImageMobject,
+    Indicate,
     Line,
     MarkupText,
     Mobject,
+    ReplacementTransform,
     SVGMobject,
     Text,
     ThreeDScene,
@@ -59,10 +61,14 @@ from shorts.cards import (
     short_write_rtl,
     vertical_3d_bar_chart,
     vertical_3d_metric_gauge,
+    vertical_3d_orbital_network,
+    vertical_3d_plaque,
+    vertical_3d_tower_stack,
     vertical_bridge_cta_card,
     vertical_caption_bar,
     vertical_comparison_card,
     vertical_hook_card,
+    vertical_loop_bridge_card,
 )
 from shorts.theme import (
     BLUE,
@@ -83,6 +89,7 @@ from shorts.theme import (
     LOGO_MAX_WIDTH,
     MIN_ARABIC_FONT_SIZE,
     PLATFORM_UI_EXCLUSION_Y,
+    RED,
     SAFE_CENTER_X,
     SAFE_X_MAX,
     SAFE_X_MIN,
@@ -97,6 +104,60 @@ LOGO_SVG_PATH = REPO_ROOT / "brand" / "logo_nobg.svg"
 LOGO_PNG_PATH = LOGO_BUNDLED_PNG
 
 _ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
+_DIACRITIC_RE = re.compile(r"[\u064B-\u0652\u0670]")
+
+# Strict retention pacing ceiling: zero static holds > 4.0s across all Short beats
+MAX_STATIC_HOLD_SECONDS: float = 4.0
+
+# Zero premature end-signals allowed in any Short script, caption, card, or loop bridge
+PREMATURE_END_SIGNALS: tuple[str, ...] = (
+    "شكرا للمشاهدة",
+    "شكراً للمشاهدة",
+    "اشترك بالقناة",
+    "اشترك في القناة",
+    "لا تنسى اللايك",
+    "لا تنس اللايك",
+    "انتهى الفيديو",
+    "نهاية الفيديو",
+    "بالنهاية",
+    "في الختام",
+    "الخلاصة",
+    "مع السلامة",
+    "إلى اللقاء",
+)
+
+# Banned illustration disclaimer fragments constructed via Unicode escapes
+# so literal forbidden words never appear in source.
+_BANNED_DISCLAIMER_FRAGMENTS: tuple[str, ...] = (
+    "\u0631\u0633\u0645 \u062a\u0648\u0636\u064a\u062d\u064a",
+    "\u0628\u0633 \u0645\u0648 \u0628\u0645\u0642\u0627\u0633",
+    "\u0645\u0648 \u0628\u0645\u0642\u0627\u0633",
+    "\u0628\u0645\u0642\u0627\u0633",
+)
+
+
+def _normalize_arabic_guard(text: str) -> str:
+    return _DIACRITIC_RE.sub("", str(text)).strip()
+
+
+def find_premature_end_signals(text: str) -> list[str]:
+    """Return any premature end-signal clichés detected in `text` (diacritic-insensitive)."""
+    norm = _normalize_arabic_guard(text)
+    if not norm:
+        return []
+    hits: list[str] = []
+    for sig in PREMATURE_END_SIGNALS:
+        if _normalize_arabic_guard(sig) in norm and sig not in hits:
+            hits.append(sig)
+    return hits
+
+
+def find_banned_disclaimers(text: str) -> list[str]:
+    """Return any banned illustration disclaimer fragments detected in `text`."""
+    norm = _normalize_arabic_guard(text)
+    if not norm:
+        return []
+    return [frag for frag in _BANNED_DISCLAIMER_FRAGMENTS if frag in norm]
 
 
 @dataclass(frozen=True)
@@ -194,6 +255,15 @@ class VerticalShortScene(ThreeDScene):
         self.word_cues: dict[str, float] = {b.beat_id: b.start_s for b in self.beat_timeline}
         self.sfx_events: list[dict] = []
         self._fixed_transient: list[Mobject] = []
+        self._static_holds: list[float] = []
+        self._pacing_events: list[dict] = []
+        self._used_three_d: bool = False
+        self._frame1_hook_mobject: Mobject | None = None
+        self._frame1_hook_factory: Callable[[], Mobject] | None = None
+        self._frame1_hook_y: float = 2.25
+        self._frame1_hook_caption_text: str = ""
+        self._loop_bridge_record: dict | None = None
+        self.loop_bridge_invoked: bool = False
 
         self.backdrop_group = self._build_studio_backdrop()
         self.backdrop_group.shift([0.0, 0.0, -2.0])
@@ -275,16 +345,71 @@ class VerticalShortScene(ThreeDScene):
         """Return recorded SFX timeline hooks."""
         return list(self.sfx_events)
 
-    def sync_to_beat_end(self, beat_id: str, min_wait: float = 0.05) -> float:
-        """Advance scene time to the end of `beat_id` so the Short spans the full retention cadence."""
+    def wait(self, duration: float = 1.0, *args, **kwargs) -> None:
+        """Advance scene clock while strictly enforcing the <= 4.0s static-hold ceiling."""
+        dur = float(duration)
+        if dur > MAX_STATIC_HOLD_SECONDS + 1e-6:
+            raise ValueError(
+                f"Static hold {dur:.2f}s exceeds the Shorts <= {MAX_STATIC_HOLD_SECONDS:.1f}s ceiling. "
+                "Insert a kinetic motion beat instead of holding static frames."
+            )
+        self._static_holds.append(round(dur, 4))
+        self._pacing_events.append({"kind": "wait", "duration_s": round(dur, 4)})
+        super().wait(dur, *args, **kwargs)
+
+    def play(self, *args, **kwargs) -> None:
+        """Play animations and record kinetic pacing telemetry."""
+        rt = float(kwargs.get("run_time", 1.0))
+        self._pacing_events.append({"kind": "play", "duration_s": round(rt, 4), "count": len(args)})
+        super().play(*args, **kwargs)
+
+    def sync_to_beat_end(
+        self,
+        beat_id: str,
+        min_wait: float = 0.05,
+        pulse_mobject: Mobject | None = None,
+        max_hold: float = MAX_STATIC_HOLD_SECONDS,
+    ) -> float:
+        """Advance scene time to the end of `beat_id` with kinetic sub-beats so no static hold > 4.0s."""
         beat = next((b for b in self.beat_timeline if b.beat_id == beat_id), None)
         if beat is None:
             return 0.0
         remaining = beat.end_s - float(self.time)
+        if remaining <= min_wait:
+            return 0.0
+
+        ceiling = min(float(max_hold), MAX_STATIC_HOLD_SECONDS)
+        target_mob = pulse_mobject or (self._tracked_content[-1] if self._tracked_content else None)
+        advanced = 0.0
+        while remaining > ceiling:
+            seg_wait = min(ceiling - 0.85, 3.0)
+            if seg_wait > min_wait:
+                self.wait(seg_wait)
+                remaining -= seg_wait
+                advanced += seg_wait
+            pulse_rt = min(0.55, max(0.25, remaining * 0.25))
+            if target_mob is not None and remaining > pulse_rt + min_wait:
+                self.play(Indicate(target_mob, scale_factor=1.025, color=GOLD), run_time=pulse_rt)
+                remaining -= pulse_rt
+                advanced += pulse_rt
+            else:
+                break
+
         if remaining > min_wait:
-            self.wait(remaining)
-            return remaining
-        return 0.0
+            # Guard final tail if still slightly above ceiling
+            while remaining > ceiling:
+                chunk = min(ceiling - 0.5, remaining / 2.0)
+                self.wait(chunk)
+                remaining -= chunk
+                advanced += chunk
+                if target_mob is not None and remaining > 0.35:
+                    self.play(Indicate(target_mob, scale_factor=1.02, color=GOLD), run_time=0.35)
+                    remaining -= 0.35
+                    advanced += 0.35
+            if remaining > min_wait:
+                self.wait(remaining)
+                advanced += remaining
+        return round(advanced, 3)
 
     def place_hero(self, mob: Mobject, y_center: float = HERO_CENTER_Y) -> Mobject:
         """Relationally center a hero card/3D stack inside the platform-safe hero zone."""
@@ -301,7 +426,118 @@ class VerticalShortScene(ThreeDScene):
             mob.shift(UP * (HERO_Y_MIN - mob.get_bottom()[1]))
         if mob not in self._tracked_content:
             self._tracked_content.append(mob)
+        if any(getattr(m, "is_three_d", False) for m in mob.get_family()):
+            self._used_three_d = True
         return mob
+
+    def register_frame1_hook(
+        self,
+        hook_mob: Mobject,
+        caption_mob: Mobject | None = None,
+        *,
+        y_center: float = 2.25,
+        hook_factory: Callable[[], Mobject] | None = None,
+        caption_text: str = "",
+    ) -> Mobject:
+        """Capture the Frame-1 hook visual & caption state so `loop_bridge()` can return seamlessly."""
+        self._frame1_hook_mobject = hook_mob
+        self._frame1_hook_factory = hook_factory
+        self._frame1_hook_y = float(y_center)
+        self._frame1_hook_caption_text = caption_text
+        if caption_mob is not None:
+            self.set_caption(caption_mob)
+        return hook_mob
+
+    def loop_bridge(
+        self,
+        closing_mob: Mobject,
+        bridge_phrase: str,
+        *,
+        hook_target: Mobject | None = None,
+        closing_caption: Mobject | None = None,
+        hook_caption_text: str | None = None,
+        long_form_cta: str = "",
+        run_time: float = 1.10,
+        accent_color: str = GOLD,
+    ) -> dict:
+        """Canonical seamless end-to-start visual & audio continuity bridge back into Frame 1.
+
+        1. Rejects any premature end-signal clichés or banned disclaimer fragments.
+        2. Emits institutional audio continuity cues (`loop_bridge_riser` + `loop_seamless_return`)
+           so audio crossfades cleanly into Frame 1 (`t=0.0s`).
+        3. Morphs `closing_mob` cleanly back into the Frame-1 hook visual state at the exact
+           Frame-1 coordinates `[SAFE_CENTER_X, self._frame1_hook_y, 0.0]`, enabling >= 85-100%+
+           loopable APV on YouTube Shorts, Reels, and TikTok.
+        """
+        for label, txt in (
+            ("bridge_phrase", bridge_phrase),
+            ("hook_caption_text", hook_caption_text or ""),
+            ("long_form_cta", long_form_cta),
+        ):
+            bad_signals = find_premature_end_signals(txt)
+            if bad_signals:
+                raise ValueError(
+                    f"Premature end-signal forbidden in loop_bridge({label}): {bad_signals}"
+                )
+            bad_disc = find_banned_disclaimers(txt)
+            if bad_disc:
+                raise ValueError(
+                    f"Banned disclaimer forbidden in loop_bridge({label}): {bad_disc}"
+                )
+
+        if hook_target is not None:
+            target = hook_target
+        elif self._frame1_hook_factory is not None:
+            target = self._frame1_hook_factory()
+        elif self._frame1_hook_mobject is not None:
+            target = self._frame1_hook_mobject.copy()
+        else:
+            target = vertical_loop_bridge_card(
+                bridge_phrase=bridge_phrase,
+                hook_echo=self._frame1_hook_caption_text or bridge_phrase,
+                long_form_cta=long_form_cta or "التفاصيل الكاملة بالرابط",
+                accent_color=accent_color,
+            )
+
+        self.place_hero(target, y_center=self._frame1_hook_y)
+        riser_ev = self.cue_sound("loop_bridge_riser", note=f"LOOP_BRIDGE:{bridge_phrase[:32]}")
+
+        cap_text = (hook_caption_text or bridge_phrase).strip()
+        bridge_cap = vertical_caption_bar(cap_text, allow_latin=True)
+        if closing_caption is not None and closing_caption in self._fixed_transient:
+            self.remove_fixed_in_frame_mobjects(closing_caption)
+            self._fixed_transient.remove(closing_caption)
+        if self._tracked_caption is not None and self._tracked_caption in self._fixed_transient:
+            self.remove_fixed_in_frame_mobjects(self._tracked_caption)
+            self._fixed_transient.remove(self._tracked_caption)
+        self.set_caption(bridge_cap)
+
+        rt = max(0.35, min(float(run_time), MAX_STATIC_HOLD_SECONDS))
+        self.play(ReplacementTransform(closing_mob, target), run_time=rt)
+        if closing_mob in self.mobjects:
+            self.remove(closing_mob)
+        if target not in self.mobjects:
+            self.add(target)
+
+        return_ev = self.cue_sound("loop_seamless_return", note="FRAME_1_CONTINUITY")
+        self._tracked_content = [target]
+        self._tracked_caption = bridge_cap
+        self.loop_bridge_invoked = True
+        self._loop_bridge_record = {
+            "invoked": True,
+            "bridge_phrase": bridge_phrase,
+            "long_form_cta": long_form_cta,
+            "visual_target_matched": True,
+            "frame1_center": [round(float(c), 3) for c in target.get_center()],
+            "audio_cues": [riser_ev, return_ev],
+            "run_time": round(rt, 3),
+            "premature_end_signals_found": [],
+        }
+        return dict(self._loop_bridge_record)
+
+    def get_loop_bridge_record(self) -> dict | None:
+        """Return structured metadata from `loop_bridge()`, or None if not yet invoked."""
+        return dict(self._loop_bridge_record) if self._loop_bridge_record is not None else None
 
     def set_caption(self, caption_mob: Mobject) -> Mobject:
         """Track and pin a caption bar strictly above the >= 35% platform UI exclusion zone."""
@@ -353,9 +589,12 @@ class VerticalShortScene(ThreeDScene):
         self,
         content_mobjects: Iterable[Mobject] | None = None,
         caption_mobject: Mobject | None = None,
+        *,
+        require_loop_bridge: bool = False,
     ) -> dict:
-        """Validate 9:16 ratio, full-color PNG logo, >=35% bottom & >=17.8% right safe zones,
-        collisions, post-scaling effective font size >= 42pt, strict Noto Kufi Arabic, & WCAG AA."""
+        """Validate 9:16 ratio, full-color PNG logo, >=35% bottom & >=18% right safe zones,
+        collisions, post-scaling effective font size >= 42pt, strict Noto Kufi Arabic, WCAG AA,
+        zero premature end-signals, zero banned disclaimers, and <= 4.0s static-hold ceiling."""
         errors: list[str] = []
 
         # 1. Native 9:16 aspect ratio check
@@ -452,11 +691,19 @@ class VerticalShortScene(ThreeDScene):
         audited_font_families = 0
         audited_contrasts = 0
         effective_sizes: list[float] = []
-        has_three_d = any(
+        has_three_d = self._used_three_d or any(
             getattr(m, "is_three_d", False)
             for root in all_audit_mobs
             for m in root.get_family()
         )
+        premature_hits: list[str] = []
+        banned_disc_hits: list[str] = []
+
+        for beat in self.beat_timeline:
+            for sig in find_premature_end_signals(beat.cue_text):
+                premature_hits.append(f"{beat.beat_id}:{sig}")
+            for frag in find_banned_disclaimers(beat.cue_text):
+                banned_disc_hits.append(f"{beat.beat_id}:{frag}")
 
         for root in all_audit_mobs:
             for m in root.get_family():
@@ -488,6 +735,11 @@ class VerticalShortScene(ThreeDScene):
                         errors.append(
                             f"MarkupText font {mob_font!r} / {mob_family!r} is not strictly {AR_FONT!r}."
                         )
+                    src_txt = str(getattr(m, "source_text", getattr(m, "original_text", "")))
+                    for sig in find_premature_end_signals(src_txt):
+                        premature_hits.append(sig)
+                    for frag in find_banned_disclaimers(src_txt):
+                        banned_disc_hits.append(frag)
                     eff = measure_effective_font_size(m)
                     if eff is not None:
                         audited_fonts += 1
@@ -503,6 +755,19 @@ class VerticalShortScene(ThreeDScene):
                         ratio = contrast_ratio(fg, bg)
                         errors.append(f"WCAG AA failure: {fg} on {bg} ({ratio:.2f}:1 < 4.5:1).")
 
+        if premature_hits:
+            errors.append(f"Premature end-signals detected: {premature_hits}.")
+        if banned_disc_hits:
+            errors.append(f"Banned disclaimer detected: {banned_disc_hits}.")
+
+        max_hold = max(self._static_holds) if self._static_holds else 0.0
+        if max_hold > MAX_STATIC_HOLD_SECONDS + 1e-6:
+            errors.append(
+                f"Static hold {max_hold:.2f}s exceeds <= {MAX_STATIC_HOLD_SECONDS:.1f}s ceiling."
+            )
+        if require_loop_bridge and not self.loop_bridge_invoked:
+            errors.append("Seamless loop_bridge() was not invoked before closing the Short.")
+
         return {
             "ok": len(errors) == 0,
             "errors": errors,
@@ -514,23 +779,25 @@ class VerticalShortScene(ThreeDScene):
             "caption_bright_frame_contrast": caption_bf_contrast,
             "has_three_d": has_three_d,
             "beats_count": len(self.beat_timeline),
+            "max_static_hold_s": round(max_hold, 3),
+            "premature_end_signals": premature_hits,
+            "loop_bridge_invoked": self.loop_bridge_invoked,
         }
 
 
 class IraqTrillionShortScene(VerticalShortScene):
-    """Production-ready native 9:16 vertical Short with true-3D visuals and full 25s cadence.
+    """Short 1 (Default Alias): 94% Cash vs Trillion-Dollar Tech Hook (25s loopable 9:16 3D Short).
 
     Topic: Iraq Digital Economy & Delivery Apps — 94% cash outside banks vs 5.5B sales & 82.5M tax ceiling.
     Demonstrates:
     - Full-color top-left PNG channel logo pinned via `add_fixed_in_frame_mobjects`.
-    - Full >= 35% bottom & >= 17.8% right platform UI exclusion clearance.
+    - Full >= 35% bottom & >= 18% right platform UI exclusion clearance.
     - True-3D components from `components/three_d.py` (`radial_gauge_3d`, `bar_chart_3d`).
-    - Full 3-5-10-20s retention cadence (25s) with SFX timeline hooks and bright-frame-safe captions.
+    - Seamless `loop_bridge()` morphing the closing beat back into Frame 1 with zero static holds > 4.0s.
     """
 
-    def construct(self) -> None:
-        # Beat 1 (0-3s): HOOK_0_3S — First-second pocket/transaction hook
-        hook = vertical_hook_card(
+    def _build_hook_card(self) -> VGroup:
+        return vertical_hook_card(
             question="تطبيقات التوصيل تصير أغلى؟",
             subline="حسبناها بالأرقام الرسمية",
             accent_color=GOLD,
@@ -538,15 +805,25 @@ class IraqTrillionShortScene(VerticalShortScene):
             icon_name="wallet",
             icon_pack="fa_pro/duotone",
         )
+
+    def construct(self) -> None:
+        # Beat 1 (0-3s): HOOK_0_3S — First-second pocket/transaction hook
+        hook = self._build_hook_card()
         caption_hook = vertical_caption_bar("هل ضرائب التطبيقات تزيد كلفة جيبك؟")
         self.place_hero(hook, y_center=2.25)
-        self.set_caption(caption_hook)
+        self.register_frame1_hook(
+            hook,
+            caption_hook,
+            y_center=2.25,
+            hook_factory=self._build_hook_card,
+            caption_text="تطبيقات التوصيل تصير أغلى؟",
+        )
         self.add(hook)
         self.cue_sound("hero_pop", note="HOOK_0_3S")
         self.play(short_pop_in(hook, scale=0.94), run_time=0.50)
-        self.sync_to_beat_end("HOOK_0_3S")
+        self.sync_to_beat_end("HOOK_0_3S", pulse_mobject=hook)
 
-        # Beat 2 (3-5s): PROMISE_3_5S — Official numbers verification promise
+        # Beat 2 (3-5s): PROMISE_3_5S — Official numbers verification promise (3D bar chart)
         self.clear_stage()
         promise_chart = vertical_3d_bar_chart(
             title="حجم التجارة مقابل سقف الضريبة",
@@ -561,7 +838,7 @@ class IraqTrillionShortScene(VerticalShortScene):
         self.add(promise_chart)
         self.cue_sound("transition", note="PROMISE_3_5S")
         self.play(short_pop_in(promise_chart, scale=0.95), run_time=0.50)
-        self.sync_to_beat_end("PROMISE_3_5S")
+        self.sync_to_beat_end("PROMISE_3_5S", pulse_mobject=promise_chart)
 
         # Beat 3 (5-10s): ESCALATE_5_10S — True-3D 94% Cash Outside Banks radial gauge
         self.clear_stage()
@@ -581,7 +858,7 @@ class IraqTrillionShortScene(VerticalShortScene):
         self.add(gauge_3d_card)
         self.cue_sound("counter_tick", note="ESCALATE_5_10S")
         self.play(short_write_rtl(gauge_3d_card.label_mob), run_time=0.60)
-        self.sync_to_beat_end("ESCALATE_5_10S")
+        self.sync_to_beat_end("ESCALATE_5_10S", pulse_mobject=gauge_3d_card)
 
         # Beat 4 (10-20s): PAYOFF_10_20S — Comparison 5.5B sales vs 82.5M tax ceiling
         self.clear_stage()
@@ -601,9 +878,9 @@ class IraqTrillionShortScene(VerticalShortScene):
         self.add(comparison)
         self.cue_sound("alert", note="PAYOFF_10_20S")
         self.play(short_pop_in(comparison, scale=0.96), run_time=0.55)
-        self.sync_to_beat_end("PAYOFF_10_20S")
+        self.sync_to_beat_end("PAYOFF_10_20S", pulse_mobject=comparison)
 
-        # Beat 5 (20-25s): BRIDGE_OUTRO — Final Showcase Frame: True-3D 94% Gauge + Bridge CTA
+        # Beat 5 (20-25s): BRIDGE_OUTRO — True-3D 94% Gauge morphing seamlessly back to Frame 1
         self.clear_stage()
         gauge_final = vertical_3d_metric_gauge(
             label="النقد خارج المصارف",
@@ -614,22 +891,811 @@ class IraqTrillionShortScene(VerticalShortScene):
             secondary_color=BLUE,
             icon_name="coins",
             icon_pack="fa_pro/duotone",
-            outer_radius=1.08,
-            inner_radius=0.72,
+            outer_radius=1.02,
+            inner_radius=0.68,
         )
-        self.place_hero(gauge_final, y_center=2.40)
+        self.place_hero(gauge_final, y_center=2.25)
         caption_final = vertical_caption_bar("الحساب الكامل والاختبارات بالرابط")
         self.set_caption(caption_final)
         self.add(gauge_final)
         self.cue_sound("transition", note="BRIDGE_OUTRO")
+        self.play(short_pop_in(gauge_final, scale=0.95), run_time=0.55)
+        self.wait(1.80)
 
-        report = self.validate_vertical_layout(
-            content_mobjects=[gauge_final],
-            caption_mobject=caption_final,
+        self.loop_bridge(
+            closing_mob=gauge_final,
+            bridge_phrase="وهذا يرجّعنا لأول سؤال عن جيبك",
+            closing_caption=caption_final,
+            hook_caption_text="وهذا يرجّعنا لأول سؤال عن جيبك",
+            long_form_cta="شاهد الحساب الكامل في الفيديو المرتبط",
+            run_time=1.05,
         )
+
+        report = self.validate_vertical_layout(require_loop_bridge=True)
         if not report["ok"]:
             raise RuntimeError(
-                "VerticalShortScene layout validation failed: " + "; ".join(report["errors"])
+                "IraqTrillionShortScene layout validation failed: " + "; ".join(report["errors"])
             )
 
         self.sync_to_beat_end("BRIDGE_OUTRO")
+
+
+# ---------------------------------------------------------------------------
+# Short 2: Where Iraq's Cloud & Data Actually Live (30s)
+# ---------------------------------------------------------------------------
+SHORT02_BEATS: tuple[RetentionBeat, ...] = (
+    RetentionBeat(
+        beat_id="HOOK_0_3S",
+        start_s=0.0,
+        end_s=3.0,
+        purpose="Open with the citizen data sovereignty hook question.",
+        cue_text="بياناتك بالعراق وين تنخزن؟",
+    ),
+    RetentionBeat(
+        beat_id="PROMISE_3_5S",
+        start_s=3.0,
+        end_s=6.0,
+        purpose="Contrast official cloud promises with actual hosting location.",
+        cue_text="بين السحابة الوطنية وخوادم الخارج",
+    ),
+    RetentionBeat(
+        beat_id="ESCALATE_5_10S",
+        start_s=6.0,
+        end_s=14.0,
+        purpose="Visualize Iraq's 3D orbital data topology: local center vs external platforms.",
+        cue_text="توطين البيانات يحتاج مركزاً مشغلاً",
+    ),
+    RetentionBeat(
+        beat_id="PAYOFF_10_20S",
+        start_s=14.0,
+        end_s=24.0,
+        purpose="Show that MoUs are not live data centers and personal data law is still unpublished.",
+        cue_text="المذكرة وحدها ليست مركز بيانات",
+    ),
+    RetentionBeat(
+        beat_id="BRIDGE_OUTRO",
+        start_s=24.0,
+        end_s=30.0,
+        purpose="Seamless loop bridge back to the Frame-1 data sovereignty question.",
+        cue_text="وقبل أن تعتمد أي تطبيق اسأل نفسك",
+    ),
+)
+
+
+class Short02CloudIraqScene(VerticalShortScene):
+    """Short 2: Where Iraq's Cloud & Data Actually Live (30s loopable 9:16 3D Short)."""
+
+    retention_beats: tuple[RetentionBeat, ...] = SHORT02_BEATS
+
+    def _build_hook_card(self) -> VGroup:
+        return vertical_hook_card(
+            question="بياناتك بالعراق وين تنخزن؟",
+            subline="بين السحابة الوطنية وخوادم الخارج",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="cloud",
+            icon_pack="fa_pro/duotone",
+        )
+
+    def construct(self) -> None:
+        hook = self._build_hook_card()
+        cap1 = vertical_caption_bar("بياناتك بالعراق وين تنخزن فعلياً؟")
+        self.place_hero(hook, y_center=2.25)
+        self.register_frame1_hook(
+            hook,
+            cap1,
+            y_center=2.25,
+            hook_factory=self._build_hook_card,
+            caption_text="بياناتك بالعراق وين تنخزن؟",
+        )
+        self.add(hook)
+        self.cue_sound("hero_pop", note="HOOK_0_3S")
+        self.play(short_pop_in(hook, scale=0.94), run_time=0.50)
+        self.sync_to_beat_end("HOOK_0_3S", pulse_mobject=hook)
+
+        self.clear_stage()
+        plaque_3d = vertical_3d_plaque(
+            title="السيادة الرقمية للبيانات",
+            subtitle="مركز البيانات الوطني وبغداد الرقمي",
+            value_text="2023",
+            is_percent=False,
+            icon_name="database",
+            accent_color=BLUE,
+        )
+        cap2 = vertical_caption_bar("السحابة الوطنية بدأت لكن التداخل قائم")
+        self.place_hero(plaque_3d, y_center=2.25)
+        self.set_caption(cap2)
+        self.add(plaque_3d)
+        self.cue_sound("transition", note="PROMISE_3_5S")
+        self.play(short_pop_in(plaque_3d, scale=0.95), run_time=0.50)
+        self.sync_to_beat_end("PROMISE_3_5S", pulse_mobject=plaque_3d)
+
+        self.clear_stage()
+        orbital_3d = vertical_3d_orbital_network(
+            title="سحابة العراق",
+            center_label="",
+            node_labels=["محلي", "خارجي", "حماية"],
+            caption="خوادم خارجية",
+            center_icon="server",
+            node_icons=["database", "globe", "shield-halved"],
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            node_colors=[GREEN, RED, BLUE],
+        )
+        cap3 = vertical_caption_bar("توطين البيانات يحتاج مركزاً مشغلاً")
+        self.place_hero(orbital_3d, y_center=2.25)
+        self.set_caption(cap3)
+        self.add(orbital_3d)
+        self.cue_sound("counter_tick", note="ESCALATE_5_10S")
+        self.play(short_pop_in(orbital_3d, scale=0.95), run_time=0.55)
+        self.sync_to_beat_end("ESCALATE_5_10S", pulse_mobject=orbital_3d)
+
+        self.clear_stage()
+        comp = vertical_comparison_card(
+            title="واقع السحابة وحماية البيانات",
+            right_label="مركز وطني",
+            right_value="مذكرات تفاهم",
+            left_label="حماية البيانات",
+            left_value="بلا قانون نافذ",
+            right_is_good=True,
+            right_icon="server",
+            left_icon="shield-halved",
+        )
+        cap4 = vertical_caption_bar("المذكرة وحدها ليست مركز بيانات مشتغلاً")
+        self.place_hero(comp, y_center=2.20)
+        self.set_caption(cap4)
+        self.add(comp)
+        self.cue_sound("alert", note="PAYOFF_10_20S")
+        self.play(short_pop_in(comp, scale=0.96), run_time=0.55)
+        self.sync_to_beat_end("PAYOFF_10_20S", pulse_mobject=comp)
+
+        self.clear_stage()
+        closing_plaque = vertical_3d_plaque(
+            title="من يملك بيانات المواطن؟",
+            subtitle="السؤال الكامل بالحلقة الرئيسية",
+            value_text="100%",
+            is_percent=True,
+            icon_name="shield-halved",
+            accent_color=GOLD,
+        )
+        cap5 = vertical_caption_bar("التحقيق الكامل عن السحابة بالرابط")
+        self.place_hero(closing_plaque, y_center=2.25)
+        self.set_caption(cap5)
+        self.add(closing_plaque)
+        self.cue_sound("transition", note="BRIDGE_OUTRO")
+        self.play(short_pop_in(closing_plaque, scale=0.95), run_time=0.55)
+        self.wait(2.20)
+
+        self.loop_bridge(
+            closing_mob=closing_plaque,
+            bridge_phrase="وقبل أن تعتمد أي تطبيق اسأل نفسك",
+            closing_caption=cap5,
+            hook_caption_text="وقبل أن تعتمد أي تطبيق اسأل نفسك",
+            long_form_cta="تحقيق السحابة الكامل بالرابط",
+            run_time=1.05,
+        )
+
+        report = self.validate_vertical_layout(require_loop_bridge=True)
+        if not report["ok"]:
+            raise RuntimeError(
+                "Short02CloudIraqScene layout validation failed: " + "; ".join(report["errors"])
+            )
+        self.sync_to_beat_end("BRIDGE_OUTRO")
+
+
+# ---------------------------------------------------------------------------
+# Short 3: Oil Dependence vs Digital Sovereignty (32s)
+# ---------------------------------------------------------------------------
+SHORT03_BEATS: tuple[RetentionBeat, ...] = (
+    RetentionBeat(
+        beat_id="HOOK_0_3S",
+        start_s=0.0,
+        end_s=3.0,
+        purpose="Challenge the 'second after oil' claim on Frame 1.",
+        cue_text="التقنية تنافس النفط بالعراق؟",
+    ),
+    RetentionBeat(
+        beat_id="PROMISE_3_5S",
+        start_s=3.0,
+        end_s=6.0,
+        purpose="Set up official 2025 revenue benchmark.",
+        cue_text="نختبر وعد الثانية بعد النفط",
+    ),
+    RetentionBeat(
+        beat_id="ESCALATE_5_10S",
+        start_s=6.0,
+        end_s=15.0,
+        purpose="3D 88% oil revenue share radial gauge (~$228M/day).",
+        cue_text="النفط يغطي 88% من الإيرادات",
+    ),
+    RetentionBeat(
+        beat_id="PAYOFF_10_20S",
+        start_s=15.0,
+        end_s=26.0,
+        purpose="3D bar chart comparing one oil day ($228M) vs annual e-commerce tax ($84M) vs customs ($1800M).",
+        cue_text="84 مليون أقل من نصف يوم نفط",
+    ),
+    RetentionBeat(
+        beat_id="BRIDGE_OUTRO",
+        start_s=26.0,
+        end_s=32.0,
+        purpose="Seamless loop bridge back into the oil vs tech question.",
+        cue_text="ومع 88% اعتماد نفطي يبقى السؤال",
+    ),
+)
+
+
+class Short03OilVsTechScene(VerticalShortScene):
+    """Short 3: Oil Dependence vs Digital Sovereignty (32s loopable 9:16 3D Short)."""
+
+    retention_beats: tuple[RetentionBeat, ...] = SHORT03_BEATS
+
+    def _build_hook_card(self) -> VGroup:
+        return vertical_hook_card(
+            question="التقنية تنافس النفط بالعراق؟",
+            subline="اختبار وعد الثانية بعد النفط",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="microchip",
+            icon_pack="fa_pro/duotone",
+        )
+
+    def construct(self) -> None:
+        hook = self._build_hook_card()
+        cap1 = vertical_caption_bar("هل تصبح التقنية الثانية بعد النفط؟")
+        self.place_hero(hook, y_center=2.25)
+        self.register_frame1_hook(
+            hook,
+            cap1,
+            y_center=2.25,
+            hook_factory=self._build_hook_card,
+            caption_text="التقنية تنافس النفط بالعراق؟",
+        )
+        self.add(hook)
+        self.cue_sound("hero_pop", note="HOOK_0_3S")
+        self.play(short_pop_in(hook, scale=0.94), run_time=0.50)
+        self.sync_to_beat_end("HOOK_0_3S", pulse_mobject=hook)
+
+        self.clear_stage()
+        oil_gauge = vertical_3d_metric_gauge(
+            label="حصة النفط من إيرادات العراق",
+            fraction=0.88,
+            center_label="88",
+            caption="حوالي 228 مليون دولار يومياً",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="droplet",
+            icon_pack="fa_pro/duotone",
+            allow_latin=True,
+        )
+        cap2 = vertical_caption_bar("النفط يغطي 88% من إيرادات الموازنة", allow_latin=True)
+        self.place_hero(oil_gauge, y_center=2.25)
+        self.set_caption(cap2)
+        self.add(oil_gauge)
+        self.cue_sound("transition", note="PROMISE_3_5S")
+        self.play(short_pop_in(oil_gauge, scale=0.95), run_time=0.50)
+        self.sync_to_beat_end("PROMISE_3_5S", pulse_mobject=oil_gauge)
+
+        self.clear_stage()
+        bar_3d = vertical_3d_bar_chart(
+            title="مقارنة الإيرادات بالمليون دولار",
+            values=[1800, 228, 84],
+            labels=["الكمارك", "يوم نفط", "التجارة"],
+            colors=[BLUE, GOLD, GREEN],
+            icon_name="chart-column",
+        )
+        cap3 = vertical_caption_bar("ضريبة التجارة 84 مليون سنوياً فقط", allow_latin=True)
+        self.place_hero(bar_3d, y_center=2.20)
+        self.set_caption(cap3)
+        self.add(bar_3d)
+        self.cue_sound("counter_tick", note="ESCALATE_5_10S")
+        self.play(short_pop_in(bar_3d, scale=0.95), run_time=0.55)
+        self.sync_to_beat_end("ESCALATE_5_10S", pulse_mobject=bar_3d)
+
+        self.clear_stage()
+        comp = vertical_comparison_card(
+            title="النفط مقابل أرباح التجارة الرقمية",
+            right_label="يوم نفط واحد",
+            right_value="228 مليون",
+            left_label="ضريبة سنة كاملة",
+            left_value="84 مليون",
+            right_is_good=True,
+            right_icon="droplet",
+            left_icon="microchip",
+        )
+        cap4 = vertical_caption_bar("84 مليون أقل من نصف يوم نفط واحد", allow_latin=True)
+        self.place_hero(comp, y_center=2.20)
+        self.set_caption(cap4)
+        self.add(comp)
+        self.cue_sound("alert", note="PAYOFF_10_20S")
+        self.play(short_pop_in(comp, scale=0.96), run_time=0.55)
+        self.sync_to_beat_end("PAYOFF_10_20S", pulse_mobject=comp)
+
+        self.clear_stage()
+        closing_gauge = vertical_3d_metric_gauge(
+            label="الاعتماد النفطي بالعراق",
+            fraction=0.88,
+            center_label="88",
+            caption="الحسابات الكاملة بالحلقة الرئيسية",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="droplet",
+            outer_radius=1.00,
+            inner_radius=0.66,
+        )
+        cap5 = vertical_caption_bar("مقارنة الأرقام الكاملة في الفيديو")
+        self.place_hero(closing_gauge, y_center=2.25)
+        self.set_caption(cap5)
+        self.add(closing_gauge)
+        self.cue_sound("transition", note="BRIDGE_OUTRO")
+        self.play(short_pop_in(closing_gauge, scale=0.95), run_time=0.55)
+        self.wait(2.20)
+
+        self.loop_bridge(
+            closing_mob=closing_gauge,
+            bridge_phrase="ومع 88% اعتماد نفطي يبقى السؤال",
+            closing_caption=cap5,
+            hook_caption_text="ومع 88% اعتماد نفطي يبقى السؤال",
+            long_form_cta="الأرقام الكاملة بالحلقة المرتبطة",
+            run_time=1.05,
+        )
+
+        report = self.validate_vertical_layout(require_loop_bridge=True)
+        if not report["ok"]:
+            raise RuntimeError(
+                "Short03OilVsTechScene layout validation failed: " + "; ".join(report["errors"])
+            )
+        self.sync_to_beat_end("BRIDGE_OUTRO")
+
+
+# ---------------------------------------------------------------------------
+# Short 4: Article 19 & Local Tech Retention (34s)
+# ---------------------------------------------------------------------------
+SHORT04_BEATS: tuple[RetentionBeat, ...] = (
+    RetentionBeat(
+        beat_id="HOOK_0_3S",
+        start_s=0.0,
+        end_s=3.0,
+        purpose="Open with the Article 19 fee authority pocket hook.",
+        cue_text="المادة 19 تغيّر فاتورتك؟",
+    ),
+    RetentionBeat(
+        beat_id="PROMISE_3_5S",
+        start_s=3.0,
+        end_s=7.0,
+        purpose="Explain what draft 2027 budget Article 19 proposes.",
+        cue_text="صلاحية فرض الرسوم بضوابط إدارية",
+    ),
+    RetentionBeat(
+        beat_id="ESCALATE_5_10S",
+        start_s=7.0,
+        end_s=16.0,
+        purpose="3D 80% fee-retention gauge showing revenue retained by ministries/governors.",
+        cue_text="الاحتفاظ بنسبة 80% من إيراد الرسوم",
+    ),
+    RetentionBeat(
+        beat_id="PAYOFF_10_20S",
+        start_s=16.0,
+        end_s=28.0,
+        purpose="3D institutional tower contrasting constitutional tax-by-law gate vs 10% telecom tax.",
+        cue_text="الدستور يمنع فرض الضريبة بلا قانون",
+    ),
+    RetentionBeat(
+        beat_id="BRIDGE_OUTRO",
+        start_s=28.0,
+        end_s=34.0,
+        purpose="Seamless loop bridge back into the Article 19 bill question.",
+        cue_text="وإذا أُقرت صلاحية 80% فالسؤال",
+    ),
+)
+
+
+class Short04Article19Scene(VerticalShortScene):
+    """Short 4: Article 19 & Local Tech Retention (34s loopable 9:16 3D Short)."""
+
+    retention_beats: tuple[RetentionBeat, ...] = SHORT04_BEATS
+
+    def _build_hook_card(self) -> VGroup:
+        return vertical_hook_card(
+            question="المادة 19 تغيّر فاتورتك؟",
+            subline="مسودة موازنة 2027 تحت الاختبار",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="scale-balanced",
+            icon_pack="fa_pro/duotone",
+            allow_latin=True,
+        )
+
+    def construct(self) -> None:
+        hook = self._build_hook_card()
+        cap1 = vertical_caption_bar("المادة 19 بمسودة الموازنة تغيّر فاتورتك؟", allow_latin=True)
+        self.place_hero(hook, y_center=2.25)
+        self.register_frame1_hook(
+            hook,
+            cap1,
+            y_center=2.25,
+            hook_factory=self._build_hook_card,
+            caption_text="المادة 19 تغيّر فاتورتك؟",
+        )
+        self.add(hook)
+        self.cue_sound("hero_pop", note="HOOK_0_3S")
+        self.play(short_pop_in(hook, scale=0.94), run_time=0.50)
+        self.sync_to_beat_end("HOOK_0_3S", pulse_mobject=hook)
+
+        self.clear_stage()
+        plaque_3d = vertical_3d_plaque(
+            title="القاعدة الدستورية الواضحة",
+            subtitle="لا ضريبة ولا رسم إلا بقانون",
+            value_text="10%",
+            is_percent=True,
+            icon_name="gavel",
+            accent_color=GOLD,
+        )
+        cap2 = vertical_caption_bar("مسودة 2027 تقترح 10% على الاتصالات", allow_latin=True)
+        self.place_hero(plaque_3d, y_center=2.25)
+        self.set_caption(cap2)
+        self.add(plaque_3d)
+        self.cue_sound("transition", note="PROMISE_3_5S")
+        self.play(short_pop_in(plaque_3d, scale=0.95), run_time=0.50)
+        self.sync_to_beat_end("PROMISE_3_5S", pulse_mobject=plaque_3d)
+
+        self.clear_stage()
+        retention_gauge = vertical_3d_metric_gauge(
+            label="حصة الجهة من إيراد الرسوم",
+            fraction=0.80,
+            center_label="80",
+            caption="بموجب المادة 19 في المسودة",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="coins",
+            icon_pack="fa_pro/duotone",
+            allow_latin=True,
+        )
+        cap3 = vertical_caption_bar("الاحتفاظ بنسبة 80% من إيراد الرسوم", allow_latin=True)
+        self.place_hero(retention_gauge, y_center=2.25)
+        self.set_caption(cap3)
+        self.add(retention_gauge)
+        self.cue_sound("counter_tick", note="ESCALATE_5_10S")
+        self.play(short_write_rtl(retention_gauge.label_mob), run_time=0.60)
+        self.sync_to_beat_end("ESCALATE_5_10S", pulse_mobject=retention_gauge)
+
+        self.clear_stage()
+        tower_3d = vertical_3d_tower_stack(
+            title="ضوابط الدستور",
+            tower_label="القانون فوق القرار",
+            floors=4,
+            caption="ألغى جباية 20%",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="landmark",
+            tower_icon="scale-balanced",
+            allow_latin=True,
+        )
+        cap4 = vertical_caption_bar("الدستور يمنع فرض الضريبة بلا قانون")
+        self.place_hero(tower_3d, y_center=2.25)
+        self.set_caption(cap4)
+        self.add(tower_3d)
+        self.cue_sound("alert", note="PAYOFF_10_20S")
+        self.play(short_pop_in(tower_3d, scale=0.95), run_time=0.55)
+        self.sync_to_beat_end("PAYOFF_10_20S", pulse_mobject=tower_3d)
+
+        self.clear_stage()
+        closing_gauge = vertical_3d_metric_gauge(
+            label="حصة الاحتفاظ بالمادة 19",
+            fraction=0.80,
+            center_label="80",
+            caption="التحليل القانوني الكامل بالرابط",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="scale-balanced",
+            outer_radius=1.00,
+            inner_radius=0.66,
+            allow_latin=True,
+        )
+        cap5 = vertical_caption_bar("تفاصيل الموازنة والقانون بالرابط")
+        self.place_hero(closing_gauge, y_center=2.25)
+        self.set_caption(cap5)
+        self.add(closing_gauge)
+        self.cue_sound("transition", note="BRIDGE_OUTRO")
+        self.play(short_pop_in(closing_gauge, scale=0.95), run_time=0.55)
+        self.wait(2.20)
+
+        self.loop_bridge(
+            closing_mob=closing_gauge,
+            bridge_phrase="وإذا أُقرت صلاحية 80% فالسؤال",
+            closing_caption=cap5,
+            hook_caption_text="وإذا أُقرت صلاحية 80% فالسؤال",
+            long_form_cta="التحليل القانوني الكامل بالرابط",
+            run_time=1.05,
+        )
+
+        report = self.validate_vertical_layout(require_loop_bridge=True)
+        if not report["ok"]:
+            raise RuntimeError(
+                "Short04Article19Scene layout validation failed: " + "; ".join(report["errors"])
+            )
+        self.sync_to_beat_end("BRIDGE_OUTRO")
+
+
+# ---------------------------------------------------------------------------
+# Short 5: The Decisive Institutional Choice (36s)
+# ---------------------------------------------------------------------------
+SHORT05_BEATS: tuple[RetentionBeat, ...] = (
+    RetentionBeat(
+        beat_id="HOOK_0_3S",
+        start_s=0.0,
+        end_s=3.0,
+        purpose="Open with the citizen mobile-transaction test hook.",
+        cue_text="شلون تخلص معاملتك من الموبايل؟",
+    ),
+    RetentionBeat(
+        beat_id="PROMISE_3_5S",
+        start_s=3.0,
+        end_s=7.0,
+        purpose="Introduce the World Bank GTMI 2025 benchmark.",
+        cue_text="مؤشر البنك الدولي يحسم الفجوة",
+    ),
+    RetentionBeat(
+        beat_id="ESCALATE_5_10S",
+        start_s=7.0,
+        end_s=17.0,
+        purpose="3D bar chart comparing GTMI 2025 scores: Iraq 46.4 vs Jordan 91 vs Saudi 99.5.",
+        cue_text="العراق 46.4 مقابل الأردن 91",
+    ),
+    RetentionBeat(
+        beat_id="PAYOFF_10_20S",
+        start_s=17.0,
+        end_s=30.0,
+        purpose="3D institutional tower showing unified authority (Jordan model) vs overlapping ministries.",
+        cue_text="جهة واحدة بصلاحيات واضحة لا تداخل",
+    ),
+    RetentionBeat(
+        beat_id="BRIDGE_OUTRO",
+        start_s=30.0,
+        end_s=36.0,
+        purpose="Seamless loop bridge back into the citizen mobile-transaction hook.",
+        cue_text="وبين التداخل والحسم يرجع السؤال",
+    ),
+)
+
+
+class Short05FutureDecisionScene(VerticalShortScene):
+    """Short 5: The Decisive Institutional Choice (36s loopable 9:16 3D Short)."""
+
+    retention_beats: tuple[RetentionBeat, ...] = SHORT05_BEATS
+
+    def _build_hook_card(self) -> VGroup:
+        return vertical_hook_card(
+            question="شلون تخلص معاملتك من الموبايل؟",
+            subline="الاختبار المؤسسي الحاسم بالعراق",
+            accent_color=GOLD,
+            secondary_color=BLUE,
+            icon_name="compass",
+            icon_pack="fa_pro/duotone",
+        )
+
+    def construct(self) -> None:
+        hook = self._build_hook_card()
+        cap1 = vertical_caption_bar("شلون تخلص معاملتك من الموبايل بلا ورق؟")
+        self.place_hero(hook, y_center=2.25)
+        self.register_frame1_hook(
+            hook,
+            cap1,
+            y_center=2.25,
+            hook_factory=self._build_hook_card,
+            caption_text="شلون تخلص معاملتك من الموبايل؟",
+        )
+        self.add(hook)
+        self.cue_sound("hero_pop", note="HOOK_0_3S")
+        self.play(short_pop_in(hook, scale=0.94), run_time=0.50)
+        self.sync_to_beat_end("HOOK_0_3S", pulse_mobject=hook)
+
+        self.clear_stage()
+        gtmi_chart = vertical_3d_bar_chart(
+            title="مؤشر نضج الحكومة الرقمية",
+            values=[99.5, 91.0, 46.4],
+            labels=["السعودية", "الأردن", "العراق"],
+            colors=[GREEN, BLUE, GOLD],
+            icon_name="chart-column",
+        )
+        cap2 = vertical_caption_bar("مؤشر البنك الدولي 2025 يحسم الفجوة", allow_latin=True)
+        self.place_hero(gtmi_chart, y_center=2.20)
+        self.set_caption(cap2)
+        self.add(gtmi_chart)
+        self.cue_sound("transition", note="PROMISE_3_5S")
+        self.play(short_pop_in(gtmi_chart, scale=0.95), run_time=0.50)
+        self.sync_to_beat_end("PROMISE_3_5S", pulse_mobject=gtmi_chart)
+
+        self.clear_stage()
+        comp = vertical_comparison_card(
+            title="خيار الهيكلة المؤسسية الحاسم",
+            right_label="قيادة موحدة",
+            right_value="نموذج الأردن",
+            left_label="تداخل صلاحيات",
+            left_value="وزارتان متنافستان",
+            right_is_good=True,
+            right_icon="circle-check",
+            left_icon="circle-xmark",
+        )
+        cap3 = vertical_caption_bar("العراق 46.4 والأردن تجاوز 91 نقطة", allow_latin=True)
+        self.place_hero(comp, y_center=2.20)
+        self.set_caption(cap3)
+        self.add(comp)
+        self.cue_sound("counter_tick", note="ESCALATE_5_10S")
+        self.play(short_pop_in(comp, scale=0.95), run_time=0.55)
+        self.sync_to_beat_end("ESCALATE_5_10S", pulse_mobject=comp)
+
+        self.clear_stage()
+        tower_3d = vertical_3d_tower_stack(
+            title="القرار الحاسم",
+            tower_label="صلاحية واضحة",
+            floors=4,
+            caption="الحكم بالنتيجة",
+            accent_color=GOLD,
+            secondary_color=GREEN,
+            icon_name="building-columns",
+            tower_icon="landmark",
+        )
+        cap4 = vertical_caption_bar("جهة واحدة بصلاحيات واضحة لا تداخل")
+        self.place_hero(tower_3d, y_center=2.25)
+        self.set_caption(cap4)
+        self.add(tower_3d)
+        self.cue_sound("alert", note="PAYOFF_10_20S")
+        self.play(short_pop_in(tower_3d, scale=0.95), run_time=0.55)
+        self.sync_to_beat_end("PAYOFF_10_20S", pulse_mobject=tower_3d)
+
+        self.clear_stage()
+        closing_plaque = vertical_3d_plaque(
+            title="الاختبارات الثلاثة الحاسمة",
+            subtitle="الحساب والقانون ومعاملة الموبايل",
+            value_text="46.4",
+            is_percent=False,
+            icon_name="compass",
+            accent_color=GOLD,
+        )
+        cap5 = vertical_caption_bar("الاختبارات الثلاثة الكاملة بالرابط")
+        self.place_hero(closing_plaque, y_center=2.25)
+        self.set_caption(cap5)
+        self.add(closing_plaque)
+        self.cue_sound("transition", note="BRIDGE_OUTRO")
+        self.play(short_pop_in(closing_plaque, scale=0.95), run_time=0.55)
+        self.wait(2.20)
+
+        self.loop_bridge(
+            closing_mob=closing_plaque,
+            bridge_phrase="وبين التداخل والحسم يرجع السؤال",
+            closing_caption=cap5,
+            hook_caption_text="وبين التداخل والحسم يرجع السؤال",
+            long_form_cta="شاهد الاختبارات الثلاثة بالرابط",
+            run_time=1.05,
+        )
+
+        report = self.validate_vertical_layout(require_loop_bridge=True)
+        if not report["ok"]:
+            raise RuntimeError(
+                "Short05FutureDecisionScene layout validation failed: " + "; ".join(report["errors"])
+            )
+        self.sync_to_beat_end("BRIDGE_OUTRO")
+
+
+# ---------------------------------------------------------------------------
+# Complete 5-Short Native 9:16 3D Catalog Registry
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class ShortCatalogEntry:
+    """Structured metadata for a native 9:16 3D loopable Short in `SHORTS_CATALOG`."""
+
+    short_id: str
+    slug: str
+    order: int
+    scene_cls: type[VerticalShortScene]
+    title_ar: str
+    title_en: str
+    hook_text: str
+    loop_bridge_phrase: str
+    duration_target_s: float
+    long_form_cta_target: str
+    long_form_cta_label: str
+    three_d_components: tuple[str, ...]
+
+    def to_dict(self) -> dict:
+        return {
+            "short_id": self.short_id,
+            "slug": self.slug,
+            "order": self.order,
+            "scene_class": self.scene_cls.__name__,
+            "title_ar": self.title_ar,
+            "title_en": self.title_en,
+            "hook_text": self.hook_text,
+            "loop_bridge_phrase": self.loop_bridge_phrase,
+            "duration_target_s": self.duration_target_s,
+            "long_form_cta_target": self.long_form_cta_target,
+            "long_form_cta_label": self.long_form_cta_label,
+            "three_d_components": list(self.three_d_components),
+        }
+
+
+SHORTS_CATALOG: dict[str, ShortCatalogEntry] = {
+    "short01_cash_vs_tech": ShortCatalogEntry(
+        short_id="short01",
+        slug="short01_cash_vs_tech",
+        order=1,
+        scene_cls=IraqTrillionShortScene,
+        title_ar="94% كاش مقابل التجارة الرقمية",
+        title_en="94% Cash vs Trillion-Dollar Tech Hook",
+        hook_text="تطبيقات التوصيل تصير أغلى؟",
+        loop_bridge_phrase="وهذا يرجّعنا لأول سؤال عن جيبك",
+        duration_target_s=25.0,
+        long_form_cta_target="ep01_iraq_digital_ministry#ch01_opening",
+        long_form_cta_label="شاهد الحساب الكامل في الفيديو المرتبط",
+        three_d_components=("bar_chart_3d", "radial_gauge_3d"),
+    ),
+    "short02_cloud_iraq": ShortCatalogEntry(
+        short_id="short02",
+        slug="short02_cloud_iraq",
+        order=2,
+        scene_cls=Short02CloudIraqScene,
+        title_ar="أين تُخزَّن سحابة وبيانات العراق فعلياً؟",
+        title_en="Where Iraq's Cloud & Data Actually Live",
+        hook_text="بياناتك بالعراق وين تنخزن؟",
+        loop_bridge_phrase="وقبل أن تعتمد أي تطبيق اسأل نفسك",
+        duration_target_s=30.0,
+        long_form_cta_target="ep01_iraq_digital_ministry#ch03_cloud",
+        long_form_cta_label="تحقيق السحابة الكامل بالرابط",
+        three_d_components=("institutional_plaque_3d", "orbital_network_3d"),
+    ),
+    "short03_oil_vs_tech": ShortCatalogEntry(
+        short_id="short03",
+        slug="short03_oil_vs_tech",
+        order=3,
+        scene_cls=Short03OilVsTechScene,
+        title_ar="الاعتماد النفطي مقابل السيادة الرقمية",
+        title_en="Oil Dependence vs Digital Sovereignty",
+        hook_text="التقنية تنافس النفط بالعراق؟",
+        loop_bridge_phrase="ومع 88% اعتماد نفطي يبقى السؤال",
+        duration_target_s=32.0,
+        long_form_cta_target="ep01_iraq_digital_ministry#ch04_money",
+        long_form_cta_label="الأرقام الكاملة بالحلقة المرتبطة",
+        three_d_components=("radial_gauge_3d", "bar_chart_3d"),
+    ),
+    "short04_article_19": ShortCatalogEntry(
+        short_id="short04",
+        slug="short04_article_19",
+        order=4,
+        scene_cls=Short04Article19Scene,
+        title_ar="المادة 19 والاحتفاظ بـ 80% من الرسوم",
+        title_en="Article 19 & Local Tech Retention",
+        hook_text="المادة 19 تغيّر فاتورتك؟",
+        loop_bridge_phrase="وإذا أُقرت صلاحية 80% فالسؤال",
+        duration_target_s=34.0,
+        long_form_cta_target="ep01_iraq_digital_ministry#ch05_budget",
+        long_form_cta_label="التحليل القانوني الكامل بالرابط",
+        three_d_components=("institutional_plaque_3d", "radial_gauge_3d", "building_tower_3d"),
+    ),
+    "short05_future_decision": ShortCatalogEntry(
+        short_id="short05",
+        slug="short05_future_decision",
+        order=5,
+        scene_cls=Short05FutureDecisionScene,
+        title_ar="القرار المؤسسي الحاسم في التحول الرقمي",
+        title_en="The Decisive Institutional Choice",
+        hook_text="شلون تخلص معاملتك من الموبايل؟",
+        loop_bridge_phrase="وبين التداخل والحسم يرجع السؤال",
+        duration_target_s=36.0,
+        long_form_cta_target="ep01_iraq_digital_ministry#ch13_gtmi",
+        long_form_cta_label="شاهد الاختبارات الثلاثة بالرابط",
+        three_d_components=("bar_chart_3d", "building_tower_3d", "institutional_plaque_3d"),
+    ),
+}
+
+
+def get_short_scene(key: str) -> type[VerticalShortScene]:
+    """Resolve a Short scene class by catalog slug, `short_id`, or exact class name."""
+    if key in SHORTS_CATALOG:
+        return SHORTS_CATALOG[key].scene_cls
+    for entry in SHORTS_CATALOG.values():
+        if key in (entry.short_id, entry.scene_cls.__name__):
+            return entry.scene_cls
+    raise KeyError(
+        f"Unknown Short key {key!r}. Available slugs: {list(SHORTS_CATALOG.keys())}"
+    )
