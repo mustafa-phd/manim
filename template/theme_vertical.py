@@ -9,6 +9,9 @@ Enforces:
 """
 from __future__ import annotations
 
+import importlib.util
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 PIXEL_WIDTH_4K = 2160
@@ -57,39 +60,39 @@ C_VERTICAL = SimpleNamespace(
 )
 
 
-def _lin(c: int) -> float:
-    v = c / 255.0
-    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+# ---------- WCAG 2.2 AA contrast helpers (single source of truth in brand/theme.py; sRGB 0.04045) ---
+def _load_canonical_theme():
+    brand_theme = Path(__file__).resolve().parent / "brand" / "theme.py"
+    for mod_name in ("theme", "brand.theme"):
+        mod = sys.modules.get(mod_name)
+        mod_file = getattr(mod, "__file__", None)
+        if mod_file and Path(mod_file).resolve() == brand_theme:
+            return mod
+    brand_dir = str(brand_theme.parent)
+    if brand_dir not in sys.path:
+        sys.path.insert(0, brand_dir)
+    try:
+        import theme as mod
+
+        if getattr(mod, "__file__", None) and Path(mod.__file__).resolve() == brand_theme:
+            return mod
+    except ImportError:
+        pass
+    spec = importlib.util.spec_from_file_location("_template_brand_theme", brand_theme)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def luminance(hex_color: str) -> float:
-    h = str(hex_color).lstrip("#")[:6]
-    r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
-    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
-
-
-def contrast_ratio(fg: str, bg: str) -> float:
-    hi, lo = sorted((luminance(fg), luminance(bg)), reverse=True)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-def wcag_ok(fg: str, bg: str, large: bool = False) -> bool:
-    return contrast_ratio(fg, bg) >= (3.0 if large else 4.5)
-
-
-def best_text_color(bg_hex: str, candidates: tuple[str, ...] = ("#FFFFFF", "#0B0120")) -> str:
-    return max(candidates, key=lambda fg: contrast_ratio(fg, bg_hex))
-
-
-def ensure_contrast(
-    fg_hex: str,
-    bg_hex: str,
-    large: bool = False,
-    fallbacks: tuple[str, ...] = ("#FFFFFF", "#FFF7E6", "#0B0120"),
-) -> str:
-    if wcag_ok(fg_hex, bg_hex, large=large):
-        return fg_hex
-    return best_text_color(bg_hex, candidates=(fg_hex, *fallbacks))
+_THEME = _load_canonical_theme()
+_lin = _THEME._lin
+luminance = _THEME.luminance
+contrast_ratio = _THEME.contrast_ratio
+wcag_ok = _THEME.wcag_ok
+best_text_color = _THEME.best_text_color
+ensure_contrast = _THEME.ensure_contrast
+validate_palette = _THEME.validate_palette
 
 
 def enforce_vertical_font_size(font_size: float) -> float:
@@ -130,45 +133,11 @@ def configure_vertical_scene(cfg=None, master_4k: bool = False) -> None:
 
 
 def validate_vertical_theme() -> None:
-    """Exhaustively validate all WCAG 2.2 AA palette pairs (BG, SURFACE, INDIGO, UI tracks/borders, DATA) and >= 42 pt vertical Shorts type scale."""
-    pairs = [
-        ("TEXT", "BG", False),
-        ("TEXT_MUTED", "BG", False),
-        ("ACCENT", "BG", False),
-        ("WARN", "BG", False),
-        ("GOOD", "BG", False),
-        ("BAD", "BG", False),
-        ("TEXT", "SURFACE", False),
-        ("TEXT_MUTED", "SURFACE", False),
-        ("ACCENT", "SURFACE", False),
-        ("WARN", "SURFACE", False),
-        ("GOOD", "SURFACE", False),
-        ("BAD", "SURFACE", False),
-        ("TEXT", "INDIGO", False),
-        ("TEXT_MUTED", "INDIGO", False),
-        ("ACCENT", "INDIGO", False),
-        ("WARN", "INDIGO", False),
-        ("GOOD", "INDIGO", False),
-        ("BAD", "INDIGO", False),
-        ("TRACK", "BG", True),
-        ("TRACK", "SURFACE", True),
-        ("TRACK", "INDIGO", True),
-        ("BORDER", "BG", True),
-        ("BORDER", "SURFACE", True),
-        ("BORDER", "INDIGO", True),
-    ]
-    bad = [
-        f"{f} on {b}: {contrast_ratio(getattr(C_VERTICAL, f), getattr(C_VERTICAL, b)):.2f}:1"
-        for f, b, large in pairs
-        if not wcag_ok(getattr(C_VERTICAL, f), getattr(C_VERTICAL, b), large)
-    ]
-    for b in ("BG", "SURFACE", "INDIGO"):
-        bg_hex = getattr(C_VERTICAL, b)
-        for idx, col in enumerate(C_VERTICAL.DATA):
-            if not wcag_ok(col, bg_hex, large=False):
-                bad.append(f"DATA[{idx}] ({col}) on {b}: {contrast_ratio(col, bg_hex):.2f}:1")
-    if bad:
-        raise ValueError("Vertical theme WCAG contrast failures: " + "; ".join(bad))
+    """Exhaustively validate all WCAG 2.2 AA palette pairs (via brand/theme.py) and >= 42 pt vertical Shorts type scale."""
+    try:
+        validate_palette(C_VERTICAL)
+    except ValueError as exc:
+        raise ValueError(f"Vertical theme {exc}") from exc
     for name, val in vars(SIZE_VERTICAL).items():
         if val < MIN_FONT_SIZE:
             raise ValueError(f"SIZE_VERTICAL.{name} = {val} < MIN_FONT_SIZE ({MIN_FONT_SIZE})")

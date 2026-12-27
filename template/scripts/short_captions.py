@@ -69,7 +69,7 @@ def build_burn_captions_cmd(
     sub_escaped = _escape_ffmpeg_path(subtitle_path)
     style = (
         f"FontName={font_name},FontSize={safe_size},Bold=1,"
-        f"PrimaryColour=&H00FFFFFF,BackColour=&H88471024,BorderStyle=3,"
+        f"PrimaryColour=&H00FFFFFF,BackColour=&H1E471024,BorderStyle=3,"
         f"Outline=1,Shadow=0,Alignment=2,MarginV={margin_v}"
     )
     vf = f"subtitles='{sub_escaped}':force_style='{style}'"
@@ -171,7 +171,7 @@ def main(argv=None):
         if not args.srt or not args.burn_out:
             sys.exit("--burn-video requires both --srt and --burn-out")
         cmd = build_burn_captions_cmd(args.burn_video, args.srt, args.burn_out, font_size=args.font_size)
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
         if proc.returncode:
             sys.exit(f"FAILED burn-in: {proc.stderr[-1500:]}")
     sys.exit(0)
