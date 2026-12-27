@@ -902,26 +902,38 @@ def _draw_ministry_emblem_crest(
     top_y: int,
     scale: float = 1.0,
     square_size: int | None = None,
+    panel_width: int | None = None,
+    panel_height: int | None = None,
 ) -> tuple[str | None, tuple[int, int, int, int] | None]:
-    """Composite the official MoDEG emblem inside a clean crisp pure-white square.
+    """Composite the official MoDEG emblem inside a commanding pure-white panel.
 
     Preserves 100% authentic official colors (blue circuit lines, red/green Arabic ministry title,
-    and black MODEG lettering) on pure white without inversion, tinting, or neon glow.
+    and black MODEG lettering) on pure white without inversion, tinting, or neon glow,
+    matching the prominent ~78-82% frame-height visual weight of `assets/emblems/modeg-bg.png`.
     """
-    card_size = square_size if square_size is not None else max(180, int(round(1240 * scale)))
-    inner_margin = max(16, int(round(card_size * 0.105)))
+    card_h = (
+        panel_height
+        if panel_height is not None
+        else (square_size if square_size is not None else max(180, int(round(1720 * scale))))
+    )
+    card_w = (
+        panel_width
+        if panel_width is not None
+        else (square_size if square_size is not None else max(168, int(round(1600 * scale))))
+    )
+    inner_margin = max(14, int(round(min(card_w, card_h) * 0.055)))
     emblem = _load_clean_official_emblem(
         OFFICIAL_MODEG_EMBLEM,
-        max_w=max(64, card_size - inner_margin * 2),
-        max_h=max(64, card_size - inner_margin * 2),
+        max_w=max(64, card_w - inner_margin * 2),
+        max_h=max(64, card_h - inner_margin * 2),
     )
     if emblem is None:
         return None, None
 
     radius = max(8, int(round(20 * scale)))
     pad = max(16, int(round(56 * scale)))
-    layer_w = card_size + pad * 2
-    layer_h = card_size + pad * 2
+    layer_w = card_w + pad * 2
+    layer_h = card_h + pad * 2
     square_layer = Image.new("RGBA", (layer_w, layer_h), (0, 0, 0, 0))
 
     # Restrained soft ambient drop shadow (zero gaudy neon glow)
@@ -929,7 +941,7 @@ def _draw_ministry_emblem_crest(
     sh_dx = max(1, int(round(4 * scale)))
     sh_dy = max(4, int(round(14 * scale)))
     ImageDraw.Draw(shadow).rounded_rectangle(
-        (pad + sh_dx, pad + sh_dy, pad + card_size + sh_dx, pad + card_size + sh_dy),
+        (pad + sh_dx, pad + sh_dy, pad + card_w + sh_dx, pad + card_h + sh_dy),
         radius=radius,
         fill=(4, 0, 12, 140),
     )
@@ -937,23 +949,23 @@ def _draw_ministry_emblem_crest(
         square_layer, _fast_blur(shadow, radius=max(6.0, 22.0 * scale))
     )
 
-    # Pure crisp white square card
+    # Pure crisp white emblem panel
     pure_white_rgba = (*hex_to_rgb(PURE_WHITE), 255)
     cd = ImageDraw.Draw(square_layer)
     cd.rounded_rectangle(
-        (pad, pad, pad + card_size, pad + card_size),
+        (pad, pad, pad + card_w, pad + card_h),
         radius=radius,
         fill=pure_white_rgba,
     )
 
-    ex = pad + (card_size - emblem.width) // 2
-    ey = pad + (card_size - emblem.height) // 2
+    ex = pad + (card_w - emblem.width) // 2
+    ey = pad + (card_h - emblem.height) // 2
     square_layer.alpha_composite(emblem, (ex, ey))
 
-    paste_x = right_x - card_size - pad
+    paste_x = right_x - card_w - pad
     paste_y = top_y - pad
     canvas.alpha_composite(square_layer, (paste_x, paste_y))
-    crest_box = (right_x - card_size, top_y, right_x, top_y + card_size)
+    crest_box = (right_x - card_w, top_y, right_x, top_y + card_h)
     return _to_portable_path(OFFICIAL_MODEG_EMBLEM), crest_box
 
 
@@ -1204,19 +1216,25 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         q1_top = avail_top + max(0, (avail_bottom - avail_top - total_text_h) // 2)
     else:
         scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
-        # Right side: clean pure-white square MoDEG emblem (~57.4% of frame height), raised
-        # cleanly above the bottom-right YouTube timestamp exclusion zone so bottom-right stays dark.
-        emblem_size = int(round(1240 * scale))
-        emblem_right_x = safe_box[2]
-        emblem_bottom_y = min(safe_box[3], ts_box[1] - int(round(100 * scale)))
-        emblem_top_y = max(safe_box[1], emblem_bottom_y - emblem_size)
+        # Right side: commanding pure-white MoDEG emblem panel (~79.6% of frame height, 1600x1720 on 4K)
+        # matching assets/emblems/modeg-bg.png's full visual weight without shrinking.
+        bar_h = max(6, int(round(height * 0.018)))
+        emblem_h = int(round(1720 * scale))
+        emblem_w = int(round(1600 * scale))
+        emblem_right_x = width - int(round(180 * scale))
+        emblem_top_y = max(int(round(120 * scale)), ((height - bar_h) - emblem_h) // 2)
         emblem_rel, emblem_box = _draw_ministry_emblem_crest(
-            canvas, emblem_right_x, emblem_top_y, scale=scale, square_size=emblem_size
+            canvas,
+            emblem_right_x,
+            emblem_top_y,
+            scale=scale,
+            panel_width=emblem_w,
+            panel_height=emblem_h,
         )
 
         # Center-left: right-aligned Arabic RTL headline + subtitle pillars matching modeg-bg.png
-        emblem_left_x = emblem_box[0] if emblem_box else (safe_box[2] - emblem_size)
-        gap_to_emblem = int(round(236 * scale))
+        emblem_left_x = emblem_box[0] if emblem_box else (emblem_right_x - emblem_w)
+        gap_to_emblem = int(round(180 * scale))
         text_right_x = emblem_left_x - gap_to_emblem
         text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
 
@@ -1343,6 +1361,10 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "bg_color": spec.bg_color,
         "has_channel_logo": False,
         "ministry_emblem": emblem_rel,
+        "emblem_box": list(emblem_box) if emblem_box is not None else None,
+        "emblem_height_ratio": (
+            round((emblem_box[3] - emblem_box[1]) / float(height), 4) if emblem_box is not None else None
+        ),
         "ministry_emblem_banner": (
             _to_portable_path(OFFICIAL_MODEG_BANNER) if OFFICIAL_MODEG_BANNER.is_file() else None
         ),

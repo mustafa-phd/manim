@@ -16,6 +16,13 @@
   "bg_color": "#12002B",
   "has_channel_logo": false,
   "ministry_emblem": "assets/emblems/modeg-icon.jpg",
+  "emblem_box": [
+    2060,
+    200,
+    3660,
+    1920
+  ],
+  "emblem_height_ratio": 0.7963,
   "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
   "font_family": "Noto Kufi Arabic",
   "font_file": "NotoKufiArabic-Bold.ttf",
@@ -29,9 +36,9 @@
     "total": 5
   },
   "wcag_contrast": {
-    "question_primary": 18.77,
-    "question_secondary": 18.77,
-    "subtitle": 14.55
+    "question_primary": 18.7,
+    "question_secondary": 18.7,
+    "subtitle": 14.53
   },
   "safe_box": [
     384,
@@ -47,22 +54,22 @@
   ],
   "rendered_boxes": {
     "question_primary": [
-      426,
-      679,
-      1980,
-      911
+      427,
+      706,
+      1880,
+      923
     ],
     "question_secondary": [
-      597,
-      979,
-      1980,
-      1214
+      497,
+      991,
+      1880,
+      1226
     ],
     "subtitle": [
-      404,
-      1318,
-      1980,
-      1408
+      454,
+      1330,
+      1880,
+      1410
     ]
   },
   "cover_output_path": "videos/iraq-digital-govt/cover.png",
@@ -88,6 +95,13 @@
       "bg_color": "#12002B",
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
+      "emblem_box": [
+        2060,
+        200,
+        3660,
+        1920
+      ],
+      "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
@@ -101,9 +115,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 18.77,
-        "question_secondary": 18.77,
-        "subtitle": 14.55
+        "question_primary": 18.7,
+        "question_secondary": 18.7,
+        "subtitle": 14.53
       },
       "safe_box": [
         384,
@@ -119,22 +133,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          426,
-          679,
-          1980,
-          911
+          427,
+          706,
+          1880,
+          923
         ],
         "question_secondary": [
-          597,
-          979,
-          1980,
-          1214
+          497,
+          991,
+          1880,
+          1226
         ],
         "subtitle": [
-          404,
-          1318,
-          1980,
-          1408
+          454,
+          1330,
+          1880,
+          1410
         ]
       },
       "cover_output_path": "videos/iraq-digital-govt/cover.png"
@@ -157,6 +171,13 @@
       "bg_color": "#12002B",
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
+      "emblem_box": [
+        1030,
+        100,
+        1830,
+        960
+      ],
+      "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
@@ -171,8 +192,8 @@
       },
       "wcag_contrast": {
         "question_primary": 18.77,
-        "question_secondary": 18.77,
-        "subtitle": 14.7
+        "question_secondary": 18.7,
+        "subtitle": 14.72
       },
       "safe_box": [
         192,
@@ -189,20 +210,20 @@
       "rendered_boxes": {
         "question_primary": [
           238,
-          342,
-          990,
-          454
+          355,
+          940,
+          460
         ],
         "question_secondary": [
-          298,
-          488,
-          990,
-          605
+          248,
+          494,
+          940,
+          611
         ],
         "subtitle": [
-          241,
-          657,
-          990,
+          267,
+          663,
+          940,
           700
         ]
       },
@@ -228,6 +249,13 @@
       "bg_color": "#12002B",
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
+      "emblem_box": [
+        2060,
+        200,
+        3660,
+        1920
+      ],
+      "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
@@ -241,9 +269,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 18.77,
-        "question_secondary": 18.77,
-        "subtitle": 14.55
+        "question_primary": 18.7,
+        "question_secondary": 18.7,
+        "subtitle": 14.53
       },
       "safe_box": [
         384,
@@ -259,22 +287,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          426,
-          679,
-          1980,
-          911
+          427,
+          706,
+          1880,
+          923
         ],
         "question_secondary": [
-          597,
-          979,
-          1980,
-          1214
+          497,
+          991,
+          1880,
+          1226
         ],
         "subtitle": [
-          404,
-          1318,
-          1980,
-          1408
+          454,
+          1330,
+          1880,
+          1410
         ]
       }
     },
@@ -296,6 +324,13 @@
       "bg_color": "#12002B",
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
+      "emblem_box": [
+        2060,
+        200,
+        3660,
+        1920
+      ],
+      "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
@@ -309,9 +344,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 18.84,
-        "question_secondary": 18.84,
-        "subtitle": 14.67
+        "question_primary": 18.8,
+        "question_secondary": 18.8,
+        "subtitle": 14.64
       },
       "safe_box": [
         384,
@@ -327,22 +362,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          426,
-          679,
-          1980,
-          911
+          427,
+          706,
+          1880,
+          923
         ],
         "question_secondary": [
-          597,
-          979,
-          1980,
-          1214
+          497,
+          991,
+          1880,
+          1226
         ],
         "subtitle": [
-          404,
-          1318,
-          1980,
-          1408
+          454,
+          1330,
+          1880,
+          1410
         ]
       }
     },
@@ -364,6 +399,13 @@
       "bg_color": "#12002B",
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
+      "emblem_box": [
+        2060,
+        200,
+        3660,
+        1920
+      ],
+      "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
@@ -379,7 +421,7 @@
       "wcag_contrast": {
         "question_primary": 18.62,
         "question_secondary": 18.62,
-        "subtitle": 14.53
+        "subtitle": 14.42
       },
       "safe_box": [
         384,
@@ -395,22 +437,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          426,
-          679,
-          1980,
-          911
+          427,
+          706,
+          1880,
+          923
         ],
         "question_secondary": [
-          597,
-          979,
-          1980,
-          1214
+          497,
+          991,
+          1880,
+          1226
         ],
         "subtitle": [
-          404,
-          1318,
-          1980,
-          1408
+          454,
+          1330,
+          1880,
+          1410
         ]
       }
     }

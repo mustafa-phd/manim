@@ -2599,14 +2599,59 @@ def check_live_delivery_readiness(
                                 thumb_violations.append(
                                     f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks relief/focal dynamic range (std={_focal_std:.2f} < 12.0)"
                                 )
-                            # Bottom-right timestamp exclusion zone must remain clean & dark (scaled to resolution)
-                            _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
-                            _ts_means = _PILImageStat.Stat(_rgb.crop((_tx0, _ty0, _w, _h))).mean
-                            _ts_mean = sum(_ts_means) / len(_ts_means)
-                            if _ts_mean >= 45.0:
-                                thumb_violations.append(
-                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
+                            # Pixel-level contract check (100% pure Pillow, zero numpy)
+                            if obj.get("hero_render_mode") == "modeg_indigo_identity":
+                                # 1. Deep #12002B indigo canvas on top-left corner
+                                _tl_means = _PILImageStat.Stat(
+                                    _rgb.crop((int(_w * 0.005), int(_h * 0.01), int(_w * 0.03), int(_h * 0.05)))
+                                ).mean
+                                _tl_dist = (
+                                    (_tl_means[0] - DEFAULT_INDIGO_BG_RGB[0]) ** 2
+                                    + (_tl_means[1] - DEFAULT_INDIGO_BG_RGB[1]) ** 2
+                                    + (_tl_means[2] - DEFAULT_INDIGO_BG_RGB[2]) ** 2
+                                ) ** 0.5
+                                if _tl_dist >= 32.0 or not (_tl_means[2] > _tl_means[0] > _tl_means[1]):
+                                    thumb_violations.append(
+                                        f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} top-left canvas is not deep #12002B indigo (rgb={tuple(round(c, 1) for c in _tl_means)})"
+                                    )
+                                # 2. Large pure-white MoDEG emblem panel on right (>= 72% of frame height)
+                                _rx0 = int(_w * 0.50)
+                                _ry1 = int(_h * 0.96)
+                                _white_mask = (
+                                    _rgb.crop((_rx0, 0, _w, _ry1))
+                                    .convert("L")
+                                    .point(lambda p: 255 if p >= 245 else 0)
                                 )
+                                _wbbox = _white_mask.getbbox()
+                                _emblem_h_ratio = ((_wbbox[3] - _wbbox[1]) / float(_h)) if _wbbox else 0.0
+                                if _emblem_h_ratio < 0.72:
+                                    thumb_violations.append(
+                                        f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} MoDEG pure-white emblem panel too small "
+                                        f"(height_ratio={_emblem_h_ratio:.3f} < 0.720 — do not shrink the emblem)"
+                                    )
+                                _meta_h_ratio = obj.get("emblem_height_ratio")
+                                if isinstance(_meta_h_ratio, (int, float)) and float(_meta_h_ratio) < 0.72:
+                                    thumb_violations.append(
+                                        f"thumbnails/manifest.json [{scope}] emblem_height_ratio={_meta_h_ratio:.3f} < 0.720"
+                                    )
+                                # 3. Exact official MoDEG Arabic copy matching assets/emblems/modeg-bg.png
+                                if (
+                                    obj.get("question_primary") != "نحو اقتصاد رقمي"
+                                    or obj.get("question_secondary") != "وحوكمة ذكية"
+                                    or obj.get("subtitle") != "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي"
+                                ):
+                                    thumb_violations.append(
+                                        f"thumbnails/manifest.json [{scope}] modeg_indigo_identity copy does not match official modeg-bg.png text"
+                                    )
+                            else:
+                                # Non-MoDEG covers: bottom-right timestamp exclusion zone must remain clean & dark
+                                _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
+                                _ts_means = _PILImageStat.Stat(_rgb.crop((_tx0, _ty0, _w, _h))).mean
+                                _ts_mean = sum(_ts_means) / len(_ts_means)
+                                if _ts_mean >= 45.0:
+                                    thumb_violations.append(
+                                        f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
+                                    )
                     except Exception as exc:
                         thumb_violations.append(
                             f"thumbnails/manifest.json [{scope}] failed to inspect rendered PNG {out_p!r}: {exc}"
