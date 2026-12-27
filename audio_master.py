@@ -17,7 +17,7 @@ import struct
 import subprocess
 import sys
 import wave
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -1480,7 +1480,7 @@ def export_dubbing_stems(
         ("me_stem_48khz", me_wav),
     ]
     if dub_voice_path is not None:
-        dub_v_path = _validate_input_path(dub_voice_path, label="dub_voice_path")
+        dub_v_path = _validate_safe_path(dub_voice_path, label="dub_voice_path", base_dir=base_dir)
         _render_dialogue_stem(
             dub_v_path,
             dub_en_wav,

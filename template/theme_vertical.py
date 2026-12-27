@@ -32,24 +32,24 @@ SAFE_MARGIN_RIGHT = 0.178
 # ---------- WCAG 2.2 AA contrast helpers & palette (single source of truth in brand/theme.py; sRGB 0.04045) ---
 def _load_canonical_theme():
     brand_theme = Path(__file__).resolve().parent / "brand" / "theme.py"
-    for mod_name in ("theme", "brand.theme"):
+    for mod_name in ("theme", "brand.theme", "_template_brand_theme"):
         mod = sys.modules.get(mod_name)
         mod_file = getattr(mod, "__file__", None)
         if mod_file and Path(mod_file).resolve() == brand_theme:
             return mod
-    brand_dir = str(brand_theme.parent)
-    if brand_dir not in sys.path:
-        sys.path.insert(0, brand_dir)
-    try:
-        import theme as mod
+    brand_dir = brand_theme.parent.resolve()
+    if any(Path(p).resolve() == brand_dir for p in sys.path if p):
+        try:
+            import theme as mod
 
-        if getattr(mod, "__file__", None) and Path(mod.__file__).resolve() == brand_theme:
-            return mod
-    except ImportError:
-        pass
+            if getattr(mod, "__file__", None) and Path(mod.__file__).resolve() == brand_theme:
+                return mod
+        except ImportError:
+            pass
     spec = importlib.util.spec_from_file_location("_template_brand_theme", brand_theme)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
+    sys.modules["_template_brand_theme"] = mod
     spec.loader.exec_module(mod)
     return mod
 
