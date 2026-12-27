@@ -12,15 +12,16 @@ from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
-PEOPLE_DIR = EPISODE_DIR / "images" / "people"
+PEOPLE_DIR = REPO_ROOT / "assets" / "people"
 EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
 
 
 def test_episode_directory_layout_and_clean_root():
-    """All episode-specific files live under videos/iraq-digital-govt/ with zero stray root PNGs/SVGs."""
+    """All episode-specific files live under videos/iraq-digital-govt/ and people portraits under assets/people/ with zero stray root PNGs/SVGs."""
     assert EPISODE_DIR.is_dir()
-    for sub in ("chapters", "shorts", "images", "images/people"):
+    for sub in ("chapters", "shorts", "images"):
         assert (EPISODE_DIR / sub).is_dir(), f"Missing episode subdirectory: {sub}"
+    assert PEOPLE_DIR.is_dir(), "Missing shared people portraits directory: assets/people/"
     for fname in (
         "episode_facts.py",
         "script-round36.txt",
@@ -30,10 +31,12 @@ def test_episode_directory_layout_and_clean_root():
     ):
         assert (EPISODE_DIR / fname).is_file(), f"Missing episode file: {fname}"
 
-    # Old root episode directories and legacy assets/people must not exist
+    # Old root episode directories and episode-scoped images/people must not exist
     for old_dir in ("chapters", "shorts", "video"):
         assert not (REPO_ROOT / old_dir).exists(), f"Legacy root dir still exists: {old_dir}"
-    assert not (REPO_ROOT / "assets" / "people").exists(), "Legacy assets/people/ should be moved into videos/iraq-digital-govt/images/people/"
+    assert not (EPISODE_DIR / "images" / "people").exists(), (
+        "People portraits must live in root assets/people/, not videos/iraq-digital-govt/images/people/"
+    )
 
     # Zero stray portrait PNGs or SVGs at repo root
     root_pngs = list(REPO_ROOT.glob("*.png"))
@@ -46,7 +49,7 @@ def test_episode_directory_layout_and_clean_root():
 
 
 def test_people_portraits_present_and_high_resolution():
-    """Owner-supplied people portraits live in videos/iraq-digital-govt/images/people/ and resolve cleanly via registry."""
+    """Owner-supplied people portraits live in assets/people/ and resolve cleanly via registry."""
     from components.realmedia import PORTRAIT_REGISTRY, resolve_portrait_path
 
     expected_files = [

@@ -19,7 +19,6 @@ manim/
 │       ├── chapters/           # 14 chapter drivers & shot libraries (anim_base, anim01..14, shots01..14)
 │       ├── shorts/             # Native 9:16 vertical Shorts package (5 catalog scenes + captions)
 │       ├── images/             # Rendered & visually verified shot PNGs
-│       │   └── people/         # High-resolution people portraits (framed + uniform multi-person sizing)
 │       ├── episode_facts.py    # Canonical episode facts registry
 │       ├── script-round36.txt  # Canonical narration script
 │       ├── verification-round36.md
@@ -33,6 +32,7 @@ manim/
 ├── template/                   # Self-contained multi-episode studio template + isolated tests
 ├── tests/                      # Full root regression & QC test suite
 ├── assets/
+│   ├── people/                 # High-resolution people portraits (shared across episodes; framed + uniform sizing)
 │   ├── emblems/                # Official institutional emblems (e.g., Iraqi Ministry of Communications)
 │   └── media_manifest.json     # Curated 4K media manifest (assets/real/ gitignored)
 ├── brand/                      # Approved channel logo assets (logo_nobg.svg)
