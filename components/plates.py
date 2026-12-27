@@ -229,8 +229,44 @@ def _source_fingerprint(source_path):
 
 
 def _is_valid_cached_file(path: Path) -> bool:
-    """Return True when `path` is an existing non-empty cached render file."""
-    return path.is_file() and path.stat().st_size > 0
+    """Return True when `path` is an existing, non-empty, structurally intact cached render file.
+
+    Performs fast O(1) header/trailer magic-byte validation for PNG/JPEG/SVG without
+    decoding pixels so 0-byte or truncated/corrupted cache files are never treated as hits.
+    """
+    try:
+        if not path.is_file():
+            return False
+        size = path.stat().st_size
+        if size <= 0:
+            return False
+        ext = path.suffix.lower()
+        if ext == ".png":
+            if size < 24:
+                return False
+            with path.open("rb") as fh:
+                head = fh.read(8)
+                if head != b"\x89PNG\r\n\x1a\n":
+                    return False
+                fh.seek(max(0, size - 16))
+                tail = fh.read(16)
+                return b"IEND" in tail
+        if ext in (".jpg", ".jpeg"):
+            if size < 16:
+                return False
+            with path.open("rb") as fh:
+                head = fh.read(3)
+                if head != b"\xff\xd8\xff":
+                    return False
+                fh.seek(max(0, size - 4))
+                tail = fh.read(4)
+                return b"\xff\xd9" in tail
+        if ext == ".svg":
+            text = path.read_text(encoding="utf-8", errors="ignore").lower()
+            return "<svg" in text and "</svg>" in text
+        return True
+    except OSError:
+        return False
 
 
 def fast_gaussian_blur(img, radius: float, *, scale_threshold: int = 1600, scale: int = 4):
@@ -263,6 +299,8 @@ def atomic_save_image(img, dest_path, **save_kwargs):
     tmp_path = Path(tmp_name)
     try:
         img.save(tmp_path, **save_kwargs)
+        if not tmp_path.is_file() or tmp_path.stat().st_size <= 0:
+            raise OSError(f"Atomic image save produced empty file: {tmp_path}")
         os.replace(tmp_path, dest_path)
     except Exception:
         try:
@@ -383,7 +421,7 @@ def cover_crop(img, w, h, focus=(0.5, 0.5), zoom=1.0, center_mode=False):
 
 
 NEUTRAL_SCRIM_RGB = (6, 9, 20)
-REAL_PHOTO_DEFAULT_DARKEN = 0.64
+REAL_PHOTO_DEFAULT_DARKEN = 0.50
 REAL_PHOTO_DEFAULT_TINT = 0.12
 REAL_PHOTO_DEFAULT_SCRIM_STRENGTH = 0.48
 

@@ -252,6 +252,16 @@ def bar_chart_3d(
         callouts_grp.add(val_mob)
 
     if raw_label_mobs:
+        # Check post-tilt projected horizontal spacing so tilted bars never crowd sibling labels
+        bar_xs = sorted(float(b.get_center()[0]) for b in bars_grp.submobjects)
+        if len(bar_xs) > 1:
+            post_step = min(bar_xs[i + 1] - bar_xs[i] for i in range(len(bar_xs) - 1))
+            max_post_lbl_w = max(0.75, post_step * 0.88)
+            cur_max_w = max(m.width for m in raw_label_mobs.values())
+            if cur_max_w > max_post_lbl_w and cur_max_w > 0:
+                post_scale = max_post_lbl_w / cur_max_w
+                for lbl_mob in raw_label_mobs.values():
+                    lbl_mob.scale(post_scale)
         base_bot_y = base_grp.get_bottom()[1]
         max_lbl_h = max(m.height for m in raw_label_mobs.values())
         lbl_cy = base_bot_y - 0.34 - max_lbl_h / 2.0
@@ -264,11 +274,18 @@ def bar_chart_3d(
     chart.move_to([0.0, 0.0, 0.0])
     frame_3d_safe(chart)
 
-    # Guarantee >= 0.28 scene-unit post-tilt clearance even if frame_3d_safe scaled chart down
+    # Guarantee >= 0.28 scene-unit post-tilt clearance above bars and below plinth even after scaling
     for bar_item, val_mob in zip(bars_grp.submobjects, callouts_grp.submobjects):
         gap = val_mob.get_bottom()[1] - bar_item.get_top()[1]
         if gap < 0.28:
             val_mob.shift(UP * (0.28 - gap + 0.01))
+
+    if labels_grp.submobjects:
+        base_bot_after = base_grp.get_bottom()[1]
+        lbl_top_after = max(m.get_top()[1] for m in labels_grp.submobjects)
+        bot_gap = base_bot_after - lbl_top_after
+        if bot_gap < 0.28:
+            labels_grp.shift(DOWN * (0.28 - bot_gap + 0.01))
 
     chart.base = base_grp
     chart.bars = bars_grp
@@ -564,18 +581,20 @@ def institutional_plaque_3d(
     accent trims, optional bundled duotone icon, KPI readout, and Arabic typography."""
     slab_color = body_color or C.SURFACE
     trim_color = _ui_color_dual(accent or C.GOLD, slab_color, C.BG)
+    # Clamp extrusion depth so over-extruded 3D plaques never project over or clip Arabic labels
+    safe_depth = min(max(0.12, float(depth)), 0.42)
 
     back_plinth = Prism(
-        dimensions=[width + 0.16, height + 0.16, depth * 0.45],
+        dimensions=[width + 0.16, height + 0.16, safe_depth * 0.45],
         fill_color=C.BG,
         fill_opacity=1.0,
         stroke_color=trim_color,
         stroke_width=0,
-    ).move_to([0.0, 0.0, -depth * 0.35])
+    ).move_to([0.0, 0.0, -safe_depth * 0.35])
 
     # Unstroked opaque 3D extrusion body prevents 2D Cairo back-face wireframe bleed when tilted
     main_slab = Prism(
-        dimensions=[width, height, depth],
+        dimensions=[width, height, safe_depth],
         fill_color=slab_color,
         fill_opacity=1.0,
         stroke_color=trim_color,
@@ -589,10 +608,10 @@ def institutional_plaque_3d(
         stroke_color=trim_color,
         stroke_width=2.2,
         stroke_opacity=1.0,
-    ).move_to([0.0, 0.0, depth / 2.0 + 0.005])
+    ).move_to([0.0, 0.0, safe_depth / 2.0 + 0.005])
 
     top_trim = Prism(
-        dimensions=[width * 0.96, 0.09, depth * 1.12],
+        dimensions=[width * 0.96, 0.09, safe_depth * 1.02],
         fill_color=trim_color,
         fill_opacity=1.0,
         stroke_color=trim_color,
@@ -600,7 +619,7 @@ def institutional_plaque_3d(
     ).move_to([0.0, height / 2.0 + 0.045, 0.0])
 
     bot_trim = Prism(
-        dimensions=[width * 0.96, 0.06, depth * 1.08],
+        dimensions=[width * 0.96, 0.06, safe_depth * 1.02],
         fill_color=trim_color,
         fill_opacity=1.0,
         stroke_color=trim_color,
@@ -611,7 +630,7 @@ def institutional_plaque_3d(
     trim_grp = VGroup(top_trim, bot_trim, front_border)
 
     content_parts = []
-    max_inner = width - 0.85
+    max_inner = width - 0.90
     if icon_name:
         content_parts.append(_safe_deep_icon(icon_name, trim_color, slab_color, height=0.62))
 
@@ -638,13 +657,21 @@ def institutional_plaque_3d(
         content_parts.append(s_mob)
 
     content_grp = VGroup(*content_parts).arrange(DOWN, buff=0.18)
-    max_inner_h = height - 0.55
+    max_inner_h = max(0.6, height - 0.60)
     if content_grp.height > max_inner_h and content_grp.height > 0:
         content_grp.scale_to_fit_height(max_inner_h)
-    content_grp.move_to([0.0, 0.0, depth / 2.0 + 0.06])
+    content_grp.move_to([0.0, 0.0, safe_depth / 2.0 + 0.08])
 
     plaque = VGroup(slab_grp, trim_grp, content_grp)
     _apply_tilt(plaque, tilt_deg)
+    # After 3D tilt, verify Arabic content clears top_trim and bot_trim in projected 2D Y
+    clear_top = top_trim.get_bottom()[1] - 0.06
+    clear_bot = bot_trim.get_top()[1] + 0.06
+    avail_h = clear_top - clear_bot
+    if avail_h > 0.2 and (content_grp.get_top()[1] > clear_top or content_grp.get_bottom()[1] < clear_bot):
+        if content_grp.height > avail_h and content_grp.height > 0:
+            content_grp.scale_to_fit_height(avail_h)
+        content_grp.set_y((clear_top + clear_bot) / 2.0)
     frame_3d_safe(plaque)
 
     plaque.slab = slab_grp
