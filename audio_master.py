@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
-"""7th Loop — Audio, Iraqi Voiceover Word-Cue Sync, SFX, Loudness Normalization,
-4K60 Master & Vertical Shorts Packaging hooks.
+"""Audio Mastering, Voiceover Word-Cue Sync, Procedural Institutional SFX,
+Chapter Timeline Merging, Lossless Mezzanine Concatenation, Loudness Normalization
+(-14 LUFS), 4K60 Master & Native 9:16 Vertical Shorts Packaging.
 
-Wraps the verified studio scripts in `template/scripts/` (`align_sentences.py`,
-`finalize.py`, `captions.py`, `package_delivery.py`) with clean repo-relative
-interfaces for the 14-chapter institutional Arabic Manim pipeline.
+Wraps the studio scripts in `template/scripts/` (`align_sentences.py`,
+`finalize.py`, `captions.py`, `package_delivery.py`) with hardened, zero-drift,
+repo-relative interfaces for the 14-chapter institutional Arabic Manim pipeline.
 """
+from __future__ import annotations
+
 import json
+import math
+import re
+import struct
 import subprocess
 import sys
+import wave
 from pathlib import Path
+from typing import Iterable, Mapping, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent
 TEMPLATE_SCRIPTS = REPO_ROOT / "template" / "scripts"
@@ -18,6 +26,22 @@ SFX_DIR = AUDIO_DIR / "sfx"
 BUILD_DIR = REPO_ROOT / "build"
 DELIVER_DIR = REPO_ROOT / "deliver"
 SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
+
+# Strict institutional Arabic font (never falls back to system sans-serif/DejaVu)
+AR_FONT = "Noto Kufi Arabic"
+
+# Explicit subprocess timeout defaults (seconds) — prevents hung FFmpeg/ffprobe stalls
+DEFAULT_FFPROBE_TIMEOUT = 30
+DEFAULT_FFMPEG_TIMEOUT = 600
+DEFAULT_FINALIZE_TIMEOUT = 1800
+DEFAULT_PACKAGE_TIMEOUT = 300
+
+# Supported lossless / mezzanine intermediate codecs to avoid double lossy H.264 re-encoding
+MEZZANINE_CODECS = ("ffv1", "prores", "h264_lossless")
+
+# Gain bounds matching template/scripts/finalize.py
+MIN_GAIN_DB = -60.0
+MAX_GAIN_DB = 24.0
 
 if str(TEMPLATE_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(TEMPLATE_SCRIPTS))
@@ -31,14 +55,251 @@ SFX_PRESETS = {
     "hero_pop": {"file": "pop_subtle.wav", "gain_db": -16.0},
     "counter_tick": {"file": "tick_clean.wav", "gain_db": -22.0},
     "alert": {"file": "chime_low.wav", "gain_db": -15.0},
+    "stinger": {"file": "stinger_subtle.wav", "gain_db": -16.0},
+}
+
+_PRESET_SYNTH_ALIASES = {
+    "whoosh": "transition",
+    "whoosh_soft": "transition",
+    "pop": "hero_pop",
+    "pop_subtle": "hero_pop",
+    "tick": "counter_tick",
+    "tick_clean": "counter_tick",
+    "chime": "alert",
+    "chime_low": "alert",
+    "stinger_subtle": "stinger",
 }
 
 LOUDNESS_TARGETS = {
     "youtube": {"lufs": -14.0, "tp": -1.0},
-    "short": {"lufs": -16.0, "tp": -1.0},
+    "short": {"lufs": -14.0, "tp": -1.0},
     "ebu": {"lufs": -23.0, "tp": -1.0},
     "atsc": {"lufs": -24.0, "tp": -2.0},
 }
+
+# BT.709 explicit color metadata flags for FFmpeg delivery and mezzanine outputs
+BT709_COLOR_FLAGS = [
+    "-colorspace", "bt709",
+    "-color_primaries", "bt709",
+    "-color_trc", "bt709",
+    "-color_range", "tv",
+]
+
+
+# ---------------------------------------------------------------------------
+# Procedural Institutional SFX Synthesis (Python stdlib: wave, struct, math)
+# ---------------------------------------------------------------------------
+
+def _normalize_preset_key(preset_name: str, file_hint: str | None = None) -> str:
+    key = str(preset_name or "").strip().lower()
+    if key in SFX_PRESETS:
+        return key
+    if key in _PRESET_SYNTH_ALIASES:
+        return _PRESET_SYNTH_ALIASES[key]
+    if file_hint:
+        stem = Path(file_hint).stem.lower()
+        if stem in _PRESET_SYNTH_ALIASES:
+            return _PRESET_SYNTH_ALIASES[stem]
+        for token, target in (
+            ("whoosh", "transition"),
+            ("transition", "transition"),
+            ("pop", "hero_pop"),
+            ("tick", "counter_tick"),
+            ("chime", "alert"),
+            ("alert", "alert"),
+            ("stinger", "stinger"),
+        ):
+            if token in stem:
+                return target
+    return "transition"
+
+
+def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[float]:
+    """Generate subtle, studio-grade institutional SFX samples in [-1.0, 1.0].
+
+    Uses pure Python stdlib (`math`) with deterministic noise/oscillators and
+    smooth Hann/exponential envelopes so every cue is click-free and broadcast-safe.
+    """
+    sr = int(sample_rate)
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+
+    if preset_key == "transition":
+        # Soft institutional air whoosh: filtered noise swell + gentle 140->320->110 Hz sine glide
+        dur = 0.36
+        n = int(sr * dur)
+        samples = []
+        state = 0x1A2B3C4D
+        lp = 0.0
+        for i in range(n):
+            t = i / sr
+            u = i / max(1, n - 1)
+            # Smooth asymmetric bell envelope (Hann^1.5)
+            env = math.sin(math.pi * u) ** 1.5
+            # Deterministic LCG noise -> single-pole low-pass for silky air texture
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            white = (state / 2147483648.0) - 1.0
+            cutoff = 0.04 + 0.14 * math.sin(math.pi * u)
+            lp += cutoff * (white - lp)
+            # Subtle warm body glide
+            freq = 120.0 + 180.0 * math.sin(math.pi * u)
+            body = 0.28 * math.sin(2.0 * math.pi * freq * t)
+            samples.append((0.72 * lp + body) * env)
+        return samples
+
+    if preset_key == "hero_pop":
+        # Crisp warm damped woody/glass pop (fast attack, clean harmonic decay)
+        dur = 0.18
+        n = int(sr * dur)
+        samples = []
+        for i in range(n):
+            t = i / sr
+            attack = min(1.0, t / 0.004)
+            decay = math.exp(-t * 26.0)
+            env = attack * decay
+            # Slight downward pitch drop (260 -> 175 Hz) gives tactile "pop" weight
+            f0 = 175.0 + 85.0 * math.exp(-t * 45.0)
+            sig = (
+                0.70 * math.sin(2.0 * math.pi * f0 * t)
+                + 0.25 * math.sin(2.0 * math.pi * (f0 * 2.0) * t) * math.exp(-t * 35.0)
+                + 0.10 * math.sin(2.0 * math.pi * (f0 * 3.0) * t) * math.exp(-t * 50.0)
+            )
+            samples.append(sig * env)
+        return samples
+
+    if preset_key == "counter_tick":
+        # Clean, ultra-short precision mechanical/digital counter tick (~45 ms)
+        dur = 0.045
+        n = int(sr * dur)
+        samples = []
+        for i in range(n):
+            t = i / sr
+            attack = min(1.0, t / 0.0015)
+            decay = math.exp(-t * 115.0)
+            env = attack * decay
+            sig = (
+                0.65 * math.sin(2.0 * math.pi * 1650.0 * t)
+                + 0.35 * math.sin(2.0 * math.pi * 3300.0 * t)
+            )
+            samples.append(sig * env)
+        return samples
+
+    if preset_key == "alert":
+        # Warm institutional low chime (E4 329.63 Hz + B4 493.88 Hz fifth + soft octave)
+        dur = 0.55
+        n = int(sr * dur)
+        samples = []
+        for i in range(n):
+            t = i / sr
+            attack = min(1.0, t / 0.008)
+            decay = math.exp(-t * 6.5)
+            env = attack * decay
+            sig = (
+                0.62 * math.sin(2.0 * math.pi * 329.63 * t)
+                + 0.28 * math.sin(2.0 * math.pi * 493.88 * t) * math.exp(-t * 2.0)
+                + 0.12 * math.sin(2.0 * math.pi * 659.25 * t) * math.exp(-t * 5.0)
+            )
+            samples.append(sig * env)
+        return samples
+
+    # "stinger" — refined 2-note institutional documentary accent (D4 -> A4)
+    dur = 0.65
+    n = int(sr * dur)
+    samples = []
+    for i in range(n):
+        t = i / sr
+        n1_env = min(1.0, t / 0.01) * math.exp(-t * 7.0)
+        n1 = 0.55 * math.sin(2.0 * math.pi * 293.66 * t) + 0.20 * math.sin(2.0 * math.pi * 587.33 * t)
+        t2 = max(0.0, t - 0.12)
+        n2_env = (min(1.0, t2 / 0.01) * math.exp(-t2 * 5.5)) if t >= 0.12 else 0.0
+        n2 = 0.60 * math.sin(2.0 * math.pi * 440.0 * t2) + 0.22 * math.sin(2.0 * math.pi * 880.0 * t2)
+        samples.append(n1 * n1_env + n2 * n2_env)
+    return samples
+
+
+def synthesize_sfx_wav(preset_name: str, out_path: str | Path,
+                       sample_rate: int = 48000, channels: int = 2,
+                       peak_dbfs: float = -3.0) -> Path:
+    """Synthesize a valid 16-bit PCM WAV institutional SFX asset using Python stdlib only."""
+    if channels not in (1, 2):
+        raise ValueError(f"channels must be 1 or 2, got {channels!r}")
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    preset_key = _normalize_preset_key(preset_name, file_hint=out_path.name)
+    mono = _synthesize_mono_samples(preset_key, sample_rate=sample_rate)
+
+    # Smooth micro fade-in / fade-out (2 ms) to guarantee zero DC clicks
+    fade_n = min(max(1, int(sample_rate * 0.002)), len(mono) // 4)
+    for i in range(fade_n):
+        g = i / fade_n
+        mono[i] *= g
+        mono[-(i + 1)] *= g
+
+    # Peak normalize cleanly to peak_dbfs (default -3 dBFS)
+    max_abs = max((abs(x) for x in mono), default=1.0)
+    target_amp = 10.0 ** (float(peak_dbfs) / 20.0)
+    scale = (target_amp / max_abs) if max_abs > 1e-9 else 0.0
+
+    pcm_frames = bytearray()
+    for s in mono:
+        val = max(-32767, min(32767, int(round(s * scale * 32767.0))))
+        if channels == 2:
+            pcm_frames.extend(struct.pack("<hh", val, val))
+        else:
+            pcm_frames.extend(struct.pack("<h", val))
+
+    with wave.open(str(out_path), "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(2)  # 16-bit signed PCM
+        wf.setframerate(int(sample_rate))
+        wf.writeframes(bytes(pcm_frames))
+
+    return out_path
+
+
+def ensure_sfx_asset(sfx_path: str | Path, preset_name: str = "transition",
+                     sample_rate: int = 48000) -> Path:
+    """Ensure an SFX WAV file exists on disk, synthesizing it on demand if missing/empty."""
+    path = Path(sfx_path)
+    if path.is_file() and path.stat().st_size > 44:
+        return path
+    return synthesize_sfx_wav(preset_name, path, sample_rate=sample_rate)
+
+
+def ensure_all_sfx_assets(sfx_dir: str | Path = SFX_DIR,
+                          sample_rate: int = 48000) -> dict[str, Path]:
+    """Ensure every institutional SFX preset in `SFX_PRESETS` exists in `sfx_dir`."""
+    sfx_dir = Path(sfx_dir)
+    sfx_dir.mkdir(parents=True, exist_ok=True)
+    resolved: dict[str, Path] = {}
+    for preset_name, cfg in SFX_PRESETS.items():
+        resolved[preset_name] = ensure_sfx_asset(
+            sfx_dir / cfg["file"], preset_name=preset_name, sample_rate=sample_rate,
+        )
+    return resolved
+
+
+# ---------------------------------------------------------------------------
+# Voiceover Alignment & Chapter SFX Timeline Mapping
+# ---------------------------------------------------------------------------
+
+def _validate_gain_db(value: float, label: str = "gain_db") -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Invalid {label}: expected finite number, got {value!r}")
+    val = float(value)
+    if not math.isfinite(val) or val < MIN_GAIN_DB or val > MAX_GAIN_DB:
+        raise ValueError(f"Out-of-range {label}: {val} dB (allowed [{MIN_GAIN_DB}, {MAX_GAIN_DB}])")
+    return val
+
+
+def _validate_timestamp(value: float, label: str = "t") -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Invalid {label}: expected finite non-negative number, got {value!r}")
+    val = float(value)
+    if not math.isfinite(val) or val < 0.0:
+        raise ValueError(f"Invalid {label}: must be finite and >= 0, got {val!r}")
+    return val
 
 
 def align_voiceover_cues(words_path, script_path=SCRIPT_PATH, audio_duration=None,
@@ -64,24 +325,42 @@ def align_voiceover_cues(words_path, script_path=SCRIPT_PATH, audio_duration=Non
 
 
 def build_sfx_timeline(cue_events, sfx_dir=SFX_DIR, out_path=BUILD_DIR / "sfx.timeline.json",
-                       require_files=False):
+                       require_files=False, ensure_assets=True):
     """Build a `finalize.py`-compatible timeline JSON (`{"sounds": [...]}`) from
-    semantic cue events: list of `{"t": float, "preset": str}` or explicit `{"t", "file", "gain_db"}`."""
+    semantic cue events: list of `{"t": float, "preset": str}` or explicit `{"t", "file", "gain_db"}`.
+
+    When `ensure_assets=True` (default), missing institutional SFX WAV files are
+    procedurally synthesized on demand so cues are never dropped due to missing files.
+    """
     sfx_dir = Path(sfx_dir)
     sounds = []
-    for ev in cue_events:
+    for idx, ev in enumerate(cue_events):
+        t_val = _validate_timestamp(ev["t"], label=f"cue_events[{idx}].t")
         preset_name = ev.get("preset", "transition")
         preset = SFX_PRESETS.get(preset_name, SFX_PRESETS["transition"])
+        gain_db = _validate_gain_db(ev.get("gain_db", preset["gain_db"]), label=f"cue_events[{idx}].gain_db")
         rel_or_abs = ev.get("file") or preset["file"]
         sfx_path = Path(rel_or_abs) if Path(rel_or_abs).is_absolute() else (sfx_dir / rel_or_abs)
+
+        if ensure_assets and not sfx_path.exists():
+            ensure_sfx_asset(sfx_path, preset_name=preset_name)
         if require_files and not sfx_path.exists():
             raise FileNotFoundError(f"Missing SFX asset: {sfx_path}")
-        sounds.append({
-            "t": round(float(ev["t"]), 3),
+
+        entry = {
+            "t": round(t_val, 4),
             "file": str(sfx_path),
-            "gain_db": float(ev.get("gain_db", preset["gain_db"])),
+            "gain_db": gain_db,
             "preset": preset_name,
-        })
+        }
+        if "label" in ev:
+            entry["label"] = str(ev["label"])
+        if "chapter" in ev:
+            entry["chapter"] = ev["chapter"]
+        if "local_t" in ev:
+            entry["local_t"] = round(float(ev["local_t"]), 4)
+        sounds.append(entry)
+
     sounds.sort(key=lambda s: s["t"])
     payload = {"sounds": sounds}
     out_path = Path(out_path)
@@ -90,56 +369,458 @@ def build_sfx_timeline(cue_events, sfx_dir=SFX_DIR, out_path=BUILD_DIR / "sfx.ti
     return payload, out_path
 
 
-def script_to_word_timings(script_path=SCRIPT_PATH, wps=2.35, max_sec=None, para_pause=0.65):
-    """Convert an Arabic script into provisional word-level timings tuned so
-    reading speed stays comfortably within Netflix Arabic Timed Text <=20 CPS."""
-    import re
+def compute_chapter_offsets(chapter_durations: Sequence[float],
+                            xfade_dur: float = 0.45) -> tuple[list[float], float]:
+    """Compute exact master timeline start offsets for concatenated chapters with crossfades.
 
+    Matches FFmpeg `xfade` semantics:
+      offset_0 = 0.0
+      offset_i = offset_{i-1} + dur_{i-1} - eff_xfade_i
+    where `eff_xfade_i` is clamped strictly below `min(dur_{i-1}, dur_i)` when chapters are short.
+    Returns `(offsets, total_master_duration)`.
+    """
+    if not chapter_durations:
+        return [], 0.0
+    xfade = float(xfade_dur)
+    if not math.isfinite(xfade) or xfade < 0.0:
+        raise ValueError(f"xfade_dur must be finite and >= 0, got {xfade_dur!r}")
+
+    durs = []
+    for i, d in enumerate(chapter_durations):
+        val = float(d)
+        if not math.isfinite(val) or val <= 0.0:
+            raise ValueError(f"chapter_durations[{i}] must be positive, got {d!r}")
+        durs.append(val)
+
+    offsets = [0.0]
+    for i in range(1, len(durs)):
+        eff_xfade = min(xfade, durs[i - 1] * 0.5, durs[i] * 0.5)
+        next_off = max(0.0, offsets[-1] + durs[i - 1] - eff_xfade)
+        offsets.append(round(next_off, 6))
+
+    total_dur = round(offsets[-1] + durs[-1], 6)
+    return offsets, total_dur
+
+
+def merge_chapter_sfx_timelines(
+    chapters: Sequence[Mapping],
+    xfade_dur: float = 0.45,
+    sfx_dir: str | Path = SFX_DIR,
+    out_path: str | Path = BUILD_DIR / "sfx.timeline.json",
+    add_chapter_transitions: bool = False,
+    ensure_assets: bool = True,
+    dedupe_epsilon: float = 0.05,
+) -> tuple[dict, Path]:
+    """Accurately offset, merge, validate, and synthesize per-chapter SFX timelines
+    into a single master `finalize.py`-compatible timeline JSON.
+
+    Each item in `chapters` is a mapping containing:
+      - `duration` (float, required): chapter video duration in seconds.
+      - `chapter_id` (str, optional): identifier such as `"ch01"`.
+      - `timeline_path` (str | Path, optional): path to per-chapter `sfx-chXX.timeline.json`.
+      - `events` or `sounds` (list[dict], optional): inline cue list (overrides/augments file).
+    """
+    if not chapters:
+        return build_sfx_timeline([], sfx_dir=sfx_dir, out_path=out_path, ensure_assets=ensure_assets)
+
+    durations = [float(ch["duration"]) for ch in chapters]
+    offsets, total_dur = compute_chapter_offsets(durations, xfade_dur=xfade_dur)
+
+    merged_events: list[dict] = []
+    chapter_summary: list[dict] = []
+
+    for idx, ch in enumerate(chapters):
+        ch_id = str(ch.get("chapter_id") or f"ch{idx + 1:02d}")
+        ch_dur = durations[idx]
+        ch_off = offsets[idx]
+
+        raw_events: list[dict] = []
+        tl_path = ch.get("timeline_path")
+        if tl_path is not None:
+            p = Path(tl_path)
+            if p.is_file():
+                data = json.loads(p.read_text(encoding="utf-8"))
+                raw_events.extend(data.get("sounds", []))
+        if ch.get("events"):
+            raw_events.extend(ch["events"])
+        if ch.get("sounds"):
+            raw_events.extend(ch["sounds"])
+
+        mapped_count = 0
+        for ev in raw_events:
+            local_t = _validate_timestamp(ev["t"], label=f"{ch_id}.t")
+            # Clamp slightly over-boundary local cues to chapter end rather than dropping them
+            if local_t > ch_dur + 0.5:
+                raise ValueError(
+                    f"SFX cue at t={local_t}s in {ch_id} exceeds chapter duration {ch_dur}s"
+                )
+            master_t = round(min(total_dur, ch_off + local_t), 4)
+            preset_name = ev.get("preset", "transition")
+            preset = SFX_PRESETS.get(preset_name, SFX_PRESETS["transition"])
+            # Resolve relative or bare filenames into sfx_dir; preserve existing custom paths
+            ev_file = ev.get("file")
+            if ev_file:
+                ep = Path(ev_file)
+                if not ep.is_absolute():
+                    resolved_file = str(Path(sfx_dir) / ep)
+                elif not ep.exists() and ep.name in {p["file"] for p in SFX_PRESETS.values()}:
+                    resolved_file = str(Path(sfx_dir) / ep.name)
+                else:
+                    resolved_file = str(ep)
+            else:
+                resolved_file = str(Path(sfx_dir) / preset["file"])
+
+            mapped = {
+                "t": master_t,
+                "local_t": round(local_t, 4),
+                "chapter": ch_id,
+                "preset": preset_name,
+                "file": resolved_file,
+                "gain_db": _validate_gain_db(ev.get("gain_db", preset["gain_db"]), label=f"{ch_id}.gain_db"),
+            }
+            if "label" in ev:
+                mapped["label"] = str(ev["label"])
+            merged_events.append(mapped)
+            mapped_count += 1
+
+        if add_chapter_transitions and idx > 0:
+            has_near_transition = any(
+                abs(e["t"] - ch_off) <= dedupe_epsilon and e.get("preset") == "transition"
+                for e in merged_events
+            )
+            if not has_near_transition:
+                merged_events.append({
+                    "t": round(ch_off, 4),
+                    "local_t": 0.0,
+                    "chapter": ch_id,
+                    "preset": "transition",
+                    "file": str(Path(sfx_dir) / SFX_PRESETS["transition"]["file"]),
+                    "gain_db": SFX_PRESETS["transition"]["gain_db"],
+                    "label": f"chapter_boundary->{ch_id}",
+                })
+
+        chapter_summary.append({
+            "chapter_id": ch_id,
+            "duration": round(ch_dur, 4),
+            "master_offset": round(ch_off, 4),
+            "cues": mapped_count,
+        })
+
+    payload, out_file = build_sfx_timeline(
+        merged_events, sfx_dir=sfx_dir, out_path=out_path, ensure_assets=ensure_assets,
+    )
+    payload["xfade_dur"] = round(float(xfade_dur), 4)
+    payload["total_duration"] = round(total_dur, 4)
+    payload["chapters"] = chapter_summary
+    out_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return payload, out_file
+
+
+# ---------------------------------------------------------------------------
+# Arabic Captions Generation (WebVTT Language: ar + RTL Marks + Zero Drift)
+# ---------------------------------------------------------------------------
+
+def script_to_word_timings(script_path=SCRIPT_PATH, wps=3.2, max_sec=None,
+                           para_pause=0.35, target_duration=None):
+    """Convert an Arabic script into provisional word-level timings tuned for
+    natural Arabic broadcast pacing within Netflix Arabic Timed Text <=20 CPS."""
     raw = Path(script_path).read_text(encoding="utf-8")
     paragraphs = [p.strip() for p in raw.splitlines() if p.strip()]
     words = []
     t = 0.0
     for pi, para in enumerate(paragraphs):
         for tok in [x for x in re.split(r"\s+", para) if x]:
-            dur = max(0.32, len(tok) / 11.5, 1.0 / wps)
+            dur = max(0.18, len(tok) / 16.5, 0.72 / max(0.5, float(wps)))
             if max_sec is not None and t + dur > max_sec:
                 return words
             words.append({"word": tok, "start": round(t, 3), "end": round(t + dur, 3)})
-            t += dur + 0.04
+            t += dur + 0.02
         if pi < len(paragraphs) - 1:
             t += para_pause
             if max_sec is not None and t >= max_sec:
                 return words
+
+    if target_duration is not None and words and words[-1]["end"] > 0:
+        scale = float(target_duration) / words[-1]["end"]
+        words = [
+            {
+                "word": w["word"],
+                "start": round(w["start"] * scale, 3),
+                "end": round(w["end"] * scale, 3),
+            }
+            for w in words
+        ]
     return words
+
+
+def write_vtt_ar(cues: Sequence[Mapping], path: str | Path, language: str = "ar") -> Path:
+    """Write a WebVTT file with an explicit `WEBVTT` + `Language: ar` header."""
+    out = [f"WEBVTT\nLanguage: {language}\n"] + [
+        f"{cap_mod.ts(c['start'], '.')} --> {cap_mod.ts(c['end'], '.')}\n" + "\n".join(c["lines"]) + "\n"
+        for c in cues
+    ]
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text("\n".join(out), encoding="utf-8")
+    return dest
+
+
+def retime_cues_to_timeline(
+    cues: Sequence[Mapping],
+    target_duration: float | None = None,
+    max_cps: float = 20.0,
+    min_dur: float = 5 / 6,
+    max_dur: float = 7.0,
+    gap: float = 0.085,
+    apply_rtl: bool = True,
+) -> list[dict]:
+    """Re-time existing subtitle cues proportionally to `target_duration` (or compact
+    natural reading speed if `target_duration` is omitted) while strictly preserving
+    Netflix Arabic compliance (`<= max_cps`, `[min_dur, max_dur]`, `>= gap`, RTL marks)."""
+    if not cues:
+        return []
+
+    min_durs = []
+    orig_durs = []
+    for c in cues:
+        lines = [cap_mod.apply_rtl_marks(ln) if apply_rtl else ln for ln in c["lines"]]
+        vis = cap_mod._cue_visible_chars(lines)
+        # Keep slight 0.25 CPS headroom below max_cps to avoid floating-point boundary exceedance
+        safe_cps = max(1.0, max_cps - 0.25)
+        need = max(min_dur + 0.002, vis / safe_cps)
+        min_durs.append(min(max_dur, need))
+        orig_durs.append(max(need, min(max_dur, float(c["end"]) - float(c["start"]))))
+
+    total_gaps = max(0, len(cues) - 1) * gap
+    min_total = sum(min_durs) + total_gaps
+    desired_total = max(min_total, float(target_duration)) if target_duration is not None else min_total
+    extra_budget = max(0.0, desired_total - min_total)
+
+    slack_weights = [max(0.0, min(max_dur, od) - md) for od, md in zip(orig_durs, min_durs)]
+    total_slack = sum(slack_weights)
+
+    retimed: list[dict] = []
+    cursor = 0.0
+    for idx, c in enumerate(cues):
+        lines = [cap_mod.apply_rtl_marks(ln) if apply_rtl else ln for ln in c["lines"]]
+        add = (extra_budget * (slack_weights[idx] / total_slack)) if total_slack > 1e-6 else 0.0
+        dur = min(max_dur, max(min_durs[idx], min_durs[idx] + add))
+        start = round(cursor, 3)
+        end = round(cursor + dur, 3)
+        retimed.append({"start": start, "end": end, "lines": lines})
+        cursor = end + gap
+
+    return retimed
 
 
 def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
                                   stem="captions", max_cpl=42, max_cps=20.0,
-                                  wps=2.35, max_sec=None, para_pause=0.65):
+                                  wps=3.2, max_sec=None, para_pause=0.35,
+                                  target_duration=None):
     """Single parameterized Arabic SRT + WebVTT generator for both 16:9 long-form
-    (<=42 CPL) and 9:16 vertical Shorts/Reels (<=28 CPL)."""
+    (<=42 CPL) and 9:16 vertical Shorts/Reels (<=28 CPL) with `Language: ar` VTT header
+    and strict RTL directional marks."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     words = script_to_word_timings(
-        script_path=script_path, wps=wps, max_sec=max_sec, para_pause=para_pause,
+        script_path=script_path, wps=wps, max_sec=max_sec,
+        para_pause=para_pause, target_duration=target_duration,
     )
-    cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=max_cps)
-    problems = cap_mod.validate(cues, max_cpl=max_cpl, max_cps=max_cps)
+    cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=max_cps, apply_rtl=True)
+    problems = cap_mod.validate(cues, max_cpl=max_cpl, max_cps=max_cps, require_rtl_marks=True)
     srt_path = out_dir / f"{stem}.ar.srt"
     vtt_path = out_dir / f"{stem}.ar.vtt"
     cap_mod.write_srt(cues, srt_path)
-    cap_mod.write_vtt(cues, vtt_path)
+    write_vtt_ar(cues, vtt_path, language="ar")
     return srt_path, vtt_path, len(cues), problems
 
 
 def generate_short_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
-                            max_sec=55.0, max_cpl=28, wps=2.35):
+                            max_sec=55.0, max_cpl=28, wps=3.2):
     """Generate vertical Shorts / Reels Arabic captions (<=28 CPL, <=2 lines, <=20 CPS)."""
     return generate_captions_for_profile(
         script_path=script_path, out_dir=out_dir, stem="captions_short",
-        max_cpl=max_cpl, max_cps=20.0, wps=wps, max_sec=max_sec, para_pause=0.45,
+        max_cpl=max_cpl, max_cps=20.0, wps=wps, max_sec=max_sec, para_pause=0.30,
     )
 
+
+# ---------------------------------------------------------------------------
+# FFmpeg Subtitle Filter Escaping & Lossless Mezzanine Chapter Concatenation
+# ---------------------------------------------------------------------------
+
+def escape_ffmpeg_filter_path(path: str | Path) -> str:
+    """Safely escape a filesystem path for FFmpeg filtergraph options (`subtitles=filename=...`).
+
+    - Rejects ASCII control characters (including `\\n`, `\\r`, `\\t`, `\\0`) to prevent
+      filtergraph injection.
+    - Escapes `\\`, `:`, `'`, `,`, `;`, `[`, and `]` in deterministic order (`\\` first).
+    """
+    raw = str(path)
+    if not raw:
+        raise ValueError("FFmpeg filter path must not be empty")
+    for ch in raw:
+        code = ord(ch)
+        if code < 32 or code == 127:
+            raise ValueError(f"Control character {ch!r} is forbidden in FFmpeg filter path: {raw!r}")
+
+    escaped = raw.replace("\\", "\\\\")
+    for special in (":", "'", ",", ";", "[", "]"):
+        escaped = escaped.replace(special, f"\\{special}")
+    return escaped
+
+
+def build_subtitle_filter(subtitles_srt: str | Path, *,
+                          font_name: str = AR_FONT,
+                          font_size: int = 18,
+                          margin_v: int = 260) -> str:
+    """Build a hardened FFmpeg `subtitles` filter string with strict Noto Kufi Arabic
+    styling, WCAG AA opaque dark-indigo box background, and safe path escaping."""
+    if font_name != AR_FONT:
+        raise ValueError(f"Only {AR_FONT!r} is permitted for Arabic subtitle burn-in, got {font_name!r}")
+    esc = escape_ffmpeg_filter_path(subtitles_srt)
+    # ASS &HAABBGGRR: BackColour &H332B0012 = 80% opaque dark indigo #12002B;
+    # PrimaryColour &H00FFF7E6 = warm cream #FFF7E6 (>15:1 contrast ratio on #12002B).
+    style = (
+        f"FontName={AR_FONT},"
+        f"FontSize={int(font_size)},"
+        f"Bold=1,"
+        f"PrimaryColour=&H00FFF7E6,"
+        f"OutlineColour=&H002B0012,"
+        f"BackColour=&H332B0012,"
+        f"BorderStyle=4,"
+        f"Outline=2,"
+        f"Shadow=0,"
+        f"MarginV={int(margin_v)},"
+        f"Alignment=2"
+    )
+    return f"subtitles=filename={esc}:force_style='{style}'"
+
+
+def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> float:
+    """Probe media duration in seconds via ffprobe with an explicit timeout."""
+    res = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            str(media_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=timeout,
+    )
+    return float(res.stdout.strip())
+
+
+def build_concat_chapters_cmd(
+    video_paths: Sequence[str | Path],
+    out_path: str | Path,
+    durations: Sequence[float] | None = None,
+    xfade_dur: float = 0.45,
+    mezzanine_codec: str = "ffv1",
+    delivery: bool = False,
+    crf: int = 16,
+    preset: str = "slow",
+) -> list[str]:
+    """Construct a chapter-concatenation FFmpeg command that avoids double lossy H.264 encoding.
+
+    - When `delivery=False` (default mezzanine/intermediate stage before `finalize.py`):
+      uses lossless `ffv1`, `prores` (422 HQ), or `h264_lossless` (`-crf 0`) with BT.709 tags
+      (or `-c copy` for a single chapter) so there is zero lossy generation loss.
+    - When `delivery=True` (single-pass final delivery):
+      encodes once with `libx264`, explicit BT.709 color tags, and `-movflags +faststart`.
+    """
+    if not video_paths:
+        raise ValueError("video_paths must contain at least one chapter video")
+    if not delivery and mezzanine_codec not in MEZZANINE_CODECS:
+        raise ValueError(f"Unsupported mezzanine_codec {mezzanine_codec!r}; expected one of {MEZZANINE_CODECS}")
+
+    paths = [str(vp) for vp in video_paths]
+    if len(paths) == 1 and not delivery:
+        return ["ffmpeg", "-y", "-i", paths[0], "-c", "copy", str(out_path)]
+
+    inputs: list[str] = []
+    for vp in paths:
+        inputs.extend(["-i", vp])
+
+    cmd = ["ffmpeg", "-y", *inputs]
+    if len(paths) > 1:
+        if durations is None or len(durations) != len(paths):
+            raise ValueError("durations must be provided with the same length as video_paths for multi-chapter concat")
+        offsets, _ = compute_chapter_offsets(durations, xfade_dur=xfade_dur)
+        filters = []
+        cur_label = "[0:v]"
+        for i in range(1, len(paths)):
+            eff_xfade = min(float(xfade_dur), float(durations[i - 1]) * 0.5, float(durations[i]) * 0.5)
+            next_label = f"[v{i}]" if i < len(paths) - 1 else "[vout]"
+            filters.append(
+                f"{cur_label}[{i}:v]xfade=transition=fade:duration={eff_xfade:.3f}:offset={offsets[i]:.3f}{next_label}"
+            )
+            cur_label = next_label
+        cmd.extend(["-filter_complex", ";".join(filters), "-map", "[vout]"])
+
+    if delivery:
+        cmd.extend([
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-crf", str(crf), "-preset", str(preset), "-profile:v", "high",
+            *BT709_COLOR_FLAGS,
+            "-movflags", "+faststart",
+            str(out_path),
+        ])
+    elif mezzanine_codec == "ffv1":
+        cmd.extend([
+            "-c:v", "ffv1", "-level", "3", "-g", "1", "-pix_fmt", "yuv422p10le",
+            *BT709_COLOR_FLAGS,
+            str(out_path),
+        ])
+    elif mezzanine_codec == "prores":
+        cmd.extend([
+            "-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0", "-pix_fmt", "yuv422p10le",
+            *BT709_COLOR_FLAGS,
+            str(out_path),
+        ])
+    else:  # h264_lossless
+        cmd.extend([
+            "-c:v", "libx264", "-crf", "0", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            *BT709_COLOR_FLAGS,
+            str(out_path),
+        ])
+    return cmd
+
+
+def concat_chapters_mezzanine(
+    video_paths: Sequence[str | Path],
+    out_path: str | Path,
+    xfade_dur: float = 0.45,
+    mezzanine_codec: str = "ffv1",
+    delivery: bool = False,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+    probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> Path:
+    """Concatenate chapter renders into a lossless mezzanine (or single-pass delivery) with timeouts."""
+    out_file = Path(out_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    durations = (
+        [probe_media_duration(vp, timeout=probe_timeout) for vp in video_paths]
+        if len(video_paths) > 1
+        else None
+    )
+    cmd = build_concat_chapters_cmd(
+        video_paths,
+        out_file,
+        durations=durations,
+        xfade_dur=xfade_dur,
+        mezzanine_codec=mezzanine_codec,
+        delivery=delivery,
+    )
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+    return out_file
+
+
+# ---------------------------------------------------------------------------
+# Loudness Mastering & Native 9:16 Vertical Shorts Packaging
+# ---------------------------------------------------------------------------
 
 def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
                        music_path=None, music_db=-26.0, standard="youtube",
@@ -168,35 +849,55 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
     return cmd
 
 
-def finalize_master(video_path, voice_path, out_path, **kwargs):
+def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_TIMEOUT, **kwargs):
     """Execute 2-pass loudness normalization + BT.709 color tagging + AAC priming trim."""
     cmd = build_finalize_cmd(video_path, voice_path, out_path, **kwargs)
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     return Path(out_path)
 
 
 def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
-                             start_sec=0.0, duration_sec=50.0):
-    """Construct an FFmpeg command to package a 1080x1920 vertical Short/Reel
-    with centered hero framing, deep-indigo #12002B framing, and captions placed
-    safely above the platform UI zone (MarginV=260)."""
+                             start_sec=0.0, duration_sec=50.0,
+                             width=1080, height=1920, crf=16, preset="slow"):
+    """Construct an FFmpeg command to master a native 9:16 vertical Short/Reel
+    (`1080x1920` or `2160x3840`, zero 16:9 letterboxing), enforcing `-14.0 LUFS` /
+    `-1.0 dBTP` loudness normalization, BT.709 color tagging, `+faststart`, and
+    strict `Noto Kufi Arabic` WCAG AA caption burn-in above the platform UI zone."""
+    w, h = int(width), int(height)
+    if (w, h) not in ((1080, 1920), (2160, 3840)):
+        raise ValueError(f"Vertical Short resolution must be native 9:16 (1080x1920 or 2160x3840), got {w}x{h}")
+
+    # Native 9:16 fill-and-crop: passes native 9:16 renders through 1:1 with zero
+    # cropping and zero 16:9 letterboxing (never uses pad=).
     vf_parts = [
-        "scale=1080:-2:flags=lanczos",
-        "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#12002B",
+        f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos",
+        f"crop={w}:{h}",
     ]
     if subtitles_srt:
-        from arabic_text import AR_FONT
+        margin_v = 260 if h == 1920 else 520
+        font_size = 18 if h == 1920 else 36
+        vf_parts.append(
+            build_subtitle_filter(
+                subtitles_srt,
+                font_name=AR_FONT,
+                font_size=font_size,
+                margin_v=margin_v,
+            )
+        )
 
-        esc = str(subtitles_srt).replace("\\", "/").replace(":", "\\:")
-        style = f"FontName={AR_FONT},FontSize=18,PrimaryColour=&H00E6F7FF,OutlineColour=&H002B0012,Outline=2,MarginV=260,Alignment=2"
-        vf_parts.append(f"subtitles='{esc}':force_style='{style}'")
+    short_target = LOUDNESS_TARGETS["short"]
+    loudnorm_af = f"loudnorm=I={short_target['lufs']:.1f}:TP={short_target['tp']:.1f}:LRA=11"
+
     cmd = [
         "ffmpeg", "-y",
         "-ss", f"{float(start_sec):.3f}",
         "-t", f"{float(duration_sec):.3f}",
         "-i", str(input_video),
         "-vf", ",".join(vf_parts),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-preset", "slow",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", str(preset),
+        "-profile:v", "high",
+        *BT709_COLOR_FLAGS,
+        "-af", loudnorm_af,
         "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
         "-movflags", "+faststart",
         str(out_video),
@@ -205,19 +906,21 @@ def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
 
 
 def render_vertical_short(input_video, out_video, subtitles_srt=None,
-                          start_sec=0.0, duration_sec=50.0):
-    """Render a 1080x1920 vertical Short/Reel from a rendered master or chapter."""
+                          start_sec=0.0, duration_sec=50.0,
+                          width=1080, height=1920, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    """Render a native 9:16 vertical Short/Reel with -14 LUFS loudness and BT.709 tags."""
     out_video = Path(out_video)
     out_video.parent.mkdir(parents=True, exist_ok=True)
     cmd = build_vertical_short_cmd(
         input_video, out_video, subtitles_srt=subtitles_srt,
         start_sec=start_sec, duration_sec=duration_sec,
+        width=width, height=height,
     )
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     return out_video
 
 
-def package_release(out_dir, files, qc_json=None, meta=None):
+def package_release(out_dir, files, qc_json=None, meta=None, timeout=DEFAULT_PACKAGE_TIMEOUT):
     """Bundle final deliverables with SHA-256 checksums and manifest.json."""
     cmd = [
         sys.executable, str(TEMPLATE_SCRIPTS / "package_delivery.py"),
@@ -228,14 +931,22 @@ def package_release(out_dir, files, qc_json=None, meta=None):
         cmd.extend(["--qc", str(qc_json)])
     for k, v in (meta or {}).items():
         cmd.extend(["--meta", f"{k}={v}"])
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     return Path(out_dir)
 
 
 __all__ = [
-    "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
-    "SFX_PRESETS", "LOUDNESS_TARGETS",
-    "align_voiceover_cues", "build_sfx_timeline", "generate_short_captions",
+    "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
+    "SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
+    "DEFAULT_FFPROBE_TIMEOUT", "DEFAULT_FFMPEG_TIMEOUT",
+    "DEFAULT_FINALIZE_TIMEOUT", "DEFAULT_PACKAGE_TIMEOUT",
+    "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
+    "align_voiceover_cues", "build_sfx_timeline",
+    "compute_chapter_offsets", "merge_chapter_sfx_timelines",
+    "script_to_word_timings", "write_vtt_ar", "retime_cues_to_timeline",
+    "generate_captions_for_profile", "generate_short_captions",
+    "escape_ffmpeg_filter_path", "build_subtitle_filter",
+    "probe_media_duration", "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "build_finalize_cmd", "finalize_master",
     "build_vertical_short_cmd", "render_vertical_short", "package_release",
 ]
