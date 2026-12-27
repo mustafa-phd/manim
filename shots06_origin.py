@@ -6,7 +6,8 @@ the bottom 20%, one hero colour per shot. Cue order: cues-ch05_07.md."""
 
 from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, Polygon, Rectangle, RoundedRectangle, Scene, VGroup, VMobject
 
-from common import CORAL, GOLD, TEAL, VIOLET, big, bignum, deep_icon, fit, rtl_row, uniform_fit
+from common import (CORAL, GOLD, TEAL, VIOLET, big, bignum, deep_icon, fit,
+                    frame_3d_safe, institutional_plaque_3d, rtl_row, uniform_fit)
 from components.shot_helpers import CH05_PLATES, cine_cued as cine
 from theme import C
 
@@ -70,28 +71,28 @@ class S37Timeline(Scene):
                     color=GOLD, stroke_width=6, stroke_opacity=0.95)
         items = [(path, "create", "s37.road")]
         cues = ("s37.apr", "s37.sep", "s37.jun", "s37.oct")
-        labels = []
-        for when, what in data:
-            lab = VGroup(big(when, size=48, color=GOLD),
-                         big(what, size=46, color=CREAM))
-            lab.arrange(DOWN, buff=0.14)
-            labels.append(lab)
-        uniform_fit(labels, 2.62)
-        for x, gy, label, cue in zip(xs, ground, labels, cues):
+        icons_3d = ("calendar-event-fill", "clock-history", "file-earmark-text-fill", "bank")
+        for x, gy, (when, what), cue, ic_name in zip(xs, ground, data, cues, icons_3d):
+            label = institutional_plaque_3d(
+                title=when,
+                subtitle=what,
+                icon_name=ic_name,
+                width=2.92,
+                height=1.78,
+                depth=0.26,
+                accent=GOLD,
+                body_color=C.BG,
+                title_size=40,
+                subtitle_size=38,
+                tilt_deg=(8, -8),
+            )
+            frame_3d_safe(label)
             label.move_to([x, 2.12, 0])
-            # helium4-B: dark plaque under each label -- gold/cream
-            # on sunlit tan arcades was not readable at phone size.
-            plaque_bg = RoundedRectangle(
-                corner_radius=0.16, width=2.92,
-                height=1.58, fill_color=C.BG,
-                fill_opacity=0.90, stroke_color=GOLD, stroke_width=3,
-                stroke_opacity=0.55).move_to(label.get_center())
-            label = Group(plaque_bg, label)
             # helium9-B: the May-2025 start is an estimate from
             # the «سنة ونص» account (script line 33), said on
             # the first plaque itself as a pill under it; the
             # leader then starts below the pill.
-            leader_top = 1.24
+            leader_top = 1.15
             if cue == "s37.apr":
                 # helium14-D: attribution on two large lines in a
                 # taller pill (was one narrow small line).
@@ -101,14 +102,14 @@ class S37Timeline(Scene):
                     big("برواية السنة ونص", size=50, color=GOLD),
                     big("تقديراً", size=50, color=GOLD),
                 ).arrange(DOWN, buff=0.04)
-                fit(attrib, 2.62).move_to([x, 0.70, 0])
+                fit(attrib, 2.62).move_to([x, 0.58, 0])
                 attrib_bg = RoundedRectangle(
                     corner_radius=0.13, width=2.92, height=1.06,
                     fill_color=C.BG, fill_opacity=0.92,
                     stroke_color=GOLD, stroke_width=2.5,
                     stroke_opacity=0.65).move_to(attrib.get_center())
                 label = Group(label, attrib_bg, attrib)
-                leader_top = 0.08
+                leader_top = -0.02
             leader = Line([x, leader_top, 0], [x, gy + 0.30, 0],
                           color=GOLD, stroke_width=4,
                           stroke_opacity=0.75)

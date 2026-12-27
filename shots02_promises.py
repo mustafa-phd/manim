@@ -4,7 +4,8 @@ import math
 from manim import DOWN, RIGHT, Arc, Circle, Dot, Group, Line, Polygon, RoundedRectangle, Scene, VGroup
 from PIL import Image, ImageDraw, ImageFilter
 
-from common import CORAL, GOLD, TEAL, headline, qmark, rtl_row
+from common import (CORAL, GOLD, TEAL, bar_chart_3d, frame_3d_safe,
+                    headline, institutional_plaque_3d, qmark, rtl_row)
 from components.shot_helpers import CH02_PLATES, H, W, bar_rect as bar, path_mob, plaque, shot_big as big, shot_bignum as bignum, shot_counter as counter, show_shot as show, support_icon
 from theme import C
 
@@ -188,9 +189,23 @@ class S11Counting(Scene):
         # touched the dots of «ورقية» and the hamza of
         # «إلكترونية»; clear air now stands on both sides.
         ann.move_to([0, 1.56, 0])
+        chart_3d = bar_chart_3d(
+            [591, 457],
+            colors=[TEAL, C.BAD],
+            max_value=650.0,
+            bar_width=0.92,
+            bar_depth=0.68,
+            max_height=1.75,
+            spacing=1.55,
+            rtl=True,
+            base_color=C.SURFACE,
+            tilt_deg=(12, -10),
+        )
+        frame_3d_safe(chart_3d)
+        chart_3d.scale(0.86).move_to([0, -0.45, 0])
         show(self, "S11", plate_mob, None,
-             [("591", Group(dark_e, glow_e, n_e, ann), "count"),
-              ("457", Group(dark_p, glow_p, n_p), "count"),
+             [("591", Group(dark_e, glow_e, n_e, ann, chart_3d.base, chart_3d.bars[0]), "count"),
+              ("457", Group(dark_p, glow_p, n_p, chart_3d.bars[1]), "count"),
               ("ورقية", Group(halo, med, plus), "pop"),
               ("إلكترونية", lab_e, "rise"),
               ("ورقية2", Group(dark_lab_p, lab_p), "rise")])
@@ -204,20 +219,27 @@ class S13SameName(Scene):
     Script: الاسم نفسه انستعمل قبل بتطبيق الصحة لفحوص كورونا
     وشهاداتها. Cues: الاسم/نفسه/انستعمل/كورونا/شهاداتها."""
     def construct(self):
-        def sign(x, color, tilt, tag):
+        def sign(x, color, tilt_ry, tag, icon_name):
             # helium4: «التطبيق الجديد» (script never calls it a
             # unified identity) vs «فحوص كورونا» (health app).
-            lab = big("عراق باس", size=62, color=CREAM)
-            sub = big(tag, size=40, color=color)
-            stack = VGroup(lab, sub).arrange(DOWN, buff=0.1)
-            # helium12-audit-1: taller plaque (grown downward,
-            # top edge unchanged) so sub-line dots clear its border
-            pl = plaque(max(lab.width, sub.width) + 0.7, 1.76, color=color)
-            g = VGroup(pl, stack)
-            g.move_to([x, -2.79, 0]).rotate(tilt)
+            g = institutional_plaque_3d(
+                title="عراق باس",
+                subtitle=tag,
+                icon_name=icon_name,
+                width=4.35,
+                height=1.95,
+                depth=0.30,
+                accent=color,
+                body_color=C.SURFACE,
+                title_size=46,
+                subtitle_size=38,
+                tilt_deg=(8, tilt_ry),
+            )
+            frame_3d_safe(g)
+            g.move_to([x, -2.65, 0])
             return g
-        right = sign(3.2, TEAL, -0.04, "التطبيق الجديد")
-        left = sign(-3.2, GOLD, 0.04, "فحوص كورونا")
+        right = sign(3.2, TEAL, -10, "التطبيق الجديد", "phone-fill")
+        left = sign(-3.2, GOLD, 10, "فحوص كورونا", "shield-fill-exclamation")
         # script: الاستعداد لإطلاقه، بس ما ظهر تاريخ إطلاق ولا
         # قائمة خدمات -- tagged above the new app's sign.
         nodetail_text = big("بلا تفاصيل منشورة", size=40, color=C.GOLD_LIGHT)
