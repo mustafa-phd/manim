@@ -1,6 +1,44 @@
-PYTHON ?= python3
+# Institutional Arabic Manim Video Pipeline — Root Makefile
+# Run `make help` to list all targets and configurable CLI variables.
 
-.PHONY: assets assets-offline captions short-captions sfx smoke preview master finalize short test qc clean
+PYTHON    ?= python3
+STANDARD  ?= youtube
+CODEC     ?= h264
+SHORT_RES ?= 1080,1920
+SHORT_FPS ?= 30
+OUT       ?= deliver/ministry_digital_economy_master.mp4
+SHORT_OUT ?= deliver/ministry_digital_economy_short_1080x1920.mp4
+
+.PHONY: help assets assets-offline captions short-captions validate-captions \
+        sfx align thumbnails preflight smoke preview master finalize \
+        short short-4k short-package test test-audio qc clean
+
+help:
+	@echo "Institutional Arabic Manim Pipeline Targets:"
+	@echo "  help              Show this help summary and configurable variables"
+	@echo "  preflight         Verify Python pipeline modules, captions, and media manifest"
+	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
+	@echo "  assets-offline    Resolve real media assets in offline mode"
+	@echo "  captions          Generate Arabic SRT + WebVTT captions (<=42 CPL, <=20 CPS)"
+	@echo "  short-captions    Generate vertical Shorts Arabic SRT + WebVTT (<=28 CPL, <=20 CPS)"
+	@echo "  validate-captions Validate all deliver/captions*.{srt,vtt} against Netflix Arabic rules"
+	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
+	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
+	@echo "  thumbnails        Generate 4K 16:9 Arabic thumbnail (thumbnail_gen.py)"
+	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
+	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
+	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=...)"
+	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [STANDARD=youtube] [CODEC=h264|prores])"
+	@echo "  short             Render native 9:16 vertical Short via Manim (SHORT_RES=1080,1920 SHORT_FPS=30)"
+	@echo "  short-4k          Render native 9:16 4K60 vertical Short (2160x3840 @ 60fps)"
+	@echo "  short-package     Package rendered vertical Short with -14 LUFS & captions (VIDEO=... [OUT=...])"
+	@echo "  test              Run the automated pytest suite"
+	@echo "  test-audio        Run fast workflow, audio mastering, Makefile, and caption tests"
+	@echo "  qc                Run local QC checks (SHOTS=...)"
+	@echo "  clean             Remove generated render caches and temporary artifacts"
+
+preflight: validate-captions
+	$(PYTHON) -c "import audio_master, build_video; print('preflight ok: audio_master + build_video ready')"
 
 assets:
 	$(PYTHON) media_selector.py --resolve --write-manifest
@@ -14,26 +52,54 @@ captions:
 short-captions:
 	$(PYTHON) build_video.py --short-captions
 
+validate-captions:
+	$(PYTHON) template/scripts/captions.py --validate deliver/captions.ar.srt --max-cpl 42 --max-cps 20
+	$(PYTHON) template/scripts/captions.py --validate deliver/captions.ar.vtt --max-cpl 42 --max-cps 20
+	$(PYTHON) template/scripts/captions.py --validate deliver/captions_short.ar.srt --max-cpl 28 --max-cps 20
+	$(PYTHON) template/scripts/captions.py --validate deliver/captions_short.ar.vtt --max-cpl 28 --max-cps 20
+
 sfx:
 	$(PYTHON) build_video.py --sfx-timeline
 
+align:
+	$(PYTHON) build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),)
+
+thumbnails:
+	$(PYTHON) thumbnail_gen.py
+
 smoke:
-	$(PYTHON) build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),)
+	$(PYTHON) build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
-preview: assets captions
-	$(PYTHON) build_video.py --preview $(if $(SHOTS),--shots $(SHOTS),)
+preview:
+	$(PYTHON) build_video.py --preview $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
-master: assets captions
-	$(PYTHON) build_video.py --master
+master:
+	$(PYTHON) build_video.py --master $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),)
 
 finalize:
-	$(PYTHON) build_video.py --finalize --video $(VIDEO) --voice $(VOICE) --out $(OUT) --standard $(or $(STANDARD),youtube) --codec $(or $(CODEC),h264)
+	$(PYTHON) build_video.py --finalize \
+		--video $(VIDEO) \
+		--voice $(VOICE) \
+		--out $(OUT) \
+		--standard $(STANDARD) \
+		--codec $(CODEC) \
+		$(if $(TIMELINE),--timeline $(TIMELINE),) \
+		$(if $(MUSIC),--music $(MUSIC),)
 
-short: short-captions
-	$(PYTHON) build_video.py --short --video $(VIDEO) --out $(or $(OUT),deliver/ministry_digital_economy_short_1080x1920.mp4)
+short:
+	$(PYTHON) -m manim render -r $(SHORT_RES) --fps $(SHORT_FPS) shorts/scene.py IraqTrillionShortScene
+
+short-4k:
+	$(PYTHON) -m manim render -r 2160,3840 --fps 60 shorts/scene.py IraqTrillionShortScene
+
+short-package:
+	$(PYTHON) build_video.py --short --video $(VIDEO) --out $(SHORT_OUT)
 
 test:
-	pytest -v tests/test_video_pipeline.py
+	pytest -v tests/test_audio_and_workflow.py tests/test_video_pipeline.py
+
+test-audio:
+	pytest -v tests/test_audio_and_workflow.py
 
 qc:
 	$(PYTHON) qc_local.py $(if $(SHOTS),--shots $(SHOTS),)

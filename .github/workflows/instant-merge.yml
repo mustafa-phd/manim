@@ -10,8 +10,10 @@ on:
         required: true
         type: string
 
+# Serialize merges per repository + base branch without cancelling in-flight merges
+# on other PRs, eliminating concurrent-PR BEHIND stampedes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || inputs.pr_number }}
+  group: ${{ github.workflow }}-${{ github.repository }}-${{ github.event.pull_request.base.ref || 'main' }}
   cancel-in-progress: false
 
 permissions:
@@ -20,7 +22,7 @@ permissions:
 jobs:
   merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (!github.event.pull_request.draft &&
@@ -51,6 +53,7 @@ jobs:
           GH_STDOUT=""
           GH_STDERR=""
           GH_RC=0
+          LAST_MERGE_ERROR=""
 
           flatten_msg() {
             printf '%s' "$1" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//'
@@ -171,12 +174,12 @@ jobs:
               echo "PR #${PR_NUMBER} is from a cross-repository fork; skipping auto-merge."
               exit 0
             fi
-            if [ "$state" = "MERGED" ] || [ "$state" = "CLOSED" ] || [ "$is_draft" = "true" ]; then
-              echo "PR #${PR_NUMBER} is not open/ready (state=${state:-UNKNOWN}, isDraft=${is_draft:-UNKNOWN}); exiting cleanly."
+            if [ "$state" = "MERGED" ] || [ "$state" = "CLOSED" ]; then
+              echo "PR #${PR_NUMBER} is already ${state}; exiting cleanly."
               exit 0
             fi
-            if [ -n "$head_oid" ] && [ -n "${HEAD_SHA:-}" ] && [ "$head_oid" != "$HEAD_SHA" ]; then
-              echo "PR #${PR_NUMBER} head superseded (${head_oid} != ${HEAD_SHA}); deferring to newer run."
+            if [ "$is_draft" = "true" ]; then
+              echo "PR #${PR_NUMBER} is marked as draft; skipping auto-merge until ready for review."
               exit 0
             fi
             if [ "$mergeable" = "CONFLICTING" ] || [ "$merge_state" = "DIRTY" ]; then
@@ -209,6 +212,78 @@ jobs:
             merge_flags=("--squash" "--merge" "--rebase")
           fi
 
+          poll_mergeability() {
+            local -a delays=(2 4 6 8 10 12)
+            local idx delay
+            for idx in $(seq 0 "${#delays[@]}"); do
+              fetch_pr_state
+              check_terminal_or_benign_state
+
+              if [ -n "$head_oid" ]; then
+                HEAD_SHA="$head_oid"
+              fi
+
+              if [ -n "$mergeable" ] && [ "$mergeable" != "UNKNOWN" ] && [ -n "$merge_state" ] && [ "$merge_state" != "UNKNOWN" ]; then
+                return 0
+              fi
+
+              if [ "$idx" -lt "${#delays[@]}" ]; then
+                delay="${delays[$idx]}"
+                echo "PR #${PR_NUMBER} mergeability still computing (mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN}); retrying in ${delay}s..."
+                sleep "$delay"
+              fi
+            done
+            return 1
+          }
+
+          update_behind_branch_and_poll() {
+            local orig_head_sha="$HEAD_SHA"
+            local combined delay
+            local -a update_poll_delays=(2 4 6 8 10 12 15)
+
+            echo "PR #${PR_NUMBER} branch is behind base (headRefOid=${orig_head_sha}); updating branch via GitHub API."
+            if ! run_gh_with_retry gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/update-branch" -f "expected_head_sha=$orig_head_sha"; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              if is_auth_error "$combined"; then
+                fail_auth_error "gh api update-branch #${PR_NUMBER}" "$combined"
+              fi
+              echo "WARNING: update-branch returned exit=${GH_RC} for PR #${PR_NUMBER}: $(flatten_msg "$combined")" >&2
+              LAST_MERGE_ERROR="update-branch failed: $(flatten_msg "$combined")"
+              fetch_pr_state
+              check_terminal_or_benign_state
+              if [ -n "$head_oid" ] && [ "$head_oid" != "$orig_head_sha" ]; then
+                HEAD_SHA="$head_oid"
+                echo "PR #${PR_NUMBER} head already advanced (${orig_head_sha} -> ${HEAD_SHA}); continuing in same run."
+                return 0
+              fi
+              return 1
+            fi
+
+            echo "Branch update accepted: $(flatten_msg "${GH_STDOUT:-accepted}")"
+
+            # Actively poll in the SAME workflow run because GITHUB_TOKEN pushes do NOT
+            # trigger a new synchronize workflow event.
+            for delay in "${update_poll_delays[@]}"; do
+              sleep "$delay"
+              fetch_pr_state
+              check_terminal_or_benign_state
+
+              if [ -n "$head_oid" ] && [ "$head_oid" != "$orig_head_sha" ]; then
+                HEAD_SHA="$head_oid"
+              fi
+
+              if [ "$mergeable" != "UNKNOWN" ] && [ "$merge_state" != "UNKNOWN" ] && [ "$merge_state" != "BEHIND" ]; then
+                echo "Branch update ready (${orig_head_sha} -> ${HEAD_SHA}; mergeable=${mergeable}, mergeStateStatus=${merge_state}); retrying merge now."
+                return 0
+              fi
+
+              echo "Post-update poll for PR #${PR_NUMBER}: headRefOid=${head_oid:-UNKNOWN}, mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN}..."
+            done
+
+            echo "WARNING: PR #${PR_NUMBER} still not merge-ready after update-branch polling (headRefOid=${HEAD_SHA:-UNKNOWN}, mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN})." >&2
+            return 1
+          }
+
           try_merge() {
             local extra_flag="${1:-}"
             local flag combined
@@ -226,7 +301,8 @@ jobs:
                 return 0
               fi
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
-              echo "Merge attempt failed (${flag}${extra_flag:+ $extra_flag} --delete-branch, exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+              LAST_MERGE_ERROR=$(flatten_msg "$combined")
+              echo "Merge attempt failed (${flag}${extra_flag:+ $extra_flag} --delete-branch, exit=${GH_RC}): ${LAST_MERGE_ERROR}" >&2
               if is_hard_auth_error "$combined"; then
                 fail_auth_error "gh pr merge #${PR_NUMBER} (${flag}${extra_flag:+ $extra_flag})" "$combined"
               fi
@@ -237,7 +313,8 @@ jobs:
                 return 0
               fi
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
-              echo "Merge attempt failed (${flag}${extra_flag:+ $extra_flag}, exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+              LAST_MERGE_ERROR=$(flatten_msg "$combined")
+              echo "Merge attempt failed (${flag}${extra_flag:+ $extra_flag}, exit=${GH_RC}): ${LAST_MERGE_ERROR}" >&2
               if is_hard_auth_error "$combined"; then
                 fail_auth_error "gh pr merge #${PR_NUMBER} (${flag}${extra_flag:+ $extra_flag})" "$combined"
               fi
@@ -245,93 +322,80 @@ jobs:
             return 1
           }
 
-          # Poll until GitHub finishes computing mergeability (bounded exponential backoff)
-          poll_delays=(2 4 8 12 15 15 15)
-          for poll_idx in $(seq 0 "${#poll_delays[@]}"); do
-            fetch_pr_state
-            check_terminal_or_benign_state
+          # Bounded merge-retry loop: handles delayed mergeability, BEHIND branch updates,
+          # and mid-flight base-branch advances inside the same workflow run.
+          MAX_MERGE_ROUNDS=4
+          round=1
+          while [ "$round" -le "$MAX_MERGE_ROUNDS" ]; do
+            echo "=== Merge round ${round}/${MAX_MERGE_ROUNDS} for PR #${PR_NUMBER} ==="
+            poll_mergeability || true
 
-            if [ -n "$mergeable" ] && [ "$mergeable" != "UNKNOWN" ] && [ -n "$merge_state" ] && [ "$merge_state" != "UNKNOWN" ]; then
-              break
-            fi
-
-            if [ "$poll_idx" -lt "${#poll_delays[@]}" ]; then
-              delay="${poll_delays[$poll_idx]}"
-              echo "PR #${PR_NUMBER} mergeability still computing (mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN}); retrying in ${delay}s..."
-              sleep "$delay"
-            fi
-          done
-
-          if [ -z "${HEAD_SHA:-}" ]; then
-            echo "::error title=Missing PR head SHA::Unable to determine headRefOid for PR #${PR_NUMBER}." >&2
-            exit 1
-          fi
-
-          # Handle BEHIND branches explicitly with logged error handling and post-update polling
-          if [ "$merge_state" = "BEHIND" ]; then
-            orig_head_sha="$HEAD_SHA"
-            echo "PR #${PR_NUMBER} branch is behind base (headRefOid=${orig_head_sha}); requesting branch update."
-            if ! run_gh_with_retry gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/update-branch" -f "expected_head_sha=$orig_head_sha"; then
-              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
-              if is_auth_error "$combined"; then
-                fail_auth_error "gh api update-branch #${PR_NUMBER}" "$combined"
-              fi
-              echo "WARNING: update-branch failed for PR #${PR_NUMBER} (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
-              fetch_pr_state
-              check_terminal_or_benign_state
-              echo "::error title=Branch update failed::update-branch failed for PR #${PR_NUMBER} (state=${state}, mergeable=${mergeable}, mergeStateStatus=${merge_state}): $(flatten_msg "$combined")" >&2
+            if [ -z "${HEAD_SHA:-}" ]; then
+              echo "::error title=Missing PR head SHA::Unable to determine headRefOid for PR #${PR_NUMBER}." >&2
               exit 1
             fi
 
-            echo "Branch update requested successfully: $(flatten_msg "${GH_STDOUT:-accepted}")"
-
-            update_poll_delays=(2 4 6 8)
-            for delay in "${update_poll_delays[@]}"; do
-              sleep "$delay"
+            if [ "$merge_state" = "BEHIND" ]; then
+              update_behind_branch_and_poll || true
+              # Re-verify state after update attempt
               fetch_pr_state
-              if [ "$state" = "MERGED" ] || [ "$state" = "CLOSED" ] || [ "$is_draft" = "true" ]; then
-                echo "PR #${PR_NUMBER} became ${state} (isDraft=${is_draft}) during branch update; exiting cleanly."
-                exit 0
-              fi
-              if [ "$mergeable" = "CONFLICTING" ] || [ "$merge_state" = "DIRTY" ]; then
-                echo "::warning title=Auto-merge skipped (merge conflict)::PR #${PR_NUMBER} developed merge conflicts after branch update (mergeable=${mergeable}, mergeStateStatus=${merge_state}). Resolve conflicts and push to re-trigger."
-                exit 0
-              fi
-              if [ -n "$head_oid" ] && [ "$head_oid" != "$orig_head_sha" ]; then
+              check_terminal_or_benign_state
+              if [ -n "$head_oid" ]; then
                 HEAD_SHA="$head_oid"
-                if [ "$mergeable" != "UNKNOWN" ] && [ "$merge_state" != "UNKNOWN" ] && [ "$merge_state" != "BEHIND" ]; then
-                  echo "Branch updated (${orig_head_sha} -> ${HEAD_SHA}; mergeable=${mergeable}, mergeStateStatus=${merge_state}); continuing to merge."
-                  break
-                fi
-              elif [ "$mergeable" != "UNKNOWN" ] && [ "$merge_state" != "UNKNOWN" ] && [ "$merge_state" != "BEHIND" ]; then
-                echo "PR #${PR_NUMBER} is no longer behind (headRefOid=${head_oid}, mergeable=${mergeable}, mergeStateStatus=${merge_state}); continuing to merge."
-                break
               fi
-            done
+              if [ "$merge_state" = "BEHIND" ] && [ "$round" -lt "$MAX_MERGE_ROUNDS" ]; then
+                backoff=$(( round * 5 ))
+                echo "PR #${PR_NUMBER} is still BEHIND after round ${round}; retrying in ${backoff}s..."
+                sleep "$backoff"
+                round=$(( round + 1 ))
+                continue
+              fi
+            fi
 
-            if [ "$HEAD_SHA" != "$orig_head_sha" ] && { [ "$mergeable" = "UNKNOWN" ] || [ "$merge_state" = "UNKNOWN" ] || [ "$merge_state" = "BEHIND" ]; }; then
-              echo "Branch updated (${orig_head_sha} -> ${HEAD_SHA}), but mergeability is still ${merge_state:-UNKNOWN} (mergeable=${mergeable:-UNKNOWN}); deferring to synchronize event or manual re-run."
+            if try_merge ""; then
+              echo "PR #${PR_NUMBER} merged successfully on round ${round}."
               exit 0
             fi
-          fi
 
-          if try_merge ""; then
-            echo "PR #${PR_NUMBER} merged successfully."
-            exit 0
-          fi
+            fetch_pr_state
+            check_terminal_or_benign_state
+            if [ -n "$head_oid" ]; then
+              HEAD_SHA="$head_oid"
+            fi
 
+            # If base advanced mid-flight or mergeability became UNKNOWN/BEHIND, retry in next round
+            if { [ "$merge_state" = "BEHIND" ] || [ "$mergeable" = "UNKNOWN" ] || [ "$merge_state" = "UNKNOWN" ]; } && [ "$round" -lt "$MAX_MERGE_ROUNDS" ]; then
+              backoff=$(( round * 4 ))
+              echo "PR #${PR_NUMBER} became ${merge_state:-UNKNOWN} (mergeable=${mergeable:-UNKNOWN}) during merge; retrying in ${backoff}s..."
+              sleep "$backoff"
+              round=$(( round + 1 ))
+              continue
+            fi
+
+            if try_merge "--admin" || try_merge "--auto"; then
+              echo "PR #${PR_NUMBER} merged or queued for auto-merge on round ${round}."
+              exit 0
+            fi
+
+            fetch_pr_state
+            check_terminal_or_benign_state
+            if [ -n "$head_oid" ]; then
+              HEAD_SHA="$head_oid"
+            fi
+
+            if [ "$round" -lt "$MAX_MERGE_ROUNDS" ]; then
+              backoff=$(( round * 5 ))
+              echo "Merge round ${round}/${MAX_MERGE_ROUNDS} did not complete (state=${state:-UNKNOWN}, mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN}); retrying in ${backoff}s..."
+              sleep "$backoff"
+            fi
+            round=$(( round + 1 ))
+          done
+
+          # Final state check before failing loudly — never exit 0 silently on an unmerged PR
           fetch_pr_state
           check_terminal_or_benign_state
 
-          if try_merge "--admin" || try_merge "--auto"; then
-            echo "PR #${PR_NUMBER} merged or queued for auto-merge."
-            exit 0
-          fi
-
-          fetch_pr_state
-          check_terminal_or_benign_state
-
-          echo "::error title=Auto-merge failed::Failed to merge PR #${PR_NUMBER} (state=${state:-UNKNOWN}, mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN}, headRefOid=${head_oid:-UNKNOWN}). Review strategy errors above." >&2
+          echo "::error title=Auto-merge failed::PR #${PR_NUMBER} remained unmerged after ${MAX_MERGE_ROUNDS} rounds (state=${state:-UNKNOWN}, mergeable=${mergeable:-UNKNOWN}, mergeStateStatus=${merge_state:-UNKNOWN}, headRefOid=${head_oid:-UNKNOWN}, last_error=${LAST_MERGE_ERROR:-none})." >&2
           exit 1
         env:
           EVENT_NAME: ${{ github.event_name }}
