@@ -400,6 +400,39 @@ def ar_lines(
     return grp
 
 
+def split_arabic_lines(text: str, num_lines: int) -> list[str]:
+    """Balance Arabic words across `num_lines` lines by character weight (headless-safe)."""
+    words = [w for w in str(text).split() if w]
+    if len(words) <= 1 or num_lines <= 1:
+        return [" ".join(words)] if words else [str(text)]
+    num_lines = min(int(num_lines), len(words))
+    total_chars = sum(len(w) for w in words) + max(0, len(words) - 1)
+    target = total_chars / float(num_lines)
+    lines: list[str] = []
+    cur: list[str] = []
+    cur_len = 0
+    for idx, word in enumerate(words):
+        rem_words = len(words) - idx
+        rem_lines = num_lines - len(lines)
+        if cur and len(lines) < num_lines - 1:
+            if rem_words == rem_lines - 1:
+                lines.append(" ".join(cur))
+                cur = [word]
+                cur_len = len(word)
+                continue
+            with_word = cur_len + 1 + len(word)
+            if with_word > target and abs(with_word - target) > abs(cur_len - target):
+                lines.append(" ".join(cur))
+                cur = [word]
+                cur_len = len(word)
+                continue
+        cur.append(word)
+        cur_len += len(word) + (1 if len(cur) > 1 else 0)
+    if cur:
+        lines.append(" ".join(cur))
+    return lines
+
+
 def ar_paragraph(
     text,
     max_width=9.6,
@@ -449,12 +482,10 @@ def ar_paragraph(
     if len(words) < 2 or max_lines < 2:
         return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
-    from components.badges import _split_arabic_lines
-
     best_grp = None
     limit = min(int(max_lines), len(words))
     for n_lines in range(2, limit + 1):
-        wrapped = _split_arabic_lines(raw, n_lines)
+        wrapped = split_arabic_lines(raw, n_lines)
         mobs = [
             ar(
                 ln,
@@ -597,7 +628,7 @@ def ar_numbered_list(
     fg = _text_color(color, bg) if bg is not None else color
     accent_col = _ui_color(num_color, bg if bg is not None else C.BG)
     num_fg = _text_color(accent_col, badge_fill)
-    badge_r = 0.28
+    badge_r = 0.34
     text_max_w = max(2.0, float(max_width) - (badge_r * 2.0 + float(buff) + 0.1))
 
     rows = []
@@ -609,11 +640,11 @@ def ar_numbered_list(
             stroke_color=accent_col,
             stroke_width=2.6,
         )
-        num_mob = MarkupText(escape(str(idx)), font=AR_FONT, weight=BOLD, font_size=38, color=num_fg)
-        if num_mob.width > badge_r * 1.25:
-            num_mob.scale_to_fit_width(badge_r * 1.25)
-        if num_mob.height > badge_r * 1.25:
-            num_mob.scale_to_fit_height(badge_r * 1.25)
+        num_mob = MarkupText(escape(str(idx)), font=AR_FONT, weight=BOLD, font_size=MIN_FONT_SIZE, color=num_fg)
+        num_mob._base_font_size = float(MIN_FONT_SIZE)
+        num_mob._effective_font_size = float(MIN_FONT_SIZE)
+        if num_mob.width > badge_r * 1.45:
+            ring.scale_to_fit_width(num_mob.width / 0.72)
         num_mob.move_to(ring.get_center())
         badge = VGroup(ring, num_mob)
 
@@ -638,6 +669,11 @@ def ar_numbered_list(
         rows.append(row)
 
     lst = VGroup(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
+    right_x = max(r.badge.get_right()[0] for r in rows)
+    for r in rows:
+        dx = right_x - r.badge.get_right()[0]
+        if abs(dx) > 1e-6:
+            r.shift(RIGHT * dx)
     lst.rows = rows
     return lst
 
@@ -1148,5 +1184,6 @@ __all__ = [
     "resolve_word_timestamps_for_text",
     "set_active_word_timestamps",
     "shift_glyph_subpath",
+    "split_arabic_lines",
     "write_rtl",
 ]

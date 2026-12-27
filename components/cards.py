@@ -164,6 +164,7 @@ def glass_card(
     radius=0.22,
     accent_bar="right",
     aligned_edge=RIGHT,
+    content_align="center",
 ):
     """Sleek translucent glass card with crisp right/top accent bar and right-aligned Arabic body/bullets."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
@@ -233,9 +234,9 @@ def glass_card(
             )
         )
 
-    content = Group(*parts).arrange(DOWN, buff=0.22, aligned_edge=aligned_edge)
-    w = max(float(width), content.width + right_pad + 0.40)
-    h = max(float(min_height), content.height + 0.68)
+    content = Group(*parts).arrange(DOWN, buff=0.16, aligned_edge=aligned_edge)
+    w = max(float(width), content.width + right_pad + 0.36)
+    h = max(float(min_height), content.height + 0.48)
     border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.55)
     shell = _build_card_shell(
         w, h, radius, fill, opacity, safe_accent,
@@ -247,13 +248,29 @@ def glass_card(
         stroke_opacity=border_op,
     )
     shell_rect = getattr(shell, "bg", shell)
-    if is_right:
-        content.move_to([shell_rect.get_right()[0] - right_pad - content.width / 2.0, 0.0, 0.0])
+    cx = (shell_rect.get_right()[0] - right_pad - content.width / 2.0) if is_right else 0.0
+    if content_align == "top":
+        top_pad = 0.26
+        cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
     else:
-        content.move_to([0.0, 0.0, 0.0])
+        cy = 0.0
+    content.move_to([cx, cy, 0.0])
     card = Group(shell, content)
     card.shell = shell
     card.content = content
+    card._glass_spec = {
+        "width": w,
+        "height": h,
+        "radius": radius,
+        "fill": fill,
+        "opacity": opacity,
+        "accent": safe_accent,
+        "accent_bar": accent_bar,
+        "border_op": border_op,
+        "right_pad": right_pad,
+        "is_right": is_right,
+        "content_align": content_align,
+    }
     return card
 
 
@@ -306,6 +323,40 @@ def compare_card(right_title, left_title, right_accent=GOLD, left_accent=CORAL,
     return Group(l_card, r_card).arrange(RIGHT, buff=buff)
 
 
+def _resize_glass_card_height(card, target_h):
+    """Rebuild only the translucent glass shell to `target_h` without re-rendering Arabic text."""
+    spec = getattr(card, "_glass_spec", None)
+    if not spec or abs(float(target_h) - float(spec["height"])) <= 0.04:
+        return card
+    new_shell = _build_card_shell(
+        spec["width"],
+        float(target_h),
+        spec["radius"],
+        spec["fill"],
+        spec["opacity"],
+        spec["accent"],
+        bevel=(spec["accent_bar"] in ("top", "both")),
+        depth_3d=False,
+        accent_bar=spec["accent_bar"],
+        stroke_color=C.BORDER,
+        stroke_width=1.6,
+        stroke_opacity=spec["border_op"],
+    )
+    shell_rect = getattr(new_shell, "bg", new_shell)
+    content = card.content
+    cx = (shell_rect.get_right()[0] - spec["right_pad"] - content.width / 2.0) if spec["is_right"] else 0.0
+    if spec["content_align"] == "top":
+        cy = shell_rect.get_top()[1] - 0.26 - content.height / 2.0
+    else:
+        cy = 0.0
+    content.move_to([cx, cy, 0.0])
+    updated = Group(new_shell, content)
+    updated.shell = new_shell
+    updated.content = content
+    updated._glass_spec = {**spec, "height": float(target_h)}
+    return updated
+
+
 def comparison_columns(
     right_title,
     left_title,
@@ -323,7 +374,7 @@ def comparison_columns(
     buff=0.55,
     opacity=0.72,
 ):
-    """Clean RTL two-column comparison with translucent glass panels, crisp accent bars, and right-aligned lists."""
+    """Clean RTL two-column comparison with matched translucent glass panels and top-aligned right-to-left content."""
     r_col = glass_card(
         right_title,
         body=right_body,
@@ -335,6 +386,7 @@ def comparison_columns(
         opacity=opacity,
         accent_bar="both",
         aligned_edge=RIGHT,
+        content_align="top",
     )
     l_col = glass_card(
         left_title,
@@ -347,34 +399,11 @@ def comparison_columns(
         opacity=opacity,
         accent_bar="both",
         aligned_edge=RIGHT,
+        content_align="top",
     )
-    target_h = max(r_col.height, l_col.height)
-    if abs(r_col.height - target_h) > 0.05:
-        r_col = glass_card(
-            right_title,
-            body=right_body,
-            bullets=right_items,
-            accent=right_accent,
-            icon_name=right_icon,
-            width=col_width,
-            min_height=target_h,
-            opacity=opacity,
-            accent_bar="both",
-            aligned_edge=RIGHT,
-        )
-    if abs(l_col.height - target_h) > 0.05:
-        l_col = glass_card(
-            left_title,
-            body=left_body,
-            bullets=left_items,
-            accent=left_accent,
-            icon_name=left_icon,
-            width=col_width,
-            min_height=target_h,
-            opacity=opacity,
-            accent_bar="both",
-            aligned_edge=RIGHT,
-        )
+    target_h = max(r_col._glass_spec["height"], l_col._glass_spec["height"])
+    r_col = _resize_glass_card_height(r_col, target_h)
+    l_col = _resize_glass_card_height(l_col, target_h)
     pair = Group(l_col, r_col).arrange(RIGHT, buff=buff, aligned_edge=UP)
     pair.right_col = r_col
     pair.left_col = l_col

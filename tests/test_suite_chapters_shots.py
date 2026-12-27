@@ -230,3 +230,64 @@ def test_rich_rtl_infographic_helpers_and_chapter_exports():
     plaque = institutional_plaque_3d("عنوان المؤسسة", subtitle="وصف مختصر من اليمين")
     assert effective_font_size(plaque) >= MIN_FONT_SIZE - 0.1
 
+    # Asymmetric comparison_columns must keep matched heights AND top-aligned content
+    asym = _helpers.comparison_columns(
+        "النظام الورقي",
+        "النظام الرقمي",
+        right_items=["طابور طويل"],
+        left_items=["خدمة فورية", "دفع إلكتروني", "متابعة مباشرة"],
+    )
+    assert abs(asym.right_col.height - asym.left_col.height) < 0.06
+    assert abs(asym.right_col.content.get_top()[1] - asym.left_col.content.get_top()[1]) < 0.06
+
+    # Studio charts, gauges, KPI row, and icon_label_list
+    bchart = _helpers.bar_chart_rtl(
+        [("بغداد", 82), ("البصرة", 64), ("نينوى", 48)],
+        is_percent=True,
+    )
+    assert len(bchart.rows) == 3
+    assert bchart.rows[0].fill.width > bchart.rows[2].fill.width
+
+    gauge = _helpers.gauge_rtl(76, "نسبة التغطية الرقمية")
+    assert effective_font_size(gauge) >= MIN_FONT_SIZE - 0.1
+    assert gauge.label_mob.get_top()[1] < gauge.ring.get_bottom()[1]
+
+    kpis = _helpers.kpi_row_rtl([("85%", "الإنجاز"), ("14", "وزارة"), ("24/7", "توفر")])
+    assert kpis.badges[0].get_center()[0] > kpis.badges[-1].get_center()[0]
+    assert kpis.width <= 11.4
+
+    ic_list = _helpers.icon_label_list([
+        ("shield-fill", "أمن المعلومات", "تشفير كامل للبيانات"),
+        ("cloud-check-fill", "السحابة الوطنية"),
+    ])
+    ic_rights = [r.icon_mob.get_right()[0] for r in ic_list.rows]
+    assert max(ic_rights) - min(ic_rights) < 1e-2
+
+    # RTLGrid: header logo clearance, body_bounds, columns, grid_2x2, split
+    grid = _helpers.rtl_grid()
+    full_hdr = grid.header_zone("التحول الرقمي في العراق", kicker="الفصل الأول", subtitle="نظرة شاملة")
+    assert full_hdr.get_right()[0] <= _helpers.SAFE_X + 1e-2
+    assert full_hdr.get_left()[0] >= grid.LOGO_CLEAR_LEFT_X - 0.05
+
+    hdr = grid.header_zone("ركائز التحول الرقمي", title_size=50)
+    g2 = grid.grid_2x2(
+        [
+            _helpers.glass_card("أولاً", body="الخدمة الأولى", width=4.8, min_height=1.7, title_size=40),
+            _helpers.glass_card("ثانياً", body="الخدمة الثانية", width=4.8, min_height=1.7, title_size=40),
+            _helpers.glass_card("ثالثاً", body="الخدمة الثالثة", width=4.8, min_height=1.7, title_size=40),
+            _helpers.glass_card("رابعاً", body="الخدمة الرابعة", width=4.8, min_height=1.7, title_size=40),
+        ],
+        header_mob=hdr,
+    )
+    assert g2.get_top()[1] < hdr.get_bottom()[1]
+    assert g2.get_bottom()[1] >= _helpers.MOBILE_CAPTION_FLOOR_Y - 1e-2
+    assert g2.get_right()[0] <= _helpers.SAFE_X + 1e-2
+    assert g2.get_left()[0] >= -_helpers.SAFE_X - 1e-2
+
+    # Zero broken exports in components.__all__
+    import components
+
+    for sym in components.__all__:
+        assert getattr(components, sym) is not None
+
+
