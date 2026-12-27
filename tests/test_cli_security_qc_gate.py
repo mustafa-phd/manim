@@ -182,10 +182,10 @@ def test_gitignore_contains_required_secret_patterns_and_preserves_existing():
 # ---------------------------------------------------------------------------
 
 def test_build_video_rejects_removed_short_cli_flags():
-    parser = build_video.build_arg_parser()
     for removed_flag in ("--short", "--short-4k", "--short-all", "--short-captions", "--short-scene"):
-        with pytest.raises(SystemExit):
-            parser.parse_args([removed_flag])
+        with pytest.raises(SystemExit) as exc_info:
+            build_video.main([removed_flag])
+        assert exc_info.value.code != 0
 
 
 def test_build_video_delivery_packaging_and_localization_wiring(tmp_path, monkeypatch):
