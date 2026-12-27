@@ -13,7 +13,9 @@ colors resolve through `theme.C` tokens.
 from __future__ import annotations
 
 import math
+import os
 import re
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +37,6 @@ from manim import (
     Rectangle,
     Rotate,
     RoundedRectangle,
-    SVGMobject,
     Transform,
     VGroup,
     VMobject,
@@ -71,14 +72,17 @@ from components.layout import (
     store_shot,
     transition_plate,
 )
+from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
 from components.plates import (
     DEFAULT_H,
     DEFAULT_W,
     INDIGO_RGB,
     ChapterPlateEngine as _BaseChapterPlateEngine,
+    _is_valid_cached_file,
     atomic_save_image,
     cache_key,
     composite_radial_glow,
+    fast_gaussian_blur,
     make_photo_card,
 )
 from components.realmedia import bg, render_glow_plate, render_phone_plate
@@ -106,51 +110,62 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
                     focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0,
                     sat: float = 1.14, blur: float = 0,
                     crop: tuple[float, float, float, float] | None = None,
-                    con: float = 1.09, sharpen: bool = False) -> Image.Image:
+                    con: float = 1.09, sharpen: bool = False,
+                    target_size: tuple[int, int] | str | None = None) -> Image.Image:
+        w, h = self.plate_size(target_size)
         img = self.open(name)
         if crop:
             img = img.crop((int(img.width * crop[0]), int(img.height * crop[1]),
                             int(img.width * crop[2]), int(img.height * crop[3])))
-        img = self.cover(img, W, H, focus, zoom)
+        img = self.cover(img, w, h, focus, zoom)
         if blur:
-            img = img.filter(ImageFilter.GaussianBlur(blur))
+            img = fast_gaussian_blur(img, blur)
         return self.grade(img, darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen)
 
     def base(self, name: str, darken: float, tint: float,
              focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0,
-             sat: float = 1.12, blur: float = 0, crop: tuple[float, float, float, float] | None = None) -> Image.Image:
+             sat: float = 1.12, blur: float = 0, crop: tuple[float, float, float, float] | None = None,
+             target_size: tuple[int, int] | str | None = None) -> Image.Image:
         return self._prep_image(name, darken=darken, tint=tint, focus=focus, zoom=zoom,
-                                sat=sat, blur=blur, crop=crop)
+                                sat=sat, blur=blur, crop=crop, target_size=target_size)
 
     def ext_plate(self, rel: str, darken: float = 0.66, tint: float = 0.28,
                   focus: tuple[float, float] = (0.5, 0.5), sat: float = 1.16,
                   scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.82, 0.46), ("top", 0.58, 0.34)),
                   zoom: float = 1.0, blur: float = 0, crop: tuple[float, float, float, float] | None = None,
-                  con: float = 1.10):
+                  con: float = 1.10, target_size: tuple[int, int] | str | None = None):
         src_path = self.resolve_source_path(rel)
+        w, h = self.plate_size(target_size)
         key = self.key(
             "xp_" + rel.replace("/", "_"),
             (darken, tint, focus, sat, scrims, zoom, blur, crop, con),
             source_path=src_path,
+            size=(w, h),
         )
-        if (self.cache_dir / key).exists():
+        if _is_valid_cached_file(self.cache_dir / key):
             return self.mob(None, key)
         img = self._prep_image(rel, darken=darken, tint=tint, focus=focus, zoom=zoom,
-                               sat=sat, blur=blur, crop=crop, con=con)
+                               sat=sat, blur=blur, crop=crop, con=con, target_size=(w, h))
         return self.mob(self.finish(img, scrims), key)
 
     def plate2(self, name: str, focus: tuple[float, float] = (0.5, 0.5), darken: float = 0.82,
                tint: float = 0.16, scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.62, 0.4),),
                flip: bool = False, sat: float = 1.18, warm: float = 0.0, glow: tuple | None = None,
-               blur: float = 0, w: int = W, h: int = H, crop: tuple[float, float, float, float] | None = None):
+               blur: float = 0, w: int | None = None, h: int | None = None,
+               crop: tuple[float, float, float, float] | None = None,
+               target_size: tuple[int, int] | str | None = None):
         src_path = self.resolve_source_path(name)
+        if w is None or h is None:
+            pw, ph = self.plate_size(target_size)
+            w = pw if w is None else int(w)
+            h = ph if h is None else int(h)
         key = self.key(
             f"fixb_{Path(name).stem}",
             (VER, name, crop, focus, darken, tint, scrims, flip, sat, warm, glow, blur, w, h),
             source_path=src_path,
             size=(w, h),
         )
-        if (self.cache_dir / key).exists():
+        if _is_valid_cached_file(self.cache_dir / key):
             return self.mob(None, key)
         src = self.open(name)
         if crop:
@@ -158,7 +173,7 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
                             round(src.width * crop[2]), round(src.height * crop[3])))
         img = self.cover(src, w, h, focus)
         if blur:
-            img = img.filter(ImageFilter.GaussianBlur(blur))
+            img = fast_gaussian_blur(img, blur)
         if flip:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
         img = ImageEnhance.Color(img).enhance(sat)
@@ -208,7 +223,7 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         )
         out = self.cache_dir / f"{key}.jpg"
         return make_photo_card(
-            None if out.is_file() and out.stat().st_size > 0 else self.open(name),
+            None if _is_valid_cached_file(out) else self.open(name),
             out, width, height, focus=focal,
             darken=darken, tint=tint, sat=sat, con=1.08, border=border,
             border_width=3, rounded=False, shadow_color=C.SHADOW,
@@ -228,7 +243,7 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
             source_path=src_path,
         ) + ".png"
         out = self.cache_dir / key
-        if not (out.is_file() and out.stat().st_size > 0):
+        if not _is_valid_cached_file(out):
             img = self.cover(self.open(name), px_w, px_h, focus)
             if flip:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
@@ -266,7 +281,7 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
             source_path=src_path,
         ) + ".png"
         out = self.cache_dir / key
-        if out.is_file() and out.stat().st_size > 0:
+        if _is_valid_cached_file(out):
             return self.obj_mob(None, key, width)
         w, h = 900, int(900 * ratio)
         img = self.cover(self.open(rel), w, h, focus, zoom)
@@ -316,6 +331,14 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
             mob = ImageMobject(str(out))
             mob.scale_to_fit_width(width)
             return mob
+
+        # Check disk cache BEFORE constructing the 640x1300 RGBA phone canvas
+        cache_name = cache_key(
+            "phone_3d_v3",
+            (top, bottom, rim, dots, tilt, screen_title, screen_subtitle),
+        ) + ".png"
+        if _is_valid_cached_file(self.cache_dir / cache_name):
+            return self.obj_mob(None, cache_name, width)
 
         w, h = 640, 1300
         pad_x, pad_y = 140, 130
@@ -498,10 +521,6 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         canvas.alpha_composite(body, (pad_x, pad_y))
         if tilt:
             canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
-        cache_name = cache_key(
-            "phone_3d_v3",
-            (top, bottom, rim, dots, tilt, screen_title, screen_subtitle),
-        ) + ".png"
         return self.obj_mob(canvas, cache_name, width)
 
     def phone_black(self, width: float = 3.2, rim: tuple[int, int, int] = (45, 212, 191), tilt: float = 0):
@@ -511,7 +530,15 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
     def disc_obj(self, rel: str, diam: float = 2.6, rim: str | tuple[int, int, int] = (240, 180, 41),
                  focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0, darken: float = 1.0):
         rim_rgb = _rgb(rim)
-        key = cache_key("disc2_" + rel.replace("/", "_"), (rim_rgb, focus, zoom, darken)) + ".png"
+        src_path = self.resolve_source_path(rel)
+        key = cache_key(
+            "disc2_" + rel.replace("/", "_"),
+            (rim_rgb, focus, zoom, darken),
+            source_path=src_path,
+        ) + ".png"
+        # Check disk cache BEFORE opening source photo or constructing RGBA disc canvas
+        if _is_valid_cached_file(self.cache_dir / key):
+            return self.obj_mob(None, key, diam)
         s = 800
         img = self.cover(self.open(rel), s, s, focus, zoom)
         img = ImageEnhance.Color(img).enhance(1.16)
@@ -574,22 +601,32 @@ def question_row(text: str, size: int = 64, color: str = C.CREAM, qcolor: str | 
 
 
 def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
-    """Glowing Iraq outline isolated from the licensed NordNordWest SVG map."""
+    """Glowing Iraq outline isolated from the licensed NordNordWest SVG map (sanitized & atomic)."""
     src = REAL_ROOT / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
     out = CH02_PLATES.cache_dir / "iraq_only.svg"
-    if not out.exists():
-        svg = src.read_text(encoding="utf-8")
+    if not _is_valid_cached_file(out):
+        svg = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=False)
         m = re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, re.S)
         if m is None:
             m = re.search(r'<path[^>]*d="([^"]+)"[^>]*fill="#FEFEE9"', svg, re.S)
         d = m.group(1)
-        out.write_text(
+        isolated = sanitize_svg_markup(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240.172 1263.234">'
             f'<path d="{d}" fill="{TEAL}" fill-opacity="0.85" '
             f'stroke="{GOLD}" stroke-width="7" stroke-linejoin="round"/></svg>',
-            encoding="utf-8",
+            reject_dtd=True,
         )
-    mob = SVGMobject(str(out))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=str(out.parent), prefix=".iraq_only.", suffix=".tmp.svg")
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            tmp_path.write_text(isolated, encoding="utf-8")
+            os.replace(tmp_path, out)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+    mob = load_sanitized_svg_mobject(out)
     mob.scale_to_fit_height(height)
     mob.set_fill(fill, opacity=0.82)
     mob.set_stroke(stroke, width=5, opacity=0.95)

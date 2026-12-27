@@ -1,11 +1,12 @@
 {
   "variant_id": "variant_a",
-  "hero_style": "medallion",
-  "hero_render_mode": "manim_3d",
-  "hero_three_d_component": "institutional_plaque_3d",
+  "hero_style": "editorial_skyline",
+  "hero_render_mode": "cinematic_editorial",
   "hero_embedded_text": false,
   "backdrop_mode": "photographic_scrim",
-  "backdrop_source": "assets/emblems/modeg-bg.png",
+  "backdrop_source": "assets/cover_plates/baghdad_tigris_dusk_4k.jpg",
+  "emblem_style": "obsidian_glass_crest",
+  "divider_lines": 0,
   "output_path": "dist/thumbnails/iraq_trillion_4k.png",
   "width": 3840,
   "height": 2160,
@@ -19,9 +20,14 @@
   "question_count": 2,
   "question_primary": "تخلصك من الورق؟",
   "question_secondary": "لو ضرائب عالتوصيل؟",
+  "headline_word_counts": {
+    "question_primary": 3,
+    "question_secondary": 3,
+    "total": 6
+  },
   "wcag_contrast": {
-    "question_primary": 7.56,
-    "question_secondary": 13.47
+    "question_primary": 17.81,
+    "question_secondary": 7.02
   },
   "safe_box": [
     384,
@@ -37,16 +43,16 @@
   ],
   "rendered_boxes": {
     "question_primary": [
-      1712,
-      780,
+      1677,
+      987,
       3456,
-      983
+      1194
     ],
     "question_secondary": [
-      1728,
-      1113,
+      1689,
+      1268,
       3456,
-      1299
+      1457
     ]
   },
   "cover_output_path": "videos/iraq-digital-govt/cover.png",
@@ -56,12 +62,13 @@
   "variants": {
     "variant_a": {
       "variant_id": "variant_a",
-      "hero_style": "medallion",
-      "hero_render_mode": "manim_3d",
-      "hero_three_d_component": "institutional_plaque_3d",
+      "hero_style": "editorial_skyline",
+      "hero_render_mode": "cinematic_editorial",
       "hero_embedded_text": false,
       "backdrop_mode": "photographic_scrim",
-      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "backdrop_source": "assets/cover_plates/baghdad_tigris_dusk_4k.jpg",
+      "emblem_style": "obsidian_glass_crest",
+      "divider_lines": 0,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_a.png",
       "width": 3840,
       "height": 2160,
@@ -75,9 +82,14 @@
       "question_count": 2,
       "question_primary": "تخلصك من الورق؟",
       "question_secondary": "لو ضرائب عالتوصيل؟",
+      "headline_word_counts": {
+        "question_primary": 3,
+        "question_secondary": 3,
+        "total": 6
+      },
       "wcag_contrast": {
-        "question_primary": 7.56,
-        "question_secondary": 13.47
+        "question_primary": 17.81,
+        "question_secondary": 7.02
       },
       "safe_box": [
         384,
@@ -93,27 +105,28 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          1712,
-          780,
+          1677,
+          987,
           3456,
-          983
+          1194
         ],
         "question_secondary": [
-          1728,
-          1113,
+          1689,
+          1268,
           3456,
-          1299
+          1457
         ]
       }
     },
     "variant_b": {
       "variant_id": "variant_b",
-      "hero_style": "stat_gauge",
-      "hero_render_mode": "manim_3d",
-      "hero_three_d_component": "radial_gauge_3d",
+      "hero_style": "editorial_orbital",
+      "hero_render_mode": "cinematic_editorial",
       "hero_embedded_text": false,
       "backdrop_mode": "photographic_scrim",
-      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
+      "emblem_style": "obsidian_glass_crest",
+      "divider_lines": 0,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_b.png",
       "width": 3840,
       "height": 2160,
@@ -126,10 +139,15 @@
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
       "question_primary": "94% كاش خارج المصارف؟",
-      "question_secondary": "منو يدفع الفاتورة بالأخير؟",
+      "question_secondary": "منو يدفع الفاتورة؟",
+      "headline_word_counts": {
+        "question_primary": 4,
+        "question_secondary": 3,
+        "total": 7
+      },
       "wcag_contrast": {
-        "question_primary": 7.38,
-        "question_secondary": 13.85
+        "question_primary": 6.2,
+        "question_secondary": 14.38
       },
       "safe_box": [
         384,
@@ -145,27 +163,28 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          1761,
-          801,
+          1641,
+          989,
           3456,
-          969
+          1170
         ],
         "question_secondary": [
-          1760,
-          1099,
+          1684,
+          1244,
           3456,
-          1278
+          1454
         ]
       }
     },
     "variant_c": {
       "variant_id": "variant_c",
-      "hero_style": "comparison_bars",
-      "hero_render_mode": "manim_3d",
-      "hero_three_d_component": "bar_chart_3d",
+      "hero_style": "editorial_heritage",
+      "hero_render_mode": "cinematic_editorial",
       "hero_embedded_text": false,
       "backdrop_mode": "photographic_scrim",
-      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
+      "emblem_style": "obsidian_glass_crest",
+      "divider_lines": 0,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_c.png",
       "width": 3840,
       "height": 2160,
@@ -177,11 +196,16 @@
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
-      "question_primary": "5.6 مليار مقابل 84–168 مليون؟",
-      "question_secondary": "وين تروح فلوسك بالضبط؟",
+      "question_primary": "5.6 مليار؟",
+      "question_secondary": "لو 84–168 مليون بس؟",
+      "headline_word_counts": {
+        "question_primary": 2,
+        "question_secondary": 4,
+        "total": 6
+      },
       "wcag_contrast": {
-        "question_primary": 7.76,
-        "question_secondary": 13.67
+        "question_primary": 9.32,
+        "question_secondary": 17.69
       },
       "safe_box": [
         384,
@@ -197,16 +221,16 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          1795,
-          848,
+          2202,
+          972,
           3456,
-          954
+          1247
         ],
         "question_secondary": [
-          1758,
-          1084,
+          1676,
+          1321,
           3456,
-          1231
+          1471
         ]
       }
     }

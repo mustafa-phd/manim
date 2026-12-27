@@ -183,13 +183,12 @@ def test_metadata_seo_bilingual_opening_and_3d_thumbnail_alignment():
     for ln in en_lines:
         assert len(ln) <= 160, f"EN opening line exceeds 160 chars ({len(ln)}): {ln}"
 
-    # Section 2 Thumbnail Spec aligned with 3D Manim hero pipeline (no stale real-photo contradiction)
+    # Section 2 Thumbnail Spec aligned with Cinematic Editorial Documentary cover pipeline
     m_sec2 = re.search(r"## 2\. مواصفات الصورة المصغّرة(.*?)(?=\n## 3\.|\Z)", text, re.S)
     assert m_sec2 is not None
     sec2 = m_sec2.group(1)
-    assert "ThreeDScene" in sec2
-    assert "صورة فوتوغرافية" not in sec2
-    assert "بلا أي نص عربي إضافي مدمج داخل المجسمات" in sec2
+    assert "cinematic_editorial" in sec2
+    assert "بلا أي نص مدمج إضافي" in sec2
 
     # 14 canonical chapters and >= 24 deep HTTPS URLs preserved
     chapters = lp.parse_chapters_from_metadata_seo(METADATA_SEO)
@@ -248,7 +247,9 @@ def test_all_thumbnail_variants_zero_title_word_repetition_and_uniform_numerals(
         # Manifest portability & file existence
         entry = manifest["variants"][vid]
         assert entry["question_count"] == 2
-        assert entry["hero_render_mode"] == "manim_3d"
+        assert entry["hero_render_mode"] == "cinematic_editorial"
+        assert entry["emblem_style"] == "obsidian_glass_crest"
+        assert entry["divider_lines"] == 0
         assert entry["width"] == 3840 and entry["height"] == 2160
         assert entry["font_family"] == "Noto Kufi Arabic"
         assert entry["font_file"] == "NotoKufiArabic-Bold.ttf"
@@ -265,14 +266,14 @@ def test_thumbnail_spec_rejects_mixed_numeral_systems():
         mixed.validate()
 
 
-def test_3d_hero_builder_contains_zero_embedded_arabic_text():
-    src = inspect.getsource(tg._build_3d_hero_mobject)
-    # No Arabic characters embedded inside _build_3d_hero_mobject (all text belongs in the 2 right-column questions)
+def test_editorial_backdrop_and_crest_contain_zero_embedded_arabic_text():
+    assert tg.HERO_RENDER_MODE == "cinematic_editorial"
+    assert not hasattr(tg, "_build_3d_hero_mobject")
+    src = inspect.getsource(tg._build_editorial_backdrop) + "\n" + inspect.getsource(tg._draw_ministry_emblem_crest)
+    # No Arabic characters embedded inside backdrop or crest builders (all text belongs in the 2 right-column questions)
     assert not re.search(r"[\u0600-\u06FF]", src), (
-        "_build_3d_hero_mobject must not embed Arabic text inside 3D hero mobjects"
+        "Editorial backdrop/crest builders must not embed Arabic text"
     )
-    assert "subtitle=None" in src
-    assert "labels=None" in src
 
 
 # ---------------------------------------------------------------------------

@@ -34,7 +34,10 @@ def _safe_deep_icon(name, color, bg, height):
 
 def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
     """Build clean, uncluttered card backing with WCAG-verified stroke and optional 3D plinth."""
-    border_col = ensure_contrast(accent, fill, large=True, fallbacks=(C.BORDER, C.GOLD, C.CREAM))
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    border_col = ensure_contrast(accent, eff_bg, large=True, fallbacks=(C.BORDER, C.GOLD, C.CREAM))
+    if contrast_ratio(border_col, C.BG) < WCAG_AA_LARGE:
+        border_col = ensure_contrast(border_col, C.BG, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
     bg = RoundedRectangle(
         corner_radius=radius, width=width, height=height,
         fill_color=fill, fill_opacity=opacity,
@@ -59,7 +62,7 @@ def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=Tru
 
     layers.append(bg)
     if bevel:
-        bevel_op = _safe_ui_opacity(border_col, fill, 0.95)
+        bevel_op = _safe_ui_opacity(border_col, eff_bg, 0.95)
         top_bevel = RoundedRectangle(
             corner_radius=0.03, width=max(0.4, width - radius * 2.2), height=0.04,
             fill_color=border_col, fill_opacity=bevel_op, stroke_width=0,
@@ -73,22 +76,23 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
               width=4.4, min_height=2.2, fill=C.BG, opacity=0.92,
               title_size=46, sub_size=38, radius=0.22, bevel=True, depth_3d=False):
     """Parameterized institutional Arabic info card with optional icon, subtitle, and 3D bevel."""
-    fg_title = ensure_contrast(CREAM, fill)
-    safe_accent = ensure_contrast(accent, fill, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    fg_title = ensure_contrast(CREAM, eff_bg)
+    safe_accent = ensure_contrast(accent, eff_bg, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
     safe_title_pt = max(MIN_FONT_SIZE, int(title_size))
     safe_sub_pt = max(MIN_FONT_SIZE, int(sub_size))
     parts = []
     if icon_name:
-        parts.append(_safe_deep_icon(icon_name, safe_accent, fill, height=0.72))
+        parts.append(_safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.72))
     t_mob = big(title, size=safe_title_pt, color=fg_title)
     max_inner = width - 0.65
     if t_mob.width > max_inner and t_mob.width > 0:
         t_mob.scale_to_fit_width(max_inner)
     parts.append(t_mob)
     if subtitle:
-        div_op = _safe_ui_opacity(safe_accent, fill, 0.95)
+        div_op = _safe_ui_opacity(safe_accent, eff_bg, 0.95)
         parts.append(divider(color=safe_accent, width=min(1.6, max_inner * 0.45), opacity=div_op))
-        s_mob = big(subtitle, size=safe_sub_pt, color=ensure_contrast(C.TEXT_LAVENDER, fill))
+        s_mob = big(subtitle, size=safe_sub_pt, color=ensure_contrast(C.TEXT_LAVENDER, eff_bg))
         if s_mob.width > max_inner and s_mob.width > 0:
             s_mob.scale_to_fit_width(max_inner)
         parts.append(s_mob)
@@ -105,20 +109,21 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
               width=4.2, min_height=2.5, fill=C.BG, opacity=0.92,
               num_size=110, label_size=42, radius=0.24, bevel=True, depth_3d=False):
     """Parameterized KPI / statistic card with BiDi-immune percentage option, WCAG contrast, and 3D bevel."""
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     val_str = str(value)
     use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
-    num_color = ensure_contrast(accent, fill, large=True)
+    num_color = ensure_contrast(accent, eff_bg, large=True)
     num_mob = pct_num(val_str, size=num_size, color=num_color) if use_pct else bignum(val_str, size=num_size, color=num_color)
     max_inner = width - 0.6
     if num_mob.width > max_inner and num_mob.width > 0:
         num_mob.scale_to_fit_width(max_inner)
     parts = [num_mob]
     if unit:
-        u_mob = big(unit, size=max(38, int(label_size * 0.9)), color=ensure_contrast(CREAM, fill))
+        u_mob = big(unit, size=max(38, int(label_size * 0.9)), color=ensure_contrast(CREAM, eff_bg))
         if u_mob.width > max_inner and u_mob.width > 0:
             u_mob.scale_to_fit_width(max_inner)
         parts.append(u_mob)
-    l_mob = big(label, size=max(38, label_size), color=ensure_contrast(CREAM, fill))
+    l_mob = big(label, size=max(38, label_size), color=ensure_contrast(CREAM, eff_bg))
     if l_mob.width > max_inner and l_mob.width > 0:
         l_mob.scale_to_fit_width(max_inner)
     parts.append(l_mob)
@@ -166,11 +171,12 @@ def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color=C.PAPER,
         fill_color=color, fill_opacity=1,
         stroke_color=resolved_stroke, stroke_width=3,
     )
+    safe_rule_op = _safe_ui_opacity(resolved_rule, color, rule_opacity)
     ruled = VGroup()
     for i in range(lines):
         y = height / 2 - 0.75 - i * (height - 1.5) / max(lines - 1, 1)
         ln = Line([-width / 2 + 0.55, y, 0], [width / 2 - 0.55, y, 0],
-                  color=resolved_rule, stroke_width=2, stroke_opacity=rule_opacity)
+                  color=resolved_rule, stroke_width=2, stroke_opacity=safe_rule_op)
         ruled.add(ln)
     mob = VGroup(sheet, ruled)
     if tilt:
@@ -191,16 +197,17 @@ def decree_card(kicker, hero_prefix, hero_number,
     keeping zero guessed coordinates, generous padding, and WCAG 2.2 AA contrast.
     """
     inner_w = width - 1.10
-    fg_main = ensure_contrast(CREAM, fill)
-    fg_muted = ensure_contrast(C.TEXT_SOFT, fill)
-    safe_accent = ensure_contrast(accent, fill, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
-    safe_accent_txt = ensure_contrast(accent, fill)
-    safe_seal_accent = ensure_contrast(seal_accent, fill, large=True, fallbacks=(C.CORAL, C.GOLD, C.CREAM))
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    fg_main = ensure_contrast(CREAM, eff_bg)
+    fg_muted = ensure_contrast(C.TEXT_SOFT, eff_bg)
+    safe_accent = ensure_contrast(accent, eff_bg, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
+    safe_accent_txt = ensure_contrast(accent, eff_bg)
+    safe_seal_accent = ensure_contrast(seal_accent, eff_bg, large=True, fallbacks=(C.CORAL, C.GOLD, C.CREAM))
 
     # 1. Top RTL meta bar: primary issuer right (with optional duotone icon), secondary reference left
     kicker_txt = big(kicker, size=MIN_FONT_SIZE, color=safe_accent_txt)
     if kicker_icon:
-        k_ic = _safe_deep_icon(kicker_icon, safe_accent, fill, height=0.38)
+        k_ic = _safe_deep_icon(kicker_icon, safe_accent, eff_bg, height=0.38)
         kicker_mob = VGroup(kicker_txt, k_ic).arrange(RIGHT, buff=0.20)
     else:
         kicker_mob = kicker_txt
@@ -211,7 +218,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     if secondary_prefix or secondary_number:
         sec_parts = []
         if secondary_number:
-            sec_parts.append(bignum(str(secondary_number), size=MIN_FONT_SIZE, color=ensure_contrast(SKY, fill)))
+            sec_parts.append(bignum(str(secondary_number), size=MIN_FONT_SIZE, color=ensure_contrast(SKY, eff_bg)))
         if secondary_prefix:
             sec_parts.append(big(secondary_prefix, size=MIN_FONT_SIZE, color=fg_muted))
         sec_mob = VGroup(*sec_parts).arrange(RIGHT, buff=0.18)
@@ -221,7 +228,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     else:
         sec_mob = None
 
-    top_rule_op = _safe_ui_opacity(safe_accent, fill, 0.85)
+    top_rule_op = _safe_ui_opacity(safe_accent, eff_bg, 0.85)
     top_rule = Line(
         [-inner_w / 2, 0, 0], [inner_w / 2, 0, 0],
         color=safe_accent, stroke_width=2.2, stroke_opacity=top_rule_op,
@@ -242,7 +249,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     seal_mob = None
     bot_rule = None
     if seal_text:
-        bot_rule_op = _safe_ui_opacity(safe_seal_accent, fill, 0.92)
+        bot_rule_op = _safe_ui_opacity(safe_seal_accent, eff_bg, 0.92)
         bot_rule = divider(color=safe_seal_accent, width=min(3.6, inner_w * 0.40),
                            stroke_width=2.5, opacity=bot_rule_op)
         seal_mob = institutional_seal(
@@ -261,7 +268,7 @@ def decree_card(kicker, hero_prefix, hero_number,
         fill_color=C.BG_VOID, fill_opacity=0.62, stroke_width=0,
     ).shift([0.12, -0.14, 0])
     border_op = max(
-        _safe_ui_opacity(safe_accent, fill, 0.95),
+        _safe_ui_opacity(safe_accent, eff_bg, 0.95),
         _safe_ui_opacity(safe_accent, C.BG, 0.95),
     )
     bg = RoundedRectangle(
