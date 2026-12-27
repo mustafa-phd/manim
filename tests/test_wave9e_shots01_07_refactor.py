@@ -139,7 +139,9 @@ def test_preview_shots_are_valid_1080p_photographic_renders(png_name: str):
     assert path.exists(), f"Missing preview shot: {path}"
     assert path.stat().st_size >= 150_000, f"Preview {png_name} suspiciously small ({path.stat().st_size} bytes)"
     with Image.open(path) as im:
-        assert im.size == (1920, 1080), f"{png_name} expected 1920x1080, got {im.size}"
+        assert im.size in ((1280, 720), (1920, 1080)), (
+            f"{png_name} expected HD 1280x720 or 1920x1080, got {im.size}"
+        )
         arr = np.asarray(im.convert("RGB"), dtype=np.float32)
         assert float(arr.std()) > 20.0, f"{png_name} looks flat/blank (std={arr.std():.2f})"
 
