@@ -1,18 +1,7 @@
-"""Chapter 12 animated — word-cue forced-alignment synchronisation.
-
-Every beat is bound to a literal spoken word from `video/script-round36.txt`
-(lines 73–75: supporters' strongest case, Ahmed Kazem's condition, no budget or
-minister before transfer, dedicated ministry, 2012 E-Signature Law, 2025
-instructions, market activation, competitor vs unifier, unsettled draft law).
-"""
-from pathlib import Path
-
-from components.sync import SyncedChapterScene
+"""Chapter 12 animated — word-cue forced-alignment synchronisation."""
+from anim_base import ChapterDriver, focus
 import shots12_supporters as s
 
-BUILD = Path(__file__).resolve().parent
-
-# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("s93.necessity", "ضرورة وطنية", 0.0),
     ("s93b.ahmed_kazem", "وأحمد كاظم", 3.2),
@@ -29,19 +18,17 @@ WORD_CUES = [
 ]
 
 
-class Chapter12(SyncedChapterScene):
-    animate_mode = True
+class Chapter12(ChapterDriver):
     chapter_id = "ch12"
     asr_file = "cues-ch11_14-asr.json"
     word_cues = WORD_CUES
-    build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
-        "S93bAhmedKazem": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S96DedicatedMinistry": {"phi_deg": 18.0, "theta_deg": 10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S97SignatureLaw2012": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
-        "S99MarketActivation": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S100CompetitorNotUnifier": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
-        "S101PowersUnsettled": {"phi_deg": 18.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S93bAhmedKazem": focus(18.0, -12.0, 1.07, 0.65),
+        "S96DedicatedMinistry": focus(18.0, 10.0, 1.07, 0.65),
+        "S97SignatureLaw2012": focus(20.0, 12.0, 1.08, 0.70),
+        "S99MarketActivation": focus(18.0, -12.0, 1.07, 0.65),
+        "S100CompetitorNotUnifier": focus(22.0, -14.0, 1.09, 0.70),
+        "S101PowersUnsettled": focus(18.0, -10.0, 1.07, 0.65),
     }
     SHOTS = (
         s.S93ScatteredFields, s.S93bAhmedKazem, s.S94NoMinisterNoBudget,
@@ -51,26 +38,16 @@ class Chapter12(SyncedChapterScene):
     )
 
     def cue_chapter_sfx(self):
-        """Schedule Chapter 12 institutional SFX beats anchored to WORD_CUES."""
-        self.cue_sound("hero_pop", label="ch12.s93_national_necessity", at=self.cue_times.get("s93.necessity", 0.0))
-        self.cue_sound("counter_tick", label="ch12.s97_thirteen_years", at=self.cue_times.get("s97.thirteen_years", 19.8))
-        self.cue_sound("transition", label="ch12.s98_instructions_2025", at=self.cue_times.get("s98.instructions", 23.0))
-        self.cue_sound("hero_pop", label="ch12.s99_market_activation", at=self.cue_times.get("s99.market", 26.2))
-        self.cue_sound("alert", label="ch12.s100_competitor_risk", at=self.cue_times.get("s100.competitor", 29.4))
-        self.cue_sound("stinger", label="ch12.s101_unsettled_draft", at=self.cue_times.get("s101.draft", 32.8))
+        self.cue_sound("hero_pop", label="ch12.s93_national_necessity", at=self.cue_at("s93.necessity", 0.0))
+        self.cue_sound("counter_tick", label="ch12.s97_thirteen_years", at=self.cue_at("s97.thirteen_years", 19.8))
+        self.cue_sound("transition", label="ch12.s98_instructions_2025", at=self.cue_at("s98.instructions", 23.0))
+        self.cue_sound("hero_pop", label="ch12.s99_market_activation", at=self.cue_at("s99.market", 26.2))
+        self.cue_sound("alert", label="ch12.s100_competitor_risk", at=self.cue_at("s100.competitor", 29.4))
+        self.cue_sound("stinger", label="ch12.s101_unsettled_draft", at=self.cue_at("s101.draft", 32.8))
 
     def construct(self):
-        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
-        self.cue_chapter_sfx()
-        self.run_chapter_shots(self.SHOTS)
-        self.camera_focus_push(
-            zoom=1.06,
-            phi_deg=14.0,
-            theta_deg=8.0,
-            run_time=0.60,
-            restore=True,
-            label="ch12.outro_focus",
-        )
+        self.run_standard_chapter()
+        self.camera_focus_push(**self.outro_focus_kwargs(theta_deg=8.0))
 
 
 load_cue_times = Chapter12.load_cues

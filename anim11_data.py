@@ -1,18 +1,7 @@
-"""Chapter 11 animated — word-cue forced-alignment synchronisation & 3D focus push.
-
-Every beat is bound to a literal spoken word from `video/script-round36.txt`
-(line 71: sensitive citizen/cyber/geo data with `institutional_plaque_3d`,
-unified app, sectoral controls, 17 Dec data governance framework, absence of
-personal data protection law/regulator/date, and accountability question).
-"""
-from pathlib import Path
-
-from components.sync import SyncedChapterScene
+"""Chapter 11 animated — word-cue forced-alignment synchronisation & 3D focus push."""
+from anim_base import ChapterDriver, focus
 import shots11_data as s
 
-BUILD = Path(__file__).resolve().parent
-
-# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("s87.sensitive", "بيانات حساسة", 0.0),
     ("s87.streams", "جغرافية", 1.8),
@@ -28,18 +17,16 @@ WORD_CUES = [
 ]
 
 
-class Chapter11(SyncedChapterScene):
-    animate_mode = True
+class Chapter11(ChapterDriver):
     chapter_id = "ch11"
     asr_file = "cues-ch11_14-asr.json"
     word_cues = WORD_CUES
-    build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
-        "S87SensitiveTransfer": {"phi_deg": 18.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S90OneRoofOneApp": {"phi_deg": 20.0, "theta_deg": -14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
-        "S92bDataGovernance": {"phi_deg": 18.0, "theta_deg": 10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
-        "S91DraftOnly": {"phi_deg": 20.0, "theta_deg": -12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
-        "S89WhoSeesData": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S87SensitiveTransfer": focus(18.0, -10.0, 1.07, 0.65),
+        "S90OneRoofOneApp": focus(20.0, -14.0, 1.08, 0.70),
+        "S92bDataGovernance": focus(18.0, 10.0, 1.07, 0.65),
+        "S91DraftOnly": focus(20.0, -12.0, 1.08, 0.70),
+        "S89WhoSeesData": focus(20.0, 12.0, 1.08, 0.70),
     }
     SHOTS = (
         s.S87SensitiveTransfer, s.S90OneRoofOneApp, s.S88FearNotTransfer,
@@ -47,25 +34,15 @@ class Chapter11(SyncedChapterScene):
     )
 
     def cue_chapter_sfx(self):
-        """Schedule Chapter 11 institutional SFX beats anchored to WORD_CUES."""
-        self.cue_sound("hero_pop", label="ch11.s87_sensitive_data", at=self.cue_times.get("s87.sensitive", 0.0))
-        self.cue_sound("hero_pop", label="ch11.s90_unified_app", at=self.cue_times.get("s90.unified_app", 4.6))
-        self.cue_sound("transition", label="ch11.s92b_data_governance", at=self.cue_times.get("s92b.framework", 13.0))
-        self.cue_sound("alert", label="ch11.s91_no_protection_law", at=self.cue_times.get("s91.no_law", 16.2))
-        self.cue_sound("stinger", label="ch11.s89_leak_accountability", at=self.cue_times.get("s89.leaked", 26.6))
+        self.cue_sound("hero_pop", label="ch11.s87_sensitive_data", at=self.cue_at("s87.sensitive", 0.0))
+        self.cue_sound("hero_pop", label="ch11.s90_unified_app", at=self.cue_at("s90.unified_app", 4.6))
+        self.cue_sound("transition", label="ch11.s92b_data_governance", at=self.cue_at("s92b.framework", 13.0))
+        self.cue_sound("alert", label="ch11.s91_no_protection_law", at=self.cue_at("s91.no_law", 16.2))
+        self.cue_sound("stinger", label="ch11.s89_leak_accountability", at=self.cue_at("s89.leaked", 26.6))
 
     def construct(self):
-        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
-        self.cue_chapter_sfx()
-        self.run_chapter_shots(self.SHOTS)
-        self.camera_focus_push(
-            zoom=1.06,
-            phi_deg=14.0,
-            theta_deg=-10.0,
-            run_time=0.60,
-            restore=True,
-            label="ch11.outro_focus",
-        )
+        self.run_standard_chapter()
+        self.camera_focus_push(**self.outro_focus_kwargs())
 
 
 load_cue_times = Chapter11.load_cues
