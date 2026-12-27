@@ -74,8 +74,11 @@ _VTT_TIMING_RE = re.compile(
 )
 _BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 
+CANONICAL_PRIMARY_TITLE_AR = (
+    "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس ورسوم التطبيقات"
+)
 LOCALIZED_TITLE_EN = (
-    "Iraq's Digital Economy Ministry: End Paperwork or Tax Delivery Apps?"
+    "Iraq's Digital Economy Ministry: Iraq Pass & App Fees Reality"
 )
 LOCALIZED_DESCRIPTION_EN = (
     "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\n"
@@ -97,9 +100,9 @@ CHAPTER_TITLES_EN: tuple[str, ...] = (
     "Goal Map: 'Iraq Pass' vs. Ur Portal, and 'Zero Cash' (94% Currency Outside Banks)",
     "Third Goal: Data Localization, National Cloud, and Google / Commerce Talks",
     "The Money Math: $5.6B E-Commerce Sales, Profit Tax ($84M–$168M), and the Impossible $840M Ceiling",
-    "2025 Actual Budget Comparison (88% Oil, 2.5–2.6T IQD Customs), App Taxes, and $150M Savings Claim",
-    "How Was the Ministry Born? Temporary Decisions, the Feasibility Study, Two Origin Stories & Minister Mohammed Al-Darraji",
-    "The Vote & Boycott, Hayam Al-Yasiri's Cost Warning, Draft 2027 Budget & Internet Tax",
+    "2025 Actual Budget: 88% Oil & 2.4–2.6T IQD Customs",
+    "How Was the Ministry Born? Temporary Decisions & Minister",
+    "The Vote, Draft 2027 Budget & Article 19",
     "Ministry Structure: Five Transferred Entities, Seven Domains, Digital Systems, and 'Science & Technology' Dropped",
     "Scientific Research Authority Crisis: From the 2015 Merger to Jadriya Protests & Researcher Allowances",
     "Daily Transaction Test: Internet, Local Payment Gateways (Areeba, Dafa, Al-Qassa) & E-Commerce Reg 4/2025",
@@ -1226,6 +1229,17 @@ def compile_ar_captions_from_script(
     }
 
 
+def parse_primary_title_from_metadata_seo(metadata_path: Path) -> str:
+    """Extract the canonical primary Arabic YouTube title from Section 1 of `deliver/metadata_seo.md`."""
+    text = metadata_path.read_text(encoding="utf-8")
+    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec1:
+        m_bt = re.search(r"`([^`]+)`", m_sec1.group(0))
+        if m_bt:
+            return m_bt.group(1).strip()
+    return CANONICAL_PRIMARY_TITLE_AR
+
+
 def parse_chapters_from_metadata_seo(metadata_path: Path) -> list[dict[str, object]]:
     """Extract monotonic chapter timestamps from `deliver/metadata_seo.md` and pair with EN titles."""
     text = metadata_path.read_text(encoding="utf-8")
@@ -1342,6 +1356,11 @@ def export_en_captions(
         if metadata_seo_path.is_file()
         else []
     )
+    primary_title_ar = (
+        parse_primary_title_from_metadata_seo(metadata_seo_path)
+        if metadata_seo_path.is_file()
+        else CANONICAL_PRIMARY_TITLE_AR
+    )
 
     manifest: dict[str, object] = {
         "schema_version": "1.0.0",
@@ -1351,6 +1370,7 @@ def export_en_captions(
         "source_language": "ar-IQ",
         "target_language": "en",
         "master_locked": True,
+        "primary_title_ar": primary_title_ar,
         "localized_title": LOCALIZED_TITLE_EN,
         "localized_description": LOCALIZED_DESCRIPTION_EN,
         "chapters": chapters,

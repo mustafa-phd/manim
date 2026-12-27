@@ -1,14 +1,15 @@
 """Chapter 8 (S54-S65) — ministry structure & institutional transfer choreography."""
 import math
 
-from manim import DOWN, LEFT, Arc, Arrow, Circle, DashedVMobject, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, Arc, Arrow, Circle, DashedVMobject, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
 
 from common import (CORAL, GOLD, SKY, TEAL, VIOLET, building_tower_3d,
-                    clamp_safe, fit, frame_3d_safe, headline, icon, load_icon,
-                    orbital_network_3d, rtl_row)
+                    clamp_safe, fit, frame_3d_safe, headline, icon,
+                    institutional_plaque_3d, load_icon, orbital_network_3d,
+                    rtl_row)
 from components.shot_helpers import ch08_plate as plate, cine_graph as cine, count_motion, decree_chip, disc_node, head_q, link, pulse, shot_big as big, shot_bignum as bignum, shot_counter as counter
 from realmedia import bg, card, glow
-from theme import C
+from theme import C, HEADLINE_MAX_WIDTH
 
 CREAM = C.CREAM
 SHADOW = C.SHADOW
@@ -30,65 +31,85 @@ class S54NotFromZero(Scene):
         # sits in its own bubble so the three read as three
         # separate things, never one equation.
         p = plate("baghdad_nasa.jpg", darken=0.58, tint=0.38)
-        halo = glow((240, 180, 41), width=9.5, alpha=110).move_to([0, -0.7, 0])
+        halo = glow((240, 180, 41), width=9.5, alpha=110)
 
-        def group(x, hero, lines, color):
-            chunks = [hero] + [big(text, size=42, color=CREAM)
-                               for text in lines]
-            mob = VGroup(*chunks)
-            mob.arrange(DOWN, buff=0.22)
-            fit(mob, 3.35)  # F2: label clear of its bubble walls
-            mob.shift([x - mob.get_center()[0], 0.72 - mob.get_top()[1], 0])
-            return mob
+        five = institutional_plaque_3d(
+            title="جهات منقولة",
+            value_text="5",
+            icon_name="building",
+            width=3.25,
+            height=2.85,
+            depth=0.32,
+            accent=SKY,
+            body_color=C.SURFACE,
+            title_size=40,
+            value_size=82,
+            tilt_deg=(9, -10),
+        )
+        seven = institutional_plaque_3d(
+            title="مجالات منقولة",
+            subtitle="مو أسماء رسمية",
+            value_text="7",
+            icon_name="diagram-3-fill",
+            width=3.25,
+            height=2.85,
+            depth=0.32,
+            accent=TEAL,
+            body_color=C.SURFACE,
+            title_size=40,
+            subtitle_size=38,
+            value_size=82,
+            tilt_deg=(9, 0),
+        )
+        company = institutional_plaque_3d(
+            title="شركة قائمة",
+            subtitle="مصيرها؟",
+            value_text="؟",
+            icon_name="question-circle-fill",
+            width=3.25,
+            height=2.85,
+            depth=0.32,
+            accent=CORAL,
+            body_color=C.SURFACE,
+            title_size=40,
+            subtitle_size=38,
+            value_size=82,
+            tilt_deg=(9, 10),
+        )
+        triad = rtl_row(five, seven, company, buff=0.32)
+        fit(triad, HEADLINE_MAX_WIDTH)
+        frame_3d_safe(triad)
+        triad.shift(DOWN * 0.25)
+        clamp_safe(triad)
+        halo.move_to(triad.get_center())
 
-        five = group(4.35, bignum("5", size=200, color=SKY),
-                     ["جهات منقولة"], SKY)
-        seven = group(0.2, bignum("7", size=200, color=TEAL),
-                      ["مجالات منقولة", "مو أسماء رسمية"], TEAL)
-        company = group(-3.95, big("؟", size=170, color=CORAL),
-                        ["شركة قائمة", "مصيرها؟"], CORAL)
-        # helium14-B: decree 590 is its OWN gold card in the
-        # top-left header zone, far from the «5 جهات منقولة»
-        # bubble (right) and from the sky letter pill under it
-        # (bottom), so 590 can never read as the ضم letter
-        # itself. Two sources, two regions, two colours.
-        decree_t = VGroup(decree_chip(size=38, num_size=60),
-                          big("حسب بيان الوزير", size=32, color=CREAM))
+        decree_t = VGroup(decree_chip(size=38, num_size=56),
+                          big("حسب بيان الوزير", size=38, color=CREAM))
         decree_t.arrange(DOWN, buff=0.08)
+        fit(decree_t, 4.4)
         decree_bg = RoundedRectangle(
-            corner_radius=0.18, width=decree_t.width + 0.54,
-            height=decree_t.height + 0.38, fill_color=C.AMBER_DARK,
+            corner_radius=0.18, width=decree_t.width + 0.48,
+            height=decree_t.height + 0.30, fill_color=C.AMBER_DARK,
             fill_opacity=0.94, stroke_color=GOLD, stroke_width=4)
-        decree_bg.move_to([-4.70, 1.82, 0])  # F2: clear of the headline
         decree_t.move_to(decree_bg.get_center())
         decree = Group(decree_bg, decree_t)
-        # helium9-C: letter tag clear of «جهات منقولة» above
-        # and of the 7 group to its left -- own pill, lower
-        # and further right, with real air on every side.
-        # helium13-E: pill enlarged (34 -> 48, wider seat under
-        # the 5/7 bubbles, clear of their bottoms and the edge)
-        # helium14-B: letter pill in SKY, the 5 bubble's own
-        # colour, seated under that bubble -- the letter
-        # belongs to the five, the gold decree card does not.
-        letter_t = big("بكتاب منقول عن الأمانة العامة", size=48,
+        decree.next_to(triad, DOWN, buff=0.34).align_to(company, LEFT)
+        clamp_safe(decree)
+
+        letter_t = big("بكتاب منقول عن الأمانة العامة", size=44,
                        color=SKY)
-        fit(letter_t, 4.90)
+        fit(letter_t, 4.8)
         letter_bg = RoundedRectangle(
-            corner_radius=0.34, width=letter_t.width + 0.72,
-            height=letter_t.height + 0.42, fill_color=C.BG,
+            corner_radius=0.34, width=letter_t.width + 0.62,
+            height=letter_t.height + 0.34, fill_color=C.BG,
             fill_opacity=0.88, stroke_color=SKY, stroke_width=3.5)
-        letter_bg.move_to([3.70, -3.32, 0])
         letter_t.move_to(letter_bg.get_center())
         letter = Group(letter_bg, letter_t)
-        bubbles = Group(*[
-            RoundedRectangle(corner_radius=0.42, width=3.95,
-                             height=3.80, fill_color=C.BG,
-                             fill_opacity=0.72, stroke_color=col,
-                             stroke_width=3.5, stroke_opacity=0.80
-                             ).move_to([x, -0.90, 0])
-            for x, col in ((4.35, SKY), (0.2, TEAL), (-3.95, CORAL))])
+        letter.next_to(triad, DOWN, buff=0.34).align_to(five, RIGHT)
+        clamp_safe(letter)
+
         cine(self, p, headline("مو من الصفر", size=68),
-             [halo, bubbles, five, seven, company, decree, letter])
+             [halo, five, seven, company, decree, letter])
 
 
 class S55SevenDirectorates(Scene):
@@ -490,42 +511,44 @@ class S62NameShrunk(Scene):
     no river reflection. Script line 5."""
     def construct(self):
         p = plate("s62_ministry_name_shrunk.jpg", darken=0.42, tint=0.46)
-        def nameplate(lines, color, y, w=10.9):
-            texts = VGroup(*[big(t, size=56, color=c) for t, c in lines])
-            texts.arrange(DOWN, buff=0.14)
-            fit(texts, w - 0.9)
-            plate_bg = RoundedRectangle(
-                corner_radius=0.18, width=w, height=texts.height + 0.62,
-                fill_color=C.BG, fill_opacity=0.90,
-                stroke_color=color, stroke_width=4).move_to([0.15, y, 0])
-            texts.move_to(plate_bg.get_center())
-            return Group(plate_bg, texts)
-        voted_lab = big("كما صوّت البرلمان", size=46, color=GOLD)
-        voted_lab.shift([5.45 - voted_lab.get_right()[0],
-                         3.18 - voted_lab.get_center()[1], 0])
-        voted = nameplate(
-            [("الاقتصاد الرقمي والحوكمة", CREAM),
-             ("والعلوم والتكنولوجيا", GOLD)], GOLD, 1.22)
-        # F2: arrow in the centre gap, pointing at the site
-        # plate itself (was at the far left, pointing at void);
-        # x=0.35 is clear of the right-aligned site label
-        arrow = Arrow([-0.55, 0.20, 0], [-0.55, -0.34, 0], color=CORAL,
-                      stroke_width=22, buff=0,
-                      max_tip_length_to_length_ratio=0.42)
-        site_lab = big("كما يسميها الموقع الرسمي", size=46, color=CORAL)
-        site_lab.shift([5.45 - site_lab.get_right()[0],
-                        -0.72 - site_lab.get_center()[1], 0])
-        site = rtl_row(big("وزارة الاقتصاد الرقمي والحوكمة", size=58,
-                           color=CREAM),
-                       big("بس", size=72, color=CORAL), buff=0.30)
-        fit(site, 10.4)
-        site_bg = RoundedRectangle(
-            corner_radius=0.18, width=10.9, height=site.height + 0.62,
-            fill_color=C.BG, fill_opacity=0.90,
-            stroke_color=CORAL, stroke_width=4).move_to([0.15, -1.95, 0])
-        site.move_to(site_bg.get_center())
+        voted_lab = big("كما صوّت البرلمان", size=44, color=GOLD)
+        voted = institutional_plaque_3d(
+            title="الاقتصاد الرقمي والحوكمة",
+            subtitle="والعلوم والتكنولوجيا",
+            icon_name="landmark",
+            width=9.6,
+            height=1.85,
+            depth=0.30,
+            accent=GOLD,
+            body_color=C.SURFACE,
+            title_size=46,
+            subtitle_size=42,
+            tilt_deg=(7, -6),
+        )
+        frame_3d_safe(voted)
+        arrow = load_icon("arrow-down", pack="bootstrap", color=CORAL, height=0.62)
+        site_lab = big("كما يسميها الموقع الرسمي", size=44, color=CORAL)
+        site = institutional_plaque_3d(
+            title="وزارة الاقتصاد الرقمي والحوكمة بس",
+            subtitle="اختفاء اسم العلوم والتكنولوجيا",
+            icon_name="globe",
+            width=9.6,
+            height=1.85,
+            depth=0.30,
+            accent=CORAL,
+            body_color=C.SURFACE,
+            title_size=44,
+            subtitle_size=38,
+            tilt_deg=(7, 6),
+        )
+        frame_3d_safe(site)
+        stack = VGroup(voted_lab, voted, arrow, site_lab, site).arrange(DOWN, buff=0.22)
+        voted_lab.align_to(voted, RIGHT)
+        site_lab.align_to(site, RIGHT)
+        fit(stack, HEADLINE_MAX_WIDTH)
+        clamp_safe(stack)
         cine(self, p, None,
-             [voted_lab, voted, arrow, site_lab, Group(site_bg, site)])
+             [voted_lab, voted, arrow, site_lab, site])
 
 
 class S65NotCosmetic(Scene):

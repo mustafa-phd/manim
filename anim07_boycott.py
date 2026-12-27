@@ -92,6 +92,7 @@ class Chapter07(SyncedChapterScene):
     CAMERA_FOCUS_PUSHES = {
         "S47Attendance261": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S50YasiriWarning": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S52Number950vs590": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.08, "run_time": 0.65, "restore": True},
         "S53PostsBeforeBudget": {"phi_deg": 18.0, "theta_deg": -14.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S53DTax20CancelledVs10": {"phi_deg": 22.0, "theta_deg": 14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
     }

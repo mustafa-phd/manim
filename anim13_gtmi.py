@@ -38,7 +38,9 @@ class Chapter13(SyncedChapterScene):
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
         "S102GtmiRecall": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S106CoreAndTotal": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
         "S108SaudiJordan": {"phi_deg": 22.0, "theta_deg": -16.0, "zoom": 1.09, "run_time": 0.75, "restore": True},
+        "S109JordanOneEntity": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S110Benchmark": {"phi_deg": 16.0, "theta_deg": 10.0, "zoom": 1.06, "run_time": 0.65, "restore": True},
     }
     SHOTS = (
@@ -51,6 +53,7 @@ class Chapter13(SyncedChapterScene):
         """Schedule Chapter 13 institutional SFX beats anchored to WORD_CUES."""
         self.cue_sound("counter_tick", label="ch13.s102_gtmi_46_4", at=self.cue_times.get("s102.score", 2.0))
         self.cue_sound("alert", label="ch13.s107_governance_gap", at=self.cue_times.get("s107.gap", 18.6))
+        self.cue_sound("counter_tick", label="ch13.s106_core_total_3d", at=self.cue_times.get("s106.rounded", 22.0))
         self.cue_sound("hero_pop", label="ch13.s108_saudi_jordan", at=self.cue_times.get("s108.saudi", 25.4))
         self.cue_sound("transition", label="ch13.s109_single_entity", at=self.cue_times.get("s109.lesson", 33.0))
         self.cue_sound("stinger", label="ch13.s110_benchmark", at=self.cue_times.get("s110.benchmark", 36.2))

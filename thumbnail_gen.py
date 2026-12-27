@@ -27,10 +27,28 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+_MISSING_RENDER_DEPS: list[str] = []
 
-from arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
+    np = None  # type: ignore[assignment]
+    _MISSING_RENDER_DEPS.append("numpy")
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
+    Image = ImageDraw = ImageFilter = ImageFont = features = None  # type: ignore[assignment]
+    _MISSING_RENDER_DEPS.append("Pillow")
+
+try:
+    from arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
+except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
+    AR_FONT = "Noto Kufi Arabic"
+    load_kufi_pil_font = None  # type: ignore[assignment]
+    resolve_kufi_font_path = None  # type: ignore[assignment]
+    _MISSING_RENDER_DEPS.append("arabic_text")
+
 from episode_facts import (
     CASH_OUTSIDE_BANKS_AR,
     CASH_OUTSIDE_BANKS_FRACTION,
@@ -41,7 +59,25 @@ from episode_facts import (
     PROFIT_TAX_RANGE_AR,
     find_stale_figures,
 )
-from theme import _lin as _canonical_srgb_to_linear, contrast_ratio, luminance, wcag_ok
+
+try:
+    from theme import _lin as _canonical_srgb_to_linear, contrast_ratio, luminance, wcag_ok
+except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
+    _canonical_srgb_to_linear = None  # type: ignore[assignment]
+    contrast_ratio = None  # type: ignore[assignment]
+    luminance = None  # type: ignore[assignment]
+    wcag_ok = None  # type: ignore[assignment]
+    _MISSING_RENDER_DEPS.append("theme")
+
+
+def _require_render_deps() -> None:
+    """Raise a clear ImportError if rendering is invoked without numpy/Pillow/manim."""
+    if _MISSING_RENDER_DEPS:
+        deps = ", ".join(_MISSING_RENDER_DEPS)
+        raise ImportError(
+            f"Thumbnail rendering requires optional dependencies not installed in this Python environment: {deps}. "
+            "Activate the project virtual environment (with numpy, Pillow, and manim) to render thumbnails."
+        )
 
 REPO_ROOT = Path(__file__).resolve().parent
 ICONS_ROOT = REPO_ROOT / "icons"
@@ -705,6 +741,7 @@ def _draw_rtl_text_with_shadow(
 # ---------------------------------------------------------------------------
 def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     """Generate a deterministic 4K 16:9 institutional thumbnail and verify WCAG & safe zones."""
+    _require_render_deps()
     spec.validate()
     font_path = resolve_noto_kufi_bold()
 

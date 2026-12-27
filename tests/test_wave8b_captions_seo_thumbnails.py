@@ -291,7 +291,7 @@ def test_metadata_seo_aligned_with_3d_manim_hero_and_preserves_canonical_blocks(
     sec2 = sec2_match.group(0)
     assert "thumbnail_gen.py" in sec2
     assert "manim_3d" in sec2
-    assert "components/three_d.py" in sec2
+    assert "ThreeDScene" in sec2
     assert "لقطة أرشيفية حقيقية للوزير" not in sec2
     assert "وجه بشري حقيقي" not in sec2
 

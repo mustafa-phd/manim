@@ -37,7 +37,10 @@ class Chapter12(SyncedChapterScene):
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
         "S93bAhmedKazem": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S96DedicatedMinistry": {"phi_deg": 18.0, "theta_deg": 10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S97SignatureLaw2012": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S99MarketActivation": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S100CompetitorNotUnifier": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
         "S101PowersUnsettled": {"phi_deg": 18.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
     }
     SHOTS = (
@@ -52,6 +55,7 @@ class Chapter12(SyncedChapterScene):
         self.cue_sound("hero_pop", label="ch12.s93_national_necessity", at=self.cue_times.get("s93.necessity", 0.0))
         self.cue_sound("counter_tick", label="ch12.s97_thirteen_years", at=self.cue_times.get("s97.thirteen_years", 19.8))
         self.cue_sound("transition", label="ch12.s98_instructions_2025", at=self.cue_times.get("s98.instructions", 23.0))
+        self.cue_sound("hero_pop", label="ch12.s99_market_activation", at=self.cue_times.get("s99.market", 26.2))
         self.cue_sound("alert", label="ch12.s100_competitor_risk", at=self.cue_times.get("s100.competitor", 29.4))
         self.cue_sound("stinger", label="ch12.s101_unsettled_draft", at=self.cue_times.get("s101.draft", 32.8))
 

@@ -11,16 +11,18 @@ Word sync: build/cues-ch08_10.md. Licences: SOURCES-ch08_10.md.
 
 from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, MoveAlongPath, Rectangle, RoundedRectangle, Scene, VGroup
 
-from common import (CORAL, GOLD, SKY, TEAL, building_tower_3d, divider, fit,
-                    frame_3d_safe, headline, icon, institutional_plaque_3d,
-                    rtl_row)
+from common import (CORAL, GOLD, SKY, TEAL, building_tower_3d, clamp_safe,
+                    divider, fit, frame_3d_safe, headline, icon,
+                    institutional_plaque_3d, rtl_row)
+from components.cards import info_card
+from components.charts import rtl_timeline_3d
 from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
-                                     count_motion, disc_node, head_q, link,
+                                     count_motion, head_q, link,
                                      pulse, shot_big as big,
                                      shot_bignum as bignum,
                                      shot_counter as counter)
 from realmedia import bg, glow
-from theme import C
+from theme import C, HEADLINE_MAX_WIDTH
 
 A = "ch08_10/"
 CREAM = C.CREAM
@@ -87,41 +89,25 @@ class S67Founded2003(Scene):
     line, equal labels below, traveller runs the line."""
     def construct(self):
         p = plate("datacenter2.jpg", darken=0.55, tint=0.5)
-        pts = [[4.9, -1.35, 0], [0.2, -1.35, 0], [-4.5, -1.35, 0]]
-        path = link(pts[0], pts[2], GOLD, 0.9, 7)
-        stops = [("2003", GOLD, "تأسيس", pts[0]),
-                 ("2015", SKY, "دمج بالتعليم العالي", pts[1]),
-                 # helium8-B: name WHAT disappeared, in the
-                 # evaluator's exact words -- «اختفى اسم العلوم
-                 # من الموقع» (script: واختفاء «العلوم
-                 # والتكنولوجيا» من واجهة الموقع).
-                 ("2026", CORAL, "اختفى اسم|العلوم من الموقع", pts[2])]
-        chunks = [path]
-        for year, col, lab, pos in stops:
-            if "|" in lab:
-                # helium13-E: «اختفى اسم العلوم من الموقع» on
-                # two balanced bigger lines, clear of the line
-                l1, l2 = lab.split("|")
-                label = VGroup(big(l1, size=54, color=CREAM),
-                               big(l2, size=54, color=CORAL)
-                               ).arrange(DOWN, buff=0.14)
-                fit(label, 3.95).move_to([pos[0], -2.62, 0])
-            else:
-                label = fit(big(lab, size=44, color=CREAM),
-                            3.95).move_to([pos[0], -2.4, 0])
-            chunks.append(VGroup(
-                Circle(radius=0.3, stroke_color=col, stroke_width=6,
-                       fill_color=C.BG, fill_opacity=0.9).move_to(pos),
-                Dot(pos, radius=0.1, color=col),
-                bignum(year, size=104, color=col).move_to([pos[0], 0.45, 0]),
-                label))
-        traveller = Dot(pts[0], radius=0.14, color=CREAM)
-        chunks.append(traveller)
-
-        def go(scene):
-            scene.play(MoveAlongPath(traveller, Line(pts[0], pts[2])),
-                       run_time=1.7)
-        cine(self, p, headline("أقدم بهواي", size=68), chunks, motion=go)
+        tl = rtl_timeline_3d(
+            [
+                ("2003", "تأسيس الوزارة", GOLD),
+                ("2015", "دمج بالتعليم العالي", SKY),
+                ("2026", "اختفى اسم العلوم من الموقع", CORAL),
+            ],
+            width=9.8,
+            pillar_height=0.85,
+            depth=0.30,
+            accent=GOLD,
+            label_size=40,
+            tag_size=48,
+            tilt_deg=(12, -10),
+        )
+        frame_3d_safe(tl)
+        tl.shift(DOWN * 0.35)
+        clamp_safe(tl)
+        cine(self, p, headline("أقدم بهواي", size=68),
+             [tl.rail, tl.connectors, tl.pillars, tl.nodes, tl.labels])
 
 
 
@@ -390,52 +376,46 @@ class S74CourtCase(Scene):
         p = bg(A + "gavel.jpg", darken=0.58, tint=0.38,
                scrims=(("top", 0.88, 0.40), ("bottom", 0.90, 0.48),
                        ("right", 0.82, 0.58), ("left", 0.66, 0.42)))
-        # helium12-F: «رقمه ونتيجته غير مثبّتين» lives INSIDE
-        # the appeal card, under «طعن قضائي منقول» and tied to
-        # it by a coral link stub, so the pronoun can only read
-        # as the appeal's. helium14-A keeps that card untouched
-        # opposite the new reported-transfer hero.
-        court = fit(big("طعن قضائي منقول", size=46, color=C.TEXT), 5.0)
-        stub = divider(CORAL, width=1.35)  # F3: was a lone "!"
-        unproven = VGroup(big("رقمه ونتيجته", size=40, color=CORAL),
-                          big("غير مثبّتين", size=40, color=CORAL))
-        unproven.arrange(DOWN, buff=0.10)
-        card_body = VGroup(court, stub, unproven)
-        card_body.arrange(DOWN, buff=0.20)
-        card_bg = RoundedRectangle(
-            corner_radius=0.18, width=card_body.width + 0.65,
-            height=card_body.height + 0.42, fill_color=C.BG,
-            fill_opacity=0.90, stroke_color=CORAL, stroke_width=4
-        ).move_to([3.68, 2.18, 0])
-        card_body.move_to(card_bg.get_center())
-        appeal = Group(card_bg, card_body)
-        q = big("شلون تنقل بقرار؟", size=54, color=GOLD)
-        fit(q, 5.6).move_to([3.75, -0.15, 0])
-        # helium14-A hero: «قرار نقل / منقول» giant on the
-        # left, منقول in gold, and its honesty tag in a coral
-        # pill beneath -- reported, its text undocumented.
-        hero = VGroup(big("قرار نقل", size=130, color=CREAM),
-                      big("منقول", size=130, color=GOLD))
-        hero.arrange(DOWN, buff=0.18)
-        fit(hero, 5.7).move_to([-3.60, 0.92, 0])
-        tag_t = big("منقول — غير موثّق بنصه", size=46, color=CORAL)
-        fit(tag_t, 5.35)
-        tag_bg = RoundedRectangle(
-            corner_radius=0.28, width=tag_t.width + 0.68,
-            height=tag_t.height + 0.40, fill_color=C.BG,
-            fill_opacity=0.92, stroke_color=CORAL, stroke_width=3.5)
-        tag_bg.move_to([-3.60, -1.72, 0])
-        tag_t.move_to(tag_bg.get_center())
-        tag = Group(tag_bg, tag_t)
+        appeal = info_card(
+            "طعن قضائي منقول",
+            subtitle="رقمه ونتيجته غير مثبّتين",
+            accent=CORAL,
+            icon_name="shield-exclamation",
+            width=4.8,
+            min_height=2.3,
+            title_size=44,
+            sub_size=38,
+            depth_3d=True,
+        )
+        q = big("شلون تنقل بقرار؟", size=50, color=GOLD)
+        fit(q, 4.8)
+        right_col = Group(appeal, q).arrange(DOWN, buff=0.45)
+
+        hero = institutional_plaque_3d(
+            title="قرار نقل منقول",
+            subtitle="منقول — غير موثّق بنصه",
+            icon_name="file-earmark-text-fill",
+            width=4.8,
+            height=2.9,
+            depth=0.34,
+            accent=GOLD,
+            body_color=C.SURFACE,
+            title_size=48,
+            subtitle_size=38,
+            tilt_deg=(9, 10),
+        )
+        frame_3d_safe(hero)
+        row = Group(hero, right_col).arrange(RIGHT, buff=0.65)
+        fit(row, HEADLINE_MAX_WIDTH)
+        clamp_safe(row)
 
         def go(scene):
-            scene.play(hero.animate.scale(1.08), run_time=0.5)
-            scene.play(hero.animate.scale(1 / 1.08), run_time=0.5)
-            for mob in (q, appeal):
-                scene.play(mob.animate.scale(1.07), run_time=0.4)
-                scene.play(mob.animate.scale(1 / 1.07), run_time=0.4)
+            scene.play(hero.animate.scale(1.06), run_time=0.45)
+            scene.play(hero.animate.scale(1 / 1.06), run_time=0.45)
+            scene.play(appeal.animate.scale(1.06), run_time=0.4)
+            scene.play(appeal.animate.scale(1 / 1.06), run_time=0.4)
         cine(self, p, None,
-             [appeal, q, hero, tag], motion=go)
+             [appeal, q, hero], motion=go)
 
 
 class S76ResearchFuture(Scene):

@@ -17,8 +17,8 @@ import struct
 import subprocess
 import sys
 import wave
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Iterable, Mapping, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent
 TEMPLATE_SCRIPTS = REPO_ROOT / "template" / "scripts"
@@ -57,8 +57,10 @@ DUBBING_STEM_FILENAMES = {
     "me_stem_48khz": "me_stem_48khz.wav",
 }
 
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 if str(TEMPLATE_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(TEMPLATE_SCRIPTS))
+    sys.path.append(str(TEMPLATE_SCRIPTS))
 
 import align_sentences as align_mod  # noqa: E402
 import captions as cap_mod  # noqa: E402
@@ -70,7 +72,23 @@ SFX_PRESETS = {
     "counter_tick": {"file": "tick_clean.wav", "gain_db": -22.0},
     "alert": {"file": "chime_low.wav", "gain_db": -15.0},
     "stinger": {"file": "stinger_subtle.wav", "gain_db": -16.0},
+    "riser": {"file": "riser_swell.wav", "gain_db": -16.0},
+    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -16.0},
+    "tension_swell": {"file": "tension_swell.wav", "gain_db": -15.0},
+    "tension_riser": {"file": "tension_riser.wav", "gain_db": -15.0},
+    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -15.0},
+    "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -18.0},
 }
+
+TENSION_SFX_PRESETS = frozenset({
+    "riser",
+    "loop_bridge_riser",
+    "tension_swell",
+    "tension_riser",
+    "alert",
+    "stinger",
+    "payoff_stinger",
+})
 
 _PRESET_SYNTH_ALIASES = {
     "whoosh": "transition",
@@ -82,6 +100,14 @@ _PRESET_SYNTH_ALIASES = {
     "chime": "alert",
     "chime_low": "alert",
     "stinger_subtle": "stinger",
+    "riser_swell": "riser",
+    "loop_riser": "loop_bridge_riser",
+    "swell": "tension_swell",
+    "tension": "tension_swell",
+    "tension_rise": "tension_riser",
+    "payoff": "payoff_stinger",
+    "loop_return": "loop_seamless_return",
+    "loop_return_chime": "loop_seamless_return",
 }
 
 LOUDNESS_TARGETS = {
@@ -112,9 +138,19 @@ def _normalize_preset_key(preset_name: str, file_hint: str | None = None) -> str
         return _PRESET_SYNTH_ALIASES[key]
     if file_hint:
         stem = Path(file_hint).stem.lower()
+        if stem in SFX_PRESETS:
+            return stem
         if stem in _PRESET_SYNTH_ALIASES:
             return _PRESET_SYNTH_ALIASES[stem]
         for token, target in (
+            ("loop_bridge", "loop_bridge_riser"),
+            ("tension_riser", "tension_riser"),
+            ("payoff_stinger", "payoff_stinger"),
+            ("payoff", "payoff_stinger"),
+            ("tension", "tension_swell"),
+            ("riser", "riser"),
+            ("swell", "tension_swell"),
+            ("loop_return", "loop_seamless_return"),
             ("whoosh", "transition"),
             ("transition", "transition"),
             ("pop", "hero_pop"),
@@ -212,6 +248,151 @@ def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[
                 0.62 * math.sin(2.0 * math.pi * 329.63 * t)
                 + 0.28 * math.sin(2.0 * math.pi * 493.88 * t) * math.exp(-t * 2.0)
                 + 0.12 * math.sin(2.0 * math.pi * 659.25 * t) * math.exp(-t * 5.0)
+            )
+            samples.append(sig * env)
+        return samples
+
+    if preset_key == "riser":
+        # Genuine procedural riser: ascending filtered air noise + upward harmonic pitch sweep crescendo
+        dur = 1.10
+        n = int(sr * dur)
+        samples = []
+        state = 0x5A6B7C8D
+        lp = 0.0
+        phase1 = 0.0
+        phase2 = 0.0
+        for i in range(n):
+            u = i / max(1, n - 1)
+            # Exponential crescendo with clean 25 ms tail taper
+            tail = min(1.0, (1.0 - u) / 0.025) if u > 0.975 else 1.0
+            env = (0.08 + 0.92 * (u ** 1.75)) * tail
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            white = (state / 2147483648.0) - 1.0
+            cutoff = 0.02 + 0.28 * (u ** 1.5)
+            lp += cutoff * (white - lp)
+            f1 = 110.0 * (2.0 ** (2.25 * u))
+            f2 = f1 * 1.5
+            phase1 += 2.0 * math.pi * f1 / sr
+            phase2 += 2.0 * math.pi * f2 / sr
+            tone = 0.55 * math.sin(phase1) + 0.28 * math.sin(phase2)
+            samples.append((0.45 * lp + 0.55 * tone) * env)
+        return samples
+
+    if preset_key == "loop_bridge_riser":
+        # Seamless Shorts loop-bridge riser: D3->A4 upward harmonic glide + airy shimmer into Frame 1
+        dur = 1.05
+        n = int(sr * dur)
+        samples = []
+        state = 0x3C4D5E6F
+        lp = 0.0
+        phase1 = 0.0
+        phase2 = 0.0
+        phase3 = 0.0
+        for i in range(n):
+            u = i / max(1, n - 1)
+            tail = min(1.0, (1.0 - u) / 0.02) if u > 0.98 else 1.0
+            env = (0.10 + 0.90 * (u ** 1.55)) * tail
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            white = (state / 2147483648.0) - 1.0
+            cutoff = 0.03 + 0.24 * (u ** 1.4)
+            lp += cutoff * (white - lp)
+            f1 = 146.83 * ((440.0 / 146.83) ** (u ** 1.15))
+            f2 = f1 * 1.4983  # pure fifth
+            f3 = f1 * 2.0
+            phase1 += 2.0 * math.pi * f1 / sr
+            phase2 += 2.0 * math.pi * f2 / sr
+            phase3 += 2.0 * math.pi * f3 / sr
+            tone = 0.52 * math.sin(phase1) + 0.30 * math.sin(phase2) + 0.18 * math.sin(phase3) * u
+            samples.append((0.35 * lp + 0.65 * tone) * env)
+        return samples
+
+    if preset_key == "tension_swell":
+        # Dark cinematic institutional tension swell: deep sub-bass + fifth drone crescendo
+        dur = 1.40
+        n = int(sr * dur)
+        samples = []
+        state = 0x7E8F9A0B
+        lp = 0.0
+        phase1 = 0.0
+        phase2 = 0.0
+        phase3 = 0.0
+        for i in range(n):
+            u = i / max(1, n - 1)
+            tail = min(1.0, (1.0 - u) / 0.03) if u > 0.97 else 1.0
+            env = (0.06 + 0.94 * (u ** 2.0)) * tail
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            white = (state / 2147483648.0) - 1.0
+            cutoff = 0.015 + 0.16 * (u ** 1.6)
+            lp += cutoff * (white - lp)
+            f1 = 65.41 * (2.0 ** (u * 1.0))      # C2 -> C3 sub-bass swell
+            f2 = f1 * 1.4983                      # fifth harmonic
+            f3 = f1 * 2.0 + 1.5 * math.sin(2.0 * math.pi * 3.0 * u)
+            phase1 += 2.0 * math.pi * f1 / sr
+            phase2 += 2.0 * math.pi * f2 / sr
+            phase3 += 2.0 * math.pi * f3 / sr
+            tone = 0.50 * math.sin(phase1) + 0.30 * math.sin(phase2) + 0.20 * math.sin(phase3)
+            samples.append((0.32 * lp + 0.68 * tone) * env)
+        return samples
+
+    if preset_key == "tension_riser":
+        # Procedural tension riser: deep sub-bass + ascending fifth/octave pitch sweep + rising filtered air crescendo
+        dur = 1.25
+        n = int(sr * dur)
+        samples = []
+        state = 0x9B8C7D6E
+        lp = 0.0
+        phase1 = 0.0
+        phase2 = 0.0
+        phase3 = 0.0
+        for i in range(n):
+            u = i / max(1, n - 1)
+            tail = min(1.0, (1.0 - u) / 0.025) if u > 0.975 else 1.0
+            env = (0.07 + 0.93 * (u ** 1.85)) * tail
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            white = (state / 2147483648.0) - 1.0
+            cutoff = 0.02 + 0.22 * (u ** 1.55)
+            lp += cutoff * (white - lp)
+            f1 = 73.42 * (2.0 ** (1.5 * u))  # D2 -> A3 rising tension sweep
+            f2 = f1 * 1.4983                 # fifth harmonic
+            f3 = f1 * 2.0                    # octave shimmer
+            phase1 += 2.0 * math.pi * f1 / sr
+            phase2 += 2.0 * math.pi * f2 / sr
+            phase3 += 2.0 * math.pi * f3 / sr
+            tone = 0.48 * math.sin(phase1) + 0.32 * math.sin(phase2) + 0.20 * math.sin(phase3) * u
+            samples.append((0.38 * lp + 0.62 * tone) * env)
+        return samples
+
+    if preset_key == "payoff_stinger":
+        # Refined institutional payoff resolution stinger: D4 -> A4 -> D5 harmonic triad bloom
+        dur = 0.78
+        n = int(sr * dur)
+        samples = []
+        for i in range(n):
+            t = i / sr
+            n1_env = min(1.0, t / 0.008) * math.exp(-t * 6.0)
+            n1 = 0.48 * math.sin(2.0 * math.pi * 293.66 * t) + 0.18 * math.sin(2.0 * math.pi * 587.33 * t)
+            t2 = max(0.0, t - 0.09)
+            n2_env = (min(1.0, t2 / 0.008) * math.exp(-t2 * 5.2)) if t >= 0.09 else 0.0
+            n2 = 0.50 * math.sin(2.0 * math.pi * 440.0 * t2) + 0.18 * math.sin(2.0 * math.pi * 880.0 * t2)
+            t3 = max(0.0, t - 0.18)
+            n3_env = (min(1.0, t3 / 0.010) * math.exp(-t3 * 4.5)) if t >= 0.18 else 0.0
+            n3 = 0.56 * math.sin(2.0 * math.pi * 587.33 * t3) + 0.20 * math.sin(2.0 * math.pi * 1174.66 * t3)
+            samples.append(n1 * n1_env + n2 * n2_env + n3 * n3_env)
+        return samples
+
+    if preset_key == "loop_seamless_return":
+        # Subtle warm continuity return chime (A4 + E5) landing cleanly on Frame 1
+        dur = 0.28
+        n = int(sr * dur)
+        samples = []
+        for i in range(n):
+            t = i / sr
+            attack = min(1.0, t / 0.008)
+            decay = math.exp(-t * 11.0)
+            env = attack * decay
+            sig = (
+                0.62 * math.sin(2.0 * math.pi * 440.0 * t)
+                + 0.30 * math.sin(2.0 * math.pi * 659.25 * t) * math.exp(-t * 4.0)
             )
             samples.append(sig * env)
         return samples
@@ -945,6 +1126,132 @@ def _render_sfx_bus_stem(
     subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
 
 
+def build_tension_ducking_filter(
+    tension_events: Sequence[Mapping] | None,
+    *,
+    base_db: float = DUBBING_ME_DUCKING_HEADROOM_DB,
+    swell_db: float = 2.5,
+    dip_db: float = -5.5,
+    swell_window_s: float = 1.0,
+    dip_window_s: float = 0.45,
+) -> str:
+    """Build a dynamic FFmpeg `volume` filter expression that modulates the music bed
+    around SFX tension peaks (risers swell smoothly into the peak, then dip cleanly on
+    impacts/alerts/stingers so voiceover and payoffs cut through)."""
+    base_val = _validate_gain_db(base_db, label="base_db")
+    if not tension_events:
+        return f"volume={base_val:.2f}dB"
+
+    base_lin = 10.0 ** (base_val / 20.0)
+    swell_gain = 10.0 ** (float(swell_db) / 20.0)
+    dip_gain = 10.0 ** (float(dip_db) / 20.0)
+    swell_delta = swell_gain - 1.0
+    dip_delta = dip_gain - 1.0
+
+    riser_presets = {"riser", "loop_bridge_riser", "tension_swell", "tension_riser"}
+    impact_presets = {"alert", "stinger", "payoff_stinger", "hero_pop"}
+
+    terms: list[str] = ["1.0"]
+    for idx, ev in enumerate(tension_events):
+        preset_key = _normalize_preset_key(
+            str(ev.get("preset") or ev.get("type") or ""),
+            file_hint=str(ev.get("file") or ""),
+        )
+        if preset_key not in TENSION_SFX_PRESETS and preset_key not in impact_presets:
+            continue
+        t0 = _validate_timestamp(ev.get("t", ev.get("time_s", 0.0)), label=f"tension_events[{idx}].t")
+        if preset_key in riser_presets:
+            t_peak = round(t0 + max(0.1, float(swell_window_s)), 3)
+            t_dip_end = round(t_peak + max(0.1, float(dip_window_s)), 3)
+            # Linear crescendo swell from t0 -> t_peak, then crisp duck dip from t_peak -> t_dip_end
+            terms.append(
+                f"if(between(t,{t0:.3f},{t_peak:.3f}),"
+                f"{swell_delta:.4f}*((t-{t0:.3f})/{max(0.1, float(swell_window_s)):.3f}),0)"
+            )
+            terms.append(
+                f"if(between(t,{t_peak:.3f},{t_dip_end:.3f}),{dip_delta:.4f},0)"
+            )
+        else:
+            t_end = round(t0 + max(0.1, float(dip_window_s)), 3)
+            terms.append(f"if(between(t,{t0:.3f},{t_end:.3f}),{dip_delta:.4f},0)")
+
+    if len(terms) == 1:
+        return f"volume={base_val:.2f}dB"
+
+    mod_expr = "+".join(terms)
+    expr = f"{base_lin:.6f}*max(0.15,min(2.0,{mod_expr}))"
+    return f"volume='{expr}':eval=frame"
+
+
+def build_dynamic_ducked_mix_cmd(
+    voice_path: str | Path,
+    out_wav: str | Path,
+    *,
+    duration: float,
+    music_path: str | Path | None = None,
+    sounds: Sequence[Mapping] | None = None,
+    music_db: float = -22.0,
+    base_dir: str | Path | None = None,
+) -> list[str]:
+    """Build an FFmpeg mix command combining voiceover sidechain compression AND
+    dynamic tension-synced music bed modulation around SFX tension peaks."""
+    v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=base_dir)
+    o_path = _validate_safe_path(out_wav, label="out_wav", base_dir=base_dir)
+    m_path = _validate_safe_path(music_path, label="music_path", base_dir=base_dir) if music_path else None
+    dur = float(duration)
+    if not math.isfinite(dur) or dur <= 0.0:
+        raise ValueError(f"duration must be finite and > 0, got {duration!r}")
+
+    cmd = ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-i", str(v_path)]
+    graph: list[str] = []
+    labels: list[str] = []
+    if m_path is not None:
+        graph.append(
+            f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,asplit=2[v][vkey]"
+        )
+    else:
+        graph.append(f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo[v]")
+    labels.append("[v]")
+
+    cue_list = list(sounds or ())
+    k = 1
+    for idx, cue in enumerate(cue_list):
+        c_file = _validate_safe_path(cue["file"], label=f"sounds[{idx}].file", base_dir=base_dir)
+        c_t = _validate_timestamp(cue["t"], label=f"sounds[{idx}].t")
+        c_gain = _validate_gain_db(cue.get("gain_db", -16.0), label=f"sounds[{idx}].gain_db")
+        cmd.extend(["-i", str(c_file)])
+        delay_ms = int(round(c_t * 1000.0))
+        graph.append(
+            f"[{k}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"adelay={delay_ms}:all=1,volume={c_gain:.2f}dB[s{k}]"
+        )
+        labels.append(f"[s{k}]")
+        k += 1
+
+    if m_path is not None:
+        cmd.extend(["-stream_loop", "-1", "-i", str(m_path)])
+        dyn_vol = build_tension_ducking_filter(cue_list, base_db=music_db)
+        graph.append(
+            f"[{k}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"atrim=0:{dur:.6f},{dyn_vol}[bed]"
+        )
+        graph.append("[bed][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]")
+        labels.append("[duck]")
+
+    graph.append(
+        f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
+        f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}[m]"
+    )
+    cmd.extend([
+        "-filter_complex", ";".join(graph),
+        "-map", "[m]",
+        "-c:a", "pcm_f32le",
+        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+        str(o_path),
+    ])
+    return cmd
+
+
 def _render_me_stem(
     sfx_wav: Path,
     out_wav: Path,
@@ -953,12 +1260,14 @@ def _render_me_stem(
     music_db: float,
     duration: float,
     timeout: float,
+    tension_events: Sequence[Mapping] | None = None,
 ) -> None:
     """Render 48 kHz 24-bit stereo M&E stem (music bed at ducking headroom + SFX, zero narration)."""
     if music_path is not None:
+        bed_vol = build_tension_ducking_filter(tension_events, base_db=music_db)
         graph = (
             f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
-            f"volume={music_db:.2f}dB,atrim=0:{duration:.6f}[bed];"
+            f"atrim=0:{duration:.6f},{bed_vol}[bed];"
             f"[1:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
             f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f}[sfx];"
             f"[bed][sfx]amix=inputs=2:normalize=0:duration=longest,"
@@ -1093,6 +1402,10 @@ def export_dubbing_stems(
             "t": t_val,
             "file": cue_p,
             "gain_db": bounded_gain,
+            "preset": _normalize_preset_key(
+                str(ev.get("preset") or ""),
+                file_hint=str(cue_p),
+            ),
         })
 
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -1122,6 +1435,7 @@ def export_dubbing_stems(
         music_db=validated_music_db,
         duration=target_dur,
         timeout=timeout,
+        tension_events=validated_cues if m_path is not None else None,
     )
 
     # Verify every exported stem via ffprobe and compute SHA-256 checksums
@@ -1313,12 +1627,14 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
         raise ValueError(f"Unsupported codec: {codec}")
     if export_stems_dir is not None:
         _validate_safe_path(export_stems_dir, label="export_stems_dir")
+    # Unify Shorts loudness target to -14.0 LUFS / -1.0 dBTP (finalize.py's "youtube" profile)
+    finalize_std = "youtube" if standard == "short" else standard
     cmd = [
         sys.executable, str(TEMPLATE_SCRIPTS / "finalize.py"),
         "--video", str(video_path),
         "--voice", str(voice_path),
         "--out", str(out_path),
-        "--standard", standard,
+        "--standard", finalize_std,
         "--codec", codec,
         "--crf", str(crf),
         "--preset", preset,
@@ -1357,11 +1673,17 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
 
 def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
                              start_sec=0.0, duration_sec=50.0,
-                             width=1080, height=1920, crf=16, preset="slow"):
+                             width=1080, height=1920, crf=16, preset="slow",
+                             audio_path=None, has_audio=True):
     """Construct an FFmpeg command to master a native 9:16 vertical Short/Reel
     (`1080x1920` or `2160x3840`, zero 16:9 letterboxing), enforcing `-14.0 LUFS` /
     `-1.0 dBTP` loudness normalization, BT.709 color tagging, `+faststart`, and
-    strict `Noto Kufi Arabic` WCAG AA caption burn-in above the platform UI zone."""
+    strict `Noto Kufi Arabic` WCAG AA caption burn-in above the platform UI zone.
+
+    When `audio_path` is provided, mixes that external audio stream onto the Short;
+    when `has_audio=False` (e.g. a silent Manim render), synthesizes a valid 48 kHz
+    stereo AAC audio track so delivery always carries compliant audio.
+    """
     w, h = int(width), int(height)
     if (w, h) not in ((1080, 1920), (2160, 3840)):
         raise ValueError(f"Vertical Short resolution must be native 9:16 (1080x1920 or 2160x3840), got {w}x{h}")
@@ -1392,6 +1714,17 @@ def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
         "-ss", f"{float(start_sec):.3f}",
         "-t", f"{float(duration_sec):.3f}",
         "-i", str(input_video),
+    ]
+    map_args: list[str] = []
+    if audio_path is not None:
+        cmd.extend(["-i", str(audio_path)])
+        map_args = ["-map", "0:v:0", "-map", "1:a:0", "-shortest"]
+    elif not has_audio:
+        cmd.extend(["-f", "lavfi", "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo"])
+        map_args = ["-map", "0:v:0", "-map", "1:a:0", "-shortest"]
+
+    cmd.extend([
+        *map_args,
         "-vf", ",".join(vf_parts),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", str(preset),
         "-profile:v", "high",
@@ -1400,32 +1733,66 @@ def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
         "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
         "-movflags", "+faststart",
         str(out_video),
-    ]
+    ])
     return cmd
+
+
+def _media_has_audio_stream(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
+    """Return True if `media_path` contains at least one audio stream (False for silent renders)."""
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-select_streams", "a",
+                "-show_entries", "stream=index",
+                "-of", "csv=p=0",
+                str(media_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+        return res.returncode == 0 and bool((res.stdout or "").strip())
+    except OSError:
+        return True
 
 
 def render_vertical_short(input_video, out_video, subtitles_srt=None,
                           start_sec=0.0, duration_sec=50.0,
-                          width=1080, height=1920, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Render a native 9:16 vertical Short/Reel with -14 LUFS loudness and BT.709 tags."""
+                          width=1080, height=1920, audio_path=None,
+                          timeout=DEFAULT_FFMPEG_TIMEOUT,
+                          probe_timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Render a native 9:16 vertical Short/Reel with -14.0 LUFS loudness, audio mix,
+    BT.709 color tags, and `+faststart`."""
     out_video = Path(out_video)
     out_video.parent.mkdir(parents=True, exist_ok=True)
+    has_audio = True if audio_path is not None else _media_has_audio_stream(input_video, timeout=probe_timeout)
     cmd = build_vertical_short_cmd(
         input_video, out_video, subtitles_srt=subtitles_srt,
         start_sec=start_sec, duration_sec=duration_sec,
         width=width, height=height,
+        audio_path=audio_path, has_audio=has_audio,
     )
     subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     return out_video
 
 
-def package_release(out_dir, files, qc_json=None, meta=None, timeout=DEFAULT_PACKAGE_TIMEOUT):
-    """Bundle final deliverables with SHA-256 checksums and manifest.json."""
+def package_release(out_dir, files, qc_json=None, meta=None,
+                    chapters=None, metadata=None, sources=None,
+                    timeout=DEFAULT_PACKAGE_TIMEOUT):
+    """Bundle final deliverables with SHA-256 checksums, chapters, metadata, sources & manifest.json."""
     cmd = [
         sys.executable, str(TEMPLATE_SCRIPTS / "package_delivery.py"),
         "--out", str(out_dir),
         "--files", *[str(f) for f in files],
     ]
+    if chapters:
+        cmd.extend(["--chapters", str(chapters)])
+    if metadata:
+        cmd.extend(["--metadata", str(metadata)])
+    if sources:
+        cmd.extend(["--sources", str(sources)])
     if qc_json:
         cmd.extend(["--qc", str(qc_json)])
     for k, v in (meta or {}).items():
@@ -1436,7 +1803,7 @@ def package_release(out_dir, files, qc_json=None, meta=None, timeout=DEFAULT_PAC
 
 __all__ = [
     "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
-    "SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
+    "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
     "DEFAULT_FFPROBE_TIMEOUT", "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FINALIZE_TIMEOUT", "DEFAULT_PACKAGE_TIMEOUT",
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
@@ -1445,6 +1812,7 @@ __all__ = [
     "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
     "align_voiceover_cues", "build_sfx_timeline",
     "compute_chapter_offsets", "merge_chapter_sfx_timelines",
+    "build_tension_ducking_filter", "build_dynamic_ducked_mix_cmd",
     "script_to_word_timings", "write_vtt_ar", "retime_cues_to_timeline",
     "generate_captions_for_profile", "generate_short_captions",
     "escape_ffmpeg_filter_path", "build_subtitle_filter",

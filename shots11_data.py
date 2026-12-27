@@ -1,15 +1,16 @@
 """Chapter 11 (S87-S92, sensitive data) — institutional data protection choreography."""
 
-from manim import DOWN, RIGHT, UP, Circle, DashedLine, Group, ImageMobject, Line, Rectangle, RoundedRectangle, Scene, VGroup
+from manim import DOWN, RIGHT, UP, Circle, Group, Line, Rectangle, RoundedRectangle, Scene, VGroup
 from PIL import Image, ImageDraw, ImageFilter
 
-from common import (CORAL, GOLD, SKY, TEAL, VIOLET, badge_clear, fit,
-                    frame_3d_safe, headline, icon, institutional_plaque_3d,
-                    label_plate, load_icon, num, qmark, reveal_text, rtl_row,
-                    transition_plate)
+from common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
+                    fit, frame_3d_safe, headline, icon,
+                    institutional_plaque_3d, label_plate, load_icon, num,
+                    qmark, reveal_text, rtl_row, transition_plate)
+from components.cards import info_card
 from components.shot_helpers import (CH11_PLATES, H, W, cine_linear as cine,
                                      shot_big as big, shot_bignum as bignum)
-from theme import C, ensure_contrast
+from theme import C, HEADLINE_MAX_WIDTH, ensure_contrast
 
 
 def _hex_rgb(hex_color):
@@ -30,21 +31,6 @@ glow = CH11_PLATES.glow_mob
 photo_card = CH11_PLATES.photo_card_framed
 
 
-def _plate_mob(img, key):
-    return CH11_PLATES.mob(img, f"{key}.jpg", quality=93, z_index=-10)
-
-
-def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0.6, 0.38)),
-          focal=(0.5, 0.5), sat=1.15, blur=0, zoom=1.0):
-    return CH11_PLATES.plate(name, darken=darken, tint=tint, focus=focal, sat=sat,
-                             scrims=scrims, zoom=zoom, blur=blur, z_index=-10)
-
-
-def side_plate(name, side="right", frac=0.58, darken=0.72, tint=0.3, focal=(0.5, 0.5), blur=0):
-    return CH11_PLATES.bleed(name, side=side, frac=frac, darken=darken, tint=tint,
-                             focus=focal, blur=blur, z_index=-10)
-
-
 # ================================================================ chapter 11
 class S87SensitiveTransfer(Scene):
     """Three sensitive streams over a real data-centre corridor; no
@@ -54,8 +40,8 @@ class S87SensitiveTransfer(Scene):
     def construct(self):
         # helium13-E: repeated server corridor retired --
         # real document files (CC BY-SA 2.0, SOURCES-ch11_14)
-        p = plate("s87_sensitive_geo_cyber_transfer.jpg", darken=0.40, tint=0.44, blur=2,
-                  scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.5)))
+        p = CH11_PLATES.plate("s87_sensitive_geo_cyber_transfer.jpg", darken=0.40, tint=0.44, blur=2,
+                              scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.5)), z_index=-10)
         nodes = []
         for title_txt, ic_name, color, x in (
             ("جغرافية", "geo-alt-fill", TEAL, 3.85),
@@ -94,29 +80,39 @@ class S88FearNotTransfer(Scene):
     absent general law is one smaller line, so S91 (no published
     law / no regulator) and S92 (no date) do not repeat it."""
     def construct(self):
-        p = plate("padlock.jpg", darken=0.74, tint=0.22, zoom=1.5,
-                  focal=(0.36, 0.52),
-                  scrims=(("top", 0.85, 0.4), ("bottom", 0.88, 0.5),
-                          ("left", 0.8, 0.55)))
+        p = CH11_PLATES.plate("padlock.jpg", darken=0.74, tint=0.22, zoom=1.5,
+                              focus=(0.36, 0.52),
+                              scrims=(("top", 0.85, 0.4), ("bottom", 0.88, 0.5),
+                                      ("left", 0.8, 0.55)), z_index=-10)
         hero = big("ضوابط قطاعية بس", size=92, color=TEAL)
-        fit(hero, 5.9).move_to([-3.3, -1.35, 0])
+        fit(hero, 5.6).move_to([-3.0, -1.25, 0])
         sub = big("بلا قانون حماية عام", size=56, color=CORAL)
-        fit(sub, 5.9).next_to(hero, DOWN, buff=0.42).align_to(hero, RIGHT)
+        fit(sub, 5.6).next_to(hero, DOWN, buff=0.42).align_to(hero, RIGHT)
+        clamp_safe(Group(hero, sub))
         cine(self, p, headline("مو النقل… الحماية", size=64),
              [(hero, "write"), (sub, "rise")])
 
 
 class S89WhoSeesData(Scene):
-    """Dec25: camera alone as hero left; three questions, no icons,
-    clean indigo space right, nothing bitten by the camera."""
+    """CCTV left; three accountability questions on 3D depth cards right."""
     def construct(self):
-        p = side_plate("cctv.jpg", side="left", frac=0.5,
-                       darken=0.82, tint=0.26)
-        rows = [big(t, size=54, color=CREAM) for t in
-                ("منو يطلع عليها؟", "ليش يطلع عليها؟",
-                 "محاسبة عند التسرب؟")]
-        group = VGroup(*rows).arrange(DOWN, buff=0.95, aligned_edge=RIGHT)
-        fit(group, 6.1).move_to([2.85, -0.65, 0])
+        p = CH11_PLATES.bleed("cctv.jpg", side="left", frac=0.5,
+                              darken=0.82, tint=0.26, z_index=-10)
+        rows = [
+            info_card(
+                t, accent=col, icon_name=ic, width=5.1, min_height=1.22,
+                title_size=42, depth_3d=True,
+            )
+            for t, col, ic in (
+                ("منو يطلع عليها؟", GOLD, "eye-fill"),
+                ("ليش يطلع عليها؟", SKY, "question-circle-fill"),
+                ("محاسبة عند التسرب؟", CORAL, "shield-exclamation"),
+            )
+        ]
+        group = Group(*rows).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        fit(group, 5.3)
+        group.shift(RIGHT * 2.65 + DOWN * 0.45)
+        clamp_safe(group)
         cine(self, p, headline("منو يحمي بياناتنا؟", size=64),
              [(r, "rise") for r in rows])
 
@@ -239,7 +235,7 @@ def _s90_hall_plate():
     hero. A soft indigo wash deepens only toward the text side."""
     key = "s90_helium14_hall_v5_4k"
     if (PLATES / f"{key}.jpg").exists():
-        return _plate_mob(None, key)
+        return CH11_PLATES.mob(None, f"{key}.jpg", quality=93, z_index=-10)
     w, h = W, H
     # HeliumB: a different corridor than S93's panel (the same
     # datacenter.jpg racks repeated across S90/S93)
@@ -275,194 +271,114 @@ def _s90_hall_plate():
                                 start=180, end=360, fill=col, width=wd)
         img = Image.alpha_composite(
             img, lay.filter(ImageFilter.GaussianBlur(blur)) if blur > 1 else lay)
-    return _plate_mob(img.convert("RGB"), key)
-
-
-def _s90_phone_mob():
-    """fix7 S90: the real hand+phone cut out by its silhouette (the
-    neutral-grey wall is segmented away) with a soft cast shadow, so
-    the phone stands inside the server hall — never a pasted sticker."""
-    out = PLATES / "s90_helium14_hand_phone_v11.png"
-    if not out.exists():
-        import numpy as np
-        from scipy import ndimage
-        base = _grade(_open("phone_blank.jpg"), darken=0.74, tint=0.2,
-                      sat=1.08)
-        quad = [(1638, 820), (2322, 940), (1992, 2188), (1278, 2018)]
-        src = [(0, 0), (720, 0), (720, 1280), (0, 1280)]
-        A = []
-        for (x, y), (u, v) in zip(quad, src):
-            A.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
-            A.append([0, 0, 0, x, y, 1, -v * x, -v * y])
-        coeff = np.linalg.solve(
-            np.array(A, float),
-            np.array([c for uv in src for c in uv], float))
-        warped = _s90_screen().transform(base.size, Image.PERSPECTIVE,
-                                         coeff, Image.BICUBIC)
-        mask = Image.new("L", base.size, 0)
-        ImageDraw.Draw(mask).polygon(quad, fill=255)
-        base.paste(warped, (0, 0), mask.filter(ImageFilter.GaussianBlur(3)))
-        # wall = neutral grey connected to the border; hand+phone stay
-        arr = np.asarray(_open("phone_blank.jpg")).astype(int)
-        mx, mn = arr.max(2), arr.min(2)
-        wall = (mx - mn < 14) & (mx > 75) & (mx < 220)
-        lab, _ = ndimage.label(wall)
-        border = set(np.unique(np.concatenate(
-            [lab[0, :], lab[-1, :], lab[:, 0], lab[:, -1]]))) - {0}
-        fg = ~np.isin(lab, list(border))
-        fg = ndimage.binary_fill_holes(ndimage.binary_closing(fg, iterations=3))
-        fg = ndimage.binary_opening(fg, iterations=2)
-        if fg.mean() > 0.85:
-            # Fallback when phone_blank.jpg is a dark-indigo 4K plate rather than
-            # a neutral-grey studio backdrop: clip cleanly to the phone bezel.
-            bezel = Image.new("L", base.size, 0)
-            ImageDraw.Draw(bezel).polygon(quad, fill=255)
-            fg = ndimage.binary_dilation(np.asarray(bezel) > 127, iterations=28)
-        else:
-            lab, n = ndimage.label(fg)
-            sizes = ndimage.sum(fg, lab, range(1, n + 1))
-            fg = lab == (1 + int(np.argmax(sizes)))
-        alpha = Image.fromarray((fg * 255).astype(np.uint8))
-        alpha = alpha.filter(ImageFilter.GaussianBlur(2))
-        phone = base.convert("RGBA")
-        phone.putalpha(alpha)
-        phone = phone.crop(alpha.getbbox())
-        ph = 1150
-        phone = phone.resize((round(phone.width * ph / phone.height), ph),
-                             Image.LANCZOS)
-        canvas = Image.new("RGBA", (phone.width + 120, ph + 120), (0, 0, 0, 0))
-        sil = Image.new("RGBA", phone.size, (2, 0, 14, 215))
-        sil.putalpha(phone.split()[3])
-        canvas.alpha_composite(sil, (86, 78))
-        canvas = canvas.filter(ImageFilter.GaussianBlur(24))
-        canvas.alpha_composite(phone, (60, 60))
-        canvas.save(out)
-    mob = ImageMobject(str(out))
-    mob.scale_to_fit_height(1270 / 180 * 1.10)  # F3: phone text larger
-    mob.move_to([-4.18, -1.28, 0])
-    return mob
+    return CH11_PLATES.mob(img.convert("RGB"), f"{key}.jpg", quality=93, z_index=-10)
 
 
 class S90OneRoofOneApp(Scene):
-    """fix7 radical: one integrated hall under one luminous roof —
-    lit server corridor full-frame, gold vault arch over everything,
-    real hand+phone standing in the hall at lower-left, small question
-    top-right, hero answer «تحت سقف واحد» huge in gold beneath the
-    arch. No split, no dead third, no hard edge. Four steps and cue
-    keys unchanged."""
+    """One integrated server hall under one luminous gold arch with the
+    studio-grade realistic 3D hardware smartphone (`CH11_PLATES.phone_obj`)
+    and 3D institutional roof plaque, strictly inside 80% SMPTE safe bounds."""
     def construct(self):
         p = _s90_hall_plate()
-        phone = _s90_phone_mob()
-        roof_sub = big("إذا ارتبطت بتطبيق موحد", size=50, color=CREAM)
-        roof = VGroup(big("تحت سقف واحد", size=132, color=GOLD),
-                      roof_sub).arrange(DOWN, buff=0.42)
-        fit(roof, 5.6).move_to([3.45, -0.35, 0])
-        # helium6-D: the disclaimer repeated LARGE under the hero
-        # line -- gold plaque, near-black type, readable at phone
-        # size; the on-phone badge alone was too small to read.
-        badge_text = big("تصوّر توضيحي — مو واجهة رسمية", size=46,
+        phone = CH11_PLATES.phone_obj(
+            width=3.20,
+            top=(20, 90, 92),
+            bottom=(16, 10, 62),
+            rim=(45, 212, 191),
+            tilt=-4,
+            screen_title="عراق باس",
+            screen_subtitle="تصور توضيحي",
+        )
+        roof_plaque = institutional_plaque_3d(
+            title="تحت سقف واحد",
+            subtitle="إذا ارتبطت بتطبيق موحد",
+            icon_name="shield-lock-fill",
+            width=5.4,
+            height=2.35,
+            depth=0.34,
+            accent=GOLD,
+            body_color=C.SURFACE,
+            title_size=52,
+            subtitle_size=38,
+            tilt_deg=(8, -10),
+        )
+        frame_3d_safe(roof_plaque)
+
+        badge_text = big("تصوّر توضيحي — مو واجهة رسمية", size=40,
                          color=ensure_contrast(C.AMBER_DARK, GOLD))
-        fit(badge_text, 5.5).move_to([3.45, -2.3, 0])
+        fit(badge_text, 4.9)
         badge_rect = RoundedRectangle(
-            corner_radius=0.32, width=badge_text.width + 0.7,
-            height=badge_text.height + 0.42, fill_color=GOLD,
+            corner_radius=0.30, width=badge_text.width + 0.56,
+            height=badge_text.height + 0.34, fill_color=GOLD,
             fill_opacity=1,
             stroke_color=ensure_contrast(C.INK, GOLD, large=True),
             stroke_width=3)
-        badge_rect.move_to(badge_text.get_center())
+        badge_text.move_to(badge_rect.get_center())
         badge = Group(badge_rect, badge_text)
-        screen_glow = glow((45, 212, 191), 5.0, 34).move_to([-3.2, -0.9, 0])
-        arrival = glow((240, 180, 41), 1.0, 48).move_to([0, 2.56, 0])
+        badge.next_to(roof_plaque, DOWN, buff=0.38)
+        right_stack = Group(roof_plaque, badge)
+
+        layout_row = Group(phone, right_stack).arrange(RIGHT, buff=0.75)
+        fit(layout_row, HEADLINE_MAX_WIDTH)
+        layout_row.shift(DOWN * 0.45)
+        clamp_safe(layout_row)
+
+        screen_glow = glow((45, 212, 191), 4.6, 34).move_to(phone.get_center())
+        arrival = glow((240, 180, 41), 1.0, 48).next_to(roof_plaque, UP, buff=0.25)
         cine(self, p, headline("وين تروح البيانات؟", size=52),
-             [(roof, "write"), (Group(phone, badge), "grow"),
+             [(roof_plaque, "grow"), (Group(phone, badge), "grow"),
               (screen_glow, "fade"),
               (arrival, "pop")],
              head_x=0.55, head_max_width=7.0)
 
 
 class S91DraftOnly(Scene):
-    """HeliumB 2026-12-26 fact fix: «ولحد التسجيل ما اننشر هيچ
-    قانون» -- no published data-protection law at all, not a
-    «قانون الحماية: مسودة» presented as an existing text; and no
-    announced regulator either.
-    Helium12-D: the promised app IS the hero -- a tall phone whose
-    screen holds three department nodes joined to one hub by
-    DASHED links (قد يربط: promised, not done), a coral shield
-    badge stamped over its corner for the missing protection.
-    Facts and wording unchanged."""
+    """Realistic 3D hardware smartphone paired with three relational legal-gap cards."""
     def construct(self):
-        p = plate("s91_privacy_law_draft_only.jpg", darken=0.4, tint=0.42,
-                  focal=(0.3, 0.5),
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5),
-                          ("right", 0.88, 0.62), ("left", 0.5, 0.45)))
-        # ---- hero phone, left of frame
-        cx, cy = -4.35, -0.42
-        phone_glow = glow((45, 212, 191), 6.4, 66).move_to([cx, cy, 0])
-        shadow = RoundedRectangle(corner_radius=0.42, width=2.78,
-                                  height=5.42, fill_color=C.SHADOW,
-                                  fill_opacity=0.62, stroke_width=0)
-        shadow.move_to([cx + 0.16, cy - 0.16, 0])
-        body = RoundedRectangle(corner_radius=0.42, width=2.78,
-                                height=5.42, fill_color=C.NAVY_DEEP,
-                                fill_opacity=1, stroke_color=TEAL,
-                                stroke_width=6)
-        body.move_to([cx, cy, 0])
-        screen = RoundedRectangle(corner_radius=0.3, width=2.42,
-                                  height=4.86, fill_color=C.NAVY_DEEP,
-                                  fill_opacity=1, stroke_color=C.TEAL,
-                                  stroke_width=2, stroke_opacity=0.55)
-        screen.move_to([cx, cy - 0.08, 0])
-        notch = RoundedRectangle(corner_radius=0.09, width=0.92,
-                                 height=0.18, fill_color=C.SHADOW,
-                                 fill_opacity=1, stroke_width=0)
-        notch.move_to([cx, cy + 2.42, 0])
-        phone = Group(shadow, body, screen, notch)
-        hub = [cx, cy - 0.15, 0]
-        node_pos = [(cx + 0.72, cy + 1.55), (cx - 0.72, cy + 1.55),
-                    (cx, cy - 1.95)]
-        links = VGroup(*[DashedLine(hub, [x, y, 0], color=TEAL,
-                                    stroke_width=5, dash_length=0.14,
-                                    stroke_opacity=0.9)
-                         for x, y in node_pos])
-        nodes = VGroup()
-        for (x, y), color in zip(node_pos, (GOLD, SKY, VIOLET)):
-            ring = Circle(radius=0.46, fill_color=C.SURFACE_DEEP,
-                          fill_opacity=1, stroke_color=color,
-                          stroke_width=5).move_to([x, y, 0])
-            nodes.add(VGroup(ring,
-                             icon("building-fill", color, 0.52)
-                             .move_to([x, y, 0])))
-        hub_ink = ensure_contrast(C.NAVY_DEEP, TEAL)
-        hub_mob = VGroup(Circle(radius=0.52, fill_color=TEAL,
-                                fill_opacity=1, stroke_color=hub_ink,
-                                stroke_width=5).move_to(hub),
-                         icon("phone-fill", hub_ink, 0.58, bg=TEAL)
-                         .move_to(hub))
-        # F3: shield badge stamped over the phone corner; it now
-        # stands wholly outside the body (shared badge_clear).
+        p = CH11_PLATES.plate("s91_privacy_law_draft_only.jpg", darken=0.4, tint=0.42,
+                              focus=(0.3, 0.5),
+                              scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5),
+                                      ("right", 0.88, 0.62), ("left", 0.5, 0.45)),
+                              z_index=-10)
+        phone = CH11_PLATES.phone_obj(
+            width=2.95,
+            top=(20, 74, 92),
+            bottom=(14, 10, 52),
+            rim=(45, 212, 191),
+            tilt=3,
+            screen_title="تطبيق موحد",
+            screen_subtitle="بلا قانون حماية",
+        )
+        phone_glow = glow((45, 212, 191), 5.2, 58)
         badge_ink = ensure_contrast(C.INK, CORAL)
-        badge = Group(Circle(radius=0.58, fill_color=CORAL,
+        badge = Group(Circle(radius=0.50, fill_color=CORAL,
                              fill_opacity=1, stroke_color=badge_ink,
                              stroke_width=5),
-                      icon("shield-exclamation", badge_ink, 0.66, bg=CORAL))
+                      icon("shield-exclamation", badge_ink, 0.58, bg=CORAL))
         badge[1].move_to(badge[0].get_center())
-        badge_clear(badge, body, clearance=0.22, y=cy - 2.30)
-        # ---- the three facts, right of frame
-        app = rtl_row(icon("phone-fill", TEAL, 1.0),
-                      big("عراق باس قد يربط الدوائر", size=56, color=TEAL),
-                      buff=0.4)
-        law = rtl_row(icon("file-earmark-x-fill", CORAL, 1.0),
-                      big("لا قانون حماية منشور", size=56, color=CORAL),
-                      buff=0.4)
-        reg = rtl_row(icon("shield-exclamation", GOLD, 1.0),
-                      big("ولا جهة رقابة معلنة", size=56, color=GOLD),
-                      buff=0.4)
-        group = VGroup(app, law, reg).arrange(DOWN, buff=0.85,
-                                              aligned_edge=RIGHT)
-        fit(group, 7.7).move_to([2.15, -0.42, 0])
+
+        app = rtl_row(icon("phone-fill", TEAL, 0.88),
+                      big("عراق باس قد يربط الدوائر", size=48, color=TEAL),
+                      buff=0.34)
+        law = rtl_row(icon("file-earmark-x-fill", CORAL, 0.88),
+                      big("لا قانون حماية منشور", size=48, color=CORAL),
+                      buff=0.34)
+        reg = rtl_row(icon("shield-exclamation", GOLD, 0.88),
+                      big("ولا جهة رقابة معلنة", size=48, color=GOLD),
+                      buff=0.34)
+        facts = VGroup(app, law, reg).arrange(DOWN, buff=0.68, aligned_edge=RIGHT)
+        fit(facts, 6.2)
+
+        row = Group(phone, facts).arrange(RIGHT, buff=0.68)
+        fit(row, HEADLINE_MAX_WIDTH)
+        row.shift(DOWN * 0.42)
+        clamp_safe(row)
+        phone_glow.move_to(phone.get_center())
+        badge.next_to(phone, DOWN, buff=-0.42).align_to(phone, RIGHT)
+        clamp_safe(badge)
+
         cine(self, p, headline("تطبيق موعود… قانون غائب", size=64),
              [(phone_glow, "fade"), (phone, "grow"), (app, "rise"),
-              (links, "create"), (nodes, "pop"), (hub_mob, "pop"),
               (law, "rise"), (badge, "pop"), (reg, "rise")],
              head_x=0.85, head_max_width=9.6)
 
@@ -470,20 +386,12 @@ class S91DraftOnly(Scene):
 
 
 class S92NoDate(Scene):
-    """Helium9-D: the calendar page IS the hero -- a real
-    wall-calendar texture blurred behind (its printed year
-    unreadable), a large cream page with faint day numbers and
-    NO day marked, gold band naming the subject. One fact only
-    (script: «ولا تاريخ لإقرار قانونها»): موعد إقرار القانون
-    غير مُعلن. helium10-C: the giant ؟ is retired -- it hid day
-    numbers and its dot read as one day marked, the opposite of
-    the fact. A small ؟ badge now sits on the page's top corner,
-    clear of every day cell."""
+    """Calendar page hero with WCAG-compliant grid and unknown date badge."""
     def construct(self):
-        p = plate("calendar.jpg", darken=0.42, tint=0.46, blur=14,
-                  focal=(0.5, 0.45),
-                  scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48),
-                          ("right", 0.72, 0.52)))
+        p = CH11_PLATES.plate("calendar.jpg", darken=0.42, tint=0.46, blur=14,
+                              focus=(0.5, 0.45),
+                              scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48),
+                                      ("right", 0.72, 0.52)), z_index=-10)
         # ---- hero calendar page, left of frame, frame-breaking ؟
         cx, cy, cw, ch = -3.65, -0.92, 5.15, 5.32
         shadow = RoundedRectangle(corner_radius=0.18, width=cw,
@@ -567,36 +475,42 @@ class S92bDataGovernance(Scene):
     it, and the two open questions close the shot. Never stated
     as an in-force data-protection law."""
     def construct(self):
-        p = plate("s92b_data_governance_controls.jpg", darken=0.6, tint=0.32,
-                  focal=(0.5, 0.56), zoom=1.12, sat=1.12,
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54),
-                          ("right", 0.55, 0.45), ("left", 0.55, 0.45)))
-        date = rtl_row(bignum("17", size=64, color=GOLD),
-                       big("كانون الأول", size=48, color=CREAM),
-                       bignum("2026", size=64, color=GOLD), buff=0.34)
-        fit(date, 4.8).move_to([3.9, 2.18, 0])  # audit-C: clear of headline ع
-        doc_name = big("الإطار الوطني لحوكمة البيانات", size=72,
-                       color=CREAM)
-        doc_lines = VGroup(
-            rtl_row(icon("file-earmark-check-fill", TEAL, 1.05),
-                    big("أُقرّت وثيقة", size=56, color=TEAL), buff=0.38),
-            doc_name).arrange(DOWN, buff=0.34)
-        fit(doc_lines, 9.6).move_to([0, 0.58, 0])
-        plaque = RoundedRectangle(
-            corner_radius=0.3, width=doc_lines.width + 1.15,
-            height=doc_lines.height + 0.7, fill_color=C.BG,
-            fill_opacity=0.88, stroke_color=TEAL, stroke_width=4,
-            stroke_opacity=0.9)
-        plaque.move_to(doc_lines.get_center())
-        not_law = rtl_row(icon("shield-exclamation", CORAL, 1.0),
-                          big("مو قانون حماية نافذ", size=56,
-                              color=CORAL), buff=0.4)
-        # F3: the two closing lines touched at the centre; they
-        # now stack centred with a full line of air between.
-        fit(not_law, 7.4).move_to([0, -1.82, 0])
-        binding = big("قراراتها ملزمة للوزارات؟", size=56, color=GOLD)
-        fit(binding, 7.4).move_to([0, -2.86, 0])
+        p = CH11_PLATES.plate("s92b_data_governance_controls.jpg", darken=0.6, tint=0.32,
+                              focus=(0.5, 0.56), zoom=1.12, sat=1.12,
+                              scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54),
+                                      ("right", 0.55, 0.45), ("left", 0.55, 0.45)),
+                              z_index=-10)
+        date = rtl_row(bignum("17", size=58, color=GOLD),
+                       big("كانون الأول", size=44, color=CREAM),
+                       bignum("2026", size=58, color=GOLD), buff=0.30)
+        fit(date, 4.6)
+        doc_plaque = institutional_plaque_3d(
+            title="الإطار الوطني لحوكمة البيانات",
+            subtitle="أُقرّت وثيقة اللجنة العليا",
+            icon_name="file-earmark-check-fill",
+            width=8.8,
+            height=2.15,
+            depth=0.32,
+            accent=TEAL,
+            body_color=C.SURFACE,
+            title_size=46,
+            subtitle_size=38,
+            tilt_deg=(8, -8),
+        )
+        frame_3d_safe(doc_plaque)
+        not_law = rtl_row(icon("shield-exclamation", CORAL, 0.88),
+                          big("مو قانون حماية نافذ", size=50,
+                              color=CORAL), buff=0.36)
+        fit(not_law, 7.2)
+        binding = big("قراراتها ملزمة للوزارات؟", size=50, color=GOLD)
+        fit(binding, 7.2)
+
+        stack = Group(date, doc_plaque, not_law, binding).arrange(DOWN, buff=0.34)
+        date.align_to(doc_plaque, RIGHT)
+        fit(stack, HEADLINE_MAX_WIDTH)
+        stack.shift(DOWN * 0.35)
+        clamp_safe(stack)
         cine(self, p, headline("اجتماع اللجنة العليا", size=64),
-             [(date, "rise"), (Group(plaque, doc_lines), "grow"),
+             [(date, "rise"), (doc_plaque, "grow"),
               (not_law, "rise"), (binding, "pop")],
              head_x=1.9, head_max_width=8.2)

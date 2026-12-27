@@ -2,50 +2,19 @@
 import math
 
 from manim import DOWN, RIGHT, Arc, Circle, Dot, Group, Line, Polygon, RoundedRectangle, Scene, VGroup
-from PIL import Image, ImageDraw, ImageFilter
 
 from common import (CORAL, GOLD, TEAL, bar_chart_3d, frame_3d_safe,
                     headline, institutional_plaque_3d, qmark, rtl_row)
-from components.shot_helpers import CH02_PLATES, H, W, bar_rect as bar, path_mob, plaque, shot_big as big, shot_bignum as bignum, shot_counter as counter, show_shot as show, support_icon
+from components.shot_helpers import CH02_PLATES, H, W, bar_rect as bar, path_mob, shot_big as big, shot_bignum as bignum, shot_counter as counter, show_shot as show, support_icon
 from theme import C
 
 CREAM = C.CREAM
 MUTED = C.TEXT_MUTED
-SHADOW = C.SHADOW
-_base = CH02_PLATES.base
-_cover = CH02_PLATES.cover
-_finish = CH02_PLATES.finish
-_glow_at = CH02_PLATES.glow_at
-_mob = CH02_PLATES.mob
-_open = CH02_PLATES.open
-bleed = CH02_PLATES.bleed
-disc_obj = CH02_PLATES.disc_obj
-ext_plate = CH02_PLATES.ext_plate
-glow2 = CH02_PLATES.glow_mob
-phone_black = CH02_PLATES.phone_black
-photo_obj = CH02_PLATES.photo_obj
-plate = CH02_PLATES.plate
-split_rel = CH02_PLATES.split_rel
 
 
-def _shadow(img, cx, cy, rx, ry, alpha=170):
-    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(layer).ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(0, 0, 0, alpha))
-    return Image.alpha_composite(
-        img.convert("RGBA"), layer.filter(ImageFilter.GaussianBlur(36))
-    ).convert("RGB")
 
 
 # ------------------------------------------------------------------ S09
-def _s09_plate():
-    # Iraqi market (Kirkuk bazaar), sky cropped out, slight blur so no
-    # background signage is readable; left scrim carries the two titles.
-    img = _base("kirkuk_bazaar.jpg", 0.50, 0.36, focus=(0.40, 0.55),
-                sat=1.08, blur=2, crop=(0.0, 0.28, 1.0, 1.0))
-    img = _glow_at(img, 2030, 680, 640, (45, 212, 191), 66)
-    img = _shadow(img, 2030, 1320, 430, 100, 160)
-    return _mob(_finish(img, (("left", 0.78, 0.58), ("bottom", 0.72, 0.38),
-                              ("top", 0.55, 0.3))), "scene_s09.jpg")
 
 
 class S09IraqPass(Scene):
@@ -54,7 +23,7 @@ class S09IraqPass(Scene):
     words only: عراق باس; small ring on the phone screen.
     Cues: نبدي/بعراق/باس/الاستعداد/لإطلاقه/ما/خدمات."""
     def construct(self):
-        halo = glow2((45, 212, 191), width=4.4, alpha=95)
+        halo = CH02_PLATES.glow_mob((45, 212, 191), width=4.4, alpha=95)
         halo.move_to([-0.7, -0.15, 0])
         ring = Circle(radius=1.22, stroke_color=TEAL, stroke_width=6,
                       stroke_opacity=0.85, fill_opacity=0)
@@ -68,7 +37,7 @@ class S09IraqPass(Scene):
         # Mustafa 2026-12-26: real digital-identity photo instead
         # of the camera phone -- macro fingerprint (Jovonni Pharr,
         # CC BY 3.0, SOURCES.md), watermark strip cropped out.
-        plate_mob = ext_plate("fingerprint_macro_crop.jpg", darken=0.78,
+        plate_mob = CH02_PLATES.ext_plate("fingerprint_macro_crop.jpg", darken=0.78,
                               tint=0.16, focus=(0.42, 0.5), zoom=1.0,
                               sat=1.12,
                               scrims=(("right", 0.8, 0.56), ("bottom", 0.8, 0.42),
@@ -80,16 +49,6 @@ class S09IraqPass(Scene):
               ("خدمات", None, "none")])
 
 # ------------------------------------------------------------------ S10
-def _s10_plate():
-    img = _base("filing_card.jpg", 0.78, 0.22, focus=(0.55, 0.5), sat=1.12)
-    cx, cy, w, h = 1620, 760, 980, 600
-    img = _glow_at(img, cx, cy - 60, 760, (255, 196, 92), 70)
-    if False:
-        pass
-    img = _shadow(img, cx, cy + h // 2 + 90, 620, 110, 120)
-    img = _glow_at(img, cx, cy - 300, 520, (255, 210, 120), 50)
-    return _mob(_finish(img, (("bottom", 0.8, 0.4), ("top", 0.55, 0.3),
-                              ("left", 0.55, 0.4))), "scene_s10.jpg")
 
 
 class S10UrExisting(Scene):
@@ -97,7 +56,7 @@ class S10UrExisting(Scene):
     2021 is the hero, بوابة أور one small line. No foreign drawers.
     Cues: وقبله/بوابة."""
     def construct(self):
-        halo = glow2((255, 190, 110), width=7.4, alpha=80)
+        halo = CH02_PLATES.glow_mob((255, 190, 110), width=7.4, alpha=80)
         halo.move_to([3.55, 0.45, 0])
         name = big("بوابة أور", size=68, color=CREAM)
         name.move_to([3.55, 2.35, 0])
@@ -109,7 +68,7 @@ class S10UrExisting(Scene):
         rule.move_to([3.55, -1.25, 0])
         # Mustafa 2026-12-26: no house door -- Ur itself at sunset
         # (DVIDS, CC BY 2.0, SOURCES.md) carries بوابة أور.
-        plate_mob = ext_plate("ziggurat.jpg", darken=0.66,
+        plate_mob = CH02_PLATES.ext_plate("ziggurat.jpg", darken=0.66,
                               tint=0.2, focus=(0.36, 0.45), zoom=1.05,
                               sat=1.16,
                               scrims=(("right", 0.84, 0.58), ("bottom", 0.8, 0.42),
@@ -130,21 +89,21 @@ class S11Counting(Scene):
         # helium11-A: cable side blurred harder (rblur) so the
         # printed cable tags (11188...) stop competing with 591,
         # plus a dark indigo pool behind 591/إلكترونية below.
-        plate_mob = split_rel(
+        plate_mob = CH02_PLATES.split_rel(
             "servers_cables.jpg", "inbox.jpg", darken=0.80, tint=0.16,
             seam=0.5, rfocus=(0.5, 0.45), lfocus=(0.42, 0.5),
             rzoom=1.08, rsat=1.18, lsat=1.02, rblur=5,
             scrims=(("top", 0.78, 0.40), ("bottom", 0.90, 0.46)))
-        dark_e = glow2((8, 0, 26), width=8.2, alpha=200)
+        dark_e = CH02_PLATES.glow_mob((8, 0, 26), width=8.2, alpha=200)
         dark_e.move_to([3.55, -0.55, 0])
-        glow_e = glow2((45, 212, 191), width=7.4, alpha=80)
+        glow_e = CH02_PLATES.glow_mob((45, 212, 191), width=7.4, alpha=80)
         glow_e.move_to([3.55, -0.4, 0])
-        glow_p = glow2((232, 185, 138), width=7.4, alpha=72)
+        glow_p = CH02_PLATES.glow_mob((232, 185, 138), width=7.4, alpha=72)
         glow_p.move_to([-3.55, -0.4, 0])
         # helium13-C: 457 sat pale over the bright paper stack.
         # A local dark indigo pool behind the number plus a
         # saturated amber gives it the same punch as 591.
-        dark_p = glow2((9, 3, 26), width=7.8, alpha=208)
+        dark_p = CH02_PLATES.glow_mob((9, 3, 26), width=7.8, alpha=208)
         dark_p.scale_to_fit_height(3.3)
         dark_p.move_to([-3.55, -2.62, 0])
         n_e = counter(591, size=138, color=TEAL)
@@ -161,7 +120,7 @@ class S11Counting(Scene):
         # local dark pool behind the word only.
         dark_lab_p = Group()
         for _ in range(2):  # doubled: one pool left «و» washed out
-            _pool = glow2((9, 3, 26), width=6.0, alpha=228)
+            _pool = CH02_PLATES.glow_mob((9, 3, 26), width=6.0, alpha=228)
             _pool.scale_to_fit_height(2.2)
             _pool.move_to([-3.55, 2.92, 0])
             dark_lab_p.add(_pool)
@@ -172,7 +131,7 @@ class S11Counting(Scene):
         med.move_to([0, -0.35, 0])
         plus = bignum("+", size=96, color=GOLD)
         plus.move_to([0, -0.35, 0])
-        halo = glow2((240, 180, 41), width=3.2, alpha=110)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=3.2, alpha=110)
         halo.move_to([0, -0.35, 0])
         # helium10-A: the count is dated on screen -- script:
         # «بإعلان لفريق الإعلام الحكومي بنيسان ألفين وخمسة
@@ -254,9 +213,9 @@ class S13SameName(Scene):
         crack = path_mob(pts, color=GOLD, width=6, glow_width=30)
         mark = qmark(size=155, color=GOLD)
         mark.move_to([0, 2.9, 0])
-        halo = glow2((240, 180, 41), width=5.6, alpha=105)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=5.6, alpha=105)
         halo.move_to([0, -0.4, 0])
-        plate_mob = split_rel("s13_iraqpass_identity.jpg",
+        plate_mob = CH02_PLATES.split_rel("s13_iraqpass_identity.jpg",
                               "covid_antigen_test.jpg",
                               darken=0.66, tint=0.16, seam=0.5,
                               rfocus=(0.45, 0.5), rzoom=1.05,
@@ -294,7 +253,7 @@ class S14UnifyOrRepeat(Scene):
         # gold on the bright corridor ceiling/cables read weak.
         unify_pool = Group()
         for _ in range(2):  # doubled: one graduated pool was too faint
-            _pool = glow2((8, 2, 26), width=6.4, alpha=225)
+            _pool = CH02_PLATES.glow_mob((8, 2, 26), width=6.4, alpha=225)
             _pool.scale_to_fit_height(2.5)
             _pool.move_to([3.05, 2.92, 0])
             unify_pool.add(_pool)
@@ -304,7 +263,7 @@ class S14UnifyOrRepeat(Scene):
         med = Circle(radius=0.88, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
                      stroke_color=CREAM, stroke_width=5)
         med.move_to([0, 0.35, 0]); or_lab.move_to([0, 0.35, 0])
-        halo = glow2((255, 186, 84), width=7.2, alpha=85)
+        halo = CH02_PLATES.glow_mob((255, 186, 84), width=7.2, alpha=85)
         halo.move_to([3.7, -0.2, 0])
         # helium8-A: the empty middle/bottom is filled with living
         # data streams -- one bright stream climbs from the عراق باس
@@ -329,7 +288,7 @@ class S14UnifyOrRepeat(Scene):
                          stroke_opacity=0.75)
         lo_ring.move_to([0, 0.35, 0])
         streams = Group(stream_r, stream_l, nodes)
-        plate_mob = split_rel("servers_cern.jpg", "servers_noir.jpg",
+        plate_mob = CH02_PLATES.split_rel("servers_cern.jpg", "servers_noir.jpg",
                               darken=0.7, tint=0.22, seam=0.5,
                               rfocus=(0.52, 0.5), lfocus=(0.5, 0.5),
                               lzoom=1.05, lsat=0.55, lblur=1,
@@ -391,7 +350,7 @@ class S16DigitalDinar(Scene):
                             [-2.56, 0.55, 0], fill_color=GOLD,
                             fill_opacity=1, stroke_width=0)
         hero_arrow = VGroup(hero_glow, hero_shaft, hero_head)
-        coin = disc_obj("s16_digital_dinar_coin.jpg", diam=4.05,
+        coin = CH02_PLATES.disc_obj("s16_digital_dinar_coin.jpg", diam=4.05,
                         rim=(240, 180, 41), focus=(0.45, 0.5))
         coin.move_to([0, 0.68, 0])
         # helium8-A: the dinar is ELECTRONIC -- a dashed digital halo
@@ -433,7 +392,7 @@ class S16DigitalDinar(Scene):
         if lab.width > 4.6:
             lab.scale(4.6 / lab.width)
         lab.move_to([0, -2.24, 0])  # helium12-audit-1: clear of the ring arc
-        plate_mob = ext_plate("ch11_14/baghdad_night.jpg", darken=0.8,
+        plate_mob = CH02_PLATES.ext_plate("ch11_14/baghdad_night.jpg", darken=0.8,
                               tint=0.3, focus=(0.5, 0.5), sat=1.12,
                               scrims=(("bottom", 0.88, 0.48), ("top", 0.66, 0.38)))
         show(self, "S16", plate_mob, None,
@@ -448,7 +407,7 @@ class S12Total1048(Scene):
     line under it. No arch, no cable, no empty sky.
     Cues: نيسان/ألف/خدماتها/اليوم."""
     def construct(self):
-        halo = glow2((240, 180, 41), width=8.8, alpha=105)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=8.8, alpha=105)
         halo.move_to([0, 1.15, 0])
         cnt = counter(1048, size=265, color=GOLD, group_with_commas=True)
         cnt.move_to([0, 1.35, 0])
@@ -461,7 +420,7 @@ class S12Total1048(Scene):
         line.move_to([0, -1.55, 0])
         # Mustafa 2026-12-26: no river -- the service network
         # itself (WMF servers, CC BY-SA 3.0) behind the 1048.
-        plate_mob = ext_plate("s12_ur_portal_1048.jpg", darken=0.52,
+        plate_mob = CH02_PLATES.ext_plate("s12_ur_portal_1048.jpg", darken=0.52,
                               tint=0.3, focus=(0.5, 0.5), sat=1.1, blur=3,
                               scrims=(("bottom", 0.9, 0.52), ("top", 0.72, 0.42)))
         show(self, "S12", plate_mob, None,
@@ -481,7 +440,7 @@ class S15ZeroCash(Scene):
         zero.move_to([0.2, 0.2, 0])
         # Soft diffuse glow only (wide, faint): no circular edge,
         # no ring outline around the hero.
-        halo = glow2((240, 180, 41), width=8.8, alpha=78)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=8.8, alpha=78)
         halo.move_to([0.2, 0.2, 0])
         # the link: cash (right) -> zero -> digital (left)
         shaft = Line([3.35, -1.95, 0], [-3.05, -1.95, 0], color=TEAL,
@@ -501,7 +460,7 @@ class S15ZeroCash(Scene):
         pay = big("دفع رقمي", size=62, color=TEAL)
         pay.move_to([-4.1, -2.85, 0])
         head = headline("صفر نقد بالمعاملات؟", size=72)
-        plate_mob = ext_plate("wallet_coins.jpg", darken=0.5,
+        plate_mob = CH02_PLATES.ext_plate("wallet_coins.jpg", darken=0.5,
                               tint=0.38, focus=(0.6, 0.45), blur=5,
                               sat=1.05,
                               scrims=(("top", 0.85, 0.42),
@@ -525,10 +484,10 @@ class S17Cash94(Scene):
     def construct(self):
         # helium10-A: jar darker/narrower so the caveat text over
         # it stops fighting the glass and coins for contrast.
-        plate_mob = bleed("piggy.jpg", side="left", frac=0.26, darken=0.34,
+        plate_mob = CH02_PLATES.bleed("piggy.jpg", side="left", frac=0.26, darken=0.34,
                           tint=0.42, focus=(0.45, 0.72), zoom=1.12)
         cx = 3.45
-        halo = glow2((251, 113, 133), width=8.6, alpha=72)
+        halo = CH02_PLATES.glow_mob((251, 113, 133), width=8.6, alpha=72)
         halo.move_to([cx, 0.35, 0])
         pct = bignum("%94", size=172, color=CORAL)
         pct.move_to([cx - 0.45, 1.28, 0])
@@ -587,7 +546,7 @@ class S17Cash94(Scene):
         # given a dark indigo pool behind it, so every line reads
         # over the jar instead of through it.
         reasons.move_to([-3.62, -0.62, 0])
-        reasons_pool = glow2((10, 0, 28), width=6.6, alpha=150)
+        reasons_pool = CH02_PLATES.glow_mob((10, 0, 28), width=6.6, alpha=150)
         reasons_pool.move_to([-3.62, -0.62, 0])
         reasons = Group(reasons_pool, reasons)
         show(self, "S17", plate_mob, headline("الكاش خارج المصارف", size=58),
