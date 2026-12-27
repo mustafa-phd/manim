@@ -43,7 +43,13 @@ from components.plates import (
 from components.tokens import C, ensure_contrast, hex_to_rgb
 
 REAL = Path(__file__).resolve().parent.parent / "assets" / "real"
-PEOPLE_DIR = Path(__file__).resolve().parent.parent / "assets" / "people"
+PEOPLE_DIR = (
+    Path(__file__).resolve().parent.parent
+    / "videos"
+    / "iraq-digital-govt"
+    / "images"
+    / "people"
+)
 GRADED = REAL / "graded"
 _DEFAULT_REAL = REAL
 _DEFAULT_GRADED = GRADED
@@ -63,15 +69,18 @@ PORTRAIT_REGISTRY: dict[str, str] = {
 }
 
 
-def resolve_portrait_path(name_or_key: str) -> Path:
-    """Resolve a person portrait PNG strictly contained under `assets/people/`."""
+def resolve_portrait_path(name_or_key: str, *, people_dir: Path | None = None) -> Path:
+    """Resolve a person portrait PNG strictly contained under `videos/iraq-digital-govt/images/people/` (or `people_dir`)."""
     raw = str(name_or_key or "").strip()
     if not raw:
         raise ValueError("Portrait name or key must be non-empty.")
+    base_dir = Path(people_dir) if people_dir is not None else PEOPLE_DIR
     filename = PORTRAIT_REGISTRY.get(raw) or PORTRAIT_REGISTRY.get(raw.lower()) or raw
-    p = _resolve_contained(PEOPLE_DIR, filename)
+    p = _resolve_contained(base_dir, filename)
     if not p.is_file():
-        raise FileNotFoundError(f"High-resolution portrait not found in assets/people/: {p}")
+        raise FileNotFoundError(
+            f"High-resolution portrait not found in {base_dir}: {p}"
+        )
     return p
 
 
@@ -84,13 +93,14 @@ def render_framed_portrait_plate(
     border_width: int = 10,
     radius: int = 44,
     focus: tuple[float, float] = (0.5, 0.25),
+    people_dir: Path | None = None,
 ) -> Path:
     """Render a high-resolution person portrait with a mandatory clean border and unified soft shadow."""
     if border_width <= 0:
         raise ValueError("Portrait border_width must be > 0 (every person portrait requires a clean border).")
     if width <= 0 or height <= 0:
         raise ValueError(f"Portrait dimensions must be positive (got {width}x{height}).")
-    src_path = resolve_portrait_path(name_or_key)
+    src_path = resolve_portrait_path(name_or_key, people_dir=people_dir)
     px_w = 1200
     px_h = max(240, round(px_w * float(height) / float(width)))
     key = _cache_key(
@@ -144,8 +154,9 @@ def framed_portrait(
     border_width: int = 10,
     radius: int = 44,
     focus: tuple[float, float] = (0.5, 0.25),
+    people_dir: Path | None = None,
 ):
-    """Build a framed high-resolution person portrait ImageMobject from `assets/people/`."""
+    """Build a framed high-resolution person portrait ImageMobject from `videos/iraq-digital-govt/images/people/`."""
     out = render_framed_portrait_plate(
         name_or_key,
         width=width,
@@ -154,6 +165,7 @@ def framed_portrait(
         border_width=border_width,
         radius=radius,
         focus=focus,
+        people_dir=people_dir,
     )
     m = _manim()
     mob = m.ImageMobject(str(out))
@@ -165,7 +177,7 @@ def framed_portrait(
     mob.portrait_height = float(height)
     mob.portrait_border = border
     mob.portrait_border_width = int(border_width)
-    mob.portrait_source = str(resolve_portrait_path(name_or_key))
+    mob.portrait_source = str(resolve_portrait_path(name_or_key, people_dir=people_dir))
     mob.portrait_plate_path = str(out)
     return mob
 
@@ -195,6 +207,7 @@ def framed_portrait_pair(
     border_width: int = 10,
     radius: int = 44,
     focus: tuple[float, float] = (0.5, 0.25),
+    people_dir: Path | None = None,
 ):
     """Build multiple framed person portraits with guaranteed identical width and height."""
     keys = list(names_or_keys)
@@ -210,6 +223,7 @@ def framed_portrait_pair(
             border_width=border_width,
             radius=radius,
             focus=focus,
+            people_dir=people_dir,
         )
         for k, b in zip(keys, border_list)
     ]
