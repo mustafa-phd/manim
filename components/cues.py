@@ -48,22 +48,9 @@ def _validate_cue_time(value, cue_key: str) -> float:
     return t
 
 
-def align_word_cues_to_words(
-    word_cues,
-    words,
-    start_cursor: int = 0,
-    min_time: float = 0.0,
-    t0_offset: float = 0.0,
-    return_cursor: bool = False,
-):
-    """Deterministically align chapter `WORD_CUES` tuples `(cue_key, literal_word, provisional_t)`
-    to ASR forced-alignment word timestamps `[{'word': ..., 'start': s, 'end': e}, ...]`.
-
-    Enforces a strictly monotonic cursor (`i >= start_cursor`, `start >= min_time`) so
-    repeated spoken words bind in narration order without ever drifting backward into
-    earlier chapters. Prefers consecutive multi-token phrase matches when available.
-    """
-    norm_words = []
+def _normalize_words(words) -> list[dict]:
+    """Validate and normalize ASR word entries `[{'word', 'start', 'end'}, ...]`."""
+    norm_words: list[dict] = []
     for idx, entry in enumerate(words or ()):
         if not isinstance(entry, dict) or "start" not in entry:
             continue
@@ -75,86 +62,361 @@ def align_word_cues_to_words(
             "start": start,
             "end": max(start, end),
         })
+    return norm_words
 
-    def _tok_match(w_norm: str, target_tok: str) -> bool:
-        return bool(w_norm) and (w_norm == target_tok or target_tok in w_norm or w_norm in target_tok)
 
-    aligned: dict[str, dict] = {}
+def _tok_match(w_norm: str, target_tok: str) -> bool:
+    return bool(w_norm) and (w_norm == target_tok or target_tok in w_norm or w_norm in target_tok)
+
+
+def _align_cues_dp(
+    word_cues,
+    norm_words: list[dict],
+    *,
+    start_cursor: int = 0,
+    max_cursor: int | None = None,
+    min_time: float = 0.0,
+    max_time: float | None = None,
+    t0_offset: float = 0.0,
+    chapter_span: tuple[float, float] | None = None,
+) -> tuple[dict[str, dict], int, float]:
+    """Monotonic dynamic-programming alignment of `word_cues` against `norm_words`
+    within `[start_cursor, max_cursor)` and `[min_time, max_time]`.
+
+    An out-of-order anchor inside the window is skipped rather than pushing the
+    cursor to the end of the chapter/video. Unmatched cues are interpolated
+    monotonically between nearest matched neighbors within the chapter span.
+    """
+    cues_list = list(word_cues or ())
     cursor = max(0, int(start_cursor))
+    win_hi = len(norm_words) if max_cursor is None else max(cursor, min(len(norm_words), int(max_cursor)))
     min_t = max(0.0, float(min_time))
     offset = max(0.0, float(t0_offset))
-    last_time = max(0.0, min_t - offset)
+    if not cues_list:
+        return {}, cursor, min_t
 
-    for cue_key, literal_phrase, prov_t in word_cues:
+    prov_times = [_validate_cue_time(prov_t, cue_key) for cue_key, _phrase, prov_t in cues_list]
+    prov_lo = min(prov_times)
+    prov_hi = max(prov_times)
+    prov_span = max(1e-6, prov_hi - prov_lo)
+
+    if chapter_span is not None:
+        span_lo = max(min_t, float(chapter_span[0]))
+        span_hi = max(span_lo, float(chapter_span[1]))
+    else:
+        span_lo = max(min_t, prov_lo + offset)
+        span_hi = max(span_lo, prov_hi + offset)
+    span_dur = max(1.0, span_hi - span_lo)
+
+    # Expected global time for each cue inside the chapter span
+    exp_times: list[float] = []
+    for pt in prov_times:
+        frac = (pt - prov_lo) / prov_span if prov_hi > prov_lo else 0.0
+        exp_times.append(span_lo + frac * (span_hi - span_lo))
+
+    # Build bounded candidate word matches per cue
+    candidates: list[list[tuple[int, int, float]]] = []
+    for c_idx, (_cue_key, literal_phrase, _prov_t) in enumerate(cues_list):
         tokens = [tok for tok in _normalize_ar_token(literal_phrase).split() if tok]
-        matched_idx = None
-        matched_len = 1
-
-        if tokens and norm_words and cursor < len(norm_words):
+        exp_t = exp_times[c_idx]
+        c_cands: list[tuple[int, int, float]] = []
+        if tokens and norm_words and cursor < win_hi:
             if len(tokens) > 1:
-                max_start = len(norm_words) - len(tokens) + 1
+                max_start = win_hi - len(tokens) + 1
                 for i in range(cursor, max(cursor, max_start)):
-                    if norm_words[i]["start"] < min_t - 1e-6:
+                    w_start = norm_words[i]["start"]
+                    if w_start < min_t - 1e-6:
                         continue
+                    if max_time is not None and w_start > max_time + 1e-6:
+                        break
                     if all(_tok_match(norm_words[i + k]["norm"], tokens[k]) for k in range(len(tokens))):
-                        matched_idx = i
-                        matched_len = len(tokens)
-                        break
+                        dist_pen = 0.25 * min(1.0, abs(w_start - exp_t) / span_dur)
+                        c_cands.append((i, len(tokens), 2.0 + 0.25 * len(tokens) - dist_pen))
 
-            if matched_idx is None:
+            if not c_cands:
                 first_tok = tokens[0]
-                for i in range(cursor, len(norm_words)):
-                    if norm_words[i]["start"] < min_t - 1e-6:
+                for i in range(cursor, win_hi):
+                    w_start = norm_words[i]["start"]
+                    if w_start < min_t - 1e-6:
                         continue
-                    if _tok_match(norm_words[i]["norm"], first_tok):
-                        matched_idx = i
-                        matched_len = 1
+                    if max_time is not None and w_start > max_time + 1e-6:
                         break
+                    if _tok_match(norm_words[i]["norm"], first_tok):
+                        dist_pen = 0.25 * min(1.0, abs(w_start - exp_t) / span_dur)
+                        c_cands.append((i, 1, 1.0 - dist_pen))
 
-        if matched_idx is not None:
-            w_hit = norm_words[matched_idx]
-            w_end = norm_words[min(len(norm_words) - 1, matched_idx + matched_len - 1)]
-            start_t = max(0.0, w_hit["start"] - offset)
-            end_t = max(start_t, w_end["end"] - offset)
-            cursor = matched_idx + matched_len
-            min_t = max(min_t, w_hit["start"])
-            last_time = max(last_time, start_t)
+            # Keep top candidates sorted by word index (limits worst-case DP width on common words)
+            if len(c_cands) > 12:
+                c_cands = sorted(c_cands, key=lambda x: (-x[2], x[0]))[:12]
+                c_cands.sort(key=lambda x: x[0])
+        candidates.append(c_cands)
+
+    # Monotonic DP over sparse states: state = (next_word_idx, prev_start_t) -> (score, backptr)
+    # Using a Pareto-pruned frontier keyed by word index keeps runtime O(M * K) and exact.
+    m = len(cues_list)
+    # Each layer stores list of (end_idx, last_start_t, score, prev_state_idx, chosen_cand_or_None)
+    layers: list[list[tuple[int, float, float, int, tuple[int, int] | None]]] = [
+        [(cursor, min_t, 0.0, -1, None)]
+    ]
+
+    for c_idx in range(m):
+        prev_layer = layers[-1]
+        best_by_end: dict[int, tuple[int, float, float, int, tuple[int, int] | None]] = {}
+
+        def _consider(state: tuple[int, float, float, int, tuple[int, int] | None]) -> None:
+            end_i = state[0]
+            cur = best_by_end.get(end_i)
+            if cur is None or state[2] > cur[2] + 1e-9 or (
+                abs(state[2] - cur[2]) <= 1e-9 and state[1] < cur[1]
+            ):
+                best_by_end[end_i] = state
+
+        for p_idx, (p_end, p_t, p_score, _p_back, _p_choice) in enumerate(prev_layer):
+            # Option 1: leave cue unmatched
+            _consider((p_end, p_t, p_score, p_idx, None))
+            # Option 2: match cue to any strictly monotonic candidate
+            for w_idx, m_len, c_score in candidates[c_idx]:
+                if w_idx < p_end:
+                    continue
+                w_start = norm_words[w_idx]["start"]
+                if w_start < p_t - 1e-6:
+                    continue
+                _consider((w_idx + m_len, max(p_t, w_start), p_score + c_score, p_idx, (w_idx, m_len)))
+
+        # Pareto-prune dominated states: higher end_idx with <= score can never beat lower end_idx
+        sorted_states = sorted(best_by_end.values(), key=lambda st: (st[0], -st[2]))
+        pruned: list[tuple[int, float, float, int, tuple[int, int] | None]] = []
+        best_so_far = -1.0
+        for st in sorted_states:
+            if st[2] > best_so_far + 1e-9:
+                pruned.append(st)
+                best_so_far = st[2]
+        layers.append(pruned)
+
+    # Backtrack optimal monotonic assignment (prefer highest score, then smallest end_idx)
+    final_layer = layers[-1]
+    best_final_idx = max(range(len(final_layer)), key=lambda i: (final_layer[i][2], -final_layer[i][0]))
+    chosen: list[tuple[int, int] | None] = [None] * m
+    state_idx = best_final_idx
+    for c_idx in range(m - 1, -1, -1):
+        st = layers[c_idx + 1][state_idx]
+        chosen[c_idx] = st[4]
+        state_idx = st[3]
+
+    # Collect matched global timestamps and interpolate unmatched cues monotonically
+    matched_global: list[tuple[float, float] | None] = [None] * m
+    new_cursor = cursor
+    new_min_t = min_t
+    for c_idx, pick in enumerate(chosen):
+        if pick is not None:
+            w_idx, m_len = pick
+            w_hit = norm_words[w_idx]
+            w_end = norm_words[min(len(norm_words) - 1, w_idx + m_len - 1)]
+            matched_global[c_idx] = (w_hit["start"], max(w_hit["start"], w_end["end"]))
+            new_cursor = max(new_cursor, w_idx + m_len)
+            new_min_t = max(new_min_t, w_hit["start"])
+
+    # Interpolate unmatched cues within the chapter span using nearest matched neighbors
+    aligned: dict[str, dict] = {}
+    last_local_t = max(0.0, min_t - offset)
+    for c_idx, (cue_key, literal_phrase, _prov_t) in enumerate(cues_list):
+        hit = matched_global[c_idx]
+        if hit is not None:
+            start_t = max(last_local_t, max(0.0, hit[0] - offset))
+            end_t = max(start_t, hit[1] - offset)
+            last_local_t = start_t
             aligned[cue_key] = {
                 "word": literal_phrase,
                 "start": round(start_t, 4),
                 "end": round(end_t, 4),
                 "matched": True,
             }
-        else:
-            fallback_t = max(last_time, _validate_cue_time(prov_t, cue_key))
-            last_time = fallback_t
-            aligned[cue_key] = {
-                "word": literal_phrase,
-                "start": round(fallback_t, 4),
-                "end": round(fallback_t, 4),
-                "matched": False,
-            }
+            continue
 
+        # Find nearest preceding and following matched cues
+        prev_m = next((j for j in range(c_idx - 1, -1, -1) if matched_global[j] is not None), None)
+        next_m = next((j for j in range(c_idx + 1, m) if matched_global[j] is not None), None)
+
+        if prev_m is not None and next_m is not None:
+            p_g = matched_global[prev_m][0]
+            n_g = matched_global[next_m][0]
+            denom = prov_times[next_m] - prov_times[prev_m]
+            frac = (prov_times[c_idx] - prov_times[prev_m]) / denom if denom > 1e-6 else (
+                (c_idx - prev_m) / max(1, next_m - prev_m)
+            )
+            frac = max(0.0, min(1.0, frac))
+            est_g = p_g + frac * (n_g - p_g)
+        elif prev_m is not None:
+            p_g = matched_global[prev_m][0]
+            delta = max(0.0, prov_times[c_idx] - prov_times[prev_m])
+            est_g = p_g + delta
+            if chapter_span is not None:
+                est_g = min(est_g, max(p_g, span_hi))
+        elif next_m is not None:
+            n_g = matched_global[next_m][0]
+            delta = max(0.0, prov_times[next_m] - prov_times[c_idx])
+            est_g = max(span_lo, n_g - delta)
+        else:
+            est_g = exp_times[c_idx] if chapter_span is not None else max(last_local_t + offset, prov_times[c_idx])
+
+        if max_time is not None:
+            est_g = min(est_g, max_time)
+        fallback_t = max(last_local_t, max(0.0, est_g - offset))
+        if next_m is not None:
+            next_local = max(0.0, matched_global[next_m][0] - offset)
+            fallback_t = min(fallback_t, max(last_local_t, next_local))
+        last_local_t = fallback_t
+        aligned[cue_key] = {
+            "word": literal_phrase,
+            "start": round(fallback_t, 4),
+            "end": round(fallback_t, 4),
+            "matched": False,
+        }
+
+    return aligned, new_cursor, new_min_t
+
+
+def align_word_cues_to_words(
+    word_cues,
+    words,
+    start_cursor: int = 0,
+    min_time: float = 0.0,
+    t0_offset: float = 0.0,
+    return_cursor: bool = False,
+    max_cursor: int | None = None,
+    max_time: float | None = None,
+    chapter_span: tuple[float, float] | None = None,
+):
+    """Deterministically align chapter `WORD_CUES` tuples `(cue_key, literal_word, provisional_t)`
+    to ASR forced-alignment word timestamps `[{'word': ..., 'start': s, 'end': e}, ...]`.
+
+    Enforces a strictly monotonic cursor (`i >= start_cursor`, `start >= min_time`) using
+    monotonic DP so repeated or out-of-order spoken words never drift backward or strand
+    subsequent cues. Prefers consecutive multi-token phrase matches when available.
+    """
+    norm_words = _normalize_words(words)
+    aligned, cursor, min_t = _align_cues_dp(
+        word_cues,
+        norm_words,
+        start_cursor=start_cursor,
+        max_cursor=max_cursor,
+        min_time=min_time,
+        max_time=max_time,
+        t0_offset=t0_offset,
+        chapter_span=chapter_span,
+    )
     if return_cursor:
         return aligned, cursor, min_t
     return aligned
 
 
-def align_chapters_word_cues(chapter_word_cues: dict[str, list], words) -> dict[str, dict[str, dict]]:
+def _estimate_chapter_spans(
+    chapter_word_cues: dict[str, list],
+    norm_words: list[dict],
+) -> dict[str, tuple[float, float]]:
+    """Estimate expected global `(t_start, t_end)` time spans for each ordered chapter
+    from provisional cue timestamps, handling both chapter-local and global `prov_t`."""
+    ch_ids = list(chapter_word_cues.keys())
+    if not ch_ids:
+        return {}
+
+    raw_spans: list[tuple[str, float, float]] = []
+    cum_t = 0.0
+    prev_raw_hi = 0.0
+    for idx, ch_id in enumerate(ch_ids):
+        cues = list(chapter_word_cues[ch_id] or ())
+        if not cues:
+            raw_spans.append((ch_id, cum_t, cum_t))
+            continue
+        provs = [_validate_cue_time(t, k) for k, _w, t in cues]
+        lo, hi = min(provs), max(provs)
+        is_local = idx > 0 and lo < (prev_raw_hi - 1.0)
+        if is_local:
+            dur = max(1.0, (hi - lo) + 1.5)
+            p_start = cum_t
+            p_end = cum_t + dur
+            cum_t = p_end
+        else:
+            p_start = max(cum_t, lo) if idx > 0 else lo
+            p_end = max(p_start + 1.0, hi + 1.0)
+            cum_t = p_end
+            prev_raw_hi = max(prev_raw_hi, hi)
+        raw_spans.append((ch_id, p_start, p_end))
+
+    total_prov_lo = raw_spans[0][1]
+    total_prov_hi = max(r[2] for r in raw_spans)
+    total_prov_dur = max(1e-6, total_prov_hi - total_prov_lo)
+
+    if norm_words:
+        words_lo = norm_words[0]["start"]
+        words_hi = max(w["end"] for w in norm_words)
+        words_span = max(1.0, words_hi - words_lo)
+    else:
+        words_lo = total_prov_lo
+        words_span = total_prov_dur
+
+    spans: dict[str, tuple[float, float]] = {}
+    for ch_id, p_start, p_end in raw_spans:
+        s_t = words_lo + ((p_start - total_prov_lo) / total_prov_dur) * words_span
+        e_t = words_lo + ((p_end - total_prov_lo) / total_prov_dur) * words_span
+        spans[ch_id] = (round(s_t, 4), round(max(s_t, e_t), 4))
+    return spans
+
+
+def align_chapters_word_cues(
+    chapter_word_cues: dict[str, list],
+    words,
+    *,
+    chapter_spans: dict[str, tuple[float, float]] | None = None,
+    window_margin_s: float | None = None,
+) -> dict[str, dict[str, dict]]:
     """Align multiple ordered chapters against a single global ASR `words` array using
-    a continuous monotonic cursor so later chapters never drift backward onto earlier words."""
+    chapter-bounded monotonic DP alignment with bounded search windows and fallback
+    interpolation so an out-of-order anchor in one chapter can NEVER push the forward
+    cursor past subsequent chapters."""
+    norm_words = _normalize_words(words)
+    spans = (
+        dict(chapter_spans)
+        if chapter_spans is not None
+        else _estimate_chapter_spans(chapter_word_cues, norm_words)
+    )
+    words_hi = max((w["end"] for w in norm_words), default=0.0)
+    ordered_ids = list(chapter_word_cues.keys())
+
     out: dict[str, dict[str, dict]] = {}
     cursor = 0
     min_t = 0.0
-    for ch_id, word_cues in chapter_word_cues.items():
-        aligned, cursor, min_t = align_word_cues_to_words(
+    n_words = len(norm_words)
+
+    for idx, ch_id in enumerate(ordered_ids):
+        word_cues = chapter_word_cues[ch_id]
+        span_lo, span_hi = spans.get(ch_id, (min_t, words_hi))
+        ch_dur = max(2.0, span_hi - span_lo)
+        is_last = idx == (len(ordered_ids) - 1)
+
+        if is_last:
+            max_t = words_hi if norm_words else None
+            win_hi = n_words
+        else:
+            margin = float(window_margin_s) if window_margin_s is not None else max(3.0, min(12.0, 0.25 * ch_dur))
+            max_t = min(words_hi, span_hi + margin) if norm_words else None
+            win_hi = cursor
+            while win_hi < n_words and (max_t is None or norm_words[win_hi]["start"] <= max_t + 1e-6):
+                win_hi += 1
+
+        aligned, new_cursor, new_min_t = _align_cues_dp(
             word_cues,
-            words,
+            norm_words,
             start_cursor=cursor,
+            max_cursor=win_hi,
             min_time=min_t,
-            return_cursor=True,
+            max_time=max_t,
+            chapter_span=(max(min_t, span_lo), max(min_t, span_hi)),
         )
         out[ch_id] = aligned
+        cursor = min(win_hi, max(cursor, new_cursor))
+        min_t = max(min_t, new_min_t)
+
     return out
 
 
@@ -200,6 +462,12 @@ def compute_chapter_crossfade_schedule(
     return schedule
 
 
+def _resolve_explicit_alignment_path(alignment_path=None) -> Path | None:
+    env_alignment = os.environ.get(ALIGNMENT_ENV_VAR, "").strip()
+    explicit = alignment_path if alignment_path is not None else (env_alignment or None)
+    return Path(explicit) if explicit is not None else None
+
+
 def load_chapter_timing_metadata(
     chapter_id: str | None,
     build_dir=None,
@@ -208,11 +476,10 @@ def load_chapter_timing_metadata(
     """Load optional `chapter_timings[chapter_id]` metadata from an alignment manifest."""
     if not chapter_id:
         return None
-    env_alignment = os.environ.get(ALIGNMENT_ENV_VAR, "").strip()
-    explicit_path = alignment_path if alignment_path is not None else (env_alignment or None)
+    explicit_path = _resolve_explicit_alignment_path(alignment_path)
     candidates: list[Path] = []
     if explicit_path is not None:
-        candidates.append(Path(explicit_path))
+        candidates.append(explicit_path)
     if build_dir is not None:
         bdir = Path(build_dir)
         candidates.append(bdir / "build" / "alignment-manifest.json")
@@ -283,11 +550,10 @@ def _load_cue_times(
     strict: bool = False,
 ):
     """Canonical unified cue-time loader for all 14 chapter drivers and build handoff."""
-    env_alignment = os.environ.get(ALIGNMENT_ENV_VAR, "").strip()
-    explicit_path = alignment_path if alignment_path is not None else (env_alignment or None)
+    explicit_path = _resolve_explicit_alignment_path(alignment_path)
 
     if explicit_path is not None:
-        exp = Path(explicit_path)
+        exp = explicit_path
         if not exp.exists() or not exp.is_file():
             raise FileNotFoundError(f"Explicit alignment manifest not found: {exp}")
         try:

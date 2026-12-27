@@ -7,11 +7,46 @@ import math
 
 from manim import DOWN, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VGroup
 
-from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum, deep_icon,
-                               divider, emblem_medallion, ensure_contrast,
-                               institutional_seal, pct_num)
+from components.badges import (CORAL, CREAM, GOLD, SKY, _flatten, big, bignum,
+                               deep_icon, divider, emblem_medallion,
+                               ensure_contrast, institutional_seal, pct_num)
 from components.plates import atomic_save_image as atomic_save_image
-from components.tokens import C
+from components.tokens import C, WCAG_AA_LARGE, alpha_composite_hex, contrast_ratio
+
+_ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
+
+
+def _mob_hex(color_obj):
+    if hasattr(color_obj, "to_hex"):
+        return str(color_obj.to_hex()).upper()
+    return str(color_obj).upper()
+
+
+def _safe_ui_opacity(fg_hex, bg_hex, opacity):
+    """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 composited SC 1.4.11 contrast."""
+    op = max(0.0, min(1.0, float(opacity)))
+    if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, op), bg_hex) >= WCAG_AA_LARGE:
+        return op
+    for step in range(int(math.ceil(op * 20)), 21):
+        cand = step / 20.0
+        if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, cand), bg_hex) >= WCAG_AA_LARGE:
+            return cand
+    return 1.0
+
+
+def _safe_deep_icon(name, color, bg, height):
+    """Build a bundled duotone icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
+    safe_primary = ensure_contrast(color, bg, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
+    mob = deep_icon(name, safe_primary, height=height, bg=bg)
+    safe_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=_ICON_SECONDARY_FALLBACKS)
+    for layer in _flatten(mob):
+        op = float(layer.get_fill_opacity() or 0.0)
+        if op <= 0.0:
+            continue
+        col_hex = _mob_hex(layer.get_fill_color())
+        if contrast_ratio(alpha_composite_hex(col_hex, bg, op), bg) < WCAG_AA_LARGE:
+            layer.set_fill(safe_sec, opacity=1.0).set_stroke(width=0)
+    return mob
 
 
 def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
@@ -20,7 +55,7 @@ def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=Tru
     bg = RoundedRectangle(
         corner_radius=radius, width=width, height=height,
         fill_color=fill, fill_opacity=opacity,
-        stroke_color=border_col, stroke_width=2.8,
+        stroke_color=border_col, stroke_width=2.8, stroke_opacity=1.0,
     )
     if not bevel and not depth_3d:
         return bg
@@ -28,8 +63,8 @@ def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=Tru
     layers = []
     if depth_3d:
         plinth = Prism(dimensions=[width, height, 0.24])
-        plinth.set_fill(color=C.SHADOW, opacity=0.88)
-        plinth.set_stroke(color=border_col, width=1.2, opacity=0.55)
+        plinth.set_fill(color=C.SHADOW, opacity=1.0)
+        plinth.set_stroke(width=0)
         plinth.shift(-OUT * 0.14)
         layers.append(plinth)
     else:
@@ -41,9 +76,10 @@ def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=Tru
 
     layers.append(bg)
     if bevel:
+        bevel_op = _safe_ui_opacity(border_col, fill, 0.95)
         top_bevel = RoundedRectangle(
             corner_radius=0.03, width=max(0.4, width - radius * 2.2), height=0.04,
-            fill_color=border_col, fill_opacity=0.82, stroke_width=0,
+            fill_color=border_col, fill_opacity=bevel_op, stroke_width=0,
         )
         top_bevel.move_to([0, bg.get_top()[1] - 0.035, 0.02 if depth_3d else 0])
         layers.append(top_bevel)
@@ -55,16 +91,18 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
               title_size=46, sub_size=34, radius=0.22, bevel=True, depth_3d=False):
     """Parameterized institutional Arabic info card with optional icon, subtitle, and 3D bevel."""
     fg_title = ensure_contrast(CREAM, fill)
+    safe_accent = ensure_contrast(accent, fill, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
     parts = []
     if icon_name:
-        parts.append(deep_icon(icon_name, accent, height=0.72))
+        parts.append(_safe_deep_icon(icon_name, safe_accent, fill, height=0.72))
     t_mob = big(title, size=title_size, color=fg_title)
     max_inner = width - 0.65
     if t_mob.width > max_inner and t_mob.width > 0:
         t_mob.scale_to_fit_width(max_inner)
     parts.append(t_mob)
     if subtitle:
-        parts.append(divider(color=accent, width=min(1.6, max_inner * 0.45)))
+        div_op = _safe_ui_opacity(safe_accent, fill, 0.95)
+        parts.append(divider(color=safe_accent, width=min(1.6, max_inner * 0.45), opacity=div_op))
         s_mob = big(subtitle, size=sub_size, color=ensure_contrast(C.TEXT_LAVENDER, fill))
         if s_mob.width > max_inner and s_mob.width > 0:
             s_mob.scale_to_fit_width(max_inner)
@@ -72,7 +110,7 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     content = VGroup(*parts).arrange(DOWN, buff=0.22)
     h = max(min_height, content.height + 0.65)
     bg = _build_card_shell(
-        width, h, radius, fill, opacity, accent, bevel=bevel, depth_3d=depth_3d
+        width, h, radius, fill, opacity, safe_accent, bevel=bevel, depth_3d=depth_3d
     )
     content.move_to([0, 0, 0.04 if depth_3d else 0])
     return Group(bg, content)
@@ -170,11 +208,14 @@ def decree_card(kicker, hero_prefix, hero_number,
     inner_w = width - 1.10
     fg_main = ensure_contrast(CREAM, fill)
     fg_muted = ensure_contrast(C.TEXT_SOFT, fill)
+    safe_accent = ensure_contrast(accent, fill, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
+    safe_accent_txt = ensure_contrast(accent, fill)
+    safe_seal_accent = ensure_contrast(seal_accent, fill, large=True, fallbacks=(C.CORAL, C.GOLD, C.CREAM))
 
     # 1. Top RTL meta bar: primary issuer right (with optional duotone icon), secondary reference left
-    kicker_txt = big(kicker, size=36, color=accent)
+    kicker_txt = big(kicker, size=36, color=safe_accent_txt)
     if kicker_icon:
-        k_ic = deep_icon(kicker_icon, accent, height=0.38)
+        k_ic = _safe_deep_icon(kicker_icon, safe_accent, fill, height=0.38)
         kicker_mob = VGroup(kicker_txt, k_ic).arrange(RIGHT, buff=0.20)
     else:
         kicker_mob = kicker_txt
@@ -185,7 +226,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     if secondary_prefix or secondary_number:
         sec_parts = []
         if secondary_number:
-            sec_parts.append(bignum(str(secondary_number), size=36, color=SKY))
+            sec_parts.append(bignum(str(secondary_number), size=36, color=ensure_contrast(SKY, fill)))
         if secondary_prefix:
             sec_parts.append(big(secondary_prefix, size=32, color=fg_muted))
         sec_mob = VGroup(*sec_parts).arrange(RIGHT, buff=0.18)
@@ -195,16 +236,17 @@ def decree_card(kicker, hero_prefix, hero_number,
     else:
         sec_mob = None
 
+    top_rule_op = _safe_ui_opacity(safe_accent, fill, 0.85)
     top_rule = Line(
         [-inner_w / 2, 0, 0], [inner_w / 2, 0, 0],
-        color=accent, stroke_width=2.0, stroke_opacity=0.35,
+        color=safe_accent, stroke_width=2.2, stroke_opacity=top_rule_op,
     )
 
     # 2. Indisputable center visual hero (RTL: optional medallion right, Arabic prefix middle, big numeral left)
-    hero_num = bignum(str(hero_number), size=168, color=accent)
+    hero_num = bignum(str(hero_number), size=168, color=safe_accent)
     hero_word = big(hero_prefix, size=78, color=fg_main)
     if hero_emblem:
-        med = emblem_medallion(hero_emblem, color=accent, radius=0.68)
+        med = emblem_medallion(hero_emblem, color=safe_accent, radius=0.68)
         hero_mob = VGroup(hero_num, hero_word, med).arrange(RIGHT, buff=0.42)
     else:
         hero_mob = VGroup(hero_num, hero_word).arrange(RIGHT, buff=0.38)
@@ -215,10 +257,11 @@ def decree_card(kicker, hero_prefix, hero_number,
     seal_mob = None
     bot_rule = None
     if seal_text:
-        bot_rule = divider(color=seal_accent, width=min(3.6, inner_w * 0.40),
-                           stroke_width=2.5, opacity=0.55)
+        bot_rule_op = _safe_ui_opacity(safe_seal_accent, fill, 0.92)
+        bot_rule = divider(color=safe_seal_accent, width=min(3.6, inner_w * 0.40),
+                           stroke_width=2.5, opacity=bot_rule_op)
         seal_mob = institutional_seal(
-            seal_text, accent=seal_accent, icon_name=seal_icon,
+            seal_text, accent=safe_seal_accent, icon_name=seal_icon,
             size=40, pad_x=0.46, pad_y=0.18, max_width=inner_w * 0.70,
         )
 
@@ -232,14 +275,18 @@ def decree_card(kicker, hero_prefix, hero_number,
         corner_radius=radius, width=width + 0.08, height=total_h + 0.08,
         fill_color=C.BG_VOID, fill_opacity=0.62, stroke_width=0,
     ).shift([0.12, -0.14, 0])
+    border_op = max(
+        _safe_ui_opacity(safe_accent, fill, 0.95),
+        _safe_ui_opacity(safe_accent, C.BG, 0.95),
+    )
     bg = RoundedRectangle(
         corner_radius=radius, width=width, height=total_h,
         fill_color=fill, fill_opacity=opacity,
-        stroke_color=accent, stroke_width=2.6, stroke_opacity=0.72,
+        stroke_color=safe_accent, stroke_width=2.8, stroke_opacity=border_op,
     )
     top_accent = RoundedRectangle(
         corner_radius=0.04, width=width * 0.94, height=0.075,
-        fill_color=accent, fill_opacity=0.95, stroke_width=0,
+        fill_color=safe_accent, fill_opacity=1.0, stroke_width=0,
     )
     top_accent.move_to([0, bg.get_top()[1] - 0.055, 0])
     shell = Group(shadow, bg, top_accent)

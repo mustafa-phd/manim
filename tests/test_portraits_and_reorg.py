@@ -1,5 +1,5 @@
 """Unit tests for the Iraq Digital Government episode reorg, high-res framed people portraits,
-official Iraqi Ministry of Communications emblem in cover/thumbnails, and headless shorts import."""
+official Iraqi Ministry of Digital Economy & Governance (MoDEG) emblem in cover/thumbnails, and headless shorts import."""
 
 from __future__ import annotations
 
@@ -13,7 +13,10 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 PEOPLE_DIR = REPO_ROOT / "assets" / "people"
-EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
+EMBLEMS_DIR = REPO_ROOT / "assets" / "emblems"
+MODEG_ICON = EMBLEMS_DIR / "modeg-icon.jpg"
+MODEG_BG = EMBLEMS_DIR / "modeg-bg.png"
+LEGACY_COMM_EMBLEM = EMBLEMS_DIR / "iraq_ministry_of_communications.svg"
 
 
 def test_episode_directory_layout_and_clean_root():
@@ -38,7 +41,7 @@ def test_episode_directory_layout_and_clean_root():
         "People portraits must live in root assets/people/, not videos/iraq-digital-govt/images/people/"
     )
 
-    # Zero stray image/SVG files at repo root (portraits live in assets/people/, emblems/MODEG assets in assets/emblems/)
+    # Zero stray image/SVG files at repo root (portraits live in assets/people/, MoDEG emblems in assets/emblems/)
     root_images = sorted(
         p.name
         for ext in ("*.png", "*.jpg", "*.jpeg", "*.svg")
@@ -156,31 +159,32 @@ def test_multi_person_portraits_enforce_identical_dimensions():
 
 
 def test_official_ministry_emblem_and_cover_thumbnail():
-    """Official Iraqi Ministry of Communications emblem is bundled and composited into 4K cover."""
+    """Official Iraqi Ministry of Digital Economy & Governance (MoDEG) emblems are bundled and composited into 4K cover."""
     from pipeline import thumbnail_gen
 
-    assert EMBLEM_SVG.is_file(), "Official ministry emblem SVG missing"
-    svg_text = EMBLEM_SVG.read_text(encoding="utf-8", errors="ignore")
-    assert "<svg" in svg_text.lower()
+    assert not LEGACY_COMM_EMBLEM.exists(), (
+        "Legacy/wrong Iraqi Ministry of Communications emblem must be deleted"
+    )
+    assert MODEG_ICON.is_file(), "Official MoDEG icon emblem missing: assets/emblems/modeg-icon.jpg"
+    assert MODEG_BG.is_file(), "Official MoDEG banner artwork missing: assets/emblems/modeg-bg.png"
+    with Image.open(MODEG_ICON) as im:
+        assert im.width >= 1000 and im.height >= 1000, f"MoDEG icon too small: {im.size}"
+    with Image.open(MODEG_BG) as im:
+        assert im.width >= 1000 and im.height >= 400, f"MoDEG banner too small: {im.size}"
 
-    # Official Ministry of Digital Economy & Governance (MODEG) assets preserved in assets/emblems/
-    emblems_dir = REPO_ROOT / "assets" / "emblems"
-    for modeg_asset in ("modeg-bg.png", "modeg-icon.jpg"):
-        asset_path = emblems_dir / modeg_asset
-        assert asset_path.is_file(), f"Missing preserved MODEG asset: {asset_path}"
-        with Image.open(asset_path) as im:
-            assert im.width > 0 and im.height > 0, f"Invalid MODEG image dimensions: {asset_path}"
-
-    assert thumbnail_gen.OFFICIAL_MINISTRY_EMBLEM_SVG == EMBLEM_SVG
+    assert thumbnail_gen.OFFICIAL_MINISTRY_EMBLEM == MODEG_ICON
+    assert thumbnail_gen.OFFICIAL_MODEG_EMBLEM == MODEG_ICON
+    assert thumbnail_gen.OFFICIAL_MODEG_BANNER == MODEG_BG
 
     cover = EPISODE_DIR / "cover.png"
     assert cover.is_file(), "videos/iraq-digital-govt/cover.png missing"
     with Image.open(cover) as im:
         assert im.size == (3840, 2160), f"Cover must be 4K (3840x2160), got {im.size}"
 
-    # Deleted legacy SVG must never be referenced
+    # Deleted legacy emblems must never be referenced
     src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")
     assert "خلفية فيديو يوتيوب" not in src
+    assert "iraq_ministry_of_communications" not in src
 
 
 def test_shorts_theme_and_qc_audit_work_without_manim():

@@ -6,7 +6,7 @@ Strict `shuhra` thumbnail rules enforced programmatically:
 - Dark indigo `#12002B` base with institutional radial studio lighting (never flat, never pure black).
 - Multi-variant A/B/C high-CTR generation (`variant_a`, `variant_b`, `variant_c`) with distinct
   left-side visual heroes (`medallion`, `stat_gauge`, `comparison_bars`) and manifest metadata.
-- Strictly NO channel logo: forbids `brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
+- Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
 - Two large emotional questions in crisp, bold, properly shaped RTL `Noto Kufi Arabic`
   (via Pillow RAQM / HarfBuzz + FriBidi — zero fallback to DejaVu/Arial/default bitmap fonts).
@@ -84,8 +84,10 @@ def _require_render_deps() -> None:
         )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ICONS_ROOT = REPO_ROOT / "icons"
-OFFICIAL_MINISTRY_EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
+ICONS_ROOT = REPO_ROOT / "assets" / "icons"
+OFFICIAL_MODEG_EMBLEM = REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
+OFFICIAL_MODEG_BANNER = REPO_ROOT / "assets" / "emblems" / "modeg-bg.png"
+OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "deliver" / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
 DEFAULT_COVER_PNG = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover.png"
@@ -278,8 +280,8 @@ class ThumbnailSpec:
     primary_color: str = GOLD
     secondary_color: str = CREAM
     hero_metric_text: str | None = None
-    icon_path: str | None = "icons/fa_pro/duotone/mobile-screen-button.svg"
-    secondary_icon_path: str | None = "icons/fa_pro/duotone/file-lines.svg"
+    icon_path: str | None = "assets/icons/fa_pro/duotone/mobile-screen-button.svg"
+    secondary_icon_path: str | None = "assets/icons/fa_pro/duotone/file-lines.svg"
     include_logo: bool = False  # Strictly forbidden — enforced below
 
     def validate(self) -> None:
@@ -342,8 +344,8 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             primary_color=GOLD,
             secondary_color=CREAM,
             accent_color=INDIGO,
-            icon_path="icons/fa_pro/duotone/mobile-screen-button.svg",
-            secondary_icon_path="icons/fa_pro/duotone/file-lines.svg",
+            icon_path="assets/icons/fa_pro/duotone/mobile-screen-button.svg",
+            secondary_icon_path="assets/icons/fa_pro/duotone/file-lines.svg",
             output_path=out_dir / "iraq_trillion_4k_variant_a.png",
             manifest_path=None,
             include_logo=False,
@@ -357,8 +359,8 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             primary_color=GOLD,
             secondary_color=WHITE,
             accent_color=_ROOT_C.INDIGO_ACCENT,
-            icon_path="icons/fa_pro/duotone/coins.svg",
-            secondary_icon_path="icons/fa_pro/duotone/wallet.svg",
+            icon_path="assets/icons/fa_pro/duotone/coins.svg",
+            secondary_icon_path="assets/icons/fa_pro/duotone/wallet.svg",
             output_path=out_dir / "iraq_trillion_4k_variant_b.png",
             manifest_path=None,
             include_logo=False,
@@ -372,8 +374,8 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             primary_color=GOLD,
             secondary_color=CREAM,
             accent_color=_ROOT_C.INDIGO_DEEP,
-            icon_path="icons/fa_pro/duotone/scale-balanced.svg",
-            secondary_icon_path="icons/fa_pro/duotone/chart-column.svg",
+            icon_path="assets/icons/fa_pro/duotone/scale-balanced.svg",
+            secondary_icon_path="assets/icons/fa_pro/duotone/chart-column.svg",
             output_path=out_dir / "iraq_trillion_4k_variant_c.png",
             manifest_path=None,
             include_logo=False,
@@ -678,70 +680,71 @@ def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.
     return plate
 
 
-def _rasterize_official_emblem(svg_path: Path, size_px: int = 260) -> Image.Image | None:
-    """Rasterize the official Iraqi ministry SVG emblem preserving its authentic colors."""
-    if not svg_path.is_file():
+def _load_official_emblem(
+    emblem_path: Path,
+    max_w: int = 264,
+    max_h: int = 308,
+) -> Image.Image | None:
+    """Load the official MoDEG emblem image, auto-trim excess white margin, and scale crisply."""
+    if not emblem_path.is_file():
         return None
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmp_png = Path(tmpdir) / "emblem.png"
-        try:
-            subprocess.run(
-                [
-                    "rsvg-convert",
-                    "-w",
-                    str(size_px),
-                    "-h",
-                    str(size_px),
-                    "--keep-aspect-ratio",
-                    str(svg_path),
-                    "-o",
-                    str(tmp_png),
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=DEFAULT_SUBPROCESS_TIMEOUT,
-            )
-            return Image.open(tmp_png).convert("RGBA")
-        except Exception:
-            return None
+    try:
+        with Image.open(emblem_path) as raw:
+            im = raw.convert("RGBA")
+        arr = np.asarray(im)
+        non_white = (arr[:, :, 0] < 245) | (arr[:, :, 1] < 245) | (arr[:, :, 2] < 245)
+        ys, xs = np.where(non_white)
+        if xs.size > 0 and ys.size > 0:
+            im = im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+        scale = min(max_w / max(1, im.width), max_h / max(1, im.height))
+        new_w = max(1, int(round(im.width * scale)))
+        new_h = max(1, int(round(im.height * scale)))
+        return im.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    except Exception:
+        return None
 
 
 def _draw_ministry_emblem_badge(canvas: Image.Image, spec: ThumbnailSpec) -> str | None:
-    """Composite the verified official Iraqi Ministry of Communications emblem in a clean circular seal."""
-    emblem = _rasterize_official_emblem(OFFICIAL_MINISTRY_EMBLEM_SVG, size_px=250)
+    """Composite the official Iraqi Ministry of Digital Economy & Governance (MoDEG) emblem in a crisp badge."""
+    emblem = _load_official_emblem(OFFICIAL_MODEG_EMBLEM, max_w=264, max_h=308)
     if emblem is None:
         return None
 
-    seal_d = 320
+    card_w = 328
+    card_h = 372
+    radius = 40
     pad = 44
-    badge_size = seal_d + pad * 2
-    badge = Image.new("RGBA", (badge_size, badge_size), (0, 0, 0, 0))
+    badge_w = card_w + pad * 2
+    badge_h = card_h + pad * 2
+    badge = Image.new("RGBA", (badge_w, badge_h), (0, 0, 0, 0))
 
-    # Soft studio drop shadow behind the circular seal
-    shadow = Image.new("RGBA", (badge_size, badge_size), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).ellipse(
-        (pad + 8, pad + 14, pad + seal_d + 8, pad + seal_d + 14),
-        fill=(*hex_to_rgb(_ROOT_C.BG_DEEP), 210),
+    # Soft studio drop shadow behind the institutional MoDEG badge
+    shadow = Image.new("RGBA", (badge_w, badge_h), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle(
+        (pad + 8, pad + 14, pad + card_w + 8, pad + card_h + 14),
+        radius=radius,
+        fill=(*hex_to_rgb(_ROOT_C.BG_DEEP), 215),
     )
-    badge = Image.alpha_composite(badge, shadow.filter(ImageFilter.GaussianBlur(radius=16)))
+    badge = Image.alpha_composite(badge, shadow.filter(ImageFilter.GaussianBlur(radius=18)))
 
-    # Crisp cream institutional disc + gold ring so the dark navy & flag-colored emblem pops cleanly
+    # Pure white institutional card matching modeg-icon.jpg ground + primary-color accent rim
     bd = ImageDraw.Draw(badge)
-    bd.ellipse(
-        (pad, pad, pad + seal_d, pad + seal_d),
-        fill=(*hex_to_rgb(CREAM), 255),
+    bd.rounded_rectangle(
+        (pad, pad, pad + card_w, pad + card_h),
+        radius=radius,
+        fill=(255, 255, 255, 255),
         outline=(*hex_to_rgb(spec.primary_color), 255),
         width=10,
     )
-    bd.ellipse(
-        (pad + 14, pad + 14, pad + seal_d - 14, pad + seal_d - 14),
-        outline=(*hex_to_rgb(DARK_INDIGO), 85),
+    bd.rounded_rectangle(
+        (pad + 14, pad + 14, pad + card_w - 14, pad + card_h - 14),
+        radius=max(12, radius - 12),
+        outline=(*hex_to_rgb(DARK_INDIGO), 75),
         width=3,
     )
 
-    ex = pad + (seal_d - emblem.width) // 2
-    ey = pad + (seal_d - emblem.height) // 2
+    ex = pad + (card_w - emblem.width) // 2
+    ey = pad + (card_h - emblem.height) // 2
     badge.alpha_composite(emblem, (ex, ey))
 
     # Position cleanly in the upper-left safe zone above the 3D hero plate
@@ -750,7 +753,7 @@ def _draw_ministry_emblem_badge(canvas: Image.Image, spec: ThumbnailSpec) -> str
     merged = canvas.convert("RGBA")
     merged.alpha_composite(badge, (paste_x, paste_y))
     canvas.paste(merged.convert("RGB"))
-    return _to_portable_path(OFFICIAL_MINISTRY_EMBLEM_SVG)
+    return _to_portable_path(OFFICIAL_MODEG_EMBLEM)
 
 
 def _draw_left_visual_hero(
@@ -948,6 +951,9 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "bg_color": spec.bg_color,
         "has_channel_logo": False,
         "ministry_emblem": emblem_rel,
+        "ministry_emblem_banner": (
+            _to_portable_path(OFFICIAL_MODEG_BANNER) if OFFICIAL_MODEG_BANNER.is_file() else None
+        ),
         "font_family": REQUIRED_FONT_FAMILY,
         "font_file": font_path.name,
         "question_count": 2,
@@ -1041,8 +1047,8 @@ def _build_cli() -> argparse.ArgumentParser:
     )
     parser.add_argument("--primary", default="تخلصك من الورق؟", help="Primary emotional Arabic question.")
     parser.add_argument("--secondary", default="لو ضرائب عالتوصيل؟", help="Secondary tension Arabic question.")
-    parser.add_argument("--icon", default="icons/fa_pro/duotone/mobile-screen-button.svg", help="Primary SVG icon under icons/.")
-    parser.add_argument("--secondary-icon", default="icons/fa_pro/duotone/file-lines.svg", help="Secondary SVG icon under icons/.")
+    parser.add_argument("--icon", default="assets/icons/fa_pro/duotone/mobile-screen-button.svg", help="Primary SVG icon under assets/icons/.")
+    parser.add_argument("--secondary-icon", default="assets/icons/fa_pro/duotone/file-lines.svg", help="Secondary SVG icon under assets/icons/.")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PNG), help="Output PNG path (single mode).")
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Output directory (A/B mode).")
     parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST_JSON), help="Optional JSON manifest path.")

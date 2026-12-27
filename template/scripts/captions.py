@@ -115,34 +115,48 @@ def load_words(path):
 def split_lines(words, max_cpl, strict=False):
     """Return 1-2 lines (strings) for a cue's words: bottom-heavy, no line ending on a function word.
     strict=True returns None when no split keeps every line within max_cpl (instead of cutting inside a word)."""
-    text = " ".join(words)
-    if visible_len(text) <= max_cpl:
-        return [text]
-    best, best_score = None, None
-    for k in range(1, len(words)):
-        l1, l2 = " ".join(words[:k]), " ".join(words[k:])
-        v1, v2 = visible_len(l1), visible_len(l2)
-        if v1 > max_cpl or v2 > max_cpl:
+    n = len(words)
+    if n == 0:
+        return [""]
+    wlens = [visible_len(w) for w in words]
+    total_len = sum(wlens) + (n - 1)
+    if total_len <= max_cpl:
+        return [" ".join(words)]
+
+    best_k, best_score = None, None
+    v1 = 0
+    for k in range(1, n):
+        v1 = wlens[0] if k == 1 else (v1 + 1 + wlens[k - 1])
+        if v1 > max_cpl:
+            break
+        v2 = total_len - v1 - 1
+        if v2 > max_cpl:
             continue
         score = 0.0
         if v1 > v2:
             score += 100  # top-heavy: avoid
         if strip_bidi_controls(words[k - 1]).rstrip("،؛:.") in NO_LINE_END:
             score += 1000  # hard rule: a line must NEVER end on a banned function word
-        if len(words) - k == 1 and len(words) > 3:
+        if n - k == 1 and n > 3:
             score += 20  # one-word last line
         score += abs(v2 - v1) * 0.1  # prefer balanced
         if best_score is None or score < best_score:
-            best, best_score = [l1, l2], score
-    if strict and (best is None or (best_score is not None and best_score >= 1000)):
+            best_k, best_score = k, score
+    if strict and (best_k is None or (best_score is not None and best_score >= 1000)):
         return None
-    if best is not None:
-        return best
+    if best_k is not None:
+        return [" ".join(words[:best_k]), " ".join(words[best_k:])]
     # Never break inside an Arabic word when multiple words exist: split at best word boundary
-    if len(words) > 1:
-        k = min(range(1, len(words)), key=lambda i: abs(visible_len(" ".join(words[:i])) - visible_len(" ".join(words[i:]))))
-        return [" ".join(words[:k]), " ".join(words[k:])]
-    return [text]
+    if n > 1:
+        prefix = 0
+        best_bal_k, best_diff = 1, total_len
+        for k in range(1, n):
+            prefix = wlens[0] if k == 1 else (prefix + 1 + wlens[k - 1])
+            diff = abs((total_len - prefix - 1) - prefix)
+            if diff < best_diff:
+                best_bal_k, best_diff = k, diff
+        return [" ".join(words[:best_bal_k]), " ".join(words[best_bal_k:])]
+    return [" ".join(words)]
 
 
 def fits(words, max_cpl):
@@ -154,26 +168,150 @@ def _cue_visible_chars(lines) -> int:
     return sum(visible_len(line) for line in lines) + max(0, len(lines) - 1)
 
 
-def _split_word_group(word_objs, max_cpl):
-    """Split a list of word dicts into two clean halves without breaking words or ending on function words."""
-    n = len(word_objs)
-    if n < 2:
-        return [word_objs]
-    words = [w["word"] for w in word_objs]
-    best_k, best_score = None, None
-    for k in range(1, n):
-        left_chars = visible_len(" ".join(words[:k]))
-        right_chars = visible_len(" ".join(words[k:]))
-        score = abs(right_chars - left_chars)
-        if strip_bidi_controls(words[k - 1]) in NO_LINE_END:
-            score += 50
-        if not fits(words[:k], max_cpl):
-            score += 200
-        if not fits(words[k:], max_cpl):
-            score += 200
-        if best_score is None or score < best_score:
-            best_k, best_score = k, score
-    return [word_objs[:best_k], word_objs[best_k:]]
+def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_words_per_cue: int = 24):
+    """Fast prefix-sum DP segmentation of ``words`` into ``target_cues`` compliant 1-2 line Arabic cues.
+
+    Uses precomputed visible-length prefix sums and early break once line length exceeds ``max_cpl``
+    (or cue length exceeds ``2 * max_cpl + 1``) so full-episode segmentation completes in < 0.5s.
+    Returns ``(ranges, cue_lines_list)`` where each range is ``(start_idx, end_idx)``.
+    """
+    n_words = len(words)
+    if n_words < target_cues:
+        raise ValueError(f"Only {n_words} words provided, fewer than target_cues={target_cues}.")
+
+    wlens = [visible_len(w) for w in words]
+    prefix = [0] * (n_words + 1)
+    for idx, wl in enumerate(wlens):
+        prefix[idx + 1] = prefix[idx] + wl
+
+    no_end_flags = [strip_bidi_controls(w).strip() in NO_LINE_END for w in words]
+    strong_bonus = [0.4 if w.endswith(STRONG) else 0.0 for w in words]
+    max_two_line = 2 * max_cpl + 1
+    target_chars = (prefix[n_words] + max(0, n_words - 1)) / target_cues
+    inv_225 = 1.0 / 225.0
+
+    # Precompute for every start index i the largest valid end j <= i + max_words_per_cue
+    # such that words[i:j] can wrap into <= 2 lines of <= max_cpl (early break once exceeded).
+    max_j_for_i = [0] * n_words
+    for i in range(n_words):
+        pi = prefix[i]
+        best_k = 0
+        limit_j = n_words if i + max_words_per_cue > n_words else i + max_words_per_cue
+        max_j = i
+        for j in range(i + 1, limit_j + 1):
+            total_len = (prefix[j] - pi) + (j - i - 1)
+            if total_len <= max_cpl:
+                max_j = j
+                if not no_end_flags[j - 1]:
+                    best_k = j
+            else:
+                if total_len > max_two_line or best_k <= i:
+                    break
+                if (prefix[j] - prefix[best_k]) + (j - best_k - 1) > max_cpl:
+                    break
+                max_j = j
+        max_j_for_i[i] = max_j
+
+    def _split_slice_strict(i: int, j: int):
+        if i >= j or no_end_flags[j - 1]:
+            return None
+        total_len = (prefix[j] - prefix[i]) + (j - i - 1)
+        if total_len <= max_cpl:
+            return [" ".join(words[i:j])]
+        if total_len > max_two_line:
+            return None
+        pi = prefix[i]
+        n = j - i
+        best_k = None
+        best_score = None
+        for k in range(i + 1, j):
+            v1 = (prefix[k] - pi) + (k - i - 1)
+            if v1 > max_cpl:
+                break
+            if no_end_flags[k - 1]:
+                continue
+            v2 = total_len - v1 - 1
+            if v2 > max_cpl:
+                continue
+            score = abs(v2 - v1) * 0.2
+            if v1 > v2:
+                score += 40.0
+            if j - k == 1 and n > 3:
+                score += 15.0
+            if best_score is None or score < best_score:
+                best_k, best_score = k, score
+        if best_k is None:
+            return None
+        return [" ".join(words[i:best_k]), " ".join(words[best_k:j])]
+
+    inf = float("inf")
+    cur_states: list[tuple[int, float]] = [(0, 0.0)]
+    back_prev: list[list[int]] = []
+    back_lo: list[int] = []
+    words_per_cue = n_words / target_cues
+    prefix_loc = prefix
+    no_end_loc = no_end_flags
+    strong_loc = strong_bonus
+    max_j_loc = max_j_for_i
+
+    for c_idx in range(target_cues):
+        rem_cues = target_cues - c_idx - 1
+        if c_idx == target_cues - 1:
+            min_pos = max_pos = n_words
+        else:
+            center = (c_idx + 1) * words_per_cue
+            min_pos = max(0, int(center - band))
+            max_pos = min(n_words, int(center + band))
+        max_j_cap = min(n_words - rem_cues, max_pos)
+        span = max_j_cap - min_pos + 1
+        nxt_cost = [inf] * span if span > 0 else []
+        nxt_prev = [-1] * span if span > 0 else []
+
+        for i, cost_i in cur_states:
+            j_start = i + 1 if i + 1 > min_pos else min_pos
+            j_end = max_j_loc[i]
+            if j_end > max_j_cap:
+                j_end = max_j_cap
+            if j_start > j_end:
+                continue
+            pi = prefix_loc[i]
+            offset_base = -min_pos
+            for j in range(j_start, j_end + 1):
+                if no_end_loc[j - 1]:
+                    continue
+                diff = (prefix_loc[j] - pi) + (j - i - 1) - target_chars
+                total_cost = cost_i + diff * diff * inv_225 - strong_loc[j - 1]
+                idx = j + offset_base
+                if total_cost < nxt_cost[idx]:
+                    nxt_cost[idx] = total_cost
+                    nxt_prev[idx] = i
+
+        back_prev.append(nxt_prev)
+        back_lo.append(min_pos)
+        cur_states = [
+            (min_pos + idx, cost)
+            for idx, cost in enumerate(nxt_cost)
+            if cost < inf
+        ]
+
+    if not cur_states or cur_states[-1][0] != n_words:
+        raise ValueError(f"Could not partition {n_words} words into {target_cues} compliant Arabic cues.")
+
+    ranges: list[tuple[int, int]] = []
+    cur = n_words
+    for c_idx in range(target_cues - 1, -1, -1):
+        prev_idx = back_prev[c_idx][cur - back_lo[c_idx]]
+        ranges.append((prev_idx, cur))
+        cur = prev_idx
+    ranges.reverse()
+
+    cue_lines_list: list[list[str]] = []
+    for a, b in ranges:
+        lines = _split_slice_strict(a, b)
+        if lines is None:
+            raise ValueError(f"Unexpected invalid cue slice [{a}:{b}]")
+        cue_lines_list.append(lines)
+    return ranges, cue_lines_list
 
 
 def _needed_dur(lines, max_cps: float, min_dur: float) -> float:

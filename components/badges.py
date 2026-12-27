@@ -15,9 +15,9 @@ from components.arabic import AR_FONT, ar
 from components.tokens import C, HEADLINE_MAX_WIDTH, best_text_color, ensure_contrast
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ICONS = REPO_ROOT / "icons" / "bootstrap"
-FA = REPO_ROOT / "icons" / "fa_pro" / "duotone"
-BRANDS = REPO_ROOT / "icons" / "fa_pro" / "brands"
+ICONS = REPO_ROOT / "assets" / "icons" / "bootstrap"
+FA = REPO_ROOT / "assets" / "icons" / "fa_pro" / "duotone"
+BRANDS = REPO_ROOT / "assets" / "icons" / "fa_pro" / "brands"
 
 CREAM = C.CREAM
 GOLD, TEAL, CORAL = C.GOLD, C.TEAL, C.CORAL
@@ -111,7 +111,7 @@ def _svg(path, color, height, secondary=None):
 
 
 def icon(name, color, height=0.8, bg=None):
-    """Clean single icon from bundled `icons/` (duotone FA Pro, Brands, or single Bootstrap SVG)."""
+    """Clean single icon from bundled `assets/icons/` (duotone FA Pro, Brands, or single Bootstrap SVG)."""
     safe_color = _ui_color(color, bg) if bg is not None else color
     secondary = SECONDARY.get(safe_color, GOLD)
     fa_name = FA_MAP.get(name) or (name if (FA / f"{name}.svg").exists() else None)

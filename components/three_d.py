@@ -5,7 +5,7 @@ Provides parameterized 3D visual builders using native Manim 3D primitives
 - `theme.py` institutional palette & WCAG 2.2 AA contrast (`ensure_contrast`)
 - Strict `Noto Kufi Arabic` typography (`>= 38pt` floor via `MIN_FONT_SIZE`)
 - BiDi-immune percentage readouts (`pct_num()`)
-- Bundled duotone SVG icons (`icons/` via `deep_icon()`)
+- Bundled duotone SVG icons (`assets/icons/` via `deep_icon()`)
 - 80% SMPTE safe-area framing (`SAFE_X`, `SAFE_Y`)
 
 All builders work natively inside `ThreeDScene` (default `tilt_deg=None`) and
@@ -14,20 +14,54 @@ also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene
 import math
 
 import numpy as np
-from manim import (DOWN, OUT, X_AXIS, Y_AXIS, Cylinder,
-                   Line3D, Prism, Sphere, Surface, Torus, VGroup)
+from manim import (DOWN, LEFT, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
+                   Line3D, Prism, Rectangle, Sphere, Surface, Torus, VGroup)
 
-from components.badges import big, bignum, deep_icon, pct_num
+from components.badges import _flatten, big, bignum, deep_icon, pct_num
 from components.layout import MIN_FONT_SIZE, SAFE_X, SAFE_Y
-from components.tokens import C, ensure_contrast
+from components.tokens import (C, WCAG_AA_LARGE, alpha_composite_hex,
+                               contrast_ratio, ensure_contrast)
 
 _DEFAULT_3D_PALETTE = (C.GOLD, C.ACCENT, C.TEAL, C.CORAL, C.VIOLET)
 _UI_TRACK_FALLBACKS = (C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM, C.INK)
+_ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
 
 
 def _ui_color(color, bg=C.BG):
     """Ensure a non-text 3D track/rail/UI color meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on bg."""
     return ensure_contrast(color, bg, large=True, fallbacks=_UI_TRACK_FALLBACKS)
+
+
+def _mob_hex(color_obj):
+    if hasattr(color_obj, "to_hex"):
+        return str(color_obj.to_hex()).upper()
+    return str(color_obj).upper()
+
+
+def _safe_deep_icon(name, color, bg, height):
+    """Build a bundled duotone icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
+    safe_primary = _ui_color(color, bg)
+    mob = deep_icon(name, safe_primary, height=height, bg=bg)
+    safe_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=_ICON_SECONDARY_FALLBACKS)
+    for layer in _flatten(mob):
+        op = float(layer.get_fill_opacity() or 0.0)
+        if op <= 0.0:
+            continue
+        col_hex = _mob_hex(layer.get_fill_color())
+        comp = alpha_composite_hex(col_hex, bg, op)
+        if contrast_ratio(comp, bg) < WCAG_AA_LARGE:
+            layer.set_fill(safe_sec, opacity=1.0).set_stroke(width=0)
+    return mob
+
+
+def _boxes_overlap(a, b, pad=0.06):
+    """Return True if two mobjects' projected 2D bounding boxes overlap (with padding)."""
+    return (
+        a.get_left()[0] - pad < b.get_right()[0]
+        and a.get_right()[0] + pad > b.get_left()[0]
+        and a.get_bottom()[1] - pad < b.get_top()[1]
+        and a.get_top()[1] + pad > b.get_bottom()[1]
+    )
 
 
 def _apply_tilt(mob, tilt_deg):
@@ -119,10 +153,36 @@ def bar_chart_3d(
     ceiling = float(max_value) if max_value is not None else max(max(numeric_vals), 1e-6)
     palette = colors if colors else _DEFAULT_3D_PALETTE
     plinth_color = base_color or C.SURFACE
-    border_color = _ui_color(C.BORDER, C.BG)
     trim_color = _ui_color(C.GOLD, plinth_color)
 
-    total_span = n * bar_width + (n - 1) * spacing
+    safe_label_pt = max(MIN_FONT_SIZE, int(label_size))
+    safe_val_pt = max(MIN_FONT_SIZE, int(value_size))
+    label_fg = ensure_contrast(C.CREAM, C.BG)
+
+    # Pre-measure Arabic x-axis labels so sibling labels share a uniform mobile-readable size
+    raw_label_mobs = {}
+    if labels:
+        for idx in range(min(n, len(labels))):
+            if labels[idx]:
+                raw_label_mobs[idx] = big(str(labels[idx]), size=safe_label_pt, color=label_fg)
+
+    step = bar_width + spacing
+    if raw_label_mobs and n > 1:
+        max_raw_w = max(m.width for m in raw_label_mobs.values())
+        max_span = max(2.0, 2.0 * SAFE_X - 1.40)
+        max_step = max(step, (max_span - bar_width) / (n - 1))
+        desired_step = max_raw_w / 0.88
+        step = max(step, min(max_step, desired_step))
+
+    if raw_label_mobs:
+        max_raw_w = max(m.width for m in raw_label_mobs.values())
+        max_lbl_w = max(0.85, step * 0.88)
+        uniform_scale = min(1.0, max_lbl_w / max_raw_w) if max_raw_w > 0 else 1.0
+        if uniform_scale < 1.0:
+            for lbl_mob in raw_label_mobs.values():
+                lbl_mob.scale(uniform_scale)
+
+    total_span = bar_width + (n - 1) * step
     plinth_w = total_span + 0.90
     plinth_h = 0.24
     plinth_d = bar_depth + 0.50
@@ -130,14 +190,13 @@ def bar_chart_3d(
     plinth = Prism(
         dimensions=[plinth_w, plinth_h, plinth_d],
         fill_color=plinth_color,
-        fill_opacity=0.96,
-        stroke_color=border_color,
-        stroke_width=1.4,
+        fill_opacity=1.0,
+        stroke_width=0,
     )
     plinth_trim = Prism(
         dimensions=[plinth_w * 0.98, 0.05, plinth_d * 1.02],
         fill_color=trim_color,
-        fill_opacity=0.92,
+        fill_opacity=1.0,
         stroke_width=0,
     )
     plinth_trim.move_to([0.0, plinth_h / 2.0 + 0.025, 0.0])
@@ -148,14 +207,10 @@ def bar_chart_3d(
     labels_grp = VGroup()
 
     base_top_y = plinth_h / 2.0 + 0.05
-    step = bar_width + spacing
     start_x = total_span / 2.0 - bar_width / 2.0 if rtl else -total_span / 2.0 + bar_width / 2.0
     direction = -1.0 if rtl else 1.0
 
-    safe_label_pt = max(MIN_FONT_SIZE, int(label_size))
-    safe_val_pt = max(MIN_FONT_SIZE, int(value_size))
-    label_fg = ensure_contrast(C.CREAM, C.BG)
-
+    callout_specs = []
     for idx, (val, raw_s) in enumerate(zip(numeric_vals, raw_texts)):
         frac = max(0.06, min(1.0, val / ceiling))
         h = max(0.28, max_height * frac)
@@ -165,42 +220,59 @@ def bar_chart_3d(
         column = Prism(
             dimensions=[bar_width, h, bar_depth],
             fill_color=col_color,
-            fill_opacity=0.96,
-            stroke_color=border_color,
-            stroke_width=1.0,
+            fill_opacity=1.0,
+            stroke_width=0,
         )
         column.move_to([x, base_top_y + h / 2.0, 0.0])
 
         cap = Prism(
             dimensions=[bar_width * 0.92, 0.06, bar_depth * 0.92],
             fill_color=C.CREAM,
-            fill_opacity=0.85,
+            fill_opacity=0.90,
             stroke_width=0,
         )
         cap.move_to([x, base_top_y + h + 0.03, 0.0])
-        bars_grp.add(VGroup(column, cap))
+        bar_item = VGroup(column, cap)
+        bars_grp.add(bar_item)
 
         use_pct = is_percent or ("%" in raw_s) or ("٪" in raw_s)
-        callout_color = ensure_contrast(col_color, C.BG, large=True)
+        callout_color = ensure_contrast(col_color, C.BG, large=False)
         if use_pct:
             val_mob = pct_num(raw_s, size=safe_val_pt, color=callout_color)
         else:
             val_mob = bignum(raw_s, size=safe_val_pt, color=callout_color)
-        val_mob.move_to([x, base_top_y + h + 0.36, bar_depth / 2.0 + 0.05])
+        callout_specs.append((bar_item, val_mob))
+
+    # Tilt 3D geometry FIRST so callouts & x-axis labels use post-tilt projected bounds
+    geom_grp = VGroup(base_grp, bars_grp)
+    geom_grp.move_to([0.0, 0.0, 0.0])
+    _apply_tilt(geom_grp, tilt_deg)
+
+    front_z = geom_grp.get_z() + geom_grp.depth / 2.0 + 0.08
+    min_callout_clearance = 0.34
+    for bar_item, val_mob in callout_specs:
+        bar_top = bar_item.get_top()
+        val_mob.move_to([bar_top[0], bar_top[1] + min_callout_clearance + val_mob.height / 2.0, front_z])
         callouts_grp.add(val_mob)
 
-        if labels and idx < len(labels) and labels[idx]:
-            lbl_mob = big(str(labels[idx]), size=safe_label_pt, color=label_fg)
-            max_lbl_w = step * 0.82
-            if lbl_mob.width > max_lbl_w and lbl_mob.width > 0:
-                lbl_mob.scale_to_fit_width(max_lbl_w)
-            lbl_mob.move_to([x, -plinth_h / 2.0 - 0.42, bar_depth / 2.0 + 0.08])
+    if raw_label_mobs:
+        base_bot_y = base_grp.get_bottom()[1]
+        max_lbl_h = max(m.height for m in raw_label_mobs.values())
+        lbl_cy = base_bot_y - 0.34 - max_lbl_h / 2.0
+        for idx, lbl_mob in raw_label_mobs.items():
+            bar_cx = bars_grp.submobjects[idx].get_center()[0]
+            lbl_mob.move_to([bar_cx, lbl_cy, front_z])
             labels_grp.add(lbl_mob)
 
     chart = VGroup(base_grp, bars_grp, callouts_grp, labels_grp)
     chart.move_to([0.0, 0.0, 0.0])
-    _apply_tilt(chart, tilt_deg)
     frame_3d_safe(chart)
+
+    # Guarantee >= 0.28 scene-unit post-tilt clearance even if frame_3d_safe scaled chart down
+    for bar_item, val_mob in zip(bars_grp.submobjects, callouts_grp.submobjects):
+        gap = val_mob.get_bottom()[1] - bar_item.get_top()[1]
+        if gap < 0.28:
+            val_mob.shift(UP * (0.28 - gap + 0.01))
 
     chart.base = base_grp
     chart.bars = bars_grp
@@ -356,17 +428,13 @@ def orbital_network_3d(
     labels_grp = VGroup()
 
     if center_icon:
-        c_ic = deep_icon(center_icon, orbit_color, height=center_radius * 1.15)
+        c_ic = _safe_deep_icon(center_icon, orbit_color, hub_color, height=center_radius * 1.15)
         c_ic.move_to([0.0, 0.0, center_radius + 0.08])
         icons_grp.add(c_ic)
 
-    if center_label:
-        c_lbl = big(str(center_label), size=safe_pt, color=label_fg)
-        ring_bottom_y = -(orbit_radius * math.cos(tilt_rad) + node_radius + 0.44)
-        c_lbl.move_to([0.0, ring_bottom_y, center_radius + 0.08])
-        labels_grp.add(c_lbl)
-
     n = len(node_labels)
+    sat_label_mobs = []
+    sat_entries = []
     for i, n_lbl in enumerate(node_labels):
         angle = math.pi / 2.0 - (2.0 * math.pi * i / n)
         x = orbit_radius * math.cos(angle)
@@ -395,18 +463,56 @@ def orbital_network_3d(
         connectors_grp.add(conn)
 
         if node_icons and i < len(node_icons) and node_icons[i]:
-            n_ic = deep_icon(node_icons[i], C.CREAM, height=node_radius * 1.15)
+            n_ic = _safe_deep_icon(node_icons[i], C.CREAM, n_col, height=node_radius * 1.15)
             n_ic.move_to(pos + np.array([0.0, 0.0, node_radius + 0.06]))
             icons_grp.add(n_ic)
 
         if n_lbl:
             lbl = big(str(n_lbl), size=safe_pt, color=label_fg)
-            if lbl.width > 2.4 and lbl.width > 0:
-                lbl.scale_to_fit_width(2.4)
-            x_off = (0.22 if x > 0.15 else (-0.22 if x < -0.15 else 0.0))
-            y_off = (node_radius + 0.34) * (1.0 if y >= 0 else -1.0)
-            lbl.move_to(pos + np.array([x_off, y_off, node_radius + 0.08]))
-            labels_grp.add(lbl)
+            sat_label_mobs.append(lbl)
+            sat_entries.append((sat, pos, lbl))
+
+    # Normalize satellite label scaling uniformly so peer labels keep mobile-readable parity
+    if sat_label_mobs:
+        max_w = max(m.width for m in sat_label_mobs)
+        if max_w > 2.4:
+            u_scale = 2.4 / max_w
+            for m in sat_label_mobs:
+                m.scale(u_scale)
+
+    for sat, pos, lbl in sat_entries:
+        x, y, z = float(pos[0]), float(pos[1]), float(pos[2])
+        if abs(x) > orbit_radius * 0.35:
+            lbl.next_to(sat, RIGHT if x > 0 else LEFT, buff=0.24)
+            if abs(y) > orbit_radius * 0.25:
+                lbl.shift((UP if y > 0 else DOWN) * 0.14)
+        else:
+            lbl.next_to(sat, UP if y >= 0 else DOWN, buff=0.26)
+        lbl.set_z(z + node_radius + 0.08)
+        labels_grp.add(lbl)
+
+    # Resolve any residual pairwise label collisions on dense mobile rings
+    for i in range(len(sat_label_mobs)):
+        for j in range(i + 1, len(sat_label_mobs)):
+            a, b = sat_label_mobs[i], sat_label_mobs[j]
+            if _boxes_overlap(a, b, pad=0.08):
+                dy = (a.get_top()[1] - b.get_bottom()[1] + 0.12) if a.get_center()[1] >= b.get_center()[1] else (b.get_top()[1] - a.get_bottom()[1] + 0.12)
+                if a.get_center()[1] >= b.get_center()[1]:
+                    a.shift(UP * (dy * 0.5))
+                    b.shift(DOWN * (dy * 0.5))
+                else:
+                    b.shift(UP * (dy * 0.5))
+                    a.shift(DOWN * (dy * 0.5))
+
+    if center_label:
+        c_lbl = big(str(center_label), size=safe_pt, color=label_fg)
+        lowest_y = min(
+            [orbit_ring.get_bottom()[1]]
+            + [m.get_bottom()[1] for m in nodes_grp.submobjects]
+            + [m.get_bottom()[1] for m in labels_grp.submobjects]
+        )
+        c_lbl.move_to([0.0, lowest_y - 0.34 - c_lbl.height / 2.0, center_radius + 0.08])
+        labels_grp.add(c_lbl)
 
     network = VGroup(orbit_ring, connectors_grp, hub, nodes_grp, icons_grp, labels_grp)
     frame_3d_safe(network)
@@ -440,43 +546,53 @@ def institutional_plaque_3d(
     accent trims, optional bundled duotone icon, KPI readout, and Arabic typography."""
     slab_color = body_color or C.SURFACE
     trim_color = _ui_color(accent or C.GOLD, slab_color)
+    trim_color = _ui_color(trim_color, C.BG)
 
     back_plinth = Prism(
         dimensions=[width + 0.16, height + 0.16, depth * 0.45],
         fill_color=C.BG,
-        fill_opacity=0.92,
+        fill_opacity=1.0,
         stroke_width=0,
     ).move_to([0.0, 0.0, -depth * 0.35])
 
+    # Unstroked opaque 3D extrusion body prevents 2D Cairo back-face wireframe bleed when tilted
     main_slab = Prism(
         dimensions=[width, height, depth],
         fill_color=slab_color,
-        fill_opacity=0.97,
-        stroke_color=trim_color,
-        stroke_width=1.4,
+        fill_opacity=1.0,
+        stroke_width=0,
     )
+
+    front_border = Rectangle(
+        width=width,
+        height=height,
+        fill_opacity=0.0,
+        stroke_color=trim_color,
+        stroke_width=2.2,
+        stroke_opacity=1.0,
+    ).move_to([0.0, 0.0, depth / 2.0 + 0.005])
 
     top_trim = Prism(
         dimensions=[width * 0.96, 0.09, depth * 1.12],
         fill_color=trim_color,
-        fill_opacity=0.98,
+        fill_opacity=1.0,
         stroke_width=0,
     ).move_to([0.0, height / 2.0 + 0.045, 0.0])
 
     bot_trim = Prism(
         dimensions=[width * 0.96, 0.06, depth * 1.08],
         fill_color=trim_color,
-        fill_opacity=0.82,
+        fill_opacity=1.0,
         stroke_width=0,
     ).move_to([0.0, -height / 2.0 - 0.03, 0.0])
 
     slab_grp = VGroup(back_plinth, main_slab)
-    trim_grp = VGroup(top_trim, bot_trim)
+    trim_grp = VGroup(front_border, top_trim, bot_trim)
 
     content_parts = []
     max_inner = width - 0.85
     if icon_name:
-        content_parts.append(deep_icon(icon_name, trim_color, height=0.62))
+        content_parts.append(_safe_deep_icon(icon_name, trim_color, slab_color, height=0.62))
 
     if value_text is not None:
         vs = str(value_text)
@@ -533,15 +649,13 @@ def building_tower_3d(
     floors = max(1, int(floors))
     tower_color = body_color or C.SURFACE
     trim_color = _ui_color(accent or C.GOLD, C.BG)
-    border_color = _ui_color(C.BORDER, C.BG)
 
     podium_h = 0.14
     podium = Prism(
         dimensions=[width * 1.04, podium_h, depth * 1.04],
         fill_color=C.INDIGO,
-        fill_opacity=0.96,
-        stroke_color=trim_color,
-        stroke_width=1.4,
+        fill_opacity=1.0,
+        stroke_width=0,
     )
 
     tiers_grp = VGroup()
@@ -550,16 +664,15 @@ def building_tower_3d(
         block = Prism(
             dimensions=[width, floor_height * 0.90, depth],
             fill_color=tower_color,
-            fill_opacity=0.96,
-            stroke_color=border_color,
-            stroke_width=1.0,
+            fill_opacity=1.0,
+            stroke_width=0,
         )
         block.move_to([0.0, cur_y + floor_height * 0.45, 0.0])
 
         band = Prism(
             dimensions=[width * 1.01, floor_height * 0.06, depth * 1.01],
             fill_color=trim_color,
-            fill_opacity=0.88,
+            fill_opacity=1.0,
             stroke_width=0,
         )
         band.move_to([0.0, cur_y + floor_height * 0.94, 0.0])
@@ -570,7 +683,7 @@ def building_tower_3d(
     crown = Prism(
         dimensions=[width, 0.08, depth],
         fill_color=trim_color,
-        fill_opacity=0.96,
+        fill_opacity=1.0,
         stroke_width=0,
     )
     crown.move_to([0.0, cur_y + 0.04, 0.0])
@@ -579,7 +692,7 @@ def building_tower_3d(
 
     emblem_mob = None
     if icon_name:
-        emblem_mob = deep_icon(icon_name, trim_color, height=0.78)
+        emblem_mob = _safe_deep_icon(icon_name, trim_color, C.BG, height=0.78)
         emblem_mob.move_to([0.0, cur_y + 0.56, depth * 0.38])
         parts.append(emblem_mob)
 

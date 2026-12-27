@@ -24,12 +24,14 @@ from components.plates import (
     DEFAULT_H,
     DEFAULT_W,
     INDIGO_RGB as INDIGO,
+    _is_valid_cached_file,
     _source_fingerprint,
     assemble_rgba as _assemble,
     atomic_save_image as _atomic_save,
     atomic_save_image as atomic_save_image,
     cache_key as _cache_key,
     composite_radial_glow,
+    fast_gaussian_blur as _fast_blur,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
     make_clean_indigo_backdrop as make_clean_indigo_backdrop,
@@ -104,9 +106,9 @@ def render_framed_portrait_plate(
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         src = Image.open(src_path).convert("RGB")
-        img = ImageOps.fit(src, (px_w, px_h), Image.LANCZOS, centering=focus)
+        img = ImageOps.fit(src, (px_w, px_h), Image.Resampling.LANCZOS, centering=focus)
         img = ImageEnhance.Color(img).enhance(1.04)
         img = ImageEnhance.Contrast(img).enhance(1.04)
         img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=115, threshold=2))
@@ -279,7 +281,7 @@ def _ensure_src_path(name):
 
 
 def _cover(img, w, h):
-    return ImageOps.fit(img, (w, h), Image.LANCZOS)
+    return ImageOps.fit(img, (w, h), Image.Resampling.LANCZOS)
 
 
 def _src_stamp(name):
@@ -310,7 +312,7 @@ def render_bg_plate(name, darken=0.58, tint=0.22, scrims=(("bottom", 0.85, 0.55)
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         if src_path.exists():
             img = _vignette(_grade(_cover(_open(name), DEFAULT_W, DEFAULT_H), darken, tint))
             for side, s, f in scrims:
@@ -335,8 +337,8 @@ def gauge_plate(name="baghdad_clean.jpg"):
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
-    if not out.exists():
-        img = _cover(_open(name), DEFAULT_W, DEFAULT_H).filter(ImageFilter.GaussianBlur(26))
+    if not _is_valid_cached_file(out):
+        img = _fast_blur(_cover(_open(name), DEFAULT_W, DEFAULT_H), 26)
         img = _grade(img, darken=1.02, tint=0.24, sat=0.95, con=1.02)
         img = _scrim(_scrim(_vignette(img, 0.34), "top", 0.55, 0.40), "bottom", 0.49, 0.52)
         _atomic_save(img, out, quality=92)
@@ -353,7 +355,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         w, h = 1100, int(1100 * ratio)
         img = _scrim(_grade(_cover(_open(name), w, h), darken, tint, sat=1.12),
                      "bottom", 0.45, 0.4)
@@ -369,7 +371,7 @@ def render_glow_plate(color=(240, 180, 41), alpha=110, size=900, blur=40):
     """Headless vectorized radial light pool generator; returns cached file Path."""
     key = _cache_key("glow", (tuple(color), alpha, size)) + ".png"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         img = make_radial_glow_image(color=color, alpha=alpha, size=size, blur=blur)
         _atomic_save(img, out)
     return out
@@ -390,7 +392,7 @@ def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half
         source_path=(r_src, l_src),
     ) + ".jpg"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         w, h = DEFAULT_W, DEFAULT_H
         if half:
             hw = int(w * seam) + blur * 2
@@ -421,7 +423,7 @@ def _render_custom_phone_plate(tilt=3, *, top=(24, 46, 94), bottom=(12, 16, 48),
         source_path=src_photo if (src_photo and src_photo.is_file()) else None,
     ) + ".png"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         w, h = 600, 1220
         r_outer = 92
         pad_x, pad_y = 130, 120
@@ -431,7 +433,7 @@ def _render_custom_phone_plate(tilt=3, *, top=(24, 46, 94), bottom=(12, 16, 48),
             cut = Image.open(src_photo).convert("RGBA")
             alpha_min = cut.getchannel("A").getextrema()[0]
             if alpha_min < 245:
-                cut.thumbnail((w, h), Image.LANCZOS)
+                cut.thumbnail((w, h), Image.Resampling.LANCZOS)
                 cw, ch = cut.size
                 out_img = _assemble(cut, (cw + 200, ch + 200), (100, 88), 28, 36, 36, tilt=tilt)
                 _atomic_save(out_img, out)
@@ -546,7 +548,7 @@ def _render_custom_phone_plate(tilt=3, *, top=(24, 46, 94), bottom=(12, 16, 48),
         body_with_shadow = _assemble(frame, (w + pad_x * 2, h + pad_y * 2), (pad_x, pad_y), 28, r_outer, 40)
         canvas.alpha_composite(body_with_shadow, (0, 0))
         if tilt:
-            canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
+            canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
         _atomic_save(canvas, out)
     return out
 
@@ -567,7 +569,7 @@ def render_phone_plate(tilt=3, *, top=None, bottom=None, rim=None,
 
     key = _cache_key("phone_hw_v2", (tilt, 640, 1280)) + ".png"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         cw, ch = 640, 1280
         btn_pad = 14
         bw, bh = cw + btn_pad * 2, ch
@@ -780,7 +782,7 @@ def render_document_real_plate(tilt=-1.6):
     """Headless vectorized photographic decree generator; returns cached file Path."""
     key = _cache_key("document_real_v6", (1500, 1020, tilt)) + ".png"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         random.seed(590)
         w, h = 1500, 1020
         xs = (np.arange(w, dtype=np.float32) / float(w))[None, :]
@@ -818,7 +820,7 @@ def render_document_real_plate(tilt=-1.6):
             ld.ellipse([w * 0.35 - i * 30, -h * 0.75 - i * 22,
                         w * 1.35 + i * 30, h * 0.65 + i * 22], fill=max(0, 90 - i * 3))
         paper = Image.composite(ImageEnhance.Brightness(paper).enhance(1.10), paper,
-                                light.filter(ImageFilter.GaussianBlur(90)))
+                                _fast_blur(light, 90, scale_threshold=1000))
         d = ImageDraw.Draw(paper, "RGBA")
         d.rectangle([46, 46, w - 46, h - 46], outline=(122, 94, 52, 200), width=3)
         d.rectangle([60, 60, w - 60, h - 60], outline=(122, 94, 52, 110), width=1)
@@ -860,7 +862,7 @@ def render_document_real_plate(tilt=-1.6):
         holes = Image.effect_noise(stamp.size, 90).point(lambda v: 0 if v > 168 else 255)
         stamp.putalpha(Image.composite(stamp.split()[3],
                                        Image.new("L", stamp.size, 0), holes))
-        stamp = stamp.rotate(9, resample=Image.BICUBIC, expand=True)
+        stamp = stamp.rotate(9, resample=Image.Resampling.BICUBIC, expand=True)
         paper.paste(stamp, (int(w * 0.47), int(h * 0.60)), stamp)
         d = ImageDraw.Draw(paper, "RGBA")
         fold = 190
@@ -890,10 +892,10 @@ def delivery_driver_plate():
         source_path=src_path,
     ) + ".jpg"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         w, h = DEFAULT_W, DEFAULT_H
         src = _open("ch02_04/delivery_boxes.jpg")
-        img = ImageOps.fit(src, (w, h), Image.LANCZOS, centering=(0.55, 0.52))
+        img = ImageOps.fit(src, (w, h), Image.Resampling.LANCZOS, centering=(0.55, 0.52))
         img = img.filter(ImageFilter.UnsharpMask(radius=2.5, percent=120, threshold=2))
         img = ImageEnhance.Brightness(ImageEnhance.Contrast(
             ImageEnhance.Color(img).enhance(1.16)).enhance(1.12)).enhance(0.76)
@@ -1035,10 +1037,10 @@ def gauge_face_disc(rel, diam, rim_hex):
     src_path = _ensure_src_path(rel)
     key = _cache_key("gdisc2_skyscrim", (rel, rim_hex, 900), source_path=src_path) + ".png"
     out = _graded_path(key)
-    if not out.exists():
+    if not _is_valid_cached_file(out):
         rim = hex_to_rgb(rim_hex)
         s = 900
-        img = ImageOps.fit(_open(rel), (s, s), Image.LANCZOS, centering=(0.5, 0.42))
+        img = ImageOps.fit(_open(rel), (s, s), Image.Resampling.LANCZOS, centering=(0.5, 0.42))
         img = ImageEnhance.Brightness(ImageEnhance.Contrast(
             ImageEnhance.Color(img).enhance(1.10)).enhance(1.12)).enhance(0.62)
         img = Image.blend(img, Image.new("RGB", (s, s), INDIGO), 0.38)

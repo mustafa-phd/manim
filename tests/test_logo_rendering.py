@@ -1,12 +1,12 @@
 """Dedicated unit tests for top-left brand logo rasterization, loading, and fallback.
 
 Verifies the root-level fix for the black top-left brand logo bug:
-1. Bundled 4K-ready transparent RGBA PNG (brand/logo_nobg.png) has transparent
+1. Bundled 4K-ready transparent RGBA PNG (assets/brand/logo_nobg.png) has transparent
    corners and full purple/blue/green brand colors.
 2. header() returns a crisp full-color ImageMobject (never a black SVGMobject)
    positioned top-left at z_index=1000.
 3. _rasterize_logo_png() uses the bundled PNG in minimal environments and
-   _rasterize_svg_to_png() can live-rasterize brand/logo_nobg.svg when needed.
+   _rasterize_svg_to_png() can live-rasterize assets/brand/logo_nobg.svg when needed.
 4. Hardened SVGMobject fallback strips url(#...) gradients to actual <stop>
    brand hex colors so it can never silently render solid black.
 
@@ -58,11 +58,11 @@ def _assert_transparent_corners(rgba: np.ndarray) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 1. Bundled 4K-ready transparent PNG (brand/logo_nobg.png)
+# 1. Bundled 4K-ready transparent PNG (assets/brand/logo_nobg.png)
 # ---------------------------------------------------------------------------
 
 def test_bundled_logo_png_is_high_res_transparent_and_full_color():
-    assert layout.LOGO_BUNDLED_PNG.exists(), "brand/logo_nobg.png must be bundled"
+    assert layout.LOGO_BUNDLED_PNG.exists(), "assets/brand/logo_nobg.png must be bundled"
     with Image.open(layout.LOGO_BUNDLED_PNG) as im:
         assert im.mode == "RGBA"
         assert im.width >= 1024 and im.height >= 400, (

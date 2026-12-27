@@ -10,7 +10,7 @@ Root-level architecture for the `shorts/` package:
 - Hand-built RTL bars (`short_rtl_bar`) start at 0 on the RIGHT and grow toward 100 on the LEFT.
 - Non-dimming RTL reveal animations (`ShortWriteRTL`, `ShortPopIn`) — never `Write`/`FadeIn` on Arabic.
 - True-3D vertical builders wrap `components/three_d.py` (`radial_gauge_3d`, `bar_chart_3d`,
-  `institutional_plaque_3d`) with multicolor `icons/` badges and vertical safe-zone sizing.
+  `institutional_plaque_3d`) with multicolor `assets/icons/` badges and vertical safe-zone sizing.
 - Caption bars enforce >= 0.85 dark-indigo opacity and >= 4.5:1 WCAG 2.2 AA contrast over `#FFFFFF`.
 """
 from __future__ import annotations
@@ -104,7 +104,7 @@ from shorts.theme import (
 from pipeline.theme import C as ROOT_PALETTE
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ICONS_ROOT = REPO_ROOT / "icons"
+ICONS_ROOT = REPO_ROOT / "assets" / "icons"
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 
 _INLINE_LTR_RE = re.compile(
@@ -502,7 +502,7 @@ short_pop_in = pop_in
 
 
 # ---------------------------------------------------------------------------
-# Multicolor SVG Icon Loader (icons/bootstrap, icons/fa_pro, icons/material)
+# Multicolor SVG Icon Loader (assets/icons/bootstrap, assets/icons/fa_pro, assets/icons/material)
 # ---------------------------------------------------------------------------
 _DEFAULT_PACK_SEARCH = (
     "fa_pro/duotone",
@@ -514,7 +514,7 @@ _DEFAULT_PACK_SEARCH = (
 
 
 def discover_icon_path(name_or_path: str, pack: str | None = "fa_pro/duotone") -> Path:
-    """Resolve a real SVG icon from the bundled `icons/` library."""
+    """Resolve a real SVG icon from the bundled `assets/icons/` library."""
     raw = Path(name_or_path)
     if raw.is_file():
         return raw

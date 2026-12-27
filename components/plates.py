@@ -40,6 +40,7 @@ _PROCEDURAL_SOURCE_TYPES = frozenset({
     "procedural_4k_plate",
     "procedural-cinematic",
     "ai_4k_plate",
+    "indigo_backdrop",
 })
 
 
@@ -151,11 +152,32 @@ def _source_fingerprint(source_path):
     return (st.st_size, h.hexdigest())
 
 
+def _is_valid_cached_file(path: Path) -> bool:
+    """Return True when `path` is an existing non-empty cached render file."""
+    return path.is_file() and path.stat().st_size > 0
+
+
+def fast_gaussian_blur(img, radius: float, *, scale_threshold: int = 1600, scale: int = 4):
+    """Fast 1/4-resolution Gaussian blur for 4K/large images (visually equivalent, ~10x faster)."""
+    if not radius or float(radius) <= 0.0:
+        return img
+    w, h = img.size
+    if max(w, h) >= scale_threshold and float(radius) >= 2.0 and scale > 1:
+        sw, sh = max(16, w // scale), max(16, h // scale)
+        scaled_r = max(0.5, float(radius) / float(scale))
+        small = img.resize((sw, sh), Image.Resampling.BILINEAR)
+        small = small.filter(ImageFilter.GaussianBlur(scaled_r))
+        return small.resize((w, h), Image.Resampling.BILINEAR)
+    return img.filter(ImageFilter.GaussianBlur(float(radius)))
+
+
 def atomic_save_image(img, dest_path, **save_kwargs):
     """Write a PIL image atomically via a sibling temp file + os.replace()."""
     dest_path = Path(dest_path)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     suffix = dest_path.suffix or ".png"
+    if suffix.lower() == ".png" or str(save_kwargs.get("format", "")).upper() == "PNG":
+        save_kwargs.setdefault("compress_level", 1)
     fd, tmp_name = tempfile.mkstemp(
         dir=str(dest_path.parent),
         prefix=f".{dest_path.stem}.",
@@ -274,7 +296,7 @@ def cover_crop(img, w, h, focus=(0.5, 0.5), zoom=1.0, center_mode=False):
         img = img.crop((x, y, int(x + cw), int(y + ch)))
     scale = max(w / img.width, h / img.height)
     nw, nh = round(img.width * scale), round(img.height * scale)
-    img = img.resize((nw, nh), Image.LANCZOS)
+    img = img.resize((nw, nh), Image.Resampling.LANCZOS)
     if center_mode:
         x = min(max(round(focus[0] * nw - w / 2), 0), nw - w)
         y = min(max(round(focus[1] * nh - h / 2), 0), nh - h)
@@ -412,8 +434,7 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
     16:9 landscape and 9:16 vertical Shorts) whenever `width`/`height` are omitted.
     """
     cache_path = Path(cache_path)
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    if not cache_path.exists() and img is not None:
+    if not _is_valid_cached_file(cache_path) and img is not None:
         built = img() if callable(img) else img
         if built is not None:
             atomic_save_image(built, cache_path, quality=quality)
@@ -441,7 +462,7 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
                     px_scale=220, sharpen=False, center_mode=False):
     """Parameterized framed photo card with depth shadow (unifies shots05 & shots11)."""
     cache_path = Path(cache_path)
-    if not cache_path.exists():
+    if not _is_valid_cached_file(cache_path):
         resolved_img = src_img() if callable(src_img) else src_img
         if isinstance(resolved_img, (str, Path)):
             resolved_img = Image.open(resolved_img).convert("RGB")
@@ -555,7 +576,7 @@ def assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur,
             radius, outline=rim, width=6,
         )
     if tilt:
-        canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
+        canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
     return canvas
 
 
@@ -712,8 +733,10 @@ class ChapterPlateEngine:
 
     def obj_mob(self, img: Image.Image | None, key: str, width: float):
         out = self.cache_dir / key
-        if img is not None and not out.exists():
-            atomic_save_image(img, out)
+        if not _is_valid_cached_file(out) and img is not None:
+            built = img() if callable(img) else img
+            if built is not None:
+                atomic_save_image(built, out)
         mob = _manim().ImageMobject(str(out))
         mob.scale_to_fit_width(width)
         return mob
@@ -756,14 +779,14 @@ class ChapterPlateEngine:
             source_path=src_path,
         )
         out = self.cache_dir / key
-        if out.exists():
+        if _is_valid_cached_file(out):
             return out
         img = self.grade(
             self.cover(self.open(name), DEFAULT_W, DEFAULT_H, focus, zoom),
             darken, tint, sat, sharpen=sharpen,
         )
         if blur:
-            img = img.filter(ImageFilter.GaussianBlur(blur))
+            img = fast_gaussian_blur(img, blur)
         finished = self.finish(img, scrims)
         return atomic_save_image(finished, out, quality=quality)
 
@@ -806,7 +829,7 @@ class ChapterPlateEngine:
             source_path=src_path,
         )
         out = self.cache_dir / key
-        if out.exists():
+        if _is_valid_cached_file(out):
             return out
         w, h = DEFAULT_W, DEFAULT_H
         t_bg = np.arange(w, dtype=np.float32) / float(w)
@@ -821,7 +844,7 @@ class ChapterPlateEngine:
         pw = int(w * frac)
         ph = self.grade(self.cover(self.open(name), pw, h, focus, zoom), darken, tint, sat=1.18)
         if blur:
-            ph = ph.filter(ImageFilter.GaussianBlur(blur))
+            ph = fast_gaussian_blur(ph, blur)
         t_m = np.arange(pw, dtype=np.float32) / float(max(pw, 1))
         a = np.clip(t_m / 0.36 if side == "right" else (1.0 - t_m) / 0.36, 0.0, 1.0)
         mask_row = np.clip(255.0 * (a * a), 0, 255).astype(np.uint8)
@@ -877,14 +900,14 @@ class ChapterPlateEngine:
             source_path=(r_src, l_src),
         )
         out = self.cache_dir / key
-        if out.exists():
+        if _is_valid_cached_file(out):
             return out
         w, h = DEFAULT_W, DEFAULT_H
 
         def _side(rel, focus, zoom, sat, blur):
             im = self.cover(self.open(rel), w, h, focus, zoom)
             if blur:
-                im = im.filter(ImageFilter.GaussianBlur(blur))
+                im = fast_gaussian_blur(im, blur)
             return self.grade(im, darken, tint, sat)
 
         r_img = _side(right_rel, rfocus, rzoom, rsat, rblur)
@@ -934,7 +957,7 @@ __all__ = [
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "make_clean_indigo_backdrop",
     "get_frame_dimensions", "plate_resolution_for_frame",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
-    "atomic_save_image", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
+    "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
     "build_plate_mob", "make_photo_card", "ChapterPlateEngine",
     "rounded_mask", "shadow_layer", "assemble_rgba",

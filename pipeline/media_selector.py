@@ -2120,7 +2120,7 @@ def _module_asset_bases():
 def _resolve_discovered_asset_literal(val, base, real_root):
     """Resolve an image string literal to its canonical POSIX path under assets/real/."""
     val = (val or "").strip()
-    if not val or val in _GENERATED_OUTPUT_FILENAMES or val.startswith("brand/"):
+    if not val or val in _GENERATED_OUTPUT_FILENAMES or val.startswith(("brand/", "assets/brand/")):
         return None
     if any(val.startswith(p) for p in ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")):
         resolved = (real_root / val).resolve()

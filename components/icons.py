@@ -3,9 +3,9 @@
 Features:
 - Headless-safe (no top-level Manim import; XML parsing & colorization work without Manim).
 - Indexes and loads SVG icons across ALL bundled packs:
-  - `bootstrap` (`icons/bootstrap/*.svg`)
-  - `fa_pro` (`icons/fa_pro/<style>/*.svg`, default styles: duotone, brands, solid, regular, ...)
-  - `material` (`icons/material/<style>/*.svg`, default styles: outlined, rounded, sharp)
+  - `bootstrap` (`assets/icons/bootstrap/*.svg`)
+  - `fa_pro` (`assets/icons/fa_pro/<style>/*.svg`, default styles: duotone, brands, solid, regular, ...)
+  - `material` (`assets/icons/material/<style>/*.svg`, default styles: outlined, rounded, sharp)
 - Strict `Path.resolve().is_relative_to(ICONS_ROOT.resolve())` containment blocking `..`,
   absolute paths, null bytes, and symlink escapes.
 - Safe XML parsing/sanitization (strips `<script>` tags and `on*` event handler attributes)
@@ -24,7 +24,7 @@ from pathlib import Path
 from components.tokens import C
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ICONS_ROOT = REPO_ROOT / "icons"
+ICONS_ROOT = REPO_ROOT / "assets" / "icons"
 SUPPORTED_PACKS = ("bootstrap", "fa_pro", "material")
 
 _PACK_DEFAULT_STYLES = {
@@ -167,7 +167,7 @@ def resolve_icon_path(
     Accepts:
       - Bare name: `resolve_icon_path("bank", pack="bootstrap")`
       - Pack + style: `resolve_icon_path("home", pack="material", style="outlined")`
-      - Explicit relative path inside icons/: `resolve_icon_path("fa_pro/duotone/landmark")`
+      - Explicit relative path inside assets/icons/: `resolve_icon_path("fa_pro/duotone/landmark")`
     """
     norm = _validate_token(name, label="icon name")
     if norm.lower().endswith(".svg"):
@@ -344,7 +344,7 @@ def simple_icon(
     style: str | None = None,
     icons_root: Path = ICONS_ROOT,
 ):
-    """Load a clean, uncluttered single-color SVG icon from bundled `icons/` (zero stacked layers)."""
+    """Load a clean, uncluttered single-color SVG icon from bundled `assets/icons/` (zero stacked layers)."""
     return load_icon(
         name,
         pack=pack,
