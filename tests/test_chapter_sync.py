@@ -268,13 +268,13 @@ def test_lint_frame_bounds_flags_oob_text_ignores_plate_and_logo(tmp_path):
     scene.add(ignored_box)
 
     # 5. In-bounds text -> no violation
-    good_text = Text("Safe Title", font_size=36).move_to([0.0, 0.0, 0.0])
+    good_text = Text("Safe Title", font="Noto Kufi Arabic", font_size=36).move_to([0.0, 0.0, 0.0])
     scene.add(good_text)
 
     assert scene.lint_frame_bounds() == []
 
     # 6. Out-of-bounds text exceeding [-6.4, 6.4] -> flagged without raising
-    oob_text = Text("Clipped Title", font_size=36).move_to([6.8, 0.0, 0.0])
+    oob_text = Text("Clipped Title", font="Noto Kufi Arabic", font_size=36).move_to([6.8, 0.0, 0.0])
     scene.add(oob_text)
 
     violations = scene.lint_frame_bounds()
@@ -293,7 +293,7 @@ def test_run_chapter_shots_sequence_sfx_and_zero_mobject_leaks():
 
     class ShotOne(Scene):
         def build(self):
-            return Text("Shot 1", font_size=32)
+            return Text("Shot 1", font="Noto Kufi Arabic", font_size=32)
 
         def construct(self):
             order.append("ShotOne")
@@ -305,13 +305,13 @@ def test_run_chapter_shots_sequence_sfx_and_zero_mobject_leaks():
             order.append("ShotTwo")
             # Verify ShotOne's mobject was swept before ShotTwo ran
             assert len([m for m in self.mobjects if m is not getattr(self, "_logo_mob", None)]) == 0
-            self.add(Text("Shot 2", font_size=32))
+            self.add(Text("Shot 2", font="Noto Kufi Arabic", font_size=32))
 
     class ShotThree(Scene):
         def construct(self):
             order.append("ShotThree")
             assert len([m for m in self.mobjects if m is not getattr(self, "_logo_mob", None)]) == 0
-            self.add(Text("Shot 3", font_size=32))
+            self.add(Text("Shot 3", font="Noto Kufi Arabic", font_size=32))
 
     scene = SyncedChapterScene()
     logo = common.header()

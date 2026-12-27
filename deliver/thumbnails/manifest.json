@@ -5,6 +5,8 @@
   "aspect_ratio": "16:9",
   "bg_color": "#12002B",
   "has_channel_logo": false,
+  "font_family": "Noto Kufi Arabic",
+  "font_file": "NotoKufiArabic-Bold.ttf",
   "question_primary": "تخلصك من الورق؟",
   "question_secondary": "لو ضرائب عالتوصيل؟",
   "highlight_badge": "بالأرقام الرسمية",

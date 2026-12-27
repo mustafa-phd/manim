@@ -11,6 +11,7 @@ from manim import (BOLD, DOWN, LEFT, RIGHT, UP, AnnularSector, Arc,
                    DecimalNumber, Dot, Group, Line, Rectangle,
                    RoundedRectangle, Text, VGroup)
 
+from arabic_text import AR_FONT
 from components.badges import CREAM, GOLD, big, bignum, pct_num
 
 
@@ -27,7 +28,7 @@ def rtl_counter(value, size=150, color=GOLD, decimal_places=0,
     kw = {
         "num_decimal_places": decimal_places,
         "group_with_commas": group_with_commas,
-        "mob_class": partial(Text, font="Noto Kufi Arabic", weight=BOLD),
+        "mob_class": partial(Text, font=AR_FONT, weight=BOLD),
         "color": color,
     }
     if use_font_size:

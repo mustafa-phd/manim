@@ -75,6 +75,8 @@ def validate_palette():
 
 
 # ---------- typography (Manim font_size) -----------------------------------------------------
+FONT = "Noto Kufi Arabic"
+AR_FONT = FONT
 SIZE = SimpleNamespace(display=72, h1=52, h2=40, body=32, caption=24, minimum=18)
 SIZE_VERTICAL = SimpleNamespace(display=64, h1=54, h2=48, body=44, caption=42, minimum=42)  # 9:16 2160x3840 Shorts >= 42pt
 

@@ -11,7 +11,9 @@ Self-contained for the `shorts/` package:
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import re
+import subprocess
 import unicodedata
 from pathlib import Path
 from typing import Optional, Sequence
@@ -57,6 +59,65 @@ from shorts.theme import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "icons"
 AR_FONT = "Noto Kufi Arabic"
+_NOTO_KUFI_SYSTEM_CANDIDATES = (
+    Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf"),
+    Path("/usr/share/fonts/opentype/noto/NotoKufiArabic-Bold.ttf"),
+    Path("/usr/local/share/fonts/NotoKufiArabic-Bold.ttf"),
+)
+
+
+def validate_strict_noto_kufi_font(font: Optional[str]) -> str:
+    """Strictly enforce `Noto Kufi Arabic` with zero fallback to DejaVu, Arial, or sans-serif."""
+    if not isinstance(font, str) or font.strip() != AR_FONT:
+        raise ValueError(
+            f"Strict font requirement violated: expected {AR_FONT!r}, got {font!r}. "
+            "Fallback fonts (DejaVu, Arial, sans-serif, or empty) are forbidden."
+        )
+    return AR_FONT
+
+
+def _resolve_installed_noto_kufi(
+    search_paths: Optional[Sequence[Path]] = None,
+) -> Path:
+    """Resolve an installed Noto Kufi Arabic Bold font file, rejecting any fontconfig fallback."""
+    candidates = _NOTO_KUFI_SYSTEM_CANDIDATES if search_paths is None else tuple(search_paths)
+    for candidate in candidates:
+        p = Path(candidate)
+        if p.is_file() and "notokufiarabic" in p.name.lower():
+            return p
+
+    try:
+        out = subprocess.check_output(
+            ["fc-match", "-f", "%{family}\t%{file}\n", f"{AR_FONT}:style=Bold"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except Exception as exc:
+        raise FileNotFoundError(
+            f"Required font {AR_FONT!r} could not be verified via fontconfig: {exc}"
+        ) from exc
+
+    if "\t" in out:
+        raw_family, raw_file = out.split("\t", 1)
+        families = [f.strip().lower() for f in raw_family.split(",") if f.strip()]
+        matched_path = Path(raw_file.strip())
+        if (
+            AR_FONT.lower() in families
+            and matched_path.is_file()
+            and "notokufiarabic" in matched_path.name.lower()
+        ):
+            return matched_path
+
+    raise FileNotFoundError(
+        f"Strict font requirement failed: {AR_FONT!r} is missing (fontconfig returned {out!r}). "
+        "Silent fallback to DejaVu, Arial, or sans-serif is forbidden."
+    )
+
+
+@lru_cache(maxsize=1)
+def ensure_noto_kufi_available() -> Path:
+    """Verify once per process that `Noto Kufi Arabic` is installed (zero silent Pango fallback)."""
+    return _resolve_installed_noto_kufi()
 
 _LATIN_RE = re.compile(r"[A-Za-z0-9]")
 _DIACRITICS_RE = re.compile(r"[\u064B-\u0652\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]")
@@ -143,6 +204,8 @@ def short_ar(
     glyphs on lam-alef ligatures (لا، الله).
     """
     validated_size = validate_arabic_font_size(size)
+    req_font = validate_strict_noto_kufi_font(kw.pop("font", AR_FONT))
+    ensure_noto_kufi_available()
     fg = ensure_contrast(color, bg_color) if bg_color else color
 
     normalized = unicodedata.normalize("NFC", text)
@@ -154,7 +217,7 @@ def short_ar(
     shown = normalized if keep_diacritics else _DIACRITICS_RE.sub("", normalized)
     mob = MarkupText(
         escape(shown),
-        font=AR_FONT,
+        font=req_font,
         weight=BOLD,
         font_size=validated_size,
         color=fg,
@@ -168,6 +231,7 @@ def short_ar(
         mob.scale_to_fit_width(max_width)
 
     mob.source_text = normalized
+    mob.font_family = req_font
     mob.arabic_font_size = validated_size
     mob.fg_hex = fg
     mob.bg_hex = bg_color
@@ -181,19 +245,23 @@ def short_num(
     color: str = GOLD,
     bg_color: Optional[str] = None,
     max_width: Optional[float] = None,
+    font: str = AR_FONT,
 ) -> MarkupText:
-    """Render bold numeric/metric string with WCAG AA contrast enforcement."""
+    """Render bold numeric/metric string with strict Noto Kufi Arabic & WCAG AA contrast."""
     validated_size = validate_arabic_font_size(size)
+    req_font = validate_strict_noto_kufi_font(font)
+    ensure_noto_kufi_available()
     fg = ensure_contrast(color, bg_color) if bg_color else color
     mob = MarkupText(
         escape(str(value_str)),
-        font=AR_FONT,
+        font=req_font,
         weight=BOLD,
         font_size=validated_size,
         color=fg,
     )
     if max_width is not None and mob.width > max_width:
         mob.scale_to_fit_width(max_width)
+    mob.font_family = req_font
     mob.arabic_font_size = validated_size
     mob.fg_hex = fg
     mob.bg_hex = bg_color
@@ -208,30 +276,36 @@ def short_pct(
     bg_color: Optional[str] = None,
     symbol: str = "%",
     buff: float = 0.08,
+    font: str = AR_FONT,
 ) -> VGroup:
     """Build a BiDi-immune percentage VGroup with `%` explicitly placed LEFT of the number."""
     validated_size = validate_arabic_font_size(size)
+    req_font = validate_strict_noto_kufi_font(font)
+    ensure_noto_kufi_available()
     fg = ensure_contrast(color, bg_color) if bg_color else color
     clean_val = str(value_str).replace("%", "").replace("٪", "").strip()
     num_mob = MarkupText(
         escape(clean_val),
-        font=AR_FONT,
+        font=req_font,
         weight=BOLD,
         font_size=validated_size,
         color=fg,
     )
+    num_mob.font_family = req_font
     pct_mob = MarkupText(
         escape(symbol),
-        font=AR_FONT,
+        font=req_font,
         weight=BOLD,
         font_size=max(SHORTS_TYPE.minimum, validated_size * 0.78),
         color=fg,
     )
+    pct_mob.font_family = req_font
     pct_mob.next_to(num_mob, LEFT, buff=buff)
     pct_mob.align_to(num_mob, DOWN)
     group = VGroup(pct_mob, num_mob)
     group.pct_mobject = pct_mob
     group.num_mobject = num_mob
+    group.font_family = req_font
     group.arabic_font_size = validated_size
     group.fg_hex = fg
     group.bg_hex = bg_color

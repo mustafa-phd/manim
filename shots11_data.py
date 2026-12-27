@@ -270,7 +270,7 @@ def iraq_pass_phone_plate():
     key = "iraq_pass_phone_side_v3"
     if (PLATES / f"{key}.jpg").exists():
         return _plate_mob(None, key)
-    from PIL import ImageFont
+    from arabic_text import load_kufi_pil_font
     ui = Image.new("RGB", (720, 1280), (13, 2, 40))
     d = ImageDraw.Draw(ui)
     for y in range(1280):
@@ -285,8 +285,7 @@ def iraq_pass_phone_plate():
     d.polygon(shield, fill=(255, 255, 255))
     d.line([(cx - 48, cy - 2), (cx - 14, cy + 36), (cx + 54, cy - 52)],
            fill=(13, 90, 80), width=26, joint="curve")
-    font = ImageFont.truetype(
-        "/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf", 96)
+    font = load_kufi_pil_font(96, weight="Bold")
     d.text((360, 735), "عراق باس", font=font, fill=(255, 243, 214),
            anchor="mm", direction="rtl", language="ar")
     for i, col in enumerate([(45, 212, 191), (240, 180, 41),
@@ -728,9 +727,7 @@ class S89WhoSeesData(Scene):
 def _s90_screen():
     """fix6 S90: a realistic «عراق باس» app screen — named documents
     only, no dots, no button, no generic bars."""
-    from PIL import ImageFont
-    bold = "/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf"
-    med = "/usr/share/fonts/truetype/noto/NotoKufiArabic-Medium.ttf"
+    from arabic_text import load_kufi_pil_font
     ui = Image.new("RGB", (720, 1280), (14, 4, 40))
     d = ImageDraw.Draw(ui, "RGBA")
     for y in range(1280):
@@ -744,7 +741,7 @@ def _s90_screen():
                (cx, cy + 48), (cx - 34, cy + 6)], fill=(255, 255, 255))
     d.line([(cx - 19, cy), (cx - 5, cy + 15), (cx + 22, cy - 20)],
            fill=(13, 90, 80), width=11, joint="curve")
-    d.text((498, 122), "عراق باس", font=ImageFont.truetype(bold, 84),
+    d.text((498, 122), "عراق باس", font=load_kufi_pil_font(84, weight="Bold"),
            fill=(255, 243, 214), anchor="rm", direction="rtl",
            language="ar")
     # helium4-D: the mock-up is labelled as such ON the phone,
@@ -755,7 +752,7 @@ def _s90_screen():
     # F3: full phrase at 36px was unreadable on the phone; the
     # short form stands large here, full phrase on the plaque.
     d.text((360, 240), "تصور توضيحي",
-           font=ImageFont.truetype(bold, 52), fill=(26, 10, 0),
+           font=load_kufi_pil_font(52, weight="Bold"), fill=(26, 10, 0),
            anchor="mm", direction="rtl", language="ar")
     # digital-ID card, teal to sky
     card = Image.new("RGB", (624, 330))
@@ -772,15 +769,15 @@ def _s90_screen():
     d.line([88, 550, 196, 550], fill=(120, 84, 10), width=6)
     d.line([142, 512, 142, 588], fill=(120, 84, 10), width=6)
     d.text((620, 402), "الهوية الرقمية",
-           font=ImageFont.truetype(bold, 68), fill=(255, 255, 255),
+           font=load_kufi_pil_font(68, weight="Bold"), fill=(255, 255, 255),
            anchor="rm", direction="rtl", language="ar")
-    d.text((620, 482), "لكل الدوائر", font=ImageFont.truetype(med, 52),
+    d.text((620, 482), "لكل الدوائر", font=load_kufi_pil_font(52, weight="Medium"),
            fill=(230, 250, 245), anchor="rm", direction="rtl",
            language="ar")
     for r in (22, 40, 58):  # fingerprint arcs on the card
         d.arc([298 - r, 545 - r, 298 + r, 545 + r], start=140, end=400,
               fill=(255, 255, 255, 170), width=7)
-    d.text((656, 700), "وثائقك", font=ImageFont.truetype(bold, 54),
+    d.text((656, 700), "وثائقك", font=load_kufi_pil_font(54, weight="Bold"),
            fill=(255, 243, 214), anchor="rm", direction="rtl",
            language="ar")
     rows = [("الهوية الوطنية", (45, 212, 191), "id"),
@@ -816,7 +813,7 @@ def _s90_screen():
                    fill=(255, 255, 255), width=8)
             d.line([gx, gy + 7, gx, gy + 25], fill=(255, 255, 255),
                    width=8)
-        d.text((520, y + 66), label, font=ImageFont.truetype(bold, 54),
+        d.text((520, y + 66), label, font=load_kufi_pil_font(54, weight="Bold"),
                fill=(255, 255, 255), anchor="rm", direction="rtl",
                language="ar")
         d.line([(112, y + 42), (84, y + 66), (112, y + 90)],

@@ -7,9 +7,9 @@ from the rendered Arabic label so text never clips or touches borders.
 from pathlib import Path
 
 from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
-                   MarkupText, RoundedRectangle, SVGMobject, Text, VGroup)
+                   RoundedRectangle, SVGMobject, Text, VGroup)
 
-from arabic_text import ar
+from arabic_text import AR_FONT, ar
 from theme import C, HEADLINE_MAX_WIDTH, best_text_color, ensure_contrast
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -143,7 +143,7 @@ def deep_icon(name, color, height=0.9):
 
 def num(text, size=44, color=C.TEXT):
     """Latin digits/symbols in bold Noto Kufi Arabic (percent mapped to ٪)."""
-    return Text(str(text).replace("%", "٪"), font="Noto Kufi Arabic",
+    return Text(str(text).replace("%", "٪"), font=AR_FONT,
                 weight=BOLD, font_size=size, color=color)
 
 
@@ -295,9 +295,8 @@ def arabic_question(size=235, color=GOLD):
 
 
 def qmark(size=120, color=GOLD):
-    """Mirrored Arabic ؟ in Noto Naskh Arabic (isolated Kufi glyph is Latin shape)."""
-    return VGroup(MarkupText("؟", font="Noto Naskh Arabic",
-                             weight=BOLD, font_size=size, color=color))
+    """Mirrored Arabic ؟ rendered strictly in Noto Kufi Arabic via Arabic shaping context."""
+    return arabic_question(size=size, color=color)
 
 
 def badge_clear(badge, host, clearance=0.18, y=None):

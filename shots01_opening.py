@@ -9,14 +9,13 @@ word start, dur() spans to the next cue word start (the word's own span).
 Still renders show the settled state of the same constructions.
 """
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, Create, Dot, FadeIn,
-                   FadeOut, Group, Line, RoundedRectangle, Scene, SVGMobject,
+                   FadeOut, Group, Line, RoundedRectangle, Scene,
                    ValueTracker, VGroup, always_redraw)
 from manim.utils.rate_functions import ease_out_cubic
 
 from arabic_text import ar, pop_in, write_rtl
-from common import (CORAL, FA, GOLD, SKY, TEAL, _flatten, crossfade_plate,
-                    ensure_contrast, ensure_logo, header, headline, icon, num,
-                    rtl_row, store_shot)
+from common import (CORAL, GOLD, SKY, TEAL, crossfade_plate, ensure_logo,
+                    header, headline, icon, num, rtl_row, store_shot)
 from realmedia import (bg, delivery_driver_plate, document_real, gauge_angle,
                        gauge_dynamic, gauge_face_disc, gauge_plate,
                        gauge_static, glow, split)

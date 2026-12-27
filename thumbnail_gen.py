@@ -115,29 +115,67 @@ def measure_region_contrast(
 # ---------------------------------------------------------------------------
 # Font & Arabic Text Preparation (Pillow RAQM / HarfBuzz + FriBidi)
 # ---------------------------------------------------------------------------
-def resolve_noto_kufi_bold() -> Path:
-    """Locate NotoKufiArabic-Bold.ttf on the system."""
-    candidates = [
-        Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf"),
-        Path("/usr/share/fonts/opentype/noto/NotoKufiArabic-Bold.ttf"),
-        Path("/usr/local/share/fonts/NotoKufiArabic-Bold.ttf"),
-    ]
+REQUIRED_FONT_FAMILY = "Noto Kufi Arabic"
+_NOTO_KUFI_CANDIDATE_PATHS = (
+    Path("/usr/share/fonts/truetype/noto/NotoKufiArabic-Bold.ttf"),
+    Path("/usr/share/fonts/opentype/noto/NotoKufiArabic-Bold.ttf"),
+    Path("/usr/local/share/fonts/NotoKufiArabic-Bold.ttf"),
+)
+
+
+def _is_valid_noto_kufi_path(path: Path) -> bool:
+    return path.is_file() and "notokufiarabic" in path.name.lower()
+
+
+def resolve_noto_kufi_bold(
+    search_paths: Optional[Sequence[Path]] = None,
+) -> Path:
+    """Strictly locate NotoKufiArabic-Bold.ttf on the system (zero fallback allowed)."""
+    candidates = _NOTO_KUFI_CANDIDATE_PATHS if search_paths is None else tuple(search_paths)
     for p in candidates:
-        if p.is_file():
-            return p
+        candidate = Path(p)
+        if _is_valid_noto_kufi_path(candidate):
+            return candidate
     try:
         out = subprocess.check_output(
-            ["fc-match", "-f", "%{file}\n", "Noto Kufi Arabic:style=Bold"],
+            ["fc-match", "-f", "%{family}\t%{file}\n", f"{REQUIRED_FONT_FAMILY}:style=Bold"],
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
-        if out and Path(out).is_file():
-            return Path(out)
-    except Exception:
-        pass
+    except Exception as exc:
+        raise FileNotFoundError(
+            f"Strict font requirement failed: {REQUIRED_FONT_FAMILY!r} Bold font not found "
+            f"(fc-match unavailable: {exc}). Install `fonts-noto-core`."
+        ) from exc
+
+    if "\t" in out:
+        raw_family, raw_file = out.split("\t", 1)
+        families = [f.strip().lower() for f in raw_family.split(",") if f.strip()]
+        matched = Path(raw_file.strip())
+        if REQUIRED_FONT_FAMILY.lower() in families and _is_valid_noto_kufi_path(matched):
+            return matched
+
     raise FileNotFoundError(
-        "Noto Kufi Arabic Bold font not found. Install `fonts-noto-core`."
+        f"Strict font requirement failed: {REQUIRED_FONT_FAMILY!r} Bold font not found "
+        f"(fontconfig resolved {out!r}). Fallback to DejaVu, Arial, or ImageFont.load_default() is forbidden."
     )
+
+
+def load_noto_kufi_font(font_path: Path, size: int) -> ImageFont.FreeTypeFont:
+    """Strictly load a Noto Kufi Arabic TrueType font (raises on missing or wrong font family)."""
+    path = Path(font_path)
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Strict font requirement failed: font file does not exist: {path}"
+        )
+    font = ImageFont.truetype(str(path), size=size)
+    loaded_family = font.getname()[0]
+    if loaded_family != REQUIRED_FONT_FAMILY:
+        raise ValueError(
+            f"Strict font requirement violated: loaded font family {loaded_family!r} from {path}, "
+            f"expected {REQUIRED_FONT_FAMILY!r}."
+        )
+    return font
 
 
 def normalize_arabic_thumbnail_text(text: str) -> str:
@@ -424,12 +462,12 @@ def _fit_arabic_font(
     """Find the largest Noto Kufi Arabic font size that fits cleanly within max_width."""
     size = start_size
     while size >= min_size:
-        font = ImageFont.truetype(str(font_path), size=size)
+        font = load_noto_kufi_font(font_path, size=size)
         bbox = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
         if (bbox[2] - bbox[0]) <= max_width:
             return font, bbox
         size -= 6
-    font = ImageFont.truetype(str(font_path), size=min_size)
+    font = load_noto_kufi_font(font_path, size=min_size)
     bbox = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
     return font, bbox
 
@@ -520,7 +558,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     cur_y = block_top
     if badge_text:
-        badge_font = ImageFont.truetype(str(font_path), size=68)
+        badge_font = load_noto_kufi_font(font_path, size=68)
         b_rel = probe_draw.textbbox((0, 0), badge_text, font=badge_font, direction="rtl", language="ar")
         bw = (b_rel[2] - b_rel[0]) + 110
         bh = max(112, (b_rel[3] - b_rel[1]) + 52)
@@ -601,6 +639,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "aspect_ratio": "16:9",
         "bg_color": spec.bg_color,
         "has_channel_logo": False,
+        "font_family": REQUIRED_FONT_FAMILY,
+        "font_file": font_path.name,
         "question_primary": q1,
         "question_secondary": q2,
         "highlight_badge": badge_text,
