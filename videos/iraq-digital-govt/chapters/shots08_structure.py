@@ -6,13 +6,13 @@ from manim import (DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, DashedVMobject,
                    Dot, Group, Line, MoveAlongPath, Scene, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
-                               cine_graph_hud as cine)
+                               ch08_plate as plate,
+                               cine_graph_hud as cine, decree_chip)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, VIOLET, building_tower_3d,
                              clamp_safe, divider, fit, frame_3d_safe, headline,
                              icon, institutional_plaque_3d, load_icon,
                              orbital_network_3d, rtl_row)
-from components.shot_helpers import (ch08_plate as plate,
-                                     count_motion, decree_chip, disc_node,
+from components.shot_helpers import (count_motion, disc_node,
                                      head_q,
                                      play_rehook_beat as _play_rehook_beat,
                                      pulse, shot_big as big,

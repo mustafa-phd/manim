@@ -2,7 +2,7 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, Line, Scene, VGroup
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
                                cine_linear_hud as cine)
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
@@ -11,7 +11,7 @@ from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     load_icon, rtl_column_sweep as column,
                     rtl_hbar_sweep as hbar, rtl_ring_sweep as ring, rtl_row,
                     rtl_waffle_grid as waffle)
-from components.shot_helpers import (CH11_PLATES, gauge,
+from components.shot_helpers import (gauge,
                                      shot_big as big, shot_bignum as bignum)
 from components.tokens import C
 

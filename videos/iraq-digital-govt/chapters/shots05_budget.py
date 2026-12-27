@@ -2,13 +2,14 @@
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, DashedLine,
                    Dot, Group, Line, Scene, VGroup)
 
-from chapters._helpers import (cine_cued_hud as cine, pct_value as pct_num,
+from chapters._helpers import (CH05_PLATES, cine_cued_hud as cine,
+                               pct_value as pct_num,
                                play_pill_rehook as _play_cta_beat)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, big, bignum, clamp_safe, clear_of,
                     deep_icon, fit, frame_3d_safe, load_icon,
                     pct_mark as pct_mark, qmark as qmark,
                     radial_gauge_3d, rtl_row)
-from components.shot_helpers import (CH05_PLATES, H as H, SMPTE_SIDE_BUFF,
+from components.shot_helpers import (H as H, SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, W as W, bar_rect,
                                      clamp_container, container)
 from components.tokens import C

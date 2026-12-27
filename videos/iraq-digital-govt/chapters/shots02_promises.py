@@ -2,7 +2,7 @@
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, Line, Scene, VGroup)
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH02_PLATES,
                                fit_width as _fit_w, pct_value as pct_num,
                                play_pill_rehook as _play_rehook_beat,
                                show_cued as show)
@@ -10,7 +10,7 @@ from pipeline.common import (CORAL, GOLD, TEAL, bar_chart_3d, clamp_safe,
                     deep_icon, frame_3d_safe, headline,
                     institutional_plaque_3d, qmark as qmark,
                     rtl_row)
-from components.shot_helpers import (CH02_PLATES, H as H, SMPTE_SIDE_BUFF,
+from components.shot_helpers import (H as H, SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, W as W, bar_rect as bar,
                                      clamp_container, path_mob,
                                      shot_big as big, shot_bignum as bignum,

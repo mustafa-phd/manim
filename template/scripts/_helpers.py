@@ -8,7 +8,7 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
-from pipeline.align_sentences import load_words
+from pipeline.align import load_words
 from pipeline.episode import DEFAULT_FFMPEG_TIMEOUT as DEFAULT_SUBPROCESS_TIMEOUT
 from pipeline.finalize import (
     _reject_traversal as reject_traversal,

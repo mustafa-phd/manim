@@ -5,7 +5,7 @@ from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, LaggedStart, Line, Rectangle,
                    Scene, ShrinkToCenter, Succession, VGroup)
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH05_PLATES,
                                cine_cued_hud as cine, framed_portrait_clean,
                                play_pill_rehook as _play_rehook_beat)
 from components.arabic import pop_in
@@ -14,7 +14,7 @@ from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                              deep_icon, fit, frame_3d_safe, icon,
                              institutional_plaque_3d, load_icon, pct_num,
                              qmark, radial_gauge_3d, rtl_row)
-from components.shot_helpers import (CH05_PLATES, SMPTE_SIDE_BUFF,
+from components.shot_helpers import (SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, bar_rect,
                                      clamp_container)
 from components.tokens import C

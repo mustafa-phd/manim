@@ -27,7 +27,6 @@ def ensure_episode_on_sys_path(episode_dir: Path | str = EPISODE_DIR) -> Path:
 
 _SUBMODULES = frozenset({
     "align",
-    "align_sentences",
     "audio_master",
     "build_video",
     "captions",

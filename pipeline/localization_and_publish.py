@@ -38,6 +38,7 @@ try:
         DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
         REPO_ROOT,
         load_episode_config as _load_episode_config_base,
+        load_episode_translations as _load_episode_translations_base,
         parse_chapters_from_markdown,
         resolve_episode_script_path as _resolve_episode_script_path_base,
     )
@@ -49,6 +50,7 @@ except ImportError:
         DEFAULT_QC_FFMPEG_TIMEOUT as _BASE_QC_FFMPEG_TIMEOUT,
         REPO_ROOT,
         load_episode_config as _load_episode_config_base,
+        load_episode_translations as _load_episode_translations_base,
         parse_chapters_from_markdown,
         resolve_episode_script_path as _resolve_episode_script_path_base,
     )
@@ -58,11 +60,13 @@ DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
-def load_episode_config(episode_slug: str = DEFAULT_EPISODE_SLUG) -> ModuleType:
+def load_episode_config(
+    episode_slug: str = DEFAULT_EPISODE_SLUG,
+    *,
+    required: bool = True,
+) -> ModuleType | None:
     """Dynamically load `videos/<episode_slug>/episode_config.py` with path-traversal protection."""
-    cfg = _load_episode_config_base(episode_slug, repo_root=REPO_ROOT, required=True)
-    assert cfg is not None
-    return cfg
+    return _load_episode_config_base(episode_slug, repo_root=REPO_ROOT, required=required)
 
 
 def resolve_episode_script_path(episode_slug: str = DEFAULT_EPISODE_SLUG) -> Path:
@@ -176,13 +180,19 @@ _VTT_TIMING_RE = re.compile(
 )
 _BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 
-_DEFAULT_EPISODE_CFG = load_episode_config(DEFAULT_EPISODE_SLUG)
-CANONICAL_PRIMARY_TITLE_AR: str = _DEFAULT_EPISODE_CFG.CANONICAL_PRIMARY_TITLE_AR
-LOCALIZED_TITLE_EN: str = _DEFAULT_EPISODE_CFG.LOCALIZED_TITLE_EN
-LOCALIZED_DESCRIPTION_EN: str = _DEFAULT_EPISODE_CFG.LOCALIZED_DESCRIPTION_EN
-CHAPTER_TITLES_EN: tuple[str, ...] = _DEFAULT_EPISODE_CFG.CHAPTER_TITLES_EN
-CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
-    _DEFAULT_EPISODE_CFG.CANONICAL_EN_BY_AR_KEY_PAIRS
+_DEFAULT_EPISODE_CFG = load_episode_config(DEFAULT_EPISODE_SLUG, required=False)
+CANONICAL_PRIMARY_TITLE_AR: str = str(
+    getattr(_DEFAULT_EPISODE_CFG, "CANONICAL_PRIMARY_TITLE_AR", "")
+)
+LOCALIZED_TITLE_EN: str = str(getattr(_DEFAULT_EPISODE_CFG, "LOCALIZED_TITLE_EN", ""))
+LOCALIZED_DESCRIPTION_EN: str = str(
+    getattr(_DEFAULT_EPISODE_CFG, "LOCALIZED_DESCRIPTION_EN", "")
+)
+CHAPTER_TITLES_EN: tuple[str, ...] = tuple(
+    getattr(_DEFAULT_EPISODE_CFG, "CHAPTER_TITLES_EN", ())
+)
+CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = _load_episode_translations_base(
+    DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT
 )
 
 
@@ -695,15 +705,17 @@ CANONICAL_EN_BY_AR_KEY: dict[str, str] = {
 
 _CANONICAL_EN_BY_AR_KEY_CACHE: dict[str, str] | None = None
 
-BILINGUAL_ENTITY_ANCHORS: tuple[tuple[str, str, str], ...] = (
-    _DEFAULT_EPISODE_CFG.BILINGUAL_ENTITY_ANCHORS
+BILINGUAL_ENTITY_ANCHORS: tuple[tuple[str, str, str], ...] = tuple(
+    getattr(_DEFAULT_EPISODE_CFG, "BILINGUAL_ENTITY_ANCHORS", ())
 )
-BANNED_CAPTION_CLAIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    _DEFAULT_EPISODE_CFG.BANNED_CAPTION_CLAIM_PATTERNS
+BANNED_CAPTION_CLAIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    getattr(_DEFAULT_EPISODE_CFG, "BANNED_CAPTION_CLAIM_PATTERNS", ())
 )
-WAVE9_REQUIRED_AR_PHRASES: tuple[str, ...] = _DEFAULT_EPISODE_CFG.WAVE9_REQUIRED_AR_PHRASES
-_FIXED_FUTURE_PROMISE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    _DEFAULT_EPISODE_CFG.FIXED_FUTURE_PROMISE_PATTERNS
+WAVE9_REQUIRED_AR_PHRASES: tuple[str, ...] = tuple(
+    getattr(_DEFAULT_EPISODE_CFG, "WAVE9_REQUIRED_AR_PHRASES", ())
+)
+_FIXED_FUTURE_PROMISE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    getattr(_DEFAULT_EPISODE_CFG, "FIXED_FUTURE_PROMISE_PATTERNS", ())
 )
 
 
@@ -946,8 +958,8 @@ def translate_cues_to_english(
     return en_cues
 
 
-CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = (
-    _DEFAULT_EPISODE_CFG.CANONICAL_AR_SCRIPT_REPLACEMENTS
+CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = tuple(
+    getattr(_DEFAULT_EPISODE_CFG, "CANONICAL_AR_SCRIPT_REPLACEMENTS", ())
 )
 
 
@@ -962,12 +974,13 @@ def compile_ar_captions_from_script(
     gap_s: float = 0.100,
     apply_replacements: bool = False,
 ) -> dict[str, object]:
-    """Compile canonical Arabic SRT & WebVTT directly from `videos/iraq-digital-govt/script-round36.txt`.
+    """Compile canonical Arabic SRT & WebVTT directly from the active episode's canonical script.
 
     Enforces exact cue count (default 398), canonical 29:30 (`1770.0s`) timeline,
-    verbatim parity with `videos/iraq-digital-govt/script-round36.txt` (or optional numeric replacements),
-    WebVTT `Kind: captions` + `Language: ar`, BiDi `RLM` + `LRI..PDI` isolation,
-    and zero Netflix Arabic violations (including zero `NO_LINE_END` violations).
+    verbatim parity with the episode script resolved via `resolve_episode_script_path()`
+    (or optional numeric replacements), WebVTT `Kind: captions` + `Language: ar`,
+    BiDi `RLM` + `LRI..PDI` isolation, and zero Netflix Arabic violations
+    (including zero `NO_LINE_END` violations).
     """
     cap_mod = _canonical_captions
 
@@ -1468,10 +1481,11 @@ def export_en_captions(
     episode_slug: str = DEFAULT_EPISODE_SLUG,
 ) -> dict[str, object]:
     """Generate and validate EN SRT, EN VTT, and localization_manifest.json."""
-    ep_cfg = load_episode_config(episode_slug)
+    ep_cfg = load_episode_config(episode_slug, required=False)
+    ep_pairs = _load_episode_translations_base(episode_slug, repo_root=REPO_ROOT)
     ep_cue_map = {
         normalize_ar_cue_key(ar): en
-        for ar, en in ep_cfg.CANONICAL_EN_BY_AR_KEY_PAIRS
+        for ar, en in ep_pairs
     }
     ar_cues = parse_srt(ar_srt_path.read_text(encoding="utf-8"))
     en_cues = translate_cues_to_english(ar_cues, cue_map=ep_cue_map)
@@ -1504,7 +1518,7 @@ def export_en_captions(
     chapters = (
         parse_chapters_from_metadata_seo(
             metadata_seo_path,
-            chapter_titles_en=ep_cfg.CHAPTER_TITLES_EN,
+            chapter_titles_en=tuple(getattr(ep_cfg, "CHAPTER_TITLES_EN", ())),
         )
         if metadata_seo_path.is_file()
         else []
@@ -1521,21 +1535,21 @@ def export_en_captions(
     primary_title_ar = (
         parse_primary_title_from_metadata_seo(metadata_seo_path)
         if metadata_seo_path.is_file()
-        else str(ep_cfg.CANONICAL_PRIMARY_TITLE_AR)
+        else str(getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", ""))
     )
 
     manifest: dict[str, object] = {
         "schema_version": "1.0.0",
         "episode_slug": str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug)),
-        "episode_id": str(ep_cfg.EPISODE_ID),
-        "channel": str(ep_cfg.CHANNEL_NAME),
-        "handle": str(ep_cfg.CHANNEL_HANDLE),
-        "source_language": str(ep_cfg.SOURCE_LANGUAGE),
-        "target_language": str(ep_cfg.TARGET_LANGUAGE),
+        "episode_id": str(getattr(ep_cfg, "EPISODE_ID", episode_slug)),
+        "channel": str(getattr(ep_cfg, "CHANNEL_NAME", "")),
+        "handle": str(getattr(ep_cfg, "CHANNEL_HANDLE", "")),
+        "source_language": str(getattr(ep_cfg, "SOURCE_LANGUAGE", "ar-IQ")),
+        "target_language": str(getattr(ep_cfg, "TARGET_LANGUAGE", "en")),
         "master_locked": True,
         "primary_title_ar": primary_title_ar,
-        "localized_title": str(ep_cfg.LOCALIZED_TITLE_EN),
-        "localized_description": str(ep_cfg.LOCALIZED_DESCRIPTION_EN),
+        "localized_title": str(getattr(ep_cfg, "LOCALIZED_TITLE_EN", "")),
+        "localized_description": str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", "")),
         "chapters": chapters,
         "chapters_en": chapters_en,
         "chapters_en_text": format_chapters_en_text(chapters),

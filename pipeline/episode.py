@@ -247,6 +247,32 @@ def resolve_episode_output_stem(
     return str(slug).strip().replace("-", "_")
 
 
+def load_episode_translations(
+    slug: str = DEFAULT_EPISODE_SLUG,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> tuple[tuple[str, str], ...]:
+    """Load Arabic-to-English subtitle translation pairs for ``slug`` (empty tuple for new episodes)."""
+    cfg = load_episode_config(slug, repo_root=repo_root, required=False)
+    if cfg is None:
+        return ()
+    pairs = getattr(cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ())
+    return tuple(pairs) if pairs else ()
+
+
+def load_episode_portrait_registry(
+    slug: str = DEFAULT_EPISODE_SLUG,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> dict[str, str]:
+    """Load the episode-specific portrait registry for ``slug`` (empty dict for new episodes)."""
+    cfg = load_episode_config(slug, repo_root=repo_root, required=False)
+    if cfg is None:
+        return {}
+    reg = getattr(cfg, "PORTRAIT_REGISTRY", None)
+    return dict(reg) if isinstance(reg, dict) else {}
+
+
 def parse_timestamp_seconds(ts: str) -> int:
     """Parse ``MM:SS`` or ``HH:MM:SS`` timestamp into integer seconds."""
     parts = ts.strip().split(":")
