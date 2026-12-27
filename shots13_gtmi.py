@@ -8,11 +8,31 @@ from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     label_plate, load_icon, rtl_column_sweep as column,
                     rtl_hbar_sweep as hbar, rtl_ring_sweep as ring, rtl_row,
                     rtl_waffle_grid as waffle)
-from components.shot_helpers import (CH11_PLATES, cine_linear as cine, gauge,
+from components.shot_helpers import (CH11_PLATES,
+                                     cine_linear as _cine_linear, gauge,
                                      shot_big as big, shot_bignum as bignum)
 from theme import C
 
 CREAM = C.CREAM
+
+
+def _lock_2d_hud(scene, *mobs):
+    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    prev = getattr(scene, "_shot_fixed_hud", ())
+    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
+        scene.remove_fixed_in_frame_mobjects(*prev)
+    valid = [m for m in mobs if m is not None]
+    scene._shot_fixed_hud = tuple(valid)
+    if valid and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*valid)
+
+
+def cine(scene, plate_mob, head, steps, **kw):
+    """Wrap `cine_linear` and lock 2D plate + Arabic headline HUD flat in frame."""
+    _cine_linear(scene, plate_mob, head, steps, **kw)
+    _lock_2d_hud(scene, plate_mob, head)
 
 
 def chips_row(items, anchor=None, buff=0.45, size=44):
