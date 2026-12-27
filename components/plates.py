@@ -440,26 +440,56 @@ def cache_key(prefix, params, length=16, source_path=None):
 
 
 def cover_crop(img, w, h, focus=(0.5, 0.5), zoom=1.0, center_mode=False):
-    """Cover-crop image to (w, h) preserving aspect ratio around focus/focal point."""
+    """Cover-crop image to (w, h) preserving aspect ratio around focus/focal point.
+
+    Pre-crops in source pixel space (combining `zoom` and target aspect-ratio crop
+    into a single crop) BEFORE resizing to `(w, h)` so off-frame pixels are never
+    upscaled to 4K/8K only to be discarded.
+    """
+    iw, ih = img.size
+    fx, fy = float(focus[0]), float(focus[1])
+    zx0, zy0, zw, zh = 0, 0, iw, ih
     if zoom > 1.0:
-        cw, ch = img.width / zoom, img.height / zoom
+        zw_f, zh_f = iw / float(zoom), ih / float(zoom)
+        zw_i, zh_i = max(1, int(zw_f)), max(1, int(zh_f))
         if center_mode:
-            x = min(max(round(focus[0] * img.width - cw / 2), 0), img.width - int(cw))
-            y = min(max(round(focus[1] * img.height - ch / 2), 0), img.height - int(ch))
+            zx0 = min(max(round(fx * iw - zw_f / 2.0), 0), max(0, iw - zw_i))
+            zy0 = min(max(round(fy * ih - zh_f / 2.0), 0), max(0, ih - zh_i))
         else:
-            x = int((img.width - cw) * focus[0])
-            y = int((img.height - ch) * focus[1])
-        img = img.crop((x, y, int(x + cw), int(y + ch)))
-    scale = max(w / img.width, h / img.height)
-    nw, nh = round(img.width * scale), round(img.height * scale)
-    img = img.resize((nw, nh), Image.Resampling.LANCZOS)
-    if center_mode:
-        x = min(max(round(focus[0] * nw - w / 2), 0), nw - w)
-        y = min(max(round(focus[1] * nh - h / 2), 0), nh - h)
+            zx0 = int((iw - zw_f) * fx)
+            zy0 = int((ih - zh_f) * fy)
+        zw = max(1, min(iw - zx0, zw_i))
+        zh = max(1, min(ih - zy0, zh_i))
+
+    # Compute exact source-space aspect-ratio crop before resizing to (w, h)
+    target_aspect = float(w) / float(h)
+    src_aspect = float(zw) / float(zh)
+    if src_aspect > target_aspect:
+        cw = max(1, min(zw, round(zh * target_aspect)))
+        ch = zh
+    elif src_aspect < target_aspect:
+        cw = zw
+        ch = max(1, min(zh, round(zw / target_aspect)))
     else:
-        x = round((nw - w) * focus[0])
-        y = round((nh - h) * focus[1])
-    return img.crop((x, y, x + w, y + h))
+        cw, ch = zw, zh
+
+    if center_mode:
+        cx = min(max(round(fx * zw - cw / 2.0), 0), max(0, zw - cw))
+        cy = min(max(round(fy * zh - ch / 2.0), 0), max(0, zh - ch))
+    else:
+        cx = round((zw - cw) * fx)
+        cy = round((zh - ch) * fy)
+
+    x0 = max(0, min(iw - 1, zx0 + cx))
+    y0 = max(0, min(ih - 1, zy0 + cy))
+    x1 = max(x0 + 1, min(iw, x0 + cw))
+    y1 = max(y0 + 1, min(ih, y0 + ch))
+
+    if (x0, y0, x1, y1) != (0, 0, iw, ih):
+        img = img.crop((x0, y0, x1, y1))
+    if img.size != (w, h):
+        img = img.resize((w, h), Image.Resampling.LANCZOS)
+    return img
 
 
 NEUTRAL_SCRIM_RGB = (6, 9, 20)
@@ -598,11 +628,50 @@ def scrim_image(img, side, strength, frac):
 
 def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32)),
                        vignette_strength=0.5):
-    """Apply vignette + ordered edge scrims to a graded plate."""
-    img = vignette_image(img, strength=vignette_strength)
-    for side, s, f in scrims:
-        img = scrim_image(img, side, s, f)
-    return img
+    """Apply fused radial vignette + ordered edge scrims in a single 1/8-scale mask composite."""
+    w, h = img.size
+    active_scrims = [(side, float(s), float(f)) for side, s, f in (scrims or ()) if float(s) > 0 and float(f) > 0]
+    vig_s = float(vignette_strength)
+    if vig_s <= 0 and not active_scrims:
+        return img.copy()
+
+    # Fallback to sequential path if numpy is unavailable
+    if np is None:
+        out = vignette_image(img, strength=vig_s) if vig_s > 0 else img.copy()
+        for side, s, f in active_scrims:
+            out = scrim_image(out, side, s, f)
+        return out
+
+    # Fuse vignette + all directional scrims at 1/8 scale (4K/8K) or 1/4 scale (HD)
+    max_dim = max(w, h)
+    scale = 8 if max_dim >= 1600 else (4 if max_dim >= 640 else 1)
+    mw, mh = max(16, w // scale), max(16, h // scale)
+    keep = np.ones((mh, mw), dtype=np.float32)
+
+    if vig_s > 0:
+        vig_mask = Image.new("L", (mw, mh), 0)
+        ImageDraw.Draw(vig_mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
+        vig_mask = vig_mask.filter(ImageFilter.GaussianBlur(max(1, mw // 8)))
+        vig_arr = np.asarray(vig_mask, dtype=np.float32) * (1.0 / 255.0)
+        keep *= (1.0 - vig_s * (1.0 - vig_arr))
+
+    for side, s, f in active_scrims:
+        if side in ("left", "right"):
+            t = np.arange(mw, dtype=np.float32) / float(mw)
+            a = np.clip((f - t) / f if side == "left" else (t - (1.0 - f)) / f, 0.0, 1.0)
+            keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[None, :]
+        else:
+            t = np.arange(mh, dtype=np.float32) / float(mh)
+            a = np.clip((t - (1.0 - f)) / f if side == "bottom" else (f - t) / f, 0.0, 1.0)
+            keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[:, None]
+
+    alpha_u8 = np.clip((1.0 - keep) * 255.0, 0.0, 255.0).astype(np.uint8)
+    fused_mask = Image.fromarray(alpha_u8, mode="L")
+    if scale > 1:
+        fused_mask = fused_mask.resize((w, h), Image.Resampling.BILINEAR)
+    dark_rgb = SCRIM_RGB if active_scrims else DARK_VIGNETTE_RGB
+    fill = dark_rgb + (255,) if img.mode == "RGBA" else dark_rgb
+    return Image.composite(Image.new(img.mode, (w, h), fill), img, fused_mask)
 
 
 def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_index=None, cover=True):

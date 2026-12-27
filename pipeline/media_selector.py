@@ -111,10 +111,12 @@ OCR_FORBIDDEN_RE = re.compile(
     r"\b("
     r"shutterstock|getty\s*images|gettyimages|getty|alamy\s*stock|alamy|"
     r"istockphoto|istock|dreamstime|123rf|depositphotos|adobe\s*stock|adobestock|"
-    r"watermark|stock\s*photo|stockphoto|vecteezy|abb|"
+    r"watermark|stock\s*photo|stockphoto|vecteezy|abb|u-?haul|"
     r"pond5|canstockphoto|bigstock|megapixl|colourbox|panthermedia|agefotostock|corbis|wireimage|"
     r"reuters|afp|ap\s*photo|associated\s*press|bbc\s*news|cnn|al\s*jazeera|aljazeera|sky\s*news|"
-    r"france\s*24|al\s*arabiya|alarabiya|rudaw|alsharqiya|alsumaria|iraqiya|sputnik"
+    r"france\s*24|al\s*arabiya|alarabiya|rudaw|alsharqiya|alsumaria|iraqiya|sputnik|"
+    r"bank\s*of\s*algeria|banque\s*d'alg[eé]rie|bank\s*of\s*japan|nippon\s*ginko|"
+    r"deutsche\s*demokratische\s*republik|reisepass|ghalib\s*chamber"
     r")\b",
     re.IGNORECASE,
 )
@@ -198,6 +200,14 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "clan maclean", "elementary school", "fish and aquatic",
     "tongmenghui", "beverly shores", "hornsea", "scottish nation",
     "usfws", "essooffice",
+    # Foreign currency / foreign passports / Nigerian law books / off-subject sports & NASA tests
+    "algerian dinar", "algeria dinar", "bank of algeria", "banque d'algerie",
+    "japanese yen", "bank of japan", "1000 yen", "5000 yen", "10000 yen",
+    "nigerian naira", "ghalib chamber", "nigerian law",
+    "ddr passport", "east german passport", "reisepass",
+    "soccer cleat", "football cleat", "football boot", "u-haul", "uhaul",
+    "mars rover", "afrc2020", "afrc2025", "environmental testing next for space",
+    "temperature and strain measurement", "rubin observatory",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -1832,9 +1842,11 @@ def is_metadata_clean(title="", description="", license_name="", categories="", 
     return True
 
 
-# Native 4K resolution thresholds
+# Native 4K & 8K resolution thresholds
 NATIVE_4K_WIDTH = 3840
 NATIVE_4K_HEIGHT = 2160
+NATIVE_8K_WIDTH = 7680
+NATIVE_8K_HEIGHT = 4320
 
 # Honest semantic_score baselines for synthetic / fallback plates so procedural
 # fallbacks never hardcode a 0.90 score above real verified photography.
@@ -1847,6 +1859,11 @@ AI_4K_PLATE_SEMANTIC_SCORE = 0.72
 def _is_native_4k(width, height):
     """Return True strictly when actual source pixel dimensions are >= 3840x2160."""
     return bool(int(width or 0) >= NATIVE_4K_WIDTH and int(height or 0) >= NATIVE_4K_HEIGHT)
+
+
+def _is_native_8k(width, height):
+    """Return True strictly when actual source pixel dimensions are >= 7680x4320."""
+    return bool(int(width or 0) >= NATIVE_8K_WIDTH and int(height or 0) >= NATIVE_8K_HEIGHT)
 
 # Arabic diacritics / normalization regexes for bilingual semantic matching
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
@@ -1943,6 +1960,20 @@ ABSTRACT_NON_PHOTO_TOKENS = frozenset({
     "vector", "diagram", "infographic", "silhouette", "procedural", "wireframe",
 })
 
+# Domain-mismatch guards for foreign currency, waterways, and off-subject aerospace/sports photos
+IRAQ_CURRENCY_TOKENS = frozenset({"dinar", "iraqi", "iqd"})
+FOREIGN_NON_IRAQ_CURRENCY_TOKENS = frozenset({
+    "algeria", "algerian", "japan", "japanese", "yen", "naira", "nigeria",
+    "nigerian", "euro", "peso", "rupee", "baht", "yuan", "rouble", "ruble",
+    "ringgit", "dirham", "riyal",
+})
+BANK_INSTITUTION_TOKENS = frozenset({"bank", "banking", "vault", "treasury", "monetary"})
+WATERWAY_TOKENS = frozenset({"river", "shatt", "canal", "lake", "stream", "waterfall"})
+OFF_SUBJECT_AEROSPACE_TOKENS = frozenset({
+    "rover", "spacecraft", "afrc", "moxie", "mars", "observatory", "telescope",
+})
+ORBITAL_SPACE_QUERY_TOKENS = frozenset({"nasa", "space", "earth", "satellite", "orbital", "iss"})
+
 
 def _normalize_arabic(text):
     """Normalize Arabic text for deterministic semantic token matching."""
@@ -2007,6 +2038,19 @@ def _semantic_relevance_score(query, title="", description="", categories=""):
     if (q_tokens & DOCUMENT_INSTITUTIONAL_TOKENS) and not (q_tokens & SCENIC_LANDSCAPE_TOKENS):
         if (all_cand_tokens & SCENIC_LANDSCAPE_TOKENS) and not (all_cand_tokens & DOCUMENT_INSTITUTIONAL_TOKENS):
             return 0.0
+
+    # Reject foreign non-Iraqi currency for Iraqi dinar queries
+    if (q_tokens & IRAQ_CURRENCY_TOKENS) and (all_cand_tokens & FOREIGN_NON_IRAQ_CURRENCY_TOKENS):
+        return 0.0
+
+    # Reject pure river/waterway photos for banking/vault institution queries
+    if (q_tokens & BANK_INSTITUTION_TOKENS) and not (q_tokens & WATERWAY_TOKENS):
+        if (all_cand_tokens & WATERWAY_TOKENS) and not (all_cand_tokens & BANK_INSTITUTION_TOKENS):
+            return 0.0
+
+    # Reject aerospace/rover/observatory hardware unless explicitly requesting orbital/space imagery
+    if (all_cand_tokens & OFF_SUBJECT_AEROSPACE_TOKENS) and not (q_tokens & ORBITAL_SPACE_QUERY_TOKENS):
+        return 0.0
 
     title_hits = len(q_tokens & title_tokens)
     total_hits = len(q_tokens & all_cand_tokens)
@@ -2114,6 +2158,13 @@ def score_candidate_relevance(
     cand_has_doc_signal = bool(cand_title_url_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
 
     semantic_mismatch = bool(is_doc_shot and not shot_wants_scenic and cand_is_scenic and not cand_has_doc_signal)
+    if (q_tokens & IRAQ_CURRENCY_TOKENS) and (cand_all_tokens & FOREIGN_NON_IRAQ_CURRENCY_TOKENS):
+        semantic_mismatch = True
+    if (en_q_tokens & BANK_INSTITUTION_TOKENS) and not (en_q_tokens & WATERWAY_TOKENS):
+        if (cand_all_tokens & WATERWAY_TOKENS) and not (cand_title_url_tokens & BANK_INSTITUTION_TOKENS):
+            semantic_mismatch = True
+    if (cand_all_tokens & OFF_SUBJECT_AEROSPACE_TOKENS) and not (en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS):
+        semantic_mismatch = True
     if semantic_mismatch:
         rejection_reasons.append("semantic_domain_mismatch")
 
@@ -2966,8 +3017,8 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error
             continue
         orig_w = int(info.get("width") or 0)
         orig_h = int(info.get("height") or 0)
-        orig_url = info.get("url") or ""
-        thumb_url = info.get("thumburl") or ""
+        orig_url = (info.get("url") or "").split("?", 1)[0]
+        thumb_url = (info.get("thumburl") or "").split("?", 1)[0]
         # Prioritize native 4K (>= 3840x2160) original asset over downscaled thumbnails
         if (
             orig_w >= NATIVE_4K_WIDTH

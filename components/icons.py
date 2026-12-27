@@ -15,22 +15,10 @@ Features:
 from __future__ import annotations
 
 import os
-import re
 from functools import lru_cache
-from pathlib import Path
 
-from components.tokens import (
-    C,
-    WCAG_AA_LARGE,
-    alpha_composite_hex,
-    contrast_ratio,
-    ensure_contrast,
-    safe_ui_opacity,
-    ui_color,
-)
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
-ICONS_ROOT = REPO_ROOT / "assets" / "icons"
+_REPO_ROOT_STR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+_ICONS_ROOT_STR = os.path.join(_REPO_ROOT_STR, "assets", "icons")
 SUPPORTED_PACKS = ("bootstrap", "fa_pro", "material")
 
 _PACK_DEFAULT_STYLES = {
@@ -92,6 +80,8 @@ class _SvgSanitizationRegexes:
     )
 
     def __init__(self) -> None:
+        import re
+
         self.dtd_check = re.compile(
             r"(?:<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b)",
             flags=re.IGNORECASE,
@@ -140,6 +130,8 @@ def _svg_sanitization_regexes() -> _SvgSanitizationRegexes:
 @lru_cache(maxsize=1)
 def _hex_color_re() -> re.Pattern[str]:
     """Lazily compile the hex color validator regex on first color validation call."""
+    import re
+
     return re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
@@ -231,7 +223,7 @@ def _validate_token(raw: str, label: str = "icon path") -> str:
     if not val or "\x00" in val:
         raise ValueError(f"Invalid or empty {label}: {raw!r}")
     has_drive_prefix = len(val) >= 2 and val[1] == ":" and val[0].isascii() and val[0].isalpha()
-    if val.startswith(("/", "\\")) or Path(val).is_absolute() or has_drive_prefix:
+    if val.startswith(("/", "\\")) or os.path.isabs(val) or has_drive_prefix:
         raise ValueError(f"Absolute {label} is forbidden: {raw!r}")
     parts = [p for p in val.replace("\\", "/").split("/") if p]
     if not parts or any(p in (".", "..") for p in parts):
@@ -239,28 +231,42 @@ def _validate_token(raw: str, label: str = "icon path") -> str:
     return "/".join(parts)
 
 
-def _assert_contained(path: Path, icons_root: Path) -> Path:
-    root_resolved = Path(icons_root).resolve()
-    resolved = path.resolve()
-    if not resolved.is_relative_to(root_resolved):
-        raise ValueError(f"Icon path escapes {root_resolved}: {path}")
+def _is_contained_str(resolved: str, root_resolved: str) -> bool:
+    if resolved == root_resolved:
+        return True
+    prefix = root_resolved if root_resolved.endswith(os.sep) else (root_resolved + os.sep)
+    return resolved.startswith(prefix)
+
+
+def _assert_contained_str(path_str: str, root_resolved: str) -> str:
+    resolved = os.path.realpath(path_str)
+    if not _is_contained_str(resolved, root_resolved):
+        raise ValueError(f"Icon path escapes {root_resolved}: {path_str}")
     return resolved
+
+
+def _assert_contained(path: Path | str, icons_root: Path | str) -> Path:
+    from pathlib import Path
+
+    root_resolved = os.path.realpath(os.fspath(icons_root))
+    resolved = _assert_contained_str(os.fspath(path), root_resolved)
+    return Path(resolved)
 
 
 @lru_cache(maxsize=16)
 def _build_pack_index(icons_root_str: str, pack: str) -> dict[str, tuple[str, ...]]:
     """Build {icon_stem: (relative_posix_paths, ...)} for a single pack using os.scandir."""
-    root = Path(icons_root_str).resolve()
-    pack_dir = (root / pack).resolve()
-    if not pack_dir.is_relative_to(root) or not pack_dir.is_dir():
+    root = os.path.realpath(icons_root_str)
+    pack_dir = os.path.realpath(os.path.join(root, pack))
+    if not _is_contained_str(pack_dir, root) or not os.path.isdir(pack_dir):
         return {}
 
     buckets: dict[str, list[tuple[int, str]]] = {}
     style_order = {s: idx for idx, s in enumerate(_PACK_DEFAULT_STYLES.get(pack, ()))}
-    visited_dirs: set[Path] = {pack_dir}
+    visited_dirs: set[str] = {pack_dir}
     # Stack items: (fs_dir_path, rel_posix_prefix, style_rank)
     stack: list[tuple[str, str, int]] = [
-        (str(pack_dir), pack, style_order.get("", 999))
+        (pack_dir, pack, style_order.get("", 999))
     ]
 
     while stack:
@@ -275,17 +281,17 @@ def _build_pack_index(icons_root_str: str, pack: str) -> dict[str, tuple[str, ..
                         continue
                     if is_sym:
                         try:
-                            resolved = Path(entry.path).resolve()
+                            resolved = os.path.realpath(entry.path)
                         except OSError:
                             continue
-                        if not resolved.is_relative_to(root):
+                        if not _is_contained_str(resolved, root):
                             continue
-                        if resolved.is_dir():
+                        if os.path.isdir(resolved):
                             if resolved not in visited_dirs:
                                 visited_dirs.add(resolved)
                                 sub_rank = style_order.get("" if name == pack else name, 999)
                                 stack.append((entry.path, f"{rel_prefix}/{name}", sub_rank))
-                        elif name.endswith(".svg") and resolved.is_file():
+                        elif name.endswith(".svg") and os.path.isfile(resolved):
                             rel = f"{rel_prefix}/{name}"
                             buckets.setdefault(name[:-4], []).append((dir_rank, rel))
                     else:
@@ -311,22 +317,22 @@ def _build_pack_index(icons_root_str: str, pack: str) -> dict[str, tuple[str, ..
 
 def index_icons(
     packs: tuple[str, ...] | list[str] | None = None,
-    icons_root: Path = ICONS_ROOT,
+    icons_root: Path | str | None = None,
 ) -> dict[str, dict[str, tuple[str, ...]]]:
     """Return {pack: {icon_name: (rel_paths, ...)}} across requested bundled packs."""
-    root = Path(icons_root).resolve()
+    root = _ICONS_ROOT_STR if icons_root is None else os.path.realpath(os.fspath(icons_root))
     selected = tuple(SUPPORTED_PACKS if packs is None else packs)
     for pack in selected:
         if pack not in SUPPORTED_PACKS:
             raise ValueError(f"Unsupported icon pack {pack!r}; expected one of {SUPPORTED_PACKS}")
-    return {pack: _build_pack_index(str(root), pack) for pack in selected}
+    return {pack: _build_pack_index(root, pack) for pack in selected}
 
 
 def resolve_icon_path(
     name: str,
     pack: str | None = None,
     style: str | None = None,
-    icons_root: Path = ICONS_ROOT,
+    icons_root: Path | str | None = None,
 ) -> Path:
     """Resolve an SVG icon path across bootstrap, fa_pro, and material with strict containment.
 
@@ -335,19 +341,21 @@ def resolve_icon_path(
       - Pack + style: `resolve_icon_path("home", pack="material", style="outlined")`
       - Explicit relative path inside assets/icons/: `resolve_icon_path("fa_pro/duotone/landmark")`
     """
+    from pathlib import Path
+
     norm = _validate_token(name, label="icon name")
     if norm.lower().endswith(".svg"):
         norm = norm[:-4]
 
-    root = Path(icons_root).resolve()
+    root = _ICONS_ROOT_STR if icons_root is None else os.path.realpath(os.fspath(icons_root))
 
     # Case 1: Explicit slash-delimited path (e.g. "fa_pro/duotone/bank" or "bootstrap/alarm")
     if "/" in norm:
-        candidate = root / f"{norm}.svg"
-        contained = _assert_contained(candidate, root)
-        if not contained.is_file():
+        candidate = os.path.join(root, *(norm.split("/"))) + ".svg"
+        contained = _assert_contained_str(candidate, root)
+        if not os.path.isfile(contained):
             raise FileNotFoundError(f"Icon not found: {norm}.svg under {root}")
-        return contained
+        return Path(contained)
 
     if pack is not None:
         pack_norm = _validate_token(pack, label="icon pack")
@@ -358,36 +366,42 @@ def resolve_icon_path(
         search_packs = SUPPORTED_PACKS
 
     style_norm = _validate_token(style, label="icon style") if style is not None else None
+    fname = f"{norm}.svg"
 
     # Phase 1 (O(1) direct-path probe): check explicit style or all known default style
     # directories across every pack FIRST before falling back to any full directory scan.
     if style_norm is not None:
         for p in search_packs:
-            candidate = (root / p / f"{norm}.svg") if p == "bootstrap" else (root / p / style_norm / f"{norm}.svg")
-            contained = _assert_contained(candidate, root)
-            if contained.is_file():
-                return contained
+            candidate = (
+                os.path.join(root, p, fname)
+                if p == "bootstrap"
+                else os.path.join(root, p, style_norm, fname)
+            )
+            contained = _assert_contained_str(candidate, root)
+            if os.path.isfile(contained):
+                return Path(contained)
     else:
         for p in search_packs:
+            pack_dir = os.path.join(root, p)
             for default_style in _PACK_DEFAULT_STYLES.get(p, ()):
                 candidate = (
-                    (root / p / f"{norm}.svg")
+                    os.path.join(pack_dir, fname)
                     if default_style == ""
-                    else (root / p / default_style / f"{norm}.svg")
+                    else os.path.join(pack_dir, default_style, fname)
                 )
-                if candidate.is_symlink() or candidate.is_file():
-                    contained = _assert_contained(candidate, root)
-                    if contained.is_file():
-                        return contained
+                if os.path.islink(candidate) or os.path.isfile(candidate):
+                    contained = _assert_contained_str(candidate, root)
+                    if os.path.isfile(contained):
+                        return Path(contained)
 
         # Phase 2 (fallback): only scan pack directories when no direct path matched in any pack
         for p in search_packs:
-            idx = _build_pack_index(str(root), p)
+            idx = _build_pack_index(root, p)
             matches = idx.get(norm)
             if matches:
-                contained = _assert_contained(root / matches[0], root)
-                if contained.is_file():
-                    return contained
+                contained = _assert_contained_str(os.path.join(root, *matches[0].split("/")), root)
+                if os.path.isfile(contained):
+                    return Path(contained)
 
     detail = f"name={name!r}, pack={pack!r}, style={style!r}"
     raise FileNotFoundError(f"Icon not found ({detail}) in {root}")
@@ -516,18 +530,18 @@ def _load_sanitized_svg_cached(
     secondary: str | None,
 ) -> str:
     """Single-parse, sanitize, optionally colorize, and cache an SVG file by path + stat identity."""
-    svg_path = Path(svg_path_str)
-    raw_text = svg_path.read_text(encoding="utf-8")
+    with open(svg_path_str, encoding="utf-8") as fh:
+        raw_text = fh.read()
     ET = _et()
     try:
         root_el, ET = _parse_and_sanitize_svg(raw_text, reject_dtd=True)
     except ValueError as exc:
-        raise ValueError(f"{exc}: {svg_path}") from exc
+        raise ValueError(f"{exc}: {svg_path_str}") from exc
     except ET.ParseError as exc:
-        raise ValueError(f"Malformed SVG XML in {svg_path}: {exc}") from exc
+        raise ValueError(f"Malformed SVG XML in {svg_path_str}: {exc}") from exc
 
     if _strip_ns(root_el.tag).lower() != "svg":
-        raise ValueError(f"Expected <svg> root element in {svg_path}, got <{root_el.tag}>")
+        raise ValueError(f"Expected <svg> root element in {svg_path_str}, got <{root_el.tag}>")
 
     if primary is not None or secondary is not None:
         shapes = [el for el in root_el.iter() if _strip_ns(el.tag).lower() in _SVG_SHAPE_TAGS]
@@ -558,19 +572,20 @@ def load_icon_svg_text(
     style: str | None = None,
     color: str | None = None,
     secondary_color: str | None = None,
-    icons_root: Path = ICONS_ROOT,
+    icons_root: Path | str | None = None,
 ) -> str:
     """Safely parse, sanitize, optionally colorize, and cache a bundled SVG icon (headless-safe)."""
     primary = _validate_color(color)
     secondary = _validate_color(secondary_color)
     svg_path = resolve_icon_path(name, pack=pack, style=style, icons_root=icons_root)
-    st = svg_path.stat()
+    st = os.stat(svg_path)
     return _load_sanitized_svg_cached(str(svg_path), st.st_size, st.st_mtime_ns, primary, secondary)
 
 
-def load_sanitized_svg_mobject(svg_path: Path | str, *, icons_root: Path | None = None):
+def load_sanitized_svg_mobject(svg_path: Path | str, *, icons_root: Path | str | None = None):
     """Load an SVG file into a Manim SVGMobject after containment check & XML sanitization."""
     import tempfile
+    from pathlib import Path
     from manim import SVGMobject
 
     path = Path(svg_path)
@@ -586,7 +601,9 @@ def load_sanitized_svg_mobject(svg_path: Path | str, *, icons_root: Path | None 
         return SVGMobject(tmp.name)
 
 
-_DEFAULT_ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
+def _default_icon_secondary_fallbacks() -> tuple[str, ...]:
+    from components.tokens import C
+    return (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
 
 
 def flatten_icon_layers(mob):
@@ -606,16 +623,16 @@ def load_icon(
     name: str | Path,
     pack: str | None = None,
     style: str | None = None,
-    color: str = C.TEXT,
+    color: str | None = None,
     secondary_color: str | None = None,
     height: float = 0.8,
-    icons_root: Path = ICONS_ROOT,
+    icons_root: Path | str | None = None,
     *,
     secondary_opacity: float = 0.55,
     bg: str | None = None,
     duotone: bool = False,
     enforce_wcag: bool = True,
-    secondary_fallbacks: tuple[str, ...] = _DEFAULT_ICON_SECONDARY_FALLBACKS,
+    secondary_fallbacks: tuple[str, ...] | None = None,
 ):
     """Load a bundled SVG icon from bootstrap/fa_pro/material as a Manim SVGMobject.
 
@@ -623,9 +640,23 @@ def load_icon(
     `bg` is provided, as well as duotone secondary colouring and opacity tuning.
     """
     import tempfile
+    from pathlib import Path
     from manim import SVGMobject
+    from components.tokens import (
+        C,
+        WCAG_AA_LARGE,
+        alpha_composite_hex,
+        contrast_ratio,
+        ensure_contrast,
+        safe_ui_opacity,
+        ui_color,
+    )
 
-    safe_primary = ui_color(color, bg) if (bg is not None and enforce_wcag) else color
+    eff_color = C.TEXT if color is None else color
+    eff_fallbacks = _default_icon_secondary_fallbacks() if secondary_fallbacks is None else secondary_fallbacks
+    eff_root = _ICONS_ROOT_STR if icons_root is None else icons_root
+
+    safe_primary = ui_color(eff_color, bg) if (bg is not None and enforce_wcag) else eff_color
     effective_sec = secondary_color
     if effective_sec is None and duotone:
         effective_sec = C.GOLD if safe_primary != C.GOLD else C.CORAL
@@ -633,12 +664,12 @@ def load_icon(
     if effective_sec is not None and bg is not None and enforce_wcag:
         if contrast_ratio(alpha_composite_hex(effective_sec, bg, sec_op), bg) < WCAG_AA_LARGE:
             effective_sec = ensure_contrast(
-                effective_sec, bg, large=True, fallbacks=secondary_fallbacks
+                effective_sec, bg, large=True, fallbacks=eff_fallbacks
             )
             sec_op = safe_ui_opacity(effective_sec, bg, sec_op)
 
     if isinstance(name, Path):
-        contained = _assert_contained(name, icons_root)
+        contained = _assert_contained(name, eff_root)
         if not contained.is_file():
             raise FileNotFoundError(f"SVG file not found: {contained}")
         st = contained.stat()
@@ -656,7 +687,7 @@ def load_icon(
             style=style,
             color=safe_primary,
             secondary_color=effective_sec,
-            icons_root=icons_root,
+            icons_root=eff_root,
         )
 
     with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=True) as tmp:
@@ -672,7 +703,7 @@ def load_icon(
             layer.set_fill(safe_primary, opacity=1.0).set_stroke(width=0)
 
     if bg is not None and enforce_wcag:
-        fallback_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=secondary_fallbacks)
+        fallback_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=eff_fallbacks)
         for layer in layers:
             op = float(layer.get_fill_opacity() or 0.0)
             if op <= 0.0:
@@ -687,11 +718,11 @@ def load_icon(
 
 def simple_icon(
     name: str,
-    color: str = C.TEXT,
+    color: str | None = None,
     height: float = 0.8,
     pack: str | None = None,
     style: str | None = None,
-    icons_root: Path = ICONS_ROOT,
+    icons_root: Path | str | None = None,
 ):
     """Load a clean, uncluttered single-color SVG icon from bundled `assets/icons/` (zero stacked layers)."""
     return load_icon(
@@ -703,6 +734,24 @@ def simple_icon(
         height=height,
         icons_root=icons_root,
     )
+
+
+def __getattr__(name: str):
+    if name == "REPO_ROOT":
+        from pathlib import Path
+        val = Path(_REPO_ROOT_STR)
+        globals()["REPO_ROOT"] = val
+        return val
+    if name == "ICONS_ROOT":
+        from pathlib import Path
+        val = Path(_ICONS_ROOT_STR)
+        globals()["ICONS_ROOT"] = val
+        return val
+    if name == "_DEFAULT_ICON_SECONDARY_FALLBACKS":
+        val = _default_icon_secondary_fallbacks()
+        globals()["_DEFAULT_ICON_SECONDARY_FALLBACKS"] = val
+        return val
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [
