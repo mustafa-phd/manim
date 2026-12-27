@@ -40,8 +40,19 @@ from manim import (
     VMobject,
 )
 
-from arabic_text import AR_FONT, ar as canonical_ar, load_kufi_pil_font, resolve_kufi_font_path
+from arabic_text import (
+    AR_FONT,
+    PopIn,
+    WriteRTL,
+    _lines,
+    ar as canonical_ar,
+    load_kufi_pil_font,
+    pop_in,
+    resolve_kufi_font_path,
+    write_rtl,
+)
 from components.badges import pct_num as canonical_pct_num
+from components.charts import rtl_bar as canonical_rtl_bar_3d
 from components.three_d import (
     bar_chart_3d as canonical_bar_chart_3d,
     building_tower_3d as canonical_building_tower_3d,
@@ -81,6 +92,7 @@ from shorts.theme import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "icons"
+DEFAULT_FONT_MATCH_TIMEOUT = 15
 
 _INLINE_LTR_RE = re.compile(
     r"(?:[$€£¥]\s*[+-]?\d[\d.,]*(?:\s*[KMBTkmbt])?|[+-]?\d[\d.,]*|[A-Za-z][A-Za-z0-9._/%+-]*)"
@@ -114,6 +126,7 @@ def _resolve_installed_noto_kufi(
             ["fc-match", "-f", "%{family}\t%{file}\n", f"{AR_FONT}:style=Bold"],
             text=True,
             stderr=subprocess.DEVNULL,
+            timeout=DEFAULT_FONT_MATCH_TIMEOUT,
         ).strip()
     except Exception as exc:
         raise FileNotFoundError(
@@ -448,132 +461,13 @@ def short_rtl_bar(
 
 
 # ---------------------------------------------------------------------------
-# Non-Dimming RTL Reveal Animations (never Write / FadeIn on Arabic)
+# Non-Dimming RTL Reveal Animations (canonical exports from arabic_text.py)
 # ---------------------------------------------------------------------------
-def _group_lines(mob: VMobject) -> list[list[VMobject]]:
-    subs = list(mob.submobjects)
-    if not subs:
-        return []
-    tol = max(max((s.height for s in subs if s.height > 0), default=0.1) * 0.5, 0.05)
-    lines: list[list] = []
-    for s in subs:
-        y = s.get_center()[1]
-        for line in lines:
-            if abs(line[0] - y) <= tol:
-                line[1].append(s)
-                break
-        else:
-            lines.append([y, [s]])
-    lines.sort(key=lambda ly: -ly[0])
-    return [line[1] for line in lines]
-
-
-class ShortWriteRTL(Animation):
-    """Full-brightness RTL glyph reveal (no dim/black Write phase)."""
-
-    def __init__(self, mob: VMobject, **kw):
-        self._src = mob
-        lines = _group_lines(mob)
-        self._ordered = (
-            [g for line in lines for g in reversed(line)]
-            if lines
-            else list(reversed(mob.submobjects))
-        )
-        self._orig = [(g.get_fill_opacity(), g.get_stroke_opacity()) for g in self._ordered]
-        super().__init__(mob, **kw)
-
-    def _set_visible(self, count: int) -> None:
-        for i, glyph in enumerate(self._ordered):
-            fill, stroke = self._orig[i] if i < count else (0.0, 0.0)
-            glyph.set_fill(opacity=fill).set_stroke(opacity=stroke)
-
-    def begin(self) -> None:
-        super().begin()
-        self._set_visible(0)
-
-    def interpolate_mobject(self, alpha: float) -> None:
-        n = len(self._ordered)
-        self._set_visible(n if alpha >= 1 else min(n, int(alpha * n) + 1))
-
-    def finish(self) -> None:
-        self._set_visible(len(self._ordered))
-        super().finish()
-
-    def clean_up_from_scene(self, scene) -> None:
-        self._set_visible(len(self._ordered))
-        super().clean_up_from_scene(scene)
-        if self._src not in scene.mobjects:
-            scene.add(self._src)
-
-
-def short_write_rtl(mob: VMobject, **kw) -> ShortWriteRTL:
-    return ShortWriteRTL(mob, **kw)
-
-
-class ShortPopIn(Animation):
-    """Full-opacity pop-in (absent before cue, then full brightness — never FadeIn on Arabic)."""
-
-    def __init__(self, mob: VMobject, shift=None, scale: float | None = None, **kw):
-        self._shift = shift
-        self._scale = scale
-        self._prev = 0.0
-        self._shown = False
-        self._leaves = [m for m in mob.get_family() if not m.submobjects]
-        self._orig = [
-            ("img", leaf.stroke_opacity)
-            if isinstance(leaf, ImageMobject)
-            else ("vm", leaf.get_fill_opacity(), leaf.get_stroke_opacity())
-            if isinstance(leaf, VMobject)
-            else ("other",)
-            for leaf in self._leaves
-        ]
-        super().__init__(mob, **kw)
-
-    def _set_shown(self, shown: bool) -> None:
-        self._shown = shown
-        for leaf, orig in zip(self._leaves, self._orig):
-            if orig[0] == "img":
-                leaf.set_opacity(orig[1] if shown else 0.0)
-            elif orig[0] == "vm":
-                leaf.set_fill(opacity=orig[1] if shown else 0.0)
-                leaf.set_stroke(opacity=orig[2] if shown else 0.0)
-
-    def begin(self) -> None:
-        super().begin()
-        self._set_shown(False)
-        if self._shift is not None:
-            self.mobject.shift(-self._shift)
-        if self._scale is not None:
-            self.mobject.scale(self._scale)
-
-    def interpolate_mobject(self, alpha: float) -> None:
-        if alpha > 0 and not self._shown:
-            self._set_shown(True)
-        delta = alpha - self._prev
-        if self._shift is not None and delta:
-            self.mobject.shift(self._shift * delta)
-        if self._scale is not None and delta:
-            before = self._scale + (1.0 - self._scale) * self._prev
-            after = self._scale + (1.0 - self._scale) * alpha
-            self.mobject.scale(after / before)
-        self._prev = alpha
-
-    def finish(self) -> None:
-        self.interpolate_mobject(1.0)
-        if not self._shown:
-            self._set_shown(True)
-        super().finish()
-
-    def clean_up_from_scene(self, scene) -> None:
-        if not self._shown:
-            self._set_shown(True)
-        super().clean_up_from_scene(scene)
-        if self.mobject not in scene.mobjects:
-            scene.add(self.mobject)
-
-
-def short_pop_in(mob: VMobject, shift=None, scale: float | None = None, **kw) -> ShortPopIn:
-    return ShortPopIn(mob, shift=shift, scale=scale, **kw)
+_group_lines = _lines
+ShortWriteRTL = WriteRTL
+short_write_rtl = write_rtl
+ShortPopIn = PopIn
+short_pop_in = pop_in
 
 
 # ---------------------------------------------------------------------------
@@ -1232,13 +1126,21 @@ def vertical_metric_card(
         stat_mob = short_num(value_str, size=SHORTS_TYPE.hero, color=accent_color, bg_color=bg_color)
     _fit_width_updating_font(stat_mob, inner_w)
 
-    bar_mob = short_rtl_bar(
-        percent=percent_fill,
+    bar_mob = canonical_rtl_bar_3d(
+        frac=max(0.0, min(100.0, float(percent_fill))) / 100.0,
         width=inner_w,
-        height=0.32,
-        fill_color=accent_color,
+        height=0.34,
+        color=accent_color,
         track_color=SURFACE_ALT,
+        depth=0.22,
+        tilt_deg=(10.0, -12.0),
     )
+    for part in bar_mob.get_family():
+        if hasattr(part, "set_shade_in_3d"):
+            part.set_shade_in_3d(False)
+    bar_mob.percent = max(0.0, min(100.0, float(percent_fill)))
+    bar_mob.is_three_d = True
+    bar_mob.three_d_source = "components.charts.rtl_bar"
 
     items: list[Mobject] = [header_row, stat_mob, bar_mob]
     cap_mob = None
@@ -1261,6 +1163,11 @@ def vertical_metric_card(
         border_color=secondary_color,
         accent_bar_color=accent_color,
     )
+    card.shell.shift([0.0, 0.0, -0.50])
+    bar_mob.shift([0.0, 0.0, 0.28])
+    bar_mob.set_z_index(10)
+    card.is_three_d = True
+    card.three_d_source = "components.charts.rtl_bar"
     card.stat_mob = stat_mob
     card.bar_mob = bar_mob
     card.icon_mob = icon_badge
