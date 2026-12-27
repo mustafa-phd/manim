@@ -20,7 +20,7 @@ from manim import (BOLD, DOWN, LEFT, RIGHT, UP, AnimationGroup, Arc, Circle, Das
                    Scene, Text, Transform, VGroup, Write)
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
-from arabic_text import ar, shift_glyph_subpath, write_rtl, pop_in
+from arabic_text import ar, write_rtl, pop_in
 from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     VIOLET, build_plate_mob, cover_crop, crossfade_plate,
                     ensure_logo, finish_plate_image, fit, grade_image, header,
@@ -939,8 +939,6 @@ class S90OneRoofOneApp(Scene):
         p = _s90_hall_plate()
         phone = _s90_phone_mob()
         roof_sub = big("إذا ارتبطت بتطبيق موحد", size=50, color=CREAM)
-        # helium9-audit-C: hamza of إذا (glyph 18) lifted to nest
-        shift_glyph_subpath(roof_sub, 18, 1, 0, 0.12)
         roof = VGroup(big("تحت سقف واحد", size=132, color=GOLD),
                       roof_sub).arrange(DOWN, buff=0.42)
         fit(roof, 5.6).move_to([3.45, -0.35, 0])
@@ -1123,8 +1121,6 @@ class S92NoDate(Scene):
         badge_clear(q, page, clearance=0.20, y=cy + ch / 2)
         # ---- the fact, right of frame
         when_top = big("موعد إقرار القانون", size=74, color=CREAM)
-        # helium9-audit-C: hamza of إقرار (glyph 11) lifted to nest
-        shift_glyph_subpath(when_top, 11, 1, 0, 0.17)
         when = VGroup(when_top,
                       big("غير مُعلن", size=128, color=CORAL)
                       ).arrange(DOWN, buff=0.42, aligned_edge=RIGHT)
@@ -1156,8 +1152,6 @@ class S92bDataGovernance(Scene):
         fit(date, 4.8).move_to([3.9, 2.18, 0])  # audit-C: clear of headline ع
         doc_name = big("الإطار الوطني لحوكمة البيانات", size=72,
                        color=CREAM)
-        # helium9-audit-C: hamza of الإطار (glyph 23) lifted to nest
-        shift_glyph_subpath(doc_name, 23, 1, 0, 0.17)
         doc_lines = VGroup(
             rtl_row(icon("file-earmark-check-fill", TEAL, 1.05),
                     big("أُقرّت وثيقة", size=56, color=TEAL), buff=0.38),

@@ -15,7 +15,6 @@ from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
                    RoundedRectangle, Scene, VGroup, VMobject)
 from PIL import Image, ImageDraw, ImageFilter
 
-from arabic_text import shift_glyph_subpath
 from common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, headline, icon, rtl_row
 from realmedia import bg, card, glow, phone, split
 from shots09_science import badge_clear, divider, label_plate, safe_clamp
@@ -158,8 +157,6 @@ class S79ElectronicThenPaper(Scene):
     def construct(self):
         p = plate("phone_paper_fix.jpg", darken=0.82, tint=0.24)
         electronic = big("تقديم إلكتروني", size=50, color=CREAM)
-        # helium9-audit-C: hamza of إلكتروني (glyph 7) lifted to nest
-        shift_glyph_subpath(electronic, 7, 1, 0, 0.13)
         fit(electronic, 5.2).move_to([3.6, 1.8, 0])
         # F3: cream type sat on the hand -- shared contrast plate.
         electronic = label_plate(electronic, TEAL)
@@ -806,8 +803,6 @@ class S82EcommerceSystem(Scene):
             scene.play(system.animate.scale(1 / 1.06), run_time=0.45)
             pulse(*covers)(scene)
         head = headline("نظام التجارة الإلكترونية", size=62)
-        # helium9-audit-C: hamza of الإلكترونية (glyph 8) lifted
-        shift_glyph_subpath(head, 8, 1, 0, 0.15)
         cine(self, p, head, [system, *covers], motion=go)
 
 
@@ -924,8 +919,6 @@ class S85WhoIsResponsible(Scene):
                 stroke_color=col, stroke_width=4)
             pill.move_to(pos)
             lab = big(name, size=42, color=CREAM)
-            if name.startswith("الإعلام"):  # audit-C hamza nest
-                shift_glyph_subpath(lab, 13, 1, 0, 0.10)
             fit(lab, 3.75).move_to(pos)
             pills.append(Group(pill, lab))
             # arrow from the pill's inner edge to just short of

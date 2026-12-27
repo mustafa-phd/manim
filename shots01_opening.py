@@ -9,13 +9,14 @@ word start, dur() spans to the next cue word start (the word's own span).
 Still renders show the settled state of the same constructions.
 """
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, Create, Dot, FadeIn,
-                   FadeOut, Group, Line, RoundedRectangle, Scene,
+                   FadeOut, Group, Line, RoundedRectangle, Scene, SVGMobject,
                    ValueTracker, VGroup, always_redraw)
 from manim.utils.rate_functions import ease_out_cubic
 
-from arabic_text import ar, pop_in, shift_glyph_subpath, write_rtl
-from common import (CORAL, GOLD, SKY, TEAL, crossfade_plate, ensure_logo,
-                    header, headline, icon, num, rtl_row, store_shot)
+from arabic_text import ar, pop_in, write_rtl
+from common import (CORAL, FA, GOLD, SKY, TEAL, _flatten, crossfade_plate,
+                    ensure_contrast, ensure_logo, header, headline, icon, num,
+                    rtl_row, store_shot)
 from realmedia import (bg, delivery_driver_plate, document_real, gauge_angle,
                        gauge_dynamic, gauge_face_disc, gauge_plate,
                        gauge_static, glow, split)
@@ -99,100 +100,154 @@ class S01Hook(Scene):
         _end(self, plate, head, [q, sub], "s01.out")
 
 
+def _duotone_svg(name, primary, secondary, height=0.8):
+    """Load a bundled Font Awesome Pro duotone SVG from icons/fa_pro/duotone/."""
+    mob = SVGMobject(str(FA / f"{name}.svg"))
+    layers = _flatten(mob)
+    for i, layer in enumerate(layers):
+        if i == 0 and len(layers) >= 2:
+            layer.set_fill(secondary, opacity=0.92).set_stroke(width=0)
+        else:
+            layer.set_fill(primary, opacity=1.0).set_stroke(width=0)
+    mob.height = height
+    return mob
+
+
 class S02NoLaw(Scene):
+    """Institutional architectural decree hero for Decision 590 («قرار 590 — بلا قانون خاص»).
+
+    Rebuilt from scratch: full-bleed 4K deep-indigo graded background plate,
+    elevated dark-glass institutional decree card with bundled duotone legal
+    emblems (scale-balanced, landmark, ban), razor-sharp gold 590 hero numeral,
+    and WCAG 2.2 AA verified coral-accented alert pill. Compatible with all
+    Chapter01 word cues (s02.plate, s02.doc, s02.hero, s02.out).
+    """
+
     def build(self):
-        plate = bg("paper.jpg", darken=0.42, tint=0.52,
-                   scrims=(("top", 0.85, 0.42), ("bottom", 0.8, 0.45)))
-        doc = document_real(width=9.4, tilt=-1.6)
-        # y compensates the taller transparent canvas of
-        # document_real v6 (soft shadow, no black slab under paper)
-        doc.move_to([0.35, -1.12, 0])
-        # Mustafa 2026-12-19: shrink 590 a little, grow «قرار» a little.
-        hero = rtl_row(big("قرار", size=96, color="#3A2A12"),
-                       bignum("590", size=218, color="#A86E00"), buff=0.34)
-        # Mustafa 2026-12-19: «قرار 590» was spilling out of the paper
-        # frame. Fit it by measurement to 86% of the paper's inner
-        # border width (inner border = 1408/1760 of the document
-        # canvas) and centre it on the paper, so a clean margin
-        # remains on every side while it stays a huge hero.
-        inner_w = doc.width * (1408 / 1760)
-        hero.scale((inner_w * 0.86) / hero.width)
-        hero.move_to([doc.get_center()[0], -0.2, 0]).rotate(-0.028)
-        # helium4: the baked-in «مؤقت» stamp (realmedia, not this
-        # file) is covered by a paper patch + a new ink stamp
-        # «بلا قانون خاص» (script: بلا قانون خاص منشور يحدد
-        # صلاحياتها); the patch also cleans the signature line that
-        # crossed the old stamp. helium5-A: the small top-strip
-        # label names the 590 hero itself -- «قرار مجلس الوزراء»
-        # (script: قرار مجلس وزراء رقم خمسمية وتسعين); the
-        # parliamentary 76 no longer sits over the 590 where it
-        # read as its issuer. 590 stays hero.
-        patch = RoundedRectangle(corner_radius=0.16, width=4.55, height=1.78,
-                                 fill_color="#EFE2C4", fill_opacity=1,
-                                 stroke_width=0)
-        patch.move_to([1.93, -2.42, 0]).rotate(0.10)
-        stamp_box = RoundedRectangle(corner_radius=0.14, width=4.25, height=1.42,
-                                     fill_opacity=0, stroke_color="#B2262C",
-                                     stroke_width=9, stroke_opacity=0.92)
-        stamp_in = RoundedRectangle(corner_radius=0.10, width=3.95, height=1.14,
-                                    fill_opacity=0, stroke_color="#B2262C",
-                                    stroke_width=3, stroke_opacity=0.85)
-        stamp_text = big("بلا قانون خاص", size=64, color="#B2262C")
-        if stamp_text.width > 3.6:
-            stamp_text.scale(3.6 / stamp_text.width)
-        stamp = VGroup(stamp_box, stamp_in, stamp_text)
-        stamp.move_to([1.93, -2.42, 0]).rotate(0.10)
-        small = big("قرار مجلس الوزراء", size=42, color="#5A4318")
-        if small.width > 3.0:
-            small.scale(3.0 / small.width)
-        small.move_to([2.38, 1.40, 0]).rotate(-0.028)
-        # helium6-A: the parliamentary decision gets its own small
-        # line in the empty left half of the document's top strip,
-        # clear of «قرار مجلس الوزراء» (right) and of the 590 hero
-        # below the red rule. RTL: words right, 76 to their left.
-        parl = rtl_row(big("مع قرار نيابي", size=38, color="#5A4318"),
-                       bignum("76", size=44, color="#A86E00"), buff=0.22)
-        if parl.width > 3.1:
-            parl.scale(3.1 / parl.width)
-        parl.move_to([-1.62, 1.40, 0]).rotate(-0.028)
-        # helium10-A: attribution on screen -- script: «الوزارة
-        # قائمة، حسب بيان وزيرها، بقرار نيابي وقرار مجلس وزراء».
-        # The basis is the minister's statement, not a published law.
-        attr_text = big("حسب بيان وزيرها", size=36, color=GOLD)
+        plate = bg("paper.jpg", darken=0.48, tint=0.46,
+                   scrims=(("top", 0.78, 0.36), ("bottom", 0.84, 0.42),
+                           ("left", 0.48, 0.32), ("right", 0.48, 0.32)))
+        halo = glow((240, 180, 41), width=11.5, alpha=76)
+        halo.move_to([0.25, -0.25, 0])
+
+        # Top headline (SMPTE safe, clears top-left persistent logo)
+        head = headline("شنو سند الوزارة؟", size=62)
+        head.head_buff = 0.24
+
+        # Attribution pill: minister's statement, not a published parliamentary law
+        attr_fill = "#140834"
+        attr_text = big("حسب بيان وزيرها", size=32,
+                        color=ensure_contrast(GOLD, attr_fill))
         attr_box = RoundedRectangle(
-            corner_radius=0.28, width=attr_text.width + 0.66, height=0.62,
-            fill_color="#140A33", fill_opacity=0.94,
-            stroke_color=GOLD, stroke_width=3)
+            corner_radius=0.28, width=attr_text.width + 0.72, height=0.56,
+            fill_color=attr_fill, fill_opacity=0.95,
+            stroke_color=GOLD, stroke_width=2.5)
         attr = VGroup(attr_box, attr_text)
-        attr.move_to([0.55, 2.27, 0])
-        # helium12-audit-1: headline descenders overlapped the
-        # attribution pill; lift the headline clear of it.
-        head = headline("شنو سند الوزارة؟", size=68)
-        head.head_buff = 0.28
-        return plate, head, [doc, hero, patch, stamp, small, parl, attr]
+        attr.move_to([0.25, 2.24, 0])
+
+        # Elevated dark-glass institutional decree card
+        card_cx, card_cy = 0.25, -0.22
+        card_w, card_h = 10.6, 3.74
+        card_shadow = RoundedRectangle(
+            corner_radius=0.28, width=card_w + 0.16, height=card_h + 0.16,
+            fill_color="#050010", fill_opacity=0.58, stroke_width=0)
+        card_shadow.move_to([card_cx + 0.08, card_cy - 0.10, 0])
+        card_bg = RoundedRectangle(
+            corner_radius=0.24, width=card_w, height=card_h,
+            fill_color="#140732", fill_opacity=0.94,
+            stroke_color=GOLD, stroke_width=3.2)
+        card_bg.move_to([card_cx, card_cy, 0])
+        card_inner = RoundedRectangle(
+            corner_radius=0.18, width=card_w - 0.28, height=card_h - 0.28,
+            fill_opacity=0, stroke_color=GOLD, stroke_width=1.2,
+            stroke_opacity=0.35)
+        card_inner.move_to([card_cx, card_cy, 0])
+        top_accent = RoundedRectangle(
+            corner_radius=0.04, width=card_w - 1.10, height=0.07,
+            fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
+        top_accent.move_to([card_cx, card_cy + card_h / 2 - 0.13, 0])
+        card_rule = Line(
+            [card_cx - card_w / 2 + 0.55, card_cy + 0.84, 0],
+            [card_cx + card_w / 2 - 0.55, card_cy + 0.84, 0],
+            color=GOLD, stroke_width=1.8, stroke_opacity=0.45)
+        doc = VGroup(card_shadow, card_bg, card_inner, top_accent, card_rule)
+
+        # Card header metadata row: Cabinet Decree (right) + Parliamentary 76 (left)
+        cab_icon = _duotone_svg("landmark", GOLD, "#8A4B00", height=0.42)
+        cab_text = big("قرار مجلس الوزراء", size=38,
+                       color=ensure_contrast(CREAM, "#140732"))
+        small = rtl_row(cab_icon, cab_text, buff=0.24)
+        if small.width > 4.6:
+            small.scale(4.6 / small.width)
+        small.move_to([card_cx + card_w / 2 - 0.60 - small.width / 2,
+                       card_cy + 1.30, 0])
+
+        parl = rtl_row(
+            big("مع قرار نيابي", size=34,
+                color=ensure_contrast("#CFC6E6", "#140732")),
+            bignum("76", size=42, color=ensure_contrast(GOLD, "#140732")),
+            buff=0.22)
+        if parl.width > 3.6:
+            parl.scale(3.6 / parl.width)
+        parl.move_to([card_cx - card_w / 2 + 0.60 + parl.width / 2,
+                      card_cy + 1.30, 0])
+
+        # Hero row inside decree card: legal medallion (right) + «قرار 590» (left)
+        medallion_outer = Circle(
+            radius=0.84, fill_color="#1F0D4A", fill_opacity=0.96,
+            stroke_color=GOLD, stroke_width=3.5)
+        medallion_ring = Circle(
+            radius=0.72, fill_opacity=0, stroke_color=GOLD,
+            stroke_width=1.2, stroke_opacity=0.45)
+        scales_ic = _duotone_svg("scale-balanced", GOLD, "#8A4B00", height=0.84)
+        scales_ic.move_to(medallion_outer.get_center())
+        emblem = VGroup(medallion_outer, medallion_ring, scales_ic)
+
+        decree_label = big("قرار", size=86, color=ensure_contrast(CREAM, "#140732"))
+        decree_num = bignum("590", size=188, color=ensure_contrast(GOLD, "#140732"))
+        decree_pair = rtl_row(decree_label, decree_num, buff=0.48)
+        hero = rtl_row(emblem, decree_pair, buff=0.68)
+        if hero.width > card_w - 1.30:
+            hero.scale((card_w - 1.30) / hero.width)
+        hero.move_to([card_cx, card_cy - 0.44, 0])
+
+        # Bottom contrasting institutional alert pill: «بلا قانون خاص» + ban emblem
+        alert_fill = "#2A081A"
+        ban_ic = _duotone_svg("ban", CORAL, "#7A1226", height=0.52)
+        alert_txt = big("بلا قانون خاص", size=50,
+                        color=ensure_contrast(CREAM, alert_fill))
+        alert_inner = rtl_row(ban_ic, alert_txt, buff=0.30)
+        alert_box = RoundedRectangle(
+            corner_radius=0.44,
+            width=alert_inner.width + 0.96,
+            height=alert_inner.height + 0.36,
+            fill_color=alert_fill, fill_opacity=0.97,
+            stroke_color=CORAL, stroke_width=4.0)
+        alert_inner.move_to(alert_box.get_center())
+        stamp = VGroup(alert_box, alert_inner)
+        stamp.move_to([card_cx, -2.92, 0])
+
+        return plate, head, [halo, doc, hero, stamp, small, parl, attr]
 
     def construct(self):
-        plate, head, (doc, hero, patch, stamp, small, parl, attr) = self.build()
-        chunks = [doc, hero, patch, stamp, small, parl, attr]
+        plate, head, (halo, doc, hero, stamp, small, parl, attr) = self.build()
+        chunks = [halo, doc, hero, stamp, small, parl, attr]
         if not getattr(self, "animate_mode", False):
             return _still(self, plate, head, chunks)
         head = _begin(self, plate, head, "s02.plate")
         self.at("s02.doc")
         doc.save_state(); hero.save_state()
-        doc.scale(0.9); hero.scale(0.9)
-        self.play(pop_in(doc, shift=UP * 0.15), pop_in(patch),
+        doc.scale(0.94); hero.scale(0.94)
+        self.play(pop_in(halo), pop_in(doc, shift=UP * 0.16),
                   pop_in(attr, shift=UP * 0.12),
                   run_time=self.dur("s02.doc", cap=0.8))
-        # document pushes in; hero number lands at its spoken cue,
-        # the small parliamentary decision beside it
         self.at("s02.hero")
-        self.play(pop_in(hero, shift=UP * 0.15), pop_in(small, shift=UP * 0.1),
-                  pop_in(parl, shift=UP * 0.1),
+        self.play(pop_in(hero, shift=UP * 0.14), pop_in(small, shift=UP * 0.08),
+                  pop_in(parl, shift=UP * 0.08),
                   doc.animate.restore(), hero.animate.restore(),
                   run_time=self.dur("s02.hero", cap=1.4), rate_func=ease_out_cubic)
-        # the «بلا قانون خاص» stamp lands on its spoken words
         self.at("s02.out")
-        self.play(pop_in(stamp, shift=UP * 0.12),
+        self.play(pop_in(stamp, shift=UP * 0.14),
                   run_time=min(0.55, self.dur("s02.out")))
         store_shot(self, Group(plate, head, *chunks))
 
@@ -253,14 +308,10 @@ class S04Dollar(Scene):
         # 1520 deleted 2026-12-19: unspoken in eval11 (spoken rate is
         # 1310, shown once in S31 at its word). Hero = literal opening.
         price = big("فلوسك", size=230, color=GOLD)
-        # kaf hamza (glyph 0, subpath 1) nests into the bowl instead
-        # of floating above it (evaluator 2026-12-26)
-        shift_glyph_subpath(price, 0, 1, 0.10, -0.30)
         if price.width > 6.4:  # measured fit: never spill off-frame
             price.scale(6.4 / price.width)
         price.move_to([-3.55, 0.55, 0])
         unit = big("على المحك", size=72, color=CREAM)
-        shift_glyph_subpath(unit, 0, 1, 0.03, -0.09)
         unit.next_to(price, DOWN, buff=0.3)
         return plate, None, [price, unit]
 

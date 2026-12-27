@@ -15,7 +15,6 @@ import math
 from manim import (DOWN, LEFT, RIGHT, UP, Arc, Circle, DashedVMobject, Dot, Group, Line,
                    Rectangle, RoundedRectangle, Scene, VGroup)
 
-from arabic_text import shift_glyph_subpath
 from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, headline, icon,
                     rtl_column_sweep as column, rtl_hbar_sweep as hbar,
                     rtl_ring_sweep as ring, rtl_row, rtl_waffle_grid as waffle)
@@ -403,10 +402,7 @@ class S109JordanOneEntity(Scene):
             fill_opacity=0.92, stroke_color=SKY, stroke_width=3,
             stroke_opacity=0.9)
         strip.move_to(strip_text.get_center())
-        # helium9-audit-D: hamza of إضافة (glyph 4, subpath 1)
-        # lifted to nest against the alif foot, as in S95
         head = headline("الأردن: تحويل لا إضافة", size=64)
-        shift_glyph_subpath(head, 4, 1, 0, 0.16)
         cine(self, p, head,
              [(before, "rise"), (mid, "pop"), (after, "rise"),
               (Group(strip, strip_text), "rise")])
