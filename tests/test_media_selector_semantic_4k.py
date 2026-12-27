@@ -401,7 +401,211 @@ def test_generate_ai_4k_plate_provider_hook_and_deterministic_offline_fallback(t
 
 
 # ---------------------------------------------------------------------------
-# 6. Upgraded assets/media_manifest.json Schema Integrity
+# 6. Aesthetic-First 3-Tier Background Policy & Deep Indigo (#12002B) Acceptance
+# ---------------------------------------------------------------------------
+
+def test_aesthetic_harmony_gate_and_deep_indigo_never_treated_as_error(tmp_path):
+    import numpy as np
+
+    # 1. Deep indigo (#12002B) is explicitly a valid, non-error background source type
+    assert media_selector.INDIGO_BG_HEX == "#12002B"
+    assert media_selector.is_valid_background_source_type("indigo_backdrop") is True
+    assert media_selector.is_valid_background_source_type("deep_indigo") is True
+    assert media_selector.is_valid_background_source_type("real_photo") is True
+    assert media_selector.is_valid_background_source_type("ai_4k_plate") is True
+    assert media_selector.is_valid_background_source_type("procedural_4k_plate") is True
+
+    # 2. Clean deep-indigo (#12002B) backdrop passes aesthetic harmony & watermark screening
+    indigo_out = tmp_path / "indigo_backdrop.jpg"
+    indigo_meta = media_selector.generate_indigo_backdrop_plate("paper.jpg", indigo_out)
+    assert indigo_out.is_file()
+    with Image.open(indigo_out) as im:
+        assert im.size == (3840, 2160)
+        px = im.getpixel((100, 100))
+        assert all(abs(a - b) <= 2 for a, b in zip(px, (18, 0, 43))), f"Expected ~#12002B, got {px}"
+    assert indigo_meta["source_type"] == "indigo_backdrop"
+    assert indigo_meta["source_category"] == "indigo_backdrop"
+    assert indigo_meta["background_color"] == "#12002B"
+    assert indigo_meta["aesthetic_tier"] == 3
+    assert indigo_meta["aesthetic_harmonious"] is True
+    assert indigo_meta["is_error"] is False
+    assert indigo_meta["is_4k"] is True
+    assert indigo_meta["width"] == 3840 and indigo_meta["height"] == 2160
+    assert indigo_meta["plate_width"] == 3840 and indigo_meta["plate_height"] == 2160
+    assert indigo_meta["screening_passed"] is True
+    assert indigo_meta["screening_flags"] == []
+    assert indigo_meta["fallback_errors"] == []
+
+    harmony_ok = media_selector.evaluate_aesthetic_harmony(indigo_out)
+    assert harmony_ok["harmonious"] is True
+    assert harmony_ok["score"] >= 0.9
+
+    # 3. Visually disharmonious backgrounds (washed-out white, chaotic clutter, neon glare) are detected
+    washed_out = Image.new("RGB", (640, 360), (248, 248, 250))
+    h_bright = media_selector.evaluate_aesthetic_harmony(washed_out)
+    assert h_bright["harmonious"] is False
+    assert "overly_bright_washed_out" in h_bright["reasons"]
+
+    neon_glare = Image.new("RGB", (640, 360), (255, 255, 0))
+    h_neon = media_selector.evaluate_aesthetic_harmony(neon_glare)
+    assert h_neon["harmonious"] is False
+    assert "clashing_neon_saturation" in h_neon["reasons"]
+
+    rng = np.random.default_rng(7)
+    noisy_arr = rng.integers(0, 256, size=(360, 640, 3), dtype=np.uint8)
+    h_clutter = media_selector.evaluate_aesthetic_harmony(Image.fromarray(noisy_arr, mode="RGB"))
+    assert h_clutter["harmonious"] is False
+    assert "excessive_visual_clutter" in h_clutter["reasons"]
+
+
+def test_three_tier_aesthetic_fallback_hierarchy_end_to_end(tmp_path, monkeypatch):
+    import io
+    import socket
+    import requests
+
+    monkeypatch.setattr(media_selector, "REAL_DIR", tmp_path / "real")
+    monkeypatch.setattr(media_selector, "MANIFEST_JSON", tmp_path / "media_manifest.json")
+    monkeypatch.setattr(
+        media_selector.socket,
+        "getaddrinfo",
+        lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))],
+    )
+
+    allowed = media_selector.load_allowed_domains()
+
+    def _jpeg_bytes(img):
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=92)
+        return buf.getvalue()
+
+    dark_4k_bytes = _jpeg_bytes(Image.new("RGB", (3840, 2160), (24, 14, 58)))
+    washed_4k_bytes = _jpeg_bytes(Image.new("RGB", (3840, 2160), (250, 250, 252)))
+
+    class _Resp:
+        def __init__(self, content):
+            self.status_code = 200
+            self.headers = {}
+            self.content = content
+
+        def raise_for_status(self):
+            return None
+
+    # --- Tier 1: Real 4K photo fetched across allowlisted multi-domain sources (Openverse -> Pexels CDN) ---
+    pexels_4k_url = "https://images.pexels.com/photos/99999/data-center-server-racks-4k.jpg"
+    monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(
+        media_selector,
+        "fetch_openverse_candidates",
+        lambda q, a, timeout=8: [
+            {
+                "url": pexels_4k_url,
+                "source_domain": "images.pexels.com",
+                "license": "CC0",
+                "attribution": "Pexels Photographer via Openverse",
+                "title": "Modern data center server racks corridor",
+                "description": "Cloud computing server room racks",
+                "categories": "",
+                "width": 3840,
+                "height": 2160,
+                "is_4k": True,
+            }
+        ],
+    )
+    monkeypatch.setattr(media_selector, "fetch_loc_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(requests, "get", lambda url, **kw: _Resp(dark_4k_bytes))
+
+    tier1 = media_selector.resolve_aesthetic_background(
+        "ch02_04/servers_corridor.jpg",
+        tmp_path / "tier1_real.jpg",
+        fetch_remote=True,
+        allowed_domains=allowed,
+    )
+    assert tier1["source_type"] == "real_photo"
+    assert tier1["source_category"] == "real_photo"
+    assert tier1["source_domain"] == "images.pexels.com"
+    assert tier1["aesthetic_tier"] == 1
+    assert tier1["aesthetic_harmonious"] is True
+    assert tier1["is_4k"] is True
+    assert tier1["is_error"] is False
+    assert tier1["background_color"] == "#12002B"
+
+    # Also verify ensure_asset() pulls from multi-domain Openverse/Pexels when Wikimedia returns empty
+    ensured_multi = media_selector.ensure_asset(
+        "ch02_04/servers_corridor.jpg",
+        fetch_remote=True,
+        allowed_domains=allowed,
+    )
+    assert ensured_multi["source_type"] == "remote"
+    assert ensured_multi["source_category"] == "real_photo"
+    assert ensured_multi["source_domain"] == "images.pexels.com"
+    assert ensured_multi["aesthetic_tier"] == 1
+    assert ensured_multi["is_error"] is False
+
+    # --- Tier 2: No real photo found -> falls back to generate_ai_4k_plate() ---
+    monkeypatch.setattr(media_selector, "fetch_openverse_candidates", lambda q, a, timeout=8: [])
+    tier2 = media_selector.resolve_aesthetic_background(
+        "paper.jpg",
+        tmp_path / "tier2_plate.jpg",
+        fetch_remote=True,
+        allowed_domains=allowed,
+        ai_provider=lambda *, width, height, **kw: Image.new("RGB", (width, height), (22, 8, 52)),
+    )
+    assert tier2["source_type"] == "ai_4k_plate"
+    assert tier2["aesthetic_tier"] == 2
+    assert tier2["is_4k"] is True
+    assert tier2["width"] == 3840 and tier2["height"] == 2160
+    assert tier2["is_error"] is False
+    assert tier2["background_color"] == "#12002B"
+
+    # --- Tier 3: Disharmonious real photo AND disharmonious AI plate -> deep indigo (#12002B), NOT an error ---
+    monkeypatch.setattr(
+        media_selector,
+        "fetch_openverse_candidates",
+        lambda q, a, timeout=8: [
+            {
+                "url": pexels_4k_url,
+                "source_domain": "images.pexels.com",
+                "license": "CC0",
+                "attribution": "Washed Out Stock",
+                "title": "Modern data center server racks corridor",
+                "description": "Cloud computing server room racks",
+                "categories": "",
+                "width": 3840,
+                "height": 2160,
+                "is_4k": True,
+            }
+        ],
+    )
+    monkeypatch.setattr(requests, "get", lambda url, **kw: _Resp(washed_4k_bytes))
+    tier3 = media_selector.resolve_aesthetic_background(
+        "ch02_04/servers_corridor.jpg",
+        tmp_path / "tier3_indigo.jpg",
+        fetch_remote=True,
+        allowed_domains=allowed,
+        ai_provider=lambda *, width, height, **kw: Image.new("RGB", (width, height), (255, 255, 0)),
+    )
+    assert tier3["source_type"] == "indigo_backdrop"
+    assert tier3["source_category"] == "indigo_backdrop"
+    assert tier3["background_color"] == "#12002B"
+    assert tier3["aesthetic_tier"] == 3
+    assert tier3["aesthetic_harmonious"] is True
+    assert tier3["is_4k"] is True
+    assert tier3["width"] == 3840 and tier3["height"] == 2160
+    assert tier3["is_error"] is False
+    assert tier3["screening_passed"] is True
+    assert tier3["screening_flags"] == []
+    assert tier3["fallback_errors"] == []
+
+    # Direct explicit indigo preference via ensure_asset(prefer_indigo=True)
+    direct_indigo = media_selector.ensure_asset("paper.jpg", fetch_remote=False, prefer_indigo=True)
+    assert direct_indigo["source_type"] == "indigo_backdrop"
+    assert direct_indigo["background_color"] == "#12002B"
+    assert direct_indigo["is_4k"] is True
+    assert direct_indigo["is_error"] is False
+
+
+# ---------------------------------------------------------------------------
+# 7. Upgraded assets/media_manifest.json Schema Integrity
 # ---------------------------------------------------------------------------
 
 def test_media_manifest_4k_schema_uniqueness_and_zero_semantic_mismatches():
@@ -414,8 +618,21 @@ def test_media_manifest_4k_schema_uniqueness_and_zero_semantic_mismatches():
     paths = [e["path"] for e in manifest]
     assert len(paths) == len(set(paths)), "Duplicate asset paths found in media_manifest.json"
 
-    valid_source_types = {"remote", "real_photo", "ai_4k_plate", "procedural_4k_plate"}
-    valid_categories = {"real_photo", "ai_4k_plate", "procedural_4k_plate"}
+    valid_source_types = {
+        "remote",
+        "real_photo",
+        "ai_4k_plate",
+        "procedural_4k_plate",
+        "indigo_backdrop",
+        "deep_indigo",
+    }
+    valid_categories = {
+        "real_photo",
+        "ai_4k_plate",
+        "procedural_4k_plate",
+        "indigo_backdrop",
+        "deep_indigo",
+    }
 
     for entry in manifest:
         rel = entry["path"]
@@ -425,6 +642,11 @@ def test_media_manifest_4k_schema_uniqueness_and_zero_semantic_mismatches():
 
         assert entry["source_type"] in valid_source_types, f"Invalid source_type for {rel}: {entry['source_type']}"
         assert entry["source_category"] in valid_categories, f"Invalid source_category for {rel}: {entry['source_category']}"
+        assert media_selector.is_valid_background_source_type(entry["source_type"])
+        assert entry.get("background_color") == "#12002B"
+        assert entry.get("aesthetic_tier") in (1, 2, 3)
+        assert entry.get("aesthetic_harmonious") is True
+        assert entry.get("is_error") is False
         assert isinstance(entry["semantic_score"], (int, float))
         assert 0.0 <= float(entry["semantic_score"]) <= 1.0
         assert isinstance(entry["is_4k"], bool)
