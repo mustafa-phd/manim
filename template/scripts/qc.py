@@ -153,7 +153,23 @@ def evaluate_export_encoding(
                 loudness_tolerance_lu=tol,
                 true_peak_max_dbtp=tp_t,
             )
-            return [("FAIL", msg) for msg in res["violations"]], res
+            violations = list(res.get("violations") or [])
+            if au:
+                a_profile = str(au.get("profile") or "").strip()
+                if a_profile and a_profile.upper() != "LC" and not any("AAC-LC" in msg for msg in violations):
+                    violations.append(
+                        f"audio_stream: profile={a_profile!r} != 'LC' (AAC-LC required)"
+                    )
+                    res = dict(res)
+                    res["violations"] = violations
+                    res["ok"] = False
+                    if isinstance(res.get("checks"), dict) and "audio_stream" in res["checks"]:
+                        checks = dict(res["checks"])
+                        a_chk = dict(checks["audio_stream"])
+                        a_chk["ok"] = False
+                        checks["audio_stream"] = a_chk
+                        res["checks"] = checks
+            return [("FAIL", msg) for msg in violations], res
     except Exception:
         pass
 
@@ -963,6 +979,62 @@ _DEFAULT_FLASH_SCREEN = flash_screen
 _DEFAULT_EXTRACT_FRAMES = extract_frames
 
 
+def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None):
+    """Audit dubbing WAV stems without issuing an unqualified PASS when 0 stems exist.
+
+    - 0 WAV stems on disk + require_stems=False -> ok=True, status='SKIPPED_MISSING' (never 'PASS').
+    - 0 WAV stems on disk + require_stems=True  -> ok=False, status='MISSING' (hard-fail).
+    - >=1 WAV stems on disk -> verify 48 kHz PCM audio stream via probe_fn (defaults to probe).
+    """
+    stems_path = Path(stems_dir)
+    wav_files = sorted(stems_path.glob("*.wav")) if stems_path.is_dir() else []
+    if not wav_files:
+        if require_stems:
+            return {
+                "ok": False,
+                "status": "MISSING",
+                "checked_count": 0,
+                "stems_dir": str(stems_path),
+                "violations": [
+                    f"Missing required dubbing WAV stems in {stems_path} "
+                    "(expected dialogue_ar_iq, me_stem_48khz, sfx_bus_48khz)"
+                ],
+            }
+        return {
+            "ok": True,
+            "status": "SKIPPED_MISSING",
+            "checked_count": 0,
+            "stems_dir": str(stems_path),
+            "violations": [],
+        }
+
+    _probe = probe_fn or probe
+    violations = []
+    valid_pcm = {"pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le"}
+    for wav in wav_files:
+        try:
+            _fmt, _v, au = _probe(wav)
+            if not au:
+                violations.append(f"{wav.name}: missing audio stream")
+                continue
+            codec = str(au.get("codec_name") or "").lower()
+            sr = str(au.get("sample_rate") or "")
+            if codec not in valid_pcm:
+                violations.append(f"{wav.name}: codec={codec!r} (expected uncompressed 48 kHz PCM WAV)")
+            if sr != "48000":
+                violations.append(f"{wav.name}: sample_rate={sr!r} != '48000'")
+        except Exception as exc:
+            violations.append(f"{wav.name}: probe error: {exc}")
+
+    return {
+        "ok": not violations,
+        "status": "PASS" if not violations else "FAIL",
+        "checked_count": len(wav_files),
+        "stems_dir": str(stems_path),
+        "violations": violations,
+    }
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("file")
@@ -977,6 +1049,8 @@ def main():
     )
     a.add_argument("--timeline", help="*.timeline.json from SyncedScene")
     a.add_argument("--frames", help="directory for 1 frame/s full-resolution JPEGs")
+    a.add_argument("--stems-dir", help="optional directory containing 48 kHz dubbing WAV stems")
+    a.add_argument("--require-stems", action="store_true", help="fail when --stems-dir has 0 WAV stems")
     a.add_argument("--json", default="qc.json")
     a.add_argument("--report", default="QC_REPORT.md")
     a.add_argument("--black", type=float, default=0.5, help="min black duration (s)")
@@ -1092,6 +1166,17 @@ def main():
         tl = json.loads(Path(a.timeline).read_text(encoding="utf-8"))
         for level, text in evaluate_timeline(tl):
             add(level, text)
+
+    if a.stems_dir or a.require_stems:
+        stems_res = audit_dubbing_stems(
+            a.stems_dir or (Path(a.file).parent / "dubbing_stems"),
+            require_stems=a.require_stems,
+        )
+        facts["dubbing_stems"] = stems_res
+        if stems_res["status"] == "SKIPPED_MISSING":
+            add("WARN", f"dubbing_stems: SKIPPED_MISSING (0 WAV stems found in {stems_res['stems_dir']})")
+        for msg in stems_res["violations"]:
+            add("FAIL", f"dubbing_stems: {msg}")
 
     status = "FAIL" if any(l == "FAIL" for l, _ in findings) else ("WARN" if findings else "PASS")
     result = {"file": str(a.file), "standard": a.standard, "status": status, "facts": facts,
