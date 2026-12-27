@@ -26,11 +26,15 @@ LOGO_BUNDLED_PNG = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
 LOGO_CACHE_DIR = REPO_ROOT / "assets" / "real" / "graded"
 LOGO = LOGO_CACHE_DIR / "logo_nobg_trimmed.png"
 
-# 80% SMPTE safe bounds on standard 16:9 frame (14.2222 x 8.0 -> ±5.69, ±3.20)
+# 80% SMPTE safe bounds on standard 16:9 frame (14.2222 x 8.0 -> ±5.69, top +3.20)
+# plus YouTube bottom-15% closed-caption safe zone (1.20 units from -4.0 -> y >= -2.80)
 _FRAME_HALF_W = (16.0 * 8.0 / 9.0) / 2.0
 _FRAME_HALF_H = 8.0 / 2.0
+CAPTION_SAFE_RATIO = 0.15
 SAFE_X = round(_FRAME_HALF_W * SMPTE_SAFE_RATIO, 2)
 SAFE_Y = round(_FRAME_HALF_H * SMPTE_SAFE_RATIO, 2)
+SAFE_Y_TOP = SAFE_Y
+SAFE_Y_BOTTOM = round(-(_FRAME_HALF_H - (2.0 * _FRAME_HALF_H * CAPTION_SAFE_RATIO)), 2)
 
 _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
@@ -473,25 +477,67 @@ def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
 
 
 def safe_clamp(mob, margin=None):
-    """Shift a settled group inside the 80% SMPTE safe frame (or custom margin)."""
+    """Shift a settled group inside the 80% SMPTE safe frame (protecting bottom-15% caption zone)."""
     if margin is None:
-        return clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y)
+        return clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=SAFE_Y_BOTTOM)
     bound_x = min(SAFE_X, _FRAME_HALF_W - margin)
-    bound_y = min(SAFE_Y, _FRAME_HALF_H - margin)
-    return clamp_safe(mob, safe_x=bound_x, safe_y=bound_y)
+    bound_y_top = min(SAFE_Y, _FRAME_HALF_H - margin)
+    bound_y_bottom = max(SAFE_Y_BOTTOM, -(_FRAME_HALF_H - margin))
+    return clamp_safe(mob, safe_x=bound_x, safe_y=bound_y_top, safe_y_bottom=bound_y_bottom)
 
 
-def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
-    """Shift mob (never scale) until its bbox is inside |x|<=safe_x, |y|<=safe_y."""
+def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=None):
+    """Clamp mob inside horizontal |x|<=safe_x and vertical [safe_y_bottom, safe_y]
+    (defaulting bottom to SAFE_Y_BOTTOM=-2.80 for YouTube's bottom-15% caption zone).
+
+    When a wide horizontal group exceeds 2*safe_x (11.38 units), first attempts
+    proportional `fit()` while respecting the 38pt mobile floor; if the 38pt floor
+    prevents further shrinking, centers horizontally at x=0 instead of pinning only
+    the right edge and pushing the left card to the screen edge.
+    """
+    sx = abs(float(safe_x))
+    y_top = float(safe_y)
+    y_bottom = (
+        float(safe_y_bottom)
+        if safe_y_bottom is not None
+        else max(float(SAFE_Y_BOTTOM), -abs(y_top))
+    )
+    max_safe_w = 2.0 * sx
+    max_safe_h = y_top - y_bottom
+
+    if max_safe_w > 0 and float(mob.width) > max_safe_w:
+        fit(mob, max_width=max_safe_w, min_font_size=MIN_FONT_SIZE)
+    if max_safe_h > 0 and float(mob.height) > max_safe_h and float(mob.width) > 0:
+        desired_h_ratio = max_safe_h / float(mob.height)
+        fit(mob, max_width=float(mob.width) * desired_h_ratio, min_font_size=MIN_FONT_SIZE)
+
     dx = dy = 0.0
-    if mob.get_right()[0] > safe_x:
-        dx = safe_x - mob.get_right()[0]
-    elif mob.get_left()[0] < -safe_x:
-        dx = -safe_x - mob.get_left()[0]
-    if mob.get_top()[1] > safe_y:
-        dy = safe_y - mob.get_top()[1]
-    elif mob.get_bottom()[1] < -safe_y:
-        dy = -safe_y - mob.get_bottom()[1]
+    if max_safe_w > 0 and float(mob.width) > max_safe_w + 1e-6:
+        # 38pt mobile floor prevented shrinking below 2*safe_x: center symmetrically at x=0
+        # so neither the left nor right card is pushed to the screen edge.
+        dx = -float(mob.get_center()[0])
+    else:
+        if float(mob.get_right()[0]) > sx:
+            dx = sx - float(mob.get_right()[0])
+        elif float(mob.get_left()[0]) < -sx:
+            dx = -sx - float(mob.get_left()[0])
+
+    if max_safe_h > 0 and float(mob.height) > max_safe_h + 1e-6:
+        if float(mob.height) <= 2.0 * abs(y_top) + 1e-6:
+            # 38pt floor prevented shrinking to 6.00 height, but mob still fits inside 80% SMPTE
+            # vertical span: keep top strictly <= y_top (+3.20) so it never breaches the top margin.
+            if float(mob.get_top()[1]) > y_top:
+                dy = y_top - float(mob.get_top()[1])
+            elif float(mob.get_bottom()[1]) < -abs(y_top):
+                dy = -abs(y_top) - float(mob.get_bottom()[1])
+        else:
+            dy = -float(mob.get_center()[1])
+    else:
+        if float(mob.get_top()[1]) > y_top:
+            dy = y_top - float(mob.get_top()[1])
+        elif float(mob.get_bottom()[1]) < y_bottom:
+            dy = y_bottom - float(mob.get_bottom()[1])
+
     if dx or dy:
         mob.shift([dx, dy, 0])
     return mob
@@ -598,7 +644,8 @@ class WordCuedScene(ThreeDScene):
 
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
-    "SAFE_X", "SAFE_Y", "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
+    "CAPTION_SAFE_RATIO", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
+    "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
     "DEFAULT_SUBPROCESS_TIMEOUT", "DEFAULT_SVG_RASTER_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
