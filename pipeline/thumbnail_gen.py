@@ -763,7 +763,7 @@ def build_canonical_cover_spec(
     output_path: Path | None = None,
     upload_output_path: Path | None = None,
 ) -> ThumbnailSpec:
-    """Return the single canonical Variant B cover spec (Babylon/Ishtar Gate from modeg-bg.png, no tricolor bar)."""
+    """Return the single canonical Variant B cover spec (Babylon/Ishtar Gate from modeg-bg.png, Iraqi tricolor bottom bar)."""
     out_dir = Path(output_dir)
     banner_rel = _to_portable_path(OFFICIAL_MODEG_BANNER)
     if profile == "facebook-1080p":
@@ -1068,7 +1068,7 @@ def _build_editorial_backdrop(
 ) -> tuple[Image.Image, str, str]:
     """Render Variant B's deep royal indigo backdrop with the exact Babylon/Ishtar Gate from `modeg-bg.png`.
 
-    - Zero bottom tricolor bar: clean deep royal indigo (`#12002B`) edge to edge.
+    - Full-width Iraqi flag tricolor bar (~1.8% height: black / green / red) along the bottom edge (matching `modeg-bg.png`).
     - Extracts the exact Babylon/Ishtar Gate relief & arched gateway silhouette from `assets/emblems/modeg-bg.png`
       (or grades an explicit custom plate when provided by tests) with warm gold/royal-indigo atmospheric
       lighting so the relief is authentic and clearly visible without ever obscuring Arabic typography.
@@ -1173,6 +1173,16 @@ def _build_editorial_backdrop(
 
     final_arr = np.clip(blended + grain, 0.0, 255.0).astype(np.uint8)
     canvas = Image.fromarray(final_arr, mode="RGB").convert("RGBA")
+
+    # Exact full-width Iraqi tricolor footer bar (~1.8% of frame height, matching modeg-bg.png)
+    if not is_portrait:
+        bar_h = max(6, int(round(height * 0.018)))
+        y0 = height - bar_h
+        third = width // 3
+        bd = ImageDraw.Draw(canvas)
+        bd.rectangle((0, y0, third, height), fill=(10, 8, 16, 255))
+        bd.rectangle((third, y0, third * 2, height), fill=(0, 122, 61, 255))
+        bd.rectangle((third * 2, y0, width, height), fill=(206, 17, 38, 255))
 
     src_rel = _to_portable_path(resolved_photo)
     with _BACKDROP_CACHE_LOCK:
@@ -1613,11 +1623,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     else:
         scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
         # Right side: commanding pure-white MoDEG emblem panel (~79.6% of frame height, 1600x1720 on 4K)
-        # vertically centered in the full frame (no bottom tricolor bar).
+        # matching assets/emblems/modeg-bg.png's full visual weight above the bottom Iraqi tricolor bar.
+        bar_h = max(6, int(round(height * 0.018)))
         emblem_h = int(round(1720 * scale))
         emblem_w = int(round(1600 * scale))
         emblem_right_x = width - int(round(180 * scale))
-        emblem_top_y = max(int(round(120 * scale)), (height - emblem_h) // 2)
+        emblem_top_y = max(int(round(120 * scale)), ((height - bar_h) - emblem_h) // 2)
         emblem_rel, emblem_box = _draw_ministry_emblem_crest(
             canvas,
             emblem_right_x,
@@ -1867,7 +1878,7 @@ def generate_platform_covers(
         **yt_meta,
         "design_id": "variant_b",
         "native_dual_render": True,
-        "has_tricolor_bar": False,
+        "has_tricolor_bar": True,
         "platform_covers": platform_covers,
     }
 

@@ -207,7 +207,7 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
 
 def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
              track_color=C.TRACK, center_label=None, depth=0.34, tilt_deg=None):
-    """Clockwise true-3D extruded donut ring starting at 12 o'clock (STANDARDS.md RTL donut rule)."""
+    """Clockwise true-3D extruded donut ring starting at 12 o'clock (RTL donut rule)."""
     frac = max(0.01, min(1.0, float(frac)))
     safe_track = _ui_color(track_color, C.BG)
     safe_fill = _ui_color(color, C.BG)

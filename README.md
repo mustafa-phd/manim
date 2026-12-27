@@ -1,6 +1,6 @@
 # Alfarqadi Aliraqi — Institutional Arabic Manim Video Production Pipeline
 
-Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22**, **FFmpeg**, and **Noto Kufi Arabic**, targeting exclusively the **main 16:9 long-form video** (`videos/iraq-digital-govt/`) and engineered to meet `videos/iraq-digital-govt/STANDARDS.md` (WCAG 2.2 AA contrast, SMPTE title-safe bounds, Arabic glyph/hamza/initial-baa root fixes, BiDi-immune percentages, direct image-to-image crossfades, and Iraqi voiceover sync & `-14 LUFS` mastering).
+Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22**, **FFmpeg**, and **Noto Kufi Arabic**, targeting exclusively the **main 16:9 long-form video** (`videos/iraq-digital-govt/`) and engineered for studio-grade production quality (WCAG 2.2 AA contrast, SMPTE title-safe bounds, Arabic glyph/hamza/initial-baa root fixes, BiDi-immune percentages, direct image-to-image crossfades, and Iraqi voiceover sync & `-14 LUFS` mastering).
 
 ## Repository Architecture
 
@@ -19,7 +19,6 @@ manim/
 │       ├── episode_facts.py    # Canonical episode facts registry
 │       ├── script-round36.txt  # Canonical narration script
 │       ├── verification-round36.md
-│       ├── STANDARDS.md        # Binding studio production standards
 │       ├── metadata_seo.md     # YouTube/Facebook SEO titles, chapters & verified sources
 │       ├── engagement_kit.md   # Pinned comments & community engagement kit
 │       ├── analytics_cadence.json # Publishing schedule & 8K60/1080p60 checklists
@@ -45,7 +44,7 @@ manim/
 | Path | Role |
 |---|---|
 | `pipeline/theme.py` | Single source of truth for brand palette (`#12002B` dark indigo, `#4B0082` indigo, gold/teal/coral/sky tokens), WCAG 2.2 AA contrast validators (`validate_all_wcag_pairs`, `ensure_contrast`, `best_text_color`), easing curves, and SMPTE safe bounds. |
-| `pipeline/arabic_text.py` | Root-fix Arabic typography (`ar()`, `WriteRTL`, `PopIn`): strips optional diacritics, nests detached hamza/madda (`0.025em`) and anomalous dot clusters (`0.045em`), and centres initial/medial baa dots (`STANDARDS.md` §1–§2). |
+| `pipeline/arabic_text.py` | Root-fix Arabic typography (`ar()`, `WriteRTL`, `PopIn`): strips optional diacritics, nests detached hamza/madda (`0.025em`) and anomalous dot clusters (`0.045em`), and centres initial/medial baa dots. |
 | `components/` | Reusable parameterized visual component package with zero upward imports: `tokens.py`, `plates.py` (PIL cover-crop, indigo grading, vignette, scrims, framed photo cards), `badges.py` (duotone icons, BiDi-immune `pct_num`, `label_plate`, `pill`, `status_chip`, `hero_plaque`, `bottom_note`, `qmark`), `cards.py` (`info_card`, `stat_card`, `compare_card`, `paper_sheet`, `decree_card`), `charts.py` (`rtl_counter`, `rtl_bar`, `rtl_bar_row`, `rtl_column`, `rtl_ring`, `rtl_waffle`), `three_d.py` (native 3D institutional charts/gauges/plaques), `realmedia.py`, and `layout.py` (persistent top-left brand logo, zero-dimming crossfade transitions, SMPTE clamping, RTL rows). |
 | `pipeline/common.py` | Backwards-compatible facade re-exporting all `components/` symbols so chapter imports stay clean and unified. |
 | `assets/brand/logo_nobg.svg` | Approved transparent ziggurat-and-orbit channel logo, rasterized at 4K-crisp resolution and pinned top-left (`width=1.32`, `z_index=1000`, never placed on thumbnails). |
@@ -57,7 +56,7 @@ manim/
 | `videos/iraq-digital-govt/chapters/anim_base.py` & `anim01_*.py` .. `anim14_*.py` | Word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
 | `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), 2-pass loudness normalization (`-14 LUFS` YouTube / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
 | `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / YouTube 8K60 (`7680x4320` @ 60fps) & Facebook 1080p60 (`1920x1080` @ 60fps) master assembly, loudness-normalized mastering, dubbing stems, and release packaging for the main 16:9 video under `videos/<video-name>/`. |
-| `videos/iraq-digital-govt/` | Self-contained episode directory: canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), binding standards (`STANDARDS.md`), chapters, canonical HD shot previews (`clips/`), bilingual captions (`captions/captions.{ar,en}.{srt,vtt}`), Variant B covers (`thumbnails/youtube_4k.png`, `thumbnails/youtube_upload.jpg`, `thumbnails/facebook_1080p.png`, `thumbnails/manifest.json`), and all publishing deliverables (`metadata_seo.md`, `localization_manifest.json`, `analytics_cadence.json`, `engagement_kit.md`). |
+| `videos/iraq-digital-govt/` | Self-contained episode directory: canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), chapters, canonical HD shot previews (`clips/`), bilingual captions (`captions/captions.{ar,en}.{srt,vtt}`), Variant B covers (`thumbnails/youtube_4k.png`, `thumbnails/youtube_upload.jpg`, `thumbnails/facebook_1080p.png`, `thumbnails/manifest.json`), and all publishing deliverables (`metadata_seo.md`, `localization_manifest.json`, `analytics_cadence.json`, `engagement_kit.md`). |
 | `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live episode delivery readiness audit). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
 | `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K 16:9 `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |

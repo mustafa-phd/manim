@@ -98,7 +98,7 @@ def is_valid_background_source_type(source_type):
     (explicitly accepting deep indigo '#12002B' backdrops)."""
     return str(source_type or "").strip().lower() in VALID_BACKGROUND_SOURCE_TYPES
 
-# Watermark / corporate-logo rejection list (STANDARDS.md §2 rule 7)
+# Watermark / corporate-logo rejection list
 FORBIDDEN_KEYWORDS = (
     "shutterstock", "gettyimages", "getty", "alamy", "istock", "dreamstime",
     "123rf", "watermark", "stockphoto", "depositphotos", "vecteezy",
