@@ -17,7 +17,7 @@ EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications
 
 
 def test_episode_directory_layout_and_clean_root():
-    """All episode-specific files live under videos/iraq-digital-govt/ and people portraits under assets/people/ with zero stray root PNGs/SVGs."""
+    """All episode-specific files live under videos/iraq-digital-govt/ and people portraits under assets/people/ with zero stray root portrait PNGs/SVGs."""
     assert EPISODE_DIR.is_dir()
     for sub in ("chapters", "shorts", "images"):
         assert (EPISODE_DIR / sub).is_dir(), f"Missing episode subdirectory: {sub}"
@@ -38,14 +38,50 @@ def test_episode_directory_layout_and_clean_root():
         "People portraits must live in root assets/people/, not videos/iraq-digital-govt/images/people/"
     )
 
-    # Zero stray portrait PNGs or SVGs at repo root
-    root_pngs = list(REPO_ROOT.glob("*.png"))
+    # Zero stray portrait PNGs or SVGs at repo root (preserve owner-uploaded non-portrait assets like modeg-bg.png)
+    stray_portraits = [
+        p
+        for p in list(REPO_ROOT.glob("*.png")) + list(REPO_ROOT.glob("*.svg"))
+        if any(stem in p.stem for stem in ("علي الزيدي", "محمد صاحب الدراجي", "خلفية فيديو يوتيوب"))
+    ]
     root_svgs = list(REPO_ROOT.glob("*.svg"))
-    assert root_pngs == [], f"Stray PNG files at repo root: {root_pngs}"
+    assert stray_portraits == [], f"Stray portrait/legacy files at repo root: {stray_portraits}"
     assert root_svgs == [], f"Stray SVG files at repo root: {root_svgs}"
 
     # Zero IMAGE-SOURCES.md anywhere
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists()
+
+    # All 23 PR #79 rendered shot PNGs + portrait shot PNGs live under videos/iraq-digital-govt/images/
+    rendered_pngs = sorted(p.name for p in (EPISODE_DIR / "images").glob("*.png"))
+    assert len(rendered_pngs) >= 25, f"Expected >=25 rendered PNGs, got {len(rendered_pngs)}"
+    for expected_png in (
+        "01_S01Hook.png",
+        "02_S02NoLaw.png",
+        "03_S03Pocket.png",
+        "04_S04Dollar.png",
+        "05_S05Gtmi.png",
+        "06_S06Title.png",
+        "S43CvMinistries.png",
+        "S73PmGuarantee.png",
+        "ch02_S14UnifyOrRepeat.png",
+        "ch02_S17Cash94.png",
+        "ch03_S19bGoogleCommerce.png",
+        "ch04_S29TheMath.png",
+        "ch05_S32OilShare.png",
+        "ch06_S37Timeline.png",
+        "ch07_S47Attendance261.png",
+        "ch07_S53CArticle19Retain80.png",
+        "ch08_S55SevenDirectorates.png",
+        "ch09_S67Founded2003.png",
+        "ch10_S78ThreeObstacles.png",
+        "ch11_S90OneRoofOneApp.png",
+        "ch12_S97SignatureLaw2012.png",
+        "ch13_S106CoreAndTotal.png",
+        "ch13_S108SaudiJordan.png",
+        "ch14_S111ThreeTests.png",
+        "ch14_S124EndBridge.png",
+    ):
+        assert expected_png in rendered_pngs, f"Missing rendered PNG: {expected_png}"
 
 
 def test_people_portraits_present_and_high_resolution():
