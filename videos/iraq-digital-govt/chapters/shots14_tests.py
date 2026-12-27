@@ -1,12 +1,11 @@
 """Chapter 14 (S111-S124) — the three practical tests, verdict & YouTube end-bridge."""
 
-from manim import DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, ThreeDScene, VGroup
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
-                               cine_linear_hud as cine,
+from chapters._helpers import (CH11_PLATES,
+                               _place_caption_safe, cine_linear_hud as cine,
                                cue_word_timestamps as _cue_word_timestamps,
                                lock_2d_hud as _lock_2d_hud)
-from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     arabic_question, clamp_safe, divider, fit,
                     frame_3d_safe, headline, icon,
@@ -17,30 +16,6 @@ from components.tokens import C, EASE
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
-_CAPTION_FLOOR_Y = -2.52
-
-
-def _place_caption_safe(mob, *, max_width=10.6, max_height=4.35, edge=None,
-                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25):
-    """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
-    if mob.width > max_width:
-        mob.scale_to_fit_width(max_width)
-    if mob.height > max_height:
-        mob.scale_to_fit_height(max_height)
-    if edge is not None:
-        mob.to_corner(DOWN + edge, buff=bottom_buff)
-    else:
-        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
-    if mob.get_left()[0] < -SAFE_X:
-        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
-    if mob.get_right()[0] > SAFE_X:
-        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
-    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
-        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
-    if mob.get_top()[1] > SAFE_Y:
-        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
-    return mob
 
 
 def _bridge_word_timestamps(scene, text: str, run_time: float):
@@ -51,7 +26,7 @@ def _bridge_word_timestamps(scene, text: str, run_time: float):
     return _cue_word_timestamps(scene, text, None, run_time)
 
 
-class S111ThreeTests(Scene):
+class S111ThreeTests(ThreeDScene):
     """Three framed real-photo panels paired with 3D numbered test plaques."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -80,7 +55,7 @@ class S111ThreeTests(Scene):
              [(pn, "rise") for pn in panels])
 
 
-class S112FeasibilityStudy(Scene):
+class S112FeasibilityStudy(ThreeDScene):
     """Two real document photos flanking ؟ above a canonical demands strip."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -127,7 +102,7 @@ class S112FeasibilityStudy(Scene):
              [(right_doc, "rise"), (left_doc, "rise"), (q, "pop"), (demands, "rise")])
 
 
-class S113DraftDeadline(Scene):
+class S113DraftDeadline(ThreeDScene):
     """Reported three-month promise alone — political promise, not binding deadline."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -150,7 +125,7 @@ class S113DraftDeadline(Scene):
         cine(self, p, headline("مهلة الثلاثة أشهر", size=64), [(hero, "rise")])
 
 
-class S114HundredDayPlan(Scene):
+class S114HundredDayPlan(ThreeDScene):
     """Conditional 100-day plan as a 3D RTL timeline above a 3D institutional plaque."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -190,7 +165,7 @@ class S114HundredDayPlan(Scene):
              head_x=1.0, head_max_width=9.2)
 
 
-class S115DraftMustSettle(Scene):
+class S115DraftMustSettle(ThreeDScene):
     """Four authorities converging on the draft law as a box-free 3D orbital network."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -220,7 +195,7 @@ class S115DraftMustSettle(Scene):
               (net.icons, "pop"), (net.labels, "rise")])
 
 
-class S116DataAndResearchers(Scene):
+class S116DataAndResearchers(ThreeDScene):
     """Reader hero right; three legal protection lines stacked relationally left."""
     def construct(self):
         p = CH11_PLATES.bleed(
@@ -243,7 +218,7 @@ class S116DataAndResearchers(Scene):
              head_x=-2.6, head_max_width=5.0)
 
 
-class S117PrepareNotPublish(Scene):
+class S117PrepareNotPublish(ThreeDScene):
     """Two parallel RTL verification paths separated by a vertical divider."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -275,7 +250,7 @@ class S117PrepareNotPublish(Scene):
              [(right_path, "rise"), (vdiv, "fade"), (left_path, "rise")])
 
 
-class S117bHundredDayRequirements(Scene):
+class S117bHundredDayRequirements(ThreeDScene):
     """100-day plan requirements in an RTL icon-arrow sequence."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -313,7 +288,7 @@ class S117bHundredDayRequirements(Scene):
               (arrows[1], "fade"), (nodes[2], "pop"), (ask, "rise")])
 
 
-class S118TransparentAccount(Scene):
+class S118TransparentAccount(ThreeDScene):
     """$150M dollar-bundles card left paired with two separated question zones right."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -357,7 +332,7 @@ class S118TransparentAccount(Scene):
              head_x=2.9, head_max_width=6.8)
 
 
-class S119RealTransaction(Scene):
+class S119RealTransaction(ThreeDScene):
     """Three numbered box-free test steps stacked relationally right over phone plate."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -387,7 +362,7 @@ class S119RealTransaction(Scene):
              head_x=1.6, head_max_width=8.6)
 
 
-class S120CommentsQuestion(Scene):
+class S120CommentsQuestion(ThreeDScene):
     """Closing comments question stacked relationally left over bound paper files."""
     def construct(self):
         p = CH11_PLATES.bleed(
@@ -416,7 +391,7 @@ class S120CommentsQuestion(Scene):
              head_x=-2.15, head_max_width=5.6)
 
 
-class S121SubscribeReturn(Scene):
+class S121SubscribeReturn(ThreeDScene):
     """Evergreen RTL follow-up timeline tracking the 100-day plan and published budget."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -464,7 +439,7 @@ class S121SubscribeReturn(Scene):
               (small, "pop")])
 
 
-class S121aBudgetVotePostponed(Scene):
+class S121aBudgetVotePostponed(ThreeDScene):
     """Dated update timeline: Saturday 26 Dec -> Tuesday 29 Dec 2026."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -520,7 +495,7 @@ class S121aBudgetVotePostponed(Scene):
               (Group(tue, dot_l), "pop"), (verdict, "rise")])
 
 
-class S121bWhoPaysWhoBenefits(Scene):
+class S121bWhoPaysWhoBenefits(ThreeDScene):
     """Closing verdict: box-free who pays vs who benefits typography over dark scrim."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -550,7 +525,7 @@ class S121bWhoPaysWhoBenefits(Scene):
               (quiet, "rise"), (bottom, "rise")])
 
 
-class S122Verdict(Scene):
+class S122Verdict(ThreeDScene):
     """Verdict over a real gavel: three unmet conditions as clean box-free columns."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -576,7 +551,7 @@ class S122Verdict(Scene):
              [(i, "rise") for i in items])
 
 
-class S123Year2015(Scene):
+class S123Year2015(ThreeDScene):
     """2015 precedent as three box-free stat columns in RTL reading order."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -622,41 +597,7 @@ YOUTUBE_ENDSCREEN_SAFE_ZONES = {
 }
 
 
-def check_endscreen_safe_zones(mobjects, zones=None, margin=0.0):
-    """Return a list of AABB collision dicts for any foreground mobject overlapping
-    YouTube clickable end-screen overlay zones."""
-    active_zones = YOUTUBE_ENDSCREEN_SAFE_ZONES if zones is None else zones
-    collisions = []
-    for mob in mobjects:
-        if mob is None or getattr(mob, "lint_ignore", False):
-            continue
-        try:
-            left = float(mob.get_left()[0])
-            right = float(mob.get_right()[0])
-            bottom = float(mob.get_bottom()[1])
-            top = float(mob.get_top()[1])
-        except Exception:
-            continue
-        if (right - left) <= 1e-6 or (top - bottom) <= 1e-6:
-            continue
-        label = getattr(mob, "source_text", None) or getattr(mob, "text", None) or type(mob).__name__
-        for zone_name, spec in active_zones.items():
-            zx0, zx1, zy0, zy1 = spec["scene"]
-            ix = min(right, zx1 + margin) - max(left, zx0 - margin)
-            iy = min(top, zy1 + margin) - max(bottom, zy0 - margin)
-            if ix > 1e-3 and iy > 1e-3:
-                collisions.append({
-                    "zone": zone_name,
-                    "label": str(label),
-                    "mobject": type(mob).__name__,
-                    "bbox": [round(left, 3), round(right, 3), round(bottom, 3), round(top, 3)],
-                    "zone_bbox": [zx0, zx1, zy0, zy1],
-                    "overlap_area": round(ix * iy, 4),
-                })
-    return collisions
-
-
-class S124EndBridge(Scene):
+class S124EndBridge(ThreeDScene):
     """Unbroken YouTube End-Screen Bridge (>= 6.0s active duration, 100% clear of
     YOUTUBE_ENDSCREEN_SAFE_ZONES and strictly inside SMPTE 80% X bounds)."""
 

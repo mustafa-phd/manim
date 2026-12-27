@@ -17,7 +17,7 @@ from manim import (
     Dot,
     Group,
     Line,
-    Scene,
+    ThreeDScene,
     VGroup,
     VMobject,
 )
@@ -51,7 +51,7 @@ from pipeline.common import (
     rtl_row,
     store_shot,
 )
-from pipeline.realmedia import (
+from components.realmedia import (
     bg,
     delivery_driver_plate,
     glow,
@@ -61,7 +61,7 @@ from components.tokens import C
 CREAM = C.CREAM
 
 
-class S01Hook(Scene):
+class S01Hook(ThreeDScene):
     """0-20s Extreme Hook with thumbnail continuity, Frame-1 immediate kinetic
     motion + SFX, opening 60s entity beats (عراق باس / الحوسبة السحابية / كوكل كلاود),
     and Zeigarnik Open Loop. Replaces the cluttered 5-floor building_tower_3d
@@ -225,7 +225,7 @@ class S01Hook(Scene):
         cine(self, plate, head, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out")
 
 
-class S02NoLaw(Scene):
+class S02NoLaw(ThreeDScene):
     """Box-free typographic decree hero for Decision 590 («قرار 590 — بلا قانون خاص»).
 
     Full-bleed clean legal gavel photograph (`ch11_14/s113_draft_three_month_deadline.jpg`)
@@ -320,7 +320,7 @@ class S02NoLaw(Scene):
         cine(self, plate, head, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate)
 
 
-class S03Pocket(Scene):
+class S03Pocket(ThreeDScene):
     def build(self):
         plate = delivery_driver_plate()
         q = big("بأي ثمن؟", size=96, color=CREAM)
@@ -358,7 +358,7 @@ class S03Pocket(Scene):
         )
 
 
-class S04Dollar(Scene):
+class S04Dollar(ThreeDScene):
     def build(self):
         # Upgraded clean Iraqi dinar photograph with dark scrim + radial halo
         # guaranteeing WCAG 2.2 AA contrast (>= 4.5:1) on mobile screens.
@@ -420,7 +420,7 @@ GAUGES = {
 }
 
 
-class S05Gtmi(Scene):
+class S05Gtmi(ThreeDScene):
     """One Iraq GTMI 3D radial gauge centred over a real modern datacentre plate,
     strictly inside SMPTE safe bounds and above the bottom-15% mobile caption zone."""
 
@@ -498,7 +498,7 @@ class S05Gtmi(Scene):
         )
 
 
-class S06Title(Scene):
+class S06Title(ThreeDScene):
     def build(self):
         plate = bg(
             "cuneiform.jpg",
@@ -558,7 +558,7 @@ class S06Title(Scene):
         )
 
 
-class S07NameShrink(Scene):
+class S07NameShrink(ThreeDScene):
     def build(self):
         plate = bg(
             "ziggurat_first.jpg",
@@ -618,7 +618,7 @@ class S07NameShrink(Scene):
         )
 
 
-class S08PaperMaze(Scene):
+class S08PaperMaze(ThreeDScene):
     """Archive-drawer maze: glowing route winds right-to-left to the lit doorway."""
 
     def build(self):

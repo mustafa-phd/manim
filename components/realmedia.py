@@ -7,7 +7,6 @@ Re-exported at root by `realmedia.py` for 100% backward compatibility.
 """
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import math
 import os
@@ -17,7 +16,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -34,12 +32,17 @@ from components.plates import (
     DEFAULT_W as DEFAULT_W,
     INDIGO_RGB as INDIGO,
     _is_valid_cached_file,
+    _source_fingerprint as _cached_source_fingerprint,
     assemble_rgba as _assemble,
     atomic_save_image as _atomic_save,
     atomic_save_image as atomic_save_image,
+    cache_key as _cache_key,
+    clear_fingerprint_cache as clear_asset_hash_cache,
     composite_radial_glow,
     fast_gaussian_blur as _fast_blur,
+    fingerprint_cache_info as asset_hash_cache_info,
     finish_plate_image as _finish_plate,
+    get_asset_content_hash,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
     make_clean_indigo_backdrop as make_clean_indigo_backdrop,
@@ -49,8 +52,7 @@ from components.plates import (
     resolve_plate_resolution as _resolve_plate_resolution,
     rounded_mask as _rounded_mask,
     scrim_image as _scrim,
-    shadow_layer as _shadow_layer,  # noqa: F401
-    vignette_image as _vignette,  # noqa: F401
+    shadow_layer as _shadow_layer,
 )
 from components.tokens import C, _manim, ensure_contrast, hex_to_rgb
 
@@ -284,26 +286,12 @@ def framed_portrait_pair(
 
 
 def _get_real_dir() -> Path:
-    """Resolve REAL directory, honoring monkeypatches on either components.realmedia or pipeline.realmedia facade."""
-    if REAL != _DEFAULT_REAL:
-        return REAL
-    facade = sys.modules.get("pipeline.realmedia") or sys.modules.get("realmedia")
-    if facade is not None:
-        facade_real = getattr(facade, "REAL", _DEFAULT_REAL)
-        if facade_real != _DEFAULT_REAL:
-            return facade_real
+    """Resolve REAL directory."""
     return REAL
 
 
 def _get_graded_dir() -> Path:
-    """Resolve GRADED directory, honoring monkeypatches on either components.realmedia or pipeline.realmedia facade."""
-    if GRADED != _DEFAULT_GRADED:
-        return GRADED
-    facade = sys.modules.get("pipeline.realmedia") or sys.modules.get("realmedia")
-    if facade is not None:
-        facade_graded = getattr(facade, "GRADED", _DEFAULT_GRADED)
-        if facade_graded != _DEFAULT_GRADED:
-            return facade_graded
+    """Resolve GRADED directory."""
     return GRADED
 
 
@@ -336,56 +324,6 @@ def _cover(img, w, h):
 
 DEFAULT_SVG_RASTER_TIMEOUT = 60
 _DEFAULT_SVG_RASTER_SIZE = 1440
-
-
-@lru_cache(maxsize=512)
-def _hash_asset_file_cached(resolved_path: str, st_size: int, st_mtime_ns: int) -> str:
-    """Stream-hash an asset file with SHA-256, cached by `(resolved_path, st_size, st_mtime_ns)`."""
-    h = hashlib.sha256()
-    with Path(resolved_path).open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def get_asset_content_hash(path: Path | str) -> str:
-    """Return SHA-256 hex digest for `path`, using a stat-keyed LRU cache for O(1) warm lookups."""
-    p = Path(path)
-    st = p.stat()
-    return _hash_asset_file_cached(str(p.resolve()), st.st_size, st.st_mtime_ns)
-
-
-def _cached_source_fingerprint(source_path):
-    """Return `(st_size, sha256_hex)` using the stat-keyed 4K asset hash cache."""
-    if source_path is None:
-        return None
-    if isinstance(source_path, (list, tuple)):
-        return tuple(_cached_source_fingerprint(p) for p in source_path)
-    p = Path(source_path)
-    if not p.exists() or not p.is_file():
-        return ("missing", str(p))
-    st = p.stat()
-    digest = _hash_asset_file_cached(str(p.resolve()), st.st_size, st.st_mtime_ns)
-    return (st.st_size, digest)
-
-
-def clear_asset_hash_cache() -> None:
-    """Clear the in-process stat-keyed 4K asset hash cache."""
-    _hash_asset_file_cached.cache_clear()
-
-
-def asset_hash_cache_info():
-    """Return `CacheInfo(hits, misses, maxsize, currsize)` for the 4K asset hash cache."""
-    return _hash_asset_file_cached.cache_info()
-
-
-def _cache_key(prefix, params, length=16, source_path=None):
-    """Deterministic SHA-256 cache key backed by the stat-keyed 4K asset hash cache."""
-    payload = repr(params)
-    if source_path is not None:
-        payload = f"{payload}|src={_cached_source_fingerprint(source_path)!r}"
-    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:length]
-    return f"{prefix}_{digest}" if prefix else digest
 
 
 def _rasterize_svg_to_png(

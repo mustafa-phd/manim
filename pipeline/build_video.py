@@ -62,7 +62,6 @@ try:
         resolve_episode_script_path,
     )
     from pipeline.shot_discovery import (
-        clear_shot_ast_cache,
         discover_shot_classes,
     )
 except ImportError:
@@ -80,7 +79,6 @@ except ImportError:
         resolve_episode_script_path,
     )
     from shot_discovery import (  # type: ignore[no-redef]
-        clear_shot_ast_cache,  # noqa: F401
         discover_shot_classes,
     )
 
@@ -191,6 +189,24 @@ def discover_episode_chapters(
     if not chapters_dir.is_dir():
         return []
     discovered: list[tuple[int, str, str, str]] = []
+    drivers_path = chapters_dir / "drivers.py"
+    if drivers_path.is_file():
+        try:
+            rel_path = drivers_path.relative_to(root).as_posix()
+        except ValueError:
+            rel_path = str(drivers_path)
+        try:
+            tree = ast.parse(drivers_path.read_text(encoding="utf-8"), filename=str(drivers_path))
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef) and node.name.startswith("Chapter") and node.name != "ChapterDriver":
+                    m = re.search(r"(\d+)", node.name)
+                    ch_num = int(m.group(1)) if m else len(discovered) + 1
+                    discovered.append((ch_num, rel_path, node.name, node.name))
+        except (OSError, SyntaxError):
+            pass
+        if discovered:
+            return sorted(discovered, key=lambda x: x[0])
+
     for idx, anim_path in enumerate(sorted(chapters_dir.glob("anim*.py")), start=1):
         if anim_path.name == "anim_base.py":
             continue
@@ -274,6 +290,9 @@ def resolve_watch_targets(
                 targets.append(root / by_name[s][0])
     else:
         anim_files = sorted(ep_chapters.glob("anim*.py")) if ep_chapters.is_dir() else []
+        drivers_file = ep_chapters / "drivers.py"
+        if drivers_file.is_file():
+            anim_files.append(drivers_file)
         shot_files = sorted(ep_chapters.glob("shots*.py")) if ep_chapters.is_dir() else []
         targets.extend(anim_files)
         targets.extend(shot_files)
@@ -307,10 +326,10 @@ def resolve_incremental_watch_targets(
     if chapter is not None:
         return {"scope": "chapters", "shots": [], "chapters": [int(chapter)]}
 
-    anim_to_ch: dict[Path, int] = {}
+    anim_to_ch: dict[Path, list[int]] = {}
     for ch_num, rel_anim, _cls_name, _title in ep_chapters:
         p = Path(rel_anim)
-        anim_to_ch[(p if p.is_absolute() else (root / p)).resolve()] = ch_num
+        anim_to_ch.setdefault((p if p.is_absolute() else (root / p)).resolve(), []).append(ch_num)
 
     _, by_file = discover_shot_classes(repo_root=root, episode=episode)
     shot_file_to_classes: dict[Path, list[str]] = {}
@@ -327,9 +346,9 @@ def resolve_incremental_watch_targets(
     for raw in changed_files:
         cp = Path(raw).resolve()
         if cp in anim_to_ch:
-            ch_num = anim_to_ch[cp]
-            if ch_num not in changed_chapters:
-                changed_chapters.append(ch_num)
+            for ch_num in anim_to_ch[cp]:
+                if ch_num not in changed_chapters:
+                    changed_chapters.append(ch_num)
         elif cp in shot_file_to_classes:
             for cls_name in shot_file_to_classes[cp]:
                 if cls_name not in changed_shots:
@@ -384,20 +403,20 @@ DEFAULT_SMOKE_TARGETS = [
 ]
 
 CHAPTERS = [
-    (1, f"{EPISODE_REL}/chapters/anim01_opening.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
-    (2, f"{EPISODE_REL}/chapters/anim02_promises.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
-    (3, f"{EPISODE_REL}/chapters/anim03_cloud.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
-    (4, f"{EPISODE_REL}/chapters/anim04_money.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
-    (5, f"{EPISODE_REL}/chapters/anim05_budget.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
-    (6, f"{EPISODE_REL}/chapters/anim06_origin.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
-    (7, f"{EPISODE_REL}/chapters/anim07_boycott.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
-    (8, f"{EPISODE_REL}/chapters/anim08_structure.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
-    (9, f"{EPISODE_REL}/chapters/anim09_science.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
-    (10, f"{EPISODE_REL}/chapters/anim10_obstacles.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
-    (11, f"{EPISODE_REL}/chapters/anim11_data.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
-    (12, f"{EPISODE_REL}/chapters/anim12_supporters.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
-    (13, f"{EPISODE_REL}/chapters/anim13_gtmi.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
-    (14, f"{EPISODE_REL}/chapters/anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
+    (1, f"{EPISODE_REL}/chapters/drivers.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
+    (2, f"{EPISODE_REL}/chapters/drivers.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
+    (3, f"{EPISODE_REL}/chapters/drivers.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
+    (4, f"{EPISODE_REL}/chapters/drivers.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
+    (5, f"{EPISODE_REL}/chapters/drivers.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
+    (6, f"{EPISODE_REL}/chapters/drivers.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
+    (7, f"{EPISODE_REL}/chapters/drivers.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
+    (8, f"{EPISODE_REL}/chapters/drivers.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
+    (9, f"{EPISODE_REL}/chapters/drivers.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
+    (10, f"{EPISODE_REL}/chapters/drivers.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
+    (11, f"{EPISODE_REL}/chapters/drivers.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
+    (12, f"{EPISODE_REL}/chapters/drivers.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
+    (13, f"{EPISODE_REL}/chapters/drivers.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
+    (14, f"{EPISODE_REL}/chapters/drivers.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
 ]
 
 CHAPTER_SHOT_DEPS = {
@@ -995,7 +1014,25 @@ def _ensure_repo_root_import_order() -> None:
 _ensure_repo_root_importable = _ensure_repo_root_import_order
 
 
+def _plate_resolution_for_mode(mode: str) -> str:
+    """Return canonical ``MANIM_PLATE_RESOLUTION`` preset for a chapter render mode.
+
+    Ensures draft/preview builds use fast lower-res plates while 8K (`7680x4320`)
+    master renders use full 8K plates instead of falling back to 4K.
+    """
+    m = str(mode or "preview").strip().lower()
+    if m in ("8k", "8k60", "youtube-8k60", "master-8k", "master"):
+        return "8k"
+    if m in ("4k", "2160p"):
+        return "4k"
+    if m == "draft":
+        return "480p"
+    return "720p"
+
+
 def _manim_quality_spec(mode: str) -> tuple[str, int]:
+    if mode in ("8k", "8k60", "youtube-8k60", "master-8k"):
+        return "7680,4320", 60
     if mode == "master":
         return "3840,2160", 60
     if mode == "draft":
@@ -1008,51 +1045,21 @@ def _manim_quality_args(mode: str) -> list[str]:
     return ["-r", res, "--fps", str(fps)]
 
 
-def _manim_quality_folder(resolution: str, fps: int) -> str:
-    parts = [p.strip() for p in str(resolution).split(",")]
-    height = int(parts[1]) if len(parts) == 2 else int(parts[0])
-    return f"{height}p{int(fps)}"
-
-
-def _resolve_rendered_output(
-    media_root: Path,
-    source_file: str | Path,
-    scene_name: str,
-    quality_folder: str,
-    ext: str = "mp4",
-) -> Path:
-    """Locate a Manim rendered output deterministically by `<stem>/<quality_folder>/<scene>.<ext>`
-    rather than mtime-scanning across unrelated builds."""
-    stem = Path(source_file).stem
-    expected = media_root / "videos" / stem / quality_folder / f"{scene_name}.{ext}"
-    if expected.is_file():
-        return expected
-    stem_dir = media_root / "videos" / stem
-    if stem_dir.is_dir():
-        stem_matches = sorted(stem_dir.rglob(f"{scene_name}.{ext}"))
-        if stem_matches:
-            return stem_matches[0]
-    fallback = sorted(media_root.rglob(f"{scene_name}.{ext}"))
-    if fallback:
-        return fallback[0]
-    raise FileNotFoundError(
-        f"Rendered output not found for {scene_name} (expected {expected})"
-    )
-
-
 def _manim_quality_dir(
     mode: str | None = None,
     *,
     resolution: str | None = None,
     fps: int | None = None,
 ) -> str:
-    """Return the exact deterministic Manim output quality directory name (e.g. `2160p60`, `720p30`, `480p15`)."""
+    """Return the exact deterministic Manim output quality directory name (e.g. `4320p60`, `2160p60`, `720p30`, `480p15`)."""
     if resolution is not None:
         parts = [p.strip() for p in str(resolution).split(",")]
         if len(parts) == 2 and parts[1].isdigit():
             h = int(parts[1])
             f = int(fps or 30)
             return f"{h}p{f}"
+    if mode in ("8k", "8k60", "youtube-8k60", "master-8k"):
+        return "4320p60"
     if mode == "master":
         return "2160p60"
     if mode == "draft":
@@ -1144,14 +1151,11 @@ def _shared_chapter_dep_files(root: Path, ep_dir: Path) -> list[Path]:
         else [comp_dir / "sync.py"]
     )
     return [
-        ep_dir / "chapters" / "anim_base.py",
+        ep_dir / "chapters" / "drivers.py",
+        ep_dir / "chapters" / "_helpers.py",
         ep_dir / "episode_config.py",
         ep_dir / "episode_facts.py",
-        root / "pipeline" / "theme.py",
-        root / "pipeline" / "arabic_text.py",
         root / "pipeline" / "common.py",
-        root / "pipeline" / "episode_facts.py",
-        root / "pipeline" / "realmedia.py",
         *component_files,
     ]
 
@@ -1367,8 +1371,11 @@ def compute_chapter_content_hash(
         raise ValueError(f"Unknown chapter number: {chapter_num} for episode {ep_slug!r}")
     _, anim_fname, cls_name, _title = match[0]
 
+    eff_plate_res = os.environ.get("MANIM_PLATE_RESOLUTION", "").strip() or _plate_resolution_for_mode(mode)
     h = hashlib.sha256()
-    h.update(f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}\n".encode())
+    h.update(
+        f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}|plate_res={eff_plate_res}\n".encode()
+    )
 
     media_manifest_dep = root / "assets" / "media_manifest.json"
     default_align_dep = ep_build_dir / "alignment-manifest.json"
@@ -1569,6 +1576,8 @@ def render_chapter(
             return Path(rec["output"])
 
     env = dict(os.environ)
+    if not env.get("MANIM_PLATE_RESOLUTION"):
+        env["MANIM_PLATE_RESOLUTION"] = _plate_resolution_for_mode(mode)
     if alignment_path is not None:
         ap = Path(alignment_path)
         if not ap.is_file():

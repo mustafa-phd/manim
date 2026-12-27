@@ -209,6 +209,34 @@ def bottom_note(text, color=None):
     return g.move_to([(x0 + x1) / 2, y0 + g.height / 2 + SP.xs, 0])
 
 
+def _sanitize_template_svg(svg_text: str) -> str:
+    """Sanitize SVG markup before passing to Manim SVGMobject (DTD/XXE, script, handler, gradient safety)."""
+    try:
+        from components.icons import sanitize_svg_markup as _canonical_sanitize
+
+        cleaned = _canonical_sanitize(svg_text, reject_dtd=True)
+    except ImportError:
+        import re as _re
+        import xml.etree.ElementTree as _ET
+
+        if not isinstance(svg_text, str) or not svg_text.strip():
+            raise ValueError("Empty SVG markup") from None
+        lower = svg_text.lower()
+        for forbidden in ("<!doctype", "<!entity", "<?xml-stylesheet"):
+            if forbidden in lower:
+                raise ValueError(f"Forbidden XML construct in SVG: {forbidden}") from None
+        root = _ET.fromstring(svg_text)
+        if not root.tag.lower().endswith("svg"):
+            raise ValueError("Root XML element is not <svg>") from None
+        cleaned = _re.sub(r"<script\b[^>]*>.*?</script>", "", svg_text, flags=_re.I | _re.S)
+        cleaned = _re.sub(r"\son[a-z]+\s*=\s*(['\"]).*?\1", "", cleaned, flags=_re.I | _re.S)
+    import re as _re
+
+    cleaned = _re.sub(r"""url\(\s*['"]?#[^)'"]+['"]?\s*\)""", C.ACCENT, cleaned)
+    cleaned = _re.sub(r"<defs\b[^>]*>.*?</defs>", "", cleaned, flags=_re.I | _re.S)
+    return cleaned
+
+
 def brand_logo(height=0.7, brand_dir=None):
     """Load the approved transparent channel logo from ``brand/logo_nobg.png`` or ``brand/logo_nobg.svg``,
     falling back to a clean geometric ziggurat mark when no logo file is present."""
@@ -220,9 +248,21 @@ def brand_logo(height=0.7, brand_dir=None):
 
         mob = ImageMobject(str(png_path))
     elif svg_path.is_file():
+        import tempfile
         from manim import SVGMobject
 
-        mob = SVGMobject(str(svg_path))
+        cleaned = _sanitize_template_svg(svg_path.read_text(encoding="utf-8"))
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".svg", encoding="utf-8", delete=False
+            ) as fh:
+                fh.write(cleaned)
+                tmp_path = Path(fh.name)
+            mob = SVGMobject(str(tmp_path))
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
     else:
         mob = VGroup(
             *[

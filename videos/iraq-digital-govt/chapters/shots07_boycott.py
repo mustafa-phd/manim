@@ -3,7 +3,7 @@ import math
 
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, LaggedStart, Line, Rectangle,
-                   Scene, ShrinkToCenter, Succession, VGroup)
+                   ThreeDScene, ShrinkToCenter, Succession, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH05_PLATES,
                                cine_cued_hud as cine, framed_portrait_clean,
@@ -26,7 +26,7 @@ INK = C.SURFACE
 # ------------------------------------------------------------------ S45
 
 
-class S45BoycottBlocs(Scene):
+class S45BoycottBlocs(ThreeDScene):
     """Right-aligned colour-coded boycott blocs over chamber plate (no boxes)."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -73,7 +73,7 @@ class S45BoycottBlocs(Scene):
 # ------------------------------------------------------------------ S46
 
 
-class S46WhyBoycott(Scene):
+class S46WhyBoycott(ThreeDScene):
     """25 ministers + 1 vacant tile grid and 3 deputy PMs directly over dark-scrimmed plate."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -145,7 +145,7 @@ class S46WhyBoycott(Scene):
 # ------------------------------------------------------------------ S47
 
 
-class S47Attendance261(Scene):
+class S47Attendance261(ThreeDScene):
     """261 present (RTL arcs) vs 68 absent out of 329 parliament seats."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -206,7 +206,7 @@ class S47Attendance261(Scene):
 # ------------------------------------------------------------------ S48
 
 
-class S48BoycottersVsAbsent(Scene):
+class S48BoycottersVsAbsent(ThreeDScene):
     """Area-proportional squares (68 vs 18) with clean direct text (zero pill boxes)."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -260,7 +260,7 @@ class S48BoycottersVsAbsent(Scene):
 # ------------------------------------------------------------------ S49
 
 
-class S49QuotaFear(Scene):
+class S49QuotaFear(ThreeDScene):
     """Ajar door hero with «باب محاصصة؟» and direct clean choices (no pill boxes)."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -313,7 +313,7 @@ class S49QuotaFear(Scene):
 # ------------------------------------------------------------------ S50
 
 
-class S50YasiriWarning(Scene):
+class S50YasiriWarning(ThreeDScene):
     """Bordered Yasiri portrait + direct box-free 25 departments / 75 sections numbers."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -372,7 +372,7 @@ class S50YasiriWarning(Scene):
 # ------------------------------------------------------------------ S51
 
 
-class S51SecondFormula(Scene):
+class S51SecondFormula(ThreeDScene):
     """Box-free comparison: 5x5 department dot grid vs sections reports."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -418,7 +418,7 @@ class S51SecondFormula(Scene):
 # ------------------------------------------------------------------ S52
 
 
-class S52Number950vs590(Scene):
+class S52Number950vs590(ThreeDScene):
     """True 3D comparison towers (950 vs 590) with bundled SVG icons and clean box-free clash cue."""
     def construct(self):
         plate_mob = CH05_PLATES.plate(
@@ -477,7 +477,7 @@ class S52Number950vs590(Scene):
 # ------------------------------------------------------------------ S52b
 
 
-class S52bStaff300to600(Scene):
+class S52bStaff300to600(ThreeDScene):
     """Box-free staff scale comparison: ~300 -> ~600 vs ~4,000 Authority staff."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -545,7 +545,7 @@ class S52bStaff300to600(Scene):
 # ------------------------------------------------------------------ S53
 
 
-class S53PostsBeforeBudget(Scene):
+class S53PostsBeforeBudget(ThreeDScene):
     """Posts created before announced budget: giant ؟ hanging from crane cable."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -607,7 +607,7 @@ class S53PostsBeforeBudget(Scene):
 # ------------------------------------------------------------------ S53B
 
 
-class S53BBudgetTax10(Scene):
+class S53BBudgetTax10(ThreeDScene):
     """2027 circulated budget draft: 10% sales tax on mobile & internet."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -643,7 +643,7 @@ class S53BBudgetTax10(Scene):
 # ------------------------------------------------------------------ S53E
 
 
-class S53ETwoBudgetDates(Scene):
+class S53ETwoBudgetDates(ThreeDScene):
     """Box-free comparison of 2027 budget cabinet dates (15 Dec vs 19 Dec) + 26->29 Dec."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -697,7 +697,7 @@ class S53ETwoBudgetDates(Scene):
 # ------------------------------------------------------------------ S53F
 
 
-class S53FCelebrityAdFees(Scene):
+class S53FCelebrityAdFees(ThreeDScene):
     """Box-free draft celebrity & creator ad fees with no published rate."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -732,7 +732,7 @@ class S53FCelebrityAdFees(Scene):
 # ------------------------------------------------------------------ S53C
 
 
-class S53CArticle19Retain80(Scene):
+class S53CArticle19Retain80(ThreeDScene):
     """Article 19 draft authority to impose/amend fees and retain 80% with 3D radial gauge."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -786,7 +786,7 @@ class S53CArticle19Retain80(Scene):
 # ------------------------------------------------------------------ S53D
 
 
-class S53DTax20CancelledVs10(Scene):
+class S53DTax20CancelledVs10(ThreeDScene):
     """True 20:10 bar comparison: judicially cancelled 20% vs draft 10%."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(

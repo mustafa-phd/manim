@@ -742,6 +742,33 @@ def color_filter(video: str | Path, pix_fmt: str, *, color_space: str | None = N
     )
 
 
+def _sanitize_video_filter(vf: str, pix_fmt: str = "yuv420p") -> str:
+    """Ensure Lanczos scaling never executes after 4:2:0 subsampling and enforce progressive scan."""
+    parts = [p.strip() for p in vf.split(",") if p.strip()]
+    if not parts:
+        return vf
+    last_scale_idx = max((i for i, p in enumerate(parts) if p.startswith("scale=")), default=-1)
+    subsampled = {"format=yuv420p", "format=yuv422p10le"}
+    cleaned: list[str] = []
+    for idx, part in enumerate(parts):
+        if idx < last_scale_idx and part in subsampled:
+            continue
+        if cleaned and cleaned[-1] == part and part in subsampled:
+            continue
+        cleaned.append(part)
+    if pix_fmt == "yuv420p":
+        has_setparams = any(p.startswith("setparams=") for p in cleaned)
+        final_fmt = f"format={pix_fmt}"
+        if not has_setparams:
+            if cleaned and cleaned[-1] == final_fmt:
+                cleaned.insert(len(cleaned) - 1, "setparams=field_mode=prog")
+            else:
+                cleaned.extend(["setparams=field_mode=prog", final_fmt])
+        elif not cleaned or cleaned[-1] != final_fmt:
+            cleaned.append(final_fmt)
+    return ",".join(cleaned)
+
+
 def build_encode_cmd(
     video: str | Path,
     audio: str | Path,
@@ -874,6 +901,7 @@ def build_encode_cmd(
             audio_sr = "48000"
             audio_ch = "2"
 
+        eff_vf = _sanitize_video_filter(eff_vf, pix_fmt=pix)
         if pass_num is not None:
             v.extend(["-pass", str(pass_num), "-passlogfile", str(passlogfile)])
 

@@ -166,7 +166,7 @@ CORE_MODULES = (
     "pipeline.audio_master",
     "pipeline.build_video",
     "components",
-    "pipeline.realmedia",
+    "components.realmedia",
 )
 
 
@@ -1452,11 +1452,15 @@ def _audit_module_pacing(py_path, limit):
     violations = []
     waits_checked = 0
 
-    # Inspect WORD_CUES = [(key, word, timestamp_s), ...] in anim*.py modules
+    # Inspect WORD_CUES / CH*_WORD_CUES = [(key, word, timestamp_s), ...] in driver/anim modules
     for stmt in tree.body:
         if isinstance(stmt, ast.Assign):
             for tgt in stmt.targets:
-                if isinstance(tgt, ast.Name) and tgt.id == "WORD_CUES" and isinstance(stmt.value, (ast.List, ast.Tuple)):
+                if (
+                    isinstance(tgt, ast.Name)
+                    and (tgt.id == "WORD_CUES" or tgt.id.endswith("_WORD_CUES"))
+                    and isinstance(stmt.value, (ast.List, ast.Tuple))
+                ):
                     for elt in stmt.value.elts:
                         if isinstance(elt, (ast.Tuple, ast.List)) and len(elt.elts) >= 3:
                             ts_val = _eval_numeric_ast(elt.elts[2], module_env)
@@ -1630,6 +1634,9 @@ def check_retention_pacing(
     anim_files = sorted(
         list(chapters_dir.glob("anim*.py")) if chapters_dir.is_dir() else []
     ) + sorted(root.glob("anim*.py"))
+    drivers_file = chapters_dir / "drivers.py"
+    if drivers_file.is_file() and drivers_file not in anim_files:
+        anim_files.append(drivers_file)
     violations = []
     waits_checked = 0
 
@@ -3400,25 +3407,25 @@ def format_live_delivery_report(audit):
 
 
 def check_template_qc(repo_root=REPO_ROOT):
-    """Verify template/ QC script (`template/scripts/qc.py`) and `template/tests/` suite presence & syntax."""
+    """Verify canonical QC script (`pipeline/qc_core.py`) and `template/tests/` suite presence & syntax."""
     root = Path(repo_root)
     tpl_tests = root / TEMPLATE_TEST_SUITE
-    tpl_qc = root / "template" / "scripts" / "qc.py"
+    tpl_qc = root / "pipeline" / "qc_core.py"
     issues = []
     if not tpl_tests.is_dir() or not list(tpl_tests.glob("test_*.py")):
         issues.append(f"missing template tests in {tpl_tests}")
     if not tpl_qc.is_file():
-        issues.append(f"missing template QC script {tpl_qc}")
+        issues.append(f"missing canonical QC script {tpl_qc}")
     else:
         try:
             ast.parse(tpl_qc.read_text(encoding="utf-8"), filename=str(tpl_qc))
         except SyntaxError as exc:
-            issues.append(f"syntax error in template/scripts/qc.py: {exc}")
+            issues.append(f"syntax error in pipeline/qc_core.py: {exc}")
     return {
         "name": "template_qc",
         "ok": len(issues) == 0,
         "detail": (
-            f"template/scripts/qc.py & {len(list(tpl_tests.glob('test_*.py')))} template test suites verified"
+            f"pipeline/qc_core.py & {len(list(tpl_tests.glob('test_*.py')))} template test suites verified"
             if not issues
             else "; ".join(issues)
         ),

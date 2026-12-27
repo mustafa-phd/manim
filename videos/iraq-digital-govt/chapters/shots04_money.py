@@ -2,7 +2,7 @@
 import math
 
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
-                   DashedVMobject, Dot, Group, Line, Polygon, Rectangle, Scene,
+                   DashedVMobject, Dot, Group, Line, Polygon, Rectangle, ThreeDScene,
                    VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH02_PLATES,
@@ -37,7 +37,7 @@ def big_hamza(text, size, color):
 # ------------------------------------------------------------------ S21
 
 
-class S21TradeJump(Scene):
+class S21TradeJump(ThreeDScene):
     """3D extruded comparison bars: $4B -> $5.5B -> $5.6B estimates with unit-error verdict."""
     def construct(self):
         columns = [
@@ -136,7 +136,7 @@ class S21TradeJump(Scene):
 # ------------------------------------------------------------------ S21b
 
 
-class S21bDinarConversion(Scene):
+class S21bDinarConversion(ThreeDScene):
     """RTL unit conversion: 5.6B IQD / 1,310 = ~$4.3M with 3D central-bank rate plaque."""
     def construct(self):
         title = _fit_w(big("خطأ وحدة مرجّح", size=66, color=CORAL), 7.0)
@@ -189,7 +189,7 @@ class S21bDinarConversion(Scene):
 # ------------------------------------------------------------------ S23
 
 
-class S23AppTaxLaw(Scene):
+class S23AppTaxLaw(ThreeDScene):
     """Box-free typographic contrast: app taxes & fees vs constitutional no-tax-without-law."""
     def construct(self):
         bell = support_icon("bell-fill", CORAL, 0.85)
@@ -222,7 +222,7 @@ class S23AppTaxLaw(Scene):
 # ------------------------------------------------------------------ S24
 
 
-class S24SocialAds(Scene):
+class S24SocialAds(ThreeDScene):
     """Empty desk & laptop hero: ad-spend outflow medallions streaming off-frame left."""
     def construct(self):
         ads = _fit_w(big_hamza("إعلانات", size=120, color=C.GOLD_LIGHT), 3.25)
@@ -286,7 +286,7 @@ class S24SocialAds(Scene):
 # ------------------------------------------------------------------ S25
 
 
-class S25WhoPays(Scene):
+class S25WhoPays(ThreeDScene):
     """Photographic dominoes falling right-to-left over Baghdad street."""
     def construct(self):
         def domino(rel, label, color, tilt, foc=(0.5, 0.45)):
@@ -338,7 +338,7 @@ def _cash_bundle_obj(width_units=4.85):
     )
 
 
-class S26MarketReality(Scene):
+class S26MarketReality(ThreeDScene):
     """Dinar bundles at a real Kirkuk market (left) paired with 3D smartphone (right)."""
     def construct(self):
         phone_hw = CH02_PLATES.phone_obj(
@@ -425,7 +425,7 @@ def _funnel_segment(x_right, x_left, h_right, h_left, opacity=0.92, cy=-0.35, sh
     return VGroup(body, sheen, mark)
 
 
-class S29TheMath(Scene):
+class S29TheMath(ThreeDScene):
     """RTL gold dollar funnel: $5.6B through 10% margin and 15% tax gates to $84M / $168M."""
     def construct(self):
         seg1 = _funnel_segment(5.3, 1.6, 2.25, 1.40, opacity=0.92, cy=-0.32, show_mark=False)
@@ -515,7 +515,7 @@ class S29TheMath(Scene):
 # ------------------------------------------------------------------ S29b
 
 
-class S29bImpossible840(Scene):
+class S29bImpossible840(ThreeDScene):
     """Impossible-ceiling scenario: $840M vs $1B track paired with 3D radial gauge."""
     def construct(self):
         title = _fit_w(big("فرض المستحيل", size=68, color=CORAL), 6.0)
@@ -600,7 +600,7 @@ class S29bImpossible840(Scene):
 # ------------------------------------------------------------------ S22
 
 
-class S22OutsideTax(Scene):
+class S22OutsideTax(ThreeDScene):
     """Global night earth: outbound arcs from Iraq showing operations outside tax net."""
     def construct(self):
         plate_mob = CH02_PLATES.plate(
@@ -642,7 +642,7 @@ class S22OutsideTax(Scene):
 # ------------------------------------------------------------------ S27
 
 
-class S27SavingClaim(Scene):
+class S27SavingClaim(ThreeDScene):
     """Armoured vault door with $150M counter hero and single critical question."""
     def construct(self):
         question = _fit_w(
@@ -675,7 +675,7 @@ class S27SavingClaim(Scene):
 # ------------------------------------------------------------------ S28
 
 
-class S28SalesNotProfit(Scene):
+class S28SalesNotProfit(ThreeDScene):
     """Bank card on laptop full bleed, ≠ hero, and box-free sales vs net profit typography."""
     def construct(self):
         sales = VGroup(

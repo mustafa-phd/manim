@@ -1,73 +1,27 @@
 """Chapter 11 (S87-S92, sensitive data) — institutional data protection choreography."""
 
-import numpy as np
-from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Rectangle, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Rectangle, ThreeDScene, VGroup
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
-                               cine_linear_hud as cine, framed_portrait_clean)
-from components.layout import SAFE_X, SAFE_Y
+from chapters._helpers import (CH11_PLATES, _CAPTION_FLOOR_Y,
+                               _place_caption_safe, cine_linear_hud as cine,
+                               framed_portrait_clean)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
                     num, orbital_network_3d,
                     qmark, reveal_text, rtl_row, transition_plate)
 from components.cards import paper_sheet
-from components.shot_helpers import (H as H, W as W,
-                                     shot_big as big,
+from components.shot_helpers import (shot_big as big,
                                      shot_bignum as bignum)
-from components.tokens import C, ensure_contrast, hex_to_rgb as _hex_rgb
+from components.tokens import C, ensure_contrast
 
 CREAM = C.CREAM
 _transition = transition_plate
 _reveal_text = reveal_text
 glow = CH11_PLATES.glow_mob
-_CAPTION_FLOOR_Y = -2.52
-
-
-def _place_caption_safe(mob, *, max_width=10.6, max_height=4.35, edge=None,
-                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25):
-    """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
-    if mob.width > max_width:
-        mob.scale_to_fit_width(max_width)
-    if mob.height > max_height:
-        mob.scale_to_fit_height(max_height)
-    if edge is not None:
-        mob.to_corner(DOWN + edge, buff=bottom_buff)
-    else:
-        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
-    if mob.get_left()[0] < -SAFE_X:
-        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
-    if mob.get_right()[0] > SAFE_X:
-        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
-    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
-        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
-    if mob.get_top()[1] > SAFE_Y:
-        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
-    return mob
-
-
-def _s90_screen():
-    """Compatibility helper returning a WCAG-verified (720x1280) preview buffer
-    for S90 WCAG contrast tests via a compact numpy RGB array."""
-    from PIL import Image
-
-    arr = np.empty((1280, 720, 3), dtype=np.uint8)
-    arr[:, :] = _hex_rgb(C.BG)
-    # App-bar shield tile (528..656, 58..186) with dark-indigo shield ink
-    teal_rgb = _hex_rgb(C.TEAL)
-    shield_ink = _hex_rgb(ensure_contrast(C.INK, C.TEAL))
-    arr[58:186, 528:656] = teal_rgb
-    arr[80:164, 558:626] = shield_ink
-    # Three document icon tiles (544..628, y+24..y+108) with dark-indigo ink
-    for i, col_hex in enumerate((C.TEAL, C.GOLD, C.CORAL)):
-        y = 748 + i * 160
-        arr[y + 24:y + 108, 544:628] = _hex_rgb(col_hex)
-        arr[y + 42:y + 90, 562:610] = _hex_rgb(ensure_contrast(C.INK, col_hex))
-    return Image.fromarray(arr, mode="RGB")
 
 
 # ================================================================ chapter 11
-class S87SensitiveTransfer(Scene):
+class S87SensitiveTransfer(ThreeDScene):
     """Three sensitive data streams orbiting the unified app hub (box-free 3D network)."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -95,7 +49,7 @@ class S87SensitiveTransfer(Scene):
               (net.icons, "pop"), (net.labels, "rise")])
 
 
-class S88FearNotTransfer(Scene):
+class S88FearNotTransfer(ThreeDScene):
     """Sectoral controls vs absent general privacy law over padlock plate."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -112,7 +66,7 @@ class S88FearNotTransfer(Scene):
              [(hero, "write"), (sub, "rise")])
 
 
-class S89WhoSeesData(Scene):
+class S89WhoSeesData(ThreeDScene):
     """CCTV left; three box-free accountability questions right over dark scrim."""
     def construct(self):
         p = CH11_PLATES.bleed("cctv.jpg", side="left", frac=0.5,
@@ -131,7 +85,7 @@ class S89WhoSeesData(Scene):
              [(r, "rise") for r in rows])
 
 
-class S90OneRoofOneApp(Scene):
+class S90OneRoofOneApp(ThreeDScene):
     """One integrated server hall 4K plate with 3D hardware smartphone and box-free typography."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -173,7 +127,7 @@ class S90OneRoofOneApp(Scene):
              head_x=0.55, head_max_width=7.0)
 
 
-class S91DraftOnly(Scene):
+class S91DraftOnly(ThreeDScene):
     """Realistic 3D hardware smartphone paired with three relational legal-gap rows."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -226,7 +180,7 @@ class S91DraftOnly(Scene):
              head_x=0.85, head_max_width=9.6)
 
 
-class S92NoDate(Scene):
+class S92NoDate(ThreeDScene):
     """Calendar page hero built on canonical paper_sheet + relational day grid."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -294,7 +248,7 @@ class S92NoDate(Scene):
               (when, "rise"), (q, "pop")])
 
 
-class S92bDataGovernance(Scene):
+class S92bDataGovernance(ThreeDScene):
     """Supreme Committee data governance framework 3D plaque & open questions."""
     def construct(self):
         p = CH11_PLATES.plate(

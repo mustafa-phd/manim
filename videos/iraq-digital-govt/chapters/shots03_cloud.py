@@ -1,6 +1,6 @@
 """Chapter 3 (S18-S20 + S19b Google/Commerce) — word-cued cloud & sovereignty shots (2D HUD via register_fixed_hud)."""
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Dot, Group, Line,
-                   Scene, VGroup)
+                   ThreeDScene, VGroup)
 
 from chapters._helpers import (CH02_PLATES, fit_width as _fit_w,
                                iraq_map_mob, show_cued as show)
@@ -15,7 +15,7 @@ from components.tokens import C
 CREAM = C.CREAM
 
 
-class S18CloudPromise(Scene):
+class S18CloudPromise(ThreeDScene):
     """Server corridor hero: single question, glowing Iraq map, and 3D warning plaque."""
     def construct(self):
         try:
@@ -75,7 +75,7 @@ class S18CloudPromise(Scene):
               ("سحابة", cloud_lab, "rise"), ("حماية", shield, "pop")])
 
 
-class S19CloudExists(Scene):
+class S19CloudExists(ThreeDScene):
     """Split 4K server corridor: existing 2023 3D tower vs 2026 3D memo plaque."""
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
@@ -145,7 +145,7 @@ class S19CloudExists(Scene):
               ("وطنيةr", Group(arrow, cloud, cloud_name), "draw")])
 
 
-class S19bGoogleCommerce(Scene):
+class S19bGoogleCommerce(ThreeDScene):
     """RTL 3D timeline over server corridor: Dec 13 meeting vs Dec 14 Commerce signing."""
     def construct(self):
         plate_mob = CH02_PLATES.ext_plate(
@@ -220,7 +220,7 @@ class S19bGoogleCommerce(Scene):
               ("ملزماً", verdict, "pulse")])
 
 
-class S20CloudQuestion(Scene):
+class S20CloudQuestion(ThreeDScene):
     """RTL decision fork from 2023 3D national center tower over Baghdad night plate."""
     def construct(self):
         plate_mob = CH02_PLATES.ext_plate(

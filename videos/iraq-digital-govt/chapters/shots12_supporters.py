@@ -1,10 +1,10 @@
 """Chapter 12 (S93-S101) — supporters' argument, e-signature history & unsettled powers."""
 
-from manim import DOWN, LEFT, RIGHT, UP, Arrow, Circle, Group, Line, Rectangle, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Arrow, Circle, Group, Line, Rectangle, ThreeDScene, VGroup
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
-                               cine_linear_hud as cine, framed_portrait_clean)
-from components.layout import SAFE_X, SAFE_Y
+from chapters._helpers import (CH11_PLATES,
+                               _place_caption_safe, cine_linear_hud as cine,
+                               framed_portrait_clean)
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
                     orbital_network_3d, rtl_row)
@@ -14,33 +14,9 @@ from components.tokens import C, ensure_contrast
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
 photo_card = CH11_PLATES.photo_card_framed
-_CAPTION_FLOOR_Y = -2.52
 
 
-def _place_caption_safe(mob, *, max_width=10.6, max_height=4.35, edge=None,
-                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25):
-    """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
-    if mob.width > max_width:
-        mob.scale_to_fit_width(max_width)
-    if mob.height > max_height:
-        mob.scale_to_fit_height(max_height)
-    if edge is not None:
-        mob.to_corner(DOWN + edge, buff=bottom_buff)
-    else:
-        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
-    if mob.get_left()[0] < -SAFE_X:
-        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
-    if mob.get_right()[0] > SAFE_X:
-        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
-    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
-        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
-    if mob.get_top()[1] > SAFE_Y:
-        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
-    return mob
-
-
-class S93ScatteredFields(Scene):
+class S93ScatteredFields(ThreeDScene):
     """Three real-photo panels (data centre / robot gripper / cabling) with
     bottom dark strips and prior-home caption."""
     def construct(self):
@@ -80,7 +56,7 @@ class S93ScatteredFields(Scene):
               (panels[2], "rise"), (missing, "pop")])
 
 
-class S93bAhmedKazem(Scene):
+class S93bAhmedKazem(ThreeDScene):
     """Supporters' voice built relationally with clean box-free identity and quote."""
     def construct(self):
         p = CH11_PLATES.bleed(
@@ -118,7 +94,7 @@ class S93bAhmedKazem(Scene):
              head_x=0.1, head_max_width=9.4)
 
 
-class S94NoMinisterNoBudget(Scene):
+class S94NoMinisterNoBudget(ThreeDScene):
     """Empty boardroom photo left + stacked dinar bundles & cabling cards right."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -167,7 +143,7 @@ class S94NoMinisterNoBudget(Scene):
               (panels[2], "pop")])
 
 
-class S95MinisterSolved(Scene):
+class S95MinisterSolved(ThreeDScene):
     """Framed minister portrait right over office bleed; solved vs remaining stacked left."""
     def construct(self):
         p = CH11_PLATES.bleed(
@@ -215,7 +191,7 @@ class S95MinisterSolved(Scene):
               (solved, "rise"), (remain, "rise"), (missing_marks, "pop")])
 
 
-class S96DedicatedMinistry(Scene):
+class S96DedicatedMinistry(ThreeDScene):
     """Box-free dedicated-ministry title over two real-photo task cards."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -249,7 +225,7 @@ class S96DedicatedMinistry(Scene):
              [(hero_plaque, "rise"), (panels[0], "rise"), (panels[1], "rise")])
 
 
-class S97SignatureLaw2012(Scene):
+class S97SignatureLaw2012(ThreeDScene):
     """2012 e-signature law + 13 sleeping years progress track directly over dark scrim."""
     def construct(self):
         p = CH11_PLATES.bleed(
@@ -296,7 +272,7 @@ class S97SignatureLaw2012(Scene):
               (VGroup(y2012, y2025), "fade")])
 
 
-class S98Instructions2025(Scene):
+class S98Instructions2025(ThreeDScene):
     """Instructions No. 1 of 2025 stamp right; absent new ministry left."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -340,7 +316,7 @@ class S98Instructions2025(Scene):
              [(stamp, "pop"), (issuer, "rise"), (before, "rise")])
 
 
-class S99MarketActivation(Scene):
+class S99MarketActivation(ThreeDScene):
     """Box-free typographic contrast in the upper sky band over daytime Mutanabbi crowd."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -374,7 +350,7 @@ class S99MarketActivation(Scene):
              [(exists, "rise"), (market, "rise")])
 
 
-class S100CompetitorNotUnifier(Scene):
+class S100CompetitorNotUnifier(ThreeDScene):
     """3D orbital network over darkened Baghdad plate linking the ministry to three bodies (zero redundant minister title)."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -402,7 +378,7 @@ class S100CompetitorNotUnifier(Scene):
         cine(self, p, headline("إذا وحّد… ما نافس", size=64), [(net, "grow")])
 
 
-class S101PowersUnsettled(Scene):
+class S101PowersUnsettled(ThreeDScene):
     """Three real-photo cards in one relational RTL row with labels below."""
     def construct(self):
         p = CH11_PLATES.plate(

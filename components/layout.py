@@ -5,9 +5,6 @@ direct image-to-image crossfade transitions (never through black), and
 SMPTE title-safe bounds clamping.
 """
 import re
-import shutil
-import subprocess
-import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -18,6 +15,10 @@ from PIL import Image
 from components.arabic import pop_in, write_rtl
 from components.cues import _load_cue_times as _canonical_load_cue_times
 from components.icons import sanitize_svg_markup as sanitize_svg_markup
+from components.realmedia import (
+    DEFAULT_SVG_RASTER_TIMEOUT,
+    _rasterize_svg_to_png,
+)
 from components.tokens import C, EASE, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -39,173 +40,6 @@ SAFE_Y_BOTTOM = round(-(_FRAME_HALF_H - (2.0 * _FRAME_HALF_H * CAPTION_SAFE_RATI
 _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
-DEFAULT_SVG_RASTER_TIMEOUT = 60
-
-
-def _rasterize_svg_to_png(svg_path, out_png, size=_LOGO_RENDER_SIZE, timeout=DEFAULT_SVG_RASTER_TIMEOUT):
-    """Render an SVG file to a transparent RGBA PNG using the first available backend.
-
-    Priority order:
-      1. cairosvg (Python)
-      2. rsvg-convert (CLI)
-      3. resvg (CLI)
-      4. inkscape (CLI)
-      5. magick / convert (ImageMagick CLI)
-      6. playwright (Python headless Chromium with transparent background, sanitized SVG)
-      7. google-chrome / chromium / chromium-browser (headless CLI, sanitized SVG)
-    """
-    svg_path = Path(svg_path)
-    out_png = Path(out_png)
-    if not svg_path.exists():
-        return False
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-    out_png.unlink(missing_ok=True)
-
-    # 1. cairosvg
-    try:
-        import cairosvg
-        cairosvg.svg2png(
-            url=str(svg_path),
-            write_to=str(out_png),
-            output_width=size,
-            output_height=size,
-        )
-        if out_png.exists() and out_png.stat().st_size > 0:
-            return True
-    except Exception:
-        out_png.unlink(missing_ok=True)
-
-    # 2. rsvg-convert
-    if shutil.which("rsvg-convert"):
-        try:
-            res = subprocess.run(
-                ["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), str(svg_path)],
-                capture_output=True, check=False, timeout=timeout,
-            )
-            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                return True
-        except subprocess.TimeoutExpired:
-            pass
-        out_png.unlink(missing_ok=True)
-
-    # 3. resvg
-    if shutil.which("resvg"):
-        try:
-            res = subprocess.run(
-                ["resvg", "-w", str(size), "-h", str(size), str(svg_path), str(out_png)],
-                capture_output=True, check=False, timeout=timeout,
-            )
-            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                return True
-        except subprocess.TimeoutExpired:
-            pass
-        out_png.unlink(missing_ok=True)
-
-    # 4. inkscape
-    if shutil.which("inkscape"):
-        try:
-            res = subprocess.run(
-                [
-                    "inkscape",
-                    str(svg_path),
-                    "--export-type=png",
-                    f"--export-filename={out_png}",
-                    f"--export-width={size}",
-                    f"--export-height={size}",
-                    "--export-background-opacity=0",
-                ],
-                capture_output=True, check=False, timeout=timeout,
-            )
-            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                return True
-        except subprocess.TimeoutExpired:
-            pass
-        out_png.unlink(missing_ok=True)
-
-    # 5. ImageMagick (magick / convert)
-    im_bin = shutil.which("magick") or shutil.which("convert")
-    if im_bin:
-        try:
-            res = subprocess.run(
-                [
-                    im_bin,
-                    "-background", "none",
-                    "-density", "300",
-                    str(svg_path),
-                    "-resize", f"{size}x{size}",
-                    f"PNG32:{out_png}",
-                ],
-                capture_output=True, check=False, timeout=timeout,
-            )
-            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                return True
-        except subprocess.TimeoutExpired:
-            pass
-        out_png.unlink(missing_ok=True)
-
-    # 6. Playwright headless Chromium (transparent RGBA screenshot, sanitized SVG)
-    svg_markup = sanitize_svg_markup(svg_path.read_text(encoding="utf-8"))
-    html_doc = (
-        "<!doctype html><html><head><meta charset='utf-8'><style>"
-        "html,body{margin:0;padding:0;width:100%;height:100%;"
-        "background:transparent;overflow:hidden;}"
-        "svg{display:block;width:100%;height:100%;}"
-        f"</style></head><body>{svg_markup}</body></html>"
-    )
-    try:
-        from playwright.sync_api import sync_playwright
-        timeout_ms = int(timeout * 1000)
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
-            try:
-                page = browser.new_page(viewport={"width": size, "height": size})
-                page.set_content(html_doc, wait_until="load", timeout=timeout_ms)
-                page.screenshot(path=str(out_png), omit_background=True, timeout=timeout_ms)
-            finally:
-                browser.close()
-        if out_png.exists() and out_png.stat().st_size > 0:
-            return True
-    except Exception:
-        out_png.unlink(missing_ok=True)
-
-    # 7. Headless Chromium / Google Chrome CLI (sanitized SVG)
-    chrome_bin = (
-        shutil.which("google-chrome")
-        or shutil.which("chromium")
-        or shutil.which("chromium-browser")
-    )
-    if chrome_bin:
-        tmp_html = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", suffix=".html", encoding="utf-8", delete=False
-            ) as fh:
-                fh.write(html_doc)
-                tmp_html = Path(fh.name)
-            res = subprocess.run(
-                [
-                    chrome_bin,
-                    "--headless=new",
-                    "--no-sandbox",
-                    "--disable-gpu",
-                    "--hide-scrollbars",
-                    "--default-background-color=00000000",
-                    f"--window-size={size},{size}",
-                    f"--screenshot={out_png}",
-                    tmp_html.as_uri(),
-                ],
-                capture_output=True, check=False, timeout=timeout,
-            )
-            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                return True
-        except Exception:
-            pass
-        finally:
-            if tmp_html is not None:
-                tmp_html.unlink(missing_ok=True)
-        out_png.unlink(missing_ok=True)
-
-    return False
 
 
 def _trim_transparent_png(src_png, dst_png, pad=12):
@@ -231,6 +65,7 @@ def _strip_svg_gradients(svg_text):
     non-transparent <stop stop-color="..."> ensures fallback vector rendering keeps
     the brand's purple, blue, and green palette.
     """
+    svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
     grad_colors = {}
     try:
         root = ET.fromstring(svg_text)
@@ -287,7 +122,7 @@ def _strip_svg_gradients(svg_text):
 def _load_flat_logo_svg(svg_path=None):
     """Load LOGO_SVG as a hardened SVGMobject with all gradients flattened to stop hex colors."""
     src = Path(svg_path) if svg_path is not None else LOGO_SVG
-    svg_text = sanitize_svg_markup(src.read_text(encoding="utf-8"))
+    svg_text = sanitize_svg_markup(src.read_text(encoding="utf-8"), reject_dtd=True)
     flat_text = _strip_svg_gradients(svg_text)
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     flat_svg = LOGO_CACHE_DIR / "_logo_nobg_flat.svg"
