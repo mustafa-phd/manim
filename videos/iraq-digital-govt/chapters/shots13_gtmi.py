@@ -1,351 +1,572 @@
-"""Chapter 13 (S102-S110, GTMI 2025) — one visual grammar per shot with relational layout."""
+"""Chapter 13 (S102–S110, World Bank GTMI 2025 & Saudi/Jordan comparisons) — studio RTL rebuild."""
+from __future__ import annotations
 
-from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, Line, ThreeDScene, VGroup
+from manim import DOWN, RIGHT, Group, ThreeDScene
 
-from chapters._helpers import (CH11_PLATES,
-                               _place_caption_safe, cine_linear_hud as cine)
-from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, bar_chart_3d, divider, fit,
-                    frame_3d_safe, headline, icon,
-                    load_icon, rtl_column_sweep as column,
-                    rtl_hbar_sweep as hbar, rtl_ring_sweep as ring, rtl_row,
-                    rtl_waffle_grid as waffle)
-from components.shot_helpers import (gauge,
-                                     shot_big as big, shot_bignum as bignum)
+from chapters._helpers import (
+    CH11_PLATES,
+    bar_chart_rtl,
+    cine_linear_hud as cine,
+    comparison_columns,
+    gauge_rtl,
+    glass_card,
+    icon_label_list,
+    kpi_badge,
+    progress_bar_rtl,
+    rtl_grid,
+    rtl_row,
+)
 from components.tokens import C
+from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
 
 
+def _hdr_kw(grid, hdr):
+    """Keep `cine()` headline aligned flush to the RTLGrid header position."""
+    return {
+        "head_x": float(hdr.get_center()[0]),
+        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
+    }
+
+
+# ================================================================ chapter 13
 class S102GtmiRecall(ThreeDScene):
-    """Lightweight 2D gauge recall (simple indicator kept cleanly 2D with WCAG 2.2 AA
-    contrast) over Baghdad at night from orbit."""
+    """GTMI 2025 recall: studio 2D gauge (46.42) paired with all 4 pillar bars."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s102_gtmi_index_recall.jpg", darken=0.46, tint=0.42, sat=1.15,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.50)), z_index=-10,
+            "s102_gtmi_index_recall.jpg",
+            darken=0.48,
+            tint=0.42,
+            sat=1.12,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10,
         )
-        g, needle, needle_final = gauge(46.42, color=GOLD, center=(0, 0), r=2.25)
-        value = fit(
-            rtl_row(big("حوالي", size=46, color=GOLD),
-                    bignum("46.4", size=84, color=GOLD), buff=0.3),
-            3.4,
+        g = rtl_grid()
+        hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=50)
+        g_mob = gauge_rtl(
+            46.42,
+            "العراق · 197 اقتصاداً",
+            max_value=100.0,
+            value_text="46.4",
+            is_percent=False,
+            radius=1.42,
+            stroke_width=22.0,
+            color=GOLD,
+            value_size=64,
+            label_size=38,
         )
-        value.next_to(g, DOWN, buff=0.22)
-        gauge_col = Group(g, needle, needle_final, value)
-
-        axes = [
-            rtl_row(icon(name, color, 0.66), big(text, size=40, color=CREAM), buff=0.3)
-            for name, color, text in [
-                ("hdd-stack-fill", SKY, "الأنظمة الأساسية"),
-                ("list-check", TEAL, "تقديم الخدمات"),
-                ("people-fill", CORAL, "مشاركة المواطنين"),
-                ("gear-fill", VIOLET, "الممكنات"),
-            ]
-        ]
-        col = fit(VGroup(*axes).arrange(DOWN, buff=0.46, aligned_edge=RIGHT), 5.0)
-        tag = bignum("GTMI 2025 · 0-100", size=38, color=SKY)
-        right_col = Group(tag, col).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
-
-        layout = Group(gauge_col, right_col).arrange(RIGHT, buff=0.85)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        steps = [
-            (Group(tag, col), "rise"),
-            (g, "fade"), (needle, "sweep", needle_final),
-            (value, "pop"),
-        ]
-        cine(self, p, headline("مؤشر الحكومة الرقمية: أربعة محاور", size=64), steps)
+        pillars = bar_chart_rtl(
+            [
+                ("تقديم الخدمات", 63.88, "63.9", TEAL),
+                ("الأنظمة الأساسية", 60.48, "60.5", SKY),
+                ("الممكنات", 36.31, "36.3", VIOLET),
+                ("مشاركة المواطنين", 25.04, "25.0", CORAL),
+            ],
+            max_value=100.0,
+            width=6.4,
+            bar_height=0.22,
+            row_buff=0.22,
+            label_size=38,
+        )
+        g.place_in_body(rtl_row(pillars, g_mob, buff=0.65), header_mob=hdr, gap=0.28)
+        cine(
+            self,
+            p,
+            hdr,
+            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise")]
+            + [(r, "rise") for r in pillars.rows],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S102bCore60(ThreeDScene):
-    """Core systems (~60/100) proportional column paired with RTL hero readout."""
+    """Core government systems (~60.5/100) gauge paired with RTL context card."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "calculator.jpg", darken=0.54, tint=0.36, focus=(0.42, 0.48),
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52),
-                    ("right", 0.74, 0.52), ("left", 0.62, 0.46)), z_index=-10,
+            "calculator.jpg",
+            darken=0.52,
+            tint=0.38,
+            focus=(0.42, 0.48),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10,
         )
-        hero = fit(
-            VGroup(
-                rtl_row(big("حوالي", size=62, color=SKY),
-                        bignum("60", size=185, color=SKY), buff=0.34),
-                big("الأنظمة الأساسية", size=56, color=CREAM),
-                rtl_row(big("نقطة من", size=44, color=CREAM),
-                        bignum("100", size=56, color=CREAM), buff=0.28),
-            ).arrange(DOWN, buff=0.3),
-            5.6,
+        g = rtl_grid()
+        hdr = g.header_zone("الأنظمة الأساسية", accent=SKY, title_size=54)
+        g_mob = gauge_rtl(
+            60.48,
+            "نقطة من 100",
+            max_value=100.0,
+            value_text="60.5",
+            is_percent=False,
+            radius=1.48,
+            stroke_width=22.0,
+            color=SKY,
+            value_size=64,
+            label_size=38,
         )
-        track, fill, fill_final = column(60.48, SKY, 0.0, base_y=-2.2, max_h=4.2, width=1.85)
-        base = Line(LEFT * 1.2, RIGHT * 1.2, color=CREAM, stroke_width=6, stroke_opacity=0.85)
-        base.next_to(track, DOWN, buff=0)
-        zero = bignum("0", size=38, color=CREAM).next_to(base, DOWN, buff=0.18)
-        hundred = bignum("100", size=38, color=CREAM).next_to(track, UP, buff=0.18)
-        col_grp = Group(track, fill, fill_final, base, zero, hundred)
-
-        layout = Group(col_grp, hero).arrange(RIGHT, buff=1.35)
-        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
-        cine(self, p, headline("الأنظمة: فوق النصف", size=64),
-             [(hero, "pop"), (Group(track, base, zero, hundred), "fade"),
-              (fill, "sweep", fill_final)])
+        info = glass_card(
+            "الأنظمة الأساسية · 60.5",
+            bullets=[
+                "أعلى من المتوسط العام للعراق",
+                "البنية والواجهات موجودة فعلاً",
+            ],
+            accent=SKY,
+            icon_name="hdd-stack-fill",
+            width=6.4,
+            min_height=3.0,
+            title_size=42,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="both",
+        )
+        g.place_in_body(rtl_row(info, g_mob, buff=0.70), header_mob=hdr, gap=0.32)
+        cine(
+            self,
+            p,
+            hdr,
+            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise"), (info, "rise")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S103Services64(ThreeDScene):
-    """Horizontal bar grammar: services 63.88 fills its track from the right."""
+    """Public service delivery (~63.9/100) — strongest pillar with RTL progress bar & KPIs."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s103_public_services_64.jpg", darken=0.44, tint=0.46,
-            blur=8, focus=(0.42, 0.55),
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)), z_index=-10,
+            "s103_public_services_64.jpg",
+            darken=0.46,
+            tint=0.46,
+            blur=7,
+            focus=(0.42, 0.55),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10,
         )
-        hero = VGroup(
-            rtl_row(big("حوالي", size=62, color=TEAL),
-                    bignum("64", size=185, color=TEAL), buff=0.34),
-            big("تقديم الخدمات", size=54, color=CREAM),
-        ).arrange(DOWN, buff=0.28)
-        grp, fill, fill_final = hbar(63.88, TEAL, (0.0, 0.0), width=9.6, height=0.68)
-        bar_bundle = Group(grp, fill, fill_final)
-        chips = [big(t, size=44, color=CREAM) for t in ("منصات", "واجهات", "إلكترونية")]
-        chips_grp = rtl_row(*chips, buff=0.85)
-        stack = Group(hero, bar_bundle, chips_grp).arrange(DOWN, buff=0.45)
-        _place_caption_safe(stack, max_width=10.5, max_height=4.65)
-        cine(self, p, headline("الخدمات: الأقوى", size=64),
-             [(hero, "pop"), (grp, "fade"), (fill, "sweep", fill_final)]
-             + [(c, "rise") for c in chips])
+        g = rtl_grid()
+        hdr = g.header_zone("تقديم الخدمات: الأقوى", accent=TEAL, title_size=52)
+        bar = progress_bar_rtl(
+            "تقديم الخدمات الرقمية",
+            0.6388,
+            value_text="63.9 / 100",
+            color=TEAL,
+            width=10.4,
+            height=0.34,
+            label_size=40,
+        )
+        cards = [
+            glass_card(
+                "63.9",
+                body="الأعلى بين المحاور",
+                accent=TEAL,
+                icon_name="list-check",
+                width=3.25,
+                min_height=1.95,
+                title_size=44,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+            glass_card(
+                "منصات",
+                body="واجهات تعمل فعلاً",
+                accent=SKY,
+                icon_name="display-fill",
+                width=3.25,
+                min_height=1.95,
+                title_size=42,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+            glass_card(
+                "46.4",
+                body="المتوسط العام للعراق",
+                accent=GOLD,
+                icon_name="calculator-fill",
+                width=3.25,
+                min_height=1.95,
+                title_size=44,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+        ]
+        kpis = rtl_row(*cards, buff=0.32)
+        body = Group(bar, kpis).arrange(DOWN, buff=0.48, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(bar, "rise")] + [(c, "pop") for c in cards],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S104Enablers36(ThreeDScene):
-    """Ring grammar: enablers 36.31 of the circle beside five relational ingredients."""
+    """GovTech Enablers (~36.3/100) — crisp gauge_rtl (zero ring/text overlap) + 5 enablers card."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "ch08_10/lab.jpg", darken=0.42, tint=0.48, blur=6, focus=(0.5, 0.45),
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)), z_index=-10,
+            "ch08_10/lab.jpg",
+            darken=0.44,
+            tint=0.48,
+            blur=6,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10,
         )
-        grp, lit0, lit = ring(36.31, VIOLET, (0.0, 0.0), r=2.0)
-        hero = fit(
-            VGroup(
-                rtl_row(big("حوالي", size=44, color=VIOLET),
-                        bignum("36", size=140, color=VIOLET), buff=0.26),
-                big("الممكنات", size=50, color=CREAM),
-            ).arrange(DOWN, buff=0.24),
-            2.65,
+        g = rtl_grid()
+        hdr = g.header_zone("الممكنات: متأخرة", accent=VIOLET, title_size=54)
+        g_mob = gauge_rtl(
+            36.31,
+            "نقطة من 100",
+            max_value=100.0,
+            value_text="36.3",
+            is_percent=False,
+            radius=1.48,
+            stroke_width=22.0,
+            color=VIOLET,
+            value_size=64,
+            label_size=38,
         )
-        ring_bundle = Group(grp, lit0, lit, hero)
-
-        words = ["استراتيجية", "مؤسسات", "قوانين", "مهارات", "ابتكار"]
-        labs = [big(w, size=52, color=CREAM) for w in words]
-        max_w = max(lab.width for lab in labs)
-        if max_w > 2.05:
-            for lab in labs:
-                lab.scale_to_fit_width(lab.width * (2.05 / max_w))
-
-        row1 = rtl_row(
-            labs[0], Dot(radius=0.095, color=GOLD),
-            labs[1], Dot(radius=0.095, color=GOLD),
-            labs[2], buff=0.28,
+        enablers = glass_card(
+            "خمسة ممكنات ناقصة",
+            bullets=[
+                "الاستراتيجية والمؤسسات",
+                "القوانين والأطر التشريعية",
+                "المهارات والابتكار",
+            ],
+            accent=VIOLET,
+            icon_name="gear-fill",
+            width=6.4,
+            min_height=3.2,
+            title_size=42,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="both",
         )
-        row2 = rtl_row(
-            labs[3], Dot(radius=0.095, color=GOLD),
-            labs[4], buff=0.28,
+        g.place_in_body(rtl_row(enablers, g_mob, buff=0.70), header_mob=hdr, gap=0.32)
+        cine(
+            self,
+            p,
+            hdr,
+            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise"), (enablers, "rise")],
+            **_hdr_kw(g, hdr),
         )
-        ingredients = Group(row1, row2).arrange(DOWN, buff=0.75)
-
-        layout = Group(ring_bundle, ingredients).arrange(RIGHT, buff=0.75)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("الممكنات: متأخرة", size=64),
-             [(grp, "fade"), (lit0, "sweep", lit), (hero, "pop"),
-              (row1, "rise"), (row2, "rise")])
 
 
 class S105Engagement25(ThreeDScene):
-    """Waffle grammar: 25 of 100 dots lit right; hero value & three parts left."""
+    """Citizen Engagement (~25.0/100) — weakest link in GTMI 2025."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s105_citizen_engagement_25.jpg", darken=0.3, tint=0.55,
+            "s105_citizen_engagement_25.jpg",
+            darken=0.36,
+            tint=0.52,
             focus=(0.5, 0.42),
-            scrims=(("top", 0.94, 0.44), ("bottom", 0.95, 0.54),
-                    ("left", 0.85, 0.55), ("right", 0.8, 0.5)), z_index=-10,
+            scrims=(("top", 0.94, 0.44), ("bottom", 0.95, 0.54)),
+            z_index=-10,
         )
-        dots = waffle(25.04, CORAL, (0.0, 0.0), cell=0.45)
-        quarter = fit(
-            rtl_row(bignum("25", size=54, color=CORAL),
-                    big("من", size=44, color=CREAM),
-                    bignum("100", size=54, color=CREAM), buff=0.26),
-            4.2,
+        g = rtl_grid()
+        hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=52)
+        g_mob = gauge_rtl(
+            25.04,
+            "أضعف حلقة · من 100",
+            max_value=100.0,
+            value_text="25.0",
+            is_percent=False,
+            radius=1.48,
+            stroke_width=22.0,
+            color=CORAL,
+            value_size=64,
+            label_size=38,
         )
-        right_col = Group(dots, quarter).arrange(DOWN, buff=0.38)
-
-        hero = fit(
-            VGroup(
-                rtl_row(big("حوالي", size=62, color=CORAL),
-                        bignum("25", size=185, color=CORAL), buff=0.34),
-                big("مشاركة المواطنين", size=50, color=CREAM),
-            ).arrange(DOWN, buff=0.28),
-            5.2,
+        parts = glass_card(
+            "صوت المواطن غائب",
+            bullets=[
+                "التغذية الراجعة للمواطن",
+                "البيانات المفتوحة",
+                "الحكومة المفتوحة",
+            ],
+            accent=CORAL,
+            icon_name="people-fill",
+            width=6.4,
+            min_height=3.2,
+            title_size=42,
+            body_size=38,
+            opacity=0.80,
+            accent_bar="both",
         )
-        parts = [big(t, size=46, color=CREAM)
-                 for t in ("صوت المواطن", "بيانات مفتوحة", "حكومة مفتوحة")]
-        col = fit(VGroup(*parts).arrange(DOWN, buff=0.4, aligned_edge=RIGHT), 4.4)
-        left_col = Group(hero, col).arrange(DOWN, buff=0.55, aligned_edge=RIGHT)
-
-        layout = Group(left_col, right_col).arrange(RIGHT, buff=0.85)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-        cine(self, p, headline("المشاركة: الأضعف", size=64),
-             [(Group(dots, quarter), "grow"), (hero, "pop")]
-             + [(t, "rise") for t in parts])
+        g.place_in_body(rtl_row(parts, g_mob, buff=0.70), header_mob=hdr, gap=0.32)
+        cine(
+            self,
+            p,
+            hdr,
+            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise"), (parts, "rise")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S106CoreAndTotal(ThreeDScene):
-    """Flat-baseline 4-pillar GTMI chart paired with box-free 46.4 overall average."""
+    """All 4 GTMI pillars alongside the 46.42 overall average across 197 economies."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s106_gtmi_core_and_total.jpg", darken=0.38, tint=0.50, focus=(0.5, 0.4),
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)), z_index=-10,
+            "s106_gtmi_core_and_total.jpg",
+            darken=0.40,
+            tint=0.50,
+            focus=(0.5, 0.4),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)),
+            z_index=-10,
         )
-        pillars_3d = bar_chart_3d(
-            [64, 60, 36, 25],
-            labels=["خدمات", "أساسية", "ممكنات", "مشاركة"],
-            colors=[TEAL, SKY, VIOLET, CORAL],
-            max_value=100.0,
-            bar_width=0.72,
-            bar_depth=0.40,
-            max_height=2.35,
-            spacing=0.56,
-            rtl=True,
+        g = rtl_grid()
+        hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=52)
+        total_kpi = kpi_badge(
+            "46.42",
+            "متوسط 4 محاور",
+            unit="من 197 اقتصاداً",
+            accent=GOLD,
+            icon_name="calculator-fill",
+            value_size=62,
             label_size=38,
-            value_size=40,
-            tilt_deg=(0, 0),
+            width=3.9,
+            opacity=0.82,
         )
-        frame_3d_safe(pillars_3d)
-        total_stat = VGroup(
-            bignum("46.4", size=120, color=GOLD),
-            divider(color=GOLD, width=3.2, stroke_width=4, opacity=0.85),
-            big("الدرجة الكلية", size=44, color=CREAM),
-            big("متوسط 4 محاور", size=38, color=SKY),
-        ).arrange(DOWN, buff=0.16)
-        main_row = rtl_row(pillars_3d, total_stat, buff=0.75)
-        _place_caption_safe(main_row, max_width=10.4, max_height=4.35)
-        cine(self, p, headline("المحصلة: أقل من النصف", size=64),
-             [(pillars_3d.base, "fade"), (pillars_3d.bars, "grow"),
-              (pillars_3d.callouts, "pop"), (pillars_3d.labels, "rise"),
-              (total_stat, "pop")])
+        chart = bar_chart_rtl(
+            [
+                ("تقديم الخدمات", 63.88, "63.9", TEAL),
+                ("الأنظمة الأساسية", 60.48, "60.5", SKY),
+                ("الممكنات", 36.31, "36.3", VIOLET),
+                ("مشاركة المواطنين", 25.04, "25.0", CORAL),
+            ],
+            max_value=100.0,
+            width=5.8,
+            bar_height=0.22,
+            row_buff=0.20,
+            label_size=38,
+        )
+        g.place_in_body(rtl_row(chart, total_kpi, buff=0.45), header_mob=hdr, gap=0.28)
+        cine(
+            self,
+            p,
+            hdr,
+            [(total_kpi, "pop")] + [(r, "rise") for r in chart.rows],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S107RealProblem(ThreeDScene):
-    """Ranked bars for all four GTMI axes arranged relationally above the verdict."""
+    """Shared-baseline RTL bar chart proving the gap is governance & engagement, not interfaces."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s107_governance_real_problem.jpg", darken=0.46, tint=0.42, sat=1.15,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.50)), z_index=-10,
+            "s107_governance_real_problem.jpg",
+            darken=0.48,
+            tint=0.42,
+            sat=1.12,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10,
         )
-        row_bundles = []
-        row_meta = []
-        for text, val, color in [
-            ("تقديم الخدمات", 63.88, TEAL),
-            ("الأنظمة الأساسية", 60.48, SKY),
-            ("الممكنات", 36.31, VIOLET),
-            ("مشاركة المواطنين", 25.04, CORAL),
-        ]:
-            lab = fit(big(text, size=38, color=CREAM), 3.1)
-            grp, fill, fill_final = hbar(val, color, (0.0, 0.0), width=6.2, height=0.50, scale=False)
-            num_m = bignum(f"{val:.0f}", size=58, color=color)
-            bar_pack = Group(grp, fill, fill_final)
-            row = Group(num_m, bar_pack, lab).arrange(RIGHT, buff=0.38)
-            row_bundles.append(row)
-            row_meta.append((lab, grp, num_m, fill, fill_final))
-
-        rows_stack = Group(*row_bundles).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
-        verdict = fit(big("الواجهة تشتغل… الحوكمة متأخرة", size=54, color=GOLD), HEADLINE_MAX_WIDTH)
-        layout = Group(rows_stack, verdict).arrange(DOWN, buff=0.45)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-
-        steps = []
-        for lab, grp, num_m, fill, fill_final in row_meta:
-            steps += [(VGroup(lab, grp, num_m), "fade"), (fill, "sweep", fill_final)]
-        steps.append((verdict, "rise"))
-        cine(self, p, headline("وين الخلل؟", size=72), steps)
+        g = rtl_grid()
+        hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=54)
+        chart = bar_chart_rtl(
+            [
+                ("تقديم الخدمات", 63.88, "63.9", TEAL),
+                ("الأنظمة الأساسية", 60.48, "60.5", SKY),
+                ("الممكنات", 36.31, "36.3", VIOLET),
+                ("مشاركة المواطنين", 25.04, "25.0", CORAL),
+            ],
+            max_value=100.0,
+            width=10.4,
+            bar_height=0.20,
+            row_buff=0.14,
+            label_size=38,
+        )
+        verdict = glass_card(
+            "الواجهة تشتغل… الحوكمة متأخرة",
+            accent=GOLD,
+            icon_name="exclamation-triangle-fill",
+            width=10.4,
+            min_height=0.82,
+            title_size=38,
+            opacity=0.82,
+            accent_bar="right",
+        )
+        body = Group(chart, verdict).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.20)
+        cine(
+            self,
+            p,
+            hdr,
+            [(r, "rise") for r in chart.rows] + [(verdict, "pop")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S108SaudiJordan(ThreeDScene):
-    """Crisp flat-baseline comparison columns: Saudi (99.64), Jordan (91.40), Iraq (46.42)."""
+    """Restored regional GTMI 2025 comparison: Saudi Arabia (99.64) & Jordan (91.40) vs Iraq (46.42)."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "riyadh.jpg", darken=0.44, tint=0.42,
-            scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.56)), z_index=-10,
+            "riyadh.jpg",
+            darken=0.46,
+            tint=0.44,
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.56)),
+            z_index=-10,
         )
-        chart_3d = bar_chart_3d(
-            [99.64, 91.40, 46.42],
-            labels=["السعودية", "الأردن", "العراق"],
-            colors=[GREEN, SKY, GOLD],
+        g = rtl_grid()
+        hdr = g.header_zone("العراق وجيرانه بمؤشر النضج", accent=GOLD, title_size=50)
+        chart = bar_chart_rtl(
+            [
+                ("السعودية · الفئة الأولى", 99.64, "99.64", GREEN),
+                ("الأردن · الفئة الأولى", 91.40, "91.40", SKY),
+                ("العراق · الفئة المتوسطة", 46.42, "46.42", GOLD),
+            ],
             max_value=100.0,
-            bar_width=1.05,
-            bar_depth=0.45,
-            max_height=3.0,
-            spacing=1.15,
-            rtl=True,
-            label_size=42,
-            value_size=42,
-            tilt_deg=(0, 0),
+            width=10.4,
+            bar_height=0.24,
+            row_buff=0.18,
+            label_size=38,
         )
-        frame_3d_safe(chart_3d)
-        _place_caption_safe(chart_3d, max_width=10.4, max_height=4.35)
-        cine(self, p, headline("العراق وجيرانه", size=64).shift(UP * 0.10),
-             [(chart_3d.base, "fade"), (chart_3d.bars, "grow"),
-              (chart_3d.callouts, "pop"), (chart_3d.labels, "rise")])
+        gap_cards = [
+            glass_card(
+                "53.2+",
+                body="فارق السعودية",
+                accent=GREEN,
+                width=3.25,
+                min_height=1.50,
+                title_size=44,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+            glass_card(
+                "45.0+",
+                body="فارق الأردن",
+                accent=SKY,
+                width=3.25,
+                min_height=1.50,
+                title_size=44,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+            glass_card(
+                "197",
+                body="اقتصاداً بالمؤشر",
+                accent=GOLD,
+                width=3.25,
+                min_height=1.50,
+                title_size=44,
+                body_size=38,
+                opacity=0.80,
+                accent_bar="right",
+            ),
+        ]
+        gaps = rtl_row(*gap_cards, buff=0.32)
+        body = Group(chart, gaps).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.20)
+        cine(
+            self,
+            p,
+            hdr,
+            [(r, "rise") for r in chart.rows] + [(c, "pop") for c in gap_cards],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S109JordanOneEntity(ThreeDScene):
-    """Jordan 2019 transformation rendered with clean box-free typography over Amman plate."""
+    """Jordan 2019 transformation: converting existing ICT ministry instead of adding a rival."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "amman.jpg", darken=0.34, tint=0.46, zoom=1.9,
-            focus=(0.5, 0.42), sat=1.15,
-            scrims=(("top", 0.95, 0.48), ("bottom", 0.96, 0.58),
-                    ("left", 0.85, 0.55), ("right", 0.85, 0.55)), z_index=-10,
+            "amman.jpg",
+            darken=0.38,
+            tint=0.46,
+            zoom=1.7,
+            focus=(0.5, 0.42),
+            sat=1.15,
+            scrims=(("top", 0.95, 0.48), ("bottom", 0.96, 0.58)),
+            z_index=-10,
         )
-        before = VGroup(
-            icon("broadcast", SKY, 0.95),
-            big("الاتصالات سابقاً", size=50, color=SKY),
-        ).arrange(DOWN, buff=0.28)
-        arrow = load_icon("arrow-left", pack="bootstrap", color=GOLD, height=0.72)
-        mid = VGroup(arrow, bignum("2019", size=72, color=GOLD)).arrange(DOWN, buff=0.22)
-        after = VGroup(
-            icon("landmark", GOLD, 0.95),
-            big("الاقتصاد الرقمي", size=52, color=GOLD),
-            big("جهة وحدة", size=42, color=CREAM),
-        ).arrange(DOWN, buff=0.22)
-        main_row = rtl_row(before, mid, after, buff=0.70)
-
-        strip_grp = fit(big("مع هيئة تنظيم مستقلة", size=48, color=SKY), 7.2)
-        layout = Group(main_row, strip_grp).arrange(DOWN, buff=0.55)
-        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
-        cine(self, p, headline("الأردن: تحويل لا إضافة", size=64),
-             [(before, "rise"), (mid, "pop"), (after, "rise"), (strip_grp, "rise")])
+        g = rtl_grid()
+        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=52)
+        cols = comparison_columns(
+            "الاتصالات سابقاً",
+            "الاقتصاد الرقمي 2019",
+            right_items=[
+                "وزارة الاتصالات وتكنولوجيا المعلومات",
+                "تحوّلت بدلاً من استحداث منافس",
+            ],
+            left_items=[
+                "جهة واحدة بصلاحيات محسومة",
+                "مع هيئة تنظيم اتصالات مستقلة",
+            ],
+            right_accent=SKY,
+            left_accent=GOLD,
+            right_icon="broadcast",
+            left_icon="bank",
+            col_width=5.35,
+            min_height=3.25,
+            buff=0.48,
+            opacity=0.82,
+        )
+        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        cine(
+            self,
+            p,
+            hdr,
+            [(cols.right_col, "rise"), (cols.left_col, "pop")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S110Benchmark(ThreeDScene):
-    """Baseline over the Tigris at dawn: box-free 46.4 benchmark right, three tests left."""
+    """Baseline 46.42 (GTMI 2025) paired with the three measurement tests."""
+
     def construct(self):
         p = CH11_PLATES.plate(
-            "s110_gtmi_benchmark_tigris.jpg", darken=0.52, tint=0.38,
-            scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.5),
-                    ("left", 0.65, 0.48), ("right", 0.88, 0.58)), z_index=-10,
+            "s110_gtmi_benchmark_tigris.jpg",
+            darken=0.52,
+            tint=0.40,
+            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.52)),
+            z_index=-10,
         )
-        base = VGroup(
-            bignum("46.4", size=142, color=GOLD),
-            big("خط أساس", size=56, color=CREAM),
-            bignum("GTMI 2025", size=40, color=SKY),
-        ).arrange(DOWN, buff=0.22)
-        rows = [
-            rtl_row(load_icon(name, pack="bootstrap", color=color, height=0.88),
-                    big(text, size=62, color=CREAM), buff=0.40)
-            for name, color, text in [
-                ("calculator-fill", GOLD, "حساب"),
-                ("file-earmark-text-fill", TEAL, "قانون"),
-                ("phone-fill", VIOLET, "معاملة"),
-            ]
-        ]
-        col = fit(VGroup(*rows).arrange(DOWN, buff=0.78, aligned_edge=RIGHT), 4.6)
-        layout = rtl_row(base, col, buff=1.35)
-        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
-        cine(self, p, headline("قبل الحكم", size=72),
-             [(base, "pop")] + [(r, "rise") for r in rows])
+        g = rtl_grid()
+        hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=54)
+        g_mob = gauge_rtl(
+            46.42,
+            "خط أساس 2025",
+            max_value=100.0,
+            value_text="46.4",
+            is_percent=False,
+            radius=1.45,
+            stroke_width=22.0,
+            color=GOLD,
+            value_size=64,
+            label_size=38,
+        )
+        tests = icon_label_list(
+            [
+                ("calculator-fill", "حساب شفاف ومُدقق", None, GOLD),
+                ("file-earmark-text-fill", "قانون يحسم الصلاحيات", None, TEAL),
+                ("phone-fill", "معاملة تخلص بالموبايل", None, VIOLET),
+            ],
+            title_size=42,
+            max_width=6.6,
+            icon_height=0.54,
+            item_buff=0.42,
+        )
+        g.split(tests, g_mob, buff=0.70, header_mob=hdr, gap=0.32)
+        cine(
+            self,
+            p,
+            hdr,
+            [(g_mob.ring, "fade"), (g_mob.value_mob, "pop"), (g_mob.label_mob, "rise")]
+            + [(r, "rise") for r in tests.rows],
+            **_hdr_kw(g, hdr),
+        )
