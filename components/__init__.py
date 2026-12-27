@@ -44,9 +44,11 @@ try:
                                    _rasterize_logo_png, clamp_safe, clear_of,
                                    converge_arrow, crossfade_plate,
                                    effective_font_size, ensure_logo, fit,
-                                   header, load_cue_times, reveal_text,
+                                   header, reveal_text,
                                    rtl_row, safe_clamp, store_shot,
                                    transition_plate, uniform_fit)
+    from components.sync import (LayoutLintError, SyncedChapterScene,
+                                 clamp_camera_focus, load_cue_times)
     from components.three_d import (arc_gauge_3d, bar_chart_3d,
                                     building_tower_3d, column_chart_3d,
                                     frame_3d_safe, institutional_plaque_3d,

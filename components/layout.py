@@ -4,7 +4,6 @@ Owns the persistent top-left logo rasterizer (`brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 SMPTE title-safe bounds clamping.
 """
-import json
 import re
 import shutil
 import subprocess
@@ -514,32 +513,20 @@ def converge_arrow(plaque, frame, color, target_y):
     return Group(shaft, head)
 
 
-def load_cue_times(asr_filename, word_cues, build_dir=None):
-    """Load ASR word timestamps from build/<asr_filename> or <build_dir>/<asr_filename>,
-    falling back to provisional WORD_CUES tuples when ASR JSON is not yet generated."""
-    candidates = [REPO_ROOT / "build" / asr_filename]
-    if build_dir is not None:
-        candidates.append(Path(build_dir) / asr_filename)
-    candidates.append(REPO_ROOT / asr_filename)
-    for asr in candidates:
-        if asr.exists():
-            data = json.loads(asr.read_text(encoding="utf-8"))
-            return {k: float(v["start"]) for k, v in data.items()}, "asr"
-    return {k: t for k, _w, t in word_cues}, "provisional"
-
-
 class WordCuedScene(Scene):
     """Shared base class for word-cued chapter scenes (replaces duplicated
-    load_cue_times / at / dur logic across anim01, anim05, anim06, anim07)."""
+    load_cue_times / at / dur logic across anim01..anim14)."""
 
     animate_mode = True
     asr_file = ""
     word_cues = []
 
     def init_cues(self, asr_filename=None, word_cues=None, build_dir=None):
+        from components.sync import load_cue_times as _canonical_load_cue_times
+
         fname = asr_filename or self.asr_file
         cues = self.word_cues if word_cues is None else word_cues
-        self.cue_times, self.cue_source = load_cue_times(fname, cues, build_dir=build_dir)
+        self.cue_times, self.cue_source = _canonical_load_cue_times(fname, cues, build_dir=build_dir)
         self._ordered = sorted(self.cue_times.items(), key=lambda kv: kv[1])
         print(f"[cues] source={self.cue_source} cues={len(self.cue_times)}")
 
@@ -566,5 +553,5 @@ __all__ = [
     "transition_plate", "store_shot", "reveal_text", "rtl_row",
     "effective_font_size", "fit",
     "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
-    "load_cue_times", "WordCuedScene",
+    "WordCuedScene",
 ]

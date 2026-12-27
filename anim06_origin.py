@@ -1,40 +1,31 @@
-"""Chapter 6 animated, radical rebuild 2026-12-19.
+"""Chapter 6 animated — word-cue forced-alignment synchronisation.
 
-Word-cue synchronisation, not total-duration: every element/movement is
-bound to one literal spoken word (build/cues-ch05_07.md). at(cue) syncs
-to the cue word's absolute ASR start; dur(cue) spans to the next cue
-word. Times come from build/cues-ch05_07-asr.json when it exists
-({cue_key: {"word": ..., "start": s, "end": s}} from forced alignment
-of the final narration); until the voice exists the PROVISIONAL times
-below only time the silent preview and must never ship as a lock.
+Every element/movement is bound to a literal spoken word from
+`video/script-round36.txt` (lines 29–33: study timeline, 4–5 month advisership
+overlap, June feasibility vs 133-page study, two origin narratives, minister CV).
 """
 from pathlib import Path
 
-from components.sync import SyncedChapterScene, load_cue_times as _load_cue_times
+from components.sync import SyncedChapterScene
 import shots06_origin as s
 
 BUILD = Path(__file__).resolve().parent
 
-# cue_key -> (literal spoken word in script-working-eval11.txt, provisional s)
+# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("s37.road", "أول", 0.70),
     ("s37.apr", "سنة", 1.85),
     ("s37.sep", "لأيلول", 3.00),
     ("s37.jun", "بحزيران", 4.15),
     ("s37.oct", "بيوم", 5.30),
-    # S38 (helium2): advisership strip runs from Nov 2022; the
-    # discussion start is derived, overlap is 4-5 months.
     ("s38.adviser", "كمستشار", 8.85),
     ("s38.idea", "بدايتها", 10.00),
     ("s38.overlap", "تداخلت", 11.15),
     ("s38.badge", "أربعة", 12.30),
-    # S39 (helium2): June feasibility and the reported 133 pages
-    # are two separate documents, in spoken order.
     ("s39.feasibility", "بحزيران", 15.85),
     ("s39.hero", "مية", 17.00),
     ("s39.reported", "بلا", 18.15),
     ("s39.two", "وثيقتين", 19.30),
-    # S40 (helium2): al-Darraji first, allocation claim second.
     ("s40.darraji", "الدراجي", 25.15),
     ("s40.right_words", "يگول", 26.30),
     ("s40.left_words", "الحقيبة", 28.60),
@@ -64,10 +55,6 @@ WORD_CUES = [
 ]
 
 
-def load_cue_times():
-    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD, chapter_id="ch06")
-
-
 class Chapter06(SyncedChapterScene):
     animate_mode = True
     chapter_id = "ch06"
@@ -79,3 +66,6 @@ class Chapter06(SyncedChapterScene):
         s.S41BothExplain, s.S42VoteFirstMinister, s.S43CvMinistries,
         s.S44CvVerdict,
     )
+
+
+load_cue_times = Chapter06.load_cues

@@ -1,29 +1,54 @@
-"""Chapter 8 animated (S54-S65 in sequence), real-media language.
+"""Chapter 8 animated — word-cue forced-alignment synchronisation & 3D focus push.
 
-In-shot motion lives in shots08_structure (counters, pulses, paths,
-falling words, Ken Burns); transitions crossfade directly image-to-image. Absolute word-level sync:
-every element/motion is bound to a literal trigger word in
-build/cues-ch08_10.md and fires at that word's ASR start time when
-the voice exists; provisional holds here are NOT the final timing.
+Every beat is bound to a literal spoken word from `video/script-round36.txt`
+(lines 47–51: five transferred entities, seven work fields with
+`orbital_network_3d`, General Company for Electronic Systems with
+`building_tower_3d`, and disappearance of Science & Technology from the site).
 """
+from pathlib import Path
+
 from components.sync import SyncedChapterScene
 import shots08_structure as s
+
+BUILD = Path(__file__).resolve().parent
+
+# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
+WORD_CUES = [
+    ("s54.from_zero", "الصفر", 0.0),
+    ("s54.five_entities", "خمس جهات", 1.8),
+    ("s55.seven_fields", "سبع دوائر", 4.5),
+    ("s55.work_fields", "مجالات عمل", 6.2),
+    ("s55.three_groups", "ثلاث مجموعات", 8.0),
+    ("s56.company", "الشركة العامة", 11.2),
+    ("s56.industry", "للصناعة", 13.0),
+    ("s57.staff", "ملاكاتها", 16.0),
+    ("s57.assets", "وأصولها", 17.8),
+    ("s59.pm_office", "مكتب رئيس الوزراء", 20.8),
+    ("s59.nsa", "الأمن القومي", 22.8),
+    ("s60.transferred", "نقل", 25.6),
+    ("s61.one_roof", "بسقف واحد", 28.4),
+    ("s62.disappeared", "واختفاء", 31.2),
+    ("s62.science_tech", "العلوم والتكنولوجيا", 32.8),
+    ("s65.not_cosmetic", "تفصيل شكلي", 35.8),
+    ("s65.link", "يربطهم", 37.6),
+]
 
 
 class Chapter08(SyncedChapterScene):
     animate_mode = True
     chapter_id = "ch08"
     asr_file = "cues-ch08_10-asr.json"
-    # helium4-C: S64 «من الطين إلى النور» deleted from this
-    # chapter -- spoken once, early (clay already at S06), it
-    # sat between S62 and S65 where its sentence never occurs.
-    # helium12-B: S58 (five-body name list) deleted -- it
-    # repeated S54's count, S59's origin map and S61's roof;
-    # sequence runs S57 -> S59 directly. cues-ch08_10.md and
-    # the helium manifest still carry S58 and need the
-    # matching removal/re-attachment (see shots08 tombstone).
+    word_cues = WORD_CUES
+    build_dir = BUILD
+    CAMERA_FOCUS_PUSHES = {
+        "S55SevenDirectorates": {"phi_deg": 24.0, "theta_deg": -15.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S56TheCompany": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+    }
     SHOTS = (
         s.S54NotFromZero, s.S55SevenDirectorates, s.S56TheCompany,
         s.S57StaffWithoutAssets, s.S59WhereFrom, s.S60BuiltOnTransferred,
         s.S61ToolsExisted, s.S62NameShrunk, s.S65NotCosmetic,
     )
+
+
+load_cue_times = Chapter08.load_cues

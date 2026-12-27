@@ -1,22 +1,19 @@
-"""Chapter 5 animated, radical rebuild 2026-12-19.
+"""Chapter 5 animated — word-cue forced-alignment synchronisation & 3D focus push.
 
-Word-cue synchronisation, not total-duration: every element/movement is
-bound to one literal spoken word (build/cues-ch05_07.md). at(cue) syncs
-to the cue word's absolute ASR start; dur(cue) spans to the next cue
-word. Times come from build/cues-ch05_07-asr.json when it exists
-({cue_key: {"word": ..., "start": s, "end": s}} from forced alignment
-of the final narration); until the voice exists the PROVISIONAL times
-below only time the silent preview and must never ship as a lock.
+Every element/movement is bound to a literal spoken word from
+`video/script-round36.txt` (lines 21–27: 2025 budget comparison, 88% oil share
+with `radial_gauge_3d`, non-oil revenue, half oil day, customs, app tax, $150M
+saving claim, and narrow-definition conclusion).
 """
 from pathlib import Path
 
-from components.sync import SyncedChapterScene, load_cue_times as _load_cue_times
+from components.sync import SyncedChapterScene
 import shots04_money as s4
 import shots05_budget as s
 
 BUILD = Path(__file__).resolve().parent
 
-# cue_key -> (literal spoken word in script-working-eval11.txt, provisional s)
+# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
 WORD_CUES = [
     ("s31.sheet", "بسعر", 0.0),
     ("s31.label", "للمصارف", 1.85),
@@ -33,8 +30,6 @@ WORD_CUES = [
     ("s33.hero", "خمسطعش", 21.60),
     ("s33.approx", "أحدعش", 22.75),
     ("s33.customs", "والكمارك", 23.90),
-    # S33b (helium8-A new): 84 < half an oil day (228/day), spoken
-    # between the non-oil total and customs (script line 21).
     ("s33b.day", "ميتين", 25.05),
     ("s33b.tax", "فالأربعة", 27.30),
     ("s33b.half", "نص", 29.55),
@@ -44,14 +39,6 @@ WORD_CUES = [
     ("s34.approx", "أكثر", 35.45),
     ("s34.quay_gold", "فإذا", 36.60),
     ("s34.quay_rest", "المقصود", 37.75),
-    # S35 (heliumB dec26-E): the new script never adds 84+150;
-    # each stands alone: «نقارن كل واحد وحده: التوفير… مية وخمسين…
-    # وضريبة… أربعة وثمانين… وكل واحد وحده بعيد هواي عن كمارك
-    # ألفين وخمسة وعشرين، فوگ مليار وثمانمية مليون دولار».
-    # helium8-A: S23/S25/S26/S27 montage HERE, after customs, at
-    # their spoken place (script lines 23-25); the 150 (S27) no
-    # longer precedes the oil/non-oil/customs comparison. String
-    # keys "S27:مية" are read by shots02 show().
     ("S23:فرض", "فرض", 39.50),
     ("S23:ضرائب", "ضرائب", 40.80),
     ("S23:رسوم", "رسوم", 42.10),
@@ -74,19 +61,11 @@ WORD_CUES = [
     ("s35.baseline", "بعيد", 66.95),
     ("s35.tower", "كمارك", 68.10),
     ("s35.tower_lab", "فوگ", 69.25),
-    # helium10-A: S30 deleted -- after S35 it repeated the same
-    # spoken comparison (84/150 each alone, far from customs);
-    # S35 carries that line, S36 follows it directly.
-    # S36 (helium2): one sentence alone, spoken order.
     ("s36.promise", "خلصنا", 70.80),
     ("s36.useful", "ممكن", 71.95),
     ("s36.second", "للثانية", 73.10),
     ("s36.narrow", "بالتعريف", 74.25),
 ]
-
-
-def load_cue_times():
-    return _load_cue_times("cues-ch05_07-asr.json", WORD_CUES, build_dir=BUILD, chapter_id="ch05")
 
 
 class Chapter05(SyncedChapterScene):
@@ -95,12 +74,9 @@ class Chapter05(SyncedChapterScene):
     asr_file = "cues-ch05_07-asr.json"
     word_cues = WORD_CUES
     build_dir = BUILD
-    # helium8-A narration order: price -> oil -> non-oil ->
-    # half-oil-day (S33b) -> customs -> app tax/who pays/market
-    # -> 150 (S27) -> comparison (S35) -> conclusion
-    # (S30 deleted helium10-A: duplicate of S35).
-    # S23/S25/S26/S27 classes live in
-    # shots04_money; they montage here at their spoken words.
+    CAMERA_FOCUS_PUSHES = {
+        "S32OilShare": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+    }
     SHOTS = (
         s.S31Accounts2025, s.S32OilShare, s.S33NonOilTotal,
         s.S33bHalfOilDay, s.S34CustomsAlone,
@@ -108,3 +84,6 @@ class Chapter05(SyncedChapterScene):
         s4.S27SavingClaim, s.S35FarFromSecond,
         s.S36WhyMinistry,
     )
+
+
+load_cue_times = Chapter05.load_cues

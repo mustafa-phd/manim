@@ -1,30 +1,50 @@
-"""Chapter 14 animated in sequence.
+"""Chapter 14 animated — word-cue forced-alignment synchronisation & 3D focus push.
 
-Same settled layouts as the stills; cine() reveals each element with its
-own in-shot motion (needle/bar sweeps, counts, focus dimming, Ken Burns
-plate). Absolute word sync: every step is tied to a literal narration
-word in build/cues-ch11_14.md and will be cued at that word's ASR
-t_start at the sync stage — provisional holds here, never summed
-durations. Direct crossfade transitions, never through empty indigo."""
+Every beat is bound to a literal spoken word from `video/script-round36.txt`
+(lines 83–91: three practical tests with `institutional_plaque_3d`, mid-January
+audit, 100-day plan, transparent accounting, feasibility study, draft law, data
+& researcher protection, real mobile transaction, verdict, 2015 warning, 2027
+budget postponement update, who pays/who benefits, and viewer comments CTA).
+"""
+from pathlib import Path
+
 from components.sync import SyncedChapterScene
 import shots14_tests as s
+
+BUILD = Path(__file__).resolve().parent
+
+# (cue_key, literal spoken word in video/script-round36.txt, provisional s)
+WORD_CUES = [
+    ("s111.three_tests", "بالاختبارات الثلاثة", 0.0),
+    ("s113.mid_jan", "نص كانون الثاني", 3.0),
+    ("s114.hundred_days", "بخطة المية يوم", 6.2),
+    ("s118.account", "أولاً، الحساب", 9.4),
+    ("s112.feasibility", "ودراسة الجدوى", 12.6),
+    ("s115.draft_law", "ثانياً، القانون", 15.8),
+    ("s116.protect", "ويحمي البيانات والباحثين", 19.0),
+    ("s117.transparency", "الشفافية ما تحققت", 22.2),
+    ("s117b.start_end", "بدايتها ونهايتها", 25.4),
+    ("s119.transaction", "وثالثاً، المعاملة", 28.6),
+    ("s122.verdict", "الحكم بالنتائج", 31.8),
+    ("s123.year_2015", "بدمج ألفين وخمسطعش", 35.0),
+    ("s121a.postponed", "تصويت موازنة", 38.2),
+    ("s121.return", "وبالمتابعة", 41.4),
+    ("s121b.who_pays", "منو يدفع", 44.6),
+    ("s121b.who_benefits", "منو يستفيد", 46.6),
+    ("s120.comments", "بالتعليقات", 49.8),
+    ("s124.end_bridge", "من الموبايل", 53.0),
+]
 
 
 class Chapter14(SyncedChapterScene):
     animate_mode = True
     chapter_id = "ch14"
     asr_file = "cues-ch11_14-asr.json"
-    # narration order: S111 S113 S114 S118 S112 S115 S116 S117
-    # S117b (100-day requirements, split from S117) S119, then
-    # the close in script order — S122 verdict, S123 2015,
-    # S121a budget-vote update card at its narrated closing
-    # sentence («تحديث: تصويت موازنة ألفين وسبعة وعشرين
-    # تأجل للثلاثاء، تسعة وعشرين كانون الأول، ولم يُصوَّت
-    # عليها بعد»), S121 return (وبالمتابعة), S121b the
-    # verdict («منو يدفع؟ أنت. منو يستفيد؟ لليوم
-    # التشكيلات، وتصير أنت بس بتحقق الاختبارات»), then
-    # the comments S120, then S124.
-    # S120 never precedes S121.
+    word_cues = WORD_CUES
+    build_dir = BUILD
+    CAMERA_FOCUS_PUSHES = {
+        "S111ThreeTests": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+    }
     SHOTS = (
         s.S111ThreeTests, s.S113DraftDeadline, s.S114HundredDayPlan,
         s.S118TransparentAccount, s.S112FeasibilityStudy,
@@ -34,3 +54,6 @@ class Chapter14(SyncedChapterScene):
         s.S121aBudgetVotePostponed, s.S121SubscribeReturn,
         s.S121bWhoPaysWhoBenefits, s.S120CommentsQuestion, s.S124EndBridge,
     )
+
+
+load_cue_times = Chapter14.load_cues

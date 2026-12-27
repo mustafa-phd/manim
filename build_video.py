@@ -1,28 +1,57 @@
 #!/usr/bin/env python3
-"""Unified build, captioning, assembly, and smoke-render CLI for the 14-chapter
-institutional Arabic Manim pipeline.
+"""Unified build, preflight, alignment handoff, parallel/resumable chapter render,
+captioning, assembly, and smoke-render CLI for the 14-chapter institutional Arabic
+Manim pipeline.
 
 Targets:
-  python3 build_video.py --captions              # Arabic SRT + WebVTT (Netflix Arabic rules)
-  python3 build_video.py --smoke                 # Fast 720p smoke stills for modified shots only
-  python3 build_video.py --smoke --shots S02NoLaw  # Smoke still for specific shot(s) only
-  python3 build_video.py --smoke --all-smoke     # All default representative smoke stills
-  python3 build_video.py --preview --modified-only # 720p30 preview for modified shots only
-  python3 build_video.py --preview               # 720p30 14-chapter assembly
-  python3 build_video.py --master                # 4K60 14-chapter master assembly
-  python3 build_video.py --chapter 1 --preview   # Single chapter render
+  python3 build_video.py --preflight                    # Environment & asset preflight gate
+  python3 build_video.py --align words.json             # Forced-alignment ledger + per-chapter ASR cues
+  python3 build_video.py --captions                     # Arabic SRT + WebVTT (Netflix Arabic rules)
+  python3 build_video.py --smoke                        # Fast 720p smoke stills for modified shots only
+  python3 build_video.py --smoke --shots S02NoLaw       # Smoke still for specific shot(s) only
+  python3 build_video.py --smoke --all-smoke            # All default representative smoke stills
+  python3 build_video.py --preview --modified-only      # 720p30 preview for modified shots only
+  python3 build_video.py --preview --workers 4 --resume # Parallel resumable 720p30 14-chapter build
+  python3 build_video.py --master --workers 4 --resume  # Parallel resumable 4K60 14-chapter master
+  python3 build_video.py --chapter 1 --preview          # Single chapter render
 """
+from __future__ import annotations
+
 import argparse
 import ast
+import concurrent.futures
+import hashlib
+import importlib
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from typing import Any, Callable
 
 REPO_ROOT = Path(__file__).resolve().parent
 SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
+BUILD_DIR = REPO_ROOT / "build"
 DELIVER_DIR = REPO_ROOT / "deliver"
 MEDIA_DIR = REPO_ROOT / "media"
+MANIFEST_PATH = REPO_ROOT / "assets" / "media_manifest.json"
+LOGO_PNG_PATH = REPO_ROOT / "brand" / "logo_nobg.png"
+DEFAULT_STATE_PATH = BUILD_DIR / "chapter_build_state.json"
+
+CANONICAL_FONT = "Noto Kufi Arabic"
+MIN_PYTHON = (3, 11)
+ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
+
+# Explicit timeout constants (seconds) — 100% of subprocess calls enforce timeout=
+DEFAULT_GIT_TIMEOUT = 30
+DEFAULT_PREFLIGHT_TIMEOUT = 15
+DEFAULT_FFPROBE_TIMEOUT = 30
+DEFAULT_FFMPEG_TIMEOUT = 600
+DEFAULT_SHOT_RENDER_TIMEOUT = 300
+DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
 
 DEFAULT_SMOKE_TARGETS = [
     ("shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
@@ -47,8 +76,387 @@ CHAPTERS = [
     (14, "anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
 ]
 
+CHAPTER_SHOT_DEPS = {
+    1: ("shots01_opening.py",),
+    2: ("shots02_promises.py",),
+    3: ("shots03_cloud.py",),
+    4: ("shots04_money.py",),
+    5: ("shots05_budget.py", "shots04_money.py"),
+    6: ("shots06_origin.py",),
+    7: ("shots07_boycott.py",),
+    8: ("shots08_structure.py",),
+    9: ("shots09_science.py",),
+    10: ("shots10_obstacles.py",),
+    11: ("shots11_data.py",),
+    12: ("shots12_supporters.py",),
+    13: ("shots13_gtmi.py",),
+    14: ("shots14_tests.py",),
+}
+
 import audio_master
 
+
+class PreflightError(RuntimeError):
+    """Raised when environment/asset preflight validation fails before a build."""
+
+    def __init__(self, report: dict[str, Any]):
+        self.report = report
+        failed = [c["name"] for c in report.get("checks", []) if c.get("required") and not c.get("ok")]
+        super().__init__(f"Preflight failed ({len(failed)} check(s)): {', '.join(failed)}")
+
+
+class ChapterBuildError(RuntimeError):
+    """Raised when one or more chapter renders fail during sequential or parallel execution."""
+
+    def __init__(self, failures: dict[int, str]):
+        self.failures = dict(failures)
+        summary = "; ".join(f"Chapter{n:02d}: {msg}" for n, msg in sorted(self.failures.items()))
+        super().__init__(f"{len(self.failures)} chapter render(s) failed: {summary}")
+
+
+# ---------------------------------------------------------------------------
+# Atomic File & State Persistence Helpers
+# ---------------------------------------------------------------------------
+
+def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding=encoding,
+            dir=str(dest.parent),
+            prefix=f".{dest.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+            tmp_path = Path(fh.name)
+        os.replace(tmp_path, dest)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return dest
+
+
+def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
+    src_p = Path(src)
+    dst_p = Path(dst)
+    if src_p.resolve() == dst_p.resolve():
+        return dst_p
+    dst_p.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=str(dst_p.parent),
+            prefix=f".{dst_p.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            shutil.copyfileobj(src_p.open("rb"), fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+            tmp_path = Path(fh.name)
+        os.replace(tmp_path, dst_p)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return dst_p
+
+
+# ---------------------------------------------------------------------------
+# Environment & Asset Preflight Gate
+# ---------------------------------------------------------------------------
+
+def _default_import(name: str) -> Any:
+    mod = importlib.import_module(name)
+    if name == "manim" and getattr(mod, "__file__", None) is None and not hasattr(mod, "Scene"):
+        raise ImportError("manim package is not installed (only a namespace directory was found)")
+    return mod
+
+
+def _default_preflight_run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=DEFAULT_PREFLIGHT_TIMEOUT,
+    )
+
+
+def run_preflight(
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    which_fn: Callable[[str], str | None] = shutil.which,
+    import_fn: Callable[[str], Any] = _default_import,
+    run_fn: Callable[[list[str]], Any] = _default_preflight_run,
+    version_info: tuple[int, ...] | None = None,
+) -> dict[str, Any]:
+    """Validate Python version, Manim availability, ffmpeg/ffprobe, Noto Kufi Arabic
+    font, WCAG 2.2 AA palette gate, canonical script, asset manifest, and brand logo."""
+    root = Path(repo_root)
+    vinfo = tuple(version_info if version_info is not None else sys.version_info[:3])
+    py_ver = ".".join(str(x) for x in vinfo[:3])
+    checks: list[dict[str, Any]] = []
+
+    # 1. Python version >= 3.11
+    py_ok = vinfo[:2] >= MIN_PYTHON
+    checks.append({
+        "name": "python_version",
+        "required": True,
+        "ok": py_ok,
+        "detail": f"Python {py_ver} (minimum {MIN_PYTHON[0]}.{MIN_PYTHON[1]})",
+        "fix": "" if py_ok else f"Install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ and recreate your environment",
+    })
+
+    # 2. Manim availability
+    try:
+        manim_mod = import_fn("manim")
+        ver = getattr(manim_mod, "__version__", "installed")
+        checks.append({
+            "name": "package:manim",
+            "required": True,
+            "ok": True,
+            "detail": f"manim ({ver})",
+            "fix": "",
+        })
+    except Exception as exc:
+        checks.append({
+            "name": "package:manim",
+            "required": True,
+            "ok": False,
+            "detail": f"missing ({exc})",
+            "fix": 'pip install "manim>=0.22.0,<0.23.0"',
+        })
+
+    # 3. ffmpeg & ffprobe binaries
+    for binary in ("ffmpeg", "ffprobe"):
+        found = which_fn(binary)
+        checks.append({
+            "name": f"binary:{binary}",
+            "required": True,
+            "ok": bool(found),
+            "detail": found if found else f"{binary} not found on PATH",
+            "fix": "" if found else "sudo apt-get install -y ffmpeg",
+        })
+
+    # 4. Strict Noto Kufi Arabic font availability (Regular + Bold)
+    fc_bin = which_fn("fc-list")
+    if not fc_bin:
+        checks.append({
+            "name": "font:Noto Kufi Arabic",
+            "required": True,
+            "ok": False,
+            "detail": "fc-list not found on PATH; cannot verify Noto Kufi Arabic",
+            "fix": "sudo apt-get install -y fontconfig fonts-noto-core && fc-cache -fv",
+        })
+    else:
+        proc = run_fn(["fc-list", ":", "family", "style"])
+        stdout = getattr(proc, "stdout", "") or ""
+        matching = [ln for ln in stdout.splitlines() if CANONICAL_FONT.lower() in ln.lower()]
+        has_bold = any(re.search(r"style=.*\bBold\b", ln) for ln in matching)
+        if not matching:
+            checks.append({
+                "name": "font:Noto Kufi Arabic",
+                "required": True,
+                "ok": False,
+                "detail": f"{CANONICAL_FONT!r} not found in fontconfig",
+                "fix": "sudo apt-get install -y fonts-noto-core && fc-cache -fv",
+            })
+        elif not has_bold:
+            checks.append({
+                "name": "font:Noto Kufi Arabic",
+                "required": True,
+                "ok": False,
+                "detail": f"{CANONICAL_FONT!r} installed, but Bold weight is missing",
+                "fix": "sudo apt-get install -y fonts-noto-core && fc-cache -fv",
+            })
+        else:
+            checks.append({
+                "name": "font:Noto Kufi Arabic",
+                "required": True,
+                "ok": True,
+                "detail": f"{CANONICAL_FONT} installed with Bold weight ({len(matching)} faces)",
+                "fix": "",
+            })
+
+    # 5. WCAG 2.2 AA palette gate
+    try:
+        theme_mod = import_fn("theme")
+        pairs = theme_mod.validate_all_wcag_pairs()
+        checks.append({
+            "name": "theme:wcag_palette",
+            "required": True,
+            "ok": True,
+            "detail": f"WCAG 2.2 AA gate passed ({len(pairs)} pairs verified)",
+            "fix": "",
+        })
+    except Exception as exc:
+        checks.append({
+            "name": "theme:wcag_palette",
+            "required": True,
+            "ok": False,
+            "detail": str(exc),
+            "fix": "Run `python3 theme.py` and fix failing WCAG 2.2 AA color tokens",
+        })
+
+    # 6. Canonical script (video/script-round36.txt)
+    script_file = root / "video" / "script-round36.txt"
+    if script_file.is_file() and script_file.stat().st_size > 0:
+        line_count = len([ln for ln in script_file.read_text(encoding="utf-8").splitlines() if ln.strip()])
+        checks.append({
+            "name": "script:canonical",
+            "required": True,
+            "ok": True,
+            "detail": f"{script_file.relative_to(root)} ({line_count} non-empty paragraphs)",
+            "fix": "",
+        })
+    else:
+        checks.append({
+            "name": "script:canonical",
+            "required": True,
+            "ok": False,
+            "detail": f"Missing or empty canonical script: {script_file}",
+            "fix": "Restore video/script-round36.txt before building",
+        })
+
+    # 7. Asset manifest integrity (assets/media_manifest.json)
+    manifest_file = root / "assets" / "media_manifest.json"
+    if not manifest_file.is_file():
+        checks.append({
+            "name": "manifest:assets",
+            "required": True,
+            "ok": False,
+            "detail": f"Missing asset manifest: {manifest_file}",
+            "fix": "Run `python3 media_selector.py --resolve --offline --write-manifest`",
+        })
+    else:
+        try:
+            manifest_data = json.loads(manifest_file.read_text(encoding="utf-8"))
+            if not isinstance(manifest_data, list) or not manifest_data:
+                raise ValueError("manifest must be a non-empty JSON array")
+            bad_entries = [i for i, e in enumerate(manifest_data) if not isinstance(e, dict) or not e.get("path")]
+            if bad_entries:
+                raise ValueError(f"{len(bad_entries)} manifest entries missing 'path'")
+            checks.append({
+                "name": "manifest:assets",
+                "required": True,
+                "ok": True,
+                "detail": f"assets/media_manifest.json valid ({len(manifest_data)} entries)",
+                "fix": "",
+            })
+        except Exception as exc:
+            checks.append({
+                "name": "manifest:assets",
+                "required": True,
+                "ok": False,
+                "detail": f"Malformed asset manifest: {exc}",
+                "fix": "Regenerate via `python3 media_selector.py --resolve --offline --write-manifest`",
+            })
+
+    # 8. Persistent brand logo (brand/logo_nobg.png)
+    logo_file = root / "brand" / "logo_nobg.png"
+    logo_ok = logo_file.is_file() and logo_file.stat().st_size > 0
+    checks.append({
+        "name": "brand:logo",
+        "required": True,
+        "ok": logo_ok,
+        "detail": "brand/logo_nobg.png present" if logo_ok else f"Missing persistent logo: {logo_file}",
+        "fix": "" if logo_ok else "Restore brand/logo_nobg.png",
+    })
+
+    required_failures = [c for c in checks if c["required"] and not c["ok"]]
+    return {
+        "status": "PASS" if not required_failures else "FAIL",
+        "python": py_ver,
+        "summary": {
+            "total": len(checks),
+            "passed": sum(1 for c in checks if c["ok"]),
+            "required_failures": len(required_failures),
+        },
+        "checks": checks,
+    }
+
+
+def format_preflight_report(report: dict[str, Any]) -> str:
+    lines = [f"[build_video] Preflight: {report['status']} (Python {report['python']})"]
+    for chk in report["checks"]:
+        tag = "PASS" if chk["ok"] else "FAIL"
+        lines.append(f"  [{tag}] {chk['name']:24s} {chk['detail']}")
+        if not chk["ok"] and chk.get("fix"):
+            lines.append(f"         -> Fix: {chk['fix']}")
+    s = report["summary"]
+    lines.append(f"Summary: {s['passed']}/{s['total']} passed, {s['required_failures']} required failures.")
+    return "\n".join(lines)
+
+
+def ensure_preflight(repo_root: str | Path = REPO_ROOT) -> dict[str, Any]:
+    """Run environment preflight and raise `PreflightError` if any required check fails."""
+    report = run_preflight(repo_root=repo_root)
+    if report["status"] != "PASS":
+        raise PreflightError(report)
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Audio Alignment Handoff (audio_master -> build_video -> components.sync)
+# ---------------------------------------------------------------------------
+
+def build_chapter_alignment_manifest(
+    words_path: str | Path,
+    out_dir: str | Path = BUILD_DIR,
+    script_path: str | Path = SCRIPT_PATH,
+    audio_duration: float | None = None,
+) -> tuple[dict[str, Any], Path, Path]:
+    """Align voiceover word timestamps to the canonical script AND generate verified
+    per-chapter ASR cue JSONs (`cues-chXX-asr.json`) plus unified `alignment-manifest.json`
+    for deterministic frame-locked handoff into `SyncedChapterScene`."""
+    from components.sync import align_word_cues_to_words
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ledger, ledger_path = audio_master.align_voiceover_cues(
+        words_path,
+        script_path=script_path,
+        audio_duration=audio_duration,
+        out_ledger=out_dir / "ledger.json",
+    )
+    words = audio_master.align_mod.load_words(words_path)
+
+    chapters_payload: dict[str, dict[str, Any]] = {}
+    for ch_num, anim_fname, _cls_name, _title in CHAPTERS:
+        ch_id = f"ch{ch_num:02d}"
+        mod = importlib.import_module(Path(anim_fname).stem)
+        word_cues = getattr(mod, "WORD_CUES", ())
+        aligned = align_word_cues_to_words(word_cues, words)
+        chapters_payload[ch_id] = aligned
+        _atomic_write_text(
+            out_dir / f"cues-{ch_id}-asr.json",
+            json.dumps(aligned, ensure_ascii=False, indent=2),
+        )
+
+    manifest = {
+        "source_words": str(Path(words_path).resolve()),
+        "audio_duration": ledger["audio_duration"],
+        "chapters": chapters_payload,
+    }
+    manifest_path = _atomic_write_text(
+        out_dir / "alignment-manifest.json",
+        json.dumps(manifest, ensure_ascii=False, indent=2),
+    )
+    return manifest, manifest_path, ledger_path
+
+
+# ---------------------------------------------------------------------------
+# Captions & Chapter Rendering (Resumable + Parallel + Explicit Timeouts)
+# ---------------------------------------------------------------------------
 
 def generate_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR, wps=2.35):
     """Build Arabic SRT and WebVTT captions from video/script-round36.txt
@@ -66,32 +474,339 @@ def _manim_quality_args(mode):
     return ["-r", "1280,720", "--fps", "30"]
 
 
-def render_chapter(chapter_num, mode="preview"):
-    """Render a single animated chapter via Manim."""
+def compute_chapter_content_hash(
+    chapter_num: int,
+    mode: str = "preview",
+    alignment_path: str | Path | None = None,
+    repo_root: str | Path = REPO_ROOT,
+) -> str:
+    """Compute a deterministic SHA-256 content hash for a chapter build."""
+    match = [c for c in CHAPTERS if c[0] == chapter_num]
+    if not match:
+        raise ValueError(f"Unknown chapter number: {chapter_num}")
+    _, anim_fname, cls_name, _title = match[0]
+    root = Path(repo_root)
+
+    h = hashlib.sha256()
+    h.update(f"chapter={chapter_num}|cls={cls_name}|mode={mode}\n".encode("utf-8"))
+
+    dep_files = [
+        root / anim_fname,
+        *[root / sname for sname in CHAPTER_SHOT_DEPS.get(chapter_num, ())],
+        root / "components" / "sync.py",
+        root / "theme.py",
+    ]
+    if alignment_path is not None:
+        dep_files.append(Path(alignment_path))
+
+    for dep in dep_files:
+        h.update(f"file={dep.name}\n".encode("utf-8"))
+        if dep.is_file():
+            h.update(dep.read_bytes())
+        else:
+            h.update(b"<missing>\n")
+    return h.hexdigest()
+
+
+def load_build_state(state_path: str | Path = DEFAULT_STATE_PATH) -> dict[str, Any]:
+    p = Path(state_path)
+    if not p.is_file():
+        return {"chapters": {}}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("chapters"), dict):
+            return data
+    except (json.JSONDecodeError, OSError):
+        pass
+    return {"chapters": {}}
+
+
+def save_build_state(state: dict[str, Any], state_path: str | Path = DEFAULT_STATE_PATH) -> Path:
+    return _atomic_write_text(state_path, json.dumps(state, ensure_ascii=False, indent=2))
+
+
+def is_chapter_output_valid(output_path: str | Path | None) -> bool:
+    if not output_path:
+        return False
+    p = Path(output_path)
+    return p.is_file() and p.stat().st_size > 0
+
+
+def _state_key(chapter_num: int, mode: str) -> str:
+    return f"ch{chapter_num:02d}:{mode}"
+
+
+def render_chapter(
+    chapter_num: int,
+    mode: str = "preview",
+    *,
+    resume: bool = False,
+    alignment_path: str | Path | None = None,
+    state_path: str | Path | None = None,
+    output_dir: str | Path | None = None,
+    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Render a single animated chapter via Manim with explicit timeout, deterministic
+    audio-alignment handoff, atomic output promotion, and optional `--resume` skipping."""
     match = [c for c in CHAPTERS if c[0] == chapter_num]
     if not match:
         raise ValueError(f"Unknown chapter number: {chapter_num}")
     _, fname, cls_name, _title = match[0]
+    root = Path(repo_root)
+    st_path = Path(state_path) if state_path is not None else (root / "build" / "chapter_build_state.json")
+    s_key = _state_key(chapter_num, mode)
+
+    content_hash = compute_chapter_content_hash(
+        chapter_num, mode=mode, alignment_path=alignment_path, repo_root=root,
+    )
+
+    if resume:
+        state = load_build_state(st_path)
+        rec = state["chapters"].get(s_key)
+        if (
+            isinstance(rec, dict)
+            and rec.get("status") == "ok"
+            and rec.get("hash") == content_hash
+            and is_chapter_output_valid(rec.get("output"))
+        ):
+            print(f"[build_video] resume: skipping up-to-date {cls_name} ({mode}) -> {rec['output']}")
+            return Path(rec["output"])
+
+    env = dict(os.environ)
+    if alignment_path is not None:
+        ap = Path(alignment_path)
+        if not ap.is_file():
+            raise FileNotFoundError(f"Alignment manifest not found: {ap}")
+        env[ALIGNMENT_ENV_VAR] = str(ap.resolve())
+    else:
+        default_manifest = root / "build" / "alignment-manifest.json"
+        if default_manifest.is_file():
+            env[ALIGNMENT_ENV_VAR] = str(default_manifest.resolve())
+
     cmd = [
         sys.executable, "-m", "manim", "render",
         *_manim_quality_args(mode),
-        str(REPO_ROOT / fname), cls_name,
+        str(root / fname), cls_name,
     ]
     print(f"[build_video] running: {' '.join(cmd)}")
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
-    # Locate rendered mp4
-    matches = sorted(MEDIA_DIR.rglob(f"{cls_name}.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
-    if not matches:
-        raise FileNotFoundError(f"Rendered video not found for {cls_name}")
-    return matches[0]
+    try:
+        subprocess.run(cmd, cwd=str(root), env=env, check=True, timeout=timeout)
+        media_root = root / "media"
+        matches = sorted(media_root.rglob(f"{cls_name}.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if not matches:
+            raise FileNotFoundError(f"Rendered video not found for {cls_name}")
+        rendered = matches[0]
+        if output_dir is not None:
+            dest = Path(output_dir) / f"{cls_name}.mp4"
+            final_path = _atomic_copy_file(rendered, dest)
+        else:
+            final_path = rendered
+    except Exception as exc:
+        if resume or state_path is not None:
+            state = load_build_state(st_path)
+            state["chapters"][s_key] = {
+                "chapter": chapter_num,
+                "mode": mode,
+                "hash": content_hash,
+                "status": "failed",
+                "error": str(exc),
+            }
+            save_build_state(state, st_path)
+        raise
+
+    if resume or state_path is not None:
+        state = load_build_state(st_path)
+        state["chapters"][s_key] = {
+            "chapter": chapter_num,
+            "mode": mode,
+            "hash": content_hash,
+            "status": "ok",
+            "output": str(final_path),
+        }
+        save_build_state(state, st_path)
+    return final_path
 
 
-def concat_chapters_crossfade(video_paths, out_path, xfade_dur=0.45):
+def _render_chapter_worker(task: tuple) -> tuple[int, str, str]:
+    """Top-level picklable worker for `ProcessPoolExecutor` parallel chapter builds."""
+    chapter_num, mode, alignment_path, output_dir, timeout, repo_root, content_hash = task
+    out_path = render_chapter(
+        chapter_num,
+        mode=mode,
+        resume=False,
+        alignment_path=alignment_path,
+        state_path=None,
+        output_dir=output_dir,
+        timeout=timeout,
+        repo_root=repo_root,
+    )
+    return chapter_num, str(out_path), content_hash
+
+
+def render_chapters_parallel(
+    chapter_nums: list[int] | tuple[int, ...] | None = None,
+    mode: str = "preview",
+    *,
+    workers: int = 1,
+    resume: bool = False,
+    alignment_path: str | Path | None = None,
+    state_path: str | Path | None = None,
+    output_dir: str | Path | None = None,
+    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+    render_fn: Callable[..., Path] | None = None,
+) -> list[Path]:
+    """Render chapters with bounded parallelism (`ProcessPoolExecutor`), deterministic
+    ordering, atomic `--resume` state tracking, and clean error aggregation."""
+    nums = list(chapter_nums) if chapter_nums is not None else [c[0] for c in CHAPTERS]
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
+    root = Path(repo_root)
+    st_path = Path(state_path) if state_path is not None else (root / "build" / "chapter_build_state.json")
+    out_dir = Path(output_dir) if output_dir is not None else (root / "build" / "chapters" / mode)
+
+    state = load_build_state(st_path)
+    results: dict[int, Path] = {}
+    hashes: dict[int, str] = {}
+    to_build: list[int] = []
+
+    for num in nums:
+        ch_hash = compute_chapter_content_hash(
+            num, mode=mode, alignment_path=alignment_path, repo_root=root,
+        )
+        hashes[num] = ch_hash
+        s_key = _state_key(num, mode)
+        rec = state["chapters"].get(s_key)
+        if (
+            resume
+            and isinstance(rec, dict)
+            and rec.get("status") == "ok"
+            and rec.get("hash") == ch_hash
+            and is_chapter_output_valid(rec.get("output"))
+        ):
+            print(f"[build_video] resume: skipping up-to-date Chapter{num:02d} ({mode})")
+            results[num] = Path(rec["output"])
+        else:
+            to_build.append(num)
+
+    failures: dict[int, str] = {}
+    if to_build:
+        if workers == 1:
+            for num in to_build:
+                try:
+                    if render_fn is not None:
+                        vp = Path(render_fn(num, mode=mode))
+                    else:
+                        vp = render_chapter(
+                            num,
+                            mode=mode,
+                            resume=False,
+                            alignment_path=alignment_path,
+                            state_path=None,
+                            output_dir=out_dir,
+                            timeout=timeout,
+                            repo_root=root,
+                        )
+                    results[num] = vp
+                    state["chapters"][_state_key(num, mode)] = {
+                        "chapter": num,
+                        "mode": mode,
+                        "hash": hashes[num],
+                        "status": "ok",
+                        "output": str(vp),
+                    }
+                    save_build_state(state, st_path)
+                except Exception as exc:
+                    failures[num] = str(exc)
+                    state["chapters"][_state_key(num, mode)] = {
+                        "chapter": num,
+                        "mode": mode,
+                        "hash": hashes[num],
+                        "status": "failed",
+                        "error": str(exc),
+                    }
+                    save_build_state(state, st_path)
+        else:
+            pool_workers = min(int(workers), len(to_build))
+            if render_fn is None:
+                with concurrent.futures.ProcessPoolExecutor(max_workers=pool_workers) as pool:
+                    fut_map = {
+                        pool.submit(
+                            _render_chapter_worker,
+                            (num, mode, alignment_path, out_dir, timeout, root, hashes[num]),
+                        ): num
+                        for num in to_build
+                    }
+                    for fut in concurrent.futures.as_completed(fut_map):
+                        num = fut_map[fut]
+                        try:
+                            _n, out_str, ch_hash = fut.result()
+                            results[num] = Path(out_str)
+                            state["chapters"][_state_key(num, mode)] = {
+                                "chapter": num,
+                                "mode": mode,
+                                "hash": ch_hash,
+                                "status": "ok",
+                                "output": out_str,
+                            }
+                        except Exception as exc:
+                            failures[num] = str(exc)
+                            state["chapters"][_state_key(num, mode)] = {
+                                "chapter": num,
+                                "mode": mode,
+                                "hash": hashes[num],
+                                "status": "failed",
+                                "error": str(exc),
+                            }
+            else:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=pool_workers) as pool:
+                    fut_map = {pool.submit(render_fn, num, mode=mode): num for num in to_build}
+                    for fut in concurrent.futures.as_completed(fut_map):
+                        num = fut_map[fut]
+                        try:
+                            vp = Path(fut.result())
+                            results[num] = vp
+                            state["chapters"][_state_key(num, mode)] = {
+                                "chapter": num,
+                                "mode": mode,
+                                "hash": hashes[num],
+                                "status": "ok",
+                                "output": str(vp),
+                            }
+                        except Exception as exc:
+                            failures[num] = str(exc)
+                            state["chapters"][_state_key(num, mode)] = {
+                                "chapter": num,
+                                "mode": mode,
+                                "hash": hashes[num],
+                                "status": "failed",
+                                "error": str(exc),
+                            }
+            save_build_state(state, st_path)
+
+    if failures:
+        raise ChapterBuildError(failures)
+
+    return [results[num] for num in nums]
+
+
+def concat_chapters_crossfade(
+    video_paths,
+    out_path,
+    xfade_dur=0.45,
+    timeout=DEFAULT_FFMPEG_TIMEOUT,
+    probe_timeout=DEFAULT_FFPROBE_TIMEOUT,
+):
     """Concatenate chapter MP4s with direct image-to-image crossfades (no black gaps)."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if len(video_paths) == 1:
-        subprocess.run(["ffmpeg", "-y", "-i", str(video_paths[0]), "-c", "copy", str(out_path)], check=True)
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(video_paths[0]), "-c", "copy", str(out_path)],
+            check=True,
+            timeout=timeout,
+        )
         return out_path
 
     # Probe durations
@@ -100,7 +815,7 @@ def concat_chapters_crossfade(video_paths, out_path, xfade_dur=0.45):
         res = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
              "-of", "default=noprint_wrappers=1:nokey=1", str(vp)],
-            capture_output=True, text=True, check=True,
+            capture_output=True, text=True, check=True, timeout=probe_timeout,
         )
         durs.append(float(res.stdout.strip()))
 
@@ -124,9 +839,13 @@ def concat_chapters_crossfade(video_paths, out_path, xfade_dur=0.45):
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16",
         str(out_path),
     ]
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, check=True, timeout=timeout)
     return out_path
 
+
+# ---------------------------------------------------------------------------
+# Modified-Shot Discovery & Visual Verification (--modified-only)
+# ---------------------------------------------------------------------------
 
 def discover_shot_classes(repo_root=REPO_ROOT):
     """Parse all shots*.py files via AST and index Scene subclasses by name and file.
@@ -217,12 +936,13 @@ def parse_git_diff_modified_shots(diff_text, by_file):
     return ordered
 
 
-def _git_run(args, repo_root=REPO_ROOT):
+def _git_run(args, repo_root=REPO_ROOT, timeout=DEFAULT_GIT_TIMEOUT):
     res = subprocess.run(
         ["git", *args],
         cwd=str(repo_root),
         capture_output=True,
         text=True,
+        timeout=timeout,
     )
     return res.returncode, res.stdout
 
@@ -310,7 +1030,7 @@ def resolve_smoke_targets(shots=None, modified_only=True, base_ref=None, repo_ro
     return list(DEFAULT_SMOKE_TARGETS)
 
 
-def render_shot(shot_name, mode="preview"):
+def render_shot(shot_name, mode="preview", timeout=DEFAULT_SHOT_RENDER_TIMEOUT):
     """Render a single shot Scene via Manim without rendering untouched shots."""
     by_name, _ = discover_shot_classes()
     if shot_name not in by_name:
@@ -322,14 +1042,20 @@ def render_shot(shot_name, mode="preview"):
         str(REPO_ROOT / fname), shot_name,
     ]
     print(f"[build_video] running: {' '.join(cmd)}")
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     matches = sorted(MEDIA_DIR.rglob(f"{shot_name}.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not matches:
         raise FileNotFoundError(f"Rendered video not found for {shot_name}")
     return matches[0]
 
 
-def render_smoke_stills(out_dir=Path("/tmp"), shots=None, modified_only=True, base_ref=None):
+def render_smoke_stills(
+    out_dir=Path("/tmp"),
+    shots=None,
+    modified_only=True,
+    base_ref=None,
+    timeout=DEFAULT_SHOT_RENDER_TIMEOUT,
+):
     """Render fast 720p smoke-test stills.
 
     By default (modified_only=True), renders ONLY shots modified in git diff and skips
@@ -350,23 +1076,25 @@ def render_smoke_stills(out_dir=Path("/tmp"), shots=None, modified_only=True, ba
             "-r", "1280,720", "--format", "png",
             str(REPO_ROOT / fname), cls_name,
         ]
-        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True)
+        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
         imgs = sorted(MEDIA_DIR.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
         if not imgs:
             raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
         dest = out_dir / out_name
-        dest.write_bytes(imgs[0].read_bytes())
+        _atomic_copy_file(imgs[0], dest)
         produced.append(dest)
     return produced
 
 
 def main():
-    import audio_master
-
     parser = argparse.ArgumentParser(description="Build & assemble the 14-chapter Manim video pipeline.")
+    parser.add_argument("--preflight", action="store_true", help="Run environment, font, WCAG, script & asset preflight.")
+    parser.add_argument("--preflight-json", action="store_true", help="Emit preflight report as JSON.")
+    parser.add_argument("--skip-preflight", action="store_true", help="Skip automatic preflight before full builds.")
     parser.add_argument("--captions", action="store_true", help="Generate Arabic SRT/WebVTT captions.")
     parser.add_argument("--short-captions", action="store_true", help="Generate vertical Shorts/Reels captions (<=28 CPL).")
-    parser.add_argument("--align", metavar="WORDS_JSON", help="Align Iraqi voiceover word timestamps to script -> build/ledger.json.")
+    parser.add_argument("--align", metavar="WORDS_JSON", help="Align Iraqi voiceover word timestamps -> build/ledger.json + chapter cues.")
+    parser.add_argument("--alignment", metavar="MANIFEST_JSON", help="Pass verified alignment manifest JSON to chapter renders.")
     parser.add_argument("--audio-duration", type=float, help="Optional audio duration (seconds) for --align.")
     parser.add_argument("--sfx-timeline", action="store_true", help="Generate default chapter-transition SFX timeline JSON.")
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
@@ -386,7 +1114,18 @@ def main():
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
     parser.add_argument("--master", action="store_true", help="Render 4K60 master video.")
     parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
+    parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapter builds (default: 1).")
+    parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
     args = parser.parse_args()
+
+    if args.preflight or args.preflight_json:
+        report = run_preflight()
+        if args.preflight_json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            print(format_preflight_report(report))
+        if report["status"] != "PASS":
+            sys.exit(1)
 
     if args.captions:
         srt, vtt, n_cues, problems = generate_captions()
@@ -405,10 +1144,13 @@ def main():
             sys.exit(1)
 
     if args.align:
-        ledger, out_ledger = audio_master.align_voiceover_cues(
+        manifest, manifest_path, out_ledger = build_chapter_alignment_manifest(
             args.align, audio_duration=args.audio_duration,
         )
-        print(f"[build_video] aligned {len(ledger['sentences'])} sentences -> {out_ledger}")
+        print(
+            f"[build_video] aligned {len(manifest['chapters'])} chapters -> "
+            f"{manifest_path.name}, {out_ledger.name}"
+        )
 
     if args.sfx_timeline:
         default_events = [{"t": float(i * 60), "preset": "transition"} for i in range(1, len(CHAPTERS))]
@@ -438,10 +1180,23 @@ def main():
                 vids = [render_shot(cls_name, mode=mode) for _, cls_name in mod_shots]
                 print(f"[build_video] rendered modified shots ({mode}): {', '.join(str(v) for v in vids)}")
         elif args.chapter:
-            vp = render_chapter(args.chapter, mode=mode)
+            vp = render_chapter(
+                args.chapter,
+                mode=mode,
+                resume=args.resume,
+                alignment_path=args.alignment,
+            )
             print(f"[build_video] rendered chapter {args.chapter} ({mode}): {vp}")
         else:
-            vids = [render_chapter(num, mode=mode) for num, *_ in CHAPTERS]
+            if not args.skip_preflight:
+                ensure_preflight()
+            vids = render_chapters_parallel(
+                [num for num, *_ in CHAPTERS],
+                mode=mode,
+                workers=args.workers,
+                resume=args.resume,
+                alignment_path=args.alignment,
+            )
             out = DELIVER_DIR / f"ministry_digital_economy_{mode}.mp4"
             concat_chapters_crossfade(vids, out)
             print(f"[build_video] assembled 14 chapters ({mode}): {out}")
