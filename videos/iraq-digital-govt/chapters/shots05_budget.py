@@ -1,12 +1,12 @@
 """Chapters 5-7 kit + S31-S36 — institutional budget and decree choreography (2D HUD via register_fixed_hud)."""
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, DashedLine,
-                   Dot, Group, Line, Rectangle, Scene, VGroup)
+                   Dot, Group, Line, Scene, VGroup)
 
 from chapters._helpers import (cine_cued_hud as cine, pct_value as pct_num,
                                play_pill_rehook as _play_cta_beat)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, big, bignum, clamp_safe, clear_of,
                     deep_icon, fit, frame_3d_safe, load_icon,
-                    pct_mark as pct_mark, pill, qmark as qmark,
+                    pct_mark as pct_mark, qmark as qmark,
                     radial_gauge_3d, rtl_row)
 from components.shot_helpers import (CH05_PLATES, H as H, SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, W as W, bar_rect,
@@ -43,11 +43,10 @@ class S31Accounts2025(Scene):
             scrims=(("bottom", 0.78, 0.42), ("top", 0.68, 0.36),
                     ("left", 0.6, 0.5), ("right", 0.6, 0.5)),
         )
-        label = fit(big("سعر بيع المركزي للمصارف", size=58, color=CREAM), 9.0)
-        year = rtl_row(big("لعام", size=44, color=TEAL),
-                       bignum("2025", size=52, color=TEAL), buff=0.24)
+        label = fit(big("سعر المركزي", size=60, color=CREAM), 7.6)
+        year = bignum("2025", size=54, color=TEAL)
         hero = bignum("1,310", size=235, color=GOLD)
-        stamp = big("دنانير للدولار", size=60, color=CREAM)
+        stamp = big("دينار للدولار", size=62, color=CREAM)
         col = Group(label, year, hero, stamp).arrange(DOWN, buff=0.38)
         col.move_to(ORIGIN).shift(RIGHT * 0.25)
         clamp_container(col)
@@ -76,7 +75,7 @@ class S32OilShare(Scene):
             color=GOLD,
             track_color=TEAL,
             center_label="88%",
-            subtitle="النفط من الإيرادات 2025",
+            subtitle="النفط 2025",
             label_size=64,
             subtitle_size=40,
             tilt_deg=(14, -14),
@@ -90,7 +89,7 @@ class S32OilShare(Scene):
         other = fit(
             rtl_row(
                 load_icon("pie-chart-fill", pack="bootstrap", color=TEAL, height=0.50),
-                big("غير النفط حوالي", size=48, color=TEAL),
+                big("غير النفط", size=50, color=TEAL),
                 pct_num("12", size=72, color=TEAL),
                 buff=0.20,
             ),
@@ -129,7 +128,7 @@ class S33NonOilTotal(Scene):
         unit = fit(big("تريليون دينار", size=84, color=CREAM), 5.4)
         top_row = Group(unit, main).arrange(RIGHT, buff=0.62)
         year = bignum("2025", size=44, color=GOLD)
-        customs = fit(big("غير نفطية — منها الكمارك", size=60, color=GOLD), 8.2)
+        customs = fit(big("إيرادات غير نفطية", size=62, color=GOLD), 7.6)
         approx = fit(
             rtl_row(big("≈", size=52, color=GOLD),
                     bignum("11.5", size=86, color=GOLD),
@@ -162,36 +161,35 @@ class S33bHalfOilDay(Scene):
             scrims=(("top", 0.72, 0.44), ("bottom", 0.74, 0.44)),
             glow=(0.62, 0.4, (240, 180, 41), 40),
         )
-        title = fit(big("يوم نفطي واحد", size=56, color=GOLD), 6.5)
-        title.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(RIGHT * 0.35)
+        title = fit(big("يوم نفطي واحد", size=54, color=GOLD), 6.2)
+        title.to_edge(UP, buff=0.45).shift(RIGHT * 0.35)
         clamp_safe(title)
 
         track_w = 8.4
         day_lab = fit(
-            rtl_row(big("حوالي", size=48, color=CREAM),
-                    bignum("228", size=88, color=GOLD),
-                    big("مليون دولار باليوم", size=44, color=CREAM), buff=0.26),
-            8.4,
+            rtl_row(bignum("228", size=84, color=GOLD),
+                    big("مليون/يوم", size=44, color=CREAM), buff=0.24),
+            7.4,
         )
-        day_lab.next_to(title, DOWN, buff=0.26)
+        day_lab.next_to(title, DOWN, buff=0.20)
 
-        day_track = bar_rect(track_w, 0.85, C.SURFACE_DEEP, opacity=0.9)
+        day_track = bar_rect(track_w, 0.78, C.SURFACE_DEEP, opacity=0.9)
         day_track.set_stroke(CREAM, width=3, opacity=0.65)
-        day_track.next_to(day_lab, DOWN, buff=0.20)
-        day_fill = bar_rect(track_w, 0.85, GOLD, opacity=0.97)
+        day_track.next_to(day_lab, DOWN, buff=0.16)
+        day_fill = bar_rect(track_w, 0.78, GOLD, opacity=0.97)
         day_fill.move_to(day_track.get_center())
 
         tax_lab = fit(
-            rtl_row(bignum("84", size=88, color=SKY),
-                    big("مليون — أقل من نصف يوم نفطي", size=44, color=CREAM), buff=0.26),
-            8.5,
+            rtl_row(bignum("84", size=84, color=SKY),
+                    big("مليون ضريبة", size=44, color=CREAM), buff=0.24),
+            7.4,
         )
-        tax_lab.next_to(day_track, DOWN, buff=0.34)
+        tax_lab.next_to(day_track, DOWN, buff=0.26)
 
-        tax_track = bar_rect(track_w, 0.85, C.SURFACE_DEEP, opacity=0.9)
+        tax_track = bar_rect(track_w, 0.78, C.SURFACE_DEEP, opacity=0.9)
         tax_track.set_stroke(CREAM, width=3, opacity=0.65)
-        tax_track.next_to(tax_lab, DOWN, buff=0.20)
-        tax_fill = bar_rect(track_w * 84 / 228, 0.85, SKY, opacity=0.98)
+        tax_track.next_to(tax_lab, DOWN, buff=0.16)
+        tax_fill = bar_rect(track_w * 84 / 228, 0.78, SKY, opacity=0.98)
         tax_fill.set_stroke(CREAM, width=3, opacity=0.9)
         tax_fill.move_to(tax_track.get_center()).align_to(tax_track, RIGHT)
 
@@ -204,8 +202,8 @@ class S33bHalfOilDay(Scene):
                        [mid_x, tax_track.get_bottom()[1] - 0.18, 0],
                        color=CREAM, stroke_width=6, dash_length=0.16),
         )
-        half_lab = big("نصف يوم", size=44, color=CREAM)
-        half_lab.next_to(half_line, DOWN, buff=0.16)
+        half_lab = big("نصف يوم", size=42, color=CREAM)
+        half_lab.next_to(half_line, DOWN, buff=0.14)
         clamp_safe(half_lab)
 
         cine(self, plate_mob,
@@ -231,13 +229,11 @@ class S34CustomsAlone(Scene):
 
         hero = bignum("2.4–2.6", size=185, color=GOLD)
         unit = big("تريليون دينار", size=82, color=CREAM)
-        line = fit(rtl_row(hero, unit, buff=0.36, aligned_edge=DOWN), 10.6)
+        line = fit(rtl_row(hero, unit, buff=0.36, aligned_edge=DOWN), 10.4)
 
         rail = Line(LEFT * 4.4, RIGHT * 4.4, color=GOLD, stroke_width=6, stroke_opacity=0.9)
 
-        tag_t = big("أرقام منقولة متباينة", size=40, color=GOLD)
-        tag = pill(tag_t, GOLD, pad_x=0.48, pad_y=0.20,
-                   fill=C.BG, opacity=0.90, stroke_width=2.5)
+        tag = big("تقديرات متباينة", size=42, color=C.GOLD_LIGHT)
 
         approx = fit(
             rtl_row(big("أكثر من", size=50, color=CREAM),
@@ -279,8 +275,8 @@ class S35FarFromSecond(Scene):
         clamp_safe(baseline)
         base_y = baseline.get_center()[1]
 
-        title = fit(big("كل واحد وحده", size=66, color=CREAM), 4.8)
-        title.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(LEFT * 2.15)
+        title = fit(big("كل واحد وحده", size=58, color=CREAM), 4.2)
+        title.to_edge(UP, buff=SMPTE_TOP_BUFF).to_edge(LEFT, buff=1.95)
         clamp_safe(title)
 
         layer_colors = [C.GOLD_DEEP, C.GOLD_DEEP, C.GOLD, C.GOLD,
@@ -304,24 +300,18 @@ class S35FarFromSecond(Scene):
         tall_lab.next_to(tower, UP, buff=0.30)
         clamp_safe(tall_lab)
 
-        def small(value, label, sub, color, x_shift, lab_lift):
+        def small(value, label, color, x_shift, lab_lift):
             h = tower_h * value / 1800
             col = container(width=2.05, height=h, color=color)
             col.next_to(baseline, UP, buff=0).shift(RIGHT * x_shift)
             clamp_safe(col)
-            frame = Rectangle(
-                width=2.17, height=h + 0.14, fill_opacity=0,
-                stroke_color=CREAM, stroke_width=5, stroke_opacity=0.95,
-            ).move_to(col.get_center())
-            col_grp = Group(col, frame)
 
             lab = fit(
                 VGroup(
                     big(label, size=48, color=color),
                     rtl_row(bignum(str(value), size=108, color=color),
-                            big("مليون دولار", size=44, color=CREAM), buff=0.22),
-                    big(sub, size=38, color=CREAM),
-                ).arrange(DOWN, buff=0.08),
+                            big("مليون$", size=46, color=CREAM), buff=0.20),
+                ).arrange(DOWN, buff=0.10),
                 3.75,
             )
             lab.next_to(col, UP, buff=lab_lift)
@@ -336,13 +326,13 @@ class S35FarFromSecond(Scene):
                 color=color, stroke_width=6, stroke_opacity=0.95,
             )
             tip = Dot([cx, base_y + h + 0.10, 0], radius=0.09, color=color)
-            return col_grp, Group(lab, leader, tip)
+            return col, Group(lab, leader, tip)
 
         saving, saving_lab = small(
-            150, "توفير منقول", "بلا مدة ولا منهجية منشورة", TEAL, 0.75, lab_lift=1.15,
+            150, "توفير منقول", TEAL, 0.75, lab_lift=1.15,
         )
         tax, tax_lab = small(
-            84, "ضريبة سيناريو افتراضي", "مو توقع تحصيل", SKY, -3.75, lab_lift=0.75,
+            84, "ضريبة افتراضية", SKY, -3.75, lab_lift=0.75,
         )
 
         tx = tower.get_center()[0]
@@ -397,13 +387,9 @@ class S36WhyMinistry(Scene):
         oil.next_to(baseline, UP, buff=0).align_to(baseline, RIGHT).shift(LEFT * 0.25)
         clamp_safe(oil)
 
-        oil_ic = deep_icon("oil-well", GOLD, height=0.48)
-        oil_txt = rtl_row(big("النفط", size=50, color=GOLD),
-                          big("(الأول)", size=42, color=CREAM), buff=0.18)
-        oil_inner = fit(rtl_row(oil_ic, oil_txt, buff=0.20), 2.95)
-        oil_lab = pill(oil_inner, GOLD, pad_x=0.38, pad_y=0.20,
-                       fill=C.SURFACE_DEEP, opacity=0.93, stroke_width=3.0)
-        oil_lab.next_to(oil, UP, buff=0.20)
+        oil_ic = deep_icon("oil-well", GOLD, height=0.52)
+        oil_lab = fit(rtl_row(oil_ic, big("النفط (الأول)", size=50, color=GOLD), buff=0.20), 3.4)
+        oil_lab.next_to(oil, UP, buff=0.24)
         clamp_safe(oil_lab)
 
         digital = VGroup(*[
@@ -417,34 +403,24 @@ class S36WhyMinistry(Scene):
         chip_ic = deep_icon("microchip", TEAL, height=0.58).move_to(chip_ring.get_center())
         phone = VGroup(chip_ring, chip_ic).next_to(digital, UP, buff=0.24)
 
-        useful_txt = fit(
-            VGroup(big("العائد", size=46, color=TEAL),
-                   big("ممكن ومفيد", size=46, color=CREAM)).arrange(DOWN, buff=0.08),
-            2.55,
-        )
-        useful = pill(useful_txt, TEAL, pad_x=0.40, pad_y=0.20,
-                      fill=C.SURFACE_DEEP, opacity=0.92, stroke_width=2.5)
-        useful.next_to(phone, UP, buff=0.85)
+        useful = fit(big("عائد مفيد", size=48, color=TEAL), 2.85)
+        useful.next_to(phone, UP, buff=0.22)
         clear_of(useful, oil_lab, gap=0.42, side=LEFT)
         clamp_safe(useful)
 
-        warn_ic = deep_icon("triangle-exclamation", CORAL, height=0.52)
-        verdict_inner = fit(
+        warn_ic = deep_icon("triangle-exclamation", CORAL, height=0.56)
+        verdict = fit(
             VGroup(
-                rtl_row(warn_ic, big("بس مو الثانية", size=56, color=CORAL), buff=0.22),
-                big("بعد النفط", size=60, color=CREAM),
-            ).arrange(DOWN, buff=0.12),
-            3.85,
+                rtl_row(warn_ic, big("مو الثانية", size=60, color=CORAL), buff=0.22),
+                big("بعد النفط", size=62, color=CREAM),
+            ).arrange(DOWN, buff=0.10),
+            4.2,
         )
-        verdict = pill(verdict_inner, CORAL, pad_x=0.48, pad_y=0.28,
-                       fill=C.CRIMSON_DARK, opacity=0.94, stroke_width=3.5)
-        verdict.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).shift(UP * 0.50)
+        verdict.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).shift(UP * 0.55)
         clamp_safe(verdict)
 
-        narrow_txt = fit(big("بالتعريف الضيق", size=44, color=CREAM), 3.60)
-        narrow = pill(narrow_txt, GOLD, pad_x=0.48, pad_y=0.22,
-                      fill=C.SURFACE_DEEP, opacity=0.92, stroke_width=2.6)
-        narrow.next_to(verdict, DOWN, buff=0.42)
+        narrow = fit(big("بالتعريف الضيق", size=44, color=C.GOLD_LIGHT), 3.8)
+        narrow.next_to(verdict, DOWN, buff=0.36)
         clamp_safe(narrow)
 
         line_x0 = verdict.get_right()[0] + 0.18
