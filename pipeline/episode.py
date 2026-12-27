@@ -60,23 +60,45 @@ _EMPTY_WORK_DIRS = (
 _IGNORED_COPY_NAMES = frozenset({"__pycache__", ".DS_Store", ".pytest_cache"})
 
 
+def _assert_inside_videos(
+    candidate: Path,
+    repo_root: str | Path,
+    *,
+    label: str = "episode path",
+    allow_videos_root: bool = False,
+) -> Path:
+    """Resolve ``candidate`` and enforce strict containment under ``<repo_root>/videos/``."""
+    videos_root = (Path(repo_root).resolve() / "videos").resolve()
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(videos_root):
+        raise ValueError(
+            f"Unsafe {label} {str(candidate)!r}: resolves to {resolved}, outside {videos_root}."
+        )
+    if not allow_videos_root and resolved == videos_root:
+        raise ValueError(f"Unsafe {label} {str(candidate)!r}: must refer to an episode inside {videos_root}.")
+    return resolved
+
+
 def resolve_episode_dir(
     episode: str | Path | None = None,
     repo_root: str | Path = REPO_ROOT,
 ) -> Path:
-    """Resolve an episode slug or directory path to its absolute episode root."""
-    root = Path(repo_root)
+    """Resolve an episode slug or directory path to its absolute episode root strictly inside ``videos/``."""
+    root = Path(repo_root).resolve()
+    videos_root = (root / "videos").resolve()
     if episode is None or not str(episode).strip():
-        return root / "videos" / DEFAULT_EPISODE_SLUG
+        return _assert_inside_videos(videos_root / DEFAULT_EPISODE_SLUG, root, label="episode path")
     raw = str(episode).strip()
-    if "\x00" in raw:
-        raise ValueError("Episode path contains a NUL byte.")
+    if "\x00" in raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+        raise ValueError("Episode path contains a NUL byte or control character.")
     cand = Path(raw)
+    if ".." in cand.parts:
+        raise ValueError(f"Episode path must not contain '..' traversal segments: {raw!r}")
     if cand.is_absolute():
-        return cand
-    if "/" in raw or "\\" in raw or (root / cand).is_dir():
-        return (root / cand).resolve()
-    return root / "videos" / raw
+        return _assert_inside_videos(cand, root, label="episode path")
+    if "/" in raw or "\\" in raw:
+        return _assert_inside_videos(root / cand, root, label="episode path")
+    return _assert_inside_videos(videos_root / raw, root, label="episode path")
 
 
 def resolve_episode_clips_dir(
@@ -155,22 +177,39 @@ def resolve_episode_dist_dir(
     return resolve_episode_dir(episode, repo_root=repo_root)
 
 
+def _resolve_contained_episode_file(
+    ep_dir: Path,
+    filename: str,
+    *,
+    label: str = "episode file",
+) -> Path:
+    """Resolve a file inside ``ep_dir`` and reject symlinks or paths escaping ``ep_dir``."""
+    ep_resolved = ep_dir.resolve()
+    target = (ep_resolved / filename).resolve()
+    if not target.is_relative_to(ep_resolved):
+        raise ValueError(
+            f"Unsafe {label} {filename!r}: resolves to {target}, outside episode directory {ep_resolved}."
+        )
+    return target
+
+
 def load_episode_config(
     slug: str = DEFAULT_EPISODE_SLUG,
     *,
     repo_root: str | Path = REPO_ROOT,
     required: bool = True,
 ) -> ModuleType | None:
-    """Dynamically load ``videos/<slug>/episode_config.py`` with path-traversal protection."""
+    """Dynamically load ``videos/<slug>/episode_config.py`` with strict symlink and traversal protection."""
     cleaned = str(slug or "").strip()
     if not _EPISODE_SLUG_RE.match(cleaned):
         raise ValueError(f"Invalid episode slug {slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
     root = Path(repo_root).resolve()
+    ep_dir = resolve_episode_dir(cleaned, repo_root=root)
+    cfg_path = _resolve_contained_episode_file(ep_dir, "episode_config.py", label="episode config")
     cache_key = (str(root), cleaned)
     cached = _EPISODE_CONFIG_CACHE.get(cache_key)
     if cached is not None:
         return cached
-    cfg_path = root / "videos" / cleaned / "episode_config.py"
     if not cfg_path.is_file():
         if required:
             raise FileNotFoundError(f"Episode config not found for slug {cleaned!r}: {cfg_path}")
@@ -195,16 +234,17 @@ def load_episode_facts(
     repo_root: str | Path = REPO_ROOT,
     required: bool = True,
 ) -> ModuleType | None:
-    """Dynamically load ``videos/<slug>/episode_facts.py`` with path-traversal protection."""
+    """Dynamically load ``videos/<slug>/episode_facts.py`` with strict symlink and traversal protection."""
     cleaned = str(slug or "").strip()
     if not _EPISODE_SLUG_RE.match(cleaned):
         raise ValueError(f"Invalid episode slug {slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
     root = Path(repo_root).resolve()
+    ep_dir = resolve_episode_dir(cleaned, repo_root=root)
+    facts_path = _resolve_contained_episode_file(ep_dir, "episode_facts.py", label="episode facts")
     cache_key = (str(root), cleaned)
     cached = _EPISODE_FACTS_CACHE.get(cache_key)
     if cached is not None:
         return cached
-    facts_path = root / "videos" / cleaned / "episode_facts.py"
     if not facts_path.is_file():
         if required:
             raise FileNotFoundError(f"Episode facts not found for slug {cleaned!r}: {facts_path}")
@@ -225,14 +265,15 @@ def resolve_episode_script_path(
     *,
     repo_root: str | Path = REPO_ROOT,
 ) -> Path:
-    """Resolve the canonical narration script path for ``slug``."""
+    """Resolve the canonical narration script path for ``slug`` strictly inside its episode directory."""
+    ep_dir = resolve_episode_dir(slug, repo_root=repo_root)
     cfg = load_episode_config(slug, repo_root=repo_root, required=False)
     script_name = (
         str(getattr(cfg, "CANONICAL_SCRIPT_FILENAME", "script.txt"))
         if cfg is not None
         else "script.txt"
     )
-    return Path(repo_root) / "videos" / str(slug).strip() / script_name
+    return _resolve_contained_episode_file(ep_dir, script_name, label="episode script")
 
 
 def resolve_episode_output_stem(

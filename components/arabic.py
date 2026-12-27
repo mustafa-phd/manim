@@ -11,9 +11,11 @@ Re-exported at root by `arabic_text.py` for 100% backward compatibility.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
+import sys
 import unicodedata
 from contextlib import contextmanager
 from functools import lru_cache
@@ -23,6 +25,7 @@ from xml.sax.saxutils import escape
 from components.tokens import AR_FONT, C, FONT, MIN_FONT_SIZE
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
+_VALID_FONT_WEIGHT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
 _KUFI_WEIGHT_FILES = {
     "Thin": "NotoKufiArabic-Thin.ttf",
     "ExtraLight": "NotoKufiArabic-ExtraLight.ttf",
@@ -34,25 +37,91 @@ _KUFI_WEIGHT_FILES = {
     "ExtraBold": "NotoKufiArabic-ExtraBold.ttf",
     "Black": "NotoKufiArabic-Black.ttf",
 }
+_FONT_SUBDIRS = ("", "truetype/noto", "opentype/noto", "noto")
+
+
+def _safe_home_dir() -> Path | None:
+    """Return ``Path.home()`` or ``None`` when the home directory cannot be resolved."""
+    try:
+        return Path.home()
+    except (RuntimeError, OSError):
+        return None
+
+
+def _portable_font_dirs() -> list[Path]:
+    """Return portable candidate font search directories across Linux, macOS, and Windows."""
+    dirs: list[Path] = []
+    custom_dirs = os.environ.get("NOTO_KUFI_FONT_DIR", "").strip()
+    if custom_dirs:
+        for entry in custom_dirs.split(os.pathsep):
+            entry = entry.strip()
+            if entry:
+                dirs.append(Path(entry))
+
+    home = _safe_home_dir()
+    plat = sys.platform.lower()
+    if plat.startswith("darwin"):
+        if home is not None:
+            dirs.append(home / "Library" / "Fonts")
+        dirs.extend([
+            Path("/Library/Fonts"),
+            Path("/System/Library/Fonts"),
+            Path("/System/Library/Fonts/Supplemental"),
+        ])
+    elif plat.startswith(("win", "cygwin")):
+        local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+        if local_app_data:
+            dirs.append(Path(local_app_data) / "Microsoft" / "Windows" / "Fonts")
+        elif home is not None:
+            dirs.append(home / "AppData" / "Local" / "Microsoft" / "Windows" / "Fonts")
+        windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows"
+        dirs.append(Path(windir) / "Fonts")
+    else:
+        xdg_data = os.environ.get("XDG_DATA_HOME", "").strip()
+        if xdg_data:
+            dirs.append(Path(xdg_data) / "fonts")
+        elif home is not None:
+            dirs.append(home / ".local" / "share" / "fonts")
+        if home is not None:
+            dirs.append(home / ".fonts")
+        dirs.extend([
+            Path("/usr/share/fonts"),
+            Path("/usr/local/share/fonts"),
+        ])
+    return dirs
 
 
 @lru_cache(maxsize=32)
 def resolve_kufi_font_path(weight: str = "Bold") -> str:
-    """Resolve an installed Noto Kufi Arabic .ttf file path (never falls back to other fonts)."""
+    """Resolve an installed Noto Kufi Arabic font file path portably (never falls back to other fonts)."""
+    if not isinstance(weight, str) or not _VALID_FONT_WEIGHT_RE.match(weight):
+        raise ValueError(f"Invalid Noto Kufi Arabic font weight: {weight!r}")
+
+    override = os.environ.get("NOTO_KUFI_FONT_PATH", "").strip()
+    if override:
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in override):
+            raise ValueError("Unsafe NOTO_KUFI_FONT_PATH: control characters are forbidden")
+        override_path = Path(override)
+        if not override_path.is_file():
+            raise FileNotFoundError(f"NOTO_KUFI_FONT_PATH points to missing font file: {override_path}")
+        if "notokufiarabic" not in re.sub(r"[^a-z0-9]", "", override_path.stem.lower()):
+            raise ValueError(f"NOTO_KUFI_FONT_PATH must point to {AR_FONT!r}; got {override_path.name!r}")
+        return str(override_path)
+
     fname = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")
-    candidates = [
-        Path("/usr/share/fonts/truetype/noto") / fname,
-        Path("/usr/share/fonts/opentype/noto") / fname,
-        Path("/usr/local/share/fonts") / fname,
-        Path.home() / ".local" / "share" / "fonts" / fname,
-    ]
-    for p in candidates:
-        if p.is_file():
-            return str(p)
+    candidate_names = (fname, fname[:-4] + ".otf", "NotoKufiArabic-VariableFont_wght.ttf")
+    for base_dir in _portable_font_dirs():
+        for sub in _FONT_SUBDIRS:
+            search_dir = base_dir / sub if sub else base_dir
+            for cand_name in candidate_names:
+                p = search_dir / cand_name
+                if p.is_file():
+                    return str(p)
+
     if shutil.which("fc-match"):
-        query = f"{AR_FONT}:style={weight}" if weight else AR_FONT
+        query = f"{AR_FONT}:style={weight}"
         res = subprocess.run(
-            ["fc-match", "-f", "%{file}\n%{family}", query],
+            ["fc-match", "-f", "%{file}\n%{family}", "--", query],
             capture_output=True,
             text=True,
             check=False,

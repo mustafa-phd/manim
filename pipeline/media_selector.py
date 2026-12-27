@@ -1667,6 +1667,38 @@ def validate_image_magic_bytes(payload: bytes) -> str:
     )
 
 
+def decode_validated_image_bytes(payload: bytes, *, source: str = "remote image"):
+    """Safely validate and decode untrusted raster image bytes before calling ``Image.open()``.
+
+    Enforces:
+    - Strict ``MAX_IMAGE_BYTES`` byte cap
+    - Explicit SVG/XML rejection
+    - Magic-byte signature check matching ``ALLOWED_PIL_FORMATS`` only
+    - 64 MP decompression-bomb pixel cap (``MAX_IMAGE_PIXELS``) before ``opened.load()``
+    """
+    if not isinstance(payload, (bytes, bytearray, memoryview)) or not payload:
+        raise ValueError(f"Empty or invalid image payload: {source}")
+    if len(payload) > MAX_IMAGE_BYTES:
+        raise ValueError(
+            f"Image payload exceeds max byte cap ({len(payload)} > {MAX_IMAGE_BYTES} bytes): {source}"
+        )
+    head_lstrip = bytes(payload[:256]).lstrip().lower()
+    if head_lstrip.startswith((b"<svg", b"<?xml", b"<!doctype svg")):
+        raise ValueError(f"SVG/XML payloads are forbidden for raster image decoding: {source}")
+    expected_fmt = validate_image_magic_bytes(payload)
+    with Image.open(io.BytesIO(payload), formats=list(ALLOWED_PIL_FORMATS)) as opened:
+        if opened.format not in ALLOWED_PIL_FORMATS or opened.format != expected_fmt:
+            raise ValueError(
+                f"Image format mismatch/disallowed: magic={expected_fmt!r}, pil={opened.format!r}"
+            )
+        if opened.width <= 0 or opened.height <= 0 or opened.width * opened.height > MAX_IMAGE_PIXELS:
+            raise ValueError(
+                f"Image exceeds max pixel cap ({opened.width}x{opened.height} > {MAX_IMAGE_PIXELS} px): {source}"
+            )
+        opened.load()
+        return opened.copy()
+
+
 def _validate_content_type(resp, allowed_content_types, url):
     """Enforce strict Content-Type allowlist on remote media payloads."""
     if not allowed_content_types:
@@ -3891,18 +3923,7 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
     payload = getattr(resp, "_bounded_content", None)
     if payload is None:
         payload = resp.content
-    expected_fmt = validate_image_magic_bytes(payload)
-    with Image.open(io.BytesIO(payload), formats=list(ALLOWED_PIL_FORMATS)) as opened:
-        if opened.format not in ALLOWED_PIL_FORMATS or opened.format != expected_fmt:
-            raise ValueError(
-                f"Image format mismatch/disallowed: magic={expected_fmt!r}, pil={opened.format!r}"
-            )
-        if opened.width * opened.height > MAX_IMAGE_PIXELS:
-            raise ValueError(
-                f"Image exceeds max pixel cap ({opened.width}x{opened.height} > {MAX_IMAGE_PIXELS} px): {url}"
-            )
-        opened.load()
-        img = opened.copy()
+    img = decode_validated_image_bytes(payload, source=url)
 
     if crop_box is not None:
         iw, ih = img.size
@@ -4084,14 +4105,15 @@ def resolve_env_ai_4k_provider():
                     max_bytes=MAX_REMOTE_IMAGE_BYTES,
                 )
                 dl.raise_for_status()
+                dl_ct = _get_header_ci(getattr(dl, "headers", None), "Content-Type")
+                if dl_ct is not None:
+                    validate_image_content_type(dl_ct)
                 raw_bytes = getattr(dl, "_bounded_content", None)
                 if raw_bytes is None:
                     raw_bytes = dl.content
             else:
                 raise RuntimeError("OpenAI image item missing both b64_json and url")
-            with Image.open(io.BytesIO(raw_bytes)) as opened:
-                opened.load()
-                return opened.copy()
+            return decode_validated_image_bytes(raw_bytes, source=endpoint)
 
         return _openai_provider
 
@@ -4131,6 +4153,7 @@ def resolve_env_ai_4k_provider():
             resp.raise_for_status()
             ctype = str(resp.headers.get("Content-Type") or "").lower()
             if ctype.startswith("image/"):
+                validate_image_content_type(ctype)
                 raw_bytes = getattr(resp, "_bounded_content", None)
                 if raw_bytes is None:
                     raw_bytes = resp.content
@@ -4147,9 +4170,7 @@ def resolve_env_ai_4k_provider():
                 raw_bytes = base64.b64decode(b64_str)
                 if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
                     raise ValueError(f"AI decoded image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
-            with Image.open(io.BytesIO(raw_bytes)) as opened:
-                opened.load()
-                return opened.copy()
+            return decode_validated_image_bytes(raw_bytes, source=custom_url)
 
         return _http_provider
 
@@ -4215,13 +4236,20 @@ def generate_ai_4k_plate(
                 timeout=timeout,
             )
             if isinstance(produced, Image.Image):
+                if produced.width <= 0 or produced.height <= 0 or produced.width * produced.height > MAX_IMAGE_PIXELS:
+                    raise ValueError(
+                        f"AI image exceeds max pixel cap ({produced.width}x{produced.height} > {MAX_IMAGE_PIXELS} px)"
+                    )
                 img = produced.copy()
             elif isinstance(produced, (str, Path)) and Path(produced).is_file():
-                with Image.open(produced) as opened:
-                    img = opened.copy()
+                p_file = Path(produced)
+                if p_file.stat().st_size > MAX_IMAGE_BYTES:
+                    raise ValueError(f"AI provider file exceeds max byte cap ({MAX_IMAGE_BYTES} bytes): {p_file}")
+                img = decode_validated_image_bytes(p_file.read_bytes(), source=str(p_file))
             elif dest_path.is_file() and dest_path.stat().st_size > 0:
-                with Image.open(dest_path) as opened:
-                    img = opened.copy()
+                if dest_path.stat().st_size > MAX_IMAGE_BYTES:
+                    raise ValueError(f"AI provider file exceeds max byte cap ({MAX_IMAGE_BYTES} bytes): {dest_path}")
+                img = decode_validated_image_bytes(dest_path.read_bytes(), source=str(dest_path))
             else:
                 raise ValueError("AI plate provider returned neither a PIL.Image nor a valid file path")
 

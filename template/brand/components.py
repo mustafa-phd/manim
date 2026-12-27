@@ -209,6 +209,105 @@ def bottom_note(text, color=None):
     return g.move_to([(x0 + x1) / 2, y0 + g.height / 2 + SP.xs, 0])
 
 
+def _sanitize_template_svg_fallback(svg_text: str) -> str:
+    """Standalone XML-tree SVG sanitizer when ``components.icons`` is unavailable."""
+    import xml.etree.ElementTree as _ET
+
+    if not isinstance(svg_text, str) or not svg_text.strip():
+        raise ValueError("Empty SVG markup")
+    if re.search(
+        r"(?:<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b)",
+        svg_text,
+        flags=re.IGNORECASE,
+    ):
+        raise ValueError("Unsafe XML DTD/ENTITY declaration in SVG")
+
+    _ET.register_namespace("", "http://www.w3.org/2000/svg")
+    _ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+    try:
+        root = _ET.fromstring(svg_text)
+    except _ET.ParseError as exc:
+        raise ValueError(f"Malformed SVG XML: {exc}") from exc
+
+    def _local(name: str) -> str:
+        s = str(name or "").strip()
+        if "}" in s:
+            s = s.split("}", 1)[-1]
+        if ":" in s:
+            s = s.split(":", 1)[-1]
+        return s.strip().lower()
+
+    if _local(root.tag) != "svg":
+        raise ValueError(f"Root XML element is not <svg>: <{root.tag}>")
+
+    dangerous_tags = frozenset({
+        "script", "foreignobject", "iframe", "object", "embed", "applet",
+        "base", "meta", "link", "handler", "listener",
+        "set", "animate", "animatemotion", "animatetransform", "animatecolor", "discard", "mpath",
+    })
+    uri_attrs = frozenset({
+        "href", "src", "action", "formaction", "poster", "data",
+        "codebase", "cite", "longdesc", "role", "arcrole", "about", "resource", "profile", "ping",
+    })
+    safe_frag_re = re.compile(r"^#[A-Za-z0-9_.:-]+$")
+    unsafe_uri_re = re.compile(r"(?:javascript|vbscript|data|file)\s*:", flags=re.IGNORECASE)
+    ctrl_ws_re = re.compile(r"[\x00-\x20]+")
+    css_comment_re = re.compile(r"/\*.*?(?:\*/|$)", flags=re.DOTALL)
+    css_dangerous_re = re.compile(
+        r"(?:@import\b[^;{}]*(?:;|$)|@charset\b[^;{}]*(?:;|$)|"
+        r"expression\s*\([^;{}]*|-moz-binding\s*:[^;{}]*(?:;|$)|behavior\s*:[^;{}]*(?:;|$))",
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    css_url_re = re.compile(r"""url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""", flags=re.IGNORECASE | re.DOTALL)
+
+    def _clean_css(css: str) -> str:
+        text = css_comment_re.sub("", str(css or ""))
+        text = css_dangerous_re.sub("", text)
+        text = css_url_re.sub(
+            lambda m: (
+                f"url({inner})"
+                if safe_frag_re.fullmatch(inner := next((g for g in m.groups() if g is not None), "").strip())
+                else "none"
+            ),
+            text,
+        )
+        return unsafe_uri_re.sub("", text)
+
+    for parent in list(root.iter()):
+        for child in list(parent):
+            ctag = _local(child.tag)
+            if ctag in dangerous_tags:
+                parent.remove(child)
+                continue
+            if ctag == "use" and any(
+                _local(k) == "href" and not safe_frag_re.fullmatch(str(v or "").strip())
+                for k, v in child.attrib.items()
+            ):
+                parent.remove(child)
+                continue
+        if _local(parent.tag) == "style":
+            raw_css = "".join(parent.itertext())
+            for sc in list(parent):
+                parent.remove(sc)
+            parent.text = _clean_css(raw_css) if raw_css else ""
+        for attr in list(parent.attrib):
+            l_attr = _local(attr)
+            val = str(parent.attrib[attr] or "")
+            if l_attr.startswith("on") or l_attr == "base":
+                del parent.attrib[attr]
+            elif l_attr in uri_attrs:
+                if not safe_frag_re.fullmatch(val.strip()):
+                    del parent.attrib[attr]
+            elif l_attr == "style":
+                parent.attrib[attr] = _clean_css(val)
+            elif unsafe_uri_re.search(ctrl_ws_re.sub("", val)):
+                del parent.attrib[attr]
+            elif "url(" in val.lower():
+                parent.attrib[attr] = _clean_css(val)
+
+    return _ET.tostring(root, encoding="unicode")
+
+
 def _sanitize_template_svg(svg_text: str) -> str:
     """Sanitize SVG markup before passing to Manim SVGMobject (DTD/XXE, script, handler, gradient safety)."""
     try:
@@ -216,24 +315,10 @@ def _sanitize_template_svg(svg_text: str) -> str:
 
         cleaned = _canonical_sanitize(svg_text, reject_dtd=True)
     except ImportError:
-        import re as _re
-        import xml.etree.ElementTree as _ET
+        cleaned = _sanitize_template_svg_fallback(svg_text)
 
-        if not isinstance(svg_text, str) or not svg_text.strip():
-            raise ValueError("Empty SVG markup") from None
-        lower = svg_text.lower()
-        for forbidden in ("<!doctype", "<!entity", "<?xml-stylesheet"):
-            if forbidden in lower:
-                raise ValueError(f"Forbidden XML construct in SVG: {forbidden}") from None
-        root = _ET.fromstring(svg_text)
-        if not root.tag.lower().endswith("svg"):
-            raise ValueError("Root XML element is not <svg>") from None
-        cleaned = _re.sub(r"<script\b[^>]*>.*?</script>", "", svg_text, flags=_re.I | _re.S)
-        cleaned = _re.sub(r"\son[a-z]+\s*=\s*(['\"]).*?\1", "", cleaned, flags=_re.I | _re.S)
-    import re as _re
-
-    cleaned = _re.sub(r"""url\(\s*['"]?#[^)'"]+['"]?\s*\)""", C.ACCENT, cleaned)
-    cleaned = _re.sub(r"<defs\b[^>]*>.*?</defs>", "", cleaned, flags=_re.I | _re.S)
+    cleaned = re.sub(r"""url\(\s*['"]?#[^)'"]+['"]?\s*\)""", C.ACCENT, cleaned)
+    cleaned = re.sub(r"<defs\b[^>]*>.*?</defs>", "", cleaned, flags=re.I | re.S)
     return cleaned
 
 
