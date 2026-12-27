@@ -251,7 +251,7 @@ def test_security_domain_allowlist_and_no_hardcoded_home_paths():
         rel = f.relative_to(REPO_ROOT).as_posix()
         if rel.startswith((".git/", "media/", "assets/real/graded/", ".pytest_cache/")):
             continue
-        if rel.startswith("tests/"):
+        if rel.startswith(("tests/", "template/tests/")):
             continue
         content = f.read_text(encoding="utf-8", errors="ignore")
         assert "IMAGE-SOURCES.md" not in content, f"Leftover IMAGE-SOURCES.md reference in {rel}"
@@ -264,10 +264,20 @@ def test_security_domain_allowlist_and_no_hardcoded_home_paths():
 def test_captions_and_seo_deliverables():
     import build_video
 
-    srt, vtt, n_cues, problems = build_video.generate_captions()
-    assert srt.exists() and vtt.exists()
-    assert n_cues > 50
-    assert len(problems) == 0, f"Netflix Arabic caption rule violations: {problems[:5]}"
+    srt_orig_path = REPO_ROOT / "deliver" / "captions.ar.srt"
+    vtt_orig_path = REPO_ROOT / "deliver" / "captions.ar.vtt"
+    srt_backup = srt_orig_path.read_bytes() if srt_orig_path.exists() else None
+    vtt_backup = vtt_orig_path.read_bytes() if vtt_orig_path.exists() else None
+    try:
+        srt, vtt, n_cues, problems = build_video.generate_captions()
+        assert srt.exists() and vtt.exists()
+        assert n_cues > 50
+        assert len(problems) == 0, f"Netflix Arabic caption rule violations: {problems[:5]}"
+    finally:
+        if srt_backup is not None:
+            srt_orig_path.write_bytes(srt_backup)
+        if vtt_backup is not None:
+            vtt_orig_path.write_bytes(vtt_backup)
 
     seo = (REPO_ROOT / "deliver" / "metadata_seo.md").read_text(encoding="utf-8")
     assert "#12002B" in seo
@@ -403,9 +413,9 @@ def test_root_level_architecture_zero_surface_patches():
     assert shots11_data._transition is components.transition_plate
     assert shots11_data._reveal_text is components.reveal_text
 
-    # 5. Native Manim color_gradient in realmedia.gauge_dynamic
+    # 5. Lightweight single-arc gradient in realmedia.gauge_dynamic (replaces heavy 60-arc loop)
     g_dyn = realmedia.gauge_dynamic((0, 0), 1.8, 46.42, common.GOLD, "#6B3800", "#FFF3D6")
-    assert len(g_dyn.submobjects) > 60
+    assert 3 <= len(g_dyn.submobjects) <= 6
 
     # 6. Zero deprecated Manim .set_width() / .set_height() calls in components/ and realmedia.py
     for core_file in list((REPO_ROOT / "components").glob("*.py")) + [REPO_ROOT / "realmedia.py"]:

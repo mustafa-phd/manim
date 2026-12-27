@@ -81,13 +81,22 @@ def ensure_contrast(fg_hex, bg_hex, large=False, fallbacks=("#FFFFFF", "#FFF7E6"
 
 
 C = SimpleNamespace(
-    BG="#12002B", INDIGO="#4B0082", SURFACE="#241047", TEXT="#FFFFFF", TEXT_MUTED="#CFC6E6",
-    ACCENT="#56B4E9", WARN="#E69F00", GOOD="#009E73", BAD="#D55E00",
-    DATA=["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7"],
+    BG="#12002B",
+    INDIGO="#4B0082",
+    SURFACE="#241047",
+    TRACK="#8B7AA8",       # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
+    BORDER="#9E8CC0",      # card/badge/panel borders & dividers (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
+    TEXT="#FFFFFF",
+    TEXT_MUTED="#CFC6E6",
+    ACCENT="#56B4E9",
+    WARN="#E69F00",
+    GOOD="#00B383",        # Okabe-Ito bluish green (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
+    BAD="#F27B29",         # Okabe-Ito vermillion (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
+    DATA=["#E69F00", "#56B4E9", "#00B383", "#F0E442", "#4AA3FF", "#F27B29", "#DB89B8"],
 )
 
-# All 12 institutional WCAG 2.2 AA foreground/background pairs across dark BG,
-# card/badge SURFACE, and brand INDIGO (4.5:1 normal text, 3.0:1 large/UI).
+# Core 12 institutional WCAG 2.2 AA foreground/background pairs across dark BG,
+# card/badge SURFACE, and brand INDIGO (4.5:1 normal text).
 WCAG_PALETTE_PAIRS = (
     ("TEXT", "BG", False),
     ("TEXT_MUTED", "BG", False),
@@ -99,21 +108,83 @@ WCAG_PALETTE_PAIRS = (
     ("TEXT_MUTED", "SURFACE", False),
     ("ACCENT", "SURFACE", False),
     ("WARN", "SURFACE", False),
-    ("BAD", "SURFACE", True),
+    ("BAD", "SURFACE", False),
     ("TEXT", "INDIGO", False),
 )
 
+# Remaining semantic foregrounds on SURFACE and brand INDIGO (>= 4.5:1 SC 1.4.3)
+INDIGO_AND_SURFACE_PAIRS = (
+    ("GOOD", "SURFACE", False),
+    ("TEXT_MUTED", "INDIGO", False),
+    ("ACCENT", "INDIGO", False),
+    ("WARN", "INDIGO", False),
+    ("GOOD", "INDIGO", False),
+    ("BAD", "INDIGO", False),
+)
 
-def validate_palette(pairs=WCAG_PALETTE_PAIRS):
-    """Validate all 12 WCAG 2.2 AA palette pairs and return their measured ratios.
+# Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (>= 3.0:1 SC 1.4.11)
+UI_PAIRS = (
+    ("TRACK", "BG", True),
+    ("TRACK", "SURFACE", True),
+    ("TRACK", "INDIGO", True),
+    ("BORDER", "BG", True),
+    ("BORDER", "SURFACE", True),
+    ("BORDER", "INDIGO", True),
+)
 
+DATA_BACKGROUNDS = ("BG", "SURFACE", "INDIGO")
+ALL_WCAG_PAIRS = WCAG_PALETTE_PAIRS + INDIGO_AND_SURFACE_PAIRS + UI_PAIRS
+
+
+def validate_all_wcag_pairs(palette=None):
+    """Exhaustively validate all semantic, surface, indigo, non-text UI (>= 3.0:1),
+    and data-series (>= 4.5:1) WCAG 2.2 AA pairs using exact 0.04045 sRGB linearization.
+
+    Returns a list of (fg_label, bg_name, ratio, is_large) tuples.
+    Raises ValueError listing every failing pair if any check falls below threshold.
+    """
+    pal = C if palette is None else palette
+    results = []
+    bad = []
+    for f, b, large in ALL_WCAG_PAIRS:
+        if not (hasattr(pal, f) and hasattr(pal, b)):
+            continue
+        fg_hex = getattr(pal, f)
+        bg_hex = getattr(pal, b)
+        ratio = contrast_ratio(fg_hex, bg_hex)
+        results.append((f, b, ratio, large))
+        if not wcag_ok(fg_hex, bg_hex, large=large):
+            thresh = WCAG_AA_LARGE if large else WCAG_AA_NORMAL
+            bad.append(f"{f} on {b}: {ratio:.2f}:1 (< {thresh:.1f}:1)")
+    for b in DATA_BACKGROUNDS:
+        if not hasattr(pal, b):
+            continue
+        bg_hex = getattr(pal, b)
+        for idx, col in enumerate(getattr(pal, "DATA", ())):
+            ratio = contrast_ratio(col, bg_hex)
+            label = f"DATA[{idx}]"
+            results.append((label, b, ratio, False))
+            if not wcag_ok(col, bg_hex, large=False):
+                bad.append(f"{label} ({col}) on {b}: {ratio:.2f}:1 (< {WCAG_AA_NORMAL:.1f}:1)")
+    if bad:
+        raise ValueError("WCAG contrast failures: " + "; ".join(bad))
+    return results
+
+
+def validate_palette(pairs=WCAG_PALETTE_PAIRS, palette=None, exhaustive=True):
+    """Validate WCAG 2.2 AA palette pairs and return measured ratios for `pairs`.
+
+    When `exhaustive=True` and `pairs` is the default `WCAG_PALETTE_PAIRS`, also
+    exhaustively validates all indigo, surface, non-text UI (>= 3.0:1), and
+    data-series (>= 4.5:1) pairs with zero blind spots.
     Raises ValueError if any pair falls below its WCAG 2.2 AA threshold.
     """
+    pal = C if palette is None else palette
     results = []
     bad = []
     for f, b, large in pairs:
-        fg_hex = getattr(C, f)
-        bg_hex = getattr(C, b)
+        fg_hex = getattr(pal, f)
+        bg_hex = getattr(pal, b)
         ratio = contrast_ratio(fg_hex, bg_hex)
         results.append((f, b, ratio, large))
         if not wcag_ok(fg_hex, bg_hex, large=large):
@@ -121,6 +192,8 @@ def validate_palette(pairs=WCAG_PALETTE_PAIRS):
             bad.append(f"{f} on {b}: {ratio:.2f}:1 (< {thresh:.1f}:1)")
     if bad:
         raise ValueError("WCAG contrast failures: " + "; ".join(bad))
+    if exhaustive and pairs is WCAG_PALETTE_PAIRS:
+        validate_all_wcag_pairs(palette=pal)
     return results
 
 

@@ -1,0 +1,288 @@
+"""Unified SVG icon loader across all bundled icon packs (bootstrap, fa_pro, material).
+
+Features:
+- Headless-safe (no top-level Manim import; XML parsing & colorization work without Manim).
+- Indexes and loads SVG icons across ALL bundled packs:
+  - `bootstrap` (`icons/bootstrap/*.svg`)
+  - `fa_pro` (`icons/fa_pro/<style>/*.svg`, default styles: duotone, brands, solid, regular, ...)
+  - `material` (`icons/material/<style>/*.svg`, default styles: outlined, rounded, sharp)
+- Strict `Path.resolve().is_relative_to(ICONS_ROOT.resolve())` containment blocking `..`,
+  absolute paths, null bytes, and symlink escapes.
+- Safe XML parsing/sanitization (strips `<script>` tags and `on*` event handler attributes)
+  and deterministic primary/secondary colorization.
+- Clear `ValueError` on unsafe paths and `FileNotFoundError` on missing icons.
+"""
+from __future__ import annotations
+
+import re
+import tempfile
+import xml.etree.ElementTree as ET
+from functools import lru_cache
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ICONS_ROOT = REPO_ROOT / "icons"
+SUPPORTED_PACKS = ("bootstrap", "fa_pro", "material")
+
+_PACK_DEFAULT_STYLES = {
+    "bootstrap": ("",),
+    "fa_pro": (
+        "duotone",
+        "brands",
+        "solid",
+        "regular",
+        "sharp-duotone-thin",
+        "utility-duo",
+        "jelly-duo",
+        "slab-duo",
+        "notdog-duo",
+        "mosaic-solid",
+        "graphite-thin",
+    ),
+    "material": ("outlined", "rounded", "sharp"),
+}
+
+_SVG_NS = "http://www.w3.org/2000/svg"
+_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_UNSAFE_SEGMENT_RE = re.compile(r"^[a-zA-Z]:")
+
+
+def _validate_color(color: str | None) -> str | None:
+    if color is None:
+        return None
+    s = str(color).strip()
+    if not _HEX_COLOR_RE.match(s):
+        raise ValueError(f"Invalid SVG hex color: {color!r}")
+    return s
+
+
+def _validate_token(raw: str, label: str = "icon path") -> str:
+    if not isinstance(raw, str):
+        raise ValueError(f"Invalid {label} type: {type(raw).__name__}")
+    val = raw.strip()
+    if not val or "\x00" in val:
+        raise ValueError(f"Invalid or empty {label}: {raw!r}")
+    if val.startswith(("/", "\\")) or Path(val).is_absolute() or _UNSAFE_SEGMENT_RE.match(val):
+        raise ValueError(f"Absolute {label} is forbidden: {raw!r}")
+    parts = [p for p in re.split(r"[/\\]+", val) if p]
+    if not parts or any(p in (".", "..") for p in parts):
+        raise ValueError(f"Path traversal is forbidden in {label}: {raw!r}")
+    return "/".join(parts)
+
+
+def _assert_contained(path: Path, icons_root: Path) -> Path:
+    root_resolved = Path(icons_root).resolve()
+    resolved = path.resolve()
+    if not resolved.is_relative_to(root_resolved):
+        raise ValueError(f"Icon path escapes {root_resolved}: {path}")
+    return resolved
+
+
+@lru_cache(maxsize=16)
+def _build_pack_index(icons_root_str: str, pack: str) -> dict[str, tuple[str, ...]]:
+    """Build {icon_stem: (relative_posix_paths, ...)} for a single pack."""
+    root = Path(icons_root_str).resolve()
+    pack_dir = (root / pack).resolve()
+    if not pack_dir.is_relative_to(root) or not pack_dir.is_dir():
+        return {}
+
+    buckets: dict[str, list[str]] = {}
+    style_order = {s: idx for idx, s in enumerate(_PACK_DEFAULT_STYLES.get(pack, ()))}
+    for svg_file in sorted(pack_dir.rglob("*.svg")):
+        if not svg_file.is_file():
+            continue
+        resolved = svg_file.resolve()
+        if not resolved.is_relative_to(root):
+            continue
+        rel = svg_file.relative_to(root).as_posix()
+        buckets.setdefault(svg_file.stem, []).append(rel)
+
+    ordered: dict[str, tuple[str, ...]] = {}
+    for stem, rels in buckets.items():
+        rels.sort(
+            key=lambda r: (
+                style_order.get(Path(r).parent.name if Path(r).parent.name != pack else "", 999),
+                r,
+            )
+        )
+        ordered[stem] = tuple(rels)
+    return ordered
+
+
+def index_icons(
+    packs: tuple[str, ...] | list[str] | None = None,
+    icons_root: Path = ICONS_ROOT,
+) -> dict[str, dict[str, tuple[str, ...]]]:
+    """Return {pack: {icon_name: (rel_paths, ...)}} across requested bundled packs."""
+    root = Path(icons_root).resolve()
+    selected = tuple(SUPPORTED_PACKS if packs is None else packs)
+    for pack in selected:
+        if pack not in SUPPORTED_PACKS:
+            raise ValueError(f"Unsupported icon pack {pack!r}; expected one of {SUPPORTED_PACKS}")
+    return {pack: _build_pack_index(str(root), pack) for pack in selected}
+
+
+def resolve_icon_path(
+    name: str,
+    pack: str | None = None,
+    style: str | None = None,
+    icons_root: Path = ICONS_ROOT,
+) -> Path:
+    """Resolve an SVG icon path across bootstrap, fa_pro, and material with strict containment.
+
+    Accepts:
+      - Bare name: `resolve_icon_path("bank", pack="bootstrap")`
+      - Pack + style: `resolve_icon_path("home", pack="material", style="outlined")`
+      - Explicit relative path inside icons/: `resolve_icon_path("fa_pro/duotone/landmark")`
+    """
+    norm = _validate_token(name, label="icon name")
+    if norm.lower().endswith(".svg"):
+        norm = norm[:-4]
+
+    root = Path(icons_root).resolve()
+
+    # Case 1: Explicit slash-delimited path (e.g. "fa_pro/duotone/bank" or "bootstrap/alarm")
+    if "/" in norm:
+        candidate = root / f"{norm}.svg"
+        contained = _assert_contained(candidate, root)
+        if not contained.is_file():
+            raise FileNotFoundError(f"Icon not found: {norm}.svg under {root}")
+        return contained
+
+    if pack is not None:
+        pack_norm = _validate_token(pack, label="icon pack")
+        if pack_norm not in SUPPORTED_PACKS:
+            raise ValueError(f"Unsupported icon pack {pack!r}; expected one of {SUPPORTED_PACKS}")
+        search_packs = (pack_norm,)
+    else:
+        search_packs = SUPPORTED_PACKS
+
+    style_norm = _validate_token(style, label="icon style") if style is not None else None
+
+    for p in search_packs:
+        if style_norm is not None:
+            candidate = (root / p / f"{norm}.svg") if p == "bootstrap" else (root / p / style_norm / f"{norm}.svg")
+            contained = _assert_contained(candidate, root)
+            if contained.is_file():
+                return contained
+            continue
+
+        idx = _build_pack_index(str(root), p)
+        matches = idx.get(norm)
+        if matches:
+            contained = _assert_contained(root / matches[0], root)
+            if contained.is_file():
+                return contained
+
+    detail = f"name={name!r}, pack={pack!r}, style={style!r}"
+    raise FileNotFoundError(f"Icon not found ({detail}) in {root}")
+
+
+def _strip_ns(tag: str) -> str:
+    return tag.split("}", 1)[-1] if "}" in tag else tag
+
+
+def load_icon_svg_text(
+    name: str,
+    pack: str | None = None,
+    style: str | None = None,
+    color: str | None = None,
+    secondary_color: str | None = None,
+    icons_root: Path = ICONS_ROOT,
+) -> str:
+    """Safely parse, sanitize, and optionally colorize a bundled SVG icon (headless-safe)."""
+    primary = _validate_color(color)
+    secondary = _validate_color(secondary_color)
+    svg_path = resolve_icon_path(name, pack=pack, style=style, icons_root=icons_root)
+    raw_text = svg_path.read_text(encoding="utf-8")
+
+    # Reject XML entity expansion / DTD declarations defensively
+    if "<!DOCTYPE" in raw_text.upper() or "<!ENTITY" in raw_text.upper():
+        raise ValueError(f"Unsafe XML DTD/ENTITY declaration in SVG: {svg_path}")
+
+    ET.register_namespace("", _SVG_NS)
+    try:
+        root_el = ET.fromstring(raw_text)
+    except ET.ParseError as exc:
+        raise ValueError(f"Malformed SVG XML in {svg_path}: {exc}") from exc
+
+    if _strip_ns(root_el.tag).lower() != "svg":
+        raise ValueError(f"Expected <svg> root element in {svg_path}, got <{root_el.tag}>")
+
+    # Strip dangerous <script> elements and inline event handlers (on*)
+    for parent in list(root_el.iter()):
+        for child in list(parent):
+            if _strip_ns(child.tag).lower() == "script":
+                parent.remove(child)
+        for attr in list(parent.attrib):
+            if attr.lower().startswith("on"):
+                del parent.attrib[attr]
+
+    # Deterministic colorization for shape elements
+    if primary is not None or secondary is not None:
+        shape_tags = {"path", "circle", "rect", "polygon", "polyline", "ellipse"}
+        shapes = [el for el in root_el.iter() if _strip_ns(el.tag).lower() in shape_tags]
+        for idx, el in enumerate(shapes):
+            cls = el.attrib.get("class", "")
+            is_sec = ("fa-secondary" in cls) or (secondary is not None and idx == 0 and len(shapes) >= 2)
+            fill_col = secondary if (is_sec and secondary is not None) else primary
+            if fill_col is not None:
+                el.set("fill", fill_col)
+                if "style" in el.attrib:
+                    cleaned = re.sub(r"fill\s*:\s*[^;]+;?", "", el.attrib["style"]).strip()
+                    if cleaned:
+                        el.set("style", cleaned)
+                    else:
+                        del el.attrib["style"]
+
+    return ET.tostring(root_el, encoding="unicode")
+
+
+def load_icon(
+    name: str,
+    pack: str | None = None,
+    style: str | None = None,
+    color: str = "#FFFFFF",
+    secondary_color: str | None = None,
+    height: float = 0.8,
+    icons_root: Path = ICONS_ROOT,
+):
+    """Load a bundled SVG icon from bootstrap/fa_pro/material as a Manim SVGMobject."""
+    from manim import SVGMobject
+
+    svg_text = load_icon_svg_text(
+        name,
+        pack=pack,
+        style=style,
+        color=color,
+        secondary_color=secondary_color,
+        icons_root=icons_root,
+    )
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=True) as tmp:
+        tmp.write(svg_text)
+        tmp.flush()
+        mob = SVGMobject(tmp.name)
+
+    def _flatten(m):
+        if not m.submobjects:
+            return [m]
+        return [leaf for sub in m.submobjects for leaf in _flatten(sub)]
+
+    layers = _flatten(mob)
+    for idx, layer in enumerate(layers):
+        if secondary_color is not None and idx == 0 and len(layers) >= 2:
+            layer.set_fill(secondary_color, opacity=0.55).set_stroke(width=0)
+        else:
+            layer.set_fill(color, opacity=1.0).set_stroke(width=0)
+    mob.scale_to_fit_height(height)
+    return mob
+
+
+__all__ = [
+    "ICONS_ROOT",
+    "SUPPORTED_PACKS",
+    "index_icons",
+    "resolve_icon_path",
+    "load_icon_svg_text",
+    "load_icon",
+]

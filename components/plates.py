@@ -2,15 +2,16 @@
 
 Unifies the duplicated PIL helpers previously copy-pasted across shots02,
 shots05, and shots11 into a single parameterized module with deterministic
-disk caching.
+disk caching, headless importability (no top-level Manim import), strict
+path containment, and dynamic aspect-aware scaling (16:9 landscape & 9:16 vertical).
 """
 import hashlib
 import os
+import re
 import tempfile
 from pathlib import Path
 
 import numpy as np
-from manim import Group, ImageMobject, Rectangle, RoundedRectangle
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 INDIGO_RGB = (18, 0, 43)
@@ -18,6 +19,58 @@ DARK_VIGNETTE_RGB = (6, 0, 18)
 SCRIM_RGB = (8, 0, 24)
 SHADOW_HEX = "#0A0018"
 DEFAULT_W, DEFAULT_H = 3840, 2160
+VERTICAL_W, VERTICAL_H = 2160, 3840
+
+_DEFAULT_FRAME_W = 16.0 * 8.0 / 9.0
+_DEFAULT_FRAME_H = 8.0
+
+
+def _manim():
+    """Lazily import Manim only when building scene mobjects (keeps module headless-safe)."""
+    import manim
+    return manim
+
+
+def get_frame_dimensions(width=None, height=None):
+    """Return active (frame_width, frame_height) from Manim config when available."""
+    if width is not None and height is not None:
+        return float(width), float(height)
+    try:
+        cfg = _manim().config
+        fw = float(cfg.frame_width) if width is None else float(width)
+        fh = float(cfg.frame_height) if height is None else float(height)
+        return fw, fh
+    except Exception:
+        fw = _DEFAULT_FRAME_W if width is None else float(width)
+        fh = _DEFAULT_FRAME_H if height is None else float(height)
+        return fw, fh
+
+
+def plate_resolution_for_frame(frame_width=None, frame_height=None):
+    """Return native 4K pixel dimensions matching the active aspect ratio (16:9 or 9:16)."""
+    fw, fh = get_frame_dimensions(frame_width, frame_height)
+    if fw < fh:
+        return VERTICAL_W, VERTICAL_H
+    return DEFAULT_W, DEFAULT_H
+
+
+def resolve_contained_asset_path(base_dir, name):
+    """Strictly validate that `name` resolves inside `base_dir` via Path.resolve().is_relative_to()."""
+    if not isinstance(name, (str, Path)):
+        raise ValueError(f"Invalid asset path type: {type(name).__name__}")
+    raw = str(name).strip()
+    if not raw or "\x00" in raw:
+        raise ValueError(f"Invalid or empty asset path: {name!r}")
+    if raw.startswith(("/", "\\")) or Path(raw).is_absolute() or re.match(r"^[a-zA-Z]:", raw):
+        raise ValueError(f"Absolute asset path is forbidden: {name!r}")
+    parts = [p for p in re.split(r"[/\\]+", raw) if p]
+    if not parts or any(p == ".." for p in parts):
+        raise ValueError(f"Path traversal ('..') is forbidden: {name!r}")
+    base_root = Path(base_dir).resolve()
+    dest = (base_root / "/".join(parts)).resolve()
+    if not dest.is_relative_to(base_root):
+        raise ValueError(f"Asset path escapes {base_root}: {name!r}")
+    return dest
 
 
 def _source_fingerprint(source_path):
@@ -62,12 +115,13 @@ def atomic_save_image(img, dest_path, **save_kwargs):
 
 
 def open_asset_rgb(assets_dir, subdir_prefix, name):
-    """Open an asset under assets_dir as RGB, auto-materializing via media_selector if missing."""
-    path = Path(assets_dir) / name
+    """Open an asset under assets_dir as RGB, strictly contained via is_relative_to()."""
+    path = resolve_contained_asset_path(assets_dir, name)
     if not path.exists():
         from media_selector import ensure_asset
         rel = f"{subdir_prefix}/{name}" if subdir_prefix else str(name)
         ensure_asset(rel, fetch_remote=False)
+        path = resolve_contained_asset_path(assets_dir, name)
     return Image.open(path).convert("RGB")
 
 
@@ -116,11 +170,18 @@ def grade_image(img, darken=0.55, tint=0.34, sat=1.14, con=1.09,
 
 
 def vignette_image(img, strength=0.5, blur_div=8):
-    """Soft radial dark-indigo vignette framing the focal center."""
+    """Vectorized/fast soft radial dark-indigo vignette framing the focal center."""
     w, h = img.size
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).ellipse([-w * 0.25, -h * 0.35, w * 1.25, h * 1.35], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(max(1, w // blur_div)))
+    if strength <= 0:
+        return img.copy()
+    # Compute smooth radial mask at 1/4 resolution for 4K speed (visually identical under large blur)
+    scale = 4 if max(w, h) >= 1600 else 1
+    mw, mh = max(16, w // scale), max(16, h // scale)
+    mask = Image.new("L", (mw, mh), 0)
+    ImageDraw.Draw(mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(max(1, mw // blur_div)))
+    if scale > 1:
+        mask = mask.resize((w, h), Image.Resampling.BILINEAR)
     dark = Image.blend(img, Image.new("RGB", (w, h), DARK_VIGNETTE_RGB), strength)
     return Image.composite(img, dark, mask)
 
@@ -161,14 +222,27 @@ def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
     return img
 
 
-def build_plate_mob(img, cache_path, width=14.222, height=8.0, quality=92, z_index=None):
-    """Save atomically (if needed) and wrap a graded PIL image as a full-frame ImageMobject."""
+def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_index=None, cover=True):
+    """Save atomically (if needed) and wrap a graded PIL image as a full-frame ImageMobject.
+
+    Dynamically adapts to `config.frame_width` and `config.frame_height` (supporting both
+    16:9 landscape and 9:16 vertical Shorts) whenever `width`/`height` are omitted.
+    """
     cache_path = Path(cache_path)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     if img is not None and not cache_path.exists():
         atomic_save_image(img, cache_path, quality=quality)
-    mob = ImageMobject(str(cache_path))
-    mob.scale_to_fit_width(width).scale_to_fit_height(height)
+    m = _manim()
+    target_w, target_h = get_frame_dimensions(width=width, height=height)
+    mob = m.ImageMobject(str(cache_path))
+    if cover:
+        mob.scale_to_fit_width(target_w)
+        if mob.height < target_h:
+            mob.scale_to_fit_height(target_h)
+    else:
+        mob.scale_to_fit_width(target_w)
+        if mob.height > target_h:
+            mob.scale_to_fit_height(target_h)
     if z_index is not None:
         mob.set_z_index(z_index)
     return mob
@@ -191,28 +265,29 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
             darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen,
         )
         atomic_save_image(graded, cache_path, quality=93)
-    mob = ImageMobject(str(cache_path))
+    m = _manim()
+    mob = m.ImageMobject(str(cache_path))
     mob.scale_to_fit_width(width).scale_to_fit_height(height)
     if rounded:
-        frame = RoundedRectangle(
+        frame = m.RoundedRectangle(
             corner_radius=corner_radius, width=width + 0.07, height=height + 0.07,
             fill_opacity=0, stroke_color=border, stroke_width=border_width,
         )
-        shadow = RoundedRectangle(
+        shadow = m.RoundedRectangle(
             corner_radius=corner_radius, width=width + 0.07, height=height + 0.07,
             fill_color=shadow_color, fill_opacity=shadow_opacity, stroke_width=0,
         )
     else:
-        frame = Rectangle(
+        frame = m.Rectangle(
             width=width, height=height, stroke_color=border,
             stroke_width=border_width, stroke_opacity=0.85,
         )
-        shadow = Rectangle(
+        shadow = m.Rectangle(
             width=width, height=height, fill_color=shadow_color,
             fill_opacity=shadow_opacity, stroke_width=0,
         )
     shadow.shift([shadow_offset[0], shadow_offset[1], 0])
-    return Group(shadow, mob, frame)
+    return m.Group(shadow, mob, frame)
 
 
 def rounded_mask(w, h, radius, blur=0):
@@ -253,7 +328,9 @@ def assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur,
 
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
-    "DEFAULT_W", "DEFAULT_H",
+    "DEFAULT_W", "DEFAULT_H", "VERTICAL_W", "VERTICAL_H",
+    "get_frame_dimensions", "plate_resolution_for_frame",
+    "resolve_contained_asset_path",
     "atomic_save_image", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
     "build_plate_mob", "make_photo_card",

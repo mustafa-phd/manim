@@ -8,40 +8,49 @@ Submodules:
 - components.plates:  unified PIL cover-crop, indigo grading, vignette, scrims, photo cards
 - components.three_d: true-3D Manim CE 0.22 charts, gauges, orbital networks, plaques & towers
 """
-from components.badges import (BRAND_MAP, BRANDS, CLAY, CORAL, CREAM, FA,
-                               FA_MAP, GOLD, GREEN, ICONS, REPO_ROOT,
-                               SECONDARY, SKY, TEAL, VIOLET, _flatten, arabic_question,
-                               badge_clear, best_text_color, big, bignum,
-                               bottom_note, deep_icon, divider,
-                               emblem_medallion, ensure_contrast, headline,
-                               hero_plaque, icon, icon_divider,
-                               institutional_seal, label_plate, num, pct_mark,
-                               pct_num, pill, qmark, secondary_lines,
-                               status_chip)
-from components.cards import (compare_card, decree_card, info_card,
-                              paper_sheet, stat_card)
-from components.charts import (RTLDecimalCounter, prime_counters, rtl_bar,
-                               rtl_bar_row, rtl_column, rtl_column_sweep,
-                               rtl_counter, rtl_hbar_sweep, rtl_ring,
-                               rtl_ring_sweep, rtl_waffle, rtl_waffle_grid)
-from components.layout import (HEADLINE_MAX_WIDTH, LOGO, LOGO_CACHE_DIR,
-                               LOGO_SVG, MIN_FONT_SIZE, SAFE_X, SAFE_Y,
-                               SMPTE_SAFE_RATIO, WordCuedScene,
-                               _rasterize_logo_png, clamp_safe, clear_of,
-                               converge_arrow, crossfade_plate,
-                               effective_font_size, ensure_logo, fit, header,
-                               load_cue_times, reveal_text, rtl_row,
-                               safe_clamp, store_shot, transition_plate,
-                               uniform_fit)
+from components.icons import (ICONS_ROOT, SUPPORTED_PACKS, index_icons,
+                              load_icon, load_icon_svg_text, resolve_icon_path)
 from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB, SHADOW_HEX,
-                               assemble_rgba, build_plate_mob, cache_key,
-                               cover_crop, finish_plate_image, grade_image,
-                               make_photo_card, open_asset_rgb, rounded_mask,
+                               VERTICAL_H, VERTICAL_W, assemble_rgba,
+                               build_plate_mob, cache_key, cover_crop,
+                               finish_plate_image, get_frame_dimensions,
+                               grade_image, make_photo_card, open_asset_rgb,
+                               plate_resolution_for_frame,
+                               resolve_contained_asset_path, rounded_mask,
                                scrim_image, shadow_layer, vignette_image)
-from components.three_d import (arc_gauge_3d, bar_chart_3d, building_tower_3d,
-                                column_chart_3d, frame_3d_safe,
-                                institutional_plaque_3d, orbital_network_3d,
-                                radial_gauge_3d)
+
+try:
+    from components.badges import (BRAND_MAP, BRANDS, CLAY, CORAL, CREAM, FA,
+                                   FA_MAP, GOLD, GREEN, ICONS, REPO_ROOT,
+                                   SECONDARY, SKY, TEAL, VIOLET, _flatten,
+                                   arabic_question, badge_clear,
+                                   best_text_color, big, bignum, bottom_note,
+                                   deep_icon, divider, emblem_medallion,
+                                   ensure_contrast, headline, hero_plaque,
+                                   icon, icon_divider, institutional_seal,
+                                   label_plate, num, pct_mark, pct_num, pill,
+                                   qmark, secondary_lines, status_chip)
+    from components.cards import (compare_card, decree_card, info_card,
+                                  paper_sheet, stat_card)
+    from components.charts import (RTLDecimalCounter, prime_counters, rtl_bar,
+                                   rtl_bar_row, rtl_column, rtl_column_sweep,
+                                   rtl_counter, rtl_hbar_sweep, rtl_ring,
+                                   rtl_ring_sweep, rtl_waffle, rtl_waffle_grid)
+    from components.layout import (HEADLINE_MAX_WIDTH, LOGO, LOGO_CACHE_DIR,
+                                   LOGO_SVG, MIN_FONT_SIZE, SAFE_X, SAFE_Y,
+                                   SMPTE_SAFE_RATIO, WordCuedScene,
+                                   _rasterize_logo_png, clamp_safe, clear_of,
+                                   converge_arrow, crossfade_plate,
+                                   effective_font_size, ensure_logo, fit,
+                                   header, load_cue_times, reveal_text,
+                                   rtl_row, safe_clamp, store_shot,
+                                   transition_plate, uniform_fit)
+    from components.three_d import (arc_gauge_3d, bar_chart_3d,
+                                    building_tower_3d, column_chart_3d,
+                                    frame_3d_safe, institutional_plaque_3d,
+                                    orbital_network_3d, radial_gauge_3d)
+except ImportError:  # pragma: no cover - headless import without Manim
+    pass
 
 __all__ = [
     # Badges & typography
@@ -67,8 +76,12 @@ __all__ = [
     "effective_font_size", "fit",
     "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
     "load_cue_times", "WordCuedScene",
+    # Icons
+    "ICONS_ROOT", "SUPPORTED_PACKS", "index_icons",
+    "resolve_icon_path", "load_icon_svg_text", "load_icon",
     # Plates
-    "INDIGO_RGB", "SHADOW_HEX", "DEFAULT_W", "DEFAULT_H",
+    "INDIGO_RGB", "SHADOW_HEX", "DEFAULT_W", "DEFAULT_H", "VERTICAL_W", "VERTICAL_H",
+    "get_frame_dimensions", "plate_resolution_for_frame", "resolve_contained_asset_path",
     "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
     "build_plate_mob", "make_photo_card",
