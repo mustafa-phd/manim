@@ -60,9 +60,7 @@ MAX_TRUE_PEAK_DBTP = -1.0
 EN_MAX_CPL = 42
 EN_MAX_LINES = 2
 EN_MAX_CPS = 20.0
-SHORTS_MAX_CPL = 28
-SHORTS_VTT_SAFE_ZONE = "line:62% position:44% align:middle"
-_CONFLICTING_REEL_DURATION_RE = re.compile(r"\b45\s*[-–]\s*55\s*s\b", re.IGNORECASE)
+# Main 16:9 long-form caption & localization configuration.
 
 NON_SPEECH_SFX_AR_TO_EN: dict[str, str] = {
     "[موسيقى]": "[SFX: Music]",
@@ -133,7 +131,7 @@ CHAPTER_TITLES_EN: tuple[str, ...] = (
 )
 
 # Explicit Arabic-keyed 1:1 English subtitle translations synced to dist/captions.ar.srt (cues 1..398).
-# Modeled on SHORTS_EN_BY_AR_KEY so reordering, inserting, or editing Arabic cues never causes positional drift.
+# Explicit normalized-Arabic-keyed mapping so reordering, inserting, or editing Arabic cues never causes positional drift.
 CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
     ('معاملتك وفلوسك، الاثنين على المحك. وزارة الاقتصاد الرقمي والحوكمة الجديدة،', 'Your paperwork & wallet are on the line.\nDigital Ministry (November 4, 2026):'),
     ('بوعود عراق باس والحوسبة السحابية ولقاءاتها ويا كوكل كلاود، تخلصك من الورق؟', 'With Iraq Pass, cloud computing, and\nGoogle Cloud talks—will it end paper?'),
@@ -1042,54 +1040,6 @@ def wrap_english_caption_text(
     return "\n".join(lines[:max_lines])
 
 
-SHORTS_EN_BY_AR_KEY: dict[str, str] = {
-    normalize_ar_cue_key(ar): en
-    for ar, en in (
-        # short01_cash_vs_tech / default short (all lines <= 28 CPL)
-        ("تطبيقات التوصيل تصير أغلى؟", "Will delivery apps\nget pricier?"),
-        ("حسبناها بالأرقام الرسمية", "We ran the official numbers."),
-        ("94% كاش خارج المصارف", "94% cash outside banks."),
-        ("المبيعات 5.6 مليار دولار", "Sales: $5.6 billion."),
-        ("وضريبة الأرباح 84–168 مليون", "Profit tax: $84–168M."),
-        ("الحساب الكامل بالفيديو", "Full math in the video."),
-        # short02_cloud_iraq
-        ("بياناتك بالعراق وين تنخزن؟", "Where is your Iraqi\ndata stored?"),
-        ("بين السحابة الوطنية وخوادم الخارج", "National cloud vs.\nforeign servers."),
-        ("توطين البيانات يحتاج", "Data localization needs"),
-        ("مركزا مشغلا", "an operating data center."),
-        ("مركزاً مشغلاً", "an operating data center."),
-        ("المذكرة وحدها ليست", "An MoU alone is not"),
-        ("مركز بيانات", "a data center."),
-        ("وقبل أن تعتمد أي تطبيق اسأل نفسك", "Before trusting any\napp, ask yourself:"),
-        # short03_oil_vs_tech
-        ("التقنية تنافس النفط بالعراق؟", "Can tech rival oil in Iraq?"),
-        ("نختبر وعد الثانية بعد النفط", "Testing the '2nd\nafter oil' vow."),
-        ("النفط يغطي 88%", "Oil covers 88%"),
-        ("من الإيرادات", "of revenues."),
-        ("84 مليون بهامش 10% أقل", "$84M at 10% margin is under"),
-        ("من نصف يوم نفط", "half a day of oil."),
-        ("ومع 88% اعتماد نفطي يبقى السؤال", "At 88% oil reliance,\nthe question remains:"),
-        # short04_article_19
-        ("المادة 19 تغير فاتورتك؟", "Will Article 19\nraise your bill?"),
-        ("المادة 19 تغيّر فاتورتك؟", "Will Article 19\nraise your bill?"),
-        ("صلاحية فرض الرسوم بضوابط إدارية", "Fee power via admin rules."),
-        ("الاحتفاظ بنسبة 80%", "Keeping 80%"),
-        ("من إيراد الرسوم", "of fee revenues."),
-        ("الدستور يمنع فرض", "The Constitution bars"),
-        ("الضريبة بلا قانون", "taxes without a law."),
-        ("وإذا أقرت صلاحية 80% فالسؤال", "If 80% retention\npasses, ask:"),
-        ("وإذا أُقرت صلاحية 80% فالسؤال", "If 80% retention\npasses, ask:"),
-        # short05_future_decision
-        ("شلون تخلص معاملتك من الموبايل؟", "Finish gov paperwork\nby phone?"),
-        ("مؤشر البنك الدولي يحسم الفجوة", "World Bank GTMI\nshows the gap."),
-        ("العراق 46.42% مقابل", "Iraq: 46.42% vs."),
-        ("الأردن 91%", "Jordan: 91%."),
-        ("جهة واحدة بصلاحيات", "One authority with clear"),
-        ("واضحة لا تداخل", "mandate, no overlap."),
-        ("وبين التداخل والحسم يرجع السؤال", "Between overlap and\naction, ask:"),
-    )
-}
-
 CANONICAL_EN_BY_AR_KEY: dict[str, str] = {
     normalize_ar_cue_key(ar): en for ar, en in CANONICAL_EN_BY_AR_KEY_PAIRS
 }
@@ -1216,9 +1166,7 @@ def build_canonical_en_cue_map(ar_srt_path: Path = DEFAULT_AR_SRT) -> dict[str, 
     """Build an explicit normalized-Arabic-keyed mapping `{normalize_ar_cue_key(ar_text): en_text}`
     without positional zipping so reordering, inserting, or deleting cues never causes index desync."""
     del ar_srt_path  # Explicit normalized-Arabic keys are self-contained in CANONICAL_EN_BY_AR_KEY
-    mapping: dict[str, str] = dict(SHORTS_EN_BY_AR_KEY)
-    mapping.update(CANONICAL_EN_BY_AR_KEY)
-    return mapping
+    return dict(CANONICAL_EN_BY_AR_KEY)
 
 
 def get_canonical_en_cue_map() -> dict[str, str]:
@@ -1372,496 +1320,6 @@ def translate_cues_to_english(
             )
         )
     return en_cues
-
-
-def export_short_en_captions(
-    ar_srt_path: Path = DELIVER_DIR / "captions_short.ar.srt",
-    en_srt_path: Path | None = None,
-    en_vtt_path: Path | None = None,
-    *,
-    max_cpl: int = SHORTS_MAX_CPL,
-    max_cps: float = EN_MAX_CPS,
-) -> dict[str, object]:
-    """Export cue-keyed English SRT & safe-zone WebVTT captions (<= 28 CPL) synced 1:1 to a Short's Arabic SRT."""
-    if max_cpl > SHORTS_MAX_CPL:
-        raise ValueError(f"Short English max_cpl must be <= {SHORTS_MAX_CPL}; got {max_cpl}")
-    ar_p = Path(ar_srt_path)
-    if not ar_p.is_file():
-        raise FileNotFoundError(f"Missing Short Arabic caption file: {ar_p}")
-    stem_base = ar_p.name
-    if stem_base.endswith(".ar.srt"):
-        prefix = stem_base[: -len(".ar.srt")]
-    else:
-        prefix = ar_p.stem
-    out_srt = Path(en_srt_path) if en_srt_path is not None else (ar_p.parent / f"{prefix}.en.srt")
-    out_vtt = Path(en_vtt_path) if en_vtt_path is not None else (ar_p.parent / f"{prefix}.en.vtt")
-
-    ar_cues = parse_srt(ar_p.read_text(encoding="utf-8"))
-    en_cues = translate_cues_to_english(
-        ar_cues,
-        max_cpl=max_cpl,
-        max_cps=max_cps,
-        cue_map=SHORTS_EN_BY_AR_KEY,
-    )
-    en_errors = validate_en_captions(en_cues, max_cpl=max_cpl, max_cps=max_cps)
-    if en_errors:
-        raise ValueError(f"Short EN caption validation failed ({len(en_errors)}): {en_errors[:5]}")
-    sync_report = verify_caption_sync(ar_cues, en_cues)
-    if not sync_report["ok"]:
-        raise ValueError(f"Short AR/EN caption sync failed: {sync_report['errors'][:5]}")
-
-    out_srt.parent.mkdir(parents=True, exist_ok=True)
-    out_vtt.parent.mkdir(parents=True, exist_ok=True)
-    out_srt.write_text(format_srt(en_cues), encoding="utf-8")
-    out_vtt.write_text(_format_short_vtt(en_cues, language="en"), encoding="utf-8")
-    return {
-        "passed": True,
-        "cue_count": len(en_cues),
-        "en_srt": str(out_srt),
-        "en_vtt": str(out_vtt),
-        "sync": sync_report,
-    }
-
-
-# Manim-free multi-Short packaging catalog (synced with dist/analytics_cadence.json & shorts/scene.py).
-# Each cue obeys <= 28 CPL Arabic vertical Shorts readability and maps 1:1 into SHORTS_EN_BY_AR_KEY.
-SHORTS_CATALOG_DATA: dict[str, dict[str, object]] = {
-    "short01": {
-        "short_id": "short01",
-        "slug": "short01_cash_vs_tech",
-        "title_ar": "94% كاش مقابل التجارة الرقمية",
-        "title_en": "94% Cash vs Trillion-Dollar Tech Hook",
-        "duration_target_s": 25.0,
-        "publish_day": "Tuesday",
-        "publish_time_local": "19:30",
-        "long_form_cta_target": "ep01_iraq_digital_ministry#ch01_opening",
-        "cues_ar": (
-            (0.0, 2.915, "تطبيقات التوصيل تصير أغلى؟"),
-            (3.0, 4.915, "حسبناها بالأرقام الرسمية"),
-            (5.0, 9.915, "94% كاش خارج المصارف"),
-            (10.0, 14.915, "المبيعات 5.6 مليار دولار"),
-            (15.0, 19.915, "وضريبة الأرباح 84–168 مليون"),
-            (20.0, 25.0, "الحساب الكامل بالفيديو"),
-        ),
-        "facebook_copy": (
-            "94% من الفلوس بالعراق كاش خارج المصارف، والوزارة الجديدة توعد بـ«صفر نقد» وتطبيق «عراق باس» وتگول الاقتصاد الرقمي راح يصير ثاني أكبر مصدر إيرادات بعد النفط!\n"
-            "بس من تحسبها بالأرقام الرسمية: مبيعات التجارة الإلكترونية 5.6 مليار دولار، وضريبة الأرباح النظرية 84 إلى 168 مليون دولار فقط مقابل 2.4–2.6 تريليون دينار (> 1.8 مليار دولار) للكمارك وحدها.\n"
-            "شاهد التحقيق الكامل بالوثائق والمصادر بالرابط المثبّت بأول تعليق 👇\n"
-            "#العراق #بغداد #الاقتصاد_الرقمي #عراق_باس #التجارة_الإلكترونية #الفرقدي_العراقي"
-        ),
-        "tiktok_shorts_copy": (
-            "94% كاش خارج المصارف… شلون راح نصير «صفر نقد» وهل تطبيقات التوصيل راح تصير أغلى؟ حسبنا أرقام وزارة الاقتصاد الرقمي بالعراق بـ 25 ثانية!\n"
-            "الشرح الكامل والوثائق الرسمية بخانة الفيديو المرتبط (Related Video) 👇\n"
-            "#العراق #الاقتصاد_الرقمي #عراق_باس #صفر_نقد #التحول_الرقمي #الفرقدي_العراقي"
-        ),
-    },
-    "short02": {
-        "short_id": "short02",
-        "slug": "short02_cloud_iraq",
-        "title_ar": "أين تُخزَّن سحابة وبيانات العراق فعلياً؟",
-        "title_en": "Where Iraq's Cloud & Data Actually Live",
-        "duration_target_s": 30.0,
-        "publish_day": "Wednesday",
-        "publish_time_local": "20:00",
-        "long_form_cta_target": "ep01_iraq_digital_ministry#ch03_cloud",
-        "cues_ar": (
-            (0.0, 2.915, "بياناتك بالعراق وين تنخزن؟"),
-            (3.0, 5.915, "بين السحابة الوطنية\nوخوادم الخارج"),
-            (6.0, 9.915, "توطين البيانات يحتاج"),
-            (10.0, 13.915, "مركزاً مشغلاً"),
-            (14.0, 18.915, "المذكرة وحدها ليست"),
-            (19.0, 23.915, "مركز بيانات"),
-            (24.0, 30.0, "وقبل أن تعتمد أي تطبيق\nاسأل نفسك"),
-        ),
-        "facebook_copy": (
-            "بياناتك بالعراق وين تنخزن فعلياً؟ الوزارة اجتمعت ويا كوكل كلاود وشركة كوميرس ووقّعت مذكرة تفاهم للسحابة الوطنية، بس المذكرة وحدها مو مركز بيانات مشتغل!\n"
-            "تفاصيل السحابة الوطنية وملف توطين البيانات ومباحثات كوكل بالفيديو الكامل بالرابط المثبّت بأول تعليق 👇\n"
-            "#العراق #بغداد #السحابة_الوطنية #كوكل_كلاود #حماية_البيانات #الفرقدي_العراقي"
-        ),
-        "tiktok_shorts_copy": (
-            "بياناتك بالعراق وين تنخزن؟ الفرق بين مذكرة تفاهم ويا شركاء كوكل وبين مركز بيانات مشتغل بالعراق بـ 30 ثانية!\n"
-            "التفاصيل الكاملة بخانة الفيديو المرتبط (Related Video) 👇\n"
-            "#العراق #السحابة_الوطنية #كوكل #الاقتصاد_الرقمي #الفرقدي_العراقي"
-        ),
-    },
-    "short03": {
-        "short_id": "short03",
-        "slug": "short03_oil_vs_tech",
-        "title_ar": "الاعتماد النفطي مقابل السيادة الرقمية",
-        "title_en": "Oil Dependence vs Digital Sovereignty",
-        "duration_target_s": 32.0,
-        "publish_day": "Thursday",
-        "publish_time_local": "20:15",
-        "long_form_cta_target": "ep01_iraq_digital_ministry#ch04_money",
-        "cues_ar": (
-            (0.0, 2.915, "التقنية تنافس النفط بالعراق؟"),
-            (3.0, 5.915, "نختبر وعد الثانية بعد النفط"),
-            (6.0, 10.415, "النفط يغطي 88%"),
-            (10.5, 14.915, "من الإيرادات"),
-            (15.0, 20.415, "84 مليون بهامش 10% أقل"),
-            (20.5, 25.915, "من نصف يوم نفط"),
-            (26.0, 32.0, "ومع 88% اعتماد نفطي\nيبقى السؤال"),
-        ),
-        "facebook_copy": (
-            "التقنية تگدر تنافس النفط بالعراق؟ النفط يغطي 88% من إيرادات الدولة، وضريبة أرباح التجارة الإلكترونية (84 مليون دولار بهامش 10%) أقل من نص يوم نفطي واحد!\n"
-            "الحساب الكامل مقارنة بموازنة 2025 والكمارك (2.4–2.6 تريليون دينار) بالرابط المثبّت بأول تعليق 👇\n"
-            "#العراق #موازنة_العراق #الاقتصاد_الرقمي #النفط #التجارة_الإلكترونية #الفرقدي_العراقي"
-        ),
-        "tiktok_shorts_copy": (
-            "النفط 88% من الإيرادات… و84 مليون دولار ضريبة أرباح أقل من نص يوم نفط! نختبر وعد «الثانية بعد النفط» بـ 32 ثانية.\n"
-            "الحساب الكامل بخانة الفيديو المرتبط (Related Video) 👇\n"
-            "#العراق #الاقتصاد_الرقمي #النفط #التحول_الرقمي #الفرقدي_العراقي"
-        ),
-    },
-    "short04": {
-        "short_id": "short04",
-        "slug": "short04_article_19",
-        "title_ar": "المادة 19 والاحتفاظ بـ 80% من الرسوم",
-        "title_en": "Article 19 & Local Tech Retention",
-        "duration_target_s": 34.0,
-        "publish_day": "Friday",
-        "publish_time_local": "20:30",
-        "long_form_cta_target": "ep01_iraq_digital_ministry#ch07_boycott",
-        "cues_ar": (
-            (0.0, 2.915, "المادة 19 تغيّر فاتورتك؟"),
-            (3.0, 6.915, "صلاحية فرض الرسوم\nبضوابط إدارية"),
-            (7.0, 11.415, "الاحتفاظ بنسبة 80%"),
-            (11.5, 15.915, "من إيراد الرسوم"),
-            (16.0, 21.915, "الدستور يمنع فرض"),
-            (22.0, 27.915, "الضريبة بلا قانون"),
-            (28.0, 34.0, "وإذا أُقرت صلاحية 80%\nفالسؤال"),
-        ),
-        "facebook_copy": (
-            "المادة 19 بمسودة موازنة 2027 تمنح صلاحية فرض الرسوم بضوابط إدارية والاحتفاظ بنسبة 80% من إيراداتها — بس الدستور العراقي يمنع فرض الضرائب والرسوم إلا بقانون!\n"
-            "شاهد تفاصيل جلسة التصويت ومسودة موازنة 2027 والمادة 19 بالفيديو الكامل بالرابط المثبّت بأول تعليق 👇\n"
-            "#العراق #موازنة_2027 #المادة_19 #الاقتصاد_الرقمي #الرسوم #الفرقدي_العراقي"
-        ),
-        "tiktok_shorts_copy": (
-            "المادة 19 والاحتفاظ بـ 80% من الرسوم… شلون تنسجم ويا الدستور وهل تغيّر فاتورتك؟ الشرح بـ 34 ثانية!\n"
-            "التحليل القانوني الكامل بخانة الفيديو المرتبط (Related Video) 👇\n"
-            "#العراق #المادة_19 #موازنة_2027 #الاقتصاد_الرقمي #الفرقدي_العراقي"
-        ),
-    },
-    "short05": {
-        "short_id": "short05",
-        "slug": "short05_future_decision",
-        "title_ar": "القرار المؤسسي الحاسم في التحول الرقمي",
-        "title_en": "The Decisive Institutional Choice",
-        "duration_target_s": 36.0,
-        "publish_day": "Saturday",
-        "publish_time_local": "20:45",
-        "long_form_cta_target": "ep01_iraq_digital_ministry#ch13_gtmi",
-        "cues_ar": (
-            (0.0, 2.915, "شلون تخلص معاملتك\nمن الموبايل؟"),
-            (3.0, 6.915, "مؤشر البنك الدولي\nيحسم الفجوة"),
-            (7.0, 11.915, "العراق 46.42% مقابل"),
-            (12.0, 16.915, "الأردن 91%"),
-            (17.0, 23.415, "جهة واحدة بصلاحيات"),
-            (23.5, 29.915, "واضحة لا تداخل"),
-            (30.0, 36.0, "وبين التداخل والحسم\nيرجع السؤال"),
-        ),
-        "facebook_copy": (
-            "العراق بمؤشر البنك الدولي لنضج الحكومة الرقمية GTMI 2025 سجّل 46.42% مقابل 91% للأردن! السر مو بكثرة الوزارات بل بجهة وحدة بصلاحيات واضحة بلا تداخل.\n"
-            "شاهد مقارنة مؤشر GTMI ودرس هيكل الأردن والاختبارات الثلاثة بالفيديو الكامل بالرابط المثبّت بأول تعليق 👇\n"
-            "#العراق #الحوكمة_الرقمية #عراق_باس #بوابة_أور #التحول_الرقمي #الفرقدي_العراقي"
-        ),
-        "tiktok_shorts_copy": (
-            "العراق 46.42% مقابل الأردن 91% بمؤشر البنك الدولي GTMI… شلون تخلص معاملتك من الموبايل بدون ورق؟ بـ 36 ثانية!\n"
-            "التحقيق الكامل بخانة الفيديو المرتبط (Related Video) 👇\n"
-            "#العراق #التحول_الرقمي #عراق_باس #بوابة_أور #الفرقدي_العراقي"
-        ),
-    },
-}
-
-_RLM = "\u200f"
-_LRI = "\u2066"
-_PDI = "\u2069"
-_LATIN_NUM_RUN_RE = re.compile(r"[0-9]+(?:[.,][0-9]+)?%?")
-
-
-def _format_ar_short_line_bidi(line: str) -> str:
-    """Wrap numeric runs with LRI..PDI and prefix line with RLM for clean RTL WebVTT/SRT display."""
-    isolated = _LATIN_NUM_RUN_RE.sub(lambda m: f"{_LRI}{m.group(0)}{_PDI}", line.strip())
-    return f"{_RLM}{isolated}"
-
-
-def _format_short_vtt(cues: Sequence[SubtitleCue], language: str = "ar") -> str:
-    """Format vertical Short WebVTT (AR or EN) with `line:62% position:44%` safe-zone cue settings."""
-    out = ["WEBVTT", "Kind: captions", f"Language: {language}", ""]
-    for cue in cues:
-        out.append(f"{cue.start_vtt} --> {cue.end_vtt} {SHORTS_VTT_SAFE_ZONE}")
-        out.append(cue.text)
-        out.append("")
-    return "\n".join(out)
-
-
-def _format_short_ar_vtt(cues: Sequence[SubtitleCue]) -> str:
-    """Format Arabic vertical Short WebVTT with safe-zone positioning above bottom platform UI."""
-    return _format_short_vtt(cues, language="ar")
-
-
-def validate_shorts_packaging_consistency(
-    cadence_data: dict[str, object] | None = None,
-    *,
-    max_cpl: int = SHORTS_MAX_CPL,
-) -> dict[str, object]:
-    """Validate all 5 cataloged Shorts (short01..short05) for consistent durations, <= 28 CPL,
-    approved 'كوكل' terminology, and zero conflicting 45-55s Facebook Reel specs."""
-    errors: list[str] = []
-    expected_ids = ("short01", "short02", "short03", "short04", "short05")
-    durations: dict[str, float] = {}
-
-    for sid in expected_ids:
-        spec = SHORTS_CATALOG_DATA.get(sid)
-        if spec is None:
-            errors.append(f"Missing cataloged Short {sid!r} in SHORTS_CATALOG_DATA.")
-            continue
-        dur = float(spec["duration_target_s"])  # type: ignore[arg-type]
-        durations[sid] = dur
-        if not (20.0 <= dur <= 40.0):
-            errors.append(f"Short {sid} duration_target_s={dur}s outside unified 20-40s Shorts range.")
-        cues = spec["cues_ar"]
-        last_end = float(cues[-1][1])  # type: ignore[index]
-        if abs(last_end - dur) > 0.5:
-            errors.append(f"Short {sid} duration_target_s={dur}s mismatches last cue end {last_end}s.")
-
-        for field in ("title_ar", "facebook_copy", "tiktok_shorts_copy"):
-            text_val = str(spec.get(field) or "")
-            try:
-                enforce_approved_arabic_terminology(text_val)
-            except ValueError as exc:
-                errors.append(f"Short {sid}.{field}: {exc}")
-            if _CONFLICTING_REEL_DURATION_RE.search(text_val):
-                errors.append(f"Short {sid}.{field} contains conflicting 45-55s Reel duration spec.")
-
-        for idx, (_s, _e, raw_ar) in enumerate(cues, start=1):  # type: ignore[arg-type]
-            try:
-                enforce_approved_arabic_terminology(str(raw_ar))
-            except ValueError as exc:
-                errors.append(f"Short {sid} cue {idx}: {exc}")
-            for ln in str(raw_ar).splitlines():
-                if len(ln.strip()) > max_cpl:
-                    errors.append(f"Short {sid} AR cue {idx} exceeds {max_cpl} CPL ({len(ln.strip())}).")
-            en_txt = _lookup_en_by_cue_key(str(raw_ar), SHORTS_EN_BY_AR_KEY)
-            if en_txt is None:
-                errors.append(f"Short {sid} cue {idx} missing EN translation in SHORTS_EN_BY_AR_KEY.")
-            else:
-                for ln in en_txt.splitlines():
-                    if len(ln.strip()) > max_cpl:
-                        errors.append(f"Short {sid} EN cue {idx} exceeds {max_cpl} CPL ({len(ln.strip())}): {ln!r}")
-
-    if cadence_data is not None:
-        pub = cadence_data.get("publishing_cadence") or {}
-        lf = pub.get("long_form") or {}  # type: ignore[union-attr]
-        fb_comp = lf.get("facebook_companion") or {}  # type: ignore[union-attr]
-        fb_fmt = str(fb_comp.get("format") or "")
-        if _CONFLICTING_REEL_DURATION_RE.search(fb_fmt):
-            errors.append(
-                f"Conflicting Facebook Reel duration spec {fb_fmt!r}; align with unified 25-36s Shorts catalog."
-            )
-        sh = pub.get("vertical_shorts") or {}  # type: ignore[union-attr]
-        scheduled = sh.get("scheduled_shorts") or []  # type: ignore[union-attr]
-        sched_by_id = {str(item.get("short_id")): item for item in scheduled if isinstance(item, dict)}
-        for sid in expected_ids:
-            if sid not in sched_by_id:
-                errors.append(f"Cadence missing scheduled Short {sid!r}.")
-            elif sid in durations:
-                sched_dur = float(sched_by_id[sid].get("duration_target_s") or 0.0)
-                if abs(sched_dur - durations[sid]) > 0.5:
-                    errors.append(
-                        f"Short {sid} cadence duration {sched_dur}s != catalog duration {durations[sid]}s."
-                    )
-
-    return {
-        "passed": len(errors) == 0,
-        "shorts_count": len(durations),
-        "durations": durations,
-        "errors": errors,
-    }
-
-
-def render_shorts_metadata_section(cadence_path: Path = DEFAULT_CADENCE_JSON) -> str:
-    """Render complete per-Short publish copy blocks (short01..short05) for dist/metadata_seo.md."""
-    scheduled: list[dict[str, object]] = []
-    if cadence_path.is_file():
-        cad = json.loads(cadence_path.read_text(encoding="utf-8"))
-        scheduled = list(
-            ((cad.get("publishing_cadence") or {}).get("vertical_shorts") or {}).get("scheduled_shorts") or []
-        )
-    if not scheduled:
-        scheduled = [
-            {
-                "short_id": sid,
-                "slug": data["slug"],
-                "title_ar": data["title_ar"],
-                "duration_target_s": data["duration_target_s"],
-                "publish_day": data["publish_day"],
-                "publish_time_local": data["publish_time_local"],
-                "long_form_cta_target": data["long_form_cta_target"],
-            }
-            for sid, data in SHORTS_CATALOG_DATA.items()
-        ]
-
-    lines: list[str] = [
-        "## 6. خطة التوزيع المتعدد ونصوص النشر الجاهزة (فيسبوك ريل + تيك توك شورتس — Short 01 – Short 05)",
-        "",
-        "- **القاعدة الموحدة للشورتس (5 مقاطع عمودية أصلية `1080×1920` بمدد `25–36 ثانية` موحّدة ليوتيوب شورتس وتيك توك وفيسبوك ريلز):** كل مقطع يُنشر بين `19:30` و`21:00` بتوقيت بغداد مع ترجمة عربية وإنجليزية (`<= 28` حرفاً/سطر، إعدادات WebVTT الآمنة `line:62% position:44%`) وربط مباشر بخانة الفيديو المرتبط (`Related Video`).",
-        "",
-    ]
-    for item in scheduled:
-        sid = str(item["short_id"])
-        cat = SHORTS_CATALOG_DATA[sid]
-        slug = str(item.get("slug") or cat["slug"])
-        title_ar = str(item.get("title_ar") or cat["title_ar"])
-        dur = float(item.get("duration_target_s") or cat["duration_target_s"])
-        day = str(item.get("publish_day") or cat["publish_day"])
-        pub_time = str(item.get("publish_time_local") or cat["publish_time_local"])
-        cta = str(item.get("long_form_cta_target") or cat["long_form_cta_target"])
-        fb_copy = str(cat["facebook_copy"])
-        tt_copy = str(cat["tiktok_shorts_copy"])
-
-        lines.append(f"### {sid.upper()} (`{sid}` — `{slug}`): {title_ar}")
-        lines.append(
-            f"- **المدة المعتمدة:** `{dur:.1f}s` (`{dur:.1f} ثانية`، أبعاد عمودية `1080×1920`، ترجمة عربية `<= 28` حرفاً/سطر)."
-        )
-        lines.append(f"- **موعد النشر:** `{day}` الساعة `{pub_time}` بتوقيت بغداد.")
-        lines.append(f"- **خانة الفيديو المرتبط (`Related Video`):** `{cta}`")
-        lines.append(
-            f"- **ملفات الترجمة:** `dist/captions_{sid}.ar.srt`, `dist/captions_{sid}.ar.vtt`, `dist/captions_{sid}.en.srt`, `dist/captions_{sid}.en.vtt`"
-        )
-        lines.append("")
-        lines.append("#### نص منشور فيسبوك الجاهز للنشر (Facebook Reel / Post Copy)")
-        lines.append("")
-        for fln in fb_copy.splitlines():
-            lines.append(f"> {fln}")
-        lines.append("")
-        lines.append("#### نص منشور تيك توك ويوتيوب شورتس الجاهز للنشر (TikTok & Shorts Copy)")
-        lines.append("")
-        for tln in tt_copy.splitlines():
-            lines.append(f"> {tln}")
-        lines.append("")
-
-    lines.extend(
-        [
-            "- **متابعة الأداء (بعد 48 ساعة و7 أيام):**",
-            "  - مراجعة احتفاظ المقدمة عند `0:30` (هدف القناة 75–85% مع عتبة تنبيه 60%)، ومتوسط نسبة المشاهدة APV (هدف القناة 45% إلى 55%+ مع عتبة تنبيه 26%)، ونسبة النقر CTR، وتغيير متغير واحد فقط في الفيديو القادم دون قصّ المواضيع أو المدة.",
-        ]
-    )
-    return enforce_approved_arabic_terminology("\n".join(lines) + "\n")
-
-
-def export_all_shorts_captions(
-    deliver_dir: Path = DELIVER_DIR,
-    cadence_path: Path = DEFAULT_CADENCE_JSON,
-    *,
-    max_ar_cpl: int = SHORTS_MAX_CPL,
-    max_en_cpl: int = SHORTS_MAX_CPL,
-    max_cps: float = EN_MAX_CPS,
-) -> dict[str, object]:
-    """Manim-free exporter generating timing-synced AR+EN SRT/VTT for all scheduled Shorts (short01..short05)
-    while keeping legacy `captions_short.{ar,en}.{srt,vtt}` synced to `short01`."""
-    d_dir = Path(deliver_dir)
-    d_dir.mkdir(parents=True, exist_ok=True)
-
-    short_ids: list[str] = []
-    if cadence_path.is_file():
-        cad = json.loads(cadence_path.read_text(encoding="utf-8"))
-        for entry in (
-            ((cad.get("publishing_cadence") or {}).get("vertical_shorts") or {}).get("scheduled_shorts") or []
-        ):
-            sid = str(entry.get("short_id") or "").strip()
-            if sid:
-                short_ids.append(sid)
-    if not short_ids:
-        short_ids = list(SHORTS_CATALOG_DATA.keys())
-
-    exported: dict[str, dict[str, object]] = {}
-    for sid in short_ids:
-        if sid not in SHORTS_CATALOG_DATA:
-            raise ValueError(f"Scheduled Short {sid!r} missing from SHORTS_CATALOG_DATA")
-        spec = SHORTS_CATALOG_DATA[sid]
-        raw_cues = spec["cues_ar"]
-        ar_cues: list[SubtitleCue] = []
-        for idx, (start_s, end_s, raw_txt) in enumerate(raw_cues, start=1):  # type: ignore[arg-type]
-            enforce_approved_arabic_terminology(raw_txt)
-            ar_lines = [ln.strip() for ln in str(raw_txt).splitlines() if ln.strip()]
-            for ln in ar_lines:
-                if len(ln) > max_ar_cpl:
-                    raise ValueError(
-                        f"Short {sid} cue {idx} exceeds {max_ar_cpl} CPL ({len(ln)}): {ln!r}"
-                    )
-            formatted_ar = "\n".join(_format_ar_short_line_bidi(ln) for ln in ar_lines)
-            ar_cues.append(
-                SubtitleCue(
-                    index=idx,
-                    start_srt=format_srt_timestamp(float(start_s)),
-                    end_srt=format_srt_timestamp(float(end_s)),
-                    text=formatted_ar,
-                )
-            )
-
-        ar_srt_p = d_dir / f"captions_{sid}.ar.srt"
-        ar_vtt_p = d_dir / f"captions_{sid}.ar.vtt"
-        en_srt_p = d_dir / f"captions_{sid}.en.srt"
-        en_vtt_p = d_dir / f"captions_{sid}.en.vtt"
-
-        ar_srt_text = format_srt(ar_cues)
-        ar_vtt_text = _format_short_ar_vtt(ar_cues)
-        ar_srt_p.write_text(ar_srt_text, encoding="utf-8")
-        ar_vtt_p.write_text(ar_vtt_text, encoding="utf-8")
-
-        en_res = export_short_en_captions(
-            ar_srt_path=ar_srt_p,
-            en_srt_path=en_srt_p,
-            en_vtt_path=en_vtt_p,
-            max_cpl=max_en_cpl,
-            max_cps=max_cps,
-        )
-
-        # Keep legacy captions_short.{ar,en}.{srt,vtt} synced to short01
-        if sid == "short01":
-            (d_dir / "captions_short.ar.srt").write_text(ar_srt_text, encoding="utf-8")
-            _cue_ids = (
-                "HOOK_0_3S",
-                "PROMISE_3_5S",
-                "ESCALATE_5_10S",
-                "PAYOFF_10_20S_1",
-                "PAYOFF_10_20S_2",
-                "BRIDGE_OUTRO",
-            )
-            legacy_vtt_lines = ["WEBVTT", "Kind: captions", "Language: ar", ""]
-            for i, cue in enumerate(ar_cues):
-                cid = _cue_ids[i] if i < len(_cue_ids) else f"CUE_{i + 1}"
-                legacy_vtt_lines.append(cid)
-                legacy_vtt_lines.append(
-                    f"{cue.start_vtt} --> {cue.end_vtt} line:62% position:44% align:middle"
-                )
-                legacy_vtt_lines.append(cue.text)
-                legacy_vtt_lines.append("")
-            (d_dir / "captions_short.ar.vtt").write_text(
-                "\n".join(legacy_vtt_lines), encoding="utf-8"
-            )
-            (d_dir / "captions_short.en.srt").write_text(
-                en_srt_p.read_text(encoding="utf-8"), encoding="utf-8"
-            )
-            (d_dir / "captions_short.en.vtt").write_text(
-                en_vtt_p.read_text(encoding="utf-8"), encoding="utf-8"
-            )
-
-        exported[sid] = {
-            "cue_count": len(ar_cues),
-            "ar_srt": str(ar_srt_p),
-            "ar_vtt": str(ar_vtt_p),
-            "en_srt": str(en_srt_p),
-            "en_vtt": str(en_vtt_p),
-            "sync_ok": bool(en_res["passed"]),
-        }
-
-    return {
-        "passed": True,
-        "shorts_count": len(exported),
-        "shorts": exported,
-    }
 
 
 CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = (
@@ -2495,7 +1953,6 @@ def validate_kit(
         if isinstance(cadence, dict):
             pub = cadence.get("publishing_cadence") or {}
             lf = pub.get("long_form") or {}
-            sh = pub.get("vertical_shorts") or {}
 
             if set(lf.get("days") or []) != {"Tuesday", "Saturday"}:
                 errors.append("Long-form cadence days must be ['Tuesday', 'Saturday'].")
@@ -2503,10 +1960,8 @@ def validate_kit(
                 errors.append("Long-form publish_time_local must be '16:00'.")
             if lf.get("timezone") != "Asia/Baghdad":
                 errors.append("Long-form timezone must be 'Asia/Baghdad'.")
-            if sh.get("window_start_local") != "19:30" or sh.get("window_end_local") != "21:00":
-                errors.append("Vertical Shorts window must be 19:30-21:00.")
-            if sh.get("timezone") != "Asia/Baghdad":
-                errors.append("Vertical Shorts timezone must be 'Asia/Baghdad'.")
+            if "vertical_shorts" in pub:
+                errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
 
             vp9_chk = cadence.get("private_upload_vp9_4k60_checklist") or {}
             if vp9_chk.get("initial_visibility") != "Private":
@@ -2524,7 +1979,7 @@ def validate_kit(
                     errors.append(f"Missing analytics review window {win_key!r}.")
                     continue
                 metrics = win.get("metrics") or {}
-                for m_key in ("ctr", "retention_0_30", "apv", "shorts_to_long_funnel"):
+                for m_key in ("ctr", "retention_0_30", "apv"):
                     m_obj = metrics.get(m_key)
                     if not isinstance(m_obj, dict):
                         errors.append(f"Window {win_key!r} missing metric {m_key!r}.")
@@ -2588,21 +2043,9 @@ def build_cli() -> argparse.ArgumentParser:
         help="Generate & validate dist/captions.en.srt, dist/captions.en.vtt, and dist/localization_manifest.json.",
     )
     parser.add_argument(
-        "--export-short-en-captions",
-        nargs="?",
-        const=str(DELIVER_DIR / "captions_short.ar.srt"),
-        metavar="SHORT_AR_SRT",
-        help="Generate & validate cue-keyed English SRT & VTT for a vertical Short Arabic SRT.",
-    )
-    parser.add_argument(
-        "--export-all-shorts",
-        action="store_true",
-        help="Generate & validate synced AR+EN SRT & VTT for all scheduled Shorts (short01..short05) without Manim.",
-    )
-    parser.add_argument(
         "--sync-all",
         action="store_true",
-        help="Run compile-ar-captions, export-en-captions, and export-all-shorts in one unified pass.",
+        help="Run compile-ar-captions and export-en-captions in one unified pass.",
     )
     parser.add_argument(
         "--verify-vp9",
@@ -2639,8 +2082,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not (
         args.compile_ar_captions
         or args.export_en_captions
-        or args.export_short_en_captions
-        or args.export_all_shorts
         or args.sync_all
         or args.verify_vp9
         or args.validate_kit
@@ -2674,30 +2115,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             "en_vtt": str(args.en_vtt),
             "manifest": str(args.manifest),
         }
-
-    if args.export_short_en_captions:
-        results["export_short_en_captions"] = export_short_en_captions(
-            ar_srt_path=Path(args.export_short_en_captions),
-        )
-
-    if args.export_all_shorts or args.sync_all:
-        results["export_all_shorts"] = export_all_shorts_captions(
-            deliver_dir=args.ar_srt.parent,
-            cadence_path=args.cadence_json,
-        )
-        if args.sync_all and args.metadata_seo.is_file():
-            meta_txt = args.metadata_seo.read_text(encoding="utf-8")
-            sec6_new = render_shorts_metadata_section(cadence_path=args.cadence_json)
-            sec6_pat = re.compile(r"## 6\..*\Z", re.S)
-            if sec6_pat.search(meta_txt):
-                args.metadata_seo.write_text(
-                    sec6_pat.sub(lambda _: sec6_new, meta_txt, count=1),
-                    encoding="utf-8",
-                )
-                results["sync_shorts_metadata"] = {
-                    "passed": True,
-                    "metadata_seo": str(args.metadata_seo),
-                }
 
     if args.verify_vp9:
         vp9_report = verify_vp9_4k60(

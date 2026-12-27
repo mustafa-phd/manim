@@ -27,27 +27,12 @@ MEDIA_EXTENSIONS = frozenset({
     ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v",
     ".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus",
 })
-SHORT_DELIVERABLE_RE = re.compile(
-    r"(?:^captions_short(?:[_\-.]|$)|^shorts?(?:\d+)?(?:[_\-.]|$)|_short_\d+x\d+|_shorts?(?:\d+)?\.(?:mp4|mov|mkv|webm))",
-    re.IGNORECASE,
-)
 
 
 def is_media_file(path: str | Path) -> bool:
     """Return True if path has an audio or video media container extension."""
     return Path(path).suffix.lower() in MEDIA_EXTENSIONS
 
-
-def is_short_deliverable(path: str | Path) -> bool:
-    """Return True if path belongs to a vertical Short deliverable (captions or video).
-
-    Short deliverables have 30-60s durations and must not be checked against
-    long-form episode chapter timestamps.
-    """
-    p = Path(path)
-    if SHORT_DELIVERABLE_RE.search(p.name):
-        return True
-    return any(part.lower() == "shorts" for part in p.parts[:-1])
 
 _MD_CHAPTER_RE = re.compile(r"-\s+`(\d{2}:\d{2}(?::\d{2})?)`\s+(.+)")
 _TXT_CHAPTER_RE = re.compile(r"^(\d{2}:\d{2}(?::\d{2})?)\s+(.+)$")
@@ -319,11 +304,11 @@ def main(argv=None):
     except (ValueError, FileNotFoundError, RuntimeError, json.JSONDecodeError) as exc:
         raise SystemExit(str(exc)) from exc
 
-    # Validate long-form chapters against bundled long-form SRT/VTT captions (excluding Short captions)
+    # Validate long-form chapters against bundled SRT/VTT captions
     if chapters:
         last_ch_sec = int(chapters[-1]["start_seconds"])
         for src in validated_all:
-            if src.suffix.lower() in {".srt", ".vtt"} and not is_short_deliverable(src):
+            if src.suffix.lower() in {".srt", ".vtt"}:
                 sub_end = parse_subtitle_end_seconds(src)
                 if sub_end is not None and last_ch_sec >= sub_end:
                     raise SystemExit(
@@ -347,7 +332,7 @@ def main(argv=None):
                 raise SystemExit(f"Output collision: {dst} already exists")
             shutil.copy2(src, dst)
             facts = media_facts(dst, timeout=a.timeout) if is_media_file(dst) else None
-            if chapters and facts and facts.get("duration") is not None and not is_short_deliverable(src):
+            if chapters and facts and facts.get("duration") is not None:
                 try:
                     media_dur = float(facts["duration"])
                 except (TypeError, ValueError):

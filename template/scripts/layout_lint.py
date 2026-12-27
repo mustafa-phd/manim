@@ -2,7 +2,7 @@
 
 Checks (each issue is a dict with kind, time, detail):
   empty       text object with no glyphs (e.g. Text() on a lam+alef Arabic string)
-  too_small   scaled (effective) font_size below the minimum (>= 38pt landscape, >= 42pt vertical)
+  too_small   scaled (effective) font_size below the minimum (>= 38pt landscape)
   low_opacity text fill opacity below minimum (catches dimmed/faded Arabic text)
   outside     text bounding box leaves the 80 % SMPTE safe area
   overlap     two text objects overlap by more than 5 % of the smaller one
@@ -44,7 +44,6 @@ except ImportError:  # pragma: no cover - allows pure-Python tests without Manim
     TEXT_TYPES = ()
 
 MIN_FONT_SIZE_LANDSCAPE = 38
-MIN_FONT_SIZE_VERTICAL = 42
 MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
 TITLE_SAFE_RATIO = 0.80
@@ -163,7 +162,7 @@ def lint_scene(scene, bounds=None, max_active=6, min_size=None, check_contrast=T
     """Return a list of issues for the scene's current state. bounds = (x0, x1, y0, y1) safe area."""
     w, h = config.frame_width, config.frame_height
     if min_size is None:
-        min_size = MIN_FONT_SIZE_VERTICAL if w < h else MIN_FONT_SIZE_LANDSCAPE
+        min_size = MIN_FONT_SIZE_LANDSCAPE
     if bounds is None:
         r = TITLE_SAFE_RATIO / 2.0
         bounds = (-w * r, w * r, -h * r, h * r)  # 80 % SMPTE title-safe

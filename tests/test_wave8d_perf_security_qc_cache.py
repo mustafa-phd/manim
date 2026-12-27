@@ -96,37 +96,19 @@ def test_pyproject_toml_discovers_root_and_template_without_shadowing():
     assert not any(p.startswith("template") for p in pytest_opts["pythonpath"])
 
 
-def test_audit_deliver_validates_shorts_palette_and_caption_readability(tmp_path, monkeypatch):
+def test_audit_deliver_validates_caption_readability(tmp_path):
     from pipeline import qc_local
-    import shorts.theme as shorts_theme
 
-    # 1. Shorts palette check passes on current HEAD
-    pal_ok = qc_local.check_shorts_palette()
-    assert pal_ok["ok"] is True
-    assert pal_ok["pairs_checked"] >= 10
-    assert pal_ok["violations"] == []
-
-    # 2. Shorts palette failure is caught when validate_shorts_palette raises
-    monkeypatch.setattr(
-        shorts_theme,
-        "validate_shorts_palette",
-        lambda: (_ for _ in ()).throw(ValueError("TEXT on BG: 2.10:1")),
-    )
-    pal_fail = qc_local.check_shorts_palette()
-    assert pal_fail["ok"] is False
-    assert any("2.10:1" in v for v in pal_fail["violations"])
-    monkeypatch.undo()
-
-    # 3. Live dist/ captions pass readability audit
+    # 1. Live dist/ captions pass readability audit (main video captions only)
     live_cap = qc_local.check_captions_readability(REPO_ROOT / "dist")
     assert live_cap["ok"] is True, live_cap["violations"]
-    assert "captions_short.ar.vtt" in live_cap["files_checked"]
     assert "captions.ar.vtt" in live_cap["files_checked"]
+    assert not any("captions_short" in f for f in live_cap["files_checked"])
 
-    # 4. Bad captions (> 2 lines, > 42 chars/line, overlap, missing VTT header) are caught
+    # 2. Bad captions (> 2 lines, > 42 chars/line, overlap, missing VTT header) are caught
     bad_deliver = tmp_path / "dist"
     bad_deliver.mkdir()
-    (bad_deliver / "captions_short.ar.vtt").write_text(
+    (bad_deliver / "captions.ar.vtt").write_text(
         "NOTVTT\n\n"
         "00:00:00.000 --> 00:00:03.000\n"
         "سطر أول طويل جداً يتجاوز الحد المسموح به وهو اثنان وأربعون حرفاً في السطر الواحد\n"

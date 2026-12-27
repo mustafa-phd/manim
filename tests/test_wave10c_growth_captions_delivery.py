@@ -1,4 +1,4 @@
-"""Wave 10C regression tests: Growth, Captions, Multi-Short Delivery & Thumbnail/Metadata Sync."""
+"""Wave 10C regression tests: Growth, Captions, Main-Video Delivery & Thumbnail/Metadata Sync."""
 
 from __future__ import annotations
 
@@ -81,45 +81,8 @@ def test_banned_caption_claim_scanner_catches_retracted_claims_and_typos() -> No
 
 
 # ---------------------------------------------------------------------------
-# 2. Multi-Short Delivery & Metadata/Sources Synchronization
+# 2. Metadata/Sources Synchronization
 # ---------------------------------------------------------------------------
-def test_all_five_scheduled_shorts_have_synced_bilingual_captions_and_copy(tmp_path: Path) -> None:
-    cadence = json.loads((DELIVER_DIR / "analytics_cadence.json").read_text(encoding="utf-8"))
-    scheduled = cadence["publishing_cadence"]["vertical_shorts"]["scheduled_shorts"]
-    assert len(scheduled) == 5
-
-    meta_text = (DELIVER_DIR / "metadata_seo.md").read_text(encoding="utf-8")
-    for entry in scheduled:
-        sid = entry["short_id"]
-        slug = entry["slug"]
-        assert slug in meta_text, f"metadata_seo.md missing Short slug {slug}"
-        assert entry["long_form_cta_target"] in meta_text
-
-        ar_srt = DELIVER_DIR / f"captions_{sid}.ar.srt"
-        ar_vtt = DELIVER_DIR / f"captions_{sid}.ar.vtt"
-        en_srt = DELIVER_DIR / f"captions_{sid}.en.srt"
-        en_vtt = DELIVER_DIR / f"captions_{sid}.en.vtt"
-        for p in (ar_srt, ar_vtt, en_srt, en_vtt):
-            assert p.is_file(), f"Missing {p.name}"
-
-        ar_cues = loc.parse_srt(ar_srt.read_text(encoding="utf-8"))
-        en_cues = loc.parse_srt(en_srt.read_text(encoding="utf-8"))
-        assert len(ar_cues) == len(en_cues) >= 6
-        for ac, ec in zip(ar_cues, en_cues):
-            assert ac.start_srt == ec.start_srt
-            assert ac.end_srt == ec.end_srt
-        assert loc.validate_en_captions(en_cues, max_cpl=34, max_cps=20.0, max_lines=2) == []
-
-    # Verify Manim-free export_all_shorts_captions runs cleanly into an isolated tmp_path
-    out = loc.export_all_shorts_captions(
-        deliver_dir=tmp_path,
-        cadence_path=DELIVER_DIR / "analytics_cadence.json",
-    )
-    assert out["passed"] is True
-    assert out["shorts_count"] == 5
-    assert (tmp_path / "captions_short.en.vtt").is_file()
-
-
 def test_srt_chapter_resolver_and_evergreen_metadata_sync(tmp_path: Path) -> None:
     resolved = sources_tool.resolve_chapters_from_srt(DELIVER_DIR / "captions.ar.srt")
     assert len(resolved) == 14
@@ -205,11 +168,10 @@ def test_runtime_mobject_embedded_text_inspector_catches_injected_text() -> None
     assert tg._mobject_has_embedded_text(dirty_group) is True
 
 
-def test_live_delivery_qc_passes_and_rejects_embedded_text_or_missing_short(tmp_path: Path) -> None:
+def test_live_delivery_qc_passes_and_rejects_embedded_text_or_stray_short(tmp_path: Path) -> None:
     live = qc_local.check_live_delivery_readiness(REPO_ROOT)
     assert live["ok"] is True, f"Live QC failed: {live['violations']}"
-    assert live["checks"]["multi_short_delivery"]["ok"] is True
-    assert live["checks"]["multi_short_delivery"]["scheduled_count"] == 5
+    assert live["checks"]["no_shorts_artifacts"]["ok"] is True
 
     # Build isolated copy of dist/ + plan/ to test negative QC failure paths
     shutil.copytree(DELIVER_DIR, tmp_path / "dist")
@@ -221,12 +183,12 @@ def test_live_delivery_qc_passes_and_rejects_embedded_text_or_missing_short(tmp_
     tm_data["variants"]["variant_b"]["hero_embedded_text"] = True
     tm_path.write_text(json.dumps(tm_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 2. Delete a scheduled Short caption file -> must fail multi_short_delivery
-    (tmp_path / "dist" / "captions_short04.en.vtt").unlink()
+    # 2. Drop a stray Short caption file -> must fail no_shorts_artifacts
+    (tmp_path / "dist" / "captions_short04.en.vtt").write_text("WEBVTT\n\n", encoding="utf-8")
 
     bad = qc_local.check_live_delivery_readiness(tmp_path)
     assert bad["ok"] is False
     assert bad["checks"]["thumbnails_manifest"]["ok"] is False
     assert any("hero_embedded_text" in v for v in bad["checks"]["thumbnails_manifest"]["violations"])
-    assert bad["checks"]["multi_short_delivery"]["ok"] is False
-    assert any("captions_short04.en.vtt" in v for v in bad["checks"]["multi_short_delivery"]["violations"])
+    assert bad["checks"]["no_shorts_artifacts"]["ok"] is False
+    assert any("captions_short04.en.vtt" in v for v in bad["checks"]["no_shorts_artifacts"]["violations"])

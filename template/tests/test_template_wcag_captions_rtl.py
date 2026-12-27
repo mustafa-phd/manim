@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import ast
 import importlib.util
-import re
 import sys
 import types
 from pathlib import Path
@@ -34,9 +33,7 @@ for _p in (TEMPLATE_ROOT, BRAND_DIR, SCRIPTS_DIR):
 
 import captions  # noqa: E402
 import layout_lint  # noqa: E402
-import short_captions  # noqa: E402
 import theme  # noqa: E402
-import theme_vertical  # noqa: E402
 
 
 def _load_fresh(name: str, path: Path):
@@ -56,36 +53,21 @@ template_ar = _load_fresh("_wave7a_template_arabic_text", TEMPLATE_ROOT / "arabi
 
 def test_wcag_helpers_single_source_of_truth_no_duplicate_math():
     wcag_names = ("_lin", "luminance", "contrast_ratio", "wcag_ok", "best_text_color", "ensure_contrast")
-    for mod in (template_ar, theme_vertical):
-        for fn_name in wcag_names:
-            assert getattr(mod, fn_name) is getattr(theme, fn_name), (
-                f"{mod.__name__}.{fn_name} must be re-exported directly from template/brand/theme.py"
-            )
+    for fn_name in wcag_names:
+        assert getattr(template_ar, fn_name) is getattr(theme, fn_name), (
+            f"{template_ar.__name__}.{fn_name} must be re-exported directly from template/brand/theme.py"
+        )
 
     # AST verification: zero duplicate WCAG helper function definitions
-    for rel_path in (TEMPLATE_ROOT / "arabic_text.py", TEMPLATE_ROOT / "theme_vertical.py"):
-        tree = ast.parse(rel_path.read_text(encoding="utf-8"), filename=str(rel_path))
-        defined = {
-            node.name
-            for node in ast.walk(tree)
-            if isinstance(node, ast.FunctionDef)
-        }
-        dupes = defined.intersection(wcag_names)
-        assert not dupes, f"{rel_path.name} still defines duplicated WCAG helpers: {sorted(dupes)}"
-
-
-def test_theme_vertical_delegates_to_validate_palette_without_duplicate_24_pair_loop(monkeypatch):
-    src = (TEMPLATE_ROOT / "theme_vertical.py").read_text(encoding="utf-8")
-    assert '("TEXT", "BG", False)' not in src, "Duplicated 24-pair WCAG tuple list must be removed"
-    assert "validate_palette" in src
-
-    # Valid vertical theme passes
-    theme_vertical.validate_vertical_theme()
-
-    # Failing contrast token is caught via delegated validate_palette()
-    monkeypatch.setattr(theme_vertical.C_VERTICAL, "BAD", "#12002B")
-    with pytest.raises(ValueError, match="BAD on BG"):
-        theme_vertical.validate_vertical_theme()
+    rel_path = TEMPLATE_ROOT / "arabic_text.py"
+    tree = ast.parse(rel_path.read_text(encoding="utf-8"), filename=str(rel_path))
+    defined = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef)
+    }
+    dupes = defined.intersection(wcag_names)
+    assert not dupes, f"{rel_path.name} still defines duplicated WCAG helpers: {sorted(dupes)}"
 
 
 def test_layout_lint_uses_wcag_22_srgb_threshold_0_04045():
@@ -165,33 +147,6 @@ def test_validate_enforces_no_line_end_on_arabic_function_words(tmp_path):
     with pytest.raises(SystemExit) as exc:
         captions.main(["--validate", str(bad_vtt)])
     assert exc.value.code == 1
-
-
-def _blend_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
-    f = [int(fg_hex.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)]
-    b = [int(bg_hex.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)]
-    return "#" + "".join(f"{round(alpha * x + (1.0 - alpha) * y):02X}" for x, y in zip(f, b))
-
-
-def test_short_captions_burn_in_box_opacity_and_wcag_aa_contrast():
-    cmd = short_captions.build_burn_captions_cmd("in.mp4", "subs.ar.srt", "out.mp4")
-    vf = cmd[cmd.index("-vf") + 1]
-    assert "FontName=Noto Kufi Arabic" in vf
-
-    m = re.search(r"BackColour=&H([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})", vf)
-    assert m is not None, f"BackColour not found in FFmpeg style: {vf}"
-    aa, bb, gg, rr = (int(g, 16) for g in m.groups())
-    opacity = 1.0 - (aa / 255.0)
-    assert opacity >= 0.85, f"Caption box opacity {opacity:.3f} < 0.85"
-
-    box_hex = f"#{rr:02X}{gg:02X}{bb:02X}"
-    # Worst-case white video background behind semi-opaque caption box must still pass >= 4.5:1
-    worst_case_bg = _blend_hex(box_hex, "#FFFFFF", opacity)
-    ratio = theme.contrast_ratio("#FFFFFF", worst_case_bg)
-    assert ratio >= 4.5, f"White text on caption box over white video = {ratio:.2f}:1 (< 4.5:1)"
-
-    with pytest.raises(ValueError, match="Noto Kufi Arabic"):
-        short_captions.build_burn_captions_cmd("in.mp4", "subs.ar.srt", "out.mp4", font_name="NonCanonicalFont")
 
 
 # ---------------------------------------------------------------------------
@@ -456,8 +411,8 @@ def test_pep585_collections_abc_imports_in_mp4_atoms_and_preflight():
         assert sym not in from_typing, f"{path.name} must not import {sym} from typing"
 
 
-def test_subprocess_calls_in_short_captions_and_preflight_enforce_timeout():
-    for path in (SCRIPTS_DIR / "short_captions.py", SCRIPTS_DIR / "preflight.py"):
+def test_subprocess_calls_in_preflight_enforce_timeout():
+    for path in (SCRIPTS_DIR / "preflight.py",):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         found = 0
         for node in ast.walk(tree):

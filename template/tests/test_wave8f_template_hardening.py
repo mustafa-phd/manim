@@ -31,7 +31,6 @@ import make_placeholder_voice  # noqa: E402
 import package_delivery  # noqa: E402
 import preflight  # noqa: E402
 import qc  # noqa: E402
-import short_captions  # noqa: E402
 import theme  # noqa: E402
 
 
@@ -197,48 +196,6 @@ def test_qc_stream_rgb24_frames_happy_path_via_real_pipe(monkeypatch):
     frames = list(qc._stream_rgb24_frames("ok.mp4", width=2, height=2, timeout=5.0))
     assert len(frames) == 2
     assert all(len(f) == frame_bytes for f in frames)
-
-
-# ============================================================================
-# 3. Strict FFmpeg Filter-Path Escaping in template/scripts/short_captions.py
-# ============================================================================
-def test_short_captions_ffmpeg_filter_path_escaping_all_metacharacters():
-    raw = r"C:\dir:sub\it's[1],clip;final.srt"
-    escaped = short_captions._escape_ffmpeg_path(raw)
-    assert escaped == r"C\:\\dir\:sub\\it\'s\[1\]\,clip\;final.srt"
-    assert short_captions.escape_ffmpeg_filter_path(raw) == escaped
-
-
-@pytest.mark.parametrize(
-    "bad_path",
-    [
-        "",
-        "subs\x00.srt",
-        "subs\n.srt",
-        "subs\r.srt",
-        "subs\t.srt",
-        "subs\x1f.srt",
-        "subs\x7f.srt",
-    ],
-)
-def test_short_captions_ffmpeg_filter_path_rejects_control_chars_and_empty(bad_path):
-    with pytest.raises(ValueError):
-        short_captions._escape_ffmpeg_path(bad_path)
-    with pytest.raises(ValueError):
-        short_captions.build_burn_captions_cmd("in.mp4", bad_path, "out.mp4")
-
-
-def test_short_captions_guards_leading_hyphen_io_paths():
-    cmd = short_captions.build_burn_captions_cmd("-input.mp4", "dir:1/sub's[0],a;b.srt", "-output.mp4")
-    assert cmd[cmd.index("-i") + 1] == "./-input.mp4"
-    assert cmd[-1] == "./-output.mp4"
-    vf = cmd[cmd.index("-vf") + 1]
-    assert r"dir\:1/sub\'s\[0\]\,a\;b.srt" in vf
-
-    with pytest.raises(ValueError):
-        short_captions.build_burn_captions_cmd("in\n.mp4", "subs.srt", "out.mp4")
-    with pytest.raises(ValueError):
-        short_captions.build_burn_captions_cmd("in.mp4", "subs.srt", "out\x7f.mp4")
 
 
 # ============================================================================

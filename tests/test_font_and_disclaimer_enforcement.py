@@ -62,7 +62,7 @@ _SELF_REL = Path("tests/test_font_and_disclaimer_enforcement.py")
 # Negative-assertion test files that intentionally construct forbidden font inputs
 # (e.g. font="DejaVu Sans", "Arial") to verify runtime rejection.
 _NEGATIVE_FONT_TEST_FILES = {
-    Path("tests/test_shorts_thumbnails.py"),
+    Path("tests/test_thumbnails.py"),
     Path("tests/test_audio_and_workflow.py"),
     Path("template/tests/test_template_hardening.py"),
     Path("template/tests/test_wave8f_template_hardening.py"),

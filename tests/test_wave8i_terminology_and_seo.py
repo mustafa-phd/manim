@@ -29,11 +29,6 @@ for _p in (REPO_ROOT, PLAN_DIR):
 
 from pipeline import episode_facts
 import sources_tool as st
-from shorts.scene import (
-    SHORT03_BEATS,
-    SHORT05_BEATS,
-    SHORTS_CATALOG,
-)
 
 # Construct forbidden spelling via Unicode escapes so literal forbidden term never appears in source
 FORBIDDEN_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
@@ -71,8 +66,6 @@ def _iter_wave8i_text_files() -> list[Path]:
         REPO_ROOT / "pipeline" / "episode_facts.py",
         REPO_ROOT / "pipeline" / "localization_and_publish.py",
     ]
-    explicit_files.extend(sorted(DELIVER_DIR.glob("captions_short*.ar.*")))
-    explicit_files.extend(sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").glob("*.py")))
     for idx in range(1, 8):
         explicit_files.extend(sorted(REPO_ROOT.glob(f"shots{idx:02d}_*.py")))
         explicit_files.extend(sorted(REPO_ROOT.glob(f"anim{idx:02d}_*.py")))
@@ -237,37 +230,3 @@ def test_customs_revenue_matches_canonical_script_and_episode_facts():
     assert episode_facts.CUSTOMS_REVENUE_USD_FLOOR_AR in meta_text
     assert "2.5–2.6 تريليون" not in meta_text
 
-
-# ---------------------------------------------------------------------------
-# 3. Shorts 3, 4, 5 Caveat, Chapter Link & GTMI Precision Polish
-# ---------------------------------------------------------------------------
-
-
-def test_short3_margin_caveat_short4_chapter_link_and_short5_gtmi_precision():
-    # Short 3: comparative margin caveat present in beats and scene source
-    payoff_beat = next(b for b in SHORT03_BEATS if b.beat_id == "PAYOFF_10_20S")
-    assert "هامش" in payoff_beat.cue_text and "10%" in payoff_beat.cue_text
-    assert "10%" in payoff_beat.purpose and "20%" in payoff_beat.purpose
-
-    scene_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py").read_text(encoding="utf-8")
-    assert "بهامش ربح 10%" in scene_src
-
-    # Short 4: Article 19 links to canonical Chapter 7 (ch07_boycott), not ch05_budget
-    short4 = SHORTS_CATALOG["short04_article_19"]
-    assert short4.long_form_cta_target == "ep01_iraq_digital_ministry#ch07_boycott"
-    assert st.CANONICAL_CHAPTERS[6] == ("11:50", "التصويت وموازنة 2027")  # Chapter 7 (0-indexed 6)
-
-    cadence = json.loads((DELIVER_DIR / "analytics_cadence.json").read_text(encoding="utf-8"))
-    sched4 = next(
-        s for s in cadence["publishing_cadence"]["vertical_shorts"]["scheduled_shorts"]
-        if s["slug"] == "short04_article_19"
-    )
-    assert sched4["long_form_cta_target"] == "ep01_iraq_digital_ministry#ch07_boycott"
-
-    # Short 5: GTMI score matches canonical precision (46.42) from episode_facts
-    canonical_gtmi_str = f"{episode_facts.GTMI_IRAQ_SCORE}"
-    assert canonical_gtmi_str == "46.42"
-    s5_escalate = next(b for b in SHORT05_BEATS if b.beat_id == "ESCALATE_5_10S")
-    assert canonical_gtmi_str in s5_escalate.cue_text
-    assert canonical_gtmi_str in s5_escalate.purpose
-    assert "46.4 " not in scene_src and '"46.4"' not in scene_src

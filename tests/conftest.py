@@ -17,7 +17,7 @@ _DEFAULT_FRAME_HEIGHT = 8.0
 
 @pytest.fixture(autouse=True)
 def _restore_manim_frame_config():
-    """Prevent vertical 9:16 Shorts tests from leaking global frame_width/frame_height into 16:9 tests."""
+    """Ensure global Manim frame_width/frame_height stay at canonical 16:9 across tests."""
     yield
     manim_mod = sys.modules.get("manim")
     if manim_mod is not None and hasattr(manim_mod, "config"):

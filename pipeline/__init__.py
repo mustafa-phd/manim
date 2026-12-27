@@ -1,6 +1,6 @@
 """Production pipeline library modules (audio mastering, media sourcing, thumbnails, facts, facades).
 
-DAG layer: ``components.tokens`` -> ``components.*`` -> ``pipeline.*`` -> ``chapters.*`` / ``shorts.*`` -> ``pipeline/build_video.py`` / ``pipeline/qc_local.py``.
+DAG layer: ``components.tokens`` -> ``components.*`` -> ``pipeline.*`` -> ``chapters.*`` -> ``pipeline/build_video.py`` / ``pipeline/qc_local.py``.
 PEP 562 lazy package initializer so importing ``pipeline`` never eagerly loads ``manim``.
 """
 from __future__ import annotations

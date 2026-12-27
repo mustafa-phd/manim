@@ -88,7 +88,6 @@ def test_strict_acyclic_import_graph():
     pkg_dirs = {
         "components": REPO_ROOT / "components",
         "pipeline": REPO_ROOT / "pipeline",
-        "shorts": REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts",
         "chapters": REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters",
     }
     for pkg, pkg_dir in pkg_dirs.items():
@@ -166,36 +165,29 @@ def test_lazy_imports_do_not_load_manim_or_numpy(import_stmt: str):
 # ---------------------------------------------------------------------------
 
 def test_unified_design_tokens_and_wcag_aa():
-    import shorts.theme as st
     from pipeline import theme
     from pipeline import thumbnail_gen as tg
 
-    # Single source of truth across Video, Shorts & Thumbnails
-    assert st.DARK_INDIGO == theme.C.BG == tg.DARK_INDIGO
-    assert st.INDIGO == theme.C.INDIGO == tg.INDIGO
-    assert st.GOLD == theme.C.GOLD == tg.GOLD
-    assert st.GREEN == theme.C.GOOD == tg.GREEN
-    assert st.BLUE == theme.C.ACCENT == tg.BLUE
-    assert st.CREAM == theme.C.CREAM == tg.CREAM
-    assert st.TEXT == theme.C.TEXT == tg.WHITE
-    assert st.TEXT_MUTED == theme.C.TEXT_MUTED
+    # Single source of truth across Video & Thumbnails
+    assert theme.C.BG == tg.DARK_INDIGO
+    assert theme.C.INDIGO == tg.INDIGO
+    assert theme.C.GOLD == tg.GOLD
+    assert theme.C.GOOD == tg.GREEN
+    assert theme.C.ACCENT == tg.BLUE
+    assert theme.C.CREAM == tg.CREAM
+    assert theme.C.TEXT == tg.WHITE
     assert tg.CORAL == theme.C.CORAL
 
-    # WCAG 2.2 AA validation passes across root and Shorts
+    # WCAG 2.2 AA validation passes across root theme
     theme.validate_palette()
     theme.validate_all_wcag_pairs()
-    shorts_report = st.validate_shorts_palette()
-    assert isinstance(shorts_report, dict) and len(shorts_report) > 0
-    assert all(ratio >= 3.0 for ratio in shorts_report.values())
-    assert theme.contrast_ratio(st.RED_ACCENT, st.SURFACE_ELEVATED) >= 4.5
 
 
-def test_zero_raw_hex_literals_in_components_shorts_and_thumbnail():
-    """All UI colors in components/ (outside canonical leaf tokens.py), shorts/, and thumbnail_gen.py
+def test_zero_raw_hex_literals_in_components_and_thumbnail():
+    """All UI colors in components/ (outside canonical leaf tokens.py) and thumbnail_gen.py
     must flow through theme.C tokens with zero hardcoded #RGB/#RRGGBB hex string literals."""
     targets = [
         *[p for p in sorted((REPO_ROOT / "components").glob("*.py")) if p.name != "tokens.py"],
-        *sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").glob("*.py")),
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
     ]
     found: list[str] = []
@@ -218,15 +210,10 @@ def test_canonical_helpers_shared_not_duplicated():
     import components.plates as comp_plates
     import components.shot_helpers as shot_helpers
     from pipeline import realmedia
-    import shorts.theme as st
     from pipeline import theme
     from pipeline import thumbnail_gen as tg
 
     # Color math identity
-    assert st.hex_to_rgb is theme.hex_to_rgb
-    assert st.rgb_to_hex is theme.rgb_to_hex
-    assert st.rgb_luminance is theme.rgb_luminance
-    assert st.alpha_composite_hex is theme.alpha_composite_hex
     assert tg.hex_to_rgb is theme.hex_to_rgb
     assert tg.rgb_luminance is theme.rgb_luminance
     assert tg.contrast_ratio_rgb is theme.contrast_ratio_rgb

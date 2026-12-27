@@ -52,15 +52,14 @@ from pipeline import qc_local  # noqa: E402
 def test_language_aware_vtt_headers_rtl_and_zero_drift():
     deliver = REPO_ROOT / "dist"
     ar_vtt = deliver / "captions.ar.vtt"
-    ar_short_vtt = deliver / "captions_short.ar.vtt"
     en_vtt = deliver / "captions.en.vtt"
 
     assert ar_vtt.is_file(), "Missing dist/captions.ar.vtt"
-    assert ar_short_vtt.is_file(), "Missing dist/captions_short.ar.vtt"
     assert en_vtt.is_file(), "Missing dist/captions.en.vtt"
+    assert not list(deliver.glob("captions_short*")), "Shorts captions must not exist in dist/"
 
-    # Arabic VTTs declare WEBVTT + Language: ar and pass strict RTL/BiDi validation
-    for path, max_cpl in ((ar_vtt, 42), (ar_short_vtt, 28)):
+    # Arabic VTT declares WEBVTT + Language: ar and passes strict RTL/BiDi validation
+    for path, max_cpl in ((ar_vtt, 42),):
         head = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()[:5]]
         assert head[0] == "WEBVTT"
         assert "Language: ar" in head[:3]
@@ -134,7 +133,7 @@ def test_all_subprocess_calls_enforce_explicit_timeout(rel_path):
     assert not missing_timeout, f"{rel_path} has subprocess calls without timeout=: {missing_timeout}"
 
 
-def test_ffmpeg_subtitle_path_escaping_and_vertical_short_cmd():
+def test_ffmpeg_subtitle_path_escaping():
     tricky = r"C:\dir\sub:name'quote,comma;semi[0]end.srt"
     escaped = audio_master.escape_ffmpeg_filter_path(tricky)
 
@@ -146,16 +145,8 @@ def test_ffmpeg_subtitle_path_escaping_and_vertical_short_cmd():
         with pytest.raises(ValueError):
             audio_master.escape_ffmpeg_filter_path(bad)
 
-    # Verify build_vertical_short_cmd uses escaped subtitle filter & strict Noto Kufi Arabic
-    cmd = audio_master.build_vertical_short_cmd(
-        "native_short.mp4",
-        "out_short.mp4",
-        subtitles_srt=tricky,
-        width=1080,
-        height=1920,
-    )
-    vf_idx = cmd.index("-vf") + 1
-    vf_arg = cmd[vf_idx]
+    # Verify build_subtitle_filter uses escaped path & strict Noto Kufi Arabic
+    vf_arg = audio_master.build_subtitle_filter(tricky)
     assert f"subtitles=filename={escaped}:force_style=" in vf_arg
     assert "FontName=Noto Kufi Arabic" in vf_arg
 
@@ -187,71 +178,14 @@ def test_gitignore_contains_required_secret_patterns_and_preserves_existing():
 
 
 # ---------------------------------------------------------------------------
-# 4. Native 9:16 Shorts CLI & Delivery Packaging Wiring
+# 4. Delivery Packaging Wiring (Main 16:9 Video Only)
 # ---------------------------------------------------------------------------
 
-def test_build_video_short_native_9_16_cli_without_video_and_legacy_fallback(tmp_path, monkeypatch):
-    # 1. Native 9:16 CLI without --video renders directly from shorts/scene.py
-    recorded_cmds = []
-    out_target = tmp_path / "native_short_out.mp4"
-
-    def fake_run(cmd, **kwargs):
-        recorded_cmds.append((cmd, kwargs))
-        assert "timeout" in kwargs and kwargs["timeout"] > 0
-        # Simulate Manim writing rendered MP4 into media/
-        produced = tmp_path / "media" / "videos" / "scene" / "1920p30" / "IraqTrillionShortScene.mp4"
-        produced.parent.mkdir(parents=True, exist_ok=True)
-        produced.write_bytes(b"\x00\x00\x00\x18ftypmp42")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    # Prepare minimal fake shorts/scene.py in tmp_path
-    (tmp_path / "shorts").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "shorts" / "scene.py").write_text("# stub\n", encoding="utf-8")
-
-    monkeypatch.setattr(build_video.subprocess, "run", fake_run)
-    rendered = build_video.render_native_short(
-        out_path=out_target,
-        resolution="1080,1920",
-        fps=30,
-        repo_root=tmp_path,
-    )
-    assert rendered == out_target and out_target.is_file()
-    assert len(recorded_cmds) == 1
-    cmd0 = recorded_cmds[0][0]
-    assert "manim" in cmd0 and "1080,1920" in cmd0
-    assert any(str(tok).endswith("shorts/scene.py") for tok in cmd0)
-    assert "IraqTrillionShortScene" in cmd0
-
-    # 2. main(["--short"]) does NOT require --video and calls render_native_short()
-    native_calls = []
-    monkeypatch.setattr(
-        build_video,
-        "render_native_short",
-        lambda **kw: (native_calls.append(kw), out_target)[1],
-    )
-    build_video.main(["--short", "--out", str(out_target)])
-    assert len(native_calls) == 1
-    assert native_calls[0]["resolution"] == "1080,1920"
-    assert native_calls[0]["fps"] == 30
-
-    # --short-4k uses native 2160x3840 @ 60fps
-    build_video.main(["--short-4k", "--out", str(out_target)])
-    assert len(native_calls) == 2
-    assert native_calls[1]["resolution"] == "2160,3840"
-    assert native_calls[1]["fps"] == 60
-
-    # 3. Optional --video triggers legacy fallback via audio_master.render_vertical_short()
-    legacy_calls = []
-    monkeypatch.setattr(
-        build_video.audio_master,
-        "render_vertical_short",
-        lambda inp, out, **kw: (legacy_calls.append((inp, out, kw)), Path(out))[1],
-    )
-    build_video.main(["--short", "--video", "input.mp4", "--out", str(out_target)])
-    assert len(legacy_calls) == 1
-    assert legacy_calls[0][0] == "input.mp4"
-    assert legacy_calls[0][2]["width"] == 1080
-    assert legacy_calls[0][2]["height"] == 1920
+def test_build_video_rejects_removed_short_cli_flags():
+    parser = build_video.build_arg_parser()
+    for removed_flag in ("--short", "--short-4k", "--short-all", "--short-captions", "--short-scene"):
+        with pytest.raises(SystemExit):
+            parser.parse_args([removed_flag])
 
 
 def test_build_video_delivery_packaging_and_localization_wiring(tmp_path, monkeypatch):

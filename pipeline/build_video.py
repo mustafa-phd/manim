@@ -15,7 +15,6 @@ Targets:
   python3 pipeline/build_video.py --preview --workers 4 --resume # Parallel resumable 720p30 14-chapter build
   python3 pipeline/build_video.py --master --workers 4 --resume  # Parallel resumable 4K60 14-chapter master
   python3 pipeline/build_video.py --chapter 1 --preview          # Single chapter render
-  python3 pipeline/build_video.py --short-all                    # Batch export all 5 cataloged Shorts + isolated captions
   python3 pipeline/build_video.py --dubbing-stems --voice v.wav --out dist/dubbing_stems
   python3 pipeline/build_video.py --package                      # Full release bundle with chapters, metadata & sources
 """
@@ -69,8 +68,6 @@ DEFAULT_SHOT_RENDER_TIMEOUT = 300
 DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
 DEFAULT_PACKAGE_TIMEOUT = 300
 
-SHORTS_SCENE_FILE = EPISODE_DIR / "shorts" / "scene.py"
-DEFAULT_SHORT_SCENE = "IraqTrillionShortScene"
 LOCALIZATION_SCRIPT = REPO_ROOT / "pipeline" / "localization_and_publish.py"
 
 DEFAULT_SMOKE_TARGETS = [
@@ -572,113 +569,6 @@ def _ensure_repo_root_import_order() -> None:
 
 
 _ensure_repo_root_importable = _ensure_repo_root_import_order
-
-
-def resolve_short_entry(scene_or_slug: str = DEFAULT_SHORT_SCENE) -> tuple[str, str, type]:
-    """Resolve a Short by catalog slug, `short_id`, or exact class name via `shorts.scene`.
-
-    Returns `(slug, scene_class_name, scene_cls)`.
-    """
-    _ensure_repo_root_import_order()
-    from shorts.scene import SHORTS_CATALOG, get_short_scene
-
-    scene_cls = get_short_scene(scene_or_slug)
-    for slug, entry in SHORTS_CATALOG.items():
-        if entry.scene_cls is scene_cls:
-            return slug, scene_cls.__name__, scene_cls
-    return scene_cls.__name__.lower(), scene_cls.__name__, scene_cls
-
-
-def resolve_short_scene_name(scene_or_slug: str = DEFAULT_SHORT_SCENE) -> tuple[str, str]:
-    """Resolve a `SHORTS_CATALOG` slug, `short_id`, or exact scene class name to `(slug, class_name)`."""
-    slug, cls_name, _scene_cls = resolve_short_entry(scene_or_slug)
-    return slug, cls_name
-
-
-def generate_short_captions(
-    scene_name: str = DEFAULT_SHORT_SCENE,
-    out_dir: str | Path = DELIVER_DIR,
-    language: str = "ar",
-    max_cpl: int = 28,
-    max_cps: float = 20.0,
-    isolated: bool | None = None,
-):
-    """Export scene-bound Shorts SRT & WebVTT captions headlessly from `shorts/scene.py`.
-
-    Resolves `scene_name` by catalog slug, `short_id`, or class name without instantiating a
-    Manim renderer, writes per-Short isolated files `captions_short_<slug>.<lang>.{srt,vtt}`
-    (and keeps backward-compatible `captions_short.<lang>.{srt,vtt}` in sync for default
-    Short 1 `IraqTrillionShortScene` or when `isolated=False`), and validates both files using
-    `shorts.captions.validate_webvtt()` and `template/scripts/captions.py`.
-    """
-    import importlib.util
-
-    _ensure_repo_root_import_order()
-    from shorts.captions import validate_webvtt
-
-    slug, cls_name, scene_cls = resolve_short_entry(scene_name)
-    cues = scene_cls.build_caption_cues(max_cpl=max_cpl)
-    srt_text = scene_cls.export_captions_srt()
-    vtt_text = scene_cls.export_captions_vtt(language=language)
-
-    out_path = Path(out_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-    isolated_srt = _atomic_write_text(out_path / f"captions_short_{slug}.{language}.srt", srt_text)
-    isolated_vtt = _atomic_write_text(out_path / f"captions_short_{slug}.{language}.vtt", vtt_text)
-
-    if isolated is True:
-        srt_path = isolated_srt
-        vtt_path = isolated_vtt
-    elif isolated is False or cls_name == DEFAULT_SHORT_SCENE:
-        srt_path = _atomic_write_text(out_path / f"captions_short.{language}.srt", srt_text)
-        vtt_path = _atomic_write_text(out_path / f"captions_short.{language}.vtt", vtt_text)
-    else:
-        srt_path = isolated_srt
-        vtt_path = isolated_vtt
-
-    problems: list[tuple[int, str]] = []
-    vtt_check = validate_webvtt(vtt_text)
-    if not vtt_check["ok"]:
-        for err in vtt_check["errors"]:
-            problems.append((0, f"webvtt: {err}"))
-
-    # Validate both SRT and VTT against template/scripts/captions.py Netflix Arabic rules
-    cap_script = REPO_ROOT / "template" / "scripts" / "captions.py"
-    spec = importlib.util.spec_from_file_location("_template_captions_validator", cap_script)
-    assert spec is not None and spec.loader is not None
-    template_captions = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(template_captions)
-
-    for label, path in (("srt", srt_path), ("vtt", vtt_path)):
-        _, file_problems = template_captions.validate_file(
-            path, max_cpl=max_cpl, max_cps=max_cps
-        )
-        for idx, msg in file_problems:
-            problems.append((idx, f"{label}: {msg}"))
-
-    return srt_path, vtt_path, len(cues), problems
-
-
-def generate_all_short_captions(
-    out_dir: str | Path = DELIVER_DIR,
-    language: str = "ar",
-    max_cpl: int = 28,
-    max_cps: float = 20.0,
-) -> dict[str, tuple[Path, Path, int, list[tuple[int, str]]]]:
-    """Batch-export isolated captions for all 5 cataloged Shorts."""
-    _ensure_repo_root_import_order()
-    from shorts.scene import SHORTS_CATALOG
-
-    results: dict[str, tuple[Path, Path, int, list[tuple[int, str]]]] = {}
-    for slug in SHORTS_CATALOG:
-        results[slug] = generate_short_captions(
-            scene_name=slug,
-            out_dir=out_dir,
-            language=language,
-            max_cpl=max_cpl,
-            max_cps=max_cps,
-        )
-    return results
 
 
 def _manim_quality_spec(mode: str) -> tuple[str, int]:
@@ -1770,7 +1660,7 @@ def _parse_frame_spec(frame_spec: str | int | float) -> tuple[str, int | float]:
 
 
 def _apply_layout_overlay(image_path: Path, out_path: Path) -> Path:
-    """Draw SMPTE 80% safe-area guides (16:9) or 9:16 platform UI exclusion overlays onto PNG."""
+    """Draw 16:9 SMPTE 80% safe-area guides and center crosshair onto PNG."""
     from PIL import Image, ImageDraw
 
     with Image.open(image_path).convert("RGBA") as base:
@@ -1778,22 +1668,12 @@ def _apply_layout_overlay(image_path: Path, out_path: Path) -> Path:
         overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
 
-        if h > w:
-            # Native 9:16 Shorts platform UI safe-zone guides
-            bottom_y = int(round(h * 0.65))
-            right_x = int(round(w * 0.82))
-            left_x = int(round(w * 0.05))
-            top_y = int(round(h * 0.075))
-            draw.rectangle([(0, bottom_y), (w, h)], fill=(239, 68, 68, 72))
-            draw.rectangle([(right_x, 0), (w, bottom_y)], fill=(245, 184, 46, 64))
-            draw.rectangle([(left_x, top_y), (right_x, bottom_y)], outline=(16, 185, 129, 230), width=max(2, w // 360))
-        else:
-            # 16:9 SMPTE 80% safe-area & center crosshair guides
-            mx = int(round(w * 0.10))
-            my = int(round(h * 0.10))
-            draw.rectangle([(mx, my), (w - mx, h - my)], outline=(16, 185, 129, 230), width=max(2, w // 480))
-            draw.line([(w // 2, 0), (w // 2, h)], fill=(56, 189, 248, 120), width=1)
-            draw.line([(0, h // 2), (w, h // 2)], fill=(56, 189, 248, 120), width=1)
+        # 16:9 SMPTE 80% safe-area & center crosshair guides
+        mx = int(round(w * 0.10))
+        my = int(round(h * 0.10))
+        draw.rectangle([(mx, my), (w - mx, h - my)], outline=(16, 185, 129, 230), width=max(2, w // 480))
+        draw.line([(w // 2, 0), (w // 2, h)], fill=(56, 189, 248, 120), width=1)
+        draw.line([(0, h // 2), (w, h // 2)], fill=(56, 189, 248, 120), width=1)
 
         composited = Image.alpha_composite(base, overlay).convert("RGB")
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1998,372 +1878,8 @@ def render_smoke_stills(
 
 
 # ---------------------------------------------------------------------------
-# Native 9:16 Vertical Shorts & Delivery Packaging Wiring
+# Delivery Packaging & Localization Wiring (Main 16:9 Video Only)
 # ---------------------------------------------------------------------------
-
-def build_native_short_cmd(
-    scene_name: str = DEFAULT_SHORT_SCENE,
-    *,
-    resolution: str = "1080,1920",
-    fps: int = 30,
-    repo_root: str | Path = REPO_ROOT,
-    media_dir: str | Path | None = None,
-) -> list[str]:
-    """Build a Manim command to render directly from the native 9:16 `shorts/` package.
-    Accepts catalog slugs (`short01_cash_vs_tech`), `short_id`s (`short01`), or class names."""
-    root = Path(repo_root)
-    scene_file = root / "videos" / "iraq-digital-govt" / "shorts" / "scene.py"
-    if not scene_file.is_file():
-        scene_file = root / "shorts" / "scene.py"
-    resolved_cls = str(scene_name)
-    try:
-        _, resolved_cls, _ = resolve_short_entry(scene_name)
-    except KeyError:
-        resolved_cls = str(scene_name)
-    cmd = [
-        sys.executable,
-        "-m",
-        "manim",
-        "render",
-        "-r",
-        str(resolution),
-        "--fps",
-        str(int(fps)),
-    ]
-    if media_dir is not None:
-        cmd.extend(["--media_dir", str(media_dir)])
-    cmd.extend([str(scene_file), str(resolved_cls)])
-    return cmd
-
-
-def render_native_short(
-    scene_name: str = DEFAULT_SHORT_SCENE,
-    *,
-    out_path: str | Path | None = None,
-    resolution: str = "1080,1920",
-    fps: int = 30,
-    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
-    repo_root: str | Path = REPO_ROOT,
-    media_dir: str | Path | None = None,
-) -> Path:
-    """Render a native 9:16 vertical Short directly from `shorts/scene.py` without `--video`.
-    Resolves catalog slugs, `short_id`s, or class names cleanly."""
-    root = Path(repo_root)
-    scene_file = root / "videos" / "iraq-digital-govt" / "shorts" / "scene.py"
-    if not scene_file.is_file():
-        scene_file = root / "shorts" / "scene.py"
-    if not scene_file.is_file():
-        raise FileNotFoundError(f"Native 9:16 Shorts scene file not found: {scene_file}")
-
-    resolved_cls = str(scene_name)
-    try:
-        _, resolved_cls, _ = resolve_short_entry(scene_name)
-    except KeyError:
-        resolved_cls = str(scene_name)
-
-    cmd = build_native_short_cmd(
-        scene_name=resolved_cls,
-        resolution=resolution,
-        fps=fps,
-        repo_root=root,
-        media_dir=media_dir,
-    )
-    print(f"[build_video] running native 9:16 short: {' '.join(cmd)}")
-    subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
-
-    media_root = Path(media_dir) if media_dir is not None else (root / "media")
-    rendered = _expected_manim_video_path(
-        media_root,
-        scene_file,
-        resolved_cls,
-        _manim_quality_dir(resolution=resolution, fps=fps),
-    )
-    if out_path is not None:
-        return _atomic_copy_file(rendered, out_path)
-    return rendered
-
-
-def export_all_shorts(
-    *,
-    out_dir: str | Path = DELIVER_DIR,
-    captions_dir: str | Path = DELIVER_DIR,
-    is_4k: bool = False,
-    captions_only: bool = False,
-    language: str = "ar",
-    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
-    repo_root: str | Path = REPO_ROOT,
-    workers: int = 1,
-) -> list[dict[str, Any]]:
-    """Batch-export all 5 cataloged Shorts with per-Short isolated caption files
-    (`dist/captions_short_<slug>.ar.{srt,vtt}`) and native 9:16 videos."""
-    if workers < 1:
-        raise ValueError(f"workers must be >= 1, got {workers}")
-    _ensure_repo_root_import_order()
-    from shorts.scene import SHORTS_CATALOG
-
-    res_str = "2160,3840" if is_4k else "1080,1920"
-    fps_val = 60 if is_4k else 30
-    w_tag = "2160x3840" if is_4k else "1080x1920"
-    out_root = Path(out_dir)
-    cap_root = Path(captions_dir)
-    out_root.mkdir(parents=True, exist_ok=True)
-    cap_root.mkdir(parents=True, exist_ok=True)
-    render_sig_params = inspect.signature(render_native_short).parameters
-
-    def _export_one(item: tuple[str, Any]) -> dict[str, Any]:
-        slug, entry = item
-        cls_name = entry.scene_cls.__name__
-        srt_path, vtt_path, n_cues, problems = generate_short_captions(
-            scene_name=slug,
-            out_dir=cap_root,
-            language=language,
-            isolated=True,
-        )
-        if problems:
-            raise ValueError(
-                f"Short {slug} caption validation failed ({len(problems)} issues): {problems[:3]}"
-            )
-        video_path: Path | None = None
-        if not captions_only:
-            video_dest = out_root / f"{slug}_{w_tag}.mp4"
-            call_kwargs: dict[str, Any] = {
-                "scene_name": slug,
-                "out_path": video_dest,
-                "resolution": res_str,
-                "fps": fps_val,
-                "timeout": timeout,
-                "repo_root": repo_root,
-            }
-            if workers > 1 and "media_dir" in render_sig_params:
-                with tempfile.TemporaryDirectory(prefix=f"manim_short_{slug}_") as tmp_dir:
-                    call_kwargs["media_dir"] = Path(tmp_dir)
-                    video_path = render_native_short(**call_kwargs)
-            else:
-                video_path = render_native_short(**call_kwargs)
-        return {
-            "slug": slug,
-            "short_id": entry.short_id,
-            "scene_class": cls_name,
-            "srt": srt_path,
-            "vtt": vtt_path,
-            "cues": n_cues,
-            "video": video_path,
-        }
-
-    return _run_batch_parallel(
-        list(SHORTS_CATALOG.items()),
-        _export_one,
-        workers=workers,
-        key_fn=lambda item: item[0],
-    )
-
-
-def discover_short_sfx_timeline(
-    scene_or_slug: str,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> Path | None:
-    """Auto-discover an exported Short SFX cue timeline (`build/sfx-<slug>.timeline.json`)."""
-    root = Path(repo_root)
-    bdir = root / "build"
-    candidates: list[Path] = []
-    try:
-        slug, cls_name, _ = resolve_short_entry(scene_or_slug)
-        candidates.append(bdir / f"sfx-{slug}.timeline.json")
-        candidates.append(bdir / f"sfx-{cls_name.lower()}.timeline.json")
-    except KeyError:
-        candidates.append(bdir / f"sfx-{str(scene_or_slug).lower()}.timeline.json")
-    for cand in candidates:
-        if cand.is_file() and cand.stat().st_size > 0:
-            return cand
-    return None
-
-
-def master_single_short(
-    scene_name: str = DEFAULT_SHORT_SCENE,
-    *,
-    out_path: str | Path | None = None,
-    resolution: str = "1080,1920",
-    fps: int = 30,
-    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
-    repo_root: str | Path = REPO_ROOT,
-    voice_path: str | Path | None = None,
-    music_path: str | Path | None = None,
-    timeline_path: str | Path | None = None,
-    export_captions: bool = True,
-    burn_captions: bool = False,
-    captions_out_dir: str | Path | None = None,
-) -> Path:
-    """Render a single native 9:16 Short, export canonical AR+EN captions, auto-discover
-    its exported cue timeline (frame-1 audio hook, SFX, loop risers), and master to
-    -14.0 LUFS / -1.0 dBTP / BT.709 (NEVER silent)."""
-    root = Path(repo_root)
-    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (root / "dist")
-    cap_dir.mkdir(parents=True, exist_ok=True)
-    slug, cls_name = resolve_short_scene_name(scene_name)
-    res_parts = [int(p.strip()) for p in str(resolution).split(",")]
-    width, height = (res_parts[0], res_parts[1]) if len(res_parts) == 2 else (1080, 1920)
-    res_tag = f"{width}x{height}"
-
-    ar_srt: Path | None = None
-    if export_captions:
-        srt_p, _vtt_p, _n, _probs = generate_short_captions(
-            scene_name=slug,
-            out_dir=cap_dir,
-            language="ar",
-            isolated=True,
-        )
-        ar_srt = Path(srt_p)
-        try:
-            from pipeline import localization_and_publish as lp_mod
-            if hasattr(lp_mod, "export_short_en_captions"):
-                lp_mod.export_short_en_captions(
-                    ar_srt_path=ar_srt,
-                    en_srt_path=cap_dir / f"captions_short_{slug}.en.srt",
-                    en_vtt_path=cap_dir / f"captions_short_{slug}.en.vtt",
-                )
-        except Exception as exc:
-            print(f"[build_video] warning: Short EN caption export skipped ({exc})")
-
-    final_dest = Path(out_path) if out_path is not None else (root / "dist" / "shorts" / f"{slug}_{res_tag}.mp4")
-    final_dest.parent.mkdir(parents=True, exist_ok=True)
-
-    rendered = render_native_short(
-        scene_name=scene_name,
-        out_path=out_path,
-        resolution=resolution,
-        fps=fps,
-        timeout=timeout,
-        repo_root=root,
-    )
-    rendered_path = Path(rendered)
-    if not rendered_path.is_file():
-        return rendered_path
-    src_for_master = rendered_path
-    if rendered_path.resolve() == final_dest.resolve():
-        raw_dest = final_dest.parent / f"{final_dest.stem}_raw.mp4"
-        shutil.move(str(rendered_path), str(raw_dest))
-        src_for_master = raw_dest
-    resolved_tl = (
-        Path(timeline_path)
-        if timeline_path is not None
-        else discover_short_sfx_timeline(slug, repo_root=root)
-    )
-    srt_for_burn = ar_srt if burn_captions else None
-    return audio_master.render_vertical_short(
-        src_for_master,
-        final_dest,
-        subtitles_srt=srt_for_burn,
-        width=width,
-        height=height,
-        audio_path=voice_path,
-        timeline_path=resolved_tl,
-        music_path=music_path,
-    )
-
-
-def render_all_shorts(
-    *,
-    out_dir: str | Path = DELIVER_DIR / "shorts",
-    resolution: str = "1080,1920",
-    fps: int = 30,
-    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
-    repo_root: str | Path = REPO_ROOT,
-    master_audio: bool = False,
-    export_captions: bool = False,
-    burn_captions: bool = False,
-    captions_out_dir: str | Path | None = None,
-    voice_map: dict[str, str | Path] | None = None,
-    music_path: str | Path | None = None,
-    workers: int = 1,
-) -> dict[str, Path]:
-    """Batch-render all 5 cataloged native 9:16 Shorts from `shorts.scene.SHORTS_CATALOG`.
-
-    When `export_captions=True`, also exports canonical Arabic and English captions per Short.
-    When `master_audio=True`, auto-discovers each Short's exported cue timeline and runs
-    `-14.0 LUFS` / `-1.0 dBTP` / BT.709 mastering via `audio_master.render_vertical_short`
-    (synthesizing frame-1 hook + SFX + loop risers even when no voiceover is supplied)
-    with optional caption burn-in (`burn_captions=True`). Supports bounded parallel execution
-    (`workers > 1`) with isolated per-Short `--media_dir` directories.
-    """
-    if workers < 1:
-        raise ValueError(f"workers must be >= 1, got {workers}")
-    _ensure_repo_root_import_order()
-    from shorts.scene import SHORTS_CATALOG
-
-    dest_dir = Path(out_dir)
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (Path(repo_root) / "dist")
-    res_parts = [int(p.strip()) for p in str(resolution).split(",")]
-    width, height = (res_parts[0], res_parts[1]) if len(res_parts) == 2 else (1080, 1920)
-    res_tag = f"{width}x{height}"
-
-    caption_ar_map: dict[str, Path] = {}
-    if export_captions:
-        ar_batch = generate_all_short_captions(out_dir=cap_dir)
-        for slug, (srt_p, _vtt_p, _n, _probs) in ar_batch.items():
-            caption_ar_map[slug] = Path(srt_p)
-        try:
-            from pipeline import localization_and_publish as lp_mod
-            if hasattr(lp_mod, "export_short_en_captions"):
-                for slug, ar_srt in caption_ar_map.items():
-                    lp_mod.export_short_en_captions(
-                        ar_srt_path=ar_srt,
-                        en_srt_path=cap_dir / f"captions_short_{slug}.en.srt",
-                        en_vtt_path=cap_dir / f"captions_short_{slug}.en.vtt",
-                    )
-        except Exception as exc:
-            print(f"[build_video] warning: Shorts EN caption export skipped ({exc})")
-
-    render_sig_params = inspect.signature(render_native_short).parameters
-
-    def _render_one(item: tuple[str, Any]) -> tuple[str, Path]:
-        slug, entry = item
-        raw_target = dest_dir / (f"{slug}_{res_tag}_raw.mp4" if master_audio else f"{slug}_{res_tag}.mp4")
-        call_kwargs: dict[str, Any] = {
-            "scene_name": entry.scene_cls.__name__,
-            "out_path": raw_target,
-            "resolution": resolution,
-            "fps": fps,
-            "timeout": timeout,
-            "repo_root": repo_root,
-        }
-        if workers > 1 and "media_dir" in render_sig_params:
-            with tempfile.TemporaryDirectory(prefix=f"manim_short_{slug}_") as tmp_dir:
-                call_kwargs["media_dir"] = Path(tmp_dir)
-                rendered = render_native_short(**call_kwargs)
-        else:
-            rendered = render_native_short(**call_kwargs)
-        if master_audio:
-            final_target = dest_dir / f"{slug}_{res_tag}.mp4"
-            srt_for_burn = caption_ar_map.get(slug) if burn_captions else None
-            if srt_for_burn is None and burn_captions:
-                cand_srt = cap_dir / f"captions_short_{slug}.ar.srt"
-                if cand_srt.is_file():
-                    srt_for_burn = cand_srt
-            voice_p = (voice_map or {}).get(slug)
-            short_tl = discover_short_sfx_timeline(slug, repo_root=repo_root)
-            out_p = audio_master.render_vertical_short(
-                rendered,
-                final_target,
-                subtitles_srt=srt_for_burn,
-                width=width,
-                height=height,
-                audio_path=voice_p,
-                timeline_path=short_tl,
-                music_path=music_path,
-            )
-            return slug, out_p
-        return slug, rendered
-
-    pairs = _run_batch_parallel(
-        list(SHORTS_CATALOG.items()),
-        _render_one,
-        workers=workers,
-        key_fn=lambda item: item[0],
-    )
-    return dict(pairs)
-
 
 def build_localization_cmd(
     *,
@@ -2419,8 +1935,8 @@ def discover_default_package_files(
     repo_root: str | Path = REPO_ROOT,
     extra_files: list[str | Path] | None = None,
 ) -> list[Path]:
-    """Collect complete release bundle artifacts: captions (AR+EN + per-Short), metadata,
-    3-variant thumbnails + manifest, rendered Shorts, dubbing stems, and optional video."""
+    """Collect complete main 16:9 release bundle artifacts: captions (AR+EN), metadata,
+    3-variant 16:9 thumbnails + manifest, dubbing stems, and optional video."""
     root = Path(repo_root)
     dist_dir = root / "dist"
     reserved_names = {"checksums.sha256", "manifest.json"}
@@ -2430,10 +1946,6 @@ def discover_default_package_files(
         "captions.ar.vtt",
         "captions.en.srt",
         "captions.en.vtt",
-        "captions_short.ar.srt",
-        "captions_short.ar.vtt",
-        "captions_short.en.srt",
-        "captions_short.en.vtt",
         "metadata_seo.md",
         "localization_manifest.json",
         "analytics_cadence.json",
@@ -2442,13 +1954,6 @@ def discover_default_package_files(
         p = dist_dir / rel
         if p.is_file():
             candidates.append(p)
-    # Include all per-Short AR and EN caption files (captions_short_<slug>.{ar,en}.{srt,vtt})
-    if dist_dir.is_dir():
-        for short_cap in sorted(
-            list(dist_dir.glob("captions_short_*.srt")) + list(dist_dir.glob("captions_short_*.vtt"))
-        ):
-            if short_cap.is_file() and short_cap not in candidates:
-                candidates.append(short_cap)
     # Include 3-variant thumbnails + unified A/B/C thumbnail manifest
     thumbs_dir = dist_dir / "thumbnails"
     if thumbs_dir.is_dir():
@@ -2458,12 +1963,6 @@ def discover_default_package_files(
         thumb_manifest = thumbs_dir / "manifest.json"
         if thumb_manifest.is_file() and thumb_manifest not in candidates:
             candidates.append(thumb_manifest)
-    # Include rendered Shorts MP4s
-    shorts_dir = dist_dir / "shorts"
-    if shorts_dir.is_dir():
-        for short_mp4 in sorted(shorts_dir.glob("*.mp4")):
-            if short_mp4.is_file() and short_mp4.name not in reserved_names and short_mp4 not in candidates:
-                candidates.append(short_mp4)
     # Include dubbing stems from canonical dist/dubbing_stems/ (and legacy dist/stems/)
     for stems_dir in (dist_dir / "dubbing_stems", dist_dir / "stems"):
         if stems_dir.is_dir():
@@ -2585,8 +2084,7 @@ def run_delivery_packaging(
         if resolved_sources is None and default_sources.is_file():
             resolved_sources = default_sources
 
-    # Deduplicate files that are passed via dedicated --metadata / --sources flags,
-    # and exclude 25s short-form captions when validating against long-form chapters.
+    # Deduplicate files that are passed via dedicated --metadata / --sources flags.
     excluded_names: set[str] = set()
     if resolved_metadata is not None:
         excluded_names.add(resolved_metadata.name)
@@ -2595,8 +2093,6 @@ def run_delivery_packaging(
     filtered_files: list[Path] = []
     for fp in package_files:
         if fp.name in excluded_names:
-            continue
-        if auto_mode and resolved_chapters is not None and fp.name.startswith("captions_short"):
             continue
         filtered_files.append(fp)
 
@@ -2625,7 +2121,6 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--preflight-json", action="store_true", help="Emit preflight report as JSON.")
     parser.add_argument("--skip-preflight", action="store_true", help="Skip automatic preflight before full builds.")
     parser.add_argument("--captions", action="store_true", help="Generate Arabic SRT/WebVTT captions.")
-    parser.add_argument("--short-captions", action="store_true", help="Generate vertical Shorts/Reels captions (<=28 CPL).")
     parser.add_argument("--align", metavar="WORDS_JSON", help="Align Iraqi voiceover word timestamps -> build/ledger.json + chapter cues.")
     parser.add_argument("--alignment", metavar="MANIFEST_JSON", help="Pass verified alignment manifest JSON to chapter renders.")
     parser.add_argument("--audio-duration", type=float, help="Optional audio duration (seconds) for --align.")
@@ -2633,25 +2128,14 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
     parser.add_argument("--dubbing-stems", "--export-stems", dest="export_stems", action="store_true", help="Export 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX, M&E).")
     parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or dist/dubbing_stems).")
-    parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package VP9 check, --frame, or legacy --short fallback.")
+    parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package VP9 check, or --frame.")
     parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
-    parser.add_argument("--standard", choices=["youtube", "short", "ebu", "atsc"], default="youtube", help="Loudness target.")
+    parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
     parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
     parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec for master concat.")
-    parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --short, --short-all, --frame, or --package.")
-    parser.add_argument(
-        "--short",
-        nargs="?",
-        const="__DEFAULT__",
-        default=None,
-        metavar="SLUG|all",
-        help="Render native 9:16 vertical Short from shorts/ (optional catalog slug/id/class or 'all'; or legacy crop fallback if --video is given).",
-    )
-    parser.add_argument("--short-4k", action="store_true", help="Render native 9:16 vertical Short at 2160x3840 @ 60fps.")
-    parser.add_argument("--short-all", action="store_true", help="Batch-render all 5 cataloged native 9:16 Shorts (or batch-export all 5 captions with --short-captions).")
-    parser.add_argument("--short-scene", default=DEFAULT_SHORT_SCENE, help="Native 9:16 Shorts catalog slug, short_id, or scene class in shorts/scene.py.")
+    parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --frame, or --package.")
     parser.add_argument("--localize", action="store_true", help="Run pipeline/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
     parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums, chapters, metadata & sources via package_delivery.py.")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
@@ -2669,16 +2153,15 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--watch", action="store_true", help="Poll watched .py files and hot re-render on save.")
     parser.add_argument("--watch-interval", type=float, default=0.5, help="Polling interval in seconds for --watch (default: 0.5).")
     parser.add_argument("--frame", help="Extract exact frame index (N) or timestamp (e.g. 2.5s / 00:02.5) from --video.")
-    parser.add_argument("--layout-overlay", action="store_true", help="Draw SMPTE 80%% / 9:16 safe-zone overlays onto --frame output.")
+    parser.add_argument("--layout-overlay", action="store_true", help="Draw 16:9 SMPTE 80%% safe-zone overlays onto --frame output.")
     parser.add_argument("--visual-diff", "--diff", dest="visual_diff", metavar="BASELINE_PNG", help="Compute pixel-level visual diff against BASELINE_PNG for --frame.")
     parser.add_argument("--diff-threshold", "--visual-diff-threshold", dest="diff_threshold", type=float, default=None, help="Fail with exit code 1 if visual diff MAE exceeds this threshold.")
-    parser.add_argument("--burn-captions", "--short-burn-captions", dest="burn_captions", action="store_true", help="Burn canonical Arabic captions onto batch-rendered Shorts.")
     parser.add_argument("--dry-run", action="store_true", help="Print planned pipeline actions as JSON without invoking Manim or FFmpeg.")
     parser.add_argument("--log-level", default="INFO", choices=("DEBUG", "INFO", "WARNING", "ERROR"), help="Logging verbosity level (default: INFO).")
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
     parser.add_argument("--master", action="store_true", help="Render 4K60 master video (lossless mezzanine + merged chapter SFX).")
     parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
-    parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapters, shots, smoke stills, and batch Shorts (default: 1).")
+    parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapters, shots, and smoke stills (default: 1).")
     parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
     args = parser.parse_args(argv)
 
@@ -2692,8 +2175,6 @@ def main(argv: list[str] | None = None):
             "watch": bool(args.watch),
             "chapter": args.chapter,
             "shots": parse_shot_list(args.shots),
-            "short_all": bool(args.short_all),
-            "burn_captions": bool(args.burn_captions),
             "workers": args.workers,
             "stems_dir": args.stems_dir or str(DEFAULT_DUBBING_STEMS_DIR),
             "package": bool(args.package),
@@ -2703,13 +2184,6 @@ def main(argv: list[str] | None = None):
         }
         print(json.dumps(plan, ensure_ascii=False, indent=2))
         return
-
-    short_target_is_all = isinstance(args.short, str) and args.short.strip().lower() == "all"
-    short_all_requested = bool(args.short_all or short_target_is_all)
-    if isinstance(args.short, str) and args.short not in ("", "__DEFAULT__") and not short_target_is_all:
-        effective_short_scene = args.short.strip()
-    else:
-        effective_short_scene = args.short_scene
 
     if args.preflight or args.preflight_json:
         report = run_preflight()
@@ -2727,32 +2201,6 @@ def main(argv: list[str] | None = None):
             for idx, msg in problems[:10]:
                 print(f"  cue {idx}: {msg}")
             sys.exit(1)
-
-    if args.short_captions:
-        if short_all_requested:
-            batch = generate_all_short_captions()
-            all_problems: list[tuple[str, int, str]] = []
-            for slug, (srt, vtt, n_cues, problems) in batch.items():
-                print(
-                    f"[build_video] short captions ({slug}): {n_cues} cues -> "
-                    f"{srt.name}, {vtt.name} (violations={len(problems)})"
-                )
-                for idx, msg in problems:
-                    all_problems.append((slug, idx, msg))
-            if all_problems:
-                for slug, idx, msg in all_problems[:10]:
-                    print(f"  {slug} cue {idx}: {msg}")
-                sys.exit(1)
-        else:
-            srt, vtt, n_cues, problems = generate_short_captions(scene_name=effective_short_scene)
-            print(
-                f"[build_video] short captions ({effective_short_scene}): {n_cues} cues -> "
-                f"{srt.name}, {vtt.name} (violations={len(problems)})"
-            )
-            if problems:
-                for idx, msg in problems[:10]:
-                    print(f"  cue {idx}: {msg}")
-                sys.exit(1)
 
     if args.align:
         manifest, manifest_path, out_ledger = build_chapter_alignment_manifest(
@@ -2941,67 +2389,6 @@ def main(argv: list[str] | None = None):
             standard=args.standard,
         )
         print(f"[build_video] exported dubbing stems -> {stem_res['out_dir']} ({stem_res['manifest_path'].name})")
-
-    if (args.short is not None) or args.short_4k or (args.short_all and not args.short_captions):
-        is_4k = bool(args.short_4k or args.master)
-        if short_all_requested:
-            res_str = "2160,3840" if is_4k else "1080,1920"
-            fps_val = 60 if is_4k else 30
-            batch_out = args.out or str(DELIVER_DIR / "shorts")
-            batch_kwargs: dict[str, Any] = {
-                "out_dir": batch_out,
-                "resolution": res_str,
-                "fps": fps_val,
-            }
-            sig_params = inspect.signature(render_all_shorts).parameters
-            if "master_audio" in sig_params:
-                batch_kwargs["master_audio"] = True
-            if "export_captions" in sig_params:
-                batch_kwargs["export_captions"] = True
-            if args.burn_captions and "burn_captions" in sig_params:
-                batch_kwargs["burn_captions"] = True
-            if args.music and "music_path" in sig_params:
-                batch_kwargs["music_path"] = args.music
-            if "workers" in sig_params:
-                batch_kwargs["workers"] = args.workers
-            rendered_map = render_all_shorts(**batch_kwargs)
-            print(
-                f"[build_video] batch rendered & mastered {len(rendered_map)} native 9:16 Shorts "
-                f"({res_str} @ {fps_val}fps, -14 LUFS cue audio, AR+EN captions, burn={bool(args.burn_captions)}) -> {batch_out}"
-            )
-        elif args.video:
-            # Optional legacy crop/master fallback from an existing rendered video
-            w, h = (2160, 3840) if is_4k else (1080, 1920)
-            out = args.out or str(DELIVER_DIR / f"ministry_digital_economy_short_{w}x{h}.mp4")
-            srt_short = DELIVER_DIR / "captions_short.ar.srt"
-            short_tl = args.timeline or discover_short_sfx_timeline(effective_short_scene)
-            out_path = audio_master.render_vertical_short(
-                args.video,
-                out,
-                subtitles_srt=srt_short if srt_short.exists() else None,
-                width=w,
-                height=h,
-                audio_path=args.voice,
-                timeline_path=short_tl,
-                music_path=args.music,
-            )
-            print(f"[build_video] vertical short legacy fallback ({w}x{h}): {out_path}")
-        else:
-            # Default: render native 9:16 Short + mux -14 LUFS cue-timeline audio + AR/EN captions
-            res_str = "2160,3840" if is_4k else "1080,1920"
-            fps_val = 60 if is_4k else 30
-            out_path = master_single_short(
-                scene_name=effective_short_scene,
-                out_path=args.out,
-                resolution=res_str,
-                fps=fps_val,
-                voice_path=args.voice,
-                music_path=args.music,
-                timeline_path=args.timeline,
-                export_captions=True,
-                burn_captions=bool(args.burn_captions),
-            )
-            print(f"[build_video] native 9:16 vertical short mastered ({res_str} @ {fps_val}fps, -14 LUFS): {out_path}")
 
     if args.localize:
         ran = run_localization_and_publish(

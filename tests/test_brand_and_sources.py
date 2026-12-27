@@ -292,11 +292,11 @@ def test_metadata_seo_sections_and_14_monotonic_chapters_aligned_with_script():
     text = METADATA_SEO_MD.read_text(encoding="utf-8")
     script_text = CANONICAL_SCRIPT.read_text(encoding="utf-8")
 
-    # Required platform distribution sections
+    # Required main 16:9 YouTube sections (zero Shorts/Reels/TikTok)
     assert "## 1. عنوان يوتيوب" in text
     assert "## 3. وصف يوتيوب" in text
-    assert "فيسبوك ريل" in text
-    assert "تيك توك" in text
+    assert "فيسبوك ريل" not in text
+    assert "تيك توك" not in text
 
     # Script numerical alignment (5.6B USD / 84M USD, not stale 82.5M)
     assert "5.6 مليار" in text

@@ -31,7 +31,6 @@ DARK_VIGNETTE_RGB = (6, 0, 18)
 SCRIM_RGB = (8, 0, 24)
 SHADOW_HEX = C.BG_DEEP
 DEFAULT_W, DEFAULT_H = 3840, 2160
-VERTICAL_W, VERTICAL_H = 2160, 3840
 
 _ASSET_RESOLVER = None
 
@@ -104,10 +103,8 @@ def get_frame_dimensions(width=None, height=None):
 
 
 def plate_resolution_for_frame(frame_width=None, frame_height=None):
-    """Return native 4K pixel dimensions matching the active aspect ratio (16:9 or 9:16)."""
-    fw, fh = get_frame_dimensions(frame_width, frame_height)
-    if fw < fh:
-        return VERTICAL_W, VERTICAL_H
+    """Return native 4K 16:9 pixel dimensions."""
+    get_frame_dimensions(frame_width, frame_height)
     return DEFAULT_W, DEFAULT_H
 
 
@@ -952,7 +949,7 @@ class ChapterPlateEngine:
 
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
-    "DEFAULT_W", "DEFAULT_H", "VERTICAL_W", "VERTICAL_H",
+    "DEFAULT_W", "DEFAULT_H",
     "CANONICAL_ASSET_PREFIXES",
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "make_clean_indigo_backdrop",
     "get_frame_dimensions", "plate_resolution_for_frame",

@@ -76,8 +76,6 @@ DUBBING_STEM_FILENAMES = {
 }
 DEFAULT_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "dubbing_stems"
 LEGACY_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "stems"
-SHORT_CAPTION_FONT_SIZE_1080 = 44
-SHORT_CAPTION_FONT_SIZE_4K = 88
 
 if str(TEMPLATE_SCRIPTS) not in sys.path:
     sys.path.append(str(TEMPLATE_SCRIPTS))
@@ -138,7 +136,6 @@ _PRESET_SYNTH_ALIASES = {
 
 LOUDNESS_TARGETS = {
     "youtube": {"lufs": -14.0, "tp": -1.0},
-    "short": {"lufs": -14.0, "tp": -1.0},
     "ebu": {"lufs": -23.0, "tp": -1.0},
     "atsc": {"lufs": -24.0, "tp": -2.0},
 }
@@ -1202,15 +1199,6 @@ def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
     return srt_path, vtt_path, len(cues), problems
 
 
-def generate_short_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
-                            max_sec=55.0, max_cpl=28, wps=3.2):
-    """Generate vertical Shorts / Reels Arabic captions (<=28 CPL, <=2 lines, <=20 CPS)."""
-    return generate_captions_for_profile(
-        script_path=script_path, out_dir=out_dir, stem="captions_short",
-        max_cpl=max_cpl, max_cps=20.0, wps=wps, max_sec=max_sec, para_pause=0.30,
-    )
-
-
 # ---------------------------------------------------------------------------
 # FFmpeg Subtitle Filter Escaping & Lossless Mezzanine Chapter Concatenation
 # ---------------------------------------------------------------------------
@@ -2226,152 +2214,6 @@ def _load_timeline_sounds(timeline_path: str | Path | None) -> list[dict]:
     return []
 
 
-def build_default_short_cue_events(
-    duration_sec: float = 50.0,
-    *,
-    sfx_dir: str | Path = SFX_DIR,
-) -> list[dict]:
-    """Build a non-silent institutional Short cue timeline (frame-1 audio hook,
-    mid-payoff stinger, loop_bridge_riser, and loop_seamless_return) so Shorts
-    are NEVER silent even when no voiceover file is supplied."""
-    dur = max(2.0, float(duration_sec))
-    sdir = Path(sfx_dir)
-    specs = [
-        (0.0, "hero_pop", -10.0, "frame1_audio_hook"),
-        (round(min(dur * 0.35, 14.0), 3), "stinger", -12.0, "mid_payoff_stinger"),
-        (round(max(0.8, dur - 2.0), 3), "loop_bridge_riser", -11.0, "loop_bridge_riser"),
-        (round(max(1.2, dur - 0.35), 3), "loop_seamless_return", -13.0, "loop_seamless_return"),
-    ]
-    events: list[dict] = []
-    for t_val, preset, gain_db, label in specs:
-        if t_val >= dur:
-            continue
-        preset_cfg = SFX_PRESETS.get(preset, SFX_PRESETS["transition"])
-        wav_path = ensure_sfx_asset(sdir / preset_cfg["file"], preset_name=preset)
-        events.append({
-            "t": float(t_val),
-            "file": str(wav_path),
-            "gain_db": float(gain_db),
-            "preset": preset,
-            "label": label,
-        })
-    return events
-
-
-def render_short_cue_timeline_audio(
-    out_wav: str | Path,
-    *,
-    duration_sec: float = 50.0,
-    timeline_path: str | Path | None = None,
-    cue_events: Sequence[Mapping] | None = None,
-    voice_path: str | Path | None = None,
-    music_path: str | Path | None = None,
-    music_db: float = -22.0,
-    sfx_dir: str | Path = SFX_DIR,
-    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
-) -> Path:
-    """Synthesize and mix a Short's exported cue timeline (frame-1 audio hook, SFX,
-    and loop risers) plus optional voiceover and tension-ducked music bed into a
-    non-silent 48 kHz stereo PCM WAV ready for `-14.0 LUFS` / `-1.0 dBTP` mastering."""
-    out_path = Path(out_wav)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    dur = max(1.0, float(duration_sec))
-    sdir = Path(sfx_dir)
-
-    raw_cues: list[Mapping] = []
-    if cue_events:
-        raw_cues = list(cue_events)
-    elif timeline_path is not None:
-        raw_cues = _load_timeline_sounds(timeline_path)
-
-    if not raw_cues:
-        resolved_cues = build_default_short_cue_events(dur, sfx_dir=sdir)
-    else:
-        resolved_cues = []
-        for idx, ev in enumerate(raw_cues):
-            preset_key = _normalize_preset_key(
-                str(ev.get("preset") or ev.get("type") or "transition"),
-                file_hint=str(ev.get("file") or ""),
-            )
-            preset_cfg = SFX_PRESETS.get(preset_key, SFX_PRESETS["transition"])
-            raw_file = ev.get("file")
-            cand = Path(raw_file) if raw_file else (sdir / preset_cfg["file"])
-            if not cand.is_absolute():
-                cand = (REPO_ROOT / cand) if not cand.exists() else cand
-            wav_p = ensure_sfx_asset(cand, preset_name=preset_key)
-            t_val = _validate_timestamp(ev.get("t", ev.get("time_s", 0.0)), label=f"short_cue[{idx}].t")
-            if t_val < dur:
-                resolved_cues.append({
-                    "t": t_val,
-                    "file": str(wav_p),
-                    "gain_db": _validate_gain_db(
-                        ev.get("gain_db", preset_cfg["gain_db"]),
-                        label=f"short_cue[{idx}].gain_db",
-                    ),
-                    "preset": preset_key,
-                })
-        if not resolved_cues:
-            resolved_cues = build_default_short_cue_events(dur, sfx_dir=sdir)
-
-    if voice_path is not None:
-        cmd = build_dynamic_ducked_mix_cmd(
-            voice_path,
-            out_path,
-            duration=dur,
-            music_path=music_path,
-            sounds=resolved_cues,
-            music_db=music_db,
-        )
-        subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, check=True, timeout=timeout)
-        return out_path
-
-    # No voiceover provided: mix SFX cues (frame-1 hook, SFX, loop risers) + optional
-    # tension-ducked music bed onto a 48 kHz stereo PCM bus (NEVER silent anullsrc!).
-    cmd = [
-        "ffmpeg", "-hide_banner", "-v", "error", "-y",
-        "-f", "lavfi", "-t", f"{dur:.6f}",
-        "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
-    ]
-    graph: list[str] = [f"[0:a]{MIX_FORMAT_FILTER}[base]"]
-    labels: list[str] = ["[base]"]
-    k = 1
-    for cue in resolved_cues:
-        cmd.extend(["-i", str(cue["file"])])
-        delay_ms = int(round(float(cue["t"]) * 1000.0))
-        gain_db = float(cue["gain_db"])
-        graph.append(
-            f"[{k}:a]{MIX_FORMAT_FILTER},"
-            f"adelay={delay_ms}:all=1,volume={gain_db:.2f}dB[s{k}]"
-        )
-        labels.append(f"[s{k}]")
-        k += 1
-
-    if music_path is not None:
-        m_path = _validate_safe_path(music_path, label="music_path")
-        cmd.extend(["-stream_loop", "-1", "-i", str(m_path)])
-        dyn_vol = build_tension_ducking_filter(resolved_cues, base_db=music_db)
-        graph.append(
-            f"[{k}:a]{MIX_FORMAT_FILTER},"
-            f"atrim=0:{dur:.6f},{dyn_vol}[bed]"
-        )
-        labels.append("[bed]")
-
-    graph.append(
-        f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
-        f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f},{PEAK_LIMITER_FILTER}[shortmix]"
-    )
-    cmd.extend([
-        "-filter_complex", ";".join(graph),
-        "-map", "[shortmix]",
-        "-c:a", DUBBING_STEM_CODEC,
-        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-        "-ac", str(DUBBING_STEM_CHANNELS),
-        str(out_path),
-    ])
-    subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, check=True, timeout=timeout)
-    return out_path
-
-
 def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
                        music_path=None, music_db=-26.0, standard="youtube",
                        codec="h264", crf=16, preset="slow", tolerance_frames=14,
@@ -2390,14 +2232,12 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
     resolved_timeline = timeline_path
     if resolved_timeline is None and auto_discover_timeline:
         resolved_timeline = discover_sfx_timeline()
-    # Unify Shorts loudness target to -14.0 LUFS / -1.0 dBTP (finalize.py's "youtube" profile)
-    finalize_std = "youtube" if standard == "short" else standard
     cmd = [
         sys.executable, str(TEMPLATE_SCRIPTS / "finalize.py"),
         "--video", str(video_path),
         "--voice", str(voice_path),
         "--out", str(out_path),
-        "--standard", finalize_std,
+        "--standard", standard,
         "--codec", codec,
         "--crf", str(crf),
         "--preset", preset,
@@ -2495,144 +2335,6 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     return Path(out_path)
 
 
-def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
-                             start_sec=0.0, duration_sec=50.0,
-                             width=1080, height=1920, crf=16, preset="slow",
-                             audio_path=None, has_audio=True):
-    """Construct an FFmpeg command to master a native 9:16 vertical Short/Reel
-    (`1080x1920` or `2160x3840`, zero 16:9 letterboxing), enforcing `-14.0 LUFS` /
-    `-1.0 dBTP` loudness normalization, BT.709 color tagging, `+faststart`, and
-    strict `Noto Kufi Arabic` WCAG AA caption burn-in above the platform UI zone.
-
-    When `audio_path` is provided, mixes that external audio stream onto the Short;
-    when `has_audio=False` (e.g. a silent Manim render), synthesizes a valid 48 kHz
-    stereo AAC audio track so delivery always carries compliant audio.
-    """
-    w, h = int(width), int(height)
-    if (w, h) not in ((1080, 1920), (2160, 3840)):
-        raise ValueError(f"Vertical Short resolution must be native 9:16 (1080x1920 or 2160x3840), got {w}x{h}")
-
-    # Native 9:16 fill-and-crop: passes native 9:16 renders through 1:1 with zero
-    # cropping and zero 16:9 letterboxing (never uses pad=).
-    vf_parts = [
-        f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos",
-        f"crop={w}:{h}",
-    ]
-    if subtitles_srt:
-        margin_v = 260 if h == 1920 else 520
-        font_size = SHORT_CAPTION_FONT_SIZE_1080 if h == 1920 else SHORT_CAPTION_FONT_SIZE_4K
-        vf_parts.append(
-            build_subtitle_filter(
-                subtitles_srt,
-                font_name=AR_FONT,
-                font_size=font_size,
-                margin_v=margin_v,
-            )
-        )
-
-    short_target = LOUDNESS_TARGETS["short"]
-    loudnorm_af = f"loudnorm=I={short_target['lufs']:.1f}:TP={short_target['tp']:.1f}:LRA=11"
-
-    cmd = [
-        "ffmpeg", "-y",
-        "-ss", f"{float(start_sec):.3f}",
-        "-t", f"{float(duration_sec):.3f}",
-        "-i", str(input_video),
-    ]
-    map_args: list[str] = []
-    if audio_path is not None:
-        cmd.extend(["-i", str(audio_path)])
-        map_args = ["-map", "0:v:0", "-map", "1:a:0", "-shortest"]
-    elif not has_audio:
-        cmd.extend(["-f", "lavfi", "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo"])
-        map_args = ["-map", "0:v:0", "-map", "1:a:0", "-shortest"]
-
-    cmd.extend([
-        *map_args,
-        "-vf", ",".join(vf_parts),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", str(preset),
-        "-profile:v", "high",
-        *BT709_COLOR_FLAGS,
-        "-af", loudnorm_af,
-        "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
-        "-movflags", "+faststart",
-        str(out_video),
-    ])
-    return cmd
-
-
-def _media_has_audio_stream(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
-    """Return True if `media_path` contains at least one audio stream (False for silent renders)."""
-    try:
-        res = subprocess.run(
-            [
-                "ffprobe", "-v", "error",
-                "-select_streams", "a",
-                "-show_entries", "stream=index",
-                "-of", "csv=p=0",
-                str(media_path),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
-        return res.returncode == 0 and bool((res.stdout or "").strip())
-    except OSError:
-        return True
-
-
-def render_vertical_short(input_video, out_video, subtitles_srt=None,
-                          start_sec=0.0, duration_sec=50.0,
-                          width=1080, height=1920, audio_path=None,
-                          timeline_path=None, music_path=None,
-                          timeout=DEFAULT_FFMPEG_TIMEOUT,
-                          probe_timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Render a native 9:16 vertical Short/Reel with -14.0 LUFS / -1.0 dBTP loudness,
-    non-silent cue-timeline audio (frame-1 audio hook, SFX, loop risers) even when no
-    voiceover file is provided, BT.709 color tags, and `+faststart`."""
-    out_video = Path(out_video)
-    out_video.parent.mkdir(parents=True, exist_ok=True)
-    has_audio = True if audio_path is not None else _media_has_audio_stream(input_video, timeout=probe_timeout)
-
-    tmp_cue_wav: Path | None = None
-    effective_audio = audio_path
-    try:
-        # Never produce a silent Short: synthesize & mix cue timeline (frame-1 hook,
-        # SFX, loop risers) whenever timeline_path is supplied OR input has no audio.
-        if timeline_path is not None or (effective_audio is None and not has_audio):
-            try:
-                probed_dur = probe_media_duration(input_video, timeout=probe_timeout)
-                eff_dur = min(float(duration_sec), max(1.0, float(probed_dur) - float(start_sec)))
-            except Exception:
-                eff_dur = float(duration_sec)
-            tmp_cue_wav = out_video.parent / f".{out_video.stem}_cue_mix.wav"
-            effective_audio = render_short_cue_timeline_audio(
-                tmp_cue_wav,
-                duration_sec=eff_dur,
-                timeline_path=timeline_path,
-                voice_path=audio_path,
-                music_path=music_path,
-                timeout=timeout,
-            )
-            has_audio = True
-
-        cmd = build_vertical_short_cmd(
-            input_video, out_video, subtitles_srt=subtitles_srt,
-            start_sec=start_sec, duration_sec=duration_sec,
-            width=width, height=height,
-            audio_path=effective_audio, has_audio=has_audio,
-        )
-        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
-    finally:
-        if tmp_cue_wav is not None and tmp_cue_wav.exists():
-            try:
-                tmp_cue_wav.unlink()
-            except OSError:
-                pass
-    return out_video
-
-
 def measure_loudness(
     media_path: str | Path,
     *,
@@ -2717,95 +2419,6 @@ def _mp4_has_faststart(media_path: str | Path) -> bool:
             pos += size
             fh.seek(pos)
     return moov_pos is not None and (mdat_pos is None or moov_pos < mdat_pos)
-
-
-def verify_vertical_short_stream(
-    video_path: str | Path,
-    *,
-    expected_width: int = 1080,
-    expected_height: int = 1920,
-    check_loudness: bool = True,
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-    ffmpeg_timeout: float = DEFAULT_FFMPEG_TIMEOUT,
-) -> dict[str, object]:
-    """Verify rendered 9:16 vertical Short geometry, codec, BT.709 color tags,
-    audio stream, `+faststart` atom ordering, and optional `-14.0 LUFS` loudness."""
-    path = Path(video_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Rendered Short video not found: {path}")
-
-    res = subprocess.run(
-        [
-            "ffprobe", "-v", "error",
-            "-show_entries", (
-                "stream=codec_type,codec_name,width,height,pix_fmt,"
-                "color_space,color_primaries,color_transfer,sample_rate,channels"
-            ),
-            "-show_entries", "format=duration,format_name",
-            "-of", "json",
-            str(path),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=timeout,
-    )
-    payload = json.loads(res.stdout or "{}")
-    streams = payload.get("streams") or []
-    v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
-    a_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
-
-    errors: list[str] = []
-    if v_stream is None:
-        errors.append("Missing video stream")
-    else:
-        w = int(v_stream.get("width") or 0)
-        h = int(v_stream.get("height") or 0)
-        if (w, h) != (int(expected_width), int(expected_height)):
-            errors.append(f"Video geometry {w}x{h} != expected {expected_width}x{expected_height}")
-        if v_stream.get("codec_name") != "h264":
-            errors.append(f"Video codec {v_stream.get('codec_name')!r} != 'h264'")
-        if v_stream.get("pix_fmt") != "yuv420p":
-            errors.append(f"Pixel format {v_stream.get('pix_fmt')!r} != 'yuv420p'")
-        for key in ("color_space", "color_primaries", "color_transfer"):
-            if v_stream.get(key) != "bt709":
-                errors.append(f"Video {key}={v_stream.get(key)!r} != 'bt709'")
-
-    if a_stream is None:
-        errors.append("Missing audio stream")
-    else:
-        if a_stream.get("codec_name") != "aac":
-            errors.append(f"Audio codec {a_stream.get('codec_name')!r} != 'aac'")
-        if int(a_stream.get("sample_rate") or 0) != DUBBING_STEM_SAMPLE_RATE:
-            errors.append(
-                f"Audio sample_rate={a_stream.get('sample_rate')} != {DUBBING_STEM_SAMPLE_RATE}"
-            )
-        if int(a_stream.get("channels") or 0) != DUBBING_STEM_CHANNELS:
-            errors.append(
-                f"Audio channels={a_stream.get('channels')} != {DUBBING_STEM_CHANNELS}"
-            )
-
-    faststart = _mp4_has_faststart(path)
-    if not faststart:
-        errors.append("MP4 missing +faststart (moov atom not before mdat)")
-
-    loudness = None
-    if check_loudness and a_stream is not None:
-        loudness = measure_loudness(path, standard="short", timeout=ffmpeg_timeout)
-        if not loudness["within_target"]:
-            errors.append(
-                f"Loudness out of target: {loudness['integrated_lufs']} LUFS / "
-                f"{loudness['true_peak_dbtp']} dBTP (expected -14.0 +/- 1.0 LUFS, <= -1.0 dBTP)"
-            )
-
-    return {
-        "ok": not errors,
-        "errors": errors,
-        "video": v_stream,
-        "audio": a_stream,
-        "faststart": faststart,
-        "loudness": loudness,
-    }
 
 
 def package_release(out_dir, files, qc_json=None, meta=None,
@@ -2955,20 +2568,18 @@ __all__ = [
     "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB",
     "MIX_FORMAT_FILTER", "PEAK_LIMITER_FILTER", "DUBBING_STEM_FILENAMES",
     "DEFAULT_DUBBING_STEMS_DIR", "LEGACY_DUBBING_STEMS_DIR",
-    "SHORT_CAPTION_FONT_SIZE_1080", "SHORT_CAPTION_FONT_SIZE_4K",
     "build_mla_dubbing_mix_cmd", "build_mla_mux_cmd", "mux_mla_tracks",
     "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
     "align_voiceover_cues", "build_sfx_timeline",
     "compute_chapter_offsets", "merge_chapter_sfx_timelines",
     "build_tension_ducking_filter", "build_dynamic_ducked_mix_cmd",
     "script_to_word_timings", "write_vtt_ar", "retime_cues_to_timeline",
-    "generate_captions_for_profile", "generate_short_captions",
+    "generate_captions_for_profile",
     "escape_ffmpeg_filter_path", "build_subtitle_filter",
     "probe_media_duration", "probe_audio_stream", "export_dubbing_stems",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "build_finalize_cmd", "finalize_master",
-    "build_vertical_short_cmd", "render_vertical_short",
-    "measure_loudness", "verify_vertical_short_stream", "package_release",
+    "measure_loudness", "package_release",
     "build_arg_parser", "main",
 ]
 

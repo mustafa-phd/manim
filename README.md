@@ -1,10 +1,10 @@
 # Alfarqadi Aliraqi — Institutional Arabic Manim Video Production Pipeline
 
-Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22**, **FFmpeg**, and **Noto Kufi Arabic**, engineered to meet `videos/iraq-digital-govt/STANDARDS.md` (WCAG 2.2 AA contrast across main and vertical Shorts palettes, SMPTE title-safe bounds, Arabic glyph/hamza/initial-baa root fixes, BiDi-immune percentages, direct image-to-image crossfades, and Iraqi voiceover sync & `-14 LUFS` mastering).
+Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22**, **FFmpeg**, and **Noto Kufi Arabic**, targeting exclusively the **main 16:9 long-form video** (`videos/iraq-digital-govt/`) and engineered to meet `videos/iraq-digital-govt/STANDARDS.md` (WCAG 2.2 AA contrast, SMPTE title-safe bounds, Arabic glyph/hamza/initial-baa root fixes, BiDi-immune percentages, direct image-to-image crossfades, and Iraqi voiceover sync & `-14 LUFS` mastering).
 
 ## Repository Architecture
 
-Strict acyclic dependency graph (DAG): `components/tokens.py → components/* → pipeline/* → videos/<episode>/{chapters,shorts}/* → pipeline/build_video.py / pipeline/qc_local.py`.
+Strict acyclic dependency graph (DAG): `components/tokens.py → components/* → pipeline/* → videos/<episode>/chapters/* → pipeline/build_video.py / pipeline/qc_local.py`.
 
 ```text
 manim/
@@ -12,9 +12,8 @@ manim/
 ├── pyproject.toml              # Package metadata, pytest & ruff configuration
 ├── README.md
 ├── videos/
-│   └── iraq-digital-govt/      # Self-contained episode directory
+│   └── iraq-digital-govt/      # Self-contained main 16:9 long-form episode directory
 │       ├── chapters/           # 14 chapter drivers & shot libraries (anim_base, anim01..14, shots01..14)
-│       ├── shorts/             # Native 9:16 vertical Shorts package (5 catalog scenes + captions)
 │       ├── images/             # Rendered & visually verified shot PNGs
 │       ├── episode_facts.py    # Canonical episode facts registry
 │       ├── script-round36.txt  # Canonical narration script
@@ -52,14 +51,13 @@ manim/
 | `pipeline/thumbnail_gen.py` | 4K 16:9 Arabic A/B thumbnail generator using unified `#12002B` brand tokens and `Noto Kufi Arabic` (zero channel logo on thumbnails). |
 | `videos/iraq-digital-govt/chapters/shots01_*.py` .. `shots14_*.py` | Modular shot definitions across all 14 chapters. |
 | `videos/iraq-digital-govt/chapters/anim_base.py` & `anim01_*.py` .. `anim14_*.py` | Word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
-| `videos/iraq-digital-govt/shorts/` | Native 9:16 vertical Shorts package (`theme.py`, `captions.py`, `cards.py`, `scene.py`) with 5 catalog scenes (`IraqTrillionShortScene`, `Short02CloudIraqScene`, `Short03OilVsTechScene`, `Short04Article19Scene`, `Short05FutureDecisionScene`) and full TikTok/YouTube Shorts/Reels UI safe zones. |
-| `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), vertical Shorts `<=28 CPL` captions, 2-pass loudness normalization (`-14 LUFS` YouTube/Shorts / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
-| `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, dubbing stems, release packaging, and native 9:16 vertical Shorts. |
-| `dist/` | Publishing deliverables: `metadata_seo.md`, `captions.ar.srt`, `captions.ar.vtt`, `captions.en.srt`, `captions.en.vtt`, `captions_short.ar.srt`, `captions_short.ar.vtt`, `captions_short.en.srt`, `captions_short.en.vtt`, `localization_manifest.json`, and `thumbnails/manifest.json`. |
-| `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, main + Shorts WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `dist/` readiness audit). |
-| `videos/iraq-digital-govt/docs/` | Canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), binding standards (`STANDARDS.md`), and 4K YouTube cover (`cover.png`). |
+| `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), 2-pass loudness normalization (`-14 LUFS` YouTube / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
+| `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, dubbing stems, and release packaging for the main 16:9 video. |
+| `dist/` | Publishing deliverables: `metadata_seo.md`, `captions.ar.srt`, `captions.ar.vtt`, `captions.en.srt`, `captions.en.vtt`, `localization_manifest.json`, `analytics_cadence.json`, `engagement_kit.md`, and `thumbnails/manifest.json`. |
+| `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `dist/` readiness audit). |
+| `videos/iraq-digital-govt/` | Canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), binding standards (`STANDARDS.md`), and 4K YouTube cover (`cover.png`). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
-| `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py` & `theme_vertical.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |
+| `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K 16:9 `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |
 
 ## Setup & Preflight (Local Sandbox)
 
@@ -102,26 +100,11 @@ This populates `assets/real/` (excluded from Git via `.gitignore`) and updates `
 ### 2. Generate & Validate Arabic Captions (Netflix Timed-Text Rules)
 ```bash
 make captions           # 16:9 main video (<=42 CPL, <=2 lines, <=20 CPS)
-make short-captions     # 9:16 vertical Shorts/Reels (<=28 CPL, <=2 lines, <=20 CPS)
-make validate-captions  # Validate all dist/captions*.{srt,vtt}
+make validate-captions  # Validate dist/captions.ar.{srt,vtt}
 ```
 
-### 3. Native 9:16 Vertical Shorts & Thumbnails
+### 3. 4K 16:9 Thumbnails
 ```bash
-# Render primary native 9:16 Short (1080x1920 @ 30fps preview)
-make short
-
-# Render native 9:16 4K60 Short (2160x3840 @ 60fps; override SHORT_SCENE as needed)
-make short-4k
-make short-4k SHORT_SCENE=Short02CloudIraqScene
-
-# Render all 5 catalog vertical Shorts scenes
-make short-all
-
-# Unified CLI equivalents (native 9:16 without requiring --video)
-python3 pipeline/build_video.py --short
-python3 pipeline/build_video.py --short-4k --short-scene Short03OilVsTechScene
-
 # Generate 4K 16:9 Arabic A/B thumbnails (no channel logo, #12002B base)
 make thumbnails
 ```
@@ -134,7 +117,7 @@ make align WORDS=audio/words.json
 # Generate institutional SFX timeline -> build/sfx.timeline.json
 make sfx
 
-# Loudness-normalize (-14 LUFS YouTube/Shorts) + BT.709 + AAC priming trim
+# Loudness-normalize (-14 LUFS YouTube) + BT.709 + AAC priming trim
 make finalize VIDEO=dist/ministry_digital_economy_master.mp4 VOICE=audio/narration_iq.wav OUT=dist/ministry_v1_4k60.mp4
 
 # Export verified 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX bus, M&E)
@@ -167,7 +150,7 @@ make master
 ```
 
 ### 6. Multi-Episode Studio Scaffolding (`template/`)
-Spin up a self-contained, ready-to-render episode workspace with unified WCAG 2.2 AA design tokens, channel logos (`assets/brand/logo_nobg.png` and `assets/brand/*.svg`), strict `Noto Kufi Arabic` typography, forced-alignment Arabic reveals, 2D/3D components, 9:16 Shorts, 4K thumbnails, captions, `-14 LUFS` / `-1.0 dBTP` mastering, layout lint, and QC:
+Spin up a self-contained, ready-to-render 16:9 episode workspace with unified WCAG 2.2 AA design tokens, channel logos (`assets/brand/logo_nobg.png` and `assets/brand/*.svg`), strict `Noto Kufi Arabic` typography, forced-alignment Arabic reveals, 2D/3D components, 4K thumbnails, captions, `-14 LUFS` / `-1.0 dBTP` mastering, layout lint, and QC:
 ```bash
 # Scaffold a new episode via root Makefile (default destination: episodes/<SLUG>)
 make new-episode SLUG=ep02_cloud_iraq TITLE="الحوسبة السحابية في العراق"
@@ -177,12 +160,11 @@ python3 template/scripts/new_project.py episodes/ep02_cloud_iraq \
   --name ep02_cloud_iraq \
   --title "الحوسبة السحابية في العراق"
 
-# Enter the scaffolded episode and run preflight, captions, 4K thumbnails, Shorts, mastering & QC
+# Enter the scaffolded episode and run preflight, captions, 4K thumbnails, mastering & QC
 cd episodes/ep02_cloud_iraq
 make preflight
 make demo
 make captions && make validate-captions
 make thumbnails HEADLINE="الحوسبة السحابية في العراق" SUBLINE="فرصة رقمية حقيقية"
-make short-final
 make package
 ```
