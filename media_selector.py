@@ -17,21 +17,26 @@ semantic shot descriptions grounded in video/script-round36.txt.
 import argparse
 import hashlib
 import io
+import ipaddress
 import json
+import logging
 import math
 import os
 import random
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from components.plates import DEFAULT_H, DEFAULT_W
+
+logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent
 REAL_DIR = REPO_ROOT / "assets" / "real"
@@ -423,15 +428,54 @@ def load_allowed_domains(path=DOMAINS_FILE):
     return domains
 
 
+def _is_ip_blocked(ip_val):
+    """Return True if an IPv4/IPv6 address is private, loopback, link-local,
+    multicast, reserved, or unspecified (SSRF protection)."""
+    ip_obj = ip_val if isinstance(ip_val, (ipaddress.IPv4Address, ipaddress.IPv6Address)) else ipaddress.ip_address(str(ip_val))
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        if _is_ip_blocked(ip_obj.ipv4_mapped):
+            return True
+    return bool(
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+
+def _is_literal_ip(host):
+    """Return True if host is a literal IPv4 or IPv6 address."""
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
 def is_url_allowed(url, allowed_domains=None):
-    """Strict HTTPS allowlist + watermark/logo URL validator."""
+    """Strict HTTPS allowlist + SSRF literal-IP rejection + watermark/logo URL validator."""
     if not url or not isinstance(url, str):
         return False
-    parsed = urlparse(url.strip())
-    if parsed.scheme != "https" or not parsed.netloc:
+    raw = url.strip()
+    if any(ch in raw for ch in ("\r", "\n", "\x00")):
         return False
-    host = parsed.netloc.lower()
-    low_url = url.lower()
+    parsed = urlparse(raw)
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    if port is not None and port != 443:
+        return False
+    host = parsed.hostname.rstrip(".").lower()
+    if not host or _is_literal_ip(host):
+        return False
+    low_url = raw.lower()
     if any(bad in low_url for bad in FORBIDDEN_KEYWORDS):
         return False
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
@@ -439,6 +483,75 @@ def is_url_allowed(url, allowed_domains=None):
         return True
     # Allow direct subdomains of approved root domains (e.g. upload.wikimedia.org)
     return any(host == d or host.endswith("." + d) for d in allowed)
+
+
+def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
+    """Strictly validate a remote URL against HTTPS allowlist and SSRF IP/DNS rules.
+
+    Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted
+    domains, literal IP addresses, and any hostname resolving via DNS to private,
+    loopback, link-local, multicast, reserved, or unspecified IP addresses.
+    Returns the validated URL string or raises ValueError.
+    """
+    if not is_url_allowed(url, allowed_domains):
+        raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
+    parsed = urlparse(url.strip())
+    host = parsed.hostname.rstrip(".").lower()
+    if resolve_dns:
+        port = parsed.port or 443
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise ValueError(f"DNS resolution failed for {host!r}: {exc}") from exc
+        if not infos:
+            raise ValueError(f"DNS resolution returned no addresses for {host!r}")
+        for _family, _socktype, _proto, _canonname, sockaddr in infos:
+            ip_str = sockaddr[0].split("%", 1)[0]
+            try:
+                ip_obj = ipaddress.ip_address(ip_str)
+            except ValueError as exc:
+                raise ValueError(f"Unparseable resolved IP {ip_str!r} for {host!r}") from exc
+            if _is_ip_blocked(ip_obj):
+                raise ValueError(
+                    f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}"
+                )
+    return url.strip()
+
+
+def _safe_http_get(
+    url,
+    allowed_domains,
+    *,
+    params=None,
+    headers=None,
+    timeout=12,
+    max_redirects=5,
+    resolve_dns=True,
+):
+    """Perform an HTTPS GET with strict SSRF validation on the initial URL and every redirect hop."""
+    import requests
+
+    current_url = validate_remote_url(url, allowed_domains, resolve_dns=resolve_dns)
+    current_params = params
+    for _hop in range(max_redirects + 1):
+        resp = requests.get(
+            current_url,
+            params=current_params,
+            headers=headers,
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        status = getattr(resp, "status_code", 200)
+        if status in (301, 302, 303, 307, 308):
+            loc = (getattr(resp, "headers", None) or {}).get("Location") or (getattr(resp, "headers", None) or {}).get("location")
+            if not loc:
+                raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
+            next_url = urljoin(current_url, loc)
+            current_url = validate_remote_url(next_url, allowed_domains, resolve_dns=resolve_dns)
+            current_params = None
+            continue
+        return resp
+    raise ValueError(f"Too many redirects (>{max_redirects}) fetching {url}")
 
 
 def is_metadata_clean(title="", description="", license_name="", categories="", url=""):
@@ -521,10 +634,8 @@ def validate_asset_rel_path(rel_path):
         raise ValueError(f"Asset path escapes assets/real/: {rel_path!r}")
     real_root = REAL_DIR.resolve()
     dest = (real_root / norm_rel).resolve()
-    try:
-        dest.relative_to(real_root)
-    except ValueError as exc:
-        raise ValueError(f"Asset path escapes assets/real/: {rel_path!r}") from exc
+    if not dest.is_relative_to(real_root):
+        raise ValueError(f"Asset path escapes assets/real/: {rel_path!r}")
     return norm_rel, dest
 
 
@@ -889,10 +1000,11 @@ def discover_referenced_assets():
                     "scene_s26_helium12_4k.jpg",
                 ):
                     continue
+                real_root = REAL_DIR.resolve()
                 resolved = (base / val).resolve()
-                rel = os.path.relpath(resolved, REAL_DIR).replace("\\", "/")
-                if rel.startswith(".."):
+                if not resolved.is_relative_to(real_root):
                     continue
+                rel = resolved.relative_to(real_root).as_posix()
                 discovered.setdefault(rel, set()).add(cur_cls or fname.replace(".py", ""))
     return {k: sorted(v) for k, v in sorted(discovered.items())}
 
@@ -920,15 +1032,22 @@ def _score_candidate(width, height, license_name=""):
     return res_score + lic_bonus - aspect_penalty
 
 
-def fetch_wikimedia_candidates(query, allowed_domains, timeout=8):
+def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
     """Search Wikimedia Commons and return ranked clean, high-res landscape,
     semantically verified, allowlisted candidates."""
     try:
-        import requests
-    except ImportError:
+        import requests  # noqa: F401
+    except ImportError as exc:
+        if raise_on_error:
+            raise RuntimeError(f"requests library unavailable: {exc}") from exc
+        logger.warning("Skipping Wikimedia search (requests unavailable): %s", exc)
         return []
     api = "https://commons.wikimedia.org/w/api.php"
     if not is_url_allowed(api, allowed_domains):
+        msg = f"Wikimedia API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
         return []
     params = {
         "action": "query",
@@ -943,11 +1062,18 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8):
     }
     headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
     try:
-        resp = requests.get(api, params=params, headers=headers, timeout=timeout)
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
         if resp.status_code != 200:
+            msg = f"Wikimedia API returned HTTP {resp.status_code} for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
             return []
         pages = resp.json().get("query", {}).get("pages", {})
-    except Exception:
+    except Exception as exc:
+        if raise_on_error:
+            raise
+        logger.warning("Wikimedia candidate search failed for %r: %s", query, exc)
         return []
 
     ranked = []
@@ -1001,14 +1127,19 @@ def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
 
 def download_verified_image(url, dest_path, allowed_domains, timeout=12,
                             screen=True, return_verdict=False,
-                            min_width=400, min_height=250, min_aspect=MIN_REMOTE_ASPECT):
-    """Download an image strictly from an allowlisted HTTPS domain, verify landscape
-    dimensions, run the pre-acceptance visual/OCR watermark screening gate, and save atomically."""
-    if not is_url_allowed(url, allowed_domains):
-        raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
-    import requests
+                            min_width=400, min_height=250, min_aspect=MIN_REMOTE_ASPECT,
+                            resolve_dns=True):
+    """Download an image strictly from an allowlisted HTTPS domain (with SSRF DNS/IP
+    and redirect re-validation), verify landscape dimensions, run the pre-acceptance
+    visual/OCR watermark screening gate, and save atomically."""
     headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
-    resp = requests.get(url, headers=headers, timeout=timeout)
+    resp = _safe_http_get(
+        url,
+        allowed_domains,
+        headers=headers,
+        timeout=timeout,
+        resolve_dns=resolve_dns,
+    )
     resp.raise_for_status()
     img = Image.open(io.BytesIO(resp.content))
     img.load()
@@ -1084,18 +1215,15 @@ def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAUL
         _atomic_save_pil(img, dest_path)
         return s, s
 
-    # Full 16:9 deep-indigo atmospheric graded cinematic plate (scaled proportionally to width x height)
+    # Full 16:9 deep-indigo atmospheric graded cinematic plate (vectorized NumPy gradient at 4K)
     sx, sy = width / 1920.0, height / 1080.0
     sc = (sx + sy) * 0.5
-    base = Image.new("RGB", (width, height), INDIGO_BG)
-    draw = ImageDraw.Draw(base)
-    step = max(2, int(round(2 * sy)))
-    for y in range(0, height, step):
-        t = y / height
-        r = int(INDIGO_BG[0] * (1 - t) + (INDIGO_MID[0] * 0.72) * t)
-        g = int(INDIGO_BG[1] * (1 - t) + (INDIGO_MID[1] * 0.72) * t)
-        b = int(INDIGO_BG[2] * (1 - t) + (INDIGO_MID[2] * 0.92) * t)
-        draw.line([(0, y), (width, y)], fill=(r, g, b), width=step)
+    t_col = (np.arange(height, dtype=np.float32) / float(height))[:, None]
+    r_col = np.clip(INDIGO_BG[0] * (1.0 - t_col) + (INDIGO_MID[0] * 0.72) * t_col, 0, 255).astype(np.uint8)
+    g_col = np.clip(INDIGO_BG[1] * (1.0 - t_col) + (INDIGO_MID[1] * 0.72) * t_col, 0, 255).astype(np.uint8)
+    b_col = np.clip(INDIGO_BG[2] * (1.0 - t_col) + (INDIGO_MID[2] * 0.92) * t_col, 0, 255).astype(np.uint8)
+    grad_1d = np.stack([r_col, g_col, b_col], axis=-1)
+    base = Image.fromarray(grad_1d, mode="RGB").resize((width, height), Image.Resampling.NEAREST)
 
     # Atmospheric key light pool
     glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -1193,9 +1321,16 @@ def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAUL
     return width, height
 
 
-def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None):
+def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None, strict=False):
     """Ensure a single canonical asset under assets/real/ exists and is valid.
-    Returns metadata dict for in-memory tracking and assets/media_manifest.json."""
+    Returns metadata dict for in-memory tracking and assets/media_manifest.json.
+
+    Zero silent fallbacks:
+    - Records explicit structured `fallback_used`, `fallback_reason`, and `fallback_errors`
+      whenever remote media fails/is rejected and falls back to a procedural 4K plate.
+    - When `strict=True` and `fetch_remote=True` (for non-transparent plates), raises
+      RuntimeError with all failure reasons instead of falling back.
+    """
     norm_rel, dest = validate_asset_rel_path(rel_path)
     query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
     stem = Path(norm_rel).stem
@@ -1220,6 +1355,9 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
             "screening_flags": verdict["flags"],
+            "fallback_used": False,
+            "fallback_reason": "",
+            "fallback_errors": [],
         }
 
     # Reuse already-fetched sibling with the same logical stem (e.g. ch08_10/gavel.jpg & ch11_14/gavel.jpg)
@@ -1238,7 +1376,7 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
         return meta
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
-    rejected_flags = []
+    fallback_errors = []
     if fetch_remote and not is_transparent:
         curated = CURATED_REMOTE_ASSETS.get(norm_rel)
         if curated is not None:
@@ -1295,15 +1433,44 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
                     "screening_flags": verdict["flags"],
+                    "fallback_used": False,
+                    "fallback_reason": "",
+                    "fallback_errors": [],
                 }
                 if cache is not None:
                     cache[stem] = {"file": str(dest), "meta": meta}
                 return meta
-            except ValueError as exc:
-                rejected_flags.append(str(exc))
-            except Exception:
-                pass
-        candidates = fetch_wikimedia_candidates(query, allowed)
+            except Exception as exc:
+                err_rec = {
+                    "stage": "curated_remote",
+                    "url": curated.get("url", ""),
+                    "error_type": type(exc).__name__,
+                    "reason": str(exc),
+                }
+                fallback_errors.append(err_rec)
+                logger.warning("Curated remote fetch failed for %s: %s", norm_rel, exc)
+
+        try:
+            candidates = fetch_wikimedia_candidates(query, allowed)
+        except Exception as exc:
+            err_rec = {
+                "stage": "wikimedia_search",
+                "url": "https://commons.wikimedia.org/w/api.php",
+                "error_type": type(exc).__name__,
+                "reason": str(exc),
+            }
+            fallback_errors.append(err_rec)
+            logger.warning("Wikimedia search raised for %s: %s", norm_rel, exc)
+            candidates = []
+
+        if not candidates and not fallback_errors:
+            fallback_errors.append({
+                "stage": "wikimedia_search",
+                "url": "https://commons.wikimedia.org/w/api.php",
+                "error_type": "NoCandidates",
+                "reason": f"No allowlisted, clean Wikimedia candidates matched query {query!r}",
+            })
+
         for cand in candidates:
             try:
                 w, h, verdict = download_verified_image(
@@ -1325,14 +1492,36 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
                     "screening_flags": verdict["flags"],
+                    "fallback_used": False,
+                    "fallback_reason": "",
+                    "fallback_errors": [],
                 }
                 if cache is not None:
                     cache[stem] = {"file": str(dest), "meta": meta}
                 return meta
-            except ValueError as exc:
-                rejected_flags.append(str(exc))
-            except Exception:
-                continue
+            except Exception as exc:
+                err_rec = {
+                    "stage": "candidate_download",
+                    "url": cand.get("url", ""),
+                    "error_type": type(exc).__name__,
+                    "reason": str(exc),
+                }
+                fallback_errors.append(err_rec)
+                logger.warning("Candidate download/screening failed for %s (%s): %s", norm_rel, cand.get("url", ""), exc)
+
+        if strict:
+            summary = "; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in fallback_errors)
+            raise RuntimeError(f"Strict remote fetch failed for {norm_rel}: {summary}")
+
+    if is_transparent:
+        fallback_reason = "transparent_foreground_asset"
+    elif not fetch_remote:
+        fallback_reason = "offline_mode"
+    elif fallback_errors:
+        fallback_reason = "; ".join(f"{e['stage']}:{e['error_type']}:{e['reason']}" for e in fallback_errors)
+        logger.warning("Falling back to procedural 4K plate for %s (%s)", norm_rel, fallback_reason)
+    else:
+        fallback_reason = "no_remote_candidates"
 
     w, h = generate_cinematic_plate(norm_rel, dest)
     meta = {
@@ -1351,20 +1540,29 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
         "screening_passed": True,
         "screening_score": 1.0,
         "screening_flags": [],
+        "fallback_used": True,
+        "fallback_reason": fallback_reason,
+        "fallback_errors": fallback_errors,
     }
     if cache is not None:
         cache[stem] = {"file": str(dest), "meta": meta}
     return meta
 
 
-def resolve_all_assets(fetch_remote=True, write_manifest=True):
+def resolve_all_assets(fetch_remote=True, write_manifest=True, strict=False):
     """Resolve all referenced assets across shots01..14, anim01..14, and realmedia.py."""
     discovered = discover_referenced_assets()
     allowed = load_allowed_domains()
     stem_cache = {}
     records = []
     for rel_path, shots in discovered.items():
-        meta = ensure_asset(rel_path, fetch_remote=fetch_remote, allowed_domains=allowed, cache=stem_cache)
+        meta = ensure_asset(
+            rel_path,
+            fetch_remote=fetch_remote,
+            allowed_domains=allowed,
+            cache=stem_cache,
+            strict=strict,
+        )
         meta["shots"] = shots
         records.append(meta)
 

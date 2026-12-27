@@ -63,6 +63,13 @@ _SELF_REL = Path("tests/test_font_and_disclaimer_enforcement.py")
 # (e.g. font="DejaVu Sans", "Arial") to verify runtime rejection.
 _NEGATIVE_FONT_TEST_FILES = {
     Path("tests/test_shorts_thumbnails.py"),
+    Path("tests/test_audio_and_workflow.py"),
+    Path("template/tests/test_template_hardening.py"),
+}
+# Negative-assertion test files that intentionally list banned disclaimer literals
+# to assert they never appear anywhere in template/ source files.
+_NEGATIVE_DISCLAIMER_TEST_FILES = {
+    Path("template/tests/test_template_hardening.py"),
 }
 
 
@@ -97,6 +104,8 @@ def test_no_scale_disclaimer_anywhere_in_repo():
     offenders = []
     scan_exts = {".py", ".md", ".txt", ".svg", ".json", ".yml", ".yaml", ".srt", ".vtt"}
     for path, rel in _iter_repo_files(scan_exts):
+        if rel in _NEGATIVE_DISCLAIMER_TEST_FILES:
+            continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         for lineno, line in enumerate(text.splitlines(), start=1):
             for pat in _BANNED_DISCLAIMER_PATTERNS:
@@ -212,10 +221,24 @@ def test_no_forbidden_fonts_or_pango_overrides_in_code_and_svgs():
                     )
             # Check string literals via AST to avoid false positives in comments/prose
         tree = ast.parse(src, filename=str(path))
+        docstring_nodes = set()
+        for parent in ast.walk(tree):
+            if isinstance(parent, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                if (
+                    parent.body
+                    and isinstance(parent.body[0], ast.Expr)
+                    and isinstance(parent.body[0].value, ast.Constant)
+                    and isinstance(parent.body[0].value.value, str)
+                ):
+                    docstring_nodes.add(parent.body[0].value)
+
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 val = node.value
-                # Skip docstrings / multi-line explanatory prose if not referencing a font attr
+                # Skip docstrings unless they embed Pango/ASS font attributes
+                if node in docstring_nodes and not _PANGO_FONT_ATTR_RE.search(val) and "FontName=" not in val:
+                    continue
+                # Skip multi-line explanatory prose if not referencing a font attr
                 if "\n" in val and "font" not in val.lower():
                     continue
                 for bad in _FORBIDDEN_FONT_NAMES:

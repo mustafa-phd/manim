@@ -9,15 +9,16 @@ import math
 import random
 from pathlib import Path
 
-from manim import (Arc, Circle, Dot, ImageMobject, Line, Polygon, Sector,
-                   VGroup, color_gradient)
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
+import numpy as np
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB as INDIGO,
                                assemble_rgba as _assemble,
                                atomic_save_image as _atomic_save,
                                cache_key as _cache_key,
+                               get_frame_dimensions as _get_frame_dimensions,
                                grade_image as _grade, open_asset_rgb,
+                               resolve_contained_asset_path as _resolve_contained,
                                rounded_mask as _rounded_mask,
                                scrim_image as _scrim,
                                shadow_layer as _shadow_layer,
@@ -28,15 +29,28 @@ GRADED = REAL / "graded"
 GRADED.mkdir(parents=True, exist_ok=True)
 
 
+def _manim():
+    """Lazily import Manim only when building scene mobjects (keeps realmedia headless-safe)."""
+    import manim
+    return manim
+
+
+def _graded_path(filename):
+    """Strictly contain graded cache output paths inside GRADED via is_relative_to()."""
+    GRADED.mkdir(parents=True, exist_ok=True)
+    return _resolve_contained(GRADED, filename)
+
+
 def _open(name):
     return open_asset_rgb(REAL, "", name)
 
 
 def _ensure_src_path(name):
-    """Ensure source file exists under assets/real/ and return its Path."""
-    p = REAL / name
+    """Ensure source file is strictly contained under assets/real/ and return its Path."""
+    p = _resolve_contained(REAL, name)
     if not p.exists():
         _open(name).close()
+        p = _resolve_contained(REAL, name)
     return p
 
 
@@ -51,29 +65,38 @@ def _src_stamp(name):
 
 
 def _plate(out, width=None):
-    mob = ImageMobject(str(out))
+    m = _manim()
+    mob = m.ImageMobject(str(out))
     if width is None:
-        mob.scale_to_fit_width(14.222).scale_to_fit_height(8.0)
+        fw, fh = _get_frame_dimensions()
+        mob.scale_to_fit_width(fw)
+        if mob.height < fh:
+            mob.scale_to_fit_height(fh)
     else:
         mob.scale_to_fit_width(width)
     return mob
 
 
-def bg(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), ("top", 0.55, 0.35))):
-    """Full-bleed 3840x2160 (4K) graded background plate."""
+def render_bg_plate(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), ("top", 0.55, 0.35))):
+    """Headless 4K (3840x2160) graded background plate generator; returns cached file Path."""
     src_path = _ensure_src_path(name)
     key = _cache_key(
         f"bg4k_{Path(name).stem}",
         (DEFAULT_W, DEFAULT_H, darken, tint, tuple(scrims)),
         source_path=src_path,
     ) + ".jpg"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         img = _vignette(_grade(_cover(_open(name), DEFAULT_W, DEFAULT_H), darken, tint))
         for side, s, f in scrims:
             img = _scrim(img, side, s, f)
         _atomic_save(img, out, quality=92)
-    return _plate(out)
+    return out
+
+
+def bg(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), ("top", 0.55, 0.35))):
+    """Full-bleed 3840x2160 (4K) graded background plate."""
+    return _plate(render_bg_plate(name, darken=darken, tint=tint, scrims=scrims))
 
 
 def gauge_plate(name="baghdad_clean.jpg"):
@@ -85,7 +108,7 @@ def gauge_plate(name="baghdad_clean.jpg"):
         (DEFAULT_W, DEFAULT_H, "blur26", 1.02, 0.24, 0.95, 1.02),
         source_path=src_path,
     ) + ".jpg"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         img = _cover(_open(name), DEFAULT_W, DEFAULT_H).filter(ImageFilter.GaussianBlur(26))
         img = _grade(img, darken=1.02, tint=0.24, sat=0.95, con=1.02)
@@ -103,7 +126,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
         (1100, ratio, radius, darken, tint, tuple(rim), tilt),
         source_path=src_path,
     ) + ".png"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         w, h = 1100, int(1100 * ratio)
         img = _scrim(_grade(_cover(_open(name), w, h), darken, tint, sat=1.12),
@@ -116,19 +139,30 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     return _plate(out, width)
 
 
-def glow(color=(240, 180, 41), width=6.0, alpha=110):
-    """Soft radial light pool behind a hero."""
+def render_glow_plate(color=(240, 180, 41), alpha=110):
+    """Headless vectorized radial light pool generator; returns cached file Path."""
     key = _cache_key("glow", (tuple(color), alpha, 900)) + ".png"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         s = 900
-        img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        for r in range(s // 2, 0, -4):
-            a = int(alpha * (1 - r / (s // 2)) ** 2)
-            d.ellipse([s // 2 - r, s // 2 - r, s // 2 + r, s // 2 + r], fill=color + (a,))
-        _atomic_save(img.filter(ImageFilter.GaussianBlur(40)), out)
-    return _plate(out, width)
+        half = s / 2.0
+        yy, xx = np.ogrid[:s, :s]
+        dist = np.hypot(xx - half, yy - half) / half
+        falloff = np.clip(1.0 - dist, 0.0, 1.0)
+        a_arr = np.clip(alpha * (falloff * falloff), 0.0, 255.0).astype(np.uint8)
+        rgba = np.empty((s, s, 4), dtype=np.uint8)
+        rgba[:, :, 0] = color[0]
+        rgba[:, :, 1] = color[1]
+        rgba[:, :, 2] = color[2]
+        rgba[:, :, 3] = a_arr
+        img = Image.fromarray(rgba, mode="RGBA").filter(ImageFilter.GaussianBlur(40))
+        _atomic_save(img, out)
+    return out
+
+
+def glow(color=(240, 180, 41), width=6.0, alpha=110):
+    """Soft radial light pool behind a hero."""
+    return _plate(render_glow_plate(color=color, alpha=alpha), width)
 
 
 def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half=False):
@@ -141,7 +175,7 @@ def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half
         (DEFAULT_W, DEFAULT_H, darken, tint, seam, blur, half),
         source_path=(r_src, l_src),
     ) + ".jpg"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         w, h = DEFAULT_W, DEFAULT_H
         if half:
@@ -160,20 +194,22 @@ def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half
     return _plate(out)
 
 
-def phone(width=3.1, tilt=3):
-    """Smartphone object: glowing app grid, gold pay button, soft shadow."""
+def render_phone_plate(tilt=3):
+    """Headless vectorized smartphone foreground generator; returns cached file Path."""
     key = _cache_key("phone_fg", (tilt, 560, 1140)) + ".png"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         w, h = 560, 1140
         body = Image.new("RGBA", (w, h), (16, 14, 30, 255))
-        screen = Image.new("RGB", (w - 44, h - 44))
-        sd = ImageDraw.Draw(screen)
-        for y in range(screen.height):
-            t = y / screen.height
-            sd.line([0, y, screen.width, y],
-                    fill=(int(26 + 8 * t), int(10 + 52 * t), int(66 + 40 * t)))
-        body.paste(screen, (22, 22), _rounded_mask(*screen.size, 60))
+        sw, sh = w - 44, h - 44
+        t = np.arange(sh, dtype=np.float32)[:, None] / float(sh)
+        grad_col = np.stack([
+            (26.0 + 8.0 * t).astype(np.uint8),
+            (10.0 + 52.0 * t).astype(np.uint8),
+            (66.0 + 40.0 * t).astype(np.uint8),
+        ], axis=-1)
+        screen = Image.fromarray(grad_col, mode="RGB").resize((sw, sh), Image.Resampling.NEAREST)
+        body.paste(screen, (22, 22), _rounded_mask(sw, sh, 60))
         d = ImageDraw.Draw(body)
         d.rounded_rectangle([0, 0, w, h], 78, outline=(120, 118, 150, 255), width=6)
         d.rounded_rectangle([w // 2 - 78, 40, w // 2 + 78, 72], 16, fill=(8, 6, 18, 255))
@@ -191,27 +227,30 @@ def phone(width=3.1, tilt=3):
                             fill=(190, 190, 210, 255))
         out_img = _assemble(body, (w + 220, h + 220), (110, 100), 32, 78, 34, tilt=tilt)
         _atomic_save(out_img, out)
-    return _plate(out, width)
+    return out
 
 
-def document_real(width=8.6, tilt=-1.6):
-    """Photographic decree: fibrous aged paper, raking light, curled
-    corner, embossed seal, ink signature, distressed مؤقت stamp printed
-    into the paper. Hero text is typeset in Manim on top."""
+def phone(width=3.1, tilt=3):
+    """Smartphone object: glowing app grid, gold pay button, soft shadow."""
+    return _plate(render_phone_plate(tilt=tilt), width)
+
+
+def render_document_real_plate(tilt=-1.6):
+    """Headless vectorized photographic decree generator; returns cached file Path."""
     key = _cache_key("document_real_v6", (1500, 1020, tilt)) + ".png"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         random.seed(590)
         w, h = 1500, 1020
-        paper = Image.new("RGB", (w, h), (238, 226, 198))
-        px = paper.load()
-        for y in range(h):
-            for x in range(0, w, 4):
-                t = x / w * 0.45 + y / h * 0.55
-                base = (244 - int(26 * t), 233 - int(30 * t), 205 - int(38 * t))
-                for dx in range(4):
-                    if x + dx < w:
-                        px[x + dx, y] = base
+        xs = (np.arange(w, dtype=np.float32) / float(w))[None, :]
+        ys = (np.arange(h, dtype=np.float32) / float(h))[:, None]
+        t = xs * 0.45 + ys * 0.55
+        paper_arr = np.stack([
+            np.clip(244.0 - 26.0 * t, 0, 255).astype(np.uint8),
+            np.clip(233.0 - 30.0 * t, 0, 255).astype(np.uint8),
+            np.clip(205.0 - 38.0 * t, 0, 255).astype(np.uint8),
+        ], axis=-1)
+        paper = Image.fromarray(paper_arr, mode="RGB")
         noise = Image.effect_noise((w, h), 22).convert("L")
         paper = Image.composite(
             ImageEnhance.Brightness(paper).enhance(1.05),
@@ -295,7 +334,14 @@ def document_real(width=8.6, tilt=-1.6):
         out_img = _assemble(body, (w + 260, h + 360), (130, 118), 24, 14, 85,
                             alpha=118, tilt=tilt)
         _atomic_save(out_img, out)
-    return _plate(out, width)
+    return out
+
+
+def document_real(width=8.6, tilt=-1.6):
+    """Photographic decree: fibrous aged paper, raking light, curled
+    corner, embossed seal, ink signature, distressed مؤقت stamp printed
+    into the paper. Hero text is typeset in Manim on top."""
+    return _plate(render_document_real_plate(tilt=tilt), width)
 
 
 def delivery_driver_plate():
@@ -307,7 +353,7 @@ def delivery_driver_plate():
         (DEFAULT_W, DEFAULT_H, "crop06-92", "warm-key"),
         source_path=src_path,
     ) + ".jpg"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         w, h = DEFAULT_W, DEFAULT_H
         src = _open("ch02_04/delivery_boxes.jpg")
@@ -339,22 +385,39 @@ def gauge_angle(value):
     return GAUGE_START + GAUGE_SWEEP * value / 100.0
 
 
-def _arc(center, radius, start_deg, sweep_deg, color, width, opacity=1.0):
-    arc = Arc(radius=radius, start_angle=math.radians(start_deg),
-              angle=math.radians(sweep_deg), color=color,
-              stroke_width=width, stroke_opacity=opacity)
+def _arc(center, radius, start_deg, sweep_deg, color, width, opacity=1.0, num_components=9):
+    m = _manim()
+    arc = m.Arc(radius=radius, start_angle=math.radians(start_deg),
+                angle=math.radians(sweep_deg), color=color,
+                stroke_width=width, stroke_opacity=opacity,
+                num_components=num_components)
     arc.move_arc_center_to([center[0], center[1], 0])
     return arc
+
+
+def _needle_vertices(center, radius, value):
+    cx, cy = center
+    a = math.radians(gauge_angle(value))
+    ux, uy, px, py = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+    base, tail = radius * 0.052, radius * 0.20
+    return [
+        [cx + radius * 0.84 * ux, cy + radius * 0.84 * uy, 0],
+        [cx + base * px, cy + base * py, 0],
+        [cx - tail * ux + base * 0.72 * px, cy - tail * uy + base * 0.72 * py, 0],
+        [cx - tail * ux - base * 0.72 * px, cy - tail * uy - base * 0.72 * py, 0],
+        [cx - base * px, cy - base * py, 0],
+    ]
 
 
 def gauge_static(center, radius, accent, deep, light, cream="#FFF3D6"):
     """Dial face + track arc + ticks wholly OUTSIDE the arc (ticks crossing
     it were eaten by the lit arc — evaluator fix 2026-12-19)."""
+    m = _manim()
     cx, cy = center
-    face = Sector(radius=radius * 0.905, start_angle=math.radians(GAUGE_START),
-                  angle=math.radians(GAUGE_SWEEP), arc_center=[cx, cy, 0],
-                  fill_color="#150833", fill_opacity=0.66, stroke_color=accent,
-                  stroke_width=max(2.0, radius * 1.5), stroke_opacity=0.20)
+    face = m.Sector(radius=radius * 0.905, start_angle=math.radians(GAUGE_START),
+                    angle=math.radians(GAUGE_SWEEP), arc_center=[cx, cy, 0],
+                    fill_color="#150833", fill_opacity=0.66, stroke_color=accent,
+                    stroke_width=max(2.0, radius * 1.5), stroke_opacity=0.20)
     parts = [face,
              _arc(center, radius * 0.74, GAUGE_START, GAUGE_SWEEP, accent,
                   max(2.0, radius * 1.4), 0.16),
@@ -363,45 +426,98 @@ def gauge_static(center, radius, accent, deep, light, cream="#FFF3D6"):
     for v in range(0, 101, 10):
         a, major = math.radians(gauge_angle(v)), v % 50 == 0
         r1, r2 = radius * 1.115, radius * (1.235 if major else 1.19)
-        parts.append(Line([cx + r1 * math.cos(a), cy + r1 * math.sin(a), 0],
-                          [cx + r2 * math.cos(a), cy + r2 * math.sin(a), 0],
-                          color=cream if major else "#B9C9E4",
-                          stroke_width=max(3.5, radius * (4.6 if major else 3.1)),
-                          stroke_opacity=1.0 if major else 0.92))
-    return VGroup(*parts)
+        parts.append(m.Line([cx + r1 * math.cos(a), cy + r1 * math.sin(a), 0],
+                            [cx + r2 * math.cos(a), cy + r2 * math.sin(a), 0],
+                            color=cream if major else "#B9C9E4",
+                            stroke_width=max(3.5, radius * (4.6 if major else 3.1)),
+                            stroke_opacity=1.0 if major else 0.92))
+    return m.VGroup(*parts)
 
 
 def gauge_dynamic(center, radius, value, accent, deep, light):
-    """Lit angular gradient arc via native Manim color_gradient(deep->accent->light)
-    + tapered needle stopping at 0.84r + hub."""
+    """Lightweight single-arc gradient gauge (replaces heavy 60-arc loop) + tapered needle + hub.
+
+    Uses a single smooth multi-component Manim Arc with native `set_color_by_gradient(deep, accent, light)`
+    instead of constructing 60 separate Arc mobjects per frame.
+    """
+    m = _manim()
     cx, cy = center
-    parts, sweep = [], GAUGE_SWEEP * value / 100.0
+    clamped = max(0.0, min(100.0, float(value)))
+    sweep = GAUGE_SWEEP * clamped / 100.0
+    parts = []
     if sweep > 0.01:
-        grad_colors = color_gradient([deep, accent, light], 60)
-        for i, col in enumerate(grad_colors):
-            parts.append(_arc(center, radius, GAUGE_START + sweep * i / 60,
-                              sweep / 60 + 0.35, col, max(11, radius * 16.5)))
-    a = math.radians(gauge_angle(value))
-    ux, uy, px, py = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
-    base, tail = radius * 0.052, radius * 0.20
-    needle = Polygon(
-        [cx + radius * 0.84 * ux, cy + radius * 0.84 * uy, 0],
-        [cx + base * px, cy + base * py, 0],
-        [cx - tail * ux + base * 0.72 * px, cy - tail * uy + base * 0.72 * py, 0],
-        [cx - tail * ux - base * 0.72 * px, cy - tail * uy - base * 0.72 * py, 0],
-        [cx - base * px, cy - base * py, 0],
-        fill_color=accent, fill_opacity=1, stroke_width=0)
-    hub = Circle(radius=radius * 0.155, fill_color="#1A0B3D", fill_opacity=1,
-                 stroke_color=accent, stroke_width=max(3, radius * 3.4))
+        lit_arc = _arc(
+            center,
+            radius,
+            GAUGE_START,
+            sweep,
+            accent,
+            max(11, radius * 16.5),
+            num_components=12,
+        )
+        lit_arc.set_color_by_gradient(deep, accent, light)
+        parts.append(lit_arc)
+    needle = m.Polygon(
+        *_needle_vertices(center, radius, clamped),
+        fill_color=accent, fill_opacity=1, stroke_width=0,
+    )
+    hub = m.Circle(radius=radius * 0.155, fill_color="#1A0B3D", fill_opacity=1,
+                   stroke_color=accent, stroke_width=max(3, radius * 3.4))
     hub.move_to([cx, cy, 0])
-    return VGroup(*parts, needle, hub, Dot([cx, cy, 0], radius=radius * 0.052, color=light))
+    dot = m.Dot([cx, cy, 0], radius=radius * 0.052, color=light)
+    return m.VGroup(*parts, needle, hub, dot)
+
+
+def make_gauge_dynamic(center, radius, tracker, accent, deep, light):
+    """Attach a lightweight in-place updater to a single-arc gradient gauge driven by `tracker`.
+
+    Avoids per-frame 60-arc reconstruction by updating a single gradient Arc + rotating
+    the needle geometry in place on each frame.
+    """
+    m = _manim()
+    cx, cy = center
+    stroke_w = max(11, radius * 16.5)
+
+    lit_arc = _arc(center, radius, GAUGE_START, 0.02, accent, stroke_w, num_components=12)
+    lit_arc.set_color_by_gradient(deep, accent, light)
+    needle = m.Polygon(
+        *_needle_vertices(center, radius, float(tracker.get_value())),
+        fill_color=accent, fill_opacity=1, stroke_width=0,
+    )
+    hub = m.Circle(radius=radius * 0.155, fill_color="#1A0B3D", fill_opacity=1,
+                   stroke_color=accent, stroke_width=max(3, radius * 3.4))
+    hub.move_to([cx, cy, 0])
+    dot = m.Dot([cx, cy, 0], radius=radius * 0.052, color=light)
+    grp = m.VGroup(lit_arc, needle, hub, dot)
+    state = {"last_val": None}
+
+    def _update(_mob):
+        val = max(0.0, min(100.0, float(tracker.get_value())))
+        if state["last_val"] is not None and abs(val - state["last_val"]) < 1e-4:
+            return
+        state["last_val"] = val
+        sweep = GAUGE_SWEEP * val / 100.0
+        if sweep > 0.01:
+            updated_arc = _arc(center, radius, GAUGE_START, sweep, accent, stroke_w, num_components=12)
+            updated_arc.set_color_by_gradient(deep, accent, light)
+            lit_arc.become(updated_arc)
+            lit_arc.set_stroke(opacity=1.0)
+        else:
+            lit_arc.set_stroke(opacity=0.0)
+        needle.set_points_as_corners(
+            [*_needle_vertices(center, radius, val), _needle_vertices(center, radius, val)[0]]
+        )
+
+    _update(grp)
+    grp.add_updater(_update)
+    return grp
 
 
 def gauge_face_disc(rel, diam, rim_hex):
     """Real city photograph disc filling a gauge centre, accent rim, sheen."""
     src_path = _ensure_src_path(rel)
     key = _cache_key("gdisc2", (rel, rim_hex, 900), source_path=src_path) + ".png"
-    out = GRADED / key
+    out = _graded_path(key)
     if not out.exists():
         rim = tuple(int(rim_hex[i:i + 2], 16) for i in (1, 3, 5))
         s = 900

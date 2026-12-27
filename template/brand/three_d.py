@@ -41,7 +41,7 @@ def _ar_label(text: str, font_size: int, color: str):
 
 def _numeric_label(value: str, font_size: int, color: str, is_percent: bool = False):
     """Build a BiDi-immune percentage or numeric readout in strict Noto Kufi Arabic."""
-    font = require_canonical_font(AR_FONT)
+    require_canonical_font(AR_FONT)
     safe_pt = max(MIN_FONT_SIZE, int(font_size))
     if is_percent:
         try:
@@ -50,7 +50,7 @@ def _numeric_label(value: str, font_size: int, color: str, is_percent: bool = Fa
             from components import pct_num
         return pct_num(str(value), font_size=safe_pt, color=color, mark_color=color)
     m = _manim()
-    return m.Text(str(value), font=font, weight=m.BOLD, font_size=safe_pt, color=color)
+    return m.Text(str(value), font=AR_FONT, weight=m.BOLD, font_size=safe_pt, color=color)
 
 
 def _vec3(x: float, y: float, z: float):

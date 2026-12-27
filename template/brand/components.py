@@ -105,33 +105,33 @@ def pct_mark(height, color=None):
 
 def pct_num(value, font_size=None, color=None, mark_color=None):
     """BiDi-immune RTL percentage: geometric % mark explicitly placed visually LEFT of its digits."""
-    font = require_canonical_font(AR_FONT)
+    require_canonical_font(AR_FONT)
     fs = font_size or size().display
     num_color = color or C.TEXT
     pct_color = mark_color or C.ACCENT
     clean = str(value).replace("%", "").replace("٪", "").strip()
-    digits = Text(clean, font=font, weight=BOLD, font_size=fs, color=num_color)
+    digits = Text(clean, font=AR_FONT, weight=BOLD, font_size=fs, color=num_color)
     mark = pct_mark(digits.height * 0.92, color=pct_color)
     return VGroup(mark, digits).arrange(RIGHT, buff=SP.xs)
 
 
 def _build_suffix_mobject(suffix, counter_height):
     """Build a numeric suffix mobject using geometric pct_mark for %/٪ or strict Noto Kufi Arabic."""
-    font = require_canonical_font(AR_FONT)
+    require_canonical_font(AR_FONT)
     stripped = str(suffix).strip()
     if stripped in _PERCENT_SUFFIXES:
         return pct_mark(counter_height * 0.92, color=C.ACCENT)
     if _ARABIC_RE.search(stripped):
         return ar(stripped, size().h1, color=C.ACCENT)
-    return Text(stripped, font=font, weight=BOLD, font_size=size().h1, color=C.ACCENT)
+    return Text(stripped, font=AR_FONT, weight=BOLD, font_size=size().h1, color=C.ACCENT)
 
 
 def big_number(value, label, decimals=0, suffix=""):
     """(group, counter): a large counter with a label under it. Animate with ChangeDecimalToValue(counter, v).
     Digits use Text (no LaTeX) in strict Noto Kufi Arabic; RTL numeric suffixes (including geometric %)
     are placed visually to the LEFT of the digits so Arabic reading order is preserved without BiDi defects."""
-    font = require_canonical_font(AR_FONT)
-    mk = partial(Text, font=font, weight=BOLD)
+    require_canonical_font(AR_FONT)
+    mk = partial(Text, font=AR_FONT, weight=BOLD)
     counter = DecimalNumber(value, num_decimal_places=decimals, mob_class=mk, font_size=size().display, color=C.TEXT,
                             edge_to_fix=ORIGIN)   # grows around its centre: stays centred over the label
     if suffix and str(suffix).strip():
