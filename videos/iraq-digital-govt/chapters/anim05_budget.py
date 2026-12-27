@@ -7,30 +7,30 @@ from chapters import shots04_money as s4
 from chapters import shots05_budget as s
 
 WORD_CUES = [
-    ("s31.sheet", "بسعر", 0.0),
-    ("s31.label", "للمصارف", 1.85),
-    ("s31.hero", "ألف", 3.00),
-    ("s31.unit", "للدولار", 4.15),
-    ("s32.ring", "قارنوا", 10.00),
-    ("s32.arc", "غطى", 11.15),
-    ("s32.centre", "ثمانية", 12.30),
-    ("s32.other_arc", "وغير", 13.45),
-    ("s32.leader", "النفطية", 14.60),
-    ("s32.other", "النفطية", 15.75),
-    ("s32.drop", "الإيرادات", 16.90),
-    ("s33.year", "بألفين", 20.45),
-    ("s33.hero", "خمسطعش", 21.60),
-    ("s33.approx", "أحدعش", 22.75),
-    ("s33.customs", "والكمارك", 23.90),
-    ("s33b.day", "ميتين", 25.05),
-    ("s33b.tax", "فالأربعة", 27.30),
-    ("s33b.half", "نص", 29.55),
-    ("s34.cables", "والكمارك", 32.00),
-    ("s34.box", "وحدها", 33.15),
-    ("s34.hero", "وتريليونين", 34.30),
-    ("s34.approx", "أكثر", 35.45),
-    ("s34.quay_gold", "فإذا", 36.60),
-    ("s34.quay_rest", "المقصود", 37.75),
+    ("s32.ring", "قارنوا", 0.00),
+    ("s32.arc", "غطى", 1.15),
+    ("s32.centre", "ثمانية", 2.30),
+    ("s32.drop", "الإيرادات", 3.45),
+    ("s32.other_arc", "وغير", 4.60),
+    ("s32.leader", "النفطية", 5.75),
+    ("s32.other", "خمسطعش", 6.90),
+    ("s31.sheet", "وبسعر", 9.00),
+    ("s31.label", "للمصارف", 10.15),
+    ("s31.hero", "ألف", 11.30),
+    ("s31.unit", "للدولار", 12.45),
+    ("s33.year", "غير", 14.50),
+    ("s33.hero", "أحدعش", 15.65),
+    ("s33.approx", "مليار", 16.80),
+    ("s33.customs", "المستحيل", 17.95),
+    ("s33b.day", "ميتين", 20.50),
+    ("s33b.tax", "فالأربعة", 22.75),
+    ("s33b.half", "نص", 25.00),
+    ("s34.cables", "والكمارك", 28.00),
+    ("s34.box", "وحدها", 29.15),
+    ("s34.hero", "وتريليونين", 30.30),
+    ("s34.approx", "أكثر", 31.45),
+    ("s34.quay_gold", "فإذا", 32.60),
+    ("s34.quay_rest", "المقصود", 33.75),
     ("S23:فرض", "فرض", 39.50),
     ("S23:ضرائب", "ضرائب", 40.80),
     ("S23:رسوم", "رسوم", 42.10),
@@ -72,7 +72,7 @@ class Chapter05(ChapterDriver):
         "S35FarFromSecond": focus(22.0, -14.0, 1.09, 0.70),
     }
     SHOTS = (
-        s.S31Accounts2025, s.S32OilShare, s.S33NonOilTotal,
+        s.S32OilShare, s.S31Accounts2025, s.S33NonOilTotal,
         s.S33bHalfOilDay, s.S34CustomsAlone,
         s4.S23AppTaxLaw, s4.S25WhoPays, s4.S26MarketReality,
         s4.S27SavingClaim, s.S35FarFromSecond,
@@ -83,9 +83,9 @@ class Chapter05(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_at("s31.hero", 3.00))
-        self.cue_sound("hero_pop", label="ch05.s32_oil_share_88", at=self.cue_at("s32.centre", 12.30))
-        self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_at("s33b.half", 29.55))
+        self.cue_sound("hero_pop", label="ch05.s32_oil_share_88", at=self.cue_at("s32.centre", 2.30))
+        self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_at("s31.hero", 11.30))
+        self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_at("s33b.half", 25.00))
         self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_at("S23:بقانون", 43.40))
         self.cue_sound("stinger", label="ch05.s35_customs_tower", at=self.cue_at("s35.tower", 68.10))
         self.cue_sound("hero_pop", label="ch05.cta_midroll_subscribe", at=self.cue_at("cta.midroll_subscribe", 70.00))
