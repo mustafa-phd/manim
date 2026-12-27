@@ -8,10 +8,11 @@ Facts kept: e-signature law 2012, 13 years without executive
 instructions, instructions No. 1 of 2025 by the Ministry of
 Communications before the new ministry existed, market activation
 unannounced, powers unsettled."""
-from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, Rectangle, RoundedRectangle, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, Circle, Group, Line, Rectangle, RoundedRectangle, Scene, VGroup
 
-from common import (CORAL, GOLD, SKY, TEAL, VIOLET, fit, frame_3d_safe,
-                    headline, icon, institutional_plaque_3d, rtl_row)
+from common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
+                    clamp_safe, fit, frame_3d_safe, headline, icon,
+                    institutional_plaque_3d, orbital_network_3d, rtl_row)
 from components.shot_helpers import (CH11_PLATES, cine_linear as cine,
                                      shot_big as big, shot_bignum as bignum)
 from theme import C, ensure_contrast
@@ -21,18 +22,6 @@ glow = CH11_PLATES.glow_mob
 photo_card = CH11_PLATES.photo_card_framed
 
 
-def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0.6, 0.38)),
-          focal=(0.5, 0.5), sat=1.15, blur=0, zoom=1.0):
-    return CH11_PLATES.plate(name, darken=darken, tint=tint, focus=focal, sat=sat,
-                             scrims=scrims, zoom=zoom, blur=blur, z_index=-10)
-
-
-def side_plate(name, side="right", frac=0.58, darken=0.72, tint=0.3, focal=(0.5, 0.5), blur=0):
-    return CH11_PLATES.bleed(name, side=side, frac=frac, darken=darken, tint=tint,
-                             focus=focal, blur=blur, z_index=-10)
-
-
-
 class S93ScatteredFields(Scene):
     """Three real-photo panels (data centre / chip / camera) fill the
     frame; labels sit on the panels, no floating icons over sky."""
@@ -40,9 +29,11 @@ class S93ScatteredFields(Scene):
         # HeliumB: old resistor/capacitor macro and the repeated
         # CCTV camera retired -- a modern robot arm for AI, real
         # network cabling for cyber security.
-        p = plate("baghdad_view_crop.jpg", darken=0.52, tint=0.4,
-                  focal=(0.5, 0.78), zoom=1.7,
-                  scrims=(("top", 0.9, 0.42), ("bottom", 0.92, 0.5)))
+        p = CH11_PLATES.plate(
+            "baghdad_view_crop.jpg", darken=0.52, tint=0.4,
+            focus=(0.5, 0.78), zoom=1.7,
+            scrims=(("top", 0.9, 0.42), ("bottom", 0.92, 0.5)),
+            z_index=-10)
         panels = []
         for name, focal, color, text in [
                 ("s93_digital_transform_hub.jpg", (0.5, 0.45), TEAL, "التحول الرقمي"),
@@ -88,9 +79,10 @@ class S93bAhmedKazem(Scene):
     fabricated portrait of him -- over blurred newspaper texture
     (the الصباح interview), the condition landing last and gold."""
     def construct(self):
-        p = side_plate("ch05_07/newspapers.jpg", side="left",
-                       frac=0.52, darken=0.86, tint=0.3, blur=13,
-                       focal=(0.5, 0.5))
+        p = CH11_PLATES.bleed(
+            "ch05_07/newspapers.jpg", side="left",
+            frac=0.52, darken=0.86, tint=0.3, blur=13,
+            focus=(0.5, 0.5), z_index=-10)
         card_w, card_h = 9.4, 6.05  # helium13-E: widened + centred, left half no longer empty
         shadow = RoundedRectangle(corner_radius=0.34, width=card_w,
                                   height=card_h, fill_color=C.SHADOW,
@@ -148,9 +140,11 @@ class S94NoMinisterNoBudget(Scene):
     blurred government-quarter plate, card shadows and glows;
     multicolour icon badges support only."""
     def construct(self):
-        p = plate("s94_no_minister_no_budget.jpg", darken=0.52, tint=0.34,
-                  focal=(0.5, 0.36), zoom=1.3, sat=1.25, blur=3,
-                  scrims=(("top", 0.92, 0.42), ("bottom", 0.9, 0.48)))
+        p = CH11_PLATES.plate(
+            "s94_no_minister_no_budget.jpg", darken=0.52, tint=0.34,
+            focus=(0.5, 0.36), zoom=1.3, sat=1.25, blur=3,
+            scrims=(("top", 0.92, 0.42), ("bottom", 0.9, 0.48)),
+            z_index=-10)
         panels = []
         for name, focal, color, icon_name, text, text_color, size, w, h in [
                 ("s94_cabinet_table_chair.jpg", (0.55, 0.55), SKY,
@@ -200,8 +194,9 @@ class S95MinisterSolved(Scene):
     def construct(self):
         # helium12-audit-3: office plate darkened/tinted -- the
         # white headline washed out over the bright ceiling.
-        p = side_plate("pexels_3778622.jpg", side="right", frac=0.52,
-                       darken=0.60, tint=0.30, focal=(0.5, 0.45))
+        p = CH11_PLATES.bleed(
+            "pexels_3778622.jpg", side="right", frac=0.52,
+            darken=0.60, tint=0.30, focus=(0.5, 0.45), z_index=-10)
         # helium12-D hero: a ministerial seal stamped over the
         # office photo's edge -- gold ring, minister mark, teal
         # check badge: the one solved thing, as an object. The
@@ -258,43 +253,54 @@ class S96DedicatedMinistry(Scene):
         # the buildings, hero type on a plaque, and the two jobs
         # as real photo panels (network cabling = ربط البيانات,
         # the script's own words; gavel = تحديث التشريعات).
-        p = plate("s96_dedicated_ministry_case.jpg", darken=0.82, tint=0.16,
-                  focal=(0.5, 0.34), zoom=1.35, sat=1.3,
-                  scrims=(("top", 0.9, 0.42), ("bottom", 0.88, 0.5)))
-        hero = big("وزارة متفرغة", size=104, color=GOLD)
-        fit(hero, 8.2).move_to([0, 1.15, 0])
-        from manim import RoundedRectangle as _RR
-        hero_plaque = _RR(width=hero.width + 1.1,
-                          height=hero.height + 0.62,
-                          corner_radius=0.28, fill_color=C.BG,
-                          fill_opacity=0.82, stroke_color=GOLD,
-                          stroke_width=3, stroke_opacity=0.8)
-        hero_plaque.move_to(hero.get_center())
+        p = CH11_PLATES.plate(
+            "s96_dedicated_ministry_case.jpg", darken=0.82, tint=0.16,
+            focus=(0.5, 0.34), zoom=1.35, sat=1.3,
+            scrims=(("top", 0.9, 0.42), ("bottom", 0.88, 0.5)),
+            z_index=-10)
+        hero_plaque = institutional_plaque_3d(
+            title="وزارة متفرغة",
+            subtitle="مسؤولية واضحة تحت سقف واحد",
+            icon_name="building-fill",
+            width=7.8,
+            height=1.95,
+            depth=0.32,
+            accent=GOLD,
+            body_color=C.SURFACE_DEEP,
+            title_size=62,
+            subtitle_size=36,
+            tilt_deg=(8, -8),
+        )
+        frame_3d_safe(hero_plaque)
         panels = []
         for name, focal, color, text in [
                 ("s96_data_linking_fiber.jpg", (0.5, 0.45), TEAL, "ربط البيانات"),
                 ("s96_legislation_update_law.jpg", (0.5, 0.45), VIOLET, "تحديث التشريعات")]:
-            card = photo_card(name, 5.5, 2.55, focal=focal,
+            card = photo_card(name, 4.95, 2.45, focal=focal,
                               border=color)
-            lab = big(text, size=50, color=CREAM)
-            fit(lab, 4.6).move_to(card.get_center() + [0, -0.82, 0])
-            strip = Rectangle(width=5.5, height=0.98,
-                              fill_color=C.SHADOW, fill_opacity=0.8,
+            lab = big(text, size=48, color=CREAM)
+            fit(lab, 4.3).move_to(card.get_center() + [0, -0.78, 0])
+            strip = Rectangle(width=4.95, height=0.94,
+                              fill_color=C.SHADOW, fill_opacity=0.82,
                               stroke_width=0)
-            strip.move_to(card.get_center() + [0, -0.82, 0])
+            strip.move_to(card.get_center() + [0, -0.78, 0])
             panels.append(Group(card, strip, lab))
-        panels[0].move_to([3.25, -1.95, 0])
-        panels[1].move_to([-3.25, -1.95, 0])
+        panels_row = Group(panels[1], panels[0]).arrange(RIGHT, buff=0.55)
+        fit(panels_row, HEADLINE_MAX_WIDTH)
+        layout = Group(hero_plaque, panels_row).arrange(DOWN, buff=0.45)
+        layout.move_to([0, -0.55, 0])
+        clamp_safe(layout)
         cine(self, p, headline("ليش وزارة وحدها؟", size=64),
-             [(Group(hero_plaque, hero), "grow"),
+             [(hero_plaque, "grow"),
               (panels[0], "rise"), (panels[1], "rise")])
 
 class S97SignatureLaw2012(Scene):
     """Timeline over a real signing photo: 2012 law, 13 sleeping years
     fill the track exactly."""
     def construct(self):
-        p = side_plate("signing.jpg", side="right", frac=0.62,
-                       darken=0.8, tint=0.26, blur=7)
+        p = CH11_PLATES.bleed(
+            "signing.jpg", side="right", frac=0.62,
+            darken=0.8, tint=0.26, blur=7, z_index=-10)
         law = rtl_row(big("التوقيع الإلكتروني", size=64, color=CREAM),
                       bignum("2012", size=92, color=SKY), buff=0.4)
         fit(law, 6.2).move_to([-2.85, 1.62, 0])
@@ -336,8 +342,10 @@ class S97SignatureLaw2012(Scene):
 class S98Instructions2025(Scene):
     """Document stamp lands; the new ministry did not exist yet."""
     def construct(self):
-        p = plate("s98_esignature_instructions_2025.jpg", darken=0.52, tint=0.38,
-                  scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.52)))
+        p = CH11_PLATES.plate(
+            "s98_esignature_instructions_2025.jpg", darken=0.52, tint=0.38,
+            scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.52)),
+            z_index=-10)
         stamp = VGroup(
             Circle(radius=1.8, stroke_color=TEAL, stroke_width=9),
             fit(rtl_row(big("تعليمات رقم", size=46, color=TEAL),
@@ -380,73 +388,89 @@ class S99MarketActivation(Scene):
         # helium5-C: text never sits bare over passers-by -- deep
         # indigo panels behind both groups, bigger type, crowd
         # kept low in frame (focal down)
-        p = plate("s99_market_esignature_activation.jpg", darken=0.5, tint=0.38,
-                  focal=(0.5, 0.62), sat=1.18,
-                  scrims=(("top", 0.97, 0.72), ("bottom", 0.5, 0.34),
-                          ("right", 0.72, 0.5), ("left", 0.72, 0.5)))
-        exists = VGroup(big("قانون وتعليمات", size=64, color=TEAL),
-                        rtl_row(bignum("2012", size=66, color=TEAL),
-                                icon("arrow-left", GOLD, 0.7),
-                                bignum("2025", size=66, color=TEAL), buff=0.32)
-                        ).arrange(DOWN, buff=0.3)
-        fit(exists, 5.2).move_to([3.35, 1.45, 0])
-        market = VGroup(big("شگد ينشغل بيه بالسوق؟", size=70, color=GOLD),
-                        big("ما نعرف", size=66, color=CORAL)
-                        ).arrange(DOWN, buff=0.3)
-        fit(market, 5.2).move_to([-3.35, 1.45, 0])
-        from manim import RoundedRectangle as _RR
-        panels = []
-        for grp in (exists, market):
-            panel = _RR(width=grp.width + 0.85, height=grp.height + 0.75,
-                        corner_radius=0.32, fill_color=C.BG,
-                        fill_opacity=0.84, stroke_width=0)
-            panel.move_to(grp.get_center())
-            panels.append(panel)
+        p = CH11_PLATES.plate(
+            "s99_market_esignature_activation.jpg", darken=0.5, tint=0.38,
+            focus=(0.5, 0.62), sat=1.18,
+            scrims=(("top", 0.97, 0.72), ("bottom", 0.5, 0.34),
+                    ("right", 0.72, 0.5), ("left", 0.72, 0.5)),
+            z_index=-10)
+        exists = institutional_plaque_3d(
+            title="قانون وتعليمات",
+            subtitle="2012 ← 2025",
+            icon_name="file-earmark-check-fill",
+            width=4.85,
+            height=2.35,
+            depth=0.32,
+            accent=TEAL,
+            body_color=C.SURFACE_DEEP,
+            title_size=46,
+            subtitle_size=44,
+            tilt_deg=(8, -9),
+        )
+        frame_3d_safe(exists)
+        market = institutional_plaque_3d(
+            title="شگد ينشغل بيه بالسوق؟",
+            subtitle="ما نعرف",
+            icon_name="question-circle-fill",
+            width=4.85,
+            height=2.35,
+            depth=0.32,
+            accent=CORAL,
+            body_color=C.SURFACE_DEEP,
+            title_size=44,
+            subtitle_size=48,
+            tilt_deg=(8, 9),
+        )
+        frame_3d_safe(market)
+        pair = rtl_row(exists, market, buff=0.55)
+        fit(pair, HEADLINE_MAX_WIDTH)
+        pair.move_to([0, 1.05, 0])
+        clamp_safe(pair)
         cine(self, p, headline("التشريع وحده ما يكفي", size=64),
-             [(panels[0], "fade"), (exists, "rise"),
-              (panels[1], "fade"), (market, "rise")])
+             [(exists, "rise"), (market, "rise")])
 
 
 class S100CompetitorNotUnifier(Scene):
     """Fix3 2026-12-25: hero scene -- Baghdad at night from orbit
     (ISS, public domain); the lit city network itself is the
     unification image. Minister centred over the Tigris bend,
-    three gold lines run from him to the three bodies (last step,
-    cue «يوحّدهم»), names one equal-size line each at the bottom."""
+    3D orbital network links him to the three bodies."""
     def construct(self):
-        p = plate("s100_competitor_not_unifier.jpg", darken=0.82, tint=0.22,
-                  zoom=1.7, focal=(0.5, 0.54), sat=1.15,
-                  scrims=(("top", 0.88, 0.4), ("bottom", 0.9, 0.46)))
-        minister = big("الوزير الدراجي", size=92, color=GOLD)
-        fit(minister, 7.6).move_to([0, 1.55, 0])
-        names = []
-        for color, lines in [(SKY, ("وزارة", "الاتصالات")),
-                             (VIOLET, ("هيئة الإعلام", "والاتصالات")),
-                             (TEAL, ("البنك", "المركزي"))]:
-            lab = VGroup(*[big(t, size=44, color=color) for t in lines]
-                         ).arrange(DOWN, buff=0.14)
-            names.append(lab)  # identical type size, measured gaps
-        for lab, x in zip(names, (4.35, 0, -4.35)):
-            lab.move_to([x, -2.8, 0])
-        hub = [0, 0.62, 0]
-        wires = [VGroup(
-            Line(hub, [x, -1.9, 0], color=GOLD, stroke_width=5,
-                 stroke_opacity=0.75),
-            Dot([x, -1.9, 0], radius=0.09, color=GOLD))
-            for x in (4.35, 0, -4.35)]
-        wires[0].add(Dot(hub, radius=0.12, color=GOLD))
+        p = CH11_PLATES.plate(
+            "s100_competitor_not_unifier.jpg", darken=0.82, tint=0.22,
+            zoom=1.7, focus=(0.5, 0.54), sat=1.15,
+            scrims=(("top", 0.88, 0.4), ("bottom", 0.9, 0.46)),
+            z_index=-10)
+        net = orbital_network_3d(
+            "الوزير الدراجي",
+            ["وزارة الاتصالات", "هيئة الإعلام والاتصالات", "البنك المركزي"],
+            orbit_radius=2.55,
+            center_radius=0.52,
+            node_radius=0.28,
+            center_color=GOLD,
+            node_colors=[SKY, VIOLET, TEAL],
+            center_icon="person-fill",
+            node_icons=["building-fill", "broadcast", "bank"],
+            ring_tilt_deg=22.0,
+            label_size=34,
+        )
+        frame_3d_safe(net)
+        fit(net, HEADLINE_MAX_WIDTH)
+        net.scale_to_fit_height(min(net.height, 4.45))
+        net.move_to([0, -0.55, 0])
+        clamp_safe(net)
         head = headline("إذا وحّد… ما نافس", size=64)
-        cine(self, p, head,
-             [(minister, "rise")] + [(n, "rise") for n in names]
-             + [(w, "create") for w in wires])
+        cine(self, p, head, [(net, "grow")])
 
 
 class S101PowersUnsettled(Scene):
     """Dec25: diagram deleted; three small real photos in one row,
     labels below, no wires, no icons."""
     def construct(self):
-        p = plate("s101_powers_unsettled_triad.jpg", darken=0.4, tint=0.46, blur=2,
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5)))
+        p = CH11_PLATES.plate(
+            "s101_powers_unsettled_triad.jpg", darken=0.4, tint=0.46, blur=2,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5)),
+            z_index=-10)
         panels = []
         # helium8-D: the Banque de France gold ingot retired for
         # actual Iraqi currency; helium9-D label corrected to the

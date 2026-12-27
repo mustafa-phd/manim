@@ -43,8 +43,11 @@ class Chapter10(SyncedChapterScene):
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
         "S78ThreeObstacles": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S80GatewaysUnavailable": {"phi_deg": 18.0, "theta_deg": 10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S81bSaleEffect": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
         "S84AiNeedsGround": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S85WhoIsResponsible": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S86SameSlogan": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.06, "run_time": 0.60, "restore": True},
     }
     SHOTS = (
         s.S77AppBreaksDayOne, s.S78ThreeObstacles, s.S79ElectronicThenPaper,
@@ -60,6 +63,7 @@ class Chapter10(SyncedChapterScene):
         self.cue_sound("hero_pop", label="ch10.s80_gateways_blocked", at=self.cue_times.get("s80.gateways", 9.8))
         self.cue_sound("counter_tick", label="ch10.s81b_sale_100k_fee", at=self.cue_times.get("s81b.sale_100k", 18.0))
         self.cue_sound("alert", label="ch10.s83_payment_dispute", at=self.cue_times.get("s83.dispute", 40.0))
+        self.cue_sound("transition", label="ch10.s84_ai_ground", at=self.cue_times.get("s84.ai_ground", 43.4))
         self.cue_sound("stinger", label="ch10.s86_digital_sovereignty", at=self.cue_times.get("s86.sovereignty", 50.2))
 
     def construct(self):
