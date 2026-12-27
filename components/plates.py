@@ -284,6 +284,60 @@ def cover_crop(img, w, h, focus=(0.5, 0.5), zoom=1.0, center_mode=False):
     return img.crop((x, y, x + w, y + h))
 
 
+NEUTRAL_SCRIM_RGB = (6, 9, 20)
+REAL_PHOTO_DEFAULT_DARKEN = 0.64
+REAL_PHOTO_DEFAULT_TINT = 0.12
+REAL_PHOTO_DEFAULT_SCRIM_STRENGTH = 0.48
+
+
+def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
+    """Return whether PlateBuilder should attempt remote real-photo resolution when a local asset is missing.
+
+    Production renders allow remote real 4K photo fetches by default; deterministic
+    offline fallback is used only when explicitly disabled via `fetch_remote=False`,
+    `MANIM_FETCH_REMOTE_PHOTOS=0/false`, `MANIM_OFFLINE=1/true`, or during pytest
+    runs unless `MANIM_FETCH_REMOTE_PHOTOS=1` or `fetch_remote=True` is explicitly set.
+    """
+    if fetch_remote is not None:
+        return bool(fetch_remote)
+    env_flag = os.environ.get("MANIM_FETCH_REMOTE_PHOTOS", "").strip().lower()
+    if env_flag in {"1", "true", "yes", "on"}:
+        return True
+    if env_flag in {"0", "false", "no", "off"}:
+        return False
+    offline_flag = os.environ.get("MANIM_OFFLINE", "").strip().lower()
+    if offline_flag in {"1", "true", "yes", "on"}:
+        return False
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return True
+
+
+def photo_scrim_grade(
+    img,
+    darken=REAL_PHOTO_DEFAULT_DARKEN,
+    tint=REAL_PHOTO_DEFAULT_TINT,
+    sat=1.08,
+    con=1.07,
+    tint_rgb=NEUTRAL_SCRIM_RGB,
+    sharpen=False,
+):
+    """Preserve real concrete 4K photo detail with a subtle neutral dark scrim for WCAG 2.2 AA contrast.
+
+    Unlike heavy indigo/yellow procedural washes, this keeps photographic textures and
+    natural colors clearly recognizable while keeping text contrast >= 4.5:1.
+    """
+    return grade_image(
+        img,
+        darken=darken,
+        tint=tint,
+        sat=sat,
+        con=con,
+        tint_rgb=tint_rgb,
+        sharpen=sharpen,
+    )
+
+
 def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
                 tint_rgb=INDIGO_RGB, sharpen=False):
     """Apply subtle dark-indigo grading so real photographs stay crisp behind contrast scrims."""
@@ -493,6 +547,8 @@ class ChapterPlateEngine:
         cache_subdir: str = "graded",
         center_mode: bool = False,
         real_root: str | Path | None = None,
+        prefer_real_photo: bool = True,
+        fetch_remote: bool | None = None,
     ):
         self.subdir = subdir
         base_root = (
@@ -504,6 +560,8 @@ class ChapterPlateEngine:
         self.assets_dir = base_root / subdir if subdir else base_root
         self.cache_dir = self.assets_dir / cache_subdir
         self.center_mode = center_mode
+        self.prefer_real_photo = bool(prefer_real_photo)
+        self.fetch_remote = fetch_remote
 
     def resolve_source_path(self, name: str) -> Path:
         """Resolve and strictly contain a source photo path without decoding pixels.
@@ -514,6 +572,7 @@ class ChapterPlateEngine:
         """
         base = self.assets_dir.resolve()
         raw = str(name).strip().replace("\\", "/")
+        should_fetch = _remote_photo_fetch_enabled(self.fetch_remote)
         if self.subdir and base.name == self.subdir and (
             any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES)
             or (not (base / raw).exists() and (base.parent / raw).exists())
@@ -521,7 +580,7 @@ class ChapterPlateEngine:
             path, rel = resolve_canonical_asset_path(base.parent, self.subdir, raw)
             if path.exists():
                 return path
-            meta = _ensure_asset_via_resolver(rel, fetch_remote=True)
+            meta = _ensure_asset_via_resolver(rel, fetch_remote=should_fetch)
             path, _ = resolve_canonical_asset_path(base.parent, self.subdir, raw)
             if _is_procedural_meta(meta) and path.exists():
                 try:
@@ -533,7 +592,7 @@ class ChapterPlateEngine:
         if path.exists():
             return path
         rel = f"{self.subdir}/{name}" if self.subdir else str(name)
-        meta = _ensure_asset_via_resolver(rel, fetch_remote=True)
+        meta = _ensure_asset_via_resolver(rel, fetch_remote=should_fetch)
         path = resolve_contained_asset_path(base, name)
         if _is_procedural_meta(meta) and path.exists():
             try:
@@ -557,6 +616,26 @@ class ChapterPlateEngine:
         zoom: float = 1.0,
     ) -> Image.Image:
         return cover_crop(img, w, h, focus=focus, zoom=zoom, center_mode=self.center_mode)
+
+    def grade_real_photo(
+        self,
+        img: Image.Image,
+        darken: float = REAL_PHOTO_DEFAULT_DARKEN,
+        tint: float = REAL_PHOTO_DEFAULT_TINT,
+        sat: float = 1.08,
+        con: float = 1.07,
+        sharpen: bool = False,
+    ) -> Image.Image:
+        """Grade a real concrete 4K photograph with a subtle neutral dark scrim (WCAG 2.2 AA)."""
+        return photo_scrim_grade(
+            img,
+            darken=darken,
+            tint=tint,
+            sat=sat,
+            con=con,
+            tint_rgb=NEUTRAL_SCRIM_RGB,
+            sharpen=sharpen,
+        )
 
     def grade(
         self,

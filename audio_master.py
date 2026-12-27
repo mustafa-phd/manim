@@ -55,7 +55,12 @@ DUBBING_STEM_FILENAMES = {
     "dialogue_ar_iq": "dialogue_ar_iq.wav",
     "sfx_bus_48khz": "sfx_bus_48khz.wav",
     "me_stem_48khz": "me_stem_48khz.wav",
+    "dub_en_guide": "dub_en_guide_48khz.wav",
 }
+DEFAULT_DUBBING_STEMS_DIR = REPO_ROOT / "deliver" / "dubbing_stems"
+LEGACY_DUBBING_STEMS_DIR = REPO_ROOT / "deliver" / "stems"
+SHORT_CAPTION_FONT_SIZE_1080 = 44
+SHORT_CAPTION_FONT_SIZE_4K = 88
 
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -1344,6 +1349,8 @@ def export_dubbing_stems(
     base_dir: str | Path | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    dub_voice_path: str | Path | None = None,
+    include_dub_guide: bool = False,
 ) -> dict[str, object]:
     """Export 48 kHz 24-bit stereo WAV dubbing stems matching `deliver/localization_manifest.json`:
 
@@ -1440,6 +1447,7 @@ def export_dubbing_stems(
     dialogue_wav = dest_dir / DUBBING_STEM_FILENAMES["dialogue_ar_iq"]
     sfx_wav = dest_dir / DUBBING_STEM_FILENAMES["sfx_bus_48khz"]
     me_wav = dest_dir / DUBBING_STEM_FILENAMES["me_stem_48khz"]
+    dub_en_wav = dest_dir / DUBBING_STEM_FILENAMES["dub_en_guide"]
 
     target_spec = LOUDNESS_TARGETS[standard]
     _render_dialogue_stem(
@@ -1466,13 +1474,37 @@ def export_dubbing_stems(
         tension_events=validated_cues if m_path is not None else None,
     )
 
-    # Verify every exported stem via ffprobe and compute SHA-256 checksums
-    stem_records: dict[str, dict[str, object]] = {}
-    for stem_id, wav_path in (
+    exported_pairs: list[tuple[str, Path]] = [
         ("dialogue_ar_iq", dialogue_wav),
         ("sfx_bus_48khz", sfx_wav),
         ("me_stem_48khz", me_wav),
-    ):
+    ]
+    if dub_voice_path is not None:
+        dub_v_path = _validate_input_path(dub_voice_path, label="dub_voice_path")
+        _render_dialogue_stem(
+            dub_v_path,
+            dub_en_wav,
+            duration=target_dur,
+            lufs=target_spec["lufs"],
+            tp=target_spec["tp"],
+            timeout=timeout,
+        )
+        exported_pairs.append(("dub_en_guide", dub_en_wav))
+    elif include_dub_guide:
+        # Render a 48 kHz 24-bit stereo silent guide track timed to target_dur for MLA EN voice actors
+        cmd_guide = [
+            "ffmpeg", "-y",
+            "-f", "lavfi", "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
+            "-t", f"{target_dur:.4f}",
+            "-c:a", DUBBING_STEM_CODEC, "-ar", str(DUBBING_STEM_SAMPLE_RATE), "-ac", str(DUBBING_STEM_CHANNELS),
+            str(dub_en_wav),
+        ]
+        subprocess.run(cmd_guide, capture_output=True, text=True, check=True, timeout=timeout)
+        exported_pairs.append(("dub_en_guide", dub_en_wav))
+
+    # Verify every exported stem via ffprobe and compute SHA-256 checksums
+    stem_records: dict[str, dict[str, object]] = {}
+    for stem_id, wav_path in exported_pairs:
         info = probe_audio_stream(wav_path, timeout=probe_timeout)
         errors: list[str] = []
         if info["codec_name"] != DUBBING_STEM_CODEC:
@@ -1526,12 +1558,99 @@ def export_dubbing_stems(
         "out_dir": dest_dir,
         "manifest_path": manifest_path,
         "manifest": manifest,
-        "stems": {
-            "dialogue_ar_iq": dialogue_wav,
-            "sfx_bus_48khz": sfx_wav,
-            "me_stem_48khz": me_wav,
-        },
+        "stems": {stem_id: wav_p for stem_id, wav_p in exported_pairs},
     }
+
+
+def build_mla_dubbing_mix_cmd(
+    dub_voice_path: str | Path,
+    me_stem_path: str | Path,
+    out_wav: str | Path,
+    *,
+    standard: str = "youtube",
+    me_gain_db: float = 0.0,
+) -> list[str]:
+    """Build an FFmpeg command to mix an alternate-language dubbing voiceover (4th stem)
+    over the clean 48 kHz M&E stem (`me_stem_48khz.wav`) and loudness-normalize to target LUFS."""
+    if standard not in LOUDNESS_TARGETS:
+        raise ValueError(f"Unsupported loudness standard {standard!r}")
+    target = LOUDNESS_TARGETS[standard]
+    gain = float(me_gain_db)
+    if gain < MIN_GAIN_DB or gain > MAX_GAIN_DB:
+        raise ValueError(f"me_gain_db={gain} outside [{MIN_GAIN_DB}, {MAX_GAIN_DB}]")
+    filt = (
+        f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo[dub];"
+        f"[1:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+        f"volume={gain:.2f}dB[me];"
+        f"[dub][me]amix=inputs=2:duration=longest:normalize=0,"
+        f"loudnorm=I={target['lufs']:.1f}:TP={target['tp']:.1f}:LRA=11[outa]"
+    )
+    return [
+        "ffmpeg", "-y",
+        "-i", str(dub_voice_path),
+        "-i", str(me_stem_path),
+        "-filter_complex", filt,
+        "-map", "[outa]",
+        "-c:a", DUBBING_STEM_CODEC,
+        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+        "-ac", str(DUBBING_STEM_CHANNELS),
+        str(out_wav),
+    ]
+
+
+def build_mla_mux_cmd(
+    video_path: str | Path,
+    audio_tracks: Sequence[dict[str, str | Path]],
+    out_video: str | Path,
+    *,
+    audio_bitrate: str = "256k",
+) -> list[str]:
+    """Build an FFmpeg command to mux Multi-Language Audio (MLA) tracks into one MP4 container.
+
+    Each entry in `audio_tracks` is a dict with:
+      - `path`: path to audio track (WAV/AAC/M4A)
+      - `lang`: ISO-639-2 language code (e.g. `'ara'`, `'eng'`)
+      - `title`: human-readable track label (e.g. `'Arabic (Iraq)'`, `'English Dub'`)
+      - `default` (optional bool): marks track disposition as default
+    """
+    if not audio_tracks:
+        raise ValueError("audio_tracks must contain at least one language audio track")
+    cmd: list[str] = ["ffmpeg", "-y", "-i", str(video_path)]
+    for track in audio_tracks:
+        cmd.extend(["-i", str(track["path"])])
+    cmd.extend(["-map", "0:v:0"])
+    for idx in range(len(audio_tracks)):
+        cmd.extend(["-map", f"{idx + 1}:a:0"])
+    cmd.extend(["-c:v", "copy", "-c:a", "aac", "-b:a", str(audio_bitrate), "-ar", str(DUBBING_STEM_SAMPLE_RATE)])
+    for idx, track in enumerate(audio_tracks):
+        lang = str(track.get("lang") or "und")
+        title = str(track.get("title") or lang)
+        cmd.extend([
+            f"-metadata:s:a:{idx}", f"language={lang}",
+            f"-metadata:s:a:{idx}", f"title={title}",
+        ])
+        if track.get("default") or (idx == 0 and not any(t.get("default") for t in audio_tracks)):
+            cmd.extend([f"-disposition:a:{idx}", "default"])
+        else:
+            cmd.extend([f"-disposition:a:{idx}", "0"])
+    cmd.extend(["-movflags", "+faststart", str(out_video)])
+    return cmd
+
+
+def mux_mla_tracks(
+    video_path: str | Path,
+    audio_tracks: Sequence[dict[str, str | Path]],
+    out_video: str | Path,
+    *,
+    audio_bitrate: str = "256k",
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> Path:
+    """Execute Multi-Language Audio (MLA) muxing via FFmpeg and return the output path."""
+    out_p = Path(out_video)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    cmd = build_mla_mux_cmd(video_path, audio_tracks, out_p, audio_bitrate=audio_bitrate)
+    subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
+    return out_p
 
 
 def build_concat_chapters_cmd(
@@ -1640,21 +1759,203 @@ def concat_chapters_mezzanine(
 
 
 # ---------------------------------------------------------------------------
-# Loudness Mastering & Native 9:16 Vertical Shorts Packaging
+# Loudness Mastering, Auto-Discovery & Native 9:16 Vertical Shorts Packaging
 # ---------------------------------------------------------------------------
+
+def discover_sfx_timeline(build_dir: str | Path | None = None) -> Path | None:
+    """Auto-discover the exported master SFX timeline (`build/sfx.timeline.json`)
+    if present and readable."""
+    bdir = Path(build_dir) if build_dir is not None else Path(BUILD_DIR)
+    cand = bdir / "sfx.timeline.json"
+    if cand.is_file() and cand.stat().st_size > 0:
+        return cand
+    return None
+
+
+def _load_timeline_sounds(timeline_path: str | Path | None) -> list[dict]:
+    """Load sound cue dicts from an exported SFX timeline JSON (empty list if missing)."""
+    if timeline_path is None:
+        return []
+    p = Path(timeline_path)
+    if not p.is_file():
+        return []
+    try:
+        payload = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    if isinstance(payload, dict) and isinstance(payload.get("sounds"), list):
+        return [ev for ev in payload["sounds"] if isinstance(ev, dict)]
+    if isinstance(payload, list):
+        return [ev for ev in payload if isinstance(ev, dict)]
+    return []
+
+
+def build_default_short_cue_events(
+    duration_sec: float = 50.0,
+    *,
+    sfx_dir: str | Path = SFX_DIR,
+) -> list[dict]:
+    """Build a non-silent institutional Short cue timeline (frame-1 audio hook,
+    mid-payoff stinger, loop_bridge_riser, and loop_seamless_return) so Shorts
+    are NEVER silent even when no voiceover file is supplied."""
+    dur = max(2.0, float(duration_sec))
+    sdir = Path(sfx_dir)
+    specs = [
+        (0.0, "hero_pop", -10.0, "frame1_audio_hook"),
+        (round(min(dur * 0.35, 14.0), 3), "stinger", -12.0, "mid_payoff_stinger"),
+        (round(max(0.8, dur - 2.0), 3), "loop_bridge_riser", -11.0, "loop_bridge_riser"),
+        (round(max(1.2, dur - 0.35), 3), "loop_seamless_return", -13.0, "loop_seamless_return"),
+    ]
+    events: list[dict] = []
+    for t_val, preset, gain_db, label in specs:
+        if t_val >= dur:
+            continue
+        preset_cfg = SFX_PRESETS.get(preset, SFX_PRESETS["transition"])
+        wav_path = ensure_sfx_asset(sdir / preset_cfg["file"], preset_name=preset)
+        events.append({
+            "t": float(t_val),
+            "file": str(wav_path),
+            "gain_db": float(gain_db),
+            "preset": preset,
+            "label": label,
+        })
+    return events
+
+
+def render_short_cue_timeline_audio(
+    out_wav: str | Path,
+    *,
+    duration_sec: float = 50.0,
+    timeline_path: str | Path | None = None,
+    cue_events: Sequence[Mapping] | None = None,
+    voice_path: str | Path | None = None,
+    music_path: str | Path | None = None,
+    music_db: float = -22.0,
+    sfx_dir: str | Path = SFX_DIR,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> Path:
+    """Synthesize and mix a Short's exported cue timeline (frame-1 audio hook, SFX,
+    and loop risers) plus optional voiceover and tension-ducked music bed into a
+    non-silent 48 kHz stereo PCM WAV ready for `-14.0 LUFS` / `-1.0 dBTP` mastering."""
+    out_path = Path(out_wav)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    dur = max(1.0, float(duration_sec))
+    sdir = Path(sfx_dir)
+
+    raw_cues: list[Mapping] = []
+    if cue_events:
+        raw_cues = list(cue_events)
+    elif timeline_path is not None:
+        raw_cues = _load_timeline_sounds(timeline_path)
+
+    if not raw_cues:
+        resolved_cues = build_default_short_cue_events(dur, sfx_dir=sdir)
+    else:
+        resolved_cues = []
+        for idx, ev in enumerate(raw_cues):
+            preset_key = _normalize_preset_key(
+                str(ev.get("preset") or ev.get("type") or "transition"),
+                file_hint=str(ev.get("file") or ""),
+            )
+            preset_cfg = SFX_PRESETS.get(preset_key, SFX_PRESETS["transition"])
+            raw_file = ev.get("file")
+            cand = Path(raw_file) if raw_file else (sdir / preset_cfg["file"])
+            if not cand.is_absolute():
+                cand = (REPO_ROOT / cand) if not cand.exists() else cand
+            wav_p = ensure_sfx_asset(cand, preset_name=preset_key)
+            t_val = _validate_timestamp(ev.get("t", ev.get("time_s", 0.0)), label=f"short_cue[{idx}].t")
+            if t_val < dur:
+                resolved_cues.append({
+                    "t": t_val,
+                    "file": str(wav_p),
+                    "gain_db": _validate_gain_db(
+                        ev.get("gain_db", preset_cfg["gain_db"]),
+                        label=f"short_cue[{idx}].gain_db",
+                    ),
+                    "preset": preset_key,
+                })
+        if not resolved_cues:
+            resolved_cues = build_default_short_cue_events(dur, sfx_dir=sdir)
+
+    if voice_path is not None:
+        cmd = build_dynamic_ducked_mix_cmd(
+            voice_path,
+            out_path,
+            duration=dur,
+            music_path=music_path,
+            sounds=resolved_cues,
+            music_db=music_db,
+        )
+        subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, check=True, timeout=timeout)
+        return out_path
+
+    # No voiceover provided: mix SFX cues (frame-1 hook, SFX, loop risers) + optional
+    # tension-ducked music bed onto a 48 kHz stereo PCM bus (NEVER silent anullsrc!).
+    cmd = [
+        "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-f", "lavfi", "-t", f"{dur:.6f}",
+        "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
+    ]
+    graph: list[str] = [
+        f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo[base]"
+    ]
+    labels: list[str] = ["[base]"]
+    k = 1
+    for cue in resolved_cues:
+        cmd.extend(["-i", str(cue["file"])])
+        delay_ms = int(round(float(cue["t"]) * 1000.0))
+        gain_db = float(cue["gain_db"])
+        graph.append(
+            f"[{k}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"adelay={delay_ms}:all=1,volume={gain_db:.2f}dB[s{k}]"
+        )
+        labels.append(f"[s{k}]")
+        k += 1
+
+    if music_path is not None:
+        m_path = _validate_safe_path(music_path, label="music_path")
+        cmd.extend(["-stream_loop", "-1", "-i", str(m_path)])
+        dyn_vol = build_tension_ducking_filter(resolved_cues, base_db=music_db)
+        graph.append(
+            f"[{k}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"atrim=0:{dur:.6f},{dyn_vol}[bed]"
+        )
+        labels.append("[bed]")
+
+    graph.append(
+        f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
+        f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}[shortmix]"
+    )
+    cmd.extend([
+        "-filter_complex", ";".join(graph),
+        "-map", "[shortmix]",
+        "-c:a", DUBBING_STEM_CODEC,
+        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+        "-ac", str(DUBBING_STEM_CHANNELS),
+        str(out_path),
+    ])
+    subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, check=True, timeout=timeout)
+    return out_path
+
 
 def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
                        music_path=None, music_db=-26.0, standard="youtube",
                        codec="h264", crf=16, preset="slow", tolerance_frames=14,
-                       export_stems_dir=None):
+                       export_stems_dir=None, auto_discover_timeline=True):
     """Construct the `template/scripts/finalize.py` command for loudness-normalized
-    4K60 H.264 delivery or ProRes 422 HQ archive mastering."""
+    4K60 H.264 delivery or ProRes 422 HQ archive mastering.
+
+    Automatically discovers `build/sfx.timeline.json` when `timeline_path` is omitted
+    and `auto_discover_timeline=True`."""
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard: {standard}")
     if codec not in ("h264", "prores"):
         raise ValueError(f"Unsupported codec: {codec}")
     if export_stems_dir is not None:
         _validate_safe_path(export_stems_dir, label="export_stems_dir")
+    resolved_timeline = timeline_path
+    if resolved_timeline is None and auto_discover_timeline:
+        resolved_timeline = discover_sfx_timeline()
     # Unify Shorts loudness target to -14.0 LUFS / -1.0 dBTP (finalize.py's "youtube" profile)
     finalize_std = "youtube" if standard == "short" else standard
     cmd = [
@@ -1668,29 +1969,74 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
         "--preset", preset,
         "--tolerance-frames", str(tolerance_frames),
     ]
-    if timeline_path:
-        cmd.extend(["--timeline", str(timeline_path)])
+    if resolved_timeline:
+        cmd.extend(["--timeline", str(resolved_timeline)])
     if music_path:
         cmd.extend(["--music", str(music_path), "--music-db", str(music_db)])
     return cmd
 
 
 def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_TIMEOUT,
-                    export_stems_dir=None, **kwargs):
+                    export_stems_dir=None, tension_ducking=True, **kwargs):
     """Execute 2-pass loudness normalization + BT.709 color tagging + AAC priming trim,
-    and optionally export verified 48 kHz 24-bit WAV dubbing stems to `export_stems_dir`."""
-    cmd = build_finalize_cmd(
-        video_path, voice_path, out_path,
-        export_stems_dir=export_stems_dir,
-        **kwargs,
-    )
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+    auto-discovering `build/sfx.timeline.json` when omitted, applying tension-synced
+    music ducking (`build_dynamic_ducked_mix_cmd`) when music + SFX cues are present,
+    and optionally exporting verified 48 kHz 24-bit WAV dubbing stems."""
+    timeline_path = kwargs.get("timeline_path")
+    if timeline_path is None and kwargs.get("auto_discover_timeline", True):
+        timeline_path = discover_sfx_timeline()
+        if timeline_path is not None:
+            kwargs["timeline_path"] = timeline_path
+
+    music_path = kwargs.get("music_path")
+    music_db = float(kwargs.get("music_db", -26.0))
+    sounds = _load_timeline_sounds(timeline_path)
+
+    tmp_ducked_wav: Path | None = None
+    finalize_voice = voice_path
+    finalize_kwargs = dict(kwargs)
+    try:
+        if tension_ducking and music_path is not None and sounds:
+            try:
+                dur = probe_media_duration(voice_path)
+            except Exception:
+                dur = probe_media_duration(video_path)
+            tmp_dir = Path(out_path).parent
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            tmp_ducked_wav = tmp_dir / f".{Path(out_path).stem}_tension_ducked_mix.wav"
+            mix_cmd = build_dynamic_ducked_mix_cmd(
+                voice_path,
+                tmp_ducked_wav,
+                duration=dur,
+                music_path=music_path,
+                sounds=sounds,
+                music_db=music_db,
+            )
+            subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+            finalize_voice = tmp_ducked_wav
+            finalize_kwargs["timeline_path"] = None
+            finalize_kwargs["music_path"] = None
+            finalize_kwargs["auto_discover_timeline"] = False
+
+        cmd = build_finalize_cmd(
+            video_path, finalize_voice, out_path,
+            export_stems_dir=export_stems_dir,
+            **finalize_kwargs,
+        )
+        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+    finally:
+        if tmp_ducked_wav is not None and tmp_ducked_wav.exists():
+            try:
+                tmp_ducked_wav.unlink()
+            except OSError:
+                pass
+
     if export_stems_dir is not None:
         export_dubbing_stems(
             voice_path,
             export_stems_dir,
-            timeline_path=kwargs.get("timeline_path"),
-            music_path=kwargs.get("music_path"),
+            timeline_path=timeline_path,
+            music_path=music_path,
             music_db=DUBBING_ME_DUCKING_HEADROOM_DB,
             reference_media=video_path,
             standard=kwargs.get("standard", "youtube"),
@@ -1724,7 +2070,7 @@ def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
     ]
     if subtitles_srt:
         margin_v = 260 if h == 1920 else 520
-        font_size = 18 if h == 1920 else 36
+        font_size = SHORT_CAPTION_FONT_SIZE_1080 if h == 1920 else SHORT_CAPTION_FONT_SIZE_4K
         vf_parts.append(
             build_subtitle_filter(
                 subtitles_srt,
@@ -1789,20 +2135,51 @@ def _media_has_audio_stream(media_path: str | Path, timeout: float = DEFAULT_FFP
 def render_vertical_short(input_video, out_video, subtitles_srt=None,
                           start_sec=0.0, duration_sec=50.0,
                           width=1080, height=1920, audio_path=None,
+                          timeline_path=None, music_path=None,
                           timeout=DEFAULT_FFMPEG_TIMEOUT,
                           probe_timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Render a native 9:16 vertical Short/Reel with -14.0 LUFS loudness, audio mix,
-    BT.709 color tags, and `+faststart`."""
+    """Render a native 9:16 vertical Short/Reel with -14.0 LUFS / -1.0 dBTP loudness,
+    non-silent cue-timeline audio (frame-1 audio hook, SFX, loop risers) even when no
+    voiceover file is provided, BT.709 color tags, and `+faststart`."""
     out_video = Path(out_video)
     out_video.parent.mkdir(parents=True, exist_ok=True)
     has_audio = True if audio_path is not None else _media_has_audio_stream(input_video, timeout=probe_timeout)
-    cmd = build_vertical_short_cmd(
-        input_video, out_video, subtitles_srt=subtitles_srt,
-        start_sec=start_sec, duration_sec=duration_sec,
-        width=width, height=height,
-        audio_path=audio_path, has_audio=has_audio,
-    )
-    subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+
+    tmp_cue_wav: Path | None = None
+    effective_audio = audio_path
+    try:
+        # Never produce a silent Short: synthesize & mix cue timeline (frame-1 hook,
+        # SFX, loop risers) whenever timeline_path is supplied OR input has no audio.
+        if timeline_path is not None or (effective_audio is None and not has_audio):
+            try:
+                probed_dur = probe_media_duration(input_video, timeout=probe_timeout)
+                eff_dur = min(float(duration_sec), max(1.0, float(probed_dur) - float(start_sec)))
+            except Exception:
+                eff_dur = float(duration_sec)
+            tmp_cue_wav = out_video.parent / f".{out_video.stem}_cue_mix.wav"
+            effective_audio = render_short_cue_timeline_audio(
+                tmp_cue_wav,
+                duration_sec=eff_dur,
+                timeline_path=timeline_path,
+                voice_path=audio_path,
+                music_path=music_path,
+                timeout=timeout,
+            )
+            has_audio = True
+
+        cmd = build_vertical_short_cmd(
+            input_video, out_video, subtitles_srt=subtitles_srt,
+            start_sec=start_sec, duration_sec=duration_sec,
+            width=width, height=height,
+            audio_path=effective_audio, has_audio=has_audio,
+        )
+        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+    finally:
+        if tmp_cue_wav is not None and tmp_cue_wav.exists():
+            try:
+                tmp_cue_wav.unlink()
+            except OSError:
+                pass
     return out_video
 
 
@@ -2015,6 +2392,9 @@ __all__ = [
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
     "DUBBING_STEM_CODEC", "DUBBING_ME_DUCKING_HEADROOM_DB",
     "DUBBING_SFX_GAIN_BOUNDS_DB", "DUBBING_STEM_FILENAMES",
+    "DEFAULT_DUBBING_STEMS_DIR", "LEGACY_DUBBING_STEMS_DIR",
+    "SHORT_CAPTION_FONT_SIZE_1080", "SHORT_CAPTION_FONT_SIZE_4K",
+    "build_mla_dubbing_mix_cmd", "build_mla_mux_cmd", "mux_mla_tracks",
     "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
     "align_voiceover_cues", "build_sfx_timeline",
     "compute_chapter_offsets", "merge_chapter_sfx_timelines",

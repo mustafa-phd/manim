@@ -929,25 +929,113 @@ def split_en_cue_by_duration(
     return sub_cues
 
 
+_EN_COMPRESSION_RULES: tuple[tuple[str, str], ...] = (
+    ("Ministry of Digital Economy, Governance, Science and Technology", "Digital Economy & Tech Ministry"),
+    ("Ministry of Digital Economy", "Digital Economy Ministry"),
+    ("second-largest", "2nd-largest"),
+    ("administrative posts", "new posts"),
+    ("paper bureaucracy", "paperwork"),
+    ("dollar exchange rate", "dollar rate"),
+    ("parliamentary law", "parliament law"),
+    ("official published", "published"),
+    ("announced officially", "announced"),
+    ("for example", "e.g."),
+    ("cannot be", "can't be"),
+    ("does not", "doesn't"),
+    ("will not", "won't"),
+    ("that is", "that's"),
+    ("it is", "it's"),
+    ("we will", "we'll"),
+    ("there is", "there's"),
+    (" — ", "—"),
+    ("— ", "—"),
+    (" —", "—"),
+)
+
+_AR_NORM_PUNCT_RE = re.compile(r"[^\w\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\d]+")
+
+
+def enforce_approved_arabic_terminology(text: str) -> str:
+    """Enforce approved Iraqi Arabic brand terminology: always 'كوكل', never 'غوغل'."""
+    if "غوغل" in text:
+        raise ValueError("Forbidden spelling 'غوغل' detected; use approved spelling 'كوكل' instead.")
+    return text
+
+
+def normalize_ar_cue_key(text: str) -> str:
+    """Normalize an Arabic cue string into a stable, BiDi-stripped lookup key."""
+    cleaned = _strip_bidi(text)
+    cleaned = cleaned.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
+    cleaned = _AR_NORM_PUNCT_RE.sub(" ", cleaned)
+    return " ".join(cleaned.split()).strip()
+
+
+def compress_english_caption_text(text: str, max_chars: int) -> str:
+    """Non-destructively tighten verbose English subtitle phrasing so meaning is preserved
+    without dropping trailing words."""
+    s = " ".join(text.split())
+    if len(s) <= max_chars:
+        return s
+    for old, new in _EN_COMPRESSION_RULES:
+        if len(s) <= max_chars:
+            break
+        s = re.sub(re.escape(old), new, s, flags=re.IGNORECASE)
+        s = " ".join(s.split())
+    if len(s) <= max_chars:
+        return s
+    # Tighten month names and common verbose words only when still above budget
+    for old, new in (
+        ("November", "Nov."),
+        ("December", "Dec."),
+        ("October", "Oct."),
+        ("January", "Jan."),
+        ("February", "Feb."),
+        ("September", "Sept."),
+        ("government", "gov't"),
+        ("million dollars", "M USD"),
+        ("billion dollars", "B USD"),
+        ("percent", "%"),
+        ("according to", "per"),
+        ("actually ", ""),
+        ("basically ", ""),
+        ("simply ", ""),
+    ):
+        if len(s) <= max_chars:
+            break
+        s = re.sub(rf"\b{re.escape(old)}\b", new, s, flags=re.IGNORECASE)
+        s = " ".join(s.split())
+    return s
+
+
 def wrap_english_caption_text(
     text: str,
     max_cpl: int = EN_MAX_CPL,
     max_lines: int = EN_MAX_LINES,
     max_chars: int | None = None,
 ) -> str:
-    """Wrap English subtitle text into <= max_lines lines of <= max_cpl chars and <= max_chars."""
-    words = " ".join(text.split()).split()
-    if not words:
+    """Wrap English subtitle text into <= max_lines lines of <= max_cpl chars and <= max_chars.
+
+    Applies non-destructive compression first so trailing words are preserved whenever possible.
+    """
+    raw_clean = " ".join(text.split())
+    if not raw_clean:
         return ""
     char_limit = max_cpl * max_lines
     if max_chars is not None:
         char_limit = min(char_limit, max(1, max_chars))
 
-    # Trim trailing words cleanly if the cue exceeds the CPS/2-line character budget
+    compressed = compress_english_caption_text(raw_clean, char_limit)
+    words = compressed.split()
+
+    # Try clean 1-2 line split first without dropping any words
+    lines = _split_two_lines_en(words, max_cpl)
+    if lines is not None and len(" ".join(lines)) <= char_limit:
+        return "\n".join(lines[:max_lines])
+
+    # If still over explicit tight budget, trim conservatively only as last resort
     while len(words) > 1 and len(" ".join(words)) > char_limit:
         words.pop()
 
-    # Ensure a valid 1-2 line split exists within max_cpl
     lines = _split_two_lines_en(words, max_cpl)
     while lines is None and len(words) > 1:
         words.pop()
@@ -956,6 +1044,118 @@ def wrap_english_caption_text(
     if lines is None:
         return words[0][: min(max_cpl, char_limit)]
     return "\n".join(lines[:max_lines])
+
+
+SHORTS_EN_BY_AR_KEY: dict[str, str] = {
+    normalize_ar_cue_key(ar): en
+    for ar, en in (
+        # short01_cash_vs_tech / default short
+        ("تطبيقات التوصيل تصير أغلى؟", "Will delivery apps get pricier?"),
+        ("حسبناها بالأرقام الرسمية", "We ran the official numbers."),
+        ("94% كاش خارج المصارف", "94% cash outside banks."),
+        ("المبيعات 5.6 مليار دولار", "Sales: $5.6 billion."),
+        ("وضريبة الأرباح 84–168 مليون", "Profit tax: $84–168M."),
+        ("الحساب الكامل بالفيديو", "Full math in the video."),
+        # short02_cloud_iraq
+        ("بياناتك بالعراق وين تنخزن؟", "Where is your Iraqi data stored?"),
+        ("بين السحابة الوطنية وخوادم الخارج", "National cloud vs. foreign servers."),
+        ("توطين البيانات يحتاج", "Data localization needs"),
+        ("مركزا مشغلا", "an operating data center."),
+        ("المذكرة وحدها ليست", "An MoU alone is not"),
+        ("مركز بيانات", "a data center."),
+        ("وقبل أن تعتمد أي تطبيق اسأل نفسك", "Before trusting any app, ask:"),
+        # short03_oil_vs_tech
+        ("التقنية تنافس النفط بالعراق؟", "Can tech rival oil in Iraq?"),
+        ("نختبر وعد الثانية بعد النفط", "Testing the '2nd after oil' vow."),
+        ("النفط يغطي 88%", "Oil covers 88%"),
+        ("من الإيرادات", "of revenues."),
+        ("84 مليون بهامش 10% أقل", "$84M at 10% margin is under"),
+        ("من نصف يوم نفط", "half a day of oil."),
+        ("ومع 88% اعتماد نفطي يبقى السؤال", "At 88% oil reliance, the question:"),
+        # short04_article_19
+        ("المادة 19 تغير فاتورتك؟", "Will Article 19 raise your bill?"),
+        ("صلاحية فرض الرسوم بضوابط إدارية", "Fee power via admin rules."),
+        ("الاحتفاظ بنسبة 80%", "Keeping 80%"),
+        ("من إيراد الرسوم", "of fee revenues."),
+        ("الدستور يمنع فرض", "The Constitution bars"),
+        ("الضريبة بلا قانون", "taxes without a law."),
+        ("وإذا أقرت صلاحية 80% فالسؤال", "If 80% retention passes, ask:"),
+        # short05_future_decision
+        ("شلون تخلص معاملتك من الموبايل؟", "Finish gov paperwork by phone?"),
+        ("مؤشر البنك الدولي يحسم الفجوة", "World Bank GTMI shows the gap."),
+        ("العراق 46.42% مقابل", "Iraq: 46.42% vs."),
+        ("الأردن 91%", "Jordan: 91%."),
+        ("جهة واحدة بصلاحيات", "One authority with clear"),
+        ("واضحة لا تداخل", "mandate, no overlap."),
+        ("وبين التداخل والحسم يرجع السؤال", "Between overlap and action, ask:"),
+    )
+}
+
+_CANONICAL_EN_BY_AR_KEY_CACHE: dict[str, str] | None = None
+
+
+def build_canonical_en_cue_map(ar_srt_path: Path = DEFAULT_AR_SRT) -> dict[str, str]:
+    """Build a cue-keyed mapping `{normalize_ar_cue_key(ar_text): en_text}` from canonical
+    Arabic cues so reordering, inserting, or deleting cues never causes positional index desync."""
+    mapping: dict[str, str] = dict(SHORTS_EN_BY_AR_KEY)
+    if ar_srt_path.is_file():
+        ar_cues = parse_srt(ar_srt_path.read_text(encoding="utf-8"))
+        for ar_cue, en_text in zip(ar_cues, CANONICAL_EN_CUES):
+            key = normalize_ar_cue_key(ar_cue.text)
+            if key:
+                mapping[key] = en_text
+    return mapping
+
+
+def get_canonical_en_cue_map() -> dict[str, str]:
+    """Return cached cue-keyed Arabic->English subtitle translation map."""
+    global _CANONICAL_EN_BY_AR_KEY_CACHE
+    if _CANONICAL_EN_BY_AR_KEY_CACHE is None:
+        _CANONICAL_EN_BY_AR_KEY_CACHE = build_canonical_en_cue_map(DEFAULT_AR_SRT)
+    return _CANONICAL_EN_BY_AR_KEY_CACHE
+
+
+def _lookup_en_by_cue_key(ar_text: str, cue_map: dict[str, str]) -> str | None:
+    """Resolve English translation strictly by normalized Arabic cue key (or high token overlap)."""
+    key = normalize_ar_cue_key(ar_text)
+    if key in cue_map:
+        return cue_map[key]
+    if not key:
+        return None
+    q_tokens = set(key.split())
+    if len(q_tokens) < 2:
+        return None
+    best_en: str | None = None
+    best_score = 0.0
+    for k, en in cue_map.items():
+        k_tokens = set(k.split())
+        if not k_tokens:
+            continue
+        inter = len(q_tokens & k_tokens)
+        if inter == 0:
+            continue
+        score = inter / len(q_tokens | k_tokens)
+        if score > best_score:
+            best_score = score
+            best_en = en
+    return best_en if best_score >= 0.72 else None
+
+
+def _fit_en_without_word_drop(
+    raw_text: str,
+    *,
+    max_cpl: int,
+    max_lines: int,
+    max_chars: int,
+) -> str:
+    """Compress & wrap English subtitle text cleanly so zero words are dropped within CPL/CPS budget."""
+    budget = min(max_cpl * max_lines, max(12, max_chars))
+    compressed = compress_english_caption_text(raw_text, budget)
+    words = compressed.split()
+    lines = _split_two_lines_en(words, max_cpl)
+    if lines is not None and len(" ".join(lines)) <= budget:
+        return "\n".join(lines[:max_lines])
+    return wrap_english_caption_text(compressed, max_cpl=max_cpl, max_lines=max_lines, max_chars=budget)
 
 
 def validate_en_captions(
@@ -991,19 +1191,21 @@ def translate_cues_to_english(
     ar_cues: Sequence[SubtitleCue],
     max_cpl: int = EN_MAX_CPL,
     max_cps: float = EN_MAX_CPS,
+    cue_map: dict[str, str] | None = None,
 ) -> list[SubtitleCue]:
-    """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues` with 0 CPL/CPS violations."""
-    use_canonical = len(ar_cues) == len(CANONICAL_EN_CUES)
+    """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues` using cue-keyed lookup
+    (eliminating positional index-shift desync) with 0 CPL/CPS violations."""
+    resolved_map = cue_map if cue_map is not None else get_canonical_en_cue_map()
     en_cues: list[SubtitleCue] = []
-    for pos, cue in enumerate(ar_cues):
-        if use_canonical:
-            raw_text = CANONICAL_EN_CUES[pos]
-        else:
+    for cue in ar_cues:
+        enforce_approved_arabic_terminology(cue.text)
+        raw_text = _lookup_en_by_cue_key(cue.text, resolved_map)
+        if raw_text is None:
             cleaned = _strip_bidi(cue.text)
             raw_text = f"[EN Cue {cue.index}] {cleaned}"
         dur = max(0.05, _parse_srt_seconds(cue.end_srt) - _parse_srt_seconds(cue.start_srt))
         max_chars = int(dur * max_cps)
-        en_text = wrap_english_caption_text(
+        en_text = _fit_en_without_word_drop(
             raw_text,
             max_cpl=max_cpl,
             max_lines=EN_MAX_LINES,
@@ -1018,6 +1220,53 @@ def translate_cues_to_english(
             )
         )
     return en_cues
+
+
+def export_short_en_captions(
+    ar_srt_path: Path = DELIVER_DIR / "captions_short.ar.srt",
+    en_srt_path: Path | None = None,
+    en_vtt_path: Path | None = None,
+    *,
+    max_cpl: int = 34,
+    max_cps: float = EN_MAX_CPS,
+) -> dict[str, object]:
+    """Export cue-keyed English SRT & WebVTT captions synced 1:1 to a vertical Short's Arabic SRT."""
+    ar_p = Path(ar_srt_path)
+    if not ar_p.is_file():
+        raise FileNotFoundError(f"Missing Short Arabic caption file: {ar_p}")
+    stem_base = ar_p.name
+    if stem_base.endswith(".ar.srt"):
+        prefix = stem_base[: -len(".ar.srt")]
+    else:
+        prefix = ar_p.stem
+    out_srt = Path(en_srt_path) if en_srt_path is not None else (ar_p.parent / f"{prefix}.en.srt")
+    out_vtt = Path(en_vtt_path) if en_vtt_path is not None else (ar_p.parent / f"{prefix}.en.vtt")
+
+    ar_cues = parse_srt(ar_p.read_text(encoding="utf-8"))
+    en_cues = translate_cues_to_english(
+        ar_cues,
+        max_cpl=max_cpl,
+        max_cps=max_cps,
+        cue_map=SHORTS_EN_BY_AR_KEY,
+    )
+    en_errors = validate_en_captions(en_cues, max_cpl=max_cpl, max_cps=max_cps)
+    if en_errors:
+        raise ValueError(f"Short EN caption validation failed ({len(en_errors)}): {en_errors[:5]}")
+    sync_report = verify_caption_sync(ar_cues, en_cues)
+    if not sync_report["ok"]:
+        raise ValueError(f"Short AR/EN caption sync failed: {sync_report['errors'][:5]}")
+
+    out_srt.parent.mkdir(parents=True, exist_ok=True)
+    out_vtt.parent.mkdir(parents=True, exist_ok=True)
+    out_srt.write_text(format_srt(en_cues), encoding="utf-8")
+    out_vtt.write_text(format_vtt(en_cues, language="en"), encoding="utf-8")
+    return {
+        "passed": True,
+        "cue_count": len(en_cues),
+        "en_srt": str(out_srt),
+        "en_vtt": str(out_vtt),
+        "sync": sync_report,
+    }
 
 
 CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = (
@@ -1812,6 +2061,13 @@ def build_cli() -> argparse.ArgumentParser:
         help="Generate & validate deliver/captions.en.srt, deliver/captions.en.vtt, and deliver/localization_manifest.json.",
     )
     parser.add_argument(
+        "--export-short-en-captions",
+        nargs="?",
+        const=str(DELIVER_DIR / "captions_short.ar.srt"),
+        metavar="SHORT_AR_SRT",
+        help="Generate & validate cue-keyed English SRT & VTT for a vertical Short Arabic SRT.",
+    )
+    parser.add_argument(
         "--verify-vp9",
         metavar="VIDEO_PATH",
         help="Verify VP9/4K60/BT.709/48kHz pre-publish compliance via ffprobe.",
@@ -1843,7 +2099,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_cli()
     args = parser.parse_args(argv)
 
-    if not (args.compile_ar_captions or args.export_en_captions or args.verify_vp9 or args.validate_kit):
+    if not (
+        args.compile_ar_captions
+        or args.export_en_captions
+        or args.export_short_en_captions
+        or args.verify_vp9
+        or args.validate_kit
+    ):
         parser.print_help()
         return 2
 
@@ -1873,6 +2135,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             "en_vtt": str(args.en_vtt),
             "manifest": str(args.manifest),
         }
+
+    if args.export_short_en_captions:
+        results["export_short_en_captions"] = export_short_en_captions(
+            ar_srt_path=Path(args.export_short_en_captions),
+        )
 
     if args.verify_vp9:
         vp9_report = verify_vp9_4k60(

@@ -46,13 +46,15 @@ def _apply_tilt(mob, tilt_deg):
 
 
 def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
-    """Scale mob down proportionally only if its projected XY extent exceeds 80% SMPTE safe bounds."""
+    """Scale mob down proportionally only if its projected XY extent exceeds 80% SMPTE safe bounds,
+    and tag it with `_is_3d = True` so 2D HUD/plate auto-protection leaves true-3D geometry free."""
     max_w = 2.0 * safe_x
     max_h = 2.0 * safe_y
     if mob.width > max_w and mob.width > 0:
         mob.scale_to_fit_width(max_w)
     if mob.height > max_h and mob.height > 0:
         mob.scale_to_fit_height(max_h)
+    mob._is_3d = True
     return mob
 
 

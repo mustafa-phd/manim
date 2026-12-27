@@ -1403,31 +1403,36 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
     }
     all_violations.extend(kit_violations)
 
-    # --- 5. Existing WAV stems in deliver/stems/ ---
+    # --- 5. Existing WAV stems in canonical deliver/dubbing_stems/ (plus legacy deliver/stems/) ---
     stem_violations = []
-    stems_dir = deliver_dir / "stems"
-    wav_files = sorted(stems_dir.glob("*.wav")) if stems_dir.is_dir() else []
+    candidate_stem_dirs = [deliver_dir / "dubbing_stems", deliver_dir / "stems"]
+    wav_files = []
+    for sdir in candidate_stem_dirs:
+        if sdir.is_dir():
+            wav_files.extend(sorted(sdir.glob("*.wav")))
     for wav_p in wav_files:
+        rel_stem_label = f"deliver/{wav_p.parent.name}/{wav_p.name}"
         try:
             info = _probe_wav_stem_spec(wav_p, timeout=DEFAULT_FFPROBE_TIMEOUT)
             if info["codec_name"] != "pcm_s24le":
                 stem_violations.append(
-                    f"deliver/stems/{wav_p.name} codec={info['codec_name']!r} != 'pcm_s24le'"
+                    f"{rel_stem_label} codec={info['codec_name']!r} != 'pcm_s24le'"
                 )
             if info["sample_rate"] != 48000:
                 stem_violations.append(
-                    f"deliver/stems/{wav_p.name} sample_rate={info['sample_rate']} != 48000"
+                    f"{rel_stem_label} sample_rate={info['sample_rate']} != 48000"
                 )
             if info["channels"] != 2:
                 stem_violations.append(
-                    f"deliver/stems/{wav_p.name} channels={info['channels']} != 2"
+                    f"{rel_stem_label} channels={info['channels']} != 2"
                 )
         except Exception as exc:
-            stem_violations.append(f"deliver/stems/{wav_p.name} probe error: {exc}")
+            stem_violations.append(f"{rel_stem_label} probe error: {exc}")
 
     checks["stems_wav"] = {
         "ok": not stem_violations,
         "checked_count": len(wav_files),
+        "audited_dirs": [str(d) for d in candidate_stem_dirs if d.is_dir()],
         "violations": stem_violations,
     }
     all_violations.extend(stem_violations)
@@ -1473,6 +1478,32 @@ def format_live_delivery_report(audit):
             lines.append(f"         - {v}")
     lines.append("-" * 72)
     return "\n".join(lines)
+
+
+def check_template_qc(repo_root=REPO_ROOT):
+    """Verify template/ QC script (`template/scripts/qc.py`) and `template/tests/` suite presence & syntax."""
+    root = Path(repo_root)
+    tpl_tests = root / TEMPLATE_TEST_SUITE
+    tpl_qc = root / "template" / "scripts" / "qc.py"
+    issues = []
+    if not tpl_tests.is_dir() or not list(tpl_tests.glob("test_*.py")):
+        issues.append(f"missing template tests in {tpl_tests}")
+    if not tpl_qc.is_file():
+        issues.append(f"missing template QC script {tpl_qc}")
+    else:
+        try:
+            ast.parse(tpl_qc.read_text(encoding="utf-8"), filename=str(tpl_qc))
+        except SyntaxError as exc:
+            issues.append(f"syntax error in template/scripts/qc.py: {exc}")
+    return {
+        "name": "template_qc",
+        "ok": len(issues) == 0,
+        "detail": (
+            f"template/scripts/qc.py & {len(list(tpl_tests.glob('test_*.py')))} template test suites verified"
+            if not issues
+            else "; ".join(issues)
+        ),
+    }
 
 
 def evaluate_quality_gate(
@@ -1529,8 +1560,10 @@ def evaluate_quality_gate(
         ),
     })
 
-    # Isolated template pytest suite (avoids template/brand/theme.py collision with root theme.py
-    # and ensures template/ precedes template/scripts/ for template/arabic_text.py resolution)
+    # Isolated template pytest suite + template/scripts/qc.py verification
+    # (avoids template/brand/theme.py collision with root theme.py and ensures
+    # template/ precedes template/scripts/ for template/arabic_text.py resolution)
+    tpl_qc_res = check_template_qc(repo_root=root)
     tpl_cmd = [
         sys.executable, "-m", "pytest", "-v",
         "-o", "pythonpath=template template/scripts template/brand .",
@@ -1543,13 +1576,18 @@ def evaluate_quality_gate(
         env=env,
         timeout=DEFAULT_TEMPLATE_TIMEOUT,
     )
+    tpl_ok = bool(tpl_qc_res["ok"] and res_tpl.returncode == 0)
     checks.append({
         "name": "template_pytest",
-        "ok": res_tpl.returncode == 0,
+        "ok": tpl_ok,
         "detail": (
-            "Template pytest suite passed"
-            if res_tpl.returncode == 0
-            else f"Template pytest exited with code {res_tpl.returncode}"
+            f"Template pytest + QC verified ({tpl_qc_res['detail']})"
+            if tpl_ok
+            else (
+                tpl_qc_res["detail"]
+                if not tpl_qc_res["ok"]
+                else f"Template pytest exited with code {res_tpl.returncode}"
+            )
         ),
     })
 

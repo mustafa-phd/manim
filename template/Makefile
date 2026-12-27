@@ -1,12 +1,14 @@
 # Studio Makefile. `make help` lists the targets. Run inside the manim venv.
-PY       ?= python
-MANIM    ?= manim
+PY       ?= python3
+MANIM    ?= $(PY) -m manim
 SCENE    ?= Video
 NAME ?= studio
 VER      ?= v1
 STANDARD ?= youtube
 FPS      ?= 60
-SILENT   ?= $(firstword $(wildcard media/videos/video/2160p$(FPS)/$(SCENE).mp4))
+HEADLINE ?= حلقة جديدة بالقالب المؤسسي
+SILENT   ?= $(firstword $(wildcard media/videos/video/2160p$(FPS)/$(SCENE).mp4 media/videos/video/1080p30/$(SCENE).mp4))
+STEMS_DIR ?= deliver/dubbing_stems
 OUT      = deliver/$(NAME)_$(VER)
 
 help:
@@ -31,6 +33,10 @@ new-voice:
 	$(PY) scripts/make_placeholder_voice.py data/script_ar.txt audio/narration.wav data/ledger.json
 
 align:
+	@if [ -z "$(AUDIO)" ]; then \
+		echo "Usage: make align AUDIO=<duration_seconds>"; \
+		exit 1; \
+	fi
 	$(PY) scripts/align_sentences.py --words data/words.json --script data/script_ar.txt --audio-duration $(AUDIO) --out data/ledger.json
 
 smoke:
@@ -43,10 +49,18 @@ final:
 	$(MANIM) -r 3840,2160 --fps $(FPS) --max-inflight-encoders 4 src/video.py $(SCENE)
 
 finalize:
+	@if [ -z "$(SILENT)" ] || [ ! -f "$(SILENT)" ]; then \
+		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' or 'make smoke' first, or pass SILENT=path/to/video.mp4."; \
+		exit 1; \
+	fi
 	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
 	    --out $(OUT).mp4 --standard $(STANDARD) $(FINALIZE_ARGS)
 
 master:
+	@if [ -z "$(SILENT)" ] || [ ! -f "$(SILENT)" ]; then \
+		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' first, or pass SILENT=path/to/video.mp4."; \
+		exit 1; \
+	fi
 	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
 	    --out $(OUT)_master.mov --codec prores --standard $(STANDARD)
 
@@ -83,7 +97,12 @@ short-final:
 	$(PY) scripts/qc.py deliver/$(NAME)_$(VER)_short_4k60.mp4 --standard short --timeline Short.timeline.json \
 	    --frames qc/short_4k60_frames --json qc/short_4k60_qc.json --report qc/SHORT_4K60_QC_REPORT.md
 
-demo: new-voice
+demo:
+	@if ! command -v espeak-ng >/dev/null 2>&1; then \
+		echo "Error: espeak-ng is required for 'make demo' placeholder voice. Install with: sudo apt-get install -y espeak-ng"; \
+		exit 1; \
+	fi
+	$(MAKE) new-voice
 	$(MANIM) -r 1920,1080 --fps 30 --disable_caching src/video.py $(SCENE)
 	$(PY) scripts/finalize.py --video media/videos/video/1080p30/$(SCENE).mp4 --voice audio/narration.wav \
 	    --timeline $(SCENE).timeline.json --out $(OUT).mp4 --preset veryfast --standard $(STANDARD)
