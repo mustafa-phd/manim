@@ -48,7 +48,7 @@ from components.cues import (
     compute_chapter_crossfade_schedule as compute_chapter_crossfade_schedule,
     load_chapter_timing_metadata as load_chapter_timing_metadata,
 )
-from components.layout import REPO_ROOT, SAFE_X, SAFE_Y, WordCuedScene
+from components.layout import REPO_ROOT, SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, WordCuedScene
 from components.tokens import (
     C,
     EASE,
@@ -62,21 +62,39 @@ from components.tokens import (
 )
 
 # Canonical audio/SFX directories and institutional presets (leaf constants; zero upward audio_master import)
+# All 12 SFX presets strictly <= -20.0 dB per WCAG 2.2 SC 1.4.7 (>= 20 dB below foreground speech).
 BUILD_DIR = REPO_ROOT / "build"
 SFX_DIR = REPO_ROOT / "audio" / "sfx"
+SFX_MAX_GAIN_DB = -20.0
 SFX_PRESETS = {
-    "transition": {"file": "whoosh_soft.wav", "gain_db": -18.0},
-    "hero_pop": {"file": "pop_subtle.wav", "gain_db": -16.0},
-    "counter_tick": {"file": "tick_clean.wav", "gain_db": -22.0},
-    "alert": {"file": "chime_low.wav", "gain_db": -15.0},
-    "stinger": {"file": "stinger_subtle.wav", "gain_db": -16.0},
-    "riser": {"file": "riser_swell.wav", "gain_db": -16.0},
-    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -16.0},
-    "tension_swell": {"file": "tension_swell.wav", "gain_db": -15.0},
-    "tension_riser": {"file": "tension_riser.wav", "gain_db": -15.0},
-    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -15.0},
-    "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -18.0},
-    "sub_drop": {"file": "sub_drop.wav", "gain_db": -15.0},
+    "transition": {"file": "whoosh_soft.wav", "gain_db": -22.0},
+    "hero_pop": {"file": "pop_subtle.wav", "gain_db": -20.0},
+    "counter_tick": {"file": "tick_clean.wav", "gain_db": -24.0},
+    "alert": {"file": "chime_low.wav", "gain_db": -20.0},
+    "stinger": {"file": "stinger_subtle.wav", "gain_db": -20.0},
+    "riser": {"file": "riser_swell.wav", "gain_db": -21.0},
+    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -21.0},
+    "tension_swell": {"file": "tension_swell.wav", "gain_db": -21.0},
+    "tension_riser": {"file": "tension_riser.wav", "gain_db": -21.0},
+    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -20.0},
+    "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -22.0},
+    "sub_drop": {"file": "sub_drop.wav", "gain_db": -20.0},
+}
+
+RETENTION_BEAT_SFX_MAP = {
+    "opening_hook": "stinger",
+    "rehook_2m30_3m00": "tension_riser",
+    "rehook_5m30_6m00": "tension_riser",
+    "rehook_60_70": "tension_swell",
+    "trough_turn_1": "riser",
+    "trough_turn_2": "tension_riser",
+    "trough_turn_3": "sub_drop",
+    "peak_payoff_60_70": "payoff_stinger",
+    "earned_cta": "hero_pop",
+    "loop_return": "loop_seamless_return",
+    "tension": "tension_riser",
+    "riser": "riser",
+    "sub_drop": "sub_drop",
 }
 
 
@@ -106,11 +124,12 @@ SMPTE_SAFE_BOUNDS = (-SAFE_X, SAFE_X, -SAFE_Y, SAFE_Y)
 # Construct-time layout lint thresholds
 CANONICAL_FONT = FONT  # "Noto Kufi Arabic"
 MIN_FONT_SIZE_LANDSCAPE = MIN_FONT_SIZE  # 38pt
+MIN_TEXT_VISUAL_HEIGHT = 0.28  # Post-scale visual height floor (Manim units) for 38pt mobile readability
 MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
 OVERLAP_AREA_THRESHOLD = 0.05
 MIN_TEXT_CLEARANCE = 0.04
-CAPTION_ZONE_Y_16_9 = -2.85
+CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -2.80 (bottom 15% YouTube closed-caption zone, WCAG 2.2 SC 1.2.2)
 STRUCTURAL_VIOLATION_KINDS = frozenset({
     "outside_smpte_safe",
     "text_overlap",
@@ -521,6 +540,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
     word_cues = []
     SHOTS = ()
     CAMERA_FOCUS_PUSHES = {}
+    RETENTION_BEATS: tuple[tuple[str, str, str], ...] = ()
     build_dir = None
     alignment_path = None
     strict_cues = False
@@ -560,6 +580,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         self._active_word_timestamps = []
         self._consumed_cues = set()
         self._current_shot_name = ""
+        self._dispatched_retention_beats = []
 
     def _ensure_sync_state(self):
         if not hasattr(self, "_sfx_events"):
@@ -831,11 +852,41 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
     # Institutional SFX timeline hooks
     # ------------------------------------------------------------------
 
-    def cue_sound(self, preset_or_file, gain_db=None, label=None, at=None):
-        """Record a semantic SFX event (`transition`, `hero_pop`, `counter_tick`, `alert`)
-        or explicit audio file with exact scene timestamp into `self._sfx_events`."""
+    def cue_sound(
+        self,
+        preset_or_file,
+        gain_db=None,
+        label=None,
+        at=None,
+        is_global=None,
+        beat_kind=None,
+        cue_key=None,
+    ):
+        """Record a semantic SFX event (`transition`, `hero_pop`, `counter_tick`, `alert`,
+        `tension_riser`, `sub_drop`, etc.) or explicit audio file with deterministic
+        global/local timestamp metadata into `self._sfx_events`."""
         self._ensure_sync_state()
-        t = round(float(self.now if at is None else at), 4)
+        t0 = float(getattr(self, "t0", 0.0) or 0.0)
+        if at is None:
+            local_t = round(float(self.time), 4)
+            global_t = round(t0 + float(self.time), 4)
+            ev_is_global = bool(t0 > 0.0) if is_global is None else bool(is_global)
+            t = global_t if ev_is_global else local_t
+        else:
+            raw_at = float(at)
+            if is_global is not None:
+                ev_is_global = bool(is_global)
+            else:
+                ev_is_global = bool(t0 > 0.0 and raw_at >= t0 - 1e-6)
+            if ev_is_global:
+                global_t = round(raw_at, 4)
+                local_t = round(max(0.0, raw_at - t0), 4)
+                t = global_t
+            else:
+                local_t = round(raw_at, 4)
+                global_t = round(t0 + raw_at, 4)
+                t = local_t
+
         key = str(preset_or_file)
         if key in SFX_PRESETS:
             preset = SFX_PRESETS[key]
@@ -850,14 +901,120 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
 
         event = {
             "t": t,
+            "global_t": global_t,
+            "is_global": ev_is_global,
+            "timestamp_mode": "global" if ev_is_global else "local",
             "file": str(sfx_path),
             "gain_db": resolved_gain,
             "preset": preset_name,
         }
+        if ev_is_global:
+            event["local_t"] = local_t
         if label is not None:
             event["label"] = str(label)
+        if beat_kind is not None:
+            event["beat_kind"] = str(beat_kind)
+        if cue_key is not None:
+            event["cue_key"] = str(cue_key)
         self._sfx_events.append(event)
         return event
+
+    @staticmethod
+    def resolve_retention_beat_preset(beat_kind: str, explicit_preset: str | None = None) -> str:
+        """Resolve a retention beat kind to a WCAG-compliant `SFX_PRESETS` key."""
+        if explicit_preset and str(explicit_preset) in SFX_PRESETS:
+            return str(explicit_preset)
+        kind = str(beat_kind or "").strip().lower()
+        if kind in RETENTION_BEAT_SFX_MAP:
+            return RETENTION_BEAT_SFX_MAP[kind]
+        if kind in SFX_PRESETS:
+            return kind
+        if "drop" in kind:
+            return "sub_drop"
+        if "riser" in kind or "rise" in kind:
+            return "tension_riser"
+        if "tension" in kind or "swell" in kind:
+            return "tension_swell"
+        if "payoff" in kind:
+            return "payoff_stinger"
+        if "loop" in kind:
+            return "loop_seamless_return"
+        return "stinger"
+
+    def dispatch_retention_beats(self, beats=None) -> list[dict]:
+        """Honor declared `RETENTION_BEATS` metadata at runtime, emitting tension/riser/sub_drop
+        SFX cues cleanly into `self._sfx_events` without duplicating events already scheduled
+        by `cue_chapter_sfx()`."""
+        self._ensure_sync_state()
+        raw_beats = self.RETENTION_BEATS if beats is None else beats
+        if not raw_beats:
+            return []
+
+        dispatched: list[dict] = []
+        already_dispatched = {
+            (rec.get("cue_key"), rec.get("label"))
+            for rec in self._dispatched_retention_beats
+        }
+        for beat in raw_beats:
+            explicit_preset = None
+            explicit_at = None
+            if isinstance(beat, dict):
+                cue_key = str(beat.get("cue_key") or beat.get("cue") or "")
+                sfx_label = str(beat.get("label") or beat.get("sfx_label") or cue_key or "retention_beat")
+                beat_kind = str(beat.get("beat_kind") or beat.get("kind") or "stinger")
+                explicit_preset = beat.get("preset")
+                explicit_at = beat.get("at")
+            elif isinstance(beat, (tuple, list)) and len(beat) >= 3:
+                cue_key = str(beat[0])
+                sfx_label = str(beat[1])
+                beat_kind = str(beat[2])
+                if len(beat) >= 4 and beat[3]:
+                    explicit_preset = str(beat[3])
+            else:
+                continue
+
+            if (cue_key, sfx_label) in already_dispatched:
+                continue
+
+            preset = self.resolve_retention_beat_preset(beat_kind, explicit_preset=explicit_preset)
+            if explicit_at is not None:
+                beat_t = float(explicit_at)
+            elif cue_key and cue_key in self.cue_times:
+                beat_t = float(self.cue_times[cue_key])
+            else:
+                beat_t = float(self.now)
+
+            existing = next(
+                (ev for ev in self._sfx_events if ev.get("label") == sfx_label),
+                None,
+            )
+            if existing is not None:
+                existing.setdefault("beat_kind", beat_kind)
+                if cue_key:
+                    existing.setdefault("cue_key", cue_key)
+                event = existing
+            else:
+                event = self.cue_sound(
+                    preset,
+                    label=sfx_label,
+                    at=beat_t,
+                    beat_kind=beat_kind,
+                    cue_key=cue_key or None,
+                )
+
+            rec = {
+                "cue_key": cue_key,
+                "label": sfx_label,
+                "beat_kind": beat_kind,
+                "preset": event.get("preset", preset),
+                "t": event["t"],
+                "global_t": event.get("global_t", event["t"]),
+                "timestamp_mode": event.get("timestamp_mode", "local"),
+            }
+            self._dispatched_retention_beats.append(rec)
+            already_dispatched.add((cue_key, sfx_label))
+            dispatched.append(rec)
+        return dispatched
 
     def compensated_target_duration(self) -> float | None:
         """Target rendered chapter duration compensated for inter-chapter xfade overlap."""
@@ -896,8 +1053,15 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             out_path = Path(out_path)
 
         sounds = sorted(self._sfx_events, key=lambda ev: ev["t"])
+        t0 = round(float(getattr(self, "t0", 0.0) or 0.0), 4)
+        all_global = bool(sounds) and all(bool(ev.get("is_global")) for ev in sounds)
+        timestamp_mode = "global" if all_global else "local"
         payload = {
+            "t0": t0,
+            "timestamp_mode": timestamp_mode,
+            "global_timestamps": all_global,
             "sounds": sounds,
+            "retention_beats": list(getattr(self, "_dispatched_retention_beats", ())),
             "layout_issues": list(self._layout_violations),
             "late_cues": list(self._late_cues),
         }
@@ -1335,6 +1499,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         shapes = []
         photo_plates = []
         obstacle_records = []
+        caption_root_ids: set[int] = set()
         logo = getattr(self, "_logo_mob", None)
         for top_mob in list(self.mobjects):
             if getattr(top_mob, "lint_ignore", False) or (logo is not None and top_mob is logo):
@@ -1342,6 +1507,8 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             top_z = getattr(top_mob, "z_index", 0)
             if top_z >= 1000:
                 continue
+            if getattr(top_mob, "is_caption", False):
+                caption_root_ids.add(id(top_mob))
             if isinstance(top_mob, ImageMobject):
                 photo_plates.append(top_mob)
                 continue
@@ -1405,12 +1572,19 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             self._layout_violations.append(v)
             logger.warning("[layout-lint] %s: %s at t=%.3fs", kind, detail, now)
 
+        caption_flagged_roots: set[int] = set()
+        text_root_by_id = {id(m): root_id for m, root_id, _anc in text_records}
+        min_visual_h = float(MIN_TEXT_VISUAL_HEIGHT) * (eff_min_pt / float(MIN_FONT_SIZE_LANDSCAPE))
+
         for m in texts:
             label = getattr(m, "source_text", None) or getattr(m, "text", None) or type(m).__name__
+            m_root_id = text_root_by_id.get(id(m))
 
-            # 2. Scaled >=38pt minimum font size floor
+            # 2. Scaled >=38pt minimum font size floor & post-scale visual height check
             eff_fs = effective_font_size_for_mobject(m)
+            flagged_small = False
             if eff_fs is not None and eff_fs < eff_min_pt - 1e-3:
+                flagged_small = True
                 _record(
                     "font_too_small",
                     m,
@@ -1419,6 +1593,26 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                     font_size=round(eff_fs, 2),
                     min_font_size=eff_min_pt,
                 )
+            if not flagged_small:
+                try:
+                    cur_h = float(m.height)
+                except Exception:
+                    cur_h = 0.0
+                stripped_lbl = str(label).strip()
+                is_tiny_punct = len(stripped_lbl) <= 1 and not any(ch.isalnum() for ch in stripped_lbl)
+                if cur_h > 1e-6 and not is_tiny_punct and cur_h < min_visual_h - 1e-4:
+                    _record(
+                        "font_too_small",
+                        m,
+                        label,
+                        (
+                            f"{label!r} post-scale visual height {cur_h:.3f} < "
+                            f"{min_visual_h:.3f} mobile readability floor"
+                        ),
+                        visual_height=round(cur_h, 4),
+                        min_visual_height=round(min_visual_h, 4),
+                        min_font_size=eff_min_pt,
+                    )
 
             # 3. Strict Noto Kufi Arabic font enforcement (zero fallback fonts)
             font_name = _extract_text_font(m)
@@ -1484,23 +1678,59 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                 except Exception:
                     pass
 
-            # 4b. Bottom YouTube mobile closed-caption exclusion zone guard
+            # 4b. Bottom-15% YouTube mobile closed-caption exclusion zone guard (WCAG 2.2 SC 1.2.2)
             if check_caption_zone or caption_zone_y is not None:
-                if not getattr(m, "is_caption", False):
+                if not getattr(m, "is_caption", False) and m_root_id not in caption_root_ids:
                     cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
                     try:
                         l, r, b, tp = _cached_text_bbox(m)
                         if b < cap_y - 1e-3:
+                            if m_root_id is not None:
+                                caption_flagged_roots.add(m_root_id)
                             _record(
                                 "caption_zone_collision",
                                 m,
                                 label,
-                                f"{label!r} bottom y={b:.2f} intrudes into bottom caption zone (y < {cap_y:.2f})",
+                                (
+                                    f"{label!r} bottom y={b:.2f} intrudes into bottom-15% "
+                                    f"caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)"
+                                ),
                                 bottom_y=round(b, 3),
                                 caption_zone_y=round(cap_y, 3),
+                                wcag="WCAG 2.2 SC 1.2.2",
                             )
                     except Exception:
                         pass
+
+        # 4c. Bottom-15% caption-zone guard for foreground cards/panels (WCAG 2.2 SC 1.2.2)
+        if (check_caption_zone or caption_zone_y is not None) and obstacle_records:
+            cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
+            for s, s_root, _s_anc, _s_in_group in obstacle_records:
+                if (
+                    getattr(s, "is_caption", False)
+                    or s_root in caption_root_ids
+                    or s_root in caption_flagged_roots
+                ):
+                    continue
+                try:
+                    _sl, _sr, sb, _st = _bbox(s)
+                except Exception:
+                    continue
+                if sb < cap_y - 1e-3:
+                    caption_flagged_roots.add(s_root)
+                    s_label = _describe_mobject(s)
+                    _record(
+                        "caption_zone_collision",
+                        s,
+                        s_label,
+                        (
+                            f"Card/element {s_label!r} bottom y={sb:.2f} intrudes into bottom-15% "
+                            f"caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)"
+                        ),
+                        bottom_y=round(sb, 3),
+                        caption_zone_y=round(cap_y, 3),
+                        wcag="WCAG 2.2 SC 1.2.2",
+                    )
 
         # 5. Persistent full-color top-left logo presence
         need_logo = self.require_logo_lint if require_logo is None else bool(require_logo)
@@ -1684,6 +1914,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         between shots, apply time-budgeted 3D camera focus pushes, run construct-time
         layout lint, activate word timestamps for `WriteRTL`, and prevent mobject leaks."""
         self._ensure_sync_state()
+        self.dispatch_retention_beats()
         shots = tuple(shot_classes)
         focus_map = getattr(self, "CAMERA_FOCUS_PUSHES", None) or {}
         with active_word_timestamps(
@@ -1779,11 +2010,14 @@ __all__ = [
     "LARGE_TEXT_FONT_SIZE",
     "MAX_STATIC_HOLD_SEC",
     "MIN_FONT_SIZE_LANDSCAPE",
+    "MIN_TEXT_VISUAL_HEIGHT",
     "MIN_TEXT_CLEARANCE",
     "MIN_TEXT_OPACITY",
     "OVERLAP_AREA_THRESHOLD",
+    "RETENTION_BEAT_SFX_MAP",
     "SMPTE_SAFE_BOUNDS",
     "STRUCTURAL_VIOLATION_KINDS",
+    "SFX_MAX_GAIN_DB",
     "SFX_PRESETS",
     "SFX_DIR",
     "LayoutLintError",
