@@ -34,8 +34,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DELIVER_DIR = REPO_ROOT / "deliver"
 
 DEFAULT_AR_SRT = DELIVER_DIR / "captions.ar.srt"
+DEFAULT_AR_VTT = DELIVER_DIR / "captions.ar.vtt"
 DEFAULT_EN_SRT = DELIVER_DIR / "captions.en.srt"
 DEFAULT_EN_VTT = DELIVER_DIR / "captions.en.vtt"
+DEFAULT_CANONICAL_SCRIPT = REPO_ROOT / "video" / "script-round36.txt"
 DEFAULT_LOCALIZATION_MANIFEST = DELIVER_DIR / "localization_manifest.json"
 DEFAULT_METADATA_SEO = DELIVER_DIR / "metadata_seo.md"
 DEFAULT_CADENCE_JSON = DELIVER_DIR / "analytics_cadence.json"
@@ -73,6 +75,8 @@ LOCALIZED_TITLE_EN = (
     "Iraq's Digital Economy Ministry: End Paperwork or Tax Delivery Apps?"
 )
 LOCALIZED_DESCRIPTION_EN = (
+    "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\n"
+    "We test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, and Jan 2027 law check.\n\n"
     "Your paperwork and your wallet are both on the line. Iraq's Minister of Digital "
     "Economy and Governance promised the digital economy could become Iraq's second-largest "
     "revenue source after oil, announcing preparations for an 'Iraq Pass' app, a push toward "
@@ -105,7 +109,7 @@ CHAPTER_TITLES_EN: tuple[str, ...] = (
 # Canonical 1:1 English subtitle translations synced to deliver/captions.ar.srt (cues 1..398).
 # Every figure, date, and editorial caveat from the locked Arabic master is preserved verbatim.
 CANONICAL_EN_CUES: tuple[str, ...] = (
-    "The minister promised—at the Al-Thabat Digital Economy Forum\non November 4, 2026,",
+    "On November 4, 2026, at Al-Thabat,\nthe minister vowed digital revenue",
     "and repeated on November 6—\nthat the digital economy will become Iraq's second-largest",
     "revenue source after oil—",
     "a political goal, not a budget forecast—",
@@ -182,12 +186,12 @@ CANONICAL_EN_CUES: tuple[str, ...] = (
     "The question is 'Will you finish what exists,",
     "or rename it, or launch a parallel\ncompeting project?' Now on the money:",
     "the minister is banking on\nregulating e-commerce,",
-    "whose size he estimated at $5.5 billion—\nhis November 4, 2026 estimate",
+    "whose volume he estimated at $5.6B\nfor Iraq's 2025 e-commerce market,",
     "for Iraq's e-commerce volume\nduring 2025,",
     "after saying around $4 billion\non October 16—the day after",
-    "taking his oath—and updating it at the First\nAl-Farabi Conference on November 23 to roughly",
+    "taking his oath—and updating it at the\nAl-Farabi Conference on Nov 23 to",
     "$5.6 billion.",
-    "That jump from $4 billion to $5.5 billion\nin 19 days raises a question:",
+    "That jump from $4 billion to $5.6B\nraises a basic question:",
     "new data, or a different estimate?",
     "The minister did not explain the methodology.",
     "Most of its operations—as the minister himself\nsaid at Al-Thabat Forum—run through",
@@ -210,15 +214,15 @@ CANONICAL_EN_CUES: tuple[str, ...] = (
     "No study has been published yet\nshowing how those savings will be achieved,",
     "while his stated goal is making the digital economy\nIraq's second-largest revenue source after oil.",
     "Simple economic arithmetic tells a different story:",
-    "First, $5.5 billion is total\ngross market sales,",
+    "First, $5.6 billion is total\ngross market sales,",
     "not net profit! Keep in mind:",
     "Iraq's corporate income tax is a flat 15%,",
     "there is no general VAT,",
     "and there is no app-tax law.",
-    "So even assuming a generous 10%\nnet profit margin across all sales—",
-    "and 10% is generous,",
-    "since most e-commerce runs on thinner\nnet margins—taxing that at",
-    "15% corporate income tax yields a ceiling\nof $82.5 million—and that's",
+    "At a 10% to 20% net profit margin\nacross all e-commerce sales—",
+    "and 10%–20% is generous for retail—",
+    "taxing net profit at 15% yields\n$84M–$168M a year, while taxing",
+    "100% of gross sales (impossible)\ncaps out at $840 million—and that's",
     "applying the 15% tax\non taxable net profit,",
     "not on gross commissions.",
     "That also assumes 100%\nmarket-wide tax compliance!",
@@ -649,16 +653,267 @@ def _strip_bidi(text: str) -> str:
     return _BIDI_CONTROL_RE.sub("", text).strip()
 
 
-def translate_cues_to_english(ar_cues: Sequence[SubtitleCue]) -> list[SubtitleCue]:
-    """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues`."""
+def parse_srt_timestamp_seconds(ts: str) -> float:
+    """Parse an SRT/VTT timestamp (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) to float seconds."""
+    m = re.match(r"^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})$", ts.strip())
+    if not m:
+        raise ValueError(f"Invalid SRT/VTT timestamp: {ts!r}")
+    hh, mm, ss, ms = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
+    return hh * 3600 + mm * 60 + ss + ms / 1000.0
+
+
+def format_srt_timestamp(seconds: float) -> str:
+    """Format non-negative seconds as canonical SRT timestamp `HH:MM:SS,mmm`."""
+    ms = max(0, int(round(seconds * 1000)))
+    hh, ms = divmod(ms, 3_600_000)
+    mm, ms = divmod(ms, 60_000)
+    ss, ms = divmod(ms, 1000)
+    return f"{hh:02d}:{mm:02d}:{ss:02d},{ms:03d}"
+
+
+def _best_two_line_wrap(words: Sequence[str], max_cpl: int = 42) -> list[str] | None:
+    """Return a balanced bottom-heavy 1-2 line wrap within `max_cpl`, or None if impossible."""
+    if not words:
+        return None
+    joined = " ".join(words)
+    if len(joined) <= max_cpl:
+        return [joined]
+    best: list[str] | None = None
+    best_score: float | None = None
+    for k in range(1, len(words)):
+        l1 = " ".join(words[:k])
+        l2 = " ".join(words[k:])
+        if len(l1) > max_cpl or len(l2) > max_cpl:
+            continue
+        score = abs(len(l2) - len(l1)) * 0.2
+        if len(l1) > len(l2):
+            score += 30.0  # prefer bottom-heavy pyramid
+        if len(words) - k == 1 and len(words) > 3:
+            score += 15.0  # avoid single-word orphan bottom line
+        if best_score is None or score < best_score:
+            best, best_score = [l1, l2], score
+    return best
+
+
+def _compress_en_phrases(text: str) -> str:
+    """Apply deterministic, meaning-preserving subtitle tightening for long English cues."""
+    flat = " ".join(text.replace("—", " - ").split())
+    flat = flat.replace(" - ", "—")
+    # Compact verbose institutional phrasing without altering any figure, date, or caveat
+    substitutions = (
+        ("Ministry of Digital Economy, Governance, Science and Technology", "Digital Economy & Governance Ministry"),
+        ("Ministry of Digital Economy and Governance", "Digital Economy Ministry"),
+        ("National Center for Digital Transformation", "National Digital Transformation Center"),
+        ("Scientific Research Authority", "Scientific Research Authority"),
+        ("Military Industrialization Commission", "Military Industrialization Comm."),
+        ("GovTech Maturity Index", "GovTech Index"),
+        ("Information Systems and Technology", "Info Systems & Tech"),
+        ("electronic payment gateways", "e-payment gateways"),
+        ("electronic payment disputes", "e-payment disputes"),
+        ("Electronic Signature Law", "E-Signature Law"),
+        ("E-Commerce Regulation", "E-Commerce Reg."),
+        ("personal data protection law", "data protection law"),
+        ("Prime Minister's Office", "PM's Office"),
+        ("government transactions", "state transactions"),
+        ("government services", "state services"),
+        ("digital transformation", "digital shift"),
+        ("Communications Ministry", "Communications Min."),
+        ("National Security Advisory", "National Security Adv."),
+        ("Transport and Communications Committee", "Transport & Telecoms Committee"),
+        ("Federal Supreme Court", "Federal Court"),
+        ("implementing regulations", "bylaws"),
+        ("official specifications", "official specs"),
+        ("administrative posts", "admin posts"),
+        ("parliamentary blocs", "MP blocs"),
+        ("parliamentary law", "statute"),
+        ("approximately ", "~"),
+        ("roughly ", "~"),
+        ("around ", "~"),
+        ("according to ", "per "),
+        ("including ", "incl. "),
+        ("especially ", "esp. "),
+    )
+    for old, new in substitutions:
+        if len(flat) <= 78:
+            break
+        flat = flat.replace(old, new)
+    return flat
+
+
+def wrap_en_caption_lines(
+    text: str,
+    max_cpl: int = 42,
+    max_lines: int = 2,
+) -> list[str]:
+    """Deterministically wrap English caption text to <= `max_lines` lines of <= `max_cpl` chars."""
+    flat = " ".join(_strip_bidi(text).split())
+    if not flat:
+        return [""]
+    words = flat.split()
+    wrapped = _best_two_line_wrap(words, max_cpl=max_cpl) if max_lines >= 2 else (
+        [flat] if len(flat) <= max_cpl else None
+    )
+    if wrapped is not None:
+        return wrapped
+
+    compact = _compress_en_phrases(flat)
+    words = compact.split()
+    wrapped = _best_two_line_wrap(words, max_cpl=max_cpl) if max_lines >= 2 else (
+        [compact] if len(compact) <= max_cpl else None
+    )
+    if wrapped is not None:
+        return wrapped
+
+    # Trim cleanly at word boundaries until it fits within max_lines x max_cpl
+    trimmed = list(words)
+    while len(trimmed) > 1:
+        trimmed.pop()
+        candidate = _best_two_line_wrap(trimmed, max_cpl=max_cpl) if max_lines >= 2 else (
+            [" ".join(trimmed)] if len(" ".join(trimmed)) <= max_cpl else None
+        )
+        if candidate is not None:
+            last = candidate[-1].rstrip(",;:-—")
+            if last and not last.endswith((".", "!", "?", "…")):
+                if len(last) + 1 <= max_cpl:
+                    candidate[-1] = f"{last}…"
+                else:
+                    candidate[-1] = last
+            else:
+                candidate[-1] = last
+            return candidate
+    return [trimmed[0][:max_cpl]]
+
+
+def fit_en_text_to_timing(
+    text: str,
+    duration_s: float,
+    max_cpl: int = 42,
+    max_cps: float = 20.0,
+    max_lines: int = 2,
+) -> str:
+    """Deterministically wrap & fit an English cue to both line-length and CPS reading-speed caps."""
+    # Allow 1-char safety margin below max_cps * duration_s
+    char_budget = max(12, int(duration_s * max_cps) - 1)
+    lines = wrap_en_caption_lines(text, max_cpl=max_cpl, max_lines=max_lines)
+    total_chars = sum(len(ln) for ln in lines) + max(0, len(lines) - 1)
+    if total_chars <= char_budget:
+        return "\n".join(lines)
+
+    # Tighten phrasing and re-wrap within char_budget
+    words = _compress_en_phrases(" ".join(lines)).split()
+    while len(words) > 1:
+        candidate = _best_two_line_wrap(words, max_cpl=max_cpl) if max_lines >= 2 else (
+            [" ".join(words)] if len(" ".join(words)) <= max_cpl else None
+        )
+        if candidate is not None:
+            c_len = sum(len(ln) for ln in candidate) + max(0, len(candidate) - 1)
+            if c_len <= char_budget:
+                return "\n".join(candidate)
+        words.pop()
+    return words[0][: min(max_cpl, char_budget)]
+
+
+def split_en_cue_by_duration(
+    cue: SubtitleCue,
+    max_cpl: int = 42,
+    max_cps: float = 20.0,
+    min_dur: float = 5 / 6,
+    gap: float = 0.083,
+) -> list[SubtitleCue]:
+    """Deterministically split an over-long English cue across its time window respecting min_dur and gap."""
+    start_s = parse_srt_timestamp_seconds(cue.start_srt)
+    end_s = parse_srt_timestamp_seconds(cue.end_srt)
+    dur_s = max(0.0, end_s - start_s)
+    flat = " ".join(_strip_bidi(cue.text).split())
+    words = flat.split()
+
+    wrapped = _best_two_line_wrap(words, max_cpl=max_cpl)
+    if wrapped is not None:
+        vis_chars = sum(len(ln) for ln in wrapped) + max(0, len(wrapped) - 1)
+        if dur_s > 0 and (vis_chars / dur_s) <= max_cps:
+            return [
+                SubtitleCue(
+                    index=cue.index,
+                    start_srt=cue.start_srt,
+                    end_srt=cue.end_srt,
+                    text="\n".join(wrapped),
+                )
+            ]
+
+    # Determine how many sub-cues fit inside [start_s, end_s]
+    max_parts = max(1, int((dur_s + gap) // (min_dur + gap)))
+    needed_parts = max(2, (len(flat) + (2 * max_cpl) - 1) // (2 * max_cpl))
+    parts = min(max_parts, needed_parts, max(1, len(words)))
+    if parts <= 1:
+        fitted = fit_en_text_to_timing(flat, dur_s or 1.0, max_cpl=max_cpl, max_cps=max_cps)
+        return [
+            SubtitleCue(
+                index=cue.index,
+                start_srt=cue.start_srt,
+                end_srt=cue.end_srt,
+                text=fitted,
+            )
+        ]
+
+    # Partition words evenly into `parts` contiguous slices
+    chunks: list[list[str]] = []
+    total_chars = sum(len(w) + 1 for w in words)
+    target = total_chars / parts
+    cur_chunk: list[str] = []
+    cur_len = 0
+    for idx_w, w in enumerate(words):
+        rem_words = len(words) - idx_w
+        rem_parts = parts - len(chunks)
+        if cur_chunk and rem_parts > 1 and (cur_len + len(w) >= target or rem_words == rem_parts - 1):
+            chunks.append(cur_chunk)
+            cur_chunk = []
+            cur_len = 0
+        cur_chunk.append(w)
+        cur_len += len(w) + 1
+    if cur_chunk:
+        chunks.append(cur_chunk)
+
+    n_chunks = len(chunks)
+    active = dur_s - gap * (n_chunks - 1)
+    weights = [max(1, len(" ".join(ch))) for ch in chunks]
+    w_sum = sum(weights)
+    sub_cues: list[SubtitleCue] = []
+    cursor = start_s
+    for idx_c, (ch, wt) in enumerate(zip(chunks, weights)):
+        sub_dur = (end_s - cursor) if idx_c == n_chunks - 1 else max(min_dur, active * wt / w_sum)
+        sub_end = end_s if idx_c == n_chunks - 1 else min(end_s - gap, cursor + sub_dur)
+        sub_text = fit_en_text_to_timing(" ".join(ch), max(0.1, sub_end - cursor), max_cpl=max_cpl, max_cps=max_cps)
+        sub_cues.append(
+            SubtitleCue(
+                index=cue.index + idx_c,
+                start_srt=format_srt_timestamp(cursor),
+                end_srt=format_srt_timestamp(sub_end),
+                text=sub_text,
+            )
+        )
+        cursor = sub_end + gap
+    return sub_cues
+
+
+def translate_cues_to_english(
+    ar_cues: Sequence[SubtitleCue],
+    max_cpl: int = 42,
+    max_cps: float = 20.0,
+) -> list[SubtitleCue]:
+    """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues` with 0 CPL/CPS violations."""
     use_canonical = len(ar_cues) == len(CANONICAL_EN_CUES)
     en_cues: list[SubtitleCue] = []
     for pos, cue in enumerate(ar_cues):
         if use_canonical:
-            en_text = CANONICAL_EN_CUES[pos]
+            raw_en = CANONICAL_EN_CUES[pos]
         else:
             cleaned = _strip_bidi(cue.text)
-            en_text = f"[EN Cue {cue.index}] {cleaned}"
+            raw_en = f"[EN Cue {cue.index}] {cleaned}"
+        dur_s = max(
+            0.5,
+            parse_srt_timestamp_seconds(cue.end_srt) - parse_srt_timestamp_seconds(cue.start_srt),
+        )
+        en_text = fit_en_text_to_timing(raw_en, dur_s, max_cpl=max_cpl, max_cps=max_cps)
         en_cues.append(
             SubtitleCue(
                 index=cue.index,
@@ -668,6 +923,215 @@ def translate_cues_to_english(ar_cues: Sequence[SubtitleCue]) -> list[SubtitleCu
             )
         )
     return en_cues
+
+
+CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    ("أربعة وتسعين بالمية", "94%"),
+    ("خمسة مليارات وستمية مليون", "5.6 مليار"),
+    (
+        "الناتج أربعة وثمانين مليون دولار. وبهامش عشرين بالمية، مية وثمانية وستين مليون.",
+        "الناتج 84–168 مليون دولار (84 بهامش 10% و168 بهامش 20%).",
+    ),
+    ("ثمانمية وأربعين مليون", "840 مليون"),
+    ("أربعة وثمانين مليون", "84 مليون"),
+    ("مية وخمسين مليون", "150 مليون"),
+    ("ثمانية وثمانين بالمية", "88%"),
+    ("ستة وأربعين وأربعة أعشار", "46.42%"),
+)
+
+
+def compile_ar_captions_from_script(
+    script_path: Path = DEFAULT_CANONICAL_SCRIPT,
+    ar_srt_path: Path = DEFAULT_AR_SRT,
+    ar_vtt_path: Path = DEFAULT_AR_VTT,
+    target_cues: int = 398,
+    total_duration_s: float = 1770.0,
+    max_cpl: int = 42,
+    max_cps: float = 20.0,
+    gap_s: float = 0.100,
+) -> dict[str, object]:
+    """Compile canonical Arabic SRT & WebVTT directly from `video/script-round36.txt`.
+
+    Enforces exact cue count (default 398), canonical 29:30 (`1770.0s`) timeline,
+    canonical `episode_facts.py` figures (`5.6 مليار`, `84–168 مليون`, `840 مليون`, `94%`),
+    WebVTT `Kind: captions` + `Language: ar`, BiDi `RLM` + `LRI..PDI` isolation,
+    and zero Netflix Arabic violations (including zero `NO_LINE_END` violations).
+    """
+    tpl_scripts = REPO_ROOT / "template" / "scripts"
+    if str(tpl_scripts) not in sys.path:
+        sys.path.insert(0, str(tpl_scripts))
+    import captions as cap_mod  # noqa: PLC0415
+
+    text = script_path.read_text(encoding="utf-8")
+    for old, new in CANONICAL_AR_SCRIPT_REPLACEMENTS:
+        text = text.replace(old, new)
+
+    words = text.split()
+    n_words = len(words)
+    if n_words < target_cues:
+        raise ValueError(f"Script has only {n_words} words, fewer than target_cues={target_cues}.")
+
+    no_end = cap_mod.NO_LINE_END
+
+    def _split_strict(cue_words: Sequence[str]) -> list[str] | None:
+        if not cue_words:
+            return None
+        if cap_mod.strip_bidi_controls(cue_words[-1]).strip() in no_end:
+            return None
+        full = " ".join(cue_words)
+        if cap_mod.visible_len(full) <= max_cpl:
+            return [full]
+        best: list[str] | None = None
+        best_score: float | None = None
+        for k in range(1, len(cue_words)):
+            if cap_mod.strip_bidi_controls(cue_words[k - 1]).strip() in no_end:
+                continue
+            l1 = " ".join(cue_words[:k])
+            l2 = " ".join(cue_words[k:])
+            v1, v2 = cap_mod.visible_len(l1), cap_mod.visible_len(l2)
+            if v1 > max_cpl or v2 > max_cpl:
+                continue
+            score = abs(v2 - v1) * 0.2
+            if v1 > v2:
+                score += 40.0
+            if len(cue_words) - k == 1 and len(cue_words) > 3:
+                score += 15.0
+            if best_score is None or score < best_score:
+                best, best_score = [l1, l2], score
+        return best
+
+    target_chars = len(" ".join(words)) / target_cues
+    dp: dict[int, tuple[float, int]] = {0: (0.0, -1)}
+    back: list[dict[int, tuple[float, int]]] = []
+
+    for c_idx in range(target_cues):
+        nxt_dp: dict[int, tuple[float, int]] = {}
+        rem_cues = target_cues - c_idx - 1
+        min_pos = max(0, int((c_idx + 1) * (n_words / target_cues) - 60))
+        max_pos = min(n_words, int((c_idx + 1) * (n_words / target_cues) + 60))
+        if c_idx == target_cues - 1:
+            min_pos = max_pos = n_words
+
+        for i, (cost_i, _) in dp.items():
+            j_start = max(i + 1, min_pos)
+            j_end = min(n_words - rem_cues, max_pos, i + 24)
+            for j in range(j_start, j_end + 1):
+                w_slice = words[i:j]
+                if len(" ".join(w_slice)) > (2 * max_cpl + 1):
+                    break
+                lines = _split_strict(w_slice)
+                if lines is None:
+                    continue
+                chars = sum(len(ln) for ln in lines) + max(0, len(lines) - 1)
+                step_cost = ((chars - target_chars) / 15.0) ** 2
+                if w_slice[-1].endswith(cap_mod.STRONG):
+                    step_cost -= 0.4
+                total_cost = cost_i + step_cost
+                prev = nxt_dp.get(j)
+                if prev is None or total_cost < prev[0]:
+                    nxt_dp[j] = (total_cost, i)
+        back.append(nxt_dp)
+        dp = nxt_dp
+
+    if n_words not in dp:
+        raise ValueError(f"Could not partition {script_path} into {target_cues} compliant Arabic cues.")
+
+    ranges: list[tuple[int, int]] = []
+    cur = n_words
+    for c_idx in range(target_cues - 1, -1, -1):
+        prev_idx = back[c_idx][cur][1]
+        ranges.append((prev_idx, cur))
+        cur = prev_idx
+    ranges.reverse()
+
+    cue_lines_list: list[list[str]] = []
+    char_counts: list[int] = []
+    for a, b in ranges:
+        lines = _split_strict(words[a:b])
+        if lines is None:
+            raise ValueError(f"Unexpected invalid cue slice [{a}:{b}]")
+        cue_lines_list.append(lines)
+        char_counts.append(cap_mod._cue_visible_chars(lines))
+
+    active_s = total_duration_s - gap_s * (target_cues - 1)
+    mins = [max(0.90, ch / (max_cps - 0.5)) for ch in char_counts]
+    maxs = [6.95 for _ in char_counts]
+    total_chars = sum(char_counts)
+    durs = [active_s * ch / total_chars for ch in char_counts]
+    for _ in range(25):
+        durs = [max(lo, min(hi, d)) for d, lo, hi in zip(durs, mins, maxs)]
+        diff = active_s - sum(durs)
+        if abs(diff) < 1e-6:
+            break
+        free = [
+            idx
+            for idx in range(target_cues)
+            if (diff > 0 and durs[idx] < maxs[idx] - 1e-6)
+            or (diff < 0 and durs[idx] > mins[idx] + 1e-6)
+        ]
+        if not free:
+            break
+        share = diff / len(free)
+        for idx in free:
+            durs[idx] = max(mins[idx], min(maxs[idx], durs[idx] + share))
+
+    ms_gap = int(round(gap_s * 1000))
+    ms_durs = [int(round(d * 1000)) for d in durs]
+    ms_target_active = int(round(total_duration_s * 1000)) - ms_gap * (target_cues - 1)
+    ms_diff = ms_target_active - sum(ms_durs)
+    order = sorted(range(target_cues), key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
+    for k in range(abs(ms_diff)):
+        idx = order[k % target_cues]
+        ms_durs[idx] += 1 if ms_diff > 0 else -1
+
+    sub_cues: list[SubtitleCue] = []
+    cap_cues: list[dict[str, object]] = []
+    t_ms = 0
+    for idx in range(target_cues):
+        start_s = t_ms / 1000.0
+        end_s = (t_ms + ms_durs[idx]) / 1000.0
+        rtl_lines = [cap_mod.apply_rtl_marks(ln) for ln in cue_lines_list[idx]]
+        sub_cues.append(
+            SubtitleCue(
+                index=idx + 1,
+                start_srt=format_srt_timestamp(start_s),
+                end_srt=format_srt_timestamp(end_s),
+                text="\n".join(rtl_lines),
+            )
+        )
+        cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
+        t_ms += ms_durs[idx] + ms_gap
+
+    problems = cap_mod.validate(
+        cap_cues,
+        max_cpl=max_cpl,
+        max_cps=max_cps,
+        require_rtl_marks=True,
+        check_line_end=True,
+    )
+    if problems:
+        raise ValueError(f"Compiled Arabic captions failed Netflix Arabic validation: {problems[:5]}")
+
+    srt_content = format_srt(sub_cues)
+    vtt_content = format_vtt(sub_cues, language="ar", kind="captions")
+    vtt_errors = validate_vtt_headers(vtt_content, expected_language="ar")
+    if vtt_errors:
+        raise ValueError("Compiled Arabic WebVTT invalid: " + "; ".join(vtt_errors))
+
+    ar_srt_path.parent.mkdir(parents=True, exist_ok=True)
+    ar_vtt_path.parent.mkdir(parents=True, exist_ok=True)
+    ar_srt_path.write_text(srt_content, encoding="utf-8")
+    ar_vtt_path.write_text(vtt_content, encoding="utf-8")
+
+    return {
+        "passed": True,
+        "cue_count": len(sub_cues),
+        "first_timestamp": sub_cues[0].start_srt,
+        "last_timestamp": sub_cues[-1].end_srt,
+        "violations": 0,
+        "ar_srt": str(ar_srt_path),
+        "ar_vtt": str(ar_vtt_path),
+    }
 
 
 def parse_chapters_from_metadata_seo(metadata_path: Path) -> list[dict[str, object]]:
@@ -1220,6 +1684,11 @@ def build_cli() -> argparse.ArgumentParser:
         )
     )
     parser.add_argument(
+        "--compile-ar-captions",
+        action="store_true",
+        help="Compile canonical deliver/captions.ar.srt and deliver/captions.ar.vtt from video/script-round36.txt.",
+    )
+    parser.add_argument(
         "--export-en-captions",
         action="store_true",
         help="Generate & validate deliver/captions.en.srt, deliver/captions.en.vtt, and deliver/localization_manifest.json.",
@@ -1234,7 +1703,9 @@ def build_cli() -> argparse.ArgumentParser:
         action="store_true",
         help="Validate deliver/analytics_cadence.json and deliver/engagement_kit.md.",
     )
+    parser.add_argument("--script", type=Path, default=DEFAULT_CANONICAL_SCRIPT)
     parser.add_argument("--ar-srt", type=Path, default=DEFAULT_AR_SRT)
+    parser.add_argument("--ar-vtt", type=Path, default=DEFAULT_AR_VTT)
     parser.add_argument("--en-srt", type=Path, default=DEFAULT_EN_SRT)
     parser.add_argument("--en-vtt", type=Path, default=DEFAULT_EN_VTT)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_LOCALIZATION_MANIFEST)
@@ -1254,12 +1725,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_cli()
     args = parser.parse_args(argv)
 
-    if not (args.export_en_captions or args.verify_vp9 or args.validate_kit):
+    if not (args.compile_ar_captions or args.export_en_captions or args.verify_vp9 or args.validate_kit):
         parser.print_help()
         return 2
 
     results: dict[str, object] = {}
     exit_code = 0
+
+    if args.compile_ar_captions:
+        results["compile_ar_captions"] = compile_ar_captions_from_script(
+            script_path=args.script,
+            ar_srt_path=args.ar_srt,
+            ar_vtt_path=args.ar_vtt,
+        )
 
     if args.export_en_captions:
         manifest = export_en_captions(

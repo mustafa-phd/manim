@@ -32,8 +32,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 from arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
 from episode_facts import (
+    CASH_OUTSIDE_BANKS_AR,
     CASH_OUTSIDE_BANKS_FRACTION,
-    CASH_OUTSIDE_BANKS_INDIC_AR,
     CASH_OUTSIDE_BANKS_PERCENT,
     ECOMMERCE_SALES_AR,
     ECOMMERCE_SALES_BILLIONS,
@@ -78,6 +78,8 @@ TIMESTAMP_EXCLUSION_BOX = (3120, 1760, THUMB_WIDTH, THUMB_HEIGHT)
 _DIACRITICS_RE = re.compile(
     r"[\u064B-\u0652\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]"
 )
+_WESTERN_DIGIT_RE = re.compile(r"[0-9]")
+_EASTERN_ARABIC_DIGIT_RE = re.compile(r"[\u0660-\u0669]")
 _FORBIDDEN_LOGO_PATTERNS = ("logo", "brand/", "brand\\")
 VALID_HERO_STYLES = ("medallion", "stat_gauge", "comparison_bars")
 HERO_RENDER_MODE = "manim_3d"
@@ -295,6 +297,12 @@ class ThumbnailSpec:
                     f"Stale pre-round-36 figure(s) forbidden in ThumbnailSpec.{field_name}: {stale}. "
                     f"Use canonical episode_facts.py figures ({ECOMMERCE_SALES_AR} / {PROFIT_TAX_RANGE_AR})."
                 )
+        combined_text = f"{self.question_primary} {self.question_secondary} {self.hero_metric_text or ''}"
+        if _WESTERN_DIGIT_RE.search(combined_text) and _EASTERN_ARABIC_DIGIT_RE.search(combined_text):
+            raise ValueError(
+                f"ThumbnailSpec {self.variant_id!r} mixes Western (0-9) and Eastern Arabic (٠-٩) "
+                "numeral styles. Use one consistent numeral style per thumbnail."
+            )
         if not features.check("raqm"):
             raise RuntimeError(
                 "Pillow RAQM (HarfBuzz/FriBidi) support is required for crisp Arabic RTL shaping."
@@ -322,9 +330,9 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
         ThumbnailSpec(
             variant_id="variant_b",
             hero_style="stat_gauge",
-            question_primary=f"{CASH_OUTSIDE_BANKS_INDIC_AR} كاش خارج المصارف؟",
+            question_primary=f"{CASH_OUTSIDE_BANKS_AR} كاش خارج المصارف؟",
             question_secondary="منو يدفع ضريبة التطبيقات؟",
-            hero_metric_text=CASH_OUTSIDE_BANKS_INDIC_AR,
+            hero_metric_text=CASH_OUTSIDE_BANKS_AR,
             primary_color=GOLD,
             secondary_color=WHITE,
             accent_color="#5B128C",
@@ -491,7 +499,16 @@ def _rasterize_colored_svg(
 
 
 def _build_3d_hero_mobject(spec: ThumbnailSpec):
-    """Build a true-3D Manim hero mobject from `components/three_d.py` for the given variant."""
+    """Build a clean true-3D Manim hero mobject from `components/three_d.py` with zero redundant Arabic text.
+
+    - Variant A (`medallion` / `institutional_plaque_3d`): icon-only 3D plaque (no repeated YouTube title words).
+    - Variant B (`stat_gauge` / `radial_gauge_3d`): 3D arc gauge with matching Western Arabic readout (`94%`),
+      no repeated Arabic subtitle text.
+    - Variant C (`comparison_bars` / `bar_chart_3d`): pure 3D extruded column height comparison with zero
+      repeated headline labels or float callouts.
+    """
+    from manim import X_AXIS, Y_AXIS
+
     from components.three_d import bar_chart_3d, institutional_plaque_3d, radial_gauge_3d
 
     if spec.hero_style == "stat_gauge":
@@ -503,7 +520,7 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             color=spec.primary_color,
             track_color="#2A1254",
             center_label=str(CASH_OUTSIDE_BANKS_PERCENT),
-            subtitle="كاش خارج المصارف",
+            subtitle=None,
             label_size=64,
             subtitle_size=40,
             tilt_deg=(15, -14),
@@ -511,35 +528,44 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
     elif spec.hero_style == "comparison_bars":
         hero = bar_chart_3d(
             values=[ECOMMERCE_SALES_BILLIONS, round(PROFIT_TAX_HIGH_MILLIONS / 1000.0, 3)],
-            labels=[ECOMMERCE_SALES_AR, PROFIT_TAX_RANGE_AR],
+            labels=None,
             colors=[spec.primary_color, CORAL],
             max_value=ECOMMERCE_SALES_BILLIONS,
-            bar_width=1.10,
-            bar_depth=0.88,
-            max_height=3.55,
+            bar_width=1.18,
+            bar_depth=0.90,
+            max_height=3.65,
             spacing=0.95,
             rtl=True,
             label_size=42,
             value_size=42,
             tilt_deg=(14, -16),
         )
-        # Hide raw float decimal callouts (e.g. "0.168") so the canonical Arabic labels stand out cleanly
+        # Hide numeric callouts so the 3D bar silhouette speaks cleanly without repeating headline copy
         hero.callouts.set_opacity(0.0)
     else:
         hero = institutional_plaque_3d(
-            title="الاقتصاد الرقمي",
-            subtitle="عراق باس والخدمات",
+            title="؟",
+            subtitle=None,
             value_text=None,
             icon_name="mobile-screen-button",
-            width=5.6,
-            height=3.9,
+            width=5.4,
+            height=4.0,
             depth=0.48,
             accent=spec.primary_color,
             body_color="#220C48",
-            title_size=50,
-            subtitle_size=40,
-            tilt_deg=(12, -16),
+            title_size=46,
+            subtitle_size=38,
+            tilt_deg=None,
         )
+        # Keep only the crisp duotone 3D icon on the plaque face (zero embedded Arabic text)
+        if len(hero.content.submobjects) >= 2:
+            icon_mob = hero.content.submobjects[0]
+            for extra in list(hero.content.submobjects[1:]):
+                hero.content.remove(extra)
+            icon_mob.scale_to_fit_height(2.25)
+            icon_mob.move_to([0.0, 0.0, 0.48 / 2.0 + 0.08])
+        hero.rotate(math.radians(12.0), axis=X_AXIS)
+        hero.rotate(math.radians(-16.0), axis=Y_AXIS)
     hero.move_to([0.0, 0.0, 0.0])
     return hero
 
@@ -768,6 +794,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "hero_style": spec.hero_style,
         "hero_render_mode": HERO_RENDER_MODE,
         "hero_three_d_component": HERO_THREE_D_COMPONENTS[spec.hero_style],
+        "hero_embedded_text": False,
         "output_path": _to_portable_path(out_path),
         "width": spec.width,
         "height": spec.height,

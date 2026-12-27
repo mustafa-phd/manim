@@ -79,6 +79,44 @@ def find_qa_leaks(text: str) -> list[str]:
     return hits
 
 
+# Additional raw QA/audit status phrases forbidden in viewer-facing YouTube exports & metadata_seo.md
+YOUTUBE_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("audit-run log phrase", re.compile(r"(?:قبل هذا التشغيل|مسجل بالسجل|لم يكن له مصدر|بأي مصدر ظهر)")),
+    (
+        "raw audit status verdict",
+        re.compile(
+            r"(?:مهددة بالتقادم|بلا سند تنظيمي ظاهر|أقرب مصدر أولي|لا يقول إن|"
+            r"متنازع عليه بالتغطيات|ما زال غير منشور|وكل ذكر له يرجع|"
+            r"نفسه يقول\s*«نُقلت عن»|لا ينسب للقرار|الطعن الدستوري نفسه)"
+        ),
+    ),
+    ("raw audit heading quote", re.compile(r"^«[^»]+»\s*(?:وبدايتها|$)")),
+)
+
+_YOUTUBE_FORBIDDEN_CAT_B_EXTRA: tuple[re.Pattern[str], ...] = (
+    re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة"),
+    re.compile(r"261/اتحادية/2026"),
+    re.compile(r"أربعة\s+آلاف\s+موظف\s+وباحث"),
+)
+
+
+def find_youtube_qa_leaks(text: str) -> list[str]:
+    """Return all QA/audit-log leak labels (core + viewer-facing YouTube status leaks)."""
+    hits = find_qa_leaks(text)
+    for label, pat in YOUTUBE_QA_AUDIT_PATTERNS:
+        if pat.search(text):
+            hits.append(label)
+    return hits
+
+
+def has_forbidden_cat_b_assertion(text: str) -> bool:
+    """Return True if text asserts an unresolved Category B claim as verified fact."""
+    for _, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
+        if pat.search(text):
+            return True
+    return any(pat.search(text) for pat in _YOUTUBE_FORBIDDEN_CAT_B_EXTRA)
+
+
 def is_unresolved_ref(ref: str | None) -> bool:
     if not ref:
         return False
@@ -1416,7 +1454,7 @@ def iter_publishable_youtube_citations(
             if not url or not HTTPS_RE.match(url) or is_bare_homepage_url(url) or url in seen_urls:
                 continue
             summary = " ".join(cit["claim_ar"].split())
-            if find_qa_leaks(summary):
+            if find_youtube_qa_leaks(summary) or has_forbidden_cat_b_assertion(summary):
                 continue
             seen_urls.add(url)
             rows.append((src, cit))
@@ -1441,7 +1479,7 @@ def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
             raise ValueError(
                 f"Curated metadata URL not found as verified citation in plan/sources.json: {domain} -> {url}"
             )
-        leaks = find_qa_leaks(desc)
+        leaks = find_youtube_qa_leaks(desc)
         if leaks:
             raise ValueError(f"Curated metadata description contains QA leak ({leaks}): {desc}")
         lines.append(f"- **{label}:** `{url}` — {desc}")
@@ -1879,7 +1917,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else DEFAULT_METADATA
     if meta_path.exists():
         meta_text = meta_path.read_text(encoding="utf-8")
-        m_leaks = find_qa_leaks(meta_text)
+        m_leaks = find_youtube_qa_leaks(meta_text)
         if m_leaks:
             errors.append(f"{meta_path}: leaked internal QA note(s): {', '.join(m_leaks)}")
         for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
