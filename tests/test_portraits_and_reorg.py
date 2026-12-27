@@ -41,20 +41,13 @@ def test_episode_directory_layout_and_clean_root():
         "People portraits must live in root assets/people/, not videos/iraq-digital-govt/images/people/"
     )
 
-    # Zero stray portrait PNGs, root MoDEG logo files, or SVGs at repo root
-    stray_root_images = [
-        p
-        for p in list(REPO_ROOT.glob("*.png"))
-        + list(REPO_ROOT.glob("*.jpg"))
-        + list(REPO_ROOT.glob("*.svg"))
-        if any(
-            stem in p.stem
-            for stem in ("علي الزيدي", "محمد صاحب الدراجي", "خلفية فيديو يوتيوب", "modeg-bg", "modeg-icon")
-        )
-    ]
-    root_svgs = list(REPO_ROOT.glob("*.svg"))
-    assert stray_root_images == [], f"Stray portrait/emblem files at repo root: {stray_root_images}"
-    assert root_svgs == [], f"Stray SVG files at repo root: {root_svgs}"
+    # Zero stray image/SVG files at repo root (portraits live in assets/people/, MoDEG emblems in assets/emblems/)
+    root_images = sorted(
+        p.name
+        for ext in ("*.png", "*.jpg", "*.jpeg", "*.svg")
+        for p in REPO_ROOT.glob(ext)
+    )
+    assert root_images == [], f"Stray image/SVG files at repo root: {root_images}"
 
     # Zero IMAGE-SOURCES.md anywhere
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists()
