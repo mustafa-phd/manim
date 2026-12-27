@@ -114,6 +114,8 @@ TIMESTAMP_EXCLUSION_BOX = (3120, 1760, THUMB_WIDTH, THUMB_HEIGHT)
 _DIACRITICS_RE = re.compile(
     r"[\u064B-\u0652\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]"
 )
+_WESTERN_DIGIT_RE = re.compile(r"[0-9]")
+_EASTERN_ARABIC_DIGIT_RE = re.compile(r"[\u0660-\u0669]")
 _FORBIDDEN_LOGO_PATTERNS = ("logo", "brand/", "brand\\")
 VALID_HERO_STYLES = ("medallion", "stat_gauge", "comparison_bars")
 HERO_RENDER_MODE = "manim_3d"
@@ -332,9 +334,7 @@ class ThumbnailSpec:
                     f"Use canonical episode_facts.py figures ({ECOMMERCE_SALES_AR} / {PROFIT_TAX_RANGE_AR})."
                 )
         combined_text = f"{self.question_primary} {self.question_secondary} {self.hero_metric_text or ''}"
-        has_western_digits = bool(re.search(r"[0-9]", combined_text))
-        has_eastern_digits = bool(re.search(r"[\u0660-\u0669]", combined_text))
-        if has_western_digits and has_eastern_digits:
+        if _WESTERN_DIGIT_RE.search(combined_text) and _EASTERN_ARABIC_DIGIT_RE.search(combined_text):
             raise ValueError(
                 "Mixed Western (0-9) and Eastern Arabic (٠-٩) numerals are forbidden in ThumbnailSpec; "
                 "use uniform numeral styling across all thumbnail text."
@@ -568,9 +568,9 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             labels=None,
             colors=[spec.primary_color, CORAL],
             max_value=ECOMMERCE_SALES_BILLIONS,
-            bar_width=1.10,
-            bar_depth=0.88,
-            max_height=3.55,
+            bar_width=1.18,
+            bar_depth=0.90,
+            max_height=3.65,
             spacing=0.95,
             rtl=True,
             label_size=42,
@@ -585,8 +585,8 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             subtitle=None,
             value_text=None,
             icon_name="mobile-screen-button",
-            width=5.6,
-            height=3.9,
+            width=5.4,
+            height=4.0,
             depth=0.48,
             accent=spec.primary_color,
             body_color="#220C48",
@@ -832,6 +832,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "hero_style": spec.hero_style,
         "hero_render_mode": HERO_RENDER_MODE,
         "hero_three_d_component": HERO_THREE_D_COMPONENTS[spec.hero_style],
+        "hero_embedded_text": False,
         "output_path": _to_portable_path(out_path),
         "width": spec.width,
         "height": spec.height,

@@ -199,6 +199,26 @@ def find_qa_leaks(text: str) -> list[str]:
     return hits
 
 
+# Additional raw QA/audit status phrases forbidden in viewer-facing YouTube exports & metadata_seo.md
+YOUTUBE_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("audit-run log phrase", re.compile(r"(?:قبل هذا التشغيل|مسجل بالسجل|لم يكن له مصدر|بأي مصدر ظهر)")),
+    (
+        "raw audit status verdict",
+        re.compile(
+            r"(?:مهددة بالتقادم|بلا سند تنظيمي ظاهر|أقرب مصدر أولي|لا يقول إن|"
+            r"متنازع عليه بالتغطيات|ما زال غير منشور|وكل ذكر له يرجع|"
+            r"نفسه يقول\s*«نُقلت عن»|لا ينسب للقرار|الطعن الدستوري نفسه)"
+        ),
+    ),
+    ("raw audit heading quote", re.compile(r"^«[^»]+»\s*(?:وبدايتها|$)")),
+)
+
+_YOUTUBE_FORBIDDEN_CAT_B_EXTRA: tuple[re.Pattern[str], ...] = (
+    re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة"),
+    re.compile(r"261/اتحادية/2026"),
+    re.compile(r"أربعة\s+آلاف\s+موظف\s+وباحث"),
+)
+
 # Additional viewer-facing QA/verification-log leak patterns filtered out of
 # `export-youtube`, `sync-metadata`, and `deliver/metadata_seo.md`.
 EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -215,10 +235,19 @@ EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+def find_youtube_qa_leaks(text: str) -> list[str]:
+    """Return all QA/audit-log leak labels (core + viewer-facing YouTube status leaks)."""
+    hits = find_qa_leaks(text)
+    for label, pat in (*YOUTUBE_QA_AUDIT_PATTERNS, *EXPORT_QA_AUDIT_PATTERNS):
+        if pat.search(text) and label not in hits:
+            hits.append(label)
+    return hits
+
+
 def find_export_audit_leaks(text: str) -> list[str]:
     """Return all QA/audit-log or unverified Category B leak labels found in viewer-facing copy."""
     hits = find_qa_leaks(text)
-    for label, pat in EXPORT_QA_AUDIT_PATTERNS:
+    for label, pat in (*EXPORT_QA_AUDIT_PATTERNS, *YOUTUBE_QA_AUDIT_PATTERNS):
         if pat.search(text) and label not in hits:
             hits.append(label)
     for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
@@ -227,6 +256,12 @@ def find_export_audit_leaks(text: str) -> list[str]:
     return hits
 
 
+def has_forbidden_cat_b_assertion(text: str) -> bool:
+    """Return True if text asserts an unresolved Category B claim as verified fact."""
+    for _, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
+        if pat.search(text):
+            return True
+    return any(pat.search(text) for pat in _YOUTUBE_FORBIDDEN_CAT_B_EXTRA)
 def is_unresolved_ref(ref: str | None) -> bool:
     if not ref:
         return False
@@ -1567,7 +1602,7 @@ def iter_publishable_youtube_citations(
             if is_generic_index_url(clean_url) or clean_url in seen_urls:
                 continue
             summary = " ".join(cit["claim_ar"].split())
-            if find_export_audit_leaks(summary):
+            if find_export_audit_leaks(summary) or has_forbidden_cat_b_assertion(summary):
                 continue
             seen_urls.add(clean_url)
             clean_cit = dict(cit)
