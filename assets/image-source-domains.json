@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_of_truth": "assets/image-source-domains.txt",
+  "source_of_truth": "assets/image-source-domains.json",
   "domains": [
     {
       "host": "commons.wikimedia.org",

@@ -16,6 +16,11 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import re
+    from pathlib import Path
 
 _REPO_ROOT_STR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 _ICONS_ROOT_STR = os.path.join(_REPO_ROOT_STR, "assets", "icons")
