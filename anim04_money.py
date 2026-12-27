@@ -17,17 +17,17 @@ collection (S22) -> social ads (S24)
 comparison, so they montage in Chapter05 after S34/S35 — the 150
 no longer precedes its narration.
 """
-from manim import Scene
-
+from components.sync import SyncedChapterScene
 import shots04_money as s
 
 
-class Chapter04(Scene):
+class Chapter04(SyncedChapterScene):
     animate_mode = True
-
-    def construct(self):
-        for cls in (s.S21TradeJump, s.S21bDinarConversion,
-                    s.S22OutsideTax, s.S24SocialAds,
-                    s.S28SalesNotProfit, s.S29TheMath,
-                    s.S29bImpossible840):
-            cls.construct(self)
+    chapter_id = "ch04"
+    asr_file = "cues-ch02_04-asr.json"
+    SHOTS = (
+        s.S21TradeJump, s.S21bDinarConversion,
+        s.S22OutsideTax, s.S24SocialAds,
+        s.S28SalesNotProfit, s.S29TheMath,
+        s.S29bImpossible840,
+    )

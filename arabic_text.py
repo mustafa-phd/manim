@@ -23,6 +23,7 @@ AR_FONT = "Noto Kufi Arabic"
 _LATIN = re.compile(r"[A-Za-z0-9]")
 _DIACRITICS = re.compile("[ً-ْٰۖ-ۜ۟-۪ۤۧۨ-ۭ]")
 _HAMZA_GAP_EM, _DOT_GAP_EM, _DOT_ANOMALY_EM = 0.025, 0.045, 0.09
+_KAF_HAMZA_DX_EM, _KAF_HAMZA_DY_EM = 0.030, -0.090
 
 def _subpath_boxes(glyph):
     return [(s[:, 0].min(), s[:, 0].max(), s[:, 1].min(), s[:, 1].max())
@@ -132,11 +133,57 @@ def _nest_ba_dot(mob, size):
     return mob
 
 
+def _nest_kaf_hamza(mob, size):
+    """Root fix for Noto Kufi Arabic final/isolated kaf (ك): the inner
+    hamza sits high in the bowl (top clearance 0.231 em, bottom 0.310 em
+    at font_size=72; on connected final ـك its centre also sits -0.063 em
+    left of the body centre). Detect exclusively final/isolated kaf
+    (2 subpaths, tall wide bowl + inner hamza-sized subpath) so counters
+    of ص/ض/ط/ظ/ف/ق/م/ه/و are never touched, and nest it cleanly into the
+    bowl. Records moves on mob._nested for backwards compatibility."""
+    em = size / 72.0
+    nested = getattr(mob, "_nested", {})
+    for gi, glyph in enumerate(mob.submobjects):
+        subs = glyph.get_subpaths()
+        if len(subs) != 2:
+            continue
+        boxes = _subpath_boxes(glyph)
+        areas = [(b[1] - b[0]) * (b[3] - b[2]) for b in boxes]
+        bi = 0 if areas[0] >= areas[1] else 1
+        si = 1 - bi
+        body, sub = boxes[bi], boxes[si]
+        bw, bh = (body[1] - body[0]) / em, (body[3] - body[2]) / em
+        sw, sh = (sub[1] - sub[0]) / em, (sub[3] - sub[2]) / em
+        if not (0.68 <= bw <= 0.90 and 0.72 <= bh <= 0.80):
+            continue
+        if not (0.18 <= sw <= 0.25 and 0.18 <= sh <= 0.25):
+            continue
+        if not (sub[2] >= body[2] and sub[3] <= body[3]):
+            continue
+        top_c = (body[3] - sub[3]) / em
+        bot_c = (sub[2] - body[2]) / em
+        if not (0.18 <= top_c <= 0.28 and 0.26 <= bot_c <= 0.36):
+            continue
+        rel_x = ((sub[0] + sub[1]) / 2 - (body[0] + body[1]) / 2) / em
+        dx = (_KAF_HAMZA_DX_EM * em) if rel_x < -0.02 else 0.0
+        dy = _KAF_HAMZA_DY_EM * em
+        pts = glyph.points.copy()
+        start = sum(len(s) for s in subs[:si])
+        pts[start:start + len(subs[si]), 0] += dx
+        pts[start:start + len(subs[si]), 1] += dy
+        glyph.set_points(pts)
+        prev_dx, prev_dy = nested.get((gi, si), (0.0, 0.0))
+        nested[(gi, si)] = (prev_dx + dx, prev_dy + dy)
+    mob._nested = nested
+    return mob
+
+
 def ar(text, size=36, color=WHITE, allow_latin=False, keep_diacritics=False, **kw):
     """Arabic label, bold Noto Kufi Arabic, via MarkupText: Text() renders
     EMPTY on lam+alef (لا، الله). Latin/digits need a separate mobject
     (allow_latin=True only for short inline terms; BiDi can reorder).
-    Diacritics stripped + hamza/dots nested + initial-baa dot centred automatically."""
+    Diacritics stripped + hamza/dots nested + initial-baa dot centred +
+    kaf inner hamza nested automatically."""
     text = unicodedata.normalize("NFC", text)
     text = text.replace("...", "…").replace("?", "؟").replace("%", "٪")
     if not allow_latin and _LATIN.search(text):
@@ -149,6 +196,7 @@ def ar(text, size=36, color=WHITE, allow_latin=False, keep_diacritics=False, **k
         mob._legacy_glyph_map = _legacy_glyph_map(text, mob, size, color, kw)
     _nest_marks(mob, size)
     _nest_ba_dot(mob, size)
+    _nest_kaf_hamza(mob, size)
     mob.source_text = text
     return mob
 

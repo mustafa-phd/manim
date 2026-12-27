@@ -21,7 +21,7 @@ from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle,
                    Text, VGroup)
 from manim.animation.numbers import ChangeDecimalToValue
 
-from arabic_text import ar, write_rtl, pop_in, shift_glyph_subpath
+from arabic_text import ar, write_rtl, pop_in
 from common import (CORAL, GOLD, SKY, TEAL, VIOLET, crossfade_plate,
                     ensure_logo, header, headline, icon, num, prime_counters,
                     qmark, reveal_text, rtl_counter, rtl_row, store_shot,
@@ -314,12 +314,6 @@ class S55SevenDirectorates(Scene):
             chips = []
             for f in fields:
                 t = big(f, size=46, color=CREAM)
-                # helium12-audit-2: hamzas of إلكترونية (glyph 8)
-                # and إجراءات (glyph 6) nested against the alif
-                if f == "مدفوعات إلكترونية":
-                    shift_glyph_subpath(t, 8, 1, 0, 0.09)
-                elif f == "حوكمة وتبسيط إجراءات":
-                    shift_glyph_subpath(t, 6, 1, 0, 0.09)
                 t.set_height(0.52)  # F2: chip text a size step up
                 # helium14-B: «حوكمة وتبسيط إجراءات» pad trimmed
                 # (1.10 -> 0.72, still wider than the rest) so
@@ -366,8 +360,6 @@ class S56TheCompany(Scene):
                     darken=0.98, tint=0.05)
         hero.move_to([3.85, 1.38, 0])  # F2: name plate clear below it
         name2 = big("للأنظمة الإلكترونية", size=58, color=GOLD)
-        # helium12-audit-2: hamza of الإلكترونية (glyph 8) nested
-        shift_glyph_subpath(name2, 8, 1, 0, 0.13)
         name = VGroup(big("الشركة العامة", size=58, color=CREAM),
                       name2)
         name.arrange(DOWN, buff=0.12)
@@ -571,9 +563,6 @@ class S59WhereFrom(Scene):
             scene.play(hub.animate.scale(1.14), run_time=0.4)
             scene.play(hub.animate.scale(1 / 1.14), run_time=0.4)
         hq = head_q("منين إجت؟", size=68)
-        # helium12-audit-2: hamza of إجت (glyph 2 of the headline
-        # main part) nested against its alif foot, not floating
-        shift_glyph_subpath(hq[1], 2, 1, 0, 0.16)
         cine(self, p, hq,
              [*chunks, hub, hub_lab], motion=go)
 

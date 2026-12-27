@@ -22,9 +22,13 @@ import math
 import os
 import random
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -44,7 +48,17 @@ VIOLET_RGB = (167, 139, 250)
 FORBIDDEN_KEYWORDS = (
     "shutterstock", "gettyimages", "getty", "alamy", "istock", "dreamstime",
     "123rf", "watermark", "stockphoto", "depositphotos", "vecteezy",
-    "abb logo", "corporate logo", "brand logo", "trademark",
+    "adobe stock", "adobestock", "abb logo", "corporate logo", "brand logo", "trademark",
+)
+
+OCR_FORBIDDEN_RE = re.compile(
+    r"\b("
+    r"shutterstock|gettyimages|getty|alamy|istock|dreamstime|123rf|"
+    r"depositphotos|adobe\s*stock|adobestock|watermark|stockphoto|vecteezy|"
+    r"reuters|afp|bbc\s*news|cnn|al\s*jazeera|aljazeera|sky\s*news|"
+    r"france\s*24|al\s*arabiya|alarabiya|rudaw|alsharqiya|alsumaria|iraqiya"
+    r")\b",
+    re.IGNORECASE,
 )
 
 # Semantic theme library: logical stem -> (search query, Arabic shot context, visual motif, accent RGB, transparent)
@@ -197,6 +211,355 @@ def is_metadata_clean(title="", description="", license_name=""):
     return not any(bad in blob for bad in FORBIDDEN_KEYWORDS)
 
 
+def validate_asset_rel_path(rel_path):
+    """Strictly validate that rel_path stays inside assets/real/ with zero traversal.
+
+    Rejects empty/non-string values, null bytes, absolute POSIX/Windows paths,
+    any '..' segment, and any resolved path escaping REAL_DIR.
+    Returns (normalized_rel_posix, resolved_dest_path).
+    """
+    if not isinstance(rel_path, (str, Path)):
+        raise ValueError(f"Invalid asset path type: {type(rel_path).__name__}")
+    raw = str(rel_path).strip()
+    if not raw or "\x00" in raw:
+        raise ValueError(f"Invalid or empty asset path: {rel_path!r}")
+    if raw.startswith(("/", "\\")) or Path(raw).is_absolute() or re.match(r"^[a-zA-Z]:", raw):
+        raise ValueError(f"Absolute asset path is forbidden: {rel_path!r}")
+    parts = [p for p in re.split(r"[/\\]+", raw) if p]
+    if not parts or any(p == ".." for p in parts):
+        raise ValueError(f"Path traversal ('..') is forbidden: {rel_path!r}")
+    norm_rel = os.path.normpath("/".join(parts)).replace("\\", "/")
+    if norm_rel in (".", "..") or norm_rel.startswith(".."):
+        raise ValueError(f"Asset path escapes assets/real/: {rel_path!r}")
+    real_root = REAL_DIR.resolve()
+    dest = (real_root / norm_rel).resolve()
+    try:
+        dest.relative_to(real_root)
+    except ValueError as exc:
+        raise ValueError(f"Asset path escapes assets/real/: {rel_path!r}") from exc
+    return norm_rel, dest
+
+
+def _atomic_save_pil(img, dest_path, **save_kwargs):
+    """Atomically write a PIL image via a sibling temp file + os.replace()."""
+    dest_path = Path(dest_path)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    suffix = dest_path.suffix or ".png"
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(dest_path.parent),
+        prefix=f".{dest_path.stem}.",
+        suffix=f".tmp{suffix}",
+    )
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        img.save(tmp_path, **save_kwargs)
+        os.replace(tmp_path, dest_path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return dest_path
+
+
+def _ocr_extract_text(crops):
+    """Optional OCR hook using pytesseract or tesseract CLI binary if installed.
+    Returns (ocr_used: bool, combined_text: str).
+    """
+    try:
+        import pytesseract  # type: ignore
+        chunks = []
+        for crop in crops:
+            txt = pytesseract.image_to_string(crop, config="--psm 6")
+            if txt:
+                chunks.append(txt)
+        return True, "\n".join(chunks)
+    except Exception:
+        pass
+
+    tesseract_bin = shutil.which("tesseract")
+    if not tesseract_bin:
+        return False, ""
+
+    chunks = []
+    for crop in crops:
+        fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            crop.save(tmp_path)
+            proc = subprocess.run(
+                [tesseract_bin, str(tmp_path), "stdout", "--psm", "6"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                chunks.append(proc.stdout)
+        except Exception:
+            pass
+        finally:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return True, "\n".join(chunks)
+
+
+def _detect_corner_and_edge_logos(arr_rgb):
+    """Detect localized corner TV bugs, corporate logos, and edge watermark banners."""
+    h, w, _ = arr_rgb.shape
+    arr_f = arr_rgb.astype(np.float32)
+    lum = 0.299 * arr_f[:, :, 0] + 0.587 * arr_f[:, :, 1] + 0.114 * arr_f[:, :, 2]
+    max_c = arr_f.max(axis=2)
+    min_c = arr_f.min(axis=2)
+    sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
+
+    gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
+    gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
+    grad = gx + gy
+
+    cw = max(48, min(200, int(w * 0.16)))
+    ch = max(40, min(140, int(h * 0.14)))
+
+    corners = {
+        "top_left": (slice(0, ch), slice(0, cw), (slice(0, ch), slice(cw, min(w, 2 * cw))), (slice(ch, min(h, 2 * ch)), slice(0, cw))),
+        "top_right": (slice(0, ch), slice(w - cw, w), (slice(0, ch), slice(max(0, w - 2 * cw), w - cw)), (slice(ch, min(h, 2 * ch)), slice(w - cw, w))),
+        "bottom_left": (slice(h - ch, h), slice(0, cw), (slice(h - ch, h), slice(cw, min(w, 2 * cw))), (slice(max(0, h - 2 * ch), h - ch), slice(0, cw))),
+        "bottom_right": (slice(h - ch, h), slice(w - cw, w), (slice(h - ch, h), slice(max(0, w - 2 * cw), w - cw)), (slice(max(0, h - 2 * ch), h - ch), slice(w - cw, w))),
+    }
+
+    flags = []
+    max_corner_risk = 0.0
+    for name, (ys, xs, (hys, hxs), (vys, vxs)) in corners.items():
+        c_grad = grad[ys, xs]
+        h_grad = grad[hys, hxs]
+        v_grad = grad[vys, vxs]
+
+        c_edge = float((c_grad > 38.0).mean())
+        nb_edge = max(float((h_grad > 38.0).mean()), float((v_grad > 38.0).mean()))
+        edge_ratio = (c_edge + 1e-4) / (nb_edge + 0.008)
+
+        c_lum = lum[ys, xs]
+        h_lum = lum[hys, hxs]
+        v_lum = lum[vys, vxs]
+        lum_p95_spike = float(np.percentile(c_lum, 95) - max(np.percentile(h_lum, 95), np.percentile(v_lum, 95)))
+
+        c_sat = sat[ys, xs]
+        h_sat = sat[hys, hxs]
+        v_sat = sat[vys, vxs]
+        sat_p95_spike = float(np.percentile(c_sat, 95) - max(np.percentile(h_sat, 95), np.percentile(v_sat, 95)))
+
+        # Text-like stroke transitions relative to corner median background
+        c_med = float(np.median(c_lum))
+        fg_mask = np.abs(c_lum - c_med) > 36.0
+        trans_x = np.abs(np.diff(fg_mask.astype(np.int8), axis=1)).mean()
+        trans_y = np.abs(np.diff(fg_mask.astype(np.int8), axis=0)).mean()
+        stroke_density = float(trans_x + trans_y)
+
+        # Opaque bright/colored badge fill ratio vs adjacent neighbors
+        c_bright = float((c_lum > 215.0).mean())
+        nb_bright = max(float((h_lum > 215.0).mean()), float((v_lum > 215.0).mean()))
+        opaque_badge = (c_bright - nb_bright) > 0.12
+
+        risk = 0.0
+        if edge_ratio > 2.6 and c_edge > 0.032 and stroke_density > 0.020:
+            risk = max(risk, min(1.0, 0.55 + 0.12 * edge_ratio))
+        if lum_p95_spike > 55.0 and c_edge > 0.022 and edge_ratio > 1.8:
+            risk = max(risk, min(1.0, 0.55 + (lum_p95_spike - 55.0) / 140.0))
+        if sat_p95_spike > 0.32 and c_edge > 0.022 and edge_ratio > 1.7:
+            risk = max(risk, min(1.0, 0.55 + (sat_p95_spike - 0.32)))
+        if opaque_badge and c_edge > 0.018 and edge_ratio > 1.7:
+            risk = max(risk, 0.72)
+
+        if risk >= 0.55:
+            flags.append(f"corner_logo:{name}")
+        max_corner_risk = max(max_corner_risk, risk)
+
+    # Top and bottom strip watermark banner detector (e.g., Getty/Alamy bottom bars)
+    sh = max(24, min(90, int(h * 0.085)))
+    strips = [
+        ("top", lum[:sh, :], lum[sh:2 * sh, :], grad[:sh, :], grad[sh:2 * sh, :]),
+        ("bottom", lum[h - sh:, :], lum[h - 2 * sh:h - sh, :], grad[h - sh:, :], grad[h - 2 * sh:h - sh, :]),
+    ]
+    for strip_name, s_lum, a_lum, s_grad, a_grad in strips:
+        seam_jump = abs(float(s_lum.mean() - a_lum.mean()))
+        s_edge = float((s_grad > 36.0).mean())
+        a_edge = float((a_grad > 36.0).mean())
+        s_med = float(np.median(s_lum))
+        s_fg = np.abs(s_lum - s_med) > 35.0
+        s_stroke = float(np.abs(np.diff(s_fg.astype(np.int8), axis=1)).mean())
+        if seam_jump > 34.0 and s_edge > 0.022 and (s_edge + 1e-4) / (a_edge + 0.008) > 1.8 and s_stroke > 0.012:
+            flags.append(f"edge_banner:{strip_name}")
+            max_corner_risk = max(max_corner_risk, 0.75)
+
+    return flags, round(max_corner_risk, 4)
+
+
+def _detect_diagonal_and_tiled_watermarks(arr_rgb):
+    """Detect diagonal repeating watermarks and tiled grid overlays via 2D FFT
+    off-axis spectral peaks and 45°/135° high-pass diagonal projections."""
+    h, w, _ = arr_rgb.shape
+    arr_f = arr_rgb.astype(np.float32)
+    lum = 0.299 * arr_f[:, :, 0] + 0.587 * arr_f[:, :, 1] + 0.114 * arr_f[:, :, 2]
+
+    # 1. Center square crop 2D FFT periodic off-axis peak analysis
+    side = min(h, w, 512)
+    y0 = (h - side) // 2
+    x0 = (w - side) // 2
+    patch = lum[y0:y0 + side, x0:x0 + side]
+    patch = patch - patch.mean()
+    win = np.outer(np.hanning(side), np.hanning(side)).astype(np.float32)
+    fft_mag = np.log1p(np.abs(np.fft.fftshift(np.fft.fft2(patch * win))))
+
+    cy, cx = side // 2, side // 2
+    yy, xx = np.ogrid[:side, :side]
+    dy = np.abs(yy - cy)
+    dx = np.abs(xx - cx)
+    dist = np.hypot(dy, dx)
+    # Exclude DC center and exact horizontal/vertical axes (which hold natural skyline/horizon edges)
+    annulus = (dist >= max(14.0, side * 0.045)) & (dist <= side * 0.36) & (dx > 5) & (dy > 5)
+    vals = fft_mag[annulus]
+    med = float(np.median(vals))
+    mad = float(np.median(np.abs(vals - med))) + 1e-6
+    z_scores = (vals - med) / (1.4826 * mad)
+    strong_peaks = int((z_scores > 6.5).sum())
+    max_z = float(z_scores.max()) if z_scores.size else 0.0
+
+    # 2. High-pass 45° and 135° diagonal projection coherence across center + quadrants
+    pil_lum = Image.fromarray(np.clip(lum, 0, 255).astype(np.uint8), mode="L")
+    blurred = np.asarray(pil_lum.filter(ImageFilter.GaussianBlur(radius=4)), dtype=np.float32)
+    hp = lum - blurred
+    hp_std = float(hp.std()) + 1e-4
+
+    def _diag_coherence(sub):
+        sh, sw = sub.shape
+        # Project along 45° and 135° diagonals of reasonable length (>= 40% of min dim)
+        min_len = max(32, int(min(sh, sw) * 0.4))
+        peaks = []
+        for mat in (sub, sub[:, ::-1]):
+            diag_means = []
+            for offset in range(-(sh - min_len), sw - min_len + 1):
+                d = np.diagonal(mat, offset=offset)
+                if d.size >= min_len:
+                    diag_means.append(abs(float(d.mean())))
+            if diag_means:
+                peaks.append(float(np.percentile(diag_means, 98)))
+        return max(peaks) if peaks else 0.0
+
+    mid_y, mid_x = h // 2, w // 2
+    regions = [
+        hp[h // 4:3 * h // 4, w // 4:3 * w // 4],
+        hp[:mid_y, :mid_x],
+        hp[:mid_y, mid_x:],
+        hp[mid_y:, :mid_x],
+        hp[mid_y:, mid_x:],
+    ]
+    diag_ratios = [_diag_coherence(r) / hp_std for r in regions]
+    high_diag_regions = sum(1 for r in diag_ratios if r > 0.72)
+    mean_diag_ratio = float(np.mean(diag_ratios))
+
+    flags = []
+    risk = 0.0
+    if hp_std > 2.5 and strong_peaks >= 6 and max_z > 8.5:
+        flags.append("tiled_watermark_fft")
+        risk = max(risk, min(1.0, 0.65 + (max_z - 8.5) / 15.0))
+    if hp_std > 3.0 and high_diag_regions >= 4 and mean_diag_ratio > 0.75:
+        flags.append("diagonal_watermark_pattern")
+        risk = max(risk, min(1.0, 0.60 + (mean_diag_ratio - 0.75) * 0.65))
+
+    return flags, round(risk, 4), {
+        "fft_strong_peaks": strong_peaks,
+        "fft_max_z": round(max_z, 3),
+        "diag_ratio_mean": round(mean_diag_ratio, 3),
+        "diag_regions_flagged": high_diag_regions,
+    }
+
+
+def screen_image_for_watermarks_and_logos(img_or_path):
+    """Deterministic pre-acceptance visual + optional OCR screening gate.
+
+    Inspects an image (PIL.Image or file path) for:
+      1. Corner/edge TV bugs, corporate logos, and bottom/top watermark banners.
+      2. Diagonal or tiled repeating stock watermarks across center & quadrants.
+      3. Optional OCR detection of stock agency / TV channel watermark strings
+         (gracefully falls back to PIL/NumPy heuristics when OCR is unavailable).
+
+    Returns a dict:
+      {
+        "passed": bool,        # True if clean and safe for acceptance
+        "score": float,        # Cleanliness score in [0.0, 1.0] (1.0 = cleanest)
+        "flags": list[str],    # Non-empty list of triggered rejection/warning flags
+        "ocr_used": bool,      # Whether pytesseract or tesseract CLI ran
+        "metrics": dict,       # Diagnostic metrics for auditing
+      }
+    """
+    if isinstance(img_or_path, (str, Path)):
+        with Image.open(img_or_path) as opened:
+            img = opened.copy()
+    elif isinstance(img_or_path, Image.Image):
+        img = img_or_path.copy()
+    else:
+        raise TypeError(f"Expected PIL.Image or path, got {type(img_or_path).__name__}")
+
+    if img.mode == "RGBA":
+        bg = Image.new("RGBA", img.size, INDIGO_BG + (255,))
+        rgb = Image.alpha_composite(bg, img).convert("RGB")
+    else:
+        rgb = img.convert("RGB")
+
+    # Normalize analysis size to max width 960 for deterministic, fast screening
+    if rgb.width > 960:
+        scale = 960.0 / rgb.width
+        work = rgb.resize((960, max(1, int(round(rgb.height * scale)))), Image.Resampling.LANCZOS)
+    else:
+        work = rgb
+
+    arr = np.asarray(work, dtype=np.uint8)
+    corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
+    diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
+
+    # Optional OCR on 4 corners + bottom strip + center crop
+    w, h = work.size
+    cw, ch = max(80, int(w * 0.25)), max(50, int(h * 0.18))
+    ocr_crops = [
+        work.crop((0, 0, cw, ch)),
+        work.crop((w - cw, 0, w, ch)),
+        work.crop((0, h - ch, cw, h)),
+        work.crop((w - cw, h - ch, w, h)),
+        work.crop((int(w * 0.2), int(h * 0.35), int(w * 0.8), int(h * 0.65))),
+    ]
+    ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
+    ocr_flags = []
+    if ocr_text:
+        for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
+            tok = re.sub(r"\s+", "_", m.group(1).lower())
+            flag = f"ocr_watermark:{tok}"
+            if flag not in ocr_flags:
+                ocr_flags.append(flag)
+
+    flags = corner_flags + diag_flags + ocr_flags
+    ocr_risk = 1.0 if ocr_flags else 0.0
+    penalty = min(1.0, max(corner_risk, diag_risk, ocr_risk) + 0.10 * max(0, len(flags) - 1))
+    clean_score = round(max(0.0, 1.0 - penalty), 4)
+    passed = (len(flags) == 0) and (clean_score >= 0.60)
+
+    return {
+        "passed": passed,
+        "score": clean_score,
+        "flags": flags,
+        "ocr_used": ocr_used,
+        "metrics": {
+            "corner_risk": corner_risk,
+            "diag_risk": diag_risk,
+            **diag_metrics,
+        },
+    }
+
+
 def discover_referenced_assets():
     """Scan all shots*.py, anim*.py, and realmedia.py to discover every canonical
     image path under assets/real/ and which shot classes reference it."""
@@ -262,15 +625,15 @@ def _score_candidate(width, height, license_name=""):
     return res_score + lic_bonus - aspect_penalty
 
 
-def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
-    """Search Wikimedia Commons for a clean, high-resolution, allowlisted image."""
+def fetch_wikimedia_candidates(query, allowed_domains, timeout=8):
+    """Search Wikimedia Commons and return ranked clean, high-res, allowlisted candidates."""
     try:
         import requests
     except ImportError:
-        return None
+        return []
     api = "https://commons.wikimedia.org/w/api.php"
     if not is_url_allowed(api, allowed_domains):
-        return None
+        return []
     params = {
         "action": "query",
         "generator": "search",
@@ -286,13 +649,12 @@ def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
     try:
         resp = requests.get(api, params=params, headers=headers, timeout=timeout)
         if resp.status_code != 200:
-            return None
+            return []
         pages = resp.json().get("query", {}).get("pages", {})
     except Exception:
-        return None
+        return []
 
-    best = None
-    best_score = -1.0
+    ranked = []
     for page in pages.values():
         title = page.get("title", "")
         infos = page.get("imageinfo") or []
@@ -314,21 +676,29 @@ def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
         w = int(info.get("thumbwidth") or info.get("width") or 0)
         h = int(info.get("thumbheight") or info.get("height") or 0)
         sc = _score_candidate(w, h, lic)
-        if sc > best_score:
-            best_score = sc
-            best = {
+        if sc > 0.0:
+            ranked.append((sc, {
                 "url": url,
                 "source_domain": urlparse(url).netloc,
                 "license": lic,
                 "attribution": f"{artist[:80]} via Wikimedia Commons ({title})",
                 "width": w,
                 "height": h,
-            }
-    return best
+            }))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    return [cand for _sc, cand in ranked]
 
 
-def download_verified_image(url, dest_path, allowed_domains, timeout=12):
-    """Download an image strictly from an allowlisted HTTPS domain and verify via PIL."""
+def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
+    """Search Wikimedia Commons for the top clean, high-resolution, allowlisted image."""
+    cands = fetch_wikimedia_candidates(query, allowed_domains, timeout=timeout)
+    return cands[0] if cands else None
+
+
+def download_verified_image(url, dest_path, allowed_domains, timeout=12,
+                            screen=True, return_verdict=False):
+    """Download an image strictly from an allowlisted HTTPS domain, run the
+    pre-acceptance visual/OCR watermark screening gate, and save atomically."""
     if not is_url_allowed(url, allowed_domains):
         raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
     import requests
@@ -339,11 +709,23 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12):
     img.load()
     if img.width < 400 or img.height < 250:
         raise ValueError(f"Image too small: {img.width}x{img.height}")
-    dest_path.parent.mkdir(parents=True, exist_ok=True)
+
+    verdict = {"passed": True, "score": 1.0, "flags": [], "ocr_used": False, "metrics": {}}
+    if screen:
+        verdict = screen_image_for_watermarks_and_logos(img)
+        if not verdict["passed"]:
+            raise ValueError(
+                f"Image rejected by watermark/logo screening gate "
+                f"(score={verdict['score']}, flags={verdict['flags']}): {url}"
+            )
+
+    dest_path = Path(dest_path)
     if dest_path.suffix.lower() == ".png":
-        img.convert("RGBA").save(dest_path)
+        _atomic_save_pil(img.convert("RGBA"), dest_path)
     else:
-        img.convert("RGB").save(dest_path, quality=92)
+        _atomic_save_pil(img.convert("RGB"), dest_path, quality=92)
+    if return_verdict:
+        return img.width, img.height, verdict
     return img.width, img.height
 
 
@@ -388,7 +770,7 @@ def generate_cinematic_plate(rel_path, dest_path, width=1920, height=1080):
             d.ellipse([255, 195, s - 255, 395], fill=accent + (225,))
             d.chord([170, 390, s - 170, s - 80], 180, 360, fill=accent + (225,))
         img = img.filter(ImageFilter.GaussianBlur(0.4))
-        img.save(dest_path)
+        _atomic_save_pil(img, dest_path)
         return s, s
 
     # Full 16:9 deep-indigo atmospheric graded cinematic plate
@@ -480,25 +862,23 @@ def generate_cinematic_plate(rel_path, dest_path, width=1920, height=1080):
     overlay = overlay.filter(ImageFilter.GaussianBlur(1.2))
     out_img = Image.alpha_composite(base.convert("RGBA"), overlay).convert("RGB")
     if dest_path.suffix.lower() == ".png":
-        out_img.save(dest_path)
+        _atomic_save_pil(out_img, dest_path)
     else:
-        out_img.save(dest_path, quality=92)
+        _atomic_save_pil(out_img, dest_path, quality=92)
     return width, height
 
 
 def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None):
     """Ensure a single canonical asset under assets/real/ exists and is valid.
     Returns metadata dict for in-memory tracking and assets/media_manifest.json."""
-    norm_rel = os.path.normpath(str(rel_path)).replace("\\", "/")
-    if norm_rel.startswith(".."):
-        raise ValueError(f"Asset path escapes assets/real/: {rel_path}")
-    dest = REAL_DIR / norm_rel
+    norm_rel, dest = validate_asset_rel_path(rel_path)
     query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
     stem = Path(norm_rel).stem
 
     if dest.exists() and dest.stat().st_size > 0:
         with Image.open(dest) as im:
             w, h = im.size
+            verdict = screen_image_for_watermarks_and_logos(im)
         return {
             "path": norm_rel,
             "query": query,
@@ -510,6 +890,9 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
             "attribution": "Cached in assets/real/",
             "width": w,
             "height": h,
+            "screening_passed": verdict["passed"],
+            "screening_score": verdict["score"],
+            "screening_flags": verdict["flags"],
         }
 
     # Reuse already-fetched sibling with the same logical stem (e.g. ch08_10/gavel.jpg & ch11_14/gavel.jpg)
@@ -518,9 +901,9 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with Image.open(src_entry["file"]) as im:
             if dest.suffix.lower() == ".png":
-                im.convert("RGBA").save(dest)
+                _atomic_save_pil(im.convert("RGBA"), dest)
             else:
-                im.convert("RGB").save(dest, quality=92)
+                _atomic_save_pil(im.convert("RGB"), dest, quality=92)
             w, h = im.size
         meta = dict(src_entry["meta"])
         meta["path"] = norm_rel
@@ -528,11 +911,14 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
         return meta
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
+    rejected_flags = []
     if fetch_remote and not is_transparent:
-        cand = fetch_wikimedia_candidate(query, allowed)
-        if cand is not None:
+        candidates = fetch_wikimedia_candidates(query, allowed)
+        for cand in candidates:
             try:
-                w, h = download_verified_image(cand["url"], dest, allowed)
+                w, h, verdict = download_verified_image(
+                    cand["url"], dest, allowed, screen=True, return_verdict=True,
+                )
                 meta = {
                     "path": norm_rel,
                     "query": query,
@@ -544,12 +930,17 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
                     "attribution": cand["attribution"],
                     "width": w,
                     "height": h,
+                    "screening_passed": verdict["passed"],
+                    "screening_score": verdict["score"],
+                    "screening_flags": verdict["flags"],
                 }
                 if cache is not None:
                     cache[stem] = {"file": str(dest), "meta": meta}
                 return meta
+            except ValueError as exc:
+                rejected_flags.append(str(exc))
             except Exception:
-                pass
+                continue
 
     w, h = generate_cinematic_plate(norm_rel, dest)
     meta = {
@@ -563,6 +954,9 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
         "attribution": f"Alfarqadi Studio Procedural Plate ({motif})",
         "width": w,
         "height": h,
+        "screening_passed": True,
+        "screening_score": 1.0,
+        "screening_flags": [],
     }
     if cache is not None:
         cache[stem] = {"file": str(dest), "meta": meta}
@@ -582,7 +976,22 @@ def resolve_all_assets(fetch_remote=True, write_manifest=True):
 
     if write_manifest:
         MANIFEST_JSON.parent.mkdir(parents=True, exist_ok=True)
-        MANIFEST_JSON.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+        payload = json.dumps(records, ensure_ascii=False, indent=2)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(MANIFEST_JSON.parent),
+            prefix=f".{MANIFEST_JSON.stem}.",
+            suffix=".tmp.json",
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+            os.replace(tmp_name, MANIFEST_JSON)
+        except Exception:
+            try:
+                Path(tmp_name).unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
     return records
 
 

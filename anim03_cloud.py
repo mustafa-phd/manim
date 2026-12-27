@@ -7,14 +7,15 @@ each element exactly on its word — no lead/lag, chapter total = audio
 duration. Without cue_times this renders a silent preview sequence only;
 its durations are NOT final timing and must never ship as sync.
 """
-from manim import Scene
-
+from components.sync import SyncedChapterScene
 import shots03_cloud as s
 
 
-class Chapter03(Scene):
+class Chapter03(SyncedChapterScene):
     animate_mode = True
-
-    def construct(self):
-        for cls in (s.S18CloudPromise, s.S19CloudExists, s.S19bGoogleCommerce, s.S20CloudQuestion):
-            cls.construct(self)
+    chapter_id = "ch03"
+    asr_file = "cues-ch02_04-asr.json"
+    SHOTS = (
+        s.S18CloudPromise, s.S19CloudExists, s.S19bGoogleCommerce,
+        s.S20CloudQuestion,
+    )

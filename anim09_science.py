@@ -8,14 +8,16 @@ element/motion is bound to a literal trigger word in
 build/cues-ch08_10.md and fires at that word's ASR start time when
 the voice exists; provisional holds here are NOT the final timing.
 """
-from manim import Scene
-
+from components.sync import SyncedChapterScene
 import shots09_science as s
 
 
-class Chapter09(Scene):
+class Chapter09(SyncedChapterScene):
     animate_mode = True
-
-    def construct(self):
-        for cls in (s.S66NoExplanation, s.S67Founded2003, s.S68Merged2015, s.S69NineYears, s.S70Law17, s.S71FourThousand, s.S72Protests, s.S73PmGuarantee, s.S74CourtCase, s.S76ResearchFuture):
-            cls.construct(self)
+    chapter_id = "ch09"
+    asr_file = "cues-ch08_10-asr.json"
+    SHOTS = (
+        s.S66NoExplanation, s.S67Founded2003, s.S68Merged2015, s.S69NineYears,
+        s.S70Law17, s.S71FourThousand, s.S72Protests, s.S73PmGuarantee,
+        s.S74CourtCase, s.S76ResearchFuture,
+    )
