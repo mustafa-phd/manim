@@ -2,18 +2,18 @@
   "profile": "youtube-4k",
   "platform": "youtube",
   "variant_id": "youtube_4k",
-  "hero_style": "modeg_babylon_gate",
+  "hero_style": "editorial_orbital",
   "hero_render_mode": "modeg_indigo_identity",
   "hero_embedded_text": false,
   "backdrop_mode": "modeg_indigo_relief",
-  "backdrop_source": "assets/emblems/modeg-bg.png",
+  "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
   "emblem_style": "clean_white_square",
   "divider_lines": 1,
   "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-  "output_bytes": 4974290,
+  "output_bytes": 7221019,
   "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/youtube_upload.jpg",
-  "youtube_upload_bytes": 1291208,
-  "youtube_upload_quality": 95,
+  "youtube_upload_bytes": 1902705,
+  "youtube_upload_quality": 94,
   "youtube_upload_format": "JPEG",
   "youtube_upload_width": 3840,
   "youtube_upload_height": 2160,
@@ -44,9 +44,9 @@
     "total": 5
   },
   "wcag_contrast": {
-    "question_primary": 15.41,
-    "question_secondary": 8.25,
-    "subtitle": 14.65
+    "question_primary": 16.66,
+    "question_secondary": 8.73,
+    "subtitle": 15.48
   },
   "safe_box": [
     384,
@@ -88,18 +88,18 @@
       "profile": "youtube-4k",
       "platform": "youtube",
       "variant_id": "youtube_4k",
-      "hero_style": "modeg_babylon_gate",
+      "hero_style": "editorial_orbital",
       "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
       "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-      "output_bytes": 4974290,
+      "output_bytes": 7221019,
       "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/youtube_upload.jpg",
-      "youtube_upload_bytes": 1291208,
-      "youtube_upload_quality": 95,
+      "youtube_upload_bytes": 1902705,
+      "youtube_upload_quality": 94,
       "youtube_upload_format": "JPEG",
       "youtube_upload_width": 3840,
       "youtube_upload_height": 2160,
@@ -130,9 +130,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 15.41,
-        "question_secondary": 8.25,
-        "subtitle": 14.65
+        "question_primary": 16.66,
+        "question_secondary": 8.73,
+        "subtitle": 15.48
       },
       "safe_box": [
         384,
@@ -171,15 +171,15 @@
       "profile": "facebook-1080p",
       "platform": "facebook",
       "variant_id": "facebook_1080p",
-      "hero_style": "modeg_babylon_gate",
+      "hero_style": "editorial_orbital",
       "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
       "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/facebook_1080p.png",
-      "output_bytes": 1509322,
+      "output_bytes": 1853322,
       "width": 1920,
       "height": 1080,
       "aspect_ratio": "16:9",
@@ -206,9 +206,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 15.41,
-        "question_secondary": 8.25,
-        "subtitle": 14.49
+        "question_primary": 16.45,
+        "question_secondary": 8.55,
+        "subtitle": 15.1
       },
       "safe_box": [
         192,
