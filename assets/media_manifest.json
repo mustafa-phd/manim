@@ -1691,29 +1691,29 @@
   {
     "path": "oil.jpg",
     "query": "oil refinery night lights industrial",
-    "context_ar": "قطاع النفط ومصدر الإيرادات الرئيسي",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
-    "width": 1920,
-    "height": 1080,
+    "context_ar": "قطاع النفط ومصدر الإيرادات الرئيسي — لقطة ثاني مصدر بعد النفط",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Kashima-Oil_East-gate_Night.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Kashima-Oil East-gate Night.jpg, CC BY-SA 4.0)",
+    "width": 1612,
+    "height": 998,
     "shots": [
       "S01Hook"
     ]
   },
   {
     "path": "paper.jpg",
-    "query": "stack of official paper documents office",
-    "context_ar": "المعاملات الورقية وقرار 590 المؤقت",
+    "query": "Baghdad skyline Tigris golden hour institutional architecture",
+    "context_ar": "بغداد ودجلة — خلفية مؤسسية لقرار مجلس الوزراء 590 بلا قانون",
     "source_type": "remote",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Ford_A9037_NLGRF_photo_contact_sheet_%281976-04-01%29%28Gerald_Ford_Library%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "Public domain",
-    "attribution": "David Hume Kennerly via Wikimedia Commons (File:Ford A9037 NLGRF photo contact sheet (1976-04-01)(Gerald Ford Library).jpg)",
-    "width": 1686,
-    "height": 2178,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Sunset_in_Baghdad%2C_Iraq.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Sunset in Baghdad, Iraq.jpg, CC BY-SA 4.0)",
+    "width": 1920,
+    "height": 1123,
     "shots": [
       "S02NoLaw"
     ]
