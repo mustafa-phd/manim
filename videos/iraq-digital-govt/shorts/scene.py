@@ -27,10 +27,9 @@ _EPISODE_DIR = str(Path(__file__).resolve().parent.parent)
 _REPO_ROOT = str(Path(__file__).resolve().parents[3])
 while _SHORTS_DIR in sys.path:
     sys.path.remove(_SHORTS_DIR)
-if _REPO_ROOT not in sys.path:
-    sys.path.insert(0, _REPO_ROOT)
-if _EPISODE_DIR not in sys.path:
-    sys.path.insert(1, _EPISODE_DIR)
+for _p in (_EPISODE_DIR, _REPO_ROOT):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from manim import (
     DOWN,
@@ -49,7 +48,7 @@ from manim import (
 )
 
 from components.layout import LOGO_BUNDLED_PNG, _rasterize_logo_png
-from episode_facts import (
+from pipeline.episode_facts import (
     CASH_OUTSIDE_BANKS_AR,
     CASH_OUTSIDE_BANKS_FRACTION,
     CASH_OUTSIDE_BANKS_PERCENT,
@@ -281,7 +280,7 @@ def _wrap_cue_lines(text: str, max_cpl: int = SHORTS_MAX_CPL) -> str:
 
 
 def _normalize_dual_validator_bidi(payload: str) -> str:
-    """Unwrap outer RLI..PDI around lines anchored with RLM so both videos/iraq-digital-govt/shorts/captions.py
+    """Unwrap outer RLI..PDI around lines anchored with RLM so both shorts/captions.py
     and template/scripts/captions.py (which requires count(LRI) == count(PDI)) pass,
     and restore spacing after LRI..PDI numeric tokens before Arabic words."""
     out_lines: list[str] = []

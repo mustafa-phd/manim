@@ -84,7 +84,7 @@ def test_all_14_chapters_subclass_synced_chapter_scene_and_have_script_grounded_
         assert key not in seen_keys, f"Duplicate cue key {key!r} in {mod_name}"
         seen_keys.add(key)
         assert isinstance(word, str) and word.strip(), f"Empty cue word for {key} in {mod_name}"
-        assert word in SCRIPT_TEXT, f"Cue word {word!r} ({key}) in {mod_name} not found in videos/iraq-digital-govt/script-round36.txt"
+        assert word in SCRIPT_TEXT, f"Cue word {word!r} ({key}) in {mod_name} not found in video/script-round36.txt"
         assert isinstance(t, (int, float)) and t >= 0.0
         assert t > prev_t, f"Non-monotonic cue timestamp at {key} ({t} <= {prev_t}) in {mod_name}"
         prev_t = float(t)
@@ -602,8 +602,8 @@ def test_build_video_preflight_pass_and_actionable_failures(tmp_path):
 
 def test_build_video_parallel_workers_and_resumable_incremental_builds(tmp_path):
     state_path = tmp_path / "chapter_build_state.json"
-    out_dir = tmp_path / "videos" / "iraq-digital-govt" / "chapters"
-    out_dir.mkdir(parents=True)
+    out_dir = tmp_path / "chapters"
+    out_dir.mkdir()
     rendered_calls = []
 
     def fake_render(chapter_num, mode="preview"):

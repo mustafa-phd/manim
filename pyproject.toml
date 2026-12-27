@@ -29,12 +29,12 @@ include = ["components*", "pipeline*", "scripts*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "template/tests"]
-pythonpath = [".", "videos/iraq-digital-govt"]
+pythonpath = ["."]
 addopts = "-q"
 
 [tool.ruff]
 target-version = "py311"
-extend-exclude = ["assets", "build", "deliver", "media", "preview_shots"]
+extend-exclude = ["assets", "build", "deliver", "media", "preview_shots", "videos/iraq-digital-govt/images"]
 
 [tool.ruff.lint]
 select = ["F401", "UP035"]

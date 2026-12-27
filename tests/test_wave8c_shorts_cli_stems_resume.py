@@ -48,7 +48,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 # ---------------------------------------------------------------------------
-# 1. videos/iraq-digital-govt/shorts/theme.py — WCAG 2.2 AA contrast for RED_ACCENT & SURFACE_ELEVATED
+# 1. shorts/theme.py — WCAG 2.2 AA contrast for RED_ACCENT & SURFACE_ELEVATED
 # ---------------------------------------------------------------------------
 
 
@@ -74,7 +74,7 @@ def test_validate_shorts_palette_covers_red_accent_and_surface_elevated():
 
 
 # ---------------------------------------------------------------------------
-# 2. videos/iraq-digital-govt/shorts/cards.py — deduplication, % BiDi isolation, true-3D Prism bars
+# 2. shorts/cards.py — deduplication, % BiDi isolation, true-3D Prism bars
 # ---------------------------------------------------------------------------
 
 
@@ -130,7 +130,7 @@ def test_short_rtl_bar_and_vertical_metric_card_use_true_3d_prism():
 
 
 # ---------------------------------------------------------------------------
-# 3. videos/iraq-digital-govt/shorts/scene.py — cumulative hold guard, sync fallback, SFX export
+# 3. shorts/scene.py — cumulative hold guard, sync fallback, SFX export
 # ---------------------------------------------------------------------------
 
 
@@ -399,7 +399,7 @@ def test_draft_profile_and_deterministic_output_resolution(tmp_path):
 
     resolved = build_video._resolve_rendered_output(
         fake_media,
-        "videos/iraq-digital-govt/chapters/anim01_opening.py",
+        "chapters/anim01_opening.py",
         "Chapter01",
         "480p15",
     )
@@ -408,11 +408,11 @@ def test_draft_profile_and_deterministic_output_resolution(tmp_path):
 
 def test_content_hash_includes_shared_deps_and_components(tmp_path):
     # Create a miniature fake repo with chapter + shared deps to verify hash invalidation
-    (tmp_path / "videos" / "iraq-digital-govt" / "chapters").mkdir(parents=True)
+    (tmp_path / "chapters").mkdir()
     (tmp_path / "pipeline").mkdir()
     (tmp_path / "components").mkdir()
     (tmp_path / "assets").mkdir()
-    (tmp_path / "videos/iraq-digital-govt/chapters/anim01_opening.py").write_text("# ch1\n", encoding="utf-8")
+    (tmp_path / "chapters/anim01_opening.py").write_text("# ch1\n", encoding="utf-8")
     (tmp_path / "pipeline/theme.py").write_text("COLOR = '#111111'\n", encoding="utf-8")
     (tmp_path / "pipeline/arabic_text.py").write_text("FONT = 'Noto'\n", encoding="utf-8")
     (tmp_path / "components" / "charts.py").write_text("BAR = 1\n", encoding="utf-8")

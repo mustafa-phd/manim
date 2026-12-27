@@ -460,15 +460,16 @@ class S43CvMinistries(Scene):
                     ("top", 0.55, 0.34)),
             glow=(0.78, 0.42, (240, 180, 41), 40),
         )
-        portrait = CH05_PLATES.clean_photo("darraji.png", 4.7, 5.7, focus=(0.5, 0.42))
-        portrait.to_edge(RIGHT, buff=0.55).shift(DOWN * 0.25)
+        from components.realmedia import framed_portrait
+        portrait = framed_portrait("darraji", 3.75, 4.75, border=GOLD, focus=(0.5, 0.25))
+        portrait.to_edge(RIGHT, buff=0.40).shift(DOWN * 0.25)
 
         rail = Line(UP * 2.25, DOWN * 2.25, color=GOLD, stroke_width=5, stroke_opacity=0.8)
-        rail.next_to(portrait, LEFT, buff=0.65)
+        rail.next_to(portrait, LEFT, buff=0.42)
         rail_x = rail.get_center()[0]
 
-        name = fit(big("سيرة محمد الدراجي", size=56, color=GOLD), 5.2)
-        name.to_edge(UP, buff=0.38).shift(LEFT * 2.15)
+        name = fit(big("سيرة محمد الدراجي", size=54, color=GOLD), 5.4)
+        name.to_edge(UP, buff=0.38).shift(LEFT * 1.45)
 
         stations = [
             ("ماجستير إدارة مشاريع هندسية", "2001", TEAL, 0.08, "s43.masters"),
@@ -483,19 +484,19 @@ class S43CvMinistries(Scene):
                         Dot(radius=0.12, color=color)).move_to(pt)
             if cue == "s43.masters":
                 row = VGroup(
-                    big("ماجستير إدارة مشاريع هندسية", size=50, color=CREAM),
-                    rtl_row(big("بتقنية المعلومات", size=50, color=CREAM),
-                            bignum(when, size=54, color=color), buff=0.30),
-                    big("حسب ملف الترشيح", size=40, color=color),
-                ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+                    big("ماجستير إدارة مشاريع هندسية", size=38, color=CREAM),
+                    rtl_row(big("بتقنية المعلومات", size=40, color=CREAM),
+                            bignum(when, size=44, color=color), buff=0.26),
+                    big("حسب ملف الترشيح", size=38, color=color),
+                ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
             else:
                 row = VGroup(
-                    big(what, size=56, color=CREAM),
-                    bignum(when, size=54, color=color),
+                    big(what, size=50, color=CREAM),
+                    bignum(when, size=48, color=color),
                 ).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
-            fit(row, 7.0)
+            fit(row, 7.6)
             row.next_to(dot, LEFT, buff=0.35)
-            row.shift(RIGHT * (rail_x - 0.45 - row.get_right()[0]))
+            row.shift(RIGHT * (rail_x - 0.40 - row.get_right()[0]))
             items += [(dot, "grow", cue), (row, "right", cue)]
         items.append((name, "up", "s43.name"))
         cine(self, plate_mob, items)

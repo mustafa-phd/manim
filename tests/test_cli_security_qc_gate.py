@@ -191,7 +191,7 @@ def test_gitignore_contains_required_secret_patterns_and_preserves_existing():
 # ---------------------------------------------------------------------------
 
 def test_build_video_short_native_9_16_cli_without_video_and_legacy_fallback(tmp_path, monkeypatch):
-    # 1. Native 9:16 CLI without --video renders directly from videos/iraq-digital-govt/shorts/scene.py
+    # 1. Native 9:16 CLI without --video renders directly from shorts/scene.py
     recorded_cmds = []
     out_target = tmp_path / "native_short_out.mp4"
 
@@ -204,9 +204,9 @@ def test_build_video_short_native_9_16_cli_without_video_and_legacy_fallback(tmp
         produced.write_bytes(b"\x00\x00\x00\x18ftypmp42")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    # Prepare minimal fake videos/iraq-digital-govt/shorts/scene.py in tmp_path
-    (tmp_path / "videos" / "iraq-digital-govt" / "shorts").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "videos" / "iraq-digital-govt" / "shorts" / "scene.py").write_text("# stub\n", encoding="utf-8")
+    # Prepare minimal fake shorts/scene.py in tmp_path
+    (tmp_path / "shorts").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "shorts" / "scene.py").write_text("# stub\n", encoding="utf-8")
 
     monkeypatch.setattr(build_video.subprocess, "run", fake_run)
     rendered = build_video.render_native_short(
@@ -219,7 +219,7 @@ def test_build_video_short_native_9_16_cli_without_video_and_legacy_fallback(tmp
     assert len(recorded_cmds) == 1
     cmd0 = recorded_cmds[0][0]
     assert "manim" in cmd0 and "1080,1920" in cmd0
-    assert any(str(tok).endswith("videos/iraq-digital-govt/shorts/scene.py") for tok in cmd0)
+    assert any(str(tok).endswith("shorts/scene.py") for tok in cmd0)
     assert "IraqTrillionShortScene" in cmd0
 
     # 2. main(["--short"]) does NOT require --video and calls render_native_short()

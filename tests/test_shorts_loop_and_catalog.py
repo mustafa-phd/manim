@@ -15,7 +15,7 @@ Covers:
    - Full-color `brand/logo_nobg.png` (`ImageMobject`, never `SVGMobject`)
    - Strict `Noto Kufi Arabic` (`>= 42pt` post-scaling effective font size) & WCAG 2.2 AA contrast
    - Zero premature end-signals and zero banned disclaimers
-5. Reusable card/3D/loop-bridge primitives in `videos/iraq-digital-govt/shorts/cards.py` (`load_short_kufi_pil_font`,
+5. Reusable card/3D/loop-bridge primitives in `shorts/cards.py` (`load_short_kufi_pil_font`,
    `vertical_3d_orbital_network`, `vertical_3d_tower_stack`, `vertical_loop_bridge_card`) and
    PEP 585/604 typing cleanliness.
 """

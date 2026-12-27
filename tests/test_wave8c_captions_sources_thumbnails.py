@@ -24,7 +24,7 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 if str(REPO_ROOT / "plan") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "plan"))
 
-import episode_facts
+from pipeline import episode_facts
 import localization_and_publish as lp
 import sources_tool
 from pipeline import thumbnail_gen as tg
@@ -81,7 +81,7 @@ def test_ar_captions_match_canonical_script_round36_with_zero_violations():
         ).split()
         script_words = CANONICAL_SCRIPT.read_text(encoding="utf-8").split()
         assert caption_words == script_words, (
-            f"{path.name} drifted from canonical videos/iraq-digital-govt/script-round36.txt"
+            f"{path.name} drifted from canonical video/script-round36.txt"
         )
 
     vtt_lines = AR_VTT.read_text(encoding="utf-8").splitlines()

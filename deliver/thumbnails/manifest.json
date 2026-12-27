@@ -10,13 +10,14 @@
   "aspect_ratio": "16:9",
   "bg_color": "#12002B",
   "has_channel_logo": false,
+  "ministry_emblem": "assets/emblems/iraq_ministry_of_communications.svg",
   "font_family": "Noto Kufi Arabic",
   "font_file": "NotoKufiArabic-Bold.ttf",
   "question_count": 2,
   "question_primary": "تخلصك من الورق؟",
   "question_secondary": "لو ضرائب عالتوصيل؟",
   "wcag_contrast": {
-    "question_primary": 10.13,
+    "question_primary": 9.69,
     "question_secondary": 17.26
   },
   "safe_box": [
@@ -45,6 +46,7 @@
       1287
     ]
   },
+  "cover_output_path": "videos/iraq-digital-govt/cover.png",
   "ab_test_ready": true,
   "primary_variant": "variant_a",
   "variant_count": 3,
@@ -61,13 +63,14 @@
       "aspect_ratio": "16:9",
       "bg_color": "#12002B",
       "has_channel_logo": false,
+      "ministry_emblem": "assets/emblems/iraq_ministry_of_communications.svg",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
       "question_primary": "تخلصك من الورق؟",
       "question_secondary": "لو ضرائب عالتوصيل؟",
       "wcag_contrast": {
-        "question_primary": 10.13,
+        "question_primary": 9.69,
         "question_secondary": 17.26
       },
       "safe_box": [
@@ -109,14 +112,15 @@
       "aspect_ratio": "16:9",
       "bg_color": "#12002B",
       "has_channel_logo": false,
+      "ministry_emblem": "assets/emblems/iraq_ministry_of_communications.svg",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
       "question_primary": "94% كاش خارج المصارف؟",
       "question_secondary": "منو يدفع الفاتورة بالأخير؟",
       "wcag_contrast": {
-        "question_primary": 9.84,
-        "question_secondary": 17.53
+        "question_primary": 9.42,
+        "question_secondary": 17.56
       },
       "safe_box": [
         384,
@@ -157,14 +161,15 @@
       "aspect_ratio": "16:9",
       "bg_color": "#12002B",
       "has_channel_logo": false,
+      "ministry_emblem": "assets/emblems/iraq_ministry_of_communications.svg",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
       "question_primary": "5.6 مليار مقابل 84–168 مليون؟",
       "question_secondary": "وين تروح فلوسك بالضبط؟",
       "wcag_contrast": {
-        "question_primary": 10.2,
-        "question_secondary": 17.28
+        "question_primary": 9.76,
+        "question_secondary": 17.32
       },
       "safe_box": [
         384,

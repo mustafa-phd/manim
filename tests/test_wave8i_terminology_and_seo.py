@@ -8,7 +8,7 @@ Enforces:
    `deliver/localization_manifest.json` are concise (<= 60 chars) and strictly monotonic (00:00..28:03).
 3. Zero leaked internal repo paths or internal style-guide notes in `deliver/metadata_seo.md`.
 4. Customs revenue figure in `deliver/metadata_seo.md` matches the canonical script
-   (`videos/iraq-digital-govt/script-round36.txt`) and `episode_facts.py`.
+   (`video/script-round36.txt`) and `episode_facts.py`.
 5. Short 3 includes its comparative margin caveat, Short 4 Article 19 chapter link points to
    the exact canonical Chapter 7 (`ep01_iraq_digital_ministry#ch07_boycott`), and Short 5 GTMI
    figure matches canonical precision (`46.42`).
@@ -27,7 +27,7 @@ for _p in (REPO_ROOT, PLAN_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-import episode_facts
+from pipeline import episode_facts
 import sources_tool as st
 from shorts.scene import (
     SHORT03_BEATS,
@@ -68,7 +68,7 @@ def _iter_wave8i_text_files() -> list[Path]:
         PLAN_DIR / "sources.json",
         PLAN_DIR / "sources_tool.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
-        REPO_ROOT / "videos" / "iraq-digital-govt" / "episode_facts.py",
+        REPO_ROOT / "pipeline" / "episode_facts.py",
         REPO_ROOT / "scripts" / "localization_and_publish.py",
     ]
     explicit_files.extend(sorted(DELIVER_DIR.glob("captions_short*.ar.*")))

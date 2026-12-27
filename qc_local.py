@@ -27,10 +27,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-if str(EPISODE_DIR) not in sys.path:
-    sys.path.insert(1, str(EPISODE_DIR))
+for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from pipeline.audio_master import escape_ffmpeg_filter_path  # noqa: E402
 
@@ -624,17 +623,22 @@ def _non_docstring_string_literals(py_path):
 def _find_premature_closing_promises(root):
     """Flag unproduced future-dated video promises (e.g. 'January 2027') in script or closing shot."""
     findings = []
-    script_path = root / "videos" / "iraq-digital-govt" / "script-round36.txt"
+    episode_dir = root / "videos" / "iraq-digital-govt"
+    script_path = episode_dir / "script-round36.txt"
+    if not script_path.is_file():
+        script_path = root / "video" / "script-round36.txt"
     if script_path.is_file():
         text = script_path.read_text(encoding="utf-8")
         for pat in _PREMATURE_PROMISE_PATTERNS:
             for match in pat.finditer(text):
                 snippet = match.group(0).strip()
                 findings.append(
-                    f"videos/iraq-digital-govt/script-round36.txt: premature future-dated closing promise {snippet!r}"
+                    f"{script_path.relative_to(root).as_posix()}: premature future-dated closing promise {snippet!r}"
                 )
 
-    shots14_path = root / "videos" / "iraq-digital-govt" / "chapters" / "shots14_tests.py"
+    shots14_path = episode_dir / "chapters" / "shots14_tests.py"
+    if not shots14_path.is_file():
+        shots14_path = root / "chapters" / "shots14_tests.py"
     if not shots14_path.is_file():
         shots14_path = root / "shots14_tests.py"
     if shots14_path.is_file():
@@ -657,6 +661,8 @@ def check_retention_pacing(
     """Audit literal & computed static holds across shots*.py/anim*.py and flag premature closing promises."""
     root = Path(repo_root)
     chapters_dir = root / "videos" / "iraq-digital-govt" / "chapters"
+    if not chapters_dir.is_dir():
+        chapters_dir = root / "chapters"
     shot_files = sorted(
         list(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
     ) + sorted(root.glob("shots*.py"))

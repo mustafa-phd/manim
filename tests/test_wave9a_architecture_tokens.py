@@ -6,7 +6,7 @@ Verifies:
 3. Zero upward `components/ -> root` static imports (`theme`, `arabic_text`, `realmedia`, `common`, `audio_master`, `media_selector`).
 4. PEP 562 lazy `components/__init__.py`: importing `components`, `components.tokens`, `components.icons`, or `components.cues`
    does NOT eagerly import `manim` or `numpy`.
-5. Unified design tokens across `theme.py`, `videos/iraq-digital-govt/shorts/theme.py`, and `thumbnail_gen.py` with WCAG 2.2 AA compliance
+5. Unified design tokens across `theme.py`, `shorts/theme.py`, and `thumbnail_gen.py` with WCAG 2.2 AA compliance
    and ZERO raw hex color literals across `components/*.py` (except leaf `tokens.py`), `shorts/*.py`, and `thumbnail_gen.py`.
 6. Canonical deduplicated helpers (`hex_to_rgb`, `rgb_luminance`, `alpha_composite_hex`, `contrast_ratio_rgb`,
    `resolve_kufi_font_path`, `load_kufi_pil_font`, `ChapterPlateEngine`, `make_radial_glow_image`).
@@ -50,7 +50,7 @@ def test_pyproject_no_template_shadowing():
     pythonpath = pytest_opts.get("pythonpath", [])
     testpaths = pytest_opts.get("testpaths", [])
 
-    assert pythonpath == [".", "videos/iraq-digital-govt"], f"Unexpected pythonpath: {pythonpath}"
+    assert pythonpath == ["."], f"Unexpected pythonpath: {pythonpath}"
     assert not any(str(p).startswith("template") for p in pythonpath)
     assert testpaths[0] == "tests", f"Root tests must come first in testpaths: {testpaths}"
 
@@ -384,9 +384,9 @@ def test_plates_always_load_real_photos_and_fallback_to_clean_dark_indigo(tmp_pa
 def test_visual_simplicity_no_pyramid_tower_or_cluttered_icon_stacks():
     """Verify maximum visual simplicity:
     - building_tower_3d uses uniform non-tapering geometry (no stepped pyramid)
-    - videos/iraq-digital-govt/shorts/cards.py load_multicolor_icon has clean circular frame + single icon (no floating dot)
+    - shorts/cards.py load_multicolor_icon has clean circular frame + single icon (no floating dot)
     - components/icons.py exposes simple_icon()
-    - videos/iraq-digital-govt/shorts/scene.py _build_studio_backdrop has zero yellow/gold procedural circles
+    - shorts/scene.py _build_studio_backdrop has zero yellow/gold procedural circles
     """
     from components import icons, three_d
     from shorts.cards import load_multicolor_icon
@@ -412,7 +412,7 @@ def test_visual_simplicity_no_pyramid_tower_or_cluttered_icon_stacks():
     simple = icons.simple_icon("file-lines")
     assert simple.width > 0 and simple.height > 0
 
-    # 4. videos/iraq-digital-govt/shorts/scene.py _build_studio_backdrop has no procedural glow_gold/glow_top/glow_mid circles
+    # 4. shorts/scene.py _build_studio_backdrop has no procedural glow_gold/glow_top/glow_mid circles
     scene_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py").read_text(encoding="utf-8")
     assert "glow_gold" not in scene_src
     assert "glow_top" not in scene_src

@@ -1046,35 +1046,6 @@
     "scrim_opacity": 0.45
   },
   {
-    "path": "ch05_07/darraji.png",
-    "query": "ministerial portrait silhouette placeholder",
-    "context_ar": "صورة رمزية للمنصب الوزاري",
-    "source_type": "procedural_4k_plate",
-    "source_category": "procedural_4k_plate",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (fg_badge)",
-    "width": 720,
-    "height": 720,
-    "plate_width": 720,
-    "plate_height": 720,
-    "resolution": "720x720",
-    "is_4k": false,
-    "semantic_score": 0.85,
-    "ai_fallback": true,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S43CvMinistries"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 2,
-    "aesthetic_harmonious": true,
-    "is_error": false
-  },
-  {
     "path": "ch05_07/documents.jpg",
     "query": "official legal documents folders desk",
     "context_ar": "مسودة القانون والوثائق الرسمية",

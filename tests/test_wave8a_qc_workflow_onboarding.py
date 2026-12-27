@@ -282,12 +282,12 @@ def test_qc_local_retention_pacing_catches_computed_waits_and_premature_promises
 
     # 4. Premature future-dated closing promise (e.g. "January 2027")
     d4 = tmp_path / "promise"
-    (d4 / "videos" / "iraq-digital-govt").mkdir(parents=True)
+    (d4 / "video").mkdir(parents=True)
     (d4 / "shots01_ok.py").write_text(
         "class S:\n    def construct(self):\n        self.wait(0.5)\n",
         encoding="utf-8",
     )
-    (d4 / "videos" / "iraq-digital-govt" / "script-round36.txt").write_text(
+    (d4 / "video" / "script-round36.txt").write_text(
         "See our next episode in January 2027 for the full results.\n",
         encoding="utf-8",
     )
@@ -315,7 +315,7 @@ def test_pyproject_toml_pytest_discovers_root_and_template_without_shadowing():
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     pytest_cfg = data["tool"]["pytest"]["ini_options"]
     assert pytest_cfg["testpaths"] == ["tests", "template/tests"]
-    assert pytest_cfg["pythonpath"] == [".", "videos/iraq-digital-govt"]
+    assert pytest_cfg["pythonpath"] == ["."]
 
 
 def test_makefile_onboarding_preflight_and_all_required_targets():

@@ -156,4 +156,4 @@ qc:
 	$(PYTHON) qc_local.py $(if $(SHOTS),--shots $(SHOTS),)
 
 clean:
-	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ videos/iraq-digital-govt/__pycache__/ videos/iraq-digital-govt/chapters/__pycache__/ videos/iraq-digital-govt/shorts/__pycache__/
+	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ videos/iraq-digital-govt/chapters/__pycache__/ videos/iraq-digital-govt/shorts/__pycache__/

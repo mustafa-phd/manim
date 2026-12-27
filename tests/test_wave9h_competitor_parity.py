@@ -194,7 +194,7 @@ def test_render_all_shorts_masters_audio_and_exports_ar_en_captions(tmp_path: Pa
     monkeypatch.setattr(build_video, "render_native_short", fake_render_native)
     monkeypatch.setattr(audio_master, "render_vertical_short", fake_master)
 
-    out_dir = tmp_path / "videos" / "iraq-digital-govt" / "shorts"
+    out_dir = tmp_path / "shorts"
     cap_dir = tmp_path / "deliver"
     outputs = build_video.render_all_shorts(
         out_dir=out_dir,
@@ -220,8 +220,8 @@ def test_render_all_shorts_masters_audio_and_exports_ar_en_captions(tmp_path: Pa
 
 def test_root_makefile_fixes_short_scene_and_ab_variants():
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "videos/iraq-digital-govt/shorts/scene.py $(SHORT_SCENE)" in mk
-    assert "videos/iraq-digital-govt/shorts/scene.py IraqTrillionShortScene" not in mk
+    assert "shorts/scene.py $(SHORT_SCENE)" in mk
+    assert "shorts/scene.py IraqTrillionShortScene" not in mk
     assert "thumbnail_gen.py --ab-variants" in mk
     assert "STEMS_DIR   ?= deliver/dubbing_stems" in mk
 
@@ -236,7 +236,7 @@ def test_complete_release_bundle_discovery_and_text_only_packaging_without_ffpro
 
     deliver = tmp_path / "deliver"
     (deliver / "thumbnails").mkdir(parents=True)
-    (deliver / "video" / "shorts").mkdir(parents=True)
+    (deliver / "shorts").mkdir(parents=True)
     (deliver / "dubbing_stems").mkdir(parents=True)
 
     # Long-form captions ending at 00:30:00,000 + Short captions ending at 00:00:25,000
@@ -251,7 +251,7 @@ def test_complete_release_bundle_discovery_and_text_only_packaging_without_ffpro
     )
     (deliver / "thumbnails" / "variant_a.png").write_bytes(b"pngA")
     (deliver / "thumbnails" / "manifest.json").write_text('{"variant_count": 3}', encoding="utf-8")
-    (deliver / "video" / "shorts" / "short01_1080x1920.mp4").write_bytes(b"mp4")
+    (deliver / "shorts" / "short01_1080x1920.mp4").write_bytes(b"mp4")
     (deliver / "dubbing_stems" / "dialogue_ar_iq.wav").write_bytes(b"wav")
     (deliver / "dubbing_stems" / "stems_manifest.json").write_text("{}", encoding="utf-8")
 
@@ -638,13 +638,13 @@ def test_rxfark_fbdd104b_non_silent_shorts_cue_timeline_audio_and_loop_risers(tm
     monkeypatch.setattr(audio_master, "render_vertical_short", _fake_render_vertical)
     res = build_video.master_single_short(
         scene_name="short01_cash_vs_tech",
-        out_path=tmp_path / "deliver" / "video" / "shorts" / "short01.mp4",
+        out_path=tmp_path / "deliver" / "shorts" / "short01.mp4",
         repo_root=tmp_path,
         captions_out_dir=tmp_path / "deliver",
         export_captions=True,
         burn_captions=True,
     )
-    assert res == tmp_path / "deliver" / "video" / "shorts" / "short01.mp4"
+    assert res == tmp_path / "deliver" / "shorts" / "short01.mp4"
     assert len(recorded_calls) == 1
     assert recorded_calls[0][2]["timeline_path"] == short_tl
     assert (tmp_path / "deliver" / "captions_short_short01_cash_vs_tech.ar.srt").is_file()
@@ -675,7 +675,7 @@ def test_rxfark_c8f0ef26_av_lock_tension_ducking_closing_bridge_and_template_qc(
     cmd = audio_master.build_finalize_cmd("v.mp4", "vo.wav", "out.mp4")
     assert "--timeline" in cmd and str(tl_p) in cmd
 
-    # 3. High-retention next-video curiosity bridge CTA in videos/iraq-digital-govt/script-round36.txt
+    # 3. High-retention next-video curiosity bridge CTA in video/script-round36.txt
     script_text = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8")
     tail = script_text.strip().splitlines()[-1]
     assert "اكتبوا بالتعليقات" not in tail

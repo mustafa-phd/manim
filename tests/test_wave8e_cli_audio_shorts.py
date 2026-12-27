@@ -205,7 +205,7 @@ class TestWave8EBuildVideoCLIAndPublishing:
             return out
 
         monkeypatch.setattr(build_video, "render_native_short", fake_render_native_short)
-        results = build_video.render_all_shorts(out_dir=tmp_path / "videos" / "iraq-digital-govt" / "shorts")
+        results = build_video.render_all_shorts(out_dir=tmp_path / "shorts")
         assert set(results.keys()) == set(short_scene.SHORTS_CATALOG.keys())
         assert len(rendered) == len(short_scene.SHORTS_CATALOG)
         for slug, out in results.items():
@@ -378,11 +378,11 @@ class TestWave8EBuildVideoCLIAndPublishing:
         assert saved["chapters"]["ch02:preview"]["status"] == "failed"
 
     def test_compute_chapter_content_hash_includes_shared_helpers_and_manifest(self, tmp_path: Path) -> None:
-        (tmp_path / "videos" / "iraq-digital-govt" / "chapters").mkdir(parents=True)
+        (tmp_path / "chapters").mkdir()
         (tmp_path / "pipeline").mkdir()
         (tmp_path / "components").mkdir()
         (tmp_path / "assets").mkdir()
-        (tmp_path / "videos" / "iraq-digital-govt" / "chapters" / "anim01_opening.py").write_text("# ch01\n", encoding="utf-8")
+        (tmp_path / "chapters" / "anim01_opening.py").write_text("# ch01\n", encoding="utf-8")
         (tmp_path / "pipeline/arabic_text.py").write_text("# ar v1\n", encoding="utf-8")
         (tmp_path / "pipeline/theme.py").write_text("# theme v1\n", encoding="utf-8")
         (tmp_path / "components" / "charts.py").write_text("# charts v1\n", encoding="utf-8")
@@ -609,7 +609,7 @@ class TestWave8EAudioMastering:
 
 
 class TestWave8EShortsQualityAndStandards:
-    """Tests for videos/iraq-digital-govt/shorts/theme.py, videos/iraq-digital-govt/shorts/cards.py, videos/iraq-digital-govt/shorts/scene.py, videos/iraq-digital-govt/shorts/captions.py."""
+    """Tests for shorts/theme.py, shorts/cards.py, shorts/scene.py, shorts/captions.py."""
 
     def test_shorts_theme_red_accent_wcag_aa_and_palette_validation(self) -> None:
         ratio_alt = short_theme.contrast_ratio(short_theme.RED_ACCENT, short_theme.SURFACE_ALT)

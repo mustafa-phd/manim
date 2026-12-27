@@ -620,7 +620,7 @@ def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
     )
     assert build_video.parse_git_diff_modified_shots(non_shot_diff, by_file) == []
 
-    # 5. Module-level edit in videos/iraq-digital-govt/chapters/shots03_cloud.py affects only videos/iraq-digital-govt/chapters/shots03_cloud.py classes
+    # 5. Module-level edit in videos/iraq-digital-govt/chapters/shots03_cloud.py affects only its classes
     mod_level_diff = (
         "diff --git a/videos/iraq-digital-govt/chapters/shots03_cloud.py b/videos/iraq-digital-govt/chapters/shots03_cloud.py\n"
         "--- a/videos/iraq-digital-govt/chapters/shots03_cloud.py\n"

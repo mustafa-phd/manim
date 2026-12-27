@@ -13,7 +13,7 @@ import pytest
 from PIL import Image
 
 import build_video
-import episode_facts
+from pipeline import episode_facts
 from pipeline import thumbnail_gen
 from shorts.captions import strip_bidi_controls, validate_webvtt
 from shorts.scene import (

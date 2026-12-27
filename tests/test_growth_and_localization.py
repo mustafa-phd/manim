@@ -12,8 +12,8 @@
      zero banned disclaimers, zero forbidden legacy image-source manifest references).
 2. AST enforcement:
    - Zero legacy `typing.List`, `typing.Dict`, `typing.Tuple`, `typing.Optional`,
-     `typing.Union` aliases across `videos/iraq-digital-govt/shorts/captions.py`, `videos/iraq-digital-govt/shorts/cards.py`,
-     `videos/iraq-digital-govt/shorts/scene.py`, `videos/iraq-digital-govt/shorts/theme.py`, `thumbnail_gen.py`, and
+     `typing.Union` aliases across `shorts/captions.py`, `shorts/cards.py`,
+     `shorts/scene.py`, `shorts/theme.py`, `thumbnail_gen.py`, and
      `scripts/localization_and_publish.py`.
    - Explicit `timeout=` on 100% of `subprocess.run` calls in
      `scripts/localization_and_publish.py`.

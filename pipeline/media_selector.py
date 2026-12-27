@@ -2,7 +2,7 @@
 """Smart shot-to-image selection, HTTPS allowlist validation, and cinematic plate fallback.
 
 Maps every image reference across shots01..14, anim01..14, and realmedia.py to
-semantic shot descriptions grounded in videos/iraq-digital-govt/script-round36.txt.
+semantic shot descriptions grounded in video/script-round36.txt.
 
 - Enforces strict HTTPS domain allowlist from image-source-domains.txt.
 - Rejects watermarked / stock-logo / corporate-branded candidates.
@@ -279,7 +279,7 @@ THEME_LIBRARY = {
     "liquid_col": ("amber liquid column graphic", "عمود سائل بياني شفاف", "fg_column", GOLD_RGB, True),
     "chip_metallic_helium13c_v1": ("metallic microchip processor", "شريحة معالج معدنية ثلاثية الأبعاد", "fg_chip", SKY_RGB, True),
     "darraji": ("ministerial portrait silhouette placeholder", "صورة رمزية للمنصب الوزاري", "fg_badge", SKY_RGB, True),
-    # Shot-specific semantic visual matches (100% deduplicated, grounded in videos/iraq-digital-govt/script-round36.txt)
+    # Shot-specific semantic visual matches (100% deduplicated, grounded in video/script-round36.txt)
     "s12_ur_portal_1048": ("network fiber switch rack government portal", "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية", "servers", GOLD_RGB, False),
     "s13_iraqpass_identity": ("biometric digital identity smartphone authentication", "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا", "security", TEAL_RGB, False),
     "s16_digital_dinar_coin": ("Iraqi dinar currency digital finance macro", "مشروع الدينار الرقمي حصراً بيد البنك المركزي العراقي", "finance", GOLD_RGB, False),
@@ -554,6 +554,13 @@ CURATED_REMOTE_ASSETS = {
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Debating chamber of the Scottish Parliament (2025) (2).jpg)",
     },
+    "ch02_04/delivery_boxes.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/14_Ramadhan_Street.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/14_Ramadhan_Street.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:14 Ramadhan Street.jpg — Baghdad commercial boulevard)",
+    },
     "ch02_04/s18_iraqi_cloud_promise.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
@@ -567,14 +574,6 @@ CURATED_REMOTE_ASSETS = {
         "source_domain": "upload.wikimedia.org",
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Duga-1 radar data center interior server room 2018.jpg)",
-    },
-    # Unbranded 4K delivery parcels / courier photo (zero commercial logos)
-    "ch02_04/delivery_boxes.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Food_delivery_driver_delivering_online_order.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Food_delivery_driver_delivering_online_order.jpg",
-        "source_domain": "upload.wikimedia.org",
-        "license": "CC BY 2.0",
-        "attribution": "Wikimedia Commons (File:Food delivery driver delivering online order.jpg — unbranded delivery parcels)",
     },
 }
 
@@ -1978,6 +1977,8 @@ def discover_shot_classes():
             continue
         fpath = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / fname
         if not fpath.exists():
+            fpath = REPO_ROOT / "chapters" / fname
+        if not fpath.exists():
             fpath = REPO_ROOT / fname
         if not fpath.exists():
             continue
@@ -2021,6 +2022,8 @@ def discover_referenced_assets():
             fpath = REPO_ROOT / "components" / "realmedia.py"
         elif fname.startswith("shots"):
             fpath = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / fname
+            if not fpath.exists():
+                fpath = REPO_ROOT / "chapters" / fname
         else:
             fpath = REPO_ROOT / fname
         if not fpath.exists():

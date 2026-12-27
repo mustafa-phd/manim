@@ -92,7 +92,7 @@ def test_pyproject_toml_discovers_root_and_template_without_shadowing():
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     pytest_opts = data["tool"]["pytest"]["ini_options"]
     assert pytest_opts["testpaths"] == ["tests", "template/tests"]
-    assert pytest_opts["pythonpath"] == [".", "videos/iraq-digital-govt"]
+    assert pytest_opts["pythonpath"] == ["."]
     assert not any(p.startswith("template") for p in pytest_opts["pythonpath"])
 
 

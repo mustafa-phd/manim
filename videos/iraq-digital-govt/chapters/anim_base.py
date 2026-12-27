@@ -13,10 +13,9 @@ from pathlib import Path
 
 EPISODE_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = EPISODE_DIR.parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-if str(EPISODE_DIR) not in sys.path:
-    sys.path.insert(1, str(EPISODE_DIR))
+for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from components.sync import SyncedChapterScene
 
