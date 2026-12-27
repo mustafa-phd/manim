@@ -132,3 +132,101 @@ def test_components_plates_grading_when_numpy_available():
     img = pil_img.new("RGB", (320, 180), (180, 120, 60))
     graded = plates.grade_image(img)
     assert graded.size == (320, 180)
+
+
+def test_rtl_arabic_multiline_alignment_and_list_helpers():
+    pytest.importorskip("manim")
+    from components.arabic import ar, ar_bullets, ar_lines, ar_numbered_list, ar_paragraph
+    from components.badges import fit_arabic_text, icon_label_block, secondary_lines
+    from components.layout import MOBILE_CAPTION_FLOOR_Y, SAFE_X, SAFE_Y, place_rtl, rtl_stack
+
+    # 1. Multi-line ar() defaults to RIGHT alignment (not Pango LTR left)
+    ml = ar("السطر الأول أطول بكثير من الثاني\nقصير", size=40)
+    assert getattr(ml, "_is_ar_multiline", False) and len(ml.submobjects) == 2
+    r0, r1 = ml.submobjects[0].get_right()[0], ml.submobjects[1].get_right()[0]
+    l0, l1 = ml.submobjects[0].get_left()[0], ml.submobjects[1].get_left()[0]
+    assert abs(r0 - r1) < 1e-2, f"Expected right-aligned lines, got rights {r0:.3f} vs {r1:.3f}"
+    assert abs(l0 - l1) > 0.3, "Unequal-length lines should not share a left edge"
+
+    # Explicit CENTER alignment centers lines
+    ml_c = ar("السطر الأول أطول بكثير من الثاني\nقصير", size=40, alignment="CENTER")
+    assert abs(ml_c.submobjects[0].get_center()[0] - ml_c.submobjects[1].get_center()[0]) < 1e-2
+
+    # 2. ar_lines, ar_paragraph, fit_arabic_text, secondary_lines all right-align by default
+    for mob in (
+        ar_lines(["عنوان طويل جداً للتجربة", "قصير"], size=40),
+        ar_paragraph("هذا نص عربي متعدد الأسطر يوضح التزام المحاذاة من اليمين إلى اليسار", max_width=5.2, size=38),
+        fit_arabic_text("هذا نص عربي متعدد الأسطر يوضح التزام المحاذاة من اليمين", max_width=4.6, size=38),
+        secondary_lines(["سطر أول طويل نسبياً", "قصير"], max_width=5.0, size=40),
+    ):
+        assert len(mob.submobjects) >= 2
+        rights = [m.get_right()[0] for m in mob.submobjects]
+        assert max(rights) - min(rights) < 1e-2, f"Expected right-aligned stack, got rights={rights}"
+
+    # 3. Bullet list, numbered list, and icon_label_block put markers/icons on the RIGHT
+    bullets = ar_bullets(["التحول الرقمي الحكومي", "توحيد الخدمات الإلكترونية"], size=38, max_width=8.0)
+    for row in bullets.rows:
+        assert row.marker.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
+    marker_rights = [row.marker.get_right()[0] for row in bullets.rows]
+    assert max(marker_rights) - min(marker_rights) < 1e-2
+
+    numbered = ar_numbered_list(["الخطوة الأولى", "الخطوة الثانية الأطول"], size=38, max_width=8.0)
+    for row in numbered.rows:
+        assert row.badge.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
+
+    ib = icon_label_block("الأمن السيبراني", subtitle="حماية البيانات الحكومية", icon_name="shield-fill")
+    assert ib.icon_mob.get_left()[0] >= ib.text_mob.get_right()[0] - 1e-2
+
+    # 4. rtl_stack defaults to aligned_edge=RIGHT and place_rtl respects SMPTE + caption floor
+    stack = rtl_stack(ar("سطر طويل جداً في الأعلى", size=40), ar("قصير", size=40))
+    assert abs(stack.submobjects[0].get_right()[0] - stack.submobjects[1].get_right()[0]) < 1e-2
+    place_rtl(stack, top_y=2.8)
+    assert stack.get_right()[0] <= SAFE_X + 1e-3
+    assert stack.get_left()[0] >= -SAFE_X - 1e-3
+    assert stack.get_top()[1] <= SAFE_Y + 1e-3
+    assert stack.get_bottom()[1] >= MOBILE_CAPTION_FLOOR_Y - 1e-3
+
+
+def test_rich_rtl_infographic_helpers_and_chapter_exports():
+    pytest.importorskip("manim")
+    from chapters import _helpers
+    from components.layout import effective_font_size
+    from components.three_d import institutional_plaque_3d
+
+    # Verify typography scale tiers & exports on chapters._helpers
+    assert _helpers.SIZE.hero_kpi > _helpers.SIZE.headline > _helpers.SIZE.subhead >= _helpers.SIZE.body >= 38
+    assert _helpers.MOBILE_CAPTION_FLOOR_Y == -2.55
+
+    # Glass card, comparison columns, KPI badge, progress bar, timeline nodes
+    gc = _helpers.glass_card(
+        "الخدمات الرقمية",
+        bullets=["إصدار البطاقة الموحدة", "الدفع الإلكتروني"],
+        icon_name="shield-fill",
+    )
+    assert effective_font_size(gc) >= MIN_FONT_SIZE - 0.1
+
+    cols = _helpers.comparison_columns(
+        "الواقع الحالي",
+        "الهدف المنشود",
+        right_items=["معاملات ورقية", "انتظار طويل"],
+        left_items=["بوابة موحدة", "خدمة فورية"],
+    )
+    assert cols.right_col.get_center()[0] > cols.left_col.get_center()[0]
+
+    badge = _helpers.kpi_badge("85%", "نسبة الإنجاز الرقمي", icon_name="check-circle-fill")
+    assert badge.accent_bar.get_center()[0] > badge.content.get_center()[0]
+
+    pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%")
+    assert abs(pbar.fill.get_right()[0] - pbar.track.get_right()[0]) < 1e-2
+    assert pbar.label_mob.get_center()[0] > pbar.value_mob.get_center()[0]
+
+    tl_v = _helpers.timeline_nodes_rtl([("2023", "إطلاق البوابة"), ("2025", "توسيع الخدمات")], orientation="vertical")
+    for row in tl_v.rows:
+        assert row.node.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
+
+    tl_h = _helpers.timeline_nodes_rtl([("2023", "البداية"), ("2025", "التوسع")], orientation="horizontal")
+    assert tl_h.nodes[0].get_center()[0] > tl_h.nodes[-1].get_center()[0]
+
+    plaque = institutional_plaque_3d("عنوان المؤسسة", subtitle="وصف مختصر من اليمين")
+    assert effective_font_size(plaque) >= MIN_FONT_SIZE - 0.1
+

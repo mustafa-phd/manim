@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from manim import (BOLD, DOWN, RIGHT, UP, Circle, Group, Line,
+from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
                    MarkupText, RoundedRectangle, VGroup)
 
 from components.arabic import AR_FONT, ar
@@ -228,11 +228,11 @@ def num(text, size=44, color=C.TEXT, bg=C.BG):
     return _num_markup(s, size=size, color=safe_color)
 
 
-def big(text, size=84, color=CREAM, shadow=False, bg=None):
-    """Primary Arabic display label at full brightness (no black shadow copy)."""
+def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT"):
+    """Primary Arabic display label at full brightness (right-aligned by default for multi-line)."""
     safe_color = _text_color(color, bg) if bg is not None else color
     allow = any(ch.isdigit() for ch in text)
-    return ar(text, size=size, color=safe_color, allow_latin=allow)
+    return ar(text, size=size, color=safe_color, allow_latin=allow, alignment=alignment)
 
 
 def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG):
@@ -283,24 +283,32 @@ def _split_arabic_lines(text, num_lines):
     for idx, word in enumerate(words):
         rem_words = len(words) - idx
         rem_lines = num_lines - len(lines)
-        if cur and (rem_words == rem_lines - 1 or (cur_len + 1 + len(word) > target * 1.12 and len(lines) < num_lines - 1)):
-            lines.append(" ".join(cur))
-            cur = [word]
-            cur_len = len(word)
-        else:
-            cur.append(word)
-            cur_len += len(word) + (1 if len(cur) > 1 else 0)
+        if cur and len(lines) < num_lines - 1:
+            if rem_words == rem_lines - 1:
+                lines.append(" ".join(cur))
+                cur = [word]
+                cur_len = len(word)
+                continue
+            with_word = cur_len + 1 + len(word)
+            if with_word > target and abs(with_word - target) > abs(cur_len - target):
+                lines.append(" ".join(cur))
+                cur = [word]
+                cur_len = len(word)
+                continue
+        cur.append(word)
+        cur_len += len(word) + (1 if len(cur) > 1 else 0)
     if cur:
         lines.append(" ".join(cur))
     return lines
 
 
 def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
-                    buff=0.14, max_lines=3, min_font_size=MIN_FONT_SIZE):
+                    buff=0.14, max_lines=3, min_font_size=MIN_FONT_SIZE,
+                    aligned_edge=RIGHT):
     """Render Arabic text fitting `max_width` without ever crushing below `min_font_size` (38pt).
 
     Scales down proportionally only within `[min_font_size, size]`; if the single line would
-    drop below `min_font_size`, wraps multi-word Arabic text into balanced lines instead.
+    drop below `min_font_size`, wraps multi-word Arabic text into balanced right-aligned lines.
     """
     safe_size = max(int(min_font_size), int(size))
     mob = big(str(text), size=safe_size, color=color, bg=bg)
@@ -315,7 +323,9 @@ def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
         best_grp = None
         for n_lines in range(2, min(max_lines, len(words)) + 1):
             lines = _split_arabic_lines(text, n_lines)
-            grp = VGroup(*[big(ln, size=line_pt, color=color, bg=bg) for ln in lines]).arrange(DOWN, buff=buff)
+            grp = VGroup(*[big(ln, size=line_pt, color=color, bg=bg) for ln in lines]).arrange(
+                DOWN, buff=buff, aligned_edge=aligned_edge
+            )
             _fit_mob(grp, max_width=max_width, min_font_size=min_font_size)
             best_grp = grp
             if grp.width <= max_width + 1e-6:
@@ -325,10 +335,13 @@ def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
     return _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
 
 
-def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH):
-    """Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo."""
+def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH, aligned_edge=RIGHT):
+    """Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo (right-aligned by default)."""
     safe_color = _text_color(color, C.BG)
-    return fit_arabic_text(text, max_width=max_width, size=size, color=safe_color, bg=C.BG, max_lines=2)
+    return fit_arabic_text(
+        text, max_width=max_width, size=size, color=safe_color, bg=C.BG,
+        max_lines=2, aligned_edge=aligned_edge,
+    )
 
 
 def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=0.90,
@@ -433,12 +446,183 @@ def bottom_note(text, y, color=SKY, max_width=10.9, size=56):
     return hero_plaque(note, safe_border, pad_x=0.45, pad_y=0.20)
 
 
-def secondary_lines(lines, color=GOLD, max_width=4.5, size=54, text_color=CREAM, buff=0.16):
-    """Stacked cream qualifier lines keeping readable effective size (>= 38pt)."""
+def secondary_lines(lines, color=GOLD, max_width=4.5, size=54, text_color=CREAM, buff=0.16,
+                    aligned_edge=RIGHT):
+    """Stacked cream qualifier lines keeping readable effective size (>= 38pt), right-aligned by default."""
     safe_text = _text_color(text_color, C.BG)
-    mob = VGroup(*[big(t, size=size, color=safe_text, bg=C.BG) for t in lines]).arrange(DOWN, buff=buff)
+    mob = VGroup(*[big(t, size=size, color=safe_text, bg=C.BG) for t in lines]).arrange(
+        DOWN, buff=buff, aligned_edge=aligned_edge
+    )
     _fit_mob(mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
     return mob
+
+
+def icon_label_block(
+    title,
+    subtitle=None,
+    *,
+    icon_name="check-circle-fill",
+    accent=GOLD,
+    title_size=44,
+    sub_size=38,
+    max_width=6.4,
+    icon_height=0.58,
+    buff=0.28,
+    bg=C.BG,
+    with_badge=True,
+):
+    """RTL icon + label block: icon on the RIGHT, right-aligned Arabic title & optional subtitle flowing LEFT."""
+    eff_bg = C.BG if bg is None else bg
+    safe_accent = _ui_color(accent, eff_bg)
+    fg_title = _text_color(CREAM, eff_bg)
+    fg_sub = _text_color(C.TEXT_SOFT, eff_bg)
+
+    if with_badge:
+        badge_r = max(0.36, icon_height * 0.68)
+        badge_fill = C.SURFACE_CARD
+        eff_badge_bg = alpha_composite_hex(badge_fill, eff_bg, 0.88)
+        ring = Circle(
+            radius=badge_r,
+            fill_color=badge_fill,
+            fill_opacity=0.88,
+            stroke_color=safe_accent,
+            stroke_width=2.4,
+        )
+        ic = safe_deep_icon(icon_name, safe_accent, eff_badge_bg, height=icon_height)
+        ic.move_to(ring.get_center())
+        icon_mob = Group(ring, ic)
+    else:
+        icon_mob = safe_deep_icon(icon_name, safe_accent, eff_bg, height=icon_height)
+
+    text_max_w = max(2.0, float(max_width) - icon_mob.width - float(buff))
+    t_mob = fit_arabic_text(
+        str(title),
+        max_width=text_max_w,
+        size=max(MIN_FONT_SIZE, int(title_size)),
+        color=fg_title,
+        bg=eff_bg,
+        max_lines=2,
+        aligned_edge=RIGHT,
+    )
+    if subtitle:
+        s_mob = fit_arabic_text(
+            str(subtitle),
+            max_width=text_max_w,
+            size=max(MIN_FONT_SIZE, int(sub_size)),
+            color=fg_sub,
+            bg=eff_bg,
+            max_lines=3,
+            aligned_edge=RIGHT,
+        )
+        text_grp = VGroup(t_mob, s_mob).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+    else:
+        text_grp = t_mob
+
+    text_grp.next_to(icon_mob, LEFT, buff=buff)
+    if subtitle:
+        icon_mob.set_y(t_mob.get_center()[1])
+    else:
+        icon_mob.set_y(text_grp.get_center()[1])
+    block = Group(text_grp, icon_mob)
+    block.icon_mob = icon_mob
+    block.text_mob = text_grp
+    return block
+
+
+def kpi_badge(
+    value,
+    label,
+    *,
+    unit=None,
+    is_percent=False,
+    accent=GOLD,
+    icon_name=None,
+    value_size=76,
+    label_size=38,
+    width=4.4,
+    fill=C.SURFACE_CARD,
+    opacity=0.76,
+    radius=0.20,
+):
+    """Sleek translucent KPI stat badge with crisp right accent bar, BiDi-immune value, and right-aligned label."""
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    safe_accent = _ui_color(accent, eff_bg)
+    val_str = str(value)
+    use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
+    val_fg = ensure_contrast(accent, eff_bg, large=True)
+    val_mob = (
+        pct_num(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=eff_bg)
+        if use_pct
+        else bignum(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=eff_bg)
+    )
+    max_inner = max(2.2, float(width) - 0.85)
+    _fit_mob(val_mob, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
+
+    lbl_fg = ensure_contrast(CREAM, eff_bg)
+    lbl_mob = fit_arabic_text(
+        str(label),
+        max_width=max_inner,
+        size=max(MIN_FONT_SIZE, int(label_size)),
+        color=lbl_fg,
+        bg=eff_bg,
+        max_lines=2,
+        aligned_edge=RIGHT,
+    )
+    text_parts = [val_mob]
+    if unit:
+        u_mob = fit_arabic_text(
+            str(unit),
+            max_width=max_inner,
+            size=MIN_FONT_SIZE,
+            color=ensure_contrast(C.TEXT_SOFT, eff_bg),
+            bg=eff_bg,
+            max_lines=1,
+            aligned_edge=RIGHT,
+        )
+        text_parts.append(u_mob)
+    text_parts.append(lbl_mob)
+    stack = VGroup(*text_parts).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+
+    if icon_name:
+        ic = safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.58)
+        stack.next_to(ic, LEFT, buff=0.28)
+        ic.set_y(val_mob.get_center()[1])
+        inner = Group(stack, ic)
+    else:
+        inner = stack
+
+    w = max(float(width), inner.width + 0.86)
+    h = max(1.75, inner.height + 0.56)
+    border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.55)
+    shell = RoundedRectangle(
+        corner_radius=radius,
+        width=w,
+        height=h,
+        fill_color=fill,
+        fill_opacity=opacity,
+        stroke_color=C.BORDER,
+        stroke_width=1.6,
+        stroke_opacity=border_op,
+    )
+    accent_strip = RoundedRectangle(
+        corner_radius=0.04,
+        width=0.085,
+        height=max(0.5, h - radius * 1.4),
+        fill_color=safe_accent,
+        fill_opacity=1.0,
+        stroke_width=0,
+    )
+    accent_strip.move_to([shell.get_right()[0] - 0.10, shell.get_center()[1], 0])
+    inner.move_to([
+        accent_strip.get_left()[0] - 0.28 - inner.width / 2.0,
+        shell.get_center()[1],
+        0,
+    ])
+    badge = Group(shell, accent_strip, inner)
+    badge.shell = shell
+    badge.accent_bar = accent_strip
+    badge.content = inner
+    return badge
 
 
 def arabic_question(size=235, color=GOLD, bg=C.BG):
@@ -511,6 +695,7 @@ __all__ = [
     "icon", "deep_icon", "safe_deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "fit_arabic_text",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
-    "hero_plaque", "bottom_note", "secondary_lines", "arabic_question", "qmark",
+    "hero_plaque", "bottom_note", "secondary_lines", "icon_label_block", "kpi_badge",
+    "arabic_question", "qmark",
     "badge_clear", "divider", "emblem_medallion", "icon_divider",
 ]

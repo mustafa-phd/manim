@@ -14,7 +14,7 @@ also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene
 import math
 
 import numpy as np
-from manim import (DOWN, LEFT, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
+from manim import (DOWN, LEFT, ORIGIN, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
                    Line3D, Prism, Rectangle, Sphere, Surface, Torus, VGroup)
 
 from components.badges import (_dark_ui_opacity, big, bignum,
@@ -587,6 +587,7 @@ def institutional_plaque_3d(
     subtitle_size=38,
     value_size=64,
     tilt_deg=None,
+    aligned_edge=None,
 ):
     """Multi-layered 3D institutional plaque with beveled Prism slab, metallic
     accent trims, optional bundled duotone icon, KPI readout, and Arabic typography."""
@@ -594,6 +595,11 @@ def institutional_plaque_3d(
     trim_color = _ui_color_dual(accent or C.GOLD, slab_color, C.BG)
     # Clamp extrusion depth so over-extruded 3D plaques never project over or clip Arabic labels
     safe_depth = min(max(0.12, float(depth)), 0.42)
+    eff_aligned_edge = aligned_edge if aligned_edge is not None else (ORIGIN if value_text is not None else RIGHT)
+    is_right = bool(
+        eff_aligned_edge is RIGHT
+        or (hasattr(eff_aligned_edge, "__len__") and eff_aligned_edge[0] > 0.5)
+    )
 
     content_parts = []
     max_inner = width - 0.90
@@ -611,7 +617,7 @@ def institutional_plaque_3d(
     t_fg = ensure_contrast(C.CREAM, slab_color)
     t_mob = fit_arabic_text(
         str(title), max_width=max_inner, size=max(MIN_FONT_SIZE, int(title_size)),
-        color=t_fg, max_lines=2,
+        color=t_fg, max_lines=2, aligned_edge=eff_aligned_edge,
     )
     content_parts.append(t_mob)
 
@@ -619,11 +625,11 @@ def institutional_plaque_3d(
         s_fg = ensure_contrast(C.TEXT_MUTED, slab_color)
         s_mob = fit_arabic_text(
             str(subtitle), max_width=max_inner, size=max(MIN_FONT_SIZE, int(subtitle_size)),
-            color=s_fg, max_lines=2,
+            color=s_fg, max_lines=2, aligned_edge=eff_aligned_edge,
         )
         content_parts.append(s_mob)
 
-    content_grp = VGroup(*content_parts).arrange(DOWN, buff=0.18)
+    content_grp = VGroup(*content_parts).arrange(DOWN, buff=0.18, aligned_edge=eff_aligned_edge)
     max_inner_h = max(0.6, height - 0.60)
     _fit_height_guarded(content_grp, max_inner_h, min_font_size=MIN_FONT_SIZE)
     eff_width = max(float(width), float(content_grp.width) + 0.80)
@@ -635,7 +641,8 @@ def institutional_plaque_3d(
             _rx, _ry = float(tilt_deg[0]), float(tilt_deg[1])
         tilt_pad_y = abs(math.sin(math.radians(_rx)) * math.sin(math.radians(_ry))) * eff_width
     eff_height = max(float(height), float(content_grp.height) + 0.68 + tilt_pad_y)
-    content_grp.move_to([0.0, 0.0, safe_depth / 2.0 + 0.05])
+    content_x = (eff_width / 2.0 - 0.44 - content_grp.width / 2.0) if is_right else 0.0
+    content_grp.move_to([content_x, 0.0, safe_depth / 2.0 + 0.05])
 
     # Non-overlapping Z-planes eliminate Cairo z-fighting and notched corners when tilted
     back_d = safe_depth * 0.36

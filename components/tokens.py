@@ -349,8 +349,42 @@ def validate_palette(pairs=WCAG_PALETTE_PAIRS, palette=None, exhaustive=True):
     return results
 
 
-SIZE = SimpleNamespace(display=72, h1=52, h2=40, body=38, caption=38, minimum=MIN_FONT_SIZE)
-SP = SimpleNamespace(xs=0.125, sm=0.25, md=0.5, lg=1.0, xl=1.5)
+SIZE = SimpleNamespace(
+    hero_kpi=120,
+    stat=96,
+    display=72,
+    headline=56,
+    h1=52,
+    subhead=44,
+    h2=40,
+    body=38,
+    caption=38,
+    footnote=38,
+    minimum=MIN_FONT_SIZE,
+)
+TYPOGRAPHY_TIERS = SimpleNamespace(
+    hero_kpi=SIZE.hero_kpi,
+    stat=SIZE.stat,
+    headline=SIZE.headline,
+    subhead=SIZE.subhead,
+    body=SIZE.body,
+    footnote=SIZE.footnote,
+)
+SP = SimpleNamespace(
+    xs=0.125,
+    sm=0.25,
+    md=0.5,
+    lg=1.0,
+    xl=1.5,
+    line=0.18,
+    stack=0.26,
+    section=0.48,
+    card_pad_x=0.42,
+    card_pad_y=0.32,
+)
+MOBILE_CAPTION_FLOOR_Y = -2.55
+SMPTE_SAFE_MAX_X = 5.8
+SMPTE_SAFE_MAX_Y = 3.3
 DUR = SimpleNamespace(
     fast_01=0.07,
     fast_02=0.11,
