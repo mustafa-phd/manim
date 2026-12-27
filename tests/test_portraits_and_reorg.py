@@ -1,5 +1,5 @@
 """Unit tests for the Iraq Digital Government episode reorg, high-res framed people portraits,
-official Iraqi Ministry of Communications emblem in cover/thumbnails, and headless shorts import."""
+official Iraqi Ministry of Digital Economy & Governance (MoDEG) emblem in cover/thumbnails, and headless shorts import."""
 
 from __future__ import annotations
 
@@ -13,7 +13,10 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 PEOPLE_DIR = REPO_ROOT / "assets" / "people"
-EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
+EMBLEMS_DIR = REPO_ROOT / "assets" / "emblems"
+MODEG_ICON = EMBLEMS_DIR / "modeg-icon.jpg"
+MODEG_BG = EMBLEMS_DIR / "modeg-bg.png"
+LEGACY_COMM_EMBLEM = EMBLEMS_DIR / "iraq_ministry_of_communications.svg"
 
 
 def test_episode_directory_layout_and_clean_root():
@@ -38,14 +41,19 @@ def test_episode_directory_layout_and_clean_root():
         "People portraits must live in root assets/people/, not videos/iraq-digital-govt/images/people/"
     )
 
-    # Zero stray portrait PNGs or SVGs at repo root (preserve owner-uploaded non-portrait assets like modeg-bg.png)
-    stray_portraits = [
+    # Zero stray portrait PNGs, root MoDEG logo files, or SVGs at repo root
+    stray_root_images = [
         p
-        for p in list(REPO_ROOT.glob("*.png")) + list(REPO_ROOT.glob("*.svg"))
-        if any(stem in p.stem for stem in ("علي الزيدي", "محمد صاحب الدراجي", "خلفية فيديو يوتيوب"))
+        for p in list(REPO_ROOT.glob("*.png"))
+        + list(REPO_ROOT.glob("*.jpg"))
+        + list(REPO_ROOT.glob("*.svg"))
+        if any(
+            stem in p.stem
+            for stem in ("علي الزيدي", "محمد صاحب الدراجي", "خلفية فيديو يوتيوب", "modeg-bg", "modeg-icon")
+        )
     ]
     root_svgs = list(REPO_ROOT.glob("*.svg"))
-    assert stray_portraits == [], f"Stray portrait/legacy files at repo root: {stray_portraits}"
+    assert stray_root_images == [], f"Stray portrait/emblem files at repo root: {stray_root_images}"
     assert root_svgs == [], f"Stray SVG files at repo root: {root_svgs}"
 
     # Zero IMAGE-SOURCES.md anywhere
@@ -150,23 +158,32 @@ def test_multi_person_portraits_enforce_identical_dimensions():
 
 
 def test_official_ministry_emblem_and_cover_thumbnail():
-    """Official Iraqi Ministry of Communications emblem is bundled and composited into 4K cover."""
+    """Official Iraqi Ministry of Digital Economy & Governance (MoDEG) emblems are bundled and composited into 4K cover."""
     from pipeline import thumbnail_gen
 
-    assert EMBLEM_SVG.is_file(), "Official ministry emblem SVG missing"
-    svg_text = EMBLEM_SVG.read_text(encoding="utf-8", errors="ignore")
-    assert "<svg" in svg_text.lower()
+    assert not LEGACY_COMM_EMBLEM.exists(), (
+        "Legacy/wrong Iraqi Ministry of Communications emblem must be deleted"
+    )
+    assert MODEG_ICON.is_file(), "Official MoDEG icon emblem missing: assets/emblems/modeg-icon.jpg"
+    assert MODEG_BG.is_file(), "Official MoDEG banner artwork missing: assets/emblems/modeg-bg.png"
+    with Image.open(MODEG_ICON) as im:
+        assert im.width >= 1000 and im.height >= 1000, f"MoDEG icon too small: {im.size}"
+    with Image.open(MODEG_BG) as im:
+        assert im.width >= 1000 and im.height >= 400, f"MoDEG banner too small: {im.size}"
 
-    assert thumbnail_gen.OFFICIAL_MINISTRY_EMBLEM_SVG == EMBLEM_SVG
+    assert thumbnail_gen.OFFICIAL_MINISTRY_EMBLEM == MODEG_ICON
+    assert thumbnail_gen.OFFICIAL_MODEG_EMBLEM == MODEG_ICON
+    assert thumbnail_gen.OFFICIAL_MODEG_BANNER == MODEG_BG
 
     cover = EPISODE_DIR / "cover.png"
     assert cover.is_file(), "videos/iraq-digital-govt/cover.png missing"
     with Image.open(cover) as im:
         assert im.size == (3840, 2160), f"Cover must be 4K (3840x2160), got {im.size}"
 
-    # Deleted legacy SVG must never be referenced
+    # Deleted legacy emblems must never be referenced
     src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")
     assert "خلفية فيديو يوتيوب" not in src
+    assert "iraq_ministry_of_communications" not in src
 
 
 def test_shorts_theme_and_qc_audit_work_without_manim():

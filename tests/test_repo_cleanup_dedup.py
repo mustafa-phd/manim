@@ -99,3 +99,12 @@ def test_brand_assets_and_root_directory_clean():
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), (
         "Leftover IMAGE-SOURCES.md must not exist at repo root"
     )
+    for root_modeg in ("modeg-bg.png", "modeg-icon.jpg"):
+        assert not (REPO_ROOT / root_modeg).exists(), (
+            f"Official MoDEG logo must live in assets/emblems/, not repo root: {root_modeg}"
+        )
+    assert not (REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg").exists(), (
+        "Legacy Communications emblem must be deleted"
+    )
+    assert (REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg").is_file()
+    assert (REPO_ROOT / "assets" / "emblems" / "modeg-bg.png").is_file()
