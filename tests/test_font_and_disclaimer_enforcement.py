@@ -59,6 +59,11 @@ _EXCLUDED_DIR_PARTS = {
 }
 
 _SELF_REL = Path("tests/test_font_and_disclaimer_enforcement.py")
+# Negative-assertion test files that intentionally construct forbidden font inputs
+# (e.g. font="DejaVu Sans", "Arial") to verify runtime rejection.
+_NEGATIVE_FONT_TEST_FILES = {
+    Path("tests/test_shorts_thumbnails.py"),
+}
 
 
 def _iter_repo_files(suffixes):
@@ -113,6 +118,8 @@ def test_all_manim_text_calls_enforce_noto_kufi_arabic():
     text_ctors = {"Text", "MarkupText", "Paragraph"}
 
     for path, rel in _iter_repo_files({".py"}):
+        if rel in _NEGATIVE_FONT_TEST_FILES:
+            continue
         src = path.read_text(encoding="utf-8")
         tree = ast.parse(src, filename=str(path))
         for node in ast.walk(tree):
@@ -193,6 +200,8 @@ def test_no_forbidden_fonts_or_pango_overrides_in_code_and_svgs():
 
     # 1. Python files: check Pango font_family=/face= and forbidden font literals
     for path, rel in _iter_repo_files({".py"}):
+        if rel in _NEGATIVE_FONT_TEST_FILES:
+            continue
         src = path.read_text(encoding="utf-8")
         for lineno, line in enumerate(src.splitlines(), start=1):
             for m in _PANGO_FONT_ATTR_RE.finditer(line):
