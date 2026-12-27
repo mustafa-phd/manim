@@ -1,18 +1,38 @@
-"""Parameterized RTL data-visualization components (counters, bars, rings, waffles).
+"""Parameterized true-3D RTL data-visualization components (counters, bars, rings,
+waffles, timelines, gauges, and stat cards) with WCAG 2.2 AA contrast compliance.
 
 Every chart grows/reads right-to-left (0 on the right, 100 on the left) or
-clockwise from 12 o'clock, built on native Manim primitives without Tex/LTR
-BarChart defects.
+clockwise from 12 o'clock, built on native Manim 3D primitives and
+`components/three_d.py` helpers without Tex/LTR BarChart defects.
+All colors are sourced from `theme.C` semantic tokens and validated via
+`theme.ensure_contrast` (>= 4.5:1 for text, >= 3.0:1 for non-text UI graphics).
 """
 import math
 from functools import partial
 
-from manim import (BOLD, DOWN, LEFT, RIGHT, UP, AnnularSector, Arc,
-                   DecimalNumber, Dot, Group, Line, Rectangle,
-                   RoundedRectangle, Text, VGroup)
+import numpy as np
+from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Cylinder, DecimalNumber,
+                   Group, Line3D, Prism, Sphere, Text, VGroup)
 
 from arabic_text import AR_FONT
-from components.badges import CREAM, GOLD, big, bignum, pct_num
+from components.badges import big, bignum, pct_num
+from components.three_d import (_apply_tilt, _extruded_arc_3d, bar_chart_3d,
+                                frame_3d_safe, institutional_plaque_3d,
+                                radial_gauge_3d)
+from theme import C, MIN_FONT_SIZE, ensure_contrast
+
+_UI_TRACK_FALLBACKS = (C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM)
+_DEFAULT_SERIES_PALETTE = (C.GOLD, C.ACCENT, C.TEAL, C.CORAL, C.VIOLET)
+
+
+def _ui_color(color, bg=C.BG):
+    """Ensure a non-text UI color meets WCAG 2.2 AA SC 1.4.11 (>= 3.0:1) on bg."""
+    return ensure_contrast(color, bg, large=True, fallbacks=_UI_TRACK_FALLBACKS)
+
+
+def _text_color(color, bg=C.BG, large=False):
+    """Ensure a text color meets WCAG 2.2 AA SC 1.4.3 (>= 4.5:1 normal, >= 3.0:1 large)."""
+    return ensure_contrast(color, bg, large=large)
 
 
 class RTLDecimalCounter(DecimalNumber):
@@ -20,16 +40,17 @@ class RTLDecimalCounter(DecimalNumber):
     pass
 
 
-def rtl_counter(value, size=150, color=GOLD, decimal_places=0,
+def rtl_counter(value, size=150, color=C.GOLD, decimal_places=0,
                 group_with_commas=True, height_div=95.0,
                 use_font_size=False, initial_value=None):
     """Parameterized RTL counter supporting both height-scaled and font_size modes."""
     start_val = value if initial_value is None else initial_value
+    safe_color = _text_color(color, C.BG, large=True)
     kw = {
         "num_decimal_places": decimal_places,
         "group_with_commas": group_with_commas,
         "mob_class": partial(Text, font=AR_FONT, weight=BOLD),
-        "color": color,
+        "color": safe_color,
     }
     if use_font_size:
         kw["font_size"] = size
@@ -52,22 +73,42 @@ def prime_counters(chunks):
                 m.set_value(0)
 
 
-def rtl_bar(frac, width=6.4, height=0.46, color=GOLD, track_color="#241046",
-            radius=0.14):
-    """Single horizontal RTL progress/metric bar growing right-to-left."""
+def rtl_bar(frac, width=6.4, height=0.46, color=C.GOLD, track_color=C.TRACK,
+            radius=0.14, depth=0.24, tilt_deg=None):
+    """Single horizontal true-3D RTL progress/metric bar growing right-to-left."""
     frac = max(0.02, min(1.0, float(frac)))
-    track = RoundedRectangle(
-        corner_radius=radius, width=width, height=height,
-        fill_color=track_color, fill_opacity=0.88,
-        stroke_color="#4B287E", stroke_width=2,
+    safe_track = _ui_color(track_color, C.BG)
+    safe_fill = _ui_color(color, C.BG)
+    safe_border = _ui_color(C.BORDER, C.BG)
+
+    track = Prism(
+        dimensions=[width, height, depth * 0.72],
+        fill_color=safe_track,
+        fill_opacity=0.84,
+        stroke_color=safe_border,
+        stroke_width=1.6,
     )
     fill_w = max(height * 0.8, width * frac)
-    fill = RoundedRectangle(
-        corner_radius=radius, width=fill_w, height=height,
-        fill_color=color, fill_opacity=0.98, stroke_width=0,
+    fill_body = Prism(
+        dimensions=[fill_w, height * 0.96, depth],
+        fill_color=safe_fill,
+        fill_opacity=0.98,
+        stroke_color=C.BG,
+        stroke_width=0.9,
     )
-    fill.align_to(track, RIGHT)
-    return VGroup(track, fill)
+    fill_body.align_to(track, RIGHT)
+    spec_cap = Prism(
+        dimensions=[fill_w * 0.96, max(0.05, height * 0.14), depth * 0.90],
+        fill_color=C.CREAM,
+        fill_opacity=0.55,
+        stroke_width=0,
+    )
+    spec_cap.align_to(fill_body, RIGHT).align_to(fill_body, UP)
+    fill_grp = VGroup(fill_body, spec_cap)
+
+    bar = VGroup(track, fill_grp)
+    _apply_tilt(bar, tilt_deg)
+    return bar
 
 
 def _has_percent(value_text):
@@ -75,89 +116,174 @@ def _has_percent(value_text):
     return "%" in s or "٪" in s
 
 
-def rtl_bar_row(label, frac, value_text=None, is_percent=False, color=GOLD,
+def rtl_bar_row(label, frac, value_text=None, is_percent=False, color=C.GOLD,
                 bar_width=5.8, bar_height=0.44, label_size=40):
-    """Labeled RTL horizontal bar row: label on right, bar in middle, value on left."""
-    lbl = big(label, size=label_size, color=CREAM)
+    """Labeled 3D RTL horizontal bar row: label on right, 3D bar in middle, value on left."""
+    safe_size = max(MIN_FONT_SIZE, int(label_size))
+    label_fg = _text_color(C.CREAM, C.BG)
+    val_fg = _text_color(color, C.BG)
+    lbl = big(label, size=safe_size, color=label_fg)
     bar_mob = rtl_bar(frac, width=bar_width, height=bar_height, color=color)
     parts = []
     if value_text is not None:
         use_pct = is_percent or _has_percent(value_text)
-        val = pct_num(str(value_text), size=label_size, color=color) if use_pct else big(str(value_text), size=label_size, color=color)
+        val = (
+            pct_num(str(value_text), size=safe_size, color=val_fg)
+            if use_pct
+            else big(str(value_text), size=safe_size, color=val_fg)
+        )
         parts.append(val)
     parts.extend([bar_mob, lbl])
     return Group(*parts).arrange(RIGHT, buff=0.35)
 
 
-def rtl_column(frac, width=1.15, max_height=3.6, color=GOLD, track_color="#241046",
-               label=None, value_text=None, is_percent=False, label_size=38):
-    """Vertical column bar with optional bottom label and BiDi-safe top value."""
+def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRACK,
+               label=None, value_text=None, is_percent=False, label_size=38,
+               depth=0.42, tilt_deg=None):
+    """Vertical true-3D extruded column bar with optional bottom label and BiDi-safe top value."""
     frac = max(0.03, min(1.0, float(frac)))
-    track = RoundedRectangle(
-        corner_radius=0.12, width=width, height=max_height,
-        fill_color=track_color, fill_opacity=0.65,
-        stroke_color="#4B287E", stroke_width=2,
+    safe_size = max(MIN_FONT_SIZE, int(label_size))
+    safe_track = _ui_color(track_color, C.BG)
+    safe_fill = _ui_color(color, C.BG)
+    safe_border = _ui_color(C.BORDER, C.BG)
+
+    track = Prism(
+        dimensions=[width, max_height, depth * 0.72],
+        fill_color=safe_track,
+        fill_opacity=0.68,
+        stroke_color=safe_border,
+        stroke_width=1.6,
     )
     fill_h = max(0.28, max_height * frac)
-    fill = RoundedRectangle(
-        corner_radius=0.12, width=width, height=fill_h,
-        fill_color=color, fill_opacity=0.98, stroke_width=0,
+    fill_body = Prism(
+        dimensions=[width * 0.96, fill_h, depth],
+        fill_color=safe_fill,
+        fill_opacity=0.98,
+        stroke_color=C.BG,
+        stroke_width=0.9,
     )
-    fill.align_to(track, DOWN)
-    bar_grp = VGroup(track, fill)
+    fill_body.align_to(track, DOWN)
+    cap = Prism(
+        dimensions=[width * 0.90, 0.06, depth * 0.90],
+        fill_color=C.CREAM,
+        fill_opacity=0.80,
+        stroke_width=0,
+    )
+    cap.move_to([
+        fill_body.get_center()[0],
+        fill_body.get_top()[1] + 0.03,
+        0.0,
+    ])
+    bar_grp = VGroup(track, VGroup(fill_body, cap))
+
     parts = []
     if value_text is not None:
         use_pct = is_percent or _has_percent(value_text)
-        v_mob = pct_num(str(value_text), size=label_size, color=color) if use_pct else big(str(value_text), size=label_size, color=color)
+        val_fg = _text_color(color, C.BG)
+        v_mob = (
+            pct_num(str(value_text), size=safe_size, color=val_fg)
+            if use_pct
+            else big(str(value_text), size=safe_size, color=val_fg)
+        )
         v_mob.next_to(bar_grp, UP, buff=0.18)
+        v_mob.set_z(depth * 0.55)
         parts.append(v_mob)
     parts.append(bar_grp)
     if label is not None:
-        l_mob = big(label, size=label_size, color=CREAM)
+        lbl_fg = _text_color(C.CREAM, C.BG)
+        l_mob = big(label, size=safe_size, color=lbl_fg)
         l_mob.next_to(bar_grp, DOWN, buff=0.22)
+        l_mob.set_z(depth * 0.55)
         parts.append(l_mob)
-    return Group(*parts)
+
+    col_grp = Group(*parts)
+    _apply_tilt(col_grp, tilt_deg)
+    return col_grp
 
 
-def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=GOLD,
-             track_color="#241046", center_label=None):
-    """Clockwise donut ring starting at 12 o'clock (STANDARDS.md RTL donut rule)."""
+def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
+             track_color=C.TRACK, center_label=None, depth=0.34, tilt_deg=None):
+    """Clockwise true-3D extruded donut ring starting at 12 o'clock (STANDARDS.md RTL donut rule)."""
     frac = max(0.01, min(1.0, float(frac)))
-    track = AnnularSector(
-        inner_radius=inner_radius, outer_radius=outer_radius,
-        angle=-2 * math.pi, start_angle=math.pi / 2,
-        fill_color=track_color, fill_opacity=0.85, stroke_width=0,
+    safe_track = _ui_color(track_color, C.BG)
+    safe_fill = _ui_color(color, C.BG)
+    sweep = -2.0 * math.pi * frac
+    rem_sweep = -2.0 * math.pi * (1.0 - frac)
+
+    if frac < 0.995:
+        track = _extruded_arc_3d(
+            inner_r=inner_radius,
+            outer_r=outer_radius,
+            depth=depth * 0.80,
+            start_angle=math.pi / 2.0 + sweep,
+            angle=rem_sweep,
+            color=safe_track,
+            resolution=(8, 24),
+            opacity=0.88,
+        )
+    else:
+        track = VGroup()
+
+    arc = _extruded_arc_3d(
+        inner_r=inner_radius - 0.015,
+        outer_r=outer_radius + 0.015,
+        depth=depth * 1.12,
+        start_angle=math.pi / 2.0,
+        angle=sweep,
+        color=safe_fill,
+        resolution=(8, 24),
+        opacity=0.98,
     )
-    arc = AnnularSector(
-        inner_radius=inner_radius, outer_radius=outer_radius,
-        angle=-2 * math.pi * frac, start_angle=math.pi / 2,
-        fill_color=color, fill_opacity=1.0, stroke_width=0,
+    core = Cylinder(
+        radius=inner_radius * 0.90,
+        height=depth * 0.36,
+        direction=OUT,
+        resolution=(1, 20),
+        fill_color=C.BG,
+        fill_opacity=0.94,
+        checkerboard_colors=[C.BG, C.BG],
+        stroke_width=0,
     )
-    grp = VGroup(track, arc)
+    grp = VGroup(track, arc, core)
+
     if center_label is not None:
-        lbl = pct_num(str(center_label), size=56, color=color)
-        lbl.move_to(track.get_center())
-        return Group(grp, lbl)
+        lbl_fg = _text_color(color, C.BG)
+        lbl = pct_num(str(center_label), size=56, color=lbl_fg)
+        max_inner = inner_radius * 1.55
+        if lbl.width > max_inner and lbl.width > 0:
+            lbl.scale(max_inner / lbl.width)
+        lbl.move_to([0.0, 0.0, depth * 0.45])
+        res = Group(grp, lbl)
+        _apply_tilt(res, tilt_deg)
+        return res
+
+    _apply_tilt(grp, tilt_deg)
     return grp
 
 
 def rtl_waffle(filled_count, total=100, cols=10, cell_size=0.28, buff=0.06,
-               color=GOLD, empty_color="#241046"):
-    """RTL waffle grid filling right-to-left, top-to-bottom."""
+               color=C.GOLD, empty_color=C.TRACK, depth=0.16, tilt_deg=None):
+    """True-3D RTL waffle grid filling right-to-left, top-to-bottom with depth-stepped prisms."""
     rows = math.ceil(total / cols)
+    safe_fill = _ui_color(color, C.BG)
+    safe_empty = _ui_color(empty_color, C.BG)
+    safe_border = _ui_color(C.BORDER, C.BG)
+
     grid = VGroup()
     idx = 0
-    for r in range(rows):
+    for _r in range(rows):
         row_cells = []
-        for c in range(cols):
+        for _c in range(cols):
             if idx >= total:
                 break
             is_filled = idx < filled_count
-            cell = RoundedRectangle(
-                corner_radius=0.05, width=cell_size, height=cell_size,
-                fill_color=color if is_filled else empty_color,
+            cell_d = depth if is_filled else depth * 0.55
+            cell = Prism(
+                dimensions=[cell_size, cell_size, cell_d],
+                fill_color=safe_fill if is_filled else safe_empty,
                 fill_opacity=0.96 if is_filled else 0.72,
-                stroke_width=0,
+                stroke_color=C.BG if is_filled else safe_border,
+                stroke_width=0.6,
             )
             row_cells.append(cell)
             idx += 1
@@ -165,112 +291,433 @@ def rtl_waffle(filled_count, total=100, cols=10, cell_size=0.28, buff=0.06,
         row_grp = VGroup(*reversed(row_cells)).arrange(RIGHT, buff=buff)
         grid.add(row_grp)
     grid.arrange(DOWN, buff=buff, aligned_edge=RIGHT)
+    _apply_tilt(grid, tilt_deg)
     return grid
 
 
-def rtl_hbar_sweep(value, color, centre, width=8.6, height=0.66, scale=True):
-    """RTL horizontal bar (0 at right, 100 at left) returning (group, fill, fill_final)
+def rtl_hbar_sweep(value, color, centre, width=8.6, height=0.66, scale=True,
+                   depth=0.28):
+    """True-3D RTL horizontal bar (0 at right, 100 at left) returning (group, fill, fill_final)
     for animated Transform sweeps."""
     cx, cy = centre
-    track = Rectangle(
-        width=width, height=height, fill_color="#241447",
-        fill_opacity=0.94, stroke_color="#5A4A8A", stroke_width=2,
-    ).move_to([cx, cy, 0])
-    fill_final = Rectangle(
-        width=width * value / 100.0, height=height,
-        fill_color=color, fill_opacity=1, stroke_width=0,
+    safe_track = _ui_color(C.TRACK, C.BG)
+    safe_border = _ui_color(C.BORDER, C.BG)
+    safe_fill = _ui_color(color, C.BG)
+
+    track = Prism(
+        dimensions=[width, height, depth * 0.72],
+        fill_color=safe_track,
+        fill_opacity=0.84,
+        stroke_color=safe_border,
+        stroke_width=1.8,
+    ).move_to([cx, cy, 0.0])
+
+    fill_final = Prism(
+        dimensions=[max(0.03, width * value / 100.0), height * 0.96, depth],
+        fill_color=safe_fill,
+        fill_opacity=1.0,
+        stroke_color=C.BG,
+        stroke_width=0.8,
     )
     fill_final.align_to(track, RIGHT).set_y(cy)
-    fill = Rectangle(
-        width=0.03, height=height,
-        fill_color=color, fill_opacity=1, stroke_width=0,
+
+    fill = Prism(
+        dimensions=[0.03, height * 0.96, depth],
+        fill_color=safe_fill,
+        fill_opacity=1.0,
+        stroke_color=C.BG,
+        stroke_width=0.8,
     )
     fill.align_to(track, RIGHT).set_y(cy)
+
     parts = [track]
     if scale:
-        zero = bignum("0", size=34, color=CREAM)
+        scale_fg = _text_color(C.CREAM, C.BG)
+        zero = bignum("0", size=34, color=scale_fg)
         zero.next_to(track, DOWN, buff=0.16).align_to(track, RIGHT)
-        hundred = bignum("100", size=34, color=CREAM)
+        zero.set_z(depth * 0.55)
+        hundred = bignum("100", size=34, color=scale_fg)
         hundred.next_to(track, DOWN, buff=0.16).align_to(track, LEFT)
+        hundred.set_z(depth * 0.55)
         parts += [zero, hundred]
     return VGroup(*parts), fill, fill_final
 
 
-def rtl_ring_sweep(value, color, centre, r=1.95):
-    """Clockwise RTL percent ring starting at 12 o'clock returning (track_group, lit0, lit)."""
+def rtl_ring_sweep(value, color, centre, r=1.95, depth=0.32):
+    """Clockwise true-3D RTL percent ring starting at 12 o'clock returning (track_group, lit0, lit)."""
     cx, cy = centre
-    track = Arc(
-        radius=r, start_angle=math.pi / 2, angle=-2 * math.pi,
-        color="#3A4666", stroke_width=34, stroke_opacity=0.85,
-    )
-    track.move_arc_center_to([cx, cy, 0])
-    lit = Arc(
-        radius=r, start_angle=math.pi / 2, angle=-2 * math.pi * value / 100.0,
-        color=color, stroke_width=38,
-    )
-    lit.move_arc_center_to([cx, cy, 0])
-    lit0 = Arc(
-        radius=r, start_angle=math.pi / 2, angle=-0.01,
-        color=color, stroke_width=38,
-    )
-    lit0.move_arc_center_to([cx, cy, 0])
+    safe_track = _ui_color(C.TRACK, C.BG)
+    safe_fill = _ui_color(color, C.BG)
+    inner_r = max(0.20, r - 0.19)
+    outer_r = r + 0.19
+    shift_vec = np.array([cx, cy, 0.0])
+
+    track = _extruded_arc_3d(
+        inner_r=inner_r,
+        outer_r=outer_r,
+        depth=depth * 0.76,
+        start_angle=math.pi / 2.0,
+        angle=-2.0 * math.pi,
+        color=safe_track,
+        resolution=(6, 28),
+        opacity=0.85,
+    ).shift(shift_vec)
+
+    lit = _extruded_arc_3d(
+        inner_r=inner_r - 0.02,
+        outer_r=outer_r + 0.02,
+        depth=depth * 1.10,
+        start_angle=math.pi / 2.0,
+        angle=-2.0 * math.pi * max(0.01, float(value)) / 100.0,
+        color=safe_fill,
+        resolution=(6, 24),
+        opacity=0.98,
+    ).shift(shift_vec)
+
+    lit0 = _extruded_arc_3d(
+        inner_r=inner_r - 0.02,
+        outer_r=outer_r + 0.02,
+        depth=depth * 1.10,
+        start_angle=math.pi / 2.0,
+        angle=-0.02,
+        color=safe_fill,
+        resolution=(6, 24),
+        opacity=0.98,
+    ).shift(shift_vec)
+
     return VGroup(track), lit0, lit
 
 
-def rtl_waffle_grid(value, color, centre, cell=0.44):
-    """Framed 10x10 RTL dot waffle with quadrant dividers (for 25%, lights top-right 5x5 quarter)."""
+def rtl_waffle_grid(value, color, centre, cell=0.44, depth=0.18):
+    """Framed 10x10 true-3D RTL dot waffle with 3D quadrant dividers (for 25%, lights top-right 5x5)."""
     cx, cy = centre
     lit_n = round(value)
+    panel_bg = C.SHADOW
+    safe_lit = _ui_color(color, panel_bg)
+    safe_unlit = _ui_color(C.SLATE_LIGHT, panel_bg)
+    safe_border = _ui_color(C.BORDER, panel_bg)
+    frame_stroke = _ui_color(C.CREAM, C.BG)
+
     dots = []
     for r in range(10):
         for c in range(10):  # c=0 is the rightmost column (RTL)
             lit = (r < 5 and c < 5) if lit_n == 25 else (r * 10 + c < lit_n)
             x = cx + (4.5 - c) * cell
             y = cy + (4.5 - r) * cell
-            dots.append(Dot(
-                [x, y, 0], radius=0.15,
-                color=color if lit else "#8FA3C8",
-                fill_opacity=1 if lit else 0.85,
-            ))
+            dot_col = safe_lit if lit else safe_unlit
+            dot_h = depth if lit else depth * 0.48
+            dots.append(Cylinder(
+                radius=0.14,
+                height=dot_h,
+                direction=OUT,
+                resolution=(1, 10),
+                fill_color=dot_col,
+                fill_opacity=1.0 if lit else 0.85,
+                checkerboard_colors=[dot_col, dot_col],
+                stroke_width=0,
+            ).move_to([x, y, dot_h * 0.5]))
+
     span = 10 * cell
-    panel = Rectangle(
-        width=span + 0.62, height=span + 0.62,
-        fill_color="#0D0221", fill_opacity=0.88,
-        stroke_color=CREAM, stroke_width=3.5, stroke_opacity=0.9,
-    ).move_to([cx, cy, 0])
-    vline = Line(
-        [cx, cy - span / 2 - 0.12, 0], [cx, cy + span / 2 + 0.12, 0],
-        color=CREAM, stroke_width=2.5, stroke_opacity=0.55,
+    panel = Prism(
+        dimensions=[span + 0.62, span + 0.62, depth * 0.70],
+        fill_color=panel_bg,
+        fill_opacity=0.90,
+        stroke_color=frame_stroke,
+        stroke_width=3.0,
+    ).move_to([cx, cy, -depth * 0.35])
+
+    vline = Line3D(
+        start=np.array([cx, cy - span / 2 - 0.12, 0.02]),
+        end=np.array([cx, cy + span / 2 + 0.12, 0.02]),
+        thickness=0.022,
+        color=safe_border,
     )
-    hline = Line(
-        [cx - span / 2 - 0.12, cy, 0], [cx + span / 2 + 0.12, cy, 0],
-        color=CREAM, stroke_width=2.5, stroke_opacity=0.55,
+    hline = Line3D(
+        start=np.array([cx - span / 2 - 0.12, cy, 0.02]),
+        end=np.array([cx + span / 2 + 0.12, cy, 0.02]),
+        thickness=0.022,
+        color=safe_border,
     )
     return VGroup(panel, vline, hline, *dots)
 
 
-def rtl_column_sweep(value, color, x, base_y=-2.55, max_h=4.35, width=1.55):
-    """Proportional vertical column on a shared baseline returning (track, fill, fill_final)."""
-    track = Rectangle(
-        width=width, height=max_h, fill_color="#241447",
-        fill_opacity=0.75, stroke_color="#5A4A8A", stroke_width=2,
+def rtl_column_sweep(value, color, x, base_y=-2.55, max_h=4.35, width=1.55,
+                     depth=0.44):
+    """Proportional true-3D vertical column on a shared baseline returning (track, fill, fill_final)."""
+    safe_track = _ui_color(C.TRACK, C.BG)
+    safe_border = _ui_color(C.BORDER, C.BG)
+    safe_fill = _ui_color(color, C.BG)
+
+    track = Prism(
+        dimensions=[width, max_h, depth * 0.72],
+        fill_color=safe_track,
+        fill_opacity=0.75,
+        stroke_color=safe_border,
+        stroke_width=1.8,
     )
-    track.move_to([x, base_y + max_h / 2, 0])
-    fill_final = Rectangle(
-        width=width, height=max_h * value / 100.0,
-        fill_color=color, fill_opacity=1, stroke_width=0,
+    track.move_to([x, base_y + max_h / 2.0, 0.0])
+
+    fill_final = Prism(
+        dimensions=[width * 0.96, max(0.03, max_h * value / 100.0), depth],
+        fill_color=safe_fill,
+        fill_opacity=1.0,
+        stroke_color=C.BG,
+        stroke_width=0.9,
     )
     fill_final.align_to(track, DOWN).set_x(x)
-    fill = Rectangle(
-        width=width, height=0.03,
-        fill_color=color, fill_opacity=1, stroke_width=0,
+
+    fill = Prism(
+        dimensions=[width * 0.96, 0.03, depth],
+        fill_color=safe_fill,
+        fill_opacity=1.0,
+        stroke_color=C.BG,
+        stroke_width=0.9,
     )
     fill.align_to(track, DOWN).set_x(x)
     return track, fill, fill_final
+
+
+def rtl_timeline_3d(
+    milestones,
+    width=10.4,
+    pillar_height=0.92,
+    depth=0.32,
+    accent=C.GOLD,
+    track_color=C.TRACK,
+    label_size=38,
+    tag_size=40,
+    tilt_deg=None,
+):
+    """True-3D RTL horizontal timeline with extruded Prism track rail, Cylinder
+    pillars, Sphere milestone nodes, Line3D connectors, and WCAG-verified Arabic labels.
+
+    `milestones` may contain `(tag, label)` tuples, dicts with `tag`/`label`/`color`,
+    or plain strings. Index 0 is placed rightmost (RTL chronological reading).
+    """
+    if not milestones:
+        raise ValueError("rtl_timeline_3d requires at least one milestone")
+
+    n = len(milestones)
+    safe_track = _ui_color(track_color, C.BG)
+    safe_border = _ui_color(C.BORDER, C.BG)
+    safe_label_pt = max(MIN_FONT_SIZE, int(label_size))
+    safe_tag_pt = max(MIN_FONT_SIZE, int(tag_size))
+    label_fg = _text_color(C.CREAM, C.BG)
+
+    rail = Prism(
+        dimensions=[width, 0.16, depth],
+        fill_color=safe_track,
+        fill_opacity=0.90,
+        stroke_color=safe_border,
+        stroke_width=1.4,
+    )
+    rail_trim = Prism(
+        dimensions=[width * 0.98, 0.04, depth * 1.06],
+        fill_color=_ui_color(accent, C.BG),
+        fill_opacity=0.92,
+        stroke_width=0,
+    ).move_to([0.0, 0.08, 0.0])
+    rail_grp = VGroup(rail, rail_trim)
+
+    pillars_grp = VGroup()
+    nodes_grp = VGroup()
+    connectors_grp = VGroup()
+    labels_grp = VGroup()
+
+    usable_w = max(2.0, width - 1.4)
+    xs = (
+        [0.0]
+        if n == 1
+        else [usable_w / 2.0 - i * (usable_w / (n - 1)) for i in range(n)]
+    )
+    step_w = usable_w / max(1, n - 1) if n > 1 else usable_w
+
+    for i, item in enumerate(milestones):
+        if isinstance(item, dict):
+            tag_txt = item.get("tag")
+            lbl_txt = item.get("label", "")
+            node_col = item.get("color", _DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)])
+        elif isinstance(item, (tuple, list)):
+            tag_txt = item[0] if len(item) > 0 else None
+            lbl_txt = item[1] if len(item) > 1 else ""
+            node_col = item[2] if len(item) > 2 else _DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)]
+        else:
+            tag_txt = None
+            lbl_txt = str(item)
+            node_col = _DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)]
+
+        safe_node_col = _ui_color(node_col, C.BG)
+        x = xs[i]
+        above = (i % 2 == 0)
+        sign = 1.0 if above else -1.0
+
+        pillar = Cylinder(
+            radius=0.075,
+            height=pillar_height,
+            direction=UP,
+            resolution=(1, 14),
+            fill_color=safe_node_col,
+            fill_opacity=0.92,
+            checkerboard_colors=[safe_node_col, safe_node_col],
+            stroke_width=0,
+        ).move_to([x, sign * (pillar_height / 2.0 + 0.08), 0.0])
+        pillars_grp.add(pillar)
+
+        node_pos = np.array([x, sign * (pillar_height + 0.14), 0.0])
+        node = Sphere(
+            radius=0.19,
+            resolution=(10, 18),
+            fill_color=safe_node_col,
+            fill_opacity=0.98,
+            checkerboard_colors=[safe_node_col, safe_node_col],
+            stroke_width=0,
+        ).move_to(node_pos)
+        nodes_grp.add(node)
+
+        conn = Line3D(
+            start=np.array([x, 0.0, 0.0]),
+            end=node_pos,
+            thickness=0.026,
+            color=safe_border,
+        )
+        connectors_grp.add(conn)
+
+        text_parts = []
+        if tag_txt is not None and str(tag_txt).strip():
+            tag_fg = _text_color(node_col, C.BG)
+            text_parts.append(bignum(str(tag_txt), size=safe_tag_pt, color=tag_fg))
+        if lbl_txt:
+            text_parts.append(big(str(lbl_txt), size=safe_label_pt, color=label_fg))
+        if text_parts:
+            lbl_grp = VGroup(*text_parts).arrange(DOWN, buff=0.12)
+            max_lbl_w = max(1.8, step_w * 0.88)
+            if lbl_grp.width > max_lbl_w and lbl_grp.width > 0:
+                lbl_grp.scale(max_lbl_w / lbl_grp.width)
+            y_offset = sign * (pillar_height + 0.42 + lbl_grp.height / 2.0)
+            lbl_grp.move_to([x, y_offset, depth * 0.55])
+            labels_grp.add(lbl_grp)
+
+    timeline = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp, labels_grp)
+    timeline.move_to([0.0, 0.0, 0.0])
+    _apply_tilt(timeline, tilt_deg)
+    frame_3d_safe(timeline)
+
+    timeline.rail = rail_grp
+    timeline.pillars = pillars_grp
+    timeline.nodes = nodes_grp
+    timeline.connectors = connectors_grp
+    timeline.labels = labels_grp
+    return timeline
+
+
+def rtl_gauge_3d(
+    fraction,
+    outer_radius=1.65,
+    inner_radius=1.18,
+    depth=0.38,
+    color=C.GOLD,
+    track_color=C.TRACK,
+    center_label=None,
+    subtitle=None,
+    label_size=52,
+    subtitle_size=38,
+    clockwise=True,
+    tilt_deg=None,
+):
+    """WCAG-verified true-3D radial gauge built on `components.three_d.radial_gauge_3d`."""
+    return radial_gauge_3d(
+        fraction=fraction,
+        outer_radius=outer_radius,
+        inner_radius=inner_radius,
+        depth=depth,
+        color=_ui_color(color, C.BG),
+        track_color=_ui_color(track_color, C.BG),
+        center_label=center_label,
+        subtitle=subtitle,
+        label_size=max(MIN_FONT_SIZE, int(label_size)),
+        subtitle_size=max(MIN_FONT_SIZE, int(subtitle_size)),
+        clockwise=clockwise,
+        tilt_deg=tilt_deg,
+    )
+
+
+def rtl_comparison_chart_3d(
+    values,
+    labels=None,
+    colors=None,
+    max_value=None,
+    bar_width=0.72,
+    bar_depth=0.65,
+    max_height=3.1,
+    spacing=0.56,
+    is_percent=False,
+    rtl=True,
+    label_size=38,
+    value_size=38,
+    tilt_deg=None,
+):
+    """WCAG-verified true-3D RTL comparison bar chart built on `components.three_d.bar_chart_3d`."""
+    safe_colors = (
+        [_ui_color(c, C.BG) for c in colors]
+        if colors
+        else list(_DEFAULT_SERIES_PALETTE)
+    )
+    return bar_chart_3d(
+        values=values,
+        labels=labels,
+        colors=safe_colors,
+        max_value=max_value,
+        bar_width=bar_width,
+        bar_depth=bar_depth,
+        max_height=max_height,
+        spacing=spacing,
+        is_percent=is_percent,
+        rtl=rtl,
+        base_color=C.SURFACE,
+        label_size=max(MIN_FONT_SIZE, int(label_size)),
+        value_size=max(MIN_FONT_SIZE, int(value_size)),
+        tilt_deg=tilt_deg,
+    )
+
+
+def rtl_stat_card_3d(
+    title,
+    value_text=None,
+    subtitle=None,
+    is_percent=False,
+    icon_name=None,
+    width=5.8,
+    height=2.8,
+    depth=0.38,
+    accent=C.GOLD,
+    body_color=C.SURFACE,
+    title_size=46,
+    subtitle_size=38,
+    value_size=64,
+    tilt_deg=None,
+):
+    """WCAG-verified true-3D depth-layered stat card built on `institutional_plaque_3d`."""
+    return institutional_plaque_3d(
+        title=title,
+        subtitle=subtitle,
+        value_text=value_text,
+        is_percent=is_percent,
+        icon_name=icon_name,
+        width=width,
+        height=height,
+        depth=depth,
+        accent=_ui_color(accent, body_color),
+        body_color=body_color,
+        title_size=max(MIN_FONT_SIZE, int(title_size)),
+        subtitle_size=max(MIN_FONT_SIZE, int(subtitle_size)),
+        value_size=max(MIN_FONT_SIZE, int(value_size)),
+        tilt_deg=tilt_deg,
+    )
 
 
 __all__ = [
     "RTLDecimalCounter", "rtl_counter", "prime_counters",
     "rtl_bar", "rtl_bar_row", "rtl_column", "rtl_ring", "rtl_waffle",
     "rtl_hbar_sweep", "rtl_ring_sweep", "rtl_waffle_grid", "rtl_column_sweep",
+    "rtl_timeline_3d", "rtl_gauge_3d", "rtl_comparison_chart_3d", "rtl_stat_card_3d",
 ]
