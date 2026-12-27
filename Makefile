@@ -10,7 +10,7 @@ OUT                  ?= $(EPISODE_DIR)/ministry_digital_economy_master.mp4
 YOUTUBE_8K60_OUT     ?= $(EPISODE_DIR)/ministry_digital_economy_youtube_8k60.mp4
 FACEBOOK_1080P60_OUT ?= $(EPISODE_DIR)/ministry_digital_economy_facebook_1080p60.mp4
 STEMS_DIR            ?= $(EPISODE_DIR)/dubbing_stems
-CLIPS_DIR            ?= $(EPISODE_DIR)/Clips
+CLIPS_DIR            ?= $(EPISODE_DIR)/clips
 PKG_OUT     ?= $(EPISODE_DIR)/release_package
 PACKAGE_OUT ?= $(PKG_OUT)
 VIDEOS_DIR   ?= videos
@@ -35,8 +35,8 @@ help:
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (pipeline/thumbnail_gen.py --ab-variants)"
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
-	@echo "  export-clips      Render every Manim shot Scene (shots01..shots14) at exact HD (1280x720) PNG into videos/<episode>/Clips/ ([CHAPTER=1..14] [SHOTS=...] [WORKERS=4] [RESUME=1] [DRY_RUN=1])"
-	@echo "  audit-clips       Verify videos/<episode>/Clips/ exists, every PNG is exact HD 1280x720, and report coverage across all declared shot Scenes"
+	@echo "  export-clips      Render every Manim shot Scene (shots01..shots14) at exact HD (1280x720) PNG into videos/<episode>/clips/ ([CHAPTER=1..14] [SHOTS=...] [WORKERS=4] [RESUME=1] [DRY_RUN=1])"
+	@echo "  audit-clips       Verify videos/<episode>/clips/ exists, every PNG is exact HD 1280x720, and report coverage across all declared shot Scenes"
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
 	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1 [LOSSLESS=1] [MEZZANINE_CODEC=ffv1|prores])"

@@ -10,7 +10,7 @@ Targets:
   python3 pipeline/build_video.py --smoke                        # Fast 720p smoke stills for modified shots only
   python3 pipeline/build_video.py --smoke --shots S02NoLaw       # Smoke still for specific shot(s) only
   python3 pipeline/build_video.py --smoke --all-smoke            # All default representative smoke stills
-  python3 pipeline/build_video.py --export-clips                 # Render all chapter shots at HD 1280x720 -> videos/<ep>/Clips/
+  python3 pipeline/build_video.py --export-clips                 # Render all chapter shots at HD 1280x720 -> videos/<ep>/clips/
   python3 pipeline/build_video.py --preview --modified-only      # 720p30 preview for modified shots only
   python3 pipeline/build_video.py --draft --workers 4 --resume   # Fast 480p15 draft preview
   python3 pipeline/build_video.py --preview --workers 4 --resume # Parallel resumable 720p30 14-chapter build
@@ -2445,10 +2445,10 @@ def check_visual_diff_threshold(
 
 
 def _is_repo_shot_images_path(path: Path) -> bool:
-    """Return True when `path` targets a repo-stored `videos/<video-name>/images/` or `Clips/` PNG."""
+    """Return True when `path` targets a repo-stored `videos/<video-name>/images/` or `clips/` PNG."""
     parts = path.parts
     for idx in range(len(parts) - 2):
-        if parts[idx] == "videos" and parts[idx + 2] in ("images", "Clips"):
+        if parts[idx] == "videos" and parts[idx + 2] in ("images", "clips"):
             return True
     return False
 
@@ -2634,8 +2634,8 @@ def resolve_episode_clips_dir(
     *,
     repo_root: str | Path = REPO_ROOT,
 ) -> Path:
-    """Return the canonical HD (`1280x720`) full-episode shot export directory (`videos/<slug>/Clips/`)."""
-    return resolve_episode_dir(episode, repo_root=repo_root) / "Clips"
+    """Return the canonical HD (`1280x720`) full-episode shot export directory (`videos/<slug>/clips/`)."""
+    return resolve_episode_dir(episode, repo_root=repo_root) / "clips"
 
 
 def clip_filename_for_shot(source_file: str | Path, scene_name: str) -> str:
@@ -2750,7 +2750,7 @@ def export_episode_clips(
     media_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Render every Manim shot `Scene` across all chapters (`shots01..shots14`) at exact HD
-    (`1280x720`) PNG into `videos/<video-name>/Clips/` using deterministic `<chapter>_<SceneName>.png` names.
+    (`1280x720`) PNG into `videos/<video-name>/clips/` using deterministic `<chapter>_<SceneName>.png` names.
 
     Defaults `MANIM_PLATE_RESOLUTION=720p` in child render processes unless already set in the
     environment so full-episode HD clip exports stay fast and low-memory.
@@ -3275,7 +3275,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument(
         "--export-clips",
         action="store_true",
-        help="Render every Manim shot Scene across all episode chapters at exact HD (1280x720) PNG into videos/<episode>/Clips/.",
+        help="Render every Manim shot Scene across all episode chapters at exact HD (1280x720) PNG into videos/<episode>/clips/.",
     )
     parser.add_argument("--shots", action="append", help="Render ONLY specified shot class(es) (comma-separated or repeated).")
     parser.add_argument("--section", help="Render targeted section or shot group (e.g. S01Hook, ch01).")
