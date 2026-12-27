@@ -959,9 +959,39 @@ def _build_editorial_backdrop(
         + 0.587 * raw_arr[:, :, 1]
         + 0.114 * raw_arr[:, :, 2]
     ) / 255.0
-    p_low = float(np.percentile(lum, 8))
-    p_high = float(np.percentile(lum, 96))
-    relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
+    is_modeg_banner = resolved_photo == OFFICIAL_MODEG_BANNER.resolve()
+    if is_modeg_banner:
+        # modeg-bg.png has neutral greyscale Babylon/Ishtar Gate relief on white plus saturated
+        # blue embedded Arabic copy; strip chromatic pixels (dilated for AA edges) and invert
+        # light-on-white relief so only the clean architectural carvings tint the deep indigo ground.
+        chroma = raw_arr.max(axis=2) - raw_arr.min(axis=2)
+        text_mask_img = Image.fromarray(((chroma > 8.0) * 255).astype(np.uint8), mode="L").filter(
+            ImageFilter.MaxFilter(size=max(5, int(round(13 * (width / float(THUMB_WIDTH)))) | 1))
+        )
+        text_mask = np.asarray(text_mask_img, dtype=np.uint8) > 0
+        neutral_left = (~text_mask[: int(height * 0.95), : int(width * 0.45)])
+        left_lum = lum[: int(height * 0.95), : int(width * 0.45)]
+        sample_lum = left_lum[neutral_left] if neutral_left.any() else lum.ravel()
+        p_low = float(np.percentile(sample_lum, 2))
+        p_high = float(np.percentile(sample_lum, 92))
+        # Normalized-convolution fill so masked text pixels adopt the surrounding Babylon brick tone
+        # instead of punching a flat dark silhouette into the architectural relief.
+        valid = (~text_mask).astype(np.float32)
+        bg_num = np.asarray(
+            _fast_blur(Image.fromarray((lum * valid * 255.0).astype(np.uint8), mode="L"), radius=max(8.0, 28.0 * (width / float(THUMB_WIDTH)))),
+            dtype=np.float32,
+        ) / 255.0
+        bg_den = np.asarray(
+            _fast_blur(Image.fromarray((valid * 255.0).astype(np.uint8), mode="L"), radius=max(8.0, 28.0 * (width / float(THUMB_WIDTH)))),
+            dtype=np.float32,
+        ) / 255.0
+        local_bg = np.where(bg_den > 0.05, bg_num / np.maximum(bg_den, 0.05), p_high)
+        clean_lum = np.where(text_mask, local_bg, lum)
+        relief = np.clip((p_high - clean_lum) / max(0.05, p_high - p_low), 0.0, 1.0) ** 0.92
+    else:
+        p_low = float(np.percentile(lum, 8))
+        p_high = float(np.percentile(lum, 96))
+        relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
 
     # Smooth spatial fade mask at 1/4 res then upscaled bilinearly (zero banding)
     gw, gh = max(64, width // 4), max(64, height // 4)
@@ -1220,8 +1250,15 @@ def _compute_rtl_text_bbox(
     right_x: int,
     top_y: int,
     font: ImageFont.FreeTypeFont,
+    *,
+    baseline_y: int | None = None,
 ) -> tuple[int, int, int, int]:
     """Compute exact rendered bounding box for right-aligned RTL Arabic text without drawing."""
+    if baseline_y is not None:
+        rel = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar", anchor="rs")
+        x = right_x - rel[2]
+        y = baseline_y
+        return (int(x + rel[0]), int(y + rel[1]), int(x + rel[2]), int(y + rel[3]))
     rel = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
     tw = rel[2] - rel[0]
     x = right_x - tw - rel[0]
@@ -1237,13 +1274,22 @@ def _draw_rtl_text_with_shadow(
     font: ImageFont.FreeTypeFont,
     fill_hex: str,
     scale: float = 1.0,
+    *,
+    baseline_y: int | None = None,
 ) -> tuple[int, int, int, int]:
-    """Draw crisp RTL Arabic display text right-aligned at (right_x, top_y) with soft cinema shadow."""
+    """Draw crisp RTL Arabic display text right-aligned at (right_x, top_y) or baseline_y with soft cinema shadow."""
     probe = ImageDraw.Draw(canvas)
-    rel = probe.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
-    tw = rel[2] - rel[0]
-    x = right_x - tw - rel[0]
-    y = top_y - rel[1]
+    text_kwargs: dict[str, object] = {"direction": "rtl", "language": "ar"}
+    if baseline_y is not None:
+        text_kwargs["anchor"] = "rs"
+        rel = probe.textbbox((0, 0), text, font=font, **text_kwargs)
+        x = right_x - rel[2]
+        y = baseline_y
+    else:
+        rel = probe.textbbox((0, 0), text, font=font, **text_kwargs)
+        tw = rel[2] - rel[0]
+        x = right_x - tw - rel[0]
+        y = top_y - rel[1]
     abs_bbox = (int(x + rel[0]), int(y + rel[1]), int(x + rel[2]), int(y + rel[3]))
 
     # Soft, diffused cinematic shadow (never harsh outline or fake neon glow)
@@ -1263,8 +1309,7 @@ def _draw_rtl_text_with_shadow(
         text,
         font=font,
         fill=(4, 1, 14, 195),
-        direction="rtl",
-        language="ar",
+        **text_kwargs,
     )
     shadow = _fast_blur(shadow, radius=max(5.0, 24.0 * scale))
     canvas.alpha_composite(shadow, (sx0, sy0))
@@ -1275,8 +1320,7 @@ def _draw_rtl_text_with_shadow(
         text,
         font=font,
         fill=(*hex_to_rgb(fill_hex), 255),
-        direction="rtl",
-        language="ar",
+        **text_kwargs,
     )
     return abs_bbox
 
@@ -1300,7 +1344,7 @@ def _layout_subtitle_pillars_rtl(
     int,
     tuple[int, int, int, int],
 ] | None:
-    """Measure RTL subtitle pillars layout and union bbox without mutating the canvas."""
+    """Measure RTL subtitle pillars layout on a single shared typographic baseline without mutating the canvas."""
     raw_parts = [
         _prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(part))
         for part in subtitle_text.split("•")
@@ -1317,7 +1361,10 @@ def _layout_subtitle_pillars_rtl(
     chosen_bboxes: list[tuple[int, int, int, int]] = []
     while size >= min_size:
         font = load_noto_kufi_font(font_path, size=size)
-        bboxes = [probe.textbbox((0, 0), part, font=font, direction="rtl", language="ar") for part in raw_parts]
+        bboxes = [
+            probe.textbbox((0, 0), part, font=font, direction="rtl", language="ar", anchor="rs")
+            for part in raw_parts
+        ]
         total_w = sum(b[2] - b[0] for b in bboxes) + max(0, len(bboxes) - 1) * (2 * dot_gap + 2 * dot_radius)
         if total_w <= max_width or size == min_size:
             chosen_font = font
@@ -1326,14 +1373,16 @@ def _layout_subtitle_pillars_rtl(
         size = max(min_size, size - 4)
 
     assert chosen_font is not None
-    max_h = max((b[3] - b[1]) for b in chosen_bboxes)
+    # Anchor every pillar to one shared typographic baseline so segments with different
+    # ascenders/descenders (e.g., 'الحوكمة' vs 'الاقتصاد الرقمي') sit on the exact same baseline.
+    min_rel_top = min(b[1] for b in chosen_bboxes)
+    max_rel_bot = max(b[3] for b in chosen_bboxes)
+    baseline_y = top_y - min_rel_top
     cur_right = right_x
-    min_x, min_y = right_x, top_y + max_h
+    min_x, min_y = right_x, top_y + (max_rel_bot - min_rel_top)
     max_x, max_y = 0, 0
-    for idx, (part, rel) in enumerate(zip(raw_parts, chosen_bboxes)):
-        ph = rel[3] - rel[1]
-        part_top = top_y + (max_h - ph) // 2
-        box = _compute_rtl_text_bbox(probe, part, cur_right, part_top, chosen_font)
+    for idx, part in enumerate(raw_parts):
+        box = _compute_rtl_text_bbox(probe, part, cur_right, top_y, chosen_font, baseline_y=baseline_y)
         min_x = min(min_x, box[0])
         min_y = min(min_y, box[1])
         max_x = max(max_x, box[2])
@@ -1343,7 +1392,7 @@ def _layout_subtitle_pillars_rtl(
             dot_cx = cur_right - dot_gap - dot_radius
             cur_right = dot_cx - dot_radius - dot_gap
 
-    return (chosen_font, raw_parts, chosen_bboxes, dot_radius, dot_gap, max_h, (min_x, min_y, max_x, max_y))
+    return (chosen_font, raw_parts, chosen_bboxes, dot_radius, dot_gap, baseline_y, (min_x, min_y, max_x, max_y))
 
 
 def _draw_subtitle_pillars_rtl(
@@ -1383,18 +1432,25 @@ def _draw_subtitle_pillars_rtl(
     if layout is None:
         return None
 
-    chosen_font, raw_parts, chosen_bboxes, dot_radius, dot_gap, max_h, _union_box = layout
+    chosen_font, raw_parts, chosen_bboxes, dot_radius, dot_gap, baseline_y, _union_box = layout
+    min_rel_top = min(b[1] for b in chosen_bboxes)
+    dot_cy = baseline_y - int(round(abs(min_rel_top) * 0.22))
     cur_right = right_x
     min_x, min_y = canvas.width, canvas.height
     max_x, max_y = 0, 0
     dot_rgb = (*hex_to_rgb(dot_hex), 235)
     draw = ImageDraw.Draw(canvas)
 
-    for idx, (part, rel) in enumerate(zip(raw_parts, chosen_bboxes)):
-        ph = rel[3] - rel[1]
-        part_top = top_y + (max_h - ph) // 2
+    for idx, part in enumerate(raw_parts):
         box = _draw_rtl_text_with_shadow(
-            canvas, part, cur_right, part_top, chosen_font, fill_hex, scale=scale * 0.72
+            canvas,
+            part,
+            cur_right,
+            top_y,
+            chosen_font,
+            fill_hex,
+            scale=scale * 0.72,
+            baseline_y=baseline_y,
         )
         min_x = min(min_x, box[0])
         min_y = min(min_y, box[1])
@@ -1404,7 +1460,6 @@ def _draw_subtitle_pillars_rtl(
 
         if idx < len(raw_parts) - 1:
             dot_cx = cur_right - dot_gap - dot_radius
-            dot_cy = top_y + max_h // 2 + max(1, int(round(4 * scale)))
             draw.ellipse(
                 (dot_cx - dot_radius, dot_cy - dot_radius, dot_cx + dot_radius, dot_cy + dot_radius),
                 fill=dot_rgb,
