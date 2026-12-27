@@ -11,7 +11,10 @@ from manim import (DOWN, RIGHT, Arrow, Circle, DashedVMobject, Dot,
                    Succession, VGroup)
 
 from arabic_text import pop_in
-from common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, big, bignum, clamp_safe, deep_icon, fit, icon, pct_num, pill, qmark, rtl_row
+from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
+                    VIOLET, big, bignum, clamp_safe, deep_icon, fit,
+                    frame_3d_safe, icon, pct_num, pill, qmark,
+                    radial_gauge_3d, rtl_row)
 from components.shot_helpers import (CH05_PLATES, H, W, chair,
                                      cine_cued as cine, dark_band)
 from theme import C
@@ -750,7 +753,7 @@ class S53PostsBeforeBudget(Scene):
         # centred on the title line) -- the arm dissolves into
         # the pool instead of striking through the letters.
         late_glow = Group(
-            glow_ellipse(10.6, 6.6, (18, 0, 43), 252)
+            glow_ellipse(HEADLINE_MAX_WIDTH, 6.6, (18, 0, 43), 252)
             .move_to([-3.40, 0.28, 0]),
             glow_ellipse(9.6, 4.4, (18, 0, 43), 248)
             .move_to([-3.40, 1.02, 0]),
@@ -885,7 +888,7 @@ class S53ETwoBudgetDates(Scene):
         fit(two, 4.5).move_to([0, -1.08, 0])
         reports_t = big("تقارير إعلامية: صوّت وأحاله بيوم المناقشة نفسه",
                         size=44, color=CREAM)
-        fit(reports_t, 10.6)
+        fit(reports_t, HEADLINE_MAX_WIDTH)
         reports_bg = RoundedRectangle(
             corner_radius=0.30, width=reports_t.width + 0.72,
             height=reports_t.height + 0.36, fill_color=C.BG,
@@ -947,7 +950,7 @@ class S53FCelebrityAdFees(Scene):
         attrib_t.move_to(attrib_bg.get_center())
         attrib = Group(attrib_bg, attrib_t)
         line1 = big("رسوم إعلانات المشاهير", size=76, color=CREAM)
-        fit(line1, 10.6).move_to([0, 1.98, 0])
+        fit(line1, HEADLINE_MAX_WIDTH).move_to([0, 1.98, 0])
         line2 = big("وصناع المحتوى", size=84, color=GOLD)
         fit(line2, 11.2).move_to([0, 0.80, 0])
         hero_ring = Circle(radius=0.92, stroke_color=CORAL,
@@ -959,7 +962,7 @@ class S53FCelebrityAdFees(Scene):
                      .move_to([0, -0.52, 0]),
                      hero_ring, hero_icon)
         norate_t = big("بلا نسبة منشورة تُحسب", size=68, color=CORAL)
-        fit(norate_t, 10.6)
+        fit(norate_t, HEADLINE_MAX_WIDTH)
         norate_bg = RoundedRectangle(
             corner_radius=0.34, width=norate_t.width + 0.84,
             height=norate_t.height + 0.46, fill_color=C.BG,
@@ -998,7 +1001,7 @@ class S53CArticle19Retain80(Scene):
         # attribution, (2) the fee power under administrative
         # controls, (3) the retained 80% and its bar. No
         # «ورقة تحليلية», no extra question line.
-        fit(title, 10.6).move_to([0.75, 3.05, 0])  # F2: 2027 clear of the logo
+        fit(title, HEADLINE_MAX_WIDTH).move_to([0.75, 3.05, 0])  # F2: 2027 clear of the logo
         attrib = big("حسب استعراض نبيل المرسومي", size=42, color=GOLD)
         fit(attrib, 10.5).move_to([0, 2.10, 0])
         who = big("صلاحية للوزراء والمحافظين: فرض الرسوم وتعديلها",
@@ -1009,28 +1012,27 @@ class S53CArticle19Retain80(Scene):
             corner_radius=0.30, width=controls_t.width + 0.72,
             height=controls_t.height + 0.32, fill_color=C.BG,
             fill_opacity=0.92, stroke_color=TEAL, stroke_width=3.5)
-        controls_bg.move_to([0, 0.40, 0])  # helium11-audit-2
+        controls_bg.move_to([0, 0.46, 0])  # helium11-audit-2
         controls_t.move_to(controls_bg.get_center())
         controls = Group(controls_bg, controls_t)
-        hero = rtl_row(pct_num("80", size=165, color=GOLD),
-                       big("يحتفظون بيها", size=64, color=CREAM), buff=0.52)
-        fit(hero, 9.4).move_to([0, -0.85, 0])  # F2: ٪ clear of the dots
-        track_w = 11.6
-        track = RoundedRectangle(corner_radius=0.24, width=track_w,
-                                 height=0.52, fill_color=C.SLATE,
-                                 fill_opacity=0.95, stroke_color=CREAM,
-                                 stroke_width=2.5, stroke_opacity=0.5)
-        track.move_to([0, -2.05, 0])
-        fill = RoundedRectangle(corner_radius=0.24, width=track_w * 0.80,
-                                height=0.52, fill_color=GOLD,
-                                fill_opacity=1.0, stroke_width=0)
-        fill.move_to([track_w / 2 - track_w * 0.80 / 2, -2.05, 0])
-        bound_x = track_w / 2 - track_w * 0.80
-        tick = Line([bound_x, -1.63, 0], [bound_x, -2.47, 0],
-                    color=CREAM, stroke_width=6)
+        gauge_3d = radial_gauge_3d(
+            0.80,
+            outer_radius=1.12,
+            inner_radius=0.78,
+            depth=0.32,
+            color=GOLD,
+            track_color=C.SLATE,
+            center_label="80%",
+            subtitle="يحتفظون بيها",
+            label_size=46,
+            subtitle_size=40,
+            tilt_deg=(12, -12),
+        )
+        frame_3d_safe(gauge_3d)
+        gauge_3d.move_to([0, -1.80, 0])
         _vig = glow_mob((18, 0, 43), 8.6, 235)
-        _vig.scale_to_fit_height(2.9)
-        _vig.move_to(hero.get_center())
+        _vig.scale_to_fit_height(3.2)
+        _vig.move_to(gauge_3d.get_center())
         hero_vignette = Group(_vig, _vig.copy())
         cine(self, plate_mob,
              [(title, "up", "s53c.article"),
@@ -1038,10 +1040,7 @@ class S53CArticle19Retain80(Scene):
               (who, "up", "s53c.who"),
               (controls, "up", "s53c.who"),
               (hero_vignette, "fade", "s53c.retain"),
-              (track, "grow", "s53c.retain"),
-              (fill, "bar", "s53c.retain"),
-              (tick, "grow", "s53c.retain"),
-              (hero, "zoom", "s53c.eighty")])
+              (gauge_3d, "grow", "s53c.eighty")])
 
 
 class S53DTax20CancelledVs10(Scene):

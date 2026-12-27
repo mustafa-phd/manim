@@ -10,8 +10,9 @@ Word sync: build/cues-ch08_10.md. Licences: SOURCES-ch08_10.md.
 
 from manim import DOWN, LEFT, RIGHT, Arrow, Circle, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
 
-from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, fit, headline,
-                    icon, label_plate, rtl_row)
+from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
+                    VIOLET, fit, frame_3d_safe, headline, icon,
+                    institutional_plaque_3d, label_plate, rtl_row)
 from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
                                      disc_node, disc_node2, head_q, link,
                                      pulse, shot_big as big,
@@ -140,11 +141,27 @@ class S78ThreeObstacles(Scene):
         # helium4-C: «تدريب موظفين» read as a service on offer;
         # the spoken obstacle is its absence («الموظف ما متدرب
         # عليها صدگ») -- نقص تدريب.
-        items = [("إنترنت", "ضعيف", "router-fill", [4.85, 0.75, 0]),
-                 ("أنظمة", "ما تترابط", "database-fill", [0.2, 0.75, 0]),
-                 ("نقص", "تدريب", "person-fill-gear", [-4.45, 0.75, 0])]
-        nodes = [disc_node2(a, b, GOLD, pos, ic, size=44, r=1.0,
-                            icon_h=1.18) for a, b, ic, pos in items]
+        items = [("إنترنت", "ضعيف", "router-fill", [4.05, -0.25, 0]),
+                 ("أنظمة", "ما تترابط", "database-fill", [0.15, -0.25, 0]),
+                 ("نقص", "تدريب", "person-fill-gear", [-3.75, -0.25, 0])]
+        nodes = []
+        for a, b, ic, pos in items:
+            plq = institutional_plaque_3d(
+                title=a,
+                subtitle=b,
+                icon_name=ic,
+                width=3.35,
+                height=2.75,
+                depth=0.34,
+                accent=GOLD,
+                body_color=C.SURFACE,
+                title_size=44,
+                subtitle_size=40,
+                tilt_deg=(10, -10),
+            )
+            frame_3d_safe(plq)
+            plq.move_to(pos)
+            nodes.append(plq)
         cine(self, p, headline("ثلاث عقبات", size=72),
              [*nodes], motion=pulse(*nodes))
 
@@ -292,7 +309,7 @@ class S81CommissionCap(Scene):
                         bignum("200", size=96, color=CORAL),
                         _dinar(CORAL, 36),
                         buff=0.40)
-        fit(total, 10.6).move_to([0.2, -1.22, 0])
+        fit(total, HEADLINE_MAX_WIDTH).move_to([0.2, -1.22, 0])
         # F3: the card chip in the photo sat under + and %4.5 --
         # shared contrast plate behind the whole equation line.
         total = label_plate(total, GOLD, pad_x=0.45, pad_y=0.20)
@@ -482,7 +499,7 @@ class S81cPlanLimits(Scene):
                             big("مليون دينار", size=38, color=GOLD),
                             buff=0.24)
         fit(asasi_lab, 4.6).move_to([-3.35, -1.28, 0])
-        scale_w = 10.6
+        scale_w = HEADLINE_MAX_WIDTH
         scale = RoundedRectangle(width=scale_w, height=0.52,
                                  corner_radius=0.26,
                                  fill_color=GOLD, fill_opacity=0.95,
@@ -538,7 +555,7 @@ class S81dLocal(Scene):
                       bignum("2,600", size=124, color=SKY),
                       _dinar(CREAM, 38),
                       buff=0.30)
-        fit(ded, 10.6).move_to([0.2, 0.28, 0])
+        fit(ded, HEADLINE_MAX_WIDTH).move_to([0.2, 0.28, 0])
         legend = _pair_legend(y=-0.60, x=0.2, size=36)
         bar = _layer_bar(3.95, -1.52, 7.5, CORAL, "أريبا",
                          "100 + %1", h=0.84, font_scale=0.95,
@@ -568,7 +585,7 @@ class S81d2Small(Scene):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.58, tint=0.38)
         # comparison strip: full track = the sale, coral slice
         # at the right (RTL start) = the 200 fee
-        strip_w = 10.6
+        strip_w = HEADLINE_MAX_WIDTH
         track = RoundedRectangle(width=strip_w, height=0.56,
                                  corner_radius=0.28,
                                  fill_color=C.SURFACE, fill_opacity=0.95,

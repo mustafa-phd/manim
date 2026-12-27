@@ -11,7 +11,9 @@ Word sync: build/cues-ch08_10.md. Licences: SOURCES-ch08_10.md.
 
 from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, MoveAlongPath, Rectangle, RoundedRectangle, Scene, VGroup
 
-from common import CORAL, GOLD, SKY, TEAL, divider, fit, headline, icon, rtl_row
+from common import (CORAL, GOLD, SKY, TEAL, building_tower_3d, divider, fit,
+                    frame_3d_safe, headline, icon, institutional_plaque_3d,
+                    rtl_row)
 from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
                                      count_motion, disc_node, head_q, link,
                                      pulse, shot_big as big,
@@ -140,11 +142,23 @@ class S68Merged2015(Scene):
                          bignum("2016", size=46, color=SKY), buff=0.26)
         fit(attrib, 4.4).move_to([3.35, -2.32, 0])
         divider = link([-0.55, 1.6, 0], [-0.55, -2.4, 0], GOLD, 0.5, 5)
-        year = bignum("2015", size=100, color=CREAM).move_to([-3.9, 0.55, 0])
+        tower_3d = building_tower_3d(
+            floors=4,
+            width=1.35,
+            depth=1.0,
+            floor_height=0.30,
+            accent=GOLD,
+            body_color=C.SURFACE,
+            icon_name="beaker-fill",
+            tilt_deg=(10, -14),
+        )
+        frame_3d_safe(tower_3d)
+        tower_3d.scale_to_fit_height(1.85).move_to([-3.85, 1.32, 0])
+        year = bignum("2015", size=100, color=CREAM).move_to([-3.85, -0.35, 0])
         merged = big("دمج بالتعليم العالي", size=46, color=CREAM)
-        merged.move_to([-3.75, -0.85, 0])
+        merged.move_to([-3.75, -1.55, 0])
         cine(self, p, headline("وزارة العلوم والتكنولوجيا", size=62),
-             [approx, total, who, attrib, divider, year, merged],
+             [approx, total, who, attrib, divider, tower_3d, year, merged],
              motion=count_motion(total, 11000, 1.4))
 
 
@@ -192,11 +206,33 @@ class S70Law17(Scene):
                       num17,
                       buff=0.28).move_to([3.75, 1.0, 0])
         year = bignum("2024", size=98, color=CREAM).move_to([3.75, -0.95, 0])
-        results = [disc_node("دمج مثبّت", TEAL, [-3.55, 1.15, 0],
-                             "mortarboard-fill", size=46, r=0.74,
-                             icon_h=0.92),
-                   disc_node("هيئة البحث العلمي", SKY, [-3.55, -1.55, 0],
-                             "beaker-fill", size=42, r=0.74, icon_h=0.92)]
+        res_top = institutional_plaque_3d(
+            title="دمج مثبّت",
+            icon_name="mortarboard-fill",
+            width=3.85,
+            height=1.75,
+            depth=0.28,
+            accent=TEAL,
+            body_color=C.SURFACE,
+            title_size=42,
+            tilt_deg=(8, 10),
+        )
+        frame_3d_safe(res_top)
+        res_top.move_to([-3.55, 1.15, 0])
+        res_bot = institutional_plaque_3d(
+            title="هيئة البحث العلمي",
+            icon_name="beaker-fill",
+            width=3.85,
+            height=1.75,
+            depth=0.28,
+            accent=SKY,
+            body_color=C.SURFACE,
+            title_size=40,
+            tilt_deg=(8, 10),
+        )
+        frame_3d_safe(res_bot)
+        res_bot.move_to([-3.55, -1.55, 0])
+        results = [res_top, res_bot]
         trunk_x, trunk_y = 0.75, 0.02
         # trunk starts at the measured foot of the «1» (kerned 17
         # recentred, so a hard-coded x would detach from the digit)

@@ -10,7 +10,8 @@ Communications before the new ministry existed, market activation
 unannounced, powers unsettled."""
 from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, Rectangle, RoundedRectangle, Scene, VGroup
 
-from common import CORAL, GOLD, SKY, TEAL, VIOLET, fit, headline, icon, rtl_row
+from common import (CORAL, GOLD, SKY, TEAL, VIOLET, fit, frame_3d_safe,
+                    headline, icon, institutional_plaque_3d, rtl_row)
 from components.shot_helpers import (CH11_PLATES, cine_linear as cine,
                                      shot_big as big, shot_bignum as bignum)
 from theme import C
@@ -100,18 +101,21 @@ class S93bAhmedKazem(Scene):
                                 fill_opacity=0.94, stroke_color=GOLD,
                                 stroke_width=4, stroke_opacity=0.9)
         card.move_to([0.1, -0.75, 0])
-        avatar_ring = Circle(radius=0.78, fill_color=C.SURFACE,
-                             fill_opacity=1, stroke_color=TEAL,
-                             stroke_width=5)
-        avatar = icon("person-fill", TEAL, 1.05)
-        avatar.move_to(avatar_ring.get_center())
-        identity_text = VGroup(
-            big("أحمد كاظم", size=92, color=CREAM),
-            big("خبير التحول الرقمي", size=52, color=SKY)
-        ).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
-        identity = rtl_row(VGroup(avatar_ring, avatar), identity_text,
-                           buff=0.55)
-        fit(identity, 8.4).move_to([0.1, 0.92, 0])
+        identity = institutional_plaque_3d(
+            title="أحمد كاظم",
+            subtitle="خبير التحول الرقمي",
+            icon_name="person-fill",
+            width=8.2,
+            height=2.35,
+            depth=0.34,
+            accent=TEAL,
+            body_color=C.SURFACE,
+            title_size=56,
+            subtitle_size=40,
+            tilt_deg=(8, -8),
+        )
+        frame_3d_safe(identity)
+        identity.move_to([0.1, 0.88, 0])
         divider = Line([4.35, -0.50, 0], [-4.15, -0.50, 0], color=GOLD,
                        stroke_width=3.5, stroke_opacity=0.65)
         chance = rtl_row(icon("patch-check-fill", TEAL, 1.0),

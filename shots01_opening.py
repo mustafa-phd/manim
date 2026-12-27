@@ -12,7 +12,7 @@ from manim import DOWN, LEFT, RIGHT, UP, Create, Dot, FadeIn, Group, RoundedRect
 from manim.utils.rate_functions import ease_out_cubic
 
 from arabic_text import pop_in, write_rtl
-from common import CORAL, GOLD, SKY, crossfade_plate, ensure_logo, header, headline, num, rtl_row, store_shot
+from common import CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, crossfade_plate, ensure_logo, header, headline, num, rtl_row, store_shot
 from realmedia import bg, delivery_driver_plate, gauge_angle, gauge_dynamic, gauge_face_disc, gauge_static, glow
 from theme import C
 
@@ -35,8 +35,8 @@ def bignum(text, size=200, color=GOLD):
 def _head(head):
     if head is None:
         head = Dot(radius=0.01).set_opacity(0)
-    if head.width > 10.6:
-        head.scale(10.6 / head.width)
+    if head.width > HEADLINE_MAX_WIDTH:
+        head.scale(HEADLINE_MAX_WIDTH / head.width)
     head.to_edge(UP, buff=getattr(head, "head_buff", 0.42))
     head.set_x(0.55)
     return head
@@ -288,7 +288,7 @@ class S02NoLaw(Scene):
             seal_icon="ban",
             accent=GOLD,
             seal_accent=CORAL,
-            width=10.6,
+            width=HEADLINE_MAX_WIDTH,
             fill=C.SHADOW,
             opacity=0.92,
         )

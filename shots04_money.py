@@ -13,7 +13,8 @@ from manim import (Group, DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject,
                    VGroup)
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
-from common import CORAL, GOLD, SKY, TEAL, headline, rtl_row
+from common import (CORAL, GOLD, SKY, TEAL, bar_chart_3d, frame_3d_safe,
+                    headline, rtl_row)
 from components.shot_helpers import (CH02_PLATES, H, W, bar_rect as bar,
                                      path_mob, plaque, question_row,
                                      shot_big as big, shot_bignum as bignum,
@@ -173,7 +174,7 @@ class S21TradeJump(Scene):
     23 تشرين الثاني بالدولار بلا سنة مكررة; خبر 21 بالدينار
     خطأ وحدة مرجّح. Cues: 4/4v/5.5/5.5v/5.6/5.6v/مليارات/اختلفت."""
     def construct(self):
-        base_y = -0.72
+        base_y = -0.58
         # (cue, value, x, value colour, column colour, hero,
         #  date line, qualifier line)
         columns = [
@@ -191,16 +192,31 @@ class S21TradeJump(Scene):
                      big("تشرين الثاني", size=46, color=GOLD), buff=0.18),
              big("بالدولار بلا سنة مكررة", size=42, color=GOLD)),
         ]
+        chart_3d = bar_chart_3d(
+            [4.0, 5.5, 5.6],
+            colors=[C.INDIGO_SOFT, C.MUTED, GOLD],
+            max_value=5.6,
+            bar_width=1.42,
+            bar_depth=0.72,
+            max_height=2.28,
+            spacing=2.93,
+            rtl=True,
+            base_color=C.SURFACE,
+            tilt_deg=(10, -8),
+        )
+        frame_3d_safe(chart_3d)
+        chart_3d.base.move_to([0, base_y - 0.08, 0])
         steps = []
-        for label, value, x, color, col_color, hero, date, qual in columns:
-            col, col_h = _compare_column(value, col_color, hero=hero)
-            col.move_to([x, base_y + col_h / 2, 0])
-            val = counter(value, size=96, color=color,
+        for idx, (label, value, x, color, col_color, hero, date, qual) in enumerate(columns):
+            col = chart_3d.bars[idx]
+            col_h = col.height
+            col.move_to([x, base_y + col_h / 2 + 0.06, 0])
+            val = counter(value, size=92, color=color,
                           decimals=0 if value == int(value) else 1)
-            val.move_to([x, base_y + col_h + 0.58, 0])
+            val.move_to([x, base_y + col_h + 0.56, 0])
             # shared label rows: same y, same cap, centred on the
             # column -- neighbouring labels keep clear air.
-            for mob, y in ((date, base_y - 0.58), (qual, base_y - 1.24)):
+            for mob, y in ((date, base_y - 0.78), (qual, base_y - 1.44)):
                 if mob.width > 3.9:
                     mob.scale(3.9 / mob.width)
                 mob.move_to([x, y, 0])
@@ -243,7 +259,7 @@ class S21TradeJump(Scene):
         plate_mob = ext_plate("ch05_07/terminal_cranes.jpg", darken=0.34,
                               tint=0.46, blur=7, focus=(0.5, 0.42), sat=0.9,
                               scrims=(("top", 0.7, 0.4), ("bottom", 0.9, 0.5)))
-        steps += [("مليارات", Group(baseline, unit), "rise"),
+        steps += [("مليارات", Group(chart_3d.base, baseline, unit), "rise"),
                   ("اختلفت", verdict, "rise")]
         show(self, "S21", plate_mob, None, steps)
 

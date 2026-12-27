@@ -5,7 +5,8 @@ unified. No section chip, logo top-left, cue words in cues-ch02_04.md.
 
 from manim import DOWN, Circle, DashedVMobject, Group, Dot, Line, Polygon, Scene, VGroup
 
-from common import CORAL, GOLD, TEAL, qmark, rtl_row
+from common import (CORAL, GOLD, TEAL, building_tower_3d, frame_3d_safe,
+                    institutional_plaque_3d, qmark, rtl_row)
 from components.shot_helpers import (CH02_PLATES, iraq_map_mob, path_mob,
                                      question_row, shot_big as big,
                                      shot_bignum as bignum, show_shot as show,
@@ -96,25 +97,35 @@ class S19CloudExists(Scene):
             return mob
         y23 = side("2023", "مركز قائم", "آب", TEAL, 3.55)
         y25 = side("2026", "استعداد ومذكرة", "كانون الأول", GOLD, -3.55)
-        # status medallions: solid = standing/working (right),
-        # dashed paper = preparation/memo (left)
-        med23_disc = Circle(radius=0.80, fill_color=C.TEAL_DEEP,
-                            fill_opacity=0.92, stroke_color=TEAL,
-                            stroke_width=6)
-        med23_disc.move_to([3.55, 0.95, 0])
-        med23_glyph = support_icon("cloud-check-fill", TEAL, 1.02)
-        med23_glyph.move_to([3.55, 0.95, 0])
-        med23 = Group(med23_disc, med23_glyph)
-        med25_disc = Circle(radius=0.80, fill_color=C.AMBER_DARK,
-                            fill_opacity=0.92, stroke_width=0)
-        med25_disc.move_to([-3.55, 0.95, 0])
-        med25_ring = DashedVMobject(
-            Circle(radius=0.80, stroke_color=GOLD, stroke_width=6),
-            num_dashes=26)
-        med25_ring.move_to([-3.55, 0.95, 0])
-        med25_glyph = support_icon("file-earmark-text-fill", GOLD, 1.02)
-        med25_glyph.move_to([-3.55, 0.95, 0])
-        med25 = Group(med25_disc, med25_ring, med25_glyph)
+        # True-3D status monuments: standing 3D datacenter tower (right)
+        # vs 3D memo plaque (left) -- built and working vs paper and preparation.
+        med23 = building_tower_3d(
+            floors=4,
+            width=1.45,
+            depth=1.05,
+            floor_height=0.34,
+            accent=TEAL,
+            body_color=C.TEAL_DEEP,
+            icon_name="cloud-check-fill",
+            tilt_deg=(10, -14),
+        )
+        frame_3d_safe(med23)
+        med23.scale_to_fit_height(2.15).move_to([3.55, 1.05, 0])
+        med25 = institutional_plaque_3d(
+            title="مذكرة تعاون",
+            subtitle="تحضير واستعداد",
+            icon_name="file-earmark-text-fill",
+            width=3.65,
+            height=1.95,
+            depth=0.30,
+            accent=GOLD,
+            body_color=C.AMBER_DARK,
+            title_size=40,
+            subtitle_size=38,
+            tilt_deg=(10, 12),
+        )
+        frame_3d_safe(med25)
+        med25.move_to([-3.55, 1.05, 0])
         halo23 = glow2((45, 212, 191), width=7.2, alpha=78)
         halo23.move_to([3.55, -1.9, 0])
         halo25 = glow2((240, 180, 41), width=7.2, alpha=78)
