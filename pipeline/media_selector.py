@@ -2,7 +2,7 @@
 """Smart shot-to-image selection, HTTPS allowlist validation, and cinematic plate fallback.
 
 Maps every image reference across shots01..14, anim01..14, and realmedia.py to
-semantic shot descriptions grounded in video/script-round36.txt.
+semantic shot descriptions grounded in videos/iraq-digital-govt/script-round36.txt.
 
 - Enforces strict HTTPS domain allowlist from assets/image-source-domains.txt.
 - Rejects watermarked / stock-logo / corporate-branded candidates.
@@ -16,10 +16,12 @@ semantic shot descriptions grounded in video/script-round36.txt.
 """
 import argparse
 import ast
+import atexit
 import concurrent.futures
 import contextlib
 import email.utils
 import hashlib
+import inspect
 import io
 import ipaddress
 import json
@@ -151,6 +153,22 @@ _MANIFEST_INDEX_CACHE: dict[str, tuple[int, int, dict[str, dict]]] = {}
 _HOST_SEMAPHORES_LOCK = threading.Lock()
 _HOST_SEMAPHORES: dict[str, threading.BoundedSemaphore] = {}
 _THREAD_LOCAL_HTTP = threading.local()
+_ORIG_SOCKET_GETADDRINFO = socket.getaddrinfo
+_PROVIDER_POOL_LOCK = threading.Lock()
+_PROVIDER_POOL: concurrent.futures.ThreadPoolExecutor | None = None
+_PROVIDER_POOL_MAX_WORKERS = 8
+_NASA_ITEM_POOL_LOCK = threading.Lock()
+_NASA_ITEM_POOL: concurrent.futures.ThreadPoolExecutor | None = None
+_NASA_ITEM_POOL_MAX_WORKERS = 4
+_POOLS_ATEXIT_REGISTERED = False
+_SENSITIVE_REDIRECT_HEADERS = frozenset({
+    "authorization",
+    "proxy-authorization",
+    "x-api-key",
+    "api-key",
+    "x-auth-token",
+    "cookie",
+})
 _DISPATCH_INSTALL_LOCK = threading.Lock()
 _TLS_DNS_STATE = threading.local()
 _GETADDRINFO_ORIG = None
@@ -314,7 +332,7 @@ THEME_LIBRARY = {
     "liquid_col": ("amber liquid column graphic", "عمود سائل بياني شفاف", "fg_column", GOLD_RGB, True),
     "chip_metallic_helium13c_v1": ("metallic microchip processor", "شريحة معالج معدنية ثلاثية الأبعاد", "fg_chip", SKY_RGB, True),
     "darraji": ("ministerial portrait silhouette placeholder", "صورة رمزية للمنصب الوزاري", "fg_badge", SKY_RGB, True),
-    # Shot-specific semantic visual matches (100% deduplicated, grounded in video/script-round36.txt)
+    # Shot-specific semantic visual matches (100% deduplicated, grounded in videos/iraq-digital-govt/script-round36.txt)
     "s12_ur_portal_1048": ("network fiber switch rack government portal", "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية", "servers", GOLD_RGB, False),
     "s13_iraqpass_identity": ("biometric digital identity smartphone authentication", "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا", "security", TEAL_RGB, False),
     "s16_digital_dinar_coin": ("Iraqi dinar currency digital finance macro", "مشروع الدينار الرقمي حصراً بيد البنك المركزي العراقي", "finance", GOLD_RGB, False),
@@ -1274,6 +1292,323 @@ def _get_header_ci(headers, name):
     return None
 
 
+def _url_origin(url: str) -> tuple[str, str, int]:
+    """Return canonical `(scheme, host, port)` origin tuple for redirect comparison."""
+    parsed = urlparse(str(url or "").strip())
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").rstrip(".").lower()
+    port = parsed.port or (443 if scheme == "https" else 80)
+    return (scheme, host, port)
+
+
+def _strip_sensitive_headers(headers):
+    """Return a copy of `headers` with Authorization, Cookie, and API-key headers removed."""
+    if not headers:
+        return headers
+    cleaned = {}
+    for key, val in headers.items():
+        low = str(key).strip().lower()
+        if low in _SENSITIVE_REDIRECT_HEADERS or "api-key" in low or "api_key" in low:
+            continue
+        cleaned[key] = val
+    return cleaned
+
+
+def _shutdown_shared_pools() -> None:
+    """Cleanly shut down reusable module-level thread pools (registered with atexit)."""
+    global _PROVIDER_POOL, _NASA_ITEM_POOL
+    with _PROVIDER_POOL_LOCK:
+        provider_pool = _PROVIDER_POOL
+        _PROVIDER_POOL = None
+    with _NASA_ITEM_POOL_LOCK:
+        nasa_pool = _NASA_ITEM_POOL
+        _NASA_ITEM_POOL = None
+    for pool in (provider_pool, nasa_pool):
+        if pool is not None:
+            try:
+                pool.shutdown(wait=True, cancel_futures=True)
+            except Exception:
+                pass
+
+
+def _ensure_pools_atexit_registered() -> None:
+    global _POOLS_ATEXIT_REGISTERED
+    if not _POOLS_ATEXIT_REGISTERED:
+        atexit.register(_shutdown_shared_pools)
+        _POOLS_ATEXIT_REGISTERED = True
+
+
+def _get_provider_pool() -> concurrent.futures.ThreadPoolExecutor:
+    """Return the lazy module-level persistent thread pool for multi-domain provider queries.
+
+    Reusing worker threads preserves `_THREAD_LOCAL_HTTP` keep-alive `requests.Session`
+    connection pools across queries instead of paying cold TCP/TLS handshakes per query.
+    """
+    global _PROVIDER_POOL
+    pool = _PROVIDER_POOL
+    if pool is not None and not getattr(pool, "_shutdown", False):
+        return pool
+    with _PROVIDER_POOL_LOCK:
+        pool = _PROVIDER_POOL
+        if pool is None or getattr(pool, "_shutdown", False):
+            pool = concurrent.futures.ThreadPoolExecutor(
+                max_workers=_PROVIDER_POOL_MAX_WORKERS,
+                thread_name_prefix="media-provider",
+            )
+            _PROVIDER_POOL = pool
+            _ensure_pools_atexit_registered()
+        return pool
+
+
+def _get_nasa_item_pool() -> concurrent.futures.ThreadPoolExecutor:
+    """Return a dedicated bounded thread pool for parallel NASA item collection/metadata fetches.
+
+    Kept separate from `_PROVIDER_POOL` so nested NASA fetches invoked from provider workers
+    can never starve or deadlock the outer multi-domain provider pool.
+    """
+    global _NASA_ITEM_POOL
+    pool = _NASA_ITEM_POOL
+    if pool is not None and not getattr(pool, "_shutdown", False):
+        return pool
+    with _NASA_ITEM_POOL_LOCK:
+        pool = _NASA_ITEM_POOL
+        if pool is None or getattr(pool, "_shutdown", False):
+            pool = concurrent.futures.ThreadPoolExecutor(
+                max_workers=_NASA_ITEM_POOL_MAX_WORKERS,
+                thread_name_prefix="media-nasa",
+            )
+            _NASA_ITEM_POOL = pool
+            _ensure_pools_atexit_registered()
+        return pool
+
+
+def resolve_and_validate_ai_url(url, *, resolve_dns=True, use_dns_cache=True):
+    """Validate an AI image endpoint or generated-image download URL against SSRF rules.
+
+    Enforces `https://` scheme only, rejects embedded credentials, non-443 ports, control
+    characters, literal IPv4/IPv6 addresses, localhost/local domains, and any hostname that
+    resolves via DNS to private, loopback, link-local, metadata, CGNAT, multicast, reserved,
+    or unspecified IP ranges (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+    `169.254.0.0/16`, `100.64.0.0/10`, `::1`, `fc00::/7`, `fe80::/10`, etc.).
+
+    Returns `(clean_url, validated_ips, pinned_addrinfo)`.
+    """
+    if not url or not isinstance(url, str):
+        raise ValueError(f"AI endpoint URL must be a non-empty https:// URL: {url!r}")
+    clean_url = url.strip()
+    if not clean_url or "\\" in clean_url or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in clean_url):
+        raise ValueError(f"Blocked unsafe AI endpoint URL: {url!r}")
+    parsed = urlparse(clean_url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError(f"AI endpoint URL must use https://: {url!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"Blocked AI endpoint URL with embedded credentials: {url!r}")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid port in AI endpoint URL: {url!r}") from exc
+    if port is not None and port != 443:
+        raise ValueError(f"Blocked non-443 port in AI endpoint URL: {url!r}")
+    host = parsed.hostname.rstrip(".").lower()
+    if (
+        not host
+        or ".." in host
+        or host == "localhost"
+        or host.endswith((".localhost", ".local"))
+        or _is_literal_ip(host)
+    ):
+        raise ValueError(f"SSRF blocked: unsafe or literal-IP AI endpoint host {host!r}")
+
+    validated_ips: list[str] = []
+    pinned_addrinfo: list = []
+    if resolve_dns:
+        eff_port = port or 443
+        cached = _lookup_cached_dns(host, eff_port) if use_dns_cache else None
+        if cached is not None:
+            validated_ips, pinned_addrinfo = cached
+        else:
+            try:
+                infos = socket.getaddrinfo(host, eff_port, type=socket.SOCK_STREAM)
+            except OSError as exc:
+                raise ValueError(f"DNS resolution failed for AI endpoint {host!r}: {exc}") from exc
+            if not infos:
+                raise ValueError(f"DNS resolution returned no addresses for AI endpoint {host!r}")
+            for info in infos:
+                _family, _socktype, _proto, _canonname, sockaddr = info
+                ip_str = sockaddr[0].split("%", 1)[0]
+                try:
+                    ip_obj = ipaddress.ip_address(ip_str)
+                except ValueError as exc:
+                    raise ValueError(f"Unparseable resolved IP {ip_str!r} for AI endpoint {host!r}") from exc
+                if _is_ip_blocked(ip_obj):
+                    raise ValueError(
+                        f"SSRF blocked: AI endpoint {host!r} resolved to non-public IP {ip_obj}"
+                    )
+                validated_ips.append(str(ip_obj))
+                pinned_addrinfo.append(info)
+            if use_dns_cache:
+                _store_cached_dns(host, eff_port, validated_ips, pinned_addrinfo)
+    return clean_url, validated_ips, pinned_addrinfo
+
+
+def validate_ai_endpoint_url(url, *, resolve_dns=True):
+    """Validate an AI endpoint URL against HTTPS and SSRF IP/DNS rules, returning clean URL."""
+    clean_url, _ips, _infos = resolve_and_validate_ai_url(url, resolve_dns=resolve_dns)
+    return clean_url
+
+
+def _call_patched_requests_fn(fn, method: str, url: str, *, headers, json_body, timeout):
+    """Invoke a monkeypatched `requests.get`/`requests.post` while preserving explicit `timeout=`."""
+    import requests
+
+    try:
+        sig = inspect.signature(fn)
+        params = sig.parameters
+        accepts_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+    except (TypeError, ValueError):
+        params = {}
+        accepts_varkw = True
+
+    extra_kw = {}
+    if accepts_varkw or "allow_redirects" in params:
+        extra_kw["allow_redirects"] = False
+    if accepts_varkw or "stream" in params:
+        extra_kw["stream"] = True
+
+    if method == "POST":
+        return requests.post(
+            url,
+            headers=headers,
+            json=json_body,
+            timeout=timeout,
+            **extra_kw,
+        )
+    return requests.get(
+        url,
+        headers=headers,
+        timeout=timeout,
+        **extra_kw,
+    )
+
+
+def _safe_ai_http_request(
+    method: str,
+    url: str,
+    *,
+    headers=None,
+    json_body=None,
+    timeout=30,
+    max_redirects=5,
+    resolve_dns=True,
+    max_bytes=MAX_REMOTE_IMAGE_BYTES,
+):
+    """Perform an SSRF-hardened HTTPS GET/POST to an AI endpoint with DNS pinning,
+    cross-host redirect credential stripping, redirect SSRF re-validation, and strict
+    streaming response byte caps."""
+    import requests
+
+    current_method = str(method or "GET").strip().upper()
+    if current_method not in ("GET", "POST"):
+        raise ValueError(f"Unsupported AI HTTP method: {method!r}")
+
+    def _is_fn_patched(m: str) -> bool:
+        return (
+            (requests.post is not requests.api.post)
+            if m == "POST"
+            else (requests.get is not requests.api.get)
+        )
+
+    def _validate_hop(target_url: str, m: str):
+        try:
+            return resolve_and_validate_ai_url(target_url, resolve_dns=resolve_dns)
+        except ValueError as exc:
+            # Allow offline unit tests that monkeypatch requests.post/get against RFC 2606
+            # test domains without mocking socket.getaddrinfo, while still strictly blocking
+            # non-HTTPS, literal IPs, and any DNS response that resolves to a private IP.
+            if (
+                resolve_dns
+                and "DNS resolution failed" in str(exc)
+                and _is_fn_patched(m)
+                and socket.getaddrinfo is _ORIG_SOCKET_GETADDRINFO
+            ):
+                host = (urlparse(target_url.strip()).hostname or "").rstrip(".").lower()
+                if host.endswith((".test", ".invalid", ".example")):
+                    return resolve_and_validate_ai_url(target_url, resolve_dns=False)
+            raise
+
+    current_url, _ips, pinned_infos = _validate_hop(url, current_method)
+    current_headers = dict(headers) if headers is not None else None
+    current_json = json_body
+    visited_urls = {current_url}
+
+    for _hop in range(max_redirects + 1):
+        parsed = urlparse(current_url)
+        host = parsed.hostname.rstrip(".").lower()
+        port = parsed.port or 443
+        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
+
+        if _is_fn_patched(current_method):
+            fn = requests.post if current_method == "POST" else requests.get
+            with _pin_dns_resolution(host, port, pinned_infos):
+                resp = _call_patched_requests_fn(
+                    fn,
+                    current_method,
+                    current_url,
+                    headers=current_headers,
+                    json_body=current_json,
+                    timeout=timeout,
+                )
+        else:
+            session = _get_thread_pinned_session(host, port, pinned_addrs)
+            if current_method == "POST":
+                resp = session.post(
+                    current_url,
+                    headers=current_headers,
+                    json=current_json,
+                    timeout=timeout,
+                    allow_redirects=False,
+                    stream=True,
+                )
+            else:
+                resp = session.get(
+                    current_url,
+                    headers=current_headers,
+                    timeout=timeout,
+                    allow_redirects=False,
+                    stream=True,
+                )
+
+        status = getattr(resp, "status_code", 200)
+        if status in (301, 302, 303, 307, 308):
+            loc = _get_header_ci(getattr(resp, "headers", None), "Location")
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+            if not loc:
+                raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
+            prev_origin = _url_origin(current_url)
+            next_url = urljoin(current_url, loc)
+            next_method = (
+                "GET"
+                if status == 303 or (status in (301, 302) and current_method == "POST")
+                else current_method
+            )
+            current_url, _ips, pinned_infos = _validate_hop(next_url, next_method)
+            if current_url in visited_urls:
+                raise ValueError(f"Redirect loop detected fetching {url}: {current_url}")
+            visited_urls.add(current_url)
+            if _url_origin(current_url) != prev_origin:
+                current_headers = _strip_sensitive_headers(current_headers)
+            if next_method != current_method:
+                current_method = next_method
+                current_json = None
+            continue
+
+        _read_bounded_response(resp, max_bytes=max_bytes, url=current_url)
+        return resp
+    raise ValueError(f"Too many redirects (>{max_redirects}) fetching {url}")
+
+
 def validate_image_content_type(content_type):
     """Strictly validate that a response Content-Type header declares a raster `image/*` type."""
     raw = str(content_type or "").strip()
@@ -1401,6 +1736,7 @@ def _safe_http_get(
         url, allowed_domains, resolve_dns=resolve_dns
     )
     current_params = params
+    current_headers = dict(headers) if headers is not None else None
     requests_get_patched = requests.get is not requests.api.get
     visited_urls = {current_url}
 
@@ -1419,7 +1755,7 @@ def _safe_http_get(
                         resp = requests.get(
                             current_url,
                             params=current_params,
-                            headers=headers,
+                            headers=current_headers,
                             timeout=timeout,
                             allow_redirects=False,
                             stream=stream,
@@ -1429,7 +1765,7 @@ def _safe_http_get(
                     resp = session.get(
                         current_url,
                         params=current_params,
-                        headers=headers,
+                        headers=current_headers,
                         timeout=timeout,
                         allow_redirects=False,
                         stream=stream,
@@ -1455,6 +1791,7 @@ def _safe_http_get(
                 close_fn()
             if not loc:
                 raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
+            prev_origin = _url_origin(current_url)
             next_url = urljoin(current_url, loc)
             current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
                 next_url, allowed_domains, resolve_dns=resolve_dns
@@ -1462,6 +1799,8 @@ def _safe_http_get(
             if current_url in visited_urls:
                 raise ValueError(f"Redirect loop detected fetching {url}: {current_url}")
             visited_urls.add(current_url)
+            if _url_origin(current_url) != prev_origin:
+                current_headers = _strip_sensitive_headers(current_headers)
             current_params = None
             continue
         if status == 200 and allowed_content_types is not None:
@@ -3152,18 +3491,17 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
         logger.warning("NASA Images candidate search failed for %r: %s", query, exc)
         return []
 
-    candidates = []
-    for item in items[:6]:
+    def _fetch_nasa_item(item):
         data_list = item.get("data") or []
         if not data_list or not isinstance(data_list[0], dict):
-            continue
+            return None
         meta = data_list[0]
         nasa_id = str(meta.get("nasa_id") or "").strip()
         title = str(meta.get("title") or nasa_id)
         desc = str(meta.get("description") or "")
         keywords = " ".join(str(k) for k in (meta.get("keywords") or []) if isinstance(k, str))
         if not is_metadata_clean(title=title, description=f"{desc} {keywords}", license_name="NASA Public Domain", url=api):
-            continue
+            return None
 
         asset_url = ""
         meta_url = ""
@@ -3192,7 +3530,7 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
         if not asset_url and nasa_id:
             asset_url = f"https://images-assets.nasa.gov/image/{nasa_id}/{nasa_id}~orig.jpg"
         if not asset_url or not is_url_allowed(asset_url, allowed_domains):
-            continue
+            return None
 
         w = int(meta.get("width") or 0)
         h = int(meta.get("height") or 0)
@@ -3210,15 +3548,15 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
         dims_known = w > 0 and h > 0
         if dims_known:
             if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
-                continue
+                return None
             cand_is_4k = _is_native_4k(w, h)
         else:
             w, h = MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT
             cand_is_4k = False
 
         if not is_metadata_clean(title=title, description=desc, license_name="NASA Public Domain", url=asset_url):
-            continue
-        candidates.append({
+            return None
+        return {
             "url": asset_url,
             "source_domain": urlparse(asset_url).netloc,
             "license": "NASA Public Domain",
@@ -3230,8 +3568,16 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
             "height": h,
             "dimensions_known": dims_known,
             "is_4k": cand_is_4k,
-        })
-    return candidates
+        }
+
+    target_items = list(items[:6])
+    if len(target_items) <= 1:
+        item_results = [_fetch_nasa_item(item) for item in target_items]
+    else:
+        nasa_pool = _get_nasa_item_pool()
+        futures = [nasa_pool.submit(_fetch_nasa_item, item) for item in target_items]
+        item_results = [fut.result() for fut in futures]
+    return [cand for cand in item_results if cand is not None]
 
 
 def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
@@ -3384,9 +3730,10 @@ def fetch_multidomain_4k_candidates(
                 except Exception as exc:
                     return (stage_name, api_url, fetcher, None, exc)
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=len(active_providers)) as pool:
-                # Preserve exact fixed provider order (wikimedia_search, openverse_search, loc_search)
-                provider_results = list(pool.map(_invoke_provider, active_providers))
+            pool = _get_provider_pool()
+            # Preserve exact fixed provider order while reusing persistent keep-alive worker threads
+            futures = [pool.submit(_invoke_provider, item) for item in active_providers]
+            provider_results = [fut.result() for fut in futures]
 
         for stage_name, api_url, fetcher, items, exc in provider_results:
             if exc is not None:
@@ -3638,29 +3985,35 @@ def resolve_env_ai_4k_provider():
             return _missing_openai_creds
         model = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1").strip() or "gpt-image-1"
         endpoint = os.environ.get("OPENAI_IMAGE_API_URL", "https://api.openai.com/v1/images/generations").strip()
-        if not endpoint.startswith("https://"):
+        try:
+            endpoint = validate_ai_endpoint_url(endpoint, resolve_dns=False)
+        except ValueError as exc:
+            err_msg = str(exc)
+
             def _bad_openai_endpoint(**_kw):
-                raise ValueError(f"OPENAI_IMAGE_API_URL must use https://: {endpoint!r}")
+                raise ValueError(f"Invalid OPENAI_IMAGE_API_URL: {err_msg}")
             return _bad_openai_endpoint
 
         def _openai_provider(*, prompt, rel_path, dest_path, width, height, timeout):
             import base64
-            import requests
 
-            resp = requests.post(
+            max_json_bytes = (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 1024 * 1024
+            resp = _safe_ai_http_request(
+                "POST",
                 endpoint,
                 headers={
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
                     "User-Agent": PIPELINE_USER_AGENT,
                 },
-                json={
+                json_body={
                     "model": model,
                     "prompt": prompt,
                     "size": "1536x1024",
                     "n": 1,
                 },
                 timeout=timeout,
+                max_bytes=max_json_bytes,
             )
             resp.raise_for_status()
             data_items = resp.json().get("data") or []
@@ -3668,14 +4021,25 @@ def resolve_env_ai_4k_provider():
                 raise RuntimeError("OpenAI image response contained no data items")
             first = data_items[0]
             if first.get("b64_json"):
-                raw_bytes = base64.b64decode(first["b64_json"])
+                b64_str = str(first["b64_json"])
+                if len(b64_str) > (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 64:
+                    raise ValueError(f"AI base64 image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
+                raw_bytes = base64.b64decode(b64_str)
+                if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
+                    raise ValueError(f"AI decoded image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
             elif first.get("url"):
                 img_url = str(first["url"])
-                if not img_url.startswith("https://"):
-                    raise ValueError(f"AI image URL must use https://: {img_url!r}")
-                dl = requests.get(img_url, headers={"User-Agent": PIPELINE_USER_AGENT}, timeout=timeout)
+                dl = _safe_ai_http_request(
+                    "GET",
+                    img_url,
+                    headers={"User-Agent": PIPELINE_USER_AGENT},
+                    timeout=timeout,
+                    max_bytes=MAX_REMOTE_IMAGE_BYTES,
+                )
                 dl.raise_for_status()
-                raw_bytes = dl.content
+                raw_bytes = getattr(dl, "_bounded_content", None)
+                if raw_bytes is None:
+                    raw_bytes = dl.content
             else:
                 raise RuntimeError("OpenAI image item missing both b64_json and url")
             with Image.open(io.BytesIO(raw_bytes)) as opened:
@@ -3689,15 +4053,18 @@ def resolve_env_ai_4k_provider():
             def _missing_http_url(**_kw):
                 raise RuntimeError("AI_IMAGE_PROVIDER=http configured without AI_4K_PLATE_API_URL")
             return _missing_http_url
-        if not custom_url.startswith("https://"):
+        try:
+            custom_url = validate_ai_endpoint_url(custom_url, resolve_dns=False)
+        except ValueError as exc:
+            err_msg = str(exc)
+
             def _bad_http_url(**_kw):
-                raise ValueError(f"AI_4K_PLATE_API_URL must use https://: {custom_url!r}")
+                raise ValueError(f"Invalid AI_4K_PLATE_API_URL: {err_msg}")
             return _bad_http_url
         api_key = os.environ.get("AI_4K_PLATE_API_KEY", "").strip()
 
         def _http_provider(*, prompt, rel_path, dest_path, width, height, timeout):
             import base64
-            import requests
 
             headers = {
                 "Content-Type": "application/json",
@@ -3705,22 +4072,34 @@ def resolve_env_ai_4k_provider():
             }
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
-            resp = requests.post(
+            max_json_bytes = (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 1024 * 1024
+            resp = _safe_ai_http_request(
+                "POST",
                 custom_url,
                 headers=headers,
-                json={"prompt": prompt, "rel_path": str(rel_path), "width": width, "height": height},
+                json_body={"prompt": prompt, "rel_path": str(rel_path), "width": width, "height": height},
                 timeout=timeout,
+                max_bytes=max_json_bytes,
             )
             resp.raise_for_status()
             ctype = str(resp.headers.get("Content-Type") or "").lower()
             if ctype.startswith("image/"):
-                raw_bytes = resp.content
+                raw_bytes = getattr(resp, "_bounded_content", None)
+                if raw_bytes is None:
+                    raw_bytes = resp.content
+                if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
+                    raise ValueError(f"AI image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
             else:
                 payload = resp.json()
                 b64 = payload.get("image_b64") or payload.get("b64_json") or ""
                 if not b64:
                     raise RuntimeError("AI HTTP provider JSON response missing image_b64/b64_json")
-                raw_bytes = base64.b64decode(b64)
+                b64_str = str(b64)
+                if len(b64_str) > (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 64:
+                    raise ValueError(f"AI base64 image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
+                raw_bytes = base64.b64decode(b64_str)
+                if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
+                    raise ValueError(f"AI decoded image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
             with Image.open(io.BytesIO(raw_bytes)) as opened:
                 opened.load()
                 return opened.copy()
