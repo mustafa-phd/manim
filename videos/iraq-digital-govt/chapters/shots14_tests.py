@@ -67,17 +67,17 @@ class S111ThreeTests(Scene):
             ("s111_test_law_transparency.jpg", (0.5, 0.45), TEAL, "2", "قانون وشفافية", "file-earmark-text-fill"),
             ("pexels_6282081.jpg", (0.58, 0.55), VIOLET, "3", "معاملة بالموبايل", "phone-fill"),
         ]:
-            card = photo_card(name, 3.45, 3.25, focal=focal, border=color)
+            card = photo_card(name, 3.45, 3.10, focal=focal, border=color)
             badge_3d = institutional_plaque_3d(
                 text,
                 value_text=number,
-                icon_name=ic_name,
-                width=3.35,
-                height=1.32,
+                icon_name=None,
+                width=3.45,
+                height=1.45,
                 depth=0.26,
                 accent=color,
-                title_size=40,
-                value_size=48,
+                title_size=42,
+                value_size=46,
                 tilt_deg=(8, -8),
             )
             frame_3d_safe(badge_3d)

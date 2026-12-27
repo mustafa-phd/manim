@@ -458,10 +458,10 @@ class S17Cash94(Scene):
             "piggy.jpg", side="left", frac=0.26, darken=0.34,
             tint=0.42, focus=(0.45, 0.72), zoom=1.12,
         )
-        pct = bignum("%94", size=172, color=CORAL)
-        pct.to_edge(RIGHT, buff=1.55).shift(UP * 1.18)
+        pct = bignum("%94", size=168, color=CORAL)
+        pct.to_edge(RIGHT, buff=2.35).shift(UP * 1.18)
         approx = big("حوالي", size=42, color=CORAL)
-        approx.next_to(pct, RIGHT, buff=0.26).align_to(pct, UP)
+        approx.next_to(pct, RIGHT, buff=0.22).align_to(pct, UP)
 
         pct_lab = _fit_w(big("من العملة المصدرة", size=52, color=CREAM), 4.9)
         pct_lab.next_to(pct, DOWN, buff=0.28)

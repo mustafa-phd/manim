@@ -248,7 +248,7 @@ class S106CoreAndTotal(Scene):
             max_value=100.0,
             bar_width=0.72,
             bar_depth=0.56,
-            max_height=2.45,
+            max_height=2.25,
             spacing=0.58,
             rtl=True,
             label_size=38,
@@ -262,23 +262,23 @@ class S106CoreAndTotal(Scene):
             value_text="46.4",
             icon_name="calculator-fill",
             width=3.65,
-            height=2.85,
+            height=2.55,
             depth=0.34,
             accent=GOLD,
             body_color=C.SURFACE,
             title_size=42,
             subtitle_size=38,
-            value_size=72,
+            value_size=68,
             tilt_deg=(10, 12),
         )
         frame_3d_safe(total_plaque)
+        note = bottom_note("أرقام المحاور مقرّبة · الكلية محسوبة قبل التقريب", -3.12)
+        clamp_safe(note)
+
         main_row = rtl_row(pillars_3d, total_plaque, buff=0.55)
         fit(main_row, HEADLINE_MAX_WIDTH)
-        main_row.to_edge(DOWN, buff=0.62)
+        main_row.next_to(note, UP, buff=0.38)
         clamp_safe(main_row)
-
-        note = bottom_note("أرقام المحاور مقرّبة · الكلية محسوبة قبل التقريب", -2.95)
-        clamp_safe(note)
         cine(self, p, headline("المحصلة: أقل من النصف", size=64),
              [(pillars_3d.base, "fade"), (pillars_3d.bars, "grow"),
               (pillars_3d.callouts, "pop"), (pillars_3d.labels, "rise"),

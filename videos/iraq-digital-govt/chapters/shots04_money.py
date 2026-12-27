@@ -502,7 +502,7 @@ class S29TheMath(Scene):
         start_node = VGroup(pl, top).move_to(seg1.get_center()).shift(RIGHT * 0.6)
 
         def gate(seg_left_edge, height, color, label, pct, sub=None,
-                 label_size=40, pct_size=54, sub_size=30, tag_shift=0.0):
+                 label_size=40, pct_size=54, sub_size=30, tag_shift=0.0, tag_buff=1.15):
             bar_m = bar(0.24, height, color, opacity=0.96)
             bar_m.move_to(seg_left_edge)
             lab = rtl_row(big(label, size=label_size, color=color),
@@ -511,27 +511,28 @@ class S29TheMath(Scene):
                 lab = VGroup(lab, big(sub, size=sub_size, color=CREAM)).arrange(DOWN, buff=0.10)
             tag_pl = plaque(lab.width + 0.42, lab.height + 0.38, color=color)
             tag = VGroup(tag_pl, lab)
-            tag.next_to(bar_m, UP, buff=1.15).shift(RIGHT * tag_shift)
+            tag.next_to(bar_m, UP, buff=tag_buff).shift(RIGHT * tag_shift)
             return Group(bar_m, tag)
 
         gate1 = gate(seg1.get_left(), 1.95, TEAL, "هامش", "%10",
-                     label_size=38, pct_size=50, tag_shift=0.85)
+                     label_size=38, pct_size=50, tag_shift=0.85, tag_buff=1.30)
         gate2 = gate(seg2.get_left(), 1.2, CORAL, "ضريبة شركات", "%15",
-                     sub="افتراض عام", label_size=34, pct_size=46, sub_size=28, tag_shift=-0.28)
+                     sub="افتراض عام", label_size=34, pct_size=46, sub_size=28,
+                     tag_shift=0.12, tag_buff=1.68)
 
         result = _fit_w(
-            rtl_row(counter(84, size=188, color=GOLD, decimals=0),
-                    big("مليون دولار", size=66, color=GOLD), buff=0.30),
-            3.78,
+            rtl_row(counter(84, size=148, color=GOLD, decimals=0),
+                    big("مليون دولار", size=54, color=GOLD), buff=0.26),
+            3.42,
         )
-        result.to_edge(LEFT, buff=0.45).shift(UP * 0.92)
-        eq = bignum("=", size=96, color=CREAM).next_to(result, RIGHT, buff=0.32)
-        halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.8, alpha=110)
+        result.to_edge(LEFT, buff=0.52).shift(UP * 0.72)
+        eq = bignum("=", size=82, color=CREAM).next_to(result, RIGHT, buff=0.26)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.6, alpha=110)
         halo.move_to(result.get_center())
 
-        scen = _fit_w(big("سيناريو افتراضي", size=46, color=CREAM), 2.55)
-        scen_pl = plaque(scen.width + 0.62, scen.height + 0.40, color=GOLD)
-        scenario = Group(scen_pl, scen).next_to(result, DOWN, buff=1.25)
+        scen = _fit_w(big("سيناريو افتراضي", size=44, color=CREAM), 2.45)
+        scen_pl = plaque(scen.width + 0.56, scen.height + 0.36, color=GOLD)
+        scenario = Group(scen_pl, scen).next_to(seg3, DOWN, buff=0.45).align_to(seg3, LEFT)
 
         alt_arrow = Arrow(
             RIGHT * 0.35, LEFT * 0.45, color=TEAL, stroke_width=8, buff=0,

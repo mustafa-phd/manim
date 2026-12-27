@@ -122,20 +122,20 @@ class S32OilShare(Scene):
 
         other = fit(
             rtl_row(
-                load_icon("pie-chart-fill", pack="bootstrap", color=TEAL, height=0.56),
-                big("غير النفط حوالي", size=54, color=TEAL),
-                bignum("12", size=82, color=TEAL),
-                bignum("%", size=72, color=TEAL),
-                buff=0.24,
+                load_icon("pie-chart-fill", pack="bootstrap", color=TEAL, height=0.50),
+                big("غير النفط حوالي", size=48, color=TEAL),
+                bignum("12", size=72, color=TEAL),
+                bignum("%", size=64, color=TEAL),
+                buff=0.20,
             ),
-            4.9,
+            4.35,
         )
-        other.to_edge(LEFT, buff=0.95).shift(UP * 1.45)
+        other.to_edge(LEFT, buff=0.55).shift(UP * 1.65)
         clamp_safe(other)
 
         leader = Line(
             other.get_right() + RIGHT * 0.18,
-            gauge_3d.get_left() + UP * 1.15,
+            gauge_3d.get_top() + LEFT * 0.85 + DOWN * 0.45,
             color=TEAL, stroke_width=5,
         )
         cine(self, plate_mob,

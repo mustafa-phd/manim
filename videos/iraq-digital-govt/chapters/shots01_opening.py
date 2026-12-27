@@ -586,15 +586,15 @@ class S05Gtmi(Scene):
         head.head_buff = 0.16
         context = fit(
             rtl_row(
-                big("الحكومة الرقمية", size=50, color=C.SKY_LIGHT),
-                bignum("2025", size=54, color=C.SKY_LIGHT),
-                big("— الدرجة من", size=34, color=SKY),
-                bignum("100", size=38, color=SKY),
-                buff=0.26,
+                big("الحكومة الرقمية", size=40, color=C.SKY_LIGHT),
+                bignum("2025", size=44, color=C.SKY_LIGHT),
+                big("— الدرجة من", size=32, color=SKY),
+                bignum("100", size=36, color=SKY),
+                buff=0.22,
             ),
-            9.2,
+            8.0,
         )
-        context.to_edge(UP, buff=1.34).shift(RIGHT * 0.55)
+        context.to_edge(UP, buff=1.28).shift(RIGHT * 0.15)
         return plate, head, gauges, context
 
     def construct(self):
