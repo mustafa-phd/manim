@@ -51,7 +51,7 @@ class SyncedScene(Scene):
     tolerance_frames = 2    # allowed end mismatch
     timeline_path = None    # default: <SceneName>.timeline.json in the working directory
     lint = True             # layout lint after every play
-    lint_strict = False     # True: raise at the end if the lint found anything
+    lint_strict = True      # True: raise at the end if the lint found anything (set False on subclass/instance to opt out)
     lint_max_active = 6
     empty_max = 0.4         # seconds of empty screen tolerated (dead air)
     lint_bounds = None      # (x0, x1, y0, y1); default: theme.safe_bounds() or the 90 % title-safe area

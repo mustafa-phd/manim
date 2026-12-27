@@ -16,17 +16,41 @@ from components import big_number, callout, chip, logo_corner, lower_third, titl
 from synced_scene import SyncedScene, spans_from_starts                      # noqa: E402
 from theme import C, DUR, EASE, validate_palette                             # noqa: E402
 
+DEFAULT_LEDGER_PATH = ROOT / "data" / "ledger.json"
+
 validate_palette()
 config.background_color = C.BG
-LEDGER = json.loads((ROOT / "data" / "ledger.json").read_text(encoding="utf-8"))
-ROWS, AUDIO = LEDGER["sentences"], LEDGER["audio_duration"]
-SPANS = spans_from_starts([r["start"] for r in ROWS], AUDIO)
+
+
+def load_ledger(path=None):
+    """Lazily load the narration alignment ledger JSON.
+
+    Raises a clear, actionable FileNotFoundError when data/ledger.json has not
+    been generated yet.
+    """
+    ledger_path = Path(path) if path is not None else DEFAULT_LEDGER_PATH
+    try:
+        raw = ledger_path.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"Narration ledger not found at '{ledger_path}'. "
+            "Generate data/ledger.json first with `make new-voice` "
+            "(scripts/make_placeholder_voice.py) or "
+            "`make align AUDIO=<seconds>` (scripts/align_sentences.py)."
+        ) from exc
+    return json.loads(raw)
 
 
 class Video(SyncedScene):
-    audio_duration = AUDIO
+    audio_duration = None
+    ledger_path = None
 
     def construct(self):
+        ledger = load_ledger(self.ledger_path)
+        rows, audio = ledger["sentences"], ledger["audio_duration"]
+        self.audio_duration = audio
+        spans = spans_from_starts([r["start"] for r in rows], audio)
+
         # placeholder brand mark (replace with SVGMobject("logo_nobg.svg")): visible from frame 0, never an empty opening
         logo = logo_corner(VGroup(*[Rectangle(width=0.9 - 0.25 * k, height=0.2, stroke_width=0, fill_color=C.ACCENT, fill_opacity=1)
                                     .shift(UP * 0.2 * k) for k in range(3)]).arrange(UP, buff=0.04))
@@ -36,13 +60,13 @@ class Video(SyncedScene):
         grid.lint_ignore = True
         self.add(grid, logo)
         current = None
-        for i, (start, end) in enumerate(SPANS):
+        for i, (start, end) in enumerate(spans):
             self.next_section(f"s{i:02d}")
             if current is not None:                      # fade fully BEFORE the next write (never both at one position)
                 self.sync_to(start - DUR.exit)
                 self.play(FadeOut(current, run_time=DUR.exit, rate_func=EASE.exit))
             self.sync_to(0 if i == 0 else start)           # the opening visual starts at frame 0, before the first word
-            key = ROWS[i].get("key") or ROWS[i]["text"][:30]
+            key = rows[i].get("key") or rows[i]["text"][:30]
 
             if i == 0:                                   # title + section chip
                 card, tag = title_card(key, "حلقة تجريبية بالقالب المؤسسي"), chip("مقدمة")
@@ -77,4 +101,4 @@ class Video(SyncedScene):
                 card = title_card(key)
                 current = card
                 self.play_until(start + 1.0, reveal_rtl(card[0]))
-        self.sync_to(AUDIO)
+        self.sync_to(audio)
