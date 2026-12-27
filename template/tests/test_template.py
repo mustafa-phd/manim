@@ -74,6 +74,18 @@ def test_template_layout_standards_and_no_legacy_artifacts():
     tpl_comp = _load_fresh("template_brand_components", BRAND_DIR / "components.py")
     with pytest.raises(ValueError):
         tpl_comp._sanitize_template_svg('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>')
+    dirty_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" '
+        'xml:base="https://evil.test/" onload="alert(1)">'
+        "<xhtml:script>bad()</xhtml:script>"
+        '<a href="https://evil.test/x"><rect width="10" height="10" onclick="x()"/></a>'
+        "</svg>"
+    )
+    cleaned = tpl_comp._sanitize_template_svg_fallback(dirty_svg).lower()
+    assert "script" not in cleaned and "bad()" not in cleaned
+    assert "base=" not in cleaned and "evil.test" not in cleaned
+    assert "onload" not in cleaned and "onclick" not in cleaned
+    assert "<rect" in cleaned
 
 
 def test_theme_smpte_wcag_and_single_source_of_truth():
@@ -150,6 +162,8 @@ def test_template_subprocesses_enforce_timeout_and_no_shell():
 
 
 def test_new_project_scaffolder_and_security(tmp_path):
+    assert thumbnails.load_brand_theme is preflight.load_brand_theme
+    assert layout_lint.load_brand_theme is preflight.load_brand_theme
     dest = tmp_path / "demo-episode"
     created = new_project.scaffold_project(dest, title="Demo Episode", base_dir=tmp_path)
     assert created == dest.resolve()
@@ -157,28 +171,6 @@ def test_new_project_scaffolder_and_security(tmp_path):
         assert (dest / rel).is_file(), f"Missing scaffolded {rel}"
     with pytest.raises(ValueError):
         new_project.scaffold_project(tmp_path / ".." / "escape", base_dir=tmp_path)
-
-    # Verify standalone template SVG sanitizer fallback headlessly (no manim import required)
-    comp_src = (TEMPLATE_ROOT / "brand" / "components.py").read_text(encoding="utf-8")
-    fn_node = next(
-        n for n in ast.parse(comp_src).body
-        if isinstance(n, ast.FunctionDef) and n.name == "_sanitize_template_svg_fallback"
-    )
-    import re as _re
-    ns: dict[str, object] = {"re": _re}
-    exec(compile(ast.Module(body=[fn_node], type_ignores=[]), "components.py", "exec"), ns)
-    dirty_svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" '
-        'xml:base="https://evil.test/" onload="alert(1)">'
-        "<xhtml:script>bad()</xhtml:script>"
-        '<a href="https://evil.test/x"><rect width="10" height="10" onclick="x()"/></a>'
-        "</svg>"
-    )
-    cleaned = ns["_sanitize_template_svg_fallback"](dirty_svg).lower()
-    assert "script" not in cleaned and "bad()" not in cleaned
-    assert "base=" not in cleaned and "evil.test" not in cleaned
-    assert "onload" not in cleaned and "onclick" not in cleaned
-    assert "<rect" in cleaned
 
 
 def test_preflight_json_mode(capsys, monkeypatch):
@@ -339,7 +331,7 @@ def test_thumbnails_spec_rtl_emblem_and_export(tmp_path):
     with pytest.raises(ValueError, match="exceeds 4 words"):
         thumbnails.validate_thumbnail_spec("واحد اثنان ثلاثة أربعة خمسة")
     with pytest.raises(ValueError, match="كوكل"):
-        thumbnails.validate_thumbnail_spec("خدمات غوغل في العراق")
+        thumbnails.validate_thumbnail_spec("خدمات \u063a\u0648\u063a\u0644 في العراق")
     with pytest.raises(ValueError, match="forbidden"):
         thumbnails.validate_thumbnail_spec("عنوان", subline="logo_nobg")
 

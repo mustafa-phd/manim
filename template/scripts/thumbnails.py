@@ -12,35 +12,24 @@ Enforces studio thumbnail standards programmatically:
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import io
 import json
 import os
 import sys
 import tempfile
 from pathlib import Path
-from types import ModuleType
 
 if __name__ == "__main__" and __package__ in (None, ""):
     _repo_root = str(Path(__file__).resolve().parent.parent.parent)
     if _repo_root not in sys.path:
         sys.path.insert(0, _repo_root)
 
+try:
+    from preflight import load_brand_theme
+except ImportError:
+    from template.scripts.preflight import load_brand_theme
 
-def load_brand_theme(
-    template_root: str | Path | None = None,
-    *,
-    module_name: str = "_template_brand_theme",
-) -> ModuleType:
-    """Load ``template/brand/theme.py`` directly by file path without mutating ``sys.path``."""
-    root = Path(template_root) if template_root is not None else Path(__file__).resolve().parent.parent
-    brand_theme = root / "brand" / "theme.py"
-    spec = importlib.util.spec_from_file_location(module_name, brand_theme)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Unable to load template brand theme from {brand_theme}")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+_BANNED_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
 
 THUMB_WIDTH = 3840
 THUMB_HEIGHT = 2160
@@ -76,14 +65,10 @@ def _compute_profile_boxes(profile: str) -> tuple[int, int, tuple[int, int, int,
     return w, h, safe, ts
 
 
-def _load_brand_theme():
-    return load_brand_theme(
-        Path(__file__).resolve().parent.parent,
-        module_name="_thumbnails_brand_theme",
-    )
-
-
-_THEME = _load_brand_theme()
+_THEME = load_brand_theme(
+    Path(__file__).resolve().parent.parent,
+    module_name="_thumbnails_brand_theme",
+)
 C = _THEME.C
 AR_FONT = _THEME.AR_FONT
 _lin = _THEME._lin
@@ -354,8 +339,8 @@ def validate_thumbnail_spec(
             f"Thumbnail subline exceeds {MAX_HEADLINE_WORDS_PER_LINE} words: {subline!r}"
         )
     combined = f"{headline} {subline}"
-    if "غوغل" in combined:
-        raise ValueError("Use 'كوكل' (never 'غوغل') in Arabic thumbnail copy.")
+    if _BANNED_GOOGLE_AR in combined:
+        raise ValueError(f"Use 'كوكل' (never {_BANNED_GOOGLE_AR!r}) in Arabic thumbnail copy.")
     lower_combined = combined.lower()
     for tok in _FORBIDDEN_LOGO_TOKENS:
         if tok in lower_combined:

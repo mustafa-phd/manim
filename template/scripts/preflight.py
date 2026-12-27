@@ -56,6 +56,7 @@ def load_brand_theme(
     return mod
 CANONICAL_FONT = "Noto Kufi Arabic"
 MIN_PYTHON = (3, 10)
+_BANNED_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
 
 REQUIRED_PACKAGES = (
     ("manim", 'pip install "manim[typst]"'),
@@ -185,7 +186,7 @@ def _check_palette() -> dict[str, Any]:
 
 
 def _check_terminology() -> dict[str, Any]:
-    """Verify data/script_ar.txt (when present) uses approved terminology ('كوكل', never 'غوغل')."""
+    """Verify data/script_ar.txt (when present) uses approved terminology ('كوكل' only)."""
     script_path = TEMPLATE_ROOT / "data" / "script_ar.txt"
     if not script_path.is_file():
         return {
@@ -197,21 +198,21 @@ def _check_terminology() -> dict[str, Any]:
             "fix": "",
         }
     text = script_path.read_text(encoding="utf-8", errors="ignore")
-    if "غوغل" in text:
+    if _BANNED_GOOGLE_AR in text:
         return {
             "name": "terminology:script_ar",
             "category": "content",
             "required": True,
             "ok": False,
-            "detail": "Found banned spelling 'غوغل' in data/script_ar.txt",
-            "fix": "Replace 'غوغل' with 'كوكل' across data/script_ar.txt",
+            "detail": f"Found banned spelling {_BANNED_GOOGLE_AR!r} in data/script_ar.txt",
+            "fix": f"Replace {_BANNED_GOOGLE_AR!r} with 'كوكل' across data/script_ar.txt",
         }
     return {
         "name": "terminology:script_ar",
         "category": "content",
         "required": True,
         "ok": True,
-        "detail": "Approved Arabic terminology verified (zero 'غوغل')",
+        "detail": "Approved Arabic terminology verified ('كوكل' compliant)",
         "fix": "",
     }
 
@@ -239,73 +240,42 @@ def run_preflight(
         "fix": "" if py_ok else f"Install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ and recreate your venv",
     })
 
-    for pkg, hint in REQUIRED_PACKAGES:
-        try:
-            mod = import_fn(pkg)
-            ver = getattr(mod, "__version__", "installed")
-            checks.append({
-                "name": f"package:{pkg}",
-                "category": "python_package",
-                "required": True,
-                "ok": True,
-                "detail": f"{pkg} ({ver})",
-                "fix": "",
-            })
-        except Exception as exc:
-            checks.append({
-                "name": f"package:{pkg}",
-                "category": "python_package",
-                "required": True,
-                "ok": False,
-                "detail": f"missing ({exc})",
-                "fix": hint,
-            })
+    for packages, req in ((REQUIRED_PACKAGES, True), (OPTIONAL_PACKAGES, bool(strict_optional))):
+        for pkg, hint in packages:
+            try:
+                mod = import_fn(pkg)
+                checks.append({
+                    "name": f"package:{pkg}",
+                    "category": "python_package",
+                    "required": req,
+                    "ok": True,
+                    "detail": f"{pkg} ({getattr(mod, '__version__', 'installed')})",
+                    "fix": "",
+                })
+            except Exception as exc:
+                checks.append({
+                    "name": f"package:{pkg}",
+                    "category": "python_package",
+                    "required": req,
+                    "ok": False,
+                    "detail": f"missing ({exc})",
+                    "fix": hint,
+                })
 
-    for pkg, hint in OPTIONAL_PACKAGES:
-        req = bool(strict_optional)
-        try:
-            mod = import_fn(pkg)
-            ver = getattr(mod, "__version__", "installed")
+    for binaries, req, suffix in (
+        (REQUIRED_BINARIES, True, ""),
+        (OPTIONAL_BINARIES, bool(strict_optional), " (optional)"),
+    ):
+        for binary, hint in binaries:
+            found = which_fn(binary)
             checks.append({
-                "name": f"package:{pkg}",
-                "category": "python_package",
+                "name": f"binary:{binary}",
+                "category": "system_binary",
                 "required": req,
-                "ok": True,
-                "detail": f"{pkg} ({ver})",
-                "fix": "",
+                "ok": bool(found),
+                "detail": found if found else f"{binary} not found on PATH{suffix}",
+                "fix": "" if found else hint,
             })
-        except Exception as exc:
-            checks.append({
-                "name": f"package:{pkg}",
-                "category": "python_package",
-                "required": req,
-                "ok": False,
-                "detail": f"missing ({exc})",
-                "fix": hint,
-            })
-
-    for binary, hint in REQUIRED_BINARIES:
-        found = which_fn(binary)
-        checks.append({
-            "name": f"binary:{binary}",
-            "category": "system_binary",
-            "required": True,
-            "ok": bool(found),
-            "detail": found if found else f"{binary} not found on PATH",
-            "fix": "" if found else hint,
-        })
-
-    for binary, hint in OPTIONAL_BINARIES:
-        req = bool(strict_optional)
-        found = which_fn(binary)
-        checks.append({
-            "name": f"binary:{binary}",
-            "category": "system_binary",
-            "required": req,
-            "ok": bool(found),
-            "detail": found if found else f"{binary} not found on PATH (optional)",
-            "fix": "" if found else hint,
-        })
 
     checks.append(_check_noto_kufi_font(which_fn=which_fn, run_fn=run_fn))
     checks.append(_check_palette())
