@@ -865,4 +865,3 @@ def test_inspect_frame_caps_repo_stored_shot_images_to_hd_1280x720(tmp_path: Pat
     report_native = build_video.inspect_frame(src_1080p, frame_spec=0, out_path=native_dest)
     assert report_native["width"] == 1920
     assert report_native["height"] == 1080
-
