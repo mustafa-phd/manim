@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Iterable, Optional, Sequence
 
 from arabic_text import AR_FONT
 from shorts.theme import (
@@ -71,7 +71,7 @@ class CaptionCue:
     start_s: float
     end_s: float
     text: str
-    beat_id: Optional[str] = None
+    beat_id: str | None = None
 
     @property
     def duration_s(self) -> float:

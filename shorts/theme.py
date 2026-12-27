@@ -14,10 +14,10 @@ Instagram Reels platform UI safe zones:
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Iterable, Sequence, Tuple
 
 _SHORTS_DIR = str(Path(__file__).resolve().parent)
 _REPO_ROOT = str(Path(__file__).resolve().parent.parent)
@@ -149,7 +149,7 @@ class VerticalSafeArea:
     caption_y_max: float = CAPTION_Y_MAX
     platform_ui_y: float = PLATFORM_UI_EXCLUSION_Y
     top_margin_y: float = TOP_MARGIN_Y
-    logo_box: Tuple[float, float, float, float] = LOGO_SAFE_BOX
+    logo_box: tuple[float, float, float, float] = LOGO_SAFE_BOX
     left_margin_ratio: float = LEFT_MARGIN_RATIO
     right_exclusion_ratio: float = RIGHT_EXCLUSION_RATIO
     bottom_exclusion_ratio: float = BOTTOM_EXCLUSION_RATIO
@@ -241,7 +241,7 @@ def configure_vertical_preview(
 # ---------------------------------------------------------------------------
 # Canonical WCAG 2.2 AA Contrast & Alpha-Compositing Helpers (via theme.py)
 # ---------------------------------------------------------------------------
-def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
+def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     h = hex_color.strip().lstrip("#")
     if len(h) == 3:
         h = "".join(ch * 2 for ch in h)
@@ -255,7 +255,7 @@ def rgb_to_hex(rgb: Sequence[float]) -> str:
     return f"#{r:02X}{g:02X}{b:02X}"
 
 
-def rgb_luminance(rgb: Tuple[int, int, int]) -> float:
+def rgb_luminance(rgb: tuple[int, int, int]) -> float:
     """Compute WCAG 2.2 relative luminance using canonical `theme._lin`."""
     r, g, b = rgb
     return (

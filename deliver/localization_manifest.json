@@ -1,0 +1,175 @@
+{
+  "schema_version": "1.0.0",
+  "episode_id": "iraq-digital-economy-ministry-2026",
+  "channel": "Alfarqadi Aliraqi",
+  "handle": "@alfarqadiiraq",
+  "source_language": "ar-IQ",
+  "target_language": "en",
+  "master_locked": true,
+  "localized_title": "Iraq's Digital Economy Ministry: End Paperwork or Tax Delivery Apps?",
+  "localized_description": "Your paperwork and your wallet are both on the line. Iraq's Minister of Digital Economy and Governance promised the digital economy could become Iraq's second-largest revenue source after oil, announcing preparations for an 'Iraq Pass' app, a push toward 'zero cash,' and a national cloud inside Iraq. Yet the ministry still has no published parliamentary law defining its mandate and no disclosed budget. In this episode, we test the ministry with official figures and documents across three checks: the math (how much can e-commerce profit taxes realistically raise versus Iraq's 2025 actual budget and customs?), the law on the ground (the Scientific Research Authority transfer crisis and jurisdiction overlap), and a real end-to-end mobile transaction without paper — with a dated mid-January 2027 follow-up and 100-day plan check.",
+  "chapters": [
+    {
+      "index": 1,
+      "timestamp": "00:00",
+      "start_seconds": 0,
+      "title_ar": "الافتتاح: معاملتك وفلوسك على المحك، وعد «الثانية بعد النفط»، والاختبارات الثلاثة",
+      "title_en": "Opening: Your Paperwork & Wallet on the Line, the 'Second After Oil' Promise, and Three Tests"
+    },
+    {
+      "index": 2,
+      "timestamp": "01:55",
+      "start_seconds": 115,
+      "title_ar": "خريطة الأهداف: «عراق باس» مقابل بوابة أور، و«صفر نقد» (94% كاش خارج المصارف)",
+      "title_en": "Goal Map: 'Iraq Pass' vs. Ur Portal, and 'Zero Cash' (94% Currency Outside Banks)"
+    },
+    {
+      "index": 3,
+      "timestamp": "03:36",
+      "start_seconds": 216,
+      "title_ar": "الهدف الثالث: توطين البيانات والسحابة الوطنية ومباحثات غوغل وكوميرس",
+      "title_en": "Third Goal: Data Localization, National Cloud, and Google / Commerce Talks"
+    },
+    {
+      "index": 4,
+      "timestamp": "04:34",
+      "start_seconds": 274,
+      "title_ar": "حسابات الفلوس: 5.6 مليار دولار مبيعات، ضريبة الأرباح (84–168 مليون)، وسقف فرض المستحيل (840 مليون)",
+      "title_en": "The Money Math: $5.6B E-Commerce Sales, Profit Tax ($84M–$168M), and the Impossible $840M Ceiling"
+    },
+    {
+      "index": 5,
+      "timestamp": "07:12",
+      "start_seconds": 432,
+      "title_ar": "المقارنة بموازنة 2025 الفعلية (النفط 88% والكمارك 2.5–2.6 تريليون)، ضرائب التطبيقات، وتوفير 150 مليون",
+      "title_en": "2025 Actual Budget Comparison (88% Oil, 2.5–2.6T IQD Customs), App Taxes, and $150M Savings Claim"
+    },
+    {
+      "index": 6,
+      "timestamp": "09:50",
+      "start_seconds": 590,
+      "title_ar": "كيف وُلدت الوزارة؟ القراران المؤقتان، قصة الدراسة، روايتا الولادة، وسيرة الوزير محمد الدراجي",
+      "title_en": "How Was the Ministry Born? Temporary Decisions, the Feasibility Study, Two Origin Stories & Minister Mohammed Al-Darraji"
+    },
+    {
+      "index": 7,
+      "timestamp": "13:24",
+      "start_seconds": 804,
+      "title_ar": "جلسة التصويت والمقاطعة، تحذير هيام الياسري من كلفة التشكيلات، ومسودة موازنة 2027 وضريبة الإنترنت",
+      "title_en": "The Vote & Boycott, Hayam Al-Yasiri's Cost Warning, Draft 2027 Budget & Internet Tax"
+    },
+    {
+      "index": 8,
+      "timestamp": "17:19",
+      "start_seconds": 1039,
+      "title_ar": "هيكل الوزارة: خمس جهات منقولة، مجالات العمل السبعة، مصير الأنظمة الإلكترونية، واختفاء «العلوم والتكنولوجيا»",
+      "title_en": "Ministry Structure: Five Transferred Entities, Seven Domains, Digital Systems, and 'Science & Technology' Dropped"
+    },
+    {
+      "index": 9,
+      "timestamp": "18:52",
+      "start_seconds": 1132,
+      "title_ar": "أزمة هيئة البحث العلمي: من دمج 2015 إلى احتجاجات الجادرية وضمان المخصصات ومستقبل البحث العلمي",
+      "title_en": "Scientific Research Authority Crisis: From the 2015 Merger to Jadriya Protests & Researcher Allowances"
+    },
+    {
+      "index": 10,
+      "timestamp": "20:29",
+      "start_seconds": 1229,
+      "title_ar": "اختبار المعاملة اليومية: الإنترنت وبوابات الدفع المحلية (عمولات أريبا ودفع والقاصة) ونظام التجارة الإلكترونية 4/2025",
+      "title_en": "Daily Transaction Test: Internet, Local Payment Gateways (Areeba, Dafa, Al-Qassa) & E-Commerce Reg 4/2025"
+    },
+    {
+      "index": 11,
+      "timestamp": "23:40",
+      "start_seconds": 1420,
+      "title_ar": "الذكاء الاصطناعي، صراع الصلاحيات والسيادة الرقمية، وحماية البيانات الشخصية بغياب قانون عام نافذ",
+      "title_en": "AI, Jurisdiction Clashes, Digital Sovereignty & Personal Data Privacy Without a Binding Law"
+    },
+    {
+      "index": 12,
+      "timestamp": "25:00",
+      "start_seconds": 1500,
+      "title_ar": "حجة مؤيدي الوزارة بثلاث طبقات، مثال قانون التوقيع الإلكتروني، وحدود الحجة قبل حسم القانون",
+      "title_en": "The Supporters' Three-Layer Case, the 2012 E-Signature Law Lesson & Limits Before Legislation"
+    },
+    {
+      "index": 13,
+      "timestamp": "26:30",
+      "start_seconds": 1590,
+      "title_ar": "مؤشر البنك الدولي GTMI 2025: العراق 46.42% مقابل السعودية والأردن ودرس هيكل الأردن",
+      "title_en": "World Bank GTMI 2025: Iraq at 46.42% vs. Saudi Arabia & Jordan, and Jordan's Structural Lesson"
+    },
+    {
+      "index": 14,
+      "timestamp": "28:03",
+      "start_seconds": 1683,
+      "title_ar": "الاختبارات الثلاثة العملية في متابعة نص كانون الثاني 2027 وخطة الـ100 يوم وسؤال التعليقات",
+      "title_en": "Three Practical Tests for Mid-January 2027, the 100-Day Plan & Viewer Comment Challenge"
+    }
+  ],
+  "captions_sync": {
+    "ok": true,
+    "ar_cue_count": 398,
+    "en_cue_count": 398,
+    "first_timestamp": "00:00:00,000",
+    "last_timestamp": "00:17:58,485",
+    "exact_timing_match": true,
+    "errors": []
+  },
+  "caption_tracks": {
+    "ar_srt": "deliver/captions.ar.srt",
+    "en_srt": "deliver/captions.en.srt",
+    "en_vtt": "deliver/captions.en.vtt",
+    "en_vtt_headers": [
+      "WEBVTT",
+      "Kind: captions",
+      "Language: en"
+    ],
+    "cue_count": 398
+  },
+  "dubbing_me_stem_spec": {
+    "sample_rate_hz": 48000,
+    "bit_depth": 24,
+    "channels": 2,
+    "channel_layout": "stereo",
+    "container_format": "WAV (PCM_S24LE)",
+    "loudness_target_lufs": -14.0,
+    "loudness_tolerance_lu": 1.5,
+    "true_peak_max_dbtp": -1.0,
+    "stems": [
+      {
+        "stem_id": "dialogue_ar_iq",
+        "role": "Locked Iraqi Arabic master narration (dry mono-centered in 48 kHz stereo bus)",
+        "sample_rate_hz": 48000,
+        "target_lufs": -14.0
+      },
+      {
+        "stem_id": "me_stem_48khz",
+        "role": "Full Music & Effects (M&E) minus dialogue for multi-language YouTube Audio Track dubbing",
+        "sample_rate_hz": 48000,
+        "ducking_headroom_db": -16.0
+      },
+      {
+        "stem_id": "sfx_bus_48khz",
+        "role": "Procedural institutional SFX bus (transition, hero_pop, counter_tick, alert, stinger) synced to master timecode",
+        "sample_rate_hz": 48000,
+        "gain_bounds_db": [
+          -22.0,
+          -15.0
+        ]
+      },
+      {
+        "stem_id": "dub_en_guide",
+        "role": "English dubbing reference track timed strictly to deliver/captions.en.srt boundaries",
+        "sample_rate_hz": 48000,
+        "target_lufs": -14.0
+      }
+    ],
+    "editorial_rules": [
+      "Dubbing and localization begin strictly after the Arabic master video and audio are locked.",
+      "No dubbed track or translated subtitle may alter any figure, date, source attribution, or caveat.",
+      "All dubbed stems must match the exact 48 kHz master duration and frame grid (60 fps) with zero drift."
+    ]
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.0.0",
+  "platform_brand": "Alfarqadi Aliraqi",
+  "handle": "@alfarqadiiraq",
+  "timezone": "Asia/Baghdad",
+  "episode_id": "iraq-digital-economy-ministry-2026",
+  "publishing_cadence": {
+    "long_form": {
+      "days": [
+        "Tuesday",
+        "Saturday"
+      ],
+      "publish_time_local": "16:00",
+      "timezone": "Asia/Baghdad",
+      "format": "16:9 4K60 (3840x2160 @ 60fps, BT.709, -14 LUFS)",
+      "facebook_companion": {
+        "format": "Facebook Reel (9:16 1080x1920, 45-55s)",
+        "timing": "Same day as YouTube long-form release",
+        "pinned_link": "Direct link to the YouTube long-form episode in the first pinned comment"
+      }
+    },
+    "vertical_shorts": {
+      "platforms": [
+        "YouTube Shorts",
+        "TikTok",
+        "Facebook Reels"
+      ],
+      "window_start_local": "19:30",
+      "window_end_local": "21:00",
+      "timezone": "Asia/Baghdad",
+      "format": "Native 9:16 vertical cut (2160x3840 master / 1080x1920 delivery, 3-5-10-20s hook cadence, max 28 CPL captions)",
+      "funnel_bridge": "Every Short links directly to the corresponding long-form episode via Related Video / pinned link"
+    }
+  },
+  "private_upload_vp9_4k60_checklist": {
+    "initial_visibility": "Private",
+    "required_steps": [
+      {
+        "step_id": "upload_private",
+        "description": "Upload the finalized 4K60 BT.709 master as Private at least 6 hours before the 16:00 Asia/Baghdad slot."
+      },
+      {
+        "step_id": "verify_vp09_2160p60",
+        "description": "Open the Private watch page, enable Stats for Nerds, and confirm video codec is vp09 (VP9) and playback resolution reaches 2160p60 (3840x2160@60)."
+      },
+      {
+        "step_id": "verify_audio_loudness",
+        "description": "Confirm Stats for Nerds Content Loudness is near 0 dB / -14 LUFS target (48 kHz stereo, true peak <= -1.0 dBTP, zero clipping or silence gaps)."
+      },
+      {
+        "step_id": "verify_captions_and_chapters",
+        "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly on screen, all 14 chapter timestamps resolve in the scrub bar, and every source link in the description opens cleanly."
+      },
+      {
+        "step_id": "verify_thumbnail_and_pinned_comment",
+        "description": "Confirm 4K thumbnail displays cleanly at mobile size (no channel logo, crisp Noto Kufi Arabic contrast) and stage the Iraqi-dialect pinned comment."
+      },
+      {
+        "step_id": "flip_public_on_schedule",
+        "description": "Only after all checks pass, schedule or flip visibility from Private to Public at 16:00 Asia/Baghdad (Tuesday or Saturday)."
+      }
+    ],
+    "automated_pre_upload_gate": "python3 scripts/localization_and_publish.py --verify-vp9 <master_video_path>"
+  },
+  "analytics_iteration_schema": {
+    "policy": {
+      "single_variable_rule": "Change strictly ONE variable per subsequent episode so cause and effect stay measurable.",
+      "editorial_guardrail": "Never chase a metric by cutting substantive topics, sources, caveats, or episode duration."
+    },
+    "review_windows": {
+      "48h": {
+        "window_hours": 48,
+        "purpose": "Early packaging (CTR), opening hook survival (0:30 retention), and initial Shorts funnel signal.",
+        "metrics": {
+          "ctr": {
+            "label": "Click-Through Rate (CTR)",
+            "unit": "percent",
+            "floor_threshold": 4.5,
+            "target_threshold": 6.5,
+            "strong_threshold": 8.5,
+            "single_variable_action_if_below_floor": "Swap to the pre-rendered A/B thumbnail variant (deliver/thumbnails/iraq_trillion_4k_variant_b.png) while keeping the title unchanged for 24h; if still below floor, test the shorter A/B title without altering the thumbnail."
+          },
+          "retention_0_30": {
+            "label": "0:30 Intro Retention",
+            "unit": "percent",
+            "floor_threshold": 60.0,
+            "target_threshold": 68.0,
+            "strong_threshold": 75.0,
+            "single_variable_action_if_below_floor": "Tighten the 0-15s visual-to-question pacing in the next episode's opening hook (sharper pocket-and-transaction question in seconds 0-5) without removing any core facts."
+          },
+          "apv": {
+            "label": "Average Percentage Viewed (APV)",
+            "unit": "percent",
+            "floor_threshold": 26.0,
+            "target_threshold": 30.0,
+            "strong_threshold": 32.0,
+            "single_variable_action_if_below_floor": "Identify the single steepest mid-video drop-off timestamp and add a stronger 30-45s visual focus push or micro-turn in the next episode's equivalent chapter."
+          },
+          "shorts_to_long_funnel": {
+            "label": "Shorts-to-Long-Form Funnel Conversion",
+            "unit": "percent",
+            "floor_threshold": 1.5,
+            "target_threshold": 3.0,
+            "strong_threshold": 5.0,
+            "single_variable_action_if_below_floor": "Refine the final 5-second visual bridge CTA in the next Short so it explicitly names the unresolved calculation answered in the long-form episode."
+          }
+        }
+      },
+      "7d": {
+        "window_hours": 168,
+        "purpose": "Sustained browse/suggested performance, returning viewer trust, APV durability, and full Shorts funnel attribution.",
+        "metrics": {
+          "ctr": {
+            "label": "7-Day Browse & Suggested CTR",
+            "unit": "percent",
+            "floor_threshold": 4.0,
+            "target_threshold": 6.0,
+            "strong_threshold": 8.0,
+            "single_variable_action_if_below_floor": "Lock the winning A/B thumbnail composition pattern (high-contrast hero numeral vs split comparison) as the baseline template for the next episode."
+          },
+          "retention_0_30": {
+            "label": "7-Day 0:30 Intro Retention",
+            "unit": "percent",
+            "floor_threshold": 60.0,
+            "target_threshold": 65.0,
+            "strong_threshold": 72.0,
+            "single_variable_action_if_below_floor": "Audit whether browse viewers need earlier visual context in seconds 5-15 and adjust only the opening visual plate transition on the next episode."
+          },
+          "apv": {
+            "label": "7-Day Average Percentage Viewed (APV)",
+            "unit": "percent",
+            "floor_threshold": 26.0,
+            "target_threshold": 32.0,
+            "strong_threshold": 36.0,
+            "single_variable_action_if_below_floor": "Inspect chapter-by-chapter retention curve (14 chapters) and upgrade only the single lowest-retention chapter template with stronger 3D data motion in the next episode."
+          },
+          "shorts_to_long_funnel": {
+            "label": "7-Day Shorts-to-Long-Form Funnel Conversion",
+            "unit": "percent",
+            "floor_threshold": 2.0,
+            "target_threshold": 3.5,
+            "strong_threshold": 6.0,
+            "single_variable_action_if_below_floor": "Test publishing the second native vertical Short cut at 20:00 Asia/Baghdad pointing to the 60-70% payoff chapter and compare Related Video click-through."
+          }
+        }
+      }
+    }
+  }
+}
