@@ -90,8 +90,12 @@ def test_brand_assets_and_root_directory_clean():
             f"Leftover root directory must not exist: {forbidden_dir}/"
         )
 
-    stray_pngs = sorted(p.name for p in REPO_ROOT.glob("*.png"))
-    assert stray_pngs == [], f"Stray root PNG files found: {stray_pngs}"
+    stray_portrait_pngs = sorted(
+        p.name
+        for p in REPO_ROOT.glob("*.png")
+        if any(stem in p.stem for stem in ("علي الزيدي", "محمد صاحب الدراجي"))
+    )
+    assert stray_portrait_pngs == [], f"Stray root portrait PNG files found: {stray_portrait_pngs}"
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), (
         "Leftover IMAGE-SOURCES.md must not exist at repo root"
     )

@@ -44,13 +44,7 @@ from components.plates import (
 from components.tokens import C, ensure_contrast, hex_to_rgb
 
 REAL = Path(__file__).resolve().parent.parent / "assets" / "real"
-PEOPLE_DIR = (
-    Path(__file__).resolve().parent.parent
-    / "videos"
-    / "iraq-digital-govt"
-    / "images"
-    / "people"
-)
+PEOPLE_DIR = Path(__file__).resolve().parent.parent / "assets" / "people"
 GRADED = REAL / "graded"
 _DEFAULT_REAL = REAL
 _DEFAULT_GRADED = GRADED
@@ -71,7 +65,7 @@ PORTRAIT_REGISTRY: dict[str, str] = {
 
 
 def resolve_portrait_path(name_or_key: str, *, people_dir: Path | None = None) -> Path:
-    """Resolve a person portrait PNG strictly contained under `videos/iraq-digital-govt/images/people/` (or `people_dir`)."""
+    """Resolve a person portrait PNG strictly contained under `assets/people/` (or `people_dir`)."""
     raw = str(name_or_key or "").strip()
     if not raw:
         raise ValueError("Portrait name or key must be non-empty.")
@@ -157,7 +151,7 @@ def framed_portrait(
     focus: tuple[float, float] = (0.5, 0.25),
     people_dir: Path | None = None,
 ):
-    """Build a framed high-resolution person portrait ImageMobject from `videos/iraq-digital-govt/images/people/`."""
+    """Build a framed high-resolution person portrait ImageMobject from `assets/people/`."""
     out = render_framed_portrait_plate(
         name_or_key,
         width=width,
