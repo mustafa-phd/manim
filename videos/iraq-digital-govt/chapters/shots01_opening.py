@@ -18,7 +18,6 @@ from manim import (
     Circle,
     Create,
     Dot,
-    FadeIn,
     Group,
     Prism,
     Scene,
@@ -28,6 +27,14 @@ from manim import (
 )
 from manim.utils.rate_functions import ease_out_cubic
 
+from components.shot_helpers import (
+    cue_word_timestamps,
+    kb_wait,
+    lock_2d_hud,
+    path_mob,
+    shot_big as big,
+    shot_bignum as bignum,
+)
 from pipeline.arabic_text import pop_in, write_rtl
 from pipeline.common import (
     CORAL,
@@ -50,7 +57,6 @@ from pipeline.common import (
     status_chip,
     store_shot,
 )
-from components.shot_helpers import path_mob, shot_big as big, shot_bignum as bignum
 from pipeline.realmedia import (
     bg,
     delivery_driver_plate,
@@ -64,37 +70,9 @@ from pipeline.realmedia import (
 from pipeline.theme import C
 
 CREAM = C.CREAM
-
-
-def _lock_hud(scene, *mobs):
-    """Keep 2D background plates and Arabic HUD text flat/fixed during 3D camera pushes."""
-    if hasattr(scene, "register_fixed_hud"):
-        valid = [m for m in mobs if m is not None]
-        if valid:
-            scene.register_fixed_hud(*valid)
-
-
-def _cue_word_timestamps(scene, cue_key, mob, run_time):
-    """Build per-word (start, end) windows from scene cue alignment for write_rtl()."""
-    cue_times = getattr(scene, "cue_times", None) or {}
-    if not cue_key or cue_key not in cue_times:
-        return None
-    src = getattr(mob, "source_text", None) or ""
-    words = [w for w in str(src).split() if w]
-    if len(words) < 2:
-        return None
-    t0 = float(cue_times[cue_key])
-    dur = max(0.15, float(run_time or 0.7))
-    weights = [max(1, len(w)) for w in words]
-    tot = float(sum(weights))
-    out = []
-    acc = 0.0
-    for wt in weights:
-        s = t0 + dur * (acc / tot)
-        acc += wt
-        e = t0 + dur * (acc / tot)
-        out.append((s, e))
-    return out
+# Canonical HUD locking via `lock_2d_hud` (delegates to `scene.register_fixed_hud`)
+# keeps 2D background plates and Arabic HUD text flat during 3D camera pushes.
+CAPTION_SAFE_BOTTOM_BUFF = 1.25  # Clears YouTube's bottom 15% caption zone (y >= -2.8)
 
 
 def _head(head):
@@ -103,7 +81,7 @@ def _head(head):
     if head.width > HEADLINE_MAX_WIDTH:
         head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
     head.to_edge(UP, buff=getattr(head, "head_buff", 0.42))
-    head.shift(RIGHT * 0.55)
+    head.align_to(Dot([5.69, 0, 0]), RIGHT)
     return head
 
 
@@ -112,27 +90,34 @@ def _still(scene, plate, head, chunks):
     scene.add(plate, *chunks, _head(head), header())
 
 
+def _active_plate(scene, fallback_plate):
+    prev = getattr(scene, "_prev_shot_group", None)
+    if prev is not None and getattr(prev, "submobjects", None):
+        return prev.submobjects[0]
+    return fallback_plate
+
+
 def _begin(scene, plate, head, cue):
-    """Animated entry: persistent logo frontmost; the plate
-    crossfades directly from the previous shot at its cue word."""
+    """Animated entry: persistent logo frontmost; continuous ambient Ken Burns drift
+    until the cue word, then direct plate-to-plate crossfade."""
     scene.camera.background_color = C.BG
     ensure_logo(scene)
-    scene.at(cue)
+    kb_wait(scene, _active_plate(scene, plate), cue)
     crossfade_plate(scene, plate, run_time=min(0.6, scene.dur(cue)))
     head = _head(head)
     if head.width > 0.1:
         rt = min(0.7, scene.dur(cue, cap=0.7))
-        ts = _cue_word_timestamps(scene, cue, head, rt)
+        ts = cue_word_timestamps(scene, head, cue, rt)
         scene.play(write_rtl(head, word_timestamps=ts, total_duration=rt), run_time=rt)
-    _lock_hud(scene, plate, head)
+    lock_2d_hud(scene, plate, head)
     return head
 
 
 def _end(scene, plate, head, chunks, cue, hud_mobs=None):
-    # No fade to empty indigo: the settled shot stays until the next
-    # shot's plate crossfades straight over it.
-    _lock_hud(scene, plate, head, *(hud_mobs or ()))
-    scene.at(cue)
+    # No fade to empty indigo: the settled shot stays alive with gentle ambient
+    # Ken Burns plate motion until the next shot crossfades straight over it.
+    lock_2d_hud(scene, plate, head, *(hud_mobs or ()))
+    kb_wait(scene, plate, cue)
     store_shot(scene, Group(plate, head, *chunks))
 
 
@@ -163,16 +148,13 @@ class S01Hook(Scene):
         halo.scale_to_fit_height(6.4)
         halo.center()
 
-        # Thumbnail-continuity primary question (clear of persistent top-left logo)
+        # Thumbnail-continuity primary + secondary questions (relational stack, clear of logo)
         q = fit(big("تخلصك من الورق؟", size=74, color=CREAM), 9.4)
-        q.to_edge(UP, buff=0.52).shift(RIGHT * 0.55)
-
-        # Secondary stakes question (matches thumbnail_gen.py secondary + script)
         sub_txt = fit(big("لو رسوم التطبيقات ترفع التوصيل؟", size=46, color=GOLD), 8.8)
         app_ic = deep_icon("mobile-screen-button", GOLD, height=0.50)
         sub = VGroup(sub_txt, app_ic).arrange(RIGHT, buff=0.22)
-        sub.next_to(q, DOWN, buff=0.22)
-        sub.align_to(q, RIGHT).shift(LEFT * 0.15)
+        copy_header = VGroup(q, sub).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
+        copy_header.to_edge(UP, buff=0.44).to_edge(RIGHT, buff=1.15)
 
         # Ultra-simple single focal point: ONE centered 3D mobile plaque with
         # single crisp phone icon and flush metallic side rails (zero wireframe tower).
@@ -180,45 +162,46 @@ class S01Hook(Scene):
             title="معاملة بالموبايل",
             subtitle="بلا ورق ومراجعات",
             icon_name="phone-fill",
-            width=5.65,
-            height=2.35,
+            width=7.4,
+            height=2.15,
             depth=0.26,
             accent=TEAL,
             body_color=C.SURFACE,
-            title_size=44,
-            subtitle_size=38,
+            title_size=46,
+            subtitle_size=40,
             tilt_deg=(4, -6),
         )
         rail_l = Prism(
-            dimensions=[0.06, 2.25, 0.28],
+            dimensions=[0.06, 2.08, 0.28],
             fill_color=TEAL,
             fill_opacity=0.88,
             stroke_width=0,
         ).next_to(mobile_plaque, LEFT, buff=0.0)
         rail_r = Prism(
-            dimensions=[0.06, 2.25, 0.28],
+            dimensions=[0.06, 2.08, 0.28],
             fill_color=TEAL,
             fill_opacity=0.88,
             stroke_width=0,
         ).next_to(mobile_plaque, RIGHT, buff=0.0)
         focal = VGroup(mobile_plaque, rail_l, rail_r)
         frame_3d_safe(focal)
-        focal.move_to(halo.get_center()).shift(DOWN * 0.22)
+        focal.next_to(copy_header, DOWN, buff=0.26)
+        focal.set_x(0.0)
 
-        # Zeigarnik Open Loop pill (unified badge builder, zero raw RoundedRectangle)
+        # Zeigarnik Open Loop pill (clear of YouTube's bottom 15% caption zone)
         loop_txt = fit(big("منو يدفع… ومنو يستفيد؟", size=46, color=GOLD), 7.6)
         loop_ic = deep_icon("scale-balanced", GOLD, height=0.50)
         loop_row = rtl_row(loop_ic, loop_txt, buff=0.26)
         loop_badge = pill(
             loop_row,
             GOLD,
-            pad_x=0.72,
-            pad_y=0.34,
+            pad_x=0.68,
+            pad_y=0.28,
             fill=C.BG,
             opacity=0.92,
             stroke_width=3.0,
         )
-        loop_badge.to_edge(DOWN, buff=0.46)
+        loop_badge.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
 
         return plate, None, [halo, q, sub, focal, loop_badge]
 
@@ -237,13 +220,13 @@ class S01Hook(Scene):
         head = _head(head)
         self.add(plate, halo)
         ensure_logo(self)
-        _lock_hud(self, plate, halo, head)
+        lock_2d_hud(self, plate, halo, head)
 
         cue_times = getattr(self, "cue_times", {})
 
         # Immediate Frame-1 kinetic launch: plate push-in + headline + single focal plaque
         frame1_rt = self.dur("s01.plate", cap=0.55) if "s01.plate" in cue_times else 0.85
-        q_ts = _cue_word_timestamps(self, "s01.plate", q[0], frame1_rt)
+        q_ts = cue_word_timestamps(self, q[0], "s01.plate", frame1_rt)
         self.play(
             write_rtl(q[0], word_timestamps=q_ts, total_duration=frame1_rt),
             pop_in(focal, shift=UP * 0.20),
@@ -251,7 +234,7 @@ class S01Hook(Scene):
             run_time=frame1_rt,
             rate_func=ease_out_cubic,
         )
-        _lock_hud(self, q)
+        lock_2d_hud(self, q)
 
         # Opening 60s entity cue visual handlers (عراق باس / الحوسبة السحابية / كوكل كلاود)
         entity_specs = (
@@ -265,30 +248,30 @@ class S01Hook(Scene):
                 accent=col,
                 icon_name=ic,
                 fill=C.SURFACE_DEEP,
-                size=28,
-                pad_x=0.34,
+                size=38,
+                pad_x=0.30,
                 pad_y=0.14,
                 max_width=3.6,
             )
             for _ck, lbl, col, ic in entity_specs
         ]
-        entity_row = Group(*reversed(entity_chips)).arrange(RIGHT, buff=0.28)
-        entity_row.next_to(focal, DOWN, buff=0.24)
+        entity_row = Group(*reversed(entity_chips)).arrange(RIGHT, buff=0.24)
+        entity_row.next_to(focal, DOWN, buff=0.22)
         entity_by_cue = {
             spec[0]: chip for spec, chip in zip(entity_specs, entity_chips)
         }
 
         if "s01.iraq_pass" in cue_times:
-            self.at("s01.iraq_pass")
+            kb_wait(self, plate, "s01.iraq_pass")
             rt = self.dur("s01.iraq_pass", cap=0.52)
             chip = entity_by_cue["s01.iraq_pass"]
             self.play(pop_in(chip, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
-            _lock_hud(self, chip)
+            lock_2d_hud(self, chip)
             chunks.append(chip)
 
         # Focal emphasis beat
         if "s01.q" in cue_times:
-            self.at("s01.q")
+            kb_wait(self, plate, "s01.q")
             q_rt = self.dur("s01.q", cap=0.62)
         else:
             q_rt = 0.65
@@ -301,16 +284,16 @@ class S01Hook(Scene):
 
         for ck in ("s01.cloud", "s01.google_cloud"):
             if ck in cue_times:
-                self.at(ck)
+                kb_wait(self, plate, ck)
                 rt = self.dur(ck, cap=0.38)
                 chip = entity_by_cue[ck]
                 self.play(pop_in(chip, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
-                _lock_hud(self, chip)
+                lock_2d_hud(self, chip)
                 chunks.append(chip)
 
         # Secondary thumbnail-continuity stakes beat
         if "s01.sub" in cue_times:
-            self.at("s01.sub")
+            kb_wait(self, plate, "s01.sub")
             sub_rt = self.dur("s01.sub", cap=1.0)
         else:
             sub_rt = 0.85
@@ -319,11 +302,11 @@ class S01Hook(Scene):
             run_time=sub_rt,
             rate_func=ease_out_cubic,
         )
-        _lock_hud(self, sub)
+        lock_2d_hud(self, sub)
 
         # Zeigarnik Open Loop surfaced well within the first 20s
         if "s01.loop" in cue_times:
-            self.at("s01.loop")
+            kb_wait(self, plate, "s01.loop")
             loop_rt = self.dur("s01.loop", cap=0.95)
         else:
             loop_rt = 0.80
@@ -335,7 +318,7 @@ class S01Hook(Scene):
             run_time=loop_rt,
             rate_func=ease_out_cubic,
         )
-        _lock_hud(self, loop_badge)
+        lock_2d_hud(self, loop_badge)
 
         _end(self, plate, head, chunks, "s01.out")
 
@@ -374,8 +357,8 @@ class S02NoLaw(Scene):
             fill=C.SHADOW,
             opacity=0.88,
         )
-        decree["card"].center().shift(RIGHT * 0.20 + UP * 0.02)
-        decree["hero"].shift(UP * 0.65)
+        decree["card"].to_edge(UP, buff=1.22)
+        decree["hero"].next_to(decree["meta"], DOWN, buff=0.22)
 
         seal = status_chip(
             "بلا قانون خاص",
@@ -387,20 +370,21 @@ class S02NoLaw(Scene):
             pad_y=0.18,
             max_width=6.4,
         )
-        seal.next_to(decree["hero"], DOWN, buff=0.28)
+        seal.next_to(decree["hero"], DOWN, buff=0.22)
 
         attr = status_chip(
             "حسب بيان وزيرها",
             accent=GOLD,
             icon_name="file-earmark-text-fill",
             fill=C.BG,
-            size=28,
+            size=38,
             pad_x=0.38,
             pad_y=0.14,
-            max_width=4.4,
+            max_width=5.2,
         )
-        attr.next_to(decree["card"], DOWN, buff=0.28)
-        attr.align_to(decree["card"], LEFT).shift(RIGHT * ((decree["card"].width - attr.width) / 2))
+        attr.next_to(decree["card"], DOWN, buff=0.22)
+        if attr.get_bottom()[1] < -2.75:
+            attr.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
 
         return plate, head, [decree["shell"], decree["meta"], decree["hero"], seal, attr]
 
@@ -410,14 +394,14 @@ class S02NoLaw(Scene):
         if not getattr(self, "animate_mode", False):
             return _still(self, plate, head, chunks)
         head = _begin(self, plate, head, "s02.plate")
-        self.at("s02.doc")
+        kb_wait(self, plate, "s02.doc")
         self.play(
             pop_in(shell, shift=UP * 0.14),
             pop_in(meta, shift=UP * 0.10),
             pop_in(attr, shift=UP * 0.10),
             run_time=self.dur("s02.doc", cap=0.8),
         )
-        self.at("s02.hero")
+        kb_wait(self, plate, "s02.hero")
         hero.save_state()
         hero.scale(0.92)
         self.play(
@@ -426,12 +410,12 @@ class S02NoLaw(Scene):
             run_time=self.dur("s02.hero", cap=1.4),
             rate_func=ease_out_cubic,
         )
-        self.at("s02.out")
+        kb_wait(self, plate, "s02.out")
         self.play(
             pop_in(seal, shift=UP * 0.12),
             run_time=min(0.55, self.dur("s02.out")),
         )
-        _lock_hud(self, plate, head, shell, meta, hero, seal, attr)
+        lock_2d_hud(self, plate, head, shell, meta, hero, seal, attr)
         store_shot(self, Group(plate, head, *chunks))
 
 
@@ -441,7 +425,7 @@ class S03Pocket(Scene):
         q = big("بأي ثمن؟", size=96, color=CREAM)
         lab = fit(big("خدمات… لو توصيل أغلى؟", size=52, color=C.GOLD_LIGHT), 5.6)
         copy_block = VGroup(q, lab).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
-        copy_block.to_edge(LEFT, buff=0.72).shift(UP * 1.15)
+        copy_block.to_edge(LEFT, buff=0.72).to_edge(UP, buff=1.35)
 
         halo = glow((14, 4, 40), width=8.8, alpha=190)
         halo.move_to(copy_block.get_center())
@@ -457,14 +441,14 @@ class S03Pocket(Scene):
         head = _begin(self, plate, head, "s03.plate")
         self.add(halo, q_shadow)
         ensure_logo(self)
-        self.at("s03.q")
+        kb_wait(self, plate, "s03.q")
         q_rt = self.dur("s03.q", cap=1.4)
         self.play(
-            write_rtl(q[0], word_timestamps=_cue_word_timestamps(self, "s03.q", q[0], q_rt), total_duration=q_rt),
+            write_rtl(q[0], word_timestamps=cue_word_timestamps(self, q[0], "s03.q", q_rt), total_duration=q_rt),
             plate.animate.scale(1.06).shift(RIGHT * 0.15),
             run_time=q_rt,
         )
-        self.at("s03.lab")
+        kb_wait(self, plate, "s03.lab")
         self.play(pop_in(lab, shift=UP * 0.22), run_time=self.dur("s03.lab", cap=0.8))
         _end(self, plate, head, [halo, q_shadow, q, lab], "s03.out", hud_mobs=[halo, q_shadow, q, lab])
 
@@ -490,7 +474,7 @@ class S04Dollar(Scene):
         if not getattr(self, "animate_mode", False):
             return _still(self, plate, head, [price, unit])
         head = _begin(self, plate, head, "s04.plate")
-        self.at("s04.hero")
+        kb_wait(self, plate, "s04.hero")
         price.save_state()
         price.scale(0.82)
         self.play(
@@ -500,7 +484,7 @@ class S04Dollar(Scene):
             run_time=self.dur("s04.hero", cap=1.0),
             rate_func=ease_out_cubic,
         )
-        self.at("s04.unit")
+        kb_wait(self, plate, "s04.unit")
         self.play(pop_in(unit, shift=UP * 0.2), run_time=self.dur("s04.unit", cap=0.8))
         _end(self, plate, head, [price, unit], "s04.out", hud_mobs=[price, unit])
 
@@ -512,16 +496,14 @@ GAUGES = {
         accent=C.GOLD_LIGHT,
         deep=C.BAD,
         light=C.CREAM,
-        center=(0.55, -0.78),
-        radius=1.94,
+        center=(0.35, -0.10),
+        radius=1.68,
         name="العراق",
-        name_size=34,
-        num_size=118,
+        name_size=38,
+        num_size=108,
         halo_opacity=0.55,
         display="46.4",
         prefix="حوالي",
-        name_pos=(0.55, -3.52),
-        num_pos=(0.55, -2.58),
     ),
 }
 
@@ -529,7 +511,6 @@ GAUGES = {
 def gauge_group(spec, value=None):
     """Settled clean 2D gauge: halo, static track/ticks, real-photo dial disc,
     dynamic arc/needle, and relationally placed name and value."""
-    cx, cy = spec["center"]
     r = spec["radius"]
     v = spec["value"] if value is None else value
     static = gauge_static(spec["center"], r, spec["accent"], spec["deep"], spec["light"])
@@ -548,15 +529,17 @@ def gauge_group(spec, value=None):
         name = Dot(radius=0.01).set_opacity(0)
     else:
         name = big(spec["name"], size=spec["name_size"], color=spec.get("name_color", spec["accent"]))
-    number = big("؟", size=108, color=spec["accent"])
-    readout = VGroup(number, name).arrange(DOWN, buff=0.14)
-    readout.next_to(disc, DOWN, buff=0.16)
+    number = big("؟", size=96, color=spec["accent"])
+    readout = VGroup(number, name).arrange(DOWN, buff=0.10)
+    readout.next_to(disc, DOWN, buff=0.14)
+    if readout.get_bottom()[1] < -2.75:
+        readout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
 
     ends = VGroup()
     for val in (0, 100):
         a = math.radians(gauge_angle(val))
-        lab = num(str(val), size=27 if r > 1.5 else 21, color=C.CREAM)
-        dist = r + (0.82 if r > 1.5 else 0.46)
+        lab = num(str(val), size=38, color=C.CREAM)
+        dist = r + (0.78 if r > 1.5 else 0.46)
         lab.move_to(static.get_center()).shift(RIGHT * (dist * math.cos(a)) + UP * (dist * math.sin(a)))
         ends.add(VGroup(lab))
     return dict(
@@ -583,18 +566,18 @@ class S05Gtmi(Scene):
         )
         gauges = {k: gauge_group(spec) for k, spec in GAUGES.items()}
         head = headline("أقل من النصف", size=66)
-        head.head_buff = 0.16
+        head.head_buff = 0.24
         context = fit(
             rtl_row(
                 big("الحكومة الرقمية", size=40, color=C.SKY_LIGHT),
                 bignum("2025", size=44, color=C.SKY_LIGHT),
-                big("— الدرجة من", size=32, color=SKY),
-                bignum("100", size=36, color=SKY),
+                big("— الدرجة من", size=38, color=SKY),
+                bignum("100", size=40, color=SKY),
                 buff=0.22,
             ),
-            8.0,
+            8.4,
         )
-        context.to_edge(UP, buff=1.28).shift(RIGHT * 0.15)
+        context.to_edge(UP, buff=1.18)
         return plate, head, gauges, context
 
     def construct(self):
@@ -606,7 +589,7 @@ class S05Gtmi(Scene):
             return _still(self, plate, head, chunks)
         head = _begin(self, plate, head, "s05.plate")
         spec, g = GAUGES["iraq"], gauges["iraq"]
-        self.at("s05.iraq.name")
+        kb_wait(self, plate, "s05.iraq.name")
         self.play(
             pop_in(g["halo"]),
             pop_in(g["static"]),
@@ -624,7 +607,7 @@ class S05Gtmi(Scene):
             spec["light"],
         )
         self.add(dyn)
-        self.at("s05.iraq.value")
+        kb_wait(self, plate, "s05.iraq.value")
         self.play(
             tracker.animate.set_value(spec["value"]),
             pop_in(g["number"], shift=UP * 0.12),
@@ -661,27 +644,27 @@ class S06Title(Scene):
             tint=0.16,
             scrims=(("left", 0.92, 0.56), ("top", 0.80, 0.38), ("bottom", 0.84, 0.42)),
         )
-        chip = _chip_emblem(radius=1.68)
-        chip.to_edge(LEFT, buff=1.85).shift(DOWN * 0.18)
-        chip_glow = glow((45, 212, 191), width=6.8, alpha=95)
-        chip_glow.move_to(chip.get_center())
-
-        now = big("رقاقة اليوم", size=60, color=CREAM)
-        now.next_to(chip, DOWN, buff=0.55)
-        clay = big("لوح طين", size=60, color=CREAM)
-        clay.to_edge(RIGHT, buff=1.95).align_to(now, DOWN)
-
-        tag_text = big("عبارة منقولة بلا مصدر رسمي منشور", size=36, color=C.GOLD_LIGHT)
+        tag_text = big("عبارة منقولة بلا مصدر رسمي منشور", size=38, color=C.GOLD_LIGHT)
         tag = pill(
             tag_text,
             CORAL,
-            pad_x=0.72,
-            pad_y=0.22,
+            pad_x=0.68,
+            pad_y=0.20,
             fill=C.SURFACE_DEEP,
             opacity=0.92,
             stroke_width=3,
         )
-        tag.to_edge(UP, buff=1.28).shift(RIGHT * 0.55)
+        tag.to_edge(UP, buff=1.18)
+
+        chip = _chip_emblem(radius=1.48)
+        chip.next_to(tag, DOWN, buff=0.30).to_edge(LEFT, buff=1.85)
+        chip_glow = glow((45, 212, 191), width=6.2, alpha=95)
+        chip_glow.move_to(chip.get_center())
+
+        now = big("رقاقة اليوم", size=58, color=CREAM)
+        now.next_to(chip, DOWN, buff=0.32)
+        clay = big("لوح طين", size=58, color=CREAM)
+        clay.to_edge(RIGHT, buff=1.95).align_to(now, DOWN)
 
         head = headline("«حيث بدأت الكتابة، تبدأ الدولة الرقمية»", size=54)
         head.head_buff = 0.36
@@ -693,20 +676,20 @@ class S06Title(Scene):
         if not getattr(self, "animate_mode", False):
             return _still(self, plate, head, chunks)
         head = _begin(self, plate, head, "s06.plate")
-        self.at("s06.clay")
+        kb_wait(self, plate, "s06.clay")
         self.play(
             pop_in(clay, shift=UP * 0.2),
             plate.animate.scale(1.05),
             run_time=self.dur("s06.clay", cap=1.2),
         )
-        self.at("s06.now")
+        kb_wait(self, plate, "s06.now")
         self.play(
             pop_in(chip_glow),
             pop_in(chip, shift=UP * 0.18),
             pop_in(now, shift=UP * 0.2),
             run_time=self.dur("s06.now", cap=0.9),
         )
-        self.at("s06.tag")
+        kb_wait(self, plate, "s06.tag")
         self.play(pop_in(tag, shift=UP * 0.12), run_time=min(0.6, self.dur("s06.tag")))
         _end(self, plate, head, chunks, "s06.out", hud_mobs=chunks)
 
@@ -720,16 +703,16 @@ class S07NameShrink(Scene):
             scrims=(("top", 0.72, 0.45), ("bottom", 0.82, 0.45)),
         )
         keep = fit(big("وزارة الاقتصاد الرقمي والحوكمة", size=64, color=CREAM), 12.4)
-        keep.to_edge(UP, buff=1.25)
+        keep.to_edge(UP, buff=1.08)
 
         drop1 = big("والعلوم", size=60, color=CORAL)
-        drop1.to_edge(RIGHT, buff=1.45).shift(UP * 0.55).rotate(-0.15)
+        drop1.next_to(keep, DOWN, buff=0.45).to_edge(RIGHT, buff=1.45).rotate(-0.15)
 
         drop2 = big("والتكنولوجيا", size=60, color=C.CORAL_LIGHT)
-        drop2.to_edge(LEFT, buff=1.15).shift(DOWN * 0.35).rotate(0.13)
+        drop2.next_to(drop1, DOWN, buff=0.28).to_edge(LEFT, buff=1.15).rotate(0.13)
 
         q = big("ليش اختفى الباقي؟", size=64, color=GOLD)
-        q.to_edge(DOWN, buff=0.95)
+        q.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         return plate, None, [keep, drop1, drop2, q]
 
     def construct(self):
@@ -737,12 +720,12 @@ class S07NameShrink(Scene):
         if not getattr(self, "animate_mode", False):
             return _still(self, plate, head, [keep, drop1, drop2, q])
         head = _begin(self, plate, head, "s07.plate")
-        self.at("s07.keep")
+        kb_wait(self, plate, "s07.keep")
         keep_rt = self.dur("s07.keep", cap=1.2)
         self.play(
             write_rtl(
                 keep[0],
-                word_timestamps=_cue_word_timestamps(self, "s07.keep", keep[0], keep_rt),
+                word_timestamps=cue_word_timestamps(self, keep[0], "s07.keep", keep_rt),
                 total_duration=keep_rt,
             ),
             run_time=keep_rt,
@@ -750,15 +733,15 @@ class S07NameShrink(Scene):
 
         drop1.save_state()
         drop1.shift(UP * 2.6).rotate(0.35)
-        self.at("s07.drop1")
+        kb_wait(self, plate, "s07.drop1")
         self.play(drop1.animate.restore(), run_time=self.dur("s07.drop1", cap=1.1), rate_func=ease_out_cubic)
 
         drop2.save_state()
         drop2.shift(UP * 2.6).rotate(0.35)
-        self.at("s07.drop2")
+        kb_wait(self, plate, "s07.drop2")
         self.play(drop2.animate.restore(), run_time=self.dur("s07.drop2", cap=1.1), rate_func=ease_out_cubic)
 
-        self.at("s07.q")
+        kb_wait(self, plate, "s07.q")
         self.play(
             pop_in(q, shift=UP * 0.2),
             plate.animate.scale(1.05),
@@ -778,21 +761,21 @@ class S08PaperMaze(Scene):
             scrims=(("bottom", 0.78, 0.42), ("top", 0.82, 0.46), ("right", 0.6, 0.42)),
         )
         pts = [
-            [5.95, -3.30, 0],
-            [3.35, -3.02, 0],
-            [3.35, -2.05, 0],
-            [0.85, -1.82, 0],
-            [0.85, -2.78, 0],
-            [-1.55, -2.55, 0],
-            [-1.55, -1.62, 0],
-            [-4.05, -1.40, 0],
+            [5.95, -2.65, 0],
+            [3.35, -2.38, 0],
+            [3.35, -1.42, 0],
+            [0.85, -1.20, 0],
+            [0.85, -2.14, 0],
+            [-1.55, -1.92, 0],
+            [-1.55, -1.00, 0],
+            [-4.05, -0.78, 0],
         ]
         path_pair = path_mob(pts, color=GOLD, width=8, glow_width=24)
         path_glow, main_path = path_pair[0], path_pair[1]
         spurs = VGroup()
         for spur_pts in (
-            [[3.35, -2.05, 0], [4.85, -1.88, 0]],
-            [[-1.55, -2.55, 0], [-3.05, -2.38, 0]],
+            [[3.35, -1.42, 0], [4.85, -1.25, 0]],
+            [[-1.55, -1.92, 0], [-3.05, -1.75, 0]],
         ):
             spur = VMobject(color=CORAL, stroke_width=6, stroke_opacity=0.85)
             spur.set_points_as_corners(spur_pts)
@@ -814,26 +797,26 @@ class S08PaperMaze(Scene):
         if not getattr(self, "animate_mode", False):
             return _still(self, plate, head, chunks)
         head = _begin(self, plate, head, "s08.plate")
-        self.at("s08.citizen")
+        kb_wait(self, plate, "s08.citizen")
         cit_rt = self.dur("s08.citizen", cap=1.0)
         self.play(
             write_rtl(
                 citizen[0],
-                word_timestamps=_cue_word_timestamps(self, "s08.citizen", citizen[0], cit_rt),
+                word_timestamps=cue_word_timestamps(self, citizen[0], "s08.citizen", cit_rt),
                 total_duration=cit_rt,
             ),
             pop_in(maze, shift=UP * 0.2),
             plate.animate.scale(1.05).shift(LEFT * 0.15),
             run_time=cit_rt,
         )
-        self.at("s08.path")
+        kb_wait(self, plate, "s08.path")
         self.play(
             Create(path_glow),
             Create(path[0]),
-            FadeIn(path[1]),
+            pop_in(path[1]),
             run_time=self.dur("s08.path", cap=2.6),
             rate_func=ease_out_cubic,
         )
-        self.at("s08.door")
+        kb_wait(self, plate, "s08.door")
         self.play(pop_in(checks), pop_in(door), run_time=self.dur("s08.door", cap=0.9))
         _end(self, plate, head, chunks, "s08.out", hud_mobs=chunks)

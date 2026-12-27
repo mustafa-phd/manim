@@ -12,7 +12,6 @@ colors resolve through `theme.C` tokens.
 """
 from __future__ import annotations
 
-import hashlib
 import math
 import re
 from pathlib import Path
@@ -51,8 +50,10 @@ from components.badges import (
     TEAL,
     big as _common_big,
     bignum as _common_bignum,
+    deep_icon,
     headline,
     icon,
+    pill,
     qmark,
 )
 from components.cards import paper_sheet
@@ -60,6 +61,7 @@ from components.charts import prime_counters, rtl_counter
 from components.layout import (
     HEADLINE_MAX_WIDTH,
     REPO_ROOT,
+    clamp_safe,
     crossfade_plate,
     ensure_logo,
     fit,
@@ -76,6 +78,7 @@ from components.plates import (
     ChapterPlateEngine as _BaseChapterPlateEngine,
     atomic_save_image,
     cache_key,
+    composite_radial_glow,
     make_photo_card,
 )
 from components.realmedia import bg, render_glow_plate, render_phone_plate
@@ -94,24 +97,10 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
     """Parameterized 4K (3840x2160) plate & photo-card builder for a chapter family.
 
     Subclasses `components.plates.ChapterPlateEngine` (cache-before-build, vectorized
-    bleed/split, SHA-256 source fingerprints) and adds chapter-specific studio helpers
-    (`plate2`, `ext_plate`, `glow_mob`, `photo_card_rounded`, `photo_card_framed`).
+    bleed/split, 1/4-res `glow_at`, cache-aware `obj_mob`, SHA-256 source fingerprints)
+    and adds chapter-specific studio helpers (`plate2`, `ext_plate`, `glow_mob`,
+    `photo_card_framed`, `phone_obj`, `photo_obj`, `disc_obj`).
     """
-
-    def obj_mob(self, img: Image.Image, key: str, width: float):
-        out = self.cache_dir / key
-        atomic_save_image(img, out)
-        mob = ImageMobject(str(out))
-        mob.scale_to_fit_width(width)
-        return mob
-
-    def glow_at(self, img: Image.Image, cx: int, cy: int, r: int,
-                color: tuple[int, int, int], alpha: int = 110) -> Image.Image:
-        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(layer).ellipse([cx - r, cy - r, cx + r, cy + r], fill=color + (alpha,))
-        return Image.alpha_composite(
-            img.convert("RGBA"), layer.filter(ImageFilter.GaussianBlur(r // 2))
-        ).convert("RGB")
 
     def _prep_image(self, name: str, darken: float = 0.55, tint: float = 0.34,
                     focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0,
@@ -178,12 +167,14 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         img = img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
         if glow:
             gx, gy, col, alpha = glow
-            g = Image.new("RGBA", (w, h), (0, 0, 0, 0))
             rx, ry = int(w * 0.45), int(h * 0.50)
-            ImageDraw.Draw(g).ellipse([w * gx - rx, h * gy - ry, w * gx + rx, h * gy + ry], fill=col + (alpha,))
-            img = Image.alpha_composite(
-                img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(int(210 * w / 2560)))
-            ).convert("RGB")
+            img = composite_radial_glow(
+                img,
+                (w * gx - rx, h * gy - ry, w * gx + rx, h * gy + ry),
+                col,
+                alpha=alpha,
+                blur_radius=int(210 * w / 2560),
+            )
         img = self.vignette(img, strength=0.34, blur_div=9)
         for side, a, f in scrims:
             img = self.scrim(img, side, a, f)
@@ -202,22 +193,6 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         mob = self.glow_mob(color, width, alpha)
         mob.stretch_to_fit_height(height)
         return mob
-
-    def photo_card_rounded(self, name: str, width: float, height: float,
-                           focus: tuple[float, float] = (0.5, 0.4), border: str = GOLD,
-                           darken: float = 0.98, crop: tuple[float, float, float, float] | None = None):
-        src = self.open(name)
-        if crop:
-            src = src.crop((round(src.width * crop[0]), round(src.height * crop[1]),
-                            round(src.width * crop[2]), round(src.height * crop[3])))
-        key = hashlib.md5((VER + f"card|{name}|{width}|{height}|{focus}|{darken}|{crop}").encode()).hexdigest()[:14]
-        return make_photo_card(
-            src, self.cache_dir / f"{key}.jpg", width, height, focus=focus,
-            darken=darken, tint=0.04, sat=1.05, con=1.04, border=border,
-            border_width=5, rounded=True, corner_radius=0.09,
-            shadow_color=C.SHADOW, shadow_opacity=0.45, shadow_offset=(0.07, -0.07),
-            px_scale=round(1400 / max(width, 0.1)), sharpen=True, center_mode=False,
-        )
 
     def photo_card_framed(self, name: str, width: float, height: float,
                           focal: tuple[float, float] = (0.5, 0.5), darken: float = 0.92,
@@ -257,31 +232,6 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         if tilt:
             canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
         key = cache_key("fg", (VER, name, width, height, focus, feather, darken, tint, flip, tilt, sat, shadow, blur)) + ".png"
-        out = self.cache_dir / key
-        if not out.exists():
-            atomic_save_image(canvas, out)
-        mob = ImageMobject(str(out))
-        mob.scale_to_fit_width(width * (px_w + pad * 2) / px_w)
-        return mob
-
-    def clean_photo(self, name: str, width: float, height: float,
-                    focus: tuple[float, float] = (0.5, 0.4), border: str = GOLD):
-        px_w, px_h = 1300, max(220, round(1300 * height / width))
-        img = self.grade(self.cover(self.open(name), px_w, px_h, focus), 1.0, 0.03, sat=1.06, con=1.04, sharpen=True)
-        pad = 90
-        canvas = Image.new("RGBA", (px_w + pad * 2, px_h + pad * 2), (0, 0, 0, 0))
-        mask = Image.new("L", (px_w, px_h), 0)
-        ImageDraw.Draw(mask).rounded_rectangle([0, 0, px_w - 1, px_h - 1], 44, fill=255)
-        sh = Image.new("RGBA", (px_w, px_h), (2, 0, 14, 200))
-        sh.putalpha(mask.filter(ImageFilter.GaussianBlur(26)))
-        canvas.alpha_composite(sh, (pad + 20, pad + 34))
-        photo = img.convert("RGBA")
-        photo.putalpha(mask)
-        canvas.alpha_composite(photo, (pad, pad))
-        ImageDraw.Draw(canvas).rounded_rectangle(
-            [pad, pad, pad + px_w - 1, pad + px_h - 1], 44, outline=_rgb(border) + (255,), width=7
-        )
-        key = cache_key("clean", (VER, name, width, height, focus, border)) + ".png"
         out = self.cache_dir / key
         if not out.exists():
             atomic_save_image(canvas, out)
@@ -753,33 +703,13 @@ def pulse(*nodes):
     return go
 
 
-def trim_link(a, b, ra: float = 0.0, rb: float = 0.0, color: str = GOLD, opacity: float = 0.65, width: float = 5):
-    va, vb = np.array(a, dtype=float), np.array(b, dtype=float)
-    u = (vb - va) / np.linalg.norm(vb - va)
-    return Line(va + u * ra, vb - u * rb, color=color, stroke_width=width, stroke_opacity=opacity)
-
-
-def _disc_node_core(lines: tuple[str, ...], color: str, pos, icon_name: str,
-                    size: int, r: float, icon_h: float, icon_color: str, lab_offset: float):
-    disc = Circle(radius=r, fill_color=C.BG, fill_opacity=0.84, stroke_color=color, stroke_width=3.5).move_to(pos)
-    ic = icon(icon_name, icon_color, icon_h).move_to(pos)
-    lab = (
-        shot_big(lines[0], size=size, color=C.CREAM)
-        if len(lines) == 1
-        else VGroup(*[shot_big(ln, size=size, color=C.CREAM) for ln in lines]).arrange(DOWN, buff=0.14)
-    )
-    lab.move_to([pos[0], pos[1] - r - lab_offset, 0])
-    return Group(Group(disc, ic), lab)
-
-
 def disc_node(label: str, color: str, pos, icon_name: str, size: int = 40,
               r: float = 0.92, icon_h: float = 1.05, icon_color: str | None = None):
-    return _disc_node_core((label,), color, pos, icon_name, size, r, icon_h, icon_color or GOLD, 0.45)
-
-
-def disc_node2(line1: str, line2: str, color: str, pos, icon_name: str,
-               size: int = 42, r: float = 0.95, icon_h: float = 1.1):
-    return _disc_node_core((line1, line2), color, pos, icon_name, size, r, icon_h, color, 0.72)
+    disc = Circle(radius=r, fill_color=C.BG, fill_opacity=0.84, stroke_color=color, stroke_width=3.5).move_to(pos)
+    ic = icon(icon_name, icon_color or GOLD, icon_h).move_to(pos)
+    lab = shot_big(label, size=size, color=C.CREAM)
+    lab.move_to([pos[0], pos[1] - r - 0.45, 0])
+    return Group(Group(disc, ic), lab)
 
 
 def decree_chip(size: int = 46, num_size: int = 80):
@@ -1249,7 +1179,13 @@ def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sho
             ck, ct = shot_cues[cue_idx]
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
+            cue_idx += 1
         motion(scene)
+    while cue_idx < len(shot_cues):
+        ck, ct = shot_cues[cue_idx]
+        _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+        consumed.add(ck)
+        cue_idx += 1
     kinetic_hold(scene, plate_mob, 1.4)
     store_shot(scene, Group(plate_mob, head, *chunks))
 
@@ -1342,8 +1278,157 @@ def cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
         else:
             scene.play(pop_in(mob), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
         on_screen.append(mob)
+    while cue_idx < len(shot_cues):
+        ck, ct = shot_cues[cue_idx]
+        if ck not in consumed:
+            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            consumed.add(ck)
+        cue_idx += 1
     kinetic_hold(scene, plate_mob, hold)
     store_shot(scene, Group(*on_screen))
+
+
+# ---------------------------------------------------------------------------
+# Canonical Chapter Helpers (HUD Lock, Word Timestamps, Ambient Cue Wait,
+# Unified Cine Dispatcher, Mid-Video Re-Hook Beat)
+# ---------------------------------------------------------------------------
+
+def lock_2d_hud(scene, *mobs, replace: bool = False):
+    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    if replace:
+        prev = getattr(scene, "_shot_fixed_hud", ())
+        if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
+            scene.remove_fixed_in_frame_mobjects(*prev)
+    valid = [m for m in mobs if m is not None]
+    if replace:
+        scene._shot_fixed_hud = tuple(valid)
+    if valid and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*valid)
+
+
+def cue_word_timestamps(scene, text_or_mob, cue_key: str | None, run_time: float):
+    """Build character-weighted per-word `(start, end)` windows for `write_rtl()`.
+
+    Accepts either a plain Arabic `str` or a mobject carrying `.source_text`.
+    Returns `None` when `cue_key` is absent from `scene.cue_times` or < 2 words exist.
+    """
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if not cue_key or cue_key not in cue_times:
+        return None
+    src = text_or_mob if isinstance(text_or_mob, str) else (getattr(text_or_mob, "source_text", None) or "")
+    words = [w for w in str(src).split() if w]
+    if len(words) < 2:
+        return None
+    t0 = float(cue_times[cue_key])
+    dur = max(0.15, float(run_time or 0.7))
+    weights = [max(1, len(w)) for w in words]
+    tot = float(sum(weights))
+    out, acc = [], 0.0
+    for wt in weights:
+        s = t0 + dur * (acc / tot)
+        acc += wt
+        e = t0 + dur * (acc / tot)
+        out.append((round(s, 4), round(e, 4)))
+    return out
+
+
+def kb_wait(scene, plate_mob, cue_key: str):
+    """Advance to `cue_key` with continuous ambient Ken Burns plate drift (zero static freeze).
+
+    Routes cleanly through `scene.at(cue_key)` when no plate mobject is supplied, and records
+    every consumed cue in `scene._consumed_cues` so declared cues are never dropped.
+    """
+    cue_times = getattr(scene, "cue_times", None) or {}
+    consumed = getattr(scene, "_consumed_cues", None)
+    if consumed is None:
+        consumed = set()
+        scene._consumed_cues = consumed
+    if cue_key not in cue_times:
+        return
+    if plate_mob is not None:
+        _kinetic_wait_until(scene, plate_mob, float(cue_times[cue_key]), cue_key=cue_key)
+    elif hasattr(scene, "at"):
+        scene.at(cue_key)
+    consumed.add(cue_key)
+
+
+def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "auto", **kw):
+    """Canonical chapter choreography wrapper locking 2D plate + headline HUD flat in frame.
+
+    Dispatches cleanly to `cine_cued`, `cine_graph`, or `cine_linear` based on `mode`
+    (`"cued"`, `"graph"`, `"linear"`, or `"auto"`).
+    """
+    resolved = mode
+    if resolved == "auto":
+        if chunks_or_steps is None and isinstance(head_or_items, list):
+            resolved = "cued"
+        elif isinstance(chunks_or_steps, list) and chunks_or_steps and isinstance(chunks_or_steps[0], tuple):
+            resolved = "linear"
+        else:
+            resolved = "graph"
+
+    if resolved == "cued":
+        cine_cued(scene, plate_mob, head_or_items)
+        lock_2d_hud(scene, plate_mob)
+    elif resolved == "linear":
+        cine_linear(scene, plate_mob, head_or_items, chunks_or_steps or [], **kw)
+        lock_2d_hud(scene, plate_mob, head_or_items, replace=True)
+    else:
+        cine_graph(scene, plate_mob, head_or_items, chunks_or_steps or [], **kw)
+        lock_2d_hud(scene, plate_mob, head_or_items, replace=True)
+
+
+def rehook_beat(
+    scene,
+    cue_key: str,
+    text: str,
+    *,
+    accent: str = GOLD,
+    icon_name: str = "arrow-left-circle-fill",
+    plate_mob=None,
+    bottom_buff: float = 1.25,
+):
+    """Canonical mid-video curiosity re-hook / CTA beat synced cleanly to `cue_key`.
+
+    Uses `kb_wait` (or `scene.at` when `plate_mob is None`) so declared cues are never
+    dropped, keeps the badge clear of YouTube's bottom 15% caption zone (`bottom_buff >= 1.25`),
+    and reveals Arabic copy with `write_rtl(..., word_timestamps=...)`.
+    """
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if not getattr(scene, "animate_mode", False) or cue_key not in cue_times:
+        return None
+    kb_wait(scene, plate_mob, cue_key)
+    rt = min(0.85, float(scene.dur(cue_key, cap=0.85))) if hasattr(scene, "dur") else 0.70
+    rt = max(0.35, rt)
+    label = fit(shot_big(text, size=40, color=C.CREAM), 8.0)
+    ic = deep_icon(icon_name, accent, height=0.46)
+    badge = pill(
+        rtl_row(ic, label, buff=0.22),
+        accent,
+        pad_x=0.52,
+        pad_y=0.22,
+        fill=C.BG,
+        opacity=0.94,
+        stroke_width=3.0,
+    )
+    badge.to_edge(DOWN, buff=max(1.25, float(bottom_buff)))
+    clamp_safe(badge)
+    badge.set_z_index(40)
+    word_ts = cue_word_timestamps(scene, text, cue_key, rt)
+    scene.play(
+        pop_in(badge[0], shift=UP * 0.14),
+        pop_in(ic, shift=UP * 0.14),
+        write_rtl(label[0], word_timestamps=word_ts, total_duration=rt),
+        run_time=rt,
+        rate_func=EASE.enter,
+    )
+    lock_2d_hud(scene, badge)
+    prev = getattr(scene, "_prev_shot_group", None)
+    if prev is not None:
+        prev.add(badge)
+    return badge
 
 
 __all__ = [
@@ -1352,8 +1437,10 @@ __all__ = [
     "shot_big", "shot_bignum", "shot_counter", "question_row",
     "iraq_map_mob", "plaque", "support_icon", "bar_rect", "path_mob",
     "paper", "container", "seat", "chair", "dark_band",
-    "head_q", "count_motion", "ch08_plate", "link", "pulse", "trim_link",
-    "disc_node", "disc_node2", "decree_chip",
+    "head_q", "count_motion", "ch08_plate", "link", "pulse",
+    "disc_node", "decree_chip",
     "subscribe_pill", "gauge",
-    "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "show_shot", "cine_cued", "cine_graph", "cine_linear",
+    "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
+    "lock_2d_hud", "cue_word_timestamps", "cine", "rehook_beat",
+    "show_shot", "cine_cued", "cine_graph", "cine_linear",
 ]
