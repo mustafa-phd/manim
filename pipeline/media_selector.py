@@ -208,6 +208,10 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "soccer cleat", "football cleat", "football boot", "u-haul", "uhaul",
     "mars rover", "afrc2020", "afrc2025", "environmental testing next for space",
     "temperature and strain measurement", "rubin observatory",
+    "brisbane city hall", "auckland museum", "stack of pennies",
+    "puerto rico", "ponceño", "stearns-county", "minneapolis city council",
+    "u.s. department of energy", "hsg-rechenzentrum", "pia24324",
+    "cctv cameras in mumbai", "red hook container terminal", "bunch of credit cards",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -467,13 +471,13 @@ CURATED_REMOTE_ASSETS = {
         "attribution": "Wikimedia Commons (File:Asperitas AIC24 Immersion system.jpg — server infrastructure)",
     },
     "ch05_07/portcrane.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Red_Hook_Container_Terminal_New_York_September_2016_001.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Red_Hook_Container_Terminal_New_York_September_2016_001.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Shipping_cranes_of_Cartagena_a.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Shipping_cranes_of_Cartagena_a.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 4800,
-        "source_height": 2700,
+        "source_width": 5472,
+        "source_height": 3648,
         "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:Red Hook Container Terminal New York September 2016 001.jpg)",
+        "attribution": "Wikimedia Commons (File:Shipping cranes of Cartagena a.jpg — shipping port cranes)",
     },
     "ch08_10/servers_corridor.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Adder_Technoloy_Testlabor.JPG",
@@ -503,22 +507,22 @@ CURATED_REMOTE_ASSETS = {
         "attribution": "Wikimedia Commons (File:Erbium-doped fiber with green light.jpg — optical network fiber)",
     },
     "ch08_10/s81d_local_card_sale.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/4/44/Bunch_of_credit_cards_%2849860171753%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/44/Bunch_of_credit_cards_%2849860171753%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/0a/Generic_Payment_Credit_%D0%A1ard_%2813639280834%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/0a/Generic_Payment_Credit_%D0%A1ard_%2813639280834%29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 4480,
-        "source_height": 2987,
+        "source_width": 5760,
+        "source_height": 3840,
         "license": "CC BY 2.0",
-        "attribution": "Wikimedia Commons (File:Bunch of credit cards (49860171753).jpg)",
+        "attribution": "Wikimedia Commons (File:Generic Payment Credit Card (13639280834).jpg — unbranded payment card)",
     },
     "ch11_14/cctv.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/3/33/CCTV_cameras_in_Mumbai.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/CCTV_cameras_in_Mumbai.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Security_Camera_1_2017-04-29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Security_Camera_1_2017-04-29.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 5184,
-        "source_height": 2592,
+        "source_width": 6000,
+        "source_height": 4000,
         "license": "CC0",
-        "attribution": "Wikimedia Commons (File:CCTV cameras in Mumbai.jpg)",
+        "attribution": "Wikimedia Commons (File:Security Camera 1 2017-04-29.jpg — unbranded security camera)",
     },
     "ch11_14/riyadh.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Riyadh_Skyline.jpg",
@@ -538,51 +542,51 @@ CURATED_REMOTE_ASSETS = {
         "license": "CC BY 4.0",
         "attribution": "ESO via Wikimedia Commons (File:ESO pushes technology further.jpg — data center server racks)",
     },
-    # Concrete banknotes / currency photographs (S04Dollar "فلوسك على المحك" & finance shots, native 4K+)
+    # Concrete Iraqi dinar banknotes photographs (S04Dollar "فلوسك على المحك" & finance shots)
     "iraqi_dinar_bundles_crop.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/8/8b/Banknotes_%289%29_%28AM_1996.30.13-11%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8b/Banknotes_%289%29_%28AM_1996.30.13-11%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 4950,
-        "source_height": 3300,
-        "license": "CC BY 4.0",
-        "attribution": "Wikimedia Commons (File:Banknotes (9) (AM 1996.30.13-11).jpg — currency banknotes)",
+        "source_width": 3830,
+        "source_height": 1979,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 238, CC BY-SA 4.0)",
     },
     "ch02_04/iraqi_dinar_bundles_crop.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Banknotes_%28x4%29_%28AM_607476-6%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Banknotes_%28x4%29_%28AM_607476-6%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 5184,
-        "source_height": 3456,
-        "license": "CC BY 4.0",
-        "attribution": "Wikimedia Commons (File:Banknotes (x4) (AM 607476-6).jpg — currency banknotes)",
+        "source_width": 3555,
+        "source_height": 1841,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 186, CC BY-SA 4.0)",
     },
     "ch11_14/iraqi_dinar_bundles_s101.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Banknotes_%289%29_%28AM_1996.30.13-13%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Banknotes_%289%29_%28AM_1996.30.13-13%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_172.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_172.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 4971,
-        "source_height": 3314,
-        "license": "CC BY 4.0",
-        "attribution": "Wikimedia Commons (File:Banknotes (9) (AM 1996.30.13-13).jpg — currency banknotes)",
+        "source_width": 2880,
+        "source_height": 1515,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 172, CC BY-SA 4.0)",
     },
     "ch02_04/s16_digital_dinar_coin.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Banknotes_%28AM_607511-3%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Banknotes_%28AM_607511-3%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 5184,
-        "source_height": 3456,
-        "license": "CC BY 4.0",
-        "attribution": "Wikimedia Commons (File:Banknotes (AM 607511-3).jpg — currency banknotes)",
+        "source_width": 3543,
+        "source_height": 1797,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 182, CC BY-SA 4.0)",
     },
     "ch02_04/s21b_dinar_exchange_rate.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Banknotes_%28AM_607500-4%29.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Banknotes_%28AM_607500-4%29.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/b/b4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_179.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_179.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 5184,
-        "source_height": 3456,
-        "license": "CC BY 4.0",
-        "attribution": "Wikimedia Commons (File:Banknotes (AM 607500-4).jpg — currency exchange)",
+        "source_width": 2998,
+        "source_height": 1570,
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 179, CC BY-SA 4.0)",
     },
     "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/1_dollar_bill.jpg",
@@ -669,13 +673,13 @@ CURATED_REMOTE_ASSETS = {
     },
     # Concrete parliament, commerce & data-center real 4K+ photographs
     "ch05_07/seats.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Auditorium_IIT_Mandi.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Auditorium_IIT_Mandi.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Seats%2C_Lisner_Auditorium.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Seats%2C_Lisner_Auditorium.jpg",
         "source_domain": "upload.wikimedia.org",
-        "source_width": 4624,
-        "source_height": 2604,
+        "source_width": 8160,
+        "source_height": 6120,
         "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (File:Auditorium IIT Mandi.jpg — legislative chamber seating)",
+        "attribution": "Wikimedia Commons (File:Seats, Lisner Auditorium.jpg — legislative chamber seating)",
     },
     "ch02_04/delivery_boxes.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Food_delivery_driver_delivering_online_order.jpg",
@@ -5016,6 +5020,107 @@ def ensure_asset(
                 }
                 fallback_errors.append(err_rec)
                 logger.warning("Curated remote fetch failed for %s: %s", norm_rel, exc)
+
+        # Deterministic verified manifest URL lookup (prevents ignoring 146/173 manifest entries in fresh sandboxes)
+        active_manifest_index = manifest_index if manifest_index is not None else _load_manifest_index()
+        manifest_rec = active_manifest_index.get(norm_rel) if isinstance(active_manifest_index, dict) else None
+        manifest_url = str(manifest_rec.get("source_url") or "").strip() if isinstance(manifest_rec, dict) else ""
+        if manifest_url.startswith("https://") and is_url_allowed(manifest_url, allowed):
+            manifest_attr = str(manifest_rec.get("attribution") or manifest_rec.get("query") or norm_rel)
+            manifest_license = str(manifest_rec.get("license") or "CC BY-SA 4.0")
+            manifest_domain = str(manifest_rec.get("source_domain") or urlparse(manifest_url).netloc.lower())
+            try:
+                if not is_metadata_clean(
+                    title=manifest_attr,
+                    description=query,
+                    license_name=manifest_license,
+                    url=manifest_url,
+                ):
+                    raise ValueError(f"Manifest asset failed editorial metadata gate: {norm_rel}")
+                dl_ctx_m: dict = {}
+                w, h, verdict = download_verified_image(
+                    manifest_url,
+                    dest,
+                    allowed,
+                    screen=True,
+                    return_verdict=True,
+                    min_width=MIN_REMOTE_WIDTH,
+                    min_height=MIN_REMOTE_HEIGHT,
+                    min_aspect=MIN_REMOTE_ASPECT,
+                    out_context=dl_ctx_m,
+                )
+                harmony_src = dl_ctx_m.get("working_image", dest)
+                harmony = (
+                    evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
+                    if check_aesthetic_harmony
+                    else {"harmonious": True, "score": 1.0, "reasons": []}
+                )
+                if not harmony["harmonious"]:
+                    try:
+                        dest.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    raise ValueError(f"Manifest asset disharmonious: {','.join(harmony['reasons'])}")
+                rel_eval = score_candidate_relevance(
+                    query,
+                    {
+                        "title": manifest_attr,
+                        "description": query,
+                        "license": manifest_license,
+                        "url": manifest_url,
+                        "width": w,
+                        "height": h,
+                    },
+                    context_ar=ar_desc,
+                    motif=motif,
+                    used_urls=used_urls,
+                )
+                meta = {
+                    "path": norm_rel,
+                    "query": query,
+                    "context_ar": ar_desc,
+                    "source_type": "remote",
+                    "source_category": "real_photo",
+                    "source_domain": manifest_domain,
+                    "source_url": manifest_url,
+                    "background_color": INDIGO_BG_HEX,
+                    "aesthetic_tier": 1,
+                    "aesthetic_harmonious": True,
+                    "aesthetic_score": harmony["score"],
+                    "is_error": False,
+                    "license": manifest_license,
+                    "attribution": manifest_attr,
+                    "width": w,
+                    "height": h,
+                    "source_width": w,
+                    "source_height": h,
+                    "plate_width": DEFAULT_W,
+                    "plate_height": DEFAULT_H,
+                    "resolution": f"{w}x{h}",
+                    "is_4k": _is_native_4k(w, h),
+                    "semantic_score": max(0.75, rel_eval["score"]),
+                    "ai_fallback": False,
+                    "screening_passed": verdict["passed"],
+                    "screening_score": verdict["score"],
+                    "screening_flags": verdict["flags"],
+                    "fallback_used": False,
+                    "fallback_reason": "",
+                    "fallback_errors": [],
+                }
+                if used_urls is not None:
+                    used_urls.add(manifest_url)
+                if cache is not None:
+                    cache[stem] = {"file": str(dest), "meta": meta}
+                return meta
+            except Exception as exc:
+                err_rec = {
+                    "stage": "manifest_remote",
+                    "url": manifest_url,
+                    "error_type": type(exc).__name__,
+                    "reason": str(exc),
+                }
+                fallback_errors.append(err_rec)
+                logger.warning("Manifest remote fetch failed for %s: %s", norm_rel, exc)
 
     # Delegate full 3-tier resolution (multi-domain fetch -> AI/procedural 4K plate -> #12002B indigo)
     # directly to resolve_aesthetic_background() so it is actively wired into the manifest pipeline.

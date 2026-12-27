@@ -119,7 +119,7 @@ from chapters import shots01_opening as _s01
 from chapters import shots02_promises as _s02
 from chapters import shots03_cloud as _s03
 from chapters import shots04_money as _s04
-from chapters import shots04_money as _s05
+from chapters import shots05_budget as _s05
 from chapters import shots06_origin as _s06
 from chapters import shots07_boycott as _s07
 from chapters import shots08_structure as _s08
@@ -424,6 +424,7 @@ CH05_WORD_CUES = [
     ("s34.approx", "أكثر", 31.45),
     ("s34.quay_gold", "فإذا", 32.60),
     ("s34.quay_rest", "المقصود", 33.75),
+    ("s34.threshold", "الكمارك", 36.60),
     ("S23:فرض", "فرض", 39.50),
     ("S23:ضرائب", "ضرائب", 40.80),
     ("S23:رسوم", "رسوم", 42.10),
@@ -502,6 +503,7 @@ CH06_WORD_CUES = [
     ("s39.hero", "مية", 17.00),
     ("s39.reported", "بلا", 18.15),
     ("s39.two", "وثيقتين", 19.30),
+    ("s39.verify", "التحقق", 22.20),
     ("s40.darraji", "الدراجي", 25.15),
     ("s40.right_words", "يگول", 26.30),
     ("s40.left_words", "الحقيبة", 28.60),
@@ -595,6 +597,7 @@ CH07_WORD_CUES = [
     ("s51.dozens", "وعشرات", 48.45),
     ("s51.over75", "وبعض", 49.60),
     ("s51.unit", "وحدة", 50.75),
+    ("s51.transcript", "المؤتمر", 53.65),
     ("s52.question", "واستشهدت", 56.60),
     ("s52.cited", "تسعمية", 57.75),
     ("s52.published", "خمسمية", 58.90),
@@ -1024,8 +1027,7 @@ CH14_WORD_CUES = [
     ("s120.comments", "بالتعليقات", 49.8),
     ("s124.end_bridge", "من الموبايل", 53.0),
     ("s124.followup", "گدامكم", 55.6),
-    ("s124.ambient", "نص كانون الثاني", 58.2),
-    ("s124.out", "الاختبارات", 60.6),
+    ("s124.out", "الاختبارات", 58.6),
 ]
 
 
