@@ -4,7 +4,7 @@ two threads knotting, the vote moment, a crane-arm timeline, a CV
 production line with a dark missing station. No headlines, no text in
 the bottom 20%, one hero colour per shot. Cue order: cues-ch05_07.md."""
 
-from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, Polygon, Rectangle, RoundedRectangle, Scene, VGroup, VMobject
+from manim import DOWN, LEFT, RIGHT, UP, Circle, Dot, Group, Line, Polygon, Rectangle, RoundedRectangle, Scene, VGroup, VMobject
 
 from common import (CORAL, GOLD, TEAL, VIOLET, big, bignum, deep_icon, fit,
                     frame_3d_safe, institutional_plaque_3d, rtl_row, uniform_fit)
@@ -49,77 +49,118 @@ def calendar_sheet(width, height, color, lit=(), title="", sub=""):
 
 
 class S37Timeline(Scene):
-    """fixb: Baghdad arcades stay the hero; four dates stand in one
-    aligned row of light over the arches, thin gold leaders drop to
-    glowing stations on the street. No domino buildings, no ribbon."""
+    """Balanced staggered 2-above / 2-below RTL origin timeline over the
+    Baghdad arcades: four uniform >=38pt 3D plaques (two above, two below)
+    inside 80% SMPTE safe bounds, clear of the top-left logo, with generous
+    whitespace, straight vertical gold leaders, glowing stations, and a
+    cleanly padded attribution pill for the May-2025 estimate."""
     def construct(self):
         plate_mob = plate2("s37_ministry_origin_timeline.jpg", focus=(0.5, 0.45), darken=0.40,
                            tint=0.30, warm=0.04, sat=0.82, blur=2.6,
                            scrims=(("top", 0.88, 0.52), ("bottom", 0.55, 0.34)),
                            glow=(0.5, 0.72, (255, 170, 70), 36))
-        data = [("نحو أيار 2025", "نقاش الوزارة"),
-                ("أيلول 2025", "انتهت المستشارية"),
-                ("حزيران 2026", "دراسة الجدوى"),
-                ("تشرين الأول 2026", "تصويت البرلمان")]
-        xs = [5.02, 1.68, -1.68, -5.02]  # helium14-D: real gaps
-        # helium14-F2: one straight ground line and equal leaders
-        # (wavy ground made every drop a different length), and
-        # ONE type size for all four plaques via uniform_fit
-        # (per-label fit() shrank تشرين الأول below نحو أيار).
-        ground = [-1.45] * 4
-        path = Line([xs[0], ground[0], 0], [xs[-1], ground[0], 0],
+
+        rail_y = -0.20
+        rail_right, rail_left = 4.75, -4.75
+        path = Line([rail_right, rail_y, 0], [rail_left, rail_y, 0],
                     color=GOLD, stroke_width=6, stroke_opacity=0.95)
-        items = [(path, "create", "s37.road")]
-        cues = ("s37.apr", "s37.sep", "s37.jun", "s37.oct")
-        icons_3d = ("calendar-event-fill", "clock-history", "file-earmark-text-fill", "bank")
-        for x, gy, (when, what), cue, ic_name in zip(xs, ground, data, cues, icons_3d):
-            label = institutional_plaque_3d(
+        arrow = Polygon(
+            [rail_left - 0.34, rail_y, 0],
+            [rail_left + 0.04, rail_y + 0.19, 0],
+            [rail_left + 0.04, rail_y - 0.19, 0],
+            fill_color=GOLD, fill_opacity=0.95, stroke_width=0,
+        )
+        timeline_rail = Group(path, arrow)
+        items = [(timeline_rail, "create", "s37.road")]
+
+        # RTL chronological order (right = earliest, left = latest) alternating
+        # above and below the central gold rail so every plaque fits >=38pt
+        # Arabic text with zero shrinking and generous air gaps.
+        stations_spec = [
+            # (station_x, plaque_x, plaque_y, is_top, when, what, cue, icon_name)
+            (4.20, 3.10, 1.48, True, "نحو أيار 2025", "نقاش الوزارة", "s37.apr", "calendar-event-fill"),
+            (1.40, 3.10, -2.02, False, "أيلول 2025", "انتهت المستشارية", "s37.sep", "clock-history"),
+            (-1.40, -3.10, 1.48, True, "حزيران 2026", "دراسة الجدوى", "s37.jun", "file-earmark-text-fill"),
+            (-4.20, -3.10, -2.02, False, "تشرين الأول 2026", "تصويت البرلمان", "s37.oct", "bank"),
+        ]
+
+        plaque_w, plaque_h = 5.72, 2.14
+        for sx, px, py, is_top, when, what, cue, ic_name in stations_spec:
+            plaque_mob = institutional_plaque_3d(
                 title=when,
                 subtitle=what,
-                icon_name=ic_name,
-                width=2.92,
-                height=1.78,
-                depth=0.26,
+                icon_name=None,
+                width=plaque_w,
+                height=plaque_h,
+                depth=0.22,
                 accent=GOLD,
                 body_color=C.BG,
                 title_size=40,
-                subtitle_size=38,
-                tilt_deg=(8, -8),
+                subtitle_size=39,
+                tilt_deg=(6, -6),
             )
-            frame_3d_safe(label)
-            label.move_to([x, 2.12, 0])
-            # helium9-B: the May-2025 start is an estimate from
-            # the «سنة ونص» account (script line 33), said on
-            # the first plaque itself as a pill under it; the
-            # leader then starts below the pill.
-            leader_top = 1.15
+            frame_3d_safe(plaque_mob)
+            plaque_mob.move_to([px, py, 0])
+
+            station_icon = deep_icon(ic_name, GOLD, height=0.34)
+            station_ring = Circle(
+                radius=0.34,
+                fill_color=C.BG,
+                fill_opacity=0.96,
+                stroke_color=GOLD,
+                stroke_width=4,
+            )
+            station = Group(
+                glow_mob((240, 180, 41), 1.25, 130),
+                station_ring,
+                station_icon,
+            )
+            station.move_to([sx, rail_y, 0])
+
+            if is_top:
+                leader = Line(
+                    [sx, plaque_mob.get_bottom()[1] - 0.04, 0],
+                    [sx, rail_y + 0.36, 0],
+                    color=GOLD, stroke_width=4, stroke_opacity=0.82,
+                )
+            else:
+                leader = Line(
+                    [sx, rail_y - 0.36, 0],
+                    [sx, plaque_mob.get_top()[1] + 0.04, 0],
+                    color=GOLD, stroke_width=4, stroke_opacity=0.82,
+                )
+
             if cue == "s37.apr":
-                # helium14-D: attribution on two large lines in a
-                # taller pill (was one narrow small line).
-                # no trailing «·»: it hung as a floating dot at
-                # the line's left end (helium14-F2)
-                attrib = VGroup(
-                    big("برواية السنة ونص", size=50, color=GOLD),
-                    big("تقديراً", size=50, color=GOLD),
-                ).arrange(DOWN, buff=0.04)
-                fit(attrib, 2.62).move_to([x, 0.58, 0])
+                # Attribution pill cleanly separated above the May-2025 plaque
+                # inside SMPTE safe bounds and far clear of the top-left logo.
+                attrib_txt = big("برواية السنة ونص · تقديراً", size=40, color=GOLD)
                 attrib_bg = RoundedRectangle(
-                    corner_radius=0.13, width=2.92, height=1.06,
-                    fill_color=C.BG, fill_opacity=0.92,
-                    stroke_color=GOLD, stroke_width=2.5,
-                    stroke_opacity=0.65).move_to(attrib.get_center())
-                label = Group(label, attrib_bg, attrib)
-                leader_top = -0.02
-            leader = Line([x, leader_top, 0], [x, gy + 0.30, 0],
-                          color=GOLD, stroke_width=4,
-                          stroke_opacity=0.75)
-            station = Group(glow_mob((240, 180, 41), 1.25, 130),
-                             Dot(radius=0.13, color=GOLD),
-                             Circle(radius=0.27, stroke_color=CREAM,
-                                    stroke_width=5))
-            station.move_to([x, gy, 0])
-            items += [(leader, "create", cue), (station, "grow", cue),
-                      (label, "up", cue)]
+                    corner_radius=0.18,
+                    width=attrib_txt.width + 0.52,
+                    height=attrib_txt.height + 0.22,
+                    fill_color=C.BG,
+                    fill_opacity=0.94,
+                    stroke_color=GOLD,
+                    stroke_width=2.5,
+                    stroke_opacity=0.82,
+                )
+                attrib_txt.move_to(attrib_bg.get_center())
+                attrib_pill = Group(attrib_bg, attrib_txt)
+                attrib_pill.next_to(plaque_mob, UP, buff=0.14)
+                attrib_pill.align_to(plaque_mob, RIGHT)
+                items += [
+                    (leader, "create", cue),
+                    (station, "grow", cue),
+                    (plaque_mob, "up", cue),
+                    (attrib_pill, "up", cue),
+                ]
+            else:
+                items += [
+                    (leader, "create", cue),
+                    (station, "grow", cue),
+                    (plaque_mob, "up", cue),
+                ]
+
         cine(self, plate_mob, items)
 
 
