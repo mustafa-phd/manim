@@ -111,7 +111,7 @@ def _svg(path, color, height, secondary=None):
 
 
 def icon(name, color, height=0.8, bg=None):
-    """Two-tone duotone icon; layered Bootstrap glyph only as fallback."""
+    """Clean single icon from bundled `icons/` (duotone FA Pro, Brands, or single Bootstrap SVG)."""
     safe_color = _ui_color(color, bg) if bg is not None else color
     secondary = SECONDARY.get(safe_color, GOLD)
     fa_name = FA_MAP.get(name) or (name if (FA / f"{name}.svg").exists() else None)
@@ -119,14 +119,7 @@ def icon(name, color, height=0.8, bg=None):
         return _svg(FA / f"{fa_name}.svg", safe_color, height, secondary)
     if name in BRAND_MAP and (BRANDS / f"{BRAND_MAP[name]}.svg").exists():
         return _svg(BRANDS / f"{BRAND_MAP[name]}.svg", safe_color, height)
-    back = SVGMobject(str(ICONS / f"{name}.svg"))
-    back.set_fill(secondary, opacity=0.55).set_stroke(width=0)
-    back.scale_to_fit_height(height)
-    front = SVGMobject(str(ICONS / f"{name}.svg"))
-    front.set_fill(safe_color, opacity=1).set_stroke(width=0)
-    front.scale_to_fit_height(height * 0.88)
-    front.move_to(back.get_center())
-    return VGroup(back, front)
+    return _svg(ICONS / f"{name}.svg", safe_color, height)
 
 
 def deep_icon(name, color, height=0.9, bg=None):
@@ -378,16 +371,16 @@ def divider(color=GOLD, width=1.35, stroke_width=5, opacity=0.9):
 
 
 def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill=C.SURFACE,
-                     icon_scale=0.96, stroke_width=3.2):
-    """Double-ringed institutional medallion housing a bundled duotone SVG icon."""
+                     icon_scale=0.96, stroke_width=2.6):
+    """Clean circular institutional medallion housing a single bundled SVG icon."""
     safe_color = _ui_color(color, fill)
     outer = Circle(
-        radius=radius, fill_color=fill, fill_opacity=0.96,
+        radius=radius, fill_color=fill, fill_opacity=0.94,
         stroke_color=safe_color, stroke_width=stroke_width,
     )
     inner = Circle(
-        radius=radius * 0.85, fill_opacity=0,
-        stroke_color=safe_color, stroke_width=1.2, stroke_opacity=0.45,
+        radius=radius * 0.88, fill_opacity=0,
+        stroke_color=safe_color, stroke_width=0.9, stroke_opacity=0.25,
     )
     ic = deep_icon(icon_name, safe_color, height=radius * icon_scale, bg=fill)
     ic.move_to(outer.get_center())

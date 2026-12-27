@@ -41,7 +41,7 @@ REQUIRED_PACKAGES = (
     ("pytest", "pip install pytest"),
 )
 OPTIONAL_PACKAGES = (
-    ("typst", 'pip install "manim[typst]"'),
+    ("typst", 'pip install "manim[typst]"  # or: pip install typst (enables MathTypst formulas)'),
 )
 REQUIRED_BINARIES = (
     ("ffmpeg", "sudo apt-get install -y ffmpeg"),
@@ -49,8 +49,14 @@ REQUIRED_BINARIES = (
     ("fc-list", "sudo apt-get install -y fontconfig"),
 )
 OPTIONAL_BINARIES = (
-    ("typst", 'pip install "manim[typst]"  # or install typst CLI'),
-    ("espeak-ng", "sudo apt-get install -y espeak-ng  # needed only for make demo placeholder voice"),
+    (
+        "typst",
+        'pip install "manim[typst]"  # or install typst CLI: cargo install typst-cli / brew install typst',
+    ),
+    (
+        "espeak-ng",
+        "sudo apt-get install -y espeak-ng  # macOS: brew install espeak-ng (required for make demo placeholder voice)",
+    ),
 )
 
 

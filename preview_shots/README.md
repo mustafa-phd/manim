@@ -1,37 +1,13 @@
-# معاينة اللقطات الافتتاحية الخمس الأولى | Opening Shots Preview (S01–S05)
+# Opening Preview Shots (`S01Hook` – `S05Gtmi`)
 
-معاينة بصرية معزولة للقطات الافتتاحية الخمس الأولى من `shots01_opening.py` بدقة **1920×1080 (Full HD — إنتاج كامل)** مع خط **Noto Kufi Arabic** والخلفيات المتدرجة والمكوّنات ثلاثية الأبعاد وشعار القناة، دون أي تعديل على الكود الإنتاجي.
+Rendered at **1920×1080** (`STILL_MODE=1 manim -qh -s shots01_opening.py ...`) after the **Wave 9E** refactor of Chapters 1–7 (`shots01_opening.py` – `shots07_boycott.py`).
 
-Isolated visual preview of the first 5 full opening shots rendered from `shots01_opening.py` at **1920×1080 (1080p high-quality production settings)** with **Noto Kufi Arabic** typography, graded plates, 3D components, institutional cards, gauges, and brand logo—with zero changes to production code.
+## Visual Upgrades (Before → After)
 
----
-
-| # | Scene Class | العنوان (Arabic) | Title (English) | Resolution | File |
-|---|---|---|---|---|---|
-| 01 | `S01Hook` | تخلصك من الورق؟ — لو رسوم التطبيقات ترفع التوصيل؟ | Extreme Hook: Digital Mobile Transaction vs Paper Bureaucracy | 1920×1080 | [`01_S01Hook.png`](./01_S01Hook.png) |
-| 02 | `S02NoLaw` | شنو سند الوزارة؟ — قرار 590 بلا قانون خاص | Institutional Decree Hero: Decision 590 Without a Special Law | 1920×1080 | [`02_S02NoLaw.png`](./02_S02NoLaw.png) |
-| 03 | `S03Pocket` | بأي ثمن؟ — خدمات… لو توصيل أغلى؟ | At What Cost? Services… or Pricier Delivery? | 1920×1080 | [`03_S03Pocket.png`](./03_S03Pocket.png) |
-| 04 | `S04Dollar` | فلوسك على المحك | Your Money on the Line | 1920×1080 | [`04_S04Dollar.png`](./04_S04Dollar.png) |
-| 05 | `S05Gtmi` | أقل من النصف — الحكومة الرقمية 2025 (مؤشر العراق) | Below Half — Digital Government 2025 (Iraq GTMI Teaser Gauge) | 1920×1080 | [`05_S05Gtmi.png`](./05_S05Gtmi.png) |
-
----
-
-## 01 — `S01Hook`: تخلصك من الورق؟ | Extreme Opening Hook (1920×1080)
-
-![S01Hook — تخلصك من الورق؟](./01_S01Hook.png)
-
-## 02 — `S02NoLaw`: شنو سند الوزارة؟ — قرار 590 | Decision 590 Institutional Decree (1920×1080)
-
-![S02NoLaw — قرار 590 بلا قانون خاص](./02_S02NoLaw.png)
-
-## 03 — `S03Pocket`: بأي ثمن؟ | At What Cost? (1920×1080)
-
-![S03Pocket — بأي ثمن؟](./03_S03Pocket.png)
-
-## 04 — `S04Dollar`: فلوسك على المحك | Your Money on the Line (1920×1080)
-
-![S04Dollar — فلوسك على المحك](./04_S04Dollar.png)
-
-## 05 — `S05Gtmi`: أقل من النصف — الحكومة الرقمية 2025 | Iraq GTMI 2025 Teaser Gauge (1920×1080)
-
-![S05Gtmi — أقل من النصف](./05_S05Gtmi.png)
+| Preview | Scene | Before | After (Wave 9E) |
+| --- | --- | --- | --- |
+| `01_S01Hook.png` | `S01Hook` | Procedural indigo gradient plate + cluttered 5-floor wireframe pyramid stack | Clean single focal point (centered mobile plaque + crisp icon + Noto Kufi Arabic headline) over real 4K smartphone photograph |
+| `02_S02NoLaw.png` | `S02NoLaw` | Procedural indigo geometric plate | Real stacked office paperwork photograph (`paper.jpg`) behind dark glass institutional decree card with `590` & `بلا قانون خاص` |
+| `03_S03Pocket.png` | `S03Pocket` | Procedural dotted gradient plate | Real delivery truck with cardboard parcels (`ch02_04/delivery_boxes.jpg`) and high-contrast RTL typography |
+| `04_S04Dollar.png` | `S04Dollar` | Procedural indigo/yellow geometric shapes | Real abundant Iraqi dinar banknotes (`iraqi_dinar_bundles_crop.jpg`) behind gold/cream `فلوسك على المحك` |
+| `05_S05Gtmi.png` | `S05Gtmi` | Server rack with prominent Wikimedia Foundation logo + cartoon skyline | Clean unbranded 4K server-rack room (`ch11_14/datacenter.jpg`, zero corporate signage) + real Baghdad skyline inside crisp 2D GTMI gauge |

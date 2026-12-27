@@ -148,8 +148,6 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
             return self.mob(None, key)
         img = self._prep_image(rel, darken=darken, tint=tint, focus=focus, zoom=zoom,
                                sat=sat, blur=blur, crop=crop, con=con)
-        img = self.glow_at(img, int(W * 0.78), int(H * 0.22), 900, (255, 190, 110), 42)
-        img = self.glow_at(img, int(W * 0.14), int(H * 0.9), 800, (70, 90, 200), 36)
         return self.mob(self.finish(img, scrims), key)
 
     def plate2(self, name: str, focus: tuple[float, float] = (0.5, 0.5), darken: float = 0.82,
@@ -756,7 +754,7 @@ def trim_link(a, b, ra: float = 0.0, rb: float = 0.0, color: str = GOLD, opacity
 
 def _disc_node_core(lines: tuple[str, ...], color: str, pos, icon_name: str,
                     size: int, r: float, icon_h: float, icon_color: str, lab_offset: float):
-    disc = Circle(radius=r, fill_color=C.BG, fill_opacity=0.78, stroke_color=color, stroke_width=5).move_to(pos)
+    disc = Circle(radius=r, fill_color=C.BG, fill_opacity=0.84, stroke_color=color, stroke_width=3.5).move_to(pos)
     ic = icon(icon_name, icon_color, icon_h).move_to(pos)
     lab = (
         shot_big(lines[0], size=size, color=C.CREAM)

@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import unicodedata
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -267,6 +268,134 @@ def _lines(mob):
     return [line[1] for line in lines]
 
 
+_ACTIVE_WORD_TIMESTAMPS: list[dict] | None = None
+_ACTIVE_WORD_CLOCK_FN = None
+_AR_NORM_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+_AR_NORM_PUNCT_RE = re.compile(r"[^\u0621-\u064AA-Za-z0-9]+")
+
+
+def _norm_ar_match_token(token: str) -> str:
+    t = _AR_NORM_DIACRITICS_RE.sub("", str(token or ""))
+    t = (
+        t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+        .replace("ى", "ي").replace("ة", "ه").replace("گ", "ك")
+    )
+    return _AR_NORM_PUNCT_RE.sub("", t).strip().lower()
+
+
+def set_active_word_timestamps(words, clock_fn=None):
+    """Set the active ASR/forced-alignment word timestamps consumed by `WriteRTL` / `write_rtl`."""
+    global _ACTIVE_WORD_TIMESTAMPS, _ACTIVE_WORD_CLOCK_FN
+    if words is None:
+        _ACTIVE_WORD_TIMESTAMPS = None
+        _ACTIVE_WORD_CLOCK_FN = None
+        return None
+    normalized = []
+    for entry in words:
+        if isinstance(entry, dict) and "start" in entry:
+            w_text = str(entry.get("word") or entry.get("text") or "").strip()
+            s = float(entry["start"])
+            e = float(entry.get("end", s + 0.25))
+            normalized.append({
+                "word": w_text,
+                "norm": _norm_ar_match_token(w_text),
+                "start": s,
+                "end": max(s, e),
+            })
+    _ACTIVE_WORD_TIMESTAMPS = normalized if normalized else None
+    _ACTIVE_WORD_CLOCK_FN = clock_fn
+    return _ACTIVE_WORD_TIMESTAMPS
+
+
+def get_active_word_timestamps():
+    """Return the currently active word-timestamp list (or None if inactive)."""
+    return list(_ACTIVE_WORD_TIMESTAMPS) if _ACTIVE_WORD_TIMESTAMPS else None
+
+
+@contextmanager
+def active_word_timestamps(words, clock_fn=None):
+    """Context manager scoping active word timestamps for `WriteRTL` / `write_rtl`."""
+    prev_words = _ACTIVE_WORD_TIMESTAMPS
+    prev_clock = _ACTIVE_WORD_CLOCK_FN
+    set_active_word_timestamps(words, clock_fn=clock_fn)
+    try:
+        yield get_active_word_timestamps()
+    finally:
+        set_active_word_timestamps(prev_words, clock_fn=prev_clock)
+
+
+def resolve_word_timestamps_for_text(
+    text: str | None,
+    words=None,
+    *,
+    start_time: float | None = None,
+    window_sec: float = 12.0,
+) -> list[dict] | None:
+    """Match an Arabic phrase's tokens against active word timestamps to return
+    ordered `[{"word", "start", "end"}, ...]` for `WriteRTL` synchronization."""
+    if not text:
+        return None
+    pool = words if words is not None else _ACTIVE_WORD_TIMESTAMPS
+    if not pool:
+        return None
+    tokens = [_norm_ar_match_token(tok) for tok in str(text).split()]
+    tokens = [t for t in tokens if t]
+    if not tokens:
+        return None
+
+    # Filter to candidate window around current scene time if available
+    if start_time is None and callable(_ACTIVE_WORD_CLOCK_FN):
+        try:
+            start_time = float(_ACTIVE_WORD_CLOCK_FN())
+        except Exception:
+            start_time = None
+
+    candidates = []
+    for entry in pool:
+        if not isinstance(entry, dict) or "start" not in entry:
+            continue
+        s = float(entry["start"])
+        if start_time is not None and (s < start_time - 1.5 or s > start_time + float(window_sec)):
+            continue
+        candidates.append({
+            "word": str(entry.get("word") or entry.get("text") or ""),
+            "norm": entry.get("norm") or _norm_ar_match_token(entry.get("word") or entry.get("text") or ""),
+            "start": s,
+            "end": max(s, float(entry.get("end", s + 0.25))),
+        })
+    if not candidates:
+        # Fallback to full pool if narrow time window missed
+        candidates = [
+            {
+                "word": str(e.get("word") or e.get("text") or ""),
+                "norm": e.get("norm") or _norm_ar_match_token(e.get("word") or e.get("text") or ""),
+                "start": float(e["start"]),
+                "end": max(float(e["start"]), float(e.get("end", float(e["start"]) + 0.25))),
+            }
+            for e in pool
+            if isinstance(e, dict) and "start" in e
+        ]
+    if not candidates:
+        return None
+
+    # Contiguous/subsequence greedy match in chronological order
+    matched: list[dict] = []
+    cursor = 0
+    for tok in tokens:
+        found_idx = None
+        for idx in range(cursor, len(candidates)):
+            cn = candidates[idx]["norm"]
+            if cn == tok or (len(tok) >= 3 and (tok in cn or cn in tok)):
+                found_idx = idx
+                break
+        if found_idx is not None:
+            matched.append(candidates[found_idx])
+            cursor = found_idx + 1
+    if len(matched) >= max(1, (len(tokens) + 1) // 2):
+        return matched
+    return None
+
+
 def _normalize_word_timestamps(word_timestamps, total_duration=None):
     """Normalize optional per-word cue timestamps into [(a_start, a_end), ...] in [0.0, 1.0]."""
     if not word_timestamps:
@@ -370,7 +499,12 @@ def _get_animation_classes():
                              if lines else list(reversed(mob.submobjects)))
             self._orig = [(g.get_fill_opacity(), g.get_stroke_opacity()) for g in self._ordered]
             dur = total_duration if total_duration is not None else kw.get("run_time")
-            self._word_windows = _normalize_word_timestamps(word_timestamps, total_duration=dur)
+            effective_ts = word_timestamps
+            if effective_ts is None and _ACTIVE_WORD_TIMESTAMPS:
+                effective_ts = resolve_word_timestamps_for_text(
+                    getattr(mob, "source_text", None) or getattr(mob, "text", None),
+                )
+            self._word_windows = _normalize_word_timestamps(effective_ts, total_duration=dur)
             if self._word_windows:
                 self._word_groups = _partition_glyphs_into_words(
                     self._ordered,
@@ -482,7 +616,12 @@ def _get_animation_classes():
 
 def write_rtl(mob, word_timestamps=None, total_duration=None, **kw):
     WriteRTL, _ = _get_animation_classes()
-    return WriteRTL(mob, word_timestamps=word_timestamps, total_duration=total_duration, **kw)
+    effective_ts = word_timestamps
+    if effective_ts is None and _ACTIVE_WORD_TIMESTAMPS:
+        effective_ts = resolve_word_timestamps_for_text(
+            getattr(mob, "source_text", None) or getattr(mob, "text", None),
+        )
+    return WriteRTL(mob, word_timestamps=effective_ts, total_duration=total_duration, **kw)
 
 
 def pop_in(mob, shift=None, scale=None, **kw):
@@ -521,10 +660,14 @@ __all__ = [
     "PopIn",
     "WriteRTL",
     "_lines",
+    "active_word_timestamps",
     "ar",
+    "get_active_word_timestamps",
     "load_kufi_pil_font",
     "pop_in",
     "resolve_kufi_font_path",
+    "resolve_word_timestamps_for_text",
+    "set_active_word_timestamps",
     "shift_glyph_subpath",
     "write_rtl",
 ]

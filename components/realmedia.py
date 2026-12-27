@@ -31,6 +31,7 @@ from components.plates import (
     cache_key as _cache_key,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
+    make_clean_indigo_backdrop as make_clean_indigo_backdrop,
     make_radial_glow_image,
     open_asset_rgb,
     resolve_contained_asset_path as _resolve_contained,
@@ -92,7 +93,9 @@ def _ensure_src_path(name):
     real_dir = _get_real_dir()
     p = _resolve_contained(real_dir, name)
     if not p.exists():
-        _open(name).close()
+        img = _open(name)
+        if hasattr(img, "close"):
+            img.close()
         p = _resolve_contained(real_dir, name)
     return p
 
@@ -120,8 +123,8 @@ def _plate(out, width=None):
     return mob
 
 
-def render_bg_plate(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), ("top", 0.55, 0.35))):
-    """Headless 4K (3840x2160) graded background plate generator; returns cached file Path."""
+def render_bg_plate(name, darken=0.58, tint=0.22, scrims=(("bottom", 0.85, 0.55), ("top", 0.52, 0.32))):
+    """Headless 4K (3840x2160) graded real-photo background plate generator; returns cached file Path."""
     src_path = _ensure_src_path(name)
     key = _cache_key(
         f"bg4k_{Path(name).stem}",
@@ -130,15 +133,18 @@ def render_bg_plate(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), (
     ) + ".jpg"
     out = _graded_path(key)
     if not out.exists():
-        img = _vignette(_grade(_cover(_open(name), DEFAULT_W, DEFAULT_H), darken, tint))
-        for side, s, f in scrims:
-            img = _scrim(img, side, s, f)
+        if src_path.exists():
+            img = _vignette(_grade(_cover(_open(name), DEFAULT_W, DEFAULT_H), darken, tint))
+            for side, s, f in scrims:
+                img = _scrim(img, side, s, f)
+        else:
+            img = make_clean_indigo_backdrop(DEFAULT_W, DEFAULT_H, vignette_strength=0.32)
         _atomic_save(img, out, quality=92)
     return out
 
 
-def bg(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), ("top", 0.55, 0.35))):
-    """Full-bleed 3840x2160 (4K) graded background plate."""
+def bg(name, darken=0.58, tint=0.22, scrims=(("bottom", 0.85, 0.55), ("top", 0.52, 0.32))):
+    """Full-bleed 3840x2160 (4K) graded real-photo background plate."""
     return _plate(render_bg_plate(name, darken=darken, tint=tint, scrims=scrims))
 
 
