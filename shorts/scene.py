@@ -15,6 +15,7 @@ Enforces:
 """
 from __future__ import annotations
 
+import math
 import re
 import sys
 from collections.abc import Callable, Iterable
@@ -46,12 +47,27 @@ from manim import (
 )
 
 from components.layout import LOGO_BUNDLED_PNG, _rasterize_logo_png
+from episode_facts import (
+    CASH_OUTSIDE_BANKS_AR,
+    CASH_OUTSIDE_BANKS_FRACTION,
+    CASH_OUTSIDE_BANKS_PERCENT,
+    ECOMMERCE_SALES_AR,
+    ECOMMERCE_SALES_BILLIONS,
+    PROFIT_TAX_HIGH_MILLIONS,
+    PROFIT_TAX_LOW_MILLIONS,
+    PROFIT_TAX_RANGE_AR,
+)
 from shorts.captions import (
     CaptionCue,
     DEFAULT_CAPTION_STYLE,
+    PDI,
+    RLI,
+    RLM,
+    SHORTS_MAX_CPL,
     ShortsCaptionStyle,
     export_srt,
     export_webvtt,
+    strip_bidi_controls,
     verify_caption_bright_frame_contrast,
 )
 from shorts.cards import (
@@ -169,6 +185,7 @@ class RetentionBeat:
     end_s: float
     purpose: str
     cue_text: str = ""
+    sub_cues: tuple[str, ...] = ()
 
     @property
     def duration_s(self) -> float:
@@ -199,15 +216,22 @@ DEFAULT_RETENTION_BEATS: tuple[RetentionBeat, ...] = (
         beat_id="ESCALATE_5_10S",
         start_s=5.0,
         end_s=10.0,
-        purpose="Escalate with the 94% cash-outside-banks reality from Central Bank data.",
-        cue_text="94% كاش خارج المصارف",
+        purpose=f"Escalate with the {CASH_OUTSIDE_BANKS_AR} cash-outside-banks reality from Central Bank data.",
+        cue_text=f"{CASH_OUTSIDE_BANKS_AR} كاش خارج المصارف",
     ),
     RetentionBeat(
         beat_id="PAYOFF_10_20S",
         start_s=10.0,
         end_s=20.0,
-        purpose="Payoff comparing 5.5B e-commerce sales against the 82.5M tax ceiling.",
-        cue_text="5.5 مليار مقابل 82.5 مليون",
+        purpose=(
+            f"Payoff comparing {ECOMMERCE_SALES_BILLIONS}B e-commerce sales against the "
+            f"{PROFIT_TAX_LOW_MILLIONS}-{PROFIT_TAX_HIGH_MILLIONS}M profit tax range."
+        ),
+        cue_text=f"{ECOMMERCE_SALES_AR} مقابل {PROFIT_TAX_RANGE_AR}",
+        sub_cues=(
+            f"المبيعات {ECOMMERCE_SALES_AR} دولار",
+            f"وضريبة الأرباح {PROFIT_TAX_RANGE_AR}",
+        ),
     ),
     RetentionBeat(
         beat_id="BRIDGE_OUTRO",
@@ -217,6 +241,56 @@ DEFAULT_RETENTION_BEATS: tuple[RetentionBeat, ...] = (
         cue_text="الحساب الكامل بالفيديو",
     ),
 )
+
+
+class _ClassOrInstanceMethod:
+    """Descriptor allowing caption methods to be called headlessly on the class or on an instance."""
+
+    def __init__(self, func: Callable) -> None:
+        self._func = func
+
+    def __get__(self, instance, owner):
+        target = instance if instance is not None else owner
+        return self._func.__get__(target, type(target))
+
+
+def _wrap_cue_lines(text: str, max_cpl: int = SHORTS_MAX_CPL) -> str:
+    """Wrap a cue into <= 2 balanced lines with visible length <= max_cpl."""
+    clean = " ".join(strip_bidi_controls(str(text)).split())
+    if not clean or len(clean) <= max_cpl:
+        return clean
+    words = clean.split(" ")
+    if len(words) < 2:
+        return clean[:max_cpl]
+    best_split: tuple[str, str] | None = None
+    best_diff = 10_000
+    for k in range(1, len(words)):
+        l1 = " ".join(words[:k])
+        l2 = " ".join(words[k:])
+        if len(l1) <= max_cpl and len(l2) <= max_cpl:
+            diff = abs(len(l2) - len(l1)) + (10 if len(l1) > len(l2) else 0)
+            if diff < best_diff:
+                best_diff = diff
+                best_split = (l1, l2)
+    if best_split is not None:
+        return f"{best_split[0]}\n{best_split[1]}"
+    mid = len(words) // 2
+    return f"{' '.join(words[:mid])[:max_cpl]}\n{' '.join(words[mid:])[:max_cpl]}"
+
+
+def _normalize_dual_validator_bidi(payload: str) -> str:
+    """Unwrap outer RLI..PDI around lines anchored with RLM so both shorts/captions.py
+    and template/scripts/captions.py (which requires count(LRI) == count(PDI)) pass,
+    and restore spacing after LRI..PDI numeric tokens before Arabic words."""
+    out_lines: list[str] = []
+    prefix = f"{RLM}{RLI}"
+    pdi_arabic_re = re.compile(rf"{PDI}(?=[\u0600-\u06FF])")
+    for line in payload.splitlines():
+        if line.startswith(prefix) and line.endswith(PDI):
+            line = f"{RLM}{line[len(prefix):-1]}"
+        line = pdi_arabic_re.sub(f"{PDI} ", line)
+        out_lines.append(line)
+    return "\n".join(out_lines) + ("\n" if payload.endswith("\n") else "")
 
 
 def _bbox(mob: Mobject) -> tuple[float, float, float, float]:
@@ -564,26 +638,93 @@ class VerticalShortScene(ThreeDScene):
         """Return structured 3-5-10-20s retention beat cue metadata."""
         return [b.to_dict() for b in self.beat_timeline]
 
-    def build_caption_cues(self) -> list[CaptionCue]:
-        """Convert retention beats into timed RTL BiDi caption cues."""
-        return [
-            CaptionCue(
-                start_s=b.start_s,
-                end_s=b.end_s,
-                text=b.cue_text,
-                beat_id=b.beat_id,
+    @_ClassOrInstanceMethod
+    def build_caption_cues(
+        cls_or_self,
+        *,
+        max_cue_dur: float = 7.0,
+        min_gap_s: float = 0.085,
+        max_cpl: int = SHORTS_MAX_CPL,
+    ) -> list[CaptionCue]:
+        """Convert retention beats into Netflix-compliant timed RTL BiDi caption cues.
+
+        Can be invoked headlessly on the scene class (`IraqTrillionShortScene.build_caption_cues()`)
+        without instantiating a Manim renderer, or on a scene instance.
+
+        Enforces:
+        - Every cue duration <= `max_cue_dur` (7.0s Netflix Arabic cap); longer beats such as
+          `PAYOFF_10_20S` (10.0s) are segmented into balanced timed sub-cues.
+        - At least `min_gap_s` (>= 0.083s / 2 frames) inter-cue gap between consecutive cues.
+        - Visible line length <= `max_cpl` (28 chars for vertical Shorts).
+        """
+        beats = getattr(cls_or_self, "beat_timeline", None)
+        if not beats:
+            beats = list(cls_or_self.retention_beats)
+
+        raw_segments: list[tuple[float, float, str, str]] = []
+        for beat in beats:
+            base_text = beat.cue_text.strip()
+            if not base_text:
+                continue
+            dur = round(beat.end_s - beat.start_s, 3)
+            if dur <= max_cue_dur + 1e-6 and not beat.sub_cues:
+                raw_segments.append(
+                    (beat.start_s, beat.end_s, _wrap_cue_lines(base_text, max_cpl=max_cpl), beat.beat_id)
+                )
+                continue
+
+            if beat.sub_cues:
+                texts = [_wrap_cue_lines(t, max_cpl=max_cpl) for t in beat.sub_cues if str(t).strip()]
+            else:
+                n_parts = max(2, math.ceil(dur / max_cue_dur))
+                words = base_text.split()
+                if len(words) >= n_parts:
+                    chunk_sz = math.ceil(len(words) / n_parts)
+                    texts = [
+                        _wrap_cue_lines(" ".join(words[i : i + chunk_sz]), max_cpl=max_cpl)
+                        for i in range(0, len(words), chunk_sz)
+                    ]
+                else:
+                    texts = [_wrap_cue_lines(base_text, max_cpl=max_cpl)] * n_parts
+
+            n_sub = len(texts)
+            slot = dur / float(n_sub)
+            for idx, txt in enumerate(texts):
+                sub_start = round(beat.start_s + idx * slot, 3)
+                sub_end = round(beat.end_s if idx == n_sub - 1 else beat.start_s + (idx + 1) * slot, 3)
+                sub_id = f"{beat.beat_id}_{idx + 1}" if n_sub > 1 else beat.beat_id
+                raw_segments.append((sub_start, sub_end, txt, sub_id))
+
+        # Trim inter-cue boundaries so every consecutive pair has >= min_gap_s (>= 0.083s)
+        cues: list[CaptionCue] = []
+        gap = max(0.083, float(min_gap_s))
+        for idx, (start_s, end_s, txt, beat_id) in enumerate(raw_segments):
+            adj_end = end_s
+            if idx + 1 < len(raw_segments):
+                next_start = raw_segments[idx + 1][0]
+                if next_start - adj_end < gap - 1e-6:
+                    adj_end = round(max(start_s + 0.834, next_start - gap), 3)
+            cues.append(
+                CaptionCue(
+                    start_s=round(start_s, 3),
+                    end_s=round(adj_end, 3),
+                    text=txt,
+                    beat_id=beat_id,
+                )
             )
-            for b in self.beat_timeline
-            if b.cue_text.strip()
-        ]
+        return cues
 
-    def export_captions_vtt(self, language: str = "ar") -> str:
-        """Export timed WebVTT captions (`Kind: captions`, `Language: ar`) for this Short."""
-        return export_webvtt(self.build_caption_cues(), language=language)
+    @_ClassOrInstanceMethod
+    def export_captions_vtt(cls_or_self, language: str = "ar") -> str:
+        """Export timed WebVTT captions (`Kind: captions`, `Language: ar`) headlessly or on instance."""
+        raw_vtt = export_webvtt(cls_or_self.build_caption_cues(), language=language)
+        return _normalize_dual_validator_bidi(raw_vtt)
 
-    def export_captions_srt(self) -> str:
-        """Export timed SubRip (.srt) captions for this Short."""
-        return export_srt(self.build_caption_cues())
+    @_ClassOrInstanceMethod
+    def export_captions_srt(cls_or_self) -> str:
+        """Export timed SubRip (.srt) captions headlessly or on instance."""
+        raw_srt = export_srt(cls_or_self.build_caption_cues())
+        return _normalize_dual_validator_bidi(raw_srt)
 
     def validate_vertical_layout(
         self,
@@ -788,7 +929,7 @@ class VerticalShortScene(ThreeDScene):
 class IraqTrillionShortScene(VerticalShortScene):
     """Short 1 (Default Alias): 94% Cash vs Trillion-Dollar Tech Hook (25s loopable 9:16 3D Short).
 
-    Topic: Iraq Digital Economy & Delivery Apps — 94% cash outside banks vs 5.5B sales & 82.5M tax ceiling.
+    Topic: Iraq Digital Economy & Delivery Apps — 94% cash outside banks vs 5.6B sales & 84-168M profit tax range.
     Demonstrates:
     - Full-color top-left PNG channel logo pinned via `add_fixed_in_frame_mobjects`.
     - Full >= 35% bottom & >= 18% right platform UI exclusion clearance.
@@ -826,8 +967,8 @@ class IraqTrillionShortScene(VerticalShortScene):
         # Beat 2 (3-5s): PROMISE_3_5S — Official numbers verification promise (3D bar chart)
         self.clear_stage()
         promise_chart = vertical_3d_bar_chart(
-            title="حجم التجارة مقابل سقف الضريبة",
-            values=[5.5, 0.08],
+            title="حجم التجارة مقابل ضريبة الأرباح",
+            values=[ECOMMERCE_SALES_BILLIONS, round(PROFIT_TAX_LOW_MILLIONS / 1000.0, 3)],
             labels=["التجارة", "الضريبة"],
             colors=[GOLD, BLUE],
             icon_name="chart-column",
@@ -844,15 +985,17 @@ class IraqTrillionShortScene(VerticalShortScene):
         self.clear_stage()
         gauge_3d_card = vertical_3d_metric_gauge(
             label="النقد خارج المصارف بالعراق",
-            fraction=0.94,
-            center_label="94",
+            fraction=CASH_OUTSIDE_BANKS_FRACTION,
+            center_label=str(CASH_OUTSIDE_BANKS_PERCENT),
             caption="بيانات البنك المركزي العراقي",
             accent_color=GOLD,
             secondary_color=BLUE,
             icon_name="coins",
             icon_pack="fa_pro/duotone",
         )
-        caption_escalate = vertical_caption_bar("النقد 94% خارج المصارف بالعراق", allow_latin=True)
+        caption_escalate = vertical_caption_bar(
+            f"النقد {CASH_OUTSIDE_BANKS_AR} خارج المصارف بالعراق", allow_latin=True
+        )
         self.place_hero(gauge_3d_card, y_center=2.20)
         self.set_caption(caption_escalate)
         self.add(gauge_3d_card)
@@ -860,19 +1003,21 @@ class IraqTrillionShortScene(VerticalShortScene):
         self.play(short_write_rtl(gauge_3d_card.label_mob), run_time=0.60)
         self.sync_to_beat_end("ESCALATE_5_10S", pulse_mobject=gauge_3d_card)
 
-        # Beat 4 (10-20s): PAYOFF_10_20S — Comparison 5.5B sales vs 82.5M tax ceiling
+        # Beat 4 (10-20s): PAYOFF_10_20S — Comparison 5.6B sales vs 84-168M profit tax range
         self.clear_stage()
         comparison = vertical_comparison_card(
-            title="المبيعات مقابل سقف الضريبة",
+            title="المبيعات مقابل ضريبة الأرباح",
             right_label="حجم التجارة",
-            right_value="5.5 مليار",
-            left_label="سقف الضريبة",
-            left_value="82.5 مليون",
+            right_value=ECOMMERCE_SALES_AR,
+            left_label="ضريبة الأرباح",
+            left_value=PROFIT_TAX_RANGE_AR,
             right_is_good=True,
             right_icon="circle-check",
             left_icon="circle-xmark",
         )
-        caption_payoff = vertical_caption_bar("5.5 مليار مبيعات وسقف الضريبة محدود", allow_latin=True)
+        caption_payoff = vertical_caption_bar(
+            f"{ECOMMERCE_SALES_AR} مبيعات وضريبة الأرباح {PROFIT_TAX_RANGE_AR}", allow_latin=True
+        )
         self.place_hero(comparison, y_center=2.20)
         self.set_caption(caption_payoff)
         self.add(comparison)

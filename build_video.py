@@ -473,6 +473,68 @@ def generate_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR, wps=2.35):
     )
 
 
+def generate_short_captions(
+    scene_name: str = DEFAULT_SHORT_SCENE,
+    out_dir: str | Path = DELIVER_DIR,
+    language: str = "ar",
+    max_cpl: int = 28,
+    max_cps: float = 20.0,
+):
+    """Export scene-bound Shorts SRT & WebVTT captions headlessly from `shorts/scene.py`.
+
+    Resolves `scene_name` (default `IraqTrillionShortScene`) without instantiating a Manim
+    renderer, writes `captions_short.ar.srt` and `captions_short.ar.vtt`, and validates both
+    files using `shorts.captions.validate_webvtt()` and `template/scripts/captions.py`
+    (`max_cpl=28`, `max_cps=20`).
+    """
+    import importlib.util
+
+    # Ensure repo root takes precedence over template/scripts so root `arabic_text.py` resolves
+    repo_root_str = str(REPO_ROOT)
+    if repo_root_str in sys.path:
+        sys.path.remove(repo_root_str)
+    sys.path.insert(0, repo_root_str)
+    if "arabic_text" in sys.modules:
+        loaded_file = Path(getattr(sys.modules["arabic_text"], "__file__", "") or "")
+        if loaded_file.parent != REPO_ROOT:
+            del sys.modules["arabic_text"]
+
+    from shorts.captions import validate_webvtt
+    from shorts.scene import get_short_scene
+
+    scene_cls = get_short_scene(scene_name)
+    cues = scene_cls.build_caption_cues(max_cpl=max_cpl)
+    srt_text = scene_cls.export_captions_srt()
+    vtt_text = scene_cls.export_captions_vtt(language=language)
+
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    srt_path = _atomic_write_text(out_path / f"captions_short.{language}.srt", srt_text)
+    vtt_path = _atomic_write_text(out_path / f"captions_short.{language}.vtt", vtt_text)
+
+    problems: list[tuple[int, str]] = []
+    vtt_check = validate_webvtt(vtt_text)
+    if not vtt_check["ok"]:
+        for err in vtt_check["errors"]:
+            problems.append((0, f"webvtt: {err}"))
+
+    # Validate both SRT and VTT against template/scripts/captions.py Netflix Arabic rules
+    cap_script = REPO_ROOT / "template" / "scripts" / "captions.py"
+    spec = importlib.util.spec_from_file_location("_template_captions_validator", cap_script)
+    assert spec is not None and spec.loader is not None
+    template_captions = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(template_captions)
+
+    for label, path in (("srt", srt_path), ("vtt", vtt_path)):
+        _, file_problems = template_captions.validate_file(
+            path, max_cpl=max_cpl, max_cps=max_cps
+        )
+        for idx, msg in file_problems:
+            problems.append((idx, f"{label}: {msg}"))
+
+    return srt_path, vtt_path, len(cues), problems
+
+
 def _manim_quality_args(mode):
     if mode == "master":
         return ["-r", "3840,2160", "--fps", "60"]
@@ -1204,9 +1266,10 @@ def discover_default_package_files(
     repo_root: str | Path = REPO_ROOT,
     extra_files: list[str | Path] | None = None,
 ) -> list[Path]:
-    """Collect standard delivery artifacts (captions, metadata, manifests, optional video)."""
+    """Collect standard delivery artifacts (captions, metadata, thumbnails, manifests, optional video)."""
     root = Path(repo_root)
     deliver = root / "deliver"
+    reserved_names = {"checksums.sha256", "manifest.json"}
     candidates: list[Path] = []
     for rel in (
         "captions.ar.srt",
@@ -1223,9 +1286,14 @@ def discover_default_package_files(
         p = deliver / rel
         if p.is_file():
             candidates.append(p)
+    thumbs_dir = deliver / "thumbnails"
+    if thumbs_dir.is_dir():
+        for png in sorted(thumbs_dir.glob("*.png")):
+            if png.is_file() and png.name not in reserved_names and png not in candidates:
+                candidates.append(png)
     for f in extra_files or ():
         fp = Path(f)
-        if fp.is_file() and fp not in candidates:
+        if fp.is_file() and fp.name not in reserved_names and fp not in candidates:
             candidates.append(fp)
     return candidates
 
@@ -1326,8 +1394,11 @@ def main(argv: list[str] | None = None):
             sys.exit(1)
 
     if args.short_captions:
-        srt, vtt, n_cues, problems = audio_master.generate_short_captions()
-        print(f"[build_video] short captions: {n_cues} cues -> {srt.name}, {vtt.name} (violations={len(problems)})")
+        srt, vtt, n_cues, problems = generate_short_captions(scene_name=args.short_scene)
+        print(
+            f"[build_video] short captions ({args.short_scene}): {n_cues} cues -> "
+            f"{srt.name}, {vtt.name} (violations={len(problems)})"
+        )
         if problems:
             for idx, msg in problems[:10]:
                 print(f"  cue {idx}: {msg}")

@@ -31,6 +31,16 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 from arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
+from episode_facts import (
+    CASH_OUTSIDE_BANKS_FRACTION,
+    CASH_OUTSIDE_BANKS_INDIC_AR,
+    CASH_OUTSIDE_BANKS_PERCENT,
+    ECOMMERCE_SALES_AR,
+    ECOMMERCE_SALES_BILLIONS,
+    PROFIT_TAX_HIGH_MILLIONS,
+    PROFIT_TAX_RANGE_AR,
+    find_stale_figures,
+)
 from theme import _lin as _canonical_srgb_to_linear, contrast_ratio, luminance, wcag_ok
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -70,6 +80,23 @@ _DIACRITICS_RE = re.compile(
 )
 _FORBIDDEN_LOGO_PATTERNS = ("logo", "brand/", "brand\\")
 VALID_HERO_STYLES = ("medallion", "stat_gauge", "comparison_bars")
+HERO_RENDER_MODE = "manim_3d"
+HERO_THREE_D_COMPONENTS: dict[str, str] = {
+    "medallion": "institutional_plaque_3d",
+    "stat_gauge": "radial_gauge_3d",
+    "comparison_bars": "bar_chart_3d",
+}
+_HERO_3D_CACHE: dict[tuple[str, str | None, str, str], Image.Image] = {}
+
+
+def _to_portable_path(path: Path, repo_root: Path = REPO_ROOT) -> str:
+    """Return a POSIX repo-relative path when inside `repo_root`, else POSIX path."""
+    resolved = Path(path).resolve()
+    root_resolved = Path(repo_root).resolve()
+    try:
+        return resolved.relative_to(root_resolved).as_posix()
+    except ValueError:
+        return Path(path).as_posix()
 
 
 # ---------------------------------------------------------------------------
@@ -196,6 +223,16 @@ def normalize_arabic_thumbnail_text(text: str) -> str:
     return clean
 
 
+def _prepare_pil_kufi_render_text(text: str) -> str:
+    """Map characters absent from NotoKufiArabic-Bold.ttf (`.`, `–`, `-`, `%`) to native
+    Arabic glyphs (`٫`, `إلى`, `٪`) for zero-tofu Pillow RAQM rendering while preserving
+    canonical strings in `ThumbnailSpec` and `manifest.json`."""
+    rendered = re.sub(r"(\d)\.(\d)", "\\1\u066B\\2", text)
+    rendered = re.sub(r"(\d+)\s*[–—-]\s*(\d+)", r"\1 إلى \2", rendered)
+    rendered = rendered.replace("%", "٪")
+    return rendered
+
+
 def _boxes_intersect(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
     return not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
 
@@ -205,7 +242,7 @@ def _boxes_intersect(a: tuple[int, int, int, int], b: tuple[int, int, int, int])
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class ThumbnailSpec:
-    """Parameterized specification for a 4K 16:9 institutional thumbnail."""
+    """Parameterized specification for a 4K 16:9 institutional thumbnail (strictly 2 questions)."""
 
     variant_id: str = "variant_a"
     hero_style: str = "medallion"
@@ -219,7 +256,6 @@ class ThumbnailSpec:
     accent_color: str = INDIGO
     primary_color: str = GOLD
     secondary_color: str = CREAM
-    highlight_badge: str | None = "بالأرقام الرسمية"
     hero_metric_text: str | None = None
     icon_path: str | None = "icons/fa_pro/duotone/mobile-screen-button.svg"
     secondary_icon_path: str | None = "icons/fa_pro/duotone/file-lines.svg"
@@ -248,6 +284,17 @@ class ThumbnailSpec:
             )
         if not self.question_primary.strip() or not self.question_secondary.strip():
             raise ValueError("Both primary and secondary emotional Arabic questions are required.")
+        for field_name, value in (
+            ("question_primary", self.question_primary),
+            ("question_secondary", self.question_secondary),
+            ("hero_metric_text", self.hero_metric_text or ""),
+        ):
+            stale = find_stale_figures(value)
+            if stale:
+                raise ValueError(
+                    f"Stale pre-round-36 figure(s) forbidden in ThumbnailSpec.{field_name}: {stale}. "
+                    f"Use canonical episode_facts.py figures ({ECOMMERCE_SALES_AR} / {PROFIT_TAX_RANGE_AR})."
+                )
         if not features.check("raqm"):
             raise RuntimeError(
                 "Pillow RAQM (HarfBuzz/FriBidi) support is required for crisp Arabic RTL shaping."
@@ -255,7 +302,7 @@ class ThumbnailSpec:
 
 
 def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[ThumbnailSpec, ...]:
-    """Return 3 distinct high-CTR institutional 4K A/B/C thumbnail specs."""
+    """Return 3 distinct high-CTR institutional 4K A/B/C thumbnail specs (strictly 2 questions each)."""
     out_dir = Path(output_dir)
     return (
         ThumbnailSpec(
@@ -263,7 +310,6 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             hero_style="medallion",
             question_primary="تخلصك من الورق؟",
             question_secondary="لو ضرائب عالتوصيل؟",
-            highlight_badge="بالأرقام الرسمية",
             primary_color=GOLD,
             secondary_color=CREAM,
             accent_color=INDIGO,
@@ -276,10 +322,9 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
         ThumbnailSpec(
             variant_id="variant_b",
             hero_style="stat_gauge",
-            question_primary="٩٤٪ كاش خارج المصارف؟",
+            question_primary=f"{CASH_OUTSIDE_BANKS_INDIC_AR} كاش خارج المصارف؟",
             question_secondary="منو يدفع ضريبة التطبيقات؟",
-            highlight_badge="بيانات البنك المركزي",
-            hero_metric_text="٩٤٪",
+            hero_metric_text=CASH_OUTSIDE_BANKS_INDIC_AR,
             primary_color=GOLD,
             secondary_color=WHITE,
             accent_color="#5B128C",
@@ -292,10 +337,9 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
         ThumbnailSpec(
             variant_id="variant_c",
             hero_style="comparison_bars",
-            question_primary="٥ مليارات مقابل ٨٢ مليون؟",
+            question_primary=f"{ECOMMERCE_SALES_AR} مقابل {PROFIT_TAX_RANGE_AR}؟",
             question_secondary="وين تروح فلوسك بالضبط؟",
-            highlight_badge="تحقيق بالأرقام الرسمية",
-            hero_metric_text="٥ مليارات",
+            hero_metric_text=ECOMMERCE_SALES_AR,
             primary_color=GOLD,
             secondary_color=CREAM,
             accent_color="#3B0B78",
@@ -446,224 +490,128 @@ def _rasterize_colored_svg(
             return None
 
 
+def _build_3d_hero_mobject(spec: ThumbnailSpec):
+    """Build a true-3D Manim hero mobject from `components/three_d.py` for the given variant."""
+    from components.three_d import bar_chart_3d, institutional_plaque_3d, radial_gauge_3d
+
+    if spec.hero_style == "stat_gauge":
+        hero = radial_gauge_3d(
+            fraction=CASH_OUTSIDE_BANKS_FRACTION,
+            outer_radius=2.20,
+            inner_radius=1.45,
+            depth=0.52,
+            color=spec.primary_color,
+            track_color="#2A1254",
+            center_label=str(CASH_OUTSIDE_BANKS_PERCENT),
+            subtitle="كاش خارج المصارف",
+            label_size=64,
+            subtitle_size=40,
+            tilt_deg=(15, -14),
+        )
+    elif spec.hero_style == "comparison_bars":
+        hero = bar_chart_3d(
+            values=[ECOMMERCE_SALES_BILLIONS, round(PROFIT_TAX_HIGH_MILLIONS / 1000.0, 3)],
+            labels=[ECOMMERCE_SALES_AR, PROFIT_TAX_RANGE_AR],
+            colors=[spec.primary_color, CORAL],
+            max_value=ECOMMERCE_SALES_BILLIONS,
+            bar_width=1.10,
+            bar_depth=0.88,
+            max_height=3.55,
+            spacing=0.95,
+            rtl=True,
+            label_size=42,
+            value_size=42,
+            tilt_deg=(14, -16),
+        )
+        # Hide raw float decimal callouts (e.g. "0.168") so the canonical Arabic labels stand out cleanly
+        hero.callouts.set_opacity(0.0)
+    else:
+        hero = institutional_plaque_3d(
+            title="الاقتصاد الرقمي",
+            subtitle="عراق باس والخدمات",
+            value_text=None,
+            icon_name="mobile-screen-button",
+            width=5.6,
+            height=3.9,
+            depth=0.48,
+            accent=spec.primary_color,
+            body_color="#220C48",
+            title_size=50,
+            subtitle_size=40,
+            tilt_deg=(12, -16),
+        )
+    hero.move_to([0.0, 0.0, 0.0])
+    return hero
+
+
+def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.Image:
+    """Render a deterministic offline Manim `ThreeDScene` hero plate (RGBA) from `components/three_d.py`."""
+    cache_key = (spec.hero_style, spec.hero_metric_text, spec.primary_color, spec.accent_color)
+    cached = _HERO_3D_CACHE.get(cache_key)
+    if cached is not None:
+        return cached.copy()
+
+    from manim import ThreeDScene, tempconfig
+
+    class _ThumbnailHero3DScene(ThreeDScene):
+        def construct(self) -> None:
+            hero_mob = _build_3d_hero_mobject(spec)
+            if hero_mob.width > 6.6 and hero_mob.width > 0:
+                hero_mob.scale(6.6 / hero_mob.width)
+            if hero_mob.height > 6.4 and hero_mob.height > 0:
+                hero_mob.scale(6.4 / hero_mob.height)
+            hero_mob.move_to([0.0, 0.0, 0.0])
+            self.add(hero_mob)
+
+    with tempconfig(
+        {
+            "pixel_width": plate_size,
+            "pixel_height": plate_size,
+            "frame_width": 7.6,
+            "frame_height": 7.6,
+            "background_color": spec.bg_color,
+            "background_opacity": 0.0,
+            "disable_caching": True,
+            "write_to_movie": False,
+        }
+    ):
+        scene = _ThumbnailHero3DScene()
+        scene.setup()
+        scene.construct()
+        scene.camera.reset()
+        scene.camera.capture_mobjects(scene.mobjects)
+        plate = scene.camera.get_image().convert("RGBA")
+
+    _HERO_3D_CACHE[cache_key] = plate.copy()
+    return plate
+
+
 def _draw_left_visual_hero(
     canvas: Image.Image,
     spec: ThumbnailSpec,
     font_path: Path,
 ) -> None:
-    """Render distinct left-side studio visual focal graphic based on spec.hero_style."""
-    if spec.hero_style == "stat_gauge":
-        _draw_stat_gauge_hero(canvas, spec, font_path)
-    elif spec.hero_style == "comparison_bars":
-        _draw_comparison_bars_hero(canvas, spec, font_path)
-    else:
-        _draw_medallion_hero(canvas, spec)
-
-
-def _draw_medallion_hero(canvas: Image.Image, spec: ThumbnailSpec) -> None:
-    """Variant A hero: Institutional studio medallion with multicolor SVG icons."""
-    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    """Composite a true-3D Manim `ThreeDScene` hero plate onto the left studio zone."""
+    del font_path  # 3D hero typography is rendered natively inside Manim in Noto Kufi Arabic
     cx, cy = 960, 1080
-    r_outer, r_inner = 470, 385
+    plate = _render_3d_hero_plate(spec, plate_size=1360)
 
+    # Subtle radial studio backlight halo behind the 3D hero plate (zero flat 2D shapes)
     halo = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     hd = ImageDraw.Draw(halo)
+    halo_hex = CORAL if spec.hero_style == "stat_gauge" else INDIGO
+    r_halo = 540
     hd.ellipse(
-        (cx - r_outer - 70, cy - r_outer - 70, cx + r_outer + 70, cy + r_outer + 70),
-        fill=(*hex_to_rgb(INDIGO), 140),
+        (cx - r_halo, cy - r_halo, cx + r_halo, cy + r_halo),
+        fill=(*hex_to_rgb(halo_hex), 105),
     )
-    halo = halo.filter(ImageFilter.GaussianBlur(radius=65))
-    overlay = Image.alpha_composite(overlay, halo)
-    draw = ImageDraw.Draw(overlay)
+    halo = halo.filter(ImageFilter.GaussianBlur(radius=85))
 
-    draw.ellipse(
-        (cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer),
-        fill=(28, 10, 62, 225),
-        outline=(*hex_to_rgb(spec.primary_color), 210),
-        width=10,
-    )
-    draw.ellipse(
-        (cx - r_inner, cy - r_inner, cx + r_inner, cy + r_inner),
-        fill=(38, 15, 82, 235),
-        outline=(*hex_to_rgb(BLUE), 150),
-        width=5,
-    )
-
-    if spec.icon_path:
-        p1 = Path(spec.icon_path)
-        if not p1.is_absolute():
-            p1 = REPO_ROOT / p1
-        ic1 = _rasterize_colored_svg(p1, 430, spec.primary_color, BLUE)
-        if ic1 is not None:
-            overlay.alpha_composite(ic1, (cx - ic1.width // 2 - 40, cy - ic1.height // 2 - 20))
-
-    if spec.secondary_icon_path:
-        p2 = Path(spec.secondary_icon_path)
-        if not p2.is_absolute():
-            p2 = REPO_ROOT / p2
-        ic2 = _rasterize_colored_svg(p2, 210, CORAL, GOLD)
-        if ic2 is not None:
-            bx, by, br = cx + 250, cy + 220, 155
-            draw.ellipse(
-                (bx - br, by - br, bx + br, by + br),
-                fill=(24, 8, 54, 245),
-                outline=(*hex_to_rgb(CORAL), 235),
-                width=8,
-            )
-            overlay.alpha_composite(ic2, (bx - ic2.width // 2, by - ic2.height // 2))
-
-    for angle_deg, dot_hex in ((215, GOLD), (235, BLUE), (255, GREEN)):
-        rad = math.radians(angle_deg)
-        dx = int(cx + (r_outer + 38) * math.cos(rad))
-        dy = int(cy + (r_outer + 38) * math.sin(rad))
-        draw.ellipse((dx - 16, dy - 16, dx + 16, dy + 16), fill=(*hex_to_rgb(dot_hex), 240))
-
-    canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
-
-
-def _draw_stat_gauge_hero(canvas: Image.Image, spec: ThumbnailSpec, font_path: Path) -> None:
-    """Variant B hero: High-CTR 94% radial data gauge with bold Noto Kufi Arabic numeral."""
-    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    cx, cy = 960, 1080
-    r_outer = 485
-
-    halo = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    hd = ImageDraw.Draw(halo)
-    hd.ellipse(
-        (cx - r_outer - 80, cy - r_outer - 80, cx + r_outer + 80, cy + r_outer + 80),
-        fill=(*hex_to_rgb(CORAL), 95),
-    )
-    halo = halo.filter(ImageFilter.GaussianBlur(radius=75))
-    overlay = Image.alpha_composite(overlay, halo)
-    draw = ImageDraw.Draw(overlay)
-
-    # Dark studio disc backing
-    draw.ellipse(
-        (cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer),
-        fill=(24, 7, 54, 242),
-        outline=(*hex_to_rgb(INDIGO), 200),
-        width=8,
-    )
-
-    # Full 360 track ring + 94% active gold-to-coral arc
-    ring_box = (cx - 410, cy - 410, cx + 410, cy + 410)
-    draw.arc(ring_box, start=0, end=360, fill=(58, 28, 108, 220), width=66)
-    draw.arc(ring_box, start=-90, end=248, fill=(*hex_to_rgb(GOLD), 255), width=66)
-    draw.arc(ring_box, start=248, end=270, fill=(*hex_to_rgb(CORAL), 240), width=40)
-
-    # Top coins duotone icon inside gauge
-    if spec.icon_path:
-        p1 = Path(spec.icon_path)
-        if not p1.is_absolute():
-            p1 = REPO_ROOT / p1
-        ic1 = _rasterize_colored_svg(p1, 210, GOLD, BLUE)
-        if ic1 is not None:
-            overlay.alpha_composite(ic1, (cx - ic1.width // 2, cy - 265))
-
-    # Big bold ٩٤٪ numeral in strict Noto Kufi Arabic (native Arabic-Indic glyphs, zero tofu)
-    metric_label = spec.hero_metric_text or "٩٤٪"
-    num_font = load_noto_kufi_font(font_path, size=210)
-    nb = draw.textbbox((0, 0), metric_label, font=num_font, direction="rtl", language="ar")
-    nw, nh = nb[2] - nb[0], nb[3] - nb[1]
-    draw.text(
-        (cx - nw // 2 - nb[0], cy + 75 - nh // 2 - nb[1]),
-        metric_label,
-        font=num_font,
-        fill=(*hex_to_rgb(WHITE), 255),
-        direction="rtl",
-        language="ar",
-    )
-
-    # Secondary badge icon bottom-left of gauge
-    if spec.secondary_icon_path:
-        p2 = Path(spec.secondary_icon_path)
-        if not p2.is_absolute():
-            p2 = REPO_ROOT / p2
-        ic2 = _rasterize_colored_svg(p2, 165, BLUE, GOLD)
-        if ic2 is not None:
-            bx, by, br = cx - 320, cy + 320, 125
-            draw.ellipse(
-                (bx - br, by - br, bx + br, by + br),
-                fill=(22, 8, 52, 245),
-                outline=(*hex_to_rgb(BLUE), 230),
-                width=7,
-            )
-            overlay.alpha_composite(ic2, (bx - ic2.width // 2, by - ic2.height // 2))
-
-    canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
-
-
-def _draw_comparison_bars_hero(canvas: Image.Image, spec: ThumbnailSpec, font_path: Path) -> None:
-    """Variant C hero: Architectural dual scale-contrast pillars (5.5B vs 82.5M)."""
-    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-
-    # Architectural card frame on the left half
-    card_box = (430, 420, 1490, 1740)
-    draw.rounded_rectangle(
-        card_box,
-        radius=56,
-        fill=(28, 10, 62, 232),
-        outline=(*hex_to_rgb(GOLD), 215),
-        width=8,
-    )
-
-    # Top duotone emblem
-    if spec.icon_path:
-        p1 = Path(spec.icon_path)
-        if not p1.is_absolute():
-            p1 = REPO_ROOT / p1
-        ic1 = _rasterize_colored_svg(p1, 210, GOLD, GREEN)
-        if ic1 is not None:
-            overlay.alpha_composite(ic1, (960 - ic1.width // 2, 480))
-
-    # Baseline plinth
-    base_y = 1520
-    draw.rounded_rectangle(
-        (530, base_y, 1390, base_y + 34),
-        radius=16,
-        fill=(*hex_to_rgb(INDIGO), 240),
-        outline=(*hex_to_rgb(GOLD), 180),
-        width=4,
-    )
-
-    # Right tall gold pillar (5.5B) + 3D extruded bevel side
-    draw.rounded_rectangle(
-        (1030, 820, 1290, base_y),
-        radius=26,
-        fill=(*hex_to_rgb(GOLD), 248),
-    )
-    draw.polygon(
-        [(1290, 845), (1335, 815), (1335, base_y - 10), (1290, base_y)],
-        fill=(186, 132, 24, 240),
-    )
-
-    # Left short coral pillar (82.5M) + 3D extruded bevel side
-    draw.rounded_rectangle(
-        (610, 1340, 870, base_y),
-        radius=24,
-        fill=(*hex_to_rgb(CORAL), 248),
-    )
-    draw.polygon(
-        [(870, 1356), (912, 1332), (912, base_y - 10), (870, base_y)],
-        fill=(180, 64, 88, 240),
-    )
-
-    # Crisp Arabic numeric labels above pillars in strict Noto Kufi Arabic (zero tofu)
-    lbl_font = load_noto_kufi_font(font_path, size=74)
-    for txt, cx_p, top_y, col in (("٥ مليارات", 1160, 710, GOLD), ("٨٢ مليون", 740, 1230, CORAL)):
-        tb = draw.textbbox((0, 0), txt, font=lbl_font, direction="rtl", language="ar")
-        tw = tb[2] - tb[0]
-        draw.text(
-            (cx_p - tw // 2 - tb[0], top_y),
-            txt,
-            font=lbl_font,
-            fill=(*hex_to_rgb(col), 255),
-            direction="rtl",
-            language="ar",
-        )
-
-    canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
+    overlay = Image.alpha_composite(canvas.convert("RGBA"), halo)
+    paste_x = max(SAFE_MARGIN_X - 100, cx - plate.width // 2)
+    paste_y = max(SAFE_MARGIN_Y - 60, cy - plate.height // 2)
+    overlay.alpha_composite(plate, (paste_x, paste_y))
+    canvas.paste(overlay.convert("RGB"))
 
 
 def _fit_arabic_font(
@@ -735,7 +683,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     q1 = normalize_arabic_thumbnail_text(spec.question_primary)
     q2 = normalize_arabic_thumbnail_text(spec.question_secondary)
-    badge_text = normalize_arabic_thumbnail_text(spec.highlight_badge) if spec.highlight_badge else None
+    q1_draw = _prepare_pil_kufi_render_text(q1)
+    q2_draw = _prepare_pil_kufi_render_text(q2)
 
     canvas = _build_studio_backdrop(
         spec.width,
@@ -752,58 +701,28 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     probe_draw = ImageDraw.Draw(canvas)
 
     right_edge_x = SAFE_BOX[2]  # 3456 (10% right margin)
-    text_max_width = 1710       # Fits cleanly right of divider (x=1632..3456)
+    text_max_width = 1680       # Fits cleanly right of divider (x=1632..3456) with breathing room
 
     font_q1, bbox_q1 = _fit_arabic_font(
-        probe_draw, q1, font_path, start_size=212, min_size=110, max_width=text_max_width
+        probe_draw, q1_draw, font_path, start_size=220, min_size=92, max_width=text_max_width
     )
     font_q2, bbox_q2 = _fit_arabic_font(
-        probe_draw, q2, font_path, start_size=192, min_size=104, max_width=text_max_width
+        probe_draw, q2_draw, font_path, start_size=198, min_size=92, max_width=text_max_width
     )
 
     h1 = bbox_q1[3] - bbox_q1[1]
     h2 = bbox_q2[3] - bbox_q2[1]
-    badge_h = 128 if badge_text else 0
-    gap_badge = 72 if badge_text else 0
-    gap_questions = 110
+    gap_questions = 130
 
-    total_block_h = badge_h + gap_badge + h1 + gap_questions + h2
-    block_top = max(SAFE_BOX[1] + 60, int((spec.height - total_block_h) / 2) - 40)
+    total_block_h = h1 + gap_questions + h2
+    block_top = max(SAFE_BOX[1] + 80, int((spec.height - total_block_h) / 2) - 40)
 
     rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
     contrast_report: dict[str, float] = {}
 
     cur_y = block_top
-    if badge_text:
-        badge_font = load_noto_kufi_font(font_path, size=68)
-        b_rel = probe_draw.textbbox((0, 0), badge_text, font=badge_font, direction="rtl", language="ar")
-        bw = (b_rel[2] - b_rel[0]) + 110
-        bh = max(112, (b_rel[3] - b_rel[1]) + 52)
-        bx1 = right_edge_x
-        bx0 = bx1 - bw
-        by0 = cur_y
-        by1 = by0 + bh
 
-        overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        od = ImageDraw.Draw(overlay)
-        od.rounded_rectangle(
-            (bx0, by0, bx1, by1),
-            radius=bh // 2,
-            fill=(*hex_to_rgb(SURFACE_BADGE), 245),
-            outline=(*hex_to_rgb(spec.primary_color), 240),
-            width=6,
-        )
-        canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
-        badge_bg_snap = canvas.copy()
-
-        tx_right = bx1 - 55
-        ty_top = by0 + (bh - (b_rel[3] - b_rel[1])) // 2
-        b_abs = _draw_rtl_text_with_shadow(canvas, badge_text, tx_right, ty_top, badge_font, WHITE)
-        rendered_boxes["badge"] = (bx0, by0, bx1, by1)
-        contrast_report["badge"] = round(measure_region_contrast(badge_bg_snap, b_abs, WHITE), 2)
-        cur_y = by1 + gap_badge
-
-    q1_box = _draw_rtl_text_with_shadow(canvas, q1, right_edge_x, cur_y, font_q1, spec.primary_color)
+    q1_box = _draw_rtl_text_with_shadow(canvas, q1_draw, right_edge_x, cur_y, font_q1, spec.primary_color)
     rendered_boxes["question_primary"] = q1_box
     contrast_report["question_primary"] = round(
         measure_region_contrast(bg_snapshot, q1_box, spec.primary_color), 2
@@ -820,7 +739,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), rule_overlay).convert("RGB"))
 
     q2_top = q1_box[3] + gap_questions
-    q2_box = _draw_rtl_text_with_shadow(canvas, q2, right_edge_x, q2_top, font_q2, spec.secondary_color)
+    q2_box = _draw_rtl_text_with_shadow(canvas, q2_draw, right_edge_x, q2_top, font_q2, spec.secondary_color)
     rendered_boxes["question_secondary"] = q2_box
     contrast_report["question_secondary"] = round(
         measure_region_contrast(bg_snapshot, q2_box, spec.secondary_color), 2
@@ -847,7 +766,9 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     metadata = {
         "variant_id": spec.variant_id,
         "hero_style": spec.hero_style,
-        "output_path": str(out_path),
+        "hero_render_mode": HERO_RENDER_MODE,
+        "hero_three_d_component": HERO_THREE_D_COMPONENTS[spec.hero_style],
+        "output_path": _to_portable_path(out_path),
         "width": spec.width,
         "height": spec.height,
         "aspect_ratio": "16:9",
@@ -855,9 +776,9 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "has_channel_logo": False,
         "font_family": REQUIRED_FONT_FAMILY,
         "font_file": font_path.name,
+        "question_count": 2,
         "question_primary": q1,
         "question_secondary": q2,
-        "highlight_badge": badge_text,
         "wcag_contrast": contrast_report,
         "safe_box": list(SAFE_BOX),
         "timestamp_exclusion_box": list(TIMESTAMP_EXCLUSION_BOX),
@@ -884,19 +805,21 @@ def generate_ab_variants(
         raise ValueError("A/B thumbnail generation requires at least 2 distinct variants.")
 
     variants_meta: dict[str, dict] = {}
+    spec_paths: dict[str, Path] = {}
     for spec in variant_specs:
         meta = generate_thumbnail(spec)
         variants_meta[spec.variant_id] = meta
+        spec_paths[spec.variant_id] = Path(spec.output_path)
 
     first_id = variant_specs[0].variant_id
     primary_meta = dict(variants_meta[first_id])
     if primary_output_path is not None:
         p_out = Path(primary_output_path)
         p_out.parent.mkdir(parents=True, exist_ok=True)
-        src = Path(primary_meta["output_path"])
+        src = spec_paths[first_id]
         if src.resolve() != p_out.resolve():
             shutil.copy2(src, p_out)
-        primary_meta["output_path"] = str(p_out)
+        primary_meta["output_path"] = _to_portable_path(p_out)
 
     manifest = {
         **primary_meta,
@@ -932,7 +855,6 @@ def _build_cli() -> argparse.ArgumentParser:
     )
     parser.add_argument("--primary", default="تخلصك من الورق؟", help="Primary emotional Arabic question.")
     parser.add_argument("--secondary", default="لو ضرائب عالتوصيل؟", help="Secondary tension Arabic question.")
-    parser.add_argument("--badge", default="بالأرقام الرسمية", help="Optional short Arabic badge text (empty to omit).")
     parser.add_argument("--icon", default="icons/fa_pro/duotone/mobile-screen-button.svg", help="Primary SVG icon under icons/.")
     parser.add_argument("--secondary-icon", default="icons/fa_pro/duotone/file-lines.svg", help="Secondary SVG icon under icons/.")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PNG), help="Output PNG path (single mode).")
@@ -955,7 +877,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             hero_style=args.hero_style,
             question_primary=args.primary,
             question_secondary=args.secondary,
-            highlight_badge=args.badge or None,
             icon_path=args.icon or None,
             secondary_icon_path=args.secondary_icon or None,
             output_path=Path(args.output),

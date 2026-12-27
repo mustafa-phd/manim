@@ -263,11 +263,11 @@ def test_percent_visually_left_of_number_and_rtl_ordering():
     assert bar.fill_bar.get_left()[0] > bar.track.get_left()[0]
 
     comp = vertical_comparison_card(
-        title="المبيعات مقابل سقف الضريبة",
+        title="المبيعات مقابل ضريبة الأرباح",
         right_label="حجم التجارة",
-        right_value="5.5 مليار",
-        left_label="سقف الضريبة",
-        left_value="82.5 مليون",
+        right_value="5.6 مليار",
+        left_label="ضريبة الأرباح",
+        left_value="84–168 مليون",
     )
     # Right tile is visually to the RIGHT of left tile (RTL reading order)
     assert comp.right_tile.get_center()[0] > comp.left_tile.get_center()[0]
@@ -319,7 +319,6 @@ def test_thumbnail_generator_4k_output_contrast_bg_and_safe_zones(tmp_path):
     spec = ThumbnailSpec(
         question_primary="تخلصك من الورق؟",
         question_secondary="لو ضرائب عالتوصيل؟",
-        highlight_badge="بالأرقام الرسمية",
         output_path=out_png,
         manifest_path=out_json,
         include_logo=False,
@@ -475,11 +474,11 @@ def test_shorts_strict_noto_kufi_arabic_enforcement(monkeypatch):
     # Runtime audit: every MarkupText across all Shorts cards & helpers uses strictly Noto Kufi Arabic
     samples = [
         short_ar("الفرقدي العراقي"),
-        short_num("5.5"),
+        short_num("5.6"),
         short_pct("94"),
         vertical_hook_card("تطبيقات التوصيل راح تصير أغلى؟", "حسبناها بالأرقام الرسمية"),
         vertical_metric_card("النقد خارج المصارف", "94", is_percent=True, caption="البنك المركزي"),
-        vertical_comparison_card("المبيعات مقابل الضريبة", "حجم التجارة", "5.5 مليار", "سقف الضريبة", "82.5 مليون"),
+        vertical_comparison_card("المبيعات مقابل الضريبة", "حجم التجارة", "5.6 مليار", "ضريبة الأرباح", "84–168 مليون"),
         vertical_bridge_cta_card("شوف الحساب الكامل", "الرابط بأول تعليق"),
         vertical_caption_bar("الحساب الكامل بالأرقام الرسمية"),
     ]
@@ -651,7 +650,7 @@ def test_full_color_png_channel_logo_no_black_svgmobject():
 # 15. Shorts Captions: RTL BiDi Isolation, WebVTT Headers & Bright-Frame (#FFFFFF) Contrast
 # ---------------------------------------------------------------------------
 def test_shorts_captions_rtl_bidi_webvtt_and_bright_frame_contrast():
-    raw_mixed = "النقد 94% خارج المصارف و $5.5B عبر GTMI"
+    raw_mixed = "النقد 94% خارج المصارف و $5.6B عبر GTMI"
     formatted = format_rtl_bidi_cue(raw_mixed)
     assert RLM in formatted
     assert LRI in formatted and PDI in formatted
@@ -669,12 +668,12 @@ def test_shorts_captions_rtl_bidi_webvtt_and_bright_frame_contrast():
     bidi_override = validate_rtl_bidi_text("\u202Eالنقد خارج المصارف")
     assert not bidi_override["ok"]
 
-    # WebVTT & SRT export from VerticalShortScene
+    # WebVTT & SRT export from VerticalShortScene (Netflix-segmented: PAYOFF_10_20S split <= 7.0s)
     configure_vertical_preview(540, 960, 30)
     scene = VerticalShortScene()
     scene.setup()
     cues = scene.build_caption_cues()
-    assert len(cues) == 5
+    assert len(cues) == 6
     cue_report = validate_caption_cues(cues)
     assert cue_report["ok"], f"Caption cues invalid: {cue_report['errors']}"
 
@@ -684,10 +683,10 @@ def test_shorts_captions_rtl_bidi_webvtt_and_bright_frame_contrast():
     assert "Language: ar" in vtt
     vtt_report = validate_webvtt(vtt)
     assert vtt_report["ok"], f"WebVTT invalid: {vtt_report['errors']}"
-    assert vtt_report["cue_count"] == 5
+    assert vtt_report["cue_count"] == 6
 
     srt = scene.export_captions_srt()
-    assert "00:00:00,000 --> 00:00:03,000" in srt
+    assert "00:00:00,000 --> 00:00:02,915" in srt
 
     # Bright-frame (#FFFFFF) alpha-composited WCAG 2.2 AA contrast >= 4.5:1
     bf = verify_caption_bright_frame_contrast(
@@ -745,7 +744,7 @@ def test_shorts_true_3d_components_and_sfx_timeline_hooks():
 
     chart = vertical_3d_bar_chart(
         title="التجارة مقابل الضريبة",
-        values=[5.5, 0.08],
+        values=[5.6, 0.084],
         labels=["التجارة", "الضريبة"],
     )
     assert chart.is_three_d is True
