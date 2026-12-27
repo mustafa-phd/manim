@@ -102,6 +102,77 @@ def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
         ).validate()
 
 
+def test_platform_cover_profiles_youtube_4k_facebook_1080p_and_future_only_vertical(tmp_path):
+    # 1. Canonical profile registry
+    assert set(thumbnail_gen.COVER_PROFILES.keys()) == {"youtube-4k", "facebook-1080p", "vertical-9x16"}
+    yt_prof = thumbnail_gen.get_cover_profile("youtube-4k")
+    fb_prof = thumbnail_gen.get_cover_profile("facebook-1080p")
+    v_prof = thumbnail_gen.get_cover_profile("vertical-9x16")
+    assert (yt_prof["width"], yt_prof["height"]) == (3840, 2160)
+    assert (fb_prof["width"], fb_prof["height"]) == (1920, 1080)
+    assert (v_prof["width"], v_prof["height"]) == (1080, 1920)
+    assert yt_prof["enabled_for_current_episode"] is True
+    assert fb_prof["enabled_for_current_episode"] is True
+    assert v_prof["future_episodes_only"] is True
+    assert v_prof["enabled_for_current_episode"] is False
+
+    # 2. Deliverable Facebook 1080p cover exists & matches 1920x1080 cinematic editorial standard
+    fb_dist = REPO_ROOT / "dist" / "thumbnails" / "iraq_trillion_facebook_1080p.png"
+    fb_ep = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover_facebook_1080p.png"
+    for p in (fb_dist, fb_ep):
+        assert p.is_file(), f"Missing Facebook 1080p cover: {p}"
+        with Image.open(p) as im:
+            assert im.size == (1920, 1080)
+            assert im.mode == "RGB"
+            arr = np.asarray(im, dtype=np.float32)
+        assert float(arr[175:900, 60:725].std()) > 12.0
+        assert float(arr[880:1080, 1560:1920].mean()) < 45.0
+
+    # 3. Manifest cleanly records youtube-4k and facebook-1080p without any forbidden Shorts keys
+    manifest = json.loads((REPO_ROOT / "dist" / "thumbnails" / "manifest.json").read_text(encoding="utf-8"))
+    platform_covers = manifest.get("platform_covers", {})
+    assert set(platform_covers.keys()) == {"youtube-4k", "facebook-1080p"}
+    assert platform_covers["youtube-4k"]["width"] == 3840
+    assert platform_covers["youtube-4k"]["height"] == 2160
+    assert platform_covers["facebook-1080p"]["width"] == 1920
+    assert platform_covers["facebook-1080p"]["height"] == 1080
+    assert platform_covers["facebook-1080p"]["output_path"] == "dist/thumbnails/iraq_trillion_facebook_1080p.png"
+    assert platform_covers["facebook-1080p"]["cover_output_path"] == "videos/iraq-digital-govt/cover_facebook_1080p.png"
+    for forbidden_key in ("vertical-9x16", "vertical_shorts", "facebook_companion", "shorts_to_long_funnel"):
+        assert forbidden_key not in manifest
+        assert forbidden_key not in platform_covers
+
+    # 4. Future-only vertical-9x16 renders cleanly for future episodes (outside dist/ & iraq-digital-govt/)
+    v_out = tmp_path / "future_ep_cover_9x16.png"
+    v_meta = thumbnail_gen.generate_thumbnail(
+        thumbnail_gen.ThumbnailSpec(
+            profile="vertical-9x16",
+            output_path=v_out,
+            manifest_path=None,
+        )
+    )
+    assert v_out.is_file()
+    assert v_meta["profile"] == "vertical-9x16"
+    assert (v_meta["width"], v_meta["height"]) == (1080, 1920)
+    assert v_meta["aspect_ratio"] == "9:16"
+    assert v_meta["wcag_contrast"]["question_primary"] >= 4.5
+    assert v_meta["wcag_contrast"]["question_secondary"] >= 4.5
+    with Image.open(v_out) as vim:
+        assert vim.size == (1080, 1920)
+
+    # 5. Strictly block vertical-9x16 emission into dist/ or videos/iraq-digital-govt/
+    for bad_out in (
+        REPO_ROOT / "dist" / "thumbnails" / "illegal_9x16.png",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "illegal_9x16.png",
+    ):
+        with pytest.raises(ValueError, match="future episodes only"):
+            thumbnail_gen.ThumbnailSpec(
+                profile="vertical-9x16",
+                output_path=bad_out,
+                manifest_path=None,
+            ).validate()
+
+
 def test_thumbnail_custom_photographic_backdrop_and_fast_blur(tmp_path):
     custom_photo = tmp_path / "baghdad_4k.jpg"
     _make_rich_landscape_photo((1920, 1080), seed=99).save(custom_photo, format="JPEG", quality=90)
@@ -384,3 +455,26 @@ def test_zero_legacy_pillow_resampling_aliases():
                 and node.attr in legacy_attrs
             ):
                 pytest.fail(f"Legacy Pillow resampling alias Image.{node.attr} found in {rel}:{node.lineno}")
+
+
+def test_qc_local_png_inspection_works_without_numpy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """pipeline/qc_local.py PNG dynamic-range/corner & indigo checks must work without numpy."""
+    import sys
+    from PIL import Image
+    from pipeline import qc_local
+
+    # Simulate lightweight Python environment where numpy is not installed
+    monkeypatch.setitem(sys.modules, "numpy", None)
+
+    report = qc_local.check_live_delivery_readiness(REPO_ROOT)
+    assert report["ok"] is True, f"qc_local live audit failed without numpy: {report['violations']}"
+    assert report["checks"]["thumbnails_manifest"]["ok"] is True
+    assert report["checks"]["thumbnails_manifest"]["violations"] == []
+
+    # Also verify check_rendered_png_indigo_dominance works purely with Pillow
+    indigo_png = tmp_path / "indigo_test.png"
+    Image.new("RGB", (64, 36), (18, 0, 43)).save(indigo_png)
+    res = qc_local.check_rendered_png_indigo_dominance(indigo_png)
+    assert res["ok"] is True
+    assert res["indigo_ratio"] == 1.0
+    assert res["mean_rgb"] == (18.0, 0.0, 43.0)

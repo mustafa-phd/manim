@@ -1174,9 +1174,8 @@ def check_rendered_png_indigo_dominance(
     max_channel_delta=45,
     min_indigo_ratio=0.35,
 ):
-    """Manim-free Pillow+NumPy check verifying a rendered 16:9 PNG uses deep indigo (#12002B) background dominance."""
-    import numpy as np
-    from PIL import Image
+    """Manim-free pure-Pillow check verifying a rendered 16:9 PNG uses deep indigo (#12002B) background dominance."""
+    from PIL import Image, ImageChops, ImageStat
 
     p = Path(png_path)
     if not p.is_file():
@@ -1184,12 +1183,16 @@ def check_rendered_png_indigo_dominance(
     with Image.open(p) as im:
         rgb = im.convert("RGB")
         width, height = rgb.size
-        arr = np.asarray(rgb, dtype=np.int16)
+        mean_rgb = tuple(round(float(m), 2) for m in ImageStat.Stat(rgb).mean)
+        target_img = Image.new("RGB", (width, height), tuple(int(c) for c in target_rgb))
+        diff = ImageChops.difference(rgb, target_img)
+        r_d, g_d, b_d = diff.split()
+        max_diff = ImageChops.lighter(ImageChops.lighter(r_d, g_d), b_d)
+        hist = max_diff.histogram()
+        limit = max(0, min(255, int(max_channel_delta)))
+        total_px = max(1, width * height)
+        indigo_ratio = float(sum(hist[: limit + 1])) / float(total_px)
 
-    target = np.array(target_rgb, dtype=np.int16).reshape(1, 1, 3)
-    diff = np.abs(arr - target).max(axis=2)
-    indigo_ratio = float((diff <= int(max_channel_delta)).mean())
-    mean_rgb = tuple(round(float(arr[:, :, c].mean()), 2) for c in range(3))
     ok = indigo_ratio >= float(min_indigo_ratio)
     return {
         "ok": ok,
@@ -1984,6 +1987,27 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                 if isinstance(vobj, dict):
                     entries_to_check.append((f"variant:{vid}", vobj))
 
+        platform_covers = thumb_data.get("platform_covers")
+        if isinstance(platform_covers, dict):
+            for pkey in ("vertical-9x16", "vertical_shorts", "facebook_companion", "shorts_to_long_funnel"):
+                if pkey in platform_covers:
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json platform_covers contains forbidden key {pkey!r} for iraq-digital-govt"
+                    )
+            for pname, expected_dims in (("youtube-4k", (3840, 2160)), ("facebook-1080p", (1920, 1080))):
+                pobj = platform_covers.get(pname)
+                if not isinstance(pobj, dict):
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json platform_covers missing required profile {pname!r}"
+                    )
+                else:
+                    if (pobj.get("width"), pobj.get("height")) != expected_dims:
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [platform:{pname}] resolution "
+                            f"{pobj.get('width')}x{pobj.get('height')} != {expected_dims[0]}x{expected_dims[1]}"
+                        )
+                    entries_to_check.append((f"platform:{pname}", pobj))
+
         for scope, obj in entries_to_check:
             out_p = obj.get("output_path")
             if not _is_portable_repo_posix_path(out_p):
@@ -2050,23 +2074,38 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                 png_file = root / out_p
                 if png_file.is_file():
                     try:
-                        import numpy as _np
-                        from PIL import Image as _PILImage
+                        from PIL import Image as _PILImage, ImageStat as _PILImageStat
 
                         with _PILImage.open(png_file) as _im:
-                            _arr = _np.asarray(_im.convert("RGB"), dtype=_np.float32)
-                        # Left photographic focal zone must have real photographic dynamic range (not flat indigo)
-                        _focal_std = float(_arr[350:1800, 120:1450].std())
-                        if _focal_std < 12.0:
-                            thumb_violations.append(
-                                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks photographic dynamic range (std={_focal_std:.2f} < 12.0)"
-                            )
-                        # Bottom-right YouTube timestamp exclusion zone must remain clean & dark
-                        _ts_mean = float(_arr[1760:2160, 3120:3840].mean())
-                        if _ts_mean >= 45.0:
-                            thumb_violations.append(
-                                f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
-                            )
+                            _rgb = _im.convert("RGB")
+                            _w, _h = _rgb.size
+                            if _h > _w or (_w, _h) == (1080, 1920):
+                                thumb_violations.append(
+                                    f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in dist/"
+                                )
+                            # Left photographic focal zone must have real photographic dynamic range (scaled to resolution)
+                            _fy0, _fy1 = int(_h * 350 / 2160), int(_h * 1800 / 2160)
+                            _fx0, _fx1 = int(_w * 120 / 3840), int(_w * 1450 / 3840)
+                            _focal_stat = _PILImageStat.Stat(_rgb.crop((_fx0, _fy0, _fx1, _fy1)))
+                            _ch_means = _focal_stat.mean
+                            _ch_vars = _focal_stat.var
+                            _overall_mean = sum(_ch_means) / len(_ch_means)
+                            _focal_std = (
+                                (sum(_ch_vars) + sum((_m - _overall_mean) ** 2 for _m in _ch_means))
+                                / len(_ch_means)
+                            ) ** 0.5
+                            if _focal_std < 12.0:
+                                thumb_violations.append(
+                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks photographic dynamic range (std={_focal_std:.2f} < 12.0)"
+                                )
+                            # Bottom-right timestamp exclusion zone must remain clean & dark (scaled to resolution)
+                            _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
+                            _ts_means = _PILImageStat.Stat(_rgb.crop((_tx0, _ty0, _w, _h))).mean
+                            _ts_mean = sum(_ts_means) / len(_ts_means)
+                            if _ts_mean >= 45.0:
+                                thumb_violations.append(
+                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
+                                )
                     except Exception as exc:
                         thumb_violations.append(
                             f"thumbnails/manifest.json [{scope}] failed to inspect rendered PNG {out_p!r}: {exc}"
@@ -2375,6 +2414,14 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     if (ep_dir / "shorts").exists():
         shorts_violations.append(f"Forbidden vertical Shorts directory found: {ep_dir / 'shorts'}")
+    for scan_dir in (deliver_dir / "thumbnails", ep_dir):
+        if scan_dir.is_dir():
+            for candidate in sorted(scan_dir.glob("*.png")):
+                lname = candidate.name.lower()
+                if any(tok in lname for tok in ("short", "9x16", "vertical")):
+                    shorts_violations.append(
+                        f"Forbidden vertical/Shorts cover artifact found: {candidate.relative_to(root).as_posix()}"
+                    )
     checks["no_shorts_artifacts"] = {
         "ok": not shorts_violations,
         "violations": shorts_violations,
