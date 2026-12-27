@@ -1,20 +1,23 @@
-"""Parameterized Arabic RTL components, multicolor SVG icon loader, and vertical Shorts cards.
+"""Parameterized Arabic RTL components, multicolor SVG icon loader, true-3D wrappers,
+and vertical Shorts cards.
 
-Self-contained for the `shorts/` package:
-- Arabic text uses `MarkupText` (never `Text`, which drops lam-alef ligatures) with Noto Kufi Arabic.
-- Enforces strict minimum Arabic font size >= 42pt via `validate_arabic_font_size`.
-- Explicit VGroup percentage helper (`short_pct`) puts `%` visually LEFT of the number (BiDi-immune).
+Root-level architecture for the `shorts/` package:
+- Arabic text routes through canonical `arabic_text.ar()` (preserving baa-dot centering,
+  kaf inner hamza nesting, detached hamza/dot nesting, and strict `Noto Kufi Arabic`).
+- Mixed Arabic + numeric/Latin text wraps embedded LTR runs in Unicode BiDi isolates.
+- Percentages route through canonical `components.badges.pct_num()` (`%` visually LEFT of digits).
+- Enforces strict minimum Arabic font size >= 42pt including post-scaling effective size tracking.
 - Hand-built RTL bars (`short_rtl_bar`) start at 0 on the RIGHT and grow toward 100 on the LEFT.
 - Non-dimming RTL reveal animations (`ShortWriteRTL`, `ShortPopIn`) — never `Write`/`FadeIn` on Arabic.
-- Multicolor SVG icon loader discovers real icons in `icons/` (`fa_pro`, `bootstrap`, `material`).
-- Relational layout only (`next_to`, `arrange`, `align_to`) — no guessed magic coordinates.
+- True-3D vertical builders wrap `components/three_d.py` (`radial_gauge_3d`, `bar_chart_3d`,
+  `institutional_plaque_3d`) with multicolor `icons/` badges and vertical safe-zone sizing.
+- Caption bars enforce >= 0.85 dark-indigo opacity and >= 4.5:1 WCAG 2.2 AA contrast over `#FFFFFF`.
 """
 from __future__ import annotations
 
 from functools import lru_cache
 import re
 import subprocess
-import unicodedata
 from pathlib import Path
 from typing import Optional, Sequence
 from xml.sax.saxutils import escape
@@ -30,23 +33,40 @@ from manim import (
     ImageMobject,
     Line,
     MarkupText,
+    Mobject,
     RoundedRectangle,
     SVGMobject,
     VGroup,
     VMobject,
 )
 
-from arabic_text import AR_FONT, resolve_kufi_font_path
+from arabic_text import AR_FONT, ar as canonical_ar, resolve_kufi_font_path
+from components.badges import pct_num as canonical_pct_num
+from components.three_d import (
+    bar_chart_3d as canonical_bar_chart_3d,
+    institutional_plaque_3d as canonical_institutional_plaque_3d,
+    radial_gauge_3d as canonical_radial_gauge_3d,
+)
+from shorts.captions import (
+    BRIGHT_FRAME_HEX,
+    LRI,
+    MIN_CAPTION_BACKING_OPACITY,
+    PDI,
+    verify_caption_bright_frame_contrast,
+)
 from shorts.theme import (
     BLUE,
     CAPTION_CENTER_Y,
+    CAPTION_Y_MIN,
     CONTENT_WIDTH,
     CREAM,
+    DARK_INDIGO,
     GOLD,
     GREEN,
     INDIGO,
+    MIN_ARABIC_FONT_SIZE,
     RED,
-    RED_ACCENT,
+    SAFE_CENTER_X,
     SHORTS_TYPE,
     SURFACE,
     SURFACE_ALT,
@@ -59,6 +79,10 @@ from shorts.theme import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "icons"
+
+_INLINE_LTR_RE = re.compile(
+    r"(?:[$€£¥]\s*[+-]?\d[\d.,]*(?:\s*[KMBTkmbt])?|[+-]?\d[\d.,]*|[A-Za-z][A-Za-z0-9._/%+-]*)"
+)
 
 
 def validate_strict_noto_kufi_font(font: Optional[str]) -> str:
@@ -116,65 +140,53 @@ def ensure_noto_kufi_available() -> Path:
     """Verify once per process that `Noto Kufi Arabic` is installed (zero silent Pango fallback)."""
     return _resolve_installed_noto_kufi()
 
-_LATIN_RE = re.compile(r"[A-Za-z0-9]")
-_DIACRITICS_RE = re.compile(r"[\u064B-\u0652\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]")
-_HAMZA_GAP_EM = 0.025
-_DOT_GAP_EM = 0.045
-_DOT_ANOMALY_EM = 0.09
-
 
 # ---------------------------------------------------------------------------
-# Arabic RTL Typography Helpers (>= 42pt enforced, MarkupText only)
+# Post-Scaling Effective Font-Size Tracking
 # ---------------------------------------------------------------------------
-def _subpath_boxes(glyph: VMobject):
-    return [
-        (s[:, 0].min(), s[:, 0].max(), s[:, 1].min(), s[:, 1].max())
-        for s in glyph.get_subpaths()
-    ]
+def _attach_font_metrics(mob: Mobject, base_font_size: float) -> None:
+    """Record creation font size and baseline height so post-scaling effective pt is exact."""
+    mob.font_family = AR_FONT
+    mob._base_font_size = float(base_font_size)
+    mob._base_height = float(mob.height) if mob.height > 0 else 0.0
+    mob._effective_font_size = float(base_font_size)
+    mob.arabic_font_size = float(base_font_size)
 
 
-def _nest_noto_kufi_marks(mob: VMobject, size: float) -> VMobject:
-    """Nest detached hamza/madda and anomalous dots in Noto Kufi Arabic closer to body."""
-    em = size / 72.0
-    for glyph in mob.submobjects:
-        boxes = _subpath_boxes(glyph)
-        if len(boxes) < 2:
-            continue
-        areas = [(b[1] - b[0]) * (b[3] - b[2]) for b in boxes]
-        body = boxes[max(range(len(boxes)), key=lambda i: areas[i])]
-        moves: dict[int, float] = {}
-        dots: dict[str, list[tuple[int, float]]] = {"above": [], "below": []}
-        for si, b in enumerate(boxes):
-            if b is body:
-                continue
-            w, h = (b[1] - b[0]) / em, (b[3] - b[2]) / em
-            if b[2] >= body[3]:
-                side, gap = "above", (b[2] - body[3]) / em
-            elif b[3] <= body[2]:
-                side, gap = "below", (body[2] - b[3]) / em
-            else:
-                continue
-            if 0.19 <= w <= 0.36 and 0.12 <= h <= 0.26:
-                if gap > _HAMZA_GAP_EM:
-                    dy = (gap - _HAMZA_GAP_EM) * em
-                    moves[si] = -dy if side == "above" else dy
-            elif w <= 0.15 and h <= 0.16:
-                dots[side].append((si, gap))
-        for side, cluster in dots.items():
-            if cluster and min(g for _, g in cluster) > _DOT_ANOMALY_EM:
-                dy = (min(g for _, g in cluster) - _DOT_GAP_EM) * em
-                for si, _ in cluster:
-                    moves[si] = -dy if side == "above" else dy
-        if not moves:
-            continue
-        pts = glyph.points.copy()
-        start = 0
-        for si, sub in enumerate(glyph.get_subpaths()):
-            if si in moves:
-                pts[start : start + len(sub), 1] += moves[si]
-            start += len(sub)
-        glyph.set_points(pts)
-    return mob
+def measure_effective_font_size(mob: Mobject) -> Optional[float]:
+    """Return the exact post-scaling effective font size (pt) of a text mobject."""
+    base_fs = getattr(mob, "_base_font_size", None)
+    base_h = getattr(mob, "_base_height", None)
+    if isinstance(base_fs, (int, float)) and base_fs > 0:
+        if isinstance(base_h, (int, float)) and base_h > 0 and mob.height > 0:
+            eff = float(base_fs) * (float(mob.height) / float(base_h))
+            return round(eff, 2)
+        eff = getattr(mob, "_effective_font_size", base_fs)
+        return round(float(eff), 2)
+    eff = getattr(mob, "_effective_font_size", None)
+    if isinstance(eff, (int, float)) and eff > 0:
+        return round(float(eff), 2)
+    afs = getattr(mob, "arabic_font_size", None)
+    if isinstance(afs, (int, float)) and afs > 0:
+        return round(float(afs), 2)
+    fs = getattr(mob, "font_size", None)
+    if isinstance(fs, (int, float)) and fs > 0:
+        return round(float(fs), 2)
+    return None
+
+
+def _fit_width_updating_font(mob: Mobject, max_width: Optional[float]) -> float:
+    """Scale mob to fit max_width (if wider) and update effective font size metadata."""
+    if max_width is None or mob.width <= max_width or mob.width <= 0:
+        return 1.0
+    factor = float(max_width) / float(mob.width)
+    mob.scale(factor)
+    for m in mob.get_family():
+        eff = measure_effective_font_size(m)
+        if eff is not None and hasattr(m, "arabic_font_size"):
+            m._effective_font_size = eff
+            m.arabic_font_size = eff
+    return factor
 
 
 def _record_contrast_pair(mob: VMobject, fg_hex: str, bg_hex: Optional[str]) -> None:
@@ -185,6 +197,106 @@ def _record_contrast_pair(mob: VMobject, fg_hex: str, bg_hex: Optional[str]) -> 
     mob._contrast_pairs = pairs
 
 
+def _isolate_inline_ltr(text: str) -> str:
+    """Wrap inline numeric/Latin tokens in LRI..PDI isolates for BiDi-safe Pango shaping."""
+    if LRI in text and PDI in text:
+        return text
+    return _INLINE_LTR_RE.sub(lambda m: f"{LRI}{m.group(0)}{PDI}", text)
+
+
+def _wrap_arabic_balanced(text: str, num_lines: int) -> str:
+    """Split text into `num_lines` balanced word-wrapped lines minimizing max line length."""
+    words = text.split()
+    n = len(words)
+    if n <= 1 or num_lines <= 1:
+        return text
+    if num_lines == 2:
+        best_split = 1
+        best_max = float("inf")
+        for i in range(1, n):
+            l1 = len(" ".join(words[:i]))
+            l2 = len(" ".join(words[i:]))
+            m = max(l1, l2)
+            if m < best_max:
+                best_max = m
+                best_split = i
+        return " ".join(words[:best_split]) + "\n" + " ".join(words[best_split:])
+    if num_lines == 3 and n >= 3:
+        best_pair = (1, 2)
+        best_max = float("inf")
+        for i in range(1, n - 1):
+            l1 = len(" ".join(words[:i]))
+            for j in range(i + 1, n):
+                l2 = len(" ".join(words[i:j]))
+                l3 = len(" ".join(words[j:]))
+                m = max(l1, l2, l3)
+                if m < best_max:
+                    best_max = m
+                    best_pair = (i, j)
+        i, j = best_pair
+        return "\n".join([
+            " ".join(words[:i]),
+            " ".join(words[i:j]),
+            " ".join(words[j:]),
+        ])
+    return text
+
+
+def _measure_single_line_or_wrap(
+    prepared: str,
+    validated_size: float,
+    fg: str,
+    allow_latin: bool,
+    keep_diacritics: bool,
+    max_width: Optional[float],
+    kw: dict,
+) -> MarkupText:
+    """Build Arabic MarkupText via canonical `arabic_text.ar()`, wrapping into balanced lines
+    automatically whenever single-line width-fit scaling would shrink effective font size < 42pt."""
+    mob = canonical_ar(
+        prepared,
+        size=validated_size,
+        color=fg,
+        allow_latin=allow_latin,
+        keep_diacritics=keep_diacritics,
+        **kw,
+    )
+    if max_width is None or mob.width <= max_width or mob.width <= 0:
+        return mob
+
+    projected_pt = validated_size * (max_width / mob.width)
+    if projected_pt >= MIN_ARABIC_FONT_SIZE or "\n" in prepared or len(prepared.split()) < 2:
+        return mob
+
+    # Wrap into 2, then 3 lines so glyphs stay >= 42pt without horizontal crushing
+    best_mob = mob
+    best_pt = projected_pt
+    for n_lines in (2, 3):
+        if len(prepared.split()) < n_lines:
+            break
+        wrapped = _wrap_arabic_balanced(prepared, n_lines)
+        if "\n" not in wrapped:
+            continue
+        cand = canonical_ar(
+            wrapped,
+            size=validated_size,
+            color=fg,
+            allow_latin=allow_latin,
+            keep_diacritics=keep_diacritics,
+            **kw,
+        )
+        cand_pt = validated_size if cand.width <= max_width else validated_size * (max_width / cand.width)
+        if cand_pt > best_pt:
+            best_mob = cand
+            best_pt = cand_pt
+        if cand_pt >= MIN_ARABIC_FONT_SIZE:
+            return cand
+    return best_mob
+
+
+# ---------------------------------------------------------------------------
+# Arabic RTL Typography Helpers (routed through canonical arabic_text.py)
+# ---------------------------------------------------------------------------
 def short_ar(
     text: str,
     size: float = SHORTS_TYPE.body,
@@ -195,41 +307,30 @@ def short_ar(
     max_width: Optional[float] = None,
     **kw,
 ) -> MarkupText:
-    """Create bold Noto Kufi Arabic text via MarkupText with >= 42pt enforcement.
+    """Create bold Noto Kufi Arabic text via canonical `arabic_text.ar()` with >= 42pt enforcement.
 
-    MarkupText is used instead of Text because Manim's Text() silently renders zero
-    glyphs on lam-alef ligatures (لا، الله).
+    Routes through `arabic_text.ar()` so detached hamza/madda nesting, anomalous dot nesting,
+    initial/medial baa dot centering, and final/isolated kaf inner hamza nesting are all preserved.
+    Automatically word-wraps long lines so post-scaling effective font size remains >= 42pt.
     """
     validated_size = validate_arabic_font_size(size)
     validate_strict_noto_kufi_font(kw.pop("font", AR_FONT))
     ensure_noto_kufi_available()
     fg = ensure_contrast(color, bg_color) if bg_color else color
 
-    normalized = unicodedata.normalize("NFC", text)
-    normalized = normalized.replace("...", "…").replace("?", "؟").replace("%", "٪")
-    if not allow_latin and _LATIN_RE.search(normalized):
-        raise ValueError(
-            f"Latin letters/digits in Arabic text {text!r}: use a separate mobject or allow_latin=True."
-        )
-    shown = normalized if keep_diacritics else _DIACRITICS_RE.sub("", normalized)
-    mob = MarkupText(
-        escape(shown),
-        font=AR_FONT,
-        weight=BOLD,
-        font_size=validated_size,
-        color=fg,
-        **kw,
+    prepared = _isolate_inline_ltr(text) if allow_latin else text
+    mob = _measure_single_line_or_wrap(
+        prepared=prepared,
+        validated_size=validated_size,
+        fg=fg,
+        allow_latin=allow_latin,
+        keep_diacritics=keep_diacritics,
+        max_width=max_width,
+        kw=kw,
     )
-    if len(mob) == 0 or mob.width == 0:
-        raise ValueError(f"Arabic text rendered empty: {text!r}")
+    _attach_font_metrics(mob, validated_size)
+    _fit_width_updating_font(mob, max_width)
 
-    _nest_noto_kufi_marks(mob, validated_size)
-    if max_width is not None and mob.width > max_width:
-        mob.scale_to_fit_width(max_width)
-
-    mob.source_text = normalized
-    mob.font_family = AR_FONT
-    mob.arabic_font_size = validated_size
     mob.fg_hex = fg
     mob.bg_hex = bg_color
     _record_contrast_pair(mob, fg, bg_color)
@@ -256,10 +357,8 @@ def short_num(
         font_size=validated_size,
         color=fg,
     )
-    if max_width is not None and mob.width > max_width:
-        mob.scale_to_fit_width(max_width)
-    mob.font_family = AR_FONT
-    mob.arabic_font_size = validated_size
+    _attach_font_metrics(mob, validated_size)
+    _fit_width_updating_font(mob, max_width)
     mob.fg_hex = fg
     mob.bg_hex = bg_color
     _record_contrast_pair(mob, fg, bg_color)
@@ -275,35 +374,22 @@ def short_pct(
     buff: float = 0.08,
     font: str = AR_FONT,
 ) -> VGroup:
-    """Build a BiDi-immune percentage VGroup with `%` explicitly placed LEFT of the number."""
+    """Build a BiDi-immune percentage VGroup via canonical `components.badges.pct_num()`.
+
+    `%` is explicitly placed visually LEFT of the digits (immune to BiDi reordering).
+    """
     validated_size = validate_arabic_font_size(size)
     validate_strict_noto_kufi_font(font)
     ensure_noto_kufi_available()
     fg = ensure_contrast(color, bg_color) if bg_color else color
     clean_val = str(value_str).replace("%", "").replace("٪", "").strip()
-    num_mob = MarkupText(
-        escape(clean_val),
-        font=AR_FONT,
-        weight=BOLD,
-        font_size=validated_size,
-        color=fg,
-    )
-    num_mob.font_family = AR_FONT
-    pct_mob = MarkupText(
-        escape(symbol),
-        font=AR_FONT,
-        weight=BOLD,
-        font_size=max(SHORTS_TYPE.minimum, validated_size * 0.78),
-        color=fg,
-    )
-    pct_mob.font_family = AR_FONT
-    pct_mob.next_to(num_mob, LEFT, buff=buff)
-    pct_mob.align_to(num_mob, DOWN)
-    group = VGroup(pct_mob, num_mob)
+
+    group = canonical_pct_num(clean_val, size=validated_size, color=fg)
+    pct_mob, num_mob = group[0], group[1]
+    _attach_font_metrics(num_mob, validated_size)
     group.pct_mobject = pct_mob
     group.num_mobject = num_mob
-    group.font_family = AR_FONT
-    group.arabic_font_size = validated_size
+    _attach_font_metrics(group, validated_size)
     group.fg_hex = fg
     group.bg_hex = bg_color
     _record_contrast_pair(group, fg, bg_color)
@@ -522,11 +608,7 @@ def load_multicolor_icon(
     badge_bg: Optional[str] = SURFACE_ELEVATED,
     badge_border: Optional[str] = None,
 ) -> VGroup:
-    """Load a bundled SVG icon with genuine multicolor styling (never flat single-color).
-
-    For multi-subpath SVGs (such as `fa_pro/duotone`), layers receive distinct primary and
-    secondary colors. Wrapped in an optional accented circular badge for depth and contrast.
-    """
+    """Load a bundled SVG icon with genuine multicolor styling (never flat single-color)."""
     svg_path = discover_icon_path(name_or_path, pack=pack)
     svg = SVGMobject(str(svg_path))
     svg.set_stroke(width=0)
@@ -534,7 +616,6 @@ def load_multicolor_icon(
     subs = list(svg.submobjects)
     used_colors: list[str] = []
     if len(subs) >= 2:
-        # Duotone / multi-layer icon: secondary backing layer + crisp primary foreground layer(s)
         subs[0].set_fill(color=secondary_color, opacity=0.82)
         used_colors.append(secondary_color)
         for sub in subs[1:]:
@@ -564,7 +645,9 @@ def load_multicolor_icon(
             fill_opacity=0.95,
             stroke_width=0,
         )
-        accent_dot.move_to(outer.get_corner(UP + RIGHT) + LEFT * (height * 0.22) + DOWN * (height * 0.22))
+        accent_dot.move_to(
+            outer.get_corner(UP + RIGHT) + LEFT * (height * 0.22) + DOWN * (height * 0.22)
+        )
         svg.move_to(outer.get_center())
         result = VGroup(outer, accent_dot, svg)
         if ring_color not in used_colors:
@@ -578,12 +661,226 @@ def load_multicolor_icon(
 
 
 # ---------------------------------------------------------------------------
+# True-3D Vertical Shorts Visual Components (via components/three_d.py)
+# ---------------------------------------------------------------------------
+def _tag_3d_text_metrics(mob: Mobject, fallback_size: float = MIN_ARABIC_FONT_SIZE) -> None:
+    """Attach font-family and baseline height metrics to text descendants of 3D builders."""
+    for m in mob.get_family():
+        if isinstance(m, MarkupText) or hasattr(m, "font"):
+            fs = getattr(m, "font_size", fallback_size)
+            if not isinstance(fs, (int, float)) or fs <= 0:
+                fs = fallback_size
+            _attach_font_metrics(m, max(float(fs), float(MIN_ARABIC_FONT_SIZE)))
+
+
+def vertical_3d_metric_gauge(
+    label: str,
+    fraction: float = 0.94,
+    center_label: Optional[str] = "94",
+    caption: str = "",
+    accent_color: str = GOLD,
+    secondary_color: str = BLUE,
+    icon_name: str = "coins",
+    icon_pack: str = "fa_pro/duotone",
+    bg_color: str = SURFACE,
+    width: float = CONTENT_WIDTH,
+    tilt_deg: tuple[float, float] = (14.0, -16.0),
+    outer_radius: float = 0.96,
+    inner_radius: float = 0.64,
+) -> VGroup:
+    """True-3D radial gauge card wrapping `components.three_d.radial_gauge_3d` + multicolor icon."""
+    inner_w = width - 0.64
+    icon_badge = load_multicolor_icon(
+        icon_name,
+        pack=icon_pack,
+        primary_color=accent_color,
+        secondary_color=secondary_color,
+        height=0.48,
+        badge_bg=SURFACE_ELEVATED,
+    )
+    lbl_mob = short_ar(
+        label,
+        size=SHORTS_TYPE.body,
+        color=CREAM,
+        bg_color=bg_color,
+        max_width=inner_w - 1.05,
+    )
+    header_row = VGroup(icon_badge, lbl_mob).arrange(RIGHT, buff=0.22)
+
+    gauge_3d = canonical_radial_gauge_3d(
+        fraction=fraction,
+        outer_radius=outer_radius,
+        inner_radius=inner_radius,
+        depth=0.28,
+        color=accent_color,
+        track_color=SURFACE_ALT,
+        center_label=center_label,
+        subtitle=None,
+        label_size=50,
+        resolution=(8, 28),
+        clockwise=True,
+        tilt_deg=tilt_deg,
+    )
+    # Prevent inverted Surface normals in ThreeDCamera from shading the gold 3D arc black
+    gauge_3d.arc.set_shade_in_3d(False)
+    gauge_3d.arc.set_stroke(color=CREAM, width=0.45, opacity=0.35)
+    gauge_3d.track.set_shade_in_3d(False)
+    gauge_3d.core.set_shade_in_3d(False)
+    _tag_3d_text_metrics(gauge_3d, fallback_size=50)
+    gauge_3d.is_three_d = True
+    gauge_3d.three_d_source = "components.three_d.radial_gauge_3d"
+
+    items: list[Mobject] = [header_row, gauge_3d]
+    cap_mob = None
+    if caption:
+        cap_mob = short_ar(
+            caption,
+            size=SHORTS_TYPE.caption,
+            color=TEXT_MUTED,
+            bg_color=bg_color,
+            max_width=inner_w,
+        )
+        items.append(cap_mob)
+
+    content = VGroup(*items).arrange(DOWN, buff=0.18)
+    card = _card_shell(
+        content,
+        width=width,
+        pad_y=0.24,
+        bg_color=bg_color,
+        border_color=secondary_color,
+        accent_bar_color=accent_color,
+    )
+    # Push card shell behind 3D geometry in Z so 3D Surfaces/Prisms render cleanly in front
+    card.shell.shift([0.0, 0.0, -0.60])
+    gauge_3d.shift([0.0, 0.0, 0.35])
+    gauge_3d.set_z_index(10)
+    card.is_three_d = True
+    card.three_d_source = "components.three_d.radial_gauge_3d"
+    card.gauge_3d = gauge_3d
+    card.icon_mob = icon_badge
+    card.label_mob = lbl_mob
+    card.caption_mob = cap_mob
+    return card
+
+
+def vertical_3d_bar_chart(
+    title: str,
+    values: Sequence[float | str],
+    labels: Optional[Sequence[str]] = None,
+    colors: Optional[Sequence[str]] = None,
+    is_percent: bool = False,
+    accent_color: str = GOLD,
+    secondary_color: str = BLUE,
+    icon_name: str = "chart-column",
+    icon_pack: str = "fa_pro/duotone",
+    bg_color: str = SURFACE,
+    width: float = CONTENT_WIDTH,
+    tilt_deg: tuple[float, float] = (12.0, -14.0),
+) -> VGroup:
+    """True-3D RTL column chart card wrapping `components.three_d.bar_chart_3d`."""
+    inner_w = width - 0.72
+    icon_badge = load_multicolor_icon(
+        icon_name,
+        pack=icon_pack,
+        primary_color=accent_color,
+        secondary_color=secondary_color,
+        height=0.52,
+        badge_bg=SURFACE_ELEVATED,
+    )
+    title_mob = short_ar(
+        title,
+        size=SHORTS_TYPE.body,
+        color=TEXT,
+        bg_color=bg_color,
+        max_width=inner_w - 1.15,
+    )
+    header_row = VGroup(icon_badge, title_mob).arrange(RIGHT, buff=0.24)
+
+    chart_3d = canonical_bar_chart_3d(
+        values=list(values),
+        labels=list(labels) if labels else None,
+        colors=list(colors) if colors else [GOLD, BLUE, GREEN],
+        bar_width=0.68,
+        bar_depth=0.52,
+        max_height=2.05,
+        spacing=0.62,
+        is_percent=is_percent,
+        rtl=True,
+        base_color=SURFACE_ALT,
+        label_size=46,
+        value_size=46,
+        tilt_deg=tilt_deg,
+    )
+    _tag_3d_text_metrics(chart_3d, fallback_size=46)
+    if chart_3d.width > inner_w:
+        _fit_width_updating_font(chart_3d, inner_w)
+    chart_3d.is_three_d = True
+    chart_3d.three_d_source = "components.three_d.bar_chart_3d"
+
+    content = VGroup(header_row, chart_3d).arrange(DOWN, buff=0.22)
+    card = _card_shell(
+        content,
+        width=width,
+        pad_y=0.28,
+        bg_color=bg_color,
+        border_color=accent_color,
+        accent_bar_color=accent_color,
+    )
+    card.shell.shift([0.0, 0.0, -0.60])
+    chart_3d.shift([0.0, 0.0, 0.35])
+    chart_3d.set_z_index(10)
+    card.is_three_d = True
+    card.three_d_source = "components.three_d.bar_chart_3d"
+    card.chart_3d = chart_3d
+    card.title_mob = title_mob
+    card.icon_mob = icon_badge
+    return card
+
+
+def vertical_3d_plaque(
+    title: str,
+    subtitle: Optional[str] = None,
+    value_text: Optional[str] = None,
+    is_percent: bool = False,
+    icon_name: Optional[str] = "landmark",
+    accent_color: str = GOLD,
+    width: float = CONTENT_WIDTH,
+    height: float = 2.65,
+    tilt_deg: tuple[float, float] = (10.0, -12.0),
+) -> VGroup:
+    """True-3D institutional plaque wrapping `components.three_d.institutional_plaque_3d`."""
+    plaque = canonical_institutional_plaque_3d(
+        title=title,
+        subtitle=subtitle,
+        value_text=value_text,
+        is_percent=is_percent,
+        icon_name=icon_name,
+        width=min(width - 0.35, 6.2),
+        height=height,
+        depth=0.34,
+        accent=accent_color,
+        body_color=SURFACE,
+        title_size=48,
+        subtitle_size=44,
+        value_size=62,
+        tilt_deg=tilt_deg,
+    )
+    _tag_3d_text_metrics(plaque, fallback_size=44)
+    if plaque.width > width:
+        _fit_width_updating_font(plaque, width)
+    plaque.is_three_d = True
+    plaque.three_d_source = "components.three_d.institutional_plaque_3d"
+    return plaque
+
+
+# ---------------------------------------------------------------------------
 # Parameterized Vertical Shorts Cards (Relational Layout Only)
 # ---------------------------------------------------------------------------
 def _card_shell(
     content: VGroup,
     width: float = CONTENT_WIDTH,
-    pad_y: float = 0.42,
+    pad_y: float = 0.36,
     bg_color: str = SURFACE,
     border_color: str = INDIGO,
     accent_bar_color: Optional[str] = GOLD,
@@ -614,6 +911,7 @@ def _card_shell(
         parts.append(bar)
     parts.append(content)
     card = VGroup(*parts)
+    card.move_to([SAFE_CENTER_X, 0.0, 0.0])
     card.shell = shell
     card.content = content
     return card
@@ -630,18 +928,18 @@ def vertical_hook_card(
     width: float = CONTENT_WIDTH,
 ) -> VGroup:
     """First-second attention hook touching the viewer's pocket/transaction with gold hero focal point."""
-    inner_w = width - 0.90
+    inner_w = width - 0.64
     icon_badge = load_multicolor_icon(
         icon_name,
         pack=icon_pack,
         primary_color=accent_color,
         secondary_color=secondary_color,
-        height=0.72,
+        height=0.56,
         badge_bg=SURFACE_ELEVATED,
     )
     q_mob = short_ar(
         question,
-        size=SHORTS_TYPE.title,
+        size=SHORTS_TYPE.subtitle,
         color=accent_color,
         bg_color=bg_color,
         max_width=inner_w,
@@ -653,13 +951,18 @@ def vertical_hook_card(
         bg_color=bg_color,
         max_width=inner_w,
     )
-    rule = Line(LEFT * (inner_w * 0.32), RIGHT * (inner_w * 0.32), color=accent_color, stroke_width=3.0)
+    rule = Line(
+        LEFT * (inner_w * 0.32),
+        RIGHT * (inner_w * 0.32),
+        color=accent_color,
+        stroke_width=3.0,
+    )
 
-    content = VGroup(icon_badge, q_mob, rule, sub_mob).arrange(DOWN, buff=0.26)
+    content = VGroup(icon_badge, q_mob, rule, sub_mob).arrange(DOWN, buff=0.18)
     card = _card_shell(
         content,
         width=width,
-        pad_y=0.38,
+        pad_y=0.26,
         bg_color=bg_color,
         border_color=accent_color,
         accent_bar_color=accent_color,
@@ -684,13 +987,13 @@ def vertical_metric_card(
     width: float = CONTENT_WIDTH,
 ) -> VGroup:
     """Hero metric card with RTL bar (0 right -> 100 left), `%` left of number, and multicolor icon."""
-    inner_w = width - 0.95
+    inner_w = width - 0.78
     icon_badge = load_multicolor_icon(
         icon_name,
         pack=icon_pack,
         primary_color=accent_color,
         secondary_color=secondary_color,
-        height=0.62,
+        height=0.58,
         badge_bg=SURFACE_ELEVATED,
     )
     lbl_mob = short_ar(
@@ -698,27 +1001,25 @@ def vertical_metric_card(
         size=SHORTS_TYPE.body,
         color=CREAM,
         bg_color=bg_color,
-        max_width=inner_w - 1.25,
+        max_width=inner_w - 1.15,
     )
-    # RTL header row: icon on left, Arabic label on right
-    header_row = VGroup(icon_badge, lbl_mob).arrange(RIGHT, buff=0.30)
+    header_row = VGroup(icon_badge, lbl_mob).arrange(RIGHT, buff=0.26)
 
     if is_percent:
         stat_mob = short_pct(value_str, size=SHORTS_TYPE.hero, color=accent_color, bg_color=bg_color)
     else:
         stat_mob = short_num(value_str, size=SHORTS_TYPE.hero, color=accent_color, bg_color=bg_color)
-    if stat_mob.width > inner_w:
-        stat_mob.scale_to_fit_width(inner_w)
+    _fit_width_updating_font(stat_mob, inner_w)
 
     bar_mob = short_rtl_bar(
         percent=percent_fill,
         width=inner_w,
-        height=0.34,
+        height=0.32,
         fill_color=accent_color,
         track_color=SURFACE_ALT,
     )
 
-    items = [header_row, stat_mob, bar_mob]
+    items: list[Mobject] = [header_row, stat_mob, bar_mob]
     cap_mob = None
     if caption:
         cap_mob = short_ar(
@@ -730,11 +1031,11 @@ def vertical_metric_card(
         )
         items.append(cap_mob)
 
-    content = VGroup(*items).arrange(DOWN, buff=0.24)
+    content = VGroup(*items).arrange(DOWN, buff=0.20)
     card = _card_shell(
         content,
         width=width,
-        pad_y=0.34,
+        pad_y=0.28,
         bg_color=bg_color,
         border_color=secondary_color,
         accent_bar_color=accent_color,
@@ -761,8 +1062,8 @@ def vertical_comparison_card(
     width: float = CONTENT_WIDTH,
 ) -> VGroup:
     """RTL right-to-left comparison card (right = first/correct green, left = contrast/error red)."""
-    inner_w = width - 0.85
-    col_w = (inner_w - 0.28) / 2.0
+    inner_w = width - 0.60
+    col_w = (inner_w - 0.22) / 2.0
     right_accent = GREEN if right_is_good else RED
     left_accent = RED if right_is_good else GREEN
     right_secondary = BLUE if right_is_good else GOLD
@@ -782,28 +1083,28 @@ def vertical_comparison_card(
             pack=icon_pack,
             primary_color=accent,
             secondary_color=sec,
-            height=0.50,
+            height=0.46,
             badge_bg=SURFACE,
         )
         lbl_m = short_ar(
             lbl,
-            size=SHORTS_TYPE.caption,
+            size=SHORTS_TYPE.body,
             color=CREAM,
             bg_color=SURFACE_ALT,
-            max_width=col_w - 0.36,
+            max_width=col_w - 0.26,
         )
         val_m = short_ar(
             val,
-            size=SHORTS_TYPE.body,
+            size=SHORTS_TYPE.subtitle,
             color=accent,
             bg_color=SURFACE_ALT,
             allow_latin=True,
-            max_width=col_w - 0.36,
+            max_width=col_w - 0.24,
         )
-        inner = VGroup(ic, lbl_m, val_m).arrange(DOWN, buff=0.16)
+        inner = VGroup(ic, lbl_m, val_m).arrange(DOWN, buff=0.14)
         box = RoundedRectangle(
             width=col_w,
-            height=max(2.35, inner.height + 0.44),
+            height=max(2.15, inner.height + 0.36),
             corner_radius=0.22,
             fill_color=SURFACE_ALT,
             fill_opacity=0.96,
@@ -820,21 +1121,19 @@ def vertical_comparison_card(
     right_tile = _side_tile(right_label, right_value, right_accent, right_secondary, right_icon)
     left_tile = _side_tile(left_label, left_value, left_accent, left_secondary, left_icon)
 
-    # Equalize tile heights via relational alignment
     target_h = max(right_tile[0].height, left_tile[0].height)
     right_tile[0].stretch_to_fit_height(target_h)
     left_tile[0].stretch_to_fit_height(target_h)
     right_tile[1].move_to(right_tile[0].get_center())
     left_tile[1].move_to(left_tile[0].get_center())
 
-    # RTL layout: left_tile on LEFT, right_tile on RIGHT (viewer reads right -> left)
-    cols = VGroup(left_tile, right_tile).arrange(RIGHT, buff=0.28)
-    content = VGroup(title_mob, cols).arrange(DOWN, buff=0.26)
+    cols = VGroup(left_tile, right_tile).arrange(RIGHT, buff=0.22)
+    content = VGroup(title_mob, cols).arrange(DOWN, buff=0.22)
 
     card = _card_shell(
         content,
         width=width,
-        pad_y=0.34,
+        pad_y=0.28,
         bg_color=bg_color,
         border_color=INDIGO,
         accent_bar_color=None,
@@ -847,7 +1146,7 @@ def vertical_comparison_card(
 
 def vertical_bridge_cta_card(
     headline: str,
-    subline: str,
+    subline: str = "",
     badge_text: str = "الفيديو الكامل",
     accent_color: str = GOLD,
     secondary_color: str = BLUE,
@@ -857,7 +1156,7 @@ def vertical_bridge_cta_card(
     width: float = CONTENT_WIDTH,
 ) -> VGroup:
     """Long-video bridge CTA card pointing viewers directly to the full video (no generic 'end')."""
-    inner_w = width - 0.90
+    inner_w = width - 0.64
     badge_txt = short_ar(
         badge_text,
         size=SHORTS_TYPE.caption,
@@ -866,9 +1165,9 @@ def vertical_bridge_cta_card(
         max_width=inner_w * 0.62,
     )
     badge_pill = RoundedRectangle(
-        width=badge_txt.width + 0.56,
-        height=badge_txt.height + 0.28,
-        corner_radius=0.28,
+        width=badge_txt.width + 0.44,
+        height=badge_txt.height + 0.20,
+        corner_radius=0.24,
         fill_color=accent_color,
         fill_opacity=1.0,
         stroke_width=0,
@@ -881,30 +1180,34 @@ def vertical_bridge_cta_card(
         pack=icon_pack,
         primary_color=accent_color,
         secondary_color=secondary_color,
-        height=0.66,
+        height=0.48,
         badge_bg=SURFACE_ELEVATED,
     )
-    top_row = VGroup(icon_badge, badge).arrange(RIGHT, buff=0.28)
+    top_row = VGroup(icon_badge, badge).arrange(RIGHT, buff=0.22)
 
     head_mob = short_ar(
         headline,
-        size=SHORTS_TYPE.subtitle,
+        size=SHORTS_TYPE.body,
         color=TEXT,
         bg_color=bg_color,
         max_width=inner_w,
     )
-    sub_mob = short_ar(
-        subline,
-        size=SHORTS_TYPE.caption,
-        color=CREAM,
-        bg_color=bg_color,
-        max_width=inner_w,
-    )
-    content = VGroup(top_row, head_mob, sub_mob).arrange(DOWN, buff=0.24)
+    items: list[Mobject] = [top_row, head_mob]
+    sub_mob = None
+    if subline:
+        sub_mob = short_ar(
+            subline,
+            size=SHORTS_TYPE.caption,
+            color=CREAM,
+            bg_color=bg_color,
+            max_width=inner_w,
+        )
+        items.append(sub_mob)
+    content = VGroup(*items).arrange(DOWN, buff=0.14)
     card = _card_shell(
         content,
         width=width,
-        pad_y=0.34,
+        pad_y=0.20,
         bg_color=bg_color,
         border_color=accent_color,
         accent_bar_color=accent_color,
@@ -919,34 +1222,68 @@ def vertical_bridge_cta_card(
 def vertical_caption_bar(
     text: str,
     font_size: float = SHORTS_TYPE.caption,
-    bg_color: str = SURFACE,
+    bg_color: str = DARK_INDIGO,
     text_color: str = TEXT,
     border_color: str = GOLD,
     width: float = CONTENT_WIDTH,
+    backing_opacity: float = 0.94,
+    allow_latin: bool = False,
 ) -> VGroup:
-    """High-contrast Arabic caption bar positioned strictly above the platform UI exclusion zone."""
+    """High-contrast Arabic caption bar strictly above the >= 35% platform UI exclusion zone.
+
+    Enforces >= 0.85 backing opacity and >= 4.5:1 WCAG 2.2 AA contrast even when alpha-composited
+    over a pure white bright frame (#FFFFFF).
+    """
     validated_size = validate_arabic_font_size(font_size)
-    inner_w = width - 0.56
+    if backing_opacity < MIN_CAPTION_BACKING_OPACITY:
+        raise ValueError(
+            f"Caption backing_opacity {backing_opacity:.2f} < minimum {MIN_CAPTION_BACKING_OPACITY:.2f}."
+        )
+    bf_report = verify_caption_bright_frame_contrast(
+        text_hex=text_color,
+        backing_hex=bg_color,
+        backing_opacity=backing_opacity,
+        bright_frame_hex=BRIGHT_FRAME_HEX,
+    )
+    if not bf_report["ok"]:
+        text_color = ensure_contrast(text_color, bf_report["effective_bg"])
+        bf_report = verify_caption_bright_frame_contrast(
+            text_hex=text_color,
+            backing_hex=bg_color,
+            backing_opacity=backing_opacity,
+            bright_frame_hex=BRIGHT_FRAME_HEX,
+        )
+        if not bf_report["ok"]:
+            raise ValueError(
+                f"Caption bright-frame contrast {bf_report['contrast_ratio']:.2f}:1 < 4.5:1 over #FFFFFF."
+            )
+
+    inner_w = width - 0.44
     txt_mob = short_ar(
         text,
         size=validated_size,
         color=text_color,
-        bg_color=bg_color,
+        bg_color=bf_report["effective_bg"],
+        allow_latin=allow_latin,
         max_width=inner_w,
     )
-    bar_h = min(1.22, max(0.84, txt_mob.height + 0.34))
+    bar_h = min(1.88, max(0.90, txt_mob.height + 0.40))
     box = RoundedRectangle(
         width=width,
         height=bar_h,
         corner_radius=0.24,
         fill_color=bg_color,
-        fill_opacity=0.95,
+        fill_opacity=backing_opacity,
         stroke_color=border_color,
-        stroke_width=2.0,
+        stroke_width=2.2,
     )
-    txt_mob.move_to(box.get_center())
+    txt_mob.move_to(box.get_center() + UP * 0.03)
     cap = VGroup(box, txt_mob)
-    cap.move_to([0.0, CAPTION_CENTER_Y, 0.0])
+    cap.move_to([SAFE_CENTER_X, CAPTION_CENTER_Y, 0.0])
+    if cap.get_bottom()[1] < CAPTION_Y_MIN:
+        cap.shift(UP * (CAPTION_Y_MIN - cap.get_bottom()[1]))
     cap.box = box
     cap.text_mob = txt_mob
+    cap.backing_opacity = backing_opacity
+    cap.bright_frame_contrast = bf_report
     return cap

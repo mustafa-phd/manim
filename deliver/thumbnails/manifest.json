@@ -1,4 +1,6 @@
 {
+  "variant_id": "variant_a",
+  "hero_style": "medallion",
   "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k.png",
   "width": 3840,
   "height": 2160,
@@ -46,5 +48,166 @@
       3456,
       1395
     ]
+  },
+  "ab_test_ready": true,
+  "primary_variant": "variant_a",
+  "variant_count": 3,
+  "variants": {
+    "variant_a": {
+      "variant_id": "variant_a",
+      "hero_style": "medallion",
+      "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k_variant_a.png",
+      "width": 3840,
+      "height": 2160,
+      "aspect_ratio": "16:9",
+      "bg_color": "#12002B",
+      "has_channel_logo": false,
+      "font_family": "Noto Kufi Arabic",
+      "font_file": "NotoKufiArabic-Bold.ttf",
+      "question_primary": "تخلصك من الورق؟",
+      "question_secondary": "لو ضرائب عالتوصيل؟",
+      "highlight_badge": "بالأرقام الرسمية",
+      "wcag_contrast": {
+        "badge": 16.73,
+        "question_primary": 10.13,
+        "question_secondary": 17.23
+      },
+      "safe_box": [
+        384,
+        216,
+        3456,
+        1944
+      ],
+      "timestamp_exclusion_box": [
+        3120,
+        1760,
+        3840,
+        2160
+      ],
+      "rendered_boxes": {
+        "badge": [
+          2807,
+          697,
+          3456,
+          838
+        ],
+        "question_primary": [
+          1781,
+          910,
+          3456,
+          1104
+        ],
+        "question_secondary": [
+          1767,
+          1214,
+          3456,
+          1395
+        ]
+      }
+    },
+    "variant_b": {
+      "variant_id": "variant_b",
+      "hero_style": "stat_gauge",
+      "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k_variant_b.png",
+      "width": 3840,
+      "height": 2160,
+      "aspect_ratio": "16:9",
+      "bg_color": "#12002B",
+      "has_channel_logo": false,
+      "font_family": "Noto Kufi Arabic",
+      "font_file": "NotoKufiArabic-Bold.ttf",
+      "question_primary": "٩٤٪ كاش خارج المصارف؟",
+      "question_secondary": "منو يدفع ضريبة التطبيقات؟",
+      "highlight_badge": "بيانات البنك المركزي",
+      "wcag_contrast": {
+        "badge": 16.73,
+        "question_primary": 9.76,
+        "question_secondary": 17.78
+      },
+      "safe_box": [
+        384,
+        216,
+        3456,
+        1944
+      ],
+      "timestamp_exclusion_box": [
+        3120,
+        1760,
+        3840,
+        2160
+      ],
+      "rendered_boxes": {
+        "badge": [
+          2688,
+          734,
+          3456,
+          877
+        ],
+        "question_primary": [
+          1784,
+          949,
+          3456,
+          1114
+        ],
+        "question_secondary": [
+          1795,
+          1224,
+          3456,
+          1361
+        ]
+      }
+    },
+    "variant_c": {
+      "variant_id": "variant_c",
+      "hero_style": "comparison_bars",
+      "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k_variant_c.png",
+      "width": 3840,
+      "height": 2160,
+      "aspect_ratio": "16:9",
+      "bg_color": "#12002B",
+      "has_channel_logo": false,
+      "font_family": "Noto Kufi Arabic",
+      "font_file": "NotoKufiArabic-Bold.ttf",
+      "question_primary": "٥ مليارات مقابل ٨٢ مليون؟",
+      "question_secondary": "وين تروح فلوسك بالضبط؟",
+      "highlight_badge": "تحقيق بالأرقام الرسمية",
+      "wcag_contrast": {
+        "badge": 16.73,
+        "question_primary": 10.24,
+        "question_secondary": 17.47
+      },
+      "safe_box": [
+        384,
+        216,
+        3456,
+        1944
+      ],
+      "timestamp_exclusion_box": [
+        3120,
+        1760,
+        3840,
+        2160
+      ],
+      "rendered_boxes": {
+        "badge": [
+          2571,
+          749,
+          3456,
+          890
+        ],
+        "question_primary": [
+          1814,
+          962,
+          3456,
+          1091
+        ],
+        "question_secondary": [
+          1808,
+          1201,
+          3456,
+          1344
+        ]
+      }
+    }
   }
 }
