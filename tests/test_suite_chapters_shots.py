@@ -25,7 +25,12 @@ FORBIDDEN_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
 _BANNED_DISCLAIMER = "رسم" + " " + "توضيحي"
 SHOT_FILES = sorted(CHAPTERS_DIR.glob("shots*.py"))
 DRIVERS_FILE = CHAPTERS_DIR / "drivers.py"
-_RELATIONAL_METHODS = frozenset({"next_to", "align_to", "arrange", "arrange_in_grid", "to_edge", "to_corner", "rtl_row", "_place_caption_safe"})
+_RELATIONAL_METHODS = frozenset({
+    "next_to", "align_to", "arrange", "arrange_in_grid", "to_edge", "to_corner",
+    "rtl_row", "rtl_stack", "rtl_grid", "header_zone", "place_in_body", "columns",
+    "_place_caption_safe",
+})
+_RAW_POSITION_METHODS = frozenset({"move_to", "shift", "set_x", "set_y"})
 
 
 # ---------------------------------------------------------------------------
@@ -44,7 +49,7 @@ def test_all_14_chapters_shots_and_drivers_integrity():
     }
     assert driver_classes == {f"Chapter{i:02d}" for i in range(1, 15)}
 
-    rel_calls, move_to_calls = 0, 0
+    rel_calls, raw_pos_calls = 0, 0
     for shot_path in SHOT_FILES:
         src = shot_path.read_text(encoding="utf-8")
         assert FORBIDDEN_GOOGLE_AR not in src, f"Forbidden Google spelling in {shot_path.name}"
@@ -61,10 +66,10 @@ def test_all_14_chapters_shots_and_drivers_integrity():
                 name = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
                 if name in _RELATIONAL_METHODS:
                     rel_calls += 1
-                elif name == "move_to":
-                    move_to_calls += 1
-    assert rel_calls > 0 and rel_calls / (rel_calls + move_to_calls) >= 0.85, (
-        f"Relational layout share below 85% (relational={rel_calls}, raw move_to={move_to_calls})"
+                elif name in _RAW_POSITION_METHODS:
+                    raw_pos_calls += 1
+    assert rel_calls > 0 and rel_calls / (rel_calls + raw_pos_calls) >= 0.85, (
+        f"Relational layout share below 85% (relational={rel_calls}, raw_pos={raw_pos_calls})"
     )
 
 

@@ -782,7 +782,6 @@ def build_encode_cmd(
     fps: int | str | Fraction | None = None,
     vf: str | None = None,
     profile: str | None = None,
-    enable_vertical_profile: bool = False,
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
 ) -> list[str]:
@@ -795,7 +794,7 @@ def build_encode_cmd(
         raise ValueError("passlogfile is required when pass_num is 1 or 2")
     spec: dict[str, object] | None = None
     if profile is not None:
-        spec = get_export_profile(profile, enable_vertical_profile=enable_vertical_profile)
+        spec = get_export_profile(profile)
         if codec != "h264":
             raise ValueError(f"--profile {profile!r} requires --codec h264, got {codec!r}")
     v_meta = video_info if video_info is not None else (
@@ -968,7 +967,6 @@ def encode(
     *,
     video_info: Mapping[str, object] | None = None,
     profile: str | None = None,
-    enable_vertical_profile: bool = False,
     two_pass: bool = False,
 ) -> None:
     if two_pass and codec == "h264" and profile is not None:
@@ -978,7 +976,6 @@ def encode(
                 build_encode_cmd(
                     video, audio, out, codec, crf, preset, vdur,
                     video_info=video_info, profile=profile,
-                    enable_vertical_profile=enable_vertical_profile,
                     pass_num=1, passlogfile=passlog,
                 )
             )
@@ -986,7 +983,6 @@ def encode(
                 build_encode_cmd(
                     video, audio, out, codec, crf, preset, vdur,
                     video_info=video_info, profile=profile,
-                    enable_vertical_profile=enable_vertical_profile,
                     pass_num=2, passlogfile=passlog,
                 )
             )
@@ -995,7 +991,6 @@ def encode(
         build_encode_cmd(
             video, audio, out, codec, crf, preset, vdur,
             video_info=video_info, profile=profile,
-            enable_vertical_profile=enable_vertical_profile,
         )
     )
 

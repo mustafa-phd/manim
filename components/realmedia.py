@@ -54,7 +54,7 @@ from components.plates import (
     scrim_image as _scrim,
     shadow_layer as _shadow_layer,
 )
-from components.tokens import C, _manim, ensure_contrast, hex_to_rgb
+from components.tokens import C, _manim, hex_to_rgb
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 REAL = _REPO_ROOT / "assets" / "real"
@@ -514,12 +514,6 @@ def _rasterize_svg_to_png(
 rasterize_svg_to_png = _rasterize_svg_to_png
 
 
-def _src_stamp(name):
-    """Deterministic content-based source identity (SHA-256, cached by stat metadata)."""
-    fp = _cached_source_fingerprint(_ensure_src_path(name))
-    return f"{fp[0]}_{fp[1][:16]}" if isinstance(fp, tuple) and len(fp) >= 2 else str(fp)
-
-
 def _plate(out, width=None):
     m = _manim()
     mob = m.ImageMobject(str(out))
@@ -569,25 +563,6 @@ def bg(
 ):
     """Full-bleed graded real-photo background plate (4K default, or target_size)."""
     return _plate(render_bg_plate(name, darken=darken, tint=tint, scrims=scrims, target_size=target_size))
-
-
-def gauge_plate(name="baghdad_clean.jpg", target_size=None):
-    """Baghdad night bridge, heavily softened behind the gauges."""
-    src_path = _ensure_src_path(name)
-    w, h = _resolve_plate_resolution(target_size)
-    norm_name = str(name).strip().replace("\\", "/")
-    key = _cache_key(
-        f"gaugeplate7_{Path(name).stem}",
-        (w, h, norm_name, "blur26", 1.02, 0.24, 0.95, 1.02),
-        source_path=src_path,
-    ) + ".jpg"
-    out = _graded_path(key)
-    if not _is_valid_cached_file(out):
-        img = _fast_blur(_cover(_open(name), w, h), 26)
-        img = _grade(img, darken=1.02, tint=0.24, sat=0.95, con=1.02)
-        img = _finish_plate(img, scrims=(("top", 0.55, 0.40), ("bottom", 0.49, 0.52)), vignette_strength=0.34)
-        _atomic_save(img, out, quality=92)
-    return _plate(out)
 
 
 def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
@@ -1133,11 +1108,6 @@ def render_document_real_plate(tilt=-1.6):
     return out
 
 
-def document_real(width=8.6, tilt=-1.6):
-    """Photographic decree with fibrous aged paper, embossed seal & مؤقت stamp."""
-    return _plate(render_document_real_plate(tilt=tilt), width)
-
-
 def delivery_driver_plate(target_size=None):
     """S03: clean Iraqi commercial street backdrop (zero U-Haul branding), warm key light."""
     src_path = _ensure_src_path("ch02_04/delivery_boxes.jpg")
@@ -1200,123 +1170,6 @@ def _needle_vertices(center, radius, value):
     ]
 
 
-def gauge_static(center, radius, accent, deep, light, cream=C.CREAM):
-    """Dial face + WCAG 2.2 SC 1.4.11 track arc (>= 3.0:1 on BG & dial face) + ticks."""
-    m = _manim()
-    cx, cy = center
-    face_bg = C.SURFACE_DEEP
-    track_col = ensure_contrast(C.TRACK, face_bg, large=True, fallbacks=(C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM))
-    track_col = ensure_contrast(track_col, C.BG, large=True, fallbacks=(C.BORDER, C.SLATE_LIGHT, C.CREAM))
-    minor_col = ensure_contrast(C.SLATE_LIGHT, face_bg, large=True, fallbacks=(C.SLATE_LIGHT, C.BORDER, C.CREAM))
-    face = m.Sector(radius=radius * 0.905, start_angle=math.radians(GAUGE_START),
-                    angle=math.radians(GAUGE_SWEEP), arc_center=[cx, cy, 0],
-                    fill_color=face_bg, fill_opacity=0.66, stroke_color=accent,
-                    stroke_width=max(2.0, radius * 1.5), stroke_opacity=0.20)
-    parts = [face,
-             _arc(center, radius * 0.74, GAUGE_START, GAUGE_SWEEP, accent,
-                  max(2.0, radius * 1.4), 0.16),
-             _arc(center, radius, GAUGE_START, GAUGE_SWEEP, track_col,
-                  max(10, radius * 15), 0.95)]
-    for v in range(0, 101, 10):
-        a, major = math.radians(gauge_angle(v)), v % 50 == 0
-        r1, r2 = radius * 1.115, radius * (1.235 if major else 1.19)
-        parts.append(m.Line([cx + r1 * math.cos(a), cy + r1 * math.sin(a), 0],
-                            [cx + r2 * math.cos(a), cy + r2 * math.sin(a), 0],
-                            color=cream if major else minor_col,
-                            stroke_width=max(3.5, radius * (4.6 if major else 3.1)),
-                            stroke_opacity=1.0 if major else 0.92))
-    return m.VGroup(*parts)
-
-
-def _gauge_parts(center, radius, value, accent, light):
-    m = _manim()
-    cx, cy = center
-    needle = m.Polygon(
-        *_needle_vertices(center, radius, value),
-        fill_color=accent, fill_opacity=1, stroke_width=0,
-    )
-    hub = m.Circle(radius=radius * 0.155, fill_color=C.SURFACE_DEEP, fill_opacity=1,
-                   stroke_color=accent, stroke_width=max(3, radius * 3.4))
-    hub.move_to([cx, cy, 0])
-    dot = m.Dot([cx, cy, 0], radius=radius * 0.052, color=light)
-    return needle, hub, dot
-
-
-def gauge_dynamic(center, radius, value, accent, deep, light):
-    """Lightweight single-arc gradient gauge + tapered needle + hub."""
-    m = _manim()
-    clamped = max(0.0, min(100.0, float(value)))
-    sweep = GAUGE_SWEEP * clamped / 100.0
-    parts = []
-    if sweep > 0.01:
-        lit_arc = _arc(center, radius, GAUGE_START, sweep, accent,
-                       max(11, radius * 16.5), num_components=12)
-        lit_arc.set_color_by_gradient(deep, accent, light)
-        parts.append(lit_arc)
-    needle, hub, dot = _gauge_parts(center, radius, clamped, accent, light)
-    return m.VGroup(*parts, needle, hub, dot)
-
-
-def make_gauge_dynamic(center, radius, tracker, accent, deep, light):
-    """Attach a lightweight in-place updater to a single-arc gradient gauge driven by `tracker`."""
-    m = _manim()
-    stroke_w = max(11, radius * 16.5)
-    lit_arc = _arc(center, radius, GAUGE_START, 0.02, accent, stroke_w, num_components=12)
-    lit_arc.set_color_by_gradient(deep, accent, light)
-    needle, hub, dot = _gauge_parts(center, radius, float(tracker.get_value()), accent, light)
-    grp = m.VGroup(lit_arc, needle, hub, dot)
-    state = {"last_val": None}
-
-    def _update(_mob):
-        val = max(0.0, min(100.0, float(tracker.get_value())))
-        if state["last_val"] is not None and abs(val - state["last_val"]) < 1e-4:
-            return
-        state["last_val"] = val
-        sweep = GAUGE_SWEEP * val / 100.0
-        if sweep > 0.01:
-            updated_arc = _arc(center, radius, GAUGE_START, sweep, accent, stroke_w, num_components=12)
-            updated_arc.set_color_by_gradient(deep, accent, light)
-            lit_arc.become(updated_arc)
-            lit_arc.set_stroke(opacity=1.0)
-        else:
-            lit_arc.set_stroke(opacity=0.0)
-        verts = _needle_vertices(center, radius, val)
-        needle.set_points_as_corners([*verts, verts[0]])
-
-    _update(grp)
-    grp.add_updater(_update)
-    return grp
-
-
-def gauge_face_disc(rel, diam, rim_hex):
-    """Real city photograph disc filling a gauge centre with darkened sky scrim behind the yellow needle."""
-    src_path = _ensure_src_path(rel)
-    key = _cache_key("gdisc2_skyscrim", (rel, rim_hex, 900), source_path=src_path) + ".png"
-    out = _graded_path(key)
-    if not _is_valid_cached_file(out):
-        rim = hex_to_rgb(rim_hex)
-        s = 900
-        img = ImageOps.fit(_open(rel), (s, s), Image.Resampling.LANCZOS, centering=(0.5, 0.42))
-        img = _grade(img, darken=0.62, tint=0.38, sat=1.10, con=1.12, tint_rgb=INDIGO)
-        # Strong upper-sky dark indigo scrim so the yellow needle pops with high contrast
-        img = _finish_plate(img, scrims=(("top", 0.82, 0.72),), vignette_strength=0.36)
-        canvas = Image.new("RGBA", (s + 200, s + 200), (0, 0, 0, 0))
-        mask = Image.new("L", (s, s), 0)
-        ImageDraw.Draw(mask).ellipse([0, 0, s, s], fill=255)
-        photo = img.convert("RGBA")
-        photo.putalpha(mask.filter(ImageFilter.GaussianBlur(2)))
-        canvas.alpha_composite(photo, (100, 100))
-        ImageDraw.Draw(canvas, "RGBA").ellipse(
-            [100, 100, 100 + s, 100 + s], outline=rim + (245,), width=12)
-        sheen = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        ImageDraw.Draw(sheen).ellipse([100 + s * 0.18, 100 + s * 0.08,
-                                       100 + s * 0.64, 100 + s * 0.36],
-                                      fill=(255, 255, 255, 12))
-        out_img = Image.alpha_composite(canvas, sheen.filter(ImageFilter.GaussianBlur(26)))
-        _atomic_save(out_img, out)
-    return _plate(out, diam)
-
-
 __all__ = [
     "DEFAULT_SVG_RASTER_TIMEOUT",
     "GAUGE_START",
@@ -1331,7 +1184,6 @@ __all__ = [
     "_cached_source_fingerprint",
     "_cover",
     "_ensure_src_path",
-    "_gauge_parts",
     "_graded_path",
     "_load_kufi_pil_font",
     "_manim",
@@ -1341,24 +1193,17 @@ __all__ = [
     "_rasterize_svg_to_png",
     "_render_custom_phone_plate",
     "_resolve_kufi_font_path",
-    "_src_stamp",
     "asset_hash_cache_info",
     "bg",
     "card",
     "clear_asset_hash_cache",
     "delivery_driver_plate",
-    "document_real",
     "enforce_uniform_portrait_dimensions",
     "framed_portrait",
     "framed_portrait_pair",
     "gauge_angle",
-    "gauge_dynamic",
-    "gauge_face_disc",
-    "gauge_plate",
-    "gauge_static",
     "get_asset_content_hash",
     "glow",
-    "make_gauge_dynamic",
     "phone",
     "rasterize_svg_to_png",
     "render_bg_plate",

@@ -253,25 +253,55 @@ def _sanitize_template_svg_fallback(svg_text: str) -> str:
     unsafe_uri_re = re.compile(r"(?:javascript|vbscript|data|file)\s*:", flags=re.IGNORECASE)
     ctrl_ws_re = re.compile(r"[\x00-\x20]+")
     css_comment_re = re.compile(r"/\*.*?(?:\*/|$)", flags=re.DOTALL)
+    css_hex_escape_re = re.compile(r"\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?")
+    css_char_escape_re = re.compile(r"\\([^\r\n\f])")
     css_dangerous_re = re.compile(
         r"(?:@import\b[^;{}]*(?:;|$)|@charset\b[^;{}]*(?:;|$)|"
-        r"expression\s*\([^;{}]*|-moz-binding\s*:[^;{}]*(?:;|$)|behavior\s*:[^;{}]*(?:;|$))",
+        r"expression\s*\((?:[^()]*|\([^()]*\))*\)|expression\s*\([^;{}]*|"
+        r"-moz-binding\s*:[^;{}]*(?:;|$)|behavior\s*:[^;{}]*(?:;|$))",
         flags=re.IGNORECASE | re.DOTALL,
     )
     css_url_re = re.compile(r"""url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""", flags=re.IGNORECASE | re.DOTALL)
+    css_unclosed_url_re = re.compile(r"url\s*\([^)]*$", flags=re.IGNORECASE | re.DOTALL)
+
+    def _has_unsafe_uri(value: str) -> bool:
+        return bool(unsafe_uri_re.search(ctrl_ws_re.sub("", str(value or ""))))
+
+    def _is_safe_frag(value: str) -> bool:
+        stripped = str(value or "").strip()
+        return bool(safe_frag_re.fullmatch(stripped)) and not _has_unsafe_uri(stripped)
+
+    def _decode_css_escapes(css: str) -> str:
+        def _hex_repl(m: re.Match[str]) -> str:
+            code = int(m.group(1), 16)
+            if code == 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+                return " "
+            return chr(code)
+
+        return css_char_escape_re.sub(r"\1", css_hex_escape_re.sub(_hex_repl, css))
 
     def _clean_css(css: str) -> str:
-        text = css_comment_re.sub("", str(css or ""))
-        text = css_dangerous_re.sub("", text)
-        text = css_url_re.sub(
-            lambda m: (
-                f"url({inner})"
-                if safe_frag_re.fullmatch(inner := next((g for g in m.groups() if g is not None), "").strip())
-                else "none"
-            ),
-            text,
-        )
-        return unsafe_uri_re.sub("", text)
+        cleaned = str(css or "")
+        for _ in range(6):
+            prev = cleaned
+            cleaned = css_comment_re.sub("", cleaned)
+            cleaned = _decode_css_escapes(cleaned)
+            cleaned = css_dangerous_re.sub("", cleaned)
+            cleaned = css_url_re.sub(
+                lambda m: (
+                    f"url({inner})"
+                    if _is_safe_frag(inner := next((g for g in m.groups() if g is not None), "").strip().strip("'\"").strip())
+                    else "none"
+                ),
+                cleaned,
+            )
+            cleaned = css_unclosed_url_re.sub("none", cleaned)
+            if _has_unsafe_uri(cleaned):
+                cleaned = unsafe_uri_re.sub("", cleaned)
+            cleaned = cleaned.replace("\\", "")
+            if cleaned == prev:
+                break
+        return cleaned
 
     for parent in list(root.iter()):
         for child in list(parent):
@@ -280,7 +310,7 @@ def _sanitize_template_svg_fallback(svg_text: str) -> str:
                 parent.remove(child)
                 continue
             if ctag == "use" and any(
-                _local(k) == "href" and not safe_frag_re.fullmatch(str(v or "").strip())
+                _local(k) == "href" and not _is_safe_frag(str(v or ""))
                 for k, v in child.attrib.items()
             ):
                 parent.remove(child)
@@ -296,13 +326,13 @@ def _sanitize_template_svg_fallback(svg_text: str) -> str:
             if l_attr.startswith("on") or l_attr == "base":
                 del parent.attrib[attr]
             elif l_attr in uri_attrs:
-                if not safe_frag_re.fullmatch(val.strip()):
+                if not _is_safe_frag(val):
                     del parent.attrib[attr]
             elif l_attr == "style":
                 parent.attrib[attr] = _clean_css(val)
-            elif unsafe_uri_re.search(ctrl_ws_re.sub("", val)):
+            elif _has_unsafe_uri(val):
                 del parent.attrib[attr]
-            elif "url(" in val.lower():
+            elif "url(" in val.lower() or "\\" in val:
                 parent.attrib[attr] = _clean_css(val)
 
     return _ET.tostring(root, encoding="unicode")

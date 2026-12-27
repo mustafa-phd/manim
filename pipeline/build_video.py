@@ -379,7 +379,7 @@ CANONICAL_FONT = "Noto Kufi Arabic"
 MIN_PYTHON = (3, 11)
 ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
 
-# Canonical HD (1280x720) target for repo-stored preview/shot PNGs (`videos/<video-name>/images/`):
+# Canonical HD (1280x720) target for repo-stored preview/shot PNGs (`videos/<episode>/clips/`):
 # fast, lightweight, sharp mobile inspection without bloating the repo.
 PREVIEW_PNG_WIDTH = 1280
 PREVIEW_PNG_HEIGHT = 720
@@ -2185,7 +2185,10 @@ def render_shot(
         cmd.extend(["--media_dir", str(media_dir)])
     cmd.extend([str(root / fname), shot_name])
     print(f"[build_video] running: {' '.join(cmd)}")
-    subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
+    env = dict(os.environ)
+    if not env.get("MANIM_PLATE_RESOLUTION"):
+        env["MANIM_PLATE_RESOLUTION"] = _plate_resolution_for_mode(mode)
+    subprocess.run(cmd, cwd=str(root), env=env, check=True, timeout=timeout)
     quality_dir = _manim_quality_dir(mode)
     effective_media = Path(media_dir) if media_dir is not None else (root / "media")
     rendered = _expected_manim_video_path(
@@ -2464,7 +2467,7 @@ def check_visual_diff_threshold(
 
 
 def _is_repo_shot_images_path(path: Path) -> bool:
-    """Return True when `path` targets a repo-stored `videos/<video-name>/images/` or `clips/` PNG."""
+    """Return True when `path` targets a repo-stored `videos/<episode>/clips/` PNG."""
     parts = path.parts
     for idx in range(len(parts) - 2):
         if parts[idx] == "videos" and parts[idx + 2] in ("images", "clips"):
@@ -2518,7 +2521,7 @@ def inspect_frame(
     """Extract an exact frame (by index N or timestamp) from a rendered video (or inspect a PNG),
     optionally draw SMPTE 16:9 safe-zone overlays, and optionally compute a pixel-level visual diff.
 
-    When saving into a repo-stored `videos/<video-name>/images/` directory (or when `max_resolution`
+    When saving into a repo-stored `videos/<episode>/clips/` directory (or when `max_resolution`
     is explicitly provided), outputs are automatically capped at HD (`1280x720`) via Lanczos scaling
     for fast, lightweight, sharp mobile inspection without bloating the repo."""
     from PIL import Image
@@ -2615,7 +2618,7 @@ def export_shot_preview_png(
     media_dir: str | Path | None = None,
 ) -> Path:
     """Render a single repo-stored shot preview PNG at HD (`1280x720`) into
-    `videos/<video-name>/images/` (fast, lightweight, sharp mobile inspection
+    `videos/<episode>/clips/` (fast, lightweight, sharp mobile inspection
     without bloating the repo)."""
     root = Path(repo_root)
     src_path = Path(source_file)
@@ -3099,7 +3102,7 @@ def discover_default_package_files(
         thumb_manifest = thumbs_dir / "manifest.json"
         if thumb_manifest.is_file() and thumb_manifest not in candidates:
             candidates.append(thumb_manifest)
-    # Include dubbing stems from canonical dist/dubbing_stems/ (and legacy dist/stems/)
+    # Include dubbing stems from canonical videos/<episode>/dubbing_stems/
     for stems_dir in (dist_dir / "dubbing_stems", dist_dir / "stems"):
         if stems_dir.is_dir():
             for stem_file in sorted(list(stems_dir.glob("*.wav")) + [stems_dir / "stems_manifest.json"]):
@@ -3283,19 +3286,12 @@ def main(argv: list[str] | None = None):
         "--profile",
         choices=(
             *audio_master.EXPORT_PROFILES.keys(),
-            *audio_master.OPTIONAL_VERTICAL_PROFILES.keys(),
-            "vertical_1080p30",
+            *audio_master.EXPORT_PROFILE_ALIASES.keys(),
         ),
         default=None,
         help=(
-            "Canonical main 16:9 export profile (youtube-8k60 or facebook-1080p60), "
-            "or opt-in vertical-1080p30 when --enable-vertical-profile is explicitly passed."
+            "Canonical main 16:9 export profile (youtube-8k60 / youtube or facebook-1080p60 / facebook)."
         ),
-    )
-    parser.add_argument(
-        "--enable-vertical-profile",
-        action="store_true",
-        help="Explicitly opt into OPTIONAL_VERTICAL_PROFILES (disabled by default; never enabled for iraq-digital-govt).",
     )
     parser.add_argument(
         "--two-pass",
@@ -3342,7 +3338,14 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--dry-run", action="store_true", help="Print planned pipeline actions as JSON without invoking Manim or FFmpeg.")
     parser.add_argument("--log-level", default="INFO", choices=("DEBUG", "INFO", "WARNING", "ERROR"), help="Logging verbosity level (default: INFO).")
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
-    parser.add_argument("--master", action="store_true", help="Render 4K60 master video (lossless mezzanine + merged chapter SFX).")
+    parser.add_argument("--master", action="store_true", help="Render 4K60 (or 8K60 with --master-resolution 8k) master video (lossless mezzanine + merged chapter SFX).")
+    parser.add_argument("--8k", dest="render_8k", action="store_true", help="Render native 8K60 (7680x4320 @ 60fps) master video with 8K plates and lossless mezzanine.")
+    parser.add_argument(
+        "--master-resolution",
+        choices=("4k", "8k"),
+        default="4k",
+        help="Target resolution for --master renders (4k=3840x2160@60fps, 8k=7680x4320@60fps; default: 4k).",
+    )
     parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
     parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapters, shots, and smoke stills (default: 1).")
     parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
@@ -3361,6 +3364,7 @@ def main(argv: list[str] | None = None):
         args.export_clips,
         args.preview,
         args.master,
+        args.render_8k,
         args.draft,
         args.watch,
         args.frame is not None,
@@ -3382,7 +3386,16 @@ def main(argv: list[str] | None = None):
     ep_chapters = discover_episode_chapters(episode_dir, repo_root=REPO_ROOT)
 
     if args.dry_run:
-        dry_mode = "master" if args.master else ("draft" if args.draft else ("preview" if (args.preview or args.watch) else None))
+        if args.render_8k or (args.master and args.master_resolution == "8k"):
+            dry_mode = "8k"
+        elif args.master:
+            dry_mode = "master"
+        elif args.draft:
+            dry_mode = "draft"
+        elif args.preview or args.watch:
+            dry_mode = "preview"
+        else:
+            dry_mode = None
         planned_shots = parse_shot_list(args.shots)
         if not planned_shots and args.section:
             planned_shots = resolve_section_targets(args.section, repo_root=REPO_ROOT, episode=args.episode)
@@ -3429,8 +3442,8 @@ def main(argv: list[str] | None = None):
             "episode_dir": str(episode_dir),
             "log_level": args.log_level,
             "mode": dry_mode,
+            "plate_resolution": _plate_resolution_for_mode(dry_mode or "preview"),
             "profile": args.profile,
-            "enable_vertical_profile": bool(args.enable_vertical_profile),
             "two_pass": bool(args.two_pass),
             "watch": bool(args.watch),
             "chapter": args.chapter,
@@ -3474,19 +3487,19 @@ def main(argv: list[str] | None = None):
                 plan["render_commands"] = clip_cmds
         if args.profile:
             try:
-                profile_spec = audio_master.get_export_profile(
-                    args.profile,
-                    enable_vertical_profile=bool(args.enable_vertical_profile),
-                )
+                profile_spec = audio_master.get_export_profile(args.profile)
             except ValueError as exc:
                 parser.error(str(exc))
-            if args.master and not args.video:
+            if (args.master or args.render_8k) and not args.video:
                 ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
                 planned_src = ep_build_dir / f"{ep_stem}_master_mezzanine{ext}"
                 plan["skip_lossy_finalize"] = True
                 plan["cleanup_intermediates"] = not bool(args.keep_intermediates)
             else:
                 planned_src = Path(args.video) if args.video else (ep_dist_dir / f"{ep_stem}_master.mp4")
+                if args.finalize:
+                    plan["skip_lossy_finalize"] = True
+                    plan["single_pass_finalize_profile"] = True
             planned_out = Path(args.out) if args.out else (ep_dist_dir / str(profile_spec["default_filename"]))
             plan["export_profile"] = profile_spec
             plan["export_source"] = str(planned_src)
@@ -3498,7 +3511,6 @@ def main(argv: list[str] | None = None):
                     args.profile,
                     passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / "x264_2pass",
                     audio_path=args.voice,
-                    enable_vertical_profile=bool(args.enable_vertical_profile),
                 )
                 plan["export_cmds"] = [pass1_cmd, pass2_cmd]
                 plan["export_cmd"] = pass2_cmd
@@ -3508,7 +3520,6 @@ def main(argv: list[str] | None = None):
                     planned_out,
                     args.profile,
                     audio_path=args.voice,
-                    enable_vertical_profile=bool(args.enable_vertical_profile),
                 )
         print(json.dumps(plan, ensure_ascii=False, indent=2))
         return
@@ -3578,8 +3589,15 @@ def main(argv: list[str] | None = None):
     profile_audio_override: Path | None = None
     temp_intermediates: list[Path] = []
 
-    if args.preview or args.master or args.draft or args.watch:
-        mode = "master" if args.master else ("draft" if args.draft else "preview")
+    if args.preview or args.master or args.render_8k or args.draft or args.watch:
+        if args.render_8k or (args.master and args.master_resolution == "8k"):
+            mode = "8k"
+        elif args.master:
+            mode = "master"
+        elif args.draft:
+            mode = "draft"
+        else:
+            mode = "preview"
         explicit_shots = parse_shot_list(args.shots)
         if not explicit_shots and args.section:
             explicit_shots = resolve_section_targets(args.section, repo_root=REPO_ROOT, episode=args.episode)
@@ -3642,7 +3660,7 @@ def main(argv: list[str] | None = None):
                     episode=args.episode,
                     lossless=bool(args.lossless_intermediates),
                 )
-                if mode == "master":
+                if mode in ("master", "8k"):
                     ext = ".mov" if args.mezzanine_codec == "prores" else ".mkv"
                     mezz_out = ep_build_dir / f"{ep_stem}_master_mezzanine{ext}"
                     concat_chapters_crossfade(
@@ -3799,25 +3817,67 @@ def main(argv: list[str] | None = None):
             print(json.dumps(insp, ensure_ascii=False, indent=2))
 
     if args.finalize:
-        if not args.video or not args.voice or not args.out:
-            parser.error("--finalize requires --video, --voice, and --out")
+        if not args.video or not args.voice or (not args.out and not args.profile):
+            parser.error("--finalize requires --video, --voice, and --out (or --profile)")
         stems_target = (
             args.stems_dir or str(ep_dist_dir / "dubbing_stems")
             if args.export_stems
             else None
         )
         resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ep_build_dir)
-        out = audio_master.finalize_master(
-            args.video, args.voice, args.out,
-            timeline_path=resolved_tl, music_path=args.music,
-            standard=args.standard, codec=args.codec,
-            export_stems_dir=stems_target,
-            tension_ducking=True,
-        )
-        produced_video = out
-        produced_has_audio = True
-        print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
-    elif args.export_stems and not (args.master and args.voice):
+        if args.profile:
+            # Single-pass routing: mix audio to a temporary float32 WAV (when music/SFX
+            # are present) and hand source video + audio directly to export_for_profile()
+            # so we never double-encode video via finalize_master() + export_for_profile().
+            src_vid = Path(args.video)
+            if stems_target:
+                audio_master.export_dubbing_stems(
+                    args.voice,
+                    stems_target,
+                    timeline_path=resolved_tl,
+                    music_path=args.music,
+                    reference_media=src_vid,
+                    standard=args.standard,
+                )
+            profile_audio_override = Path(args.voice)
+            profile_sounds = _load_profile_mix_sounds(resolved_tl, None)
+            if args.music or profile_sounds:
+                tmp_mix_wav = ep_build_dir / f".{src_vid.stem}_finalize_profile_mix.wav"
+                tmp_mix_wav.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    dur = audio_master.probe_media_duration(src_vid)
+                    mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+                        args.voice,
+                        tmp_mix_wav,
+                        duration=dur,
+                        music_path=args.music,
+                        sounds=profile_sounds,
+                    )
+                    subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
+                except Exception:
+                    tmp_mix_wav.unlink(missing_ok=True)
+                    raise
+                profile_audio_override = tmp_mix_wav
+                if not args.keep_intermediates:
+                    temp_intermediates.append(tmp_mix_wav)
+            produced_video = src_vid
+            produced_has_audio = False
+            print(
+                f"[build_video] routing --finalize directly into --profile {args.profile} "
+                "(single video encode pass)"
+            )
+        else:
+            out = audio_master.finalize_master(
+                args.video, args.voice, args.out,
+                timeline_path=resolved_tl, music_path=args.music,
+                standard=args.standard, codec=args.codec,
+                export_stems_dir=stems_target,
+                tension_ducking=True,
+            )
+            produced_video = out
+            produced_has_audio = True
+            print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
+    elif args.export_stems and not ((args.master or args.render_8k) and args.voice):
         if not args.voice:
             parser.error("--dubbing-stems/--export-stems requires --voice")
         stems_target = args.stems_dir or args.out or str(ep_dist_dir / "dubbing_stems")
@@ -3835,10 +3895,7 @@ def main(argv: list[str] | None = None):
 
     if args.profile:
         try:
-            profile_spec = audio_master.get_export_profile(
-                args.profile,
-                enable_vertical_profile=bool(args.enable_vertical_profile),
-            )
+            profile_spec = audio_master.get_export_profile(args.profile)
         except ValueError as exc:
             parser.error(str(exc))
         default_master = ep_dist_dir / f"{ep_stem}_master.mp4"
@@ -3850,7 +3907,7 @@ def main(argv: list[str] | None = None):
             src_video = default_master
         else:
             parser.error("--profile requires --video (or --master / an existing master video)")
-        if args.out and not args.finalize:
+        if args.out:
             export_out = Path(args.out)
         else:
             export_out = ep_dist_dir / str(profile_spec["default_filename"])
@@ -3864,8 +3921,6 @@ def main(argv: list[str] | None = None):
         }
         if args.two_pass:
             export_kwargs["two_pass"] = True
-        if args.enable_vertical_profile:
-            export_kwargs["enable_vertical_profile"] = True
         try:
             exported = audio_master.export_for_profile(
                 src_video,

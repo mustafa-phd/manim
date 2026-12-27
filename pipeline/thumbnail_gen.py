@@ -171,16 +171,6 @@ COVER_PROFILES: dict[str, dict[str, object]] = {
         "future_episodes_only": False,
         "enabled_for_current_episode": True,
     },
-    "vertical-9x16": {
-        "name": "vertical-9x16",
-        "platform": "vertical",
-        "width": VERTICAL_COVER_WIDTH,
-        "height": VERTICAL_COVER_HEIGHT,
-        "aspect_ratio": "9:16",
-        "orientation": "portrait",
-        "future_episodes_only": True,
-        "enabled_for_current_episode": False,
-    },
 }
 
 
@@ -198,12 +188,7 @@ def compute_safe_box(
     height: int,
     profile: str = DEFAULT_COVER_PROFILE,
 ) -> tuple[int, int, int, int]:
-    """Compute safe content box for 16:9 (10% margins) or 9:16 (top 15%, bottom 35%, sides 10%)."""
-    if profile == "vertical-9x16" or height > width:
-        mx = int(width * 0.10)
-        top = int(height * 0.15)
-        bottom = height - int(height * 0.35)
-        return (mx, top, width - mx, bottom)
+    """Compute safe content box for 16:9 covers (10% margins)."""
     mx = int(width * 0.10)
     my = int(height * 0.10)
     return (mx, my, width - mx, height - my)
@@ -218,8 +203,6 @@ def compute_timestamp_exclusion_box(
 
     Covers YouTube's bottom-right duration badge overlay (~22% width x ~14%+ height).
     """
-    if profile == "vertical-9x16" or height > width:
-        return (0, height - int(height * 0.35), width, height)
     tx0 = int(round(width * 0.78))
     ty0 = int(round(height * (1760.0 / THUMB_HEIGHT)))
     return (tx0, ty0, width, height)
@@ -711,18 +694,6 @@ class ThumbnailSpec:
                 f"Cover profile {self.profile!r} requires exact resolution {expected_w}x{expected_h}, "
                 f"got {self.width}x{self.height}."
             )
-        if self.profile == "vertical-9x16":
-            out_resolved = Path(self.output_path).resolve()
-            forbidden_dirs = (
-                (REPO_ROOT / "dist").resolve(),
-                (REPO_ROOT / "videos" / "iraq-digital-govt").resolve(),
-            )
-            for fdir in forbidden_dirs:
-                if out_resolved == fdir or fdir in out_resolved.parents:
-                    raise ValueError(
-                        "Cover profile 'vertical-9x16' is for future episodes only and is strictly "
-                        f"disabled for iraq-digital-govt / dist/: {self.output_path}"
-                    )
         q1_clean = self.question_primary.strip()
         q2_clean = self.question_secondary.strip()
         if not q1_clean or not q2_clean:
@@ -1898,6 +1869,11 @@ def _build_cli() -> argparse.ArgumentParser:
         )
     )
     parser.add_argument(
+        "--episode",
+        default=None,
+        help="Episode slug under videos/ or explicit episode directory (routes default output-dir/manifest to videos/<episode>/thumbnails/).",
+    )
+    parser.add_argument(
         "--ab-variants",
         action="store_true",
         help="Alias for generating canonical YouTube 4K + Facebook 1080p covers and updating manifest.json.",
@@ -1906,7 +1882,7 @@ def _build_cli() -> argparse.ArgumentParser:
         "--profile",
         default=DEFAULT_COVER_PROFILE,
         choices=tuple(COVER_PROFILES.keys()),
-        help="Target platform cover profile (vertical-9x16 is for future episodes only).",
+        help="Target 16:9 platform cover profile (youtube-4k or facebook-1080p).",
     )
     parser.add_argument("--variant-id", default="variant_b", help="Variant identifier.")
     parser.add_argument(
@@ -1920,13 +1896,22 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--subtitle", default=DEFAULT_SUBTITLE, help="Subtitle pillars row matching modeg-bg.png.")
     parser.add_argument("--backdrop", default=None, help="Optional explicit backdrop image path.")
     parser.add_argument("--output", default=None, help="Output PNG path (single mode).")
-    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Output directory (dual-render mode).")
-    parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST_JSON), help="Optional JSON manifest path.")
+    parser.add_argument("--output-dir", default=None, help="Output directory (dual-render mode; defaults to videos/<episode>/thumbnails).")
+    parser.add_argument("--manifest", default=None, help="Optional JSON manifest path (defaults to <output-dir>/manifest.json).")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_cli().parse_args(argv)
+    if args.episode:
+        ep_raw = Path(args.episode)
+        ep_dir = ep_raw if ep_raw.is_absolute() or ep_raw.is_dir() else (REPO_ROOT / "videos" / args.episode)
+        default_out_dir = ep_dir / "thumbnails"
+    else:
+        default_out_dir = DEFAULT_OUTPUT_DIR
+    resolved_out_dir = Path(args.output_dir) if args.output_dir else default_out_dir
+    resolved_manifest = Path(args.manifest) if args.manifest else (resolved_out_dir / "manifest.json")
+    default_single_png = resolved_out_dir / DEFAULT_OUTPUT_PNG.name
     single_override = any(
         (
             args.primary is not None,
@@ -1940,9 +1925,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if args.ab_variants or not single_override:
         meta = generate_platform_covers(
-            output_dir=Path(args.output_dir),
+            output_dir=resolved_out_dir,
             youtube_output_path=Path(args.output) if args.output else None,
-            manifest_path=Path(args.manifest) if args.manifest else None,
+            manifest_path=resolved_manifest,
         )
     else:
         spec = ThumbnailSpec(
@@ -1952,8 +1937,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             question_secondary=args.secondary or DEFAULT_HEADLINE_LINE2,
             subtitle=args.subtitle,
             backdrop_image_path=args.backdrop,
-            output_path=Path(args.output) if args.output else DEFAULT_OUTPUT_PNG,
-            manifest_path=Path(args.manifest) if args.manifest else None,
+            output_path=Path(args.output) if args.output else default_single_png,
+            manifest_path=resolved_manifest,
             profile=args.profile,
             include_logo=False,
         )

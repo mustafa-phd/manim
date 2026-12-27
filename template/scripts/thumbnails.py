@@ -48,7 +48,6 @@ YOUTUBE_MAX_UPLOAD_BYTES = 2_000_000
 COVER_PROFILES: dict[str, tuple[int, int]] = {
     "youtube-4k": (3840, 2160),
     "facebook-1080p": (1920, 1080),
-    "vertical-9x16": (1080, 1920),  # Future episodes only
 }
 DEFAULT_COVER_PROFILE = "youtube-4k"
 SAFE_MARGIN_X = int(THUMB_WIDTH * 0.10)   # 384
@@ -71,14 +70,9 @@ def _compute_profile_boxes(profile: str) -> tuple[int, int, tuple[int, int, int,
             f"Unknown cover profile {profile!r}; expected one of {tuple(COVER_PROFILES.keys())}."
         )
     w, h = COVER_PROFILES[profile]
-    if profile == "vertical-9x16" or h > w:
-        mx = int(w * 0.10)
-        safe = (mx, int(h * 0.15), w - mx, h - int(h * 0.35))
-        ts = (0, h - int(h * 0.35), w, h)
-    else:
-        mx, my = int(w * 0.10), int(h * 0.10)
-        safe = (mx, my, w - mx, h - my)
-        ts = (int(round(w * 3120.0 / THUMB_WIDTH)), int(round(h * 1760.0 / THUMB_HEIGHT)), w, h)
+    mx, my = int(w * 0.10), int(h * 0.10)
+    safe = (mx, my, w - mx, h - my)
+    ts = (int(round(w * 3120.0 / THUMB_WIDTH)), int(round(h * 1760.0 / THUMB_HEIGHT)), w, h)
     return w, h, safe, ts
 
 
@@ -400,7 +394,7 @@ def render_thumbnail(
     youtube_upload_out: str | Path | None = None,
     export_youtube_jpeg: bool | None = None,
 ) -> dict:
-    """Render a clean editorial Arabic cover PNG (youtube-4k, facebook-1080p, or future-only vertical-9x16).
+    """Render a clean editorial Arabic cover PNG (youtube-4k or facebook-1080p).
 
     When ``emblem_path`` is provided, composites the official emblem on the right inside a clean
     pure-white square (``EMBLEM_STYLE == 'clean_white_square'``) strictly above the timestamp
@@ -527,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
         "--profile",
         default=DEFAULT_COVER_PROFILE,
         choices=tuple(COVER_PROFILES.keys()),
-        help="Target platform cover profile (youtube-4k, facebook-1080p, or future-only vertical-9x16).",
+        help="Target 16:9 platform cover profile (youtube-4k or facebook-1080p).",
     )
     parser.add_argument("--emblem", default=None, help="Optional official emblem image path.")
     parser.add_argument("--out", default="thumbnails/episode_4k.png", help="Output PNG path.")

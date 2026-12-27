@@ -298,158 +298,15 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
     },
 }
 
-# Strictly opt-in 9:16 vertical profile registry for FUTURE episodes only.
-# NEVER included in EXPORT_PROFILES and NEVER enabled by default for `iraq-digital-govt`.
-# Requires explicit `enable_vertical_profile=True` / `--enable-vertical-profile`.
-OPTIONAL_VERTICAL_PROFILES: dict[str, dict[str, object]] = {
-    "vertical-1080p30": {
-        "name": "vertical-1080p30",
-        "aliases": ("vertical_1080p30", "vertical-9x16-30fps", "vertical_9x16_30fps", "vertical-9x16", "vertical_9x16"),
-        "opt_in_only": True,
-        "enabled_for_current_episode": False,
-        "platform": "cross_platform_vertical",
-        "aspect_ratio": "9:16",
-        "width": 1080,
-        "height": 1920,
-        "resolution": "1080x1920",
-        "fps": 30,
-        "scan_type": "progressive",
-        "interlaced": False,
-        "video_codec": "libx264",
-        "video_profile": "high",
-        "video_level": "4.1",
-        "entropy_coding": "cabac",
-        "coder": 1,
-        "pix_fmt": "yuv420p",
-        "rate_control_mode": "constrained_vbr",
-        "supports_two_pass": True,
-        "video_bitrate": "6M",
-        "min_bitrate_floor": "5M",
-        "maxrate": "8M",
-        "bufsize": "12M",
-        "video_bitrate_mbps": 6,
-        "maxrate_mbps": 8,
-        "bufsize_mbps": 12,
-        "bitrate_range_mbps": "5-8",
-        "gop_seconds": 2,
-        "gop_frames": 60,
-        "closed_gop": True,
-        "sc_threshold": 0,
-        "b_frames": 2,
-        "refs": 4,
-        "tune": "animation",
-        "aq_mode": 2,
-        "deblock": "1,1",
-        "preset": "slow",
-        "color_space": "bt709",
-        "color_primaries": "bt709",
-        "color_trc": "bt709",
-        "color_range": "tv",
-        "faststart": True,
-        "audio_codec": "aac",
-        "audio_profile": "aac_low",
-        "audio_bitrate": "256k",
-        "audio_sample_rate": 48000,
-        "audio_channels": 2,
-        "loudness_standard": "youtube",
-        "loudness_lufs": -14.0,
-        "true_peak_dbtp": -1.0,
-        "default_filename": "vertical_1080p30.mp4",
-    },
-}
-
-_OPTIONAL_VERTICAL_PROFILE_ALIASES: dict[str, str] = {
-    "vertical_1080p30": "vertical-1080p30",
-    "vertical-9x16-30fps": "vertical-1080p30",
-    "vertical_9x16_30fps": "vertical-1080p30",
-    "vertical-9x16": "vertical-1080p30",
-    "vertical_9x16": "vertical-1080p30",
-}
-
-# Future-only 9:16 vertical reference specification (DOCUMENTATION ONLY — NEVER enabled
-# for `iraq-digital-govt`, never registered in EXPORT_PROFILES or CLI flags).
-# Canonical future-episode baseline: 1080x1920 @ 30 fps, 5-8 Mbps Constrained VBR
-# (minimum appropriate bitrate), progressive, CABAC, Closed GOP 2s (60 frames),
-# BT.709, +faststart, AAC-LC 48 kHz.
-FUTURE_VERTICAL_9X16_REFERENCE_SPEC: dict[str, object] = {
-    "enabled_for_current_episode": False,
-    "scope": "future_episodes_reference_only",
-    "canonical_baseline": (
-        "1080x1920 @ 30 fps, 5-8 Mbps Constrained VBR (minimum appropriate bitrate), "
-        "progressive, CABAC, Closed GOP 2s (60 frames), BT.709, +faststart, AAC-LC 48 kHz"
-    ),
-    "aspect_ratio": "9:16",
-    "resolution": "1080x1920",
-    "width": 1080,
-    "height": 1920,
-    "fps": 30,
-    "recommended_default_fps": 30,
-    "scan_type": "progressive",
-    "interlaced": False,
-    "video_codec": "libx264",
-    "video_profile": "high",
-    "video_level": "4.1",
-    "entropy_coding": "cabac",
-    "coder": 1,
-    "pix_fmt": "yuv420p",
-    "rate_control_mode": "constrained_vbr",
-    "video_bitrate": "6M",
-    "min_bitrate_floor": "5M",
-    "maxrate": "8M",
-    "bufsize": "12M",
-    "bitrate_range_mbps": "5-8",
-    "closed_gop": True,
-    "gop_seconds": 2,
-    "gop_frames": 60,
-    "sc_threshold": 0,
-    "b_frames": 2,
-    "refs": 4,
-    "tune": "animation",
-    "color_space": "bt709",
-    "color_primaries": "bt709",
-    "color_trc": "bt709",
-    "color_range": "tv",
-    "faststart": True,
-    "audio_codec": "aac",
-    "audio_profile": "aac_low",
-    "audio_sample_rate": 48000,
-    "audio_channels": 2,
-    "audio_bitrate": "256k",
-    "loudness_lufs": -14.0,
-    "true_peak_dbtp": -1.0,
-    "fps_decision_rationale": (
-        "Canonical future-episode baseline is 1080x1920 @ 30 fps at 5-8 Mbps Constrained VBR "
-        "(6M target, 5M minimum appropriate floor, 8M maxrate, 12M 2s VBV buffer, progressive, "
-        "CABAC, Closed GOP 2s = 60 frames, Level 4.1, BT.709, +faststart, AAC-LC 48 kHz) "
-        "for cross-platform 9:16 delivery (YouTube Shorts, Facebook Reels, TikTok): TikTok and "
-        "Facebook Reels aggressively re-encode uploads down to ~2-6 Mbps and smear 60 fps motion "
-        "when bitrate-starved, whereas 30 fps doubles bits-per-frame for razor-sharp Arabic Manim "
-        "typography and vector charts. Use 60 fps (10M target, 8-12 Mbps Constrained VBR, "
-        "120-frame closed GOP, Level 4.2) only for YouTube-Shorts-primary motion-heavy clips "
-        "where YouTube preserves native 60 fps VP9/AV1 playback."
-    ),
-    "fps_options": {
-        "30fps_cross_platform_default": {
-            "fps": 30,
-            "video_level": "4.1",
-            "gop_frames": 60,
-            "video_bitrate": "6M",
-            "min_bitrate_floor": "5M",
-            "maxrate": "8M",
-            "bufsize": "12M",
-            "platforms": ["youtube_shorts", "facebook_reels", "tiktok"],
-        },
-        "60fps_youtube_high_motion": {
-            "fps": 60,
-            "video_level": "4.2",
-            "gop_frames": 120,
-            "video_bitrate": "10M",
-            "min_bitrate_floor": "8M",
-            "maxrate": "12M",
-            "bufsize": "20M",
-            "platforms": ["youtube_shorts"],
-        },
-    },
+EXPORT_PROFILE_ALIASES: dict[str, str] = {
+    "youtube": "youtube-8k60",
+    "youtube-8k": "youtube-8k60",
+    "youtube_8k60": "youtube-8k60",
+    "8k": "youtube-8k60",
+    "facebook": "facebook-1080p60",
+    "facebook-1080p": "facebook-1080p60",
+    "facebook_1080p60": "facebook-1080p60",
+    "fb": "facebook-1080p60",
 }
 
 # Optimal Gemini 3.8 Flash TTS audio ingest, resampling, broadcast voice clarity,
@@ -1530,54 +1387,6 @@ def write_vtt_ar(cues: Sequence[Mapping], path: str | Path, language: str = "ar"
     return dest
 
 
-def retime_cues_to_timeline(
-    cues: Sequence[Mapping],
-    target_duration: float | None = None,
-    max_cps: float = CANONICAL_AR_MAX_CPS,
-    min_dur: float = 5 / 6,
-    max_dur: float = 7.0,
-    gap: float = 0.085,
-    apply_rtl: bool = True,
-) -> list[dict]:
-    """Re-time existing subtitle cues proportionally to `target_duration` (or compact
-    natural reading speed if `target_duration` is omitted) while strictly preserving
-    Netflix Arabic compliance (`<= max_cps`, `[min_dur, max_dur]`, `>= gap`, RTL marks)."""
-    if not cues:
-        return []
-
-    min_durs = []
-    orig_durs = []
-    for c in cues:
-        lines = [cap_mod.apply_rtl_marks(ln) if apply_rtl else ln for ln in c["lines"]]
-        vis = cap_mod._cue_visible_chars(lines)
-        # Keep slight 0.25 CPS headroom below max_cps to avoid floating-point boundary exceedance
-        safe_cps = max(1.0, max_cps - 0.25)
-        need = max(min_dur + 0.002, vis / safe_cps)
-        min_durs.append(min(max_dur, need))
-        orig_durs.append(max(need, min(max_dur, float(c["end"]) - float(c["start"]))))
-
-    total_gaps = max(0, len(cues) - 1) * gap
-    min_total = sum(min_durs) + total_gaps
-    desired_total = max(min_total, float(target_duration)) if target_duration is not None else min_total
-    extra_budget = max(0.0, desired_total - min_total)
-
-    slack_weights = [max(0.0, min(max_dur, od) - md) for od, md in zip(orig_durs, min_durs)]
-    total_slack = sum(slack_weights)
-
-    retimed: list[dict] = []
-    cursor = 0.0
-    for idx, c in enumerate(cues):
-        lines = [cap_mod.apply_rtl_marks(ln) if apply_rtl else ln for ln in c["lines"]]
-        add = (extra_budget * (slack_weights[idx] / total_slack)) if total_slack > 1e-6 else 0.0
-        dur = min(max_dur, max(min_durs[idx], min_durs[idx] + add))
-        start = round(cursor, 3)
-        end = round(cursor + dur, 3)
-        retimed.append({"start": start, "end": end, "lines": lines})
-        cursor = end + gap
-
-    return retimed
-
-
 def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
                                   stem="captions", max_cpl=42, max_cps=CANONICAL_AR_MAX_CPS,
                                   wps=3.2, max_sec=None, para_pause=0.35,
@@ -1623,33 +1432,6 @@ def escape_ffmpeg_filter_path(path: str | Path) -> str:
     for special in (":", "'", ",", ";", "[", "]"):
         escaped = escaped.replace(special, f"\\{special}")
     return escaped
-
-
-def build_subtitle_filter(subtitles_srt: str | Path, *,
-                          font_name: str = AR_FONT,
-                          font_size: int = 18,
-                          margin_v: int = 260) -> str:
-    """Build a hardened FFmpeg `subtitles` filter string with strict Noto Kufi Arabic
-    styling, WCAG AA opaque dark-indigo box background, and safe path escaping."""
-    if font_name != AR_FONT:
-        raise ValueError(f"Only {AR_FONT!r} is permitted for Arabic subtitle burn-in, got {font_name!r}")
-    esc = escape_ffmpeg_filter_path(subtitles_srt)
-    # ASS &HAABBGGRR: BackColour &H332B0012 = 80% opaque dark indigo #12002B;
-    # PrimaryColour &H00FFF7E6 = warm cream #FFF7E6 (>15:1 contrast ratio on #12002B).
-    style = (
-        f"FontName={AR_FONT},"
-        f"FontSize={int(font_size)},"
-        f"Bold=1,"
-        f"PrimaryColour=&H00FFF7E6,"
-        f"OutlineColour=&H002B0012,"
-        f"BackColour=&H332B0012,"
-        f"BorderStyle=4,"
-        f"Outline=2,"
-        f"Shadow=0,"
-        f"MarginV={int(margin_v)},"
-        f"Alignment=2"
-    )
-    return f"subtitles=filename={esc}:force_style='{style}'"
 
 
 def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> float:
@@ -2596,84 +2378,6 @@ def export_dubbing_stems(
     }
 
 
-def build_mla_dubbing_mix_cmd(
-    dub_voice_path: str | Path,
-    me_stem_path: str | Path,
-    out_wav: str | Path,
-    *,
-    standard: str = "youtube",
-    me_gain_db: float = 0.0,
-    use_soxr: bool | None = None,
-) -> list[str]:
-    """Build an FFmpeg command to mix an alternate-language dubbing voiceover (4th stem)
-    over the clean 48 kHz M&E stem (`me_stem_48khz.wav`) and loudness-normalize to target LUFS."""
-    if standard not in LOUDNESS_TARGETS:
-        raise ValueError(f"Unsupported loudness standard {standard!r}")
-    target = LOUDNESS_TARGETS[standard]
-    gain = float(me_gain_db)
-    if gain < MIN_GAIN_DB or gain > MAX_GAIN_DB:
-        raise ValueError(f"me_gain_db={gain} outside [{MIN_GAIN_DB}, {MAX_GAIN_DB}]")
-    mix_fmt = _mix_format_filter(use_soxr=use_soxr)
-    filt = (
-        f"[0:a]{mix_fmt}[dub];"
-        f"[1:a]{mix_fmt},"
-        f"volume={gain:.2f}dB[me];"
-        f"[dub][me]amix=inputs=2:duration=longest:normalize=0,"
-        f"{PEAK_LIMITER_FILTER},"
-        f"loudnorm=I={target['lufs']:.1f}:TP={target['tp']:.1f}:LRA=11[outa]"
-    )
-    return [
-        "ffmpeg", "-y",
-        "-i", str(dub_voice_path),
-        "-i", str(me_stem_path),
-        "-filter_complex", filt,
-        "-map", "[outa]",
-        "-c:a", DUBBING_STEM_CODEC,
-        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-        "-ac", str(DUBBING_STEM_CHANNELS),
-        str(out_wav),
-    ]
-
-
-def build_mla_mux_cmd(
-    video_path: str | Path,
-    audio_tracks: Sequence[dict[str, str | Path]],
-    out_video: str | Path,
-    *,
-    audio_bitrate: str = "256k",
-) -> list[str]:
-    """Build an FFmpeg command to mux Multi-Language Audio (MLA) tracks into one MP4 container.
-
-    Each entry in `audio_tracks` is a dict with:
-      - `path`: path to audio track (WAV/AAC/M4A)
-      - `lang`: ISO-639-2 language code (e.g. `'ara'`, `'eng'`)
-      - `title`: human-readable track label (e.g. `'Arabic (Iraq)'`, `'English Dub'`)
-      - `default` (optional bool): marks track disposition as default
-    """
-    if not audio_tracks:
-        raise ValueError("audio_tracks must contain at least one language audio track")
-    cmd: list[str] = ["ffmpeg", "-y", "-i", str(video_path)]
-    for track in audio_tracks:
-        cmd.extend(["-i", str(track["path"])])
-    cmd.extend(["-map", "0:v:0"])
-    for idx in range(len(audio_tracks)):
-        cmd.extend(["-map", f"{idx + 1}:a:0"])
-    cmd.extend(["-c:v", "copy", "-c:a", "aac", "-b:a", str(audio_bitrate), "-ar", str(DUBBING_STEM_SAMPLE_RATE)])
-    for idx, track in enumerate(audio_tracks):
-        lang = str(track.get("lang") or "und")
-        title = str(track.get("title") or lang)
-        cmd.extend([
-            f"-metadata:s:a:{idx}", f"language={lang}",
-            f"-metadata:s:a:{idx}", f"title={title}",
-        ])
-        if track.get("default") or (idx == 0 and not any(t.get("default") for t in audio_tracks)):
-            cmd.extend([f"-disposition:a:{idx}", "default"])
-        else:
-            cmd.extend([f"-disposition:a:{idx}", "0"])
-    cmd.extend(["-movflags", "+faststart", str(out_video)])
-    return cmd
-
-
 def _normalize_mla_lang(dub_lang: str) -> tuple[str, str]:
     """Validate and normalize `--dub-lang` into `(bcp47_tag, iso_639_2_code)`."""
     raw = str(dub_lang or "").strip()
@@ -3373,25 +3077,6 @@ def resolve_episode_dist_dir(
     return Path(repo_root) / "videos" / slug
 
 
-def resolve_episode_export_path(
-    profile_name: str,
-    *,
-    episode_slug: str = DEFAULT_EPISODE_SLUG,
-    out_dir: str | Path | None = None,
-    enable_vertical_profile: bool = False,
-    repo_root: str | Path = REPO_ROOT,
-) -> Path:
-    """Resolve an episode-scoped export output MP4 path for `profile_name`."""
-    spec = get_export_profile(profile_name, enable_vertical_profile=enable_vertical_profile)
-    slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
-    if not _EPISODE_SLUG_RE.match(slug):
-        raise ValueError(f"Invalid episode_slug {episode_slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
-    dest_dir = Path(out_dir) if out_dir is not None else resolve_episode_dist_dir(slug, repo_root=repo_root)
-    stem = _resolve_episode_output_stem(slug)
-    prof_token = str(spec["name"]).replace("-", "_")
-    return dest_dir / f"{stem}_{prof_token}.mp4"
-
-
 def build_tts_mastering_filter(
     *,
     use_soxr: bool | None = None,
@@ -3707,26 +3392,13 @@ def _is_interlaced_field_order(field_order: str | None) -> bool:
     return (field_order or "").strip().lower() in {"tt", "bb", "tb", "bt"}
 
 
-def get_export_profile(
-    profile_name: str,
-    *,
-    enable_vertical_profile: bool = False,
-) -> dict[str, object]:
-    """Return a deep copy of a canonical main 16:9 export profile specification,
-    or an opt-in 9:16 vertical profile from `OPTIONAL_VERTICAL_PROFILES` only
-    when `enable_vertical_profile=True`."""
+def get_export_profile(profile_name: str) -> dict[str, object]:
+    """Return a deep copy of a canonical main 16:9 export profile specification
+    (`youtube-8k60` or `facebook-1080p60`, accepting `youtube`/`facebook` aliases)."""
     key = str(profile_name or "").strip().lower()
-    if key in EXPORT_PROFILES:
-        return copy.deepcopy(EXPORT_PROFILES[key])
-    vkey = _OPTIONAL_VERTICAL_PROFILE_ALIASES.get(key, key)
-    if vkey in OPTIONAL_VERTICAL_PROFILES:
-        if not enable_vertical_profile:
-            raise ValueError(
-                f"Unsupported export profile {profile_name!r}: vertical 9:16 profiles are "
-                "opt-in only and disabled by default (pass enable_vertical_profile=True / "
-                "--enable-vertical-profile to opt in)."
-            )
-        return copy.deepcopy(OPTIONAL_VERTICAL_PROFILES[vkey])
+    canonical = EXPORT_PROFILE_ALIASES.get(key, key)
+    if canonical in EXPORT_PROFILES:
+        return copy.deepcopy(EXPORT_PROFILES[canonical])
     supported = ", ".join(EXPORT_PROFILES.keys())
     raise ValueError(f"Unsupported export profile {profile_name!r}; expected one of: {supported}")
 
@@ -3817,15 +3489,13 @@ def build_export_profile_cmd(
     measured_loudnorm: Mapping[str, object] | None = None,
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
-    enable_vertical_profile: bool = False,
     has_audio: bool = True,
     video_duration: float | None = None,
     loudnorm_pad_duration_s: float | None = None,
     audio_duration: float | None = None,
 ) -> list[str]:
-    """Construct the canonical FFmpeg command for an export profile
-    (`youtube-8k60`, `facebook-1080p60`, or opt-in `vertical-1080p30` /
-    `vertical-9x16-30fps` when `enable_vertical_profile=True`), enforcing
+    """Construct the canonical FFmpeg command for a 16:9 export profile
+    (`youtube-8k60` or `facebook-1080p60`), enforcing
     progressive scan, square pixels (`setsar=1`), CABAC, Constrained VBR (or
     capped CRF-VBV when `crf` is provided, or 2-pass VBR when `pass_num` is 1
     or 2), 2-second Closed GOP (`+cgop-ildct-ilme`), Manim-tuned B-frames/refs,
@@ -3844,7 +3514,7 @@ def build_export_profile_cmd(
         if not math.isfinite(float(video_duration)) or float(video_duration) <= 0.0:
             raise ValueError(f"video_duration must be finite and > 0, got {video_duration!r}")
 
-    spec = get_export_profile(profile_name, enable_vertical_profile=enable_vertical_profile)
+    spec = get_export_profile(profile_name)
     v_path = _validate_safe_path(video_path, label="video_path")
     o_path = (
         Path(os.devnull)
@@ -4017,7 +3687,6 @@ def build_export_profile_two_pass_cmds(
     apply_loudnorm: bool = True,
     use_soxr: bool | None = None,
     measured_loudnorm: Mapping[str, object] | None = None,
-    enable_vertical_profile: bool = False,
     has_audio: bool = True,
     video_duration: float | None = None,
     loudnorm_pad_duration_s: float | None = None,
@@ -4034,7 +3703,6 @@ def build_export_profile_two_pass_cmds(
         apply_loudnorm=False,
         pass_num=1,
         passlogfile=passlogfile,
-        enable_vertical_profile=enable_vertical_profile,
         has_audio=False,
     )
     pass2_cmd = build_export_profile_cmd(
@@ -4050,7 +3718,6 @@ def build_export_profile_two_pass_cmds(
         measured_loudnorm=measured_loudnorm,
         pass_num=2,
         passlogfile=passlogfile,
-        enable_vertical_profile=enable_vertical_profile,
         has_audio=has_audio,
         video_duration=video_duration,
         loudnorm_pad_duration_s=loudnorm_pad_duration_s,
@@ -4072,18 +3739,15 @@ def export_for_profile(
     two_pass: bool = False,
     use_soxr: bool | None = None,
     tts_mastering: bool = False,
-    enable_vertical_profile: bool = False,
     video_duration: float | None = None,
     timeout: float = DEFAULT_FINALIZE_TIMEOUT,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> Path:
     """Export a video using a canonical main 16:9 profile (`youtube-8k60` or
-    `facebook-1080p60`), or an opt-in 9:16 vertical profile when
-    `enable_vertical_profile=True`, with true two-pass linear loudnorm (`-14 LUFS`,
+    `facebook-1080p60`), with true two-pass linear loudnorm (`-14 LUFS`,
     `-1.0 dBTP`), clean silent mezzanine handling (`-an`), optional true 2-pass VBR
     (`two_pass=True`, automatically cleaning up temp passlogs), or capped CRF-VBV."""
-    # Validate profile & opt-in requirement before creating output directories or probing
-    spec = get_export_profile(profile_name, enable_vertical_profile=enable_vertical_profile)
+    spec = get_export_profile(profile_name)
     video_path = _validate_safe_path(video_path, label="video_path").resolve()
     out_file = _validate_safe_path(out_path, label="out_path").resolve()
     if audio_path is not None:
@@ -4202,7 +3866,6 @@ def export_for_profile(
                     apply_loudnorm=eff_apply_loudnorm,
                     use_soxr=use_soxr,
                     measured_loudnorm=eff_measured,
-                    enable_vertical_profile=enable_vertical_profile,
                     has_audio=has_audio,
                     video_duration=eff_video_dur,
                     loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
@@ -4223,7 +3886,6 @@ def export_for_profile(
                 apply_loudnorm=eff_apply_loudnorm,
                 use_soxr=use_soxr,
                 measured_loudnorm=eff_measured,
-                enable_vertical_profile=enable_vertical_profile,
                 has_audio=has_audio,
                 video_duration=eff_video_dur,
                 loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
@@ -4502,8 +4164,7 @@ __all__ = [
     "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
     "EXPORT_PROFILES",
-    "OPTIONAL_VERTICAL_PROFILES",
-    "FUTURE_VERTICAL_9X16_REFERENCE_SPEC",
+    "EXPORT_PROFILE_ALIASES",
     "GEMINI_TTS_AUDIO_SPEC",
     "DEFAULT_FFPROBE_TIMEOUT", "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FINALIZE_TIMEOUT", "DEFAULT_PACKAGE_TIMEOUT",
@@ -4514,16 +4175,15 @@ __all__ = [
     "MIN_LOUDNORM_DURATION_S", "LOUDNORM_SHORT_CLIP_PAD_S",
     "AAC_PRIMING_TRIM_SAMPLES", "MIN_AAC_TRIM_DURATION_S",
     "DEFAULT_DUBBING_STEMS_DIR", "DEFAULT_EPISODE_SLUG", "MLA_AUDIO_SPEC",
-    "resolve_episode_script_path", "resolve_episode_dist_dir", "resolve_episode_export_path",
-    "build_mla_dubbing_mix_cmd", "build_mla_mux_cmd",
+    "resolve_episode_script_path", "resolve_episode_dist_dir",
     "build_mla_standalone_export_cmd", "export_mla_audio_track",
     "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
     "align_voiceover_cues", "build_sfx_timeline",
     "compute_chapter_offsets", "merge_chapter_sfx_timelines",
     "build_tension_ducking_filter", "build_dynamic_ducked_mix_cmd",
-    "script_to_word_timings", "write_vtt_ar", "retime_cues_to_timeline",
+    "script_to_word_timings", "write_vtt_ar",
     "generate_captions_for_profile",
-    "escape_ffmpeg_filter_path", "build_subtitle_filter",
+    "escape_ffmpeg_filter_path",
     "probe_media_duration", "probe_audio_stream", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
     "ffmpeg_supports_soxr", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
