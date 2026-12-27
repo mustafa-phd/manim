@@ -108,10 +108,12 @@ def test_thumbnail_generator_4k_output_contrast_bg_and_safe_zones(tmp_path):
         overlaps_ts = not (x1 <= tx0 or tx1 <= x0 or y1 <= ty0 or ty1 <= y0)
         assert not overlaps_ts, f"{key} invades bottom-right timestamp exclusion zone."
 
-    # Verify timestamp corner itself remains clean background (no bright text/badges)
-    tx0, ty0, tx1, ty1 = TIMESTAMP_EXCLUSION_BOX
-    ts_crop = arr[ty0:ty1, tx0:tx1]
-    assert float(ts_crop.mean()) < 45.0
+    # Verify commanding pure-white MoDEG emblem panel on right (>= 72% frame height, pure #FFFFFF)
+    assert meta["emblem_height_ratio"] >= 0.72
+    ex0, ey0, ex1, ey1 = meta["emblem_box"]
+    assert (ey1 - ey0) / float(THUMB_HEIGHT) >= 0.72
+    emblem_pad_crop = arr[ey0 + 16 : ey0 + 56, ex0 + 16 : ex0 + 56].mean(axis=(0, 1))
+    assert float(emblem_pad_crop.min()) > 245.0, f"Expected pure-white emblem panel, got {emblem_pad_crop}"
 
 
 def test_deliverable_thumbnail_exists_and_matches_4k_spec():

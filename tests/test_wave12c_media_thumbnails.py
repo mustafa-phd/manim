@@ -57,15 +57,20 @@ def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
         assert im.mode == "RGB"
         arr = np.asarray(im, dtype=np.float32)
 
-    # Confirm subtle relief + typography dynamic range in left zone and clean dark timestamp corner
+    # Confirm subtle relief + typography dynamic range in left zone
     focal_crop = arr[350:1800, 120:1450]
     assert float(focal_crop.std()) > 12.0, "Expected rich visual dynamic range in cover left zone"
-    # Confirm clean pure-white square MoDEG emblem on the right side
-    emblem_corner = arr[440:480, 2240:2280].mean(axis=(0, 1))
-    assert float(emblem_corner.min()) > 245.0, f"Expected crisp pure white emblem square, got {emblem_corner}"
-    # Confirm clean dark bottom-right YouTube timestamp exclusion zone
-    ts_crop = arr[1760:2160, 3120:3840]
-    assert float(ts_crop.mean()) < 45.0, "Bottom-right YouTube timestamp zone must remain clean and dark"
+    # Confirm large commanding pure-white MoDEG emblem panel on the right side (>= 72% of frame height)
+    right_white = (arr[:2070, 1920:].min(axis=2) >= 245.0)
+    ys, _xs = np.where(right_white)
+    assert ys.size > 0, "Expected pure-white MoDEG emblem panel on right side"
+    emblem_h_ratio = float(ys.max() - ys.min() + 1) / 2160.0
+    assert emblem_h_ratio >= 0.72, f"MoDEG emblem panel shrunk too small: {emblem_h_ratio:.3f} < 0.72"
+    emblem_corner = arr[220:260, 2080:2120].mean(axis=(0, 1))
+    assert float(emblem_corner.min()) > 245.0, f"Expected crisp pure white emblem panel, got {emblem_corner}"
+    # Confirm deep #12002B indigo canvas on top-left corner
+    tl_rgb = arr[20:80, 20:80].mean(axis=(0, 1))
+    assert tl_rgb[2] > tl_rgb[0] > tl_rgb[1] and float(tl_rgb.mean()) < 40.0
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["hero_render_mode"] == "modeg_indigo_identity"
@@ -133,7 +138,9 @@ def test_platform_cover_profiles_youtube_4k_facebook_1080p_and_future_only_verti
             assert im.mode == "RGB"
             arr = np.asarray(im, dtype=np.float32)
         assert float(arr[175:900, 60:725].std()) > 12.0
-        assert float(arr[880:1080, 1560:1920].mean()) < 45.0
+        fb_right_white = (arr[:1035, 960:].min(axis=2) >= 245.0)
+        fb_ys, _fb_xs = np.where(fb_right_white)
+        assert fb_ys.size > 0 and (float(fb_ys.max() - fb_ys.min() + 1) / 1080.0) >= 0.72
 
     # 3. Manifest cleanly records youtube-4k and facebook-1080p without any forbidden Shorts keys
     manifest = json.loads((REPO_ROOT / "dist" / "thumbnails" / "manifest.json").read_text(encoding="utf-8"))
@@ -213,6 +220,67 @@ def test_thumbnail_custom_photographic_backdrop_and_fast_blur(tmp_path):
     assert blurred.size == sample.size
     assert blurred.mode == "RGBA"
     assert thumbnail_gen.PNG_COMPRESS_LEVEL == 1
+
+
+def test_qc_local_validates_modeg_indigo_identity_contract_without_numpy(tmp_path, monkeypatch):
+    import sys
+    from pipeline import qc_local
+
+    # 1. Live dist/ must pass qc_local audit in pure Pillow mode (numpy blocked)
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    live = qc_local.check_live_delivery_readiness(REPO_ROOT)
+    assert live["checks"]["thumbnails_manifest"]["ok"] is True, live["checks"]["thumbnails_manifest"]["violations"]
+
+    # 2. A shrunk emblem (< 72% of frame height) must be rejected by qc_local
+    fake_root = tmp_path / "repo"
+    (fake_root / "dist" / "thumbnails").mkdir(parents=True)
+    (fake_root / "assets" / "cover_plates").mkdir(parents=True)
+    (fake_root / "assets" / "cover_plates" / "ishtar_gate_relief_4k.jpg").write_bytes(b"stub")
+
+    # Build a synthetic 1920x1080 indigo image with left texture and a SHRUNK 50% white box on right
+    img = Image.new("RGB", (1920, 1080), (18, 0, 43))
+    dr = ImageDraw.Draw(img)
+    # Give left focal zone enough variance (std >= 12)
+    for y in range(200, 900, 16):
+        dr.rectangle((100, y, 700, y + 6), fill=(110, 90, 180))
+    # Draw shrunk 50% height white box (540px out of 1080px)
+    dr.rectangle((1100, 200, 1640, 740), fill=(255, 255, 255))
+    shrunk_rel = "dist/thumbnails/iraq_trillion_4k.png"
+    img.save(fake_root / shrunk_rel, format="PNG")
+
+    entry = {
+        "profile": "youtube-4k",
+        "width": 3840,
+        "height": 2160,
+        "output_path": shrunk_rel,
+        "bg_color": "#12002B",
+        "has_channel_logo": False,
+        "hero_render_mode": "modeg_indigo_identity",
+        "hero_embedded_text": False,
+        "backdrop_mode": "modeg_indigo_relief",
+        "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
+        "emblem_style": "clean_white_square",
+        "emblem_height_ratio": 0.50,
+        "divider_lines": 1,
+        "question_primary": thumbnail_gen.DEFAULT_HEADLINE_LINE1,
+        "question_secondary": thumbnail_gen.DEFAULT_HEADLINE_LINE2,
+        "subtitle": thumbnail_gen.DEFAULT_SUBTITLE,
+    }
+    manifest = {
+        **entry,
+        "platform_covers": {
+            "youtube-4k": entry,
+            "facebook-1080p": {**entry, "profile": "facebook-1080p", "width": 1920, "height": 1080},
+        },
+        "variants": {"variant_a": entry, "variant_b": entry},
+    }
+    (fake_root / "dist" / "thumbnails" / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+    )
+
+    res = qc_local.check_live_delivery_readiness(fake_root)
+    violations = res["checks"]["thumbnails_manifest"]["violations"]
+    assert any("too small" in v for v in violations), f"Expected shrunk-emblem violation, got: {violations}"
 
 
 # ---------------------------------------------------------------------------
