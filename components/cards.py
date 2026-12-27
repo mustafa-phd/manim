@@ -5,17 +5,55 @@ while enforcing WCAG 2.2 AA contrast and RTL visual hierarchy.
 """
 import math
 
-from manim import DOWN, LEFT, RIGHT, UP, Group, Line, RoundedRectangle, VGroup
+from manim import DOWN, LEFT, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VGroup
 
 from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum, deep_icon,
                                divider, emblem_medallion, ensure_contrast,
                                institutional_seal, pct_num)
+from components.plates import atomic_save_image  # noqa: F401
+from theme import C
+
+
+def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
+    """Build card backing with WCAG-verified stroke and optional 3D extruded bevel plinth."""
+    border_col = ensure_contrast(accent, fill, large=True, fallbacks=(C.BORDER, C.GOLD, C.CREAM))
+    bg = RoundedRectangle(
+        corner_radius=radius, width=width, height=height,
+        fill_color=fill, fill_opacity=opacity,
+        stroke_color=border_col, stroke_width=3.5,
+    )
+    if not bevel and not depth_3d:
+        return bg
+
+    layers = []
+    if depth_3d:
+        plinth = Prism(dimensions=[width, height, 0.24])
+        plinth.set_fill(color=C.SHADOW, opacity=0.88)
+        plinth.set_stroke(color=border_col, width=1.2, opacity=0.55)
+        plinth.shift(-OUT * 0.14)
+        layers.append(plinth)
+    else:
+        shadow = RoundedRectangle(
+            corner_radius=radius, width=width + 0.04, height=height + 0.04,
+            fill_color=C.SHADOW, fill_opacity=0.45, stroke_width=0,
+        ).shift([0.07, -0.08, 0])
+        layers.append(shadow)
+
+    layers.append(bg)
+    if bevel:
+        top_bevel = RoundedRectangle(
+            corner_radius=0.03, width=max(0.4, width - radius * 2.2), height=0.045,
+            fill_color=border_col, fill_opacity=0.85, stroke_width=0,
+        )
+        top_bevel.move_to([0, bg.get_top()[1] - 0.035, 0.02 if depth_3d else 0])
+        layers.append(top_bevel)
+    return VGroup(*layers)
 
 
 def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
               width=4.4, min_height=2.2, fill="#12002B", opacity=0.92,
-              title_size=46, sub_size=34, radius=0.22):
-    """Parameterized institutional Arabic info card with optional icon and subtitle."""
+              title_size=46, sub_size=34, radius=0.22, bevel=True, depth_3d=False):
+    """Parameterized institutional Arabic info card with optional icon, subtitle, and 3D bevel."""
     fg_title = ensure_contrast(CREAM, fill)
     parts = []
     if icon_name:
@@ -33,19 +71,17 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
         parts.append(s_mob)
     content = VGroup(*parts).arrange(DOWN, buff=0.22)
     h = max(min_height, content.height + 0.65)
-    bg = RoundedRectangle(
-        corner_radius=radius, width=width, height=h,
-        fill_color=fill, fill_opacity=opacity,
-        stroke_color=accent, stroke_width=3.5,
+    bg = _build_card_shell(
+        width, h, radius, fill, opacity, accent, bevel=bevel, depth_3d=depth_3d
     )
-    content.move_to(bg.get_center())
+    content.move_to([0, 0, 0.04 if depth_3d else 0])
     return Group(bg, content)
 
 
 def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
               width=4.2, min_height=2.5, fill="#12002B", opacity=0.92,
-              num_size=110, label_size=42, radius=0.24):
-    """Parameterized KPI / statistic card with BiDi-immune percentage option and WCAG contrast."""
+              num_size=110, label_size=42, radius=0.24, bevel=True, depth_3d=False):
+    """Parameterized KPI / statistic card with BiDi-immune percentage option, WCAG contrast, and 3D bevel."""
     val_str = str(value)
     use_pct = is_percent or ("%" in val_str) or ("٪" in val_str)
     num_color = ensure_contrast(accent, fill, large=True)
@@ -65,36 +101,53 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     parts.append(l_mob)
     content = VGroup(*parts).arrange(DOWN, buff=0.2)
     h = max(min_height, content.height + 0.65)
-    bg = RoundedRectangle(
-        corner_radius=radius, width=width, height=h,
-        fill_color=fill, fill_opacity=opacity,
-        stroke_color=accent, stroke_width=3.5,
+    bg = _build_card_shell(
+        width, h, radius, fill, opacity, accent, bevel=bevel, depth_3d=depth_3d
     )
-    content.move_to(bg.get_center())
+    content.move_to([0, 0, 0.04 if depth_3d else 0])
     return Group(bg, content)
 
 
 def compare_card(right_title, left_title, right_accent=GOLD, left_accent="#FB7185",
-                 right_sub=None, left_sub=None, card_width=5.4, buff=0.55):
+                 right_sub=None, left_sub=None, card_width=5.4, buff=0.55,
+                 bevel=True, depth_3d=False):
     """Side-by-side RTL comparison pair (first/right card lands on the right)."""
-    r_card = info_card(right_title, subtitle=right_sub, accent=right_accent, width=card_width)
-    l_card = info_card(left_title, subtitle=left_sub, accent=left_accent, width=card_width)
+    r_card = info_card(
+        right_title, subtitle=right_sub, accent=right_accent, width=card_width,
+        bevel=bevel, depth_3d=depth_3d,
+    )
+    l_card = info_card(
+        left_title, subtitle=left_sub, accent=left_accent, width=card_width,
+        bevel=bevel, depth_3d=depth_3d,
+    )
     return Group(l_card, r_card).arrange(RIGHT, buff=buff)
 
 
-def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color="#F6E8C8",
-                stroke_color="#C9A86A", rule_color="#B9A888"):
-    """Blank ruled paper sheet (unreadable ruled lines only, never foreign text)."""
+def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color=C.PAPER,
+                stroke_color=None, rule_color=None, rule_opacity=0.95):
+    """Blank ruled paper sheet enforcing WCAG 2.2 SC 1.4.11 (>= 3.0:1) border & rule contrast."""
+    resolved_stroke = ensure_contrast(
+        C.GOLD_DEEP if stroke_color is None else stroke_color,
+        color,
+        large=True,
+        fallbacks=(C.GOLD_DEEP, C.AMBER_DARK, C.INK, C.CREAM),
+    )
+    resolved_rule = ensure_contrast(
+        C.BRONZE if rule_color is None else rule_color,
+        color,
+        large=True,
+        fallbacks=(C.BRONZE, C.GOLD_DEEP, C.AMBER_DARK, C.INK, C.CREAM),
+    )
     sheet = RoundedRectangle(
         corner_radius=0.08, width=width, height=height,
         fill_color=color, fill_opacity=1,
-        stroke_color=stroke_color, stroke_width=3,
+        stroke_color=resolved_stroke, stroke_width=3,
     )
     ruled = VGroup()
     for i in range(lines):
         y = height / 2 - 0.75 - i * (height - 1.5) / max(lines - 1, 1)
         ln = Line([-width / 2 + 0.55, y, 0], [width / 2 - 0.55, y, 0],
-                  color=rule_color, stroke_width=2, stroke_opacity=0.55)
+                  color=resolved_rule, stroke_width=2, stroke_opacity=rule_opacity)
         ruled.add(ln)
     mob = VGroup(sheet, ruled)
     if tilt:

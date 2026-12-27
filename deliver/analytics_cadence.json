@@ -32,58 +32,98 @@
       "funnel_bridge": "Every Short links directly to the corresponding long-form episode via Related Video / pinned link",
       "scheduled_shorts": [
         {
-          "order": 1,
           "short_id": "short01",
           "slug": "short01_cash_vs_tech",
+          "order": 1,
           "scene_class": "IraqTrillionShortScene",
+          "title_ar": "94% كاش مقابل التجارة الرقمية",
+          "title_en": "94% Cash vs Trillion-Dollar Tech Hook",
+          "duration_target_s": 25.0,
           "publish_day": "Tuesday",
+          "publish_day_offset": 0,
           "publish_time_local": "19:30",
           "timezone": "Asia/Baghdad",
-          "duration_target_s": 25.0,
+          "platforms": [
+            "YouTube Shorts",
+            "TikTok",
+            "Facebook Reels"
+          ],
           "long_form_cta_target": "ep01_iraq_digital_ministry#ch01_opening"
         },
         {
-          "order": 2,
           "short_id": "short02",
           "slug": "short02_cloud_iraq",
+          "order": 2,
           "scene_class": "Short02CloudIraqScene",
+          "title_ar": "أين تُخزَّن سحابة وبيانات العراق فعلياً؟",
+          "title_en": "Where Iraq's Cloud & Data Actually Live",
+          "duration_target_s": 30.0,
           "publish_day": "Wednesday",
+          "publish_day_offset": 1,
           "publish_time_local": "20:00",
           "timezone": "Asia/Baghdad",
-          "duration_target_s": 30.0,
+          "platforms": [
+            "YouTube Shorts",
+            "TikTok",
+            "Facebook Reels"
+          ],
           "long_form_cta_target": "ep01_iraq_digital_ministry#ch03_cloud"
         },
         {
-          "order": 3,
           "short_id": "short03",
           "slug": "short03_oil_vs_tech",
+          "order": 3,
           "scene_class": "Short03OilVsTechScene",
+          "title_ar": "الاعتماد النفطي مقابل السيادة الرقمية",
+          "title_en": "Oil Dependence vs Digital Sovereignty",
+          "duration_target_s": 32.0,
           "publish_day": "Thursday",
+          "publish_day_offset": 2,
           "publish_time_local": "20:15",
           "timezone": "Asia/Baghdad",
-          "duration_target_s": 32.0,
+          "platforms": [
+            "YouTube Shorts",
+            "TikTok",
+            "Facebook Reels"
+          ],
           "long_form_cta_target": "ep01_iraq_digital_ministry#ch04_money"
         },
         {
-          "order": 4,
           "short_id": "short04",
           "slug": "short04_article_19",
+          "order": 4,
           "scene_class": "Short04Article19Scene",
+          "title_ar": "المادة 19 والاحتفاظ بـ 80% من الرسوم",
+          "title_en": "Article 19 & Local Tech Retention",
+          "duration_target_s": 34.0,
           "publish_day": "Friday",
+          "publish_day_offset": 3,
           "publish_time_local": "20:30",
           "timezone": "Asia/Baghdad",
-          "duration_target_s": 34.0,
+          "platforms": [
+            "YouTube Shorts",
+            "TikTok",
+            "Facebook Reels"
+          ],
           "long_form_cta_target": "ep01_iraq_digital_ministry#ch05_budget"
         },
         {
-          "order": 5,
           "short_id": "short05",
           "slug": "short05_future_decision",
+          "order": 5,
           "scene_class": "Short05FutureDecisionScene",
+          "title_ar": "القرار المؤسسي الحاسم في التحول الرقمي",
+          "title_en": "The Decisive Institutional Choice",
+          "duration_target_s": 36.0,
           "publish_day": "Saturday",
+          "publish_day_offset": 4,
           "publish_time_local": "20:45",
           "timezone": "Asia/Baghdad",
-          "duration_target_s": 36.0,
+          "platforms": [
+            "YouTube Shorts",
+            "TikTok",
+            "Facebook Reels"
+          ],
           "long_form_cta_target": "ep01_iraq_digital_ministry#ch13_gtmi"
         }
       ]
