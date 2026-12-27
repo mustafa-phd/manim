@@ -84,18 +84,150 @@ def _extract_call_names(class_node):
     return names
 
 
+def _eval_str_expr(node, const_map):
+    """Evaluate string literals, module string constants, and string concatenation (+)."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value.strip()
+    if isinstance(node, ast.Name) and node.id in const_map:
+        return const_map[node.id]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _eval_str_expr(node.left, const_map)
+        right = _eval_str_expr(node.right, const_map)
+        if left is not None and right is not None:
+            return (left + right).strip()
+    return None
+
+
+def _extract_bg_stems_from_ast(node, const_map=None):
+    """Return set of background image stems from literals/constants in an AST node."""
+    const_map = const_map or {}
+    stems = set()
+    for sub in ast.walk(node):
+        val = None
+        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+            val = sub.value.strip()
+        elif isinstance(sub, ast.Name) and sub.id in const_map:
+            val = const_map[sub.id]
+        elif isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Add):
+            val = _eval_str_expr(sub, const_map)
+        if not val:
+            continue
+        if IMAGE_EXT_RE.match(val) and not val.startswith("brand/"):
+            # Exclude foreground transparent PNG overlays (e.g. baghdad_bus.png)
+            if val.lower().endswith(".png"):
+                continue
+            stems.add(Path(val).stem)
+    return stems
+
+
 def _extract_bg_image_stems(class_node):
     """Return set of image stems passed as string literals inside a Scene class."""
-    stems = set()
-    for node in ast.walk(class_node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            val = node.value.strip()
-            if IMAGE_EXT_RE.match(val) and not val.startswith("brand/"):
-                # Exclude foreground transparent PNG overlays (e.g. baghdad_bus.png)
-                if val.lower().endswith(".png"):
+    return _extract_bg_stems_from_ast(class_node)
+
+
+def _collect_module_string_constants(tree):
+    """Collect module-level `NAME = "path.jpg"` string constants."""
+    consts = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            val = _eval_str_expr(stmt.value, consts)
+            if val is not None:
+                for tgt in stmt.targets:
+                    if isinstance(tgt, ast.Name):
+                        consts[tgt.id] = val
+    return consts
+
+
+def _build_bg_helper_stems(tree, external_helpers=None):
+    """Map module-level helper functions to the background image stems they resolve."""
+    consts = _collect_module_string_constants(tree)
+    func_defs = {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    direct = {name: _extract_bg_stems_from_ast(fn, consts) for name, fn in func_defs.items()}
+    helper_map = {k: set(v) for k, v in (external_helpers or {}).items()}
+    helper_map.update(direct)
+
+    # Fixed-point propagation across helper-calls-helper chains
+    changed = True
+    while changed:
+        changed = False
+        for name, fn in func_defs.items():
+            for called in _extract_call_names(fn):
+                if called in helper_map and helper_map[called]:
+                    before = len(helper_map[name])
+                    helper_map[name].update(helper_map[called])
+                    if len(helper_map[name]) > before:
+                        changed = True
+    return consts, helper_map
+
+
+def _find_duplicate_backgrounds(shot_files=SHOT_FILES, realmedia_path=REPO_ROOT / "realmedia.py"):
+    """Detect both direct AND helper-indirected cross-shot background duplicates.
+
+    Resolves:
+      1. Direct background image literals / constants passed to `BG_PLATE_CALLS`.
+      2. Module-local and `realmedia.py` helper functions called inside a Scene class
+         (e.g. `delivery_driver_plate()`, `_s26_plate()`, `_s49_plate()`, custom helpers)
+         so helper-indirected background reuse cannot evade duplicate detection.
+      3. Excludes foreground overlay helpers (`photo_obj`, `domino`, `_cash_blend`, `.png`).
+    """
+    external_helpers = {}
+    if realmedia_path is not None and Path(realmedia_path).is_file():
+        rm_tree = ast.parse(Path(realmedia_path).read_text(encoding="utf-8"), filename=str(realmedia_path))
+        _, rm_helpers = _build_bg_helper_stems(rm_tree)
+        external_helpers.update(rm_helpers)
+
+    sig_to_shots = defaultdict(list)
+    for path in shot_files:
+        p = Path(path)
+        tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+        consts, helper_map = _build_bg_helper_stems(tree, external_helpers=external_helpers)
+
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            base_names = [
+                b.id if isinstance(b, ast.Name) else b.attr
+                for b in node.bases
+                if isinstance(b, (ast.Name, ast.Attribute))
+            ]
+            if not any("Scene" in name for name in base_names):
+                continue
+
+            resolved_bg = set()
+            for call in ast.walk(node):
+                if not isinstance(call, ast.Call):
                     continue
-                stems.add(Path(val).stem)
-    return stems
+                if isinstance(call.func, ast.Name):
+                    fname = call.func.id
+                elif isinstance(call.func, ast.Attribute):
+                    fname = call.func.attr
+                else:
+                    continue
+
+                is_bg_call = (fname in BG_PLATE_CALLS) or (
+                    fname in helper_map and helper_map[fname] and "cash" not in fname and "domino" not in fname
+                )
+                if not is_bg_call:
+                    continue
+
+                # Direct arguments passed to the background plate call
+                for arg in list(call.args) + [kw.value for kw in call.keywords]:
+                    val = _eval_str_expr(arg, consts)
+                    if val and IMAGE_EXT_RE.match(val) and not val.startswith("brand/") and not val.lower().endswith(".png"):
+                        resolved_bg.add(Path(val).stem)
+                # Indirect stems resolved inside the called background helper
+                if fname in helper_map and helper_map[fname]:
+                    resolved_bg.update(helper_map[fname])
+
+            if resolved_bg:
+                sig = tuple(sorted(resolved_bg))
+                sig_to_shots[sig].append(f"{p.name}:{node.name}")
+
+    return {sig: users for sig, users in sig_to_shots.items() if len(users) > 1}
 
 
 # ---------------------------------------------------------------------------
@@ -125,20 +257,78 @@ def test_all_140_shots_attach_image_backed_background_plate():
 
 
 # ---------------------------------------------------------------------------
-# 2. Zero Cross-Shot Primary Background Duplication
+# 2. Zero Cross-Shot Primary Background Duplication (Direct + Helper-Indirected)
 # ---------------------------------------------------------------------------
 
 def test_zero_cross_shot_background_image_duplication():
+    # 1. Direct literal check across all 140 shots
     stem_to_shots = defaultdict(list)
     for path, cls in _iter_scene_classes():
         for stem in _extract_bg_image_stems(cls):
             stem_to_shots[stem].append(f"{path.name}:{cls.name}")
 
-    shared = {stem: users for stem, users in stem_to_shots.items() if len(users) > 1}
-    assert shared == {}, (
-        f"Found {len(shared)} background image stem(s) shared across multiple shots: "
-        f"{dict(list(shared.items())[:10])}"
+    shared_direct = {stem: users for stem, users in stem_to_shots.items() if len(users) > 1}
+    assert shared_direct == {}, (
+        f"Found {len(shared_direct)} direct background image stem(s) shared across multiple shots: "
+        f"{dict(list(shared_direct.items())[:10])}"
     )
+
+    # 2. Helper-indirected background duplicate check across all 140 shots
+    shared_indirect = _find_duplicate_backgrounds(SHOT_FILES)
+    assert shared_indirect == {}, (
+        f"Found {len(shared_indirect)} helper-indirected background duplicate(s) across shots: "
+        f"{dict(list(shared_indirect.items())[:10])}"
+    )
+
+
+def test_helper_indirected_background_duplicate_detector_catches_indirect_duplicates(tmp_path):
+    """Prove that helper-indirected background reuse (with zero direct string literals
+    inside the Scene classes) is deterministically caught as a duplicate."""
+    synth_shots = tmp_path / "shots99_synthetic.py"
+    synth_shots.write_text(
+        'SHARED_IMG = "ch02_04/servers_corridor.jpg"\n'
+        "def _custom_bg_helper():\n"
+        "    return plate(SHARED_IMG)\n\n"
+        "class SAlpha(Scene):\n"
+        "    def construct(self):\n"
+        "        p = _custom_bg_helper()\n\n"
+        "class SBeta(Scene):\n"
+        "    def construct(self):\n"
+        "        p = _custom_bg_helper()\n",
+        encoding="utf-8",
+    )
+    dupes = _find_duplicate_backgrounds([synth_shots], realmedia_path=None)
+    assert ("servers_corridor",) in dupes
+    assert set(dupes[("servers_corridor",)]) == {
+        "shots99_synthetic.py:SAlpha",
+        "shots99_synthetic.py:SBeta",
+    }
+
+
+def test_aesthetic_policy_accepts_deep_indigo_and_procedural_4k_plates(tmp_path):
+    """Honor owner aesthetic policy: deep indigo (#12002B) fallback and procedural 4K
+    plates are explicitly valid non-error aesthetic tiers."""
+    import media_selector
+
+    for valid_tier in ("indigo_backdrop", "deep_indigo", "procedural_4k_plate", "ai_4k_plate", "real_photo"):
+        assert media_selector.is_valid_background_source_type(valid_tier) is True
+
+    indigo_out = tmp_path / "deep_indigo_4k.jpg"
+    indigo_meta = media_selector.generate_indigo_backdrop_plate("paper.jpg", indigo_out)
+    assert indigo_out.is_file()
+    assert indigo_meta["background_color"] == "#12002B"
+    assert indigo_meta["source_type"] == "indigo_backdrop"
+    assert indigo_meta["is_error"] is False
+    assert indigo_meta["aesthetic_harmonious"] is True
+    assert indigo_meta["is_4k"] is True
+
+    proc_out = tmp_path / "procedural_4k.jpg"
+    proc_meta = media_selector.generate_ai_4k_plate("paper.jpg", proc_out, provider=None)
+    assert proc_out.is_file()
+    assert proc_meta["source_type"] == "procedural_4k_plate"
+    assert proc_meta["is_error"] is False
+    assert proc_meta["is_4k"] is True
+    assert (proc_meta["width"], proc_meta["height"]) == (3840, 2160)
 
 
 # ---------------------------------------------------------------------------

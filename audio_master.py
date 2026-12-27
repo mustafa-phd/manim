@@ -1806,6 +1806,184 @@ def render_vertical_short(input_video, out_video, subtitles_srt=None,
     return out_video
 
 
+def measure_loudness(
+    media_path: str | Path,
+    *,
+    standard: str = "youtube",
+    tolerance_lu: float = 1.0,
+    tp_tolerance_db: float = 0.1,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> dict[str, object]:
+    """Measure integrated loudness (LUFS) and true peak (dBTP) via real FFmpeg loudnorm analysis."""
+    if standard not in LOUDNESS_TARGETS:
+        raise ValueError(f"Unsupported loudness standard: {standard!r}")
+    target = LOUDNESS_TARGETS[standard]
+    base_ln = f"loudnorm=I={target['lufs']:.1f}:TP={target['tp']:.1f}:LRA=11:print_format=json"
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y",
+            "-i", str(media_path),
+            "-af", base_ln,
+            "-f", "null", "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=timeout,
+    )
+    err = proc.stderr or ""
+    j_start = err.rfind("{")
+    j_end = err.rfind("}")
+    if j_start == -1 or j_end <= j_start:
+        raise RuntimeError(f"FFmpeg loudnorm did not emit JSON summary for {media_path}")
+    data = json.loads(err[j_start:j_end + 1])
+    integrated = float(data["input_i"])
+    true_peak = float(data["input_tp"])
+    lra = float(data["input_lra"])
+    thresh = float(data["input_thresh"])
+    offset = float(data["target_offset"])
+    finite = all(math.isfinite(v) for v in (integrated, true_peak, lra))
+    within_lufs = finite and abs(integrated - target["lufs"]) <= float(tolerance_lu)
+    within_tp = finite and true_peak <= (target["tp"] + float(tp_tolerance_db))
+    return {
+        "standard": standard,
+        "integrated_lufs": round(integrated, 3) if math.isfinite(integrated) else integrated,
+        "true_peak_dbtp": round(true_peak, 3) if math.isfinite(true_peak) else true_peak,
+        "lra_lu": round(lra, 3) if math.isfinite(lra) else lra,
+        "threshold_lufs": round(thresh, 3) if math.isfinite(thresh) else thresh,
+        "target_offset": round(offset, 3) if math.isfinite(offset) else offset,
+        "target_lufs": target["lufs"],
+        "target_tp": target["tp"],
+        "within_lufs": within_lufs,
+        "within_tp": within_tp,
+        "within_target": within_lufs and within_tp,
+    }
+
+
+def _mp4_has_faststart(media_path: str | Path) -> bool:
+    """Return True if an MP4/MOV container places the top-level `moov` atom before `mdat`."""
+    moov_pos = None
+    mdat_pos = None
+    with open(media_path, "rb") as fh:
+        pos = 0
+        while True:
+            hdr = fh.read(8)
+            if len(hdr) < 8:
+                break
+            size, box_type = struct.unpack(">I4s", hdr)
+            if size == 1:
+                ext = fh.read(8)
+                if len(ext) < 8:
+                    break
+                size = struct.unpack(">Q", ext)[0]
+                hdr_len = 16
+            elif size == 0:
+                size = Path(media_path).stat().st_size - pos
+                hdr_len = 8
+            else:
+                hdr_len = 8
+            if box_type == b"moov" and moov_pos is None:
+                moov_pos = pos
+            elif box_type == b"mdat" and mdat_pos is None:
+                mdat_pos = pos
+            if moov_pos is not None and mdat_pos is not None:
+                break
+            if size < hdr_len:
+                break
+            pos += size
+            fh.seek(pos)
+    return moov_pos is not None and (mdat_pos is None or moov_pos < mdat_pos)
+
+
+def verify_vertical_short_stream(
+    video_path: str | Path,
+    *,
+    expected_width: int = 1080,
+    expected_height: int = 1920,
+    check_loudness: bool = True,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    ffmpeg_timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> dict[str, object]:
+    """Verify rendered 9:16 vertical Short geometry, codec, BT.709 color tags,
+    audio stream, `+faststart` atom ordering, and optional `-14.0 LUFS` loudness."""
+    path = Path(video_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Rendered Short video not found: {path}")
+
+    res = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-show_entries", (
+                "stream=codec_type,codec_name,width,height,pix_fmt,"
+                "color_space,color_primaries,color_transfer,sample_rate,channels"
+            ),
+            "-show_entries", "format=duration,format_name",
+            "-of", "json",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=timeout,
+    )
+    payload = json.loads(res.stdout or "{}")
+    streams = payload.get("streams") or []
+    v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    a_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
+
+    errors: list[str] = []
+    if v_stream is None:
+        errors.append("Missing video stream")
+    else:
+        w = int(v_stream.get("width") or 0)
+        h = int(v_stream.get("height") or 0)
+        if (w, h) != (int(expected_width), int(expected_height)):
+            errors.append(f"Video geometry {w}x{h} != expected {expected_width}x{expected_height}")
+        if v_stream.get("codec_name") != "h264":
+            errors.append(f"Video codec {v_stream.get('codec_name')!r} != 'h264'")
+        if v_stream.get("pix_fmt") != "yuv420p":
+            errors.append(f"Pixel format {v_stream.get('pix_fmt')!r} != 'yuv420p'")
+        for key in ("color_space", "color_primaries", "color_transfer"):
+            if v_stream.get(key) != "bt709":
+                errors.append(f"Video {key}={v_stream.get(key)!r} != 'bt709'")
+
+    if a_stream is None:
+        errors.append("Missing audio stream")
+    else:
+        if a_stream.get("codec_name") != "aac":
+            errors.append(f"Audio codec {a_stream.get('codec_name')!r} != 'aac'")
+        if int(a_stream.get("sample_rate") or 0) != DUBBING_STEM_SAMPLE_RATE:
+            errors.append(
+                f"Audio sample_rate={a_stream.get('sample_rate')} != {DUBBING_STEM_SAMPLE_RATE}"
+            )
+        if int(a_stream.get("channels") or 0) != DUBBING_STEM_CHANNELS:
+            errors.append(
+                f"Audio channels={a_stream.get('channels')} != {DUBBING_STEM_CHANNELS}"
+            )
+
+    faststart = _mp4_has_faststart(path)
+    if not faststart:
+        errors.append("MP4 missing +faststart (moov atom not before mdat)")
+
+    loudness = None
+    if check_loudness and a_stream is not None:
+        loudness = measure_loudness(path, standard="short", timeout=ffmpeg_timeout)
+        if not loudness["within_target"]:
+            errors.append(
+                f"Loudness out of target: {loudness['integrated_lufs']} LUFS / "
+                f"{loudness['true_peak_dbtp']} dBTP (expected -14.0 +/- 1.0 LUFS, <= -1.0 dBTP)"
+            )
+
+    return {
+        "ok": not errors,
+        "errors": errors,
+        "video": v_stream,
+        "audio": a_stream,
+        "faststart": faststart,
+        "loudness": loudness,
+    }
+
+
 def package_release(out_dir, files, qc_json=None, meta=None,
                     chapters=None, metadata=None, sources=None,
                     timeout=DEFAULT_PACKAGE_TIMEOUT):
@@ -1847,5 +2025,6 @@ __all__ = [
     "probe_media_duration", "probe_audio_stream", "export_dubbing_stems",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "build_finalize_cmd", "finalize_master",
-    "build_vertical_short_cmd", "render_vertical_short", "package_release",
+    "build_vertical_short_cmd", "render_vertical_short",
+    "measure_loudness", "verify_vertical_short_stream", "package_release",
 ]
