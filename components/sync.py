@@ -30,10 +30,10 @@ import re
 from pathlib import Path
 
 from manim import (Cube, DecimalNumber, ImageMobject, MarkupText, MathTex,
-                   Paragraph, Prism, SVGMobject, Tex, Text, config)
+                   Paragraph, Prism, SVGMobject, Tex, Text, ThreeDScene, config)
 
 from components.layout import REPO_ROOT, WordCuedScene
-from theme import C, FONT, MIN_FONT_SIZE, contrast_ratio, wcag_ok
+from theme import C, EASE, FONT, MIN_FONT_SIZE, contrast_ratio, wcag_ok
 
 try:
     from audio_master import BUILD_DIR, SFX_DIR, SFX_PRESETS
@@ -583,11 +583,13 @@ def clamp_camera_focus(
     }
 
 
-class SyncedChapterScene(WordCuedScene):
+class SyncedChapterScene(WordCuedScene, ThreeDScene):
     """Canonical base class for all 14 chapter animation drivers (`Chapter01`..`Chapter14`).
 
-    Subclasses `WordCuedScene` (and therefore `manim.Scene`) so all existing
-    `WordCuedScene` callers and `SyncedScene` protocol expectations work seamlessly.
+    Subclasses both `WordCuedScene` and `manim.ThreeDScene` so real 3D camera
+    focus pushes (`move_camera`, `set_camera_orientation`, `add_fixed_in_frame_mobjects`)
+    execute natively while preserving `WordCuedScene`, `MovingCameraScene`, and
+    `SyncedScene` protocol compatibility.
     """
 
     animate_mode = True
@@ -612,7 +614,7 @@ class SyncedChapterScene(WordCuedScene):
     strict_lint = False
     strict_structural_lint = True
     require_logo_lint = True
-    export_sfx_on_teardown = False
+    export_sfx_on_teardown = True
     sfx_timeline_path = None
 
     def __init__(self, *args, **kwargs):
@@ -878,7 +880,9 @@ class SyncedChapterScene(WordCuedScene):
         mode = "noop"
         if hasattr(self, "move_camera"):
             mode = "three_d_camera"
-            cam_kw = {"zoom": clamped["zoom"], "run_time": rt}
+            init_phi = self.camera.get_phi() if hasattr(getattr(self, "camera", None), "get_phi") else 0.0
+            init_theta = self.camera.get_theta() if hasattr(getattr(self, "camera", None), "get_theta") else -math.pi / 2.0
+            cam_kw = {"zoom": clamped["zoom"], "run_time": rt, "rate_func": EASE.standard}
             if clamped["phi_deg"] is not None:
                 cam_kw["phi"] = math.radians(clamped["phi_deg"])
             if clamped["theta_deg"] is not None:
@@ -887,19 +891,29 @@ class SyncedChapterScene(WordCuedScene):
                 cam_kw["frame_center"] = clamped["frame_center"]
             self.move_camera(**cam_kw)
             if restore:
-                self.move_camera(zoom=1.0, frame_center=[0.0, 0.0, 0.0], run_time=rt * 0.75)
+                restore_kw = {
+                    "zoom": 1.0,
+                    "frame_center": [0.0, 0.0, 0.0],
+                    "run_time": rt * 0.75,
+                    "rate_func": EASE.exit,
+                }
+                if clamped["phi_deg"] is not None:
+                    restore_kw["phi"] = init_phi
+                if clamped["theta_deg"] is not None:
+                    restore_kw["theta"] = init_theta
+                self.move_camera(**restore_kw)
         elif hasattr(getattr(self, "camera", None), "frame"):
             mode = "moving_camera_2d"
             cam_frame = self.camera.frame
             if clamped["zoom"] != 1.0:
-                self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt)
+                self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt, rate_func=EASE.standard)
                 if restore:
-                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=rt * 0.75)
+                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.exit)
         elif target is not None and not self._is_fixed_hud(target) and clamped["zoom"] != 1.0:
             mode = "target_focal_push"
-            self.play(target.animate.scale(clamped["zoom"]), run_time=rt)
+            self.play(target.animate.scale(clamped["zoom"]), run_time=rt, rate_func=EASE.standard)
             if restore:
-                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=rt * 0.75)
+                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.exit)
 
         record = {
             "time": round(self.now, 3),
@@ -1352,11 +1366,14 @@ class SyncedChapterScene(WordCuedScene):
 
             had_build = hasattr(self, "build")
             old_build = getattr(self, "build", None) if had_build else None
+            prev_shot_name = getattr(self, "_current_shot_name", None)
+            self._current_shot_name = cls.__name__
             if hasattr(cls, "build") and callable(getattr(cls, "build")):
                 self.build = lambda _cls=cls: _cls.build(self)
             try:
                 cls.construct(self)
             finally:
+                self._current_shot_name = prev_shot_name
                 if had_build:
                     self.build = old_build
                 elif hasattr(self, "build"):

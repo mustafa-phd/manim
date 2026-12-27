@@ -23,6 +23,7 @@ from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB as INDIGO,
                                scrim_image as _scrim,
                                shadow_layer as _shadow_layer,
                                vignette_image as _vignette)
+from theme import C, ensure_contrast
 
 REAL = Path(__file__).resolve().parent / "assets" / "real"
 GRADED = REAL / "graded"
@@ -55,12 +56,6 @@ def _ensure_src_path(name):
 
 def _cover(img, w, h):
     return ImageOps.fit(img, (w, h), Image.LANCZOS)
-
-
-def _src_stamp(name):
-    """Cache-key source identity: replacing a photo rebuilds its plate."""
-    st = _ensure_src_path(name).stat()
-    return f"{st.st_size}_{int(st.st_mtime)}"
 
 
 def _plate(out, width=None):
@@ -193,44 +188,166 @@ def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half
     return _plate(out)
 
 
-def render_phone_plate(tilt=3):
-    """Headless vectorized smartphone foreground generator; returns cached file Path."""
-    key = _cache_key("phone_fg", (tilt, 560, 1140)) + ".png"
+def render_phone_plate(tilt=3, *, top=(24, 46, 94), bottom=(12, 16, 48),
+                       rim=(136, 152, 188), dots=True, show_cta=True, photo_path=None):
+    """Headless realistic beveled/3D-styled smartphone hardware renderer; returns cached file Path.
+
+    Features a brushed metallic chamfered outer titanium frame with directional
+    specular bevels, side hardware buttons, recessed obsidian screen bezel,
+    Dynamic Island camera pill with sapphire lens glint, diagonal glass specular
+    sheen, soft studio depth shadow, and optional real photo/cutout compositing.
+    """
+    src_photo = Path(photo_path) if photo_path else None
+    key = _cache_key(
+        "phone_hw3d_v1",
+        (tilt, tuple(top), tuple(bottom), tuple(rim), bool(dots), bool(show_cta), str(src_photo or "")),
+        source_path=src_photo if (src_photo and src_photo.is_file()) else None,
+    ) + ".png"
     out = _graded_path(key)
     if not out.exists():
-        w, h = 560, 1140
-        body = Image.new("RGBA", (w, h), (16, 14, 30, 255))
-        sw, sh = w - 44, h - 44
-        t = np.arange(sh, dtype=np.float32)[:, None] / float(sh)
-        grad_col = np.stack([
-            (26.0 + 8.0 * t).astype(np.uint8),
-            (10.0 + 52.0 * t).astype(np.uint8),
-            (66.0 + 40.0 * t).astype(np.uint8),
-        ], axis=-1)
-        screen = Image.fromarray(grad_col, mode="RGB").resize((sw, sh), Image.Resampling.NEAREST)
-        body.paste(screen, (22, 22), _rounded_mask(sw, sh, 60))
-        d = ImageDraw.Draw(body)
-        d.rounded_rectangle([0, 0, w, h], 78, outline=(120, 118, 150, 255), width=6)
-        d.rounded_rectangle([w // 2 - 78, 40, w // 2 + 78, 72], 16, fill=(8, 6, 18, 255))
-        cols = [(214, 164, 65), (64, 160, 150), (190, 110, 120),
-                (96, 140, 180), (140, 125, 190), (96, 165, 120)]
-        for row in range(4):
-            for col in range(3):
-                x, y = 62 + col * 158, 150 + row * 158
-                d.rounded_rectangle([x, y, x + 112, y + 112], 30,
-                                    fill=cols[(row * 3 + col) % 6] + (235,))
-                d.ellipse([x + 34, y + 34, x + 78, y + 78], fill=(255, 255, 255, 215))
-        d.rounded_rectangle([62, h - 300, w - 62, h - 196], 52, fill=(240, 180, 41, 255))
-        d.ellipse([w // 2 - 34, h - 282, w // 2 + 34, h - 214], fill=(24, 16, 4, 255))
-        d.rounded_rectangle([w // 2 - 110, h - 128, w // 2 + 110, h - 112], 8,
-                            fill=(190, 190, 210, 255))
-        out_img = _assemble(body, (w + 220, h + 220), (110, 100), 32, 78, 34, tilt=tilt)
-        _atomic_save(out_img, out)
+        w, h = 600, 1220
+        r_outer = 92
+        pad_x, pad_y = 130, 120
+        canvas = Image.new("RGBA", (w + pad_x * 2, h + pad_y * 2), (0, 0, 0, 0))
+
+        # 1. Optional transparent cutout fast-path when caller supplies an alpha device PNG
+        if src_photo is not None and src_photo.is_file():
+            cut = Image.open(src_photo).convert("RGBA")
+            alpha_min = cut.getchannel("A").getextrema()[0]
+            if alpha_min < 245:
+                cut.thumbnail((w, h), Image.LANCZOS)
+                cw, ch = cut.size
+                out_img = _assemble(cut, (cw + 200, ch + 200), (100, 88), 28, 36, 36, tilt=tilt)
+                _atomic_save(out_img, out)
+                return out
+
+        # 2. Soft studio depth shadow + optional ambient rim glow
+        glow_im = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        ImageDraw.Draw(glow_im).rounded_rectangle(
+            [pad_x - 24, pad_y - 24, pad_x + w + 24, pad_y + h + 24],
+            r_outer + 24,
+            fill=tuple(rim) + (68,),
+        )
+        canvas.alpha_composite(glow_im.filter(ImageFilter.GaussianBlur(44)), (0, 0))
+
+        # Side metallic hardware buttons (volume rocker left, power/action right)
+        bd = ImageDraw.Draw(canvas, "RGBA")
+        btn_col = (146, 156, 182, 245)
+        btn_hi = (224, 232, 248, 220)
+        for by0, by1 in ((250, 326), (366, 468), (492, 594)):
+            bd.rounded_rectangle([pad_x - 8, pad_y + by0, pad_x + 4, pad_y + by1], 4, fill=btn_col)
+            bd.line([pad_x - 7, pad_y + by0 + 6, pad_x - 7, pad_y + by1 - 6], fill=btn_hi, width=2)
+        bd.rounded_rectangle([pad_x + w - 4, pad_y + 340, pad_x + w + 9, pad_y + 492], 4, fill=btn_col)
+        bd.line([pad_x + w + 7, pad_y + 348, pad_x + w + 7, pad_y + 484], fill=btn_hi, width=2)
+
+        # 3. Metallic chamfered outer titanium frame (directional 3D key-to-shadow gradient)
+        xs = (np.arange(w, dtype=np.float32) / float(w))[None, :]
+        ys = (np.arange(h, dtype=np.float32) / float(h))[:, None]
+        diag = 0.55 * xs + 0.45 * ys
+        spec = np.exp(-((diag - 0.16) / 0.14) ** 2) * 0.45
+        metal_r = np.clip(64.0 + 78.0 * (1.0 - diag) + 90.0 * spec + 0.18 * rim[0], 24, 246).astype(np.uint8)
+        metal_g = np.clip(70.0 + 82.0 * (1.0 - diag) + 92.0 * spec + 0.18 * rim[1], 28, 248).astype(np.uint8)
+        metal_b = np.clip(88.0 + 90.0 * (1.0 - diag) + 96.0 * spec + 0.18 * rim[2], 38, 255).astype(np.uint8)
+        frame = Image.fromarray(np.stack([metal_r, metal_g, metal_b], axis=-1), mode="RGB").convert("RGBA")
+        frame.putalpha(_rounded_mask(w, h, r_outer))
+
+        fd = ImageDraw.Draw(frame, "RGBA")
+        # Outer specular chamfer + dark inner lip
+        fd.rounded_rectangle([2, 2, w - 3, h - 3], r_outer - 2, outline=(245, 248, 255, 130), width=3)
+        fd.rounded_rectangle([7, 7, w - 8, h - 8], r_outer - 6, outline=(18, 20, 34, 220), width=4)
+        # Recessed obsidian glass bezel
+        bezel_in = 14
+        fd.rounded_rectangle(
+            [bezel_in, bezel_in, w - bezel_in, h - bezel_in],
+            r_outer - 12,
+            fill=(8, 9, 18, 255),
+            outline=tuple(rim) + (175,),
+            width=2,
+        )
+
+        # 4. Recessed OLED display panel
+        scr_in = 28
+        sw, sh = w - scr_in * 2, h - scr_in * 2
+        if src_photo is not None and src_photo.is_file():
+            screen = _cover(Image.open(src_photo).convert("RGB"), sw, sh)
+        else:
+            t = np.arange(sh, dtype=np.float32)[:, None] / float(sh)
+            grad_col = np.stack([
+                np.clip(top[0] + (bottom[0] - top[0]) * t, 0, 255).astype(np.uint8),
+                np.clip(top[1] + (bottom[1] - top[1]) * t, 0, 255).astype(np.uint8),
+                np.clip(top[2] + (bottom[2] - top[2]) * t, 0, 255).astype(np.uint8),
+            ], axis=-1)
+            screen = Image.fromarray(grad_col, mode="RGB").resize((sw, sh), Image.Resampling.NEAREST)
+            pool = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+            ImageDraw.Draw(pool).ellipse([-120, -220, sw + 120, int(sh * 0.48)], fill=tuple(rim) + (54,))
+            screen = Image.alpha_composite(
+                screen.convert("RGBA"), pool.filter(ImageFilter.GaussianBlur(64))
+            ).convert("RGB")
+
+        sd = ImageDraw.Draw(screen, "RGBA")
+        if dots:
+            tile_cols = [
+                (230, 174, 52), (45, 212, 191), (226, 98, 128),
+                (86, 180, 233), (167, 139, 250), (74, 222, 128),
+            ]
+            for row in range(4):
+                for col in range(3):
+                    tx, ty = 46 + col * 158, 168 + row * 158
+                    tc = tile_cols[(row * 3 + col) % len(tile_cols)]
+                    sd.rounded_rectangle(
+                        [tx, ty, tx + 114, ty + 114], 30,
+                        fill=tc + (225,), outline=(255, 255, 255, 85), width=2,
+                    )
+                    sd.ellipse([tx + 34, ty + 34, tx + 80, ty + 80], fill=(255, 255, 255, 210))
+        if show_cta:
+            sd.rounded_rectangle([48, sh - 240, sw - 48, sh - 138], 50,
+                                 fill=(240, 180, 41, 250), outline=(255, 245, 214, 180), width=3)
+            sd.ellipse([sw // 2 - 30, sh - 219, sw // 2 + 30, sh - 159], fill=(18, 0, 43, 240))
+        # Home indicator pill
+        sd.rounded_rectangle([sw // 2 - 106, sh - 54, sw // 2 + 106, sh - 40], 7, fill=(235, 238, 250, 215))
+
+        # Subtle inner recessed bezel shadow + diagonal Gorilla Glass specular sheen
+        sheen = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+        ImageDraw.Draw(sheen).polygon(
+            [(0, 0), (int(sw * 0.62), 0), (int(sw * 0.16), int(sh * 0.72)), (0, int(sh * 0.52))],
+            fill=(255, 255, 255, 28),
+        )
+        screen = Image.alpha_composite(screen.convert("RGBA"), sheen.filter(ImageFilter.GaussianBlur(10)))
+        smask = _rounded_mask(sw, sh, r_outer - 22)
+        screen.putalpha(smask)
+        frame.alpha_composite(screen, (scr_in, scr_in))
+
+        # Inner recessed screen rim highlight
+        fd.rounded_rectangle(
+            [scr_in, scr_in, w - scr_in, h - scr_in],
+            r_outer - 22,
+            outline=(255, 255, 255, 42),
+            width=2,
+        )
+
+        # 5. Dynamic Island camera pill with sapphire lens ring & specular glint
+        di_w, di_h = 166, 44
+        di_x0, di_y0 = w // 2 - di_w // 2, scr_in + 22
+        fd.rounded_rectangle(
+            [di_x0, di_y0, di_x0 + di_w, di_y0 + di_h], 22,
+            fill=(5, 6, 12, 255), outline=(42, 46, 66, 200), width=2,
+        )
+        lx, ly = di_x0 + di_w - 30, di_y0 + di_h // 2
+        fd.ellipse([lx - 13, ly - 13, lx + 13, ly + 13], fill=(16, 24, 48, 255), outline=(58, 76, 118, 220), width=2)
+        fd.ellipse([lx - 6, ly - 6, lx + 6, ly + 6], fill=(38, 78, 148, 240))
+        fd.ellipse([lx - 4, ly - 5, lx - 1, ly - 2], fill=(210, 236, 255, 240))
+
+        # Composite metallic chassis onto studio canvas with soft directional depth shadow
+        body_with_shadow = _assemble(frame, (w + pad_x * 2, h + pad_y * 2), (pad_x, pad_y), 28, r_outer, 40)
+        canvas.alpha_composite(body_with_shadow, (0, 0))
+        if tilt:
+            canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
+        _atomic_save(canvas, out)
     return out
 
 
 def phone(width=3.1, tilt=3):
-    """Smartphone object: glowing app grid, gold pay button, soft shadow."""
+    """Smartphone object: realistic beveled 3D hardware, glowing app grid, soft shadow."""
     return _plate(render_phone_plate(tilt=tilt), width)
 
 
@@ -408,85 +525,69 @@ def _needle_vertices(center, radius, value):
     ]
 
 
-def gauge_static(center, radius, accent, deep, light, cream="#FFF3D6"):
-    """Dial face + track arc + ticks wholly OUTSIDE the arc (ticks crossing
-    it were eaten by the lit arc — evaluator fix 2026-12-19)."""
+def gauge_static(center, radius, accent, deep, light, cream=C.CREAM):
+    """Dial face + WCAG 2.2 SC 1.4.11 track arc + ticks wholly OUTSIDE the arc."""
     m = _manim()
     cx, cy = center
+    face_bg = C.SURFACE_DEEP
+    track_col = ensure_contrast(C.TRACK, face_bg, large=True, fallbacks=(C.TRACK, C.BORDER, C.SLATE_LIGHT))
+    minor_col = ensure_contrast(C.SLATE_LIGHT, face_bg, large=True, fallbacks=(C.SLATE_LIGHT, C.CREAM))
     face = m.Sector(radius=radius * 0.905, start_angle=math.radians(GAUGE_START),
                     angle=math.radians(GAUGE_SWEEP), arc_center=[cx, cy, 0],
-                    fill_color="#150833", fill_opacity=0.66, stroke_color=accent,
+                    fill_color=face_bg, fill_opacity=0.66, stroke_color=accent,
                     stroke_width=max(2.0, radius * 1.5), stroke_opacity=0.20)
     parts = [face,
              _arc(center, radius * 0.74, GAUGE_START, GAUGE_SWEEP, accent,
                   max(2.0, radius * 1.4), 0.16),
-             _arc(center, radius, GAUGE_START, GAUGE_SWEEP, "#3A4666",
-                  max(10, radius * 15), 0.85)]
+             _arc(center, radius, GAUGE_START, GAUGE_SWEEP, track_col,
+                  max(10, radius * 15), 0.95)]
     for v in range(0, 101, 10):
         a, major = math.radians(gauge_angle(v)), v % 50 == 0
         r1, r2 = radius * 1.115, radius * (1.235 if major else 1.19)
         parts.append(m.Line([cx + r1 * math.cos(a), cy + r1 * math.sin(a), 0],
                             [cx + r2 * math.cos(a), cy + r2 * math.sin(a), 0],
-                            color=cream if major else "#B9C9E4",
+                            color=cream if major else minor_col,
                             stroke_width=max(3.5, radius * (4.6 if major else 3.1)),
                             stroke_opacity=1.0 if major else 0.92))
     return m.VGroup(*parts)
 
 
-def gauge_dynamic(center, radius, value, accent, deep, light):
-    """Lightweight single-arc gradient gauge (replaces heavy 60-arc loop) + tapered needle + hub.
-
-    Uses a single smooth multi-component Manim Arc with native `set_color_by_gradient(deep, accent, light)`
-    instead of constructing 60 separate Arc mobjects per frame.
-    """
+def _gauge_parts(center, radius, value, accent, light):
     m = _manim()
     cx, cy = center
+    needle = m.Polygon(
+        *_needle_vertices(center, radius, value),
+        fill_color=accent, fill_opacity=1, stroke_width=0,
+    )
+    hub = m.Circle(radius=radius * 0.155, fill_color=C.SURFACE_DEEP, fill_opacity=1,
+                   stroke_color=accent, stroke_width=max(3, radius * 3.4))
+    hub.move_to([cx, cy, 0])
+    dot = m.Dot([cx, cy, 0], radius=radius * 0.052, color=light)
+    return needle, hub, dot
+
+
+def gauge_dynamic(center, radius, value, accent, deep, light):
+    """Lightweight single-arc gradient gauge + tapered needle + hub."""
+    m = _manim()
     clamped = max(0.0, min(100.0, float(value)))
     sweep = GAUGE_SWEEP * clamped / 100.0
     parts = []
     if sweep > 0.01:
-        lit_arc = _arc(
-            center,
-            radius,
-            GAUGE_START,
-            sweep,
-            accent,
-            max(11, radius * 16.5),
-            num_components=12,
-        )
+        lit_arc = _arc(center, radius, GAUGE_START, sweep, accent,
+                       max(11, radius * 16.5), num_components=12)
         lit_arc.set_color_by_gradient(deep, accent, light)
         parts.append(lit_arc)
-    needle = m.Polygon(
-        *_needle_vertices(center, radius, clamped),
-        fill_color=accent, fill_opacity=1, stroke_width=0,
-    )
-    hub = m.Circle(radius=radius * 0.155, fill_color="#1A0B3D", fill_opacity=1,
-                   stroke_color=accent, stroke_width=max(3, radius * 3.4))
-    hub.move_to([cx, cy, 0])
-    dot = m.Dot([cx, cy, 0], radius=radius * 0.052, color=light)
+    needle, hub, dot = _gauge_parts(center, radius, clamped, accent, light)
     return m.VGroup(*parts, needle, hub, dot)
 
 
 def make_gauge_dynamic(center, radius, tracker, accent, deep, light):
-    """Attach a lightweight in-place updater to a single-arc gradient gauge driven by `tracker`.
-
-    Avoids per-frame 60-arc reconstruction by updating a single gradient Arc + rotating
-    the needle geometry in place on each frame.
-    """
+    """Attach a lightweight in-place updater to a single-arc gradient gauge driven by `tracker`."""
     m = _manim()
-    cx, cy = center
     stroke_w = max(11, radius * 16.5)
-
     lit_arc = _arc(center, radius, GAUGE_START, 0.02, accent, stroke_w, num_components=12)
     lit_arc.set_color_by_gradient(deep, accent, light)
-    needle = m.Polygon(
-        *_needle_vertices(center, radius, float(tracker.get_value())),
-        fill_color=accent, fill_opacity=1, stroke_width=0,
-    )
-    hub = m.Circle(radius=radius * 0.155, fill_color="#1A0B3D", fill_opacity=1,
-                   stroke_color=accent, stroke_width=max(3, radius * 3.4))
-    hub.move_to([cx, cy, 0])
-    dot = m.Dot([cx, cy, 0], radius=radius * 0.052, color=light)
+    needle, hub, dot = _gauge_parts(center, radius, float(tracker.get_value()), accent, light)
     grp = m.VGroup(lit_arc, needle, hub, dot)
     state = {"last_val": None}
 
@@ -503,9 +604,8 @@ def make_gauge_dynamic(center, radius, tracker, accent, deep, light):
             lit_arc.set_stroke(opacity=1.0)
         else:
             lit_arc.set_stroke(opacity=0.0)
-        needle.set_points_as_corners(
-            [*_needle_vertices(center, radius, val), _needle_vertices(center, radius, val)[0]]
-        )
+        verts = _needle_vertices(center, radius, val)
+        needle.set_points_as_corners([*verts, verts[0]])
 
     _update(grp)
     grp.add_updater(_update)

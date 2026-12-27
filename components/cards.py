@@ -10,6 +10,7 @@ from manim import DOWN, LEFT, RIGHT, UP, Group, Line, RoundedRectangle, VGroup
 from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum, deep_icon,
                                divider, emblem_medallion, ensure_contrast,
                                institutional_seal, pct_num)
+from theme import C
 
 
 def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
@@ -82,19 +83,26 @@ def compare_card(right_title, left_title, right_accent=GOLD, left_accent="#FB718
     return Group(l_card, r_card).arrange(RIGHT, buff=buff)
 
 
-def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color="#F6E8C8",
-                stroke_color="#C9A86A", rule_color="#B9A888"):
-    """Blank ruled paper sheet (unreadable ruled lines only, never foreign text)."""
+def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color=C.PAPER,
+                stroke_color=C.BRONZE, rule_color=C.BRONZE):
+    """Blank ruled paper sheet (unreadable ruled lines only, never foreign text).
+
+    Enforces WCAG 2.2 SC 1.4.11 (>= 3.0:1) non-text contrast for both sheet
+    border and ruled lines against `color`.
+    """
+    ui_fallbacks = (C.BRONZE, C.GOLD_DEEP, C.AMBER_DARK, C.INK)
+    eff_stroke = ensure_contrast(stroke_color, color, large=True, fallbacks=ui_fallbacks)
+    eff_rule = ensure_contrast(rule_color, color, large=True, fallbacks=ui_fallbacks)
     sheet = RoundedRectangle(
         corner_radius=0.08, width=width, height=height,
         fill_color=color, fill_opacity=1,
-        stroke_color=stroke_color, stroke_width=3,
+        stroke_color=eff_stroke, stroke_width=3,
     )
     ruled = VGroup()
     for i in range(lines):
         y = height / 2 - 0.75 - i * (height - 1.5) / max(lines - 1, 1)
         ln = Line([-width / 2 + 0.55, y, 0], [width / 2 - 0.55, y, 0],
-                  color=rule_color, stroke_width=2, stroke_opacity=0.55)
+                  color=eff_rule, stroke_width=2, stroke_opacity=0.95)
         ruled.add(ln)
     mob = VGroup(sheet, ruled)
     if tilt:

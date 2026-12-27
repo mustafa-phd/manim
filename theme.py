@@ -113,7 +113,8 @@ C = SimpleNamespace(
     CORAL="#FB7185",
     CORAL_LIGHT="#FFB3C6",
     CRIMSON_DARK="#240618",
-    DANGER="#E23B3B",
+    DANGER="#FF6B6B",      # accessible danger foreground (>= 4.5:1 SC 1.4.3 on BG, SURFACE & INDIGO)
+    DANGER_FILL="#C62828", # accessible danger fill (>= 4.5:1 for TEXT/CREAM on top; >= 3.0:1 UI on BG/SURFACE)
     DANGER_DEEP="#922A2A",
     VIOLET="#A78BFA",
     CLAY="#D08C60",
@@ -160,8 +161,19 @@ UI_PAIRS = (
     ("BORDER", "INDIGO", True),
 )
 
+# Accessible danger foreground & pill-fill pairs (WCAG 2.2 SC 1.4.3 & SC 1.4.11)
+DANGER_PAIRS = (
+    ("DANGER", "BG", False),
+    ("DANGER", "SURFACE", False),
+    ("DANGER", "INDIGO", False),
+    ("TEXT", "DANGER_FILL", False),
+    ("CREAM", "DANGER_FILL", False),
+    ("DANGER_FILL", "BG", True),
+    ("DANGER_FILL", "SURFACE", True),
+)
+
 DATA_BACKGROUNDS = ("BG", "SURFACE", "INDIGO")
-ALL_WCAG_PAIRS = WCAG_PALETTE_PAIRS + INDIGO_AND_SURFACE_PAIRS + UI_PAIRS
+ALL_WCAG_PAIRS = WCAG_PALETTE_PAIRS + INDIGO_AND_SURFACE_PAIRS + UI_PAIRS + DANGER_PAIRS
 
 
 def validate_all_wcag_pairs(palette=None):

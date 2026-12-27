@@ -70,6 +70,10 @@ SFX_PRESETS = {
     "counter_tick": {"file": "tick_clean.wav", "gain_db": -22.0},
     "alert": {"file": "chime_low.wav", "gain_db": -15.0},
     "stinger": {"file": "stinger_subtle.wav", "gain_db": -16.0},
+    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -16.0},
+    "loop_seamless_return": {"file": "loop_seamless_return.wav", "gain_db": -17.0},
+    "tension_riser": {"file": "tension_riser.wav", "gain_db": -16.0},
+    "sub_drop": {"file": "sub_drop.wav", "gain_db": -15.0},
 }
 
 _PRESET_SYNTH_ALIASES = {
@@ -82,6 +86,14 @@ _PRESET_SYNTH_ALIASES = {
     "chime": "alert",
     "chime_low": "alert",
     "stinger_subtle": "stinger",
+    "bridge_riser": "loop_bridge_riser",
+    "loop_riser": "loop_bridge_riser",
+    "seamless_return": "loop_seamless_return",
+    "loop_return": "loop_seamless_return",
+    "riser": "tension_riser",
+    "tension": "tension_riser",
+    "subdrop": "sub_drop",
+    "bass_drop": "sub_drop",
 }
 
 LOUDNESS_TARGETS = {
@@ -115,6 +127,15 @@ def _normalize_preset_key(preset_name: str, file_hint: str | None = None) -> str
         if stem in _PRESET_SYNTH_ALIASES:
             return _PRESET_SYNTH_ALIASES[stem]
         for token, target in (
+            ("loop_bridge", "loop_bridge_riser"),
+            ("bridge_riser", "loop_bridge_riser"),
+            ("seamless_return", "loop_seamless_return"),
+            ("loop_return", "loop_seamless_return"),
+            ("tension", "tension_riser"),
+            ("riser", "tension_riser"),
+            ("sub_drop", "sub_drop"),
+            ("subdrop", "sub_drop"),
+            ("bass_drop", "sub_drop"),
             ("whoosh", "transition"),
             ("transition", "transition"),
             ("pop", "hero_pop"),
@@ -214,6 +235,88 @@ def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[
                 + 0.12 * math.sin(2.0 * math.pi * 659.25 * t) * math.exp(-t * 5.0)
             )
             samples.append(sig * env)
+        return samples
+
+    if preset_key == "loop_bridge_riser":
+        # Smooth upward harmonic & air swell bridging Shorts loop tail into Frame 1 (~0.75 s)
+        dur = 0.75
+        n = int(sr * dur)
+        samples = []
+        state = 0x51F2A3B4
+        lp = 0.0
+        phase = 0.0
+        for i in range(n):
+            u = i / max(1, n - 1)
+            # Exponential swell peaking cleanly at u=0.92 with soft 8% release
+            rise = (u ** 1.8) if u < 0.92 else max(0.0, (1.0 - u) / 0.08)
+            env = rise * min(1.0, u / 0.06)
+            freq = 110.0 * (4.0 ** u)  # 110 Hz -> 440 Hz (2 octaves)
+            phase += 2.0 * math.pi * freq / sr
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            white = (state / 2147483648.0) - 1.0
+            lp += (0.03 + 0.24 * (u ** 1.4)) * (white - lp)
+            tone = 0.55 * math.sin(phase) + 0.25 * math.sin(1.5 * phase)
+            samples.append((0.62 * tone + 0.45 * lp) * env)
+        return samples
+
+    if preset_key == "loop_seamless_return":
+        # Gentle resolving shimmer & consonant fifth landing cleanly on Frame 1 (~0.32 s)
+        dur = 0.32
+        n = int(sr * dur)
+        samples = []
+        phase = 0.0
+        for i in range(n):
+            t = i / sr
+            u = i / max(1, n - 1)
+            env = min(1.0, t / 0.012) * math.exp(-t * 9.5)
+            freq = 440.0 * (0.5 ** (u ** 0.85))  # 440 Hz -> 220 Hz smooth resolve
+            phase += 2.0 * math.pi * freq / sr
+            sig = (
+                0.62 * math.sin(phase)
+                + 0.28 * math.sin(1.5 * phase) * math.exp(-t * 5.0)
+                + 0.14 * math.sin(2.0 * phase) * math.exp(-t * 10.0)
+            )
+            samples.append(sig * env)
+        return samples
+
+    if preset_key == "tension_riser":
+        # Cinematic documentary tension build: sub-drone + rising resonant fifth + air swell (~1.10 s)
+        dur = 1.10
+        n = int(sr * dur)
+        samples = []
+        state = 0x7C9E1B2D
+        lp = 0.0
+        phase = 0.0
+        for i in range(n):
+            u = i / max(1, n - 1)
+            env = (u ** 2.1) if u < 0.96 else max(0.0, (1.0 - u) / 0.04)
+            freq = 65.41 * (2.0 ** u)  # C2 -> C3 sub-drone rise
+            phase += 2.0 * math.pi * freq / sr
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            white = (state / 2147483648.0) - 1.0
+            lp += (0.02 + 0.28 * (u ** 2.0)) * (white - lp)
+            trem = 0.85 + 0.15 * math.sin(2.0 * math.pi * (3.0 + 9.0 * u) * (i / sr))
+            drone = 0.52 * math.sin(phase) + 0.28 * math.sin(1.498 * phase) + 0.18 * math.sin(2.0 * phase)
+            samples.append((0.68 * drone * trem + 0.42 * lp) * env)
+        return samples
+
+    if preset_key == "sub_drop":
+        # Deep cinematic sub-bass impact: punchy 135 Hz -> 38 Hz exponential drop (~0.65 s)
+        dur = 0.65
+        n = int(sr * dur)
+        samples = []
+        phase = 0.0
+        for i in range(n):
+            t = i / sr
+            attack = min(1.0, t / 0.005)
+            decay = math.exp(-t * 5.2)
+            env = attack * decay
+            freq = 38.0 + 97.0 * math.exp(-t * 14.0)
+            phase += 2.0 * math.pi * freq / sr
+            sub = math.sin(phase)
+            sat = math.tanh(1.4 * sub)
+            punch = 0.22 * math.sin(2.0 * phase) * math.exp(-t * 18.0)
+            samples.append((0.82 * sat + punch) * env)
         return samples
 
     # "stinger" — refined 2-note institutional documentary accent (D4 -> A4)
