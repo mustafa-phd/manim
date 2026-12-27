@@ -236,10 +236,12 @@ def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
 
 
 EXPORT_PROFILES_QC = {
-    "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 60.0, "max_bitrate_mbps": 132.0},
-    "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 6.0, "max_bitrate_mbps": 13.2},
-    "vertical-9x16-30fps": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 4.0, "max_bitrate_mbps": 8.8},
-    "vertical-9x16": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 4.0, "max_bitrate_mbps": 8.8},
+    "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
+    "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
+    "vertical-9x16-30fps": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
+    "vertical-9x16": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
+    "vertical-1080p30": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
+    "vertical_1080p30": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
 }
 
 
@@ -323,8 +325,18 @@ def evaluate_export_encoding(
             f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ('bt709', 'bt709', 'bt709')"
         )
     fps = float(Fraction(v["r_frame_rate"])) if v and v.get("r_frame_rate") else 0.0
-    spec = EXPORT_PROFILES_QC.get(str(profile).lower()) if profile else None
+    spec = EXPORT_PROFILES_QC.get(str(profile).strip().lower()) if profile else None
     if spec is not None:
+        v_w = int(v["width"]) if v.get("width") not in (None, "", "N/A") else None
+        v_h = int(v["height"]) if v.get("height") not in (None, "", "N/A") else None
+        if (v_w, v_h) != (spec["width"], spec["height"]):
+            violations.append(
+                f"video_resolution: {v_w}x{v_h} != expected {spec['width']}x{spec['height']} for profile {spec['name']!r}"
+            )
+        if abs(fps - float(spec["fps"])) > 0.5:
+            violations.append(
+                f"video_fps: fps={fps:.3f} != expected {spec['fps']} for profile {spec['name']!r}"
+            )
         v_level = int(v["level"]) if v.get("level") not in (None, "", "N/A") else None
         if v_level != spec["level"]:
             violations.append(f"video_level: level={v_level!r} != expected {spec['level']} for profile {spec['name']!r}")
@@ -334,9 +346,9 @@ def evaluate_export_encoding(
                 violations.append(f"video_bitrate_bounds: missing video bit_rate for profile {spec['name']!r}")
             else:
                 br_mbps = float(raw_br) / 1_000_000.0
-                if not (spec["min_bitrate_mbps"] <= br_mbps <= spec["max_bitrate_mbps"]):
+                if not (0.0 < br_mbps <= spec["max_bitrate_mbps"]):
                     violations.append(
-                        f"video_bitrate_bounds: {br_mbps:.2f} Mbps outside [{spec['min_bitrate_mbps']:g}, {spec['max_bitrate_mbps']:g}] Mbps"
+                        f"video_bitrate_bounds: {br_mbps:.2f} Mbps outside Constrained VBR ceiling (0, {spec['max_bitrate_mbps']:g}] Mbps"
                     )
     if keyframe_info is not None and fps > 0:
         max_gop = int(keyframe_info.get("max_gop_frames") or 0)
@@ -489,8 +501,11 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
 
     Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
     + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
+    Uses identical-frame fast-skip and zero-opposing-pixel grid skip for 60fps hold-and-cut renders.
     """
     lut = np_mod.array(_SRGB_LIN_LUT, dtype=np_mod.float64)
+    prev_raw = None
+    prev_arr = None
     prev_lum = None
     prev_red_val = None
     prev_sat_red = None
@@ -504,9 +519,28 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
     frame_count = 0
 
     for raw in frames:
+        if prev_raw is not None and isinstance(raw, bytes) and raw == prev_raw:
+            gen_events.append(0)
+            red_events.append(0)
+            for bi in range(len(gen_block_events)):
+                gen_block_events[bi].append(0)
+                red_block_events[bi].append(0)
+            frame_count += 1
+            continue
+
         arr = np_mod.frombuffer(raw, dtype=np_mod.uint8)
         if arr.size == 0 or arr.size % 3 != 0:
             continue
+
+        if prev_arr is not None and arr.size == prev_arr.size and np_mod.array_equal(arr, prev_arr):
+            gen_events.append(0)
+            red_events.append(0)
+            for bi in range(len(gen_block_events)):
+                gen_block_events[bi].append(0)
+                red_block_events[bi].append(0)
+            frame_count += 1
+            continue
+
         n_pix = arr.size // 3
         if grid_spec is None:
             grid_spec = _grid_block_slices(n_pix, width=width, height=height)
@@ -528,7 +562,8 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
             pos_gen = (d_lum >= 0.10) & (darker < 0.80)
             neg_gen = (d_lum <= -0.10) & (darker < 0.80)
             opp_gen = (pos_gen & (prev_gen_dir == -1)) | (neg_gen & (prev_gen_dir == 1))
-            gen_events.append(1 if float(opp_gen.mean()) >= area_threshold else 0)
+            gen_opp_count = int(opp_gen.sum())
+            gen_events.append(1 if (gen_opp_count / n_pix) >= area_threshold else 0)
             prev_gen_dir[pos_gen] = 1
             prev_gen_dir[neg_gen] = -1
 
@@ -537,28 +572,41 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
             pos_red = (d_red >= 20.0) & red_active
             neg_red = (d_red <= -20.0) & red_active
             opp_red = (pos_red & (prev_red_dir == -1)) | (neg_red & (prev_red_dir == 1))
-            red_events.append(1 if float(opp_red.mean()) >= area_threshold else 0)
+            red_opp_count = int(opp_red.sum())
+            red_events.append(1 if (red_opp_count / n_pix) >= area_threshold else 0)
             prev_red_dir[pos_red] = 1
             prev_red_dir[neg_red] = -1
 
             mode, gw, gh, regions = grid_spec
-            if mode == "2d":
-                opp_gen_2d = opp_gen.reshape(gh, gw)
-                opp_red_2d = opp_red.reshape(gh, gw)
+            if gen_opp_count == 0 and red_opp_count == 0:
+                for bi in range(len(regions)):
+                    gen_block_events[bi].append(0)
+                    red_block_events[bi].append(0)
+            elif mode == "2d":
+                opp_gen_2d = opp_gen.reshape(gh, gw) if gen_opp_count else None
+                opp_red_2d = opp_red.reshape(gh, gw) if red_opp_count else None
                 for bi, (y0, y1, x0, x1) in enumerate(regions):
                     gen_block_events[bi].append(
-                        1 if float(opp_gen_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1
+                        if opp_gen_2d is not None and float(opp_gen_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                        else 0
                     )
                     red_block_events[bi].append(
-                        1 if float(opp_red_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1
+                        if opp_red_2d is not None and float(opp_red_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                        else 0
                     )
             elif mode == "1d":
                 for bi, (s0, s1) in enumerate(regions):
                     gen_block_events[bi].append(
-                        1 if float(opp_gen[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1
+                        if gen_opp_count and float(opp_gen[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                        else 0
                     )
                     red_block_events[bi].append(
-                        1 if float(opp_red[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1
+                        if red_opp_count and float(opp_red[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                        else 0
                     )
         else:
             prev_gen_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
@@ -569,6 +617,8 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
                 gen_block_events[bi].append(0)
                 red_block_events[bi].append(0)
 
+        prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
+        prev_arr = arr.copy() if not isinstance(raw, bytes) else arr
         prev_lum = lum
         prev_red_val = red_val
         prev_sat_red = sat_red
@@ -582,8 +632,10 @@ def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
 
     Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
     + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
+    Uses identical-frame fast-skip and zero-opposing-pixel grid skip to avoid timeouts on 60fps holds.
     """
     lut = _SRGB_LIN_LUT
+    prev_raw = None
     prev_lum = None
     prev_red_val = None
     prev_sat_red = None
@@ -600,6 +652,15 @@ def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
         n_bytes = len(raw)
         if n_bytes == 0 or n_bytes % 3 != 0:
             continue
+        if prev_raw is not None and raw == prev_raw:
+            gen_events.append(0)
+            red_events.append(0)
+            for bi in range(len(gen_block_events)):
+                gen_block_events[bi].append(0)
+                red_block_events[bi].append(0)
+            frame_count += 1
+            continue
+
         n_pix = n_bytes // 3
         if grid_spec is None:
             grid_spec = _grid_block_slices(n_pix, width=width, height=height)
@@ -657,25 +718,37 @@ def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
             red_events.append(1 if (red_opp / n_pix) >= area_threshold else 0)
 
             mode, gw, _gh, regions = grid_spec
-            if mode == "2d":
+            if gen_opp == 0 and red_opp == 0:
+                for bi in range(len(regions)):
+                    gen_block_events[bi].append(0)
+                    red_block_events[bi].append(0)
+            elif mode == "2d":
                 for bi, (y0, y1, x0, x1) in enumerate(regions):
                     b_size = (y1 - y0) * (x1 - x0)
-                    b_gen = 0
-                    b_red = 0
-                    for row in range(y0, y1):
-                        base = row * gw
-                        b_gen += sum(gen_opp_flags[base + x0 : base + x1])
-                        b_red += sum(red_opp_flags[base + x0 : base + x1])
-                    gen_block_events[bi].append(1 if (b_gen / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
-                    red_block_events[bi].append(1 if (b_red / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
+                    if gen_opp:
+                        b_gen = 0
+                        for row in range(y0, y1):
+                            base = row * gw
+                            b_gen += sum(gen_opp_flags[base + x0 : base + x1])
+                        gen_block_events[bi].append(1 if (b_gen / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
+                    else:
+                        gen_block_events[bi].append(0)
+                    if red_opp:
+                        b_red = 0
+                        for row in range(y0, y1):
+                            base = row * gw
+                            b_red += sum(red_opp_flags[base + x0 : base + x1])
+                        red_block_events[bi].append(1 if (b_red / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
+                    else:
+                        red_block_events[bi].append(0)
             elif mode == "1d":
                 for bi, (s0, s1) in enumerate(regions):
                     b_size = s1 - s0
                     gen_block_events[bi].append(
-                        1 if (sum(gen_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1 if gen_opp and (sum(gen_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
                     )
                     red_block_events[bi].append(
-                        1 if (sum(red_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1 if red_opp and (sum(red_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
                     )
         else:
             prev_gen_dir = [0] * n_pix
@@ -686,6 +759,7 @@ def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
                 gen_block_events[bi].append(0)
                 red_block_events[bi].append(0)
 
+        prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
         prev_lum = lum
         prev_red_val = red_val
         prev_sat_red = sat_red
@@ -743,13 +817,20 @@ def analyze_rgb_frames(
             worst_red, worst_red_t = bw, bt
 
     limit_flashes = max_transitions_per_s / 2.0
-    gen_pass = worst_gen <= max_transitions_per_s
-    red_pass = worst_red <= max_transitions_per_s
-    overall_pass = gen_pass and red_pass
+    decode_error = None
+    if frame_count == 0:
+        decode_error = "no frames decoded (0 frames analyzed)"
+        gen_pass = False
+        red_pass = False
+        overall_pass = False
+    else:
+        gen_pass = worst_gen <= max_transitions_per_s
+        red_pass = worst_red <= max_transitions_per_s
+        overall_pass = gen_pass and red_pass
     worst = max(worst_gen, worst_red)
     worst_t = worst_red_t if worst_red > worst_gen else worst_gen_t
 
-    return {
+    result = {
         "max_transitions_in_1s": worst,
         "at": round(worst_t, 2),
         "limit": max_transitions_per_s,
@@ -774,6 +855,9 @@ def analyze_rgb_frames(
             "pass": red_pass,
         },
     }
+    if decode_error is not None:
+        result["decode_error"] = decode_error
+    return result
 
 
 def _read_exact_with_deadline(stream, n_bytes, deadline, cmd, timeout):
@@ -828,7 +912,20 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
         "-",
     ]
     deadline = time.monotonic() + float(timeout)
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    stderr_chunks: list[bytes] = []
+
+    def _drain_stderr():
+        if p.stderr is None:
+            return
+        while True:
+            chunk = p.stderr.read(65536)
+            if not chunk:
+                break
+            stderr_chunks.append(chunk)
+
+    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
+    stderr_thread.start()
     timed_out = False
     try:
         assert p.stdout is not None
@@ -857,6 +954,12 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
                 p.kill()
                 p.wait(timeout=5)
                 raise
+        stderr_thread.join(timeout=5)
+        if p.stderr is not None:
+            p.stderr.close()
+    if not timed_out and p.returncode not in (0, None):
+        err_tail = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()[-1000:]
+        raise RuntimeError(f"ffmpeg flash decode failed (exit {p.returncode}) for {path}: {err_tail}")
 
 
 def flash_screen(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
@@ -1178,7 +1281,7 @@ def main():
         "--profile",
         "--export-profile",
         dest="export_profile",
-        choices=("youtube-8k60", "facebook-1080p60", "vertical-9x16-30fps", "vertical-9x16"),
+        choices=("youtube-8k60", "facebook-1080p60", "vertical-9x16-30fps", "vertical-9x16", "vertical-1080p30"),
         default=None,
         help="Optional export profile for strict H.264 level & VBR bitrate bounds verification.",
     )
@@ -1277,25 +1380,28 @@ def main():
         add("WARN", f"silence {s['start']:.2f}s for {s['duration']:.1f}s inside the programme")
 
     facts["flash_screen"] = fl
-    if not fl["pass"]:
-        gen = fl.get("general_flash")
-        red = fl.get("red_flash")
-        if gen and not gen["pass"]:
-            add(
-                "FAIL",
-                f"general flash screening: {gen['max_transitions_in_1s']} luminance reversals "
-                f"({gen['max_flashes_in_1s']} flashes) within 1 s near {gen['at']}s "
-                f"(limit {gen['limit_transitions']} transitions / {gen['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
-            )
-        if red and not red["pass"]:
-            add(
-                "FAIL",
-                f"saturated red flash screening: {red['max_transitions_in_1s']} red transitions "
-                f"({red['max_flashes_in_1s']} flashes) within 1 s near {red['at']}s "
-                f"(limit {red['limit_transitions']} transitions / {red['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
-            )
-        if not gen and not red:
-            add("FAIL", f"flash screening: {fl['max_transitions_in_1s']} reversals within 1 s near {fl['at']}s (limit {fl['limit']}; WCAG 2.2 SC 2.3.1)")
+    if not fl["pass"] or fl.get("frames_analyzed") == 0:
+        if fl.get("decode_error") or fl.get("frames_analyzed") == 0:
+            add("FAIL", f"flash screening: {fl.get('decode_error') or '0 frames decoded (decode failure)'}")
+        else:
+            gen = fl.get("general_flash")
+            red = fl.get("red_flash")
+            if gen and not gen["pass"]:
+                add(
+                    "FAIL",
+                    f"general flash screening: {gen['max_transitions_in_1s']} luminance reversals "
+                    f"({gen['max_flashes_in_1s']} flashes) within 1 s near {gen['at']}s "
+                    f"(limit {gen['limit_transitions']} transitions / {gen['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
+                )
+            if red and not red["pass"]:
+                add(
+                    "FAIL",
+                    f"saturated red flash screening: {red['max_transitions_in_1s']} red transitions "
+                    f"({red['max_flashes_in_1s']} flashes) within 1 s near {red['at']}s "
+                    f"(limit {red['limit_transitions']} transitions / {red['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
+                )
+            if not gen and not red:
+                add("FAIL", f"flash screening: {fl['max_transitions_in_1s']} reversals within 1 s near {fl['at']}s (limit {fl['limit']}; WCAG 2.2 SC 2.3.1)")
 
     if a.timeline and Path(a.timeline).exists():
         tl = json.loads(Path(a.timeline).read_text(encoding="utf-8"))

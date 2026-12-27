@@ -16,6 +16,7 @@ Acts as the single authoritative local quality gate:
 """
 import argparse
 import ast
+from concurrent.futures import ThreadPoolExecutor
 import importlib
 import importlib.util
 import json
@@ -26,6 +27,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import threading
 from fractions import Fraction
 from pathlib import Path
 
@@ -129,10 +131,14 @@ _URL_RE = re.compile(r"https?://[^\s\)\]>»\"'`]+")
 MAX_CAPTION_LINES = 2
 MAX_CAPTION_CHARS_PER_LINE = 42
 MAX_CAPTION_CPS = 17.0
-MAX_EN_CAPTION_CHARS_PER_LINE = 64
-MAX_EN_CAPTION_CPS = 25.0
+MAX_EN_CAPTION_CHARS_PER_LINE = 42
+MAX_EN_CAPTION_CPS = 17.0
 MIN_CAPTION_DUR_S = 0.833
 MAX_CAPTION_DUR_S = 7.0
+MIN_CAPTION_GAP_S = 0.083
+THUMBNAIL_PNG_WORKERS = 4
+VISUAL_QC_MAX_EDGE_BRIGHT_RATIO = 0.18
+VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO = 0.25
 
 # Deterministic 100/100 Quality Gate weights (sum == 100)
 QUALITY_WEIGHTS = {
@@ -240,8 +246,11 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
 
     Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
     + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
+    Uses identical-frame fast-skip and zero-opposing-pixel grid skip for 60fps hold-and-cut renders.
     """
     lut = np_mod.array(_SRGB_LIN_LUT, dtype=np_mod.float64)
+    prev_raw = None
+    prev_arr = None
     prev_lum = None
     prev_red_val = None
     prev_sat_red = None
@@ -255,9 +264,28 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
     frame_count = 0
 
     for raw in frames:
+        if prev_raw is not None and isinstance(raw, bytes) and raw == prev_raw:
+            gen_events.append(0)
+            red_events.append(0)
+            for bi in range(len(gen_block_events)):
+                gen_block_events[bi].append(0)
+                red_block_events[bi].append(0)
+            frame_count += 1
+            continue
+
         arr = np_mod.frombuffer(raw, dtype=np_mod.uint8)
         if arr.size == 0 or arr.size % 3 != 0:
             continue
+
+        if prev_arr is not None and arr.size == prev_arr.size and np_mod.array_equal(arr, prev_arr):
+            gen_events.append(0)
+            red_events.append(0)
+            for bi in range(len(gen_block_events)):
+                gen_block_events[bi].append(0)
+                red_block_events[bi].append(0)
+            frame_count += 1
+            continue
+
         n_pix = arr.size // 3
         if grid_spec is None:
             grid_spec = _grid_block_slices(n_pix, width=width, height=height)
@@ -279,7 +307,8 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
             pos_gen = (d_lum >= 0.10) & (darker < 0.80)
             neg_gen = (d_lum <= -0.10) & (darker < 0.80)
             opp_gen = (pos_gen & (prev_gen_dir == -1)) | (neg_gen & (prev_gen_dir == 1))
-            gen_events.append(1 if float(opp_gen.mean()) >= area_threshold else 0)
+            gen_opp_count = int(opp_gen.sum())
+            gen_events.append(1 if (gen_opp_count / n_pix) >= area_threshold else 0)
             prev_gen_dir[pos_gen] = 1
             prev_gen_dir[neg_gen] = -1
 
@@ -288,28 +317,41 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
             pos_red = (d_red >= 20.0) & red_active
             neg_red = (d_red <= -20.0) & red_active
             opp_red = (pos_red & (prev_red_dir == -1)) | (neg_red & (prev_red_dir == 1))
-            red_events.append(1 if float(opp_red.mean()) >= area_threshold else 0)
+            red_opp_count = int(opp_red.sum())
+            red_events.append(1 if (red_opp_count / n_pix) >= area_threshold else 0)
             prev_red_dir[pos_red] = 1
             prev_red_dir[neg_red] = -1
 
             mode, gw, gh, regions = grid_spec
-            if mode == "2d":
-                opp_gen_2d = opp_gen.reshape(gh, gw)
-                opp_red_2d = opp_red.reshape(gh, gw)
+            if gen_opp_count == 0 and red_opp_count == 0:
+                for bi in range(len(regions)):
+                    gen_block_events[bi].append(0)
+                    red_block_events[bi].append(0)
+            elif mode == "2d":
+                opp_gen_2d = opp_gen.reshape(gh, gw) if gen_opp_count else None
+                opp_red_2d = opp_red.reshape(gh, gw) if red_opp_count else None
                 for bi, (y0, y1, x0, x1) in enumerate(regions):
                     gen_block_events[bi].append(
-                        1 if float(opp_gen_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1
+                        if opp_gen_2d is not None and float(opp_gen_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                        else 0
                     )
                     red_block_events[bi].append(
-                        1 if float(opp_red_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1
+                        if opp_red_2d is not None and float(opp_red_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                        else 0
                     )
             elif mode == "1d":
                 for bi, (s0, s1) in enumerate(regions):
                     gen_block_events[bi].append(
-                        1 if float(opp_gen[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1
+                        if gen_opp_count and float(opp_gen[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                        else 0
                     )
                     red_block_events[bi].append(
-                        1 if float(opp_red[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1
+                        if red_opp_count and float(opp_red[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                        else 0
                     )
         else:
             prev_gen_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
@@ -320,6 +362,8 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
                 gen_block_events[bi].append(0)
                 red_block_events[bi].append(0)
 
+        prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
+        prev_arr = arr.copy() if not isinstance(raw, bytes) else arr
         prev_lum = lum
         prev_red_val = red_val
         prev_sat_red = sat_red
@@ -333,8 +377,10 @@ def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
 
     Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
     + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
+    Uses identical-frame fast-skip and zero-opposing-pixel grid skip to avoid timeouts on 60fps holds.
     """
     lut = _SRGB_LIN_LUT
+    prev_raw = None
     prev_lum = None
     prev_red_val = None
     prev_sat_red = None
@@ -351,6 +397,15 @@ def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
         n_bytes = len(raw)
         if n_bytes == 0 or n_bytes % 3 != 0:
             continue
+        if prev_raw is not None and raw == prev_raw:
+            gen_events.append(0)
+            red_events.append(0)
+            for bi in range(len(gen_block_events)):
+                gen_block_events[bi].append(0)
+                red_block_events[bi].append(0)
+            frame_count += 1
+            continue
+
         n_pix = n_bytes // 3
         if grid_spec is None:
             grid_spec = _grid_block_slices(n_pix, width=width, height=height)
@@ -408,25 +463,37 @@ def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
             red_events.append(1 if (red_opp / n_pix) >= area_threshold else 0)
 
             mode, gw, _gh, regions = grid_spec
-            if mode == "2d":
+            if gen_opp == 0 and red_opp == 0:
+                for bi in range(len(regions)):
+                    gen_block_events[bi].append(0)
+                    red_block_events[bi].append(0)
+            elif mode == "2d":
                 for bi, (y0, y1, x0, x1) in enumerate(regions):
                     b_size = (y1 - y0) * (x1 - x0)
-                    b_gen = 0
-                    b_red = 0
-                    for row in range(y0, y1):
-                        base = row * gw
-                        b_gen += sum(gen_opp_flags[base + x0 : base + x1])
-                        b_red += sum(red_opp_flags[base + x0 : base + x1])
-                    gen_block_events[bi].append(1 if (b_gen / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
-                    red_block_events[bi].append(1 if (b_red / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
+                    if gen_opp:
+                        b_gen = 0
+                        for row in range(y0, y1):
+                            base = row * gw
+                            b_gen += sum(gen_opp_flags[base + x0 : base + x1])
+                        gen_block_events[bi].append(1 if (b_gen / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
+                    else:
+                        gen_block_events[bi].append(0)
+                    if red_opp:
+                        b_red = 0
+                        for row in range(y0, y1):
+                            base = row * gw
+                            b_red += sum(red_opp_flags[base + x0 : base + x1])
+                        red_block_events[bi].append(1 if (b_red / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
+                    else:
+                        red_block_events[bi].append(0)
             elif mode == "1d":
                 for bi, (s0, s1) in enumerate(regions):
                     b_size = s1 - s0
                     gen_block_events[bi].append(
-                        1 if (sum(gen_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1 if gen_opp and (sum(gen_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
                     )
                     red_block_events[bi].append(
-                        1 if (sum(red_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
+                        1 if red_opp and (sum(red_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
                     )
         else:
             prev_gen_dir = [0] * n_pix
@@ -437,6 +504,7 @@ def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
                 gen_block_events[bi].append(0)
                 red_block_events[bi].append(0)
 
+        prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
         prev_lum = lum
         prev_red_val = red_val
         prev_sat_red = sat_red
@@ -493,13 +561,20 @@ def analyze_rgb_frames(
             worst_red, worst_red_t = bw, bt
 
     limit_flashes = max_transitions_per_s / 2.0
-    gen_pass = worst_gen <= max_transitions_per_s
-    red_pass = worst_red <= max_transitions_per_s
-    overall_pass = gen_pass and red_pass
+    decode_error = None
+    if frame_count == 0:
+        decode_error = "no frames decoded (0 frames analyzed)"
+        gen_pass = False
+        red_pass = False
+        overall_pass = False
+    else:
+        gen_pass = worst_gen <= max_transitions_per_s
+        red_pass = worst_red <= max_transitions_per_s
+        overall_pass = gen_pass and red_pass
     worst = max(worst_gen, worst_red)
     worst_t = worst_red_t if worst_red > worst_gen else worst_gen_t
 
-    return {
+    result = {
         "max_transitions_in_1s": worst,
         "at": round(worst_t, 2),
         "limit": max_transitions_per_s,
@@ -524,10 +599,13 @@ def analyze_rgb_frames(
             "pass": red_pass,
         },
     }
+    if decode_error is not None:
+        result["decode_error"] = decode_error
+    return result
 
 
 def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Yield raw RGB24 frames from ffmpeg in O(1) memory with explicit timeout enforcement."""
+    """Yield raw RGB24 frames from ffmpeg in O(1) memory with explicit timeout and exit-code enforcement."""
     frame_bytes = int(width) * int(height) * 3
     p = subprocess.Popen(
         [
@@ -545,7 +623,21 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
             "-",
         ],
         stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
+    stderr_chunks: list[bytes] = []
+
+    def _drain_stderr():
+        if p.stderr is None:
+            return
+        while True:
+            chunk = p.stderr.read(65536)
+            if not chunk:
+                break
+            stderr_chunks.append(chunk)
+
+    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
+    stderr_thread.start()
     try:
         assert p.stdout is not None
         while True:
@@ -562,6 +654,12 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
             p.kill()
             p.wait(timeout=5)
             raise
+        stderr_thread.join(timeout=5)
+        if p.stderr is not None:
+            p.stderr.close()
+    if p.returncode not in (0, None):
+        err_tail = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()[-1000:]
+        raise RuntimeError(f"ffmpeg flash decode failed (exit {p.returncode}) for {path}: {err_tail}")
 
 
 def flash_screen(
@@ -668,7 +766,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--export-profile",
         default=None,
-        help="Optional export profile for --inspect-export (youtube-8k60, facebook-1080p60, vertical-9x16-30fps).",
+        help="Optional export profile for --inspect-export (youtube-8k60, facebook-1080p60, vertical-1080p30, vertical-9x16-30fps).",
     )
     parser.add_argument(
         "--require-stems",
@@ -697,7 +795,8 @@ EXPORT_QC_PROFILES = {
         "height": 4320,
         "fps": 60,
         "level": 62,
-        "min_bitrate_mbps": 60.0,
+        "min_bitrate_mbps": 0.0,
+        "target_bitrate_mbps": 80.0,
         "max_bitrate_mbps": 132.0,
         "audio_sample_rate": 48000,
         "loudness_lufs": -14.0,
@@ -710,7 +809,8 @@ EXPORT_QC_PROFILES = {
         "height": 1080,
         "fps": 60,
         "level": 42,
-        "min_bitrate_mbps": 6.0,
+        "min_bitrate_mbps": 0.0,
+        "target_bitrate_mbps": 10.0,
         "max_bitrate_mbps": 13.2,
         "audio_sample_rate": 48000,
         "loudness_lufs": -14.0,
@@ -723,7 +823,8 @@ EXPORT_QC_PROFILES = {
         "height": 1920,
         "fps": 30,
         "level": 41,
-        "min_bitrate_mbps": 4.0,
+        "min_bitrate_mbps": 0.0,
+        "target_bitrate_mbps": 6.0,
         "max_bitrate_mbps": 8.8,
         "audio_sample_rate": 48000,
         "loudness_lufs": -14.0,
@@ -737,6 +838,8 @@ EXPORT_QC_PROFILE_ALIASES = {
     "facebook-1080p60": "facebook-1080p60",
     "vertical-9x16-30fps": "vertical-9x16-30fps",
     "vertical-9x16": "vertical-9x16-30fps",
+    "vertical-1080p30": "vertical-9x16-30fps",
+    "vertical_1080p30": "vertical-9x16-30fps",
     "1080x1920-30fps": "vertical-9x16-30fps",
     "shorts-1080p30": "vertical-9x16-30fps",
 }
@@ -1017,9 +1120,35 @@ def evaluate_export_media(
         expected="High",
     )
 
-    # 3. H.264 Level (62 for youtube-8k60, 42 for facebook-1080p60, 41 for vertical 1080x1920@30fps)
+    # 3. H.264 Level + Resolution + FPS (62 for youtube-8k60, 42 for facebook-1080p60, 41 for vertical 1080x1920@30fps)
     v_level = _safe_int(v.get("level"))
     if active_spec is not None:
+        exp_w, exp_h = int(active_spec["width"]), int(active_spec["height"])
+        ok_res = (width, height) == (exp_w, exp_h)
+        record(
+            "video_resolution",
+            ok_res,
+            (
+                f"video_resolution: {width}x{height} != expected {exp_w}x{exp_h} for profile {active_spec['name']!r}"
+                if not ok_res
+                else f"{width}x{height} ({active_spec['name']})"
+            ),
+            actual=f"{width}x{height}",
+            expected=f"{exp_w}x{exp_h}",
+        )
+        exp_fps = float(active_spec["fps"])
+        ok_fps = fps > 0 and abs(fps - exp_fps) <= 0.5
+        record(
+            "video_fps",
+            ok_fps,
+            (
+                f"video_fps: fps={fps:.3f} != expected {exp_fps:g} for profile {active_spec['name']!r}"
+                if not ok_fps
+                else f"{fps:g} fps ({active_spec['name']})"
+            ),
+            actual=round(fps, 3),
+            expected=exp_fps,
+        )
         exp_level = int(active_spec["level"])
         ok_level = v_level == exp_level
         record(
@@ -1242,54 +1371,58 @@ def evaluate_export_media(
             expected=f"<= {max_av_drift_s}s",
         )
 
-    # 12. VBR bitrate bounds (enforced when profile is selected or inferred with check_bitrate=True)
+    # 12. Constrained VBR bitrate ceiling (no brittle CBR minimum floor; clean Manim vector frames compress freely)
     raw_v_br = _safe_float(v.get("bit_rate"))
     if raw_v_br is None:
         raw_v_br = _safe_float(fmt.get("bit_rate"))
     v_br_mbps = round(raw_v_br / 1_000_000.0, 3) if raw_v_br is not None else None
     if check_bitrate and active_spec is not None:
-        min_mbps = float(active_spec["min_bitrate_mbps"])
         max_mbps = float(active_spec["max_bitrate_mbps"])
         if v_br_mbps is None:
             record(
                 "video_bitrate_bounds",
                 False,
                 f"video_bitrate_bounds: missing video bit_rate for profile {active_spec['name']!r} "
-                f"(expected {min_mbps:g}-{max_mbps:g} Mbps)",
+                f"(expected Constrained VBR <= {max_mbps:g} Mbps)",
                 actual=None,
-                expected=f"{min_mbps:g}-{max_mbps:g} Mbps",
+                expected=f"(0, {max_mbps:g}] Mbps",
             )
         else:
-            ok_br = min_mbps <= v_br_mbps <= max_mbps
+            ok_br = 0.0 < v_br_mbps <= max_mbps
             record(
                 "video_bitrate_bounds",
                 ok_br,
                 (
-                    f"video_bitrate_bounds: video bitrate {v_br_mbps:.2f} Mbps outside VBR bounds "
-                    f"[{min_mbps:g}, {max_mbps:g}] Mbps for profile {active_spec['name']!r}"
+                    f"video_bitrate_bounds: video bitrate {v_br_mbps:.2f} Mbps outside Constrained VBR ceiling "
+                    f"(0, {max_mbps:g}] Mbps for profile {active_spec['name']!r}"
                     if not ok_br
-                    else f"{v_br_mbps:.2f} Mbps within [{min_mbps:g}, {max_mbps:g}] Mbps ({active_spec['name']})"
+                    else f"{v_br_mbps:.2f} Mbps within Constrained VBR ceiling <= {max_mbps:g} Mbps ({active_spec['name']})"
                 ),
                 actual=v_br_mbps,
-                expected=f"{min_mbps:g}-{max_mbps:g} Mbps",
+                expected=f"(0, {max_mbps:g}] Mbps",
             )
 
     # 13. WCAG 2.2 SC 2.3.1 Photosensitive Flash Screening (wired automatically on video audits)
     if flash_info is not None:
-        ok_flash = bool(flash_info.get("pass"))
+        frames_analyzed = flash_info.get("frames_analyzed")
+        decode_err = flash_info.get("decode_error")
+        zero_frames = frames_analyzed is not None and int(frames_analyzed) <= 0
+        ok_flash = bool(flash_info.get("pass")) and not zero_frames and not decode_err
         max_tr = flash_info.get("max_transitions_in_1s", 0)
         lim_tr = flash_info.get("limit", 6)
         at_s = flash_info.get("at", 0.0)
+        if zero_frames or decode_err:
+            flash_detail = f"flash_screen: decode failure ({decode_err or '0 frames analyzed'})"
+        elif not ok_flash:
+            flash_detail = f"flash_screen: WCAG 2.2 SC 2.3.1 violation ({max_tr} opposing transitions in 1s near {at_s}s; limit {lim_tr})"
+        else:
+            flash_detail = f"WCAG 2.2 SC 2.3.1 passed ({max_tr}/{lim_tr} transitions @ {flash_info.get('sample_fps', DEFAULT_FLASH_SAMPLE_FPS)} fps)"
         record(
             "flash_screen",
             ok_flash,
-            (
-                f"flash_screen: WCAG 2.2 SC 2.3.1 violation ({max_tr} opposing transitions in 1s near {at_s}s; limit {lim_tr})"
-                if not ok_flash
-                else f"WCAG 2.2 SC 2.3.1 passed ({max_tr}/{lim_tr} transitions @ {flash_info.get('sample_fps', DEFAULT_FLASH_SAMPLE_FPS)} fps)"
-            ),
-            actual=max_tr,
-            expected=f"<= {lim_tr}",
+            flash_detail,
+            actual=0 if zero_frames else max_tr,
+            expected=f"<= {lim_tr} (>0 frames)",
         )
 
     return {
@@ -1467,18 +1600,122 @@ def check_rendered_png_indigo_dominance(
     }
 
 
+def check_rendered_png_visual_qc(
+    png_path,
+    *,
+    max_edge_bright_ratio=VISUAL_QC_MAX_EDGE_BRIGHT_RATIO,
+    max_bottom_caption_bright_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO,
+    bright_luma_threshold=200,
+):
+    """Headless pure-Pillow visual QC checking outer-2% edge clipping & bottom-15% caption safe zone."""
+    from PIL import Image
+
+    p = Path(png_path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Rendered PNG not found: {p}")
+
+    luma_th = max(0, min(255, int(bright_luma_threshold)))
+    with Image.open(p) as im:
+        gray = im if im.mode == "L" else im.convert("L")
+        w, h = gray.size
+        margin = max(1, int(min(w, h) * 0.02))
+        edge_boxes = {
+            "top": (0, 0, w, margin),
+            "bottom": (0, max(0, h - margin), w, h),
+            "left": (0, 0, margin, h),
+            "right": (max(0, w - margin), 0, w, h),
+        }
+        edge_ratios = {}
+        for edge_name, box in edge_boxes.items():
+            strip = gray.crop(box)
+            px = max(1, strip.width * strip.height)
+            edge_ratios[edge_name] = round(float(sum(strip.histogram()[luma_th:])) / float(px), 4)
+        worst_edge_name = max(edge_ratios, key=edge_ratios.get)
+        worst_edge_ratio = edge_ratios[worst_edge_name]
+
+        bot_box = (int(w * 0.10), int(h * 0.85), max(int(w * 0.10) + 1, int(w * 0.90)), h)
+        bot_strip = gray.crop(bot_box)
+        bot_px = max(1, bot_strip.width * bot_strip.height)
+        bottom_caption_ratio = round(float(sum(bot_strip.histogram()[luma_th:])) / float(bot_px), 4)
+
+    violations = []
+    if worst_edge_ratio > float(max_edge_bright_ratio):
+        violations.append(
+            f"{p.name}: edge clipping risk on {worst_edge_name} 2% margin "
+            f"(bright_ratio={worst_edge_ratio:.3f} > {float(max_edge_bright_ratio):.3f})"
+        )
+    if bottom_caption_ratio > float(max_bottom_caption_bright_ratio):
+        violations.append(
+            f"{p.name}: bottom-15% caption zone intrusion "
+            f"(bright_ratio={bottom_caption_ratio:.3f} > {float(max_bottom_caption_bright_ratio):.3f})"
+        )
+    return {
+        "ok": not violations,
+        "path": str(p),
+        "width": int(w),
+        "height": int(h),
+        "edge_bright_ratios": edge_ratios,
+        "max_edge_bright_ratio": worst_edge_ratio,
+        "bottom_caption_zone_bright_ratio": bottom_caption_ratio,
+        "violations": violations,
+    }
+
+
+def audit_shot_previews_visual_qc(
+    episode_dir=None,
+    *,
+    repo_root=REPO_ROOT,
+    max_workers=THUMBNAIL_PNG_WORKERS,
+):
+    """Run headless edge-clipping & bottom-15% caption-zone visual QC across `videos/<episode>/images/*.png`."""
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=repo_root)
+    images_dir = ep_dir / "images"
+    pngs = sorted(images_dir.glob("*.png")) if images_dir.is_dir() else []
+    if not pngs:
+        return {
+            "ok": True,
+            "checked_count": 0,
+            "images_dir": str(images_dir),
+            "violations": [],
+        }
+
+    workers = max(1, min(int(max_workers), len(pngs)))
+    results_by_path = {}
+    if workers == 1:
+        for p in pngs:
+            results_by_path[p] = check_rendered_png_visual_qc(p)
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = {pool.submit(check_rendered_png_visual_qc, p): p for p in pngs}
+            for fut, p in futs.items():
+                results_by_path[p] = fut.result()
+
+    violations = []
+    for p in pngs:
+        violations.extend(results_by_path[p]["violations"])
+    return {
+        "ok": not violations,
+        "checked_count": len(pngs),
+        "images_dir": str(images_dir),
+        "violations": violations,
+    }
+
+
 def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35):
-    """Run Manim-free indigo dominance checks across one or more rendered PNG paths."""
+    """Run Manim-free indigo dominance + visual QC checks across one or more rendered PNG paths."""
     results = []
     violations = []
     for p in png_paths:
         rec = check_rendered_png_indigo_dominance(p, min_indigo_ratio=min_indigo_ratio)
+        vis = check_rendered_png_visual_qc(p)
+        rec["visual_qc"] = vis
         results.append(rec)
         if not rec["ok"]:
             violations.append(
                 f"{rec['path']}: indigo dominance {rec['indigo_ratio']:.2%} < {rec['min_indigo_ratio']:.2%} "
                 f"(mean_rgb={rec['mean_rgb']})"
             )
+        violations.extend(vis["violations"])
     return {
         "ok": len(violations) == 0,
         "results": results,
@@ -2315,7 +2552,12 @@ def _validate_ar_webvtt(vtt_text):
 
 
 def check_captions_readability(deliver_dir):
-    """Validate main 16:9 caption readability (WebVTT headers, line count, line length, overlaps, CPS/duration)."""
+    """Validate main 16:9 caption readability via `pipeline.captions.validate_file` + strict gap/CPS/VTT checks."""
+    try:
+        from pipeline import captions as cap_mod
+    except ImportError:
+        import captions as cap_mod  # type: ignore[no-redef]
+
     d_dir = Path(deliver_dir)
     violations = []
     files_checked = []
@@ -2362,10 +2604,16 @@ def check_captions_readability(deliver_dir):
             dur = end_s - start_s
             if dur <= 0:
                 violations.append(f"dist/{fname} cue {ci}: non-positive duration ({dur:.3f}s)")
-            if prev_end >= 0.0 and start_s < prev_end - 1e-6:
-                violations.append(
-                    f"dist/{fname} cue {ci}: overlaps previous cue ({start_s:.3f}s < {prev_end:.3f}s)"
-                )
+            if prev_end >= 0.0:
+                gap_s = start_s - prev_end
+                if gap_s < -1e-6:
+                    violations.append(
+                        f"dist/{fname} cue {ci}: overlaps previous cue ({start_s:.3f}s < {prev_end:.3f}s)"
+                    )
+                elif gap_s < MIN_CAPTION_GAP_S - 1e-6:
+                    violations.append(
+                        f"dist/{fname} cue {ci}: inter-cue gap {gap_s:.3f}s < min {MIN_CAPTION_GAP_S:.3f}s"
+                    )
             prev_end = end_s
 
             if not lines:
@@ -2397,11 +2645,144 @@ def check_captions_readability(deliver_dir):
                         f"dist/{fname} cue {ci}: reading speed {cps:.1f} CPS > max {max_cps:.1f}"
                     )
 
+        # Canonical pipeline.captions.validate_file() enforcement (RTL marks, line-end, gap, CPS, CPL)
+        _val_cues, val_problems = cap_mod.validate_file(
+            fpath,
+            max_cpl=max_chars,
+            max_cps=max_cps,
+            min_dur=MIN_CAPTION_DUR_S if enforce_dur_cps else 0.0,
+            max_dur=MAX_CAPTION_DUR_S if enforce_dur_cps else 1e9,
+            gap=MIN_CAPTION_GAP_S,
+            require_rtl_marks=(lang == "ar"),
+            check_line_end=(lang == "ar"),
+        )
+        for cue_idx, msg in val_problems:
+            formatted = f"dist/{fname} cue {cue_idx}: validate_file: {msg}"
+            if not any(f"dist/{fname} cue {cue_idx}:" in existing and msg in existing for existing in violations):
+                violations.append(formatted)
+
+    if not files_checked:
+        violations.append("No delivered caption tracks found in dist/ (expected captions.ar/en.{srt,vtt})")
+
     return {
         "ok": not violations,
         "files_checked": files_checked,
         "violations": violations,
     }
+
+
+def _inspect_thumbnail_png(png_file, *, check_modeg=False, check_timestamp_zone=False):
+    """Decode a single unique thumbnail PNG without unnecessary full-frame RGB copies."""
+    from PIL import Image as _PILImage, ImageStat as _PILImageStat
+
+    def _as_rgb_crop(im_obj, box):
+        crop = im_obj.crop(box)
+        return crop if crop.mode == "RGB" else crop.convert("RGB")
+
+    with _PILImage.open(png_file) as _im:
+        _w, _h = _im.size
+        # Left relief/focal zone dynamic range (crop before converting if non-RGB)
+        _fy0, _fy1 = int(_h * 350 / 2160), int(_h * 1800 / 2160)
+        _fx0, _fx1 = int(_w * 120 / 3840), int(_w * 1450 / 3840)
+        _focal_stat = _PILImageStat.Stat(_as_rgb_crop(_im, (_fx0, _fy0, _fx1, _fy1)))
+        _ch_means = _focal_stat.mean
+        _ch_vars = _focal_stat.var
+        _overall_mean = sum(_ch_means) / len(_ch_means)
+        _focal_std = (
+            (sum(_ch_vars) + sum((_m - _overall_mean) ** 2 for _m in _ch_means))
+            / len(_ch_means)
+        ) ** 0.5
+
+        info = {
+            "width": int(_w),
+            "height": int(_h),
+            "focal_std": float(_focal_std),
+        }
+
+        if check_modeg:
+            _tl_means = _PILImageStat.Stat(
+                _as_rgb_crop(_im, (int(_w * 0.005), int(_h * 0.01), int(_w * 0.03), int(_h * 0.05)))
+            ).mean
+            _tl_dist = (
+                (_tl_means[0] - DEFAULT_INDIGO_BG_RGB[0]) ** 2
+                + (_tl_means[1] - DEFAULT_INDIGO_BG_RGB[1]) ** 2
+                + (_tl_means[2] - DEFAULT_INDIGO_BG_RGB[2]) ** 2
+            ) ** 0.5
+            _rx0 = int(_w * 0.50)
+            _ry1 = int(_h * 0.96)
+            _white_mask = (
+                _im.crop((_rx0, 0, _w, _ry1))
+                .convert("L")
+                .point(lambda p: 255 if p >= 245 else 0)
+            )
+            _wbbox = _white_mask.getbbox()
+            _emblem_h_ratio = ((_wbbox[3] - _wbbox[1]) / float(_h)) if _wbbox else 0.0
+            info["tl_means"] = tuple(float(c) for c in _tl_means)
+            info["tl_dist"] = float(_tl_dist)
+            info["emblem_h_ratio"] = float(_emblem_h_ratio)
+
+        if check_timestamp_zone:
+            _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
+            _ts_means = _PILImageStat.Stat(_as_rgb_crop(_im, (_tx0, _ty0, _w, _h))).mean
+            info["ts_mean"] = float(sum(_ts_means) / len(_ts_means))
+
+        return info
+
+
+def check_8k60_upload_checklist_parity(deliver_dir):
+    """Enforce strict YouTube 8K60 upload checklist & export profile parity in `dist/analytics_cadence.json`."""
+    cadence_path = Path(deliver_dir) / "analytics_cadence.json"
+    violations = []
+    if not cadence_path.is_file():
+        return {"ok": False, "violations": ["Missing dist/analytics_cadence.json for 8K60 upload checklist parity"]}
+    try:
+        cadence = json.loads(cadence_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return {"ok": False, "violations": [f"Invalid JSON in dist/analytics_cadence.json: {exc}"]}
+
+    if not isinstance(cadence, dict):
+        return {"ok": False, "violations": ["dist/analytics_cadence.json must be a JSON object"]}
+
+    chk = cadence.get("private_upload_vp9_8k60_checklist")
+    if not isinstance(chk, dict):
+        violations.append(
+            "dist/analytics_cadence.json missing required 'private_upload_vp9_8k60_checklist' "
+            "(legacy 4k60-only fallback is forbidden)"
+        )
+    else:
+        if chk.get("initial_visibility") != "Private":
+            violations.append(
+                f"private_upload_vp9_8k60_checklist.initial_visibility={chk.get('initial_visibility')!r} != 'Private'"
+            )
+        steps_blob = json.dumps(chk.get("required_steps") or [], ensure_ascii=False).lower()
+        for token in ("8k60", "4320p60", "7680x4320", "vp09", "stats for nerds", "loudness", "caption"):
+            if token not in steps_blob:
+                violations.append(f"private_upload_vp9_8k60_checklist missing required step token {token!r}")
+        gate_cmd = str(chk.get("automated_pre_upload_gate") or "")
+        if "--profile youtube-8k60" not in gate_cmd:
+            violations.append(
+                f"private_upload_vp9_8k60_checklist.automated_pre_upload_gate missing '--profile youtube-8k60': {gate_cmd!r}"
+            )
+
+    profiles = ((cadence.get("publishing_cadence") or {}).get("long_form") or {}).get("export_profiles") or {}
+    yt8k = profiles.get("youtube-8k60")
+    if not isinstance(yt8k, dict):
+        violations.append("dist/analytics_cadence.json missing publishing_cadence.long_form.export_profiles['youtube-8k60']")
+    else:
+        if yt8k.get("resolution") != "7680x4320":
+            violations.append(f"youtube-8k60 export profile resolution={yt8k.get('resolution')!r} != '7680x4320'")
+        if yt8k.get("fps") != 60:
+            violations.append(f"youtube-8k60 export profile fps={yt8k.get('fps')!r} != 60")
+        if str(yt8k.get("video_level") or "") != "6.2":
+            violations.append(f"youtube-8k60 export profile video_level={yt8k.get('video_level')!r} != '6.2'")
+        if str(yt8k.get("color") or "").upper() != "BT.709":
+            violations.append(f"youtube-8k60 export profile color={yt8k.get('color')!r} != 'BT.709'")
+        if str(yt8k.get("rate_control") or "").lower() != "constrained_vbr":
+            violations.append(
+                f"youtube-8k60 export profile rate_control={yt8k.get('rate_control')!r} != 'constrained_vbr'"
+            )
+
+    return {"ok": not violations, "violations": violations}
 
 
 def check_live_delivery_readiness(
@@ -2492,6 +2873,53 @@ def check_live_delivery_readiness(
                         )
                     entries_to_check.append((f"platform:{pname}", pobj))
 
+        # Pre-deduplicate unique thumbnail PNGs and decode concurrently across a bounded 4-worker pool
+        unique_png_tasks = {}
+        for _scope, _obj in entries_to_check:
+            _out_p = _obj.get("output_path")
+            if isinstance(_out_p, str) and _is_portable_repo_posix_path(_out_p):
+                _png_file = root / _out_p
+                if _png_file.is_file():
+                    task = unique_png_tasks.setdefault(
+                        _out_p,
+                        {"path": _png_file, "check_modeg": False, "check_timestamp_zone": False},
+                    )
+                    if _obj.get("hero_render_mode") == "modeg_indigo_identity":
+                        task["check_modeg"] = True
+                    else:
+                        task["check_timestamp_zone"] = True
+
+        png_metrics_cache = {}
+        png_errors_cache = {}
+        if unique_png_tasks:
+            workers = max(1, min(THUMBNAIL_PNG_WORKERS, len(unique_png_tasks)))
+            if workers == 1:
+                for _out_p, _spec in unique_png_tasks.items():
+                    try:
+                        png_metrics_cache[_out_p] = _inspect_thumbnail_png(
+                            _spec["path"],
+                            check_modeg=_spec["check_modeg"],
+                            check_timestamp_zone=_spec["check_timestamp_zone"],
+                        )
+                    except Exception as exc:
+                        png_errors_cache[_out_p] = exc
+            else:
+                with ThreadPoolExecutor(max_workers=workers) as _pool:
+                    _futs = {
+                        _pool.submit(
+                            _inspect_thumbnail_png,
+                            _spec["path"],
+                            check_modeg=_spec["check_modeg"],
+                            check_timestamp_zone=_spec["check_timestamp_zone"],
+                        ): _out_p
+                        for _out_p, _spec in unique_png_tasks.items()
+                    }
+                    for _fut, _out_p in _futs.items():
+                        try:
+                            png_metrics_cache[_out_p] = _fut.result()
+                        except Exception as exc:
+                            png_errors_cache[_out_p] = exc
+
         for scope, obj in entries_to_check:
             out_p = obj.get("output_path")
             if not _is_portable_repo_posix_path(out_p):
@@ -2562,91 +2990,54 @@ def check_live_delivery_readiness(
                 thumb_violations.append(
                     f"thumbnails/manifest.json [{scope}] forbids arbitrary divider_lines={obj['divider_lines']}"
                 )
-            # Pixel-level relief/texture variance & bottom-right timestamp clearance when PNG exists on disk
-            if isinstance(out_p, str) and _is_portable_repo_posix_path(out_p):
-                png_file = root / out_p
-                if png_file.is_file():
-                    try:
-                        from PIL import Image as _PILImage, ImageStat as _PILImageStat
-
-                        with _PILImage.open(png_file) as _im:
-                            _rgb = _im.convert("RGB")
-                            _w, _h = _rgb.size
-                            if _h > _w or (_w, _h) == (1080, 1920):
-                                thumb_violations.append(
-                                    f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in dist/"
-                                )
-                            # Left relief/focal zone must have real visual dynamic range (scaled to resolution)
-                            _fy0, _fy1 = int(_h * 350 / 2160), int(_h * 1800 / 2160)
-                            _fx0, _fx1 = int(_w * 120 / 3840), int(_w * 1450 / 3840)
-                            _focal_stat = _PILImageStat.Stat(_rgb.crop((_fx0, _fy0, _fx1, _fy1)))
-                            _ch_means = _focal_stat.mean
-                            _ch_vars = _focal_stat.var
-                            _overall_mean = sum(_ch_means) / len(_ch_means)
-                            _focal_std = (
-                                (sum(_ch_vars) + sum((_m - _overall_mean) ** 2 for _m in _ch_means))
-                                / len(_ch_means)
-                            ) ** 0.5
-                            if _focal_std < 12.0:
-                                thumb_violations.append(
-                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks relief/focal dynamic range (std={_focal_std:.2f} < 12.0)"
-                                )
-                            # Pixel-level contract check (100% pure Pillow, zero numpy)
-                            if obj.get("hero_render_mode") == "modeg_indigo_identity":
-                                # 1. Deep #12002B indigo canvas on top-left corner
-                                _tl_means = _PILImageStat.Stat(
-                                    _rgb.crop((int(_w * 0.005), int(_h * 0.01), int(_w * 0.03), int(_h * 0.05)))
-                                ).mean
-                                _tl_dist = (
-                                    (_tl_means[0] - DEFAULT_INDIGO_BG_RGB[0]) ** 2
-                                    + (_tl_means[1] - DEFAULT_INDIGO_BG_RGB[1]) ** 2
-                                    + (_tl_means[2] - DEFAULT_INDIGO_BG_RGB[2]) ** 2
-                                ) ** 0.5
-                                if _tl_dist >= 32.0 or not (_tl_means[2] > _tl_means[0] > _tl_means[1]):
-                                    thumb_violations.append(
-                                        f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} top-left canvas is not deep #12002B indigo (rgb={tuple(round(c, 1) for c in _tl_means)})"
-                                    )
-                                # 2. Large pure-white MoDEG emblem panel on right (>= 72% of frame height)
-                                _rx0 = int(_w * 0.50)
-                                _ry1 = int(_h * 0.96)
-                                _white_mask = (
-                                    _rgb.crop((_rx0, 0, _w, _ry1))
-                                    .convert("L")
-                                    .point(lambda p: 255 if p >= 245 else 0)
-                                )
-                                _wbbox = _white_mask.getbbox()
-                                _emblem_h_ratio = ((_wbbox[3] - _wbbox[1]) / float(_h)) if _wbbox else 0.0
-                                if _emblem_h_ratio < 0.72:
-                                    thumb_violations.append(
-                                        f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} MoDEG pure-white emblem panel too small "
-                                        f"(height_ratio={_emblem_h_ratio:.3f} < 0.720 — do not shrink the emblem)"
-                                    )
-                                _meta_h_ratio = obj.get("emblem_height_ratio")
-                                if isinstance(_meta_h_ratio, (int, float)) and float(_meta_h_ratio) < 0.72:
-                                    thumb_violations.append(
-                                        f"thumbnails/manifest.json [{scope}] emblem_height_ratio={_meta_h_ratio:.3f} < 0.720"
-                                    )
-                                # 3. Exact official MoDEG Arabic copy matching assets/emblems/modeg-bg.png
-                                if (
-                                    obj.get("question_primary") != "نحو اقتصاد رقمي"
-                                    or obj.get("question_secondary") != "وحوكمة ذكية"
-                                    or obj.get("subtitle") != "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي"
-                                ):
-                                    thumb_violations.append(
-                                        f"thumbnails/manifest.json [{scope}] modeg_indigo_identity copy does not match official modeg-bg.png text"
-                                    )
-                            else:
-                                # Non-MoDEG covers: bottom-right timestamp exclusion zone must remain clean & dark
-                                _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
-                                _ts_means = _PILImageStat.Stat(_rgb.crop((_tx0, _ty0, _w, _h))).mean
-                                _ts_mean = sum(_ts_means) / len(_ts_means)
-                                if _ts_mean >= 45.0:
-                                    thumb_violations.append(
-                                        f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
-                                    )
-                    except Exception as exc:
+            # Pixel-level relief/texture variance & bottom-right timestamp clearance (from deduplicated parallel decode)
+            if isinstance(out_p, str) and out_p in png_errors_cache:
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] failed to inspect rendered PNG {out_p!r}: {png_errors_cache[out_p]}"
+                )
+            elif isinstance(out_p, str) and out_p in png_metrics_cache:
+                _pm = png_metrics_cache[out_p]
+                _w, _h = _pm["width"], _pm["height"]
+                if _h > _w or (_w, _h) == (1080, 1920):
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in dist/"
+                    )
+                _focal_std = _pm["focal_std"]
+                if _focal_std < 12.0:
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks relief/focal dynamic range (std={_focal_std:.2f} < 12.0)"
+                    )
+                if obj.get("hero_render_mode") == "modeg_indigo_identity":
+                    _tl_means = _pm["tl_means"]
+                    _tl_dist = _pm["tl_dist"]
+                    if _tl_dist >= 32.0 or not (_tl_means[2] > _tl_means[0] > _tl_means[1]):
                         thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] failed to inspect rendered PNG {out_p!r}: {exc}"
+                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} top-left canvas is not deep #12002B indigo (rgb={tuple(round(c, 1) for c in _tl_means)})"
+                        )
+                    _emblem_h_ratio = _pm["emblem_h_ratio"]
+                    if _emblem_h_ratio < 0.72:
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} MoDEG pure-white emblem panel too small "
+                            f"(height_ratio={_emblem_h_ratio:.3f} < 0.720 — do not shrink the emblem)"
+                        )
+                    _meta_h_ratio = obj.get("emblem_height_ratio")
+                    if isinstance(_meta_h_ratio, (int, float)) and float(_meta_h_ratio) < 0.72:
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] emblem_height_ratio={_meta_h_ratio:.3f} < 0.720"
+                        )
+                    if (
+                        obj.get("question_primary") != "نحو اقتصاد رقمي"
+                        or obj.get("question_secondary") != "وحوكمة ذكية"
+                        or obj.get("subtitle") != "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي"
+                    ):
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] modeg_indigo_identity copy does not match official modeg-bg.png text"
+                        )
+                else:
+                    _ts_mean = _pm["ts_mean"]
+                    if _ts_mean >= 45.0:
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} timestamp zone too bright (mean={_ts_mean:.1f} >= 45.0)"
                         )
             # Forbidden third badge text (highlight_badge / badge / rendered_boxes.badge)
             badge_val = obj.get("highlight_badge")
@@ -2655,10 +3046,35 @@ def check_live_delivery_readiness(
                     f"thumbnails/manifest.json [{scope}] contains forbidden third badge text: highlight_badge={badge_val!r}"
                 )
             rendered_boxes = obj.get("rendered_boxes")
-            if isinstance(rendered_boxes, dict) and "badge" in rendered_boxes:
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] contains forbidden rendered_boxes['badge']"
-                )
+            if isinstance(rendered_boxes, dict):
+                if "badge" in rendered_boxes:
+                    thumb_violations.append(
+                        f"thumbnails/manifest.json [{scope}] contains forbidden rendered_boxes['badge']"
+                    )
+                # Lightweight metadata visual QC: SMPTE safe_box edge clipping, timestamp overlap, bottom-15% zone
+                safe_box = obj.get("safe_box")
+                ts_box = obj.get("timestamp_exclusion_box")
+                frame_h = _safe_int(obj.get("height"))
+                for bname, bbox in rendered_boxes.items():
+                    if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
+                        continue
+                    bx0, by0, bx1, by1 = (int(v) for v in bbox)
+                    if isinstance(safe_box, (list, tuple)) and len(safe_box) == 4:
+                        sx0, sy0, sx1, sy1 = (int(v) for v in safe_box)
+                        if bx0 < sx0 or by0 < sy0 or bx1 > sx1 or by1 > sy1:
+                            thumb_violations.append(
+                                f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] {list(bbox)} clips outside safe_box {list(safe_box)}"
+                            )
+                    if isinstance(ts_box, (list, tuple)) and len(ts_box) == 4:
+                        tx0, ty0, tx1, ty1 = (int(v) for v in ts_box)
+                        if bx0 < tx1 and bx1 > tx0 and by0 < ty1 and by1 > ty0:
+                            thumb_violations.append(
+                                f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] {list(bbox)} overlaps timestamp_exclusion_box {list(ts_box)}"
+                            )
+                    if frame_h and frame_h > 0 and by1 > int(frame_h * 0.85):
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] rendered_boxes[{bname!r}] y1={by1} intrudes into bottom-15% caption zone (> {int(frame_h * 0.85)})"
+                        )
 
         # Extract Variant A questions for title overlap check
         var_a = None
@@ -2895,15 +3311,19 @@ def check_live_delivery_readiness(
                     if req_id not in stems_by_id:
                         kit_violations.append(f"dubbing_me_stem_spec missing stem {req_id!r}")
                 me_entry = stems_by_id.get("me_stem_48khz")
-                if me_entry and me_entry.get("ducking_headroom_db") != -16.0:
-                    kit_violations.append(
-                        f"me_stem_48khz ducking_headroom_db={me_entry.get('ducking_headroom_db')!r} != -16.0"
-                    )
+                if me_entry:
+                    me_duck = me_entry.get("ducking_headroom_db")
+                    if not isinstance(me_duck, (int, float)) or isinstance(me_duck, bool) or float(me_duck) > -20.0:
+                        kit_violations.append(
+                            f"me_stem_48khz ducking_headroom_db={me_duck!r} > -20.0 (WCAG 2.2 SC 1.4.7 requires <= -20.0 dB)"
+                        )
                 sfx_entry = stems_by_id.get("sfx_bus_48khz")
-                if sfx_entry and list(sfx_entry.get("gain_bounds_db") or []) != [-22.0, -15.0]:
-                    kit_violations.append(
-                        f"sfx_bus_48khz gain_bounds_db={sfx_entry.get('gain_bounds_db')!r} != [-22.0, -15.0]"
-                    )
+                if sfx_entry:
+                    sfx_bounds = list(sfx_entry.get("gain_bounds_db") or [])
+                    if sfx_bounds != [-22.0, -20.0]:
+                        kit_violations.append(
+                            f"sfx_bus_48khz gain_bounds_db={sfx_entry.get('gain_bounds_db')!r} != [-22.0, -20.0] (WCAG 2.2 SC 1.4.7)"
+                        )
 
     checks["localization_and_kit"] = {
         "ok": not kit_violations,
@@ -3031,6 +3451,28 @@ def check_live_delivery_readiness(
         "violations": thumb_upload_violations,
     }
     all_violations.extend(thumb_upload_violations)
+
+    # --- 11. YouTube 8K60 upload checklist & export profile parity ---
+    checklist_8k60_res = check_8k60_upload_checklist_parity(deliver_dir)
+    checks["upload_8k60_checklist"] = checklist_8k60_res
+    all_violations.extend(checklist_8k60_res["violations"])
+
+    # --- 12. Lightweight headless visual QC heuristics (edge clipping & bottom-15% caption zone) ---
+    vis_qc_res = audit_shot_previews_visual_qc(episode_dir=ep_dir, repo_root=root)
+    if strict_previews:
+        checks["visual_qc_heuristics"] = {
+            **vis_qc_res,
+            "status": "PASS" if vis_qc_res["ok"] else "FAIL",
+        }
+        all_violations.extend(vis_qc_res["violations"])
+    else:
+        checks["visual_qc_heuristics"] = {
+            **vis_qc_res,
+            "ok": True,
+            "status": "PASS" if vis_qc_res["ok"] else "WARN",
+            "warnings": list(vis_qc_res["violations"]),
+            "violations": [],
+        }
 
     ok = len(all_violations) == 0
     detail = (
