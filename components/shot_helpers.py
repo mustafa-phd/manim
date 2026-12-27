@@ -263,7 +263,7 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
             photo.putalpha(mask)
             canvas.alpha_composite(photo, (pad, pad))
             if tilt:
-                canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
+                canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
             atomic_save_image(canvas, out)
         mob = ImageMobject(str(out))
         mob.scale_to_fit_width(width * (px_w + pad * 2) / px_w)
@@ -311,7 +311,7 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         sheen.putalpha(Image.composite(sheen.split()[3], Image.new("L", (w, h), 0), mask))
         canvas.alpha_composite(sheen, (120, 110))
         if tilt:
-            canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
+            canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
         return self.obj_mob(canvas, key, width)
 
     def phone_obj(self, width: float = 3.4, top: tuple[int, int, int] = (20, 90, 92),
@@ -520,7 +520,7 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         body.putalpha(bmask)
         canvas.alpha_composite(body, (pad_x, pad_y))
         if tilt:
-            canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
+            canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
         return self.obj_mob(canvas, cache_name, width)
 
     def phone_black(self, width: float = 3.2, rim: tuple[int, int, int] = (45, 212, 191), tilt: float = 0):
