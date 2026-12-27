@@ -17,12 +17,17 @@ import numpy as np
 from manim import (DOWN, LEFT, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
                    Line3D, Prism, Sphere, Surface, Torus, VGroup)
 
-from components.badges import (CORAL, CREAM, GOLD, SKY, TEAL, VIOLET, big,
-                               bignum, deep_icon, pct_num)
+from components.badges import big, bignum, deep_icon, pct_num
 from components.layout import MIN_FONT_SIZE, SAFE_X, SAFE_Y
 from theme import C, ensure_contrast
 
-_DEFAULT_3D_PALETTE = (GOLD, SKY, TEAL, CORAL, VIOLET)
+_DEFAULT_3D_PALETTE = (C.GOLD, C.ACCENT, C.TEAL, C.CORAL, C.VIOLET)
+_UI_TRACK_FALLBACKS = (C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM, C.INK)
+
+
+def _ui_color(color, bg=C.BG):
+    """Ensure a non-text 3D track/rail/UI color meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on bg."""
+    return ensure_contrast(color, bg, large=True, fallbacks=_UI_TRACK_FALLBACKS)
 
 
 def _apply_tilt(mob, tilt_deg):
@@ -112,6 +117,8 @@ def bar_chart_3d(
     ceiling = float(max_value) if max_value is not None else max(max(numeric_vals), 1e-6)
     palette = colors if colors else _DEFAULT_3D_PALETTE
     plinth_color = base_color or C.SURFACE
+    border_color = _ui_color(C.BORDER, C.BG)
+    trim_color = _ui_color(C.GOLD, plinth_color)
 
     total_span = n * bar_width + (n - 1) * spacing
     plinth_w = total_span + 0.90
@@ -122,12 +129,12 @@ def bar_chart_3d(
         dimensions=[plinth_w, plinth_h, plinth_d],
         fill_color=plinth_color,
         fill_opacity=0.96,
-        stroke_color=C.INDIGO,
-        stroke_width=1.2,
+        stroke_color=border_color,
+        stroke_width=1.4,
     )
     plinth_trim = Prism(
         dimensions=[plinth_w * 0.98, 0.05, plinth_d * 1.02],
-        fill_color=GOLD,
+        fill_color=trim_color,
         fill_opacity=0.92,
         stroke_width=0,
     )
@@ -145,26 +152,26 @@ def bar_chart_3d(
 
     safe_label_pt = max(MIN_FONT_SIZE, int(label_size))
     safe_val_pt = max(MIN_FONT_SIZE, int(value_size))
-    label_fg = ensure_contrast(CREAM, C.BG)
+    label_fg = ensure_contrast(C.CREAM, C.BG)
 
     for idx, (val, raw_s) in enumerate(zip(numeric_vals, raw_texts)):
         frac = max(0.06, min(1.0, val / ceiling))
         h = max(0.28, max_height * frac)
-        col_color = palette[idx % len(palette)]
+        col_color = _ui_color(palette[idx % len(palette)], C.BG)
         x = start_x + direction * idx * step
 
         column = Prism(
             dimensions=[bar_width, h, bar_depth],
             fill_color=col_color,
             fill_opacity=0.96,
-            stroke_color=C.BG,
+            stroke_color=border_color,
             stroke_width=1.0,
         )
         column.move_to([x, base_top_y + h / 2.0, 0.0])
 
         cap = Prism(
             dimensions=[bar_width * 0.92, 0.06, bar_depth * 0.92],
-            fill_color=CREAM,
+            fill_color=C.CREAM,
             fill_opacity=0.85,
             stroke_width=0,
         )
@@ -221,8 +228,8 @@ def radial_gauge_3d(
     """True-3D extruded radial / arc gauge with metallic institutional palette
     and BiDi-immune percentage readout."""
     frac = max(0.01, min(1.0, float(fraction)))
-    arc_color = color or GOLD
-    ring_track_color = track_color or C.SURFACE
+    arc_color = _ui_color(color or C.GOLD, C.BG)
+    ring_track_color = _ui_color(track_color or C.TRACK, C.BG)
 
     sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
     rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
@@ -276,7 +283,7 @@ def radial_gauge_3d(
         sub_mob = big(
             str(subtitle),
             size=max(MIN_FONT_SIZE, int(subtitle_size)),
-            color=ensure_contrast(CREAM, C.BG),
+            color=ensure_contrast(C.CREAM, C.BG),
         )
         sub_mob.move_to([0.0, -outer_radius - 0.48, depth * 0.35])
         parts.append(sub_mob)
@@ -314,10 +321,11 @@ def orbital_network_3d(
     if not node_labels:
         raise ValueError("orbital_network_3d requires at least one satellite node label")
 
-    hub_color = center_color or C.INDIGO
+    hub_color = _ui_color(center_color or C.ACCENT, C.BG)
+    orbit_color = _ui_color(C.GOLD, C.BG)
     palette = node_colors if node_colors else _DEFAULT_3D_PALETTE
     safe_pt = max(MIN_FONT_SIZE, int(label_size))
-    label_fg = ensure_contrast(CREAM, C.BG)
+    label_fg = ensure_contrast(C.CREAM, C.BG)
 
     hub = Sphere(
         radius=center_radius,
@@ -332,9 +340,9 @@ def orbital_network_3d(
         major_radius=orbit_radius,
         minor_radius=0.045,
         resolution=(12, 36),
-        fill_color=GOLD,
+        fill_color=orbit_color,
         fill_opacity=0.82,
-        checkerboard_colors=[GOLD, GOLD],
+        checkerboard_colors=[orbit_color, orbit_color],
         stroke_width=0,
     )
     tilt_rad = math.radians(ring_tilt_deg)
@@ -346,7 +354,7 @@ def orbital_network_3d(
     labels_grp = VGroup()
 
     if center_icon:
-        c_ic = deep_icon(center_icon, GOLD, height=center_radius * 1.15)
+        c_ic = deep_icon(center_icon, orbit_color, height=center_radius * 1.15)
         c_ic.move_to([0.0, 0.0, center_radius + 0.08])
         icons_grp.add(c_ic)
 
@@ -364,7 +372,7 @@ def orbital_network_3d(
         z = y_flat * math.sin(tilt_rad)
         pos = np.array([x, y, z])
 
-        n_col = palette[i % len(palette)]
+        n_col = _ui_color(palette[i % len(palette)], C.BG)
         sat = Sphere(
             radius=node_radius,
             resolution=(12, 20),
@@ -384,7 +392,7 @@ def orbital_network_3d(
         connectors_grp.add(conn)
 
         if node_icons and i < len(node_icons) and node_icons[i]:
-            n_ic = deep_icon(node_icons[i], CREAM, height=node_radius * 1.15)
+            n_ic = deep_icon(node_icons[i], C.CREAM, height=node_radius * 1.15)
             n_ic.move_to(pos + np.array([0.0, 0.0, node_radius + 0.06]))
             icons_grp.add(n_ic)
 
@@ -426,8 +434,8 @@ def institutional_plaque_3d(
 ):
     """Multi-layered 3D institutional plaque with beveled Prism slab, metallic
     accent trims, optional bundled duotone icon, KPI readout, and Arabic typography."""
-    trim_color = accent or GOLD
     slab_color = body_color or C.SURFACE
+    trim_color = _ui_color(accent or C.GOLD, slab_color)
 
     back_plinth = Prism(
         dimensions=[width + 0.16, height + 0.16, depth * 0.45],
@@ -475,7 +483,7 @@ def institutional_plaque_3d(
             v_mob.scale(max_inner / v_mob.width)
         content_parts.append(v_mob)
 
-    t_fg = ensure_contrast(CREAM, slab_color)
+    t_fg = ensure_contrast(C.CREAM, slab_color)
     t_mob = big(str(title), size=max(MIN_FONT_SIZE, int(title_size)), color=t_fg)
     if t_mob.width > max_inner and t_mob.width > 0:
         t_mob.scale(max_inner / t_mob.width)
@@ -519,8 +527,9 @@ def building_tower_3d(
     """Multi-tiered 3D architectural institutional tower with podium, floor
     cornice bands, roof crown, optional bundled SVG emblem, and Arabic label."""
     floors = max(1, int(floors))
-    trim_color = accent or GOLD
     tower_color = body_color or C.SURFACE
+    trim_color = _ui_color(accent or C.GOLD, C.BG)
+    border_color = _ui_color(C.BORDER, C.BG)
 
     podium_h = 0.28
     podium = Prism(
@@ -528,7 +537,7 @@ def building_tower_3d(
         fill_color=C.INDIGO,
         fill_opacity=0.96,
         stroke_color=trim_color,
-        stroke_width=1.2,
+        stroke_width=1.4,
     )
 
     tiers_grp = VGroup()
@@ -541,7 +550,7 @@ def building_tower_3d(
             dimensions=[w_f, floor_height * 0.84, d_f],
             fill_color=tower_color,
             fill_opacity=0.96,
-            stroke_color=C.INDIGO,
+            stroke_color=border_color,
             stroke_width=1.0,
         )
         block.move_to([0.0, cur_y + floor_height * 0.42, 0.0])
@@ -579,7 +588,7 @@ def building_tower_3d(
         label_mob = big(
             str(label),
             size=max(MIN_FONT_SIZE, int(label_size)),
-            color=ensure_contrast(CREAM, C.BG),
+            color=ensure_contrast(C.CREAM, C.BG),
         )
         label_mob.move_to([0.0, -podium_h / 2.0 - 0.42, depth * 0.68])
         parts.append(label_mob)

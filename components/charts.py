@@ -51,13 +51,14 @@ def rtl_counter(value, size=150, color=C.GOLD, decimal_places=0,
         "group_with_commas": group_with_commas,
         "mob_class": partial(Text, font=AR_FONT, weight=BOLD),
         "color": safe_color,
+        "edge_to_fix": RIGHT,
     }
     if use_font_size:
         kw["font_size"] = size
     mob = RTLDecimalCounter(start_val, **kw)
     if not use_font_size:
         mob.scale_to_fit_height(size / height_div)
-        mob.edge_to_fix = RIGHT
+    mob.edge_to_fix = RIGHT
     mob._final_value = value
     mob._final = value
     if initial_value is None and not use_font_size:
