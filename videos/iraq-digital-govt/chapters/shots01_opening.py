@@ -250,16 +250,20 @@ class S01Hook(Scene):
 class S02NoLaw(Scene):
     """Box-free typographic decree hero for Decision 590 («قرار 590 — بلا قانون خاص»).
 
-    Full-bleed real office-documents photograph (`paper.jpg`) with rich dark scrims
-    for WCAG 2.2 AA contrast, clean gold 590 hero, and coral no-law stamp directly
-    over the photograph without boxes or cards.
+    Full-bleed clean legal gavel photograph (`ch11_14/s113_draft_three_month_deadline.jpg`)
+    with rich dark scrims for WCAG 2.2 AA contrast, clean gold 590 hero, and coral no-law
+    stamp directly over the photograph without boxes or cards (replaces `paper.jpg`).
     """
+
+    # Documents the legacy English-form plate replaced by a clean text-free legal gavel photo.
+    REPLACED_LEGACY_PLATE = "paper.jpg"
+    PRIMARY_PLATE = "ch11_14/s113_draft_three_month_deadline.jpg"
 
     def build(self):
         plate = bg(
-            "paper.jpg",
-            darken=0.52,
-            tint=0.24,
+            S02NoLaw.PRIMARY_PLATE,
+            darken=0.58,
+            tint=0.28,
             scrims=(("top", 0.84, 0.42), ("bottom", 0.86, 0.46)),
         )
         head = headline("شنو سند الوزارة؟", size=58)

@@ -1058,11 +1058,16 @@ def test_new_project_scaffolder_and_security(tmp_path):
     assert (dest / "scripts" / "qc.py").is_file()
     assert (dest / "references" / "sources.txt").is_file()
     assert (dest / "audio" / ".gitkeep").is_file()
+    assert (dest / "clips" / ".gitkeep").is_file()
     assert (dest / "thumbnails" / ".gitkeep").is_file()
     assert (dest / "qc" / ".gitkeep").is_file()
+    assert (dest / "chapters" / "shots01_intro.py").is_file()
+    assert (dest / "episode_config.py").is_file()
+    assert (dest / "episode_facts.py").is_file()
 
     assert not (dest / "sources.txt").exists()
     assert not (dest / "tests").exists()
+    assert not (dest / "scripts" / "arabic_text.py").exists()
 
     with pytest.raises(FileExistsError, match="not empty"):
         new_project.scaffold_project(dest)
@@ -1078,6 +1083,56 @@ def test_new_project_scaffolder_and_security(tmp_path):
 
     with pytest.raises(ValueError, match="Project name"):
         new_project.scaffold_project(tmp_path / "bad_slug", name="../evil;rm")
+
+
+def test_new_project_scaffolder_ready_for_build_and_qc(tmp_path):
+    """Scaffolded episode must work out-of-the-box with build_video and qc_local."""
+    from pipeline import build_video, episode, qc_local, shot_discovery
+
+    slug = "ep02-cloud-demo"
+    dest = new_project.scaffold_project(
+        slug,
+        title="سحابة كوكل الوطنية",
+        in_videos=True,
+        repo_root=tmp_path,
+        template_root=TEMPLATE_ROOT,
+    )
+    assert dest == (tmp_path / "videos" / slug).resolve()
+
+    shot_file = dest / "chapters" / "shots01_intro.py"
+    assert shot_file.is_file()
+    shot_src = shot_file.read_text(encoding="utf-8")
+    assert "class S01Intro(SyncedScene):" in shot_src
+    assert "from components.arabic import" in shot_src
+    assert "سحابة كوكل الوطنية" in shot_src
+
+    shot_discovery.clear_shot_ast_cache()
+    by_name, by_file = shot_discovery.discover_shot_classes(repo_root=tmp_path, episode=slug)
+    assert "S01Intro" in by_name
+    assert len(by_file) == 1
+
+    clip_targets = build_video.discover_episode_clip_targets(repo_root=tmp_path, episode=slug)
+    assert len(clip_targets) == 1
+    assert clip_targets[0][1] == "S01Intro"
+
+    cfg = episode.load_episode_config(slug, repo_root=tmp_path)
+    assert cfg is not None
+    assert cfg.EPISODE_SLUG == slug
+    assert cfg.CANONICAL_PRIMARY_TITLE_AR == "سحابة كوكل الوطنية"
+    assert cfg.CANONICAL_SCRIPT_FILENAME == "script.txt"
+
+    facts_path = dest / "episode_facts.py"
+    assert facts_path.is_file()
+    assert "EPISODE_FACTS" in facts_path.read_text(encoding="utf-8")
+
+    audit = qc_local.audit_clips_directory(episode_dir=dest, repo_root=tmp_path, require_exists=False)
+    assert audit["exists"] is True
+    assert audit["declared_scenes_count"] == 1
+    assert audit["non_hd_files"] == []
+    assert audit["violations"] == []
+
+    with pytest.raises(ValueError, match="كوكل"):
+        new_project.scaffold_project(tmp_path / "bad_term", title="خدمات غوغل")
 
 
 def test_preflight_pass_fail_and_json_mode(capsys, monkeypatch):
@@ -1285,6 +1340,9 @@ def test_brand_three_d_builders_api_parity(monkeypatch):
         def set_stroke(self, color=None, width=None, opacity=None):
             return self
 
+        def get_family(self):
+            return [self]
+
         def next_to(self, other, direction=(0, -1, 0), buff=0.25, aligned_edge=None):
             dx, dy = direction[0], direction[1]
             ox, oy = other.get_center()[0], other.get_center()[1]
@@ -1312,6 +1370,12 @@ def test_brand_three_d_builders_api_parity(monkeypatch):
             self.submobjects.extend(mobs)
             self._recompute()
             return self
+
+        def get_family(self):
+            out = [self]
+            for m in self.submobjects:
+                out.extend(m.get_family())
+            return out
 
         def _recompute(self):
             if not self.submobjects:
@@ -1390,6 +1454,7 @@ def test_brand_three_d_builders_api_parity(monkeypatch):
     fake_ar = types.ModuleType("arabic_text")
     fake_ar.AR_FONT = "Noto Kufi Arabic"
     fake_ar.pop_in = lambda mob, **kw: mob
+    fake_ar.write_rtl = lambda mob, **kw: mob
     fake_ar.ar = lambda text, size=38, color="#FFFFFF", **kw: _Stub3DMob(
         width=max(0.6, len(str(text)) * 0.16),
         height=float(size) / 72.0,
@@ -1712,7 +1777,11 @@ def test_preflight_portable_font_check_when_fc_list_missing(tmp_path, monkeypatc
 
     monkeypatch.delenv("MANIM_KUFI_FONT_PATH", raising=False)
     monkeypatch.setattr(
-        theme, "resolve_kufi_font_path", lambda **_kw: (_ for _ in ()).throw(FileNotFoundError("not installed"))
+        preflight,
+        "load_brand_theme",
+        lambda *_a, **_kw: SimpleNamespace(
+            resolve_kufi_font_path=lambda **_fkw: (_ for _ in ()).throw(FileNotFoundError("not installed"))
+        ),
     )
     chk_fail = preflight._check_noto_kufi_font(
         which_fn=lambda _c: None,
