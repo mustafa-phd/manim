@@ -11,8 +11,8 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                portrait_pair_uniform)
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                              VIOLET, clamp_safe, divider, fit, frame_3d_safe,
-                             headline, icon, institutional_plaque_3d,
-                             load_icon, orbital_network_3d, rtl_row)
+                             headline, icon, load_icon, orbital_network_3d,
+                             rtl_row)
 from components.charts import rtl_bar
 from components.shot_helpers import (disc_node, head_q, link,
                                      play_rehook_beat as _play_rehook_beat,
@@ -23,6 +23,7 @@ from components.tokens import C, ensure_contrast
 
 A = "ch08_10/"
 CREAM = C.CREAM
+_SAFE_BOTTOM = CAPTION_SAFE_BOTTOM_BUFF + 0.25
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -81,9 +82,9 @@ class S77AppBreaksDayOne(Scene):
         )
         layout = Group(hero, right_col).arrange(RIGHT, buff=0.60)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.55:
-            layout.scale_to_fit_height(4.55)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
 
         def go(scene):
@@ -104,36 +105,28 @@ class S77AppBreaksDayOne(Scene):
 
 
 class S78ThreeObstacles(Scene):
-    """Three core digital obstacles as 3D institutional plaques in RTL order."""
+    """Three core digital obstacles as clean box-free columns in RTL order."""
     def construct(self):
-        p = plate("s78_internet_legacy_training.jpg", darken=0.68, tint=0.40)
+        p = plate("s78_internet_legacy_training.jpg", darken=0.44, tint=0.44)
         items = [
-            ("إنترنت", "ضعيف", "router-fill"),
-            ("أنظمة", "ما تترابط", "database-fill"),
-            ("نقص", "تدريب", "person-fill-gear"),
+            ("إنترنت", "ضعيف", "router-fill", CORAL),
+            ("أنظمة", "ما تترابط", "database-fill", SKY),
+            ("نقص", "تدريب", "person-fill-gear", GOLD),
         ]
         nodes = []
-        for a, b, ic in items:
-            plq = institutional_plaque_3d(
-                title=a,
-                subtitle=b,
-                icon_name=ic,
-                width=3.25,
-                height=2.65,
-                depth=0.34,
-                accent=GOLD,
-                body_color=C.SURFACE,
-                title_size=44,
-                subtitle_size=40,
-                tilt_deg=(10, -10),
-            )
-            frame_3d_safe(plq)
-            nodes.append(plq)
-        row = rtl_row(*nodes, buff=0.36)
+        for a, b, ic, accent in items:
+            col = VGroup(
+                load_icon(ic, pack="bootstrap", color=accent, height=0.82),
+                big(a, size=50, color=accent),
+                divider(color=accent, width=2.4, stroke_width=4, opacity=0.85),
+                big(b, size=44, color=CREAM),
+            ).arrange(DOWN, buff=0.20)
+            nodes.append(col)
+        row = rtl_row(*nodes, buff=0.65)
         fit(row, HEADLINE_MAX_WIDTH)
-        if row.height > 4.55:
-            row.scale_to_fit_height(4.55)
-        row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if row.height > 4.35:
+            row.scale_to_fit_height(4.35)
+        row.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(row)
         cine(self, p, headline("ثلاث عقبات", size=72),
              [*nodes], motion=pulse(*nodes))
@@ -142,17 +135,17 @@ class S78ThreeObstacles(Scene):
 class S79ElectronicThenPaper(Scene):
     """Box-free electronic submission returning to paper review with a bottom arrow."""
     def construct(self):
-        p = plate("phone_paper_fix.jpg", darken=0.72, tint=0.28)
-        electronic = fit(big("تقديم إلكتروني", size=56, color=TEAL), 5.0)
-        paper = fit(big("تعال راجع بالورق", size=56, color=CORAL), 5.2)
-        labels = Group(paper, electronic).arrange(RIGHT, buff=1.2)
+        p = plate("phone_paper_fix.jpg", darken=0.46, tint=0.40)
+        electronic = fit(big("تقديم إلكتروني", size=54, color=TEAL), 5.0)
+        paper = fit(big("تعال راجع بالورق", size=54, color=CORAL), 5.2)
+        labels = Group(paper, electronic).arrange(RIGHT, buff=1.1)
         fit(labels, HEADLINE_MAX_WIDTH)
 
-        path = Arrow(RIGHT * 4.8, LEFT * 4.8, color=CORAL,
+        path = Arrow(RIGHT * 4.6, LEFT * 4.6, color=CORAL,
                      stroke_width=8, buff=0,
                      max_tip_length_to_length_ratio=0.08)
-        layout = Group(labels, path).arrange(DOWN, buff=0.65)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.35)
+        layout = Group(labels, path).arrange(DOWN, buff=0.60)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM + 0.15)
         clamp_safe(layout)
         traveller = Dot(path.get_right(), radius=0.15, color=CREAM)
 
@@ -167,45 +160,28 @@ class S79ElectronicThenPaper(Scene):
 
 
 class S80GatewaysUnavailable(Scene):
-    """Merchant vs Stripe/PayPal blocked by a coral X between 3D plaques."""
+    """Merchant vs Stripe/PayPal blocked by a coral X (box-free columns)."""
     def construct(self):
-        p = plate("s80_global_payment_gateways.jpg", darken=0.82, tint=0.22)
-        gateways = institutional_plaque_3d(
-            title="سترايب وباي بال",
-            subtitle="ما تدعم العراق",
-            icon_name="globe",
-            width=4.45,
-            height=2.45,
-            depth=0.34,
-            accent=VIOLET,
-            body_color=C.SURFACE,
-            title_size=44,
-            subtitle_size=38,
-            tilt_deg=(9, -10),
-        )
-        frame_3d_safe(gateways)
-        cross = load_icon("x-circle-fill", pack="bootstrap", color=CORAL, height=0.86)
-        merchant = institutional_plaque_3d(
-            title="بائع بالعراق",
-            subtitle="حسابه ما ينفتح",
-            icon_name="shop-window",
-            width=4.25,
-            height=2.45,
-            depth=0.34,
-            accent=TEAL,
-            body_color=C.SURFACE,
-            title_size=44,
-            subtitle_size=38,
-            tilt_deg=(9, 10),
-        )
-        frame_3d_safe(merchant)
-        top_row = rtl_row(gateways, cross, merchant, buff=0.36)
+        p = plate("s80_global_payment_gateways.jpg", darken=0.44, tint=0.42)
+
+        def _col(ic_name, title_txt, sub_txt, accent):
+            return VGroup(
+                load_icon(ic_name, pack="bootstrap", color=accent, height=0.82),
+                big(title_txt, size=46, color=accent),
+                divider(color=accent, width=3.4, stroke_width=4, opacity=0.85),
+                big(sub_txt, size=40, color=CREAM),
+            ).arrange(DOWN, buff=0.18)
+
+        gateways = _col("globe", "سترايب وباي بال", "ما تدعم العراق", VIOLET)
+        cross = load_icon("x-circle-fill", pack="bootstrap", color=CORAL, height=0.88)
+        merchant = _col("shop-window", "بائع بالعراق", "حسابه ما ينفتح", TEAL)
+        top_row = rtl_row(gateways, cross, merchant, buff=0.55)
         fit(top_row, HEADLINE_MAX_WIDTH)
         cost = big("ربط صعب ومكلف", size=50, color=GOLD)
         layout = Group(top_row, cost).arrange(DOWN, buff=0.45)
-        if layout.height > 4.65:
-            layout.scale_to_fit_height(4.65)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.20)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
 
         def go(scene):
@@ -285,9 +261,9 @@ class S81CommissionCap(Scene):
         stack = Group(row1, plus_op, row2, eq_op, total, legend).arrange(DOWN, buff=0.16)
         if stack.width > HEADLINE_MAX_WIDTH:
             stack.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        if stack.height > 4.65:
-            stack.scale_to_fit_height(4.65)
-        stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if stack.height > 4.35:
+            stack.scale_to_fit_height(4.35)
+        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(stack)
 
         def go(scene):
@@ -315,22 +291,22 @@ class S81bSaleEffect(Scene):
             _lane(SKY, "ربط", "4,700", "95,300"),
         ]
         before = big("قبل الاشتراكات والتأسيس", size=44, color=GOLD)
-        fixed_row = fit(
-            rtl_row(
-                big("تأسيس", size=42, color=CREAM),
-                bignum("300", size=54, color=GOLD),
-                big("ألف  ·  اشتراك", size=42, color=CREAM),
-                bignum("25", size=54, color=CORAL),
-                big("ألف شهرياً", size=42, color=CREAM),
-                buff=0.20,
-            ),
-            HEADLINE_MAX_WIDTH,
+        fixed_row = rtl_row(
+            big("تأسيس", size=38, color=CREAM),
+            bignum("300", size=48, color=GOLD),
+            big("ألف · اشتراك", size=38, color=CREAM),
+            bignum("25", size=48, color=CORAL),
+            big("ألف شهرياً", size=38, color=CREAM),
+            buff=0.14,
         )
-        stack = Group(sale, *lanes, before, fixed_row).arrange(DOWN, buff=0.30)
-        fit(stack, HEADLINE_MAX_WIDTH)
-        if stack.height > 4.60:
-            stack.scale_to_fit_height(4.60)
-        stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if fixed_row.width > HEADLINE_MAX_WIDTH:
+            fixed_row.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        stack = Group(sale, *lanes, before, fixed_row).arrange(DOWN, buff=0.24)
+        if stack.width > HEADLINE_MAX_WIDTH:
+            stack.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        if stack.height > 4.35:
+            stack.scale_to_fit_height(4.35)
+        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(stack)
 
         def go(scene):
@@ -399,9 +375,9 @@ class S81cPlanLimits(Scene):
 
         layout = Group(top_row, bottom_zone).arrange(DOWN, buff=0.34)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.60:
-            layout.scale_to_fit_height(4.60)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
         traveller = Dot(limits_bar.get_right(), radius=0.14, color=CREAM)
 
@@ -432,25 +408,25 @@ class S81dLocal(Scene):
             ),
             8.0,
         )
-        ded = fit(
-            rtl_row(
-                big("خصم", size=54, color=CREAM),
-                bignum("2,100", size=120, color=GOLD),
-                bignum("/", size=100, color=CREAM),
-                bignum("2,600", size=120, color=SKY),
-                _dinar(CREAM, 38),
-                buff=0.28,
-            ),
-            HEADLINE_MAX_WIDTH,
+        ded = rtl_row(
+            big("خصم", size=48, color=CREAM),
+            bignum("2,100", size=104, color=GOLD),
+            bignum("/", size=86, color=CREAM),
+            bignum("2,600", size=104, color=SKY),
+            _dinar(CREAM, 38),
+            buff=0.20,
         )
+        if ded.width > HEADLINE_MAX_WIDTH:
+            ded.scale_to_fit_width(HEADLINE_MAX_WIDTH)
         legend = _pair_legend(size=38)
         bar = _fee_row(CORAL, "أريبا:", "100 + %1", unit="دينار")
 
-        stack = Group(sale, ded, legend, bar).arrange(DOWN, buff=0.36)
-        fit(stack, HEADLINE_MAX_WIDTH)
-        if stack.height > 4.60:
-            stack.scale_to_fit_height(4.60)
-        stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        stack = Group(sale, ded, legend, bar).arrange(DOWN, buff=0.30)
+        if stack.width > HEADLINE_MAX_WIDTH:
+            stack.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        if stack.height > 4.35:
+            stack.scale_to_fit_height(4.35)
+        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(stack)
 
         def go(scene):
@@ -501,9 +477,9 @@ class S81d2Small(Scene):
 
         stack = Group(strip, fee, over, breakdown, layers).arrange(DOWN, buff=0.22)
         fit(stack, HEADLINE_MAX_WIDTH)
-        if stack.height > 4.60:
-            stack.scale_to_fit_height(4.60)
-        stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if stack.height > 4.35:
+            stack.scale_to_fit_height(4.35)
+        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(stack)
 
         def go(scene):
@@ -562,9 +538,9 @@ class S81eAlternatives(Scene):
         summary = fit(big("طبقتان: رسم منصة فوق البوابة", size=46, color=GOLD), 9.0)
         stack = Group(cols_row, summary).arrange(DOWN, buff=0.34)
         fit(stack, HEADLINE_MAX_WIDTH)
-        if stack.height > 4.60:
-            stack.scale_to_fit_height(4.60)
-        stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if stack.height > 4.35:
+            stack.scale_to_fit_height(4.35)
+        stack.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(stack)
 
         def go(scene):
@@ -577,21 +553,21 @@ class S81eAlternatives(Scene):
 class S82EcommerceSystem(Scene):
     """Box-free System No. 4 of 2025 paired with a relational 2x2 grid of covered areas."""
     def construct(self):
-        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.76, tint=0.32)
+        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.46, tint=0.42)
         system = VGroup(
-            rtl_row(big("رقم", size=58, color=CREAM),
-                    bignum("4", size=210, color=GOLD), buff=0.26),
-            rtl_row(big("لسنة", size=48, color=CREAM),
-                    bignum("2025", size=100, color=CREAM), buff=0.22),
-        ).arrange(DOWN, buff=0.26)
+            rtl_row(big("رقم", size=50, color=CREAM),
+                    bignum("4", size=175, color=GOLD), buff=0.22),
+            rtl_row(big("لسنة", size=42, color=CREAM),
+                    bignum("2025", size=86, color=CREAM), buff=0.18),
+        ).arrange(DOWN, buff=0.22)
 
         def _cover(label, color, icon_name):
-            disc = Circle(radius=0.74, fill_color=C.BG, fill_opacity=0.82,
+            disc = Circle(radius=0.62, fill_color=C.BG, fill_opacity=0.82,
                           stroke_color=color, stroke_width=5)
-            ic = icon(icon_name, color, 0.86)
+            ic = icon(icon_name, color, 0.72)
             head_disc = Group(disc, ic)
-            lab = big(label, size=40, color=CREAM)
-            return Group(head_disc, lab).arrange(DOWN, buff=0.20), disc
+            lab = big(label, size=38, color=CREAM)
+            return Group(head_disc, lab).arrange(DOWN, buff=0.16), disc
 
         specs = [
             ("التراخيص", GREEN, "patch-check-fill"),
@@ -606,21 +582,22 @@ class S82EcommerceSystem(Scene):
             discs.append(disc)
 
         q_badge = Group(
-            Circle(radius=0.32, fill_color=C.BG, fill_opacity=0.96,
+            Circle(radius=0.28, fill_color=C.BG, fill_opacity=0.96,
                    stroke_color=GOLD, stroke_width=4),
-            big("؟", size=54, color=GOLD),
+            big("؟", size=46, color=GOLD),
         )
-        q_badge.next_to(discs[3], LEFT, buff=0.14).align_to(discs[3], UP)
+        q_badge.next_to(discs[3], LEFT, buff=0.12).align_to(discs[3], UP)
         covers[3] = Group(covers[3], q_badge)
 
         grid = Group(covers[1], covers[0], covers[3], covers[2]).arrange_in_grid(
-            rows=2, cols=2, buff=(0.65, 0.34),
+            rows=2, cols=2, buff=(0.45, 0.28),
         )
-        layout = Group(grid, system).arrange(RIGHT, buff=0.75)
-        fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.60:
-            layout.scale_to_fit_height(4.60)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        layout = Group(grid, system).arrange(RIGHT, buff=0.55)
+        if layout.width > HEADLINE_MAX_WIDTH:
+            layout.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
 
         def go(scene):
@@ -648,9 +625,9 @@ class S83NoDisputeMechanism(Scene):
         missing = big("آلية الحسم مو واضحة", size=60, color=CORAL)
         layout = Group(top_row, missing).arrange(DOWN, buff=0.55)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.55:
-            layout.scale_to_fit_height(4.55)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
 
         def go(scene):
@@ -666,7 +643,7 @@ class S83NoDisputeMechanism(Scene):
 class S84AiNeedsGround(Scene):
     """3D orbital AI infrastructure network (zero redundant summary box)."""
     def construct(self):
-        p = plate("s84_ai_power_cooling_compute.jpg", darken=0.76, tint=0.30)
+        p = plate("s84_ai_power_cooling_compute.jpg", darken=0.46, tint=0.42)
         net_3d = orbital_network_3d(
             "الذكاء",
             ["مراكز البيانات", "السحابة", "الكهرباء", "التبريد"],
@@ -681,8 +658,8 @@ class S84AiNeedsGround(Scene):
             label_size=38,
         )
         frame_3d_safe(net_3d)
-        net_3d.scale_to_fit_height(4.45)
-        net_3d.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        net_3d.scale_to_fit_height(4.30)
+        net_3d.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(net_3d)
 
         def go(scene):
@@ -712,8 +689,8 @@ class S85WhoIsResponsible(Scene):
             label_size=38,
         )
         frame_3d_safe(net_3d)
-        net_3d.scale_to_fit_height(4.50)
-        net_3d.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        net_3d.scale_to_fit_height(4.30)
+        net_3d.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(net_3d)
 
         def go(scene):
@@ -726,52 +703,35 @@ class S85WhoIsResponsible(Scene):
 
 
 class S86SameSlogan(Scene):
-    """Two-ministry 3D plaque comparison with uniform-dimension minister portraits (zero extra box)."""
+    """Box-free two-ministry comparison with uniform-dimension high-res minister portraits."""
     def construct(self):
         p = split(A + "ethernet.jpg", A + "s86_digital_sovereignty_center.jpg",
-                  darken=0.50, tint=0.40, blur=12)
+                  darken=0.34, tint=0.48, blur=12)
         sanad_p, darraji_p = portrait_pair_uniform(
             ["مصطفى سند.png", "محمد صاحب الدراجي.png"],
-            width=1.95,
-            height=2.35,
+            width=2.35,
+            height=2.75,
             border=GOLD,
             border_width=10,
         )
-        comms = institutional_plaque_3d(
-            title="الاتصالات · مصطفى سند",
-            subtitle="مركز بيانات بغداد",
-            icon_name="hdd-stack-fill",
-            width=4.75,
-            height=2.05,
-            depth=0.30,
-            accent=SKY,
-            body_color=C.SURFACE,
-            title_size=42,
-            subtitle_size=38,
-            tilt_deg=(9, -10),
-        )
-        frame_3d_safe(comms)
-        ministry = institutional_plaque_3d(
-            title="الاقتصاد الرقمي · الدراجي",
-            subtitle="«تكامل مو تداخل»",
-            icon_name="landmark",
-            width=4.75,
-            height=2.05,
-            depth=0.30,
-            accent=GOLD,
-            body_color=C.SURFACE,
-            title_size=42,
-            subtitle_size=40,
-            tilt_deg=(9, 10),
-        )
-        frame_3d_safe(ministry)
+        comms = VGroup(
+            big("الاتصالات · مصطفى سند", size=38, color=SKY),
+            divider(color=SKY, width=3.4, stroke_width=4, opacity=0.85),
+            big("مركز بيانات بغداد", size=38, color=CREAM),
+        ).arrange(DOWN, buff=0.12)
+        ministry = VGroup(
+            big("الاقتصاد الرقمي · الدراجي", size=38, color=GOLD),
+            divider(color=GOLD, width=3.4, stroke_width=4, opacity=0.85),
+            big("«تكامل مو تداخل»", size=38, color=CREAM),
+        ).arrange(DOWN, buff=0.12)
         comms_col = Group(sanad_p, comms).arrange(DOWN, buff=0.18)
         ministry_col = Group(darraji_p, ministry).arrange(DOWN, buff=0.18)
-        pair = Group(ministry_col, comms_col).arrange(RIGHT, buff=0.55)
-        fit(pair, HEADLINE_MAX_WIDTH)
-        if pair.height > 4.65:
-            pair.scale_to_fit_height(4.65)
-        pair.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        pair = Group(ministry_col, comms_col).arrange(RIGHT, buff=0.45)
+        if pair.width > HEADLINE_MAX_WIDTH:
+            pair.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        if pair.height > 4.35:
+            pair.scale_to_fit_height(4.35)
+        pair.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(pair)
 
         def go(scene):
