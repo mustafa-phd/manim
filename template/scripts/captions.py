@@ -34,7 +34,7 @@ PDI = "\u2069"  # Pop Directional Isolate
 
 _BIDI_CONTROLS_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
-_LTR_RUN_RE = re.compile(r"[A-Za-z0-9]+(?:[A-Za-z0-9._:/%+-]*[A-Za-z0-9%])?")
+_LTR_RUN_RE = re.compile(r"(?:[$%])?[A-Za-z0-9]+(?:[A-Za-z0-9._:/%$+-]*[A-Za-z0-9%$])?")
 _TRAILING_NEUTRAL_RE = re.compile(r"[.,!?؟،؛:…\"'»«)\]\u2069]$")
 _TS_RE = re.compile(
     r"(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})"
@@ -275,7 +275,16 @@ def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=
     return final_cues
 
 
-def validate(cues, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=0.083, require_rtl_marks=True):
+def validate(
+    cues,
+    max_cpl=42,
+    max_cps=20.0,
+    min_dur=5 / 6,
+    max_dur=7.0,
+    gap=0.083,
+    require_rtl_marks=True,
+    check_line_end=True,
+):
     """Validate cues against Netflix Arabic timed-text compliance rules.
 
     Returns a list of ``(cue_index_1based, reason)`` tuples; empty list means compliant.
@@ -295,6 +304,10 @@ def validate(cues, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=0.0
                 problems.append((i, f"line longer than {max_cpl} chars ({vlen})"))
             if require_rtl_marks and not has_valid_rtl_marks(line):
                 problems.append((i, "missing or unbalanced RTL directional marks"))
+            if check_line_end and contains_arabic(line):
+                tokens = strip_bidi_controls(line).strip().split()
+                if tokens and tokens[-1] in NO_LINE_END:
+                    problems.append((i, f"line ends on banned function word {tokens[-1]!r}"))
         if dur <= 0:
             problems.append((i, f"non-positive duration {dur:.3f}s"))
             continue
@@ -346,7 +359,16 @@ def parse_subtitles(text: str):
     return cues
 
 
-def validate_file(path, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=0.083, require_rtl_marks=True):
+def validate_file(
+    path,
+    max_cpl=42,
+    max_cps=20.0,
+    min_dur=5 / 6,
+    max_dur=7.0,
+    gap=0.083,
+    require_rtl_marks=True,
+    check_line_end=False,
+):
     """Parse and validate an existing SRT or WebVTT file against Netflix Arabic rules."""
     cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
     return cues, validate(
@@ -357,6 +379,7 @@ def validate_file(path, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, ga
         max_dur=max_dur,
         gap=gap,
         require_rtl_marks=require_rtl_marks,
+        check_line_end=check_line_end,
     )
 
 
@@ -376,8 +399,9 @@ def write_srt(cues, path):
     Path(path).write_text("\n".join(out), encoding="utf-8")
 
 
-def write_vtt(cues, path):
-    out = ["WEBVTT\n"] + [
+def write_vtt(cues, path, language: str = "ar"):
+    header = f"WEBVTT\nKind: captions\nLanguage: {language}\n"
+    out = [header] + [
         f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}\n" + "\n".join(c["lines"]) + "\n"
         for c in cues
     ]
@@ -391,6 +415,7 @@ def main(argv=None):
     src.add_argument("--validate", help="Existing SRT or WebVTT file to validate for Netflix Arabic compliance")
     a.add_argument("--srt", help="Output SRT file path")
     a.add_argument("--vtt", help="Output WebVTT file path")
+    a.add_argument("--language", default="ar", help="WebVTT Language header (default: ar)")
     a.add_argument("--max-cpl", type=int, default=42)
     a.add_argument("--max-cps", type=float, default=20.0)
     a.add_argument("--no-rtl-marks", action="store_true", help="Disable automatic RTL directional mark injection/checking")
@@ -403,6 +428,7 @@ def main(argv=None):
             max_cpl=args.max_cpl,
             max_cps=args.max_cps,
             require_rtl_marks=require_rtl,
+            check_line_end=True,
         )
     else:
         cues = build_cues(
@@ -420,7 +446,7 @@ def main(argv=None):
         if args.srt:
             write_srt(cues, args.srt)
         if args.vtt:
-            write_vtt(cues, args.vtt)
+            write_vtt(cues, args.vtt, language=args.language)
 
     print(f"{len(cues)} cues, {len(problems)} rule violations")
     for i, p in problems[:20]:

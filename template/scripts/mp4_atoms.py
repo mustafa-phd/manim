@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import os
 import struct
+from collections.abc import Iterator
 from pathlib import Path
-from typing import BinaryIO, Iterator
+from typing import BinaryIO
 
 _HEADER_STRUCT = struct.Struct(">I4s")
 _LARGE_SIZE_STRUCT = struct.Struct(">Q")

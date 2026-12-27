@@ -49,8 +49,9 @@ def _numeric_label(value: str, font_size: int, color: str, is_percent: bool = Fa
         except ImportError:
             from components import pct_num
         return pct_num(str(value), font_size=safe_pt, color=color, mark_color=color)
-    m = _manim()
-    return m.Text(str(value), font=AR_FONT, weight=m.BOLD, font_size=safe_pt, color=color)
+    from arabic_text import ar
+
+    return ar(str(value), size=safe_pt, color=color, allow_latin=True)
 
 
 def _vec3(x: float, y: float, z: float):

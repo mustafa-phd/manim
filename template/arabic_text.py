@@ -16,8 +16,11 @@ Provides:
 """
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 import unicodedata
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 try:
@@ -52,45 +55,41 @@ _LTR_RUN = re.compile(r"[A-Za-z0-9]+(?:[A-Za-z0-9._:/%+-]*[A-Za-z0-9%])?")
 _DIACRITICS = re.compile("[ً-ْٰۖ-ۜ۟-۪ۤۧۨ-ۭ]")
 _BIDI_CONTROLS = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 _HAMZA_GAP_EM, _DOT_GAP_EM, _DOT_ANOMALY_EM = 0.025, 0.045, 0.09
+_KAF_HAMZA_DX_EM, _KAF_HAMZA_DY_EM = 0.030, -0.090
 
 
-# ---------- WCAG 2.2 AA contrast helpers ----------------------------------------------------
-def _lin(c: int) -> float:
-    v = c / 255.0
-    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+# ---------- WCAG 2.2 AA contrast helpers (single source of truth in brand/theme.py; sRGB 0.04045) ---
+def _load_canonical_theme():
+    brand_theme = Path(__file__).resolve().parent / "brand" / "theme.py"
+    for mod_name in ("theme", "brand.theme"):
+        mod = sys.modules.get(mod_name)
+        mod_file = getattr(mod, "__file__", None)
+        if mod_file and Path(mod_file).resolve() == brand_theme:
+            return mod
+    brand_dir = str(brand_theme.parent)
+    if brand_dir not in sys.path:
+        sys.path.insert(0, brand_dir)
+    try:
+        import theme as mod
+
+        if getattr(mod, "__file__", None) and Path(mod.__file__).resolve() == brand_theme:
+            return mod
+    except ImportError:
+        pass
+    spec = importlib.util.spec_from_file_location("_template_brand_theme", brand_theme)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def luminance(hex_color: str) -> float:
-    h = str(hex_color).lstrip("#")[:6]
-    r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
-    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
-
-
-def contrast_ratio(fg: str, bg: str) -> float:
-    hi, lo = sorted((luminance(fg), luminance(bg)), reverse=True)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-def wcag_ok(fg: str, bg: str, large: bool = False) -> bool:
-    """WCAG 2.2 SC 1.4.3 AA: >= 4.5:1 normal text, >= 3.0:1 large text."""
-    return contrast_ratio(fg, bg) >= (3.0 if large else 4.5)
-
-
-def best_text_color(bg_hex: str, candidates: tuple[str, ...] = ("#FFFFFF", "#0B0120")) -> str:
-    """Return the candidate text colour with the highest WCAG contrast ratio against ``bg_hex``."""
-    return max(candidates, key=lambda fg: contrast_ratio(fg, bg_hex))
-
-
-def ensure_contrast(
-    fg_hex: str,
-    bg_hex: str,
-    large: bool = False,
-    fallbacks: tuple[str, ...] = ("#FFFFFF", "#FFF7E6", "#0B0120"),
-) -> str:
-    """Return ``fg_hex`` if it meets WCAG 2.2 AA on ``bg_hex``, else the highest-contrast fallback."""
-    if wcag_ok(fg_hex, bg_hex, large=large):
-        return fg_hex
-    return best_text_color(bg_hex, candidates=(fg_hex, *fallbacks))
+_THEME = _load_canonical_theme()
+_lin = _THEME._lin
+luminance = _THEME.luminance
+contrast_ratio = _THEME.contrast_ratio
+wcag_ok = _THEME.wcag_ok
+best_text_color = _THEME.best_text_color
+ensure_contrast = _THEME.ensure_contrast
 
 
 # ---------- Arabic text normalization, BiDi isolation, optional shaping ---------------------
@@ -210,6 +209,45 @@ def _nest_ba_dot(mob, size: float):
     return mob
 
 
+def _nest_kaf_hamza(mob, size: float):
+    """Nest final/isolated kaf (ك) inner hamza cleanly into the bowl without touching counters."""
+    em = size / 72.0
+    nested = getattr(mob, "_nested", {})
+    for gi, glyph in enumerate(mob.submobjects):
+        subs = glyph.get_subpaths()
+        if len(subs) != 2:
+            continue
+        boxes = _subpath_boxes(glyph)
+        areas = [(b[1] - b[0]) * (b[3] - b[2]) for b in boxes]
+        bi = 0 if areas[0] >= areas[1] else 1
+        si = 1 - bi
+        body, sub = boxes[bi], boxes[si]
+        bw, bh = (body[1] - body[0]) / em, (body[3] - body[2]) / em
+        sw, sh = (sub[1] - sub[0]) / em, (sub[3] - sub[2]) / em
+        if not (0.68 <= bw <= 0.90 and 0.72 <= bh <= 0.80):
+            continue
+        if not (0.18 <= sw <= 0.25 and 0.18 <= sh <= 0.25):
+            continue
+        if not (sub[2] >= body[2] and sub[3] <= body[3]):
+            continue
+        top_c = (body[3] - sub[3]) / em
+        bot_c = (sub[2] - body[2]) / em
+        if not (0.18 <= top_c <= 0.28 and 0.26 <= bot_c <= 0.36):
+            continue
+        rel_x = ((sub[0] + sub[1]) / 2 - (body[0] + body[1]) / 2) / em
+        dx = (_KAF_HAMZA_DX_EM * em) if rel_x < -0.02 else 0.0
+        dy = _KAF_HAMZA_DY_EM * em
+        pts = glyph.points.copy()
+        start = sum(len(s) for s in subs[:si])
+        pts[start : start + len(subs[si]), 0] += dx
+        pts[start : start + len(subs[si]), 1] += dy
+        glyph.set_points(pts)
+        prev_dx, prev_dy = nested.get((gi, si), (0.0, 0.0))
+        nested[(gi, si)] = (prev_dx + dx, prev_dy + dy)
+    mob._nested = nested
+    return mob
+
+
 def ar(
     text: str,
     size: float = 36,
@@ -235,6 +273,7 @@ def ar(
         raise ValueError(f"Arabic text rendered empty: {text!r}")
     _nest_marks(mob, size)
     _nest_ba_dot(mob, size)
+    _nest_kaf_hamza(mob, size)
     mob.source_text = text
     mob._orig_height = mob.height
     mob._orig_width = mob.width

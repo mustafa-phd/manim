@@ -25,8 +25,9 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 TEMPLATE_ROOT = Path(__file__).resolve().parent.parent
 BRAND_DIR = TEMPLATE_ROOT / "brand"
@@ -62,7 +63,7 @@ def _default_import(name: str) -> Any:
 
 
 def _default_run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, capture_output=True, text=True, check=False)
+    return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=15)
 
 
 def _check_noto_kufi_font(
