@@ -192,7 +192,7 @@ class S19bGoogleCommerce(Scene):
             return Group(halo, date), card
         meet_hdr, meet_card = node(
             3.75, "13", "people-fill", TEAL,
-            "غوغل وكوميرس", "تهيئة مذكرة")
+            "كوكل وكوميرس", "تهيئة مذكرة")
         sign_hdr, sign_card = node(
             -3.75, "14", "file-earmark-check-fill", GOLD,
             "كوميرس فقط", "مذكرة تعاون")
@@ -216,7 +216,7 @@ class S19bGoogleCommerce(Scene):
         year.move_to([0, 3.35, 0])
         show(self, "S19b", plate_mob, None,
              [("اجتمع", Group(meet_hdr, year), "pop"),
-              ("غوغل", meet_card, "pop"),
+              ("كوكل", meet_card, "pop"),
               ("كوميرس", path, "draw"),
               ("مذكرة", None, "none"),
               ("وقّعت", Group(sign_hdr, sign_card), "pop"),

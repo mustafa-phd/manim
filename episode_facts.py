@@ -40,6 +40,12 @@ class EpisodeFacts:
     corporate_tax_rate_percent: int = 15
     oil_revenue_share_percent: int = 88
     gtmi_iraq_score: float = 46.42
+    # Customs revenue (2025, canonical script: 2.4–2.6T IQD, > $1.8B)
+    customs_revenue_iqd_low_trillions: float = 2.4
+    customs_revenue_iqd_high_trillions: float = 2.6
+    customs_revenue_iqd_range_ar: str = "2.4–2.6 تريليون"
+    customs_revenue_usd_floor_billions: float = 1.8
+    customs_revenue_usd_floor_ar: str = "1.8 مليار دولار"
 
 
 EPISODE_FACTS: EpisodeFacts = EpisodeFacts()
@@ -66,6 +72,11 @@ CASH_OUTSIDE_BANKS_INDIC_AR: str = EPISODE_FACTS.cash_outside_banks_indic_ar
 CORPORATE_TAX_RATE_PERCENT: int = EPISODE_FACTS.corporate_tax_rate_percent
 OIL_REVENUE_SHARE_PERCENT: int = EPISODE_FACTS.oil_revenue_share_percent
 GTMI_IRAQ_SCORE: float = EPISODE_FACTS.gtmi_iraq_score
+CUSTOMS_REVENUE_IQD_LOW_TRILLIONS: float = EPISODE_FACTS.customs_revenue_iqd_low_trillions
+CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS: float = EPISODE_FACTS.customs_revenue_iqd_high_trillions
+CUSTOMS_REVENUE_IQD_RANGE_AR: str = EPISODE_FACTS.customs_revenue_iqd_range_ar
+CUSTOMS_REVENUE_USD_FLOOR_BILLIONS: float = EPISODE_FACTS.customs_revenue_usd_floor_billions
+CUSTOMS_REVENUE_USD_FLOOR_AR: str = EPISODE_FACTS.customs_revenue_usd_floor_ar
 
 # Pre-Round-36 stale figures strictly forbidden across Shorts, captions, and thumbnails
 STALE_FIGURES_FORBIDDEN: tuple[str, ...] = (
@@ -90,6 +101,11 @@ __all__ = [
     "CASH_OUTSIDE_BANKS_INDIC_AR",
     "CASH_OUTSIDE_BANKS_PERCENT",
     "CORPORATE_TAX_RATE_PERCENT",
+    "CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS",
+    "CUSTOMS_REVENUE_IQD_LOW_TRILLIONS",
+    "CUSTOMS_REVENUE_IQD_RANGE_AR",
+    "CUSTOMS_REVENUE_USD_FLOOR_AR",
+    "CUSTOMS_REVENUE_USD_FLOOR_BILLIONS",
     "ECOMMERCE_SALES_AR",
     "ECOMMERCE_SALES_AR_FULL",
     "ECOMMERCE_SALES_BILLIONS",
