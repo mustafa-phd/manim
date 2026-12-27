@@ -1,24 +1,17 @@
-"""Chapter 10 (S77-S86) — radical rebuild after visual evaluator 75.6.
+"""Chapter 10 (S77-S86) — digital obstacles, payment gateway fees & governance."""
 
-Same rules as chapters 8-9: no section chip, no sources footer, few
-words, one hero colour, relevant real photo per shot (blank phone,
-mouse and neon restaurant retired), big icons, equal labels, lines
-centre-to-centre, documents with measured padding. Stripe/PayPal
-are unavailable for an Iraq-resident seller, not banned.
-Word sync: build/cues-ch08_10.md. Licences: SOURCES-ch08_10.md.
-"""
-
-from manim import DOWN, LEFT, RIGHT, Arrow, Circle, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
+from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
+                   LaggedStart, Line, MoveAlongPath, Scene, Succession, VGroup)
 
 from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, bignum as badge_bignum, clamp_safe,
-                    fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, label_plate, load_icon,
-                    orbital_network_3d, rtl_row)
+                    VIOLET, bignum as badge_bignum, clamp_safe, divider, fit,
+                    frame_3d_safe, headline, icon, institutional_plaque_3d,
+                    label_plate, load_icon, orbital_network_3d, rtl_row,
+                    status_chip)
+from components.charts import rtl_bar
 from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
-                                     disc_node, head_q, link,
-                                     pulse, shot_big as big,
-                                     shot_bignum as bignum)
+                                     disc_node, head_q, link, plaque, pulse,
+                                     shot_big as big, shot_bignum as bignum)
 from realmedia import bg, card, glow, split
 from theme import C, ensure_contrast
 
@@ -26,142 +19,97 @@ A = "ch08_10/"
 CREAM = C.CREAM
 
 
-
+def _pulse_group(mobs, scale=1.05, run_time=1.2):
+    """Native LaggedStart pulse animation replacing sequential for-play loops."""
+    return LaggedStart(
+        *[Succession(
+            m.animate.scale(scale),
+            m.animate.scale(1.0 / scale),
+        ) for m in mobs],
+        lag_ratio=0.25,
+        run_time=run_time,
+    )
 
 
 class S77AppBreaksDayOne(Scene):
-    """helium8-C: POS terminal retired -- the spoken scene is a
-    government transaction from the phone («ترفع مستمسكاتك من
-    الموبايل، وينقطع الاتصال بنص الطريق، فتعيد من الصفر», line
-    59), not a card payment. Hero is a hand holding a phone
-    (phone_blank.jpg, Santeri Viinamaki, CC BY-SA 4.0, documented
-    with an upload-documents chip and a
-    stalled progress bar; two icons only."""
+    """Phone upload interrupted mid-way with stalled RTL progress bar and clean
+    status chip overlay."""
     def construct(self):
         p = bg(A + "baghdad_arches_fix2.jpg", darken=0.62, tint=0.34,
                scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.5),
                        ("right", 0.72, 0.62)))
-        photo = card(A + "phone_upload_crop.jpg", width=4.35,
+        photo = card(A + "phone_upload_crop.jpg", width=4.25,
                      ratio=1.14, darken=0.86, tint=0.1,
                      rim=(251, 113, 133))
-        photo.move_to([-4.1, -0.55, 0])
-        halo = glow((251, 113, 133), 5.8, 80).move_to([-4.1, -0.55, 0])
-        # helium10-C: the handset screen was blank white. Fill it
-        # with the transaction itself -- header, document rows
-        # being uploaded, stalled progress -- built upright, then
-        # rotated onto the tilted screen in the photo (screen
-        # centre/angle measured from the settled still).
-        ui_screen_bg = RoundedRectangle(
-            width=1.62, height=2.66, corner_radius=0.14,
-            fill_color=C.BG, fill_opacity=0.96,
-            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
-            stroke_width=2)
-        ui_screen_bg.move_to([0, -0.06, 0])
-        ui_head_bg = RoundedRectangle(
-            width=1.42, height=0.44, corner_radius=0.1,
-            fill_color=C.SURFACE, fill_opacity=1,
-            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
-            stroke_width=1.5)
-        ui_head_bg.move_to([0, 1.02, 0])
-        ui_head = big("معاملة", size=42,
-                      color=ensure_contrast(CREAM, C.SURFACE))
-        fit(ui_head, 1.34).move_to(ui_head_bg.get_center())
-        ui_rows = []
-        for i, ry in enumerate((0.52, 0.08, -0.36)):
-            tick_col = ensure_contrast(TEAL if i == 0 else GOLD, C.BG,
-                                       large=True)
-            tick = icon("check-circle-fill" if i == 0
-                        else "file-earmark-arrow-up-fill",
-                        tick_col, 0.38)
-            tick.move_to([0.52, ry, 0])
-            row_line = RoundedRectangle(
-                width=0.78, height=0.13, corner_radius=0.065,
-                fill_color=ensure_contrast(C.TRACK, C.BG, large=True),
-                fill_opacity=0.95, stroke_width=0)
-            row_line.move_to([-0.18, ry, 0])
-            ui_rows.append(Group(tick, row_line))
-        ui_status = big("جار الرفع", size=42,
-                        color=ensure_contrast(CORAL, C.BG))
-        fit(ui_status, 1.38).move_to([0, -0.82, 0])
-        ui_track = RoundedRectangle(
-            width=1.3, height=0.16, corner_radius=0.08,
-            fill_color=C.SURFACE_DEEP, fill_opacity=1,
-            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
-            stroke_width=2)
-        ui_track.move_to([0, -1.14, 0])
-        ui_fill = RoundedRectangle(
-            width=1.3 * 0.31, height=0.16, corner_radius=0.08,
-            fill_color=ensure_contrast(CORAL, C.SURFACE_DEEP, large=True),
-            fill_opacity=1, stroke_width=0)
-        ui_fill.align_to(ui_track, RIGHT).set_y(ui_track.get_y())
-        ui = Group(ui_screen_bg, ui_head_bg, ui_head, *ui_rows, ui_status,
-                   ui_track, ui_fill)
-        ui.rotate(-0.28).move_to([-3.89, -0.43, 0])
-        hero = Group(halo, photo, ui)
-        chip_bg = RoundedRectangle(width=5.3, height=0.85,
-                                   corner_radius=0.42,
-                                   fill_color=C.BG,
-                                   fill_opacity=0.88,
-                                   stroke_color=TEAL, stroke_width=3)
-        chip_bg.move_to([3.85, 1.95, 0])
-        chip = rtl_row(icon("file-earmark-arrow-up-fill", TEAL, 0.58),
-                       big("رفع مستمسكاتك", size=42, color=CREAM),
-                       buff=0.3)
-        fit(chip, 4.8).move_to(chip_bg.get_center())
-        line = fit(big("تنقطع بنص الطريق", size=72, color=CORAL), 6.4)
-        line.move_to([2.95, 0.85, 0])
-        sub = fit(big("تعيد من الصفر", size=60, color=CREAM), 6.4)
-        sub.next_to(line, DOWN, buff=0.5).align_to(line, RIGHT)
-        # stalled progress: high-contrast track rail + coral fill anchored right (RTL)
-        track = RoundedRectangle(
-            width=5.6, height=0.34, corner_radius=0.17,
-            fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
-            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
-            stroke_width=2.5)
-        track.next_to(sub, DOWN, buff=0.65).align_to(line, RIGHT)
-        fill = RoundedRectangle(
-            width=5.6 * 0.31, height=0.34, corner_radius=0.17,
-            fill_color=ensure_contrast(CORAL, C.SURFACE_DEEP, large=True),
-            fill_opacity=1, stroke_width=0)
-        fill.align_to(track, RIGHT).set_y(track.get_y())
-        # F3: bottom icons carry their words -- an unlabelled
-        # wifi-off / restart pair reads as decoration.
+        halo = glow((251, 113, 133), 5.6, 80)
+        ui_chip = status_chip(
+            "جار الرفع · %31", accent=CORAL,
+            icon_name="file-earmark-arrow-up-fill",
+            size=34, pad_x=0.28, pad_y=0.14, max_width=2.8,
+        ).rotate(-0.24)
+        hero = Group(halo, photo, ui_chip)
+
+        chip_inner = rtl_row(
+            icon("file-earmark-arrow-up-fill", TEAL, 0.56),
+            big("رفع مستمسكاتك", size=42, color=CREAM),
+            buff=0.3,
+        )
+        fit(chip_inner, 4.8)
+        chip = label_plate(
+            chip_inner, TEAL, pad_x=0.34, pad_y=0.18, fill=C.BG,
+            opacity=0.88, radius=0.42, stroke_width=3,
+        )
+        line = fit(big("تنقطع بنص الطريق", size=68, color=CORAL), 6.2)
+        sub = fit(big("تعيد من الصفر", size=58, color=CREAM), 6.2)
+        words = VGroup(line, sub).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        progress = rtl_bar(0.31, width=5.4, height=0.34, color=CORAL)
+
         def _icon_word(name, color, word):
-            return VGroup(icon(name, color, 0.82),
-                          big(word, size=38, color=CREAM)
-                          ).arrange(DOWN, buff=0.16)
-        icons = rtl_row(_icon_word("wifi-off", TEAL, "انقطع"),
-                        _icon_word("arrow-counterclockwise", GOLD,
-                                   "إعادة"),
-                        buff=1.5)
-        icons.next_to(track, DOWN, buff=0.42).align_to(line, RIGHT)
-        icons.shift(LEFT * 1.55)
-        words = VGroup(line, sub)
+            return VGroup(
+                icon(name, color, 0.80),
+                big(word, size=38, color=CREAM),
+            ).arrange(DOWN, buff=0.16)
+
+        icons = rtl_row(
+            _icon_word("wifi-off", TEAL, "انقطع"),
+            _icon_word("arrow-counterclockwise", GOLD, "إعادة"),
+            buff=1.4,
+        )
+        right_col = Group(chip, words, progress, icons).arrange(
+            DOWN, buff=0.36, aligned_edge=RIGHT,
+        )
+        layout = Group(hero, right_col).arrange(RIGHT, buff=0.55)
+        fit(layout, HEADLINE_MAX_WIDTH + 1.0)
+        layout.to_edge(DOWN, buff=0.62)
+        clamp_safe(layout)
 
         def go(scene):
-            for dx in (0.07, -0.14, 0.07):
-                scene.play(hero.animate.shift(RIGHT * dx), run_time=0.13)
+            scene.play(
+                Succession(
+                    hero.animate.shift(RIGHT * 0.07),
+                    hero.animate.shift(LEFT * 0.14),
+                    hero.animate.shift(RIGHT * 0.07),
+                ),
+                run_time=0.45,
+            )
             scene.play(words.animate.scale(1.06), run_time=0.4)
             scene.play(words.animate.scale(1 / 1.06), run_time=0.4)
+
         cine(self, p, headline("مو العقبة الوحيدة", size=60),
-             [chip_bg, chip, words, track, fill, icons, hero],
-             motion=go)
+             [chip, words, progress, icons, hero], motion=go)
 
 
 class S78ThreeObstacles(Scene):
-    """Old computer room instead of the repeated cable close-up;
-    two-line narrow labels with clear air between them, no colour
-    bars. One accent (gold)."""
+    """Three core digital obstacles as 3D institutional plaques in RTL order."""
     def construct(self):
         p = plate("s78_internet_legacy_training.jpg", darken=0.72, tint=0.38)
-        # helium4-C: «تدريب موظفين» read as a service on offer;
-        # the spoken obstacle is its absence («الموظف ما متدرب
-        # عليها صدگ») -- نقص تدريب.
-        items = [("إنترنت", "ضعيف", "router-fill", [4.05, -0.25, 0]),
-                 ("أنظمة", "ما تترابط", "database-fill", [0.15, -0.25, 0]),
-                 ("نقص", "تدريب", "person-fill-gear", [-3.75, -0.25, 0])]
+        items = [
+            ("إنترنت", "ضعيف", "router-fill"),
+            ("أنظمة", "ما تترابط", "database-fill"),
+            ("نقص", "تدريب", "person-fill-gear"),
+        ]
         nodes = []
-        for a, b, ic, pos in items:
+        for a, b, ic in items:
             plq = institutional_plaque_3d(
                 title=a,
                 subtitle=b,
@@ -176,42 +124,47 @@ class S78ThreeObstacles(Scene):
                 tilt_deg=(10, -10),
             )
             frame_3d_safe(plq)
-            plq.move_to(pos)
             nodes.append(plq)
+        row = rtl_row(*nodes, buff=0.38)
+        fit(row, HEADLINE_MAX_WIDTH + 0.6)
+        row.to_edge(DOWN, buff=0.62)
+        clamp_safe(row)
         cine(self, p, headline("ثلاث عقبات", size=72),
              [*nodes], motion=pulse(*nodes))
 
 
-
 class S79ElectronicThenPaper(Scene):
-    """One real shot: hands hold a phone above an open paper
-    notebook; a return arrow runs beneath, no split."""
+    """Electronic submission returning to paper review with a bottom arrow."""
     def construct(self):
         p = plate("phone_paper_fix.jpg", darken=0.82, tint=0.24)
-        electronic = big("تقديم إلكتروني", size=50, color=CREAM)
-        fit(electronic, 5.2).move_to([3.6, 1.8, 0])
-        # F3: cream type sat on the hand -- shared contrast plate.
-        electronic = label_plate(electronic, TEAL)
-        paper = big("تعال راجع بالورق", size=56, color=CORAL)
-        fit(paper, 5.6).move_to([-3.45, -2.45, 0])
-        path = Arrow([5.2, -3.3, 0], [-5.0, -3.3, 0], color=CORAL,
+        electronic_t = fit(big("تقديم إلكتروني", size=50, color=CREAM), 5.2)
+        electronic = label_plate(electronic_t, TEAL)
+        electronic.to_corner(UP + RIGHT, buff=0.75).shift(DOWN * 1.15)
+        clamp_safe(electronic)
+
+        paper = fit(big("تعال راجع بالورق", size=56, color=CORAL), 5.6)
+        paper.to_corner(DOWN + LEFT, buff=0.75).shift(UP * 0.72)
+        clamp_safe(paper)
+
+        path = Arrow(RIGHT * 5.0, LEFT * 5.0, color=CORAL,
                      stroke_width=8, buff=0,
                      max_tip_length_to_length_ratio=0.08)
-        traveller = Dot([5.2, -3.3, 0], radius=0.15, color=CREAM)
+        path.to_edge(DOWN, buff=0.45)
+        clamp_safe(path)
+        traveller = Dot(path.get_right(), radius=0.15, color=CREAM)
 
         def go(scene):
-            scene.play(MoveAlongPath(traveller,
-                                     Line([5.2, -3.3, 0], [-5.0, -3.3, 0])),
-                       run_time=1.5)
+            scene.play(
+                MoveAlongPath(traveller, Line(path.get_right(), path.get_left())),
+                run_time=1.5,
+            )
+
         cine(self, p, headline("من الهاتف… للورق", size=66),
              [electronic, path, paper, traveller], motion=go)
 
+
 class S80GatewaysUnavailable(Scene):
-    """helium4-C: the X sits on the DIRECT line merchant <-->
-    Stripe/PayPal -- the spoken block («سترايب وباي بال ما
-    يدعمون بائعاً مقيماً بالعراق... فحسابه ما ينفتح من العراق
-    بهالمنصتين»). The old وسيط -> بوابة discs put the X between
-    a gateway and a globe, which is not what is blocked."""
+    """Merchant vs Stripe/PayPal blocked by a coral X between 3D plaques."""
     def construct(self):
         p = plate("s80_global_payment_gateways.jpg", darken=0.92, tint=0.17)
         gateways = institutional_plaque_3d(
@@ -245,7 +198,7 @@ class S80GatewaysUnavailable(Scene):
         frame_3d_safe(merchant)
         top_row = rtl_row(gateways, cross, merchant, buff=0.36)
         fit(top_row, HEADLINE_MAX_WIDTH)
-        top_row.shift(DOWN * 0.15)
+        top_row.to_edge(DOWN, buff=0.62)
         clamp_safe(top_row)
         cost = big("ربط صعب ومكلف", size=50, color=GOLD)
         cost.next_to(top_row, DOWN, buff=0.52)
@@ -254,26 +207,17 @@ class S80GatewaysUnavailable(Scene):
         def go(scene):
             scene.play(cross.animate.scale(1.22), run_time=0.4)
             scene.play(cross.animate.scale(1 / 1.22), run_time=0.4)
-        cine(self, p, None,
-             [gateways, cross, merchant, cost], motion=go)
+
+        cine(self, p, None, [gateways, cross, merchant, cost], motion=go)
 
 
 def _dinar(color=CREAM, size=34):
-    """helium14-C: small currency word, always LEFT of its
-    amount (read after the number, RTL)."""
+    """Currency word always placed visually left of its amount (RTL)."""
     return big("دينار", size=size, color=color)
 
 
-def _lane(y, color, plan, deduction, remainder):
-    """One plan lane of the international sale effect
-    (helium13-A S81b): full-width lane read RTL plan -> خصم ->
-    يبقى للبائع, plan colour throughout. helium14-C: small
-    «دينار» after each amount."""
-    bg_lane = RoundedRectangle(
-        width=11.6, height=0.92, corner_radius=0.46,
-        fill_color=C.BG, fill_opacity=0.86,
-        stroke_color=color, stroke_width=3)
-    bg_lane.move_to([0.2, y, 0])
+def _lane(color, plan, deduction, remainder):
+    """One plan lane of the international sale effect read RTL."""
     row = rtl_row(
         big(plan, size=52, color=color),
         bignum("←", size=44, color=color),
@@ -284,142 +228,30 @@ def _lane(y, color, plan, deduction, remainder):
         big("يبقى للبائع", size=42, color=CREAM),
         bignum(remainder, size=72, color=color),
         _dinar(color, 36),
-        buff=0.24)
-    fit(row, 11.0).move_to(bg_lane.get_center())
-    return Group(bg_lane, row)
+        buff=0.24,
+    )
+    fit(row, HEADLINE_MAX_WIDTH)
+    return label_plate(
+        row, color, pad_x=0.32, pad_y=0.16, fill=C.BG,
+        opacity=0.86, radius=0.42, stroke_width=3,
+    )
 
 
-def _cond_pill(x, y, width, color, name, value, rest, h=0.78):
-    """Join/fee condition pill: name + value + qualifier, one line."""
-    bg_pill = RoundedRectangle(
-        width=width, height=h, corner_radius=h / 2,
-        fill_color=C.BG, fill_opacity=0.78,
-        stroke_color=color, stroke_width=3)
-    bg_pill.move_to([x, y, 0])
+def _cond_pill(width, color, name, value, rest, h=0.88):
+    """Join/fee condition pill built on the canonical plaque helper."""
+    bg_pill = plaque(width, h, color=color, fill=C.BG, opacity=0.82)
     parts = [big(name, size=46, color=CREAM)] if name else []
     if value:
         parts.append(bignum(value, size=58, color=color))
     parts.append(big(rest, size=46, color=CREAM))
     lab = rtl_row(*parts, buff=0.26)
-    fit(lab, width - 0.62).move_to(bg_pill.get_center())
+    fit(lab, width - 0.56)
     return Group(bg_pill, lab)
-
-
-class S81CommissionCap(Scene):
-    """helium13-A split 1/2: the two-layer EQUATION alone.
-    أريبا بوابة %3+200 plus سويفت باي آي كيو منصة وسيطة
-    %1/%1.5 equals المجموع %4/%4.5+200; + and = share one
-    centre column so the arithmetic reads at a glance. Caveat
-    kept verbatim: مثال منشور واحد، مو سقف. Percent left of
-    digits; gold=أساسية, sky=ربط."""
-    def construct(self):
-        p = plate("s81_gateway_commission_cap.jpg", darken=0.52, tint=0.46)
-        bars = [_layer_bar(4.7, 2.02, 9.0, CORAL, "أريبا · بوابة",
-                           "200 + %3", h=0.84, font_scale=0.95,
-                           unit="دينار"),
-                _layer_bar(4.7, 0.62, 9.0, VIOLET,
-                           "سويفت باي آي كيو · منصة وسيطة",
-                           "%1.5 / %1", h=0.84, font_scale=0.95)]
-        ops = []
-        for sym, y in (("+", 1.32), ("=", -0.08)):
-            disc = Circle(radius=0.36, fill_color=C.BG,
-                          fill_opacity=0.92, stroke_color=GOLD,
-                          stroke_width=3).move_to([0.2, y, 0])
-            ops.append(Group(disc, bignum(sym, size=62, color=CREAM)
-                             .move_to([0.2, y, 0])))
-        total = rtl_row(big("المجموع", size=56, color=CREAM),
-                        bignum("%4", size=96, color=GOLD),
-                        bignum("/", size=84, color=CREAM),
-                        bignum("%4.5", size=96, color=SKY),
-                        bignum("+", size=84, color=CORAL),
-                        bignum("200", size=96, color=CORAL),
-                        _dinar(CORAL, 36),
-                        buff=0.40)
-        fit(total, HEADLINE_MAX_WIDTH).move_to([0.2, -1.22, 0])
-        # F3: the card chip in the photo sat under + and %4.5 --
-        # shared contrast plate behind the whole equation line.
-        total = label_plate(total, GOLD, pad_x=0.45, pad_y=0.20)
-        legend = _pair_legend(y=-2.28, x=0.2, size=40)
-        note = big("مثال منشور واحد، مو سقف", size=46, color=GOLD)
-        note.move_to([0.2, -2.92, 0])
-
-        def go(scene):
-            for mob in (*bars, total):
-                scene.play(mob.animate.scale(1.05), run_time=0.36)
-                scene.play(mob.animate.scale(1 / 1.05), run_time=0.36)
-        cine(self, p, headline("أولاً: الدولي · طبقتان", size=58),
-             [*bars, *ops, total, legend, note], motion=go)
-
-
-class S81bSaleEffect(Scene):
-    """helium13-A split 2/2 (new): effect on a 100,000
-    international sale alone. خصم 4,200 أساسية / 4,700 ربط,
-    يبقى للبائع 95,800 / 95,300, with «قبل الاشتراكات
-    والتأسيس» directly under the deduction lanes (it qualifies
-    the deduction, not the fixed costs), then the fixed costs
-    as two pills: تأسيس 300 ألف مرة وحدة, اشتراك أريبا 25
-    ألف شهرياً دولياً. Percent left of digits."""
-    def construct(self):
-        p = plate("s81b_international_sale_fee.jpg", darken=0.58, tint=0.42)
-        sale = rtl_row(big("بيع دولي", size=48, color=CREAM),
-                       bignum("100,000", size=86, color=CREAM),
-                       _dinar(CREAM, 36),
-                       buff=0.30)
-        fit(sale, 7.2).move_to([0.2, 1.94, 0])
-        lanes = [_lane(1.02, GOLD, "أساسية", "4,200", "95,800"),
-                 _lane(-0.04, SKY, "ربط", "4,700", "95,300")]
-        rule = link([6.0, -0.62, 0], [-5.6, -0.62, 0], GOLD, 0.75, 5)
-        before = big("قبل الاشتراكات والتأسيس", size=52, color=GOLD)
-        before.move_to([0.2, -1.08, 0])
-        before = label_plate(before, GOLD, pad_x=0.45, pad_y=0.16)
-        pills = [_cond_pill(3.15, -2.42, 5.9, GOLD, "تأسيس", "300",
-                            "ألف مرة وحدة", h=1.02),
-                 _cond_pill(-2.95, -2.42, 5.9, CORAL, "اشتراك أريبا",
-                            "25", "ألف شهريا دوليا", h=1.02)]
-
-        def go(scene):
-            for mob in (*lanes, before, *pills):
-                scene.play(mob.animate.scale(1.05), run_time=0.36)
-                scene.play(mob.animate.scale(1 / 1.05), run_time=0.36)
-        cine(self, p, headline("أثرها على البيع", size=58),
-             [sale, *lanes, before, *pills], motion=go)
-
-
-def _flow_node(x, hero, hero_color, label, hero_size=84,
-               label_size=42, y=0.95):
-    """One node of the fee flow: hero value, short label under it."""
-    h = bignum(hero, size=hero_size, color=hero_color)
-    fit(h, 3.9).move_to([x, y, 0])
-    if not label:
-        return Group(h)
-    lines = label if isinstance(label, tuple) else (label,)
-    lab = VGroup(*[big(t, size=label_size, color=CREAM) for t in lines])
-    lab.arrange(DOWN, buff=0.14)
-    fit(lab, 3.9).move_to([x, y - 1.15, 0])
-    return Group(h, lab)
-
-
-def _paired_node(x, right_val, right_color, left_val, left_color,
-                 label, hero_size=70, y=0.95):
-    """Paired basic/link values, each in its legend colour: the
-    RIGHT value is read first (RTL) and takes the أساسية colour,
-    the LEFT value the ربط colour."""
-    hero = VGroup(bignum(left_val, size=hero_size, color=left_color),
-                  bignum("/", size=hero_size, color=CREAM),
-                  bignum(right_val, size=hero_size, color=right_color))
-    hero.arrange(RIGHT, buff=0.22)
-    fit(hero, 3.9).move_to([x, y, 0])
-    if not label:
-        return Group(hero)
-    lab = big(label, size=42, color=CREAM)
-    lab.move_to([x, y - 1.15, 0])
-    return Group(hero, lab)
 
 
 def _layer_bar(right_x, y, width, color, label, value, h=0.62,
                unit="", approx=False, font_scale=0.82):
-    """A fee LAYER as a visual bar. Label + value sit inside,
-    dark type on the bright fill. Percent stays left of digits."""
+    """Fee layer bar using canonical plaque() with WCAG >= 4.5:1 dark ink."""
     ink = ensure_contrast(C.INK, color)
     parts = [big(label, size=40, color=ink)[0]]
     if approx:
@@ -429,474 +261,464 @@ def _layer_bar(right_x, y, width, color, label, value, h=0.62,
     if unit:
         parts.append(big(unit, size=40, color=ink)[0])
     txt = rtl_row(*parts, buff=0.3)
-    fit(txt, width - 0.55)
+    if txt.width > width - 0.55:
+        txt.scale_to_fit_width(width - 0.55)
     txt.scale(font_scale)
-    bar_h = max(h, txt.height + 0.02)
-    bar = RoundedRectangle(width=width, height=bar_h,
-                           corner_radius=bar_h / 2,
-                           fill_color=color, fill_opacity=0.92,
-                           stroke_width=0)
-    bar.move_to([right_x - width / 2, y, 0])
-    txt.move_to(bar.get_center())
-    return Group(bar, txt)
+    bar_h = max(h, txt.height + 0.14)
+    bar = plaque(width, bar_h, color=color, fill=color, opacity=0.92)
+    bar.set_stroke(width=0)
+    grp = Group(bar, txt)
+    if right_x is not None and y is not None:
+        grp.shift([right_x - width / 2, y, 0])
+    return grp
 
 
-def _pair_legend(y=-3.5, x=0.2, size=38):
-    """One legend for every paired value: right = أساسية (gold),
-    left = ربط (sky), dot AND word in the plan colour."""
-    row = rtl_row(Dot(radius=0.11, color=GOLD),
-                  big("أساسية", size=size, color=GOLD),
-                  Dot(radius=0.11, color=SKY),
-                  big("ربط", size=size, color=SKY), buff=0.28)
-    row.move_to([x, y, 0])
-    return row
+def _pair_legend(size=38):
+    """Legend for paired values: right = أساسية (gold), left = ربط (sky)."""
+    return rtl_row(
+        Dot(radius=0.11, color=GOLD),
+        big("أساسية", size=size, color=GOLD),
+        Dot(radius=0.11, color=SKY),
+        big("ربط", size=size, color=SKY),
+        buff=0.28,
+    )
+
+
+class S81CommissionCap(Scene):
+    """Two-layer international fee equation: gateway + intermediary = total."""
+    def construct(self):
+        p = plate("s81_gateway_commission_cap.jpg", darken=0.52, tint=0.46)
+        bar1 = _layer_bar(None, None, 9.0, CORAL, "أريبا · بوابة",
+                          "200 + %3", h=0.84, font_scale=0.95, unit="دينار")
+        bar2 = _layer_bar(None, None, 9.0, VIOLET,
+                          "سويفت باي آي كيو · منصة وسيطة",
+                          "%1.5 / %1", h=0.84, font_scale=0.95)
+        bars = [bar1, bar2]
+
+        def _op_disc(sym):
+            return Group(
+                Circle(radius=0.32, fill_color=C.BG, fill_opacity=0.92,
+                       stroke_color=GOLD, stroke_width=3),
+                bignum(sym, size=54, color=CREAM),
+            )
+
+        plus_op = _op_disc("+")
+        eq_op = _op_disc("=")
+        total_t = rtl_row(
+            big("المجموع", size=50, color=CREAM),
+            bignum("%4", size=76, color=GOLD),
+            bignum("/", size=68, color=CREAM),
+            bignum("%4.5", size=76, color=SKY),
+            bignum("+", size=68, color=CORAL),
+            bignum("200", size=76, color=CORAL),
+            _dinar(CORAL, 38),
+            buff=0.30,
+        )
+        if total_t.width > HEADLINE_MAX_WIDTH - 1.0:
+            total_t.scale_to_fit_width(HEADLINE_MAX_WIDTH - 1.0)
+        total = label_plate(total_t, GOLD, pad_x=0.38, pad_y=0.18)
+        legend = _pair_legend(size=38)
+        note = big("مثال منشور واحد، مو سقف", size=44, color=GOLD)
+
+        stack = Group(bar1, plus_op, bar2, eq_op, total, legend, note).arrange(DOWN, buff=0.18)
+        if stack.width > HEADLINE_MAX_WIDTH:
+            stack.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        if stack.height > 5.15:
+            stack.scale_to_fit_height(5.15)
+        stack.to_edge(DOWN, buff=0.45)
+        clamp_safe(stack)
+
+        def go(scene):
+            scene.play(_pulse_group((*bars, total), scale=1.05))
+
+        cine(self, p, headline("أولاً: الدولي · طبقتان", size=58),
+             [*bars, plus_op, eq_op, total, legend, note], motion=go)
+
+
+class S81bSaleEffect(Scene):
+    """Effect on a 100,000 dinar international sale with fixed-cost pills."""
+    def construct(self):
+        p = plate("s81b_international_sale_fee.jpg", darken=0.58, tint=0.42)
+        sale = rtl_row(
+            big("بيع دولي", size=48, color=CREAM),
+            bignum("100,000", size=86, color=CREAM),
+            _dinar(CREAM, 36),
+            buff=0.30,
+        )
+        fit(sale, 7.2)
+        lanes = [
+            _lane(GOLD, "أساسية", "4,200", "95,800"),
+            _lane(SKY, "ربط", "4,700", "95,300"),
+        ]
+        before_t = big("قبل الاشتراكات والتأسيس", size=52, color=GOLD)
+        before = label_plate(before_t, GOLD, pad_x=0.45, pad_y=0.16)
+        pills = [
+            _cond_pill(5.5, GOLD, "تأسيس", "300", "ألف مرة وحدة", h=0.96),
+            _cond_pill(5.5, CORAL, "اشتراك أريبا", "25", "ألف شهريا دوليا", h=0.96),
+        ]
+        pills_row = Group(*reversed(pills)).arrange(RIGHT, buff=0.36)
+        stack = Group(sale, *lanes, before, pills_row).arrange(DOWN, buff=0.32)
+        fit(stack, HEADLINE_MAX_WIDTH + 0.6)
+        stack.to_edge(DOWN, buff=0.62)
+        clamp_safe(stack)
+
+        def go(scene):
+            scene.play(_pulse_group((*lanes, before, *pills), scale=1.05))
+
+        cine(self, p, headline("أثرها على البيع", size=58),
+             [sale, *lanes, before, *pills], motion=go)
 
 
 class S81cPlanLimits(Scene):
-    """helium14-C: four crowded units merged into two calm
-    zones, no number dropped. Top: one limits scale (100 /
-    10,000 أساسية / 15,000 ربط) beside the third-plan ring
-    (25,000 شهرياً, رسم نسبي %0, غير اشتراك أريبا) with no
-    divider and no repeated titles. Bottom: the two cheaper
-    bars become ONE threshold scale -- sky fill to حوالي 1.7
-    (ربط), gold to 2.5 (أساسية), مليون دينار on both labels,
-    title sharing the label row."""
+    """Limits scale + third-plan ring above, unified threshold scale below."""
     def construct(self):
         p = plate("market_baghdad.jpg", darken=0.40, tint=0.48)
-        # --- top right: limits scale, wider and airier ---
-        limits_title = fit(big("حدود العملية الواحدة", size=42,
-                               color=CREAM), 5.6)
-        limits_title.move_to([3.35, 2.28, 0])
-        track = RoundedRectangle(
-            width=5.7, height=0.30, corner_radius=0.15,
-            fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
-            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
-            stroke_width=2.5)
-        track.move_to([3.10, 0.92, 0])
-        fill_gold = RoundedRectangle(
-            width=2.55, height=0.30, corner_radius=0.15,
-            fill_color=ensure_contrast(GOLD, C.SURFACE_DEEP, large=True),
-            fill_opacity=0.95, stroke_width=0)
-        fill_gold.move_to([4.42, 0.92, 0])
-        fill_sky = RoundedRectangle(
-            width=2.45, height=0.30, corner_radius=0.15,
-            fill_color=ensure_contrast(SKY, C.SURFACE_DEEP, large=True),
-            fill_opacity=0.95, stroke_width=0)
-        fill_sky.move_to([2.02, 0.92, 0])
-        marks = []
-        for x, val, col, lab in (
-                (5.50, "100", CREAM, "حد أدنى"),
-                (3.25, "10,000", GOLD, "أساسية"),
-                (0.85, "15,000", SKY, "ربط")):
-            num_m = fit(bignum(val, size=58, color=col), 1.95)
-            num_m.move_to([x, 1.58, 0])
+        limits_title = fit(big("حدود العملية الواحدة", size=42, color=CREAM), 5.4)
+        limits_bar = rtl_bar(0.66, width=5.6, height=0.30, color=GOLD)
+        mark_items = []
+        for val, col, lab in (
+            ("100", CREAM, "حد أدنى"),
+            ("10,000", GOLD, "أساسية"),
+            ("15,000", SKY, "ربط"),
+        ):
+            num_m = fit(bignum(val, size=54, color=col), 1.8)
             tick = Circle(
-                radius=0.14, fill_color=C.INK, fill_opacity=1,
+                radius=0.13, fill_color=C.INK, fill_opacity=1,
                 stroke_color=ensure_contrast(CREAM, C.INK, large=True),
-                stroke_width=3).move_to([x, 0.92, 0])
-            lab_m = fit(big(lab, size=44,
-                            color=CREAM if col == CREAM else col), 1.9)
-            lab_m.move_to([x, 0.32, 0])
-            # F3: a short stem links number -> tick -> label, so
-            # each label visibly belongs to its mark.
-            stem = VGroup(
-                link([x, 1.24, 0], [x, 1.02, 0], CREAM, 0.85, 5),
-                link([x, 0.82, 0], [x, 0.58, 0], CREAM, 0.85, 5))
-            marks.append(Group(num_m, tick, lab_m, stem))
-        # --- top left: third plan ring, note folded under it ---
+                stroke_width=3,
+            )
+            lab_m = fit(big(lab, size=42, color=CREAM if col == CREAM else col), 1.8)
+            mark_items.append(Group(num_m, tick, lab_m).arrange(DOWN, buff=0.22))
+        marks_row = Group(*reversed(mark_items)).arrange(RIGHT, buff=0.45)
+        limits_zone = Group(limits_title, marks_row, limits_bar).arrange(DOWN, buff=0.24)
+
         plan_title = big("خطة ثالثة", size=46, color=VIOLET)
-        plan_title.move_to([-3.75, 2.28, 0])
-        ring = Circle(radius=0.98, fill_color=C.BG,
-                      fill_opacity=0.82, stroke_color=VIOLET,
-                      stroke_width=5).move_to([-3.75, 0.92, 0])
-        plan_num = fit(bignum("25,000", size=76, color=VIOLET), 1.48)
-        plan_num.move_to(ring.get_center() + [0, 0.27, 0])
-        plan_lab = fit(big("شهرياً", size=36, color=CREAM), 1.25)
-        plan_lab.move_to(ring.get_center() + [0, -0.43, 0])
-        plan = Group(ring, plan_num, plan_lab)
-        note = rtl_row(big("رسم نسبي", size=44, color=CREAM),
-                       bignum("%0", size=58, color=VIOLET),
-                       big("· غير اشتراك أريبا", size=44,
-                           color=CREAM),
-                       buff=0.24)
-        fit(note, 5.6).move_to([-3.75, -0.52, 0])
-        note = label_plate(note, VIOLET, pad_x=0.34, pad_y=0.14)
-        # --- bottom: ONE threshold scale for both plans ---
-        cheaper_title = fit(big("أرخص فوق مبيعات شهر:", size=44,
-                                color=CREAM), 5.4)
-        cheaper_title.move_to([3.55, -1.28, 0])
-        asasi_lab = rtl_row(big("أساسية", size=40, color=GOLD),
-                            bignum("2.5", size=52, color=GOLD),
-                            big("مليون دينار", size=38, color=GOLD),
-                            buff=0.24)
-        fit(asasi_lab, 4.6).move_to([-3.35, -1.28, 0])
-        scale_w = HEADLINE_MAX_WIDTH
-        scale = RoundedRectangle(
-            width=scale_w, height=0.52, corner_radius=0.26,
-            fill_color=ensure_contrast(GOLD, C.SURFACE_DEEP, large=True),
-            fill_opacity=0.95,
-            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
-            stroke_width=2.5)
-        scale.move_to([0.2, -2.12, 0])
-        sky_w = scale_w * 1.7 / 2.5
-        sky_fill = RoundedRectangle(
-            width=sky_w, height=0.52, corner_radius=0.26,
-            fill_color=ensure_contrast(SKY, C.INK, large=True),
-            fill_opacity=0.95,
-            stroke_color=ensure_contrast(C.INK, SKY, large=True),
-            stroke_width=3.5)
-        sky_fill.align_to(scale, RIGHT).set_y(scale.get_y())
-        tick_x = 0.2 + scale_w / 2 - sky_w
-        tick = Circle(
-            radius=0.17, fill_color=C.INK, fill_opacity=1,
-            stroke_color=ensure_contrast(CREAM, C.INK, large=True),
-            stroke_width=3.5).move_to([tick_x, -2.12, 0])
-        rabt_lab = rtl_row(big("ربط حوالي", size=40, color=SKY),
-                           bignum("1.7", size=52, color=SKY),
-                           big("مليون دينار", size=38, color=SKY),
-                           buff=0.24)
-        fit(rabt_lab, 5.2).move_to([tick_x + 0.4, -2.98, 0])
-        scale_stems = VGroup(
-            link([tick_x, -2.38, 0], [tick_x, -2.62, 0], SKY, 0.9, 6))
-        traveller = Dot([5.50, 0.92, 0], radius=0.15, color=CREAM)
+        ring = Circle(radius=0.94, fill_color=C.BG, fill_opacity=0.82,
+                      stroke_color=VIOLET, stroke_width=5)
+        plan_inner = VGroup(
+            fit(bignum("25,000", size=72, color=VIOLET), 1.45),
+            fit(big("شهرياً", size=36, color=CREAM), 1.25),
+        ).arrange(DOWN, buff=0.14)
+        plan = Group(ring, plan_inner)
+        note_t = rtl_row(
+            big("رسم نسبي", size=42, color=CREAM),
+            bignum("%0", size=54, color=VIOLET),
+            big("· غير اشتراك أريبا", size=42, color=CREAM),
+            buff=0.22,
+        )
+        fit(note_t, 5.2)
+        note = label_plate(note_t, VIOLET, pad_x=0.32, pad_y=0.14)
+        plan_zone = Group(plan_title, plan, note).arrange(DOWN, buff=0.24)
+
+        top_row = Group(plan_zone, limits_zone).arrange(RIGHT, buff=0.72)
+
+        cheaper_title = fit(big("أرخص فوق مبيعات شهر:", size=42, color=CREAM), 5.2)
+        asasi_lab = rtl_row(
+            big("أساسية", size=40, color=GOLD),
+            bignum("2.5", size=52, color=GOLD),
+            big("مليون دينار", size=38, color=GOLD),
+            buff=0.22,
+        )
+        fit(asasi_lab, 4.4)
+        scale_head = rtl_row(cheaper_title, asasi_lab, buff=0.85)
+        scale = rtl_bar(1.7 / 2.5, width=HEADLINE_MAX_WIDTH - 0.4, height=0.48,
+                        color=SKY, track_color=GOLD)
+        rabt_lab = rtl_row(
+            big("ربط حوالي", size=40, color=SKY),
+            bignum("1.7", size=52, color=SKY),
+            big("مليون دينار", size=38, color=SKY),
+            buff=0.22,
+        )
+        fit(rabt_lab, 5.0)
+        bottom_zone = Group(scale_head, scale, rabt_lab).arrange(DOWN, buff=0.24)
+
+        layout = Group(top_row, bottom_zone).arrange(DOWN, buff=0.45)
+        fit(layout, HEADLINE_MAX_WIDTH + 0.4)
+        layout.to_edge(DOWN, buff=0.62)
+        clamp_safe(layout)
+        traveller = Dot(limits_bar.get_right(), radius=0.14, color=CREAM)
 
         def go(scene):
-            scene.play(MoveAlongPath(
-                traveller, Line([5.50, 0.92, 0], [0.85, 0.92, 0])),
-                run_time=1.4)
-            for mob in (plan, scale, sky_fill):
-                scene.play(mob.animate.scale(1.04), run_time=0.36)
-                scene.play(mob.animate.scale(1 / 1.04), run_time=0.36)
+            scene.play(
+                MoveAlongPath(traveller, Line(limits_bar.get_right(), limits_bar.get_left())),
+                run_time=1.4,
+            )
+            scene.play(_pulse_group((plan, scale), scale=1.04))
+
         cine(self, p, headline("حدود الرسم وخطة ثالثة", size=56),
-             [limits_title, track, fill_gold, fill_sky, *marks,
+             [limits_title, limits_bar, *mark_items,
               plan_title, plan, note, cheaper_title, asasi_lab,
-              scale, sky_fill, tick, scale_stems, rabt_lab, traveller],
+              scale, rabt_lab, traveller],
              motion=go)
 
 
 class S81dLocal(Scene):
-    """helium13-A split 1/2: ثانياً المحلي ALONE, centred.
-    Headline well clear of the 100,000 hero; خصم 2,100
-    أساسية / 2,600 ربط much larger than the merged version;
-    أريبا %1+100 bar; الخصم ويا رسم المنصة. Percent left of
-    digits."""
+    """Local 100,000 dinar sale deduction and gateway fee bar."""
     def construct(self):
         p = plate("s81d_local_card_sale.jpg", darken=0.52, tint=0.42)
-        sale = rtl_row(big("بيع محلي", size=54, color=CREAM),
-                       bignum("100,000", size=100, color=CREAM),
-                       _dinar(CREAM, 38),
-                       buff=0.32)
-        fit(sale, 8.0).move_to([0.2, 1.50, 0])
-        ded = rtl_row(big("خصم", size=56, color=CREAM),
-                      bignum("2,100", size=124, color=GOLD),
-                      bignum("/", size=104, color=CREAM),
-                      bignum("2,600", size=124, color=SKY),
-                      _dinar(CREAM, 38),
-                      buff=0.30)
-        fit(ded, HEADLINE_MAX_WIDTH).move_to([0.2, 0.28, 0])
-        legend = _pair_legend(y=-0.60, x=0.2, size=36)
-        bar = _layer_bar(3.95, -1.52, 7.5, CORAL, "أريبا",
-                         "100 + %1", h=0.84, font_scale=0.95,
-                         unit="دينار")
-        note = fit(big("الخصم ويا رسم المنصة", size=52,
-                       color=CREAM), 8.0)
-        note.move_to([0.2, -2.56, 0])
+        sale = rtl_row(
+            big("بيع محلي", size=54, color=CREAM),
+            bignum("100,000", size=100, color=CREAM),
+            _dinar(CREAM, 38),
+            buff=0.32,
+        )
+        fit(sale, 8.0)
+        ded = rtl_row(
+            big("خصم", size=56, color=CREAM),
+            bignum("2,100", size=124, color=GOLD),
+            bignum("/", size=104, color=CREAM),
+            bignum("2,600", size=124, color=SKY),
+            _dinar(CREAM, 38),
+            buff=0.30,
+        )
+        fit(ded, HEADLINE_MAX_WIDTH)
+        legend = _pair_legend(size=36)
+        bar = _layer_bar(None, None, 7.5, CORAL, "أريبا",
+                         "100 + %1", h=0.84, font_scale=0.95, unit="دينار")
+        note = fit(big("الخصم ويا رسم المنصة", size=52, color=CREAM), 8.0)
+
+        stack = Group(sale, ded, legend, bar, note).arrange(DOWN, buff=0.34)
+        fit(stack, HEADLINE_MAX_WIDTH)
+        stack.to_edge(DOWN, buff=0.62)
+        clamp_safe(stack)
 
         def go(scene):
-            for mob in (ded, bar, note):
-                scene.play(mob.animate.scale(1.06), run_time=0.38)
-                scene.play(mob.animate.scale(1 / 1.06), run_time=0.38)
+            scene.play(_pulse_group((ded, bar, note), scale=1.06))
+
         cine(self, p, headline("ثانياً: المحلي", size=60),
              [sale, ded, legend, bar, note], motion=go)
 
 
 class S81d2Small(Scene):
-    """helium14-C: seven stacked lines become one comparison
-    strip + one giant hero. The strip is the whole sale
-    (جوّه 5,000 دينار) with the coral fee slice at its right
-    end; رسوم 200 دينار stands huge under it, أكثر من %4 قبل
-    الاشتراك as its pill. The two 100 explanations sit side
-    by side as compact chips (أريبا سعر خاص، مو صيغة / منصة
-    حدّها الأدنى بالخطتين النسبيتين); طبقتان، مو وحدة closes.
-    Percent left of digits."""
+    """Small ticket (< 5,000 dinar) fee comparison strip and 200 dinar hero."""
     def construct(self):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.58, tint=0.38)
-        # comparison strip: full track = the sale, coral slice
-        # at the right (RTL start) = the 200 fee
-        strip_w = HEADLINE_MAX_WIDTH
-        track = RoundedRectangle(
-            width=strip_w, height=0.56, corner_radius=0.28,
-            fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
-            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
-            stroke_width=2.5, stroke_opacity=1.0)
-        track.move_to([0.2, 1.42, 0])
-        slice_w = max(strip_w * 200 / 5000, 0.62)
-        # F3: the slice floated detached under the track's rounded
-        # end. It now sits INSET inside the track, centred on the
-        # track's own centreline by measurement.
-        fee_slice = RoundedRectangle(
-            width=slice_w, height=0.38, corner_radius=0.19,
-            fill_color=ensure_contrast(CORAL, C.SURFACE_DEEP, large=True),
-            fill_opacity=1,
-            stroke_color=ensure_contrast(C.INK, CORAL, large=True),
-            stroke_width=2.5)
-        fee_slice.move_to([track.get_right()[0] - slice_w / 2 - 0.09,
-                           track.get_y(), 0])
-        sale_lab = rtl_row(big("بيع جوه", size=42, color=CREAM),
-                           bignum("5,000", size=56, color=CREAM),
-                           _dinar(CREAM, 38),
-                           buff=0.26)
-        fit(sale_lab, 4.9).move_to([-3.85, 2.06, 0])
-        fee_lab = rtl_row(big("رسومها", size=42, color=CORAL),
-                          bignum("200", size=56, color=CORAL),
-                          buff=0.26)
-        fit(fee_lab, 3.6).move_to([4.45, 2.06, 0])
-        strip = Group(track, fee_slice, sale_lab, fee_lab)
-        # giant hero
-        fee = rtl_row(big("رسوم", size=60, color=CREAM),
-                      bignum("200", size=175, color=CORAL),
-                      _dinar(CORAL, 44),
-                      buff=0.36)
-        fit(fee, 8.6).move_to([0.2, 0.22, 0])
-        over_t = rtl_row(big("أكثر من", size=44, color=CREAM),
-                         bignum("%4", size=68, color=CORAL),
-                         big("قبل الاشتراك", size=44, color=CREAM),
-                         buff=0.28)
+        sale_lab = rtl_row(
+            big("بيع جوه", size=42, color=CREAM),
+            bignum("5,000", size=56, color=CREAM),
+            _dinar(CREAM, 38),
+            buff=0.26,
+        )
+        fit(sale_lab, 4.9)
+        fee_lab = rtl_row(
+            big("رسومها", size=42, color=CORAL),
+            bignum("200", size=56, color=CORAL),
+            buff=0.26,
+        )
+        fit(fee_lab, 3.6)
+        strip_labels = rtl_row(fee_lab, sale_lab, buff=1.8)
+        strip_bar = rtl_bar(200 / 5000, width=HEADLINE_MAX_WIDTH - 0.4, height=0.50, color=CORAL)
+        strip = Group(strip_labels, strip_bar).arrange(DOWN, buff=0.18)
+
+        fee = rtl_row(
+            big("رسوم", size=60, color=CREAM),
+            bignum("200", size=165, color=CORAL),
+            _dinar(CORAL, 44),
+            buff=0.36,
+        )
+        fit(fee, 8.4)
+        over_t = rtl_row(
+            big("أكثر من", size=44, color=CREAM),
+            bignum("%4", size=68, color=CORAL),
+            big("قبل الاشتراك", size=44, color=CREAM),
+            buff=0.28,
+        )
         fit(over_t, 6.4)
-        over_bg = RoundedRectangle(
-            width=over_t.width + 0.9, height=over_t.height + 0.34,
-            corner_radius=0.45, fill_color=C.BG,
-            fill_opacity=0.85, stroke_color=CORAL, stroke_width=3)
-        over_bg.move_to([0.2, -1.14, 0])
-        over_t.move_to(over_bg.get_center())
-        over = Group(over_bg, over_t)
-        # two compact chips side by side, not stacked full-width
-        chips = [_cond_pill(3.15, -2.30, 5.9, CORAL, "أريبا",
-                            "100", "سعر خاص، مو صيغة", h=1.02),
-                 _cond_pill(-2.95, -2.30, 5.9, VIOLET, "منصة",
-                            "100", "حدها الأدنى بالخطتين النسبيتين",
-                            h=1.02)]
+        over = label_plate(
+            over_t, CORAL, pad_x=0.45, pad_y=0.17, fill=C.BG,
+            opacity=0.85, radius=0.45, stroke_width=3,
+        )
+        chips = [
+            _cond_pill(5.5, CORAL, "أريبا", "100", "سعر خاص، مو صيغة", h=0.96),
+            _cond_pill(5.5, VIOLET, "منصة", "100", "حدها الأدنى بالخطتين النسبيتين", h=0.96),
+        ]
+        chips_row = Group(*reversed(chips)).arrange(RIGHT, buff=0.36)
         layers = big("طبقتان، مو وحدة", size=54, color=CORAL)
-        layers.move_to([0.2, -3.38, 0])
+
+        stack = Group(strip, fee, over, chips_row, layers).arrange(DOWN, buff=0.26)
+        fit(stack, HEADLINE_MAX_WIDTH + 0.4)
+        stack.to_edge(DOWN, buff=0.62)
+        clamp_safe(stack)
 
         def go(scene):
-            for mob in (strip, fee, over, *chips, layers):
-                scene.play(mob.animate.scale(1.05), run_time=0.38)
-                scene.play(mob.animate.scale(1 / 1.05), run_time=0.38)
+            scene.play(_pulse_group((strip, fee, over, *chips, layers), scale=1.05))
+
         cine(self, p, headline("ثالثاً: الصغيرة", size=60),
              [strip, fee, over, *chips, layers], motion=go)
 
 
 class S81eAlternatives(Scene):
-    """helium14-C: the 3x2 boxed table is gone. Three open
-    columns (name, colour rule, fee hero, one short sub-line,
-    icon + condition) carry ~30% less text at smaller sizes;
-    دفع reads نسبة يميناً وثابت يساراً («225 + %2.5» in LTR
-    string order, %2.5 on the right) like S81/S81d; أريبا
-    «ذُكرت رسومها سابقاً». The closing strip becomes the
-    summary band «شنو يعني هذا لصاحب المشروع؟» with three
-    icon chips: طبقتان / رسم منصة فوق البوابة / بنفس
-    المقارنة. Caveats kept: أمثلة شروط مختلفة, عمولة بوابة
-    فقط, محلياً جوّه 5,000. Percent left of digits."""
+    """Three open comparison columns (دفع / القاصة / أريبا) over a summary band."""
     def construct(self):
         p = plate("s81e_merchant_alternatives.jpg", darken=0.42, tint=0.48)
         cols = []
         specs = [
-            (4.55, GOLD, "دفع", "daf", "محل ثابت أو زيارة",
-             "shop-window"),
-            (0.2, TEAL, "القاصة", "qas", "وثيقة أو موقع أو تطبيق",
-             "file-earmark-text-fill"),
-            (-4.15, CORAL, "أريبا", "ar", "موقع بسياسة إرجاع وإلغاء",
-             "arrow-return-left"),
+            (GOLD, "دفع", "daf", "محل ثابت أو زيارة", "shop-window"),
+            (TEAL, "القاصة", "qas", "وثيقة أو موقع أو تطبيق", "file-earmark-text-fill"),
+            (CORAL, "أريبا", "ar", "موقع بسياسة إرجاع وإلغاء", "arrow-return-left"),
         ]
-        for x, col, name, key, cond, ic in specs:
-            name_m = big(name, size=48, color=col).move_to([x, 2.04, 0])
-            rule = RoundedRectangle(width=3.3, height=0.09,
-                                    corner_radius=0.045,
-                                    fill_color=col, fill_opacity=0.95,
-                                    stroke_width=0)
-            rule.move_to([x, 1.68, 0])
+        for col, name, key, cond, ic in specs:
+            name_m = big(name, size=48, color=col)
+            rule = divider(color=col, width=3.1, stroke_width=6, opacity=0.95)
             if key == "daf":
-                # نسبة يميناً وثابت يساراً, as S81/S81d
-                hero = fit(bignum("225 + %2.5", size=76, color=GOLD),
-                           3.7)
-                hero.move_to([x, 1.00, 0])
+                hero = fit(bignum("225 + %2.5", size=72, color=GOLD), 3.4)
                 sub = big("دولياً", size=38, color=CREAM)
-                sub.move_to([x, 0.34, 0])
-                fee_parts = [hero, sub]
             elif key == "qas":
-                hero = rtl_row(bignum("%0", size=76, color=TEAL),
-                               bignum("+", size=58, color=CORAL),
-                               big("رسم منصة", size=42, color=CORAL),
-                               buff=0.24)
-                fit(hero, 3.7).move_to([x, 1.00, 0])
-                sub = rtl_row(big("عمولة بوابة فقط · محلياً جوّه",
-                                  size=32, color=CREAM),
-                              bignum("5,000", size=40, color=TEAL),
-                              buff=0.20)
-                fit(sub, 3.9).move_to([x, 0.34, 0])
-                fee_parts = [hero, sub]
+                hero = fit(rtl_row(
+                    bignum("%0", size=72, color=TEAL),
+                    bignum("+", size=54, color=CORAL),
+                    big("رسم منصة", size=40, color=CORAL),
+                    buff=0.22,
+                ), 3.4)
+                sub = fit(rtl_row(
+                    big("عمولة بوابة فقط · محلياً جوّه", size=32, color=CREAM),
+                    bignum("5,000", size=40, color=TEAL),
+                    buff=0.18,
+                ), 3.6)
             else:
-                hero = big("شرط فقط", size=54, color=CREAM)
-                hero.move_to([x, 1.00, 0])
-                sub = fit(big("ذُكرت رسومها سابقاً", size=36,
-                              color=CORAL), 3.7)
-                sub.move_to([x, 0.34, 0])
-                fee_parts = [hero, sub]
-            disc = Circle(radius=0.44, fill_color=C.BG,
-                          fill_opacity=0.85, stroke_color=col,
-                          stroke_width=3).move_to([x, -0.44, 0])
-            icon_m = icon(ic, col, 0.56).move_to([x, -0.44, 0])
-            cond_m = fit(big(cond, size=36, color=CREAM), 3.9)
-            cond_m.move_to([x, -1.22, 0])
-            cols.append(Group(name_m, rule, *fee_parts, disc,
-                              icon_m, cond_m))
-        # visible vertical dividers between the open columns (>= 3.0:1 on C.BG)
+                hero = big("شرط فقط", size=52, color=CREAM)
+                sub = fit(big("ذُكرت رسومها سابقاً", size=36, color=CORAL), 3.4)
+            disc_grp = Group(
+                Circle(radius=0.42, fill_color=C.BG, fill_opacity=0.85,
+                       stroke_color=col, stroke_width=3),
+                icon(ic, col, 0.54),
+            )
+            cond_m = fit(big(cond, size=36, color=CREAM), 3.6)
+            cols.append(Group(name_m, rule, hero, sub, disc_grp, cond_m).arrange(DOWN, buff=0.20))
+
         div_col = ensure_contrast(C.BORDER, C.BG, large=True)
-        dividers = VGroup(
-            link([2.38, 2.40, 0], [2.38, -1.48, 0], div_col, 0.85, 3),
-            link([-1.98, 2.40, 0], [-1.98, -1.48, 0], div_col, 0.85, 3))
+        vdiv1 = link([0, 1.8, 0], [0, -1.8, 0], div_col, 0.85, 3)
+        vdiv2 = link([0, 1.8, 0], [0, -1.8, 0], div_col, 0.85, 3)
+        cols_row = Group(cols[2], vdiv2, cols[1], vdiv1, cols[0]).arrange(RIGHT, buff=0.26)
+        dividers = VGroup(vdiv1, vdiv2)
+
         badge_t = big("أمثلة شروط مختلفة", size=30, color=GOLD)
-        badge_bg = RoundedRectangle(
-            corner_radius=0.32, width=badge_t.width + 0.75,
-            height=badge_t.height + 0.14, fill_color=C.BG,
-            fill_opacity=0.96, stroke_color=GOLD, stroke_width=3)
-        badge_bg.move_to([0.2, -1.80, 0])
-        badge_t.move_to(badge_bg.get_center())
-        badge = Group(badge_bg, badge_t)
-        # summary band: what it means for the project owner
-        band_bg = RoundedRectangle(
-            width=12.1, height=1.50, corner_radius=0.32,
-            fill_color=C.BG, fill_opacity=0.88,
-            stroke_color=GOLD, stroke_width=3)
-        band_bg.move_to([0.2, -2.95, 0])
-        band_title = rtl_row(
+        badge = label_plate(
+            badge_t, GOLD, pad_x=0.38, pad_y=0.08, fill=C.BG,
+            opacity=0.96, radius=0.32, stroke_width=3,
+        )
+
+        band_title = fit(rtl_row(
             big("شنو يعني هذا لصاحب المشروع", size=36, color=GOLD),
-            big("؟", size=52, color=GOLD), buff=0.18)
-        fit(band_title, 8.5).move_to([0.2, -2.56, 0])
-        chip_specs = [(4.55, "diagram-3-fill", CORAL, "طبقتان"),
-                      (0.2, "receipt", CREAM,
-                       "رسم منصة فوق البوابة"),
-                      (-4.00, "arrow-left-right", GOLD,
-                       "بنفس المقارنة")]
-        chips = []
-        for cx, ic, col, txt in chip_specs:
-            chip = rtl_row(icon(ic, col, 0.52),
-                           big(txt, size=36, color=col), buff=0.24)
-            fit(chip, 3.30).move_to([cx, -3.32, 0])
-            chips.append(chip)
-        band = Group(band_bg, band_title, *chips)
+            big("؟", size=52, color=GOLD),
+            buff=0.18,
+        ), 8.2)
+        chips = [
+            fit(rtl_row(icon(ic, col, 0.48), big(txt, size=36, color=col), buff=0.22), 3.2)
+            for ic, col, txt in (
+                ("diagram-3-fill", CORAL, "طبقتان"),
+                ("receipt", CREAM, "رسم منصة فوق البوابة"),
+                ("arrow-left-right", GOLD, "بنفس المقارنة"),
+            )
+        ]
+        chips_row = Group(*reversed(chips)).arrange(RIGHT, buff=0.55)
+        band_inner = Group(band_title, chips_row).arrange(DOWN, buff=0.22)
+        band = label_plate(
+            band_inner, GOLD, pad_x=0.55, pad_y=0.22, fill=C.BG,
+            opacity=0.88, radius=0.32, stroke_width=3,
+        )
+
+        stack = Group(cols_row, badge, band).arrange(DOWN, buff=0.22)
+        fit(stack, HEADLINE_MAX_WIDTH + 0.6)
+        stack.to_edge(DOWN, buff=0.62)
+        clamp_safe(stack)
 
         def go(scene):
-            for mob in (*cols, band):
-                scene.play(mob.animate.scale(1.04), run_time=0.36)
-                scene.play(mob.animate.scale(1 / 1.04), run_time=0.36)
-        cine(self, p, headline("رابعاً: البدائل وشروط الانضمام",
-                               size=56),
+            scene.play(_pulse_group((*cols, band), scale=1.04))
+
+        cine(self, p, headline("رابعاً: البدائل وشروط الانضمام", size=56),
              [dividers, *cols, badge, band], motion=go)
 
 
 class S82EcommerceSystem(Scene):
-    """Bright Baghdad market; System No. 4 is giant type, the four
-    covered areas are discs in a calm grid. No cream card, no fan
-    of lines."""
+    """System No. 4 of 2025 paired with a relational 2x2 grid of covered areas."""
     def construct(self):
         p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.84, tint=0.27)
-        system = VGroup(rtl_row(big("رقم", size=60, color=CREAM),
-                                bignum("4", size=230, color=GOLD),
-                                buff=0.28),
-                        rtl_row(big("لسنة", size=50, color=CREAM),
-                                bignum("2025", size=104, color=CREAM),
-                                buff=0.24))
-        system.arrange(DOWN, buff=0.3).move_to([3.9, -0.1, 0])
-        # HeliumB fact fix: the regulation as narrated covers
-        # licensing, consumer rights and customer data; the tax
-        # mechanism is delegated and unpublished, so the fourth
-        # disc is never a covered «الضرائب» area. helium14-C:
-        # no red X (it read as exemption) -- a yellow ؟ badge
-        # and a «غير واضحة» tag instead: آليات مو منشورة بوضوح.
-        # F3: labels were 27-30pt on a bright market (حقوق
-        # المستهلك unreadable). Every label now stands at 40pt
-        # on the shared contrast plate; the ؟ badge sits wholly
-        # outside the calculator disc (badge_clear).
-        def _cover(label, color, pos, icon_name):
-            disc = Circle(radius=0.82, fill_color=C.BG,
-                          fill_opacity=0.82, stroke_color=color,
-                          stroke_width=5).move_to(pos)
-            ic = icon(icon_name, color, 0.98).move_to(pos)
-            lab = big(label, size=38, color=CREAM)
-            lab.move_to([pos[0], pos[1] - 1.32, 0])
-            return Group(disc, ic, label_plate(lab, color,
-                                               pad_x=0.22,
-                                               pad_y=0.12)), disc
+        system = VGroup(
+            rtl_row(big("رقم", size=60, color=CREAM),
+                    bignum("4", size=220, color=GOLD), buff=0.28),
+            rtl_row(big("لسنة", size=50, color=CREAM),
+                    bignum("2025", size=104, color=CREAM), buff=0.24),
+        ).arrange(DOWN, buff=0.3)
+
+        def _cover(label, color, icon_name):
+            disc = Circle(radius=0.80, fill_color=C.BG, fill_opacity=0.82,
+                          stroke_color=color, stroke_width=5)
+            ic = icon(icon_name, color, 0.94)
+            head_disc = Group(disc, ic)
+            lab = label_plate(big(label, size=38, color=CREAM), color, pad_x=0.22, pad_y=0.12)
+            return Group(head_disc, lab).arrange(DOWN, buff=0.24), disc
+
+        specs = [
+            ("التراخيص", GREEN, "patch-check-fill"),
+            ("حقوق المستهلك", SKY, "person-check-fill"),
+            ("بيانات الزبائن", VIOLET, "shield-lock-fill"),
+            ("آلية الضريبة", GOLD, "calculator-fill"),
+        ]
         covers, discs = [], []
-        for label, color, pos, icn in (
-                ("التراخيص", GREEN, [-0.55, 1.3, 0],
-                 "patch-check-fill"),
-                ("حقوق المستهلك", SKY, [-4.65, 1.3, 0],
-                 "person-check-fill"),
-                ("بيانات الزبائن", VIOLET, [-0.55, -1.5, 0],
-                 "shield-lock-fill"),
-                ("آلية الضريبة", GOLD, [-4.65, -1.5, 0],
-                 "calculator-fill")):
-            grp, disc = _cover(label, color, pos, icn)
+        for label, color, icn in specs:
+            grp, disc = _cover(label, color, icn)
             covers.append(grp)
             discs.append(disc)
+
         q_badge = Group(
-            Circle(radius=0.36, fill_color=C.BG,
-                   fill_opacity=0.96, stroke_color=GOLD, stroke_width=4),
-            big("؟", size=62, color=GOLD))
-        q_badge[1].move_to(q_badge[0].get_center())
-        # badge left of the disc, clear of disc and calculator icon
-        q_badge.move_to([discs[3].get_left()[0] - 0.18
-                         - q_badge.width / 2, -0.82, 0])
-        tag_t = big("غير واضحة", size=40, color=GOLD)
-        tag_t.move_to([-4.65, -3.62, 0])
-        tag = label_plate(tag_t, GOLD, pad_x=0.34, pad_y=0.14)
+            Circle(radius=0.34, fill_color=C.BG, fill_opacity=0.96,
+                   stroke_color=GOLD, stroke_width=4),
+            big("؟", size=58, color=GOLD),
+        )
+        q_badge.next_to(discs[3], LEFT, buff=0.16).align_to(discs[3], UP)
+        tag = label_plate(big("غير واضحة", size=38, color=GOLD), GOLD, pad_x=0.30, pad_y=0.12)
+        tag.next_to(covers[3], DOWN, buff=0.16)
         covers[3] = Group(covers[3], q_badge, tag)
+
+        grid = Group(covers[1], covers[0], covers[3], covers[2]).arrange_in_grid(
+            rows=2, cols=2, buff=(0.65, 0.35),
+        )
+        layout = Group(grid, system).arrange(RIGHT, buff=0.75)
+        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
+        layout.to_edge(DOWN, buff=0.62)
+        clamp_safe(layout)
 
         def go(scene):
             scene.play(system.animate.scale(1.06), run_time=0.45)
             scene.play(system.animate.scale(1 / 1.06), run_time=0.45)
             pulse(*covers)(scene)
-        head = headline("نظام التجارة الإلكترونية", size=62)
-        cine(self, p, head, [system, *covers], motion=go)
 
-
+        cine(self, p, headline("نظام التجارة الإلكترونية", size=62),
+             [system, *covers], motion=go)
 
 
 class S83NoDisputeMechanism(Scene):
-    """Merchant and buyer face each other across one X over the
-    Kirkuk bazaar; بلا آلية حسم centred, no shield."""
+    """Merchant and buyer facing each other across one coral X."""
     def construct(self):
         p = plate("s83_payment_dispute_gap.jpg", darken=0.6, tint=0.44)
-        merchant = disc_node("تاجر", GOLD, [4.3, 0.65, 0], "shop-window",
+        merchant = disc_node("تاجر", GOLD, [0, 0, 0], "shop-window",
                              size=50, r=1.0, icon_h=1.15)
-        buyer = disc_node("مشتري", GOLD, [-4.3, 0.65, 0], "person-fill",
+        buyer = disc_node("مشتري", GOLD, [0, 0, 0], "person-fill",
                           size=50, r=1.0, icon_h=1.15)
-        cross = Group(glow((251, 113, 133), width=3.6, alpha=140)
-                      .move_to([0.2, 0.65, 0]),
-                      bignum("X", size=165, color=CORAL)
-                      .move_to([0.2, 0.65, 0]))
+        cross = Group(
+            glow((251, 113, 133), width=3.4, alpha=140),
+            bignum("X", size=160, color=CORAL),
+        )
+        top_row = Group(buyer, cross, merchant).arrange(RIGHT, buff=1.15)
         missing = big("آلية الحسم مو واضحة", size=62, color=CORAL)
-        missing.move_to([0.2, -2.35, 0])
+        layout = Group(top_row, missing).arrange(DOWN, buff=0.65)
+        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
+        layout.to_edge(DOWN, buff=0.62)
+        clamp_safe(layout)
 
         def go(scene):
             scene.play(cross.animate.scale(1.18), run_time=0.4)
             scene.play(cross.animate.scale(1 / 1.18), run_time=0.4)
             scene.play(missing.animate.scale(1.08), run_time=0.4)
             scene.play(missing.animate.scale(1 / 1.08), run_time=0.4)
+
         cine(self, p, head_q("منو يحسم الخلاف؟", size=68),
              [merchant, cross, buyer, missing], motion=go)
 
+
 class S84AiNeedsGround(Scene):
-    """helium14-C: the script says «الذكاء الاصطناعي والابتكار
-    مرتبطين بمراكز البيانات والسحابة», so that phrase is the
-    main node -- a wide hub pill -- linked down to two big
-    nodes, مراكز البيانات and السحابة. The old needs
-    (بيانات / معالجة / كهرباء / تبريد) survive as one quiet
-    chip row under them. Headline is only «مديرية الذكاء
-    الاصطناعي». One accent (gold)."""
+    """3D orbital AI infrastructure network paired with a 3D summary plaque."""
     def construct(self):
         p = plate("s84_ai_power_cooling_compute.jpg", darken=0.82, tint=0.28)
         net_3d = orbital_network_3d(
@@ -927,7 +749,7 @@ class S84AiNeedsGround(Scene):
         )
         frame_3d_safe(summary)
         stack = Group(net_3d, summary).arrange(DOWN, buff=0.32)
-        stack.move_to([0, -0.52, 0])
+        stack.to_edge(DOWN, buff=0.62)
         clamp_safe(stack)
 
         def go(scene):
@@ -935,6 +757,7 @@ class S84AiNeedsGround(Scene):
             scene.play(net_3d.hub.animate.scale(1 / 1.08), run_time=0.4)
             scene.play(summary.animate.scale(1.04), run_time=0.4)
             scene.play(summary.animate.scale(1 / 1.04), run_time=0.4)
+
         cine(self, p, headline("مديرية الذكاء الاصطناعي", size=64),
              [net_3d.orbit_ring, net_3d.connectors, net_3d.hub,
               net_3d.nodes, net_3d.icons, net_3d.labels, summary], motion=go)
@@ -964,9 +787,11 @@ class S85WhoIsResponsible(Scene):
         def go(scene):
             scene.play(net_3d.hub.animate.scale(1.12), run_time=0.45)
             scene.play(net_3d.hub.animate.scale(1 / 1.12), run_time=0.45)
+
         cine(self, p, head_q("منو يقود المنظومة الرقمية؟", size=64),
              [net_3d.orbit_ring, net_3d.connectors, net_3d.hub,
               net_3d.nodes, net_3d.icons, net_3d.labels], motion=go)
+
 
 class S86SameSlogan(Scene):
     """Two-ministry 3D plaque comparison over split data-centre plate."""
@@ -1003,16 +828,14 @@ class S86SameSlogan(Scene):
         frame_3d_safe(ministry)
         pair = rtl_row(comms, ministry, buff=0.52)
         fit(pair, HEADLINE_MAX_WIDTH)
-        pair.shift(DOWN * 0.15)
+        pair.to_edge(DOWN, buff=0.62)
         clamp_safe(pair)
 
         tier_t = big("هدف معلن: السيادة الرقمية", size=44, color=CREAM)
-        tier_bg = RoundedRectangle(
-            corner_radius=0.4, width=tier_t.width + 0.78,
-            height=tier_t.height + 0.34, fill_color=C.SHADOW,
-            fill_opacity=0.94, stroke_color=GOLD, stroke_width=4)
-        tier_t.move_to(tier_bg.get_center())
-        tier = Group(tier_bg, tier_t)
+        tier = label_plate(
+            tier_t, GOLD, pad_x=0.39, pad_y=0.17, fill=C.SHADOW,
+            opacity=0.94, radius=0.40, stroke_width=4,
+        )
         tier.next_to(pair, DOWN, buff=0.42)
         clamp_safe(tier)
 
@@ -1021,5 +844,6 @@ class S86SameSlogan(Scene):
             scene.play(comms.animate.scale(1 / 1.05), run_time=0.4)
             scene.play(ministry.animate.scale(1.05), run_time=0.4)
             scene.play(ministry.animate.scale(1 / 1.05), run_time=0.4)
+
         cine(self, p, headline("السيادة الرقمية… منو يقود؟", size=66),
              [comms, ministry, tier], motion=go)

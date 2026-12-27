@@ -1,0 +1,193 @@
+"""Wave 9F regression suite for shots08..14 refactor (Chapters 8–14).
+
+Verifies:
+1. Relational layout share >= 85% across shots08..14 (overall and per-file).
+2. Zero raw RoundedRectangle panel bloat across shots08..14.
+3. Zero raw PIL Image.new / ImageDraw boilerplate across shots08..14.
+4. Zero raw hex color literals (#RGB / #RRGGBB) across shots08..14.
+5. Native Manim CE 0.22 idioms: zero division-scaling anti-patterns and zero
+   sequential `for ...: play(...)` loops.
+6. Strict Arabic branding & copy hygiene: zero غوغل, zero banned disclaimers,
+   zero FadeOut( on Arabic text, zero legacy 10.6 width caps.
+7. Zero unused imports or deprecated typing ABCs (`ruff check --select F401,UP035`).
+8. Zero duplicate photographic background plates across shots08..14.
+9. Runtime construction smoke tests for representative refactored shots across
+   all seven chapters (shots08..14).
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import pathlib
+import re
+import subprocess
+import sys
+
+import pytest
+from manim import config
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+SHOTS_08_14 = (
+    "shots08_structure.py",
+    "shots09_science.py",
+    "shots10_obstacles.py",
+    "shots11_data.py",
+    "shots12_supporters.py",
+    "shots13_gtmi.py",
+    "shots14_tests.py",
+)
+
+RELATIONAL_PAT = re.compile(
+    r"\.(next_to|arrange|arrange_in_grid|to_edge|to_corner|align_to)\s*\(|\brtl_row\s*\("
+)
+ABSOLUTE_PAT = re.compile(r"\.(move_to|shift)\s*\(")
+HEX_PAT = re.compile(r"""['"]#[0-9a-fA-F]{3,8}['"]""")
+DIV_SCALE_PAT = re.compile(r"\.scale\([^)]*/[^)]*\.(width|height)")
+PLATE_CALL_PAT = re.compile(
+    r'\b(?:bg|plate|CH11_PLATES\.plate|CH11_PLATES\.bleed|split)\(\s*'
+    r'(?:A\s*\+\s*)?["\']([^"\']+\.(?:jpg|jpeg|png|webp))["\']'
+)
+
+
+def _read(fname: str) -> str:
+    return (ROOT / fname).read_text(encoding="utf-8")
+
+
+def test_wave9f_relational_layout_share_ge_85_overall_and_per_file():
+    tot_rel = 0
+    tot_abs = 0
+    for fname in SHOTS_08_14:
+        src = _read(fname)
+        rel = len(RELATIONAL_PAT.findall(src))
+        ab = len(ABSOLUTE_PAT.findall(src))
+        tot_rel += rel
+        tot_abs += ab
+        pct = 100.0 * rel / (rel + ab) if (rel + ab) else 100.0
+        assert pct >= 85.0, (
+            f"{fname} relational layout share is {pct:.1f}% "
+            f"(rel={rel}, abs={ab}), expected >= 85.0%"
+        )
+    overall = 100.0 * tot_rel / (tot_rel + tot_abs)
+    assert overall >= 85.0, (
+        f"Overall shots08..14 relational share is {overall:.1f}% "
+        f"(rel={tot_rel}, abs={tot_abs}), expected >= 85.0%"
+    )
+
+
+@pytest.mark.parametrize("fname", SHOTS_08_14)
+def test_wave9f_zero_raw_rounded_rectangle_and_pil_boilerplate(fname: str):
+    src = _read(fname)
+    assert not re.search(r"\bRoundedRectangle\b", src), (
+        f"{fname} still uses raw RoundedRectangle instead of canonical components"
+    )
+    assert not re.search(r"\bImage\.(new|open)\b|\bImageDraw\b", src), (
+        f"{fname} still contains raw PIL Image.new/ImageDraw boilerplate"
+    )
+
+
+@pytest.mark.parametrize("fname", SHOTS_08_14)
+def test_wave9f_zero_raw_hex_literals_and_arabic_copy_hygiene(fname: str):
+    src = _read(fname)
+    hexes = HEX_PAT.findall(src)
+    assert hexes == [], f"{fname} contains raw hex color literals: {hexes}"
+    assert "غوغل" not in src, f"{fname} uses forbidden spelling غوغل (must be كوكل)"
+    assert "رسم توضيحي" not in src, f"{fname} contains banned disclaimer copy"
+    assert "FadeOut(" not in src, f"{fname} uses FadeOut( instead of safe exit transitions"
+    assert "10.6" not in src, f"{fname} contains legacy 10.6 width cap"
+
+
+@pytest.mark.parametrize("fname", SHOTS_08_14)
+def test_wave9f_native_manim_022_idioms(fname: str):
+    src = _read(fname)
+    assert not DIV_SCALE_PAT.search(src), (
+        f"{fname} uses division scaling instead of scale_to_fit_width/height"
+    )
+    tree = ast.parse(src, filename=fname)
+    play_loops = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.For):
+            for sub in ast.walk(node):
+                if (
+                    isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Attribute)
+                    and sub.func.attr == "play"
+                ):
+                    play_loops.append(node.lineno)
+                    break
+    assert play_loops == [], (
+        f"{fname} has sequential for-play loop(s) at lines {play_loops}; "
+        f"use LaggedStart/AnimationGroup/Succession"
+    )
+
+
+def test_wave9f_ruff_zero_unused_imports_and_deprecated_typing():
+    proc = subprocess.run(
+        [
+            "ruff",
+            "check",
+            "--select",
+            "F401,UP035",
+            *[str(ROOT / f) for f in SHOTS_08_14],
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"ruff F401/UP035 errors:\n{proc.stdout}\n{proc.stderr}"
+
+
+def test_wave9f_zero_duplicate_background_plates_across_shots08_14():
+    seen: dict[str, str] = {}
+    dups: list[tuple[str, str, str]] = []
+    for fname in SHOTS_08_14:
+        src = _read(fname)
+        for match in PLATE_CALL_PAT.finditer(src):
+            img = match.group(1)
+            if img in seen:
+                dups.append((img, seen[img], fname))
+            else:
+                seen[img] = fname
+    assert len(seen) >= 70, f"Expected >= 70 unique background plates, found {len(seen)}"
+    assert dups == [], f"Duplicate background plates across shots08..14: {dups}"
+
+
+@pytest.mark.parametrize(
+    ("module_name", "scene_name"),
+    [
+        ("shots08_structure", "S55SevenDirectorates"),
+        ("shots08_structure", "S59WhereFrom"),
+        ("shots08_structure", "S65NotCosmetic"),
+        ("shots09_science", "S66NoExplanation"),
+        ("shots09_science", "S72Protests"),
+        ("shots10_obstacles", "S77AppBreaksDayOne"),
+        ("shots10_obstacles", "S81CommissionCap"),
+        ("shots11_data", "S90OneRoofOneApp"),
+        ("shots11_data", "S92NoDate"),
+        ("shots12_supporters", "S93bAhmedKazem"),
+        ("shots12_supporters", "S94NoMinisterNoBudget"),
+        ("shots13_gtmi", "S102GtmiRecall"),
+        ("shots13_gtmi", "S109JordanOneEntity"),
+        ("shots14_tests", "S111ThreeTests"),
+        ("shots14_tests", "S124EndBridge"),
+    ],
+)
+def test_wave9f_representative_refactored_scenes_construct(
+    module_name: str, scene_name: str
+):
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    config.dry_run = True
+    config.write_to_movie = False
+    config.save_last_frame = False
+    config.verbosity = "ERROR"
+
+    mod = importlib.import_module(module_name)
+    cls = getattr(mod, scene_name)
+    sc = cls()
+    sc.animate_mode = False
+    sc.play = lambda *a, **kw: None
+    sc.wait = lambda *a, **kw: None
+    sc.construct()
+    assert len(sc.mobjects) >= 1
