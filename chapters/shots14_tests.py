@@ -7,12 +7,50 @@ from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
                     label_plate, load_icon, rtl_row, secondary_lines)
 from components.charts import rtl_timeline_3d
-from components.shot_helpers import (CH11_PLATES, cine_linear as cine,
+from components.shot_helpers import (CH11_PLATES,
+                                     cine_linear as _cine_linear,
                                      shot_big as big, shot_bignum as bignum)
-from pipeline.theme import C
+from pipeline.theme import C, EASE
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
+
+
+def _lock_2d_hud(scene, *mobs):
+    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    prev = getattr(scene, "_shot_fixed_hud", ())
+    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
+        scene.remove_fixed_in_frame_mobjects(*prev)
+    valid = [m for m in mobs if m is not None]
+    scene._shot_fixed_hud = tuple(valid)
+    if valid and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*valid)
+
+
+def cine(scene, plate_mob, head, steps, **kw):
+    """Wrap `cine_linear` and lock 2D plate + Arabic headline HUD flat in frame."""
+    _cine_linear(scene, plate_mob, head, steps, **kw)
+    _lock_2d_hud(scene, plate_mob, head)
+
+
+def _bridge_word_timestamps(scene, text: str, run_time: float):
+    """Build per-word (start, end) windows from S124 cue alignment when available."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    words = [w for w in str(text).split() if w]
+    if not words or not any(k.startswith("s124.") for k in cue_times):
+        return None
+    span = max(0.35, float(run_time))
+    weights = [max(1, len(w)) for w in words]
+    total_w = float(sum(weights))
+    windows, acc = [], 0.0
+    for wt in weights:
+        s0 = span * (acc / total_w)
+        acc += wt
+        s1 = span * (acc / total_w)
+        windows.append((round(s0, 4), round(s1, 4)))
+    return windows
 
 
 class S111ThreeTests(Scene):
@@ -864,12 +902,80 @@ class S124EndBridge(Scene):
         foreground = [promise_group, right_plaque, left_plaque, bridge_arrow]
         return p, foreground
 
+    @staticmethod
+    def play_closing_bridge_beat(scene, p, foreground):
+        """Clean visual beat handler for the Chapter 14 closing bridge using
+        word-aligned WriteRTL on the primary promise and flat 2D HUD locking."""
+        from pipeline.arabic_text import pop_in, write_rtl
+
+        promise_group, right_plaque, left_plaque, bridge_arrow = foreground
+        promise_main, promise_sub = promise_group[0], promise_group[1]
+        active_duration = 0.0
+
+        word_ts = _bridge_word_timestamps(
+            scene, getattr(promise_main, "source_text", "نختبر المعاملة من الموبايل، گدامكم"), 0.75
+        )
+        scene.play(
+            write_rtl(promise_main, word_timestamps=word_ts, total_duration=0.75),
+            pop_in(promise_sub, shift=UP * 0.24),
+            p.animate.scale(1 / 1.03),
+            run_time=0.75,
+            rate_func=EASE.enter,
+        )
+        active_duration += 0.75
+
+        scene.play(pop_in(right_plaque, shift=UP * 0.22), run_time=0.65, rate_func=EASE.enter)
+        active_duration += 0.65
+
+        scene.play(
+            pop_in(left_plaque, shift=UP * 0.22),
+            pop_in(bridge_arrow, shift=DOWN * 0.16),
+            run_time=0.65,
+            rate_func=EASE.enter,
+        )
+        active_duration += 0.65
+
+        ambient_beats = (
+            (1.20, lambda: scene.play(
+                p.animate.scale(1.016),
+                bridge_arrow.animate.shift(DOWN * 0.12),
+                run_time=1.20,
+                rate_func=EASE.standard,
+            )),
+            (1.20, lambda: scene.play(
+                p.animate.shift(LEFT * 0.05),
+                bridge_arrow.animate.shift(UP * 0.12),
+                right_plaque.animate.scale(1.022),
+                run_time=1.20,
+                rate_func=EASE.standard,
+            )),
+            (1.20, lambda: scene.play(
+                p.animate.scale(1.014),
+                right_plaque.animate.scale(1 / 1.022),
+                left_plaque.animate.scale(1.022),
+                bridge_arrow.animate.shift(DOWN * 0.10),
+                run_time=1.20,
+                rate_func=EASE.standard,
+            )),
+            (1.20, lambda: scene.play(
+                p.animate.shift(RIGHT * 0.05),
+                left_plaque.animate.scale(1 / 1.022),
+                bridge_arrow.animate.shift(UP * 0.10),
+                run_time=1.20,
+                rate_func=EASE.standard,
+            )),
+        )
+        for beat_rt, beat_fn in ambient_beats:
+            beat_fn()
+            active_duration += beat_rt
+
+        _lock_2d_hud(scene, p, promise_group)
+        return active_duration
+
     def construct(self):
-        from pipeline.arabic_text import pop_in
         from pipeline.common import ensure_logo, header, store_shot, transition_plate
 
         p, foreground = self.build()
-        promise_group, right_plaque, left_plaque, bridge_arrow = foreground
 
         self.camera.background_color = C.BG
         logo = header()
@@ -894,52 +1000,7 @@ class S124EndBridge(Scene):
         for mob in foreground:
             mob.set_z_index(10)
 
-        self.play(
-            pop_in(promise_group, shift=UP * 0.24),
-            p.animate.scale(1 / 1.03),
-            run_time=0.75,
-        )
-        active_duration += 0.75
-
-        self.play(pop_in(right_plaque, shift=UP * 0.22), run_time=0.65)
-        active_duration += 0.65
-
-        self.play(
-            pop_in(left_plaque, shift=UP * 0.22),
-            pop_in(bridge_arrow, shift=DOWN * 0.16),
-            run_time=0.65,
-        )
-        active_duration += 0.65
-
-        ambient_beats = (
-            (1.20, lambda: self.play(
-                p.animate.scale(1.016),
-                bridge_arrow.animate.shift(DOWN * 0.12),
-                run_time=1.20,
-            )),
-            (1.20, lambda: self.play(
-                p.animate.shift(LEFT * 0.05),
-                bridge_arrow.animate.shift(UP * 0.12),
-                right_plaque.animate.scale(1.022),
-                run_time=1.20,
-            )),
-            (1.20, lambda: self.play(
-                p.animate.scale(1.014),
-                right_plaque.animate.scale(1 / 1.022),
-                left_plaque.animate.scale(1.022),
-                bridge_arrow.animate.shift(DOWN * 0.10),
-                run_time=1.20,
-            )),
-            (1.20, lambda: self.play(
-                p.animate.shift(RIGHT * 0.05),
-                left_plaque.animate.scale(1 / 1.022),
-                bridge_arrow.animate.shift(UP * 0.10),
-                run_time=1.20,
-            )),
-        )
-        for beat_rt, beat_fn in ambient_beats:
-            beat_fn()
-            active_duration += beat_rt
+        active_duration += S124EndBridge.play_closing_bridge_beat(self, p, foreground)
 
         self._endbridge_active_duration = round(active_duration, 3)
         store_shot(self, Group(p, *foreground))

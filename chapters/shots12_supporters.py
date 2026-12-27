@@ -6,13 +6,33 @@ from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, orbital_network_3d,
                     rtl_row)
-from components.shot_helpers import (CH11_PLATES, cine_linear as cine,
+from components.shot_helpers import (CH11_PLATES,
+                                     cine_linear as _cine_linear,
                                      shot_big as big, shot_bignum as bignum)
 from pipeline.theme import C, ensure_contrast
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
 photo_card = CH11_PLATES.photo_card_framed
+
+
+def _lock_2d_hud(scene, *mobs):
+    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    prev = getattr(scene, "_shot_fixed_hud", ())
+    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
+        scene.remove_fixed_in_frame_mobjects(*prev)
+    valid = [m for m in mobs if m is not None]
+    scene._shot_fixed_hud = tuple(valid)
+    if valid and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*valid)
+
+
+def cine(scene, plate_mob, head, steps, **kw):
+    """Wrap `cine_linear` and lock 2D plate + Arabic headline HUD flat in frame."""
+    _cine_linear(scene, plate_mob, head, steps, **kw)
+    _lock_2d_hud(scene, plate_mob, head)
 
 
 class S93ScatteredFields(Scene):

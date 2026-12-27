@@ -3,20 +3,97 @@
 from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
                    LaggedStart, Line, MoveAlongPath, Scene, Succession, VGroup)
 
+from pipeline.arabic_text import pop_in, write_rtl
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     VIOLET, bignum as badge_bignum, clamp_safe, divider, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
                     label_plate, load_icon, orbital_network_3d, rtl_row,
                     status_chip)
 from components.charts import rtl_bar
-from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
+from components.shot_helpers import (ch08_plate as plate,
+                                     cine_graph as _cine_graph,
                                      disc_node, head_q, link, plaque, pulse,
                                      shot_big as big, shot_bignum as bignum)
 from pipeline.realmedia import bg, card, glow, split
-from pipeline.theme import C, ensure_contrast
+from pipeline.theme import C, EASE, ensure_contrast
 
 A = "ch08_10/"
 CREAM = C.CREAM
+
+
+def _lock_2d_hud(scene, *mobs):
+    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    prev = getattr(scene, "_shot_fixed_hud", ())
+    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
+        scene.remove_fixed_in_frame_mobjects(*prev)
+    valid = [m for m in mobs if m is not None]
+    scene._shot_fixed_hud = tuple(valid)
+    if valid and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*valid)
+
+
+def cine(scene, plate_mob, head, chunks, motion=None, cues=None, shot_prefix=None):
+    """Wrap `cine_graph` and lock 2D plate + Arabic headline HUD flat in frame."""
+    _cine_graph(scene, plate_mob, head, chunks, motion=motion, cues=cues, shot_prefix=shot_prefix)
+    _lock_2d_hud(scene, plate_mob, head)
+
+
+def _cue_word_timestamps(scene, text: str, cue_key: str, run_time: float):
+    """Build per-word (start, end) windows from scene cue alignment when available."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    words = [w for w in str(text).split() if w]
+    if not words or cue_key not in cue_times:
+        return None
+    span = max(0.35, float(run_time))
+    weights = [max(1, len(w)) for w in words]
+    total_w = float(sum(weights))
+    windows, acc = [], 0.0
+    for wt in weights:
+        s0 = span * (acc / total_w)
+        acc += wt
+        s1 = span * (acc / total_w)
+        windows.append((round(s0, 4), round(s1, 4)))
+    return windows
+
+
+def play_rehook_beat(
+    scene,
+    cue_key: str = "rehook.ch10_peak_payoff",
+    text: str = "اختبار الحساب والقانون",
+    accent: str = GOLD,
+    icon_name: str = "check-circle-fill",
+):
+    """Clean single-icon 60-70% peak-payoff re-hook beat using word-aligned WriteRTL."""
+    if not getattr(scene, "animate_mode", False):
+        return None
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if cue_key not in cue_times:
+        return None
+    rt = min(scene.dur(cue_key, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.85
+    rt = max(0.35, min(float(rt), 1.2))
+    ic = icon(icon_name, accent, 0.50)
+    lbl = fit(big(text, size=42, color=CREAM), 6.2)
+    row = rtl_row(ic, lbl, buff=0.22)
+    pill = label_plate(
+        row, accent, pad_x=0.34, pad_y=0.16, fill=C.BG,
+        opacity=0.94, radius=0.22, stroke_width=3,
+    )
+    pill.to_edge(DOWN, buff=0.42)
+    clamp_safe(pill)
+    pill.set_z_index(40)
+    word_ts = _cue_word_timestamps(scene, text, cue_key, rt)
+    scene.play(
+        pop_in(pill[0], shift=UP * 0.14),
+        pop_in(ic, shift=UP * 0.14),
+        write_rtl(lbl, word_timestamps=word_ts, total_duration=rt),
+        run_time=rt,
+        rate_func=EASE.enter,
+    )
+    if hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(pill)
+    return pill
 
 
 def _pulse_group(mobs, scale=1.05, run_time=1.2):
@@ -84,6 +161,7 @@ class S77AppBreaksDayOne(Scene):
         clamp_safe(layout)
 
         def go(scene):
+            play_rehook_beat(scene, cue_key="rehook.ch10_peak_payoff")
             scene.play(
                 Succession(
                     hero.animate.shift(RIGHT * 0.07),
