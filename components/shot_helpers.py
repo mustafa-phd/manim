@@ -44,7 +44,7 @@ from manim import (
 from manim.animation.numbers import ChangeDecimalToValue
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
-from arabic_text import ar, pop_in, write_rtl
+from arabic_text import ar, load_kufi_pil_font, pop_in, write_rtl
 from components.badges import (
     CORAL,
     CREAM,
@@ -441,18 +441,205 @@ class ChapterPlateEngine:
 
     def phone_obj(self, width: float = 3.4, top: tuple[int, int, int] = (20, 90, 92),
                   bottom: tuple[int, int, int] = (16, 10, 62), rim: tuple[int, int, int] = (45, 212, 191),
-                  dots: bool = True, tilt: float = 0, photo_path: str | Path | None = None):
-        """Realistic beveled/3D-styled smartphone hardware delegated to `realmedia.render_phone_plate`."""
-        out = render_phone_plate(
-            tilt=tilt, top=top, bottom=bottom, rim=rim,
-            dots=dots, show_cta=False, photo_path=photo_path,
+                  dots: bool = True, tilt: float = 0,
+                  screen_title: str | None = "الخدمات الرقمية",
+                  screen_subtitle: str | None = "بوابة العراق",
+                  photo_path: str | Path | None = None):
+        """Realistic 3D hardware smartphone with brushed metallic bezel, extruded chassis
+        edge, hardware side buttons, Dynamic Island camera with sapphire optical glint,
+        diagonal anti-reflective glass sheen, and crisp Noto Kufi Arabic screen."""
+        if photo_path is not None:
+            out = render_phone_plate(
+                tilt=tilt, top=top, bottom=bottom, rim=rim,
+                dots=dots, show_cta=False, photo_path=photo_path,
+            )
+            mob = ImageMobject(str(out))
+            mob.scale_to_fit_width(width)
+            return mob
+
+        w, h = 640, 1300
+        pad_x, pad_y = 140, 130
+        canvas = Image.new("RGBA", (w + pad_x * 2, h + pad_y * 2), (0, 0, 0, 0))
+
+        # 1. Soft 3D contact shadow + ambient rim glow
+        shadow = Image.new("RGBA", (w, h), (0, 0, 0, 225))
+        sm = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], 96, fill=255)
+        shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(44)))
+        canvas.alpha_composite(shadow, (pad_x + 14, pad_y + 38))
+
+        glow_im = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        ImageDraw.Draw(glow_im).rounded_rectangle(
+            [pad_x - 32, pad_y - 32, pad_x + w + 32, pad_y + h + 32],
+            124,
+            fill=rim + (82,),
         )
-        mob = ImageMobject(str(out))
-        mob.scale_to_fit_width(width)
-        return mob
+        canvas.alpha_composite(glow_im.filter(ImageFilter.GaussianBlur(50)), (0, 0))
+
+        # 2. 3D extruded metallic chassis side-edge + physical hardware buttons
+        cd = ImageDraw.Draw(canvas, "RGBA")
+        cd.rounded_rectangle(
+            [pad_x + 10, pad_y + 12, pad_x + w + 12, pad_y + h + 14],
+            96,
+            fill=(42, 46, 66, 255),
+            outline=(110, 122, 152, 200),
+            width=4,
+        )
+        cd.rounded_rectangle([pad_x - 10, pad_y + 240, pad_x + 4, pad_y + 345], 6, fill=(148, 158, 184, 245))
+        cd.rounded_rectangle([pad_x - 10, pad_y + 375, pad_x + 4, pad_y + 480], 6, fill=(148, 158, 184, 245))
+        cd.rounded_rectangle([pad_x + w + 4, pad_y + 310, pad_x + w + 18, pad_y + 455], 6, fill=(168, 178, 204, 245))
+
+        # 3. Brushed metallic titanium bezel body
+        body = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        bezel_grad = Image.new("RGBA", (w, h), (22, 24, 38, 255))
+        bgd = ImageDraw.Draw(bezel_grad, "RGBA")
+        for y in range(h):
+            t = y / max(1, h - 1)
+            spec = int(42 * math.sin(t * math.pi * 2.5) ** 2)
+            r_c = min(255, 58 + spec + int(rim[0] * 0.14))
+            g_c = min(255, 62 + spec + int(rim[1] * 0.14))
+            b_c = min(255, 82 + spec + int(rim[2] * 0.16))
+            bgd.line([0, y, w, y], fill=(r_c, g_c, b_c, 255))
+        bmask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(bmask).rounded_rectangle([0, 0, w - 1, h - 1], 96, fill=255)
+        bezel_grad.putalpha(bmask)
+        body.alpha_composite(bezel_grad, (0, 0))
+
+        bd = ImageDraw.Draw(body, "RGBA")
+        bd.rounded_rectangle([12, 12, w - 13, h - 13], 86, fill=(10, 10, 22, 255),
+                             outline=(196, 208, 232, 145), width=3)
+
+        # 4. OLED screen gradient + ambient light pool
+        sx0, sy0 = 26, 26
+        sw, sh = w - 52, h - 52
+        screen = Image.new("RGB", (sw, sh))
+        sd = ImageDraw.Draw(screen)
+        for y in range(sh):
+            t = y / max(1, sh - 1)
+            sd.line([0, y, sw, y], fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
+        pool = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+        ImageDraw.Draw(pool).ellipse([-150, -240, sw + 150, 580], fill=(190, 255, 240, 48))
+        screen = Image.alpha_composite(
+            screen.convert("RGBA"), pool.filter(ImageFilter.GaussianBlur(72))
+        ).convert("RGBA")
+
+        # 5. Crisp Noto Kufi Arabic screen UI on a dedicated RGBA layer
+        ui_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+        scr_draw = ImageDraw.Draw(ui_layer, "RGBA")
+        for bi, bh in enumerate((10, 15, 20, 25)):
+            bx = sw - 92 + bi * 9
+            scr_draw.rounded_rectangle([bx, 58 - bh, bx + 5, 58], 2, fill=(235, 242, 255, 215))
+        scr_draw.rounded_rectangle([42, 38, 86, 56], 5, outline=(235, 242, 255, 200), width=2)
+        scr_draw.rounded_rectangle([46, 42, 76, 52], 3, fill=(74, 222, 128, 230))
+
+        def _shape_ar(txt: str) -> str:
+            try:
+                import arabic_reshaper
+                from bidi.algorithm import get_display
+                return get_display(arabic_reshaper.reshape(txt))
+            except Exception:
+                return txt
+
+        if dots and (screen_title or screen_subtitle):
+            scr_draw.rounded_rectangle(
+                [46, 148, sw - 46, 366], 34,
+                fill=(14, 6, 38, 175),
+                outline=rim + (195,),
+                width=3,
+            )
+            try:
+                title_font = load_kufi_pil_font(46, weight="Bold")
+                sub_font = load_kufi_pil_font(32, weight="Bold")
+                if screen_title:
+                    t_shaped = _shape_ar(screen_title)
+                    tb = scr_draw.textbbox((0, 0), t_shaped, font=title_font)
+                    tw = tb[2] - tb[0]
+                    scr_draw.text(((sw - tw) // 2, 180), t_shaped, font=title_font, fill=(255, 247, 230, 250))
+                if screen_subtitle:
+                    s_shaped = _shape_ar(screen_subtitle)
+                    sb = scr_draw.textbbox((0, 0), s_shaped, font=sub_font)
+                    sw_txt = sb[2] - sb[0]
+                    scr_draw.text(((sw - sw_txt) // 2, 272), s_shaped, font=sub_font, fill=(124, 247, 227, 250))
+            except Exception:
+                pass
+
+            tile_accents = [
+                (86, 180, 233), (240, 180, 41), (45, 212, 191),
+                (167, 139, 250), (74, 222, 128), (251, 113, 133),
+                (230, 159, 0), (125, 211, 252), (45, 212, 191),
+            ]
+            for row in range(3):
+                for col in range(3):
+                    tx = 54 + col * 168
+                    ty = 420 + row * 184
+                    acc = tile_accents[row * 3 + col]
+                    scr_draw.rounded_rectangle(
+                        [tx, ty, tx + 132, ty + 132], 32,
+                        fill=(255, 255, 255, 32),
+                        outline=(255, 255, 255, 84),
+                        width=3,
+                    )
+                    scr_draw.rounded_rectangle(
+                        [tx + 34, ty + 34, tx + 98, ty + 98], 20,
+                        fill=acc + (215,),
+                    )
+                    scr_draw.rounded_rectangle(
+                        [tx + 24, ty + 146, tx + 108, ty + 156], 5,
+                        fill=(230, 230, 245, 145),
+                    )
+            scr_draw.rounded_rectangle(
+                [46, sh - 178, sw - 46, sh - 66], 36,
+                fill=(255, 255, 255, 28),
+                outline=(255, 255, 255, 70),
+                width=2,
+            )
+            for di, acc in enumerate(((86, 180, 233), (45, 212, 191), (240, 180, 41), (167, 139, 250))):
+                dx = 76 + di * 120
+                scr_draw.rounded_rectangle([dx, sh - 154, dx + 72, sh - 88], 20, fill=acc + (210,))
+
+        screen = Image.alpha_composite(screen, ui_layer)
+
+        # 6. Multi-layer diagonal anti-reflective glass sheen across OLED display
+        sheen = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+        shd = ImageDraw.Draw(sheen, "RGBA")
+        shd.polygon([(0, 0), (int(sw * 0.62), 0), (int(sw * 0.16), sh), (0, sh)], fill=(255, 255, 255, 30))
+        shd.polygon([(int(sw * 0.72), 0), (int(sw * 0.84), 0), (int(sw * 0.38), sh), (int(sw * 0.26), sh)],
+                    fill=(255, 255, 255, 14))
+        screen = Image.alpha_composite(screen, sheen)
+
+        smask = Image.new("L", (sw, sh), 0)
+        ImageDraw.Draw(smask).rounded_rectangle([0, 0, sw - 1, sh - 1], 74, fill=255)
+        screen.putalpha(smask)
+        body.alpha_composite(screen, (sx0, sy0))
+
+        # 7. Dynamic Island camera pill with sapphire lens ring + optical glint
+        d = ImageDraw.Draw(body, "RGBA")
+        island_l, island_t, island_r, island_b = w // 2 - 96, 46, w // 2 + 96, 94
+        d.rounded_rectangle([island_l, island_t, island_r, island_b], 24,
+                            fill=(5, 5, 12, 255), outline=(48, 52, 72, 220), width=2)
+        d.rounded_rectangle([w // 2 - 42, 66, w // 2 + 12, 74], 4, fill=(28, 30, 44, 240))
+        lx, ly = island_r - 32, (island_t + island_b) // 2
+        d.ellipse([lx - 15, ly - 15, lx + 15, ly + 15], fill=(14, 18, 34, 255), outline=(72, 86, 128, 220), width=2)
+        d.ellipse([lx - 9, ly - 9, lx + 9, ly + 9], fill=(24, 52, 92, 255))
+        d.ellipse([lx - 5, ly - 6, lx + 1, ly], fill=(125, 211, 252, 220))
+
+        d.rounded_rectangle([w // 2 - 118, h - 56, w // 2 + 118, h - 42], 7, fill=(235, 238, 250, 225))
+        d.rounded_rectangle([1, 1, w - 2, h - 2], 96, outline=rim + (235,), width=6)
+        d.rounded_rectangle([7, 7, w - 8, h - 8], 90, outline=(255, 255, 255, 95), width=2)
+
+        body.putalpha(bmask)
+        canvas.alpha_composite(body, (pad_x, pad_y))
+        if tilt:
+            canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
+        cache_name = cache_key(
+            "phone_3d_v3",
+            (top, bottom, rim, dots, tilt, screen_title, screen_subtitle),
+        ) + ".png"
+        return self.obj_mob(canvas, cache_name, width)
 
     def phone_black(self, width: float = 3.2, rim: tuple[int, int, int] = (45, 212, 191), tilt: float = 0):
-        return self.phone_obj(width=width, top=(10, 14, 34), bottom=(4, 2, 18), rim=rim, dots=False, tilt=tilt)
+        return self.phone_obj(width=width, top=(10, 14, 34), bottom=(4, 2, 18), rim=rim, dots=False, tilt=tilt,
+                              screen_title=None, screen_subtitle=None)
 
     def disc_obj(self, rel: str, diam: float = 2.6, rim: str | tuple[int, int, int] = (240, 180, 41),
                  focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0, darken: float = 1.0):
@@ -667,7 +854,7 @@ def pulse(*nodes):
     def go(scene):
         for n in nodes:
             scene.play(n[0].animate.scale(1.3), run_time=0.28, rate_func=EASE.expressive)
-            scene.play(n[0].animate.scale(1 / 1.3), run_time=0.28, rate_func=EASE.exit)
+            scene.play(n[0].animate.scale(1 / 1.3), run_time=0.28, rate_func=EASE.standard)
     return go
 
 
@@ -706,11 +893,12 @@ def decree_chip(size: int = 46, num_size: int = 80):
 
 
 def subscribe_pill(text: str = "اشتركوا", width: float = 4.4):
-    fill_col = C.DANGER_FILL
-    fg_col = ensure_contrast(C.TEXT, fill_col)
-    border_col = ensure_contrast(C.CREAM, fill_col, large=True)
+    """WCAG 2.2 AA (>= 4.5:1) subscribe pill using verified C.DANGER surface & contrast-locked text."""
+    pill_fill = C.DANGER
+    fg_col = ensure_contrast(C.TEXT, pill_fill, large=False)
+    border_col = ensure_contrast(C.CREAM, C.BG, large=True)
     pill_bg = RoundedRectangle(corner_radius=0.42, width=width, height=1.05,
-                               fill_color=fill_col, fill_opacity=1, stroke_color=border_col, stroke_width=3)
+                               fill_color=pill_fill, fill_opacity=1, stroke_color=border_col, stroke_width=3)
     bell = icon("bell-fill", fg_col, 0.62)
     word = shot_big(text, size=58, color=fg_col)
     inner = rtl_row(bell, word, buff=0.32)
@@ -731,6 +919,7 @@ def gauge(value: float, color: str = GOLD, center: tuple[float, float] = (0, 0),
         return [cx + rad * math.cos(a), cy + rad * math.sin(a), 0]
 
     track_col = ensure_contrast(C.TRACK, C.SURFACE, large=True, fallbacks=(C.TRACK, C.BORDER, C.SLATE_LIGHT))
+    track_col = ensure_contrast(track_col, C.BG, large=True, fallbacks=(C.TRACK, C.BORDER, C.SLATE_LIGHT))
     minor_col = ensure_contrast(C.SLATE_LIGHT, C.SURFACE, large=True, fallbacks=(C.SLATE_LIGHT, C.CREAM))
     parts = []
     track = Arc(radius=r, start_angle=ang(0), angle=math.radians(240),
@@ -774,70 +963,54 @@ def gauge(value: float, color: str = GOLD, center: tuple[float, float] = (0, 0),
 
 
 # ---------------------------------------------------------------------------
-# Unified Scene Choreographers (Zero Static Hold > 1.0s, Word-Cue A/V Lock)
+# Unified Scene Choreographers (Continuous Kinetic Motion, Explicit EASE,
+# WORD_CUES Lock, Zero Static Hold > 4.0s, Zero FadeOut on Arabic Text)
 # ---------------------------------------------------------------------------
 
-def kinetic_hold(scene, plate_mob, duration: float = 0.85):
-    """Replace static waits with gentle Ken Burns drift & micro-beats using `theme.EASE`."""
+MAX_KINETIC_SEGMENT_SEC = 2.0
+
+
+def _scene_now(scene) -> float:
+    now = getattr(scene, "now", None)
+    if isinstance(now, (int, float)):
+        return float(now)
+    return float(getattr(scene, "time", 0.0))
+
+
+def kinetic_hold(scene, plate_mob, duration: float = 0.85, max_segment: float = MAX_KINETIC_SEGMENT_SEC):
+    """Replace static waits with gentle continuous Ken Burns drift in <= 2.0s segments
+    (strictly enforcing <= 4.0s max static hold with explicit theme.EASE motion)."""
     rem = max(0.0, float(duration))
     if rem <= 1e-4:
         return
+    seg_cap = max(0.25, min(float(max_segment), 3.5))
     step_idx = 0
     while rem > 1e-4:
-        seg = min(rem, 1.0)
-        anim = plate_mob.animate.scale(1.008) if (step_idx % 2 == 0) else plate_mob.animate.shift(LEFT * 0.025)
-        scene.play(anim, run_time=seg, rate_func=EASE.standard)
+        seg = min(rem, seg_cap)
+        if step_idx % 2 == 0:
+            scene.play(plate_mob.animate.scale(1.0 + 0.012 * min(seg, 1.5)), run_time=seg, rate_func=EASE.standard)
+        else:
+            direction = LEFT if (step_idx % 4 == 1) else RIGHT
+            scene.play(plate_mob.animate.shift(direction * 0.025), run_time=seg, rate_func=EASE.standard)
         rem -= seg
         step_idx += 1
 
 
-def _shot_cue_keys(scene, explicit_cues=None) -> list[str]:
-    """Resolve ordered `WORD_CUES` keys for the currently executing shot."""
-    cue_times = getattr(scene, "cue_times", None) or {}
-    if not cue_times:
-        return []
-    if explicit_cues:
-        return [k for k in explicit_cues if k in cue_times]
-    shot_name = getattr(scene, "_current_shot_name", None) or type(scene).__name__
-    m = re.match(r"^[Ss](\d+[a-z]?)(?=[A-Z_]|$)", str(shot_name))
-    if not m:
-        return []
-    prefix = f"s{m.group(1).lower()}"
-    matched = [
-        (float(t), k)
-        for k, t in cue_times.items()
-        if isinstance(k, str) and (
-            k.lower().startswith(f"{prefix}.")
-            or k.lower().startswith(f"{prefix}:")
-            or k.lower() == prefix
-        )
-    ]
-    matched.sort(key=lambda pair: pair[0])
-    return [k for _t, k in matched]
-
-
-def _wait_until_cue(scene, plate_mob, cue_key) -> float | None:
-    """Advance scene timeline to `cue_key` with subtle ambient plate motion (zero static freeze)."""
-    if not cue_key:
-        return None
-    cue_times = getattr(scene, "cue_times", None) or {}
-    target = cue_times.get(cue_key)
-    if target is None:
-        return None
-    now = float(getattr(scene, "now", getattr(scene, "time", 0.0)))
+def _kinetic_wait_until(scene, plate_mob, target_time: float, cue_key: str | None = None):
+    """Advance to `target_time` using continuous subtle plate drift instead of a dead static wait."""
     dt = float(getattr(scene, "frame", 1.0 / 30.0))
-    gap = float(target) - now
+    now = _scene_now(scene)
+    gap = float(target_time) - now
     if gap >= dt:
         frames = round(gap / dt)
         kinetic_hold(scene, plate_mob, frames * dt)
     elif gap < -dt and hasattr(scene, "_late_cues"):
         scene._late_cues.append({
-            "cue": cue_key,
-            "target": round(float(target), 4),
+            "cue": cue_key if cue_key is not None else round(float(target_time), 4),
+            "target": round(float(target_time), 4),
             "now": round(now, 4),
             "late_by": round(-gap, 4),
         })
-    return float(target)
 
 
 def _cue_run_time(scene, cue_key, default: float, cap: float | None = None, minimum: float = 0.32) -> float:
@@ -847,6 +1020,42 @@ def _cue_run_time(scene, cue_key, default: float, cap: float | None = None, mini
         upper = default if cap is None else cap
         return max(minimum, min(float(scene.dur(cue_key, cap=upper)), upper))
     return default
+
+
+def _resolve_shot_cues(scene, explicit_cues=None, shot_prefix: str | None = None) -> list[tuple[str, float]]:
+    """Resolve ordered `(cue_key, timestamp)` pairs for the active shot from `scene.cue_times`."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if not cue_times:
+        return []
+    consumed = getattr(scene, "_consumed_cues", None)
+    if consumed is None:
+        consumed = set()
+        scene._consumed_cues = consumed
+
+    if explicit_cues:
+        resolved = []
+        for ck in explicit_cues:
+            if ck in cue_times:
+                resolved.append((ck, float(cue_times[ck])))
+        return sorted(resolved, key=lambda kv: kv[1])
+
+    prefix = shot_prefix
+    if not prefix:
+        shot_name = str(getattr(scene, "_current_shot_name", "") or "")
+        m = re.match(r"^([sS]\d+[a-z]?)", shot_name)
+        if m:
+            prefix = f"{m.group(1).lower()}."
+
+    if prefix:
+        matched = [
+            (k, float(t))
+            for k, t in cue_times.items()
+            if isinstance(k, str) and k.lower().startswith(prefix.lower()) and k not in consumed
+        ]
+        if matched:
+            return sorted(matched, key=lambda kv: kv[1])
+
+    return []
 
 
 def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
@@ -866,9 +1075,9 @@ def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
     cue_times = getattr(scene, "cue_times", None) or {}
 
     def wait_cue(cue):
-        key = (shot_id, cue) if (shot_id, cue) in cue_times else f"{shot_id}:{cue}"
-        if key in cue_times:
-            _wait_until_cue(scene, plate_mob, key)
+        t = cue_times.get((shot_id, cue), cue_times.get(f"{shot_id}:{cue}"))
+        if t is not None and t > _scene_now(scene):
+            _kinetic_wait_until(scene, plate_mob, t, cue_key=f"{shot_id}:{cue}")
 
     crossfade_plate(scene, plate_mob, run_time=0.7)
     plate_mob.add_updater(lambda m, dt: m.scale(1 + 0.006 * dt))
@@ -955,9 +1164,9 @@ def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
         elif kind == "pop":
             scene.play(pop_in(mob, scale=0.55), run_time=0.5, rate_func=EASE.expressive_enter)
         elif kind == "stamp":
-            scene.play(pop_in(mob, scale=2.6), run_time=0.34, rate_func=EASE.emphasized)
+            scene.play(pop_in(mob, scale=2.6), run_time=0.34, rate_func=EASE.expressive)
             scene.play(mob.animate.scale(1.04), run_time=0.12, rate_func=EASE.expressive)
-            scene.play(mob.animate.scale(1 / 1.04), run_time=0.12, rate_func=EASE.exit)
+            scene.play(mob.animate.scale(1 / 1.04), run_time=0.12, rate_func=EASE.standard)
         elif kind == "tug":
             scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
             x = mob.get_x()
@@ -988,12 +1197,12 @@ def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
                     mob.move_to(fc + shift0 * (1 - alpha))
 
             scene.add(mob)
-            scene.play(pop_in(mob), _From(mob), run_time=1.0, rate_func=EASE.enter)
+            scene.play(pop_in(mob), _From(mob), run_time=1.0, rate_func=EASE.expressive_enter)
             mob.move_to(fc)
         elif kind == "pulse":
             scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
             scene.play(mob.animate.scale(1.12), run_time=0.28, rate_func=EASE.expressive)
-            scene.play(mob.animate.scale(1 / 1.12), run_time=0.28, rate_func=EASE.exit)
+            scene.play(mob.animate.scale(1 / 1.12), run_time=0.28, rate_func=EASE.standard)
         elif kind == "zoom":
             fc = mob.get_center().copy()
             state = {"s": 1.0}
@@ -1006,12 +1215,12 @@ def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
                     mob.move_to(fc + DOWN * 0.18 * (1 - alpha))
 
             scene.add(mob)
-            scene.play(pop_in(mob), _Zoom(mob), run_time=1.0, rate_func=EASE.enter)
+            scene.play(pop_in(mob), _Zoom(mob), run_time=1.0, rate_func=EASE.expressive_enter)
             mob.move_to(fc)
         elif kind == "write":
             scene.play(write_rtl(mob), run_time=0.8, rate_func=EASE.enter)
         elif kind == "fade":
-            scene.play(pop_in(mob), run_time=0.55, rate_func=EASE.standard)
+            scene.play(pop_in(mob), run_time=0.55, rate_func=EASE.enter)
         else:
             scene.play(pop_in(mob, shift=UP * 0.3), run_time=0.6, rate_func=EASE.enter)
     plate_mob.clear_updaters()
@@ -1030,12 +1239,12 @@ def cine_cued(scene, plate_mob, items: list):
     plate_mob.scale(1.06)
     first_cue = items[0][2] if items else None
     cue_times = getattr(scene, "cue_times", None)
+    prev_group = getattr(scene, "_prev_shot_group", None)
     if first_cue and cue_times and first_cue in cue_times:
-        wait = cue_times[first_cue] - 0.6 - float(getattr(scene, "now", scene.time))
-        if wait > 0 and getattr(scene, "_prev_shot_group", None) is not None:
-            kinetic_hold(scene, scene._prev_shot_group, wait)
-    elif first_cue:
-        _wait_until_cue(scene, plate_mob, first_cue)
+        target_pre = float(cue_times[first_cue]) - 0.6
+        if target_pre > _scene_now(scene) and prev_group is not None:
+            prev_plate = prev_group.submobjects[0] if prev_group.submobjects else plate_mob
+            _kinetic_wait_until(scene, prev_plate, target_pre, cue_key=first_cue)
     crossfade_plate(scene, plate_mob, run_time=0.6)
     groups: list = []
     for mob, kind, cue in items:
@@ -1044,8 +1253,9 @@ def cine_cued(scene, plate_mob, items: list):
         else:
             groups.append((cue, [(mob, kind)]))
     for idx, (cue, group) in enumerate(groups):
-        if cue and idx > 0:
-            _wait_until_cue(scene, plate_mob, cue)
+        if cue and cue_times and cue in cue_times:
+            if idx > 0 or float(cue_times[cue]) > _scene_now(scene):
+                _kinetic_wait_until(scene, plate_mob, float(cue_times[cue]), cue_key=cue)
         cap = 1.9 if any(callable(k) for _m, k in group) else 1.1
         run = _cue_run_time(scene, cue, default=0.62, cap=cap, minimum=0.35)
         anims, starts = [], []
@@ -1092,8 +1302,8 @@ def cine_cued(scene, plate_mob, items: list):
     store_shot(scene, Group(plate_mob, *mobs))
 
 
-def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None):
-    """Word-cued diagram/network choreography for Chapters 8-10."""
+def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, shot_prefix: str | None = None):
+    """Diagram/network choreography for Chapters 8-10 locked to declared WORD_CUES."""
     scene.camera.background_color = C.BG
     logo = header()
     if head is None:
@@ -1106,35 +1316,53 @@ def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None):
         scene.add(plate_mob, *chunks, head, logo)
         return
     prime_counters(chunks)
-    shot_cues = _shot_cue_keys(scene, explicit_cues=cues)
+    shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
+    consumed = getattr(scene, "_consumed_cues", set())
     cue_idx = 0
+
     transition_plate(scene, plate_mob, run_time=0.55)
     if head.width > 0.1:
         if cue_idx < len(shot_cues):
-            _wait_until_cue(scene, plate_mob, shot_cues[cue_idx])
+            ck, ct = shot_cues[cue_idx]
+            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            consumed.add(ck)
+            head_rt = min(scene.dur(ck, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.9
             cue_idx += 1
-        reveal_text(scene, head, run_time=0.9)
+        else:
+            head_rt = 0.9
+        reveal_text(scene, head, run_time=max(0.35, head_rt))
     for chunk in chunks:
-        active_cue = shot_cues[cue_idx] if cue_idx < len(shot_cues) else None
-        if active_cue is not None:
-            _wait_until_cue(scene, plate_mob, active_cue)
+        if cue_idx < len(shot_cues):
+            ck, ct = shot_cues[cue_idx]
+            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            consumed.add(ck)
+            chunk_rt = min(scene.dur(ck, cap=0.95), 0.95) if hasattr(scene, "dur") else 0.55
             cue_idx += 1
-        rt = _cue_run_time(scene, active_cue, default=0.55, cap=0.85)
-        scene.play(pop_in(chunk, shift=UP * 0.22), run_time=rt, rate_func=EASE.enter)
+        else:
+            chunk_rt = 0.55
+        scene.play(
+            pop_in(chunk, shift=UP * 0.22),
+            plate_mob.animate.scale(1.006),
+            run_time=max(0.35, chunk_rt),
+            rate_func=EASE.enter,
+        )
         for m in chunk.get_family():
             if isinstance(m, DecimalNumber) and hasattr(m, "_final_value") and m.get_value() != m._final_value:
                 scene.play(ChangeDecimalToValue(m, m._final_value), run_time=1.15, rate_func=EASE.standard)
     if motion is not None:
         if cue_idx < len(shot_cues):
-            _wait_until_cue(scene, plate_mob, shot_cues[cue_idx])
+            ck, ct = shot_cues[cue_idx]
+            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            consumed.add(ck)
         motion(scene)
     kinetic_hold(scene, plate_mob, 1.4)
     store_shot(scene, Group(plate_mob, head, *chunks))
 
 
 def cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
-                head_x: float = 0.45, head_max_width: float = HEADLINE_MAX_WIDTH, cues=None):
-    """Word-cued linear kinetic choreography for Chapters 11-14 (zero static wait > 1.0s)."""
+                head_x: float = 0.45, head_max_width: float = HEADLINE_MAX_WIDTH,
+                cues=None, shot_prefix: str | None = None):
+    """Linear kinetic choreography for Chapters 11-14 locked to declared WORD_CUES."""
     scene.camera.background_color = C.BG
     logo = header()
     logo.set_z_index(60)
@@ -1163,40 +1391,53 @@ def cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
         scene.add(plate_mob, *mobs, head, logo)
         return
     ensure_logo(scene)
-    plate_mob.scale(1.07)
-    shot_cues = _shot_cue_keys(scene, explicit_cues=cues)
+    shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
+    cue_times = getattr(scene, "cue_times", None) or {}
+    consumed = getattr(scene, "_consumed_cues", set())
     cue_idx = 0
+
+    plate_mob.scale(1.07)
     transition_plate(scene, plate_mob, run_time=0.55)
     if head.width > 0.1:
-        if cue_idx < len(shot_cues):
-            _wait_until_cue(scene, plate_mob, shot_cues[cue_idx])
-            cue_idx += 1
         scene.play(plate_mob.animate.scale(1 / 1.07), run_time=0.5, rate_func=EASE.standard)
-        reveal_text(scene, head, run_time=1.1)
+        if cue_idx < len(shot_cues):
+            ck, ct = shot_cues[cue_idx]
+            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            consumed.add(ck)
+            head_rt = min(scene.dur(ck, cap=1.2), 1.2) if hasattr(scene, "dur") else 1.1
+            cue_idx += 1
+        else:
+            head_rt = 1.1
+        reveal_text(scene, head, run_time=max(0.35, head_rt))
     on_screen = [plate_mob, head]
     for step in steps:
         mob, kind = step[0], step[1]
         if kind == "dim":
             continue
-        step_cue = step[2] if (kind != "sweep" and len(step) > 2 and isinstance(step[2], str)) else None
-        if step_cue is None and cue_idx < len(shot_cues):
-            step_cue = shot_cues[cue_idx]
+        step_cue = step[2] if (len(step) > 2 and kind != "sweep" and isinstance(step[2], str)) else None
+        if step_cue and step_cue in cue_times:
+            _kinetic_wait_until(scene, plate_mob, float(cue_times[step_cue]), cue_key=step_cue)
+            consumed.add(step_cue)
+        elif cue_idx < len(shot_cues):
+            ck, ct = shot_cues[cue_idx]
+            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            consumed.add(ck)
+            step_cue = ck
             cue_idx += 1
-        if step_cue is not None:
-            _wait_until_cue(scene, plate_mob, step_cue)
+
         mob.set_z_index(10)
         if kind == "rise":
             scene.play(pop_in(mob, shift=UP * 0.28), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
         elif kind == "fade":
-            scene.play(pop_in(mob), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.standard)
+            scene.play(pop_in(mob), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
         elif kind == "write":
             reveal_text(scene, mob, run_time=_cue_run_time(scene, step_cue, 0.8))
         elif kind == "create":
             scene.play(Create(mob), run_time=_cue_run_time(scene, step_cue, 0.9), rate_func=EASE.enter)
         elif kind == "grow":
-            scene.play(pop_in(mob, scale=0.82), run_time=_cue_run_time(scene, step_cue, 0.65), rate_func=EASE.enter)
+            scene.play(pop_in(mob, scale=0.82), run_time=_cue_run_time(scene, step_cue, 0.65), rate_func=EASE.expressive_enter)
         elif kind == "pop":
-            scene.play(pop_in(mob, scale=1.18), run_time=_cue_run_time(scene, step_cue, 0.45), rate_func=EASE.expressive_enter)
+            scene.play(pop_in(mob, scale=1.18), run_time=_cue_run_time(scene, step_cue, 0.45), rate_func=EASE.expressive)
         elif kind == "sweep":
             scene.add(mob)
             scene.play(Transform(mob, step[2]), run_time=_cue_run_time(scene, step_cue, 1.15), rate_func=EASE.standard)
@@ -1219,5 +1460,5 @@ __all__ = [
     "head_q", "count_motion", "ch08_plate", "link", "pulse", "trim_link",
     "disc_node", "disc_node2", "decree_chip",
     "subscribe_pill", "gauge",
-    "kinetic_hold", "show_shot", "cine_cued", "cine_graph", "cine_linear",
+    "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "show_shot", "cine_cued", "cine_graph", "cine_linear",
 ]

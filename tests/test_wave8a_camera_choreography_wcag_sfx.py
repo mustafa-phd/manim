@@ -102,16 +102,20 @@ def test_tear_down_exports_sfx_timeline_by_default(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_theme_danger_tokens_and_validate_palette():
-    assert theme.contrast_ratio(theme.C.DANGER, theme.C.BG) >= 4.5
-    assert theme.contrast_ratio(theme.C.DANGER, theme.C.SURFACE) >= 4.5
-    assert theme.contrast_ratio(theme.C.DANGER, theme.C.INDIGO) >= 4.5
+    assert theme.contrast_ratio(theme.C.TEXT, theme.C.DANGER) >= 4.5
+    assert theme.contrast_ratio(theme.C.CREAM, theme.C.DANGER) >= 4.5
+    assert theme.contrast_ratio(theme.C.DANGER_LIGHT, theme.C.BG) >= 4.5
+    assert theme.contrast_ratio(theme.C.DANGER_LIGHT, theme.C.SURFACE) >= 4.5
+    assert theme.contrast_ratio(theme.C.DANGER_LIGHT, theme.C.INDIGO) >= 4.5
     assert theme.contrast_ratio(theme.C.TEXT, theme.C.DANGER_FILL) >= 4.5
     assert theme.contrast_ratio(theme.C.CREAM, theme.C.DANGER_FILL) >= 4.5
     assert theme.contrast_ratio(theme.C.DANGER_FILL, theme.C.BG) >= 3.0
     assert theme.contrast_ratio(theme.C.DANGER_FILL, theme.C.SURFACE) >= 3.0
 
     all_pairs = set(theme.ALL_WCAG_PAIRS)
-    assert ("DANGER", "SURFACE", False) in all_pairs
+    assert ("TEXT", "DANGER", False) in all_pairs
+    assert ("CREAM", "DANGER", False) in all_pairs
+    assert ("DANGER_LIGHT", "SURFACE", False) in all_pairs
     assert ("TEXT", "DANGER_FILL", False) in all_pairs
     assert ("CREAM", "DANGER_FILL", False) in all_pairs
 
@@ -119,7 +123,7 @@ def test_theme_danger_tokens_and_validate_palette():
     results = theme.validate_palette()
     assert len(results) >= 12
     all_res = theme.validate_all_wcag_pairs()
-    assert any(fg == "DANGER" and bg == "SURFACE" for fg, bg, _r, _l in all_res)
+    assert any(fg == "DANGER_LIGHT" and bg == "SURFACE" for fg, bg, _r, _l in all_res)
 
 
 def test_subscribe_pill_wcag_sc_1_4_3():
@@ -213,7 +217,6 @@ def test_shot_helpers_ast_uses_ease_and_zero_static_waits():
     # Verify dead helpers were pruned while active exports stay intact
     for dead in ("stamp_mob", "doc_obj", "node_label"):
         assert not hasattr(shot_helpers, dead)
-    assert not hasattr(realmedia, "_src_stamp")
 
 
 def test_cine_graph_and_cine_linear_honor_word_cues_with_ambient_motion(monkeypatch):

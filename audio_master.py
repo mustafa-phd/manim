@@ -58,7 +58,7 @@ DUBBING_STEM_FILENAMES = {
 }
 
 if str(TEMPLATE_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(TEMPLATE_SCRIPTS))
+    sys.path.append(str(TEMPLATE_SCRIPTS))
 
 import align_sentences as align_mod  # noqa: E402
 import captions as cap_mod  # noqa: E402

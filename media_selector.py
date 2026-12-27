@@ -16,6 +16,7 @@ semantic shot descriptions grounded in video/script-round36.txt.
 """
 import argparse
 import ast
+import contextlib
 import hashlib
 import io
 import ipaddress
@@ -29,13 +30,14 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from components.plates import DEFAULT_H, DEFAULT_W
+from components.plates import DEFAULT_H, DEFAULT_W, atomic_save_image
 
 logger = logging.getLogger(__name__)
 
@@ -88,10 +90,20 @@ OCR_FORBIDDEN_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Strict remote photo resolution & landscape aspect-ratio gates
+# Strict remote photo resolution, streaming size cap & Content-Type gates
 MIN_REMOTE_WIDTH = 1600
 MIN_REMOTE_HEIGHT = 900
 MIN_REMOTE_ASPECT = 1.25
+MAX_IMAGE_BYTES = 25 * 1024 * 1024
+MAX_API_BYTES = 5 * 1024 * 1024
+ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/tiff",
+})
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+_DNS_PIN_LOCK = threading.RLock()
 
 # Editorial / content safety denylist (blocks extremist/propaganda, military/war,
 # film contact sheets, postage stamps, archival book scans, and off-topic foreign
@@ -441,14 +453,17 @@ def load_allowed_domains(path=DOMAINS_FILE):
 
 
 def _is_ip_blocked(ip_val):
-    """Return True if an IPv4/IPv6 address is private, loopback, link-local,
-    multicast, reserved, or unspecified (SSRF protection)."""
+    """Return True if an IPv4/IPv6 address is non-global (blocks CGNAT 100.64.0.0/10,
+    private, loopback, link-local, multicast, reserved, unspecified, and IPv4-mapped equivalents)."""
     ip_obj = ip_val if isinstance(ip_val, (ipaddress.IPv4Address, ipaddress.IPv6Address)) else ipaddress.ip_address(str(ip_val))
     if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
         if _is_ip_blocked(ip_obj.ipv4_mapped):
             return True
+    if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
+        return True
     return bool(
-        ip_obj.is_private
+        (not ip_obj.is_global)
+        or ip_obj.is_private
         or ip_obj.is_loopback
         or ip_obj.is_link_local
         or ip_obj.is_multicast
@@ -467,7 +482,13 @@ def _is_literal_ip(host):
 
 
 def is_url_allowed(url, allowed_domains=None):
-    """Strict HTTPS allowlist + SSRF literal-IP rejection + watermark/logo URL validator."""
+    """Strict HTTPS allowlist + SSRF literal-IP rejection + watermark/logo URL validator.
+
+    Uses exact hostname matching by default so arbitrary subdomains of broad or
+    user-uploaded hosts (e.g. `archive.org`, `unsplash.com`, `pixabay.com`,
+    `upload.wikimedia.org`) are NOT blindly permitted unless explicitly listed or
+    explicitly opted in via a `*.domain.tld` wildcard pattern.
+    """
     if not url or not isinstance(url, str):
         return False
     raw = url.strip()
@@ -491,24 +512,36 @@ def is_url_allowed(url, allowed_domains=None):
     if any(bad in low_url for bad in FORBIDDEN_KEYWORDS):
         return False
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
-    if host in allowed:
+    exact_hosts = set()
+    wildcard_suffixes = []
+    for entry in allowed:
+        norm = str(entry).strip().rstrip(".").lower()
+        if not norm:
+            continue
+        if norm.startswith("*.") and len(norm) > 2:
+            wildcard_suffixes.append(norm[2:])
+        else:
+            exact_hosts.add(norm)
+    if host in exact_hosts:
         return True
-    # Allow direct subdomains of approved root domains (e.g. upload.wikimedia.org)
-    return any(host == d or host.endswith("." + d) for d in allowed)
+    return any(host.endswith("." + suf) and len(host) > len(suf) + 1 for suf in wildcard_suffixes)
 
 
-def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
-    """Strictly validate a remote URL against HTTPS allowlist and SSRF IP/DNS rules.
+def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
+    """Resolve hostname ONCE and validate ALL resolved IPs against `ip.is_global`.
 
     Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted
-    domains, literal IP addresses, and any hostname resolving via DNS to private,
-    loopback, link-local, multicast, reserved, or unspecified IP addresses.
-    Returns the validated URL string or raises ValueError.
+    domains, literal IP addresses, and any hostname resolving to CGNAT (`100.64.0.0/10`),
+    private, loopback, link-local, multicast, reserved, or unspecified IP addresses.
+    Returns `(clean_url, pinned_addrs)` where `pinned_addrs` is a list of
+    `(family, ip_str, port)` tuples for DNS-pinned connection establishment.
     """
     if not is_url_allowed(url, allowed_domains):
         raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
-    parsed = urlparse(url.strip())
+    clean_url = url.strip()
+    parsed = urlparse(clean_url)
     host = parsed.hostname.rstrip(".").lower()
+    pinned_addrs = []
     if resolve_dns:
         port = parsed.port or 443
         try:
@@ -517,7 +550,8 @@ def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
             raise ValueError(f"DNS resolution failed for {host!r}: {exc}") from exc
         if not infos:
             raise ValueError(f"DNS resolution returned no addresses for {host!r}")
-        for _family, _socktype, _proto, _canonname, sockaddr in infos:
+        seen = set()
+        for family, _socktype, _proto, _canonname, sockaddr in infos:
             ip_str = sockaddr[0].split("%", 1)[0]
             try:
                 ip_obj = ipaddress.ip_address(ip_str)
@@ -527,7 +561,185 @@ def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
                 raise ValueError(
                     f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}"
                 )
-    return url.strip()
+            key = (family, str(ip_obj), port)
+            if key not in seen:
+                seen.add(key)
+                pinned_addrs.append(key)
+    return clean_url, pinned_addrs
+
+
+def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
+    """Strictly validate a remote URL against HTTPS allowlist and SSRF IP/DNS rules.
+
+    Returns the validated URL string or raises ValueError.
+    """
+    clean_url, _pinned = resolve_and_validate_url(
+        url, allowed_domains=allowed_domains, resolve_dns=resolve_dns
+    )
+    return clean_url
+
+
+@contextlib.contextmanager
+def _pinned_dns_connection(target_host, target_port, pinned_addrs):
+    """Pin urllib3 socket connections for `target_host` to pre-validated IPs.
+
+    Eliminates DNS rebinding TOCTOU by preventing a second DNS lookup during
+    `requests.get(...)` and re-validating the target IP at socket-connect time,
+    while preserving TLS SNI (`server_hostname`), certificate verification, and
+    the HTTP `Host` header.
+    """
+    if not pinned_addrs:
+        yield
+        return
+
+    try:
+        from urllib3.util import connection as urllib3_conn
+    except ImportError:
+        yield
+        return
+
+    norm_target = target_host.rstrip(".").lower()
+    with _DNS_PIN_LOCK:
+        orig_create_connection = urllib3_conn.create_connection
+
+        def _pinned_create_connection(
+            address,
+            timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+            source_address=None,
+            socket_options=None,
+        ):
+            host, port = address
+            norm_host = str(host).rstrip(".").lower()
+            if norm_host != norm_target or int(port) != int(target_port):
+                # Re-validate any unexpected host at connect time as defense-in-depth
+                try:
+                    ip_obj = ipaddress.ip_address(norm_host.strip("[]"))
+                    if _is_ip_blocked(ip_obj):
+                        raise ValueError(f"SSRF blocked at socket connect: {ip_obj}")
+                except ValueError as exc:
+                    if "SSRF blocked" in str(exc):
+                        raise
+                return orig_create_connection(
+                    address,
+                    timeout=timeout,
+                    source_address=source_address,
+                    socket_options=socket_options,
+                )
+
+            last_err = None
+            for family, ip_str, pinned_port in pinned_addrs:
+                ip_obj = ipaddress.ip_address(ip_str)
+                if _is_ip_blocked(ip_obj):
+                    raise ValueError(f"SSRF blocked at socket connect: {ip_obj}")
+                sock = None
+                try:
+                    sock = socket.socket(family, socket.SOCK_STREAM)
+                    if socket_options is not None:
+                        for opt in socket_options:
+                            sock.setsockopt(*opt)
+                    if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                        sock.settimeout(timeout)
+                    if source_address:
+                        sock.bind(source_address)
+                    sock.connect((ip_str, pinned_port))
+                    return sock
+                except OSError as exc:
+                    last_err = exc
+                    if sock is not None:
+                        try:
+                            sock.close()
+                        except OSError:
+                            pass
+            if last_err is not None:
+                raise last_err
+            raise OSError(f"Failed to connect to pinned addresses for {target_host!r}")
+
+        urllib3_conn.create_connection = _pinned_create_connection
+        try:
+            yield
+        finally:
+            urllib3_conn.create_connection = orig_create_connection
+
+
+def _get_header_ci(headers, name):
+    """Case-insensitive lookup on a response headers mapping."""
+    if not headers:
+        return None
+    target = name.lower()
+    for k, v in headers.items():
+        if str(k).lower() == target:
+            return v
+    return None
+
+
+def _validate_content_type(resp, allowed_content_types, url):
+    """Enforce strict Content-Type allowlist on remote media payloads."""
+    if not allowed_content_types:
+        return
+    headers = getattr(resp, "headers", None)
+    raw_ct = _get_header_ci(headers, "Content-Type")
+    if raw_ct is None:
+        # Real requests.Response or streaming mock responses must send Content-Type
+        if hasattr(resp, "iter_content"):
+            raise ValueError(f"Missing Content-Type header for {url}")
+        return
+    media_type = str(raw_ct).split(";", 1)[0].strip().lower()
+    if not media_type or media_type not in allowed_content_types:
+        raise ValueError(
+            f"Disallowed Content-Type {raw_ct!r} for {url} "
+            f"(allowed: {sorted(allowed_content_types)})"
+        )
+
+
+def _read_bounded_response(resp, max_bytes, url):
+    """Read HTTP response body with a strict streaming byte cap, aborting mid-stream if exceeded."""
+    headers = getattr(resp, "headers", None)
+    raw_cl = _get_header_ci(headers, "Content-Length")
+    if raw_cl is not None:
+        try:
+            declared = int(str(raw_cl).strip())
+        except ValueError:
+            declared = -1
+        if declared > max_bytes:
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+            raise ValueError(
+                f"Remote payload Content-Length ({declared} bytes) exceeds cap ({max_bytes} bytes): {url}"
+            )
+
+    if hasattr(resp, "iter_content"):
+        buf = bytearray()
+        total = 0
+        try:
+            for chunk in resp.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ValueError(
+                        f"Remote payload exceeded streaming cap ({max_bytes} bytes) mid-stream: {url}"
+                    )
+                buf.extend(chunk)
+        finally:
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+        data = bytes(buf)
+    else:
+        data = bytes(getattr(resp, "content", b"") or b"")
+        if len(data) > max_bytes:
+            raise ValueError(
+                f"Remote payload ({len(data)} bytes) exceeds cap ({max_bytes} bytes): {url}"
+            )
+
+    try:
+        resp._bounded_content = data
+        if hasattr(resp, "_content"):
+            resp._content = data
+    except Exception:
+        pass
+    return data
 
 
 def _safe_http_get(
@@ -539,29 +751,53 @@ def _safe_http_get(
     timeout=12,
     max_redirects=5,
     resolve_dns=True,
+    max_bytes=MAX_API_BYTES,
+    allowed_content_types=None,
 ):
-    """Perform an HTTPS GET with strict SSRF validation on the initial URL and every redirect hop."""
+    """Perform an HTTPS GET with single-resolution DNS pinning, redirect re-validation,
+    strict Content-Type allowlisting, and bounded streaming size caps."""
     import requests
 
-    current_url = validate_remote_url(url, allowed_domains, resolve_dns=resolve_dns)
+    current_url, pinned_addrs = resolve_and_validate_url(
+        url, allowed_domains, resolve_dns=resolve_dns
+    )
     current_params = params
     for _hop in range(max_redirects + 1):
-        resp = requests.get(
-            current_url,
-            params=current_params,
-            headers=headers,
-            timeout=timeout,
-            allow_redirects=False,
-        )
+        parsed = urlparse(current_url)
+        host = parsed.hostname.rstrip(".").lower()
+        port = parsed.port or 443
+        with _pinned_dns_connection(host, port, pinned_addrs):
+            resp = requests.get(
+                current_url,
+                params=current_params,
+                headers=headers,
+                timeout=timeout,
+                allow_redirects=False,
+                stream=True,
+            )
         status = getattr(resp, "status_code", 200)
         if status in (301, 302, 303, 307, 308):
-            loc = (getattr(resp, "headers", None) or {}).get("Location") or (getattr(resp, "headers", None) or {}).get("location")
+            loc = _get_header_ci(getattr(resp, "headers", None), "Location")
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
             if not loc:
                 raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
             next_url = urljoin(current_url, loc)
-            current_url = validate_remote_url(next_url, allowed_domains, resolve_dns=resolve_dns)
+            current_url, pinned_addrs = resolve_and_validate_url(
+                next_url, allowed_domains, resolve_dns=resolve_dns
+            )
             current_params = None
             continue
+        if status == 200 and allowed_content_types is not None:
+            try:
+                _validate_content_type(resp, allowed_content_types, current_url)
+            except Exception:
+                close_fn = getattr(resp, "close", None)
+                if callable(close_fn):
+                    close_fn()
+                raise
+        _read_bounded_response(resp, max_bytes=max_bytes, url=current_url)
         return resp
     raise ValueError(f"Too many redirects (>{max_redirects}) fetching {url}")
 
@@ -933,28 +1169,7 @@ def validate_asset_rel_path(rel_path):
     return norm_rel, dest
 
 
-def _atomic_save_pil(img, dest_path, **save_kwargs):
-    """Atomically write a PIL image via a sibling temp file + os.replace()."""
-    dest_path = Path(dest_path)
-    dest_path.parent.mkdir(parents=True, exist_ok=True)
-    suffix = dest_path.suffix or ".png"
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(dest_path.parent),
-        prefix=f".{dest_path.stem}.",
-        suffix=f".tmp{suffix}",
-    )
-    os.close(fd)
-    tmp_path = Path(tmp_name)
-    try:
-        img.save(tmp_path, **save_kwargs)
-        os.replace(tmp_path, dest_path)
-    except Exception:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
-    return dest_path
+_atomic_save_pil = atomic_save_image
 
 
 def _ocr_extract_text(crops):
@@ -1799,10 +2014,11 @@ def fetch_wikimedia_candidate(query, allowed_domains, timeout=8):
 def download_verified_image(url, dest_path, allowed_domains, timeout=12,
                             screen=True, return_verdict=False,
                             min_width=400, min_height=250, min_aspect=MIN_REMOTE_ASPECT,
-                            resolve_dns=True):
-    """Download an image strictly from an allowlisted HTTPS domain (with SSRF DNS/IP
-    and redirect re-validation), verify landscape dimensions, run the pre-acceptance
-    visual/OCR watermark screening gate, and save atomically."""
+                            resolve_dns=True, max_bytes=MAX_IMAGE_BYTES):
+    """Download an image strictly from an allowlisted HTTPS domain (with single-resolution
+    DNS pinning, redirect re-validation, strict Content-Type allowlist, and streaming
+    byte cap), verify landscape dimensions, run the pre-acceptance visual/OCR watermark
+    screening gate, and save atomically."""
     headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
     resp = _safe_http_get(
         url,
@@ -1810,9 +2026,14 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
         headers=headers,
         timeout=timeout,
         resolve_dns=resolve_dns,
+        max_bytes=max_bytes,
+        allowed_content_types=ALLOWED_IMAGE_CONTENT_TYPES,
     )
     resp.raise_for_status()
-    img = Image.open(io.BytesIO(resp.content))
+    payload = getattr(resp, "_bounded_content", None)
+    if payload is None:
+        payload = resp.content
+    img = Image.open(io.BytesIO(payload))
     img.load()
     if img.width < min_width or img.height < min_height:
         raise ValueError(f"Image too small: {img.width}x{img.height} (min {min_width}x{min_height})")
