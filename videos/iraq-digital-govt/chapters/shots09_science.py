@@ -5,7 +5,8 @@ from functools import partial
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, Dot, Group, LaggedStart,
                    Line, MoveAlongPath, Rectangle, Scene, Succession, VGroup)
 
-from chapters._helpers import cine_graph_hud as cine, framed_portrait_clean
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               cine_graph_hud as cine, framed_portrait_clean)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, building_tower_3d, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, rtl_row)
@@ -43,6 +44,7 @@ class S66NoExplanation(Scene):
                        ("left", 0.80, 0.62)))
         cw, ch = 4.4, 4.6
         halo = glow((251, 113, 133), width=6.0, alpha=110)
+        halo._is_ambient_glow = True
         sheet = paper_sheet(
             width=cw, height=ch, lines=3, color=C.CREAM,
             stroke_color=CORAL, rule_color=C.SAND, rule_opacity=0.9,
@@ -53,7 +55,7 @@ class S66NoExplanation(Scene):
         q = big("؟", size=150, color=CORAL)
         q.align_to(sheet, DOWN).shift(UP * 0.28)
         answer_page = Group(sheet, page_head, q).rotate(-0.03)
-        page_bundle = Group(halo, answer_page)
+        page_bundle = Group(answer_page)
 
         words = VGroup(
             big("بلا تفسير", size=84, color=C.CORAL_LIGHT),
@@ -62,8 +64,11 @@ class S66NoExplanation(Scene):
         fit(words, 6.0)
         layout = Group(words, page_bundle).arrange(RIGHT, buff=0.72)
         fit(layout, HEADLINE_MAX_WIDTH + 0.8)
-        layout.to_edge(DOWN, buff=0.62)
+        if layout.height > 4.55:
+            layout.scale_to_fit_height(4.55)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
+        halo.move_to(answer_page.get_center())
 
         def go(scene):
             scene.play(q.animate.scale(1.14), run_time=0.42)
@@ -94,7 +99,7 @@ class S67Founded2003(Scene):
             tilt_deg=(12, -10),
         )
         frame_3d_safe(tl)
-        tl.to_edge(DOWN, buff=0.62)
+        tl.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(tl)
         cine(self, p, headline("أقدم بهواي", size=68),
              [tl.rail, tl.connectors, tl.pillars, tl.nodes, tl.labels])
@@ -141,7 +146,9 @@ class S68Merged2015(Scene):
 
         layout = Group(left_col, sep, right_col).arrange(RIGHT, buff=0.55)
         fit(layout, HEADLINE_MAX_WIDTH)
-        layout.to_edge(DOWN, buff=0.58)
+        if layout.height > 4.60:
+            layout.scale_to_fit_height(4.60)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
         cine(self, p, headline("وزارة العلوم والتكنولوجيا", size=62),
              [approx, total, who, attrib, sep, tower_3d, portrait, abadi_tag, year, merged],
@@ -174,7 +181,9 @@ class S69NineYears(Scene):
 
         layout = rtl_row(y1, mid_col, y2, buff=0.35)
         fit(layout, HEADLINE_MAX_WIDTH + 1.0)
-        layout.to_edge(DOWN, buff=0.62)
+        if layout.height > 4.60:
+            layout.scale_to_fit_height(4.60)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
         cine(self, p, headline("الفجوة القانونية", size=68),
              [y1, hero, y2, span, lab], motion=count_motion(nine, 9, 1.1))
@@ -220,7 +229,9 @@ class S70Law17(Scene):
 
         layout = Group(left_col, right_col).arrange(RIGHT, buff=2.2)
         fit(layout, HEADLINE_MAX_WIDTH + 0.8)
-        layout.to_edge(DOWN, buff=0.62)
+        if layout.height > 4.60:
+            layout.scale_to_fit_height(4.60)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
 
         foot = [right_col.get_left()[0] - 0.12, right_col.get_center()[1], 0]
@@ -278,7 +289,9 @@ class S71FourThousand(Scene):
 
         layout = Group(left_col, backing_grp).arrange(RIGHT, buff=0.85)
         fit(layout, HEADLINE_MAX_WIDTH + 0.8)
-        layout.to_edge(DOWN, buff=0.62)
+        if layout.height > 4.60:
+            layout.scale_to_fit_height(4.60)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
         traveller = Dot(span_line.get_right(), radius=0.15, color=CREAM)
 
@@ -315,7 +328,7 @@ class S72Protests(Scene):
         )
         bottom_row = Group(fear2, mega, fear1).arrange(RIGHT, buff=0.65)
         fit(bottom_row, HEADLINE_MAX_WIDTH + 0.8)
-        bottom_row.to_edge(DOWN, buff=0.80)
+        bottom_row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(bottom_row)
 
         def go(scene):
@@ -335,48 +348,76 @@ class S72Protests(Scene):
 
 
 class S73PmGuarantee(Scene):
-    """PM directive guarantee with framed Ali Al-Zaidi portrait vs «مو بقانون» stamp."""
+    """PM directive guarantee badge separated from Ali Al-Zaidi portrait vs «مو بقانون» stamp."""
     def construct(self):
-        p = plate("s73_pm_allowances_guarantee.jpg", darken=0.9, tint=0.16)
+        # Clean, text-free Baghdad architecture plate with strong dark contrast scrims
+        # so zero bright English legal contract text bleeds behind Arabic captions or stamp.
+        p = bg(
+            A + "baghdad_arches_fix2.jpg",
+            darken=0.40,
+            tint=0.46,
+            scrims=(
+                ("top", 0.92, 0.42),
+                ("bottom", 0.95, 0.56),
+                ("left", 0.72, 0.48),
+                ("right", 0.72, 0.48),
+            ),
+        )
+
+        # Right column: Ali Al-Zaidi portrait card with accurate role (never stacked under «رئيس الوزراء»)
         portrait = framed_portrait_clean(
-            "zaidi", 2.65, 3.10, border=GOLD, border_width=10, focus=(0.5, 0.22),
+            "zaidi", 2.50, 2.95, border=GOLD, border_width=10, focus=(0.5, 0.22),
         )
-        identity = VGroup(
-            big("رئيس الوزراء", size=38, color=GOLD),
-            big("علي الزيدي", size=50, color=CREAM),
-        ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
-        keep = big("بقاء المخصصات", size=42, color=CREAM)
-        right_col = Group(portrait, identity, keep).arrange(DOWN, buff=0.16)
+        nameplate_body = VGroup(
+            big("علي الزيدي", size=46, color=CREAM),
+            big("رئيس اللجنة العليا", size=38, color=SKY),
+        ).arrange(DOWN, buff=0.10)
+        nameplate = label_plate(
+            nameplate_body, GOLD, pad_x=0.34, pad_y=0.18, fill=C.BG,
+            opacity=0.92, radius=0.16, stroke_width=3,
+        )
+        right_col = Group(portrait, nameplate).arrange(DOWN, buff=0.18)
 
+        # Left column: Separate PM guarantee statement badge + opaque «ضمانة» stamp + «مو بقانون»
+        stamp_text = big("ضمانة", size=42, color=CREAM)
+        fit(stamp_text, 1.48)
         stamp = VGroup(
-            Circle(radius=1.30, stroke_color=CORAL, stroke_width=10,
-                   fill_color=C.CRIMSON_DARK, fill_opacity=0.42),
-            Circle(radius=1.10, stroke_color=CORAL, stroke_width=4, fill_opacity=0),
-            big("ضمانة", size=52, color=CORAL),
+            Circle(radius=1.10, stroke_color=CORAL, stroke_width=10,
+                   fill_color=C.CRIMSON_DARK, fill_opacity=0.92),
+            Circle(radius=0.93, stroke_color=CORAL, stroke_width=4, fill_opacity=0),
+            stamp_text,
         ).rotate(-0.1)
-        missing = big("مو بقانون", size=52, color=CORAL)
-        cross = VGroup(
-            link([-0.24, 0.24, 0], [0.24, -0.24, 0], CORAL, 1, 11),
-            link([0.24, 0.24, 0], [-0.24, -0.24, 0], CORAL, 1, 11),
+        guarantee_body = VGroup(
+            big("ضمانة رئيس الوزراء", size=40, color=GOLD),
+            big("بقاء المخصصات", size=44, color=CREAM),
+        ).arrange(DOWN, buff=0.12)
+        guarantee_badge = label_plate(
+            guarantee_body, GOLD, pad_x=0.38, pad_y=0.20, fill=C.BG,
+            opacity=0.92, radius=0.16, stroke_width=3,
         )
-        missing_row = rtl_row(missing, cross, buff=0.34)
-        left_col = Group(stamp, missing_row).arrange(DOWN, buff=0.44)
+        missing = big("مو بقانون", size=48, color=CORAL)
+        cross = VGroup(
+            link([-0.22, 0.22, 0], [0.22, -0.22, 0], CORAL, 1, 11),
+            link([0.22, 0.22, 0], [-0.22, -0.22, 0], CORAL, 1, 11),
+        )
+        missing_row = rtl_row(missing, cross, buff=0.30)
+        left_col = Group(stamp, guarantee_badge, missing_row).arrange(DOWN, buff=0.22)
 
-        layout = Group(left_col, right_col).arrange(RIGHT, buff=1.10)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.4)
-        if layout.height > 5.15:
-            layout.scale_to_fit_height(5.15)
-        layout.to_edge(DOWN, buff=0.80)
+        layout = Group(left_col, right_col).arrange(RIGHT, buff=0.95)
+        fit(layout, HEADLINE_MAX_WIDTH)
+        if layout.height > 4.65:
+            layout.scale_to_fit_height(4.65)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
 
         def go(scene):
-            scene.play(stamp.animate.scale(1.22), run_time=0.32)
-            scene.play(stamp.animate.scale(1 / 1.22), run_time=0.32)
-            scene.play(cross.animate.scale(1.25), run_time=0.35)
-            scene.play(cross.animate.scale(1 / 1.25), run_time=0.35)
+            scene.play(stamp.animate.scale(1.20), run_time=0.32)
+            scene.play(stamp.animate.scale(1 / 1.20), run_time=0.32)
+            scene.play(cross.animate.scale(1.22), run_time=0.35)
+            scene.play(cross.animate.scale(1 / 1.22), run_time=0.35)
 
         cine(self, p, headline("ضمانة بتوجيه", size=68),
-             [portrait, identity, keep, stamp, missing, cross], motion=go)
+             [portrait, nameplate, guarantee_badge, stamp, missing, cross], motion=go)
 
 
 class S74CourtCase(Scene):
@@ -455,10 +496,11 @@ class S76ResearchFuture(Scene):
             Dot(span_line.get_left(), radius=0.12, color=CORAL),
         )
         bottom_grp = VGroup(path, labels_row).arrange(DOWN, buff=0.28)
-        bottom_grp.to_edge(DOWN, buff=0.42)
+        bottom_grp.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(bottom_grp)
         traveller = Dot(span_line.get_right(), radius=0.15, color=CREAM)
         halo = glow((240, 180, 41), width=6.0, alpha=80).to_edge(RIGHT, buff=1.5)
+        halo._is_ambient_glow = True
 
         def go(scene):
             scene.play(
