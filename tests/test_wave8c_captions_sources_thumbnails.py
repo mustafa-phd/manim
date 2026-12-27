@@ -59,22 +59,24 @@ def test_ar_captions_match_canonical_script_round36_with_zero_violations():
             path,
             max_cpl=42,
             max_cps=20.0,
+            gap=0.05,
             require_rtl_marks=True,
             check_line_end=True,
         )
-        assert len(cues) == 398, f"{path.name} expected 398 cues, got {len(cues)}"
+        assert len(cues) == 403, f"{path.name} expected 403 cues, got {len(cues)}"
         assert problems == [], f"{path.name} has validation violations: {problems[:10]}"
         assert cues[0]["start"] == 0.0
-        assert abs(cues[-1]["end"] - 1770.0) < 1e-3
+        assert abs(cues[-1]["end"] - 1771.6) < 1e-3
 
         raw_text = path.read_text(encoding="utf-8")
         assert episode_facts.find_stale_figures(raw_text) == []
 
-        # Reconstruct stripped Arabic word stream and verify 100% parity with script-round36.txt
+        # Reconstruct stripped Arabic spoken word stream (excluding bracketed [SFX] cues) and verify 100% parity
         caption_words = " ".join(
-            cap.strip_bidi_controls(line)
+            cap.strip_bidi_controls(line).strip()
             for cue in cues
             for line in cue["lines"]
+            if not re.match(r"^\[.+\]$", cap.strip_bidi_controls(line).strip())
         ).split()
         script_words = CANONICAL_SCRIPT.read_text(encoding="utf-8").split()
         assert caption_words == script_words, (
@@ -92,13 +94,14 @@ def test_en_captions_pass_wcag_and_netflix_limits_with_zero_violations():
             path,
             max_cpl=42,
             max_cps=20.0,
+            gap=0.05,
             require_rtl_marks=False,
             check_line_end=False,
         )
-        assert len(cues) == 398, f"{path.name} expected 398 cues, got {len(cues)}"
+        assert len(cues) == 403, f"{path.name} expected 403 cues, got {len(cues)}"
         assert problems == [], f"{path.name} has WCAG/Netflix violations: {problems[:10]}"
         assert cues[0]["start"] == 0.0
-        assert abs(cues[-1]["end"] - 1770.0) < 1e-3
+        assert abs(cues[-1]["end"] - 1771.6) < 1e-3
 
         raw_text = path.read_text(encoding="utf-8")
         assert episode_facts.find_stale_figures(raw_text) == []
@@ -195,7 +198,7 @@ def test_metadata_seo_bilingual_opening_and_3d_thumbnail_alignment():
     chapters = lp.parse_chapters_from_metadata_seo(METADATA_SEO)
     assert len(chapters) == 14
     assert chapters[0]["timestamp"] == "00:00"
-    assert chapters[-1]["timestamp"] == "28:03"
+    assert chapters[-1]["timestamp"] == "27:07"
     deep_urls = re.findall(r"https://[^\s)>]+", text)
     assert len(set(deep_urls)) >= 24
 

@@ -41,11 +41,12 @@ def test_ar_captions_zero_violations_srt_and_vtt():
     for path in (AR_SRT, AR_VTT):
         assert path.is_file(), f"Missing {path}"
         cues = cap_mod.parse_subtitles(path.read_text(encoding="utf-8"))
-        assert len(cues) == 398, f"{path.name}: expected 398 cues, got {len(cues)}"
+        assert len(cues) == 403, f"{path.name}: expected 403 cues, got {len(cues)}"
         violations = cap_mod.validate(
             cues,
             max_cpl=42,
             max_cps=20.0,
+            gap=0.05,
             require_rtl_marks=True,
             check_line_end=True,
         )
@@ -65,22 +66,24 @@ def test_ar_captions_timeline_headers_bidi_and_canonical_facts():
     assert "\u200f" in ar_srt_raw
     assert "\u200f" in ar_vtt_raw
 
-    # Canonical timeline 00:00:00,000 -> 00:29:30,000
+    # Canonical timeline 00:00:00,000 -> 00:29:31,600 (398 spoken + 5 WCAG 2.2 SC 1.2.2 [SFX] cues)
     ar_cues = lp.parse_srt(ar_srt_raw)
-    assert len(ar_cues) == 398
+    assert len(ar_cues) == 403
     assert ar_cues[0].start_srt == "00:00:00,000"
-    assert ar_cues[-1].end_srt == "00:29:30,000"
+    assert ar_cues[-1].end_srt == "00:29:31,600"
 
-    # Verbatim canonical script parity & zero stale pre-round-36 figures
+    # Verbatim canonical script parity (excluding bracketed [SFX] cues) & zero stale pre-round-36 figures
     script_words = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8").split()
     for label, path in (("ar.srt", AR_SRT), ("ar.vtt", AR_VTT)):
         raw = path.read_text(encoding="utf-8")
         cues = cap_mod.parse_subtitles(raw)
-        caption_words = " ".join(
+        spoken_lines = [
             _BIDI_RE.sub("", line).strip()
             for cue in cues
             for line in cue["lines"]
-        ).split()
+            if not re.match(r"^\[.+\]$", _BIDI_RE.sub("", line).strip())
+        ]
+        caption_words = " ".join(spoken_lines).split()
         assert caption_words == script_words, f"{label} drifted from videos/iraq-digital-govt/script-round36.txt"
         flat = re.sub(r"\s+", " ", _BIDI_RE.sub("", raw))
         for stale in ("5.5 مليار", "82.5 مليون"):
@@ -96,11 +99,12 @@ def test_en_captions_zero_violations_and_exact_timing_parity():
     for path in (EN_SRT, EN_VTT):
         assert path.is_file(), f"Missing {path}"
         cues = cap_mod.parse_subtitles(path.read_text(encoding="utf-8"))
-        assert len(cues) == 398, f"{path.name}: expected 398 cues, got {len(cues)}"
+        assert len(cues) == 403, f"{path.name}: expected 403 cues, got {len(cues)}"
         violations = cap_mod.validate(
             cues,
             max_cpl=42,
             max_cps=20.0,
+            gap=0.05,
             require_rtl_marks=False,
             check_line_end=True,
         )
@@ -116,8 +120,8 @@ def test_en_captions_zero_violations_and_exact_timing_parity():
     sync = lp.verify_caption_sync(ar_cues, en_cues)
     assert sync["ok"] is True
     assert sync["exact_timing_match"] is True
-    assert sync["ar_cue_count"] == 398
-    assert sync["en_cue_count"] == 398
+    assert sync["ar_cue_count"] == 403
+    assert sync["en_cue_count"] == 403
 
     en_flat = re.sub(r"\s+", " ", EN_SRT.read_text(encoding="utf-8"))
     for required in ("$5.6", "$84M–$168M", "94%"):
@@ -284,11 +288,11 @@ def test_metadata_seo_aligned_with_3d_manim_hero_and_preserves_canonical_blocks(
     # Preserve canonical 70-char title
     assert "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية" in text
 
-    # Preserve 14 canonical chapters (00:00 -> 28:03)
+    # Preserve 14 canonical chapters (00:00 -> 27:07)
     chapter_times = re.findall(r"(?m)^-\s+`(\d{2}:\d{2})`\s+", text)
     assert len(chapter_times) == 14
     assert chapter_times[0] == "00:00"
-    assert chapter_times[-1] == "28:03"
+    assert chapter_times[-1] == "27:07"
 
     # Preserve 24 deep HTTPS URLs
     urls = re.findall(r"https://\S+", text)

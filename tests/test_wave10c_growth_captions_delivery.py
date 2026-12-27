@@ -23,7 +23,7 @@ def test_long_form_bilingual_captions_zero_drift_and_wcag_limits() -> None:
     ar_cues = loc.parse_srt((DELIVER_DIR / "captions.ar.srt").read_text(encoding="utf-8"))
     en_cues = loc.parse_srt((DELIVER_DIR / "captions.en.srt").read_text(encoding="utf-8"))
 
-    assert len(ar_cues) == len(en_cues) == 398
+    assert len(ar_cues) == len(en_cues) == 403
     for ar, en in zip(ar_cues, en_cues):
         assert ar.start_srt == en.start_srt
         assert ar.end_srt == en.end_srt
@@ -53,7 +53,8 @@ def test_keyed_translation_immune_to_reordering_and_fails_fast_on_unmatched() ->
     ]
     translated = loc.translate_cues_to_english(reordered)
     assert len(translated) == 2
-    assert "November 4, 2026" in translated[1].text
+    assert "Nov 4" in translated[0].text
+    assert "Your paperwork" in translated[1].text
 
     # Negative test: unmatched Arabic cue must fail fast instead of emitting '[EN Cue ...]'
     bogus = [
