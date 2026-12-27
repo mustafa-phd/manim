@@ -22,20 +22,20 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 EXPECTED_SHOT_MODULES = [
-    "shots01_opening.py",
-    "shots02_promises.py",
-    "shots03_cloud.py",
-    "shots04_money.py",
-    "shots05_budget.py",
-    "shots06_origin.py",
-    "shots07_boycott.py",
-    "shots08_structure.py",
-    "shots09_science.py",
-    "shots10_obstacles.py",
-    "shots11_data.py",
-    "shots12_supporters.py",
-    "shots13_gtmi.py",
-    "shots14_tests.py",
+    "chapters/shots01_opening.py",
+    "chapters/shots02_promises.py",
+    "chapters/shots03_cloud.py",
+    "chapters/shots04_money.py",
+    "chapters/shots05_budget.py",
+    "chapters/shots06_origin.py",
+    "chapters/shots07_boycott.py",
+    "chapters/shots08_structure.py",
+    "chapters/shots09_science.py",
+    "chapters/shots10_obstacles.py",
+    "chapters/shots11_data.py",
+    "chapters/shots12_supporters.py",
+    "chapters/shots13_gtmi.py",
+    "chapters/shots14_tests.py",
 ]
 
 THREE_D_BUILDERS = frozenset({
@@ -50,6 +50,7 @@ THREE_D_BUILDERS = frozenset({
 
 ALLOWED_3D_IMPORT_SOURCES = frozenset({
     "common",
+    "pipeline.common",
     "components",
     "components.three_d",
 })
@@ -192,7 +193,7 @@ def test_zero_cross_imports_between_shot_modules(filename):
     ],
 )
 def test_upgraded_scenes_construct_with_genuine_3d_primitives(module_name, scene_name):
-    mod = importlib.import_module(module_name)
+    mod = importlib.import_module(module_name if "." in module_name else f"chapters.{module_name}")
     scene_cls = getattr(mod, scene_name)
     scene = scene_cls()
     scene.construct()

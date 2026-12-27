@@ -33,6 +33,8 @@ FORBIDDEN_UPWARD_MODULES = frozenset({
     "common",
     "audio_master",
     "media_selector",
+    "pipeline",
+    "chapters",
 })
 
 HEX_LITERAL_RE = re.compile(r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
@@ -81,11 +83,9 @@ def test_components_zero_upward_root_imports():
 
 
 def test_strict_acyclic_import_graph():
-    """Static import graph across components/, shorts/, and root core modules must be a strict DAG."""
+    """Static import graph across components/, pipeline/, shorts/, and chapters/ must be a strict DAG."""
     module_files: dict[str, Path] = {}
-    for root_name in ("theme", "arabic_text", "realmedia", "common", "thumbnail_gen"):
-        module_files[root_name] = REPO_ROOT / f"{root_name}.py"
-    for pkg in ("components", "shorts"):
+    for pkg in ("components", "pipeline", "shorts", "chapters"):
         for p in sorted((REPO_ROOT / pkg).glob("*.py")):
             if p.name == "__init__.py":
                 continue
@@ -135,7 +135,7 @@ def test_strict_acyclic_import_graph():
         "import components.icons",
         "import components.cues",
         "import components.arabic",
-        "import theme",
+        "from pipeline import theme",
     ],
 )
 def test_lazy_imports_do_not_load_manim_or_numpy(import_stmt: str):
@@ -161,8 +161,8 @@ def test_lazy_imports_do_not_load_manim_or_numpy(import_stmt: str):
 
 def test_unified_design_tokens_and_wcag_aa():
     import shorts.theme as st
-    import theme
-    import thumbnail_gen as tg
+    from pipeline import theme
+    from pipeline import thumbnail_gen as tg
 
     # Single source of truth across Video, Shorts & Thumbnails
     assert st.DARK_INDIGO == theme.C.BG == tg.DARK_INDIGO
@@ -190,7 +190,7 @@ def test_zero_raw_hex_literals_in_components_shorts_and_thumbnail():
     targets = [
         *[p for p in sorted((REPO_ROOT / "components").glob("*.py")) if p.name != "tokens.py"],
         *sorted((REPO_ROOT / "shorts").glob("*.py")),
-        REPO_ROOT / "thumbnail_gen.py",
+        REPO_ROOT / "pipeline" / "thumbnail_gen.py",
     ]
     found: list[str] = []
     for path in targets:
@@ -207,14 +207,14 @@ def test_zero_raw_hex_literals_in_components_shorts_and_thumbnail():
 # ---------------------------------------------------------------------------
 
 def test_canonical_helpers_shared_not_duplicated():
-    import arabic_text
+    from pipeline import arabic_text
     import components.arabic as comp_arabic
     import components.plates as comp_plates
     import components.shot_helpers as shot_helpers
-    import realmedia
+    from pipeline import realmedia
     import shorts.theme as st
-    import theme
-    import thumbnail_gen as tg
+    from pipeline import theme
+    from pipeline import thumbnail_gen as tg
 
     # Color math identity
     assert st.hex_to_rgb is theme.hex_to_rgb
@@ -243,7 +243,7 @@ def test_canonical_helpers_shared_not_duplicated():
 def test_converge_arrow_uses_native_manim_arrow():
     from manim import Arrow, Rectangle
     from components.layout import converge_arrow
-    from theme import C
+    from pipeline.theme import C
 
     plaque = Rectangle(width=2.0, height=1.0).move_to([4.0, 1.0, 0.0])
     frame = Rectangle(width=3.0, height=2.0).move_to([0.0, 0.0, 0.0])
@@ -280,12 +280,12 @@ def test_zero_deprecated_typing_abcs_in_wave9a_scope():
         "MutableSequence", "MutableSet", "Sequence", "Set", "List", "Dict", "Tuple",
     }
     scoped = [
-        REPO_ROOT / "theme.py",
-        REPO_ROOT / "common.py",
-        REPO_ROOT / "realmedia.py",
-        REPO_ROOT / "arabic_text.py",
+        REPO_ROOT / "pipeline" / "theme.py",
+        REPO_ROOT / "pipeline" / "common.py",
+        REPO_ROOT / "pipeline" / "realmedia.py",
+        REPO_ROOT / "pipeline" / "arabic_text.py",
         REPO_ROOT / "build_video.py",
-        REPO_ROOT / "thumbnail_gen.py",
+        REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         *sorted((REPO_ROOT / "components").glob("*.py")),
         *sorted((REPO_ROOT / "shorts").glob("*.py")),
     ]
@@ -301,7 +301,7 @@ def test_zero_deprecated_typing_abcs_in_wave9a_scope():
 
 
 def test_owner_standards_strict_kufi_and_terminology():
-    import theme
+    from pipeline import theme
 
     assert theme.FONT == "Noto Kufi Arabic"
     assert theme.AR_FONT == "Noto Kufi Arabic"
@@ -309,11 +309,11 @@ def test_owner_standards_strict_kufi_and_terminology():
     banned_google = "\u063a\u0648\u063a\u0644"  # غوغل
     banned_disclaimer = " ".join(("\u0631\u0633\u0645", "\u062a\u0648\u0636\u064a\u062d\u064a"))
     scoped = [
-        REPO_ROOT / "theme.py",
-        REPO_ROOT / "common.py",
-        REPO_ROOT / "realmedia.py",
-        REPO_ROOT / "arabic_text.py",
-        REPO_ROOT / "thumbnail_gen.py",
+        REPO_ROOT / "pipeline" / "theme.py",
+        REPO_ROOT / "pipeline" / "common.py",
+        REPO_ROOT / "pipeline" / "realmedia.py",
+        REPO_ROOT / "pipeline" / "arabic_text.py",
+        REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         *sorted((REPO_ROOT / "components").glob("*.py")),
         *sorted((REPO_ROOT / "shorts").glob("*.py")),
     ]

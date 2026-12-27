@@ -26,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-SHOT_FILES = sorted(REPO_ROOT.glob("shots[0-9][0-9]_*.py"))
+SHOT_FILES = sorted((REPO_ROOT / "chapters").glob("shots[0-9][0-9]_*.py"))
 
 # Helper function names that attach an image-backed background plate to a Scene
 BG_PLATE_CALLS = {
@@ -164,7 +164,7 @@ def _build_bg_helper_stems(tree, external_helpers=None):
     return consts, helper_map
 
 
-def _find_duplicate_backgrounds(shot_files=SHOT_FILES, realmedia_path=REPO_ROOT / "realmedia.py"):
+def _find_duplicate_backgrounds(shot_files=SHOT_FILES, realmedia_path=REPO_ROOT / "pipeline" / "realmedia.py"):
     """Detect both direct AND helper-indirected cross-shot background duplicates.
 
     Resolves:
@@ -308,7 +308,7 @@ def test_helper_indirected_background_duplicate_detector_catches_indirect_duplic
 def test_aesthetic_policy_accepts_deep_indigo_and_procedural_4k_plates(tmp_path):
     """Honor owner aesthetic policy: deep indigo (#12002B) fallback and procedural 4K
     plates are explicitly valid non-error aesthetic tiers."""
-    import media_selector
+    from pipeline import media_selector
 
     for valid_tier in ("indigo_backdrop", "deep_indigo", "procedural_4k_plate", "ai_4k_plate", "real_photo"):
         assert media_selector.is_valid_background_source_type(valid_tier) is True
@@ -337,11 +337,11 @@ def test_aesthetic_policy_accepts_deep_indigo_and_procedural_4k_plates(tmp_path)
 
 def test_all_plate_engines_configured_and_render_at_4k(tmp_path):
     import components.plates as plates
-    import media_selector
-    import realmedia
-    import shots02_promises
-    import shots05_budget
-    import shots11_data
+    from pipeline import media_selector
+    from pipeline import realmedia
+    from chapters import shots02_promises
+    from chapters import shots05_budget
+    from chapters import shots11_data
 
     assert (plates.DEFAULT_W, plates.DEFAULT_H) == (3840, 2160)
     assert (realmedia.DEFAULT_W, realmedia.DEFAULT_H) == (3840, 2160)
@@ -375,7 +375,7 @@ def test_all_plate_engines_configured_and_render_at_4k(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_all_discovered_assets_have_semantic_themes_and_4k_manifest_entries():
-    import media_selector
+    from pipeline import media_selector
 
     refs = media_selector.discover_referenced_assets()
     assert len(refs) >= 140, f"Expected >= 140 unique referenced assets, got {len(refs)}"
@@ -423,7 +423,7 @@ def test_all_discovered_assets_have_semantic_themes_and_4k_manifest_entries():
 
 def test_pr12_preserved_and_institutional_guardrails():
     # PR #12: S01Hook uses oil.jpg and S02NoLaw uses paper.jpg
-    s01_src = (REPO_ROOT / "shots01_opening.py").read_text(encoding="utf-8")
+    s01_src = (REPO_ROOT / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
     tree = ast.parse(s01_src)
     classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
     assert "oil" in _extract_bg_image_stems(classes["S01Hook"])
@@ -446,7 +446,7 @@ def test_pr12_preserved_and_institutional_guardrails():
 # ---------------------------------------------------------------------------
 
 def test_all_remote_manifest_entries_pass_editorial_safety_and_resolution_gates():
-    import media_selector
+    from pipeline import media_selector
 
     manifest_path = REPO_ROOT / "assets" / "media_manifest.json"
     assert manifest_path.exists(), "assets/media_manifest.json is missing"
@@ -484,7 +484,7 @@ def test_all_remote_manifest_entries_pass_editorial_safety_and_resolution_gates(
 
 
 def test_is_metadata_clean_blocks_pr17_editorial_failure_modes():
-    import media_selector
+    from pipeline import media_selector
 
     blocked_samples = [
         # Nazi propaganda / Hitler Youth / swastika
@@ -617,7 +617,7 @@ def test_is_metadata_clean_blocks_pr17_editorial_failure_modes():
 
 
 def test_remote_candidate_resolution_aspect_and_semantic_gates():
-    import media_selector
+    from pipeline import media_selector
 
     # Low-res and portrait/square candidates must be rejected
     assert media_selector._score_candidate(400, 325, "CC BY 4.0") < 0

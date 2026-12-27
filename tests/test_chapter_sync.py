@@ -13,23 +13,21 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from manim import Dot, Group, ImageMobject, Rectangle, Scene, Text, config
+from manim import Dot, ImageMobject, Rectangle, Scene, Text, config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 import build_video
-import common
+from pipeline import common
 import components
 from components.sync import (
     ALIGNMENT_ENV_VAR,
     CAMERA_FOCUS_BOUNDS,
-    CANONICAL_FONT,
     SMPTE_SAFE_BOUNDS,
     LayoutLintError,
     SyncedChapterScene,
-    align_word_cues_to_words,
     clamp_camera_focus,
     load_cue_times,
 )
@@ -62,7 +60,7 @@ CHAPTER_SPECS = [
 def test_all_14_chapters_subclass_synced_chapter_scene_and_have_script_grounded_word_cues(
     mod_name, cls_name, ch_id
 ):
-    mod = importlib.import_module(mod_name)
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
 
     assert issubclass(cls, SyncedChapterScene)
@@ -104,7 +102,7 @@ def test_single_canonical_load_cue_times_no_duplicates():
     assert common.load_cue_times is load_cue_times
 
     # AST check: zero duplicate `def load_cue_times` outside components/sync.py
-    checked_files = list(REPO_ROOT.glob("anim*.py")) + list((REPO_ROOT / "components").glob("*.py"))
+    checked_files = list((REPO_ROOT / "chapters").glob("anim*.py")) + list((REPO_ROOT / "components").glob("*.py"))
     defs = []
     for pf in checked_files:
         tree = ast.parse(pf.read_text(encoding="utf-8"), filename=str(pf))
@@ -210,7 +208,7 @@ def test_audio_alignment_handoff_build_video_to_synced_scene(tmp_path, monkeypat
 
     # Verify deterministic MANIM_ALIGNMENT_JSON env handoff into SyncedChapterScene
     monkeypatch.setenv(ALIGNMENT_ENV_VAR, str(manifest_path))
-    import anim01_opening
+    from chapters import anim01_opening
     scene = anim01_opening.Chapter01()
     cues, src = scene.init_cues(strict=True)
     assert src == "asr"
@@ -516,7 +514,7 @@ def test_3d_camera_focus_push_clamping_and_fixed_hud_safety():
         ("anim13_gtmi", "Chapter13", "S108SaudiJordan"),
         ("anim14_tests", "Chapter14", "S111ThreeTests"),
     ):
-        cls = getattr(importlib.import_module(mod_name), cls_name)
+        cls = getattr(importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}"), cls_name)
         assert expected_shot in cls.CAMERA_FOCUS_PUSHES
 
 

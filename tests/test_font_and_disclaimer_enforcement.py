@@ -65,11 +65,14 @@ _NEGATIVE_FONT_TEST_FILES = {
     Path("tests/test_shorts_thumbnails.py"),
     Path("tests/test_audio_and_workflow.py"),
     Path("template/tests/test_template_hardening.py"),
+    Path("template/tests/test_wave8f_template_hardening.py"),
 }
 # Negative-assertion test files that intentionally list banned disclaimer literals
-# to assert they never appear anywhere in template/ source files.
+# to assert they never appear anywhere in template/ or chapter source files.
 _NEGATIVE_DISCLAIMER_TEST_FILES = {
     Path("template/tests/test_template_hardening.py"),
+    Path("tests/test_wave9e_shots01_07_refactor.py"),
+    Path("tests/test_wave9f_shots08_14_refactor.py"),
 }
 
 
@@ -187,7 +190,7 @@ def test_all_pil_font_loaders_enforce_noto_kufi_arabic():
                     f"{rel.as_posix()}:{node.lineno}: ImageFont.load_default() is banned; use load_kufi_pil_font()"
                 )
             elif fn_name == "truetype":
-                if rel.as_posix() == "arabic_text.py":
+                if rel.as_posix() in {"pipeline/arabic_text.py", "components/arabic.py", "arabic_text.py"}:
                     continue
                 if not node.args:
                     violations.append(f"{rel.as_posix()}:{node.lineno}: ImageFont.truetype() missing font path")
@@ -274,9 +277,9 @@ def test_no_forbidden_fonts_or_pango_overrides_in_code_and_svgs():
 # ---------------------------------------------------------------------------
 
 def test_root_font_constants_and_runtime_enforcement():
-    import arabic_text
+    from pipeline import arabic_text
     import components
-    import theme
+    from pipeline import theme
 
     assert theme.FONT == REQUIRED_FONT
     assert theme.AR_FONT == REQUIRED_FONT

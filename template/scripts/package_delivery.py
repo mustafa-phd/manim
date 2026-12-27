@@ -27,7 +27,10 @@ MEDIA_EXTENSIONS = frozenset({
     ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v",
     ".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus",
 })
-SHORT_DELIVERABLE_RE = re.compile(r"(?:^|[_\-/])short(?:s)?(?:[_\-.]|$)", re.IGNORECASE)
+SHORT_DELIVERABLE_RE = re.compile(
+    r"(?:^captions_short(?:[_\-.]|$)|^shorts?(?:\d+)?(?:[_\-.]|$)|_short_\d+x\d+|_shorts?(?:\d+)?\.(?:mp4|mov|mkv|webm))",
+    re.IGNORECASE,
+)
 
 
 def is_media_file(path: str | Path) -> bool:

@@ -35,13 +35,12 @@ TEMPLATE_SCRIPTS = REPO_ROOT / "template" / "scripts"
 if str(TEMPLATE_SCRIPTS) not in sys.path:
     sys.path.append(str(TEMPLATE_SCRIPTS))
 
-import audio_master
+from pipeline import audio_master
 import build_video
-import media_selector
+from pipeline import media_selector
 import qc_local
 from components import cues as cues_mod
 from components import plates as plates_mod
-from components import sync as sync_mod
 from scripts import localization_and_publish as lp
 
 

@@ -22,7 +22,7 @@ sys.path.insert(0, _repo_root_str)
 
 def test_zero_shift_glyph_subpath_in_shots_02_to_14():
     shot_files = sorted(
-        p for p in REPO_ROOT.glob("shots*.py") if p.name != "shots01_opening.py"
+        p for p in (REPO_ROOT / "chapters").glob("shots*.py") if p.name != "shots01_opening.py"
     )
     assert len(shot_files) >= 13, "Expected shots02..shots14 modules in repository root"
     offenders = []
@@ -34,7 +34,7 @@ def test_zero_shift_glyph_subpath_in_shots_02_to_14():
 
 
 def test_shift_glyph_subpath_kept_for_backwards_compatibility():
-    import arabic_text
+    from pipeline import arabic_text
     assert callable(arabic_text.shift_glyph_subpath)
 
 
@@ -52,7 +52,7 @@ def test_shift_glyph_subpath_kept_for_backwards_compatibility():
     ("ك", 72),
 ])
 def test_arabic_text_shapes_hamza_ba_dot_and_kaf_cleanly(sample, size):
-    import arabic_text
+    from pipeline import arabic_text
 
     mob = arabic_text.ar(sample, size=size)
     assert mob.width > 0
@@ -62,7 +62,7 @@ def test_arabic_text_shapes_hamza_ba_dot_and_kaf_cleanly(sample, size):
 
 
 def test_kaf_inner_hamza_nested_and_counters_untouched():
-    import arabic_text
+    from pipeline import arabic_text
 
     # Connected final kaf (ـك): shifted both +x and -y into the bowl
     kaf_conn = arabic_text.ar("فلوسك", size=230)
@@ -100,8 +100,8 @@ def _walk_mobjects(root):
 
 
 def test_s36_second_source_builds_with_4k_plate_and_duotone_icons():
-    import shots05_budget
-    import theme
+    from chapters import shots05_budget
+    from pipeline import theme
 
     scene = shots05_budget.S36WhyMinistry()
     scene.construct()

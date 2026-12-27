@@ -46,7 +46,7 @@ from manim import (
 )
 
 from components.layout import LOGO_BUNDLED_PNG, _rasterize_logo_png
-from episode_facts import (
+from pipeline.episode_facts import (
     CASH_OUTSIDE_BANKS_AR,
     CASH_OUTSIDE_BANKS_FRACTION,
     CASH_OUTSIDE_BANKS_PERCENT,
@@ -412,7 +412,7 @@ class VerticalShortScene(ThreeDScene):
     ) -> tuple[dict, Path]:
         """Export recorded `self.sfx_events` to an `audio_master.py` / `finalize.py`
         compatible JSON file (`{"sounds": [...]}`)."""
-        import audio_master
+        from pipeline import audio_master
 
         if out_path is not None:
             dest = Path(out_path)

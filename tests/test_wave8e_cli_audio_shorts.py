@@ -15,9 +15,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import audio_master
+from pipeline import audio_master
 import build_video
-from arabic_text import PopIn, WriteRTL, pop_in, write_rtl
+from pipeline.arabic_text import PopIn, WriteRTL, pop_in, write_rtl
 from shorts import captions as short_captions
 from shorts import cards as short_cards
 from shorts import scene as short_scene
@@ -378,21 +378,23 @@ class TestWave8EBuildVideoCLIAndPublishing:
         assert saved["chapters"]["ch02:preview"]["status"] == "failed"
 
     def test_compute_chapter_content_hash_includes_shared_helpers_and_manifest(self, tmp_path: Path) -> None:
+        (tmp_path / "chapters").mkdir()
+        (tmp_path / "pipeline").mkdir()
         (tmp_path / "components").mkdir()
         (tmp_path / "assets").mkdir()
-        (tmp_path / "ch01_hook.py").write_text("# ch01\n", encoding="utf-8")
-        (tmp_path / "arabic_text.py").write_text("# ar v1\n", encoding="utf-8")
-        (tmp_path / "theme.py").write_text("# theme v1\n", encoding="utf-8")
+        (tmp_path / "chapters" / "anim01_opening.py").write_text("# ch01\n", encoding="utf-8")
+        (tmp_path / "pipeline/arabic_text.py").write_text("# ar v1\n", encoding="utf-8")
+        (tmp_path / "pipeline/theme.py").write_text("# theme v1\n", encoding="utf-8")
         (tmp_path / "components" / "charts.py").write_text("# charts v1\n", encoding="utf-8")
         (tmp_path / "assets" / "media_manifest.json").write_text('{"v": 1}', encoding="utf-8")
 
         h0 = build_video.compute_chapter_content_hash(1, repo_root=tmp_path)
 
-        (tmp_path / "arabic_text.py").write_text("# ar v2\n", encoding="utf-8")
+        (tmp_path / "pipeline/arabic_text.py").write_text("# ar v2\n", encoding="utf-8")
         h1 = build_video.compute_chapter_content_hash(1, repo_root=tmp_path)
         assert h1 != h0
 
-        (tmp_path / "theme.py").write_text("# theme v2\n", encoding="utf-8")
+        (tmp_path / "pipeline/theme.py").write_text("# theme v2\n", encoding="utf-8")
         h2 = build_video.compute_chapter_content_hash(1, repo_root=tmp_path)
         assert h2 != h1
 
@@ -726,7 +728,7 @@ class TestWave8EShortsQualityAndStandards:
 class TestWave8ECodeHygiene:
     """AST-level checks for PEP 585 typing and explicit subprocess timeouts."""
 
-    @pytest.mark.parametrize("rel_path", ["build_video.py", "audio_master.py"])
+    @pytest.mark.parametrize("rel_path", ["build_video.py", "pipeline/audio_master.py"])
     def test_pep585_collections_abc_imports(self, rel_path: str) -> None:
         deprecated_typing_abcs = {
             "Callable",
@@ -744,7 +746,7 @@ class TestWave8ECodeHygiene:
                 overlap = imported & deprecated_typing_abcs
                 assert not overlap, f"{rel_path} still imports deprecated typing ABCs: {overlap}"
 
-    @pytest.mark.parametrize("rel_path", ["build_video.py", "audio_master.py", "shorts/cards.py"])
+    @pytest.mark.parametrize("rel_path", ["build_video.py", "pipeline/audio_master.py", "shorts/cards.py"])
     def test_all_subprocess_calls_have_explicit_timeout(self, rel_path: str) -> None:
         tree = ast.parse((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
         checked = 0

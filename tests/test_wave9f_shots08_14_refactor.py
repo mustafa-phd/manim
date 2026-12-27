@@ -30,13 +30,13 @@ from manim import config
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 SHOTS_08_14 = (
-    "shots08_structure.py",
-    "shots09_science.py",
-    "shots10_obstacles.py",
-    "shots11_data.py",
-    "shots12_supporters.py",
-    "shots13_gtmi.py",
-    "shots14_tests.py",
+    "chapters/shots08_structure.py",
+    "chapters/shots09_science.py",
+    "chapters/shots10_obstacles.py",
+    "chapters/shots11_data.py",
+    "chapters/shots12_supporters.py",
+    "chapters/shots13_gtmi.py",
+    "chapters/shots14_tests.py",
 )
 
 RELATIONAL_PAT = re.compile(
@@ -183,7 +183,7 @@ def test_wave9f_representative_refactored_scenes_construct(
     config.save_last_frame = False
     config.verbosity = "ERROR"
 
-    mod = importlib.import_module(module_name)
+    mod = importlib.import_module(module_name if "." in module_name else f"chapters.{module_name}")
     cls = getattr(mod, scene_name)
     sc = cls()
     sc.animate_mode = False
@@ -245,8 +245,8 @@ def test_retention_7a68378f_flat_2d_hud_locked_in_frame(
     config.save_last_frame = False
     config.verbosity = "ERROR"
 
-    ch_mod = importlib.import_module(anim_mod)
-    sh_mod = importlib.import_module(shots_mod)
+    ch_mod = importlib.import_module(anim_mod if "." in anim_mod else f"chapters.{anim_mod}")
+    sh_mod = importlib.import_module(shots_mod if "." in shots_mod else f"chapters.{shots_mod}")
     scene = getattr(ch_mod, chap_cls)()
     scene.init_cues(build_dir=ROOT)
     scene.play = lambda *a, **kw: None
@@ -305,10 +305,10 @@ def test_retention_c8f0ef26_midvideo_rehook_beat_handlers_use_word_timestamps(
     config.save_last_frame = False
     config.verbosity = "ERROR"
 
-    from arabic_text import WriteRTL
+    from pipeline.arabic_text import WriteRTL
 
-    ch_mod = importlib.import_module(anim_mod)
-    sh_mod = importlib.import_module(shots_mod)
+    ch_mod = importlib.import_module(anim_mod if "." in anim_mod else f"chapters.{anim_mod}")
+    sh_mod = importlib.import_module(shots_mod if "." in shots_mod else f"chapters.{shots_mod}")
     scene = getattr(ch_mod, chap_cls)()
     scene.init_cues(build_dir=ROOT)
 
@@ -344,9 +344,8 @@ def test_retention_c8f0ef26_ch14_closing_bridge_uses_word_timestamps_and_hud_loc
     config.save_last_frame = False
     config.verbosity = "ERROR"
 
-    import anim14_tests
-    import shots14_tests
-    from arabic_text import WriteRTL
+    from chapters import anim14_tests, shots14_tests
+    from pipeline.arabic_text import WriteRTL
 
     scene = anim14_tests.Chapter14()
     scene.init_cues(build_dir=ROOT)

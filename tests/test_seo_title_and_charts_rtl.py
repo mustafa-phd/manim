@@ -25,7 +25,7 @@ sys.path.insert(0, _repo_root_str)
 
 import qc_local  # noqa: E402
 from components import charts, shot_helpers, three_d  # noqa: E402
-from theme import C, WCAG_AA_LARGE, contrast_ratio  # noqa: E402
+from pipeline.theme import C, WCAG_AA_LARGE, contrast_ratio  # noqa: E402
 
 METADATA_SEO_PATH = REPO_ROOT / "deliver" / "metadata_seo.md"
 THUMB_MANIFEST_PATH = REPO_ROOT / "deliver" / "thumbnails" / "manifest.json"

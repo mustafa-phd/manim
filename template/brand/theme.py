@@ -95,9 +95,9 @@ C = SimpleNamespace(
     TRACK="#8B7AA8",         # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
     BORDER="#9E8CC0",        # card/badge/panel borders & dividers (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
     TEXT="#FFFFFF",
-    TEXT_MUTED="#CFC6E6",
     TEXT_SOFT="#D9D0F2",
     TEXT_LAVENDER="#E6DEFF",
+    TEXT_MUTED="#CFC6E6",
     MUTED="#9A92C4",
     CREAM="#FFF7E6",
     PAPER="#F6E8C8",

@@ -24,10 +24,10 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 if str(REPO_ROOT / "plan") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "plan"))
 
-import episode_facts
+from pipeline import episode_facts
 import localization_and_publish as lp
 import sources_tool
-import thumbnail_gen as tg
+from pipeline import thumbnail_gen as tg
 from shorts.scene import SHORTS_CATALOG
 
 DELIVER_DIR = REPO_ROOT / "deliver"
@@ -298,7 +298,7 @@ def test_thumbnail_gen_help_exits_zero_without_import_crash():
         if not Path(exe).exists():
             continue
         proc = subprocess.run(
-            [exe, str(REPO_ROOT / "thumbnail_gen.py"), "--help"],
+            [exe, str(REPO_ROOT / "pipeline" / "thumbnail_gen.py"), "--help"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,

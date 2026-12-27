@@ -33,7 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import audio_master  # noqa: E402
+from pipeline import audio_master  # noqa: E402
 import qc_local  # noqa: E402
 
 # Constructed via concatenation so repo-wide disclaimer scanners do not flag this test file.

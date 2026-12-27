@@ -32,19 +32,14 @@ from PIL import Image
 
 import shorts.cards as shorts_cards
 import shorts.theme as shorts_theme
-import theme as root_theme
-import thumbnail_gen
+from pipeline import theme as root_theme
+from pipeline import thumbnail_gen
 from shorts.captions import (
     BRIGHT_FRAME_HEX,
     DEFAULT_CAPTION_STYLE,
     LRI,
-    MIN_CAPTION_BACKING_OPACITY,
     PDI,
     RLM,
-    CaptionCue,
-    ShortsCaptionStyle,
-    export_srt,
-    export_webvtt,
     format_rtl_bidi_cue,
     validate_caption_cues,
     validate_rtl_bidi_text,
@@ -103,7 +98,7 @@ from shorts.theme import (
     validate_shorts_palette,
     wcag_ok,
 )
-from thumbnail_gen import (
+from pipeline.thumbnail_gen import (
     DEFAULT_AB_VARIANTS,
     DEFAULT_MANIFEST_JSON,
     DEFAULT_OUTPUT_PNG,
@@ -117,7 +112,6 @@ from thumbnail_gen import (
     generate_thumbnail,
     hex_to_rgb,
     load_noto_kufi_font,
-    measure_region_contrast,
     resolve_noto_kufi_bold,
 )
 
@@ -388,7 +382,7 @@ def test_no_image_sources_md_exists_or_referenced():
         REPO_ROOT / "shorts" / "theme.py",
         REPO_ROOT / "shorts" / "cards.py",
         REPO_ROOT / "shorts" / "scene.py",
-        REPO_ROOT / "thumbnail_gen.py",
+        REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         DEFAULT_MANIFEST_JSON,
     ]
     for path in created_files:
@@ -419,7 +413,7 @@ def test_zero_forbidden_illustration_disclaimer_phrase():
 
     text_targets = [
         *sorted((REPO_ROOT / "shorts").glob("*.py")),
-        REPO_ROOT / "thumbnail_gen.py",
+        REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         REPO_ROOT / "tests" / "test_shorts_thumbnails.py",
         *sorted(
             p
@@ -515,7 +509,7 @@ def test_thumbnail_gen_strict_noto_kufi_arabic_enforcement(monkeypatch):
     assert REQUIRED_FONT_FAMILY == "Noto Kufi Arabic"
 
     # Source/AST guard: thumbnail_gen.py must never call ImageFont.load_default()
-    src = (REPO_ROOT / "thumbnail_gen.py").read_text(encoding="utf-8")
+    src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")
     tree = ast.parse(src, filename="thumbnail_gen.py")
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):

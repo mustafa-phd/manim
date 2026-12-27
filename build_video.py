@@ -68,46 +68,46 @@ DEFAULT_SHORT_SCENE = "IraqTrillionShortScene"
 LOCALIZATION_SCRIPT = REPO_ROOT / "scripts" / "localization_and_publish.py"
 
 DEFAULT_SMOKE_TARGETS = [
-    ("shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
-    ("shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
-    ("shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
+    ("chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
+    ("chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
+    ("chapters/shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
 ]
 
 CHAPTERS = [
-    (1, "anim01_opening.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
-    (2, "anim02_promises.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
-    (3, "anim03_cloud.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
-    (4, "anim04_money.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
-    (5, "anim05_budget.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
-    (6, "anim06_origin.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
-    (7, "anim07_boycott.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
-    (8, "anim08_structure.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
-    (9, "anim09_science.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
-    (10, "anim10_obstacles.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
-    (11, "anim11_data.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
-    (12, "anim12_supporters.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
-    (13, "anim13_gtmi.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
-    (14, "anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
+    (1, "chapters/anim01_opening.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
+    (2, "chapters/anim02_promises.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
+    (3, "chapters/anim03_cloud.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
+    (4, "chapters/anim04_money.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
+    (5, "chapters/anim05_budget.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
+    (6, "chapters/anim06_origin.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
+    (7, "chapters/anim07_boycott.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
+    (8, "chapters/anim08_structure.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
+    (9, "chapters/anim09_science.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
+    (10, "chapters/anim10_obstacles.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
+    (11, "chapters/anim11_data.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
+    (12, "chapters/anim12_supporters.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
+    (13, "chapters/anim13_gtmi.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
+    (14, "chapters/anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
 ]
 
 CHAPTER_SHOT_DEPS = {
-    1: ("shots01_opening.py",),
-    2: ("shots02_promises.py",),
-    3: ("shots03_cloud.py",),
-    4: ("shots04_money.py",),
-    5: ("shots05_budget.py", "shots04_money.py"),
-    6: ("shots06_origin.py",),
-    7: ("shots07_boycott.py",),
-    8: ("shots08_structure.py",),
-    9: ("shots09_science.py",),
-    10: ("shots10_obstacles.py",),
-    11: ("shots11_data.py",),
-    12: ("shots12_supporters.py",),
-    13: ("shots13_gtmi.py",),
-    14: ("shots14_tests.py",),
+    1: ("chapters/shots01_opening.py",),
+    2: ("chapters/shots02_promises.py",),
+    3: ("chapters/shots03_cloud.py",),
+    4: ("chapters/shots04_money.py",),
+    5: ("chapters/shots05_budget.py", "chapters/shots04_money.py"),
+    6: ("chapters/shots06_origin.py",),
+    7: ("chapters/shots07_boycott.py",),
+    8: ("chapters/shots08_structure.py",),
+    9: ("chapters/shots09_science.py",),
+    10: ("chapters/shots10_obstacles.py",),
+    11: ("chapters/shots11_data.py",),
+    12: ("chapters/shots12_supporters.py",),
+    13: ("chapters/shots13_gtmi.py",),
+    14: ("chapters/shots14_tests.py",),
 }
 
-import audio_master
+from pipeline import audio_master
 
 
 class PreflightError(RuntimeError):
@@ -303,7 +303,7 @@ def run_preflight(
 
     # 5. WCAG 2.2 AA palette gate
     try:
-        theme_mod = import_fn("theme")
+        theme_mod = import_fn("pipeline.theme")
         pairs = theme_mod.validate_all_wcag_pairs()
         checks.append({
             "name": "theme:wcag_palette",
@@ -318,7 +318,7 @@ def run_preflight(
             "required": True,
             "ok": False,
             "detail": str(exc),
-            "fix": "Run `python3 theme.py` and fix failing WCAG 2.2 AA color tokens",
+            "fix": "Run `python3 pipeline/theme.py` and fix failing WCAG 2.2 AA color tokens",
         })
 
     # 6. Canonical script (video/script-round36.txt)
@@ -349,7 +349,7 @@ def run_preflight(
             "required": True,
             "ok": False,
             "detail": f"Missing asset manifest: {manifest_file}",
-            "fix": "Run `python3 media_selector.py --resolve --offline --write-manifest`",
+            "fix": "Run `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
         })
     else:
         try:
@@ -372,7 +372,7 @@ def run_preflight(
                 "required": True,
                 "ok": False,
                 "detail": f"Malformed asset manifest: {exc}",
-                "fix": "Regenerate via `python3 media_selector.py --resolve --offline --write-manifest`",
+                "fix": "Regenerate via `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
             })
 
     # 8. Persistent brand logo (brand/logo_nobg.png)
@@ -447,7 +447,7 @@ def build_chapter_alignment_manifest(
     chapter_word_cues: dict[str, list] = {}
     for ch_num, anim_fname, _cls_name, _title in CHAPTERS:
         ch_id = f"ch{ch_num:02d}"
-        mod = importlib.import_module(Path(anim_fname).stem)
+        mod = importlib.import_module(f"chapters.{Path(anim_fname).stem}")
         chapter_word_cues[ch_id] = list(getattr(mod, "WORD_CUES", ()))
 
     # Monotonic cross-chapter alignment cursor: repeated Arabic words never jump backward
@@ -739,11 +739,12 @@ def compute_chapter_content_hash(
     dep_files: list[Path] = [
         root / anim_fname,
         *[root / sname for sname in CHAPTER_SHOT_DEPS.get(chapter_num, ())],
-        root / "theme.py",
-        root / "arabic_text.py",
-        root / "common.py",
-        root / "episode_facts.py",
-        root / "realmedia.py",
+        root / "chapters" / "anim_base.py",
+        root / "pipeline" / "theme.py",
+        root / "pipeline" / "arabic_text.py",
+        root / "pipeline" / "common.py",
+        root / "pipeline" / "episode_facts.py",
+        root / "pipeline" / "realmedia.py",
         *component_files,
         root / "assets" / "media_manifest.json",
         root / "build" / "alignment-manifest.json",
@@ -1239,7 +1240,11 @@ def discover_shot_classes(repo_root=REPO_ROOT):
     root = Path(repo_root)
     by_name = {}
     by_file = {}
-    for p in sorted(root.glob("shots*.py")):
+    shot_candidates = sorted(
+        list((root / "chapters").glob("shots*.py")) if (root / "chapters").is_dir() else []
+    ) + sorted(root.glob("shots*.py"))
+    for p in shot_candidates:
+        rel_name = p.relative_to(root).as_posix()
         tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
         classes = []
         for node in tree.body:
@@ -1251,8 +1256,8 @@ def discover_shot_classes(repo_root=REPO_ROOT):
             start_line = min([node.lineno] + [d.lineno for d in node.decorator_list])
             end_line = node.end_lineno or node.lineno
             classes.append((node.name, start_line, end_line))
-            by_name[node.name] = (p.name, start_line, end_line)
-        by_file[p.name] = classes
+            by_name[node.name] = (rel_name, start_line, end_line)
+        by_file[rel_name] = classes
     return by_name, by_file
 
 
@@ -1348,7 +1353,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
 
     # Untracked shots*.py files count as modified
     rc_untracked, out_untracked = _git_run(
-        ["ls-files", "--others", "--exclude-standard", "--", "shots*.py"],
+        ["ls-files", "--others", "--exclude-standard", "--", "chapters/shots*.py", "shots*.py"],
         repo_root=repo_root,
     )
     if rc_untracked == 0:
@@ -1359,7 +1364,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
 
     if base_ref:
         rc, diff_out = _git_run(
-            ["diff", "--unified=0", base_ref, "--", "shots*.py"],
+            ["diff", "-M", "--unified=0", base_ref, "--", "chapters/shots*.py", "shots*.py"],
             repo_root=repo_root,
         )
         if rc == 0 and diff_out:
@@ -1367,7 +1372,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
         return matched
 
     # 1. Working tree & staged changes vs HEAD
-    rc, diff_wt = _git_run(["diff", "--unified=0", "HEAD", "--", "shots*.py"], repo_root=repo_root)
+    rc, diff_wt = _git_run(["diff", "-M", "--unified=0", "HEAD", "--", "chapters/shots*.py", "shots*.py"], repo_root=repo_root)
     if rc == 0 and diff_wt:
         _add(parse_git_diff_modified_shots(diff_wt, by_file))
     if matched:
@@ -1385,7 +1390,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
         if rc_mb == 0 and mb_sha:
             if mb_sha != head_sha:
                 rc_br, diff_br = _git_run(
-                    ["diff", "--unified=0", f"{mb_sha}..HEAD", "--", "shots*.py"],
+                    ["diff", "-M", "--unified=0", f"{mb_sha}..HEAD", "--", "chapters/shots*.py", "shots*.py"],
                     repo_root=repo_root,
                 )
                 if rc_br == 0 and diff_br:
@@ -1406,6 +1411,9 @@ def resolve_smoke_targets(shots=None, modified_only=True, base_ref=None, repo_ro
 
     if modified_only:
         mod_shots = detect_modified_shots(base_ref=base_ref, repo_root=repo_root)
+        if len(mod_shots) > 12:
+            # Repo-wide refactor touching many shots: render canonical representative smoke targets
+            return list(DEFAULT_SMOKE_TARGETS)
         return [(fname, cls_name, f"smoke_{cls_name}.png") for fname, cls_name in mod_shots]
 
     return list(DEFAULT_SMOKE_TARGETS)

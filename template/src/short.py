@@ -25,7 +25,6 @@ from short_captions import ShortCaptionTrack, generate_short_captions          #
 from synced_scene import SyncedScene, spans_from_starts                        # noqa: E402
 from theme import DUR                                                          # noqa: E402
 from theme_vertical import (                                                   # noqa: E402
-    C_VERTICAL,
     MIN_FONT_SIZE,
     configure_vertical_scene,
     validate_vertical_theme,

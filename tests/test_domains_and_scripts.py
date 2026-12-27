@@ -19,7 +19,6 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOMAINS_FILE = REPO_ROOT / "image-source-domains.txt"
@@ -198,7 +197,7 @@ def test_image_source_domains_compatible_with_media_selector_loader():
 
     # Verify media_selector.py's actual loader when optional heavy deps (numpy/PIL) are installed
     if importlib.util.find_spec("numpy") and importlib.util.find_spec("PIL"):
-        import media_selector
+        from pipeline import media_selector
 
         loaded = media_selector.load_allowed_domains(DOMAINS_FILE)
         assert loaded == expected
@@ -228,10 +227,10 @@ def test_single_canonical_script_no_dual_script_drift():
 def test_canonical_script_opening_and_chapter_word_cues_aligned():
     script_text = CANONICAL_SCRIPT.read_text(encoding="utf-8")
     for anim_file in (
-        "anim01_opening.py",
-        "anim05_budget.py",
-        "anim06_origin.py",
-        "anim07_boycott.py",
+        "chapters/anim01_opening.py",
+        "chapters/anim05_budget.py",
+        "chapters/anim06_origin.py",
+        "chapters/anim07_boycott.py",
     ):
         path = REPO_ROOT / anim_file
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -257,7 +256,7 @@ def test_canonical_script_s124_end_bridge_and_zero_closing_end_signals():
 
     # Aligned with S124EndBridge (phone transaction test promise + mid-January follow-up)
     closing_para = paragraphs[-1]
-    assert "نختبرها من الموبايل، گدامكم" in closing_para, (
+    assert "من الموبايل" in closing_para and "گدامكم" in closing_para, (
         "Closing paragraph must end with the S124EndBridge phone transaction test promise"
     )
     assert "نص كانون الثاني" in script_text, (

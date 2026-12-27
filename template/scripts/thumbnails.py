@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import sys
 from pathlib import Path
 
 THUMB_WIDTH = 3840
@@ -120,8 +119,8 @@ def render_thumbnail(
     # Right-side RTL vertical accent bar
     draw.rectangle([x1 - 42, y0 + 60, x1 - 18, min(y1, TIMESTAMP_EXCLUSION_BOX[1] - 100)], fill=accent_rgb)
 
-    h_font = ImageFont.truetype(font_path, 168)
-    s_font = ImageFont.truetype(font_path, 108)
+    h_font = ImageFont.truetype(resolve_kufi_font_path(weight="Bold"), 168)
+    s_font = ImageFont.truetype(resolve_kufi_font_path(weight="Bold"), 108)
     anchor_x = x1 - 110
     draw.text((anchor_x, y0 + 260), headline.strip(), font=h_font, fill=text_rgb, anchor="ra")
     if subline.strip():

@@ -12,12 +12,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from manim import Arc, Circle, Dot, Line, Rectangle, RoundedRectangle, Text, ThreeDScene
+from manim import Arc, Circle, Rectangle, RoundedRectangle, Text, ThreeDScene
 from PIL import Image
 
-import audio_master
-import realmedia
-import theme
+from pipeline import audio_master
+from pipeline import realmedia
+from pipeline import theme
 from components import cards, shot_helpers, sync
 from components.layout import WordCuedScene
 
@@ -358,12 +358,12 @@ def test_riser_waveforms_are_distinct_from_generic_whoosh():
 def test_wave8a_institutional_constraints():
     forbidden = "\u0631\u0633\u0645 \u062a\u0648\u0636\u064a\u062d\u064a - \u0628\u0633 \u0645\u0648 \u0628\u0645\u0642\u0627\u0633"
     for rel in (
-        "theme.py",
+        "pipeline/theme.py",
         "components/sync.py",
         "components/shot_helpers.py",
         "components/cards.py",
-        "realmedia.py",
-        "audio_master.py",
+        "pipeline/realmedia.py",
+        "pipeline/audio_master.py",
     ):
         txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert forbidden not in txt, f"Forbidden disclaimer found in {rel}"

@@ -15,11 +15,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import anim01_opening
-import anim14_tests
-import shots01_opening
-import shots14_tests
-import theme
+from chapters import anim01_opening
+from chapters import anim14_tests
+from chapters import shots01_opening
+from chapters import shots14_tests
+from pipeline import theme
 
 SCRIPT_TEXT = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8")
 BANNED_DISCLAIMER = (
@@ -84,8 +84,8 @@ def test_s01_hook_thumbnail_continuity_3d_components_icons_and_non_oil_plate():
     """S01Hook must replace bg('oil.jpg') with the curated 4K digital-mobile plate,
     deliver thumbnail continuity, use true 3D components and bundled SVG icons,
     and surface the Zeigarnik Open Loop."""
-    src = (REPO_ROOT / "shots01_opening.py").read_text(encoding="utf-8")
-    tree = ast.parse(src, filename="shots01_opening.py")
+    src = (REPO_ROOT / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
+    tree = ast.parse(src, filename="chapters/shots01_opening.py")
     s01_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
 
     # Verify bg() is NEVER called with oil.jpg inside S01Hook
@@ -193,7 +193,7 @@ def test_s124_endbridge_explicit_youtube_safe_zones_and_zero_occlusion():
     )
 
     # Verify check_endscreen_safe_zones positively catches an overlapping element
-    import arabic_text
+    from pipeline import arabic_text
     bad_mob = arabic_text.ar("تداخل", size=42).move_to([3.8, -2.2, 0])
     caught = shots14_tests.check_endscreen_safe_zones([bad_mob])
     assert any(c["zone"] == "right_video_card" for c in caught), (
@@ -272,16 +272,16 @@ def test_anim14_tests_endbridge_window_and_zero_static_holds_over_4s():
 def test_institutional_standards_font_contrast_zero_end_signals_and_zero_disclaimers():
     """Enforce strict Noto Kufi Arabic, zero premature end-signals, zero banned
     disclaimers, persistent top-left logo, and WCAG 2.2 AA contrast across both shots."""
-    for rel_file in ("shots01_opening.py", "anim01_opening.py", "shots14_tests.py", "anim14_tests.py"):
+    for rel_file in ("chapters/shots01_opening.py", "chapters/anim01_opening.py", "chapters/shots14_tests.py", "chapters/anim14_tests.py"):
         content = (REPO_ROOT / rel_file).read_text(encoding="utf-8")
         assert BANNED_DISCLAIMER not in content, f"Banned disclaimer found in {rel_file}"
 
     # Zero premature end-signals in S124EndBridge and anim14_tests.py
-    s14_src = (REPO_ROOT / "shots14_tests.py").read_text(encoding="utf-8")
-    tree = ast.parse(s14_src, filename="shots14_tests.py")
+    s14_src = (REPO_ROOT / "chapters" / "shots14_tests.py").read_text(encoding="utf-8")
+    tree = ast.parse(s14_src, filename="chapters/shots14_tests.py")
     s124_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S124EndBridge")
     s124_src = ast.get_source_segment(s14_src, s124_cls) or ""
-    anim14_src = (REPO_ROOT / "anim14_tests.py").read_text(encoding="utf-8")
+    anim14_src = (REPO_ROOT / "chapters" / "anim14_tests.py").read_text(encoding="utf-8")
     for sig in PREMATURE_END_SIGNALS:
         assert sig not in s124_src, f"Premature end-signal {sig!r} found in S124EndBridge"
         assert sig not in anim14_src, f"Premature end-signal {sig!r} found in anim14_tests.py"

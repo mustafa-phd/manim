@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import media_selector  # noqa: E402
+from pipeline import media_selector  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -75,7 +75,7 @@ def test_multidomain_allowlist_and_ssrf_validation(monkeypatch):
 def test_ast_timeout_enforced_on_all_subprocess_and_network_calls_in_media_selector():
     """Every subprocess.run/check_output/check_call and requests/urllib HTTP call
     in media_selector.py MUST specify an explicit `timeout=` keyword argument."""
-    src_path = REPO_ROOT / "media_selector.py"
+    src_path = REPO_ROOT / "pipeline" / "media_selector.py"
     tree = ast.parse(src_path.read_text(encoding="utf-8"), filename=str(src_path))
 
     sub_methods = {"run", "check_output", "check_call", "call"}
@@ -117,7 +117,7 @@ def test_ast_timeout_enforced_on_all_subprocess_and_network_calls_in_media_selec
 def test_complete_140_shot_discovery_zero_missed_classes():
     # Ground truth: count all Scene subclasses across shots01..shots14
     expected_scenes = set()
-    for p in sorted(REPO_ROOT.glob("shots[0-9][0-9]_*.py")):
+    for p in sorted((REPO_ROOT / "chapters").glob("shots[0-9][0-9]_*.py")):
         tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
         for node in tree.body:
             if isinstance(node, ast.ClassDef):

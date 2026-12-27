@@ -29,7 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from audio_master import escape_ffmpeg_filter_path  # noqa: E402
+from pipeline.audio_master import escape_ffmpeg_filter_path  # noqa: E402
 
 # Ensure repository root stays ahead of template/scripts inserted by audio_master
 if str(REPO_ROOT) in sys.path:
@@ -116,7 +116,14 @@ QUALITY_WEIGHTS = {
 MAX_STATIC_HOLD_SECONDS = 4.0
 STRICT_HOLD_SHOT_FILES = ("shots11_data.py", "shots14_tests.py")
 STRICT_STATIC_HOLD_SECONDS = 1.0
-CORE_MODULES = ("theme", "arabic_text", "audio_master", "build_video", "components", "realmedia")
+CORE_MODULES = (
+    "pipeline.theme",
+    "pipeline.arabic_text",
+    "pipeline.audio_master",
+    "build_video",
+    "components",
+    "pipeline.realmedia",
+)
 
 # Exact WCAG 2.2 sRGB linearization LUT (0.04045 threshold)
 _SRGB_LIN_LUT = tuple(
@@ -436,7 +443,7 @@ def parse_args(argv=None):
 
 def check_wcag_contrast():
     """Verify exhaustive WCAG 2.2 AA contrast across main theme and vertical Shorts palettes."""
-    import theme
+    from pipeline import theme
     from shorts import theme as shorts_theme
 
     try:
@@ -624,7 +631,9 @@ def _find_premature_closing_promises(root):
                     f"video/script-round36.txt: premature future-dated closing promise {snippet!r}"
                 )
 
-    shots14_path = root / "shots14_tests.py"
+    shots14_path = root / "chapters" / "shots14_tests.py"
+    if not shots14_path.is_file():
+        shots14_path = root / "shots14_tests.py"
     if shots14_path.is_file():
         for lineno, literal in _non_docstring_string_literals(shots14_path):
             for pat in _PREMATURE_PROMISE_PATTERNS:
@@ -644,8 +653,13 @@ def check_retention_pacing(
 ):
     """Audit literal & computed static holds across shots*.py/anim*.py and flag premature closing promises."""
     root = Path(repo_root)
-    shot_files = sorted(root.glob("shots*.py"))
-    anim_files = sorted(root.glob("anim*.py"))
+    chapters_dir = root / "chapters"
+    shot_files = sorted(
+        list(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
+    ) + sorted(root.glob("shots*.py"))
+    anim_files = sorted(
+        list(chapters_dir.glob("anim*.py")) if chapters_dir.is_dir() else []
+    ) + sorted(root.glob("anim*.py"))
     violations = []
     waits_checked = 0
 
@@ -678,7 +692,7 @@ def check_retention_pacing(
 
 def check_media_mastering_readiness(timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Verify local sandbox FFmpeg/ffprobe binaries and canonical -14 LUFS mastering readiness."""
-    import audio_master
+    from pipeline import audio_master
 
     errors = []
     versions = {}

@@ -17,7 +17,7 @@ EPISODES_DIR ?= episodes
 .PHONY: help new-episode assets assets-offline captions short-captions validate-captions \
         sfx align thumbnails preflight smoke draft preview master finalize \
         dubbing-stems stems package short short-4k short-all short-package \
-        test test-audio qc clean
+        test test-audio lint qc clean
 
 help:
 	@echo "Institutional Arabic Manim Pipeline Targets:"
@@ -31,7 +31,7 @@ help:
 	@echo "  validate-captions Validate all deliver/captions*.{srt,vtt} against Netflix Arabic rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
-	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (thumbnail_gen.py --ab-variants)"
+	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (pipeline/thumbnail_gen.py --ab-variants)"
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
@@ -46,6 +46,7 @@ help:
 	@echo "  short-package     Package rendered vertical Short with -14 LUFS & captions (VIDEO=... [OUT=...])"
 	@echo "  test              Run the full root + template pytest suites"
 	@echo "  test-audio        Run fast workflow, audio mastering, Makefile, and caption tests"
+	@echo "  lint              Run Ruff static lint checks across the repository"
 	@echo "  qc                Run local 100/100 QC gate (SHOTS=...)"
 	@echo "  clean             Remove generated render caches and temporary artifacts"
 
@@ -64,10 +65,10 @@ preflight: validate-captions
 	$(PYTHON) build_video.py --preflight
 
 assets:
-	$(PYTHON) media_selector.py --resolve --write-manifest
+	$(PYTHON) pipeline/media_selector.py --resolve --write-manifest
 
 assets-offline:
-	$(PYTHON) media_selector.py --resolve --offline --write-manifest
+	$(PYTHON) pipeline/media_selector.py --resolve --offline --write-manifest
 
 captions:
 	$(PYTHON) build_video.py --captions
@@ -88,7 +89,7 @@ align:
 	$(PYTHON) build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),)
 
 thumbnails:
-	$(PYTHON) thumbnail_gen.py --ab-variants
+	$(PYTHON) pipeline/thumbnail_gen.py --ab-variants
 
 smoke:
 	$(PYTHON) build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
@@ -143,13 +144,16 @@ short-package:
 
 test:
 	$(PYTHON) -m pytest -v tests/
-	$(PYTHON) -m pytest -v -o "pythonpath=template template/scripts template/brand" template/tests/
+	$(PYTHON) -m pytest -v -o "pythonpath=template template/scripts template/brand ." template/tests/
 
 test-audio:
 	$(PYTHON) -m pytest -v tests/test_audio_and_workflow.py
+
+lint:
+	ruff check --select F401,UP035 .
 
 qc:
 	$(PYTHON) qc_local.py $(if $(SHOTS),--shots $(SHOTS),)
 
 clean:
-	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/
+	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ chapters/__pycache__/ shorts/__pycache__/

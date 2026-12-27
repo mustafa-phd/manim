@@ -13,9 +13,8 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-from manim import Prism
 
-import arabic_text
+from pipeline import arabic_text
 import build_video
 from shorts.cards import (
     LRI,
@@ -267,7 +266,7 @@ def test_dubbing_stems_cli_wiring(tmp_path):
     stems_out = tmp_path / "dubbing_stems"
 
     with mock.patch(
-        "audio_master.export_dubbing_stems",
+        "pipeline.audio_master.export_dubbing_stems",
         return_value={
             "ok": True,
             "out_dir": stems_out,
@@ -313,7 +312,7 @@ def test_build_package_delivery_cmd_and_real_packaging(tmp_path):
     files_slice = cmd[files_idx + 1 : (next_flags[0] if next_flags else len(cmd))]
     assert str(metadata_md) not in files_slice
     assert str(sources_json) not in files_slice
-    assert str(short_srt) not in files_slice
+    assert str(short_srt) in files_slice
     assert str(sample_srt) in files_slice
 
     # Run real package_delivery.py end-to-end
@@ -346,7 +345,7 @@ def test_mezzanine_concat_and_real_sfx_merge(tmp_path):
     # Verify build_master_sfx_timeline delegates to audio_master.merge_chapter_sfx_timelines
     sfx_out = tmp_path / "sfx_merged.json"
     with mock.patch(
-        "audio_master.merge_chapter_sfx_timelines",
+        "pipeline.audio_master.merge_chapter_sfx_timelines",
         return_value=(
             {"total_duration_s": 120.0, "events": [{"name": "transition", "time_s": 60.0}]},
             sfx_out,
@@ -365,7 +364,7 @@ def test_mezzanine_concat_and_real_sfx_merge(tmp_path):
 
     # Verify concat_chapters_crossfade uses audio_master.concat_chapters_mezzanine with ffv1
     with mock.patch(
-        "audio_master.concat_chapters_mezzanine", return_value=out_mp4
+        "pipeline.audio_master.concat_chapters_mezzanine", return_value=out_mp4
     ) as m_concat:
         res = build_video.concat_chapters_crossfade(
             [ch1, ch2], out_mp4, mezzanine_codec="ffv1", delivery=False
@@ -376,7 +375,7 @@ def test_mezzanine_concat_and_real_sfx_merge(tmp_path):
         assert m_concat.call_args.kwargs["delivery"] is False
 
     with mock.patch(
-        "audio_master.concat_chapters_mezzanine", return_value=out_mp4
+        "pipeline.audio_master.concat_chapters_mezzanine", return_value=out_mp4
     ) as m_concat_prev:
         build_video.concat_chapters_crossfade(
             [ch1, ch2], out_mp4, delivery=True
@@ -400,7 +399,7 @@ def test_draft_profile_and_deterministic_output_resolution(tmp_path):
 
     resolved = build_video._resolve_rendered_output(
         fake_media,
-        "anim01_opening.py",
+        "chapters/anim01_opening.py",
         "Chapter01",
         "480p15",
     )
@@ -409,18 +408,20 @@ def test_draft_profile_and_deterministic_output_resolution(tmp_path):
 
 def test_content_hash_includes_shared_deps_and_components(tmp_path):
     # Create a miniature fake repo with chapter + shared deps to verify hash invalidation
+    (tmp_path / "chapters").mkdir()
+    (tmp_path / "pipeline").mkdir()
     (tmp_path / "components").mkdir()
     (tmp_path / "assets").mkdir()
-    (tmp_path / "anim01_opening.py").write_text("# ch1\n", encoding="utf-8")
-    (tmp_path / "theme.py").write_text("COLOR = '#111111'\n", encoding="utf-8")
-    (tmp_path / "arabic_text.py").write_text("FONT = 'Noto'\n", encoding="utf-8")
+    (tmp_path / "chapters/anim01_opening.py").write_text("# ch1\n", encoding="utf-8")
+    (tmp_path / "pipeline/theme.py").write_text("COLOR = '#111111'\n", encoding="utf-8")
+    (tmp_path / "pipeline/arabic_text.py").write_text("FONT = 'Noto'\n", encoding="utf-8")
     (tmp_path / "components" / "charts.py").write_text("BAR = 1\n", encoding="utf-8")
     (tmp_path / "assets" / "media_manifest.json").write_text('{"v": 1}\n', encoding="utf-8")
 
     h_base = build_video.compute_chapter_content_hash(1, mode="preview", repo_root=tmp_path)
 
     # Editing theme.py invalidates hash
-    (tmp_path / "theme.py").write_text("COLOR = '#222222'\n", encoding="utf-8")
+    (tmp_path / "pipeline/theme.py").write_text("COLOR = '#222222'\n", encoding="utf-8")
     h_theme = build_video.compute_chapter_content_hash(1, mode="preview", repo_root=tmp_path)
     assert h_theme != h_base
 

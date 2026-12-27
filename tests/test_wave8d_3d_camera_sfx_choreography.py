@@ -26,14 +26,14 @@ import sys
 from pathlib import Path
 
 import pytest
-from manim import Dot, Group, ImageMobject, MarkupText, Rectangle, Scene, ThreeDScene, VGroup
+from manim import ImageMobject, MarkupText, Rectangle, Scene, ThreeDScene
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import arabic_text
-import theme
+from pipeline import arabic_text
+from pipeline import theme
 from components import icons, layout, shot_helpers, sync
 
 SHOT_HELPERS_PATH = REPO_ROOT / "components" / "shot_helpers.py"
