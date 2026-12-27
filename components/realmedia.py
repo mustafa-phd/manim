@@ -29,6 +29,7 @@ from components.plates import (
     atomic_save_image as _atomic_save,
     atomic_save_image as atomic_save_image,
     cache_key as _cache_key,
+    composite_radial_glow,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
     make_clean_indigo_backdrop as make_clean_indigo_backdrop,
@@ -391,9 +392,12 @@ def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half
         else:
             r = _grade(_cover(_open(right_name), w, h), darken, tint)
             l = _grade(_cover(_open(left_name), w, h), darken, tint)
-        mask = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(mask).rectangle([int(w * seam), 0, w, h], fill=255)
-        img = Image.composite(r, l, mask.filter(ImageFilter.GaussianBlur(blur)))
+        mask_1d = Image.new("L", (w, 1), 0)
+        ImageDraw.Draw(mask_1d).rectangle([int(w * seam), 0, w, 0], fill=255)
+        if blur > 0:
+            mask_1d = mask_1d.filter(ImageFilter.GaussianBlur(blur))
+        mask = mask_1d.resize((w, h), Image.Resampling.NEAREST)
+        img = Image.composite(r, l, mask)
         img = _scrim(_scrim(_vignette(img, 0.45), "top", 0.75, 0.4), "bottom", 0.8, 0.45)
         _atomic_save(img, out, quality=92)
     return _plate(out)
@@ -886,11 +890,13 @@ def delivery_driver_plate():
         img = ImageEnhance.Brightness(ImageEnhance.Contrast(
             ImageEnhance.Color(img).enhance(1.16)).enhance(1.12)).enhance(0.76)
         img = Image.blend(img, Image.new("RGB", (w, h), INDIGO), 0.28)
-        glow_img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        ImageDraw.Draw(glow_img).ellipse([w * 0.42, h * 0.05, w * 1.08, h * 1.02],
-                                         fill=(255, 168, 72, 62))
-        img = Image.alpha_composite(img.convert("RGBA"),
-                                    glow_img.filter(ImageFilter.GaussianBlur(120))).convert("RGB")
+        img = composite_radial_glow(
+            img,
+            (w * 0.42, h * 0.05, w * 1.08, h * 1.02),
+            (255, 168, 72),
+            alpha=62,
+            blur_radius=120,
+        )
         img = _scrim(_scrim(_scrim(_vignette(img, 0.44), "left", 0.90, 0.56),
                             "top", 0.58, 0.34), "bottom", 0.64, 0.34)
         _atomic_save(img, out, quality=93)
