@@ -72,8 +72,11 @@ _VTT_TIMING_RE = re.compile(
 )
 _BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 
+CANONICAL_PRIMARY_TITLE_AR = (
+    "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس ورسوم التطبيقات"
+)
 LOCALIZED_TITLE_EN = (
-    "Iraq's Digital Economy Ministry: End Paperwork or Tax Delivery Apps?"
+    "Iraq's Digital Economy Ministry: Iraq Pass & App Fees Reality"
 )
 LOCALIZED_DESCRIPTION_EN = (
     "Your paperwork and your wallet are both on the line. Iraq's Minister of Digital "
@@ -769,6 +772,17 @@ def translate_cues_to_english(ar_cues: Sequence[SubtitleCue]) -> list[SubtitleCu
     return en_cues
 
 
+def parse_primary_title_from_metadata_seo(metadata_path: Path) -> str:
+    """Extract the canonical primary Arabic YouTube title from Section 1 of `deliver/metadata_seo.md`."""
+    text = metadata_path.read_text(encoding="utf-8")
+    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec1:
+        m_bt = re.search(r"`([^`]+)`", m_sec1.group(0))
+        if m_bt:
+            return m_bt.group(1).strip()
+    return CANONICAL_PRIMARY_TITLE_AR
+
+
 def parse_chapters_from_metadata_seo(metadata_path: Path) -> list[dict[str, object]]:
     """Extract monotonic chapter timestamps from `deliver/metadata_seo.md` and pair with EN titles."""
     text = metadata_path.read_text(encoding="utf-8")
@@ -885,6 +899,11 @@ def export_en_captions(
         if metadata_seo_path.is_file()
         else []
     )
+    primary_title_ar = (
+        parse_primary_title_from_metadata_seo(metadata_seo_path)
+        if metadata_seo_path.is_file()
+        else CANONICAL_PRIMARY_TITLE_AR
+    )
 
     manifest: dict[str, object] = {
         "schema_version": "1.0.0",
@@ -894,6 +913,7 @@ def export_en_captions(
         "source_language": "ar-IQ",
         "target_language": "en",
         "master_locked": True,
+        "primary_title_ar": primary_title_ar,
         "localized_title": LOCALIZED_TITLE_EN,
         "localized_description": LOCALIZED_DESCRIPTION_EN,
         "chapters": chapters,
