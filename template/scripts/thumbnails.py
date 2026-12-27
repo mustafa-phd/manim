@@ -114,6 +114,8 @@ def validate_thumbnail_spec(
         "height": height,
         "aspect_ratio": "9:16" if height > width else "16:9",
         "font": AR_FONT,
+        "hero_render_mode": "modeg_indigo_identity",
+        "emblem_style": "clean_white_square",
         "logo_allowed": False,
         "divider_lines": 0,
         "bg": C.BG,

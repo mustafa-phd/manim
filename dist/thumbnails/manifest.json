@@ -2,12 +2,12 @@
   "profile": "youtube-4k",
   "platform": "youtube",
   "variant_id": "variant_a",
-  "hero_style": "editorial_skyline",
-  "hero_render_mode": "cinematic_editorial",
+  "hero_style": "modeg_indigo_ishtar",
+  "hero_render_mode": "modeg_indigo_identity",
   "hero_embedded_text": false,
-  "backdrop_mode": "photographic_scrim",
-  "backdrop_source": "assets/cover_plates/baghdad_tigris_dusk_4k.jpg",
-  "emblem_style": "obsidian_glass_crest",
+  "backdrop_mode": "indigo_ishtar_relief",
+  "backdrop_source": "assets/emblems/modeg-bg.png",
+  "emblem_style": "clean_white_square",
   "divider_lines": 0,
   "output_path": "dist/thumbnails/iraq_trillion_4k.png",
   "width": 3840,
@@ -28,8 +28,8 @@
     "total": 6
   },
   "wcag_contrast": {
-    "question_primary": 17.81,
-    "question_secondary": 7.02
+    "question_primary": 18.83,
+    "question_secondary": 9.97
   },
   "safe_box": [
     384,
@@ -45,16 +45,16 @@
   ],
   "rendered_boxes": {
     "question_primary": [
-      1677,
-      987,
-      3456,
-      1194
+      401,
+      771,
+      2180,
+      978
     ],
     "question_secondary": [
-      1689,
-      1268,
-      3456,
-      1457
+      413,
+      1060,
+      2180,
+      1249
     ]
   },
   "cover_output_path": "videos/iraq-digital-govt/cover.png",
@@ -66,12 +66,12 @@
       "profile": "youtube-4k",
       "platform": "youtube",
       "variant_id": "variant_a",
-      "hero_style": "editorial_skyline",
-      "hero_render_mode": "cinematic_editorial",
+      "hero_style": "modeg_indigo_ishtar",
+      "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
-      "backdrop_mode": "photographic_scrim",
-      "backdrop_source": "assets/cover_plates/baghdad_tigris_dusk_4k.jpg",
-      "emblem_style": "obsidian_glass_crest",
+      "backdrop_mode": "indigo_ishtar_relief",
+      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "emblem_style": "clean_white_square",
       "divider_lines": 0,
       "output_path": "dist/thumbnails/iraq_trillion_4k.png",
       "width": 3840,
@@ -92,8 +92,8 @@
         "total": 6
       },
       "wcag_contrast": {
-        "question_primary": 17.81,
-        "question_secondary": 7.02
+        "question_primary": 18.83,
+        "question_secondary": 9.97
       },
       "safe_box": [
         384,
@@ -109,16 +109,16 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          1677,
-          987,
-          3456,
-          1194
+          401,
+          771,
+          2180,
+          978
         ],
         "question_secondary": [
-          1689,
-          1268,
-          3456,
-          1457
+          413,
+          1060,
+          2180,
+          1249
         ]
       },
       "cover_output_path": "videos/iraq-digital-govt/cover.png"
@@ -127,12 +127,12 @@
       "profile": "facebook-1080p",
       "platform": "facebook",
       "variant_id": "variant_a_facebook_1080p",
-      "hero_style": "editorial_skyline",
-      "hero_render_mode": "cinematic_editorial",
+      "hero_style": "modeg_indigo_ishtar",
+      "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
-      "backdrop_mode": "photographic_scrim",
-      "backdrop_source": "assets/cover_plates/baghdad_tigris_dusk_4k.jpg",
-      "emblem_style": "obsidian_glass_crest",
+      "backdrop_mode": "indigo_ishtar_relief",
+      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "emblem_style": "clean_white_square",
       "divider_lines": 0,
       "output_path": "dist/thumbnails/iraq_trillion_facebook_1080p.png",
       "width": 1920,
@@ -153,8 +153,8 @@
         "total": 6
       },
       "wcag_contrast": {
-        "question_primary": 18.14,
-        "question_secondary": 7.63
+        "question_primary": 18.76,
+        "question_secondary": 9.97
       },
       "safe_box": [
         192,
@@ -170,16 +170,16 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          864,
-          496,
-          1728,
-          596
+          226,
+          389,
+          1090,
+          489
         ],
         "question_secondary": [
-          874,
-          633,
-          1728,
-          725
+          236,
+          530,
+          1090,
+          622
         ]
       },
       "cover_output_path": "videos/iraq-digital-govt/cover_facebook_1080p.png"
@@ -190,12 +190,12 @@
       "profile": "youtube-4k",
       "platform": "youtube",
       "variant_id": "variant_a",
-      "hero_style": "editorial_skyline",
-      "hero_render_mode": "cinematic_editorial",
+      "hero_style": "modeg_indigo_ishtar",
+      "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
-      "backdrop_mode": "photographic_scrim",
-      "backdrop_source": "assets/cover_plates/baghdad_tigris_dusk_4k.jpg",
-      "emblem_style": "obsidian_glass_crest",
+      "backdrop_mode": "indigo_ishtar_relief",
+      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "emblem_style": "clean_white_square",
       "divider_lines": 0,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_a.png",
       "width": 3840,
@@ -216,8 +216,8 @@
         "total": 6
       },
       "wcag_contrast": {
-        "question_primary": 17.81,
-        "question_secondary": 7.02
+        "question_primary": 18.83,
+        "question_secondary": 9.97
       },
       "safe_box": [
         384,
@@ -233,16 +233,16 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          1677,
-          987,
-          3456,
-          1194
+          401,
+          771,
+          2180,
+          978
         ],
         "question_secondary": [
-          1689,
-          1268,
-          3456,
-          1457
+          413,
+          1060,
+          2180,
+          1249
         ]
       }
     },
@@ -250,12 +250,12 @@
       "profile": "youtube-4k",
       "platform": "youtube",
       "variant_id": "variant_b",
-      "hero_style": "editorial_orbital",
-      "hero_render_mode": "cinematic_editorial",
+      "hero_style": "modeg_indigo_relief_4k",
+      "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
-      "backdrop_mode": "photographic_scrim",
-      "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
-      "emblem_style": "obsidian_glass_crest",
+      "backdrop_mode": "indigo_ishtar_relief",
+      "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
+      "emblem_style": "clean_white_square",
       "divider_lines": 0,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_b.png",
       "width": 3840,
@@ -276,8 +276,8 @@
         "total": 7
       },
       "wcag_contrast": {
-        "question_primary": 6.2,
-        "question_secondary": 14.38
+        "question_primary": 10.3,
+        "question_secondary": 18.87
       },
       "safe_box": [
         384,
@@ -293,16 +293,16 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          1641,
-          989,
-          3456,
-          1170
+          437,
+          778,
+          2180,
+          951
         ],
         "question_secondary": [
-          1684,
-          1244,
-          3456,
-          1454
+          408,
+          1033,
+          2180,
+          1243
         ]
       }
     },
@@ -310,12 +310,12 @@
       "profile": "youtube-4k",
       "platform": "youtube",
       "variant_id": "variant_c",
-      "hero_style": "editorial_heritage",
-      "hero_render_mode": "cinematic_editorial",
+      "hero_style": "modeg_indigo_gold",
+      "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
-      "backdrop_mode": "photographic_scrim",
-      "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
-      "emblem_style": "obsidian_glass_crest",
+      "backdrop_mode": "indigo_ishtar_relief",
+      "backdrop_source": "assets/emblems/modeg-bg.png",
+      "emblem_style": "clean_white_square",
       "divider_lines": 0,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_c.png",
       "width": 3840,
@@ -336,8 +336,8 @@
         "total": 6
       },
       "wcag_contrast": {
-        "question_primary": 9.32,
-        "question_secondary": 17.69
+        "question_primary": 10.3,
+        "question_secondary": 18.54
       },
       "safe_box": [
         384,
@@ -353,16 +353,16 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          2202,
-          972,
-          3456,
-          1247
+          1000,
+          767,
+          2180,
+          1026
         ],
         "question_secondary": [
-          1676,
-          1321,
-          3456,
-          1471
+          450,
+          1108,
+          2180,
+          1254
         ]
       }
     }

@@ -156,7 +156,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
     assert "highlight_badge" not in raw_json, "Forbidden highlight_badge leaked into manifest.json"
 
     manifest = json.loads(raw_json)
-    assert manifest["hero_render_mode"] == HERO_RENDER_MODE == "cinematic_editorial"
+    assert manifest["hero_render_mode"] == HERO_RENDER_MODE == "modeg_indigo_identity"
     assert manifest["question_count"] == 2
     assert manifest["has_channel_logo"] is False
     assert manifest["bg_color"] == DARK_INDIGO
@@ -176,7 +176,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
         with Image.open(full_path) as im:
             assert im.size == (3840, 2160)
 
-        assert vmeta["hero_render_mode"] == "cinematic_editorial"
+        assert vmeta["hero_render_mode"] == "modeg_indigo_identity"
         seen_styles.add(vmeta["hero_style"])
         assert vmeta["question_count"] == 2
         assert vmeta["has_channel_logo"] is False
@@ -187,7 +187,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
         assert vmeta["wcag_contrast"]["question_primary"] >= 4.5
         assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5
 
-    assert seen_styles == {"editorial_skyline", "editorial_orbital", "editorial_heritage"}
+    assert seen_styles == {"modeg_indigo_ishtar", "modeg_indigo_relief_4k", "modeg_indigo_gold"}
     vc = manifest["variants"]["variant_c"]
     vc_combined = f"{vc['question_primary']} {vc['question_secondary']}"
     assert episode_facts.ECOMMERCE_SALES_AR in vc_combined

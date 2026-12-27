@@ -158,8 +158,8 @@ def test_thumbnails_manifest_emblem_and_zero_embedded_text() -> None:
 def test_runtime_mobject_embedded_text_inspector_catches_injected_text() -> None:
     from pipeline import thumbnail_gen as tg
 
-    assert tg.HERO_RENDER_MODE == "cinematic_editorial"
-    assert tg.EMBLEM_STYLE == "obsidian_glass_crest"
+    assert tg.HERO_RENDER_MODE == "modeg_indigo_identity"
+    assert tg.EMBLEM_STYLE == "clean_white_square"
     for spec in tg.DEFAULT_AB_VARIANTS:
         spec.validate()
         assert tg.count_cover_words(spec.question_primary) <= tg.MAX_HEADLINE_WORDS_PER_LINE

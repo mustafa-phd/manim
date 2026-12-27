@@ -187,7 +187,7 @@ def test_metadata_seo_bilingual_opening_and_3d_thumbnail_alignment():
     m_sec2 = re.search(r"## 2\. مواصفات الصورة المصغّرة(.*?)(?=\n## 3\.|\Z)", text, re.S)
     assert m_sec2 is not None
     sec2 = m_sec2.group(1)
-    assert "cinematic_editorial" in sec2
+    assert "modeg_indigo_identity" in sec2
     assert "بلا أي نص مدمج إضافي" in sec2
 
     # 14 canonical chapters and >= 24 deep HTTPS URLs preserved
@@ -247,8 +247,8 @@ def test_all_thumbnail_variants_zero_title_word_repetition_and_uniform_numerals(
         # Manifest portability & file existence
         entry = manifest["variants"][vid]
         assert entry["question_count"] == 2
-        assert entry["hero_render_mode"] == "cinematic_editorial"
-        assert entry["emblem_style"] == "obsidian_glass_crest"
+        assert entry["hero_render_mode"] == "modeg_indigo_identity"
+        assert entry["emblem_style"] == "clean_white_square"
         assert entry["divider_lines"] == 0
         assert entry["width"] == 3840 and entry["height"] == 2160
         assert entry["font_family"] == "Noto Kufi Arabic"
@@ -267,12 +267,12 @@ def test_thumbnail_spec_rejects_mixed_numeral_systems():
 
 
 def test_editorial_backdrop_and_crest_contain_zero_embedded_arabic_text():
-    assert tg.HERO_RENDER_MODE == "cinematic_editorial"
+    assert tg.HERO_RENDER_MODE == "modeg_indigo_identity"
     assert not hasattr(tg, "_build_3d_hero_mobject")
-    src = inspect.getsource(tg._build_editorial_backdrop) + "\n" + inspect.getsource(tg._draw_ministry_emblem_crest)
-    # No Arabic characters embedded inside backdrop or crest builders (all text belongs in the 2 right-column questions)
+    src = inspect.getsource(tg._build_editorial_backdrop) + "\n" + inspect.getsource(tg._draw_ministry_emblem_square)
+    # No Arabic characters embedded inside backdrop or emblem square builders (all text belongs in the 2 headline lines)
     assert not re.search(r"[\u0600-\u06FF]", src), (
-        "Editorial backdrop/crest builders must not embed Arabic text"
+        "Backdrop/emblem builders must not embed Arabic text"
     )
 
 

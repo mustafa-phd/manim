@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Cinematic Editorial 4K 16:9 (3840x2160) Arabic Documentary Cover & Thumbnail Generator.
+"""MoDEG Indigo Identity 4K 16:9 (3840x2160) Arabic Cover & Thumbnail Generator.
 
-Flagship Netflix / Vox / Apple Editorial documentary cover standard (Alfarqadi Aliraqi):
-- Exact 4K 16:9 resolution: 3840x2160.
-- Real 4K watermark-free documentary photography (`assets/cover_plates/*.jpg`) with filmic
-  chiaroscuro color grading, subtle depth-of-field separation, and smooth directional editorial
-  scrim into deep obsidian-indigo (`#12002B` corner/scrim tonal anchor).
-- ZERO cartoon/clip-art icons, ZERO crooked 3D boxes/plaques, ZERO thin divider lines,
-  ZERO floating white-sticker emblem boxes, ZERO muddy flat purple overlays.
-- Seamless, museum-grade integration of the official Ministry of Digital Economy & Governance
-  emblem (`assets/emblems/modeg-icon.jpg`) matted onto a compact obsidian-glass & hairline-gold crest.
+Owner-mandated visual specification modeled directly on `assets/emblems/modeg-bg.png`
+in deep platform indigo (`#12002B`):
+- Platform profiles: `youtube-4k` (3840x2160), `facebook-1080p` (1920x1080), and
+  future-only `vertical-9x16` (1080x1920 — strictly disabled for `iraq-digital-govt`).
+- Deep platform indigo (`#12002B`) ground with subtle, understated architectural Ishtar Gate
+  relief texture from `assets/emblems/modeg-bg.png` (or `assets/cover_plates/ishtar_gate_relief_4k.jpg`)
+  softly blended at low opacity on the left side.
+- Official Ministry of Digital Economy & Governance emblem (`assets/emblems/modeg-icon.jpg`)
+  placed on the right side inside a clean, crisp pure-white square (`#FFFFFF`, zero inversion
+  or darkening), generously proportioned and cleanly clear of the bottom-right YouTube timestamp
+  exclusion zone.
+- Sleek, ultra-clean thin Iraqi tricolor accent strip (black / green / red, matching `modeg-bg.png`)
+  along the very bottom edge, outside the 10% safe zone.
 - Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
-- Punchy, mobile-first Arabic RTL display typography (`Noto Kufi Arabic Bold` via Pillow RAQM /
+- Bold, mobile-first Arabic RTL display typography (`Noto Kufi Arabic Bold` via Pillow RAQM /
   HarfBuzz + FriBidi — zero fallback) with `<= 4` words per line (`<= 7` total cover words).
 - Programmatic WCAG 2.2 AA/AAA contrast verified at pixel level using canonical `theme.py` helpers.
-- 10% safe margins (80% content zone) and bottom-right YouTube timestamp exclusion zone kept clear.
+- 10% safe margins (80% content zone) and bottom-right YouTube timestamp exclusion zone kept dark.
 """
 from __future__ import annotations
 
@@ -216,26 +220,33 @@ _WESTERN_DIGIT_RE = re.compile(r"[0-9]")
 _EASTERN_ARABIC_DIGIT_RE = re.compile(r"[\u0660-\u0669]")
 _FORBIDDEN_LOGO_PATTERNS = ("logo", "brand/", "brand\\")
 
-HERO_RENDER_MODE = "cinematic_editorial"
-EMBLEM_STYLE = "obsidian_glass_crest"
+HERO_RENDER_MODE = "modeg_indigo_identity"
+EMBLEM_STYLE = "clean_white_square"
+BACKDROP_MODE = "indigo_ishtar_relief"
 VALID_HERO_STYLES = (
+    "modeg_indigo_ishtar",
+    "modeg_indigo_relief_4k",
+    "modeg_indigo_gold",
+    # Backward-compatible CLI aliases mapped to the MoDEG Indigo Identity presets
     "editorial_skyline",
     "editorial_orbital",
     "editorial_heritage",
-    # Backward-compatible CLI aliases mapped to the editorial plates
     "medallion",
     "stat_gauge",
     "comparison_bars",
 )
 _HERO_STYLE_ALIASES: dict[str, str] = {
-    "medallion": "editorial_skyline",
-    "stat_gauge": "editorial_orbital",
-    "comparison_bars": "editorial_heritage",
+    "editorial_skyline": "modeg_indigo_ishtar",
+    "editorial_orbital": "modeg_indigo_relief_4k",
+    "editorial_heritage": "modeg_indigo_gold",
+    "medallion": "modeg_indigo_ishtar",
+    "stat_gauge": "modeg_indigo_relief_4k",
+    "comparison_bars": "modeg_indigo_gold",
 }
 _HERO_DEFAULT_PLATES: dict[str, Path] = {
-    "editorial_skyline": DEFAULT_PLATE_SKYLINE,
-    "editorial_orbital": DEFAULT_PLATE_ORBITAL,
-    "editorial_heritage": DEFAULT_PLATE_HERITAGE,
+    "modeg_indigo_ishtar": OFFICIAL_MODEG_BANNER,
+    "modeg_indigo_relief_4k": DEFAULT_PLATE_HERITAGE,
+    "modeg_indigo_gold": OFFICIAL_MODEG_BANNER,
 }
 
 
@@ -388,7 +399,7 @@ class ThumbnailSpec:
     """
 
     variant_id: str = "variant_a"
-    hero_style: str = "editorial_skyline"
+    hero_style: str = "modeg_indigo_ishtar"
     question_primary: str = "تخلصك من الورق؟"
     question_secondary: str = "لو ضرائب عالتوصيل؟"
     output_path: Path = DEFAULT_OUTPUT_PNG
@@ -503,46 +514,46 @@ class ThumbnailSpec:
 
 
 def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[ThumbnailSpec, ...]:
-    """Return 3 distinct flagship 4K documentary A/B/C thumbnail specs."""
+    """Return 3 distinct MoDEG Indigo Identity 4K A/B/C thumbnail specs."""
     out_dir = Path(output_dir)
     return (
         ThumbnailSpec(
             variant_id="variant_a",
-            hero_style="editorial_skyline",
+            hero_style="modeg_indigo_ishtar",
             question_primary="تخلصك من الورق؟",
             question_secondary="لو ضرائب عالتوصيل؟",
             primary_color=PURE_WHITE,
             secondary_color=GOLD,
             accent_color=GOLD,
-            backdrop_image_path=_to_portable_path(DEFAULT_PLATE_SKYLINE),
+            backdrop_image_path=_to_portable_path(OFFICIAL_MODEG_BANNER),
             output_path=out_dir / "iraq_trillion_4k_variant_a.png",
             manifest_path=None,
             include_logo=False,
         ),
         ThumbnailSpec(
             variant_id="variant_b",
-            hero_style="editorial_orbital",
+            hero_style="modeg_indigo_relief_4k",
             question_primary=f"{CASH_OUTSIDE_BANKS_AR} كاش خارج المصارف؟",
             question_secondary="منو يدفع الفاتورة؟",
             hero_metric_text=CASH_OUTSIDE_BANKS_AR,
             primary_color=GOLD,
             secondary_color=PURE_WHITE,
             accent_color=GOLD,
-            backdrop_image_path=_to_portable_path(DEFAULT_PLATE_ORBITAL),
+            backdrop_image_path=_to_portable_path(DEFAULT_PLATE_HERITAGE),
             output_path=out_dir / "iraq_trillion_4k_variant_b.png",
             manifest_path=None,
             include_logo=False,
         ),
         ThumbnailSpec(
             variant_id="variant_c",
-            hero_style="editorial_heritage",
+            hero_style="modeg_indigo_gold",
             question_primary=f"{ECOMMERCE_SALES_AR}؟",
             question_secondary=f"لو {PROFIT_TAX_RANGE_AR} بس؟",
             hero_metric_text=ECOMMERCE_SALES_AR,
             primary_color=GOLD,
             secondary_color=PURE_WHITE,
             accent_color=GOLD,
-            backdrop_image_path=_to_portable_path(DEFAULT_PLATE_HERITAGE),
+            backdrop_image_path=_to_portable_path(OFFICIAL_MODEG_BANNER),
             output_path=out_dir / "iraq_trillion_4k_variant_c.png",
             manifest_path=None,
             include_logo=False,
@@ -572,9 +583,9 @@ def _fast_blur(img: Image.Image, radius: float, downscale: int = FAST_BLUR_DOWNS
 
 def _resolve_backdrop_photo_path(
     backdrop_image_path: str | None = None,
-    hero_style: str = "editorial_skyline",
+    hero_style: str = "modeg_indigo_ishtar",
 ) -> Path:
-    """Resolve the verified 4K documentary photographic plate on disk (no flat fallback)."""
+    """Resolve the Ishtar Gate architectural relief source on disk."""
     if backdrop_image_path:
         cand = Path(backdrop_image_path)
         if not cand.is_absolute():
@@ -584,384 +595,204 @@ def _resolve_backdrop_photo_path(
         raise FileNotFoundError(f"Explicit backdrop_image_path not found: {cand}")
 
     canonical = _canonical_hero_style(hero_style)
-    default_plate = _HERO_DEFAULT_PLATES.get(canonical, DEFAULT_PLATE_SKYLINE)
+    default_plate = _HERO_DEFAULT_PLATES.get(canonical, OFFICIAL_MODEG_BANNER)
     if default_plate.is_file():
         return default_plate
-    if DEFAULT_PLATE_SKYLINE.is_file():
-        return DEFAULT_PLATE_SKYLINE
+    if DEFAULT_PLATE_HERITAGE.is_file():
+        return DEFAULT_PLATE_HERITAGE
     raise FileNotFoundError(
-        f"Real 4K documentary cover plate missing at {default_plate}. "
-        "Flat procedural/indigo-only covers are strictly forbidden."
+        f"Ishtar Gate relief source missing at {default_plate} and {DEFAULT_PLATE_HERITAGE}."
     )
 
 
-def _load_photographic_backdrop_plate(
-    photo_path: Path,
+def _extract_ishtar_relief_field(
+    source_path: Path,
     target_w: int,
     target_h: int,
 ) -> np.ndarray:
-    """Load and cover-crop a real 4K documentary photograph at exact `(target_w, target_h)`."""
-    with Image.open(photo_path) as raw:
+    """Extract normalized [0, 1] architectural Ishtar Gate relief intensity for blending on indigo."""
+    with Image.open(source_path) as raw:
         im = raw.convert("RGB")
+
+    is_modeg_banner = source_path.resolve() == OFFICIAL_MODEG_BANNER.resolve()
+    if is_modeg_banner:
+        # Crop strictly the 100% text-free left Ishtar Gate bull & Sirrush relief column
+        # (blue headline/subtitle text in modeg-bg.png begins at x=270, tricolor strip at y=614)
+        bw, bh = im.size
+        crop_x1 = min(bw, int(round(bw * (266.0 / 1640.0))))
+        crop_y1 = min(bh, int(round(bh * (610.0 / 624.0))))
+        im = im.crop((0, 0, crop_x1, crop_y1))
+        gray = im.convert("L").resize((target_w, target_h), resample=Image.Resampling.LANCZOS)
+        arr = np.asarray(gray, dtype=np.float32) / 255.0
+        # In modeg-bg.png, the raised Ishtar Gate bull/Sirrush contours are bright highlights
+        # against shaded grey masonry, so stretching (arr - p_lo) / span makes the architectural
+        # relief emerge as subtle luminous stonework on deep #12002B indigo.
+        p_lo, p_hi = float(np.percentile(arr, 6)), float(np.percentile(arr, 97))
+        span = max(0.05, p_hi - p_lo)
+        relief = np.clip((arr - p_lo) / span, 0.0, 1.0)
+        return relief ** 1.15
+
+    # Native 4K Ishtar Gate relief photo (or custom architectural plate): cover-crop to target zone
     iw, ih = im.size
-    target_aspect = target_w / float(target_h)
+    target_aspect = target_w / float(max(1, target_h))
     cur_aspect = iw / float(max(1, ih))
     if cur_aspect > target_aspect:
         new_w = max(1, int(round(ih * target_aspect)))
-        x0 = (iw - new_w) // 2
-        im = im.crop((x0, 0, x0 + new_w, ih))
+        im = im.crop((0, 0, new_w, ih))
     elif cur_aspect < target_aspect:
         new_h = max(1, int(round(iw / target_aspect)))
         y0 = max(0, (ih - new_h) // 2)
         im = im.crop((0, y0, iw, min(ih, y0 + new_h)))
-    if im.size != (target_w, target_h):
-        im = im.resize((target_w, target_h), resample=Image.Resampling.LANCZOS)
-    return np.asarray(im, dtype=np.float32)
-
-
-def _apply_filmic_grade(
-    arr: np.ndarray,
-    canonical_style: str,
-) -> np.ndarray:
-    """Apply Netflix / Apple TV+ documentary chiaroscuro film grading (zero muddy wash)."""
-    img = arr / 255.0
-
-    # 1. Filmic S-curve contrast + rich shadow depth
-    if canonical_style == "editorial_orbital":
-        # NASA Baghdad at night: make city veins glow luminous gold/silver against velvety cosmos
-        img = np.clip((img - 0.015) * 1.38, 0.0, 1.0) ** 0.86
-        # Warm golden boost in mid-highlights + cool deep sapphire-indigo shadows
-        lum = 0.299 * img[:, :, 0] + 0.587 * img[:, :, 1] + 0.114 * img[:, :, 2]
-        hi = np.clip((lum - 0.18) / 0.55, 0.0, 1.0)
-        sh = 1.0 - np.clip(lum / 0.35, 0.0, 1.0)
-        img[:, :, 0] = np.clip(img[:, :, 0] * (1.0 + 0.24 * hi) + 0.035 * sh, 0.0, 1.0)
-        img[:, :, 1] = np.clip(img[:, :, 1] * (1.0 + 0.10 * hi) + 0.010 * sh, 0.0, 1.0)
-        img[:, :, 2] = np.clip(img[:, :, 2] * (1.0 - 0.06 * hi) + 0.095 * sh, 0.0, 1.0)
-    elif canonical_style == "editorial_heritage":
-        # Babylonian Ishtar Gate relief: deep lapis-lazuli cobalt & warm museum spotlight gold
-        img = np.clip((img - 0.04) * 1.24, 0.0, 1.0)
-        # Smooth filmic S-curve
-        img = img * img * (3.0 - 2.0 * img) * 0.45 + img * 0.55
-        lum = 0.299 * img[:, :, 0] + 0.587 * img[:, :, 1] + 0.114 * img[:, :, 2]
-        # Preserve rich warm ochre/gold on relief, cool deep cobalt in shadows
-        warm = np.clip((img[:, :, 0] - img[:, :, 2]) * 1.5, 0.0, 1.0)
-        sh = 1.0 - np.clip(lum / 0.48, 0.0, 1.0)
-        img[:, :, 0] = np.clip(img[:, :, 0] * (1.04 + 0.18 * warm) * (1.0 - 0.18 * sh), 0.0, 1.0)
-        img[:, :, 1] = np.clip(img[:, :, 1] * (0.98 + 0.10 * warm) * (1.0 - 0.22 * sh), 0.0, 1.0)
-        img[:, :, 2] = np.clip(img[:, :, 2] * (1.10 - 0.10 * warm) + 0.055 * sh, 0.0, 1.0)
-    else:
-        # Baghdad Tigris dusk skyline: dramatic golden-hour bridge lights + moody twilight river
-        # Contrast stretch anchored to natural darks & glowing streetlights
-        img = np.clip((img - 0.045) * 1.26, 0.0, 1.0)
-        # Filmic S-curve for cinema depth
-        img = (img * img * (3.0 - 2.0 * img)) * 0.52 + img * 0.48
-        lum = 0.299 * img[:, :, 0] + 0.587 * img[:, :, 1] + 0.114 * img[:, :, 2]
-        # Detect warm streetlights & golden Tigris reflections (high R, lower B)
-        warmth = np.clip((img[:, :, 0] - img[:, :, 2]) * 2.2, 0.0, 1.0)
-        hi = np.clip((lum - 0.55) / 0.45, 0.0, 1.0)
-        sh = 1.0 - np.clip(lum / 0.50, 0.0, 1.0)
-        # Cool deep slate-indigo twilight in sky/shadows + luminous amber-gold on bridge/water lights
-        img[:, :, 0] = np.clip(img[:, :, 0] * (0.86 + 0.36 * warmth + 0.14 * hi), 0.0, 1.0)
-        img[:, :, 1] = np.clip(img[:, :, 1] * (0.84 + 0.18 * warmth + 0.06 * hi), 0.0, 1.0)
-        img[:, :, 2] = np.clip(img[:, :, 2] * (1.04 - 0.14 * warmth) + 0.065 * sh, 0.0, 1.0)
-
-    return np.clip(img * 255.0, 0.0, 255.0)
+    gray = im.convert("L").resize((target_w, target_h), resample=Image.Resampling.LANCZOS)
+    arr = np.asarray(gray, dtype=np.float32) / 255.0
+    p_lo, p_hi = float(np.percentile(arr, 5)), float(np.percentile(arr, 95))
+    span = max(0.08, p_hi - p_lo)
+    relief = np.clip((arr - p_lo) / span, 0.0, 1.0)
+    return relief ** 1.05
 
 
 def _build_editorial_backdrop(
     width: int,
     height: int,
     bg_hex: str,
-    hero_style: str = "editorial_skyline",
+    hero_style: str = "modeg_indigo_ishtar",
     backdrop_image_path: str | None = None,
     orientation: str = "landscape",
 ) -> tuple[Image.Image, str, str]:
-    """Render a cinematic documentary photographic backdrop with directional editorial scrim.
-
-    - Landscape (`16:9`): keeps left focal hero sharp/luminous, melts into right obsidian-indigo scrim.
-    - Portrait (`9:16`, future episodes only): keeps upper focal hero sharp/luminous, melts into
-      lower vertical obsidian-indigo scrim with clean dark bottom platform-UI zone.
-    - ZERO flat purple washes, ZERO divider lines, ZERO geometric clutter.
+    """Render deep platform indigo (`#12002B`) with subtle architectural Ishtar Gate relief
+    on the left side (modeled directly on `assets/emblems/modeg-bg.png`) and an ultra-clean
+    thin Iraqi tricolor accent strip along the very bottom edge.
     """
     canonical = _canonical_hero_style(hero_style)
-    photo_path = _resolve_backdrop_photo_path(backdrop_image_path, hero_style=canonical)
-    raw_arr = _load_photographic_backdrop_plate(photo_path, width, height)
-    graded_arr = _apply_filmic_grade(raw_arr, canonical)
-
+    source_path = _resolve_backdrop_photo_path(backdrop_image_path, hero_style=canonical)
     is_portrait = orientation == "portrait" or height > width
-    scale = (width / float(VERTICAL_COVER_WIDTH)) * 0.5 if is_portrait else (width / float(THUMB_WIDTH))
 
-    # Subtle atmospheric depth-of-field: keep focal hero razor-sharp, gently soften typography zone
-    sharp_img = Image.fromarray(graded_arr.astype(np.uint8), mode="RGB")
-    soft_img = _fast_blur(sharp_img, radius=max(2.0, 10.0 * scale), downscale=4)
-    soft_arr = np.asarray(soft_img, dtype=np.float32)
+    bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)  # (18, 0, 43) -> #12002B
+    # Soft architectural relief highlight tint (refined lavender-indigo harmonizing with #12002B)
+    relief_tint = np.array([148.0, 124.0, 198.0], dtype=np.float32)
 
-    # Compute smooth spatial lighting, DoF, scrim, and vignette masks at 1/4 res then upscale bilinearly
-    gw, gh = max(64, width // 4), max(64, height // 4)
-    yy, xx = np.mgrid[0:gh, 0:gw].astype(np.float32)
-    xn = xx / float(gw)
-    yn = yy / float(gh)
+    canvas_arr = np.broadcast_to(bg_rgb[None, None, :], (height, width, 3)).copy()
 
-    # Smooth cubic ease helper
     def _smoothstep(edge0: float, edge1: float, x: np.ndarray) -> np.ndarray:
         t = np.clip((x - edge0) / max(1e-5, edge1 - edge0), 0.0, 1.0)
         return t * t * (3.0 - 2.0 * t)
 
     if is_portrait:
-        # Portrait 9:16 (future episodes only): sharp upper hero, smooth vertical scrim below
-        dof_small = _smoothstep(0.36, 0.62, yn) * 0.55
-        d_focal = np.sqrt(((xn - 0.50) * 1.20) ** 2 + ((yn - 0.28) * 1.60) ** 2)
-        focal_lift = np.exp(-(d_focal ** 2) / 0.28) * 0.16
-
-        lower_scrim = _smoothstep(0.30, 0.56, yn) * 0.93
-        d_text = np.sqrt(((xn - 0.52) * 1.15) ** 2 + ((yn - 0.54) * 1.55) ** 2)
-        text_cushion = np.exp(-(d_text ** 2) / 0.34) * 0.94
-        top_nd = (1.0 - _smoothstep(0.0, 0.20, yn)) * 0.88
-        bottom_ui = _smoothstep(0.62, 0.80, yn) * 0.96
-        scrim_alpha_small = np.clip(
-            np.maximum.reduce([lower_scrim, text_cushion, top_nd, bottom_ui]),
-            0.0,
-            0.96,
+        # Portrait 9:16 (future episodes only): subtle Ishtar relief across upper 46% fading into #12002B
+        relief_h = int(round(height * 0.48))
+        relief = _extract_ishtar_relief_field(source_path, width, relief_h)
+        yn = np.linspace(0.0, 1.0, relief_h, dtype=np.float32)[:, None]
+        fade_y = 1.0 - _smoothstep(0.45, 1.0, yn)
+        alpha = np.clip(relief * fade_y * 0.24, 0.0, 0.26)[:, :, None]
+        canvas_arr[:relief_h, :, :] = (
+            canvas_arr[:relief_h, :, :] * (1.0 - alpha) + relief_tint[None, None, :] * alpha
         )
     else:
-        # 1. Optical DoF blend: 0% blur on left hero (x < 0.44), gentle 55% optical falloff on right (x > 0.68)
-        dof_small = _smoothstep(0.44, 0.72, xn) * 0.55
-
-        # 2. Chiaroscuro directional key-light lift on left focal third + smooth dark editorial scrim on right
-        focal_cx = 0.26 if canonical != "editorial_orbital" else 0.30
-        focal_cy = 0.54 if canonical == "editorial_skyline" else 0.50
-        d_focal = np.sqrt(((xn - focal_cx) * 1.45) ** 2 + ((yn - focal_cy) * 1.25) ** 2)
-        focal_lift = np.exp(-(d_focal ** 2) / 0.28) * 0.16  # gentle chiaroscuro key light
-
-        # Smooth horizontal editorial scrim on right side for effortless AAA Arabic readability
-        right_scrim = _smoothstep(0.28, 0.60, xn) * 0.92
-        d_text = np.sqrt(((xn - 0.72) * 1.40) ** 2 + ((yn - 0.55) * 1.35) ** 2)
-        text_cushion = np.exp(-(d_text ** 2) / 0.32) * 0.93
-
-        # Seamless full-width graduated cinema ND filter across upper sky
-        top_nd = (1.0 - _smoothstep(0.0, 0.30, yn)) * 0.92
-        bottom_vignette = _smoothstep(0.76, 1.0, yn) * 0.40
-        left_edge = (1.0 - _smoothstep(0.0, 0.14, xn)) * 0.16
-
-        # Clean dark bottom-right YouTube timestamp exclusion zone
-        br_corner = _smoothstep(0.68, 0.92, xn) * _smoothstep(0.66, 0.92, yn) * 0.96
-
-        scrim_alpha_small = np.clip(
-            np.maximum.reduce([right_scrim, text_cushion, top_nd, br_corner])
-            + bottom_vignette * 0.45
-            + left_edge * 0.35,
-            0.0,
-            0.96,
+        # Landscape 16:9: mirror modeg-bg.png's understated left architectural Ishtar Gate relief
+        # occupying the left ~38% of the frame and feathering seamlessly into pure #12002B indigo
+        relief_w = int(round(width * 0.40))
+        relief = _extract_ishtar_relief_field(source_path, relief_w, height)
+        xn = np.linspace(0.0, 1.0, relief_w, dtype=np.float32)[None, :]
+        # Smooth horizontal fade-out so relief dissolves effortlessly before the headline
+        fade_x = 1.0 - _smoothstep(0.32, 0.98, xn)
+        # Subtle radial breathing toward top/bottom edges
+        yn = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None]
+        fade_v = 0.88 + 0.12 * (1.0 - np.abs(yn - 0.5) * 2.0)
+        peak_opacity = 0.22 if source_path.resolve() == OFFICIAL_MODEG_BANNER.resolve() else 0.19
+        alpha = np.clip(relief * fade_x * fade_v * peak_opacity, 0.0, 0.28)[:, :, None]
+        canvas_arr[:, :relief_w, :] = (
+            canvas_arr[:, :relief_w, :] * (1.0 - alpha) + relief_tint[None, None, :] * alpha
         )
 
-    dof_mask = np.asarray(
-        Image.fromarray((dof_small * 255.0).astype(np.uint8), mode="L").resize(
-            (width, height), resample=Image.Resampling.BILINEAR
-        ),
-        dtype=np.float32,
-    )[:, :, None] / 255.0
-
-    photo_dof = graded_arr * (1.0 - dof_mask) + soft_arr * dof_mask
-    # Deep obsidian-indigo scrim color derived from canonical DARK_INDIGO (#12002B)
-    bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)  # (18, 0, 43)
-    scrim_rgb = np.array(
-        [bg_rgb[0] * 0.82, bg_rgb[1] + 1.5, bg_rgb[2] * 0.80], dtype=np.float32
-    )  # deep obsidian-indigo (~#0F0222)
-
-    scrim_alpha = np.asarray(
-        Image.fromarray((scrim_alpha_small * 255.0).astype(np.uint8), mode="L").resize(
-            (width, height), resample=Image.Resampling.BILINEAR
-        ),
-        dtype=np.float32,
-    )[:, :, None] / 255.0
-
-    lift_full = np.asarray(
-        Image.fromarray((np.clip(focal_lift * 4.0, 0.0, 1.0) * 255.0).astype(np.uint8), mode="L").resize(
-            (width, height), resample=Image.Resampling.BILINEAR
-        ),
-        dtype=np.float32,
-    )[:, :, None] / (255.0 * 4.0)
-
-    top_band_full = np.asarray(
-        Image.fromarray(((1.0 - _smoothstep(0.0, 0.14, yn)) * 255.0).astype(np.uint8), mode="L").resize(
-            (width, height), resample=Image.Resampling.BILINEAR
-        ),
-        dtype=np.float32,
-    )[:, :, None] / 255.0
-
-    # Composite chiaroscuro lift + smooth editorial scrim + seamless top twilight #12002B cinema ND
-    lit = np.clip(photo_dof * (1.0 + lift_full), 0.0, 255.0)
-    blended = lit * (1.0 - scrim_alpha) + scrim_rgb[None, None, :] * scrim_alpha
-    blended = blended * (1.0 - top_band_full * 0.85) + bg_rgb[None, None, :] * (top_band_full * 0.85)
-
-    # Subtle 35mm fine film grain (prevents 8-bit gradient banding, deterministic seed)
+    # Subtle radial indigo depth glow behind headline zone (keeps #12002B pure & prevents banding)
+    gw, gh = max(64, width // 8), max(64, height // 8)
     rng = np.random.default_rng(42)
-    grain_small = rng.normal(0.0, 1.6, size=(gh, gw, 1)).astype(np.float32)
-    grain_u8 = np.clip(128.0 + grain_small * 12.0, 0.0, 255.0).astype(np.uint8)[:, :, 0]
+    grain_small = rng.normal(0.0, 0.85, size=(gh, gw)).astype(np.float32)
+    grain_u8 = np.clip(128.0 + grain_small * 16.0, 0.0, 255.0).astype(np.uint8)
     grain = (
         np.asarray(
             Image.fromarray(grain_u8, mode="L").resize((width, height), resample=Image.Resampling.BILINEAR),
             dtype=np.float32,
         )[:, :, None]
         - 128.0
-    ) / 12.0
+    ) / 16.0
 
-    final_arr = np.clip(blended + grain, 0.0, 255.0).astype(np.uint8)
+    final_arr = np.clip(canvas_arr + grain, 0.0, 255.0).astype(np.uint8)
     canvas = Image.fromarray(final_arr, mode="RGB").convert("RGBA")
-    return canvas, "photographic_scrim", _to_portable_path(photo_path)
+
+    # Sleek, ultra-clean thin Iraqi tricolor accent strip along the very bottom edge (matching modeg-bg.png)
+    # Kept thin (~0.8% height, 18px at 4K / 9px at 1080p) so safe margins & bottom-right timestamp stay untouched.
+    strip_h = max(6, int(round(height * (18.0 / THUMB_HEIGHT))))
+    draw = ImageDraw.Draw(canvas)
+    third = width // 3
+    y0_strip = height - strip_h
+    draw.rectangle((0, y0_strip, third, height), fill=(10, 10, 14, 255))
+    draw.rectangle((third, y0_strip, third * 2, height), fill=(0, 122, 61, 255))
+    draw.rectangle((third * 2, y0_strip, width, height), fill=(206, 17, 38, 255))
+
+    return canvas, BACKDROP_MODE, _to_portable_path(source_path)
 
 
 # ---------------------------------------------------------------------------
-# Museum-Grade Seamless Ministry Emblem Integration (Zero White Sticker)
+# Clean White Square Ministry Emblem (Authentic MoDEG Identity)
 # ---------------------------------------------------------------------------
-def _load_matted_official_emblem(
-    emblem_path: Path,
-    max_w: int = 188,
-    max_h: int = 216,
-) -> Image.Image | None:
-    """Load official MoDEG emblem, cleanly alpha-matte out its white background, and lift
-    dark strokes for crisp luxury legibility on a dark obsidian-glass crest (zero white box)."""
-    if not emblem_path.is_file():
-        return None
-    try:
-        with Image.open(emblem_path) as raw:
-            im = raw.convert("RGB")
-        arr = np.asarray(im, dtype=np.float32)
-
-        # Auto-trim pure white outer margin
-        non_white = (arr[:, :, 0] < 242) | (arr[:, :, 1] < 242) | (arr[:, :, 2] < 242)
-        ys, xs = np.where(non_white)
-        if xs.size > 0 and ys.size > 0:
-            im = im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
-
-        scale = min(max_w / max(1, im.width), max_h / max(1, im.height))
-        new_w = max(1, int(round(im.width * scale)))
-        new_h = max(1, int(round(im.height * scale)))
-        im = im.resize((new_w, new_h), resample=Image.Resampling.LANCZOS)
-
-        rgb = np.asarray(im, dtype=np.float32)
-        r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
-
-        # Smooth alpha key from distance to white (255, 255, 255)
-        dist_white = np.sqrt((255.0 - r) ** 2 + (255.0 - g) ** 2 + (255.0 - b) ** 2)
-        alpha = np.clip((dist_white - 26.0) / 110.0, 0.0, 1.0)
-
-        # Lift dark strokes for dark obsidian-glass ground while preserving official colors:
-        # - Near-black neutral strokes ("M O D E G") -> crisp warm ivory (#F4F1EA)
-        # - Royal blue circuit lines -> luminous editorial cobalt-silver (#7CB3FF)
-        # - Official crimson ("وزارة الاقتصاد") -> luminous ruby (#F26D6D)
-        # - Official emerald ("الرقمي والحوكمة") -> luminous jade (#4AD68A)
-        cmax = np.maximum(np.maximum(r, g), b)
-        cmin = np.minimum(np.minimum(r, g), b)
-        sat = (cmax - cmin) / np.maximum(1.0, cmax)
-
-        out_r = r.copy()
-        out_g = g.copy()
-        out_b = b.copy()
-
-        # Neutral dark lettering (M O D E G)
-        is_neutral_dark = (sat < 0.22) & (cmax < 150.0)
-        out_r = np.where(is_neutral_dark, 245.0, out_r)
-        out_g = np.where(is_neutral_dark, 241.0, out_g)
-        out_b = np.where(is_neutral_dark, 232.0, out_b)
-
-        # Colored strokes: gently brighten and warm-balance for dark glass contrast
-        is_colored = ~is_neutral_dark
-        is_blue = is_colored & (b > r + 25.0) & (b > g + 15.0)
-        is_red = is_colored & (r > g + 25.0) & (r > b + 25.0)
-        is_green = is_colored & (g > r + 15.0) & (g >= b)
-
-        out_r = np.where(is_blue, np.clip(r * 1.65 + 75.0, 0, 255), out_r)
-        out_g = np.where(is_blue, np.clip(g * 1.65 + 95.0, 0, 255), out_g)
-        out_b = np.where(is_blue, np.clip(b * 1.35 + 85.0, 0, 255), out_b)
-
-        out_r = np.where(is_red, np.clip(r * 1.35 + 55.0, 0, 255), out_r)
-        out_g = np.where(is_red, np.clip(g * 1.45 + 58.0, 0, 255), out_g)
-        out_b = np.where(is_red, np.clip(b * 1.45 + 58.0, 0, 255), out_b)
-
-        out_r = np.where(is_green, np.clip(r * 1.40 + 48.0, 0, 255), out_r)
-        out_g = np.where(is_green, np.clip(g * 1.55 + 72.0, 0, 255), out_g)
-        out_b = np.where(is_green, np.clip(b * 1.40 + 55.0, 0, 255), out_b)
-
-        rgba = np.stack(
-            [
-                np.clip(out_r, 0, 255),
-                np.clip(out_g, 0, 255),
-                np.clip(out_b, 0, 255),
-                np.clip(alpha * 255.0, 0, 255),
-            ],
-            axis=-1,
-        ).astype(np.uint8)
-        return Image.fromarray(rgba, mode="RGBA")
-    except Exception:
-        return None
-
-
-def _draw_ministry_emblem_crest(
+def _draw_ministry_emblem_square(
     canvas: Image.Image,
-    right_x: int,
-    top_y: int,
+    x0: int,
+    y0: int,
+    square_size: int,
     scale: float = 1.0,
 ) -> tuple[str | None, tuple[int, int, int, int] | None]:
-    """Composite the official MoDEG emblem as a restrained obsidian-glass & hairline-gold crest.
-
-    Right-aligned above the Arabic display headline so the photographic hero
-    remains 100% pure and unobstructed (ZERO jarring white rounded-square sticker).
-    """
-    emblem = _load_matted_official_emblem(
-        OFFICIAL_MODEG_EMBLEM,
-        max_w=max(48, int(round(192 * scale))),
-        max_h=max(56, int(round(220 * scale))),
-    )
-    if emblem is None:
+    """Place the official MoDEG emblem (`assets/emblems/modeg-icon.jpg`) inside a clean,
+    crisp pure-white square (`#FFFFFF`) preserving its authentic blue circuit lines,
+    red/green Arabic ministry title, and black `M O D E G` lettering without inversion."""
+    if not OFFICIAL_MODEG_EMBLEM.is_file():
         return None, None
 
-    card_w = max(64, int(round(258 * scale)))
-    card_h = max(72, int(round(284 * scale)))
-    radius = max(10, int(round(36 * scale)))
-    pad = max(12, int(round(40 * scale)))
-    layer_w = card_w + pad * 2
-    layer_h = card_h + pad * 2
-    crest = Image.new("RGBA", (layer_w, layer_h), (0, 0, 0, 0))
+    with Image.open(OFFICIAL_MODEG_EMBLEM) as raw:
+        emblem_rgb = raw.convert("RGB")
 
-    # Soft ambient cinematic drop shadow
-    shadow = Image.new("RGBA", (layer_w, layer_h), (0, 0, 0, 0))
-    sh_dx = max(1, int(round(4 * scale)))
-    sh_dy = max(3, int(round(12 * scale)))
-    ImageDraw.Draw(shadow).rounded_rectangle(
-        (pad + sh_dx, pad + sh_dy, pad + card_w + sh_dx, pad + card_h + sh_dy),
-        radius=radius,
-        fill=(4, 1, 14, 170),
-    )
-    crest = Image.alpha_composite(crest, _fast_blur(shadow, radius=max(4.0, 18.0 * scale)))
+    # Auto-trim excessive outer white margin while keeping balanced breathing room inside the white square
+    arr = np.asarray(emblem_rgb, dtype=np.uint8)
+    non_white = (arr[:, :, 0] < 245) | (arr[:, :, 1] < 245) | (arr[:, :, 2] < 245)
+    ys, xs = np.where(non_white)
+    if xs.size > 0 and ys.size > 0:
+        emblem_rgb = emblem_rgb.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
 
-    # Smoked obsidian frosted-glass architectural crest + whisper-thin brushed gold hairline
-    cd = ImageDraw.Draw(crest)
-    cd.rounded_rectangle(
-        (pad, pad, pad + card_w, pad + card_h),
-        radius=radius,
-        fill=(14, 7, 30, 178),
-        outline=(*hex_to_rgb(GOLD), 145),
-        width=max(1, int(round(3 * scale))),
+    # Crisp pure-white square (#FFFFFF) with subtle soft ambient shadow on the #12002B ground
+    pad = max(16, int(round(56 * scale)))
+    layer_dim = square_size + pad * 2
+    layer = Image.new("RGBA", (layer_dim, layer_dim), (0, 0, 0, 0))
+
+    shadow = Image.new("RGBA", (layer_dim, layer_dim), (0, 0, 0, 0))
+    sh_dx = max(2, int(round(6 * scale)))
+    sh_dy = max(4, int(round(18 * scale)))
+    ImageDraw.Draw(shadow).rectangle(
+        (pad + sh_dx, pad + sh_dy, pad + square_size + sh_dx, pad + square_size + sh_dy),
+        fill=(4, 0, 12, 165),
     )
-    # Subtle inner specular rim
-    inset = max(2, int(round(5 * scale)))
-    cd.rounded_rectangle(
-        (pad + inset, pad + inset, pad + card_w - inset, pad + card_h - inset),
-        radius=max(6, radius - inset),
-        outline=(255, 255, 255, 26),
-        width=1,
+    layer = Image.alpha_composite(layer, _fast_blur(shadow, radius=max(6.0, 26.0 * scale)))
+
+    # Pure crisp #FFFFFF white square (sharp architectural corners matching official MoDEG identity)
+    ld = ImageDraw.Draw(layer)
+    ld.rectangle(
+        (pad, pad, pad + square_size, pad + square_size),
+        fill=(255, 255, 255, 255),
     )
 
-    ex = pad + (card_w - emblem.width) // 2
-    ey = pad + (card_h - emblem.height) // 2
-    crest.alpha_composite(emblem, (ex, ey))
+    # Fit authentic MoDEG artwork cleanly inside the white square with generous ~11% internal padding
+    inner_max = int(round(square_size * 0.78))
+    fit_scale = min(inner_max / max(1, emblem_rgb.width), inner_max / max(1, emblem_rgb.height))
+    ew = max(1, int(round(emblem_rgb.width * fit_scale)))
+    eh = max(1, int(round(emblem_rgb.height * fit_scale)))
+    emblem_resized = emblem_rgb.resize((ew, eh), resample=Image.Resampling.LANCZOS).convert("RGBA")
 
-    paste_x = right_x - card_w - pad
-    paste_y = top_y - pad
-    canvas.alpha_composite(crest, (paste_x, paste_y))
-    crest_box = (right_x - card_w, top_y, right_x, top_y + card_h)
-    return _to_portable_path(OFFICIAL_MODEG_EMBLEM), crest_box
+    ex = pad + (square_size - ew) // 2
+    ey = pad + (square_size - eh) // 2
+    layer.alpha_composite(emblem_resized, (ex, ey))
+
+    canvas.alpha_composite(layer, (x0 - pad, y0 - pad))
+    return _to_portable_path(OFFICIAL_MODEG_EMBLEM), (x0, y0, x0 + square_size, y0 + square_size)
 
 
 # ---------------------------------------------------------------------------
@@ -1071,61 +902,77 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         orientation=orientation,
     )
 
-    # Snapshot rendered photographic backdrop BEFORE drawing text so WCAG contrast is exact
+    # Snapshot rendered indigo+relief backdrop BEFORE drawing emblem & text so WCAG contrast is exact
     bg_snapshot = canvas.convert("RGB")
     probe_draw = ImageDraw.Draw(canvas)
 
-    right_edge_x = safe_box[2]
+    rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
+    contrast_report: dict[str, float] = {}
+
     if is_portrait:
         scale = 0.45
+        square_size = 380
+        emblem_x0 = (width - square_size) // 2
+        emblem_y0 = safe_box[1] + 52
+        emblem_rel, emblem_box = _draw_ministry_emblem_square(
+            canvas, emblem_x0, emblem_y0, square_size=square_size, scale=scale
+        )
+
+        text_right_x = safe_box[2]
         text_max_width = safe_box[2] - safe_box[0]  # 864px on 1080x1920
         q1_start = 112 if count_cover_words(q1) <= 2 else 98
         q2_start = 98 if count_cover_words(q2) <= 3 else 88
         min_q1, min_q2 = 54, 48
-        gap_crest_to_text = 36
-        crest_h = max(72, int(round(284 * scale)))
-        gap_lines = 30
+        gap_lines = 34
+
+        font_q1, bbox_q1 = _fit_arabic_font(
+            probe_draw, q1_draw, font_path, start_size=q1_start, min_size=min_q1, max_width=text_max_width
+        )
+        font_q2, bbox_q2 = _fit_arabic_font(
+            probe_draw, q2_draw, font_path, start_size=q2_start, min_size=min_q2, max_width=text_max_width
+        )
+        q1_top = emblem_y0 + square_size + 76
     else:
+        # Landscape 16:9 modeled directly on modeg-bg.png:
+        # - Right side: generous clean white square MoDEG emblem (clear of bottom-right timestamp zone)
+        # - Left / Center-Left: bold RTL Arabic display headline right-aligned facing the MoDEG square
         scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
-        text_max_width = int(round(1820 * scale))
-        q1_start = int(round((272 if count_cover_words(q1) <= 2 else 236) * scale))
-        q2_start = int(round((236 if count_cover_words(q2) <= 3 else 214) * scale))
-        min_q1 = max(48, int(round(128 * scale)))
-        min_q2 = max(44, int(round(120 * scale)))
-        gap_crest_to_text = max(24, int(round(88 * scale)))
-        crest_h = max(72, int(round(284 * scale)))
-        gap_lines = max(20, int(round(74 * scale)))
-
-    font_q1, bbox_q1 = _fit_arabic_font(
-        probe_draw, q1_draw, font_path, start_size=q1_start, min_size=min_q1, max_width=text_max_width
-    )
-    font_q2, bbox_q2 = _fit_arabic_font(
-        probe_draw, q2_draw, font_path, start_size=q2_start, min_size=min_q2, max_width=text_max_width
-    )
-
-    h1 = bbox_q1[3] - bbox_q1[1]
-    h2 = bbox_q2[3] - bbox_q2[1]
-    total_lockup_h = crest_h + gap_crest_to_text + h1 + gap_lines + h2
-
-    if is_portrait:
-        # Place editorial lockup in the lower-middle safe zone so upper 40% showcases the photo
-        lockup_top = max(safe_box[1] + 24, safe_box[3] - total_lockup_h - 44)
-    else:
-        lockup_top = max(
-            safe_box[1] + int(round(24 * scale)),
-            int((height - total_lockup_h) / 2) - int(round(44 * scale)),
+        square_size = int(round(1120 * scale))
+        emblem_x0 = safe_box[2] - square_size
+        # Vertically centered slightly above midline so bottom edge (1580 at 4K) leaves 180px above
+        # YouTube's bottom-right timestamp zone (y >= 1760 at 4K).
+        emblem_center_y = int(round(1010 * scale))
+        emblem_y0 = max(safe_box[1], emblem_center_y - square_size // 2)
+        emblem_rel, emblem_box = _draw_ministry_emblem_square(
+            canvas, emblem_x0, emblem_y0, square_size=square_size, scale=scale
         )
 
-    # 1. Seamless obsidian-glass Ministry crest right-aligned at top of editorial lockup
-    emblem_rel, _ = _draw_ministry_emblem_crest(canvas, right_edge_x, lockup_top, scale=scale)
+        gap_text_to_emblem = int(round(156 * scale))
+        text_right_x = emblem_x0 - gap_text_to_emblem
+        text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
+        q1_start = int(round((256 if count_cover_words(q1) <= 2 else 224) * scale))
+        q2_start = int(round((224 if count_cover_words(q2) <= 3 else 204) * scale))
+        min_q1 = max(48, int(round(124 * scale)))
+        min_q2 = max(44, int(round(116 * scale)))
+        gap_lines = max(24, int(round(82 * scale)))
 
-    # 2. Ultra-bold two-line Arabic display typography (ZERO divider lines between lines)
-    rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
-    contrast_report: dict[str, float] = {}
+        font_q1, bbox_q1 = _fit_arabic_font(
+            probe_draw, q1_draw, font_path, start_size=q1_start, min_size=min_q1, max_width=text_max_width
+        )
+        font_q2, bbox_q2 = _fit_arabic_font(
+            probe_draw, q2_draw, font_path, start_size=q2_start, min_size=min_q2, max_width=text_max_width
+        )
+        h1 = bbox_q1[3] - bbox_q1[1]
+        h2 = bbox_q2[3] - bbox_q2[1]
+        total_text_h = h1 + gap_lines + h2
+        q1_top = max(
+            safe_box[1] + int(round(32 * scale)),
+            emblem_center_y - total_text_h // 2,
+        )
 
-    q1_top = lockup_top + crest_h + gap_crest_to_text
+    # Bold two-line Arabic display typography (ZERO divider lines, ZERO boxes/clip-art)
     q1_box = _draw_rtl_text_with_shadow(
-        canvas, q1_draw, right_edge_x, q1_top, font_q1, spec.primary_color, scale=scale
+        canvas, q1_draw, text_right_x, q1_top, font_q1, spec.primary_color, scale=scale
     )
     rendered_boxes["question_primary"] = q1_box
     contrast_report["question_primary"] = round(
@@ -1134,12 +981,17 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     q2_top = q1_box[3] + gap_lines
     q2_box = _draw_rtl_text_with_shadow(
-        canvas, q2_draw, right_edge_x, q2_top, font_q2, spec.secondary_color, scale=scale
+        canvas, q2_draw, text_right_x, q2_top, font_q2, spec.secondary_color, scale=scale
     )
     rendered_boxes["question_secondary"] = q2_box
     contrast_report["question_secondary"] = round(
         measure_region_contrast(bg_snapshot, q2_box, spec.secondary_color), 2
     )
+
+    if emblem_box is not None and _boxes_intersect(emblem_box, ts_box):
+        raise ValueError(
+            f"Ministry emblem white square {emblem_box} invades platform exclusion zone {ts_box}."
+        )
 
     for key, ratio in contrast_report.items():
         if ratio < 4.5:
@@ -1337,9 +1189,9 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--variant-id", default="variant_a", help="Variant identifier.")
     parser.add_argument(
         "--hero-style",
-        default="editorial_skyline",
+        default="modeg_indigo_ishtar",
         choices=VALID_HERO_STYLES,
-        help="Editorial photographic composition preset.",
+        help="MoDEG Indigo Identity cover preset.",
     )
     parser.add_argument("--primary", default="تخلصك من الورق؟", help="Primary emotional Arabic headline (<= 4 words).")
     parser.add_argument("--secondary", default="لو ضرائب عالتوصيل؟", help="Secondary tension Arabic line (<= 4 words).")
