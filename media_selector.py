@@ -400,11 +400,11 @@ CURATED_REMOTE_ASSETS = {
         "attribution": "Dan DeLuca via Wikimedia Commons (File:Container-port in Buenos Aires.jpg)",
     },
     "ch08_10/servers_corridor.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/Wikimedia_Foundation_Servers-8055_35.jpg/1920px-Wikimedia_Foundation_Servers-8055_35.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Wikimedia_Foundation_Servers-8055_35.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
         "source_domain": "upload.wikimedia.org",
-        "license": "CC BY-SA 3.0",
-        "attribution": "Victorgrigas via Wikimedia Commons (File:Wikimedia Foundation Servers-8055 35.jpg)",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Duga-1 radar data center interior server room 2018.jpg — unbranded server corridor)",
     },
     "ch08_10/researcher_fix2.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Scientists_use_a_low_temperature_scanning_electron_microscope_%28LT-SEM%29_to_view_anatomical_structures_needed_to_identify_nematodes_like_the_Parasitorhabditis_-_USDA-ARS.jpg",
@@ -442,11 +442,11 @@ CURATED_REMOTE_ASSETS = {
         "attribution": "Wikimedia Commons (File:Riyadh Skyline.jpg, CC BY-SA 4.0)",
     },
     "ch11_14/datacenter.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/46/Wikimedia_Foundation_Servers-8055_07.jpg/1920px-Wikimedia_Foundation_Servers-8055_07.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/46/Wikimedia_Foundation_Servers-8055_07.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
         "source_domain": "upload.wikimedia.org",
         "license": "CC BY-SA 3.0",
-        "attribution": "Victorgrigas via Wikimedia Commons (File:Wikimedia Foundation Servers-8055 07.jpg)",
+        "attribution": "Wikimedia Commons (File:CERN Server 03.jpg — unbranded data-center server racks)",
     },
     # Concrete Iraqi dinar banknotes / currency photographs (S04Dollar "فلوسك على المحك" & finance shots)
     "iraqi_dinar_bundles_crop.jpg": {
@@ -551,11 +551,11 @@ CURATED_REMOTE_ASSETS = {
         "attribution": "Wikimedia Commons (File:Debating chamber of the Scottish Parliament (2025) (2).jpg)",
     },
     "ch02_04/s18_iraqi_cloud_promise.jpg": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/9/94/Wikimedia_Foundation_Servers-8055_13.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/94/Wikimedia_Foundation_Servers-8055_13.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/CERN_Server_03.jpg",
         "source_domain": "upload.wikimedia.org",
         "license": "CC BY-SA 3.0",
-        "attribution": "Victorgrigas via Wikimedia Commons (File:Wikimedia Foundation Servers-8055 13.jpg)",
+        "attribution": "Wikimedia Commons (File:CERN Server 03.jpg — unbranded cloud data-center racks)",
     },
     "ch02_04/s19_national_cloud_2023.jpg": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
@@ -657,17 +657,35 @@ def is_url_allowed(url, allowed_domains=None):
     return any(host.endswith("." + suf) and len(host) > len(suf) + 1 for suf in wildcard_suffixes)
 
 
+# Explicit blacklist of photos with distracting third-party signage on server racks
+# (e.g. "Wikimedia Foundation" banner taped across server cabinets).
+BLACKLISTED_PHOTO_PATTERNS = (
+    "wikimedia_foundation_servers",
+    "wikimedia foundation servers",
+    "wikimedia-foundation-servers",
+)
+
+
+def is_blacklisted_media_url(url: str, attribution: str = "") -> bool:
+    """Return True if a media URL or attribution matches a blacklisted branded/distracting photo."""
+    haystack = f"{url or ''} {attribution or ''}".lower()
+    return any(pat in haystack for pat in BLACKLISTED_PHOTO_PATTERNS)
+
+
 def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True):
     """Single-resolution URL & DNS validator preventing DNS rebinding between check and fetch.
 
     Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted domains,
-    literal IP addresses, and any hostname resolving via DNS to non-global IPs (including
-    CGNAT 100.64.0.0/10, private, loopback, link-local, multicast, reserved, unspecified).
+    blacklisted branded server-rack signage photos, literal IP addresses, and any hostname
+    resolving via DNS to non-global IPs (including CGNAT 100.64.0.0/10, private, loopback,
+    link-local, multicast, reserved, unspecified).
 
     Returns `(validated_url, validated_ips, pinned_addrinfo)`.
     """
     if not is_url_allowed(url, allowed_domains):
         raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
+    if is_blacklisted_media_url(url):
+        raise ValueError(f"Blocked blacklisted branded photo URL: {url}")
     clean_url = url.strip()
     parsed = urlparse(clean_url)
     host = parsed.hostname.rstrip(".").lower()

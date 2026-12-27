@@ -1910,6 +1910,110 @@ def export_all_shorts(
     return exported
 
 
+def discover_short_sfx_timeline(
+    scene_or_slug: str,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path | None:
+    """Auto-discover an exported Short SFX cue timeline (`build/sfx-<slug>.timeline.json`)."""
+    root = Path(repo_root)
+    bdir = root / "build"
+    candidates: list[Path] = []
+    try:
+        slug, cls_name, _ = resolve_short_entry(scene_or_slug)
+        candidates.append(bdir / f"sfx-{slug}.timeline.json")
+        candidates.append(bdir / f"sfx-{cls_name.lower()}.timeline.json")
+    except KeyError:
+        candidates.append(bdir / f"sfx-{str(scene_or_slug).lower()}.timeline.json")
+    for cand in candidates:
+        if cand.is_file() and cand.stat().st_size > 0:
+            return cand
+    return None
+
+
+def master_single_short(
+    scene_name: str = DEFAULT_SHORT_SCENE,
+    *,
+    out_path: str | Path | None = None,
+    resolution: str = "1080,1920",
+    fps: int = 30,
+    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+    voice_path: str | Path | None = None,
+    music_path: str | Path | None = None,
+    timeline_path: str | Path | None = None,
+    export_captions: bool = True,
+    burn_captions: bool = False,
+    captions_out_dir: str | Path | None = None,
+) -> Path:
+    """Render a single native 9:16 Short, export canonical AR+EN captions, auto-discover
+    its exported cue timeline (frame-1 audio hook, SFX, loop risers), and master to
+    -14.0 LUFS / -1.0 dBTP / BT.709 (NEVER silent)."""
+    root = Path(repo_root)
+    cap_dir = Path(captions_out_dir) if captions_out_dir is not None else (root / "deliver")
+    cap_dir.mkdir(parents=True, exist_ok=True)
+    slug, cls_name = resolve_short_scene_name(scene_name)
+    res_parts = [int(p.strip()) for p in str(resolution).split(",")]
+    width, height = (res_parts[0], res_parts[1]) if len(res_parts) == 2 else (1080, 1920)
+    res_tag = f"{width}x{height}"
+
+    ar_srt: Path | None = None
+    if export_captions:
+        srt_p, _vtt_p, _n, _probs = generate_short_captions(
+            scene_name=slug,
+            out_dir=cap_dir,
+            language="ar",
+            isolated=True,
+        )
+        ar_srt = Path(srt_p)
+        try:
+            from scripts import localization_and_publish as lp_mod
+            if hasattr(lp_mod, "export_short_en_captions"):
+                lp_mod.export_short_en_captions(
+                    ar_srt_path=ar_srt,
+                    en_srt_path=cap_dir / f"captions_short_{slug}.en.srt",
+                    en_vtt_path=cap_dir / f"captions_short_{slug}.en.vtt",
+                )
+        except Exception as exc:
+            print(f"[build_video] warning: Short EN caption export skipped ({exc})")
+
+    final_dest = Path(out_path) if out_path is not None else (root / "deliver" / "shorts" / f"{slug}_{res_tag}.mp4")
+    final_dest.parent.mkdir(parents=True, exist_ok=True)
+
+    rendered = render_native_short(
+        scene_name=scene_name,
+        out_path=out_path,
+        resolution=resolution,
+        fps=fps,
+        timeout=timeout,
+        repo_root=root,
+    )
+    rendered_path = Path(rendered)
+    if not rendered_path.is_file():
+        return rendered_path
+    src_for_master = rendered_path
+    if rendered_path.resolve() == final_dest.resolve():
+        raw_dest = final_dest.parent / f"{final_dest.stem}_raw.mp4"
+        shutil.move(str(rendered_path), str(raw_dest))
+        src_for_master = raw_dest
+    resolved_tl = (
+        Path(timeline_path)
+        if timeline_path is not None
+        else discover_short_sfx_timeline(slug, repo_root=root)
+    )
+    srt_for_burn = ar_srt if burn_captions else None
+    return audio_master.render_vertical_short(
+        src_for_master,
+        final_dest,
+        subtitles_srt=srt_for_burn,
+        width=width,
+        height=height,
+        audio_path=voice_path,
+        timeline_path=resolved_tl,
+        music_path=music_path,
+    )
+
+
 def render_all_shorts(
     *,
     out_dir: str | Path = DELIVER_DIR / "shorts",
@@ -1922,11 +2026,14 @@ def render_all_shorts(
     burn_captions: bool = False,
     captions_out_dir: str | Path | None = None,
     voice_map: dict[str, str | Path] | None = None,
+    music_path: str | Path | None = None,
 ) -> dict[str, Path]:
     """Batch-render all 5 cataloged native 9:16 Shorts from `shorts.scene.SHORTS_CATALOG`.
 
     When `export_captions=True`, also exports canonical Arabic and English captions per Short.
-    When `master_audio=True`, runs `-14.0 LUFS` / `-1.0 dBTP` mastering via `audio_master.render_vertical_short`
+    When `master_audio=True`, auto-discovers each Short's exported cue timeline and runs
+    `-14.0 LUFS` / `-1.0 dBTP` / BT.709 mastering via `audio_master.render_vertical_short`
+    (synthesizing frame-1 hook + SFX + loop risers even when no voiceover is supplied)
     with optional caption burn-in (`burn_captions=True`).
     """
     _ensure_repo_root_import_order()
@@ -1975,6 +2082,7 @@ def render_all_shorts(
                 if cand_srt.is_file():
                     srt_for_burn = cand_srt
             voice_p = (voice_map or {}).get(slug)
+            short_tl = discover_short_sfx_timeline(slug, repo_root=repo_root)
             outputs[slug] = audio_master.render_vertical_short(
                 rendered,
                 final_target,
@@ -1982,6 +2090,8 @@ def render_all_shorts(
                 width=width,
                 height=height,
                 audio_path=voice_p,
+                timeline_path=short_tl,
+                music_path=music_path,
             )
         else:
             outputs[slug] = rendered
@@ -2532,21 +2642,24 @@ def main(argv: list[str] | None = None):
             if args.export_stems
             else None
         )
+        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(BUILD_DIR)
         out = audio_master.finalize_master(
             args.video, args.voice, args.out,
-            timeline_path=args.timeline, music_path=args.music,
+            timeline_path=resolved_tl, music_path=args.music,
             standard=args.standard, codec=args.codec,
             export_stems_dir=stems_target,
+            tension_ducking=True,
         )
         print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
     elif args.export_stems and not (args.master and args.voice):
         if not args.voice:
             parser.error("--dubbing-stems/--export-stems requires --voice")
         stems_target = args.stems_dir or args.out or str(DEFAULT_DUBBING_STEMS_DIR)
+        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(BUILD_DIR)
         stem_res = audio_master.export_dubbing_stems(
             args.voice,
             stems_target,
-            timeline_path=args.timeline,
+            timeline_path=resolved_tl,
             music_path=args.music,
             reference_media=args.video,
             duration=args.audio_duration,
@@ -2572,16 +2685,19 @@ def main(argv: list[str] | None = None):
                 batch_kwargs["export_captions"] = True
             if args.burn_captions and "burn_captions" in sig_params:
                 batch_kwargs["burn_captions"] = True
+            if args.music and "music_path" in sig_params:
+                batch_kwargs["music_path"] = args.music
             rendered_map = render_all_shorts(**batch_kwargs)
             print(
                 f"[build_video] batch rendered & mastered {len(rendered_map)} native 9:16 Shorts "
-                f"({res_str} @ {fps_val}fps, AR+EN captions, burn={bool(args.burn_captions)}) -> {batch_out}"
+                f"({res_str} @ {fps_val}fps, -14 LUFS cue audio, AR+EN captions, burn={bool(args.burn_captions)}) -> {batch_out}"
             )
         elif args.video:
             # Optional legacy crop/master fallback from an existing rendered video
             w, h = (2160, 3840) if is_4k else (1080, 1920)
             out = args.out or str(DELIVER_DIR / f"ministry_digital_economy_short_{w}x{h}.mp4")
             srt_short = DELIVER_DIR / "captions_short.ar.srt"
+            short_tl = args.timeline or discover_short_sfx_timeline(effective_short_scene)
             out_path = audio_master.render_vertical_short(
                 args.video,
                 out,
@@ -2589,19 +2705,26 @@ def main(argv: list[str] | None = None):
                 width=w,
                 height=h,
                 audio_path=args.voice,
+                timeline_path=short_tl,
+                music_path=args.music,
             )
             print(f"[build_video] vertical short legacy fallback ({w}x{h}): {out_path}")
         else:
-            # Default: render directly from the native 9:16 `shorts/` vertical package
+            # Default: render native 9:16 Short + mux -14 LUFS cue-timeline audio + AR/EN captions
             res_str = "2160,3840" if is_4k else "1080,1920"
             fps_val = 60 if is_4k else 30
-            out_path = render_native_short(
+            out_path = master_single_short(
                 scene_name=effective_short_scene,
                 out_path=args.out,
                 resolution=res_str,
                 fps=fps_val,
+                voice_path=args.voice,
+                music_path=args.music,
+                timeline_path=args.timeline,
+                export_captions=True,
+                burn_captions=bool(args.burn_captions),
             )
-            print(f"[build_video] native 9:16 vertical short ({res_str} @ {fps_val}fps): {out_path}")
+            print(f"[build_video] native 9:16 vertical short mastered ({res_str} @ {fps_val}fps, -14 LUFS): {out_path}")
 
     if args.localize:
         ran = run_localization_and_publish(

@@ -1480,6 +1480,32 @@ def format_live_delivery_report(audit):
     return "\n".join(lines)
 
 
+def check_template_qc(repo_root=REPO_ROOT):
+    """Verify template/ QC script (`template/scripts/qc.py`) and `template/tests/` suite presence & syntax."""
+    root = Path(repo_root)
+    tpl_tests = root / TEMPLATE_TEST_SUITE
+    tpl_qc = root / "template" / "scripts" / "qc.py"
+    issues = []
+    if not tpl_tests.is_dir() or not list(tpl_tests.glob("test_*.py")):
+        issues.append(f"missing template tests in {tpl_tests}")
+    if not tpl_qc.is_file():
+        issues.append(f"missing template QC script {tpl_qc}")
+    else:
+        try:
+            ast.parse(tpl_qc.read_text(encoding="utf-8"), filename=str(tpl_qc))
+        except SyntaxError as exc:
+            issues.append(f"syntax error in template/scripts/qc.py: {exc}")
+    return {
+        "name": "template_qc",
+        "ok": len(issues) == 0,
+        "detail": (
+            f"template/scripts/qc.py & {len(list(tpl_tests.glob('test_*.py')))} template test suites verified"
+            if not issues
+            else "; ".join(issues)
+        ),
+    }
+
+
 def evaluate_quality_gate(
     *,
     env,
@@ -1534,8 +1560,10 @@ def evaluate_quality_gate(
         ),
     })
 
-    # Isolated template pytest suite (avoids template/brand/theme.py collision with root theme.py
-    # and ensures template/ precedes template/scripts/ for template/arabic_text.py resolution)
+    # Isolated template pytest suite + template/scripts/qc.py verification
+    # (avoids template/brand/theme.py collision with root theme.py and ensures
+    # template/ precedes template/scripts/ for template/arabic_text.py resolution)
+    tpl_qc_res = check_template_qc(repo_root=root)
     tpl_cmd = [
         sys.executable, "-m", "pytest", "-v",
         "-o", "pythonpath=template template/scripts template/brand .",
@@ -1548,13 +1576,18 @@ def evaluate_quality_gate(
         env=env,
         timeout=DEFAULT_TEMPLATE_TIMEOUT,
     )
+    tpl_ok = bool(tpl_qc_res["ok"] and res_tpl.returncode == 0)
     checks.append({
         "name": "template_pytest",
-        "ok": res_tpl.returncode == 0,
+        "ok": tpl_ok,
         "detail": (
-            "Template pytest suite passed"
-            if res_tpl.returncode == 0
-            else f"Template pytest exited with code {res_tpl.returncode}"
+            f"Template pytest + QC verified ({tpl_qc_res['detail']})"
+            if tpl_ok
+            else (
+                tpl_qc_res["detail"]
+                if not tpl_qc_res["ok"]
+                else f"Template pytest exited with code {res_tpl.returncode}"
+            )
         ),
     })
 

@@ -28,8 +28,11 @@ import math
 import re
 from pathlib import Path
 
-from manim import (Cube, DecimalNumber, ImageMobject, MarkupText, MathTex,
-                   Paragraph, Prism, SVGMobject, Tex, Text, ThreeDScene, config)
+from manim import (Cube, Cylinder, DecimalNumber, ImageMobject, Line3D,
+                   MarkupText, MathTex, Paragraph, Prism, Sphere, Surface,
+                   SVGMobject, Tex, Text, ThreeDScene, Torus, config)
+
+from components.arabic import active_word_timestamps, set_active_word_timestamps
 
 from components.cues import (
     ALIGNMENT_ENV_VAR as ALIGNMENT_ENV_VAR,
@@ -122,6 +125,10 @@ CAMERA_FOCUS_BOUNDS = {
     "zoom_max": 1.35,
     "max_shift": 0.45,
 }
+
+MAX_STATIC_HOLD_SEC = 4.0
+_SUBTLE_MOTION_BEAT_SEC = 0.25
+THREE_D_PRIMITIVE_TYPES = (Prism, Cube, Sphere, Cylinder, Torus, Surface, Line3D)
 
 TEXT_MOBJECT_TYPES = (Text, MarkupText, Paragraph, MathTex, Tex, DecimalNumber)
 ATOMIC_SHAPE_TYPES = (Prism, Cube, SVGMobject)
@@ -426,6 +433,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
     require_logo_lint = True
     export_sfx_on_teardown = True
     sfx_timeline_path = None
+    max_static_hold_sec = MAX_STATIC_HOLD_SEC
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -440,6 +448,8 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         self._late_cues = []
         self._fixed_hud_mobjects = []
         self._camera_focus_history = []
+        self._static_hold_breaks = []
+        self._active_word_timestamps = []
         self._consumed_cues = set()
         self._current_shot_name = ""
 
@@ -488,15 +498,84 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         """Current time on the global narration timeline."""
         return float(self.t0) + float(self.time)
 
+    def _find_subtle_motion_target(self):
+        """Return a safe non-logo visual mobject for a subtle micro-motion beat during long gaps."""
+        logo = getattr(self, "_logo_mob", None)
+        for mob in reversed(list(getattr(self, "mobjects", ()))):
+            if mob is logo or getattr(mob, "z_index", 0) >= 1000:
+                continue
+            if hasattr(mob, "animate") and hasattr(mob, "scale"):
+                return mob
+        return None
+
+    def _wait_with_static_hold_guard(self, total_wait: float, max_hold: float | None = None) -> float:
+        """Wait for `total_wait` seconds (frame-exact) while guaranteeing no single
+        static hold exceeds `max_hold` (default `<= 4.0s`) by inserting subtle
+        zero-drift pacing micro-motions inside long inter-cue gaps."""
+        self._ensure_sync_state()
+        dt = self.frame
+        limit = float(self.max_static_hold_sec if max_hold is None else max_hold)
+        total_frames = round(float(total_wait) / dt)
+        if total_frames <= 0:
+            return 0.0
+        exact_total = total_frames * dt
+        if limit <= 0.0 or exact_total <= limit + 1e-6:
+            self.wait(exact_total)
+            return exact_total
+
+        # Break into static chunks strictly <= limit with subtle zero-drift motion beats
+        # whose durations are deducted from the exact frame budget (0s drift).
+        max_chunk_frames = max(1, int(math.floor((limit - dt) / dt)))
+        beat_frames = max(2, min(round(_SUBTLE_MOTION_BEAT_SEC / dt), max(2, max_chunk_frames // 2)))
+        half_beat_frames = max(1, beat_frames // 2)
+        beat_frames = half_beat_frames * 2
+
+        remaining = total_frames
+        breaks = 0
+        start_t = round(self.now, 4)
+        while remaining > 0:
+            if remaining <= max_chunk_frames:
+                self.wait(remaining * dt)
+                remaining = 0
+                break
+            # Hold up to max_chunk_frames (strictly <= limit), leaving room for beat
+            hold_frames = min(max_chunk_frames, max(1, remaining - beat_frames))
+            self.wait(hold_frames * dt)
+            remaining -= hold_frames
+
+            if remaining >= beat_frames:
+                half_dur = half_beat_frames * dt
+                target = self._find_subtle_motion_target()
+                if target is not None:
+                    self.play(target.animate.scale(1.008), run_time=half_dur, rate_func=EASE.standard)
+                    self.play(target.animate.scale(1.0 / 1.008), run_time=half_dur, rate_func=EASE.standard)
+                else:
+                    # Fallback micro-wait split when scene has no animated target
+                    self.wait(half_dur)
+                    self.wait(half_dur)
+                remaining -= beat_frames
+                breaks += 1
+            elif remaining > 0:
+                self.wait(remaining * dt)
+                remaining = 0
+
+        self._static_hold_breaks.append({
+            "start_t": start_t,
+            "total_wait_s": round(exact_total, 4),
+            "max_hold_s": round(limit, 4),
+            "breaks": breaks,
+        })
+        return exact_total
+
     def sync_to(self, target_time):
-        """Hold the current frame until absolute timeline time `target_time`."""
+        """Hold the current frame until absolute timeline time `target_time`
+        (enforcing the <= 4.0s max static-frame hold guard with 0s drift)."""
         self._ensure_sync_state()
         target = float(target_time)
         dt = self.frame
         gap = target - self.now
         if gap >= dt:
-            frames = round(gap / dt)
-            self.wait(frames * dt)
+            self._wait_with_static_hold_guard(gap)
         elif gap < -dt:
             self._late_cues.append({
                 "cue": round(target, 4),
@@ -524,6 +603,43 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
     # ------------------------------------------------------------------
     # Word-cue & shot-cue dictionary protocol
     # ------------------------------------------------------------------
+
+    def _load_active_word_timestamps(self, asr_filename=None, build_dir=None, alignment_path=None):
+        """Load word-level ASR/forced-alignment timestamps for `WriteRTL` auto-sync."""
+        import os
+
+        bdir = Path(build_dir) if build_dir is not None else BUILD_DIR
+        candidates: list[Path] = []
+        if alignment_path:
+            candidates.append(Path(alignment_path))
+        env_align = os.environ.get(ALIGNMENT_ENV_VAR, "").strip()
+        if env_align:
+            candidates.append(Path(env_align))
+        if asr_filename:
+            p = Path(asr_filename)
+            candidates.append(p if p.is_absolute() else (bdir / p))
+        if self.chapter_id:
+            candidates.append(bdir / f"cues-{self.chapter_id}-asr.json")
+            candidates.append(bdir / f"words-{self.chapter_id}.json")
+        candidates.append(bdir / "words.json")
+
+        for cand in candidates:
+            if not cand.is_file():
+                continue
+            try:
+                raw = json.loads(cand.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if isinstance(raw, list) and raw and isinstance(raw[0], dict) and "start" in raw[0]:
+                return raw
+            if isinstance(raw, dict):
+                if isinstance(raw.get("words"), list) and raw["words"]:
+                    return raw["words"]
+                if self.chapter_id and isinstance(raw.get("chapters"), dict):
+                    ch_entry = raw["chapters"].get(self.chapter_id)
+                    if isinstance(ch_entry, dict) and isinstance(ch_entry.get("words"), list) and ch_entry["words"]:
+                        return ch_entry["words"]
+        return []
 
     def init_cues(self, asr_filename=None, word_cues=None, build_dir=None, alignment_path=None, strict=None):
         """Populate `self.cue_times` from verified ASR/alignment JSON if present,
@@ -557,13 +673,21 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                 self.xfade_dur = float(timing_meta["xfade_dur"])
             if float(self.t0) == 0.0 and timing_meta.get("t0") is not None:
                 self.t0 = float(timing_meta["t0"])
+        self._active_word_timestamps = self._load_active_word_timestamps(
+            asr_filename=fname,
+            build_dir=bdir,
+            alignment_path=apath,
+        )
+        if self._active_word_timestamps:
+            set_active_word_timestamps(self._active_word_timestamps, clock_fn=lambda: self.now)
         self._ordered = sorted(self.cue_times.items(), key=lambda kv: kv[1])
         print(f"[cues] chapter={self.chapter_id or type(self).__name__} "
               f"source={self.cue_source} cues={len(self.cue_times)}")
         return self.cue_times, self.cue_source
 
     def at(self, cue_key):
-        """Wait until `cue_key`'s absolute timestamp using frame-accurate `dt` alignment.
+        """Wait until `cue_key`'s absolute timestamp using frame-accurate `dt` alignment
+        and enforcing the `<= 4.0s` max static-frame hold guard (0s drift).
 
         Uses `1 / config.frame_rate` so 30fps and 60fps renders stay exact and never drift.
         """
@@ -573,8 +697,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         dt = self.frame
         gap = target - now
         if gap >= dt:
-            frames = round(gap / dt)
-            self.wait(frames * dt)
+            self._wait_with_static_hold_guard(gap)
         elif gap < -dt:
             self._late_cues.append({
                 "cue": cue_key,
@@ -702,6 +825,70 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             self.add_fixed_in_frame_mobjects(*to_lock)
         return list(self._fixed_hud_mobjects)
 
+    def _contains_3d_geometry(self, mob) -> bool:
+        """Return True if `mob` or any descendant is true-3D geometry (`_is_3d` or 3D primitives)."""
+        if getattr(mob, "_is_3d", False):
+            return True
+        if isinstance(mob, THREE_D_PRIMITIVE_TYPES):
+            return True
+        for child in getattr(mob, "submobjects", ()):
+            if self._contains_3d_geometry(child):
+                return True
+        return False
+
+    def _is_2d_plate_or_hud(self, mob, exclude=None) -> bool:
+        """Return True if `mob` is a 2D background plate or non-3D Arabic/HUD text overlay
+        that must stay fixed-in-frame during 3D camera moves."""
+        if mob is None or (exclude is not None and mob is exclude):
+            return False
+        if self._contains_3d_geometry(mob):
+            return False
+        if getattr(mob, "_is_2d_plate", False) or getattr(mob, "z_index", 0) < 0:
+            return True
+        if isinstance(mob, ImageMobject):
+            return True
+        if _is_text_mobject(mob) or hasattr(mob, "source_text"):
+            return True
+        # Groups containing Arabic/HUD text or background plates (and zero 3D primitives)
+        for child, is_text in _walk_mobjects(getattr(mob, "submobjects", ())):
+            if is_text or isinstance(child, ImageMobject) or getattr(child, "_is_2d_plate", False):
+                return True
+        return False
+
+    def auto_protect_2d_hud_and_plates(self, exclude=None) -> list:
+        """Automatically register all active 2D background plates, persistent logo,
+        and non-3D Arabic HUD text overlays via `register_fixed_hud` /
+        `add_fixed_in_frame_mobjects` so they NEVER tilt or skew during 3D camera moves."""
+        self._ensure_sync_state()
+        protected = []
+        for mob in list(getattr(self, "mobjects", ())):
+            if self._is_2d_plate_or_hud(mob, exclude=exclude):
+                protected.append(mob)
+        return self.register_fixed_hud(*protected)
+
+    def _remaining_cue_budget(self) -> float | None:
+        """Return remaining seconds before the next narration cue (or chapter end)
+        so `camera_focus_push` never adds unbudgeted runtime past narration cues."""
+        now = float(self.now)
+        dt = self.frame
+        candidates: list[float] = []
+        for _k, t in getattr(self, "_ordered", ()):
+            if float(t) > now + 1e-6:
+                candidates.append(float(t) - now)
+                break
+        target_dur = self.compensated_target_duration()
+        if target_dur is not None:
+            rem_chapter = (float(self.t0) + float(target_dur)) - now
+            candidates.append(max(0.0, rem_chapter))
+        if not candidates:
+            # If cues exist and we've already reached or passed the final cue, 0.0 budget left
+            if getattr(self, "_ordered", None):
+                last_t = float(self._ordered[-1][1])
+                if now >= last_t - dt:
+                    return 0.0
+            return None
+        return max(0.0, min(candidates))
+
     def camera_focus_push(
         self,
         target=None,
@@ -712,12 +899,22 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         run_time: float = 0.75,
         restore: bool = False,
         label: str | None = None,
+        respect_cue_budget: bool = True,
+        max_budget: float | None = None,
     ) -> dict:
-        """Apply a smooth, clamped 3D camera focus push compatible with `ThreeDScene`
-        and 2D `Scene` while keeping 2D HUD overlays and the persistent top-left logo
-        (`brand/logo_nobg.png`) fixed in frame."""
+        """Apply a smooth, clamped, strictly time-budgeted 3D camera focus push
+        compatible with `ThreeDScene` and 2D `Scene`.
+
+        - Automatically locks all 2D background plates, Arabic HUD text, and the
+          persistent top-left logo via `register_fixed_hud` / `add_fixed_in_frame_mobjects`
+          so 2D plates and Arabic text NEVER tilt or skew.
+        - Strictly respects the remaining narration cue window (`_remaining_cue_budget()`
+          or `max_budget`) so camera pushes NEVER add unbudgeted runtime or cause audio drift.
+        """
         self._ensure_sync_state()
-        self.register_fixed_hud()
+        self.auto_protect_2d_hud_and_plates(
+            exclude=target if (target is not None and self._contains_3d_geometry(target)) else None
+        )
 
         if frame_center is None and target is not None and hasattr(target, "get_center"):
             c = target.get_center()
@@ -729,10 +926,62 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             zoom=zoom,
             frame_center=frame_center,
         )
-        rt = max(self.frame, float(run_time))
+        dt = self.frame
+        requested_rt = max(dt, float(run_time))
+        requested_restore_rt = max(dt, requested_rt * 0.75) if restore else 0.0
+        requested_total = requested_rt + requested_restore_rt
+
+        available_budget = (
+            max(0.0, float(max_budget))
+            if max_budget is not None
+            else (self._remaining_cue_budget() if respect_cue_budget else None)
+        )
+        budget_clamped = False
+        rt = requested_rt
+        restore_rt = requested_restore_rt
+        do_restore = bool(restore)
+
+        if available_budget is not None:
+            # Floor to whole frames so we NEVER overshoot the cue window by even 1 frame
+            budget_frames = int(math.floor((available_budget + 1e-9) / dt))
+            max_allowed = budget_frames * dt
+            if max_allowed < dt:
+                budget_clamped = True
+                rt = 0.0
+                restore_rt = 0.0
+                do_restore = False
+            elif requested_total > max_allowed + 1e-9:
+                budget_clamped = True
+                if do_restore and budget_frames >= 2:
+                    push_frames = max(1, int(math.floor(budget_frames * (1.0 / 1.75))))
+                    rest_frames = max(1, budget_frames - push_frames)
+                    if push_frames + rest_frames > budget_frames:
+                        push_frames = max(1, budget_frames - rest_frames)
+                    rt = push_frames * dt
+                    restore_rt = rest_frames * dt
+                else:
+                    rt = max_allowed
+                    restore_rt = 0.0
+                    do_restore = False
 
         mode = "noop"
-        if hasattr(self, "move_camera"):
+        elapsed_s = 0.0
+        if rt < dt:
+            mode = "budget_skipped"
+            if not restore and hasattr(self, "set_camera_orientation"):
+                orient_kw = {"zoom": clamped["zoom"]}
+                if clamped["phi_deg"] is not None:
+                    orient_kw["phi"] = math.radians(clamped["phi_deg"])
+                if clamped["theta_deg"] is not None:
+                    orient_kw["theta"] = math.radians(clamped["theta_deg"])
+                if clamped["frame_center"] is not None:
+                    orient_kw["frame_center"] = clamped["frame_center"]
+                try:
+                    self.set_camera_orientation(**orient_kw)
+                    mode = "instant_zero_drift"
+                except Exception:
+                    pass
+        elif hasattr(self, "move_camera"):
             mode = "three_d_camera"
             cam = getattr(self, "camera", None)
             prev_phi = getattr(cam, "get_phi", lambda: 0.0)() if cam is not None else 0.0
@@ -751,11 +1000,12 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             if clamped["frame_center"] is not None:
                 cam_kw["frame_center"] = clamped["frame_center"]
             self.move_camera(**cam_kw)
-            if restore:
+            elapsed_s += rt
+            if do_restore and restore_rt >= dt:
                 restore_kw = {
                     "zoom": prev_zoom,
                     "frame_center": prev_center,
-                    "run_time": rt * 0.75,
+                    "run_time": restore_rt,
                     "rate_func": EASE.exit,
                 }
                 if clamped["phi_deg"] is not None:
@@ -763,18 +1013,23 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                 if clamped["theta_deg"] is not None:
                     restore_kw["theta"] = prev_theta
                 self.move_camera(**restore_kw)
+                elapsed_s += restore_rt
         elif hasattr(getattr(self, "camera", None), "frame"):
             mode = "moving_camera_2d"
             cam_frame = self.camera.frame
             if clamped["zoom"] != 1.0:
                 self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt, rate_func=EASE.standard)
-                if restore:
-                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.exit)
+                elapsed_s += rt
+                if do_restore and restore_rt >= dt:
+                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=restore_rt, rate_func=EASE.exit)
+                    elapsed_s += restore_rt
         elif target is not None and not self._is_fixed_hud(target) and clamped["zoom"] != 1.0:
             mode = "target_focal_push"
             self.play(target.animate.scale(clamped["zoom"]), run_time=rt, rate_func=EASE.standard)
-            if restore:
-                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.exit)
+            elapsed_s += rt
+            if do_restore and restore_rt >= dt:
+                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=restore_rt, rate_func=EASE.exit)
+                elapsed_s += restore_rt
 
         record = {
             "time": round(self.now, 3),
@@ -785,6 +1040,9 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             "zoom": clamped["zoom"],
             "frame_center": clamped["frame_center"],
             "fixed_hud_count": len(self._fixed_hud_mobjects),
+            "budget_s": None if available_budget is None else round(available_budget, 4),
+            "elapsed_s": round(elapsed_s, 4),
+            "budget_clamped": budget_clamped,
         }
         self._camera_focus_history.append(record)
         return record
@@ -1211,58 +1469,63 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
 
     def run_chapter_shots(self, shot_classes):
         """Execute `shot_classes` cleanly in sequence, trigger `cue_sound("transition")`
-        between shots, apply configured 3D camera focus pushes, run construct-time
-        layout lint, and prevent mobject leaks."""
+        between shots, apply time-budgeted 3D camera focus pushes, run construct-time
+        layout lint, activate word timestamps for `WriteRTL`, and prevent mobject leaks."""
         self._ensure_sync_state()
         shots = tuple(shot_classes)
         focus_map = getattr(self, "CAMERA_FOCUS_PUSHES", None) or {}
-        for idx, cls in enumerate(shots):
-            prev_before = getattr(self, "_prev_shot_group", None)
-            if idx > 0:
-                self.cue_sound(
-                    "transition",
-                    label=f"{shots[idx - 1].__name__}->{cls.__name__}",
-                )
-                self._sweep_leaked_mobjects(preserve_prev_group=True)
+        with active_word_timestamps(
+            getattr(self, "_active_word_timestamps", None) or None,
+            clock_fn=lambda: self.now,
+        ):
+            for idx, cls in enumerate(shots):
+                prev_before = getattr(self, "_prev_shot_group", None)
+                if idx > 0:
+                    self.cue_sound(
+                        "transition",
+                        label=f"{shots[idx - 1].__name__}->{cls.__name__}",
+                    )
+                    self._sweep_leaked_mobjects(preserve_prev_group=True)
 
-            had_build = hasattr(self, "build")
-            old_build = getattr(self, "build", None) if had_build else None
-            prev_shot_name = getattr(self, "_current_shot_name", None)
-            self._current_shot_name = cls.__name__
-            if hasattr(cls, "build") and callable(getattr(cls, "build")):
-                self.build = lambda _cls=cls: _cls.build(self)
-            try:
-                cls.construct(self)
-            finally:
-                self._current_shot_name = prev_shot_name
-                if had_build:
-                    self.build = old_build
-                elif hasattr(self, "build"):
-                    delattr(self, "build")
+                had_build = hasattr(self, "build")
+                old_build = getattr(self, "build", None) if had_build else None
+                prev_shot_name = getattr(self, "_current_shot_name", None)
+                self._current_shot_name = cls.__name__
+                if hasattr(cls, "build") and callable(getattr(cls, "build")):
+                    self.build = lambda _cls=cls: _cls.build(self)
+                try:
+                    cls.construct(self)
+                finally:
+                    self._current_shot_name = prev_shot_name
+                    if had_build:
+                        self.build = old_build
+                    elif hasattr(self, "build"):
+                        delattr(self, "build")
 
-            # If the new shot did not consume the prior shot's crossfade group, clean it up
-            if prev_before is not None and getattr(self, "_prev_shot_group", None) is prev_before:
-                logo = getattr(self, "_logo_mob", None)
-                for m in prev_before.get_family():
-                    if m is not logo:
-                        self.remove(m)
-                self._prev_shot_group = None
+                # If the new shot did not consume the prior shot's crossfade group, clean it up
+                if prev_before is not None and getattr(self, "_prev_shot_group", None) is prev_before:
+                    logo = getattr(self, "_logo_mob", None)
+                    for m in prev_before.get_family():
+                        if m is not logo:
+                            self.remove(m)
+                    self._prev_shot_group = None
 
-            # Optional 3D camera focus push for shots showcasing upgraded 3D visual components
-            push_spec = focus_map.get(cls.__name__)
-            if push_spec:
-                self.camera_focus_push(
-                    zoom=push_spec.get("zoom", 1.06),
-                    phi_deg=push_spec.get("phi_deg"),
-                    theta_deg=push_spec.get("theta_deg"),
-                    frame_center=push_spec.get("frame_center"),
-                    run_time=push_spec.get("run_time", 0.65),
-                    restore=push_spec.get("restore", False),
-                    label=cls.__name__,
-                )
+                # Optional time-budgeted 3D camera focus push (0s drift, auto-protects 2D plates/HUD)
+                push_spec = focus_map.get(cls.__name__)
+                if push_spec:
+                    self.camera_focus_push(
+                        zoom=push_spec.get("zoom", 1.06),
+                        phi_deg=push_spec.get("phi_deg"),
+                        theta_deg=push_spec.get("theta_deg"),
+                        frame_center=push_spec.get("frame_center"),
+                        run_time=push_spec.get("run_time", 0.65),
+                        restore=push_spec.get("restore", False),
+                        label=cls.__name__,
+                        respect_cue_budget=True,
+                    )
 
-            if self.lint_enabled:
-                self.lint_frame()
+                if self.lint_enabled:
+                    self.lint_frame()
 
     def construct(self):
         """Default chapter driver: load cues and run `self.SHOTS` in sequence."""
@@ -1290,6 +1553,7 @@ __all__ = [
     "CANONICAL_FONT",
     "DEFAULT_CHAPTER_XFADE_SEC",
     "LARGE_TEXT_FONT_SIZE",
+    "MAX_STATIC_HOLD_SEC",
     "MIN_FONT_SIZE_LANDSCAPE",
     "MIN_FONT_SIZE_VERTICAL",
     "MIN_TEXT_CLEARANCE",

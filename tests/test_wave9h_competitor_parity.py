@@ -458,3 +458,235 @@ def test_real_photo_background_priority_and_subtle_dark_scrim(tmp_path: Path):
         mean_luma = float(graded_arr.mean())
         assert 20.0 <= mean_luma <= 115.0, f"Unexpected scrim luminance {mean_luma:.1f}"
     assert plates_mod.REAL_PHOTO_DEFAULT_TINT <= 0.15
+
+
+# ===========================================================================
+# 8. RxFARkJV4cw Follow-Up — All 4 Critical Retention Fixes
+# ===========================================================================
+
+
+def test_rxfark_7a68378f_camera_focus_push_zero_drift_hud_protection_and_static_hold_guard():
+    from components import arabic as arabic_mod
+    from components import sync as sync_mod
+    from manim import ImageMobject, Prism
+
+    class _DummyScene(sync_mod.SyncedChapterScene):
+        def __init__(self):
+            self._init_sync_state()
+            self.mobjects = []
+            self._t = 0.0
+            self.t0 = 0.0
+            self._logo_mob = None
+            self.wait_calls = []
+            self.play_calls = []
+            self.move_camera_calls = []
+            self.fixed_calls = []
+
+        @property
+        def time(self):
+            return self._t
+
+        @time.setter
+        def time(self, val):
+            self._t = float(val)
+
+        def wait(self, duration=1.0, *args, **kwargs):
+            self.wait_calls.append(float(duration))
+            self.time += float(duration)
+
+        def play(self, *args, run_time=1.0, **kwargs):
+            self.play_calls.append(float(run_time))
+            self.time += float(run_time)
+
+        def move_camera(self, **kwargs):
+            rt = float(kwargs.get("run_time", 0.0))
+            self.move_camera_calls.append(dict(kwargs))
+            self.time += rt
+
+        def set_camera_orientation(self, **kwargs):
+            pass
+
+        def add_fixed_in_frame_mobjects(self, *mobs):
+            self.fixed_calls.extend(mobs)
+
+    sc = _DummyScene()
+    # 1. Auto-protect 2D plate and Arabic HUD text while keeping 3D Prism free
+    plate_2d = ImageMobject(np.zeros((16, 16, 3), dtype=np.uint8))
+    plate_2d.set_z_index(-10)
+    hud_ar = arabic_mod.ar("اختبار الحماية", size=44)
+    prism_3d = Prism(dimensions=[1.0, 1.0, 1.0])
+    prism_3d._is_3d = True
+    sc.mobjects = [plate_2d, hud_ar, prism_3d]
+
+    # Cue schedule: next cue is at t=0.40s while camera_focus_push requests 0.75s + restore
+    sc.cue_times = {"c1": 0.40, "c2": 7.40}
+    sc._ordered = [("c1", 0.40), ("c2", 7.40)]
+    rec = sc.camera_focus_push(
+        target=prism_3d,
+        zoom=1.10,
+        phi_deg=18.0,
+        run_time=0.75,
+        restore=True,
+        label="TestShot",
+    )
+    assert rec["budget_clamped"] is True
+    assert sc.now <= 0.40 + 1e-6, f"camera_focus_push drifted past next cue: now={sc.now}"
+    assert plate_2d in sc.fixed_calls, "2D background plate must be auto-locked in frame"
+    assert hud_ar in sc.fixed_calls, "Arabic HUD text must be auto-locked in frame"
+    assert prism_3d not in sc.fixed_calls, "True 3D geometry must remain free for 3D camera moves"
+
+    # Zero-budget case: zero remaining budget -> 0.0s added runtime
+    sc.time = 0.40
+    rec_zero = sc.camera_focus_push(
+        zoom=1.08, phi_deg=15.0, run_time=0.65, restore=False, max_budget=0.0
+    )
+    assert rec_zero["elapsed_s"] == 0.0
+    assert sc.now == pytest.approx(0.40)
+
+    # 2. <= 4.0s max static-frame hold guard in at() / sync_to()
+    sc.wait_calls.clear()
+    sc.play_calls.clear()
+    sc.at("c2")  # 7.0s gap from 0.40 -> 7.40
+    assert abs(sc.now - 7.40) <= sc.frame + 1e-6, f"Expected 0s drift to 7.40s, got {sc.now}"
+    assert sc.wait_calls and max(sc.wait_calls) <= sync_mod.MAX_STATIC_HOLD_SEC + 1e-6
+    assert len(sc._static_hold_breaks) == 1 and sc._static_hold_breaks[0]["breaks"] >= 1
+
+
+def test_rxfark_c273f098_unblocked_real_4k_photos_and_clean_media_manifest(monkeypatch):
+    # 1. Production renders unblock remote photo fetches by default (offline only in pytest/offline)
+    monkeypatch.delenv("MANIM_FETCH_REMOTE_PHOTOS", raising=False)
+    monkeypatch.delenv("MANIM_OFFLINE", raising=False)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    assert plates_mod._remote_photo_fetch_enabled() is True
+
+    monkeypatch.setenv("MANIM_OFFLINE", "1")
+    assert plates_mod._remote_photo_fetch_enabled() is False
+    monkeypatch.delenv("MANIM_OFFLINE", raising=False)
+    assert plates_mod._remote_photo_fetch_enabled(fetch_remote=False) is False
+
+    # 2. Blacklist Wikimedia Foundation server-rack signage photos
+    bad_url = "https://upload.wikimedia.org/wikipedia/commons/4/46/Wikimedia_Foundation_Servers-8055_07.jpg"
+    assert media_selector.is_blacklisted_media_url(bad_url) is True
+    with pytest.raises(ValueError, match="blacklisted"):
+        media_selector.resolve_and_validate_remote_url(bad_url, resolve_dns=False)
+
+    # 3. Clean assets/media_manifest.json: zero Wikimedia Foundation signs, zero JPG procedural fallbacks,
+    # and S04Dollar maps to real abundant Iraqi dinar banknotes.
+    manifest = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
+    assert isinstance(manifest, list) and len(manifest) > 0
+    for entry in manifest:
+        assert not media_selector.is_blacklisted_media_url(
+            entry.get("source_url", ""), entry.get("attribution", "")
+        ), f"Blacklisted Wikimedia Foundation server rack found in manifest: {entry.get('path')}"
+        if str(entry.get("path", "")).lower().endswith(".jpg"):
+            assert entry.get("source_category") != "procedural_4k_plate", (
+                f"Background JPG still marked procedural_4k_plate: {entry.get('path')}"
+            )
+    s04_entries = [e for e in manifest if e.get("path") == "iraqi_dinar_bundles_crop.jpg"]
+    assert len(s04_entries) == 1
+    assert s04_entries[0]["source_category"] == "real_photo"
+    assert s04_entries[0]["aesthetic_tier"] == 1
+    assert s04_entries[0]["ai_fallback"] is False
+    assert "dinar" in (s04_entries[0].get("source_url", "") + " " + s04_entries[0].get("attribution", "")).lower()
+
+
+def test_rxfark_fbdd104b_non_silent_shorts_cue_timeline_audio_and_loop_risers(tmp_path: Path, monkeypatch):
+    import wave
+
+    # 1. Synthesize Short cue timeline audio WITHOUT voiceover -> NEVER silent!
+    tl_path = tmp_path / "sfx-short01_cash_vs_tech.timeline.json"
+    audio_master.build_sfx_timeline(
+        [
+            {"t": 0.0, "preset": "hero_pop", "gain_db": -10.0},
+            {"t": 1.2, "preset": "loop_bridge_riser", "gain_db": -11.0},
+            {"t": 2.4, "preset": "loop_seamless_return", "gain_db": -12.0},
+        ],
+        out_path=tl_path,
+    )
+    out_wav = tmp_path / "short_cue_audio.wav"
+    audio_master.render_short_cue_timeline_audio(
+        out_wav,
+        duration_sec=3.0,
+        timeline_path=tl_path,
+        voice_path=None,
+    )
+    assert out_wav.is_file() and out_wav.stat().st_size > 44
+    with wave.open(str(out_wav), "rb") as wf:
+        assert wf.getframerate() == 48000
+        assert wf.getnchannels() == 2
+        raw_bytes = wf.readframes(wf.getnframes())
+    # Verify non-zero audio energy (not silent anullsrc!)
+    assert any(b != 0 for b in raw_bytes), "Short cue timeline audio must NEVER be silent"
+
+    # 2. Verify build_video.master_single_short wires cue timeline + AR/EN captions + render_vertical_short
+    recorded_calls = []
+    (tmp_path / "build").mkdir(parents=True, exist_ok=True)
+    short_tl = tmp_path / "build" / "sfx-short01_cash_vs_tech.timeline.json"
+    short_tl.write_text(tl_path.read_text(encoding="utf-8"), encoding="utf-8")
+
+    def _fake_render_native(scene_name, out_path, **kw):
+        p = Path(out_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"fake-mp4")
+        return p
+
+    monkeypatch.setattr(build_video, "render_native_short", _fake_render_native)
+
+    def _fake_render_vertical(inp, outp, **kw):
+        recorded_calls.append((inp, outp, kw))
+        return Path(outp)
+
+    monkeypatch.setattr(audio_master, "render_vertical_short", _fake_render_vertical)
+    res = build_video.master_single_short(
+        scene_name="short01_cash_vs_tech",
+        out_path=tmp_path / "deliver" / "shorts" / "short01.mp4",
+        repo_root=tmp_path,
+        captions_out_dir=tmp_path / "deliver",
+        export_captions=True,
+        burn_captions=True,
+    )
+    assert res == tmp_path / "deliver" / "shorts" / "short01.mp4"
+    assert len(recorded_calls) == 1
+    assert recorded_calls[0][2]["timeline_path"] == short_tl
+    assert (tmp_path / "deliver" / "captions_short_short01_cash_vs_tech.ar.srt").is_file()
+    assert (tmp_path / "deliver" / "captions_short_short01_cash_vs_tech.en.srt").is_file()
+
+
+def test_rxfark_c8f0ef26_av_lock_tension_ducking_closing_bridge_and_template_qc(tmp_path: Path, monkeypatch):
+    from components import arabic as arabic_mod
+
+    # 1. WriteRTL / write_rtl auto-consumes active word timestamps when word_timestamps=None
+    words = [
+        {"word": "العراق", "start": 1.0, "end": 1.4},
+        {"word": "الرقمي", "start": 1.5, "end": 2.0},
+    ]
+    mob = arabic_mod.ar("العراق الرقمي", size=44)
+    with arabic_mod.active_word_timestamps(words, clock_fn=lambda: 1.0):
+        anim = arabic_mod.write_rtl(mob, run_time=1.0)
+        assert anim._word_windows is not None and len(anim._word_windows) == 2
+
+    # 2. Auto-discovery of exported SFX timeline & tension-synced ducking in audio_master
+    tl_p = tmp_path / "sfx.timeline.json"
+    audio_master.build_sfx_timeline(
+        [{"t": 0.5, "preset": "tension_riser", "gain_db": -14.0}],
+        out_path=tl_p,
+    )
+    assert audio_master.discover_sfx_timeline(tmp_path) == tl_p
+    monkeypatch.setattr(audio_master, "BUILD_DIR", tmp_path)
+    cmd = audio_master.build_finalize_cmd("v.mp4", "vo.wav", "out.mp4")
+    assert "--timeline" in cmd and str(tl_p) in cmd
+
+    # 3. High-retention next-video curiosity bridge CTA in video/script-round36.txt
+    script_text = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8")
+    tail = script_text.strip().splitlines()[-1]
+    assert "اكتبوا بالتعليقات" not in tail
+    assert "گولولنا بالتعليقات" not in tail
+    assert "بالفيديو الجاي" in tail
+    assert "كوكل" in script_text
+    assert "\u063a\u0648\u063a\u0644" not in script_text
+
+    # 4. qc_local verifies both root and template/
+    tpl_qc = qc_local.check_template_qc(repo_root=REPO_ROOT)
+    assert tpl_qc["ok"] is True, tpl_qc["detail"]
+    assert "template_pytest" in qc_local.QUALITY_WEIGHTS
+
