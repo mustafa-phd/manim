@@ -85,7 +85,7 @@ def resolve_contained_asset_path(base_dir, name):
 def _source_fingerprint(source_path):
     """Return a deterministic content-based fingerprint (size, sha256) for a source file.
 
-    Intentionally excludes filesystem mtime so fresh git checkouts or `os.utime()`
+    Intentionally excludes filesystem st_mtime_ns so fresh git checkouts or `os.utime()`
     never invalidate valid 4K plate caches, while any byte-level asset replacement
     immediately produces a new cache key.
     """
@@ -282,12 +282,17 @@ def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
 def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_index=None, cover=True):
     """Save atomically (if needed) and wrap a graded PIL image as a full-frame ImageMobject.
 
+    Checks the disk cache before invoking `img` when a lazy callable builder is provided,
+    and writes via `atomic_save_image()` (temp file + os.replace) to prevent corruption.
     Dynamically adapts to `config.frame_width` and `config.frame_height` (supporting both
     16:9 landscape and 9:16 vertical Shorts) whenever `width`/`height` are omitted.
     """
     cache_path = Path(cache_path)
-    if img is not None and not cache_path.exists():
-        atomic_save_image(img, cache_path, quality=quality)
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    if not cache_path.exists() and img is not None:
+        built = img() if callable(img) else img
+        if built is not None:
+            atomic_save_image(built, cache_path, quality=quality)
     m = _manim()
     target_w, target_h = get_frame_dimensions(width=width, height=height)
     mob = m.ImageMobject(str(cache_path))
@@ -313,6 +318,7 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
     """Parameterized framed photo card with depth shadow (unifies shots05 & shots11)."""
     cache_path = Path(cache_path)
     if not cache_path.exists():
+        resolved_img = src_img() if callable(src_img) else src_img
         px_w = max(400, round(width * px_scale))
         px_h = max(200, round(height * px_scale))
         if callable(src_img):
@@ -320,7 +326,7 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
         elif isinstance(src_img, (str, Path)):
             src_img = Image.open(src_img).convert("RGB")
         graded = grade_image(
-            cover_crop(src_img, px_w, px_h, focus=focus, center_mode=center_mode),
+            cover_crop(resolved_img, px_w, px_h, focus=focus, center_mode=center_mode),
             darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen,
         )
         atomic_save_image(graded, cache_path, quality=93)

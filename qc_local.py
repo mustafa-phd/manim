@@ -52,13 +52,26 @@ ROOT_TEST_SUITES = (
     "tests/test_typography_and_visual_rebuilds.py",
 )
 
+# Extended Wave 3 / Wave 4B / Wave 6D root test suites (kept for backwards compatibility)
+EXTENDED_ROOT_TEST_SUITES = (
+    "tests/test_growth_and_localization.py",
+    "tests/test_retention_hook_endscreen.py",
+    "tests/test_cli_security_qc_gate.py",
+    "tests/test_me_stems_and_live_qc.py",
+)
+
 
 def discover_root_test_suites(repo_root=REPO_ROOT):
     """Dynamically discover all root `tests/test_*.py` suites in sorted POSIX order."""
-    tests_dir = Path(repo_root) / "tests"
+    root = Path(repo_root)
+    tests_dir = root / "tests"
     if not tests_dir.is_dir():
         return ()
-    return tuple(f"tests/{p.name}" for p in sorted(tests_dir.glob("test_*.py")))
+    return tuple(
+        p.relative_to(root).as_posix()
+        for p in sorted(tests_dir.glob("test_*.py"))
+        if p.is_file()
+    )
 
 
 ALL_ROOT_TEST_SUITES = discover_root_test_suites(REPO_ROOT)
@@ -79,7 +92,16 @@ _CHAPTER_LINE_RE = re.compile(r"^\s*-\s*`(\d{1,2}:\d{2}(?::\d{2})?)`\s+(.+)$")
 _SRT_TIME_RE = re.compile(
     r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
 )
+_BIDI_CTRL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 _URL_RE = re.compile(r"https?://[^\s\)\]>»\"'`]+")
+
+MAX_CAPTION_LINES = 2
+MAX_CAPTION_CHARS_PER_LINE = 42
+MAX_CAPTION_CPS = 17.0
+MAX_EN_CAPTION_CHARS_PER_LINE = 64
+MAX_EN_CAPTION_CPS = 25.0
+MIN_CAPTION_DUR_S = 0.833
+MAX_CAPTION_DUR_S = 7.0
 
 # Deterministic 100/100 Quality Gate weights (sum == 100)
 QUALITY_WEIGHTS = {
@@ -665,6 +687,13 @@ def check_core_and_smoke(
     without re-rendering unmodified shots, and any requested flash screens pass."""
     import build_video
 
+    # build_video.py prepends template/scripts to sys.path; keep REPO_ROOT first so
+    # root CORE_MODULES (arabic_text, components, realmedia, theme) are never shadowed.
+    repo_str = str(REPO_ROOT)
+    if repo_str in sys.path:
+        sys.path.remove(repo_str)
+    sys.path.insert(0, repo_str)
+
     errors = []
     for mod_name in CORE_MODULES:
         try:
@@ -864,6 +893,143 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
         "codec_name": str(st.get("codec_name") or ""),
         "sample_rate": int(st.get("sample_rate") or 0),
         "channels": int(st.get("channels") or 0),
+    }
+
+
+def _parse_caption_cues(path):
+    """Parse `(start_s, end_s, lines)` tuples from an SRT or WebVTT file."""
+    text = Path(path).read_text(encoding="utf-8")
+    raw_lines = [ln.rstrip("\r") for ln in text.splitlines()]
+    cues = []
+    idx = 0
+    while idx < len(raw_lines):
+        m = _SRT_TIME_RE.search(raw_lines[idx])
+        if m:
+            sh, sm, ss, sms = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
+            eh, em, es, ems = int(m.group(5)), int(m.group(6)), int(m.group(7)), int(m.group(8))
+            start_s = sh * 3600 + sm * 60 + ss + sms / 1000.0
+            end_s = eh * 3600 + em * 60 + es + ems / 1000.0
+            idx += 1
+            payload = []
+            while idx < len(raw_lines) and raw_lines[idx].strip() != "":
+                payload.append(raw_lines[idx])
+                idx += 1
+            cues.append((start_s, end_s, payload))
+        else:
+            idx += 1
+    return cues
+
+
+def check_shorts_palette():
+    """Validate all core Shorts foreground/background pairs via shorts.theme.validate_shorts_palette()."""
+    from shorts.theme import validate_shorts_palette
+
+    try:
+        report = validate_shorts_palette()
+        return {
+            "ok": True,
+            "pairs_checked": len(report),
+            "violations": [],
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "pairs_checked": 0,
+            "violations": [f"shorts.theme.validate_shorts_palette() failed: {exc}"],
+        }
+
+
+def check_captions_readability(deliver_dir):
+    """Validate caption readability (WebVTT headers/BiDi, line count, line length, overlaps, CPS/duration)."""
+    from shorts.captions import validate_webvtt
+
+    d_dir = Path(deliver_dir)
+    violations = []
+    files_checked = []
+
+    caption_specs = (
+        ("captions.ar.vtt", "ar", True, True),
+        ("captions_short.ar.vtt", "ar", True, True),
+        ("captions.en.vtt", "en", True, True),
+        ("captions_short.ar.srt", "ar", False, True),
+        ("captions.ar.srt", "ar", False, False),
+        ("captions.en.srt", "en", False, False),
+    )
+
+    for fname, lang, is_vtt, strict_timing in caption_specs:
+        fpath = d_dir / fname
+        if not fpath.is_file():
+            continue
+        files_checked.append(fname)
+        raw_text = fpath.read_text(encoding="utf-8")
+
+        if is_vtt:
+            if lang == "ar":
+                vtt_rep = validate_webvtt(raw_text)
+                if not vtt_rep.get("ok"):
+                    for err in (vtt_rep.get("errors") or [])[:5]:
+                        violations.append(f"deliver/{fname}: {err}")
+            else:
+                head_lines = [ln.strip() for ln in raw_text.splitlines()[:5]]
+                if not head_lines or head_lines[0] != "WEBVTT":
+                    violations.append(f"deliver/{fname}: missing WEBVTT header")
+                if "Kind: captions" not in head_lines:
+                    violations.append(f"deliver/{fname}: missing 'Kind: captions' header")
+                if f"Language: {lang}" not in head_lines:
+                    violations.append(f"deliver/{fname}: missing 'Language: {lang}' header")
+
+        cues = _parse_caption_cues(fpath)
+        if not cues:
+            violations.append(f"deliver/{fname}: contains zero timed cues")
+            continue
+
+        enforce_dur_cps = strict_timing or len(cues) > 2
+        max_chars = MAX_EN_CAPTION_CHARS_PER_LINE if lang == "en" else MAX_CAPTION_CHARS_PER_LINE
+        max_cps = MAX_EN_CAPTION_CPS if lang == "en" else MAX_CAPTION_CPS
+        prev_end = -1.0
+        for ci, (start_s, end_s, lines) in enumerate(cues, start=1):
+            dur = end_s - start_s
+            if dur <= 0:
+                violations.append(f"deliver/{fname} cue {ci}: non-positive duration ({dur:.3f}s)")
+            if prev_end >= 0.0 and start_s < prev_end - 1e-6:
+                violations.append(
+                    f"deliver/{fname} cue {ci}: overlaps previous cue ({start_s:.3f}s < {prev_end:.3f}s)"
+                )
+            prev_end = end_s
+
+            if not lines:
+                violations.append(f"deliver/{fname} cue {ci}: empty cue text")
+                continue
+            if len(lines) > MAX_CAPTION_LINES:
+                violations.append(
+                    f"deliver/{fname} cue {ci}: {len(lines)} lines > max {MAX_CAPTION_LINES}"
+                )
+            visible_lines = [_BIDI_CTRL_RE.sub("", ln).strip() for ln in lines]
+            for li, vln in enumerate(visible_lines, start=1):
+                if len(vln) > max_chars:
+                    violations.append(
+                        f"deliver/{fname} cue {ci} line {li}: {len(vln)} chars > max {max_chars}"
+                    )
+            if enforce_dur_cps and dur > 0:
+                if dur < MIN_CAPTION_DUR_S - 1e-3:
+                    violations.append(
+                        f"deliver/{fname} cue {ci}: duration {dur:.3f}s < min {MIN_CAPTION_DUR_S:.3f}s"
+                    )
+                if dur > MAX_CAPTION_DUR_S + 1e-3:
+                    violations.append(
+                        f"deliver/{fname} cue {ci}: duration {dur:.3f}s > max {MAX_CAPTION_DUR_S:.3f}s"
+                    )
+                total_chars = sum(len(vln) for vln in visible_lines)
+                cps = total_chars / dur
+                if cps > max_cps + 0.05:
+                    violations.append(
+                        f"deliver/{fname} cue {ci}: reading speed {cps:.1f} CPS > max {max_cps:.1f}"
+                    )
+
+    return {
+        "ok": not violations,
+        "files_checked": files_checked,
+        "violations": violations,
     }
 
 
@@ -1209,6 +1375,16 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
     }
     all_violations.extend(stem_violations)
 
+    # --- 6. Shorts WCAG 2.2 AA palette validation (`shorts.theme.validate_shorts_palette`) ---
+    shorts_palette_res = check_shorts_palette()
+    checks["shorts_palette"] = shorts_palette_res
+    all_violations.extend(shorts_palette_res["violations"])
+
+    # --- 7. Caption readability & WebVTT RTL BiDi compliance ---
+    captions_res = check_captions_readability(deliver_dir)
+    checks["captions_readability"] = captions_res
+    all_violations.extend(captions_res["violations"])
+
     ok = len(all_violations) == 0
     detail = (
         f"Live delivery readiness passed ({len(checks)} checks, {len(wav_files)} WAV stem(s) audited)"
@@ -1300,7 +1476,7 @@ def evaluate_quality_gate(
     # and ensures template/ precedes template/scripts/ for template/arabic_text.py resolution)
     tpl_cmd = [
         sys.executable, "-m", "pytest", "-v",
-        "-o", "pythonpath=template template/scripts template/brand",
+        "-o", "pythonpath=template template/scripts template/brand .",
         str(root / TEMPLATE_TEST_SUITE),
         *extra_pytest_args,
     ]

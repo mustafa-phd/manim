@@ -105,8 +105,10 @@ OCR_FORBIDDEN_RE = re.compile(
 MIN_REMOTE_WIDTH = 1600
 MIN_REMOTE_HEIGHT = 900
 MIN_REMOTE_ASPECT = 1.25
-MAX_IMAGE_BYTES = 25 * 1024 * 1024
+MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
+MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
 MAX_API_BYTES = 5 * 1024 * 1024
+STREAM_CHUNK_BYTES = 65536
 ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
     "image/jpeg",
     "image/png",
@@ -538,21 +540,22 @@ def is_url_allowed(url, allowed_domains=None):
     return any(host.endswith("." + suf) and len(host) > len(suf) + 1 for suf in wildcard_suffixes)
 
 
-def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
-    """Resolve hostname ONCE and validate ALL resolved IPs against `ip.is_global`.
+def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True):
+    """Single-resolution URL & DNS validator preventing DNS rebinding between check and fetch.
 
-    Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted
-    domains, literal IP addresses, and any hostname resolving to CGNAT (`100.64.0.0/10`),
-    private, loopback, link-local, multicast, reserved, or unspecified IP addresses.
-    Returns `(clean_url, pinned_addrs)` where `pinned_addrs` is a list of
-    `(family, ip_str, port)` tuples for DNS-pinned connection establishment.
+    Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted domains,
+    literal IP addresses, and any hostname resolving via DNS to non-global IPs (including
+    CGNAT 100.64.0.0/10, private, loopback, link-local, multicast, reserved, unspecified).
+
+    Returns `(validated_url, validated_ips, pinned_addrinfo)`.
     """
     if not is_url_allowed(url, allowed_domains):
         raise ValueError(f"Blocked non-allowlisted or unsafe URL: {url}")
     clean_url = url.strip()
     parsed = urlparse(clean_url)
     host = parsed.hostname.rstrip(".").lower()
-    pinned_addrs = []
+    validated_ips = []
+    pinned_addrinfo = []
     if resolve_dns:
         port = parsed.port or 443
         try:
@@ -561,8 +564,8 @@ def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
             raise ValueError(f"DNS resolution failed for {host!r}: {exc}") from exc
         if not infos:
             raise ValueError(f"DNS resolution returned no addresses for {host!r}")
-        seen = set()
-        for family, _socktype, _proto, _canonname, sockaddr in infos:
+        for info in infos:
+            _family, _socktype, _proto, _canonname, sockaddr = info
             ip_str = sockaddr[0].split("%", 1)[0]
             try:
                 ip_obj = ipaddress.ip_address(ip_str)
@@ -572,11 +575,36 @@ def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
                 raise ValueError(
                     f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}"
                 )
-            key = (family, str(ip_obj), port)
-            if key not in seen:
-                seen.add(key)
-                pinned_addrs.append(key)
-    return clean_url, pinned_addrs
+            validated_ips.append(str(ip_obj))
+            pinned_addrinfo.append(info)
+    return clean_url, validated_ips, pinned_addrinfo
+
+
+def _addrinfo_to_pinned_addrs(pinned_addrinfo, default_port=443):
+    """Convert raw getaddrinfo records to deduplicated `(family, ip_str, port)` tuples."""
+    pinned_addrs = []
+    seen = set()
+    for family, _socktype, _proto, _canonname, sockaddr in pinned_addrinfo:
+        ip_str = str(ipaddress.ip_address(sockaddr[0].split("%", 1)[0]))
+        port = sockaddr[1] if len(sockaddr) > 1 and sockaddr[1] else default_port
+        key = (family, ip_str, port)
+        if key not in seen:
+            seen.add(key)
+            pinned_addrs.append(key)
+    return pinned_addrs
+
+
+def resolve_and_validate_url(url, allowed_domains=None, resolve_dns=True):
+    """Resolve hostname ONCE and validate ALL resolved IPs against `ip.is_global`.
+
+    Returns `(clean_url, pinned_addrs)` where `pinned_addrs` is a list of
+    `(family, ip_str, port)` tuples for DNS-pinned connection establishment.
+    """
+    clean_url, _ips, pinned_infos = resolve_and_validate_remote_url(
+        url, allowed_domains=allowed_domains, resolve_dns=resolve_dns
+    )
+    port = urlparse(clean_url).port or 443
+    return clean_url, _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
 
 
 def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
@@ -584,10 +612,42 @@ def validate_remote_url(url, allowed_domains=None, resolve_dns=True):
 
     Returns the validated URL string or raises ValueError.
     """
-    clean_url, _pinned = resolve_and_validate_url(
+    clean_url, _ips, _infos = resolve_and_validate_remote_url(
         url, allowed_domains=allowed_domains, resolve_dns=resolve_dns
     )
     return clean_url
+
+
+@contextlib.contextmanager
+def _pin_dns_resolution(host, port, pinned_addrinfo):
+    """Pin socket.getaddrinfo for `(host, port)` to pre-validated addrinfo records.
+
+    Eliminates the TOCTOU DNS-rebinding window between `resolve_and_validate_remote_url()`
+    and the outbound TCP connect inside `requests.get()`, while preserving TLS SNI and
+    certificate hostname verification for `host`.
+    """
+    if not pinned_addrinfo:
+        yield
+        return
+    with _DNS_PIN_LOCK:
+        orig_getaddrinfo = socket.getaddrinfo
+        norm_host = host.rstrip(".").lower()
+        target_port = int(port)
+
+        def _pinned_getaddrinfo(h, p, family=0, type=0, proto=0, flags=0):
+            if isinstance(h, str) and h.rstrip(".").lower() == norm_host and (p is None or int(p) == target_port):
+                filtered = [
+                    rec for rec in pinned_addrinfo
+                    if (family in (0, rec[0])) and (type in (0, rec[1]))
+                ]
+                return filtered or list(pinned_addrinfo)
+            return orig_getaddrinfo(h, p, family, type, proto, flags)
+
+        socket.getaddrinfo = _pinned_getaddrinfo
+        try:
+            yield
+        finally:
+            socket.getaddrinfo = orig_getaddrinfo
 
 
 @contextlib.contextmanager
@@ -683,6 +743,17 @@ def _get_header_ci(headers, name):
     return None
 
 
+def validate_image_content_type(content_type):
+    """Strictly validate that a response Content-Type header declares a raster `image/*` type."""
+    raw = str(content_type or "").strip()
+    media_type = raw.split(";", 1)[0].strip().lower()
+    if not media_type or not media_type.startswith("image/") or media_type == "image/svg+xml":
+        raise ValueError(
+            f"Disallowed Content-Type header: {content_type!r} (expected raster 'image/*')"
+        )
+    return media_type
+
+
 def _validate_content_type(resp, allowed_content_types, url):
     """Enforce strict Content-Type allowlist on remote media payloads."""
     if not allowed_content_types:
@@ -702,34 +773,34 @@ def _validate_content_type(resp, allowed_content_types, url):
         )
 
 
-def _read_bounded_response(resp, max_bytes, url):
+def _read_bounded_response(resp, max_bytes=MAX_REMOTE_IMAGE_BYTES, url="", chunk_size=STREAM_CHUNK_BYTES):
     """Read HTTP response body with a strict streaming byte cap, aborting mid-stream if exceeded."""
     headers = getattr(resp, "headers", None)
     raw_cl = _get_header_ci(headers, "Content-Length")
     if raw_cl is not None:
         try:
             declared = int(str(raw_cl).strip())
-        except ValueError:
+        except (TypeError, ValueError):
             declared = -1
         if declared > max_bytes:
             close_fn = getattr(resp, "close", None)
             if callable(close_fn):
                 close_fn()
             raise ValueError(
-                f"Remote payload Content-Length ({declared} bytes) exceeds cap ({max_bytes} bytes): {url}"
+                f"Remote payload Content-Length ({declared} bytes) exceeds max byte cap ({max_bytes} bytes): {url}"
             )
 
-    if hasattr(resp, "iter_content"):
+    if callable(getattr(resp, "iter_content", None)):
         buf = bytearray()
         total = 0
         try:
-            for chunk in resp.iter_content(chunk_size=65536):
+            for chunk in resp.iter_content(chunk_size=chunk_size):
                 if not chunk:
                     continue
                 total += len(chunk)
                 if total > max_bytes:
                     raise ValueError(
-                        f"Remote payload exceeded streaming cap ({max_bytes} bytes) mid-stream: {url}"
+                        f"Remote payload exceeded streaming max byte cap ({max_bytes} bytes) mid-stream: {url}"
                     )
                 buf.extend(chunk)
         finally:
@@ -741,7 +812,7 @@ def _read_bounded_response(resp, max_bytes, url):
         data = bytes(getattr(resp, "content", b"") or b"")
         if len(data) > max_bytes:
             raise ValueError(
-                f"Remote payload ({len(data)} bytes) exceeds cap ({max_bytes} bytes): {url}"
+                f"Remote payload ({len(data)} bytes) exceeds max byte cap ({max_bytes} bytes): {url}"
             )
 
     try:
@@ -762,6 +833,7 @@ def _safe_http_get(
     timeout=12,
     max_redirects=5,
     resolve_dns=True,
+    stream=True,
     max_bytes=MAX_API_BYTES,
     allowed_content_types=None,
 ):
@@ -769,7 +841,7 @@ def _safe_http_get(
     strict Content-Type allowlisting, and bounded streaming size caps."""
     import requests
 
-    current_url, pinned_addrs = resolve_and_validate_url(
+    current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
         url, allowed_domains, resolve_dns=resolve_dns
     )
     current_params = params
@@ -777,14 +849,15 @@ def _safe_http_get(
         parsed = urlparse(current_url)
         host = parsed.hostname.rstrip(".").lower()
         port = parsed.port or 443
-        with _pinned_dns_connection(host, port, pinned_addrs):
+        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
+        with _pin_dns_resolution(host, port, pinned_infos), _pinned_dns_connection(host, port, pinned_addrs):
             resp = requests.get(
                 current_url,
                 params=current_params,
                 headers=headers,
                 timeout=timeout,
                 allow_redirects=False,
-                stream=True,
+                stream=stream,
             )
         status = getattr(resp, "status_code", 200)
         if status in (301, 302, 303, 307, 308):
@@ -795,7 +868,7 @@ def _safe_http_get(
             if not loc:
                 raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
             next_url = urljoin(current_url, loc)
-            current_url, pinned_addrs = resolve_and_validate_url(
+            current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
                 next_url, allowed_domains, resolve_dns=resolve_dns
             )
             current_params = None
