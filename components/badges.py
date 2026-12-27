@@ -6,9 +6,10 @@ from the rendered Arabic label so text never clips or touches borders.
 """
 import re
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
-                   RoundedRectangle, SVGMobject, Text, VGroup)
+                   MarkupText, RoundedRectangle, SVGMobject, VGroup)
 
 from arabic_text import AR_FONT, ar
 from theme import C, HEADLINE_MAX_WIDTH, best_text_color, ensure_contrast
@@ -18,18 +19,32 @@ ICONS = REPO_ROOT / "icons" / "bootstrap"
 FA = REPO_ROOT / "icons" / "fa_pro" / "duotone"
 BRANDS = REPO_ROOT / "icons" / "fa_pro" / "brands"
 
-CREAM = "#FFF7E6"
-GOLD, TEAL, CORAL = "#F0B429", "#2DD4BF", "#FB7185"
-VIOLET, GREEN, SKY, CLAY = "#A78BFA", "#4ADE80", "#56B4E9", "#D08C60"
+CREAM = C.CREAM
+GOLD, TEAL, CORAL = C.GOLD, C.TEAL, C.CORAL
+VIOLET, GREEN, SKY, CLAY = C.VIOLET, C.GREEN, C.ACCENT, C.CLAY
+
+_UI_FALLBACKS = (C.GOLD, C.BORDER, C.CREAM, C.BG)
+_TEXT_FALLBACKS = (C.TEXT, C.CREAM, C.SHADOW)
+
+
+def _ui_color(color, bg=C.BG):
+    """Ensure a non-text UI/badge color meets WCAG 2.2 AA SC 1.4.11 (>= 3.0:1) on bg."""
+    return ensure_contrast(color, bg, large=True, fallbacks=_UI_FALLBACKS)
+
+
+def _text_color(color, bg=C.BG, large=False):
+    """Ensure a text color meets WCAG 2.2 AA SC 1.4.3 (>= 4.5:1 normal, >= 3.0:1 large)."""
+    return ensure_contrast(color, bg, large=large, fallbacks=_TEXT_FALLBACKS)
+
 
 SECONDARY = {
     GOLD: CORAL, CORAL: GOLD, TEAL: SKY, SKY: VIOLET,
     VIOLET: TEAL, GREEN: GOLD, CLAY: GOLD,
 }
 _DEEP_SECOND = {
-    GOLD: "#8A4B00", TEAL: "#0B4F4A", CORAL: "#7A1226",
-    SKY: "#123A5E", VIOLET: "#2E1065", GREEN: "#14532D",
-    CLAY: "#5E2F16", CREAM: GOLD,
+    GOLD: C.GOLD_DEEP, TEAL: C.TEAL_DEEP, CORAL: C.DANGER_DEEP,
+    SKY: C.NAVY_DEEP, VIOLET: C.SURFACE, GREEN: C.TEAL_DEEP,
+    CLAY: C.AMBER_DARK, CREAM: GOLD,
 }
 BRAND_MAP = {
     "facebook": "facebook", "youtube": "youtube",
@@ -95,26 +110,28 @@ def _svg(path, color, height, secondary=None):
     return mob
 
 
-def icon(name, color, height=0.8):
+def icon(name, color, height=0.8, bg=None):
     """Two-tone duotone icon; layered Bootstrap glyph only as fallback."""
-    secondary = SECONDARY.get(color, GOLD)
+    safe_color = _ui_color(color, bg) if bg is not None else color
+    secondary = SECONDARY.get(safe_color, GOLD)
     fa_name = FA_MAP.get(name) or (name if (FA / f"{name}.svg").exists() else None)
     if fa_name and (FA / f"{fa_name}.svg").exists():
-        return _svg(FA / f"{fa_name}.svg", color, height, secondary)
+        return _svg(FA / f"{fa_name}.svg", safe_color, height, secondary)
     if name in BRAND_MAP and (BRANDS / f"{BRAND_MAP[name]}.svg").exists():
-        return _svg(BRANDS / f"{BRAND_MAP[name]}.svg", color, height)
+        return _svg(BRANDS / f"{BRAND_MAP[name]}.svg", safe_color, height)
     back = SVGMobject(str(ICONS / f"{name}.svg"))
     back.set_fill(secondary, opacity=0.55).set_stroke(width=0)
     back.scale_to_fit_height(height)
     front = SVGMobject(str(ICONS / f"{name}.svg"))
-    front.set_fill(color, opacity=1).set_stroke(width=0)
+    front.set_fill(safe_color, opacity=1).set_stroke(width=0)
     front.scale_to_fit_height(height * 0.88)
     front.move_to(back.get_center())
     return VGroup(back, front)
 
 
-def deep_icon(name, color, height=0.9):
+def deep_icon(name, color, height=0.9, bg=None):
     """Multicolour support icon in saturated deep tones (STANDARDS.md §6)."""
+    safe_color = _ui_color(color, bg) if bg is not None else color
     fa = FA_MAP.get(name) or (name if (FA / f"{name}.svg").exists() else None)
     if fa and (FA / f"{fa}.svg").exists():
         mob = SVGMobject(str(FA / f"{fa}.svg"))
@@ -131,142 +148,157 @@ def deep_icon(name, color, height=0.9):
             if p_w > 0 and p_h > 0 and (p_w < halo.width < p_w * 1.35 and p_h < halo.height < p_h * 1.35):
                 halo.scale([p_w * 1.02 / halo.width, p_h * 1.02 / halo.height, 1])
                 halo.move_to(p_c)
-        sec = _DEEP_SECOND.get(color, "#3A2200")
+        sec = _DEEP_SECOND.get(safe_color, C.AMBER_DARK)
         for i, layer in enumerate(layers):
             if i == 0 and len(layers) >= 2:
                 layer.set_fill(sec, opacity=0.95).set_stroke(width=0)
             else:
-                layer.set_fill(color, opacity=1).set_stroke(width=0)
+                layer.set_fill(safe_color, opacity=1).set_stroke(width=0)
         mob.scale_to_fit_height(height)
         return mob
-    return icon(name, color, height)
+    return icon(name, safe_color, height, bg=bg)
 
 
 _PCT_TOKEN_RE = re.compile(r"(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])")
 _PURE_PCT_RE = re.compile(r"^\s*(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])\s*$")
 
 
-def num(text, size=44, color=C.TEXT):
-    """Latin digits/symbols in bold Noto Kufi Arabic; any '%' or '٪' routes through BiDi-immune pct_num()."""
+def _num_markup(text, size, color):
+    """Render a numeric/symbol fragment strictly via MarkupText in bold Noto Kufi Arabic."""
+    return MarkupText(escape(text), font=AR_FONT, weight=BOLD, font_size=size, color=color)
+
+
+def num(text, size=44, color=C.TEXT, bg=C.BG):
+    """Latin digits/symbols in bold Noto Kufi Arabic via MarkupText; any '%' or '٪' routes through BiDi-immune pct_num()."""
+    safe_color = _text_color(color, bg) if bg is not None else color
     s = str(text)
     if "%" in s or "٪" in s:
         if _PURE_PCT_RE.match(s):
-            return pct_num(s, size=size, color=color)
+            return pct_num(s, size=size, color=safe_color, bg=bg)
         parts = []
         pos = 0
         for match in _PCT_TOKEN_RE.finditer(s):
             before = s[pos:match.start()].strip()
             if before:
-                parts.append(Text(before, font=AR_FONT, weight=BOLD, font_size=size, color=color))
-            parts.append(pct_num(match.group(0), size=size, color=color))
+                parts.append(_num_markup(before, size=size, color=safe_color))
+            parts.append(pct_num(match.group(0), size=size, color=safe_color, bg=bg))
             pos = match.end()
         tail = s[pos:].strip()
         if tail:
-            parts.append(Text(tail, font=AR_FONT, weight=BOLD, font_size=size, color=color))
+            parts.append(_num_markup(tail, size=size, color=safe_color))
         if len(parts) == 1:
             return parts[0]
         return VGroup(*parts).arrange(RIGHT, buff=max(0.08, size / 700.0))
-    return Text(s, font=AR_FONT, weight=BOLD, font_size=size, color=color)
+    return _num_markup(s, size=size, color=safe_color)
 
 
-def big(text, size=84, color=CREAM, shadow=False):
+def big(text, size=84, color=CREAM, shadow=False, bg=None):
     """Primary Arabic display label at full brightness (no black shadow copy)."""
+    safe_color = _text_color(color, bg) if bg is not None else color
     allow = any(ch.isdigit() for ch in text)
-    return ar(text, size=size, color=color, allow_latin=allow)
+    return ar(text, size=size, color=safe_color, allow_latin=allow)
 
 
-def bignum(text, size=200, color=GOLD, shadow=False):
+def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG):
     """Hero numeral with thousands-comma lifted 0.10*height toward baseline (BiDi-safe for %)."""
+    safe_color = _text_color(color, bg) if bg is not None else color
     s = str(text)
     if "%" in s or "٪" in s:
-        return num(s, size=size, color=color)
-    mob = num(s, size=size, color=color)
+        return num(s, size=size, color=safe_color, bg=bg)
+    mob = num(s, size=size, color=safe_color, bg=bg)
     if "," in s and len(mob.submobjects) == len(s):
         mob.submobjects[s.index(",")].shift(UP * mob.height * 0.10)
     return mob
 
 
-def pct_mark(height, color=GOLD):
+def pct_mark(height, color=GOLD, bg=C.BG):
     """Drawn geometric % sign immune to BiDi glyph reordering."""
+    safe_color = _text_color(color, bg) if bg is not None else color
     w, r, sw = height * 0.62, height * 0.16, max(5.5, height * 8.5)
-    slash = Line([-w / 2, -height / 2, 0], [w / 2, height / 2, 0], color=color, stroke_width=sw)
-    top = Circle(radius=r, color=color, stroke_width=sw).move_to([-w * 0.30, height * 0.30, 0])
-    bot = Circle(radius=r, color=color, stroke_width=sw).move_to([w * 0.30, -height * 0.30, 0])
+    slash = Line([-w / 2, -height / 2, 0], [w / 2, height / 2, 0], color=safe_color, stroke_width=sw)
+    top = Circle(radius=r, color=safe_color, stroke_width=sw).move_to([-w * 0.30, height * 0.30, 0])
+    bot = Circle(radius=r, color=safe_color, stroke_width=sw).move_to([w * 0.30, -height * 0.30, 0])
     return VGroup(slash, top, bot)
 
 
-def pct_num(text, size=138, color=GOLD):
+def pct_num(text, size=138, color=GOLD, bg=C.BG):
     """BiDi-immune percentage: % explicitly placed visually LEFT of its digits."""
+    safe_color = _text_color(color, bg) if bg is not None else color
     clean = str(text).replace("%", "").replace("٪", "").strip()
     if not clean:
-        return VGroup(pct_mark(max(0.18, size / 95.0), color))
-    digits = bignum(clean, size=size, color=color)
-    mark = pct_mark(digits.height * 0.92, color)
+        return VGroup(pct_mark(max(0.18, size / 95.0), safe_color, bg=bg))
+    digits = bignum(clean, size=size, color=safe_color, bg=bg)
+    mark = pct_mark(digits.height * 0.92, safe_color, bg=bg)
     buff = max(0.06, min(0.18, digits.height * 0.14))
     return VGroup(mark, digits).arrange(RIGHT, buff=buff)
 
 
 def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH):
     """Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo."""
-    mob = ar(text, size=size, color=color)
+    safe_color = _text_color(color, C.BG)
+    mob = ar(text, size=size, color=safe_color)
     if mob.width > max_width and mob.width > 0:
         mob.scale(max_width / mob.width)
     return mob
 
 
 def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=0.90,
-                radius=0.28, fill="#12002B", stroke_width=3):
+                radius=0.28, fill=C.BG, stroke_width=3):
     """Contrast plate sized FROM the measured label + fixed padding (STANDARDS.md §2/F3)."""
+    safe_border = _ui_color(color, fill)
     bg = RoundedRectangle(
         corner_radius=radius, width=mob.width + 2 * pad_x,
         height=mob.height + 2 * pad_y, fill_color=fill,
-        fill_opacity=opacity, stroke_color=color, stroke_width=stroke_width,
+        fill_opacity=opacity, stroke_color=safe_border, stroke_width=stroke_width,
     )
     bg.move_to(mob.get_center())
     return Group(bg, mob)
 
 
-def pill(text, color, pad_x=0.62, pad_y=0.38, fill="#12002B",
+def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
          opacity=0.92, stroke_width=3.5, radius=0.24):
     """Dark plaque measured FROM its text with explicit padding on every side."""
+    safe_border = _ui_color(color, fill)
     bg = RoundedRectangle(
         corner_radius=radius, width=text.width + pad_x,
         height=text.height + pad_y, fill_color=fill,
-        fill_opacity=opacity, stroke_color=color,
+        fill_opacity=opacity, stroke_color=safe_border,
         stroke_width=stroke_width,
     )
     bg.move_to(text.get_center())
     return Group(bg, text)
 
 
-def status_chip(label_text, accent=GOLD, icon_name=None, fill="#12002B",
+def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
                 size=40, pad_x=0.45, pad_y=0.22, max_width=5.2):
     """Parameterized RTL status chip with optional duotone icon and auto-contrast."""
-    fg = ensure_contrast(CREAM, fill)
-    txt = big(label_text, size=size, color=fg)
+    fg = _text_color(CREAM, fill)
+    safe_accent = _ui_color(accent, fill)
+    txt = big(label_text, size=size, color=fg, bg=fill)
     if txt.width > max_width and txt.width > 0:
         txt.scale(max_width / txt.width)
     if icon_name:
-        ic = deep_icon(icon_name, accent, height=max(0.42, txt.height * 1.1))
+        ic = deep_icon(icon_name, safe_accent, height=max(0.42, txt.height * 1.1), bg=fill)
         content = VGroup(txt, ic).arrange(RIGHT, buff=0.22)
     else:
         content = txt
-    return label_plate(content, color=accent, pad_x=pad_x, pad_y=pad_y, fill=fill)
+    return label_plate(content, color=safe_accent, pad_x=pad_x, pad_y=pad_y, fill=fill)
 
 
-def institutional_seal(label_text, accent=CORAL, fill="#240618", icon_name="shield-slash-fill",
+def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name="shield-slash-fill",
                        size=46, pad_x=0.52, pad_y=0.26, max_width=5.6):
     """High-contrast double-bordered institutional status seal with RTL duotone icon.
 
     Measures its double frame directly from the rendered Arabic text (so initial-baa
     dot centering and WCAG 2.2 AA contrast are enforced at the root component level).
     """
-    fg = ensure_contrast(CREAM, fill)
-    txt = big(label_text, size=size, color=fg)
+    fg = _text_color(CREAM, fill)
+    safe_accent = _ui_color(accent, fill)
+    txt = big(label_text, size=size, color=fg, bg=fill)
     if txt.width > max_width and txt.width > 0:
         txt.scale(max_width / txt.width)
     if icon_name:
-        ic = deep_icon(icon_name, accent, height=max(0.46, txt.height * 1.05))
+        ic = deep_icon(icon_name, safe_accent, height=max(0.46, txt.height * 1.05), bg=fill)
         content = VGroup(txt, ic).arrange(RIGHT, buff=0.24)
     else:
         content = txt
@@ -275,23 +307,24 @@ def institutional_seal(label_text, accent=CORAL, fill="#240618", icon_name="shie
     outer = RoundedRectangle(
         corner_radius=0.18, width=w, height=h,
         fill_color=fill, fill_opacity=0.96,
-        stroke_color=accent, stroke_width=4.0,
+        stroke_color=safe_accent, stroke_width=4.0,
     )
     inner = RoundedRectangle(
         corner_radius=0.13, width=w - 0.14, height=h - 0.14,
-        fill_opacity=0, stroke_color=accent, stroke_width=1.4, stroke_opacity=0.55,
+        fill_opacity=0, stroke_color=safe_accent, stroke_width=1.4, stroke_opacity=0.55,
     )
     content.move_to(outer.get_center())
     inner.move_to(outer.get_center())
     return Group(outer, inner, content)
 
 
-def hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill="#0B0120", opacity=0.90):
+def hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill=C.SHADOW, opacity=0.90):
     """Near-opaque plaque measured from hero group so text never sits raw on busy photos."""
+    safe_border = _ui_color(color, fill)
     rect = RoundedRectangle(
         corner_radius=0.22, width=mob.width + 2 * pad_x,
         height=mob.height + 2 * pad_y, fill_color=fill,
-        fill_opacity=opacity, stroke_color=color, stroke_width=3,
+        fill_opacity=opacity, stroke_color=safe_border, stroke_width=3,
         stroke_opacity=0.85,
     )
     rect.move_to(mob.get_center())
@@ -300,30 +333,34 @@ def hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill="#0B0120", opacity=0.90
 
 def bottom_note(text, y, color=SKY, max_width=10.9, size=56):
     """Bottom note capped at max_width on a plaque, never edge-to-edge."""
-    note = big(text, size=size, color=CREAM)
+    fg = _text_color(CREAM, C.SHADOW)
+    safe_border = _ui_color(color, C.SHADOW)
+    note = big(text, size=size, color=fg, bg=C.SHADOW)
     if note.width > max_width and note.width > 0:
         note.scale(max_width / note.width)
     note.move_to([0, y, 0])
-    return hero_plaque(note, color, pad_x=0.45, pad_y=0.20)
+    return hero_plaque(note, safe_border, pad_x=0.45, pad_y=0.20)
 
 
 def secondary_lines(lines, color=GOLD, max_width=4.5, size=54, text_color=CREAM, buff=0.16):
     """Stacked cream qualifier lines keeping readable effective size."""
-    mob = VGroup(*[big(t, size=size, color=text_color) for t in lines]).arrange(DOWN, buff=buff)
+    safe_text = _text_color(text_color, C.BG)
+    mob = VGroup(*[big(t, size=size, color=safe_text, bg=C.BG) for t in lines]).arrange(DOWN, buff=buff)
     if mob.width > max_width and mob.width > 0:
         mob.scale(max_width / mob.width)
     return mob
 
 
-def arabic_question(size=235, color=GOLD):
+def arabic_question(size=235, color=GOLD, bg=C.BG):
     """Standalone Arabic hero ؟ extracted from Arabic context to match headline glyphs."""
-    glyph = ar("ه؟", size=size, color=color).submobjects[0]
+    safe_color = _text_color(color, bg) if bg is not None else color
+    glyph = ar("ه؟", size=size, color=safe_color).submobjects[0]
     return VGroup(glyph).move_to([0, 0, 0])
 
 
-def qmark(size=120, color=GOLD):
+def qmark(size=120, color=GOLD, bg=C.BG):
     """Mirrored Arabic ؟ rendered strictly in Noto Kufi Arabic via Arabic shaping context."""
-    return arabic_question(size=size, color=color)
+    return arabic_question(size=size, color=color, bg=bg)
 
 
 def badge_clear(badge, host, clearance=0.18, y=None):
@@ -335,22 +372,24 @@ def badge_clear(badge, host, clearance=0.18, y=None):
 
 def divider(color=GOLD, width=1.35, stroke_width=5, opacity=0.9):
     """Horizontal rule between stacked lines (vertical dotted stub banned)."""
+    safe_color = _ui_color(color, C.BG)
     return Line([-width / 2, 0, 0], [width / 2, 0, 0],
-                color=color, stroke_width=stroke_width, stroke_opacity=opacity)
+                color=safe_color, stroke_width=stroke_width, stroke_opacity=opacity)
 
 
-def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill="#1E0C46",
+def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill=C.SURFACE,
                      icon_scale=0.96, stroke_width=3.2):
     """Double-ringed institutional medallion housing a bundled duotone SVG icon."""
+    safe_color = _ui_color(color, fill)
     outer = Circle(
         radius=radius, fill_color=fill, fill_opacity=0.96,
-        stroke_color=color, stroke_width=stroke_width,
+        stroke_color=safe_color, stroke_width=stroke_width,
     )
     inner = Circle(
         radius=radius * 0.85, fill_opacity=0,
-        stroke_color=color, stroke_width=1.2, stroke_opacity=0.45,
+        stroke_color=safe_color, stroke_width=1.2, stroke_opacity=0.45,
     )
-    ic = deep_icon(icon_name, color, height=radius * icon_scale)
+    ic = deep_icon(icon_name, safe_color, height=radius * icon_scale, bg=fill)
     ic.move_to(outer.get_center())
     return VGroup(outer, inner, ic)
 
@@ -358,12 +397,13 @@ def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill="#1E0C46",
 def icon_divider(icon_name, color=GOLD, width=4.4, icon_height=0.46,
                  stroke_width=3.5, opacity=0.92, buff=0.28):
     """Split horizontal gold hairline rule flanking a centered duotone icon."""
-    ic = deep_icon(icon_name, color, height=icon_height)
+    safe_color = _ui_color(color, C.BG)
+    ic = deep_icon(icon_name, safe_color, height=icon_height, bg=C.BG)
     arm_w = max(0.55, (width - ic.width - 2 * buff) / 2)
     left_arm = Line([-arm_w / 2, 0, 0], [arm_w / 2, 0, 0],
-                    color=color, stroke_width=stroke_width, stroke_opacity=opacity)
+                    color=safe_color, stroke_width=stroke_width, stroke_opacity=opacity)
     right_arm = Line([-arm_w / 2, 0, 0], [arm_w / 2, 0, 0],
-                     color=color, stroke_width=stroke_width, stroke_opacity=opacity)
+                     color=safe_color, stroke_width=stroke_width, stroke_opacity=opacity)
     return VGroup(left_arm, ic, right_arm).arrange(RIGHT, buff=buff)
 
 
