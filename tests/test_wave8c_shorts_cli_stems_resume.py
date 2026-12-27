@@ -110,24 +110,24 @@ def test_isolate_inline_ltr_wraps_percentage_tokens_in_lri_pdi():
 
 
 def test_short_rtl_bar_and_vertical_metric_card_use_true_3d_prism():
+    from manim import RoundedRectangle
+
     bar = short_rtl_bar(percent=65.0, width=5.6, height=0.42)
-    assert getattr(bar, "is_three_d", False) is True
-    assert getattr(bar, "three_d_source", "") == "components.charts.rtl_bar"
-    assert isinstance(bar.track, Prism)
-    assert any(isinstance(m, Prism) for m in [bar.fill_bar, *bar.fill_bar.submobjects])
+    assert getattr(bar, "is_three_d", False) is False
+    assert isinstance(bar.track, RoundedRectangle)
+    assert isinstance(bar.fill_bar, RoundedRectangle)
     assert abs(bar.fill_bar.get_right()[0] - bar.track.get_right()[0]) < 1e-2
     assert bar.fill_bar.get_left()[0] > bar.track.get_left()[0]
 
     zero_bar = short_rtl_bar(percent=0.0, width=5.6)
-    assert any(isinstance(m, Prism) for m in [zero_bar.fill_bar, *zero_bar.fill_bar.submobjects])
+    assert isinstance(zero_bar.fill_bar, RoundedRectangle)
     assert zero_bar.fill_bar.get_fill_opacity() == 0.0
 
     card = vertical_metric_card("نسبة الكاش", "70%", percent_fill=70.0)
-    assert getattr(card, "is_three_d", False) is True
-    assert getattr(card, "three_d_source", "") == "components.charts.rtl_bar"
-    assert isinstance(card.bar_mob.track, Prism)
-    assert any(isinstance(m, Prism) for m in [card.bar_mob.fill_bar, *card.bar_mob.fill_bar.submobjects])
-    assert card.bar_mob.get_z() > card.shell.get_z()
+    assert getattr(card, "is_three_d", False) is False
+    assert isinstance(card.bar_mob.track, RoundedRectangle)
+    assert isinstance(card.bar_mob.fill_bar, RoundedRectangle)
+    assert card.bar_mob.fill_hex and card.bar_mob.border_hex
 
 
 # ---------------------------------------------------------------------------

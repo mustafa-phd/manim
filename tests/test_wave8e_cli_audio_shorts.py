@@ -212,6 +212,61 @@ class TestWave8EBuildVideoCLIAndPublishing:
             assert out.exists()
             assert slug in out.name
 
+    def test_cli_short_all_short_all_arg_and_short_slug_dispatch(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        all_calls: list[dict[str, object]] = []
+        single_calls: list[dict[str, object]] = []
+
+        def fake_render_all_shorts(*, out_dir=None, resolution="1080,1920", fps=30, timeout=900, repo_root=REPO_ROOT):
+            all_calls.append({"out_dir": str(out_dir), "resolution": resolution, "fps": fps})
+            return {"short01_cash_vs_tech": tmp_path / "short01.mp4"}
+
+        def fake_render_native_short(
+            scene_name=build_video.DEFAULT_SHORT_SCENE,
+            *,
+            out_path=None,
+            resolution="1080,1920",
+            fps=30,
+            timeout=900,
+            repo_root=REPO_ROOT,
+        ):
+            single_calls.append(
+                {"scene_name": scene_name, "out_path": out_path, "resolution": resolution, "fps": fps}
+            )
+            return tmp_path / f"{scene_name}.mp4"
+
+        monkeypatch.setattr(build_video, "render_all_shorts", fake_render_all_shorts)
+        monkeypatch.setattr(build_video, "render_native_short", fake_render_native_short)
+
+        # 1. --short-all
+        build_video.main(["--short-all", "--out", str(tmp_path / "batch1")])
+        assert len(all_calls) == 1
+        assert all_calls[-1]["resolution"] == "1080,1920"
+
+        # 2. --short all (and --short all --short-4k)
+        build_video.main(["--short", "all", "--out", str(tmp_path / "batch2")])
+        assert len(all_calls) == 2
+        assert all_calls[-1]["resolution"] == "1080,1920"
+
+        build_video.main(["--short", "all", "--short-4k", "--out", str(tmp_path / "batch3")])
+        assert len(all_calls) == 3
+        assert all_calls[-1]["resolution"] == "2160,3840"
+        assert all_calls[-1]["fps"] == 60
+
+        # 3. --short <slug> (catalog slug and short_id)
+        build_video.main(["--short", "short02_cloud_iraq", "--out", str(tmp_path / "s2.mp4")])
+        assert single_calls[-1]["scene_name"] == "short02_cloud_iraq"
+        assert single_calls[-1]["out_path"] == str(tmp_path / "s2.mp4")
+
+        build_video.main(["--short", "short03"])
+        assert single_calls[-1]["scene_name"] == "short03"
+
+        # 4. Bare --short remains backward-compatible with default scene
+        build_video.main(["--short", "--out", str(tmp_path / "default.mp4")])
+        assert single_calls[-1]["scene_name"] == build_video.DEFAULT_SHORT_SCENE
+        assert single_calls[-1]["out_path"] == str(tmp_path / "default.mp4")
+
     def test_generate_all_short_captions_isolates_filenames_and_preserves_short1(self, tmp_path: Path) -> None:
         outputs = build_video.generate_all_short_captions(out_dir=tmp_path)
         assert set(outputs.keys()) == set(short_scene.SHORTS_CATALOG.keys())
@@ -411,9 +466,10 @@ class TestWave8EBuildVideoCLIAndPublishing:
 class TestWave8EAudioMastering:
     """Tests for audio_master.py Wave 8E features."""
 
-    @pytest.mark.parametrize("preset", ["riser", "loop_bridge_riser", "tension_swell"])
+    @pytest.mark.parametrize("preset", ["riser", "loop_bridge_riser", "tension_swell", "tension_riser"])
     def test_procedural_riser_presets_are_genuine_crescendos(self, tmp_path: Path, preset: str) -> None:
         assert preset in audio_master.SFX_PRESETS
+        assert preset in audio_master.TENSION_SFX_PRESETS
         riser_wav = audio_master.synthesize_sfx_wav(preset, tmp_path / f"{preset}.wav")
         whoosh_wav = audio_master.synthesize_sfx_wav("transition", tmp_path / "transition.wav")
         assert riser_wav.exists()
@@ -424,14 +480,31 @@ class TestWave8EAudioMastering:
         assert second_rms > first_rms * 1.15, f"{preset} must crescendo (first={first_rms:.4f}, second={second_rms:.4f})"
         assert riser_samples.shape != whoosh_samples.shape or not np.allclose(riser_samples, whoosh_samples)
 
-    def test_loop_seamless_return_preset_is_distinct_and_non_silent(self, tmp_path: Path) -> None:
-        assert "loop_seamless_return" in audio_master.SFX_PRESETS
-        ret_wav = audio_master.synthesize_sfx_wav("loop_seamless_return", tmp_path / "ret.wav")
+    def test_loop_seamless_return_and_payoff_stinger_presets_are_distinct_and_non_silent(self, tmp_path: Path) -> None:
         whoosh_wav = audio_master.synthesize_sfx_wav("transition", tmp_path / "transition.wav")
-        first_rms, _, ret_samples = _read_wav_rms_halves(ret_wav)
+        stinger_wav = audio_master.synthesize_sfx_wav("stinger", tmp_path / "stinger.wav")
         _, _, whoosh_samples = _read_wav_rms_halves(whoosh_wav)
-        assert first_rms > 0.05
-        assert ret_samples.shape != whoosh_samples.shape or not np.allclose(ret_samples, whoosh_samples)
+        _, _, stinger_samples = _read_wav_rms_halves(stinger_wav)
+
+        for preset in ("loop_seamless_return", "payoff_stinger"):
+            assert preset in audio_master.SFX_PRESETS
+            wav = audio_master.synthesize_sfx_wav(preset, tmp_path / f"{preset}.wav")
+            first_rms, _, samples = _read_wav_rms_halves(wav)
+            assert first_rms > 0.05
+            assert samples.shape != whoosh_samples.shape or not np.allclose(samples, whoosh_samples)
+            if preset == "payoff_stinger":
+                assert preset in audio_master.TENSION_SFX_PRESETS
+                assert samples.shape != stinger_samples.shape or not np.allclose(samples, stinger_samples)
+
+        filt = audio_master.build_tension_ducking_filter(
+            [
+                {"t": 1.0, "preset": "tension_riser"},
+                {"t": 2.5, "preset": "payoff_stinger"},
+            ],
+            base_db=-18.0,
+        )
+        assert "between(t,1.000," in filt
+        assert "between(t,2.500," in filt
 
     def test_dynamic_tension_ducking_filter_and_ffmpeg_execution(self, tmp_path: Path) -> None:
         voice = _make_sine_wav(tmp_path / "voice.wav", duration_s=3.0, freq_hz=300.0)
@@ -549,11 +622,21 @@ class TestWave8EShortsQualityAndStandards:
         assert ratios["RED_ACCENT_on_SURFACE_ELEVATED"] >= 4.5
         assert all(val >= 4.5 for val in ratios.values())
 
-    def test_shorts_cards_deduplicated_rtl_and_3d_metric_card(self) -> None:
+    def test_shorts_cards_deduplicated_rtl_and_2d_metric_card_with_3d_heroes(self) -> None:
+        from manim import RoundedRectangle
+
         assert short_cards.ShortWriteRTL is WriteRTL
         assert short_cards.short_write_rtl is write_rtl
         assert short_cards.ShortPopIn is PopIn
         assert short_cards.short_pop_in is pop_in
+
+        # Simple single-bar metric indicators MUST stay clean 2D with WCAG 2.2 AA contrast
+        bar = short_cards.short_rtl_bar(percent=72.0, width=5.4)
+        assert getattr(bar, "is_three_d", False) is False
+        assert isinstance(bar.track, RoundedRectangle)
+        assert isinstance(bar.fill_bar, RoundedRectangle)
+        assert short_theme.contrast_ratio(bar.fill_hex, bar.track_hex) >= 3.0
+        assert short_theme.contrast_ratio(bar.border_hex, short_theme.SURFACE) >= 3.0
 
         card = short_cards.vertical_metric_card(
             label="الإنفاق النفطي",
@@ -561,10 +644,34 @@ class TestWave8EShortsQualityAndStandards:
             percent_fill=94.0,
             caption="إيرادات الموازنة",
         )
-        assert getattr(card, "is_three_d", False) is True
-        assert getattr(card, "three_d_source", "") == "components.charts.rtl_bar"
+        assert getattr(card, "is_three_d", False) is False
+        assert getattr(card.bar_mob, "is_three_d", False) is False
+        assert isinstance(card.bar_mob.track, RoundedRectangle)
+        assert isinstance(card.bar_mob.fill_bar, RoundedRectangle)
+        assert short_theme.contrast_ratio(card.label_mob.fg_hex, short_theme.SURFACE) >= 4.5
+        assert short_theme.contrast_ratio(card.stat_mob.fg_hex, short_theme.SURFACE) >= 4.5
+        assert short_theme.contrast_ratio(card.caption_mob.fg_hex, short_theme.SURFACE) >= 4.5
+        assert short_theme.contrast_ratio(card.bar_mob.fill_hex, card.bar_mob.track_hex) >= 3.0
+        assert short_theme.contrast_ratio(card.bar_mob.border_hex, short_theme.SURFACE) >= 3.0
         assert hasattr(card, "bar_mob")
         assert hasattr(card, "stat_mob")
+
+        # Genuinely complex 3D heroes MUST remain 3D
+        orbital = short_cards.vertical_3d_orbital_network(
+            title="الشبكة الرقمية",
+            center_label="العراق",
+            node_labels=["بغداد", "البصرة", "أربيل"],
+        )
+        assert getattr(orbital, "is_three_d", False) is True
+        assert getattr(orbital, "three_d_source", "") == "components.three_d.orbital_network_3d"
+
+        tower = short_cards.vertical_3d_tower_stack(
+            title="البنية التحتية",
+            tower_label="المصارف",
+            floors=4,
+        )
+        assert getattr(tower, "is_three_d", False) is True
+        assert getattr(tower, "three_d_source", "") == "components.three_d.building_tower_3d"
 
     def test_shorts_scene_no_static_holds_over_4s_and_sfx_teardown_export(self, tmp_path: Path) -> None:
         source = (REPO_ROOT / "shorts" / "scene.py").read_text(encoding="utf-8")

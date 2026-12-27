@@ -2120,7 +2120,14 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
     parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec for master concat.")
     parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --short, --short-all, --frame, or --package.")
-    parser.add_argument("--short", action="store_true", help="Render native 9:16 vertical Short from shorts/ (or legacy crop fallback if --video is given).")
+    parser.add_argument(
+        "--short",
+        nargs="?",
+        const="__DEFAULT__",
+        default=None,
+        metavar="SLUG|all",
+        help="Render native 9:16 vertical Short from shorts/ (optional catalog slug/id/class or 'all'; or legacy crop fallback if --video is given).",
+    )
     parser.add_argument("--short-4k", action="store_true", help="Render native 9:16 vertical Short at 2160x3840 @ 60fps.")
     parser.add_argument("--short-all", action="store_true", help="Batch-render all 5 cataloged native 9:16 Shorts (or batch-export all 5 captions with --short-captions).")
     parser.add_argument("--short-scene", default=DEFAULT_SHORT_SCENE, help="Native 9:16 Shorts catalog slug, short_id, or scene class in shorts/scene.py.")
@@ -2150,6 +2157,13 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
     args = parser.parse_args(argv)
 
+    short_target_is_all = isinstance(args.short, str) and args.short.strip().lower() == "all"
+    short_all_requested = bool(args.short_all or short_target_is_all)
+    if isinstance(args.short, str) and args.short not in ("", "__DEFAULT__") and not short_target_is_all:
+        effective_short_scene = args.short.strip()
+    else:
+        effective_short_scene = args.short_scene
+
     if args.preflight or args.preflight_json:
         report = run_preflight()
         if args.preflight_json:
@@ -2168,7 +2182,7 @@ def main(argv: list[str] | None = None):
             sys.exit(1)
 
     if args.short_captions:
-        if args.short_all:
+        if short_all_requested:
             batch = generate_all_short_captions()
             all_problems: list[tuple[str, int, str]] = []
             for slug, (srt, vtt, n_cues, problems) in batch.items():
@@ -2183,9 +2197,9 @@ def main(argv: list[str] | None = None):
                     print(f"  {slug} cue {idx}: {msg}")
                 sys.exit(1)
         else:
-            srt, vtt, n_cues, problems = generate_short_captions(scene_name=args.short_scene)
+            srt, vtt, n_cues, problems = generate_short_captions(scene_name=effective_short_scene)
             print(
-                f"[build_video] short captions ({args.short_scene}): {n_cues} cues -> "
+                f"[build_video] short captions ({effective_short_scene}): {n_cues} cues -> "
                 f"{srt.name}, {vtt.name} (violations={len(problems)})"
             )
             if problems:
@@ -2348,9 +2362,9 @@ def main(argv: list[str] | None = None):
         )
         print(f"[build_video] exported dubbing stems -> {stem_res['out_dir']} ({stem_res['manifest_path'].name})")
 
-    if args.short or args.short_4k or (args.short_all and not args.short_captions):
+    if (args.short is not None) or args.short_4k or (args.short_all and not args.short_captions):
         is_4k = bool(args.short_4k or args.master)
-        if args.short_all:
+        if short_all_requested:
             res_str = "2160,3840" if is_4k else "1080,1920"
             fps_val = 60 if is_4k else 30
             batch_out = args.out or str(DELIVER_DIR / "shorts")
@@ -2382,7 +2396,7 @@ def main(argv: list[str] | None = None):
             res_str = "2160,3840" if is_4k else "1080,1920"
             fps_val = 60 if is_4k else 30
             out_path = render_native_short(
-                scene_name=args.short_scene,
+                scene_name=effective_short_scene,
                 out_path=args.out,
                 resolution=res_str,
                 fps=fps_val,

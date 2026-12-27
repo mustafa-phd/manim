@@ -64,8 +64,6 @@ from arabic_text import (
     write_rtl,
 )
 from components.badges import pct_num as canonical_pct_num
-from components.charts import rtl_bar as canonical_rtl_bar
-canonical_rtl_bar_3d = canonical_rtl_bar
 from components.three_d import (
     bar_chart_3d as canonical_bar_chart_3d,
     building_tower_3d as canonical_building_tower_3d,
@@ -102,6 +100,7 @@ from shorts.theme import (
     ensure_contrast,
     validate_arabic_font_size,
 )
+from theme import C as ROOT_PALETTE
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "icons"
@@ -448,36 +447,46 @@ def short_rtl_bar(
     height: float = 0.38,
     fill_color: str = GOLD,
     track_color: str = SURFACE_ALT,
-    depth: float = 0.22,
-    tilt_deg: tuple[float, float] | None = None,
+    bg_color: str = SURFACE,
+    border_color: str | None = None,
 ) -> VGroup:
-    """True-3D extruded RTL bar via `components.charts.rtl_bar`: 0 starts RIGHT, 100 ends LEFT."""
+    """Clean 2D hand-built RTL bar (0 starts RIGHT, 100 ends LEFT) with WCAG 2.2 AA UI contrast (>= 3.0:1)."""
     clamped = max(0.0, min(100.0, float(percent)))
-    frac = clamped / 100.0
-    bar = canonical_rtl_bar(
-        frac=frac if clamped > 0.0 else 0.02,
+    radius = height / 2.0
+    safe_fill = ensure_contrast(fill_color, track_color, large=True)
+    safe_border = ensure_contrast(
+        border_color or ROOT_PALETTE.BORDER,
+        bg_color,
+        large=True,
+        fallbacks=(ROOT_PALETTE.BORDER, TEXT_MUTED, CREAM),
+    )
+    track = RoundedRectangle(
         width=width,
         height=height,
-        color=fill_color,
-        track_color=track_color,
-        depth=depth,
-        tilt_deg=tilt_deg,
+        corner_radius=radius,
+        fill_color=track_color,
+        fill_opacity=1.0,
+        stroke_color=safe_border,
+        stroke_width=1.8,
     )
-    track, fill_bar = bar[0], bar[1]
-    for part in bar.get_family():
-        if hasattr(part, "set_shade_in_3d"):
-            part.set_shade_in_3d(False)
-    if clamped <= 0.0:
-        for part in fill_bar.get_family():
-            if hasattr(part, "set_fill"):
-                part.set_fill(opacity=0.0)
-            if hasattr(part, "set_stroke"):
-                part.set_stroke(opacity=0.0)
+    fill_w = max(height, width * (clamped / 100.0)) if clamped > 0 else 0.01
+    fill_bar = RoundedRectangle(
+        width=fill_w,
+        height=height,
+        corner_radius=radius,
+        fill_color=safe_fill,
+        fill_opacity=1.0 if clamped > 0 else 0.0,
+        stroke_width=0,
+    )
+    fill_bar.align_to(track, RIGHT)
+    bar = VGroup(track, fill_bar)
     bar.track = track
     bar.fill_bar = fill_bar
+    bar.fill_hex = safe_fill
+    bar.track_hex = track_color
+    bar.border_hex = safe_border
     bar.percent = clamped
-    bar.is_three_d = True
-    bar.three_d_source = "components.charts.rtl_bar"
+    bar.is_three_d = False
     return bar
 
 
@@ -1147,23 +1156,14 @@ def vertical_metric_card(
         stat_mob = short_num(value_str, size=SHORTS_TYPE.hero, color=accent_color, bg_color=bg_color)
     _fit_width_updating_font(stat_mob, inner_w)
 
-    bar_mob = canonical_rtl_bar_3d(
-        frac=max(0.0, min(100.0, float(percent_fill))) / 100.0,
+    bar_mob = short_rtl_bar(
+        percent=percent_fill,
         width=inner_w,
-        height=0.34,
-        color=accent_color,
+        height=0.32,
+        fill_color=accent_color,
         track_color=SURFACE_ALT,
-        depth=0.22,
-        tilt_deg=(10.0, -12.0),
+        bg_color=bg_color,
     )
-    for part in bar_mob.get_family():
-        if hasattr(part, "set_shade_in_3d"):
-            part.set_shade_in_3d(False)
-    bar_mob.track = bar_mob[0]
-    bar_mob.fill_bar = bar_mob[1]
-    bar_mob.percent = max(0.0, min(100.0, float(percent_fill)))
-    bar_mob.is_three_d = True
-    bar_mob.three_d_source = "components.charts.rtl_bar"
 
     items: list[Mobject] = [header_row, stat_mob, bar_mob]
     cap_mob = None
@@ -1186,11 +1186,7 @@ def vertical_metric_card(
         border_color=secondary_color,
         accent_bar_color=accent_color,
     )
-    card.shell.shift([0.0, 0.0, -0.60])
-    bar_mob.shift([0.0, 0.0, 0.35])
-    bar_mob.set_z_index(10)
-    card.is_three_d = True
-    card.three_d_source = "components.charts.rtl_bar"
+    card.is_three_d = False
     card.stat_mob = stat_mob
     card.bar_mob = bar_mob
     card.icon_mob = icon_badge
