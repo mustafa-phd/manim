@@ -16,7 +16,7 @@ from manim import (DOWN, LEFT, RIGHT, UP, FadeIn, Group, ImageMobject, Line,
 from PIL import Image
 
 from arabic_text import pop_in, write_rtl
-from theme import HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
+from theme import C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOGO_SVG = REPO_ROOT / "brand" / "logo_nobg.svg"
@@ -252,7 +252,7 @@ def _strip_svg_gradients(svg_text):
 
     def _replace_url(match):
         gid = match.group(1)
-        return grad_colors.get(gid, "#7C3AED")
+        return grad_colors.get(gid, C.VIOLET)
 
     flattened = re.sub(
         r"""url\(\s*['"]?#([^)'"]+)['"]?\s*\)""",
@@ -414,20 +414,24 @@ def effective_font_size(mob):
 def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
     """Scale mob down proportionally only if it exceeds max_width, enforcing the
     38pt minimum typography floor so text is never silently shrunk below min_font_size."""
-    if mob.width <= max_width or mob.width <= 0:
+    if max_width is None or max_width <= 0 or mob.width <= 0 or mob.width <= max_width:
+        mob._fit_clamped = False
         return mob
     desired = max_width / mob.width
     text_items = _text_descendants(mob)
     scale_factor = desired
+    clamped = False
     if text_items and min_font_size is not None and min_font_size > 0:
         min_pt = min(fs for _, fs in text_items)
         if min_pt * desired < min_font_size:
-            floor_scale = min(1.0, min_font_size / min_pt)
+            floor_scale = min(1.0, float(min_font_size) / min_pt)
             scale_factor = max(desired, floor_scale)
+            clamped = bool(scale_factor > desired + 1e-12)
     if scale_factor < 1.0:
         mob.scale(scale_factor)
         for m, fs in text_items:
             m._effective_font_size = fs * scale_factor
+    mob._fit_clamped = clamped
     return mob
 
 
@@ -459,23 +463,30 @@ def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
 def uniform_fit(mobs, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
     """Scale every mob by the SAME factor so parallel rows keep one type size,
     respecting the 38pt minimum typography floor."""
-    if not mobs:
+    if not mobs or max_width is None or max_width <= 0:
         return mobs
     widths = [m.width for m in mobs if m.width > 0]
     if not widths:
         return mobs
     desired = min(1.0, min(max_width / w for w in widths))
     scale_factor = desired
+    clamped = False
     all_text = [item for m in mobs for item in _text_descendants(m)]
     if all_text and min_font_size is not None and min_font_size > 0:
         min_pt = min(fs for _, fs in all_text)
         if min_pt * desired < min_font_size:
-            scale_factor = max(desired, min(1.0, min_font_size / min_pt))
+            floor_scale = min(1.0, float(min_font_size) / min_pt)
+            scale_factor = max(desired, floor_scale)
+            clamped = bool(scale_factor > desired + 1e-12)
     if scale_factor < 1.0:
         for m in mobs:
             m.scale(scale_factor)
+            m._fit_clamped = clamped
         for t, fs in all_text:
             t._effective_font_size = fs * scale_factor
+    else:
+        for m in mobs:
+            m._fit_clamped = clamped
     return mobs
 
 
