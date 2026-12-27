@@ -3,8 +3,8 @@
 Provides:
   - ``ar()``: bold Noto Kufi Arabic via ``MarkupText`` (never ``Text()``, which silently renders
     zero glyphs on lam+alef ligatures), with NFC normalization, punctuation normalization,
-    optional diacritic stripping, detached hamza/madda & anomalous dot nesting, initial/medial
-    baa dot centering, and optional WCAG 2.2 AA contrast enforcement.
+    optional diacritic stripping, detached hamza/madda & anomalous dot nesting, kaf-hamza
+    nesting, and optional WCAG 2.2 AA contrast enforcement.
   - ``prepare_arabic_text()`` / ``isolate_bidi()`` / ``shape_arabic()``: pure-Python Arabic
     preparation, Unicode BiDi isolate wrapping (LRI U+2066 .. PDI U+2069, RLM U+200F), and
     optional shaping via ``arabic_reshaper`` + ``python-bidi`` when installed.
@@ -188,36 +188,6 @@ def _nest_marks(mob, size: float):
     return mob
 
 
-def _nest_ba_dot(mob, size: float):
-    """Center the single dot below an initial/medial baa tooth when offset > 0.03 em to the right."""
-    em = size / 72.0
-    for glyph in mob.submobjects:
-        subs = glyph.get_subpaths()
-        if len(subs) < 2:
-            continue
-        boxes = _subpath_boxes(glyph)
-        main = max(range(len(boxes)), key=lambda i: (boxes[i][1] - boxes[i][0]) * (boxes[i][3] - boxes[i][2]))
-        mx0, mx1, my0, _my1 = boxes[main]
-        if mx1 - mx0 > 0.35 * em:
-            continue
-        below = [
-            i
-            for i, b in enumerate(boxes)
-            if i != main and b[3] < my0 and (b[1] - b[0]) < 0.25 * em and (b[3] - b[2]) < 0.25 * em
-        ]
-        if len(below) != 1:
-            continue
-        i = below[0]
-        dx = (mx0 + mx1) / 2 - (boxes[i][0] + boxes[i][1]) / 2
-        if dx > -0.03 * em:
-            continue
-        pts = glyph.points.copy()
-        start = sum(len(s) for s in subs[:i])
-        pts[start : start + len(subs[i]), 0] += dx
-        glyph.set_points(pts)
-    return mob
-
-
 def _nest_kaf_hamza(mob, size: float):
     """Nest final/isolated kaf (ك) inner hamza cleanly into the bowl without touching counters."""
     em = size / 72.0
@@ -281,7 +251,6 @@ def ar(
     if len(mob) == 0 or mob.width == 0:
         raise ValueError(f"Arabic text rendered empty: {text!r}")
     _nest_marks(mob, size)
-    _nest_ba_dot(mob, size)
     _nest_kaf_hamza(mob, size)
     mob.source_text = text
     mob._orig_height = mob.height

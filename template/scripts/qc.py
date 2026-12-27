@@ -96,29 +96,43 @@ _SRGB_LIN_LUT = tuple(
 )
 
 
-def _worst_1s_alternations(signs, sample_fps):
+DEFAULT_FLASH_SAMPLE_FPS = 30
+
+
+def _worst_1s_opposing_transitions(opposing_events, sample_fps):
     """Find the peak count of opposing transitions within any 1-second rolling window."""
     worst, worst_t = 0, 0.0
-    if not signs:
+    if not opposing_events:
         return worst, worst_t
     win_len = max(1, int(sample_fps))
-    for i in range(len(signs)):
-        win = signs[i:i + win_len]
-        seq = [s for s in win if s]
-        alternations = sum(1 for a, b in zip(seq, seq[1:]) if a != b) + (1 if seq else 0)
-        if alternations > worst:
-            worst, worst_t = alternations, i / float(win_len)
+    n = len(opposing_events)
+    cur_sum = sum(opposing_events[:win_len])
+    if cur_sum > 0:
+        worst = cur_sum + 1
+        worst_t = 0.0
+    for i in range(1, n):
+        cur_sum -= opposing_events[i - 1]
+        if i + win_len - 1 < n:
+            cur_sum += opposing_events[i + win_len - 1]
+        transitions = cur_sum + 1 if cur_sum > 0 else 0
+        if transitions > worst:
+            worst, worst_t = transitions, i / float(win_len)
     return worst, worst_t
 
 
 def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold):
-    """Streaming vectorized RGB24 frame analyzer (O(1) RAM: keeps only current + previous frame)."""
+    """Streaming vectorized RGB24 frame analyzer (O(1) RAM: keeps only current + previous frame).
+
+    Uses per-pixel transition direction tracking so opposite split-screen flashes never cancel out.
+    """
     lut = np_mod.array(_SRGB_LIN_LUT, dtype=np_mod.float64)
     prev_lum = None
     prev_red_val = None
     prev_sat_red = None
-    gen_signs = []
-    red_signs = []
+    prev_gen_dir = None
+    prev_red_dir = None
+    gen_events = []
+    red_events = []
     frame_count = 0
 
     for raw in frames:
@@ -137,38 +151,48 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold):
         if prev_lum is not None:
             d_lum = lum - prev_lum
             darker = np_mod.minimum(lum, prev_lum)
-            hit_gen = (np_mod.abs(d_lum) >= 0.10) & (darker < 0.80)
-            if float(hit_gen.mean()) >= area_threshold:
-                gen_signs.append(1 if float(d_lum[hit_gen].mean()) > 0.0 else -1)
-            else:
-                gen_signs.append(0)
+            pos_gen = (d_lum >= 0.10) & (darker < 0.80)
+            neg_gen = (d_lum <= -0.10) & (darker < 0.80)
+            opp_gen = (pos_gen & (prev_gen_dir == -1)) | (neg_gen & (prev_gen_dir == 1))
+            gen_events.append(1 if float(opp_gen.mean()) >= area_threshold else 0)
+            prev_gen_dir[pos_gen] = 1
+            prev_gen_dir[neg_gen] = -1
 
             d_red = red_val - prev_red_val
-            hit_red = (np_mod.abs(d_red) >= 20.0) & (sat_red | prev_sat_red)
-            if float(hit_red.mean()) >= area_threshold:
-                red_signs.append(1 if float(d_red[hit_red].mean()) > 0.0 else -1)
-            else:
-                red_signs.append(0)
+            red_active = sat_red | prev_sat_red
+            pos_red = (d_red >= 20.0) & red_active
+            neg_red = (d_red <= -20.0) & red_active
+            opp_red = (pos_red & (prev_red_dir == -1)) | (neg_red & (prev_red_dir == 1))
+            red_events.append(1 if float(opp_red.mean()) >= area_threshold else 0)
+            prev_red_dir[pos_red] = 1
+            prev_red_dir[neg_red] = -1
         else:
-            gen_signs.append(0)
-            red_signs.append(0)
+            prev_gen_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
+            prev_red_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
+            gen_events.append(0)
+            red_events.append(0)
 
         prev_lum = lum
         prev_red_val = red_val
         prev_sat_red = sat_red
         frame_count += 1
 
-    return gen_signs, red_signs, frame_count
+    return gen_events, red_events, frame_count
 
 
 def _analyze_rgb_frames_pure(frames, area_threshold):
-    """Streaming pure-Python RGB24 frame analyzer (O(1) RAM fallback when numpy is unavailable)."""
+    """Streaming pure-Python RGB24 frame analyzer (O(1) RAM fallback when numpy is unavailable).
+
+    Uses per-pixel transition direction tracking so opposite split-screen flashes never cancel out.
+    """
     lut = _SRGB_LIN_LUT
     prev_lum = None
     prev_red_val = None
     prev_sat_red = None
-    gen_signs = []
-    red_signs = []
+    prev_gen_dir = None
+    prev_red_dir = None
+    gen_events = []
+    red_events = []
     frame_count = 0
 
     for raw in frames:
@@ -193,53 +217,59 @@ def _analyze_rgb_frames_pure(frames, area_threshold):
             red_val[p] = diff * 320.0 if diff > 0.0 else 0.0
 
         if prev_lum is not None:
-            gen_hits = 0
-            gen_sum = 0.0
-            red_hits = 0
-            red_sum = 0.0
+            gen_opp = 0
+            red_opp = 0
             for p in range(n_pix):
                 dl = lum[p] - prev_lum[p]
                 darker = lum[p] if lum[p] < prev_lum[p] else prev_lum[p]
-                if (dl >= 0.10 or dl <= -0.10) and darker < 0.80:
-                    gen_hits += 1
-                    gen_sum += dl
+                if darker < 0.80:
+                    if dl >= 0.10:
+                        if prev_gen_dir[p] == -1:
+                            gen_opp += 1
+                        prev_gen_dir[p] = 1
+                    elif dl <= -0.10:
+                        if prev_gen_dir[p] == 1:
+                            gen_opp += 1
+                        prev_gen_dir[p] = -1
                 if sat_red[p] or prev_sat_red[p]:
                     dr = red_val[p] - prev_red_val[p]
-                    if dr >= 20.0 or dr <= -20.0:
-                        red_hits += 1
-                        red_sum += dr
-            if (gen_hits / n_pix) >= area_threshold:
-                gen_signs.append(1 if gen_sum > 0.0 else -1)
-            else:
-                gen_signs.append(0)
-            if (red_hits / n_pix) >= area_threshold:
-                red_signs.append(1 if red_sum > 0.0 else -1)
-            else:
-                red_signs.append(0)
+                    if dr >= 20.0:
+                        if prev_red_dir[p] == -1:
+                            red_opp += 1
+                        prev_red_dir[p] = 1
+                    elif dr <= -20.0:
+                        if prev_red_dir[p] == 1:
+                            red_opp += 1
+                        prev_red_dir[p] = -1
+            gen_events.append(1 if (gen_opp / n_pix) >= area_threshold else 0)
+            red_events.append(1 if (red_opp / n_pix) >= area_threshold else 0)
         else:
-            gen_signs.append(0)
-            red_signs.append(0)
+            prev_gen_dir = [0] * n_pix
+            prev_red_dir = [0] * n_pix
+            gen_events.append(0)
+            red_events.append(0)
 
         prev_lum = lum
         prev_red_val = red_val
         prev_sat_red = sat_red
         frame_count += 1
 
-    return gen_signs, red_signs, frame_count
+    return gen_events, red_events, frame_count
 
 
 def analyze_rgb_frames(
     frames,
-    sample_fps=12,
+    sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
     max_transitions_per_s=6,
     area_threshold=0.028,
 ):
     """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash analysis on RGB24 frames.
 
-    - General flash: opposing relative-luminance transitions >= 0.10 with darker state < 0.80
-      over >= 2.8% of the picture (25% of a 10-degree field).
+    - Default sampling rate: 30 fps (15 Hz Nyquist, accurately capturing >3 flashes/sec without aliasing).
+    - General flash: pixel-wise opposing relative-luminance transitions |delta_Y| >= 0.10 with
+      darker state < 0.80 over >= 2.8% of the picture (25% of a 10-degree field).
     - Saturated red flash: R / (R + G + B) >= 0.80 (linearized sRGB) in either frame with
-      red transition |(R - G - B) * 320| delta >= 20.0 over >= 2.8% of the picture.
+      pixel-wise opposing red transition |(R - G - B) * 320| delta >= 20.0 over >= 2.8% of the picture.
     - Threshold: > 3 flashes (> 6 opposing transitions) in any 1-second rolling window fails.
     """
     try:
@@ -248,12 +278,12 @@ def analyze_rgb_frames(
         np_mod = None
 
     if np_mod is not None:
-        gen_signs, red_signs, frame_count = _analyze_rgb_frames_numpy(frames, np_mod, area_threshold)
+        gen_events, red_events, frame_count = _analyze_rgb_frames_numpy(frames, np_mod, area_threshold)
     else:
-        gen_signs, red_signs, frame_count = _analyze_rgb_frames_pure(frames, area_threshold)
+        gen_events, red_events, frame_count = _analyze_rgb_frames_pure(frames, area_threshold)
 
-    worst_gen, worst_gen_t = _worst_1s_alternations(gen_signs, sample_fps)
-    worst_red, worst_red_t = _worst_1s_alternations(red_signs, sample_fps)
+    worst_gen, worst_gen_t = _worst_1s_opposing_transitions(gen_events, sample_fps)
+    worst_red, worst_red_t = _worst_1s_opposing_transitions(red_events, sample_fps)
     limit_flashes = max_transitions_per_s / 2.0
     gen_pass = worst_gen <= max_transitions_per_s
     red_pass = worst_red <= max_transitions_per_s
@@ -321,7 +351,7 @@ def _read_exact_with_deadline(stream, n_bytes, deadline, cmd, timeout):
     return data
 
 
-def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Yield raw RGB24 frames from ffmpeg in O(1) memory with an enforced wall-clock deadline."""
     frame_bytes = width * height * 3
     cmd = [
@@ -370,7 +400,7 @@ def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90, timeout=DEFA
                 raise
 
 
-def flash_screen(path, sample_fps=12, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def flash_screen(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash screener."""
     return analyze_rgb_frames(
         _stream_rgb24_frames(path, sample_fps=sample_fps, width=width, height=height, timeout=timeout),
