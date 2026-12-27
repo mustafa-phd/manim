@@ -72,7 +72,7 @@ def test_ar_captions_timeline_headers_bidi_and_canonical_facts():
     assert ar_cues[-1].end_srt == "00:29:30,000"
 
     # Verbatim canonical script parity & zero stale pre-round-36 figures
-    script_words = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8").split()
+    script_words = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8").split()
     for label, path in (("ar.srt", AR_SRT), ("ar.vtt", AR_VTT)):
         raw = path.read_text(encoding="utf-8")
         cues = cap_mod.parse_subtitles(raw)

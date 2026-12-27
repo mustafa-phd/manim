@@ -16,7 +16,7 @@ import pytest
 
 from pipeline import arabic_text
 import build_video
-from video.shorts.cards import (
+from shorts.cards import (
     LRI,
     PDI,
     ShortPopIn,
@@ -28,13 +28,13 @@ from video.shorts.cards import (
     short_write_rtl,
     vertical_metric_card,
 )
-from video.shorts.scene import (
+from shorts.scene import (
     MAX_STATIC_HOLD_SECONDS,
     SHORTS_CATALOG,
     RetentionBeat,
     VerticalShortScene,
 )
-from video.shorts.theme import (
+from shorts.theme import (
     DARK_INDIGO,
     RED_ACCENT,
     SURFACE,
@@ -48,7 +48,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 # ---------------------------------------------------------------------------
-# 1. video/shorts/theme.py — WCAG 2.2 AA contrast for RED_ACCENT & SURFACE_ELEVATED
+# 1. shorts/theme.py — WCAG 2.2 AA contrast for RED_ACCENT & SURFACE_ELEVATED
 # ---------------------------------------------------------------------------
 
 
@@ -74,7 +74,7 @@ def test_validate_shorts_palette_covers_red_accent_and_surface_elevated():
 
 
 # ---------------------------------------------------------------------------
-# 2. video/shorts/cards.py — deduplication, % BiDi isolation, true-3D Prism bars
+# 2. shorts/cards.py — deduplication, % BiDi isolation, true-3D Prism bars
 # ---------------------------------------------------------------------------
 
 
@@ -84,7 +84,7 @@ def test_shorts_cards_reuses_root_arabic_text_without_duplication():
     assert ShortPopIn is arabic_text.PopIn
     assert short_pop_in is arabic_text.pop_in
 
-    tree = ast.parse((REPO_ROOT / "video" / "shorts" / "cards.py").read_text(encoding="utf-8"))
+    tree = ast.parse((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "cards.py").read_text(encoding="utf-8"))
     defined_classes = {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
     defined_funcs = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
     assert "ShortWriteRTL" not in defined_classes
@@ -130,7 +130,7 @@ def test_short_rtl_bar_and_vertical_metric_card_use_true_3d_prism():
 
 
 # ---------------------------------------------------------------------------
-# 3. video/shorts/scene.py — cumulative hold guard, sync fallback, SFX export
+# 3. shorts/scene.py — cumulative hold guard, sync fallback, SFX export
 # ---------------------------------------------------------------------------
 
 
@@ -399,7 +399,7 @@ def test_draft_profile_and_deterministic_output_resolution(tmp_path):
 
     resolved = build_video._resolve_rendered_output(
         fake_media,
-        "video/chapters/anim01_opening.py",
+        "chapters/anim01_opening.py",
         "Chapter01",
         "480p15",
     )
@@ -408,11 +408,11 @@ def test_draft_profile_and_deterministic_output_resolution(tmp_path):
 
 def test_content_hash_includes_shared_deps_and_components(tmp_path):
     # Create a miniature fake repo with chapter + shared deps to verify hash invalidation
-    (tmp_path / "video" / "chapters").mkdir(parents=True)
+    (tmp_path / "chapters").mkdir()
     (tmp_path / "pipeline").mkdir()
     (tmp_path / "components").mkdir()
     (tmp_path / "assets").mkdir()
-    (tmp_path / "video/chapters/anim01_opening.py").write_text("# ch1\n", encoding="utf-8")
+    (tmp_path / "chapters/anim01_opening.py").write_text("# ch1\n", encoding="utf-8")
     (tmp_path / "pipeline/theme.py").write_text("COLOR = '#111111'\n", encoding="utf-8")
     (tmp_path / "pipeline/arabic_text.py").write_text("FONT = 'Noto'\n", encoding="utf-8")
     (tmp_path / "components" / "charts.py").write_text("BAR = 1\n", encoding="utf-8")

@@ -27,9 +27,9 @@ for _p in (REPO_ROOT, PLAN_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from video import episode_facts
+from pipeline import episode_facts
 import sources_tool as st
-from video.shorts.scene import (
+from shorts.scene import (
     SHORT03_BEATS,
     SHORT05_BEATS,
     SHORTS_CATALOG,
@@ -56,8 +56,8 @@ WAVE8H_EXCLUDED_NAMES: set[str] = {
 def _iter_wave8i_text_files() -> list[Path]:
     """Return all in-scope text files across scripts, captions, metadata, sources, Shorts, and Ch01–07."""
     explicit_files = [
-        REPO_ROOT / "video" / "script-round36.txt",
-        REPO_ROOT / "video" / "verification-round36.md",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "verification-round36.md",
         DELIVER_DIR / "captions.ar.srt",
         DELIVER_DIR / "captions.ar.vtt",
         DELIVER_DIR / "metadata_seo.md",
@@ -68,11 +68,11 @@ def _iter_wave8i_text_files() -> list[Path]:
         PLAN_DIR / "sources.json",
         PLAN_DIR / "sources_tool.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
-        REPO_ROOT / "video" / "episode_facts.py",
+        REPO_ROOT / "pipeline" / "episode_facts.py",
         REPO_ROOT / "scripts" / "localization_and_publish.py",
     ]
     explicit_files.extend(sorted(DELIVER_DIR.glob("captions_short*.ar.*")))
-    explicit_files.extend(sorted((REPO_ROOT / "video" / "shorts").glob("*.py")))
+    explicit_files.extend(sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").glob("*.py")))
     for idx in range(1, 8):
         explicit_files.extend(sorted(REPO_ROOT.glob(f"shots{idx:02d}_*.py")))
         explicit_files.extend(sorted(REPO_ROOT.glob(f"anim{idx:02d}_*.py")))
@@ -103,7 +103,7 @@ def test_zero_forbidden_google_spelling_across_all_wave8i_artifacts():
 
 def test_canonical_kokaal_present_in_script_captions_metadata_and_ch03():
     required_paths = [
-        REPO_ROOT / "video" / "script-round36.txt",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt",
         DELIVER_DIR / "captions.ar.srt",
         DELIVER_DIR / "captions.ar.vtt",
         DELIVER_DIR / "metadata_seo.md",
@@ -111,8 +111,8 @@ def test_canonical_kokaal_present_in_script_captions_metadata_and_ch03():
         PLAN_DIR / "مصادر.md",
         PLAN_DIR / "sources.json",
         PLAN_DIR / "sources_tool.py",
-        REPO_ROOT / "video" / "chapters" / "shots03_cloud.py",
-        REPO_ROOT / "video" / "chapters" / "anim03_cloud.py",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots03_cloud.py",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "anim03_cloud.py",
     ]
     for path in required_paths:
         text = path.read_text(encoding="utf-8")
@@ -167,7 +167,7 @@ def test_metadata_seo_has_no_leaked_repo_paths_or_style_guide_notes():
 
 
 def test_customs_revenue_matches_canonical_script_and_episode_facts():
-    script_text = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8")
+    script_text = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8")
     meta_text = (DELIVER_DIR / "metadata_seo.md").read_text(encoding="utf-8")
 
     # Canonical script states 2.4-2.6T IQD (> $1.8B)
@@ -192,7 +192,7 @@ def test_short3_margin_caveat_short4_chapter_link_and_short5_gtmi_precision():
     assert "هامش" in payoff_beat.cue_text and "10%" in payoff_beat.cue_text
     assert "10%" in payoff_beat.purpose and "20%" in payoff_beat.purpose
 
-    scene_src = (REPO_ROOT / "video" / "shorts" / "scene.py").read_text(encoding="utf-8")
+    scene_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py").read_text(encoding="utf-8")
     assert "بهامش ربح 10%" in scene_src
 
     # Short 4: Article 19 links to canonical Chapter 7 (ch07_boycott), not ch05_budget

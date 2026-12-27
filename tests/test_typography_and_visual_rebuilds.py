@@ -22,7 +22,7 @@ sys.path.insert(0, _repo_root_str)
 
 def test_zero_shift_glyph_subpath_in_shots_02_to_14():
     shot_files = sorted(
-        p for p in (REPO_ROOT / "video" / "chapters").glob("shots*.py") if p.name != "shots01_opening.py"
+        p for p in (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters").glob("shots*.py") if p.name != "shots01_opening.py"
     )
     assert len(shot_files) >= 13, "Expected shots02..shots14 modules in repository root"
     offenders = []
@@ -100,7 +100,7 @@ def _walk_mobjects(root):
 
 
 def test_s36_second_source_builds_with_4k_plate_and_duotone_icons():
-    from video.chapters import shots05_budget
+    from chapters import shots05_budget
     from pipeline import theme
 
     scene = shots05_budget.S36WhyMinistry()

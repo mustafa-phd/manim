@@ -24,11 +24,11 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 if str(REPO_ROOT / "plan") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "plan"))
 
-from video import episode_facts
+from pipeline import episode_facts
 import localization_and_publish as lp
 import sources_tool
 from pipeline import thumbnail_gen as tg
-from video.shorts.scene import SHORTS_CATALOG
+from shorts.scene import SHORTS_CATALOG
 
 DELIVER_DIR = REPO_ROOT / "deliver"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"
@@ -38,7 +38,7 @@ EN_VTT = DELIVER_DIR / "captions.en.vtt"
 METADATA_SEO = DELIVER_DIR / "metadata_seo.md"
 CADENCE_JSON = DELIVER_DIR / "analytics_cadence.json"
 THUMB_MANIFEST = DELIVER_DIR / "thumbnails" / "manifest.json"
-CANONICAL_SCRIPT = REPO_ROOT / "video" / "script-round36.txt"
+CANONICAL_SCRIPT = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
 
 
 def _load_template_captions():

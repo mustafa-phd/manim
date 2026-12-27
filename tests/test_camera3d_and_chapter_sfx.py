@@ -28,8 +28,8 @@ if str(REPO_ROOT) not in sys.path:
 
 from pipeline import audio_master
 from pipeline import common
-from video.chapters import shots01_opening
-from video.chapters import shots14_tests
+from chapters import shots01_opening
+from chapters import shots14_tests
 from components.sync import CAMERA_FOCUS_BOUNDS, SyncedChapterScene
 
 CHAPTER_SPECS = [
@@ -62,7 +62,7 @@ BANNED_DISCLAIMER_SHORT = "\u0631\u0633\u0645 \u062a\u0648\u0636\u064a\u062d\u06
 
 
 def _chapter_path(mod_name: str) -> Path:
-    return REPO_ROOT / "video" / "chapters" / f"{mod_name}.py"
+    return REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / f"{mod_name}.py"
 
 
 def _extract_method_calls(tree: ast.AST, attr_name: str) -> list[ast.Call]:
@@ -96,7 +96,7 @@ def test_all_14_chapters_compile_parse_and_import_cleanly(mod_name, cls_name, ch
     assert isinstance(tree, ast.Module)
 
     # Clean import & SyncedChapterScene contract
-    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
     assert issubclass(cls, SyncedChapterScene)
     assert cls.chapter_id == ch_id
@@ -117,7 +117,7 @@ def test_all_14_chapters_invoke_camera_focus_push_zero_missing():
         if not calls:
             missing_calls.append(mod_name)
 
-        cls = getattr(importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}"), cls_name)
+        cls = getattr(importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}"), cls_name)
         focus_map = getattr(cls, "CAMERA_FOCUS_PUSHES", None)
         if not isinstance(focus_map, dict) or len(focus_map) == 0:
             missing_maps.append(mod_name)
@@ -128,7 +128,7 @@ def test_all_14_chapters_invoke_camera_focus_push_zero_missing():
 
 @pytest.mark.parametrize("mod_name,cls_name,_ch_id", CHAPTER_SPECS)
 def test_chapter_camera_focus_push_specs_match_shots_and_safe_bounds(mod_name, cls_name, _ch_id):
-    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
     shot_names = {shot_cls.__name__ for shot_cls in cls.SHOTS}
     focus_map = cls.CAMERA_FOCUS_PUSHES
@@ -193,7 +193,7 @@ def test_all_14_chapters_invoke_cue_sound_with_valid_institutional_sfx():
 def test_chapter_runtime_construct_wires_sfx_and_camera_focus_push(
     mod_name, cls_name, ch_id, tmp_path, monkeypatch
 ):
-    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
 
     scene = cls()
@@ -279,7 +279,7 @@ def test_all_14_chapters_enforce_zero_disclaimers_kufi_font_and_zero_image_sourc
 # ---------------------------------------------------------------------------
 
 def test_chapter01_preserves_s01hook_frame1_immediate_motion_and_sfx(monkeypatch):
-    from video.chapters import anim01_opening
+    from chapters import anim01_opening
 
     # Chapter01 must keep S01Hook as first shot and never crowd t=0.0 in chapter-level SFX
     assert anim01_opening.Chapter01.SHOTS[0] is shots01_opening.S01Hook
@@ -319,7 +319,7 @@ def test_chapter01_preserves_s01hook_frame1_immediate_motion_and_sfx(monkeypatch
 
 
 def test_chapter14_preserves_s124endbridge_youtube_safe_zones_and_window():
-    from video.chapters import anim14_tests
+    from chapters import anim14_tests
 
     # Chapter14 must keep S124EndBridge as final shot and exclude it from CAMERA_FOCUS_PUSHES
     assert anim14_tests.Chapter14.SHOTS[-1] is shots14_tests.S124EndBridge

@@ -53,10 +53,9 @@ except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI te
     resolve_kufi_font_path = None  # type: ignore[assignment]
     _MISSING_RENDER_DEPS.append("arabic_text")
 
-from video.episode_facts import (
+from pipeline.episode_facts import (
     CASH_OUTSIDE_BANKS_AR,
     CASH_OUTSIDE_BANKS_FRACTION,
-    CASH_OUTSIDE_BANKS_PERCENT,
     ECOMMERCE_SALES_AR,
     ECOMMERCE_SALES_BILLIONS,
     PROFIT_TAX_HIGH_MILLIONS,
@@ -86,8 +85,10 @@ def _require_render_deps() -> None:
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "icons"
+OFFICIAL_MINISTRY_EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "deliver" / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
+DEFAULT_COVER_PNG = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover.png"
 DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
 
 THUMB_WIDTH = 3840
@@ -316,6 +317,8 @@ class ThumbnailSpec:
                     f"Use canonical episode_facts.py figures ({ECOMMERCE_SALES_AR} / {PROFIT_TAX_RANGE_AR})."
                 )
         combined_text = f"{self.question_primary} {self.question_secondary} {self.hero_metric_text or ''}"
+        if "\u063a\u0648\u063a\u0644" in combined_text:
+            raise ValueError("Use 'كوكل' (standard Iraqi transliteration) in Arabic thumbnail copy.")
         if _WESTERN_DIGIT_RE.search(combined_text) and _EASTERN_ARABIC_DIGIT_RE.search(combined_text):
             raise ValueError(
                 "Mixed Western (0-9) and Eastern Arabic (٠-٩) numerals are forbidden in ThumbnailSpec; "
@@ -539,11 +542,17 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             depth=0.52,
             color=spec.primary_color,
             track_color=_ROOT_C.TRACK_DARK,
-            center_label=str(CASH_OUTSIDE_BANKS_PERCENT),
+            center_label=None,
             subtitle=None,
             label_size=68,
             tilt_deg=(15, -14),
         )
+        # Honor hero_embedded_text=False: hide embedded %94 readout and darken inner core
+        if hasattr(hero, "readout") and hero.readout in hero.submobjects:
+            hero.remove(hero.readout)
+        if hasattr(hero, "core"):
+            hero.core.set_fill(_ROOT_C.BG_DEEP, opacity=1.0)
+            hero.core.set_shade_in_3d(False)
     elif spec.hero_style == "comparison_bars":
         hero = bar_chart_3d(
             values=[ECOMMERCE_SALES_BILLIONS, round(PROFIT_TAX_HIGH_MILLIONS / 1000.0, 3)],
@@ -629,6 +638,81 @@ def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.
 
     _HERO_3D_CACHE[cache_key] = plate.copy()
     return plate
+
+
+def _rasterize_official_emblem(svg_path: Path, size_px: int = 260) -> Image.Image | None:
+    """Rasterize the official Iraqi ministry SVG emblem preserving its authentic colors."""
+    if not svg_path.is_file():
+        return None
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_png = Path(tmpdir) / "emblem.png"
+        try:
+            subprocess.run(
+                [
+                    "rsvg-convert",
+                    "-w",
+                    str(size_px),
+                    "-h",
+                    str(size_px),
+                    "--keep-aspect-ratio",
+                    str(svg_path),
+                    "-o",
+                    str(tmp_png),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=DEFAULT_SUBPROCESS_TIMEOUT,
+            )
+            return Image.open(tmp_png).convert("RGBA")
+        except Exception:
+            return None
+
+
+def _draw_ministry_emblem_badge(canvas: Image.Image, spec: ThumbnailSpec) -> str | None:
+    """Composite the verified official Iraqi Ministry of Communications emblem in a clean circular seal."""
+    emblem = _rasterize_official_emblem(OFFICIAL_MINISTRY_EMBLEM_SVG, size_px=250)
+    if emblem is None:
+        return None
+
+    seal_d = 320
+    pad = 44
+    badge_size = seal_d + pad * 2
+    badge = Image.new("RGBA", (badge_size, badge_size), (0, 0, 0, 0))
+
+    # Soft studio drop shadow behind the circular seal
+    shadow = Image.new("RGBA", (badge_size, badge_size), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).ellipse(
+        (pad + 8, pad + 14, pad + seal_d + 8, pad + seal_d + 14),
+        fill=(*hex_to_rgb(_ROOT_C.BG_DEEP), 210),
+    )
+    badge = Image.alpha_composite(badge, shadow.filter(ImageFilter.GaussianBlur(radius=16)))
+
+    # Crisp cream institutional disc + gold ring so the dark navy & flag-colored emblem pops cleanly
+    bd = ImageDraw.Draw(badge)
+    bd.ellipse(
+        (pad, pad, pad + seal_d, pad + seal_d),
+        fill=(*hex_to_rgb(CREAM), 255),
+        outline=(*hex_to_rgb(spec.primary_color), 255),
+        width=10,
+    )
+    bd.ellipse(
+        (pad + 14, pad + 14, pad + seal_d - 14, pad + seal_d - 14),
+        outline=(*hex_to_rgb(DARK_INDIGO), 85),
+        width=3,
+    )
+
+    ex = pad + (seal_d - emblem.width) // 2
+    ey = pad + (seal_d - emblem.height) // 2
+    badge.alpha_composite(emblem, (ex, ey))
+
+    # Position cleanly in the upper-left safe zone above the 3D hero plate
+    paste_x = SAFE_MARGIN_X - 10
+    paste_y = SAFE_MARGIN_Y - 12
+    merged = canvas.convert("RGBA")
+    merged.alpha_composite(badge, (paste_x, paste_y))
+    canvas.paste(merged.convert("RGB"))
+    return _to_portable_path(OFFICIAL_MINISTRY_EMBLEM_SVG)
 
 
 def _draw_left_visual_hero(
@@ -741,6 +825,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         hero_style=spec.hero_style,
     )
     _draw_left_visual_hero(canvas, spec, font_path)
+    emblem_rel = _draw_ministry_emblem_badge(canvas, spec)
 
     # Snapshot rendered background BEFORE drawing text so WCAG contrast measurement is exact
     bg_snapshot = canvas.copy()
@@ -821,6 +906,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "aspect_ratio": "16:9",
         "bg_color": spec.bg_color,
         "has_channel_logo": False,
+        "ministry_emblem": emblem_rel,
         "font_family": REQUIRED_FONT_FAMILY,
         "font_file": font_path.name,
         "question_count": 2,
@@ -845,6 +931,7 @@ def generate_ab_variants(
     output_dir: Path = DEFAULT_OUTPUT_DIR,
     primary_output_path: Path | None = DEFAULT_OUTPUT_PNG,
     manifest_path: Path | None = DEFAULT_MANIFEST_JSON,
+    cover_output_path: Path | None = None,
 ) -> dict:
     """Generate multi-variant A/B/C 4K thumbnails and write a unified A/B manifest."""
     variant_specs = tuple(specs) if specs is not None else build_default_ab_specs(output_dir=output_dir)
@@ -867,6 +954,17 @@ def generate_ab_variants(
         if src.resolve() != p_out.resolve():
             shutil.copy2(src, p_out)
         primary_meta["output_path"] = _to_portable_path(p_out)
+
+    effective_cover = cover_output_path
+    if effective_cover is None and Path(output_dir).resolve() == DEFAULT_OUTPUT_DIR.resolve():
+        effective_cover = DEFAULT_COVER_PNG
+    if effective_cover is not None:
+        c_out = Path(effective_cover)
+        c_out.parent.mkdir(parents=True, exist_ok=True)
+        src = spec_paths[first_id]
+        if src.resolve() != c_out.resolve():
+            shutil.copy2(src, c_out)
+        primary_meta["cover_output_path"] = _to_portable_path(c_out)
 
     manifest = {
         **primary_meta,
