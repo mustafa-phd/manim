@@ -179,7 +179,7 @@
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/facebook_1080p.png",
-      "output_bytes": 1393530,
+      "output_bytes": 1393447,
       "width": 1920,
       "height": 1080,
       "aspect_ratio": "16:9",
@@ -206,7 +206,7 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 17.36,
+        "question_primary": 17.3,
         "question_secondary": 9.28,
         "subtitle": 16.23
       },
@@ -225,21 +225,21 @@
       "rendered_boxes": {
         "question_primary": [
           238,
-          355,
+          356,
           940,
-          460
+          461
         ],
         "question_secondary": [
           248,
-          494,
+          495,
           940,
-          611
+          612
         ],
         "subtitle": [
           267,
-          663,
+          664,
           940,
-          703
+          704
         ]
       }
     }
