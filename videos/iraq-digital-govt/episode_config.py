@@ -19,7 +19,7 @@ CANONICAL_SCRIPT_FILENAME = "script-round36.txt"
 DEFAULT_OUTPUT_STEM = "ministry_digital_economy"
 
 CANONICAL_PRIMARY_TITLE_AR = (
-    "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
+    "وزارة الاقتصاد الرقمي بالعراق: عراق باس لو رسوم تطبيقات؟"
 )
 LOCALIZED_TITLE_EN = (
     "Iraq's Digital Economy Ministry: Iraq Pass & App Fees Reality"
@@ -186,7 +186,7 @@ CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
     ('حتى لو سنوي، مية وخمسين مليون دولار؛ وضريبة سيناريو الهامش أربعة وثمانين', 'even if annual, $150 million; margin tax\nscenario $84'),
     ('مليون دولار بالسنة. وكل واحد وحده بعيد هواي عن كمارك ألفين وخمسة وعشرين،', 'million/year. Each alone sits far below\n2025 customs,'),
     ('فوگ مليار وثمانمية مليون دولار، ورسوم التطبيقات بعدها بلا نسبة منشورة تنحسب.', 'over $1.8B, and app fees still have no\npublished rate to calculate.'),
-    ('وبنص كانون الثاني نرجع ونقارن وعد الثانية بعد النفط بالأرقام المنشورة وقتها،', "At follow-up we'll compare the '#2 after\noil' vow with published figures then—"),
+    ('وبالمتابعة نرجع ونقارن وعد الثانية بعد النفط بالأرقام المنشورة وقتها،', "At follow-up we'll compare the '#2 after\noil' vow with published figures then—"),
     ('فاشتركوا من هسه حتى توصلكم المقارنة أول ما تنشر الأرقام. خلصنا الحساب:', 'subscribe now so you get the comparison\nas soon as figures drop. Math test done:'),
     ('العائد ممكن ومفيد، بس ما يوصل للثانية بعد النفط بالتعريف الضيق. وحتى لو', 'possible & useful, yet short of #2 after\noil in the narrow sense. Even if funds'),
     ('دخلت فلوس، بأي قانون؟ ومنو يقرر؟ هذا الاختبار الثاني، وبيه ثلاث ملفات:', "come in, under what law? Who decides?\nThat's Test 2, with three files:"),
@@ -495,7 +495,9 @@ WAVE9_REQUIRED_AR_PHRASES: tuple[str, ...] = (
 
 FIXED_FUTURE_PROMISE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("كانون الثاني 2027", re.compile(r"كانون\s+الثاني\s+2027")),
+    ("نص/منتصف كانون الثاني", re.compile(r"(?:نص|منتصف)\s+كانون\s+الثاني")),
     ("Jan 2027", re.compile(r"\bJan(?:uary)?\.?\s+2027\b", re.IGNORECASE)),
+    ("mid-January", re.compile(r"\bmid[-\s]?Jan(?:uary)?\b", re.IGNORECASE)),
 )
 
 

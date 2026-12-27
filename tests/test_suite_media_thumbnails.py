@@ -151,11 +151,81 @@ def test_shipped_variant_b_covers_intact_and_youtube_upload_under_2mb(tmp_path: 
     with pil_img.open(fb_1080) as im:
         assert im.size == (1920, 1080)
 
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest.get("has_tricolor_bar") is True
+    for scope_obj in (
+        manifest,
+        manifest["platform_covers"]["youtube-4k"],
+        manifest["platform_covers"]["facebook-1080p"],
+    ):
+        assert scope_obj["backdrop_source"] == "assets/emblems/modeg-bg.png"
+        assert "cover_plates" not in scope_obj["backdrop_source"]
+        w, h = int(scope_obj["width"]), int(scope_obj["height"])
+        # YouTube bottom-right duration badge zone (~22% width x ~14% height) + manifest ts_box
+        yt_badge_zone = (int(round(w * 0.78)), int(round(h * 0.86)), w, h)
+        ts_box = tuple(int(v) for v in scope_obj["timestamp_exclusion_box"])
+        emblem_box = tuple(int(v) for v in scope_obj["emblem_box"])
+        assert float(scope_obj["emblem_height_ratio"]) >= 0.72
+        assert not thumbnail_gen._boxes_intersect(emblem_box, yt_badge_zone)
+        assert not thumbnail_gen._boxes_intersect(emblem_box, ts_box)
+        for box in scope_obj["rendered_boxes"].values():
+            bx = tuple(int(v) for v in box)
+            assert not thumbnail_gen._boxes_intersect(bx, yt_badge_zone)
+            assert not thumbnail_gen._boxes_intersect(bx, ts_box)
+
     # Export helper enforces tight byte budget
     sample = pil_img.new("RGB", (640, 360), (18, 0, 43))
     out = tmp_path / "yt_test.jpg"
     res = thumbnail_gen.export_youtube_upload_jpeg(sample, out, max_bytes=120_000)
     assert out.is_file() and out.stat().st_size <= 120_000 and res["youtube_upload_bytes"] <= 120_000
+
+
+@pytest.mark.parametrize("scale,width,height", [(1.0, 3840, 2160), (0.5, 1920, 1080)])
+def test_typography_engine_shared_baseline_at_4k_and_1080p(scale: float, width: int, height: int):
+    pil_features = pytest.importorskip("PIL.features")
+    if not pil_features.check("raqm"):
+        pytest.skip("Pillow RAQM not available")
+    pil_img = pytest.importorskip("PIL.Image")
+    pil_draw = pytest.importorskip("PIL.ImageDraw")
+
+    engine = thumbnail_gen.ArabicCoverTypographyEngine(thumbnail_gen.resolve_noto_kufi_bold())
+    probe = pil_draw.Draw(pil_img.new("RGBA", (width, height)))
+    lines = engine.layout_cover_block(
+        probe,
+        q1_text=thumbnail_gen.DEFAULT_HEADLINE_LINE1,
+        q2_text=thumbnail_gen.DEFAULT_HEADLINE_LINE2,
+        subtitle_text=thumbnail_gen.DEFAULT_SUBTITLE,
+        right_x=int(round(1880 * scale)),
+        max_width=int(round(1496 * scale)),
+        center_y=height // 2,
+        min_top_y=int(round(240 * scale)),
+        scale=scale,
+        primary_color=thumbnail_gen.PURE_WHITE,
+        secondary_color=thumbnail_gen.GOLD,
+        subtitle_color=thumbnail_gen.CREAM,
+        accent_color=thumbnail_gen.GOLD,
+        q1_start=int(round(204 * scale)),
+        q1_min=max(48, int(round(124 * scale))),
+        q2_start=int(round(214 * scale)),
+        q2_min=max(44, int(round(116 * scale))),
+        sub_start=max(28, int(round(76 * scale))),
+        sub_min=max(22, int(round(52 * scale))),
+        gap_lines=max(20, int(round(68 * scale))),
+        sub_gap=max(28, int(round(104 * scale))),
+    )
+    assert [ln.role for ln in lines] == ["question_primary", "question_secondary", "subtitle"]
+    for ln in lines:
+        assert all(
+            r.baseline_y == ln.baseline_y and r.bbox[1] - r.rel_bbox[1] == ln.baseline_y
+            for r in ln.runs
+        )
+
+    sub_line = lines[2]
+    assert [r.text for r in sub_line.runs] == list(thumbnail_gen.DEFAULT_SUBTITLE_PILLARS)
+    assert len(sub_line.separators) == 2
+    # Strictly RTL non-overlapping order: right run -> dot -> middle run -> dot -> left run
+    assert sub_line.runs[0].bbox[0] > sub_line.separators[0].cx > sub_line.runs[1].bbox[2]
+    assert sub_line.runs[1].bbox[0] > sub_line.separators[1].cx > sub_line.runs[2].bbox[2]
 
 
 # ---------------------------------------------------------------------------

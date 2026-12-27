@@ -6,14 +6,14 @@
   "hero_render_mode": "modeg_indigo_identity",
   "hero_embedded_text": false,
   "backdrop_mode": "modeg_indigo_relief",
-  "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
+  "backdrop_source": "assets/emblems/modeg-bg.png",
   "emblem_style": "clean_white_square",
   "divider_lines": 1,
   "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-  "output_bytes": 7221019,
+  "output_bytes": 4395830,
   "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/youtube_upload.jpg",
-  "youtube_upload_bytes": 1902705,
-  "youtube_upload_quality": 94,
+  "youtube_upload_bytes": 1195346,
+  "youtube_upload_quality": 95,
   "youtube_upload_format": "JPEG",
   "youtube_upload_width": 3840,
   "youtube_upload_height": 2160,
@@ -25,12 +25,12 @@
   "has_channel_logo": false,
   "ministry_emblem": "assets/emblems/modeg-icon.jpg",
   "emblem_box": [
-    2060,
-    200,
+    2180,
+    130,
     3660,
-    1920
+    1730
   ],
-  "emblem_height_ratio": 0.7963,
+  "emblem_height_ratio": 0.7407,
   "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
   "font_family": "Noto Kufi Arabic",
   "font_file": "NotoKufiArabic-Bold.ttf",
@@ -44,9 +44,9 @@
     "total": 5
   },
   "wcag_contrast": {
-    "question_primary": 16.66,
-    "question_secondary": 8.73,
-    "subtitle": 15.48
+    "question_primary": 14.13,
+    "question_secondary": 8.46,
+    "subtitle": 14.46
   },
   "safe_box": [
     384,
@@ -55,29 +55,29 @@
     1944
   ],
   "timestamp_exclusion_box": [
-    3120,
+    2995,
     1760,
     3840,
     2160
   ],
   "rendered_boxes": {
     "question_primary": [
-      427,
-      706,
-      1880,
-      923
+      396,
+      559,
+      2000,
+      799
     ],
     "question_secondary": [
-      497,
-      991,
-      1880,
-      1226
+      617,
+      867,
+      2000,
+      1102
     ],
     "subtitle": [
-      454,
-      1330,
-      1880,
-      1410
+      424,
+      1206,
+      2000,
+      1302
     ]
   },
   "design_id": "variant_b",
@@ -92,14 +92,14 @@
       "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
       "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
+      "backdrop_source": "assets/emblems/modeg-bg.png",
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-      "output_bytes": 7221019,
+      "output_bytes": 4395830,
       "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/youtube_upload.jpg",
-      "youtube_upload_bytes": 1902705,
-      "youtube_upload_quality": 94,
+      "youtube_upload_bytes": 1195346,
+      "youtube_upload_quality": 95,
       "youtube_upload_format": "JPEG",
       "youtube_upload_width": 3840,
       "youtube_upload_height": 2160,
@@ -111,12 +111,12 @@
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
       "emblem_box": [
-        2060,
-        200,
+        2180,
+        130,
         3660,
-        1920
+        1730
       ],
-      "emblem_height_ratio": 0.7963,
+      "emblem_height_ratio": 0.7407,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
@@ -130,9 +130,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 16.66,
-        "question_secondary": 8.73,
-        "subtitle": 15.48
+        "question_primary": 14.13,
+        "question_secondary": 8.46,
+        "subtitle": 14.46
       },
       "safe_box": [
         384,
@@ -141,29 +141,29 @@
         1944
       ],
       "timestamp_exclusion_box": [
-        3120,
+        2995,
         1760,
         3840,
         2160
       ],
       "rendered_boxes": {
         "question_primary": [
-          427,
-          706,
-          1880,
-          923
+          396,
+          559,
+          2000,
+          799
         ],
         "question_secondary": [
-          497,
-          991,
-          1880,
-          1226
+          617,
+          867,
+          2000,
+          1102
         ],
         "subtitle": [
-          454,
-          1330,
-          1880,
-          1410
+          424,
+          1206,
+          2000,
+          1302
         ]
       }
     },
@@ -175,11 +175,11 @@
       "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
       "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
+      "backdrop_source": "assets/emblems/modeg-bg.png",
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/facebook_1080p.png",
-      "output_bytes": 1853322,
+      "output_bytes": 1293857,
       "width": 1920,
       "height": 1080,
       "aspect_ratio": "16:9",
@@ -187,12 +187,12 @@
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
       "emblem_box": [
-        1030,
-        100,
+        1090,
+        65,
         1830,
-        960
+        865
       ],
-      "emblem_height_ratio": 0.7963,
+      "emblem_height_ratio": 0.7407,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
@@ -206,9 +206,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 16.45,
-        "question_secondary": 8.55,
-        "subtitle": 15.1
+        "question_primary": 14.13,
+        "question_secondary": 8.43,
+        "subtitle": 15.26
       },
       "safe_box": [
         192,
@@ -217,29 +217,29 @@
         972
       ],
       "timestamp_exclusion_box": [
-        1560,
+        1498,
         880,
         1920,
         1080
       ],
       "rendered_boxes": {
         "question_primary": [
-          238,
-          355,
-          940,
-          460
+          198,
+          281,
+          1000,
+          401
         ],
         "question_secondary": [
-          248,
-          494,
-          940,
-          611
+          308,
+          435,
+          1000,
+          552
         ],
         "subtitle": [
-          267,
-          663,
-          940,
-          700
+          251,
+          604,
+          1000,
+          650
         ]
       }
     }

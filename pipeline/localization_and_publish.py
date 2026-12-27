@@ -714,6 +714,10 @@ def wrap_english_caption_text(
 
 _EVERGREEN_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
     (
+        "وبالمتابعة نرجع ونقارن وعد الثانية بعد النفط بالأرقام المنشورة وقتها،",
+        "At follow-up we'll compare the '#2 after\noil' vow with published figures then—",
+    ),
+    (
         "بالاختبارات الثلاثة نفسها، وببنود محددة وقابلة للقياس بالوثائق المنشورة،",
         "By those same 3 tests, with measurable\ncriteria backed by published documents,",
     ),
@@ -722,12 +726,28 @@ _EVERGREEN_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
         "math, law, and a service together—apart\nfrom shifting media deadlines and vows",
     ),
     (
+        "حساب وقانون ومعاملة سوا. بعيداً عن المهل الإعلامية غير الثابتة أو الوعود",
+        "math, law, and a service together—apart\nfrom shifting media deadlines or vows",
+    ),
+    (
         "المعلّقة بلا تواريخ رسمية منشورة تحدد بدايتها ونهايتها بالوثائق.",
         "left open without official published\ndates defining start and end.",
     ),
     (
+        "المعلّقة بلا تواريخ رسمية منشورة.",
+        "left open without official published\ndates.",
+    ),
+    (
         "أولاً، الحساب: نحتاج تعريفاً مكتوباً للثانية بعد النفط، وسنة هدف واضحة،",
         "First, math: a written definition of #2\nafter oil, and a clear target year,",
+    ),
+    (
+        "وخط أساس ومنهجية للمية وخمسين مليون دولار. والحكم يحتاج كشفاً",
+        "and a published baseline for $150M.\nFull judgment needs an audited public",
+    ),
+    (
+        "مالياً مدققاً يفصل المتحقق عن رسوم الناس، على دورة مالية سنوية كاملة.",
+        "financial report separating gains from\nuser fees over a full annual cycle.",
     ),
     (
         "ثانياً، القانون: نحتاج دليل تقدم موثّقاً ومنشوراً بخطوات واضحة،",
@@ -738,11 +758,19 @@ _EVERGREEN_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
         "including the source and official start\nof the 3-month pledge in documents,",
     ),
     (
+        "ومسودة القانون أو موعد نشرها، وكلفة الوزارة وميزانيتها والجدوى.",
+        "the full draft law or release date,\nministry cost, budget, and feasibility.",
+    ),
+    (
         "وبدون تحديد رسمي معلن لموعدها، يبقى القياس على الوثائق المنشورة.",
         "Without an official published schedule,\njudgment rests on published documents.",
     ),
     (
         "الخطر اليوم نفسه بتشكيلات وموظفين بلا غطاء قانوني محسوم ومنشور.",
+        "Same risk today: units and staff with\nno clear, published legal cover.",
+    ),
+    (
+        "الخطر اليوم نفسه بتشكيلات وموظفين بلا غطاء محسوم ومنشور.",
         "Same risk today: units and staff with\nno clear, published legal cover.",
     ),
     (
@@ -752,6 +780,10 @@ _EVERGREEN_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
     (
         "وبالمتابعة: المسودة، والموازنة بنصها الرسمي، ونتائج خطة المية يوم،",
         "In follow-up: the draft law, official\nbudget text, and 100-day plan results,",
+    ),
+    (
+        "وبالمتابعة: المسودة والموازنة بنصها المنشور، ونتائج المية يوم،",
+        "In follow-up: the draft law, published\nbudget text, and 100-day plan results,",
     ),
 )
 

@@ -214,10 +214,13 @@ def compute_timestamp_exclusion_box(
     height: int,
     profile: str = DEFAULT_COVER_PROFILE,
 ) -> tuple[int, int, int, int]:
-    """Compute platform UI / timestamp exclusion box scaled to target resolution."""
+    """Compute platform UI / timestamp exclusion box scaled to target resolution.
+
+    Covers YouTube's bottom-right duration badge overlay (~22% width x ~14%+ height).
+    """
     if profile == "vertical-9x16" or height > width:
         return (0, height - int(height * 0.35), width, height)
-    tx0 = int(round(width * (3120.0 / THUMB_WIDTH)))
+    tx0 = int(round(width * 0.78))
     ty0 = int(round(height * (1760.0 / THUMB_HEIGHT)))
     return (tx0, ty0, width, height)
 
@@ -258,8 +261,8 @@ SAFE_BOX = (
     THUMB_HEIGHT - SAFE_MARGIN_Y,
 )
 
-# Bottom-right YouTube timestamp exclusion zone (kept strictly clear of text/badges)
-TIMESTAMP_EXCLUSION_BOX = (3120, 1760, THUMB_WIDTH, THUMB_HEIGHT)
+# Bottom-right YouTube timestamp exclusion zone (~22% width x ~18.5% height; kept strictly clear of text & emblem)
+TIMESTAMP_EXCLUSION_BOX = (int(round(THUMB_WIDTH * 0.78)), 1760, THUMB_WIDTH, THUMB_HEIGHT)
 
 # Editorial brevity & quality constants
 MAX_HEADLINE_WORDS_PER_LINE = 4
@@ -891,12 +894,19 @@ def _load_photographic_backdrop_plate(
     with Image.open(resolved) as raw:
         im = raw.convert("RGB")
     iw, ih = im.size
+    is_modeg_banner = resolved == OFFICIAL_MODEG_BANNER.resolve()
+    if is_modeg_banner:
+        # Trim the source banner's bottom tricolor bar (~2.5%) and left-align the 16:9 crop
+        # so the complete Babylon / Ishtar Gate architectural relief on the left is preserved.
+        crop_h = max(1, int(round(ih * 0.975)))
+        im = im.crop((0, 0, iw, crop_h))
+        iw, ih = im.size
     target_aspect = target_w / float(target_h)
     cur_aspect = iw / float(max(1, ih))
     if cur_aspect > target_aspect:
         new_w = max(1, int(round(ih * target_aspect)))
-        x0 = (iw - new_w) // 2
-        im = im.crop((x0, 0, x0 + new_w, ih))
+        x0 = 0 if is_modeg_banner else (iw - new_w) // 2
+        im = im.crop((x0, 0, min(iw, x0 + new_w), ih))
     elif cur_aspect < target_aspect:
         new_h = max(1, int(round(iw / target_aspect)))
         y0 = max(0, (ih - new_h) // 2)
@@ -920,13 +930,13 @@ def _build_editorial_backdrop(
     backdrop_image_path: str | None = None,
     orientation: str = "landscape",
 ) -> tuple[Image.Image, str, str]:
-    """Render the platform indigo institutional backdrop with subtle photographic relief texture.
+    """Render the platform indigo institutional backdrop with Babylon / Ishtar Gate relief texture.
 
-    Mirrors `assets/emblems/modeg-bg.png` recast into platform indigo (`C.BG`) with Variant B's
-    original warm Iraqi gold orbital relief (`baghdad_orbital_night_4k.jpg`):
-    - Landscape (`16:9`): subtle tinted photographic relief on the left fading smoothly into pure
-      deep platform indigo toward center-right, with the full-width Iraqi flag tricolor footer bar
-      (~1.8% height: black / green / red) and clean dark bottom-right timestamp zone.
+    Isolates the Babylon / Ishtar Gate architectural relief from `assets/emblems/modeg-bg.png`
+    (stripping embedded chromatic Arabic text) and recasts it onto deep platform indigo (`C.BG`):
+    - Landscape (`16:9`): clean gold-tinted Babylon / Ishtar Gate relief on the left fading smoothly
+      into pure deep platform indigo toward center-right, with the full-width Iraqi flag tricolor
+      footer bar (~1.8% height: black / green / red) and clean dark bottom-right timestamp zone.
     - Portrait (`9:16`, future episodes only): subtle architectural relief in the upper-left zone
       fading smoothly into pure deep platform indigo across the middle and bottom UI zone.
     """
@@ -959,9 +969,40 @@ def _build_editorial_backdrop(
         + 0.587 * raw_arr[:, :, 1]
         + 0.114 * raw_arr[:, :, 2]
     ) / 255.0
-    p_low = float(np.percentile(lum, 8))
-    p_high = float(np.percentile(lum, 96))
-    relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
+    is_modeg_banner = resolved_photo == OFFICIAL_MODEG_BANNER.resolve()
+    if is_modeg_banner:
+        # modeg-bg.png has neutral greyscale Babylon/Ishtar Gate relief (chroma <= 12) plus saturated
+        # blue embedded Arabic copy (chroma up to ~153); strip chromatic text pixels (dilated for AA
+        # edges) and invert light-on-white relief so only the clean Ishtar Gate carvings tint indigo.
+        chroma = raw_arr.max(axis=2) - raw_arr.min(axis=2)
+        text_mask_img = Image.fromarray(((chroma > 14.0) * 255).astype(np.uint8), mode="L").filter(
+            ImageFilter.MaxFilter(size=max(5, int(round(11 * (width / float(THUMB_WIDTH)))) | 1))
+        )
+        text_mask = np.asarray(text_mask_img, dtype=np.uint8) > 0
+        neutral_left = (~text_mask[: int(height * 0.95), : int(width * 0.45)])
+        left_lum = lum[: int(height * 0.95), : int(width * 0.45)]
+        sample_lum = left_lum[neutral_left] if neutral_left.any() else lum.ravel()
+        p_low = float(np.percentile(sample_lum, 2))
+        p_high = float(np.percentile(sample_lum, 92))
+        # Normalized-convolution fill so masked text pixels adopt the surrounding Babylon brick tone
+        # instead of punching a flat dark silhouette or ghost text into the architectural relief.
+        valid = (~text_mask).astype(np.float32)
+        infill_radius = max(8.0, 26.0 * (width / float(THUMB_WIDTH)))
+        bg_num = np.asarray(
+            _fast_blur(Image.fromarray((lum * valid * 255.0).astype(np.uint8), mode="L"), radius=infill_radius),
+            dtype=np.float32,
+        ) / 255.0
+        bg_den = np.asarray(
+            _fast_blur(Image.fromarray((valid * 255.0).astype(np.uint8), mode="L"), radius=infill_radius),
+            dtype=np.float32,
+        ) / 255.0
+        local_bg = np.where(bg_den > 0.05, bg_num / np.maximum(bg_den, 0.05), p_high)
+        clean_lum = np.where(text_mask, local_bg, lum)
+        relief = np.clip((p_high - clean_lum) / max(0.05, p_high - p_low), 0.0, 1.0) ** 0.92
+    else:
+        p_low = float(np.percentile(lum, 8))
+        p_high = float(np.percentile(lum, 96))
+        relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
 
     # Smooth spatial fade mask at 1/4 res then upscaled bilinearly (zero banding)
     gw, gh = max(64, width // 4), max(64, height // 4)
@@ -992,8 +1033,8 @@ def _build_editorial_backdrop(
         top_soft = 0.60 + 0.40 * _smoothstep(0.0, 0.10, yn)
         mask_small = np.clip(fade_y * fade_x * top_soft * relief_strength, 0.0, max_alpha)
     elif canonical == "editorial_orbital":
-        # Orbital Baghdad golden arterial glow across left ~54%; top-left corner kept pure indigo
-        fade_x = 1.0 - _smoothstep(0.14, 0.54, xn)
+        # Babylon / Ishtar Gate warm golden relief across left ~48%; top-left corner kept pure indigo
+        fade_x = 1.0 - _smoothstep(0.14, 0.48, xn)
         tl_guard = _smoothstep(0.04, 0.14, yn) * 0.85 + 0.15 * _smoothstep(0.04, 0.12, xn)
         bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.30
         mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
@@ -1169,249 +1210,343 @@ def _draw_ministry_emblem_crest(
 
 
 # ---------------------------------------------------------------------------
-# Mobile-First Arabic Display Typography Helpers
+# Unified RTL Arabic Cover Typography & Baseline Engine (Built from Scratch)
 # ---------------------------------------------------------------------------
-def _fit_arabic_font(
-    draw: ImageDraw.ImageDraw,
-    text: str,
-    font_path: Path,
-    start_size: int,
-    min_size: int,
-    max_width: int,
-) -> tuple[ImageFont.FreeTypeFont, tuple[int, int, int, int]]:
-    """Find the largest Noto Kufi Arabic font size that fits cleanly within max_width via binary search."""
-    if start_size < min_size:
-        font = load_noto_kufi_font(font_path, size=min_size)
-        bbox = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
-        return font, bbox
+@dataclass(frozen=True)
+class TextRun:
+    """Single shaped RTL Arabic text run anchored on a line's typographic baseline."""
 
-    # Exact ascending step-6 candidate grid matching linear scan (start_size, start_size - 6, ..., >= min_size)
-    candidates = list(range(start_size, min_size - 1, -6))
-    candidates.reverse()
-
-    lo = 0
-    hi = len(candidates) - 1
-    best_font: ImageFont.FreeTypeFont | None = None
-    best_bbox: tuple[int, int, int, int] | None = None
-
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        size = candidates[mid]
-        font = load_noto_kufi_font(font_path, size=size)
-        bbox = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
-        if (bbox[2] - bbox[0]) <= max_width:
-            best_font = font
-            best_bbox = bbox
-            lo = mid + 1
-        else:
-            hi = mid - 1
-
-    if best_font is not None and best_bbox is not None:
-        return best_font, best_bbox
-
-    font = load_noto_kufi_font(font_path, size=min_size)
-    bbox = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
-    return font, bbox
+    text: str
+    font: ImageFont.FreeTypeFont
+    fill_hex: str
+    anchor_x: int
+    baseline_y: int
+    bbox: tuple[int, int, int, int]
+    rel_bbox: tuple[int, int, int, int]
+    shadow_scale: float
 
 
-def _compute_rtl_text_bbox(
-    draw: ImageDraw.ImageDraw,
-    text: str,
-    right_x: int,
-    top_y: int,
-    font: ImageFont.FreeTypeFont,
-) -> tuple[int, int, int, int]:
-    """Compute exact rendered bounding box for right-aligned RTL Arabic text without drawing."""
-    rel = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
-    tw = rel[2] - rel[0]
-    x = right_x - tw - rel[0]
-    y = top_y - rel[1]
-    return (int(x + rel[0]), int(y + rel[1]), int(x + rel[2]), int(y + rel[3]))
+@dataclass(frozen=True)
+class DotSeparator:
+    """Vector bullet separator optically positioned relative to a line's typographic baseline."""
+
+    cx: int
+    cy: int
+    radius: int
+    fill_hex: str
 
 
-def _draw_rtl_text_with_shadow(
-    canvas: Image.Image,
-    text: str,
-    right_x: int,
-    top_y: int,
-    font: ImageFont.FreeTypeFont,
-    fill_hex: str,
-    scale: float = 1.0,
-) -> tuple[int, int, int, int]:
-    """Draw crisp RTL Arabic display text right-aligned at (right_x, top_y) with soft cinema shadow."""
-    probe = ImageDraw.Draw(canvas)
-    rel = probe.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
-    tw = rel[2] - rel[0]
-    x = right_x - tw - rel[0]
-    y = top_y - rel[1]
-    abs_bbox = (int(x + rel[0]), int(y + rel[1]), int(x + rel[2]), int(y + rel[3]))
+@dataclass(frozen=True)
+class TypographicLine:
+    """Single horizontal RTL line where every run shares one mathematical typographic baseline."""
 
-    # Soft, diffused cinematic shadow (never harsh outline or fake neon glow)
-    pad = max(18, int(round(72 * scale)))
-    sh_dx = max(2, int(round(6 * scale)))
-    sh_dy = max(4, int(round(18 * scale)))
-    sx0 = max(0, abs_bbox[0] - pad)
-    sy0 = max(0, abs_bbox[1] - pad)
-    sx1 = min(canvas.width, abs_bbox[2] + pad + max(4, int(round(18 * scale))))
-    sy1 = min(canvas.height, abs_bbox[3] + pad + max(6, int(round(28 * scale))))
-    sw, sh = max(1, sx1 - sx0), max(1, sy1 - sy0)
-
-    shadow = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shadow)
-    sd.text(
-        (x - sx0 + sh_dx, y - sy0 + sh_dy),
-        text,
-        font=font,
-        fill=(4, 1, 14, 195),
-        direction="rtl",
-        language="ar",
-    )
-    shadow = _fast_blur(shadow, radius=max(5.0, 24.0 * scale))
-    canvas.alpha_composite(shadow, (sx0, sy0))
-
-    fd = ImageDraw.Draw(canvas)
-    fd.text(
-        (x, y),
-        text,
-        font=font,
-        fill=(*hex_to_rgb(fill_hex), 255),
-        direction="rtl",
-        language="ar",
-    )
-    return abs_bbox
+    role: str
+    font: ImageFont.FreeTypeFont
+    baseline_y: int
+    runs: tuple[TextRun, ...]
+    separators: tuple[DotSeparator, ...]
+    bbox: tuple[int, int, int, int]
+    fill_hex: str
 
 
-def _layout_subtitle_pillars_rtl(
-    probe: ImageDraw.ImageDraw,
-    subtitle_text: str,
-    font_path: Path,
-    right_x: int,
-    top_y: int,
-    max_width: int,
-    start_size: int,
-    min_size: int,
-    scale: float = 1.0,
-) -> tuple[
-    ImageFont.FreeTypeFont,
-    list[str],
-    list[tuple[int, int, int, int]],
-    int,
-    int,
-    int,
-    tuple[int, int, int, int],
-] | None:
-    """Measure RTL subtitle pillars layout and union bbox without mutating the canvas."""
-    raw_parts = [
-        _prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(part))
-        for part in subtitle_text.split("•")
-        if part.strip()
-    ]
-    if not raw_parts:
-        return None
+class ArabicCoverTypographyEngine:
+    """Unified RTL Arabic cover typography engine with strict shared-baseline anchoring.
 
-    dot_radius = max(3, int(round(9 * scale)))
-    dot_gap = max(14, int(round(46 * scale)))
-
-    size = start_size
-    chosen_font: ImageFont.FreeTypeFont | None = None
-    chosen_bboxes: list[tuple[int, int, int, int]] = []
-    while size >= min_size:
-        font = load_noto_kufi_font(font_path, size=size)
-        bboxes = [probe.textbbox((0, 0), part, font=font, direction="rtl", language="ar") for part in raw_parts]
-        total_w = sum(b[2] - b[0] for b in bboxes) + max(0, len(bboxes) - 1) * (2 * dot_gap + 2 * dot_radius)
-        if total_w <= max_width or size == min_size:
-            chosen_font = font
-            chosen_bboxes = bboxes
-            break
-        size = max(min_size, size - 4)
-
-    assert chosen_font is not None
-    max_h = max((b[3] - b[1]) for b in chosen_bboxes)
-    cur_right = right_x
-    min_x, min_y = right_x, top_y + max_h
-    max_x, max_y = 0, 0
-    for idx, (part, rel) in enumerate(zip(raw_parts, chosen_bboxes)):
-        ph = rel[3] - rel[1]
-        part_top = top_y + (max_h - ph) // 2
-        box = _compute_rtl_text_bbox(probe, part, cur_right, part_top, chosen_font)
-        min_x = min(min_x, box[0])
-        min_y = min(min_y, box[1])
-        max_x = max(max_x, box[2])
-        max_y = max(max_y, box[3])
-        cur_right = box[0]
-        if idx < len(raw_parts) - 1:
-            dot_cx = cur_right - dot_gap - dot_radius
-            cur_right = dot_cx - dot_radius - dot_gap
-
-    return (chosen_font, raw_parts, chosen_bboxes, dot_radius, dot_gap, max_h, (min_x, min_y, max_x, max_y))
-
-
-def _draw_subtitle_pillars_rtl(
-    canvas: Image.Image,
-    subtitle_text: str,
-    font_path: Path,
-    right_x: int,
-    top_y: int,
-    max_width: int,
-    start_size: int,
-    min_size: int,
-    fill_hex: str,
-    dot_hex: str,
-    scale: float = 1.0,
-    precomputed: tuple | None = None,
-) -> tuple[int, int, int, int] | None:
-    """Draw right-to-left Arabic subtitle pillars separated by crisp vector dots `•`.
-
-    Using vector dots instead of U+2022 avoids missing-glyph tofu in `NotoKufiArabic-Bold.ttf`
-    and guarantees exact RTL pillar order matching `assets/emblems/modeg-bg.png`:
-    right = `التحول الرقمي`, middle = `الحوكمة`, left = `الاقتصاد الرقمي`.
+    All glyph measurement and rendering uses Pillow RAQM (`direction='rtl'`, `language='ar'`,
+    `anchor='rs'`), placing every run on a line onto one exact mathematical `baseline_y`.
+    Layout is computed once into immutable `TypographicLine` objects before any pixels are
+    drawn, guaranteeing 1:1 agreement between pre-render WCAG contrast sampling and final ink.
     """
-    layout = precomputed
-    if layout is None:
-        probe = ImageDraw.Draw(canvas)
-        layout = _layout_subtitle_pillars_rtl(
-            probe,
-            subtitle_text,
-            font_path=font_path,
-            right_x=right_x,
-            top_y=top_y,
-            max_width=max_width,
-            start_size=start_size,
-            min_size=min_size,
-            scale=scale,
-        )
-    if layout is None:
-        return None
 
-    chosen_font, raw_parts, chosen_bboxes, dot_radius, dot_gap, max_h, _union_box = layout
-    cur_right = right_x
-    min_x, min_y = canvas.width, canvas.height
-    max_x, max_y = 0, 0
-    dot_rgb = (*hex_to_rgb(dot_hex), 235)
-    draw = ImageDraw.Draw(canvas)
+    _RAQM_KWARGS: dict[str, object] = {
+        "direction": "rtl",
+        "language": "ar",
+        "anchor": "rs",
+    }
 
-    for idx, (part, rel) in enumerate(zip(raw_parts, chosen_bboxes)):
-        ph = rel[3] - rel[1]
-        part_top = top_y + (max_h - ph) // 2
-        box = _draw_rtl_text_with_shadow(
-            canvas, part, cur_right, part_top, chosen_font, fill_hex, scale=scale * 0.72
-        )
-        min_x = min(min_x, box[0])
-        min_y = min(min_y, box[1])
-        max_x = max(max_x, box[2])
-        max_y = max(max_y, box[3])
-        cur_right = box[0]
+    def __init__(self, font_path: Path) -> None:
+        self.font_path = Path(font_path)
 
-        if idx < len(raw_parts) - 1:
-            dot_cx = cur_right - dot_gap - dot_radius
-            dot_cy = top_y + max_h // 2 + max(1, int(round(4 * scale)))
-            draw.ellipse(
-                (dot_cx - dot_radius, dot_cy - dot_radius, dot_cx + dot_radius, dot_cy + dot_radius),
-                fill=dot_rgb,
+    def measure_run(
+        self,
+        probe: ImageDraw.ImageDraw,
+        text: str,
+        font: ImageFont.FreeTypeFont,
+    ) -> tuple[int, int, int, int]:
+        """Measure relative ink bounding box for RTL Arabic text anchored at `(0, 0)` on its baseline."""
+        rel = probe.textbbox((0, 0), text, font=font, **self._RAQM_KWARGS)
+        return (int(rel[0]), int(rel[1]), int(rel[2]), int(rel[3]))
+
+    def fit_line_runs(
+        self,
+        probe: ImageDraw.ImageDraw,
+        runs_text: Sequence[str],
+        start_size: int,
+        min_size: int,
+        max_width: int,
+        *,
+        step: int = 6,
+        dot_radius: int = 0,
+        dot_gap: int = 0,
+    ) -> tuple[ImageFont.FreeTypeFont, list[tuple[int, int, int, int]]]:
+        """Find the largest Noto Kufi Arabic font size fitting all runs + separators within `max_width`."""
+        if not runs_text:
+            raise ValueError("fit_line_runs requires at least one text run.")
+
+        sep_total_w = max(0, len(runs_text) - 1) * (2 * dot_gap + 2 * dot_radius)
+
+        if start_size <= min_size:
+            font = load_noto_kufi_font(self.font_path, size=min_size)
+            return font, [self.measure_run(probe, t, font) for t in runs_text]
+
+        candidates = list(range(start_size, min_size - 1, -max(1, step)))
+        if candidates[-1] != min_size:
+            candidates.append(min_size)
+        candidates.reverse()
+
+        lo, hi = 0, len(candidates) - 1
+        best_font: ImageFont.FreeTypeFont | None = None
+        best_rels: list[tuple[int, int, int, int]] | None = None
+
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            size = candidates[mid]
+            font = load_noto_kufi_font(self.font_path, size=size)
+            rels = [self.measure_run(probe, t, font) for t in runs_text]
+            total_w = sum(r[2] - r[0] for r in rels) + sep_total_w
+            if total_w <= max_width:
+                best_font = font
+                best_rels = rels
+                lo = mid + 1
+            else:
+                hi = mid - 1
+
+        if best_font is not None and best_rels is not None:
+            return best_font, best_rels
+
+        fallback_font = load_noto_kufi_font(self.font_path, size=min_size)
+        return fallback_font, [self.measure_run(probe, t, fallback_font) for t in runs_text]
+
+    def layout_line(
+        self,
+        *,
+        role: str,
+        runs_text: Sequence[str],
+        font: ImageFont.FreeTypeFont,
+        rel_bboxes: Sequence[tuple[int, int, int, int]],
+        right_x: int,
+        top_y: int,
+        fill_hex: str,
+        shadow_scale: float,
+        dot_hex: str | None = None,
+        dot_radius: int = 0,
+        dot_gap: int = 0,
+    ) -> TypographicLine:
+        """Position all runs on a single unified mathematical baseline `baseline_y` right-to-left."""
+        min_rel_top = min(r[1] for r in rel_bboxes)
+        baseline_y = int(top_y - min_rel_top)
+        dot_cy = baseline_y - int(round(abs(min_rel_top) * 0.22))
+
+        cur_right = int(right_x)
+        runs: list[TextRun] = []
+        separators: list[DotSeparator] = []
+
+        for idx, (text, rel) in enumerate(zip(runs_text, rel_bboxes)):
+            anchor_x = int(cur_right - rel[2])
+            bbox = (
+                int(anchor_x + rel[0]),
+                int(baseline_y + rel[1]),
+                int(anchor_x + rel[2]),
+                int(baseline_y + rel[3]),
             )
-            cur_right = dot_cx - dot_radius - dot_gap
+            runs.append(
+                TextRun(
+                    text=text,
+                    font=font,
+                    fill_hex=fill_hex,
+                    anchor_x=anchor_x,
+                    baseline_y=baseline_y,
+                    bbox=bbox,
+                    rel_bbox=rel,
+                    shadow_scale=shadow_scale,
+                )
+            )
+            cur_right = bbox[0]
+            if idx < len(runs_text) - 1 and dot_hex is not None and dot_radius > 0:
+                dot_cx = cur_right - dot_gap - dot_radius
+                separators.append(
+                    DotSeparator(
+                        cx=int(dot_cx),
+                        cy=int(dot_cy),
+                        radius=int(dot_radius),
+                        fill_hex=dot_hex,
+                    )
+                )
+                cur_right = dot_cx - dot_radius - dot_gap
 
-    return (min_x, min_y, max_x, max_y)
+        union_bbox = (
+            min(r.bbox[0] for r in runs),
+            min(r.bbox[1] for r in runs),
+            max(r.bbox[2] for r in runs),
+            max(r.bbox[3] for r in runs),
+        )
+        return TypographicLine(
+            role=role,
+            font=font,
+            baseline_y=baseline_y,
+            runs=tuple(runs),
+            separators=tuple(separators),
+            bbox=union_bbox,
+            fill_hex=fill_hex,
+        )
+
+    def layout_cover_block(
+        self,
+        probe: ImageDraw.ImageDraw,
+        *,
+        q1_text: str,
+        q2_text: str,
+        subtitle_text: str,
+        right_x: int,
+        max_width: int,
+        center_y: int,
+        min_top_y: int,
+        scale: float,
+        primary_color: str,
+        secondary_color: str,
+        subtitle_color: str,
+        accent_color: str,
+        q1_start: int,
+        q1_min: int,
+        q2_start: int,
+        q2_min: int,
+        sub_start: int,
+        sub_min: int,
+        gap_lines: int,
+        sub_gap: int,
+    ) -> list[TypographicLine]:
+        """Measure and lay out the complete 2-or-3-line Arabic cover typography block."""
+        font_q1, rels_q1 = self.fit_line_runs(
+            probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6
+        )
+        font_q2, rels_q2 = self.fit_line_runs(
+            probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6
+        )
+        h1 = rels_q1[0][3] - rels_q1[0][1]
+        h2 = rels_q2[0][3] - rels_q2[0][1]
+
+        sub_parts = [
+            _prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(part))
+            for part in subtitle_text.split("•")
+            if part.strip()
+        ]
+        dot_radius = max(3, int(round(9 * scale)))
+        dot_gap = max(14, int(round(46 * scale)))
+
+        font_sub: ImageFont.FreeTypeFont | None = None
+        rels_sub: list[tuple[int, int, int, int]] = []
+        h_sub = 0
+        if sub_parts:
+            font_sub, rels_sub = self.fit_line_runs(
+                probe,
+                sub_parts,
+                start_size=sub_start,
+                min_size=sub_min,
+                max_width=max_width,
+                step=4,
+                dot_radius=dot_radius,
+                dot_gap=dot_gap,
+            )
+            h_sub = max(r[3] for r in rels_sub) - min(r[1] for r in rels_sub)
+
+        total_text_h = h1 + gap_lines + h2 + (sub_gap + h_sub if sub_parts else 0)
+        q1_top = max(int(min_top_y), int(center_y - total_text_h // 2))
+
+        line_q1 = self.layout_line(
+            role="question_primary",
+            runs_text=[q1_text],
+            font=font_q1,
+            rel_bboxes=rels_q1,
+            right_x=right_x,
+            top_y=q1_top,
+            fill_hex=primary_color,
+            shadow_scale=scale,
+        )
+        line_q2 = self.layout_line(
+            role="question_secondary",
+            runs_text=[q2_text],
+            font=font_q2,
+            rel_bboxes=rels_q2,
+            right_x=right_x,
+            top_y=line_q1.bbox[3] + gap_lines,
+            fill_hex=secondary_color,
+            shadow_scale=scale,
+        )
+        lines = [line_q1, line_q2]
+
+        if sub_parts and font_sub is not None:
+            line_sub = self.layout_line(
+                role="subtitle",
+                runs_text=sub_parts,
+                font=font_sub,
+                rel_bboxes=rels_sub,
+                right_x=right_x,
+                top_y=line_q2.bbox[3] + sub_gap,
+                fill_hex=subtitle_color,
+                shadow_scale=scale * 0.72,
+                dot_hex=accent_color,
+                dot_radius=dot_radius,
+                dot_gap=dot_gap,
+            )
+            lines.append(line_sub)
+
+        return lines
+
+    def render_line(self, canvas: Image.Image, line: TypographicLine) -> None:
+        """Render a precomputed `TypographicLine` onto `canvas` with soft cinematic drop shadows."""
+        for run in line.runs:
+            pad = max(18, int(round(72 * run.shadow_scale)))
+            sh_dx = max(2, int(round(6 * run.shadow_scale)))
+            sh_dy = max(4, int(round(18 * run.shadow_scale)))
+            sx0 = max(0, run.bbox[0] - pad)
+            sy0 = max(0, run.bbox[1] - pad)
+            sx1 = min(canvas.width, run.bbox[2] + pad + max(4, int(round(18 * run.shadow_scale))))
+            sy1 = min(canvas.height, run.bbox[3] + pad + max(6, int(round(28 * run.shadow_scale))))
+            sw, sh = max(1, sx1 - sx0), max(1, sy1 - sy0)
+
+            shadow = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+            sd = ImageDraw.Draw(shadow)
+            sd.text(
+                (run.anchor_x - sx0 + sh_dx, run.baseline_y - sy0 + sh_dy),
+                run.text,
+                font=run.font,
+                fill=(4, 1, 14, 195),
+                **self._RAQM_KWARGS,
+            )
+            shadow = _fast_blur(shadow, radius=max(5.0, 24.0 * run.shadow_scale))
+            canvas.alpha_composite(shadow, (sx0, sy0))
+
+            fd = ImageDraw.Draw(canvas)
+            fd.text(
+                (run.anchor_x, run.baseline_y),
+                run.text,
+                font=run.font,
+                fill=(*hex_to_rgb(run.fill_hex), 255),
+                **self._RAQM_KWARGS,
+            )
+
+        if line.separators:
+            draw = ImageDraw.Draw(canvas)
+            for dot in line.separators:
+                draw.ellipse(
+                    (
+                        dot.cx - dot.radius,
+                        dot.cy - dot.radius,
+                        dot.cx + dot.radius,
+                        dot.cy + dot.radius,
+                    ),
+                    fill=(*hex_to_rgb(dot.fill_hex), 235),
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -1446,9 +1581,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         orientation=orientation,
     )
 
-    # Crop-first WCAG contrast sampling directly on `canvas` before drawing text
-    # (avoids allocating a 24.9 MB full-4K RGB copy just to sample 3 small regions).
     probe_draw = ImageDraw.Draw(canvas)
+    typography = ArabicCoverTypographyEngine(font_path)
 
     rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
     contrast_report: dict[str, float] = {}
@@ -1472,28 +1606,23 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         sub_gap = 44
         sub_start, sub_min = 42, 26
 
-        font_q1, bbox_q1 = _fit_arabic_font(
-            probe_draw, q1_draw, font_path, start_size=q1_start, min_size=min_q1, max_width=text_max_width
-        )
-        font_q2, bbox_q2 = _fit_arabic_font(
-            probe_draw, q2_draw, font_path, start_size=q2_start, min_size=min_q2, max_width=text_max_width
-        )
-        h1 = bbox_q1[3] - bbox_q1[1]
-        h2 = bbox_q2[3] - bbox_q2[1]
-        est_sub_h = 56 if sub_clean else 0
-        total_text_h = h1 + gap_lines + h2 + (sub_gap + est_sub_h if sub_clean else 0)
         avail_top = (emblem_box[3] + 54) if emblem_box else (safe_box[1] + 40)
         avail_bottom = safe_box[3] - 24
-        q1_top = avail_top + max(0, (avail_bottom - avail_top - total_text_h) // 2)
+        block_center_y = (avail_top + avail_bottom) // 2
+        block_min_top_y = avail_top
     else:
         scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
-        # Right side: commanding pure-white MoDEG emblem panel (~79.6% of frame height, 1600x1720 on 4K)
-        # matching assets/emblems/modeg-bg.png's full visual weight above the bottom Iraqi tricolor bar.
-        bar_h = max(6, int(round(height * 0.018)))
-        emblem_h = int(round(1720 * scale))
-        emblem_w = int(round(1600 * scale))
+        # Right side: commanding pure-white MoDEG emblem panel (~74.1% of frame height, 1480x1600 on 4K)
+        # positioned strictly ABOVE the bottom-right YouTube duration badge exclusion zone (ts_box[1])
+        # and above the bottom Iraqi flag tricolor bar.
+        emblem_h = int(round(1600 * scale))
+        emblem_w = int(round(1480 * scale))
         emblem_right_x = width - int(round(180 * scale))
-        emblem_top_y = max(int(round(120 * scale)), ((height - bar_h) - emblem_h) // 2)
+        emblem_clearance = max(12, int(round(30 * scale)))
+        emblem_top_y = min(
+            int(round(130 * scale)),
+            max(int(round(80 * scale)), ts_box[1] - emblem_clearance - emblem_h),
+        )
         emblem_rel, emblem_box = _draw_ministry_emblem_crest(
             canvas,
             emblem_right_x,
@@ -1518,81 +1647,52 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         sub_start = max(28, int(round(76 * scale)))
         sub_min = max(22, int(round(52 * scale)))
 
-        font_q1, bbox_q1 = _fit_arabic_font(
-            probe_draw, q1_draw, font_path, start_size=q1_start, min_size=min_q1, max_width=text_max_width
-        )
-        font_q2, bbox_q2 = _fit_arabic_font(
-            probe_draw, q2_draw, font_path, start_size=q2_start, min_size=min_q2, max_width=text_max_width
-        )
-        h1 = bbox_q1[3] - bbox_q1[1]
-        h2 = bbox_q2[3] - bbox_q2[1]
-        est_sub_h = int(round(84 * scale)) if sub_clean else 0
-        total_text_h = h1 + gap_lines + h2 + (sub_gap + est_sub_h if sub_clean else 0)
-        emblem_center_y = (
+        block_center_y = (
             (emblem_box[1] + emblem_box[3]) // 2
             if emblem_box
             else (height // 2 - int(round(40 * scale)))
         )
-        q1_top = max(safe_box[1] + int(round(24 * scale)), emblem_center_y - total_text_h // 2)
+        block_min_top_y = safe_box[1] + int(round(24 * scale))
 
-    # Compute exact text bboxes & sample WCAG contrast on small pre-text crops first
-    planned_q1_box = _compute_rtl_text_bbox(probe_draw, q1_draw, text_right_x, q1_top, font_q1)
-    q2_top = planned_q1_box[3] + gap_lines
-    planned_q2_box = _compute_rtl_text_bbox(probe_draw, q2_draw, text_right_x, q2_top, font_q2)
-    contrast_report["question_primary"] = float(round(
-        measure_region_contrast(canvas, planned_q1_box, spec.primary_color), 2
-    ))
-    contrast_report["question_secondary"] = float(round(
-        measure_region_contrast(canvas, planned_q2_box, spec.secondary_color), 2
-    ))
-
-    sub_layout = None
-    sub_top = planned_q2_box[3] + sub_gap
-    if sub_clean:
-        sub_layout = _layout_subtitle_pillars_rtl(
-            probe_draw,
-            sub_clean,
-            font_path=font_path,
-            right_x=text_right_x,
-            top_y=sub_top,
-            max_width=text_max_width,
-            start_size=sub_start,
-            min_size=sub_min,
-            scale=scale,
-        )
-        if sub_layout is not None:
-            contrast_report["subtitle"] = float(round(
-                measure_region_contrast(canvas, sub_layout[6], spec.subtitle_color), 2
-            ))
-
-    q1_box = _draw_rtl_text_with_shadow(
-        canvas, q1_draw, text_right_x, q1_top, font_q1, spec.primary_color, scale=scale
+    # Plan all typographic lines on exact shared baselines before drawing any pixels
+    planned_lines = typography.layout_cover_block(
+        probe_draw,
+        q1_text=q1_draw,
+        q2_text=q2_draw,
+        subtitle_text=sub_clean,
+        right_x=text_right_x,
+        max_width=text_max_width,
+        center_y=block_center_y,
+        min_top_y=block_min_top_y,
+        scale=scale,
+        primary_color=spec.primary_color,
+        secondary_color=spec.secondary_color,
+        subtitle_color=spec.subtitle_color,
+        accent_color=spec.accent_color,
+        q1_start=q1_start,
+        q1_min=min_q1,
+        q2_start=q2_start,
+        q2_min=min_q2,
+        sub_start=sub_start,
+        sub_min=sub_min,
+        gap_lines=gap_lines,
+        sub_gap=sub_gap,
     )
-    rendered_boxes["question_primary"] = q1_box
 
-    q2_box = _draw_rtl_text_with_shadow(
-        canvas, q2_draw, text_right_x, q2_top, font_q2, spec.secondary_color, scale=scale
-    )
-    rendered_boxes["question_secondary"] = q2_box
-
-    sub_box: tuple[int, int, int, int] | None = None
-    if sub_clean:
-        sub_box = _draw_subtitle_pillars_rtl(
-            canvas,
-            sub_clean,
-            font_path=font_path,
-            right_x=text_right_x,
-            top_y=sub_top,
-            max_width=text_max_width,
-            start_size=sub_start,
-            min_size=sub_min,
-            fill_hex=spec.subtitle_color,
-            dot_hex=spec.accent_color,
-            scale=scale,
-            precomputed=sub_layout,
+    # Sample WCAG 2.2 contrast on clean pre-text background crops first
+    for line in planned_lines:
+        contrast_report[line.role] = float(
+            round(measure_region_contrast(canvas, line.bbox, line.fill_hex), 2)
         )
-        if sub_box is not None:
-            rendered_boxes["subtitle"] = sub_box
+
+    # Render all planned typographic lines deterministically from the immutable plan
+    for line in planned_lines:
+        typography.render_line(canvas, line)
+        rendered_boxes[line.role] = line.bbox
+
+    q1_box = rendered_boxes["question_primary"]
+    q2_box = rendered_boxes["question_secondary"]
+    sub_box = rendered_boxes.get("subtitle")
 
     # Center-right vertical divider line between pure-white square emblem and Arabic text block
     # (matching assets/emblems/modeg-bg.png 1:1) using a minimal RGBA strip (avoids 33.2 MB 4K layer)
@@ -1623,6 +1723,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             raise ValueError(
                 f"WCAG 2.2 AA contrast failure on thumbnail region {key!r}: {ratio:.2f}:1 < 4.5:1."
             )
+
+    if emblem_box is not None and _boxes_intersect(emblem_box, ts_box):
+        raise ValueError(
+            f"Ministry emblem box {emblem_box} invades platform exclusion zone {ts_box}."
+        )
 
     for key, bx in rendered_boxes.items():
         if bx[0] < safe_box[0] or bx[1] < safe_box[1] or bx[2] > safe_box[2] or bx[3] > safe_box[3]:
