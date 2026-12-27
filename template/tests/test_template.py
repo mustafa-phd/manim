@@ -70,6 +70,7 @@ def test_template_layout_standards_and_no_legacy_artifacts():
     for mod_path in (BRAND_DIR / "components.py", BRAND_DIR / "three_d.py"):
         assert "DecimalNumber(" not in mod_path.read_text(encoding="utf-8")
     assert "class SyncedScene(ThreeDScene):" in (SCRIPTS_DIR / "synced_scene.py").read_text(encoding="utf-8")
+    pytest.importorskip("manim")
     tpl_comp = _load_fresh("template_brand_components", BRAND_DIR / "components.py")
     with pytest.raises(ValueError):
         tpl_comp._sanitize_template_svg('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>')
