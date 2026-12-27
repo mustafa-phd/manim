@@ -290,7 +290,7 @@ def test_zero_deprecated_typing_abcs_in_wave9a_scope():
         REPO_ROOT / "pipeline" / "common.py",
         REPO_ROOT / "pipeline" / "realmedia.py",
         REPO_ROOT / "pipeline" / "arabic_text.py",
-        REPO_ROOT / "build_video.py",
+        REPO_ROOT / "pipeline" / "build_video.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         *sorted((REPO_ROOT / "components").glob("*.py")),
         *sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").glob("*.py")),

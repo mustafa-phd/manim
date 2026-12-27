@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DOMAINS_FILE = REPO_ROOT / "image-source-domains.txt"
+DOMAINS_FILE = REPO_ROOT / "assets" / "image-source-domains.txt"
 VIDEO_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 CANONICAL_SCRIPT = VIDEO_DIR / "script-round36.txt"
 SUPERSEDED_SCRIPT = VIDEO_DIR / "script-working-eval11.txt"
@@ -328,5 +328,5 @@ def test_standards_md_documents_all_institutional_requirements():
     # 7. --modified-only visual verification rule
     assert "--modified-only" in text
 
-    # 8. Clean commercial-license domain allowlist referencing image-source-domains.txt
-    assert "image-source-domains.txt" in text
+    # 8. Clean commercial-license domain allowlist referencing assets/image-source-domains.txt
+    assert "assets/image-source-domains.txt" in text

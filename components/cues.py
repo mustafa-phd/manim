@@ -14,7 +14,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Environment variable set by build_video.py for deterministic audio-alignment handoff
+# Environment variable set by pipeline/build_video.py for deterministic audio-alignment handoff
 ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
 
 # Default inter-chapter video crossfade duration (seconds)

@@ -36,7 +36,7 @@ if str(REPO_ROOT) not in sys.path:
 # ---------------------------------------------------------------------------
 
 def test_qc_local_dynamically_discovers_all_root_test_suites_and_uses_sys_executable(tmp_path):
-    import qc_local
+    from pipeline import qc_local
 
     discovered = qc_local.discover_root_test_suites(REPO_ROOT)
     disk_suites = tuple(
@@ -97,7 +97,7 @@ def test_pyproject_toml_discovers_root_and_template_without_shadowing():
 
 
 def test_audit_deliver_validates_shorts_palette_and_caption_readability(tmp_path, monkeypatch):
-    import qc_local
+    from pipeline import qc_local
     import shorts.theme as shorts_theme
 
     # 1. Shorts palette check passes on current HEAD

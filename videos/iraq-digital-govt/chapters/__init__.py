@@ -1,6 +1,6 @@
 """Episode chapter scenes (`anim01`..`anim14`) and modular shot definitions (`shots01`..`shots14`).
 
-DAG layer: ``components.*`` -> ``pipeline.*`` -> ``chapters.*`` -> ``build_video.py`` / ``qc_local.py``.
+DAG layer: ``components.*`` -> ``pipeline.*`` -> ``chapters.*`` -> ``pipeline/build_video.py`` / ``pipeline/qc_local.py``.
 """
 from __future__ import annotations
 

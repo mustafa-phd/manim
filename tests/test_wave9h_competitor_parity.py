@@ -36,9 +36,9 @@ if str(TEMPLATE_SCRIPTS) not in sys.path:
     sys.path.append(str(TEMPLATE_SCRIPTS))
 
 from pipeline import audio_master
-import build_video
+from pipeline import build_video
 from pipeline import media_selector
-import qc_local
+from pipeline import qc_local
 from components import cues as cues_mod
 from components import plates as plates_mod
 from scripts import localization_and_publish as lp
@@ -292,7 +292,7 @@ def test_qc_local_audits_canonical_dubbing_stems_dir(tmp_path: Path):
     stems_dir = deliver / "dubbing_stems"
     stems_dir.mkdir(parents=True)
     # Minimal check: verify qc_local scans deliver/dubbing_stems/ in addition to deliver/stems/
-    src = (REPO_ROOT / "qc_local.py").read_text(encoding="utf-8")
+    src = (REPO_ROOT / "pipeline" / "qc_local.py").read_text(encoding="utf-8")
     assert 'deliver_dir / "dubbing_stems"' in src
     assert 'deliver_dir / "stems"' in src
 

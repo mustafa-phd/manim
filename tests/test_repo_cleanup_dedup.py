@@ -103,3 +103,15 @@ def test_brand_assets_and_root_directory_clean():
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), (
         "Leftover IMAGE-SOURCES.md must not exist at repo root"
     )
+    assert not (REPO_ROOT / "image-source-domains.txt").exists(), (
+        "image-source-domains.txt must live in assets/image-source-domains.txt"
+    )
+    assert (REPO_ROOT / "assets" / "image-source-domains.txt").is_file()
+    assert not (REPO_ROOT / "build_video.py").exists(), (
+        "build_video.py must live in pipeline/build_video.py"
+    )
+    assert (REPO_ROOT / "pipeline" / "build_video.py").is_file()
+    assert not (REPO_ROOT / "qc_local.py").exists(), (
+        "qc_local.py must live in pipeline/qc_local.py"
+    )
+    assert (REPO_ROOT / "pipeline" / "qc_local.py").is_file()

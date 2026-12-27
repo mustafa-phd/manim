@@ -4,15 +4,12 @@ Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22
 
 ## Repository Architecture
 
-Strict acyclic dependency graph (DAG): `components/tokens.py → components/* → pipeline/* → videos/<episode>/{chapters,shorts}/* → build_video.py / qc_local.py`.
+Strict acyclic dependency graph (DAG): `components/tokens.py → components/* → pipeline/* → videos/<episode>/{chapters,shorts}/* → pipeline/build_video.py / pipeline/qc_local.py`.
 
 ```text
 manim/
-├── build_video.py              # Unified CLI (preflight, assets, captions, shorts, render, master)
-├── qc_local.py                 # Authoritative local QC & deliver/ readiness audit gate
 ├── Makefile                    # One-command workflows (preflight, test, lint, qc, preview, master)
 ├── pyproject.toml              # Package metadata, pytest & ruff configuration
-├── image-source-domains.txt    # Strict HTTPS open-license media allowlist
 ├── README.md
 ├── videos/
 │   └── iraq-digital-govt/      # Self-contained episode directory
@@ -24,14 +21,15 @@ manim/
 │       ├── verification-round36.md
 │       ├── STANDARDS.md        # Binding studio production standards
 │       └── cover.png           # 4K 16:9 YouTube cover with official Iraqi Ministry emblem
-├── pipeline/                   # Shared production modules (theme, arabic_text, common, realmedia,
-│                               #   audio_master, media_selector, thumbnail_gen)
+├── pipeline/                   # Shared production modules & CLIs (build_video.py, qc_local.py, theme,
+│                               #   arabic_text, common, realmedia, audio_master, media_selector, thumbnail_gen)
 ├── components/                 # Reusable Manim/PIL primitives (tokens, arabic, plates, badges,
 │                               #   cards, charts, three_d, layout, icons, cues, sync, realmedia)
 ├── scripts/                    # Publishing & localization automation (localization_and_publish.py)
 ├── template/                   # Self-contained multi-episode studio template + isolated tests
 ├── tests/                      # Full root regression & QC test suite
 ├── assets/
+│   ├── image-source-domains.txt # Strict HTTPS open-license media allowlist
 │   ├── people/                 # High-resolution people portraits (shared across episodes; framed + uniform sizing)
 │   ├── emblems/                # Official institutional emblems (Iraqi Ministry of Communications, MODEG bg/icon)
 │   └── media_manifest.json     # Curated 4K media manifest (assets/real/ gitignored)
@@ -48,7 +46,7 @@ manim/
 | `components/` | Reusable parameterized visual component package with zero upward imports: `tokens.py`, `plates.py` (PIL cover-crop, indigo grading, vignette, scrims, framed photo cards), `badges.py` (duotone icons, BiDi-immune `pct_num`, `label_plate`, `pill`, `status_chip`, `hero_plaque`, `bottom_note`, `qmark`), `cards.py` (`info_card`, `stat_card`, `compare_card`, `paper_sheet`, `decree_card`), `charts.py` (`rtl_counter`, `rtl_bar`, `rtl_bar_row`, `rtl_column`, `rtl_ring`, `rtl_waffle`), `three_d.py` (native 3D institutional charts/gauges/plaques), `realmedia.py`, and `layout.py` (persistent top-left brand logo, zero-dimming crossfade transitions, SMPTE clamping, RTL rows). |
 | `pipeline/common.py` | Backwards-compatible facade re-exporting all `components/` symbols so chapter imports stay clean and unified. |
 | `brand/logo_nobg.svg` | Approved transparent ziggurat-and-orbit channel logo, rasterized at 4K-crisp resolution and pinned top-left (`width=1.32`, `z_index=1000`, never placed on thumbnails). |
-| `pipeline/media_selector.py` | Smart shot-to-image sourcing pipeline: maps every image reference across `videos/iraq-digital-govt/chapters/shots01..14` and `components/realmedia.py`, enforces the strict HTTPS allowlist in `image-source-domains.txt`, filters watermarks/logos, ranks high-res 16:9 open-license candidates, provides a deterministic `#12002B` cinematic plate fallback, and writes `assets/media_manifest.json`. |
+| `pipeline/media_selector.py` | Smart shot-to-image sourcing pipeline: maps every image reference across `videos/iraq-digital-govt/chapters/shots01..14` and `components/realmedia.py`, enforces the strict HTTPS allowlist in `assets/image-source-domains.txt`, filters watermarks/logos, ranks high-res 16:9 open-license candidates, provides a deterministic `#12002B` cinematic plate fallback, and writes `assets/media_manifest.json`. |
 | `pipeline/realmedia.py` | Facade over `components/realmedia.py` for PIL cinematic grading, scrims, rounded photo cards, unified soft drop shadow (`_shadow_layer`), and RTL GTMI gauge factory. |
 | `pipeline/episode_facts.py` | Canonical episode facts registry (`$5.6B`, `$84M–$168M`, `94%`, GTMI `0.4642`, etc.) shared across chapters, captions, thumbnails, and SEO. |
 | `pipeline/thumbnail_gen.py` | 4K 16:9 Arabic A/B thumbnail generator using unified `#12002B` brand tokens and `Noto Kufi Arabic` (zero channel logo on thumbnails). |
@@ -56,9 +54,9 @@ manim/
 | `videos/iraq-digital-govt/chapters/anim_base.py` & `anim01_*.py` .. `anim14_*.py` | Word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
 | `videos/iraq-digital-govt/shorts/` | Native 9:16 vertical Shorts package (`theme.py`, `captions.py`, `cards.py`, `scene.py`) with 5 catalog scenes (`IraqTrillionShortScene`, `Short02CloudIraqScene`, `Short03OilVsTechScene`, `Short04Article19Scene`, `Short05FutureDecisionScene`) and full TikTok/YouTube Shorts/Reels UI safe zones. |
 | `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), vertical Shorts `<=28 CPL` captions, 2-pass loudness normalization (`-14 LUFS` YouTube/Shorts / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
-| `build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, dubbing stems, release packaging, and native 9:16 vertical Shorts. |
+| `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, dubbing stems, release packaging, and native 9:16 vertical Shorts. |
 | `deliver/` | Publishing deliverables: `metadata_seo.md`, `captions.ar.srt`, `captions.ar.vtt`, `captions.en.srt`, `captions.en.vtt`, `captions_short.ar.srt`, `captions_short.ar.vtt`, `captions_short.en.srt`, `captions_short.en.vtt`, `localization_manifest.json`, and `thumbnails/manifest.json`. |
-| `tests/` & `qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, main + Shorts WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `deliver/` readiness audit). |
+| `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, main + Shorts WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `deliver/` readiness audit). |
 | `videos/iraq-digital-govt/docs/` | Canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), binding standards (`STANDARDS.md`), and 4K YouTube cover (`cover.png`). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
 | `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py` & `theme_vertical.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |
@@ -79,14 +77,14 @@ python3 -m pip install -e ".[arabic,dev]"
 ```bash
 # Verify Python, Manim, FFmpeg/ffprobe, Noto Kufi Arabic, WCAG, script, assets & captions
 make preflight
-python3 build_video.py --preflight --preflight-json
+python3 pipeline/build_video.py --preflight --preflight-json
 
 # Run all root + template pytest suites
 make test
 
 # Run the deterministic 100/100 local QC gate
 make qc
-python3 qc_local.py --audit-deliver
+python3 pipeline/qc_local.py --audit-deliver
 ```
 
 ## Quick Start Workflows
@@ -121,8 +119,8 @@ make short-4k SHORT_SCENE=Short02CloudIraqScene
 make short-all
 
 # Unified CLI equivalents (native 9:16 without requiring --video)
-python3 build_video.py --short
-python3 build_video.py --short-4k --short-scene Short03OilVsTechScene
+python3 pipeline/build_video.py --short
+python3 pipeline/build_video.py --short-4k --short-scene Short03OilVsTechScene
 
 # Generate 4K 16:9 Arabic A/B thumbnails (no channel logo, #12002B base)
 make thumbnails
@@ -153,15 +151,15 @@ make smoke
 
 # Smoke stills for explicit shot(s) only
 make smoke SHOTS=S02NoLaw
-python3 build_video.py --smoke --shots S01Hook,S02NoLaw
+python3 pipeline/build_video.py --smoke --shots S01Hook,S02NoLaw
 
 # Local QC rendering smoke frames only for modified shots (or explicit shots)
 make qc
 make qc SHOTS=S02NoLaw
 
 # Preview only modified shots (720p30) or single chapter preview
-python3 build_video.py --preview --modified-only
-python3 build_video.py --chapter 1 --preview
+python3 pipeline/build_video.py --preview --modified-only
+python3 pipeline/build_video.py --chapter 1 --preview
 
 # Full 14-chapter preview (720p30) or 4K60 master
 make preview

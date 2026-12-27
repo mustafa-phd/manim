@@ -27,7 +27,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from pipeline import audio_master  # noqa: E402
 from pipeline import media_selector  # noqa: E402
-import qc_local  # noqa: E402
+from pipeline import qc_local  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -437,8 +437,8 @@ def test_qc_local_uses_canonical_escape_ffmpeg_filter_path_without_local_clone()
     from audio_master.py and contains no drifting local copy."""
     assert qc_local.escape_ffmpeg_filter_path is audio_master.escape_ffmpeg_filter_path
 
-    src = (REPO_ROOT / "qc_local.py").read_text(encoding="utf-8")
-    tree = ast.parse(src, filename="qc_local.py")
+    src = (REPO_ROOT / "pipeline" / "qc_local.py").read_text(encoding="utf-8")
+    tree = ast.parse(src, filename="pipeline/qc_local.py")
     local_defs = [
         n.lineno
         for n in ast.walk(tree)
@@ -447,7 +447,7 @@ def test_qc_local_uses_canonical_escape_ffmpeg_filter_path_without_local_clone()
     assert local_defs == [], f"Found duplicate local escape_ffmpeg_filter_path in qc_local.py: {local_defs}"
 
 
-@pytest.mark.parametrize("rel_path", ("qc_local.py", "pipeline/media_selector.py", "pipeline/audio_master.py"))
+@pytest.mark.parametrize("rel_path", ("pipeline/qc_local.py", "pipeline/media_selector.py", "pipeline/audio_master.py"))
 def test_zero_deprecated_typing_abcs_and_100_percent_subprocess_timeouts(rel_path):
     """AST static verification across Wave 9B core modules:
       1. Zero deprecated typing ABC imports (must use collections.abc).

@@ -34,7 +34,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from pipeline import audio_master  # noqa: E402
-import qc_local  # noqa: E402
+from pipeline import qc_local  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -589,7 +589,7 @@ def test_live_delivery_readiness_catches_qa_leak_bare_url_kit_and_bad_stem(
 # 4. AST Subprocess Timeout & 5-Key Quality Gate Contract Verification
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("rel_path", ("pipeline/audio_master.py", "qc_local.py"))
+@pytest.mark.parametrize("rel_path", ("pipeline/audio_master.py", "pipeline/qc_local.py"))
 def test_wave6d_modified_modules_enforce_explicit_subprocess_timeouts(rel_path: str):
     file_path = REPO_ROOT / rel_path
     tree = ast.parse(file_path.read_text(encoding="utf-8"), filename=str(file_path))

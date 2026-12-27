@@ -767,7 +767,7 @@ def test_exhaustive_wcag_22_contrast_validation():
 
 
 def test_qc_local_streaming_red_and_general_flash_screener():
-    import qc_local
+    from pipeline import qc_local
 
     w, h = 16, 16
     n_pix = w * h
@@ -865,7 +865,7 @@ def test_ast_100_percent_subprocess_timeouts_in_primary_scope():
         REPO_ROOT / "pipeline" / "media_selector.py",
         REPO_ROOT / "pipeline" / "realmedia.py",
         REPO_ROOT / "components" / "plates.py",
-        REPO_ROOT / "qc_local.py",
+        REPO_ROOT / "pipeline" / "qc_local.py",
     ]
     missing = []
     for path in scope_files:
@@ -889,7 +889,7 @@ def test_ast_100_percent_subprocess_timeouts_in_primary_scope():
 
 
 def test_qc_local_wires_all_workspace_and_template_test_suites():
-    import qc_local
+    from pipeline import qc_local
 
     expected_root_suites = {
         "tests/test_all_shots_4k_backgrounds.py",

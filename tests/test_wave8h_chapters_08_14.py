@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from manim import Cylinder, Prism, Sphere, Surface, Torus
 
-import qc_local
+from pipeline import qc_local
 from chapters import shots11_data
 from chapters import shots13_gtmi
 from chapters import shots14_tests

@@ -16,7 +16,7 @@ import pytest
 from PIL import Image
 
 from pipeline import audio_master
-import build_video
+from pipeline import build_video
 from pipeline.arabic_text import PopIn, WriteRTL, pop_in, write_rtl
 from shorts import captions as short_captions
 from shorts import cards as short_cards
@@ -116,7 +116,7 @@ class TestWave8EBuildVideoCLIAndPublishing:
         monkeypatch.setattr(
             "sys.argv",
             [
-                "build_video.py",
+                "pipeline/build_video.py",
                 "--export-stems",
                 "--voice",
                 str(voice),
@@ -728,7 +728,7 @@ class TestWave8EShortsQualityAndStandards:
 class TestWave8ECodeHygiene:
     """AST-level checks for PEP 585 typing and explicit subprocess timeouts."""
 
-    @pytest.mark.parametrize("rel_path", ["build_video.py", "pipeline/audio_master.py"])
+    @pytest.mark.parametrize("rel_path", ["pipeline/build_video.py", "pipeline/audio_master.py"])
     def test_pep585_collections_abc_imports(self, rel_path: str) -> None:
         deprecated_typing_abcs = {
             "Callable",
@@ -746,7 +746,7 @@ class TestWave8ECodeHygiene:
                 overlap = imported & deprecated_typing_abcs
                 assert not overlap, f"{rel_path} still imports deprecated typing ABCs: {overlap}"
 
-    @pytest.mark.parametrize("rel_path", ["build_video.py", "pipeline/audio_master.py", "videos/iraq-digital-govt/shorts/cards.py"])
+    @pytest.mark.parametrize("rel_path", ["pipeline/build_video.py", "pipeline/audio_master.py", "videos/iraq-digital-govt/shorts/cards.py"])
     def test_all_subprocess_calls_have_explicit_timeout(self, rel_path: str) -> None:
         tree = ast.parse((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
         checked = 0

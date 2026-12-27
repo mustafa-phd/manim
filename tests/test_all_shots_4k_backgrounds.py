@@ -413,7 +413,7 @@ def test_all_discovered_assets_have_semantic_themes_and_4k_manifest_entries():
             url = entry.get("source_url", "")
             assert url.startswith("https://"), f"Non-HTTPS remote URL for {rel}: {url}"
             assert media_selector.is_url_allowed(url, allowed), (
-                f"Remote URL not in image-source-domains.txt for {rel}: {url}"
+                f"Remote URL not in assets/image-source-domains.txt for {rel}: {url}"
             )
 
 
@@ -471,7 +471,7 @@ def test_all_remote_manifest_entries_pass_editorial_safety_and_resolution_gates(
         url = entry.get("source_url", "")
         assert url.startswith("https://"), f"Non-HTTPS remote URL for {rel}: {url}"
         assert media_selector.is_url_allowed(url, allowed), (
-            f"Remote URL not in image-source-domains.txt for {rel}: {url}"
+            f"Remote URL not in assets/image-source-domains.txt for {rel}: {url}"
         )
         assert media_selector.is_metadata_clean(
             title=entry.get("attribution", ""),

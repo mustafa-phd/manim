@@ -4,7 +4,7 @@
 Maps every image reference across shots01..14, anim01..14, and realmedia.py to
 semantic shot descriptions grounded in video/script-round36.txt.
 
-- Enforces strict HTTPS domain allowlist from image-source-domains.txt.
+- Enforces strict HTTPS domain allowlist from assets/image-source-domains.txt.
 - Rejects watermarked / stock-logo / corporate-branded candidates.
 - Fetches & ranks highest-resolution 16:9 open-license candidates from
   Wikimedia Commons and Openverse.
@@ -61,7 +61,7 @@ except ImportError:  # pragma: no cover - fallback when invoked without repo/dep
 logger = logging.getLogger(__name__)
 
 REAL_DIR = REPO_ROOT / "assets" / "real"
-DOMAINS_FILE = REPO_ROOT / "image-source-domains.txt"
+DOMAINS_FILE = REPO_ROOT / "assets" / "image-source-domains.txt"
 MANIFEST_JSON = REPO_ROOT / "assets" / "media_manifest.json"
 
 INDIGO_BG = (18, 0, 43)
@@ -2643,7 +2643,7 @@ def fetch_multidomain_4k_candidates(
     """Deterministic multi-domain 4K real-photograph aggregator & semantic ranker.
 
     Queries Wikimedia Commons, Openverse (api.openverse.org), and Library of Congress
-    (www.loc.gov) strictly within `image-source-domains.txt`, progressively broadening
+    (www.loc.gov) strictly within `assets/image-source-domains.txt`, progressively broadening
     to concise literal-subject queries when the primary query yields zero accepted real
     photographs, scores every candidate with `score_candidate_relevance()`, rejects
     editorially unsafe, abstract/geometric, or semantically mismatched hits, and
@@ -3167,7 +3167,7 @@ def resolve_aesthetic_background(
     Hierarchy:
       - Tier 1 (`source_type="real_photo"` or caller-specified `remote_source_type`):
         Real concrete 4K/high-res photograph fetched across allowlisted domains in
-        `image-source-domains.txt` (Wikimedia Commons, Openverse, Library of Congress)
+        `assets/image-source-domains.txt` (Wikimedia Commons, Openverse, Library of Congress)
         passing SSRF, editorial safety (`is_metadata_clean()`), abstract-pattern
         rejection, watermark/OCR screening, semantic ranking, and
         `evaluate_aesthetic_harmony()`.
@@ -3524,7 +3524,7 @@ def ensure_asset(
     Aesthetic-first 3-tier policy & zero silent errors (wired through
     `resolve_aesthetic_background()` and `fetch_multidomain_4k_candidates()`):
     - Tier 1 (Priority): Real concrete 4K photo fetched across allowlisted domains
-      (`image-source-domains.txt`) matched to the shot's literal subject, passing SSRF,
+      (`assets/image-source-domains.txt`) matched to the shot's literal subject, passing SSRF,
       editorial safety, watermark screening, semantic ranking, and aesthetic harmony checks.
     - Tier 2: 4K plate via `generate_ai_4k_plate()` / `generate_cinematic_plate()` when
       no suitable real photo is found (or offline).

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-import qc_local
+from pipeline import qc_local
 from plan import sources_tool
 from scripts import localization_and_publish as loc
 
