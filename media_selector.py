@@ -45,12 +45,31 @@ DOMAINS_FILE = REPO_ROOT / "image-source-domains.txt"
 MANIFEST_JSON = REPO_ROOT / "assets" / "media_manifest.json"
 
 INDIGO_BG = (18, 0, 43)
+INDIGO_BG_HEX = "#12002B"
 INDIGO_MID = (44, 14, 96)
 GOLD_RGB = (240, 180, 41)
 TEAL_RGB = (45, 212, 191)
 SKY_RGB = (86, 180, 233)
 CORAL_RGB = (251, 113, 133)
 VIOLET_RGB = (167, 139, 250)
+
+# Valid non-error background source types (deep indigo #12002B is explicitly valid & desired)
+VALID_BACKGROUND_SOURCE_TYPES = frozenset({
+    "remote",
+    "real_photo",
+    "ai_4k_plate",
+    "procedural_4k_plate",
+    "procedural-cinematic",
+    "indigo_backdrop",
+    "deep_indigo",
+    "cached",
+})
+
+
+def is_valid_background_source_type(source_type):
+    """Return True if source_type is a valid, non-error background media state
+    (explicitly accepting deep indigo '#12002B' backdrops)."""
+    return str(source_type or "").strip().lower() in VALID_BACKGROUND_SOURCE_TYPES
 
 # Watermark / corporate-logo rejection list (STANDARDS.md §2 rule 7)
 FORBIDDEN_KEYWORDS = (
@@ -2049,6 +2068,10 @@ def generate_ai_4k_plate(
                 "source_category": "ai_4k_plate",
                 "source_domain": "ai://alfarqadi-4k-plate",
                 "source_url": "",
+                "background_color": INDIGO_BG_HEX,
+                "aesthetic_tier": 2,
+                "aesthetic_harmonious": True,
+                "is_error": False,
                 "license": "AI Generated Institutional 4K Plate (Alfarqadi Studio)",
                 "attribution": f"Alfarqadi AI 4K Plate ({motif})",
                 "width": width,
@@ -2081,6 +2104,10 @@ def generate_ai_4k_plate(
         "source_category": "procedural_4k_plate",
         "source_domain": "procedural://alfarqadi-indigo",
         "source_url": "",
+        "background_color": INDIGO_BG_HEX,
+        "aesthetic_tier": 2,
+        "aesthetic_harmonious": True,
+        "is_error": False,
         "license": "CC0 / Original Procedural Plate (#12002B)",
         "attribution": f"Alfarqadi Studio Procedural Plate ({motif})",
         "width": w,
@@ -2101,6 +2128,305 @@ def generate_ai_4k_plate(
     }
 
 
+def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45):
+    """Evaluate whether a candidate background image is visually appealing and
+    harmonious with Alfarqadi's deep-indigo (#12002B) institutional foreground.
+
+    Detects visually disharmonious backgrounds that clash with light-on-dark
+    Arabic typography and charts:
+      - Overly bright / washed-out white backgrounds
+      - Extreme high-frequency visual clutter / chaotic noise
+      - Harsh neon / clashing oversaturated glare
+
+    Returns dict:
+      {
+        "harmonious": bool,
+        "score": float in [0.0, 1.0],
+        "reasons": list[str],
+        "metrics": dict,
+      }
+    """
+    if isinstance(img_or_path, (str, Path)):
+        with Image.open(img_or_path) as opened:
+            img = opened.copy()
+    elif isinstance(img_or_path, Image.Image):
+        img = img_or_path.copy()
+    else:
+        raise TypeError(f"Expected PIL.Image or path, got {type(img_or_path).__name__}")
+
+    if img.mode == "RGBA":
+        bg = Image.new("RGBA", img.size, INDIGO_BG + (255,))
+        rgb = Image.alpha_composite(bg, img).convert("RGB")
+    else:
+        rgb = img.convert("RGB")
+
+    if rgb.width > 640:
+        scale = 640.0 / rgb.width
+        work = rgb.resize((640, max(1, int(round(rgb.height * scale)))), Image.Resampling.LANCZOS)
+    else:
+        work = rgb
+
+    arr = np.asarray(work, dtype=np.float32)
+    lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    mean_lum = float(lum.mean())
+    bright_ratio = float((lum > 230.0).mean())
+
+    gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
+    gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
+    edge_density = float(((gx + gy) > 45.0).mean())
+
+    max_c = arr.max(axis=2)
+    min_c = arr.min(axis=2)
+    sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
+    mean_sat = float(sat.mean())
+    glare_sat_ratio = float(((lum > 180.0) & (sat > 0.72)).mean())
+
+    reasons = []
+    penalty = 0.0
+    if mean_lum > 215.0 or bright_ratio > 0.65:
+        reasons.append("overly_bright_washed_out")
+        penalty += 0.60
+    if edge_density > 0.42:
+        reasons.append("excessive_visual_clutter")
+        penalty += 0.55
+    if (mean_sat > 0.78 and mean_lum > 135.0) or glare_sat_ratio > 0.35:
+        reasons.append("clashing_neon_saturation")
+        penalty += 0.55
+
+    score = round(max(0.0, min(1.0, 1.0 - penalty)), 4)
+    harmonious = (len(reasons) == 0) and (score >= min_harmony_score)
+    return {
+        "harmonious": harmonious,
+        "score": score,
+        "reasons": reasons,
+        "metrics": {
+            "mean_luminance": round(mean_lum, 2),
+            "bright_ratio": round(bright_ratio, 4),
+            "edge_density": round(edge_density, 4),
+            "mean_saturation": round(mean_sat, 4),
+            "glare_sat_ratio": round(glare_sat_ratio, 4),
+        },
+    }
+
+
+def generate_indigo_backdrop_plate(
+    rel_path,
+    dest_path,
+    *,
+    prompt="",
+    context_ar="",
+    width=DEFAULT_W,
+    height=DEFAULT_H,
+    reason="aesthetic_indigo_backdrop",
+    background_color=INDIGO_BG_HEX,
+    fallback_used=False,
+):
+    """Tier 3 aesthetic fallback: materialize a clean, harmonious 4K (3840x2160)
+    deep-indigo (#12002B) backdrop plate.
+
+    Deep indigo (#12002B) is explicitly allowed and desired whenever photos or
+    generated plates do not fit a shot's aesthetics harmoniously — it is NEVER
+    treated as an error or invalid state (`is_error=False`, `screening_passed=True`).
+    """
+    query, ar_desc, _motif, _accent, _is_transparent = _theme_for(rel_path)
+    effective_prompt = (prompt or query).strip()
+    effective_ar = (context_ar or ar_desc).strip()
+    dest_path = Path(dest_path)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+
+    img = Image.new("RGB", (width, height), INDIGO_BG)
+    if dest_path.suffix.lower() == ".png":
+        _atomic_save_pil(img, dest_path)
+    else:
+        _atomic_save_pil(img, dest_path, quality=94)
+
+    is_4k = bool(width >= NATIVE_4K_WIDTH and height >= NATIVE_4K_HEIGHT)
+    return {
+        "path": str(rel_path),
+        "query": effective_prompt,
+        "context_ar": effective_ar,
+        "source_type": "indigo_backdrop",
+        "source_category": "indigo_backdrop",
+        "source_domain": "backdrop://alfarqadi-indigo",
+        "source_url": "",
+        "background_color": background_color,
+        "aesthetic_tier": 3,
+        "aesthetic_harmonious": True,
+        "aesthetic_score": 1.0,
+        "is_error": False,
+        "license": f"CC0 / Alfarqadi Deep Indigo Backdrop ({background_color})",
+        "attribution": f"Alfarqadi Studio Deep Indigo Backdrop ({background_color})",
+        "width": width,
+        "height": height,
+        "plate_width": width,
+        "plate_height": height,
+        "resolution": f"{width}x{height}",
+        "is_4k": is_4k,
+        "semantic_score": 0.90,
+        "ai_fallback": False,
+        "screening_passed": True,
+        "screening_score": 1.0,
+        "screening_flags": [],
+        "fallback_used": bool(fallback_used),
+        "fallback_reason": reason,
+        "fallback_errors": [],
+    }
+
+
+def resolve_aesthetic_background(
+    rel_path,
+    dest_path=None,
+    *,
+    fetch_remote=True,
+    allowed_domains=None,
+    ai_provider=None,
+    prefer_indigo=False,
+    min_harmony_score=0.45,
+    used_urls=None,
+    timeout=8,
+):
+    """3-tier aesthetic-first background media resolver.
+
+    Hierarchy:
+      - Tier 1 (`source_type="real_photo"`): Real 4K/high-res photo fetched across
+        allowlisted domains in `image-source-domains.txt` (Wikimedia Commons,
+        Openverse, Library of Congress) passing SSRF, editorial safety
+        (`is_metadata_clean()`), watermark screening, semantic ranking, and
+        `evaluate_aesthetic_harmony()`.
+      - Tier 2 (`source_type="ai_4k_plate"` | `"procedural_4k_plate"`): If no
+        suitable real photo is found (or offline), synthesize a 4K plate via
+        `generate_ai_4k_plate()` and verify aesthetic harmony.
+      - Tier 3 (`source_type="indigo_backdrop"`, `background_color="#12002B"`):
+        If photos/plates are not visually appealing or harmonious with the shot's
+        foreground/aesthetics (or `prefer_indigo=True`), explicitly select a clean
+        4K deep-indigo (`#12002B`) backdrop. Never treated as an error.
+    """
+    norm_rel, default_dest = validate_asset_rel_path(rel_path)
+    dest = Path(dest_path) if dest_path is not None else default_dest
+    query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
+
+    if prefer_indigo and not is_transparent:
+        return generate_indigo_backdrop_plate(
+            norm_rel,
+            dest,
+            prompt=query,
+            context_ar=ar_desc,
+            reason="explicit_indigo_backdrop",
+            fallback_used=False,
+        )
+
+    allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
+    aesthetic_notes = []
+
+    # Tier 1: Multi-domain real 4K/high-res photo fetch + semantic + editorial + aesthetic harmony
+    if fetch_remote and not is_transparent:
+        candidates = fetch_multidomain_4k_candidates(
+            query,
+            allowed,
+            context_ar=ar_desc,
+            motif=motif,
+            used_urls=used_urls,
+            timeout=timeout,
+        )
+        for cand in candidates:
+            try:
+                w, h, verdict = download_verified_image(
+                    cand["url"],
+                    dest,
+                    allowed,
+                    timeout=max(timeout, 12),
+                    screen=True,
+                    return_verdict=True,
+                    min_width=MIN_REMOTE_WIDTH,
+                    min_height=MIN_REMOTE_HEIGHT,
+                    min_aspect=MIN_REMOTE_ASPECT,
+                )
+                harmony = evaluate_aesthetic_harmony(
+                    dest, motif=motif, min_harmony_score=min_harmony_score,
+                )
+                if not harmony["harmonious"]:
+                    aesthetic_notes.append(
+                        f"real_photo_disharmonious:{','.join(harmony['reasons'])}:{cand['url']}"
+                    )
+                    try:
+                        dest.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    continue
+                if used_urls is not None:
+                    used_urls.add(cand["url"])
+                return {
+                    "path": norm_rel,
+                    "query": query,
+                    "context_ar": ar_desc,
+                    "source_type": "real_photo",
+                    "source_category": "real_photo",
+                    "source_domain": cand["source_domain"],
+                    "source_url": cand["url"],
+                    "background_color": INDIGO_BG_HEX,
+                    "aesthetic_tier": 1,
+                    "aesthetic_harmonious": True,
+                    "aesthetic_score": harmony["score"],
+                    "is_error": False,
+                    "license": cand["license"],
+                    "attribution": cand["attribution"],
+                    "width": w,
+                    "height": h,
+                    "plate_width": DEFAULT_W,
+                    "plate_height": DEFAULT_H,
+                    "resolution": f"{w}x{h}",
+                    "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+                    "semantic_score": cand.get("semantic_score", 0.85),
+                    "ai_fallback": False,
+                    "screening_passed": verdict["passed"],
+                    "screening_score": verdict["score"],
+                    "screening_flags": verdict["flags"],
+                    "fallback_used": False,
+                    "fallback_reason": "",
+                    "fallback_errors": [],
+                }
+            except Exception as exc:
+                logger.warning("Tier 1 real photo candidate failed for %s (%s): %s", norm_rel, cand.get("url", ""), exc)
+
+    # Tier 2: AI / Procedural 4K plate fallback via generate_ai_4k_plate()
+    ai_meta = generate_ai_4k_plate(
+        norm_rel,
+        dest,
+        prompt=query,
+        context_ar=ar_desc,
+        width=DEFAULT_W,
+        height=DEFAULT_H,
+        provider=ai_provider,
+        timeout=max(timeout, 15),
+    )
+    if not is_transparent:
+        harmony = evaluate_aesthetic_harmony(
+            dest, motif=motif, min_harmony_score=min_harmony_score,
+        )
+        if harmony["harmonious"]:
+            ai_meta["aesthetic_tier"] = 2
+            ai_meta["aesthetic_harmonious"] = True
+            ai_meta["aesthetic_score"] = harmony["score"]
+            ai_meta["background_color"] = INDIGO_BG_HEX
+            ai_meta["is_error"] = False
+            return ai_meta
+        aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
+    else:
+        return ai_meta
+
+    # Tier 3: Clean deep-indigo (#12002B) backdrop — explicitly allowed, never an error
+    return generate_indigo_backdrop_plate(
+        norm_rel,
+        dest,
+        prompt=query,
+        context_ar=ar_desc,
+        width=DEFAULT_W,
+        height=DEFAULT_H,
+        reason="; ".join(aesthetic_notes) if aesthetic_notes else "aesthetic_harmony_fallback_indigo",
+        fallback_used=True,
+    )
+
+
 def ensure_asset(
     rel_path,
     fetch_remote=False,
@@ -2109,19 +2435,40 @@ def ensure_asset(
     strict=False,
     ai_provider=None,
     used_urls=None,
+    prefer_indigo=False,
+    check_aesthetic_harmony=True,
+    min_harmony_score=0.45,
 ):
     """Ensure a single canonical asset under assets/real/ exists and is valid.
     Returns metadata dict for in-memory tracking and assets/media_manifest.json.
 
-    Zero silent fallbacks:
-    - Records explicit structured `fallback_used`, `fallback_reason`, and `fallback_errors`
-      whenever remote media fails/is rejected and falls back to an AI or procedural 4K plate.
-    - When `strict=True` and `fetch_remote=True` (for non-transparent plates), raises
-      RuntimeError with all failure reasons instead of falling back.
+    Aesthetic-first 3-tier policy & zero silent errors:
+    - Tier 1: Real photo fetched across allowlisted domains (`image-source-domains.txt`)
+      passing SSRF, editorial safety, watermark screening, semantic ranking, and
+      aesthetic harmony checks.
+    - Tier 2: 4K plate via `generate_ai_4k_plate()` / `generate_cinematic_plate()` when
+      no suitable real photo is found (or offline).
+    - Tier 3: Deep indigo (`#12002B`, `source_type="indigo_backdrop"`) when `prefer_indigo=True`
+      or when photos/plates are not visually harmonious — never treated as an error.
+    - When `strict=True` and `fetch_remote=True` (for non-transparent plates, without
+      `prefer_indigo`), raises RuntimeError with all failure reasons instead of falling back.
     """
     norm_rel, dest = validate_asset_rel_path(rel_path)
     query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
     stem = Path(norm_rel).stem
+
+    if prefer_indigo and not is_transparent:
+        indigo_meta = generate_indigo_backdrop_plate(
+            norm_rel,
+            dest,
+            prompt=query,
+            context_ar=ar_desc,
+            reason="explicit_indigo_backdrop",
+            fallback_used=False,
+        )
+        if cache is not None:
+            cache[stem] = {"file": str(dest), "meta": indigo_meta}
+        return indigo_meta
 
     if dest.exists() and dest.stat().st_size > 0:
         with Image.open(dest) as im:
@@ -2234,6 +2581,10 @@ def ensure_asset(
                     "source_category": "real_photo",
                     "source_domain": curated["source_domain"],
                     "source_url": curated["source_url"],
+                    "background_color": INDIGO_BG_HEX,
+                    "aesthetic_tier": 1,
+                    "aesthetic_harmonious": True,
+                    "is_error": False,
                     "license": curated["license"],
                     "attribution": curated["attribution"],
                     "width": w,
@@ -2266,8 +2617,39 @@ def ensure_asset(
                 fallback_errors.append(err_rec)
                 logger.warning("Curated remote fetch failed for %s: %s", norm_rel, exc)
 
+        candidates = []
+        seen_cand_urls = set()
+
+        def _collect_candidates(raw_list):
+            for c in raw_list or ():
+                u = str(c.get("url") or "")
+                if not u or u in seen_cand_urls or not is_url_allowed(u, allowed):
+                    continue
+                if not is_metadata_clean(
+                    title=str(c.get("title") or c.get("attribution") or ""),
+                    description=str(c.get("description") or ""),
+                    license_name=str(c.get("license") or ""),
+                    categories=str(c.get("categories") or ""),
+                    url=u,
+                ):
+                    continue
+                verdict_rel = score_candidate_relevance(
+                    query,
+                    c,
+                    context_ar=ar_desc,
+                    motif=motif,
+                    used_urls=used_urls,
+                )
+                if verdict_rel["components"].get("semantic_mismatch"):
+                    continue
+                seen_cand_urls.add(u)
+                enriched = dict(c)
+                enriched.setdefault("semantic_score", verdict_rel["score"])
+                enriched["_rel_accepted"] = verdict_rel["accepted"]
+                candidates.append(enriched)
+
         try:
-            candidates = fetch_wikimedia_candidates(query, allowed)
+            _collect_candidates(fetch_wikimedia_candidates(query, allowed))
         except Exception as exc:
             err_rec = {
                 "stage": "wikimedia_search",
@@ -2277,14 +2659,42 @@ def ensure_asset(
             }
             fallback_errors.append(err_rec)
             logger.warning("Wikimedia search raised for %s: %s", norm_rel, exc)
-            candidates = []
+
+        # Query additional allowlisted real-photo providers (Openverse & Library of Congress)
+        for stage_name, api_url, fetcher_fn in (
+            ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates),
+            ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates),
+        ):
+            if not is_url_allowed(api_url, allowed):
+                continue
+            try:
+                _collect_candidates(fetcher_fn(query, allowed))
+            except Exception as exc:
+                fallback_errors.append({
+                    "stage": stage_name,
+                    "url": api_url,
+                    "error_type": type(exc).__name__,
+                    "reason": str(exc),
+                })
+                logger.warning("%s raised for %s: %s", stage_name, norm_rel, exc)
+
+        # Rank multi-domain candidates: semantically accepted & native 4K hits first
+        candidates.sort(
+            key=lambda c: (
+                1 if c.get("_rel_accepted") else 0,
+                float(c.get("semantic_score") or 0.0),
+                1 if c.get("is_4k") else 0,
+                int(c.get("width") or 0),
+            ),
+            reverse=True,
+        )
 
         if not candidates and not fallback_errors:
             fallback_errors.append({
-                "stage": "wikimedia_search",
+                "stage": "multidomain_search",
                 "url": "https://commons.wikimedia.org/w/api.php",
                 "error_type": "NoCandidates",
-                "reason": f"No allowlisted, clean Wikimedia candidates matched query {query!r}",
+                "reason": f"No allowlisted, clean multi-domain candidates matched query {query!r}",
             })
 
         for cand in candidates:
@@ -2292,6 +2702,21 @@ def ensure_asset(
                 w, h, verdict = download_verified_image(
                     cand["url"], dest, allowed, screen=True, return_verdict=True,
                 )
+                harmony = (
+                    evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+                    if check_aesthetic_harmony
+                    else {"harmonious": True, "score": 1.0, "reasons": []}
+                )
+                if not harmony["harmonious"]:
+                    try:
+                        dest.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    logger.info(
+                        "Skipping visually disharmonious candidate for %s (%s): %s",
+                        norm_rel, cand.get("url", ""), harmony["reasons"],
+                    )
+                    continue
                 sem_eval = score_candidate_relevance(
                     query,
                     {**cand, "width": max(w, MIN_REMOTE_WIDTH), "height": max(h, MIN_REMOTE_HEIGHT)},
@@ -2307,6 +2732,11 @@ def ensure_asset(
                     "source_category": "real_photo",
                     "source_domain": cand["source_domain"],
                     "source_url": cand["url"],
+                    "background_color": INDIGO_BG_HEX,
+                    "aesthetic_tier": 1,
+                    "aesthetic_harmonious": True,
+                    "aesthetic_score": harmony["score"],
+                    "is_error": False,
                     "license": cand["license"],
                     "attribution": cand["attribution"],
                     "width": w,
@@ -2363,6 +2793,21 @@ def ensure_asset(
             height=DEFAULT_H,
             provider=ai_provider,
         )
+        if check_aesthetic_harmony:
+            harmony = evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+            if not harmony["harmonious"]:
+                indigo_meta = generate_indigo_backdrop_plate(
+                    norm_rel,
+                    dest,
+                    prompt=query,
+                    context_ar=ar_desc,
+                    reason=f"tier2_disharmonious:{','.join(harmony['reasons'])}",
+                    fallback_used=True,
+                )
+                if cache is not None:
+                    cache[stem] = {"file": str(dest), "meta": indigo_meta}
+                return indigo_meta
+            ai_meta["aesthetic_score"] = harmony["score"]
         ai_meta["fallback_reason"] = fallback_reason if not ai_meta.get("provider_used") else ai_meta["fallback_reason"]
         ai_meta["fallback_errors"] = fallback_errors + ai_meta.get("fallback_errors", [])
         if cache is not None:
@@ -2378,6 +2823,10 @@ def ensure_asset(
         "source_category": "procedural_4k_plate",
         "source_domain": "procedural://alfarqadi-indigo",
         "source_url": "",
+        "background_color": INDIGO_BG_HEX,
+        "aesthetic_tier": 2,
+        "aesthetic_harmonious": True,
+        "is_error": False,
         "license": "CC0 / Original Procedural Plate (#12002B)",
         "attribution": f"Alfarqadi Studio Procedural Plate ({motif})",
         "width": w,

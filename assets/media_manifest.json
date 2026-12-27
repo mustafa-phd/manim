@@ -22,7 +22,11 @@
     "screening_flags": [],
     "shots": [
       "realmedia"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/boardroom.jpg",
@@ -47,7 +51,11 @@
     "screening_flags": [],
     "shots": [
       "S41BothExplain"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/boxes.jpg",
@@ -72,7 +80,11 @@
     "screening_flags": [],
     "shots": [
       "shots04_money"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/card_laptop.jpg",
@@ -97,7 +109,11 @@
     "screening_flags": [],
     "shots": [
       "S28SalesNotProfit"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/cash_blend_helium10.png",
@@ -123,7 +139,11 @@
     "shots": [
       "S26MarketReality",
       "shots04_money"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/cash_fan.png",
@@ -148,7 +168,11 @@
     "screening_flags": [],
     "shots": [
       "shots04_money"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/covid_antigen_test.jpg",
@@ -173,7 +197,11 @@
     "screening_flags": [],
     "shots": [
       "S13SameName"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/delivery_boxes.jpg",
@@ -200,7 +228,11 @@
       "S03Pocket",
       "S25WhoPays",
       "realmedia"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/earth_night.jpg",
@@ -225,7 +257,11 @@
     "screening_flags": [],
     "shots": [
       "S22OutsideTax"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/filing_card.jpg",
@@ -250,7 +286,11 @@
     "screening_flags": [],
     "shots": [
       "shots02_promises"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/fingerprint_macro_crop.jpg",
@@ -275,7 +315,11 @@
     "screening_flags": [],
     "shots": [
       "S09IraqPass"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/funnel_r2.png",
@@ -300,7 +344,11 @@
     "screening_flags": [],
     "shots": [
       "shots04_money"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/inbox.jpg",
@@ -325,7 +373,11 @@
     "screening_flags": [],
     "shots": [
       "S11Counting"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/iraqi_dinar_bundles_crop.jpg",
@@ -351,7 +403,11 @@
     "shots": [
       "S26MarketReality",
       "shots04_money"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/kirkuk_bazaar.jpg",
@@ -377,7 +433,11 @@
     "shots": [
       "S29TheMath",
       "shots02_promises"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/kirkuk_bazaar2.jpg",
@@ -403,7 +463,11 @@
     "shots": [
       "S26MarketReality",
       "shots04_money"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/liquid_col.png",
@@ -428,7 +492,11 @@
     "screening_flags": [],
     "shots": [
       "shots04_money"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/piggy.jpg",
@@ -453,7 +521,11 @@
     "screening_flags": [],
     "shots": [
       "S17Cash94"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s12_ur_portal_1048.jpg",
@@ -478,7 +550,11 @@
     "screening_flags": [],
     "shots": [
       "S12Total1048"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s13_iraqpass_identity.jpg",
@@ -503,7 +579,11 @@
     "screening_flags": [],
     "shots": [
       "S13SameName"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s16_digital_dinar_coin.jpg",
@@ -528,7 +608,11 @@
     "screening_flags": [],
     "shots": [
       "S16DigitalDinar"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s18_iraqi_cloud_promise.jpg",
@@ -553,7 +637,11 @@
     "screening_flags": [],
     "shots": [
       "S18CloudPromise"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s19_datacenter_transfer_2025.jpg",
@@ -578,7 +666,11 @@
     "screening_flags": [],
     "shots": [
       "S19CloudExists"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s19_national_cloud_2023.jpg",
@@ -603,7 +695,11 @@
     "screening_flags": [],
     "shots": [
       "S19CloudExists"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s19b_cloud_timeline_infrastructure.jpg",
@@ -628,7 +724,11 @@
     "screening_flags": [],
     "shots": [
       "S19bGoogleCommerce"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s20_cloud_parallel_or_continue.jpg",
@@ -653,7 +753,11 @@
     "screening_flags": [],
     "shots": [
       "S20CloudQuestion"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s21b_dinar_exchange_rate.jpg",
@@ -678,7 +782,11 @@
     "screening_flags": [],
     "shots": [
       "S21bDinarConversion"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/s29b_ecommerce_tax_ceiling.jpg",
@@ -703,7 +811,11 @@
     "screening_flags": [],
     "shots": [
       "S29bImpossible840"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/scene_s09.jpg",
@@ -729,7 +841,11 @@
     "shots": [
       "S01Hook",
       "shots02_promises"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/scene_s10.jpg",
@@ -754,7 +870,11 @@
     "screening_flags": [],
     "shots": [
       "shots02_promises"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/servers_cables.jpg",
@@ -779,7 +899,11 @@
     "screening_flags": [],
     "shots": [
       "S11Counting"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/servers_cern.jpg",
@@ -804,7 +928,11 @@
     "screening_flags": [],
     "shots": [
       "S14UnifyOrRepeat"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/servers_noir.jpg",
@@ -829,7 +957,11 @@
     "screening_flags": [],
     "shots": [
       "S14UnifyOrRepeat"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/wallet_coins.jpg",
@@ -854,7 +986,11 @@
     "screening_flags": [],
     "shots": [
       "S15ZeroCash"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch02_04/ziggurat.jpg",
@@ -879,7 +1015,11 @@
     "screening_flags": [],
     "shots": [
       "S10UrExisting"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/antar_square.jpg",
@@ -904,7 +1044,11 @@
     "screening_flags": [],
     "shots": [
       "S68Merged2015"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/baghdad_medical.jpg",
@@ -929,7 +1073,11 @@
     "screening_flags": [],
     "shots": [
       "S43CvMinistries"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/baghdad_path.jpg",
@@ -954,7 +1102,11 @@
     "screening_flags": [],
     "shots": [
       "S25WhoPays"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/container_lift.jpg",
@@ -980,7 +1132,11 @@
     "shots": [
       "S34CustomsAlone",
       "shots05_budget"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/crane_night.jpg",
@@ -1005,7 +1161,11 @@
     "screening_flags": [],
     "shots": [
       "S53PostsBeforeBudget"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/darraji.png",
@@ -1030,7 +1190,11 @@
     "screening_flags": [],
     "shots": [
       "S43CvMinistries"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/documents.jpg",
@@ -1055,7 +1219,11 @@
     "screening_flags": [],
     "shots": [
       "S53DTax20CancelledVs10"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/door_open.jpg",
@@ -1081,7 +1249,11 @@
     "shots": [
       "S49QuotaFear",
       "shots07_boycott"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/filecabinets.jpg",
@@ -1106,7 +1278,11 @@
     "screening_flags": [],
     "shots": [
       "S53BBudgetTax10"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/greenzone.jpg",
@@ -1131,7 +1307,11 @@
     "screening_flags": [],
     "shots": [
       "S40TwoStories"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/newspapers.jpg",
@@ -1156,7 +1336,11 @@
     "screening_flags": [],
     "shots": [
       "S93bAhmedKazem"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/oilfield.jpg",
@@ -1181,7 +1365,11 @@
     "screening_flags": [],
     "shots": [
       "S32OilShare"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/planning_desk.jpg",
@@ -1206,7 +1394,11 @@
     "screening_flags": [],
     "shots": [
       "S38Overlap"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/portcrane.jpg",
@@ -1231,7 +1423,11 @@
     "screening_flags": [],
     "shots": [
       "S33NonOilTotal"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s33b_half_oil_day_export.jpg",
@@ -1256,7 +1452,11 @@
     "screening_flags": [],
     "shots": [
       "S33bHalfOilDay"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s35_digital_vs_oil_gap.jpg",
@@ -1281,7 +1481,11 @@
     "screening_flags": [],
     "shots": [
       "S35FarFromSecond"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s36_why_ministry_born.jpg",
@@ -1306,7 +1510,11 @@
     "screening_flags": [],
     "shots": [
       "S36WhyMinistry"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s37_ministry_origin_timeline.jpg",
@@ -1331,7 +1539,11 @@
     "screening_flags": [],
     "shots": [
       "S37Timeline"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s45_boycott_blocs_chamber.jpg",
@@ -1356,7 +1568,11 @@
     "screening_flags": [],
     "shots": [
       "S45BoycottBlocs"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s46_cabinet_expansion_25.jpg",
@@ -1381,7 +1597,11 @@
     "screening_flags": [],
     "shots": [
       "S46WhyBoycott"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s47_parliament_attendance_261.jpg",
@@ -1406,7 +1626,11 @@
     "screening_flags": [],
     "shots": [
       "S47Attendance261"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s48_boycotters_vs_absent.jpg",
@@ -1431,7 +1655,11 @@
     "screening_flags": [],
     "shots": [
       "S48BoycottersVsAbsent"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s50_yasiri_25_departments.jpg",
@@ -1456,7 +1684,11 @@
     "screening_flags": [],
     "shots": [
       "S50YasiriWarning"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s51_second_formula_sections.jpg",
@@ -1481,7 +1713,11 @@
     "screening_flags": [],
     "shots": [
       "S51SecondFormula"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s53c_article19_retain80.jpg",
@@ -1506,7 +1742,11 @@
     "screening_flags": [],
     "shots": [
       "S53CArticle19Retain80"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s53e_budget_2027_dates.jpg",
@@ -1531,7 +1771,11 @@
     "screening_flags": [],
     "shots": [
       "S53ETwoBudgetDates"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/s53f_celebrity_ad_fees.jpg",
@@ -1556,7 +1800,11 @@
     "screening_flags": [],
     "shots": [
       "S53FCelebrityAdFees"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/seats.jpg",
@@ -1583,7 +1831,11 @@
       "S42VoteFirstMinister",
       "S49QuotaFear",
       "shots07_boycott"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/stamp_office.jpg",
@@ -1608,7 +1860,11 @@
     "screening_flags": [],
     "shots": [
       "S52Number950vs590"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/steel.jpg",
@@ -1633,7 +1889,11 @@
     "screening_flags": [],
     "shots": [
       "S44CvVerdict"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch05_07/terminal_cranes.jpg",
@@ -1658,7 +1918,11 @@
     "screening_flags": [],
     "shots": [
       "S21TradeJump"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/archive_shelves.jpg",
@@ -1683,7 +1947,11 @@
     "screening_flags": [],
     "shots": [
       "S08PaperMaze"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/baghdad_arches_fix2.jpg",
@@ -1708,7 +1976,11 @@
     "screening_flags": [],
     "shots": [
       "S77AppBreaksDayOne"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/baghdad_nasa.jpg",
@@ -1733,7 +2005,11 @@
     "screening_flags": [],
     "shots": [
       "S54NotFromZero"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/bank.jpg",
@@ -1758,7 +2034,11 @@
     "screening_flags": [],
     "shots": [
       "S53PostsBeforeBudget"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/binders.jpg",
@@ -1783,7 +2063,11 @@
     "screening_flags": [],
     "shots": [
       "S56TheCompany"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/bridge_night.jpg",
@@ -1808,7 +2092,11 @@
     "screening_flags": [],
     "shots": [
       "S61ToolsExisted"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/datacenter2.jpg",
@@ -1833,7 +2121,11 @@
     "screening_flags": [],
     "shots": [
       "S67Founded2003"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/dawn_baghdad.jpg",
@@ -1858,7 +2150,11 @@
     "screening_flags": [],
     "shots": [
       "S57StaffWithoutAssets"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/empty_office.jpg",
@@ -1883,7 +2179,11 @@
     "screening_flags": [],
     "shots": [
       "S66NoExplanation"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/ethernet.jpg",
@@ -1908,7 +2208,11 @@
     "screening_flags": [],
     "shots": [
       "S86SameSlogan"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/ethernet_fix2.jpg",
@@ -1933,7 +2237,11 @@
     "screening_flags": [],
     "shots": [
       "S93ScatteredFields"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/gavel.jpg",
@@ -1958,7 +2266,11 @@
     "screening_flags": [],
     "shots": [
       "S74CourtCase"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/lab.jpg",
@@ -1983,7 +2295,11 @@
     "screening_flags": [],
     "shots": [
       "S104Enablers36"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/market_baghdad.jpg",
@@ -2008,7 +2324,11 @@
     "screening_flags": [],
     "shots": [
       "S81cPlanLimits"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/mutanabbi_backs.jpg",
@@ -2033,7 +2353,11 @@
     "screening_flags": [],
     "shots": [
       "S52bStaff300to600"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/office_night_fix.jpg",
@@ -2058,7 +2382,11 @@
     "screening_flags": [],
     "shots": [
       "S56TheCompany"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/paper_stack.jpg",
@@ -2083,7 +2411,11 @@
     "screening_flags": [],
     "shots": [
       "S39Study133"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/phone_blank.jpg",
@@ -2108,7 +2440,11 @@
     "screening_flags": [],
     "shots": [
       "S23AppTaxLaw"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/phone_paper_fix.jpg",
@@ -2133,7 +2469,11 @@
     "screening_flags": [],
     "shots": [
       "S79ElectronicThenPaper"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/phone_upload_crop.jpg",
@@ -2158,7 +2498,11 @@
     "screening_flags": [],
     "shots": [
       "S77AppBreaksDayOne"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/researcher_fix2.jpg",
@@ -2183,7 +2527,11 @@
     "screening_flags": [],
     "shots": [
       "S65NotCosmetic"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/robot_gripper_helium7.jpg",
@@ -2208,7 +2556,11 @@
     "screening_flags": [],
     "shots": [
       "S93ScatteredFields"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s55_seven_directorates_org.jpg",
@@ -2233,7 +2585,11 @@
     "screening_flags": [],
     "shots": [
       "S55SevenDirectorates"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s62_ministry_name_shrunk.jpg",
@@ -2258,7 +2614,11 @@
     "screening_flags": [],
     "shots": [
       "S62NameShrunk"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s69_nine_years_limbo.jpg",
@@ -2283,7 +2643,11 @@
     "screening_flags": [],
     "shots": [
       "S69NineYears"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s71_four_thousand_researchers.jpg",
@@ -2308,7 +2672,11 @@
     "screening_flags": [],
     "shots": [
       "S71FourThousand"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s73_pm_allowances_guarantee.jpg",
@@ -2333,7 +2701,11 @@
     "screening_flags": [],
     "shots": [
       "S73PmGuarantee"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s76_scientific_research_future.jpg",
@@ -2358,7 +2730,11 @@
     "screening_flags": [],
     "shots": [
       "S76ResearchFuture"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s78_internet_legacy_training.jpg",
@@ -2383,7 +2759,11 @@
     "screening_flags": [],
     "shots": [
       "S78ThreeObstacles"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s80_global_payment_gateways.jpg",
@@ -2408,7 +2788,11 @@
     "screening_flags": [],
     "shots": [
       "S80GatewaysUnavailable"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s81_gateway_commission_cap.jpg",
@@ -2433,7 +2817,11 @@
     "screening_flags": [],
     "shots": [
       "S81CommissionCap"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s81b_international_sale_fee.jpg",
@@ -2458,7 +2846,11 @@
     "screening_flags": [],
     "shots": [
       "S81bSaleEffect"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s81d2_small_ticket_fee.jpg",
@@ -2483,7 +2875,11 @@
     "screening_flags": [],
     "shots": [
       "S81d2Small"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s81d_local_card_sale.jpg",
@@ -2508,7 +2904,11 @@
     "screening_flags": [],
     "shots": [
       "S81dLocal"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s81e_merchant_alternatives.jpg",
@@ -2533,7 +2933,11 @@
     "screening_flags": [],
     "shots": [
       "S81eAlternatives"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s82_ecommerce_regulation_2025.jpg",
@@ -2558,7 +2962,11 @@
     "screening_flags": [],
     "shots": [
       "S82EcommerceSystem"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s83_payment_dispute_gap.jpg",
@@ -2583,7 +2991,11 @@
     "screening_flags": [],
     "shots": [
       "S83NoDisputeMechanism"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s84_ai_power_cooling_compute.jpg",
@@ -2608,7 +3020,11 @@
     "screening_flags": [],
     "shots": [
       "S84AiNeedsGround"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s85_four_authorities_mandate.jpg",
@@ -2633,7 +3049,11 @@
     "screening_flags": [],
     "shots": [
       "S85WhoIsResponsible"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s86_digital_sovereignty_center.jpg",
@@ -2658,7 +3078,11 @@
     "screening_flags": [],
     "shots": [
       "S86SameSlogan"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/s90_unified_hall_servers.jpg",
@@ -2684,7 +3108,11 @@
     "shots": [
       "S90OneRoofOneApp",
       "shots11_data"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/servers_corridor.jpg",
@@ -2709,7 +3137,11 @@
     "screening_flags": [],
     "shots": [
       "S60BuiltOnTransferred"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/signing_directive_fix.jpg",
@@ -2734,7 +3166,11 @@
     "screening_flags": [],
     "shots": [
       "S70Law17"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch08_10/univ_gate_baghdad.jpg",
@@ -2759,7 +3195,11 @@
     "screening_flags": [],
     "shots": [
       "S72Protests"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/amman.jpg",
@@ -2784,7 +3224,11 @@
     "screening_flags": [],
     "shots": [
       "S109JordanOneEntity"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/archive.jpg",
@@ -2809,7 +3253,11 @@
     "screening_flags": [],
     "shots": [
       "S112FeasibilityStudy"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/baghdad_night.jpg",
@@ -2834,7 +3282,11 @@
     "screening_flags": [],
     "shots": [
       "S16DigitalDinar"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/baghdad_skyline.jpg",
@@ -2859,7 +3311,11 @@
     "screening_flags": [],
     "shots": [
       "S59WhereFrom"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/baghdad_view_crop.jpg",
@@ -2884,7 +3340,11 @@
     "screening_flags": [],
     "shots": [
       "S93ScatteredFields"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/cables.jpg",
@@ -2909,7 +3369,11 @@
     "screening_flags": [],
     "shots": [
       "S94NoMinisterNoBudget"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/calculator.jpg",
@@ -2934,7 +3398,11 @@
     "screening_flags": [],
     "shots": [
       "S102bCore60"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/calendar.jpg",
@@ -2959,7 +3427,11 @@
     "screening_flags": [],
     "shots": [
       "S92NoDate"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/cctv.jpg",
@@ -2984,7 +3456,11 @@
     "screening_flags": [],
     "shots": [
       "S89WhoSeesData"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/datacenter.jpg",
@@ -3009,7 +3485,11 @@
     "screening_flags": [],
     "shots": [
       "S05Gtmi"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/iraqi_dinar_bundles_s101.jpg",
@@ -3034,7 +3514,11 @@
     "screening_flags": [],
     "shots": [
       "S94NoMinisterNoBudget"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/mutanabbi.jpg",
@@ -3059,7 +3543,11 @@
     "screening_flags": [],
     "shots": [
       "S25WhoPays"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/mutanabbi_market.jpg",
@@ -3084,7 +3572,11 @@
     "screening_flags": [],
     "shots": [
       "S25WhoPays"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/padlock.jpg",
@@ -3109,7 +3601,11 @@
     "screening_flags": [],
     "shots": [
       "S88FearNotTransfer"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/pexels_17155842.jpg",
@@ -3134,7 +3630,11 @@
     "screening_flags": [],
     "shots": [
       "S116DataAndResearchers"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/pexels_3778622.jpg",
@@ -3159,7 +3659,11 @@
     "screening_flags": [],
     "shots": [
       "S95MinisterSolved"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/pexels_5807811.jpg",
@@ -3184,7 +3688,11 @@
     "screening_flags": [],
     "shots": [
       "S119RealTransaction"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/pexels_6282081.jpg",
@@ -3209,7 +3717,11 @@
     "screening_flags": [],
     "shots": [
       "S111ThreeTests"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/pexels_744461.jpg",
@@ -3234,7 +3746,11 @@
     "screening_flags": [],
     "shots": [
       "S124EndBridge"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/pexels_7968067.jpg",
@@ -3259,7 +3775,11 @@
     "screening_flags": [],
     "shots": [
       "S101PowersUnsettled"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/phone_blank.jpg",
@@ -3285,7 +3805,11 @@
     "shots": [
       "S90OneRoofOneApp",
       "shots11_data"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/riyadh.jpg",
@@ -3310,7 +3834,11 @@
     "screening_flags": [],
     "shots": [
       "S108SaudiJordan"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s100_competitor_not_unifier.jpg",
@@ -3335,7 +3863,11 @@
     "screening_flags": [],
     "shots": [
       "S100CompetitorNotUnifier"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s101_central_bank_monetary.jpg",
@@ -3360,7 +3892,11 @@
     "screening_flags": [],
     "shots": [
       "S101PowersUnsettled"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s101_powers_unsettled_triad.jpg",
@@ -3385,7 +3921,11 @@
     "screening_flags": [],
     "shots": [
       "S101PowersUnsettled"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s102_gtmi_index_recall.jpg",
@@ -3410,7 +3950,11 @@
     "screening_flags": [],
     "shots": [
       "S102GtmiRecall"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s103_public_services_64.jpg",
@@ -3435,7 +3979,11 @@
     "screening_flags": [],
     "shots": [
       "S103Services64"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s105_citizen_engagement_25.jpg",
@@ -3460,7 +4008,11 @@
     "screening_flags": [],
     "shots": [
       "S105Engagement25"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s106_gtmi_core_and_total.jpg",
@@ -3485,7 +4037,11 @@
     "screening_flags": [],
     "shots": [
       "S106CoreAndTotal"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s107_governance_real_problem.jpg",
@@ -3510,7 +4066,11 @@
     "screening_flags": [],
     "shots": [
       "S107RealProblem"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s110_gtmi_benchmark_tigris.jpg",
@@ -3535,7 +4095,11 @@
     "screening_flags": [],
     "shots": [
       "S110Benchmark"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s111_test_law_transparency.jpg",
@@ -3560,7 +4124,11 @@
     "screening_flags": [],
     "shots": [
       "S111ThreeTests"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s111_test_transparent_account.jpg",
@@ -3585,7 +4153,11 @@
     "screening_flags": [],
     "shots": [
       "S111ThreeTests"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s111_three_practical_tests.jpg",
@@ -3610,7 +4182,11 @@
     "screening_flags": [],
     "shots": [
       "S111ThreeTests"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s112_draft_law_signing.jpg",
@@ -3635,7 +4211,11 @@
     "screening_flags": [],
     "shots": [
       "S112FeasibilityStudy"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s112_feasibility_133_pages.jpg",
@@ -3660,7 +4240,11 @@
     "screening_flags": [],
     "shots": [
       "S112FeasibilityStudy"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s113_draft_three_month_deadline.jpg",
@@ -3685,7 +4269,11 @@
     "screening_flags": [],
     "shots": [
       "S113DraftDeadline"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s114_hundred_day_plan.jpg",
@@ -3710,7 +4298,11 @@
     "screening_flags": [],
     "shots": [
       "S114HundredDayPlan"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s115_draft_must_settle_powers.jpg",
@@ -3735,7 +4327,11 @@
     "screening_flags": [],
     "shots": [
       "S115DraftMustSettle"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s115_legal_mandate_signing.jpg",
@@ -3760,7 +4356,11 @@
     "screening_flags": [],
     "shots": [
       "S115DraftMustSettle"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s117_prepare_not_publish.jpg",
@@ -3785,7 +4385,11 @@
     "screening_flags": [],
     "shots": [
       "S117PrepareNotPublish"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s117b_hundred_day_requirements.jpg",
@@ -3810,7 +4414,11 @@
     "screening_flags": [],
     "shots": [
       "S117bHundredDayRequirements"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s118_savings_150m_dollars.jpg",
@@ -3835,7 +4443,11 @@
     "screening_flags": [],
     "shots": [
       "S118TransparentAccount"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s118_transparent_savings_audit.jpg",
@@ -3860,7 +4472,11 @@
     "screening_flags": [],
     "shots": [
       "S118TransparentAccount"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s121_subscribe_january_return.jpg",
@@ -3885,7 +4501,11 @@
     "screening_flags": [],
     "shots": [
       "S121SubscribeReturn"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s121a_budget_vote_postponed.jpg",
@@ -3910,7 +4530,11 @@
     "screening_flags": [],
     "shots": [
       "S121aBudgetVotePostponed"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s121b_who_pays_who_benefits.jpg",
@@ -3935,7 +4559,11 @@
     "screening_flags": [],
     "shots": [
       "S121bWhoPaysWhoBenefits"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s122_final_verdict_no_law.jpg",
@@ -3960,7 +4588,11 @@
     "screening_flags": [],
     "shots": [
       "S122Verdict"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s123_year_2015_warning.jpg",
@@ -3985,7 +4617,11 @@
     "screening_flags": [],
     "shots": [
       "S123Year2015"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s124_end_bridge_science_story.jpg",
@@ -4010,7 +4646,11 @@
     "screening_flags": [],
     "shots": [
       "S124EndBridge"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s87_sensitive_geo_cyber_transfer.jpg",
@@ -4035,7 +4675,11 @@
     "screening_flags": [],
     "shots": [
       "S87SensitiveTransfer"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s91_privacy_law_draft_only.jpg",
@@ -4060,7 +4704,11 @@
     "screening_flags": [],
     "shots": [
       "S91DraftOnly"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s92b_data_governance_controls.jpg",
@@ -4085,7 +4733,11 @@
     "screening_flags": [],
     "shots": [
       "S92bDataGovernance"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s93_digital_transform_hub.jpg",
@@ -4110,7 +4762,11 @@
     "screening_flags": [],
     "shots": [
       "S93ScatteredFields"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s94_cabinet_table_chair.jpg",
@@ -4135,7 +4791,11 @@
     "screening_flags": [],
     "shots": [
       "S94NoMinisterNoBudget"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s94_no_minister_no_budget.jpg",
@@ -4160,7 +4820,11 @@
     "screening_flags": [],
     "shots": [
       "S94NoMinisterNoBudget"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s96_data_linking_fiber.jpg",
@@ -4185,7 +4849,11 @@
     "screening_flags": [],
     "shots": [
       "S96DedicatedMinistry"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s96_dedicated_ministry_case.jpg",
@@ -4210,7 +4878,11 @@
     "screening_flags": [],
     "shots": [
       "S96DedicatedMinistry"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s96_legislation_update_law.jpg",
@@ -4235,7 +4907,11 @@
     "screening_flags": [],
     "shots": [
       "S96DedicatedMinistry"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s98_esignature_instructions_2025.jpg",
@@ -4260,7 +4936,11 @@
     "screening_flags": [],
     "shots": [
       "S98Instructions2025"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/s99_market_esignature_activation.jpg",
@@ -4285,7 +4965,11 @@
     "screening_flags": [],
     "shots": [
       "S99MarketActivation"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/signing.jpg",
@@ -4310,7 +4994,11 @@
     "screening_flags": [],
     "shots": [
       "S97SignatureLaw2012"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ch11_14/telecom_mast_sunset.jpg",
@@ -4335,7 +5023,11 @@
     "screening_flags": [],
     "shots": [
       "S101PowersUnsettled"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "cuneiform.jpg",
@@ -4360,7 +5052,11 @@
     "screening_flags": [],
     "shots": [
       "S06Title"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "extra-sources/s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
@@ -4385,7 +5081,11 @@
     "screening_flags": [],
     "shots": [
       "S120CommentsQuestion"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
@@ -4410,7 +5110,11 @@
     "screening_flags": [],
     "shots": [
       "S24SocialAds"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
@@ -4435,7 +5139,11 @@
     "screening_flags": [],
     "shots": [
       "S27SavingClaim"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
@@ -4460,7 +5168,11 @@
     "screening_flags": [],
     "shots": [
       "S31Accounts2025"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "iraqi_dinar_bundles_crop.jpg",
@@ -4485,7 +5197,11 @@
     "screening_flags": [],
     "shots": [
       "S04Dollar"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "oil.jpg",
@@ -4510,7 +5226,11 @@
     "screening_flags": [],
     "shots": [
       "S01Hook"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "paper.jpg",
@@ -4535,7 +5255,11 @@
     "screening_flags": [],
     "shots": [
       "S02NoLaw"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 2,
+    "aesthetic_harmonious": true,
+    "is_error": false
   },
   {
     "path": "ziggurat_first.jpg",
@@ -4560,6 +5284,10 @@
     "screening_flags": [],
     "shots": [
       "S07NameShrink"
-    ]
+    ],
+    "background_color": "#12002B",
+    "aesthetic_tier": 1,
+    "aesthetic_harmonious": true,
+    "is_error": false
   }
 ]
