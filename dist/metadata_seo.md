@@ -16,7 +16,7 @@
 
 ## 2. مواصفات الصورة المصغّرة (Thumbnail Spec — Manim 3D)
 
-- **الأبعاد والدقة:** 4K بنسبة 16:9 (`3840×2160`) مولَّدة برمجياً عبر `thumbnail_gen.py` وبنمط `manim_3d` (`deliver/thumbnails/manifest.json`).
+- **الأبعاد والدقة:** 4K بنسبة 16:9 (`3840×2160`) مولَّدة برمجياً عبر `thumbnail_gen.py` وبنمط `manim_3d` (`dist/thumbnails/manifest.json`).
 - **الخلفية:** نيلي داكن `#12002B` مع إضاءة استوديو قطرية وتباين WCAG 2.2 AA/AAA متحقق برمجياً على مستوى البكسل.
 - **الشعار:** **بدون شعار القناة إطلاقاً** (`has_channel_logo: false` — الشعار يظهر داخل الفيديو فقط أعلى اليسار، ولا يُوضع على الصورة المصغّرة).
 - **النص:** سؤالان كبيران فقط (`question_count: 2`) بخط `Noto Kufi Arabic Bold` حصراً (لا يكرران كلمات العنوان الرئيسي، وبنمط أرقام موحّد دون خلط):
@@ -101,13 +101,13 @@
 
 ## 6. خطة التوزيع المتعدد ونصوص النشر الجاهزة (فيسبوك ريل + تيك توك شورتس — Short 01 – Short 05)
 
-- **القاعدة الموحدة للشورتس (5 مقاطع عمودية أصلية `1080×1920`):** كل مقطع يُنشر بين `19:30` و`21:00` بتوقيت بغداد مع ترجمة عربية (`<= 28` حرفاً/سطر) وترجمة إنجليزية متزامنة (`deliver/captions_short01..05.{ar,en}.{srt,vtt}`) وربط مباشر بخانة الفيديو المرتبط (`Related Video`).
+- **القاعدة الموحدة للشورتس (5 مقاطع عمودية أصلية `1080×1920` بمدد `25–36 ثانية` موحّدة ليوتيوب شورتس وتيك توك وفيسبوك ريلز):** كل مقطع يُنشر بين `19:30` و`21:00` بتوقيت بغداد مع ترجمة عربية وإنجليزية (`<= 28` حرفاً/سطر، إعدادات WebVTT الآمنة `line:62% position:44%`) وربط مباشر بخانة الفيديو المرتبط (`Related Video`).
 
 ### SHORT01 (`short01` — `short01_cash_vs_tech`): 94% كاش مقابل التجارة الرقمية
 - **المدة المعتمدة:** `25.0s` (`25.0 ثانية`، أبعاد عمودية `1080×1920`، ترجمة عربية `<= 28` حرفاً/سطر).
 - **موعد النشر:** `Tuesday` الساعة `19:30` بتوقيت بغداد.
 - **خانة الفيديو المرتبط (`Related Video`):** `ep01_iraq_digital_ministry#ch01_opening`
-- **ملفات الترجمة:** `deliver/captions_short01.ar.srt`, `deliver/captions_short01.ar.vtt`, `deliver/captions_short01.en.srt`, `deliver/captions_short01.en.vtt`
+- **ملفات الترجمة:** `dist/captions_short01.ar.srt`, `dist/captions_short01.ar.vtt`, `dist/captions_short01.en.srt`, `dist/captions_short01.en.vtt`
 
 #### نص منشور فيسبوك الجاهز للنشر (Facebook Reel / Post Copy)
 
@@ -126,7 +126,7 @@
 - **المدة المعتمدة:** `30.0s` (`30.0 ثانية`، أبعاد عمودية `1080×1920`، ترجمة عربية `<= 28` حرفاً/سطر).
 - **موعد النشر:** `Wednesday` الساعة `20:00` بتوقيت بغداد.
 - **خانة الفيديو المرتبط (`Related Video`):** `ep01_iraq_digital_ministry#ch03_cloud`
-- **ملفات الترجمة:** `deliver/captions_short02.ar.srt`, `deliver/captions_short02.ar.vtt`, `deliver/captions_short02.en.srt`, `deliver/captions_short02.en.vtt`
+- **ملفات الترجمة:** `dist/captions_short02.ar.srt`, `dist/captions_short02.ar.vtt`, `dist/captions_short02.en.srt`, `dist/captions_short02.en.vtt`
 
 #### نص منشور فيسبوك الجاهز للنشر (Facebook Reel / Post Copy)
 
@@ -144,7 +144,7 @@
 - **المدة المعتمدة:** `32.0s` (`32.0 ثانية`، أبعاد عمودية `1080×1920`، ترجمة عربية `<= 28` حرفاً/سطر).
 - **موعد النشر:** `Thursday` الساعة `20:15` بتوقيت بغداد.
 - **خانة الفيديو المرتبط (`Related Video`):** `ep01_iraq_digital_ministry#ch04_money`
-- **ملفات الترجمة:** `deliver/captions_short03.ar.srt`, `deliver/captions_short03.ar.vtt`, `deliver/captions_short03.en.srt`, `deliver/captions_short03.en.vtt`
+- **ملفات الترجمة:** `dist/captions_short03.ar.srt`, `dist/captions_short03.ar.vtt`, `dist/captions_short03.en.srt`, `dist/captions_short03.en.vtt`
 
 #### نص منشور فيسبوك الجاهز للنشر (Facebook Reel / Post Copy)
 
@@ -162,7 +162,7 @@
 - **المدة المعتمدة:** `34.0s` (`34.0 ثانية`، أبعاد عمودية `1080×1920`، ترجمة عربية `<= 28` حرفاً/سطر).
 - **موعد النشر:** `Friday` الساعة `20:30` بتوقيت بغداد.
 - **خانة الفيديو المرتبط (`Related Video`):** `ep01_iraq_digital_ministry#ch07_boycott`
-- **ملفات الترجمة:** `deliver/captions_short04.ar.srt`, `deliver/captions_short04.ar.vtt`, `deliver/captions_short04.en.srt`, `deliver/captions_short04.en.vtt`
+- **ملفات الترجمة:** `dist/captions_short04.ar.srt`, `dist/captions_short04.ar.vtt`, `dist/captions_short04.en.srt`, `dist/captions_short04.en.vtt`
 
 #### نص منشور فيسبوك الجاهز للنشر (Facebook Reel / Post Copy)
 
@@ -180,7 +180,7 @@
 - **المدة المعتمدة:** `36.0s` (`36.0 ثانية`، أبعاد عمودية `1080×1920`، ترجمة عربية `<= 28` حرفاً/سطر).
 - **موعد النشر:** `Saturday` الساعة `20:45` بتوقيت بغداد.
 - **خانة الفيديو المرتبط (`Related Video`):** `ep01_iraq_digital_ministry#ch13_gtmi`
-- **ملفات الترجمة:** `deliver/captions_short05.ar.srt`, `deliver/captions_short05.ar.vtt`, `deliver/captions_short05.en.srt`, `deliver/captions_short05.en.vtt`
+- **ملفات الترجمة:** `dist/captions_short05.ar.srt`, `dist/captions_short05.ar.vtt`, `dist/captions_short05.en.srt`, `dist/captions_short05.en.vtt`
 
 #### نص منشور فيسبوك الجاهز للنشر (Facebook Reel / Post Copy)
 

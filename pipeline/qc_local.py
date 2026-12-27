@@ -436,8 +436,10 @@ def parse_args(argv=None):
     )
     parser.add_argument(
         "--audit-deliver",
+        "--audit-dist",
+        dest="audit_deliver",
         action="store_true",
-        help="Run offline live deliver/ & plan/ readiness audit as a hard failing gate.",
+        help="Run offline live dist/ & plan/ readiness audit as a hard failing gate.",
     )
     return parser.parse_known_args(argv)
 
@@ -921,7 +923,7 @@ def _is_portable_repo_posix_path(path_str):
 
 def _extract_primary_title_and_opening(meta_text):
     """Extract primary YouTube title (from ## 1.), opening description lines (from ## 3.),
-    and chapter `(ts_str, seconds, label)` entries from `deliver/metadata_seo.md`."""
+    and chapter `(ts_str, seconds, label)` entries from `dist/metadata_seo.md`."""
     title = ""
     m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     if m_sec1:
@@ -1063,19 +1065,19 @@ def check_captions_readability(deliver_dir):
                 vtt_rep = validate_webvtt(raw_text)
                 if not vtt_rep.get("ok"):
                     for err in (vtt_rep.get("errors") or [])[:5]:
-                        violations.append(f"deliver/{fname}: {err}")
+                        violations.append(f"dist/{fname}: {err}")
             else:
                 head_lines = [ln.strip() for ln in raw_text.splitlines()[:5]]
                 if not head_lines or head_lines[0] != "WEBVTT":
-                    violations.append(f"deliver/{fname}: missing WEBVTT header")
+                    violations.append(f"dist/{fname}: missing WEBVTT header")
                 if "Kind: captions" not in head_lines:
-                    violations.append(f"deliver/{fname}: missing 'Kind: captions' header")
+                    violations.append(f"dist/{fname}: missing 'Kind: captions' header")
                 if f"Language: {lang}" not in head_lines:
-                    violations.append(f"deliver/{fname}: missing 'Language: {lang}' header")
+                    violations.append(f"dist/{fname}: missing 'Language: {lang}' header")
 
         cues = _parse_caption_cues(fpath)
         if not cues:
-            violations.append(f"deliver/{fname}: contains zero timed cues")
+            violations.append(f"dist/{fname}: contains zero timed cues")
             continue
 
         enforce_dur_cps = strict_timing or len(cues) > 2
@@ -1089,40 +1091,40 @@ def check_captions_readability(deliver_dir):
         for ci, (start_s, end_s, lines) in enumerate(cues, start=1):
             dur = end_s - start_s
             if dur <= 0:
-                violations.append(f"deliver/{fname} cue {ci}: non-positive duration ({dur:.3f}s)")
+                violations.append(f"dist/{fname} cue {ci}: non-positive duration ({dur:.3f}s)")
             if prev_end >= 0.0 and start_s < prev_end - 1e-6:
                 violations.append(
-                    f"deliver/{fname} cue {ci}: overlaps previous cue ({start_s:.3f}s < {prev_end:.3f}s)"
+                    f"dist/{fname} cue {ci}: overlaps previous cue ({start_s:.3f}s < {prev_end:.3f}s)"
                 )
             prev_end = end_s
 
             if not lines:
-                violations.append(f"deliver/{fname} cue {ci}: empty cue text")
+                violations.append(f"dist/{fname} cue {ci}: empty cue text")
                 continue
             if len(lines) > MAX_CAPTION_LINES:
                 violations.append(
-                    f"deliver/{fname} cue {ci}: {len(lines)} lines > max {MAX_CAPTION_LINES}"
+                    f"dist/{fname} cue {ci}: {len(lines)} lines > max {MAX_CAPTION_LINES}"
                 )
             visible_lines = [_BIDI_CTRL_RE.sub("", ln).strip() for ln in lines]
             for li, vln in enumerate(visible_lines, start=1):
                 if len(vln) > max_chars:
                     violations.append(
-                        f"deliver/{fname} cue {ci} line {li}: {len(vln)} chars > max {max_chars}"
+                        f"dist/{fname} cue {ci} line {li}: {len(vln)} chars > max {max_chars}"
                     )
             if enforce_dur_cps and dur > 0:
                 if dur < MIN_CAPTION_DUR_S - 1e-3:
                     violations.append(
-                        f"deliver/{fname} cue {ci}: duration {dur:.3f}s < min {MIN_CAPTION_DUR_S:.3f}s"
+                        f"dist/{fname} cue {ci}: duration {dur:.3f}s < min {MIN_CAPTION_DUR_S:.3f}s"
                     )
                 if dur > MAX_CAPTION_DUR_S + 1e-3:
                     violations.append(
-                        f"deliver/{fname} cue {ci}: duration {dur:.3f}s > max {MAX_CAPTION_DUR_S:.3f}s"
+                        f"dist/{fname} cue {ci}: duration {dur:.3f}s > max {MAX_CAPTION_DUR_S:.3f}s"
                     )
                 total_chars = sum(len(vln) for vln in visible_lines)
                 cps = total_chars / dur
                 if cps > max_cps + 0.05:
                     violations.append(
-                        f"deliver/{fname} cue {ci}: reading speed {cps:.1f} CPS > max {max_cps:.1f}"
+                        f"dist/{fname} cue {ci}: reading speed {cps:.1f} CPS > max {max_cps:.1f}"
                     )
 
     return {
@@ -1133,26 +1135,26 @@ def check_captions_readability(deliver_dir):
 
 
 def check_live_delivery_readiness(root_dir=REPO_ROOT):
-    """Offline audit of live `deliver/` and `plan/` artifacts on disk.
+    """Offline audit of live `dist/` and `plan/` artifacts on disk.
 
     Validates:
-      1. `deliver/metadata_seo.md` (title <= 70 chars, search-intent opening lines,
+      1. `dist/metadata_seo.md` (title <= 70 chars, search-intent opening lines,
          zero literal diacritic-stripped token overlap with Variant A thumbnail questions,
-         and strictly monotonic chapters within the final cue end of `deliver/captions.ar.srt`).
-      2. `deliver/thumbnails/manifest.json` (portable repo-relative POSIX paths with zero `/app/`,
+         and strictly monotonic chapters within the final cue end of `dist/captions.ar.srt`).
+      2. `dist/thumbnails/manifest.json` (portable repo-relative POSIX paths with zero `/app/`,
          `#12002B` background, `has_channel_logo: false`, >= 2 A/B variants, and strictly two
          emotional questions with no forbidden third badge text).
       3. `plan/sources_tool.py export-youtube` (explicit timeout=, zero QA_LEAK_PATTERNS hits,
          100% deep HTTPS URLs).
-      4. `pipeline/localization_and_publish.py::validate_kit` + `deliver/localization_manifest.json`
+      4. `pipeline/localization_and_publish.py::validate_kit` + `dist/localization_manifest.json`
          (`dubbing_me_stem_spec` + `captions_sync`).
-      5. Any existing WAV stems in `deliver/stems/` (`pcm_s24le`, `48000` Hz, `2` channels).
+      5. Any existing WAV stems in `dist/dubbing_stems/` or `dist/stems/` (`pcm_s24le`, `48000` Hz, `2` channels).
     """
     from plan import sources_tool as src_mod
     from pipeline import localization_and_publish as loc_mod
 
     root = Path(root_dir)
-    deliver_dir = root / "deliver"
+    deliver_dir = root / "dist"
     checks = {}
     all_violations = []
 
@@ -1168,7 +1170,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
         try:
             thumb_data = json.loads(thumb_manifest_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            thumb_violations.append(f"Invalid JSON in deliver/thumbnails/manifest.json: {exc}")
+            thumb_violations.append(f"Invalid JSON in dist/thumbnails/manifest.json: {exc}")
 
     if isinstance(thumb_data, dict):
         # Validate top-level & per-variant fields
@@ -1176,7 +1178,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
         variants = thumb_data.get("variants")
         if not isinstance(variants, dict) or len(variants) < 2:
             thumb_violations.append(
-                f"deliver/thumbnails/manifest.json must define >= 2 A/B variants (found {len(variants) if isinstance(variants, dict) else 0})"
+                f"dist/thumbnails/manifest.json must define >= 2 A/B variants (found {len(variants) if isinstance(variants, dict) else 0})"
             )
         else:
             for vid, vobj in variants.items():
@@ -1246,21 +1248,21 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
     ar_srt_path = deliver_dir / "captions.ar.srt"
 
     if not meta_path.is_file():
-        meta_violations.append("Missing deliver/metadata_seo.md")
+        meta_violations.append("Missing dist/metadata_seo.md")
     else:
         meta_text = meta_path.read_text(encoding="utf-8")
         title, opening_lines, chapters = _extract_primary_title_and_opening(meta_text)
         if not title:
-            meta_violations.append("deliver/metadata_seo.md missing primary title in section 1")
+            meta_violations.append("dist/metadata_seo.md missing primary title in section 1")
         elif len(title) > MAX_YT_TITLE_CHARS:
             meta_violations.append(
-                f"deliver/metadata_seo.md primary title length {len(title)} > {MAX_YT_TITLE_CHARS} chars"
+                f"dist/metadata_seo.md primary title length {len(title)} > {MAX_YT_TITLE_CHARS} chars"
             )
 
         opening_blob = " ".join(opening_lines).strip()
         if len(opening_blob) < 40:
             meta_violations.append(
-                "deliver/metadata_seo.md missing substantive search-intent opening lines in section 3"
+                "dist/metadata_seo.md missing substantive search-intent opening lines in section 3"
             )
 
         if title and variant_a_questions:
@@ -1271,29 +1273,29 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
             overlap = sorted(title_tokens & thumb_tokens)
             if overlap:
                 meta_violations.append(
-                    f"deliver/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}"
+                    f"dist/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}"
                 )
 
         if not chapters:
-            meta_violations.append("deliver/metadata_seo.md has no chapter timestamps")
+            meta_violations.append("dist/metadata_seo.md has no chapter timestamps")
         else:
             if chapters[0][1] != 0:
                 meta_violations.append(
-                    f"deliver/metadata_seo.md first chapter must start at 00:00 (got {chapters[0][0]})"
+                    f"dist/metadata_seo.md first chapter must start at 00:00 (got {chapters[0][0]})"
                 )
             for idx in range(1, len(chapters)):
                 if chapters[idx][1] <= chapters[idx - 1][1]:
                     meta_violations.append(
-                        f"deliver/metadata_seo.md chapter timestamps not strictly monotonic: "
+                        f"dist/metadata_seo.md chapter timestamps not strictly monotonic: "
                         f"{chapters[idx - 1][0]} -> {chapters[idx][0]}"
                     )
 
             if not ar_srt_path.is_file():
-                meta_violations.append("Missing deliver/captions.ar.srt for chapter-sync verification")
+                meta_violations.append("Missing dist/captions.ar.srt for chapter-sync verification")
             else:
                 ar_cue_count, srt_end_s = _parse_srt_end_seconds(ar_srt_path)
                 if ar_cue_count == 0 or srt_end_s <= 0.0:
-                    meta_violations.append("deliver/captions.ar.srt has no valid timestamped cues")
+                    meta_violations.append("dist/captions.ar.srt has no valid timestamped cues")
                 else:
                     over_chapters = [
                         f"{ts} ({sec}s > {srt_end_s:.3f}s)"
@@ -1302,7 +1304,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
                     ]
                     if over_chapters:
                         meta_violations.append(
-                            f"deliver/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
+                            f"dist/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
                             f"{', '.join(over_chapters[:5])}"
                         )
 
@@ -1360,7 +1362,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
     }
     all_violations.extend(src_violations)
 
-    # --- 4. validate_kit + deliver/localization_manifest.json ---
+    # --- 4. validate_kit + dist/localization_manifest.json ---
     kit_violations = []
     kit_report = loc_mod.validate_kit(
         cadence_path=deliver_dir / "analytics_cadence.json",
@@ -1371,23 +1373,23 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
 
     loc_manifest_path = deliver_dir / "localization_manifest.json"
     if not loc_manifest_path.is_file():
-        kit_violations.append("Missing deliver/localization_manifest.json")
+        kit_violations.append("Missing dist/localization_manifest.json")
     else:
         try:
             loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            kit_violations.append(f"Invalid JSON in deliver/localization_manifest.json: {exc}")
+            kit_violations.append(f"Invalid JSON in dist/localization_manifest.json: {exc}")
             loc_data = None
 
         if isinstance(loc_data, dict):
             cap_sync = loc_data.get("captions_sync") or {}
             if cap_sync.get("ok") is not True or cap_sync.get("exact_timing_match") is not True:
                 kit_violations.append(
-                    "deliver/localization_manifest.json captions_sync must have ok=true and exact_timing_match=true"
+                    "dist/localization_manifest.json captions_sync must have ok=true and exact_timing_match=true"
                 )
             if cap_sync.get("errors"):
                 kit_violations.append(
-                    f"deliver/localization_manifest.json captions_sync has errors: {cap_sync['errors']}"
+                    f"dist/localization_manifest.json captions_sync has errors: {cap_sync['errors']}"
                 )
             if ar_srt_path.is_file() and (deliver_dir / "captions.en.srt").is_file():
                 ar_n, _ = _parse_srt_end_seconds(ar_srt_path)
@@ -1404,7 +1406,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
 
             stem_spec = loc_data.get("dubbing_me_stem_spec")
             if not isinstance(stem_spec, dict):
-                kit_violations.append("deliver/localization_manifest.json missing dubbing_me_stem_spec")
+                kit_violations.append("dist/localization_manifest.json missing dubbing_me_stem_spec")
             else:
                 if stem_spec.get("sample_rate_hz") != 48000:
                     kit_violations.append(
@@ -1451,7 +1453,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
     }
     all_violations.extend(kit_violations)
 
-    # --- 5. Existing WAV stems in canonical deliver/dubbing_stems/ (plus legacy deliver/stems/) ---
+    # --- 5. Existing WAV stems in canonical dist/dubbing_stems/ (plus legacy dist/stems/) ---
     stem_violations = []
     candidate_stem_dirs = [deliver_dir / "dubbing_stems", deliver_dir / "stems"]
     wav_files = []
@@ -1459,7 +1461,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
         if sdir.is_dir():
             wav_files.extend(sorted(sdir.glob("*.wav")))
     for wav_p in wav_files:
-        rel_stem_label = f"deliver/{wav_p.parent.name}/{wav_p.name}"
+        rel_stem_label = f"dist/{wav_p.parent.name}/{wav_p.name}"
         try:
             info = _probe_wav_stem_spec(wav_p, timeout=DEFAULT_FFPROBE_TIMEOUT)
             if info["codec_name"] != "pcm_s24le":
@@ -1525,11 +1527,11 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
                 expected_cap = deliver_dir / f"captions_{sid}.{ext}"
                 if not expected_cap.is_file():
                     multi_short_violations.append(
-                        f"Missing scheduled Short caption file: deliver/captions_{sid}.{ext}"
+                        f"Missing scheduled Short caption file: dist/captions_{sid}.{ext}"
                     )
             if meta_blob and slug and slug not in meta_blob:
                 multi_short_violations.append(
-                    f"deliver/metadata_seo.md missing multi-platform copy/schedule entry for {slug}"
+                    f"dist/metadata_seo.md missing multi-platform copy/schedule entry for {slug}"
                 )
 
     checks["multi_short_delivery"] = {
@@ -1702,7 +1704,7 @@ def main(argv=None):
         if not audit["ok"]:
             print(f"\n[DELIVER AUDIT FAILED] {len(audit['violations'])} live delivery violation(s) found.")
             sys.exit(1)
-        print("\n[DELIVER AUDIT PASSED] All live deliver/ & plan/ readiness checks passed.")
+        print("\n[DELIVER AUDIT PASSED] All live dist/ & plan/ readiness checks passed.")
         return
 
     env = build_qc_env(
@@ -1737,7 +1739,7 @@ def main(argv=None):
 
     print(format_quality_score_report(report))
 
-    # Run offline live deliver/ diagnostic summary (hard-gated via --audit-deliver)
+    # Run offline live dist/ diagnostic summary (hard-gated via --audit-deliver / --audit-dist)
     live_audit = check_live_delivery_readiness(root_dir=REPO_ROOT)
     print(format_live_delivery_report(live_audit))
 

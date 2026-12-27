@@ -13,7 +13,7 @@ from plan import sources_tool
 from pipeline import localization_and_publish as loc
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DELIVER_DIR = REPO_ROOT / "deliver"
+DELIVER_DIR = REPO_ROOT / "dist"
 
 
 # ---------------------------------------------------------------------------
@@ -206,18 +206,18 @@ def test_live_delivery_qc_passes_and_rejects_embedded_text_or_missing_short(tmp_
     assert live["checks"]["multi_short_delivery"]["ok"] is True
     assert live["checks"]["multi_short_delivery"]["scheduled_count"] == 5
 
-    # Build isolated copy of deliver/ + plan/ to test negative QC failure paths
-    shutil.copytree(DELIVER_DIR, tmp_path / "deliver")
+    # Build isolated copy of dist/ + plan/ to test negative QC failure paths
+    shutil.copytree(DELIVER_DIR, tmp_path / "dist")
     shutil.copytree(REPO_ROOT / "plan", tmp_path / "plan")
 
     # 1. Mutate hero_embedded_text to True on variant_b -> must fail thumbnails_manifest
-    tm_path = tmp_path / "deliver" / "thumbnails" / "manifest.json"
+    tm_path = tmp_path / "dist" / "thumbnails" / "manifest.json"
     tm_data = json.loads(tm_path.read_text(encoding="utf-8"))
     tm_data["variants"]["variant_b"]["hero_embedded_text"] = True
     tm_path.write_text(json.dumps(tm_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 2. Delete a scheduled Short caption file -> must fail multi_short_delivery
-    (tmp_path / "deliver" / "captions_short04.en.vtt").unlink()
+    (tmp_path / "dist" / "captions_short04.en.vtt").unlink()
 
     bad = qc_local.check_live_delivery_readiness(tmp_path)
     assert bad["ok"] is False

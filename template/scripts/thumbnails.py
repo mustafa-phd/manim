@@ -137,8 +137,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate a 4K 16:9 Arabic episode thumbnail (no channel logo).")
     parser.add_argument("--headline", required=True, help="Primary Arabic headline.")
     parser.add_argument("--subline", default="", help="Optional secondary Arabic line.")
-    parser.add_argument("--out", default="deliver/thumbnails/episode_4k.png", help="Output PNG path.")
-    parser.add_argument("--manifest", default="deliver/thumbnails/manifest.json", help="Output JSON manifest path.")
+    parser.add_argument("--out", default="dist/thumbnails/episode_4k.png", help="Output PNG path.")
+    parser.add_argument("--manifest", default="dist/thumbnails/manifest.json", help="Output JSON manifest path.")
     parser.add_argument("--validate-only", action="store_true", help="Validate spec & contrast without rendering PNG.")
     args = parser.parse_args(argv)
 

@@ -11,7 +11,7 @@
      and 0 unresolved Category B claims (`round36-item-141`..`150`, `round36-item-278`).
    - Strict lint rules reject QA leaks and bare domain-root URLs.
 3. `plan/مصادر.md` deterministic sync with `plan/sources.json` and 0 leaked QA-log lines.
-4. `deliver/metadata_seo.md` alignment with canonical `videos/iraq-digital-govt/script-round36.txt`:
+4. `dist/metadata_seo.md` alignment with canonical `videos/iraq-digital-govt/script-round36.txt`:
    - 0 bare domain-root source URLs, 0 leaked internal QA notes, 0 unresolved Category B
      claims stated as verified facts, 0 banned disclaimers.
    - YouTube, Facebook, and TikTok/Shorts sections present.
@@ -33,7 +33,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BRAND_DIR = REPO_ROOT / "assets" / "brand"
 PLAN_DIR = REPO_ROOT / "plan"
-DELIVER_DIR = REPO_ROOT / "deliver"
+DELIVER_DIR = REPO_ROOT / "dist"
 VIDEO_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 
 SVG_FILES = (
@@ -254,7 +254,7 @@ def test_sources_md_in_deterministic_sync_and_zero_qa_leaks():
 
 
 # ---------------------------------------------------------------------------
-# 4. deliver/metadata_seo.md Alignment, Deep URLs & Zero Unverified Cat B
+# 4. dist/metadata_seo.md Alignment, Deep URLs & Zero Unverified Cat B
 # ---------------------------------------------------------------------------
 
 def test_metadata_seo_verified_sources_deep_urls_and_clean_copy():
@@ -277,7 +277,7 @@ def test_metadata_seo_verified_sources_deep_urls_and_clean_copy():
     catalog = json.loads(SOURCES_JSON.read_text(encoding="utf-8"))
     expected_block = st.render_metadata_sources_block(catalog)
     assert expected_block in text, (
-        "deliver/metadata_seo.md verified sources block is out of sync; run sync-metadata"
+        "dist/metadata_seo.md verified sources block is out of sync; run sync-metadata"
     )
 
     urls = [u.rstrip("`.,;:)") for u in st.URL_RE.findall(expected_block)]
@@ -306,7 +306,7 @@ def test_metadata_seo_sections_and_14_monotonic_chapters_aligned_with_script():
 
     # Extract chapters from ### الفصول الزمنية (Chapters)
     m_ch = re.search(r"### الفصول الزمنية \(Chapters\)(.*?)(?=\n### |\Z)", text, re.S)
-    assert m_ch, "Missing chapters section in deliver/metadata_seo.md"
+    assert m_ch, "Missing chapters section in dist/metadata_seo.md"
     ch_matches = re.findall(r"-\s+`(\d{2}):(\d{2})`\s+(.+)", m_ch.group(1))
 
     # Must match the 14-chapter canonical architecture (anim01..anim14)

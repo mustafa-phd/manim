@@ -2,13 +2,13 @@
 
 1. `pipeline/localization_and_publish.py` CLI & module functions:
    - `--export-en-captions` output generation & exact 1:1 cue/timing sync against
-     `deliver/captions.ar.srt`, `deliver/captions.en.vtt` headers (`WEBVTT`,
-     `Kind: captions`, `Language: en`), and `deliver/localization_manifest.json`
-     structure, 14 chapters aligned with `deliver/metadata_seo.md`, and 48 kHz M&E spec.
+     `dist/captions.ar.srt`, `dist/captions.en.vtt` headers (`WEBVTT`,
+     `Kind: captions`, `Language: en`), and `dist/localization_manifest.json`
+     structure, 14 chapters aligned with `dist/metadata_seo.md`, and 48 kHz M&E spec.
    - `--verify-vp9` logic using mocked `ffprobe` outputs (passing 4K60 VP9/bt709/48kHz
      case + failing resolution, fps, codec, color, audio, missing-file, and timeout cases).
-   - `--validate-kit` validation of `deliver/analytics_cadence.json` and
-     `deliver/engagement_kit.md` (schema integrity, required cadence & 48h/7d fields,
+   - `--validate-kit` validation of `dist/analytics_cadence.json` and
+     `dist/engagement_kit.md` (schema integrity, required cadence & 48h/7d fields,
      zero banned disclaimers, zero forbidden legacy image-source manifest references).
 2. AST enforcement:
    - Zero legacy `typing.List`, `typing.Dict`, `typing.Tuple`, `typing.Optional`,
@@ -35,7 +35,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from pipeline import localization_and_publish as lp
 
-DELIVER_DIR = REPO_ROOT / "deliver"
+DELIVER_DIR = REPO_ROOT / "dist"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"
 EN_SRT = DELIVER_DIR / "captions.en.srt"
 EN_VTT = DELIVER_DIR / "captions.en.vtt"

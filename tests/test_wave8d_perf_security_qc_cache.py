@@ -117,14 +117,14 @@ def test_audit_deliver_validates_shorts_palette_and_caption_readability(tmp_path
     assert any("2.10:1" in v for v in pal_fail["violations"])
     monkeypatch.undo()
 
-    # 3. Live deliver/ captions pass readability audit
-    live_cap = qc_local.check_captions_readability(REPO_ROOT / "deliver")
+    # 3. Live dist/ captions pass readability audit
+    live_cap = qc_local.check_captions_readability(REPO_ROOT / "dist")
     assert live_cap["ok"] is True, live_cap["violations"]
     assert "captions_short.ar.vtt" in live_cap["files_checked"]
     assert "captions.ar.vtt" in live_cap["files_checked"]
 
     # 4. Bad captions (> 2 lines, > 42 chars/line, overlap, missing VTT header) are caught
-    bad_deliver = tmp_path / "deliver"
+    bad_deliver = tmp_path / "dist"
     bad_deliver.mkdir()
     (bad_deliver / "captions_short.ar.vtt").write_text(
         "NOTVTT\n\n"

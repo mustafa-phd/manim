@@ -119,6 +119,16 @@ def test_brand_assets_and_root_directory_clean():
         "localization_and_publish.py must live in pipeline/localization_and_publish.py"
     )
     assert (REPO_ROOT / "pipeline" / "localization_and_publish.py").is_file()
+    assert not (REPO_ROOT / "deliver").exists(), "deliver/ must be renamed to dist/"
+    assert (REPO_ROOT / "dist").is_dir(), "dist/ directory must exist"
+    import subprocess
+    gi_proc = subprocess.run(
+        ["git", "check-ignore", "-q", "dist/"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        timeout=15,
+    )
+    assert gi_proc.returncode != 0, "dist/ must NOT be gitignored"
     assert not (REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg").exists(), (
         "Legacy Communications emblem must be deleted"
     )

@@ -8,8 +8,8 @@ STANDARD ?= youtube
 FPS      ?= 60
 HEADLINE ?= حلقة جديدة بالقالب المؤسسي
 SILENT   ?= $(firstword $(wildcard media/videos/video/2160p$(FPS)/$(SCENE).mp4 media/videos/video/1080p30/$(SCENE).mp4))
-STEMS_DIR ?= deliver/dubbing_stems
-OUT      = deliver/$(NAME)_$(VER)
+STEMS_DIR ?= dist/dubbing_stems
+OUT      = dist/$(NAME)_$(VER)
 
 help:
 	@echo "preflight  verify Python, packages, ffmpeg/ffprobe, Noto Kufi Arabic Bold & WCAG palette"
@@ -72,7 +72,7 @@ validate-captions:
 	$(PY) scripts/captions.py --validate $(OUT).ar.vtt --max-cpl 42 --max-cps 20
 
 thumbnails:
-	$(PY) scripts/thumbnails.py --headline "$(HEADLINE)" $(if $(SUBLINE),--subline "$(SUBLINE)",) --out deliver/thumbnails/$(NAME)_$(VER)_4k.png --manifest deliver/thumbnails/manifest.json
+	$(PY) scripts/thumbnails.py --headline "$(HEADLINE)" $(if $(SUBLINE),--subline "$(SUBLINE)",) --out dist/thumbnails/$(NAME)_$(VER)_4k.png --manifest dist/thumbnails/manifest.json
 
 short-captions:
 	$(PY) scripts/short_captions.py --words data/words.json --srt $(OUT)_short.ar.srt --vtt $(OUT)_short.ar.vtt --max-cpl 16
@@ -81,20 +81,20 @@ qc:
 	$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
 
 package:
-	$(PY) scripts/package_delivery.py --out deliver/$(NAME)_$(VER)_package --files $(OUT).mp4 $(wildcard $(OUT).ar.srt $(OUT).ar.vtt) --qc qc/qc.json
+	$(PY) scripts/package_delivery.py --out dist/$(NAME)_$(VER)_package --files $(OUT).mp4 $(wildcard $(OUT).ar.srt $(OUT).ar.vtt) --qc qc/qc.json
 
 short:
 	$(MANIM) -r 1080,1920 --fps 30 --disable_caching src/short.py Short
 	$(PY) scripts/finalize.py --video media/videos/short/1920p30/Short.mp4 --voice audio/narration.wav \
-	    --timeline Short.timeline.json --out deliver/$(NAME)_$(VER)_short.mp4 --preset veryfast --standard short $(FINALIZE_ARGS)
-	$(PY) scripts/qc.py deliver/$(NAME)_$(VER)_short.mp4 --standard short --timeline Short.timeline.json \
+	    --timeline Short.timeline.json --out dist/$(NAME)_$(VER)_short.mp4 --preset veryfast --standard short $(FINALIZE_ARGS)
+	$(PY) scripts/qc.py dist/$(NAME)_$(VER)_short.mp4 --standard short --timeline Short.timeline.json \
 	    --frames qc/short_frames --json qc/short_qc.json --report qc/SHORT_QC_REPORT.md
 
 short-final:
 	$(MANIM) -r 2160,3840 --fps $(FPS) --max-inflight-encoders 4 --save_sections src/short.py Short
 	$(PY) scripts/finalize.py --video media/videos/short/3840p$(FPS)/Short.mp4 --voice audio/narration.wav \
-	    --timeline Short.timeline.json --out deliver/$(NAME)_$(VER)_short_4k60.mp4 --standard short $(FINALIZE_ARGS)
-	$(PY) scripts/qc.py deliver/$(NAME)_$(VER)_short_4k60.mp4 --standard short --timeline Short.timeline.json \
+	    --timeline Short.timeline.json --out dist/$(NAME)_$(VER)_short_4k60.mp4 --standard short $(FINALIZE_ARGS)
+	$(PY) scripts/qc.py dist/$(NAME)_$(VER)_short_4k60.mp4 --standard short --timeline Short.timeline.json \
 	    --frames qc/short_4k60_frames --json qc/short_4k60_qc.json --report qc/SHORT_4K60_QC_REPORT.md
 
 demo:

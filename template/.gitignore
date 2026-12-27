@@ -2,8 +2,8 @@ media/
 __pycache__/
 *.timeline.json
 audio/*.wav
-deliver/*
+dist/*
 qc/*
-!deliver/.gitkeep
+!dist/.gitkeep
 !qc/.gitkeep
 !audio/.gitkeep

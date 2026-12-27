@@ -36,7 +36,8 @@ TEMPLATE_SCRIPTS = REPO_ROOT / "template" / "scripts"
 AUDIO_DIR = REPO_ROOT / "audio"
 SFX_DIR = AUDIO_DIR / "sfx"
 BUILD_DIR = REPO_ROOT / "build"
-DELIVER_DIR = REPO_ROOT / "deliver"
+DIST_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = DIST_DIR
 SCRIPT_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
 
 # Strict institutional Arabic font (never falls back to system sans-serif/DejaVu)
@@ -55,7 +56,7 @@ MEZZANINE_CODECS = ("ffv1", "prores", "h264_lossless")
 MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
 
-# 48 kHz 24-bit stereo WAV dubbing stem contract (deliver/localization_manifest.json)
+# 48 kHz 24-bit stereo WAV dubbing stem contract (dist/localization_manifest.json)
 DUBBING_STEM_SAMPLE_RATE = 48000
 DUBBING_STEM_BIT_DEPTH = 24
 DUBBING_STEM_CHANNELS = 2
@@ -73,8 +74,8 @@ DUBBING_STEM_FILENAMES = {
     "me_stem_48khz": "me_stem_48khz.wav",
     "dub_en_guide": "dub_en_guide_48khz.wav",
 }
-DEFAULT_DUBBING_STEMS_DIR = REPO_ROOT / "deliver" / "dubbing_stems"
-LEGACY_DUBBING_STEMS_DIR = REPO_ROOT / "deliver" / "stems"
+DEFAULT_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "dubbing_stems"
+LEGACY_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "stems"
 SHORT_CAPTION_FONT_SIZE_1080 = 44
 SHORT_CAPTION_FONT_SIZE_4K = 88
 
@@ -1746,7 +1747,7 @@ def export_dubbing_stems(
     include_dub_guide: bool = False,
     ensure_assets: bool = True,
 ) -> dict[str, object]:
-    """Export 48 kHz 24-bit stereo WAV dubbing stems matching `deliver/localization_manifest.json`:
+    """Export 48 kHz 24-bit stereo WAV dubbing stems matching `dist/localization_manifest.json`:
 
       - `dialogue_ar_iq.wav`: dry narration normalized to `-14.0 LUFS` / `-1.0 dBTP`.
       - `sfx_bus_48khz.wav`: isolated procedural SFX bus bounded to `[-22.0, -15.0] dB`.

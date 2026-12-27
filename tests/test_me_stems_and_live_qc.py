@@ -7,7 +7,7 @@ Covers:
      buses, zero narration bleed into M&E stem, `stems_manifest.json` SHA-256 checksums,
      path-traversal & out-of-range gain rejection, and `finalize_master` integration).
   2. Offline `qc_local.check_live_delivery_readiness()` & `--audit-deliver` CLI gate
-     against both a clean synthetic `deliver/` + `plan/` tree (100% pass) and broken
+     against both a clean synthetic `dist/` + `plan/` tree (100% pass) and broken
      fixtures triggering every individual failure mode.
   3. AST enforcement of explicit `timeout=` on 100% of `subprocess.run` calls in
      `audio_master.py` and `qc_local.py`, plus preservation of the 5-key `QUALITY_WEIGHTS`.
@@ -143,7 +143,7 @@ def test_export_dubbing_stems_end_to_end_ffprobe_and_manifest(tmp_path: Path):
     assert manifest_path.is_file()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
-    # Spec metadata matches deliver/localization_manifest.json contract
+    # Spec metadata matches dist/localization_manifest.json contract
     spec = manifest["spec"]
     assert spec["codec"] == "pcm_s24le"
     assert spec["sample_rate_hz"] == 48000
@@ -298,12 +298,12 @@ def test_finalize_master_export_stems_dir_backward_compat(tmp_path: Path, monkey
 
 
 # ---------------------------------------------------------------------------
-# 2. Synthetic Clean `deliver/` + `plan/` Fixture Builder for Live QC Tests
+# 2. Synthetic Clean `dist/` + `plan/` Fixture Builder for Live QC Tests
 # ---------------------------------------------------------------------------
 
 def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) -> Path:
-    """Create a complete, 100%-passing synthetic `deliver/` + `plan/` tree under `root`."""
-    deliver = root / "deliver"
+    """Create a complete, 100%-passing synthetic `dist/` + `plan/` tree under `root`."""
+    deliver = root / "dist"
     thumbs_dir = deliver / "thumbnails"
     plan_dir = root / "plan"
     thumbs_dir.mkdir(parents=True, exist_ok=True)
@@ -321,11 +321,11 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
     (deliver / "captions.ar.srt").write_text(ar_srt, encoding="utf-8")
     (deliver / "captions.en.srt").write_text(en_srt, encoding="utf-8")
 
-    # 2. deliver/thumbnails/manifest.json (portable POSIX paths, #12002B, no logo, >=2 variants, no 3rd badge)
+    # 2. dist/thumbnails/manifest.json (portable POSIX paths, #12002B, no logo, >=2 variants, no 3rd badge)
     thumb_manifest = {
         "variant_id": "variant_a",
         "primary_variant": "variant_a",
-        "output_path": "deliver/thumbnails/ep01_4k.png",
+        "output_path": "dist/thumbnails/ep01_4k.png",
         "bg_color": "#12002B",
         "has_channel_logo": False,
         "question_primary": "تخلصك من الورق؟",
@@ -337,7 +337,7 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
         "variants": {
             "variant_a": {
                 "variant_id": "variant_a",
-                "output_path": "deliver/thumbnails/ep01_4k_a.png",
+                "output_path": "dist/thumbnails/ep01_4k_a.png",
                 "bg_color": "#12002B",
                 "has_channel_logo": False,
                 "question_primary": "تخلصك من الورق؟",
@@ -349,7 +349,7 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
             },
             "variant_b": {
                 "variant_id": "variant_b",
-                "output_path": "deliver/thumbnails/ep01_4k_b.png",
+                "output_path": "dist/thumbnails/ep01_4k_b.png",
                 "bg_color": "#12002B",
                 "has_channel_logo": False,
                 "question_primary": "٩٤٪ كاش خارج المصارف؟",
@@ -365,7 +365,7 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
         json.dumps(thumb_manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
-    # 3. deliver/metadata_seo.md (title <= 70 chars, ZERO token overlap with Variant A, monotonic chapters <= 330s)
+    # 3. dist/metadata_seo.md (title <= 70 chars, ZERO token overlap with Variant A, monotonic chapters <= 330s)
     meta_md = (
         "# حزمة النشر\n\n"
         "## 1. عنوان يوتيوب\n\n"
@@ -381,19 +381,19 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
     )
     (deliver / "metadata_seo.md").write_text(meta_md, encoding="utf-8")
 
-    # 4. Copy valid live analytics_cadence.json & engagement_kit.md into synthetic deliver/
+    # 4. Copy valid live analytics_cadence.json & engagement_kit.md into synthetic dist/
     (deliver / "analytics_cadence.json").write_text(
-        (REPO_ROOT / "deliver" / "analytics_cadence.json").read_text(encoding="utf-8"),
+        (REPO_ROOT / "dist" / "analytics_cadence.json").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
     (deliver / "engagement_kit.md").write_text(
-        (REPO_ROOT / "deliver" / "engagement_kit.md").read_text(encoding="utf-8"),
+        (REPO_ROOT / "dist" / "engagement_kit.md").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
 
-    # 5. deliver/localization_manifest.json aligned to 2-cue synthetic SRTs
+    # 5. dist/localization_manifest.json aligned to 2-cue synthetic SRTs
     loc_manifest = json.loads(
-        (REPO_ROOT / "deliver" / "localization_manifest.json").read_text(encoding="utf-8")
+        (REPO_ROOT / "dist" / "localization_manifest.json").read_text(encoding="utf-8")
     )
     loc_manifest["captions_sync"]["ar_cue_count"] = 2
     loc_manifest["captions_sync"]["en_cue_count"] = 2
@@ -414,7 +414,7 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
     )
     (plan_dir / "sources_tool.py").write_text(sources_stub, encoding="utf-8")
 
-    # 7. Optional valid 48 kHz 24-bit stereo WAV stem under deliver/stems/
+    # 7. Optional valid 48 kHz 24-bit stereo WAV stem under dist/stems/
     if include_valid_stem:
         _write_sine_wav(
             deliver / "stems" / "me_stem_48khz.wav",
@@ -457,7 +457,7 @@ def test_live_delivery_readiness_passes_clean_synthetic_tree(tmp_path: Path, mon
 def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_path: Path):
     # 1. Title > 70 chars
     r1 = _build_clean_deliver_tree(tmp_path / "case_long_title", include_valid_stem=False)
-    meta_p = r1 / "deliver" / "metadata_seo.md"
+    meta_p = r1 / "dist" / "metadata_seo.md"
     long_title = "وزارة الاقتصاد الرقمي والحوكمة في العراق: مراجعة شاملة جداً للأرقام والوثائق والتشريعات"
     assert len(long_title) > 70
     meta_p.write_text(
@@ -473,7 +473,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
 
     # 2. Title overlaps Variant A thumbnail question after diacritic stripping (تخلّصك vs تخلصك)
     r2 = _build_clean_deliver_tree(tmp_path / "case_overlap", include_valid_stem=False)
-    meta_p2 = r2 / "deliver" / "metadata_seo.md"
+    meta_p2 = r2 / "dist" / "metadata_seo.md"
     meta_p2.write_text(
         meta_p2.read_text(encoding="utf-8").replace(
             "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس بالأرقام الرسمية",
@@ -487,7 +487,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
 
     # 3. Chapter exceeds captions.ar.srt final cue end (330s)
     r3 = _build_clean_deliver_tree(tmp_path / "case_chapter_over", include_valid_stem=False)
-    meta_p3 = r3 / "deliver" / "metadata_seo.md"
+    meta_p3 = r3 / "dist" / "metadata_seo.md"
     meta_p3.write_text(
         meta_p3.read_text(encoding="utf-8") + "- `09:00` فصل متجاوز لمدة الترجمة\n",
         encoding="utf-8",
@@ -498,7 +498,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
 
     # 4. Non-monotonic chapters
     r4 = _build_clean_deliver_tree(tmp_path / "case_non_mono", include_valid_stem=False)
-    meta_p4 = r4 / "deliver" / "metadata_seo.md"
+    meta_p4 = r4 / "dist" / "metadata_seo.md"
     meta_p4.write_text(
         meta_p4.read_text(encoding="utf-8").replace("`05:15`", "`01:00`"),
         encoding="utf-8",
@@ -511,9 +511,9 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
 def test_live_delivery_readiness_catches_thumbnail_manifest_failures(tmp_path: Path):
     # 1. /app/ container path + forbidden third badge text + wrong bg + logo=true
     root = _build_clean_deliver_tree(tmp_path / "case_thumb", include_valid_stem=False)
-    tm_path = root / "deliver" / "thumbnails" / "manifest.json"
+    tm_path = root / "dist" / "thumbnails" / "manifest.json"
     data = json.loads(tm_path.read_text(encoding="utf-8"))
-    data["output_path"] = "/app/manim/deliver/thumbnails/ep01_4k.png"
+    data["output_path"] = "/app/manim/dist/thumbnails/ep01_4k.png"
     data["highlight_badge"] = "بالأرقام الرسمية"
     data["rendered_boxes"]["badge"] = [100, 100, 300, 180]
     data["bg_color"] = "#000000"
@@ -546,16 +546,16 @@ def test_live_delivery_readiness_catches_qa_leak_bare_url_kit_and_bad_stem(
         encoding="utf-8",
     )
 
-    # 2. Missing satisfaction marker in deliver/engagement_kit.md
-    eng_p = root / "deliver" / "engagement_kit.md"
+    # 2. Missing satisfaction marker in dist/engagement_kit.md
+    eng_p = root / "dist" / "engagement_kit.md"
     eng_p.write_text(
         eng_p.read_text(encoding="utf-8").replace("Viewer Satisfaction Survey", "Removed Marker"),
         encoding="utf-8",
     )
 
-    # 3. Invalid stem WAV (44.1 kHz, 16-bit, mono) in deliver/stems/
+    # 3. Invalid stem WAV (44.1 kHz, 16-bit, mono) in dist/stems/
     _write_sine_wav(
-        root / "deliver" / "stems" / "bad_stem.wav",
+        root / "dist" / "stems" / "bad_stem.wav",
         freq_hz=220.0,
         duration_s=0.4,
         sample_rate=44100,

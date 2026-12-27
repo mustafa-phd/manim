@@ -50,14 +50,14 @@ from pipeline import qc_local  # noqa: E402
 # ---------------------------------------------------------------------------
 
 def test_language_aware_vtt_headers_rtl_and_zero_drift():
-    deliver = REPO_ROOT / "deliver"
+    deliver = REPO_ROOT / "dist"
     ar_vtt = deliver / "captions.ar.vtt"
     ar_short_vtt = deliver / "captions_short.ar.vtt"
     en_vtt = deliver / "captions.en.vtt"
 
-    assert ar_vtt.is_file(), "Missing deliver/captions.ar.vtt"
-    assert ar_short_vtt.is_file(), "Missing deliver/captions_short.ar.vtt"
-    assert en_vtt.is_file(), "Missing deliver/captions.en.vtt"
+    assert ar_vtt.is_file(), "Missing dist/captions.ar.vtt"
+    assert ar_short_vtt.is_file(), "Missing dist/captions_short.ar.vtt"
+    assert en_vtt.is_file(), "Missing dist/captions.en.vtt"
 
     # Arabic VTTs declare WEBVTT + Language: ar and pass strict RTL/BiDi validation
     for path, max_cpl in ((ar_vtt, 42), (ar_short_vtt, 28)):

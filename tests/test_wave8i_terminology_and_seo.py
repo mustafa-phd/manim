@@ -4,10 +4,10 @@ Enforces:
 1. 100% owner Arabic terminology rule: zero occurrences of the forbidden spelling across
    all Arabic scripts, captions, metadata, sources, thumbnails, Shorts, and Chapters 01–07
    (excluding Wave 8H's exclusive files shots08..14, anim08..14, test_wave8h_chapters_08_14.py).
-2. All 14 canonical chapter titles in `plan/sources_tool.py`, `deliver/metadata_seo.md`, and
-   `deliver/localization_manifest.json` are concise (<= 60 chars) and strictly monotonic (00:00..28:03).
-3. Zero leaked internal repo paths or internal style-guide notes in `deliver/metadata_seo.md`.
-4. Customs revenue figure in `deliver/metadata_seo.md` matches the canonical script
+2. All 14 canonical chapter titles in `plan/sources_tool.py`, `dist/metadata_seo.md`, and
+   `dist/localization_manifest.json` are concise (<= 60 chars) and strictly monotonic (00:00..28:03).
+3. Zero leaked internal repo paths or internal style-guide notes in `dist/metadata_seo.md`.
+4. Customs revenue figure in `dist/metadata_seo.md` matches the canonical script
    (`video/script-round36.txt`) and `episode_facts.py`.
 5. Short 3 includes its comparative margin caveat, Short 4 Article 19 chapter link points to
    the exact canonical Chapter 7 (`ep01_iraq_digital_ministry#ch07_boycott`), and Short 5 GTMI
@@ -21,7 +21,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLAN_DIR = REPO_ROOT / "plan"
-DELIVER_DIR = REPO_ROOT / "deliver"
+DELIVER_DIR = REPO_ROOT / "dist"
 
 for _p in (REPO_ROOT, PLAN_DIR):
     if str(_p) not in sys.path:

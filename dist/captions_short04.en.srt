@@ -1,6 +1,7 @@
 1
 00:00:00,000 --> 00:00:02,915
-Will Article 19 raise your bill?
+Will Article 19
+raise your bill?
 
 2
 00:00:03,000 --> 00:00:06,915
@@ -24,4 +25,5 @@ taxes without a law.
 
 7
 00:00:28,000 --> 00:00:34,000
-If 80% retention passes, ask:
+If 80% retention
+passes, ask:

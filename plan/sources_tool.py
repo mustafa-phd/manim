@@ -26,9 +26,9 @@ DEFAULT_SCHEMA = PLAN_DIR / "sources.schema.json"
 DEFAULT_CATALOG = PLAN_DIR / "sources.json"
 DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
 DEFAULT_LOG = REPO_ROOT / "video" / "verification-round36.md"
-DEFAULT_METADATA = REPO_ROOT / "deliver" / "metadata_seo.md"
-DEFAULT_AR_SRT = REPO_ROOT / "deliver" / "captions.ar.srt"
-DEFAULT_LOCALIZATION_MANIFEST = REPO_ROOT / "deliver" / "localization_manifest.json"
+DEFAULT_METADATA = REPO_ROOT / "dist" / "metadata_seo.md"
+DEFAULT_AR_SRT = REPO_ROOT / "dist" / "captions.ar.srt"
+DEFAULT_LOCALIZATION_MANIFEST = REPO_ROOT / "dist" / "localization_manifest.json"
 
 CATALOG_UPDATED_AT = "2026-12-26"
 DEFAULT_SCHEMA_CHECK_TIMEOUT = 60
@@ -49,7 +49,7 @@ QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("negative/missing-source verdict", re.compile(r"(?:غير قابلة للتحقق|ما زال(?:ت|ا)?\s+(?:غير ظاهر|بلا\s+(?:أي\s+)?مصدر|بلا نص مقروء)|لم يُظهر أي|غير مدعومة|لا يغيّر أي ادعاء|بلا قراءة النص الكامل|غير مسندة|لا يُعتمد سنداً|قابل للدفاع|مع تنبيه تقدم|ولا يناقضه أي مصدر|مؤكد من ريلين)")),
 )
 
-# Category B unverified claim assertions forbidden as verified facts in deliver/metadata_seo.md
+# Category B unverified claim assertions forbidden as verified facts in dist/metadata_seo.md
 METADATA_FORBIDDEN_CAT_B_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("item-142 (603 services on 24 May 2025)", re.compile(r"603\s+خدمة|24\s+أيار\s+2025|552/455")),
     ("item-143 (3-month law promise as fact)", re.compile(r"وعد\s+(?:الوزير\s+)?ب(?:إعداد\s+)?مسودة\s+قانون\s+(?:الوزارة\s+)?خلال\s+(?:ثلاثة|3)\s+أشهر")),
@@ -220,7 +220,7 @@ _YOUTUBE_FORBIDDEN_CAT_B_EXTRA: tuple[re.Pattern[str], ...] = (
 )
 
 # Additional viewer-facing QA/verification-log leak patterns filtered out of
-# `export-youtube`, `sync-metadata`, and `deliver/metadata_seo.md`.
+# `export-youtube`, `sync-metadata`, and `dist/metadata_seo.md`.
 EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("unregistered-before-run log", re.compile(r"لم يكن له مصدر مسجل|قبل هذا التشغيل")),
     ("negative regulatory-basis verdict", re.compile(r"بلا سند تنظيمي ظاهر|لا يقول إن السحابة")),
@@ -268,7 +268,7 @@ def is_unresolved_ref(ref: str | None) -> bool:
     return ref.strip() in UNRESOLVED_VERIFICATION_REFS
 
 
-# Curated institutional sources compiled deterministically into deliver/metadata_seo.md
+# Curated institutional sources compiled deterministically into dist/metadata_seo.md
 METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     (
         "worldbank.org",
@@ -1651,7 +1651,7 @@ def iter_publishable_youtube_citations(
 
 
 def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
-    """Deterministically compile the verified institutional sources block for deliver/metadata_seo.md."""
+    """Deterministically compile the verified institutional sources block for dist/metadata_seo.md."""
     verified_urls: dict[str, set[str]] = {}
     for src in catalog["sources"]:
         if src["status"] != "verified":
@@ -2179,7 +2179,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     else:
         errors.append(f"Markdown file not found: {md_path}")
 
-    # 4. Validate deliver/metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
+    # 4. Validate dist/metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
     meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else DEFAULT_METADATA
     if meta_path.exists():
         meta_text = meta_path.read_text(encoding="utf-8")
@@ -2294,19 +2294,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sync = sub.add_parser(
         "sync-metadata",
-        help="Deterministically sync verified deep institutional sources and canonical chapters into deliver/metadata_seo.md",
+        help="Deterministically sync verified deep institutional sources and canonical chapters into dist/metadata_seo.md",
     )
     p_sync.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
-    p_sync.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to deliver/metadata_seo.md")
+    p_sync.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to dist/metadata_seo.md")
     p_sync.set_defaults(func=cmd_sync_metadata)
 
     p_ch = sub.add_parser(
         "sync-chapters",
-        help="Deterministically sync canonical 14 chapters into deliver/metadata_seo.md, localization_manifest.json, and optional chapters.txt",
+        help="Deterministically sync canonical 14 chapters into dist/metadata_seo.md, localization_manifest.json, and optional chapters.txt",
     )
-    p_ch.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to deliver/metadata_seo.md")
-    p_ch.add_argument("--srt", default=str(DEFAULT_AR_SRT), help="Path to deliver/captions.ar.srt for timeline validation")
-    p_ch.add_argument("--manifest", default=str(DEFAULT_LOCALIZATION_MANIFEST), help="Path to deliver/localization_manifest.json")
+    p_ch.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to dist/metadata_seo.md")
+    p_ch.add_argument("--srt", default=str(DEFAULT_AR_SRT), help="Path to dist/captions.ar.srt for timeline validation")
+    p_ch.add_argument("--manifest", default=str(DEFAULT_LOCALIZATION_MANIFEST), help="Path to dist/localization_manifest.json")
     p_ch.add_argument("--chapters-txt", default=None, help="Optional output path for plain-text chapters.txt")
     p_ch.add_argument(
         "--from-srt",
@@ -2319,7 +2319,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="Path to sources.schema.json")
     p_lint.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
     p_lint.add_argument("--markdown", default=str(DEFAULT_MARKDOWN), help="Path to مصادر.md")
-    p_lint.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to deliver/metadata_seo.md")
+    p_lint.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to dist/metadata_seo.md")
     p_lint.add_argument("--srt", default=None, help="Optional SRT path for chapter-vs-caption timeline check")
     p_lint.add_argument("--manifest", default=None, help="Optional localization_manifest.json path for 1:1 chapter sync check")
     p_lint.add_argument("--log", default=None, help="Optional verification log to scan for missed domains")

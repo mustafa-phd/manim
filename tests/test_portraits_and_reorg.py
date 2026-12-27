@@ -62,6 +62,16 @@ def test_episode_directory_layout_and_clean_root():
     assert not (REPO_ROOT / "scripts").exists()
     assert not (REPO_ROOT / "scripts" / "localization_and_publish.py").exists()
     assert (REPO_ROOT / "pipeline" / "localization_and_publish.py").is_file()
+    assert not (REPO_ROOT / "deliver").exists()
+    assert (REPO_ROOT / "dist").is_dir()
+    assert (REPO_ROOT / "dist" / "metadata_seo.md").is_file()
+    gi_proc = subprocess.run(
+        ["git", "check-ignore", "-q", "dist/metadata_seo.md"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        timeout=15,
+    )
+    assert gi_proc.returncode != 0, "dist/ must NOT be ignored by .gitignore"
 
     # All 23 PR #79 rendered shot PNGs + portrait shot PNGs live under videos/iraq-digital-govt/images/
     rendered_pngs = sorted(p.name for p in (EPISODE_DIR / "images").glob("*.png"))
