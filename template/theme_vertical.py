@@ -26,6 +26,8 @@ SAFE_MARGIN_BOTTOM = 0.35
 SAFE_MARGIN_LEFT = 0.044
 SAFE_MARGIN_RIGHT = 0.178
 
+FONT = "Noto Kufi Arabic"
+AR_FONT = FONT
 MIN_FONT_SIZE = 42
 
 SIZE_VERTICAL = SimpleNamespace(
@@ -48,8 +50,8 @@ C_VERTICAL = SimpleNamespace(
     ACCENT="#56B4E9",
     WARN="#E69F00",
     GOOD="#009E73",
-    BAD="#D55E00",
-    DATA=["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7"],
+    BAD="#E66B14",
+    DATA=["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#E66B14", "#CC79A7"],
 )
 
 
@@ -126,14 +128,20 @@ def configure_vertical_scene(cfg=None, master_4k: bool = False) -> None:
 
 
 def validate_vertical_theme() -> None:
-    """Validate WCAG 2.2 AA palette contrast and the >= 42 pt vertical Shorts type scale."""
+    """Validate all 12 WCAG 2.2 AA palette pairs and the >= 42 pt vertical Shorts type scale."""
     pairs = [
         ("TEXT", "BG", False),
         ("TEXT_MUTED", "BG", False),
         ("ACCENT", "BG", False),
         ("WARN", "BG", False),
-        ("GOOD", "BG", True),
+        ("GOOD", "BG", False),
+        ("BAD", "BG", False),
         ("TEXT", "SURFACE", False),
+        ("TEXT_MUTED", "SURFACE", False),
+        ("ACCENT", "SURFACE", False),
+        ("WARN", "SURFACE", False),
+        ("GOOD", "SURFACE", False),
+        ("BAD", "SURFACE", False),
     ]
     bad = [
         f"{f} on {b}: {contrast_ratio(getattr(C_VERTICAL, f), getattr(C_VERTICAL, b)):.2f}:1"

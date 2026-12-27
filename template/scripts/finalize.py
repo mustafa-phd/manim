@@ -33,6 +33,7 @@ h264_metadata bitstream filter (FFmpeg 6+ compatible); scale's out_primaries/out
 import argparse
 import array
 import json
+import math
 import re
 import subprocess
 import sys
@@ -43,6 +44,42 @@ from pathlib import Path
 from mp4_atoms import inspect_mp4
 
 STANDARDS = {"youtube": (-14.0, -1.0, 1.0), "ebu": (-23.0, -1.0, 0.5), "atsc": (-24.0, -2.0, 2.0), "short": (-16.0, -1.0, 1.0)}
+MIN_GAIN_DB = -60.0
+MAX_GAIN_DB = 24.0
+
+
+def _reject_traversal(path, label="path"):
+    """Reject explicit parent-directory traversal segments even when no base_dir is supplied."""
+    p = Path(path)
+    if ".." in p.parts:
+        raise ValueError(f"Unsafe {label} {path!r}: parent directory traversal ('..') is forbidden")
+    return p
+
+
+def validate_contained_path(path, base_dir, label="path"):
+    """Resolve `path` against `base_dir` and reject any traversal or symlink escaping `base_dir`."""
+    base = Path(base_dir).resolve()
+    raw = Path(path)
+    candidate = (raw if raw.is_absolute() else base / raw).resolve()
+    try:
+        candidate.relative_to(base)
+    except ValueError as exc:
+        raise ValueError(
+            f"Unsafe {label} {path!r}: resolves to {candidate}, outside allowed base directory {base}"
+        ) from exc
+    return candidate
+
+
+def validate_gain_db(value, label="gain_db", min_db=MIN_GAIN_DB, max_db=MAX_GAIN_DB):
+    """Validate an audio gain value in dB: finite float within [min_db, max_db]."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Invalid {label}: expected finite number, got {value!r}")
+    val = float(value)
+    if not math.isfinite(val):
+        raise ValueError(f"Invalid {label}: must be finite, got {value!r}")
+    if val < min_db or val > max_db:
+        raise ValueError(f"Out-of-range {label}: {val} dB (allowed [{min_db}, {max_db}] dB)")
+    return val
 
 
 def run(cmd):
@@ -80,24 +117,40 @@ def lead_peak(wav, samples=1024):
     return max((abs(x) for x in a), default=0.0)
 
 
-def build_mix_cmd(voice, sounds, music, music_db, dur, wav):
+def build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=None):
     """Build the FFmpeg amix command writing 32-bit float WAV (pcm_f32le) to prevent integer clipping before loudnorm."""
+    if base_dir is not None:
+        voice = str(validate_contained_path(voice, base_dir, label="voice"))
+    else:
+        _reject_traversal(voice, label="voice")
+
     cmd, graph, labels = ["ffmpeg", "-y", "-i", voice], [], []
     if music:
+        music_gain = validate_gain_db(music_db, label="music_db")
+        if base_dir is not None:
+            music = str(validate_contained_path(music, base_dir, label="music"))
+        else:
+            _reject_traversal(music, label="music")
         graph.append("[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit=2[v][vkey]")
     else:
         graph.append("[0:a]aresample=48000,aformat=channel_layouts=stereo[v]")
     labels.append("[v]")
     k = 1
-    for s in sounds:
-        cmd += ["-i", s["file"]]
+    for idx, s in enumerate(sounds):
+        sound_file = s["file"]
+        if base_dir is not None:
+            sound_file = str(validate_contained_path(sound_file, base_dir, label=f"sounds[{idx}].file"))
+        else:
+            _reject_traversal(sound_file, label=f"sounds[{idx}].file")
+        gain = validate_gain_db(s.get("gain_db", 0), label=f"sounds[{idx}].gain_db")
+        cmd += ["-i", sound_file]
         graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,"
-                     f"adelay={int(round(s['t'] * 1000))}:all=1,volume={s.get('gain_db', 0)}dB[s{k}]")
+                     f"adelay={int(round(s['t'] * 1000))}:all=1,volume={gain}dB[s{k}]")
         labels.append(f"[s{k}]")
         k += 1
     if music:
         cmd += ["-stream_loop", "-1", "-i", music]
-        graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,volume={music_db}dB,atrim=0:{dur}[bed]")
+        graph.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,volume={music_gain}dB,atrim=0:{dur}[bed]")
         # sidechain: the voice pushes the bed down while speech is present
         graph.append("[bed][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]")
         labels.append("[duck]")
@@ -106,9 +159,9 @@ def build_mix_cmd(voice, sounds, music, music_db, dur, wav):
     return cmd + ["-filter_complex", ";".join(graph), "-map", "[m]", "-c:a", "pcm_f32le", "-ar", 48000, wav]
 
 
-def mix(voice, sounds, music, music_db, dur, wav):
+def mix(voice, sounds, music, music_db, dur, wav, base_dir=None):
     """voice at t=0 plus each timeline sound at its time; music bed ducked under the voice; padded/trimmed to dur."""
-    run(build_mix_cmd(voice, sounds, music, music_db, dur, wav))
+    run(build_mix_cmd(voice, sounds, music, music_db, dur, wav, base_dir=base_dir))
 
 
 def build_normalise_pass2_cmd(src, dst, lufs, tp, measured, lra=11):
@@ -164,12 +217,13 @@ def encode(video, audio, out, codec, crf, preset, vdur):
          "-vf", vf, *v, "-pix_fmt", pix, *tags, *a, "-ar", 48000, *mov, out])
 
 
-def main():
+def main(argv=None):
     a = argparse.ArgumentParser()
     a.add_argument("--video", required=True, help="silent Manim render")
     a.add_argument("--voice", required=True, help="narration audio")
     a.add_argument("--timeline", help="*.timeline.json written by SyncedScene (sounds[])")
     a.add_argument("--out", required=True)
+    a.add_argument("--base-dir", default=None, help="allowed root directory for path containment (default: cwd)")
     a.add_argument("--codec", choices=["h264", "prores"], default="h264")
     a.add_argument("--crf", default="14", help="h264 quality, lower = better. Start at 14; for 4K60 flat graphics 16-18 is usually enough; the frame audit decides")
     a.add_argument("--preset", default="slow", help="x264 preset: ultrafast ... veryslow")
@@ -177,8 +231,17 @@ def main():
     a.add_argument("--music", help="music bed, ducked under the voice")
     a.add_argument("--music-db", type=float, default=-26.0, help="bed level before ducking (dB)")
     a.add_argument("--tolerance-frames", type=int, default=2, help="allowed video/audio length mismatch; use the chapter count for chaptered videos")
-    a = a.parse_args()
-    out = Path(a.out)
+    a = a.parse_args(argv)
+    base_dir = Path(a.base_dir).resolve() if a.base_dir else Path.cwd().resolve()
+    try:
+        out = validate_contained_path(a.out, base_dir, label="out")
+        video_path = validate_contained_path(a.video, base_dir, label="video")
+        voice_path = validate_contained_path(a.voice, base_dir, label="voice")
+        music_path = validate_contained_path(a.music, base_dir, label="music") if a.music else None
+        timeline_path = validate_contained_path(a.timeline, base_dir, label="timeline") if a.timeline else None
+        validate_gain_db(a.music_db, label="music_db")
+    except ValueError as exc:
+        sys.exit(str(exc))
     want = ".mp4" if a.codec == "h264" else ".mov"
     if out.suffix.lower() != want:
         sys.exit(f"--out must end in {want} for --codec {a.codec}")
@@ -186,16 +249,22 @@ def main():
         sys.exit(f"{out} exists: use a new file name for every version")
     lufs, tp, tol = STANDARDS[a.standard]
 
-    sounds = json.loads(Path(a.timeline).read_text())["sounds"] if a.timeline else []
-    vdur = duration(a.video)
+    sounds = json.loads(timeline_path.read_text(encoding="utf-8"))["sounds"] if timeline_path else []
+    try:
+        for idx, s in enumerate(sounds):
+            validate_contained_path(s["file"], base_dir, label=f"sounds[{idx}].file")
+            validate_gain_db(s.get("gain_db", 0), label=f"sounds[{idx}].gain_db")
+    except ValueError as exc:
+        sys.exit(str(exc))
+    vdur = duration(video_path)
     with tempfile.TemporaryDirectory() as tmp:
         mixed, final = Path(tmp, "mix.wav"), Path(tmp, "final.wav")
-        mix(a.voice, sounds, a.music, a.music_db, vdur, mixed)
+        mix(voice_path, sounds, music_path, a.music_db, vdur, mixed, base_dir=base_dir)
         normalise(mixed, final, lufs, tp)
         warnings = []
         if a.codec == "h264" and lead_peak(final) > 0.003:
             warnings.append("the first 21 ms of the mix are not silent: AAC delay compensation trims audible audio; start the narration >= 0.1 s in")
-        encode(a.video, final, out, a.codec, a.crf, a.preset, vdur)
+        encode(video_path, final, out, a.codec, a.crf, a.preset, vdur)
 
     v = probe(out, "v:0", "codec_name,pix_fmt,width,height,r_frame_rate,color_space,color_primaries,color_transfer")
     got_lufs, peak = measure(out)

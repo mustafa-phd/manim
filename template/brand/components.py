@@ -1,20 +1,49 @@
-"""Reusable, lint-clean components. Every one positions itself inside the safe area and uses theme tokens.
+"""Reusable, lint-clean components. Every one positions itself inside the 80 % SMPTE safe area and uses theme tokens.
 
-    from components import title_card, lower_third, callout, big_number, chip, caption_box, logo_corner
+    from components import title_card, lower_third, callout, big_number, pct_mark, pct_num, chip, caption_box, logo_corner
 
 All text is built with arabic_text.ar() (never Text()); reveal it with reveal_rtl() or pop_in().
 """
 from functools import partial
+import re
 
-from manim import (BOLD, DOWN, LEFT, ORIGIN, RIGHT, UP, DecimalNumber, Rectangle, RoundedRectangle, Text, VGroup)
+from manim import (
+    BOLD,
+    DOWN,
+    LEFT,
+    ORIGIN,
+    RIGHT,
+    UP,
+    Circle,
+    DecimalNumber,
+    Line,
+    Rectangle,
+    RoundedRectangle,
+    Text,
+    VGroup,
+)
 
-from arabic_text import AR_FONT, ar
-from theme import C, SP, safe_bounds, size
+from arabic_text import ar
+from theme import AR_FONT, C, SP, require_canonical_font, safe_bounds, size
+
+_ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
+_PERCENT_SUFFIXES = frozenset({"%", "٪"})
+
+
+def _record_scale(mob, factor):
+    """Propagate scale factor onto a mobject and its submobjects for scaled font-size linting."""
+    if factor <= 0:
+        return
+    for item in [mob, *getattr(mob, "submobjects", ())]:
+        prev = getattr(item, "scale_factor", 1.0)
+        item.scale_factor = float(prev) * float(factor)
 
 
 def _fit(mob, max_width):
-    if mob.width > max_width:
+    if mob.width > max_width and mob.width > 0:
+        factor = max_width / mob.width
         mob.scale_to_fit_width(max_width)
+        _record_scale(mob, factor)
     return mob
 
 
@@ -29,12 +58,16 @@ def title_card(title, subtitle=None):
 
 
 def lower_third(name, role=None):
-    """Accent bar + name (+ role), anchored bottom-left inside the title-safe area."""
-    x0, _, y0, _ = safe_bounds()
-    texts = VGroup(*([ar(name, size().h2)] + ([ar(role, size().caption, color=C.TEXT_MUTED)] if role else []))).arrange(DOWN, aligned_edge=RIGHT, buff=SP.xs)
+    """Accent bar + name (+ role), anchored RTL bottom-right inside the SMPTE title-safe area."""
+    x0, x1, y0, _ = safe_bounds()
+    texts = VGroup(
+        *([ar(name, size().h2)] + ([ar(role, size().caption, color=C.TEXT_MUTED)] if role else []))
+    ).arrange(DOWN, aligned_edge=RIGHT, buff=SP.xs)
     bar = Rectangle(width=0.08, height=texts.height + SP.sm, fill_color=C.ACCENT, fill_opacity=1, stroke_width=0)
+    # RTL layout: accent bar sits on the right edge, right-aligned Arabic texts to its left
     g = VGroup(texts, bar).arrange(RIGHT, buff=SP.sm)
-    g.move_to([0, 0, 0]).align_to([x0 + SP.md, 0, 0], LEFT).align_to([0, y0 + SP.lg, 0], DOWN)
+    _fit(g, (x1 - x0) * 0.90)
+    g.move_to([0, 0, 0]).align_to([x1 - SP.sm, 0, 0], RIGHT).align_to([0, y0 + SP.sm, 0], DOWN)
     return g
 
 
@@ -59,16 +92,53 @@ def callout(text, color=None, width=None):
     return VGroup(box, t.move_to(box))
 
 
+def pct_mark(height, color=None):
+    """Drawn geometric % sign immune to BiDi glyph reordering and font-shaping defects."""
+    color = color or C.ACCENT
+    w, r, sw = height * 0.62, height * 0.16, max(5.5, height * 8.5)
+    slash = Line([-w / 2, -height / 2, 0], [w / 2, height / 2, 0], color=color, stroke_width=sw)
+    top = Circle(radius=r, color=color, stroke_width=sw).move_to([-w * 0.30, height * 0.30, 0])
+    bot = Circle(radius=r, color=color, stroke_width=sw).move_to([w * 0.30, -height * 0.30, 0])
+    return VGroup(slash, top, bot)
+
+
+def pct_num(value, font_size=None, color=None, mark_color=None):
+    """BiDi-immune RTL percentage: geometric % mark explicitly placed visually LEFT of its digits."""
+    font = require_canonical_font(AR_FONT)
+    fs = font_size or size().display
+    num_color = color or C.TEXT
+    pct_color = mark_color or C.ACCENT
+    clean = str(value).replace("%", "").replace("٪", "").strip()
+    digits = Text(clean, font=font, weight=BOLD, font_size=fs, color=num_color)
+    mark = pct_mark(digits.height * 0.92, color=pct_color)
+    return VGroup(mark, digits).arrange(RIGHT, buff=SP.xs)
+
+
+def _build_suffix_mobject(suffix, counter_height):
+    """Build a numeric suffix mobject using geometric pct_mark for %/٪ or strict Noto Kufi Arabic."""
+    font = require_canonical_font(AR_FONT)
+    stripped = str(suffix).strip()
+    if stripped in _PERCENT_SUFFIXES:
+        return pct_mark(counter_height * 0.92, color=C.ACCENT)
+    if _ARABIC_RE.search(stripped):
+        return ar(stripped, size().h1, color=C.ACCENT)
+    return Text(stripped, font=font, weight=BOLD, font_size=size().h1, color=C.ACCENT)
+
+
 def big_number(value, label, decimals=0, suffix=""):
     """(group, counter): a large counter with a label under it. Animate with ChangeDecimalToValue(counter, v).
-    Digits use Text (no LaTeX); `suffix` (e.g. '%') is a separate object, Arabic stays in the label."""
-    mk = partial(Text, font=AR_FONT, weight=BOLD)
+    Digits use Text (no LaTeX) in strict Noto Kufi Arabic; RTL numeric suffixes (including geometric %)
+    are placed visually to the LEFT of the digits so Arabic reading order is preserved without BiDi defects."""
+    font = require_canonical_font(AR_FONT)
+    mk = partial(Text, font=font, weight=BOLD)
     counter = DecimalNumber(value, num_decimal_places=decimals, mob_class=mk, font_size=size().display, color=C.TEXT,
                             edge_to_fix=ORIGIN)   # grows around its centre: stays centred over the label
-    row = VGroup(counter)
-    if suffix:
-        row.add(Text(suffix, font=AR_FONT, weight=BOLD, font_size=size().h1, color=C.ACCENT))
-        row.arrange(RIGHT, buff=SP.sm, aligned_edge=DOWN)
+    if suffix and str(suffix).strip():
+        suf_mob = _build_suffix_mobject(suffix, counter.height)
+        # RTL reading order (right-to-left): digits on the right, suffix/percentage sign on the left
+        row = VGroup(suf_mob, counter).arrange(RIGHT, buff=SP.sm, aligned_edge=DOWN)
+    else:
+        row = VGroup(counter)
     lab = ar(label, size().body, color=C.TEXT_MUTED)
     return VGroup(row, lab).arrange(DOWN, buff=SP.md), counter
 

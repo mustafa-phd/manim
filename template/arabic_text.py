@@ -236,6 +236,8 @@ def ar(
     _nest_marks(mob, size)
     _nest_ba_dot(mob, size)
     mob.source_text = text
+    mob._orig_height = mob.height
+    mob._orig_width = mob.width
     return mob
 
 
