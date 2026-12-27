@@ -209,14 +209,26 @@ def load_icon_svg_text(
     if _strip_ns(root_el.tag).lower() != "svg":
         raise ValueError(f"Expected <svg> root element in {svg_path}, got <{root_el.tag}>")
 
-    # Strip dangerous <script> elements and inline event handlers (on*)
+    # Strip dangerous <script>/<foreignObject> elements, inline event handlers (on*),
+    # external href/xlink:href, javascript: URIs, and external url(...) references
+    _external_url_re = re.compile(r"url\(\s*['\"]?(?!#)[^)'\"]+['\"]?\s*\)", re.IGNORECASE)
     for parent in list(root_el.iter()):
         for child in list(parent):
-            if _strip_ns(child.tag).lower() == "script":
+            if _strip_ns(child.tag).lower() in ("script", "foreignobject"):
                 parent.remove(child)
         for attr in list(parent.attrib):
-            if attr.lower().startswith("on"):
+            local_attr = _strip_ns(attr).lower()
+            val = parent.attrib[attr]
+            if local_attr.startswith("on"):
                 del parent.attrib[attr]
+            elif local_attr == "href":
+                if not val.strip().startswith("#"):
+                    del parent.attrib[attr]
+            elif "javascript:" in val.lower():
+                del parent.attrib[attr]
+            elif _external_url_re.search(val):
+                cleaned_val = _external_url_re.sub("none", val)
+                parent.attrib[attr] = cleaned_val
 
     # Deterministic colorization for shape elements
     if primary is not None or secondary is not None:

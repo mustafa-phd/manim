@@ -74,7 +74,12 @@ def resolve_contained_asset_path(base_dir, name):
 
 
 def _source_fingerprint(source_path):
-    """Return a deterministic fingerprint tuple (size, mtime_ns, sha256) for a source file."""
+    """Return a deterministic content-based fingerprint (size, sha256) for a source file.
+
+    Intentionally excludes filesystem mtime so fresh git checkouts or `os.utime()`
+    never invalidate valid 4K plate caches, while any byte-level asset replacement
+    immediately produces a new cache key.
+    """
     if source_path is None:
         return None
     if isinstance(source_path, (list, tuple)):
@@ -87,7 +92,7 @@ def _source_fingerprint(source_path):
     with p.open("rb") as fh:
         for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
-    return (st.st_size, st.st_mtime_ns, h.hexdigest())
+    return (st.st_size, h.hexdigest())
 
 
 def atomic_save_image(img, dest_path, **save_kwargs):
@@ -272,7 +277,6 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
     16:9 landscape and 9:16 vertical Shorts) whenever `width`/`height` are omitted.
     """
     cache_path = Path(cache_path)
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
     if img is not None and not cache_path.exists():
         atomic_save_image(img, cache_path, quality=quality)
     m = _manim()
@@ -299,10 +303,13 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
                     px_scale=220, sharpen=False, center_mode=False):
     """Parameterized framed photo card with depth shadow (unifies shots05 & shots11)."""
     cache_path = Path(cache_path)
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
     if not cache_path.exists():
         px_w = max(400, round(width * px_scale))
         px_h = max(200, round(height * px_scale))
+        if callable(src_img):
+            src_img = src_img()
+        elif isinstance(src_img, (str, Path)):
+            src_img = Image.open(src_img).convert("RGB")
         graded = grade_image(
             cover_crop(src_img, px_w, px_h, focus=focus, center_mode=center_mode),
             darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen,
@@ -369,13 +376,341 @@ def assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur,
     return canvas
 
 
+class ChapterPlateEngine:
+    """Headless-safe, cache-before-build 4K (3840x2160) chapter plate engine.
+
+    - Zero import-time or `__init__`-time `mkdir()` calls (directories are created
+      lazily only on cache-miss writes via `atomic_save_image`).
+    - Incorporates deterministic SHA-256 content hashes of source files into cache
+      keys so fresh git checkouts never invalidate caches while replaced assets
+      never serve stale renders.
+    - Checks disk cache BEFORE decoding (`Image.open`), cropping, blurring, or
+      compositing 4K plates so warm renders hit disk immediately with zero wasted work.
+    - Vectorizes bleed gradients and alpha masks with NumPy.
+    """
+
+    def __init__(
+        self,
+        subdir: str,
+        cache_subdir: str = "graded",
+        center_mode: bool = False,
+        real_root: str | Path | None = None,
+    ):
+        self.subdir = subdir
+        base_root = (
+            Path(real_root).resolve()
+            if real_root is not None
+            else (Path(__file__).resolve().parent.parent / "assets" / "real")
+        )
+        self.real_root = base_root
+        self.assets_dir = base_root / subdir if subdir else base_root
+        self.cache_dir = self.assets_dir / cache_subdir
+        self.center_mode = center_mode
+
+    def resolve_source_path(self, name: str) -> Path:
+        """Resolve and strictly contain a source asset path without decoding pixels."""
+        base = self.assets_dir.resolve()
+        raw = str(name).strip().replace("\\", "/")
+        if self.subdir and base.name == self.subdir and (
+            any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES)
+            or (not (base / raw).exists() and (base.parent / raw).exists())
+        ):
+            path, rel = resolve_canonical_asset_path(base.parent, self.subdir, raw)
+            if not path.exists():
+                from media_selector import ensure_asset
+                ensure_asset(rel, fetch_remote=False)
+                path, _ = resolve_canonical_asset_path(base.parent, self.subdir, raw)
+            return path
+        path = resolve_contained_asset_path(base, name)
+        if not path.exists():
+            from media_selector import ensure_asset
+            rel = f"{self.subdir}/{name}" if self.subdir else str(name)
+            ensure_asset(rel, fetch_remote=False)
+            path = resolve_contained_asset_path(base, name)
+        return path
+
+    def open(self, name: str) -> Image.Image:
+        return open_asset_rgb(self.assets_dir, self.subdir, name)
+
+    def key(self, prefix: str, params: object, source_path=None) -> str:
+        return f"{cache_key(prefix, (DEFAULT_W, DEFAULT_H, params), source_path=source_path)}.jpg"
+
+    def cover(
+        self,
+        img: Image.Image,
+        w: int,
+        h: int,
+        focus: tuple[float, float] = (0.5, 0.5),
+        zoom: float = 1.0,
+    ) -> Image.Image:
+        return cover_crop(img, w, h, focus=focus, zoom=zoom, center_mode=self.center_mode)
+
+    def grade(
+        self,
+        img: Image.Image,
+        darken: float = 0.55,
+        tint: float = 0.34,
+        sat: float = 1.14,
+        con: float = 1.09,
+        sharpen: bool = False,
+    ) -> Image.Image:
+        return grade_image(
+            img, darken=darken, tint=tint, sat=sat, con=con,
+            tint_rgb=INDIGO_RGB, sharpen=sharpen,
+        )
+
+    def vignette(self, img: Image.Image, strength: float = 0.5, blur_div: int = 8) -> Image.Image:
+        return vignette_image(img, strength=strength, blur_div=blur_div)
+
+    def scrim(self, img: Image.Image, side: str, strength: float, frac: float) -> Image.Image:
+        return scrim_image(img, side, strength, frac)
+
+    def finish(
+        self,
+        img: Image.Image,
+        scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.75, 0.45), ("top", 0.55, 0.32)),
+        vignette_strength: float = 0.5,
+    ) -> Image.Image:
+        return finish_plate_image(img, scrims=scrims, vignette_strength=vignette_strength)
+
+    def mob(
+        self,
+        img: Image.Image | None,
+        key: str,
+        width: float | None = None,
+        height: float | None = None,
+        quality: int = 92,
+        z_index: int | None = None,
+    ):
+        return build_plate_mob(
+            img, self.cache_dir / key, width=width, height=height,
+            quality=quality, z_index=z_index,
+        )
+
+    def obj_mob(self, img: Image.Image | None, key: str, width: float):
+        out = self.cache_dir / key
+        if img is not None and not out.exists():
+            atomic_save_image(img, out)
+        mob = _manim().ImageMobject(str(out))
+        mob.scale_to_fit_width(width)
+        return mob
+
+    def glow_at(
+        self,
+        img: Image.Image,
+        cx: int,
+        cy: int,
+        r: int,
+        color: tuple[int, int, int],
+        alpha: int = 110,
+    ) -> Image.Image:
+        w, h = img.size
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(layer).ellipse([cx - r, cy - r, cx + r, cy + r], fill=color + (alpha,))
+        return Image.alpha_composite(
+            img.convert("RGBA"), layer.filter(ImageFilter.GaussianBlur(max(1, r // 2)))
+        ).convert("RGB")
+
+    def render_plate_to_cache(
+        self,
+        name: str,
+        darken: float = 0.55,
+        tint: float = 0.34,
+        focus: tuple[float, float] = (0.5, 0.5),
+        sat: float = 1.14,
+        scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.88, 0.55), ("top", 0.62, 0.38)),
+        zoom: float = 1.0,
+        blur: float = 0,
+        sharpen: bool = False,
+        quality: int = 92,
+    ) -> Path:
+        """Headless cache-before-build 4K plate renderer returning the cached Path."""
+        src_path = self.resolve_source_path(name)
+        key = self.key(
+            f"p_{Path(name).stem}",
+            (darken, tint, focus, sat, scrims, zoom, blur, sharpen),
+            source_path=src_path,
+        )
+        out = self.cache_dir / key
+        if out.exists():
+            return out
+        img = self.grade(
+            self.cover(self.open(name), DEFAULT_W, DEFAULT_H, focus, zoom),
+            darken, tint, sat, sharpen=sharpen,
+        )
+        if blur:
+            img = img.filter(ImageFilter.GaussianBlur(blur))
+        finished = self.finish(img, scrims)
+        return atomic_save_image(finished, out, quality=quality)
+
+    def plate(
+        self,
+        name: str,
+        darken: float = 0.55,
+        tint: float = 0.34,
+        focus: tuple[float, float] = (0.5, 0.5),
+        sat: float = 1.14,
+        scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.88, 0.55), ("top", 0.62, 0.38)),
+        zoom: float = 1.0,
+        blur: float = 0,
+        sharpen: bool = False,
+        z_index: int | None = None,
+    ):
+        out = self.render_plate_to_cache(
+            name, darken=darken, tint=tint, focus=focus, sat=sat,
+            scrims=scrims, zoom=zoom, blur=blur, sharpen=sharpen,
+        )
+        return build_plate_mob(None, out, z_index=z_index)
+
+    def render_bleed_to_cache(
+        self,
+        name: str,
+        side: str = "right",
+        frac: float = 0.58,
+        darken: float = 0.72,
+        tint: float = 0.22,
+        focus: tuple[float, float] = (0.5, 0.5),
+        zoom: float = 1.0,
+        blur: float = 0,
+        quality: int = 92,
+    ) -> Path:
+        """Vectorized cache-before-build 4K side-bleed plate renderer."""
+        src_path = self.resolve_source_path(name)
+        key = self.key(
+            f"b_{Path(name).stem}",
+            (side, frac, darken, tint, focus, zoom, blur),
+            source_path=src_path,
+        )
+        out = self.cache_dir / key
+        if out.exists():
+            return out
+        w, h = DEFAULT_W, DEFAULT_H
+        t_bg = np.arange(w, dtype=np.float32) / float(w)
+        bg_row = np.stack([
+            np.clip(13.0 + 20.0 * t_bg, 0, 255).astype(np.uint8),
+            np.clip(1.0 + 7.0 * t_bg, 0, 255).astype(np.uint8),
+            np.clip(34.0 + 30.0 * t_bg, 0, 255).astype(np.uint8),
+        ], axis=-1)
+        base_img = Image.fromarray(bg_row[None, :, :], mode="RGB").resize(
+            (w, h), Image.Resampling.NEAREST
+        )
+        pw = int(w * frac)
+        ph = self.grade(self.cover(self.open(name), pw, h, focus, zoom), darken, tint, sat=1.18)
+        if blur:
+            ph = ph.filter(ImageFilter.GaussianBlur(blur))
+        t_m = np.arange(pw, dtype=np.float32) / float(max(pw, 1))
+        a = np.clip(t_m / 0.36 if side == "right" else (1.0 - t_m) / 0.36, 0.0, 1.0)
+        mask_row = np.clip(255.0 * (a * a), 0, 255).astype(np.uint8)
+        mask = Image.fromarray(mask_row[None, :], mode="L").resize(
+            (pw, h), Image.Resampling.NEAREST
+        ).filter(ImageFilter.GaussianBlur(24))
+        base_img.paste(ph, (w - pw if side == "right" else 0, 0), mask)
+        finished = self.finish(base_img, (("bottom", 0.7, 0.4), ("top", 0.5, 0.32)))
+        return atomic_save_image(finished, out, quality=quality)
+
+    def bleed(
+        self,
+        name: str,
+        side: str = "right",
+        frac: float = 0.58,
+        darken: float = 0.72,
+        tint: float = 0.22,
+        focus: tuple[float, float] = (0.5, 0.5),
+        zoom: float = 1.0,
+        blur: float = 0,
+        z_index: int | None = None,
+    ):
+        out = self.render_bleed_to_cache(
+            name, side=side, frac=frac, darken=darken, tint=tint,
+            focus=focus, zoom=zoom, blur=blur,
+        )
+        return build_plate_mob(None, out, z_index=z_index)
+
+    def render_split_to_cache(
+        self,
+        right_rel: str,
+        left_rel: str,
+        darken: float = 0.66,
+        tint: float = 0.28,
+        seam: float = 0.5,
+        rfocus: tuple[float, float] = (0.5, 0.5),
+        lfocus: tuple[float, float] = (0.5, 0.5),
+        rzoom: float = 1.0,
+        lzoom: float = 1.0,
+        rsat: float = 1.16,
+        lsat: float = 1.16,
+        rblur: float = 0,
+        lblur: float = 0,
+        scrims: tuple[tuple[str, float, float], ...] = (("top", 0.62, 0.36), ("bottom", 0.86, 0.46)),
+        quality: int = 92,
+    ) -> Path:
+        """Cache-before-build 4K split-plate compositor."""
+        r_src = self.resolve_source_path(right_rel)
+        l_src = self.resolve_source_path(left_rel)
+        key = self.key(
+            "xs_" + right_rel.replace("/", "_") + "_" + left_rel.replace("/", "_"),
+            (darken, tint, seam, rfocus, lfocus, rzoom, lzoom, rsat, lsat, rblur, lblur, scrims),
+            source_path=(r_src, l_src),
+        )
+        out = self.cache_dir / key
+        if out.exists():
+            return out
+        w, h = DEFAULT_W, DEFAULT_H
+
+        def _side(rel, focus, zoom, sat, blur):
+            im = self.cover(self.open(rel), w, h, focus, zoom)
+            if blur:
+                im = im.filter(ImageFilter.GaussianBlur(blur))
+            return self.grade(im, darken, tint, sat)
+
+        r_img = _side(right_rel, rfocus, rzoom, rsat, rblur)
+        l_img = _side(left_rel, lfocus, lzoom, lsat, lblur)
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).rectangle([int(w * seam), 0, w, h], fill=255)
+        img = Image.composite(r_img, l_img, mask.filter(ImageFilter.GaussianBlur(46)))
+        seam_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(seam_layer).rectangle(
+            [int(w * seam) - 26, 0, int(w * seam) + 26, h], fill=(4, 0, 16, 120)
+        )
+        img = Image.alpha_composite(
+            img.convert("RGBA"), seam_layer.filter(ImageFilter.GaussianBlur(30))
+        ).convert("RGB")
+        finished = self.finish(img, scrims)
+        return atomic_save_image(finished, out, quality=quality)
+
+    def split_rel(
+        self,
+        right_rel: str,
+        left_rel: str,
+        darken: float = 0.66,
+        tint: float = 0.28,
+        seam: float = 0.5,
+        rfocus: tuple[float, float] = (0.5, 0.5),
+        lfocus: tuple[float, float] = (0.5, 0.5),
+        rzoom: float = 1.0,
+        lzoom: float = 1.0,
+        rsat: float = 1.16,
+        lsat: float = 1.16,
+        rblur: float = 0,
+        lblur: float = 0,
+        scrims: tuple[tuple[str, float, float], ...] = (("top", 0.62, 0.36), ("bottom", 0.86, 0.46)),
+    ):
+        out = self.render_split_to_cache(
+            right_rel, left_rel, darken=darken, tint=tint, seam=seam,
+            rfocus=rfocus, lfocus=lfocus, rzoom=rzoom, lzoom=lzoom,
+            rsat=rsat, lsat=lsat, rblur=rblur, lblur=lblur, scrims=scrims,
+        )
+        return build_plate_mob(None, out)
+
+
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
     "DEFAULT_W", "DEFAULT_H", "VERTICAL_W", "VERTICAL_H",
+    "CANONICAL_ASSET_PREFIXES",
     "get_frame_dimensions", "plate_resolution_for_frame",
-    "resolve_contained_asset_path",
+    "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
-    "build_plate_mob", "make_photo_card",
+    "build_plate_mob", "make_photo_card", "ChapterPlateEngine",
     "rounded_mask", "shadow_layer", "assemble_rgba",
 ]

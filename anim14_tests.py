@@ -47,6 +47,8 @@ class Chapter14(SyncedChapterScene):
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
         "S111ThreeTests": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S119RealTransaction": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S121bWhoPaysWhoBenefits": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
     }
     SHOTS = (
         s.S111ThreeTests, s.S113DraftDeadline, s.S114HundredDayPlan,
@@ -57,6 +59,28 @@ class Chapter14(SyncedChapterScene):
         s.S121aBudgetVotePostponed, s.S121SubscribeReturn,
         s.S121bWhoPaysWhoBenefits, s.S120CommentsQuestion, s.S124EndBridge,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 14 institutional SFX beats anchored to WORD_CUES
+        (preserves S124EndBridge safe-zone end-screen SFX & ambient bridge untouched)."""
+        self.cue_sound("hero_pop", label="ch14.s111_three_tests", at=self.cue_times.get("s111.three_tests", 0.0))
+        self.cue_sound("counter_tick", label="ch14.s114_hundred_days", at=self.cue_times.get("s114.hundred_days", 6.2))
+        self.cue_sound("alert", label="ch14.s117_transparency_gap", at=self.cue_times.get("s117.transparency", 22.2))
+        self.cue_sound("stinger", label="ch14.s122_results_verdict", at=self.cue_times.get("s122.verdict", 31.8))
+        self.cue_sound("hero_pop", label="ch14.s121b_who_pays_payoff", at=self.cue_times.get("s121b.who_pays", 44.6))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.04,
+            phi_deg=8.0,
+            theta_deg=0.0,
+            run_time=0.55,
+            restore=True,
+            label="ch14.closing_settle",
+        )
 
 
 load_cue_times = Chapter14.load_cues

@@ -7,12 +7,15 @@ _shadow_layer/_assemble; cache keys and pixels unchanged.
 """
 import math
 import random
+import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB as INDIGO,
+                               _source_fingerprint,
                                assemble_rgba as _assemble,
                                atomic_save_image as _atomic_save,
                                cache_key as _cache_key,
@@ -23,9 +26,54 @@ from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB as INDIGO,
                                scrim_image as _scrim,
                                shadow_layer as _shadow_layer,
                                vignette_image as _vignette)
+from theme import C, ensure_contrast
 
 REAL = Path(__file__).resolve().parent / "assets" / "real"
 GRADED = REAL / "graded"
+_KUFI_FONT_NAME = "Noto Kufi Arabic"
+_KUFI_WEIGHT_FILES = {
+    "Regular": "NotoKufiArabic-Regular.ttf",
+    "Medium": "NotoKufiArabic-Medium.ttf",
+    "SemiBold": "NotoKufiArabic-SemiBold.ttf",
+    "Bold": "NotoKufiArabic-Bold.ttf",
+    "ExtraBold": "NotoKufiArabic-ExtraBold.ttf",
+    "Black": "NotoKufiArabic-Black.ttf",
+}
+
+
+def _resolve_kufi_font_path(weight="Bold"):
+    """Headless-safe Noto Kufi Arabic .ttf resolver (zero Manim import, zero fallback)."""
+    fname = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")
+    for candidate in (
+        Path("/usr/share/fonts/truetype/noto") / fname,
+        Path("/usr/share/fonts/opentype/noto") / fname,
+        Path("/usr/local/share/fonts") / fname,
+        Path.home() / ".local" / "share" / "fonts" / fname,
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    if shutil.which("fc-match"):
+        query = f"{_KUFI_FONT_NAME}:style={weight}" if weight else _KUFI_FONT_NAME
+        res = subprocess.run(
+            ["fc-match", "-f", "%{file}\n%{family}", query],
+            capture_output=True, text=True, check=False, timeout=15,
+        )
+        lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+        if len(lines) >= 2 and _KUFI_FONT_NAME.lower() in lines[1].lower() and Path(lines[0]).is_file():
+            return lines[0]
+    raise FileNotFoundError(
+        f"Noto Kufi Arabic font file ({fname}) not found in system font directories or fontconfig."
+    )
+
+
+def _load_kufi_pil_font(size, weight="Bold"):
+    """Load PIL ImageFont strictly from Noto Kufi Arabic (headless-safe, zero fallback)."""
+    try:
+        from arabic_text import load_kufi_pil_font
+        return load_kufi_pil_font(size, weight=weight)
+    except Exception:
+        resolve_kufi_font_path = _resolve_kufi_font_path(weight=weight)
+        return ImageFont.truetype(resolve_kufi_font_path, size)
 
 
 def _manim():
@@ -58,9 +106,9 @@ def _cover(img, w, h):
 
 
 def _src_stamp(name):
-    """Cache-key source identity: replacing a photo rebuilds its plate."""
-    st = _ensure_src_path(name).stat()
-    return f"{st.st_size}_{int(st.st_mtime)}"
+    """Deterministic content-based source identity (SHA-256, immune to mtime changes)."""
+    fp = _source_fingerprint(_ensure_src_path(name))
+    return f"{fp[0]}_{fp[1][:16]}" if isinstance(fp, tuple) and len(fp) >= 2 else str(fp)
 
 
 def _plate(out, width=None):
@@ -194,37 +242,246 @@ def split(right_name, left_name, darken=0.72, tint=0.18, seam=0.5, blur=60, half
 
 
 def render_phone_plate(tilt=3):
-    """Headless vectorized smartphone foreground generator; returns cached file Path."""
-    key = _cache_key("phone_fg", (tilt, 560, 1140)) + ".png"
+    """Headless studio-grade hardware smartphone render; returns cached RGBA PNG Path.
+
+    Features:
+    - Brushed titanium metallic chamfered frame with directional specular lighting
+      and protruding side hardware buttons (power, mute, volume up/down).
+    - Deep obsidian OLED bezel with subtle inner bevel, recessed earpiece speaker
+      slit, and realistic Dynamic Island pill with optical camera lens glint.
+    - Crisp Noto Kufi Arabic UI (strictly Noto Kufi Arabic, zero fallback) with
+      status bar, institutional header, 2x2 vector service tiles, gold CTA button,
+      and home indicator bar.
+    - Subtle diagonal studio glass reflection gradient and clean transparent
+      alpha-cutout drop shadow.
+    """
+    key = _cache_key("phone_hw_v2", (tilt, 640, 1280)) + ".png"
     out = _graded_path(key)
     if not out.exists():
-        w, h = 560, 1140
-        body = Image.new("RGBA", (w, h), (16, 14, 30, 255))
-        sw, sh = w - 44, h - 44
-        t = np.arange(sh, dtype=np.float32)[:, None] / float(sh)
-        grad_col = np.stack([
-            (26.0 + 8.0 * t).astype(np.uint8),
-            (10.0 + 52.0 * t).astype(np.uint8),
-            (66.0 + 40.0 * t).astype(np.uint8),
-        ], axis=-1)
-        screen = Image.fromarray(grad_col, mode="RGB").resize((sw, sh), Image.Resampling.NEAREST)
-        body.paste(screen, (22, 22), _rounded_mask(sw, sh, 60))
-        d = ImageDraw.Draw(body)
-        d.rounded_rectangle([0, 0, w, h], 78, outline=(120, 118, 150, 255), width=6)
-        d.rounded_rectangle([w // 2 - 78, 40, w // 2 + 78, 72], 16, fill=(8, 6, 18, 255))
-        cols = [(214, 164, 65), (64, 160, 150), (190, 110, 120),
-                (96, 140, 180), (140, 125, 190), (96, 165, 120)]
-        for row in range(4):
-            for col in range(3):
-                x, y = 62 + col * 158, 150 + row * 158
-                d.rounded_rectangle([x, y, x + 112, y + 112], 30,
-                                    fill=cols[(row * 3 + col) % 6] + (235,))
-                d.ellipse([x + 34, y + 34, x + 78, y + 78], fill=(255, 255, 255, 215))
-        d.rounded_rectangle([62, h - 300, w - 62, h - 196], 52, fill=(240, 180, 41, 255))
-        d.ellipse([w // 2 - 34, h - 282, w // 2 + 34, h - 214], fill=(24, 16, 4, 255))
-        d.rounded_rectangle([w // 2 - 110, h - 128, w // 2 + 110, h - 112], 8,
-                            fill=(190, 190, 210, 255))
-        out_img = _assemble(body, (w + 220, h + 220), (110, 100), 32, 78, 34, tilt=tilt)
+        # Chassis dimensions + 14px side margin for protruding hardware buttons
+        cw, ch = 640, 1280
+        btn_pad = 14
+        bw, bh = cw + btn_pad * 2, ch
+        ox = btn_pad
+        outer_r = 96
+
+        body = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+
+        # 1. Protruding metallic side hardware buttons (left: mute + vol; right: power)
+        bd = ImageDraw.Draw(body)
+        # Left mute switch + volume up/down
+        for y0, y1 in ((220, 276), (326, 424), (452, 550)):
+            bd.rounded_rectangle([2, y0, ox + 6, y1], 5, fill=(138, 144, 168, 255))
+            bd.line([(5, y0 + 6), (5, y1 - 6)], fill=(214, 218, 236, 235), width=2)
+        # Right power / side button
+        bd.rounded_rectangle([ox + cw - 6, 356, bw - 2, 496], 5, fill=(122, 128, 152, 255))
+        bd.line([(bw - 5, 364), (bw - 5, 488)], fill=(196, 202, 222, 225), width=2)
+
+        # 2. Vectorized brushed-titanium metallic chamfered outer frame
+        yy = (np.arange(ch, dtype=np.float32) / float(ch))[:, None]
+        xx = (np.arange(cw, dtype=np.float32) / float(cw))[None, :]
+        diag = 0.62 * xx + 0.38 * yy
+        # Studio directional metallic sheen (bright top-left chamfer, deep midtone, warm lower-right rim)
+        spec1 = np.exp(-((diag - 0.18) / 0.14) ** 2)
+        spec2 = np.exp(-((diag - 0.84) / 0.12) ** 2) * 0.55
+        metal_r = np.clip(72.0 + 118.0 * spec1 + 78.0 * spec2 - 18.0 * yy, 36, 240).astype(np.uint8)
+        metal_g = np.clip(74.0 + 120.0 * spec1 + 76.0 * spec2 - 16.0 * yy, 38, 242).astype(np.uint8)
+        metal_b = np.clip(92.0 + 126.0 * spec1 + 88.0 * spec2 - 12.0 * yy, 48, 252).astype(np.uint8)
+        metal_a = np.full((ch, cw), 255, dtype=np.uint8)
+        chassis = Image.fromarray(
+            np.stack([metal_r, metal_g, metal_b, metal_a], axis=-1), mode="RGBA"
+        )
+        chassis.putalpha(_rounded_mask(cw, ch, outer_r))
+        body.alpha_composite(chassis, (ox, 0))
+
+        # 3. Chamfered metallic inner groove & deep obsidian OLED glass bezel
+        bezel_in = 12
+        bez_w, bez_h = cw - bezel_in * 2, ch - bezel_in * 2
+        bezel = Image.new("RGBA", (bez_w, bez_h), (8, 8, 16, 255))
+        bezel.putalpha(_rounded_mask(bez_w, bez_h, outer_r - 10))
+        body.alpha_composite(bezel, (ox + bezel_in, bezel_in))
+
+        # Subtle metallic chamfer specular highlight lines on frame perimeter
+        bd = ImageDraw.Draw(body)
+        bd.rounded_rectangle(
+            [ox + 2, 2, ox + cw - 2, ch - 2], outer_r - 2,
+            outline=(210, 214, 236, 130), width=3,
+        )
+        bd.rounded_rectangle(
+            [ox + bezel_in, bezel_in, ox + cw - bezel_in, ch - bezel_in], outer_r - 10,
+            outline=(102, 108, 138, 150), width=2,
+        )
+
+        # 4. OLED Display surface (vectorized deep institutional indigo-to-midnight gradient)
+        scr_pad = 26
+        sw, sh = cw - scr_pad * 2, ch - scr_pad * 2
+        scr_r = outer_r - 22
+        ty = (np.arange(sh, dtype=np.float32) / float(sh))[:, None]
+        tx = (np.arange(sw, dtype=np.float32) / float(sw))[None, :]
+        # Soft radial ambient glow near upper center of OLED screen
+        glow_d = np.hypot((tx - 0.52) * 1.15, (ty - 0.22) * 1.45)
+        amb = np.exp(-(glow_d / 0.58) ** 2) * 28.0
+        sr = np.clip(18.0 + 12.0 * (1.0 - ty) + amb * 0.9, 0, 255).astype(np.uint8)
+        sg = np.clip(6.0 + 18.0 * ty + amb * 0.55, 0, 255).astype(np.uint8)
+        sb = np.clip(44.0 + 30.0 * (1.0 - ty * 0.4) + amb * 1.35, 0, 255).astype(np.uint8)
+        sa = np.full((sh, sw), 255, dtype=np.uint8)
+        screen = Image.fromarray(np.stack([sr, sg, sb, sa], axis=-1), mode="RGBA")
+        sd = ImageDraw.Draw(screen, "RGBA")
+
+        # 5. Status bar flanking Dynamic Island
+        font_status = _load_kufi_pil_font(22, weight="Bold")
+        font_title = _load_kufi_pil_font(34, weight="Bold")
+        font_sub = _load_kufi_pil_font(21, weight="Medium")
+        font_tile = _load_kufi_pil_font(23, weight="Bold")
+        font_cta = _load_kufi_pil_font(28, weight="Bold")
+
+        # Right side of status bar: time ("9:41" with crisp geometric colon dots — avoids missing ASCII ':')
+        sd.text((sw - 96, 42), "9", font=font_status, fill=(246, 242, 255, 240), anchor="rm")
+        sd.ellipse([sw - 90, 35, sw - 86, 39], fill=(246, 242, 255, 240))
+        sd.ellipse([sw - 90, 44, sw - 86, 48], fill=(246, 242, 255, 240))
+        sd.text((sw - 42, 42), "41", font=font_status, fill=(246, 242, 255, 240), anchor="rm")
+        # Left side of status bar: battery + signal bars
+        bx0, by0 = 36, 32
+        sd.rounded_rectangle([bx0, by0, bx0 + 38, by0 + 20], 5, outline=(232, 228, 248, 225), width=2)
+        sd.rounded_rectangle([bx0 + 4, by0 + 4, bx0 + 30, by0 + 16], 3, fill=(45, 212, 191, 245))
+        sd.rectangle([bx0 + 40, by0 + 6, bx0 + 43, by0 + 14], fill=(232, 228, 248, 220))
+        for idx, bh_bar in enumerate((6, 10, 14, 18)):
+            sx_bar = bx0 + 54 + idx * 7
+            sd.rounded_rectangle(
+                [sx_bar, by0 + 19 - bh_bar, sx_bar + 4, by0 + 19],
+                1, fill=(232, 228, 248, 230),
+            )
+
+        # 6. Institutional App Header Card
+        sd.rounded_rectangle(
+            [32, 118, sw - 32, 276], 30,
+            fill=(36, 16, 71, 228), outline=(158, 140, 192, 185), width=2,
+        )
+        # Top gold accent hairline inside header card
+        sd.rounded_rectangle([72, 120, sw - 72, 125], 2, fill=(240, 180, 41, 240))
+        sd.text(
+            (sw // 2, 178), "بوابة العراق الرقمية",
+            font=font_title, fill=(255, 247, 230, 255), anchor="mm",
+            direction="rtl", language="ar",
+        )
+        sd.text(
+            (sw // 2, 230), "الخدمات الحكومية الموحدة",
+            font=font_sub, fill=(207, 198, 230, 245), anchor="mm",
+            direction="rtl", language="ar",
+        )
+
+        # 7. 2x2 Institutional Service Tiles with crisp geometric vector glyphs & Noto Kufi labels
+        tiles = [
+            ("الهوية الرقمية", (45, 212, 191), "shield"),
+            ("الدفع الإلكتروني", (240, 180, 41), "card"),
+            ("المعاملات", (86, 180, 233), "doc"),
+            ("السحابة الوطنية", (167, 139, 250), "cloud"),
+        ]
+        tw, th = 250, 246
+        gap_x, gap_y = 24, 24
+        grid_x0 = (sw - (2 * tw + gap_x)) // 2
+        grid_y0 = 312
+        for idx, (label_ar, acc_rgb, kind) in enumerate(tiles):
+            row, col = divmod(idx, 2)
+            # RTL visual order: first item top-right
+            tx0 = grid_x0 + (1 - col) * (tw + gap_x)
+            ty0 = grid_y0 + row * (th + gap_y)
+            sd.rounded_rectangle(
+                [tx0, ty0, tx0 + tw, ty0 + th], 32,
+                fill=(28, 12, 58, 232), outline=acc_rgb + (180,), width=2,
+            )
+            # Dark recessed icon medallion badge so vector glyph pops sharply
+            icx, icy = tx0 + tw // 2, ty0 + 92
+            sd.rounded_rectangle(
+                [icx - 44, icy - 44, icx + 44, icy + 44], 24,
+                fill=(16, 6, 38, 235), outline=acc_rgb + (215,), width=2,
+            )
+            if kind == "shield":
+                pts = [
+                    (icx, icy - 26), (icx + 22, icy - 16),
+                    (icx + 19, icy + 8), (icx, icy + 26),
+                    (icx - 19, icy + 8), (icx - 22, icy - 16),
+                ]
+                sd.polygon(pts, fill=acc_rgb + (235,))
+                sd.line([(icx - 9, icy + 1), (icx - 2, icy + 9), (icx + 12, icy - 8)],
+                        fill=(18, 0, 43, 255), width=4)
+            elif kind == "card":
+                sd.rounded_rectangle([icx - 26, icy - 17, icx + 26, icy + 17], 6, fill=acc_rgb + (235,))
+                sd.rectangle([icx - 26, icy - 7, icx + 26, icy + 1], fill=(18, 0, 43, 245))
+                sd.rounded_rectangle([icx - 18, icy + 6, icx - 4, icy + 12], 2, fill=(18, 0, 43, 230))
+            elif kind == "doc":
+                sd.rounded_rectangle([icx - 20, icy - 24, icx + 20, icy + 24], 5, fill=acc_rgb + (235,))
+                for ly in (-10, 0, 10):
+                    sd.line([(icx - 11, icy + ly), (icx + 11, icy + ly)],
+                            fill=(18, 0, 43, 245), width=3)
+            else:
+                sd.rounded_rectangle([icx - 26, icy - 4, icx + 26, icy + 16], 10, fill=acc_rgb + (235,))
+                sd.ellipse([icx - 18, icy - 20, icx + 10, icy + 8], fill=acc_rgb + (235,))
+                sd.ellipse([icx - 2, icy - 14, icx + 22, icy + 10], fill=acc_rgb + (235,))
+
+            sd.text(
+                (tx0 + tw // 2, ty0 + 188), label_ar,
+                font=font_tile, fill=(255, 247, 230, 255), anchor="mm",
+                direction="rtl", language="ar",
+            )
+
+        # 8. High-contrast Gold CTA Button ("إتمام المعاملة") + Status pill
+        cta_y0, cta_y1 = sh - 238, sh - 134
+        sd.rounded_rectangle(
+            [44, cta_y0, sw - 44, cta_y1], 52,
+            fill=(240, 180, 41, 255), outline=(255, 232, 168, 255), width=2,
+        )
+        sd.text(
+            (sw // 2, (cta_y0 + cta_y1) // 2), "إتمام المعاملة",
+            font=font_cta, fill=(18, 0, 43, 255), anchor="mm",
+            direction="rtl", language="ar",
+        )
+
+        # Bottom home indicator bar
+        sd.rounded_rectangle(
+            [sw // 2 - 108, sh - 46, sw // 2 + 108, sh - 34], 6,
+            fill=(216, 212, 236, 210),
+        )
+
+        # 9. Subtle vectorized diagonal studio glass reflection gradient across OLED
+        sheen_band = np.exp(-(((tx * 0.85 + ty * 0.55) - 0.36) / 0.19) ** 2)
+        sheen_top = np.clip(1.0 - ty * 1.15, 0.0, 1.0)
+        sheen_alpha = np.clip((sheen_band * 26.0 + sheen_top * 14.0), 0, 38).astype(np.uint8)
+        glass = np.zeros((sh, sw, 4), dtype=np.uint8)
+        glass[:, :, 0] = 240
+        glass[:, :, 1] = 244
+        glass[:, :, 2] = 255
+        glass[:, :, 3] = sheen_alpha
+        screen = Image.alpha_composite(screen, Image.fromarray(glass, mode="RGBA"))
+
+        # 10. Dynamic Island pill + optical camera lens on top of screen
+        sd2 = ImageDraw.Draw(screen, "RGBA")
+        di_w, di_h = 186, 46
+        di_x0, di_y0 = sw // 2 - di_w // 2, 18
+        sd2.rounded_rectangle(
+            [di_x0, di_y0, di_x0 + di_w, di_y0 + di_h], di_h // 2,
+            fill=(6, 6, 12, 255), outline=(42, 44, 62, 190), width=2,
+        )
+        # Front camera optical lens with sapphire reflection glint
+        cam_cx, cam_cy = di_x0 + di_w - 30, di_y0 + di_h // 2
+        sd2.ellipse([cam_cx - 12, cam_cy - 12, cam_cx + 12, cam_cy + 12],
+                    fill=(18, 22, 42, 255), outline=(56, 66, 108, 230), width=2)
+        sd2.ellipse([cam_cx - 6, cam_cy - 6, cam_cx + 6, cam_cy + 6], fill=(32, 54, 118, 255))
+        sd2.ellipse([cam_cx - 4, cam_cy - 5, cam_cx - 1, cam_cy - 2], fill=(186, 220, 255, 235))
+
+        # Apply OLED screen rounded mask and composite onto hardware bezel
+        screen.putalpha(_rounded_mask(sw, sh, scr_r))
+        body.alpha_composite(screen, (ox + scr_pad, scr_pad))
+
+        # 11. Fine recessed earpiece speaker grille slit in top bezel
+        bd2 = ImageDraw.Draw(body, "RGBA")
+        bd2.rounded_rectangle(
+            [ox + cw // 2 - 46, 14, ox + cw // 2 + 46, 21], 3,
+            fill=(26, 28, 40, 255), outline=(72, 76, 98, 175), width=1,
+        )
+
+        # Clean alpha-cutout drop shadow & tilt assembly
+        out_img = _assemble(body, (bw + 240, bh + 240), (120, 108), 34, outer_r, 38, alpha=165, tilt=tilt)
         _atomic_save(out_img, out)
     return out
 
@@ -312,8 +569,7 @@ def render_document_real_plate(tilt=-1.6):
         std, ink = ImageDraw.Draw(stamp), (178, 38, 44, 225)
         std.rounded_rectangle([14, 14, 626, 286], 26, outline=ink, width=13)
         std.rounded_rectangle([40, 40, 600, 260], 18, outline=ink, width=4)
-        from arabic_text import load_kufi_pil_font
-        font = load_kufi_pil_font(150, weight="Black")
+        font = _load_kufi_pil_font(150, weight="Black")
         std.text((320, 152), "مؤقت", font=font, fill=ink, anchor="mm",
                  direction="rtl", language="ar")
         holes = Image.effect_noise(stamp.size, 90).point(lambda v: 0 if v > 168 else 255)
@@ -409,25 +665,30 @@ def _needle_vertices(center, radius, value):
 
 
 def gauge_static(center, radius, accent, deep, light, cream="#FFF3D6"):
-    """Dial face + track arc + ticks wholly OUTSIDE the arc (ticks crossing
-    it were eaten by the lit arc — evaluator fix 2026-12-19)."""
+    """Dial face + WCAG 2.2 SC 1.4.11 track arc (>= 3.0:1 on BG & dial face) + ticks
+    wholly OUTSIDE the arc (ticks crossing it were eaten by the lit arc — evaluator fix 2026-12-19)."""
     m = _manim()
     cx, cy = center
+    dial_face = "#150833"
+    # Guarantee >= 3.0:1 SC 1.4.11 contrast against both C.BG (#12002B) and dial_face (#150833)
+    track_col = ensure_contrast(C.TRACK, dial_face, large=True, fallbacks=(C.BORDER, C.SLATE_LIGHT, C.CREAM))
+    track_col = ensure_contrast(track_col, C.BG, large=True, fallbacks=(C.BORDER, C.SLATE_LIGHT, C.CREAM))
+    minor_tick_col = ensure_contrast(C.SLATE_LIGHT, C.BG, large=True, fallbacks=(C.BORDER, C.CREAM))
     face = m.Sector(radius=radius * 0.905, start_angle=math.radians(GAUGE_START),
                     angle=math.radians(GAUGE_SWEEP), arc_center=[cx, cy, 0],
-                    fill_color="#150833", fill_opacity=0.66, stroke_color=accent,
+                    fill_color=dial_face, fill_opacity=0.66, stroke_color=accent,
                     stroke_width=max(2.0, radius * 1.5), stroke_opacity=0.20)
     parts = [face,
              _arc(center, radius * 0.74, GAUGE_START, GAUGE_SWEEP, accent,
                   max(2.0, radius * 1.4), 0.16),
-             _arc(center, radius, GAUGE_START, GAUGE_SWEEP, "#3A4666",
+             _arc(center, radius, GAUGE_START, GAUGE_SWEEP, track_col,
                   max(10, radius * 15), 0.85)]
     for v in range(0, 101, 10):
         a, major = math.radians(gauge_angle(v)), v % 50 == 0
         r1, r2 = radius * 1.115, radius * (1.235 if major else 1.19)
         parts.append(m.Line([cx + r1 * math.cos(a), cy + r1 * math.sin(a), 0],
                             [cx + r2 * math.cos(a), cy + r2 * math.sin(a), 0],
-                            color=cream if major else "#B9C9E4",
+                            color=cream if major else minor_tick_col,
                             stroke_width=max(3.5, radius * (4.6 if major else 3.1)),
                             stroke_opacity=1.0 if major else 0.92))
     return m.VGroup(*parts)
