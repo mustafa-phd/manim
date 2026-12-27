@@ -415,9 +415,9 @@ def export_youtube_upload_jpeg(
 ) -> dict[str, object]:
     """Export an upload-ready JPEG guaranteed `<= max_bytes` (YouTube Studio 2.0 MB limit).
 
-    Uses binary search over JPEG quality with 4:4:4 subsampling first for razor-sharp
-    Arabic display typography and emblem lines, falling back to 4:2:0 subsampling (and
-    lower quality / 1080p downscale only if an extreme synthetic input still exceeds `max_bytes`).
+    Fast-paths at `max_quality` with 4:4:4 subsampling first so compliant covers finish in
+    a single JPEG encode with zero wasted 1080p resize. Falls back to binary search, 4:2:0
+    subsampling, and lazy 1080p LANCZOS downscale only if the input exceeds `max_bytes`.
     Writes atomically via temp file + `os.replace`.
     """
     _require_pillow()
@@ -425,11 +425,7 @@ def export_youtube_upload_jpeg(
         raise ValueError(f"max_bytes must be positive, got {max_bytes}")
     rgb = img if img.mode == "RGB" else img.convert("RGB")
 
-    best_bytes: bytes | None = None
-    best_quality = min_quality
-    out_w, out_h = rgb.size
-
-    for candidate_img in (rgb, rgb.resize((FACEBOOK_THUMB_WIDTH, FACEBOOK_THUMB_HEIGHT), Image.Resampling.LANCZOS)):
+    def _search_candidate(candidate_img: Image.Image) -> tuple[bytes, int] | None:
         for subsampling, q_lo, q_hi in (
             (0, min_quality, max_quality),
             (2, min_quality, max_quality),
@@ -437,9 +433,19 @@ def export_youtube_upload_jpeg(
         ):
             if q_lo > q_hi:
                 continue
-            lo, hi = q_lo, q_hi
-            found_bytes: bytes | None = None
+            # Fast path: try highest quality first (1 encode for the 99% case)
+            hi_data = _encode_jpeg_bytes(candidate_img, quality=q_hi, subsampling=subsampling)
+            if len(hi_data) <= max_bytes:
+                return hi_data, q_hi
+            if q_lo == q_hi:
+                continue
+            # Fail fast to next tier if even q_lo exceeds max_bytes
+            lo_data = _encode_jpeg_bytes(candidate_img, quality=q_lo, subsampling=subsampling)
+            if len(lo_data) > max_bytes:
+                continue
+            found_bytes = lo_data
             found_q = q_lo
+            lo, hi = q_lo + 1, q_hi - 1
             while lo <= hi:
                 mid = (lo + hi) // 2
                 data = _encode_jpeg_bytes(candidate_img, quality=mid, subsampling=subsampling)
@@ -449,13 +455,23 @@ def export_youtube_upload_jpeg(
                     lo = mid + 1
                 else:
                     hi = mid - 1
-            if found_bytes is not None:
-                best_bytes = found_bytes
-                best_quality = found_q
-                out_w, out_h = candidate_img.size
-                break
-        if best_bytes is not None:
-            break
+            return found_bytes, found_q
+        return None
+
+    best_bytes: bytes | None = None
+    best_quality = min_quality
+    out_w, out_h = rgb.size
+
+    found = _search_candidate(rgb)
+    if found is not None:
+        best_bytes, best_quality = found
+    elif rgb.size != (FACEBOOK_THUMB_WIDTH, FACEBOOK_THUMB_HEIGHT):
+        # Lazy 1080p downscale ONLY when all 4K encoding tiers exceed max_bytes
+        resized = rgb.resize((FACEBOOK_THUMB_WIDTH, FACEBOOK_THUMB_HEIGHT), Image.Resampling.LANCZOS)
+        found = _search_candidate(resized)
+        if found is not None:
+            best_bytes, best_quality = found
+            out_w, out_h = resized.size
 
     if best_bytes is None:
         raise ValueError(

@@ -34,9 +34,19 @@ TPL_SCRIPTS = REPO_ROOT / "template" / "scripts"
 if str(TPL_SCRIPTS) not in sys.path:
     sys.path.append(str(TPL_SCRIPTS))
 
-from components import icons, realmedia  # noqa: E402
+from components import icons  # noqa: E402
+try:
+    from components import realmedia  # noqa: E402
+except ImportError:
+    realmedia = None  # type: ignore[assignment]
 from pipeline import audio_master, qc_core, qc_local  # noqa: E402
 import qc as template_qc  # noqa: E402
+
+
+def _require_realmedia():
+    if realmedia is None:
+        pytest.skip("components.realmedia optional dependencies (numpy/PIL) not installed")
+    return realmedia
 
 # Constructed via concatenation so repo-wide disclaimer scanners do not flag this test file.
 _BANNED_DISCLAIMERS = (
@@ -309,6 +319,7 @@ def test_sanitize_svg_strips_css_escapes_import_expression_moz_binding_and_exter
 
 
 def test_rasterize_svg_rejects_dtd_and_malformed_before_any_backend_runs(tmp_path, monkeypatch):
+    _require_realmedia()
     out_png = tmp_path / "out.png"
     fake_cairo = types.SimpleNamespace(svg2png=MagicMock())
     monkeypatch.setitem(sys.modules, "cairosvg", fake_cairo)
@@ -335,6 +346,7 @@ def test_rasterize_svg_rejects_dtd_and_malformed_before_any_backend_runs(tmp_pat
 
 
 def test_rasterize_svg_cairosvg_receives_sanitized_bytestring_never_raw_path(tmp_path, monkeypatch):
+    _require_realmedia()
     Image = pytest.importorskip("PIL.Image")
     dirty_svg = tmp_path / "dirty.svg"
     dirty_svg.write_text(
@@ -370,6 +382,7 @@ def test_rasterize_svg_cairosvg_receives_sanitized_bytestring_never_raw_path(tmp
 def test_rasterize_svg_cli_backends_receive_sanitized_temp_file_not_raw_path(
     tmp_path, monkeypatch, backend_bin
 ):
+    _require_realmedia()
     Image = pytest.importorskip("PIL.Image")
     dirty_svg = tmp_path / "dirty_cli.svg"
     dirty_svg.write_text(
@@ -419,6 +432,7 @@ def test_rasterize_svg_cli_backends_receive_sanitized_temp_file_not_raw_path(
 
 
 def test_rasterize_svg_chrome_cli_receives_sanitized_html_and_cleans_up(tmp_path, monkeypatch):
+    _require_realmedia()
     Image = pytest.importorskip("PIL.Image")
     dirty_svg = tmp_path / "dirty_chrome.svg"
     dirty_svg.write_text(
@@ -466,6 +480,7 @@ def test_rasterize_svg_chrome_cli_receives_sanitized_html_and_cleans_up(tmp_path
 
 
 def test_rasterize_svg_missing_file_returns_false(tmp_path):
+    _require_realmedia()
     assert realmedia._rasterize_svg_to_png(tmp_path / "does_not_exist.svg", tmp_path / "out.png") is False
 
 
@@ -488,6 +503,7 @@ def test_bundled_brand_logo_and_icon_packs_sanitize_cleanly():
 # ---------------------------------------------------------------------------
 
 def test_stat_keyed_4k_asset_hash_cache_avoids_rehashing_and_invalidates_on_change(tmp_path):
+    _require_realmedia()
     asset = tmp_path / "hero_4k.bin"
     payload_v1 = b"A" * (2 * 1024 * 1024)
     asset.write_bytes(payload_v1)
@@ -531,6 +547,7 @@ def test_stat_keyed_4k_asset_hash_cache_avoids_rehashing_and_invalidates_on_chan
 
 
 def test_realmedia_render_bg_plate_and_src_stamp_use_stat_keyed_hash_cache(tmp_path, monkeypatch):
+    _require_realmedia()
     Image = pytest.importorskip("PIL.Image")
     real_dir = tmp_path / "real"
     graded_dir = tmp_path / "graded"
@@ -1209,4 +1226,175 @@ def test_wave24a_flash_screener_catches_seam_straddling_flashes():
     pure_out = qc_core._analyze_rgb_frames_pure(strobe, 0.50, width=w, height=h)
     np_out = qc_core._analyze_rgb_frames_numpy(strobe, np, 0.50, width=w, height=h)
     assert pure_out == np_out
+
+
+# ---------------------------------------------------------------------------
+# 7. Wave 24D: Single-Pass PNG Decode, CSV Keyframe Probe, Flash Deduplication,
+#    JPEG Fast-Path & Headless Collection Safety
+# ---------------------------------------------------------------------------
+
+def test_wave24d_audit_rendered_pngs_single_pass_png_decode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    Image = pytest.importorskip("PIL.Image")
+    clean_png = tmp_path / "clean.png"
+    im_clean = Image.new("RGB", (320, 180), (18, 0, 43))
+    for y in range(40, 120):
+        for x in range(80, 240):
+            im_clean.putpixel((x, y), (240, 210, 90))
+    im_clean.save(clean_png)
+
+    bad_png = tmp_path / "bad.png"
+    im_bad = Image.new("RGB", (320, 180), (255, 255, 255))
+    im_bad.save(bad_png)
+
+    open_calls: list[str] = []
+    orig_open = Image.open
+
+    def _spy_open(fp, *args, **kwargs):
+        open_calls.append(Path(fp).name)
+        return orig_open(fp, *args, **kwargs)
+
+    monkeypatch.setattr(Image, "open", _spy_open)
+    res = qc_local.audit_rendered_pngs([clean_png, bad_png])
+    assert open_calls == ["clean.png", "bad.png"], f"Expected 1 Image.open per PNG, got {open_calls}"
+    assert res["ok"] is False
+    assert len(res["results"]) == 2
+    assert res["results"][0]["ok"] is True
+    assert res["results"][0]["visual_qc"]["ok"] is True
+    assert res["results"][1]["ok"] is False
+    assert res["results"][1]["visual_qc"]["ok"] is False
+
+
+def test_wave24d_probe_export_keyframes_compact_csv_and_safe_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    seen_cmds: list[list[str]] = []
+
+    def _fake_run(cmd, **kwargs):
+        seen_cmds.append(list(cmd))
+        assert kwargs.get("timeout", 0) > 0
+        csv_out = "0.000000,K__\n0.016667,___\n0.033333,___\n0.050000,K__\n0.066667,___\n"
+        return subprocess.CompletedProcess(cmd, 0, stdout=csv_out, stderr="")
+
+    monkeypatch.setattr(qc_local.subprocess, "run", _fake_run)
+    stats = qc_local._probe_export_keyframes("-leading_dash.mp4", timeout=15)
+    assert stats == {"total_frames": 5, "keyframe_indices": [0, 3], "max_gop_frames": 3}
+    assert qc_local.probe_keyframes is qc_local._probe_export_keyframes
+
+    cmd = seen_cmds[0]
+    assert "-show_entries" in cmd and "packet=pts_time,flags" in cmd
+    assert "-of" in cmd and "csv=p=0" in cmd
+    assert "json" not in cmd
+    assert "-i" in cmd and cmd[cmd.index("-i") + 1] == "./-leading_dash.mp4"
+
+    with pytest.raises(ValueError, match="control characters"):
+        qc_local._probe_export_keyframes("bad\npath.mp4")
+
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        monkeypatch.undo()
+        mp4 = tmp_path / "gop_test.mp4"
+        enc = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=0x12002B:s=160x90:d=0.6:r=10",
+                "-c:v", "libx264", "-g", "3", "-keyint_min", "3", "-sc_threshold", "0",
+                "-pix_fmt", "yuv420p", str(mp4),
+            ],
+            capture_output=True, text=True, timeout=30,
+        )
+        assert enc.returncode == 0, enc.stderr
+        real_stats = qc_local._probe_export_keyframes(mp4, timeout=15)
+        assert real_stats["total_frames"] == 6
+        assert real_stats["keyframe_indices"] == [0, 3]
+        assert real_stats["max_gop_frames"] == 3
+
+
+def test_wave24d_qc_local_flash_helpers_deduplicated_from_qc_core():
+    flash_helpers = (
+        "_resolve_flash_sample_fps",
+        "_grid_block_slices",
+        "_worst_1s_opposing_transitions",
+        "_analyze_rgb_frames_numpy",
+        "_analyze_rgb_frames_pure",
+        "analyze_rgb_frames",
+        "_stream_rgb24_frames",
+        "flash_screen",
+    )
+    for name in flash_helpers:
+        assert getattr(qc_local, name) is getattr(qc_core, name), (
+            f"qc_local.{name} must be imported directly from pipeline.qc_core"
+        )
+
+    qc_tree = ast.parse((REPO_ROOT / "pipeline" / "qc_local.py").read_text(encoding="utf-8"))
+    local_defs = {
+        node.name
+        for node in ast.walk(qc_tree)
+        if isinstance(node, ast.FunctionDef) and node.name in set(flash_helpers)
+    }
+    assert local_defs == set(), f"Found duplicated flash helpers in pipeline/qc_local.py: {sorted(local_defs)}"
+
+
+def test_wave24d_export_youtube_upload_jpeg_fast_path_and_lazy_resize(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    Image = pytest.importorskip("PIL.Image")
+    from pipeline import thumbnail_gen as tg
+
+    # Clean indigo cover fits well under 2 MB at quality=95: must finish in 1 encode & 0 resizes
+    clean_img = Image.new("RGB", (3840, 2160), (18, 0, 43))
+    encode_calls: list[tuple[tuple[int, int], int, int]] = []
+    resize_calls: list[tuple[int, int]] = []
+    orig_encode = tg._encode_jpeg_bytes
+    orig_resize = Image.Image.resize
+
+    def _spy_encode(rgb_img, quality, subsampling=0):
+        encode_calls.append((rgb_img.size, int(quality), int(subsampling)))
+        return orig_encode(rgb_img, quality=quality, subsampling=subsampling)
+
+    def _spy_resize(self, size, *args, **kwargs):
+        resize_calls.append(tuple(size))
+        return orig_resize(self, size, *args, **kwargs)
+
+    monkeypatch.setattr(tg, "_encode_jpeg_bytes", _spy_encode)
+    monkeypatch.setattr(Image.Image, "resize", _spy_resize)
+
+    dest_fast = tmp_path / "fast.jpg"
+    meta_fast = tg.export_youtube_upload_jpeg(clean_img, dest_fast, max_bytes=2_000_000)
+    assert dest_fast.is_file()
+    assert meta_fast["youtube_upload_quality"] == 95
+    assert meta_fast["youtube_upload_bytes"] <= 2_000_000
+    assert len(encode_calls) == 1, f"Expected single-pass encode at q=95, got {encode_calls}"
+    assert encode_calls[0] == ((3840, 2160), 95, 0)
+    assert resize_calls == [], f"Expected zero wasted 1080p resizes, got {resize_calls}"
+
+    # Tight budget on high-entropy image: verify binary search respects max_bytes and only resizes when needed
+    np = pytest.importorskip("numpy")
+    rng = np.random.default_rng(42)
+    noisy = Image.fromarray(rng.integers(0, 256, size=(2160, 3840, 3), dtype=np.uint8), mode="RGB")
+    encode_calls.clear()
+    resize_calls.clear()
+    dest_tight = tmp_path / "tight.jpg"
+    meta_tight = tg.export_youtube_upload_jpeg(noisy, dest_tight, max_bytes=250_000)
+    assert dest_tight.is_file()
+    assert meta_tight["youtube_upload_bytes"] <= 250_000
+    assert len(resize_calls) == 1
+    assert meta_tight["youtube_upload_width"] == tg.FACEBOOK_THUMB_WIDTH
+    assert meta_tight["youtube_upload_height"] == tg.FACEBOOK_THUMB_HEIGHT
+
+
+def test_wave24d_headless_collection_without_optional_deps():
+    code = (
+        "import sys\n"
+        "for m in ('manim', 'PIL', 'PIL.Image', 'numpy', 'cairosvg', 'tkinter'):\n"
+        "    sys.modules[m] = None\n"
+        "import pytest\n"
+        "sys.exit(pytest.main(['tests/test_suite_qc_perf_security.py', '--collect-only', '-q']))\n"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res.returncode == 0, f"Headless pytest collection failed:\n{res.stdout}\n{res.stderr}"
+
 
