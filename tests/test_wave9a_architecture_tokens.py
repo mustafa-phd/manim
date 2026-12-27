@@ -321,3 +321,93 @@ def test_owner_standards_strict_kufi_and_terminology():
         text = path.read_text(encoding="utf-8")
         assert banned_google not in text, f"Forbidden spelling found in {path.name}"
         assert banned_disclaimer not in text, f"Banned disclaimer found in {path.name}"
+
+
+# ---------------------------------------------------------------------------
+# 8. Owner Visual Feedback: Real Photographic Plates & Maximum Icon Simplicity
+# ---------------------------------------------------------------------------
+
+def test_plates_always_load_real_photos_and_fallback_to_clean_dark_indigo(tmp_path):
+    """Real local photos in assets/real/ must ALWAYS be loaded directly (never replaced
+    by procedural yellow/indigo art); missing photos attempt media_selector real-photo
+    resolution and fall back to a clean minimal dark indigo backdrop if unavailable."""
+    import numpy as np
+    from PIL import Image
+    from components import plates
+
+    real_root = tmp_path / "real"
+    ch_dir = real_root / "ch02_04"
+    ch_dir.mkdir(parents=True)
+
+    # 1. Existing real photo is loaded directly without invoking resolver
+    photo_path = ch_dir / "real_city.jpg"
+    Image.new("RGB", (640, 360), (20, 140, 190)).save(photo_path, quality=95)
+
+    resolver_calls: list[tuple[str, bool]] = []
+
+    def _spy_resolver(rel: str, fetch_remote: bool = True):
+        resolver_calls.append((rel, fetch_remote))
+        # Simulate media_selector falling back to noisy yellow/indigo procedural plate
+        dest = real_root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (640, 360), (240, 210, 40)).save(dest)
+        return {"source_type": "procedural_4k_plate", "ai_fallback": True}
+
+    prev = plates._ASSET_RESOLVER
+    plates.register_asset_resolver(_spy_resolver)
+    try:
+        eng = plates.ChapterPlateEngine("ch02_04", real_root=real_root)
+        loaded = eng.open("real_city.jpg")
+        assert resolver_calls == [], "Existing local real photo must never invoke resolver"
+        arr = np.asarray(loaded)
+        assert arr[:, :, 2].mean() > 150, "Real photo pixels must be preserved"
+
+        # 2. Missing photo tries resolver with fetch_remote=True, rejects procedural yellow/indigo
+        #    art, and falls back to clean minimal dark indigo backdrop (zero yellow noise).
+        fallback_img = eng.open("missing_photo.jpg")
+        assert resolver_calls == [("ch02_04/missing_photo.jpg", True)]
+        fb_arr = np.asarray(fallback_img)
+        assert fb_arr[:, :, 0].mean() < 30, "Clean dark indigo fallback must have zero yellow/red noise"
+        assert fb_arr[:, :, 1].mean() < 15, "Clean dark indigo fallback must have zero green/yellow noise"
+        assert fb_arr[:, :, 2].mean() < 55, "Clean dark indigo fallback must stay deep dark indigo"
+        assert not (ch_dir / "missing_photo.jpg").exists(), "Procedural fallback file must not pollute assets/real"
+    finally:
+        plates.register_asset_resolver(prev)
+
+
+def test_visual_simplicity_no_pyramid_tower_or_cluttered_icon_stacks():
+    """Verify maximum visual simplicity:
+    - building_tower_3d uses uniform non-tapering geometry (no stepped pyramid)
+    - shorts/cards.py load_multicolor_icon has clean circular frame + single icon (no floating dot)
+    - components/icons.py exposes simple_icon()
+    - shorts/scene.py _build_studio_backdrop has zero yellow/gold procedural circles
+    """
+    from components import icons, three_d
+    from shorts.cards import load_multicolor_icon
+
+    # 1. building_tower_3d has uniform widths across all tiers (no pyramid taper)
+    tower = three_d.building_tower_3d(
+        label="أوراق ومراجعات",
+        floors=4,
+        width=1.65,
+        depth=1.25,
+        floor_height=0.36,
+        icon_name="file-earmark-text-fill",
+    )
+    tier_widths = [tier.submobjects[0].width for tier in tower.tiers.submobjects]
+    assert max(tier_widths) - min(tier_widths) < 1e-3, f"Pyramid taper detected: {tier_widths}"
+    assert tower.podium.width <= tower.tiers.submobjects[0].submobjects[0].width * 1.08
+
+    # 2. load_multicolor_icon has only outer frame + single icon (2 submobjects, no floating accent_dot)
+    ic_badge = load_multicolor_icon("file-lines", pack="fa_pro/duotone")
+    assert len(ic_badge.submobjects) == 2
+
+    # 3. simple_icon returns a clean single icon from icons/
+    simple = icons.simple_icon("file-lines")
+    assert simple.width > 0 and simple.height > 0
+
+    # 4. shorts/scene.py _build_studio_backdrop has no procedural glow_gold/glow_top/glow_mid circles
+    scene_src = (REPO_ROOT / "shorts" / "scene.py").read_text(encoding="utf-8")
+    assert "glow_gold" not in scene_src
+    assert "glow_top" not in scene_src
+
