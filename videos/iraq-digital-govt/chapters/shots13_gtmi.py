@@ -2,7 +2,9 @@
 
 from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, Line, Scene, VGroup
 
-from chapters._helpers import cine_linear_hud as cine
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               cine_linear_hud as cine)
+from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     VIOLET, bar_chart_3d, bottom_note, clamp_safe, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
@@ -14,9 +16,33 @@ from components.shot_helpers import (CH11_PLATES, gauge,
 from pipeline.theme import C
 
 CREAM = C.CREAM
+_CAPTION_FLOOR_Y = -2.75
 
 
-def chips_row(items, anchor=None, buff=0.45, size=44):
+def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
+                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF):
+    """Fit and position foreground content inside SMPTE 10% margins and above the
+    bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
+    if mob.width > max_width:
+        mob.scale(max_width / mob.width)
+    if mob.height > max_height:
+        mob.scale(max_height / mob.height)
+    if edge is not None:
+        mob.to_corner(DOWN + edge, buff=bottom_buff)
+    else:
+        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
+    if mob.get_left()[0] < -SAFE_X:
+        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
+    if mob.get_right()[0] > SAFE_X:
+        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
+    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
+        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
+    if mob.get_top()[1] > SAFE_Y:
+        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
+    return mob
+
+
+def chips_row(items, anchor=None, buff=0.40, size=44):
     """Build an RTL row of cream chips positioned relationally below `anchor`."""
     mobs = [big(t, size=size, color=CREAM) for t in items]
     row = rtl_row(*mobs, buff=0.85)
@@ -24,7 +50,9 @@ def chips_row(items, anchor=None, buff=0.45, size=44):
     if anchor is not None:
         row.next_to(anchor, DOWN, buff=buff)
     else:
-        row.to_edge(DOWN, buff=0.48)
+        row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+    if row.get_bottom()[1] < _CAPTION_FLOOR_Y:
+        row.shift(UP * (_CAPTION_FLOOR_Y - row.get_bottom()[1]))
     clamp_safe(row)
     return mobs
 
@@ -59,10 +87,8 @@ class S102GtmiRecall(Scene):
         tag = bignum("GTMI 2025 · 0-100", size=38, color=SKY)
         right_col = Group(tag, col).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
 
-        layout = Group(gauge_col, right_col).arrange(RIGHT, buff=0.95)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(gauge_col, right_col).arrange(RIGHT, buff=0.85)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         steps = [
             (Group(tag, col), "rise"),
             (g, "fade"), (needle, "sweep", needle_final),
@@ -96,10 +122,8 @@ class S102bCore60(Scene):
         hundred = bignum("100", size=38, color=CREAM).next_to(track, UP, buff=0.18)
         col_grp = Group(track, fill, fill_final, base, zero, hundred)
 
-        layout = Group(col_grp, hero).arrange(RIGHT, buff=1.55)
-        fit(layout, HEADLINE_MAX_WIDTH)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(col_grp, hero).arrange(RIGHT, buff=1.35)
+        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
         cine(self, p, headline("الأنظمة: فوق النصف", size=64),
              [(hero, "pop"), (Group(track, base, zero, hundred), "fade"),
               (fill, "sweep", fill_final)])
@@ -118,12 +142,12 @@ class S103Services64(Scene):
                     bignum("64", size=185, color=TEAL), buff=0.34),
             big("تقديم الخدمات", size=54, color=CREAM),
         ).arrange(DOWN, buff=0.28)
-        grp, fill, fill_final = hbar(63.88, TEAL, (0.0, 0.0), width=9.6, height=0.72)
+        grp, fill, fill_final = hbar(63.88, TEAL, (0.0, 0.0), width=9.6, height=0.68)
         bar_bundle = Group(grp, fill, fill_final)
-        stack = Group(hero, bar_bundle).arrange(DOWN, buff=0.65)
-        stack.to_edge(DOWN, buff=0.62)
-        clamp_safe(stack)
-        chips = chips_row(["منصات", "واجهات", "إلكترونية"], anchor=bar_bundle, buff=0.55)
+        chips = [big(t, size=44, color=CREAM) for t in ("منصات", "واجهات", "إلكترونية")]
+        chips_grp = rtl_row(*chips, buff=0.85)
+        stack = Group(hero, bar_bundle, chips_grp).arrange(DOWN, buff=0.45)
+        _place_caption_safe(stack, max_width=10.5, max_height=4.65)
         cine(self, p, headline("الخدمات: الأقوى", size=64),
              [(hero, "pop"), (grp, "fade"), (fill, "sweep", fill_final)]
              + [(c, "rise") for c in chips])
@@ -165,10 +189,8 @@ class S104Enablers36(Scene):
         )
         ingredients = Group(row1, row2).arrange(DOWN, buff=0.75)
 
-        layout = Group(ring_bundle, ingredients).arrange(RIGHT, buff=0.85)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(ring_bundle, ingredients).arrange(RIGHT, buff=0.75)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("الممكنات: متأخرة", size=64),
              [(grp, "fade"), (lit0, "sweep", lit), (hero, "pop"),
               (row1, "rise"), (row2, "rise")])
@@ -206,10 +228,8 @@ class S105Engagement25(Scene):
         col = fit(VGroup(*parts).arrange(DOWN, buff=0.4, aligned_edge=RIGHT), 4.4)
         left_col = Group(hero, col).arrange(DOWN, buff=0.55, aligned_edge=RIGHT)
 
-        layout = Group(left_col, right_col).arrange(RIGHT, buff=0.95)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.6)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(left_col, right_col).arrange(RIGHT, buff=0.85)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("المشاركة: الأضعف", size=64),
              [(Group(dots, quarter), "grow"), (hero, "pop")]
              + [(t, "rise") for t in parts])
@@ -253,13 +273,10 @@ class S106CoreAndTotal(Scene):
             tilt_deg=(10, 12),
         )
         frame_3d_safe(total_plaque)
-        note = bottom_note("أرقام المحاور مقرّبة · الكلية محسوبة قبل التقريب", -3.12)
-        clamp_safe(note)
-
-        main_row = rtl_row(pillars_3d, total_plaque, buff=0.55)
-        fit(main_row, HEADLINE_MAX_WIDTH)
-        main_row.next_to(note, UP, buff=0.38)
-        clamp_safe(main_row)
+        note = bottom_note("أرقام المحاور مقرّبة · الكلية محسوبة قبل التقريب", -2.55)
+        main_row = rtl_row(pillars_3d, total_plaque, buff=0.50)
+        layout = Group(main_row, note).arrange(DOWN, buff=0.32)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("المحصلة: أقل من النصف", size=64),
              [(pillars_3d.base, "fade"), (pillars_3d.bars, "grow"),
               (pillars_3d.callouts, "pop"), (pillars_3d.labels, "rise"),
@@ -291,10 +308,8 @@ class S107RealProblem(Scene):
 
         rows_stack = Group(*row_bundles).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
         verdict = fit(big("الواجهة تشتغل… الحوكمة متأخرة", size=54, color=GOLD), HEADLINE_MAX_WIDTH)
-        layout = Group(rows_stack, verdict).arrange(DOWN, buff=0.58)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.4)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = Group(rows_stack, verdict).arrange(DOWN, buff=0.45)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
 
         steps = []
         for lab, grp, num_m, fill, fill_final in row_meta:
@@ -325,8 +340,7 @@ class S108SaudiJordan(Scene):
             tilt_deg=(12, -14),
         )
         frame_3d_safe(chart_3d)
-        chart_3d.to_edge(DOWN, buff=0.88)
-        clamp_safe(chart_3d)
+        _place_caption_safe(chart_3d, max_width=10.5, max_height=4.65)
         cine(self, p, headline("العراق وجيرانه", size=64).shift(UP * 0.10),
              [(chart_3d.base, "fade"), (chart_3d.bars, "grow"),
               (chart_3d.callouts, "pop"), (chart_3d.labels, "rise")])
@@ -371,18 +385,15 @@ class S109JordanOneEntity(Scene):
             tilt_deg=(9, 10),
         )
         frame_3d_safe(after)
-        main_row = rtl_row(before, mid, after, buff=0.36)
-        fit(main_row, HEADLINE_MAX_WIDTH)
-        main_row.to_edge(DOWN, buff=0.62)
-        clamp_safe(main_row)
+        main_row = rtl_row(before, mid, after, buff=0.34)
 
         strip_text = fit(big("مع هيئة تنظيم مستقلة", size=46, color=CREAM), 7.2)
         strip_grp = label_plate(
             strip_text, SKY, pad_x=0.45, pad_y=0.18, fill=C.SHADOW,
             opacity=0.92, radius=0.24, stroke_width=3,
         )
-        strip_grp.next_to(main_row, DOWN, buff=0.42)
-        clamp_safe(strip_grp)
+        layout = Group(main_row, strip_grp).arrange(DOWN, buff=0.36)
+        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("الأردن: تحويل لا إضافة", size=64),
              [(before, "grow"), (mid, "pop"), (after, "grow"), (strip_grp, "rise")])
 
@@ -420,9 +431,7 @@ class S110Benchmark(Scene):
             ]
         ]
         col = fit(VGroup(*rows).arrange(DOWN, buff=0.82, aligned_edge=RIGHT), 4.6)
-        layout = rtl_row(base, col, buff=1.15)
-        fit(layout, HEADLINE_MAX_WIDTH)
-        layout.to_edge(DOWN, buff=0.62)
-        clamp_safe(layout)
+        layout = rtl_row(base, col, buff=1.05)
+        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
         cine(self, p, headline("قبل الحكم", size=72),
              [(base, "rise")] + [(r, "rise") for r in rows])

@@ -3,14 +3,14 @@
 from functools import partial
 
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, Dot, Group, LaggedStart,
-                   Line, MoveAlongPath, Rectangle, Scene, Succession, VGroup)
+                   Line, MoveAlongPath, Scene, Succession, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                cine_graph_hud as cine, framed_portrait_clean)
-from pipeline.common import (CORAL, GOLD, SKY, TEAL, building_tower_3d, clamp_safe,
-                    fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, label_plate, rtl_row)
-from components.cards import info_card, paper_sheet
+from pipeline.common import (CORAL, GOLD, SKY, TEAL, building_tower_3d,
+                             clamp_safe, fit, frame_3d_safe, headline, icon,
+                             institutional_plaque_3d, rtl_row)
+from components.cards import paper_sheet
 from components.charts import rtl_timeline_3d
 from components.shot_helpers import (ch08_plate as plate,
                                      count_motion, head_q, link,
@@ -36,11 +36,10 @@ play_rehook_beat = partial(
 
 
 class S66NoExplanation(Scene):
-    """One blank official answer sheet with ruled lines and ؟ where the answer
-    should be, paired with «بلا تفسير رسمي منشور»."""
+    """One blank official answer sheet with ؟ paired with «بلا تفسير رسمي»."""
     def construct(self):
-        p = bg(A + "empty_office.jpg", darken=0.60, tint=0.30,
-               scrims=(("top", 0.72, 0.38), ("bottom", 0.78, 0.46),
+        p = bg(A + "empty_office.jpg", darken=0.56, tint=0.32,
+               scrims=(("top", 0.76, 0.40), ("bottom", 0.82, 0.48),
                        ("left", 0.80, 0.62)))
         cw, ch = 4.4, 4.6
         halo = glow((251, 113, 133), width=6.0, alpha=110)
@@ -60,10 +59,10 @@ class S66NoExplanation(Scene):
         words = VGroup(
             big("بلا تفسير", size=84, color=C.CORAL_LIGHT),
             big("رسمي منشور", size=84, color=CREAM),
-        ).arrange(DOWN, buff=0.30)
+        ).arrange(DOWN, buff=0.28)
         fit(words, 6.0)
         layout = Group(words, page_bundle).arrange(RIGHT, buff=0.72)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
+        fit(layout, HEADLINE_MAX_WIDTH)
         if layout.height > 4.55:
             layout.scale_to_fit_height(4.55)
         layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
@@ -83,12 +82,12 @@ class S66NoExplanation(Scene):
 class S67Founded2003(Scene):
     """3D RTL timeline: 2003 founding -> 2015 merger -> 2026 name disappeared."""
     def construct(self):
-        p = plate("datacenter2.jpg", darken=0.55, tint=0.5)
+        p = plate("datacenter2.jpg", darken=0.52, tint=0.50)
         tl = rtl_timeline_3d(
             [
                 ("2003", "تأسيس الوزارة", GOLD),
-                ("2015", "دمج بالتعليم العالي", SKY),
-                ("2026", "اختفى اسم العلوم من الموقع", CORAL),
+                ("2015", "دمج بالتعليم", SKY),
+                ("2026", "اختفاء اسم العلوم", CORAL),
             ],
             width=9.8,
             pillar_height=0.85,
@@ -106,22 +105,16 @@ class S67Founded2003(Scene):
 
 
 class S68Merged2015(Scene):
-    """Reported ~11,000 staff (right) separated from the 2015 merger tower (left)."""
+    """Reported ~11,000 staff (right) separated from the 2015 merger tower & portrait (left)."""
     def construct(self):
-        p = plate("ch05_07/antar_square.jpg", darken=0.78, tint=0.32)
-        approx = big("حوالي", size=52, color=CREAM)
-        total = counter(11000, size=170, color=GOLD)
+        p = plate("ch05_07/antar_square.jpg", darken=0.72, tint=0.34)
+        approx = big("حوالي", size=50, color=CREAM)
+        total = counter(11000, size=168, color=GOLD)
         who = big("موظف", size=58, color=CREAM)
-        attrib = rtl_row(
-            big("حسب منقول", size=38, color=SKY),
-            bignum("2016", size=46, color=SKY),
-            buff=0.26,
-        )
-        fit(attrib, 4.4)
-        right_col = VGroup(approx, total, who, attrib).arrange(DOWN, buff=0.24)
+        right_col = VGroup(approx, total, who).arrange(DOWN, buff=0.22)
         approx.align_to(total, RIGHT)
 
-        sep = link([0, 1.9, 0], [0, -1.9, 0], GOLD, 0.5, 5)
+        sep = link([0, 1.85, 0], [0, -1.85, 0], GOLD, 0.5, 5)
         tower_3d = building_tower_3d(
             floors=4,
             width=1.35,
@@ -139,10 +132,10 @@ class S68Merged2015(Scene):
         )
         abadi_tag = big("حكومة العبادي", size=38, color=SKY)
         portrait_col = Group(portrait, abadi_tag).arrange(DOWN, buff=0.12)
-        year = bignum("2015", size=92, color=CREAM)
+        year = bignum("2015", size=90, color=CREAM)
         merged = big("دمج بالتعليم العالي", size=44, color=CREAM)
         top_left = Group(tower_3d, portrait_col).arrange(RIGHT, buff=0.36)
-        left_col = Group(top_left, year, merged).arrange(DOWN, buff=0.22)
+        left_col = Group(top_left, year, merged).arrange(DOWN, buff=0.20)
 
         layout = Group(left_col, sep, right_col).arrange(RIGHT, buff=0.55)
         fit(layout, HEADLINE_MAX_WIDTH)
@@ -151,23 +144,23 @@ class S68Merged2015(Scene):
         layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
         cine(self, p, headline("وزارة العلوم والتكنولوجيا", size=62),
-             [approx, total, who, attrib, sep, tower_3d, portrait, abadi_tag, year, merged],
+             [approx, total, who, sep, tower_3d, portrait, abadi_tag, year, merged],
              motion=count_motion(total, 11000, 1.4))
 
 
 class S69NineYears(Scene):
     """~9 years without a law between 2015 merger (right) and 2024 Law 17 (left)."""
     def construct(self):
-        p = plate("s69_nine_years_limbo.jpg", darken=0.88, tint=0.28)
+        p = plate("s69_nine_years_limbo.jpg", darken=0.82, tint=0.30)
         y1 = VGroup(
             bignum("2015", size=104, color=CORAL),
             big("الدمج", size=50, color=CORAL),
-        ).arrange(DOWN, buff=0.26)
+        ).arrange(DOWN, buff=0.24)
         y2 = VGroup(
             bignum("2024", size=104, color=TEAL),
             rtl_row(big("قانون", size=50, color=TEAL),
                     bignum("17", size=74, color=TEAL), buff=0.2),
-        ).arrange(DOWN, buff=0.26)
+        ).arrange(DOWN, buff=0.24)
         dots_row = VGroup(*[Dot(radius=0.075, color=GOLD) for _ in range(9)]).arrange(LEFT, buff=0.65)
         span = VGroup(
             link(dots_row.get_right(), dots_row.get_left(), GOLD, 0.35, 5),
@@ -177,10 +170,10 @@ class S69NineYears(Scene):
         hero = rtl_row(big("نحو", size=68, color=CREAM), nine,
                        big("سنين", size=68, color=CREAM), buff=0.38)
         lab = big("بلا قانون", size=64, color=CORAL)
-        mid_col = VGroup(hero, span, lab).arrange(DOWN, buff=0.45)
+        mid_col = VGroup(hero, span, lab).arrange(DOWN, buff=0.42)
 
         layout = rtl_row(y1, mid_col, y2, buff=0.35)
-        fit(layout, HEADLINE_MAX_WIDTH + 1.0)
+        fit(layout, HEADLINE_MAX_WIDTH)
         if layout.height > 4.60:
             layout.scale_to_fit_height(4.60)
         layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
@@ -204,7 +197,7 @@ class S70Law17(Scene):
             title="دمج مثبّت",
             icon_name="mortarboard-fill",
             width=3.85,
-            height=1.75,
+            height=1.70,
             depth=0.28,
             accent=TEAL,
             body_color=C.SURFACE,
@@ -216,7 +209,7 @@ class S70Law17(Scene):
             title="هيئة البحث العلمي",
             icon_name="beaker-fill",
             width=3.85,
-            height=1.75,
+            height=1.70,
             depth=0.28,
             accent=SKY,
             body_color=C.SURFACE,
@@ -228,7 +221,7 @@ class S70Law17(Scene):
         left_col = Group(*results).arrange(DOWN, buff=0.45)
 
         layout = Group(left_col, right_col).arrange(RIGHT, buff=2.2)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
+        fit(layout, HEADLINE_MAX_WIDTH)
         if layout.height > 4.60:
             layout.scale_to_fit_height(4.60)
         layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
@@ -258,22 +251,17 @@ class S70Law17(Scene):
 
 
 class S71FourThousand(Scene):
-    """~4,000 staff & researchers (on a contrast plate) beside the 2024-2026 bar."""
+    """Box-free ~4,000 staff & researchers beside the 2024-2026 bar."""
     def construct(self):
-        p = plate("s71_four_thousand_researchers.jpg", darken=0.66, tint=0.4)
+        p = plate("s71_four_thousand_researchers.jpg", darken=0.58, tint=0.42)
         approx = big("حوالي", size=48, color=CREAM)
-        total = counter(4000, size=155, color=GOLD)
-        who = big("موظف وباحث", size=50, color=CREAM)
-        attrib = big("حسب الكوادر", size=44, color=SKY)
-        right_body = VGroup(approx, total, who, attrib).arrange(DOWN, buff=0.22)
+        total = counter(4000, size=158, color=GOLD)
+        who = big("موظف وباحث", size=52, color=CREAM)
+        right_body = VGroup(approx, total, who).arrange(DOWN, buff=0.22)
         approx.align_to(total, RIGHT)
-        backing_grp = label_plate(
-            right_body, GOLD, pad_x=0.52, pad_y=0.32, fill=C.BG,
-            opacity=0.86, radius=0.18, stroke_width=4,
-        )
 
-        y1 = bignum("2024", size=66, color=CREAM)
-        y2 = bignum("2026", size=66, color=CREAM)
+        y1 = bignum("2024", size=68, color=CREAM)
+        y2 = bignum("2026", size=68, color=CREAM)
         years_row = rtl_row(y1, y2, buff=1.55)
         span_line = link(
             [years_row.get_right()[0] - 0.35, 0, 0],
@@ -287,8 +275,8 @@ class S71FourThousand(Scene):
         )
         left_col = VGroup(years_row, bar).arrange(DOWN, buff=0.42)
 
-        layout = Group(left_col, backing_grp).arrange(RIGHT, buff=0.85)
-        fit(layout, HEADLINE_MAX_WIDTH + 0.8)
+        layout = Group(left_col, right_body).arrange(RIGHT, buff=0.95)
+        fit(layout, HEADLINE_MAX_WIDTH)
         if layout.height > 4.60:
             layout.scale_to_fit_height(4.60)
         layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
@@ -303,23 +291,16 @@ class S71FourThousand(Scene):
             )
 
         cine(self, p, headline("ما لحگت تستقر", size=68),
-             [backing_grp, y1, bar, traveller, y2], motion=go)
+             [right_body, y1, bar, traveller, y2], motion=go)
 
 
 class S72Protests(Scene):
-    """University of Baghdad gate tagged صورة تعبيرية with two bottom fears."""
+    """University of Baghdad gate with box-free bottom fears."""
     def construct(self):
-        p = plate("univ_gate_baghdad.jpg", darken=0.72, tint=0.34)
-        tag_t = big("بوابة جامعية · صورة تعبيرية", size=38, color=CREAM)
-        tag = label_plate(
-            tag_t, GOLD, pad_x=0.30, pad_y=0.18, fill=C.BG,
-            opacity=0.90, radius=0.14, stroke_width=3,
-        )
-        tag.to_corner(UP + RIGHT, buff=0.48).shift(DOWN * 1.15)
-        clamp_safe(tag)
+        p = plate("univ_gate_baghdad.jpg", darken=0.64, tint=0.36)
 
-        fear1 = big("بلا قانون منظّم", size=44, color=CREAM)
-        fear2 = big("خوف على المخصصات", size=44, color=CORAL)
+        fear1 = big("بلا قانون منظّم", size=46, color=CREAM)
+        fear2 = big("خوف على المخصصات", size=46, color=CORAL)
         mega = Group(
             glow((251, 113, 133), width=3.0, alpha=130),
             Circle(radius=0.52, fill_color=C.BG, fill_opacity=0.88,
@@ -327,7 +308,7 @@ class S72Protests(Scene):
             icon("megaphone-fill", CORAL, 0.66),
         )
         bottom_row = Group(fear2, mega, fear1).arrange(RIGHT, buff=0.65)
-        fit(bottom_row, HEADLINE_MAX_WIDTH + 0.8)
+        fit(bottom_row, HEADLINE_MAX_WIDTH)
         bottom_row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(bottom_row)
 
@@ -344,66 +325,51 @@ class S72Protests(Scene):
             )
 
         cine(self, p, headline("الكوادر بالجادرية", size=70),
-             [tag, fear1, mega, fear2], motion=go)
+             [fear1, mega, fear2], motion=go)
 
 
 class S73PmGuarantee(Scene):
-    """PM directive guarantee badge separated from Ali Al-Zaidi portrait vs «مو بقانون» stamp."""
+    """Box-free guarantee shot: Ali Al-Zaidi bordered portrait separated from «ضمانة / بقاء المخصصات / مو بقانون» (zero «رئيس الوزراء» on-screen; voiceover only)."""
     def construct(self):
-        # Clean, text-free Baghdad architecture plate with strong dark contrast scrims
-        # so zero bright English legal contract text bleeds behind Arabic captions or stamp.
+        # Clean Baghdad architecture plate with strong dark contrast scrims
         p = bg(
             A + "baghdad_arches_fix2.jpg",
-            darken=0.40,
+            darken=0.38,
             tint=0.46,
             scrims=(
                 ("top", 0.92, 0.42),
                 ("bottom", 0.95, 0.56),
-                ("left", 0.72, 0.48),
-                ("right", 0.72, 0.48),
+                ("left", 0.78, 0.50),
+                ("right", 0.78, 0.50),
             ),
         )
 
-        # Right column: Ali Al-Zaidi portrait card with accurate role (never stacked under «رئيس الوزراء»)
+        # Right column: Ali Al-Zaidi bordered portrait + clean direct name (no box, no redundant title)
         portrait = framed_portrait_clean(
-            "zaidi", 2.50, 2.95, border=GOLD, border_width=10, focus=(0.5, 0.22),
+            "zaidi", 2.55, 3.00, border=GOLD, border_width=10, focus=(0.5, 0.22),
         )
-        nameplate_body = VGroup(
-            big("علي الزيدي", size=46, color=CREAM),
-            big("رئيس اللجنة العليا", size=38, color=SKY),
-        ).arrange(DOWN, buff=0.10)
-        nameplate = label_plate(
-            nameplate_body, GOLD, pad_x=0.34, pad_y=0.18, fill=C.BG,
-            opacity=0.92, radius=0.16, stroke_width=3,
-        )
-        right_col = Group(portrait, nameplate).arrange(DOWN, buff=0.18)
+        name_txt = big("علي الزيدي", size=48, color=CREAM)
+        right_col = Group(portrait, name_txt).arrange(DOWN, buff=0.22)
 
-        # Left column: Separate PM guarantee statement badge + opaque «ضمانة» stamp + «مو بقانون»
-        stamp_text = big("ضمانة", size=42, color=CREAM)
-        fit(stamp_text, 1.48)
+        # Left column: «ضمانة» stamp + direct «بقاء المخصصات» + «مو بقانون» (no boxes, no PM title on-screen)
+        stamp_text = big("ضمانة", size=44, color=CREAM)
+        fit(stamp_text, 1.50)
         stamp = VGroup(
             Circle(radius=1.10, stroke_color=CORAL, stroke_width=10,
                    fill_color=C.CRIMSON_DARK, fill_opacity=0.92),
             Circle(radius=0.93, stroke_color=CORAL, stroke_width=4, fill_opacity=0),
             stamp_text,
         ).rotate(-0.1)
-        guarantee_body = VGroup(
-            big("ضمانة رئيس الوزراء", size=40, color=GOLD),
-            big("بقاء المخصصات", size=44, color=CREAM),
-        ).arrange(DOWN, buff=0.12)
-        guarantee_badge = label_plate(
-            guarantee_body, GOLD, pad_x=0.38, pad_y=0.20, fill=C.BG,
-            opacity=0.92, radius=0.16, stroke_width=3,
-        )
-        missing = big("مو بقانون", size=48, color=CORAL)
+        allowances_txt = big("بقاء المخصصات", size=50, color=GOLD)
+        missing = big("مو بقانون", size=50, color=CORAL)
         cross = VGroup(
             link([-0.22, 0.22, 0], [0.22, -0.22, 0], CORAL, 1, 11),
             link([0.22, 0.22, 0], [-0.22, -0.22, 0], CORAL, 1, 11),
         )
         missing_row = rtl_row(missing, cross, buff=0.30)
-        left_col = Group(stamp, guarantee_badge, missing_row).arrange(DOWN, buff=0.22)
+        left_col = Group(stamp, allowances_txt, missing_row).arrange(DOWN, buff=0.28)
 
-        layout = Group(left_col, right_col).arrange(RIGHT, buff=0.95)
+        layout = Group(left_col, right_col).arrange(RIGHT, buff=1.15)
         fit(layout, HEADLINE_MAX_WIDTH)
         if layout.height > 4.65:
             layout.scale_to_fit_height(4.65)
@@ -417,69 +383,54 @@ class S73PmGuarantee(Scene):
             scene.play(cross.animate.scale(1 / 1.22), run_time=0.35)
 
         cine(self, p, headline("ضمانة بتوجيه", size=68),
-             [portrait, nameplate, guarantee_badge, stamp, missing, cross], motion=go)
+             [portrait, name_txt, stamp, allowances_txt, missing, cross], motion=go)
 
 
 class S74CourtCase(Scene):
-    """Reported court challenge 3D card paired with the reported transfer plaque."""
+    """Reported court challenge (box-free text) paired with the 3D transfer plaque."""
     def construct(self):
-        p = bg(A + "gavel.jpg", darken=0.58, tint=0.38,
-               scrims=(("top", 0.88, 0.40), ("bottom", 0.90, 0.48),
-                       ("right", 0.82, 0.58), ("left", 0.66, 0.42)))
-        appeal = info_card(
-            "طعن قضائي منقول",
-            subtitle="رقمه ونتيجته غير مثبّتين",
-            accent=CORAL,
-            icon_name="shield-exclamation",
-            width=4.8,
-            min_height=2.3,
-            title_size=44,
-            sub_size=38,
-            depth_3d=True,
-        )
-        q = big("شلون تنقل بقرار؟", size=50, color=GOLD)
-        fit(q, 4.8)
-        right_col = Group(appeal, q).arrange(DOWN, buff=0.45)
+        p = bg(A + "gavel.jpg", darken=0.52, tint=0.40,
+               scrims=(("top", 0.88, 0.42), ("bottom", 0.90, 0.50),
+                       ("right", 0.82, 0.58), ("left", 0.68, 0.44)))
+        appeal_ic = icon("shield-exclamation", CORAL, 0.90)
+        appeal_title = big("طعن قضائي منقول", size=50, color=CORAL)
+        q = fit(big("شلون تنقل بقرار؟", size=50, color=GOLD), 4.8)
+        right_col = Group(appeal_ic, appeal_title, q).arrange(DOWN, buff=0.34)
 
         hero = institutional_plaque_3d(
             title="قرار نقل منقول",
-            subtitle="منقول — غير موثّق بنصه",
+            subtitle="غير موثّق بنصه",
             icon_name="file-earmark-text-fill",
-            width=4.8,
-            height=2.9,
+            width=4.6,
+            height=2.65,
             depth=0.34,
             accent=GOLD,
             body_color=C.SURFACE,
-            title_size=48,
+            title_size=46,
             subtitle_size=38,
             tilt_deg=(9, 10),
         )
         frame_3d_safe(hero)
-        row = Group(hero, right_col).arrange(RIGHT, buff=0.65)
+        row = Group(hero, right_col).arrange(RIGHT, buff=0.75)
         fit(row, HEADLINE_MAX_WIDTH)
+        if row.height > 4.65:
+            row.scale_to_fit_height(4.65)
+        row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25)
         clamp_safe(row)
 
         def go(scene):
             scene.play(hero.animate.scale(1.06), run_time=0.45)
             scene.play(hero.animate.scale(1 / 1.06), run_time=0.45)
-            scene.play(appeal.animate.scale(1.06), run_time=0.4)
-            scene.play(appeal.animate.scale(1 / 1.06), run_time=0.4)
+            scene.play(appeal_title.animate.scale(1.06), run_time=0.4)
+            scene.play(appeal_title.animate.scale(1 / 1.06), run_time=0.4)
 
-        cine(self, p, None, [appeal, q, hero], motion=go)
+        cine(self, p, None, [appeal_ic, appeal_title, q, hero], motion=go)
 
 
 class S76ResearchFuture(Scene):
-    """Researcher + electron microscope with bottom path from economic projects
-    to fear of marginalisation."""
+    """Researcher + electron microscope with box-free bottom path from economic projects to fear."""
     def construct(self):
-        p = plate("s76_scientific_research_future.jpg", darken=0.8, tint=0.28)
-        edge_fade = VGroup(
-            *[Rectangle(width=0.12, height=8.0, fill_color=C.SHADOW,
-                        fill_opacity=min(1.0, 0.25 + 0.20 * i), stroke_width=0)
-              for i in range(8)],
-            Rectangle(width=0.80, height=8.0, fill_color=C.SHADOW,
-                      fill_opacity=1, stroke_width=0),
-        ).arrange(RIGHT, buff=0).to_edge(RIGHT, buff=0)
+        p = plate("s76_scientific_research_future.jpg", darken=0.74, tint=0.30)
 
         projects = big("مشاريع اقتصادية", size=48, color=GOLD)
         fear = big("خوف التهميش", size=48, color=CORAL)
@@ -512,4 +463,4 @@ class S76ResearchFuture(Scene):
             play_rehook_beat(scene, cue_key="rehook.ch09_practical_wall")
 
         cine(self, p, head_q("مصير البحث مفتوح؟", size=68),
-             [edge_fade, halo, projects, path, traveller, fear], motion=go)
+             [halo, projects, path, traveller, fear], motion=go)

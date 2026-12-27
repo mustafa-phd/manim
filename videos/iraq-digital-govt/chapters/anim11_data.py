@@ -36,11 +36,20 @@ class Chapter11(ChapterDriver):
         s.S92bDataGovernance, s.S91DraftOnly, s.S92NoDate, s.S89WhoSeesData,
     )
 
+    RETENTION_BEATS = (
+        ("s90.unified_app", "ch11.rehook_unified_app", "tension_rise_ch11"),
+        ("s91.no_law", "ch11.rehook_no_privacy_law", "sub_drop_ch11"),
+        ("s89.who_sees", "ch11.rehook_who_sees_data", "accountability_rehook_ch11"),
+    )
+
     def cue_chapter_sfx(self):
         self.cue_sound("hero_pop", label="ch11.s87_sensitive_data", at=self.cue_at("s87.sensitive", 0.0))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch11.rehook_unified_app", at=self.cue_at("s90.unified_app", 4.6))
         self.cue_sound("hero_pop", label="ch11.s90_unified_app", at=self.cue_at("s90.unified_app", 4.6))
         self.cue_sound("transition", label="ch11.s92b_data_governance", at=self.cue_at("s92b.framework", 13.0))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch11.rehook_no_privacy_law", at=self.cue_at("s91.no_law", 16.2))
         self.cue_sound("alert", label="ch11.s91_no_protection_law", at=self.cue_at("s91.no_law", 16.2))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch11.rehook_who_sees_data", at=self.cue_at("s89.who_sees", 24.4))
         self.cue_sound("stinger", label="ch11.s89_leak_accountability", at=self.cue_at("s89.leaked", 26.6))
 
     def construct(self):
