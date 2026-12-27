@@ -1,5 +1,5 @@
 مصادر نطاقات الصور — فيديو وزارة الاقتصاد الرقمي
-التفاصيل الكاملة لكل صورة ورخصتها في IMAGE-SOURCES.md
+تُسجّل بيانات الأصول وتراخيصها في assets/media_manifest.json
 
 https://commons.wikimedia.org
 https://upload.wikimedia.org

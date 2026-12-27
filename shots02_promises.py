@@ -23,9 +23,11 @@ from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Arc, ChangeDecimalToValue,
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from arabic_text import ar, write_rtl, pop_in
-from common import (CORAL, GOLD, SKY, TEAL, VIOLET, crossfade_plate,
-                    ensure_logo, header, headline, icon, num, rtl_row,
-                    store_shot)
+from common import (CORAL, GOLD, SKY, TEAL, VIOLET, build_plate_mob,
+                    cache_key, cover_crop, crossfade_plate, ensure_logo,
+                    finish_plate_image, grade_image, header, headline, icon,
+                    num, open_asset_rgb, rtl_row, scrim_image, store_shot,
+                    vignette_image)
 from theme import C
 
 CREAM = "#FFF3D6"
@@ -40,81 +42,39 @@ W, H = 2560, 1440
 
 # ---------------------------------------------------------------- plates
 def _open(name):
-    path = ASSETS / name
-    if not path.exists():
-        from media_selector import ensure_asset
-        ensure_asset(f"ch02_04/{name}", fetch_remote=False)
-    return Image.open(path).convert("RGB")
+    return open_asset_rgb(ASSETS, "ch02_04", name)
 
 
 def _key(prefix, params):
-    return f"{prefix}_{hashlib.md5(repr(params).encode()).hexdigest()[:12]}.jpg"
+    return f"{cache_key(prefix, params)}.jpg"
 
 
 def _cover(img, w, h, focus=(0.5, 0.5), zoom=1.0):
-    if zoom > 1.0:
-        cw, ch = img.width / zoom, img.height / zoom
-        x = int((img.width - cw) * focus[0]); y = int((img.height - ch) * focus[1])
-        img = img.crop((x, y, int(x + cw), int(y + ch)))
-    scale = max(w / img.width, h / img.height)
-    img = img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
-    x = int((img.width - w) * focus[0]); y = int((img.height - h) * focus[1])
-    return img.crop((x, y, x + w, y + h))
+    return cover_crop(img, w, h, focus=focus, zoom=zoom, center_mode=False)
 
 
 def _grade(img, darken, tint, sat=1.14, con=1.09):
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(con)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    return Image.blend(img, Image.new("RGB", img.size, INDIGO), tint)
+    return grade_image(img, darken=darken, tint=tint, sat=sat, con=con, tint_rgb=INDIGO)
 
 
 def _vignette(img, strength=0.5):
-    w, h = img.size
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).ellipse([-w * 0.25, -h * 0.35, w * 1.25, h * 1.35], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(w // 8))
-    return Image.composite(img, Image.blend(img, Image.new("RGB", (w, h), (6, 0, 18)), strength), mask)
+    return vignette_image(img, strength=strength, blur_div=8)
 
 
 def _scrim(img, side, strength, frac):
-    w, h = img.size
-    if side in ("left", "right"):
-        grad = Image.new("L", (w, 1), 0)
-        for x in range(w):
-            t = x / w
-            a = max(0.0, (frac - t) / frac) if side == "left" else max(0.0, (t - (1 - frac)) / frac)
-            grad.putpixel((x, 0), int(255 * strength * a * a))
-        grad = grad.resize((w, h))
-    else:
-        grad = Image.new("L", (1, h), 0)
-        for y in range(h):
-            t = y / h
-            a = max(0.0, (t - (1 - frac)) / frac) if side == "bottom" else max(0.0, (frac - t) / frac)
-            grad.putpixel((0, y), int(255 * strength * a * a))
-        grad = grad.resize((w, h))
-    return Image.composite(Image.new("RGB", (w, h), (8, 0, 24)), img, grad)
+    return scrim_image(img, side, strength, frac)
 
 
 def _finish(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))):
-    img = _vignette(img)
-    for side, s, f in scrims:
-        img = _scrim(img, side, s, f)
-    return img
+    return finish_plate_image(img, scrims=scrims, vignette_strength=0.5)
 
 
 def _mob(img, key):
-    out = GRADED / key
-    img.save(out, quality=92)
-    mob = ImageMobject(str(out))
-    mob.set_width(14.222).set_height(8.0)
-    return mob
+    return build_plate_mob(img, GRADED / key, quality=92)
 
 
 def _cached(key):
-    mob = ImageMobject(str(GRADED / key))
-    mob.set_width(14.222).set_height(8.0)
-    return mob
+    return build_plate_mob(None, GRADED / key)
 
 
 def plate(name, darken=0.55, tint=0.34, focus=(0.5, 0.5), sat=1.14,
@@ -659,7 +619,7 @@ def question_row(text, size=64, color=CREAM, qcolor=None):
 def iraq_map_mob(height=3.4, fill=TEAL, stroke=GOLD):
     """Glowing Iraq outline: the Iraq path isolated at runtime from
     the licensed NordNordWest location map in extra-sources
-    (CC BY-SA 3.0 DE; see IMAGE-SOURCES.md)."""
+    (CC BY-SA 3.0 DE)."""
     import re as _re
     src = ASSETS / ".." / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
     out = GRADED / "iraq_only.svg"
@@ -1174,7 +1134,7 @@ class S11Counting(Scene):
 class S13SameName(Scene):
     """helium7-A: fingerprint identity world (right) against a REAL
     COVID antigen test macro (left, covid_antigen_test.jpg, CC BY
-    4.0 Burkhard Muecke -- IMAGE-SOURCES.md); the old Baghdad alley
+    4.0 Burkhard Muecke); the old Baghdad alley
     had no relation to كورونا. Same name colliding at the seam.
     Script: الاسم نفسه انستعمل قبل بتطبيق الصحة لفحوص كورونا
     وشهاداتها. Cues: الاسم/نفسه/انستعمل/كورونا/شهاداتها."""

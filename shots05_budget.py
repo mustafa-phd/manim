@@ -26,8 +26,10 @@ from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, Create,
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from arabic_text import ar, write_rtl, pop_in
-from common import (CORAL, GOLD, SKY, TEAL, crossfade_plate, ensure_logo,
-                    header, icon, num, rtl_row, store_shot)
+from common import (CORAL, GOLD, SKY, TEAL, build_plate_mob, cover_crop,
+                    crossfade_plate, ensure_logo, grade_image, header, icon,
+                    make_photo_card, num, open_asset_rgb, paper_sheet,
+                    rtl_row, scrim_image, store_shot, vignette_image)
 from theme import C
 
 CREAM = "#FFF3D6"
@@ -45,66 +47,29 @@ VER = "mustafa-dec26"
 
 
 def _open(name):
-    path = ASSETS / name
-    if not path.exists():
-        from media_selector import ensure_asset
-        ensure_asset(f"ch05_07/{name}", fetch_remote=False)
-    return Image.open(path).convert("RGB")
+    return open_asset_rgb(ASSETS, "ch05_07", name)
 
 
 def _cover(img, w, h, focus=(0.5, 0.5)):
-    scale = max(w / img.width, h / img.height)
-    img = img.resize((round(img.width * scale), round(img.height * scale)),
-                     Image.LANCZOS)
-    x = round((img.width - w) * focus[0])
-    y = round((img.height - h) * focus[1])
-    return img.crop((x, y, x + w, y + h))
+    return cover_crop(img, w, h, focus=focus, center_mode=False)
 
 
 def _grade(img, darken=0.88, tint=0.10, sat=1.12, con=1.06):
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(con)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    img = Image.blend(img, Image.new("RGB", img.size, INDIGO), tint)
-    return img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
+    return grade_image(img, darken=darken, tint=tint, sat=sat, con=con,
+                       tint_rgb=INDIGO, sharpen=True)
 
 
 def _vignette(img, strength=0.34):
-    mask = Image.new("L", img.size, 0)
-    ImageDraw.Draw(mask).ellipse(
-        [-W * 0.25, -H * 0.35, W * 1.25, H * 1.35], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(W // 9))
-    dark = Image.blend(img, Image.new("RGB", img.size, (6, 0, 18)), strength)
-    return Image.composite(img, dark, mask)
+    return vignette_image(img, strength=strength, blur_div=9)
 
 
 def _scrim(img, side, strength, frac):
-    if side in ("left", "right"):
-        grad = Image.new("L", (W, 1), 0)
-        for x in range(W):
-            t = x / W
-            a = max(0.0, (frac - t) / frac) if side == "left" else \
-                max(0.0, (t - (1 - frac)) / frac)
-            grad.putpixel((x, 0), int(255 * strength * a * a))
-        grad = grad.resize((W, H))
-    else:
-        grad = Image.new("L", (1, H), 0)
-        for y in range(H):
-            t = y / H
-            a = max(0.0, (t - (1 - frac)) / frac) if side == "bottom" else \
-                max(0.0, (frac - t) / frac)
-            grad.putpixel((0, y), int(255 * strength * a * a))
-        grad = grad.resize((W, H))
-    return Image.composite(Image.new("RGB", img.size, (8, 0, 24)), img, grad)
+    return scrim_image(img, side, strength, frac)
 
 
 def _mob(img, key, width=14.222, height=8.0):
     out = GRADED / (hashlib.md5((VER + key).encode()).hexdigest()[:14] + ".jpg")
-    if not out.exists():
-        img.save(out, quality=92)
-    mob = ImageMobject(str(out))
-    mob.set_width(width).set_height(height)
-    return mob
+    return build_plate_mob(img, out, width=width, height=height, quality=92)
 
 
 def plate(name, focus=(0.5, 0.5), darken=0.86, tint=0.10,
@@ -130,22 +95,18 @@ def stage(glow=(240, 180, 41), cx=0.5):
 
 def photo_card(name, width, height, focus=(0.5, 0.4), border=GOLD, darken=0.98, crop=None):
     """A real photo as a physical card inside the scene."""
-    px_w, px_h = 1400, max(200, round(1400 * height / width))
     src = _open(name)
     if crop:
-        src = src.crop((round(src.width*crop[0]), round(src.height*crop[1]), round(src.width*crop[2]), round(src.height*crop[3])))
-    img = _grade(_cover(src, px_w, px_h, focus), darken, 0.04,
-                 sat=1.05, con=1.04)
-    mob = _mob(img, f"card|{name}|{width}|{height}|{focus}|{darken}|{crop}",
-               width, height)
-    frame = RoundedRectangle(corner_radius=0.09, width=width + 0.07,
-                             height=height + 0.07, fill_opacity=0,
-                             stroke_color=border, stroke_width=5)
-    shadow = RoundedRectangle(corner_radius=0.09, width=width + 0.07,
-                              height=height + 0.07, fill_color=SHADOW,
-                              fill_opacity=0.45, stroke_width=0)
-    shadow.shift([0.07, -0.07, 0])
-    return Group(shadow, mob, frame)
+        src = src.crop((round(src.width * crop[0]), round(src.height * crop[1]),
+                        round(src.width * crop[2]), round(src.height * crop[3])))
+    key = hashlib.md5((VER + f"card|{name}|{width}|{height}|{focus}|{darken}|{crop}").encode()).hexdigest()[:14]
+    return make_photo_card(
+        src, GRADED / f"{key}.jpg", width, height, focus=focus,
+        darken=darken, tint=0.04, sat=1.05, con=1.04, border=border,
+        border_width=5, rounded=True, corner_radius=0.09,
+        shadow_color=SHADOW, shadow_opacity=0.45, shadow_offset=(0.07, -0.07),
+        px_scale=round(1400 / max(width, 0.1)), sharpen=True, center_mode=False,
+    )
 
 
 from common import (SAFE_X, SAFE_Y, big, bignum, clamp_safe, clear_of,
@@ -154,19 +115,7 @@ from common import (SAFE_X, SAFE_Y, big, bignum, clamp_safe, clear_of,
 
 def paper(width=8.6, height=5.4, tilt=0.0, lines=7, color="#F6E8C8"):
     """One blank sheet (unreadable ruled lines only, never foreign text)."""
-    sheet = RoundedRectangle(corner_radius=0.08, width=width, height=height,
-                             fill_color=color, fill_opacity=1,
-                             stroke_color="#C9A86A", stroke_width=3)
-    ruled = VGroup()
-    for i in range(lines):
-        y = height / 2 - 0.75 - i * (height - 1.5) / max(lines - 1, 1)
-        ln = Line([-width / 2 + 0.55, y, 0], [width / 2 - 0.55, y, 0],
-                  color="#B9A888", stroke_width=2, stroke_opacity=0.55)
-        ruled.add(ln)
-    mob = VGroup(sheet, ruled)
-    if tilt:
-        mob.rotate(math.radians(tilt))
-    return mob
+    return paper_sheet(width=width, height=height, tilt=tilt, lines=lines, color=color)
 
 
 def container(width=2.2, height=0.95, color=SKY, label=None, label_color=CREAM):

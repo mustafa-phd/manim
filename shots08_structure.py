@@ -23,8 +23,9 @@ from manim.animation.numbers import ChangeDecimalToValue
 
 from arabic_text import ar, write_rtl, pop_in, shift_glyph_subpath
 from common import (CORAL, GOLD, SKY, TEAL, VIOLET, crossfade_plate,
-                    ensure_logo, header, headline, icon, num, rtl_row,
-                    store_shot)
+                    ensure_logo, header, headline, icon, num, prime_counters,
+                    qmark, reveal_text, rtl_counter, rtl_row, store_shot,
+                    transition_plate)
 from realmedia import bg, card, glow, split
 from theme import C
 
@@ -34,56 +35,9 @@ INK = "#3A2A12"
 A = "ch08_10/"
 
 
-def _transition(scene, plate, run_time=0.55):
-    """Direct dissolve with ZERO dimming (Mustafa 2026-12-26): the
-    outgoing shot's words leave at full brightness in a single frame
-    (never faded/blackened), only the two background plates crossfade
-    (never through black), and the logo stays frontmost throughout.
-    Replaces common.crossfade_plate here, which faded the outgoing
-    words out (visible dimming)."""
-    ensure_logo(scene)
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is None:
-        scene.add(plate)
-    else:
-        parts = list(prev.submobjects)
-        # sweep EVERYTHING except the logo and the outgoing plate:
-        # motion extras (arcs, travellers) are added outside the shot
-        # group and otherwise leak into the next shot
-        keep = {id(parts[0]), id(getattr(scene, "_logo_mob", None))}
-        for mob in list(scene.mobjects):
-            if id(mob) not in keep:
-                scene.remove(mob)
-        scene.play(FadeIn(plate), run_time=run_time)
-        scene.remove(parts[0])
-        scene._prev_shot_group = None
-    ensure_logo(scene)
-
-
-def _reveal_text(scene, mob, run_time=0.9):
-    """Headline reveal, RTL, full brightness from the first frame:
-    a (text + trailing ؟) pair writes the text right-to-left first,
-    then the ؟ pops in at the left end."""
-    if isinstance(mob, VGroup) and len(mob.submobjects) == 2:
-        a, b = mob.submobjects
-        if abs(a.get_x() - b.get_x()) > 0.3:
-            right, left = (a, b) if a.get_x() > b.get_x() else (b, a)
-            scene.play(write_rtl(right), run_time=run_time)
-            scene.play(pop_in(left), run_time=0.3)
-            return
-    if isinstance(mob, VGroup):
-        scene.play(pop_in(mob, shift=UP * 0.18), run_time=0.6)
-        return
-    scene.play(write_rtl(mob), run_time=run_time)
-
-
-def _prime_counters(chunks):
-    """Zero every counter BEFORE it appears, so the count starts at 0
-    with no final->0 adjustment jump (Mustafa 2026-12-26)."""
-    for chunk in chunks:
-        for m in chunk.get_family():
-            if isinstance(m, DecimalNumber) and hasattr(m, "_final_value"):
-                m.set_value(0)
+_transition = transition_plate
+_reveal_text = reveal_text
+_prime_counters = prime_counters
 
 
 def cine(scene, plate, head, chunks, motion=None):
@@ -117,16 +71,6 @@ def cine(scene, plate, head, chunks, motion=None):
     store_shot(scene, Group(plate, head, *chunks))
 
 
-def qmark(size=120, color=GOLD):
-    """Arabic ؟ alone in Noto Naskh Arabic (mirrored, verified by
-    render 2026-12-26): the isolated Kufi glyph is the Latin shape."""
-    # helium12-final: zero blackness -- no dark shadow copy behind
-    # any text (Mustafa 2026-12-26), one layer full brightness.
-    return VGroup(MarkupText("؟", font="Noto Naskh Arabic",
-                             weight=BOLD, font_size=size,
-                             color=color))
-
-
 def _ar_q(text, size, color):
     if text.endswith("؟") and len(text) > 1:
         main = ar(text[:-1], size=size, color=color)
@@ -154,23 +98,8 @@ def bignum(text, size=160, color=GOLD):
     return VGroup(num(text, size=size, color=color))
 
 
-class _SpaceCounter(DecimalNumber):
-    """Counter with a VISIBLE thousands comma (helium5-B:
-    11,000 / 4,000, never 11 000). Right-edge anchored so the
-    count grows leftwards (RTL) from a fixed right edge."""
-    pass
-
-
 def counter(value, size=150, color=GOLD):
-    mob = _SpaceCounter(value, num_decimal_places=0, group_with_commas=True,
-                        mob_class=partial(Text, font="Noto Kufi Arabic",
-                                          weight=BOLD),
-                        color=color)
-    mob.set_height(size / 95)
-    mob.edge_to_fix = RIGHT
-    mob._final_value = value
-    mob.set_value(value)  # grouping comma visible from the first frame
-    return mob
+    return rtl_counter(value, size=size, color=color)
 
 
 def count_motion(mob, value, run_time=1.2):

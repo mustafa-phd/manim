@@ -11,7 +11,7 @@ semantic shot descriptions grounded in video/script-round36.txt.
 - Provides a deterministic, high-craft deep-indigo (#12002B) procedural
   cinematic plate fallback (and transparent RGBA overlays for foreground PNGs)
   whenever remote media is unavailable, ensuring zero FileNotFoundErrors.
-- Writes IMAGE-SOURCES.md documenting every resolved image, source domain,
+- Writes assets/media_manifest.json documenting every resolved image, source domain,
   license/attribution, dimensions, and shot mapping.
 """
 import argparse
@@ -31,7 +31,6 @@ REPO_ROOT = Path(__file__).resolve().parent
 REAL_DIR = REPO_ROOT / "assets" / "real"
 DOMAINS_FILE = REPO_ROOT / "image-source-domains.txt"
 MANIFEST_JSON = REPO_ROOT / "assets" / "media_manifest.json"
-IMAGE_SOURCES_MD = REPO_ROOT / "IMAGE-SOURCES.md"
 
 INDIGO_BG = (18, 0, 43)
 INDIGO_MID = (44, 14, 96)
@@ -489,7 +488,7 @@ def generate_cinematic_plate(rel_path, dest_path, width=1920, height=1080):
 
 def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None):
     """Ensure a single canonical asset under assets/real/ exists and is valid.
-    Returns metadata dict for IMAGE-SOURCES.md."""
+    Returns metadata dict for in-memory tracking and assets/media_manifest.json."""
     norm_rel = os.path.normpath(str(rel_path)).replace("\\", "/")
     if norm_rel.startswith(".."):
         raise ValueError(f"Asset path escapes assets/real/: {rel_path}")
@@ -584,51 +583,20 @@ def resolve_all_assets(fetch_remote=True, write_manifest=True):
     if write_manifest:
         MANIFEST_JSON.parent.mkdir(parents=True, exist_ok=True)
         MANIFEST_JSON.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
-        write_image_sources_md(records)
     return records
-
-
-def write_image_sources_md(records, out_path=IMAGE_SOURCES_MD):
-    """Generate IMAGE-SOURCES.md documenting every resolved asset, domain, license, and shot mapping."""
-    remote_count = sum(1 for r in records if r["source_type"] == "remote")
-    proc_count = sum(1 for r in records if r["source_type"] == "procedural-cinematic")
-    cached_count = sum(1 for r in records if r["source_type"] == "cached")
-    lines = [
-        "# IMAGE-SOURCES — سجل الصور والتراخيص لفيديو وزارة الاقتصاد الرقمي",
-        "",
-        "كل صورة مستخدمة في الفصول الأربعة عشر (`shots01`–`shots14` و`anim01`–`anim14`) موثّقة أدناه بنطاقها المعتمد من `image-source-domains.txt`، ورخصتها، وأبعادها، واللقطات التي تستخدمها.",
-        "",
-        f"- **إجمالي الأصول المحلولة:** {len(records)}",
-        f"- **صور فوتوغرافية مفتوحة الترخيص (HTTPS Allowlist):** {remote_count}",
-        f"- **لوحات سينمائية نيلية مصمّمة (`#12002B`):** {proc_count}",
-        f"- **أصول مخبأة مسبقاً:** {cached_count}",
-        "",
-        "| الأصل (`assets/real/...`) | اللقطات | السياق | النطاق / المصدر | الرخصة والإسناد | الأبعاد |",
-        "|---|---|---|---|---|---|",
-    ]
-    for r in records:
-        shots_str = ", ".join(r.get("shots", [])[:4])
-        if len(r.get("shots", [])) > 4:
-            shots_str += f" (+{len(r['shots']) - 4})"
-        src_col = f"[{r['source_domain']}]({r['source_url']})" if r.get("source_url") else r["source_domain"]
-        lic = f"{r['license']} — {r['attribution']}".replace("|", "/")
-        ctx = r.get("context_ar", "").replace("|", "/")
-        lines.append(f"| `{r['path']}` | {shots_str} | {ctx} | {src_col} | {lic} | {r['width']}×{r['height']} |")
-    lines.append("")
-    Path(out_path).write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Resolve and document all Manim video media assets.")
     parser.add_argument("--resolve", action="store_true", help="Resolve all referenced assets.")
     parser.add_argument("--offline", action="store_true", help="Use procedural cinematic fallback without network calls.")
-    parser.add_argument("--write-manifest", action="store_true", help="Write assets/media_manifest.json and IMAGE-SOURCES.md.")
+    parser.add_argument("--write-manifest", action="store_true", help="Write assets/media_manifest.json.")
     args = parser.parse_args()
     if args.resolve or args.write_manifest:
         records = resolve_all_assets(fetch_remote=not args.offline, write_manifest=True)
         remote_n = sum(1 for r in records if r["source_type"] == "remote")
         proc_n = sum(1 for r in records if r["source_type"] == "procedural-cinematic")
-        print(f"[media_selector] resolved={len(records)} remote={remote_n} procedural={proc_n} manifest={IMAGE_SOURCES_MD.name}")
+        print(f"[media_selector] resolved={len(records)} remote={remote_n} procedural={proc_n} manifest={MANIFEST_JSON.relative_to(REPO_ROOT)}")
     else:
         discovered = discover_referenced_assets()
         print(f"[media_selector] discovered {len(discovered)} unique canonical asset paths")
