@@ -2870,10 +2870,12 @@ def _inspect_thumbnail_png(png_file, *, check_modeg=False, check_timestamp_zone=
             info["tl_means"] = tuple(float(c) for c in _tl_means)
             info["tl_dist"] = float(_tl_dist)
             info["emblem_h_ratio"] = float(_emblem_h_ratio)
-            # Verify no Iraqi tricolor bar along the bottom 1.5% edge
+            # Verify Iraqi flag tricolor bar (black / green / red) along the bottom 1.5% edge
             _by0 = max(0, _h - max(4, int(_h * 0.015)))
+            _bot_left = _PILImageStat.Stat(_as_rgb_crop(_im, (int(_w * 0.05), _by0, int(_w * 0.28), _h))).mean
             _bot_mid = _PILImageStat.Stat(_as_rgb_crop(_im, (int(_w * 0.40), _by0, int(_w * 0.60), _h))).mean
             _bot_right = _PILImageStat.Stat(_as_rgb_crop(_im, (int(_w * 0.72), _by0, int(_w * 0.95), _h))).mean
+            info["bottom_left_means"] = tuple(float(c) for c in _bot_left)
             info["bottom_mid_means"] = tuple(float(c) for c in _bot_mid)
             info["bottom_right_means"] = tuple(float(c) for c in _bot_right)
 
@@ -3211,15 +3213,20 @@ def check_live_delivery_readiness(
                         thumb_violations.append(
                             f"thumbnails/manifest.json [{scope}] emblem_height_ratio={_meta_h_ratio:.3f} < 0.720"
                         )
+                    _bot_left = _pm.get("bottom_left_means")
                     _bot_mid = _pm.get("bottom_mid_means")
                     _bot_right = _pm.get("bottom_right_means")
-                    if _bot_mid and _bot_mid[1] > 55.0 and _bot_mid[1] > _bot_mid[2]:
+                    if _bot_left and max(_bot_left) > 40.0:
                         thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} still has green tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_mid)})"
+                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing black left Iraqi tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_left)})"
                         )
-                    if _bot_right and _bot_right[0] > 90.0 and _bot_right[0] > _bot_right[2]:
+                    if _bot_mid and not (_bot_mid[1] >= 90.0 and _bot_mid[1] > _bot_mid[0] + 40.0 and _bot_mid[1] > _bot_mid[2] + 20.0):
                         thumb_violations.append(
-                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} still has red tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_right)})"
+                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing green middle Iraqi tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_mid)})"
+                        )
+                    if _bot_right and not (_bot_right[0] >= 160.0 and _bot_right[0] > _bot_right[1] + 100.0 and _bot_right[0] > _bot_right[2] + 100.0):
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing red right Iraqi tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_right)})"
                         )
                     if (
                         obj.get("question_primary") != "نحو اقتصاد رقمي"

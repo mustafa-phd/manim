@@ -10,9 +10,9 @@
   "emblem_style": "clean_white_square",
   "divider_lines": 1,
   "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-  "output_bytes": 5059948,
+  "output_bytes": 4974290,
   "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/youtube_upload.jpg",
-  "youtube_upload_bytes": 1287914,
+  "youtube_upload_bytes": 1291208,
   "youtube_upload_quality": 95,
   "youtube_upload_format": "JPEG",
   "youtube_upload_width": 3840,
@@ -26,9 +26,9 @@
   "ministry_emblem": "assets/emblems/modeg-icon.jpg",
   "emblem_box": [
     2060,
-    220,
+    200,
     3660,
-    1940
+    1920
   ],
   "emblem_height_ratio": 0.7963,
   "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
@@ -44,9 +44,9 @@
     "total": 5
   },
   "wcag_contrast": {
-    "question_primary": 15.36,
+    "question_primary": 15.41,
     "question_secondary": 8.25,
-    "subtitle": 14.94
+    "subtitle": 14.65
   },
   "safe_box": [
     384,
@@ -63,26 +63,26 @@
   "rendered_boxes": {
     "question_primary": [
       427,
-      726,
+      706,
       1880,
-      943
+      923
     ],
     "question_secondary": [
       497,
-      1011,
+      991,
       1880,
-      1246
+      1226
     ],
     "subtitle": [
       454,
-      1350,
+      1330,
       1880,
-      1430
+      1410
     ]
   },
   "design_id": "variant_b",
   "native_dual_render": true,
-  "has_tricolor_bar": false,
+  "has_tricolor_bar": true,
   "platform_covers": {
     "youtube-4k": {
       "profile": "youtube-4k",
@@ -96,9 +96,9 @@
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-      "output_bytes": 5059948,
+      "output_bytes": 4974290,
       "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/youtube_upload.jpg",
-      "youtube_upload_bytes": 1287914,
+      "youtube_upload_bytes": 1291208,
       "youtube_upload_quality": 95,
       "youtube_upload_format": "JPEG",
       "youtube_upload_width": 3840,
@@ -112,9 +112,9 @@
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
       "emblem_box": [
         2060,
-        220,
+        200,
         3660,
-        1940
+        1920
       ],
       "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
@@ -130,9 +130,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 15.36,
+        "question_primary": 15.41,
         "question_secondary": 8.25,
-        "subtitle": 14.94
+        "subtitle": 14.65
       },
       "safe_box": [
         384,
@@ -149,21 +149,21 @@
       "rendered_boxes": {
         "question_primary": [
           427,
-          726,
+          706,
           1880,
-          943
+          923
         ],
         "question_secondary": [
           497,
-          1011,
+          991,
           1880,
-          1246
+          1226
         ],
         "subtitle": [
           454,
-          1350,
+          1330,
           1880,
-          1430
+          1410
         ]
       }
     },
@@ -179,7 +179,7 @@
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/facebook_1080p.png",
-      "output_bytes": 1533585,
+      "output_bytes": 1509322,
       "width": 1920,
       "height": 1080,
       "aspect_ratio": "16:9",
@@ -188,9 +188,9 @@
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
       "emblem_box": [
         1030,
-        110,
+        100,
         1830,
-        970
+        960
       ],
       "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
@@ -206,9 +206,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 15.36,
+        "question_primary": 15.41,
         "question_secondary": 8.25,
-        "subtitle": 14.82
+        "subtitle": 14.49
       },
       "safe_box": [
         192,
@@ -225,21 +225,21 @@
       "rendered_boxes": {
         "question_primary": [
           238,
-          365,
+          355,
           940,
-          470
+          460
         ],
         "question_secondary": [
           248,
-          504,
+          494,
           940,
-          621
+          611
         ],
         "subtitle": [
           267,
-          673,
+          663,
           940,
-          710
+          700
         ]
       }
     }

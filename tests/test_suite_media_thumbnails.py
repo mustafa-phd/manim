@@ -499,13 +499,16 @@ def test_committed_youtube_upload_jpegs_and_distinct_abc_variants():
         assert im.size == (1920, 1080)
         arr_fb = np.asarray(im.convert("RGB"), dtype=np.float32)
 
-    # Confirm NO green/red Iraqi tricolor bar along bottom 1.5% edge of either cover
+    # Confirm Iraqi flag tricolor bar (black / green / red) along bottom 1.5% edge of both native covers
     for arr in (arr_4k, arr_fb):
         h, w, _ = arr.shape
         bot = arr[int(h * 0.985):, :, :]
+        bot_left = bot[:, int(w * 0.05):int(w * 0.28), :].mean(axis=(0, 1))
         bot_mid = bot[:, int(w * 0.40):int(w * 0.60), :].mean(axis=(0, 1))
         bot_right = bot[:, int(w * 0.72):int(w * 0.95), :].mean(axis=(0, 1))
-        assert bot_mid[1] < 40.0 and bot_right[0] < 60.0
+        assert float(bot_left.max()) < 35.0
+        assert bot_mid[1] >= 90.0 and bot_mid[1] > bot_mid[0] + 40.0 and bot_mid[1] > bot_mid[2] + 20.0
+        assert bot_right[0] >= 160.0 and bot_right[0] > bot_right[1] + 100.0 and bot_right[0] > bot_right[2] + 100.0
 
     raw_manifest = (DIST_THUMBS / "manifest.json").read_text(encoding="utf-8")
     assert "/app/" not in raw_manifest and FORBIDDEN_GOOGLE_AR not in raw_manifest
@@ -514,7 +517,7 @@ def test_committed_youtube_upload_jpegs_and_distinct_abc_variants():
     assert "variants" not in manifest
     assert manifest["design_id"] == "variant_b"
     assert manifest["native_dual_render"] is True
-    assert manifest["has_tricolor_bar"] is False
+    assert manifest["has_tricolor_bar"] is True
     assert manifest["backdrop_source"] == "assets/emblems/modeg-bg.png"
     assert manifest["emblem_height_ratio"] >= 0.79
 
