@@ -96,10 +96,13 @@ def test_brand_assets_and_root_directory_clean():
         for p in REPO_ROOT.glob(ext)
     )
     assert root_images == [], f"Stray root image/SVG files found: {root_images}"
-    for emblem_name in ("iraq_ministry_of_communications.svg", "modeg-bg.png", "modeg-icon.jpg"):
+    for emblem_name in ("modeg-bg.png", "modeg-icon.jpg"):
         assert (REPO_ROOT / "assets" / "emblems" / emblem_name).is_file(), (
-            f"Missing preserved official emblem asset: assets/emblems/{emblem_name}"
+            f"Missing preserved official MoDEG emblem asset: assets/emblems/{emblem_name}"
         )
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), (
         "Leftover IMAGE-SOURCES.md must not exist at repo root"
+    )
+    assert not (REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg").exists(), (
+        "Legacy Communications emblem must be deleted"
     )

@@ -172,14 +172,17 @@ def test_srt_chapter_resolver_and_evergreen_metadata_sync(tmp_path: Path) -> Non
 def test_thumbnails_manifest_emblem_and_zero_embedded_text() -> None:
     manifest = json.loads((DELIVER_DIR / "thumbnails" / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["hero_embedded_text"] is False
-    assert manifest["ministry_emblem"] == "assets/emblems/iraq_ministry_of_communications.svg"
+    assert manifest["ministry_emblem"] == "assets/emblems/modeg-icon.jpg"
+    assert manifest["ministry_emblem_banner"] == "assets/emblems/modeg-bg.png"
     assert manifest["has_channel_logo"] is False
     assert (REPO_ROOT / "videos" / "iraq-digital-govt" / "cover.png").is_file()
+    assert not (REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg").exists()
 
     for vid in ("variant_a", "variant_b", "variant_c"):
         v = manifest["variants"][vid]
         assert v["hero_embedded_text"] is False
-        assert v["ministry_emblem"] == "assets/emblems/iraq_ministry_of_communications.svg"
+        assert v["ministry_emblem"] == "assets/emblems/modeg-icon.jpg"
+        assert v["ministry_emblem_banner"] == "assets/emblems/modeg-bg.png"
         assert v["wcag_contrast"]["question_primary"] >= 4.5
         assert v["wcag_contrast"]["question_secondary"] >= 4.5
 
