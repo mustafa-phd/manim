@@ -40,11 +40,20 @@ class Chapter12(ChapterDriver):
         s.S100CompetitorNotUnifier, s.S101PowersUnsettled,
     )
 
+    RETENTION_BEATS = (
+        ("s93b.condition", "ch12.rehook_clear_powers", "condition_rehook_ch12"),
+        ("s97.thirteen_years", "ch12.rehook_thirteen_years", "tension_rise_ch12"),
+        ("s100.competitor", "ch12.rehook_competitor_risk", "sub_drop_ch12"),
+    )
+
     def cue_chapter_sfx(self):
         self.cue_sound("hero_pop", label="ch12.s93_national_necessity", at=self.cue_at("s93.necessity", 0.0))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch12.rehook_clear_powers", at=self.cue_at("s93b.condition", 5.0))
+        self.cue_sound("riser", gain_db=-21.5, label="ch12.rehook_thirteen_years", at=self.cue_at("s97.thirteen_years", 19.8))
         self.cue_sound("counter_tick", label="ch12.s97_thirteen_years", at=self.cue_at("s97.thirteen_years", 19.8))
         self.cue_sound("transition", label="ch12.s98_instructions_2025", at=self.cue_at("s98.instructions", 23.0))
         self.cue_sound("hero_pop", label="ch12.s99_market_activation", at=self.cue_at("s99.market", 26.2))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch12.rehook_competitor_risk", at=self.cue_at("s100.competitor", 29.4))
         self.cue_sound("alert", label="ch12.s100_competitor_risk", at=self.cue_at("s100.competitor", 29.4))
         self.cue_sound("stinger", label="ch12.s101_unsettled_draft", at=self.cue_at("s101.draft", 32.8))
 

@@ -2,7 +2,8 @@
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
                    DashedVMobject, Dot, Group, Line, Scene, VGroup)
 
-from chapters._helpers import (fit_width as _fit_w, pct_value as pct_num,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               fit_width as _fit_w, pct_value as pct_num,
                                play_pill_rehook as _play_rehook_beat,
                                show_cued as show)
 from pipeline.common import (CORAL, GOLD, TEAL, bar_chart_3d, clamp_safe,
@@ -436,29 +437,29 @@ class S17Cash94(Scene):
             "piggy.jpg", side="left", frac=0.26, darken=0.34,
             tint=0.42, focus=(0.45, 0.72), zoom=1.12,
         )
-        pct = pct_num("94", size=116, color=CORAL)
+        pct = pct_num("94", size=108, color=CORAL)
         approx = big("حوالي", size=38, color=CORAL)
         pct_row = rtl_row(approx, pct, buff=0.18)
 
-        pct_lab = _fit_w(big("من العملة المصدرة", size=40, color=CREAM), 4.6)
+        pct_lab = _fit_w(big("من العملة المصدرة", size=38, color=CREAM), 4.5)
         date_line = VGroup(
             rtl_row(big("أيلول", size=38, color=MUTED),
                     bignum("2026", size=38, color=MUTED), buff=0.14),
             big("منقولة عن المركزي", size=38, color=MUTED),
-        ).arrange(DOWN, buff=0.06, aligned_edge=RIGHT)
+        ).arrange(DOWN, buff=0.05, aligned_edge=RIGHT)
 
-        track = bar(3.9, 0.30, C.SLATE_LIGHT, opacity=0.95)
-        fill = bar(3.9 * 0.94, 0.30, CORAL, opacity=1.0)
+        track = bar(3.8, 0.28, C.SLATE_LIGHT, opacity=0.95)
+        fill = bar(3.8 * 0.94, 0.28, CORAL, opacity=1.0)
         fill.move_to(track.get_center()).align_to(track, RIGHT)
-        tick = Line(UP * 0.28, DOWN * 0.28, color=CREAM, stroke_width=6)
+        tick = Line(UP * 0.26, DOWN * 0.26, color=CREAM, stroke_width=6)
         tick.move_to(fill.get_left())
         bar_grp = Group(track, fill, tick)
 
         rest_lab = rtl_row(big("بالمصارف حوالي", size=38, color=CREAM),
-                           pct_num("6", size=40, color=CREAM), buff=0.14)
+                           pct_num("6", size=38, color=CREAM), buff=0.14)
 
         right_col = Group(pct_row, pct_lab, date_line, bar_grp, rest_lab).arrange(
-            DOWN, buff=0.16, aligned_edge=RIGHT,
+            DOWN, buff=0.13, aligned_edge=RIGHT,
         )
 
         reasons_inner = VGroup(
@@ -468,15 +469,16 @@ class S17Cash94(Scene):
                     big("اكتناز", size=38, color=CREAM), buff=0.14),
             big("ولا يقيس الدفع", size=38, color=CORAL),
             big("الإلكتروني", size=38, color=CORAL),
-        ).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
+        ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
         reasons = label_plate(
-            reasons_inner, GOLD, pad_x=0.22, pad_y=0.18,
-            fill=C.BG, opacity=0.90, radius=0.18, stroke_width=2.5,
+            reasons_inner, GOLD, pad_x=0.34, pad_y=0.22,
+            fill=C.SURFACE_DEEP, opacity=0.94, radius=0.18, stroke_width=2.5,
         )
 
-        main_row = Group(reasons, right_col).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-        main_row.set_x(0.0).to_edge(DOWN, buff=SMPTE_TOP_BUFF)
-        clamp_container(main_row, max_width=10.8)
+        main_row = Group(reasons, right_col).arrange(RIGHT, buff=0.38, aligned_edge=DOWN)
+        clamp_container(main_row, max_width=10.6, max_height=4.75)
+        main_row.set_x(0.0).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        clamp_safe(main_row)
 
         halo = CH02_PLATES.glow_mob((251, 113, 133), width=7.2, alpha=68)
         halo.move_to(pct.get_center())
