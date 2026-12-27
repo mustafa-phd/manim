@@ -1,4 +1,4 @@
-"""Wave 21C tests — Chapters 07, 08, 09, and 10 visual cleanup & HD (1280x720) Clips export."""
+"""Wave 21C tests — Chapters 07, 08, 09, and 10 visual cleanup & HD (1280x720) clips export."""
 from __future__ import annotations
 
 import ast
@@ -13,7 +13,7 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 CHAPTERS_DIR = EPISODE_DIR / "chapters"
-CLIPS_DIR = EPISODE_DIR / "Clips"
+CLIPS_DIR = EPISODE_DIR / "clips"
 
 CHAPTER_SPECS = [
     ("ch07", "shots07_boycott.py"),
@@ -77,9 +77,15 @@ def test_ch07_10_scene_inventory_non_empty():
     assert len(ALL_CH07_10_SCENES) == 49
 
 
+def test_no_uppercase_clips_directory():
+    """Ensure the output directory is lowercase clips/ and no uppercase Clips/ folder exists."""
+    assert CLIPS_DIR.is_dir(), f"Expected lowercase clips directory at {CLIPS_DIR}"
+    assert not (EPISODE_DIR / "Clips").exists(), "Uppercase Clips/ directory must not exist"
+
+
 @pytest.mark.parametrize("prefix,fname,scene_name", ALL_CH07_10_SCENES)
 def test_every_scene_has_hd_1280x720_clip_png(prefix: str, fname: str, scene_name: str):
-    """Every Scene subclass in shots07/08/09/10 has a rendered 1280x720 PNG in Clips/."""
+    """Every Scene subclass in shots07/08/09/10 has a rendered 1280x720 PNG in clips/."""
     png_path = CLIPS_DIR / f"{prefix}_{scene_name}.png"
     assert png_path.is_file(), f"Missing HD Clip PNG for {fname}:{scene_name}: {png_path}"
     assert png_path.stat().st_size > 20_000, f"Clip PNG unexpectedly small: {png_path}"
