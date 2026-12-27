@@ -40,6 +40,7 @@ class Chapter09(SyncedChapterScene):
     word_cues = WORD_CUES
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
+        "S67Founded2003": {"phi_deg": 18.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S69NineYears": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S71FourThousand": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
         "S74CourtCase": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
@@ -53,6 +54,7 @@ class Chapter09(SyncedChapterScene):
     def cue_chapter_sfx(self):
         """Schedule Chapter 9 institutional SFX beats anchored to WORD_CUES."""
         self.cue_sound("alert", label="ch09.s66_no_explanation", at=self.cue_times.get("s66.no_explanation", 0.0))
+        self.cue_sound("transition", label="ch09.s67_founded_2003", at=self.cue_times.get("s67.founded_2003", 3.2))
         self.cue_sound("counter_tick", label="ch09.s69_nine_years", at=self.cue_times.get("s69.nine_years", 11.4))
         self.cue_sound("counter_tick", label="ch09.s71_four_thousand", at=self.cue_times.get("s71.four_thousand", 19.6))
         self.cue_sound("hero_pop", label="ch09.s72_jadriya_protests", at=self.cue_times.get("s72.protests", 22.8))

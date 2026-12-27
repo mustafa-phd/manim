@@ -47,7 +47,10 @@ class Chapter14(SyncedChapterScene):
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
         "S111ThreeTests": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S114HundredDayPlan": {"phi_deg": 18.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S119RealTransaction": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S122Verdict": {"phi_deg": 20.0, "theta_deg": -12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S123Year2015": {"phi_deg": 18.0, "theta_deg": 10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S121bWhoPaysWhoBenefits": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
     }
     SHOTS = (
@@ -67,6 +70,7 @@ class Chapter14(SyncedChapterScene):
         self.cue_sound("counter_tick", label="ch14.s114_hundred_days", at=self.cue_times.get("s114.hundred_days", 6.2))
         self.cue_sound("alert", label="ch14.s117_transparency_gap", at=self.cue_times.get("s117.transparency", 22.2))
         self.cue_sound("stinger", label="ch14.s122_results_verdict", at=self.cue_times.get("s122.verdict", 31.8))
+        self.cue_sound("counter_tick", label="ch14.s123_year_2015_warning", at=self.cue_times.get("s123.year_2015", 35.0))
         self.cue_sound("hero_pop", label="ch14.s121b_who_pays_payoff", at=self.cue_times.get("s121b.who_pays", 44.6))
 
     def construct(self):

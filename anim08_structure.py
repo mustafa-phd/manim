@@ -41,6 +41,7 @@ class Chapter08(SyncedChapterScene):
     word_cues = WORD_CUES
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
+        "S54NotFromZero": {"phi_deg": 18.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S55SevenDirectorates": {"phi_deg": 24.0, "theta_deg": -15.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
         "S56TheCompany": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S62NameShrunk": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},

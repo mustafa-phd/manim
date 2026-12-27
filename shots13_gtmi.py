@@ -11,13 +11,14 @@ while displayed numbers match the rounded narration
 (64/60/36/25, overall 46.4, فوگ 99.5, فوگ 91); S106 carries
 the note «الكلية محسوبة قبل التقريب» (helium4-E)."""
 
-from manim import DOWN, RIGHT, UP, Dot, Group, Line, Rectangle, RoundedRectangle, Scene, VGroup
+from manim import DOWN, RIGHT, UP, Dot, Group, Line, RoundedRectangle, Scene, VGroup
 
-from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, bar_chart_3d,
-                    bottom_note, fit, frame_3d_safe, headline,
-                    icon, institutional_plaque_3d, load_icon,
-                    rtl_column_sweep as column, rtl_hbar_sweep as hbar,
-                    rtl_ring_sweep as ring, rtl_row, rtl_waffle_grid as waffle)
+from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
+                    VIOLET, bar_chart_3d, bottom_note, clamp_safe, fit,
+                    frame_3d_safe, headline, icon, institutional_plaque_3d,
+                    load_icon, rtl_column_sweep as column,
+                    rtl_hbar_sweep as hbar, rtl_ring_sweep as ring, rtl_row,
+                    rtl_waffle_grid as waffle)
 from components.shot_helpers import (CH11_PLATES, cine_linear as cine, gauge,
                                      shot_big as big, shot_bignum as bignum)
 from theme import C
@@ -25,26 +26,19 @@ from theme import C
 CREAM = C.CREAM
 
 
-def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0.6, 0.38)),
-          focal=(0.5, 0.5), sat=1.15, blur=0, zoom=1.0):
-    return CH11_PLATES.plate(name, darken=darken, tint=tint, focus=focal, sat=sat,
-                             scrims=scrims, zoom=zoom, blur=blur, z_index=-10)
-
-
 def chips_row(items, y, size=44):
     mobs = [big(t, size=size, color=CREAM) for t in items]
     row = rtl_row(*mobs, buff=0.85)
-    fit(row, 11.4).move_to([0, y, 0])
+    fit(row, HEADLINE_MAX_WIDTH).move_to([0, y, 0])
     return mobs
 
 
 class S102GtmiRecall(Scene):
-    """Gauge recall over Baghdad at night from orbit: the four
-    axes WITH their values (core systems restored), overall
-    46.42 needle lands exactly."""
+    """Lightweight 2D gauge recall (simple indicator kept cleanly 2D with WCAG 2.2 AA
+    contrast) over Baghdad at night from orbit."""
     def construct(self):
-        p = plate("s102_gtmi_index_recall.jpg", darken=0.82, tint=0.3, sat=1.25,
-                  scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48)))
+        p = CH11_PLATES.plate("s102_gtmi_index_recall.jpg", darken=0.82, tint=0.3, sat=1.25,
+                              scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48)), z_index=-10)
         g, needle, needle_final = gauge(46.42, color=GOLD,
                                         center=(-3.3, -0.35), r=2.35)
         # helium9-D: script «حوالي ستة وأربعين وأربعة أعشار» --
@@ -90,10 +84,10 @@ class S102bCore60(Scene):
         # calculator.jpg (desk, notebook, laptop; CC0, documented
         # in assets/real/SOURCES-ch11_14.md) graded deep so the
         # hero and column keep contrast, desk still readable.
-        p = plate("calculator.jpg", darken=0.54, tint=0.36,
-                  focal=(0.42, 0.48),
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52),
-                          ("right", 0.74, 0.52), ("left", 0.62, 0.46)))
+        p = CH11_PLATES.plate("calculator.jpg", darken=0.54, tint=0.36,
+                              focus=(0.42, 0.48),
+                              scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52),
+                                      ("right", 0.74, 0.52), ("left", 0.62, 0.46)), z_index=-10)
         hero = VGroup(rtl_row(big("حوالي", size=62, color=SKY),
                               bignum("60", size=185, color=SKY),
                               buff=0.34),
@@ -121,9 +115,9 @@ class S103Services64(Scene):
     """Bar grammar: services 63.88 fills its track from the
     right; hero number above, chips below."""
     def construct(self):
-        p = plate("s103_public_services_64.jpg", darken=0.44, tint=0.46,
-                  blur=8, focal=(0.42, 0.55),
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
+        p = CH11_PLATES.plate("s103_public_services_64.jpg", darken=0.44, tint=0.46,
+                              blur=8, focus=(0.42, 0.55),
+                              scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)), z_index=-10)
         # helium9-D: script «حوالي أربعة وستين» -- حوالي right
         # of the hero 64; bar geometry stays exact 63.88
         hero = VGroup(rtl_row(big("حوالي", size=62, color=TEAL),
@@ -147,9 +141,9 @@ class S104Enablers36(Scene):
     استراتيجية، مؤسسات، قوانين، مهارات، ابتكار) as a balanced
     3-over-2, RTL first at the right."""
     def construct(self):
-        p = plate("ch08_10/lab.jpg", darken=0.42, tint=0.48, blur=6,
-                  focal=(0.5, 0.45),
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
+        p = CH11_PLATES.plate("ch08_10/lab.jpg", darken=0.42, tint=0.48, blur=6,
+                              focus=(0.5, 0.45),
+                              scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)), z_index=-10)
         grp, lit0, lit = ring(36.31, VIOLET, (-3.35, -0.55), r=2.05)
         # helium9-D: script «حوالي ستة وتلاثين» -- حوالي right
         # of the 36; ring geometry stays exact 36.31
@@ -193,10 +187,10 @@ class S105Engagement25(Scene):
     def construct(self):
         # helium7-D: background darkened hard so the framed
         # 10x10 grid and its lit quarter carry the shot
-        p = plate("s105_citizen_engagement_25.jpg", darken=0.3, tint=0.55,
-                  focal=(0.5, 0.42),
-                  scrims=(("top", 0.94, 0.44), ("bottom", 0.95, 0.54),
-                          ("left", 0.85, 0.55), ("right", 0.8, 0.5)))
+        p = CH11_PLATES.plate("s105_citizen_engagement_25.jpg", darken=0.3, tint=0.55,
+                              focus=(0.5, 0.42),
+                              scrims=(("top", 0.94, 0.44), ("bottom", 0.95, 0.54),
+                                      ("left", 0.85, 0.55), ("right", 0.8, 0.5)), z_index=-10)
         dots = waffle(25.04, CORAL, (3.55, -0.65), cell=0.46)
         # helium9-D: script «حوالي خمسة وعشرين» -- حوالي right
         # of the hero 25; the 100-dot waffle itself is untouched
@@ -222,81 +216,63 @@ class S105Engagement25(Scene):
 
 
 class S106CoreAndTotal(Scene):
-    """Equation grammar: the overall is the mean of the four
-    axes -- core systems 60.48 back in the sum, 46.42 below."""
+    """True-3D 4-pillar GTMI benchmark chart paired with a 3D overall average plaque."""
     def construct(self):
-        p = plate("s106_gtmi_core_and_total.jpg", darken=0.4, tint=0.5,
-                  focal=(0.5, 0.4),
-                  scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
-        terms = []
-        for text, val, color in [("خدمات", "64", TEAL),
-                                 ("أساسية", "60", SKY),
-                                 ("ممكنات", "36", VIOLET),
-                                 ("مشاركة", "25", CORAL)]:
-            terms.append(VGroup(bignum(val, size=92, color=color),
-                                big(text, size=44, color=CREAM)
-                                ).arrange(DOWN, buff=0.24))
-        row_items, pluses = [], []
-        for i, term in enumerate(terms):
-            if i:
-                # drawn plus: the font's + glyph does not render
-                plus = VGroup(
-                    Rectangle(width=0.52, height=0.15, fill_color=CREAM,
-                              fill_opacity=1, stroke_width=0),
-                    Rectangle(width=0.15, height=0.52, fill_color=CREAM,
-                              fill_opacity=1, stroke_width=0))
-                pluses.append(plus)
-                row_items.append(plus)
-            row_items.append(term)
-        row = rtl_row(*row_items, buff=0.42)
-        fit(row, 11.6).move_to([0, 1.52, 0])
-        # helium2: the mean is sum DIVIDED BY 4 -- drawn ÷4 beside
-        # the arrow (font glyphs for ÷ do not render reliably)
-        div = VGroup(
-            Rectangle(width=0.62, height=0.14, fill_color=GOLD,
-                      fill_opacity=1, stroke_width=0),
-            Dot(radius=0.09, color=GOLD).move_to([0, 0.30, 0]),
-            Dot(radius=0.09, color=GOLD).move_to([0, -0.30, 0]))
-        # helium13-auditfix: RTL reading -- ÷ first (rightmost),
-        # then 4, so the eye reads «÷ 4» = divided by 4; visual
-        # order on screen is «4 ÷». Lowered clear of the ي dots
-        # of «أساسية», arrow centred over the 46.4 digits.
-        div4 = rtl_row(div, bignum("4", size=60, color=GOLD), buff=0.22)
-        div4.move_to([0.85, 0.14, 0])
-        arrow = icon("arrow-down", GOLD, 0.72).move_to([-0.57, 0.14, 0])
-        # helium10-D: the total itself is approximate on screen
-        # and the rounding note is set large enough to read at
-        # phone size. Helium12-G: ≈ sits visually RIGHT of the
-        # digits («46.4≈»), unified with S33 where ≈ is first in
-        # the rtl_row (the حوالي position) and lands rightmost.
-        total = VGroup(rtl_row(big("≈", size=96, color=GOLD),
-                               bignum("46.4", size=140, color=GOLD),
-                               buff=0.3),
-                       big("الدرجة الكلية", size=54,
-                           color=CREAM)).arrange(DOWN, buff=0.22)
-        total.move_to([0, -1.54, 0])
-        # helium14-F4: bottom_note caps the line at 10.9 units on
-        # a plaque -- the old 12.2 fit ran edge to edge
+        p = CH11_PLATES.plate("s106_gtmi_core_and_total.jpg", darken=0.4, tint=0.5,
+                              focus=(0.5, 0.4),
+                              scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)), z_index=-10)
+        pillars_3d = bar_chart_3d(
+            [64, 60, 36, 25],
+            labels=["خدمات", "أساسية", "ممكنات", "مشاركة"],
+            colors=[TEAL, SKY, VIOLET, CORAL],
+            max_value=100.0,
+            bar_width=0.72,
+            bar_depth=0.56,
+            max_height=2.45,
+            spacing=0.58,
+            rtl=True,
+            label_size=38,
+            value_size=40,
+            tilt_deg=(12, -12),
+        )
+        frame_3d_safe(pillars_3d)
+        total_plaque = institutional_plaque_3d(
+            title="الدرجة الكلية",
+            subtitle="متوسط 4 محاور",
+            value_text="46.4",
+            icon_name="calculator-fill",
+            width=3.65,
+            height=2.85,
+            depth=0.34,
+            accent=GOLD,
+            body_color=C.SURFACE,
+            title_size=42,
+            subtitle_size=38,
+            value_size=72,
+            tilt_deg=(10, 12),
+        )
+        frame_3d_safe(total_plaque)
+        main_row = rtl_row(pillars_3d, total_plaque, buff=0.55)
+        fit(main_row, HEADLINE_MAX_WIDTH)
+        main_row.shift(DOWN * 0.10)
+        clamp_safe(main_row)
+
         note = bottom_note(
             "أرقام المحاور مقرّبة · الكلية محسوبة قبل التقريب",
-            -3.42)
-        # heliumB dec26-E word sync: terms enter in narration axis
-        # order (الأنظمة، الخدمات، المشاركة، الممكنات), then the
-        # pluses at «متوسط», arrow at «مقرّبة», total at «الكلية».
+            -2.95)
+        clamp_safe(note)
         cine(self, p, headline("المحصلة: أقل من النصف", size=64),
-             [(terms[1], "rise"), (terms[0], "rise"),
-              (terms[3], "rise"), (terms[2], "rise")]
-             + [(pl, "fade") for pl in pluses]
-             + [(div4, "pop"), (arrow, "pop"), (total, "pop"),
-                (note, "rise")])
+             [(pillars_3d.base, "fade"), (pillars_3d.bars, "grow"),
+              (pillars_3d.callouts, "pop"), (pillars_3d.labels, "rise"),
+              (total_plaque, "grow"), (note, "rise")])
 
 
 class S107RealProblem(Scene):
     """Ranked bars: all four axes on one scale, the two weak
     ones carry the verdict. Core systems restored."""
     def construct(self):
-        p = plate("s107_governance_real_problem.jpg", darken=0.66, tint=0.36, sat=1.22,
-                  scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.48)))
+        p = CH11_PLATES.plate("s107_governance_real_problem.jpg", darken=0.66, tint=0.36, sat=1.22,
+                              scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.48)), z_index=-10)
         steps = []
         for text, val, color, y in [("تقديم الخدمات", 63.88, TEAL, 1.65),
                                     ("الأنظمة الأساسية", 60.48, SKY, 0.62),
@@ -313,7 +289,8 @@ class S107RealProblem(Scene):
                       (fill, "sweep", fill_final)]
         verdict = big("الواجهة تشتغل… الحوكمة متأخرة", size=54,
                       color=GOLD)
-        fit(verdict, 10.5).move_to([0, -2.75, 0])
+        fit(verdict, HEADLINE_MAX_WIDTH).move_to([0, -2.75, 0])
+        clamp_safe(verdict)
         steps.append((verdict, "rise"))
         cine(self, p, headline("وين الخلل؟", size=72), steps)
 
@@ -321,8 +298,8 @@ class S107RealProblem(Scene):
 class S108SaudiJordan(Scene):
     """True-3D extruded comparison columns: Saudi (99.64), Jordan (91.40), Iraq (46.42)."""
     def construct(self):
-        p = plate("riyadh.jpg", darken=0.44, tint=0.46,
-                  scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)))
+        p = CH11_PLATES.plate("riyadh.jpg", darken=0.44, tint=0.46,
+                              scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)), z_index=-10)
         chart_3d = bar_chart_3d(
             [99.64, 91.40, 46.42],
             labels=["السعودية", "الأردن", "العراق"],
@@ -339,65 +316,76 @@ class S108SaudiJordan(Scene):
         )
         frame_3d_safe(chart_3d)
         chart_3d.move_to([0.0, -0.35, 0])
+        clamp_safe(chart_3d)
         cine(self, p, headline("العراق وجيرانه", size=64).shift(UP * 0.10),
              [(chart_3d.base, "fade"), (chart_3d.bars, "grow"),
               (chart_3d.callouts, "pop"), (chart_3d.labels, "rise")])
 
 
 class S109JordanOneEntity(Scene):
-    """Dec25: Amman buildings, one big gold arrow between the
-    two names, no ghost icons. Helium13-B: plate graded much
-    deeper behind the text, the FULL old name «الاتصالات
-    وتكنولوجيا المعلومات», and a bottom strip «مع هيئة تنظيم
-    مستقلة» -- telecom policy stayed inside the renamed
-    ministry beside an independent regulator, so the comparison
-    is not a copy-paste. (No licensed photo of the Jordanian
-    ministry sign was found; skyline crop stands in.)"""
+    """Jordan 2019 transformation rendered as two true-3D institutional plaques."""
     def construct(self):
-        p = plate("amman.jpg", darken=0.36, tint=0.44, zoom=1.9,
-                  focal=(0.5, 0.42), sat=1.15,
-                  scrims=(("top", 0.95, 0.48), ("bottom", 0.96, 0.58),
-                          ("left", 0.85, 0.55), ("right", 0.85, 0.55)))
-        before = VGroup(big("وزارة", size=54, color=SKY),
-                        big("الاتصالات وتكنولوجيا", size=54, color=SKY),
-                        big("المعلومات", size=54, color=SKY)
-                        ).arrange(DOWN, buff=0.26)
-        fit(before, 4.45).move_to([4.0, -0.55, 0])
-        after = VGroup(big("وزارة الاقتصاد", size=56, color=GOLD),
-                       big("الرقمي والريادة", size=56, color=GOLD)
-                       ).arrange(DOWN, buff=0.28)
-        fit(after, 4.05).move_to([-4.0, -0.55, 0])
-        arrow = VGroup(
-            Line([1.15, 0, 0], [-0.75, 0, 0], color=GOLD, stroke_width=26),
-            Line([-0.75, 0, 0], [-0.05, 0.72, 0], color=GOLD, stroke_width=26),
-            Line([-0.75, 0, 0], [-0.05, -0.72, 0], color=GOLD, stroke_width=26))
-        mid = VGroup(arrow,
-                     bignum("2019", size=84, color=GOLD)
-                     ).arrange(DOWN, buff=0.55)
-        mid.move_to([0, -0.55, 0])
-        strip_text = big("مع هيئة تنظيم مستقلة", size=52, color=CREAM)
-        fit(strip_text, 7.6).move_to([0, -3.08, 0])
+        p = CH11_PLATES.plate("amman.jpg", darken=0.36, tint=0.44, zoom=1.9,
+                              focus=(0.5, 0.42), sat=1.15,
+                              scrims=(("top", 0.95, 0.48), ("bottom", 0.96, 0.58),
+                                      ("left", 0.85, 0.55), ("right", 0.85, 0.55)), z_index=-10)
+        before = institutional_plaque_3d(
+            title="الاتصالات وتكنولوجيا",
+            subtitle="المعلومات (سابقاً)",
+            icon_name="broadcast",
+            width=4.35,
+            height=2.55,
+            depth=0.32,
+            accent=SKY,
+            body_color=C.SURFACE,
+            title_size=40,
+            subtitle_size=38,
+            tilt_deg=(9, -10),
+        )
+        frame_3d_safe(before)
+        arrow = load_icon("arrow-left", pack="bootstrap", color=GOLD, height=0.72)
+        mid = VGroup(arrow, bignum("2019", size=68, color=GOLD)).arrange(DOWN, buff=0.26)
+        after = institutional_plaque_3d(
+            title="الاقتصاد الرقمي والريادة",
+            subtitle="جهة وحدة تقود",
+            icon_name="landmark",
+            width=4.35,
+            height=2.55,
+            depth=0.32,
+            accent=GOLD,
+            body_color=C.SURFACE,
+            title_size=40,
+            subtitle_size=38,
+            tilt_deg=(9, 10),
+        )
+        frame_3d_safe(after)
+        main_row = rtl_row(before, mid, after, buff=0.36)
+        fit(main_row, HEADLINE_MAX_WIDTH)
+        main_row.shift(DOWN * 0.15)
+        clamp_safe(main_row)
+
+        strip_text = big("مع هيئة تنظيم مستقلة", size=46, color=CREAM)
+        fit(strip_text, 7.2)
         strip = RoundedRectangle(
-            corner_radius=0.24, width=strip_text.width + 1.1,
-            height=strip_text.height + 0.44, fill_color=C.SHADOW,
+            corner_radius=0.24, width=strip_text.width + 0.9,
+            height=strip_text.height + 0.36, fill_color=C.SHADOW,
             fill_opacity=0.92, stroke_color=SKY, stroke_width=3,
             stroke_opacity=0.9)
-        strip.move_to(strip_text.get_center())
+        strip_text.move_to(strip.get_center())
+        strip_grp = Group(strip, strip_text)
+        strip_grp.next_to(main_row, DOWN, buff=0.42)
+        clamp_safe(strip_grp)
         head = headline("الأردن: تحويل لا إضافة", size=64)
         cine(self, p, head,
-             [(before, "rise"), (mid, "pop"), (after, "rise"),
-              (Group(strip, strip_text), "rise")])
+             [(before, "grow"), (mid, "pop"), (after, "grow"),
+              (strip_grp, "rise")])
 
 class S110Benchmark(Scene):
-    """Baseline over the Tigris at dawn (not the orbit shot again):
-    number right, three coming tests as full rows left, «خط أساس»
-    said once."""
+    """Baseline over the Tigris at dawn: 3D benchmark plaque right, three tests left."""
     def construct(self):
-        # helium14-F4: right scrim + hero plaque -- «حوالي 46.4»
-        # and its GTMI tag no longer sit on the crowded boats
-        p = plate("s110_gtmi_benchmark_tigris.jpg", darken=0.60, tint=0.34,
-                  scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.5),
-                          ("left", 0.6, 0.45), ("right", 0.88, 0.58)))
+        p = CH11_PLATES.plate("s110_gtmi_benchmark_tigris.jpg", darken=0.60, tint=0.34,
+                              scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.5),
+                                      ("left", 0.6, 0.45), ("right", 0.88, 0.58)), z_index=-10)
         base = institutional_plaque_3d(
             "خط أساس",
             subtitle="GTMI 2025",
