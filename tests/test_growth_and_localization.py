@@ -1,6 +1,6 @@
 """Comprehensive pytest suite for Wave 3 Parallel Task B:
 
-1. `scripts/localization_and_publish.py` CLI & module functions:
+1. `pipeline/localization_and_publish.py` CLI & module functions:
    - `--export-en-captions` output generation & exact 1:1 cue/timing sync against
      `deliver/captions.ar.srt`, `deliver/captions.en.vtt` headers (`WEBVTT`,
      `Kind: captions`, `Language: en`), and `deliver/localization_manifest.json`
@@ -14,9 +14,9 @@
    - Zero legacy `typing.List`, `typing.Dict`, `typing.Tuple`, `typing.Optional`,
      `typing.Union` aliases across `shorts/captions.py`, `shorts/cards.py`,
      `shorts/scene.py`, `shorts/theme.py`, `thumbnail_gen.py`, and
-     `scripts/localization_and_publish.py`.
+     `pipeline/localization_and_publish.py`.
    - Explicit `timeout=` on 100% of `subprocess.run` calls in
-     `scripts/localization_and_publish.py`.
+     `pipeline/localization_and_publish.py`.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts import localization_and_publish as lp
+from pipeline import localization_and_publish as lp
 
 DELIVER_DIR = REPO_ROOT / "deliver"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"
@@ -54,7 +54,7 @@ _TYPING_CLEANUP_FILES = (
     "videos/iraq-digital-govt/shorts/scene.py",
     "videos/iraq-digital-govt/shorts/theme.py",
     "pipeline/thumbnail_gen.py",
-    "scripts/localization_and_publish.py",
+    "pipeline/localization_and_publish.py",
 )
 _LEGACY_TYPING_ALIASES = {"List", "Dict", "Tuple", "Optional", "Union"}
 
@@ -376,7 +376,7 @@ def test_zero_legacy_typing_aliases_in_modernized_modules(rel_path: str):
 
 
 def test_localization_and_publish_all_subprocess_run_calls_have_explicit_timeout():
-    script_path = REPO_ROOT / "scripts" / "localization_and_publish.py"
+    script_path = REPO_ROOT / "pipeline" / "localization_and_publish.py"
     tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=str(script_path))
 
     checked = 0

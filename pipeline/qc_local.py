@@ -1144,12 +1144,12 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT):
          emotional questions with no forbidden third badge text).
       3. `plan/sources_tool.py export-youtube` (explicit timeout=, zero QA_LEAK_PATTERNS hits,
          100% deep HTTPS URLs).
-      4. `scripts/localization_and_publish.py::validate_kit` + `deliver/localization_manifest.json`
+      4. `pipeline/localization_and_publish.py::validate_kit` + `deliver/localization_manifest.json`
          (`dubbing_me_stem_spec` + `captions_sync`).
       5. Any existing WAV stems in `deliver/stems/` (`pcm_s24le`, `48000` Hz, `2` channels).
     """
     from plan import sources_tool as src_mod
-    from scripts import localization_and_publish as loc_mod
+    from pipeline import localization_and_publish as loc_mod
 
     root = Path(root_dir)
     deliver_dir = root / "deliver"

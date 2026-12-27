@@ -7,7 +7,7 @@ Verifies:
    100% of icons referenced by `components/badges.py` (`FA_MAP`, `BRAND_MAP`),
    `pipeline/thumbnail_gen.py`, and icon loader examples resolve.
 3. `assets/brand/` contains the 5 contracted channel assets intact.
-4. Repository root has zero leftover `video/`, `chapters/`, `shorts/`, `icons/`, `brand/`
+4. Repository root has zero leftover `video/`, `chapters/`, `shorts/`, `icons/`, `brand/`, `scripts/`
    directories, zero stray `.png` portraits, and zero `IMAGE-SOURCES.md`.
 """
 from __future__ import annotations
@@ -85,7 +85,7 @@ def test_brand_assets_and_root_directory_clean():
         f"Unexpected assets/brand/ contents: {sorted(brand_files)}"
     )
 
-    for forbidden_dir in ("video", "chapters", "shorts", "icons", "brand"):
+    for forbidden_dir in ("video", "chapters", "shorts", "icons", "brand", "scripts"):
         assert not (REPO_ROOT / forbidden_dir).exists(), (
             f"Leftover root directory must not exist: {forbidden_dir}/"
         )
@@ -115,6 +115,10 @@ def test_brand_assets_and_root_directory_clean():
         "qc_local.py must live in pipeline/qc_local.py"
     )
     assert (REPO_ROOT / "pipeline" / "qc_local.py").is_file()
+    assert not (REPO_ROOT / "scripts" / "localization_and_publish.py").exists(), (
+        "localization_and_publish.py must live in pipeline/localization_and_publish.py"
+    )
+    assert (REPO_ROOT / "pipeline" / "localization_and_publish.py").is_file()
     assert not (REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg").exists(), (
         "Legacy Communications emblem must be deleted"
     )

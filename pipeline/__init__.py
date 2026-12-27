@@ -33,6 +33,7 @@ _SUBMODULES = frozenset({
     "build_video",
     "common",
     "episode_facts",
+    "localization_and_publish",
     "media_selector",
     "qc_local",
     "realmedia",

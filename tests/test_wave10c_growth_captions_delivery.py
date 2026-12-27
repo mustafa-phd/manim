@@ -10,7 +10,7 @@ import pytest
 
 from pipeline import qc_local
 from plan import sources_tool
-from scripts import localization_and_publish as loc
+from pipeline import localization_and_publish as loc
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DELIVER_DIR = REPO_ROOT / "deliver"

@@ -59,6 +59,9 @@ def test_episode_directory_layout_and_clean_root():
     assert (REPO_ROOT / "pipeline" / "build_video.py").is_file()
     assert not (REPO_ROOT / "qc_local.py").exists()
     assert (REPO_ROOT / "pipeline" / "qc_local.py").is_file()
+    assert not (REPO_ROOT / "scripts").exists()
+    assert not (REPO_ROOT / "scripts" / "localization_and_publish.py").exists()
+    assert (REPO_ROOT / "pipeline" / "localization_and_publish.py").is_file()
 
     # All 23 PR #79 rendered shot PNGs + portrait shot PNGs live under videos/iraq-digital-govt/images/
     rendered_pngs = sorted(p.name for p in (EPISODE_DIR / "images").glob("*.png"))

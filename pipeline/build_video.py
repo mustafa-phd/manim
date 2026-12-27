@@ -70,7 +70,7 @@ DEFAULT_PACKAGE_TIMEOUT = 300
 
 SHORTS_SCENE_FILE = EPISODE_DIR / "shorts" / "scene.py"
 DEFAULT_SHORT_SCENE = "IraqTrillionShortScene"
-LOCALIZATION_SCRIPT = REPO_ROOT / "scripts" / "localization_and_publish.py"
+LOCALIZATION_SCRIPT = REPO_ROOT / "pipeline" / "localization_and_publish.py"
 
 DEFAULT_SMOKE_TARGETS = [
     (f"{EPISODE_REL}/chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
@@ -2214,7 +2214,7 @@ def master_single_short(
         )
         ar_srt = Path(srt_p)
         try:
-            from scripts import localization_and_publish as lp_mod
+            from pipeline import localization_and_publish as lp_mod
             if hasattr(lp_mod, "export_short_en_captions"):
                 lp_mod.export_short_en_captions(
                     ar_srt_path=ar_srt,
@@ -2303,7 +2303,7 @@ def render_all_shorts(
         for slug, (srt_p, _vtt_p, _n, _probs) in ar_batch.items():
             caption_ar_map[slug] = Path(srt_p)
         try:
-            from scripts import localization_and_publish as lp_mod
+            from pipeline import localization_and_publish as lp_mod
             if hasattr(lp_mod, "export_short_en_captions"):
                 for slug, ar_srt in caption_ar_map.items():
                     lp_mod.export_short_en_captions(
@@ -2371,9 +2371,9 @@ def build_localization_cmd(
     validate_kit: bool = True,
     verify_vp9_video: str | Path | None = None,
 ) -> list[str]:
-    """Construct the `scripts/localization_and_publish.py` invocation command."""
+    """Construct the `pipeline/localization_and_publish.py` invocation command."""
     root = Path(repo_root)
-    script = root / "scripts" / "localization_and_publish.py"
+    script = root / "pipeline" / "localization_and_publish.py"
     cmd = [sys.executable, str(script)]
     if export_en_captions:
         cmd.append("--export-en-captions")
@@ -2392,9 +2392,9 @@ def run_localization_and_publish(
     verify_vp9_video: str | Path | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
 ) -> bool:
-    """Run `scripts/localization_and_publish.py` if present, enforcing explicit `timeout=`."""
+    """Run `pipeline/localization_and_publish.py` if present, enforcing explicit `timeout=`."""
     root = Path(repo_root)
-    script = root / "scripts" / "localization_and_publish.py"
+    script = root / "pipeline" / "localization_and_publish.py"
     if not script.is_file():
         return False
     cmd = build_localization_cmd(
@@ -2651,7 +2651,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--short-4k", action="store_true", help="Render native 9:16 vertical Short at 2160x3840 @ 60fps.")
     parser.add_argument("--short-all", action="store_true", help="Batch-render all 5 cataloged native 9:16 Shorts (or batch-export all 5 captions with --short-captions).")
     parser.add_argument("--short-scene", default=DEFAULT_SHORT_SCENE, help="Native 9:16 Shorts catalog slug, short_id, or scene class in shorts/scene.py.")
-    parser.add_argument("--localize", action="store_true", help="Run scripts/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
+    parser.add_argument("--localize", action="store_true", help="Run pipeline/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
     parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums, chapters, metadata & sources via package_delivery.py.")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
     parser.add_argument("--chapters", help="Optional chapters source (metadata_seo.md / localization_manifest.json / chapters.txt) for --package.")

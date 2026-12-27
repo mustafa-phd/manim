@@ -21,11 +21,11 @@ manim/
 │       ├── verification-round36.md
 │       ├── STANDARDS.md        # Binding studio production standards
 │       └── cover.png           # 4K 16:9 YouTube cover with official Iraqi Ministry emblem
-├── pipeline/                   # Shared production modules & CLIs (build_video.py, qc_local.py, theme,
-│                               #   arabic_text, common, realmedia, audio_master, media_selector, thumbnail_gen)
+├── pipeline/                   # Shared production modules & CLIs (build_video.py, qc_local.py,
+│                               #   localization_and_publish.py, theme, arabic_text, common,
+│                               #   realmedia, audio_master, media_selector, thumbnail_gen)
 ├── components/                 # Reusable Manim/PIL primitives (tokens, arabic, plates, badges,
 │                               #   cards, charts, three_d, layout, icons, cues, sync, realmedia)
-├── scripts/                    # Publishing & localization automation (localization_and_publish.py)
 ├── template/                   # Self-contained multi-episode studio template + isolated tests
 ├── tests/                      # Full root regression & QC test suite
 ├── assets/

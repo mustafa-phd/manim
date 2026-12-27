@@ -522,7 +522,7 @@ def test_analytics_cadence_schedules_all_5_shorts_in_baghdad_prime_window():
         )
 
     proc = subprocess.run(
-        [sys.executable, str(REPO_ROOT / "scripts" / "localization_and_publish.py"), "--validate-kit"],
+        [sys.executable, str(REPO_ROOT / "pipeline" / "localization_and_publish.py"), "--validate-kit"],
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,

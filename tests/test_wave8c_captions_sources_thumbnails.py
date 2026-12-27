@@ -19,13 +19,11 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-if str(REPO_ROOT / "scripts") not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / "scripts"))
 if str(REPO_ROOT / "plan") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "plan"))
 
 from pipeline import episode_facts
-import localization_and_publish as lp
+from pipeline import localization_and_publish as lp
 import sources_tool
 from pipeline import thumbnail_gen as tg
 from shorts.scene import SHORTS_CATALOG

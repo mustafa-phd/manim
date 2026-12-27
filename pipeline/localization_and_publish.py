@@ -31,6 +31,8 @@ import subprocess
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 DELIVER_DIR = REPO_ROOT / "deliver"
 
 DEFAULT_AR_SRT = DELIVER_DIR / "captions.ar.srt"

@@ -41,7 +41,7 @@ from pipeline import media_selector
 from pipeline import qc_local
 from components import cues as cues_mod
 from components import plates as plates_mod
-from scripts import localization_and_publish as lp
+from pipeline import localization_and_publish as lp
 
 
 # ===========================================================================

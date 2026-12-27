@@ -69,7 +69,7 @@ def _iter_wave8i_text_files() -> list[Path]:
         PLAN_DIR / "sources_tool.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         REPO_ROOT / "pipeline" / "episode_facts.py",
-        REPO_ROOT / "scripts" / "localization_and_publish.py",
+        REPO_ROOT / "pipeline" / "localization_and_publish.py",
     ]
     explicit_files.extend(sorted(DELIVER_DIR.glob("captions_short*.ar.*")))
     explicit_files.extend(sorted((REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts").glob("*.py")))
