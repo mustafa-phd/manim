@@ -11,6 +11,8 @@ Provides:
 - Full-color PNG top-left logo & 25s 3-5-10-20s `ThreeDScene` (`VerticalShortScene` +
   `IraqTrillionShortScene`).
 """
+import importlib
+
 from shorts.captions import (
     BRIGHT_FRAME_HEX,
     DEFAULT_CAPTION_STYLE,
@@ -32,39 +34,6 @@ from shorts.captions import (
     validate_rtl_bidi_text,
     validate_webvtt,
     verify_caption_bright_frame_contrast,
-)
-from shorts.cards import (
-    AR_FONT,
-    ICONS_ROOT,
-    ShortPopIn,
-    ShortWriteRTL,
-    discover_icon_path,
-    ensure_noto_kufi_available,
-    load_multicolor_icon,
-    measure_effective_font_size,
-    short_ar,
-    short_num,
-    short_pct,
-    short_pop_in,
-    short_rtl_bar,
-    short_write_rtl,
-    validate_strict_noto_kufi_font,
-    vertical_3d_bar_chart,
-    vertical_3d_metric_gauge,
-    vertical_3d_plaque,
-    vertical_bridge_cta_card,
-    vertical_caption_bar,
-    vertical_comparison_card,
-    vertical_hook_card,
-    vertical_metric_card,
-)
-from shorts.scene import (
-    DEFAULT_RETENTION_BEATS,
-    LOGO_PNG_PATH,
-    LOGO_SVG_PATH,
-    IraqTrillionShortScene,
-    RetentionBeat,
-    VerticalShortScene,
 )
 from shorts.theme import (
     BLUE,
@@ -121,6 +90,51 @@ from shorts.theme import (
     validate_shorts_palette,
     wcag_ok,
 )
+
+# Manim-dependent symbols are loaded lazily via PEP 562 __getattr__ so headless
+# callers (e.g. `qc_local.py --audit-deliver` importing `shorts.theme`) never
+# fail when Manim is absent.
+_LAZY_EXPORTS: dict[str, str] = {
+    "AR_FONT": "shorts.cards",
+    "ICONS_ROOT": "shorts.cards",
+    "ShortPopIn": "shorts.cards",
+    "ShortWriteRTL": "shorts.cards",
+    "discover_icon_path": "shorts.cards",
+    "ensure_noto_kufi_available": "shorts.cards",
+    "load_multicolor_icon": "shorts.cards",
+    "measure_effective_font_size": "shorts.cards",
+    "short_ar": "shorts.cards",
+    "short_num": "shorts.cards",
+    "short_pct": "shorts.cards",
+    "short_pop_in": "shorts.cards",
+    "short_rtl_bar": "shorts.cards",
+    "short_write_rtl": "shorts.cards",
+    "validate_strict_noto_kufi_font": "shorts.cards",
+    "vertical_3d_bar_chart": "shorts.cards",
+    "vertical_3d_metric_gauge": "shorts.cards",
+    "vertical_3d_plaque": "shorts.cards",
+    "vertical_bridge_cta_card": "shorts.cards",
+    "vertical_caption_bar": "shorts.cards",
+    "vertical_comparison_card": "shorts.cards",
+    "vertical_hook_card": "shorts.cards",
+    "vertical_metric_card": "shorts.cards",
+    "DEFAULT_RETENTION_BEATS": "shorts.scene",
+    "LOGO_PNG_PATH": "shorts.scene",
+    "LOGO_SVG_PATH": "shorts.scene",
+    "IraqTrillionShortScene": "shorts.scene",
+    "RetentionBeat": "shorts.scene",
+    "VerticalShortScene": "shorts.scene",
+}
+
+
+def __getattr__(name: str):
+    module_name = _LAZY_EXPORTS.get(name)
+    if module_name is not None:
+        mod = importlib.import_module(module_name)
+        val = getattr(mod, name)
+        globals()[name] = val
+        return val
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = [
     "AR_FONT",

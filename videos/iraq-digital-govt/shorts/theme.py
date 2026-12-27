@@ -29,7 +29,10 @@ if _REPO_ROOT not in sys.path:
 if _EPISODE_DIR not in sys.path:
     sys.path.insert(1, _EPISODE_DIR)
 
-from manim import config
+try:
+    from manim import config
+except ImportError:
+    config = None
 
 from pipeline.theme import (
     C as _ROOT_C,
@@ -198,21 +201,32 @@ def validate_arabic_font_size(size: float) -> float:
 # ---------------------------------------------------------------------------
 # Native 9:16 Manim Config Helpers
 # ---------------------------------------------------------------------------
+def _require_manim_config():
+    """Return Manim global config, importing lazily if needed."""
+    global config
+    if config is None:
+        from manim import config as _manim_config
+
+        config = _manim_config
+    return config
+
+
 def configure_vertical_4k60() -> dict:
     """Configure Manim for native 4K60 9:16 vertical Shorts (2160x3840 @ 60fps)."""
-    config.pixel_width = VERTICAL_MASTER_WIDTH
-    config.pixel_height = VERTICAL_MASTER_HEIGHT
-    config.frame_rate = VERTICAL_MASTER_FPS
-    config.frame_width = FRAME_WIDTH
-    config.frame_height = FRAME_HEIGHT
-    config.background_color = DARK_INDIGO
+    cfg = _require_manim_config()
+    cfg.pixel_width = VERTICAL_MASTER_WIDTH
+    cfg.pixel_height = VERTICAL_MASTER_HEIGHT
+    cfg.frame_rate = VERTICAL_MASTER_FPS
+    cfg.frame_width = FRAME_WIDTH
+    cfg.frame_height = FRAME_HEIGHT
+    cfg.background_color = DARK_INDIGO
     return {
-        "pixel_width": config.pixel_width,
-        "pixel_height": config.pixel_height,
-        "frame_rate": config.frame_rate,
-        "frame_width": config.frame_width,
-        "frame_height": config.frame_height,
-        "aspect_ratio": config.pixel_width / config.pixel_height,
+        "pixel_width": cfg.pixel_width,
+        "pixel_height": cfg.pixel_height,
+        "frame_rate": cfg.frame_rate,
+        "frame_width": cfg.frame_width,
+        "frame_height": cfg.frame_height,
+        "aspect_ratio": cfg.pixel_width / cfg.pixel_height,
         "background_color": DARK_INDIGO,
     }
 
@@ -228,18 +242,19 @@ def configure_vertical_preview(
         raise ValueError(
             f"Preview resolution {width}x{height} is not 9:16 (got ratio {ratio:.4f})."
         )
-    config.pixel_width = width
-    config.pixel_height = height
-    config.frame_rate = fps
-    config.frame_width = FRAME_WIDTH
-    config.frame_height = FRAME_HEIGHT
-    config.background_color = DARK_INDIGO
+    cfg = _require_manim_config()
+    cfg.pixel_width = width
+    cfg.pixel_height = height
+    cfg.frame_rate = fps
+    cfg.frame_width = FRAME_WIDTH
+    cfg.frame_height = FRAME_HEIGHT
+    cfg.background_color = DARK_INDIGO
     return {
-        "pixel_width": config.pixel_width,
-        "pixel_height": config.pixel_height,
-        "frame_rate": config.frame_rate,
-        "frame_width": config.frame_width,
-        "frame_height": config.frame_height,
+        "pixel_width": cfg.pixel_width,
+        "pixel_height": cfg.pixel_height,
+        "frame_rate": cfg.frame_rate,
+        "frame_width": cfg.frame_width,
+        "frame_height": cfg.frame_height,
         "aspect_ratio": ratio,
         "background_color": DARK_INDIGO,
     }

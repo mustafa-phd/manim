@@ -853,15 +853,15 @@ def make_gauge_dynamic(center, radius, tracker, accent, deep, light):
 def gauge_face_disc(rel, diam, rim_hex):
     """Real city photograph disc filling a gauge centre, accent rim, sheen."""
     src_path = _ensure_src_path(rel)
-    key = _cache_key("gdisc2", (rel, rim_hex, 900), source_path=src_path) + ".png"
+    key = _cache_key("gdisc2", (rel, rim_hex, 900, "scrim28"), source_path=src_path) + ".png"
     out = _graded_path(key)
     if not out.exists():
         rim = hex_to_rgb(rim_hex)
         s = 900
         img = ImageOps.fit(_open(rel), (s, s), Image.LANCZOS, centering=(0.5, 0.42))
         img = ImageEnhance.Brightness(ImageEnhance.Contrast(
-            ImageEnhance.Color(img).enhance(1.18)).enhance(1.08)).enhance(0.94)
-        img = Image.blend(img, Image.new("RGB", (s, s), INDIGO), 0.16)
+            ImageEnhance.Color(img).enhance(1.12)).enhance(1.10)).enhance(0.76)
+        img = Image.blend(img, Image.new("RGB", (s, s), INDIGO), 0.28)
         canvas = Image.new("RGBA", (s + 200, s + 200), (0, 0, 0, 0))
         mask = Image.new("L", (s, s), 0)
         ImageDraw.Draw(mask).ellipse([0, 0, s, s], fill=255)

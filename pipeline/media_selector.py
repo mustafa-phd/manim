@@ -568,6 +568,14 @@ CURATED_REMOTE_ASSETS = {
         "license": "CC BY-SA 4.0",
         "attribution": "Wikimedia Commons (File:Duga-1 radar data center interior server room 2018.jpg)",
     },
+    # Unbranded 4K delivery parcels / courier photo (zero commercial logos)
+    "ch02_04/delivery_boxes.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Food_delivery_driver_delivering_online_order.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Food_delivery_driver_delivering_online_order.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY 2.0",
+        "attribution": "Wikimedia Commons (File:Food delivery driver delivering online order.jpg — unbranded delivery parcels)",
+    },
 }
 
 
