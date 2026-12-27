@@ -114,14 +114,57 @@ def atomic_save_image(img, dest_path, **save_kwargs):
     return dest_path
 
 
+CANONICAL_ASSET_PREFIXES = ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")
+
+
+def resolve_canonical_asset_path(real_dir, chapter_subdir, name):
+    """Resolve a canonical asset key strictly inside `real_dir` with zero `..` traversal.
+
+    Resolution order:
+    1. Reject absolute paths, null bytes, and any `..` segments via `resolve_contained_asset_path`.
+    2. If `name` starts with a known root prefix (`ch02_04/`, `ch05_07/`, `ch08_10/`,
+       `ch11_14/`, `extra-sources/`), resolve relative to `real_dir`.
+    3. If `chapter_subdir` is provided, check `real_dir / chapter_subdir / name`; if missing
+       but `real_dir / name` exists, resolve to `real_dir / name` (root-level canonical asset).
+    4. Return `(resolved_path, canonical_rel_posix)` strictly contained in `real_dir`.
+    """
+    real_root = Path(real_dir).resolve()
+    raw = str(name).strip().replace("\\", "/")
+    # Validate syntax & containment on raw token first (blocks '..', '/', drive letters, null bytes)
+    _ = resolve_contained_asset_path(real_root, raw)
+
+    if any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES) or not chapter_subdir:
+        dest = resolve_contained_asset_path(real_root, raw)
+    else:
+        sub_dest = resolve_contained_asset_path(real_root, f"{chapter_subdir}/{raw}")
+        root_dest = resolve_contained_asset_path(real_root, raw)
+        dest = sub_dest if sub_dest.exists() or not root_dest.exists() else root_dest
+    return dest, dest.relative_to(real_root).as_posix()
+
+
 def open_asset_rgb(assets_dir, subdir_prefix, name):
     """Open an asset under assets_dir as RGB, strictly contained via is_relative_to()."""
-    path = resolve_contained_asset_path(assets_dir, name)
+    base = Path(assets_dir).resolve()
+    # Support canonical root-prefixed keys (e.g. ch08_10/bank.jpg) when assets_dir is a chapter dir
+    raw = str(name).strip().replace("\\", "/")
+    if subdir_prefix and base.name == subdir_prefix and (
+        any(raw.startswith(pref) for pref in CANONICAL_ASSET_PREFIXES)
+        or (not (base / raw).exists() and (base.parent / raw).exists())
+    ):
+        real_root = base.parent
+        path, rel = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
+        if not path.exists():
+            from media_selector import ensure_asset
+            ensure_asset(rel, fetch_remote=False)
+            path, _ = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
+        return Image.open(path).convert("RGB")
+
+    path = resolve_contained_asset_path(base, name)
     if not path.exists():
         from media_selector import ensure_asset
         rel = f"{subdir_prefix}/{name}" if subdir_prefix else str(name)
         ensure_asset(rel, fetch_remote=False)
-        path = resolve_contained_asset_path(assets_dir, name)
+        path = resolve_contained_asset_path(base, name)
     return Image.open(path).convert("RGB")
 
 

@@ -425,6 +425,114 @@ def test_root_level_architecture_zero_surface_patches():
         )
 
 
+def test_step2_shots_common_architecture_and_3d_guards():
+    """Enforce Step 2 DAG purity, canonical asset paths, theme tokens, kinetic motion & 3D/icon upgrades."""
+    import ast
+
+    shot_files = [REPO_ROOT / f"{name}.py" for name in SHOT_MODULES]
+    targets = shot_files + [REPO_ROOT / "common.py"]
+    keep_exports = {
+        "shots02_promises.py": {"W", "H", "qmark"},
+        "shots05_budget.py": {"W", "H", "pct_mark", "qmark"},
+        "shots11_data.py": {"W", "H", "_transition", "_reveal_text"},
+        "shots13_gtmi.py": {"hbar", "ring", "waffle", "column"},
+        "common.py": None,  # facade exports all
+    }
+    hex_re = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b")
+    dep_typing = {"List", "Dict", "Tuple", "Set", "Optional", "Union", "FrozenSet"}
+
+    for pf in targets:
+        src = pf.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(pf))
+        used = {
+            node.id for node in ast.walk(tree)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        }
+        keep = keep_exports.get(pf.name, set())
+
+        # 1. Zero cross-chapter shots*.py imports, zero unused imports, zero deprecated typing aliases
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert not alias.name.startswith("shots"), (
+                        f"Cross-chapter import `{alias.name}` in {pf.name}"
+                    )
+                    bound = alias.asname or alias.name.split(".")[0]
+                    if keep is not None:
+                        assert bound in used or bound in keep, f"Unused import `{bound}` in {pf.name}"
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                assert not mod.startswith("shots"), (
+                    f"Cross-chapter import `from {mod}` in {pf.name}"
+                )
+                if mod == "typing":
+                    for alias in node.names:
+                        assert alias.name not in dep_typing, (
+                            f"Deprecated typing alias `{alias.name}` in {pf.name}"
+                        )
+                for alias in node.names:
+                    bound = alias.asname or alias.name
+                    if keep is not None:
+                        assert bound in used or bound in keep, f"Unused import `{bound}` in {pf.name}"
+
+        # 2. Zero relative `../` asset references and zero raw hardcoded #RGB/#RRGGBB hex literals
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                assert "../" not in node.value, (
+                    f"Relative `../` asset reference at {pf.name}:{node.lineno}: {node.value!r}"
+                )
+                assert not hex_re.search(node.value), (
+                    f"Hardcoded hex color literal at {pf.name}:{node.lineno}: {node.value!r}"
+                )
+
+        # 3. Zero deprecated .set_width() / .set_height() calls
+        assert not re.search(r"\.set_(width|height)\(", src), (
+            f"Deprecated .set_width/.set_height call found in {pf.name}"
+        )
+
+    # 4. Zero FadeIn on text in shots07_boycott.py
+    s07_src = (REPO_ROOT / "shots07_boycott.py").read_text(encoding="utf-8")
+    assert "FadeIn(" not in s07_src, "shots07_boycott.py must not use FadeIn on Arabic text"
+
+    # 5. Zero static wait(> 1.0) calls in shots11_data.py and shots14_tests.py
+    for fname in ("shots11_data.py", "shots14_tests.py"):
+        stree = ast.parse((REPO_ROOT / fname).read_text(encoding="utf-8"), filename=fname)
+        for node in ast.walk(stree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "wait"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, (int, float))
+            ):
+                assert node.args[0].value <= 1.0, (
+                    f"Static wait({node.args[0].value}) > 1.0s at {fname}:{node.lineno}"
+                )
+
+    # 6. Canonical asset path containment helper rejects traversal
+    import components.plates as plates
+    real_dir = REPO_ROOT / "assets" / "real"
+    resolved, rel_posix = plates.resolve_canonical_asset_path(real_dir, "ch02_04", "ch02_04/baghdad_aerial.jpg")
+    assert resolved.is_relative_to(real_dir.resolve())
+    assert rel_posix == "ch02_04/baghdad_aerial.jpg"
+    with pytest.raises(ValueError):
+        plates.resolve_canonical_asset_path(real_dir, "ch02_04", "../etc/passwd")
+
+    # 7. Upgraded shots wire true 3D components and bundled SVG icons
+    expected_3d_hooks = {
+        "shots05_budget.py": ("radial_gauge_3d", "load_icon"),
+        "shots08_structure.py": ("orbital_network_3d", "building_tower_3d", "load_icon"),
+        "shots11_data.py": ("institutional_plaque_3d", "load_icon"),
+        "shots13_gtmi.py": ("bar_chart_3d", "institutional_plaque_3d", "load_icon"),
+        "shots14_tests.py": ("institutional_plaque_3d", "load_icon"),
+    }
+    for fname, tokens in expected_3d_hooks.items():
+        txt = (REPO_ROOT / fname).read_text(encoding="utf-8")
+        for tok in tokens:
+            assert tok in txt, f"Expected 3D/icon upgrade `{tok}` in {fname}"
+
+
 def test_instant_merge_workflow_hardening():
     import subprocess
 

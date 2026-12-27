@@ -11,19 +11,31 @@ import random
 from manim import (Group, DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject,
                    Dot, Line, Polygon, Rectangle, RoundedRectangle, Scene,
                    VGroup)
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from common import CORAL, GOLD, SKY, TEAL, headline, rtl_row
-from shots02_promises import (CREAM, MUTED, W, H, _base, _cover, _dark_canvas,
-                              _finish,
-                              _glow_at, _mob, _obj_mob, _open, _open_rel,
-                              _shadow, bar, big, bignum, counter, disc_obj,
-                              droplet_obj, ext_plate, glow2, path_mob,
-                              phone_black, phone_obj, phone_rich, photo_obj,
-                              plaque, plate, qmark, question_row, show,
-                              split_rel, stamp_mob, support_icon)
+from components.shot_helpers import (CH02_PLATES, H, W, bar_rect as bar,
+                                     path_mob, plaque, question_row,
+                                     shot_big as big, shot_bignum as bignum,
+                                     shot_counter as counter, show_shot as show,
+                                     stamp_mob, support_icon)
+from theme import C
 
-GREEN = "#4ADE80"
+CREAM = C.CREAM
+MUTED = C.TEXT_MUTED
+_base = CH02_PLATES.base
+_cover = CH02_PLATES.cover
+_finish = CH02_PLATES.finish
+_glow_at = CH02_PLATES.glow_at
+_mob = CH02_PLATES.mob
+_obj_mob = CH02_PLATES.obj_mob
+_open = CH02_PLATES.open
+_open_rel = CH02_PLATES.open
+ext_plate = CH02_PLATES.ext_plate
+glow2 = CH02_PLATES.glow_mob
+phone_black = CH02_PLATES.phone_black
+photo_obj = CH02_PLATES.photo_obj
+plate = CH02_PLATES.plate
 
 
 def money(value, unit, color, size=76):
@@ -51,10 +63,10 @@ def _compare_column(value, color, hero=False):
     bar_mob = RoundedRectangle(
         corner_radius=0.09, width=1.78, height=height,
         fill_color=color, fill_opacity=1.0 if hero else 0.88,
-        stroke_color="#FFF3D6", stroke_width=2, stroke_opacity=0.28)
+        stroke_color=C.CREAM, stroke_width=2, stroke_opacity=0.28)
     cap = RoundedRectangle(
         corner_radius=0.07, width=1.62, height=0.17,
-        fill_color="#FFFFFF", fill_opacity=0.38 if hero else 0.16,
+        fill_color=C.TEXT, fill_opacity=0.38 if hero else 0.16,
         stroke_width=0)
     cap.move_to([0, height / 2 - 0.16, 0])
     # depth without texture: one soft side sheen, same geometry
@@ -63,7 +75,7 @@ def _compare_column(value, color, hero=False):
     # stacked segment and falsify the proportion.
     sheen = RoundedRectangle(
         corner_radius=0.07, width=0.30, height=height - 0.24,
-        fill_color="#FFFFFF", fill_opacity=0.16 if hero else 0.10,
+        fill_color=C.TEXT, fill_opacity=0.16 if hero else 0.10,
         stroke_width=0)
     sheen.move_to([-0.62, 0, 0])
     return VGroup(bar_mob, sheen, cap), height
@@ -109,7 +121,7 @@ def _liquid_column(width_units=2.5, height_units=5.2):
     d.rounded_rectangle([130, 110, 130 + w, 110 + h], 64,
                         outline=(255, 226, 150, 240), width=8)
     mob = _obj_mob(canvas, "liquid_col.png", width_units)
-    mob.set_height(height_units)
+    mob.scale_to_fit_height(height_units)
     return mob
 
 def _box_tower(width_units, height_px, seed, lean=0):
@@ -165,11 +177,11 @@ class S21TradeJump(Scene):
         # (cue, value, x, value colour, column colour, hero,
         #  date line, qualifier line)
         columns = [
-            ("4", 4.0, 4.35, MUTED, "#5A5188", False,
+            ("4", 4.0, 4.35, MUTED, C.INDIGO_SOFT, False,
              rtl_row(big("تشرين الأول", size=46, color=CREAM),
                      bignum("2026", size=48, color=CREAM), buff=0.18),
              big("الرقم بلا سنة محددة", size=42, color=MUTED)),
-            ("5.5", 5.5, 0.0, CREAM, "#9A92C4", False,
+            ("5.5", 5.5, 0.0, CREAM, C.MUTED, False,
              rtl_row(bignum("4", size=48, color=CREAM),
                      big("تشرين الثاني", size=46, color=CREAM), buff=0.18),
              rtl_row(big("عن", size=44, color=CREAM),
@@ -203,7 +215,7 @@ class S21TradeJump(Scene):
                 extra.append(approx)
             if hero:
                 halo = glow2((240, 180, 41), width=5.4, alpha=115)
-                halo.set_height(col_h + 1.7)
+                halo.scale_to_fit_height(col_h + 1.7)
                 halo.move_to([x, base_y + col_h / 2 + 0.3, 0])
                 extra.append(halo)
             steps += [(label, col, "growy"),
@@ -228,7 +240,7 @@ class S21TradeJump(Scene):
         if verdict.width > 12.2:
             verdict.scale(12.2 / verdict.width)
         verdict.move_to([0, base_y - 2.02, 0])
-        plate_mob = ext_plate("../ch05_07/terminal_cranes.jpg", darken=0.34,
+        plate_mob = ext_plate("ch05_07/terminal_cranes.jpg", darken=0.34,
                               tint=0.46, blur=7, focus=(0.5, 0.42), sat=0.9,
                               scrims=(("top", 0.7, 0.4), ("bottom", 0.9, 0.5)))
         steps += [("مليارات", Group(baseline, unit), "rise"),
@@ -352,29 +364,29 @@ def _notification_card(cx, cy, width=3.08, height=3.72, band_h=0.62):
     centred in it with a measured right inset -- nothing can be
     clipped by the band edge in any shot that reuses this card."""
     card = RoundedRectangle(corner_radius=0.34, width=width, height=height,
-                            fill_color="#FFF8EA", fill_opacity=0.98,
-                            stroke_color="#E23B3B", stroke_width=6)
+                            fill_color=C.CREAM, fill_opacity=0.98,
+                            stroke_color=C.DANGER, stroke_width=6)
     card.move_to([cx, cy, 0])
     inset = 0.015
     band_w = width - 2 * inset
     band_top = cy + height / 2 - inset
     band = RoundedRectangle(corner_radius=0.32, width=band_w,
-                            height=band_h, fill_color="#E23B3B",
+                            height=band_h, fill_color=C.DANGER,
                             fill_opacity=0.97, stroke_width=0)
     band.move_to([cx, band_top - band_h / 2, 0])
     # square off the band's bottom corners: a plain rectangle over
     # its lower half, same fill, straight bottom edge.
     band_sq = Rectangle(width=band_w, height=band_h / 2,
-                        fill_color="#E23B3B", fill_opacity=0.97,
+                        fill_color=C.DANGER, fill_opacity=0.97,
                         stroke_width=0)
     band_sq.move_to([cx, band_top - band_h * 0.75, 0])
-    bell = support_icon("bell-fill", "#FFF8EA", band_h - 0.18)
+    bell = support_icon("bell-fill", C.CREAM, band_h - 0.18)
     bell.move_to([cx + band_w / 2 - bell.width / 2 - 0.30,
                   band_top - band_h / 2, 0])
     # header label beside the icon (RTL: icon at the right edge,
     # word to its left) so the band is a finished header, not an
     # empty strip with a lone glyph in the corner.
-    label = big("تنبيه", size=40, color="#FFF8EA")
+    label = big("تنبيه", size=40, color=C.CREAM)
     label.move_to([bell.get_left()[0] - label.width / 2 - 0.20,
                    band_top - band_h / 2, 0])
     return Group(card, band, band_sq, bell, label)
@@ -404,7 +416,7 @@ class S23AppTaxLaw(Scene):
         note._from_shift = RIGHT * 1.6
         axis = (math.sin(-tilt), math.cos(-tilt))
         def on_screen(text, along, size=54):
-            lab = big(text, size=size, color="#3A2A12")
+            lab = big(text, size=size, color=C.AMBER_DARK)
             if lab.width > 2.25:
                 lab.scale(2.25 / lab.width)
             lab.move_to([cx + axis[0] * along, cy + axis[1] * along, 0])
@@ -417,30 +429,30 @@ class S23AppTaxLaw(Scene):
             lab.move_to([cx + axis[0] * along, cy + axis[1] * along, 0])
             lab.rotate(tilt)
             return lab
-        tax_lab = on_screen_col("ضرائب على التطبيقات", 0.84, 62, "#3A2A12", maxw=2.88)
-        tax_sub = on_screen_col("دعم مباشر", 0.32, 58, "#B2262C", maxw=2.5)
+        tax_lab = on_screen_col("ضرائب على التطبيقات", 0.84, 62, C.AMBER_DARK, maxw=2.88)
+        tax_sub = on_screen_col("دعم مباشر", 0.32, 58, C.DANGER, maxw=2.5)
         divider = Line([cx - 1.22, cy - 0.10, 0], [cx + 1.22, cy - 0.10, 0],
-                       color="#E23B3B", stroke_width=5, stroke_opacity=0.55)
+                       color=C.DANGER, stroke_width=5, stroke_opacity=0.55)
         divider.rotate(tilt, about_point=[cx, cy, 0])
-        fee_lab = on_screen_col("رسوم محددة", -0.56, 60, "#3A2A12", maxw=2.7)
-        fee_sub = on_screen_col("على التطبيقات العالمية", -1.08, 44, "#3A2A12", maxw=2.85)
-        fee_note = on_screen_col("(منقول عنه)", -1.52, 48, "#B2262C", maxw=2.5)
+        fee_lab = on_screen_col("رسوم محددة", -0.56, 60, C.AMBER_DARK, maxw=2.7)
+        fee_sub = on_screen_col("على التطبيقات العالمية", -1.08, 44, C.AMBER_DARK, maxw=2.85)
+        fee_note = on_screen_col("(منقول عنه)", -1.52, 48, C.DANGER, maxw=2.5)
         lab_r = Group(tax_lab, tax_sub)
         lab_l = Group(divider, fee_lab, fee_sub, fee_note)
         # helium12-A: red ink straight on the grey wall read at
         # low contrast -- brighter ink on a dark backing inside
         # the stamp's own border, same tilt, same place.
-        stamp = stamp_mob(["لا فرض", "بلا قانون"], color="#FF5A4E",
+        stamp = stamp_mob(["لا فرض", "بلا قانون"], color=C.DANGER,
                           width=3.2, rot=0)
         stamp_back = RoundedRectangle(
             corner_radius=0.20, width=stamp.width + 0.16,
-            height=stamp.height + 0.16, fill_color="#160A2E",
-            fill_opacity=0.92, stroke_color="#FF5A4E", stroke_width=3,
+            height=stamp.height + 0.16, fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.92, stroke_color=C.DANGER, stroke_width=3,
             stroke_opacity=0.9)
         stamp = Group(stamp_back, stamp).rotate(-0.13)
         stamp.scale(3.55 / stamp.width)  # two lines: fit the wall
         stamp.move_to([4.85, -1.3, 0])
-        plate_mob = ext_plate("../ch08_10/phone_blank.jpg", darken=0.64,
+        plate_mob = ext_plate("ch08_10/phone_blank.jpg", darken=0.64,
                               tint=0.3, sat=1.12,
                               crop=(0.02, 0.16, 0.894, 0.814),
                               scrims=(("bottom", 0.86, 0.44), ("top", 0.6, 0.34),
@@ -466,7 +478,7 @@ class S24SocialAds(Scene):
     def construct(self):
         halo = glow2((255, 190, 110), width=7.6, alpha=72)
         halo.move_to([5.0, 1.05, 0])
-        ads = big_hamza("إعلانات", size=130, color="#FFD166")
+        ads = big_hamza("إعلانات", size=130, color=C.GOLD_LIGHT)
         if ads.width > 3.35:
             ads.scale(3.35 / ads.width)
         ads.move_to([5.0, 1.72, 0])
@@ -506,14 +518,14 @@ class S24SocialAds(Scene):
                 ((2.55, 1.02), 0.62, "megaphone", GOLD),
                 ((0.85, 0.58), 0.54, "play-circle-fill", CORAL),
                 ((-0.85, 0.20), 0.47, "chat-dots-fill", SKY)):
-            med = Circle(radius=r, fill_color="#140A33",
+            med = Circle(radius=r, fill_color=C.SURFACE_DEEP,
                          fill_opacity=0.92, stroke_color=color,
                          stroke_width=5)
             med.move_to([mx, my, 0])
             glyph = support_icon(icon_name, color, r * 1.15)
             glyph.move_to([mx, my, 0])
             medallions.add(Group(med, glyph))
-        out_lab = big("أموالها لبرّا", size=46, color="#FFD166")
+        out_lab = big("أموالها لبرّا", size=46, color=C.GOLD_LIGHT)
         if out_lab.width > 3.4:
             out_lab.scale(3.4 / out_lab.width)
         out_lab.move_to([1.60, -1.62, 0])  # helium9-A: below the stream, clear of it
@@ -521,7 +533,7 @@ class S24SocialAds(Scene):
         # helium11-audit-1: coral qualifier sat on the pale chair
         # back at ~2:1 contrast; darken the plate and deepen the
         # bottom/left scrims so the text zone is dark throughout.
-        plate_mob = ext_plate("../extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
+        plate_mob = ext_plate("extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
                               darken=0.58, tint=0.14, focus=(0.42, 0.52),
                               sat=1.14,
                               scrims=(("right", 0.88, 0.52), ("bottom", 0.92, 0.62),
@@ -550,15 +562,15 @@ class S25WhoPays(Scene):
             g._from_rot = -tilt * math.pi / 180
             return g
         d1 = domino("delivery_boxes.jpg", "توصيل", CORAL, 4.35, -0.15, -7, (0.62, 0.55))  # helium2
-        d2 = domino("../ch11_14/mutanabbi_market.jpg", "محل", GOLD, 0.15, -0.35, -5, (0.5, 0.42))
-        d3 = domino("../ch11_14/mutanabbi.jpg", "مواطن", TEAL, -4.05, -0.55, -3, (0.5, 0.45))
+        d2 = domino("ch11_14/mutanabbi_market.jpg", "محل", GOLD, 0.15, -0.35, -5, (0.5, 0.42))
+        d3 = domino("ch11_14/mutanabbi.jpg", "مواطن", TEAL, -4.05, -0.55, -3, (0.5, 0.45))
         q = big("منو يدفع؟", size=104, color=CREAM)
         if q.width > 6.4:
             q.scale(6.4 / q.width)
         q.move_to([3.05, 2.9, 0])
         arrow = VGroup(*[Dot([x, 1.62 - 0.09 * i, 0], radius=0.09, color=GOLD)
                          for i, x in enumerate((2.4, 1.2, 0.0, -1.2, -2.4))])
-        plate_mob = ext_plate("../ch05_07/baghdad_path.jpg", darken=0.42,
+        plate_mob = ext_plate("ch05_07/baghdad_path.jpg", darken=0.42,
                               tint=0.4, blur=4, sat=0.95, focus=(0.55, 0.5),
                               scrims=(("top", 0.78, 0.42), ("bottom", 0.9, 0.5)))
         show(self, "S25", plate_mob, None,
@@ -613,7 +625,7 @@ def _cash_blend(width_units=4.7):
     an ellipse mask. Tight crop on the top bundle, feathered
     rounded-rectangle mask (no ellipse bite), street-matched grade
     (slightly desaturated/darkened), no tilt against the street."""
-    src = _open_rel("../iraqi_dinar_bundles_crop.jpg")
+    src = _open_rel("iraqi_dinar_bundles_crop.jpg")
     src = src.crop((int(src.width * 0.15), int(src.height * 0.05),
                     int(src.width * 0.80), int(src.height * 0.63)))
     img = _cover(src, 1300, 620, focus=(0.45, 0.5))
@@ -834,7 +846,7 @@ class S29TheMath(Scene):
                                      stroke_width=3, stroke_opacity=0.9)
             bar_m.move_to([x, -0.6, 0])
             holes = VGroup(*[Dot([x, -0.6 + dy, 0], radius=0.045,
-                                 color="#140A33")
+                                 color=C.SURFACE_DEEP)
                              for dy in [i * 0.3 for i in range(-3, 4)]
                              if abs(dy) < height / 2 - 0.12])
             lab = rtl_row(big(label, size=label_size, color=color),
@@ -948,7 +960,7 @@ class S29bImpossible840(Scene):
         # the remaining 160 stays as a coral gap segment.
         track_w, track_y, right_x = 9.6, -1.55, 5.2
         track = RoundedRectangle(corner_radius=0.12, width=track_w,
-                                 height=0.72, fill_color="#1B0B38",
+                                 height=0.72, fill_color=C.SURFACE_DEEP,
                                  fill_opacity=0.94, stroke_color=CREAM,
                                  stroke_width=3, stroke_opacity=0.7)
         track.move_to([right_x - track_w / 2, track_y, 0])
@@ -1069,7 +1081,7 @@ class S27SavingClaim(Scene):
         if question.width > 7.8:
             question.scale(7.8 / question.width)
         question.move_to([0.55, 3.25, 0])
-        plate_mob = ext_plate("../extra-sources/s27-vault-door-commons-joe-mabel.jpg",
+        plate_mob = ext_plate("extra-sources/s27-vault-door-commons-joe-mabel.jpg",
                               darken=0.66, tint=0.2, focus=(0.4, 0.5),
                               zoom=1.12, sat=0.92, con=1.18,
                               crop=(0.0, 0.0, 0.88, 1.0),
@@ -1098,7 +1110,7 @@ class S28SalesNotProfit(Scene):
         badge_bg = RoundedRectangle(corner_radius=0.31, width=2.9,
                                     height=0.62, fill_color=CORAL,
                                     fill_opacity=0.97, stroke_width=0)
-        badge_tx = big("افتراض للمقارنة", size=36, color="#FFF8EA")
+        badge_tx = big("افتراض للمقارنة", size=36, color=C.CREAM)
         if badge_tx.width > 2.6:
             badge_tx.scale(2.6 / badge_tx.width)
         badge = VGroup(badge_bg, badge_tx)

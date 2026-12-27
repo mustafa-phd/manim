@@ -3,28 +3,28 @@ two calendars physically overlapping, a growing paper stack, two faces,
 two threads knotting, the vote moment, a crane-arm timeline, a CV
 production line with a dark missing station. No headlines, no text in
 the bottom 20%, one hero colour per shot. Cue order: cues-ch05_07.md."""
-import math
 
-from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, DashedVMobject, Dot, Group,
-                   Line, Polygon, Rectangle, RoundedRectangle, Scene, VGroup,
-                   VMobject)
+from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, Polygon, Rectangle, RoundedRectangle, Scene, VGroup, VMobject
 
-from common import CORAL, GOLD, SKY, TEAL, icon, rtl_row
-from shots05_budget import (CREAM, GREEN, INK, VIOLET, big, bignum, chair,
-                            cine, clamp_safe, clean_photo, dark_band,
-                            deep_icon, fg, fit, pill, uniform_fit,
-                            glow_dot, glow_ellipse, glow_mob, open_drawer,
-                            paper, paper_tower, photo_card, plate, plate2,
-                            plate_crop, qmark,
-                            stage)
+from common import CORAL, GOLD, TEAL, VIOLET, big, bignum, deep_icon, fit, rtl_row, uniform_fit
+from components.shot_helpers import CH05_PLATES, cine_cued as cine
+from theme import C
 
-CLAY = "#D08C60"
+CREAM = C.CREAM
+clean_photo = CH05_PLATES.clean_photo
+glow_ellipse = CH05_PLATES.glow_ellipse
+glow_mob = CH05_PLATES.glow_mob
+plate2 = CH05_PLATES.plate2
+
+
+def plate_crop(name, crop, **kwargs):
+    return CH05_PLATES.plate2(name, crop=crop, **kwargs)
 
 
 def calendar_sheet(width, height, color, lit=(), title="", sub=""):
     """A wall-calendar sheet: header band + day grid, some days lit."""
     sheet = RoundedRectangle(corner_radius=0.09, width=width, height=height,
-                             fill_color="#F6E8C8", fill_opacity=1,
+                             fill_color=C.PAPER, fill_opacity=1,
                              stroke_color=color, stroke_width=5)
     band = Rectangle(width=width - 0.12, height=1.22, fill_color=color,
                      fill_opacity=1, stroke_width=0)
@@ -39,7 +39,7 @@ def calendar_sheet(width, height, color, lit=(), title="", sub=""):
         r, c = divmod(i, cols)
         cell = RoundedRectangle(
             corner_radius=0.05, width=cw - 0.09, height=ch - 0.09,
-            fill_color=GOLD if i in lit else "#E4D3AC",
+            fill_color=GOLD if i in lit else C.SAND,
             fill_opacity=1 if i in lit else 0.75, stroke_width=0)
         cell.move_to([-width / 2 + 0.35 + cw * (c + 0.5),
                       height / 2 - 1.6 - ch * (r + 0.5), 0])
@@ -83,7 +83,7 @@ class S37Timeline(Scene):
             # on sunlit tan arcades was not readable at phone size.
             plaque_bg = RoundedRectangle(
                 corner_radius=0.16, width=2.92,
-                height=1.58, fill_color="#12002B",
+                height=1.58, fill_color=C.BG,
                 fill_opacity=0.90, stroke_color=GOLD, stroke_width=3,
                 stroke_opacity=0.55).move_to(label.get_center())
             label = Group(plaque_bg, label)
@@ -104,7 +104,7 @@ class S37Timeline(Scene):
                 fit(attrib, 2.62).move_to([x, 0.70, 0])
                 attrib_bg = RoundedRectangle(
                     corner_radius=0.13, width=2.92, height=1.06,
-                    fill_color="#12002B", fill_opacity=0.92,
+                    fill_color=C.BG, fill_opacity=0.92,
                     stroke_color=GOLD, stroke_width=2.5,
                     stroke_opacity=0.65).move_to(attrib.get_center())
                 label = Group(label, attrib_bg, attrib)
@@ -147,7 +147,7 @@ class S38Overlap(Scene):
             fit(mob, 8.6).move_to([x, y, 0])
             bg = RoundedRectangle(
                 corner_radius=0.16, width=mob.width + 0.62,
-                height=mob.height + 0.40, fill_color="#12002B",
+                height=mob.height + 0.40, fill_color=C.BG,
                 fill_opacity=0.92, stroke_color=color, stroke_width=3,
                 stroke_opacity=0.80).move_to(mob.get_center())
             return Group(bg, mob)
@@ -185,7 +185,7 @@ class S38Overlap(Scene):
         adv_break = VGroup(*[
             Line([xr + dx - 0.09, adv_y - 0.34, 0],
                  [xr + dx + 0.09, adv_y + 0.34, 0],
-                 color="#12002B", stroke_width=7)
+                 color=C.BG, stroke_width=7)
             for dx in (-0.10, 0.14)])
         adv_cut = Line([sep_end, adv_y + 0.44, 0],
                        [sep_end, adv_y - 0.44, 0],
@@ -210,7 +210,7 @@ class S38Overlap(Scene):
         dis_break = VGroup(*[
             Line([xl + dx - 0.09, dis_y - 0.34, 0],
                  [xl + dx + 0.09, dis_y + 0.34, 0],
-                 color="#12002B", stroke_width=7)
+                 color=C.BG, stroke_width=7)
             for dx in (-0.14, 0.10)])
         dis_start = Dot([mid_may, dis_y, 0], radius=0.11, color=CREAM)
         bracket = VGroup(
@@ -283,7 +283,7 @@ class S39Study133(Scene):
     old shot fused 133 pages onto the June feasibility study
     and invented 9/1-month measures; both measures deleted."""
     def construct(self):
-        plate_mob = plate2("../ch08_10/paper_stack.jpg", focus=(0.42, 0.5),
+        plate_mob = plate2("ch08_10/paper_stack.jpg", focus=(0.42, 0.5),
                            darken=0.86, tint=0.12, flip=True, sat=1.08,
                            scrims=(("left", 0.86, 0.58), ("top", 0.45, 0.3),
                                    ("bottom", 0.55, 0.34)),
@@ -301,7 +301,7 @@ class S39Study133(Scene):
         # dark indigo plaque behind the feasibility block only.
         feas_bg = RoundedRectangle(
             corner_radius=0.18, width=feas.width + 0.7,
-            height=feas.height + 0.6, fill_color="#12002B",
+            height=feas.height + 0.6, fill_color=C.BG,
             fill_opacity=0.84, stroke_color=TEAL, stroke_width=2.5,
             stroke_opacity=0.6).move_to(feas.get_center())
         feas = Group(feas_bg, feas)
@@ -346,12 +346,12 @@ class S40TwoStories(Scene):
         def story_card(x, color, icon_name, top_lines, bottom_lines):
             card = RoundedRectangle(
                 corner_radius=0.14, width=4.35, height=3.75,
-                fill_color="#12002B", fill_opacity=0.92,
+                fill_color=C.BG, fill_opacity=0.92,
                 stroke_color=color, stroke_width=5).move_to([x, 0.95, 0])
             top = VGroup(*[big(line, size=28, color=CREAM)
                            for line in top_lines])
             top.arrange(DOWN, buff=0.10)
-            disc = Circle(radius=0.60, fill_color="#1B0B3D",
+            disc = Circle(radius=0.60, fill_color=C.SURFACE_DEEP,
                           fill_opacity=0.95, stroke_color=color,
                           stroke_width=3, stroke_opacity=0.75)
             icon_mob = deep_icon(icon_name, color, height=0.82)
@@ -385,7 +385,7 @@ class S40TwoStories(Scene):
             mob.move_to([x, -2.08, 0])
             bg = RoundedRectangle(
                 corner_radius=0.16, width=4.70, height=1.85,
-                fill_color="#12002B", fill_opacity=0.86,
+                fill_color=C.BG, fill_opacity=0.86,
                 stroke_color=color, stroke_width=3,
                 stroke_opacity=0.70).move_to([x, -2.08, 0])
             return Group(bg, mob)
@@ -406,7 +406,7 @@ class S40TwoStories(Scene):
         vs_text = big("روايتان", size=44, color=GOLD)
         vs_bg = RoundedRectangle(
             corner_radius=0.28, width=vs_text.width + 0.55,
-            height=vs_text.height + 0.30, fill_color="#12002B",
+            height=vs_text.height + 0.30, fill_color=C.BG,
             fill_opacity=0.90, stroke_color=GOLD, stroke_width=3)
         vs_bg.move_to([0, 3.40, 0])
         vs_text.move_to(vs_bg.get_center())
@@ -426,7 +426,7 @@ class S41BothExplain(Scene):
     vertical rhythm with the two lit paths. Photo: boardroom.jpg,
     CC0, Benjamin Child (SOURCES-ch02_04)."""
     def construct(self):
-        plate_mob = plate_crop("../ch02_04/boardroom.jpg",
+        plate_mob = plate_crop("ch02_04/boardroom.jpg",
                                (0.18, 0.26, 0.82, 0.96), focus=(0.5, 0.62),
                                darken=0.60, tint=0.26, sat=0.62,
                                scrims=(("top", 0.66, 0.40),
@@ -461,7 +461,7 @@ class S41BothExplain(Scene):
             fit(mob, 5.35).move_to([x, 1.48, 0])
             bg = RoundedRectangle(
                 corner_radius=0.16, width=mob.width + 0.62,
-                height=mob.height + 0.44, fill_color="#12002B",
+                height=mob.height + 0.44, fill_color=C.BG,
                 fill_opacity=0.84, stroke_color=color, stroke_width=2.5,
                 stroke_opacity=0.60).move_to(mob.get_center())
             return Group(bg, mob)
@@ -576,7 +576,7 @@ class S44CvVerdict(Scene):
         def post_card(x, color, icon_name, title, years, sub_lines):
             card = RoundedRectangle(
                 corner_radius=0.22, width=6.05, height=3.05,
-                fill_color="#12002B", fill_opacity=0.88,
+                fill_color=C.BG, fill_opacity=0.88,
                 stroke_color=color, stroke_width=4,
                 stroke_opacity=0.85).move_to([x, -1.62, 0])
             body = VGroup(

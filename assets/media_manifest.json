@@ -120,26 +120,6 @@
     ]
   },
   {
-    "path": "ch02_04/coin_r.png",
-    "query": "gold coin emblem",
-    "context_ar": "عنصر عملة معدنية شفافة",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (fg_coin)",
-    "width": 720,
-    "height": 720,
-    "plate_width": 720,
-    "plate_height": 720,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "shots02_promises"
-    ]
-  },
-  {
     "path": "ch02_04/covid_antigen_test.jpg",
     "query": "medical rapid test kit healthcare",
     "context_ar": "منصة عراق باس القديمة زمن كورونا",
@@ -178,26 +158,6 @@
     "shots": [
       "S25WhoPays",
       "realmedia"
-    ]
-  },
-  {
-    "path": "ch02_04/droplet_r.png",
-    "query": "oil droplet emblem",
-    "context_ar": "عنصر قطرة نفط شفافة",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (fg_droplet)",
-    "width": 720,
-    "height": 720,
-    "plate_width": 720,
-    "plate_height": 720,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "shots02_promises"
     ]
   },
   {
@@ -278,26 +238,6 @@
     "screening_flags": [],
     "shots": [
       "S26MarketReality"
-    ]
-  },
-  {
-    "path": "ch02_04/gold_coins.jpg",
-    "query": "gold coins currency finance macro",
-    "context_ar": "العملات والمدفوعات الرقمية",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 3840,
-    "plate_height": 2160,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "shots02_promises"
     ]
   },
   {
@@ -1340,26 +1280,6 @@
     "screening_flags": [],
     "shots": [
       "S21TradeJump"
-    ]
-  },
-  {
-    "path": "ch05_07/x.jpg",
-    "query": "abstract dark indigo architectural texture",
-    "context_ar": "لوحة مساعدة داكنة",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 3840,
-    "plate_height": 2160,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "shots02_promises"
     ]
   },
   {

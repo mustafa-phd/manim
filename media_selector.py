@@ -1001,7 +1001,15 @@ def discover_referenced_assets():
                 ):
                     continue
                 real_root = REAL_DIR.resolve()
-                resolved = (base / val).resolve()
+                if any(val.startswith(p) for p in ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")):
+                    resolved = (real_root / val).resolve()
+                else:
+                    cand_sub = (base / val).resolve()
+                    cand_root = (real_root / val).resolve()
+                    if base != real_root and not cand_sub.exists() and cand_root.exists():
+                        resolved = cand_root
+                    else:
+                        resolved = cand_sub
                 if not resolved.is_relative_to(real_root):
                     continue
                 rel = resolved.relative_to(real_root).as_posix()

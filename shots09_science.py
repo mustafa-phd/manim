@@ -8,18 +8,21 @@ touches ruled lines, seal or edge), sound arcs on the side the
 megaphone actually points. Named people are text only.
 Word sync: build/cues-ch08_10.md. Licences: SOURCES-ch08_10.md.
 """
-import math
 
-from manim import (DOWN, LEFT, RIGHT, UP, Arc, Circle, Dot, Group, Line,
-                   MoveAlongPath, Rectangle, RoundedRectangle, Scene, VGroup)
+from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, MoveAlongPath, Rectangle, RoundedRectangle, Scene, VGroup
 
-from common import (CORAL, GOLD, SKY, TEAL, VIOLET, badge_clear, divider,
-                    headline, icon, label_plate, rtl_row, safe_clamp)
-from realmedia import bg, card, glow, split
-from shots08_structure import (A, CREAM, INK, big, bignum, cine,
-                               count_motion, counter, decree_chip,
-                               disc_node, doc_obj, fit, head_q, link,
-                               node, plate, pulse, qmark, trim_link)
+from common import CORAL, GOLD, SKY, TEAL, divider, fit, headline, icon, rtl_row
+from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
+                                     count_motion, disc_node, head_q, link,
+                                     pulse, shot_big as big,
+                                     shot_bignum as bignum,
+                                     shot_counter as counter)
+from realmedia import bg, glow
+from theme import C
+
+A = "ch08_10/"
+CREAM = C.CREAM
+INK = C.AMBER_DARK
 
 
 class S66NoExplanation(Scene):
@@ -40,11 +43,11 @@ class S66NoExplanation(Scene):
         halo = glow((251, 113, 133), width=6.0, alpha=110)
         halo.move_to([cx, cy, 0])
         shadow = RoundedRectangle(corner_radius=0.14, width=cw,
-                                  height=ch, fill_color="#050010",
+                                  height=ch, fill_color=C.SHADOW,
                                   fill_opacity=0.55, stroke_width=0)
         shadow.move_to([cx + 0.16, cy - 0.16, 0])
         page = RoundedRectangle(corner_radius=0.14, width=cw,
-                                height=ch, fill_color="#FFF6E0",
+                                height=ch, fill_color=C.CREAM,
                                 fill_opacity=1, stroke_color=CORAL,
                                 stroke_width=5)
         page.move_to([cx, cy, 0])
@@ -57,14 +60,14 @@ class S66NoExplanation(Scene):
         # empty ruled lines: the answer that was never written
         ruled = VGroup(*[Line([cx - cw / 2 + 0.45, cy + dy, 0],
                               [cx + cw / 2 - 0.45, cy + dy, 0],
-                              color="#C9B98F", stroke_width=4,
+                              color=C.SAND, stroke_width=4,
                               stroke_opacity=0.9)
                          for dy in (0.72, 0.14, -0.44)])
         q = big("؟", size=165, color=CORAL).move_to([cx, cy - 1.45, 0])
         answer_page = Group(shadow, page, page_head, head_rule,
                             ruled, q)
         answer_page.rotate(-0.03)
-        words = VGroup(big("بلا تفسير", size=84, color="#FFA4B8"),
+        words = VGroup(big("بلا تفسير", size=84, color=C.CORAL_LIGHT),
                        big("رسمي منشور", size=84, color=CREAM))
         words.arrange(DOWN, buff=0.30)
         fit(words, 6.4).move_to([-3.45, 0.35, 0])
@@ -106,7 +109,7 @@ class S67Founded2003(Scene):
                             3.95).move_to([pos[0], -2.4, 0])
             chunks.append(VGroup(
                 Circle(radius=0.3, stroke_color=col, stroke_width=6,
-                       fill_color="#12002B", fill_opacity=0.9).move_to(pos),
+                       fill_color=C.BG, fill_opacity=0.9).move_to(pos),
                 Dot(pos, radius=0.1, color=col),
                 bignum(year, size=104, color=col).move_to([pos[0], 0.45, 0]),
                 label))
@@ -126,7 +129,7 @@ class S68Merged2015(Scene):
     instead of the European street; no faces under any text. One
     hero number, 2015 a quiet cream tag. One accent (gold)."""
     def construct(self):
-        p = plate("../ch05_07/antar_square.jpg", darken=0.78, tint=0.32)
+        p = plate("ch05_07/antar_square.jpg", darken=0.78, tint=0.32)
         approx = big("حوالي", size=52, color=CREAM).move_to([5.05, 1.72, 0])
         total = counter(11000, size=170, color=GOLD).move_to([3.35, 0.1, 0])
         who = big("موظف", size=58, color=CREAM).move_to([3.35, -1.35, 0])
@@ -239,7 +242,7 @@ class S71FourThousand(Scene):
         approx = big("حوالي", size=48, color=CREAM).move_to([5.05, 1.62, 0])
         backing = RoundedRectangle(
             corner_radius=0.18, width=total.width + 1.9, height=4.45,
-            fill_color="#12002B", fill_opacity=0.86, stroke_color=GOLD,
+            fill_color=C.BG, fill_opacity=0.86, stroke_color=GOLD,
             stroke_width=4, stroke_opacity=0.65).move_to([3.35, -0.02, 0])
         y1 = bignum("2024", size=66, color=CREAM).move_to([-1.9, -0.35, 0])
         y2 = bignum("2026", size=66, color=CREAM).move_to([-5.15, -0.35, 0])
@@ -277,14 +280,14 @@ class S72Protests(Scene):
         tag_t = big("بوابة جامعية · صورة تعبيرية", size=34, color=CREAM)
         tag_bg = RoundedRectangle(
             corner_radius=0.14, width=tag_t.width + 0.6,
-            height=tag_t.height + 0.36, fill_color="#12002B",
+            height=tag_t.height + 0.36, fill_color=C.BG,
             fill_opacity=0.90, stroke_color=GOLD, stroke_width=3)
         tag = Group(tag_bg, tag_t)
         tag_t.move_to(tag_bg.get_center())
         tag.shift([6.55 - tag.get_right()[0], 1.86 - tag.get_center()[1], 0])
         mega = Group(glow((251, 113, 133), width=3.2, alpha=130)
                      .move_to([0.2, -2.95, 0]),
-                     Circle(radius=0.52, fill_color="#12002B",
+                     Circle(radius=0.52, fill_color=C.BG,
                             fill_opacity=0.88, stroke_color=CORAL,
                             stroke_width=6).move_to([0.2, -2.95, 0]),
                      icon("megaphone-fill", CORAL, 0.66)
@@ -314,7 +317,7 @@ class S73PmGuarantee(Scene):
         keep.move_to([3.85, -0.12, 0])
         stamp = VGroup(
             Circle(radius=1.48, stroke_color=CORAL, stroke_width=10,
-                   fill_color="#2A0208", fill_opacity=0.42),
+                   fill_color=C.CRIMSON_DARK, fill_opacity=0.42),
             Circle(radius=1.26, stroke_color=CORAL, stroke_width=4,
                    fill_opacity=0),
             big("ضمانة", size=56, color=CORAL))
@@ -356,7 +359,7 @@ class S74CourtCase(Scene):
         # it by a coral link stub, so the pronoun can only read
         # as the appeal's. helium14-A keeps that card untouched
         # opposite the new reported-transfer hero.
-        court = fit(big("طعن قضائي منقول", size=46, color="#FFFFFF"), 5.0)
+        court = fit(big("طعن قضائي منقول", size=46, color=C.TEXT), 5.0)
         stub = divider(CORAL, width=1.35)  # F3: was a lone "!"
         unproven = VGroup(big("رقمه ونتيجته", size=40, color=CORAL),
                           big("غير مثبّتين", size=40, color=CORAL))
@@ -365,7 +368,7 @@ class S74CourtCase(Scene):
         card_body.arrange(DOWN, buff=0.20)
         card_bg = RoundedRectangle(
             corner_radius=0.18, width=card_body.width + 0.65,
-            height=card_body.height + 0.42, fill_color="#12002B",
+            height=card_body.height + 0.42, fill_color=C.BG,
             fill_opacity=0.90, stroke_color=CORAL, stroke_width=4
         ).move_to([3.68, 2.18, 0])
         card_body.move_to(card_bg.get_center())
@@ -383,7 +386,7 @@ class S74CourtCase(Scene):
         fit(tag_t, 5.35)
         tag_bg = RoundedRectangle(
             corner_radius=0.28, width=tag_t.width + 0.68,
-            height=tag_t.height + 0.40, fill_color="#12002B",
+            height=tag_t.height + 0.40, fill_color=C.BG,
             fill_opacity=0.92, stroke_color=CORAL, stroke_width=3.5)
         tag_bg.move_to([-3.60, -1.72, 0])
         tag_t.move_to(tag_bg.get_center())
@@ -412,12 +415,12 @@ class S76ResearchFuture(Scene):
         # mid-object at the frame) dissolves that strip; the main
         # screen, wholly in frame, stays untouched.
         edge_fade = VGroup(*[
-            Rectangle(width=0.12, height=8.0, fill_color="#0B0020",
+            Rectangle(width=0.12, height=8.0, fill_color=C.SHADOW,
                   fill_opacity=min(1.0, 0.25 + 0.20 * i),
                   stroke_width=0)
             .move_to([5.75 + 0.12 * i, 0, 0])
             for i in range(8)],
-            Rectangle(width=0.80, height=8.0, fill_color="#0B0020",
+            Rectangle(width=0.80, height=8.0, fill_color=C.SHADOW,
                       fill_opacity=1, stroke_width=0)
             .move_to([6.72, 0, 0]))
         projects = big("مشاريع اقتصادية", size=48, color=GOLD)

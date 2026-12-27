@@ -2,18 +2,20 @@
 server corridor that IS the timeline; S18/S20 passing, hero colour
 unified. No section chip, logo top-left, cue words in cues-ch02_04.md.
 """
-import math
 
-from manim import (DOWN, RIGHT, Circle, DashedVMobject, Group, Dot, Line,
-                   Polygon, Scene, VGroup)
-from PIL import Image, ImageDraw, ImageFilter
+from manim import DOWN, Circle, DashedVMobject, Group, Dot, Line, Polygon, Scene, VGroup
 
-from common import CORAL, GOLD, SKY, TEAL, headline, rtl_row
-from shots02_promises import (CREAM, MUTED, W, H, _base, _dark_canvas, _finish,
-                              _glow_at, _mob, _shadow, big, bignum, disc_obj,
-                              ext_plate, glow2, iraq_map_mob, path_mob,
-                              path_mob, photo_obj, plaque, plate, qmark,
-                              question_row, show, split_rel, support_icon)
+from common import CORAL, GOLD, TEAL, qmark, rtl_row
+from components.shot_helpers import (CH02_PLATES, iraq_map_mob, path_mob,
+                                     question_row, shot_big as big,
+                                     shot_bignum as bignum, show_shot as show,
+                                     support_icon)
+from theme import C
+
+CREAM = C.CREAM
+ext_plate = CH02_PLATES.ext_plate
+glow2 = CH02_PLATES.glow_mob
+split_rel = CH02_PLATES.split_rel
 
 
 class S18CloudPromise(Scene):
@@ -44,7 +46,7 @@ class S18CloudPromise(Scene):
         cloud_pool = Group()
         for _ in range(2):  # doubled: one graduated pool was too faint
             _pool = glow2((7, 2, 24), width=9.6, alpha=228)
-            _pool.set_height(3.1)
+            _pool.scale_to_fit_height(3.1)
             _pool.move_to([-3.0, 0.25, 0])
             cloud_pool.add(_pool)
         shield = big("بلا قانون حماية عام", size=50, color=CORAL)
@@ -96,14 +98,14 @@ class S19CloudExists(Scene):
         y25 = side("2026", "استعداد ومذكرة", "كانون الأول", GOLD, -3.55)
         # status medallions: solid = standing/working (right),
         # dashed paper = preparation/memo (left)
-        med23_disc = Circle(radius=0.80, fill_color="#0B2E2A",
+        med23_disc = Circle(radius=0.80, fill_color=C.TEAL_DEEP,
                             fill_opacity=0.92, stroke_color=TEAL,
                             stroke_width=6)
         med23_disc.move_to([3.55, 0.95, 0])
         med23_glyph = support_icon("cloud-check-fill", TEAL, 1.02)
         med23_glyph.move_to([3.55, 0.95, 0])
         med23 = Group(med23_disc, med23_glyph)
-        med25_disc = Circle(radius=0.80, fill_color="#2E2106",
+        med25_disc = Circle(radius=0.80, fill_color=C.AMBER_DARK,
                             fill_opacity=0.92, stroke_width=0)
         med25_disc.move_to([-3.55, 0.95, 0])
         med25_ring = DashedVMobject(
@@ -162,7 +164,7 @@ class S19bGoogleCommerce(Scene):
             halo = glow2((45, 212, 191) if color == TEAL else (240, 180, 41),
                          width=5.6, alpha=80)
             halo.move_to([x, 0.55, 0])
-            med = Circle(radius=1.02, fill_color="#140A33",
+            med = Circle(radius=1.02, fill_color=C.SURFACE_DEEP,
                          fill_opacity=0.94, stroke_color=color,
                          stroke_width=6)
             med.move_to([x, 0.55, 0])
@@ -258,7 +260,7 @@ class S20CloudQuestion(Scene):
         tip_dn = Polygon([-0.02, -0.88, 0], [-0.02, -1.36, 0],
                          [-0.58, -1.12, 0], fill_color=GOLD,
                          fill_opacity=1, stroke_width=0)
-        opt_up = big("يكمّل الموجود؟", size=86, color="#8FF7DC")
+        opt_up = big("يكمّل الموجود؟", size=86, color=C.TEAL_LIGHT)
         if opt_up.width > 5.3:
             opt_up.scale(5.3 / opt_up.width)
         opt_up.move_to([-3.75, 1.42, 0])
@@ -273,13 +275,13 @@ class S20CloudQuestion(Scene):
         # helium13-C: local dark pools so every line holds over
         # the bright city-light network (graduated, no slabs).
         source_pool = glow2((8, 2, 26), width=8.6, alpha=168)
-        source_pool.set_height(2.3)
+        source_pool.scale_to_fit_height(2.3)
         source_pool.move_to([1.15, 3.12, 0])
         opt_pool = glow2((8, 2, 26), width=7.8, alpha=182)
-        opt_pool.set_height(4.9)
+        opt_pool.scale_to_fit_height(4.9)
         opt_pool.move_to([-3.75, 0.17, 0])
         closing_pool = glow2((8, 2, 26), width=9.8, alpha=176)
-        closing_pool.set_height(2.1)
+        closing_pool.scale_to_fit_height(2.1)
         closing_pool.move_to([0.35, -2.92, 0])
         show(self, "S20", plate_mob, None,
              [("الموجود", node, "pop"),

@@ -1,218 +1,19 @@
-"""Chapter 8 (S54-S65) — radical rebuild after visual evaluator 75.6.
-
-Rules (2026-12-19): no section chip, no sources footer, few words,
-one hero colour per shot, relevant real photo per shot (no repeated
-mouse / neon restaurant / circuit board / diagonal-wire city), big
-duotone icons (never tiny circled glyphs), equal-size labels (fixed
-font size, never scaled per label), connector lines drawn
-centre-to-centre under the icons they join, documents built with
-measured padding so text never touches ruled lines, seal or edge.
-Settled stills; animate_mode adds real in-shot motion, direct
-crossfade transitions. Word sync: build/cues-ch08_10.md. Licences:
-assets/real/SOURCES-ch08_10.md.
-"""
+"""Chapter 8 (S54-S65) — ministry structure & institutional transfer choreography."""
 import math
-from functools import partial
 
-from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle,
-                   DashedVMobject,
-                   DecimalNumber, Dot, FadeIn, FadeOut, Group, Line,
-                   MarkupText, MoveAlongPath, Rectangle, RoundedRectangle, Scene,
-                   Text, VGroup)
-from manim.animation.numbers import ChangeDecimalToValue
+from manim import DOWN, LEFT, Arc, Arrow, Circle, DashedVMobject, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
 
-from arabic_text import ar, write_rtl, pop_in
-from common import (CORAL, GOLD, SKY, TEAL, VIOLET, crossfade_plate,
-                    ensure_logo, header, headline, icon, num, prime_counters,
-                    qmark, reveal_text, rtl_counter, rtl_row, store_shot,
-                    transition_plate)
-from realmedia import bg, card, glow, split
-from theme import C, HEADLINE_MAX_WIDTH
+from common import (CORAL, GOLD, SKY, TEAL, VIOLET, building_tower_3d,
+                    clamp_safe, fit, frame_3d_safe, headline, icon, load_icon,
+                    orbital_network_3d, rtl_row)
+from components.shot_helpers import ch08_plate as plate, cine_graph as cine, count_motion, decree_chip, disc_node, head_q, link, pulse, shot_big as big, shot_bignum as bignum, shot_counter as counter
+from realmedia import bg, card, glow
+from theme import C
 
-CREAM = "#FFF3D6"
-SHADOW = "#0A0018"
-INK = "#3A2A12"
+CREAM = C.CREAM
+SHADOW = C.SHADOW
+INK = C.AMBER_DARK
 A = "ch08_10/"
-
-
-_transition = transition_plate
-_reveal_text = reveal_text
-_prime_counters = prime_counters
-
-
-def cine(scene, plate, head, chunks, motion=None):
-    scene.camera.background_color = C.BG
-    logo = header()
-    if head is None:
-        head = Dot(radius=0.01).set_opacity(0)
-    if head.width > HEADLINE_MAX_WIDTH:
-        head.scale(HEADLINE_MAX_WIDTH / head.width)
-    head.to_edge(UP, buff=0.42)
-    head.set_x(0.55)
-    if not getattr(scene, "animate_mode", False):
-        scene.add(plate, *chunks, head, logo)
-        return
-    _prime_counters(chunks)
-    _transition(scene, plate, run_time=0.55)
-    if head.width > 0.1:
-        _reveal_text(scene, head, run_time=0.9)
-    for chunk in chunks:
-        scene.play(pop_in(chunk, shift=UP * 0.22), run_time=0.55)
-        # a counter counts as soon as it lands (0 -> value, RTL growth),
-        # never sitting at 0 while later chunks appear
-        for m in chunk.get_family():
-            if isinstance(m, DecimalNumber) and hasattr(m, "_final_value") \
-                    and m.get_value() != m._final_value:
-                scene.play(ChangeDecimalToValue(m, m._final_value),
-                           run_time=1.15)
-    if motion is not None:
-        motion(scene)
-    scene.play(plate.animate.scale(1.05), run_time=1.4)
-    store_shot(scene, Group(plate, head, *chunks))
-
-
-def _ar_q(text, size, color):
-    if text.endswith("؟") and len(text) > 1:
-        main = ar(text[:-1], size=size, color=color)
-        q = ar("؟", size=size, color=color)
-        return VGroup(q, main).arrange(RIGHT, buff=0.1, aligned_edge=DOWN)
-    return ar(text, size=size, color=color)
-
-
-def big(text, size=64, color=CREAM):
-    if text == "؟":
-        return qmark(size=size, color=color)
-    return VGroup(_ar_q(text, size, color))
-
-
-def head_q(text, size=68):
-    """Headline whose trailing ؟ is the mirrored Arabic mark."""
-    if not text.endswith("؟"):
-        return headline(text, size=size)
-    main = headline(text[:-1], size=size)
-    q = ar("؟", size=size, color="#FFFFFF")
-    return VGroup(q, main).arrange(RIGHT, buff=0.12, aligned_edge=DOWN)
-
-
-def bignum(text, size=160, color=GOLD):
-    return VGroup(num(text, size=size, color=color))
-
-
-def counter(value, size=150, color=GOLD):
-    return rtl_counter(value, size=size, color=color)
-
-
-def count_motion(mob, value, run_time=1.2):
-    # cine already zeroed the counter before it appeared: the count
-    # runs 0 -> value with no final->0 adjustment jump.
-    def go(scene):
-        if mob.get_value() != value:  # cine usually counted already
-            scene.play(ChangeDecimalToValue(mob, value), run_time=run_time)
-    return go
-
-
-def plate(name, darken=0.5, tint=0.45):
-    return bg(A + name, darken=darken, tint=tint,
-              scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)))
-
-
-from common import SAFE_X, SAFE_Y, clamp_safe, fit, pill
-
-
-def node(label, color, pos, icon_name, size=42, icon_h=1.05, label_dy=-0.95):
-    """Big icon exactly at pos, equal-size label under it; connector
-    lines therefore end on the icon centre, never near it."""
-    ic = icon(icon_name, color, icon_h).move_to(pos)
-    lab = big(label, size=size, color=CREAM)
-    lab.move_to([pos[0], pos[1] + label_dy, 0])
-    return VGroup(ic, lab)
-
-
-def link(a, b, color=GOLD, opacity=0.55, width=5):
-    return Line(a, b, color=color, stroke_width=width, stroke_opacity=opacity)
-
-
-def pulse(*nodes):
-    def go(scene):
-        for n in nodes:
-            scene.play(n[0].animate.scale(1.3), run_time=0.28)
-            scene.play(n[0].animate.scale(1 / 1.3), run_time=0.28)
-    return go
-
-
-def trim_link(a, b, ra=0.0, rb=0.0, color=GOLD, opacity=0.65, width=5):
-    """Connector that stops at both edges; never pierces an icon."""
-    import numpy as np
-    a, b = np.array(a, dtype=float), np.array(b, dtype=float)
-    u = (b - a) / np.linalg.norm(b - a)
-    return Line(a + u * ra, b - u * rb, color=color,
-                stroke_width=width, stroke_opacity=opacity)
-
-
-def disc_node(label, color, pos, icon_name, size=40, r=0.92,
-              icon_h=1.05, icon_color=None):
-    """Supporting icon on a dark glass disc, label clear below it.
-    One fixed icon colour per shot (gold unless told otherwise)."""
-    disc = Circle(radius=r, fill_color="#12002B", fill_opacity=0.78,
-                  stroke_color=color, stroke_width=5).move_to(pos)
-    ic = icon(icon_name, icon_color or GOLD, icon_h).move_to(pos)
-    lab = big(label, size=size, color=CREAM)
-    lab.move_to([pos[0], pos[1] - r - 0.45, 0])
-    return Group(Group(disc, ic), lab)
-
-
-def disc_node2(line1, line2, color, pos, icon_name, size=42, r=0.95,
-               icon_h=1.1):
-    """Disc with a two-line centred label: narrow labels that can
-    never run into their neighbours (evaluator fix2, S57/S78)."""
-    disc = Circle(radius=r, fill_color="#12002B", fill_opacity=0.78,
-                  stroke_color=color, stroke_width=5).move_to(pos)
-    ic = icon(icon_name, color, icon_h).move_to(pos)
-    lab = VGroup(big(line1, size=size, color=CREAM),
-                 big(line2, size=size, color=CREAM))
-    lab.arrange(DOWN, buff=0.14)
-    lab.move_to([pos[0], pos[1] - r - 0.72, 0])
-    return Group(Group(disc, ic), lab)
-
-
-def row_item(label, icon_name, size=44, icon_h=0.78, color=CREAM):
-    return rtl_row(icon(icon_name, GOLD, icon_h),
-                   big(label, size=size, color=color), buff=0.34)
-
-
-def doc_obj(width=6.4, height=4.4):
-    """Document with measured padding. Contract: hero text in the
-    upper zone (centre y=+0.45, width <= width-1.1, bottom above
-    -height/2+1.35); ruled lines only in the lower-right strip; seal
-    bottom-left, 0.55 clear of both edges. Text can never collide
-    with lines, seal or edge. Returns (group, content_centre_y)."""
-    paper = RoundedRectangle(width=width, height=height, corner_radius=0.14,
-                             fill_color="#F3EAD6", fill_opacity=1,
-                             stroke_color="#B09868", stroke_width=4)
-    inner = Rectangle(width=width - 0.36, height=height - 0.36,
-                      stroke_color="#B09868", stroke_width=2, fill_opacity=0)
-    rule = Line([-width / 2 + 0.55, height / 2 - 0.62, 0],
-                [width / 2 - 0.55, height / 2 - 0.62, 0],
-                color="#922A2A", stroke_width=5)
-    lines = VGroup(*[
-        Line([-width / 2 + 1.55, -height / 2 + dy, 0],
-             [width / 2 - 0.55 - (0.7 if i == 2 else 0), -height / 2 + dy, 0],
-             color="#786C58", stroke_width=4, stroke_opacity=0.65)
-        for i, dy in enumerate((1.05, 0.72, 0.39))])
-    seal = VGroup(
-        Circle(radius=0.34, stroke_color="#B22C2C", stroke_width=7,
-               fill_opacity=0).move_to([-width / 2 + 0.85, -height / 2 + 0.72, 0]),
-        Circle(radius=0.24, stroke_color="#B22C2C", stroke_width=3,
-               fill_opacity=0).move_to([-width / 2 + 0.85, -height / 2 + 0.72, 0]))
-    shadow = RoundedRectangle(width=width, height=height, corner_radius=0.14,
-                              fill_color="#000000", fill_opacity=0.45,
-                              stroke_width=0).shift([0.12, -0.14, 0])
-    return VGroup(shadow, paper, inner, rule, lines, seal), 0.45
-
-
-def decree_chip(size=46, num_size=80):
-    return rtl_row(big("قرار", size=size, color=CREAM),
-                   bignum("590", size=num_size, color=GOLD), buff=0.26)
 
 
 class S54NotFromZero(Scene):
@@ -256,7 +57,7 @@ class S54NotFromZero(Scene):
         decree_t.arrange(DOWN, buff=0.08)
         decree_bg = RoundedRectangle(
             corner_radius=0.18, width=decree_t.width + 0.54,
-            height=decree_t.height + 0.38, fill_color="#241A05",
+            height=decree_t.height + 0.38, fill_color=C.AMBER_DARK,
             fill_opacity=0.94, stroke_color=GOLD, stroke_width=4)
         decree_bg.move_to([-4.70, 1.82, 0])  # F2: clear of the headline
         decree_t.move_to(decree_bg.get_center())
@@ -274,14 +75,14 @@ class S54NotFromZero(Scene):
         fit(letter_t, 4.90)
         letter_bg = RoundedRectangle(
             corner_radius=0.34, width=letter_t.width + 0.72,
-            height=letter_t.height + 0.42, fill_color="#12002B",
+            height=letter_t.height + 0.42, fill_color=C.BG,
             fill_opacity=0.88, stroke_color=SKY, stroke_width=3.5)
         letter_bg.move_to([3.70, -3.32, 0])
         letter_t.move_to(letter_bg.get_center())
         letter = Group(letter_bg, letter_t)
         bubbles = Group(*[
             RoundedRectangle(corner_radius=0.42, width=3.95,
-                             height=3.80, fill_color="#12002B",
+                             height=3.80, fill_color=C.BG,
                              fill_opacity=0.72, stroke_color=col,
                              stroke_width=3.5, stroke_opacity=0.80
                              ).move_to([x, -0.90, 0])
@@ -297,9 +98,20 @@ class S55SevenDirectorates(Scene):
     dot numbering, one accent. مجالات عمل, مو أسماء رسمية."""
     def construct(self):
         p = plate("s55_seven_directorates_org.jpg", darken=0.40, tint=0.58)
-        hero = Group(glow((240, 180, 41), width=5.2, alpha=135)
-                     .move_to([5.05, 0.95, 0]),
-                     bignum("7", size=225, color=GOLD).move_to([5.05, 0.95, 0]))
+        orbit_3d = orbital_network_3d(
+            "7 مجالات",
+            ["فلوس", "تقنية", "حماية"],
+            orbit_radius=1.45,
+            center_radius=0.50,
+            node_radius=0.24,
+            center_icon="landmark",
+            node_icons=["coins", "microchip", "shield-halved"],
+            ring_tilt_deg=24.0,
+            label_size=38,
+        )
+        frame_3d_safe(orbit_3d)
+        orbit_3d.scale_to_fit_width(3.15).move_to([4.55, 0.25, 0])
+        hero = orbit_3d
         # F2: no «مجالات عمل» under the 7 -- headline + hero said
         # سبعة/7 مجالات twice, and the label touched «حماية»
         groups = [("فلوس وخدمات",
@@ -309,31 +121,22 @@ class S55SevenDirectorates(Scene):
         rows = []
         for i, (gname, fields) in enumerate(groups):
             y = 1.72 - i * 1.52
-            glab = big(gname, size=44, color=GOLD)  # F2: group labels a size step up
-            glab.shift([2.85 - glab.get_right()[0], (y + 0.44) - glab.get_center()[1], 0])
+            glab = big(gname, size=42, color=GOLD)  # F2: group labels a size step up
+            glab.shift([2.15 - glab.get_right()[0], (y + 0.44) - glab.get_center()[1], 0])
             chips = []
             for f in fields:
-                t = big(f, size=46, color=CREAM)
-                t.set_height(0.52)  # F2: chip text a size step up
-                # helium14-B: «حوكمة وتبسيط إجراءات» pad trimmed
-                # (1.10 -> 0.72, still wider than the rest) so
-                # the row cap below buys real left-edge margin
-                # without shrinking its text below the others.
-                pad = 0.72 if f.startswith("حوكمة") else 0.52
+                t = big(f, size=44, color=CREAM)
+                t.scale_to_fit_height(0.48)  # F2: chip text a size step up
+                pad = 0.64 if f.startswith("حوكمة") else 0.46
                 chip = RoundedRectangle(
                     corner_radius=0.14, width=t.width + pad,
-                    height=t.height + 0.34, fill_color="#12002B",
+                    height=t.height + 0.32, fill_color=C.BG,
                     fill_opacity=0.88, stroke_color=GOLD, stroke_width=3)
                 t.move_to(chip.get_center())
                 chips.append(VGroup(chip, t))
-            row = VGroup(*chips).arrange(LEFT, buff=0.22)
-            # helium14-B: first (longest) row capped narrower
-            # and seated 0.20 further right -- its left edge
-            # moves from -6.45 to -5.80, a full 1.3 units of
-            # margin from the frame edge, text size held by
-            # the pad trim above.
-            cap = 9.55 if i == 0 else 9.3  # F2: chip text held larger
-            right_edge = 3.30 if i == 0 else 2.85
+            row = VGroup(*chips).arrange(LEFT, buff=0.20)
+            cap = 8.15 if i == 0 else 7.95
+            right_edge = 2.15
             if row.width > cap:
                 row.scale(cap / row.width)
             row.shift([right_edge - row.get_right()[0], (y - 0.30) - row.get_center()[1], 0])
@@ -366,7 +169,7 @@ class S56TheCompany(Scene):
         fit(name, 5.3).move_to([3.85, -1.18, 0])
         name_bg = RoundedRectangle(
             corner_radius=0.16, width=name.width + 0.62,
-            height=name.height + 0.44, fill_color="#12002B",
+            height=name.height + 0.44, fill_color=C.BG,
             fill_opacity=0.90, stroke_color=GOLD, stroke_width=3
         ).move_to(name.get_center())
         # helium13-E: status split into two balanced bigger
@@ -380,14 +183,24 @@ class S56TheCompany(Scene):
         ).arrange(DOWN, buff=0.14)
         fit(status, 5.65).move_to([3.78, -2.78, 0])
         clamp_safe(status)
-        qhead = big("شنو ينتقل؟", size=64, color=CREAM)
+        qhead = rtl_row(
+            load_icon("diagram-3-fill", pack="bootstrap", color=CORAL, height=0.54),
+            big("شنو ينتقل؟", size=60, color=CREAM),
+            buff=0.24,
+        )
         qhead.move_to([-3.55, 2.45, 0])
+        tower_3d = building_tower_3d(
+            floors=4, width=0.95, depth=0.75, floor_height=0.24,
+            accent=GOLD, icon_name="building", tilt_deg=(12, -16),
+        )
+        frame_3d_safe(tower_3d)
+        tower_3d.scale_to_fit_height(1.55).move_to([0.10, -1.20, 0])
         chips = []
         for i, text in enumerate(["بملاكاتها؟", "بأصولها؟", "بمقراتها؟"]):
             t = big(text, size=52, color=CREAM)
             chip = RoundedRectangle(
                 corner_radius=0.16, width=4.35, height=1.02,
-                fill_color="#12002B", fill_opacity=0.88,
+                fill_color=C.BG, fill_opacity=0.88,
                 stroke_color=CORAL, stroke_width=4)
             t.move_to(chip.get_center())
             chips.append(Group(chip, t).move_to([-3.55, 1.25 - i * 1.32, 0]))
@@ -397,7 +210,7 @@ class S56TheCompany(Scene):
                       stroke_width=8, buff=0,
                       max_tip_length_to_length_ratio=0.30)
         cine(self, p, None,
-             [hero, Group(name_bg, name), status, arrow, qhead,
+             [hero, Group(name_bg, name), status, tower_3d, arrow, qhead,
               *chips, verdict], motion=pulse(*chips))
 
 class S57StaffWithoutAssets(Scene):
@@ -422,7 +235,7 @@ class S57StaffWithoutAssets(Scene):
         # pair (الكل/لو جزء منها؟), real air between them.
         centre = [0.55, -0.08, 0]
         halo = glow((237, 230, 214), width=7.2, alpha=85).move_to(centre)
-        ring_bg = Circle(radius=1.88, stroke_color="#12002B",
+        ring_bg = Circle(radius=1.88, stroke_color=C.BG,
                          stroke_width=46, stroke_opacity=0.55,
                          fill_opacity=0).move_to(centre)
         def half_arc(angle, color):
@@ -431,10 +244,10 @@ class S57StaffWithoutAssets(Scene):
             arc.move_arc_center_to(centre)
             return DashedVMobject(arc, num_dashes=12,
                                   dashed_ratio=0.62)
-        right_arc = half_arc(-math.pi, "#EDE6D6")
-        left_arc = half_arc(math.pi, "#7E8AA0")
-        hub = Group(Circle(radius=1.16, fill_color="#12002B",
-                           fill_opacity=0.88, stroke_color="#EDE6D6",
+        right_arc = half_arc(-math.pi, C.PAPER)
+        left_arc = half_arc(math.pi, C.SLATE_LIGHT)
+        hub = Group(Circle(radius=1.16, fill_color=C.BG,
+                           fill_opacity=0.88, stroke_color=C.PAPER,
                            stroke_width=5).move_to(centre),
                     big("؟", size=150, color=CREAM).move_to(centre))
 
@@ -444,14 +257,14 @@ class S57StaffWithoutAssets(Scene):
             # an empty middle band in both side boxes)
             panel = RoundedRectangle(
                 corner_radius=0.22, width=width, height=3.35,
-                fill_color="#12002B", fill_opacity=0.74,
-                stroke_color="#7E8AA0", stroke_width=2.5,
+                fill_color=C.BG, fill_opacity=0.74,
+                stroke_color=C.SLATE_LIGHT, stroke_width=2.5,
                 stroke_opacity=0.55).move_to([cx, -0.55, 0])
             top = big(top_text, size=76, color=top_color)
             fit(top, width - 0.75).move_to([cx, 0.32, 0])
             divider = Line([cx - width / 2 + 0.38, -0.55, 0],
                            [cx + width / 2 - 0.38, -0.55, 0],
-                           color="#EDE6D6", stroke_width=3,
+                           color=C.PAPER, stroke_width=3,
                            stroke_opacity=0.50)
             bot = big(bot_text, size=72, color=bot_color)
             fit(bot, width - 0.75).move_to([cx, -1.42, 0])
@@ -497,7 +310,7 @@ class S59WhereFrom(Scene):
     Count is S54 (S58 list deleted helium12-B), roof is S61.
     Map itself unchanged (protected)."""
     def construct(self):
-        p = plate("../ch11_14/baghdad_skyline.jpg", darken=0.55, tint=0.34)
+        p = plate("ch11_14/baghdad_skyline.jpg", darken=0.55, tint=0.34)
         hub_pos = [-4.95, -0.25, 0]  # F2: الوزارة off the edge
         bus_x = -3.35
         lanes = [
@@ -515,7 +328,7 @@ class S59WhereFrom(Scene):
         for src, y, items in lanes:
             src_lab = big(src, size=34, color=GOLD)
             fit(src_lab, 3.4)
-            src_lab.set_height(0.44)  # one measured height, all lanes
+            src_lab.scale_to_fit_height(0.44)  # one measured height, all lanes
             src_lab.shift([6.30 - src_lab.get_right()[0],
                            y - src_lab.get_center()[1], 0])
             chunks.append(src_lab)
@@ -524,7 +337,7 @@ class S59WhereFrom(Scene):
             # through the black pill text and touched both edges.
             pills = []
             for lab, col, x in items:
-                name = big(lab, size=36, color="#17082E")[0]
+                name = big(lab, size=36, color=C.SURFACE_DEEP)[0]
                 pill_bg = RoundedRectangle(
                     width=name.width + 0.34, height=0.72,
                     corner_radius=0.36, fill_color=col,
@@ -552,7 +365,7 @@ class S59WhereFrom(Scene):
         chunks += [bus, feed]
         hub = Group(glow((240, 180, 41), width=4.2, alpha=140)
                     .move_to(hub_pos),
-                    Circle(radius=0.88, fill_color="#12002B",
+                    Circle(radius=0.88, fill_color=C.BG,
                            fill_opacity=0.90, stroke_color=GOLD,
                            stroke_width=6).move_to(hub_pos),
                     icon("building-fill", GOLD, 1.0).move_to(hub_pos))
@@ -584,7 +397,7 @@ class S60BuiltOnTransferred(Scene):
             disc = Group(
                 glow((240, 180, 41), width=5.2, alpha=110)
                 .move_to([x, 0.62, 0]),
-                Circle(radius=1.52, fill_color="#12002B",
+                Circle(radius=1.52, fill_color=C.BG,
                        fill_opacity=0.84, stroke_color=color,
                        stroke_width=7).move_to([x, 0.62, 0]),
                 icon(icon_name, color, 1.85).move_to([x, 0.62, 0]))
@@ -608,7 +421,7 @@ class S60BuiltOnTransferred(Scene):
                   max_tip_length_to_length_ratio=0.34))
         q = Group(glow((240, 180, 41), width=3.2, alpha=150)
                   .move_to([0, 0.62, 0]),
-                  Circle(radius=0.74, fill_color="#12002B",
+                  Circle(radius=0.74, fill_color=C.BG,
                          fill_opacity=0.90, stroke_color=CORAL,
                          stroke_width=6).move_to([0, 0.62, 0]),
                   big("؟", size=92, color=CORAL).move_to([0, 0.62, 0]))
@@ -618,7 +431,7 @@ class S60BuiltOnTransferred(Scene):
         example_t = big("مثال افتراضي", size=44, color=CORAL)  # F2: size step up
         example_bg = RoundedRectangle(
             corner_radius=0.30, width=example_t.width + 0.62,
-            height=example_t.height + 0.34, fill_color="#12002B",
+            height=example_t.height + 0.34, fill_color=C.BG,
             fill_opacity=0.90, stroke_color=CORAL, stroke_width=3)
         example_bg.move_to([0, 2.02, 0])
         example_t.move_to(example_bg.get_center())
@@ -631,7 +444,7 @@ class S60BuiltOnTransferred(Scene):
         # gold directly on the server racks failed contrast.
         merged_bg = RoundedRectangle(
             corner_radius=0.20, width=merged_t.width + 0.52,
-            height=merged_t.height + 0.48, fill_color="#12002B",
+            height=merged_t.height + 0.48, fill_color=C.BG,
             fill_opacity=0.94, stroke_color=GOLD, stroke_width=3.5)
         merged_bg.move_to(merged_t.get_center())
         merged = Group(merged_bg, merged_t)
@@ -683,7 +496,7 @@ class S62NameShrunk(Scene):
             fit(texts, w - 0.9)
             plate_bg = RoundedRectangle(
                 corner_radius=0.18, width=w, height=texts.height + 0.62,
-                fill_color="#12002B", fill_opacity=0.90,
+                fill_color=C.BG, fill_opacity=0.90,
                 stroke_color=color, stroke_width=4).move_to([0.15, y, 0])
             texts.move_to(plate_bg.get_center())
             return Group(plate_bg, texts)
@@ -708,7 +521,7 @@ class S62NameShrunk(Scene):
         fit(site, 10.4)
         site_bg = RoundedRectangle(
             corner_radius=0.18, width=10.9, height=site.height + 0.62,
-            fill_color="#12002B", fill_opacity=0.90,
+            fill_color=C.BG, fill_opacity=0.90,
             stroke_color=CORAL, stroke_width=4).move_to([0.15, -1.95, 0])
         site.move_to(site_bg.get_center())
         cine(self, p, None,
@@ -737,7 +550,7 @@ class S65NotCosmetic(Scene):
         fit(staff, 4.7).move_to([4.15, 0.75, 0])
         staff_bg = RoundedRectangle(
             corner_radius=0.18, width=staff.width + 0.85,
-            height=staff.height + 0.75, fill_color="#12002B",
+            height=staff.height + 0.75, fill_color=C.BG,
             fill_opacity=0.88, stroke_color=GOLD, stroke_width=4
         ).move_to(staff.get_center())
         ministry = VGroup(big("الوزارة", size=62, color=CREAM),
@@ -756,7 +569,7 @@ class S65NotCosmetic(Scene):
                     color=GOLD, stroke_width=8, buff=0,
                     max_tip_length_to_length_ratio=0.55)
         qdisc = Group(
-            Circle(radius=0.58, fill_color="#12002B", fill_opacity=0.92,
+            Circle(radius=0.58, fill_color=C.BG, fill_opacity=0.92,
                    stroke_color=CORAL, stroke_width=5)
             .move_to([-0.85, 1.72, 0]),
             big("؟", size=72, color=CORAL).move_to([-0.85, 1.72, 0]))

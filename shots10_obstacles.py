@@ -7,21 +7,20 @@ centre-to-centre, documents with measured padding. Stripe/PayPal
 are unavailable for an Iraq-resident seller, not banned.
 Word sync: build/cues-ch08_10.md. Licences: SOURCES-ch08_10.md.
 """
-import math
-from pathlib import Path
 
-from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
-                   ImageMobject, Line, MoveAlongPath, Rectangle,
-                   RoundedRectangle, Scene, VGroup, VMobject)
-from PIL import Image, ImageDraw, ImageFilter
+from manim import DOWN, LEFT, RIGHT, Arrow, Circle, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
 
-from common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, headline, icon, rtl_row
-from realmedia import bg, card, glow, phone, split
-from shots09_science import badge_clear, divider, label_plate, safe_clamp
-from shots08_structure import (A, CREAM, INK, big, bignum, cine,
-                               decree_chip, disc_node, disc_node2, doc_obj, fit,
-                               head_q, link, node, plate, pulse, qmark,
-                               trim_link)
+from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, fit, headline,
+                    icon, label_plate, rtl_row)
+from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
+                                     disc_node, disc_node2, head_q, link,
+                                     pulse, shot_big as big,
+                                     shot_bignum as bignum, trim_link)
+from realmedia import bg, card, glow, split
+from theme import C
+
+A = "ch08_10/"
+CREAM = C.CREAM
 
 
 
@@ -51,7 +50,7 @@ class S77AppBreaksDayOne(Scene):
         # centre/angle measured from the settled still).
         ui_head_bg = RoundedRectangle(width=1.42, height=0.44,
                                       corner_radius=0.1,
-                                      fill_color="#12002B",
+                                      fill_color=C.BG,
                                       fill_opacity=1, stroke_width=0)
         ui_head_bg.move_to([0, 1.02, 0])
         ui_head = big("معاملة", size=42, color=CREAM)
@@ -64,7 +63,7 @@ class S77AppBreaksDayOne(Scene):
             tick.move_to([0.52, ry, 0])
             row_line = RoundedRectangle(width=0.78, height=0.13,
                                         corner_radius=0.065,
-                                        fill_color="#8E86B8",
+                                        fill_color=C.MUTED,
                                         fill_opacity=0.85,
                                         stroke_width=0)
             row_line.move_to([-0.18, ry, 0])
@@ -73,7 +72,7 @@ class S77AppBreaksDayOne(Scene):
         fit(ui_status, 1.38).move_to([0, -0.82, 0])
         ui_track = RoundedRectangle(width=1.3, height=0.16,
                                     corner_radius=0.08,
-                                    fill_color="#D8D2EE",
+                                    fill_color=C.TEXT_MUTED,
                                     fill_opacity=1, stroke_width=0)
         ui_track.move_to([0, -1.14, 0])
         ui_fill = RoundedRectangle(width=1.3 * 0.31, height=0.16,
@@ -87,7 +86,7 @@ class S77AppBreaksDayOne(Scene):
         hero = Group(halo, photo, ui)
         chip_bg = RoundedRectangle(width=5.3, height=0.85,
                                    corner_radius=0.42,
-                                   fill_color="#12002B",
+                                   fill_color=C.BG,
                                    fill_opacity=0.88,
                                    stroke_color=TEAL, stroke_width=3)
         chip_bg.move_to([3.85, 1.95, 0])
@@ -101,7 +100,7 @@ class S77AppBreaksDayOne(Scene):
         sub.next_to(line, DOWN, buff=0.5).align_to(line, RIGHT)
         # stalled progress: track + short coral fill anchored right (RTL)
         track = RoundedRectangle(width=5.6, height=0.34, corner_radius=0.17,
-                                 fill_color="#2A1A52", fill_opacity=0.95,
+                                 fill_color=C.SURFACE, fill_opacity=0.95,
                                  stroke_width=0)
         track.next_to(sub, DOWN, buff=0.65).align_to(line, RIGHT)
         fill = RoundedRectangle(width=5.6 * 0.31, height=0.34,
@@ -229,7 +228,7 @@ def _lane(y, color, plan, deduction, remainder):
     «دينار» after each amount."""
     bg_lane = RoundedRectangle(
         width=11.6, height=0.92, corner_radius=0.46,
-        fill_color="#12002B", fill_opacity=0.86,
+        fill_color=C.BG, fill_opacity=0.86,
         stroke_color=color, stroke_width=3)
     bg_lane.move_to([0.2, y, 0])
     row = rtl_row(
@@ -251,7 +250,7 @@ def _cond_pill(x, y, width, color, name, value, rest, h=0.78):
     """Join/fee condition pill: name + value + qualifier, one line."""
     bg_pill = RoundedRectangle(
         width=width, height=h, corner_radius=h / 2,
-        fill_color="#12002B", fill_opacity=0.78,
+        fill_color=C.BG, fill_opacity=0.78,
         stroke_color=color, stroke_width=3)
     bg_pill.move_to([x, y, 0])
     parts = [big(name, size=46, color=CREAM)] if name else []
@@ -280,7 +279,7 @@ class S81CommissionCap(Scene):
                            "%1.5 / %1", h=0.84, font_scale=0.95)]
         ops = []
         for sym, y in (("+", 1.32), ("=", -0.08)):
-            disc = Circle(radius=0.36, fill_color="#12002B",
+            disc = Circle(radius=0.36, fill_color=C.BG,
                           fill_opacity=0.92, stroke_color=GOLD,
                           stroke_width=3).move_to([0.2, y, 0])
             ops.append(Group(disc, bignum(sym, size=62, color=CREAM)
@@ -378,13 +377,13 @@ def _layer_bar(right_x, y, width, color, label, value, h=0.62,
                unit="", approx=False, font_scale=0.82):
     """A fee LAYER as a visual bar. Label + value sit inside,
     dark type on the bright fill. Percent stays left of digits."""
-    parts = [big(label, size=40, color="#17082E")[0]]
+    parts = [big(label, size=40, color=C.SURFACE_DEEP)[0]]
     if approx:
-        parts.append(big("حوالي", size=40, color="#17082E")[0])
+        parts.append(big("حوالي", size=40, color=C.SURFACE_DEEP)[0])
     if value:
-        parts.append(bignum(value, size=46, color="#17082E")[0])
+        parts.append(bignum(value, size=46, color=C.SURFACE_DEEP)[0])
     if unit:
-        parts.append(big(unit, size=40, color="#17082E")[0])
+        parts.append(big(unit, size=40, color=C.SURFACE_DEEP)[0])
     txt = rtl_row(*parts, buff=0.3)
     fit(txt, width - 0.55)
     txt.scale(font_scale)
@@ -426,7 +425,7 @@ class S81cPlanLimits(Scene):
         limits_title.move_to([3.35, 2.28, 0])
         track = RoundedRectangle(width=5.7, height=0.30,
                                  corner_radius=0.15,
-                                 fill_color="#2A1A52", fill_opacity=0.95,
+                                 fill_color=C.SURFACE, fill_opacity=0.95,
                                  stroke_width=0)
         track.move_to([3.10, 0.92, 0])
         fill_gold = RoundedRectangle(width=2.55, height=0.30,
@@ -459,7 +458,7 @@ class S81cPlanLimits(Scene):
         # --- top left: third plan ring, note folded under it ---
         plan_title = big("خطة ثالثة", size=46, color=VIOLET)
         plan_title.move_to([-3.75, 2.28, 0])
-        ring = Circle(radius=0.98, fill_color="#12002B",
+        ring = Circle(radius=0.98, fill_color=C.BG,
                       fill_opacity=0.82, stroke_color=VIOLET,
                       stroke_width=5).move_to([-3.75, 0.92, 0])
         plan_num = fit(bignum("25,000", size=76, color=VIOLET), 1.48)
@@ -572,7 +571,7 @@ class S81d2Small(Scene):
         strip_w = 10.6
         track = RoundedRectangle(width=strip_w, height=0.56,
                                  corner_radius=0.28,
-                                 fill_color="#2A1A52", fill_opacity=0.95,
+                                 fill_color=C.SURFACE, fill_opacity=0.95,
                                  stroke_color=CREAM, stroke_width=2,
                                  stroke_opacity=0.5)
         track.move_to([0.2, 1.42, 0])
@@ -609,7 +608,7 @@ class S81d2Small(Scene):
         fit(over_t, 6.4)
         over_bg = RoundedRectangle(
             width=over_t.width + 0.9, height=over_t.height + 0.34,
-            corner_radius=0.45, fill_color="#12002B",
+            corner_radius=0.45, fill_color=C.BG,
             fill_opacity=0.85, stroke_color=CORAL, stroke_width=3)
         over_bg.move_to([0.2, -1.14, 0])
         over_t.move_to(over_bg.get_center())
@@ -687,7 +686,7 @@ class S81eAlternatives(Scene):
                               color=CORAL), 3.7)
                 sub.move_to([x, 0.34, 0])
                 fee_parts = [hero, sub]
-            disc = Circle(radius=0.44, fill_color="#12002B",
+            disc = Circle(radius=0.44, fill_color=C.BG,
                           fill_opacity=0.85, stroke_color=col,
                           stroke_width=3).move_to([x, -0.44, 0])
             icon_m = icon(ic, col, 0.56).move_to([x, -0.44, 0])
@@ -702,7 +701,7 @@ class S81eAlternatives(Scene):
         badge_t = big("أمثلة شروط مختلفة", size=30, color=GOLD)
         badge_bg = RoundedRectangle(
             corner_radius=0.32, width=badge_t.width + 0.75,
-            height=badge_t.height + 0.14, fill_color="#12002B",
+            height=badge_t.height + 0.14, fill_color=C.BG,
             fill_opacity=0.96, stroke_color=GOLD, stroke_width=3)
         badge_bg.move_to([0.2, -1.80, 0])
         badge_t.move_to(badge_bg.get_center())
@@ -710,7 +709,7 @@ class S81eAlternatives(Scene):
         # summary band: what it means for the project owner
         band_bg = RoundedRectangle(
             width=12.1, height=1.50, corner_radius=0.32,
-            fill_color="#12002B", fill_opacity=0.88,
+            fill_color=C.BG, fill_opacity=0.88,
             stroke_color=GOLD, stroke_width=3)
         band_bg.move_to([0.2, -2.95, 0])
         band_title = rtl_row(
@@ -763,7 +762,7 @@ class S82EcommerceSystem(Scene):
         # on the shared contrast plate; the ؟ badge sits wholly
         # outside the calculator disc (badge_clear).
         def _cover(label, color, pos, icon_name):
-            disc = Circle(radius=0.82, fill_color="#12002B",
+            disc = Circle(radius=0.82, fill_color=C.BG,
                           fill_opacity=0.82, stroke_color=color,
                           stroke_width=5).move_to(pos)
             ic = icon(icon_name, color, 0.98).move_to(pos)
@@ -786,7 +785,7 @@ class S82EcommerceSystem(Scene):
             covers.append(grp)
             discs.append(disc)
         q_badge = Group(
-            Circle(radius=0.36, fill_color="#12002B",
+            Circle(radius=0.36, fill_color=C.BG,
                    fill_opacity=0.96, stroke_color=GOLD, stroke_width=4),
             big("؟", size=62, color=GOLD))
         q_badge[1].move_to(q_badge[0].get_center())
@@ -845,7 +844,7 @@ class S84AiNeedsGround(Scene):
         # main node: AI + innovation, one wide hub pill
         hub_bg = RoundedRectangle(width=7.2, height=1.28,
                                   corner_radius=0.64,
-                                  fill_color="#12002B",
+                                  fill_color=C.BG,
                                   fill_opacity=0.90,
                                   stroke_color=GOLD, stroke_width=5)
         hub_bg.move_to([0.2, 1.72, 0])
@@ -879,7 +878,7 @@ class S84AiNeedsGround(Scene):
                                 (4.95, 1.85, -1.25, -4.35)):
             chip_bg = RoundedRectangle(
                 width=2.75, height=0.82, corner_radius=0.41,
-                fill_color="#12002B", fill_opacity=0.85,
+                fill_color=C.BG, fill_opacity=0.85,
                 stroke_color=GOLD, stroke_width=3,
                 stroke_opacity=0.75)
             chip_bg.move_to([x, -2.95, 0])
@@ -915,7 +914,7 @@ class S85WhoIsResponsible(Scene):
         for name, col, pos in spots:
             pill = RoundedRectangle(
                 width=4.15, height=1.05, corner_radius=0.52,
-                fill_color="#12002B", fill_opacity=0.85,
+                fill_color=C.BG, fill_opacity=0.85,
                 stroke_color=col, stroke_width=4)
             pill.move_to(pos)
             lab = big(name, size=42, color=CREAM)
@@ -934,7 +933,7 @@ class S85WhoIsResponsible(Scene):
                                 stroke_opacity=0.92,
                                 max_tip_length_to_length_ratio=0.16))
         qdisc = Group(
-            Circle(radius=0.82, fill_color="#12002B", fill_opacity=0.92,
+            Circle(radius=0.82, fill_color=C.BG, fill_opacity=0.92,
                    stroke_color=GOLD, stroke_width=6).move_to(centre),
             big("؟", size=112, color=GOLD).move_to(centre))
 
@@ -987,7 +986,7 @@ class S86SameSlogan(Scene):
         for grp in (comms, ministry):
             back = RoundedRectangle(
                 corner_radius=0.3, width=6.45,
-                height=back_h, fill_color="#0B0020",
+                height=back_h, fill_color=C.SHADOW,
                 fill_opacity=0.84, stroke_color=GOLD,
                 stroke_width=3, stroke_opacity=0.65)
             back.move_to(grp.get_center())
@@ -999,7 +998,7 @@ class S86SameSlogan(Scene):
                      color=CREAM)
         tier_bg = RoundedRectangle(
             corner_radius=0.4, width=tier_t.width + 0.85,
-            height=tier_t.height + 0.36, fill_color="#0B0020",
+            height=tier_t.height + 0.36, fill_color=C.SHADOW,
             fill_opacity=0.94, stroke_color=GOLD, stroke_width=4)
         tier_bg.move_to([0.2, -3.32, 0])
         tier_t.move_to(tier_bg.get_center())

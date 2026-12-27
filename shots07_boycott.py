@@ -6,21 +6,32 @@ the funding crane arrives. No headlines, no bottom-20% text.
 Cue order: cues-ch05_07.md."""
 import math
 
-from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, DashedVMobject, Dot,
-                   Ellipse, FadeIn, GrowFromCenter,
-                   FadeOut, Group, LaggedStart, Line, Polygon, Rectangle,
-                   RoundedRectangle, Scene, Succession, VGroup, VMobject)
+from manim import (DOWN, RIGHT, Arrow, Circle, DashedVMobject, Dot,
+                   FadeOut, Group, LaggedStart, Line, RoundedRectangle, Scene,
+                   Succession, VGroup)
 
-from common import CORAL, GOLD, SKY, TEAL, icon, rtl_row
-from shots05_budget import (CREAM, GREEN, INK, VIOLET, big, bignum, chair,
-                            cine, clamp_safe, clear_of, container, dark_band,
-                            deep_icon, fg, fit, glow_dot, glow_ellipse,
-                            glow_mob, open_drawer, paper, photo_strip,
-                            paper_tower, photo_card, pct_num, pill, plate,
-                            plate2, plate_crop, qmark, seat, stage,
-                            _cover, _mob, _open, _scrim, _vignette, H, W)
+from arabic_text import pop_in
+from common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, big, bignum, clamp_safe, deep_icon, fit, icon, pct_num, pill, qmark, rtl_row
+from components.shot_helpers import (CH05_PLATES, H, W, chair,
+                                     cine_cued as cine, dark_band)
+from theme import C
 
-CLAY = "#D08C60"
+CREAM = C.CREAM
+INK = C.SURFACE
+_cover = CH05_PLATES.cover
+_mob = CH05_PLATES.mob
+_open = CH05_PLATES.open
+_scrim = CH05_PLATES.scrim
+_vignette = CH05_PLATES.vignette
+fg = CH05_PLATES.fg
+glow_ellipse = CH05_PLATES.glow_ellipse
+glow_mob = CH05_PLATES.glow_mob
+plate = CH05_PLATES.plate
+plate2 = CH05_PLATES.plate2
+
+
+def plate_crop(name, crop, **kwargs):
+    return CH05_PLATES.plate2(name, crop=crop, **kwargs)
 
 
 
@@ -93,12 +104,12 @@ class S46WhyBoycott(Scene):
                            scrims=(("top", 0.70, 0.44), ("bottom", 0.70, 0.42),
                                    ("left", 0.62, 0.48)),
                            glow=(0.55, 0.42, (251, 113, 133), 34))
-        hero = VGroup(bignum("25", size=225, color=CORAL),
-                      big("وزيراً", size=74, color=CREAM),
-                      big("من 26 حقيبة · وحدة شاغرة", size=38,
-                          color=CREAM))
+        hero = VGroup(bignum("25", size=215, color=CORAL),
+                      big("وزيراً", size=70, color=CREAM),
+                      fit(big("من 26 حقيبة · وحدة شاغرة", size=34,
+                              color=CREAM), 3.65))
         hero.arrange(DOWN, buff=0.14)
-        fit(hero, 4.05).move_to([-4.80, 0.05, 0])
+        fit(hero, 3.65).move_to([-4.45, 0.15, 0])
         # helium4-C: the yellow V of seat dots is deleted --
         # the table and chairs themselves carry the 25.
         # helium2: the script's reason only -- «اعتراض على توسيع
@@ -122,10 +133,10 @@ class S46WhyBoycott(Scene):
         sign_group = VGroup(*reasons)
 
         def cycle_reasons(scene):
-            steps = [FadeIn(reasons[0], run_time=0.45)]
+            steps = [pop_in(reasons[0], shift=DOWN * 0.16, run_time=0.45)]
             for prev, nxt in zip(reasons, reasons[1:]):
                 steps += [FadeOut(prev, run_time=0.35),
-                          FadeIn(nxt, run_time=0.45)]
+                          pop_in(nxt, shift=DOWN * 0.16, run_time=0.45)]
             return Succession(*steps)
 
         # helium6-B: the expansion made visible over the empty
@@ -136,7 +147,7 @@ class S46WhyBoycott(Scene):
         # the table; tiles/deputies spread over its full height.
         panel = RoundedRectangle(
             corner_radius=0.20, width=8.15, height=3.55,
-            fill_color="#12002B", fill_opacity=0.82,
+            fill_color=C.BG, fill_opacity=0.82,
             stroke_color=CORAL, stroke_width=3,
             stroke_opacity=0.65).move_to([2.05, -1.72, 0])
         deputies = rtl_row(
@@ -211,7 +222,7 @@ class S47Attendance261(Scene):
         total.move_to([0, -2.62, 0])
 
         def light_rtl(scene):
-            return LaggedStart(*[FadeIn(s, scale=0.4) for s in seats],
+            return LaggedStart(*[pop_in(s, scale=0.4) for s in seats],
                                lag_ratio=0.004)
 
         cine(self, plate_mob,
@@ -241,12 +252,12 @@ class S48BoycottersVsAbsent(Scene):
         x68, x18 = -4.15, 4.55
         sq68 = RoundedRectangle(
             corner_radius=0.16, width=side68, height=side68,
-            fill_color="#12002B", fill_opacity=0.78,
+            fill_color=C.BG, fill_opacity=0.78,
             stroke_color=SKY, stroke_width=5, stroke_opacity=0.90)
         sq68.move_to([x68, base_y + side68 / 2, 0])
         sq18 = RoundedRectangle(
             corner_radius=0.12, width=side18, height=side18,
-            fill_color="#12002B", fill_opacity=0.78,
+            fill_color=C.BG, fill_opacity=0.78,
             stroke_color=CORAL, stroke_width=5, stroke_opacity=0.90)
         sq18.move_to([x18, base_y + side18 / 2, 0])
         absent = VGroup(bignum("68", size=230, color=SKY),
@@ -273,7 +284,7 @@ class S48BoycottersVsAbsent(Scene):
         fit(q_text, 3.55)
         q_bg = RoundedRectangle(
             corner_radius=0.24, width=q_text.width + 0.72,
-            height=q_text.height + 0.58, fill_color="#12002B",
+            height=q_text.height + 0.58, fill_color=C.BG,
             fill_opacity=0.94, stroke_color=GOLD, stroke_width=4)
         q_bg.move_to([gap_cx, 1.42, 0])
         q_text.move_to(q_bg.get_center())
@@ -288,7 +299,7 @@ class S48BoycottersVsAbsent(Scene):
         fit(tag_t, 4.30)
         tag_bg = RoundedRectangle(
             corner_radius=0.30, width=tag_t.width + 0.78,
-            height=tag_t.height + 0.62, fill_color="#12002B",
+            height=tag_t.height + 0.62, fill_color=C.BG,
             fill_opacity=0.92, stroke_color=GOLD, stroke_width=3.5)
         tag_bg.move_to([gap_cx, -1.18, 0])
         tag_t.move_to(tag_bg.get_center())
@@ -397,7 +408,7 @@ class S49QuotaFear(Scene):
         clamp_safe(phrase)  # F2: باب محاصصة off the right edge
         # helium12-B: darker halo behind the title for contrast
         phrase_glow = glow_mob((18, 0, 43), 7.2, 215)
-        phrase_glow.set_height(4.2)
+        phrase_glow.scale_to_fit_height(4.2)
         phrase_glow.move_to([3.70, 1.85, 0])
 
         def choice(x, color, icon_name, text):
@@ -407,7 +418,7 @@ class S49QuotaFear(Scene):
             fit(body, 4.55)
             card = RoundedRectangle(
                 corner_radius=0.18, width=body.width + 0.85,
-                height=1.18, fill_color="#12002B", fill_opacity=0.90,
+                height=1.18, fill_color=C.BG, fill_opacity=0.90,
                 stroke_color=color, stroke_width=4,
                 stroke_opacity=0.90).move_to([x, -2.82, 0])
             body.move_to(card.get_center())
@@ -450,7 +461,7 @@ class S50YasiriWarning(Scene):
             fit(row, width - 1.95).move_to([x + 0.45, y, 0])
             card = RoundedRectangle(
                 corner_radius=0.20, width=width, height=1.92,
-                fill_color="#12002B", fill_opacity=0.90,
+                fill_color=C.BG, fill_opacity=0.90,
                 stroke_color=color, stroke_width=4,
                 stroke_opacity=0.90).move_to([x, y, 0])
             icon_mob = deep_icon(icon_name, color, height=0.78)
@@ -508,7 +519,7 @@ class S51SecondFormula(Scene):
         # right unit: departments
         dept_panel = RoundedRectangle(
             corner_radius=0.20, width=5.55, height=4.75,
-            fill_color="#12002B", fill_opacity=0.88,
+            fill_color=C.BG, fill_opacity=0.88,
             stroke_color=GOLD, stroke_width=5).move_to([3.55, 0.32, 0])
         dept_head = rtl_row(big("ما لا يقل عن", size=44, color=CREAM),
                             bignum("25", size=118, color=GOLD),
@@ -524,7 +535,7 @@ class S51SecondFormula(Scene):
         # left unit: sections, two reports, no solid scale
         sec_panel = RoundedRectangle(
             corner_radius=0.20, width=5.55, height=4.75,
-            fill_color="#12002B", fill_opacity=0.88,
+            fill_color=C.BG, fill_opacity=0.88,
             stroke_color=CORAL, stroke_width=5).move_to([-3.30, 0.32, 0])
         dozens = big("عشرات الشعب", size=50, color=TEAL)
         # helium6-audit-B: narrower text + wider dashed box so the
@@ -624,7 +635,7 @@ class S52bStaff300to600(Scene):
     and the scope question. نحو/حوالي stay on screen --
     neither figure is asserted exact."""
     def construct(self):
-        plate_mob = plate2("../ch08_10/mutanabbi_backs.jpg",
+        plate_mob = plate2("ch08_10/mutanabbi_backs.jpg",
                            focus=(0.5, 0.42), darken=0.46, tint=0.38,
                            sat=0.82, blur=1.6, flip=True,
                            scrims=(("top", 0.80, 0.44),
@@ -660,7 +671,7 @@ class S52bStaff300to600(Scene):
         fit(nodate_t, 2.85)
         nodate_bg = RoundedRectangle(
             corner_radius=0.26, width=nodate_t.width + 0.52,
-            height=nodate_t.height + 0.38, fill_color="#12002B",
+            height=nodate_t.height + 0.38, fill_color=C.BG,
             fill_opacity=0.92, stroke_color=CORAL, stroke_width=3.5)
         nodate_bg.move_to([1.58, 0.92, 0])  # F2: clear of both icon rows
         nodate_t.move_to(nodate_bg.get_center())
@@ -674,7 +685,7 @@ class S52bStaff300to600(Scene):
         fit(versus_t, 1.9)
         versus_bg = RoundedRectangle(
             corner_radius=0.24, width=versus_t.width + 0.56,
-            height=versus_t.height + 0.34, fill_color="#12002B",
+            height=versus_t.height + 0.34, fill_color=C.BG,
             fill_opacity=0.95, stroke_color=GOLD, stroke_width=3)
         versus_bg.move_to([0, -0.28, 0])
         versus_t.move_to(versus_bg.get_center())
@@ -696,7 +707,7 @@ class S52bStaff300to600(Scene):
         fit(q_t, 5.55)
         q_bg = RoundedRectangle(
             corner_radius=0.26, width=q_t.width + 0.72,
-            height=q_t.height + 0.56, fill_color="#12002B",
+            height=q_t.height + 0.56, fill_color=C.BG,
             fill_opacity=0.92, stroke_color=CORAL, stroke_width=4)
         q_bg.move_to([-3.45, -1.98, 0])
         q_t.move_to(q_bg.get_center())
@@ -724,10 +735,10 @@ class S53PostsBeforeBudget(Scene):
                            darken=0.46, tint=0.14, sat=0.95, blur=5.0,
                            scrims=(("bottom", 0.66, 0.38), ("left", 0.55, 0.46),
                                    ("top", 0.50, 0.34)))
-        building = fg("../ch08_10/bank.jpg", 6.3, 6.4, focus=(0.45, 0.74),
+        building = fg("ch08_10/bank.jpg", 6.3, 6.4, focus=(0.45, 0.74),
                       feather=0.20, darken=0.90, tint=0.24, sat=0.85)
         building.move_to([4.05, -1.15, 0])
-        posts = big("مناصب ورواتب تنخلق", size=64, color="#FDA4AF")
+        posts = big("مناصب ورواتب تنخلق", size=64, color=C.CORAL_LIGHT)
         fit(posts, 6.7).move_to([-3.40, -1.92, 0])
         late = VGroup(big("بلا ميزانية", size=165, color=TEAL),
                       big("معلنة", size=96, color=GOLD))
@@ -758,7 +769,7 @@ class S53PostsBeforeBudget(Scene):
                 num_dashes=5),
             Dot([hero_c[0], 3.58, 0], radius=0.10, color=GOLD))
         hero_ring = Circle(radius=1.12, stroke_color=GOLD, stroke_width=10,
-                           fill_color="#12002B", fill_opacity=0.82)
+                           fill_color=C.BG, fill_opacity=0.82)
         hero_ring.move_to(hero_c)
         hero_q = qmark(size=165, color=GOLD).move_to(hero_c)
         hero = Group(glow_ellipse(4.6, 4.6, (240, 180, 41), 120)
@@ -845,7 +856,7 @@ class S53ETwoBudgetDates(Scene):
         def date_card(x, color, day, lines):
             card = RoundedRectangle(
                 corner_radius=0.20, width=5.50, height=3.12,
-                fill_color="#12002B", fill_opacity=0.90,
+                fill_color=C.BG, fill_opacity=0.90,
                 stroke_color=color, stroke_width=4,
                 stroke_opacity=0.90).move_to([x, 0.92, 0])
             body = VGroup(
@@ -877,7 +888,7 @@ class S53ETwoBudgetDates(Scene):
         fit(reports_t, 10.6)
         reports_bg = RoundedRectangle(
             corner_radius=0.30, width=reports_t.width + 0.72,
-            height=reports_t.height + 0.36, fill_color="#12002B",
+            height=reports_t.height + 0.36, fill_color=C.BG,
             fill_opacity=0.92, stroke_color=CORAL, stroke_width=3.5)
         reports_bg.move_to([0, -2.02, 0])
         reports_t.move_to(reports_bg.get_center())
@@ -894,7 +905,7 @@ class S53ETwoBudgetDates(Scene):
         fit(update_t, 10.4)
         update_bg = RoundedRectangle(
             corner_radius=0.28, width=update_t.width + 0.72,
-            height=update_t.height + 0.34, fill_color="#12002B",
+            height=update_t.height + 0.34, fill_color=C.BG,
             fill_opacity=0.94, stroke_color=GOLD, stroke_width=3)
         update_bg.move_to([0, -3.02, 0])
         update_t.move_to(update_bg.get_center())
@@ -930,7 +941,7 @@ class S53FCelebrityAdFees(Scene):
         fit(attrib_t, 10.8)
         attrib_bg = RoundedRectangle(
             corner_radius=0.30, width=attrib_t.width + 0.72,
-            height=attrib_t.height + 0.38, fill_color="#12002B",
+            height=attrib_t.height + 0.38, fill_color=C.BG,
             fill_opacity=0.92, stroke_color=GOLD, stroke_width=3)
         attrib_bg.move_to([0.35, 3.02, 0])
         attrib_t.move_to(attrib_bg.get_center())
@@ -951,7 +962,7 @@ class S53FCelebrityAdFees(Scene):
         fit(norate_t, 10.6)
         norate_bg = RoundedRectangle(
             corner_radius=0.34, width=norate_t.width + 0.84,
-            height=norate_t.height + 0.46, fill_color="#12002B",
+            height=norate_t.height + 0.46, fill_color=C.BG,
             fill_opacity=0.94, stroke_color=CORAL, stroke_width=4)
         norate_bg.move_to([0, -2.42, 0])
         norate_t.move_to(norate_bg.get_center())
@@ -996,7 +1007,7 @@ class S53CArticle19Retain80(Scene):
         controls_t = big("بضوابط إدارية", size=42, color=TEAL)
         controls_bg = RoundedRectangle(
             corner_radius=0.30, width=controls_t.width + 0.72,
-            height=controls_t.height + 0.32, fill_color="#12002B",
+            height=controls_t.height + 0.32, fill_color=C.BG,
             fill_opacity=0.92, stroke_color=TEAL, stroke_width=3.5)
         controls_bg.move_to([0, 0.40, 0])  # helium11-audit-2
         controls_t.move_to(controls_bg.get_center())
@@ -1006,7 +1017,7 @@ class S53CArticle19Retain80(Scene):
         fit(hero, 9.4).move_to([0, -0.85, 0])  # F2: ٪ clear of the dots
         track_w = 11.6
         track = RoundedRectangle(corner_radius=0.24, width=track_w,
-                                 height=0.52, fill_color="#46506B",
+                                 height=0.52, fill_color=C.SLATE,
                                  fill_opacity=0.95, stroke_color=CREAM,
                                  stroke_width=2.5, stroke_opacity=0.5)
         track.move_to([0, -2.05, 0])
@@ -1018,7 +1029,7 @@ class S53CArticle19Retain80(Scene):
         tick = Line([bound_x, -1.63, 0], [bound_x, -2.47, 0],
                     color=CREAM, stroke_width=6)
         _vig = glow_mob((18, 0, 43), 8.6, 235)
-        _vig.set_height(2.9)
+        _vig.scale_to_fit_height(2.9)
         _vig.move_to(hero.get_center())
         hero_vignette = Group(_vig, _vig.copy())
         cine(self, plate_mob,
