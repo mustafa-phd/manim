@@ -48,8 +48,40 @@ def generate_short_captions(
     return cues, problems
 
 
+DEFAULT_FFMPEG_TIMEOUT = 600
+_FFMPEG_FILTER_ESCAPE_CHARS = ("\\", ":", "'", "[", "]", ",", ";")
+
+
+def _reject_control_chars(raw: str, label: str = "path") -> str:
+    if not raw:
+        raise ValueError(f"{label} must not be empty")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError(f"Unsafe {label} {raw!r}: ASCII control characters are forbidden")
+    return raw
+
+
 def _escape_ffmpeg_path(path: str | Path) -> str:
-    return str(path).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+    """Strictly escape a file path for FFmpeg filtergraph arguments.
+
+    Rejects empty paths and ASCII control characters (< 0x20 or 0x7F), and escapes
+    ``\\``, ``:``, ``'``, ``[``, ``]``, ``,``, and ``;`` in safe order.
+    """
+    raw = _reject_control_chars(str(path), label="FFmpeg filter path")
+    escaped = raw
+    for ch in _FFMPEG_FILTER_ESCAPE_CHARS:
+        escaped = escaped.replace(ch, f"\\{ch}")
+    return escaped
+
+
+escape_ffmpeg_filter_path = _escape_ffmpeg_path
+
+
+def _safe_ffmpeg_io_path(path: str | Path, label: str = "path") -> str:
+    """Reject control characters and guard leading-hyphen relative paths against CLI flag parsing."""
+    raw = _reject_control_chars(str(path), label=label)
+    if raw.startswith("-") and raw != "-":
+        return f"./{raw}"
+    return raw
 
 
 def build_burn_captions_cmd(
@@ -66,6 +98,8 @@ def build_burn_captions_cmd(
     if font_name != AR_FONT:
         raise ValueError(f"Only {AR_FONT!r} is permitted for burned captions; got {font_name!r}")
     safe_size = int(enforce_vertical_font_size(font_size))
+    safe_video_in = _safe_ffmpeg_io_path(video_in, label="video_in")
+    safe_video_out = _safe_ffmpeg_io_path(video_out, label="video_out")
     sub_escaped = _escape_ffmpeg_path(subtitle_path)
     style = (
         f"FontName={font_name},FontSize={safe_size},Bold=1,"
@@ -77,7 +111,7 @@ def build_burn_captions_cmd(
         "ffmpeg",
         "-y",
         "-i",
-        str(video_in),
+        safe_video_in,
         "-vf",
         vf,
         "-c:v",
@@ -92,7 +126,7 @@ def build_burn_captions_cmd(
         "copy",
         "-movflags",
         "+faststart",
-        str(video_out),
+        safe_video_out,
     ]
 
 
@@ -171,7 +205,7 @@ def main(argv=None):
         if not args.srt or not args.burn_out:
             sys.exit("--burn-video requires both --srt and --burn-out")
         cmd = build_burn_captions_cmd(args.burn_video, args.srt, args.burn_out, font_size=args.font_size)
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
         if proc.returncode:
             sys.exit(f"FAILED burn-in: {proc.stderr[-1500:]}")
     sys.exit(0)

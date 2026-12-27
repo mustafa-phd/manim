@@ -27,13 +27,31 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+_MISSING_RENDER_DEPS: list[str] = []
 
-from arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
+    np = None  # type: ignore[assignment]
+    _MISSING_RENDER_DEPS.append("numpy")
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
+    Image = ImageDraw = ImageFilter = ImageFont = features = None  # type: ignore[assignment]
+    _MISSING_RENDER_DEPS.append("Pillow")
+
+try:
+    from arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
+except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
+    AR_FONT = "Noto Kufi Arabic"
+    load_kufi_pil_font = None  # type: ignore[assignment]
+    resolve_kufi_font_path = None  # type: ignore[assignment]
+    _MISSING_RENDER_DEPS.append("arabic_text")
+
 from episode_facts import (
+    CASH_OUTSIDE_BANKS_AR,
     CASH_OUTSIDE_BANKS_FRACTION,
-    CASH_OUTSIDE_BANKS_INDIC_AR,
     CASH_OUTSIDE_BANKS_PERCENT,
     ECOMMERCE_SALES_AR,
     ECOMMERCE_SALES_BILLIONS,
@@ -41,7 +59,25 @@ from episode_facts import (
     PROFIT_TAX_RANGE_AR,
     find_stale_figures,
 )
-from theme import _lin as _canonical_srgb_to_linear, contrast_ratio, luminance, wcag_ok
+
+try:
+    from theme import _lin as _canonical_srgb_to_linear, contrast_ratio, luminance, wcag_ok
+except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
+    _canonical_srgb_to_linear = None  # type: ignore[assignment]
+    contrast_ratio = None  # type: ignore[assignment]
+    luminance = None  # type: ignore[assignment]
+    wcag_ok = None  # type: ignore[assignment]
+    _MISSING_RENDER_DEPS.append("theme")
+
+
+def _require_render_deps() -> None:
+    """Raise a clear ImportError if rendering is invoked without numpy/Pillow/manim."""
+    if _MISSING_RENDER_DEPS:
+        deps = ", ".join(_MISSING_RENDER_DEPS)
+        raise ImportError(
+            f"Thumbnail rendering requires optional dependencies not installed in this Python environment: {deps}. "
+            "Activate the project virtual environment (with numpy, Pillow, and manim) to render thumbnails."
+        )
 
 REPO_ROOT = Path(__file__).resolve().parent
 ICONS_ROOT = REPO_ROOT / "icons"
@@ -295,6 +331,14 @@ class ThumbnailSpec:
                     f"Stale pre-round-36 figure(s) forbidden in ThumbnailSpec.{field_name}: {stale}. "
                     f"Use canonical episode_facts.py figures ({ECOMMERCE_SALES_AR} / {PROFIT_TAX_RANGE_AR})."
                 )
+        combined_text = f"{self.question_primary} {self.question_secondary} {self.hero_metric_text or ''}"
+        has_western_digits = bool(re.search(r"[0-9]", combined_text))
+        has_eastern_digits = bool(re.search(r"[\u0660-\u0669]", combined_text))
+        if has_western_digits and has_eastern_digits:
+            raise ValueError(
+                "Mixed Western (0-9) and Eastern Arabic (٠-٩) numerals are forbidden in ThumbnailSpec; "
+                "use uniform numeral styling across all thumbnail text."
+            )
         if not features.check("raqm"):
             raise RuntimeError(
                 "Pillow RAQM (HarfBuzz/FriBidi) support is required for crisp Arabic RTL shaping."
@@ -322,9 +366,9 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
         ThumbnailSpec(
             variant_id="variant_b",
             hero_style="stat_gauge",
-            question_primary=f"{CASH_OUTSIDE_BANKS_INDIC_AR} كاش خارج المصارف؟",
-            question_secondary="منو يدفع ضريبة التطبيقات؟",
-            hero_metric_text=CASH_OUTSIDE_BANKS_INDIC_AR,
+            question_primary=f"{CASH_OUTSIDE_BANKS_AR} كاش خارج المصارف؟",
+            question_secondary="منو يدفع الفاتورة بالأخير؟",
+            hero_metric_text=CASH_OUTSIDE_BANKS_AR,
             primary_color=GOLD,
             secondary_color=WHITE,
             accent_color="#5B128C",
@@ -491,8 +535,19 @@ def _rasterize_colored_svg(
 
 
 def _build_3d_hero_mobject(spec: ThumbnailSpec):
-    """Build a true-3D Manim hero mobject from `components/three_d.py` for the given variant."""
-    from components.three_d import bar_chart_3d, institutional_plaque_3d, radial_gauge_3d
+    """Build a true-3D Manim hero mobject from `components/three_d.py` for the given variant.
+
+    Strictly omits extra embedded Arabic text inside the 3D hero mobjects so every
+    thumbnail obeys the two-question rule (`question_count: 2`) with zero word
+    repetition against the primary YouTube title.
+    """
+    from components.three_d import (
+        _apply_tilt,
+        bar_chart_3d,
+        frame_3d_safe,
+        institutional_plaque_3d,
+        radial_gauge_3d,
+    )
 
     if spec.hero_style == "stat_gauge":
         hero = radial_gauge_3d(
@@ -503,15 +558,14 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             color=spec.primary_color,
             track_color="#2A1254",
             center_label=str(CASH_OUTSIDE_BANKS_PERCENT),
-            subtitle="كاش خارج المصارف",
-            label_size=64,
-            subtitle_size=40,
+            subtitle=None,
+            label_size=68,
             tilt_deg=(15, -14),
         )
     elif spec.hero_style == "comparison_bars":
         hero = bar_chart_3d(
             values=[ECOMMERCE_SALES_BILLIONS, round(PROFIT_TAX_HIGH_MILLIONS / 1000.0, 3)],
-            labels=[ECOMMERCE_SALES_AR, PROFIT_TAX_RANGE_AR],
+            labels=None,
             colors=[spec.primary_color, CORAL],
             max_value=ECOMMERCE_SALES_BILLIONS,
             bar_width=1.10,
@@ -523,12 +577,12 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             value_size=42,
             tilt_deg=(14, -16),
         )
-        # Hide raw float decimal callouts (e.g. "0.168") so the canonical Arabic labels stand out cleanly
+        # Hide numeric callouts so the 3D bar comparison stands purely visual with zero extra text
         hero.callouts.set_opacity(0.0)
     else:
         hero = institutional_plaque_3d(
-            title="الاقتصاد الرقمي",
-            subtitle="عراق باس والخدمات",
+            title="·",
+            subtitle=None,
             value_text=None,
             icon_name="mobile-screen-button",
             width=5.6,
@@ -536,10 +590,19 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
             depth=0.48,
             accent=spec.primary_color,
             body_color="#220C48",
-            title_size=50,
-            subtitle_size=40,
-            tilt_deg=(12, -16),
+            title_size=40,
+            tilt_deg=None,
         )
+        # Remove placeholder text mobject so zero embedded text appears on the 3D plaque,
+        # leaving a bold, centered 3D duotone mobile icon on the beveled institutional slab.
+        if len(hero.content.submobjects) > 1:
+            hero.content.remove(hero.content.submobjects[-1])
+        if hero.content.submobjects:
+            icon_mob = hero.content.submobjects[0]
+            icon_mob.scale_to_fit_height(2.15)
+            icon_mob.move_to([0.0, 0.0, 0.48 / 2.0 + 0.06])
+        _apply_tilt(hero, (12, -16))
+        frame_3d_safe(hero)
     hero.move_to([0.0, 0.0, 0.0])
     return hero
 
@@ -678,6 +741,7 @@ def _draw_rtl_text_with_shadow(
 # ---------------------------------------------------------------------------
 def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     """Generate a deterministic 4K 16:9 institutional thumbnail and verify WCAG & safe zones."""
+    _require_render_deps()
     spec.validate()
     font_path = resolve_noto_kufi_bold()
 
