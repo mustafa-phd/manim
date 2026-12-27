@@ -30,7 +30,7 @@ for _p in (TEMPLATE_ROOT, SCRIPTS_DIR, BRAND_DIR):
 import captions  # noqa: E402
 import finalize  # noqa: E402
 import layout_lint  # noqa: E402
-import mp4_atoms  # noqa: E402
+from pipeline import qc_core as mp4_atoms  # noqa: E402
 import qc  # noqa: E402
 import theme  # noqa: E402
 import thumbnails  # noqa: E402
@@ -151,7 +151,7 @@ class _MutablePoints2D:
     def __len__(self) -> int:
         return len(self._rows)
 
-    def copy(self) -> "_MutablePoints2D":
+    def copy(self) -> _MutablePoints2D:
         return _MutablePoints2D(self._rows)
 
     def __getitem__(self, key):

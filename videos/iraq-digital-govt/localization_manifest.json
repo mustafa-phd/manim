@@ -239,6 +239,7 @@
   },
   "dubbing_me_stem_spec": {
     "sample_rate_hz": 48000,
+    "resampler": "aresample=48000:resampler=soxr:precision=28:dither_method=triangular",
     "bit_depth": 24,
     "channels": 2,
     "channel_layout": "stereo",

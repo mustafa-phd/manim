@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.util
 import json
 import re
 import shutil
@@ -27,12 +28,32 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
-from _helpers import load_brand_theme
+if __name__ == "__main__" and __package__ in (None, ""):
+    _repo_root = str(Path(__file__).resolve().parent.parent.parent)
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
 
 TEMPLATE_ROOT = Path(__file__).resolve().parent.parent
 BRAND_DIR = TEMPLATE_ROOT / "brand"
+
+
+def load_brand_theme(
+    template_root: str | Path | None = None,
+    *,
+    module_name: str = "_template_brand_theme",
+) -> ModuleType:
+    """Load ``template/brand/theme.py`` directly by file path without mutating ``sys.path``."""
+    root = Path(template_root) if template_root is not None else TEMPLATE_ROOT
+    brand_theme = root / "brand" / "theme.py"
+    spec = importlib.util.spec_from_file_location(module_name, brand_theme)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Unable to load template brand theme from {brand_theme}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 CANONICAL_FONT = "Noto Kufi Arabic"
 MIN_PYTHON = (3, 10)
 

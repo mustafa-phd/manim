@@ -45,13 +45,13 @@ jobs:
           python3 -m pip install -e ".[dev,arabic]"
 
       - name: Ruff lint check
-        run: ruff check --select F401,UP035 pipeline/ components/ tests/
+        run: ruff check pipeline/ components/ tests/ template/ videos/
 
       - name: Python bytecode compilation check
-        run: python3 -m compileall -q pipeline/ components/ tests/
+        run: python3 -m compileall -q pipeline/ components/ tests/ template/ videos/
 
       - name: Run pytest unit & audit suites
-        run: pytest tests/ -q
+        run: python3 -m pytest tests/ template/tests/ -q
 
       - name: Audit canonical HD clips/ (140/140)
         run: python3 pipeline/qc_local.py --audit-clips

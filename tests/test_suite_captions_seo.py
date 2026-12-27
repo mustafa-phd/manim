@@ -626,3 +626,38 @@ def test_no_shorts_paths_makefile_targets_cli_flags_or_helpers():
 
     for forbidden_root in ("image-source-domains.txt", "build_video.py", "qc_local.py", "scripts", "deliver", "icons", "brand"):
         assert not (REPO_ROOT / forbidden_root).exists(), f"Root cleanliness violated: {forbidden_root}"
+
+
+def test_wave24b_webvtt_style_positioning_evergreen_and_token_index():
+    from pipeline import captions as cap_mod
+
+    # 1. Delivered WebVTT files include STYLE block with dark backdrop and line:85% positioning
+    for vtt_path in (AR_VTT, EN_VTT):
+        raw = vtt_path.read_text(encoding="utf-8")
+        assert "STYLE\n::cue {" in raw, f"{vtt_path.name} missing WebVTT STYLE block"
+        assert "rgba(10, 14, 24, 0.85)" in raw
+        assert "line:85%" in raw
+        assert cap_mod.is_non_speech_cue("[موسيقى تمهيدية]") is True
+        assert cap_mod.is_non_speech_cue("[SFX: Intro music]") is True
+        assert cap_mod.is_non_speech_cue("نص عادي") is False
+
+    # 2. Evergreen closing in script-round36.txt and delivered captions has zero stale 2027/Feb/Jan follow-up dates
+    script_closing = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8").split("فشلون نحكم؟", 1)[1]
+    assert "ألفين وسبعة وعشرين" not in script_closing
+    assert "2027" not in script_closing
+    assert "أواخر شباط" not in script_closing
+
+    ar_closing = AR_SRT.read_text(encoding="utf-8").split("00:27:07,071", 1)[1]
+    en_closing = EN_SRT.read_text(encoding="utf-8").split("00:27:07,071", 1)[1]
+    assert "ألفين وسبعة وعشرين" not in ar_closing
+    assert "نص كانون الثاني" not in ar_closing
+    assert "أواخر شباط" not in ar_closing
+    assert "2027" not in en_closing
+    assert "late Feb" not in en_closing
+
+    # 3. Cached inverted token index in _lookup_en_by_cue_key resolves exact/fuzzy matches and misses cleanly
+    cue_map = lap.get_canonical_en_cue_map()
+    assert lap._lookup_en_by_cue_key("نص عشوائي غير موجود نهائياً في القاموس", cue_map) is None
+    matched = lap._lookup_en_by_cue_key("معاملتك وفلوسك، الاثنين على المحك. وزارة الاقتصاد الرقمي والحوكمة الجديدة،", cue_map)
+    assert matched is not None and "wallet" in matched.lower()
+

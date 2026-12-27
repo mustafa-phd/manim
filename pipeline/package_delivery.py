@@ -16,8 +16,14 @@ import json
 import re
 import shutil
 import subprocess
-from datetime import datetime, timezone
+import sys
+from datetime import UTC, datetime
 from pathlib import Path
+
+if __name__ == "__main__" and __package__ in (None, ""):
+    _repo_root = str(Path(__file__).resolve().parent.parent)
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
 
 try:
     from pipeline.episode import (
@@ -34,10 +40,17 @@ except ImportError:
 
 RESERVED_NAMES = frozenset({"checksums.sha256", "manifest.json"})
 CHAPTERS_FILENAME = "chapters.txt"
-MEDIA_EXTENSIONS = frozenset({
+VIDEO_EXTENSIONS = frozenset({
     ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v",
+})
+MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | frozenset({
     ".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus",
 })
+
+
+def is_video_file(path: str | Path) -> bool:
+    """Return True if path has a video master container extension."""
+    return Path(path).suffix.lower() in VIDEO_EXTENSIONS
 
 
 def is_media_file(path: str | Path) -> bool:
@@ -193,6 +206,11 @@ def main(argv=None):
     ap.add_argument("--qc")
     ap.add_argument("--meta", action="append", default=[], help="key=value")
     ap.add_argument("--timeout", type=float, default=DEFAULT_FFPROBE_TIMEOUT, help="ffprobe timeout in seconds")
+    ap.add_argument(
+        "--allow-missing-masters",
+        action="store_true",
+        help="Allow packaging deliverables without any video master (.mp4/.mov/.mkv/.webm/.avi/.m4v)",
+    )
     a = ap.parse_args(argv)
     out = Path(a.out)
     if out.exists():
@@ -210,6 +228,12 @@ def main(argv=None):
         chapters = parse_chapters_file(a.chapters) if a.chapters else []
         n_primary = len(a.files)
         primary_sources = validated_all[:n_primary]
+        has_video_master = any(is_video_file(src) for src in primary_sources)
+        if not has_video_master and not a.allow_missing_masters:
+            raise ValueError(
+                "Missing required video master deliverable (.mp4/.mov/.mkv/.webm/.avi/.m4v) in --files; "
+                "pass a rendered master video or explicitly pass --allow-missing-masters."
+            )
         has_media_inputs = any(is_media_file(src) for src in primary_sources)
         if has_media_inputs:
             ensure_ffprobe()
@@ -295,7 +319,7 @@ def main(argv=None):
     qc = json.loads(Path(a.qc).read_text(encoding="utf-8")) if a.qc and Path(a.qc).exists() else None
     manifest = {
         "schema_version": "1.1.0",
-        "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "files": entries,
         "chapters_file": chapters_file_name,
         "chapters": chapters,
@@ -315,9 +339,11 @@ __all__ = [
     "DEFAULT_FFPROBE_TIMEOUT",
     "MEDIA_EXTENSIONS",
     "RESERVED_NAMES",
+    "VIDEO_EXTENSIONS",
     "ensure_ffprobe",
     "format_chapters_txt",
     "is_media_file",
+    "is_video_file",
     "main",
     "media_facts",
     "parse_chapters_file",

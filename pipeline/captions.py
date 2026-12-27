@@ -22,6 +22,36 @@ import re
 import sys
 from pathlib import Path
 
+if __name__ == "__main__" and __package__ in (None, ""):
+    _repo_root = str(Path(__file__).resolve().parent.parent)
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
+
+NON_SPEECH_CUES_AR: tuple[str, ...] = (
+    "[موسيقى تمهيدية]",
+    "[موسيقى هادئة]",
+    "[موسيقى]",
+    "[مؤثر انتقالي]",
+    "[مؤثر صوتي]",
+    "[صوت تنبيه]",
+    "[تنبيه]",
+    "[صوت عداد]",
+    "[تصفيق]",
+    "[صمت]",
+)
+_NON_SPEECH_CUE_RE = re.compile(r"^\[[^\[\]]+\]$")
+
+WEBVTT_CUE_SETTINGS = "line:85% align:center"
+WEBVTT_STYLE_BLOCK = (
+    "STYLE\n"
+    "::cue {\n"
+    "  background-color: rgba(10, 14, 24, 0.85);\n"
+    "  color: #F4F6FA;\n"
+    '  font-family: "Noto Kufi Arabic", sans-serif;\n'
+    "  line-height: 1.4;\n"
+    "}\n"
+)
+
 NO_LINE_END = set(
     "في من الى إلى على عن مع ثم او أو ان أن إن لأن لكن هل ما لا لم لن قد كي حتى بين عند هذا هذه ذلك التي الذي و".split()
 )
@@ -55,6 +85,12 @@ def contains_arabic(text: str) -> bool:
     return bool(_ARABIC_RE.search(text))
 
 
+def is_non_speech_cue(text: str) -> bool:
+    """Return True if text is a WCAG 2.2 SC 1.2.2 bracketed non-speech sound cue."""
+    cleaned = " ".join(strip_bidi_controls(text).split())
+    return bool(cleaned and _NON_SPEECH_CUE_RE.match(cleaned))
+
+
 def apply_rtl_marks(line: str) -> str:
     """Inject Unicode RTL directional marks (RLM + LRI/PDI isolates) into Arabic subtitle lines.
 
@@ -76,7 +112,7 @@ def has_valid_rtl_marks(line: str) -> bool:
     """Return True if an Arabic line carries proper RTL base mark and isolates any embedded LTR runs."""
     if not contains_arabic(line):
         return True
-    if not (line.startswith(RLM) or line.startswith(RLI)):
+    if not line.startswith((RLM, RLI)):
         return False
     if line.count(LRI) != line.count(PDI):
         return False
@@ -461,7 +497,8 @@ def parse_subtitles(text: str):
         raw_lines = [ln.rstrip("\r") for ln in block.splitlines() if ln.strip() != ""]
         if not raw_lines:
             continue
-        if raw_lines[0].upper().startswith("WEBVTT") or raw_lines[0].upper().startswith("NOTE"):
+        head_upper = raw_lines[0].upper()
+        if head_upper.startswith(("WEBVTT", "NOTE", "STYLE", "REGION")):
             continue
         ts_idx = None
         m = None
@@ -519,13 +556,24 @@ def write_srt(cues, path):
     Path(path).write_text("\n".join(out), encoding="utf-8")
 
 
-def write_vtt(cues, path, language: str = "ar"):
+def write_vtt(
+    cues,
+    path,
+    language: str = "ar",
+    *,
+    include_style: bool = True,
+    cue_settings: str = WEBVTT_CUE_SETTINGS,
+):
     header = f"WEBVTT\nKind: captions\nLanguage: {language}\n"
-    out = [header] + [
-        f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}\n" + "\n".join(c["lines"]) + "\n"
+    blocks = [header]
+    if include_style:
+        blocks.append(WEBVTT_STYLE_BLOCK)
+    settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
+    blocks.extend(
+        f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{settings_suffix}\n" + "\n".join(c["lines"]) + "\n"
         for c in cues
-    ]
-    Path(path).write_text("\n".join(out), encoding="utf-8")
+    )
+    Path(path).write_text("\n".join(blocks), encoding="utf-8")
 
 
 def main(argv=None):
