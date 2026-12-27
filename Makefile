@@ -9,12 +9,14 @@ SHORT_FPS   ?= 30
 SHORT_SCENE ?= IraqTrillionShortScene
 OUT         ?= deliver/ministry_digital_economy_master.mp4
 SHORT_OUT   ?= deliver/ministry_digital_economy_short_1080x1920.mp4
-STEMS_DIR   ?= deliver/stems
-PACKAGE_OUT ?= deliver/release_bundle
+STEMS_DIR   ?= deliver/dubbing_stems
+PKG_OUT     ?= deliver/release_package
+PACKAGE_OUT ?= $(PKG_OUT)
 
 .PHONY: help assets assets-offline captions short-captions validate-captions \
-        sfx align thumbnails preflight smoke preview master finalize stems \
-        package short short-4k short-all short-package test test-audio qc clean
+        sfx align thumbnails preflight smoke draft preview master finalize \
+        dubbing-stems stems package short short-4k short-all short-package \
+        test test-audio qc clean
 
 help:
 	@echo "Institutional Arabic Manim Pipeline Targets:"
@@ -29,21 +31,23 @@ help:
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Generate 4K 16:9 Arabic thumbnails (thumbnail_gen.py)"
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
+	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
-	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=...)"
+	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [STANDARD=youtube] [CODEC=h264|prores])"
-	@echo "  stems             Export 48 kHz 24-bit stereo WAV dubbing stems (VOICE=... [STEMS_DIR=deliver/stems] [TIMELINE=...] [MUSIC=...])"
-	@echo "  package           Bundle deliverables with SHA-256 checksums ([PACKAGE_OUT=deliver/release_bundle] [QC_JSON=...])"
+	@echo "  dubbing-stems     Export 48kHz 24-bit WAV dubbing stems (VOICE=... [STEMS_DIR=...] [TIMELINE=...] [MUSIC=...])"
+	@echo "  stems             Alias for dubbing-stems"
+	@echo "  package           Bundle complete release deliverables with chapters, metadata & sources ([PACKAGE_OUT=...])"
 	@echo "  short             Render native 9:16 vertical Short via Manim (SHORT_SCENE=IraqTrillionShortScene SHORT_RES=1080,1920 SHORT_FPS=30)"
 	@echo "  short-4k          Render native 9:16 4K60 vertical Short (2160x3840 @ 60fps)"
-	@echo "  short-all         Render all 5 catalog native 9:16 vertical Shorts scenes"
+	@echo "  short-all         Batch-export all 5 cataloged Shorts + per-Short isolated captions"
 	@echo "  short-package     Package rendered vertical Short with -14 LUFS & captions (VIDEO=... [OUT=...])"
-	@echo "  test              Run ALL root and template pytest suites"
+	@echo "  test              Run the full root + template pytest suites"
 	@echo "  test-audio        Run fast workflow, audio mastering, Makefile, and caption tests"
 	@echo "  qc                Run local 100/100 QC gate (SHOTS=...)"
 	@echo "  clean             Remove generated render caches and temporary artifacts"
 
-preflight:
+preflight: validate-captions
 	$(PYTHON) build_video.py --preflight
 
 assets:
@@ -76,11 +80,14 @@ thumbnails:
 smoke:
 	$(PYTHON) build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
+draft:
+	$(PYTHON) build_video.py --draft $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+
 preview:
-	$(PYTHON) build_video.py --preview $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+	$(PYTHON) build_video.py --preview $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
 master:
-	$(PYTHON) build_video.py --master $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),)
+	$(PYTHON) build_video.py --master $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,)
 
 finalize:
 	$(PYTHON) build_video.py --finalize \
@@ -92,12 +99,22 @@ finalize:
 		$(if $(TIMELINE),--timeline $(TIMELINE),) \
 		$(if $(MUSIC),--music $(MUSIC),)
 
-stems:
-	$(PYTHON) -c "import sys; from audio_master import export_dubbing_stems; export_dubbing_stems(sys.argv[1], sys.argv[2], timeline_path=sys.argv[3] or None, music_path=sys.argv[4] or None, standard=sys.argv[5])" \
-		"$(VOICE)" "$(STEMS_DIR)" "$(TIMELINE)" "$(MUSIC)" "$(STANDARD)"
+dubbing-stems:
+	$(PYTHON) build_video.py --dubbing-stems \
+		--voice $(VOICE) \
+		--out $(STEMS_DIR) \
+		--standard $(STANDARD) \
+		$(if $(VIDEO),--video $(VIDEO),) \
+		$(if $(TIMELINE),--timeline $(TIMELINE),) \
+		$(if $(MUSIC),--music $(MUSIC),)
+
+stems: dubbing-stems
 
 package:
-	$(PYTHON) build_video.py --package --out $(PACKAGE_OUT) $(if $(QC_JSON),--qc-json $(QC_JSON),)
+	$(PYTHON) build_video.py --package \
+		--out $(PACKAGE_OUT) \
+		$(if $(VIDEO),--video $(VIDEO),) \
+		$(if $(QC_JSON),--qc-json $(QC_JSON),)
 
 short:
 	$(PYTHON) -m manim render -r $(SHORT_RES) --fps $(SHORT_FPS) shorts/scene.py IraqTrillionShortScene
@@ -106,15 +123,14 @@ short-4k:
 	$(PYTHON) -m manim render -r 2160,3840 --fps 60 shorts/scene.py $(SHORT_SCENE)
 
 short-all:
-	$(PYTHON) -m manim render -r $(SHORT_RES) --fps $(SHORT_FPS) shorts/scene.py \
-		IraqTrillionShortScene Short02CloudIraqScene Short03OilVsTechScene Short04Article19Scene Short05FutureDecisionScene
+	$(PYTHON) build_video.py --short-all $(if $(SHORT_4K),--short-4k,)
 
 short-package:
 	$(PYTHON) build_video.py --short --video $(VIDEO) --out $(SHORT_OUT)
 
 test:
-	$(PYTHON) -m pytest -v tests
-	$(PYTHON) -m pytest -v -o "pythonpath=template template/scripts template/brand" template/tests
+	$(PYTHON) -m pytest -v tests/
+	$(PYTHON) -m pytest -v -o "pythonpath=template template/scripts template/brand" template/tests/
 
 test-audio:
 	$(PYTHON) -m pytest -v tests/test_audio_and_workflow.py

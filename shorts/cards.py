@@ -17,10 +17,24 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from functools import lru_cache
+import importlib.util
 import re
 import subprocess
+import sys
 from pathlib import Path
 from xml.sax.saxutils import escape
+
+_SHORTS_DIR = str(Path(__file__).resolve().parent)
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+while _SHORTS_DIR in sys.path:
+    sys.path.remove(_SHORTS_DIR)
+if _REPO_ROOT in sys.path:
+    sys.path.remove(_REPO_ROOT)
+sys.path.insert(0, _REPO_ROOT)
+if "arabic_text" in sys.modules and not hasattr(sys.modules["arabic_text"], "WriteRTL"):
+    del sys.modules["arabic_text"]
+if "theme" in sys.modules and not hasattr(getattr(sys.modules["theme"], "C", None), "CREAM"):
+    del sys.modules["theme"]
 
 from manim import (
     BOLD,
@@ -28,9 +42,7 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    Animation,
     Circle,
-    ImageMobject,
     Line,
     MarkupText,
     Mobject,
@@ -95,7 +107,12 @@ ICONS_ROOT = REPO_ROOT / "icons"
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 
 _INLINE_LTR_RE = re.compile(
-    r"(?:[$€£¥]\s*[+-]?\d[\d.,]*(?:\s*[KMBTkmbt])?|[+-]?\d[\d.,]*|[A-Za-z][A-Za-z0-9._/%+-]*)"
+    r"(?:"
+    r"[$€£¥]\s*[+-]?\d[\d.,]*(?:\s*[KMBTkmbt])?"
+    r"|[%٪]\s*[+-]?\d[\d.,]*"
+    r"|[+-]?\d[\d.,]*\s*[%٪$€£¥]?"
+    r"|[A-Za-z][A-Za-z0-9._/%+-]*"
+    r")"
 )
 
 
@@ -343,7 +360,7 @@ def short_ar(
     ensure_noto_kufi_available()
     fg = ensure_contrast(color, bg_color) if bg_color else color
 
-    prepared = _isolate_inline_ltr(text) if allow_latin else text
+    prepared = _isolate_inline_ltr(text) if (allow_latin or "%" in text or "٪" in text) else text
     mob = _measure_single_line_or_wrap(
         prepared=prepared,
         validated_size=validated_size,
@@ -422,7 +439,7 @@ def short_pct(
 
 
 # ---------------------------------------------------------------------------
-# Hand-built RTL Progress Bar (0 on RIGHT -> 100 on LEFT)
+# True-3D RTL Progress Bar (0 on RIGHT -> 100 on LEFT via components/charts.py)
 # ---------------------------------------------------------------------------
 def short_rtl_bar(
     percent: float,
@@ -474,7 +491,7 @@ def short_rtl_bar(
 
 
 # ---------------------------------------------------------------------------
-# Non-Dimming RTL Reveal Animations (canonical exports from arabic_text.py)
+# Non-Dimming RTL Reveal Animations (delegated to canonical arabic_text.py)
 # ---------------------------------------------------------------------------
 _group_lines = _lines
 ShortWriteRTL = WriteRTL

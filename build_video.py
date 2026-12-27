@@ -11,9 +11,13 @@ Targets:
   python3 build_video.py --smoke --shots S02NoLaw       # Smoke still for specific shot(s) only
   python3 build_video.py --smoke --all-smoke            # All default representative smoke stills
   python3 build_video.py --preview --modified-only      # 720p30 preview for modified shots only
+  python3 build_video.py --draft --workers 4 --resume   # Fast 480p15 draft preview
   python3 build_video.py --preview --workers 4 --resume # Parallel resumable 720p30 14-chapter build
   python3 build_video.py --master --workers 4 --resume  # Parallel resumable 4K60 14-chapter master
   python3 build_video.py --chapter 1 --preview          # Single chapter render
+  python3 build_video.py --short-all                    # Batch export all 5 cataloged Shorts + isolated captions
+  python3 build_video.py --dubbing-stems --voice v.wav --out deliver/dubbing_stems
+  python3 build_video.py --package                      # Full release bundle with chapters, metadata & sources
 """
 from __future__ import annotations
 
@@ -489,6 +493,9 @@ def _ensure_repo_root_import_order() -> None:
             del sys.modules["arabic_text"]
 
 
+_ensure_repo_root_importable = _ensure_repo_root_import_order
+
+
 def resolve_short_entry(scene_or_slug: str = DEFAULT_SHORT_SCENE) -> tuple[str, str, type]:
     """Resolve a Short by catalog slug, `short_id`, or exact class name via `shorts.scene`.
 
@@ -504,19 +511,26 @@ def resolve_short_entry(scene_or_slug: str = DEFAULT_SHORT_SCENE) -> tuple[str, 
     return scene_cls.__name__.lower(), scene_cls.__name__, scene_cls
 
 
+def resolve_short_scene_name(scene_or_slug: str = DEFAULT_SHORT_SCENE) -> tuple[str, str]:
+    """Resolve a `SHORTS_CATALOG` slug, `short_id`, or exact scene class name to `(slug, class_name)`."""
+    slug, cls_name, _scene_cls = resolve_short_entry(scene_or_slug)
+    return slug, cls_name
+
+
 def generate_short_captions(
     scene_name: str = DEFAULT_SHORT_SCENE,
     out_dir: str | Path = DELIVER_DIR,
     language: str = "ar",
     max_cpl: int = 28,
     max_cps: float = 20.0,
+    isolated: bool | None = None,
 ):
     """Export scene-bound Shorts SRT & WebVTT captions headlessly from `shorts/scene.py`.
 
     Resolves `scene_name` by catalog slug, `short_id`, or class name without instantiating a
     Manim renderer, writes per-Short isolated files `captions_short_<slug>.<lang>.{srt,vtt}`
     (and keeps backward-compatible `captions_short.<lang>.{srt,vtt}` in sync for default
-    Short 1 `IraqTrillionShortScene`), and validates both files using
+    Short 1 `IraqTrillionShortScene` or when `isolated=False`), and validates both files using
     `shorts.captions.validate_webvtt()` and `template/scripts/captions.py`.
     """
     import importlib.util
@@ -534,7 +548,10 @@ def generate_short_captions(
     isolated_srt = _atomic_write_text(out_path / f"captions_short_{slug}.{language}.srt", srt_text)
     isolated_vtt = _atomic_write_text(out_path / f"captions_short_{slug}.{language}.vtt", vtt_text)
 
-    if cls_name == DEFAULT_SHORT_SCENE:
+    if isolated is True:
+        srt_path = isolated_srt
+        vtt_path = isolated_vtt
+    elif isolated is False or cls_name == DEFAULT_SHORT_SCENE:
         srt_path = _atomic_write_text(out_path / f"captions_short.{language}.srt", srt_text)
         vtt_path = _atomic_write_text(out_path / f"captions_short.{language}.vtt", vtt_text)
     else:
@@ -586,12 +603,49 @@ def generate_all_short_captions(
     return results
 
 
-def _manim_quality_args(mode: str) -> list[str]:
+def _manim_quality_spec(mode: str) -> tuple[str, int]:
     if mode == "master":
-        return ["-r", "3840,2160", "--fps", "60"]
+        return "3840,2160", 60
     if mode == "draft":
-        return ["-r", "854,480", "--fps", "15"]
-    return ["-r", "1280,720", "--fps", "30"]
+        return "854,480", 15
+    return "1280,720", 30
+
+
+def _manim_quality_args(mode: str) -> list[str]:
+    res, fps = _manim_quality_spec(mode)
+    return ["-r", res, "--fps", str(fps)]
+
+
+def _manim_quality_folder(resolution: str, fps: int) -> str:
+    parts = [p.strip() for p in str(resolution).split(",")]
+    height = int(parts[1]) if len(parts) == 2 else int(parts[0])
+    return f"{height}p{int(fps)}"
+
+
+def _resolve_rendered_output(
+    media_root: Path,
+    source_file: str | Path,
+    scene_name: str,
+    quality_folder: str,
+    ext: str = "mp4",
+) -> Path:
+    """Locate a Manim rendered output deterministically by `<stem>/<quality_folder>/<scene>.<ext>`
+    rather than mtime-scanning across unrelated builds."""
+    stem = Path(source_file).stem
+    expected = media_root / "videos" / stem / quality_folder / f"{scene_name}.{ext}"
+    if expected.is_file():
+        return expected
+    stem_dir = media_root / "videos" / stem
+    if stem_dir.is_dir():
+        stem_matches = sorted(stem_dir.rglob(f"{scene_name}.{ext}"))
+        if stem_matches:
+            return stem_matches[0]
+    fallback = sorted(media_root.rglob(f"{scene_name}.{ext}"))
+    if fallback:
+        return fallback[0]
+    raise FileNotFoundError(
+        f"Rendered output not found for {scene_name} (expected {expected})"
+    )
 
 
 def _manim_quality_dir(
@@ -643,8 +697,8 @@ def compute_chapter_content_hash(
     repo_root: str | Path = REPO_ROOT,
 ) -> str:
     """Compute a deterministic SHA-256 content hash for a chapter build, including
-    shared helper modules (`components/*.py`, `arabic_text.py`, `theme.py`, and
-    `assets/media_manifest.json`) so edits to shared infrastructure invalidate cache."""
+    shared rendering modules (`theme.py`, `arabic_text.py`, `common.py`, `episode_facts.py`,
+    `realmedia.py`, `components/*.py`) and `assets/media_manifest.json` so edits invalidate stale cache."""
     match = [c for c in CHAPTERS if c[0] == chapter_num]
     if not match:
         raise ValueError(f"Unknown chapter number: {chapter_num}")
@@ -655,14 +709,20 @@ def compute_chapter_content_hash(
     h.update(f"chapter={chapter_num}|cls={cls_name}|mode={mode}\n".encode("utf-8"))
 
     comp_dir = root / "components"
-    component_files = sorted(comp_dir.glob("*.py")) if comp_dir.is_dir() else [root / "components" / "sync.py"]
-
+    component_files = (
+        sorted(p for p in comp_dir.glob("*.py") if p.is_file())
+        if comp_dir.is_dir()
+        else [comp_dir / "sync.py"]
+    )
     dep_files: list[Path] = [
         root / anim_fname,
         *[root / sname for sname in CHAPTER_SHOT_DEPS.get(chapter_num, ())],
-        *component_files,
-        root / "arabic_text.py",
         root / "theme.py",
+        root / "arabic_text.py",
+        root / "common.py",
+        root / "episode_facts.py",
+        root / "realmedia.py",
+        *component_files,
         root / "assets" / "media_manifest.json",
     ]
     if alignment_path is not None:
@@ -761,6 +821,8 @@ def render_chapter(
         if default_manifest.is_file():
             env[ALIGNMENT_ENV_VAR] = str(default_manifest.resolve())
 
+    res_str, fps_val = _manim_quality_spec(mode)
+    q_folder = _manim_quality_folder(res_str, fps_val)
     cmd = [
         sys.executable, "-m", "manim", "render",
         *_manim_quality_args(mode),
@@ -968,33 +1030,107 @@ def render_chapters_parallel(
     return [results[num] for num in nums]
 
 
+def build_master_sfx_timeline(
+    chapter_videos: Sequence[str | Path] | None = None,
+    *,
+    chapter_nums: Sequence[int] | None = None,
+    xfade_dur: float = 0.45,
+    build_dir: str | Path = BUILD_DIR,
+    out_path: str | Path | None = None,
+    add_chapter_transitions: bool = True,
+    probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> tuple[dict[str, Any], Path]:
+    """Merge actual per-chapter SFX timelines (`build/sfx-chXX.timeline.json`) using
+    probed chapter durations (or per-chapter timeline bounds) via `audio_master.merge_chapter_sfx_timelines()`.
+
+    Never fabricates fake 60-second chapter intervals.
+    """
+    bdir = Path(build_dir)
+    dest = Path(out_path) if out_path is not None else (bdir / "sfx.timeline.json")
+    nums = list(chapter_nums) if chapter_nums is not None else [c[0] for c in CHAPTERS]
+
+    if chapter_videos is not None:
+        vids = [Path(vp) for vp in chapter_videos]
+        if len(vids) != len(nums):
+            nums = list(range(1, len(vids) + 1))
+    else:
+        vids = []
+        for num in nums:
+            cls_name = f"Chapter{num:02d}"
+            found = None
+            for mode_dir in ("master", "preview", "draft"):
+                cand = bdir / "chapters" / mode_dir / f"{cls_name}.mp4"
+                if cand.is_file():
+                    found = cand
+                    break
+            vids.append(found)
+
+    chapter_entries: list[dict[str, Any]] = []
+    for num, vp in zip(nums, vids):
+        ch_id = f"ch{num:02d}"
+        tl_file = bdir / f"sfx-{ch_id}.timeline.json"
+        dur: float | None = None
+        if vp is not None and Path(vp).is_file():
+            dur = audio_master.probe_media_duration(vp, timeout=probe_timeout)
+        elif tl_file.is_file():
+            data = json.loads(tl_file.read_text(encoding="utf-8"))
+            sounds = data.get("sounds") or []
+            if sounds:
+                dur = max(float(ev.get("t", 0.0)) for ev in sounds) + 1.0
+        if dur is None or dur <= 0.0:
+            continue
+        entry: dict[str, Any] = {
+            "chapter_id": ch_id,
+            "duration": dur,
+        }
+        if tl_file.is_file():
+            entry["timeline_path"] = tl_file
+        chapter_entries.append(entry)
+
+    return audio_master.merge_chapter_sfx_timelines(
+        chapter_entries,
+        xfade_dur=xfade_dur,
+        out_path=dest,
+        add_chapter_transitions=add_chapter_transitions,
+        ensure_assets=True,
+    )
+
+
 def concat_chapters_crossfade(
     video_paths,
     out_path,
     xfade_dur=0.45,
-    *,
-    mezzanine: bool = False,
     mezzanine_codec: str = "ffv1",
+    delivery: bool | None = None,
+    *,
+    mezzanine: bool | None = None,
     timeout=DEFAULT_FFMPEG_TIMEOUT,
     probe_timeout=DEFAULT_FFPROBE_TIMEOUT,
 ):
     """Concatenate chapter MP4s with direct image-to-image crossfades via
-    `audio_master.concat_chapters_mezzanine()` (lossless mezzanine when `mezzanine=True`
-    to eliminate double lossy H.264 re-encoding, or single-pass BT.709 `+faststart` delivery)."""
+    `audio_master.concat_chapters_mezzanine()` (lossless mezzanine by default or when
+    `mezzanine=True`/`delivery=False`, or single-pass BT.709 `+faststart` delivery)."""
+    if mezzanine is not None:
+        delivery_flag = not mezzanine
+    elif delivery is not None:
+        delivery_flag = bool(delivery)
+    else:
+        delivery_flag = False
     return audio_master.concat_chapters_mezzanine(
         video_paths,
         out_path,
         xfade_dur=xfade_dur,
         mezzanine_codec=mezzanine_codec,
-        delivery=not mezzanine,
+        delivery=delivery_flag,
         timeout=timeout,
         probe_timeout=probe_timeout,
     )
 
 
 def build_master_sfx_timeline(
-    *,
     chapter_videos: Sequence[str | Path] | None = None,
+    *,
+    chapter_nums: Sequence[int] | None = None,
     build_dir: str | Path = BUILD_DIR,
     out_path: str | Path | None = None,
     xfade_dur: float = 0.45,
@@ -1009,8 +1145,11 @@ def build_master_sfx_timeline(
     if chapter_videos:
         for idx, vp in enumerate(chapter_videos, start=1):
             p = Path(vp)
-            m = re.search(r"Chapter(\d{2})", p.stem)
-            ch_n = int(m.group(1)) if m else idx
+            if chapter_nums is not None and idx - 1 < len(chapter_nums):
+                ch_n = int(chapter_nums[idx - 1])
+            else:
+                m = re.search(r"Chapter(\d{2})", p.stem)
+                ch_n = int(m.group(1)) if m else idx
             vid_by_chapter[ch_n] = p
 
     chapter_specs: list[dict[str, Any]] = []
@@ -1028,7 +1167,6 @@ def build_master_sfx_timeline(
             except (json.JSONDecodeError, OSError, ValueError):
                 dur = 45.0
         else:
-            # Skip chapters with neither video nor timeline unless we have no chapters at all
             continue
         spec: dict[str, Any] = {"chapter_id": ch_id, "duration": dur}
         if tl_candidate.is_file():
@@ -1036,7 +1174,6 @@ def build_master_sfx_timeline(
         chapter_specs.append(spec)
 
     if not chapter_specs:
-        # Fallback: inspect build/alignment-manifest.json or build/ledger.json for real chapter timings
         ledger_p = bdir / "ledger.json"
         total_dur = 0.0
         if ledger_p.is_file():
@@ -1263,6 +1400,8 @@ def render_shot(
     if shot_name not in by_name:
         raise ValueError(f"Unknown shot class: {shot_name}")
     fname, _, _ = by_name[shot_name]
+    res_str, fps_val = _manim_quality_spec(mode)
+    q_folder = _manim_quality_folder(res_str, fps_val)
     cmd = [
         sys.executable, "-m", "manim", "render",
         *_manim_quality_args(mode),
@@ -1578,7 +1717,7 @@ def build_native_short_cmd(
     Accepts catalog slugs (`short01_cash_vs_tech`), `short_id`s (`short01`), or class names."""
     root = Path(repo_root)
     scene_file = root / "shorts" / "scene.py"
-    resolved_cls = scene_name
+    resolved_cls = str(scene_name)
     try:
         _, resolved_cls, _ = resolve_short_entry(scene_name)
     except KeyError:
@@ -1638,6 +1777,65 @@ def render_native_short(
     if out_path is not None:
         return _atomic_copy_file(rendered, out_path)
     return rendered
+
+
+def export_all_shorts(
+    *,
+    out_dir: str | Path = DELIVER_DIR,
+    captions_dir: str | Path = DELIVER_DIR,
+    is_4k: bool = False,
+    captions_only: bool = False,
+    language: str = "ar",
+    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+) -> list[dict[str, Any]]:
+    """Batch-export all 5 cataloged Shorts with per-Short isolated caption files
+    (`deliver/captions_short_<slug>.ar.{srt,vtt}`) and native 9:16 videos."""
+    _ensure_repo_root_import_order()
+    from shorts.scene import SHORTS_CATALOG
+
+    res_str = "2160,3840" if is_4k else "1080,1920"
+    fps_val = 60 if is_4k else 30
+    w_tag = "2160x3840" if is_4k else "1080x1920"
+    out_root = Path(out_dir)
+    cap_root = Path(captions_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+    cap_root.mkdir(parents=True, exist_ok=True)
+
+    exported: list[dict[str, Any]] = []
+    for slug, entry in SHORTS_CATALOG.items():
+        cls_name = entry.scene_cls.__name__
+        srt_path, vtt_path, n_cues, problems = generate_short_captions(
+            scene_name=slug,
+            out_dir=cap_root,
+            language=language,
+            isolated=True,
+        )
+        if problems:
+            raise ValueError(
+                f"Short {slug} caption validation failed ({len(problems)} issues): {problems[:3]}"
+            )
+        video_path: Path | None = None
+        if not captions_only:
+            video_dest = out_root / f"{slug}_{w_tag}.mp4"
+            video_path = render_native_short(
+                scene_name=slug,
+                out_path=video_dest,
+                resolution=res_str,
+                fps=fps_val,
+                timeout=timeout,
+                repo_root=repo_root,
+            )
+        exported.append({
+            "slug": slug,
+            "short_id": entry.short_id,
+            "scene_class": cls_name,
+            "srt": srt_path,
+            "vtt": vtt_path,
+            "cues": n_cues,
+            "video": video_path,
+        })
+    return exported
 
 
 def render_all_shorts(
@@ -1757,15 +1955,67 @@ def discover_default_package_files(
     return candidates
 
 
+def build_package_delivery_cmd(
+    out_dir: str | Path,
+    files: Sequence[str | Path],
+    *,
+    chapters: str | Path | None = None,
+    metadata: str | Path | None = None,
+    sources: str | Path | None = None,
+    qc_json: str | Path | None = None,
+    meta: dict[str, str] | None = None,
+    repo_root: str | Path = REPO_ROOT,
+) -> list[str]:
+    """Construct the full `template/scripts/package_delivery.py` command wiring
+    `--chapters`, `--metadata`, `--sources`, `--qc`, and `--meta`."""
+    root = Path(repo_root)
+    script = root / "template" / "scripts" / "package_delivery.py"
+    if not script.is_file():
+        script = REPO_ROOT / "template" / "scripts" / "package_delivery.py"
+    reserved_names = {
+        Path(p).name for p in (metadata, sources) if p is not None
+    }
+    filtered_files: list[str] = []
+    seen_names: set[str] = set()
+    for f in files:
+        fp = Path(f)
+        if fp.name in reserved_names or fp.name in seen_names:
+            continue
+        if chapters is not None and fp.name.startswith("captions_short") and fp.suffix in {".srt", ".vtt"}:
+            continue
+        seen_names.add(fp.name)
+        filtered_files.append(str(f))
+
+    cmd = [
+        sys.executable,
+        str(script),
+        "--out",
+        str(out_dir),
+        "--files",
+        *filtered_files,
+    ]
+    if chapters is not None:
+        cmd.extend(["--chapters", str(chapters)])
+    if metadata is not None:
+        cmd.extend(["--metadata", str(metadata)])
+    if sources is not None:
+        cmd.extend(["--sources", str(sources)])
+    if qc_json is not None:
+        cmd.extend(["--qc", str(qc_json)])
+    for k, v in (meta or {}).items():
+        cmd.extend(["--meta", f"{k}={v}"])
+    return cmd
+
+
 def run_delivery_packaging(
     out_dir: str | Path,
     files: list[str | Path] | None = None,
     *,
-    qc_json: str | Path | None = None,
-    meta: dict[str, str] | None = None,
     chapters: str | Path | None = None,
     metadata: str | Path | None = None,
     sources: str | Path | None = None,
+    qc_json: str | Path | None = None,
+    meta: dict[str, str] | None = None,
     run_localization: bool = True,
     verify_vp9_video: str | Path | None = None,
     repo_root: str | Path = REPO_ROOT,
@@ -1783,10 +2033,11 @@ def run_delivery_packaging(
             timeout=timeout,
         )
 
-    auto_mode = not files
+    explicit_files = files is not None and len(files) > 0
+    auto_mode = not explicit_files
     package_files = (
         [Path(f) for f in files]
-        if files
+        if explicit_files
         else discover_default_package_files(
             repo_root=root,
             extra_files=[verify_vp9_video] if verify_vp9_video else None,
@@ -1857,18 +2108,18 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--align", metavar="WORDS_JSON", help="Align Iraqi voiceover word timestamps -> build/ledger.json + chapter cues.")
     parser.add_argument("--alignment", metavar="MANIFEST_JSON", help="Pass verified alignment manifest JSON to chapter renders.")
     parser.add_argument("--audio-duration", type=float, help="Optional audio duration (seconds) for --align.")
-    parser.add_argument("--sfx-timeline", action="store_true", help="Generate merged chapter SFX timeline JSON (real chapter offsets).")
+    parser.add_argument("--sfx-timeline", action="store_true", help="Merge real per-chapter SFX timelines into build/sfx.timeline.json.")
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
-    parser.add_argument("--export-stems", action="store_true", help="Export 48 kHz 24-bit WAV dubbing stems into deliver/stems/.")
-    parser.add_argument("--stems-dir", default=str(DELIVER_DIR / "stems"), help="Output directory for --export-stems (default: deliver/stems).")
-    parser.add_argument("--video", help="Input video for --finalize, --localize/--package VP9 check, --frame, or legacy --short fallback.")
-    parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A for --finalize or --export-stems.")
-    parser.add_argument("--music", help="Optional music bed for --finalize or --export-stems (auto-ducked under voice).")
-    parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --export-stems.")
+    parser.add_argument("--dubbing-stems", "--export-stems", dest="export_stems", action="store_true", help="Export 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX, M&E).")
+    parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or deliver/stems).")
+    parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package VP9 check, --frame, or legacy --short fallback.")
+    parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A for --finalize or --dubbing-stems/--export-stems.")
+    parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
+    parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "short", "ebu", "atsc"], default="youtube", help="Loudness target.")
     parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
     parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec for master concat.")
-    parser.add_argument("--out", help="Output path for --finalize, --short, --frame, or --package.")
+    parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --short, --short-all, --frame, or --package.")
     parser.add_argument(
         "--short",
         nargs="?",
@@ -1881,7 +2132,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--short-all", action="store_true", help="Batch-render all 5 cataloged native 9:16 Shorts (or batch-export all 5 captions with --short-captions).")
     parser.add_argument("--short-scene", default=DEFAULT_SHORT_SCENE, help="Native 9:16 Shorts catalog slug, short_id, or scene class in shorts/scene.py.")
     parser.add_argument("--localize", action="store_true", help="Run scripts/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
-    parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums via package_delivery.py.")
+    parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums, chapters, metadata & sources via package_delivery.py.")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
     parser.add_argument("--chapters", help="Optional chapters source (metadata_seo.md / localization_manifest.json / chapters.txt) for --package.")
     parser.add_argument("--metadata", help="Optional metadata file (e.g. deliver/metadata_seo.md) for --package.")
@@ -1890,7 +2141,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp (modified shots only by default).")
     parser.add_argument("--shots", action="append", help="Render ONLY specified shot class(es) (comma-separated or repeated).")
     parser.add_argument("--section", help="Render targeted section or shot group (e.g. S01Hook, ch01).")
-    parser.add_argument("--modified-only", action="store_true", help="Render ONLY shots modified in git diff (default for --smoke; also filters --preview).")
+    parser.add_argument("--modified-only", action="store_true", help="Render ONLY shots modified in git diff (default for --smoke; also filters --preview/--draft).")
     parser.add_argument("--all-smoke", action="store_true", help="Render all default smoke stills even if unmodified.")
     parser.add_argument("--base-ref", help="Optional git ref (e.g. HEAD, origin/main, HEAD~1) for modified-shot detection.")
     parser.add_argument("--draft", action="store_true", help="Render fast 480p15 draft preview.")
@@ -1900,7 +2151,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--layout-overlay", action="store_true", help="Draw SMPTE 80%% / 9:16 safe-zone overlays onto --frame output.")
     parser.add_argument("--visual-diff", metavar="BASELINE_PNG", help="Compute pixel-level visual diff against BASELINE_PNG for --frame.")
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
-    parser.add_argument("--master", action="store_true", help="Render 4K60 master video.")
+    parser.add_argument("--master", action="store_true", help="Render 4K60 master video (lossless mezzanine + merged chapter SFX).")
     parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
     parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapter builds (default: 1).")
     parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
@@ -1967,7 +2218,7 @@ def main(argv: list[str] | None = None):
 
     if args.sfx_timeline:
         payload, out_tl = build_master_sfx_timeline()
-        print(f"[build_video] sfx timeline: {len(payload['sounds'])} cues -> {out_tl}")
+        print(f"[build_video] sfx timeline (merged real chapters): {len(payload['sounds'])} cues -> {out_tl}")
 
     if args.smoke:
         paths = render_smoke_stills(
@@ -2069,7 +2320,6 @@ def main(argv: list[str] | None = None):
                 lambda _changed: _execute_render_pass(),
                 poll_interval=args.watch_interval,
             )
-
     if args.frame is not None:
         if not args.video:
             parser.error("--frame requires --video (or image path via --video)")
@@ -2085,19 +2335,25 @@ def main(argv: list[str] | None = None):
     if args.finalize:
         if not args.video or not args.voice or not args.out:
             parser.error("--finalize requires --video, --voice, and --out")
+        stems_target = (
+            args.stems_dir or str(DELIVER_DIR / "stems")
+            if args.export_stems
+            else None
+        )
         out = audio_master.finalize_master(
             args.video, args.voice, args.out,
             timeline_path=args.timeline, music_path=args.music,
             standard=args.standard, codec=args.codec,
-            export_stems_dir=args.stems_dir if args.export_stems else None,
+            export_stems_dir=stems_target,
         )
         print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
     elif args.export_stems and not (args.master and args.voice):
         if not args.voice:
-            parser.error("--export-stems requires --voice")
+            parser.error("--dubbing-stems/--export-stems requires --voice")
+        stems_target = args.stems_dir or args.out or str(DELIVER_DIR / "stems")
         stem_res = audio_master.export_dubbing_stems(
             args.voice,
-            args.stems_dir,
+            stems_target,
             timeline_path=args.timeline,
             music_path=args.music,
             reference_media=args.video,
@@ -2160,10 +2416,10 @@ def main(argv: list[str] | None = None):
         packaged = run_delivery_packaging(
             pkg_out,
             files=args.package_files,
-            qc_json=args.qc_json,
             chapters=args.chapters,
             metadata=args.metadata,
             sources=args.sources,
+            qc_json=args.qc_json,
             run_localization=not args.localize,
             verify_vp9_video=args.video,
         )
