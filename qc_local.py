@@ -52,12 +52,14 @@ ROOT_TEST_SUITES = (
     "tests/test_typography_and_visual_rebuilds.py",
 )
 
-# Extended Wave 3 / Wave 4B / Wave 6D root test suites (kept for backwards compatibility)
+# Extended Wave 3 / Wave 4B / Wave 6C / Wave 6D / Wave 9B root test suites
 EXTENDED_ROOT_TEST_SUITES = (
     "tests/test_growth_and_localization.py",
     "tests/test_retention_hook_endscreen.py",
     "tests/test_cli_security_qc_gate.py",
     "tests/test_me_stems_and_live_qc.py",
+    "tests/test_media_selector_semantic_4k.py",
+    "tests/test_wave9b_real_media_qc_ocr.py",
 )
 
 
@@ -674,6 +676,52 @@ def check_retention_pacing(
     }
 
 
+def check_media_mastering_readiness(timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Verify local sandbox FFmpeg/ffprobe binaries and canonical -14 LUFS mastering readiness."""
+    import audio_master
+
+    errors = []
+    versions = {}
+    for binary in ("ffmpeg", "ffprobe"):
+        try:
+            res = subprocess.run(
+                [binary, "-version"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+            )
+            if res.returncode != 0:
+                errors.append(f"{binary} -version exited {res.returncode}")
+            else:
+                first_line = (res.stdout or "").splitlines()[0].strip() if (res.stdout or "").strip() else binary
+                versions[binary] = first_line
+        except Exception as exc:
+            errors.append(f"{binary} unavailable: {exc}")
+
+    for profile in ("youtube", "short"):
+        tgt = audio_master.LOUDNESS_TARGETS.get(profile) or {}
+        if tgt.get("lufs") != -14.0 or tgt.get("tp") != -1.0:
+            errors.append(f"audio_master.LOUDNESS_TARGETS[{profile!r}]={tgt!r} != (-14.0 LUFS, -1.0 dBTP)")
+
+    if escape_ffmpeg_filter_path is not audio_master.escape_ffmpeg_filter_path:
+        errors.append("qc_local.escape_ffmpeg_filter_path is not canonical audio_master.escape_ffmpeg_filter_path")
+
+    ok = not errors
+    detail = (
+        f"FFmpeg/ffprobe mastering ready (-14.0 LUFS / -1.0 dBTP; {versions.get('ffmpeg', 'ffmpeg')})"
+        if ok
+        else "; ".join(errors)
+    )
+    return {
+        "name": "media_mastering_readiness",
+        "ok": ok,
+        "detail": detail,
+        "versions": versions,
+        "errors": errors,
+    }
+
+
 def check_core_and_smoke(
     *,
     shots=None,
@@ -683,8 +731,9 @@ def check_core_and_smoke(
     flash_videos=(),
     repo_root=REPO_ROOT,
 ):
-    """Verify core pipeline modules import cleanly, modified-shot smoke policy resolves
-    without re-rendering unmodified shots, and any requested flash screens pass."""
+    """Verify core pipeline modules import cleanly, media mastering tools are ready,
+    modified-shot smoke policy resolves without re-rendering unmodified shots,
+    and any requested flash screens pass."""
     import build_video
 
     # build_video.py prepends template/scripts to sys.path; keep REPO_ROOT first so
@@ -700,6 +749,10 @@ def check_core_and_smoke(
             importlib.import_module(mod_name)
         except Exception as exc:
             errors.append(f"import {mod_name}: {exc}")
+
+    mastering = check_media_mastering_readiness()
+    if not mastering["ok"]:
+        errors.append(f"media mastering readiness: {mastering['detail']}")
 
     smoke_targets = []
     try:
@@ -731,7 +784,10 @@ def check_core_and_smoke(
             if smoke_targets
             else "0 modified shots (unmodified shots skipped)"
         )
-        detail = f"{len(CORE_MODULES)} core modules ready; smoke policy ok ({smoke_note})"
+        detail = (
+            f"{len(CORE_MODULES)} core modules + FFmpeg -14 LUFS mastering ready; "
+            f"smoke policy ok ({smoke_note})"
+        )
     else:
         detail = "; ".join(errors)
     return {
@@ -739,6 +795,7 @@ def check_core_and_smoke(
         "ok": ok,
         "detail": detail,
         "smoke_targets": [t[1] for t in smoke_targets],
+        "mastering_ready": mastering["ok"],
     }
 
 

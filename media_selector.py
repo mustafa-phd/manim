@@ -93,8 +93,9 @@ FORBIDDEN_KEYWORDS = (
 
 OCR_FORBIDDEN_RE = re.compile(
     r"\b("
-    r"shutterstock|gettyimages|getty|alamy|istock|dreamstime|123rf|"
-    r"depositphotos|adobe\s*stock|adobestock|watermark|stockphoto|vecteezy|"
+    r"shutterstock|getty\s*images|gettyimages|getty|alamy\s*stock|alamy|"
+    r"istockphoto|istock|dreamstime|123rf|depositphotos|adobe\s*stock|adobestock|"
+    r"watermark|stock\s*photo|stockphoto|vecteezy|abb|"
     r"reuters|afp|bbc\s*news|cnn|al\s*jazeera|aljazeera|sky\s*news|"
     r"france\s*24|al\s*arabiya|alarabiya|rudaw|alsharqiya|alsumaria|iraqiya"
     r")\b",
@@ -1268,17 +1269,66 @@ def validate_asset_rel_path(rel_path):
 _atomic_save_pil = atomic_save_image
 
 
-def _ocr_extract_text(crops):
-    """Optional OCR hook using pytesseract or tesseract CLI binary if installed.
+def _prepare_ocr_variants(crop):
+    """Prepare high-contrast OCR variant(s) so Tesseract reads light-on-dark,
+    dark-on-light, and boxed corner logos reliably without redundant passes."""
+    gray = crop.convert("L")
+    if gray.width < 260:
+        scale = max(2, int(math.ceil(260.0 / max(1, gray.width))))
+        gray = gray.resize((gray.width * scale, gray.height * scale), Image.Resampling.LANCZOS)
+    arr = np.asarray(gray, dtype=np.float32)
+    lo, hi = float(np.percentile(arr, 2)), float(np.percentile(arr, 98))
+    if hi - lo > 8.0:
+        norm = np.clip((arr - lo) * (255.0 / (hi - lo)), 0, 255).astype(np.uint8)
+    else:
+        norm = arr.astype(np.uint8)
+    inv = (255 - norm).astype(np.uint8)
+
+    variants = []
+    # If a dark crop contains a compact rectangular bright badge (e.g., white corner logo box),
+    # isolate the badge interior with clean white padding so Tesseract doesn't treat the
+    # surrounding dark margin as a graphic border.
+    bright_mask = norm > 180
+    bright_frac = float(bright_mask.mean())
+    if 0.05 <= bright_frac <= 0.75:
+        ys, xs = np.where(bright_mask)
+        if ys.size > 0:
+            x0, x1 = int(xs.min()), int(xs.max())
+            y0, y1 = int(ys.min()), int(ys.max())
+            box_area = max(1, (x1 - x0 + 1) * (y1 - y0 + 1))
+            fill_ratio = float(ys.size) / float(box_area)
+            if (x1 - x0) >= 24 and (y1 - y0) >= 16 and fill_ratio >= 0.55:
+                badge = Image.fromarray(norm[y0:y1 + 1, x0:x1 + 1], mode="L")
+                padded = Image.new("L", (badge.width + 32, badge.height + 32), 255)
+                padded.paste(badge, (16, 16))
+                variants.append(padded)
+
+    # Optimal single polarity for the full crop (inverted for dark backgrounds -> black text on white)
+    if float(norm.mean()) < 115.0:
+        variants.append(Image.fromarray(inv, mode="L"))
+    else:
+        variants.append(Image.fromarray(norm, mode="L"))
+    return variants
+
+
+def _ocr_extract_text(crops, timeout=10):
+    """Active OCR hook using pytesseract or local `tesseract` CLI binary when installed,
+    with explicit `timeout=` enforcement and early exit on forbidden watermark hit.
     Returns (ocr_used: bool, combined_text: str).
     """
     try:
         import pytesseract  # type: ignore
         chunks = []
         for crop in crops:
-            txt = pytesseract.image_to_string(crop, config="--psm 6")
-            if txt:
-                chunks.append(txt)
+            for variant in _prepare_ocr_variants(crop):
+                try:
+                    txt = pytesseract.image_to_string(variant, config="--psm 6", timeout=timeout)
+                except TypeError:
+                    txt = pytesseract.image_to_string(variant, config="--psm 6")
+                if txt and txt.strip():
+                    chunks.append(txt.strip())
+                    if OCR_FORBIDDEN_RE.search(txt):
+                        return True, "\n".join(chunks)
         return True, "\n".join(chunks)
     except Exception:
         pass
@@ -1289,27 +1339,30 @@ def _ocr_extract_text(crops):
 
     chunks = []
     for crop in crops:
-        fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
-        os.close(fd)
-        tmp_path = Path(tmp_name)
-        try:
-            crop.save(tmp_path)
-            proc = subprocess.run(
-                [tesseract_bin, str(tmp_path), "stdout", "--psm", "6"],
-                capture_output=True,
-                text=True,
-                timeout=5,
-                check=False,
-            )
-            if proc.returncode == 0 and proc.stdout:
-                chunks.append(proc.stdout)
-        except Exception:
-            pass
-        finally:
+        for variant in _prepare_ocr_variants(crop):
+            fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
+            os.close(fd)
+            tmp_path = Path(tmp_name)
             try:
-                tmp_path.unlink(missing_ok=True)
-            except OSError:
+                variant.save(tmp_path)
+                proc = subprocess.run(
+                    [tesseract_bin, str(tmp_path), "stdout", "--psm", "6"],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                    check=False,
+                )
+                if proc.returncode == 0 and proc.stdout and proc.stdout.strip():
+                    chunks.append(proc.stdout.strip())
+                    if OCR_FORBIDDEN_RE.search(proc.stdout):
+                        return True, "\n".join(chunks)
+            except Exception:
                 pass
+            finally:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
     return True, "\n".join(chunks)
 
 
@@ -1384,21 +1437,45 @@ def _detect_corner_and_edge_logos(arr_rgb):
         max_corner_risk = max(max_corner_risk, risk)
 
     # Top and bottom strip watermark banner detector (e.g., Getty/Alamy bottom bars)
-    sh = max(24, min(90, int(h * 0.085)))
-    strips = [
-        ("top", lum[:sh, :], lum[sh:2 * sh, :], grad[:sh, :], grad[sh:2 * sh, :]),
-        ("bottom", lum[h - sh:, :], lum[h - 2 * sh:h - sh, :], grad[h - sh:, :], grad[h - 2 * sh:h - sh, :]),
-    ]
-    for strip_name, s_lum, a_lum, s_grad, a_grad in strips:
-        seam_jump = abs(float(s_lum.mean() - a_lum.mean()))
-        s_edge = float((s_grad > 36.0).mean())
-        a_edge = float((a_grad > 36.0).mean())
-        s_med = float(np.median(s_lum))
-        s_fg = np.abs(s_lum - s_med) > 35.0
-        s_stroke = float(np.abs(np.diff(s_fg.astype(np.int8), axis=1)).mean())
-        if seam_jump > 34.0 and s_edge > 0.022 and (s_edge + 1e-4) / (a_edge + 0.008) > 1.8 and s_stroke > 0.012:
-            flags.append(f"edge_banner:{strip_name}")
-            max_corner_risk = max(max_corner_risk, 0.75)
+    interior_top_lum = lum[int(h * 0.18):int(h * 0.28), :]
+    interior_bot_lum = lum[int(h * 0.72):int(h * 0.82), :]
+    interior_top_grad = grad[int(h * 0.18):int(h * 0.28), :]
+    interior_bot_grad = grad[int(h * 0.72):int(h * 0.82), :]
+
+    for strip_frac in (0.085, 0.135):
+        sh = max(24, min(110, int(h * strip_frac)))
+        strips = [
+            ("top", lum[:sh, :], interior_top_lum, grad[:sh, :], interior_top_grad),
+            ("bottom", lum[h - sh:, :], interior_bot_lum, grad[h - sh:, :], interior_bot_grad),
+        ]
+        for strip_name, s_lum, a_lum, s_grad, a_grad in strips:
+            flag_name = f"edge_banner:{strip_name}"
+            if flag_name in flags or a_lum.size == 0:
+                continue
+            seam_jump = abs(float(s_lum.mean() - a_lum.mean()))
+            a_edge = float((a_grad > 36.0).mean())
+            # Evaluate edge & stroke density across horizontal thirds so centered/corner banner text isn't diluted
+            third = max(1, w // 3)
+            s_edge_max = 0.0
+            s_stroke_max = 0.0
+            for x0 in (0, third, max(0, w - third)):
+                sub_g = s_grad[:, x0:min(w, x0 + third)]
+                sub_l = s_lum[:, x0:min(w, x0 + third)]
+                if sub_g.size == 0:
+                    continue
+                s_edge_max = max(s_edge_max, float((sub_g > 36.0).mean()))
+                sub_med = float(np.median(sub_l))
+                sub_fg = np.abs(sub_l - sub_med) > 35.0
+                if sub_fg.shape[1] > 1:
+                    s_stroke_max = max(s_stroke_max, float(np.abs(np.diff(sub_fg.astype(np.int8), axis=1)).mean()))
+            if (
+                seam_jump > 34.0
+                and s_edge_max > 0.022
+                and (s_edge_max + 1e-4) / (a_edge + 0.008) > 1.8
+                and s_stroke_max > 0.012
+            ):
+                flags.append(flag_name)
+                max_corner_risk = max(max_corner_risk, 0.75)
 
     return flags, round(max_corner_risk, 4)
 
@@ -1526,15 +1603,18 @@ def screen_image_for_watermarks_and_logos(img_or_path):
     corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
     diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
 
-    # Optional OCR on 4 corners + bottom strip + center crop
+    # Active OCR on 4 corners + top/bottom-center strips + center crop (when tesseract is installed)
     w, h = work.size
     cw, ch = max(80, int(w * 0.25)), max(50, int(h * 0.18))
+    strip_h = max(56, int(h * 0.15))
     ocr_crops = [
         work.crop((0, 0, cw, ch)),
         work.crop((w - cw, 0, w, ch)),
         work.crop((0, h - ch, cw, h)),
         work.crop((w - cw, h - ch, w, h)),
-        work.crop((int(w * 0.2), int(h * 0.35), int(w * 0.8), int(h * 0.65))),
+        work.crop((int(w * 0.18), 0, int(w * 0.82), strip_h)),
+        work.crop((int(w * 0.18), h - strip_h, int(w * 0.82), h)),
+        work.crop((int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70))),
     ]
     ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
     ocr_flags = []
