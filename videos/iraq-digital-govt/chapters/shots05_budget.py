@@ -2,8 +2,8 @@
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, DashedLine,
                    Dot, Group, Line, Scene, VGroup)
 
-from chapters._helpers import (CH05_PLATES, cine_cued_hud as cine,
-                               pct_value as pct_num,
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH05_PLATES,
+                               cine_cued_hud as cine, pct_value as pct_num,
                                play_pill_rehook as _play_cta_beat)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, big, bignum, clamp_safe, clear_of,
                     deep_icon, fit, frame_3d_safe, load_icon,
@@ -40,17 +40,17 @@ class S31Accounts2025(Scene):
     def construct(self):
         plate_mob = CH05_PLATES.plate(
             "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
-            focus=(0.5, 0.45), darken=0.52, tint=0.22,
-            scrims=(("bottom", 0.78, 0.42), ("top", 0.68, 0.36),
-                    ("left", 0.6, 0.5), ("right", 0.6, 0.5)),
+            focus=(0.5, 0.45), darken=0.38, tint=0.26,
+            scrims=(("bottom", 0.84, 0.46), ("top", 0.78, 0.42),
+                    ("left", 0.65, 0.5), ("right", 0.65, 0.5)),
         )
-        label = fit(big("سعر المركزي", size=60, color=CREAM), 7.6)
-        year = bignum("2025", size=54, color=TEAL)
-        hero = bignum("1,310", size=235, color=GOLD)
-        stamp = big("دينار للدولار", size=62, color=CREAM)
-        col = Group(label, year, hero, stamp).arrange(DOWN, buff=0.38)
-        col.move_to(ORIGIN).shift(RIGHT * 0.25)
-        clamp_container(col)
+        label = fit(big("سعر المركزي", size=58, color=CREAM), 7.4)
+        year = bignum("2025", size=52, color=TEAL)
+        hero = bignum("1,310", size=220, color=GOLD)
+        stamp = big("دينار للدولار", size=58, color=CREAM)
+        col = Group(label, year, hero, stamp).arrange(DOWN, buff=0.26)
+        col.move_to(ORIGIN).shift(RIGHT * 0.20 + UP * 0.12)
+        clamp_container(col, max_height=5.0)
 
         cine(self, plate_mob,
              [(label, "grow", "s31.label"),
@@ -65,38 +65,38 @@ class S32OilShare(Scene):
     """True-3D extruded oil-share radial gauge (88% oil vs 12% non-oil) over 4K oilfield plate."""
     def construct(self):
         plate_mob = CH05_PLATES.plate(
-            "oilfield.jpg", focus=(0.5, 0.45), darken=0.56,
-            tint=0.24, scrims=(("top", 0.80, 0.48), ("left", 0.82, 0.56), ("bottom", 0.82, 0.52)),
+            "oilfield.jpg", focus=(0.5, 0.45), darken=0.40,
+            tint=0.28, scrims=(("top", 0.84, 0.48), ("left", 0.84, 0.56), ("bottom", 0.86, 0.52)),
         )
         gauge_3d = radial_gauge_3d(
             0.88,
-            outer_radius=2.15,
-            inner_radius=1.52,
-            depth=0.42,
+            outer_radius=1.88,
+            inner_radius=1.32,
+            depth=0.38,
             color=GOLD,
             track_color=TEAL,
             center_label="88%",
             subtitle="النفط 2025",
-            label_size=64,
+            label_size=60,
             subtitle_size=40,
             tilt_deg=(14, -14),
         )
         frame_3d_safe(gauge_3d)
-        gauge_3d.to_edge(RIGHT, buff=1.85).shift(UP * 0.05)
+        gauge_3d.to_edge(RIGHT, buff=1.85).shift(UP * 0.25)
 
-        oil_ic = load_icon("fuel-pump-fill", pack="bootstrap", color=GOLD, height=0.58)
-        oil_ic.next_to(gauge_3d, UP, buff=0.18)
+        oil_ic = load_icon("fuel-pump-fill", pack="bootstrap", color=GOLD, height=0.52)
+        oil_ic.next_to(gauge_3d, UP, buff=0.14)
 
         other = fit(
             rtl_row(
-                load_icon("pie-chart-fill", pack="bootstrap", color=TEAL, height=0.50),
-                big("غير النفط", size=50, color=TEAL),
-                pct_num("12", size=72, color=TEAL),
+                load_icon("pie-chart-fill", pack="bootstrap", color=TEAL, height=0.48),
+                big("غير النفط", size=48, color=TEAL),
+                pct_num("12", size=68, color=TEAL),
                 buff=0.20,
             ),
-            4.35,
+            4.20,
         )
-        other.to_edge(LEFT, buff=0.55).shift(UP * 1.65)
+        other.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).shift(UP * 1.50)
         clamp_safe(other)
 
         leader = Line(
@@ -158,39 +158,39 @@ class S33bHalfOilDay(Scene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s33b_half_oil_day_export.jpg", focus=(0.5, 0.45),
-            darken=0.5, tint=0.26, sat=0.95, blur=2.5,
-            scrims=(("top", 0.72, 0.44), ("bottom", 0.74, 0.44)),
+            darken=0.38, tint=0.30, sat=0.90, blur=2.5,
+            scrims=(("top", 0.82, 0.46), ("bottom", 0.84, 0.48)),
             glow=(0.62, 0.4, (240, 180, 41), 40),
         )
-        title = fit(big("يوم نفطي واحد", size=54, color=GOLD), 6.2)
-        title.to_edge(UP, buff=0.45).shift(RIGHT * 0.35)
+        title = fit(big("يوم نفطي واحد", size=52, color=GOLD), 6.0)
+        title.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.04).shift(RIGHT * 0.30)
         clamp_safe(title)
 
         track_w = 8.4
         day_lab = fit(
-            rtl_row(bignum("228", size=84, color=GOLD),
-                    big("مليون/يوم", size=44, color=CREAM), buff=0.24),
-            7.4,
+            rtl_row(bignum("228", size=76, color=GOLD),
+                    big("مليون/يوم", size=42, color=CREAM), buff=0.22),
+            7.2,
         )
-        day_lab.next_to(title, DOWN, buff=0.20)
+        day_lab.next_to(title, DOWN, buff=0.16)
 
-        day_track = bar_rect(track_w, 0.78, C.SURFACE_DEEP, opacity=0.9)
+        day_track = bar_rect(track_w, 0.62, C.SURFACE_DEEP, opacity=0.9)
         day_track.set_stroke(CREAM, width=3, opacity=0.65)
-        day_track.next_to(day_lab, DOWN, buff=0.16)
-        day_fill = bar_rect(track_w, 0.78, GOLD, opacity=0.97)
+        day_track.next_to(day_lab, DOWN, buff=0.12)
+        day_fill = bar_rect(track_w, 0.62, GOLD, opacity=0.97)
         day_fill.move_to(day_track.get_center())
 
         tax_lab = fit(
-            rtl_row(bignum("84", size=84, color=SKY),
-                    big("مليون ضريبة", size=44, color=CREAM), buff=0.24),
-            7.4,
+            rtl_row(bignum("84", size=76, color=SKY),
+                    big("مليون ضريبة", size=42, color=CREAM), buff=0.22),
+            7.2,
         )
-        tax_lab.next_to(day_track, DOWN, buff=0.26)
+        tax_lab.next_to(day_track, DOWN, buff=0.20)
 
-        tax_track = bar_rect(track_w, 0.78, C.SURFACE_DEEP, opacity=0.9)
+        tax_track = bar_rect(track_w, 0.62, C.SURFACE_DEEP, opacity=0.9)
         tax_track.set_stroke(CREAM, width=3, opacity=0.65)
-        tax_track.next_to(tax_lab, DOWN, buff=0.16)
-        tax_fill = bar_rect(track_w * 84 / 228, 0.78, SKY, opacity=0.98)
+        tax_track.next_to(tax_lab, DOWN, buff=0.12)
+        tax_fill = bar_rect(track_w * 84 / 228, 0.62, SKY, opacity=0.98)
         tax_fill.set_stroke(CREAM, width=3, opacity=0.9)
         tax_fill.move_to(tax_track.get_center()).align_to(tax_track, RIGHT)
 
@@ -266,18 +266,18 @@ class S35FarFromSecond(Scene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s35_digital_vs_oil_gap.jpg", focus=(0.5, 0.45),
-            darken=0.52, tint=0.32, sat=0.62, blur=3.5,
-            scrims=(("top", 0.68, 0.42), ("bottom", 0.66, 0.40)),
+            darken=0.38, tint=0.34, sat=0.62, blur=3.5,
+            scrims=(("top", 0.80, 0.44), ("bottom", 0.82, 0.46)),
             glow=(0.72, 0.35, (240, 180, 41), 38),
         )
-        tower_h = 3.95
-        baseline = Line(LEFT * 5.50, RIGHT * 5.50, color=CREAM, stroke_width=7)
-        baseline.to_edge(DOWN, buff=SMPTE_TOP_BUFF + 0.10)
+        tower_h = 3.05
+        baseline = Line(LEFT * 5.20, RIGHT * 5.20, color=CREAM, stroke_width=7)
+        baseline.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_safe(baseline)
         base_y = baseline.get_center()[1]
 
-        title = fit(big("كل واحد وحده", size=58, color=CREAM), 4.2)
-        title.to_edge(UP, buff=SMPTE_TOP_BUFF).to_edge(LEFT, buff=1.95)
+        title = fit(big("كل واحد وحده", size=54, color=CREAM), 4.0)
+        title.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.04).to_edge(LEFT, buff=1.65)
         clamp_safe(title)
 
         layer_colors = [C.GOLD_DEEP, C.GOLD_DEEP, C.GOLD, C.GOLD,
@@ -291,14 +291,14 @@ class S35FarFromSecond(Scene):
 
         tall_lab = fit(
             VGroup(
-                big("كمارك 2025", size=42, color=GOLD),
-                rtl_row(big("أكثر من", size=40, color=CREAM),
-                        bignum("1,800", size=88, color=GOLD),
-                        big("مليون دولار", size=40, color=CREAM), buff=0.20),
-            ).arrange(DOWN, buff=0.08),
-            4.55,
+                big("كمارك 2025", size=40, color=GOLD),
+                rtl_row(big("أكثر من", size=38, color=CREAM),
+                        bignum("1,800", size=80, color=GOLD),
+                        big("مليون دولار", size=38, color=CREAM), buff=0.18),
+            ).arrange(DOWN, buff=0.06),
+            4.35,
         )
-        tall_lab.next_to(tower, UP, buff=0.30)
+        tall_lab.next_to(tower, UP, buff=0.22)
         clamp_safe(tall_lab)
 
         def small(value, label, color, x_shift, lab_lift):
@@ -367,22 +367,22 @@ class S36WhyMinistry(Scene):
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s36_why_ministry_born.jpg", focus=(0.5, 0.42),
-            darken=0.58, tint=0.26, sat=0.92, blur=1.8,
-            scrims=(("top", 0.72, 0.38), ("bottom", 0.76, 0.40),
-                    ("left", 0.62, 0.44)),
+            darken=0.36, tint=0.30, sat=0.88, blur=2.2,
+            scrims=(("top", 0.84, 0.44), ("bottom", 0.86, 0.46),
+                    ("left", 0.72, 0.48)),
             glow=(0.76, 0.42, (240, 180, 41), 54),
             w=3840, h=2160,
         )
-        title = fit(big("خلصنا الحساب", size=66, color=GOLD), 5.6)
-        title.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(RIGHT * 0.30)
+        title = fit(big("خلصنا الحساب", size=62, color=GOLD), 5.4)
+        title.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.04).shift(RIGHT * 0.30)
         clamp_safe(title)
 
-        baseline = Line(LEFT * 5.50, RIGHT * 5.50, color=CREAM, stroke_width=7)
-        baseline.to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        baseline = Line(LEFT * 5.20, RIGHT * 5.20, color=CREAM, stroke_width=7)
+        baseline.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_safe(baseline)
 
         oil = VGroup(*[
-            container(width=2.15, height=0.88, color=c)
+            container(width=2.05, height=0.68, color=c)
             for c in (C.GOLD_DEEP, C.GOLD, C.GOLD, C.GOLD_LIGHT)
         ]).arrange(UP, buff=0)
         oil.next_to(baseline, UP, buff=0).align_to(baseline, RIGHT).shift(LEFT * 0.25)
@@ -426,11 +426,11 @@ class S36WhyMinistry(Scene):
 
         line_x0 = verdict.get_right()[0] + 0.18
         line_x1 = oil.get_left()[0] - 0.18
-        second_line = DashedLine([line_x0, 0.42, 0], [line_x1, 0.42, 0],
+        second_line = DashedLine([line_x0, 0.52, 0], [line_x1, 0.52, 0],
                                  color=CORAL, stroke_width=7, dash_length=0.22)
         gap = Arrow(
             [digital.get_right()[0] + 0.32, digital.get_top()[1] + 0.10, 0],
-            [digital.get_right()[0] + 0.32, 0.32, 0],
+            [digital.get_right()[0] + 0.32, 0.42, 0],
             color=CORAL, stroke_width=9, buff=0,
             max_tip_length_to_length_ratio=0.30,
         )

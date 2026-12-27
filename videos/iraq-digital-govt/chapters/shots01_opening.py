@@ -8,8 +8,6 @@ An element appears/completes exactly at its cue word: at() syncs to the
 word start, dur() spans to the next cue word start (the word's own span).
 Still renders show the settled state of the same constructions.
 """
-import math
-
 from manim import (
     DOWN,
     LEFT,
@@ -18,9 +16,8 @@ from manim import (
     Create,
     Dot,
     Group,
-    Prism,
+    Line,
     Scene,
-    ValueTracker,
     VGroup,
     VMobject,
 )
@@ -29,6 +26,8 @@ from manim.utils.rate_functions import ease_out_cubic
 from components.badges import emblem_medallion
 from components.shot_helpers import (
     CAPTION_SAFE_BOTTOM_BUFF,
+    SMPTE_SIDE_BUFF,
+    SMPTE_TOP_BUFF,
     cine,
     cue_word_timestamps,
     kb_wait,
@@ -48,20 +47,14 @@ from pipeline.common import (
     fit,
     frame_3d_safe,
     headline,
-    institutional_plaque_3d,
-    num,
+    radial_gauge_3d,
     rtl_row,
     store_shot,
 )
 from pipeline.realmedia import (
     bg,
     delivery_driver_plate,
-    gauge_angle,
-    gauge_dynamic,
-    gauge_face_disc,
-    gauge_static,
     glow,
-    make_gauge_dynamic,
 )
 from components.tokens import C
 
@@ -85,60 +78,45 @@ class S01Hook(Scene):
         # graded with subtle dark scrims for WCAG 2.2 AA contrast (>= 4.5:1).
         plate = bg(
             S01Hook.PRIMARY_PLATE,
-            darken=0.58,
-            tint=0.22,
-            scrims=(("top", 0.84, 0.44), ("bottom", 0.88, 0.52)),
+            darken=0.40,
+            tint=0.26,
+            scrims=(("top", 0.88, 0.48), ("bottom", 0.90, 0.54)),
         )
 
         # Soft radial dark-indigo halo for crisp foreground separation
-        halo = glow((12, 2, 34), width=13.4, alpha=165)
+        halo = glow((12, 2, 34), width=13.4, alpha=185)
         halo.scale_to_fit_height(6.4)
         halo.center()
 
-        # Thumbnail-continuity primary + secondary questions (relational stack, clear of logo)
-        q = fit(big("تخلصك من الورق؟", size=74, color=CREAM), 9.4)
-        sub_txt = fit(big("لو ترفع التوصيل؟", size=48, color=GOLD), 8.2)
-        app_ic = deep_icon("mobile-screen-button", GOLD, height=0.50)
+        # Thumbnail-continuity primary + secondary questions (relational stack, inside SMPTE safe bounds)
+        q = fit(big("تخلصك من الورق؟", size=70, color=CREAM), 9.0)
+        sub_txt = fit(big("لو ترفع التوصيل؟", size=46, color=GOLD), 8.0)
+        app_ic = deep_icon("mobile-screen-button", GOLD, height=0.48)
         sub = VGroup(sub_txt, app_ic).arrange(RIGHT, buff=0.22)
-        copy_header = VGroup(q, sub).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-        copy_header.to_edge(UP, buff=0.44).to_edge(RIGHT, buff=1.15)
+        copy_header = VGroup(q, sub).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        copy_header.to_edge(UP, buff=SMPTE_TOP_BUFF).to_edge(RIGHT, buff=SMPTE_SIDE_BUFF)
 
-        # Ultra-simple single focal point: ONE centered 3D mobile plaque with
-        # single crisp phone icon and flush metallic side rails (zero wireframe tower).
-        mobile_plaque = institutional_plaque_3d(
-            title="معاملة بالموبايل",
-            subtitle=None,
-            icon_name="phone-fill",
-            width=6.8,
-            height=1.85,
-            depth=0.26,
-            accent=TEAL,
-            body_color=C.SURFACE,
-            title_size=48,
-            tilt_deg=(4, -6),
+        # Clean box-free focal point directly over dark-scrimmed photography (zero opaque plaque box)
+        focal_row = fit(
+            rtl_row(
+                deep_icon("phone-fill", TEAL, height=0.68),
+                big("معاملة بالموبايل", size=58, color=CREAM),
+                buff=0.28,
+            ),
+            7.8,
         )
-        rail_l = Prism(
-            dimensions=[0.06, 1.78, 0.28],
-            fill_color=TEAL,
-            fill_opacity=0.88,
-            stroke_width=0,
-        ).next_to(mobile_plaque, LEFT, buff=0.0)
-        rail_r = Prism(
-            dimensions=[0.06, 1.78, 0.28],
-            fill_color=TEAL,
-            fill_opacity=0.88,
-            stroke_width=0,
-        ).next_to(mobile_plaque, RIGHT, buff=0.0)
-        focal = VGroup(mobile_plaque, rail_l, rail_r)
-        frame_3d_safe(focal)
-        focal.next_to(copy_header, DOWN, buff=0.34)
+        focal_rule = Line(
+            LEFT * 2.8, RIGHT * 2.8, color=TEAL, stroke_width=5, stroke_opacity=0.88,
+        )
+        focal = Group(focal_row, focal_rule).arrange(DOWN, buff=0.18)
+        focal.next_to(copy_header, DOWN, buff=0.42)
         focal.set_x(0.0)
 
-        # Zeigarnik Open Loop — clean box-free typography over dark bottom scrim
-        loop_txt = fit(big("منو يدفع… ومنو يستفيد؟", size=50, color=GOLD), 8.0)
-        loop_ic = deep_icon("scale-balanced", GOLD, height=0.54)
+        # Zeigarnik Open Loop — clean box-free typography strictly above bottom-15% mobile caption zone
+        loop_txt = fit(big("منو يدفع… ومنو يستفيد؟", size=48, color=GOLD), 8.0)
+        loop_ic = deep_icon("scale-balanced", GOLD, height=0.52)
         loop_badge = rtl_row(loop_ic, loop_txt, buff=0.26)
-        loop_badge.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        loop_badge.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
 
         return plate, None, [halo, q, sub, focal, loop_badge]
 
@@ -262,34 +240,34 @@ class S02NoLaw(Scene):
     def build(self):
         plate = bg(
             S02NoLaw.PRIMARY_PLATE,
-            darken=0.58,
+            darken=0.42,
             tint=0.28,
-            scrims=(("top", 0.84, 0.42), ("bottom", 0.86, 0.46)),
+            scrims=(("top", 0.86, 0.44), ("bottom", 0.88, 0.48)),
         )
-        head = headline("شنو سند الوزارة؟", size=58)
-        head.head_buff = 0.36
+        head = headline("شنو سند الوزارة؟", size=56)
+        head.head_buff = SMPTE_TOP_BUFF
 
-        backdrop_glow = glow((12, 2, 34), width=11.5, alpha=190)
-        backdrop_glow.scale_to_fit_height(5.2)
+        backdrop_glow = glow((12, 2, 34), width=11.5, alpha=205)
+        backdrop_glow.scale_to_fit_height(5.0)
         backdrop_glow.center()
 
         meta = rtl_row(
-            deep_icon("landmark", GOLD, height=0.46),
-            big("قرار مجلس الوزراء", size=44, color=CREAM),
+            deep_icon("landmark", GOLD, height=0.44),
+            big("قرار مجلس الوزراء", size=42, color=CREAM),
             buff=0.22,
         )
         hero = fit(
             rtl_row(
-                big("قرار", size=88, color=CREAM),
-                bignum("590", size=195, color=GOLD),
-                buff=0.34,
+                big("قرار", size=82, color=CREAM),
+                bignum("590", size=178, color=GOLD),
+                buff=0.32,
                 aligned_edge=DOWN,
             ),
-            9.2,
+            8.8,
         )
         seal = rtl_row(
-            deep_icon("ban", CORAL, height=0.52),
-            big("بلا قانون خاص", size=56, color=CORAL),
+            deep_icon("ban", CORAL, height=0.48),
+            big("بلا قانون خاص", size=52, color=CORAL),
             buff=0.24,
         )
         attr = fit(
@@ -301,11 +279,11 @@ class S02NoLaw(Scene):
             5.2,
         )
 
-        stack = Group(meta, hero, seal, attr).arrange(DOWN, buff=0.30)
-        stack.next_to(head, DOWN, buff=0.32)
+        stack = Group(meta, hero, seal, attr).arrange(DOWN, buff=0.22)
+        stack.next_to(head, DOWN, buff=0.24)
         stack.set_x(0.0)
-        if stack.get_bottom()[1] < -2.75:
-            stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if stack.get_bottom()[1] < -2.50:
+            stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         backdrop_glow.move_to(stack.get_center())
 
         return plate, head, [backdrop_glow, meta, hero, seal, attr]
@@ -347,8 +325,8 @@ class S03Pocket(Scene):
         plate = delivery_driver_plate()
         q = big("بأي ثمن؟", size=96, color=CREAM)
         lab = fit(big("لو توصيل أغلى؟", size=54, color=C.GOLD_LIGHT), 5.6)
-        copy_block = VGroup(q, lab).arrange(DOWN, buff=0.45, aligned_edge=RIGHT)
-        copy_block.to_edge(LEFT, buff=0.72).to_edge(UP, buff=1.35)
+        copy_block = VGroup(q, lab).arrange(DOWN, buff=0.42, aligned_edge=RIGHT)
+        copy_block.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).to_edge(UP, buff=1.25)
 
         halo = glow((14, 4, 40), width=8.8, alpha=190)
         halo.move_to(copy_block.get_center())
@@ -382,25 +360,28 @@ class S03Pocket(Scene):
 
 class S04Dollar(Scene):
     def build(self):
-        # Real photograph of abundant Iraqi dinar banknotes with subtle left scrim
-        # so the crisp Arabic typography pops with WCAG 2.2 AA contrast (>= 4.5:1).
+        # Upgraded clean Iraqi dinar photograph with dark scrim + radial halo
+        # guaranteeing WCAG 2.2 AA contrast (>= 4.5:1) on mobile screens.
         plate = bg(
             "iraqi_dinar_bundles_crop.jpg",
-            darken=0.76,
-            tint=0.14,
-            scrims=(("left", 0.86, 0.56), ("bottom", 0.62, 0.40)),
+            darken=0.32,
+            tint=0.22,
+            scrims=(("left", 0.90, 0.65), ("bottom", 0.84, 0.48), ("top", 0.74, 0.40)),
         )
-        price = fit(big("فلوسك", size=230, color=GOLD), 6.4)
-        unit = big("على المحك", size=72, color=CREAM)
-        hero_stack = VGroup(price, unit).arrange(DOWN, buff=0.30)
-        hero_stack.to_edge(LEFT, buff=0.85)
-        return plate, None, [price, unit]
+        price = fit(big("فلوسك", size=220, color=GOLD), 6.0)
+        unit = big("على المحك", size=70, color=CREAM)
+        hero_stack = VGroup(price, unit).arrange(DOWN, buff=0.28)
+        hero_stack.to_edge(LEFT, buff=SMPTE_SIDE_BUFF)
+        halo = glow((12, 2, 34), width=8.6, alpha=215)
+        halo.move_to(hero_stack.get_center())
+        return plate, None, [halo, price, unit]
 
     def construct(self):
-        plate, head, (price, unit) = self.build()
-        chunks = [price, unit]
+        plate, head, (halo, price, unit) = self.build()
+        chunks = [halo, price, unit]
 
         def _animate(scene, _placed_head):
+            scene.add(halo)
             kb_wait(scene, plate, "s04.hero")
             price.save_state()
             price.scale(0.82)
@@ -440,60 +421,19 @@ GAUGES = {
 
 
 class S05Gtmi(Scene):
-    """One Iraq GTMI clean 2D gauge, hero centred over a real modern datacentre plate.
-    0 right, 100 left; needle angle and lit sweep proportional to 46.42."""
+    """One Iraq GTMI 3D radial gauge centred over a real modern datacentre plate,
+    strictly inside SMPTE safe bounds and above the bottom-15% mobile caption zone."""
 
     def build(self):
         plate = bg(
             "ch11_14/datacenter.jpg",
-            darken=0.56,
+            darken=0.42,
             tint=0.28,
-            scrims=(("top", 0.86, 0.48), ("bottom", 0.84, 0.44)),
+            scrims=(("top", 0.88, 0.48), ("bottom", 0.88, 0.48)),
         )
-        gauges = {}
-        for k, spec in GAUGES.items():
-            r = spec["radius"]
-            v = spec["value"]
-            static = gauge_static(spec["center"], r, spec["accent"], spec["deep"], spec["light"])
-            halo = glow(
-                tuple(int(spec["accent"][i : i + 2], 16) for i in (1, 3, 5)),
-                width=r * 2.7,
-                alpha=90,
-            )
-            halo.set_opacity(spec.get("halo_opacity", 0.4))
-            halo.move_to(static.get_center())
-            disc = gauge_face_disc(spec["photo"], r * 1.58, spec["accent"])
-            disc.move_to(static.get_center())
-            dynamic = gauge_dynamic(spec["center"], r, v, spec["accent"], spec["deep"], spec["light"])
+        head = headline("أقل من النصف", size=58)
+        head.head_buff = SMPTE_TOP_BUFF
 
-            if spec["name"] is None:
-                name = Dot(radius=0.01).set_opacity(0)
-            else:
-                name = big(spec["name"], size=spec["name_size"], color=spec.get("name_color", spec["accent"]))
-            number = big("؟", size=96, color=spec["accent"])
-            readout = VGroup(number, name).arrange(DOWN, buff=0.10)
-            readout.next_to(disc, DOWN, buff=0.14)
-            if readout.get_bottom()[1] < -2.75:
-                readout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
-
-            ends = VGroup()
-            for val in (0, 100):
-                a = math.radians(gauge_angle(val))
-                lab = num(str(val), size=38, color=C.CREAM)
-                dist = r + (0.78 if r > 1.5 else 0.46)
-                lab.move_to(static.get_center()).shift(RIGHT * (dist * math.cos(a)) + UP * (dist * math.sin(a)))
-                ends.add(VGroup(lab))
-            gauges[k] = dict(
-                halo=halo,
-                static=static,
-                disc=disc,
-                dynamic=dynamic,
-                name=name,
-                number=number,
-                ends=ends,
-            )
-        head = headline("أقل من النصف", size=60)
-        head.head_buff = 0.26
         context = fit(
             rtl_row(
                 big("مؤشر", size=40, color=C.SKY_LIGHT),
@@ -504,50 +444,53 @@ class S05Gtmi(Scene):
             ),
             6.8,
         )
-        context.to_edge(UP, buff=1.46)
-        for g in gauges.values():
-            for part in g.values():
-                part.shift(DOWN * 0.20)
-        return plate, head, gauges, context
+        context.to_edge(UP, buff=1.78)
+
+        gauge_3d = radial_gauge_3d(
+            0.4642,
+            outer_radius=1.32,
+            inner_radius=0.92,
+            depth=0.30,
+            color=GOLD,
+            track_color=C.SURFACE_DEEP,
+            center_label="46.4",
+            subtitle="العراق",
+            label_size=54,
+            subtitle_size=38,
+            tilt_deg=(12, -10),
+        )
+        frame_3d_safe(gauge_3d)
+        gauge_3d.next_to(context, DOWN, buff=0.22)
+        gauge_3d.set_x(0.0)
+        if gauge_3d.get_bottom()[1] < -2.45:
+            gauge_3d.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.28)
+
+        halo = glow((240, 180, 41), width=5.6, alpha=95)
+        halo.move_to(gauge_3d.get_center())
+
+        end_r = bignum("0", size=40, color=C.CREAM).next_to(gauge_3d, RIGHT, buff=0.45)
+        end_l = bignum("100", size=40, color=C.CREAM).next_to(gauge_3d, LEFT, buff=0.45)
+        ends = VGroup(end_r, end_l)
+
+        return plate, head, dict(halo=halo, gauge=gauge_3d, ends=ends), context
 
     def construct(self):
-        plate, head, gauges, context = self.build()
-        chunks = [context]
-        for g in gauges.values():
-            chunks += [g["halo"], g["static"], g["disc"], g["dynamic"], g["ends"], g["name"], g["number"]]
+        plate, head, g, context = self.build()
+        chunks = [context, g["halo"], g["gauge"], g["ends"]]
 
         def _animate(scene, _placed_head):
-            spec, g = GAUGES["iraq"], gauges["iraq"]
             kb_wait(scene, plate, "s05.iraq.name")
             scene.play(
                 pop_in(g["halo"]),
-                pop_in(g["static"]),
-                pop_in(g["disc"]),
                 pop_in(g["ends"]),
                 run_time=min(0.6, scene.dur("s05.iraq.name")),
             )
-            tracker = ValueTracker(0.0)
-            dyn = make_gauge_dynamic(
-                spec["center"],
-                spec["radius"],
-                tracker,
-                spec["accent"],
-                spec["deep"],
-                spec["light"],
-            )
-            scene.add(dyn)
             kb_wait(scene, plate, "s05.iraq.value")
             scene.play(
-                tracker.animate.set_value(spec["value"]),
-                pop_in(g["number"], shift=UP * 0.12),
-                pop_in(g["name"], shift=UP * 0.1),
-                run_time=scene.dur("s05.iraq.value", cap=1.8),
+                pop_in(g["gauge"], shift=UP * 0.14),
+                run_time=scene.dur("s05.iraq.value", cap=1.4),
                 rate_func=ease_out_cubic,
             )
-            dyn.clear_updaters()
-            scene.remove(dyn)
-            scene.add(g["dynamic"])
-            chunks.append(dyn)
 
         cine(
             self, plate, head, chunks, mode="custom",
@@ -559,32 +502,33 @@ class S06Title(Scene):
     def build(self):
         plate = bg(
             "cuneiform.jpg",
-            darken=0.62,
-            tint=0.16,
-            scrims=(("left", 0.92, 0.56), ("top", 0.80, 0.38), ("bottom", 0.84, 0.42)),
+            darken=0.38,
+            tint=0.22,
+            scrims=(("left", 0.92, 0.58), ("top", 0.86, 0.44), ("bottom", 0.88, 0.48)),
         )
+        head = headline("«حيث بدأت الكتابة، تبدأ الدولة الرقمية»", size=50)
+        head.head_buff = SMPTE_TOP_BUFF
+
         tag = big("بلا مصدر رسمي", size=42, color=CORAL)
-        tag.to_edge(UP, buff=1.22)
+        tag.to_edge(UP, buff=1.58)
 
         chip = emblem_medallion(
             "cpu-fill",
             color=TEAL,
-            radius=1.48,
+            radius=1.18,
             fill=C.SURFACE_DEEP,
-            icon_scale=1.15,
+            icon_scale=1.12,
             stroke_width=5,
         )
-        chip.next_to(tag, DOWN, buff=0.30).to_edge(LEFT, buff=1.85)
-        chip_glow = glow((45, 212, 191), width=6.2, alpha=95)
+        chip.next_to(tag, DOWN, buff=0.24).to_edge(LEFT, buff=2.15)
+        chip_glow = glow((45, 212, 191), width=5.4, alpha=95)
         chip_glow.move_to(chip.get_center())
 
-        now = big("رقاقة اليوم", size=58, color=CREAM)
-        now.next_to(chip, DOWN, buff=0.32)
-        clay = big("لوح طين", size=58, color=CREAM)
-        clay.to_edge(RIGHT, buff=1.95).align_to(now, DOWN)
+        now = big("رقاقة اليوم", size=54, color=CREAM)
+        now.next_to(chip, DOWN, buff=0.24)
+        clay = big("لوح طين", size=54, color=CREAM)
+        clay.to_edge(RIGHT, buff=2.15).align_to(now, DOWN)
 
-        head = headline("«حيث بدأت الكتابة، تبدأ الدولة الرقمية»", size=54)
-        head.head_buff = 0.36
         return plate, head, [chip_glow, chip, clay, now, tag]
 
     def construct(self):
@@ -618,21 +562,21 @@ class S07NameShrink(Scene):
     def build(self):
         plate = bg(
             "ziggurat_first.jpg",
-            darken=0.72,
-            tint=0.28,
-            scrims=(("top", 0.72, 0.45), ("bottom", 0.82, 0.45)),
+            darken=0.38,
+            tint=0.30,
+            scrims=(("top", 0.82, 0.48), ("bottom", 0.88, 0.50)),
         )
-        keep = fit(big("وزارة الاقتصاد الرقمي والحوكمة", size=64, color=CREAM), 12.4)
-        keep.to_edge(UP, buff=1.08)
+        keep = fit(big("وزارة الاقتصاد الرقمي والحوكمة", size=60, color=CREAM), 10.6)
+        keep.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.08)
 
-        drop1 = big("والعلوم", size=60, color=CORAL)
-        drop1.next_to(keep, DOWN, buff=0.45).to_edge(RIGHT, buff=1.45).rotate(-0.15)
+        drop1 = big("والعلوم", size=58, color=CORAL)
+        drop1.next_to(keep, DOWN, buff=0.38).to_edge(RIGHT, buff=1.65).rotate(-0.12)
 
-        drop2 = big("والتكنولوجيا", size=60, color=C.CORAL_LIGHT)
-        drop2.next_to(drop1, DOWN, buff=0.28).to_edge(LEFT, buff=1.15).rotate(0.13)
+        drop2 = big("والتكنولوجيا", size=58, color=C.CORAL_LIGHT)
+        drop2.next_to(drop1, DOWN, buff=0.22).to_edge(LEFT, buff=1.65).rotate(0.10)
 
-        q = big("ليش اختفى الباقي؟", size=64, color=GOLD)
-        q.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        q = big("ليش اختفى الباقي؟", size=60, color=GOLD)
+        q.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         return plate, None, [keep, drop1, drop2, q]
 
     def construct(self):
@@ -680,26 +624,26 @@ class S08PaperMaze(Scene):
     def build(self):
         plate = bg(
             "ch08_10/archive_shelves.jpg",
-            darken=0.52,
+            darken=0.40,
             tint=0.34,
-            scrims=(("bottom", 0.78, 0.42), ("top", 0.82, 0.46), ("right", 0.6, 0.42)),
+            scrims=(("bottom", 0.84, 0.46), ("top", 0.84, 0.46), ("right", 0.68, 0.46)),
         )
         pts = [
-            [5.95, -2.65, 0],
-            [3.35, -2.38, 0],
-            [3.35, -1.42, 0],
-            [0.85, -1.20, 0],
-            [0.85, -2.14, 0],
-            [-1.55, -1.92, 0],
-            [-1.55, -1.00, 0],
-            [-4.05, -0.78, 0],
+            [5.30, -2.28, 0],
+            [3.05, -2.02, 0],
+            [3.05, -1.16, 0],
+            [0.75, -0.94, 0],
+            [0.75, -1.80, 0],
+            [-1.45, -1.60, 0],
+            [-1.45, -0.78, 0],
+            [-3.85, -0.58, 0],
         ]
         path_pair = path_mob(pts, color=GOLD, width=8, glow_width=24)
         path_glow, main_path = path_pair[0], path_pair[1]
         spurs = VGroup()
         for spur_pts in (
-            [[3.35, -1.42, 0], [4.85, -1.25, 0]],
-            [[-1.55, -1.92, 0], [-3.05, -1.75, 0]],
+            [[3.05, -1.16, 0], [4.45, -1.00, 0]],
+            [[-1.45, -1.60, 0], [-2.85, -1.44, 0]],
         ):
             spur = VMobject(color=CORAL, stroke_width=6, stroke_opacity=0.85)
             spur.set_points_as_corners(spur_pts)
@@ -709,10 +653,10 @@ class S08PaperMaze(Scene):
         door = glow((255, 205, 110), width=4.2, alpha=170)
         door.move_to(pts[-1])
 
-        citizen = big("المواطن", size=88, color=CREAM)
-        maze = fit(big("متاهة معاملات", size=60, color=GOLD), 5.4)
-        title_block = VGroup(citizen, maze).arrange(DOWN, buff=0.26)
-        title_block.to_edge(RIGHT, buff=0.95).to_edge(UP, buff=0.95)
+        citizen = big("المواطن", size=84, color=CREAM)
+        maze = fit(big("متاهة معاملات", size=58, color=GOLD), 5.2)
+        title_block = VGroup(citizen, maze).arrange(DOWN, buff=0.24)
+        title_block.to_edge(RIGHT, buff=SMPTE_SIDE_BUFF).to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06)
         return plate, None, [door, path_glow, path, checks, citizen, maze]
 
     def construct(self):

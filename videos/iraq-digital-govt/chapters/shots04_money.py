@@ -42,66 +42,71 @@ class S21TradeJump(Scene):
     def construct(self):
         columns = [
             ("4", 4.0, MUTED, False,
-             rtl_row(big("تشرين الأول", size=44, color=CREAM),
-                     bignum("2026", size=46, color=CREAM), buff=0.18),
-             big("بلا سنة", size=40, color=MUTED)),
+             big("تشرين الأول", size=38, color=CREAM),
+             rtl_row(bignum("2026", size=38, color=CREAM),
+                     big("بلا سنة", size=38, color=MUTED), buff=0.14)),
             ("5.5", 5.5, CREAM, False,
-             rtl_row(bignum("4", size=46, color=CREAM),
-                     big("تشرين الثاني", size=44, color=CREAM), buff=0.18),
-             bignum("2025", size=46, color=CREAM)),
+             rtl_row(bignum("4", size=38, color=CREAM),
+                     big("تشرين الثاني", size=38, color=CREAM), buff=0.12),
+             bignum("2025", size=38, color=CREAM)),
             ("5.6", 5.6, GOLD, True,
-             rtl_row(bignum("23", size=46, color=GOLD),
-                     big("تشرين الثاني", size=44, color=GOLD), buff=0.18),
-             big("بلا سنة", size=40, color=GOLD)),
+             rtl_row(bignum("23", size=38, color=GOLD),
+                     big("تشرين الثاني", size=38, color=GOLD), buff=0.12),
+             big("بلا سنة", size=38, color=GOLD)),
         ]
         unit = _fit_w(
-            rtl_row(big("التجارة الإلكترونية", size=50, color=CREAM),
-                    big("مليار دولار", size=44, color=GOLD), buff=0.26),
-            10.2,
+            rtl_row(big("التجارة الإلكترونية", size=48, color=CREAM),
+                    big("مليار دولار", size=42, color=GOLD), buff=0.24),
+            10.0,
         )
-        unit.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(RIGHT * 0.45)
-        clamp_container(unit, max_width=10.4)
+        unit.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.04).shift(RIGHT * 0.30)
+        clamp_container(unit, max_width=10.2)
 
         chart_3d = bar_chart_3d(
             [4.0, 5.5, 5.6],
             colors=[C.INDIGO_SOFT, C.MUTED, GOLD],
             max_value=5.6,
-            bar_width=1.28,
-            bar_depth=0.66,
-            max_height=1.85,
-            spacing=2.65,
+            bar_width=1.08,
+            bar_depth=0.56,
+            max_height=1.06,
+            spacing=3.30,
             rtl=True,
             base_color=C.SURFACE,
             tilt_deg=(10, -8),
         )
         frame_3d_safe(chart_3d)
-        chart_3d.next_to(unit, DOWN, buff=0.62)
-        clamp_container(chart_3d, max_width=10.8)
+        chart_3d.next_to(unit, DOWN, buff=0.44)
+        clamp_container(chart_3d, max_width=11.4)
 
-        baseline = bar(10.8, 0.07, CREAM, opacity=0.8)
+        baseline = bar(11.2, 0.07, CREAM, opacity=0.8)
         baseline.next_to(chart_3d.base, DOWN, buff=-0.04)
         clamp_safe(baseline)
 
         steps = []
         for idx, (label, value, color, hero, date, qual) in enumerate(columns):
             col = chart_3d.bars[idx]
-            val = counter(value, size=82, color=color,
+            val = counter(value, size=68, color=color,
                           decimals=0 if value == int(value) else 1)
-            val.next_to(col, UP, buff=0.22)
-            _fit_w(date, 3.3).next_to(baseline, DOWN, buff=0.26)
+            val.next_to(col, UP, buff=0.12)
+            _fit_w(date, 3.10).next_to(baseline, DOWN, buff=0.12)
             date.set_x(col.get_center()[0])
-            _fit_w(qual, 3.3).next_to(date, DOWN, buff=0.18)
-            qual.set_x(col.get_center()[0])
+            if label == "5.6":
+                date.shift(LEFT * 0.28)
+            elif label == "4":
+                date.shift(RIGHT * 0.16)
+            _fit_w(qual, 3.10).next_to(date, DOWN, buff=0.06)
+            qual.set_x(date.get_center()[0])
             clamp_safe(val)
             clamp_safe(date)
             clamp_safe(qual)
 
             extra = []
             if label == "4":
-                val.shift(LEFT * 0.34)
-                approx = big("حوالي", size=40, color=color)
-                approx.next_to(val, RIGHT, buff=0.16).align_to(val, UP)
-                clamp_safe(approx)
+                val.shift(LEFT * 0.72)
+                approx = big("حوالي", size=38, color=color)
+                approx.next_to(val, RIGHT, buff=0.14).align_to(val, DOWN)
+                pair = Group(val, approx)
+                clamp_container(pair, max_width=3.2)
                 extra.append(approx)
             if hero:
                 halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.8, alpha=115)
@@ -111,12 +116,12 @@ class S21TradeJump(Scene):
                       (label + "v", Group(val, date, qual, *extra), "count")]
 
         verdict = _fit_w(
-            rtl_row(big("بالدينار", size=46, color=CORAL),
-                    big("— خطأ وحدة", size=46, color=CORAL), buff=0.18),
-            10.2,
+            rtl_row(big("بالدينار", size=42, color=CORAL),
+                    big("— خطأ وحدة", size=42, color=CORAL), buff=0.18),
+            10.0,
         )
-        verdict.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
-        clamp_container(verdict, max_width=10.4)
+        verdict.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.14)
+        clamp_container(verdict, max_width=10.2)
 
         plate_mob = CH02_PLATES.ext_plate(
             "ch05_07/terminal_cranes.jpg", darken=0.34, tint=0.46,
@@ -134,8 +139,8 @@ class S21TradeJump(Scene):
 class S21bDinarConversion(Scene):
     """RTL unit conversion: 5.6B IQD / 1,310 = ~$4.3M with 3D central-bank rate plaque."""
     def construct(self):
-        title = _fit_w(big("خطأ وحدة مرجّح", size=68, color=CORAL), 7.2)
-        title.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(RIGHT * 0.35)
+        title = _fit_w(big("خطأ وحدة مرجّح", size=66, color=CORAL), 7.0)
+        title.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06).shift(RIGHT * 0.30)
         clamp_safe(title)
 
         dinar = VGroup(
@@ -155,7 +160,7 @@ class S21bDinarConversion(Scene):
         ).arrange(DOWN, buff=0.14)
         equation = rtl_row(dinar, rate, arrow, result, buff=0.28)
         equation.next_to(title, DOWN, buff=0.40)
-        clamp_container(equation, max_width=10.8)
+        clamp_container(equation, max_width=10.4)
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.8, alpha=85)
         halo.move_to(result.get_center())
 
@@ -229,13 +234,13 @@ class S24SocialAds(Scene):
         halo = CH02_PLATES.glow_mob((255, 190, 110), width=6.6, alpha=72)
         halo.move_to(right_col.get_center())
 
-        empty = _fit_w(big("بلا مكاتب محلية", size=68, color=CORAL), 5.4)
-        empty.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        empty = _fit_w(big("بلا مكاتب محلية", size=62, color=CORAL), 5.0)
+        empty.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_safe(empty)
 
         stream = Arrow(
-            right_col.get_left() + LEFT * 0.25 + DOWN * 0.45,
-            empty.get_top() + RIGHT * 0.65 + UP * 0.35,
+            right_col.get_left() + LEFT * 0.25 + DOWN * 0.35,
+            empty.get_top() + RIGHT * 0.55 + UP * 0.35,
             color=CORAL, stroke_width=8, buff=0,
             max_tip_length_to_length_ratio=0.10,
         )
@@ -246,31 +251,31 @@ class S24SocialAds(Scene):
 
         medallions = Group()
         for prop, r, icon_name, color in (
-                (0.14, 0.56, "megaphone", GOLD),
-                (0.46, 0.50, "play-circle-fill", CORAL),
-                (0.76, 0.44, "chat-dots-fill", SKY)):
+                (0.14, 0.52, "megaphone", GOLD),
+                (0.46, 0.46, "play-circle-fill", CORAL),
+                (0.76, 0.42, "chat-dots-fill", SKY)):
             med = Circle(radius=r, fill_color=C.SURFACE_DEEP,
                          fill_opacity=0.92, stroke_color=color, stroke_width=5)
-            med.move_to(stream.point_from_proportion(prop)).shift(UP * 0.95)
+            med.move_to(stream.point_from_proportion(prop)).shift(UP * 0.85)
             clamp_safe(med)
             glyph = support_icon(icon_name, color, r * 1.15).move_to(med.get_center())
             medallions.add(Group(med, glyph))
 
-        out_lab = _fit_w(big("أموالها لبرّا", size=44, color=C.GOLD_LIGHT), 3.2)
-        out_lab.next_to(stream, DOWN, buff=0.28).shift(RIGHT * 0.95)
+        out_lab = _fit_w(big("أموالها لبرّا", size=46, color=C.GOLD_LIGHT), 3.6)
+        out_lab.next_to(right_col, DOWN, buff=0.55).align_to(right_col, RIGHT)
         clamp_safe(out_lab)
         outflow = Group(stream_glow, stream, medallions, out_lab)
 
         plate_mob = CH02_PLATES.ext_plate(
             "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
-            darken=0.58, tint=0.14, focus=(0.42, 0.52), sat=1.14,
+            darken=0.42, tint=0.20, focus=(0.42, 0.52), sat=1.10,
             scrims=(("right", 0.88, 0.52), ("bottom", 0.92, 0.62),
-                    ("top", 0.55, 0.32), ("left", 0.85, 0.60)),
+                    ("top", 0.65, 0.36), ("left", 0.88, 0.60)),
         )
         show(self, "S24", plate_mob, None,
              [("إعلانات", Group(halo, ads), "rise"),
               ("ميديا", Group(social, rule), "rise"),
-              ("بلا", empty, "rise"), ("مكاتب", None, "none"),
+              ("بلا", empty, "rise"), ("مكاتب", empty, "pulse"),
               ("لبرّا", outflow, "pop")])
         _play_rehook_beat(
             self, "rehook.ch04_math_twist", "المفاجأة اللي تغيّر الحساب",
@@ -285,32 +290,32 @@ class S25WhoPays(Scene):
     """Photographic dominoes falling right-to-left over Baghdad street."""
     def construct(self):
         def domino(rel, label, color, tilt, foc=(0.5, 0.45)):
-            photo = CH02_PLATES.photo_obj(rel, width=2.95, ratio=1.18, rim=color,
+            photo = CH02_PLATES.photo_obj(rel, width=2.45, ratio=1.15, rim=color,
                                           focus=foc, tilt=tilt, darken=1.0)
-            lab = (big_hamza(label, 56, CREAM) if label.startswith("إ")
-                   else big(label, size=56, color=CREAM))
-            lab.next_to(photo, DOWN, buff=0.22).rotate(tilt * math.pi / 180)
+            lab = (big_hamza(label, 48, CREAM) if label.startswith("إ")
+                   else big(label, size=48, color=CREAM))
+            lab.next_to(photo, DOWN, buff=0.18).rotate(tilt * math.pi / 180)
             g = Group(photo, lab)
             g._from_rot = -tilt * math.pi / 180
             return g
 
-        q = _fit_w(big("منو يدفع؟", size=92, color=CREAM), 5.8)
-        q.to_edge(UP, buff=SMPTE_TOP_BUFF).to_edge(RIGHT, buff=SMPTE_SIDE_BUFF)
+        q = _fit_w(big("منو يدفع؟", size=84, color=CREAM), 5.6)
+        q.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.04).to_edge(RIGHT, buff=SMPTE_SIDE_BUFF)
         clamp_safe(q)
+
+        arrow = VGroup(*[
+            Dot(ORIGIN, radius=0.085, color=GOLD) for _ in range(5)
+        ]).arrange(LEFT, buff=0.95).next_to(q, DOWN, buff=0.22).set_x(0.0)
+        clamp_safe(arrow)
 
         d1 = domino("delivery_boxes.jpg", "توصيل", CORAL, -7, (0.62, 0.55))
         d2 = domino("ch11_14/mutanabbi_market.jpg", "محل", GOLD, -5, (0.5, 0.42))
         d3 = domino("ch11_14/mutanabbi.jpg", "مواطن", TEAL, -3, (0.5, 0.45))
-        row = Group(d3, d2, d1).arrange(RIGHT, buff=0.58)
-        d2.shift(DOWN * 0.12)
-        d3.shift(DOWN * 0.24)
-        row.next_to(q, DOWN, buff=0.45).set_x(0.0)
-        clamp_container(row, max_width=10.8)
-
-        arrow = VGroup(*[
-            Dot(ORIGIN, radius=0.085, color=GOLD) for _ in range(5)
-        ]).arrange(LEFT, buff=0.95).next_to(row, UP, buff=0.16)
-        clamp_safe(arrow)
+        row = Group(d3, d2, d1).arrange(RIGHT, buff=0.65)
+        d2.shift(DOWN * 0.10)
+        d3.shift(DOWN * 0.20)
+        row.next_to(arrow, DOWN, buff=0.22).set_x(0.0)
+        clamp_container(row, max_width=10.4)
 
         plate_mob = CH02_PLATES.ext_plate(
             "ch05_07/baghdad_path.jpg", darken=0.42, tint=0.4,
@@ -351,7 +356,7 @@ class S26MarketReality(Scene):
         lab = _fit_w(big("كاش عند الباب", size=60, color=ensure_contrast(GOLD, C.BG)), 4.2)
         cash_col = Group(seller, cash_img, lab).arrange(DOWN, buff=0.30)
 
-        layout = Group(cash_col, phone_hw).arrange(RIGHT, buff=1.15).move_to(ORIGIN)
+        layout = Group(cash_col, phone_hw).arrange(RIGHT, buff=1.15).move_to(ORIGIN).shift(UP * 0.22)
         clamp_container(layout)
         # Re-anchor relational next_to after group placement
         seller.next_to(cash_img, UP, buff=0.32)
@@ -488,7 +493,7 @@ class S29TheMath(Scene):
         )
         bottom_row = Group(alt_card, scenario).arrange(RIGHT, buff=0.65)
         clamp_container(bottom_row, max_width=10.4)
-        bottom_row.set_x(0).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        bottom_row.set_x(0).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_safe(bottom_row)
 
         plate_mob = CH02_PLATES.ext_plate(
@@ -513,21 +518,21 @@ class S29TheMath(Scene):
 class S29bImpossible840(Scene):
     """Impossible-ceiling scenario: $840M vs $1B track paired with 3D radial gauge."""
     def construct(self):
-        title = _fit_w(big("فرض المستحيل", size=74, color=CORAL), 6.2)
-        sub = _fit_w(big("كل المبيعات ربح صافي", size=42, color=CREAM), 8.0)
-        hdr = Group(title, sub).arrange(DOWN, buff=0.16).to_edge(UP, buff=SMPTE_TOP_BUFF)
+        title = _fit_w(big("فرض المستحيل", size=68, color=CORAL), 6.0)
+        sub = _fit_w(big("كل المبيعات ربح صافي", size=40, color=CREAM), 7.8)
+        hdr = Group(title, sub).arrange(DOWN, buff=0.12).to_edge(UP, buff=SMPTE_TOP_BUFF + 0.04)
         clamp_safe(hdr)
 
         hero = _fit_w(
-            rtl_row(counter(840, size=195, color=GOLD, decimals=0),
-                    big("مليون دولار", size=58, color=GOLD), buff=0.28),
-            6.2,
+            rtl_row(counter(840, size=176, color=GOLD, decimals=0),
+                    big("مليون دولار", size=54, color=GOLD), buff=0.26),
+            6.0,
         )
         gauge = radial_gauge_3d(
             0.84,
-            outer_radius=0.96,
-            inner_radius=0.66,
-            depth=0.24,
+            outer_radius=0.82,
+            inner_radius=0.56,
+            depth=0.22,
             color=GOLD,
             track_color=C.SURFACE_DEEP,
             center_label="84%",
@@ -537,49 +542,49 @@ class S29bImpossible840(Scene):
             tilt_deg=(14, -10),
         )
         frame_3d_safe(gauge)
-        mid_row = Group(hero, gauge).arrange(RIGHT, buff=0.85).next_to(hdr, DOWN, buff=0.24)
-        clamp_container(mid_row, max_width=10.4)
-        halo = CH02_PLATES.glow_mob((251, 113, 133), width=7.2, alpha=95)
+        mid_row = Group(hero, gauge).arrange(RIGHT, buff=0.85).next_to(hdr, DOWN, buff=0.18)
+        clamp_container(mid_row, max_width=10.2)
+        halo = CH02_PLATES.glow_mob((251, 113, 133), width=6.8, alpha=95)
         halo.move_to(hero.get_center())
 
-        track_w = 8.2
-        track = bar(track_w, 0.66, C.SURFACE_DEEP, opacity=0.94)
+        track_w = 7.2
+        track = bar(track_w, 0.58, C.SURFACE_DEEP, opacity=0.94)
         track.set_stroke(CREAM, width=3, opacity=0.7)
-        track.next_to(mid_row, DOWN, buff=0.34).shift(RIGHT * 0.85)
+        track.next_to(mid_row, DOWN, buff=0.24).shift(RIGHT * 0.95)
         clamp_safe(track)
 
         fill_w = track_w * 0.84
-        fill = bar(fill_w, 0.66, GOLD, opacity=0.98)
+        fill = bar(fill_w, 0.58, GOLD, opacity=0.98)
         fill.move_to(track.get_center()).align_to(track, RIGHT)
 
         gap_w = track_w - fill_w
-        gap_fill = bar(gap_w, 0.66, CORAL, opacity=0.08)
+        gap_fill = bar(gap_w, 0.58, CORAL, opacity=0.08)
         gap_fill.move_to(track.get_center()).align_to(track, LEFT)
         gap_box = DashedVMobject(
-            Rectangle(width=gap_w, height=0.66, fill_opacity=0,
+            Rectangle(width=gap_w, height=0.58, fill_opacity=0,
                       stroke_color=CORAL, stroke_width=5),
             num_dashes=24,
         ).move_to(gap_fill.get_center())
         gap = Group(gap_fill, gap_box)
 
-        gap_lab = rtl_row(big("أقل بـ", size=48, color=CORAL),
-                          bignum("160", size=58, color=CORAL),
-                          big("مليون", size=48, color=CORAL), buff=0.20)
-        gap_lab.next_to(gap_fill, DOWN, buff=0.32)
-        clamp_safe(gap_lab)
-        leader = Line(gap_fill.get_bottom() + DOWN * 0.06,
-                      gap_lab.get_top() + UP * 0.06,
-                      color=CORAL, stroke_width=4, stroke_opacity=0.6)
-
-        boundary = Line(UP * 0.56, DOWN * 0.56, color=CREAM, stroke_width=8)
+        boundary = Line(UP * 0.48, DOWN * 0.48, color=CREAM, stroke_width=8)
         boundary.move_to(track.get_left())
         billion_lab = _fit_w(
-            rtl_row(bignum("1", size=46, color=CREAM),
-                    big("مليار", size=42, color=CREAM), buff=0.14),
-            1.95,
+            rtl_row(bignum("1", size=44, color=CREAM),
+                    big("مليار", size=40, color=CREAM), buff=0.14),
+            1.85,
         )
         billion_lab.next_to(boundary, LEFT, buff=0.18)
         clamp_safe(billion_lab)
+
+        gap_lab = rtl_row(big("أقل بـ", size=42, color=CORAL),
+                          bignum("160", size=50, color=CORAL),
+                          big("مليون", size=42, color=CORAL), buff=0.18)
+        gap_lab.next_to(track, DOWN, buff=0.26).align_to(gap_fill, LEFT).shift(RIGHT * 0.25)
+        clamp_safe(gap_lab)
+        leader = Line(gap_fill.get_bottom() + DOWN * 0.04,
+                      [gap_fill.get_center()[0], gap_lab.get_top()[1] + 0.04, 0],
+                      color=CORAL, stroke_width=4, stroke_opacity=0.6)
 
         plate_mob = CH02_PLATES.ext_plate(
             "s29b_ecommerce_tax_ceiling.jpg", darken=0.42, tint=0.36,
@@ -599,9 +604,9 @@ class S22OutsideTax(Scene):
     """Global night earth: outbound arcs from Iraq showing operations outside tax net."""
     def construct(self):
         plate_mob = CH02_PLATES.plate(
-            "earth_night.jpg", darken=0.78, tint=0.2,
-            focus=(0.52, 0.42), sat=1.2,
-            scrims=(("bottom", 0.92, 0.55), ("top", 0.85, 0.42),
+            "earth_night.jpg", darken=0.44, tint=0.24,
+            focus=(0.52, 0.42), sat=1.16,
+            scrims=(("bottom", 0.92, 0.55), ("top", 0.88, 0.44),
                     ("left", 0.65, 0.45)),
         )
         home = Dot(ORIGIN, radius=0.22, color=GOLD).shift(RIGHT * 0.5 + UP * 0.85)
@@ -623,10 +628,12 @@ class S22OutsideTax(Scene):
 
         abroad = _fit_w(big("خارج العراق", size=56, color=CREAM), 4.8)
         tax = _fit_w(big("خارج التحصيل", size=56, color=CORAL), 4.6)
-        bottom_row = Group(abroad, tax).arrange(RIGHT, buff=1.35).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        bottom_row = Group(abroad, tax).arrange(RIGHT, buff=1.35).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(bottom_row)
 
-        show(self, "S22", plate_mob, headline("تشتغل من برّه", size=66),
+        head = headline("تشتغل من برّه", size=62)
+        head.head_buff = SMPTE_TOP_BUFF
+        show(self, "S22", plate_mob, head,
              [("عملياتها", halo, "fade"), ("مراكز", home, "pulse"),
               ("خارج", arcs, "draw"), ("البلاد", abroad, "rise"),
               ("التحصيل", tax, "rise")])
@@ -639,10 +646,10 @@ class S27SavingClaim(Scene):
     """Armoured vault door with $150M counter hero and single critical question."""
     def construct(self):
         question = _fit_w(
-            question_row("توفير لو تخمين", size=68, color=CREAM, qcolor=CORAL),
-            7.4,
+            question_row("توفير لو تخمين", size=64, color=CREAM, qcolor=CORAL),
+            7.2,
         )
-        question.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(RIGHT * 0.45)
+        question.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06).shift(RIGHT * 0.35)
         clamp_safe(question)
 
         cnt = _fit_w(counter(150, size=245, color=GOLD), 5.4)
@@ -655,10 +662,10 @@ class S27SavingClaim(Scene):
 
         plate_mob = CH02_PLATES.ext_plate(
             "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
-            darken=0.66, tint=0.2, focus=(0.4, 0.5),
+            darken=0.42, tint=0.24, focus=(0.4, 0.5),
             zoom=1.12, sat=0.92, con=1.18, crop=(0.0, 0.0, 0.88, 1.0),
-            scrims=(("right", 0.86, 0.6), ("bottom", 0.84, 0.44),
-                    ("top", 0.66, 0.38), ("left", 0.45, 0.4)),
+            scrims=(("right", 0.88, 0.60), ("bottom", 0.86, 0.46),
+                    ("top", 0.72, 0.40), ("left", 0.50, 0.40)),
         )
         show(self, "S27", plate_mob, None,
              [("مية", halo, "fade"), ("وخمسين", cnt, "count"),
@@ -691,10 +698,12 @@ class S28SalesNotProfit(Scene):
         halo.move_to(neq.get_center())
 
         plate_mob = CH02_PLATES.ext_plate(
-            "card_laptop.jpg", darken=0.46, tint=0.34,
+            "card_laptop.jpg", darken=0.42, tint=0.34,
             focus=(0.45, 0.5), sat=1.14,
-            scrims=(("bottom", 0.92, 0.56), ("top", 0.80, 0.44)),
+            scrims=(("bottom", 0.92, 0.56), ("top", 0.84, 0.44)),
         )
-        show(self, "S28", plate_mob, headline("مبيعات مو أرباح", size=72),
+        head = headline("مبيعات مو أرباح", size=66)
+        head.head_buff = SMPTE_TOP_BUFF
+        show(self, "S28", plate_mob, head,
              [("خمسة", sales, "rise"), ("مو", halo, "fade"),
               ("أرباح", neq, "pop"), ("صافي", profit, "rise")])

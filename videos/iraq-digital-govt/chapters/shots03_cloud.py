@@ -63,10 +63,10 @@ class S18CloudPromise(Scene):
             cloud_pool.add(_pool)
 
         plate_mob = CH02_PLATES.ext_plate(
-            "s18_iraqi_cloud_promise.jpg", darken=0.58, tint=0.3,
-            focus=(0.55, 0.5), sat=1.16, crop=(0.16, 0.0, 1.0, 1.0),
-            scrims=(("left", 0.84, 0.56), ("bottom", 0.84, 0.44),
-                    ("top", 0.66, 0.36)),
+            "s18_iraqi_cloud_promise.jpg", darken=0.40, tint=0.30,
+            focus=(0.55, 0.5), sat=1.12, crop=(0.16, 0.0, 1.0, 1.0),
+            scrims=(("left", 0.88, 0.56), ("bottom", 0.88, 0.46),
+                    ("top", 0.72, 0.38)),
         )
         show(self, "S18", plate_mob, None,
              [("توطين", Group(halo, cloud_pool), "fade"),
@@ -80,43 +80,43 @@ class S19CloudExists(Scene):
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
             "s19_national_cloud_2023.jpg", "s19_datacenter_transfer_2025.jpg",
-            darken=0.74, tint=0.20, seam=0.5,
-            rfocus=(0.52, 0.5), lfocus=(0.55, 0.5), rsat=1.14, lsat=1.18,
-            scrims=(("top", 0.62, 0.36), ("bottom", 0.92, 0.50)),
+            darken=0.42, tint=0.26, seam=0.5,
+            rfocus=(0.52, 0.5), lfocus=(0.55, 0.5), rsat=1.12, lsat=1.14,
+            scrims=(("top", 0.78, 0.42), ("bottom", 0.92, 0.50)),
         )
 
         def side(year, label, sub, color):
-            items = [bignum(year, size=94, color=color),
-                     big(label, size=48, color=CREAM)]
+            items = [bignum(year, size=86, color=color),
+                     big(label, size=46, color=CREAM)]
             if sub:
                 items.append(big(sub, size=40, color=color))
-            return _fit_w(VGroup(*items).arrange(DOWN, buff=0.10), 4.6)
+            return _fit_w(VGroup(*items).arrange(DOWN, buff=0.08), 4.4)
 
         y23 = side("2023", "مركز قائم", None, TEAL)
         y25 = side("2026", "مذكرة تعاون", None, GOLD)
 
         med23 = building_tower_3d(
             floors=2,
-            width=1.40,
-            depth=1.00,
-            floor_height=0.50,
+            width=1.35,
+            depth=0.95,
+            floor_height=0.46,
             accent=TEAL,
             body_color=C.TEAL_DEEP,
             icon_name="cloud-check-fill",
             tilt_deg=(10, -14),
         )
         frame_3d_safe(med23)
-        med23.scale_to_fit_height(1.95)
+        med23.scale_to_fit_height(1.70)
 
-        med25 = support_icon("file-earmark-text-fill", GOLD, 1.65)
+        med25 = support_icon("file-earmark-text-fill", GOLD, 1.48)
 
-        col23 = Group(med23, y23).arrange(DOWN, buff=0.42)
-        col25 = Group(med25, y25).arrange(DOWN, buff=0.42)
-        cols = Group(col25, col23).arrange(RIGHT, buff=2.1, aligned_edge=DOWN).move_to(ORIGIN).shift(DOWN * 0.15)
-        clamp_container(cols)
+        col23 = Group(med23, y23).arrange(DOWN, buff=0.32)
+        col25 = Group(med25, y25).arrange(DOWN, buff=0.32)
+        cols = Group(col25, col23).arrange(RIGHT, buff=2.1, aligned_edge=DOWN).move_to(ORIGIN).shift(DOWN * 0.35)
+        clamp_container(cols, max_width=10.4, max_height=4.3)
 
-        halo23 = CH02_PLATES.glow_mob((45, 212, 191), width=6.2, alpha=78).move_to(y23.get_center())
-        halo25 = CH02_PLATES.glow_mob((240, 180, 41), width=6.2, alpha=78).move_to(y25.get_center())
+        halo23 = CH02_PLATES.glow_mob((45, 212, 191), width=6.0, alpha=78).move_to(y23.get_center())
+        halo25 = CH02_PLATES.glow_mob((240, 180, 41), width=6.0, alpha=78).move_to(y25.get_center())
 
         arrow_shaft = Arrow(
             med23.get_left() + LEFT * 0.18, med25.get_right() + RIGHT * 0.18,
@@ -129,12 +129,12 @@ class S19CloudExists(Scene):
         ])
         arrow = VGroup(arrow_shaft, dots)
 
-        cloud_glyph = support_icon("cloud-fill", TEAL, 1.25)
-        cloud_glyph.next_to(arrow_shaft, UP, buff=0.28)
-        cloud_q = qmark(size=84, color=GOLD).move_to(cloud_glyph.get_center())
+        cloud_glyph = support_icon("cloud-fill", TEAL, 0.96)
+        cloud_glyph.next_to(arrow_shaft, UP, buff=0.22)
+        cloud_q = qmark(size=72, color=GOLD).move_to(cloud_glyph.get_center())
         cloud = Group(cloud_glyph, cloud_q)
-        cloud_name = _fit_w(big("سحابة وطنية", size=46, color=CREAM), 3.4)
-        cloud_name.next_to(cloud_glyph, UP, buff=0.18)
+        cloud_name = _fit_w(big("سحابة وطنية", size=44, color=CREAM), 3.4)
+        cloud_name.next_to(cloud_glyph, UP, buff=0.14)
         clamp_safe(cloud_name)
 
         show(self, "S19", plate_mob, None,
@@ -178,11 +178,11 @@ class S19bGoogleCommerce(Scene):
             "كوميرس فقط", "مذكرة تعاون",
         )
 
-        year = bignum("2026", size=44, color=GOLD).to_edge(UP, buff=SMPTE_TOP_BUFF)
+        year = bignum("2026", size=44, color=GOLD).to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06)
         clamp_safe(year)
 
-        cards_row = Group(sign_col, meet_col).arrange(RIGHT, buff=1.55).next_to(year, DOWN, buff=0.25)
-        clamp_container(cards_row)
+        cards_row = Group(sign_col, meet_col).arrange(RIGHT, buff=1.15).next_to(year, DOWN, buff=0.22)
+        clamp_container(cards_row, max_width=10.2)
 
         meet_halo = CH02_PLATES.glow_mob((45, 212, 191), width=5.2, alpha=80).move_to(meet_card.get_center())
         sign_halo = CH02_PLATES.glow_mob((240, 180, 41), width=5.2, alpha=80).move_to(sign_card.get_center())
@@ -199,40 +199,42 @@ class S19bGoogleCommerce(Scene):
         path = VGroup(shaft_glow, shaft)
 
         verdict = _fit_w(
-            rtl_row(big("مذكرة", size=54, color=GOLD),
-                    bignum("≠", size=68, color=CORAL),
-                    big("مركز مشتغل", size=54, color=CREAM), buff=0.28),
-            8.4,
+            rtl_row(big("مذكرة", size=52, color=GOLD),
+                    bignum("≠", size=64, color=CORAL),
+                    big("مركز مشتغل", size=52, color=CREAM), buff=0.26),
+            8.2,
         )
-        verdict.next_to(cards_row, DOWN, buff=0.38)
-        clamp_container(verdict, max_width=10.4)
+        verdict.next_to(cards_row, DOWN, buff=0.30)
+        if verdict.get_bottom()[1] < -2.45:
+            verdict.to_edge(DOWN, buff=1.48)
+        clamp_container(verdict, max_width=10.2)
 
         show(self, "S19b", plate_mob, None,
              [("اجتمع", Group(meet_hdr, year), "pop"),
               ("كوكل", meet_card, "pop"),
               ("كوميرس", path, "draw"),
-              ("مذكرة", None, "none"),
+              ("مذكرة", meet_card, "pulse"),
               ("وقّعت", Group(sign_hdr, sign_card), "pop"),
-              ("استعداد", None, "none"),
+              ("استعداد", sign_card, "pulse"),
               ("مشتغل", verdict, "pop"),
-              ("ملزماً", None, "none")])
+              ("ملزماً", verdict, "pulse")])
 
 
 class S20CloudQuestion(Scene):
     """RTL decision fork from 2023 3D national center tower over Baghdad night plate."""
     def construct(self):
         plate_mob = CH02_PLATES.ext_plate(
-            "s20_cloud_parallel_or_continue.jpg", darken=0.60, tint=0.34,
-            focus=(0.38, 0.58), sat=1.18, blur=2, zoom=1.18,
-            scrims=(("right", 0.82, 0.55), ("left", 0.82, 0.58),
-                    ("top", 0.80, 0.44), ("bottom", 0.90, 0.50)),
+            "s20_cloud_parallel_or_continue.jpg", darken=0.42, tint=0.34,
+            focus=(0.38, 0.58), sat=1.14, blur=2, zoom=1.18,
+            scrims=(("right", 0.86, 0.55), ("left", 0.86, 0.58),
+                    ("top", 0.84, 0.44), ("bottom", 0.92, 0.50)),
         )
         source = _fit_w(
-            rtl_row(big("مركز", size=54, color=CREAM),
-                    bignum("2023", size=64, color=GOLD), buff=0.24),
+            rtl_row(big("مركز", size=52, color=CREAM),
+                    bignum("2023", size=62, color=GOLD), buff=0.24),
             6.2,
         )
-        source.to_edge(UP, buff=SMPTE_TOP_BUFF).shift(RIGHT * 0.45)
+        source.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06).shift(RIGHT * 0.35)
         clamp_safe(source)
 
         tower = building_tower_3d(
@@ -286,7 +288,7 @@ class S20CloudQuestion(Scene):
 
         show(self, "S20", plate_mob, None,
              [("الموجود", node, "pop"),
-              ("تكملون", None, "none"),
+              ("تكملون", node, "pulse"),
               ("موجودr", Group(source_pool, source), "rise"),
               ("يكمّلها", arr_up, "draw"),
               ("يكمّلهاr", Group(opt_pool, opt_up), "rise"),

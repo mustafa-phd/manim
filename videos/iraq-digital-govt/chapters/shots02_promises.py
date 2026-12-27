@@ -8,8 +8,7 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH02_PLATES,
                                show_cued as show)
 from pipeline.common import (CORAL, GOLD, TEAL, bar_chart_3d, clamp_safe,
                     deep_icon, frame_3d_safe, headline,
-                    institutional_plaque_3d, qmark as qmark,
-                    rtl_row)
+                    qmark as qmark, rtl_row)
 from components.shot_helpers import (H as H, SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, W as W, bar_rect as bar,
                                      clamp_container, path_mob,
@@ -37,10 +36,10 @@ class S09IraqPass(Scene):
         halo = CH02_PLATES.glow_mob((45, 212, 191), width=4.4, alpha=95)
         halo.move_to(ring.get_center())
         plate_mob = CH02_PLATES.ext_plate(
-            "fingerprint_macro_crop.jpg", darken=0.78, tint=0.16,
+            "fingerprint_macro_crop.jpg", darken=0.44, tint=0.22,
             focus=(0.42, 0.5), zoom=1.0, sat=1.12,
-            scrims=(("right", 0.8, 0.56), ("bottom", 0.8, 0.42),
-                    ("top", 0.55, 0.3)),
+            scrims=(("right", 0.84, 0.56), ("bottom", 0.84, 0.44),
+                    ("top", 0.65, 0.34)),
         )
         show(self, "S09", plate_mob, None,
              [("نبدي", halo, "fade"), ("بعراق", ring, "draw"),
@@ -64,10 +63,10 @@ class S10UrExisting(Scene):
         halo = CH02_PLATES.glow_mob((255, 190, 110), width=7.4, alpha=80)
         halo.move_to(year.get_center())
         plate_mob = CH02_PLATES.ext_plate(
-            "ziggurat.jpg", darken=0.66, tint=0.2,
-            focus=(0.36, 0.45), zoom=1.05, sat=1.16,
-            scrims=(("right", 0.84, 0.58), ("bottom", 0.8, 0.42),
-                    ("top", 0.58, 0.32)),
+            "ziggurat.jpg", darken=0.42, tint=0.24,
+            focus=(0.36, 0.45), zoom=1.05, sat=1.14,
+            scrims=(("right", 0.86, 0.58), ("bottom", 0.84, 0.44),
+                    ("top", 0.66, 0.36)),
         )
         show(self, "S10", plate_mob, None,
              [("وقبله", halo, "fade"),
@@ -81,15 +80,15 @@ class S11Counting(Scene):
     """Split 4K server cables (591 إلكترونية) vs paper inbox (457 ورقية) with 3D bars."""
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
-            "servers_cables.jpg", "inbox.jpg", darken=0.80, tint=0.16,
+            "servers_cables.jpg", "inbox.jpg", darken=0.34, tint=0.24,
             seam=0.5, rfocus=(0.5, 0.45), lfocus=(0.42, 0.5),
-            rzoom=1.08, rsat=1.18, lsat=1.02, rblur=5,
-            scrims=(("top", 0.78, 0.40), ("bottom", 0.90, 0.46)),
+            rzoom=1.08, rsat=1.10, lsat=0.95, rblur=5,
+            scrims=(("top", 0.88, 0.46), ("bottom", 0.92, 0.50)),
         )
-        lab_e = _fit_w(big("إلكترونية", size=72, color=TEAL), 4.2)
-        lab_p = big("ورقية", size=76, color=C.BAD)
-        top_labs = Group(lab_p, lab_e).arrange(RIGHT, buff=2.9)
-        top_labs.to_edge(UP, buff=SMPTE_TOP_BUFF)
+        lab_e = _fit_w(big("إلكترونية", size=68, color=TEAL), 4.0)
+        lab_p = big("ورقية", size=72, color=C.BAD)
+        top_labs = Group(lab_p, lab_e).arrange(RIGHT, buff=3.0)
+        top_labs.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06)
         clamp_container(top_labs)
         dark_lab_p = Group()
         for _ in range(2):
@@ -98,12 +97,40 @@ class S11Counting(Scene):
             dark_lab_p.add(_pool)
         dark_lab_p._is_ambient_glow = True
 
-        n_e = counter(591, size=128, color=TEAL)
-        n_e.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF).set_x(lab_e.get_center()[0])
+        ann = rtl_row(big("نيسان", size=42, color=CREAM),
+                      bignum("2025", size=46, color=GOLD), buff=0.20)
+        ann.next_to(top_labs, DOWN, buff=0.14).set_x(0.0)
+        clamp_safe(ann)
+
+        chart_3d = bar_chart_3d(
+            [591, 457],
+            colors=[TEAL, C.BAD],
+            max_value=650.0,
+            bar_width=0.88,
+            bar_depth=0.62,
+            max_height=1.45,
+            spacing=1.65,
+            rtl=True,
+            base_color=C.SURFACE,
+            tilt_deg=(12, -10),
+        )
+        frame_3d_safe(chart_3d)
+        chart_3d.scale(0.80).next_to(ann, DOWN, buff=0.18).set_x(0.0)
+        clamp_safe(chart_3d)
+
+        n_e = counter(591, size=116, color=TEAL)
+        n_e.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22).set_x(lab_e.get_center()[0])
         clamp_safe(n_e)
-        n_p = counter(457, size=128, color=C.BAD)
-        n_p.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF).set_x(lab_p.get_center()[0])
+        n_p = counter(457, size=116, color=C.BAD)
+        n_p.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22).set_x(lab_p.get_center()[0])
         clamp_safe(n_p)
+
+        med = Circle(radius=0.44, fill_color=C.SURFACE_DEEP, fill_opacity=0.94,
+                     stroke_color=GOLD, stroke_width=6)
+        med.move_to([0.0, n_e.get_center()[1], 0.0])
+        plus = bignum("+", size=80, color=GOLD).move_to(med.get_center())
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=2.8, alpha=110)
+        halo.move_to(med.get_center())
 
         dark_e = CH02_PLATES.glow_mob((8, 0, 26), width=6.4, alpha=200)
         dark_e.move_to(n_e.get_center())
@@ -114,33 +141,6 @@ class S11Counting(Scene):
         dark_p = CH02_PLATES.glow_mob((9, 3, 26), width=6.2, alpha=208)
         dark_p.scale_to_fit_height(3.0).move_to(n_p.get_center())
 
-        med = Circle(radius=0.48, fill_color=C.SURFACE_DEEP, fill_opacity=0.94,
-                     stroke_color=GOLD, stroke_width=6)
-        med.move_to(ORIGIN).shift(DOWN * 0.25)
-        plus = bignum("+", size=88, color=GOLD).move_to(med.get_center())
-        halo = CH02_PLATES.glow_mob((240, 180, 41), width=3.0, alpha=110)
-        halo.move_to(med.get_center())
-
-        ann = rtl_row(big("نيسان", size=44, color=CREAM),
-                      bignum("2025", size=48, color=GOLD), buff=0.20)
-        ann.next_to(med, UP, buff=0.85)
-        clamp_safe(ann)
-
-        chart_3d = bar_chart_3d(
-            [591, 457],
-            colors=[TEAL, C.BAD],
-            max_value=650.0,
-            bar_width=0.88,
-            bar_depth=0.62,
-            max_height=1.65,
-            spacing=1.45,
-            rtl=True,
-            base_color=C.SURFACE,
-            tilt_deg=(12, -10),
-        )
-        frame_3d_safe(chart_3d)
-        chart_3d.scale(0.84).move_to(med.get_center()).shift(DOWN * 0.08)
-        clamp_safe(chart_3d)
         show(self, "S11", plate_mob, None,
              [("591", Group(dark_e, glow_e, n_e, ann, chart_3d.base, chart_3d.bars[0]), "count"),
               ("457", Group(dark_p, glow_p, n_p, chart_3d.bars[1]), "count"),
@@ -153,47 +153,38 @@ class S11Counting(Scene):
 
 
 class S13SameName(Scene):
-    """Split fingerprint identity vs COVID antigen test macro with 3D plaques."""
+    """Split fingerprint identity vs COVID antigen test macro with clean box-free typography."""
     def construct(self):
-        def sign(color, tilt_ry, tag, icon_name):
-            g = institutional_plaque_3d(
-                title="عراق باس",
-                subtitle=tag,
-                icon_name=icon_name,
-                width=4.35,
-                height=1.95,
-                depth=0.30,
-                accent=color,
-                body_color=C.SURFACE,
-                title_size=46,
-                subtitle_size=38,
-                tilt_deg=(8, tilt_ry),
-            )
-            frame_3d_safe(g)
-            return g
+        def sign(color, tag, icon_name):
+            ic = deep_icon(icon_name, color, height=0.66)
+            t1 = big("عراق باس", size=54, color=CREAM)
+            t2 = big(tag, size=42, color=color)
+            rule = bar(3.4, 0.07, color)
+            return _fit_w(Group(ic, t1, t2, rule).arrange(DOWN, buff=0.14), 4.2)
 
-        right = sign(TEAL, -10, "التطبيق الجديد", "phone-fill")
-        left = sign(GOLD, 10, "فحوص كورونا", "shield-fill-exclamation")
-        signs = Group(left, right).arrange(RIGHT, buff=1.45)
-        signs.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        right = sign(TEAL, "التطبيق الجديد", "phone-fill")
+        left = sign(GOLD, "فحوص كورونا", "shield-fill-exclamation")
+        signs = Group(left, right).arrange(RIGHT, buff=1.55)
+        signs.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25)
         clamp_container(signs)
 
         nodetail = _fit_w(big("بلا تفاصيل", size=44, color=C.GOLD_LIGHT), 4.0)
         nodetail.next_to(right, UP, buff=0.28)
         clamp_safe(nodetail)
 
-        pts = [[0.14, 1.85, 0], [-0.16, 1.05, 0], [0.18, 0.25, 0],
-               [-0.15, -0.55, 0], [0.12, -1.35, 0], [-0.08, -2.10, 0]]
+        pts = [[0.14, 1.55, 0], [-0.16, 0.85, 0], [0.18, 0.15, 0],
+               [-0.15, -0.55, 0], [0.12, -1.25, 0], [-0.08, -1.95, 0]]
         crack = path_mob(pts, color=GOLD, width=6, glow_width=30)
-        mark = qmark(size=140, color=GOLD).to_edge(UP, buff=SMPTE_TOP_BUFF)
+        mark = qmark(size=118, color=GOLD).to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06)
         clamp_safe(mark)
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=5.6, alpha=105)
-        halo.move_to(ORIGIN).shift(DOWN * 0.4)
+        halo.move_to(ORIGIN).shift(DOWN * 0.25)
         plate_mob = CH02_PLATES.split_rel(
             "s13_iraqpass_identity.jpg", "covid_antigen_test.jpg",
-            darken=0.66, tint=0.16, seam=0.5,
+            darken=0.36, tint=0.24, seam=0.5,
             rfocus=(0.45, 0.5), rzoom=1.05,
-            lfocus=(0.82, 0.48), lzoom=1.42, lsat=1.06,
+            lfocus=(0.82, 0.48), lzoom=1.42, lsat=1.04,
+            scrims=(("top", 0.84, 0.44), ("bottom", 0.90, 0.50)),
         )
         show(self, "S13", plate_mob, None,
              [("الاسم", Group(right, nodetail), "rise"),
@@ -211,13 +202,13 @@ class S14UnifyOrRepeat(Scene):
         sign_text = big("عراق باس", size=58, color=GOLD)
         sign_rule = bar(sign_text.width * 0.9, 0.08, GOLD)
         sign = VGroup(sign_text, sign_rule).arrange(DOWN, buff=0.12)
-        sign.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        sign.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_safe(sign)
 
-        unify = _fit_w(big("توحيد أور", size=68, color=GOLD), 4.6)
-        repeat = big("تكرار", size=68, color=CREAM)
-        top_labs = Group(repeat, unify).arrange(RIGHT, buff=2.9)
-        top_labs.to_edge(UP, buff=SMPTE_TOP_BUFF)
+        unify = _fit_w(big("توحيد أور", size=66, color=GOLD), 4.5)
+        repeat = big("تكرار", size=66, color=CREAM)
+        top_labs = Group(repeat, unify).arrange(RIGHT, buff=2.8)
+        top_labs.to_edge(UP, buff=SMPTE_TOP_BUFF + 0.06)
         clamp_container(top_labs)
         unify_pool = Group()
         for _ in range(2):
@@ -259,10 +250,10 @@ class S14UnifyOrRepeat(Scene):
         streams = Group(stream_r, stream_l, nodes)
         plate_mob = CH02_PLATES.split_rel(
             "servers_cern.jpg", "servers_noir.jpg",
-            darken=0.7, tint=0.22, seam=0.5,
+            darken=0.42, tint=0.26, seam=0.5,
             rfocus=(0.52, 0.5), lfocus=(0.5, 0.5),
             lzoom=1.05, lsat=0.55, lblur=1,
-            scrims=(("top", 0.78, 0.42), ("bottom", 0.86, 0.46)),
+            scrims=(("top", 0.84, 0.44), ("bottom", 0.90, 0.48)),
         )
         show(self, "S14", plate_mob, None,
              [("فالاختبار", Group(halo, unify_pool), "fade"),
@@ -310,7 +301,7 @@ class S16DigitalDinar(Scene):
         chip.next_to(ring, UP + RIGHT, buff=-0.38).rotate(-0.18)
         coin = Group(coin_img, ring, chip)
 
-        trio = Group(bank, coin, ministry).arrange(RIGHT, buff=0.52).move_to(ORIGIN).shift(UP * 0.35)
+        trio = Group(bank, coin, ministry).arrange(RIGHT, buff=0.52).move_to(ORIGIN).shift(UP * 0.55)
         clamp_container(trio)
 
         support_shaft = DashedVMobject(
@@ -336,13 +327,13 @@ class S16DigitalDinar(Scene):
         )
         hero_arrow = VGroup(hero_glow, hero_main)
 
-        lab = _fit_w(big("دينار إلكتروني", size=68, color=GOLD), 4.4)
-        lab.next_to(ring, DOWN, buff=0.32)
+        lab = _fit_w(big("دينار إلكتروني", size=66, color=GOLD), 4.4)
+        lab.next_to(ring, DOWN, buff=0.26)
         clamp_safe(lab)
         plate_mob = CH02_PLATES.ext_plate(
-            "ch11_14/baghdad_night.jpg", darken=0.8, tint=0.3,
-            focus=(0.5, 0.5), sat=1.12,
-            scrims=(("bottom", 0.88, 0.48), ("top", 0.66, 0.38)),
+            "ch11_14/baghdad_night.jpg", darken=0.44, tint=0.30,
+            focus=(0.5, 0.5), sat=1.10,
+            scrims=(("bottom", 0.90, 0.50), ("top", 0.72, 0.40)),
         )
         show(self, "S16", plate_mob, None,
              [("تقني", ministry, "rise"),
@@ -370,9 +361,9 @@ class S12Total1048(Scene):
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=8.2, alpha=105)
         halo.move_to(cnt.get_center())
         plate_mob = CH02_PLATES.ext_plate(
-            "s12_ur_portal_1048.jpg", darken=0.52, tint=0.3,
+            "s12_ur_portal_1048.jpg", darken=0.40, tint=0.30,
             focus=(0.5, 0.5), sat=1.1, blur=3,
-            scrims=(("bottom", 0.9, 0.52), ("top", 0.72, 0.42)),
+            scrims=(("bottom", 0.9, 0.52), ("top", 0.76, 0.42)),
         )
         show(self, "S12", plate_mob, None,
              [("نيسان", halo, "fade"), ("ألف", cnt, "count"),
@@ -385,11 +376,11 @@ class S12Total1048(Scene):
 class S15ZeroCash(Scene):
     """Zero cash hero standing alone with RTL cash-to-digital glowing path."""
     def construct(self):
-        zero = bignum("0", size=290, color=C.GOLD_LIGHT)
+        zero = bignum("0", size=240, color=C.GOLD_LIGHT)
         shaft = Arrow(
             RIGHT * 3.1, LEFT * 3.1, color=TEAL, stroke_width=9, buff=0,
             max_tip_length_to_length_ratio=0.08,
-        ).next_to(zero, DOWN, buff=0.38)
+        ).next_to(zero, DOWN, buff=0.30)
         shaft_glow = Line(
             shaft.get_start(), shaft.get_end(),
             color=TEAL, stroke_width=28, stroke_opacity=0.22,
@@ -401,20 +392,21 @@ class S15ZeroCash(Scene):
         ])
         rule = VGroup(shaft_glow, shaft, dots)
 
-        cash = big("الكاش", size=56, color=CREAM)
-        pay = big("دفع رقمي", size=56, color=TEAL)
-        labels = Group(pay, cash).arrange(RIGHT, buff=2.6).next_to(shaft, DOWN, buff=0.34)
-        body = Group(zero, rule, labels).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        cash = big("الكاش", size=54, color=CREAM)
+        pay = big("دفع رقمي", size=54, color=TEAL)
+        labels = Group(pay, cash).arrange(RIGHT, buff=2.6).next_to(shaft, DOWN, buff=0.28)
+        body = Group(zero, rule, labels).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_container(body)
-        halo = CH02_PLATES.glow_mob((240, 180, 41), width=7.8, alpha=78)
+        halo = CH02_PLATES.glow_mob((240, 180, 41), width=7.4, alpha=78)
         halo.move_to(zero.get_center())
 
-        head = headline("صفر نقد؟", size=72)
+        head = headline("صفر نقد؟", size=66)
+        head.head_buff = SMPTE_TOP_BUFF
         plate_mob = CH02_PLATES.ext_plate(
-            "wallet_coins.jpg", darken=0.5, tint=0.38,
+            "wallet_coins.jpg", darken=0.40, tint=0.38,
             focus=(0.6, 0.45), blur=5, sat=1.05,
-            scrims=(("top", 0.85, 0.42), ("bottom", 0.9, 0.5),
-                    ("left", 0.7, 0.5), ("right", 0.7, 0.5)),
+            scrims=(("top", 0.88, 0.44), ("bottom", 0.92, 0.52),
+                    ("left", 0.72, 0.5), ("right", 0.72, 0.5)),
         )
         show(self, "S15", plate_mob, head,
              [("الهدف", cash, "rise"), ("صفر", halo, "fade"),
@@ -462,17 +454,19 @@ class S17Cash94(Scene):
         ).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
         main_row = Group(reasons, right_col).arrange(RIGHT, buff=0.75, aligned_edge=DOWN)
-        clamp_container(main_row, max_width=10.4, max_height=4.75)
-        main_row.set_x(0.0).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        clamp_container(main_row, max_width=10.4, max_height=4.45)
+        main_row.set_x(0.0).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.22)
         clamp_safe(main_row)
 
         halo = CH02_PLATES.glow_mob((251, 113, 133), width=7.2, alpha=68)
         halo.move_to(pct.get_center())
 
-        show(self, "S17", plate_mob, headline("الكاش خارج المصارف", size=58),
+        head = headline("الكاش خارج المصارف", size=56)
+        head.head_buff = SMPTE_TOP_BUFF
+        show(self, "S17", plate_mob, head,
              [("أيلول", date_line, "rise"),
               ("حوالي", Group(halo, track, approx), "fade"),
               ("أربعة", pct, "pop"),
               ("وتسعين", fill, "growx"),
               ("العملة", Group(pct_lab, tick, rest_lab), "rise"),
-              ("المصدرة", None, "none"), ("التداول", reasons, "rise")])
+              ("المصدرة", pct, "pulse"), ("التداول", reasons, "rise")])
