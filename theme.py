@@ -28,6 +28,8 @@ def wcag_ok(fg, bg, large=False):
 INDIGO = "#4B0082"
 DARK_INDIGO = "#12002B"
 HEADLINE_MAX_WIDTH = 10.4
+FONT = "Noto Kufi Arabic"
+AR_FONT = FONT
 
 
 def best_text_color(bg_hex, candidates=("#FFFFFF", "#0B0120")):

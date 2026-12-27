@@ -14,12 +14,59 @@ letter. So ar() fixes all three classes for every string it builds:
      natural dots and counters/inner kaf hamza are never touched.
 """
 import re
+import shutil
+import subprocess
 import unicodedata
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 from manim import BOLD, WHITE, Animation, ImageMobject, MarkupText, VMobject
 
 AR_FONT = "Noto Kufi Arabic"
+_KUFI_WEIGHT_FILES = {
+    "Thin": "NotoKufiArabic-Thin.ttf",
+    "ExtraLight": "NotoKufiArabic-ExtraLight.ttf",
+    "Light": "NotoKufiArabic-Light.ttf",
+    "Regular": "NotoKufiArabic-Regular.ttf",
+    "Medium": "NotoKufiArabic-Medium.ttf",
+    "SemiBold": "NotoKufiArabic-SemiBold.ttf",
+    "Bold": "NotoKufiArabic-Bold.ttf",
+    "ExtraBold": "NotoKufiArabic-ExtraBold.ttf",
+    "Black": "NotoKufiArabic-Black.ttf",
+}
+
+
+def resolve_kufi_font_path(weight="Bold"):
+    """Resolve an installed Noto Kufi Arabic .ttf file path (never falls back to other fonts)."""
+    fname = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")
+    candidates = [
+        Path("/usr/share/fonts/truetype/noto") / fname,
+        Path("/usr/share/fonts/opentype/noto") / fname,
+        Path("/usr/local/share/fonts") / fname,
+        Path.home() / ".local" / "share" / "fonts" / fname,
+    ]
+    for p in candidates:
+        if p.is_file():
+            return str(p)
+    if shutil.which("fc-match"):
+        query = f"{AR_FONT}:style={weight}" if weight else AR_FONT
+        res = subprocess.run(
+            ["fc-match", "-f", "%{file}\n%{family}", query],
+            capture_output=True, text=True, check=False,
+        )
+        lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+        if len(lines) >= 2 and AR_FONT.lower() in lines[1].lower() and Path(lines[0]).is_file():
+            return lines[0]
+    raise FileNotFoundError(
+        f"Noto Kufi Arabic font file ({fname}) not found in system font directories or fontconfig."
+    )
+
+
+def load_kufi_pil_font(size, weight="Bold"):
+    """Load a PIL ImageFont strictly from Noto Kufi Arabic (no fallback to DejaVu/default)."""
+    from PIL import ImageFont
+
+    return ImageFont.truetype(resolve_kufi_font_path(weight=weight), size)
 _LATIN = re.compile(r"[A-Za-z0-9]")
 _DIACRITICS = re.compile("[ً-ْٰۖ-ۜ۟-۪ۤۧۨ-ۭ]")
 _HAMZA_GAP_EM, _DOT_GAP_EM, _DOT_ANOMALY_EM = 0.025, 0.045, 0.09
@@ -188,6 +235,11 @@ def ar(text, size=36, color=WHITE, allow_latin=False, keep_diacritics=False, **k
     text = text.replace("...", "…").replace("?", "؟").replace("%", "٪")
     if not allow_latin and _LATIN.search(text):
         raise ValueError(f"Latin letters/digits in Arabic text {text!r}: use a separate mobject")
+    requested_font = kw.pop("font", None)
+    if requested_font is not None and requested_font != AR_FONT:
+        raise ValueError(
+            f"Only {AR_FONT!r} is permitted across the pipeline; got font={requested_font!r}"
+        )
     shown = text if keep_diacritics else _DIACRITICS.sub("", text)
     mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=size, color=color, **kw)
     if len(mob) == 0 or mob.width == 0:

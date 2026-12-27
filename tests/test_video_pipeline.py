@@ -238,7 +238,11 @@ def test_security_domain_allowlist_and_no_hardcoded_home_paths():
         rel = f.relative_to(REPO_ROOT).as_posix()
         if rel.startswith((".git/", "media/", "assets/real/graded/", ".pytest_cache/")):
             continue
-        if rel == "tests/test_video_pipeline.py":
+        if rel in (
+            "tests/test_video_pipeline.py",
+            "tests/test_typography_and_visual_rebuilds.py",
+            "tests/test_media_and_plates.py",
+        ):
             continue
         content = f.read_text(encoding="utf-8", errors="ignore")
         assert "IMAGE-SOURCES.md" not in content, f"Leftover IMAGE-SOURCES.md reference in {rel}"

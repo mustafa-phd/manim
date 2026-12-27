@@ -185,8 +185,10 @@ def build_vertical_short_cmd(input_video, out_video, subtitles_srt=None,
         "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#12002B",
     ]
     if subtitles_srt:
+        from arabic_text import AR_FONT
+
         esc = str(subtitles_srt).replace("\\", "/").replace(":", "\\:")
-        style = "FontName=Noto Kufi Arabic,FontSize=18,PrimaryColour=&H00E6F7FF,OutlineColour=&H002B0012,Outline=2,MarginV=260,Alignment=2"
+        style = f"FontName={AR_FONT},FontSize=18,PrimaryColour=&H00E6F7FF,OutlineColour=&H002B0012,Outline=2,MarginV=260,Alignment=2"
         vf_parts.append(f"subtitles='{esc}':force_style='{style}'")
     cmd = [
         "ffmpeg", "-y",
