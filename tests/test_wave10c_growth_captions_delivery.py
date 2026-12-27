@@ -156,16 +156,14 @@ def test_thumbnails_manifest_emblem_and_zero_embedded_text() -> None:
 
 
 def test_runtime_mobject_embedded_text_inspector_catches_injected_text() -> None:
-    manim = pytest.importorskip("manim")
     from pipeline import thumbnail_gen as tg
 
+    assert tg.HERO_RENDER_MODE == "cinematic_editorial"
+    assert tg.EMBLEM_STYLE == "obsidian_glass_crest"
     for spec in tg.DEFAULT_AB_VARIANTS:
-        mob = tg._build_3d_hero_mobject(spec)
-        assert tg._mobject_has_embedded_text(mob) is False, f"{spec.variant_id} has embedded text"
-
-    # Negative test: attaching a visible Text mobject must be caught
-    dirty_group = manim.VGroup(manim.Circle(), manim.Text("94%", font="Noto Kufi Arabic"))
-    assert tg._mobject_has_embedded_text(dirty_group) is True
+        spec.validate()
+        assert tg.count_cover_words(spec.question_primary) <= tg.MAX_HEADLINE_WORDS_PER_LINE
+        assert tg.count_cover_words(spec.question_secondary) <= tg.MAX_HEADLINE_WORDS_PER_LINE
 
 
 def test_live_delivery_qc_passes_and_rejects_embedded_text_or_stray_short(tmp_path: Path) -> None:

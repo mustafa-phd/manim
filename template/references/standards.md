@@ -17,6 +17,7 @@ Rule of use: when a project standard (STANDARDS.md) disagrees, the project stand
 | Motion | IBM Carbon tokens: durations 70 / 110 / 150 / 240 / 400 / 700 ms; productive easing `cubic-bezier(0.2,0,0.38,0.9)`, entrance `(0,0,0.38,0.9)`, exit `(0.2,0,1,0.9)`; expressive `(0.4,0.14,0.3,1)` for the one big moment per scene; strictly linear motion looks unnatural except for continuous motion | `theme.DUR`, `theme.EASE` |
 | Delivery | H.264 MP4 (High profile, 4:2:0, 2 B-frames, closed GOP of fps/2, AAC-LC 48 kHz 384 kbps, fast start, no edit list). Archive/institutional master: ProRes 422 HQ 10-bit 4:2:2 `.mov` with PCM 24-bit. Package with SHA-256 checksums and a manifest | `finalize.py`, `package_delivery.py` |
 | A/V sync | Picture and sound within one frame. Measured with this toolchain: ≤ 0.6 ms (needs the AAC delay compensation in `finalize.py`) | `finalize.py` |
+| Covers & Thumbnails | Netflix / Vox / Apple Editorial documentary standard: 4K 16:9 (`3840×2160`) real watermark-free photography + directional chiaroscuro scrim, **≤ 4 words per headline line** (≤ 7 total), `Noto Kufi Arabic Bold`, WCAG 2.2 AA/AAA (≥ 4.5:1), seamless matted emblem (never a floating white sticker), **zero** cartoon/clip-art icons, crooked 3D boxes/plaques, thin divider lines, flat indigo-only backdrops, or channel logos; bottom-right YouTube timestamp zone clear | `pipeline/thumbnail_gen.py`, `pipeline/qc_local.py`, `scripts/thumbnails.py` |
 
 ## Explainer design (Mayer's multimedia principles, effect sizes from Mayer's overview)
 

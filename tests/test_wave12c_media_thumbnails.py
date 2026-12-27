@@ -57,21 +57,49 @@ def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
         assert im.mode == "RGB"
         arr = np.asarray(im, dtype=np.float32)
 
-    # Confirm concrete photographic texture in mid-left zone (not a flat uniform plate)
-    mid_crop = arr[240:700, 1000:1600]
-    assert float(mid_crop.std()) > 4.0, "Expected visible photographic texture in cover backdrop"
+    # Confirm rich 4K photographic texture & dynamic range in left focal hero (never flat indigo)
+    focal_crop = arr[350:1800, 120:1450]
+    assert float(focal_crop.std()) > 12.0, "Expected rich 4K photographic dynamic range in cover focal zone"
+    # Confirm clean dark bottom-right YouTube timestamp exclusion zone
+    ts_crop = arr[1760:2160, 3120:3840]
+    assert float(ts_crop.mean()) < 45.0, "Bottom-right YouTube timestamp zone must remain clean and dark"
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["hero_render_mode"] == "cinematic_editorial"
     assert manifest["backdrop_mode"] == "photographic_scrim"
-    assert manifest["backdrop_source"] == "assets/emblems/modeg-bg.png"
+    assert manifest["backdrop_source"].startswith("assets/cover_plates/")
+    assert (REPO_ROOT / manifest["backdrop_source"]).is_file()
     assert manifest["ministry_emblem"] == "assets/emblems/modeg-icon.jpg"
+    assert manifest["emblem_style"] == "obsidian_glass_crest"
+    assert manifest["divider_lines"] == 0
     assert manifest["has_channel_logo"] is False
+    seen_plates: set[str] = set()
     for vid, vmeta in manifest["variants"].items():
+        assert vmeta["hero_render_mode"] == "cinematic_editorial", vid
         assert vmeta["backdrop_mode"] == "photographic_scrim", vid
-        assert vmeta["backdrop_source"] == "assets/emblems/modeg-bg.png", vid
+        assert vmeta["backdrop_source"].startswith("assets/cover_plates/"), vid
+        assert (REPO_ROOT / vmeta["backdrop_source"]).is_file(), vid
+        seen_plates.add(vmeta["backdrop_source"])
         assert vmeta["ministry_emblem"] == "assets/emblems/modeg-icon.jpg", vid
+        assert vmeta["emblem_style"] == "obsidian_glass_crest", vid
+        assert vmeta["divider_lines"] == 0, vid
+        assert len(vmeta["question_primary"].split()) <= 4, vid
+        assert len(vmeta["question_secondary"].split()) <= 4, vid
         assert vmeta["wcag_contrast"]["question_primary"] >= 4.5, vid
         assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5, vid
+    assert len(seen_plates) == 3, "Each A/B/C variant should use a distinct 4K documentary plate"
+
+    # Guard against regressions to clip-art phone icons, crooked 3D plaques, or divider lines
+    src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")
+    assert "institutional_plaque_3d" not in src
+    assert "mobile-screen-button.svg" not in src
+
+    # Over-wordy headlines (> 4 words per line) must be rejected
+    with pytest.raises(ValueError, match="exceeds 4 words"):
+        thumbnail_gen.ThumbnailSpec(
+            question_primary="هذه جملة طويلة جداً تتجاوز الحد المسموح؟",
+            question_secondary="لو ضرائب عالتوصيل؟",
+        ).validate()
 
 
 def test_thumbnail_custom_photographic_backdrop_and_fast_blur(tmp_path):

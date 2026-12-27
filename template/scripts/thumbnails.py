@@ -28,6 +28,7 @@ SAFE_BOX = (
     THUMB_HEIGHT - SAFE_MARGIN_Y,
 )
 TIMESTAMP_EXCLUSION_BOX = (3120, 1760, THUMB_WIDTH, THUMB_HEIGHT)
+MAX_HEADLINE_WORDS_PER_LINE = 4
 _FORBIDDEN_LOGO_TOKENS = ("logo_nobg", "logo_final", "brand/logo", "brand\\logo")
 
 
@@ -55,9 +56,17 @@ def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
 
 
 def validate_thumbnail_spec(headline: str, subline: str = "", accent: str | None = None) -> dict:
-    """Validate thumbnail copy, terminology, no-logo policy, and WCAG 2.2 AA contrast."""
+    """Validate thumbnail copy, word budget (<= 4 words/line), terminology, no-logo policy, and WCAG 2.2 AA."""
     if not headline or not headline.strip():
         raise ValueError("Thumbnail headline must not be empty.")
+    if len(headline.strip().split()) > MAX_HEADLINE_WORDS_PER_LINE:
+        raise ValueError(
+            f"Thumbnail headline exceeds {MAX_HEADLINE_WORDS_PER_LINE} words: {headline!r}"
+        )
+    if subline.strip() and len(subline.strip().split()) > MAX_HEADLINE_WORDS_PER_LINE:
+        raise ValueError(
+            f"Thumbnail subline exceeds {MAX_HEADLINE_WORDS_PER_LINE} words: {subline!r}"
+        )
     combined = f"{headline} {subline}"
     if "غوغل" in combined:
         raise ValueError("Use 'كوكل' (never 'غوغل') in Arabic thumbnail copy.")
@@ -74,6 +83,7 @@ def validate_thumbnail_spec(headline: str, subline: str = "", accent: str | None
         "height": THUMB_HEIGHT,
         "font": AR_FONT,
         "logo_allowed": False,
+        "divider_lines": 0,
         "bg": C.BG,
         "headline_color": headline_hex,
         "subline_color": subline_hex,
@@ -92,38 +102,26 @@ def render_thumbnail(
     *,
     accent: str | None = None,
 ) -> dict:
-    """Render a 4K 16:9 (3840x2160) Arabic thumbnail PNG and return its metadata dict."""
+    """Render a clean 4K 16:9 (3840x2160) editorial Arabic thumbnail PNG (zero boxes/dividers)."""
     from PIL import Image, ImageDraw, ImageFont
 
     spec = validate_thumbnail_spec(headline, subline=subline, accent=accent)
     font_path = resolve_kufi_font_path(weight="Bold")
     bg_rgb = _hex_to_rgb(C.BG)
-    surf_rgb = _hex_to_rgb(C.SURFACE)
-    accent_rgb = _hex_to_rgb(spec["accent_color"])
     text_rgb = _hex_to_rgb(spec["headline_color"])
-    sub_rgb = _hex_to_rgb(spec["subline_color"])
+    sub_rgb = _hex_to_rgb(spec["accent_color"])
 
     img = Image.new("RGB", (THUMB_WIDTH, THUMB_HEIGHT), bg_rgb)
     draw = ImageDraw.Draw(img)
 
-    # Subtle institutional framed panel inside the 80% safe box (clear of bottom-right timestamp)
-    x0, y0, x1, y1 = SAFE_BOX
-    draw.rounded_rectangle(
-        [x0, y0, x1, min(y1, TIMESTAMP_EXCLUSION_BOX[1] - 40)],
-        radius=48,
-        fill=surf_rgb,
-        outline=accent_rgb,
-        width=10,
-    )
-    # Right-side RTL vertical accent bar
-    draw.rectangle([x1 - 42, y0 + 60, x1 - 18, min(y1, TIMESTAMP_EXCLUSION_BOX[1] - 100)], fill=accent_rgb)
-
-    h_font = ImageFont.truetype(font_path, 168)
-    s_font = ImageFont.truetype(font_path, 108)
-    anchor_x = x1 - 110
-    draw.text((anchor_x, y0 + 260), headline.strip(), font=h_font, fill=text_rgb, anchor="ra")
+    # Clean editorial RTL display typography inside the 80% safe box (clear of bottom-right timestamp)
+    _, y0, x1, _ = SAFE_BOX
+    h_font = ImageFont.truetype(font_path, 224)
+    s_font = ImageFont.truetype(font_path, 196)
+    anchor_x = x1
+    draw.text((anchor_x, y0 + 540), headline.strip(), font=h_font, fill=text_rgb, anchor="ra")
     if subline.strip():
-        draw.text((anchor_x, y0 + 560), subline.strip(), font=s_font, fill=sub_rgb, anchor="ra")
+        draw.text((anchor_x, y0 + 840), subline.strip(), font=s_font, fill=sub_rgb, anchor="ra")
 
     target = Path(out_path)
     target.parent.mkdir(parents=True, exist_ok=True)

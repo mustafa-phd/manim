@@ -230,15 +230,17 @@ def test_sources_tool_qa_leak_detectors_reject_raw_audit_phrases():
 def test_thumbnail_manifest_and_3d_hero_cleanliness():
     assert THUMB_MANIFEST.is_file()
     manifest = json.loads(THUMB_MANIFEST.read_text(encoding="utf-8"))
-    assert manifest.get("hero_render_mode") == "manim_3d"
+    assert manifest.get("hero_render_mode") == "cinematic_editorial"
     assert manifest.get("hero_embedded_text") is False
+    assert manifest.get("divider_lines") == 0
     assert str(manifest.get("output_path", "")).startswith("dist/thumbnails/")
 
     variants = manifest.get("variants", {})
     assert set(variants.keys()) == {"variant_a", "variant_b", "variant_c"}
     for vid, entry in variants.items():
-        assert entry.get("hero_render_mode") == "manim_3d", f"{vid} must use manim_3d renderer"
+        assert entry.get("hero_render_mode") == "cinematic_editorial", f"{vid} must use cinematic_editorial renderer"
         assert entry.get("hero_embedded_text") is False, f"{vid} must declare hero_embedded_text=False"
+        assert entry.get("divider_lines") == 0, f"{vid} must have zero divider lines"
         assert str(entry.get("output_path", "")).startswith("dist/thumbnails/"), (
             f"{vid} output_path must be repo-relative: {entry.get('output_path')!r}"
         )
@@ -251,28 +253,11 @@ def test_thumbnail_manifest_and_3d_hero_cleanliness():
     assert spec_b.hero_metric_text == "94%"
     assert not re.search(r"[\u0660-\u0669]", spec_b.question_primary)
 
-    # Build live 3D hero mobjects and verify zero redundant Arabic text inside them
-    hero_a = tg._build_3d_hero_mobject(specs_by_id["variant_a"])
-    assert hero_a is not None
-    # Plaque content should have only the icon (no Arabic title text submobject)
-    assert len(hero_a.content.submobjects) == 1
-
-    hero_b = tg._build_3d_hero_mobject(specs_by_id["variant_b"])
-    assert hero_b is not None
-
-    hero_c = tg._build_3d_hero_mobject(specs_by_id["variant_c"])
-    assert hero_c is not None
-    # Variant C bar chart has 0 embedded labels and hidden callouts (opacity 0)
-    assert len(hero_c.labels.submobjects) == 0
-    assert len(hero_c.callouts.submobjects) == 2
-    for callout in hero_c.callouts.submobjects:
-        assert callout.get_fill_opacity() == 0.0
-
 
 def test_thumbnail_spec_validate_rejects_mixed_numeral_styles():
     bad_spec = tg.ThumbnailSpec(
         variant_id="variant_b",
-        hero_style="stat_gauge",
+        hero_style="editorial_orbital",
         question_primary="٩٤% كاش 94%؟",
         question_secondary="لو ضريبة تطبيقات؟",
         accent_color=tg.GOLD,
@@ -285,13 +270,13 @@ def test_thumbnail_spec_validate_rejects_mixed_numeral_styles():
 def test_metadata_seo_aligned_with_3d_manim_hero_and_preserves_canonical_blocks():
     text = METADATA_SEO.read_text(encoding="utf-8")
 
-    # Section 2 must reference the 3D Manim hero pipeline and NOT mandate a real photo hero
+    # Section 2 must reference the Cinematic Editorial Documentary cover pipeline
     sec2_match = re.search(r"## 2\..*?(?=\n## 3\.)", text, flags=re.DOTALL)
     assert sec2_match is not None, "Section 2 missing from dist/metadata_seo.md"
     sec2 = sec2_match.group(0)
     assert "thumbnail_gen.py" in sec2
-    assert "manim_3d" in sec2
-    assert "ThreeDScene" in sec2
+    assert "cinematic_editorial" in sec2
+    assert "obsidian_glass_crest" in sec2
     assert "لقطة أرشيفية حقيقية للوزير" not in sec2
     assert "وجه بشري حقيقي" not in sec2
 
