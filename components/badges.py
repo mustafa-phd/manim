@@ -14,11 +14,23 @@ from manim import (BOLD, DOWN, RIGHT, UP, Circle, Group, Line,
 from components.arabic import AR_FONT, ar
 from components.icons import (ICONS_ROOT, flatten_icon_layers as _flatten,
                               load_icon, resolve_icon_path)
-from components.tokens import (C, HEADLINE_MAX_WIDTH, alpha_composite_hex,
-                               best_text_color, ensure_contrast,
+from components.layout import fit as _fit_mob
+from components.tokens import (C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE,
+                               alpha_composite_hex, best_text_color,
+                               ensure_contrast,
                                safe_ui_opacity as _safe_ui_opacity,
                                text_color as _text_color,
                                ui_color as _ui_color)
+
+_DARK_SURFACES = (C.BG, C.SURFACE, C.INDIGO)
+
+
+def _dark_ui_opacity(fg_hex, opacity, bg=None):
+    """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 SC 1.4.11 contrast on bg
+    (or across all dark surfaces BG, SURFACE, INDIGO when bg is None)."""
+    if bg is not None:
+        return _safe_ui_opacity(fg_hex, bg, opacity)
+    return max(_safe_ui_opacity(fg_hex, surf, opacity) for surf in _DARK_SURFACES)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS = REPO_ROOT / "assets" / "icons" / "bootstrap"
@@ -108,8 +120,10 @@ def _resolve_badge_icon_path(name, *, prefer_fa=True):
 
 def icon(name, color, height=0.8, bg=None):
     """Clean single icon from bundled `assets/icons/` (duotone FA Pro, Brands, or single Bootstrap SVG)."""
-    safe_color = _ui_color(color, bg) if bg is not None else color
-    secondary = SECONDARY.get(safe_color, GOLD)
+    eff_bg = C.BG if bg is None else bg
+    safe_color = _ui_color(color, eff_bg)
+    secondary = _ui_color(SECONDARY.get(safe_color, GOLD), eff_bg)
+    sec_op = _dark_ui_opacity(secondary, 0.55, bg=bg)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
     return load_icon(
         svg_path,
@@ -117,9 +131,9 @@ def icon(name, color, height=0.8, bg=None):
         secondary_color=secondary if is_fa else None,
         height=height,
         icons_root=ICONS_ROOT,
-        secondary_opacity=0.55,
-        bg=bg,
-        enforce_wcag=bg is not None,
+        secondary_opacity=sec_op,
+        bg=eff_bg,
+        enforce_wcag=True,
     )
 
 
@@ -128,7 +142,8 @@ _ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
 
 def deep_icon(name, color, height=0.9, bg=None):
     """Multicolour support icon in saturated deep tones (STANDARDS.md §6)."""
-    safe_color = _ui_color(color, bg) if bg is not None else color
+    eff_bg = C.BG if bg is None else bg
+    safe_color = _ui_color(color, eff_bg)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
     if is_fa:
         sec = _DEEP_SECOND.get(safe_color, C.AMBER_DARK)
@@ -139,8 +154,8 @@ def deep_icon(name, color, height=0.9, bg=None):
             height=height,
             icons_root=ICONS_ROOT,
             secondary_opacity=0.95,
-            bg=bg,
-            enforce_wcag=bg is not None,
+            bg=eff_bg,
+            enforce_wcag=True,
             secondary_fallbacks=_ICON_SECONDARY_FALLBACKS,
         )
         layers = _flatten(mob)
@@ -164,8 +179,8 @@ def deep_icon(name, color, height=0.9, bg=None):
         color=safe_color,
         height=height,
         icons_root=ICONS_ROOT,
-        bg=bg,
-        enforce_wcag=bg is not None,
+        bg=eff_bg,
+        enforce_wcag=True,
     )
 
 
@@ -183,6 +198,7 @@ def _num_markup(text, size, color):
     """Render a numeric/symbol fragment strictly via MarkupText in bold Noto Kufi Arabic."""
     mob = MarkupText(escape(text), font=AR_FONT, weight=BOLD, font_size=size, color=color)
     mob._base_font_size = float(size)
+    mob._effective_font_size = float(size)
     mob._orig_height = float(mob.height)
     mob._orig_width = float(mob.width)
     return mob
@@ -253,13 +269,66 @@ def pct_num(text, size=138, color=GOLD, bg=C.BG):
     return VGroup(mark, digits).arrange(RIGHT, buff=buff)
 
 
+def _split_arabic_lines(text, num_lines):
+    """Balance Arabic words across `num_lines` lines by character weight."""
+    words = [w for w in str(text).split() if w]
+    if len(words) <= 1 or num_lines <= 1:
+        return [" ".join(words)] if words else [str(text)]
+    num_lines = min(num_lines, len(words))
+    total_chars = sum(len(w) for w in words) + max(0, len(words) - 1)
+    target = total_chars / float(num_lines)
+    lines = []
+    cur = []
+    cur_len = 0
+    for idx, word in enumerate(words):
+        rem_words = len(words) - idx
+        rem_lines = num_lines - len(lines)
+        if cur and (rem_words == rem_lines - 1 or (cur_len + 1 + len(word) > target * 1.12 and len(lines) < num_lines - 1)):
+            lines.append(" ".join(cur))
+            cur = [word]
+            cur_len = len(word)
+        else:
+            cur.append(word)
+            cur_len += len(word) + (1 if len(cur) > 1 else 0)
+    if cur:
+        lines.append(" ".join(cur))
+    return lines
+
+
+def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
+                    buff=0.14, max_lines=3, min_font_size=MIN_FONT_SIZE):
+    """Render Arabic text fitting `max_width` without ever crushing below `min_font_size` (38pt).
+
+    Scales down proportionally only within `[min_font_size, size]`; if the single line would
+    drop below `min_font_size`, wraps multi-word Arabic text into balanced lines instead.
+    """
+    safe_size = max(int(min_font_size), int(size))
+    mob = big(str(text), size=safe_size, color=color, bg=bg)
+    if max_width is None or max_width <= 0 or mob.width <= max_width:
+        return mob
+    min_scale = float(min_font_size) / float(safe_size)
+    if mob.width * min_scale <= max_width:
+        return _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
+    words = [w for w in str(text).split() if w]
+    if len(words) >= 2 and max_lines >= 2:
+        line_pt = max(int(min_font_size), min(safe_size, int(min_font_size) + 2))
+        best_grp = None
+        for n_lines in range(2, min(max_lines, len(words)) + 1):
+            lines = _split_arabic_lines(text, n_lines)
+            grp = VGroup(*[big(ln, size=line_pt, color=color, bg=bg) for ln in lines]).arrange(DOWN, buff=buff)
+            _fit_mob(grp, max_width=max_width, min_font_size=min_font_size)
+            best_grp = grp
+            if grp.width <= max_width + 1e-6:
+                return grp
+        if best_grp is not None:
+            return best_grp
+    return _fit_mob(mob, max_width=max_width, min_font_size=min_font_size)
+
+
 def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH):
     """Arabic headline capped at HEADLINE_MAX_WIDTH (10.4) to clear top-left logo."""
     safe_color = _text_color(color, C.BG)
-    mob = ar(text, size=size, color=safe_color)
-    if mob.width > max_width and mob.width > 0:
-        mob.scale_to_fit_width(max_width)
-    return mob
+    return fit_arabic_text(text, max_width=max_width, size=size, color=safe_color, bg=C.BG, max_lines=2)
 
 
 def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=0.90,
@@ -296,11 +365,9 @@ def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
     """Parameterized RTL status chip with optional duotone icon and auto-contrast."""
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
-    txt = big(label_text, size=size, color=fg, bg=fill)
-    if txt.width > max_width and txt.width > 0:
-        txt.scale_to_fit_width(max_width)
+    txt = fit_arabic_text(label_text, max_width=max_width, size=size, color=fg, bg=fill, max_lines=2)
     if icon_name:
-        ic = deep_icon(icon_name, safe_accent, height=max(0.42, txt.height * 1.1), bg=fill)
+        ic = deep_icon(icon_name, safe_accent, height=max(0.42, min(0.75, txt.height * 1.1)), bg=fill)
         content = VGroup(txt, ic).arrange(RIGHT, buff=0.22)
     else:
         content = txt
@@ -316,11 +383,9 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
     """
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
-    txt = big(label_text, size=size, color=fg, bg=fill)
-    if txt.width > max_width and txt.width > 0:
-        txt.scale_to_fit_width(max_width)
+    txt = fit_arabic_text(label_text, max_width=max_width, size=size, color=fg, bg=fill, max_lines=2)
     if icon_name:
-        ic = deep_icon(icon_name, safe_accent, height=max(0.46, txt.height * 1.05), bg=fill)
+        ic = deep_icon(icon_name, safe_accent, height=max(0.46, min(0.80, txt.height * 1.05)), bg=fill)
         content = VGroup(txt, ic).arrange(RIGHT, buff=0.24)
     else:
         content = txt
@@ -363,19 +428,16 @@ def bottom_note(text, y, color=SKY, max_width=10.9, size=56):
     """Bottom note capped at max_width on a plaque, never edge-to-edge."""
     fg = _text_color(CREAM, C.SHADOW)
     safe_border = _ui_color(color, C.SHADOW)
-    note = big(text, size=size, color=fg, bg=C.SHADOW)
-    if note.width > max_width and note.width > 0:
-        note.scale_to_fit_width(max_width)
+    note = fit_arabic_text(text, max_width=max_width, size=size, color=fg, bg=C.SHADOW, max_lines=2)
     note.move_to([0, y, 0])
     return hero_plaque(note, safe_border, pad_x=0.45, pad_y=0.20)
 
 
 def secondary_lines(lines, color=GOLD, max_width=4.5, size=54, text_color=CREAM, buff=0.16):
-    """Stacked cream qualifier lines keeping readable effective size."""
+    """Stacked cream qualifier lines keeping readable effective size (>= 38pt)."""
     safe_text = _text_color(text_color, C.BG)
     mob = VGroup(*[big(t, size=size, color=safe_text, bg=C.BG) for t in lines]).arrange(DOWN, buff=buff)
-    if mob.width > max_width and mob.width > 0:
-        mob.scale_to_fit_width(max_width)
+    _fit_mob(mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
     return mob
 
 
@@ -398,41 +460,46 @@ def badge_clear(badge, host, clearance=0.18, y=None):
     return badge
 
 
-def divider(color=GOLD, width=1.35, stroke_width=5, opacity=0.9):
+def divider(color=GOLD, width=1.35, stroke_width=5, opacity=0.9, bg=None):
     """Horizontal rule between stacked lines (vertical dotted stub banned)."""
-    safe_color = _ui_color(color, C.BG)
+    eff_bg = C.BG if bg is None else bg
+    safe_color = _ui_color(color, eff_bg)
+    safe_op = _dark_ui_opacity(safe_color, opacity, bg=bg)
     return Line([-width / 2, 0, 0], [width / 2, 0, 0],
-                color=safe_color, stroke_width=stroke_width, stroke_opacity=opacity)
+                color=safe_color, stroke_width=stroke_width, stroke_opacity=safe_op)
 
 
 def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill=C.SURFACE,
                      icon_scale=0.96, stroke_width=2.6):
     """Clean circular institutional medallion housing a single bundled SVG icon."""
-    safe_color = _ui_color(color, fill)
+    eff_bg = alpha_composite_hex(fill, C.BG, 0.94)
+    safe_color = _ui_color(color, eff_bg)
     outer = Circle(
         radius=radius, fill_color=fill, fill_opacity=0.94,
         stroke_color=safe_color, stroke_width=stroke_width,
     )
-    inner_op = _safe_ui_opacity(safe_color, fill, 0.25)
+    inner_op = _safe_ui_opacity(safe_color, eff_bg, 0.25)
     inner = Circle(
         radius=radius * 0.88, fill_opacity=0,
         stroke_color=safe_color, stroke_width=0.9, stroke_opacity=inner_op,
     )
-    ic = deep_icon(icon_name, safe_color, height=radius * icon_scale, bg=fill)
+    ic = deep_icon(icon_name, safe_color, height=radius * icon_scale, bg=eff_bg)
     ic.move_to(outer.get_center())
     return VGroup(outer, inner, ic)
 
 
 def icon_divider(icon_name, color=GOLD, width=4.4, icon_height=0.46,
-                 stroke_width=3.5, opacity=0.92, buff=0.28):
+                 stroke_width=3.5, opacity=0.92, buff=0.28, bg=None):
     """Split horizontal gold hairline rule flanking a centered duotone icon."""
-    safe_color = _ui_color(color, C.BG)
-    ic = deep_icon(icon_name, safe_color, height=icon_height, bg=C.BG)
+    eff_bg = C.BG if bg is None else bg
+    safe_color = _ui_color(color, eff_bg)
+    safe_op = _dark_ui_opacity(safe_color, opacity, bg=bg)
+    ic = deep_icon(icon_name, safe_color, height=icon_height, bg=eff_bg)
     arm_w = max(0.55, (width - ic.width - 2 * buff) / 2)
     left_arm = Line([-arm_w / 2, 0, 0], [arm_w / 2, 0, 0],
-                    color=safe_color, stroke_width=stroke_width, stroke_opacity=opacity)
+                    color=safe_color, stroke_width=stroke_width, stroke_opacity=safe_op)
     right_arm = Line([-arm_w / 2, 0, 0], [arm_w / 2, 0, 0],
-                     color=safe_color, stroke_width=stroke_width, stroke_opacity=opacity)
+                     color=safe_color, stroke_width=stroke_width, stroke_opacity=safe_op)
     return VGroup(left_arm, ic, right_arm).arrange(RIGHT, buff=buff)
 
 
@@ -442,6 +509,7 @@ __all__ = [
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast", "best_text_color",
     "icon", "deep_icon", "safe_deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
+    "fit_arabic_text",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
     "hero_plaque", "bottom_note", "secondary_lines", "arabic_question", "qmark",
     "badge_clear", "divider", "emblem_medallion", "icon_divider",
