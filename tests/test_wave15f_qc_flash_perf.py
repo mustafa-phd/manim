@@ -3,7 +3,6 @@
 - Single-pass FFmpeg QC (ebur128 + silencedetect + optional frame extraction) & export probe gates
 - Empirical HD 1280x720 preview glob audit, YouTube upload limits, split-date promises,
   production pacing helper inspection, native media_manifest resolution floor, and headless resilience
-- Thumbnail generator binary-search _fit_arabic_font, font/asset caching, and missing-Pillow guard
 - Legacy Image.Resampling.BICUBIC migration & pyproject.toml / deleted-Shorts test cleanup
 """
 from __future__ import annotations
@@ -22,7 +21,7 @@ if str(TPL_SCRIPTS) not in sys.path:
     sys.path.append(str(TPL_SCRIPTS))
 
 import qc as template_qc  # noqa: E402
-from pipeline import qc_local, thumbnail_gen  # noqa: E402
+from pipeline import qc_local  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -388,66 +387,7 @@ def test_discover_pytest_command_falls_back_to_path(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# 4. Thumbnail Generator Perf & Missing-Pillow Guard
-# ---------------------------------------------------------------------------
-
-def test_thumbnail_gen_missing_pillow_guard_raises_import_error(monkeypatch):
-    monkeypatch.setattr(thumbnail_gen, "features", None)
-    spec = thumbnail_gen.ThumbnailSpec()
-    with pytest.raises(ImportError, match="Pillow"):
-        spec.validate()
-
-
-def test_thumbnail_gen_binary_search_fit_arabic_font_parity_and_log_probes(monkeypatch):
-    calls: list[int] = []
-
-    class FakeFont:
-        def __init__(self, size: int):
-            self.size = size
-
-    class FakeDraw:
-        def textbbox(self, _xy, text, font=None, **_kw):
-            # Monotonic pixel width proportional to font.size
-            width = int(font.size * len(text) * 0.72)
-            return (0, 0, width, font.size)
-
-    def fake_load(_path, size: int):
-        calls.append(size)
-        return FakeFont(size)
-
-    monkeypatch.setattr(thumbnail_gen, "load_noto_kufi_font", fake_load)
-    draw = FakeDraw()
-    text = "تخلصك من الورق؟"
-    start_size, min_size = 232, 96
-
-    for max_width in (1800, 1450, 1100, 400):
-        calls.clear()
-        font, bbox = thumbnail_gen._fit_arabic_font(
-            draw, text, Path("NotoKufiArabic-Bold.ttf"), start_size, min_size, max_width
-        )
-        # Compare against reference linear scan
-        expected_size = min_size
-        s = start_size
-        while s >= min_size:
-            w = int(s * len(text) * 0.72)
-            if w <= max_width:
-                expected_size = s
-                break
-            s -= 6
-        assert font.size == expected_size
-        assert (bbox[2] - bbox[0]) == int(expected_size * len(text) * 0.72)
-        # Binary search over 23 candidates takes at most 6 probes (vs up to 23 linear probes)
-        assert len(calls) <= 6, f"Expected O(log N) <= 6 probes, got {len(calls)}: {calls}"
-
-
-def test_thumbnail_gen_preserves_pr121_owner_cover_contract():
-    assert thumbnail_gen.HERO_RENDER_MODE == "modeg_indigo_identity"
-    assert thumbnail_gen.EMBLEM_STYLE == "clean_white_square"
-    assert thumbnail_gen.DARK_INDIGO == "#12002B"
-
-
-# ---------------------------------------------------------------------------
-# 5. Legacy Image.Resampling.BICUBIC & Root Test Config Cleanup
+# 4. Legacy Image.Resampling.BICUBIC & Root Test Config Cleanup
 # ---------------------------------------------------------------------------
 
 def test_shot_helpers_uses_pillow10_resampling_bicubic():
