@@ -28,6 +28,7 @@ import math
 import re
 from pathlib import Path
 
+import numpy as np
 from manim import (Cube, Cylinder, DecimalNumber, ImageMobject, Line3D,
                    MarkupText, MathTex, Paragraph, Prism, Sphere, Surface,
                    SVGMobject, Tex, Text, ThreeDScene, Torus, config)
@@ -368,15 +369,24 @@ def _sample_photo_bg_hex(
     tp: float,
     fg_hex: str,
     fallback_bg: str,
+    *,
+    photo_bbox: tuple[float, float, float, float] | None = None,
 ) -> str | None:
-    """Sample the worst-case readable background hex of an ImageMobject under bbox (l, r, b, tp)."""
+    """Sample the worst-case readable background hex of an ImageMobject under bbox (l, r, b, tp).
+
+    Uses O(1) stride downsampling (<= ~48x48 grid), float32 luminance, and O(N) np.argpartition
+    instead of casting full 4K patches to float64 and running a full O(N log N) argsort.
+    """
     arr = getattr(photo_mob, "pixel_array", None)
     if arr is None or getattr(arr, "ndim", 0) < 3 or arr.shape[0] == 0 or arr.shape[1] == 0:
         return None
-    try:
-        pl, pr, pb, pt = _bbox(photo_mob)
-    except Exception:
-        return None
+    if photo_bbox is not None:
+        pl, pr, pb, pt = photo_bbox
+    else:
+        try:
+            pl, pr, pb, pt = _bbox(photo_mob)
+        except Exception:
+            return None
     pw, ph = pr - pl, pt - pb
     if pw <= 1e-6 or ph <= 1e-6:
         return None
@@ -388,17 +398,25 @@ def _sample_photo_bg_hex(
     # Image y=0 is top (pt), y=h_px is bottom (pb)
     y0 = max(0, min(h_px - 1, int(math.floor(((pt - tp) / ph) * h_px))))
     y1 = max(y0 + 1, min(h_px, int(math.ceil(((pt - b) / ph) * h_px))))
-    patch = arr[y0:y1, x0:x1]
+    sy = max(1, (y1 - y0) // 48)
+    sx = max(1, (x1 - x0) // 48)
+    patch = arr[y0:y1:sy, x0:x1:sx]
     if patch.size == 0:
         return None
-    rgb = patch[..., :3].reshape(-1, 3).astype(float)
-    # Approximate relative luminance for quartile selection (worst-case contrast spot)
-    lum = 0.2126 * rgb[:, 0] + 0.7152 * rgb[:, 1] + 0.0722 * rgb[:, 2]
+    rgb = patch[..., :3].reshape(-1, 3)
+    lum = (
+        rgb[:, 0].astype(np.float32) * np.float32(0.2126)
+        + rgb[:, 1].astype(np.float32) * np.float32(0.7152)
+        + rgb[:, 2].astype(np.float32) * np.float32(0.0722)
+    )
     fg_is_light = luminance(fg_hex) >= 0.35
     q = 85 if fg_is_light else 15
     idx = int(min(len(lum) - 1, max(0, round((q / 100.0) * (len(lum) - 1)))))
-    order = lum.argsort()
-    chosen = rgb[order[idx]]
+    if len(lum) > 1:
+        chosen_i = int(np.argpartition(lum, idx)[idx])
+    else:
+        chosen_i = 0
+    chosen = rgb[chosen_i]
     sampled = rgb_to_hex((float(chosen[0]), float(chosen[1]), float(chosen[2])))
     if patch.shape[-1] >= 4:
         alpha = float(patch[..., 3].mean()) / 255.0
@@ -407,28 +425,47 @@ def _sample_photo_bg_hex(
     return sampled
 
 
-def _effective_bg_at(cx: float, cy: float, base_bg: str, shapes: list, exclude) -> tuple[str, bool]:
-    """Return `(effective_bg_hex, covered_by_opaque_shape)` at `(cx, cy)`."""
-    back = base_bg
-    opaque_cover = False
+def _precompute_shape_cache(shapes: list) -> list[tuple]:
+    """Precompute `(mob, left, right, bottom, top, fill_hex, fill_opacity)` once per frame."""
+    cache = []
     for s in shapes:
-        if s is exclude:
-            continue
         try:
+            alpha = float(getattr(s, "fill_opacity", 0.0) or 0.0)
+            if alpha <= 0.0:
+                continue
+            plate_hex = _to_hex(getattr(s, "fill_color", None))
+            if not plate_hex:
+                continue
             sl, sr, sb, st = _bbox(s)
+            cache.append((s, sl, sr, sb, st, plate_hex, alpha))
         except Exception:
             continue
+    return cache
+
+
+def _effective_bg_from_cache(
+    cx: float,
+    cy: float,
+    base_bg: str,
+    shape_cache: list[tuple],
+    exclude,
+) -> tuple[str, bool]:
+    """Return `(effective_bg_hex, covered_by_opaque_shape)` using precomputed shape bboxes."""
+    back = base_bg
+    opaque_cover = False
+    for s, sl, sr, sb, st, plate_hex, alpha in shape_cache:
+        if s is exclude:
+            continue
         if sl <= cx <= sr and sb <= cy <= st:
-            try:
-                alpha = float(getattr(s, "fill_opacity", 0.0) or 0.0)
-                plate_hex = _to_hex(getattr(s, "fill_color", None))
-            except Exception:
-                continue
-            if plate_hex and alpha > 0.0:
-                back = _blend_hex(plate_hex, back, alpha) if alpha < 1.0 else plate_hex
-                if alpha >= 0.85:
-                    opaque_cover = True
+            back = _blend_hex(plate_hex, back, alpha) if alpha < 1.0 else plate_hex
+            if alpha >= 0.85:
+                opaque_cover = True
     return back, opaque_cover
+
+
+def _effective_bg_at(cx: float, cy: float, base_bg: str, shapes: list, exclude) -> tuple[str, bool]:
+    """Return `(effective_bg_hex, covered_by_opaque_shape)` at `(cx, cy)`."""
+    return _effective_bg_from_cache(cx, cy, base_bg, _precompute_shape_cache(shapes), exclude)
 
 
 def clamp_camera_focus(
@@ -1253,7 +1290,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         check_overlap: bool = True,
         min_text_clearance: float = MIN_TEXT_CLEARANCE,
         check_element_collisions: bool = True,
-        check_caption_zone: bool = False,
+        check_caption_zone: bool = True,
         caption_zone_y: float | None = None,
         strict: bool | None = None,
     ) -> list[dict]:
@@ -1335,6 +1372,25 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         raw_bg = getattr(getattr(self, "camera", None), "background_color", C.BG)
         base_bg = _to_hex(raw_bg) or C.BG
 
+        # Cache photo-plate and filled-shape bounding boxes ONCE outside the per-text loop
+        photo_cache: list[tuple] = []
+        if check_contrast and photo_plates:
+            for plate in photo_plates:
+                try:
+                    photo_cache.append((plate, _bbox(plate)))
+                except Exception:
+                    continue
+        shape_cache = _precompute_shape_cache(shapes) if (check_contrast and shapes) else []
+        text_bbox_cache: dict[int, tuple[float, float, float, float]] = {}
+
+        def _cached_text_bbox(mob):
+            key = id(mob)
+            hit = text_bbox_cache.get(key)
+            if hit is None:
+                hit = _bbox(mob)
+                text_bbox_cache[key] = hit
+            return hit
+
         def _record(kind, mob, label, detail, **extra):
             v = {
                 "kind": kind,
@@ -1390,16 +1446,20 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
 
             if check_contrast and fg_hex is not None:
                 try:
-                    l, r, b, tp = _bbox(m)
+                    l, r, b, tp = _cached_text_bbox(m)
                     cx, cy = (l + r) / 2.0, (b + tp) / 2.0
                     bg_under = base_bg
                     photo_backed = False
-                    for plate in photo_plates:
-                        sampled = _sample_photo_bg_hex(plate, l, r, b, tp, fg_hex, bg_under)
+                    for plate, p_bbox in photo_cache:
+                        sampled = _sample_photo_bg_hex(
+                            plate, l, r, b, tp, fg_hex, bg_under, photo_bbox=p_bbox
+                        )
                         if sampled is not None:
                             bg_under = sampled
                             photo_backed = True
-                    back_hex, opaque_cover = _effective_bg_at(cx, cy, bg_under, shapes, exclude=m)
+                    back_hex, opaque_cover = _effective_bg_from_cache(
+                        cx, cy, bg_under, shape_cache, exclude=m
+                    )
                     if opaque_cover:
                         photo_backed = False
                     eff_fg = _blend_hex(fg_hex, back_hex, alpha) if alpha < 1.0 else fg_hex
@@ -1424,12 +1484,12 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                 except Exception:
                     pass
 
-            # 4b. Bottom caption-zone collision detection (when enabled or caption_zone_y passed)
+            # 4b. Bottom YouTube mobile closed-caption exclusion zone guard
             if check_caption_zone or caption_zone_y is not None:
                 if not getattr(m, "is_caption", False):
                     cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
                     try:
-                        l, r, b, tp = _bbox(m)
+                        l, r, b, tp = _cached_text_bbox(m)
                         if b < cap_y - 1e-3:
                             _record(
                                 "caption_zone_collision",
@@ -1452,11 +1512,11 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                 "Persistent full-color top-left logo (assets/brand/logo_nobg.png) is missing from frame",
             )
 
-        # Precompute bounding boxes for active foreground text mobjects
+        # Precompute bounding boxes for active foreground text mobjects (reusing cached boxes)
         text_boxes = []
         for m, root_id, ancestors in text_records:
             try:
-                l, r, b, tp = _bbox(m)
+                l, r, b, tp = _cached_text_bbox(m)
                 area = max(0.0, (r - l) * (tp - b))
                 if area > 1e-6:
                     text_boxes.append((m, root_id, ancestors, l, r, b, tp, area))

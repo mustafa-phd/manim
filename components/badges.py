@@ -4,6 +4,7 @@ All visual badges and plaques automatically enforce WCAG 2.2 AA contrast via
 theme.ensure_contrast / theme.best_text_color and measure their backing box
 from the rendered Arabic label so text never clips or touches borders.
 """
+import math
 import re
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -38,6 +39,18 @@ def _ui_color(color, bg=C.BG):
 def _text_color(color, bg=C.BG, large=False):
     """Ensure a text color meets WCAG 2.2 AA SC 1.4.3 (>= 4.5:1 normal, >= 3.0:1 large)."""
     return ensure_contrast(color, bg, large=large, fallbacks=_TEXT_FALLBACKS)
+
+
+def _safe_ui_opacity(fg_hex, bg_hex, opacity):
+    """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 composited SC 1.4.11 contrast."""
+    op = max(0.0, min(1.0, float(opacity)))
+    if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, op), bg_hex) >= WCAG_AA_LARGE:
+        return op
+    for step in range(int(math.ceil(op * 20)), 21):
+        cand = step / 20.0
+        if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, cand), bg_hex) >= WCAG_AA_LARGE:
+            return cand
+    return 1.0
 
 
 SECONDARY = {
@@ -107,12 +120,12 @@ def _flatten(mob):
     return [leaf for sub in mob.submobjects for leaf in _flatten(sub)]
 
 
-def _svg(path, color, height, secondary=None):
+def _svg(path, color, height, secondary=None, sec_opacity=0.55):
     mob = load_sanitized_svg_mobject(path, icons_root=ICONS_ROOT)
     layers = _flatten(mob)
     for i, layer in enumerate(layers):
         if secondary is not None and i == 0 and len(layers) >= 2:
-            layer.set_fill(secondary, opacity=0.55).set_stroke(width=0)
+            layer.set_fill(secondary, opacity=sec_opacity).set_stroke(width=0)
         else:
             layer.set_fill(color, opacity=1).set_stroke(width=0)
     mob.scale_to_fit_height(height)
@@ -144,8 +157,12 @@ def icon(name, color, height=0.8, bg=None):
     """Clean single icon from bundled `assets/icons/` (duotone FA Pro, Brands, or single Bootstrap SVG)."""
     safe_color = _ui_color(color, bg) if bg is not None else color
     secondary = SECONDARY.get(safe_color, GOLD)
+    sec_op = 0.55
+    if bg is not None:
+        secondary = _ui_color(secondary, bg)
+        sec_op = _safe_ui_opacity(secondary, bg, sec_op)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
-    return _svg(svg_path, safe_color, height, secondary if is_fa else None)
+    return _svg(svg_path, safe_color, height, secondary if is_fa else None, sec_opacity=sec_op)
 
 
 _ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
@@ -290,7 +307,8 @@ def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH):
 def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=0.90,
                 radius=0.28, fill=C.BG, stroke_width=3):
     """Contrast plate sized FROM the measured label + fixed padding (STANDARDS.md §2/F3)."""
-    safe_border = _ui_color(color, fill)
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    safe_border = _ui_color(color, eff_bg)
     bg = RoundedRectangle(
         corner_radius=radius, width=mob.width + 2 * pad_x,
         height=mob.height + 2 * pad_y, fill_color=fill,
@@ -303,7 +321,8 @@ def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=0.90,
 def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
          opacity=0.92, stroke_width=3.5, radius=0.24):
     """Dark plaque measured FROM its text with explicit padding on every side."""
-    safe_border = _ui_color(color, fill)
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    safe_border = _ui_color(color, eff_bg)
     bg = RoundedRectangle(
         corner_radius=radius, width=text.width + pad_x,
         height=text.height + pad_y, fill_color=fill,
@@ -354,9 +373,10 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
         fill_color=fill, fill_opacity=0.96,
         stroke_color=safe_accent, stroke_width=4.0,
     )
+    inner_op = _safe_ui_opacity(safe_accent, fill, 0.55)
     inner = RoundedRectangle(
         corner_radius=0.13, width=w - 0.14, height=h - 0.14,
-        fill_opacity=0, stroke_color=safe_accent, stroke_width=1.4, stroke_opacity=0.55,
+        fill_opacity=0, stroke_color=safe_accent, stroke_width=1.4, stroke_opacity=inner_op,
     )
     content.move_to(outer.get_center())
     inner.move_to(outer.get_center())
@@ -365,12 +385,17 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
 
 def hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill=C.SHADOW, opacity=0.90):
     """Near-opaque plaque measured from hero group so text never sits raw on busy photos."""
-    safe_border = _ui_color(color, fill)
+    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
+    safe_border = _ui_color(color, eff_bg)
+    stroke_op = max(
+        _safe_ui_opacity(safe_border, eff_bg, 0.85),
+        _safe_ui_opacity(safe_border, C.BG, 0.85),
+    )
     rect = RoundedRectangle(
         corner_radius=0.22, width=mob.width + 2 * pad_x,
         height=mob.height + 2 * pad_y, fill_color=fill,
         fill_opacity=opacity, stroke_color=safe_border, stroke_width=3,
-        stroke_opacity=0.85,
+        stroke_opacity=stroke_op,
     )
     rect.move_to(mob.get_center())
     return Group(rect, mob)
@@ -430,9 +455,10 @@ def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill=C.SURFACE,
         radius=radius, fill_color=fill, fill_opacity=0.94,
         stroke_color=safe_color, stroke_width=stroke_width,
     )
+    inner_op = _safe_ui_opacity(safe_color, fill, 0.25)
     inner = Circle(
         radius=radius * 0.88, fill_opacity=0,
-        stroke_color=safe_color, stroke_width=0.9, stroke_opacity=0.25,
+        stroke_color=safe_color, stroke_width=0.9, stroke_opacity=inner_op,
     )
     ic = deep_icon(icon_name, safe_color, height=radius * icon_scale, bg=fill)
     ic.move_to(outer.get_center())

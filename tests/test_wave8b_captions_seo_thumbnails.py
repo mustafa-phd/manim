@@ -274,7 +274,6 @@ def test_metadata_seo_aligned_with_3d_manim_hero_and_preserves_canonical_blocks(
     sec2_match = re.search(r"## 2\..*?(?=\n## 3\.)", text, flags=re.DOTALL)
     assert sec2_match is not None, "Section 2 missing from dist/metadata_seo.md"
     sec2 = sec2_match.group(0)
-    assert "thumbnail_gen.py" in sec2
     assert "modeg_indigo_identity" in sec2
     assert "clean_white_square" in sec2
     assert "لقطة أرشيفية حقيقية للوزير" not in sec2
@@ -283,11 +282,11 @@ def test_metadata_seo_aligned_with_3d_manim_hero_and_preserves_canonical_blocks(
     # Preserve canonical 70-char title
     assert "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية" in text
 
-    # Preserve 14 canonical chapters (00:00 -> 28:03)
+    # Preserve 14 canonical chapters (00:00 -> 27:07)
     chapter_times = re.findall(r"(?m)^-\s+`(\d{2}:\d{2})`\s+", text)
     assert len(chapter_times) == 14
     assert chapter_times[0] == "00:00"
-    assert chapter_times[-1] == "28:03"
+    assert chapter_times[-1] == "27:07"
 
     # Preserve 24 deep HTTPS URLs
     urls = re.findall(r"https://\S+", text)

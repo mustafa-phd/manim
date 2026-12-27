@@ -194,7 +194,7 @@ def test_metadata_seo_bilingual_opening_and_3d_thumbnail_alignment():
     chapters = lp.parse_chapters_from_metadata_seo(METADATA_SEO)
     assert len(chapters) == 14
     assert chapters[0]["timestamp"] == "00:00"
-    assert chapters[-1]["timestamp"] == "28:03"
+    assert chapters[-1]["timestamp"] == "27:07"
     deep_urls = re.findall(r"https://[^\s)>]+", text)
     assert len(set(deep_urls)) >= 24
 

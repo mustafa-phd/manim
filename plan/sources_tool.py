@@ -69,6 +69,11 @@ TRACKING_QUERY_KEYS: frozenset[str] = frozenset(
         "mc_cid",
         "mc_eid",
         "igshid",
+        "vider_sticky",
+        "si",
+        "yclid",
+        "ttclid",
+        "msclkid",
     }
 )
 
@@ -356,7 +361,7 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ),
     (
         "lloydsbanktrade.com",
-        "https://www.lloydsbanktrade.com/en/market-potential/iraq/taxes?vider_sticky=oui",
+        "https://www.lloydsbanktrade.com/en/market-potential/iraq/taxes",
         "لويدز بنك تريد — الإطار الضريبي في العراق",
         "يوثّق غياب ضريبة القيمة المضافة العامة في العراق واعتماد ضرائب مبيعات قطاعية محددة.",
     ),
@@ -431,12 +436,12 @@ CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = (
     ("09:37", "ولادة الوزارة"),
     ("11:50", "التصويت وموازنة 2027"),
     ("16:43", "هيكل الوزارة"),
-    ("18:37", "أزمة هيئة البحث العلمي"),
+    ("18:02", "أزمة هيئة البحث العلمي"),
     ("20:03", "اختبار المعاملة"),
     ("22:54", "صراع الصلاحيات"),
     ("24:09", "مؤيدي الوزارة"),
     ("25:28", "مؤشر GTMI 2025"),
-    ("28:03", "الخاتمة"),
+    ("27:07", "الخاتمة"),
 )
 
 # Canonical spoken-SRT anchor map for dynamic chapter resolution via `resolve_chapters_from_srt`.
@@ -450,7 +455,7 @@ CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = (
     (6, "ولادة الوزارة", "Birth of the Ministry", r"شلون انولدت الوزارة ومنو يقودها"),
     (7, "التصويت وموازنة 2027", "Vote & 2027 Budget", r"هالتوسّع الإداري شگد يكلّف"),
     (8, "هيكل الوزارة", "Ministry Structure", r"قرار ضم خمس جهات إلها"),
-    (9, "أزمة هيئة البحث العلمي", "Research Council Crisis", r"وأسّس هيئة البحث العلمي مرتبطة بالتعليم العالي"),
+    (9, "أزمة هيئة البحث العلمي", "Research Council Crisis", r"واختفاء «العلوم والتكنولوجيا» من واجهة الموقع"),
     (10, "اختبار المعاملة", "Transaction Test", r"من الموبايل لو لا؟ وينفحص هسه"),
     (11, "صراع الصلاحيات", "Power Struggle", r"مرتبطين بمراكز البيانات والسحابة"),
     (12, "مؤيدي الوزارة", "Ministry Supporters", r"هي قوية بثلاث طبقات"),
@@ -2115,6 +2120,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 errors.append(f"sources[{idx}] ({dom}): verified source missing valid https:// primary_url")
             elif is_bare_homepage_url(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source primary_url is a bare domain root: {purl}")
+            elif has_tracking_params(purl):
+                errors.append(f"sources[{idx}] ({dom}): verified source primary_url contains tracking query param: {purl}")
             if not src.get("proof_summary_ar", "").strip():
                 errors.append(f"sources[{idx}] ({dom}): verified source missing proof_summary_ar")
 
@@ -2126,6 +2133,11 @@ def cmd_lint(args: argparse.Namespace) -> int:
             )
 
         for c_idx, cit in enumerate(src.get("citations", [])):
+            curl_any = cit.get("url")
+            if isinstance(curl_any, str) and has_tracking_params(curl_any):
+                errors.append(
+                    f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains tracking query param: {curl_any}"
+                )
             if cit.get("status") == "verified":
                 curl = cit.get("url")
                 if not isinstance(curl, str) or not HTTPS_RE.match(curl):

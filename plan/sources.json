@@ -2932,7 +2932,7 @@
         },
         {
           "claim_ar": "مركز بيانات بغداد الرقمي افتتحه مصطفى سند الخميس 5 تشرين الثاني 2026 تحت عنوان السيادة الرقمية",
-          "url": "https://ina.iq/ar/local/278440-.html?utm_source=hathalyoum.net&utm_medium=referral&utm_campaign=news_redirect",
+          "url": "https://ina.iq/ar/local/278440-.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-68",
@@ -2964,7 +2964,7 @@
         },
         {
           "claim_ar": "تصريح وزير الاقتصاد الرقمي في 15 تشرين الأول 2026 حول تقدير حجم التجارة الإلكترونية بنحو 4 مليارات دولار.",
-          "url": "https://ina.iq/ar/local/281933-.html?utm_source=hathalyoum.net&utm_medium=referral&utm_campaign=news_redirect",
+          "url": "https://ina.iq/ar/local/281933-.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-93",
@@ -3835,7 +3835,7 @@
       "beat": "academic-research",
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
-      "primary_url": "https://www.lloydsbanktrade.com/en/market-potential/iraq/taxes?vider_sticky=oui",
+      "primary_url": "https://www.lloydsbanktrade.com/en/market-potential/iraq/taxes",
       "proof_summary_ar": "ضرائب العراق — لا ضريبة قيمة مضافة عامة، ضرائب مبيعات قطعية",
       "updated_at": "2026-12-26",
       "video_slugs": [
@@ -3848,7 +3848,7 @@
       "citations": [
         {
           "claim_ar": "لا ضريبة قيمة مضافة، وضريبة الشركات 15% ثابتة",
-          "url": "https://www.lloydsbanktrade.com/en/market-potential/iraq/taxes?vider_sticky=oui",
+          "url": "https://www.lloydsbanktrade.com/en/market-potential/iraq/taxes",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-27",
