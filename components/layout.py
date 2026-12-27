@@ -17,6 +17,7 @@ from PIL import Image
 
 from components.arabic import pop_in, write_rtl
 from components.cues import _load_cue_times as _canonical_load_cue_times
+from components.icons import sanitize_svg_markup as sanitize_svg_markup
 from components.tokens import C, EASE, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -35,81 +36,6 @@ _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 DEFAULT_SVG_RASTER_TIMEOUT = 60
-
-_SVG_DANGEROUS_TAGS = frozenset({"script", "foreignobject", "iframe", "object", "embed"})
-_SVG_DANGEROUS_BLOCKS_RE = re.compile(
-    r"<\s*(?:[a-zA-Z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed)\b[^>]*>.*?"
-    r"<\s*/\s*(?:[a-zA-Z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed)\s*>",
-    flags=re.IGNORECASE | re.DOTALL,
-)
-_SVG_DANGEROUS_SELF_CLOSING_RE = re.compile(
-    r"<\s*(?:[a-zA-Z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed)\b[^>]*/>",
-    flags=re.IGNORECASE | re.DOTALL,
-)
-_SVG_EVENT_HANDLER_ATTR_RE = re.compile(
-    r"""\s+on[a-zA-Z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""",
-    flags=re.IGNORECASE,
-)
-_SVG_HREF_ATTR_RE = re.compile(
-    r"""\s+(?:[a-zA-Z0-9_-]+:)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""",
-    flags=re.IGNORECASE,
-)
-_SVG_JS_URI_RE = re.compile(r"""javascript\s*:""", flags=re.IGNORECASE)
-_SVG_EXTERNAL_URL_RE = re.compile(r"url\(\s*['\"]?(?!#)[^)'\"]+['\"]?\s*\)", re.IGNORECASE)
-
-
-def sanitize_svg_markup(svg_markup):
-    """Sanitize raw SVG markup before rendering in headless Chromium/Playwright.
-
-    Strips:
-    - DTD/ENTITY declarations (`<!DOCTYPE`, `<!ENTITY`)
-    - `<script>`, `<foreignObject>`, `<iframe>`, `<object>`, `<embed>` elements
-    - Inline event handler attributes (`on*=`)
-    - External or non-fragment `href` / `xlink:href` URLs (preserves internal `#id` refs)
-    - `javascript:` URI schemes and external `url(...)` references
-    """
-    text = str(svg_markup or "")
-    text = re.sub(r"<!DOCTYPE\b[^>]*>", "", text, flags=re.IGNORECASE | re.DOTALL)
-    text = re.sub(r"<!ENTITY\b[^>]*>", "", text, flags=re.IGNORECASE | re.DOTALL)
-    text = _SVG_DANGEROUS_BLOCKS_RE.sub("", text)
-    text = _SVG_DANGEROUS_SELF_CLOSING_RE.sub("", text)
-
-    try:
-        ET.register_namespace("", "http://www.w3.org/2000/svg")
-        ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
-        root = ET.fromstring(text)
-        for parent in list(root.iter()):
-            for child in list(parent):
-                local_tag = child.tag.split("}", 1)[-1].lower()
-                if local_tag in _SVG_DANGEROUS_TAGS:
-                    parent.remove(child)
-            for attr in list(parent.attrib):
-                local_attr = attr.split("}", 1)[-1].lower()
-                val = parent.attrib[attr]
-                if local_attr.startswith("on"):
-                    del parent.attrib[attr]
-                elif local_attr == "href":
-                    stripped = val.strip()
-                    if not stripped.startswith("#") or _SVG_JS_URI_RE.search(stripped):
-                        del parent.attrib[attr]
-                elif _SVG_JS_URI_RE.search(val):
-                    del parent.attrib[attr]
-                elif _SVG_EXTERNAL_URL_RE.search(val):
-                    parent.attrib[attr] = _SVG_EXTERNAL_URL_RE.sub("none", val)
-        return ET.tostring(root, encoding="unicode")
-    except ET.ParseError:
-        cleaned = _SVG_EVENT_HANDLER_ATTR_RE.sub("", text)
-
-        def _filter_href(match):
-            val = next((g for g in match.groups() if g is not None), "").strip()
-            if val.startswith("#") and not _SVG_JS_URI_RE.search(val):
-                return match.group(0)
-            return ""
-
-        cleaned = _SVG_HREF_ATTR_RE.sub(_filter_href, cleaned)
-        cleaned = _SVG_JS_URI_RE.sub("", cleaned)
-        cleaned = _SVG_EXTERNAL_URL_RE.sub("none", cleaned)
-        return cleaned
 
 
 def _rasterize_svg_to_png(svg_path, out_png, size=_LOGO_RENDER_SIZE, timeout=DEFAULT_SVG_RASTER_TIMEOUT):
@@ -357,7 +283,7 @@ def _strip_svg_gradients(svg_text):
 def _load_flat_logo_svg(svg_path=None):
     """Load LOGO_SVG as a hardened SVGMobject with all gradients flattened to stop hex colors."""
     src = Path(svg_path) if svg_path is not None else LOGO_SVG
-    svg_text = src.read_text(encoding="utf-8")
+    svg_text = sanitize_svg_markup(src.read_text(encoding="utf-8"))
     flat_text = _strip_svg_gradients(svg_text)
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     flat_svg = LOGO_CACHE_DIR / "_logo_nobg_flat.svg"

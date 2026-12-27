@@ -55,6 +55,8 @@ from components.tokens import (
     MIN_FONT_SIZE,
     alpha_composite_hex,
     contrast_ratio,
+    luminance,
+    rgb_to_hex,
     wcag_ok,
 )
 
@@ -108,11 +110,13 @@ MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
 OVERLAP_AREA_THRESHOLD = 0.05
 MIN_TEXT_CLEARANCE = 0.04
+CAPTION_ZONE_Y_16_9 = -2.85
 STRUCTURAL_VIOLATION_KINDS = frozenset({
     "outside_smpte_safe",
     "text_overlap",
     "text_sticking",
     "text_element_collision",
+    "caption_zone_collision",
 })
 
 # Safe cinematic bounds for 3D camera focus pushes (prevents clipping & inverted poles)
@@ -273,48 +277,64 @@ def _bbox(mob) -> tuple[float, float, float, float]:
 
 
 def effective_font_size_for_mobject(mob) -> float | None:
-    """Return the scaled (effective) font size in points for a text mobject.
+    """Return the true post-scaling (effective) font size in points for a text mobject.
 
-    Respects `_effective_font_size` (set by `components.layout.fit`), explicit
-    `scale_factor`, or recorded `_orig_height` / `_orig_width` scaling ratios so
-    shrunk text cannot bypass the >=38pt typography floor.
+    Evaluates `_effective_font_size`, live `font_size`, explicit `scale_factor`, and
+    recorded `_orig_height` / `_orig_width` scaling ratios and returns the minimum
+    valid positive estimate so raw `.scale()` / `.scale_to_fit_width()` bypasses
+    (even after `fit()`) cannot hide below the >=38pt typography floor.
     """
+    estimates: list[float] = []
+
     eff = getattr(mob, "_effective_font_size", None)
     if isinstance(eff, (int, float)) and not isinstance(eff, bool) and eff > 0:
-        return float(eff)
+        estimates.append(float(eff))
 
-    fs = getattr(mob, "font_size", None)
-    if fs is None:
-        fs = getattr(mob, "_font_size", None)
-    if not isinstance(fs, (int, float)) or isinstance(fs, bool) or fs <= 0:
-        return None
-    fs = float(fs)
+    live_fs = getattr(mob, "font_size", None)
+    has_live_fs = isinstance(live_fs, (int, float)) and not isinstance(live_fs, bool) and live_fs > 0
 
-    scale = getattr(mob, "scale_factor", None)
-    if isinstance(scale, (int, float)) and not isinstance(scale, bool) and scale > 0:
-        return fs * float(scale)
+    base_fs = getattr(mob, "_base_font_size", None)
+    if not (isinstance(base_fs, (int, float)) and not isinstance(base_fs, bool) and base_fs > 0):
+        base_fs = getattr(mob, "_font_size", None)
+    if not (isinstance(base_fs, (int, float)) and not isinstance(base_fs, bool) and base_fs > 0):
+        base_fs = live_fs if has_live_fs else None
 
-    orig_h = getattr(mob, "_orig_height", None) or getattr(mob, "original_height", None)
-    cur_h = getattr(mob, "height", None)
-    if (
-        isinstance(orig_h, (int, float))
-        and isinstance(cur_h, (int, float))
-        and orig_h > 0
-        and cur_h > 0
-    ):
-        return fs * (float(cur_h) / float(orig_h))
+    used_geometric_ratio = False
+    if isinstance(base_fs, (int, float)) and not isinstance(base_fs, bool) and base_fs > 0:
+        bfs = float(base_fs)
+        scale = getattr(mob, "scale_factor", None)
+        if isinstance(scale, (int, float)) and not isinstance(scale, bool) and scale > 0:
+            estimates.append(bfs * float(scale))
 
-    orig_w = getattr(mob, "_orig_width", None) or getattr(mob, "original_width", None)
-    cur_w = getattr(mob, "width", None)
-    if (
-        isinstance(orig_w, (int, float))
-        and isinstance(cur_w, (int, float))
-        and orig_w > 0
-        and cur_w > 0
-    ):
-        return fs * (float(cur_w) / float(orig_w))
+        orig_h = getattr(mob, "_orig_height", None) or getattr(mob, "original_height", None)
+        cur_h = getattr(mob, "height", None)
+        if (
+            isinstance(orig_h, (int, float))
+            and isinstance(cur_h, (int, float))
+            and orig_h > 0
+            and cur_h > 0
+        ):
+            estimates.append(bfs * (float(cur_h) / float(orig_h)))
+            used_geometric_ratio = True
 
-    return fs
+        orig_w = getattr(mob, "_orig_width", None) or getattr(mob, "original_width", None)
+        cur_w = getattr(mob, "width", None)
+        if (
+            isinstance(orig_w, (int, float))
+            and isinstance(cur_w, (int, float))
+            and orig_w > 0
+            and cur_w > 0
+        ):
+            estimates.append(bfs * (float(cur_w) / float(orig_w)))
+            used_geometric_ratio = True
+
+        if not estimates:
+            estimates.append(bfs)
+
+    if has_live_fs and not used_geometric_ratio:
+        estimates.append(float(live_fs))
+
+    return min(estimates) if estimates else None
 
 
 def _extract_text_font(mob) -> str | None:
@@ -341,8 +361,57 @@ def _extract_fill(mob) -> tuple[str | None, float]:
     return col, op
 
 
-def _effective_bg_at(cx: float, cy: float, base_bg: str, shapes: list, exclude) -> str:
+def _sample_photo_bg_hex(
+    photo_mob,
+    l: float,
+    r: float,
+    b: float,
+    tp: float,
+    fg_hex: str,
+    fallback_bg: str,
+) -> str | None:
+    """Sample the worst-case readable background hex of an ImageMobject under bbox (l, r, b, tp)."""
+    arr = getattr(photo_mob, "pixel_array", None)
+    if arr is None or getattr(arr, "ndim", 0) < 3 or arr.shape[0] == 0 or arr.shape[1] == 0:
+        return None
+    try:
+        pl, pr, pb, pt = _bbox(photo_mob)
+    except Exception:
+        return None
+    pw, ph = pr - pl, pt - pb
+    if pw <= 1e-6 or ph <= 1e-6:
+        return None
+    if r < pl or l > pr or tp < pb or b > pt:
+        return None
+    h_px, w_px = int(arr.shape[0]), int(arr.shape[1])
+    x0 = max(0, min(w_px - 1, int(math.floor(((l - pl) / pw) * w_px))))
+    x1 = max(x0 + 1, min(w_px, int(math.ceil(((r - pl) / pw) * w_px))))
+    # Image y=0 is top (pt), y=h_px is bottom (pb)
+    y0 = max(0, min(h_px - 1, int(math.floor(((pt - tp) / ph) * h_px))))
+    y1 = max(y0 + 1, min(h_px, int(math.ceil(((pt - b) / ph) * h_px))))
+    patch = arr[y0:y1, x0:x1]
+    if patch.size == 0:
+        return None
+    rgb = patch[..., :3].reshape(-1, 3).astype(float)
+    # Approximate relative luminance for quartile selection (worst-case contrast spot)
+    lum = 0.2126 * rgb[:, 0] + 0.7152 * rgb[:, 1] + 0.0722 * rgb[:, 2]
+    fg_is_light = luminance(fg_hex) >= 0.35
+    q = 85 if fg_is_light else 15
+    idx = int(min(len(lum) - 1, max(0, round((q / 100.0) * (len(lum) - 1)))))
+    order = lum.argsort()
+    chosen = rgb[order[idx]]
+    sampled = rgb_to_hex((float(chosen[0]), float(chosen[1]), float(chosen[2])))
+    if patch.shape[-1] >= 4:
+        alpha = float(patch[..., 3].mean()) / 255.0
+        if alpha < 0.99:
+            sampled = _blend_hex(sampled, fallback_bg, alpha)
+    return sampled
+
+
+def _effective_bg_at(cx: float, cy: float, base_bg: str, shapes: list, exclude) -> tuple[str, bool]:
+    """Return `(effective_bg_hex, covered_by_opaque_shape)` at `(cx, cy)`."""
     back = base_bg
+    opaque_cover = False
     for s in shapes:
         if s is exclude:
             continue
@@ -358,7 +427,9 @@ def _effective_bg_at(cx: float, cy: float, base_bg: str, shapes: list, exclude) 
                 continue
             if plate_hex and alpha > 0.0:
                 back = _blend_hex(plate_hex, back, alpha) if alpha < 1.0 else plate_hex
-    return back
+                if alpha >= 0.85:
+                    opaque_cover = True
+    return back, opaque_cover
 
 
 def clamp_camera_focus(
@@ -448,6 +519,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         self._late_cues = []
         self._fixed_hud_mobjects = []
         self._camera_focus_history = []
+        self._camera_dirty = False
         self._static_hold_breaks = []
         self._active_word_timestamps = []
         self._consumed_cues = set()
@@ -762,7 +834,8 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         )
 
     def pad_to_audio_duration(self) -> float:
-        """Pad the chapter tail (frame-aligned) to match `compensated_target_duration()`."""
+        """Pad the chapter tail (frame-aligned) to match `compensated_target_duration()`
+        while respecting the <= 4.0s static-frame hold guard."""
         target_dur = self.compensated_target_duration()
         if target_dur is None:
             return 0.0
@@ -770,8 +843,7 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         rem = target_dur - float(self.time)
         if rem >= dt:
             padded = round(rem / dt) * dt
-            self.wait(padded)
-            return padded
+            return self._wait_with_static_hold_guard(padded)
         return 0.0
 
     def export_sfx_timeline(self, out_path=None):
@@ -952,13 +1024,19 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                 do_restore = False
             elif requested_total > max_allowed + 1e-9:
                 budget_clamped = True
-                if do_restore and budget_frames >= 2:
-                    push_frames = max(1, int(math.floor(budget_frames * (1.0 / 1.75))))
-                    rest_frames = max(1, budget_frames - push_frames)
-                    if push_frames + rest_frames > budget_frames:
-                        push_frames = max(1, budget_frames - rest_frames)
-                    rt = push_frames * dt
-                    restore_rt = rest_frames * dt
+                if do_restore:
+                    if budget_frames >= 2:
+                        push_frames = max(1, int(math.floor(budget_frames * (1.0 / 1.75))))
+                        rest_frames = max(1, budget_frames - push_frames)
+                        if push_frames + rest_frames > budget_frames:
+                            push_frames = max(1, budget_frames - rest_frames)
+                        rt = push_frames * dt
+                        restore_rt = rest_frames * dt
+                    else:
+                        # Never execute a one-way push when restore/outro cannot fit in budget
+                        rt = 0.0
+                        restore_rt = 0.0
+                        do_restore = False
                 else:
                     rt = max_allowed
                     restore_rt = 0.0
@@ -1031,6 +1109,9 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                 self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=restore_rt, rate_func=EASE.exit)
                 elapsed_s += restore_rt
 
+        self._camera_dirty = bool(
+            (not do_restore) and mode in ("three_d_camera", "instant_zero_drift")
+        )
         record = {
             "time": round(self.now, 3),
             "mode": mode,
@@ -1107,8 +1188,9 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         return False
 
     def lint_frame_bounds(self, bounds=None):
-        """Check top-level visible mobjects against 80% SMPTE safe bounds
-        `[-6.4, 6.4]` x `[-3.6, 3.6]` (excluding full-bleed plates and top-left logo).
+        """Check top-level visible mobjects (and active foreground text mobjects) against
+        80% SMPTE safe bounds `[-5.69, 5.69]` x `[-3.20, 3.20]` (excluding full-bleed
+        plates and top-left logo).
 
         Non-intrusive: logs and records violations in `self._layout_violations`
         without raising or breaking rendering.
@@ -1117,15 +1199,17 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         x0, x1, y0, y1 = bounds if bounds is not None else self.lint_bounds
         violations = []
         now = round(self.now, 3)
+        flagged_ids: set[int] = set()
 
-        for mob in list(self.mobjects):
-            if self._is_lint_excluded(mob):
-                continue
+        def _check_mob(mob):
+            if id(mob) in flagged_ids:
+                return
             try:
                 left, right, bottom, top = _bbox(mob)
             except Exception:
-                continue
+                return
             if left < x0 - 1e-3 or right > x1 + 1e-3 or bottom < y0 - 1e-3 or top > y1 + 1e-3:
+                flagged_ids.add(id(mob))
                 label = _describe_mobject(mob)
                 violation = {
                     "kind": "outside_smpte_safe",
@@ -1148,6 +1232,16 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                     violation["bbox"], violation["bounds"], now,
                 )
 
+        for mob in list(self.mobjects):
+            if self._is_lint_excluded(mob):
+                # Still inspect any foreground text nested inside an excluded container group
+                if not isinstance(mob, ImageMobject) and getattr(mob, "z_index", 0) < 1000 and not getattr(mob, "lint_ignore", False):
+                    for child, is_text in _walk_mobjects(getattr(mob, "submobjects", ())):
+                        if is_text and not getattr(child, "lint_ignore", False):
+                            _check_mob(child)
+                continue
+            _check_mob(mob)
+
         return violations
 
     def lint_frame(
@@ -1160,6 +1254,8 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
         check_overlap: bool = True,
         min_text_clearance: float = MIN_TEXT_CLEARANCE,
         check_element_collisions: bool = True,
+        check_caption_zone: bool = False,
+        caption_zone_y: float | None = None,
         strict: bool | None = None,
     ) -> list[dict]:
         """Run full construct-time layout lint on the active scene frame.
@@ -1199,22 +1295,35 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             else float(MIN_FONT_SIZE_VERTICAL if frame_w < frame_h else MIN_FONT_SIZE_LANDSCAPE)
         )
 
-        # Collect active foreground texts, filled background shapes, and obstacle shapes with tree context
+        # Collect active foreground texts, filled background shapes, photo plates, and obstacle shapes
         texts = []
         text_records = []
         shapes = []
+        photo_plates = []
         obstacle_records = []
         logo = getattr(self, "_logo_mob", None)
         for top_mob in list(self.mobjects):
             if getattr(top_mob, "lint_ignore", False) or (logo is not None and top_mob is logo):
                 continue
-            if getattr(top_mob, "z_index", 0) >= 1000 or getattr(top_mob, "z_index", 0) < 0:
+            top_z = getattr(top_mob, "z_index", 0)
+            if top_z >= 1000:
+                continue
+            if isinstance(top_mob, ImageMobject):
+                photo_plates.append(top_mob)
+                continue
+            if top_z < 0:
+                # Still inspect any ImageMobject backdrops nested in negative-z groups
+                for child, _is_t in _walk_mobjects(getattr(top_mob, "submobjects", ())):
+                    if isinstance(child, ImageMobject) and not getattr(child, "lint_ignore", False):
+                        photo_plates.append(child)
                 continue
             top_is_group = bool(getattr(top_mob, "submobjects", None)) and not _is_text_mobject(top_mob) and not isinstance(top_mob, ATOMIC_SHAPE_TYPES)
             for m, is_text, root_id, ancestors in _walk_mobjects_with_context([top_mob]):
                 if getattr(m, "lint_ignore", False):
                     continue
-                if is_text:
+                if isinstance(m, ImageMobject):
+                    photo_plates.append(m)
+                elif is_text:
                     texts.append(m)
                     text_records.append((m, root_id, ancestors))
                 else:
@@ -1286,7 +1395,16 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                 try:
                     l, r, b, tp = _bbox(m)
                     cx, cy = (l + r) / 2.0, (b + tp) / 2.0
-                    back_hex = _effective_bg_at(cx, cy, base_bg, shapes, exclude=m)
+                    bg_under = base_bg
+                    photo_backed = False
+                    for plate in photo_plates:
+                        sampled = _sample_photo_bg_hex(plate, l, r, b, tp, fg_hex, bg_under)
+                        if sampled is not None:
+                            bg_under = sampled
+                            photo_backed = True
+                    back_hex, opaque_cover = _effective_bg_at(cx, cy, bg_under, shapes, exclude=m)
+                    if opaque_cover:
+                        photo_backed = False
                     eff_fg = _blend_hex(fg_hex, back_hex, alpha) if alpha < 1.0 else fg_hex
                     is_large = eff_fs is not None and eff_fs >= LARGE_TEXT_FONT_SIZE
                     ratio = contrast_ratio(eff_fg, back_hex)
@@ -1296,14 +1414,36 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                             "low_contrast",
                             m,
                             label,
-                            f"{label!r} contrast {eff_fg} on {back_hex} = {ratio:.2f}:1 (< {need:.1f}:1 WCAG 2.2 AA)",
+                            (
+                                f"{label!r} {'photo-backed ' if photo_backed else ''}contrast "
+                                f"{eff_fg} on {back_hex} = {ratio:.2f}:1 (< {need:.1f}:1 WCAG 2.2 AA)"
+                            ),
                             fg=eff_fg,
                             bg=back_hex,
                             ratio=round(ratio, 2),
                             required_ratio=need,
+                            photo_backed=photo_backed,
                         )
                 except Exception:
                     pass
+
+            # 4b. Bottom caption-zone collision detection (when enabled or caption_zone_y passed)
+            if check_caption_zone or caption_zone_y is not None:
+                if not getattr(m, "is_caption", False):
+                    cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
+                    try:
+                        l, r, b, tp = _bbox(m)
+                        if b < cap_y - 1e-3:
+                            _record(
+                                "caption_zone_collision",
+                                m,
+                                label,
+                                f"{label!r} bottom y={b:.2f} intrudes into bottom caption zone (y < {cap_y:.2f})",
+                                bottom_y=round(b, 3),
+                                caption_zone_y=round(cap_y, 3),
+                            )
+                    except Exception:
+                        pass
 
         # 5. Persistent full-color top-left logo presence
         need_logo = self.require_logo_lint if require_logo is None else bool(require_logo)
@@ -1463,9 +1603,24 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
             for m in prev.get_family():
                 keep_ids.add(id(m))
 
+        removed = []
         for mob in list(self.mobjects):
             if id(mob) not in keep_ids:
                 self.remove(mob)
+                removed.append(mob)
+
+        # Prune stale fixed-in-frame HUD entries so removed 2D frames are never leaked or locked
+        if getattr(self, "_fixed_hud_mobjects", None):
+            active_ids = {id(m) for m in self.mobjects}
+            stale = [m for m in self._fixed_hud_mobjects if id(m) not in keep_ids and id(m) not in active_ids]
+            if stale:
+                stale_ids = {id(m) for m in stale}
+                self._fixed_hud_mobjects = [m for m in self._fixed_hud_mobjects if id(m) not in stale_ids]
+                if hasattr(self, "remove_fixed_in_frame_mobjects"):
+                    try:
+                        self.remove_fixed_in_frame_mobjects(*stale)
+                    except Exception:
+                        pass
 
     def run_chapter_shots(self, shot_classes):
         """Execute `shot_classes` cleanly in sequence, trigger `cue_sound("transition")`
@@ -1486,6 +1641,17 @@ class SyncedChapterScene(WordCuedScene, ThreeDScene):
                         label=f"{shots[idx - 1].__name__}->{cls.__name__}",
                     )
                     self._sweep_leaked_mobjects(preserve_prev_group=True)
+                    if getattr(self, "_camera_dirty", False) and hasattr(self, "set_camera_orientation"):
+                        try:
+                            self.set_camera_orientation(
+                                phi=0.0,
+                                theta=-math.pi / 2.0,
+                                zoom=1.0,
+                                frame_center=[0.0, 0.0, 0.0],
+                            )
+                        except Exception:
+                            pass
+                        self._camera_dirty = False
 
                 had_build = hasattr(self, "build")
                 old_build = getattr(self, "build", None) if had_build else None
@@ -1551,6 +1717,7 @@ __all__ = [
     "ALIGNMENT_ENV_VAR",
     "CAMERA_FOCUS_BOUNDS",
     "CANONICAL_FONT",
+    "CAPTION_ZONE_Y_16_9",
     "DEFAULT_CHAPTER_XFADE_SEC",
     "LARGE_TEXT_FONT_SIZE",
     "MAX_STATIC_HOLD_SEC",

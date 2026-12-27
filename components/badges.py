@@ -9,10 +9,13 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from manim import (BOLD, DOWN, RIGHT, UP, Circle, Group, Line,
-                   MarkupText, RoundedRectangle, SVGMobject, VGroup)
+                   MarkupText, RoundedRectangle, VGroup)
 
 from components.arabic import AR_FONT, ar
-from components.tokens import C, HEADLINE_MAX_WIDTH, best_text_color, ensure_contrast
+from components.icons import ICONS_ROOT, load_sanitized_svg_mobject, resolve_icon_path
+from components.tokens import (C, HEADLINE_MAX_WIDTH, WCAG_AA_LARGE,
+                               alpha_composite_hex, best_text_color,
+                               contrast_ratio, ensure_contrast)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS = REPO_ROOT / "assets" / "icons" / "bootstrap"
@@ -92,6 +95,12 @@ FA_MAP = {
 }
 
 
+def _mob_hex(color_obj):
+    if hasattr(color_obj, "to_hex"):
+        return str(color_obj.to_hex()).upper()
+    return str(color_obj).upper()
+
+
 def _flatten(mob):
     if not mob.submobjects:
         return [mob]
@@ -99,7 +108,7 @@ def _flatten(mob):
 
 
 def _svg(path, color, height, secondary=None):
-    mob = SVGMobject(str(path))
+    mob = load_sanitized_svg_mobject(path, icons_root=ICONS_ROOT)
     layers = _flatten(mob)
     for i, layer in enumerate(layers):
         if secondary is not None and i == 0 and len(layers) >= 2:
@@ -110,24 +119,44 @@ def _svg(path, color, height, secondary=None):
     return mob
 
 
+def _resolve_badge_icon_path(name, *, prefer_fa=True):
+    """Resolve a badge/card icon via canonical components.icons with strict containment."""
+    if prefer_fa:
+        mapped = FA_MAP.get(name)
+        if mapped:
+            try:
+                return resolve_icon_path(mapped, pack="fa_pro", style="duotone", icons_root=ICONS_ROOT), True
+            except (FileNotFoundError, ValueError):
+                pass
+        try:
+            return resolve_icon_path(name, pack="fa_pro", style="duotone", icons_root=ICONS_ROOT), True
+        except FileNotFoundError:
+            pass
+    if name in BRAND_MAP:
+        try:
+            return resolve_icon_path(BRAND_MAP[name], pack="fa_pro", style="brands", icons_root=ICONS_ROOT), False
+        except FileNotFoundError:
+            pass
+    return resolve_icon_path(name, pack="bootstrap", icons_root=ICONS_ROOT), False
+
+
 def icon(name, color, height=0.8, bg=None):
     """Clean single icon from bundled `assets/icons/` (duotone FA Pro, Brands, or single Bootstrap SVG)."""
     safe_color = _ui_color(color, bg) if bg is not None else color
     secondary = SECONDARY.get(safe_color, GOLD)
-    fa_name = FA_MAP.get(name) or (name if (FA / f"{name}.svg").exists() else None)
-    if fa_name and (FA / f"{fa_name}.svg").exists():
-        return _svg(FA / f"{fa_name}.svg", safe_color, height, secondary)
-    if name in BRAND_MAP and (BRANDS / f"{BRAND_MAP[name]}.svg").exists():
-        return _svg(BRANDS / f"{BRAND_MAP[name]}.svg", safe_color, height)
-    return _svg(ICONS / f"{name}.svg", safe_color, height)
+    svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
+    return _svg(svg_path, safe_color, height, secondary if is_fa else None)
+
+
+_ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
 
 
 def deep_icon(name, color, height=0.9, bg=None):
     """Multicolour support icon in saturated deep tones (STANDARDS.md §6)."""
     safe_color = _ui_color(color, bg) if bg is not None else color
-    fa = FA_MAP.get(name) or (name if (FA / f"{name}.svg").exists() else None)
-    if fa and (FA / f"{fa}.svg").exists():
-        mob = SVGMobject(str(FA / f"{fa}.svg"))
+    svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
+    if is_fa:
+        mob = load_sanitized_svg_mobject(svg_path, icons_root=ICONS_ROOT)
         layers = _flatten(mob)
         if len(layers) >= 2:
             halo = layers[0]
@@ -142,6 +171,10 @@ def deep_icon(name, color, height=0.9, bg=None):
                 halo.scale([p_w * 1.02 / halo.width, p_h * 1.02 / halo.height, 1])
                 halo.move_to(p_c)
         sec = _DEEP_SECOND.get(safe_color, C.AMBER_DARK)
+        if bg is not None:
+            comp = alpha_composite_hex(sec, bg, 0.95)
+            if contrast_ratio(comp, bg) < WCAG_AA_LARGE:
+                sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=_ICON_SECONDARY_FALLBACKS)
         for i, layer in enumerate(layers):
             if i == 0 and len(layers) >= 2:
                 layer.set_fill(sec, opacity=0.95).set_stroke(width=0)
@@ -149,7 +182,22 @@ def deep_icon(name, color, height=0.9, bg=None):
                 layer.set_fill(safe_color, opacity=1).set_stroke(width=0)
         mob.scale_to_fit_height(height)
         return mob
-    return icon(name, safe_color, height, bg=bg)
+    return _svg(svg_path, safe_color, height)
+
+
+def safe_deep_icon(name, color, bg, height=0.8):
+    """Build a bundled duotone icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
+    safe_primary = ensure_contrast(color, bg, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM, C.INK))
+    mob = deep_icon(name, safe_primary, height=height, bg=bg)
+    safe_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=_ICON_SECONDARY_FALLBACKS)
+    for layer in _flatten(mob):
+        op = float(layer.get_fill_opacity() or 0.0)
+        if op <= 0.0:
+            continue
+        col_hex = _mob_hex(layer.get_fill_color())
+        if contrast_ratio(alpha_composite_hex(col_hex, bg, op), bg) < WCAG_AA_LARGE:
+            layer.set_fill(safe_sec, opacity=1.0).set_stroke(width=0)
+    return mob
 
 
 _PCT_TOKEN_RE = re.compile(r"(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]|[%٪])")
@@ -158,7 +206,11 @@ _PURE_PCT_RE = re.compile(r"^\s*(?:[%٪]\s*[+-]?\d[\d.,]*|[+-]?\d[\d.,]*\s*[%٪]
 
 def _num_markup(text, size, color):
     """Render a numeric/symbol fragment strictly via MarkupText in bold Noto Kufi Arabic."""
-    return MarkupText(escape(text), font=AR_FONT, weight=BOLD, font_size=size, color=color)
+    mob = MarkupText(escape(text), font=AR_FONT, weight=BOLD, font_size=size, color=color)
+    mob._base_font_size = float(size)
+    mob._orig_height = float(mob.height)
+    mob._orig_width = float(mob.width)
+    return mob
 
 
 def num(text, size=44, color=C.TEXT, bg=C.BG):
@@ -405,7 +457,7 @@ __all__ = [
     "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast", "best_text_color",
-    "icon", "deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
+    "icon", "deep_icon", "safe_deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
     "hero_plaque", "bottom_note", "secondary_lines", "arabic_question", "qmark",
     "badge_clear", "divider", "emblem_medallion", "icon_divider",

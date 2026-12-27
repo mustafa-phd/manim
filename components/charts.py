@@ -82,20 +82,22 @@ def rtl_bar(frac, width=6.4, height=0.46, color=C.GOLD, track_color=C.TRACK,
     safe_fill = _ui_color(color, C.BG)
     safe_border = _ui_color(C.BORDER, C.BG)
 
+    track_sw = 0.0 if tilt_deg else 1.6
+    fill_sw = 0.0 if tilt_deg else 0.9
     track = Prism(
         dimensions=[width, height, depth * 0.72],
         fill_color=safe_track,
-        fill_opacity=0.84,
+        fill_opacity=1.0 if tilt_deg else 0.84,
         stroke_color=safe_border,
-        stroke_width=1.6,
+        stroke_width=track_sw,
     )
     fill_w = max(height * 0.8, width * frac)
     fill_body = Prism(
         dimensions=[fill_w, height * 0.96, depth],
         fill_color=safe_fill,
-        fill_opacity=0.98,
+        fill_opacity=1.0 if tilt_deg else 0.98,
         stroke_color=C.BG,
-        stroke_width=0.9,
+        stroke_width=fill_sw,
     )
     fill_body.align_to(track, RIGHT)
     spec_cap = Prism(
@@ -148,26 +150,28 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
     safe_fill = _ui_color(color, C.BG)
     safe_border = _ui_color(C.BORDER, C.BG)
 
+    track_sw = 0.0 if tilt_deg else 1.6
+    fill_sw = 0.0 if tilt_deg else 0.9
     track = Prism(
         dimensions=[width, max_height, depth * 0.72],
         fill_color=safe_track,
-        fill_opacity=0.68,
+        fill_opacity=1.0 if tilt_deg else 0.68,
         stroke_color=safe_border,
-        stroke_width=1.6,
+        stroke_width=track_sw,
     )
     fill_h = max(0.28, max_height * frac)
     fill_body = Prism(
         dimensions=[width * 0.96, fill_h, depth],
         fill_color=safe_fill,
-        fill_opacity=0.98,
+        fill_opacity=1.0 if tilt_deg else 0.98,
         stroke_color=C.BG,
-        stroke_width=0.9,
+        stroke_width=fill_sw,
     )
     fill_body.align_to(track, DOWN)
     cap = Prism(
         dimensions=[width * 0.90, 0.06, depth * 0.90],
         fill_color=C.CREAM,
-        fill_opacity=0.80,
+        fill_opacity=1.0 if tilt_deg else 0.80,
         stroke_width=0,
     )
     cap.move_to([
@@ -176,6 +180,9 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
         0.0,
     ])
     bar_grp = VGroup(track, VGroup(fill_body, cap))
+    # Tilt 3D column geometry FIRST so value & label sit cleanly outside post-tilt caps
+    _apply_tilt(bar_grp, tilt_deg)
+    front_z = bar_grp.get_z() + bar_grp.depth / 2.0 + 0.08
 
     parts = []
     if value_text is not None:
@@ -186,20 +193,16 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
             if use_pct
             else big(str(value_text), size=safe_size, color=val_fg)
         )
-        v_mob.next_to(bar_grp, UP, buff=0.18)
-        v_mob.set_z(depth * 0.55)
+        v_mob.move_to([bar_grp.get_center()[0], bar_grp.get_top()[1] + 0.30 + v_mob.height / 2.0, front_z])
         parts.append(v_mob)
     parts.append(bar_grp)
     if label is not None:
         lbl_fg = _text_color(C.CREAM, C.BG)
         l_mob = big(label, size=safe_size, color=lbl_fg)
-        l_mob.next_to(bar_grp, DOWN, buff=0.22)
-        l_mob.set_z(depth * 0.55)
+        l_mob.move_to([bar_grp.get_center()[0], bar_grp.get_bottom()[1] - 0.28 - l_mob.height / 2.0, front_z])
         parts.append(l_mob)
 
-    col_grp = Group(*parts)
-    _apply_tilt(col_grp, tilt_deg)
-    return col_grp
+    return Group(*parts)
 
 
 def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
@@ -282,9 +285,9 @@ def rtl_waffle(filled_count, total=100, cols=10, cell_size=0.28, buff=0.06,
             cell = Prism(
                 dimensions=[cell_size, cell_size, cell_d],
                 fill_color=safe_fill if is_filled else safe_empty,
-                fill_opacity=0.96 if is_filled else 0.72,
+                fill_opacity=1.0 if tilt_deg else (0.96 if is_filled else 0.72),
                 stroke_color=C.BG if is_filled else safe_border,
-                stroke_width=0.6,
+                stroke_width=0.0 if tilt_deg else 0.6,
             )
             row_cells.append(cell)
             idx += 1
@@ -334,10 +337,10 @@ def rtl_hbar_sweep(value, color, centre, width=8.6, height=0.66, scale=True,
     parts = [track]
     if scale:
         scale_fg = _text_color(C.CREAM, C.BG)
-        zero = bignum("0", size=34, color=scale_fg)
+        zero = bignum("0", size=MIN_FONT_SIZE, color=scale_fg)
         zero.next_to(track, DOWN, buff=0.16).align_to(track, RIGHT)
         zero.set_z(depth * 0.55)
-        hundred = bignum("100", size=34, color=scale_fg)
+        hundred = bignum("100", size=MIN_FONT_SIZE, color=scale_fg)
         hundred.next_to(track, DOWN, buff=0.16).align_to(track, LEFT)
         hundred.set_z(depth * 0.55)
         parts += [zero, hundred]

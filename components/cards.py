@@ -7,19 +7,12 @@ import math
 
 from manim import DOWN, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VGroup
 
-from components.badges import (CORAL, CREAM, GOLD, SKY, _flatten, big, bignum,
-                               deep_icon, divider, emblem_medallion,
-                               ensure_contrast, institutional_seal, pct_num)
+from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum,
+                               divider, emblem_medallion, ensure_contrast,
+                               institutional_seal, pct_num, safe_deep_icon)
 from components.plates import atomic_save_image as atomic_save_image
-from components.tokens import C, WCAG_AA_LARGE, alpha_composite_hex, contrast_ratio
-
-_ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
-
-
-def _mob_hex(color_obj):
-    if hasattr(color_obj, "to_hex"):
-        return str(color_obj.to_hex()).upper()
-    return str(color_obj).upper()
+from components.tokens import (C, MIN_FONT_SIZE, WCAG_AA_LARGE,
+                               alpha_composite_hex, contrast_ratio)
 
 
 def _safe_ui_opacity(fg_hex, bg_hex, opacity):
@@ -35,18 +28,8 @@ def _safe_ui_opacity(fg_hex, bg_hex, opacity):
 
 
 def _safe_deep_icon(name, color, bg, height):
-    """Build a bundled duotone icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
-    safe_primary = ensure_contrast(color, bg, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
-    mob = deep_icon(name, safe_primary, height=height, bg=bg)
-    safe_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=_ICON_SECONDARY_FALLBACKS)
-    for layer in _flatten(mob):
-        op = float(layer.get_fill_opacity() or 0.0)
-        if op <= 0.0:
-            continue
-        col_hex = _mob_hex(layer.get_fill_color())
-        if contrast_ratio(alpha_composite_hex(col_hex, bg, op), bg) < WCAG_AA_LARGE:
-            layer.set_fill(safe_sec, opacity=1.0).set_stroke(width=0)
-    return mob
+    """Delegate to canonical WCAG-verified duotone icon builder in components.badges."""
+    return safe_deep_icon(name, color, bg, height=height)
 
 
 def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
@@ -88,14 +71,16 @@ def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=Tru
 
 def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
               width=4.4, min_height=2.2, fill=C.BG, opacity=0.92,
-              title_size=46, sub_size=34, radius=0.22, bevel=True, depth_3d=False):
+              title_size=46, sub_size=38, radius=0.22, bevel=True, depth_3d=False):
     """Parameterized institutional Arabic info card with optional icon, subtitle, and 3D bevel."""
     fg_title = ensure_contrast(CREAM, fill)
     safe_accent = ensure_contrast(accent, fill, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
+    safe_title_pt = max(MIN_FONT_SIZE, int(title_size))
+    safe_sub_pt = max(MIN_FONT_SIZE, int(sub_size))
     parts = []
     if icon_name:
         parts.append(_safe_deep_icon(icon_name, safe_accent, fill, height=0.72))
-    t_mob = big(title, size=title_size, color=fg_title)
+    t_mob = big(title, size=safe_title_pt, color=fg_title)
     max_inner = width - 0.65
     if t_mob.width > max_inner and t_mob.width > 0:
         t_mob.scale_to_fit_width(max_inner)
@@ -103,7 +88,7 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     if subtitle:
         div_op = _safe_ui_opacity(safe_accent, fill, 0.95)
         parts.append(divider(color=safe_accent, width=min(1.6, max_inner * 0.45), opacity=div_op))
-        s_mob = big(subtitle, size=sub_size, color=ensure_contrast(C.TEXT_LAVENDER, fill))
+        s_mob = big(subtitle, size=safe_sub_pt, color=ensure_contrast(C.TEXT_LAVENDER, fill))
         if s_mob.width > max_inner and s_mob.width > 0:
             s_mob.scale_to_fit_width(max_inner)
         parts.append(s_mob)
@@ -213,7 +198,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     safe_seal_accent = ensure_contrast(seal_accent, fill, large=True, fallbacks=(C.CORAL, C.GOLD, C.CREAM))
 
     # 1. Top RTL meta bar: primary issuer right (with optional duotone icon), secondary reference left
-    kicker_txt = big(kicker, size=36, color=safe_accent_txt)
+    kicker_txt = big(kicker, size=MIN_FONT_SIZE, color=safe_accent_txt)
     if kicker_icon:
         k_ic = _safe_deep_icon(kicker_icon, safe_accent, fill, height=0.38)
         kicker_mob = VGroup(kicker_txt, k_ic).arrange(RIGHT, buff=0.20)
@@ -226,9 +211,9 @@ def decree_card(kicker, hero_prefix, hero_number,
     if secondary_prefix or secondary_number:
         sec_parts = []
         if secondary_number:
-            sec_parts.append(bignum(str(secondary_number), size=36, color=ensure_contrast(SKY, fill)))
+            sec_parts.append(bignum(str(secondary_number), size=MIN_FONT_SIZE, color=ensure_contrast(SKY, fill)))
         if secondary_prefix:
-            sec_parts.append(big(secondary_prefix, size=32, color=fg_muted))
+            sec_parts.append(big(secondary_prefix, size=MIN_FONT_SIZE, color=fg_muted))
         sec_mob = VGroup(*sec_parts).arrange(RIGHT, buff=0.18)
         if sec_mob.width > inner_w * 0.44:
             sec_mob.scale_to_fit_width(inner_w * 0.44)
