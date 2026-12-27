@@ -915,11 +915,13 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     stderr_chunks: list[bytes] = []
 
+    stderr = getattr(p, "stderr", None)
+
     def _drain_stderr():
-        if p.stderr is None:
+        if stderr is None:
             return
         while True:
-            chunk = p.stderr.read(65536)
+            chunk = stderr.read(65536)
             if not chunk:
                 break
             stderr_chunks.append(chunk)
@@ -955,11 +957,12 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
                 p.wait(timeout=5)
                 raise
         stderr_thread.join(timeout=5)
-        if p.stderr is not None:
-            p.stderr.close()
-    if not timed_out and p.returncode not in (0, None):
+        if stderr is not None:
+            stderr.close()
+    returncode = getattr(p, "returncode", None)
+    if not timed_out and returncode not in (0, None):
         err_tail = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()[-1000:]
-        raise RuntimeError(f"ffmpeg flash decode failed (exit {p.returncode}) for {path}: {err_tail}")
+        raise RuntimeError(f"ffmpeg flash decode failed (exit {returncode}) for {path}: {err_tail}")
 
 
 def flash_screen(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
