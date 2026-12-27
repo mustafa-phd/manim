@@ -99,11 +99,44 @@ def _legacy_glyph_map(original, stripped, size, color, kw):
                 break
     return mapping
 
+def _nest_ba_dot(mob, size):
+    """STANDARDS.md §2 (helium14-F1): Noto Kufi Arabic places the single
+    dot of an initial/medial baa tooth (width < 0.35 em) 0.056 em right
+    of the tooth centre, so words like بلا/بيان/بالدولار read with a
+    stray trailing dot. Geometrically centre any single small dot below
+    a narrow tooth when its centre sits > 0.03 em right of the tooth."""
+    em = size / 72.0
+    for glyph in mob.submobjects:
+        subs = glyph.get_subpaths()
+        if len(subs) < 2:
+            continue
+        boxes = _subpath_boxes(glyph)
+        main = max(range(len(boxes)),
+                   key=lambda i: (boxes[i][1] - boxes[i][0]) * (boxes[i][3] - boxes[i][2]))
+        mx0, mx1, my0, _my1 = boxes[main]
+        if mx1 - mx0 > 0.35 * em:
+            continue
+        below = [i for i, b in enumerate(boxes)
+                 if i != main and b[3] < my0
+                 and (b[1] - b[0]) < 0.25 * em and (b[3] - b[2]) < 0.25 * em]
+        if len(below) != 1:
+            continue
+        i = below[0]
+        dx = (mx0 + mx1) / 2 - (boxes[i][0] + boxes[i][1]) / 2
+        if dx > -0.03 * em:
+            continue
+        pts = glyph.points.copy()
+        start = sum(len(s) for s in subs[:i])
+        pts[start:start + len(subs[i]), 0] += dx
+        glyph.set_points(pts)
+    return mob
+
+
 def ar(text, size=36, color=WHITE, allow_latin=False, keep_diacritics=False, **kw):
     """Arabic label, bold Noto Kufi Arabic, via MarkupText: Text() renders
     EMPTY on lam+alef (لا، الله). Latin/digits need a separate mobject
     (allow_latin=True only for short inline terms; BiDi can reorder).
-    Diacritics stripped + hamza/dots nested automatically (see header)."""
+    Diacritics stripped + hamza/dots nested + initial-baa dot centred automatically."""
     text = unicodedata.normalize("NFC", text)
     text = text.replace("...", "…").replace("?", "؟").replace("%", "٪")
     if not allow_latin and _LATIN.search(text):
@@ -115,6 +148,7 @@ def ar(text, size=36, color=WHITE, allow_latin=False, keep_diacritics=False, **k
     if shown != text:
         mob._legacy_glyph_map = _legacy_glyph_map(text, mob, size, color, kw)
     _nest_marks(mob, size)
+    _nest_ba_dot(mob, size)
     mob.source_text = text
     return mob
 

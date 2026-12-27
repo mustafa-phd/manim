@@ -187,45 +187,7 @@ def plate(name, darken=0.5, tint=0.45):
               scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)))
 
 
-def fit(mob, max_w):
-    if mob.width > max_w:
-        mob.scale(max_w / mob.width)
-    return mob
-
-
-# --- helium14-F2 shared layout kit (STANDARDS 2; same kit as
-# shots05_budget, which shots06/07 import) ----------------------
-SAFE_X, SAFE_Y = 6.35, 3.55
-
-
-def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
-    """Shift mob (never scale) until its bbox is inside the
-    title-safe area; replaces guessed edge anchors."""
-    dx = dy = 0.0
-    if mob.get_right()[0] > safe_x:
-        dx = safe_x - mob.get_right()[0]
-    elif mob.get_left()[0] < -safe_x:
-        dx = -safe_x - mob.get_left()[0]
-    if mob.get_top()[1] > safe_y:
-        dy = safe_y - mob.get_top()[1]
-    elif mob.get_bottom()[1] < -safe_y:
-        dy = -safe_y - mob.get_bottom()[1]
-    if dx or dy:
-        mob.shift([dx, dy, 0])
-    return mob
-
-
-def pill(text, color, pad_x=0.62, pad_y=0.38, fill="#12002B",
-         opacity=0.92, stroke_width=3.5, radius=0.24):
-    """Dark plaque measured FROM its text (padding by
-    construction); position the returned group."""
-    bg = RoundedRectangle(
-        corner_radius=radius, width=text.width + pad_x,
-        height=text.height + pad_y, fill_color=fill,
-        fill_opacity=opacity, stroke_color=color,
-        stroke_width=stroke_width)
-    bg.move_to(text.get_center())
-    return Group(bg, text)
+from common import SAFE_X, SAFE_Y, clamp_safe, fit, pill
 
 
 def node(label, color, pos, icon_name, size=42, icon_h=1.05, label_dy=-0.95):

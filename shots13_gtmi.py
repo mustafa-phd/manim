@@ -122,29 +122,7 @@ def chips_row(items, y, size=44):
     return mobs
 
 
-def hero_plaque(mob, color, pad_x=0.42, pad_y=0.30):
-    """Helium14-F4 shared component: a near-opaque plaque measured
-    from the hero group it backs, so hero numbers/labels never sit
-    directly on busy photo detail (boats, crowds, app icons).
-    The caller keeps the whole plaque inside the safe area."""
-    rect = RoundedRectangle(
-        corner_radius=0.22, width=mob.width + 2 * pad_x,
-        height=mob.height + 2 * pad_y, fill_color="#0B0120",
-        fill_opacity=0.90, stroke_color=color, stroke_width=3,
-        stroke_opacity=0.85)
-    rect.move_to(mob.get_center())
-    return Group(rect, mob)
-
-
-def bottom_note(text, y, color=SKY):
-    """Helium14-F4 shared component: a bottom note can never run
-    edge to edge. It is fitted to at most 10.9 units (a clear
-    margin on both sides of the 14.22-wide frame) and plaqued,
-    instead of the old fit-to-12.2 bare line."""
-    note = big(text, size=56, color=CREAM)
-    fit(note, 10.9).move_to([0, y, 0])
-    return hero_plaque(note, color, pad_x=0.45, pad_y=0.20)
-
+from common import bottom_note, hero_plaque
 
 
 class S102GtmiRecall(Scene):

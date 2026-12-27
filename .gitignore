@@ -1,0 +1,30 @@
+# Manim rendered media & caches
+media/
+build/stills/
+*.mp4
+*.mov
+*.mkv
+*.webm
+
+# Generated PIL graded plates & downloaded/generated raw media binaries
+# (recreated deterministically via: python3 media_selector.py --resolve)
+assets/real/graded/
+assets/real/*/graded/
+assets/real/*/plates/
+assets/real/**/*.jpg
+assets/real/**/*.jpeg
+assets/real/**/*.png
+assets/real/**/*.webp
+assets/real/*.jpg
+assets/real/*.jpeg
+assets/real/*.png
+assets/real/*.webp
+
+# Python & pytest caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.DS_Store

@@ -13,14 +13,18 @@ from pathlib import Path
 from manim import Arc, Circle, Dot, ImageMobject, Line, Polygon, Sector, VGroup
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
-REAL = Path(__file__).parent.parent / "assets" / "real"
+REAL = Path(__file__).resolve().parent / "assets" / "real"
 GRADED = REAL / "graded"
 GRADED.mkdir(parents=True, exist_ok=True)
 INDIGO = (18, 0, 43)
 
 
 def _open(name):
-    return Image.open(REAL / name).convert("RGB")
+    path = REAL / name
+    if not path.exists():
+        from media_selector import ensure_asset
+        ensure_asset(name, fetch_remote=False)
+    return Image.open(path).convert("RGB")
 
 
 def _cover(img, w, h):

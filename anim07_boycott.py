@@ -15,7 +15,7 @@ from manim import Scene
 
 import shots07_boycott as s
 
-BUILD = Path(__file__).parent.parent
+BUILD = Path(__file__).resolve().parent
 
 # cue_key -> (literal spoken word in script-working-eval11.txt, provisional s)
 WORD_CUES = [

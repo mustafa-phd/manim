@@ -45,57 +45,7 @@ def _plaque(mob, color, fill="#160636", opacity=0.78, pad_x=0.45,
     return Group(rect, mob)
 
 
-def arabic_question(size=235, color=GOLD):
-    """Helium14-F4 shared component: the standalone hero ؟ is
-    always the Arabic glyph, extracted from an Arabic context
-    («ه؟», first visual glyph) and centred -- never a lone
-    punctuation object whose orientation depends on the font's
-    fallback. Measured: identical points to the ؟ inside a
-    headline, so hero and title can never disagree."""
-    glyph = ar("ه؟", size=size, color=color).submobjects[0]
-    return VGroup(glyph).move_to([0, 0, 0])
-
-
-def converge_arrow(plaque, frame, color, target_y):
-    """Helium14-F4 shared component: an arrow from a side plaque
-    to a photo frame whose head stops OUTSIDE the frame. The tip
-    is measured from the frame's own edge plus a 0.18 gap, and
-    the shaft ends at the head's base -- the old hand-typed tip
-    (±2.42 against a ±2.35 frame) pushed every head into the
-    photograph."""
-    right_side = plaque.get_center()[0] > frame.get_center()[0]
-    head = Triangle(fill_color=color, fill_opacity=1, stroke_width=0)
-    head.scale(0.17)
-    head.rotate(1.5708 if right_side else -1.5708)
-    if right_side:  # tip points left, at the frame's right edge
-        tip_x = frame.get_right()[0] + 0.18
-        head.shift([tip_x - head.get_left()[0],
-                    target_y - head.get_center()[1], 0])
-        start_x = plaque.get_left()[0]
-        base_x = head.get_right()[0]
-    else:  # tip points right, at the frame's left edge
-        tip_x = frame.get_left()[0] - 0.18
-        head.shift([tip_x - head.get_right()[0],
-                    target_y - head.get_center()[1], 0])
-        start_x = plaque.get_right()[0]
-        base_x = head.get_left()[0]
-    shaft = Line([start_x, plaque.get_center()[1], 0],
-                 [base_x, target_y, 0], color=color,
-                 stroke_width=6, stroke_opacity=0.95)
-    return Group(shaft, head)
-
-
-def secondary_lines(lines, color, max_width=4.5):
-    """Helium14-F4 shared component: a secondary/qualifier line
-    is never small blue type. It is set in cream at a size whose
-    EFFECTIVE size after fitting stays readable -- the caller
-    stacks lines instead of letting fit() shrink one long line
-    (the old S121b line fitted 9.25 units into 5.6, an effective
-    size of ~27) -- and it sits on a deep plaque."""
-    mob = VGroup(*[big(t, size=54, color=CREAM) for t in lines]
-                 ).arrange(DOWN, buff=0.16)
-    fit(mob, max_width)
-    return mob
+from common import arabic_question, converge_arrow, secondary_lines
 
 
 class S111ThreeTests(Scene):

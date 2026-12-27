@@ -24,8 +24,27 @@ def contrast_ratio(fg, bg):
 def wcag_ok(fg, bg, large=False):
     return contrast_ratio(fg, bg) >= (3.0 if large else 4.5)
 
+
+INDIGO = "#4B0082"
+DARK_INDIGO = "#12002B"
+HEADLINE_MAX_WIDTH = 10.4
+
+
+def best_text_color(bg_hex, candidates=("#FFFFFF", "#0B0120")):
+    """Pick the candidate text colour with the highest WCAG contrast ratio on bg_hex."""
+    return max(candidates, key=lambda fg: contrast_ratio(fg, bg_hex))
+
+
+def ensure_contrast(fg_hex, bg_hex, large=False, fallbacks=("#FFFFFF", "#FFF7E6", "#0B0120")):
+    """Return fg_hex if it satisfies WCAG 2.2 AA on bg_hex (4.5:1 normal, 3.0:1 large),
+    otherwise return the highest-contrast fallback colour."""
+    if wcag_ok(fg_hex, bg_hex, large=large):
+        return fg_hex
+    return best_text_color(bg_hex, candidates=(fg_hex, *fallbacks))
+
+
 C = SimpleNamespace(
-    BG="#12002B", SURFACE="#241047", TEXT="#FFFFFF", TEXT_MUTED="#CFC6E6",
+    BG="#12002B", INDIGO="#4B0082", SURFACE="#241047", TEXT="#FFFFFF", TEXT_MUTED="#CFC6E6",
     ACCENT="#56B4E9", WARN="#E69F00", GOOD="#009E73", BAD="#D55E00",
     DATA=["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7"],
 )

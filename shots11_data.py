@@ -31,13 +31,17 @@ CREAM = "#FFF3D6"
 SHADOW = "#0A0018"
 INDIGO = (18, 0, 43)
 
-ASSETS = Path(__file__).parent.parent / "assets" / "real" / "ch11_14"
+ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch11_14"
 PLATES = ASSETS / "plates"
 PLATES.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------- plates
 def _open(name):
-    return Image.open(ASSETS / name).convert("RGB")
+    path = ASSETS / name
+    if not path.exists():
+        from media_selector import ensure_asset
+        ensure_asset(f"ch11_14/{name}", fetch_remote=False)
+    return Image.open(path).convert("RGB")
 
 
 def _cover(img, w, h, focal=(0.5, 0.5)):
