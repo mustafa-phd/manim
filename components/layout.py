@@ -5,8 +5,11 @@ direct image-to-image crossfade transitions (never through black), and
 SMPTE title-safe bounds clamping.
 """
 import json
+import re
 import shutil
 import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from manim import (DOWN, LEFT, RIGHT, UP, FadeIn, Group, ImageMobject, Line,
@@ -17,45 +20,281 @@ from arabic_text import pop_in, write_rtl
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOGO_SVG = REPO_ROOT / "brand" / "logo_nobg.svg"
+LOGO_BUNDLED_PNG = REPO_ROOT / "brand" / "logo_nobg.png"
 LOGO_CACHE_DIR = REPO_ROOT / "assets" / "real" / "graded"
 LOGO = LOGO_CACHE_DIR / "logo_nobg_trimmed.png"
 
 SAFE_X, SAFE_Y = 6.35, 3.55  # SMPTE title-safe bbox limits (frame 14.22 x 8.0)
 
+_LOGO_RENDER_SIZE = 1440
+_MTIME_TOLERANCE_SEC = 2.0
 
-def _rasterize_logo_png():
-    """Rasterize brand/logo_nobg.svg to a crisp 4K-ready trimmed transparent PNG."""
-    if not LOGO_SVG.exists():
-        return None
-    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    if LOGO.exists() and LOGO.stat().st_mtime >= LOGO_SVG.stat().st_mtime and LOGO.stat().st_size > 0:
-        return LOGO
-    raw_png = LOGO_CACHE_DIR / "_logo_nobg_raw.png"
-    rendered = False
+
+def _rasterize_svg_to_png(svg_path, out_png, size=_LOGO_RENDER_SIZE):
+    """Render an SVG file to a transparent RGBA PNG using the first available backend.
+
+    Priority order:
+      1. cairosvg (Python)
+      2. rsvg-convert (CLI)
+      3. resvg (CLI)
+      4. inkscape (CLI)
+      5. magick / convert (ImageMagick CLI)
+      6. playwright (Python headless Chromium with transparent background)
+      7. google-chrome / chromium / chromium-browser (headless CLI)
+    """
+    svg_path = Path(svg_path)
+    out_png = Path(out_png)
+    if not svg_path.exists():
+        return False
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    out_png.unlink(missing_ok=True)
+
+    # 1. cairosvg
     try:
         import cairosvg
-        cairosvg.svg2png(url=str(LOGO_SVG), write_to=str(raw_png), output_width=1080, output_height=1080)
-        rendered = raw_png.exists() and raw_png.stat().st_size > 0
+        cairosvg.svg2png(
+            url=str(svg_path),
+            write_to=str(out_png),
+            output_width=size,
+            output_height=size,
+        )
+        if out_png.exists() and out_png.stat().st_size > 0:
+            return True
     except Exception:
-        rendered = False
-    if not rendered and shutil.which("rsvg-convert"):
+        out_png.unlink(missing_ok=True)
+
+    # 2. rsvg-convert
+    if shutil.which("rsvg-convert"):
         res = subprocess.run(
-            ["rsvg-convert", "-w", "1080", "-h", "1080", "-o", str(raw_png), str(LOGO_SVG)],
+            ["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), str(svg_path)],
             capture_output=True, check=False,
         )
-        rendered = res.returncode == 0 and raw_png.exists() and raw_png.stat().st_size > 0
-    if not rendered:
-        return None
-    img = Image.open(raw_png).convert("RGBA")
+        if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+            return True
+        out_png.unlink(missing_ok=True)
+
+    # 3. resvg
+    if shutil.which("resvg"):
+        res = subprocess.run(
+            ["resvg", "-w", str(size), "-h", str(size), str(svg_path), str(out_png)],
+            capture_output=True, check=False,
+        )
+        if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+            return True
+        out_png.unlink(missing_ok=True)
+
+    # 4. inkscape
+    if shutil.which("inkscape"):
+        res = subprocess.run(
+            [
+                "inkscape",
+                str(svg_path),
+                "--export-type=png",
+                f"--export-filename={out_png}",
+                f"--export-width={size}",
+                f"--export-height={size}",
+                "--export-background-opacity=0",
+            ],
+            capture_output=True, check=False,
+        )
+        if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+            return True
+        out_png.unlink(missing_ok=True)
+
+    # 5. ImageMagick (magick / convert)
+    im_bin = shutil.which("magick") or shutil.which("convert")
+    if im_bin:
+        res = subprocess.run(
+            [
+                im_bin,
+                "-background", "none",
+                "-density", "300",
+                str(svg_path),
+                "-resize", f"{size}x{size}",
+                f"PNG32:{out_png}",
+            ],
+            capture_output=True, check=False,
+        )
+        if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+            return True
+        out_png.unlink(missing_ok=True)
+
+    # 6. Playwright headless Chromium (transparent RGBA screenshot)
+    svg_markup = svg_path.read_text(encoding="utf-8")
+    html_doc = (
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        "html,body{margin:0;padding:0;width:100%;height:100%;"
+        "background:transparent;overflow:hidden;}"
+        "svg{display:block;width:100%;height:100%;}"
+        f"</style></head><body>{svg_markup}</body></html>"
+    )
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
+            try:
+                page = browser.new_page(viewport={"width": size, "height": size})
+                page.set_content(html_doc, wait_until="load")
+                page.screenshot(path=str(out_png), omit_background=True)
+            finally:
+                browser.close()
+        if out_png.exists() and out_png.stat().st_size > 0:
+            return True
+    except Exception:
+        out_png.unlink(missing_ok=True)
+
+    # 7. Headless Chromium / Google Chrome CLI
+    chrome_bin = (
+        shutil.which("google-chrome")
+        or shutil.which("chromium")
+        or shutil.which("chromium-browser")
+    )
+    if chrome_bin:
+        tmp_html = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".html", encoding="utf-8", delete=False
+            ) as fh:
+                fh.write(html_doc)
+                tmp_html = Path(fh.name)
+            res = subprocess.run(
+                [
+                    chrome_bin,
+                    "--headless=new",
+                    "--no-sandbox",
+                    "--disable-gpu",
+                    "--hide-scrollbars",
+                    "--default-background-color=00000000",
+                    f"--window-size={size},{size}",
+                    f"--screenshot={out_png}",
+                    tmp_html.as_uri(),
+                ],
+                capture_output=True, check=False,
+            )
+            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+                return True
+        except Exception:
+            pass
+        finally:
+            if tmp_html is not None:
+                tmp_html.unlink(missing_ok=True)
+        out_png.unlink(missing_ok=True)
+
+    return False
+
+
+def _trim_transparent_png(src_png, dst_png, pad=12):
+    """Crop transparent margins around non-transparent pixels with uniform padding."""
+    img = Image.open(src_png).convert("RGBA")
     bbox = img.getbbox()
     if bbox:
-        pad = 12
         x0 = max(0, bbox[0] - pad)
         y0 = max(0, bbox[1] - pad)
         x1 = min(img.width, bbox[2] + pad)
         y1 = min(img.height, bbox[3] + pad)
         img = img.crop((x0, y0, x1, y1))
-    img.save(LOGO)
+    Path(dst_png).parent.mkdir(parents=True, exist_ok=True)
+    img.save(dst_png)
+    return Path(dst_png)
+
+
+def _strip_svg_gradients(svg_text):
+    """Replace url(#gradId) gradient references with primary <stop> solid hex colors.
+
+    Manim's SVGMobject cannot evaluate SVG <linearGradient>/<radialGradient> paints
+    and silently falls back to solid black. Extracting each gradient's primary
+    non-transparent <stop stop-color="..."> ensures fallback vector rendering keeps
+    the brand's purple, blue, and green palette.
+    """
+    grad_colors = {}
+    try:
+        root = ET.fromstring(svg_text)
+        for elem in root.iter():
+            tag = elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+            if tag not in ("linearGradient", "radialGradient"):
+                continue
+            grad_id = elem.attrib.get("id")
+            if not grad_id:
+                continue
+            primary_color = None
+            for child in elem:
+                ctag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
+                if ctag != "stop":
+                    continue
+                color = child.attrib.get("stop-color")
+                opacity = child.attrib.get("stop-opacity", "1")
+                if not color and "style" in child.attrib:
+                    m_col = re.search(r"stop-color\s*:\s*([^;]+)", child.attrib["style"])
+                    if m_col:
+                        color = m_col.group(1).strip()
+                    m_op = re.search(r"stop-opacity\s*:\s*([^;]+)", child.attrib["style"])
+                    if m_op:
+                        opacity = m_op.group(1).strip()
+                if not color:
+                    continue
+                try:
+                    op_val = float(opacity)
+                except ValueError:
+                    op_val = 1.0
+                if op_val > 0:
+                    primary_color = color.strip()
+                    break
+                if primary_color is None:
+                    primary_color = color.strip()
+            if primary_color:
+                grad_colors[grad_id] = primary_color
+    except ET.ParseError:
+        pass
+
+    def _replace_url(match):
+        gid = match.group(1)
+        return grad_colors.get(gid, "#7C3AED")
+
+    flattened = re.sub(
+        r"""url\(\s*['"]?#([^)'"]+)['"]?\s*\)""",
+        _replace_url,
+        svg_text,
+    )
+    flattened = re.sub(r"<defs\b[^>]*>.*?</defs>", "", flattened, flags=re.DOTALL)
+    return flattened
+
+
+def _load_flat_logo_svg(svg_path=None):
+    """Load LOGO_SVG as a hardened SVGMobject with all gradients flattened to stop hex colors."""
+    src = Path(svg_path) if svg_path is not None else LOGO_SVG
+    svg_text = src.read_text(encoding="utf-8")
+    flat_text = _strip_svg_gradients(svg_text)
+    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    flat_svg = LOGO_CACHE_DIR / "_logo_nobg_flat.svg"
+    flat_svg.write_text(flat_text, encoding="utf-8")
+    return SVGMobject(str(flat_svg))
+
+
+def _rasterize_logo_png():
+    """Return a crisp 4K-ready trimmed transparent PNG for brand/logo_nobg.svg.
+
+    Uses the bundled brand/logo_nobg.png when fresh so minimal environments without
+    cairosvg/rsvg-convert always render the full-color transparent brand logo, and
+    re-rasterizes via available sandbox renderers if brand/logo_nobg.svg is updated.
+    """
+    svg_exists = LOGO_SVG.exists()
+    bundled_ok = LOGO_BUNDLED_PNG.exists() and LOGO_BUNDLED_PNG.stat().st_size > 0
+    if not svg_exists:
+        return LOGO_BUNDLED_PNG if bundled_ok else None
+
+    svg_mtime = LOGO_SVG.stat().st_mtime
+    if LOGO.exists() and LOGO.stat().st_size > 0 and LOGO.stat().st_mtime >= svg_mtime:
+        return LOGO
+    if bundled_ok and LOGO_BUNDLED_PNG.stat().st_mtime + _MTIME_TOLERANCE_SEC >= svg_mtime:
+        return LOGO_BUNDLED_PNG
+
+    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    raw_png = LOGO_CACHE_DIR / "_logo_nobg_raw.png"
+    rendered = _rasterize_svg_to_png(LOGO_SVG, raw_png, size=_LOGO_RENDER_SIZE)
+    if not rendered:
+        return LOGO_BUNDLED_PNG if bundled_ok else None
+
+    _trim_transparent_png(raw_png, LOGO, pad=12)
     raw_png.unlink(missing_ok=True)
     return LOGO
 
@@ -67,7 +306,7 @@ def header(chip_text=None):
     if png_path is not None and png_path.exists():
         logo = ImageMobject(str(png_path))
     else:
-        logo = SVGMobject(str(LOGO_SVG))
+        logo = _load_flat_logo_svg(LOGO_SVG)
     logo.scale_to_fit_width(1.32).to_corner(UP + LEFT, buff=0.28)
     logo.set_z_index(1000)
     return logo
@@ -277,7 +516,8 @@ class WordCuedScene(Scene):
 
 
 __all__ = [
-    "REPO_ROOT", "LOGO_SVG", "LOGO_CACHE_DIR", "LOGO", "SAFE_X", "SAFE_Y",
+    "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO", "SAFE_X", "SAFE_Y",
+    "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row", "fit",
     "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
