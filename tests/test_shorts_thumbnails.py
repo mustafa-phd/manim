@@ -13,22 +13,35 @@ Covers:
    two large Arabic questions with crisp glyphs, strictly NO channel logo, and
    bottom-right YouTube timestamp exclusion zone clearance.
 9. Strict guard confirming `IMAGE-SOURCES.md` does not exist and is not referenced.
+10. Strict guard confirming zero forbidden illustration disclaimer phrase (or variants)
+    across `shorts/`, `thumbnail_gen.py`, `deliver/thumbnails/`, and `tests/test_shorts_thumbnails.py`.
+11. Strict `Noto Kufi Arabic` enforcement (zero fallback to DejaVu, Arial, sans-serif,
+    or `ImageFont.load_default()`) across both `shorts/` and `thumbnail_gen.py`.
 """
 from __future__ import annotations
 
+import ast
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from manim import MarkupText
 from PIL import Image
 
+import shorts.cards as shorts_cards
+import thumbnail_gen
 from shorts.cards import (
+    AR_FONT,
     discover_icon_path,
+    ensure_noto_kufi_available,
     load_multicolor_icon,
     short_ar,
+    short_num,
     short_pct,
     short_rtl_bar,
+    validate_strict_noto_kufi_font,
     vertical_bridge_cta_card,
     vertical_caption_bar,
     vertical_comparison_card,
@@ -61,13 +74,16 @@ from shorts.theme import (
 from thumbnail_gen import (
     DEFAULT_MANIFEST_JSON,
     DEFAULT_OUTPUT_PNG,
+    REQUIRED_FONT_FAMILY,
     THUMB_HEIGHT,
     THUMB_WIDTH,
     TIMESTAMP_EXCLUSION_BOX,
     ThumbnailSpec,
     generate_thumbnail,
     hex_to_rgb,
+    load_noto_kufi_font,
     measure_region_contrast,
+    resolve_noto_kufi_bold,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -345,3 +361,167 @@ def test_no_image_sources_md_exists_or_referenced():
         assert path.is_file()
         content = path.read_text(encoding="utf-8")
         assert forbidden_name not in content, f"{forbidden_name} referenced in {path}"
+
+
+# ---------------------------------------------------------------------------
+# 10. Strict Guard: Zero Forbidden Illustration Disclaimer Phrase (or Variants)
+# ---------------------------------------------------------------------------
+def test_zero_forbidden_illustration_disclaimer_phrase():
+    # Construct forbidden patterns via Unicode escapes so the literal phrase never
+    # appears anywhere in the test file itself either.
+    w_rasm = "\u0631\u0633\u0645"
+    w_tawdihi = "\u062a\u0648\u0636\u064a\u062d\u064a"
+    w_bas = "\u0628\u0633"
+    w_mu = "\u0645\u0648"
+    w_bmaqas = "\u0628\u0645\u0642\u0627\u0633"
+
+    forbidden_variants = (
+        f"{w_rasm} {w_tawdihi} - {w_bas} {w_mu} {w_bmaqas}",
+        f"{w_rasm} {w_tawdihi}",
+        f"{w_bas} {w_mu} {w_bmaqas}",
+        f"{w_mu} {w_bmaqas}",
+        w_bmaqas,
+    )
+
+    text_targets = [
+        *sorted((REPO_ROOT / "shorts").glob("*.py")),
+        REPO_ROOT / "thumbnail_gen.py",
+        REPO_ROOT / "tests" / "test_shorts_thumbnails.py",
+        *sorted(
+            p
+            for p in (REPO_ROOT / "deliver" / "thumbnails").glob("*")
+            if p.suffix.lower() in {".json", ".txt", ".md", ".svg", ".py"}
+        ),
+    ]
+    assert len(text_targets) >= 7
+    for path in text_targets:
+        assert path.is_file()
+        content = path.read_text(encoding="utf-8")
+        for variant in forbidden_variants:
+            assert variant not in content, f"Forbidden phrase variant found in {path}"
+
+
+# ---------------------------------------------------------------------------
+# 11. Strict `Noto Kufi Arabic` Font Enforcement (Zero Fallback)
+# ---------------------------------------------------------------------------
+def test_shorts_strict_noto_kufi_arabic_enforcement(monkeypatch):
+    assert AR_FONT == "Noto Kufi Arabic"
+    assert ensure_noto_kufi_available().is_file()
+    assert validate_strict_noto_kufi_font("Noto Kufi Arabic") == "Noto Kufi Arabic"
+
+    # Reject any non-Noto-Kufi font (DejaVu, Arial, sans-serif, empty, None)
+    for bad_font in ("DejaVu Sans", "Arial", "sans-serif", "Liberation Sans", "", "   ", None):
+        with pytest.raises(ValueError, match="Noto Kufi Arabic"):
+            validate_strict_noto_kufi_font(bad_font)
+        with pytest.raises(ValueError, match="Noto Kufi Arabic"):
+            short_ar("تجربة", font=bad_font)
+        with pytest.raises(ValueError, match="Noto Kufi Arabic"):
+            short_num("94", font=bad_font)
+        with pytest.raises(ValueError, match="Noto Kufi Arabic"):
+            short_pct("94", font=bad_font)
+
+    # AST audit of all shorts/*.py: every MarkupText call must specify `font=`, zero Text() calls
+    for py_file in sorted((REPO_ROOT / "shorts").glob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                func_name = (
+                    node.func.id
+                    if isinstance(node.func, ast.Name)
+                    else node.func.attr
+                    if isinstance(node.func, ast.Attribute)
+                    else None
+                )
+                assert func_name != "Text", f"Forbidden manim.Text() call in {py_file}"
+                if func_name == "MarkupText":
+                    kw_names = {kw.arg for kw in node.keywords}
+                    assert "font" in kw_names, f"MarkupText missing explicit font= in {py_file}"
+
+    # Runtime audit: every MarkupText across all Shorts cards & helpers uses strictly Noto Kufi Arabic
+    samples = [
+        short_ar("الفرقدي العراقي"),
+        short_num("5.5"),
+        short_pct("94"),
+        vertical_hook_card("تطبيقات التوصيل راح تصير أغلى؟", "حسبناها بالأرقام الرسمية"),
+        vertical_metric_card("النقد خارج المصارف", "94", is_percent=True, caption="البنك المركزي"),
+        vertical_comparison_card("المبيعات مقابل الضريبة", "حجم التجارة", "5.5 مليار", "سقف الضريبة", "82.5 مليون"),
+        vertical_bridge_cta_card("شوف الحساب الكامل", "الرابط بأول تعليق"),
+        vertical_caption_bar("الحساب الكامل بالأرقام الرسمية"),
+    ]
+    checked_markup = 0
+    for root in samples:
+        for mob in root.get_family():
+            if isinstance(mob, MarkupText):
+                checked_markup += 1
+                assert mob.font == "Noto Kufi Arabic"
+                assert getattr(mob, "font_family", None) == "Noto Kufi Arabic"
+    assert checked_markup >= 12
+
+    # Fontconfig fallback (e.g. DejaVu Sans when Noto Kufi Arabic is absent) MUST raise FileNotFoundError
+    monkeypatch.setattr(
+        shorts_cards.subprocess,
+        "check_output",
+        lambda *args, **kwargs: "DejaVu Sans\t/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf\n",
+    )
+    with pytest.raises(FileNotFoundError, match="Noto Kufi Arabic"):
+        shorts_cards._resolve_installed_noto_kufi(search_paths=[])
+
+    # VerticalShortScene.validate_vertical_layout() must reject non-Noto-Kufi MarkupText
+    configure_vertical_preview(540, 960, 30)
+    scene = VerticalShortScene()
+    scene.setup()
+    bad_text = MarkupText("test", font="DejaVu Sans", font_size=48)
+    bad_text.move_to([0.0, 1.0, 0.0])
+    report = scene.validate_vertical_layout(content_mobjects=[bad_text])
+    assert not report["ok"]
+    assert any("Noto Kufi Arabic" in err for err in report["errors"])
+
+
+def test_thumbnail_gen_strict_noto_kufi_arabic_enforcement(monkeypatch):
+    assert REQUIRED_FONT_FAMILY == "Noto Kufi Arabic"
+
+    # Source/AST guard: thumbnail_gen.py must never call ImageFont.load_default()
+    src = (REPO_ROOT / "thumbnail_gen.py").read_text(encoding="utf-8")
+    tree = ast.parse(src, filename="thumbnail_gen.py")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            assert node.func.attr != "load_default", "ImageFont.load_default() is strictly forbidden"
+
+    # Valid resolution & loading must strictly yield Noto Kufi Arabic
+    font_path = resolve_noto_kufi_bold()
+    assert font_path.is_file()
+    assert "notokufiarabic" in font_path.name.lower()
+    loaded = load_noto_kufi_font(font_path, size=72)
+    assert loaded.getname()[0] == "Noto Kufi Arabic"
+
+    # Missing file must raise FileNotFoundError (no silent fallback)
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        load_noto_kufi_font(Path("/nonexistent/NotoKufiArabic-Bold.ttf"), size=72)
+
+    # Non-Noto-Kufi font file (e.g. DejaVu Sans) must be rejected with ValueError
+    dejavu_candidates = list(Path("/usr/share/fonts").rglob("DejaVuSans*.ttf"))
+    if dejavu_candidates:
+        with pytest.raises(ValueError, match="Noto Kufi Arabic"):
+            load_noto_kufi_font(dejavu_candidates[0], size=72)
+
+    # Fontconfig returning a fallback font when Noto Kufi Arabic is missing MUST raise FileNotFoundError
+    monkeypatch.setattr(
+        thumbnail_gen.subprocess,
+        "check_output",
+        lambda *args, **kwargs: "DejaVu Sans\t/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf\n",
+    )
+    with pytest.raises(FileNotFoundError, match="Noto Kufi Arabic"):
+        resolve_noto_kufi_bold(search_paths=[])
+
+    # Fontconfig execution error MUST also raise FileNotFoundError (no fallback)
+    def _fail_fc(*args, **kwargs):
+        raise subprocess.CalledProcessError(1, "fc-match")
+
+    monkeypatch.setattr(thumbnail_gen.subprocess, "check_output", _fail_fc)
+    with pytest.raises(FileNotFoundError, match="Noto Kufi Arabic"):
+        resolve_noto_kufi_bold(search_paths=[])
+
+    # Deliverable manifest must explicitly record Noto Kufi Arabic
+    manifest = json.loads(DEFAULT_MANIFEST_JSON.read_text(encoding="utf-8"))
+    assert manifest["font_family"] == "Noto Kufi Arabic"
+
