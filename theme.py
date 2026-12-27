@@ -113,8 +113,9 @@ C = SimpleNamespace(
     CORAL="#FB7185",
     CORAL_LIGHT="#FFB3C6",
     CRIMSON_DARK="#240618",
-    DANGER="#C82333",      # WCAG 2.2 AA danger surface (>= 4.5:1 with TEXT & CREAM)
+    DANGER="#C82333",        # WCAG 2.2 AA danger surface (>= 4.5:1 with TEXT & CREAM)
     DANGER_LIGHT="#FF7080",  # WCAG 2.2 AA danger foreground on BG, SURFACE & INDIGO (>= 4.5:1)
+    DANGER_FILL="#C62828",   # WCAG 2.2 AA danger fill (>= 4.5:1 for TEXT/CREAM on top; >= 3.0:1 UI on BG/SURFACE)
     DANGER_DEEP="#922A2A",
     VIOLET="#A78BFA",
     CLAY="#D08C60",
@@ -151,15 +152,19 @@ INDIGO_AND_SURFACE_PAIRS = (
     ("BAD", "INDIGO", False),
 )
 
-# Danger / alert pairs: light text on danger surfaces & bright danger foreground on dark surfaces (>= 4.5:1 SC 1.4.3)
+# Danger / alert pairs: light text on danger surfaces & bright danger foreground on dark surfaces (>= 4.5:1 SC 1.4.3 & >= 3.0:1 SC 1.4.11)
 DANGER_PAIRS = (
     ("TEXT", "DANGER", False),
     ("CREAM", "DANGER", False),
     ("TEXT", "DANGER_DEEP", False),
     ("CREAM", "DANGER_DEEP", False),
+    ("TEXT", "DANGER_FILL", False),
+    ("CREAM", "DANGER_FILL", False),
     ("DANGER_LIGHT", "BG", False),
     ("DANGER_LIGHT", "SURFACE", False),
     ("DANGER_LIGHT", "INDIGO", False),
+    ("DANGER_FILL", "BG", True),
+    ("DANGER_FILL", "SURFACE", True),
 )
 
 # Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (>= 3.0:1 SC 1.4.11)

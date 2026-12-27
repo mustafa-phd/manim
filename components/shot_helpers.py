@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import hashlib
 import math
-import random
 import re
 from pathlib import Path
 
@@ -34,7 +33,6 @@ from manim import (
     GrowFromCenter,
     ImageMobject,
     Line,
-    Polygon,
     Rectangle,
     Rotate,
     RoundedRectangle,
@@ -89,7 +87,7 @@ from components.plates import (
     scrim_image,
     vignette_image,
 )
-from realmedia import bg
+from realmedia import bg, render_glow_plate, render_phone_plate
 from theme import C, EASE, ensure_contrast
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
@@ -160,9 +158,11 @@ class ChapterPlateEngine:
             img.convert("RGBA"), layer.filter(ImageFilter.GaussianBlur(r // 2))
         ).convert("RGB")
 
-    def base(self, name: str, darken: float, tint: float,
-             focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0,
-             sat: float = 1.12, blur: float = 0, crop: tuple[float, float, float, float] | None = None) -> Image.Image:
+    def _prep_image(self, name: str, darken: float = 0.55, tint: float = 0.34,
+                    focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0,
+                    sat: float = 1.14, blur: float = 0,
+                    crop: tuple[float, float, float, float] | None = None,
+                    con: float = 1.09, sharpen: bool = False) -> Image.Image:
         img = self.open(name)
         if crop:
             img = img.crop((int(img.width * crop[0]), int(img.height * crop[1]),
@@ -170,7 +170,13 @@ class ChapterPlateEngine:
         img = self.cover(img, W, H, focus, zoom)
         if blur:
             img = img.filter(ImageFilter.GaussianBlur(blur))
-        return self.grade(img, darken, tint, sat)
+        return self.grade(img, darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen)
+
+    def base(self, name: str, darken: float, tint: float,
+             focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0,
+             sat: float = 1.12, blur: float = 0, crop: tuple[float, float, float, float] | None = None) -> Image.Image:
+        return self._prep_image(name, darken=darken, tint=tint, focus=focus, zoom=zoom,
+                                sat=sat, blur=blur, crop=crop)
 
     def plate(self, name: str, darken: float = 0.55, tint: float = 0.34,
               focus: tuple[float, float] = (0.5, 0.5), sat: float = 1.14,
@@ -180,9 +186,8 @@ class ChapterPlateEngine:
         key = self.key(f"p_{Path(name).stem}", (darken, tint, focus, sat, scrims, zoom, blur, sharpen))
         if (self.cache_dir / key).exists():
             return self.mob(None, key, z_index=z_index)
-        img = self.grade(self.cover(self.open(name), W, H, focus, zoom), darken, tint, sat, sharpen=sharpen)
-        if blur:
-            img = img.filter(ImageFilter.GaussianBlur(blur))
+        img = self._prep_image(name, darken=darken, tint=tint, focus=focus, zoom=zoom,
+                               sat=sat, blur=blur, sharpen=sharpen)
         return self.mob(self.finish(img, scrims), key, z_index=z_index)
 
     def ext_plate(self, rel: str, darken: float = 0.66, tint: float = 0.28,
@@ -194,14 +199,8 @@ class ChapterPlateEngine:
                        (darken, tint, focus, sat, scrims, zoom, blur, crop, con))
         if (self.cache_dir / key).exists():
             return self.mob(None, key)
-        img = self.open(rel)
-        if crop:
-            img = img.crop((int(img.width * crop[0]), int(img.height * crop[1]),
-                            int(img.width * crop[2]), int(img.height * crop[3])))
-        img = self.cover(img, W, H, focus, zoom)
-        if blur:
-            img = img.filter(ImageFilter.GaussianBlur(blur))
-        img = self.grade(img, darken=darken, tint=tint, sat=sat, con=con)
+        img = self._prep_image(rel, darken=darken, tint=tint, focus=focus, zoom=zoom,
+                               sat=sat, blur=blur, crop=crop, con=con)
         img = self.glow_at(img, int(W * 0.78), int(H * 0.22), 900, (255, 190, 110), 42)
         img = self.glow_at(img, int(W * 0.14), int(H * 0.9), 800, (70, 90, 200), 36)
         return self.mob(self.finish(img, scrims), key)
@@ -304,22 +303,7 @@ class ChapterPlateEngine:
 
     def glow_mob(self, color: tuple[int, int, int] = (240, 180, 41), width: float = 5.0,
                  alpha: int = 120, z_index: int | None = None):
-        key = f"glow_{color[0]}_{color[1]}_{color[2]}_{alpha}.png"
-        out = self.cache_dir / key
-        if not out.exists():
-            s = 800
-            half = s / 2.0
-            yy, xx = np.ogrid[:s, :s]
-            dist = np.hypot(xx - half, yy - half) / half
-            falloff = np.clip(1.0 - dist, 0.0, 1.0)
-            a_arr = np.clip(alpha * (falloff * falloff), 0.0, 255.0).astype(np.uint8)
-            rgba = np.empty((s, s, 4), dtype=np.uint8)
-            rgba[:, :, 0] = color[0]
-            rgba[:, :, 1] = color[1]
-            rgba[:, :, 2] = color[2]
-            rgba[:, :, 3] = a_arr
-            atomic_save_image(Image.fromarray(rgba, mode="RGBA").filter(ImageFilter.GaussianBlur(36)), out)
-        mob = ImageMobject(str(out))
+        mob = ImageMobject(str(render_glow_plate(color=color, alpha=alpha)))
         mob.scale_to_fit_width(width)
         if z_index is not None:
             mob.set_z_index(z_index)
@@ -459,10 +443,20 @@ class ChapterPlateEngine:
                   bottom: tuple[int, int, int] = (16, 10, 62), rim: tuple[int, int, int] = (45, 212, 191),
                   dots: bool = True, tilt: float = 0,
                   screen_title: str | None = "الخدمات الرقمية",
-                  screen_subtitle: str | None = "بوابة العراق"):
+                  screen_subtitle: str | None = "بوابة العراق",
+                  photo_path: str | Path | None = None):
         """Realistic 3D hardware smartphone with brushed metallic bezel, extruded chassis
         edge, hardware side buttons, Dynamic Island camera with sapphire optical glint,
         diagonal anti-reflective glass sheen, and crisp Noto Kufi Arabic screen."""
+        if photo_path is not None:
+            out = render_phone_plate(
+                tilt=tilt, top=top, bottom=bottom, rim=rim,
+                dots=dots, show_cta=False, photo_path=photo_path,
+            )
+            mob = ImageMobject(str(out))
+            mob.scale_to_fit_width(width)
+            return mob
+
         w, h = 640, 1300
         pad_x, pad_y = 140, 130
         canvas = Image.new("RGBA", (w + pad_x * 2, h + pad_y * 2), (0, 0, 0, 0))
@@ -484,7 +478,6 @@ class ChapterPlateEngine:
 
         # 2. 3D extruded metallic chassis side-edge + physical hardware buttons
         cd = ImageDraw.Draw(canvas, "RGBA")
-        # Extruded depth rail (right/bottom 3D chassis thickness)
         cd.rounded_rectangle(
             [pad_x + 10, pad_y + 12, pad_x + w + 12, pad_y + h + 14],
             96,
@@ -492,7 +485,6 @@ class ChapterPlateEngine:
             outline=(110, 122, 152, 200),
             width=4,
         )
-        # Hardware side buttons: volume up/down (left) + power button (right)
         cd.rounded_rectangle([pad_x - 10, pad_y + 240, pad_x + 4, pad_y + 345], 6, fill=(148, 158, 184, 245))
         cd.rounded_rectangle([pad_x - 10, pad_y + 375, pad_x + 4, pad_y + 480], 6, fill=(148, 158, 184, 245))
         cd.rounded_rectangle([pad_x + w + 4, pad_y + 310, pad_x + w + 18, pad_y + 455], 6, fill=(168, 178, 204, 245))
@@ -503,7 +495,6 @@ class ChapterPlateEngine:
         bgd = ImageDraw.Draw(bezel_grad, "RGBA")
         for y in range(h):
             t = y / max(1, h - 1)
-            # Specular metallic sheen bands along titanium frame
             spec = int(42 * math.sin(t * math.pi * 2.5) ** 2)
             r_c = min(255, 58 + spec + int(rim[0] * 0.14))
             g_c = min(255, 62 + spec + int(rim[1] * 0.14))
@@ -514,7 +505,6 @@ class ChapterPlateEngine:
         bezel_grad.putalpha(bmask)
         body.alpha_composite(bezel_grad, (0, 0))
 
-        # Inner dark obsidian frame + chamfered inner metallic highlight
         bd = ImageDraw.Draw(body, "RGBA")
         bd.rounded_rectangle([12, 12, w - 13, h - 13], 86, fill=(10, 10, 22, 255),
                              outline=(196, 208, 232, 145), width=3)
@@ -533,10 +523,9 @@ class ChapterPlateEngine:
             screen.convert("RGBA"), pool.filter(ImageFilter.GaussianBlur(72))
         ).convert("RGBA")
 
-        # 5. Crisp Noto Kufi Arabic screen UI on a dedicated RGBA layer (true translucent glass)
+        # 5. Crisp Noto Kufi Arabic screen UI on a dedicated RGBA layer
         ui_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
         scr_draw = ImageDraw.Draw(ui_layer, "RGBA")
-        # Status bar signal/battery indicators
         for bi, bh in enumerate((10, 15, 20, 25)):
             bx = sw - 92 + bi * 9
             scr_draw.rounded_rectangle([bx, 58 - bh, bx + 5, 58], 2, fill=(235, 242, 255, 215))
@@ -552,7 +541,6 @@ class ChapterPlateEngine:
                 return txt
 
         if dots and (screen_title or screen_subtitle):
-            # Glassmorphic Arabic hero card inside phone display
             scr_draw.rounded_rectangle(
                 [46, 148, sw - 46, 366], 34,
                 fill=(14, 6, 38, 175),
@@ -575,7 +563,6 @@ class ChapterPlateEngine:
             except Exception:
                 pass
 
-            # Realistic frosted-glass app tiles (3x3 grid)
             tile_accents = [
                 (86, 180, 233), (240, 180, 41), (45, 212, 191),
                 (167, 139, 250), (74, 222, 128), (251, 113, 133),
@@ -600,7 +587,6 @@ class ChapterPlateEngine:
                         [tx + 24, ty + 146, tx + 108, ty + 156], 5,
                         fill=(230, 230, 245, 145),
                     )
-            # Bottom frosted-glass dock
             scr_draw.rounded_rectangle(
                 [46, sh - 178, sw - 46, sh - 66], 36,
                 fill=(255, 255, 255, 28),
@@ -631,15 +617,12 @@ class ChapterPlateEngine:
         island_l, island_t, island_r, island_b = w // 2 - 96, 46, w // 2 + 96, 94
         d.rounded_rectangle([island_l, island_t, island_r, island_b], 24,
                             fill=(5, 5, 12, 255), outline=(48, 52, 72, 220), width=2)
-        # Speaker micro-slot
         d.rounded_rectangle([w // 2 - 42, 66, w // 2 + 12, 74], 4, fill=(28, 30, 44, 240))
-        # Sapphire camera lens + cyan/violet optical reflection glint
         lx, ly = island_r - 32, (island_t + island_b) // 2
         d.ellipse([lx - 15, ly - 15, lx + 15, ly + 15], fill=(14, 18, 34, 255), outline=(72, 86, 128, 220), width=2)
         d.ellipse([lx - 9, ly - 9, lx + 9, ly + 9], fill=(24, 52, 92, 255))
         d.ellipse([lx - 5, ly - 6, lx + 1, ly], fill=(125, 211, 252, 220))
 
-        # Home indicator bar + metallic outer rim stroke
         d.rounded_rectangle([w // 2 - 118, h - 56, w // 2 + 118, h - 42], 7, fill=(235, 238, 250, 225))
         d.rounded_rectangle([1, 1, w - 2, h - 2], 96, outline=rim + (235,), width=6)
         d.rounded_rectangle([7, 7, w - 8, h - 8], 90, outline=(255, 255, 255, 95), width=2)
@@ -881,23 +864,27 @@ def trim_link(a, b, ra: float = 0.0, rb: float = 0.0, color: str = GOLD, opacity
     return Line(va + u * ra, vb - u * rb, color=color, stroke_width=width, stroke_opacity=opacity)
 
 
+def _disc_node_core(lines: tuple[str, ...], color: str, pos, icon_name: str,
+                    size: int, r: float, icon_h: float, icon_color: str, lab_offset: float):
+    disc = Circle(radius=r, fill_color=C.BG, fill_opacity=0.78, stroke_color=color, stroke_width=5).move_to(pos)
+    ic = icon(icon_name, icon_color, icon_h).move_to(pos)
+    lab = (
+        shot_big(lines[0], size=size, color=C.CREAM)
+        if len(lines) == 1
+        else VGroup(*[shot_big(ln, size=size, color=C.CREAM) for ln in lines]).arrange(DOWN, buff=0.14)
+    )
+    lab.move_to([pos[0], pos[1] - r - lab_offset, 0])
+    return Group(Group(disc, ic), lab)
+
+
 def disc_node(label: str, color: str, pos, icon_name: str, size: int = 40,
               r: float = 0.92, icon_h: float = 1.05, icon_color: str | None = None):
-    disc = Circle(radius=r, fill_color=C.BG, fill_opacity=0.78, stroke_color=color, stroke_width=5).move_to(pos)
-    ic = icon(icon_name, icon_color or GOLD, icon_h).move_to(pos)
-    lab = shot_big(label, size=size, color=C.CREAM)
-    lab.move_to([pos[0], pos[1] - r - 0.45, 0])
-    return Group(Group(disc, ic), lab)
+    return _disc_node_core((label,), color, pos, icon_name, size, r, icon_h, icon_color or GOLD, 0.45)
 
 
 def disc_node2(line1: str, line2: str, color: str, pos, icon_name: str,
                size: int = 42, r: float = 0.95, icon_h: float = 1.1):
-    disc = Circle(radius=r, fill_color=C.BG, fill_opacity=0.78, stroke_color=color, stroke_width=5).move_to(pos)
-    ic = icon(icon_name, color, icon_h).move_to(pos)
-    lab = VGroup(shot_big(line1, size=size, color=C.CREAM), shot_big(line2, size=size, color=C.CREAM))
-    lab.arrange(DOWN, buff=0.14)
-    lab.move_to([pos[0], pos[1] - r - 0.72, 0])
-    return Group(Group(disc, ic), lab)
+    return _disc_node_core((line1, line2), color, pos, icon_name, size, r, icon_h, color, 0.72)
 
 
 def decree_chip(size: int = 46, num_size: int = 80):
@@ -931,10 +918,12 @@ def gauge(value: float, color: str = GOLD, center: tuple[float, float] = (0, 0),
         a = ang(v)
         return [cx + rad * math.cos(a), cy + rad * math.sin(a), 0]
 
+    track_col = ensure_contrast(C.TRACK, C.SURFACE, large=True, fallbacks=(C.TRACK, C.BORDER, C.SLATE_LIGHT))
+    track_col = ensure_contrast(track_col, C.BG, large=True, fallbacks=(C.TRACK, C.BORDER, C.SLATE_LIGHT))
+    minor_col = ensure_contrast(C.SLATE_LIGHT, C.SURFACE, large=True, fallbacks=(C.SLATE_LIGHT, C.CREAM))
     parts = []
-    track_color = ensure_contrast(C.TRACK, C.BG, large=True)
     track = Arc(radius=r, start_angle=ang(0), angle=math.radians(240),
-                color=track_color, stroke_width=30, stroke_opacity=0.95)
+                color=track_col, stroke_width=30, stroke_opacity=0.95)
     track.move_arc_center_to([cx, cy, 0])
     lit = Arc(radius=r, start_angle=ang(0), angle=math.radians(240 * value / 100.0), color=color, stroke_width=34)
     lit.move_arc_center_to([cx, cy, 0])
@@ -944,9 +933,9 @@ def gauge(value: float, color: str = GOLD, center: tuple[float, float] = (0, 0),
     for v in range(0, 101, 10):
         major = v % 50 == 0
         parts.append(Line(pt(v, r - (0.32 if major else 0.2)), pt(v, r + 0.09),
-                          color=C.CREAM if major else C.SLATE_LIGHT,
+                          color=C.CREAM if major else minor_col,
                           stroke_width=6 if major else 3.5,
-                          stroke_opacity=0.95 if major else 0.55))
+                          stroke_opacity=0.95 if major else 0.88))
     if scale_labels:
         zero = shot_bignum("0", size=38, color=C.CREAM)
         zero.move_to(pt(0, r + 0.56))
@@ -971,14 +960,6 @@ def gauge(value: float, color: str = GOLD, center: tuple[float, float] = (0, 0),
         vn.move_to([cx, cy - r * 0.57, 0])
         parts.append(vn)
     return Group(*parts), needle, needle_final
-
-
-def node_label(text: str, color: str, size: int = 46, icon_name: str | None = None, fit_w: float = 4.0):
-    lab = shot_big(text, size=size, color=C.CREAM)
-    fit(lab, fit_w)
-    if icon_name:
-        return VGroup(icon(icon_name, color, 1.05), lab).arrange(DOWN, buff=0.26)
-    return lab
 
 
 # ---------------------------------------------------------------------------
@@ -1030,6 +1011,15 @@ def _kinetic_wait_until(scene, plate_mob, target_time: float, cue_key: str | Non
             "now": round(now, 4),
             "late_by": round(-gap, 4),
         })
+
+
+def _cue_run_time(scene, cue_key, default: float, cap: float | None = None, minimum: float = 0.32) -> float:
+    """Return cue-bounded animation duration when `cue_key` is active, else `default`."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if cue_key and cue_key in cue_times and hasattr(scene, "dur"):
+        upper = default if cap is None else cap
+        return max(minimum, min(float(scene.dur(cue_key, cap=upper)), upper))
+    return default
 
 
 def _resolve_shot_cues(scene, explicit_cues=None, shot_prefix: str | None = None) -> list[tuple[str, float]]:
@@ -1267,8 +1257,7 @@ def cine_cued(scene, plate_mob, items: list):
             if idx > 0 or float(cue_times[cue]) > _scene_now(scene):
                 _kinetic_wait_until(scene, plate_mob, float(cue_times[cue]), cue_key=cue)
         cap = 1.9 if any(callable(k) for _m, k in group) else 1.1
-        run = min(scene.dur(cue, cap=cap), cap) if cue and hasattr(scene, "dur") and cue_times and cue in cue_times else 0.62
-        run = max(run, 0.35)
+        run = _cue_run_time(scene, cue, default=0.62, cap=cap, minimum=0.35)
         anims, starts = [], []
         for mob, kind in group:
             if callable(kind):
@@ -1361,6 +1350,10 @@ def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sho
             if isinstance(m, DecimalNumber) and hasattr(m, "_final_value") and m.get_value() != m._final_value:
                 scene.play(ChangeDecimalToValue(m, m._final_value), run_time=1.15, rate_func=EASE.standard)
     if motion is not None:
+        if cue_idx < len(shot_cues):
+            ck, ct = shot_cues[cue_idx]
+            _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
+            consumed.add(ck)
         motion(scene)
     kinetic_hold(scene, plate_mob, 1.4)
     store_shot(scene, Group(plate_mob, head, *chunks))
@@ -1419,6 +1412,8 @@ def cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
     on_screen = [plate_mob, head]
     for step in steps:
         mob, kind = step[0], step[1]
+        if kind == "dim":
+            continue
         step_cue = step[2] if (len(step) > 2 and kind != "sweep" and isinstance(step[2], str)) else None
         if step_cue and step_cue in cue_times:
             _kinetic_wait_until(scene, plate_mob, float(cue_times[step_cue]), cue_key=step_cue)
@@ -1427,31 +1422,30 @@ def cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
             ck, ct = shot_cues[cue_idx]
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
+            step_cue = ck
             cue_idx += 1
 
         mob.set_z_index(10)
         if kind == "rise":
-            scene.play(pop_in(mob, shift=UP * 0.28), run_time=0.6, rate_func=EASE.enter)
+            scene.play(pop_in(mob, shift=UP * 0.28), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
         elif kind == "fade":
-            scene.play(pop_in(mob), run_time=0.6, rate_func=EASE.enter)
+            scene.play(pop_in(mob), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
         elif kind == "write":
-            reveal_text(scene, mob, run_time=0.8)
+            reveal_text(scene, mob, run_time=_cue_run_time(scene, step_cue, 0.8))
         elif kind == "create":
-            scene.play(Create(mob), run_time=0.9, rate_func=EASE.enter)
+            scene.play(Create(mob), run_time=_cue_run_time(scene, step_cue, 0.9), rate_func=EASE.enter)
         elif kind == "grow":
-            scene.play(pop_in(mob, scale=0.82), run_time=0.65, rate_func=EASE.expressive_enter)
+            scene.play(pop_in(mob, scale=0.82), run_time=_cue_run_time(scene, step_cue, 0.65), rate_func=EASE.expressive_enter)
         elif kind == "pop":
-            scene.play(pop_in(mob, scale=1.18), run_time=0.45, rate_func=EASE.expressive)
-        elif kind == "dim":
-            continue
+            scene.play(pop_in(mob, scale=1.18), run_time=_cue_run_time(scene, step_cue, 0.45), rate_func=EASE.expressive)
         elif kind == "sweep":
             scene.add(mob)
-            scene.play(Transform(mob, step[2]), run_time=1.15, rate_func=EASE.standard)
+            scene.play(Transform(mob, step[2]), run_time=_cue_run_time(scene, step_cue, 1.15), rate_func=EASE.standard)
         elif kind == "count":
             scene.add(mob)
-            scene.play(ChangeDecimalToValue(mob, mob._final_value), run_time=1.15, rate_func=EASE.standard)
+            scene.play(ChangeDecimalToValue(mob, mob._final_value), run_time=_cue_run_time(scene, step_cue, 1.15), rate_func=EASE.standard)
         else:
-            scene.play(pop_in(mob), run_time=0.6, rate_func=EASE.enter)
+            scene.play(pop_in(mob), run_time=_cue_run_time(scene, step_cue, 0.6), rate_func=EASE.enter)
         on_screen.append(mob)
     kinetic_hold(scene, plate_mob, hold)
     store_shot(scene, Group(*on_screen))
@@ -1465,6 +1459,6 @@ __all__ = [
     "paper", "container", "seat", "chair", "dark_band",
     "head_q", "count_motion", "ch08_plate", "link", "pulse", "trim_link",
     "disc_node", "disc_node2", "decree_chip",
-    "subscribe_pill", "gauge", "node_label",
+    "subscribe_pill", "gauge",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "show_shot", "cine_cued", "cine_graph", "cine_linear",
 ]

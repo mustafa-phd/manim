@@ -78,6 +78,7 @@ SFX_PRESETS = {
     "tension_riser": {"file": "tension_riser.wav", "gain_db": -15.0},
     "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -15.0},
     "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -18.0},
+    "sub_drop": {"file": "sub_drop.wav", "gain_db": -15.0},
 }
 
 TENSION_SFX_PRESETS = frozenset({
@@ -101,13 +102,17 @@ _PRESET_SYNTH_ALIASES = {
     "chime_low": "alert",
     "stinger_subtle": "stinger",
     "riser_swell": "riser",
+    "bridge_riser": "loop_bridge_riser",
     "loop_riser": "loop_bridge_riser",
     "swell": "tension_swell",
     "tension": "tension_swell",
     "tension_rise": "tension_riser",
     "payoff": "payoff_stinger",
+    "seamless_return": "loop_seamless_return",
     "loop_return": "loop_seamless_return",
     "loop_return_chime": "loop_seamless_return",
+    "subdrop": "sub_drop",
+    "bass_drop": "sub_drop",
 }
 
 LOUDNESS_TARGETS = {
@@ -144,13 +149,18 @@ def _normalize_preset_key(preset_name: str, file_hint: str | None = None) -> str
             return _PRESET_SYNTH_ALIASES[stem]
         for token, target in (
             ("loop_bridge", "loop_bridge_riser"),
+            ("bridge_riser", "loop_bridge_riser"),
             ("tension_riser", "tension_riser"),
             ("payoff_stinger", "payoff_stinger"),
             ("payoff", "payoff_stinger"),
             ("tension", "tension_swell"),
             ("riser", "riser"),
             ("swell", "tension_swell"),
+            ("seamless_return", "loop_seamless_return"),
             ("loop_return", "loop_seamless_return"),
+            ("sub_drop", "sub_drop"),
+            ("subdrop", "sub_drop"),
+            ("bass_drop", "sub_drop"),
             ("whoosh", "transition"),
             ("transition", "transition"),
             ("pop", "hero_pop"),
@@ -397,6 +407,24 @@ def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[
             samples.append(sig * env)
         return samples
 
+    if preset_key == "sub_drop":
+        # Deep cinematic sub-bass impact: punchy 135 Hz -> 38 Hz exponential drop (~0.65 s)
+        dur = 0.65
+        n = int(sr * dur)
+        samples = []
+        phase = 0.0
+        for i in range(n):
+            t = i / sr
+            attack = min(1.0, t / 0.005)
+            decay = math.exp(-t * 5.2)
+            env = attack * decay
+            freq = 38.0 + 97.0 * math.exp(-t * 14.0)
+            phase += 2.0 * math.pi * freq / sr
+            sub = math.sin(phase)
+            sat = math.tanh(1.4 * sub)
+            punch = 0.22 * math.sin(2.0 * phase) * math.exp(-t * 18.0)
+            samples.append((0.82 * sat + punch) * env)
+        return samples
     # "stinger" — refined 2-note institutional documentary accent (D4 -> A4)
     dur = 0.65
     n = int(sr * dur)

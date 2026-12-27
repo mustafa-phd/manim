@@ -30,7 +30,7 @@ import re
 from pathlib import Path
 
 from manim import (Cube, DecimalNumber, ImageMobject, MarkupText, MathTex,
-                   Paragraph, Prism, SVGMobject, Tex, Text, config)
+                   Paragraph, Prism, SVGMobject, Tex, Text, ThreeDScene, config)
 
 from components.layout import REPO_ROOT, SAFE_X, SAFE_Y, WordCuedScene
 from theme import C, EASE, FONT, MIN_FONT_SIZE, contrast_ratio, wcag_ok
@@ -643,11 +643,13 @@ def clamp_camera_focus(
     }
 
 
-class SyncedChapterScene(WordCuedScene):
+class SyncedChapterScene(WordCuedScene, ThreeDScene):
     """Canonical base class for all 14 chapter animation drivers (`Chapter01`..`Chapter14`).
 
-    Subclasses `WordCuedScene` (and therefore `manim.Scene`) so all existing
-    `WordCuedScene` callers and `SyncedScene` protocol expectations work seamlessly.
+    Subclasses both `WordCuedScene` and `manim.ThreeDScene` so real 3D camera
+    focus pushes (`move_camera`, `set_camera_orientation`, `add_fixed_in_frame_mobjects`)
+    execute natively while preserving `WordCuedScene`, `MovingCameraScene`, and
+    `SyncedScene` protocol compatibility.
     """
 
     animate_mode = True
@@ -978,7 +980,7 @@ class SyncedChapterScene(WordCuedScene):
                 if (cam is not None and hasattr(cam, "get_frame_center"))
                 else [0.0, 0.0, 0.0]
             )
-            cam_kw = {"zoom": clamped["zoom"], "run_time": rt, "rate_func": EASE.expressive}
+            cam_kw = {"zoom": clamped["zoom"], "run_time": rt, "rate_func": EASE.standard}
             if clamped["phi_deg"] is not None:
                 cam_kw["phi"] = math.radians(clamped["phi_deg"])
             if clamped["theta_deg"] is not None:
@@ -991,7 +993,7 @@ class SyncedChapterScene(WordCuedScene):
                     "zoom": prev_zoom,
                     "frame_center": prev_center,
                     "run_time": rt * 0.75,
-                    "rate_func": EASE.standard,
+                    "rate_func": EASE.exit,
                 }
                 if clamped["phi_deg"] is not None:
                     restore_kw["phi"] = prev_phi
@@ -1002,14 +1004,14 @@ class SyncedChapterScene(WordCuedScene):
             mode = "moving_camera_2d"
             cam_frame = self.camera.frame
             if clamped["zoom"] != 1.0:
-                self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt, rate_func=EASE.expressive)
+                self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt, rate_func=EASE.standard)
                 if restore:
-                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.standard)
+                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.exit)
         elif target is not None and not self._is_fixed_hud(target) and clamped["zoom"] != 1.0:
             mode = "target_focal_push"
-            self.play(target.animate.scale(clamped["zoom"]), run_time=rt, rate_func=EASE.expressive)
+            self.play(target.animate.scale(clamped["zoom"]), run_time=rt, rate_func=EASE.standard)
             if restore:
-                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.standard)
+                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.exit)
 
         record = {
             "time": round(self.now, 3),
@@ -1462,13 +1464,14 @@ class SyncedChapterScene(WordCuedScene):
 
             had_build = hasattr(self, "build")
             old_build = getattr(self, "build", None) if had_build else None
+            prev_shot_name = getattr(self, "_current_shot_name", None)
+            self._current_shot_name = cls.__name__
             if hasattr(cls, "build") and callable(getattr(cls, "build")):
                 self.build = lambda _cls=cls: _cls.build(self)
-            self._current_shot_name = cls.__name__
             try:
                 cls.construct(self)
             finally:
-                self._current_shot_name = ""
+                self._current_shot_name = prev_shot_name
                 if had_build:
                     self.build = old_build
                 elif hasattr(self, "build"):
