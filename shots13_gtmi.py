@@ -10,16 +10,25 @@ engagement 25.04, overall 46.42; Saudi 99.64, Jordan 91.40),
 while displayed numbers match the rounded narration
 (64/60/36/25, overall 46.4, فوگ 99.5, فوگ 91); S106 carries
 the note «الكلية محسوبة قبل التقريب» (helium4-E)."""
-import math
 
-from manim import (DOWN, LEFT, RIGHT, UP, Arc, Circle, DashedVMobject, Dot, Group, Line,
-                   Rectangle, RoundedRectangle, Scene, VGroup)
+from manim import DOWN, RIGHT, UP, Dot, Group, Line, Rectangle, RoundedRectangle, Scene, VGroup
 
-from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, headline, icon,
+from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, bar_chart_3d,
+                    bottom_note, fit, frame_3d_safe, headline,
+                    icon, institutional_plaque_3d, load_icon,
                     rtl_column_sweep as column, rtl_hbar_sweep as hbar,
                     rtl_ring_sweep as ring, rtl_row, rtl_waffle_grid as waffle)
-from shots11_data import (CREAM, big, bignum, cine, fit, gauge,
-                          photo_card, plate, side_plate)
+from components.shot_helpers import (CH11_PLATES, cine_linear as cine, gauge,
+                                     shot_big as big, shot_bignum as bignum)
+from theme import C
+
+CREAM = C.CREAM
+
+
+def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0.6, 0.38)),
+          focal=(0.5, 0.5), sat=1.15, blur=0, zoom=1.0):
+    return CH11_PLATES.plate(name, darken=darken, tint=tint, focus=focal, sat=sat,
+                             scrims=scrims, zoom=zoom, blur=blur, z_index=-10)
 
 
 def chips_row(items, y, size=44):
@@ -27,9 +36,6 @@ def chips_row(items, y, size=44):
     row = rtl_row(*mobs, buff=0.85)
     fit(row, 11.4).move_to([0, y, 0])
     return mobs
-
-
-from common import bottom_note, hero_plaque
 
 
 class S102GtmiRecall(Scene):
@@ -141,7 +147,7 @@ class S104Enablers36(Scene):
     استراتيجية، مؤسسات، قوانين، مهارات، ابتكار) as a balanced
     3-over-2, RTL first at the right."""
     def construct(self):
-        p = plate("../ch08_10/lab.jpg", darken=0.42, tint=0.48, blur=6,
+        p = plate("ch08_10/lab.jpg", darken=0.42, tint=0.48, blur=6,
                   focal=(0.5, 0.45),
                   scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)))
         grp, lit0, lit = ring(36.31, VIOLET, (-3.35, -0.55), r=2.05)
@@ -313,54 +319,29 @@ class S107RealProblem(Scene):
 
 
 class S108SaudiJordan(Scene):
-    """Column grammar: Saudi, Jordan and Iraq on one baseline,
-    heights exactly proportional to 99.64 / 91.40 / 46.42."""
+    """True-3D extruded comparison columns: Saudi (99.64), Jordan (91.40), Iraq (46.42)."""
     def construct(self):
         p = plate("riyadh.jpg", darken=0.44, tint=0.46,
                   scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)))
-        steps = []
-        base = Line([6.1, -2.55, 0], [-6.1, -2.55, 0], color=CREAM,
-                    stroke_width=6, stroke_opacity=0.85)
-        steps.append((base, "create"))
-        for text, val, color, x, disp in [
-                ("السعودية", 99.64, GREEN, 4.25, "99.5"),
-                ("الأردن", 91.40, SKY, 0, "91"),
-                ("العراق", 46.42, GOLD, -4.25, "46.4")]:
-            # helium8-D: columns lowered ~14% (max_h 4.35 -> 3.75)
-            # so a clean margin sits under the headline; heights
-            # stay exactly proportional to the values.
-            track, fill, fill_final = column(val, color, x,
-                                             max_h=3.75)
-            if text == "العراق":
-                # helium7-D: script says «حوالي ستة وأربعين
-                # وأربعة أعشار» -- never a bare exact 46.4
-                num = rtl_row(big("حوالي", size=44, color=color),
-                              bignum(disp, size=64, color=color),
-                              buff=0.26)
-            else:  # narration: فوگ 99.5 / فوگ 91, never a bare exact
-                num = rtl_row(big("فوگ", size=44, color=color),
-                              bignum(disp, size=64, color=color), buff=0.26)
-            # helium6-audit-D: Jordan's fill top sits below the track
-            # top, so its label needs extra lift for the فوگ descender
-            # (and the 1) to clear the track outline, not straddle it.
-            lift = 0.24 if text == "الأردن" else 0.0
-            # helium12-audit-4: Iraq's label sat inside its track
-            # (fill top + 0.62 is still below the track top) and
-            # straddled both track edges; lift it clear above the
-            # track, in line with the Saudi/Jordan labels.
-            if text == "العراق":
-                num.move_to([x, -2.55 + 3.75 + 0.52, 0])
-            else:
-                num.move_to([x, -2.55 + 3.75 * val / 100.0 + 0.62
-                             + lift, 0])
-            lab = big(text, size=52, color=color)
-            lab.move_to([x, -3.25, 0])
-            steps += [(track, "fade"), (fill, "sweep", fill_final),
-                      (num, "pop"), (lab, "rise")]
-        # headline nudged up so the lifted Jordan label keeps a
-        # clear gap under جيرانه (helium6-audit-D)
+        chart_3d = bar_chart_3d(
+            [99.64, 91.40, 46.42],
+            labels=["السعودية", "الأردن", "العراق"],
+            colors=[GREEN, SKY, GOLD],
+            max_value=100.0,
+            bar_width=1.05,
+            bar_depth=0.72,
+            max_height=3.25,
+            spacing=1.05,
+            rtl=True,
+            label_size=44,
+            value_size=44,
+            tilt_deg=(12, -14),
+        )
+        frame_3d_safe(chart_3d)
+        chart_3d.move_to([0.0, -0.35, 0])
         cine(self, p, headline("العراق وجيرانه", size=64).shift(UP * 0.10),
-             steps)
+             [(chart_3d.base, "fade"), (chart_3d.bars, "grow"),
+              (chart_3d.callouts, "pop"), (chart_3d.labels, "rise")])
 
 
 class S109JordanOneEntity(Scene):
@@ -398,7 +379,7 @@ class S109JordanOneEntity(Scene):
         fit(strip_text, 7.6).move_to([0, -3.08, 0])
         strip = RoundedRectangle(
             corner_radius=0.24, width=strip_text.width + 1.1,
-            height=strip_text.height + 0.44, fill_color="#0D0221",
+            height=strip_text.height + 0.44, fill_color=C.SHADOW,
             fill_opacity=0.92, stroke_color=SKY, stroke_width=3,
             stroke_opacity=0.9)
         strip.move_to(strip_text.get_center())
@@ -417,21 +398,28 @@ class S110Benchmark(Scene):
         p = plate("s110_gtmi_benchmark_tigris.jpg", darken=0.60, tint=0.34,
                   scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.5),
                           ("left", 0.6, 0.45), ("right", 0.88, 0.58)))
-        base = VGroup(bignum("GTMI 2025", size=54, color=SKY),
-                      # helium7-D: «حوالي 46.4» as narrated
-                      rtl_row(big("حوالي", size=62, color=GOLD),
-                              bignum("46.4", size=185, color=GOLD),
-                              buff=0.34),
-                      big("خط أساس", size=62, color=CREAM)
-                      ).arrange(DOWN, buff=0.34)
-        fit(base, 5.2).move_to([3.25, -0.45, 0])
-        base = hero_plaque(base, GOLD)
+        base = institutional_plaque_3d(
+            "خط أساس",
+            subtitle="GTMI 2025",
+            value_text="46.4",
+            icon_name="landmark",
+            accent=GOLD,
+            width=4.7,
+            height=3.1,
+            depth=0.38,
+            title_size=48,
+            subtitle_size=40,
+            value_size=72,
+            tilt_deg=(10, -14),
+        )
+        frame_3d_safe(base)
+        base.move_to([2.95, -0.45, 0])
         rows = []
         for name, color, text in [("calculator-fill", GOLD, "حساب"),
                                   ("file-earmark-text-fill", TEAL, "قانون"),
                                   ("phone-fill", VIOLET, "معاملة")]:
-            rows.append(rtl_row(icon(name, color, 1.15),
-                                big(text, size=64, color=CREAM), buff=0.45))
+            rows.append(rtl_row(load_icon(name, pack="bootstrap", color=color, height=0.88),
+                                big(text, size=60, color=CREAM), buff=0.40))
         col = VGroup(*rows).arrange(DOWN, buff=0.85, aligned_edge=RIGHT)
         fit(col, 4.8).move_to([-3.55, -0.45, 0])
         cine(self, p, headline("قبل الحكم", size=72),

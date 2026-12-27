@@ -10,12 +10,14 @@ Submodules:
 """
 from components.icons import (ICONS_ROOT, SUPPORTED_PACKS, index_icons,
                               load_icon, load_icon_svg_text, resolve_icon_path)
-from components.plates import (DEFAULT_H, DEFAULT_W, INDIGO_RGB, SHADOW_HEX,
-                               VERTICAL_H, VERTICAL_W, assemble_rgba,
-                               build_plate_mob, cache_key, cover_crop,
-                               finish_plate_image, get_frame_dimensions,
-                               grade_image, make_photo_card, open_asset_rgb,
+from components.plates import (CANONICAL_ASSET_PREFIXES, DEFAULT_H, DEFAULT_W,
+                               INDIGO_RGB, SHADOW_HEX, VERTICAL_H, VERTICAL_W,
+                               assemble_rgba, build_plate_mob, cache_key,
+                               cover_crop, finish_plate_image,
+                               get_frame_dimensions, grade_image,
+                               make_photo_card, open_asset_rgb,
                                plate_resolution_for_frame,
+                               resolve_canonical_asset_path,
                                resolve_contained_asset_path, rounded_mask,
                                scrim_image, shadow_layer, vignette_image)
 

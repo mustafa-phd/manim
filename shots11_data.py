@@ -1,649 +1,42 @@
-"""Chapter 11 (S87-S92, sensitive data) — approved visual language of
-chapter 1 generalised 2026-12-19: full-bleed real media graded in PIL
-(depth, indigo light, scrims), varied grammar per shot, no section chip,
-no sources footer, few words, transparent logo top-left, RTL, few
-multicolour duotone icons as support only.
+"""Chapter 11 (S87-S92, sensitive data) — institutional data protection choreography."""
 
-This module also carries the shared plate/animation helpers for chapters
-12-14 (shots12/13/14 import from here) so the language stays one system.
-Animation is word-cued: every step below is tied to a literal narration
-word in build/cues-ch11_14.md; provisional holds here are replaced by ASR
-word stamps at the sync stage (absolute sync, never summed durations).
-"""
-import hashlib
-import math
-from pathlib import Path
+from manim import DOWN, RIGHT, UP, Circle, DashedLine, Group, ImageMobject, Line, Rectangle, RoundedRectangle, Scene, VGroup
+from PIL import Image, ImageDraw, ImageFilter
 
-from manim import (BOLD, DOWN, LEFT, RIGHT, UP, AnimationGroup, Arc, Circle, DashedLine,
-                   Create, DecimalNumber, Dot, FadeIn, FadeOut, Group,
-                   ImageMobject, LaggedStart, Line, MarkupText, Rectangle, Rotate, RoundedRectangle,
-                   Scene, Text, Transform, VGroup, Write)
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
-
-from arabic_text import ar, write_rtl, pop_in
-from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, build_plate_mob, cover_crop, crossfade_plate,
-                    ensure_logo, finish_plate_image, fit, grade_image, header,
-                    headline, icon, make_photo_card, num, open_asset_rgb,
-                    reveal_text, rtl_counter, rtl_row, scrim_image, store_shot,
-                    transition_plate, vignette_image)
-from shots09_science import badge_clear, label_plate
-from components.plates import DEFAULT_H, DEFAULT_W
+from common import (CORAL, GOLD, SKY, TEAL, VIOLET, badge_clear, fit,
+                    frame_3d_safe, headline, icon, institutional_plaque_3d,
+                    label_plate, load_icon, num, reveal_text, rtl_row,
+                    transition_plate)
+from components.shot_helpers import (CH11_PLATES, H, W, cine_linear as cine,
+                                     shot_big as big, shot_bignum as bignum)
 from theme import C
 
-CREAM = "#FFF3D6"
-SHADOW = "#0A0018"
-INDIGO = (18, 0, 43)
-W, H = DEFAULT_W, DEFAULT_H
-
-ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch11_14"
-PLATES = ASSETS / "plates"
-PLATES.mkdir(parents=True, exist_ok=True)
-
-# ---------------------------------------------------------------- plates
-def _open(name):
-    return open_asset_rgb(ASSETS, "ch11_14", name)
-
-
-def _cover(img, w, h, focal=(0.5, 0.5)):
-    """Cover-crop to w x h keeping the focal point in frame."""
-    return cover_crop(img, w, h, focus=focal, center_mode=True)
-
-
-def _grade(img, darken=0.55, tint=0.35, sat=1.15, con=1.08):
-    return grade_image(img, darken=darken, tint=tint, sat=sat, con=con, tint_rgb=INDIGO)
-
-
-def _vignette(img, strength=0.5):
-    return vignette_image(img, strength=strength, blur_div=8)
-
-
-def _scrim(img, side, strength, frac):
-    return scrim_image(img, side, strength, frac)
-
-
-def _finish(img, scrims):
-    return finish_plate_image(img, scrims=scrims, vignette_strength=0.5)
+CREAM = C.CREAM
+SHADOW = C.SHADOW
+PLATES = CH11_PLATES.cache_dir
+_transition = transition_plate
+_reveal_text = reveal_text
+_cover = CH11_PLATES.cover
+_finish = CH11_PLATES.finish
+_grade = CH11_PLATES.grade
+_open = CH11_PLATES.open
+glow = CH11_PLATES.glow_mob
+photo_card = CH11_PLATES.photo_card_framed
 
 
 def _plate_mob(img, key):
-    return build_plate_mob(img, PLATES / f"{key}.jpg", quality=93, z_index=-10)
-
-
-def _key(*parts):
-    return hashlib.sha256(repr((W, H, parts)).encode()).hexdigest()[:16]
+    return CH11_PLATES.mob(img, f"{key}.jpg", quality=93, z_index=-10)
 
 
 def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0.6, 0.38)),
           focal=(0.5, 0.5), sat=1.15, blur=0, zoom=1.0):
-    """Full-bleed graded real-photo plate, 3840x2160 (4K) cache.
-    zoom>1 crops closer around focal before covering (fix2 2026-12-19)."""
-    key = f"{Path(name).stem}_{_key(name, darken, tint, scrims, focal, sat, blur, zoom)}"
-    if (PLATES / f"{key}.jpg").exists():
-        return _plate_mob(None, key)
-    src = _open(name)
-    if zoom > 1.0:
-        cw, ch = int(src.width / zoom), int(src.height / zoom)
-        x = min(max(round(focal[0] * src.width - cw / 2), 0), src.width - cw)
-        y = min(max(round(focal[1] * src.height - ch / 2), 0), src.height - ch)
-        src = src.crop((x, y, x + cw, y + ch))
-    img = _grade(_cover(src, W, H, focal), darken, tint, sat=sat)
-    if blur:
-        img = img.filter(ImageFilter.GaussianBlur(blur))
-    return _plate_mob(_finish(img, scrims), key)
+    return CH11_PLATES.plate(name, darken=darken, tint=tint, focus=focal, sat=sat,
+                             scrims=scrims, zoom=zoom, blur=blur, z_index=-10)
 
 
-def split_plate(right_name, left_name, darken=0.62, tint=0.3, seam=0.5,
-                right_focal=(0.5, 0.5), left_focal=(0.5, 0.5),
-                right_dark=None, left_dark=None, blur=0):
-    """Two real photos fused full-bleed at 4K (3840x2160), soft vertical seam (RTL: first
-    photo on the right)."""
-    key = f"split_{Path(right_name).stem}_{Path(left_name).stem}_{_key(darken, tint, seam, right_focal, left_focal, right_dark, left_dark, blur)}"
-    if (PLATES / f"{key}.jpg").exists():
-        return _plate_mob(None, key)
-    w, h = W, H
-    r = _grade(_cover(_open(right_name), w, h, right_focal),
-               right_dark if right_dark is not None else darken, tint)
-    l = _grade(_cover(_open(left_name), w, h, left_focal),
-               left_dark if left_dark is not None else darken, tint)
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).rectangle([int(w * seam), 0, w, h], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(int(70 * w / 2560)))
-    img = Image.composite(r, l, mask)
-    if blur:
-        img = img.filter(ImageFilter.GaussianBlur(blur))
-    img = _finish(img, (("top", 0.75, 0.4), ("bottom", 0.82, 0.45)))
-    return _plate_mob(img, key)
-
-
-def side_plate(name, side="right", frac=0.58, darken=0.72, tint=0.3,
-               focal=(0.5, 0.5), blur=0):
-    """Real photo bleeding in from one side over deep indigo at 4K (3840x2160), gradient
-    mask, clean type space on the other side."""
-    key = f"side_{Path(name).stem}_{_key(side, frac, darken, tint, focal, blur)}"
-    if (PLATES / f"{key}.jpg").exists():
-        return _plate_mob(None, key)
-    w, h = W, H
-    base = Image.new("RGB", (w, h), (14, 1, 36))
-    bd = ImageDraw.Draw(base)
-    for x in range(w):
-        t = x / w
-        bd.line([x, 0, x, h], fill=(int(13 + 20 * t), int(1 + 7 * t), int(34 + 30 * t)))
-    pw = int(w * frac)
-    ph = _grade(_cover(_open(name), pw, h, focal), darken, tint, sat=1.18)
-    if blur:
-        ph = ph.filter(ImageFilter.GaussianBlur(blur))
-    mask = Image.new("L", (pw, h), 0)
-    md = ImageDraw.Draw(mask)
-    for x in range(pw):
-        t = x / pw
-        a = min(1.0, t / 0.38) if side == "right" else min(1.0, (1 - t) / 0.38)
-        md.line([x, 0, x, h], fill=int(255 * a * a))
-    mask = mask.filter(ImageFilter.GaussianBlur(int(24 * w / 2560)))
-    base.paste(ph, (w - pw if side == "right" else 0, 0), mask)
-    img = _finish(base, (("bottom", 0.7, 0.4), ("top", 0.55, 0.34)))
-    return _plate_mob(img, key)
-
-
-def strip_plate(names, darken=0.66, tint=0.3):
-    """N real photos as fused vertical strips (triptych grammar) at 4K (3840x2160)."""
-    key = f"strips_{_key(names, darken, tint)}"
-    if (PLATES / f"{key}.jpg").exists():
-        return _plate_mob(None, key)
-    w, h = W, H
-    img = Image.new("RGB", (w, h), INDIGO)
-    n = len(names)
-    for i, name in enumerate(names):  # names[0] rightmost (RTL)
-        sw = w // n + 160
-        strip = _grade(_cover(_open(name), sw, h), darken, tint)
-        x = w - (i + 1) * (w // n) - 80
-        mask = Image.new("L", (sw, h), 0)
-        md = ImageDraw.Draw(mask)
-        for xx in range(sw):
-            a = min(1.0, xx / 90, (sw - xx) / 90)
-            md.line([xx, 0, xx, h], fill=int(255 * max(0.0, a)))
-        img.paste(strip, (x, 0), mask.filter(ImageFilter.GaussianBlur(18)))
-    img = _finish(img, (("top", 0.8, 0.42), ("bottom", 0.85, 0.48)))
-    return _plate_mob(img, key)
-
-
-def glow(color=(240, 180, 41), width=6.0, alpha=110):
-    key = f"glow_{color[0]}_{color[1]}_{color[2]}_{alpha}"
-    out = PLATES / f"{key}.png"
-    if not out.exists():
-        s = 900
-        img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        for r in range(s // 2, 0, -4):
-            a = int(alpha * (1 - r / (s // 2)) ** 2)
-            d.ellipse([s // 2 - r, s // 2 - r, s // 2 + r, s // 2 + r], fill=color + (a,))
-        img.filter(ImageFilter.GaussianBlur(40)).save(out)
-    mob = ImageMobject(str(out))
-    mob.set_width(width)
-    mob.set_z_index(-5)
-    return mob
-
-
-# ------------------------------------------------- radical fix helpers
-def photo_card(name, width, height, focal=(0.5, 0.5), darken=0.92,
-               tint=0.12, border=CREAM, sat=1.18):
-    """Real photo as a framed hero panel (sharp, vivid, depth shadow).
-    name may point across assets/real subfolders, e.g. ../ch08_10/bank.jpg"""
-    key = f"card_{Path(name).stem}_{_key(name, width, height, focal, darken, tint, sat)}"
-    return make_photo_card(
-        _open(name), PLATES / f"{key}.jpg", width, height, focus=focal,
-        darken=darken, tint=tint, sat=sat, con=1.08, border=border,
-        border_width=3, rounded=False, shadow_color="#050010",
-        shadow_opacity=0.55, shadow_offset=(0.09, -0.09),
-        px_scale=220, sharpen=False, center_mode=True,
-    )
-
-
-def _app_screen():
-    """Real hand-held phone with its screen darkened to a deep glossy
-    indigo (fix2 2026-12-19: drawn app tiles rejected as cheap; no fake
-    UI at all — duotone icons around the phone carry the services)."""
-    key = "dark_phone_v4"
-    out = PLATES / f"{key}.jpg"
-    if out.exists():
-        return Image.open(out).convert("RGB")
-    ui = Image.new("RGB", (720, 1280), (10, 2, 32))
-    d = ImageDraw.Draw(ui)
-    for y in range(1280):  # vertical indigo gradient, lighter at top
-        d.line([0, y, 720, y], fill=(int(26 - 14 * y / 1280),
-                                     int(8 - 5 * y / 1280),
-                                     int(64 - 30 * y / 1280)))
-    sheen = Image.new("RGBA", (720, 1280), (0, 0, 0, 0))
-    ImageDraw.Draw(sheen).polygon([(0, 0), (430, 0), (120, 1280), (0, 1280)],
-                                  fill=(120, 200, 220, 46))
-    ui = Image.alpha_composite(ui.convert("RGBA"),
-                               sheen.filter(ImageFilter.GaussianBlur(60))
-                               ).convert("RGB")
-    base = _open("phone_blank.jpg")
-    quad = [(1605, 815), (2350, 950), (1975, 2170), (1215, 1985)]
-    import numpy as np
-    src = [(0, 0), (720, 0), (720, 1280), (0, 1280)]
-    A = []
-    for (x, y), (u, v) in zip(quad, src):
-        A.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
-        A.append([0, 0, 0, x, y, 1, -v * x, -v * y])
-    coeff = np.linalg.solve(np.array(A, float),
-                            np.array([c for uv in src for c in uv], float))
-    warped = ui.transform(base.size, Image.PERSPECTIVE, coeff,
-                          Image.BICUBIC)
-    mask = Image.new("L", base.size, 0)
-    ImageDraw.Draw(mask).polygon(quad, fill=255)
-    base.paste(warped, (0, 0), mask.filter(ImageFilter.GaussianBlur(3)))
-    base.save(out, quality=93)
-    return base
-
-
-def app_phone_plate():
-    """Side plate: app-alive phone bleeding from the right, indigo left (4K)."""
-    key = "dark_phone_side_v4_4k"
-    if (PLATES / f"{key}.jpg").exists():
-        return _plate_mob(None, key)
-    w, h = W, H
-    base = Image.new("RGB", (w, h), (14, 1, 36))
-    bd = ImageDraw.Draw(base)
-    for x in range(w):
-        t = x / w
-        bd.line([x, 0, x, h], fill=(int(13 + 20 * t), int(1 + 7 * t),
-                                    int(34 + 30 * t)))
-    pw = int(w * 0.60)
-    ph = _grade(_cover(_app_screen(), pw, h, (0.46, 0.5)), 0.86, 0.16,
-                sat=1.15)
-    mask = Image.new("L", (pw, h), 0)
-    md = ImageDraw.Draw(mask)
-    for x in range(pw):
-        a = min(1.0, (x / pw) / 0.34)
-        md.line([x, 0, x, h], fill=int(255 * a * a))
-    base.paste(ph, (w - pw, 0), mask.filter(ImageFilter.GaussianBlur(24)))
-    return _plate_mob(_finish(base, (("bottom", 0.62, 0.38),
-                                     ("top", 0.55, 0.34))), key)
-
-
-def iraq_pass_phone_plate():
-    """Fix3 2026-12-25 (S90): same real hand/phone and ONE clean
-    «عراق باس» app, but the screen quad now covers the measured
-    white screen corners (no white sliver at the top) and the whole
-    photograph is rotated +12 degrees so the phone stands upright
-    with correct perspective. Phone bleeds from the right."""
-    key = "iraq_pass_phone_side_v3_4k"
-    if (PLATES / f"{key}.jpg").exists():
-        return _plate_mob(None, key)
-    from arabic_text import load_kufi_pil_font
-    ui = Image.new("RGB", (720, 1280), (13, 2, 40))
-    d = ImageDraw.Draw(ui)
-    for y in range(1280):
-        d.line([0, y, 720, y], fill=(int(24 - 11 * y / 1280),
-                                     int(6 - 4 * y / 1280),
-                                     int(62 - 24 * y / 1280)))
-    d.rounded_rectangle([205, 285, 515, 595], 72, fill=(45, 212, 191))
-    # white shield + check inside the tile
-    cx, cy = 360, 440
-    shield = [(cx - 88, cy - 105), (cx + 88, cy - 105), (cx + 88, cy + 10),
-              (cx, cy + 118), (cx - 88, cy + 10)]
-    d.polygon(shield, fill=(255, 255, 255))
-    d.line([(cx - 48, cy - 2), (cx - 14, cy + 36), (cx + 54, cy - 52)],
-           fill=(13, 90, 80), width=26, joint="curve")
-    font = load_kufi_pil_font(96, weight="Bold")
-    d.text((360, 735), "عراق باس", font=font, fill=(255, 243, 214),
-           anchor="mm", direction="rtl", language="ar")
-    for i, col in enumerate([(45, 212, 191), (240, 180, 41),
-                             (251, 113, 133)]):
-        x = 360 + (i - 1) * 64
-        d.ellipse([x - 13, 905, x + 13, 931], fill=col)
-    base = _open("phone_blank.jpg")
-    # measured white-screen corners, expanded ~12px so no white
-    # sliver survives at the top edge (fix3)
-    quad = [(1608, 798), (2327, 948), (1995, 2192), (1248, 2012)]
-    import numpy as np
-    src = [(0, 0), (720, 0), (720, 1280), (0, 1280)]
-    A = []
-    for (x, y), (u, v) in zip(quad, src):
-        A.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
-        A.append([0, 0, 0, x, y, 1, -v * x, -v * y])
-    coeff = np.linalg.solve(np.array(A, float),
-                            np.array([c for uv in src for c in uv], float))
-    warped = ui.transform(base.size, Image.PERSPECTIVE, coeff,
-                          Image.BICUBIC)
-    mask = Image.new("L", base.size, 0)
-    ImageDraw.Draw(mask).polygon(quad, fill=255)
-    base.paste(warped, (0, 0), mask.filter(ImageFilter.GaussianBlur(3)))
-    # straighten: the photographed phone leans 12 degrees; rotate
-    # the whole frame so it stands upright, then crop to the phone
-    base = base.rotate(12, resample=Image.BICUBIC, expand=False,
-                       fillcolor=(158, 158, 158))
-    base = base.crop((760, 120, 3160, 2760))
-    w, h = W, H
-    out = Image.new("RGB", (w, h), (14, 1, 36))
-    bd = ImageDraw.Draw(out)
-    for x in range(w):
-        t = x / w
-        bd.line([x, 0, x, h], fill=(int(13 + 20 * t), int(1 + 7 * t),
-                                    int(34 + 30 * t)))
-    pw = int(w * 0.56)
-    ph = _grade(_cover(base, pw, h, (0.46, 0.5)), 0.84, 0.2, sat=1.12)
-    m = Image.new("L", (pw, h), 0)
-    md = ImageDraw.Draw(m)
-    for x in range(pw):
-        a = min(1.0, (x / pw) / 0.34)
-        md.line([x, 0, x, h], fill=int(255 * a * a))
-    out.paste(ph, (w - pw, 0), m.filter(ImageFilter.GaussianBlur(24)))
-    return _plate_mob(_finish(out, (("bottom", 0.62, 0.38),
-                                    ("top", 0.55, 0.34))), key)
-
-
-
-def calendar_card(month, accent=GOLD, highlight=None, width=4.7,
-                  first_weekday=5, days=31):
-    """Crisp designed month card (the real calendar photo is a 2007
-    English wall calendar: sharp would be wrong, blurred was rejected).
-    HeliumB 2026-12-26: a REAL calendar -- weekday header RTL
-    (Sunday rightmost), 1 Jan 2027 falls on Friday (first_weekday=5
-    counting Sunday=0), every number centred in its own ruled cell
-    so no column drifts. Returns (card, marker)."""
-    h = width * 1.24
-    card = RoundedRectangle(corner_radius=0.16, width=width, height=h,
-                            fill_color="#FFF6E0", fill_opacity=1,
-                            stroke_color=accent, stroke_width=5)
-    band = Rectangle(width=width, height=h * 0.16, fill_color=accent,
-                     fill_opacity=1, stroke_width=0)
-    band.align_to(card, UP).set_x(card.get_x())
-    title = ar(month, size=52, color="#1A0B3D")
-    fit(title, width - 0.7).move_to(band.get_center())
-    parts = [card, band, title]
-    grid_top = card.get_top()[1] - h * 0.16
-    grid_h = h * 0.84 - 0.24
-    cw = (width - 0.36) / 7
-    rows = 7  # weekday header + up to 6 week rows
-    ch = grid_h / rows
-    x_right = card.get_right()[0] - 0.18
-    def cell(c, r):
-        return (x_right - cw * (c + 0.5), grid_top - ch * (r + 0.5) - 0.06)
-    # ruled grid, symmetric margins both sides
-    for c in range(8):
-        x = x_right - cw * c
-        parts.append(Line([x, grid_top - 0.06, 0],
-                          [x, grid_top - 0.06 - ch * rows, 0],
-                          color="#D8C9A3", stroke_width=2,
-                          stroke_opacity=0.8))
-    for r in range(rows + 1):
-        y = grid_top - 0.06 - ch * r
-        parts.append(Line([x_right - cw * 7, y, 0], [x_right, y, 0],
-                          color="#D8C9A3", stroke_width=2,
-                          stroke_opacity=0.8))
-    for c, name in enumerate(["أحد", "اثنين", "ثلاثاء", "أربعاء",
-                              "خميس", "جمعة", "سبت"]):
-        lab = ar(name, size=23, color="#7A5A10")
-        fit(lab, cw - 0.06).move_to([*cell(c, 0), 0])
-        parts.append(lab)
-    marker = None
-    for day in range(1, days + 1):
-        idx = first_weekday + day - 1
-        r, c = divmod(idx, 7)
-        x, y = cell(c, r + 1)
-        n = num(str(day), size=27, color="#3A2A5A")
-        n.move_to([x, y, 0])
-        parts.append(n)
-        if highlight == day:
-            marker = Circle(radius=min(cw, ch) * 0.54, stroke_color=CORAL,
-                            stroke_width=9).move_to([x, y, 0])
-    if marker is None:
-        marker = big("؟", size=210, color=CORAL)
-        marker.move_to([card.get_x(), card.get_y() - h * 0.13, 0])
-    return VGroup(*parts), marker
-
-
-def subscribe_pill(text="اشتركوا", width=4.4):
-    """Unmistakable subscribe element: red pill, bell, white word."""
-    pill = RoundedRectangle(corner_radius=0.42, width=width, height=1.05,
-                            fill_color="#E62117", fill_opacity=1,
-                            stroke_color=CREAM, stroke_width=3)
-    bell = icon("bell-fill", "#FFFFFF", 0.62)
-    word = big(text, size=58, color="#FFFFFF")
-    inner = rtl_row(bell, word, buff=0.32)
-    fit(inner, width - 0.8).move_to(pill.get_center())
-    return VGroup(pill, inner)
-
-
-# ---------------------------------------------------------------- type
-def big(text, size=72, color=CREAM):
-    """Arabic type, one layer, no dark shadow copy (helium12-final:
-    zero blackness behind words, Mustafa 2026-12-26).
-    A lone ؟ is extracted from «ه؟»: isolated, Pango falls back to
-    the Latin one-dot glyph in both Kufi and Naskh; shaped after
-    an Arabic letter it is the true two-dot Arabic ؟ (helium9-D
-    still audit 2026-12-26, S92/S112 heroes)."""
-    if text == "؟":
-        def _q(col):
-            return VGroup(ar("ه؟", size=size, color=col).submobjects[0])
-        return VGroup(_q(color))
-    return VGroup(ar(text, size=size, color=color))
-
-
-def bignum(text, size=160, color=GOLD):
-    return VGroup(num(text, size=size, color=color))
-
-
-def counter(value, size=150, color=GOLD, decimals=2):
-    """Animated counter delegated to unified components.charts.rtl_counter."""
-    return rtl_counter(
-        value, size=size, color=color, decimal_places=decimals,
-        group_with_commas=False, use_font_size=True, initial_value=0,
-    )
-
-
-# ---------------------------------------------------------------- data viz
-def gauge(value, color=GOLD, center=(0, 0), r=2.3, label=None,
-          value_text=None, value_size=104, ghost=None,
-          scale_labels=True, needle_len=None):
-    """Precise 240-degree gauge: scale 0 at right, 100 at left (RTL),
-    lit arc and needle exactly proportional to value/100.
-    ghost: list of (name, value, color) neighbour markers on the arc.
-    Returns (group, needle, needle_final) — needle starts at 0 for the
-    animated sweep; stills show needle_final."""
-    cx, cy = center
-
-    def ang(v):
-        return math.radians(-30 + 240 * v / 100.0)
-
-    def pt(v, rad):
-        a = ang(v)
-        return [cx + rad * math.cos(a), cy + rad * math.sin(a), 0]
-
-    parts = []
-    track = Arc(radius=r, start_angle=ang(0), angle=math.radians(240),
-                color="#3A4666", stroke_width=30, stroke_opacity=0.8)
-    track.move_arc_center_to([cx, cy, 0])
-    # The lit arc is NOT part of the static group: it sweeps together
-    # with the needle (0 at right -> value at left, RTL), so the arc
-    # never shows the final value while the needle is still at 0.
-    lit = Arc(radius=r, start_angle=ang(0),
-              angle=math.radians(240 * value / 100.0),
-              color=color, stroke_width=34)
-    lit.move_arc_center_to([cx, cy, 0])
-    lit0 = Arc(radius=r, start_angle=ang(0), angle=math.radians(0.01),
-               color=color, stroke_width=34)
-    lit0.move_arc_center_to([cx, cy, 0])
-    parts += [track]
-    for v in range(0, 101, 10):
-        major = v % 50 == 0
-        parts.append(Line(pt(v, r - (0.32 if major else 0.2)), pt(v, r + 0.09),
-                          color=CREAM if major else "#8FA3C8",
-                          stroke_width=6 if major else 3.5,
-                          stroke_opacity=0.95 if major else 0.55))
-    if scale_labels:
-        zero = bignum("0", size=36, color=CREAM)
-        zero.move_to(pt(0, r + 0.56))
-        hundred = bignum("100", size=36, color=CREAM)
-        hundred.move_to(pt(100, r + 0.6))
-        parts += [zero, hundred]
-    for name, gv, gcol in (ghost or []):
-        parts.append(Dot(pt(gv, r), radius=0.13, color=gcol))
-        parts.append(Circle(radius=0.2, stroke_color=gcol, stroke_width=4)
-                     .move_to(pt(gv, r)))
-    hub = Circle(radius=0.3, fill_color="#1A0B3D", fill_opacity=1,
-                 stroke_color=color, stroke_width=6).move_to([cx, cy, 0])
-
-    def needle_at(v):
-        # short pointed needle, no ball tip (the approved S05 form):
-        # tip stops well inside the arc, never reaches label/value text
-        nl = needle_len if needle_len is not None else r - 0.62
-        return Line([cx, cy, 0], pt(v, nl), color=color, stroke_width=14)
-
-    needle = Group(needle_at(0), lit0)
-    needle_final = Group(needle_at(value), lit)
-    parts.append(hub)
-    # No label inside the gauge: the headline names the axis and the
-    # needle must never cross text. `label` kept for call compatibility.
-    if value_text:
-        vn = bignum(value_text, size=value_size, color=color)
-        vn.move_to([cx, cy - r * 0.57, 0])
-        parts.append(vn)
-    return Group(*parts), needle, needle_final
-
-
-def bar(value, color, width=7.6, height=0.62, scale_labels=True):
-    """Precise RTL bar: fill width = value/100 * track width, anchored at
-    the right (0 at right, 100 at left). Returns (group, fill, fill_final)."""
-    track = Rectangle(width=width, height=height, fill_color="#2A1A52",
-                      fill_opacity=0.92, stroke_color="#5A4A8A", stroke_width=2)
-    fill_final = Rectangle(width=width * value / 100.0, height=height,
-                           fill_color=color, fill_opacity=1, stroke_width=0)
-    fill_final.align_to(track, RIGHT).set_y(track.get_y())
-    fill = Rectangle(width=0.02, height=height, fill_color=color,
-                     fill_opacity=1, stroke_width=0)
-    fill.align_to(track, RIGHT).set_y(track.get_y())
-    parts = [track]
-    if scale_labels:
-        zero = bignum("0", size=34, color=CREAM)
-        zero.next_to(track, DOWN, buff=0.14).align_to(track, RIGHT)
-        hundred = bignum("100", size=34, color=CREAM)
-        hundred.next_to(track, DOWN, buff=0.14).align_to(track, LEFT)
-        parts += [zero, hundred]
-    return VGroup(*parts), fill, fill_final
-
-
-def bar_row(label, value_text, value, color, width=6.2, height=0.6,
-            label_size=46, value_size=58):
-    """Label right, precise bar centre, value left. Returns
-    (group, fill, fill_final) with fill placed in group coordinates."""
-    lab = big(label, size=label_size, color=color)
-    grp, fill, fill_final = bar(value, color, width=width, height=height,
-                                scale_labels=False)
-    val = bignum(value_text, size=value_size, color=color)
-    row = rtl_row(lab, grp, val, buff=0.5)
-    # fill/final were built against track at origin; shift with the track
-    track = grp.submobjects[0]
-    for f in (fill, fill_final):
-        f.shift(track.get_center() - np_origin(track))
-    return row, fill, fill_final
-
-
-def np_origin(mob):
-    import numpy as np
-    return np.array([0.0, 0.0, 0.0])
-
-
-# ---------------------------------------------------------------- cine
-_transition = transition_plate
-_reveal_text = reveal_text
-
-
-def cine(scene, plate_mob, head, steps, hold=1.9,
-         head_x=0.45, head_max_width=HEADLINE_MAX_WIDTH):
-    """Settled still or word-cued animation of the same layout.
-
-    steps: list of (mob, kind) or (mob, kind, final_mob). Kinds:
-    rise, fade, write, create, grow, pop, dim (mob already on screen),
-    sweep (Transform mob -> final_mob: needle/bar/count target),
-    count (DecimalNumber to its _final_value).
-    Direct crossfade transitions: outgoing dissolves into incoming,
-    never through empty indigo; logo always frontmost.
-    Plate slow-zooms (Ken Burns) under the headline write.
-    """
-    scene.camera.background_color = C.BG
-    logo = header()
-    logo.set_z_index(60)
-    if head is None:
-        head = Dot(radius=0.01).set_opacity(0)
-    else:
-        fit(head, head_max_width)  # 90% safe area: |x| <= 6.4
-        head.to_edge(UP, buff=0.42)
-        head.set_x(head_x)
-    head.set_z_index(30)
-    if not getattr(scene, "animate_mode", False):
-        mobs = []
-        for step in steps:
-            mob, kind = step[0], step[1]
-            if kind == "count":
-                mob.set_value(mob._final_value)
-                mobs.append(mob)
-            elif kind == "sweep" and len(step) > 2:
-                mobs.append(step[2])
-            elif kind == "dim":
-                continue
-            else:
-                mobs.append(mob)
-        for m in mobs:
-            m.set_z_index(10)
-        scene.add(plate_mob, *mobs, head, logo)
-        return
-    ensure_logo(scene)
-    plate_mob.scale(1.07)
-    _transition(scene, plate_mob, run_time=0.55)
-    if head.width > 0.1:
-        # plate settles from its slow zoom while the headline reveals
-        scene.play(plate_mob.animate.scale(1 / 1.07), run_time=0.5)
-        _reveal_text(scene, head, run_time=1.1)
-    on_screen = [plate_mob, head]
-    for step in steps:
-        mob, kind = step[0], step[1]
-        mob.set_z_index(10)
-        if kind == "rise":
-            scene.play(pop_in(mob, shift=UP * 0.28), run_time=0.6)
-        elif kind == "fade":
-            scene.play(pop_in(mob), run_time=0.6)
-        elif kind == "write":
-            _reveal_text(scene, mob, run_time=0.8)
-        elif kind == "create":
-            scene.play(Create(mob), run_time=0.9)
-        elif kind == "grow":
-            scene.play(pop_in(mob, scale=0.82), run_time=0.65)
-        elif kind == "pop":
-            scene.play(pop_in(mob, scale=1.18), run_time=0.45)
-        elif kind == "dim":
-            # Mustafa 2026-12-19: no blackening/dimming when gradual
-            # words appear inside a shot. The previous row stays at
-            # full opacity, exactly as in the settled still.
-            continue
-        elif kind == "sweep":
-            scene.add(mob)
-            scene.play(Transform(mob, step[2]), run_time=1.15)
-            # keep the transformed original on the fade-out list;
-            # step[2] itself never enters the scene
-        elif kind == "count":
-            from manim import ChangeDecimalToValue
-            scene.add(mob)
-            scene.play(ChangeDecimalToValue(mob, mob._final_value), run_time=1.15)
-        else:
-            scene.play(pop_in(mob), run_time=0.6)
-        on_screen.append(mob)
-    scene.wait(hold)
-    store_shot(scene, Group(*on_screen))
-
-
-def node_label(text, color, size=46, icon_name=None, fit_w=4.0):
-    """Icon + label column only. No orb circles, no connector lines:
-    decoration that crosses text is banned (evaluator 2026-12-19).
-    fit_w is wide enough that paired labels keep ONE font size."""
-    lab = big(text, size=size, color=CREAM)
-    fit(lab, fit_w)
-    if icon_name:
-        return VGroup(icon(icon_name, color, 1.05), lab).arrange(DOWN, buff=0.26)
-    return lab
+def side_plate(name, side="right", frac=0.58, darken=0.72, tint=0.3, focal=(0.5, 0.5), blur=0):
+    return CH11_PLATES.bleed(name, side=side, frac=frac, darken=darken, tint=tint,
+                             focus=focal, blur=blur, z_index=-10)
 
 
 # ================================================================ chapter 11
@@ -657,36 +50,32 @@ class S87SensitiveTransfer(Scene):
         # real document files (CC BY-SA 2.0, SOURCES-ch11_14)
         p = plate("s87_sensitive_geo_cyber_transfer.jpg", darken=0.40, tint=0.44, blur=2,
                   scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.5)))
-        # F3: three small icons floated in a void. Nodes stand
-        # 1.4x on measured contrast plates, decree line larger.
-        geo = node_label("جغرافية", TEAL, size=58,
-                         icon_name="geo-alt-fill", fit_w=3.6)
-        cyber = node_label("سيبرانية", SKY, size=58,
-                           icon_name="shield-lock-fill", fit_w=3.6)
-        citizens = node_label("بيانات مواطنين", GOLD, size=54,
-                              icon_name="people-fill", fit_w=3.55)
         nodes = []
-        for node, color, x in ((geo, TEAL, 4.35), (cyber, SKY, 0),
-                               (citizens, GOLD, -4.35)):
-            node[0].scale(1.45)
-            node.arrange(DOWN, buff=0.34)
-            node.move_to([x, 0.62, 0])
-            plate_bg = RoundedRectangle(
-                corner_radius=0.32, width=4.05, height=3.15,
-                fill_color="#12002B", fill_opacity=0.62,
-                stroke_color=color, stroke_width=3,
-                stroke_opacity=0.75).move_to([x, 0.62, 0])
-            nodes.append(Group(plate_bg, node))
+        for title_txt, ic_name, color, x in (
+            ("جغرافية", "geo-alt-fill", TEAL, 3.85),
+            ("سيبرانية", "shield-lock-fill", SKY, 0.0),
+            ("بيانات مواطنين", "people-fill", GOLD, -3.85),
+        ):
+            plaque_3d = institutional_plaque_3d(
+                title_txt,
+                icon_name=ic_name,
+                width=3.35,
+                height=2.35,
+                depth=0.34,
+                accent=color,
+                title_size=44,
+                tilt_deg=(10, -10),
+            )
+            frame_3d_safe(plaque_3d)
+            plaque_3d.move_to([x, 0.55, 0])
+            nodes.append(plaque_3d)
         geo, cyber, citizens = nodes
-        # solid duotone icons: the translucent secondary layer read as
-        # a broken half-icon against the racks
-        for node in (geo, cyber, citizens):
-            for part in node[1][0].get_family():
-                part.set_fill(opacity=1)
-        decree = rtl_row(icon("phone-fill", CORAL, 1.2),
-                         big("خصوصا ويا تطبيق موحد", size=70,
-                             color=CORAL), buff=0.4)
-        fit(decree, 10.4).move_to([0, -2.62, 0])
+        decree = rtl_row(
+            load_icon("phone-fill", pack="bootstrap", color=CORAL, height=0.85),
+            big("خصوصا ويا تطبيق موحد", size=66, color=CORAL),
+            buff=0.36,
+        )
+        fit(decree, 10.2).move_to([0, -2.52, 0])
         decree = label_plate(decree, CORAL, pad_x=0.5, pad_y=0.24)
         cine(self, p, headline("بيانات حساسة", size=72),
              [(geo, "grow"), (cyber, "grow"), (citizens, "grow"),
@@ -838,7 +227,7 @@ def _s90_hall_plate():
     # helium11-C: lit racks competed with «تحت سقف واحد» --
     # darken/desaturate the hall and deepen the text-side wash;
     # phone and تصوّر توضيحي badge untouched.
-    img = _grade(_cover(_open("../ch08_10/s90_unified_hall_servers.jpg"),
+    img = _grade(_cover(_open("ch08_10/s90_unified_hall_servers.jpg"),
                         w, h, (0.52, 0.5)),
                  darken=0.50, tint=0.42, sat=0.95)
     wash = Image.new("RGB", (w, h), (10, 0, 30))
@@ -930,7 +319,7 @@ def _s90_phone_mob():
         canvas.alpha_composite(phone, (60, 60))
         canvas.save(out)
     mob = ImageMobject(str(out))
-    mob.set_height(1270 / 180 * 1.10)  # F3: phone text larger
+    mob.scale_to_fit_height(1270 / 180 * 1.10)  # F3: phone text larger
     mob.move_to([-4.18, -1.28, 0])
     return mob
 
@@ -953,7 +342,7 @@ class S90OneRoofOneApp(Scene):
         # line -- gold plaque, near-black type, readable at phone
         # size; the on-phone badge alone was too small to read.
         badge_text = big("تصوّر توضيحي — مو واجهة رسمية", size=46,
-                         color="#1A0A00")
+                         color=C.AMBER_DARK)
         fit(badge_text, 5.5).move_to([3.45, -2.3, 0])
         badge_rect = RoundedRectangle(
             corner_radius=0.32, width=badge_text.width + 0.7,
@@ -989,21 +378,21 @@ class S91DraftOnly(Scene):
         cx, cy = -4.35, -0.42
         phone_glow = glow((45, 212, 191), 6.4, 66).move_to([cx, cy, 0])
         shadow = RoundedRectangle(corner_radius=0.42, width=2.78,
-                                  height=5.42, fill_color="#050010",
+                                  height=5.42, fill_color=C.SHADOW,
                                   fill_opacity=0.62, stroke_width=0)
         shadow.move_to([cx + 0.16, cy - 0.16, 0])
         body = RoundedRectangle(corner_radius=0.42, width=2.78,
-                                height=5.42, fill_color="#0D1B2E",
+                                height=5.42, fill_color=C.NAVY_DEEP,
                                 fill_opacity=1, stroke_color=TEAL,
                                 stroke_width=6)
         body.move_to([cx, cy, 0])
         screen = RoundedRectangle(corner_radius=0.3, width=2.42,
-                                  height=4.86, fill_color="#102A43",
-                                  fill_opacity=1, stroke_color="#2DD4BF",
+                                  height=4.86, fill_color=C.NAVY_DEEP,
+                                  fill_opacity=1, stroke_color=C.TEAL,
                                   stroke_width=2, stroke_opacity=0.55)
         screen.move_to([cx, cy - 0.08, 0])
         notch = RoundedRectangle(corner_radius=0.09, width=0.92,
-                                 height=0.18, fill_color="#050010",
+                                 height=0.18, fill_color=C.SHADOW,
                                  fill_opacity=1, stroke_width=0)
         notch.move_to([cx, cy + 2.42, 0])
         phone = Group(shadow, body, screen, notch)
@@ -1016,7 +405,7 @@ class S91DraftOnly(Scene):
                          for x, y in node_pos])
         nodes = VGroup()
         for (x, y), color in zip(node_pos, (GOLD, SKY, VIOLET)):
-            ring = Circle(radius=0.46, fill_color="#160636",
+            ring = Circle(radius=0.46, fill_color=C.SURFACE_DEEP,
                           fill_opacity=1, stroke_color=color,
                           stroke_width=5).move_to([x, y, 0])
             nodes.add(VGroup(ring,
@@ -1025,7 +414,7 @@ class S91DraftOnly(Scene):
         hub_mob = VGroup(Circle(radius=0.52, fill_color=TEAL,
                                 fill_opacity=1, stroke_color=CREAM,
                                 stroke_width=5).move_to(hub),
-                         icon("phone-fill", "#0D1B2E", 0.58)
+                         icon("phone-fill", C.NAVY_DEEP, 0.58)
                          .move_to(hub))
         # F3: shield badge stamped over the phone corner; it now
         # stands wholly outside the body (shared badge_clear).
@@ -1075,11 +464,11 @@ class S92NoDate(Scene):
         # ---- hero calendar page, left of frame, frame-breaking ؟
         cx, cy, cw, ch = -3.65, -0.92, 5.15, 5.32
         shadow = RoundedRectangle(corner_radius=0.18, width=cw,
-                                  height=ch, fill_color="#050010",
+                                  height=ch, fill_color=C.SHADOW,
                                   fill_opacity=0.62, stroke_width=0)
         shadow.move_to([cx + 0.16, cy - 0.16, 0])
         page = RoundedRectangle(corner_radius=0.18, width=cw,
-                                height=ch, fill_color="#FFF6E0",
+                                height=ch, fill_color=C.CREAM,
                                 fill_opacity=1, stroke_color=GOLD,
                                 stroke_width=6)
         page.move_to([cx, cy, 0])
@@ -1087,9 +476,9 @@ class S92NoDate(Scene):
                          fill_color=GOLD, fill_opacity=1,
                          stroke_width=0)
         band.align_to(page, UP).set_x(cx).shift([0, -0.03, 0])
-        band_text = big("حماية البيانات", size=50, color="#1A0B3D")
+        band_text = big("حماية البيانات", size=50, color=C.SURFACE_DEEP)
         fit(band_text, cw - 1.1).move_to(band.get_center() + [0, -0.14, 0])
-        rings = VGroup(*[Circle(radius=0.17, fill_color="#1A0B3D",
+        rings = VGroup(*[Circle(radius=0.17, fill_color=C.SURFACE_DEEP,
                                 fill_opacity=1, stroke_color=CREAM,
                                 stroke_width=6).move_to(
                                     [cx + dx, cy + ch / 2, 0])
@@ -1102,18 +491,18 @@ class S92NoDate(Scene):
         for i in range(8):
             x = gx0 + (gx1 - gx0) * i / 7
             grid.add(Line([x, gy_top, 0], [x, gy_bot, 0],
-                          color="#D8C9A3", stroke_width=3,
+                          color=C.SAND, stroke_width=3,
                           stroke_opacity=0.9))
         for j in range(5):
             y = gy_bot + (gy_top - gy_bot) * j / 4
             grid.add(Line([gx0, y, 0], [gx1, y, 0],
-                          color="#D8C9A3", stroke_width=3,
+                          color=C.SAND, stroke_width=3,
                           stroke_opacity=0.9))
         for day in range(1, 29):
             r, c = divmod(day - 1, 7)  # c=0 rightmost (RTL)
             x = gx1 - (gx1 - gx0) * (c + 0.5) / 7
             y = gy_top - (gy_top - gy_bot) * (r + 0.5) / 4
-            grid.add(num(str(day), size=26, color="#B49B5E")
+            grid.add(num(str(day), size=26, color=C.SAND)
                      .move_to([x, y, 0]))
         calendar = Group(shadow, page, band, band_text, grid, rings)
         calendar_glow = glow((251, 113, 133), 7.2, 78)
@@ -1166,7 +555,7 @@ class S92bDataGovernance(Scene):
         fit(doc_lines, 9.6).move_to([0, 0.58, 0])
         plaque = RoundedRectangle(
             corner_radius=0.3, width=doc_lines.width + 1.15,
-            height=doc_lines.height + 0.7, fill_color="#12002B",
+            height=doc_lines.height + 0.7, fill_color=C.BG,
             fill_opacity=0.88, stroke_color=TEAL, stroke_width=4,
             stroke_opacity=0.9)
         plaque.move_to(doc_lines.get_center())

@@ -8,12 +8,27 @@ Facts kept: e-signature law 2012, 13 years without executive
 instructions, instructions No. 1 of 2025 by the Ministry of
 Communications before the new ministry existed, market activation
 unannounced, powers unsettled."""
-from manim import (DOWN, LEFT, RIGHT, UP, Circle, DashedLine, Dot, Group, Line,
-                   Rectangle, RoundedRectangle, Scene, VGroup)
+from manim import DOWN, LEFT, RIGHT, Circle, Dot, Group, Line, Rectangle, RoundedRectangle, Scene, VGroup
 
-from common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, headline, icon, rtl_row
-from shots11_data import (CREAM, big, bignum, cine, fit, glow,
-                          node_label, photo_card, plate, side_plate)
+from common import CORAL, GOLD, SKY, TEAL, VIOLET, fit, headline, icon, rtl_row
+from components.shot_helpers import (CH11_PLATES, cine_linear as cine,
+                                     shot_big as big, shot_bignum as bignum)
+from theme import C
+
+CREAM = C.CREAM
+glow = CH11_PLATES.glow_mob
+photo_card = CH11_PLATES.photo_card_framed
+
+
+def plate(name, darken=0.55, tint=0.35, scrims=(("bottom", 0.9, 0.55), ("top", 0.6, 0.38)),
+          focal=(0.5, 0.5), sat=1.15, blur=0, zoom=1.0):
+    return CH11_PLATES.plate(name, darken=darken, tint=tint, focus=focal, sat=sat,
+                             scrims=scrims, zoom=zoom, blur=blur, z_index=-10)
+
+
+def side_plate(name, side="right", frac=0.58, darken=0.72, tint=0.3, focal=(0.5, 0.5), blur=0):
+    return CH11_PLATES.bleed(name, side=side, frac=frac, darken=darken, tint=tint,
+                             focus=focal, blur=blur, z_index=-10)
 
 
 
@@ -32,8 +47,8 @@ class S93ScatteredFields(Scene):
                 ("s93_digital_transform_hub.jpg", (0.5, 0.45), TEAL, "التحول الرقمي"),
                 # F3: robot_arm_fix carries a readable ABB logo;
                 # the gripper photo (same documented set) has none.
-                ("../ch08_10/robot_gripper_helium7.jpg", (0.34, 0.34), VIOLET, "الذكاء الاصطناعي"),
-                ("../ch08_10/ethernet_fix2.jpg", (0.5, 0.5), SKY, "الأمن السيبراني")]:
+                ("ch08_10/robot_gripper_helium7.jpg", (0.34, 0.34), VIOLET, "الذكاء الاصطناعي"),
+                ("ch08_10/ethernet_fix2.jpg", (0.5, 0.5), SKY, "الأمن السيبراني")]:
             card = photo_card(name, 3.85, 4.35, focal=focal, border=color)
             lab = big(text, size=42, color=CREAM)
             # helium13-auditfix: strip deepened to the card's
@@ -42,7 +57,7 @@ class S93ScatteredFields(Scene):
             fit(lab, 3.45).move_to(card.get_center() + [0, -1.54, 0])
             # dark strip behind the label so busy photo detail (circuit
             # capacitors) can never swallow the words
-            strip = Rectangle(width=3.85, height=1.12, fill_color="#0D0221",
+            strip = Rectangle(width=3.85, height=1.12, fill_color=C.SHADOW,
                               fill_opacity=0.74, stroke_width=0)
             strip.move_to(card.get_center() + [0, -1.62, 0])
             panels.append(Group(card, strip, lab))
@@ -72,20 +87,20 @@ class S93bAhmedKazem(Scene):
     fabricated portrait of him -- over blurred newspaper texture
     (the الصباح interview), the condition landing last and gold."""
     def construct(self):
-        p = side_plate("../ch05_07/newspapers.jpg", side="left",
+        p = side_plate("ch05_07/newspapers.jpg", side="left",
                        frac=0.52, darken=0.86, tint=0.3, blur=13,
                        focal=(0.5, 0.5))
         card_w, card_h = 9.4, 6.05  # helium13-E: widened + centred, left half no longer empty
         shadow = RoundedRectangle(corner_radius=0.34, width=card_w,
-                                  height=card_h, fill_color="#050010",
+                                  height=card_h, fill_color=C.SHADOW,
                                   fill_opacity=0.62, stroke_width=0)
         shadow.move_to([0.25, -0.92, 0])
         card = RoundedRectangle(corner_radius=0.34, width=card_w,
-                                height=card_h, fill_color="#160636",
+                                height=card_h, fill_color=C.SURFACE_DEEP,
                                 fill_opacity=0.94, stroke_color=GOLD,
                                 stroke_width=4, stroke_opacity=0.9)
         card.move_to([0.1, -0.75, 0])
-        avatar_ring = Circle(radius=0.78, fill_color="#241447",
+        avatar_ring = Circle(radius=0.78, fill_color=C.SURFACE,
                              fill_opacity=1, stroke_color=TEAL,
                              stroke_width=5)
         avatar = icon("person-fill", TEAL, 1.05)
@@ -144,7 +159,7 @@ class S94NoMinisterNoBudget(Scene):
                               border=color, darken=1.0)
             strip_h = 1.36 if h > 4 else 0.98
             strip = Rectangle(width=w, height=strip_h,
-                              fill_color="#0D0221", fill_opacity=0.84,
+                              fill_color=C.SHADOW, fill_opacity=0.84,
                               stroke_width=0)
             photo_c = card[1].get_center()
             strip.move_to(photo_c + [0, -h / 2 + strip_h / 2, 0])
@@ -157,7 +172,7 @@ class S94NoMinisterNoBudget(Scene):
             badge = VGroup(
                 Circle(radius=0.44, fill_color=color, fill_opacity=1,
                        stroke_color=CREAM, stroke_width=4),
-                icon(icon_name, "#160636", 0.54))
+                icon(icon_name, C.SURFACE_DEEP, 0.54))
             badge[1].move_to(badge[0].get_center())
             badge.move_to(photo_c + [w / 2 - 0.28, h / 2 - 0.28, 0])
             panels.append(Group(card, strip, lab, badge))
@@ -190,7 +205,7 @@ class S95MinisterSolved(Scene):
         seal_c = [1.4, 1.02, 0]
         seal_glow = glow((240, 180, 41), 5.6, 62).move_to(seal_c)
         seal = VGroup(
-            Circle(radius=1.26, fill_color="#160636",
+            Circle(radius=1.26, fill_color=C.SURFACE_DEEP,
                    fill_opacity=0.96, stroke_color=GOLD,
                    stroke_width=9),
             Circle(radius=1.0, fill_opacity=0, stroke_color=GOLD,
@@ -202,7 +217,7 @@ class S95MinisterSolved(Scene):
             Circle(radius=0.5, fill_color=TEAL, fill_opacity=1,
                    stroke_color=CREAM, stroke_width=5)
             .move_to(check_pos),
-            icon("check-circle-fill", "#0D1B2E", 0.56)
+            icon("check-circle-fill", C.NAVY_DEEP, 0.56)
             .move_to(check_pos))
         solved = big("صار إلها وزير", size=88, color=TEAL)
         fit(solved, 5.8).move_to([-3.3, 0.85, 0])
@@ -214,7 +229,7 @@ class S95MinisterSolved(Scene):
         for name, color in [("file-earmark-x-fill", GOLD),
                             ("wallet-fill", CORAL)]:
             mark = VGroup(
-                Circle(radius=0.46, fill_color="#160636",
+                Circle(radius=0.46, fill_color=C.SURFACE_DEEP,
                        fill_opacity=0.95, stroke_color=color,
                        stroke_width=5),
                 icon(name, color, 0.6))
@@ -245,7 +260,7 @@ class S96DedicatedMinistry(Scene):
         from manim import RoundedRectangle as _RR
         hero_plaque = _RR(width=hero.width + 1.1,
                           height=hero.height + 0.62,
-                          corner_radius=0.28, fill_color="#12002B",
+                          corner_radius=0.28, fill_color=C.BG,
                           fill_opacity=0.82, stroke_color=GOLD,
                           stroke_width=3, stroke_opacity=0.8)
         hero_plaque.move_to(hero.get_center())
@@ -258,7 +273,7 @@ class S96DedicatedMinistry(Scene):
             lab = big(text, size=50, color=CREAM)
             fit(lab, 4.6).move_to(card.get_center() + [0, -0.82, 0])
             strip = Rectangle(width=5.5, height=0.98,
-                              fill_color="#0D0221", fill_opacity=0.8,
+                              fill_color=C.SHADOW, fill_opacity=0.8,
                               stroke_width=0)
             strip.move_to(card.get_center() + [0, -0.82, 0])
             panels.append(Group(card, strip, lab))
@@ -288,7 +303,7 @@ class S97SignatureLaw2012(Scene):
         # the Communications Ministry's own account, said on screen
         attrib = big("بكلام وزارة الاتصالات نفسها", size=42, color=SKY)
         fit(attrib, 5.8).next_to(sub, DOWN, buff=0.24).align_to(years, RIGHT)
-        track = Rectangle(width=6.0, height=0.3, fill_color="#2A1A52",
+        track = Rectangle(width=6.0, height=0.3, fill_color=C.SURFACE,
                           fill_opacity=0.95, stroke_width=0)
         track.move_to([-2.95, -3.02, 0])
         fill = Rectangle(width=0.02, height=0.3, fill_color=GOLD,
@@ -330,9 +345,9 @@ class S98Instructions2025(Scene):
                               fill_opacity=1, stroke_color=CREAM,
                               stroke_width=4),
                        Line([-0.15, -0.15, 0], [0.15, 0.15, 0],
-                            color="#FFFFFF", stroke_width=9),
+                            color=C.TEXT, stroke_width=9),
                        Line([-0.15, 0.15, 0], [0.15, -0.15, 0],
-                            color="#FFFFFF", stroke_width=9))
+                            color=C.TEXT, stroke_width=9))
         badge.next_to(bld, LEFT, buff=0.18).align_to(bld, DOWN)
         before = VGroup(VGroup(bld, badge),
                         big("الوزارة الجديدة", size=60, color=GOLD),
@@ -372,7 +387,7 @@ class S99MarketActivation(Scene):
         panels = []
         for grp in (exists, market):
             panel = _RR(width=grp.width + 0.85, height=grp.height + 0.75,
-                        corner_radius=0.32, fill_color="#12002B",
+                        corner_radius=0.32, fill_color=C.BG,
                         fill_opacity=0.84, stroke_width=0)
             panel.move_to(grp.get_center())
             panels.append(panel)

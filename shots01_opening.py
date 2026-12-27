@@ -8,21 +8,16 @@ An element appears/completes exactly at its cue word: at() syncs to the
 word start, dur() spans to the next cue word start (the word's own span).
 Still renders show the settled state of the same constructions.
 """
-from manim import (DOWN, LEFT, RIGHT, UP, Circle, Create, Dot, FadeIn,
-                   FadeOut, Group, Line, RoundedRectangle, Scene,
-                   ValueTracker, VGroup, always_redraw)
+from manim import DOWN, LEFT, RIGHT, UP, Create, Dot, FadeIn, Group, RoundedRectangle, Scene, ValueTracker, VGroup, always_redraw
 from manim.utils.rate_functions import ease_out_cubic
 
-from arabic_text import ar, pop_in, write_rtl
-from common import (CORAL, GOLD, SKY, TEAL, crossfade_plate, ensure_logo,
-                    header, headline, icon, num, rtl_row, store_shot)
-from realmedia import (bg, delivery_driver_plate, document_real, gauge_angle,
-                       gauge_dynamic, gauge_face_disc, gauge_plate,
-                       gauge_static, glow, split)
+from arabic_text import pop_in, write_rtl
+from common import CORAL, GOLD, SKY, crossfade_plate, ensure_logo, header, headline, num, rtl_row, store_shot
+from realmedia import bg, delivery_driver_plate, gauge_angle, gauge_dynamic, gauge_face_disc, gauge_static, glow
 from theme import C
 
-CREAM = "#FFF3D6"
-SHADOW = "#0A0018"
+CREAM = C.CREAM
+SHADOW = C.SHADOW
 
 
 
@@ -157,7 +152,7 @@ class S02NoLaw(Scene):
             accent=GOLD,
             seal_accent=CORAL,
             width=10.6,
-            fill="#100426",
+            fill=C.SHADOW,
             opacity=0.92,
         )
         decree["card"].move_to([0.20, 0.02, 0])
@@ -166,7 +161,7 @@ class S02NoLaw(Scene):
         # (never colliding with top headline descenders, well within SMPTE safe bounds).
         attr = status_chip(
             "حسب بيان وزيرها", accent=GOLD, icon_name="file-earmark-text-fill",
-            fill="#12002B", size=28, pad_x=0.38, pad_y=0.14, max_width=4.4,
+            fill=C.BG, size=28, pad_x=0.38, pad_y=0.14, max_width=4.4,
         )
         attr.next_to(decree["card"], DOWN, buff=0.28)
         attr.set_x(decree["card"].get_center()[0])
@@ -217,9 +212,9 @@ class S03Pocket(Scene):
         # still a graduated indigo pool, never a black slab or
         # a black copy of the words.
         q_shadow = glow((9, 2, 30), width=8.4, alpha=220)
-        q_shadow.set_height(4.0)
+        q_shadow.scale_to_fit_height(4.0)
         q_shadow.move_to(q.get_center())
-        lab = big("خدمات… لو توصيل أغلى؟", size=52, color="#FFD166")
+        lab = big("خدمات… لو توصيل أغلى؟", size=52, color=C.GOLD_LIGHT)
         if lab.width > 5.6:
             lab.scale(5.6 / lab.width)
         lab.move_to([-3.85, 0.45, 0])
@@ -282,7 +277,7 @@ class S04Dollar(Scene):
 # One hero gauge centred, 0 right / 100 left (gauge_angle), small
 # Iraq name under the counter, headline «أقل من النصف».
 GAUGES = {
-    "iraq": dict(photo="ch11_14/baghdad_night.jpg", value=46.42, accent="#FFC53D", deep="#C2610A", light="#FFF0B8",
+    "iraq": dict(photo="ch11_14/baghdad_night.jpg", value=46.42, accent=C.GOLD_LIGHT, deep=C.BAD, light=C.CREAM,
                  center=(0.55, -0.48), radius=2.08, name="العراق",
                  name_size=34, num_size=118, halo_opacity=0.55,
                  display="46.4", prefix="حوالي",
@@ -329,7 +324,7 @@ def gauge_group(spec, value=None):
         # Bright, shadowed end labels clear of the outside ticks
         # (evaluator: 0/100 were faint). Radial distance clears the
         # major tick end at 1.235r.
-        lab = num(str(val), size=27 if r > 1.5 else 21, color="#EDF2FA")
+        lab = num(str(val), size=27 if r > 1.5 else 21, color=C.CREAM)
         dist = r + (0.82 if r > 1.5 else 0.46)
         lab.move_to([cx + dist * math.cos(a), cy + dist * math.sin(a), 0])
         ends.add(VGroup(lab))
@@ -354,8 +349,8 @@ class S05Gtmi(Scene):
         # is the meaning a first glance must catch, so it is set
         # large and bright; the denominator stays supporting.
         # The score itself stays burned nowhere (؟ only).
-        context = rtl_row(big("الحكومة الرقمية", size=50, color="#7DD3FC"),
-                          bignum("2025", size=54, color="#7DD3FC"),
+        context = rtl_row(big("الحكومة الرقمية", size=50, color=C.SKY_LIGHT),
+                          bignum("2025", size=54, color=C.SKY_LIGHT),
                           big("— الدرجة من", size=34, color=SKY),
                           bignum("100", size=38, color=SKY), buff=0.26)
         if context.width > 9.2:
@@ -583,7 +578,7 @@ def _modern_chip(cx=-3.55, cy=0.05, size=4.35):
         canvas.save(out)
     mob = _ImageMobject(str(out))
     # canvas padding: the substrate spans 1400/1600 of the width
-    mob.set_width(size / 0.875)
+    mob.scale_to_fit_width(size / 0.875)
     mob.move_to([cx, cy, 0])
     return mob
 
@@ -604,10 +599,10 @@ class S06Title(Scene):
         now.move_to([-3.55, -3.0, 0])
         # script: «وينحچى عن هوية منقولة للوزارة: ... بلا مصدر
         # رسمي منشور لنسبتها» -- the quote is tagged as such.
-        tag_text = big("عبارة منقولة بلا مصدر رسمي منشور", size=36, color="#FFD166")
+        tag_text = big("عبارة منقولة بلا مصدر رسمي منشور", size=36, color=C.GOLD_LIGHT)
         tag_box = RoundedRectangle(
             corner_radius=0.30, width=tag_text.width + 0.75, height=0.78,
-            fill_color="#140A33", fill_opacity=0.92,
+            fill_color=C.SURFACE_DEEP, fill_opacity=0.92,
             stroke_color=CORAL, stroke_width=3)
         tag = VGroup(tag_box, tag_text)
         tag.move_to([0.55, 2.34, 0])
@@ -647,7 +642,7 @@ class S07NameShrink(Scene):
         # Original placement on the FIRST ziggurat photo (restored
         # 2026-12-26 at Mustafa's order, photo byte-identical):
         # both words lie along its two side ramps.
-        drop2 = big("والتكنولوجيا", size=60, color="#E8B4B8")
+        drop2 = big("والتكنولوجيا", size=60, color=C.CORAL_LIGHT)
         drop2.move_to([-4.2, -0.35, 0]).rotate(0.13)  # helium2: gentler tilt, readable
         q = big("ليش اختفى الباقي؟", size=64, color=GOLD)
         q.move_to([0, -2.6, 0])

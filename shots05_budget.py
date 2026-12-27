@@ -1,534 +1,37 @@
-"""Chapters 5-7 kit + S31-S36, radical rebuild 2026-12-19.
-
-Evaluator rejection (70.9, only S32/S48 passed) killed the old grammar:
-no headline+number over shaded stock, no section chip, no sources
-footer, no text in the bottom 20% (all type above y=-2.35), few words,
-one hero colour per shot, few multicolour support icons. Every shot is
-ONE Iraqi/subject scene that physically transforms: a scale tilting on
-one sheet, containers swallowing their sources, a ring devouring banks.
-Real free 4K photos (assets/real/SOURCES-ch05_07.md) are the scene
-itself, graded bright, never a dark backdrop for a title.
-Animation: each element is bound to a literal narration cue word
-(build/cues-ch05_07.md); anim05/06/07 expose scene.at(cue)/dur(cue)
-backed by ASR word timestamps when present, provisional preview times
-otherwise. Settled stills show the same constructions.
-"""
-import hashlib
-import math
-from pathlib import Path
-
-from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, Create,
-                   DashedLine, Dot,
-                   Ellipse, FadeIn, FadeOut, GrowFromCenter, Group,
-                   ImageMobject, LaggedStart, Line, MarkupText, Polygon, Rectangle,
-                   Rotate, RoundedRectangle, Scene, Transform, Triangle,
-                   VGroup, VMobject)
+"""Chapters 5-7 kit + S31-S36 — institutional budget and decree choreography."""
+from manim import (DOWN, LEFT, UP, Arrow, Circle, DashedLine, Dot, Group,
+                   Line, RoundedRectangle, Scene, SVGMobject as _SVG, VGroup)
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
-from arabic_text import ar, write_rtl, pop_in
-from common import (CORAL, GOLD, SKY, TEAL, build_plate_mob, cover_crop,
-                    crossfade_plate, ensure_logo, grade_image, header, icon,
-                    make_photo_card, num, open_asset_rgb, paper_sheet,
-                    rtl_row, scrim_image, store_shot, vignette_image)
-from components.plates import DEFAULT_H, DEFAULT_W
+from common import (CORAL, FA as _FA, GOLD, INDIGO_RGB as INDIGO, SKY, TEAL,
+                    _flatten as _flat, big, bignum, clamp_safe, clear_of, fit,
+                    frame_3d_safe, load_icon, pct_mark, pill, qmark,
+                    radial_gauge_3d, rtl_row)
+from components.shot_helpers import (CH05_PLATES, H, W, cine_cued as cine,
+                                     container)
 from theme import C
 
-CREAM = "#FFF3D6"
-SHADOW = "#0A0018"
-INK = "#241536"
-VIOLET = "#A78BFA"
-GREEN = "#4ADE80"
-CLAY = "#D08C60"
-ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch05_07"
-GRADED = ASSETS / "graded"
-GRADED.mkdir(parents=True, exist_ok=True)
-INDIGO = (18, 0, 43)
-W, H = DEFAULT_W, DEFAULT_H
-VER = "mustafa-dec26-4k"
+CREAM = C.CREAM
+SHADOW = C.SHADOW
+INK = C.SURFACE
+_cover = CH05_PLATES.cover
+_grade = CH05_PLATES.grade
+_mob = CH05_PLATES.mob
+_open = CH05_PLATES.open
+_scrim = CH05_PLATES.scrim
+_vignette = CH05_PLATES.vignette
+clean_photo = CH05_PLATES.clean_photo
+fg = CH05_PLATES.fg
+glow_ellipse = CH05_PLATES.glow_ellipse
+glow_mob = CH05_PLATES.glow_mob
+photo_card = CH05_PLATES.photo_card_rounded
+plate = CH05_PLATES.plate
+plate2 = CH05_PLATES.plate2
 
 
-def _open(name):
-    return open_asset_rgb(ASSETS, "ch05_07", name)
+def plate_crop(name, crop, **kwargs):
+    return CH05_PLATES.plate2(name, crop=crop, **kwargs)
 
-
-def _cover(img, w, h, focus=(0.5, 0.5)):
-    return cover_crop(img, w, h, focus=focus, center_mode=False)
-
-
-def _grade(img, darken=0.88, tint=0.10, sat=1.12, con=1.06):
-    return grade_image(img, darken=darken, tint=tint, sat=sat, con=con,
-                       tint_rgb=INDIGO, sharpen=True)
-
-
-def _vignette(img, strength=0.34):
-    return vignette_image(img, strength=strength, blur_div=9)
-
-
-def _scrim(img, side, strength, frac):
-    return scrim_image(img, side, strength, frac)
-
-
-def _mob(img, key, width=14.222, height=8.0):
-    out = GRADED / (hashlib.sha256(f"{VER}|{W}x{H}|{key}".encode()).hexdigest()[:16] + ".jpg")
-    return build_plate_mob(img, out, width=width, height=height, quality=92)
-
-
-def plate(name, focus=(0.5, 0.5), darken=0.86, tint=0.10,
-          scrims=(("bottom", 0.55, 0.34),)):
-    """Bright full-bleed real scene plate (3840x2160 4K)."""
-    img = _vignette(_grade(_cover(_open(name), W, H, focus), darken, tint))
-    for side, s, f in scrims:
-        img = _scrim(img, side, s, f)
-    return _mob(img, f"plate|{name}|{focus}|{darken}|{tint}|{scrims}")
-
-
-def stage(glow=(240, 180, 41), cx=0.5):
-    """Indigo stage with a floor glow: a set, not a stock backdrop."""
-    img = Image.new("RGB", (W, H), INDIGO)
-    g = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(g).ellipse(
-        [W * cx - 1500, H * 0.18, W * cx + 1500, H * 1.25],
-        fill=glow + (46,))
-    img = Image.alpha_composite(img.convert("RGBA"),
-                                g.filter(ImageFilter.GaussianBlur(260))).convert("RGB")
-    return _mob(_vignette(img), f"stage|{glow}|{cx}")
-
-
-def photo_card(name, width, height, focus=(0.5, 0.4), border=GOLD, darken=0.98, crop=None):
-    """A real photo as a physical card inside the scene."""
-    src = _open(name)
-    if crop:
-        src = src.crop((round(src.width * crop[0]), round(src.height * crop[1]),
-                        round(src.width * crop[2]), round(src.height * crop[3])))
-    key = hashlib.md5((VER + f"card|{name}|{width}|{height}|{focus}|{darken}|{crop}").encode()).hexdigest()[:14]
-    return make_photo_card(
-        src, GRADED / f"{key}.jpg", width, height, focus=focus,
-        darken=darken, tint=0.04, sat=1.05, con=1.04, border=border,
-        border_width=5, rounded=True, corner_radius=0.09,
-        shadow_color=SHADOW, shadow_opacity=0.45, shadow_offset=(0.07, -0.07),
-        px_scale=round(1400 / max(width, 0.1)), sharpen=True, center_mode=False,
-    )
-
-
-from common import (SAFE_X, SAFE_Y, big, bignum, clamp_safe, clear_of,
-                    deep_icon, fit, pct_mark, pct_num, pill, qmark, uniform_fit)
-
-
-def paper(width=8.6, height=5.4, tilt=0.0, lines=7, color="#F6E8C8"):
-    """One blank sheet (unreadable ruled lines only, never foreign text)."""
-    return paper_sheet(width=width, height=height, tilt=tilt, lines=lines, color=color)
-
-
-def container(width=2.2, height=0.95, color=SKY, label=None, label_color=CREAM):
-    """A shipping container: ribbed box, optional painted label."""
-    box = RoundedRectangle(corner_radius=0.05, width=width, height=height,
-                           fill_color=color, fill_opacity=0.96,
-                           stroke_color=SHADOW, stroke_width=3)
-    ribs = VGroup()
-    n = max(4, int(width / 0.34))
-    for i in range(n):
-        x = -width / 2 + (i + 0.5) * width / n
-        ribs.add(Line([x, -height / 2 + 0.07, 0], [x, height / 2 - 0.07, 0],
-                      color=SHADOW, stroke_width=2, stroke_opacity=0.28))
-    mob = VGroup(box, ribs)
-    if label:
-        lab = big(label, size=40, color=label_color)
-        fit(lab, width - 0.35)
-        lab.move_to([0, 0, 0])
-        mob.add(lab)
-    return mob
-
-
-def seat(width=0.52, color=TEAL, empty=False):
-    """One chamber seat: back + cushion, or an empty outline."""
-    if empty:
-        back = RoundedRectangle(corner_radius=0.09, width=width,
-                                height=width * 0.95, fill_opacity=0,
-                                stroke_color=color, stroke_width=3)
-        cush = RoundedRectangle(corner_radius=0.07, width=width * 1.06,
-                                height=width * 0.34, fill_opacity=0,
-                                stroke_color=color, stroke_width=3)
-    else:
-        back = RoundedRectangle(corner_radius=0.09, width=width,
-                                height=width * 0.95, fill_color=color,
-                                fill_opacity=0.95, stroke_width=0)
-        cush = RoundedRectangle(corner_radius=0.07, width=width * 1.06,
-                                height=width * 0.34, fill_color=color,
-                                fill_opacity=0.72, stroke_width=0)
-    cush.next_to(back, DOWN, buff=0.05)
-    return VGroup(back, cush)
-
-
-def glow_dot(color=GOLD, radius=0.30):
-    halo = Dot(radius=radius, color=color).set_opacity(0.30)
-    core = Dot(radius=radius * 0.38, color=color)
-    return VGroup(halo, core)
-
-
-def cine(scene, plate_mob, items):
-    """Settled still, or word-cued animation. items: (mob, kind, cue).
-
-    kind: fade|up|left|right|grow|create|bar|drop|write, or a callable
-    scene->animation for the physical transform of the shot. No headline
-    ever; the logo persists frontmost; transitions crossfade directly
-    image-to-image, never through empty indigo.
-    """
-    scene.camera.background_color = C.BG
-    logo = header()
-    mobs = [it[0] for it in items]
-    if not getattr(scene, "animate_mode", False):
-        scene.add(plate_mob, *mobs, logo)
-        return
-    logo = ensure_logo(scene)
-    plate_mob.scale(1.06)
-    first_cue = items[0][2] if items else None
-    cue_times = getattr(scene, "cue_times", None)
-    if first_cue and cue_times and first_cue in cue_times:
-        # plate fade finishes exactly on the first cue word; at a
-        # chapter start there is no previous shot, so never wait on
-        # empty indigo (black gap measured 2026-12-25)
-        wait = cue_times[first_cue] - 0.6 - scene.time
-        if wait > 0 and getattr(scene, "_prev_shot_group", None) is not None:
-            scene.wait(wait)
-    elif first_cue and hasattr(scene, "at"):
-        scene.at(first_cue)
-    crossfade_plate(scene, plate_mob, run_time=0.6)
-    # consecutive items sharing one cue word enter together in one
-    # play, so a cue never overruns into the next word
-    groups = []
-    for mob, kind, cue in items:
-        if groups and cue is not None and groups[-1][0] == cue:
-            groups[-1][1].append((mob, kind))
-        else:
-            groups.append((cue, [(mob, kind)]))
-    for idx, (cue, group) in enumerate(groups):
-        if cue and idx > 0 and hasattr(scene, "at"):
-            scene.at(cue)
-        cap = 1.9 if any(callable(k) for _m, k in group) else 1.1  # leave wait+crossfade room before next shot cue
-        run = min(scene.dur(cue, cap=cap), cap) if cue and hasattr(scene, "dur") else 0.62
-        run = max(run, 0.35)
-        anims, starts = [], []
-        for mob, kind in group:
-            if callable(kind):
-                anims.append(kind(scene))
-            elif kind == "create":
-                anims.append(Create(mob))
-            elif kind == "grow":
-                anims.append(GrowFromCenter(mob))
-            elif kind in ("drop", "bar"):
-                start = mob.copy()
-                if kind == "drop":
-                    start.shift(UP * 1.5)  # full opacity drop, no dimming
-                else:
-                    start.stretch_to_fit_width(0.02)
-                    start.align_to(mob, RIGHT).set_y(mob.get_y())
-                scene.add(start)
-                starts.append((start, mob))
-                anims.append(Transform(start, mob))
-            elif kind == "zoom":
-                anims.append(pop_in(mob, scale=0.55))
-            elif kind == "rise":
-                anims.append(pop_in(mob, shift=UP * 1.25))
-            elif kind == "slide":
-                anims.append(pop_in(mob, shift=RIGHT * 1.5))
-            elif kind == "slide_l":
-                anims.append(pop_in(mob, shift=LEFT * 1.5))
-            elif kind == "left":
-                anims.append(pop_in(mob, shift=RIGHT * 0.4))
-            elif kind == "right":
-                anims.append(pop_in(mob, shift=LEFT * 0.4))
-            elif kind == "fade":
-                anims.append(pop_in(mob))
-            else:
-                anims.append(pop_in(mob, shift=UP * 0.26))
-        scene.play(*anims, plate_mob.animate.shift(LEFT * 0.04), run_time=run)
-        for start, _mob in starts:
-            scene.remove(start)
-        # restore item z-order: a dropped card re-added after its face
-        # would cover the face (fill opacity < 1 leaves it dim)
-        for mob, _kind in group:
-            scene.remove(mob)
-            scene.add(mob)
-    scene.wait(1.0)
-    store_shot(scene, Group(plate_mob, *mobs))
-
-
-# --- fixb (2026-12-19): cinematic compositing kit ---------------------
-# Evaluator killed pastel rainbow / cards / recycled backdrops. New
-# grammar: one real hero scene per shot, deep indigo+gold+teal (+coral
-# only as warning), feathered photographic foregrounds with real depth
-# and light, typography integrated into the scene, few words.
-from common import FA as _FA, FA_MAP as _FA_MAP, _flatten as _flat
-from manim import SVGMobject as _SVG
-
-def plate2(name, focus=(0.5, 0.5), darken=0.82, tint=0.16,
-           scrims=(("bottom", 0.62, 0.4),), flip=False, sat=1.18,
-           warm=0.0, glow=None, blur=0, w=W, h=H):
-    """Full-bleed real plate, rich grade + optional warm light pool.
-    glow=(x_frac, y_frac, (r,g,b), alpha)."""
-    img = _cover(_open(name), w, h, focus)
-    if blur:
-        img = img.filter(ImageFilter.GaussianBlur(blur))
-    if flip:
-        img = img.transpose(Image.FLIP_LEFT_RIGHT)
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(1.10)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    if warm:
-        img = Image.blend(img, Image.new("RGB", img.size, (255, 166, 66)), warm)
-    img = Image.blend(img, Image.new("RGB", img.size, INDIGO), tint)
-    img = img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
-    if glow:
-        gx, gy, col, alpha = glow
-        g = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        rx, ry = int(w * 0.45), int(h * 0.50)
-        ImageDraw.Draw(g).ellipse(
-            [w * gx - rx, h * gy - ry, w * gx + rx, h * gy + ry],
-            fill=col + (alpha,))
-        img = Image.alpha_composite(
-            img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(int(210 * w / 2560)))).convert("RGB")
-    img = _vignette(img)
-    for side, a, f in scrims:
-        img = _scrim(img, side, a, f)
-    res_tag = "" if (w == W and h == H) else f"|{w}x{h}"
-    return _mob(img, f"fixb|plate|{name}|{focus}|{darken}|{tint}|{scrims}|{flip}|{sat}|{warm}|{glow}|{blur}{res_tag}")
-
-def fg(name, width, height, focus=(0.5, 0.45), feather=0.10, darken=1.0,
-       tint=0.05, flip=False, tilt=0, sat=1.12, shadow=True, blur=0):
-    """Photographic foreground object: feathered edges bleeding into
-    the scene (no card frame), soft drop shadow for depth."""
-    px_w, px_h = 1500, max(220, round(1500 * height / width))
-    img = _cover(_open(name), px_w, px_h, focus)
-    if flip:
-        img = img.transpose(Image.FLIP_LEFT_RIGHT)
-    img = _grade(img, darken, tint, sat=sat, con=1.07)
-    if blur:
-        img = img.filter(ImageFilter.GaussianBlur(blur))
-    pad = 130
-    canvas = Image.new("RGBA", (px_w + pad * 2, px_h + pad * 2), (0, 0, 0, 0))
-    mask = Image.new("L", (px_w, px_h), 0)
-    inset = int(min(px_w, px_h) * feather)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        [inset, inset, px_w - inset, px_h - inset], inset + 30, fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(max(8, inset // 2)))
-    if shadow:
-        sh = Image.new("RGBA", (px_w, px_h), (2, 0, 14, 215))
-        sh.putalpha(mask.filter(ImageFilter.GaussianBlur(34)))
-        canvas.alpha_composite(sh, (pad + 26, pad + 42))
-    photo = img.convert("RGBA"); photo.putalpha(mask)
-    canvas.alpha_composite(photo, (pad, pad))
-    if tilt:
-        canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
-    out = GRADED / (hashlib.md5(
-        f"{VER}|fg|{name}|{width}|{height}|{focus}|{feather}|{darken}|{tint}|{flip}|{tilt}|{sat}|{shadow}|{blur}".encode()
-    ).hexdigest()[:14] + ".png")
-    if not out.exists():
-        canvas.save(out)
-    mob = ImageMobject(str(out))
-    mob.set_width(width * (px_w + pad * 2) / px_w)
-    return mob
-
-def glow_mob(color=(240, 180, 41), width=5.0, alpha=120):
-    key = f"fixb|glow|{color}|{alpha}"
-    out = GRADED / (hashlib.md5(key.encode()).hexdigest()[:14] + ".png")
-    if not out.exists():
-        s = 800
-        img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        for r in range(s // 2, 0, -4):
-            d.ellipse([s // 2 - r, s // 2 - r, s // 2 + r, s // 2 + r],
-                      fill=color + (int(alpha * (1 - r / (s // 2)) ** 2),))
-        img.filter(ImageFilter.GaussianBlur(36)).save(out)
-    mob = ImageMobject(str(out)); mob.set_width(width); return mob
-
-# deep_icon imported from common.py above
-
-
-def clean_photo(name, width, height, focus=(0.5, 0.4), border=GOLD):
-    """Full photograph with a crisp clean mask: no feather bleed, no
-    ghost seam; thin gold edge and a soft shadow only."""
-    px_w, px_h = 1300, max(220, round(1300 * height / width))
-    img = _grade(_cover(_open(name), px_w, px_h, focus), 1.0, 0.03,
-                 sat=1.06, con=1.04)
-    pad = 90
-    canvas = Image.new("RGBA", (px_w + pad * 2, px_h + pad * 2), (0, 0, 0, 0))
-    mask = Image.new("L", (px_w, px_h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, px_w - 1, px_h - 1], 44, fill=255)
-    sh = Image.new("RGBA", (px_w, px_h), (2, 0, 14, 200))
-    sh.putalpha(mask.filter(ImageFilter.GaussianBlur(26)))
-    canvas.alpha_composite(sh, (pad + 20, pad + 34))
-    photo = img.convert("RGBA"); photo.putalpha(mask)
-    canvas.alpha_composite(photo, (pad, pad))
-    ImageDraw.Draw(canvas).rounded_rectangle(
-        [pad, pad, pad + px_w - 1, pad + px_h - 1], 44,
-        outline=(240, 180, 41, 255), width=7)
-    out = GRADED / (hashlib.md5(
-        f"{VER}|clean|{name}|{width}|{height}|{focus}".encode()).hexdigest()[:14] + ".png")
-    if not out.exists():
-        canvas.save(out)
-    mob = ImageMobject(str(out))
-    mob.set_width(width * (px_w + pad * 2) / px_w)
-    return mob
-
-
-def chair(width=0.8, color=TEAL, plate_text=None, squash=1.0):
-    """A real chair silhouette: slatted back, cushion, legs, and an
-    optional cream name plate screwed to the back."""
-    h = width * 1.45 * squash
-    back = RoundedRectangle(corner_radius=0.07, width=width, height=h * 0.58,
-                            fill_color=color, fill_opacity=0.97, stroke_width=0)
-    back.move_to([0, h * 0.21, 0])
-    slats = VGroup(*[Line([x, h * 0.0, 0], [x, h * 0.42, 0], color=SHADOW,
-                          stroke_width=3, stroke_opacity=0.35)
-                     for x in (-width * 0.28, 0, width * 0.28)])
-    cush = RoundedRectangle(corner_radius=0.06, width=width * 1.12,
-                            height=h * 0.20, fill_color=color,
-                            fill_opacity=0.78, stroke_width=0)
-    cush.move_to([0, -h * 0.16, 0])
-    legs = VGroup(Line([-width * 0.42, -h * 0.26, 0], [-width * 0.46, -h * 0.5, 0],
-                       color=SHADOW, stroke_width=5),
-                  Line([width * 0.42, -h * 0.26, 0], [width * 0.46, -h * 0.5, 0],
-                       color=SHADOW, stroke_width=5))
-    mob = VGroup(legs, back, slats, cush)
-    if plate_text:
-        plate_mob = RoundedRectangle(corner_radius=0.05, width=width * 0.86,
-                                     height=h * 0.24, fill_color=CREAM,
-                                     fill_opacity=1, stroke_color=SHADOW,
-                                     stroke_width=2)
-        plate_mob.move_to([0, h * 0.24, 0])
-        lab = big(plate_text, size=38, color=INK, shadow=False)
-        fit(lab, width * 0.72).move_to(plate_mob.get_center())
-        mob.add(plate_mob, lab)
-    return mob
-
-
-def open_drawer(width=5.2, height=1.8, color=CORAL):
-    """One archive drawer pulled open: front panel, dark interior,
-    paper sheets rising out of it, handle. Counter goes on the front."""
-    depth = 0.55
-    front = RoundedRectangle(corner_radius=0.07, width=width, height=height,
-                             fill_color=color, fill_opacity=0.96,
-                             stroke_color=SHADOW, stroke_width=3)
-    top = Polygon([-width / 2, height / 2, 0], [width / 2, height / 2, 0],
-                  [width / 2 + depth, height / 2 + depth * 0.62, 0],
-                  [-width / 2 + depth, height / 2 + depth * 0.62, 0],
-                  fill_color="#1B0F30", fill_opacity=0.95, stroke_width=0)
-    side = Polygon([width / 2, -height / 2, 0], [width / 2, height / 2, 0],
-                   [width / 2 + depth, height / 2 + depth * 0.62, 0],
-                   [width / 2 + depth, -height / 2 + depth * 0.62, 0],
-                   fill_color=SHADOW, fill_opacity=0.55, stroke_width=0)
-    sheets = VGroup()
-    for i, dx in enumerate((-0.30, -0.05, 0.22)):
-        sh = RoundedRectangle(corner_radius=0.04, width=width * 0.27,
-                              height=height * 0.46, fill_color="#F6E8C8",
-                              fill_opacity=1, stroke_color="#C9A86A",
-                              stroke_width=2)
-        sh.rotate(math.radians((-4, 2, 5)[i]))
-        sh.move_to([dx * width, height / 2 + depth * 0.30, 0])
-        sheets.add(sh)
-    handle = RoundedRectangle(corner_radius=0.09, width=width * 0.30,
-                              height=0.17, fill_opacity=0,
-                              stroke_color=CREAM, stroke_width=6)
-    handle.move_to([0, -height * 0.34, 0])
-    return VGroup(top, sheets, side, front, handle)
-
-
-def paper_tower(width=3.4, height=4.4, sheets=14):
-    """A tower of stacked paper sheets, slight offsets, ruled top."""
-    mob = VGroup()
-    step = height / sheets
-    for i in range(sheets):
-        y = -height / 2 + step * (i + 0.5)
-        dx = 0.07 * math.sin(i * 1.7)
-        sheet = RoundedRectangle(
-            corner_radius=0.04, width=width * (1 - 0.012 * i),
-            height=step * 0.92,
-            fill_color="#F6E8C8" if i % 2 == 0 else "#EBD9AE",
-            fill_opacity=1, stroke_color="#8A7648", stroke_width=2)
-        sheet.move_to([dx, y, 0])
-        mob.add(sheet)
-    return mob
-
-
-def column_bar(width, height, color):
-    """One solid comparison column with container-like segment seams."""
-    bar = RoundedRectangle(corner_radius=0.06, width=width, height=height,
-                           fill_color=color, fill_opacity=0.96,
-                           stroke_color=SHADOW, stroke_width=3)
-    mob = VGroup(bar)
-    n = max(1, int(height / 0.78))
-    for i in range(1, n):
-        y = -height / 2 + i * height / n
-        mob.add(Line([-width / 2 + 0.08, y, 0], [width / 2 - 0.08, y, 0],
-                     color=SHADOW, stroke_width=3, stroke_opacity=0.30))
-    return mob
-
-
-def photo_strip(name, width, height, focus=(0.5, 0.5), crop=None,
-                darken=0.98, tint=0.05, sat=1.05, flip=False):
-    """Crisp real-photo strip (no frame): stackable container/paper layers."""
-    px_w, px_h = 1400, max(160, round(1400 * height / width))
-    src = _open(name)
-    if crop:
-        src = src.crop((round(src.width*crop[0]), round(src.height*crop[1]),
-                        round(src.width*crop[2]), round(src.height*crop[3])))
-    img = _cover(src, px_w, px_h, focus)
-    if flip:
-        img = img.transpose(Image.FLIP_LEFT_RIGHT)
-    img = _grade(img, darken, tint, sat=sat, con=1.05)
-    return _mob(img, f"strip|{name}|{width}|{height}|{focus}|{crop}|{darken}|{flip}",
-                width, height)
-
-
-def dark_band(width, height, opacity=0.80):
-    return RoundedRectangle(corner_radius=0.12, width=width, height=height,
-                            fill_color="#12002B", fill_opacity=opacity,
-                            stroke_width=0)
-
-
-def glow_ellipse(width, height, color=(240, 180, 41), alpha=110):
-    mob = glow_mob(color, width, alpha)
-    mob.set_height(height)
-    return mob
-
-
-
-def plate_crop(name, crop, focus=(0.5, 0.5), darken=0.78, tint=0.20,
-               scrims=(("bottom", 0.62, 0.4),), flip=False, sat=1.05,
-               warm=0.0, glow=None, blur=0):
-    """Full-bleed plate from a chosen crop of a licensed photo: a new
-    angle of the same scene, never a pasted cutout."""
-    src = _open(name)
-    src = src.crop((round(src.width * crop[0]), round(src.height * crop[1]),
-                    round(src.width * crop[2]), round(src.height * crop[3])))
-    img = _cover(src, W, H, focus)
-    if blur:
-        img = img.filter(ImageFilter.GaussianBlur(blur))
-    if flip:
-        img = img.transpose(Image.FLIP_LEFT_RIGHT)
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(1.10)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    if warm:
-        img = Image.blend(img, Image.new("RGB", img.size, (255, 166, 66)), warm)
-    img = Image.blend(img, Image.new("RGB", img.size, INDIGO), tint)
-    img = img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
-    if glow:
-        gx, gy, col, alpha = glow
-        g = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        rx, ry = int(W * 0.45), int(H * 0.50)
-        ImageDraw.Draw(g).ellipse(
-            [W * gx - rx, H * gy - ry, W * gx + rx, H * gy + ry],
-            fill=col + (alpha,))
-        img = Image.alpha_composite(
-            img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(int(210 * W / 2560)))).convert("RGB")
-    img = _vignette(img)
-    for side, a, f in scrims:
-        img = _scrim(img, side, a, f)
-    return _mob(img, f"{VER}|platecrop|{name}|{crop}|{focus}|{darken}|{tint}|{scrims}|{flip}|{sat}|{warm}|{glow}|{blur}")
-
-
-# pct_mark, pct_num, and qmark imported from common.py above
 
 def container_plate(darken=0.30, tint=0.38, sat=0.55, blur=4.0):
     """fix3 S34: the lifted white container itself is the canvas.
@@ -601,7 +104,7 @@ class S31Accounts2025(Scene):
     stands alone, centred, named «بسعر 2025» so it never reads as
     today's rate. Cue keys unchanged."""
     def construct(self):
-        plate_mob = plate("../extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg", focus=(0.5, 0.45),
+        plate_mob = plate("extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg", focus=(0.5, 0.45),
                           darken=0.52, tint=0.22,
                           scrims=(("bottom", 0.78, 0.42), ("top", 0.68, 0.36),
                                   ("left", 0.6, 0.5), ("right", 0.6, 0.5)))
@@ -630,58 +133,42 @@ class S31Accounts2025(Scene):
               (stamp, "grow", "s31.unit")])
 
 class S32OilShare(Scene):
-    """Passing shot kept, one fix: the non-oil segment is teal and its
-    label sits on that segment. No headline."""
+    """True-3D extruded oil-share radial gauge (88% oil vs 12% non-oil) over 4K oilfield plate."""
     def construct(self):
         plate_mob = plate("oilfield.jpg", focus=(0.5, 0.42), darken=0.58,
                           tint=0.14, scrims=(("bottom", 0.45, 0.30),))
-        cx, cy, r = 2.75, 0.15, 2.35
-        track = Circle(radius=r, stroke_color="#3A4666", stroke_width=42,
-                       stroke_opacity=0.45).move_to([cx, cy, 0])
-        # helium7-B: dimmed disc inside the ring so the centre
-        # figures sit on calm ground, not the pumpjack silhouette.
-        inner_dim = Circle(radius=r - 0.30, fill_color="#12002B",
-                           fill_opacity=0.58, stroke_width=0)
-        inner_dim.move_to([cx, cy, 0])
-        oil_arc = Arc(radius=r, start_angle=math.pi / 2,
-                      angle=-0.88 * 2 * math.pi, stroke_color=GOLD,
-                      stroke_width=46)
-        oil_arc.move_arc_center_to([cx, cy, 0])
-        other_arc = Arc(radius=r, start_angle=math.pi / 2 - 0.88 * 2 * math.pi,
-                        angle=-0.12 * 2 * math.pi, stroke_color=TEAL,
-                        stroke_width=46)
-        other_arc.move_arc_center_to([cx, cy, 0])
-        # helium4-B: script says «حوالي ثمانية وثمانين بالمية من
-        # الإيرادات» -- approximation AND denominator on screen.
-        # helium6-A: ٪ and 88 were touching inside the ring --
-        # separate objects with a measured gap (٪ visually left
-        # of the digits, RTL row) and two size steps smaller.
-        centre = VGroup(big("حوالي", size=44, color=CREAM),
-                        rtl_row(bignum("88", size=116, color=GOLD),
-                                bignum("%", size=104, color=GOLD),
-                                buff=0.38),
-                        fit(big("النفط من الإيرادات 2025", size=40,
-                                color=CREAM), 3.05))
-        centre.arrange(DOWN, buff=0.10).move_to([cx, cy, 0])
-        # teal segment sits upper-left of the ring; label touches it
-        seg = [cx + r * math.cos(math.radians(122)),
-               cy + r * math.sin(math.radians(122)), 0]
-        # helium11-B: ٪ inside one bignum reorders to the right
-        # of the digits; separate objects, RTL: label first
-        # (rightmost), then 12, then ٪ visually left of 12.
-        # helium13-D: lowered well clear of the top edge and the
-        # top-left logo, and set larger so it reads at phone size.
-        other = rtl_row(big("غير النفط حوالي", size=60, color=TEAL),
-                        bignum("12", size=88, color=TEAL),
-                        bignum("%", size=78, color=TEAL), buff=0.28)
-        fit(other, 5.3).move_to([-3.70, 1.82, 0])
-        leader = Line([other.get_right()[0] + 0.18, 1.90, 0], seg,
-                      color=TEAL, stroke_width=6)
+        cx, cy = 2.45, 0.05
+        gauge_3d = radial_gauge_3d(
+            0.88,
+            outer_radius=2.15,
+            inner_radius=1.52,
+            depth=0.42,
+            color=GOLD,
+            track_color=TEAL,
+            center_label="88%",
+            subtitle="النفط من الإيرادات 2025",
+            label_size=64,
+            subtitle_size=40,
+            tilt_deg=(14, -14),
+        )
+        frame_3d_safe(gauge_3d)
+        gauge_3d.move_to([cx, cy, 0])
+        oil_ic = load_icon("fuel-pump-fill", pack="bootstrap", color=GOLD, height=0.58)
+        oil_ic.next_to(gauge_3d, UP, buff=0.18)
+        other = rtl_row(
+            load_icon("pie-chart-fill", pack="bootstrap", color=TEAL, height=0.56),
+            big("غير النفط حوالي", size=54, color=TEAL),
+            bignum("12", size=82, color=TEAL),
+            bignum("%", size=72, color=TEAL),
+            buff=0.24,
+        )
+        fit(other, 4.9).move_to([-3.65, 1.45, 0])
+        clamp_safe(other)
+        leader = Line([other.get_right()[0] + 0.18, 1.45, 0], [cx - 1.55, cy + 1.35, 0],
+                      color=TEAL, stroke_width=5)
         cine(self, plate_mob,
-             [(track, "create", "s32.ring"), (inner_dim, "fade", "s32.ring"),
-              (oil_arc, "create", "s32.arc"),
-              (centre, "grow", "s32.centre"),
-              (other_arc, "create", "s32.other_arc"),
+             [(gauge_3d, "grow", "s32.ring"),
+              (oil_ic, "fade", "s32.centre"),
               (leader, "create", "s32.leader"),
               (other, "right", "s32.other")])
 
@@ -751,7 +238,7 @@ class S33bHalfOilDay(Scene):
         # 228 bar (full track), gold
         day_y = 1.35
         day_track = RoundedRectangle(corner_radius=0.14, width=track_w,
-                                     height=0.95, fill_color="#1B0B38",
+                                     height=0.95, fill_color=C.SURFACE_DEEP,
                                      fill_opacity=0.9, stroke_color=CREAM,
                                      stroke_width=3, stroke_opacity=0.65)
         day_track.move_to([right_x - track_w / 2, day_y, 0])
@@ -779,7 +266,7 @@ class S33bHalfOilDay(Scene):
         tax_y = -0.85
         tax_w = track_w * 84 / 228
         tax_track = RoundedRectangle(corner_radius=0.14, width=track_w,
-                                     height=0.95, fill_color="#1B0B38",
+                                     height=0.95, fill_color=C.SURFACE_DEEP,
                                      fill_opacity=0.9, stroke_color=CREAM,
                                      stroke_width=3, stroke_opacity=0.65)
         tax_track.move_to([right_x - track_w / 2, tax_y, 0])
@@ -836,7 +323,7 @@ class S34CustomsAlone(Scene):
         tag_t = big("أرقام منقولة متباينة", size=42, color=GOLD)
         tag_bg = RoundedRectangle(
             corner_radius=0.30, width=tag_t.width + 0.72,
-            height=tag_t.height + 0.30, fill_color="#12002B",
+            height=tag_t.height + 0.30, fill_color=C.BG,
             fill_opacity=0.90, stroke_color=GOLD, stroke_width=2.5,
             stroke_opacity=0.80).move_to([0.35, -1.42, 0])
         tag_t.move_to(tag_bg.get_center())
@@ -873,8 +360,8 @@ class S35FarFromSecond(Scene):
                     5.0).move_to([-2.55, 3.0, 0])  # clear of the logo
         # customs tower, right
         tower = VGroup()
-        layer_colors = ["#8A5A00", "#A87408", "#C48A10", "#D99A1C",
-                        "#E8AA28", "#F0B429", "#F5C04A", "#FFCE66"]
+        layer_colors = [C.GOLD_DEEP, C.GOLD_DEEP, C.GOLD, C.GOLD,
+                        C.GOLD, C.GOLD, C.GOLD, C.GOLD_LIGHT]
         for i, color in enumerate(layer_colors):
             layer = container(width=1.85, height=tower_h / 8, color=color)
             layer.move_to([4.55, base_y + tower_h * (i + 0.5) / 8, 0])
@@ -994,30 +481,30 @@ class S36WhyMinistry(Scene):
 
         # Oil (Right, RTL #1): four stacked gold containers + oil-well duotone emblem
         oil = VGroup()
-        for i, color in enumerate(("#A87408", "#C48A10",
-                                   "#E8AA28", "#FFCE66")):
+        for i, color in enumerate((C.GOLD_DEEP, C.GOLD,
+                                   C.GOLD, C.GOLD_LIGHT)):
             layer = container(width=2.35, height=1.00, color=color)
             layer.move_to([4.55, base_y + 1.00 * (i + 0.5), 0])
             oil.add(layer)
-        oil_ic = _duotone_fa("oil-well", GOLD, "#8A4B00", height=0.52)
+        oil_ic = _duotone_fa("oil-well", GOLD, C.GOLD_DEEP, height=0.52)
         oil_txt = rtl_row(big("النفط", size=54, color=GOLD),
                           big("(الأول)", size=44, color=CREAM), buff=0.20)
         oil_inner = rtl_row(oil_ic, oil_txt, buff=0.22)
         fit(oil_inner, 3.15)
         oil_lab = pill(oil_inner, GOLD, pad_x=0.44, pad_y=0.24,
-                       fill="#140732", opacity=0.93, stroke_width=3.0)
+                       fill=C.SURFACE_DEEP, opacity=0.93, stroke_width=3.0)
         oil_lab.move_to([4.55, 2.22, 0])
         clamp_safe(oil_lab)
 
         # Digital revenue (Center): short teal column + microchip medallion
         digital = VGroup()
-        for i, color in enumerate(("#0B6E63", "#14B8A6")):
+        for i, color in enumerate((C.TEAL_DEEP, C.TEAL)):
             layer = container(width=2.05, height=0.40, color=color)
             layer.move_to([0.75, base_y + 0.40 * (i + 0.5), 0])
             digital.add(layer)
-        chip_ring = Circle(radius=0.56, fill_color="#0D1F33", fill_opacity=0.95,
+        chip_ring = Circle(radius=0.56, fill_color=C.NAVY_DEEP, fill_opacity=0.95,
                            stroke_color=TEAL, stroke_width=3.2)
-        chip_ic = _duotone_fa("microchip", TEAL, "#0B4F4A", height=0.62)
+        chip_ic = _duotone_fa("microchip", TEAL, C.TEAL_DEEP, height=0.62)
         chip_ic.move_to(chip_ring.get_center())
         phone = VGroup(chip_ring, chip_ic)
         phone.move_to([0.75, -0.96, 0])
@@ -1027,7 +514,7 @@ class S36WhyMinistry(Scene):
         useful_txt.arrange(DOWN, buff=0.08)
         fit(useful_txt, 2.70)
         useful = pill(useful_txt, TEAL, pad_x=0.46, pad_y=0.24,
-                      fill="#12062B", opacity=0.92, stroke_width=2.5)
+                      fill=C.SURFACE_DEEP, opacity=0.92, stroke_width=2.5)
         useful.move_to([0.55, 1.56, 0])
         clear_of(useful, oil_lab, gap=0.45, side=LEFT)
 
@@ -1038,14 +525,14 @@ class S36WhyMinistry(Scene):
         verdict_inner = VGroup(v_top, v_bot).arrange(DOWN, buff=0.14)
         fit(verdict_inner, 4.05)
         verdict = pill(verdict_inner, CORAL, pad_x=0.56, pad_y=0.34,
-                       fill="#1E0724", opacity=0.94, stroke_width=3.5)
+                       fill=C.CRIMSON_DARK, opacity=0.94, stroke_width=3.5)
         verdict.move_to([-4.08, 0.65, 0])
         clamp_safe(verdict)
 
         narrow_txt = big("بالتعريف الضيق", size=48, color=CREAM)
         fit(narrow_txt, 3.80)
         narrow = pill(narrow_txt, GOLD, pad_x=0.54, pad_y=0.26,
-                      fill="#140732", opacity=0.92, stroke_width=2.6)
+                      fill=C.SURFACE_DEEP, opacity=0.92, stroke_width=2.6)
         narrow.move_to([-4.08, -1.08, 0])
         clamp_safe(narrow)
 

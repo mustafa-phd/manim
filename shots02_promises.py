@@ -1,926 +1,38 @@
-"""Chapter 2 (S09-S17) — radical rebuild 2026-12-19 after independent
-visual rejection (ch2 65.6). One scene that transforms, one hero,
-one hero colour + muted support, very few words, no headline/corner
-template on rebuilt shots, no section chip, no sources footer, logo
-top-left. Passing shots (S12 S15 S17) kept, hero colour unified only.
-
-WORD-LEVEL SYNC: every element/motion carries its literal spoken cue
-word (build/cues-ch02_04.md). With scene.cue_times {(shot, cue): sec}
-from ASR, show() waits to the exact stamp. Preview durations are not
-final timing. Photos: assets/real/SOURCES-ch02_04.md.
-"""
-import hashlib
+"""Chapter 2 (S09-S17) — word-cued institutional visual choreography."""
 import math
-import random
-from functools import partial
-from pathlib import Path
 
-from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Arc, ChangeDecimalToValue,
-                   Circle, Create, DecimalNumber, Dot, FadeIn, FadeOut,
-                   Group, ImageMobject, Line, MarkupText, Polygon, Rectangle,
-                   Rotate, RoundedRectangle, Scene, SVGMobject, Text,
-                   Transform, VGroup, VMobject)
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+from manim import DOWN, RIGHT, Arc, Circle, Dot, Group, Line, Polygon, RoundedRectangle, Scene, VGroup
+from PIL import Image, ImageDraw, ImageFilter
 
-from arabic_text import ar, write_rtl, pop_in
-from common import (CORAL, GOLD, SKY, TEAL, VIOLET, build_plate_mob,
-                    cache_key, cover_crop, crossfade_plate, ensure_logo,
-                    finish_plate_image, grade_image, header, headline, icon,
-                    num, open_asset_rgb, qmark, rtl_counter, rtl_row,
-                    scrim_image, store_shot, vignette_image)
-from components.plates import DEFAULT_H, DEFAULT_W
+from common import CORAL, GOLD, TEAL, headline, qmark, rtl_row
+from components.shot_helpers import CH02_PLATES, H, W, bar_rect as bar, path_mob, plaque, shot_big as big, shot_bignum as bignum, shot_counter as counter, show_shot as show, support_icon
 from theme import C
 
-CREAM = "#FFF3D6"
-MUTED = "#E6DEFF"  # brightened 2026-12-26: support text must not read dimmed
-SHADOW = "#0A0018"
-ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch02_04"
-GRADED = ASSETS / "graded"
-GRADED.mkdir(parents=True, exist_ok=True)
-INDIGO = (18, 0, 43)
-W, H = DEFAULT_W, DEFAULT_H
-
-
-# ---------------------------------------------------------------- plates
-def _open(name):
-    return open_asset_rgb(ASSETS, "ch02_04", name)
-
-
-def _key(prefix, params):
-    return f"{cache_key(prefix, (W, H, params))}.jpg"
-
-
-def _cover(img, w, h, focus=(0.5, 0.5), zoom=1.0):
-    return cover_crop(img, w, h, focus=focus, zoom=zoom, center_mode=False)
-
-
-def _grade(img, darken, tint, sat=1.14, con=1.09):
-    return grade_image(img, darken=darken, tint=tint, sat=sat, con=con, tint_rgb=INDIGO)
-
-
-def _vignette(img, strength=0.5):
-    return vignette_image(img, strength=strength, blur_div=8)
-
-
-def _scrim(img, side, strength, frac):
-    return scrim_image(img, side, strength, frac)
-
-
-def _finish(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))):
-    return finish_plate_image(img, scrims=scrims, vignette_strength=0.5)
-
-
-def _mob(img, key):
-    return build_plate_mob(img, GRADED / key, quality=92)
-
-
-def _cached(key):
-    return build_plate_mob(None, GRADED / key)
-
-
-def plate(name, darken=0.55, tint=0.34, focus=(0.5, 0.5), sat=1.14,
-          scrims=(("bottom", 0.88, 0.55), ("top", 0.62, 0.38)), zoom=1.0):
-    key = _key(f"p_{Path(name).stem}", (darken, tint, focus, sat, scrims, zoom))
-    if (GRADED / key).exists():
-        return _cached(key)
-    img = _grade(_cover(_open(name), W, H, focus, zoom), darken, tint, sat)
-    return _mob(_finish(img, scrims), key)
-
-
-def split2(right_name, left_name, darken=0.62, tint=0.3, seam=0.5,
-           rfocus=(0.5, 0.5), lfocus=(0.5, 0.5),
-           scrims=(("top", 0.8, 0.4), ("bottom", 0.85, 0.45)), rzoom=1.0, lzoom=1.0):
-    key = _key(f"s_{Path(right_name).stem}_{Path(left_name).stem}",
-               (darken, tint, seam, rfocus, lfocus, scrims, rzoom, lzoom))
-    if (GRADED / key).exists():
-        return _cached(key)
-    r = _grade(_cover(_open(right_name), W, H, rfocus, rzoom), darken, tint)
-    l = _grade(_cover(_open(left_name), W, H, lfocus, lzoom), darken, tint)
-    mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).rectangle([int(W * seam), 0, W, H], fill=255)
-    img = Image.composite(r, l, mask.filter(ImageFilter.GaussianBlur(70)))
-    return _mob(_finish(img, scrims), key)
-
-
-def bleed(name, side="right", frac=0.58, darken=0.72, tint=0.22, focus=(0.5, 0.5), zoom=1.0):
-    key = _key(f"b_{Path(name).stem}", (side, frac, darken, tint, focus, zoom))
-    if (GRADED / key).exists():
-        return _cached(key)
-    base = Image.new("RGB", (W, H), (14, 1, 36))
-    bd = ImageDraw.Draw(base)
-    for x in range(W):
-        t = x / W
-        bd.line([x, 0, x, H], fill=(int(13 + 20 * t), int(1 + 7 * t), int(34 + 30 * t)))
-    pw = int(W * frac)
-    ph = _grade(_cover(_open(name), pw, H, focus, zoom), darken, tint, sat=1.16)
-    mask = Image.new("L", (pw, H), 0)
-    md = ImageDraw.Draw(mask)
-    for x in range(pw):
-        t = x / pw
-        a = min(1.0, t / 0.36) if side == "right" else min(1.0, (1 - t) / 0.36)
-        md.line([x, 0, x, H], fill=int(255 * a * a))
-    base.paste(ph, (W - pw if side == "right" else 0, 0), mask.filter(ImageFilter.GaussianBlur(24)))
-    return _mob(_finish(base, (("bottom", 0.7, 0.4), ("top", 0.5, 0.32))), key)
-
-
-def glow2(color=(240, 180, 41), width=6.0, alpha=115):
-    key = f"glow_{color[0]}_{color[1]}_{color[2]}_{alpha}.png"
-    out = GRADED / key
-    if not out.exists():
-        s = 900
-        img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        for r in range(s // 2, 0, -4):
-            a = int(alpha * (1 - r / (s // 2)) ** 2)
-            d.ellipse([s // 2 - r, s // 2 - r, s // 2 + r, s // 2 + r], fill=color + (a,))
-        img.filter(ImageFilter.GaussianBlur(40)).save(out)
-    mob = ImageMobject(str(out))
-    mob.set_width(width)
-    return mob
-
-
-# ------------------------------------------------------- painted objects
-def _base(name, darken, tint, focus=(0.5, 0.5), zoom=1.0, sat=1.12, blur=0, crop=None):
-    img = _open(name)
-    if crop:
-        img = img.crop((int(img.width * crop[0]), int(img.height * crop[1]),
-                        int(img.width * crop[2]), int(img.height * crop[3])))
-    img = _cover(img, W, H, focus, zoom)
-    if blur:
-        img = img.filter(ImageFilter.GaussianBlur(blur))
-    return _grade(img, darken, tint, sat)
-
-
-def _dark_canvas(top=(22, 4, 52), bottom=(8, 0, 24)):
-    img = Image.new("RGB", (W, H))
-    d = ImageDraw.Draw(img)
-    for y in range(H):
-        t = y / H
-        d.line([0, y, W, y], fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
-    return img
-
-
-def _glow_at(img, cx, cy, r, color, alpha=110):
-    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(layer).ellipse([cx - r, cy - r, cx + r, cy + r], fill=color + (alpha,))
-    return Image.alpha_composite(img.convert("RGBA"),
-                                 layer.filter(ImageFilter.GaussianBlur(r // 2))).convert("RGB")
+CREAM = C.CREAM
+MUTED = C.TEXT_MUTED
+SHADOW = C.SHADOW
+_base = CH02_PLATES.base
+_cover = CH02_PLATES.cover
+_finish = CH02_PLATES.finish
+_glow_at = CH02_PLATES.glow_at
+_mob = CH02_PLATES.mob
+_open = CH02_PLATES.open
+bleed = CH02_PLATES.bleed
+disc_obj = CH02_PLATES.disc_obj
+ext_plate = CH02_PLATES.ext_plate
+glow2 = CH02_PLATES.glow_mob
+phone_black = CH02_PLATES.phone_black
+photo_obj = CH02_PLATES.photo_obj
+plate = CH02_PLATES.plate
+split_rel = CH02_PLATES.split_rel
 
 
 def _shadow(img, cx, cy, rx, ry, alpha=170):
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(layer).ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(0, 0, 0, alpha))
-    return Image.alpha_composite(img.convert("RGBA"),
-                                 layer.filter(ImageFilter.GaussianBlur(36))).convert("RGB")
-
-
-def _obj_mob(img, key, width):
-    out = GRADED / key
-    img.save(out)
-    mob = ImageMobject(str(out))
-    mob.set_width(width)
-    return mob
-
-
-def phone_obj(width=3.4, top=(20, 90, 92), bottom=(16, 10, 62), rim=(45, 212, 191),
-              dots=True, tilt=0):
-    """Smartphone hero object: glowing screen, soft shadow, app dots."""
-    w, h = 640, 1300
-    canvas = Image.new("RGBA", (w + 260, h + 260), (0, 0, 0, 0))
-    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 215))
-    sm = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], 92, fill=255)
-    shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(42)))
-    canvas.alpha_composite(shadow, (130, 158))
-    glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).rounded_rectangle([96, 96, 96 + w + 68, 96 + h + 68], 120,
-                                           fill=rim + (86,))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(52)), (0, 0))
-    body = Image.new("RGBA", (w, h), (14, 12, 28, 255))
-    screen = Image.new("RGB", (w - 40, h - 40))
-    sd = ImageDraw.Draw(screen)
-    for y in range(screen.height):
-        t = y / screen.height
-        sd.line([0, y, screen.width, y],
-                fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
-    # light pool upper screen
-    pool = Image.new("RGBA", screen.size, (0, 0, 0, 0))
-    ImageDraw.Draw(pool).ellipse([-160, -260, screen.width + 160, 620], fill=(190, 255, 240, 52))
-    screen = Image.alpha_composite(screen.convert("RGBA"),
-                                   pool.filter(ImageFilter.GaussianBlur(70))).convert("RGB")
-    smask = Image.new("L", screen.size, 0)
-    ImageDraw.Draw(smask).rounded_rectangle([0, 0, *screen.size], 72, fill=255)
-    body.paste(screen, (20, 20), smask)
-    d = ImageDraw.Draw(body, "RGBA")
-    d.rounded_rectangle([0, 0, w, h], 92, outline=rim + (235,), width=7)
-    d.rounded_rectangle([w // 2 - 86, 42, w // 2 + 86, 78], 18, fill=(6, 5, 16, 255))
-    if dots:
-        random.seed(9)
-        for row in range(4):
-            for col in range(3):
-                x, y = 76 + col * 172, 560 + row * 172
-                d.rounded_rectangle([x, y, x + 118, y + 118], 34, fill=(255, 255, 255, 34),
-                                    outline=(255, 255, 255, 66), width=3)
-                d.ellipse([x + 36, y + 36, x + 82, y + 82], fill=(255, 255, 255, 92))
-    d.rounded_rectangle([w // 2 - 120, h - 104, w // 2 + 120, h - 86], 9,
-                        fill=(230, 230, 245, 220))
-    bmask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(bmask).rounded_rectangle([0, 0, w, h], 92, fill=255)
-    body.putalpha(bmask)
-    canvas.alpha_composite(body, (130, 118))
-    if tilt:
-        canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
-    key = f"phone_r2_{top[1]}_{rim[0]}_{tilt}.png"
-    return _obj_mob(canvas, key, width)
-
-
-def coin_obj(width=4.2):
-    """One real gold coin extracted from the white-background hoard photo."""
-    src = _open("gold_coins.jpg")
-    box = (int(src.width * 0.292), int(src.height * 0.222),
-           int(src.width * 0.436), int(src.height * 0.428))
-    coin = src.crop(box)
-    s = max(coin.size)
-    canvas = Image.new("RGBA", (s + 320, s + 320), (0, 0, 0, 0))
-    glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse([60, 60, s + 260, s + 260], fill=(240, 180, 41, 105))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(72)), (0, 0))
-    mask = Image.new("L", coin.size, 0)
-    ImageDraw.Draw(mask).ellipse([6, 6, coin.width - 6, coin.height - 6], fill=255)
-    coin = ImageEnhance.Color(coin).enhance(1.12)
-    coin = ImageEnhance.Contrast(coin).enhance(1.06)
-    rgba = coin.convert("RGBA")
-    rgba.putalpha(mask.filter(ImageFilter.GaussianBlur(3)))
-    canvas.alpha_composite(rgba, (160 + (s - coin.width) // 2, 160 + (s - coin.height) // 2))
-    d = ImageDraw.Draw(canvas, "RGBA")
-    cx, cy = canvas.width // 2, canvas.height // 2
-    r = min(coin.size) // 2
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 220, 140, 190), width=6)
-    return _obj_mob(canvas, "coin_r.png", width)
-
-
-def droplet_obj(width=1.5):
-    w, h = 520, 720
-    canvas = Image.new("RGBA", (w + 240, h + 240), (0, 0, 0, 0))
-    glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse([40, 180, w + 200, h + 220], fill=(240, 180, 41, 110))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(60)), (0, 0))
-    drop = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(drop)
-    pts = []
-    for i in range(101):
-        t = i / 100 * 2 * math.pi
-        # teardrop param
-        x = w / 2 + (w * 0.42) * math.sin(t) * (math.sin(t / 2) ** 3 if False else 1)
-        y = h * 0.52 - (h * 0.48) * math.cos(t)
-        x = w / 2 + (w * 0.44) * math.sin(t) * (0.55 + 0.45 * (y / h))
-        pts.append((x, y))
-    grad = Image.new("RGB", (w, h))
-    gd = ImageDraw.Draw(grad)
-    for y in range(h):
-        t = y / h
-        gd.line([0, y, w, y], fill=(int(255 - 60 * t), int(205 - 85 * t), int(90 - 55 * t)))
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).polygon(pts, fill=255)
-    drop.paste(grad, (0, 0), mask.filter(ImageFilter.GaussianBlur(2)))
-    d = ImageDraw.Draw(drop, "RGBA")
-    d.ellipse([w * 0.30, h * 0.52, w * 0.44, h * 0.72], fill=(255, 246, 210, 150))
-    drop = drop.filter(ImageFilter.GaussianBlur(1))
-    canvas.alpha_composite(drop, (120, 110))
-    return _obj_mob(canvas, "droplet_r.png", width)
-
-
-# ------------------------------------------------- rich real-media objects
-# Fix round 2026-12-19b (independent beauty/Shuhra evaluator): heroes are
-# real photographs with depth (shadow, rim light, glass), never flat
-# icons/cards on void. Paths are relative to assets/real/ch02_04, so
-# "../ch05_07/x.jpg" reaches sibling chapter assets (documented in
-# SOURCES-ch02_04.md, fix-round section).
-def _open_rel(rel):
-    path = ASSETS / rel
-    if not path.exists():
-        from media_selector import ensure_asset
-        ensure_asset(f"ch02_04/{rel}", fetch_remote=False)
-    return Image.open(path).convert("RGB")
-
-
-def ext_plate(rel, darken=0.66, tint=0.28, focus=(0.5, 0.5), sat=1.16,
-              scrims=(("bottom", 0.82, 0.46), ("top", 0.58, 0.34)),
-              zoom=1.0, blur=0, crop=None, con=1.10):
-    key = _key("xp_" + rel.replace("/", "_"),
-               (darken, tint, focus, sat, scrims, zoom, blur, crop, con))
-    if (GRADED / key).exists():
-        return _cached(key)
-    img = _open_rel(rel)
-    if crop:
-        img = img.crop((int(img.width * crop[0]), int(img.height * crop[1]),
-                        int(img.width * crop[2]), int(img.height * crop[3])))
-    img = _cover(img, W, H, focus, zoom)
-    if blur:
-        img = img.filter(ImageFilter.GaussianBlur(blur))
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(con)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    img = Image.blend(img, Image.new("RGB", img.size, INDIGO), tint)
-    # warm key light from upper right, cool fill lower left: depth
-    img = _glow_at(img, int(W * 0.78), int(H * 0.22), 900, (255, 190, 110), 42)
-    img = _glow_at(img, int(W * 0.14), int(H * 0.9), 800, (70, 90, 200), 36)
-    return _mob(_finish(img, scrims), key)
-
-
-def _rgb(c):
-    return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(c, str) else c
-
-
-def photo_obj(rel, width=4.0, ratio=1.25, radius=44, rim=(240, 180, 41),
-              tilt=0, focus=(0.5, 0.5), zoom=1.0, darken=0.96, sat=1.14,
-              bottom_shade=0.55):
-    """Foreground photograph with real depth: drop shadow, coloured rim,
-    glass sheen, bottom gradient for labels. ratio = height/width."""
-    rim = _rgb(rim)
-    key = _key("po_" + rel.replace("/", "_"),
-               (ratio, radius, rim, tilt, focus, zoom, darken, sat, bottom_shade))[:-4] + ".png"
-    w = 900; h = int(w * ratio)
-    img = _cover(_open_rel(rel), w, h, focus, zoom)
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(1.08)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    if bottom_shade:
-        img = _scrim(img, "bottom", bottom_shade, 0.42)
-    canvas = Image.new("RGBA", (w + 240, h + 240), (0, 0, 0, 0))
-    glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).rounded_rectangle([70, 70, w + 170, h + 170],
-                                           radius + 30, fill=rim + (70,))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(46)), (0, 0))
-    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 215))
-    sm = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], radius, fill=255)
-    shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(34)))
-    canvas.alpha_composite(shadow, (120, 148))
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], radius, fill=255)
-    photo = img.convert("RGBA"); photo.putalpha(mask)
-    canvas.alpha_composite(photo, (120, 110))
-    d = ImageDraw.Draw(canvas, "RGBA")
-    d.rounded_rectangle([120, 110, 120 + w, 110 + h], radius,
-                        outline=rim + (240,), width=7)
-    # glass sheen diagonal
-    sheen = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(sheen).polygon([(0, 0), (w * 0.55, 0), (w * 0.18, h), (0, h)],
-                                  fill=(255, 255, 255, 26))
-    sheen.putalpha(Image.composite(sheen.split()[3], Image.new("L", (w, h), 0), mask))
-    canvas.alpha_composite(sheen, (120, 110))
-    if tilt:
-        canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
-    return _obj_mob(canvas, key, width)
-
-
-def disc_obj(rel, diam=2.6, rim=(240, 180, 41), focus=(0.5, 0.5), zoom=1.0,
-             darken=1.0):
-    rim = _rgb(rim)
-    key = _key("disc2_" + rel.replace("/", "_"), (rim, focus, zoom, darken))[:-4] + ".png"
-    s = 800
-    img = _cover(_open_rel(rel), s, s, focus, zoom)
-    img = ImageEnhance.Color(img).enhance(1.16)
-    img = ImageEnhance.Contrast(img).enhance(1.08)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    canvas = Image.new("RGBA", (s + 220, s + 220), (0, 0, 0, 0))
-    glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse([40, 40, s + 180, s + 180], fill=rim + (86,))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(52)), (0, 0))
-    mask = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(mask).ellipse([0, 0, s, s], fill=255)
-    photo = img.convert("RGBA"); photo.putalpha(mask.filter(ImageFilter.GaussianBlur(2)))
-    canvas.alpha_composite(photo, (110, 118))
-    d = ImageDraw.Draw(canvas, "RGBA")
-    d.ellipse([110, 118, 110 + s, 118 + s], outline=rim + (245,), width=10)
-    d.ellipse([126, 134, 94 + s, 102 + s], outline=(255, 255, 255, 70), width=3)
-    sheen = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(sheen).ellipse([110 + s * 0.16, 118 + s * 0.08,
-                                   110 + s * 0.62, 118 + s * 0.36],
-                                  fill=(255, 255, 255, 36))
-    canvas = Image.alpha_composite(canvas, sheen.filter(ImageFilter.GaussianBlur(24)))
-    return _obj_mob(canvas, key, diam)
-
-
-def _app_glyph(d, kind, cx, cy, r, col):
-    """One recognisable app glyph (shield/card/calendar/bell/chart/doc)
-    drawn in white on its coloured tile -- never a bare dot."""
-    wht = (255, 255, 255, 245)
-    if kind == 0:      # shield + check
-        d.polygon([(cx, cy - r), (cx + r * 0.82, cy - r * 0.62),
-                   (cx + r * 0.82, cy + r * 0.25), (cx, cy + r),
-                   (cx - r * 0.82, cy + r * 0.25), (cx - r * 0.82, cy - r * 0.62)],
-                  fill=wht)
-        d.line([(cx - r * 0.42, cy), (cx - r * 0.12, cy + r * 0.34),
-                (cx + r * 0.48, cy - r * 0.36)], fill=col + (255,), width=max(5, int(r * 0.22)))
-    elif kind == 1:    # payment card
-        d.rounded_rectangle([cx - r, cy - r * 0.68, cx + r, cy + r * 0.68], int(r * 0.22), fill=wht)
-        d.rectangle([cx - r, cy - r * 0.34, cx + r, cy - r * 0.05], fill=col + (255,))
-        d.rounded_rectangle([cx - r * 0.72, cy + r * 0.22, cx - r * 0.1, cy + r * 0.42],
-                            int(r * 0.1), fill=col + (200,))
-    elif kind == 2:    # calendar
-        d.rounded_rectangle([cx - r * 0.88, cy - r * 0.8, cx + r * 0.88, cy + r * 0.88],
-                            int(r * 0.2), fill=wht)
-        d.rectangle([cx - r * 0.88, cy - r * 0.8, cx + r * 0.88, cy - r * 0.28], fill=col + (255,))
-        for dx in (-0.45, 0.0, 0.45):
-            for dy in (0.08, 0.48):
-                d.ellipse([cx + dx * r - r * 0.13, cy + dy * r - r * 0.13,
-                           cx + dx * r + r * 0.13, cy + dy * r + r * 0.13], fill=col + (220,))
-    elif kind == 3:    # bell
-        d.pieslice([cx - r * 0.78, cy - r * 0.95, cx + r * 0.78, cy + r * 0.62],
-                   180, 360, fill=wht)
-        d.rectangle([cx - r * 0.78, cy - r * 0.18, cx + r * 0.78, cy + r * 0.42], fill=wht)
-        d.rounded_rectangle([cx - r * 0.95, cy + r * 0.42, cx + r * 0.95, cy + r * 0.62],
-                            int(r * 0.1), fill=wht)
-        d.ellipse([cx - r * 0.22, cy + r * 0.66, cx + r * 0.22, cy + r * 1.05], fill=wht)
-    elif kind == 4:    # chart bars
-        for i, hh in enumerate((0.55, 0.95, 1.35)):
-            x = cx + (i - 1) * r * 0.62
-            d.rounded_rectangle([x - r * 0.22, cy + r * 0.75 - hh * r, x + r * 0.22,
-                                 cy + r * 0.75], int(r * 0.1), fill=wht)
-    else:              # document
-        d.rounded_rectangle([cx - r * 0.68, cy - r * 0.95, cx + r * 0.68, cy + r * 0.95],
-                            int(r * 0.16), fill=wht)
-        for i, ln in enumerate((0.85, 0.62, 0.85, 0.45)):
-            y = cy - r * 0.5 + i * r * 0.36
-            d.rounded_rectangle([cx - r * 0.42, y, cx - r * 0.42 + ln * r * 0.84,
-                                 y + r * 0.16], int(r * 0.08), fill=col + (210,))
-
-
-def phone_rich(width=3.5, header_rel=None, top=(18, 96, 88),
-               bottom=(14, 8, 52), rim=(45, 212, 191), tilt=0,
-               tiles=((240, 180, 41), (251, 113, 133), (45, 212, 191),
-                      (86, 180, 233), (167, 139, 250), (74, 222, 128))):
-    """Phone hero with a believable app screen: photo header, search
-    pill, service tiles carrying real glyphs (shield/card/calendar/
-    bell/chart/document) with label bars, a notification badge and a
-    bottom nav. Three layout variants rotate by header/colour so the
-    same phone never repeats verbatim across shots (fix2: the old
-    coloured-dot grid read as a placeholder)."""
-    rim = _rgb(rim)
-    variant = (sum(str(header_rel).encode()) + top[0] + top[1]) % 3
-    key = _key("phr4_" + str(header_rel).replace("/", "_"),
-               (top, bottom, rim, tilt, tiles, variant))[:-4] + ".png"
-    w, h = 640, 1300
-    canvas = Image.new("RGBA", (w + 280, h + 280), (0, 0, 0, 0))
-    glow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    ImageDraw.Draw(glow).rounded_rectangle([80, 80, w + 200, h + 200], 130,
-                                           fill=rim + (80,))
-    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(54)), (0, 0))
-    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 220))
-    sm = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], 92, fill=255)
-    shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(40)))
-    canvas.alpha_composite(shadow, (140, 166))
-    body = Image.new("RGBA", (w, h), (12, 10, 26, 255))
-    screen = Image.new("RGB", (w - 36, h - 36))
-    sd = ImageDraw.Draw(screen, "RGBA")
-    for y in range(screen.height):
-        t = y / screen.height
-        sd.line([0, y, screen.width, y],
-                fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
-    sw = screen.width
-    if header_rel:
-        head = _cover(_open_rel(header_rel), sw, 400, (0.5, 0.42))
-        head = ImageEnhance.Color(head).enhance(1.15)
-        head = _scrim(head, "bottom", 0.78, 0.6)
-        screen.paste(head, (0, 0))
-        sd = ImageDraw.Draw(screen, "RGBA")
-    # status bar: time pill left, signal/wifi/battery right
-    sd.rounded_rectangle([34, 30, 118, 58], 14, fill=(8, 6, 20, 150))
-    sd.rounded_rectangle([48, 40, 104, 48], 4, fill=(255, 255, 255, 220))
-    for i in range(4):
-        sd.rounded_rectangle([sw - 196 + i * 18, 52 - i * 7, sw - 184 + i * 18, 56],
-                             3, fill=(255, 255, 255, 220))
-    sd.rounded_rectangle([sw - 104, 34, sw - 40, 56], 7, outline=(255, 255, 255, 220), width=3)
-    sd.rounded_rectangle([sw - 98, 39, sw - 58, 51], 4, fill=(74, 222, 128, 255))
-    # search pill overlapping the header foot
-    sd.rounded_rectangle([36, 368, sw - 36, 438], 35, fill=(255, 255, 255, 238))
-    sd.ellipse([sw - 118, 386, sw - 82, 422], outline=(90, 90, 120, 255), width=7)
-    sd.line([sw - 88, 418, sw - 68, 438 - 8], fill=(90, 90, 120, 255), width=8)
-    sd.rounded_rectangle([70, 396, 300, 412], 8, fill=(150, 150, 175, 200))
-    order = list(range(6))
-    order = order[variant * 2:] + order[:variant * 2]
-    cols = [tiles[i] for i in order]
-    def tile(x, y, tw, th, kind, col, badge=False):
-        sd.rounded_rectangle([x, y, x + tw, y + th], 34, fill=(255, 255, 255, 34),
-                             outline=col + (215,), width=4)
-        sd.rounded_rectangle([x + tw / 2 - 52, y + 26, x + tw / 2 + 52, y + 130],
-                             30, fill=col + (242,))
-        _app_glyph(sd, kind, x + tw / 2, y + 78, 34, col)
-        sd.rounded_rectangle([x + 44, y + th - 54, x + tw - 44, y + th - 36], 9,
-                             fill=(255, 243, 214, 210))
-        sd.rounded_rectangle([x + 70, y + th - 28, x + tw - 70, y + th - 16], 6,
-                             fill=(255, 255, 255, 110))
-        if badge:
-            sd.ellipse([x + tw - 58, y + 14, x + tw - 14, y + 58],
-                       fill=(226, 59, 59, 255), outline=(255, 255, 255, 255), width=4)
-    if variant == 1:
-        # list rows: glyph chip + two text lines + chevron
-        for i in range(4):
-            x, y, tw, th = 36, 478 + i * 168, sw - 72, 140
-            col = cols[i]
-            sd.rounded_rectangle([x, y, x + tw, y + th], 32, fill=(255, 255, 255, 34),
-                                 outline=col + (200,), width=4)
-            sd.rounded_rectangle([x + tw - 128, y + 26, x + tw - 40, y + 114], 26,
-                                 fill=col + (242,))
-            _app_glyph(sd, order[i], x + tw - 84, y + 70, 30, col)
-            sd.rounded_rectangle([x + 120, y + 42, x + tw - 170, y + 62], 10,
-                                 fill=(255, 243, 214, 215))
-            sd.rounded_rectangle([x + 190, y + 82, x + tw - 170, y + 98], 8,
-                                 fill=(255, 255, 255, 115))
-            sd.line([(x + 62, y + 48), (x + 38, y + 70), (x + 62, y + 92)],
-                    fill=(255, 255, 255, 190), width=9)
-    elif variant == 2:
-        # hero service card + 2x2 grid
-        col = cols[0]
-        sd.rounded_rectangle([36, 478, sw - 36, 700], 36, fill=col + (235,))
-        _app_glyph(sd, order[0], sw - 130, 589, 58, col)
-        sd.rounded_rectangle([70, 540, 330, 568], 14, fill=(255, 255, 255, 235))
-        sd.rounded_rectangle([120, 592, 330, 614], 11, fill=(255, 255, 255, 160))
-        sd.rounded_rectangle([70, 636, 220, 676], 20, fill=(10, 8, 30, 190))
-        for i in range(4):
-            tile(36 + (i % 2) * 276, 734 + (i // 2) * 226, 252, 198,
-                 order[i + 1], cols[i + 1], badge=(i == 1))
-    else:
-        for i in range(6):
-            tile(36 + (i % 2) * 276, 478 + (i // 2) * 226, 252, 198,
-                 order[i], cols[i], badge=(i == 3))
-    # bottom nav: four glyphs, first lit
-    sd.rectangle([0, screen.height - 118, sw, screen.height], fill=(8, 6, 24, 190))
-    for i, kind in enumerate((0, 5, 3, 4)):
-        cx = sw - 90 - i * 138
-        col = rim if i == 0 else (170, 170, 200)
-        if i == 0:
-            sd.ellipse([cx - 42, screen.height - 104, cx + 42, screen.height - 20],
-                       fill=rim + (70,))
-        _app_glyph(sd, kind, cx, screen.height - 62, 24, col)
-    smask = Image.new("L", screen.size, 0)
-    ImageDraw.Draw(smask).rounded_rectangle([0, 0, *screen.size], 74, fill=255)
-    body.paste(screen, (18, 18), smask)
-    d = ImageDraw.Draw(body, "RGBA")
-    d.rounded_rectangle([0, 0, w, h], 92, outline=rim + (240,), width=7)
-    d.rounded_rectangle([w // 2 - 84, 40, w // 2 + 84, 74], 17, fill=(6, 5, 16, 255))
-    sheen = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(sheen).polygon([(0, 0), (w * 0.52, 0), (w * 0.16, h), (0, h)],
-                                  fill=(255, 255, 255, 22))
-    body = Image.alpha_composite(body, sheen)
-    bmask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(bmask).rounded_rectangle([0, 0, w, h], 92, fill=255)
-    body.putalpha(bmask)
-    canvas.alpha_composite(body, (140, 126))
-    if tilt:
-        canvas = canvas.rotate(tilt, resample=Image.BICUBIC, expand=True)
-    return _obj_mob(canvas, key, width)
-
-def split_rel(right_rel, left_rel, darken=0.66, tint=0.28, seam=0.5,
-              rfocus=(0.5, 0.5), lfocus=(0.5, 0.5), rzoom=1.0, lzoom=1.0,
-              rsat=1.16, lsat=1.16, rblur=0, lblur=0,
-              scrims=(("top", 0.62, 0.36), ("bottom", 0.86, 0.46))):
-    """Two real worlds in one frame, soft seam, no card borders.
-    Paths relative to assets/real/ch02_04 (../ reaches siblings)."""
-    key = _key("xs_" + right_rel.replace("/", "_") + "_" + left_rel.replace("/", "_"),
-               (darken, tint, seam, rfocus, lfocus, rzoom, lzoom, rsat, lsat,
-                rblur, lblur, scrims))
-    if (GRADED / key).exists():
-        return _cached(key)
-    def side(rel, focus, zoom, sat, blur):
-        img = _cover(_open_rel(rel), W, H, focus, zoom)
-        if blur:
-            img = img.filter(ImageFilter.GaussianBlur(blur))
-        return _grade(img, darken, tint, sat)
-    r = side(right_rel, rfocus, rzoom, rsat, rblur)
-    l = side(left_rel, lfocus, lzoom, lsat, lblur)
-    mask = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(mask).rectangle([int(W * seam), 0, W, H], fill=255)
-    img = Image.composite(r, l, mask.filter(ImageFilter.GaussianBlur(46)))
-    # a hair of darkness on the seam so the two worlds read as two
-    seam_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(seam_layer).rectangle(
-        [int(W * seam) - 26, 0, int(W * seam) + 26, H], fill=(4, 0, 16, 120))
-    img = Image.alpha_composite(
-        img.convert("RGBA"), seam_layer.filter(ImageFilter.GaussianBlur(30))).convert("RGB")
-    return _mob(_finish(img, scrims), key)
-
-
-def question_row(text, size=64, color=CREAM, qcolor=None):
-    """Arabic question with a true Arabic ؟ at its left end."""
-    return rtl_row(big(text, size=size, color=color),
-                   qmark(size=int(size * 1.15), color=qcolor or color), buff=0.18)
-
-
-def iraq_map_mob(height=3.4, fill=TEAL, stroke=GOLD):
-    """Glowing Iraq outline: the Iraq path isolated at runtime from
-    the licensed NordNordWest location map in extra-sources
-    (CC BY-SA 3.0 DE)."""
-    import re as _re
-    src = ASSETS / ".." / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
-    out = GRADED / "iraq_only.svg"
-    if not out.exists():
-        svg = src.read_text(encoding="utf-8")
-        m = _re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, _re.S)
-        if m is None:
-            m = _re.search(r'<path[^>]*d="([^"]+)"[^>]*fill="#FEFEE9"', svg, _re.S)
-        d = m.group(1)
-        out.write_text(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240.172 1263.234">'
-            f'<path d="{d}" fill="#2DD4BF" fill-opacity="0.85" '
-            'stroke="#F0B429" stroke-width="7" stroke-linejoin="round"/></svg>',
-            encoding="utf-8")
-    mob = SVGMobject(str(out))
-    mob.set_height(height)
-    mob.set_fill(fill, opacity=0.82)
-    mob.set_stroke(stroke, width=5, opacity=0.95)
-    return mob
-
-
-def phone_black(width=3.2, rim=(45, 212, 191), tilt=0):
-    """Black glowing handset, empty screen — Arabic words are laid
-    on it as real text by the shot, never grey placeholder bars."""
-    return phone_obj(width=width, top=(10, 14, 34), bottom=(4, 2, 18),
-                     rim=rim, dots=False, tilt=tilt)
-
-
-def plaque(width, height, color=GOLD, fill="#140A33", opacity=0.88):
-    """Translucent glass plaque behind a label (depth, not a flat card)."""
-    from manim import RoundedRectangle as _RR
-    return _RR(corner_radius=0.18, width=width, height=height,
-               fill_color=fill, fill_opacity=opacity,
-               stroke_color=color, stroke_width=4, stroke_opacity=0.85)
-
-
-# ------------------------------------------------------------------ type
-# Note: initial-baa dot centering & hamza nesting are handled at the root
-# inside arabic_text.ar() for all shots.
-
-from common import big as _common_big, bignum as _common_bignum
-
-
-def big(text, size=72, color=CREAM):
-    return VGroup(_common_big(text, size=size, color=color))
-
-
-def bignum(text, size=180, color=GOLD):
-    return VGroup(_common_bignum(text, size=size, color=color))
-
-
-def counter(value, size=170, color=GOLD, decimals=0, group_with_commas=False):
-    """Delegated to unified components.charts.rtl_counter."""
-    return rtl_counter(
-        value, size=size, color=color, decimal_places=decimals,
-        group_with_commas=group_with_commas, use_font_size=True,
-    )
-
-
-def support_icon(name, color, height=0.85):
-    return icon(name, color, height)
-
-
-def person(height=2.2, color="#0B0620", rim=TEAL, opacity=1.0):
-    """Queue silhouette: head + shoulders, rim-lit."""
-    head = Circle(radius=height * 0.16, fill_color=color, fill_opacity=opacity,
-                  stroke_color=rim, stroke_width=1.6, stroke_opacity=0.4 * opacity)
-    head.move_to([0, height * 0.34, 0])
-    body = Polygon([-height * 0.30, -height * 0.5, 0], [-height * 0.24, height * 0.10, 0],
-                   [-height * 0.10, height * 0.20, 0], [height * 0.10, height * 0.20, 0],
-                   [height * 0.24, height * 0.10, 0], [height * 0.30, -height * 0.5, 0],
-                   fill_color=color, fill_opacity=opacity,
-                   stroke_color=rim, stroke_width=1.6, stroke_opacity=0.4 * opacity)
-    return VGroup(body, head)
-
-
-def stamp_mob(lines, color="#E23B3B", width=4.6, rot=-0.13):
-    """Ink stamp: double border + lines, distressed by low opacity edge."""
-    texts = VGroup(*[big(t, size=64, color=color) if not t.replace(".", "").isdigit()
-                     else bignum(t, size=92, color=color) for t in lines]
-                   ).arrange(DOWN, buff=0.14)
-    w = max(width, texts.width + 0.9)
-    h = texts.height + 0.75
-    outer = RoundedRectangle(corner_radius=0.18, width=w, height=h, fill_opacity=0,
-                             stroke_color=color, stroke_width=11, stroke_opacity=0.92)
-    inner = RoundedRectangle(corner_radius=0.12, width=w - 0.28, height=h - 0.28,
-                             fill_opacity=0, stroke_color=color, stroke_width=4,
-                             stroke_opacity=0.75)
-    mob = VGroup(outer, inner, texts)
-    mob.rotate(rot)
-    return mob
-
-
-def bar(width, height, color, opacity=1.0):
-    return Rectangle(width=width, height=height, fill_color=color,
-                     fill_opacity=opacity, stroke_width=0)
-
-
-def path_mob(pts, color=GOLD, width=7, glow_width=24):
-    glow = VMobject(color=color, stroke_width=glow_width, stroke_opacity=0.3)
-    glow.set_points_as_corners(pts)
-    line = VMobject(color=color, stroke_width=width)
-    line.set_points_as_corners(pts)
-    return VGroup(glow, line)
-
-
-# ------------------------------------------------------------- show/cues
-def show(scene, shot_id, plate_mob, head, steps):
-    """steps: [(cue, mob, kind)] spoken order. Kinds: rise fade pop draw
-    growx growy count pulse zoom write stamp tug orbit from none.
-    'from' reads mob._from_shift/_from_scale/_from_rot (initial state).
-    Still = settled state. Animate: cue-stamp waits, plate parallax,
-    direct crossfade into the next shot. Logo persists top-left,
-    always frontmost."""
-    scene.camera.background_color = C.BG
-    logo = header()
-    if head is not None:
-        if head.width > 10.6:
-            head.scale(10.6 / head.width)
-        head.to_edge(UP, buff=0.42)
-        head.set_x(0.55)
-    mobs = [m for _, m, _ in steps if m is not None]
-    if not getattr(scene, "animate_mode", False):
-        scene.add(plate_mob, *mobs, *([head] if head is not None else []), logo)
-        return
-    ensure_logo(scene)
-    cue_times = getattr(scene, "cue_times", None) or {}
-
-    def wait_cue(cue):
-        # helium8-A: shots moved across chapters (S23/S25/S26/S27/S30
-        # now montage after the customs comparison in Chapter05)
-        # carry string keys "S27:مية" in that chapter's cue table.
-        t = cue_times.get((shot_id, cue),
-                          cue_times.get(f"{shot_id}:{cue}"))
-        if t is not None and t > scene.time:
-            scene.wait(t - scene.time)
-
-    crossfade_plate(scene, plate_mob, run_time=0.7)
-    plate_mob.add_updater(lambda m, dt: m.scale(1 + 0.006 * dt))
-    if head is not None:
-        wait_cue(steps[0][0] if steps else shot_id)
-        scene.play(write_rtl(head), run_time=0.8)
-    for cue, mob, kind in steps:
-        if mob is None or kind == "none":
-            continue
-        wait_cue(cue)
-        if kind == "draw":
-            # Create only accepts VMobjects: a group may carry a photo
-            # halo (S12) or nested path groups (S16/S22). Draw the
-            # vector leaves, fade the raster leaves in with them, then
-            # swap in the settled group so store_shot keeps identity.
-            def _leaves(m):
-                if not m.submobjects:
-                    return [m]
-                out = []
-                for s in m.submobjects:
-                    out += _leaves(s)
-                return out
-            leaves = _leaves(mob)
-            # Create() on a FILLED shape (text glyph, map, dot) draws
-            # its border then fills grey-to-full = dimmed words.
-            # Only stroke-only paths are drawn; everything filled or
-            # raster pops in at full opacity (Mustafa 2026-12-26).
-            def _anim(m):
-                if isinstance(m, VMobject) and m.get_fill_opacity() == 0:
-                    return Create(m)
-                return pop_in(m)
-            scene.play(*[_anim(m) for m in leaves], run_time=1.1)
-            for m in leaves:
-                scene.remove(m)
-            scene.add(mob)
-        elif kind == "growx":
-            # Grow leftwards from a fixed RIGHT edge (RTL). Direct
-            # stretch, no restore(): restore colour-interpolation
-            # crashes on ImageMobject leaves (S25 domino photos).
-            from manim import Animation as _Anim2
-            right_x = mob.get_right()[0]; cy = mob.get_center()[1]
-            state = {"f": 1.0}
-            class _GrowX(_Anim2):
-                def interpolate_mobject(self, alpha):
-                    f = 0.02 + 0.98 * alpha
-                    mob.stretch(f / state["f"], 0)
-                    state["f"] = f
-                    mob.shift([right_x - mob.get_right()[0],
-                               cy - mob.get_center()[1], 0])
-            scene.add(mob)
-            scene.play(pop_in(mob), _GrowX(mob), run_time=0.9)
-        elif kind == "growy":
-            from manim import Animation as _Anim2
-            bot_y = mob.get_bottom()[1]; cx = mob.get_center()[0]
-            state = {"f": 1.0}
-            class _GrowY(_Anim2):
-                def interpolate_mobject(self, alpha):
-                    f = 0.02 + 0.98 * alpha
-                    mob.stretch(f / state["f"], 1)
-                    state["f"] = f
-                    mob.shift([cx - mob.get_center()[0],
-                               bot_y - mob.get_bottom()[1], 0])
-            scene.add(mob)
-            scene.play(pop_in(mob), _GrowY(mob), run_time=1.0)
-        elif kind == "count":
-            # The counter may sit inside a group with its photo/date
-            # (S11, S21): find it by its _final, count it in place and
-            # reveal the rest of the group alongside.
-            def _find(m):
-                if hasattr(m, "_final"):
-                    return m
-                for s in m.submobjects:
-                    hit = _find(s)
-                    if hit is not None:
-                        return hit
-                return None
-            cnt = _find(mob)
-            if cnt is None:
-                scene.play(pop_in(mob), run_time=0.6)
-            else:
-                # Mustafa 2026-12-26: counting is RTL -- the RIGHT
-                # edge (units digit) is anchored for the whole count,
-                # new digits appear to its LEFT, and there is NO
-                # repositioning jump at the end. The old centred
-                # count drifted right as digits grew, then snapped.
-                right_x = cnt.get_right()[0]
-                cy = cnt.get_center()[1]
-                final = cnt._final
-                cnt.set_value(0)
-                cnt.shift([right_x - cnt.get_right()[0],
-                           cy - cnt.get_center()[1], 0])
-                scene.add(mob)
-                from manim import Animation as _Anim
-                class _CountRTL(_Anim):
-                    def interpolate_mobject(self, alpha):
-                        cnt.set_value(final * alpha)
-                        cnt.shift([right_x - cnt.get_right()[0],
-                                   cy - cnt.get_center()[1], 0])
-                scene.play(_CountRTL(cnt), run_time=1.1)
-                cnt.set_value(final)
-                cnt.shift([right_x - cnt.get_right()[0],
-                           cy - cnt.get_center()[1], 0])
-        elif kind == "pop":
-            scene.play(pop_in(mob, scale=0.55), run_time=0.5)
-        elif kind == "stamp":
-            scene.play(pop_in(mob, scale=2.6), run_time=0.34)
-            scene.play(mob.animate.scale(1.04), run_time=0.12)
-            scene.play(mob.animate.scale(1 / 1.04), run_time=0.12)
-        elif kind == "tug":
-            scene.play(pop_in(mob, scale=0.8), run_time=0.45)
-            x = mob.get_x()
-            # RTL: first movement is leftwards, never right first.
-            scene.play(mob.animate.shift(LEFT * 0.34), run_time=0.3)
-            scene.play(mob.animate.shift(RIGHT * 0.62), run_time=0.36)
-            scene.play(mob.animate.set_x(x), run_time=0.3)
-        elif kind == "orbit":
-            angle, point = mob._orbit
-            start = mob.copy().rotate(-angle, about_point=point)
-            scene.add(start)
-            scene.play(Rotate(start, angle=angle, about_point=point), run_time=1.2)
-            scene.remove(start); scene.add(mob)
-        elif kind == "from":
-            # Direct motion at full opacity (no Transform morph that
-            # smears glyphs, no restore(): its colour interpolation
-            # crashes on ImageMobject leaves, S25 domino photos).
-            from manim import Animation as _Anim2
-            import numpy as _np
-            fc = mob.get_center().copy()
-            shift0 = _np.array(getattr(mob, "_from_shift", [0, 0, 0]),
-                               dtype=float)
-            scale0 = getattr(mob, "_from_scale", 1.0) or 1.0
-            rot0 = getattr(mob, "_from_rot", 0.0) or 0.0
-            state = {"s": 1.0, "r": 0.0}
-            class _From(_Anim2):
-                def interpolate_mobject(self, alpha):
-                    s_now = 1.0 + (scale0 - 1.0) * (1 - alpha)
-                    r_now = rot0 * (1 - alpha)
-                    mob.rotate(r_now - state["r"], about_point=fc)
-                    mob.scale(s_now / state["s"], about_point=fc)
-                    state["s"], state["r"] = s_now, r_now
-                    mob.move_to(fc + shift0 * (1 - alpha))
-            scene.add(mob)
-            scene.play(pop_in(mob), _From(mob), run_time=1.0)
-            mob.move_to(fc)
-        elif kind == "pulse":
-            scene.play(pop_in(mob, scale=0.8), run_time=0.45)
-            scene.play(mob.animate.scale(1.12), run_time=0.28)
-            scene.play(mob.animate.scale(1 / 1.12), run_time=0.28)
-        elif kind == "zoom":
-            from manim import Animation as _Anim2
-            fc = mob.get_center().copy()
-            state = {"s": 1.0}
-            class _Zoom(_Anim2):
-                def interpolate_mobject(self, alpha):
-                    s_now = 0.9 + 0.1 * alpha
-                    mob.scale(s_now / state["s"], about_point=fc)
-                    state["s"] = s_now
-                    mob.move_to(fc + DOWN * 0.18 * (1 - alpha))
-            scene.add(mob)
-            scene.play(pop_in(mob), _Zoom(mob), run_time=1.0)
-            mob.move_to(fc)
-        elif kind == "write":
-            scene.play(write_rtl(mob), run_time=0.8)
-        elif kind == "fade":
-            scene.play(pop_in(mob), run_time=0.6)
-        else:
-            scene.play(pop_in(mob, shift=UP * 0.22), run_time=0.6)
-    scene.wait(1.1)
-    plate_mob.clear_updaters()
-    out = Group(plate_mob, *mobs, *([head] if head is not None else []))
-    store_shot(scene, out)
+    return Image.alpha_composite(
+        img.convert("RGBA"), layer.filter(ImageFilter.GaussianBlur(36))
+    ).convert("RGB")
 
 
 # ------------------------------------------------------------------ S09
@@ -996,7 +108,7 @@ class S10UrExisting(Scene):
         rule.move_to([3.55, -1.25, 0])
         # Mustafa 2026-12-26: no house door -- Ur itself at sunset
         # (DVIDS, CC BY 2.0, SOURCES.md) carries بوابة أور.
-        plate_mob = ext_plate("../ziggurat.jpg", darken=0.66,
+        plate_mob = ext_plate("ziggurat.jpg", darken=0.66,
                               tint=0.2, focus=(0.36, 0.45), zoom=1.05,
                               sat=1.16,
                               scrims=(("right", 0.84, 0.58), ("bottom", 0.8, 0.42),
@@ -1032,11 +144,11 @@ class S11Counting(Scene):
         # A local dark indigo pool behind the number plus a
         # saturated amber gives it the same punch as 591.
         dark_p = glow2((9, 3, 26), width=7.8, alpha=208)
-        dark_p.set_height(3.3)
+        dark_p.scale_to_fit_height(3.3)
         dark_p.move_to([-3.55, -2.62, 0])
         n_e = counter(591, size=138, color=TEAL)
         n_e.move_to([3.55, -2.78, 0])
-        n_p = counter(457, size=138, color="#FFA94D")
+        n_p = counter(457, size=138, color=C.BAD)
         n_p.move_to([-3.55, -2.78, 0])
         # helium11-A: unified term -- إلكترونية, not رقمية.
         lab_e = big("إلكترونية", size=76, color=TEAL)
@@ -1049,12 +161,12 @@ class S11Counting(Scene):
         dark_lab_p = Group()
         for _ in range(2):  # doubled: one pool left «و» washed out
             _pool = glow2((9, 3, 26), width=6.0, alpha=228)
-            _pool.set_height(2.2)
+            _pool.scale_to_fit_height(2.2)
             _pool.move_to([-3.55, 2.92, 0])
             dark_lab_p.add(_pool)
-        lab_p = big("ورقية", size=80, color="#FFA94D")
+        lab_p = big("ورقية", size=80, color=C.BAD)
         lab_p.move_to([-3.55, 2.92, 0])
-        med = Circle(radius=0.52, fill_color="#140A33", fill_opacity=0.94,
+        med = Circle(radius=0.52, fill_color=C.SURFACE_DEEP, fill_opacity=0.94,
                      stroke_color=GOLD, stroke_width=6)
         med.move_to([0, -0.35, 0])
         plus = bignum("+", size=96, color=GOLD)
@@ -1069,7 +181,7 @@ class S11Counting(Scene):
                            bignum("2025", size=46, color=GOLD), buff=0.22)
         ann_box = RoundedRectangle(
             corner_radius=0.32, width=ann_text.width + 0.72, height=0.82,
-            fill_color="#140A33", fill_opacity=0.94,
+            fill_color=C.SURFACE_DEEP, fill_opacity=0.94,
             stroke_color=GOLD, stroke_width=3)
         ann = VGroup(ann_box, ann_text)
         # helium13-C: lowered off both titles -- its top edge
@@ -1108,10 +220,10 @@ class S13SameName(Scene):
         left = sign(-3.2, GOLD, 0.04, "فحوص كورونا")
         # script: الاستعداد لإطلاقه، بس ما ظهر تاريخ إطلاق ولا
         # قائمة خدمات -- tagged above the new app's sign.
-        nodetail_text = big("بلا تفاصيل منشورة", size=40, color="#FFD166")
+        nodetail_text = big("بلا تفاصيل منشورة", size=40, color=C.GOLD_LIGHT)
         nodetail_box = RoundedRectangle(
             corner_radius=0.32, width=nodetail_text.width + 0.8, height=0.86,
-            fill_color="#140A33", fill_opacity=0.92,
+            fill_color=C.SURFACE_DEEP, fill_opacity=0.92,
             stroke_color=CORAL, stroke_width=3)
         nodetail = VGroup(nodetail_box, nodetail_text)
         nodetail.move_to([3.2, -1.42, 0])
@@ -1146,7 +258,7 @@ class S14UnifyOrRepeat(Scene):
         # raised off the bottom edge; both branch labels pulled
         # inside the safe area (توحيد أور touched the right edge).
         plank = RoundedRectangle(corner_radius=0.18, width=3.95, height=1.04,
-                                 fill_color="#140A33", fill_opacity=0.94,
+                                 fill_color=C.SURFACE_DEEP, fill_opacity=0.94,
                                  stroke_color=GOLD, stroke_width=5)
         plank.move_to([0, -3.12, 0])  # centred on the seam, under لو
         sign_text = big("عراق باس", size=54, color=GOLD)
@@ -1161,13 +273,13 @@ class S14UnifyOrRepeat(Scene):
         unify_pool = Group()
         for _ in range(2):  # doubled: one graduated pool was too faint
             _pool = glow2((8, 2, 26), width=6.4, alpha=225)
-            _pool.set_height(2.5)
+            _pool.scale_to_fit_height(2.5)
             _pool.move_to([3.05, 2.92, 0])
             unify_pool.add(_pool)
         repeat = big("تكرار", size=72, color=CREAM)
         repeat.move_to([-3.35, 2.92, 0])
         or_lab = big("لو", size=72, color=CREAM)
-        med = Circle(radius=0.88, fill_color="#140A33", fill_opacity=0.95,
+        med = Circle(radius=0.88, fill_color=C.SURFACE_DEEP, fill_opacity=0.95,
                      stroke_color=CREAM, stroke_width=5)
         med.move_to([0, 0.35, 0]); or_lab.move_to([0, 0.35, 0])
         halo = glow2((255, 186, 84), width=7.2, alpha=85)
@@ -1219,7 +331,7 @@ class S16DigitalDinar(Scene):
     def construct(self):
         def end_node(x, icon_name, color, label, size, role, radius,
                      role_size):
-            med = Circle(radius=radius, fill_color="#140A33",
+            med = Circle(radius=radius, fill_color=C.SURFACE_DEEP,
                          fill_opacity=0.94, stroke_color=color,
                          stroke_width=7 if radius > 1 else 5)
             med.move_to([x, 0.55, 0])
@@ -1275,7 +387,7 @@ class S16DigitalDinar(Scene):
                              radius=0.10, color=GOLD)
                          for a in (45, 135, 225, 315)])
         chip_body = RoundedRectangle(corner_radius=0.14, width=0.92,
-                                     height=0.92, fill_color="#0B2A3A",
+                                     height=0.92, fill_color=C.NAVY_DEEP,
                                      fill_opacity=0.97, stroke_color=TEAL,
                                      stroke_width=5)
         chip_core = RoundedRectangle(corner_radius=0.08, width=0.42,
@@ -1299,7 +411,7 @@ class S16DigitalDinar(Scene):
         if lab.width > 4.6:
             lab.scale(4.6 / lab.width)
         lab.move_to([0, -2.24, 0])  # helium12-audit-1: clear of the ring arc
-        plate_mob = ext_plate("../ch11_14/baghdad_night.jpg", darken=0.8,
+        plate_mob = ext_plate("ch11_14/baghdad_night.jpg", darken=0.8,
                               tint=0.3, focus=(0.5, 0.5), sat=1.12,
                               scrims=(("bottom", 0.88, 0.48), ("top", 0.66, 0.38)))
         show(self, "S16", plate_mob, None,
@@ -1343,7 +455,7 @@ class S15ZeroCash(Scene):
     to «دفع رقمي», its dots shrinking as cash thins to zero.
     Cues: الهدف/صفر/نقد/بالحرف/تقليل."""
     def construct(self):
-        zero = bignum("0", size=355, color="#FFC53D")
+        zero = bignum("0", size=355, color=C.GOLD_LIGHT)
         zero.move_to([0.2, 0.2, 0])
         # Soft diffuse glow only (wide, faint): no circular edge,
         # no ring outline around the hero.
@@ -1414,7 +526,7 @@ class S17Cash94(Scene):
         # Horizontal proportion bar: full track muted, 94% filled
         # from the RIGHT edge (RTL), the 6% remainder stays visible.
         track = RoundedRectangle(corner_radius=0.17, width=5.1, height=0.34,
-                                 fill_color="#7C8DB5", fill_opacity=0.95,
+                                 fill_color=C.SLATE_LIGHT, fill_opacity=0.95,
                                  stroke_width=0)
         track.move_to([cx, -1.86, 0])
         fill = RoundedRectangle(corner_radius=0.17, width=5.1 * 0.94,
