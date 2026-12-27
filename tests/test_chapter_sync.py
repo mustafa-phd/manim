@@ -224,7 +224,7 @@ def test_audio_alignment_handoff_build_video_to_synced_scene(tmp_path, monkeypat
     def fake_run(cmd, cwd=None, env=None, check=True, timeout=None):
         assert timeout is not None and timeout > 0
         captured_env.update(env or {})
-        out_mp4 = tmp_path / "media" / "Chapter01.mp4"
+        out_mp4 = tmp_path / "media" / "videos" / "anim01_opening" / "720p30" / "Chapter01.mp4"
         out_mp4.parent.mkdir(parents=True, exist_ok=True)
         out_mp4.write_bytes(b"fake-mp4-bytes")
 
@@ -363,7 +363,7 @@ def test_cue_sound_and_finalize_compatible_export(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_lint_frame_bounds_flags_oob_text_ignores_plate_and_logo(tmp_path):
-    assert SMPTE_SAFE_BOUNDS == (-6.4, 6.4, -3.6, 3.6)
+    assert SMPTE_SAFE_BOUNDS == (-5.69, 5.69, -3.2, 3.2)
 
     scene = SyncedChapterScene()
 
@@ -396,7 +396,7 @@ def test_lint_frame_bounds_flags_oob_text_ignores_plate_and_logo(tmp_path):
     violations = scene.lint_frame_bounds()
     assert len(violations) == 1
     assert violations[0]["kind"] == "outside_smpte_safe"
-    assert violations[0]["bbox"][1] > 6.4
+    assert violations[0]["bbox"][1] > 5.69
 
 
 def test_construct_time_layout_lint_catches_all_6_defects_and_raises_in_strict_mode():

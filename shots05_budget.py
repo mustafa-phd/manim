@@ -12,25 +12,8 @@ from components.shot_helpers import (CH05_PLATES, H, W, cine_cued as cine,
 from theme import C
 
 CREAM = C.CREAM
-SHADOW = C.SHADOW
-INK = C.SURFACE
-_cover = CH05_PLATES.cover
-_grade = CH05_PLATES.grade
-_mob = CH05_PLATES.mob
-_open = CH05_PLATES.open
-_scrim = CH05_PLATES.scrim
-_vignette = CH05_PLATES.vignette
-clean_photo = CH05_PLATES.clean_photo
-fg = CH05_PLATES.fg
-glow_ellipse = CH05_PLATES.glow_ellipse
-glow_mob = CH05_PLATES.glow_mob
-photo_card = CH05_PLATES.photo_card_rounded
-plate = CH05_PLATES.plate
-plate2 = CH05_PLATES.plate2
 
 
-def plate_crop(name, crop, **kwargs):
-    return CH05_PLATES.plate2(name, crop=crop, **kwargs)
 
 
 def container_plate(darken=0.30, tint=0.38, sat=0.55, blur=4.0):
@@ -42,7 +25,7 @@ def container_plate(darken=0.30, tint=0.38, sat=0.55, blur=4.0):
     identity) -- strong dimming, low saturation, soft blur and
     scrims on all sides; the container is place, not hero."""
     import numpy as np
-    src = _open("container_lift.jpg")
+    src = CH05_PLATES.open("container_lift.jpg")
     if src.width >= 5850 and src.height >= 3706:
         src = src.crop((150, 500, 5850, 3706))
     else:
@@ -92,11 +75,11 @@ def container_plate(darken=0.30, tint=0.38, sat=0.55, blur=4.0):
         t = min(1.0, max(0.0, (yy / H - 0.72) / 0.12))
         grad.putpixel((0, yy), int(242 * t))
     img = Image.composite(bot, img, grad.resize((W, H)))
-    img = _vignette(img)
+    img = CH05_PLATES.vignette(img)
     for side, a, f in (("top", 0.82, 0.46), ("bottom", 0.88, 0.52),
                        ("left", 0.62, 0.48), ("right", 0.62, 0.48)):
-        img = _scrim(img, side, a, f)
-    return _mob(img, f"helium12|container_plate|{darken}|{tint}|{sat}|{blur}")
+        img = CH05_PLATES.scrim(img, side, a, f)
+    return CH05_PLATES.mob(img, f"helium12|container_plate|{darken}|{tint}|{sat}|{blur}")
 
 class S31Accounts2025(Scene):
     """heliumB dec26: the unspoken 1510 «اليوم للمصارف» column is
@@ -104,7 +87,7 @@ class S31Accounts2025(Scene):
     stands alone, centred, named «بسعر 2025» so it never reads as
     today's rate. Cue keys unchanged."""
     def construct(self):
-        plate_mob = plate("extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate("extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg", focus=(0.5, 0.45),
                           darken=0.52, tint=0.22,
                           scrims=(("bottom", 0.78, 0.42), ("top", 0.68, 0.36),
                                   ("left", 0.6, 0.5), ("right", 0.6, 0.5)))
@@ -135,7 +118,7 @@ class S31Accounts2025(Scene):
 class S32OilShare(Scene):
     """True-3D extruded oil-share radial gauge (88% oil vs 12% non-oil) over 4K oilfield plate."""
     def construct(self):
-        plate_mob = plate("oilfield.jpg", focus=(0.5, 0.42), darken=0.58,
+        plate_mob = CH05_PLATES.plate("oilfield.jpg", focus=(0.5, 0.42), darken=0.58,
                           tint=0.14, scrims=(("bottom", 0.45, 0.30),))
         cx, cy = 2.45, 0.05
         gauge_3d = radial_gauge_3d(
@@ -182,7 +165,7 @@ class S33NonOilTotal(Scene):
     الكمارك» large and glowing in clear dark water below the ship,
     plate darkened/softened so no word fights the hull."""
     def construct(self):
-        plate_mob = plate2("portcrane.jpg", focus=(0.5, 0.42), darken=0.36,
+        plate_mob = CH05_PLATES.plate2("portcrane.jpg", focus=(0.5, 0.42), darken=0.36,
                            tint=0.30, sat=0.85, blur=2.2,
                            scrims=(("top", 0.80, 0.46), ("right", 0.72, 0.52),
                                    ("left", 0.72, 0.52),
@@ -199,7 +182,7 @@ class S33NonOilTotal(Scene):
         fit(unit, 6.2).move_to([-2.55, 1.62, 0])
         customs = big("غير نفطية — منها الكمارك", size=66, color=GOLD)
         fit(customs, 8.2).move_to([0.2, -0.72, 0])
-        customs_glow = glow_mob((240, 180, 41), width=9.5, alpha=92)
+        customs_glow = CH05_PLATES.glow_mob((240, 180, 41), width=9.5, alpha=92)
         customs_glow.move_to([0.2, -0.72, 0])
         # helium12-A: approx line a size step larger. Direction
         # verified on the still: «≈» stands visually RIGHT of the
@@ -227,7 +210,7 @@ class S33bHalfOilDay(Scene):
     Numbers only from the script (84, 228).
     Cues: s33b.day «ميتين» / s33b.tax «فالأربعة» / s33b.half «نص»."""
     def construct(self):
-        plate_mob = plate2("s33b_half_oil_day_export.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("s33b_half_oil_day_export.jpg", focus=(0.5, 0.45),
                            darken=0.5, tint=0.26, sat=0.95, blur=2.5,
                            scrims=(("top", 0.72, 0.44),
                                    ("bottom", 0.74, 0.44)),
@@ -314,7 +297,7 @@ class S34CustomsAlone(Scene):
         unit = big("تريليون دينار", size=92, color=CREAM)
         line = rtl_row(hero, unit, buff=0.44, aligned_edge=DOWN)
         fit(line, 11.6).move_to([0.35, 0.62, 0])
-        hero_glow = glow_mob((240, 180, 41), width=10.5, alpha=88)
+        hero_glow = CH05_PLATES.glow_mob((240, 180, 41), width=10.5, alpha=88)
         hero_glow.move_to([0.35, 0.62, 0])
         rail = Line([-4.15, -0.62, 0], [4.85, -0.62, 0], color=GOLD,
                     stroke_width=6, stroke_opacity=0.9)
@@ -351,7 +334,7 @@ class S35FarFromSecond(Scene):
     the tax 84 alone, each labelled above its own column.
     Cues: نقارن/التوفير/وضريبة/بعيد/كمارك/فوگ."""
     def construct(self):
-        plate_mob = plate2("s35_digital_vs_oil_gap.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("s35_digital_vs_oil_gap.jpg", focus=(0.5, 0.45),
                            darken=0.52, tint=0.32, sat=0.62, blur=3.5,
                            scrims=(("top", 0.68, 0.42), ("bottom", 0.66, 0.40)),
                            glow=(0.72, 0.35, (240, 180, 41), 38))
@@ -466,7 +449,7 @@ class S36WhyMinistry(Scene):
     on the left. Elements enter in spoken order on Chapter05 cue words.
     """
     def construct(self):
-        plate_mob = plate2("s36_why_ministry_born.jpg", focus=(0.5, 0.42),
+        plate_mob = CH05_PLATES.plate2("s36_why_ministry_born.jpg", focus=(0.5, 0.42),
                            darken=0.58, tint=0.26, sat=0.92, blur=1.8,
                            scrims=(("top", 0.72, 0.38),
                                    ("bottom", 0.76, 0.40),

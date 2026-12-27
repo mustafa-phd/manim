@@ -213,15 +213,15 @@ def test_lint_frame_catches_text_on_sibling_card_and_border_overflow_while_allow
         title="أيلول 2025",
         subtitle="انتهت المستشارية",
         icon_name=None,
-        width=5.7,
+        width=5.66,
         height=2.1,
-        depth=0.2,
+        depth=0.16,
         accent=C.GOLD,
         body_color=C.BG,
         title_size=40,
         subtitle_size=39,
-        tilt_deg=(6, -6),
-    ).move_to([-2.8, 0.0, 0.0])
+        tilt_deg=(4, -2),
+    ).move_to([-2.70, 0.0, 0.0])
     clean_sc.add(card, plaque)
     assert clean_sc.lint_frame(strict=True) == []
 

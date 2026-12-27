@@ -6,35 +6,23 @@ the funding crane arrives. No headlines, no bottom-20% text.
 Cue order: cues-ch05_07.md."""
 import math
 
-from manim import (DOWN, RIGHT, Arrow, Circle, DashedVMobject, Dot,
-                   FadeOut, Group, LaggedStart, Line, RoundedRectangle, Scene,
-                   Succession, VGroup)
+from manim import (DOWN, RIGHT, UP, Arrow, Circle, DashedVMobject, Dot,
+                   Group, LaggedStart, Line, RoundedRectangle, Scene,
+                   ShrinkToCenter, Succession, VGroup)
 
 from arabic_text import pop_in
 from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, big, bignum, clamp_safe, deep_icon, fit,
-                    frame_3d_safe, icon, pct_num, pill, qmark,
-                    radial_gauge_3d, rtl_row)
+                    VIOLET, bar_chart_3d, big, bignum, clamp_safe, deep_icon,
+                    fit, frame_3d_safe, icon, institutional_plaque_3d,
+                    load_icon, pct_num, pill, qmark, radial_gauge_3d, rtl_row)
 from components.shot_helpers import (CH05_PLATES, H, W, chair,
                                      cine_cued as cine, dark_band)
 from theme import C
 
 CREAM = C.CREAM
 INK = C.SURFACE
-_cover = CH05_PLATES.cover
-_mob = CH05_PLATES.mob
-_open = CH05_PLATES.open
-_scrim = CH05_PLATES.scrim
-_vignette = CH05_PLATES.vignette
-fg = CH05_PLATES.fg
-glow_ellipse = CH05_PLATES.glow_ellipse
-glow_mob = CH05_PLATES.glow_mob
-plate = CH05_PLATES.plate
-plate2 = CH05_PLATES.plate2
 
 
-def plate_crop(name, crop, **kwargs):
-    return CH05_PLATES.plate2(name, crop=crop, **kwargs)
 
 
 
@@ -44,7 +32,7 @@ class S45BoycottBlocs(Scene):
     name is colour-coded and sits on its own lit row of seats, the
     five lit rows are the hero - no wall of text."""
     def construct(self):
-        plate_mob = plate_crop("s45_boycott_blocs_chamber.jpg", (0.02, 0.30, 0.98, 1.0),
+        plate_mob = CH05_PLATES.plate2("s45_boycott_blocs_chamber.jpg", crop=(0.02, 0.30, 0.98, 1.0),
                                focus=(0.5, 0.5), flip=True, darken=0.58,
                                tint=0.28, sat=0.78,
                                scrims=(("top", 0.68, 0.42),
@@ -85,7 +73,7 @@ class S45BoycottBlocs(Scene):
         items = [(question, "fade", "s45.question"),
                  (context_pill, "fade", "s45.question")]
         for (name, color, rgb), cue, (x, y) in zip(blocs, cues, spots):
-            lit = glow_ellipse(4.9, 1.45, rgb, 165).move_to([4.75, y, 0])
+            lit = CH05_PLATES.glow_ellipse(4.9, 1.45, rgb, 165).move_to([4.75, y, 0])
             bar = RoundedRectangle(corner_radius=0.06, width=0.16, height=0.72,
                                    fill_color=color, fill_opacity=1,
                                    stroke_width=0)
@@ -102,7 +90,7 @@ class S46WhyBoycott(Scene):
     one by one to 25; one reason sign at a time. Flat chair icons
     and stacked slabs deleted."""
     def construct(self):
-        plate_mob = plate2("s46_cabinet_expansion_25.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("s46_cabinet_expansion_25.jpg", focus=(0.5, 0.45),
                            darken=0.62, tint=0.24, sat=0.85,
                            scrims=(("top", 0.70, 0.44), ("bottom", 0.70, 0.42),
                                    ("left", 0.62, 0.48)),
@@ -138,7 +126,7 @@ class S46WhyBoycott(Scene):
         def cycle_reasons(scene):
             steps = [pop_in(reasons[0], shift=DOWN * 0.16, run_time=0.45)]
             for prev, nxt in zip(reasons, reasons[1:]):
-                steps += [FadeOut(prev, run_time=0.35),
+                steps += [ShrinkToCenter(prev, run_time=0.30),
                           pop_in(nxt, shift=DOWN * 0.16, run_time=0.45)]
             return Succession(*steps)
 
@@ -188,7 +176,7 @@ class S47Attendance261(Scene):
     the 261 present fill the arcs from the right, the 68 absent
     are the left wedge; seats light up right-to-left in order."""
     def construct(self):
-        plate_mob = plate2("s47_parliament_attendance_261.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("s47_parliament_attendance_261.jpg", focus=(0.5, 0.45),
                            darken=0.40, tint=0.44, sat=0.82, blur=3.0,
                            scrims=(("top", 0.74, 0.36), ("bottom", 0.74, 0.36)))
         radii = [2.15, 2.45, 2.75, 3.05, 3.35, 3.65, 3.95]
@@ -245,7 +233,7 @@ class S48BoycottersVsAbsent(Scene):
     untouched) and pushed outward so the scale tag between
     them is genuinely larger with air on every side."""
     def construct(self):
-        plate_mob = plate2("s48_boycotters_vs_absent.jpg", focus=(0.62, 0.32), darken=0.42,
+        plate_mob = CH05_PLATES.plate2("s48_boycotters_vs_absent.jpg", focus=(0.62, 0.32), darken=0.42,
                            tint=0.26, flip=True,  # fix2: new angle
                            scrims=(("bottom", 0.62, 0.38), ("top", 0.45, 0.32)))
         # ثمنطعش spoken; «أكثر من 15» deleted 2026-12-19.
@@ -332,7 +320,7 @@ def _s49_plate():
     from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
     # back world: chamber rows, deep indigo grade
-    base = _cover(_open("seats.jpg"), W, H, (0.42, 0.42))
+    base = CH05_PLATES.cover(CH05_PLATES.open("seats.jpg"), W, H, (0.42, 0.42))
     base = ImageEnhance.Color(base).enhance(0.72)
     base = ImageEnhance.Contrast(base).enhance(1.12)
     base = ImageEnhance.Brightness(base).enhance(0.52)
@@ -340,13 +328,13 @@ def _s49_plate():
     base = base.filter(ImageFilter.GaussianBlur(1.6))
 
     # door hero, right foreground, full height
-    door = _open("door_open.jpg")
+    door = CH05_PLATES.open("door_open.jpg")
     # tight on the door itself: a thin slit of lit room, the
     # black handle, the panel -- not the beige wall beyond
     door = door.crop((round(door.width * 0.44), round(door.height * 0.08),
                       round(door.width * 1.00), round(door.height * 0.74)))
     dw = round(W * 0.42)
-    door = _cover(door, dw, H, (0.55, 0.50))
+    door = CH05_PLATES.cover(door, dw, H, (0.55, 0.50))
     door = ImageEnhance.Color(door).enhance(1.05)
     door = ImageEnhance.Contrast(door).enhance(1.12)
     # helium12-B: door darkened harder -- the gold «باب
@@ -377,15 +365,15 @@ def _s49_plate():
     # helium14-F2: ghost chairs layer deleted -- its feathered
     # mask left a translucent chair/door double-exposure over
     # the chamber rows. Chamber + door carry the shot cleanly.
-    base = _vignette(base)
+    base = CH05_PLATES.vignette(base)
     # helium12-B: top/right scrims strengthened behind the title
     for side, strength, frac in (("top", 0.58, 0.36), ("bottom", 0.52, 0.34),
                                  ("right", 0.48, 0.44)):
-        base = _scrim(base, side, strength, frac)
+        base = CH05_PLATES.scrim(base, side, strength, frac)
     base = base.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
     # helium12-B: key bumped -- _mob caches by key alone, the
     # darkened door/title scrims must not serve the old plate
-    return _mob(base, "helium14f2|s49|chamber+door-hero-dark")
+    return CH05_PLATES.mob(base, "helium14f2|s49|chamber+door-hero-dark")
 
 
 class S49QuotaFear(Scene):
@@ -397,7 +385,7 @@ class S49QuotaFear(Scene):
     chips with icons, neither asserted."""
     def construct(self):
         plate_mob = _s49_plate()
-        spill = glow_ellipse(9.5, 6.2, (255, 175, 80), 46)
+        spill = CH05_PLATES.glow_ellipse(9.5, 6.2, (255, 175, 80), 46)
         spill.move_to([0.9, -0.5, 0])
         phrase = VGroup(
             big("باب", size=170, color=GOLD),
@@ -410,7 +398,7 @@ class S49QuotaFear(Scene):
         fit(phrase, 4.85).move_to([3.70, 1.76, 0])
         clamp_safe(phrase)  # F2: باب محاصصة off the right edge
         # helium12-B: darker halo behind the title for contrast
-        phrase_glow = glow_mob((18, 0, 43), 7.2, 215)
+        phrase_glow = CH05_PLATES.glow_mob((18, 0, 43), 7.2, 215)
         phrase_glow.scale_to_fit_height(4.2)
         phrase_glow.move_to([3.70, 1.85, 0])
 
@@ -449,7 +437,7 @@ class S50YasiriWarning(Scene):
     حسب النقل عنها 25 قسم على الأقل وعشرات الشعب، وبعض
     النقلات عنها أكثر من 75 شعبة."""
     def construct(self):
-        plate_mob = plate2("s50_yasiri_25_departments.jpg", focus=(0.58, 0.45),
+        plate_mob = CH05_PLATES.plate2("s50_yasiri_25_departments.jpg", focus=(0.58, 0.45),
                            darken=0.54, tint=0.32, sat=0.52, blur=3.2,
                            scrims=(("left", 0.78, 0.54), ("right", 0.72, 0.52),
                                    ("top", 0.68, 0.42),
@@ -493,11 +481,11 @@ class S50YasiriWarning(Scene):
         hero_icon = deep_icon("archive-fill", CORAL, height=2.05)
         hero_icon.move_to(hero_ring.get_center())
         drawers = Group(
-            glow_ellipse(5.6, 4.6, (251, 113, 133), 46)
+            CH05_PLATES.glow_ellipse(5.6, 4.6, (251, 113, 133), 46)
             .move_to([3.65, -1.30, 0]),
             hero_ring, hero_icon)
         cine(self, plate_mob,
-             [(glow_ellipse(6.2, 4.4, (251, 113, 133), 54).move_to([3.55, 2.25, 0]),
+             [(CH05_PLATES.glow_ellipse(6.2, 4.4, (251, 113, 133), 54).move_to([3.55, 2.25, 0]),
                "fade", "s50.who"),
               (who, "right", "s50.who"),
               (drawers, "up", "s50.who"),
@@ -513,7 +501,7 @@ class S51SecondFormula(Scene):
     report) -- never compared in height with the 25. Script
     line 37; the counting unit itself stays the open question."""
     def construct(self):
-        plate_mob = plate2("s51_second_formula_sections.jpg", focus=(0.5, 0.45), darken=0.34,
+        plate_mob = CH05_PLATES.plate2("s51_second_formula_sections.jpg", focus=(0.5, 0.45), darken=0.34,
                            tint=0.50, sat=0.45, blur=8.0,
                            scrims=(("top", 0.74, 0.42),
                                    ("bottom", 0.80, 0.42)))
@@ -573,53 +561,74 @@ class S51SecondFormula(Scene):
               (unit, "up", "s51.unit")])
 
 class S52Number950vs590(Scene):
-    """Two decision stamps collide; the 950 stamp has no publication."""
+    """True 3D comparison towers (950 vs 590) with bundled SVG icons and 3D badges."""
     def construct(self):
-        plate_mob = plate("stamp_office.jpg", focus=(0.5, 0.5), darken=0.52,
-                          tint=0.30, scrims=(("bottom", 0.70, 0.42),
-                                             ("top", 0.66, 0.38)))
+        plate_mob = CH05_PLATES.plate(
+            "stamp_office.jpg", focus=(0.5, 0.5), darken=0.52,
+            tint=0.30, scrims=(("bottom", 0.72, 0.44), ("top", 0.68, 0.40)),
+        )
 
-        def stamp(x, value, color, sub, tilt, faded=False):
-            ring = Circle(radius=1.72, stroke_color=color, stroke_width=13,
-                          stroke_opacity=0.45 if faded else 0.95)
-            # helium9-audit-B: face 2.45 wide cut both numbers
-            # through the inner ring; face narrowed and the
-            # inner ring opened so digits sit wholly inside it.
-            inner = Circle(radius=1.50, stroke_color=color, stroke_width=5,
-                           stroke_opacity=0.4 if faded else 0.8)
-            face = VGroup(big("قرار", size=54, color=color),
-                          bignum(value, size=150, color=color))
-            face.arrange(DOWN, buff=0.14)
-            fit(face, 2.18)
-            sub_mob = big(sub, size=52, color=CREAM)
-            fit(sub_mob, 4.6).move_to([x, -1.85, 0])
-            band = dark_band(sub_mob.width + 0.8, sub_mob.height + 0.55, 0.78)
-            band.move_to(sub_mob.get_center())
-            mob = VGroup(ring, inner, face)
-            mob.rotate(math.radians(tilt)).move_to([x, 0.55, 0])
-            return VGroup(mob, band, sub_mob)
+        # True 3D extruded comparison bars (RTL: 950 on right, 590 on left)
+        chart_3d = bar_chart_3d(
+            values=["950", "590"],
+            labels=["استشهاد الياسري", "الرقم المتداول"],
+            colors=[C.DANGER_LIGHT, GREEN],
+            max_value=1000.0,
+            bar_width=1.32,
+            bar_depth=0.90,
+            max_height=2.55,
+            spacing=3.40,
+            rtl=True,
+            label_size=40,
+            value_size=54,
+            tilt_deg=(12, -10),
+        )
+        frame_3d_safe(chart_3d)
+        chart_3d.move_to([0.0, -0.78, 0])
 
-        cited = stamp(3.70, "950", CORAL, "استشهاد الياسري", 0, faded=True)
-        # helium2: 590 is «الرقم المتداول», never «منشور رسمياً»
-        published = stamp(-3.70, "590", GREEN, "الرقم المتداول", 0)
-        clash = qmark(size=96, color=GOLD).move_to([0, 0.45, 0])  # F2: clear of both rings
-        # helium13-D: light dimming pool behind the ؟ so the
-        # 950/590 confrontation stands out from the stamp plate.
-        clash_pool = Group(
-            glow_ellipse(3.6, 3.6, (18, 0, 43), 238)
-            .move_to([0, 0.45, 0]),
-            glow_ellipse(2.5, 2.5, (18, 0, 43), 232)
-            .move_to([0, 0.45, 0]))
-        question = big("خطأ استشهاد؟ لو وثيقة ما انشرت؟", size=64,
-                       color=CREAM)
-        fit(question, 9.6).move_to([0.35, 3.18, 0])  # F2: title size step up
+        # Lift callout numbers cleanly above the 3D bar caps
+        chart_3d.callouts[0].shift(UP * 0.16)
+        chart_3d.callouts[1].shift(UP * 0.16)
+
+        # Bundled SVG icons from components/icons.py mounted above each 3D tower
+        icon_950 = load_icon("exclamation-triangle-fill", color=C.DANGER_LIGHT, height=0.56)
+        icon_950.next_to(chart_3d.callouts[0], UP, buff=0.14)
+
+        icon_590 = load_icon("file-earmark-text-fill", color=GREEN, height=0.56)
+        icon_590.next_to(chart_3d.callouts[1], UP, buff=0.14)
+
+        cited = Group(chart_3d.base, chart_3d.bars[0], chart_3d.callouts[0], chart_3d.labels[0], icon_950)
+        published = Group(chart_3d.bars[1], chart_3d.callouts[1], chart_3d.labels[1], icon_590)
+
+        # Central 3D clash medallion with generous breathing room between the two towers
+        clash_badge = institutional_plaque_3d(
+            title="؟",
+            subtitle="فرق الرقمين",
+            icon_name="question-circle-fill",
+            width=2.15,
+            height=1.48,
+            depth=0.22,
+            accent=GOLD,
+            body_color=C.SURFACE_DEEP,
+            title_size=50,
+            subtitle_size=38,
+            tilt_deg=(8, -6),
+        )
+        frame_3d_safe(clash_badge)
+        clash_badge.move_to([0.0, -0.20, 0])
+        clash_pool = CH05_PLATES.glow_ellipse(3.0, 2.6, (18, 0, 43), 230).move_to(clash_badge.get_center())
+
+        question = big("خطأ استشهاد؟ لو وثيقة ما انشرت؟", size=56, color=CREAM)
+        fit(question, min(9.2, HEADLINE_MAX_WIDTH))
+        question.move_to([0.20, 2.86, 0])
         clamp_safe(question)
+
         cine(self, plate_mob,
              [(question, "fade", "s52.question"),
               (cited, "drop", "s52.cited"),
               (published, "drop", "s52.published"),
               (clash_pool, "fade", "s52.clash"),
-              (clash, "grow", "s52.clash")])
+              (clash_badge, "grow", "s52.clash")])
 
 
 
@@ -638,7 +647,7 @@ class S52bStaff300to600(Scene):
     and the scope question. نحو/حوالي stay on screen --
     neither figure is asserted exact."""
     def construct(self):
-        plate_mob = plate2("ch08_10/mutanabbi_backs.jpg",
+        plate_mob = CH05_PLATES.plate2("ch08_10/mutanabbi_backs.jpg",
                            focus=(0.5, 0.42), darken=0.46, tint=0.38,
                            sat=0.82, blur=1.6, flip=True,
                            scrims=(("top", 0.80, 0.44),
@@ -734,11 +743,11 @@ class S53PostsBeforeBudget(Scene):
     empty sky over the building, the load the crane lifts
     instead of a budget. Content unchanged."""
     def construct(self):
-        plate_mob = plate2("crane_night.jpg", focus=(0.46, 0.62),  # F2: arm lifted off the title
+        plate_mob = CH05_PLATES.plate2("crane_night.jpg", focus=(0.46, 0.62),  # F2: arm lifted off the title
                            darken=0.46, tint=0.14, sat=0.95, blur=5.0,
                            scrims=(("bottom", 0.66, 0.38), ("left", 0.55, 0.46),
                                    ("top", 0.50, 0.34)))
-        building = fg("ch08_10/bank.jpg", 6.3, 6.4, focus=(0.45, 0.74),
+        building = CH05_PLATES.fg("ch08_10/bank.jpg", 6.3, 6.4, focus=(0.45, 0.74),
                       feather=0.20, darken=0.90, tint=0.24, sat=0.85)
         building.move_to([4.05, -1.15, 0])
         posts = big("مناصب ورواتب تنخلق", size=64, color=C.CORAL_LIGHT)
@@ -753,11 +762,11 @@ class S53PostsBeforeBudget(Scene):
         # centred on the title line) -- the arm dissolves into
         # the pool instead of striking through the letters.
         late_glow = Group(
-            glow_ellipse(HEADLINE_MAX_WIDTH, 6.6, (18, 0, 43), 252)
+            CH05_PLATES.glow_ellipse(HEADLINE_MAX_WIDTH, 6.6, (18, 0, 43), 252)
             .move_to([-3.40, 0.28, 0]),
-            glow_ellipse(9.6, 4.4, (18, 0, 43), 248)
+            CH05_PLATES.glow_ellipse(9.6, 4.4, (18, 0, 43), 248)
             .move_to([-3.40, 1.02, 0]),
-            glow_ellipse(8.6, 3.2, (18, 0, 43), 250)
+            CH05_PLATES.glow_ellipse(8.6, 3.2, (18, 0, 43), 250)
             .move_to([-3.40, 0.85, 0]))
         # helium14-A hero symbol: giant ؟ ring hanging in the
         # sky over the building on a dashed crane cable.
@@ -775,7 +784,7 @@ class S53PostsBeforeBudget(Scene):
                            fill_color=C.BG, fill_opacity=0.82)
         hero_ring.move_to(hero_c)
         hero_q = qmark(size=165, color=GOLD).move_to(hero_c)
-        hero = Group(glow_ellipse(4.6, 4.6, (240, 180, 41), 120)
+        hero = Group(CH05_PLATES.glow_ellipse(4.6, 4.6, (240, 180, 41), 120)
                      .move_to(hero_c),
                      cable, hero_ring, hero_q)
         question = big("منين تندفع؟", size=70, color=CREAM)
@@ -798,7 +807,7 @@ class S53BBudgetTax10(Scene):
     comparison belongs to S53D, after Article 19 (S53C), in
     spoken order."""
     def construct(self):
-        plate_mob = plate2("filecabinets.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("filecabinets.jpg", focus=(0.5, 0.45),
                            darken=0.55, tint=0.34, sat=0.80, blur=2.0,
                            scrims=(("top", 0.76, 0.44), ("bottom", 0.80, 0.46),
                                    ("left", 0.55, 0.45), ("right", 0.55, 0.45)),
@@ -845,7 +854,7 @@ class S53ETwoBudgetDates(Scene):
     للثلاثاء تسعة وعشرين كانون الأول); the vertical rhythm
     is compressed so the strip breathes without crowding."""
     def construct(self):
-        plate_mob = plate2("s53e_budget_2027_dates.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("s53e_budget_2027_dates.jpg", focus=(0.5, 0.45),
                            darken=0.40, tint=0.34, sat=0.72, blur=2.4,
                            scrims=(("top", 0.82, 0.46),
                                    ("bottom", 0.86, 0.48),
@@ -879,7 +888,7 @@ class S53ETwoBudgetDates(Scene):
                               ("بيان المجلس: جلسة إضافية",
                                "للتصويت والإحالة"))
         clash = qmark(size=96, color=GOLD).move_to([0, 0.92, 0])
-        clash_pool = glow_ellipse(2.6, 2.6, (18, 0, 43), 235)
+        clash_pool = CH05_PLATES.glow_ellipse(2.6, 2.6, (18, 0, 43), 235)
         clash_pool.move_to([0, 0.92, 0])
         # helium14-A vertical rhythm: cards end -0.64,
         # «روايتان» -1.18, reports strip -2.02, update strip
@@ -932,7 +941,7 @@ class S53FCelebrityAdFees(Scene):
     Plate: phone_blank.jpg (CC BY-SA 4.0, documented
     SOURCES-ch11_14), the blank screen as the missing rate."""
     def construct(self):
-        plate_mob = plate2("s53f_celebrity_ad_fees.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("s53f_celebrity_ad_fees.jpg", focus=(0.5, 0.45),
                            darken=0.42, tint=0.32, sat=0.70, blur=2.6,
                            scrims=(("top", 0.84, 0.48),
                                    ("bottom", 0.86, 0.48),
@@ -958,7 +967,7 @@ class S53FCelebrityAdFees(Scene):
         hero_ring.move_to([0, -0.52, 0])
         hero_icon = deep_icon("megaphone-fill", CORAL, height=1.15)
         hero_icon.move_to(hero_ring.get_center())
-        hero = Group(glow_ellipse(4.2, 3.4, (251, 113, 133), 44)
+        hero = Group(CH05_PLATES.glow_ellipse(4.2, 3.4, (251, 113, 133), 44)
                      .move_to([0, -0.52, 0]),
                      hero_ring, hero_icon)
         norate_t = big("بلا نسبة منشورة تُحسب", size=68, color=CORAL)
@@ -988,7 +997,7 @@ class S53CArticle19Retain80(Scene):
     إدارية والاحتفاظ بثمانين بالمية من إيراداتها; تشمل
     وزارة الاقتصاد الرقمي إذا انقرت؟"""
     def construct(self):
-        plate_mob = plate2("s53c_article19_retain80.jpg", focus=(0.5, 0.5),
+        plate_mob = CH05_PLATES.plate2("s53c_article19_retain80.jpg", focus=(0.5, 0.5),
                            darken=0.38, tint=0.34, sat=0.72, blur=2.6,
                            scrims=(("top", 0.82, 0.46), ("bottom", 0.86, 0.48),
                                    ("left", 0.62, 0.48), ("right", 0.62, 0.48)),
@@ -1030,7 +1039,7 @@ class S53CArticle19Retain80(Scene):
         )
         frame_3d_safe(gauge_3d)
         gauge_3d.move_to([0, -1.80, 0])
-        _vig = glow_mob((18, 0, 43), 8.6, 235)
+        _vig = CH05_PLATES.glow_mob((18, 0, 43), 8.6, 235)
         _vig.scale_to_fit_height(3.2)
         _vig.move_to(gauge_3d.get_center())
         hero_vignette = Group(_vig, _vig.copy())
@@ -1052,7 +1061,7 @@ class S53DTax20CancelledVs10(Scene):
     القانون وطريقة الحساب مو مقارنة النسبتين وحدها. Bars at
     true 10:20 scale on one baseline, cancelled bar crossed."""
     def construct(self):
-        plate_mob = plate2("documents.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("documents.jpg", focus=(0.5, 0.45),
                            darken=0.48, tint=0.38, sat=0.70, blur=4.5,
                            scrims=(("top", 0.76, 0.44), ("bottom", 0.80, 0.46),
                                    ("left", 0.55, 0.45), ("right", 0.55, 0.45)),

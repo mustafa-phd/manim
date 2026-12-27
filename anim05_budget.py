@@ -77,6 +77,7 @@ class Chapter05(SyncedChapterScene):
     CAMERA_FOCUS_PUSHES = {
         "S32OilShare": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S34CustomsAlone": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S26MarketReality": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S35FarFromSecond": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
     }
     SHOTS = (

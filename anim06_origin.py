@@ -62,6 +62,7 @@ class Chapter06(SyncedChapterScene):
     word_cues = WORD_CUES
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
+        "S37Timeline": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.06, "run_time": 0.65, "restore": True},
         "S39Study133": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
         "S42VoteFirstMinister": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
         "S44CvVerdict": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
