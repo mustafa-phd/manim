@@ -15,7 +15,7 @@ Covers:
    - Full-color `brand/logo_nobg.png` (`ImageMobject`, never `SVGMobject`)
    - Strict `Noto Kufi Arabic` (`>= 42pt` post-scaling effective font size) & WCAG 2.2 AA contrast
    - Zero premature end-signals and zero banned disclaimers
-5. Reusable card/3D/loop-bridge primitives in `shorts/cards.py` (`load_short_kufi_pil_font`,
+5. Reusable card/3D/loop-bridge primitives in `video/shorts/cards.py` (`load_short_kufi_pil_font`,
    `vertical_3d_orbital_network`, `vertical_3d_tower_stack`, `vertical_loop_bridge_card`) and
    PEP 585/604 typing cleanliness.
 """
@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 from manim import ImageMobject, MarkupText, SVGMobject, ThreeDScene
 
-from shorts.cards import (
+from video.shorts.cards import (
     AR_FONT,
     load_short_kufi_pil_font,
     measure_effective_font_size,
@@ -38,7 +38,7 @@ from shorts.cards import (
     vertical_hook_card,
     vertical_loop_bridge_card,
 )
-from shorts.scene import (
+from video.shorts.scene import (
     DEFAULT_RETENTION_BEATS,
     IraqTrillionShortScene,
     LOGO_PNG_PATH,
@@ -55,7 +55,7 @@ from shorts.scene import (
     find_premature_end_signals,
     get_short_scene,
 )
-from shorts.theme import (
+from video.shorts.theme import (
     BOTTOM_EXCLUSION_RATIO,
     MIN_ARABIC_FONT_SIZE,
     PLATFORM_UI_EXCLUSION_Y,
@@ -376,8 +376,8 @@ def test_reusable_cards_3d_primitives_and_strict_kufi_pil_font():
 def test_pep585_604_typing_and_zero_banned_disclaimers_in_wave5c_files():
     legacy_typing_names = {"List", "Dict", "Tuple", "Set", "Optional", "Union", "Callable"}
     targets = (
-        REPO_ROOT / "shorts" / "scene.py",
-        REPO_ROOT / "shorts" / "cards.py",
+        REPO_ROOT / "video" / "shorts" / "scene.py",
+        REPO_ROOT / "video" / "shorts" / "cards.py",
         REPO_ROOT / "tests" / "test_shorts_loop_and_catalog.py",
     )
     for path in targets:

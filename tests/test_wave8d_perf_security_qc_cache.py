@@ -98,7 +98,7 @@ def test_pyproject_toml_discovers_root_and_template_without_shadowing():
 
 def test_audit_deliver_validates_shorts_palette_and_caption_readability(tmp_path, monkeypatch):
     import qc_local
-    import shorts.theme as shorts_theme
+    import video.shorts.theme as shorts_theme
 
     # 1. Shorts palette check passes on current HEAD
     pal_ok = qc_local.check_shorts_palette()

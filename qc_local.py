@@ -444,7 +444,7 @@ def parse_args(argv=None):
 def check_wcag_contrast():
     """Verify exhaustive WCAG 2.2 AA contrast across main theme and vertical Shorts palettes."""
     from pipeline import theme
-    from shorts import theme as shorts_theme
+    from video.shorts import theme as shorts_theme
 
     try:
         pairs = theme.validate_all_wcag_pairs()
@@ -631,7 +631,7 @@ def _find_premature_closing_promises(root):
                     f"video/script-round36.txt: premature future-dated closing promise {snippet!r}"
                 )
 
-    shots14_path = root / "chapters" / "shots14_tests.py"
+    shots14_path = root / "video" / "chapters" / "shots14_tests.py"
     if not shots14_path.is_file():
         shots14_path = root / "shots14_tests.py"
     if shots14_path.is_file():
@@ -653,7 +653,7 @@ def check_retention_pacing(
 ):
     """Audit literal & computed static holds across shots*.py/anim*.py and flag premature closing promises."""
     root = Path(repo_root)
-    chapters_dir = root / "chapters"
+    chapters_dir = root / "video" / "chapters"
     shot_files = sorted(
         list(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
     ) + sorted(root.glob("shots*.py"))
@@ -993,7 +993,7 @@ def _parse_caption_cues(path):
 
 def check_shorts_palette():
     """Validate all core Shorts foreground/background pairs via shorts.theme.validate_shorts_palette()."""
-    from shorts.theme import validate_shorts_palette
+    from video.shorts.theme import validate_shorts_palette
 
     try:
         report = validate_shorts_palette()
@@ -1006,13 +1006,13 @@ def check_shorts_palette():
         return {
             "ok": False,
             "pairs_checked": 0,
-            "violations": [f"shorts.theme.validate_shorts_palette() failed: {exc}"],
+            "violations": [f"video.shorts.theme.validate_shorts_palette() failed: {exc}"],
         }
 
 
 def check_captions_readability(deliver_dir):
     """Validate caption readability (WebVTT headers/BiDi, line count, line length, overlaps, CPS/duration)."""
-    from shorts.captions import validate_webvtt
+    from video.shorts.captions import validate_webvtt
 
     d_dir = Path(deliver_dir)
     violations = []

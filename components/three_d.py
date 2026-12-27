@@ -362,7 +362,8 @@ def orbital_network_3d(
 
     if center_label:
         c_lbl = big(str(center_label), size=safe_pt, color=label_fg)
-        c_lbl.move_to([0.0, -center_radius - 0.36, center_radius + 0.08])
+        ring_bottom_y = -(orbit_radius * math.cos(tilt_rad) + node_radius + 0.44)
+        c_lbl.move_to([0.0, ring_bottom_y, center_radius + 0.08])
         labels_grp.add(c_lbl)
 
     n = len(node_labels)
@@ -402,8 +403,9 @@ def orbital_network_3d(
             lbl = big(str(n_lbl), size=safe_pt, color=label_fg)
             if lbl.width > 2.4 and lbl.width > 0:
                 lbl.scale_to_fit_width(2.4)
+            x_off = (0.22 if x > 0.15 else (-0.22 if x < -0.15 else 0.0))
             y_off = (node_radius + 0.34) * (1.0 if y >= 0 else -1.0)
-            lbl.move_to(pos + np.array([0.0, y_off, node_radius + 0.08]))
+            lbl.move_to(pos + np.array([x_off, y_off, node_radius + 0.08]))
             labels_grp.add(lbl)
 
     network = VGroup(orbit_ring, connectors_grp, hub, nodes_grp, icons_grp, labels_grp)

@@ -310,7 +310,7 @@ def test_metadata_seo_sections_and_14_monotonic_chapters_aligned_with_script():
     ch_matches = re.findall(r"-\s+`(\d{2}):(\d{2})`\s+(.+)", m_ch.group(1))
 
     # Must match the 14-chapter canonical architecture (anim01..anim14)
-    anim_files = sorted((REPO_ROOT / "chapters").glob("anim[0-9][0-9]_*.py"))
+    anim_files = sorted((REPO_ROOT / "video" / "chapters").glob("anim[0-9][0-9]_*.py"))
     assert len(anim_files) == 14
     assert len(ch_matches) == 14, f"Expected 14 chapters matching anim01..anim14, got {len(ch_matches)}"
 

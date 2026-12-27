@@ -231,7 +231,7 @@ def test_qc_local_wires_shorts_palette_into_wcag_contrast(monkeypatch):
     assert "Shorts" in res["detail"]
 
     # If shorts.theme.validate_shorts_palette fails, check_wcag_contrast MUST fail
-    from shorts import theme as shorts_theme
+    from video.shorts import theme as shorts_theme
 
     def boom():
         raise ValueError("simulated Shorts WCAG failure")

@@ -185,7 +185,7 @@ ANIM_MODULES = [
 
 @pytest.mark.parametrize("mod_name", SHOT_MODULES + ANIM_MODULES)
 def test_all_chapter_modules_import_cleanly(mod_name):
-    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
     assert mod is not None
 
 
@@ -350,17 +350,17 @@ def test_audio_voiceover_sync_sfx_and_mastering_hooks(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_root_level_architecture_zero_surface_patches():
-    from chapters import anim01_opening
-    from chapters import anim05_budget
-    from chapters import anim06_origin
-    from chapters import anim07_boycott
+    from video.chapters import anim01_opening
+    from video.chapters import anim05_budget
+    from video.chapters import anim06_origin
+    from video.chapters import anim07_boycott
     from pipeline import common
     import components
     from pipeline import realmedia
-    from chapters import shots02_promises
-    from chapters import shots05_budget
-    from chapters import shots11_data
-    from chapters import shots13_gtmi
+    from video.chapters import shots02_promises
+    from video.chapters import shots05_budget
+    from video.chapters import shots11_data
+    from video.chapters import shots13_gtmi
 
     # 1. Unified PIL grading & shadow layer shared between realmedia and components.plates
     assert realmedia._shadow_layer is components.shadow_layer
@@ -429,13 +429,13 @@ def test_step2_shots_common_architecture_and_3d_guards():
     """Enforce Step 2 DAG purity, canonical asset paths, theme tokens, kinetic motion & 3D/icon upgrades."""
     import ast
 
-    shot_files = [REPO_ROOT / "chapters" / f"{name}.py" for name in SHOT_MODULES]
+    shot_files = [REPO_ROOT / "video" / "chapters" / f"{name}.py" for name in SHOT_MODULES]
     targets = shot_files + [REPO_ROOT / "pipeline" / "common.py"]
     keep_exports = {
-        "chapters/shots02_promises.py": {"W", "H", "qmark"},
-        "chapters/shots05_budget.py": {"W", "H", "pct_mark", "qmark"},
-        "chapters/shots11_data.py": {"W", "H", "_transition", "_reveal_text"},
-        "chapters/shots13_gtmi.py": {"hbar", "ring", "waffle", "column"},
+        "video/chapters/shots02_promises.py": {"W", "H", "qmark"},
+        "video/chapters/shots05_budget.py": {"W", "H", "pct_mark", "qmark"},
+        "video/chapters/shots11_data.py": {"W", "H", "_transition", "_reveal_text"},
+        "video/chapters/shots13_gtmi.py": {"hbar", "ring", "waffle", "column"},
         "pipeline/common.py": None,  # facade exports all
     }
     hex_re = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b")
@@ -491,11 +491,11 @@ def test_step2_shots_common_architecture_and_3d_guards():
         )
 
     # 4. Zero FadeIn on text in shots07_boycott.py
-    s07_src = (REPO_ROOT / "chapters" / "shots07_boycott.py").read_text(encoding="utf-8")
+    s07_src = (REPO_ROOT / "video" / "chapters" / "shots07_boycott.py").read_text(encoding="utf-8")
     assert "FadeIn(" not in s07_src, "shots07_boycott.py must not use FadeIn on Arabic text"
 
     # 5. Zero static wait(> 1.0) calls in shots11_data.py and shots14_tests.py
-    for fname in ("chapters/shots11_data.py", "chapters/shots14_tests.py"):
+    for fname in ("video/chapters/shots11_data.py", "video/chapters/shots14_tests.py"):
         stree = ast.parse((REPO_ROOT / fname).read_text(encoding="utf-8"), filename=fname)
         for node in ast.walk(stree):
             if (
@@ -521,11 +521,11 @@ def test_step2_shots_common_architecture_and_3d_guards():
 
     # 7. Upgraded shots wire true 3D components and bundled SVG icons
     expected_3d_hooks = {
-        "chapters/shots05_budget.py": ("radial_gauge_3d", "load_icon"),
-        "chapters/shots08_structure.py": ("orbital_network_3d", "building_tower_3d", "load_icon"),
-        "chapters/shots11_data.py": ("institutional_plaque_3d", "load_icon"),
-        "chapters/shots13_gtmi.py": ("bar_chart_3d", "institutional_plaque_3d", "load_icon"),
-        "chapters/shots14_tests.py": ("institutional_plaque_3d", "load_icon"),
+        "video/chapters/shots05_budget.py": ("radial_gauge_3d", "load_icon"),
+        "video/chapters/shots08_structure.py": ("orbital_network_3d", "building_tower_3d", "load_icon"),
+        "video/chapters/shots11_data.py": ("institutional_plaque_3d", "load_icon"),
+        "video/chapters/shots13_gtmi.py": ("bar_chart_3d", "institutional_plaque_3d", "load_icon"),
+        "video/chapters/shots14_tests.py": ("institutional_plaque_3d", "load_icon"),
     }
     for fname, tokens in expected_3d_hooks.items():
         txt = (REPO_ROOT / fname).read_text(encoding="utf-8")
@@ -579,9 +579,9 @@ def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
     by_name, by_file = build_video.discover_shot_classes()
     assert len(by_file) == 14
     assert len(by_name) >= 100
-    assert by_name["S01Hook"][0] == "chapters/shots01_opening.py"
-    assert by_name["S02NoLaw"][0] == "chapters/shots01_opening.py"
-    assert by_name["S105Engagement25"][0] == "chapters/shots13_gtmi.py"
+    assert by_name["S01Hook"][0] == "video/chapters/shots01_opening.py"
+    assert by_name["S02NoLaw"][0] == "video/chapters/shots01_opening.py"
+    assert by_name["S105Engagement25"][0] == "video/chapters/shots13_gtmi.py"
 
     # 2. Single-shot diff hunk maps ONLY to the modified shot, never untouched shots
     s02_file, s02_start, s02_end = by_name["S02NoLaw"]
@@ -594,7 +594,7 @@ def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
         "+        self.wait(0.2)\n"
     )
     detected = build_video.parse_git_diff_modified_shots(single_shot_diff, by_file)
-    assert detected == [("chapters/shots01_opening.py", "S02NoLaw")]
+    assert detected == [("video/chapters/shots01_opening.py", "S02NoLaw")]
 
     # 3. Pure deletion hunk (count=0) still maps to the enclosing shot class
     s105_file, s105_start, s105_end = by_name["S105Engagement25"]
@@ -607,7 +607,7 @@ def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
         "-        pass\n"
     )
     assert build_video.parse_git_diff_modified_shots(deletion_diff, by_file) == [
-        ("chapters/shots13_gtmi.py", "S105Engagement25")
+        ("video/chapters/shots13_gtmi.py", "S105Engagement25")
     ]
 
     # 4. Non-shot file diffs return empty list (never trigger untouched shot renders)
@@ -620,21 +620,21 @@ def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
     )
     assert build_video.parse_git_diff_modified_shots(non_shot_diff, by_file) == []
 
-    # 5. Module-level edit in chapters/shots03_cloud.py affects only chapters/shots03_cloud.py classes
+    # 5. Module-level edit in video/chapters/shots03_cloud.py affects only video/chapters/shots03_cloud.py classes
     mod_level_diff = (
-        "diff --git a/chapters/shots03_cloud.py b/chapters/shots03_cloud.py\n"
-        "--- a/chapters/shots03_cloud.py\n"
-        "+++ b/chapters/shots03_cloud.py\n"
+        "diff --git a/video/chapters/shots03_cloud.py b/video/chapters/shots03_cloud.py\n"
+        "--- a/video/chapters/shots03_cloud.py\n"
+        "+++ b/video/chapters/shots03_cloud.py\n"
         "@@ -1,1 +1,2 @@\n"
         "+# module-level tweak\n"
     )
     mod_hits = build_video.parse_git_diff_modified_shots(mod_level_diff, by_file)
-    assert len(mod_hits) == len(by_file["chapters/shots03_cloud.py"])
-    assert all(f == "chapters/shots03_cloud.py" for f, _ in mod_hits)
+    assert len(mod_hits) == len(by_file["video/chapters/shots03_cloud.py"])
+    assert all(f == "video/chapters/shots03_cloud.py" for f, _ in mod_hits)
 
     # 6. resolve_smoke_targets respects --shots, --modified-only, and --all-smoke
     assert build_video.resolve_smoke_targets(shots="S02NoLaw") == [
-        ("chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png")
+        ("video/chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png")
     ]
     with pytest.raises(ValueError, match="Unknown shot class"):
         build_video.resolve_smoke_targets(shots="S999NonExistent")

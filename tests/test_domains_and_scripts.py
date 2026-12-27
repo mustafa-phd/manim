@@ -227,10 +227,10 @@ def test_single_canonical_script_no_dual_script_drift():
 def test_canonical_script_opening_and_chapter_word_cues_aligned():
     script_text = CANONICAL_SCRIPT.read_text(encoding="utf-8")
     for anim_file in (
-        "chapters/anim01_opening.py",
-        "chapters/anim05_budget.py",
-        "chapters/anim06_origin.py",
-        "chapters/anim07_boycott.py",
+        "video/chapters/anim01_opening.py",
+        "video/chapters/anim05_budget.py",
+        "video/chapters/anim06_origin.py",
+        "video/chapters/anim07_boycott.py",
     ):
         path = REPO_ROOT / anim_file
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

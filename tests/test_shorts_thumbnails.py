@@ -30,11 +30,11 @@ import pytest
 from manim import ImageMobject, MarkupText, SVGMobject, ThreeDScene
 from PIL import Image
 
-import shorts.cards as shorts_cards
-import shorts.theme as shorts_theme
+import video.shorts.cards as shorts_cards
+import video.shorts.theme as shorts_theme
 from pipeline import theme as root_theme
 from pipeline import thumbnail_gen
-from shorts.captions import (
+from video.shorts.captions import (
     BRIGHT_FRAME_HEX,
     DEFAULT_CAPTION_STYLE,
     LRI,
@@ -46,7 +46,7 @@ from shorts.captions import (
     validate_webvtt,
     verify_caption_bright_frame_contrast,
 )
-from shorts.cards import (
+from video.shorts.cards import (
     AR_FONT,
     discover_icon_path,
     ensure_noto_kufi_available,
@@ -66,14 +66,14 @@ from shorts.cards import (
     vertical_hook_card,
     vertical_metric_card,
 )
-from shorts.scene import (
+from video.shorts.scene import (
     DEFAULT_RETENTION_BEATS,
     IraqTrillionShortScene,
     LOGO_PNG_PATH,
     LOGO_SVG_PATH,
     VerticalShortScene,
 )
-from shorts.theme import (
+from video.shorts.theme import (
     BOTTOM_EXCLUSION_RATIO,
     DARK_INDIGO,
     FRAME_HEIGHT,
@@ -378,10 +378,10 @@ def test_no_image_sources_md_exists_or_referenced():
     assert not (REPO_ROOT / forbidden_name).exists()
 
     created_files = [
-        REPO_ROOT / "shorts" / "__init__.py",
-        REPO_ROOT / "shorts" / "theme.py",
-        REPO_ROOT / "shorts" / "cards.py",
-        REPO_ROOT / "shorts" / "scene.py",
+        REPO_ROOT / "video" / "shorts" / "__init__.py",
+        REPO_ROOT / "video" / "shorts" / "theme.py",
+        REPO_ROOT / "video" / "shorts" / "cards.py",
+        REPO_ROOT / "video" / "shorts" / "scene.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         DEFAULT_MANIFEST_JSON,
     ]
@@ -412,7 +412,7 @@ def test_zero_forbidden_illustration_disclaimer_phrase():
     )
 
     text_targets = [
-        *sorted((REPO_ROOT / "shorts").glob("*.py")),
+        *sorted((REPO_ROOT / "video" / "shorts").glob("*.py")),
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         REPO_ROOT / "tests" / "test_shorts_thumbnails.py",
         *sorted(
@@ -449,7 +449,7 @@ def test_shorts_strict_noto_kufi_arabic_enforcement(monkeypatch):
             short_pct("94", font=bad_font)
 
     # AST audit of all shorts/*.py: every MarkupText call must specify `font=`, zero Text() calls
-    for py_file in sorted((REPO_ROOT / "shorts").glob("*.py")):
+    for py_file in sorted((REPO_ROOT / "video" / "shorts").glob("*.py")):
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):

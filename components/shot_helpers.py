@@ -420,13 +420,20 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
         scr_draw.rounded_rectangle([42, 38, 86, 56], 5, outline=(235, 242, 255, 200), width=2)
         scr_draw.rounded_rectangle([46, 42, 76, 52], 3, fill=(74, 222, 128, 230))
 
+        from PIL import features as _pil_features
+        _use_raqm = bool(_pil_features.check("raqm"))
+
         def _shape_ar(txt: str) -> str:
+            if _use_raqm:
+                return txt
             try:
                 import arabic_reshaper
                 from bidi.algorithm import get_display
                 return get_display(arabic_reshaper.reshape(txt))
             except Exception:
                 return txt
+
+        _rtl_kw = {"direction": "rtl"} if _use_raqm else {}
 
         if dots and (screen_title or screen_subtitle):
             scr_draw.rounded_rectangle(
@@ -440,14 +447,14 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
                 sub_font = load_kufi_pil_font(32, weight="Bold")
                 if screen_title:
                     t_shaped = _shape_ar(screen_title)
-                    tb = scr_draw.textbbox((0, 0), t_shaped, font=title_font)
+                    tb = scr_draw.textbbox((0, 0), t_shaped, font=title_font, **_rtl_kw)
                     tw = tb[2] - tb[0]
-                    scr_draw.text(((sw - tw) // 2, 180), t_shaped, font=title_font, fill=(255, 247, 230, 250))
+                    scr_draw.text(((sw - tw) // 2, 180), t_shaped, font=title_font, fill=(255, 247, 230, 250), **_rtl_kw)
                 if screen_subtitle:
                     s_shaped = _shape_ar(screen_subtitle)
-                    sb = scr_draw.textbbox((0, 0), s_shaped, font=sub_font)
+                    sb = scr_draw.textbbox((0, 0), s_shaped, font=sub_font, **_rtl_kw)
                     sw_txt = sb[2] - sb[0]
-                    scr_draw.text(((sw - sw_txt) // 2, 272), s_shaped, font=sub_font, fill=(124, 247, 227, 250))
+                    scr_draw.text(((sw - sw_txt) // 2, 272), s_shaped, font=sub_font, fill=(124, 247, 227, 250), **_rtl_kw)
             except Exception:
                 pass
 

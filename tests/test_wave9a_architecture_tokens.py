@@ -6,7 +6,7 @@ Verifies:
 3. Zero upward `components/ -> root` static imports (`theme`, `arabic_text`, `realmedia`, `common`, `audio_master`, `media_selector`).
 4. PEP 562 lazy `components/__init__.py`: importing `components`, `components.tokens`, `components.icons`, or `components.cues`
    does NOT eagerly import `manim` or `numpy`.
-5. Unified design tokens across `theme.py`, `shorts/theme.py`, and `thumbnail_gen.py` with WCAG 2.2 AA compliance
+5. Unified design tokens across `theme.py`, `video/shorts/theme.py`, and `thumbnail_gen.py` with WCAG 2.2 AA compliance
    and ZERO raw hex color literals across `components/*.py` (except leaf `tokens.py`), `shorts/*.py`, and `thumbnail_gen.py`.
 6. Canonical deduplicated helpers (`hex_to_rgb`, `rgb_luminance`, `alpha_composite_hex`, `contrast_ratio_rgb`,
    `resolve_kufi_font_path`, `load_kufi_pil_font`, `ChapterPlateEngine`, `make_radial_glow_image`).
@@ -160,7 +160,7 @@ def test_lazy_imports_do_not_load_manim_or_numpy(import_stmt: str):
 # ---------------------------------------------------------------------------
 
 def test_unified_design_tokens_and_wcag_aa():
-    import shorts.theme as st
+    import video.shorts.theme as st
     from pipeline import theme
     from pipeline import thumbnail_gen as tg
 
@@ -189,7 +189,7 @@ def test_zero_raw_hex_literals_in_components_shorts_and_thumbnail():
     must flow through theme.C tokens with zero hardcoded #RGB/#RRGGBB hex string literals."""
     targets = [
         *[p for p in sorted((REPO_ROOT / "components").glob("*.py")) if p.name != "tokens.py"],
-        *sorted((REPO_ROOT / "shorts").glob("*.py")),
+        *sorted((REPO_ROOT / "video" / "shorts").glob("*.py")),
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
     ]
     found: list[str] = []
@@ -212,7 +212,7 @@ def test_canonical_helpers_shared_not_duplicated():
     import components.plates as comp_plates
     import components.shot_helpers as shot_helpers
     from pipeline import realmedia
-    import shorts.theme as st
+    import video.shorts.theme as st
     from pipeline import theme
     from pipeline import thumbnail_gen as tg
 
@@ -287,7 +287,7 @@ def test_zero_deprecated_typing_abcs_in_wave9a_scope():
         REPO_ROOT / "build_video.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         *sorted((REPO_ROOT / "components").glob("*.py")),
-        *sorted((REPO_ROOT / "shorts").glob("*.py")),
+        *sorted((REPO_ROOT / "video" / "shorts").glob("*.py")),
     ]
     violations: list[str] = []
     for path in scoped:
@@ -315,7 +315,7 @@ def test_owner_standards_strict_kufi_and_terminology():
         REPO_ROOT / "pipeline" / "arabic_text.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         *sorted((REPO_ROOT / "components").glob("*.py")),
-        *sorted((REPO_ROOT / "shorts").glob("*.py")),
+        *sorted((REPO_ROOT / "video" / "shorts").glob("*.py")),
     ]
     for path in scoped:
         text = path.read_text(encoding="utf-8")
@@ -378,12 +378,12 @@ def test_plates_always_load_real_photos_and_fallback_to_clean_dark_indigo(tmp_pa
 def test_visual_simplicity_no_pyramid_tower_or_cluttered_icon_stacks():
     """Verify maximum visual simplicity:
     - building_tower_3d uses uniform non-tapering geometry (no stepped pyramid)
-    - shorts/cards.py load_multicolor_icon has clean circular frame + single icon (no floating dot)
+    - video/shorts/cards.py load_multicolor_icon has clean circular frame + single icon (no floating dot)
     - components/icons.py exposes simple_icon()
-    - shorts/scene.py _build_studio_backdrop has zero yellow/gold procedural circles
+    - video/shorts/scene.py _build_studio_backdrop has zero yellow/gold procedural circles
     """
     from components import icons, three_d
-    from shorts.cards import load_multicolor_icon
+    from video.shorts.cards import load_multicolor_icon
 
     # 1. building_tower_3d has uniform widths across all tiers (no pyramid taper)
     tower = three_d.building_tower_3d(
@@ -406,8 +406,8 @@ def test_visual_simplicity_no_pyramid_tower_or_cluttered_icon_stacks():
     simple = icons.simple_icon("file-lines")
     assert simple.width > 0 and simple.height > 0
 
-    # 4. shorts/scene.py _build_studio_backdrop has no procedural glow_gold/glow_top/glow_mid circles
-    scene_src = (REPO_ROOT / "shorts" / "scene.py").read_text(encoding="utf-8")
+    # 4. video/shorts/scene.py _build_studio_backdrop has no procedural glow_gold/glow_top/glow_mid circles
+    scene_src = (REPO_ROOT / "video" / "shorts" / "scene.py").read_text(encoding="utf-8")
     assert "glow_gold" not in scene_src
     assert "glow_top" not in scene_src
 

@@ -32,7 +32,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
-SHOT_MODULES = ("chapters/shots03_cloud.py", "chapters/shots04_money.py")
+SHOT_MODULES = ("video/chapters/shots03_cloud.py", "video/chapters/shots04_money.py")
 ANIM_MODULES = ("anim03_cloud", "anim04_money")
 
 # Natural Iraqi narration rate established by arc audit (4,423 words / 1,721.4s = 2.5694 w/s)
@@ -233,7 +233,7 @@ def test_every_shot_in_ch03_ch04_stays_within_200_arabic_char_budget(filename: s
 @pytest.mark.parametrize("anim_mod_name", ANIM_MODULES)
 def test_anim03_and_anim04_cue_sync_and_shot_references(anim_mod_name: str):
     script_text = _load_script()
-    mod = importlib.import_module(anim_mod_name if "." in anim_mod_name else f"chapters.{anim_mod_name}")
+    mod = importlib.import_module(anim_mod_name if "." in anim_mod_name else f"video.chapters.{anim_mod_name}")
 
     word_cues = getattr(mod, "WORD_CUES", None)
     assert word_cues and len(word_cues) >= 15, f"Missing or too few WORD_CUES in {anim_mod_name}"
@@ -278,7 +278,7 @@ def test_refactored_ch03_ch04_shots_construct_with_3d_primitives_and_kufi_font(
     module_name: str,
     scene_name: str,
 ):
-    mod = importlib.import_module(module_name if "." in module_name else f"chapters.{module_name}")
+    mod = importlib.import_module(module_name if "." in module_name else f"video.chapters.{module_name}")
     scene_cls = getattr(mod, scene_name)
     scene = scene_cls()
     scene.construct()

@@ -26,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-SHOT_FILES = sorted((REPO_ROOT / "chapters").glob("shots[0-9][0-9]_*.py"))
+SHOT_FILES = sorted((REPO_ROOT / "video" / "chapters").glob("shots[0-9][0-9]_*.py"))
 
 # Helper function names that attach an image-backed background plate to a Scene
 BG_PLATE_CALLS = {
@@ -339,9 +339,9 @@ def test_all_plate_engines_configured_and_render_at_4k(tmp_path):
     import components.plates as plates
     from pipeline import media_selector
     from pipeline import realmedia
-    from chapters import shots02_promises
-    from chapters import shots05_budget
-    from chapters import shots11_data
+    from video.chapters import shots02_promises
+    from video.chapters import shots05_budget
+    from video.chapters import shots11_data
 
     assert (plates.DEFAULT_W, plates.DEFAULT_H) == (3840, 2160)
     assert (realmedia.DEFAULT_W, realmedia.DEFAULT_H) == (3840, 2160)
@@ -423,7 +423,7 @@ def test_all_discovered_assets_have_semantic_themes_and_4k_manifest_entries():
 
 def test_pr12_preserved_and_institutional_guardrails():
     # PR #12: S01Hook uses oil.jpg and S02NoLaw uses paper.jpg
-    s01_src = (REPO_ROOT / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
+    s01_src = (REPO_ROOT / "video" / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
     tree = ast.parse(s01_src)
     classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
     assert "oil" in _extract_bg_image_stems(classes["S01Hook"])
