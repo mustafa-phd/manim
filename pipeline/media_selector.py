@@ -35,6 +35,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
@@ -133,7 +134,12 @@ _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 # Manifest content-hash screening cache version (bump whenever screening/classification rules change)
 SCREENING_SCHEMA_VERSION = 1
 DEFAULT_RESOLVE_WORKERS = 6
+MAX_RESOLVE_WORKERS = 16
 MAX_CONCURRENT_PER_HOST = 3
+DNS_CACHE_TTL_SECONDS = 300.0
+DNS_CACHE_MAX_ENTRIES = 256
+_DNS_CACHE_LOCK = threading.Lock()
+_DNS_CACHE: OrderedDict[tuple[str, int, int], tuple[float, tuple[str, ...], tuple]] = OrderedDict()
 _MAX_THREAD_SESSIONS = 32
 _MANIFEST_CACHE_LOCK = threading.Lock()
 _MANIFEST_INDEX_CACHE: dict[str, tuple[int, int, dict[str, dict]]] = {}
@@ -707,13 +713,61 @@ def is_blacklisted_media_url(url: str, attribution: str = "") -> bool:
     return any(pat in haystack for pat in BLACKLISTED_PHOTO_PATTERNS)
 
 
-def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True):
+def clear_dns_cache() -> None:
+    """Clear the thread-safe validated DNS cache (used by tests and TTL refreshes)."""
+    with _DNS_CACHE_LOCK:
+        _DNS_CACHE.clear()
+
+
+def _lookup_cached_dns(host: str, port: int) -> tuple[list[str], list] | None:
+    """Return cached validated `(ips, addrinfo)` for `(host, port)` if present and unexpired.
+
+    Keyed by `(host, port, id(socket.getaddrinfo))` so monkeypatched DNS resolvers in tests
+    stay isolated while repeated lookups against the active resolver avoid redundant DNS
+    round-trips. Re-validates every cached IP against `_is_ip_blocked` on hit.
+    """
+    cache_key = (host, port, id(socket.getaddrinfo))
+    now = time.monotonic()
+    with _DNS_CACHE_LOCK:
+        entry = _DNS_CACHE.get(cache_key)
+        if entry is None:
+            return None
+        expires_at, ips_tuple, infos_tuple = entry
+        if now >= expires_at:
+            _DNS_CACHE.pop(cache_key, None)
+            return None
+        _DNS_CACHE.move_to_end(cache_key)
+    for ip_str in ips_tuple:
+        if _is_ip_blocked(ipaddress.ip_address(ip_str)):
+            with _DNS_CACHE_LOCK:
+                _DNS_CACHE.pop(cache_key, None)
+            return None
+    return list(ips_tuple), list(infos_tuple)
+
+
+def _store_cached_dns(host: str, port: int, validated_ips: list[str], pinned_addrinfo: list) -> None:
+    """Store validated public DNS records in the bounded thread-safe TTL/LRU cache."""
+    if not validated_ips or not pinned_addrinfo or DNS_CACHE_TTL_SECONDS <= 0 or DNS_CACHE_MAX_ENTRIES <= 0:
+        return
+    cache_key = (host, port, id(socket.getaddrinfo))
+    expires_at = time.monotonic() + float(DNS_CACHE_TTL_SECONDS)
+    with _DNS_CACHE_LOCK:
+        _DNS_CACHE[cache_key] = (expires_at, tuple(validated_ips), tuple(pinned_addrinfo))
+        _DNS_CACHE.move_to_end(cache_key)
+        while len(_DNS_CACHE) > DNS_CACHE_MAX_ENTRIES:
+            _DNS_CACHE.popitem(last=False)
+
+
+def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True, use_dns_cache=True):
     """Single-resolution URL & DNS validator preventing DNS rebinding between check and fetch.
 
     Blocks non-HTTPS schemes, embedded credentials, non-443 ports, non-allowlisted domains,
     blacklisted branded server-rack signage photos, literal IP addresses, and any hostname
     resolving via DNS to non-global IPs (including CGNAT 100.64.0.0/10, private, loopback,
     link-local, multicast, reserved, unspecified).
+
+    Uses a bounded thread-safe TTL/LRU DNS cache for validated public IPs on allowlisted
+    domains to eliminate redundant DNS round-trips while preserving strict SSRF IP checks.
 
     Returns `(validated_url, validated_ips, pinned_addrinfo)`.
     """
@@ -728,25 +782,31 @@ def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True)
     pinned_addrinfo = []
     if resolve_dns:
         port = parsed.port or 443
-        try:
-            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except OSError as exc:
-            raise ValueError(f"DNS resolution failed for {host!r}: {exc}") from exc
-        if not infos:
-            raise ValueError(f"DNS resolution returned no addresses for {host!r}")
-        for info in infos:
-            _family, _socktype, _proto, _canonname, sockaddr = info
-            ip_str = sockaddr[0].split("%", 1)[0]
+        cached = _lookup_cached_dns(host, port) if use_dns_cache else None
+        if cached is not None:
+            validated_ips, pinned_addrinfo = cached
+        else:
             try:
-                ip_obj = ipaddress.ip_address(ip_str)
-            except ValueError as exc:
-                raise ValueError(f"Unparseable resolved IP {ip_str!r} for {host!r}") from exc
-            if _is_ip_blocked(ip_obj):
-                raise ValueError(
-                    f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}"
-                )
-            validated_ips.append(str(ip_obj))
-            pinned_addrinfo.append(info)
+                infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            except OSError as exc:
+                raise ValueError(f"DNS resolution failed for {host!r}: {exc}") from exc
+            if not infos:
+                raise ValueError(f"DNS resolution returned no addresses for {host!r}")
+            for info in infos:
+                _family, _socktype, _proto, _canonname, sockaddr = info
+                ip_str = sockaddr[0].split("%", 1)[0]
+                try:
+                    ip_obj = ipaddress.ip_address(ip_str)
+                except ValueError as exc:
+                    raise ValueError(f"Unparseable resolved IP {ip_str!r} for {host!r}") from exc
+                if _is_ip_blocked(ip_obj):
+                    raise ValueError(
+                        f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}"
+                    )
+                validated_ips.append(str(ip_obj))
+                pinned_addrinfo.append(info)
+            if use_dns_cache:
+                _store_cached_dns(host, port, validated_ips, pinned_addrinfo)
     return clean_url, validated_ips, pinned_addrinfo
 
 
@@ -2693,6 +2753,71 @@ def _build_concrete_fallback_queries(query, context_ar="", motif=""):
     return deduped[:2]
 
 
+def fetch_pixabay_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+    """Search Pixabay commercial-safe photo API (pixabay.com) when PIXABAY_API_KEY is configured."""
+    api_key = os.environ.get("PIXABAY_API_KEY", "").strip()
+    if not api_key:
+        return []
+    api = "https://pixabay.com/api/"
+    if not is_url_allowed(api, allowed_domains):
+        msg = f"Pixabay API domain not in allowlist: {api}"
+        if raise_on_error:
+            raise ValueError(msg)
+        logger.warning(msg)
+        return []
+    params = {
+        "key": api_key,
+        "q": query,
+        "image_type": "photo",
+        "orientation": "horizontal",
+        "safesearch": "true",
+        "per_page": 10,
+    }
+    headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
+    try:
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            msg = f"Pixabay API returned HTTP {resp.status_code} for query={query!r}"
+            if raise_on_error:
+                raise RuntimeError(msg)
+            logger.warning(msg)
+            return []
+        hits = resp.json().get("hits") or []
+    except Exception as exc:
+        if raise_on_error:
+            raise
+        logger.warning("Pixabay candidate search failed for %r: %s", query, exc)
+        return []
+
+    candidates = []
+    for item in hits:
+        url = str(item.get("imageURL") or item.get("fullHDURL") or item.get("largeImageURL") or "").strip()
+        if not url or not is_url_allowed(url, allowed_domains):
+            continue
+        w = int(item.get("imageWidth") or item.get("webformatWidth") or 0)
+        h = int(item.get("imageHeight") or item.get("webformatHeight") or 0)
+        if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+            continue
+        tags = str(item.get("tags") or "")
+        creator = str(item.get("user") or "Pixabay Contributor")
+        title = tags or f"Pixabay photo {item.get('id', '')}"
+        if not is_metadata_clean(title=title, description=tags, license_name="Pixabay License", url=url):
+            continue
+        candidates.append({
+            "url": url,
+            "source_domain": urlparse(url).netloc,
+            "license": "Pixabay License",
+            "attribution": f"{creator[:80]} via Pixabay ({tags[:80]})",
+            "title": title,
+            "description": tags,
+            "categories": "",
+            "width": w,
+            "height": h,
+            "is_4k": bool(w >= NATIVE_4K_WIDTH and h >= NATIVE_4K_HEIGHT),
+        })
+    return candidates
+
+
 def fetch_multidomain_4k_candidates(
     query,
     allowed_domains=None,
@@ -2703,22 +2828,30 @@ def fetch_multidomain_4k_candidates(
     timeout=8,
     error_sink=None,
     include_unaccepted=False,
+    extra_providers=None,
 ):
     """Deterministic multi-domain 4K real-photograph aggregator & semantic ranker.
 
-    Queries Wikimedia Commons, Openverse (api.openverse.org), and Library of Congress
-    (www.loc.gov) strictly within `assets/image-source-domains.txt`, progressively broadening
-    to concise literal-subject queries when the primary query yields zero accepted real
-    photographs, scores every candidate with `score_candidate_relevance()`, rejects
-    editorially unsafe, abstract/geometric, or semantically mismatched hits, and
-    deterministically sorts by (accepted, semantic_score, is_4k, width, url).
+    Queries Wikimedia Commons, Openverse (api.openverse.org), Library of Congress
+    (www.loc.gov), and Pixabay (pixabay.com when PIXABAY_API_KEY is configured) plus any
+    configured `extra_providers` strictly within `assets/image-source-domains.txt`,
+    progressively broadening to concise literal-subject queries when the primary query
+    yields zero accepted real photographs, scores every candidate with
+    `score_candidate_relevance()`, rejects editorially unsafe, abstract/geometric, or
+    semantically mismatched hits, and deterministically sorts by
+    `(accepted, semantic_score, is_4k, width, url)`.
     """
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
-    providers = (
+    providers = [
         ("wikimedia_search", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates, True),
         ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates, False),
         ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates, False),
-    )
+    ]
+    if os.environ.get("PIXABAY_API_KEY", "").strip():
+        providers.append(("pixabay_search", "https://pixabay.com/api/", fetch_pixabay_candidates, False))
+    if extra_providers:
+        for stage_name, api_url, fetcher in extra_providers:
+            providers.append((stage_name, api_url, fetcher, False))
 
     def _query_and_score(search_query, seen_urls, record_errors=True):
         active_providers = [
@@ -3895,14 +4028,14 @@ def resolve_all_assets(
     cache_lock = threading.Lock()
 
     if workers is None:
-        effective_workers = DEFAULT_RESOLVE_WORKERS if fetch_remote else 1
+        effective_workers = DEFAULT_RESOLVE_WORKERS
     else:
-        effective_workers = max(1, int(workers))
+        effective_workers = max(1, min(int(workers), MAX_RESOLVE_WORKERS))
 
     ordered_items = list(discovered.items())
     results_by_rel: dict[str, dict] = {}
 
-    if effective_workers <= 1 or not fetch_remote:
+    if effective_workers <= 1:
         for rel_path, shots in ordered_items:
             meta = ensure_asset(
                 rel_path,
@@ -4093,15 +4226,36 @@ def main():
     parser.add_argument("--write-manifest", action="store_true", help="Write assets/media_manifest.json.")
     parser.add_argument("--preflight", action="store_true", help="Audit assets/media_manifest.json for missing/fallback photos.")
     parser.add_argument(
+        "--manifest",
+        type=str,
+        default=None,
+        help="Optional manifest JSON path for --preflight (default: assets/media_manifest.json).",
+    )
+    parser.add_argument(
+        "--real-dir",
+        type=str,
+        default=None,
+        help="Optional real assets directory for --preflight (default: assets/real).",
+    )
+    parser.add_argument(
         "--workers",
         type=int,
         default=None,
-        help=f"Bounded concurrent worker count for remote resolution (default: {DEFAULT_RESOLVE_WORKERS}).",
+        help=f"Bounded concurrent worker count for online/offline asset resolution (default: {DEFAULT_RESOLVE_WORKERS}, max: {MAX_RESOLVE_WORKERS}).",
     )
     args = parser.parse_args()
     if args.preflight:
-        report = preflight_media_manifest()
+        report = preflight_media_manifest(
+            manifest_path=Path(args.manifest) if args.manifest else None,
+            real_dir=Path(args.real_dir) if args.real_dir else None,
+        )
         print(json.dumps(report, ensure_ascii=False, indent=2))
+        if (
+            not report.get("manifest_exists")
+            or report.get("missing_files")
+            or not report.get("ready_for_real_4k")
+        ):
+            sys.exit(1)
         return
     if args.resolve or args.write_manifest:
         records = resolve_all_assets(
