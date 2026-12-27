@@ -22,14 +22,17 @@ from manim import (
     UP,
     Circle,
     Line,
+    MarkupText,
     Mobject,
     Scene,
     SVGMobject,
+    Text,
     VGroup,
     config,
 )
 
 from shorts.cards import (
+    AR_FONT,
     short_pop_in,
     short_write_rtl,
     vertical_bridge_cta_card,
@@ -317,11 +320,24 @@ class VerticalShortScene(Scene):
                 if _boxes_overlap(cbx, _bbox(mob), pad=0.04):
                     errors.append(f"Caption bar overlaps Content[{idx}].")
 
-        # 5. Arabic font size >= 42pt & WCAG 2.2 AA contrast audit across family
+        # 5. Arabic font size >= 42pt, strict Noto Kufi Arabic font family, & WCAG 2.2 AA contrast audit
         audited_fonts = 0
+        audited_font_families = 0
         audited_contrasts = 0
         for root in all_audit_mobs:
             for m in root.get_family():
+                if isinstance(m, Text):
+                    errors.append(
+                        f"Forbidden manim.Text mobject detected; use MarkupText with {AR_FONT!r}."
+                    )
+                if isinstance(m, MarkupText):
+                    audited_font_families += 1
+                    mob_font = getattr(m, "font", None)
+                    mob_family = getattr(m, "font_family", mob_font)
+                    if mob_font != AR_FONT or mob_family != AR_FONT:
+                        errors.append(
+                            f"MarkupText font {mob_font!r} / {mob_family!r} is not strictly {AR_FONT!r}."
+                        )
                 fsize = getattr(m, "arabic_font_size", None)
                 if fsize is not None:
                     audited_fonts += 1
@@ -338,6 +354,7 @@ class VerticalShortScene(Scene):
             "errors": errors,
             "aspect_ratio": round(frame_ratio, 4),
             "audited_fonts": audited_fonts,
+            "audited_font_families": audited_font_families,
             "audited_contrasts": audited_contrasts,
             "beats_count": len(self.beat_timeline),
         }
