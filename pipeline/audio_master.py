@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Audio Mastering, Voiceover Word-Cue Sync, Procedural Institutional SFX,
 Chapter Timeline Merging, Lossless Mezzanine Concatenation, Loudness Normalization
-(-14 LUFS), 4K60 Master & Native 9:16 Vertical Shorts Packaging.
+(-14 LUFS), 4K60/8K60 Master & Standalone Multi-Language Audio (MLA) Export.
 
 Wraps the studio scripts in `template/scripts/` (`align_sentences.py`,
 `finalize.py`, `captions.py`, `package_delivery.py`) with hardened, zero-drift,
@@ -15,6 +15,7 @@ import concurrent.futures
 import copy
 import functools
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -43,7 +44,43 @@ SFX_DIR = AUDIO_DIR / "sfx"
 BUILD_DIR = REPO_ROOT / "build"
 DIST_DIR = REPO_ROOT / "dist"
 DELIVER_DIR = DIST_DIR
-SCRIPT_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
+DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
+_EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+
+def _load_episode_config_module(episode_slug: str = DEFAULT_EPISODE_SLUG):
+    """Load `videos/<episode_slug>/episode_config.py` if present, else return None."""
+    slug = str(episode_slug or "").strip()
+    if not _EPISODE_SLUG_RE.match(slug):
+        raise ValueError(f"Invalid episode slug {episode_slug!r}")
+    cfg_path = REPO_ROOT / "videos" / slug / "episode_config.py"
+    if not cfg_path.is_file():
+        return None
+    mod_name = f"_am_episode_config_{slug.replace('-', '_')}"
+    spec = importlib.util.spec_from_file_location(mod_name, cfg_path)
+    if spec is None or spec.loader is None:  # pragma: no cover
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def resolve_episode_script_path(episode_slug: str = DEFAULT_EPISODE_SLUG) -> Path:
+    """Resolve the canonical narration script path for `episode_slug`."""
+    cfg = _load_episode_config_module(episode_slug)
+    script_name = str(getattr(cfg, "CANONICAL_SCRIPT_FILENAME", "script.txt")) if cfg is not None else "script.txt"
+    return REPO_ROOT / "videos" / str(episode_slug).strip() / script_name
+
+
+def _resolve_episode_output_stem(episode_slug: str = DEFAULT_EPISODE_SLUG) -> str:
+    cfg = _load_episode_config_module(episode_slug)
+    if cfg is not None and getattr(cfg, "DEFAULT_OUTPUT_STEM", None):
+        return str(cfg.DEFAULT_OUTPUT_STEM)
+    return str(episode_slug).strip().replace("-", "_")
+
+
+SCRIPT_PATH = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
+_DEFAULT_OUTPUT_STEM = _resolve_episode_output_stem(DEFAULT_EPISODE_SLUG)
 
 # Strict institutional Arabic font (never falls back to system sans-serif/DejaVu)
 AR_FONT = "Noto Kufi Arabic"
@@ -82,7 +119,6 @@ DUBBING_STEM_FILENAMES = {
     "dub_en_guide": "dub_en_guide_48khz.wav",
 }
 DEFAULT_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "dubbing_stems"
-LEGACY_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "stems"
 
 if str(TEMPLATE_SCRIPTS) not in sys.path:
     sys.path.append(str(TEMPLATE_SCRIPTS))
@@ -213,7 +249,7 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "loudness_standard": "youtube",
         "loudness_lufs": -14.0,
         "true_peak_dbtp": -1.0,
-        "default_filename": "ministry_digital_economy_youtube_8k60.mp4",
+        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60.mp4",
     },
     "facebook-1080p60": {
         "name": "facebook-1080p60",
@@ -268,7 +304,7 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "loudness_standard": "youtube",
         "loudness_lufs": -14.0,
         "true_peak_dbtp": -1.0,
-        "default_filename": "ministry_digital_economy_facebook_1080p60.mp4",
+        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_facebook_1080p60.mp4",
     },
 }
 
@@ -459,9 +495,41 @@ GEMINI_TTS_AUDIO_SPEC: dict[str, object] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Procedural Institutional SFX Synthesis (Python stdlib: wave, struct, math)
-# ---------------------------------------------------------------------------
+# Standalone YouTube Studio Multi-Language Audio (MLA) delivery specification:
+# two-pass EBU R128 loudness normalization (-14.0 LUFS / -1.0 dBTP) + AAC-LC 48 kHz stereo.
+MLA_AUDIO_SPEC: dict[str, object] = {
+    "codec": "aac",
+    "audio_profile": "aac_low",
+    "sample_rate": DUBBING_STEM_SAMPLE_RATE,
+    "channels": DUBBING_STEM_CHANNELS,
+    "audio_bitrate": "256k",
+    "loudness_standard": "youtube",
+    "loudness_lufs": -14.0,
+    "true_peak_dbtp": -1.0,
+    "loudness_lra": 11.0,
+    "two_pass_loudnorm": True,
+}
+
+_ISO639_1_TO_2: dict[str, str] = {
+    "ar": "ara",
+    "de": "deu",
+    "en": "eng",
+    "es": "spa",
+    "fa": "fas",
+    "fr": "fra",
+    "hi": "hin",
+    "id": "ind",
+    "it": "ita",
+    "ja": "jpn",
+    "ko": "kor",
+    "ku": "kur",
+    "pt": "por",
+    "ru": "rus",
+    "tr": "tur",
+    "ur": "urd",
+    "zh": "zho",
+}
+_MLA_LANG_RE = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,4})?$")
 
 def _normalize_preset_key(preset_name: str, file_hint: str | None = None) -> str:
     key = str(preset_name or "").strip().lower()
@@ -1528,9 +1596,8 @@ def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
                                   stem="captions", max_cpl=42, max_cps=CANONICAL_AR_MAX_CPS,
                                   wps=3.2, max_sec=None, para_pause=0.35,
                                   target_duration=None):
-    """Single parameterized Arabic SRT + WebVTT generator for both 16:9 long-form
-    (<=42 CPL) and 9:16 vertical Shorts/Reels (<=28 CPL) with `Language: ar` VTT header
-    and strict RTL directional marks."""
+    """Single parameterized Arabic SRT + WebVTT generator for 16:9 long-form
+    captions (<=42 CPL) with `Language: ar` VTT header and strict RTL directional marks."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     words = script_to_word_timings(
@@ -2575,20 +2642,181 @@ def build_mla_mux_cmd(
     return cmd
 
 
-def mux_mla_tracks(
-    video_path: str | Path,
-    audio_tracks: Sequence[dict[str, str | Path]],
-    out_video: str | Path,
+def _normalize_mla_lang(dub_lang: str) -> tuple[str, str]:
+    """Validate and normalize `--dub-lang` into `(bcp47_tag, iso_639_2_code)`."""
+    raw = str(dub_lang or "").strip()
+    if not _MLA_LANG_RE.match(raw):
+        raise ValueError(
+            f"Invalid --dub-lang {dub_lang!r}; expected ISO-639 code such as 'en', 'eng', 'ar-IQ', or 'fr'"
+        )
+    parts = raw.split("-", 1)
+    primary = parts[0].lower()
+    bcp47 = f"{primary}-{parts[1].upper()}" if len(parts) == 2 else primary
+    iso2 = _ISO639_1_TO_2.get(primary, primary if len(primary) == 3 else "und")
+    return bcp47, iso2
+
+
+def build_mla_standalone_export_cmd(
+    dub_voice_path: str | Path,
+    out_path: str | Path,
     *,
+    dub_lang: str = "en",
+    me_stem_path: str | Path | None = None,
+    standard: str = "youtube",
+    me_gain_db: float = 0.0,
     audio_bitrate: str = "256k",
+    use_soxr: bool | None = None,
+    measured_loudnorm: Mapping[str, object] | None = None,
+    pass1_only: bool = False,
+) -> list[str]:
+    """Build an FFmpeg command for standalone YouTube Studio Multi-Language Audio (MLA)
+    track export with two-pass `-14.0 LUFS` / `-1.0 dBTP` loudness normalization and
+    `AAC-LC 48 kHz` stereo output."""
+    if standard not in LOUDNESS_TARGETS:
+        raise ValueError(f"Unsupported loudness standard {standard!r}")
+    bcp47, iso2 = _normalize_mla_lang(dub_lang)
+    target = LOUDNESS_TARGETS[standard]
+    gain = _validate_gain_db(me_gain_db, label="me_gain_db")
+    dub_p = _validate_safe_path(dub_voice_path, label="dub_voice_path")
+    me_p = _validate_safe_path(me_stem_path, label="me_stem_path") if me_stem_path is not None else None
+    out_p = Path(os.devnull) if pass1_only else _validate_safe_path(out_path, label="out_path")
+
+    lufs = float(target["lufs"])
+    tp = float(target["tp"])
+    lra = float(MLA_AUDIO_SPEC["loudness_lra"])
+    resample = _resample_48k_filter(use_soxr=use_soxr)
+
+    if pass1_only:
+        ln = f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA={lra:.0f}:print_format=json"
+    elif measured_loudnorm is not None:
+        ln = (
+            f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA={lra:.0f}"
+            f":measured_I={measured_loudnorm['input_i']}"
+            f":measured_TP={measured_loudnorm['input_tp']}"
+            f":measured_LRA={measured_loudnorm['input_lra']}"
+            f":measured_thresh={measured_loudnorm['input_thresh']}"
+            f":offset={measured_loudnorm['target_offset']}"
+            ":linear=true"
+        )
+    else:
+        ln = f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA={lra:.0f}"
+
+    cmd: list[str] = ["ffmpeg", "-hide_banner", "-y", "-i", str(dub_p)]
+    if me_p is not None:
+        cmd.extend(["-i", str(me_p)])
+        post_mix = f"{PEAK_LIMITER_FILTER},{ln}"
+        if not pass1_only:
+            post_mix = f"{post_mix},{resample},atrim=start_sample=1024,asetpts=PTS-STARTPTS"
+        filt = (
+            f"[0:a]{MIX_FORMAT_FILTER}[dub];"
+            f"[1:a]{MIX_FORMAT_FILTER},volume={gain:.2f}dB[me];"
+            f"[dub][me]amix=inputs=2:duration=longest:normalize=0,{post_mix}[outa]"
+        )
+        cmd.extend(["-vn", "-filter_complex", filt, "-map", "[outa]"])
+    else:
+        af_parts = [resample, ln]
+        if not pass1_only:
+            af_parts.extend([resample, "atrim=start_sample=1024", "asetpts=PTS-STARTPTS"])
+        cmd.extend(["-vn", "-af", ",".join(af_parts)])
+
+    if pass1_only:
+        cmd.extend(["-f", "null", "-"])
+        return cmd
+
+    cmd.extend([
+        "-c:a", str(MLA_AUDIO_SPEC["codec"]),
+        "-profile:a", str(MLA_AUDIO_SPEC["audio_profile"]),
+        "-b:a", str(audio_bitrate),
+        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+        "-ac", str(DUBBING_STEM_CHANNELS),
+        "-metadata:s:a:0", f"language={iso2}",
+        "-metadata:s:a:0", f"title=Dub ({bcp47})",
+    ])
+    if out_p.suffix.lower() != ".aac":
+        cmd.extend(["-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets"])
+    cmd.append(str(out_p))
+    return cmd
+
+
+def export_mla_audio_track(
+    dub_voice_path: str | Path,
+    out_path: str | Path | None = None,
+    *,
+    dub_lang: str = "en",
+    me_stem_path: str | Path | None = None,
+    standard: str = "youtube",
+    me_gain_db: float = 0.0,
+    audio_bitrate: str = "256k",
+    use_soxr: bool | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
-) -> Path:
-    """Execute Multi-Language Audio (MLA) muxing via FFmpeg and return the output path."""
-    out_p = Path(out_video)
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    cmd = build_mla_mux_cmd(video_path, audio_tracks, out_p, audio_bitrate=audio_bitrate)
-    subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
-    return out_p
+) -> dict[str, object]:
+    """Export a standalone YouTube Studio Multi-Language Audio (MLA) track using true
+    two-pass `-14.0 LUFS` / `-1.0 dBTP` loudness normalization and `AAC-LC 48 kHz` output."""
+    bcp47, iso2 = _normalize_mla_lang(dub_lang)
+    target = LOUDNESS_TARGETS[standard] if standard in LOUDNESS_TARGETS else None
+    if target is None:
+        raise ValueError(f"Unsupported loudness standard {standard!r}")
+    dest = Path(out_path) if out_path is not None else (DIST_DIR / f"mla_audio_{bcp47.lower()}.m4a")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    soxr_enabled = ffmpeg_supports_soxr() if use_soxr is None else bool(use_soxr)
+
+    # Pass 1: EBU R128 loudness measurement
+    pass1_cmd = build_mla_standalone_export_cmd(
+        dub_voice_path,
+        dest,
+        dub_lang=bcp47,
+        me_stem_path=me_stem_path,
+        standard=standard,
+        me_gain_db=me_gain_db,
+        audio_bitrate=audio_bitrate,
+        use_soxr=soxr_enabled,
+        pass1_only=True,
+    )
+    p1 = subprocess.run(pass1_cmd, capture_output=True, text=True, check=True, timeout=timeout)
+    measured: dict[str, object] | None = None
+    cand = _parse_loudnorm_json(p1.stderr or "")
+    if isinstance(cand, dict):
+        try:
+            vals = [
+                float(cand[k])
+                for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+            ]
+            if all(math.isfinite(v) for v in vals):
+                measured = cand
+        except (ValueError, KeyError, TypeError):
+            measured = None
+
+    # Pass 2: Linear loudness normalization + AAC-LC 48 kHz stereo encode
+    pass2_cmd = build_mla_standalone_export_cmd(
+        dub_voice_path,
+        dest,
+        dub_lang=bcp47,
+        me_stem_path=me_stem_path,
+        standard=standard,
+        me_gain_db=me_gain_db,
+        audio_bitrate=audio_bitrate,
+        use_soxr=soxr_enabled,
+        measured_loudnorm=measured,
+        pass1_only=False,
+    )
+    subprocess.run(pass2_cmd, capture_output=True, text=True, check=True, timeout=timeout)
+
+    return {
+        "out_path": str(dest),
+        "dub_lang": bcp47,
+        "iso_639_2": iso2,
+        "codec": str(MLA_AUDIO_SPEC["codec"]),
+        "audio_profile": str(MLA_AUDIO_SPEC["audio_profile"]),
+        "audio_bitrate": str(audio_bitrate),
+        "sample_rate": DUBBING_STEM_SAMPLE_RATE,
+        "channels": DUBBING_STEM_CHANNELS,
+        "target_lufs": float(target["lufs"]),
+        "true_peak_dbtp": float(target["tp"]),
+        "two_pass_loudnorm": measured is not None,
+        "pass1_measured": measured,
+        "used_me_stem": me_stem_path is not None,
+    }
 
 
 def build_concat_chapters_cmd(
@@ -2721,7 +2949,7 @@ def concat_chapters_mezzanine(
 
 
 # ---------------------------------------------------------------------------
-# Loudness Mastering, Auto-Discovery & Native 9:16 Vertical Shorts Packaging
+# Loudness Mastering & Auto-Discovery
 # ---------------------------------------------------------------------------
 
 def discover_sfx_timeline(build_dir: str | Path | None = None) -> Path | None:
@@ -3765,9 +3993,28 @@ def build_arg_parser() -> argparse.ArgumentParser:
         prog="audio_master.py",
         description=(
             "Audio mastering, procedural institutional SFX synthesis, chapter SFX "
-            "timeline merging, 48 kHz 24-bit dubbing stems, and loudness verification."
+            "timeline merging, 48 kHz 24-bit dubbing stems, standalone YouTube Studio "
+            "Multi-Language Audio (MLA) export, and loudness verification."
         ),
     )
+    parser.add_argument(
+        "--export-mla",
+        action="store_true",
+        help="Export a standalone YouTube Studio Multi-Language Audio (MLA) AAC-LC 48 kHz track with two-pass -14 LUFS loudness normalization.",
+    )
+    parser.add_argument(
+        "--dub-lang",
+        type=str,
+        default="en",
+        help="Target dubbing language code for --export-mla (e.g. en, ar, fr; default: en).",
+    )
+    parser.add_argument("--voice", type=Path, default=None, help="Dubbing voiceover audio file for --export-mla.")
+    parser.add_argument("--me-stem", type=Path, default=None, help="Optional 48 kHz M&E stem WAV to mix beneath the dubbing voice.")
+    parser.add_argument("--out", type=Path, default=None, help="Output path for --export-mla (default: dist/mla_audio_<lang>.m4a).")
+    parser.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube", help="Loudness standard for --export-mla (default: youtube).")
+    parser.add_argument("--bitrate", type=str, default="256k", help="AAC-LC audio bitrate for --export-mla (default: 256k).")
+    parser.add_argument("--me-gain-db", type=float, default=0.0, help="M&E stem gain adjustment in dB for --export-mla (default: 0.0).")
+    parser.add_argument("--episode", type=str, default=DEFAULT_EPISODE_SLUG, help="Episode slug under videos/<episode>/ (default: iraq-digital-govt).")
     sub = parser.add_subparsers(dest="command")
 
     p_sfx = sub.add_parser("synthesize-sfx", help="Synthesize missing procedural institutional SFX WAV assets")
@@ -3790,6 +4037,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_stems.add_argument("--duration", type=float, default=None, help="Target master duration (s)")
     p_stems.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
 
+    p_mla = sub.add_parser("export-mla", help="Export standalone YouTube Studio Multi-Language Audio (MLA) AAC-LC 48 kHz track")
+    p_mla.add_argument("--voice", type=Path, required=True, help="Dubbing voiceover audio file")
+    p_mla.add_argument("--dub-lang", type=str, default="en", help="Target dubbing language code (default: en)")
+    p_mla.add_argument("--me-stem", type=Path, default=None, help="Optional 48 kHz M&E stem WAV")
+    p_mla.add_argument("--out", type=Path, default=None, help="Output M4A/AAC path")
+    p_mla.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
+    p_mla.add_argument("--bitrate", type=str, default="256k")
+    p_mla.add_argument("--me-gain-db", type=float, default=0.0)
+
     p_loud = sub.add_parser("measure-loudness", help="Measure integrated LUFS and true peak (dBTP)")
     p_loud.add_argument("--media", type=Path, required=True, help="Input audio/video media file")
     p_loud.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
@@ -3811,6 +4067,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint for `pipeline/audio_master.py`."""
     parser = build_arg_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+    if args.export_mla or args.command == "export-mla":
+        if args.voice is None:
+            parser.error("--voice is required with --export-mla / export-mla")
+        report = export_mla_audio_track(
+            args.voice,
+            out_path=args.out,
+            dub_lang=args.dub_lang,
+            me_stem_path=args.me_stem,
+            standard=args.standard,
+            me_gain_db=args.me_gain_db,
+            audio_bitrate=args.bitrate,
+        )
+        print(json.dumps(report, indent=2))
+        return 0
+
     if not args.command:
         parser.print_help()
         return 0
@@ -3886,8 +4157,10 @@ __all__ = [
     "DUBBING_STEM_CODEC", "DUBBING_ME_DUCKING_HEADROOM_DB",
     "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB", "CANONICAL_AR_MAX_CPS", "PIPELINE_FINALIZE_SCRIPT",
     "MIX_FORMAT_FILTER", "PEAK_LIMITER_FILTER", "DUBBING_STEM_FILENAMES",
-    "DEFAULT_DUBBING_STEMS_DIR", "LEGACY_DUBBING_STEMS_DIR",
-    "build_mla_dubbing_mix_cmd", "build_mla_mux_cmd", "mux_mla_tracks",
+    "DEFAULT_DUBBING_STEMS_DIR", "DEFAULT_EPISODE_SLUG", "MLA_AUDIO_SPEC",
+    "resolve_episode_script_path",
+    "build_mla_dubbing_mix_cmd", "build_mla_mux_cmd",
+    "build_mla_standalone_export_cmd", "export_mla_audio_track",
     "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
     "align_voiceover_cues", "build_sfx_timeline",
     "compute_chapter_offsets", "merge_chapter_sfx_timelines",

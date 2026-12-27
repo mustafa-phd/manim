@@ -336,10 +336,23 @@ def test_click_free_ramped_tension_ducking_and_wcag_20db_headroom(tmp_path: Path
         attack_s=0.05,
         release_s=0.08,
     )
-    # Ramped envelopes use min(...) linear attack/release instead of instantaneous constant steps
+    # Ramped envelopes use min(...) linear attack/release instead of instantaneous constant steps;
+    # riser dip [1.500, 1.950] and payoff_stinger dip [2.200, 2.650] coalesce cleanly within coalesce_gap_s=0.35.
     assert "min(1,min(" in filt
-    assert "between(t,0.500," in filt
-    assert "between(t,2.200," in filt
+    assert "between(t,0.500,1.500)" in filt
+    assert "between(t,1.500,2.650)" in filt
+
+    # With a wider separation (> coalesce_gap_s), payoff_stinger emits its own ramped dip window
+    filt_sep = audio_master.build_tension_ducking_filter(
+        [
+            {"t": 0.5, "preset": "riser"},
+            {"t": 2.5, "preset": "payoff_stinger"},
+        ],
+        base_db=-20.0,
+        attack_s=0.05,
+        release_s=0.08,
+    )
+    assert "between(t,2.500," in filt_sep
 
     # Real FFmpeg render of a steady 220 Hz music bed through the tension filter -> zero click spikes
     bed = _write_sine_wav(tmp_path / "bed.wav", freq_hz=220.0, duration_s=3.0, amplitude=0.5)

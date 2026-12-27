@@ -27,7 +27,7 @@ help:
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
 	@echo "  captions          Generate Arabic SRT + WebVTT captions (<=42 CPL, <=20 CPS)"
-	@echo "  validate-captions Validate dist/captions.ar.{srt,vtt} against Netflix Arabic rules"
+	@echo "  validate-captions Validate Arabic & English dist/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
 	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (pipeline/thumbnail_gen.py --ab-variants)"
@@ -79,6 +79,8 @@ captions:
 validate-captions:
 	$(PYTHON) template/scripts/captions.py --validate dist/captions.ar.srt --max-cpl 42 --max-cps 20
 	$(PYTHON) template/scripts/captions.py --validate dist/captions.ar.vtt --max-cpl 42 --max-cps 20
+	$(PYTHON) template/scripts/captions.py --validate dist/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) template/scripts/captions.py --validate dist/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
 
 sfx:
 	$(PYTHON) pipeline/build_video.py --sfx-timeline $(if $(EPISODE),--episode $(EPISODE),)

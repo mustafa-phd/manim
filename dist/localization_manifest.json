@@ -1,5 +1,6 @@
 {
   "schema_version": "1.0.0",
+  "episode_slug": "iraq-digital-govt",
   "episode_id": "iraq-digital-economy-ministry-2026",
   "channel": "Alfarqadi Aliraqi",
   "handle": "@alfarqadiiraq",
@@ -109,6 +110,93 @@
       "title_en": "Outro"
     }
   ],
+  "chapters_en": [
+    {
+      "index": 1,
+      "timestamp": "00:00",
+      "start_seconds": 0,
+      "title": "Intro"
+    },
+    {
+      "index": 2,
+      "timestamp": "01:58",
+      "start_seconds": 118,
+      "title": "The Goals"
+    },
+    {
+      "index": 3,
+      "timestamp": "03:36",
+      "start_seconds": 216,
+      "title": "National Cloud"
+    },
+    {
+      "index": 4,
+      "timestamp": "04:28",
+      "start_seconds": 268,
+      "title": "The Math"
+    },
+    {
+      "index": 5,
+      "timestamp": "07:05",
+      "start_seconds": 425,
+      "title": "2025 Budget"
+    },
+    {
+      "index": 6,
+      "timestamp": "09:37",
+      "start_seconds": 577,
+      "title": "Birth of the Ministry"
+    },
+    {
+      "index": 7,
+      "timestamp": "11:50",
+      "start_seconds": 710,
+      "title": "Vote & 2027 Budget"
+    },
+    {
+      "index": 8,
+      "timestamp": "16:43",
+      "start_seconds": 1003,
+      "title": "Ministry Structure"
+    },
+    {
+      "index": 9,
+      "timestamp": "18:02",
+      "start_seconds": 1082,
+      "title": "Research Council Crisis"
+    },
+    {
+      "index": 10,
+      "timestamp": "20:03",
+      "start_seconds": 1203,
+      "title": "Transaction Test"
+    },
+    {
+      "index": 11,
+      "timestamp": "22:54",
+      "start_seconds": 1374,
+      "title": "Power Struggle"
+    },
+    {
+      "index": 12,
+      "timestamp": "24:09",
+      "start_seconds": 1449,
+      "title": "Ministry Supporters"
+    },
+    {
+      "index": 13,
+      "timestamp": "25:28",
+      "start_seconds": 1528,
+      "title": "GTMI 2025 Index"
+    },
+    {
+      "index": 14,
+      "timestamp": "27:07",
+      "start_seconds": 1627,
+      "title": "Outro"
+    }
+  ],
+  "chapters_en_text": "00:00 Intro\n01:58 The Goals\n03:36 National Cloud\n04:28 The Math\n07:05 2025 Budget\n09:37 Birth of the Ministry\n11:50 Vote & 2027 Budget\n16:43 Ministry Structure\n18:02 Research Council Crisis\n20:03 Transaction Test\n22:54 Power Struggle\n24:09 Ministry Supporters\n25:28 GTMI 2025 Index\n27:07 Outro",
   "captions_sync": {
     "ok": true,
     "ar_cue_count": 403,
@@ -120,6 +208,12 @@
   },
   "caption_tracks": {
     "ar_srt": "dist/captions.ar.srt",
+    "ar_vtt": "dist/captions.ar.vtt",
+    "ar_vtt_headers": [
+      "WEBVTT",
+      "Kind: captions",
+      "Language: ar"
+    ],
     "en_srt": "dist/captions.en.srt",
     "en_vtt": "dist/captions.en.vtt",
     "en_vtt_headers": [
@@ -128,6 +222,20 @@
       "Language: en"
     ],
     "cue_count": 403
+  },
+  "mla_audio_spec": {
+    "delivery_mode": "standalone_youtube_studio_mla",
+    "codec": "aac",
+    "audio_profile": "aac_low",
+    "container": "m4a",
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "channel_layout": "stereo",
+    "audio_bitrate": "256k",
+    "loudness_target_lufs": -14.0,
+    "true_peak_max_dbtp": -1.0,
+    "two_pass_loudnorm": true,
+    "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out dist/mla_audio_en.m4a"
   },
   "dubbing_me_stem_spec": {
     "sample_rate_hz": 48000,
