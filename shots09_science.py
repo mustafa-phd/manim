@@ -3,21 +3,98 @@
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, Dot, Group, LaggedStart,
                    Line, MoveAlongPath, Rectangle, Scene, Succession, VGroup)
 
+from arabic_text import pop_in, write_rtl
 from common import (CORAL, GOLD, SKY, TEAL, building_tower_3d, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, rtl_row)
 from components.cards import info_card, paper_sheet
 from components.charts import rtl_timeline_3d
-from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
+from components.shot_helpers import (ch08_plate as plate,
+                                     cine_graph as _cine_graph,
                                      count_motion, head_q, link, pulse,
                                      shot_big as big, shot_bignum as bignum,
                                      shot_counter as counter)
 from realmedia import bg, glow
-from theme import C, HEADLINE_MAX_WIDTH
+from theme import C, EASE, HEADLINE_MAX_WIDTH
 
 A = "ch08_10/"
 CREAM = C.CREAM
 INK = C.AMBER_DARK
+
+
+def _lock_2d_hud(scene, *mobs):
+    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    prev = getattr(scene, "_shot_fixed_hud", ())
+    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
+        scene.remove_fixed_in_frame_mobjects(*prev)
+    valid = [m for m in mobs if m is not None]
+    scene._shot_fixed_hud = tuple(valid)
+    if valid and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*valid)
+
+
+def cine(scene, plate_mob, head, chunks, motion=None, cues=None, shot_prefix=None):
+    """Wrap `cine_graph` and lock 2D plate + Arabic headline HUD flat in frame."""
+    _cine_graph(scene, plate_mob, head, chunks, motion=motion, cues=cues, shot_prefix=shot_prefix)
+    _lock_2d_hud(scene, plate_mob, head)
+
+
+def _cue_word_timestamps(scene, text: str, cue_key: str, run_time: float):
+    """Build per-word (start, end) windows from scene cue alignment when available."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    words = [w for w in str(text).split() if w]
+    if not words or cue_key not in cue_times:
+        return None
+    span = max(0.35, float(run_time))
+    weights = [max(1, len(w)) for w in words]
+    total_w = float(sum(weights))
+    windows, acc = [], 0.0
+    for wt in weights:
+        s0 = span * (acc / total_w)
+        acc += wt
+        s1 = span * (acc / total_w)
+        windows.append((round(s0, 4), round(s1, 4)))
+    return windows
+
+
+def play_rehook_beat(
+    scene,
+    cue_key: str = "rehook.ch09_practical_wall",
+    text: str = "المفاجأة بالتطبيق العملي",
+    accent: str = CORAL,
+    icon_name: str = "exclamation-circle-fill",
+):
+    """Clean single-icon 60-70% curiosity re-hook beat using word-aligned WriteRTL."""
+    if not getattr(scene, "animate_mode", False):
+        return None
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if cue_key not in cue_times:
+        return None
+    rt = min(scene.dur(cue_key, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.85
+    rt = max(0.35, min(float(rt), 1.2))
+    ic = icon(icon_name, accent, 0.50)
+    lbl = fit(big(text, size=42, color=CREAM), 6.2)
+    row = rtl_row(ic, lbl, buff=0.22)
+    pill = label_plate(
+        row, accent, pad_x=0.34, pad_y=0.16, fill=C.BG,
+        opacity=0.94, radius=0.22, stroke_width=3,
+    )
+    pill.to_edge(DOWN, buff=1.55)
+    clamp_safe(pill)
+    pill.set_z_index(40)
+    word_ts = _cue_word_timestamps(scene, text, cue_key, rt)
+    scene.play(
+        pop_in(pill[0], shift=UP * 0.14),
+        pop_in(ic, shift=UP * 0.14),
+        write_rtl(lbl, word_timestamps=word_ts, total_duration=rt),
+        run_time=rt,
+        rate_func=EASE.enter,
+    )
+    if hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(pill)
+    return pill
 
 
 class S66NoExplanation(Scene):
@@ -442,6 +519,7 @@ class S76ResearchFuture(Scene):
             )
             scene.play(fear.animate.scale(1.12), run_time=0.4)
             scene.play(fear.animate.scale(1 / 1.12), run_time=0.4)
+            play_rehook_beat(scene, cue_key="rehook.ch09_practical_wall")
 
         cine(self, p, head_q("مصير البحث مفتوح؟", size=68),
              [edge_fade, halo, projects, path, traveller, fear], motion=go)

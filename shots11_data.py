@@ -9,7 +9,8 @@ from common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
                     qmark, reveal_text, rtl_row, transition_plate)
 from components.cards import info_card, paper_sheet
 from components.shot_helpers import (CH11_PLATES, H as H, W as W,
-                                     cine_linear as cine, shot_big as big,
+                                     cine_linear as _cine_linear,
+                                     shot_big as big,
                                      shot_bignum as bignum)
 from theme import C, HEADLINE_MAX_WIDTH, ensure_contrast, hex_to_rgb as _hex_rgb
 
@@ -17,6 +18,25 @@ CREAM = C.CREAM
 _transition = transition_plate
 _reveal_text = reveal_text
 glow = CH11_PLATES.glow_mob
+
+
+def _lock_2d_hud(scene, *mobs):
+    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
+    if not getattr(scene, "animate_mode", False):
+        return
+    prev = getattr(scene, "_shot_fixed_hud", ())
+    if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
+        scene.remove_fixed_in_frame_mobjects(*prev)
+    valid = [m for m in mobs if m is not None]
+    scene._shot_fixed_hud = tuple(valid)
+    if valid and hasattr(scene, "register_fixed_hud"):
+        scene.register_fixed_hud(*valid)
+
+
+def cine(scene, plate_mob, head, steps, **kw):
+    """Wrap `cine_linear` and lock 2D plate + Arabic headline HUD flat in frame."""
+    _cine_linear(scene, plate_mob, head, steps, **kw)
+    _lock_2d_hud(scene, plate_mob, head)
 
 
 def _s90_screen():

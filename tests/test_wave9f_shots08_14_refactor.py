@@ -191,3 +191,182 @@ def test_wave9f_representative_refactored_scenes_construct(
     sc.wait = lambda *a, **kw: None
     sc.construct()
     assert len(sc.mobjects) >= 1
+
+
+# ---------------------------------------------------------------------------
+# Retention Requirements (RxFARkJV4cw insights 7a68378f, c273f098, c8f0ef26)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fname", SHOTS_08_14)
+def test_retention_7a68378f_zero_unbudgeted_camera_pushes_and_no_long_holds(fname: str):
+    """shots08..14 must never add unbudgeted camera_focus_push waits or static holds > 4.0s."""
+    src = _read(fname)
+    assert "camera_focus_push(" not in src, (
+        f"{fname} must not add unbudgeted post-cue camera_focus_push calls"
+    )
+    tree = ast.parse(src, filename=fname)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "wait":
+                if node.args and isinstance(node.args[0], ast.Constant):
+                    val = node.args[0].value
+                    if isinstance(val, (int, float)):
+                        assert val <= 4.0, f"{fname}:{node.lineno} has wait({val}) > 4.0s"
+            for kw in node.keywords:
+                if kw.arg == "hold" and isinstance(kw.value, ast.Constant):
+                    if isinstance(kw.value.value, (int, float)):
+                        assert kw.value.value <= 4.0, (
+                            f"{fname}:{node.lineno} has hold={kw.value.value} > 4.0s"
+                        )
+
+
+@pytest.mark.parametrize(
+    ("anim_mod", "chap_cls", "shots_mod", "shot_cls"),
+    [
+        ("anim08_structure", "Chapter08", "shots08_structure", "S54NotFromZero"),
+        ("anim09_science", "Chapter09", "shots09_science", "S76ResearchFuture"),
+        ("anim10_obstacles", "Chapter10", "shots10_obstacles", "S77AppBreaksDayOne"),
+        ("anim11_data", "Chapter11", "shots11_data", "S87SensitiveTransfer"),
+        ("anim12_supporters", "Chapter12", "shots12_supporters", "S93ScatteredFields"),
+        ("anim13_gtmi", "Chapter13", "shots13_gtmi", "S102GtmiRecall"),
+        ("anim14_tests", "Chapter14", "shots14_tests", "S124EndBridge"),
+    ],
+)
+def test_retention_7a68378f_flat_2d_hud_locked_in_frame(
+    anim_mod: str, chap_cls: str, shots_mod: str, shot_cls: str
+):
+    """2D background plates and Arabic HUD text in shots08..14 must be registered
+    as fixed-in-frame HUD so 3D camera moves never tilt or skew them."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    config.dry_run = True
+    config.write_to_movie = False
+    config.save_last_frame = False
+    config.verbosity = "ERROR"
+
+    ch_mod = importlib.import_module(anim_mod)
+    sh_mod = importlib.import_module(shots_mod)
+    scene = getattr(ch_mod, chap_cls)()
+    scene.init_cues(build_dir=ROOT)
+    scene.play = lambda *a, **kw: None
+    scene.wait = lambda *a, **kw: None
+
+    cls = getattr(sh_mod, shot_cls)
+    if hasattr(cls, "build"):
+        scene.build = lambda _c=cls: _c.build(scene)
+    cls.construct(scene)
+
+    locked = getattr(scene, "_shot_fixed_hud", ())
+    assert len(locked) >= 1, f"{shots_mod}.{shot_cls} did not lock 2D plate/HUD via _lock_2d_hud"
+    fixed_ids = {id(m) for m in getattr(scene, "_fixed_hud_mobjects", [])}
+    assert any(id(m) in fixed_ids for m in locked), (
+        f"{shots_mod}.{shot_cls} locked mobjects were not registered in scene._fixed_hud_mobjects"
+    )
+
+
+def test_retention_c273f098_real_4k_photos_and_maximum_simplicity():
+    """All plates referenced in shots08..14 must be real photographs on disk
+    (no Wikimedia signs, no procedural plates, no pyramid stacks)."""
+    from PIL import Image
+
+    assets_root = ROOT / "assets" / "real"
+    for fname in SHOTS_08_14:
+        src = _read(fname)
+        assert "wikimedia" not in src.lower(), f"{fname} references Wikimedia media"
+        assert "pyramid" not in src.lower(), f"{fname} references pyramid multi-layer stack"
+        for match in PLATE_CALL_PAT.finditer(src):
+            img_rel = match.group(1)
+            found = next(assets_root.rglob(pathlib.Path(img_rel).name), None)
+            assert found is not None, f"{fname} references missing photo {img_rel!r}"
+            with Image.open(found) as im:
+                assert im.width >= 1200, (
+                    f"{fname} photo {found.name} width {im.width}px < 1200px"
+                )
+
+
+@pytest.mark.parametrize(
+    ("anim_mod", "chap_cls", "shots_mod", "cue_key"),
+    [
+        ("anim08_structure", "Chapter08", "shots08_structure", "rehook.ch08_turning_point"),
+        ("anim09_science", "Chapter09", "shots09_science", "rehook.ch09_practical_wall"),
+        ("anim10_obstacles", "Chapter10", "shots10_obstacles", "rehook.ch10_peak_payoff"),
+    ],
+)
+def test_retention_c8f0ef26_midvideo_rehook_beat_handlers_use_word_timestamps(
+    anim_mod: str, chap_cls: str, shots_mod: str, cue_key: str
+):
+    """Mid-video re-hook visual beat handlers (Ch08, Ch09/10 60-70% re-hook) must
+    reveal Arabic text via WriteRTL with non-empty word_timestamps and lock HUD flat."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    config.dry_run = True
+    config.write_to_movie = False
+    config.save_last_frame = False
+    config.verbosity = "ERROR"
+
+    from arabic_text import WriteRTL
+
+    ch_mod = importlib.import_module(anim_mod)
+    sh_mod = importlib.import_module(shots_mod)
+    scene = getattr(ch_mod, chap_cls)()
+    scene.init_cues(build_dir=ROOT)
+
+    captured_anims = []
+    captured_rts = []
+
+    def fake_play(*anims, run_time=1.0, **_kw):
+        captured_anims.extend(anims)
+        captured_rts.append(float(run_time))
+
+    scene.play = fake_play
+    scene.wait = lambda *a, **kw: None
+
+    pill = sh_mod.play_rehook_beat(scene, cue_key=cue_key)
+    assert pill is not None, f"{shots_mod}.play_rehook_beat returned None for {cue_key}"
+    write_anims = [a for a in captured_anims if isinstance(a, WriteRTL)]
+    assert len(write_anims) == 1, f"Expected 1 WriteRTL animation, got {captured_anims}"
+    assert write_anims[0]._word_windows is not None and len(write_anims[0]._word_windows) >= 2, (
+        f"{shots_mod}.play_rehook_beat did not pass word_timestamps to WriteRTL"
+    )
+    assert all(0.0 < rt <= 4.0 for rt in captured_rts), f"Invalid re-hook run_time: {captured_rts}"
+    assert pill in getattr(scene, "_fixed_hud_mobjects", []), (
+        f"{shots_mod}.play_rehook_beat did not lock re-hook HUD flat in frame"
+    )
+
+
+def test_retention_c8f0ef26_ch14_closing_bridge_uses_word_timestamps_and_hud_lock():
+    """S124EndBridge closing bridge must pass word_timestamps to WriteRTL and lock 2D HUD."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    config.dry_run = True
+    config.write_to_movie = False
+    config.save_last_frame = False
+    config.verbosity = "ERROR"
+
+    import anim14_tests
+    import shots14_tests
+    from arabic_text import WriteRTL
+
+    scene = anim14_tests.Chapter14()
+    scene.init_cues(build_dir=ROOT)
+    captured_anims = []
+
+    def fake_play(*anims, **_kw):
+        captured_anims.extend(anims)
+
+    scene.play = fake_play
+    scene.wait = lambda *a, **kw: None
+    scene.build = lambda: shots14_tests.S124EndBridge.build(scene)
+
+    shots14_tests.S124EndBridge.construct(scene)
+
+    write_anims = [a for a in captured_anims if isinstance(a, WriteRTL)]
+    assert len(write_anims) >= 1, "S124EndBridge did not use WriteRTL on primary promise"
+    assert write_anims[0]._word_windows is not None and len(write_anims[0]._word_windows) >= 3, (
+        "S124EndBridge did not pass word_timestamps to WriteRTL"
+    )
+    assert len(getattr(scene, "_shot_fixed_hud", ())) >= 2, (
+        "S124EndBridge did not lock 2D plate + promise HUD flat in frame"
+    )
+
