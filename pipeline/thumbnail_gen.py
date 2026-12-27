@@ -23,15 +23,22 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import io
 import json
+import os
 import re
-import shutil
 import subprocess
+import sys
+import tempfile
 import threading
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+_SCRIPT_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if _SCRIPT_REPO_ROOT not in sys.path:
+    sys.path.insert(0, _SCRIPT_REPO_ROOT)
 
 try:
     from pipeline.episode import REPO_ROOT, resolve_episode_dir
@@ -99,8 +106,11 @@ def _require_render_deps() -> None:
 
 _FONT_CACHE_LOCK = threading.Lock()
 _FONT_CACHE: dict[tuple[str, int], object] = {}
+# Keyed by (resolved_path, st_size, st_mtime_ns, width, height) independently of hero_style
+# so A/B/C variants sharing a 4K plate never decode/LANCZOS-resize it more than once.
 _BACKDROP_CACHE_LOCK = threading.Lock()
-_BACKDROP_CACHE: dict[tuple, tuple[object, str, str]] = {}
+_BACKDROP_CACHE: dict[tuple[str, int, int, int, int], object] = {}
+_RENDERED_BACKDROP_CACHE: dict[tuple, tuple[object, str, str]] = {}
 _EMBLEM_CACHE_LOCK = threading.Lock()
 _EMBLEM_CACHE: dict[tuple[str, int, int], object] = {}
 
@@ -111,6 +121,7 @@ def clear_thumbnail_caches() -> None:
         _FONT_CACHE.clear()
     with _BACKDROP_CACHE_LOCK:
         _BACKDROP_CACHE.clear()
+        _RENDERED_BACKDROP_CACHE.clear()
     with _EMBLEM_CACHE_LOCK:
         _EMBLEM_CACHE.clear()
 
@@ -126,10 +137,14 @@ OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
 
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "dist" / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
+DEFAULT_YOUTUBE_UPLOAD_JPG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k_youtube_upload.jpg"
 DEFAULT_COVER_PNG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover.png"
+DEFAULT_COVER_YOUTUBE_UPLOAD_JPG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover_youtube_upload.jpg"
 DEFAULT_FACEBOOK_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_facebook_1080p.png"
 DEFAULT_FACEBOOK_COVER_PNG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover_facebook_1080p.png"
 DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
+
+YOUTUBE_MAX_UPLOAD_BYTES = 2_000_000
 
 THUMB_WIDTH = 3840
 THUMB_HEIGHT = 2160
@@ -279,9 +294,186 @@ _HERO_STYLE_ALIASES: dict[str, str] = {
 }
 _HERO_DEFAULT_PLATES: dict[str, Path] = {
     "editorial_skyline": DEFAULT_PLATE_HERITAGE,
-    "editorial_orbital": DEFAULT_PLATE_HERITAGE,
-    "editorial_heritage": DEFAULT_PLATE_HERITAGE,
+    "editorial_orbital": DEFAULT_PLATE_ORBITAL,
+    "editorial_heritage": DEFAULT_PLATE_SKYLINE,
 }
+
+
+def _atomic_write_bytes(dest: Path, data: bytes) -> int:
+    """Atomically write bytes to `dest` via a same-directory temp file + `os.replace`."""
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=dest.parent,
+            prefix=f".{dest.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            fh.write(data)
+            fh.flush()
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, dest)
+        tmp_path = None
+        return len(data)
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def _atomic_write_text(dest: Path, text: str, encoding: str = "utf-8") -> None:
+    """Atomically write UTF-8 text to `dest` via temp file + `os.replace`."""
+    _atomic_write_bytes(dest, text.encode(encoding))
+
+
+def _atomic_save_pil_image(img: Image.Image, dest: Path, **save_kwargs: object) -> int:
+    """Atomically save a Pillow Image to `dest` via a same-directory temp file + `os.replace`."""
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=dest.parent,
+            prefix=f".{dest.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            img.save(fh, **save_kwargs)
+            fh.flush()
+        os.chmod(tmp_path, 0o644)
+        size_bytes = tmp_path.stat().st_size
+        os.replace(tmp_path, dest)
+        tmp_path = None
+        return size_bytes
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def _atomic_copy_file(src: Path, dest: Path) -> None:
+    """Atomically copy `src` to `dest` via a same-directory temp file + `os.replace`."""
+    src_path = Path(src)
+    dest_path = Path(dest)
+    if src_path.resolve() == dest_path.resolve():
+        return
+    _atomic_write_bytes(dest_path, src_path.read_bytes())
+
+
+def _default_youtube_upload_path(png_path: Path) -> Path:
+    """Derive the canonical sibling YouTube upload JPEG path for a 4K PNG cover."""
+    p = Path(png_path)
+    return p.with_name(f"{p.stem}_youtube_upload.jpg")
+
+
+def _encode_jpeg_bytes(
+    rgb_img: Image.Image,
+    quality: int,
+    subsampling: int = 0,
+) -> bytes:
+    buf = io.BytesIO()
+    try:
+        rgb_img.save(
+            buf,
+            format="JPEG",
+            quality=int(quality),
+            optimize=True,
+            progressive=True,
+            subsampling=subsampling,
+        )
+    except OSError:
+        # High-entropy images can exceed Pillow's default 2-pass Huffman/progressive buffer;
+        # fall back to single-pass baseline JPEG.
+        buf = io.BytesIO()
+        rgb_img.save(
+            buf,
+            format="JPEG",
+            quality=int(quality),
+            optimize=False,
+            progressive=False,
+            subsampling=subsampling,
+        )
+    return buf.getvalue()
+
+
+def export_youtube_upload_jpeg(
+    img: Image.Image,
+    dest: Path,
+    *,
+    max_bytes: int = YOUTUBE_MAX_UPLOAD_BYTES,
+    min_quality: int = 60,
+    max_quality: int = 95,
+) -> dict[str, object]:
+    """Export an upload-ready JPEG guaranteed `<= max_bytes` (YouTube Studio 2.0 MB limit).
+
+    Uses binary search over JPEG quality with 4:4:4 subsampling first for razor-sharp
+    Arabic display typography and emblem lines, falling back to 4:2:0 subsampling (and
+    lower quality / 1080p downscale only if an extreme synthetic input still exceeds `max_bytes`).
+    Writes atomically via temp file + `os.replace`.
+    """
+    _require_pillow()
+    if max_bytes <= 0:
+        raise ValueError(f"max_bytes must be positive, got {max_bytes}")
+    rgb = img if img.mode == "RGB" else img.convert("RGB")
+
+    best_bytes: bytes | None = None
+    best_quality = min_quality
+    out_w, out_h = rgb.size
+
+    for candidate_img in (rgb, rgb.resize((FACEBOOK_THUMB_WIDTH, FACEBOOK_THUMB_HEIGHT), Image.Resampling.LANCZOS)):
+        for subsampling, q_lo, q_hi in (
+            (0, min_quality, max_quality),
+            (2, min_quality, max_quality),
+            (2, 20, max(20, min_quality - 1)),
+        ):
+            if q_lo > q_hi:
+                continue
+            lo, hi = q_lo, q_hi
+            found_bytes: bytes | None = None
+            found_q = q_lo
+            while lo <= hi:
+                mid = (lo + hi) // 2
+                data = _encode_jpeg_bytes(candidate_img, quality=mid, subsampling=subsampling)
+                if len(data) <= max_bytes:
+                    found_bytes = data
+                    found_q = mid
+                    lo = mid + 1
+                else:
+                    hi = mid - 1
+            if found_bytes is not None:
+                best_bytes = found_bytes
+                best_quality = found_q
+                out_w, out_h = candidate_img.size
+                break
+        if best_bytes is not None:
+            break
+
+    if best_bytes is None:
+        raise ValueError(
+            f"Unable to encode YouTube upload JPEG within max_bytes={max_bytes}."
+        )
+
+    dest_path = Path(dest)
+    written = _atomic_write_bytes(dest_path, best_bytes)
+    return {
+        "youtube_upload_path": _to_portable_path(dest_path),
+        "youtube_upload_bytes": written,
+        "youtube_upload_quality": int(best_quality),
+        "youtube_upload_format": "JPEG",
+        "youtube_upload_width": int(out_w),
+        "youtube_upload_height": int(out_h),
+        "youtube_upload_max_bytes": int(max_bytes),
+    }
 
 
 def _canonical_hero_style(hero_style: str) -> str:
@@ -448,6 +640,7 @@ class ThumbnailSpec:
     question_secondary: str = DEFAULT_HEADLINE_LINE2
     subtitle: str = DEFAULT_SUBTITLE
     output_path: Path = DEFAULT_OUTPUT_PNG
+    upload_output_path: Path | None = None
     manifest_path: Path | None = DEFAULT_MANIFEST_JSON
     profile: str = DEFAULT_COVER_PROFILE
     width: int | None = None
@@ -565,9 +758,19 @@ class ThumbnailSpec:
 
 
 def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[ThumbnailSpec, ...]:
-    """Return 3 flagship 4K MoDEG indigo identity A/B/C specs matching `modeg-bg.png` verbatim."""
+    """Return 3 flagship 4K MoDEG indigo identity A/B/C specs for YouTube Test & Compare.
+
+    - Variant A (Main Cover): Exact 1:1 approved `modeg-bg.png` identity on `#12002B` indigo
+      with Ishtar Gate relief, white headlines, and full-size pure-white square MoDEG emblem.
+    - Variant B (Orbital Gold Hook): Distinct NASA Baghdad orbital night 4K plate, warm Iraqi
+      gold relief & secondary headline spotlight (`وحوكمة ذكية` in `C.GOLD`), cream subtitle.
+    - Variant C (Tigris Cyan Hook): Distinct Baghdad Tigris dusk 4K plate, electric digital
+      cyan relief & inverted primary/secondary color emphasis (`C.ACCENT` + white), emerald dots.
+    """
     out_dir = Path(output_dir)
     relief_rel = _to_portable_path(DEFAULT_PLATE_HERITAGE)
+    orbital_rel = _to_portable_path(DEFAULT_PLATE_ORBITAL)
+    skyline_rel = _to_portable_path(DEFAULT_PLATE_SKYLINE)
     return (
         ThumbnailSpec(
             variant_id="variant_a",
@@ -581,6 +784,7 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             accent_color=DOT_ACCENT,
             backdrop_image_path=relief_rel,
             output_path=out_dir / "iraq_trillion_4k_variant_a.png",
+            upload_output_path=out_dir / "iraq_trillion_4k_variant_a_youtube_upload.jpg",
             manifest_path=None,
             include_logo=False,
         ),
@@ -591,11 +795,12 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             question_secondary=DEFAULT_HEADLINE_LINE2,
             subtitle=DEFAULT_SUBTITLE,
             primary_color=PURE_WHITE,
-            secondary_color=PURE_WHITE,
-            subtitle_color=SUBTITLE_TEXT,
-            accent_color=DOT_ACCENT,
-            backdrop_image_path=relief_rel,
+            secondary_color=GOLD,
+            subtitle_color=CREAM,
+            accent_color=GOLD,
+            backdrop_image_path=orbital_rel,
             output_path=out_dir / "iraq_trillion_4k_variant_b.png",
+            upload_output_path=out_dir / "iraq_trillion_4k_variant_b_youtube_upload.jpg",
             manifest_path=None,
             include_logo=False,
         ),
@@ -605,12 +810,13 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
             question_primary=DEFAULT_HEADLINE_LINE1,
             question_secondary=DEFAULT_HEADLINE_LINE2,
             subtitle=DEFAULT_SUBTITLE,
-            primary_color=PURE_WHITE,
+            primary_color=BLUE,
             secondary_color=PURE_WHITE,
-            subtitle_color=SUBTITLE_TEXT,
-            accent_color=DOT_ACCENT,
-            backdrop_image_path=relief_rel,
+            subtitle_color=PURE_WHITE,
+            accent_color=GREEN,
+            backdrop_image_path=skyline_rel,
             output_path=out_dir / "iraq_trillion_4k_variant_c.png",
+            upload_output_path=out_dir / "iraq_trillion_4k_variant_c_youtube_upload.jpg",
             manifest_path=None,
             include_logo=False,
         ),
@@ -667,8 +873,27 @@ def _load_photographic_backdrop_plate(
     target_w: int,
     target_h: int,
 ) -> np.ndarray:
-    """Load and cover-crop a real 4K documentary photograph at exact `(target_w, target_h)`."""
-    with Image.open(photo_path) as raw:
+    """Load and cover-crop a real 4K documentary photograph at exact `(target_w, target_h)`.
+
+    Cached in `_BACKDROP_CACHE` keyed by `(resolved_path, st_size, st_mtime_ns, width, height)`
+    independently of `hero_style` so multi-variant batches never decode/LANCZOS-resize a shared
+    4K plate more than once.
+    """
+    resolved = Path(photo_path).resolve()
+    st = resolved.stat()
+    plate_key = (
+        str(resolved),
+        int(st.st_size),
+        int(st.st_mtime_ns),
+        int(target_w),
+        int(target_h),
+    )
+    with _BACKDROP_CACHE_LOCK:
+        cached = _BACKDROP_CACHE.get(plate_key)
+    if cached is not None:
+        return cached  # type: ignore[return-value]
+
+    with Image.open(resolved) as raw:
         im = raw.convert("RGB")
     iw, ih = im.size
     target_aspect = target_w / float(target_h)
@@ -683,7 +908,13 @@ def _load_photographic_backdrop_plate(
         im = im.crop((0, y0, iw, min(ih, y0 + new_h)))
     if im.size != (target_w, target_h):
         im = im.resize((target_w, target_h), resample=Image.Resampling.LANCZOS)
-    return np.asarray(im, dtype=np.float32)
+    arr = np.asarray(im, dtype=np.float32)
+    arr.flags.writeable = False
+    with _BACKDROP_CACHE_LOCK:
+        if len(_BACKDROP_CACHE) >= 8:
+            _BACKDROP_CACHE.clear()
+        _BACKDROP_CACHE[plate_key] = arr
+    return arr
 
 
 def _apply_filmic_grade(
@@ -754,23 +985,26 @@ def _build_editorial_backdrop(
     """
     canonical = _canonical_hero_style(hero_style)
     photo_path = _resolve_backdrop_photo_path(backdrop_image_path, hero_style=canonical)
+    resolved_photo = photo_path.resolve()
+    st = resolved_photo.stat()
     is_portrait = orientation == "portrait" or height > width
-    cache_key = (
+    rendered_key = (
+        str(resolved_photo),
+        int(st.st_size),
+        int(st.st_mtime_ns),
         int(width),
         int(height),
         str(bg_hex).strip().upper(),
         canonical,
-        str(photo_path.resolve()),
         bool(is_portrait),
     )
     with _BACKDROP_CACHE_LOCK:
-        cached = _BACKDROP_CACHE.get(cache_key)
+        cached = _RENDERED_BACKDROP_CACHE.get(rendered_key)
     if cached is not None:
         cached_canvas, cached_mode, cached_src = cached
         return cached_canvas.copy(), cached_mode, cached_src  # type: ignore[union-attr]
 
-    raw_arr = _load_photographic_backdrop_plate(photo_path, width, height)
-    scale = (width / float(VERTICAL_COVER_WIDTH)) * 0.5 if is_portrait else (width / float(THUMB_WIDTH))
+    raw_arr = _load_photographic_backdrop_plate(resolved_photo, width, height)
 
     # Extract clean monochrome architectural relief luminance with refined tonal contrast
     lum = (
@@ -792,24 +1026,44 @@ def _build_editorial_backdrop(
         t = np.clip((x - edge0) / max(1e-5, edge1 - edge0), 0.0, 1.0)
         return t * t * (3.0 - 2.0 * t)
 
-    relief_strength = {
-        "editorial_skyline": 0.16,
-        "editorial_orbital": 0.145,
-        "editorial_heritage": 0.175,
-    }.get(canonical, 0.16)
+    if canonical == "editorial_orbital":
+        relief_strength = 0.25
+        relief_tint = np.array([245.0, 198.0, 92.0], dtype=np.float32)
+        max_alpha = 0.26
+    elif canonical == "editorial_heritage":
+        relief_strength = 0.27
+        relief_tint = np.array([64.0, 196.0, 255.0], dtype=np.float32)
+        max_alpha = 0.28
+    else:
+        # Variant A / main cover: exact 1:1 approved lavender-indigo Ishtar Gate relief
+        relief_strength = 0.16
+        relief_tint = np.array([154.0, 122.0, 232.0], dtype=np.float32)
+        max_alpha = 0.18
 
     if is_portrait:
         fade_y = 1.0 - _smoothstep(0.18, 0.56, yn)
         fade_x = 1.0 - _smoothstep(0.35, 0.92, xn) * 0.45
         top_soft = 0.60 + 0.40 * _smoothstep(0.0, 0.10, yn)
-        mask_small = np.clip(fade_y * fade_x * top_soft * relief_strength, 0.0, 0.18)
+        mask_small = np.clip(fade_y * fade_x * top_soft * relief_strength, 0.0, max_alpha)
+    elif canonical == "editorial_orbital":
+        # Orbital Baghdad golden arterial glow across left ~54%; top-left corner kept pure indigo
+        fade_x = 1.0 - _smoothstep(0.14, 0.54, xn)
+        tl_guard = _smoothstep(0.04, 0.14, yn) * 0.85 + 0.15 * _smoothstep(0.04, 0.12, xn)
+        bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.30
+        mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
+    elif canonical == "editorial_heritage":
+        # Baghdad Tigris dusk cyan skyline sweep across left/lower-left; top-left corner pure indigo
+        fade_x = 1.0 - _smoothstep(0.12, 0.54, xn)
+        tl_guard = _smoothstep(0.05, 0.18, yn) * 0.90 + 0.10 * _smoothstep(0.04, 0.12, xn)
+        bottom_soft = 1.0 - _smoothstep(0.90, 1.0, yn) * 0.25
+        mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
     else:
         # Left ~48% architectural relief fading smoothly into pure indigo toward center-right
         fade_x = 1.0 - _smoothstep(0.10, 0.50, xn)
         # Keep top-left corner close to pure platform indigo while preserving crisp relief across left
         top_soft = 0.55 + 0.45 * _smoothstep(0.0, 0.10, yn)
         bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.35
-        mask_small = np.clip(fade_x * top_soft * bottom_soft * relief_strength, 0.0, 0.18)
+        mask_small = np.clip(fade_x * top_soft * bottom_soft * relief_strength, 0.0, max_alpha)
 
     relief_alpha = np.asarray(
         Image.fromarray((mask_small * 255.0).astype(np.uint8), mode="L").resize(
@@ -818,9 +1072,8 @@ def _build_editorial_backdrop(
         dtype=np.float32,
     )[:, :, None] / 255.0
 
-    # Deep platform indigo canvas ground (C.BG) + luminous cool lavender-indigo relief tint
+    # Deep platform indigo canvas ground (C.BG) + variant relief tint
     bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)  # (18, 0, 43)
-    relief_tint = np.array([154.0, 122.0, 232.0], dtype=np.float32)
     blended = bg_rgb[None, None, :] + relief_alpha * relief[:, :, None] * (
         relief_tint[None, None, :] - bg_rgb[None, None, :]
     )
@@ -850,11 +1103,11 @@ def _build_editorial_backdrop(
         bd.rectangle((third, y0, third * 2, height), fill=(0, 122, 61, 255))
         bd.rectangle((third * 2, y0, width, height), fill=(206, 17, 38, 255))
 
-    src_rel = _to_portable_path(photo_path)
+    src_rel = _to_portable_path(resolved_photo)
     with _BACKDROP_CACHE_LOCK:
-        if len(_BACKDROP_CACHE) >= 8:
-            _BACKDROP_CACHE.clear()
-        _BACKDROP_CACHE[cache_key] = (canvas.copy(), "modeg_indigo_relief", src_rel)
+        if len(_RENDERED_BACKDROP_CACHE) >= 8:
+            _RENDERED_BACKDROP_CACHE.clear()
+        _RENDERED_BACKDROP_CACHE[rendered_key] = (canvas.copy(), "modeg_indigo_relief", src_rel)
     return canvas, "modeg_indigo_relief", src_rel
 
 
@@ -1015,6 +1268,21 @@ def _fit_arabic_font(
     return font, bbox
 
 
+def _compute_rtl_text_bbox(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    right_x: int,
+    top_y: int,
+    font: ImageFont.FreeTypeFont,
+) -> tuple[int, int, int, int]:
+    """Compute exact rendered bounding box for right-aligned RTL Arabic text without drawing."""
+    rel = draw.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
+    tw = rel[2] - rel[0]
+    x = right_x - tw - rel[0]
+    y = top_y - rel[1]
+    return (int(x + rel[0]), int(y + rel[1]), int(x + rel[2]), int(y + rel[3]))
+
+
 def _draw_rtl_text_with_shadow(
     canvas: Image.Image,
     text: str,
@@ -1067,8 +1335,8 @@ def _draw_rtl_text_with_shadow(
     return abs_bbox
 
 
-def _draw_subtitle_pillars_rtl(
-    canvas: Image.Image,
+def _layout_subtitle_pillars_rtl(
+    probe: ImageDraw.ImageDraw,
     subtitle_text: str,
     font_path: Path,
     right_x: int,
@@ -1076,16 +1344,17 @@ def _draw_subtitle_pillars_rtl(
     max_width: int,
     start_size: int,
     min_size: int,
-    fill_hex: str,
-    dot_hex: str,
     scale: float = 1.0,
-) -> tuple[int, int, int, int] | None:
-    """Draw right-to-left Arabic subtitle pillars separated by crisp vector dots `•`.
-
-    Using vector dots instead of U+2022 avoids missing-glyph tofu in `NotoKufiArabic-Bold.ttf`
-    and guarantees exact RTL pillar order matching `assets/emblems/modeg-bg.png`:
-    right = `التحول الرقمي`, middle = `الحوكمة`, left = `الاقتصاد الرقمي`.
-    """
+) -> tuple[
+    ImageFont.FreeTypeFont,
+    list[str],
+    list[tuple[int, int, int, int]],
+    int,
+    int,
+    int,
+    tuple[int, int, int, int],
+] | None:
+    """Measure RTL subtitle pillars layout and union bbox without mutating the canvas."""
     raw_parts = [
         _prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(part))
         for part in subtitle_text.split("•")
@@ -1094,7 +1363,6 @@ def _draw_subtitle_pillars_rtl(
     if not raw_parts:
         return None
 
-    probe = ImageDraw.Draw(canvas)
     dot_radius = max(3, int(round(9 * scale)))
     dot_gap = max(14, int(round(46 * scale)))
 
@@ -1113,6 +1381,63 @@ def _draw_subtitle_pillars_rtl(
 
     assert chosen_font is not None
     max_h = max((b[3] - b[1]) for b in chosen_bboxes)
+    cur_right = right_x
+    min_x, min_y = right_x, top_y + max_h
+    max_x, max_y = 0, 0
+    for idx, (part, rel) in enumerate(zip(raw_parts, chosen_bboxes)):
+        ph = rel[3] - rel[1]
+        part_top = top_y + (max_h - ph) // 2
+        box = _compute_rtl_text_bbox(probe, part, cur_right, part_top, chosen_font)
+        min_x = min(min_x, box[0])
+        min_y = min(min_y, box[1])
+        max_x = max(max_x, box[2])
+        max_y = max(max_y, box[3])
+        cur_right = box[0]
+        if idx < len(raw_parts) - 1:
+            dot_cx = cur_right - dot_gap - dot_radius
+            cur_right = dot_cx - dot_radius - dot_gap
+
+    return (chosen_font, raw_parts, chosen_bboxes, dot_radius, dot_gap, max_h, (min_x, min_y, max_x, max_y))
+
+
+def _draw_subtitle_pillars_rtl(
+    canvas: Image.Image,
+    subtitle_text: str,
+    font_path: Path,
+    right_x: int,
+    top_y: int,
+    max_width: int,
+    start_size: int,
+    min_size: int,
+    fill_hex: str,
+    dot_hex: str,
+    scale: float = 1.0,
+    precomputed: tuple | None = None,
+) -> tuple[int, int, int, int] | None:
+    """Draw right-to-left Arabic subtitle pillars separated by crisp vector dots `•`.
+
+    Using vector dots instead of U+2022 avoids missing-glyph tofu in `NotoKufiArabic-Bold.ttf`
+    and guarantees exact RTL pillar order matching `assets/emblems/modeg-bg.png`:
+    right = `التحول الرقمي`, middle = `الحوكمة`, left = `الاقتصاد الرقمي`.
+    """
+    layout = precomputed
+    if layout is None:
+        probe = ImageDraw.Draw(canvas)
+        layout = _layout_subtitle_pillars_rtl(
+            probe,
+            subtitle_text,
+            font_path=font_path,
+            right_x=right_x,
+            top_y=top_y,
+            max_width=max_width,
+            start_size=start_size,
+            min_size=min_size,
+            scale=scale,
+        )
+    if layout is None:
+        return None
+
+    chosen_font, raw_parts, chosen_bboxes, dot_radius, dot_gap, max_h, _union_box = layout
     cur_right = right_x
     min_x, min_y = canvas.width, canvas.height
     max_x, max_y = 0, 0
@@ -1175,8 +1500,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         orientation=orientation,
     )
 
-    # Snapshot rendered indigo+relief backdrop BEFORE drawing text so WCAG contrast is exact
-    bg_snapshot = canvas.convert("RGB")
+    # Crop-first WCAG contrast sampling directly on `canvas` before drawing text
+    # (avoids allocating a 24.9 MB full-4K RGB copy just to sample 3 small regions).
     probe_draw = ImageDraw.Draw(canvas)
 
     rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
@@ -1264,26 +1589,48 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         )
         q1_top = max(safe_box[1] + int(round(24 * scale)), emblem_center_y - total_text_h // 2)
 
+    # Compute exact text bboxes & sample WCAG contrast on small pre-text crops first
+    planned_q1_box = _compute_rtl_text_bbox(probe_draw, q1_draw, text_right_x, q1_top, font_q1)
+    q2_top = planned_q1_box[3] + gap_lines
+    planned_q2_box = _compute_rtl_text_bbox(probe_draw, q2_draw, text_right_x, q2_top, font_q2)
+    contrast_report["question_primary"] = float(round(
+        measure_region_contrast(canvas, planned_q1_box, spec.primary_color), 2
+    ))
+    contrast_report["question_secondary"] = float(round(
+        measure_region_contrast(canvas, planned_q2_box, spec.secondary_color), 2
+    ))
+
+    sub_layout = None
+    sub_top = planned_q2_box[3] + sub_gap
+    if sub_clean:
+        sub_layout = _layout_subtitle_pillars_rtl(
+            probe_draw,
+            sub_clean,
+            font_path=font_path,
+            right_x=text_right_x,
+            top_y=sub_top,
+            max_width=text_max_width,
+            start_size=sub_start,
+            min_size=sub_min,
+            scale=scale,
+        )
+        if sub_layout is not None:
+            contrast_report["subtitle"] = float(round(
+                measure_region_contrast(canvas, sub_layout[6], spec.subtitle_color), 2
+            ))
+
     q1_box = _draw_rtl_text_with_shadow(
         canvas, q1_draw, text_right_x, q1_top, font_q1, spec.primary_color, scale=scale
     )
     rendered_boxes["question_primary"] = q1_box
-    contrast_report["question_primary"] = round(
-        measure_region_contrast(bg_snapshot, q1_box, spec.primary_color), 2
-    )
 
-    q2_top = q1_box[3] + gap_lines
     q2_box = _draw_rtl_text_with_shadow(
         canvas, q2_draw, text_right_x, q2_top, font_q2, spec.secondary_color, scale=scale
     )
     rendered_boxes["question_secondary"] = q2_box
-    contrast_report["question_secondary"] = round(
-        measure_region_contrast(bg_snapshot, q2_box, spec.secondary_color), 2
-    )
 
     sub_box: tuple[int, int, int, int] | None = None
     if sub_clean:
-        sub_top = q2_box[3] + sub_gap
         sub_box = _draw_subtitle_pillars_rtl(
             canvas,
             sub_clean,
@@ -1296,27 +1643,33 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             fill_hex=spec.subtitle_color,
             dot_hex=spec.accent_color,
             scale=scale,
+            precomputed=sub_layout,
         )
         if sub_box is not None:
             rendered_boxes["subtitle"] = sub_box
-            contrast_report["subtitle"] = round(
-                measure_region_contrast(bg_snapshot, sub_box, spec.subtitle_color), 2
-            )
 
     # Center-right vertical divider line between pure-white square emblem and Arabic text block
-    # (matching assets/emblems/modeg-bg.png 1:1)
+    # (matching assets/emblems/modeg-bg.png 1:1) using a minimal RGBA strip (avoids 33.2 MB 4K layer)
+    canonical_style = _canonical_hero_style(spec.hero_style)
     if not is_portrait and emblem_box is not None:
         divider_x = (text_right_x + emblem_box[0]) // 2
         divider_w = max(2, int(round(4 * scale)))
         div_pad = int(round(56 * scale))
         div_top = max(safe_box[1], q1_box[1] - div_pad)
         div_bot = min(safe_box[3], (sub_box[3] if sub_box is not None else q2_box[3]) + div_pad)
-        div_layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        ImageDraw.Draw(div_layer).rectangle(
-            (divider_x - divider_w // 2, div_top, divider_x + (divider_w - divider_w // 2), div_bot),
-            fill=(*hex_to_rgb(DIVIDER_COLOR), 150),
-        )
-        canvas = Image.alpha_composite(canvas, div_layer)
+        div_x0 = max(0, divider_x - divider_w // 2)
+        div_x1 = min(width - 1, divider_x + (divider_w - divider_w // 2))
+        div_y1 = min(height - 1, div_bot)
+        div_strip_w = max(1, div_x1 - div_x0 + 1)
+        div_strip_h = max(1, div_y1 - div_top + 1)
+        if canonical_style == "editorial_orbital":
+            div_rgba = (*hex_to_rgb(GOLD), 175)
+        elif canonical_style == "editorial_heritage":
+            div_rgba = (*hex_to_rgb(BLUE), 175)
+        else:
+            div_rgba = (*hex_to_rgb(DIVIDER_COLOR), 150)
+        div_strip = Image.new("RGBA", (div_strip_w, div_strip_h), div_rgba)
+        canvas.alpha_composite(div_strip, (div_x0, div_top))
         divider_lines = 1
 
     for key, ratio in contrast_report.items():
@@ -1333,16 +1686,29 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
                 f"Thumbnail element {key!r} box {bx} invades platform exclusion zone {ts_box}."
             )
 
+    rgb_final = canvas.convert("RGB")
     out_path = Path(spec.output_path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.convert("RGB").save(
+    png_bytes = _atomic_save_pil_image(
+        rgb_final,
         out_path,
         format="PNG",
         compress_level=PNG_COMPRESS_LEVEL,
         optimize=False,
     )
 
-    canonical_style = _canonical_hero_style(spec.hero_style)
+    upload_meta: dict[str, object] = {}
+    upload_dest: Path | None = None
+    if spec.upload_output_path is not None:
+        upload_dest = Path(spec.upload_output_path)
+    elif spec.profile == "youtube-4k":
+        upload_dest = _default_youtube_upload_path(out_path)
+    if upload_dest is not None:
+        upload_meta = export_youtube_upload_jpeg(
+            rgb_final,
+            upload_dest,
+            max_bytes=YOUTUBE_MAX_UPLOAD_BYTES,
+        )
+
     metadata = {
         "profile": spec.profile,
         "platform": str(prof["platform"]),
@@ -1355,6 +1721,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "emblem_style": EMBLEM_STYLE,
         "divider_lines": divider_lines,
         "output_path": _to_portable_path(out_path),
+        "output_bytes": int(png_bytes),
+        **upload_meta,
         "width": width,
         "height": height,
         "aspect_ratio": str(prof["aspect_ratio"]),
@@ -1387,8 +1755,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     if spec.manifest_path is not None:
         mpath = Path(spec.manifest_path)
-        mpath.parent.mkdir(parents=True, exist_ok=True)
-        mpath.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        _atomic_write_text(
+            mpath,
+            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     return metadata
 
@@ -1434,13 +1805,20 @@ def generate_ab_variants(
             spec_paths[spec.variant_id] = Path(spec.output_path)
 
     primary_meta = dict(variants_meta[first_id])
+    first_upload_src = (
+        Path(first_spec.upload_output_path)
+        if first_spec.upload_output_path is not None
+        else _default_youtube_upload_path(spec_paths[first_id])
+    )
     if primary_output_path is not None:
         p_out = Path(primary_output_path)
-        p_out.parent.mkdir(parents=True, exist_ok=True)
         src = spec_paths[first_id]
-        if src.resolve() != p_out.resolve():
-            shutil.copy2(src, p_out)
+        _atomic_copy_file(src, p_out)
         primary_meta["output_path"] = _to_portable_path(p_out)
+        if first_upload_src.is_file():
+            p_upload_out = _default_youtube_upload_path(p_out)
+            _atomic_copy_file(first_upload_src, p_upload_out)
+            primary_meta["youtube_upload_path"] = _to_portable_path(p_upload_out)
 
     is_default_dir = Path(output_dir).resolve() == DEFAULT_OUTPUT_DIR.resolve()
     effective_cover = cover_output_path
@@ -1448,11 +1826,17 @@ def generate_ab_variants(
         effective_cover = DEFAULT_COVER_PNG
     if effective_cover is not None:
         c_out = Path(effective_cover)
-        c_out.parent.mkdir(parents=True, exist_ok=True)
         src = spec_paths[first_id]
-        if src.resolve() != c_out.resolve():
-            shutil.copy2(src, c_out)
+        _atomic_copy_file(src, c_out)
         primary_meta["cover_output_path"] = _to_portable_path(c_out)
+        if first_upload_src.is_file():
+            c_upload_out = (
+                DEFAULT_COVER_YOUTUBE_UPLOAD_JPG
+                if (cover_output_path is None and is_default_dir)
+                else _default_youtube_upload_path(c_out)
+            )
+            _atomic_copy_file(first_upload_src, c_upload_out)
+            primary_meta["cover_youtube_upload_path"] = _to_portable_path(c_upload_out)
 
     # Render native 1080p Facebook cover (`facebook-1080p`, 1920x1080) from the primary variant
     fb_out = (
@@ -1485,9 +1869,7 @@ def generate_ab_variants(
         effective_fb_cover = DEFAULT_FACEBOOK_COVER_PNG
     if effective_fb_cover is not None:
         fc_out = Path(effective_fb_cover)
-        fc_out.parent.mkdir(parents=True, exist_ok=True)
-        if fb_out.resolve() != fc_out.resolve():
-            shutil.copy2(fb_out, fc_out)
+        _atomic_copy_file(fb_out, fc_out)
         fb_meta["cover_output_path"] = _to_portable_path(fc_out)
 
     platform_covers = {
@@ -1506,8 +1888,11 @@ def generate_ab_variants(
 
     if manifest_path is not None:
         mpath = Path(manifest_path)
-        mpath.parent.mkdir(parents=True, exist_ok=True)
-        mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        _atomic_write_text(
+            mpath,
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     return manifest
 
