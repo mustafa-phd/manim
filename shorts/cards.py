@@ -15,11 +15,11 @@ Root-level architecture for the `shorts/` package:
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import lru_cache
 import re
 import subprocess
 from pathlib import Path
-from typing import Optional, Sequence
 from xml.sax.saxutils import escape
 
 from manim import (
@@ -85,7 +85,7 @@ _INLINE_LTR_RE = re.compile(
 )
 
 
-def validate_strict_noto_kufi_font(font: Optional[str]) -> str:
+def validate_strict_noto_kufi_font(font: str | None) -> str:
     """Strictly enforce `Noto Kufi Arabic` with zero fallback to non-Kufi fonts."""
     if not isinstance(font, str) or font.strip() != AR_FONT:
         raise ValueError(
@@ -96,7 +96,7 @@ def validate_strict_noto_kufi_font(font: Optional[str]) -> str:
 
 
 def _resolve_installed_noto_kufi(
-    search_paths: Optional[Sequence[Path]] = None,
+    search_paths: Sequence[Path] | None = None,
 ) -> Path:
     """Resolve an installed Noto Kufi Arabic Bold font file, rejecting any fontconfig fallback."""
     if search_paths is None:
@@ -153,7 +153,7 @@ def _attach_font_metrics(mob: Mobject, base_font_size: float) -> None:
     mob.arabic_font_size = float(base_font_size)
 
 
-def measure_effective_font_size(mob: Mobject) -> Optional[float]:
+def measure_effective_font_size(mob: Mobject) -> float | None:
     """Return the exact post-scaling effective font size (pt) of a text mobject."""
     base_fs = getattr(mob, "_base_font_size", None)
     base_h = getattr(mob, "_base_height", None)
@@ -175,7 +175,7 @@ def measure_effective_font_size(mob: Mobject) -> Optional[float]:
     return None
 
 
-def _fit_width_updating_font(mob: Mobject, max_width: Optional[float]) -> float:
+def _fit_width_updating_font(mob: Mobject, max_width: float | None) -> float:
     """Scale mob to fit max_width (if wider) and update effective font size metadata."""
     if max_width is None or mob.width <= max_width or mob.width <= 0:
         return 1.0
@@ -189,7 +189,7 @@ def _fit_width_updating_font(mob: Mobject, max_width: Optional[float]) -> float:
     return factor
 
 
-def _record_contrast_pair(mob: VMobject, fg_hex: str, bg_hex: Optional[str]) -> None:
+def _record_contrast_pair(mob: VMobject, fg_hex: str, bg_hex: str | None) -> None:
     if bg_hex is None:
         return
     pairs = list(getattr(mob, "_contrast_pairs", []))
@@ -248,7 +248,7 @@ def _measure_single_line_or_wrap(
     fg: str,
     allow_latin: bool,
     keep_diacritics: bool,
-    max_width: Optional[float],
+    max_width: float | None,
     kw: dict,
 ) -> MarkupText:
     """Build Arabic MarkupText via canonical `arabic_text.ar()`, wrapping into balanced lines
@@ -301,10 +301,10 @@ def short_ar(
     text: str,
     size: float = SHORTS_TYPE.body,
     color: str = TEXT,
-    bg_color: Optional[str] = None,
+    bg_color: str | None = None,
     allow_latin: bool = False,
     keep_diacritics: bool = False,
-    max_width: Optional[float] = None,
+    max_width: float | None = None,
     **kw,
 ) -> MarkupText:
     """Create bold Noto Kufi Arabic text via canonical `arabic_text.ar()` with >= 42pt enforcement.
@@ -341,8 +341,8 @@ def short_num(
     value_str: str,
     size: float = SHORTS_TYPE.title,
     color: str = GOLD,
-    bg_color: Optional[str] = None,
-    max_width: Optional[float] = None,
+    bg_color: str | None = None,
+    max_width: float | None = None,
     font: str = AR_FONT,
 ) -> MarkupText:
     """Render bold numeric/metric string with strict Noto Kufi Arabic & WCAG AA contrast."""
@@ -369,7 +369,7 @@ def short_pct(
     value_str: str,
     size: float = SHORTS_TYPE.hero,
     color: str = GOLD,
-    bg_color: Optional[str] = None,
+    bg_color: str | None = None,
     symbol: str = "%",
     buff: float = 0.08,
     font: str = AR_FONT,
@@ -501,7 +501,7 @@ def short_write_rtl(mob: VMobject, **kw) -> ShortWriteRTL:
 class ShortPopIn(Animation):
     """Full-opacity pop-in (absent before cue, then full brightness — never FadeIn on Arabic)."""
 
-    def __init__(self, mob: VMobject, shift=None, scale: Optional[float] = None, **kw):
+    def __init__(self, mob: VMobject, shift=None, scale: float | None = None, **kw):
         self._shift = shift
         self._scale = scale
         self._prev = 0.0
@@ -560,7 +560,7 @@ class ShortPopIn(Animation):
             scene.add(self.mobject)
 
 
-def short_pop_in(mob: VMobject, shift=None, scale: Optional[float] = None, **kw) -> ShortPopIn:
+def short_pop_in(mob: VMobject, shift=None, scale: float | None = None, **kw) -> ShortPopIn:
     return ShortPopIn(mob, shift=shift, scale=scale, **kw)
 
 
@@ -576,7 +576,7 @@ _DEFAULT_PACK_SEARCH = (
 )
 
 
-def discover_icon_path(name_or_path: str, pack: Optional[str] = "fa_pro/duotone") -> Path:
+def discover_icon_path(name_or_path: str, pack: str | None = "fa_pro/duotone") -> Path:
     """Resolve a real SVG icon from the bundled `icons/` library."""
     raw = Path(name_or_path)
     if raw.is_file():
@@ -601,12 +601,12 @@ def discover_icon_path(name_or_path: str, pack: Optional[str] = "fa_pro/duotone"
 
 def load_multicolor_icon(
     name_or_path: str,
-    pack: Optional[str] = "fa_pro/duotone",
+    pack: str | None = "fa_pro/duotone",
     primary_color: str = GOLD,
     secondary_color: str = BLUE,
     height: float = 0.78,
-    badge_bg: Optional[str] = SURFACE_ELEVATED,
-    badge_border: Optional[str] = None,
+    badge_bg: str | None = SURFACE_ELEVATED,
+    badge_border: str | None = None,
 ) -> VGroup:
     """Load a bundled SVG icon with genuine multicolor styling (never flat single-color)."""
     svg_path = discover_icon_path(name_or_path, pack=pack)
@@ -676,7 +676,7 @@ def _tag_3d_text_metrics(mob: Mobject, fallback_size: float = MIN_ARABIC_FONT_SI
 def vertical_3d_metric_gauge(
     label: str,
     fraction: float = 0.94,
-    center_label: Optional[str] = "94",
+    center_label: str | None = "94",
     caption: str = "",
     accent_color: str = GOLD,
     secondary_color: str = BLUE,
@@ -767,8 +767,8 @@ def vertical_3d_metric_gauge(
 def vertical_3d_bar_chart(
     title: str,
     values: Sequence[float | str],
-    labels: Optional[Sequence[str]] = None,
-    colors: Optional[Sequence[str]] = None,
+    labels: Sequence[str] | None = None,
+    colors: Sequence[str] | None = None,
     is_percent: bool = False,
     accent_color: str = GOLD,
     secondary_color: str = BLUE,
@@ -840,10 +840,10 @@ def vertical_3d_bar_chart(
 
 def vertical_3d_plaque(
     title: str,
-    subtitle: Optional[str] = None,
-    value_text: Optional[str] = None,
+    subtitle: str | None = None,
+    value_text: str | None = None,
     is_percent: bool = False,
-    icon_name: Optional[str] = "landmark",
+    icon_name: str | None = "landmark",
     accent_color: str = GOLD,
     width: float = CONTENT_WIDTH,
     height: float = 2.65,
@@ -883,7 +883,7 @@ def _card_shell(
     pad_y: float = 0.36,
     bg_color: str = SURFACE,
     border_color: str = INDIGO,
-    accent_bar_color: Optional[str] = GOLD,
+    accent_bar_color: str | None = GOLD,
 ) -> VGroup:
     """Wrap arranged content in a crisp rounded card shell with optional RTL right accent bar."""
     card_h = content.height + 2.0 * pad_y

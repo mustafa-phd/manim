@@ -23,9 +23,9 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
@@ -75,7 +75,7 @@ VALID_HERO_STYLES = ("medallion", "stat_gauge", "comparison_bars")
 # ---------------------------------------------------------------------------
 # WCAG 2.2 Contrast Helpers (reusing canonical theme.py math)
 # ---------------------------------------------------------------------------
-def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
+def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     h = hex_color.strip().lstrip("#")
     if len(h) == 3:
         h = "".join(ch * 2 for ch in h)
@@ -100,7 +100,7 @@ def contrast_ratio_rgb(fg_rgb: Sequence[float], bg_rgb: Sequence[float]) -> floa
 
 def measure_region_contrast(
     background_img: Image.Image,
-    bbox: Tuple[int, int, int, int],
+    bbox: tuple[int, int, int, int],
     fg_hex: str,
 ) -> float:
     """Measure WCAG 2.2 contrast ratio of fg_hex against rendered background pixels in bbox."""
@@ -128,7 +128,7 @@ def _is_valid_noto_kufi_path(path: Path) -> bool:
 
 
 def resolve_noto_kufi_bold(
-    search_paths: Optional[Sequence[Path]] = None,
+    search_paths: Sequence[Path] | None = None,
 ) -> Path:
     """Strictly locate NotoKufiArabic-Bold.ttf on the system (zero fallback allowed)."""
     if search_paths is None:
@@ -194,7 +194,7 @@ def normalize_arabic_thumbnail_text(text: str) -> str:
     return clean
 
 
-def _boxes_intersect(a: Tuple[int, int, int, int], b: Tuple[int, int, int, int]) -> bool:
+def _boxes_intersect(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
     return not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
 
 
@@ -210,17 +210,17 @@ class ThumbnailSpec:
     question_primary: str = "تخلصك من الورق؟"
     question_secondary: str = "لو ضرائب عالتوصيل؟"
     output_path: Path = DEFAULT_OUTPUT_PNG
-    manifest_path: Optional[Path] = DEFAULT_MANIFEST_JSON
+    manifest_path: Path | None = DEFAULT_MANIFEST_JSON
     width: int = THUMB_WIDTH
     height: int = THUMB_HEIGHT
     bg_color: str = DARK_INDIGO
     accent_color: str = INDIGO
     primary_color: str = GOLD
     secondary_color: str = CREAM
-    highlight_badge: Optional[str] = "بالأرقام الرسمية"
-    hero_metric_text: Optional[str] = None
-    icon_path: Optional[str] = "icons/fa_pro/duotone/mobile-screen-button.svg"
-    secondary_icon_path: Optional[str] = "icons/fa_pro/duotone/file-lines.svg"
+    highlight_badge: str | None = "بالأرقام الرسمية"
+    hero_metric_text: str | None = None
+    icon_path: str | None = "icons/fa_pro/duotone/mobile-screen-button.svg"
+    secondary_icon_path: str | None = "icons/fa_pro/duotone/file-lines.svg"
     include_logo: bool = False  # Strictly forbidden — enforced below
 
     def validate(self) -> None:
@@ -382,7 +382,7 @@ def _rasterize_colored_svg(
     size_px: int,
     primary_hex: str,
     secondary_hex: str,
-) -> Optional[Image.Image]:
+) -> Image.Image | None:
     """Rasterize a bundled SVG icon at high resolution with multicolor duotone styling."""
     if not svg_path.is_file():
         return None
@@ -670,7 +670,7 @@ def _fit_arabic_font(
     start_size: int,
     min_size: int,
     max_width: int,
-) -> Tuple[ImageFont.FreeTypeFont, Tuple[int, int, int, int]]:
+) -> tuple[ImageFont.FreeTypeFont, tuple[int, int, int, int]]:
     """Find the largest Noto Kufi Arabic font size that fits cleanly within max_width."""
     size = start_size
     while size >= min_size:
@@ -691,7 +691,7 @@ def _draw_rtl_text_with_shadow(
     top_y: int,
     font: ImageFont.FreeTypeFont,
     fill_hex: str,
-) -> Tuple[int, int, int, int]:
+) -> tuple[int, int, int, int]:
     """Draw crisp RTL Arabic text right-aligned at (right_x, top_y) with subtle studio drop shadow."""
     probe = ImageDraw.Draw(canvas)
     rel = probe.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
@@ -767,7 +767,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     total_block_h = badge_h + gap_badge + h1 + gap_questions + h2
     block_top = max(SAFE_BOX[1] + 60, int((spec.height - total_block_h) / 2) - 40)
 
-    rendered_boxes: dict[str, Tuple[int, int, int, int]] = {}
+    rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
     contrast_report: dict[str, float] = {}
 
     cur_y = block_top
@@ -870,10 +870,10 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
 
 def generate_ab_variants(
-    specs: Optional[Sequence[ThumbnailSpec]] = None,
+    specs: Sequence[ThumbnailSpec] | None = None,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
-    primary_output_path: Optional[Path] = DEFAULT_OUTPUT_PNG,
-    manifest_path: Optional[Path] = DEFAULT_MANIFEST_JSON,
+    primary_output_path: Path | None = DEFAULT_OUTPUT_PNG,
+    manifest_path: Path | None = DEFAULT_MANIFEST_JSON,
 ) -> dict:
     """Generate multi-variant A/B/C 4K thumbnails and write a unified A/B manifest."""
     variant_specs = tuple(specs) if specs is not None else build_default_ab_specs(output_dir=output_dir)
@@ -938,7 +938,7 @@ def _build_cli() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _build_cli().parse_args(argv)
     if args.ab_variants:
         meta = generate_ab_variants(

@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Iterable, Optional
 
 _SHORTS_DIR = str(Path(__file__).resolve().parent)
 _REPO_ROOT = str(Path(__file__).resolve().parent.parent)
@@ -200,7 +200,7 @@ class VerticalShortScene(ThreeDScene):
         self.add(self.backdrop_group)
         self.channel_logo = self.ensure_fixed_logo()
         self._tracked_content: list[Mobject] = []
-        self._tracked_caption: Optional[Mobject] = None
+        self._tracked_caption: Mobject | None = None
 
     def _enforce_native_vertical_frame(self) -> None:
         config.frame_width = FRAME_WIDTH
@@ -264,7 +264,7 @@ class VerticalShortScene(ThreeDScene):
         self.add_fixed_in_frame_mobjects(logo)
         return logo
 
-    def cue_sound(self, event_type: str, time_s: Optional[float] = None, note: str = "") -> dict:
+    def cue_sound(self, event_type: str, time_s: float | None = None, note: str = "") -> dict:
         """Record an institutional SFX timeline hook compatible with `audio_master.py`."""
         ts = float(self.time if time_s is None else time_s)
         ev = {"type": event_type, "time_s": round(ts, 3), "note": note}
@@ -351,8 +351,8 @@ class VerticalShortScene(ThreeDScene):
 
     def validate_vertical_layout(
         self,
-        content_mobjects: Optional[Iterable[Mobject]] = None,
-        caption_mobject: Optional[Mobject] = None,
+        content_mobjects: Iterable[Mobject] | None = None,
+        caption_mobject: Mobject | None = None,
     ) -> dict:
         """Validate 9:16 ratio, full-color PNG logo, >=35% bottom & >=17.8% right safe zones,
         collisions, post-scaling effective font size >= 42pt, strict Noto Kufi Arabic, & WCAG AA."""
