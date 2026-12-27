@@ -967,12 +967,14 @@ def build_chapter_alignment_manifest(
 # Captions & Chapter Rendering (Resumable + Parallel + Explicit Timeouts)
 # ---------------------------------------------------------------------------
 
-def generate_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR, wps=2.35):
+def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35):
     """Build Arabic SRT and WebVTT captions from video/script-round36.txt
     strictly complying with Netflix Arabic Timed Text rules (<=42 CPL, <=2 lines,
     <=20 CPS, 0.833-7.0s duration, >=2-frame gap, no trailing function word)."""
+    target_dir = Path(out_dir) if out_dir is not None else (DELIVER_DIR / "captions")
+    target_dir.mkdir(parents=True, exist_ok=True)
     return audio_master.generate_captions_for_profile(
-        script_path=script_path, out_dir=out_dir, stem="captions",
+        script_path=script_path, out_dir=target_dir, stem="captions",
         max_cpl=42, max_cps=20.0, wps=wps, max_sec=None, para_pause=0.65,
     )
 
@@ -2948,10 +2950,10 @@ def build_localization_cmd(
         ep_dist = _episode_dist_dir(episode, repo_root=root)
         cmd.extend([
             "--episode", slug,
-            "--ar-srt", str(ep_dist / "captions.ar.srt"),
-            "--ar-vtt", str(ep_dist / "captions.ar.vtt"),
-            "--en-srt", str(ep_dist / "captions.en.srt"),
-            "--en-vtt", str(ep_dist / "captions.en.vtt"),
+            "--ar-srt", str(ep_dist / "captions" / "captions.ar.srt"),
+            "--ar-vtt", str(ep_dist / "captions" / "captions.ar.vtt"),
+            "--en-srt", str(ep_dist / "captions" / "captions.en.srt"),
+            "--en-vtt", str(ep_dist / "captions" / "captions.en.vtt"),
             "--manifest", str(ep_dist / "localization_manifest.json"),
             "--metadata-seo", str(ep_dist / "metadata_seo.md"),
             "--cadence-json", str(ep_dist / "analytics_cadence.json"),
@@ -3031,10 +3033,10 @@ def discover_default_package_files(
     reserved_names = {"checksums.sha256", "manifest.json"}
     candidates: list[Path] = []
     for rel in (
-        "captions.ar.srt",
-        "captions.ar.vtt",
-        "captions.en.srt",
-        "captions.en.vtt",
+        "captions/captions.ar.srt",
+        "captions/captions.ar.vtt",
+        "captions/captions.en.srt",
+        "captions/captions.en.vtt",
         "metadata_seo.md",
         "localization_manifest.json",
         "analytics_cadence.json",
@@ -3474,7 +3476,7 @@ def main(argv: list[str] | None = None):
 
     if args.captions:
         ep_script = discover_episode_script(episode_dir, repo_root=REPO_ROOT)
-        srt, vtt, n_cues, problems = generate_captions(script_path=ep_script, out_dir=ep_dist_dir)
+        srt, vtt, n_cues, problems = generate_captions(script_path=ep_script, out_dir=ep_dist_dir / "captions")
         print(f"[build_video] captions: {n_cues} cues -> {srt.name}, {vtt.name} (violations={len(problems)})")
         if problems:
             for idx, msg in problems[:10]:

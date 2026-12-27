@@ -51,7 +51,8 @@ _CANONICAL_TEMPLATE_DIRS = (
 )
 _EMPTY_WORK_DIRS = (
     "chapters",
-    "images",
+    "clips",
+    "captions",
     "audio",
     "thumbnails",
     "qc",
@@ -78,13 +79,31 @@ def resolve_episode_dir(
     return root / "videos" / raw
 
 
+def resolve_episode_clips_dir(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Return the canonical repo-stored HD shot preview directory (``videos/<slug>/clips/``)."""
+    return resolve_episode_dir(episode, repo_root=repo_root) / "clips"
+
+
 def resolve_episode_images_dir(
     episode: str | Path | None = None,
     *,
     repo_root: str | Path = REPO_ROOT,
 ) -> Path:
-    """Return the repo-stored preview/shot PNG directory (``videos/<slug>/images/``)."""
-    return resolve_episode_dir(episode, repo_root=repo_root) / "images"
+    """Backward-compatible alias for ``resolve_episode_clips_dir`` (``videos/<slug>/clips/``)."""
+    return resolve_episode_clips_dir(episode, repo_root=repo_root)
+
+
+def resolve_episode_captions_dir(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Return the canonical episode captions directory (``videos/<slug>/captions/``)."""
+    return resolve_episode_dir(episode, repo_root=repo_root) / "captions"
 
 
 def episode_slug(
@@ -526,7 +545,8 @@ def scaffold_project(
             f'title = {json.dumps(ep_title, ensure_ascii=False)}\n'
             f'script = "script.txt"\n'
             f'chapters_dir = "chapters"\n'
-            f'images_dir = "images"\n'
+            f'clips_dir = "clips"\n'
+            f'captions_dir = "captions"\n'
             f'output_prefix = {json.dumps(ep_slug.replace("-", "_"), ensure_ascii=False)}\n',
             encoding="utf-8",
         )

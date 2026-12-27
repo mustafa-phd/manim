@@ -22,7 +22,6 @@ recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square off
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import os
@@ -137,12 +136,9 @@ OFFICIAL_MODEG_BANNER = REPO_ROOT / "assets" / "emblems" / "modeg-bg.png"
 OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
 
 DEFAULT_OUTPUT_DIR = resolve_episode_dir(repo_root=REPO_ROOT) / "thumbnails"
-DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k.png"
-DEFAULT_YOUTUBE_UPLOAD_JPG = DEFAULT_OUTPUT_DIR / "iraq_trillion_4k_youtube_upload.jpg"
-DEFAULT_COVER_PNG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover.png"
-DEFAULT_COVER_YOUTUBE_UPLOAD_JPG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover_youtube_upload.jpg"
-DEFAULT_FACEBOOK_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "iraq_trillion_facebook_1080p.png"
-DEFAULT_FACEBOOK_COVER_PNG = resolve_episode_dir(repo_root=REPO_ROOT) / "cover_facebook_1080p.png"
+DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "youtube_4k.png"
+DEFAULT_YOUTUBE_UPLOAD_JPG = DEFAULT_OUTPUT_DIR / "youtube_upload.jpg"
+DEFAULT_FACEBOOK_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "facebook_1080p.png"
 DEFAULT_MANIFEST_JSON = DEFAULT_OUTPUT_DIR / "manifest.json"
 
 YOUTUBE_MAX_UPLOAD_BYTES = 2_000_000
@@ -280,6 +276,7 @@ _FORBIDDEN_LOGO_PATTERNS = ("logo", "brand/", "brand\\")
 HERO_RENDER_MODE = "modeg_indigo_identity"
 EMBLEM_STYLE = "clean_white_square"
 VALID_HERO_STYLES = (
+    "modeg_babylon_gate",
     "editorial_skyline",
     "editorial_orbital",
     "editorial_heritage",
@@ -289,14 +286,15 @@ VALID_HERO_STYLES = (
     "comparison_bars",
 )
 _HERO_STYLE_ALIASES: dict[str, str] = {
-    "medallion": "editorial_skyline",
+    "medallion": "modeg_babylon_gate",
     "stat_gauge": "editorial_orbital",
     "comparison_bars": "editorial_heritage",
 }
 _HERO_DEFAULT_PLATES: dict[str, Path] = {
-    "editorial_skyline": DEFAULT_PLATE_HERITAGE,
-    "editorial_orbital": DEFAULT_PLATE_ORBITAL,
-    "editorial_heritage": DEFAULT_PLATE_SKYLINE,
+    "modeg_babylon_gate": OFFICIAL_MODEG_BANNER,
+    "editorial_skyline": OFFICIAL_MODEG_BANNER,
+    "editorial_orbital": OFFICIAL_MODEG_BANNER,
+    "editorial_heritage": OFFICIAL_MODEG_BANNER,
 }
 
 
@@ -635,8 +633,8 @@ class ThumbnailSpec:
     - `vertical-9x16` (1080x1920, 9:16 — future episodes only; disabled for `iraq-digital-govt`)
     """
 
-    variant_id: str = "variant_a"
-    hero_style: str = "editorial_skyline"
+    variant_id: str = "variant_b"
+    hero_style: str = "modeg_babylon_gate"
     question_primary: str = DEFAULT_HEADLINE_LINE1
     question_secondary: str = DEFAULT_HEADLINE_LINE2
     subtitle: str = DEFAULT_SUBTITLE
@@ -647,10 +645,10 @@ class ThumbnailSpec:
     width: int | None = None
     height: int | None = None
     bg_color: str = DARK_INDIGO
-    accent_color: str = DOT_ACCENT
+    accent_color: str = GOLD
     primary_color: str = PURE_WHITE
-    secondary_color: str = PURE_WHITE
-    subtitle_color: str = SUBTITLE_TEXT
+    secondary_color: str = GOLD
+    subtitle_color: str = CREAM
     hero_metric_text: str | None = None
     # Deprecated optional icon paths: never rendered (zero clip-art), still validated against logo leaks
     icon_path: str | None = None
@@ -758,69 +756,50 @@ class ThumbnailSpec:
             )
 
 
-def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[ThumbnailSpec, ...]:
-    """Return 3 flagship 4K MoDEG indigo identity A/B/C specs for YouTube Test & Compare.
-
-    - Variant A (Main Cover): Exact 1:1 approved `modeg-bg.png` identity on `#12002B` indigo
-      with Ishtar Gate relief, white headlines, and full-size pure-white square MoDEG emblem.
-    - Variant B (Orbital Gold Hook): Distinct NASA Baghdad orbital night 4K plate, warm Iraqi
-      gold relief & secondary headline spotlight (`وحوكمة ذكية` in `C.GOLD`), cream subtitle.
-    - Variant C (Tigris Cyan Hook): Distinct Baghdad Tigris dusk 4K plate, electric digital
-      cyan relief & inverted primary/secondary color emphasis (`C.ACCENT` + white), emerald dots.
-    """
+def build_canonical_cover_spec(
+    output_dir: Path = DEFAULT_OUTPUT_DIR,
+    *,
+    profile: str = DEFAULT_COVER_PROFILE,
+    output_path: Path | None = None,
+    upload_output_path: Path | None = None,
+) -> ThumbnailSpec:
+    """Return the single canonical Variant B cover spec (Babylon/Ishtar Gate from modeg-bg.png, no tricolor bar)."""
     out_dir = Path(output_dir)
-    relief_rel = _to_portable_path(DEFAULT_PLATE_HERITAGE)
-    orbital_rel = _to_portable_path(DEFAULT_PLATE_ORBITAL)
-    skyline_rel = _to_portable_path(DEFAULT_PLATE_SKYLINE)
+    banner_rel = _to_portable_path(OFFICIAL_MODEG_BANNER)
+    if profile == "facebook-1080p":
+        resolved_out = Path(output_path) if output_path is not None else out_dir / "facebook_1080p.png"
+        resolved_upload = Path(upload_output_path) if upload_output_path is not None else None
+        vid = "facebook_1080p"
+    else:
+        resolved_out = Path(output_path) if output_path is not None else out_dir / "youtube_4k.png"
+        resolved_upload = (
+            Path(upload_output_path) if upload_output_path is not None else out_dir / "youtube_upload.jpg"
+        )
+        vid = "youtube_4k"
+    return ThumbnailSpec(
+        variant_id=vid,
+        hero_style="modeg_babylon_gate",
+        question_primary=DEFAULT_HEADLINE_LINE1,
+        question_secondary=DEFAULT_HEADLINE_LINE2,
+        subtitle=DEFAULT_SUBTITLE,
+        primary_color=PURE_WHITE,
+        secondary_color=GOLD,
+        subtitle_color=CREAM,
+        accent_color=GOLD,
+        backdrop_image_path=banner_rel,
+        output_path=resolved_out,
+        upload_output_path=resolved_upload,
+        manifest_path=None,
+        profile=profile,
+        include_logo=False,
+    )
+
+
+def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[ThumbnailSpec, ...]:
+    """Return the canonical dual-platform cover specs (YouTube 4K + Facebook 1080p, Variant B only)."""
     return (
-        ThumbnailSpec(
-            variant_id="variant_a",
-            hero_style="editorial_skyline",
-            question_primary=DEFAULT_HEADLINE_LINE1,
-            question_secondary=DEFAULT_HEADLINE_LINE2,
-            subtitle=DEFAULT_SUBTITLE,
-            primary_color=PURE_WHITE,
-            secondary_color=PURE_WHITE,
-            subtitle_color=SUBTITLE_TEXT,
-            accent_color=DOT_ACCENT,
-            backdrop_image_path=relief_rel,
-            output_path=out_dir / "iraq_trillion_4k_variant_a.png",
-            upload_output_path=out_dir / "iraq_trillion_4k_variant_a_youtube_upload.jpg",
-            manifest_path=None,
-            include_logo=False,
-        ),
-        ThumbnailSpec(
-            variant_id="variant_b",
-            hero_style="editorial_orbital",
-            question_primary=DEFAULT_HEADLINE_LINE1,
-            question_secondary=DEFAULT_HEADLINE_LINE2,
-            subtitle=DEFAULT_SUBTITLE,
-            primary_color=PURE_WHITE,
-            secondary_color=GOLD,
-            subtitle_color=CREAM,
-            accent_color=GOLD,
-            backdrop_image_path=orbital_rel,
-            output_path=out_dir / "iraq_trillion_4k_variant_b.png",
-            upload_output_path=out_dir / "iraq_trillion_4k_variant_b_youtube_upload.jpg",
-            manifest_path=None,
-            include_logo=False,
-        ),
-        ThumbnailSpec(
-            variant_id="variant_c",
-            hero_style="editorial_heritage",
-            question_primary=DEFAULT_HEADLINE_LINE1,
-            question_secondary=DEFAULT_HEADLINE_LINE2,
-            subtitle=DEFAULT_SUBTITLE,
-            primary_color=BLUE,
-            secondary_color=PURE_WHITE,
-            subtitle_color=PURE_WHITE,
-            accent_color=GREEN,
-            backdrop_image_path=skyline_rel,
-            output_path=out_dir / "iraq_trillion_4k_variant_c.png",
-            upload_output_path=out_dir / "iraq_trillion_4k_variant_c_youtube_upload.jpg",
-            manifest_path=None,
-            include_logo=False,
-        ),
+        build_canonical_cover_spec(output_dir=output_dir, profile="youtube-4k"),
+        build_canonical_cover_spec(output_dir=output_dir, profile="facebook-1080p"),
     )
 
 
@@ -967,28 +946,139 @@ def _apply_filmic_grade(
     return np.clip(img * 255.0, 0.0, 255.0)
 
 
+def _extract_modeg_babylon_gate_relief(
+    banner_path: Path,
+    target_w: int,
+    target_h: int,
+) -> np.ndarray:
+    """Extract the exact Babylon/Ishtar Gate relief & monumental arch from the left half of `modeg-bg.png`.
+
+    Cleanly masks out the overlaid blue Arabic typography from `modeg-bg.png` via chroma detection
+    and multi-scale normalized convolution so zero ghost text remains, then returns a normalized
+    `[0.0, 1.0]` architectural relief heightmap sized to `(target_h, target_w)`.
+    """
+    resolved = Path(banner_path).resolve()
+    st = resolved.stat()
+    plate_key = (
+        f"modeg_gate::{resolved}",
+        int(st.st_size),
+        int(st.st_mtime_ns),
+        int(target_w),
+        int(target_h),
+    )
+    with _BACKDROP_CACHE_LOCK:
+        cached = _BACKDROP_CACHE.get(plate_key)
+    if cached is not None:
+        return cached  # type: ignore[return-value]
+
+    with Image.open(resolved) as raw:
+        im = raw.convert("RGB")
+    arr = np.asarray(im, dtype=np.float32)
+    h, w, _ = arr.shape
+    # Exclude bottom tricolor strip (bottom ~2.2%) and right divider/emblem half (x >= 57.3%)
+    crop_h = max(1, int(round(h * 0.976)))
+    crop_w = max(1, int(round(w * 0.573)))
+    crop = arr[:crop_h, :crop_w, :]
+
+    # Detect overlaid saturated blue Arabic text in modeg-bg.png and dilate slightly for AA fringes
+    b_minus_r = crop[:, :, 2] - crop[:, :, 0]
+    b_minus_g = crop[:, :, 2] - crop[:, :, 1]
+    text_mask = (b_minus_r > 6.5) | (b_minus_g > 5.5)
+    mask_img = Image.fromarray((text_mask.astype(np.uint8) * 255), mode="L").filter(
+        ImageFilter.MaxFilter(size=5)
+    )
+    mask_arr = np.asarray(mask_img, dtype=np.float32) / 255.0
+
+    lum = 0.299 * crop[:, :, 0] + 0.587 * crop[:, :, 1] + 0.114 * crop[:, :, 2]
+
+    # Normalized-convolution inpainting over masked blue-text regions only
+    valid = 1.0 - mask_arr
+    filled = lum * valid
+    lum_clean = lum.copy()
+    for radius in (18, 8, 3):
+        num = np.asarray(
+            Image.fromarray(np.clip(filled, 0.0, 255.0).astype(np.uint8)).filter(
+                ImageFilter.GaussianBlur(radius=radius)
+            ),
+            dtype=np.float32,
+        )
+        den = (
+            np.asarray(
+                Image.fromarray(np.clip(valid * 255.0, 0.0, 255.0).astype(np.uint8)).filter(
+                    ImageFilter.GaussianBlur(radius=radius)
+                ),
+                dtype=np.float32,
+            )
+            / 255.0
+        )
+        interp = num / np.maximum(den, 1e-3)
+        lum_clean = lum * (1.0 - mask_arr) + interp * mask_arr
+        filled = lum_clean
+        valid = np.ones_like(valid)
+
+    # Extract positive architectural relief:
+    # - Monumental gate wall & arched doorway silhouette (macro tonal depth relative to pure white ~253)
+    # - Crisp carved Babylonian bull (aurochs), mushhushshu dragon, rosettes & glazed brick joints
+    #   (in modeg-bg.png, raised carvings are brighter than the recessed brick wall, so positive local
+    #    contrast `lum_clean - base_blur` brings out the sculpted creatures brightly!)
+    base_blur = np.asarray(
+        Image.fromarray(np.clip(lum_clean, 0.0, 255.0).astype(np.uint8)).filter(
+            ImageFilter.GaussianBlur(radius=28)
+        ),
+        dtype=np.float32,
+    )
+    macro_wall = np.clip((253.0 - lum_clean) / 44.0, 0.0, 1.0)
+    raised_carving = np.clip((lum_clean - base_blur) / 9.5, 0.0, 1.0)
+    recessed_joints = np.clip((base_blur - lum_clean) / 16.0, 0.0, 1.0)
+    # Combine architectural wall presence + bright raised bull/dragon carvings + subtle brick depth
+    relief = np.clip(
+        macro_wall * 0.36 + raised_carving * 1.05 + recessed_joints * 0.22,
+        0.0,
+        1.0,
+    ) ** 0.85
+
+    # Scale proportionally to fill full target height on the left side (never stretched)
+    scale = target_h / float(crop_h)
+    rw = max(1, int(round(crop_w * scale)))
+    relief_img = Image.fromarray(
+        np.clip(relief * 255.0, 0.0, 255.0).astype(np.uint8), mode="L"
+    ).resize((rw, target_h), resample=Image.Resampling.LANCZOS)
+
+    relief_canvas = np.zeros((target_h, target_w), dtype=np.float32)
+    paste_w = min(rw, target_w)
+    relief_canvas[:, :paste_w] = (
+        np.asarray(relief_img, dtype=np.float32)[:, :paste_w] / 255.0
+    )
+    relief_canvas.flags.writeable = False
+
+    with _BACKDROP_CACHE_LOCK:
+        if len(_BACKDROP_CACHE) >= 8:
+            _BACKDROP_CACHE.clear()
+        _BACKDROP_CACHE[plate_key] = relief_canvas
+    return relief_canvas
+
+
 def _build_editorial_backdrop(
     width: int,
     height: int,
     bg_hex: str,
-    hero_style: str = "editorial_skyline",
+    hero_style: str = "modeg_babylon_gate",
     backdrop_image_path: str | None = None,
     orientation: str = "landscape",
 ) -> tuple[Image.Image, str, str]:
-    """Render the platform indigo institutional backdrop with subtle Ishtar Gate relief texture.
+    """Render Variant B's deep royal indigo backdrop with the exact Babylon/Ishtar Gate from `modeg-bg.png`.
 
-    Mirrors `assets/emblems/modeg-bg.png` recast into platform indigo (`C.BG`):
-    - Landscape (`16:9`): subtle monochrome/indigo-tinted Babylonian Ishtar Gate relief on the left
-      (~15-18% opacity) fading smoothly into pure deep platform indigo toward center-right, with a
-      razor-thin institutional tricolor edge strip and clean dark bottom-right timestamp zone.
-    - Portrait (`9:16`, future episodes only): subtle architectural relief in the upper-left zone
-      fading smoothly into pure deep platform indigo across the middle and bottom UI zone.
+    - Zero bottom tricolor bar: clean deep royal indigo (`#12002B`) edge to edge.
+    - Extracts the exact Babylon/Ishtar Gate relief & arched gateway silhouette from `assets/emblems/modeg-bg.png`
+      (or grades an explicit custom plate when provided by tests) with warm gold/royal-indigo atmospheric
+      lighting so the relief is authentic and clearly visible without ever obscuring Arabic typography.
     """
     canonical = _canonical_hero_style(hero_style)
     photo_path = _resolve_backdrop_photo_path(backdrop_image_path, hero_style=canonical)
     resolved_photo = photo_path.resolve()
     st = resolved_photo.stat()
     is_portrait = orientation == "portrait" or height > width
+    is_modeg_banner = resolved_photo.name.lower() == OFFICIAL_MODEG_BANNER.name.lower()
     rendered_key = (
         str(resolved_photo),
         int(st.st_size),
@@ -1005,17 +1095,18 @@ def _build_editorial_backdrop(
         cached_canvas, cached_mode, cached_src = cached
         return cached_canvas.copy(), cached_mode, cached_src  # type: ignore[union-attr]
 
-    raw_arr = _load_photographic_backdrop_plate(resolved_photo, width, height)
-
-    # Extract clean monochrome architectural relief luminance with refined tonal contrast
-    lum = (
-        0.299 * raw_arr[:, :, 0]
-        + 0.587 * raw_arr[:, :, 1]
-        + 0.114 * raw_arr[:, :, 2]
-    ) / 255.0
-    p_low = float(np.percentile(lum, 8))
-    p_high = float(np.percentile(lum, 96))
-    relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
+    if is_modeg_banner:
+        relief = _extract_modeg_babylon_gate_relief(resolved_photo, width, height)
+    else:
+        raw_arr = _load_photographic_backdrop_plate(resolved_photo, width, height)
+        lum = (
+            0.299 * raw_arr[:, :, 0]
+            + 0.587 * raw_arr[:, :, 1]
+            + 0.114 * raw_arr[:, :, 2]
+        ) / 255.0
+        p_low = float(np.percentile(lum, 8))
+        p_high = float(np.percentile(lum, 96))
+        relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
 
     # Smooth spatial fade mask at 1/4 res then upscaled bilinearly (zero banding)
     gw, gh = max(64, width // 4), max(64, height // 4)
@@ -1027,44 +1118,17 @@ def _build_editorial_backdrop(
         t = np.clip((x - edge0) / max(1e-5, edge1 - edge0), 0.0, 1.0)
         return t * t * (3.0 - 2.0 * t)
 
-    if canonical == "editorial_orbital":
-        relief_strength = 0.25
-        relief_tint = np.array([245.0, 198.0, 92.0], dtype=np.float32)
-        max_alpha = 0.26
-    elif canonical == "editorial_heritage":
-        relief_strength = 0.27
-        relief_tint = np.array([64.0, 196.0, 255.0], dtype=np.float32)
-        max_alpha = 0.28
-    else:
-        # Variant A / main cover: exact 1:1 approved lavender-indigo Ishtar Gate relief
-        relief_strength = 0.16
-        relief_tint = np.array([154.0, 122.0, 232.0], dtype=np.float32)
-        max_alpha = 0.18
-
     if is_portrait:
         fade_y = 1.0 - _smoothstep(0.18, 0.56, yn)
         fade_x = 1.0 - _smoothstep(0.35, 0.92, xn) * 0.45
-        top_soft = 0.60 + 0.40 * _smoothstep(0.0, 0.10, yn)
-        mask_small = np.clip(fade_y * fade_x * top_soft * relief_strength, 0.0, max_alpha)
-    elif canonical == "editorial_orbital":
-        # Orbital Baghdad golden arterial glow across left ~54%; top-left corner kept pure indigo
-        fade_x = 1.0 - _smoothstep(0.14, 0.54, xn)
-        tl_guard = _smoothstep(0.04, 0.14, yn) * 0.85 + 0.15 * _smoothstep(0.04, 0.12, xn)
-        bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.30
-        mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
-    elif canonical == "editorial_heritage":
-        # Baghdad Tigris dusk cyan skyline sweep across left/lower-left; top-left corner pure indigo
-        fade_x = 1.0 - _smoothstep(0.12, 0.54, xn)
-        tl_guard = _smoothstep(0.05, 0.18, yn) * 0.90 + 0.10 * _smoothstep(0.04, 0.12, xn)
-        bottom_soft = 1.0 - _smoothstep(0.90, 1.0, yn) * 0.25
-        mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
+        mask_small = np.clip(fade_y * fade_x * 0.30, 0.0, 0.32)
     else:
-        # Left ~48% architectural relief fading smoothly into pure indigo toward center-right
-        fade_x = 1.0 - _smoothstep(0.10, 0.50, xn)
-        # Keep top-left corner close to pure platform indigo while preserving crisp relief across left
-        top_soft = 0.55 + 0.45 * _smoothstep(0.0, 0.10, yn)
-        bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.35
-        mask_small = np.clip(fade_x * top_soft * bottom_soft * relief_strength, 0.0, max_alpha)
+        # Left ~54% Babylon/Ishtar Gate relief fading smoothly into pure deep royal indigo on right
+        fade_x = 1.0 - _smoothstep(0.28, 0.57, xn)
+        # Gentle atmospheric darkening in upper-left corner so top-left stays close to pure #12002B
+        # without any visible hard spot or smudge
+        tl_soft = 0.52 + 0.48 * _smoothstep(0.0, 0.22, yn + xn * 0.85)
+        mask_small = np.clip(fade_x * tl_soft * 0.32, 0.0, 0.32)
 
     relief_alpha = np.asarray(
         Image.fromarray((mask_small * 255.0).astype(np.uint8), mode="L").resize(
@@ -1073,11 +1137,27 @@ def _build_editorial_backdrop(
         dtype=np.float32,
     )[:, :, None] / 255.0
 
-    # Deep platform indigo canvas ground (C.BG) + variant relief tint
+    # Deep royal indigo canvas ground (#12002B) with tasteful royal-indigo & subtle warm-gold
+    # museum lighting on the carved Babylonian relief highlights
     bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)  # (18, 0, 43)
+    base_tint = np.array([156.0, 118.0, 224.0], dtype=np.float32)
+    gold_tint = np.array([245.0, 198.0, 92.0], dtype=np.float32)
+    hi = np.clip((relief - 0.32) / 0.68, 0.0, 1.0)[:, :, None]
+    relief_rgb = base_tint[None, None, :] * (1.0 - 0.44 * hi) + gold_tint[None, None, :] * (0.44 * hi)
+
     blended = bg_rgb[None, None, :] + relief_alpha * relief[:, :, None] * (
-        relief_tint[None, None, :] - bg_rgb[None, None, :]
+        relief_rgb - bg_rgb[None, None, :]
     )
+
+    # Subtle atmospheric royal-indigo radial ambient lift behind the arch (kept very dark for WCAG)
+    ambient_small = np.exp(-(((xn - 0.24) / 0.34) ** 2 + ((yn - 0.48) / 0.52) ** 2)) * (1.0 - _smoothstep(0.45, 0.68, xn))
+    ambient = np.asarray(
+        Image.fromarray(np.clip(ambient_small * 255.0, 0.0, 255.0).astype(np.uint8), mode="L").resize(
+            (width, height), resample=Image.Resampling.BILINEAR
+        ),
+        dtype=np.float32,
+    )[:, :, None] / 255.0
+    blended = blended + ambient * np.array([10.0, 4.0, 22.0], dtype=np.float32)[None, None, :]
 
     # Subtle deterministic micro-grain to eliminate 8-bit gradient banding
     rng = np.random.default_rng(42)
@@ -1093,16 +1173,6 @@ def _build_editorial_backdrop(
 
     final_arr = np.clip(blended + grain, 0.0, 255.0).astype(np.uint8)
     canvas = Image.fromarray(final_arr, mode="RGB").convert("RGBA")
-
-    # Exact full-width Iraqi tricolor footer bar (~1.8% of frame height, matching modeg-bg.png)
-    if not is_portrait:
-        bar_h = max(6, int(round(height * 0.018)))
-        y0 = height - bar_h
-        third = width // 3
-        bd = ImageDraw.Draw(canvas)
-        bd.rectangle((0, y0, third, height), fill=(10, 8, 16, 255))
-        bd.rectangle((third, y0, third * 2, height), fill=(0, 122, 61, 255))
-        bd.rectangle((third * 2, y0, width, height), fill=(206, 17, 38, 255))
 
     src_rel = _to_portable_path(resolved_photo)
     with _BACKDROP_CACHE_LOCK:
@@ -1543,12 +1613,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     else:
         scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
         # Right side: commanding pure-white MoDEG emblem panel (~79.6% of frame height, 1600x1720 on 4K)
-        # matching assets/emblems/modeg-bg.png's full visual weight without shrinking.
-        bar_h = max(6, int(round(height * 0.018)))
+        # vertically centered in the full frame (no bottom tricolor bar).
         emblem_h = int(round(1720 * scale))
         emblem_w = int(round(1600 * scale))
         emblem_right_x = width - int(round(180 * scale))
-        emblem_top_y = max(int(round(120 * scale)), ((height - bar_h) - emblem_h) // 2)
+        emblem_top_y = max(int(round(120 * scale)), (height - emblem_h) // 2)
         emblem_rel, emblem_box = _draw_ministry_emblem_crest(
             canvas,
             emblem_right_x,
@@ -1663,12 +1732,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         div_y1 = min(height - 1, div_bot)
         div_strip_w = max(1, div_x1 - div_x0 + 1)
         div_strip_h = max(1, div_y1 - div_top + 1)
-        if canonical_style == "editorial_orbital":
-            div_rgba = (*hex_to_rgb(GOLD), 175)
-        elif canonical_style == "editorial_heritage":
-            div_rgba = (*hex_to_rgb(BLUE), 175)
-        else:
-            div_rgba = (*hex_to_rgb(DIVIDER_COLOR), 150)
+        div_rgba = (*hex_to_rgb(spec.accent_color), 185)
         div_strip = Image.new("RGBA", (div_strip_w, div_strip_h), div_rgba)
         canvas.alpha_composite(div_strip, (div_x0, div_top))
         divider_lines = 1
@@ -1765,126 +1829,46 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     return metadata
 
 
-def generate_ab_variants(
-    specs: Sequence[ThumbnailSpec] | None = None,
+def generate_platform_covers(
     output_dir: Path = DEFAULT_OUTPUT_DIR,
-    primary_output_path: Path | None = DEFAULT_OUTPUT_PNG,
     manifest_path: Path | None = DEFAULT_MANIFEST_JSON,
-    cover_output_path: Path | None = None,
+    *,
+    youtube_output_path: Path | None = None,
+    youtube_upload_path: Path | None = None,
     facebook_output_path: Path | None = None,
-    facebook_cover_output_path: Path | None = None,
 ) -> dict:
-    """Generate multi-variant A/B/C YouTube 4K covers + Facebook 1080p cover and write manifest.
+    """Render the single canonical Variant B cover TWICE natively:
+    1. YouTube 4K (`3840x2160`) -> `youtube_4k.png` + `youtube_upload.jpg` (<= 2 MB)
+    2. Facebook 1080p (`1920x1080`) -> `facebook_1080p.png` (rendered natively, NOT downscaled)
 
-    Note: `vertical-9x16` (1080x1920) is strictly for future episodes only and is NEVER emitted here.
+    Covers are written EXCLUSIVELY inside `output_dir` (`videos/<slug>/thumbnails/`), never at episode root.
     """
-    variant_specs = tuple(specs) if specs is not None else build_default_ab_specs(output_dir=output_dir)
-    if len(variant_specs) < 2:
-        raise ValueError("A/B thumbnail generation requires at least 2 distinct variants.")
-
-    variants_meta: dict[str, dict] = {}
-    spec_paths: dict[str, Path] = {}
-    first_spec = variant_specs[0]
-    first_id = first_spec.variant_id
-
-    # Render primary variant first to populate shared backdrop/emblem/font caches,
-    # then render remaining independent variants concurrently.
-    first_meta = generate_thumbnail(first_spec)
-    variants_meta[first_id] = first_meta
-    spec_paths[first_id] = Path(first_spec.output_path)
-
-    remaining_specs = variant_specs[1:]
-    if len(remaining_specs) > 1:
-        with ThreadPoolExecutor(max_workers=min(4, len(remaining_specs))) as pool:
-            futures = [(spec, pool.submit(generate_thumbnail, spec)) for spec in remaining_specs]
-            for spec, fut in futures:
-                variants_meta[spec.variant_id] = fut.result()
-                spec_paths[spec.variant_id] = Path(spec.output_path)
-    else:
-        for spec in remaining_specs:
-            variants_meta[spec.variant_id] = generate_thumbnail(spec)
-            spec_paths[spec.variant_id] = Path(spec.output_path)
-
-    primary_meta = dict(variants_meta[first_id])
-    first_upload_src = (
-        Path(first_spec.upload_output_path)
-        if first_spec.upload_output_path is not None
-        else _default_youtube_upload_path(spec_paths[first_id])
+    out_dir = Path(output_dir)
+    yt_spec = build_canonical_cover_spec(
+        output_dir=out_dir,
+        profile="youtube-4k",
+        output_path=youtube_output_path,
+        upload_output_path=youtube_upload_path,
     )
-    if primary_output_path is not None:
-        p_out = Path(primary_output_path)
-        src = spec_paths[first_id]
-        _atomic_copy_file(src, p_out)
-        primary_meta["output_path"] = _to_portable_path(p_out)
-        if first_upload_src.is_file():
-            p_upload_out = _default_youtube_upload_path(p_out)
-            _atomic_copy_file(first_upload_src, p_upload_out)
-            primary_meta["youtube_upload_path"] = _to_portable_path(p_upload_out)
-
-    is_default_dir = Path(output_dir).resolve() == DEFAULT_OUTPUT_DIR.resolve()
-    effective_cover = cover_output_path
-    if effective_cover is None and is_default_dir:
-        effective_cover = DEFAULT_COVER_PNG
-    if effective_cover is not None:
-        c_out = Path(effective_cover)
-        src = spec_paths[first_id]
-        _atomic_copy_file(src, c_out)
-        primary_meta["cover_output_path"] = _to_portable_path(c_out)
-        if first_upload_src.is_file():
-            c_upload_out = (
-                DEFAULT_COVER_YOUTUBE_UPLOAD_JPG
-                if (cover_output_path is None and is_default_dir)
-                else _default_youtube_upload_path(c_out)
-            )
-            _atomic_copy_file(first_upload_src, c_upload_out)
-            primary_meta["cover_youtube_upload_path"] = _to_portable_path(c_upload_out)
-
-    # Render native 1080p Facebook cover (`facebook-1080p`, 1920x1080) from the primary variant
-    fb_out = (
-        Path(facebook_output_path)
-        if facebook_output_path is not None
-        else Path(output_dir) / "iraq_trillion_facebook_1080p.png"
-    )
-    fb_spec = ThumbnailSpec(
-        variant_id=f"{first_id}_facebook_1080p",
-        hero_style=first_spec.hero_style,
-        question_primary=first_spec.question_primary,
-        question_secondary=first_spec.question_secondary,
-        subtitle=first_spec.subtitle,
-        output_path=fb_out,
-        manifest_path=None,
+    fb_spec = build_canonical_cover_spec(
+        output_dir=out_dir,
         profile="facebook-1080p",
-        bg_color=first_spec.bg_color,
-        accent_color=first_spec.accent_color,
-        primary_color=first_spec.primary_color,
-        secondary_color=first_spec.secondary_color,
-        subtitle_color=first_spec.subtitle_color,
-        hero_metric_text=first_spec.hero_metric_text,
-        backdrop_image_path=first_spec.backdrop_image_path,
-        include_logo=False,
+        output_path=facebook_output_path,
     )
+    yt_meta = generate_thumbnail(yt_spec)
     fb_meta = generate_thumbnail(fb_spec)
 
-    effective_fb_cover = facebook_cover_output_path
-    if effective_fb_cover is None and is_default_dir:
-        effective_fb_cover = DEFAULT_FACEBOOK_COVER_PNG
-    if effective_fb_cover is not None:
-        fc_out = Path(effective_fb_cover)
-        _atomic_copy_file(fb_out, fc_out)
-        fb_meta["cover_output_path"] = _to_portable_path(fc_out)
-
     platform_covers = {
-        "youtube-4k": dict(primary_meta),
-        "facebook-1080p": fb_meta,
+        "youtube-4k": dict(yt_meta),
+        "facebook-1080p": dict(fb_meta),
     }
 
     manifest = {
-        **primary_meta,
-        "ab_test_ready": True,
-        "primary_variant": first_id,
-        "variant_count": len(variants_meta),
+        **yt_meta,
+        "design_id": "variant_b",
+        "native_dual_render": True,
+        "has_tricolor_bar": False,
         "platform_covers": platform_covers,
-        "variants": variants_meta,
     }
 
     if manifest_path is not None:
@@ -1898,20 +1882,39 @@ def generate_ab_variants(
     return manifest
 
 
+def generate_ab_variants(
+    specs: Sequence[ThumbnailSpec] | None = None,
+    output_dir: Path = DEFAULT_OUTPUT_DIR,
+    primary_output_path: Path | None = None,
+    manifest_path: Path | None = DEFAULT_MANIFEST_JSON,
+    cover_output_path: Path | None = None,
+    facebook_output_path: Path | None = None,
+    facebook_cover_output_path: Path | None = None,
+) -> dict:
+    """Backward-compatible wrapper invoking `generate_platform_covers` (Variant B YouTube 4K + Facebook 1080p).
+
+    Note: Episode-root `cover*` outputs are permanently disabled; all covers live strictly under `thumbnails/`.
+    """
+    _ = (specs, cover_output_path, facebook_cover_output_path)
+    return generate_platform_covers(
+        output_dir=output_dir,
+        manifest_path=manifest_path,
+        youtube_output_path=primary_output_path,
+        facebook_output_path=facebook_output_path,
+    )
+
+
 def _build_cli() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Generate cinematic editorial Arabic documentary covers "
-            "(youtube-4k 3840x2160, facebook-1080p 1920x1080, future-only vertical-9x16 1080x1920)."
+            "Generate Variant B Arabic documentary covers natively for YouTube 4K (3840x2160) "
+            "and Facebook 1080p (1920x1080) inside videos/<slug>/thumbnails/."
         )
     )
     parser.add_argument(
         "--ab-variants",
         action="store_true",
-        help=(
-            "Generate all default A/B/C YouTube 4K variants + Facebook 1080p cover "
-            "and update videos/iraq-digital-govt/thumbnails/manifest.json."
-        ),
+        help="Alias for generating canonical YouTube 4K + Facebook 1080p covers and updating manifest.json.",
     )
     parser.add_argument(
         "--profile",
@@ -1919,19 +1922,19 @@ def _build_cli() -> argparse.ArgumentParser:
         choices=tuple(COVER_PROFILES.keys()),
         help="Target platform cover profile (vertical-9x16 is for future episodes only).",
     )
-    parser.add_argument("--variant-id", default="variant_a", help="Variant identifier.")
+    parser.add_argument("--variant-id", default="variant_b", help="Variant identifier.")
     parser.add_argument(
         "--hero-style",
-        default="editorial_skyline",
+        default="modeg_babylon_gate",
         choices=VALID_HERO_STYLES,
-        help="Editorial photographic composition preset.",
+        help="Editorial composition preset.",
     )
     parser.add_argument("--primary", default=None, help="Primary Arabic headline line 1 (<= 4 words).")
     parser.add_argument("--secondary", default=None, help="Secondary Arabic headline line 2 (<= 4 words).")
     parser.add_argument("--subtitle", default=DEFAULT_SUBTITLE, help="Subtitle pillars row matching modeg-bg.png.")
-    parser.add_argument("--backdrop", default=None, help="Optional explicit 4K photographic backdrop image path.")
+    parser.add_argument("--backdrop", default=None, help="Optional explicit backdrop image path.")
     parser.add_argument("--output", default=None, help="Output PNG path (single mode).")
-    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Output directory (A/B mode).")
+    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Output directory (dual-render mode).")
     parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST_JSON), help="Optional JSON manifest path.")
     return parser
 
@@ -1945,14 +1948,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.output is not None,
             args.backdrop is not None,
             args.profile != DEFAULT_COVER_PROFILE,
-            args.variant_id != "variant_a",
-            args.hero_style != "editorial_skyline",
+            args.variant_id != "variant_b",
+            args.hero_style != "modeg_babylon_gate",
         )
     )
     if args.ab_variants or not single_override:
-        meta = generate_ab_variants(
+        meta = generate_platform_covers(
             output_dir=Path(args.output_dir),
-            primary_output_path=Path(args.output) if args.output else DEFAULT_OUTPUT_PNG,
+            youtube_output_path=Path(args.output) if args.output else None,
             manifest_path=Path(args.manifest) if args.manifest else None,
         )
     else:

@@ -1,18 +1,18 @@
 {
   "profile": "youtube-4k",
   "platform": "youtube",
-  "variant_id": "variant_a",
-  "hero_style": "editorial_skyline",
+  "variant_id": "youtube_4k",
+  "hero_style": "modeg_babylon_gate",
   "hero_render_mode": "modeg_indigo_identity",
   "hero_embedded_text": false,
   "backdrop_mode": "modeg_indigo_relief",
-  "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
+  "backdrop_source": "assets/emblems/modeg-bg.png",
   "emblem_style": "clean_white_square",
   "divider_lines": 1,
-  "output_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k.png",
-  "output_bytes": 5262499,
-  "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_youtube_upload.jpg",
-  "youtube_upload_bytes": 1341010,
+  "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
+  "output_bytes": 5059948,
+  "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/youtube_upload.jpg",
+  "youtube_upload_bytes": 1287914,
   "youtube_upload_quality": 95,
   "youtube_upload_format": "JPEG",
   "youtube_upload_width": 3840,
@@ -26,9 +26,9 @@
   "ministry_emblem": "assets/emblems/modeg-icon.jpg",
   "emblem_box": [
     2060,
-    200,
+    220,
     3660,
-    1920
+    1940
   ],
   "emblem_height_ratio": 0.7963,
   "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
@@ -44,9 +44,9 @@
     "total": 5
   },
   "wcag_contrast": {
-    "question_primary": 18.7,
-    "question_secondary": 18.7,
-    "subtitle": 14.53
+    "question_primary": 15.36,
+    "question_secondary": 8.25,
+    "subtitle": 14.94
   },
   "safe_box": [
     384,
@@ -63,44 +63,42 @@
   "rendered_boxes": {
     "question_primary": [
       427,
-      706,
+      726,
       1880,
-      923
+      943
     ],
     "question_secondary": [
       497,
-      991,
+      1011,
       1880,
-      1226
+      1246
     ],
     "subtitle": [
       454,
-      1330,
+      1350,
       1880,
-      1410
+      1430
     ]
   },
-  "cover_output_path": "videos/iraq-digital-govt/cover.png",
-  "cover_youtube_upload_path": "videos/iraq-digital-govt/cover_youtube_upload.jpg",
-  "ab_test_ready": true,
-  "primary_variant": "variant_a",
-  "variant_count": 3,
+  "design_id": "variant_b",
+  "native_dual_render": true,
+  "has_tricolor_bar": false,
   "platform_covers": {
     "youtube-4k": {
       "profile": "youtube-4k",
       "platform": "youtube",
-      "variant_id": "variant_a",
-      "hero_style": "editorial_skyline",
+      "variant_id": "youtube_4k",
+      "hero_style": "modeg_babylon_gate",
       "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
       "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
+      "backdrop_source": "assets/emblems/modeg-bg.png",
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
-      "output_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k.png",
-      "output_bytes": 5262499,
-      "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_youtube_upload.jpg",
-      "youtube_upload_bytes": 1341010,
+      "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
+      "output_bytes": 5059948,
+      "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/youtube_upload.jpg",
+      "youtube_upload_bytes": 1287914,
       "youtube_upload_quality": 95,
       "youtube_upload_format": "JPEG",
       "youtube_upload_width": 3840,
@@ -114,9 +112,9 @@
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
       "emblem_box": [
         2060,
-        200,
+        220,
         3660,
-        1920
+        1940
       ],
       "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
@@ -132,9 +130,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 18.7,
-        "question_secondary": 18.7,
-        "subtitle": 14.53
+        "question_primary": 15.36,
+        "question_secondary": 8.25,
+        "subtitle": 14.94
       },
       "safe_box": [
         384,
@@ -151,39 +149,37 @@
       "rendered_boxes": {
         "question_primary": [
           427,
-          706,
+          726,
           1880,
-          923
+          943
         ],
         "question_secondary": [
           497,
-          991,
+          1011,
           1880,
-          1226
+          1246
         ],
         "subtitle": [
           454,
-          1330,
+          1350,
           1880,
-          1410
+          1430
         ]
-      },
-      "cover_output_path": "videos/iraq-digital-govt/cover.png",
-      "cover_youtube_upload_path": "videos/iraq-digital-govt/cover_youtube_upload.jpg"
+      }
     },
     "facebook-1080p": {
       "profile": "facebook-1080p",
       "platform": "facebook",
-      "variant_id": "variant_a_facebook_1080p",
-      "hero_style": "editorial_skyline",
+      "variant_id": "facebook_1080p",
+      "hero_style": "modeg_babylon_gate",
       "hero_render_mode": "modeg_indigo_identity",
       "hero_embedded_text": false,
       "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
+      "backdrop_source": "assets/emblems/modeg-bg.png",
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
-      "output_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_facebook_1080p.png",
-      "output_bytes": 1550036,
+      "output_path": "videos/iraq-digital-govt/thumbnails/facebook_1080p.png",
+      "output_bytes": 1533585,
       "width": 1920,
       "height": 1080,
       "aspect_ratio": "16:9",
@@ -192,9 +188,9 @@
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
       "emblem_box": [
         1030,
-        100,
+        110,
         1830,
-        960
+        970
       ],
       "emblem_height_ratio": 0.7963,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
@@ -210,9 +206,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 18.77,
-        "question_secondary": 18.7,
-        "subtitle": 14.72
+        "question_primary": 15.36,
+        "question_secondary": 8.25,
+        "subtitle": 14.82
       },
       "safe_box": [
         192,
@@ -229,273 +225,21 @@
       "rendered_boxes": {
         "question_primary": [
           238,
-          355,
+          365,
           940,
-          460
+          470
         ],
         "question_secondary": [
           248,
-          494,
+          504,
           940,
-          611
+          621
         ],
         "subtitle": [
           267,
-          663,
+          673,
           940,
-          700
-        ]
-      },
-      "cover_output_path": "videos/iraq-digital-govt/cover_facebook_1080p.png"
-    }
-  },
-  "variants": {
-    "variant_a": {
-      "profile": "youtube-4k",
-      "platform": "youtube",
-      "variant_id": "variant_a",
-      "hero_style": "editorial_skyline",
-      "hero_render_mode": "modeg_indigo_identity",
-      "hero_embedded_text": false,
-      "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
-      "emblem_style": "clean_white_square",
-      "divider_lines": 1,
-      "output_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_variant_a.png",
-      "output_bytes": 5262499,
-      "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_variant_a_youtube_upload.jpg",
-      "youtube_upload_bytes": 1341010,
-      "youtube_upload_quality": 95,
-      "youtube_upload_format": "JPEG",
-      "youtube_upload_width": 3840,
-      "youtube_upload_height": 2160,
-      "youtube_upload_max_bytes": 2000000,
-      "width": 3840,
-      "height": 2160,
-      "aspect_ratio": "16:9",
-      "bg_color": "#12002B",
-      "has_channel_logo": false,
-      "ministry_emblem": "assets/emblems/modeg-icon.jpg",
-      "emblem_box": [
-        2060,
-        200,
-        3660,
-        1920
-      ],
-      "emblem_height_ratio": 0.7963,
-      "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-      "font_family": "Noto Kufi Arabic",
-      "font_file": "NotoKufiArabic-Bold.ttf",
-      "question_count": 2,
-      "question_primary": "نحو اقتصاد رقمي",
-      "question_secondary": "وحوكمة ذكية",
-      "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
-      "headline_word_counts": {
-        "question_primary": 3,
-        "question_secondary": 2,
-        "total": 5
-      },
-      "wcag_contrast": {
-        "question_primary": 18.7,
-        "question_secondary": 18.7,
-        "subtitle": 14.53
-      },
-      "safe_box": [
-        384,
-        216,
-        3456,
-        1944
-      ],
-      "timestamp_exclusion_box": [
-        3120,
-        1760,
-        3840,
-        2160
-      ],
-      "rendered_boxes": {
-        "question_primary": [
-          427,
-          706,
-          1880,
-          923
-        ],
-        "question_secondary": [
-          497,
-          991,
-          1880,
-          1226
-        ],
-        "subtitle": [
-          454,
-          1330,
-          1880,
-          1410
-        ]
-      }
-    },
-    "variant_b": {
-      "profile": "youtube-4k",
-      "platform": "youtube",
-      "variant_id": "variant_b",
-      "hero_style": "editorial_orbital",
-      "hero_render_mode": "modeg_indigo_identity",
-      "hero_embedded_text": false,
-      "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/cover_plates/baghdad_orbital_night_4k.jpg",
-      "emblem_style": "clean_white_square",
-      "divider_lines": 1,
-      "output_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_variant_b.png",
-      "output_bytes": 7221019,
-      "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_variant_b_youtube_upload.jpg",
-      "youtube_upload_bytes": 1902705,
-      "youtube_upload_quality": 94,
-      "youtube_upload_format": "JPEG",
-      "youtube_upload_width": 3840,
-      "youtube_upload_height": 2160,
-      "youtube_upload_max_bytes": 2000000,
-      "width": 3840,
-      "height": 2160,
-      "aspect_ratio": "16:9",
-      "bg_color": "#12002B",
-      "has_channel_logo": false,
-      "ministry_emblem": "assets/emblems/modeg-icon.jpg",
-      "emblem_box": [
-        2060,
-        200,
-        3660,
-        1920
-      ],
-      "emblem_height_ratio": 0.7963,
-      "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-      "font_family": "Noto Kufi Arabic",
-      "font_file": "NotoKufiArabic-Bold.ttf",
-      "question_count": 2,
-      "question_primary": "نحو اقتصاد رقمي",
-      "question_secondary": "وحوكمة ذكية",
-      "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
-      "headline_word_counts": {
-        "question_primary": 3,
-        "question_secondary": 2,
-        "total": 5
-      },
-      "wcag_contrast": {
-        "question_primary": 16.66,
-        "question_secondary": 8.73,
-        "subtitle": 15.48
-      },
-      "safe_box": [
-        384,
-        216,
-        3456,
-        1944
-      ],
-      "timestamp_exclusion_box": [
-        3120,
-        1760,
-        3840,
-        2160
-      ],
-      "rendered_boxes": {
-        "question_primary": [
-          427,
-          706,
-          1880,
-          923
-        ],
-        "question_secondary": [
-          497,
-          991,
-          1880,
-          1226
-        ],
-        "subtitle": [
-          454,
-          1330,
-          1880,
-          1410
-        ]
-      }
-    },
-    "variant_c": {
-      "profile": "youtube-4k",
-      "platform": "youtube",
-      "variant_id": "variant_c",
-      "hero_style": "editorial_heritage",
-      "hero_render_mode": "modeg_indigo_identity",
-      "hero_embedded_text": false,
-      "backdrop_mode": "modeg_indigo_relief",
-      "backdrop_source": "assets/cover_plates/baghdad_tigris_dusk_4k.jpg",
-      "emblem_style": "clean_white_square",
-      "divider_lines": 1,
-      "output_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_variant_c.png",
-      "output_bytes": 4571244,
-      "youtube_upload_path": "videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_variant_c_youtube_upload.jpg",
-      "youtube_upload_bytes": 1205259,
-      "youtube_upload_quality": 95,
-      "youtube_upload_format": "JPEG",
-      "youtube_upload_width": 3840,
-      "youtube_upload_height": 2160,
-      "youtube_upload_max_bytes": 2000000,
-      "width": 3840,
-      "height": 2160,
-      "aspect_ratio": "16:9",
-      "bg_color": "#12002B",
-      "has_channel_logo": false,
-      "ministry_emblem": "assets/emblems/modeg-icon.jpg",
-      "emblem_box": [
-        2060,
-        200,
-        3660,
-        1920
-      ],
-      "emblem_height_ratio": 0.7963,
-      "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-      "font_family": "Noto Kufi Arabic",
-      "font_file": "NotoKufiArabic-Bold.ttf",
-      "question_count": 2,
-      "question_primary": "نحو اقتصاد رقمي",
-      "question_secondary": "وحوكمة ذكية",
-      "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
-      "headline_word_counts": {
-        "question_primary": 3,
-        "question_secondary": 2,
-        "total": 5
-      },
-      "wcag_contrast": {
-        "question_primary": 6.84,
-        "question_secondary": 17.51,
-        "subtitle": 16.93
-      },
-      "safe_box": [
-        384,
-        216,
-        3456,
-        1944
-      ],
-      "timestamp_exclusion_box": [
-        3120,
-        1760,
-        3840,
-        2160
-      ],
-      "rendered_boxes": {
-        "question_primary": [
-          427,
-          706,
-          1880,
-          923
-        ],
-        "question_secondary": [
-          497,
-          991,
-          1880,
-          1226
-        ],
-        "subtitle": [
-          454,
-          1330,
-          1880,
-          1410
+          710
         ]
       }
     }

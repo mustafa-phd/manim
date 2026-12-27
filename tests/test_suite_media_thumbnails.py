@@ -475,36 +475,48 @@ def test_committed_youtube_upload_jpegs_and_distinct_abc_variants():
     np = pytest.importorskip("numpy")
     Image = pytest.importorskip("PIL.Image")
 
-    for jpg_path in (
-        EPISODE_DIR / "cover_youtube_upload.jpg",
-        DIST_THUMBS / "iraq_trillion_4k_youtube_upload.jpg",
-        DIST_THUMBS / "iraq_trillion_4k_variant_a_youtube_upload.jpg",
-        DIST_THUMBS / "iraq_trillion_4k_variant_b_youtube_upload.jpg",
-        DIST_THUMBS / "iraq_trillion_4k_variant_c_youtube_upload.jpg",
-    ):
-        assert jpg_path.is_file()
-        assert 0 < jpg_path.stat().st_size <= tg.YOUTUBE_MAX_UPLOAD_BYTES
-        with Image.open(jpg_path) as im:
-            assert im.format == "JPEG" and im.mode == "RGB" and im.size == (3840, 2160)
+    # Episode root must have ZERO cover* files
+    assert list(EPISODE_DIR.glob("cover*")) == []
+    # Thumbnails dir must contain ONLY the canonical Variant B YouTube + Facebook covers + manifest
+    assert set(p.name for p in DIST_THUMBS.iterdir()) == {
+        "youtube_4k.png",
+        "youtube_upload.jpg",
+        "facebook_1080p.png",
+        "manifest.json",
+    }
+
+    yt_4k = DIST_THUMBS / "youtube_4k.png"
+    yt_jpg = DIST_THUMBS / "youtube_upload.jpg"
+    fb_1080p = DIST_THUMBS / "facebook_1080p.png"
+
+    assert 0 < yt_jpg.stat().st_size <= tg.YOUTUBE_MAX_UPLOAD_BYTES
+    with Image.open(yt_jpg) as im:
+        assert im.format == "JPEG" and im.mode == "RGB" and im.size == (3840, 2160)
+    with Image.open(yt_4k) as im:
+        assert im.size == (3840, 2160)
+        arr_4k = np.asarray(im.convert("RGB"), dtype=np.float32)
+    with Image.open(fb_1080p) as im:
+        assert im.size == (1920, 1080)
+        arr_fb = np.asarray(im.convert("RGB"), dtype=np.float32)
+
+    # Confirm NO green/red Iraqi tricolor bar along bottom 1.5% edge of either cover
+    for arr in (arr_4k, arr_fb):
+        h, w, _ = arr.shape
+        bot = arr[int(h * 0.985):, :, :]
+        bot_mid = bot[:, int(w * 0.40):int(w * 0.60), :].mean(axis=(0, 1))
+        bot_right = bot[:, int(w * 0.72):int(w * 0.95), :].mean(axis=(0, 1))
+        assert bot_mid[1] < 40.0 and bot_right[0] < 60.0
 
     raw_manifest = (DIST_THUMBS / "manifest.json").read_text(encoding="utf-8")
     assert "/app/" not in raw_manifest and FORBIDDEN_GOOGLE_AR not in raw_manifest
     manifest = json.loads(raw_manifest)
     assert set(manifest["platform_covers"].keys()) == {"youtube-4k", "facebook-1080p"}
+    assert "variants" not in manifest
+    assert manifest["design_id"] == "variant_b"
+    assert manifest["native_dual_render"] is True
+    assert manifest["has_tricolor_bar"] is False
+    assert manifest["backdrop_source"] == "assets/emblems/modeg-bg.png"
     assert manifest["emblem_height_ratio"] >= 0.79
-
-    cover_png = EPISODE_DIR / "cover.png"
-    var_a = DIST_THUMBS / "iraq_trillion_4k_variant_a.png"
-    var_b = DIST_THUMBS / "iraq_trillion_4k_variant_b.png"
-    var_c = DIST_THUMBS / "iraq_trillion_4k_variant_c.png"
-    assert cover_png.read_bytes() == var_a.read_bytes()
-
-    arr_a = np.asarray(Image.open(var_a), dtype=np.float32)
-    arr_b = np.asarray(Image.open(var_b), dtype=np.float32)
-    arr_c = np.asarray(Image.open(var_c), dtype=np.float32)
-    for x, y in ((arr_a, arr_b), (arr_a, arr_c), (arr_b, arr_c)):
-        assert float(np.abs(x - y).mean()) >= 3.0
-        assert float(np.abs(x[:, :1920] - y[:, :1920]).mean()) >= 6.0
 
 
 def test_thumbnail_export_binary_search_backdrop_cache_atomic_writes_and_terminology(tmp_path, monkeypatch):
@@ -591,7 +603,7 @@ def test_official_portraits_inventory_registry_borders_and_hd_previews():
         assert im.mode == "RGBA" and im.width >= 320 and im.height >= 380
 
     for png in ("ch06_S40TwoStories.png", "ch12_S95MinisterSolved.png"):
-        path = EPISODE_DIR / "images" / png
+        path = EPISODE_DIR / "clips" / png
         assert path.is_file()
         with Image.open(path) as im:
             assert im.size == (1280, 720)

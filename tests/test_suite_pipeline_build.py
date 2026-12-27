@@ -726,6 +726,7 @@ def test_clip_discovery_export_resume_and_dry_run_makefile(tmp_path: Path, monke
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     assert "CLIPS_DIR            ?= $(EPISODE_DIR)/clips" in mk and "/Clips" not in mk
     assert "export-clips:" in mk and "audit-clips:" in mk
+    assert "setup:" in mk and 'pip install -e ".[dev,arabic]"' in mk and "$(MAKE) preflight" in mk
 
 
 def test_removed_pipeline_passthrough_shims_and_load_episode_facts():

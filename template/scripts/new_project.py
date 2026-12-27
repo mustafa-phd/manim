@@ -30,7 +30,7 @@ from pipeline.episode import (
 )
 
 TEMPLATE_ROOT = Path(__file__).resolve().parent.parent
-_EMPTY_WORK_DIRS = tuple(dict.fromkeys((*_BASE_EMPTY_WORK_DIRS, "clips")))
+_EMPTY_WORK_DIRS = tuple(dict.fromkeys((*_BASE_EMPTY_WORK_DIRS, "clips", "captions")))
 
 
 def _render_starter_shot_intro(slug: str, title: str) -> str:

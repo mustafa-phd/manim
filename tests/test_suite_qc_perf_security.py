@@ -820,9 +820,9 @@ def test_live_delivery_deduplicates_thumbnail_png_decodes_and_avoids_full_rgb_co
     audit = qc_local.check_live_delivery_readiness(root_dir=REPO_ROOT)
     assert audit["ok"] is True, audit["violations"]
 
-    assert open_calls.count("iraq_trillion_4k.png") == 1
+    assert open_calls.count("youtube_4k.png") == 1
     assert len(open_calls) == len(set(open_calls))
-    assert len(open_calls) == 5
+    assert len(open_calls) == 2
 
     rgb_png = tmp_path / "rgb_thumb.png"
     _make_valid_thumbnail_png(rgb_png, size=(320, 180), mode="RGB")
@@ -909,9 +909,14 @@ def test_localization_and_kit_enforces_wcag_1_4_7_minus_20db_headroom(tmp_path: 
     assert live["checks"]["localization_and_kit"]["ok"] is True
 
     dist_dir = tmp_path / "videos" / "iraq-digital-govt"
-    dist_dir.mkdir(parents=True)
-    for fname in ("analytics_cadence.json", "engagement_kit.md", "captions.ar.srt", "captions.en.srt"):
+    (dist_dir / "captions").mkdir(parents=True)
+    for fname in ("analytics_cadence.json", "engagement_kit.md"):
         (dist_dir / fname).write_text((REPO_ROOT / "videos" / "iraq-digital-govt" / fname).read_text(encoding="utf-8"), encoding="utf-8")
+    for fname in ("captions.ar.srt", "captions.en.srt"):
+        (dist_dir / "captions" / fname).write_text(
+            (REPO_ROOT / "videos" / "iraq-digital-govt" / "captions" / fname).read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
     loc = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json").read_text(encoding="utf-8"))
     for stem in loc["dubbing_me_stem_spec"]["stems"]:
         if stem["stem_id"] == "me_stem_48khz":
