@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 from components.tokens import (
     ALL_WCAG_PAIRS,
@@ -22,6 +21,7 @@ from components.tokens import (
     DARK_INDIGO,
     DATA_BACKGROUNDS,
     DUR,
+    EASE,
     FONT,
     HEADLINE_MAX_WIDTH,
     INDIGO,
@@ -40,79 +40,14 @@ from components.tokens import (
     _lin,  # noqa: F401
     best_text_color,
     contrast_ratio,
+    cubic_bezier,
     ensure_contrast,
     luminance,
     safe_bounds,
     size,
     validate_all_wcag_pairs,
+    validate_palette,
     wcag_ok,
-)
-
-
-def cubic_bezier(x1: float, y1: float, x2: float, y2: float):
-    """CSS cubic-bezier easing as a Manim rate function using Newton-Raphson with bisection fallback."""
-    cx = 3.0 * x1
-    bx = 3.0 * (x2 - x1) - cx
-    ax = 1.0 - cx - bx
-    ax3 = 3.0 * ax
-    bx2 = 2.0 * bx
-
-    cy = 3.0 * y1
-    by = 3.0 * (y2 - y1) - cy
-    ay = 1.0 - cy - by
-
-    is_linear = (x1 == y1 and x2 == y2 and 0.0 <= x1 <= 1.0 and 0.0 <= x2 <= 1.0)
-
-    def rate(t: float) -> float:
-        if t <= 0.0:
-            return 0.0
-        if t >= 1.0:
-            return 1.0
-        if is_linear:
-            return float(t)
-
-        tf = float(t)
-        lo = 0.0
-        hi = 1.0
-        s = tf
-        for _ in range(8):
-            err = ((ax * s + bx) * s + cx) * s - tf
-            if -1e-9 <= err <= 1e-9:
-                return ((ay * s + by) * s + cy) * s
-            if err < 0.0:
-                lo = s
-            else:
-                hi = s
-            dx = (ax3 * s + bx2) * s + cx
-            if dx > 1e-6:
-                s_next = s - err / dx
-                if lo < s_next < hi:
-                    s = s_next
-                    continue
-            s = 0.5 * (lo + hi)
-
-        # Bisection fallback on the already-narrowed [lo, hi] bracket
-        for _ in range(32):
-            if hi - lo <= 1e-9:
-                break
-            s = 0.5 * (lo + hi)
-            if (((ax * s + bx) * s + cx) * s) < tf:
-                lo = s
-            else:
-                hi = s
-        s = 0.5 * (lo + hi)
-        return ((ay * s + by) * s + cy) * s
-
-    return rate
-
-
-EASE = SimpleNamespace(
-    standard=cubic_bezier(0.2, 0, 0.38, 0.9),
-    enter=cubic_bezier(0, 0, 0.38, 0.9),
-    exit=cubic_bezier(0.2, 0, 1, 0.9),
-    expressive=cubic_bezier(0.4, 0.14, 0.3, 1),
-    expressive_enter=cubic_bezier(0, 0, 0.3, 1),
-    emphasized=cubic_bezier(0.2, 0, 0, 1),
 )
 
 __all__ = [
@@ -159,10 +94,6 @@ __all__ = [
     "wcag_ok",
 ]
 
-
-def validate_palette(palette=None):
-    """Exhaustively validate all WCAG 2.2 AA palette pairs (delegates to components.tokens)."""
-    return validate_all_wcag_pairs(palette=palette)
 
 PALETTE_PAIRS = WCAG_PALETTE_PAIRS
 INDIGO_PAIRS = INDIGO_AND_SURFACE_PAIRS

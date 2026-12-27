@@ -9,10 +9,6 @@ import importlib.util
 import math
 from pathlib import Path
 
-from components.tokens import C, SIZE
-
-MIN_FONT_SIZE = SIZE.minimum
-_DEFAULT_3D_PALETTE = tuple(C.DATA[:5])
 _REPO_COMPONENTS_THREE_D = Path(__file__).resolve().parent.parent.parent / "components" / "three_d.py"
 
 
