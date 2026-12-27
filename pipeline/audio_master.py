@@ -9,9 +9,12 @@ repo-relative interfaces for the 14-chapter institutional Arabic Manim pipeline.
 """
 from __future__ import annotations
 
+import array
+import concurrent.futures
 import hashlib
 import json
 import math
+import os
 import re
 import struct
 import subprocess
@@ -19,6 +22,11 @@ import sys
 import wave
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+
+try:
+    import numpy as _np
+except ImportError:  # pragma: no cover
+    _np = None
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -181,12 +189,248 @@ def _normalize_preset_key(preset_name: str, file_hint: str | None = None) -> str
     return "transition"
 
 
-def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[float]:
-    """Generate subtle, studio-grade institutional SFX samples in [-1.0, 1.0].
+_LCG_BLOCK_SIZE = 256
+_LCG_BLOCK_TABLES: tuple | None = None
 
-    Uses pure Python stdlib (`math`) with deterministic noise/oscillators and
-    smooth Hann/exponential envelopes so every cue is click-free and broadcast-safe.
-    """
+
+def _get_lcg_block_tables():
+    global _LCG_BLOCK_TABLES
+    if _LCG_BLOCK_TABLES is None:
+        a_step = 1664525
+        c_step = 1013904223
+        mask = 0xFFFFFFFF
+        a_pows = _np.empty(_LCG_BLOCK_SIZE, dtype=_np.uint64)
+        c_pows = _np.empty(_LCG_BLOCK_SIZE, dtype=_np.uint64)
+        a_cur = 1
+        c_cur = 0
+        for j in range(_LCG_BLOCK_SIZE):
+            a_cur = (a_cur * a_step) & mask
+            c_cur = (c_cur * a_step + c_step) & mask
+            a_pows[j] = a_cur
+            c_pows[j] = c_cur
+        _LCG_BLOCK_TABLES = (a_pows, c_pows, int(a_pows[-1]), int(c_pows[-1]))
+    return _LCG_BLOCK_TABLES
+
+
+def _lcg_white_noise_np(n: int, seed: int):
+    """Bit-exact block-vectorized LCG white noise in [-1.0, 1.0)."""
+    if n <= 0:
+        return _np.empty(0, dtype=_np.float64)
+    a_pows, c_pows, a_blk, c_blk = _get_lcg_block_tables()
+    mask = 0xFFFFFFFF
+    num_blocks = (n + _LCG_BLOCK_SIZE - 1) // _LCG_BLOCK_SIZE
+    seeds = _np.empty(num_blocks, dtype=_np.uint64)
+    st = seed & mask
+    for b in range(num_blocks):
+        seeds[b] = st
+        st = (st * a_blk + c_blk) & mask
+    states = (seeds[:, None] * a_pows[None, :] + c_pows[None, :]) & _np.uint64(mask)
+    return (states.ravel()[:n].astype(_np.float64) / 2147483648.0) - 1.0
+
+
+def _tv_lowpass_np(white, cutoff):
+    """256-sample block-vectorized time-varying single-pole low-pass filter:
+    lp[i] = (1 - cutoff[i]) * lp[i - 1] + cutoff[i] * white[i], lp[-1] = 0.0."""
+    n = white.size
+    if n == 0:
+        return _np.empty(0, dtype=_np.float64)
+    block = _LCG_BLOCK_SIZE
+    pad = (-n) % block
+    if pad:
+        alpha = _np.concatenate((1.0 - cutoff, _np.ones(pad, dtype=_np.float64)))
+        x = _np.concatenate((cutoff * white, _np.zeros(pad, dtype=_np.float64)))
+    else:
+        alpha = 1.0 - cutoff
+        x = cutoff * white
+
+    num_blocks = alpha.size // block
+    alpha_2d = alpha.reshape(num_blocks, block)
+    x_2d = x.reshape(num_blocks, block)
+
+    p_2d = _np.cumprod(alpha_2d, axis=1)
+    y_zero = p_2d * _np.cumsum(x_2d / p_2d, axis=1)
+
+    if num_blocks > 1:
+        p_end = p_2d[:, -1]
+        y_end = y_zero[:, -1]
+        y_prev = _np.empty(num_blocks, dtype=_np.float64)
+        carry = 0.0
+        for b in range(num_blocks):
+            y_prev[b] = carry
+            carry = p_end[b] * carry + y_end[b]
+        y_2d = y_zero + p_2d * y_prev[:, None]
+    else:
+        y_2d = y_zero
+    return y_2d.ravel()[:n]
+
+
+def _synthesize_mono_array(preset_key: str, sample_rate: int = 48000):
+    """Vectorized NumPy implementation of institutional SFX synthesis returning float64 array."""
+    sr = int(sample_rate)
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
+    two_pi = 2.0 * math.pi
+
+    if preset_key == "transition":
+        n = int(sr * 0.36)
+        idx = _np.arange(n, dtype=_np.float64)
+        t = idx / sr
+        u = idx / max(1, n - 1)
+        sin_pi_u = _np.sin(math.pi * u)
+        env = _np.power(_np.maximum(0.0, sin_pi_u), 1.5)
+        white = _lcg_white_noise_np(n, 0x1A2B3C4D)
+        cutoff = 0.04 + 0.14 * sin_pi_u
+        lp = _tv_lowpass_np(white, cutoff)
+        freq = 120.0 + 180.0 * sin_pi_u
+        body = 0.28 * _np.sin(two_pi * freq * t)
+        return (0.72 * lp + body) * env
+
+    if preset_key == "hero_pop":
+        n = int(sr * 0.18)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        env = _np.minimum(1.0, t / 0.004) * _np.exp(-t * 26.0)
+        f0 = 175.0 + 85.0 * _np.exp(-t * 45.0)
+        sig = (
+            0.70 * _np.sin(two_pi * f0 * t)
+            + 0.25 * _np.sin(two_pi * (f0 * 2.0) * t) * _np.exp(-t * 35.0)
+            + 0.10 * _np.sin(two_pi * (f0 * 3.0) * t) * _np.exp(-t * 50.0)
+        )
+        return sig * env
+
+    if preset_key == "counter_tick":
+        n = int(sr * 0.045)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        env = _np.minimum(1.0, t / 0.0015) * _np.exp(-t * 115.0)
+        sig = (
+            0.65 * _np.sin(two_pi * 1650.0 * t)
+            + 0.35 * _np.sin(two_pi * 3300.0 * t)
+        )
+        return sig * env
+
+    if preset_key == "alert":
+        n = int(sr * 0.55)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        env = _np.minimum(1.0, t / 0.008) * _np.exp(-t * 6.5)
+        sig = (
+            0.62 * _np.sin(two_pi * 329.63 * t)
+            + 0.28 * _np.sin(two_pi * 493.88 * t) * _np.exp(-t * 2.0)
+            + 0.12 * _np.sin(two_pi * 659.25 * t) * _np.exp(-t * 5.0)
+        )
+        return sig * env
+
+    if preset_key == "riser":
+        n = int(sr * 1.10)
+        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
+        tail = _np.where(u > 0.975, _np.minimum(1.0, (1.0 - u) / 0.025), 1.0)
+        env = (0.08 + 0.92 * _np.power(u, 1.75)) * tail
+        white = _lcg_white_noise_np(n, 0x5A6B7C8D)
+        cutoff = 0.02 + 0.28 * _np.power(u, 1.5)
+        lp = _tv_lowpass_np(white, cutoff)
+        f1 = 110.0 * _np.power(2.0, 2.25 * u)
+        f2 = f1 * 1.5
+        phase1 = _np.cumsum(two_pi * f1 / sr)
+        phase2 = _np.cumsum(two_pi * f2 / sr)
+        tone = 0.55 * _np.sin(phase1) + 0.28 * _np.sin(phase2)
+        return (0.45 * lp + 0.55 * tone) * env
+
+    if preset_key == "loop_bridge_riser":
+        n = int(sr * 1.05)
+        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
+        tail = _np.where(u > 0.98, _np.minimum(1.0, (1.0 - u) / 0.02), 1.0)
+        env = (0.10 + 0.90 * _np.power(u, 1.55)) * tail
+        white = _lcg_white_noise_np(n, 0x3C4D5E6F)
+        cutoff = 0.03 + 0.24 * _np.power(u, 1.4)
+        lp = _tv_lowpass_np(white, cutoff)
+        f1 = 146.83 * _np.power(440.0 / 146.83, _np.power(u, 1.15))
+        f2 = f1 * 1.4983
+        f3 = f1 * 2.0
+        phase1 = _np.cumsum(two_pi * f1 / sr)
+        phase2 = _np.cumsum(two_pi * f2 / sr)
+        phase3 = _np.cumsum(two_pi * f3 / sr)
+        tone = 0.52 * _np.sin(phase1) + 0.30 * _np.sin(phase2) + 0.18 * _np.sin(phase3) * u
+        return (0.35 * lp + 0.65 * tone) * env
+
+    if preset_key == "tension_swell":
+        n = int(sr * 1.40)
+        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
+        tail = _np.where(u > 0.97, _np.minimum(1.0, (1.0 - u) / 0.03), 1.0)
+        env = (0.06 + 0.94 * (u * u)) * tail
+        white = _lcg_white_noise_np(n, 0x7E8F9A0B)
+        cutoff = 0.015 + 0.16 * _np.power(u, 1.6)
+        lp = _tv_lowpass_np(white, cutoff)
+        f1 = 65.41 * _np.power(2.0, u)
+        f2 = f1 * 1.4983
+        f3 = f1 * 2.0 + 1.5 * _np.sin(two_pi * 3.0 * u)
+        phase1 = _np.cumsum(two_pi * f1 / sr)
+        phase2 = _np.cumsum(two_pi * f2 / sr)
+        phase3 = _np.cumsum(two_pi * f3 / sr)
+        tone = 0.50 * _np.sin(phase1) + 0.30 * _np.sin(phase2) + 0.20 * _np.sin(phase3)
+        return (0.32 * lp + 0.68 * tone) * env
+
+    if preset_key == "tension_riser":
+        n = int(sr * 1.25)
+        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
+        tail = _np.where(u > 0.975, _np.minimum(1.0, (1.0 - u) / 0.025), 1.0)
+        env = (0.07 + 0.93 * _np.power(u, 1.85)) * tail
+        white = _lcg_white_noise_np(n, 0x9B8C7D6E)
+        cutoff = 0.02 + 0.22 * _np.power(u, 1.55)
+        lp = _tv_lowpass_np(white, cutoff)
+        f1 = 73.42 * _np.power(2.0, 1.5 * u)
+        f2 = f1 * 1.4983
+        f3 = f1 * 2.0
+        phase1 = _np.cumsum(two_pi * f1 / sr)
+        phase2 = _np.cumsum(two_pi * f2 / sr)
+        phase3 = _np.cumsum(two_pi * f3 / sr)
+        tone = 0.48 * _np.sin(phase1) + 0.32 * _np.sin(phase2) + 0.20 * _np.sin(phase3) * u
+        return (0.38 * lp + 0.62 * tone) * env
+
+    if preset_key == "payoff_stinger":
+        n = int(sr * 0.78)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        n1_env = _np.minimum(1.0, t / 0.008) * _np.exp(-t * 6.0)
+        n1 = 0.48 * _np.sin(two_pi * 293.66 * t) + 0.18 * _np.sin(two_pi * 587.33 * t)
+        t2 = _np.maximum(0.0, t - 0.09)
+        n2_env = _np.where(t >= 0.09, _np.minimum(1.0, t2 / 0.008) * _np.exp(-t2 * 5.2), 0.0)
+        n2 = 0.50 * _np.sin(two_pi * 440.0 * t2) + 0.18 * _np.sin(two_pi * 880.0 * t2)
+        t3 = _np.maximum(0.0, t - 0.18)
+        n3_env = _np.where(t >= 0.18, _np.minimum(1.0, t3 / 0.010) * _np.exp(-t3 * 4.5), 0.0)
+        n3 = 0.56 * _np.sin(two_pi * 587.33 * t3) + 0.20 * _np.sin(two_pi * 1174.66 * t3)
+        return n1 * n1_env + n2 * n2_env + n3 * n3_env
+
+    if preset_key == "loop_seamless_return":
+        n = int(sr * 0.28)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        env = _np.minimum(1.0, t / 0.008) * _np.exp(-t * 11.0)
+        sig = (
+            0.62 * _np.sin(two_pi * 440.0 * t)
+            + 0.30 * _np.sin(two_pi * 659.25 * t) * _np.exp(-t * 4.0)
+        )
+        return sig * env
+
+    if preset_key == "sub_drop":
+        n = int(sr * 0.65)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        env = _np.minimum(1.0, t / 0.005) * _np.exp(-t * 5.2)
+        freq = 38.0 + 97.0 * _np.exp(-t * 14.0)
+        phase = _np.cumsum(two_pi * freq / sr)
+        sub = _np.sin(phase)
+        sat = _np.tanh(1.4 * sub)
+        punch = 0.22 * _np.sin(2.0 * phase) * _np.exp(-t * 18.0)
+        return (0.82 * sat + punch) * env
+
+    # "stinger" — refined 2-note institutional documentary accent (D4 -> A4)
+    n = int(sr * 0.65)
+    t = _np.arange(n, dtype=_np.float64) / sr
+    n1_env = _np.minimum(1.0, t / 0.01) * _np.exp(-t * 7.0)
+    n1 = 0.55 * _np.sin(two_pi * 293.66 * t) + 0.20 * _np.sin(two_pi * 587.33 * t)
+    t2 = _np.maximum(0.0, t - 0.12)
+    n2_env = _np.where(t >= 0.12, _np.minimum(1.0, t2 / 0.01) * _np.exp(-t2 * 5.5), 0.0)
+    n2 = 0.60 * _np.sin(two_pi * 440.0 * t2) + 0.22 * _np.sin(two_pi * 880.0 * t2)
+    return n1 * n1_env + n2 * n2_env
+
+
+def _synthesize_mono_samples_stdlib(preset_key: str, sample_rate: int = 48000) -> list[float]:
+    """Pure Python stdlib fallback for institutional SFX synthesis."""
     sr = int(sample_rate)
     if sr <= 0:
         raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
@@ -447,43 +691,70 @@ def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[
     return samples
 
 
+def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[float]:
+    """Generate subtle, studio-grade institutional SFX samples in [-1.0, 1.0].
+
+    Uses vectorized NumPy synthesis when available, with a pure Python stdlib fallback.
+    """
+    if _np is not None:
+        return _synthesize_mono_array(preset_key, sample_rate=sample_rate).tolist()
+    return _synthesize_mono_samples_stdlib(preset_key, sample_rate=sample_rate)
+
+
 def synthesize_sfx_wav(preset_name: str, out_path: str | Path,
                        sample_rate: int = 48000, channels: int = 2,
                        peak_dbfs: float = -3.0) -> Path:
-    """Synthesize a valid 16-bit PCM WAV institutional SFX asset using Python stdlib only."""
+    """Synthesize a valid 16-bit PCM WAV institutional SFX asset with bulk PCM packing."""
     if channels not in (1, 2):
         raise ValueError(f"channels must be 1 or 2, got {channels!r}")
+    sr = int(sample_rate)
+    if sr <= 0:
+        raise ValueError(f"sample_rate must be positive, got {sample_rate!r}")
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     preset_key = _normalize_preset_key(preset_name, file_hint=out_path.name)
-    mono = _synthesize_mono_samples(preset_key, sample_rate=sample_rate)
-
-    # Smooth micro fade-in / fade-out (2 ms) to guarantee zero DC clicks
-    fade_n = min(max(1, int(sample_rate * 0.002)), len(mono) // 4)
-    for i in range(fade_n):
-        g = i / fade_n
-        mono[i] *= g
-        mono[-(i + 1)] *= g
-
-    # Peak normalize cleanly to peak_dbfs (default -3 dBFS)
-    max_abs = max((abs(x) for x in mono), default=1.0)
     target_amp = 10.0 ** (float(peak_dbfs) / 20.0)
-    scale = (target_amp / max_abs) if max_abs > 1e-9 else 0.0
 
-    pcm_frames = bytearray()
-    for s in mono:
-        val = max(-32767, min(32767, int(round(s * scale * 32767.0))))
+    if _np is not None:
+        mono_arr = _synthesize_mono_array(preset_key, sample_rate=sr)
+        fade_n = min(max(1, int(sr * 0.002)), mono_arr.size // 4)
+        if fade_n > 0:
+            ramp = _np.arange(fade_n, dtype=_np.float64) / fade_n
+            mono_arr[:fade_n] *= ramp
+            mono_arr[-fade_n:] *= ramp[::-1]
+        max_abs = float(_np.max(_np.abs(mono_arr))) if mono_arr.size else 1.0
+        scale = (target_amp / max_abs) if max_abs > 1e-9 else 0.0
+        pcm_mono = _np.clip(_np.rint(mono_arr * (scale * 32767.0)), -32767.0, 32767.0).astype("<i2")
+        pcm = _np.repeat(pcm_mono, 2) if channels == 2 else pcm_mono
+        raw_bytes = pcm.tobytes()
+    else:
+        mono = _synthesize_mono_samples_stdlib(preset_key, sample_rate=sr)
+        fade_n = min(max(1, int(sr * 0.002)), len(mono) // 4)
+        for i in range(fade_n):
+            g = i / fade_n
+            mono[i] *= g
+            mono[-(i + 1)] *= g
+        max_abs = max((abs(x) for x in mono), default=1.0)
+        scale = (target_amp / max_abs) if max_abs > 1e-9 else 0.0
+        scale_int16 = scale * 32767.0
+        vals = [max(-32767, min(32767, int(round(s * scale_int16)))) for s in mono]
         if channels == 2:
-            pcm_frames.extend(struct.pack("<hh", val, val))
+            mono_arr_std = array.array("h", vals)
+            pcm_arr = array.array("h", [0]) * (len(vals) * 2)
+            pcm_arr[0::2] = mono_arr_std
+            pcm_arr[1::2] = mono_arr_std
         else:
-            pcm_frames.extend(struct.pack("<h", val))
+            pcm_arr = array.array("h", vals)
+        if sys.byteorder != "little":
+            pcm_arr.byteswap()
+        raw_bytes = pcm_arr.tobytes()
 
     with wave.open(str(out_path), "wb") as wf:
         wf.setnchannels(channels)
         wf.setsampwidth(2)  # 16-bit signed PCM
-        wf.setframerate(int(sample_rate))
-        wf.writeframes(bytes(pcm_frames))
+        wf.setframerate(sr)
+        wf.writeframes(raw_bytes)
 
     return out_path
 
@@ -1445,6 +1716,10 @@ def export_dubbing_stems(
             ),
         })
 
+    dub_v_path: Path | None = None
+    if dub_voice_path is not None:
+        dub_v_path = _validate_safe_path(dub_voice_path, label="dub_voice_path", base_dir=base_dir)
+
     dest_dir.mkdir(parents=True, exist_ok=True)
     dialogue_wav = dest_dir / DUBBING_STEM_FILENAMES["dialogue_ar_iq"]
     sfx_wav = dest_dir / DUBBING_STEM_FILENAMES["sfx_bus_48khz"]
@@ -1452,45 +1727,53 @@ def export_dubbing_stems(
     dub_en_wav = dest_dir / DUBBING_STEM_FILENAMES["dub_en_guide"]
 
     target_spec = LOUDNESS_TARGETS[standard]
-    _render_dialogue_stem(
-        v_path,
-        dialogue_wav,
-        duration=target_dur,
-        lufs=target_spec["lufs"],
-        tp=target_spec["tp"],
-        timeout=timeout,
-    )
-    _render_sfx_bus_stem(
-        validated_cues,
-        sfx_wav,
-        duration=target_dur,
-        timeout=timeout,
-    )
-    _render_me_stem(
-        sfx_wav,
-        me_wav,
-        music_path=m_path,
-        music_db=validated_music_db,
-        duration=target_dur,
-        timeout=timeout,
-        tension_events=validated_cues if m_path is not None else None,
-    )
+
+    def _render_sfx_and_me() -> None:
+        _render_sfx_bus_stem(
+            validated_cues,
+            sfx_wav,
+            duration=target_dur,
+            timeout=timeout,
+        )
+        _render_me_stem(
+            sfx_wav,
+            me_wav,
+            music_path=m_path,
+            music_db=validated_music_db,
+            duration=target_dur,
+            timeout=timeout,
+            tension_events=validated_cues if m_path is not None else None,
+        )
 
     exported_pairs: list[tuple[str, Path]] = [
         ("dialogue_ar_iq", dialogue_wav),
         ("sfx_bus_48khz", sfx_wav),
         ("me_stem_48khz", me_wav),
     ]
-    if dub_voice_path is not None:
-        dub_v_path = _validate_safe_path(dub_voice_path, label="dub_voice_path", base_dir=base_dir)
-        _render_dialogue_stem(
-            dub_v_path,
-            dub_en_wav,
-            duration=target_dur,
-            lufs=target_spec["lufs"],
-            tp=target_spec["tp"],
-            timeout=timeout,
-        )
+    render_tasks: list[tuple[object, tuple, dict]] = [
+        (
+            _render_dialogue_stem,
+            (v_path, dialogue_wav),
+            {
+                "duration": target_dur,
+                "lufs": target_spec["lufs"],
+                "tp": target_spec["tp"],
+                "timeout": timeout,
+            },
+        ),
+        (_render_sfx_and_me, (), {}),
+    ]
+    if dub_v_path is not None:
+        render_tasks.append((
+            _render_dialogue_stem,
+            (dub_v_path, dub_en_wav),
+            {
+                "duration": target_dur,
+                "lufs": target_spec["lufs"],
+                "tp": target_spec["tp"],
+                "timeout": timeout,
+            },
+        ))
         exported_pairs.append(("dub_en_guide", dub_en_wav))
     elif include_dub_guide:
         # Render a 48 kHz 24-bit stereo silent guide track timed to target_dur for MLA EN voice actors
@@ -1501,12 +1784,22 @@ def export_dubbing_stems(
             "-c:a", DUBBING_STEM_CODEC, "-ar", str(DUBBING_STEM_SAMPLE_RATE), "-ac", str(DUBBING_STEM_CHANNELS),
             str(dub_en_wav),
         ]
-        subprocess.run(cmd_guide, capture_output=True, text=True, check=True, timeout=timeout)
+        render_tasks.append((
+            subprocess.run,
+            (cmd_guide,),
+            {"capture_output": True, "text": True, "check": True, "timeout": timeout},
+        ))
         exported_pairs.append(("dub_en_guide", dub_en_wav))
 
-    # Verify every exported stem via ffprobe and compute SHA-256 checksums
-    stem_records: dict[str, dict[str, object]] = {}
-    for stem_id, wav_path in exported_pairs:
+    render_workers = min(3, os.cpu_count() or 2, len(render_tasks))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, render_workers)) as pool:
+        futs = [pool.submit(fn, *fn_args, **fn_kwargs) for fn, fn_args, fn_kwargs in render_tasks]
+        for fut in futs:
+            fut.result()
+
+    # Verify every exported stem via ffprobe and compute SHA-256 checksums concurrently
+    def _verify_and_hash_stem(pair: tuple[str, Path]) -> tuple[str, dict[str, object]]:
+        stem_id, wav_path = pair
         info = probe_audio_stream(wav_path, timeout=probe_timeout)
         errors: list[str] = []
         if info["codec_name"] != DUBBING_STEM_CODEC:
@@ -1524,7 +1817,7 @@ def export_dubbing_stems(
             raise RuntimeError(
                 f"Exported stem {stem_id} ({wav_path}) failed ffprobe verification: {'; '.join(errors)}"
             )
-        stem_records[stem_id] = {
+        return stem_id, {
             "stem_id": stem_id,
             "filename": wav_path.name,
             "sha256": _sha256_file(wav_path),
@@ -1535,6 +1828,11 @@ def export_dubbing_stems(
             "duration_s": round(float(info["duration"]), 4),
             "size_bytes": wav_path.stat().st_size,
         }
+
+    verify_workers = min(4, len(exported_pairs))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, verify_workers)) as pool:
+        verified_pairs = list(pool.map(_verify_and_hash_stem, exported_pairs))
+    stem_records: dict[str, dict[str, object]] = dict(verified_pairs)
 
     manifest = {
         "schema_version": "1.0.0",
@@ -1743,11 +2041,14 @@ def concat_chapters_mezzanine(
     """Concatenate chapter renders into a lossless mezzanine (or single-pass delivery) with timeouts."""
     out_file = Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    durations = (
-        [probe_media_duration(vp, timeout=probe_timeout) for vp in video_paths]
-        if len(video_paths) > 1
-        else None
-    )
+    if len(video_paths) > 1:
+        probe_workers = min(8, len(video_paths))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=probe_workers) as pool:
+            durations = list(
+                pool.map(lambda vp: probe_media_duration(vp, timeout=probe_timeout), video_paths)
+            )
+    else:
+        durations = None
     cmd = build_concat_chapters_cmd(
         video_paths,
         out_file,
@@ -2025,7 +2326,26 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             export_stems_dir=export_stems_dir,
             **finalize_kwargs,
         )
-        subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
+        if export_stems_dir is not None:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                fut_finalize = pool.submit(
+                    subprocess.run, cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout,
+                )
+                fut_stems = pool.submit(
+                    export_dubbing_stems,
+                    voice_path,
+                    export_stems_dir,
+                    timeline_path=timeline_path,
+                    music_path=music_path,
+                    music_db=DUBBING_ME_DUCKING_HEADROOM_DB,
+                    reference_media=video_path,
+                    standard=kwargs.get("standard", "youtube"),
+                    timeout=timeout,
+                )
+                fut_finalize.result()
+                fut_stems.result()
+        else:
+            subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     finally:
         if tmp_ducked_wav is not None and tmp_ducked_wav.exists():
             try:
@@ -2033,17 +2353,6 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             except OSError:
                 pass
 
-    if export_stems_dir is not None:
-        export_dubbing_stems(
-            voice_path,
-            export_stems_dir,
-            timeline_path=timeline_path,
-            music_path=music_path,
-            music_db=DUBBING_ME_DUCKING_HEADROOM_DB,
-            reference_media=video_path,
-            standard=kwargs.get("standard", "youtube"),
-            timeout=timeout,
-        )
     return Path(out_path)
 
 
