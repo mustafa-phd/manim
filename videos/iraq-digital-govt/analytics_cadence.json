@@ -127,7 +127,7 @@
       },
       {
         "step_id": "upload_draft_with_captions",
-        "description": "Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach dist/captions.ar.srt (including WCAG 2.2 SC 1.2.2 non-speech SFX cues), and select the approved 16:9 thumbnail (no channel logo)."
+        "description": "Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach videos/iraq-digital-govt/captions.ar.srt (including WCAG 2.2 SC 1.2.2 non-speech SFX cues), and select the approved 16:9 thumbnail (no channel logo)."
       },
       {
         "step_id": "publish_and_pin_comment",
@@ -152,7 +152,7 @@
             "floor_threshold": 4.5,
             "target_threshold": 6.5,
             "strong_threshold": 8.5,
-            "single_variable_action_if_below_floor": "Swap to the pre-rendered A/B thumbnail variant (dist/thumbnails/iraq_trillion_4k_variant_b.png) while keeping the title unchanged for 24h; if still below floor, test the shorter A/B title without altering the thumbnail."
+            "single_variable_action_if_below_floor": "Swap to the pre-rendered A/B thumbnail variant (videos/iraq-digital-govt/thumbnails/iraq_trillion_4k_variant_b.png) while keeping the title unchanged for 24h; if still below floor, test the shorter A/B title without altering the thumbnail."
           },
           "retention_0_30": {
             "label": "0:30 Intro Retention",

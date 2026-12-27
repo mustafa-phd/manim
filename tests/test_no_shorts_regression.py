@@ -29,9 +29,9 @@ def test_no_shorts_directories_or_files_exist() -> None:
     for path in forbidden_paths:
         assert not path.exists(), f"Forbidden Shorts path still exists: {path}"
 
-    stray_short_captions = sorted((REPO_ROOT / "dist").glob("captions_short*"))
+    stray_short_captions = sorted((REPO_ROOT / "videos" / "iraq-digital-govt").glob("captions_short*"))
     assert stray_short_captions == [], (
-        f"Forbidden Shorts captions found in dist/: {[p.name for p in stray_short_captions]}"
+        f"Forbidden Shorts captions found in videos/iraq-digital-govt/: {[p.name for p in stray_short_captions]}"
     )
 
 
@@ -91,15 +91,15 @@ def test_build_video_has_no_short_helpers() -> None:
 
 
 def test_dist_metadata_engagement_and_cadence_are_main_video_only() -> None:
-    cadence = json.loads((REPO_ROOT / "dist" / "analytics_cadence.json").read_text(encoding="utf-8"))
+    cadence = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))
     pub = cadence.get("publishing_cadence", {})
     assert "long_form" in pub
     assert "vertical_shorts" not in pub
     assert "facebook_companion" not in pub
     assert "shorts_to_long_funnel" not in cadence
 
-    meta = (REPO_ROOT / "dist" / "metadata_seo.md").read_text(encoding="utf-8")
-    eng = (REPO_ROOT / "dist" / "engagement_kit.md").read_text(encoding="utf-8")
+    meta = (REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md").read_text(encoding="utf-8")
+    eng = (REPO_ROOT / "videos" / "iraq-digital-govt" / "engagement_kit.md").read_text(encoding="utf-8")
     for label, text in (("metadata_seo.md", meta), ("engagement_kit.md", eng)):
         assert "1080×1920" not in text and "1080x1920" not in text, f"9:16 spec found in {label}"
         assert "TikTok" not in text and "Reels" not in text, f"Reels/TikTok found in {label}"
@@ -109,7 +109,7 @@ def test_dist_metadata_engagement_and_cadence_are_main_video_only() -> None:
 
 def test_critical_main_video_invariants_preserved() -> None:
     # 1. Exact 70-character Arabic title preserved
-    meta = (REPO_ROOT / "dist" / "metadata_seo.md").read_text(encoding="utf-8")
+    meta = (REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md").read_text(encoding="utf-8")
     canonical_title = "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
     assert len(canonical_title) == 70
     assert canonical_title in meta
@@ -119,7 +119,7 @@ def test_critical_main_video_invariants_preserved() -> None:
     assert "`28:03` الخاتمة" in meta
 
     # 3. Approved Arabic spelling كوكل (zero غوغل)
-    for rel in ("dist/metadata_seo.md", "dist/engagement_kit.md", "dist/captions.ar.srt"):
+    for rel in ("videos/iraq-digital-govt/metadata_seo.md", "videos/iraq-digital-govt/engagement_kit.md", "videos/iraq-digital-govt/captions.ar.srt"):
         text = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "\u063a\u0648\u063a\u0644" not in text, f"Forbidden Google spelling in {rel}"
 

@@ -182,17 +182,17 @@ def test_mla_standalone_real_ffmpeg_two_pass_export_and_cli(tmp_path: Path):
 
 
 def test_localization_manifest_contains_en_chapters_ar_vtt_and_mla_spec():
-    manifest_path = REPO_ROOT / "dist" / "localization_manifest.json"
+    manifest_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json"
     assert manifest_path.is_file()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
     # Arabic VTT track entries
     tracks = manifest["caption_tracks"]
-    assert tracks["ar_srt"] == "dist/captions.ar.srt"
-    assert tracks["ar_vtt"] == "dist/captions.ar.vtt"
+    assert tracks["ar_srt"] == "videos/iraq-digital-govt/captions.ar.srt"
+    assert tracks["ar_vtt"] == "videos/iraq-digital-govt/captions.ar.vtt"
     assert tracks["ar_vtt_headers"] == ["WEBVTT", "Kind: captions", "Language: ar"]
-    assert tracks["en_srt"] == "dist/captions.en.srt"
-    assert tracks["en_vtt"] == "dist/captions.en.vtt"
+    assert tracks["en_srt"] == "videos/iraq-digital-govt/captions.en.srt"
+    assert tracks["en_vtt"] == "videos/iraq-digital-govt/captions.en.vtt"
     assert tracks["en_vtt_headers"] == ["WEBVTT", "Kind: captions", "Language: en"]
     assert tracks["cue_count"] == 403
 
@@ -232,10 +232,10 @@ def test_localization_manifest_contains_en_chapters_ar_vtt_and_mla_spec():
 
 def test_makefile_validate_captions_covers_ar_and_en_srt_vtt():
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "dist/captions.ar.srt" in mk
-    assert "dist/captions.ar.vtt" in mk
-    assert "dist/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks" in mk
-    assert "dist/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks" in mk
+    assert "videos/iraq-digital-govt/captions.ar.srt" in mk
+    assert "videos/iraq-digital-govt/captions.ar.vtt" in mk
+    assert "videos/iraq-digital-govt/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks" in mk
+    assert "videos/iraq-digital-govt/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks" in mk
 
 
 # ---------------------------------------------------------------------------
@@ -294,7 +294,7 @@ def test_dead_code_and_stale_shorts_docstrings_removed_and_terminology_enforced(
         "pipeline/audio_master.py",
         "pipeline/localization_and_publish.py",
         "videos/iraq-digital-govt/episode_config.py",
-        "dist/localization_manifest.json",
+        "videos/iraq-digital-govt/localization_manifest.json",
     ):
         txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert forbidden not in txt, f"Forbidden Arabic Google spelling found in {rel}"

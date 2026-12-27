@@ -26,9 +26,9 @@ DEFAULT_SCHEMA = PLAN_DIR / "sources.schema.json"
 DEFAULT_CATALOG = PLAN_DIR / "sources.json"
 DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
 DEFAULT_LOG = REPO_ROOT / "video" / "verification-round36.md"
-DEFAULT_METADATA = REPO_ROOT / "dist" / "metadata_seo.md"
-DEFAULT_AR_SRT = REPO_ROOT / "dist" / "captions.ar.srt"
-DEFAULT_LOCALIZATION_MANIFEST = REPO_ROOT / "dist" / "localization_manifest.json"
+DEFAULT_METADATA = REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md"
+DEFAULT_AR_SRT = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt"
+DEFAULT_LOCALIZATION_MANIFEST = REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json"
 
 CATALOG_UPDATED_AT = "2026-12-26"
 DEFAULT_SCHEMA_CHECK_TIMEOUT = 60

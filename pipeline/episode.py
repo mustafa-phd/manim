@@ -53,7 +53,7 @@ _EMPTY_WORK_DIRS = (
     "chapters",
     "images",
     "audio",
-    "dist",
+    "thumbnails",
     "qc",
 )
 _IGNORED_COPY_NAMES = frozenset({"__pycache__", ".DS_Store", ".pytest_cache"})
@@ -132,11 +132,8 @@ def resolve_episode_dist_dir(
     *,
     repo_root: str | Path = REPO_ROOT,
 ) -> Path:
-    """Return the episode-isolated dist directory (``dist/`` for default, ``dist/<slug>/`` otherwise)."""
-    root = Path(repo_root)
-    if is_default_episode(episode, repo_root=root):
-        return root / "dist"
-    return root / "dist" / episode_slug(episode, repo_root=root)
+    """Return the canonical episode delivery directory (``videos/<slug>/`` directly)."""
+    return resolve_episode_dir(episode, repo_root=repo_root)
 
 
 def load_episode_config(

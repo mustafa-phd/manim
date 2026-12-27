@@ -99,8 +99,8 @@ def test_pyproject_toml_discovers_root_and_template_without_shadowing():
 def test_audit_deliver_validates_caption_readability(tmp_path):
     from pipeline import qc_local
 
-    # 1. Live dist/ captions pass readability audit (main video captions only)
-    live_cap = qc_local.check_captions_readability(REPO_ROOT / "dist")
+    # 1. Live episode captions pass readability audit (main video captions only)
+    live_cap = qc_local.check_captions_readability(REPO_ROOT / "videos" / "iraq-digital-govt")
     assert live_cap["ok"] is True, live_cap["violations"]
     assert "captions.ar.vtt" in live_cap["files_checked"]
     assert not any("captions_short" in f for f in live_cap["files_checked"])

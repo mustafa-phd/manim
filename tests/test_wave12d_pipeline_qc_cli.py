@@ -280,12 +280,12 @@ def test_template_helpers_deduplication_and_new_project_in_videos(tmp_path: Path
 # ---------------------------------------------------------------------------
 
 def test_en_captions_synced_with_ar_and_no_abbreviated_truncations():
-    ar_srt = (REPO_ROOT / "dist" / "captions.ar.srt").read_text(encoding="utf-8")
-    en_srt = (REPO_ROOT / "dist" / "captions.en.srt").read_text(encoding="utf-8")
-    en_vtt = (REPO_ROOT / "dist" / "captions.en.vtt").read_text(encoding="utf-8")
+    ar_srt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt").read_text(encoding="utf-8")
+    en_srt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.en.srt").read_text(encoding="utf-8")
+    en_vtt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.en.vtt").read_text(encoding="utf-8")
 
-    ar_cues = qc_local._parse_caption_cues(REPO_ROOT / "dist" / "captions.ar.srt")
-    en_cues = qc_local._parse_caption_cues(REPO_ROOT / "dist" / "captions.en.srt")
+    ar_cues = qc_local._parse_caption_cues(REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt")
+    en_cues = qc_local._parse_caption_cues(REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.en.srt")
     assert len(en_cues) == len(ar_cues) == 398
     assert "Gov." not in en_srt
     assert "Univ." not in en_srt

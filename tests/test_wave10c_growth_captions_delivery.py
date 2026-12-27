@@ -13,7 +13,7 @@ from plan import sources_tool
 from pipeline import localization_and_publish as loc
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DELIVER_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 
 
 # ---------------------------------------------------------------------------
@@ -172,18 +172,20 @@ def test_live_delivery_qc_passes_and_rejects_embedded_text_or_stray_short(tmp_pa
     assert live["ok"] is True, f"Live QC failed: {live['violations']}"
     assert live["checks"]["no_shorts_artifacts"]["ok"] is True
 
-    # Build isolated copy of dist/ + plan/ to test negative QC failure paths
-    shutil.copytree(DELIVER_DIR, tmp_path / "dist")
+    # Build isolated copy of videos/iraq-digital-govt/ + plan/ to test negative QC failure paths
+    tmp_ep = tmp_path / "videos" / "iraq-digital-govt"
+    tmp_ep.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(DELIVER_DIR, tmp_ep, ignore=shutil.ignore_patterns("chapters", "images", "__pycache__"))
     shutil.copytree(REPO_ROOT / "plan", tmp_path / "plan")
 
     # 1. Mutate hero_embedded_text to True on variant_b -> must fail thumbnails_manifest
-    tm_path = tmp_path / "dist" / "thumbnails" / "manifest.json"
+    tm_path = tmp_ep / "thumbnails" / "manifest.json"
     tm_data = json.loads(tm_path.read_text(encoding="utf-8"))
     tm_data["variants"]["variant_b"]["hero_embedded_text"] = True
     tm_path.write_text(json.dumps(tm_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 2. Drop a stray Short caption file -> must fail no_shorts_artifacts
-    (tmp_path / "dist" / "captions_short04.en.vtt").write_text("WEBVTT\n\n", encoding="utf-8")
+    (tmp_ep / "captions_short04.en.vtt").write_text("WEBVTT\n\n", encoding="utf-8")
 
     bad = qc_local.check_live_delivery_readiness(tmp_path)
     assert bad["ok"] is False

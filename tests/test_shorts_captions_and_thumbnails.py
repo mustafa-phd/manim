@@ -27,7 +27,7 @@ from pipeline.thumbnail_gen import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-METADATA_MD = REPO_ROOT / "dist" / "metadata_seo.md"
+METADATA_MD = REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md"
 
 
 def _load_template_captions():
@@ -172,7 +172,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
     for vid, vmeta in manifest["variants"].items():
         rel_path = vmeta["output_path"]
         assert not rel_path.startswith("/"), f"Non-portable absolute path for {vid}: {rel_path}"
-        assert rel_path.startswith("dist/thumbnails/"), f"Expected repo-relative path for {vid}: {rel_path}"
+        assert rel_path.startswith("videos/iraq-digital-govt/thumbnails/"), f"Expected repo-relative path for {vid}: {rel_path}"
         full_path = REPO_ROOT / rel_path
         assert full_path.is_file(), f"Missing thumbnail file {full_path}"
         with Image.open(full_path) as im:

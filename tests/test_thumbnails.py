@@ -172,7 +172,7 @@ def test_zero_forbidden_illustration_disclaimer_phrase():
         REPO_ROOT / "tests" / "test_thumbnails.py",
         *sorted(
             p
-            for p in (REPO_ROOT / "dist" / "thumbnails").glob("*")
+            for p in (REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails").glob("*")
             if p.suffix.lower() in {".json", ".txt", ".md", ".svg", ".py"}
         ),
     ]
@@ -278,7 +278,7 @@ def test_multi_variant_ab_4k_thumbnails_and_deliverable_manifest(tmp_path):
     assert deliver_manifest["ab_test_ready"] is True
     assert deliver_manifest["variant_count"] >= 3
     for vid, vmeta in deliver_manifest["variants"].items():
-        vfile = REPO_ROOT / "dist" / "thumbnails" / Path(vmeta["output_path"]).name
+        vfile = REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails" / Path(vmeta["output_path"]).name
         assert vfile.is_file(), f"Missing deliverable thumbnail for {vid}: {vfile}"
         with Image.open(vfile) as im:
             assert im.size == (3840, 2160)

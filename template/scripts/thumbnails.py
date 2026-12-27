@@ -210,8 +210,8 @@ def main(argv: list[str] | None = None) -> int:
         choices=tuple(COVER_PROFILES.keys()),
         help="Target platform cover profile (youtube-4k, facebook-1080p, or future-only vertical-9x16).",
     )
-    parser.add_argument("--out", default="dist/thumbnails/episode_4k.png", help="Output PNG path.")
-    parser.add_argument("--manifest", default="dist/thumbnails/manifest.json", help="Output JSON manifest path.")
+    parser.add_argument("--out", default="thumbnails/episode_4k.png", help="Output PNG path.")
+    parser.add_argument("--manifest", default="thumbnails/manifest.json", help="Output JSON manifest path.")
     parser.add_argument("--validate-only", action="store_true", help="Validate spec & contrast without rendering PNG.")
     args = parser.parse_args(argv)
 

@@ -63,7 +63,7 @@ PIPELINE_PACKAGE_SCRIPT = REPO_ROOT / "pipeline" / "package_delivery.py"
 AUDIO_DIR = REPO_ROOT / "audio"
 SFX_DIR = AUDIO_DIR / "sfx"
 BUILD_DIR = REPO_ROOT / "build"
-DIST_DIR = REPO_ROOT / "dist"
+DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 DELIVER_DIR = DIST_DIR
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
@@ -90,7 +90,7 @@ MEZZANINE_CODECS = ("ffv1", "prores", "h264_lossless")
 MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
 
-# 48 kHz 24-bit stereo WAV dubbing stem contract (dist/localization_manifest.json)
+# 48 kHz 24-bit stereo WAV dubbing stem contract (videos/iraq-digital-govt/localization_manifest.json)
 DUBBING_STEM_SAMPLE_RATE = 48000
 DUBBING_STEM_BIT_DEPTH = 24
 DUBBING_STEM_CHANNELS = 2
@@ -118,7 +118,7 @@ DUBBING_STEM_FILENAMES = {
     "me_stem_48khz": "me_stem_48khz.wav",
     "dub_en_guide": "dub_en_guide_48khz.wav",
 }
-DEFAULT_DUBBING_STEMS_DIR = REPO_ROOT / "dist" / "dubbing_stems"
+DEFAULT_DUBBING_STEMS_DIR = DIST_DIR / "dubbing_stems"
 
 # Subtle institutional SFX gain presets (dB relative to voiceover, WCAG 2.2 SC 1.4.7 <= -20.0 dB)
 SFX_PRESETS = {
@@ -2316,7 +2316,7 @@ def export_dubbing_stems(
     include_dub_guide: bool = False,
     ensure_assets: bool = True,
 ) -> dict[str, object]:
-    """Export 48 kHz 24-bit stereo WAV dubbing stems matching `dist/localization_manifest.json`:
+    """Export 48 kHz 24-bit stereo WAV dubbing stems matching `videos/<episode>/localization_manifest.json`:
 
       - `dialogue_ar_iq.wav`: dry narration normalized to `-14.0 LUFS` / `-1.0 dBTP`.
       - `sfx_bus_48khz.wav`: isolated procedural SFX bus bounded to `[-22.0, -20.0] dB` (WCAG 2.2 SC 1.4.7).
@@ -3234,14 +3234,11 @@ def resolve_episode_dist_dir(
     *,
     repo_root: str | Path = REPO_ROOT,
 ) -> Path:
-    """Resolve episode-scoped deliverables directory so non-default episodes never overwrite root `dist/`."""
+    """Resolve canonical episode deliverables directory (`videos/<slug>/` directly)."""
     slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
     if not _EPISODE_SLUG_RE.match(slug):
         raise ValueError(f"Invalid episode_slug {episode_slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
-    root = Path(repo_root)
-    if slug == DEFAULT_EPISODE_SLUG:
-        return root / "dist"
-    return root / "videos" / slug / "dist"
+    return Path(repo_root) / "videos" / slug
 
 
 def resolve_episode_export_path(
@@ -4145,7 +4142,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--voice", type=Path, default=None, help="Dubbing voiceover audio file for --export-mla.")
     parser.add_argument("--me-stem", type=Path, default=None, help="Optional 48 kHz M&E stem WAV to mix beneath the dubbing voice.")
-    parser.add_argument("--out", type=Path, default=None, help="Output path for --export-mla (default: dist/mla_audio_<lang>.m4a).")
+    parser.add_argument("--out", type=Path, default=None, help="Output path for --export-mla (default: videos/<episode>/mla_audio_<lang>.m4a).")
     parser.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube", help="Loudness standard for --export-mla (default: youtube).")
     parser.add_argument("--bitrate", type=str, default="256k", help="AAC-LC audio bitrate for --export-mla (default: 256k).")
     parser.add_argument("--me-gain-db", type=float, default=0.0, help="M&E stem gain adjustment in dB for --export-mla (default: 0.0).")

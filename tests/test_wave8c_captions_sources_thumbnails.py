@@ -27,7 +27,7 @@ from pipeline import localization_and_publish as lp
 import sources_tool
 from pipeline import thumbnail_gen as tg
 
-DELIVER_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"
 AR_VTT = DELIVER_DIR / "captions.ar.vtt"
 EN_SRT = DELIVER_DIR / "captions.en.srt"

@@ -755,7 +755,7 @@ def parse_args(argv=None):
         "--audit-dist",
         dest="audit_deliver",
         action="store_true",
-        help="Run offline live dist/ & plan/ readiness audit as a hard failing gate.",
+        help="Run offline live episode delivery (videos/<episode>/) & plan/ readiness audit as a hard failing gate.",
     )
     parser.add_argument(
         "--inspect-export",
@@ -2662,7 +2662,7 @@ def check_captions_readability(deliver_dir):
                 violations.append(formatted)
 
     if not files_checked:
-        violations.append("No delivered caption tracks found in dist/ (expected captions.ar/en.{srt,vtt})")
+        violations.append(f"No delivered caption tracks found in {d_dir.name}/ (expected captions.ar/en.{{srt,vtt}})")
 
     return {
         "ok": not violations,
@@ -2730,23 +2730,23 @@ def _inspect_thumbnail_png(png_file, *, check_modeg=False, check_timestamp_zone=
 
 
 def check_8k60_upload_checklist_parity(deliver_dir):
-    """Enforce strict YouTube 8K60 upload checklist & export profile parity in `dist/analytics_cadence.json`."""
+    """Enforce strict YouTube 8K60 upload checklist & export profile parity in `analytics_cadence.json`."""
     cadence_path = Path(deliver_dir) / "analytics_cadence.json"
     violations = []
     if not cadence_path.is_file():
-        return {"ok": False, "violations": ["Missing dist/analytics_cadence.json for 8K60 upload checklist parity"]}
+        return {"ok": False, "violations": ["Missing analytics_cadence.json for 8K60 upload checklist parity"]}
     try:
         cadence = json.loads(cadence_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        return {"ok": False, "violations": [f"Invalid JSON in dist/analytics_cadence.json: {exc}"]}
+        return {"ok": False, "violations": [f"Invalid JSON in analytics_cadence.json: {exc}"]}
 
     if not isinstance(cadence, dict):
-        return {"ok": False, "violations": ["dist/analytics_cadence.json must be a JSON object"]}
+        return {"ok": False, "violations": ["analytics_cadence.json must be a JSON object"]}
 
     chk = cadence.get("private_upload_vp9_8k60_checklist")
     if not isinstance(chk, dict):
         violations.append(
-            "dist/analytics_cadence.json missing required 'private_upload_vp9_8k60_checklist' "
+            "analytics_cadence.json missing required 'private_upload_vp9_8k60_checklist' "
             "(legacy 4k60-only fallback is forbidden)"
         )
     else:
@@ -2821,9 +2821,26 @@ def check_live_delivery_readiness(
         import localization_and_publish as loc_mod  # type: ignore[no-redef]
 
     root = Path(root_dir)
-    deliver_dir = root / "dist"
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    deliver_dir = ep_dir
+    try:
+        deliver_label = deliver_dir.relative_to(root).as_posix()
+    except ValueError:
+        deliver_label = deliver_dir.name
     checks = {}
     all_violations = []
+
+    # --- 0. Enforce removal of legacy root dist/ directory ---
+    root_dist_violations = []
+    if (root / "dist").exists():
+        root_dist_violations.append(
+            "Forbidden root dist/ directory exists; episode deliverables must live under videos/<episode>/"
+        )
+    checks["no_root_dist_dir"] = {
+        "ok": not root_dist_violations,
+        "violations": root_dist_violations,
+    }
+    all_violations.extend(root_dist_violations)
 
     # --- 1. Thumbnails manifest (parsed first so Variant A questions are available for overlap check) ---
     thumb_violations = []
@@ -3100,7 +3117,7 @@ def check_live_delivery_readiness(
     ar_srt_path = deliver_dir / "captions.ar.srt"
 
     if not meta_path.is_file():
-        meta_violations.append("Missing dist/metadata_seo.md")
+        meta_violations.append(f"Missing {deliver_label}/metadata_seo.md")
     else:
         meta_text = meta_path.read_text(encoding="utf-8")
         title, opening_lines, chapters = _extract_primary_title_and_opening(meta_text)
@@ -3247,7 +3264,7 @@ def check_live_delivery_readiness(
 
     loc_manifest_path = deliver_dir / "localization_manifest.json"
     if not loc_manifest_path.is_file():
-        kit_violations.append("Missing dist/localization_manifest.json")
+        kit_violations.append(f"Missing {deliver_label}/localization_manifest.json")
     else:
         try:
             loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
@@ -3339,7 +3356,7 @@ def check_live_delivery_readiness(
         if sdir.is_dir():
             wav_files.extend(sorted(sdir.glob("*.wav")))
     for wav_p in wav_files:
-        rel_stem_label = f"dist/{wav_p.parent.name}/{wav_p.name}"
+        rel_stem_label = f"{deliver_label}/{wav_p.parent.name}/{wav_p.name}"
         try:
             info = _probe_wav_stem_spec(wav_p, timeout=DEFAULT_FFPROBE_TIMEOUT)
             if info["codec_name"] != "pcm_s24le":
@@ -3360,7 +3377,7 @@ def check_live_delivery_readiness(
     if not wav_files:
         if require_stems:
             stem_violations.append(
-                "Missing required dubbing WAV stems in dist/dubbing_stems/ "
+                f"Missing required dubbing WAV stems in {deliver_label}/dubbing_stems/ "
                 "(expected dialogue_ar_iq, me_stem_48khz, sfx_bus_48khz)"
             )
             stem_status = "MISSING"
@@ -3388,9 +3405,8 @@ def check_live_delivery_readiness(
     for short_cap in sorted(deliver_dir.glob("captions_short*")):
         shorts_violations.append(f"Forbidden vertical Shorts artifact found: {short_cap.name}")
     if (deliver_dir / "shorts").exists():
-        shorts_violations.append("Forbidden vertical Shorts directory found: dist/shorts/")
-    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
-    if (ep_dir / "shorts").exists():
+        shorts_violations.append(f"Forbidden vertical Shorts directory found: {deliver_label}/shorts/")
+    if (ep_dir / "shorts").exists() and ep_dir != deliver_dir:
         shorts_violations.append(f"Forbidden vertical Shorts directory found: {ep_dir / 'shorts'}")
     for scan_dir in (deliver_dir / "thumbnails", ep_dir):
         if scan_dir.is_dir():
@@ -3436,8 +3452,57 @@ def check_live_delivery_readiness(
         thumb_upload_violations.extend(
             validate_youtube_upload_limits(thumbnail_size_bytes=fb_thumb.stat().st_size)
         )
+
+    # Recognize registered <= 2.0 MB YouTube upload JPEGs from thumbnails/manifest.json
+    has_valid_primary_upload_jpg = False
+    seen_upload_paths = set()
+    if isinstance(thumb_data, dict):
+        upload_candidates = []
+        for key in ("youtube_upload_path", "cover_youtube_upload_path"):
+            val = thumb_data.get(key)
+            if isinstance(val, str) and val.strip():
+                upload_candidates.append(("top-level", key, val.strip()))
+        p_covers = thumb_data.get("platform_covers")
+        if isinstance(p_covers, dict):
+            yt4k = p_covers.get("youtube-4k")
+            if isinstance(yt4k, dict):
+                for key in ("youtube_upload_path", "cover_youtube_upload_path"):
+                    val = yt4k.get(key)
+                    if isinstance(val, str) and val.strip():
+                        upload_candidates.append(("platform:youtube-4k", key, val.strip()))
+        m_variants = thumb_data.get("variants")
+        if isinstance(m_variants, dict):
+            for vid, vobj in m_variants.items():
+                if isinstance(vobj, dict):
+                    val = vobj.get("youtube_upload_path")
+                    if isinstance(val, str) and val.strip():
+                        upload_candidates.append((f"variant:{vid}", "youtube_upload_path", val.strip()))
+
+        for scope, key, rel_p in upload_candidates:
+            if rel_p in seen_upload_paths:
+                continue
+            seen_upload_paths.add(rel_p)
+            if not _is_portable_repo_posix_path(rel_p):
+                thumb_upload_violations.append(
+                    f"thumbnails/manifest.json [{scope}] non-portable {key}: {rel_p!r}"
+                )
+                continue
+            up_file = root / rel_p
+            if not up_file.is_file():
+                thumb_upload_violations.append(
+                    f"thumbnails/manifest.json [{scope}] missing {key} on disk: {rel_p!r}"
+                )
+                continue
+            up_errs = validate_youtube_upload_limits(thumbnail_size_bytes=up_file.stat().st_size)
+            if up_errs:
+                thumb_upload_violations.extend(
+                    f"{rel_p}: {e}" for e in up_errs
+                )
+            elif scope in ("top-level", "platform:youtube-4k"):
+                has_valid_primary_upload_jpg = True
+
     primary_4k_thumb = deliver_dir / "thumbnails" / "iraq_trillion_4k.png"
-    if primary_4k_thumb.is_file():
+    if primary_4k_thumb.is_file() and not has_valid_primary_upload_jpg:
         errs_4k = validate_youtube_upload_limits(thumbnail_size_bytes=primary_4k_thumb.stat().st_size)
         if errs_4k:
             thumb_upload_warnings.extend(
@@ -3678,7 +3743,7 @@ def main(argv=None):
         if not audit["ok"]:
             print(f"\n[DELIVER AUDIT FAILED] {len(audit['violations'])} live delivery violation(s) found.")
             sys.exit(1)
-        print("\n[DELIVER AUDIT PASSED] All live dist/ & plan/ readiness checks passed.")
+        print("\n[DELIVER AUDIT PASSED] All live episode delivery & plan/ readiness checks passed.")
         return
 
     env = build_qc_env(

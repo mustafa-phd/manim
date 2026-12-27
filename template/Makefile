@@ -8,7 +8,7 @@ STANDARD ?= youtube
 FPS      ?= 60
 HEADLINE ?= حلقة جديدة بالقالب المؤسسي
 SILENT   ?= $(firstword $(wildcard media/videos/video/2160p$(FPS)/$(SCENE).mp4 media/videos/video/1080p30/$(SCENE).mp4))
-OUT      = dist/$(NAME)_$(VER)
+OUT      = $(NAME)_$(VER)
 YOUTUBE_8K60_OUT     ?= $(OUT)_youtube_8k60.mp4
 FACEBOOK_1080P60_OUT ?= $(OUT)_facebook_1080p60.mp4
 
@@ -88,13 +88,13 @@ validate-captions:
 	$(PY) scripts/captions.py --validate $(OUT).ar.vtt --max-cpl 42 --max-cps 20
 
 thumbnails:
-	$(PY) scripts/thumbnails.py --headline "$(HEADLINE)" $(if $(SUBLINE),--subline "$(SUBLINE)",) --out dist/thumbnails/$(NAME)_$(VER)_4k.png --manifest dist/thumbnails/manifest.json
+	$(PY) scripts/thumbnails.py --headline "$(HEADLINE)" $(if $(SUBLINE),--subline "$(SUBLINE)",) --out thumbnails/$(NAME)_$(VER)_4k.png --manifest thumbnails/manifest.json
 
 qc:
 	$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
 
 package:
-	$(PY) scripts/package_delivery.py --out dist/$(NAME)_$(VER)_package --files $(OUT).mp4 $(wildcard $(OUT).ar.srt $(OUT).ar.vtt) --qc qc/qc.json
+	$(PY) scripts/package_delivery.py --out $(NAME)_$(VER)_package --files $(OUT).mp4 $(wildcard $(OUT).ar.srt $(OUT).ar.vtt) --qc qc/qc.json
 
 demo:
 	@if ! command -v espeak-ng >/dev/null 2>&1; then \

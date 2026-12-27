@@ -207,15 +207,15 @@
     "errors": []
   },
   "caption_tracks": {
-    "ar_srt": "dist/captions.ar.srt",
-    "ar_vtt": "dist/captions.ar.vtt",
+    "ar_srt": "videos/iraq-digital-govt/captions.ar.srt",
+    "ar_vtt": "videos/iraq-digital-govt/captions.ar.vtt",
     "ar_vtt_headers": [
       "WEBVTT",
       "Kind: captions",
       "Language: ar"
     ],
-    "en_srt": "dist/captions.en.srt",
-    "en_vtt": "dist/captions.en.vtt",
+    "en_srt": "videos/iraq-digital-govt/captions.en.srt",
+    "en_vtt": "videos/iraq-digital-govt/captions.en.vtt",
     "en_vtt_headers": [
       "WEBVTT",
       "Kind: captions",
@@ -235,7 +235,7 @@
     "loudness_target_lufs": -14.0,
     "true_peak_max_dbtp": -1.0,
     "two_pass_loudnorm": true,
-    "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out dist/mla_audio_en.m4a"
+    "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/iraq-digital-govt/mla_audio_en.m4a"
   },
   "dubbing_me_stem_spec": {
     "sample_rate_hz": 48000,
@@ -270,7 +270,7 @@
       },
       {
         "stem_id": "dub_en_guide",
-        "role": "English dubbing reference track timed strictly to dist/captions.en.srt boundaries",
+        "role": "English dubbing reference track timed strictly to videos/iraq-digital-govt/captions.en.srt boundaries",
         "sample_rate_hz": 48000,
         "target_lufs": -14.0
       }

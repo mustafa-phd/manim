@@ -70,7 +70,7 @@ class TestWave8EBuildVideoCLIAndPublishing:
     """Tests for build_video.py Wave 8E features."""
 
     def test_discover_default_package_files_includes_stems(self, tmp_path: Path) -> None:
-        deliver = tmp_path / "dist"
+        deliver = tmp_path / "videos" / "iraq-digital-govt"
         stems = deliver / "stems"
         thumbs = deliver / "thumbnails"
         stems.mkdir(parents=True)
@@ -124,7 +124,7 @@ class TestWave8EBuildVideoCLIAndPublishing:
         assert called["out_dir"] == stems_dir
 
     def test_run_delivery_packaging_end_to_end_with_chapters_metadata_sources(self, tmp_path: Path) -> None:
-        deliver = tmp_path / "dist"
+        deliver = tmp_path / "videos" / "iraq-digital-govt"
         plan = tmp_path / "plan"
         thumbs = deliver / "thumbnails"
         deliver.mkdir(parents=True)

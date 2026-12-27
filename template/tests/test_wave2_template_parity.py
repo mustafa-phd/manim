@@ -279,7 +279,7 @@ def test_new_project_scaffolder_and_security(tmp_path):
     assert (dest / "scripts" / "qc.py").is_file()
     assert (dest / "references" / "sources.txt").is_file()
     assert (dest / "audio" / ".gitkeep").is_file()
-    assert (dest / "dist" / ".gitkeep").is_file()
+    assert (dest / "thumbnails" / ".gitkeep").is_file()
     assert (dest / "qc" / ".gitkeep").is_file()
 
     # No duplicate sources.txt or tests/ copied into episode workspace

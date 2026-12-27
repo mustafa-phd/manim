@@ -157,16 +157,16 @@ def test_vertical_9x16_profile_alias_opt_in_and_iraq_digital_govt_shorts_disable
 
 
 def test_episode_scoped_output_paths(tmp_path: Path):
-    # Default iraq-digital-govt preserves legacy dist/ compatibility
+    # Default iraq-digital-govt resolves directly to videos/iraq-digital-govt/
     default_dir = audio_master.resolve_episode_dist_dir("iraq-digital-govt", repo_root=tmp_path)
-    assert default_dir == tmp_path / "dist"
-    # Non-default episodes resolve to episode-scoped videos/<slug>/dist/
+    assert default_dir == tmp_path / "videos" / "iraq-digital-govt"
+    # Non-default episodes resolve directly to videos/<slug>/ (never videos/<slug>/dist/)
     ep_dir = audio_master.resolve_episode_dist_dir("iraq-banking-2026", repo_root=tmp_path)
-    assert ep_dir == tmp_path / "videos" / "iraq-banking-2026" / "dist"
+    assert ep_dir == tmp_path / "videos" / "iraq-banking-2026"
     out_path = audio_master.resolve_episode_export_path(
         "youtube-8k60", episode_slug="iraq-banking-2026", repo_root=tmp_path
     )
-    assert out_path.parent == tmp_path / "videos" / "iraq-banking-2026" / "dist"
+    assert out_path.parent == tmp_path / "videos" / "iraq-banking-2026"
     assert out_path.name == "iraq_banking_2026_youtube_8k60.mp4"
 
 

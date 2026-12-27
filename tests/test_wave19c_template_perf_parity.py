@@ -403,8 +403,8 @@ def test_template_qc_cleanly_delegates_to_canonical_qc_core_without_sys_path_mut
 @pytest.mark.parametrize(
     "target,expected_profile,expected_out",
     [
-        ("youtube-8k60", "youtube-8k60", "dist/ministry_digital_economy_youtube_8k60.mp4"),
-        ("facebook-1080p60", "facebook-1080p60", "dist/ministry_digital_economy_facebook_1080p60.mp4"),
+        ("youtube-8k60", "youtube-8k60", "videos/iraq-digital-govt/ministry_digital_economy_youtube_8k60.mp4"),
+        ("facebook-1080p60", "facebook-1080p60", "videos/iraq-digital-govt/ministry_digital_economy_facebook_1080p60.mp4"),
     ],
 )
 def test_makefile_profile_targets_avoid_lossy_master_mp4_by_default(

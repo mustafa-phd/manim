@@ -21,7 +21,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLAN_DIR = REPO_ROOT / "plan"
-DELIVER_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 
 for _p in (REPO_ROOT, PLAN_DIR):
     if str(_p) not in sys.path:
@@ -178,11 +178,16 @@ def test_long_sentence_chapter_titles_rejected_by_qc_and_sources_tool(tmp_path: 
     import shutil
     from pipeline import qc_local
 
-    # Copy real dist/ + plan/ into isolated tmp_path and inject a long sentence-style chapter title
-    shutil.copytree(DELIVER_DIR, tmp_path / "dist")
+    # Copy real episode delivery dir + plan/ into isolated tmp_path and inject a long sentence-style chapter title
+    ep_deliver = tmp_path / "videos" / "iraq-digital-govt"
+    shutil.copytree(
+        DELIVER_DIR,
+        ep_deliver,
+        ignore=shutil.ignore_patterns("chapters", "images", "__pycache__"),
+    )
     shutil.copytree(REPO_ROOT / "plan", tmp_path / "plan")
 
-    meta_p = tmp_path / "dist" / "metadata_seo.md"
+    meta_p = ep_deliver / "metadata_seo.md"
     mutated = meta_p.read_text(encoding="utf-8").replace(
         "- `00:00` المقدمة",
         "- `00:00` الافتتاح: وعد «الثانية بعد النفط» والاختبارات الثلاثة",
@@ -191,7 +196,7 @@ def test_long_sentence_chapter_titles_rejected_by_qc_and_sources_tool(tmp_path: 
     meta_p.write_text(mutated, encoding="utf-8")
 
     # 1. sources_tool.validate_chapter_sync must flag conciseness violation
-    st_errors = st.validate_chapter_sync(meta_p, srt_path=tmp_path / "dist" / "captions.ar.srt")
+    st_errors = st.validate_chapter_sync(meta_p, srt_path=ep_deliver / "captions.ar.srt")
     assert any("not concise" in e for e in st_errors), f"Expected conciseness error, got: {st_errors}"
 
     # 2. qc_local.check_live_delivery_readiness must flag conciseness violation

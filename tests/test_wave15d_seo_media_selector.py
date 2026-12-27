@@ -151,9 +151,9 @@ def test_verify_master_export_rejects_bad_resolution_codec_and_color(tmp_path, m
 
 
 def test_publishing_kit_has_facebook_1080p60_and_zero_vertical_shorts():
-    meta_text = (REPO_ROOT / "dist" / "metadata_seo.md").read_text(encoding="utf-8")
-    kit_text = (REPO_ROOT / "dist" / "engagement_kit.md").read_text(encoding="utf-8")
-    cadence = json.loads((REPO_ROOT / "dist" / "analytics_cadence.json").read_text(encoding="utf-8"))
+    meta_text = (REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md").read_text(encoding="utf-8")
+    kit_text = (REPO_ROOT / "videos" / "iraq-digital-govt" / "engagement_kit.md").read_text(encoding="utf-8")
+    cadence = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))
     cadence_text = json.dumps(cadence, ensure_ascii=False)
 
     # Canonical 8K60 YouTube + 1080p60 Facebook references present
@@ -178,8 +178,8 @@ def test_publishing_kit_has_facebook_1080p60_and_zero_vertical_shorts():
 
 
 def test_metadata_chapters_timestamps_concise_and_hygiene():
-    meta_text = (REPO_ROOT / "dist" / "metadata_seo.md").read_text(encoding="utf-8")
-    kit_text = (REPO_ROOT / "dist" / "engagement_kit.md").read_text(encoding="utf-8")
+    meta_text = (REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md").read_text(encoding="utf-8")
+    kit_text = (REPO_ROOT / "videos" / "iraq-digital-govt" / "engagement_kit.md").read_text(encoding="utf-8")
 
     # Chapter 9 (18:02) and Chapter 14 (27:07) fixed; all 14 chapter labels concise (1-4 words)
     assert "18:02" in meta_text
@@ -211,9 +211,9 @@ def test_metadata_chapters_timestamps_concise_and_hygiene():
 
     # Always كوكل (never غوغل) in Arabic prose
     for path in (
-        REPO_ROOT / "dist" / "metadata_seo.md",
-        REPO_ROOT / "dist" / "engagement_kit.md",
-        REPO_ROOT / "dist" / "captions.ar.srt",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "engagement_kit.md",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt",
         REPO_ROOT / "plan" / "مصادر.md",
     ):
         txt = path.read_text(encoding="utf-8")
@@ -230,8 +230,8 @@ def test_zero_tracking_query_params_in_dist_and_plan_sources():
     tracking_keys = set(sources_tool.TRACKING_QUERY_KEYS)
     url_re = re.compile(r"https?://[^\s\)\]>\"']+")
     files_to_check = [
-        REPO_ROOT / "dist" / "metadata_seo.md",
-        REPO_ROOT / "dist" / "engagement_kit.md",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "engagement_kit.md",
         REPO_ROOT / "plan" / "sources.json",
         REPO_ROOT / "plan" / "مصادر.md",
     ]
@@ -245,8 +245,8 @@ def test_zero_tracking_query_params_in_dist_and_plan_sources():
 
 
 def test_bilingual_captions_date_alignment_and_wcag_sfx_cues():
-    ar_srt = (REPO_ROOT / "dist" / "captions.ar.srt").read_text(encoding="utf-8")
-    en_srt = (REPO_ROOT / "dist" / "captions.en.srt").read_text(encoding="utf-8")
+    ar_srt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.ar.srt").read_text(encoding="utf-8")
+    en_srt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "captions.en.srt").read_text(encoding="utf-8")
 
     # Bilingual Cue #1 date drift fixed (no spurious November 4, 2026)
     assert "November 4, 2026" not in en_srt

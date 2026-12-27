@@ -33,7 +33,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLAN_DIR = REPO_ROOT / "plan"
-DELIVER_DIR = REPO_ROOT / "dist"
+DELIVER_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 TEMPLATE_SCRIPTS_DIR = REPO_ROOT / "template" / "scripts"
 
 for _p in (REPO_ROOT, PLAN_DIR, TEMPLATE_SCRIPTS_DIR):

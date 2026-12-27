@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DIST_DIR = REPO_ROOT / "dist"
+DIST_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 PLAN_DIR = REPO_ROOT / "plan"
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 
