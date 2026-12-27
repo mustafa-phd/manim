@@ -1,7 +1,9 @@
 {
   "variant_id": "variant_a",
   "hero_style": "medallion",
-  "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k.png",
+  "hero_render_mode": "manim_3d",
+  "hero_three_d_component": "institutional_plaque_3d",
+  "output_path": "deliver/thumbnails/iraq_trillion_4k.png",
   "width": 3840,
   "height": 2160,
   "aspect_ratio": "16:9",
@@ -9,13 +11,12 @@
   "has_channel_logo": false,
   "font_family": "Noto Kufi Arabic",
   "font_file": "NotoKufiArabic-Bold.ttf",
+  "question_count": 2,
   "question_primary": "تخلصك من الورق؟",
   "question_secondary": "لو ضرائب عالتوصيل؟",
-  "highlight_badge": "بالأرقام الرسمية",
   "wcag_contrast": {
-    "badge": 16.73,
     "question_primary": 10.13,
-    "question_secondary": 17.23
+    "question_secondary": 17.26
   },
   "safe_box": [
     384,
@@ -30,23 +31,17 @@
     2160
   ],
   "rendered_boxes": {
-    "badge": [
-      2807,
-      697,
-      3456,
-      838
-    ],
     "question_primary": [
-      1781,
-      910,
+      1815,
+      792,
       3456,
-      1104
+      982
     ],
     "question_secondary": [
-      1767,
-      1214,
+      1825,
+      1112,
       3456,
-      1395
+      1287
     ]
   },
   "ab_test_ready": true,
@@ -56,7 +51,9 @@
     "variant_a": {
       "variant_id": "variant_a",
       "hero_style": "medallion",
-      "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k_variant_a.png",
+      "hero_render_mode": "manim_3d",
+      "hero_three_d_component": "institutional_plaque_3d",
+      "output_path": "deliver/thumbnails/iraq_trillion_4k_variant_a.png",
       "width": 3840,
       "height": 2160,
       "aspect_ratio": "16:9",
@@ -64,13 +61,12 @@
       "has_channel_logo": false,
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
+      "question_count": 2,
       "question_primary": "تخلصك من الورق؟",
       "question_secondary": "لو ضرائب عالتوصيل؟",
-      "highlight_badge": "بالأرقام الرسمية",
       "wcag_contrast": {
-        "badge": 16.73,
         "question_primary": 10.13,
-        "question_secondary": 17.23
+        "question_secondary": 17.26
       },
       "safe_box": [
         384,
@@ -85,30 +81,26 @@
         2160
       ],
       "rendered_boxes": {
-        "badge": [
-          2807,
-          697,
-          3456,
-          838
-        ],
         "question_primary": [
-          1781,
-          910,
+          1815,
+          792,
           3456,
-          1104
+          982
         ],
         "question_secondary": [
-          1767,
-          1214,
+          1825,
+          1112,
           3456,
-          1395
+          1287
         ]
       }
     },
     "variant_b": {
       "variant_id": "variant_b",
       "hero_style": "stat_gauge",
-      "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k_variant_b.png",
+      "hero_render_mode": "manim_3d",
+      "hero_three_d_component": "radial_gauge_3d",
+      "output_path": "deliver/thumbnails/iraq_trillion_4k_variant_b.png",
       "width": 3840,
       "height": 2160,
       "aspect_ratio": "16:9",
@@ -116,13 +108,12 @@
       "has_channel_logo": false,
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
+      "question_count": 2,
       "question_primary": "٩٤٪ كاش خارج المصارف؟",
       "question_secondary": "منو يدفع ضريبة التطبيقات؟",
-      "highlight_badge": "بيانات البنك المركزي",
       "wcag_contrast": {
-        "badge": 16.73,
-        "question_primary": 9.76,
-        "question_secondary": 17.78
+        "question_primary": 9.84,
+        "question_secondary": 17.53
       },
       "safe_box": [
         384,
@@ -137,30 +128,26 @@
         2160
       ],
       "rendered_boxes": {
-        "badge": [
-          2688,
-          734,
-          3456,
-          877
-        ],
         "question_primary": [
-          1784,
-          949,
+          1832,
+          825,
           3456,
-          1114
+          987
         ],
         "question_secondary": [
           1795,
-          1224,
+          1117,
           3456,
-          1361
+          1254
         ]
       }
     },
     "variant_c": {
       "variant_id": "variant_c",
       "hero_style": "comparison_bars",
-      "output_path": "/app/manim/deliver/thumbnails/iraq_trillion_4k_variant_c.png",
+      "hero_render_mode": "manim_3d",
+      "hero_three_d_component": "bar_chart_3d",
+      "output_path": "deliver/thumbnails/iraq_trillion_4k_variant_c.png",
       "width": 3840,
       "height": 2160,
       "aspect_ratio": "16:9",
@@ -168,13 +155,12 @@
       "has_channel_logo": false,
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
-      "question_primary": "٥ مليارات مقابل ٨٢ مليون؟",
+      "question_count": 2,
+      "question_primary": "5.6 مليار مقابل 84–168 مليون؟",
       "question_secondary": "وين تروح فلوسك بالضبط؟",
-      "highlight_badge": "تحقيق بالأرقام الرسمية",
       "wcag_contrast": {
-        "badge": 16.73,
-        "question_primary": 10.24,
-        "question_secondary": 17.47
+        "question_primary": 10.2,
+        "question_secondary": 17.28
       },
       "safe_box": [
         384,
@@ -189,23 +175,17 @@
         2160
       ],
       "rendered_boxes": {
-        "badge": [
-          2571,
-          749,
-          3456,
-          890
-        ],
         "question_primary": [
-          1814,
-          962,
+          1795,
+          850,
           3456,
-          1091
+          956
         ],
         "question_secondary": [
           1808,
-          1201,
+          1086,
           3456,
-          1344
+          1229
         ]
       }
     }
