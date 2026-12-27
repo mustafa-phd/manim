@@ -57,6 +57,23 @@ MAX_TRUE_PEAK_DBTP = -1.0
 EN_MAX_CPL = 42
 EN_MAX_LINES = 2
 EN_MAX_CPS = 20.0
+SHORTS_MAX_CPL = 28
+SHORTS_VTT_SAFE_ZONE = "line:62% position:44% align:middle"
+_CONFLICTING_REEL_DURATION_RE = re.compile(r"\b45\s*[-–]\s*55\s*s\b", re.IGNORECASE)
+
+NON_SPEECH_SFX_AR_TO_EN: dict[str, str] = {
+    "[موسيقى]": "[SFX: Music]",
+    "[موسيقى هادئة]": "[SFX: Soft music]",
+    "[موسيقى تمهيدية]": "[SFX: Intro music]",
+    "[مؤثر صوتي]": "[SFX: Sound effect]",
+    "[مؤثر انتقالي]": "[SFX: Transition whoosh]",
+    "[صوت تنبيه]": "[SFX: Alert chime]",
+    "[تنبيه]": "[SFX: Alert chime]",
+    "[تصفيق]": "[SFX: Applause]",
+    "[صمت]": "[SFX: Silence]",
+    "[صوت عداد]": "[SFX: Counter tick]",
+}
+_SFX_CUE_RE = re.compile(r"^\[(?:SFX(?:\s*:\s*[^\[\]]+)?|Music|Silence|Applause)\]$", re.IGNORECASE)
 
 # Constructed via concatenation so repo-wide scanners never flag this verifier.
 _BANNED_DISCLAIMER_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -99,7 +116,7 @@ CHAPTER_TITLES_EN: tuple[str, ...] = (
     "Opening: 'Second After Oil' Vow & Three Tests",
     "Goal Map: Iraq Pass, Ur Portal & 94% Cash",
     "Goal 3: National Cloud & Google/Commerz Talks",
-    "Money Math: .6B Sales vs 4M–68M Tax",
+    "Money Math: $5.6B Sales vs $84M–$168M Tax",
     "2025 Budget: 88% Oil & 2.4–2.6T IQD Customs",
     "How It Was Born: Temp Decrees & Minister Bio",
     "The Vote, Draft 2027 Budget & Article 19",
@@ -671,11 +688,6 @@ def parse_srt_timestamp_seconds(ts: str) -> float:
     return hh * 3600 + mm * 60 + ss + ms / 1000.0
 
 
-def _parse_srt_seconds(ts: str) -> float:
-    """Parse ``HH:MM:SS,mmm`` timestamp into seconds."""
-    return parse_srt_timestamp_seconds(ts)
-
-
 def format_srt_timestamp(seconds: float) -> str:
     """Format non-negative seconds as canonical SRT timestamp `HH:MM:SS,mmm`."""
     ms = max(0, int(round(seconds * 1000)))
@@ -706,29 +718,6 @@ def _best_two_line_wrap(words: Sequence[str], max_cpl: int = 42) -> list[str] | 
             score += 15.0  # avoid single-word orphan bottom line
         if best_score is None or score < best_score:
             best, best_score = [l1, l2], score
-    return best
-
-
-def _split_two_lines_en(words: Sequence[str], max_cpl: int) -> list[str] | None:
-    """Return 1-2 balanced lines <= max_cpl chars without breaking words, or None."""
-    if not words:
-        return None
-    full = " ".join(words)
-    if len(full) <= max_cpl:
-        return [full]
-    best: list[str] | None = None
-    best_score: float | None = None
-    for k in range(1, len(words)):
-        l1 = " ".join(words[:k])
-        l2 = " ".join(words[k:])
-        if len(l1) > max_cpl or len(l2) > max_cpl:
-            continue
-        score = abs(len(l2) - len(l1)) * 0.1
-        if len(l1) > len(l2):
-            score += 5.0
-        if best_score is None or score < best_score:
-            best = [l1, l2]
-            best_score = score
     return best
 
 
@@ -1032,7 +1021,7 @@ def wrap_english_caption_text(
     words = compressed.split()
 
     # Try clean 1-2 line split first without dropping any words
-    lines = _split_two_lines_en(words, max_cpl)
+    lines = _best_two_line_wrap(words, max_cpl=max_cpl)
     if lines is not None and len(" ".join(lines)) <= char_limit:
         return "\n".join(lines[:max_lines])
 
@@ -1040,10 +1029,10 @@ def wrap_english_caption_text(
     while len(words) > 1 and len(" ".join(words)) > char_limit:
         words.pop()
 
-    lines = _split_two_lines_en(words, max_cpl)
+    lines = _best_two_line_wrap(words, max_cpl=max_cpl)
     while lines is None and len(words) > 1:
         words.pop()
-        lines = _split_two_lines_en(words, max_cpl)
+        lines = _best_two_line_wrap(words, max_cpl=max_cpl)
 
     if lines is None:
         return words[0][: min(max_cpl, char_limit)]
@@ -1053,48 +1042,48 @@ def wrap_english_caption_text(
 SHORTS_EN_BY_AR_KEY: dict[str, str] = {
     normalize_ar_cue_key(ar): en
     for ar, en in (
-        # short01_cash_vs_tech / default short
-        ("تطبيقات التوصيل تصير أغلى؟", "Will delivery apps get pricier?"),
+        # short01_cash_vs_tech / default short (all lines <= 28 CPL)
+        ("تطبيقات التوصيل تصير أغلى؟", "Will delivery apps\nget pricier?"),
         ("حسبناها بالأرقام الرسمية", "We ran the official numbers."),
         ("94% كاش خارج المصارف", "94% cash outside banks."),
         ("المبيعات 5.6 مليار دولار", "Sales: $5.6 billion."),
         ("وضريبة الأرباح 84–168 مليون", "Profit tax: $84–168M."),
         ("الحساب الكامل بالفيديو", "Full math in the video."),
         # short02_cloud_iraq
-        ("بياناتك بالعراق وين تنخزن؟", "Where is your Iraqi data stored?"),
-        ("بين السحابة الوطنية وخوادم الخارج", "National cloud vs. foreign servers."),
+        ("بياناتك بالعراق وين تنخزن؟", "Where is your Iraqi\ndata stored?"),
+        ("بين السحابة الوطنية وخوادم الخارج", "National cloud vs.\nforeign servers."),
         ("توطين البيانات يحتاج", "Data localization needs"),
         ("مركزا مشغلا", "an operating data center."),
         ("مركزاً مشغلاً", "an operating data center."),
         ("المذكرة وحدها ليست", "An MoU alone is not"),
         ("مركز بيانات", "a data center."),
-        ("وقبل أن تعتمد أي تطبيق اسأل نفسك", "Before trusting any app, ask:"),
+        ("وقبل أن تعتمد أي تطبيق اسأل نفسك", "Before trusting any\napp, ask yourself:"),
         # short03_oil_vs_tech
         ("التقنية تنافس النفط بالعراق؟", "Can tech rival oil in Iraq?"),
-        ("نختبر وعد الثانية بعد النفط", "Testing the '2nd after oil' vow."),
+        ("نختبر وعد الثانية بعد النفط", "Testing the '2nd\nafter oil' vow."),
         ("النفط يغطي 88%", "Oil covers 88%"),
         ("من الإيرادات", "of revenues."),
         ("84 مليون بهامش 10% أقل", "$84M at 10% margin is under"),
         ("من نصف يوم نفط", "half a day of oil."),
-        ("ومع 88% اعتماد نفطي يبقى السؤال", "At 88% oil reliance, the question:"),
+        ("ومع 88% اعتماد نفطي يبقى السؤال", "At 88% oil reliance,\nthe question remains:"),
         # short04_article_19
-        ("المادة 19 تغير فاتورتك؟", "Will Article 19 raise your bill?"),
-        ("المادة 19 تغيّر فاتورتك؟", "Will Article 19 raise your bill?"),
+        ("المادة 19 تغير فاتورتك؟", "Will Article 19\nraise your bill?"),
+        ("المادة 19 تغيّر فاتورتك؟", "Will Article 19\nraise your bill?"),
         ("صلاحية فرض الرسوم بضوابط إدارية", "Fee power via admin rules."),
         ("الاحتفاظ بنسبة 80%", "Keeping 80%"),
         ("من إيراد الرسوم", "of fee revenues."),
         ("الدستور يمنع فرض", "The Constitution bars"),
         ("الضريبة بلا قانون", "taxes without a law."),
-        ("وإذا أقرت صلاحية 80% فالسؤال", "If 80% retention passes, ask:"),
-        ("وإذا أُقرت صلاحية 80% فالسؤال", "If 80% retention passes, ask:"),
+        ("وإذا أقرت صلاحية 80% فالسؤال", "If 80% retention\npasses, ask:"),
+        ("وإذا أُقرت صلاحية 80% فالسؤال", "If 80% retention\npasses, ask:"),
         # short05_future_decision
-        ("شلون تخلص معاملتك من الموبايل؟", "Finish gov paperwork by phone?"),
-        ("مؤشر البنك الدولي يحسم الفجوة", "World Bank GTMI shows the gap."),
+        ("شلون تخلص معاملتك من الموبايل؟", "Finish gov paperwork\nby phone?"),
+        ("مؤشر البنك الدولي يحسم الفجوة", "World Bank GTMI\nshows the gap."),
         ("العراق 46.42% مقابل", "Iraq: 46.42% vs."),
         ("الأردن 91%", "Jordan: 91%."),
         ("جهة واحدة بصلاحيات", "One authority with clear"),
         ("واضحة لا تداخل", "mandate, no overlap."),
-        ("وبين التداخل والحسم يرجع السؤال", "Between overlap and action, ask:"),
+        ("وبين التداخل والحسم يرجع السؤال", "Between overlap and\naction, ask:"),
     )
 }
 
@@ -1173,7 +1162,7 @@ def check_bilingual_anchor_drift(
     for name, ar_tok, en_tok in BILINGUAL_ENTITY_ANCHORS:
         ar_t = next(
             (
-                _parse_srt_seconds(c.start_srt)
+                parse_srt_timestamp_seconds(c.start_srt)
                 for c in ar_cues
                 if ar_tok in re.sub(r"\s+", " ", _strip_bidi(c.text))
             ),
@@ -1181,7 +1170,7 @@ def check_bilingual_anchor_drift(
         )
         en_t = next(
             (
-                _parse_srt_seconds(c.start_srt)
+                parse_srt_timestamp_seconds(c.start_srt)
                 for c in en_cues
                 if en_tok.lower() in re.sub(r"\s+", " ", c.text).lower()
             ),
@@ -1263,6 +1252,18 @@ def _lookup_en_by_cue_key(ar_text: str, cue_map: dict[str, str]) -> str | None:
     return best_en if best_score >= 0.72 else None
 
 
+def _translate_non_speech_sfx_cue(text: str) -> str | None:
+    """Translate or preserve WCAG 2.2 SC 1.2.2 non-speech ``[SFX]`` accessibility cues."""
+    cleaned = " ".join(_strip_bidi(text).split())
+    if not cleaned:
+        return None
+    if cleaned in NON_SPEECH_SFX_AR_TO_EN:
+        return NON_SPEECH_SFX_AR_TO_EN[cleaned]
+    if _SFX_CUE_RE.match(cleaned):
+        return cleaned
+    return None
+
+
 def _fit_en_without_word_drop(
     raw_text: str,
     *,
@@ -1274,7 +1275,7 @@ def _fit_en_without_word_drop(
     budget = min(max_cpl * max_lines, max(12, max_chars))
     compressed = compress_english_caption_text(raw_text, budget)
     words = compressed.split()
-    lines = _split_two_lines_en(words, max_cpl)
+    lines = _best_two_line_wrap(words, max_cpl=max_cpl)
     if lines is not None and len(" ".join(lines)) <= budget:
         return "\n".join(lines[:max_lines])
     return wrap_english_caption_text(compressed, max_cpl=max_cpl, max_lines=max_lines, max_chars=budget)
@@ -1298,7 +1299,7 @@ def validate_en_captions(
         for ln in lines:
             if len(ln) > max_cpl:
                 errors.append(f"Cue {cue.index}: line length {len(ln)} > {max_cpl} ({ln!r})")
-        dur = _parse_srt_seconds(cue.end_srt) - _parse_srt_seconds(cue.start_srt)
+        dur = parse_srt_timestamp_seconds(cue.end_srt) - parse_srt_timestamp_seconds(cue.start_srt)
         if dur <= 0:
             errors.append(f"Cue {cue.index}: non-positive duration {dur:.3f}s")
             continue
@@ -1316,14 +1317,17 @@ def translate_cues_to_english(
     cue_map: dict[str, str] | None = None,
 ) -> list[SubtitleCue]:
     """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues` using explicit
-    normalized-Arabic-keyed lookup. Fails fast with ValueError on any unmatched Arabic cue."""
+    normalized-Arabic-keyed lookup (with non-speech `[SFX]` accessibility cue support).
+    Fails fast with ValueError on any unmatched Arabic cue."""
     resolved_map = cue_map if cue_map is not None else get_canonical_en_cue_map()
     missing: list[str] = []
     raw_matches: list[tuple[SubtitleCue, str]] = []
 
     for cue in ar_cues:
         enforce_approved_arabic_terminology(cue.text)
-        raw_text = _lookup_en_by_cue_key(cue.text, resolved_map)
+        raw_text = _translate_non_speech_sfx_cue(cue.text)
+        if raw_text is None:
+            raw_text = _lookup_en_by_cue_key(cue.text, resolved_map)
         if raw_text is None:
             norm_key = normalize_ar_cue_key(cue.text)
             missing.append(f"Cue {cue.index}: {norm_key!r}")
@@ -1338,7 +1342,7 @@ def translate_cues_to_english(
 
     en_cues: list[SubtitleCue] = []
     for cue, raw_text in raw_matches:
-        dur = max(0.05, _parse_srt_seconds(cue.end_srt) - _parse_srt_seconds(cue.start_srt))
+        dur = max(0.05, parse_srt_timestamp_seconds(cue.end_srt) - parse_srt_timestamp_seconds(cue.start_srt))
         max_chars = int(dur * max_cps)
         raw_lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
         visible_len = sum(len(ln) for ln in raw_lines) + max(0, len(raw_lines) - 1)
@@ -1372,10 +1376,12 @@ def export_short_en_captions(
     en_srt_path: Path | None = None,
     en_vtt_path: Path | None = None,
     *,
-    max_cpl: int = 34,
+    max_cpl: int = SHORTS_MAX_CPL,
     max_cps: float = EN_MAX_CPS,
 ) -> dict[str, object]:
-    """Export cue-keyed English SRT & WebVTT captions synced 1:1 to a vertical Short's Arabic SRT."""
+    """Export cue-keyed English SRT & safe-zone WebVTT captions (<= 28 CPL) synced 1:1 to a Short's Arabic SRT."""
+    if max_cpl > SHORTS_MAX_CPL:
+        raise ValueError(f"Short English max_cpl must be <= {SHORTS_MAX_CPL}; got {max_cpl}")
     ar_p = Path(ar_srt_path)
     if not ar_p.is_file():
         raise FileNotFoundError(f"Missing Short Arabic caption file: {ar_p}")
@@ -1404,7 +1410,7 @@ def export_short_en_captions(
     out_srt.parent.mkdir(parents=True, exist_ok=True)
     out_vtt.parent.mkdir(parents=True, exist_ok=True)
     out_srt.write_text(format_srt(en_cues), encoding="utf-8")
-    out_vtt.write_text(format_vtt(en_cues, language="en"), encoding="utf-8")
+    out_vtt.write_text(_format_short_vtt(en_cues, language="en"), encoding="utf-8")
     return {
         "passed": True,
         "cue_count": len(en_cues),
@@ -1576,14 +1582,99 @@ def _format_ar_short_line_bidi(line: str) -> str:
     return f"{_RLM}{isolated}"
 
 
-def _format_short_ar_vtt(cues: Sequence[SubtitleCue]) -> str:
-    """Format Arabic vertical Short WebVTT with safe-zone positioning above bottom platform UI."""
-    out = ["WEBVTT", "Kind: captions", "Language: ar", ""]
+def _format_short_vtt(cues: Sequence[SubtitleCue], language: str = "ar") -> str:
+    """Format vertical Short WebVTT (AR or EN) with `line:62% position:44%` safe-zone cue settings."""
+    out = ["WEBVTT", "Kind: captions", f"Language: {language}", ""]
     for cue in cues:
-        out.append(f"{cue.start_vtt} --> {cue.end_vtt} align:center position:50% line:62%")
+        out.append(f"{cue.start_vtt} --> {cue.end_vtt} {SHORTS_VTT_SAFE_ZONE}")
         out.append(cue.text)
         out.append("")
     return "\n".join(out)
+
+
+def _format_short_ar_vtt(cues: Sequence[SubtitleCue]) -> str:
+    """Format Arabic vertical Short WebVTT with safe-zone positioning above bottom platform UI."""
+    return _format_short_vtt(cues, language="ar")
+
+
+def validate_shorts_packaging_consistency(
+    cadence_data: dict[str, object] | None = None,
+    *,
+    max_cpl: int = SHORTS_MAX_CPL,
+) -> dict[str, object]:
+    """Validate all 5 cataloged Shorts (short01..short05) for consistent durations, <= 28 CPL,
+    approved 'كوكل' terminology, and zero conflicting 45-55s Facebook Reel specs."""
+    errors: list[str] = []
+    expected_ids = ("short01", "short02", "short03", "short04", "short05")
+    durations: dict[str, float] = {}
+
+    for sid in expected_ids:
+        spec = SHORTS_CATALOG_DATA.get(sid)
+        if spec is None:
+            errors.append(f"Missing cataloged Short {sid!r} in SHORTS_CATALOG_DATA.")
+            continue
+        dur = float(spec["duration_target_s"])  # type: ignore[arg-type]
+        durations[sid] = dur
+        if not (20.0 <= dur <= 40.0):
+            errors.append(f"Short {sid} duration_target_s={dur}s outside unified 20-40s Shorts range.")
+        cues = spec["cues_ar"]
+        last_end = float(cues[-1][1])  # type: ignore[index]
+        if abs(last_end - dur) > 0.5:
+            errors.append(f"Short {sid} duration_target_s={dur}s mismatches last cue end {last_end}s.")
+
+        for field in ("title_ar", "facebook_copy", "tiktok_shorts_copy"):
+            text_val = str(spec.get(field) or "")
+            try:
+                enforce_approved_arabic_terminology(text_val)
+            except ValueError as exc:
+                errors.append(f"Short {sid}.{field}: {exc}")
+            if _CONFLICTING_REEL_DURATION_RE.search(text_val):
+                errors.append(f"Short {sid}.{field} contains conflicting 45-55s Reel duration spec.")
+
+        for idx, (_s, _e, raw_ar) in enumerate(cues, start=1):  # type: ignore[arg-type]
+            try:
+                enforce_approved_arabic_terminology(str(raw_ar))
+            except ValueError as exc:
+                errors.append(f"Short {sid} cue {idx}: {exc}")
+            for ln in str(raw_ar).splitlines():
+                if len(ln.strip()) > max_cpl:
+                    errors.append(f"Short {sid} AR cue {idx} exceeds {max_cpl} CPL ({len(ln.strip())}).")
+            en_txt = _lookup_en_by_cue_key(str(raw_ar), SHORTS_EN_BY_AR_KEY)
+            if en_txt is None:
+                errors.append(f"Short {sid} cue {idx} missing EN translation in SHORTS_EN_BY_AR_KEY.")
+            else:
+                for ln in en_txt.splitlines():
+                    if len(ln.strip()) > max_cpl:
+                        errors.append(f"Short {sid} EN cue {idx} exceeds {max_cpl} CPL ({len(ln.strip())}): {ln!r}")
+
+    if cadence_data is not None:
+        pub = cadence_data.get("publishing_cadence") or {}
+        lf = pub.get("long_form") or {}  # type: ignore[union-attr]
+        fb_comp = lf.get("facebook_companion") or {}  # type: ignore[union-attr]
+        fb_fmt = str(fb_comp.get("format") or "")
+        if _CONFLICTING_REEL_DURATION_RE.search(fb_fmt):
+            errors.append(
+                f"Conflicting Facebook Reel duration spec {fb_fmt!r}; align with unified 25-36s Shorts catalog."
+            )
+        sh = pub.get("vertical_shorts") or {}  # type: ignore[union-attr]
+        scheduled = sh.get("scheduled_shorts") or []  # type: ignore[union-attr]
+        sched_by_id = {str(item.get("short_id")): item for item in scheduled if isinstance(item, dict)}
+        for sid in expected_ids:
+            if sid not in sched_by_id:
+                errors.append(f"Cadence missing scheduled Short {sid!r}.")
+            elif sid in durations:
+                sched_dur = float(sched_by_id[sid].get("duration_target_s") or 0.0)
+                if abs(sched_dur - durations[sid]) > 0.5:
+                    errors.append(
+                        f"Short {sid} cadence duration {sched_dur}s != catalog duration {durations[sid]}s."
+                    )
+
+    return {
+        "passed": len(errors) == 0,
+        "shorts_count": len(durations),
+        "durations": durations,
+        "errors": errors,
+    }
 
 
 def render_shorts_metadata_section(cadence_path: Path = DEFAULT_CADENCE_JSON) -> str:
@@ -1611,7 +1702,7 @@ def render_shorts_metadata_section(cadence_path: Path = DEFAULT_CADENCE_JSON) ->
     lines: list[str] = [
         "## 6. خطة التوزيع المتعدد ونصوص النشر الجاهزة (فيسبوك ريل + تيك توك شورتس — Short 01 – Short 05)",
         "",
-        "- **القاعدة الموحدة للشورتس (5 مقاطع عمودية أصلية `1080×1920`):** كل مقطع يُنشر بين `19:30` و`21:00` بتوقيت بغداد مع ترجمة عربية (`<= 28` حرفاً/سطر) وترجمة إنجليزية متزامنة (`deliver/captions_short01..05.{ar,en}.{srt,vtt}`) وربط مباشر بخانة الفيديو المرتبط (`Related Video`).",
+        "- **القاعدة الموحدة للشورتس (5 مقاطع عمودية أصلية `1080×1920` بمدد `25–36 ثانية` موحّدة ليوتيوب شورتس وتيك توك وفيسبوك ريلز):** كل مقطع يُنشر بين `19:30` و`21:00` بتوقيت بغداد مع ترجمة عربية وإنجليزية (`<= 28` حرفاً/سطر، إعدادات WebVTT الآمنة `line:62% position:44%`) وربط مباشر بخانة الفيديو المرتبط (`Related Video`).",
         "",
     ]
     for item in scheduled:
@@ -1653,15 +1744,15 @@ def render_shorts_metadata_section(cadence_path: Path = DEFAULT_CADENCE_JSON) ->
             "  - مراجعة احتفاظ المقدمة عند `0:30` (هدف القناة 75–85% مع عتبة تنبيه 60%)، ومتوسط نسبة المشاهدة APV (هدف القناة 45% إلى 55%+ مع عتبة تنبيه 26%)، ونسبة النقر CTR، وتغيير متغير واحد فقط في الفيديو القادم دون قصّ المواضيع أو المدة.",
         ]
     )
-    return "\n".join(lines) + "\n"
+    return enforce_approved_arabic_terminology("\n".join(lines) + "\n")
 
 
 def export_all_shorts_captions(
     deliver_dir: Path = DELIVER_DIR,
     cadence_path: Path = DEFAULT_CADENCE_JSON,
     *,
-    max_ar_cpl: int = 28,
-    max_en_cpl: int = 34,
+    max_ar_cpl: int = SHORTS_MAX_CPL,
+    max_en_cpl: int = SHORTS_MAX_CPL,
     max_cps: float = EN_MAX_CPS,
 ) -> dict[str, object]:
     """Manim-free exporter generating timing-synced AR+EN SRT/VTT for all scheduled Shorts (short01..short05)
@@ -1809,6 +1900,7 @@ def compile_ar_captions_from_script(
     import captions as cap_mod  # noqa: PLC0415
 
     text = script_path.read_text(encoding="utf-8")
+    enforce_approved_arabic_terminology(text)
     if apply_replacements:
         for old, new in CANONICAL_AR_SCRIPT_REPLACEMENTS:
             text = text.replace(old, new)
@@ -1818,87 +1910,12 @@ def compile_ar_captions_from_script(
     if n_words < target_cues:
         raise ValueError(f"Script has only {n_words} words, fewer than target_cues={target_cues}.")
 
-    no_end = cap_mod.NO_LINE_END
-
-    def _split_strict(cue_words: Sequence[str]) -> list[str] | None:
-        if not cue_words:
-            return None
-        if cap_mod.strip_bidi_controls(cue_words[-1]).strip() in no_end:
-            return None
-        full = " ".join(cue_words)
-        if cap_mod.visible_len(full) <= max_cpl:
-            return [full]
-        best: list[str] | None = None
-        best_score: float | None = None
-        for k in range(1, len(cue_words)):
-            if cap_mod.strip_bidi_controls(cue_words[k - 1]).strip() in no_end:
-                continue
-            l1 = " ".join(cue_words[:k])
-            l2 = " ".join(cue_words[k:])
-            v1, v2 = cap_mod.visible_len(l1), cap_mod.visible_len(l2)
-            if v1 > max_cpl or v2 > max_cpl:
-                continue
-            score = abs(v2 - v1) * 0.2
-            if v1 > v2:
-                score += 40.0
-            if len(cue_words) - k == 1 and len(cue_words) > 3:
-                score += 15.0
-            if best_score is None or score < best_score:
-                best, best_score = [l1, l2], score
-        return best
-
-    target_chars = len(" ".join(words)) / target_cues
-    dp: dict[int, tuple[float, int]] = {0: (0.0, -1)}
-    back: list[dict[int, tuple[float, int]]] = []
-
-    for c_idx in range(target_cues):
-        nxt_dp: dict[int, tuple[float, int]] = {}
-        rem_cues = target_cues - c_idx - 1
-        min_pos = max(0, int((c_idx + 1) * (n_words / target_cues) - 60))
-        max_pos = min(n_words, int((c_idx + 1) * (n_words / target_cues) + 60))
-        if c_idx == target_cues - 1:
-            min_pos = max_pos = n_words
-
-        for i, (cost_i, _) in dp.items():
-            j_start = max(i + 1, min_pos)
-            j_end = min(n_words - rem_cues, max_pos, i + 24)
-            for j in range(j_start, j_end + 1):
-                w_slice = words[i:j]
-                if len(" ".join(w_slice)) > (2 * max_cpl + 1):
-                    break
-                lines = _split_strict(w_slice)
-                if lines is None:
-                    continue
-                chars = sum(len(ln) for ln in lines) + max(0, len(lines) - 1)
-                step_cost = ((chars - target_chars) / 15.0) ** 2
-                if w_slice[-1].endswith(cap_mod.STRONG):
-                    step_cost -= 0.4
-                total_cost = cost_i + step_cost
-                prev = nxt_dp.get(j)
-                if prev is None or total_cost < prev[0]:
-                    nxt_dp[j] = (total_cost, i)
-        back.append(nxt_dp)
-        dp = nxt_dp
-
-    if n_words not in dp:
-        raise ValueError(f"Could not partition {script_path} into {target_cues} compliant Arabic cues.")
-
-    ranges: list[tuple[int, int]] = []
-    cur = n_words
-    for c_idx in range(target_cues - 1, -1, -1):
-        prev_idx = back[c_idx][cur][1]
-        ranges.append((prev_idx, cur))
-        cur = prev_idx
-    ranges.reverse()
-
-    cue_lines_list: list[list[str]] = []
-    char_counts: list[int] = []
-    for a, b in ranges:
-        lines = _split_strict(words[a:b])
-        if lines is None:
-            raise ValueError(f"Unexpected invalid cue slice [{a}:{b}]")
-        cue_lines_list.append(lines)
-        char_counts.append(cap_mod._cue_visible_chars(lines))
+    _ranges, cue_lines_list = cap_mod._dp_wrap(
+        words,
+        target_cues=target_cues,
+        max_cpl=max_cpl,
+    )
+    char_counts = [cap_mod._cue_visible_chars(lines) for lines in cue_lines_list]
 
     active_s = total_duration_s - gap_s * (target_cues - 1)
     mins = [max(0.90, ch / (max_cps - 0.5)) for ch in char_counts]
