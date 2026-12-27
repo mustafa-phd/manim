@@ -9,8 +9,8 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                ch08_plate as plate,
                                cine_graph_hud as cine, framed_portrait_clean)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, building_tower_3d,
-                             clamp_safe, fit, frame_3d_safe, headline, icon,
-                             institutional_plaque_3d, rtl_row)
+                             clamp_safe, divider, fit, frame_3d_safe, headline,
+                             icon, rtl_row)
 from components.cards import paper_sheet
 from components.charts import rtl_timeline_3d
 from components.shot_helpers import (count_motion, head_q, link,
@@ -24,6 +24,7 @@ from components.tokens import C, HEADLINE_MAX_WIDTH
 A = "ch08_10/"
 CREAM = C.CREAM
 INK = C.AMBER_DARK
+_SAFE_BOTTOM = CAPTION_SAFE_BOTTOM_BUFF + 0.25
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -63,9 +64,9 @@ class S66NoExplanation(Scene):
         fit(words, 6.0)
         layout = Group(words, page_bundle).arrange(RIGHT, buff=0.72)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.55:
-            layout.scale_to_fit_height(4.55)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
         halo.move_to(answer_page.get_center())
 
@@ -98,8 +99,12 @@ class S67Founded2003(Scene):
             tilt_deg=(12, -10),
         )
         frame_3d_safe(tl)
-        tl.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if tl.height > 4.20:
+            tl.scale_to_fit_height(4.20)
+        tl.to_edge(DOWN, buff=_SAFE_BOTTOM + 0.10)
         clamp_safe(tl)
+        if tl.get_bottom()[1] < -2.50:
+            tl.shift(UP * (-2.50 - tl.get_bottom()[1]))
         cine(self, p, headline("أقدم بهواي", size=68),
              [tl.rail, tl.connectors, tl.pillars, tl.nodes, tl.labels])
 
@@ -107,7 +112,7 @@ class S67Founded2003(Scene):
 class S68Merged2015(Scene):
     """Reported ~11,000 staff (right) separated from the 2015 merger tower & portrait (left)."""
     def construct(self):
-        p = plate("ch05_07/antar_square.jpg", darken=0.72, tint=0.34)
+        p = plate("ch05_07/antar_square.jpg", darken=0.46, tint=0.42)
         approx = big("حوالي", size=50, color=CREAM)
         total = counter(11000, size=168, color=GOLD)
         who = big("موظف", size=58, color=CREAM)
@@ -139,9 +144,9 @@ class S68Merged2015(Scene):
 
         layout = Group(left_col, sep, right_col).arrange(RIGHT, buff=0.55)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.60:
-            layout.scale_to_fit_height(4.60)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
         cine(self, p, headline("وزارة العلوم والتكنولوجيا", size=62),
              [approx, total, who, sep, tower_3d, portrait, abadi_tag, year, merged],
@@ -151,7 +156,7 @@ class S68Merged2015(Scene):
 class S69NineYears(Scene):
     """~9 years without a law between 2015 merger (right) and 2024 Law 17 (left)."""
     def construct(self):
-        p = plate("s69_nine_years_limbo.jpg", darken=0.82, tint=0.30)
+        p = plate("s69_nine_years_limbo.jpg", darken=0.48, tint=0.40)
         y1 = VGroup(
             bignum("2015", size=104, color=CORAL),
             big("الدمج", size=50, color=CORAL),
@@ -174,57 +179,44 @@ class S69NineYears(Scene):
 
         layout = rtl_row(y1, mid_col, y2, buff=0.35)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.60:
-            layout.scale_to_fit_height(4.60)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
         cine(self, p, headline("الفجوة القانونية", size=68),
              [y1, hero, y2, span, lab], motion=count_motion(nine, 9, 1.1))
 
 
 class S70Law17(Scene):
-    """Law 17 of 2024 on the right forking to two 3D institutional outcome plaques."""
+    """Law 17 of 2024 on the right forking to two box-free institutional outcomes."""
     def construct(self):
-        p = plate("signing_directive_fix.jpg", darken=0.52, tint=0.42)
-        num17 = bignum("17", size=205, color=GOLD)
+        p = plate("signing_directive_fix.jpg", darken=0.44, tint=0.44)
+        num17 = bignum("17", size=190, color=GOLD)
         for layer in num17.submobjects:
             layer.submobjects[1].shift(LEFT * 0.42)
-        law = rtl_row(big("قانون", size=62, color=CREAM), num17, buff=0.28)
-        year = bignum("2024", size=98, color=CREAM)
-        right_col = VGroup(law, year).arrange(DOWN, buff=0.38)
+        law = rtl_row(big("قانون", size=58, color=CREAM), num17, buff=0.28)
+        year = bignum("2024", size=92, color=CREAM)
+        right_col = VGroup(law, year).arrange(DOWN, buff=0.32)
 
-        res_top = institutional_plaque_3d(
-            title="دمج مثبّت",
-            icon_name="mortarboard-fill",
-            width=3.85,
-            height=1.70,
-            depth=0.28,
-            accent=TEAL,
-            body_color=C.SURFACE,
-            title_size=42,
-            tilt_deg=(8, 10),
-        )
-        frame_3d_safe(res_top)
-        res_bot = institutional_plaque_3d(
-            title="هيئة البحث العلمي",
-            icon_name="beaker-fill",
-            width=3.85,
-            height=1.70,
-            depth=0.28,
-            accent=SKY,
-            body_color=C.SURFACE,
-            title_size=40,
-            tilt_deg=(8, 10),
-        )
-        frame_3d_safe(res_bot)
+        def _outcome(title_txt, ic_name, accent):
+            row_h = rtl_row(
+                icon(ic_name, accent, 0.72),
+                big(title_txt, size=44, color=accent),
+                buff=0.26,
+            )
+            rule = divider(color=accent, width=3.8, stroke_width=4, opacity=0.85)
+            return Group(row_h, rule).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+
+        res_top = _outcome("دمج مثبّت", "mortarboard-fill", TEAL)
+        res_bot = _outcome("هيئة البحث العلمي", "beaker-fill", SKY)
         results = [res_top, res_bot]
-        left_col = Group(*results).arrange(DOWN, buff=0.45)
+        left_col = Group(*results).arrange(DOWN, buff=0.65, aligned_edge=RIGHT)
 
-        layout = Group(left_col, right_col).arrange(RIGHT, buff=2.2)
+        layout = Group(left_col, right_col).arrange(RIGHT, buff=1.9)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.60:
-            layout.scale_to_fit_height(4.60)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
 
         foot = [right_col.get_left()[0] - 0.12, right_col.get_center()[1], 0]
@@ -277,9 +269,9 @@ class S71FourThousand(Scene):
 
         layout = Group(left_col, right_body).arrange(RIGHT, buff=0.95)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.60:
-            layout.scale_to_fit_height(4.60)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(layout)
         traveller = Dot(span_line.get_right(), radius=0.15, color=CREAM)
 
@@ -297,19 +289,20 @@ class S71FourThousand(Scene):
 class S72Protests(Scene):
     """University of Baghdad gate with box-free bottom fears."""
     def construct(self):
-        p = plate("univ_gate_baghdad.jpg", darken=0.64, tint=0.36)
+        p = plate("univ_gate_baghdad.jpg", darken=0.46, tint=0.40)
 
-        fear1 = big("بلا قانون منظّم", size=46, color=CREAM)
-        fear2 = big("خوف على المخصصات", size=46, color=CORAL)
+        fear1 = big("بلا قانون منظّم", size=42, color=CREAM)
+        fear2 = big("خوف على المخصصات", size=42, color=CORAL)
         mega = Group(
-            glow((251, 113, 133), width=3.0, alpha=130),
-            Circle(radius=0.52, fill_color=C.BG, fill_opacity=0.88,
+            glow((251, 113, 133), width=2.8, alpha=130),
+            Circle(radius=0.48, fill_color=C.BG, fill_opacity=0.88,
                    stroke_color=CORAL, stroke_width=6),
-            icon("megaphone-fill", CORAL, 0.66),
+            icon("megaphone-fill", CORAL, 0.60),
         )
-        bottom_row = Group(fear2, mega, fear1).arrange(RIGHT, buff=0.65)
-        fit(bottom_row, HEADLINE_MAX_WIDTH)
-        bottom_row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        bottom_row = Group(fear2, mega, fear1).arrange(RIGHT, buff=0.42)
+        if bottom_row.width > HEADLINE_MAX_WIDTH:
+            bottom_row.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        bottom_row.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(bottom_row)
 
         def go(scene):
@@ -371,9 +364,9 @@ class S73PmGuarantee(Scene):
 
         layout = Group(left_col, right_col).arrange(RIGHT, buff=1.15)
         fit(layout, HEADLINE_MAX_WIDTH)
-        if layout.height > 4.65:
-            layout.scale_to_fit_height(4.65)
-        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        if layout.height > 4.35:
+            layout.scale_to_fit_height(4.35)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25)
         clamp_safe(layout)
 
         def go(scene):
@@ -387,35 +380,29 @@ class S73PmGuarantee(Scene):
 
 
 class S74CourtCase(Scene):
-    """Reported court challenge (box-free text) paired with the 3D transfer plaque."""
+    """Reported court challenge (box-free text) paired with box-free transfer notice."""
     def construct(self):
-        p = bg(A + "gavel.jpg", darken=0.52, tint=0.40,
+        p = bg(A + "gavel.jpg", darken=0.44, tint=0.42,
                scrims=(("top", 0.88, 0.42), ("bottom", 0.90, 0.50),
-                       ("right", 0.82, 0.58), ("left", 0.68, 0.44)))
-        appeal_ic = icon("shield-exclamation", CORAL, 0.90)
-        appeal_title = big("طعن قضائي منقول", size=50, color=CORAL)
-        q = fit(big("شلون تنقل بقرار؟", size=50, color=GOLD), 4.8)
-        right_col = Group(appeal_ic, appeal_title, q).arrange(DOWN, buff=0.34)
+                       ("right", 0.82, 0.58), ("left", 0.72, 0.52)))
+        appeal_ic = icon("shield-exclamation", CORAL, 0.86)
+        appeal_title = big("طعن قضائي منقول", size=46, color=CORAL)
+        q = fit(big("شلون تنقل بقرار؟", size=46, color=GOLD), 4.6)
+        right_col = Group(appeal_ic, appeal_title, q).arrange(DOWN, buff=0.30)
 
-        hero = institutional_plaque_3d(
-            title="قرار نقل منقول",
-            subtitle="غير موثّق بنصه",
-            icon_name="file-earmark-text-fill",
-            width=4.6,
-            height=2.65,
-            depth=0.34,
-            accent=GOLD,
-            body_color=C.SURFACE,
-            title_size=46,
-            subtitle_size=38,
-            tilt_deg=(9, 10),
-        )
-        frame_3d_safe(hero)
-        row = Group(hero, right_col).arrange(RIGHT, buff=0.75)
-        fit(row, HEADLINE_MAX_WIDTH)
-        if row.height > 4.65:
-            row.scale_to_fit_height(4.65)
-        row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25)
+        hero = Group(
+            icon("file-earmark-text-fill", GOLD, 0.86),
+            big("قرار نقل منقول", size=46, color=CREAM),
+            divider(color=GOLD, width=4.0, stroke_width=4, opacity=0.85),
+            big("غير موثّق بنصه", size=40, color=GOLD),
+        ).arrange(DOWN, buff=0.22)
+        vdiv = link([0, 1.5, 0], [0, -1.5, 0], GOLD, 0.45, 4)
+        row = Group(hero, vdiv, right_col).arrange(RIGHT, buff=0.55)
+        if row.width > HEADLINE_MAX_WIDTH:
+            row.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        if row.height > 4.35:
+            row.scale_to_fit_height(4.35)
+        row.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(row)
 
         def go(scene):
@@ -430,7 +417,7 @@ class S74CourtCase(Scene):
 class S76ResearchFuture(Scene):
     """Researcher + electron microscope with box-free bottom path from economic projects to fear."""
     def construct(self):
-        p = plate("s76_scientific_research_future.jpg", darken=0.74, tint=0.30)
+        p = plate("s76_scientific_research_future.jpg", darken=0.46, tint=0.40)
 
         projects = big("مشاريع اقتصادية", size=48, color=GOLD)
         fear = big("خوف التهميش", size=48, color=CORAL)
@@ -447,7 +434,7 @@ class S76ResearchFuture(Scene):
             Dot(span_line.get_left(), radius=0.12, color=CORAL),
         )
         bottom_grp = VGroup(path, labels_row).arrange(DOWN, buff=0.28)
-        bottom_grp.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        bottom_grp.to_edge(DOWN, buff=_SAFE_BOTTOM)
         clamp_safe(bottom_grp)
         traveller = Dot(span_line.get_right(), radius=0.15, color=CREAM)
         halo = glow((240, 180, 41), width=6.0, alpha=80).to_edge(RIGHT, buff=1.5)

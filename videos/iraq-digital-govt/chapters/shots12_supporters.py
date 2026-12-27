@@ -7,21 +7,20 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, orbital_network_3d,
-                    rtl_row)
+                    orbital_network_3d, rtl_row)
 from components.shot_helpers import (shot_big as big, shot_bignum as bignum)
 from components.tokens import C, ensure_contrast
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
 photo_card = CH11_PLATES.photo_card_framed
-_CAPTION_FLOOR_Y = -2.75
+_CAPTION_FLOOR_Y = -2.52
 
 
-def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
-                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF):
+def _place_caption_safe(mob, *, max_width=10.6, max_height=4.35, edge=None,
+                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25):
     """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
+    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
     if mob.width > max_width:
         mob.scale_to_fit_width(max_width)
     if mob.height > max_height:
@@ -82,41 +81,35 @@ class S93ScatteredFields(Scene):
 
 
 class S93bAhmedKazem(Scene):
-    """Supporters' voice built relationally with a 3D identity plaque and box-free quote."""
+    """Supporters' voice built relationally with clean box-free identity and quote."""
     def construct(self):
         p = CH11_PLATES.bleed(
             "ch05_07/newspapers.jpg", side="left",
-            frac=0.52, darken=0.68, tint=0.36, blur=13,
+            frac=0.52, darken=0.46, tint=0.42, blur=13,
             focus=(0.5, 0.5), z_index=-10,
         )
-        identity = institutional_plaque_3d(
-            title="أحمد كاظم",
-            subtitle="خبير رقمي",
-            icon_name="person-fill",
-            width=7.4,
-            height=2.05,
-            depth=0.32,
-            accent=TEAL,
-            body_color=C.SURFACE,
-            title_size=54,
-            subtitle_size=40,
-            tilt_deg=(8, -8),
-        )
-        frame_3d_safe(identity)
-        rule = divider(color=GOLD, width=7.4, stroke_width=3.5, opacity=0.65)
+        identity = Group(
+            rtl_row(
+                icon("person-fill", TEAL, 0.78),
+                big("أحمد كاظم", size=58, color=CREAM),
+                buff=0.28,
+            ),
+            big("خبير رقمي", size=40, color=TEAL),
+        ).arrange(DOWN, buff=0.14)
+        rule = divider(color=GOLD, width=7.2, stroke_width=3.5, opacity=0.75)
         chance = fit(
-            rtl_row(icon("patch-check-fill", TEAL, 0.92),
-                    big("فرصة مهمة", size=78, color=TEAL), buff=0.38),
-            7.4,
+            rtl_row(icon("patch-check-fill", TEAL, 0.88),
+                    big("فرصة مهمة", size=74, color=TEAL), buff=0.34),
+            7.2,
         )
-        condition = fit(big("بشرط صلاحيات واضحة", size=64, color=GOLD), 7.6)
+        condition = fit(big("بشرط صلاحيات واضحة", size=60, color=GOLD), 7.4)
         press = fit(
-            rtl_row(icon("newspaper", CREAM, 0.64),
-                    big("الصباح", size=46, color=CREAM), buff=0.28),
+            rtl_row(icon("newspaper", CREAM, 0.60),
+                    big("الصباح", size=44, color=CREAM), buff=0.26),
             4.2,
         )
-        inner = Group(identity, rule, chance, condition, press).arrange(DOWN, buff=0.30)
-        _place_caption_safe(inner, max_width=8.6, max_height=4.65)
+        inner = Group(identity, rule, chance, condition, press).arrange(DOWN, buff=0.26)
+        _place_caption_safe(inner, max_width=8.6, max_height=4.35)
         card_glow = glow((240, 180, 41), 10.0, 52)
         card_glow.shift(inner.get_center() - card_glow.get_center())
         cine(self, p, headline("صوت المؤيدين", size=64),
@@ -179,7 +172,7 @@ class S95MinisterSolved(Scene):
     def construct(self):
         p = CH11_PLATES.bleed(
             "pexels_3778622.jpg", side="right", frac=0.52,
-            darken=0.60, tint=0.30, focus=(0.5, 0.45), z_index=-10,
+            darken=0.44, tint=0.40, focus=(0.5, 0.45), z_index=-10,
         )
         portrait = framed_portrait_clean(
             "darraji", 3.10, 3.85, border=GOLD, border_width=10, focus=(0.5, 0.24),
@@ -226,9 +219,9 @@ class S96DedicatedMinistry(Scene):
     """Box-free dedicated-ministry title over two real-photo task cards."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s96_dedicated_ministry_case.jpg", darken=0.64, tint=0.24,
-            focus=(0.5, 0.34), zoom=1.35, sat=1.3,
-            scrims=(("top", 0.92, 0.48), ("bottom", 0.90, 0.52)),
+            "s96_dedicated_ministry_case.jpg", darken=0.44, tint=0.40,
+            focus=(0.5, 0.34), zoom=1.35, sat=1.2,
+            scrims=(("top", 0.94, 0.50), ("bottom", 0.92, 0.54)),
             z_index=-10,
         )
         hero_plaque = rtl_row(
@@ -382,29 +375,30 @@ class S99MarketActivation(Scene):
 
 
 class S100CompetitorNotUnifier(Scene):
-    """3D orbital network over Baghdad at night linking the minister to three bodies."""
+    """3D orbital network over darkened Baghdad plate linking the ministry to three bodies (zero redundant minister title)."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s100_competitor_not_unifier.jpg", darken=0.82, tint=0.22,
-            zoom=1.7, focus=(0.5, 0.54), sat=1.15,
-            scrims=(("top", 0.88, 0.4), ("bottom", 0.9, 0.46)),
+            "s100_competitor_not_unifier.jpg", darken=0.40, tint=0.46,
+            zoom=1.7, focus=(0.5, 0.54), sat=1.05,
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.56),
+                    ("left", 0.78, 0.50), ("right", 0.78, 0.50)),
             z_index=-10,
         )
         net = orbital_network_3d(
-            "الوزير الدراجي",
+            "الوزارة",
             ["وزارة الاتصالات", "هيئة الإعلام والاتصالات", "البنك المركزي"],
-            orbit_radius=2.55,
-            center_radius=0.52,
+            orbit_radius=2.35,
+            center_radius=0.50,
             node_radius=0.28,
             center_color=GOLD,
             node_colors=[SKY, VIOLET, TEAL],
-            center_icon="person-fill",
+            center_icon="landmark",
             node_icons=["building-fill", "broadcast", "bank"],
             ring_tilt_deg=22.0,
             label_size=38,
         )
         frame_3d_safe(net)
-        _place_caption_safe(net, max_width=10.4, max_height=4.45)
+        _place_caption_safe(net, max_width=10.4, max_height=4.30)
         cine(self, p, headline("إذا وحّد… ما نافس", size=64), [(net, "grow")])
 
 

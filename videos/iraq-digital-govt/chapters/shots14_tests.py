@@ -8,22 +8,22 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
                                lock_2d_hud as _lock_2d_hud)
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
-                    arabic_question, clamp_safe, converge_arrow, divider, fit,
-                    frame_3d_safe, headline, icon, institutional_plaque_3d,
-                    load_icon, rtl_row)
+                    arabic_question, clamp_safe, divider, fit,
+                    frame_3d_safe, headline, icon,
+                    load_icon, orbital_network_3d, rtl_row)
 from components.charts import rtl_timeline_3d
 from components.shot_helpers import (shot_big as big, shot_bignum as bignum)
 from components.tokens import C, EASE
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
-_CAPTION_FLOOR_Y = -2.75
+_CAPTION_FLOOR_Y = -2.52
 
 
-def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
-                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF):
+def _place_caption_safe(mob, *, max_width=10.6, max_height=4.35, edge=None,
+                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25):
     """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
+    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
     if mob.width > max_width:
         mob.scale_to_fit_width(max_width)
     if mob.height > max_height:
@@ -191,41 +191,33 @@ class S114HundredDayPlan(Scene):
 
 
 class S115DraftMustSettle(Scene):
-    """Real draft photo centered with four authority plaques converging via Arrow."""
+    """Four authorities converging on the draft law as a box-free 3D orbital network."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s115_draft_must_settle_powers.jpg", darken=0.42, tint=0.46,
+            "s115_draft_must_settle_powers.jpg", darken=0.40, tint=0.46,
             blur=2, focus=(0.5, 0.45),
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.5)),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)),
             z_index=-10,
         )
-        centre = big("القانون لازم يحسم", size=70, color=GOLD)
-        card = photo_card("s115_legal_mandate_signing.jpg", 4.5, 3.35,
-                          focal=(0.55, 0.45), border=GOLD)
-        center_col = Group(centre, card).arrange(DOWN, buff=0.38)
-
-        def _auth_label(color, text):
-            return fit(big(text, size=48, color=color), 3.0)
-
-        p_comms = _auth_label(SKY, "الاتصالات")
-        p_cbi = _auth_label(TEAL, "البنك المركزي")
-        p_cmc = _auth_label(VIOLET, "الإعلام والاتصالات")
-        p_krg = _auth_label(GOLD, "الإقليم")
-
-        right_col = Group(p_comms, p_cbi).arrange(DOWN, buff=1.35)
-        left_col = Group(p_cmc, p_krg).arrange(DOWN, buff=1.35)
-        layout = Group(left_col, center_col, right_col).arrange(RIGHT, buff=0.55)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
-
-        frame_mob = card.submobjects[-1]
-        names = [
-            Group(converge_arrow(plq, frame_mob, col, plq.get_center()[1]), plq)
-            for plq, col in (
-                (p_comms, SKY), (p_cmc, VIOLET), (p_cbi, TEAL), (p_krg, GOLD),
-            )
-        ]
+        net = orbital_network_3d(
+            "القانون يحسم",
+            ["الاتصالات", "البنك المركزي", "الإعلام والاتصالات", "الإقليم"],
+            orbit_radius=2.35,
+            center_radius=0.52,
+            node_radius=0.28,
+            center_color=GOLD,
+            node_colors=[SKY, TEAL, VIOLET, GOLD],
+            center_icon="file-earmark-text-fill",
+            node_icons=["broadcast", "bank", "diagram-3-fill", "building-fill"],
+            ring_tilt_deg=22.0,
+            label_size=38,
+        )
+        frame_3d_safe(net)
+        _place_caption_safe(net, max_width=10.4, max_height=4.35)
         cine(self, p, headline("الصلاحيات مو محسومة", size=66),
-             [(centre, "grow"), (card, "rise")] + [(n, "rise") for n in names])
+             [(net.orbit_ring, "fade"), (net.connectors, "fade"),
+              (net.hub, "grow"), (net.nodes, "grow"),
+              (net.icons, "pop"), (net.labels, "rise")])
 
 
 class S116DataAndResearchers(Scene):
@@ -233,7 +225,7 @@ class S116DataAndResearchers(Scene):
     def construct(self):
         p = CH11_PLATES.bleed(
             "pexels_17155842.jpg", side="right", frac=0.56,
-            darken=0.94, tint=0.08, focus=(0.64, 0.5), z_index=-10,
+            darken=0.56, tint=0.32, focus=(0.64, 0.5), z_index=-10,
         )
         rows = [
             big(t, size=58, color=c)
@@ -287,9 +279,9 @@ class S117bHundredDayRequirements(Scene):
     """100-day plan requirements in an RTL icon-arrow sequence."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s117b_hundred_day_requirements.jpg", darken=0.66, tint=0.32,
-            focus=(0.5, 0.55), sat=1.2,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            "s117b_hundred_day_requirements.jpg", darken=0.46, tint=0.40,
+            focus=(0.5, 0.55), sat=1.15,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)),
             z_index=-10,
         )
         lower_lab = fit(
@@ -401,7 +393,7 @@ class S120CommentsQuestion(Scene):
         p = CH11_PLATES.bleed(
             "extra-sources/"
             "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
-            side="right", frac=0.47, darken=0.95, tint=0.1,
+            side="right", frac=0.47, darken=0.56, tint=0.32,
             focus=(0.55, 0.5), z_index=-10,
         )
         question = fit(
@@ -559,11 +551,11 @@ class S121bWhoPaysWhoBenefits(Scene):
 
 
 class S122Verdict(Scene):
-    """Verdict over a real gavel: three unmet conditions as concise 3D pillars."""
+    """Verdict over a real gavel: three unmet conditions as clean box-free columns."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s122_final_verdict_no_law.jpg", darken=0.40, tint=0.50, blur=4,
-            scrims=(("top", 0.96, 0.56), ("bottom", 0.92, 0.52)),
+            "s122_final_verdict_no_law.jpg", darken=0.38, tint=0.50, blur=4,
+            scrims=(("top", 0.96, 0.56), ("bottom", 0.94, 0.56)),
             z_index=-10,
         )
         items = []
@@ -572,21 +564,14 @@ class S122Verdict(Scene):
             ("wallet-fill", GOLD, "كلفة غير معلنة"),
             ("diagram-3-fill", VIOLET, "صلاحيات مو محسومة"),
         ]:
-            plq = institutional_plaque_3d(
-                title=text,
-                icon_name=name,
-                width=3.25,
-                height=2.25,
-                depth=0.32,
-                accent=color,
-                body_color=C.SURFACE_DEEP,
-                title_size=40,
-                tilt_deg=(9, -9),
-            )
-            frame_3d_safe(plq)
-            items.append(plq)
-        row = rtl_row(*items, buff=0.38)
-        _place_caption_safe(row, max_width=10.4, max_height=4.55)
+            col = VGroup(
+                load_icon(name, pack="bootstrap", color=color, height=0.88),
+                divider(color=color, width=2.8, stroke_width=4, opacity=0.85),
+                fit(big(text, size=44, color=CREAM), 3.2),
+            ).arrange(DOWN, buff=0.24)
+            items.append(col)
+        row = rtl_row(*items, buff=0.55)
+        _place_caption_safe(row, max_width=10.4, max_height=4.35)
         cine(self, p, headline("الحكم بالنتائج", size=72),
              [(i, "rise") for i in items])
 
@@ -684,9 +669,9 @@ class S124EndBridge(Scene):
 
         p = CH11_PLATES.plate(
             "s124_end_bridge_science_story.jpg",
-            darken=0.58,
-            tint=0.34,
-            scrims=(("top", 0.94, 0.48), ("bottom", 0.88, 0.46)),
+            darken=0.44,
+            tint=0.40,
+            scrims=(("top", 0.94, 0.52), ("bottom", 0.88, 0.48)),
             z_index=-10,
         )
 

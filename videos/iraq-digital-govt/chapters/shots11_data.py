@@ -8,7 +8,7 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, load_icon, num,
+                    num, orbital_network_3d,
                     qmark, reveal_text, rtl_row, transition_plate)
 from components.cards import paper_sheet
 from components.shot_helpers import (H as H, W as W,
@@ -20,13 +20,13 @@ CREAM = C.CREAM
 _transition = transition_plate
 _reveal_text = reveal_text
 glow = CH11_PLATES.glow_mob
-_CAPTION_FLOOR_Y = -2.75
+_CAPTION_FLOOR_Y = -2.52
 
 
-def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
-                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF):
+def _place_caption_safe(mob, *, max_width=10.6, max_height=4.35, edge=None,
+                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25):
     """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
+    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
     if mob.width > max_width:
         mob.scale_to_fit_width(max_width)
     if mob.height > max_height:
@@ -68,57 +68,46 @@ def _s90_screen():
 
 # ================================================================ chapter 11
 class S87SensitiveTransfer(Scene):
-    """Three sensitive data streams as 3D plaques over a real document-files plate."""
+    """Three sensitive data streams orbiting the unified app hub (box-free 3D network)."""
     def construct(self):
         p = CH11_PLATES.plate(
             "s87_sensitive_geo_cyber_transfer.jpg", darken=0.40, tint=0.44, blur=2,
             scrims=(("top", 0.88, 0.42), ("bottom", 0.9, 0.5)), z_index=-10,
         )
-        nodes = []
-        for title_txt, ic_name, color in (
-            ("جغرافية", "geo-alt-fill", TEAL),
-            ("سيبرانية", "shield-lock-fill", SKY),
-            ("مواطنين", "people-fill", GOLD),
-        ):
-            plaque_3d = institutional_plaque_3d(
-                title_txt,
-                icon_name=ic_name,
-                width=3.35,
-                height=2.35,
-                depth=0.34,
-                accent=color,
-                title_size=44,
-                tilt_deg=(10, -10),
-            )
-            frame_3d_safe(plaque_3d)
-            nodes.append(plaque_3d)
-        geo, cyber, citizens = nodes
-        nodes_row = rtl_row(geo, cyber, citizens, buff=0.48)
-        decree = rtl_row(
-            load_icon("phone-fill", pack="bootstrap", color=CORAL, height=0.78),
-            big("مع تطبيق موحد", size=64, color=CORAL),
-            buff=0.34,
+        net = orbital_network_3d(
+            "تطبيق موحد",
+            ["بيانات جغرافية", "أمن سيبراني", "بيانات مواطنين"],
+            orbit_radius=2.35,
+            center_radius=0.52,
+            node_radius=0.28,
+            center_color=CORAL,
+            node_colors=[TEAL, SKY, GOLD],
+            center_icon="phone-fill",
+            node_icons=["geo-alt-fill", "shield-lock-fill", "people-fill"],
+            ring_tilt_deg=22.0,
+            label_size=38,
         )
-        fit(decree, 9.6)
-        layout = Group(nodes_row, decree).arrange(DOWN, buff=0.52)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
+        frame_3d_safe(net)
+        _place_caption_safe(net, max_width=10.4, max_height=4.35)
         cine(self, p, headline("بيانات حساسة", size=72),
-             [(geo, "grow"), (cyber, "grow"), (citizens, "grow"), (decree, "rise")])
+             [(net.orbit_ring, "fade"), (net.connectors, "fade"),
+              (net.hub, "grow"), (net.nodes, "grow"),
+              (net.icons, "pop"), (net.labels, "rise")])
 
 
 class S88FearNotTransfer(Scene):
     """Sectoral controls vs absent general privacy law over padlock plate."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "padlock.jpg", darken=0.74, tint=0.22, zoom=1.5,
+            "padlock.jpg", darken=0.48, tint=0.38, zoom=1.5,
             focus=(0.36, 0.52),
-            scrims=(("top", 0.85, 0.4), ("bottom", 0.88, 0.5),
-                    ("left", 0.8, 0.55)), z_index=-10,
+            scrims=(("top", 0.88, 0.44), ("bottom", 0.90, 0.52),
+                    ("left", 0.86, 0.60)), z_index=-10,
         )
         hero = fit(big("ضوابط قطاعية", size=92, color=TEAL), 5.6)
         sub = fit(big("بلا قانون عام", size=58, color=CORAL), 5.6)
         block = VGroup(hero, sub).arrange(DOWN, buff=0.42, aligned_edge=RIGHT)
-        _place_caption_safe(block, max_width=5.6, max_height=4.4, edge=LEFT)
+        _place_caption_safe(block, max_width=5.6, max_height=4.3, edge=LEFT)
         cine(self, p, headline("مو النقل… الحماية", size=64),
              [(hero, "write"), (sub, "rise")])
 
@@ -127,7 +116,7 @@ class S89WhoSeesData(Scene):
     """CCTV left; three box-free accountability questions right over dark scrim."""
     def construct(self):
         p = CH11_PLATES.bleed("cctv.jpg", side="left", frac=0.5,
-                              darken=0.72, tint=0.30, z_index=-10)
+                              darken=0.48, tint=0.40, z_index=-10)
         rows = [
             rtl_row(icon(ic, col, 0.84), big(t, size=56, color=col), buff=0.34)
             for t, col, ic in (
@@ -309,10 +298,10 @@ class S92bDataGovernance(Scene):
     """Supreme Committee data governance framework 3D plaque & open questions."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s92b_data_governance_controls.jpg", darken=0.6, tint=0.32,
+            "s92b_data_governance_controls.jpg", darken=0.44, tint=0.42,
             focus=(0.5, 0.56), zoom=1.12, sat=1.12,
             scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54),
-                    ("right", 0.55, 0.45), ("left", 0.55, 0.45)),
+                    ("right", 0.65, 0.50), ("left", 0.65, 0.50)),
             z_index=-10,
         )
         date = rtl_row(bignum("17", size=58, color=GOLD),

@@ -6,8 +6,8 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
                                cine_linear_hud as cine)
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, bar_chart_3d, clamp_safe, fit,
-                    frame_3d_safe, headline, icon, institutional_plaque_3d,
+                    VIOLET, bar_chart_3d, clamp_safe, divider, fit,
+                    frame_3d_safe, headline, icon,
                     load_icon, rtl_column_sweep as column,
                     rtl_hbar_sweep as hbar, rtl_ring_sweep as ring, rtl_row,
                     rtl_waffle_grid as waffle)
@@ -16,13 +16,13 @@ from components.shot_helpers import (gauge,
 from components.tokens import C
 
 CREAM = C.CREAM
-_CAPTION_FLOOR_Y = -2.75
+_CAPTION_FLOOR_Y = -2.52
 
 
-def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
-                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF):
+def _place_caption_safe(mob, *, max_width=10.6, max_height=4.35, edge=None,
+                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25):
     """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
+    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
     if mob.width > max_width:
         mob.scale_to_fit_width(max_width)
     if mob.height > max_height:
@@ -62,8 +62,8 @@ class S102GtmiRecall(Scene):
     contrast) over Baghdad at night from orbit."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s102_gtmi_index_recall.jpg", darken=0.82, tint=0.3, sat=1.25,
-            scrims=(("top", 0.9, 0.42), ("bottom", 0.9, 0.48)), z_index=-10,
+            "s102_gtmi_index_recall.jpg", darken=0.46, tint=0.42, sat=1.15,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.50)), z_index=-10,
         )
         g, needle, needle_final = gauge(46.42, color=GOLD, center=(0, 0), r=2.25)
         value = fit(
@@ -235,11 +235,11 @@ class S105Engagement25(Scene):
 
 
 class S106CoreAndTotal(Scene):
-    """True-3D 4-pillar GTMI benchmark chart paired with box-free 46.4 overall average."""
+    """Flat-baseline 4-pillar GTMI chart paired with box-free 46.4 overall average."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s106_gtmi_core_and_total.jpg", darken=0.4, tint=0.5, focus=(0.5, 0.4),
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)), z_index=-10,
+            "s106_gtmi_core_and_total.jpg", darken=0.38, tint=0.50, focus=(0.5, 0.4),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.54)), z_index=-10,
         )
         pillars_3d = bar_chart_3d(
             [64, 60, 36, 25],
@@ -247,41 +247,35 @@ class S106CoreAndTotal(Scene):
             colors=[TEAL, SKY, VIOLET, CORAL],
             max_value=100.0,
             bar_width=0.72,
-            bar_depth=0.56,
+            bar_depth=0.40,
             max_height=2.35,
-            spacing=0.58,
+            spacing=0.56,
             rtl=True,
             label_size=38,
             value_size=40,
-            tilt_deg=(12, -12),
+            tilt_deg=(0, 0),
         )
         frame_3d_safe(pillars_3d)
-        total_plaque = institutional_plaque_3d(
-            "46.4",
-            subtitle="الدرجة الكلية · متوسط 4 محاور",
-            width=3.65,
-            height=2.35,
-            depth=0.26,
-            accent=GOLD,
-            title_size=92,
-            subtitle_size=38,
-            tilt_deg=(10, -14),
-        )
-        frame_3d_safe(total_plaque)
-        main_row = rtl_row(pillars_3d, total_plaque, buff=0.70)
-        _place_caption_safe(main_row, max_width=10.4, max_height=4.65)
+        total_stat = VGroup(
+            bignum("46.4", size=120, color=GOLD),
+            divider(color=GOLD, width=3.2, stroke_width=4, opacity=0.85),
+            big("الدرجة الكلية", size=44, color=CREAM),
+            big("متوسط 4 محاور", size=38, color=SKY),
+        ).arrange(DOWN, buff=0.16)
+        main_row = rtl_row(pillars_3d, total_stat, buff=0.75)
+        _place_caption_safe(main_row, max_width=10.4, max_height=4.35)
         cine(self, p, headline("المحصلة: أقل من النصف", size=64),
              [(pillars_3d.base, "fade"), (pillars_3d.bars, "grow"),
               (pillars_3d.callouts, "pop"), (pillars_3d.labels, "rise"),
-              (total_plaque, "pop")])
+              (total_stat, "pop")])
 
 
 class S107RealProblem(Scene):
     """Ranked bars for all four GTMI axes arranged relationally above the verdict."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s107_governance_real_problem.jpg", darken=0.66, tint=0.36, sat=1.22,
-            scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.48)), z_index=-10,
+            "s107_governance_real_problem.jpg", darken=0.46, tint=0.42, sat=1.15,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.50)), z_index=-10,
         )
         row_bundles = []
         row_meta = []
@@ -312,11 +306,11 @@ class S107RealProblem(Scene):
 
 
 class S108SaudiJordan(Scene):
-    """True-3D extruded comparison columns: Saudi (99.64), Jordan (91.40), Iraq (46.42)."""
+    """Crisp flat-baseline comparison columns: Saudi (99.64), Jordan (91.40), Iraq (46.42)."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "riyadh.jpg", darken=0.48, tint=0.36,
-            scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.54)), z_index=-10,
+            "riyadh.jpg", darken=0.44, tint=0.42,
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.56)), z_index=-10,
         )
         chart_3d = bar_chart_3d(
             [99.64, 91.40, 46.42],
@@ -324,16 +318,16 @@ class S108SaudiJordan(Scene):
             colors=[GREEN, SKY, GOLD],
             max_value=100.0,
             bar_width=1.05,
-            bar_depth=0.72,
-            max_height=3.15,
+            bar_depth=0.45,
+            max_height=3.0,
             spacing=1.15,
             rtl=True,
             label_size=42,
             value_size=42,
-            tilt_deg=(12, -14),
+            tilt_deg=(0, 0),
         )
         frame_3d_safe(chart_3d)
-        _place_caption_safe(chart_3d, max_width=10.5, max_height=4.65)
+        _place_caption_safe(chart_3d, max_width=10.4, max_height=4.35)
         cine(self, p, headline("العراق وجيرانه", size=64).shift(UP * 0.10),
              [(chart_3d.base, "fade"), (chart_3d.bars, "grow"),
               (chart_3d.callouts, "pop"), (chart_3d.labels, "rise")])
