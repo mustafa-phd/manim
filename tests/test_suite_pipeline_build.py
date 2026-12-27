@@ -768,3 +768,217 @@ def test_wave22d_decoupled_episode_data_and_dynamic_fallbacks():
     assert "from pipeline import align as _impl" in tpl_align
     assert "align_sentences" not in tpl_align.split('"""')[2]
 
+
+# ---------------------------------------------------------------------------
+# 7. Wave 24A: Gemini TTS, Mezzanine BT.709, Finalize Profiles, Short Clips,
+#    Audio Stem Summation (<= -20 dB) & Explicit soxr Handling
+# ---------------------------------------------------------------------------
+
+def test_wave24a_mezzanine_single_chapter_honors_codec_and_bt709(tmp_path: Path):
+    from pipeline import audio_master
+
+    src = tmp_path / "ch01.mp4"
+    out_mkv = tmp_path / "mezzanine.mkv"
+    out_mov = tmp_path / "mezzanine.mov"
+
+    cmd_ffv1 = [
+        str(c)
+        for c in audio_master.build_concat_chapters_cmd(
+            [src], out_mkv, mezzanine_codec="ffv1", input_color_space="bt601"
+        )
+    ]
+    assert "-c" not in cmd_ffv1 or "copy" not in cmd_ffv1
+    assert _flag_value(cmd_ffv1, "-c:v") == "ffv1"
+    assert _flag_value(cmd_ffv1, "-pix_fmt") == "yuv422p10le"
+    assert _flag_value(cmd_ffv1, "-colorspace") == "bt709"
+    assert _flag_value(cmd_ffv1, "-color_primaries") == "bt709"
+    assert _flag_value(cmd_ffv1, "-color_trc") == "bt709"
+    assert _flag_value(cmd_ffv1, "-color_range") == "tv"
+    assert "out_color_matrix=bt709" in _flag_value(cmd_ffv1, "-vf")
+
+    cmd_prores = [
+        str(c)
+        for c in audio_master.build_concat_chapters_cmd(
+            [src], out_mov, mezzanine_codec="prores", input_color_space="bt709"
+        )
+    ]
+    assert _flag_value(cmd_prores, "-c:v") == "prores_ks"
+    assert _flag_value(cmd_prores, "-colorspace") == "bt709"
+
+
+def test_wave24a_finalize_shared_profiles_chroma_order_progressive_and_2pass(tmp_path: Path):
+    from pipeline import audio_master, finalize, qc_core
+
+    # Shared canonical export profile table (no duplication)
+    assert finalize.EXPORT_PROFILES is audio_master.EXPORT_PROFILES
+
+    # Unified vertical profile naming across audio_master, finalize, and qc_core
+    for alias in ("vertical-1080p30", "vertical-9x16-30fps", "vertical-9x16"):
+        assert audio_master.get_export_profile(alias, enable_vertical_profile=True)["name"] == "vertical-1080p30"
+        assert qc_core.EXPORT_PROFILES_QC[alias]["name"] == "vertical-1080p30"
+
+    for cspace in ("bt709", "bt601"):
+        for profile in ("youtube-8k60", "facebook-1080p60"):
+            cmd = [
+                str(c)
+                for c in finalize.build_encode_cmd(
+                    "silent.mkv", "final.wav", f"out_{profile}.mp4",
+                    codec="h264", crf=14, preset="slow", vdur=10.0,
+                    video_info={"r_frame_rate": "60/1", "color_space": cspace},
+                    profile=profile,
+                )
+            ]
+            parts = [p.strip() for p in _flag_value(cmd, "-vf").split(",") if p.strip()]
+            scale_indices = [i for i, p in enumerate(parts) if p.startswith("scale=")]
+            yuv420_indices = [i for i, p in enumerate(parts) if p == "format=yuv420p"]
+            assert scale_indices and yuv420_indices
+            assert max(scale_indices) < min(yuv420_indices), f"4:2:0 before scale for {profile}/{cspace}: {parts}"
+            assert "field_mode=prog" in _flag_value(cmd, "-vf")
+            assert _flag_value(cmd, "-tune") == "animation"
+            x264p = _flag_value(cmd, "-x264-params")
+            assert "aq-mode=2" in x264p and "deblock=1,1" in x264p
+            assert _flag_value(cmd, "-colorspace") == "bt709"
+
+    # 2-pass VBR command generation
+    passlog = tmp_path / "x264_pass"
+    p1 = [
+        str(c)
+        for c in finalize.build_encode_cmd(
+            "silent.mkv", "final.wav", "out_8k.mp4",
+            codec="h264", crf=14, preset="slow", vdur=10.0,
+            video_info={"r_frame_rate": "60/1", "color_space": "bt709"},
+            profile="youtube-8k60", pass_num=1, passlogfile=passlog,
+        )
+    ]
+    p2 = [
+        str(c)
+        for c in finalize.build_encode_cmd(
+            "silent.mkv", "final.wav", "out_8k.mp4",
+            codec="h264", crf=14, preset="slow", vdur=10.0,
+            video_info={"r_frame_rate": "60/1", "color_space": "bt709"},
+            profile="youtube-8k60", pass_num=2, passlogfile=passlog,
+        )
+    ]
+    assert _flag_value(p1, "-pass") == "1" and "-an" in p1
+    assert _flag_value(p2, "-pass") == "2" and _flag_value(p2, "-passlogfile") == str(passlog)
+
+    # build_finalize_cmd wires voice_pcm, tts_mastering, and profile
+    fcmd = audio_master.build_finalize_cmd(
+        "v.mkv", "voice.pcm", "out.mp4",
+        voice_pcm=True, tts_mastering=True, profile="youtube-8k60",
+        auto_discover_timeline=False,
+    )
+    assert "--voice-pcm" in fcmd and "--tts-mastering" in fcmd and _flag_value(fcmd, "--profile") == "youtube-8k60"
+
+
+def test_wave24a_soxr_explicit_handling_and_combined_stem_summation(tmp_path: Path):
+    from pipeline import audio_master, finalize
+
+    # Explicit soxr failure when libsoxr is unavailable (no silent degraded fallback)
+    for mod in (audio_master, finalize):
+        with mock.patch.object(mod, "ffmpeg_supports_soxr", return_value=False):
+            with pytest.raises(RuntimeError, match="libsoxr"):
+                mod._resample_48k_filter(use_soxr=True)
+            with pytest.raises(RuntimeError, match="libsoxr"):
+                mod._resample_48k_filter(require_soxr=True)
+            with pytest.warns(RuntimeWarning, match="libsoxr"):
+                fb = mod._resample_48k_filter(use_soxr=None)
+            assert "filter_size=256" in fb
+            assert "filter_size=256" in mod._resample_48k_filter(use_soxr=False)
+
+    # Combined music + SFX background bus enforces <= -20 dB headroom (not summing to -17 dB)
+    voice = _write_sine_wav(tmp_path / "voice.wav", freq_hz=440.0, duration_s=1.0, amplitude=0.5)
+    music = _write_sine_wav(tmp_path / "music.wav", freq_hz=220.0, duration_s=1.0, amplitude=0.9)
+    sfx = _write_sine_wav(tmp_path / "sfx.wav", freq_hz=880.0, duration_s=1.0, amplitude=0.9)
+
+    dyn_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+        voice, tmp_path / "mix.wav",
+        duration=1.0, music_path=music,
+        sounds=[{"t": 0.0, "file": sfx, "gain_db": -20.0}],
+        music_db=-20.0,
+    )
+    fc = _flag_value(dyn_cmd, "-filter_complex")
+    assert "volume=-23.50dB" in fc
+    assert "alimiter=limit=0.1000" in fc and "[bg]" in fc
+
+    # Real FFmpeg dubbing stems test: combined music (-20 dB) + SFX (-20 dB) M&E stem <= -20 dBFS
+    stems_dir = tmp_path / "stems"
+    res = audio_master.export_dubbing_stems(
+        voice, stems_dir,
+        sounds=[{"t": 0.0, "file": sfx, "gain_db": -20.0}],
+        music_path=music, music_db=-20.0, duration=1.0,
+    )
+    me_wav = Path(res["stems"]["me_stem_48khz"])
+    assert me_wav.is_file()
+    vol_proc = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(me_wav), "-af", "volumedetect", "-f", "null", "-"],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    import re
+    m_max = re.search(r"max_volume:\s*(-?[\d.]+)\s*dB", vol_proc.stderr)
+    m_mean = re.search(r"mean_volume:\s*(-?[\d.]+)\s*dB", vol_proc.stderr)
+    assert m_max and m_mean
+    assert float(m_max.group(1)) <= -19.8, f"Combined M&E peak exceeded -20 dB: {m_max.group(1)} dB"
+    assert float(m_mean.group(1)) <= -20.0, f"Combined M&E RMS exceeded -20 dB: {m_mean.group(1)} dB"
+
+
+def test_wave24a_real_ffmpeg_gemini_tts_and_short_clip_guards(tmp_path: Path):
+    import math
+    from pipeline import audio_master, finalize
+
+    # 1) Gemini 3.8 Flash TTS raw 24 kHz 16-bit mono PCM -> master_gemini_tts_wav AAC-LC 48 kHz
+    sr_in = 24000
+    n_samples = int(sr_in * 1.5)
+    pcm_bytes = b"".join(
+        int(round(0.25 * 32767 * math.sin(2.0 * math.pi * 440.0 * i / sr_in))).to_bytes(2, "little", signed=True)
+        for i in range(n_samples)
+    )
+    raw_pcm = tmp_path / "gemini_raw.pcm"
+    raw_pcm.write_bytes(pcm_bytes)
+    out_m4a = tmp_path / "gemini_mastered.m4a"
+    tts_res = audio_master.master_gemini_tts_wav(
+        raw_pcm, out_m4a, profile_name="facebook-1080p60", output_format="aac", timeout=60.0,
+    )
+    assert tts_res["codec"] == "aac" and tts_res["audio_profile"] == "aac_low"
+    assert tts_res["sample_rate"] == 48000 and tts_res["used_soxr"] is True
+    loud = audio_master.measure_loudness(out_m4a, standard="youtube", tolerance_lu=1.5)
+    assert -15.5 <= float(loud["integrated_lufs"]) <= -12.5
+    assert float(loud["true_peak_dbtp"]) <= -0.9
+
+    # 2) Short clip (< 21.3 ms) export_for_profile with video_duration omitted must NOT hang
+    short_vid = tmp_path / "tiny_15ms.mp4"
+    short_aud = _write_sine_wav(tmp_path / "tiny_15ms.wav", freq_hz=440.0, duration_s=0.015, amplitude=0.2)
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=0x12002B:s=320x180:d=0.02:r=60",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast",
+            str(short_vid),
+        ],
+        check=True, timeout=30,
+    )
+    short_out = tmp_path / "tiny_out.mp4"
+    audio_master.export_for_profile(
+        short_vid, short_out, "facebook-1080p60",
+        audio_path=short_aud, preset="ultrafast", timeout=60.0,
+    )
+    assert short_out.is_file() and short_out.stat().st_size > 500
+
+    # 3) Short audio (< 0.4 s) targets -14.0 LUFS instead of drifting to -19.6 LUFS
+    short_025 = _write_sine_wav(tmp_path / "short_250ms.wav", freq_hz=440.0, duration_s=0.25, amplitude=0.08)
+    norm_025 = tmp_path / "norm_250ms.wav"
+    finalize.normalise(short_025, norm_025, -14.0, -1.0)
+    chk_p = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y", "-i", str(norm_025),
+            "-af", "apad=whole_dur=0.45,loudnorm=I=-14.0:TP=-1.0:LRA=11:print_format=json",
+            "-f", "null", "-",
+        ],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    stats = audio_master._parse_loudnorm_json(chk_p.stderr)
+    assert stats is not None
+    assert -15.0 <= float(stats["input_i"]) <= -13.0, f"Short audio drifted: {stats['input_i']} LUFS"
+    assert float(stats["input_tp"]) <= -1.0
+
+

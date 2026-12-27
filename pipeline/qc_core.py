@@ -238,10 +238,10 @@ def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
 EXPORT_PROFILES_QC = {
     "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
     "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
-    "vertical-9x16-30fps": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
-    "vertical-9x16": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
-    "vertical-1080p30": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
-    "vertical_1080p30": {"name": "vertical-9x16-30fps", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
+    "vertical-1080p30": {"name": "vertical-1080p30", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
+    "vertical_1080p30": {"name": "vertical-1080p30", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
+    "vertical-9x16-30fps": {"name": "vertical-1080p30", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
+    "vertical-9x16": {"name": "vertical-1080p30", "width": 1080, "height": 1920, "fps": 30, "level": 41, "min_bitrate_mbps": 0.0, "target_bitrate_mbps": 6.0, "max_bitrate_mbps": 8.8},
 }
 
 
@@ -449,10 +449,12 @@ def _resolve_flash_sample_fps(native_fps=None, sample_fps=None):
 
 
 def _grid_block_slices(n_pix, width=None, height=None):
-    """Return index slices/slices for 10-degree 3x3 grid blocks + 2x2 quadrants."""
+    """Return index slices for 10-degree 3x3 grid blocks + 2x2 quadrants, including
+    50%-overlapping half-step windows so seam-straddling flashes are never split below threshold."""
     if width and height and int(width) * int(height) == n_pix:
         w, h = int(width), int(height)
         regions = []
+        seen = set()
         for rows, cols in ((3, 3), (2, 2)):
             for r in range(rows):
                 y0 = (r * h) // rows
@@ -461,15 +463,41 @@ def _grid_block_slices(n_pix, width=None, height=None):
                     x0 = (c * w) // cols
                     x1 = ((c + 1) * w) // cols
                     if y1 > y0 and x1 > x0:
-                        regions.append((y0, y1, x0, x1))
+                        box = (y0, y1, x0, x1)
+                        if box not in seen:
+                            seen.add(box)
+                            regions.append(box)
+            # Half-step shifted windows covering horizontal, vertical, and intersection seams
+            win_h = max(1, h // rows)
+            win_w = max(1, w // cols)
+            y_starts = sorted({(k * h) // (rows * 2) for k in range(rows * 2 - 1)})
+            x_starts = sorted({(k * w) // (cols * 2) for k in range(cols * 2 - 1)})
+            for y0 in y_starts:
+                y1 = min(h, y0 + win_h)
+                for x0 in x_starts:
+                    x1 = min(w, x0 + win_w)
+                    if y1 > y0 and x1 > x0:
+                        box = (y0, y1, x0, x1)
+                        if box not in seen:
+                            seen.add(box)
+                            regions.append(box)
         return ("2d", w, h, regions)
-    # Fallback 1D 4-band spatial partition for arbitrary synthetic frame buffers
+    # Fallback 1D 4-band + half-step overlapping spatial partition for synthetic frame buffers
     if n_pix >= 4:
         bands = []
+        seen_1d = set()
         for i in range(4):
             s0 = (i * n_pix) // 4
             s1 = ((i + 1) * n_pix) // 4
-            if s1 > s0:
+            if s1 > s0 and (s0, s1) not in seen_1d:
+                seen_1d.add((s0, s1))
+                bands.append((s0, s1))
+        win_1d = max(1, n_pix // 4)
+        for k in range(1, 7, 2):
+            s0 = (k * n_pix) // 8
+            s1 = min(n_pix, s0 + win_1d)
+            if s1 > s0 and (s0, s1) not in seen_1d:
+                seen_1d.add((s0, s1))
                 bands.append((s0, s1))
         return ("1d", n_pix, 1, bands)
     return ("none", n_pix, 1, [])
