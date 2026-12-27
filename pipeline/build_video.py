@@ -2327,6 +2327,11 @@ def main(argv: list[str] | None = None):
         default=None,
         help="Canonical main 16:9 export profile (youtube-8k60 or facebook-1080p60).",
     )
+    parser.add_argument(
+        "--two-pass",
+        action="store_true",
+        help="Enable true 2-pass Constrained VBR encoding for --profile exports (auto-cleans temp passlogs).",
+    )
     parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec for master concat.")
     parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --frame, or --package.")
     parser.add_argument("--localize", action="store_true", help="Run pipeline/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
@@ -2369,6 +2374,7 @@ def main(argv: list[str] | None = None):
             "log_level": args.log_level,
             "mode": "master" if args.master else ("draft" if args.draft else ("preview" if (args.preview or args.watch) else None)),
             "profile": args.profile,
+            "two_pass": bool(args.two_pass),
             "watch": bool(args.watch),
             "chapter": args.chapter,
             "shots": parse_shot_list(args.shots),
@@ -2386,12 +2392,23 @@ def main(argv: list[str] | None = None):
             plan["export_profile"] = profile_spec
             plan["export_source"] = str(planned_src)
             plan["export_out"] = str(planned_out)
-            plan["export_cmd"] = audio_master.build_export_profile_cmd(
-                planned_src,
-                planned_out,
-                args.profile,
-                audio_path=args.voice,
-            )
+            if args.two_pass:
+                pass1_cmd, pass2_cmd = audio_master.build_export_profile_two_pass_cmds(
+                    planned_src,
+                    planned_out,
+                    args.profile,
+                    passlogfile=Path(tempfile.gettempdir()) / f"ffmpeg_2pass_{args.profile}" / "x264_2pass",
+                    audio_path=args.voice,
+                )
+                plan["export_cmds"] = [pass1_cmd, pass2_cmd]
+                plan["export_cmd"] = pass2_cmd
+            else:
+                plan["export_cmd"] = audio_master.build_export_profile_cmd(
+                    planned_src,
+                    planned_out,
+                    args.profile,
+                    audio_path=args.voice,
+                )
         print(json.dumps(plan, ensure_ascii=False, indent=2))
         return
 
@@ -2622,11 +2639,16 @@ def main(argv: list[str] | None = None):
             export_out = Path(args.out)
         else:
             export_out = DELIVER_DIR / str(profile_spec["default_filename"])
+        export_kwargs: dict[str, Any] = {
+            "audio_path": None if produced_has_audio else args.voice,
+        }
+        if args.two_pass:
+            export_kwargs["two_pass"] = True
         exported = audio_master.export_for_profile(
             src_video,
             export_out,
             args.profile,
-            audio_path=None if produced_has_audio else args.voice,
+            **export_kwargs,
         )
         print(f"[build_video] exported profile ({args.profile}): {exported}")
 

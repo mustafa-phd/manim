@@ -34,8 +34,8 @@ help:
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
 	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
-	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, 80-120M, BT.709) (VIDEO=... [VOICE=...] [YOUTUBE_8K60_OUT=...])"
-	@echo "  facebook-1080p60  Export Facebook main 16:9 1080p60 (1920x1080@60, 10-12M, BT.709) (VIDEO=... [VOICE=...] [FACEBOOK_1080P60_OUT=...])"
+	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, 80-120M VBR, BT.709) (VIDEO=... [VOICE=...] [TWO_PASS=1] [YOUTUBE_8K60_OUT=...])"
+	@echo "  facebook-1080p60  Export Facebook main 16:9 1080p60 (1920x1080@60, 10-12M VBR, BT.709) (VIDEO=... [VOICE=...] [TWO_PASS=1] [FACEBOOK_1080P60_OUT=...])"
 	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [STANDARD=youtube] [CODEC=h264|prores])"
 	@echo "  dubbing-stems     Export 48kHz 24-bit WAV dubbing stems (VOICE=... [STEMS_DIR=...] [TIMELINE=...] [MUSIC=...])"
 	@echo "  stems             Alias for dubbing-stems"
@@ -100,6 +100,7 @@ youtube-8k60:
 		$(if $(VOICE),--voice $(VOICE),) \
 		--out $(YOUTUBE_8K60_OUT) \
 		$(if $(EPISODE),--episode $(EPISODE),) \
+		$(if $(TWO_PASS),--two-pass,) \
 		$(if $(DRY_RUN),--dry-run,)
 
 facebook-1080p60:
@@ -108,6 +109,7 @@ facebook-1080p60:
 		$(if $(VOICE),--voice $(VOICE),) \
 		--out $(FACEBOOK_1080P60_OUT) \
 		$(if $(EPISODE),--episode $(EPISODE),) \
+		$(if $(TWO_PASS),--two-pass,) \
 		$(if $(DRY_RUN),--dry-run,)
 
 finalize:

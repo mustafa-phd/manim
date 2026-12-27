@@ -12,35 +12,75 @@
       ],
       "publish_time_local": "16:00",
       "timezone": "Asia/Baghdad",
-      "format": "16:9 Main Video — YouTube 8K60 (7680x4320 @ 60fps, 80 Mbps min / 120 Mbps max, BT.709, -14 LUFS) & Facebook 1080p60 (1920x1080 @ 60fps, 10-12 Mbps, H.264, BT.709, -14 LUFS)",
+      "format": "16:9 Main Video — YouTube 8K60 (7680x4320 @ 60fps, progressive, CABAC, Constrained/2-pass VBR 80M target / 120M max, Closed GOP 2s, BT.709, AAC-LC 48 kHz 384k, -14 LUFS) & Facebook 1080p60 (1920x1080 @ 60fps, progressive, CABAC, Constrained/2-pass VBR 10M target / 12M max, Closed GOP 2s, BT.709, AAC-LC 48 kHz 256k, -14 LUFS)",
       "export_profiles": {
         "youtube-8k60": {
           "platform": "YouTube",
           "aspect_ratio": "16:9",
           "resolution": "7680x4320",
           "fps": 60,
+          "scan_type": "progressive",
           "video_codec": "libx264",
+          "video_profile": "high",
+          "video_level": "6.2",
+          "entropy_coding": "cabac",
+          "rate_control": "constrained_vbr",
+          "supports_two_pass": true,
           "pix_fmt": "yuv420p",
           "min_bitrate": "80M",
+          "target_bitrate": "80M",
           "max_bitrate": "120M",
           "bufsize": "160M",
+          "closed_gop": true,
+          "gop_seconds": 2,
+          "gop_frames": 120,
+          "b_frames": 2,
+          "refs": 3,
+          "tune": "animation",
           "color": "BT.709",
           "faststart": true,
-          "audio": "AAC 48 kHz stereo (-14 LUFS, <= -1.0 dBTP)"
+          "audio": "AAC-LC 48 kHz stereo 384k (-14 LUFS, <= -1.0 dBTP)",
+          "tts_mastering": {
+            "source_model": "gemini-3.8-flash-tts",
+            "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
+            "resample": "48 kHz soxr precision=28 triangular dither (fallback filter_size=256)",
+            "voice_chain": "highpass=80Hz -> de-harsh/presence EQ -> transparent acompressor -> -1.0 dBFS alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP)",
+            "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 384k"
+          }
         },
         "facebook-1080p60": {
           "platform": "Facebook",
           "aspect_ratio": "16:9",
           "resolution": "1920x1080",
           "fps": 60,
+          "scan_type": "progressive",
           "video_codec": "libx264",
+          "video_profile": "high",
+          "video_level": "4.2",
+          "entropy_coding": "cabac",
+          "rate_control": "constrained_vbr",
+          "supports_two_pass": true,
           "pix_fmt": "yuv420p",
           "min_bitrate": "10M",
+          "target_bitrate": "10M",
           "max_bitrate": "12M",
           "bufsize": "20M",
+          "closed_gop": true,
+          "gop_seconds": 2,
+          "gop_frames": 120,
+          "b_frames": 2,
+          "refs": 4,
+          "tune": "animation",
           "color": "BT.709",
           "faststart": true,
-          "audio": "AAC 48 kHz stereo (-14 LUFS, <= -1.0 dBTP)"
+          "audio": "AAC-LC 48 kHz stereo 256k (-14 LUFS, <= -1.0 dBTP)",
+          "tts_mastering": {
+            "source_model": "gemini-3.8-flash-tts",
+            "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
+            "resample": "48 kHz soxr precision=28 triangular dither (fallback filter_size=256)",
+            "voice_chain": "highpass=80Hz -> de-harsh/presence EQ -> transparent acompressor -> -1.0 dBFS alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP)",
+            "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k"
+          }
         }
       }
     }
