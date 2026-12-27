@@ -95,7 +95,7 @@ _VTT_TIMING_RE = re.compile(
 _BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 
 CANONICAL_PRIMARY_TITLE_AR = (
-    "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس ورسوم التطبيقات"
+    "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
 )
 LOCALIZED_TITLE_EN = (
     "Iraq's Digital Economy Ministry: Iraq Pass & App Fees Reality"

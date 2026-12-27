@@ -369,7 +369,7 @@ def _build_clean_deliver_tree(root: Path, *, include_valid_stem: bool = True) ->
     meta_md = (
         "# حزمة النشر\n\n"
         "## 1. عنوان يوتيوب\n\n"
-        "`وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس بالأرقام الرسمية`\n\n"
+        "`وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية`\n\n"
         "## 2. مواصفات الصورة المصغّرة\n\n"
         "- الخلفية: `#12002B`\n\n"
         "## 3. وصف يوتيوب\n\n"
@@ -462,7 +462,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
     assert len(long_title) > 70
     meta_p.write_text(
         meta_p.read_text(encoding="utf-8").replace(
-            "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس بالأرقام الرسمية",
+            "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية",
             long_title,
         ),
         encoding="utf-8",
@@ -476,7 +476,7 @@ def test_live_delivery_readiness_catches_metadata_seo_and_chapter_failures(tmp_p
     meta_p2 = r2 / "dist" / "metadata_seo.md"
     meta_p2.write_text(
         meta_p2.read_text(encoding="utf-8").replace(
-            "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس بالأرقام الرسمية",
+            "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية",
             "وزارة الاقتصاد الرقمي: تخلّصك فعلاً بالأرقام؟",
         ),
         encoding="utf-8",

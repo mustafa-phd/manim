@@ -457,7 +457,7 @@ CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = (
 # Single-source-of-truth canonical episode metadata synced across metadata_seo.md,
 # engagement_kit.md, localization_manifest.json, and analytics_cadence.json.
 CANONICAL_EPISODE_METADATA: dict[str, Any] = {
-    "title_ar": "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس ورسوم التطبيقات",
+    "title_ar": "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية",
     "title_ar_ab": "وزارة الاقتصاد الرقمي بالعراق: بين وعود صفر نقد وكلفة التطبيقات",
     "customs_revenue_iqd_trillion": "2.4–2.6",
     "retention_0_30_target_range_pct": (75.0, 85.0),

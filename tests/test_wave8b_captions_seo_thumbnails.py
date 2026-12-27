@@ -295,8 +295,8 @@ def test_metadata_seo_aligned_with_3d_manim_hero_and_preserves_canonical_blocks(
     assert "لقطة أرشيفية حقيقية للوزير" not in sec2
     assert "وجه بشري حقيقي" not in sec2
 
-    # Preserve canonical 61-char title
-    assert "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس ورسوم التطبيقات" in text
+    # Preserve canonical 70-char title
+    assert "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية" in text
 
     # Preserve 14 canonical chapters (00:00 -> 28:03)
     chapter_times = re.findall(r"(?m)^-\s+`(\d{2}:\d{2})`\s+", text)
