@@ -66,7 +66,7 @@ class S111ThreeTests(Scene):
                 # retired -- a government transaction is not a
                 # payment terminal. Now a phone scanning a paper
                 # document/form (Pexels 6282081, Yaroslav Shuraev,
-                # Pexels License; IMAGE-SOURCES.md).
+                # Pexels License).
                 ("pexels_6282081.jpg", (0.58, 0.55), VIOLET, "3",
                  "معاملة بالموبايل")]:
             card = photo_card(name, 3.85, 3.9, focal=focal, border=color)
@@ -404,7 +404,7 @@ class S118TransparentAccount(Scene):
     def construct(self):
         # helium12-D: the flat archive slide is gone -- real
         # dollar bundles (the S31 Pexels plate, documented in
-        # IMAGE-SOURCES.md) are the hero, «150 مليون دولار» set
+        # are the hero, «150 مليون دولار» set
         # huge on its strip; definition/target-year and the
         # بلا مدة ولا منهجية badge keep their exact words.
         # helium14-E: background lifted so the dark no longer
@@ -547,7 +547,7 @@ class S120CommentsQuestion(Scene):
         # review itself) instead of the juice vendor, who read as
         # a market stall, not a government transaction. Pexels
         # License, Božo Gunjajević -- documented in
-        # build/IMAGE-SOURCES.md (extra-sources table).
+        # extra-sources manifest.
         p = side_plate(
             "../extra-sources/"
             "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
@@ -909,7 +909,7 @@ class S124EndBridge(Scene):
         # the POS/payment-terminal photo retired; the zone now
         # carries a phone form being filled beside a paper
         # notebook (Pexels 744461, freestocks.org, Pexels
-        # License; IMAGE-SOURCES.md), a government-transaction
+        # License), a government-transaction
         # image, not a checkout. Geometry/promise/subscribe
         # unchanged.
         nxt_photo = photo_card("pexels_744461.jpg", 5.05, 2.72,

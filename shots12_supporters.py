@@ -435,7 +435,7 @@ class S101PowersUnsettled(Scene):
         # وحده» (never the loose «النقد بيد المركزي»): 25,000-dinar
         # bundles with «Central Bank of Iraq» legible on the notes
         # (DVIDS public domain, Spc. Cody Miller, documented in
-        # IMAGE-SOURCES.md; wider crop than S111's panel). The
+        # wider crop than S111's panel). The
         # red-pen marked draft (Pexels 7968067, Ron Lach) stays
         # for «مسودة ما منشورة». Supporters' argument untouched.
         for name, focal, color, text, dark in [

@@ -37,38 +37,17 @@ CHAPTERS = [
     (14, "anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
 ]
 
-# Reuse Netflix Arabic timed-text rules from template/scripts/captions.py
-sys.path.insert(0, str(REPO_ROOT / "template" / "scripts"))
-import captions as cap_mod  # noqa: E402
+import audio_master
 
 
 def generate_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR, wps=2.35):
     """Build Arabic SRT and WebVTT captions from video/script-round36.txt
     strictly complying with Netflix Arabic Timed Text rules (<=42 CPL, <=2 lines,
     <=20 CPS, 0.833-7.0s duration, >=2-frame gap, no trailing function word)."""
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    raw = Path(script_path).read_text(encoding="utf-8")
-    paragraphs = [p.strip() for p in raw.splitlines() if p.strip()]
-    words = []
-    t = 0.0
-    for pi, para in enumerate(paragraphs):
-        tokens = [tok for tok in re.split(r"\s+", para) if tok]
-        for tok in tokens:
-            # Duration proportional to character length so CPS stays comfortably below 20
-            dur = max(0.32, len(tok) / 11.5, 1.0 / wps)
-            words.append({"word": tok, "start": round(t, 3), "end": round(t + dur, 3)})
-            t += dur + 0.04
-        if pi < len(paragraphs) - 1:
-            t += 0.65  # chapter/paragraph breathing pause
-
-    cues = cap_mod.build_cues(words, max_cpl=42, max_cps=20.0)
-    problems = cap_mod.validate(cues, max_cpl=42, max_cps=20.0)
-    srt_path = out_dir / "captions.ar.srt"
-    vtt_path = out_dir / "captions.ar.vtt"
-    cap_mod.write_srt(cues, srt_path)
-    cap_mod.write_vtt(cues, vtt_path)
-    return srt_path, vtt_path, len(cues), problems
+    return audio_master.generate_captions_for_profile(
+        script_path=script_path, out_dir=out_dir, stem="captions",
+        max_cpl=42, max_cps=20.0, wps=wps, max_sec=None, para_pause=0.65,
+    )
 
 
 def _manim_quality_args(mode):
@@ -146,6 +125,7 @@ def render_smoke_stills(out_dir=Path("/tmp")):
     targets = [
         ("shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
         ("shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
+        ("shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
     ]
     produced = []
     for fname, cls_name, out_name in targets:
@@ -165,8 +145,23 @@ def render_smoke_stills(out_dir=Path("/tmp")):
 
 
 def main():
+    import audio_master
+
     parser = argparse.ArgumentParser(description="Build & assemble the 14-chapter Manim video pipeline.")
     parser.add_argument("--captions", action="store_true", help="Generate Arabic SRT/WebVTT captions.")
+    parser.add_argument("--short-captions", action="store_true", help="Generate vertical Shorts/Reels captions (<=28 CPL).")
+    parser.add_argument("--align", metavar="WORDS_JSON", help="Align Iraqi voiceover word timestamps to script -> build/ledger.json.")
+    parser.add_argument("--audio-duration", type=float, help="Optional audio duration (seconds) for --align.")
+    parser.add_argument("--sfx-timeline", action="store_true", help="Generate default chapter-transition SFX timeline JSON.")
+    parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
+    parser.add_argument("--video", help="Input silent video for --finalize or --short.")
+    parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A for --finalize.")
+    parser.add_argument("--music", help="Optional music bed for --finalize (auto-ducked under voice).")
+    parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize.")
+    parser.add_argument("--standard", choices=["youtube", "short", "ebu", "atsc"], default="youtube", help="Loudness target.")
+    parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
+    parser.add_argument("--out", help="Output path for --finalize or --short.")
+    parser.add_argument("--short", action="store_true", help="Render 1080x1920 vertical Short/Reel from --video.")
     parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp.")
     parser.add_argument("--preview", action="store_true", help="Render 720p30 preview video.")
     parser.add_argument("--master", action="store_true", help="Render 4K60 master video.")
@@ -180,6 +175,25 @@ def main():
             for idx, msg in problems[:10]:
                 print(f"  cue {idx}: {msg}")
             sys.exit(1)
+
+    if args.short_captions:
+        srt, vtt, n_cues, problems = audio_master.generate_short_captions()
+        print(f"[build_video] short captions: {n_cues} cues -> {srt.name}, {vtt.name} (violations={len(problems)})")
+        if problems:
+            for idx, msg in problems[:10]:
+                print(f"  cue {idx}: {msg}")
+            sys.exit(1)
+
+    if args.align:
+        ledger, out_ledger = audio_master.align_voiceover_cues(
+            args.align, audio_duration=args.audio_duration,
+        )
+        print(f"[build_video] aligned {len(ledger['sentences'])} sentences -> {out_ledger}")
+
+    if args.sfx_timeline:
+        default_events = [{"t": float(i * 60), "preset": "transition"} for i in range(1, len(CHAPTERS))]
+        payload, out_tl = audio_master.build_sfx_timeline(default_events)
+        print(f"[build_video] sfx timeline: {len(payload['sounds'])} cues -> {out_tl}")
 
     if args.smoke:
         paths = render_smoke_stills()
@@ -195,6 +209,26 @@ def main():
             out = DELIVER_DIR / f"ministry_digital_economy_{mode}.mp4"
             concat_chapters_crossfade(vids, out)
             print(f"[build_video] assembled 14 chapters ({mode}): {out}")
+
+    if args.finalize:
+        if not args.video or not args.voice or not args.out:
+            parser.error("--finalize requires --video, --voice, and --out")
+        out = audio_master.finalize_master(
+            args.video, args.voice, args.out,
+            timeline_path=args.timeline, music_path=args.music,
+            standard=args.standard, codec=args.codec,
+        )
+        print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
+
+    if args.short:
+        if not args.video:
+            parser.error("--short requires --video")
+        out = args.out or str(DELIVER_DIR / "ministry_digital_economy_short_1080x1920.mp4")
+        srt_short = DELIVER_DIR / "captions_short.ar.srt"
+        out_path = audio_master.render_vertical_short(
+            args.video, out, subtitles_srt=srt_short if srt_short.exists() else None,
+        )
+        print(f"[build_video] vertical short (1080x1920): {out_path}")
 
 
 if __name__ == "__main__":

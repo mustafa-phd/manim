@@ -32,22 +32,8 @@ def money(value, unit, color, size=76):
 
 
 def big_hamza(text, size, color):
-    """big() for words starting with إ: Noto Kufi sets the hamza far
-    below the alif foot, where it reads as a stray mark. Lift the
-    hamza subpath of the first glyph (rightmost, last submobject) a
-    little so it nests just under the alif foot, still fully visible
-    below the baseline (helium6 audit: the old 0.30 lift pushed the
-    hamza up inside the alif stem, where it vanished and «إعلانات»
-    read as «اعلانات»)."""
-    mob = big(text, size=size, color=color)
-    dy = 0.055 * size / 72
-    for layer in mob.submobjects:
-        glyph = layer.submobjects[-1]
-        pts = glyph.points.copy()
-        thresh = pts[:, 1].min() + 0.25 * (pts[:, 1].max() - pts[:, 1].min())
-        pts[pts[:, 1] < thresh, 1] += dy
-        glyph.set_points(pts)
-    return mob
+    """Hamza nesting for إ/أ/ؤ/ئ/آ is handled at the root inside arabic_text.ar()."""
+    return big(text, size=size, color=color)
 
 
 # ------------------------------------------------------------------ S21

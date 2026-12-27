@@ -77,6 +77,34 @@ def test_bidi_immune_pct_num_and_shared_components():
     hl = common.headline("عنوان طويل جداً لاختبار سقف العرض المؤسسي حتى لا يلامس الشعار أبداً", size=72)
     assert hl.width <= 10.41
 
+    # Shared components/ package (and backwards-compatible common.py facade)
+    import components
+    assert components.pct_num is common.pct_num
+    assert components.label_plate is common.label_plate
+    assert components.make_photo_card is common.make_photo_card
+    assert components.rtl_counter is common.rtl_counter
+
+    ic = components.info_card("وزارة الاقتصاد الرقمي", subtitle="قرار 590 لسنة 2026", icon_name="building-fill")
+    assert ic.width > 0 and ic.height > 0
+
+    sc = components.stat_card("94", "عملة خارج المصارف", is_percent=True)
+    assert sc.width > 0 and sc.height > 0
+
+    cc = components.compare_card("الوعود المعلنة", "الواقع التشريعي")
+    assert cc.width > 0
+
+    chip = components.status_chip("بلا قانون برلماني", icon_name="exclamation-triangle-fill")
+    assert chip.width > 0
+
+    cnt = components.rtl_counter(4000, size=120)
+    assert cnt._final_value == 4000
+    bar_row = components.rtl_bar_row("العراق", 0.4642, value_text="46.42", is_percent=True)
+    assert bar_row.width > 0
+    ring = components.rtl_ring(0.4642, center_label="46.42")
+    assert ring.width > 0
+    waffle = components.rtl_waffle(15, total=100)
+    assert waffle.width > 0
+
     # Shared STANDARDS.md components
     lbl = common.big("اختبار لوح", size=48)
     lp = common.label_plate(lbl)
@@ -147,7 +175,7 @@ def test_all_chapter_modules_import_cleanly(mod_name):
 
 
 # ---------------------------------------------------------------------------
-# 5. Media Resolution, Integrity & IMAGE-SOURCES.md Manifest
+# 5. Media Resolution, Integrity & JSON Manifest (No IMAGE-SOURCES.md)
 # ---------------------------------------------------------------------------
 
 def test_all_media_assets_resolve_and_manifest_complete():
@@ -162,10 +190,9 @@ def test_all_media_assets_resolve_and_manifest_complete():
         with Image.open(asset_file) as im:
             assert im.width >= 400 and im.height >= 250, f"Invalid asset dimensions for {rel_path}: {im.size}"
 
-    assert media_selector.IMAGE_SOURCES_MD.exists(), "IMAGE-SOURCES.md must exist"
-    md_text = media_selector.IMAGE_SOURCES_MD.read_text(encoding="utf-8")
-    for rel_path in discovered:
-        assert f"`{rel_path}`" in md_text, f"{rel_path} missing from IMAGE-SOURCES.md"
+    # User explicitly deleted IMAGE-SOURCES.md; ensure it is never recreated or referenced
+    assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), "IMAGE-SOURCES.md must NOT exist"
+    assert not hasattr(media_selector, "IMAGE_SOURCES_MD")
 
     assert media_selector.MANIFEST_JSON.exists()
     manifest = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
@@ -221,6 +248,124 @@ def test_captions_and_seo_deliverables():
     # Never mention AI disclosure in video-facing outputs
     assert "AI-generated" not in seo
     assert "بالذكاء الاصطناعي" not in seo
+    assert "IMAGE-SOURCES.md" not in seo
+
+
+# ---------------------------------------------------------------------------
+# 7b. 7th Loop Audio/Voiceover Sync, SFX, Loudness Master & Vertical Shorts
+# ---------------------------------------------------------------------------
+
+def test_audio_voiceover_sync_sfx_and_mastering_hooks(tmp_path):
+    import audio_master
+
+    # 1. Word-cue voiceover alignment hook
+    sample_words = [
+        {"word": "وزير", "start": 0.15, "end": 0.45},
+        {"word": "الاقتصاد", "start": 0.46, "end": 0.95},
+        {"word": "الرقمي", "start": 0.96, "end": 1.40},
+        {"word": "وعد", "start": 1.45, "end": 1.80},
+    ]
+    words_file = tmp_path / "words.json"
+    words_file.write_text(json.dumps(sample_words, ensure_ascii=False), encoding="utf-8")
+    sample_script = tmp_path / "script.txt"
+    sample_script.write_text("وزير الاقتصاد الرقمي وعد\n", encoding="utf-8")
+    ledger, out_ledger = audio_master.align_voiceover_cues(
+        words_file, script_path=sample_script, audio_duration=2.0,
+        out_ledger=tmp_path / "ledger.json",
+    )
+    assert out_ledger.exists()
+    assert ledger["starts"][0] == pytest.approx(0.15, abs=0.01)
+
+    # 2. SFX timeline hook
+    payload, out_tl = audio_master.build_sfx_timeline(
+        [{"t": 12.5, "preset": "hero_pop"}, {"t": 0.5, "preset": "transition"}],
+        out_path=tmp_path / "sfx.timeline.json",
+    )
+    assert out_tl.exists()
+    assert [s["t"] for s in payload["sounds"]] == [0.5, 12.5]
+
+    # 3. Vertical Shorts captions (<=28 CPL)
+    srt_s, vtt_s, n_short, short_problems = audio_master.generate_short_captions(
+        out_dir=tmp_path, max_sec=45.0, max_cpl=28,
+    )
+    assert srt_s.exists() and vtt_s.exists()
+    assert n_short > 5
+    assert len(short_problems) == 0, f"Short caption violations: {short_problems[:5]}"
+
+    # 4. Loudness mastering (YouTube -14 LUFS / ProRes archive) & Vertical Short FFmpeg hooks
+    fin_cmd = audio_master.build_finalize_cmd(
+        "silent.mp4", "narration_iq.wav", "master_4k60.mp4",
+        timeline_path=out_tl, standard="youtube", codec="h264",
+    )
+    assert "--standard" in fin_cmd and "youtube" in fin_cmd
+    assert "--timeline" in fin_cmd
+
+    short_cmd = audio_master.build_vertical_short_cmd(
+        "master_4k60.mp4", "short_1080x1920.mp4", subtitles_srt=srt_s,
+    )
+    assert "1080:1920" in " ".join(short_cmd)
+    assert "MarginV=260" in " ".join(short_cmd)
+
+
+# ---------------------------------------------------------------------------
+# 7c. Loop 8 Root-Level Architecture & Zero Surface-Patch Guards
+# ---------------------------------------------------------------------------
+
+def test_root_level_architecture_zero_surface_patches():
+    import anim01_opening
+    import anim05_budget
+    import anim06_origin
+    import anim07_boycott
+    import common
+    import components
+    import realmedia
+    import shots02_promises
+    import shots05_budget
+    import shots11_data
+    import shots13_gtmi
+
+    # 1. Unified PIL grading & shadow layer shared between realmedia and components.plates
+    assert realmedia._shadow_layer is components.shadow_layer
+    assert realmedia._rounded_mask is components.rounded_mask
+    assert realmedia._assemble is components.assemble_rgba
+    assert realmedia._grade is components.grade_image
+    assert realmedia._vignette is components.vignette_image
+    assert realmedia._scrim is components.scrim_image
+
+    # 2. Unified WordCuedScene base class across word-cued chapters
+    for mod, cls_name in (
+        (anim01_opening, "Chapter01"),
+        (anim05_budget, "Chapter05"),
+        (anim06_origin, "Chapter06"),
+        (anim07_boycott, "Chapter07"),
+    ):
+        assert issubclass(getattr(mod, cls_name), common.WordCuedScene)
+
+    # 3. Unified sweepable RTL charts in components.charts shared by shots13_gtmi
+    assert shots13_gtmi.hbar is components.rtl_hbar_sweep
+    assert shots13_gtmi.ring is components.rtl_ring_sweep
+    assert shots13_gtmi.waffle is components.rtl_waffle_grid
+    assert shots13_gtmi.column is components.rtl_column_sweep
+    grp, fill0, fill1 = components.rtl_hbar_sweep(63.88, common.GOLD, (0, 0))
+    assert fill1.width > fill0.width and grp.width > 0
+    trk, l0, l1 = components.rtl_ring_sweep(36.31, common.TEAL, (0, 0))
+    assert trk.width > 0 and l0 is not None and l1 is not None
+    wf = components.rtl_waffle_grid(25.04, common.CORAL, (0, 0))
+    assert wf.width > 0
+    ctrk, c0, c1 = components.rtl_column_sweep(99.64, common.GREEN, 0.0)
+    assert c1.height > c0.height and ctrk.height > 0
+
+    # 4. Zero per-shot duplicates of _nest_ba_dot, pct_mark, qmark, _transition, _reveal_text
+    assert not hasattr(shots02_promises, "_nest_ba_dot")
+    assert shots02_promises.qmark is components.qmark
+    assert shots05_budget.pct_mark is components.pct_mark
+    assert shots05_budget.qmark is components.qmark
+    assert shots11_data._transition is components.transition_plate
+    assert shots11_data._reveal_text is components.reveal_text
+
+    # 5. Native Manim color_gradient in realmedia.gauge_dynamic
+    g_dyn = realmedia.gauge_dynamic((0, 0), 1.8, 46.42, common.GOLD, "#6B3800", "#FFF3D6")
+    assert len(g_dyn.submobjects) > 60
 
 
 # ---------------------------------------------------------------------------
@@ -231,7 +376,7 @@ def test_manim_smoke_render_frames():
     import build_video
 
     paths = build_video.render_smoke_stills(out_dir=Path("/tmp"))
-    assert len(paths) >= 2
+    assert len(paths) >= 3
     for p in paths:
         assert p.exists()
         with Image.open(p) as im:

@@ -225,7 +225,7 @@ class S20CloudQuestion(Scene):
         # helium13-C: the CERN corridor already carries S18/S19;
         # a third server wall in a row flattened the chapter.
         # Baghdad at night from the ISS (public domain, NASA --
-        # ch11_14/baghdad_night.jpg, IMAGE-SOURCES.md): the city's
+        # ch11_14/baghdad_night.jpg): the city's
         # own light network under the fork, no servers at all.
         plate_mob = ext_plate("../ch11_14/baghdad_night.jpg",
                               darken=0.60, tint=0.34,

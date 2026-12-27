@@ -34,7 +34,7 @@ class S77AppBreaksDayOne(Scene):
     الموبايل، وينقطع الاتصال بنص الطريق، فتعيد من الصفر», line
     59), not a card payment. Hero is a hand holding a phone
     (phone_blank.jpg, Santeri Viinamaki, CC BY-SA 4.0, documented
-    in IMAGE-SOURCES.md) with an upload-documents chip and a
+    with an upload-documents chip and a
     stalled progress bar; two icons only."""
     def construct(self):
         p = bg(A + "baghdad_arches_fix2.jpg", darken=0.62, tint=0.34,

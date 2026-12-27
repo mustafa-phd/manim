@@ -73,41 +73,23 @@ WORD_CUES = [
 ]
 
 
+from common import WordCuedScene, load_cue_times as _load_cue_times
+
+
 def load_cue_times():
     """ASR word times if present, else provisional preview times."""
-    asr = BUILD / "cues-ch01-asr.json"
-    if asr.exists():
-        data = json.loads(asr.read_text(encoding="utf-8"))
-        return {k: float(v["start"]) for k, v in data.items()}, "asr"
-    return {k: t for k, _w, t in WORD_CUES}, "provisional"
+    return _load_cue_times("cues-ch01-asr.json", WORD_CUES, build_dir=BUILD)
 
 
-class Chapter01(Scene):
+class Chapter01(WordCuedScene):
     animate_mode = True
     opening_mode = True
+    asr_file = "cues-ch01-asr.json"
+    word_cues = WORD_CUES
 
     def construct(self):
-        self.cue_times, self.cue_source = load_cue_times()
-        self._ordered = sorted(self.cue_times.items(), key=lambda kv: kv[1])
-        print(f"[cues] source={self.cue_source} cues={len(self.cue_times)}")
+        self.init_cues(build_dir=BUILD)
         for cls in (s.S01Hook, s.S02NoLaw, s.S03Pocket, s.S04Dollar,
                     s.S05Gtmi, s.S06Title, s.S07NameShrink, s.S08PaperMaze):
             self.build = lambda cls=cls: cls.build(self)
             cls.construct(self)
-
-    def at(self, cue_key):
-        """Sync to the cue word's absolute start; no-op if already past
-        (a late cue is reported, never silently absorbed)."""
-        target = self.cue_times[cue_key]
-        now = self.time
-        if target > now:
-            self.wait(target - now)
-        elif now - target > 1 / 30:
-            print(f"[cues] LATE {cue_key} by {now - target:.3f}s")
-
-    def dur(self, cue_key, cap=None):
-        """Span from this cue word to the next cue word (its own span)."""
-        start = self.cue_times[cue_key]
-        nxt = [t for _k, t in self._ordered if t > start]
-        span = (nxt[0] - start) if nxt else 1.2
-        return min(span, cap) if cap else span

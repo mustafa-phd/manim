@@ -21,9 +21,12 @@ from manim import (BOLD, DOWN, LEFT, RIGHT, UP, AnimationGroup, Arc, Circle, Das
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 from arabic_text import ar, shift_glyph_subpath, write_rtl, pop_in
-from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, crossfade_plate,
-                    ensure_logo, header, headline, icon, num, rtl_row,
-                    store_shot)
+from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
+                    VIOLET, build_plate_mob, cover_crop, crossfade_plate,
+                    ensure_logo, finish_plate_image, fit, grade_image, header,
+                    headline, icon, make_photo_card, num, open_asset_rgb,
+                    reveal_text, rtl_counter, rtl_row, scrim_image, store_shot,
+                    transition_plate, vignette_image)
 from shots09_science import badge_clear, label_plate
 from theme import C
 
@@ -37,73 +40,32 @@ PLATES.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------- plates
 def _open(name):
-    path = ASSETS / name
-    if not path.exists():
-        from media_selector import ensure_asset
-        ensure_asset(f"ch11_14/{name}", fetch_remote=False)
-    return Image.open(path).convert("RGB")
+    return open_asset_rgb(ASSETS, "ch11_14", name)
 
 
 def _cover(img, w, h, focal=(0.5, 0.5)):
     """Cover-crop to w x h keeping the focal point in frame."""
-    scale = max(w / img.width, h / img.height)
-    nw, nh = round(img.width * scale), round(img.height * scale)
-    img = img.resize((nw, nh), Image.LANCZOS)
-    x = min(max(round(focal[0] * nw - w / 2), 0), nw - w)
-    y = min(max(round(focal[1] * nh - h / 2), 0), nh - h)
-    return img.crop((x, y, x + w, y + h))
+    return cover_crop(img, w, h, focus=focal, center_mode=True)
 
 
 def _grade(img, darken=0.55, tint=0.35, sat=1.15, con=1.08):
-    img = ImageEnhance.Color(img).enhance(sat)
-    img = ImageEnhance.Contrast(img).enhance(con)
-    img = ImageEnhance.Brightness(img).enhance(darken)
-    return Image.blend(img, Image.new("RGB", img.size, INDIGO), tint)
+    return grade_image(img, darken=darken, tint=tint, sat=sat, con=con, tint_rgb=INDIGO)
 
 
 def _vignette(img, strength=0.5):
-    w, h = img.size
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).ellipse([-w * 0.25, -h * 0.35, w * 1.25, h * 1.35], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(w // 8))
-    dark = Image.new("RGB", (w, h), (6, 0, 18))
-    return Image.composite(img, Image.blend(img, dark, strength), mask)
+    return vignette_image(img, strength=strength, blur_div=8)
 
 
 def _scrim(img, side, strength, frac):
-    w, h = img.size
-    if side in ("left", "right"):
-        grad = Image.new("L", (w, 1), 0)
-        for x in range(w):
-            t = x / w
-            a = max(0.0, (frac - t) / frac) if side == "left" else max(0.0, (t - (1 - frac)) / frac)
-            grad.putpixel((x, 0), int(255 * strength * a * a))
-        grad = grad.resize((w, h))
-    else:
-        grad = Image.new("L", (1, h), 0)
-        for y in range(h):
-            t = y / h
-            a = max(0.0, (t - (1 - frac)) / frac) if side == "bottom" else max(0.0, (frac - t) / frac)
-            grad.putpixel((0, y), int(255 * strength * a * a))
-        grad = grad.resize((w, h))
-    return Image.composite(Image.new("RGB", (w, h), (8, 0, 24)), img, grad)
+    return scrim_image(img, side, strength, frac)
 
 
 def _finish(img, scrims):
-    img = _vignette(img)
-    for side, s, f in scrims:
-        img = _scrim(img, side, s, f)
-    return img
+    return finish_plate_image(img, scrims=scrims, vignette_strength=0.5)
 
 
 def _plate_mob(img, key):
-    out = PLATES / f"{key}.jpg"
-    if not out.exists():
-        img.save(out, quality=93)
-    mob = ImageMobject(str(out))
-    mob.set_width(14.222).set_height(8.0)
-    mob.set_z_index(-10)
-    return mob
+    return build_plate_mob(img, PLATES / f"{key}.jpg", quality=93, z_index=-10)
 
 
 def _key(*parts):
@@ -226,19 +188,13 @@ def photo_card(name, width, height, focal=(0.5, 0.5), darken=0.92,
     """Real photo as a framed hero panel (sharp, vivid, depth shadow).
     name may point across assets/real subfolders, e.g. ../ch08_10/bank.jpg"""
     key = f"card_{Path(name).stem}_{_key(name, width, height, focal, darken, tint, sat)}"
-    out = PLATES / f"{key}.jpg"
-    if not out.exists():
-        img = _grade(_cover(_open(name), round(width * 220), round(height * 220),
-                            focal), darken, tint, sat=sat)
-        img.save(out, quality=93)
-    mob = ImageMobject(str(out))
-    mob.set_width(width).set_height(height)
-    frame = Rectangle(width=width, height=height, stroke_color=border,
-                      stroke_width=3, stroke_opacity=0.85)
-    shadow = Rectangle(width=width, height=height, fill_color="#050010",
-                       fill_opacity=0.55, stroke_width=0)
-    shadow.shift([0.09, -0.09, 0])
-    return Group(shadow, mob, frame)
+    return make_photo_card(
+        _open(name), PLATES / f"{key}.jpg", width, height, focus=focal,
+        darken=darken, tint=tint, sat=sat, con=1.08, border=border,
+        border_width=3, rounded=False, shadow_color="#050010",
+        shadow_opacity=0.55, shadow_offset=(0.09, -0.09),
+        px_scale=220, sharpen=False, center_mode=True,
+    )
 
 
 def _app_screen():
@@ -471,22 +427,11 @@ def bignum(text, size=160, color=GOLD):
 
 
 def counter(value, size=150, color=GOLD, decimals=2):
-    """Animated counter; still state is the exact final value. The number
-    lands exactly on `value` when its cue word is spoken."""
-    from functools import partial
-    from manim import BOLD
-    mob = DecimalNumber(0, num_decimal_places=decimals,
-                        mob_class=partial(Text, font="Noto Kufi Arabic",
-                                          weight=BOLD),
-                        color=color, font_size=size)
-    mob._final_value = value
-    return mob
-
-
-def fit(mob, max_width):
-    if mob.width > max_width:
-        mob.scale(max_width / mob.width)
-    return mob
+    """Animated counter delegated to unified components.charts.rtl_counter."""
+    return rtl_counter(
+        value, size=size, color=color, decimal_places=decimals,
+        group_with_commas=False, use_font_size=True, initial_value=0,
+    )
 
 
 # ---------------------------------------------------------------- data viz
@@ -602,51 +547,12 @@ def np_origin(mob):
 
 
 # ---------------------------------------------------------------- cine
-def _transition(scene, plate_mob, run_time=0.55):
-    """Direct dissolve with ZERO dimming (Mustafa 2026-12-26): the
-    outgoing shot's words leave at full brightness in a single frame
-    (never faded/blackened), only the two background plates crossfade
-    (never through black), and the logo stays frontmost throughout.
-    Replaces common.crossfade_plate here, which faded the outgoing
-    words out (visible dimming)."""
-    ensure_logo(scene)
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is None:
-        scene.add(plate_mob)
-    else:
-        parts = list(prev.submobjects)
-        # sweep EVERYTHING except the logo and the outgoing plate:
-        # motion extras (arcs, travellers) are added outside the shot
-        # group and otherwise leak into the next shot
-        keep = {id(parts[0]), id(getattr(scene, "_logo_mob", None))}
-        for mob in list(scene.mobjects):
-            if id(mob) not in keep:
-                scene.remove(mob)
-        scene.play(FadeIn(plate_mob), run_time=run_time)
-        scene.remove(parts[0])
-        scene._prev_shot_group = None
-    ensure_logo(scene)
-
-
-def _reveal_text(scene, mob, run_time=0.9):
-    """Headline reveal, RTL, full brightness from the first frame:
-    a (text + trailing ؟) pair writes the text right-to-left first,
-    then the ؟ pops in at the left end."""
-    if isinstance(mob, VGroup) and len(mob.submobjects) == 2:
-        a, b = mob.submobjects
-        if abs(a.get_x() - b.get_x()) > 0.3:
-            right, left = (a, b) if a.get_x() > b.get_x() else (b, a)
-            scene.play(write_rtl(right), run_time=run_time)
-            scene.play(pop_in(left), run_time=0.3)
-            return
-    if isinstance(mob, VGroup):
-        scene.play(pop_in(mob, shift=UP * 0.18), run_time=0.6)
-        return
-    scene.play(write_rtl(mob), run_time=run_time)
+_transition = transition_plate
+_reveal_text = reveal_text
 
 
 def cine(scene, plate_mob, head, steps, hold=1.9,
-         head_x=0.45, head_max_width=10.6):
+         head_x=0.45, head_max_width=HEADLINE_MAX_WIDTH):
     """Settled still or word-cued animation of the same layout.
 
     steps: list of (mob, kind) or (mob, kind, final_mob). Kinds:

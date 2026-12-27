@@ -16,103 +16,11 @@ from manim import (DOWN, LEFT, RIGHT, UP, Arc, Circle, DashedVMobject, Dot, Grou
                    Rectangle, RoundedRectangle, Scene, VGroup)
 
 from arabic_text import shift_glyph_subpath
-from common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, headline, icon, rtl_row
+from common import (CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, headline, icon,
+                    rtl_column_sweep as column, rtl_hbar_sweep as hbar,
+                    rtl_ring_sweep as ring, rtl_row, rtl_waffle_grid as waffle)
 from shots11_data import (CREAM, big, bignum, cine, fit, gauge,
                           photo_card, plate, side_plate)
-
-
-
-# ------------------------------------------------ varied grammars
-def hbar(value, color, centre, width=8.6, height=0.66, scale=True):
-    """RTL horizontal bar: 0 at the right edge, 100 at the left,
-    fill width exactly value/100 of the track. Returns
-    (group, fill, fill_final) for cine sweep steps."""
-    cx, cy = centre
-    track = Rectangle(width=width, height=height, fill_color="#241447",
-                      fill_opacity=0.94, stroke_color="#5A4A8A",
-                      stroke_width=2).move_to([cx, cy, 0])
-    fill_final = Rectangle(width=width * value / 100.0, height=height,
-                           fill_color=color, fill_opacity=1,
-                           stroke_width=0)
-    fill_final.align_to(track, RIGHT).set_y(cy)
-    fill = Rectangle(width=0.03, height=height, fill_color=color,
-                     fill_opacity=1, stroke_width=0)
-    fill.align_to(track, RIGHT).set_y(cy)
-    parts = [track]
-    if scale:
-        zero = bignum("0", size=34, color=CREAM)
-        zero.next_to(track, DOWN, buff=0.16).align_to(track, RIGHT)
-        hundred = bignum("100", size=34, color=CREAM)
-        hundred.next_to(track, DOWN, buff=0.16).align_to(track, LEFT)
-        parts += [zero, hundred]
-    return VGroup(*parts), fill, fill_final
-
-
-def ring(value, color, centre, r=1.95):
-    """Percent ring: starts at 12 o'clock, sweeps clockwise
-    (mirrored for RTL reading) exactly value/100 of the circle."""
-    cx, cy = centre
-    track = Arc(radius=r, start_angle=math.pi / 2,
-                angle=-2 * math.pi, color="#3A4666", stroke_width=34,
-                stroke_opacity=0.85)
-    track.move_arc_center_to([cx, cy, 0])
-    lit = Arc(radius=r, start_angle=math.pi / 2,
-              angle=-2 * math.pi * value / 100.0, color=color,
-              stroke_width=38)
-    lit.move_arc_center_to([cx, cy, 0])
-    lit0 = Arc(radius=r, start_angle=math.pi / 2, angle=-0.01,
-               color=color, stroke_width=38)
-    lit0.move_arc_center_to([cx, cy, 0])
-    return VGroup(track), lit0, lit
-
-
-def waffle(value, color, centre, cell=0.44):
-    """100 dots in a complete framed 10x10 grid (helium7-D).
-    For 25 the lit dots form the top-right 5x5 QUARTER of the
-    square, so «ربع» reads at first glance; the other 75 stay
-    clearly visible pale dots on a dark panel, quadrant lines
-    divide the square into its four quarters."""
-    cx, cy = centre
-    lit_n = round(value)
-    dots = []
-    for r in range(10):
-        for c in range(10):  # c=0 is the rightmost column (RTL)
-            lit = (r < 5 and c < 5) if lit_n == 25 else \
-                (r * 10 + c < lit_n)
-            x = cx + (4.5 - c) * cell
-            y = cy + (4.5 - r) * cell
-            dots.append(Dot([x, y, 0], radius=0.15,
-                            color=color if lit else "#8FA3C8",
-                            fill_opacity=1 if lit else 0.85))
-    span = 10 * cell
-    panel = Rectangle(width=span + 0.62, height=span + 0.62,
-                      fill_color="#0D0221", fill_opacity=0.88,
-                      stroke_color=CREAM, stroke_width=3.5,
-                      stroke_opacity=0.9).move_to([cx, cy, 0])
-    vline = Line([cx, cy - span / 2 - 0.12, 0],
-                 [cx, cy + span / 2 + 0.12, 0], color=CREAM,
-                 stroke_width=2.5, stroke_opacity=0.55)
-    hline = Line([cx - span / 2 - 0.12, cy, 0],
-                 [cx + span / 2 + 0.12, cy, 0], color=CREAM,
-                 stroke_width=2.5, stroke_opacity=0.55)
-    return VGroup(panel, vline, hline, *dots)
-
-
-def column(value, color, x, base_y=-2.55, max_h=4.35, width=1.55):
-    """Proportional column on a shared baseline; height is
-    exactly value/100 of max_h. Returns (track, fill, fill_final)."""
-    track = Rectangle(width=width, height=max_h, fill_color="#241447",
-                      fill_opacity=0.75, stroke_color="#5A4A8A",
-                      stroke_width=2)
-    track.move_to([x, base_y + max_h / 2, 0])
-    fill_final = Rectangle(width=width, height=max_h * value / 100.0,
-                           fill_color=color, fill_opacity=1,
-                           stroke_width=0)
-    fill_final.align_to(track, DOWN).set_x(x)
-    fill = Rectangle(width=width, height=0.03, fill_color=color,
-                     fill_opacity=1, stroke_width=0)
-    fill.align_to(track, DOWN).set_x(x)
-    return track, fill, fill_final
 
 
 def chips_row(items, y, size=44):

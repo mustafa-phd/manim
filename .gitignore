@@ -1,6 +1,7 @@
 # Manim rendered media & caches
 media/
 build/stills/
+build/*.json
 *.mp4
 *.mov
 *.mkv
