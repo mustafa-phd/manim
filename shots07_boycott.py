@@ -30,7 +30,7 @@ class S45BoycottBlocs(Scene):
     name is colour-coded and sits on its own lit row of seats, the
     five lit rows are the hero - no wall of text."""
     def construct(self):
-        plate_mob = plate_crop("seats.jpg", (0.02, 0.30, 0.98, 1.0),
+        plate_mob = plate_crop("s45_boycott_blocs_chamber.jpg", (0.02, 0.30, 0.98, 1.0),
                                focus=(0.5, 0.5), flip=True, darken=0.58,
                                tint=0.28, sat=0.78,
                                scrims=(("top", 0.68, 0.42),
@@ -88,7 +88,7 @@ class S46WhyBoycott(Scene):
     one by one to 25; one reason sign at a time. Flat chair icons
     and stacked slabs deleted."""
     def construct(self):
-        plate_mob = plate2("../ch02_04/boardroom.jpg", focus=(0.5, 0.45),
+        plate_mob = plate2("s46_cabinet_expansion_25.jpg", focus=(0.5, 0.45),
                            darken=0.62, tint=0.24, sat=0.85,
                            scrims=(("top", 0.70, 0.44), ("bottom", 0.70, 0.42),
                                    ("left", 0.62, 0.48)),
@@ -174,7 +174,9 @@ class S47Attendance261(Scene):
     the 261 present fill the arcs from the right, the 68 absent
     are the left wedge; seats light up right-to-left in order."""
     def construct(self):
-        plate_mob = stage(glow=(45, 212, 191), cx=0.5)
+        plate_mob = plate2("s47_parliament_attendance_261.jpg", focus=(0.5, 0.45),
+                           darken=0.40, tint=0.44, sat=0.82, blur=3.0,
+                           scrims=(("top", 0.74, 0.36), ("bottom", 0.74, 0.36)))
         radii = [2.15, 2.45, 2.75, 3.05, 3.35, 3.65, 3.95]
         weights = [r for r in radii]
         counts = [round(329 * w / sum(weights)) for w in weights]
@@ -229,7 +231,7 @@ class S48BoycottersVsAbsent(Scene):
     untouched) and pushed outward so the scale tag between
     them is genuinely larger with air on every side."""
     def construct(self):
-        plate_mob = plate2("seats.jpg", focus=(0.62, 0.32), darken=0.42,
+        plate_mob = plate2("s48_boycotters_vs_absent.jpg", focus=(0.62, 0.32), darken=0.42,
                            tint=0.26, flip=True,  # fix2: new angle
                            scrims=(("bottom", 0.62, 0.38), ("top", 0.45, 0.32)))
         # ثمنطعش spoken; «أكثر من 15» deleted 2026-12-19.
@@ -433,7 +435,7 @@ class S50YasiriWarning(Scene):
     حسب النقل عنها 25 قسم على الأقل وعشرات الشعب، وبعض
     النقلات عنها أكثر من 75 شعبة."""
     def construct(self):
-        plate_mob = plate2("../ch08_10/archive_shelves.jpg", focus=(0.58, 0.45),
+        plate_mob = plate2("s50_yasiri_25_departments.jpg", focus=(0.58, 0.45),
                            darken=0.54, tint=0.32, sat=0.52, blur=3.2,
                            scrims=(("left", 0.78, 0.54), ("right", 0.72, 0.52),
                                    ("top", 0.68, 0.42),
@@ -497,7 +499,7 @@ class S51SecondFormula(Scene):
     report) -- never compared in height with the 25. Script
     line 37; the counting unit itself stays the open question."""
     def construct(self):
-        plate_mob = plate2("seats.jpg", focus=(0.5, 0.45), darken=0.34,
+        plate_mob = plate2("s51_second_formula_sections.jpg", focus=(0.5, 0.45), darken=0.34,
                            tint=0.50, sat=0.45, blur=8.0,
                            scrims=(("top", 0.74, 0.42),
                                    ("bottom", 0.80, 0.42)))
@@ -829,7 +831,7 @@ class S53ETwoBudgetDates(Scene):
     للثلاثاء تسعة وعشرين كانون الأول); the vertical rhythm
     is compressed so the strip breathes without crowding."""
     def construct(self):
-        plate_mob = plate2("../ch02_04/boardroom.jpg", focus=(0.5, 0.45),
+        plate_mob = plate2("s53e_budget_2027_dates.jpg", focus=(0.5, 0.45),
                            darken=0.40, tint=0.34, sat=0.72, blur=2.4,
                            scrims=(("top", 0.82, 0.46),
                                    ("bottom", 0.86, 0.48),
@@ -916,7 +918,7 @@ class S53FCelebrityAdFees(Scene):
     Plate: phone_blank.jpg (CC BY-SA 4.0, documented
     SOURCES-ch11_14), the blank screen as the missing rate."""
     def construct(self):
-        plate_mob = plate2("../ch08_10/phone_blank.jpg", focus=(0.5, 0.45),
+        plate_mob = plate2("s53f_celebrity_ad_fees.jpg", focus=(0.5, 0.45),
                            darken=0.42, tint=0.32, sat=0.70, blur=2.6,
                            scrims=(("top", 0.84, 0.48),
                                    ("bottom", 0.86, 0.48),
@@ -972,7 +974,7 @@ class S53CArticle19Retain80(Scene):
     إدارية والاحتفاظ بثمانين بالمية من إيراداتها; تشمل
     وزارة الاقتصاد الرقمي إذا انقرت؟"""
     def construct(self):
-        plate_mob = plate2("stamp_office.jpg", focus=(0.5, 0.5),
+        plate_mob = plate2("s53c_article19_retain80.jpg", focus=(0.5, 0.5),
                            darken=0.38, tint=0.34, sat=0.72, blur=2.6,
                            scrims=(("top", 0.82, 0.46), ("bottom", 0.86, 0.48),
                                    ("left", 0.62, 0.48), ("right", 0.62, 0.48)),

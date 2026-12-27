@@ -8,88 +8,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "realmedia"
-    ]
-  },
-  {
-    "path": "baghdad_nasa.jpg",
-    "query": "Baghdad Iraq satellite night lights NASA",
-    "context_ar": "صورة فضائية لبغداد ليلاً",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (orbital)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S54NotFromZero",
-      "S69NineYears"
-    ]
-  },
-  {
-    "path": "bank.jpg",
-    "query": "central bank classical building columns",
-    "context_ar": "البنك المركزي والنظام المصرفي",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (arch)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S81d2Small",
-      "S81dLocal"
-    ]
-  },
-  {
-    "path": "binders.jpg",
-    "query": "office ring binders archive folders",
-    "context_ar": "ملفات الدراسة والصلاحيات",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S56TheCompany"
-    ]
-  },
-  {
-    "path": "bridge_night.jpg",
-    "query": "suspension bridge night river lights",
-    "context_ar": "جسر ليلي مضاء — ثلاثة اختبارات",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Chain_Bridge.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "CC BY 2.0",
-    "attribution": "Paul Mannix via Wikimedia Commons (File:Chain Bridge.jpg)",
-    "width": 1024,
-    "height": 685,
-    "shots": [
-      "S61ToolsExisted"
-    ]
-  },
-  {
-    "path": "card_laptop.jpg",
-    "query": "credit card laptop online shopping payment",
-    "context_ar": "الدفع الإلكتروني وبوابات البطاقات",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (commerce)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S81CommissionCap",
-      "S81bSaleEffect"
     ]
   },
   {
@@ -101,15 +28,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (office)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S41BothExplain",
-      "S46WhyBoycott",
-      "S53ETwoBudgetDates",
-      "S85WhoIsResponsible",
-      "S92bDataGovernance",
-      "S94NoMinisterNoBudget"
+      "S41BothExplain"
     ]
   },
   {
@@ -121,8 +48,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (commerce)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "shots04_money"
     ]
@@ -136,10 +68,14 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (commerce)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S103Services64",
       "S28SalesNotProfit"
     ]
   },
@@ -154,6 +90,11 @@
     "attribution": "Alfarqadi Studio Procedural Plate (fg_cash)",
     "width": 720,
     "height": 720,
+    "plate_width": 720,
+    "plate_height": 720,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S25WhoPays"
     ]
@@ -169,6 +110,11 @@
     "attribution": "Alfarqadi Studio Procedural Plate (fg_cash)",
     "width": 720,
     "height": 720,
+    "plate_width": 720,
+    "plate_height": 720,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S25WhoPays"
     ]
@@ -184,6 +130,11 @@
     "attribution": "Alfarqadi Studio Procedural Plate (fg_coin)",
     "width": 720,
     "height": 720,
+    "plate_width": 720,
+    "plate_height": 720,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "shots02_promises"
     ]
@@ -197,8 +148,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (science)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S13SameName"
     ]
@@ -212,8 +168,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (commerce)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S25WhoPays",
       "realmedia"
@@ -230,6 +191,11 @@
     "attribution": "Alfarqadi Studio Procedural Plate (fg_droplet)",
     "width": 720,
     "height": 720,
+    "plate_width": 720,
+    "plate_height": 720,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "shots02_promises"
     ]
@@ -243,8 +209,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (orbital)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S22OutsideTax"
     ]
@@ -258,8 +229,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S09IraqPass"
     ]
@@ -273,11 +249,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (security)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S09IraqPass",
-      "S13SameName"
+      "S09IraqPass"
     ]
   },
   {
@@ -291,6 +271,11 @@
     "attribution": "Alfarqadi Studio Procedural Plate (fg_funnel)",
     "width": 720,
     "height": 720,
+    "plate_width": 720,
+    "plate_height": 720,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S26MarketReality"
     ]
@@ -304,8 +289,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "shots02_promises"
     ]
@@ -319,8 +309,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S11Counting"
     ]
@@ -334,12 +329,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (market)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S29TheMath",
-      "S29bImpossible840",
-      "S83NoDisputeMechanism",
       "shots02_promises"
     ]
   },
@@ -352,8 +350,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (market)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S25WhoPays"
     ]
@@ -369,6 +372,11 @@
     "attribution": "Alfarqadi Studio Procedural Plate (fg_column)",
     "width": 720,
     "height": 720,
+    "plate_width": 720,
+    "plate_height": 720,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "shots04_money"
     ]
@@ -382,10 +390,215 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S17Cash94"
+    ]
+  },
+  {
+    "path": "ch02_04/s12_ur_portal_1048.jpg",
+    "query": "network fiber switch rack government portal",
+    "context_ar": "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S12Total1048"
+    ]
+  },
+  {
+    "path": "ch02_04/s13_iraqpass_identity.jpg",
+    "query": "biometric digital identity smartphone authentication",
+    "context_ar": "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (security)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S13SameName"
+    ]
+  },
+  {
+    "path": "ch02_04/s16_digital_dinar_coin.jpg",
+    "query": "Iraqi dinar currency digital finance macro",
+    "context_ar": "مشروع الدينار الرقمي حصراً بيد البنك المركزي العراقي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S16DigitalDinar"
+    ]
+  },
+  {
+    "path": "ch02_04/s18_iraqi_cloud_promise.jpg",
+    "query": "modern cloud computing server aisle blue lighting",
+    "context_ar": "الوعد الثالث: بناء سحابة عراقية داخل البلد",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S18CloudPromise"
+    ]
+  },
+  {
+    "path": "ch02_04/s19_datacenter_transfer_2025.jpg",
+    "query": "server rack fiber patch panel cabling",
+    "context_ar": "انتقال مهام مركز البيانات الوطني بتشرين الثاني 2025",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/aa/Panduit_Pan-Net_Cable_Management_System_front.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY-SA 3.0",
+    "attribution": "BrokenSphere via Wikimedia Commons (File:Panduit Pan-Net Cable Management System front.JPG)",
+    "width": 2448,
+    "height": 3264,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S19CloudExists"
+    ]
+  },
+  {
+    "path": "ch02_04/s19_national_cloud_2023.jpg",
+    "query": "data center server hall enterprise infrastructure",
+    "context_ar": "مشروع السحابة الوطنية المرحلة الأولى آب 2023",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S19CloudExists"
+    ]
+  },
+  {
+    "path": "ch02_04/s19b_cloud_timeline_infrastructure.jpg",
+    "query": "cloud server room dark aisle architecture",
+    "context_ar": "مسار البنية السحابية والتفاهمات غير الملزمة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S19bGoogleCommerce"
+    ]
+  },
+  {
+    "path": "ch02_04/s20_cloud_parallel_or_continue.jpg",
+    "query": "Baghdad city lights night aerial urban network",
+    "context_ar": "هل تستكمل الوزارة السحابة القائمة أم تفتح مشروعاً موازياً؟",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S20CloudQuestion"
+    ]
+  },
+  {
+    "path": "ch02_04/s21b_dinar_exchange_rate.jpg",
+    "query": "Iraqi dinar banknotes currency exchange desk",
+    "context_ar": "تحويل تقدير التجارة الإلكترونية بسعر صرف الدينار العراقي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S21bDinarConversion"
+    ]
+  },
+  {
+    "path": "ch02_04/s29b_ecommerce_tax_ceiling.jpg",
+    "query": "local commercial bazaar market stalls commerce",
+    "context_ar": "السقف الحسابي لضريبة التجارة الإلكترونية مقابل المليارات",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (market)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S29bImpossible840"
     ]
   },
   {
@@ -397,8 +610,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "shots02_promises"
     ]
@@ -412,25 +630,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S09IraqPass"
-    ]
-  },
-  {
-    "path": "ch02_04/scene_s26_helium12.jpg",
-    "query": "social media commerce smartphone market",
-    "context_ar": "واقع التجارة الإلكترونية والدفع عند الاستلام",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (commerce)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S25WhoPays"
     ]
   },
   {
@@ -442,12 +650,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S11Counting",
-      "S12Total1048",
-      "S19CloudExists"
+      "S11Counting"
     ]
   },
   {
@@ -459,12 +670,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S14UnifyOrRepeat",
-      "S18CloudPromise",
-      "S19CloudExists"
+      "S14UnifyOrRepeat"
     ]
   },
   {
@@ -476,11 +690,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S14UnifyOrRepeat",
-      "S19bGoogleCommerce"
+      "S14UnifyOrRepeat"
     ]
   },
   {
@@ -492,8 +710,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S15ZeroCash"
     ]
@@ -507,8 +730,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S68Merged2015"
     ]
@@ -522,8 +750,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S43CvMinistries"
     ]
@@ -537,24 +770,33 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (arch)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S25WhoPays",
-      "S37Timeline"
+      "S25WhoPays"
     ]
   },
   {
     "path": "ch05_07/container_lift.jpg",
     "query": "shipping container crane port logistics",
     "context_ar": "حاوية شحن — إيرادات الكمارك 2.6 تريليون",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Navy_Elevated_Causeway_System_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "soldiersmediacenter via Wikimedia Commons (File:Navy Elevated Causeway System 2.jpg)",
+    "width": 2000,
+    "height": 1339,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "shots05_budget"
     ]
@@ -568,8 +810,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S53PostsBeforeBudget"
     ]
@@ -585,6 +832,11 @@
     "attribution": "Alfarqadi Studio Procedural Plate (fg_badge)",
     "width": 720,
     "height": 720,
+    "plate_width": 720,
+    "plate_height": 720,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S43CvMinistries"
     ]
@@ -598,8 +850,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S53DTax20CancelledVs10"
     ]
@@ -608,13 +865,18 @@
     "path": "ch05_07/door_open.jpg",
     "query": "open wooden door hallway light",
     "context_ar": "باب الجلسة — المقاطعون مقابل الغائبين",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (arch)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Hallway%2C_Log_Cabin_Association_Elementary_School%2C_Barkers_Creek%2C_NC_%2839684209853%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC0",
+    "attribution": "Warren LeMay from Cincinnati, OH, United States via Wikimedia Commons (File:Hallway, Log Cabin Association Elementary School, Barkers Creek, NC (39684209853).jpg)",
+    "width": 3024,
+    "height": 4032,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S48BoycottersVsAbsent"
     ]
@@ -628,8 +890,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S53BBudgetTax10"
     ]
@@ -643,12 +910,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S40TwoStories",
-      "S94NoMinisterNoBudget",
-      "S96DedicatedMinistry"
+      "S40TwoStories"
     ]
   },
   {
@@ -657,11 +927,16 @@
     "context_ar": "التقارير الإعلامية والصحافة",
     "source_type": "remote",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/52/The_price_of_Irish_tithes%21%21%21_%28BM_1868%2C0808.12322%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "Public domain",
-    "attribution": "Print made by: Robert Seymour\n\nPrinted by: Maguire, Lemercier &amp; Co\nPublished via Wikimedia Commons (File:The price of Irish tithes!!! (BM 1868,0808.12322).jpg)",
-    "width": 1600,
-    "height": 1278,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f5/FHM-282358_Hitler_Youth_%28Hitlerjugend%29_HQ-building_Berlin_%28Haus_der_Reichsjugendfuhrung%3F_Ost-Berlin_c_1933-36%29_Press_office_uniformed_boys_HJ_swastika_flag_papers_BDM_chart._Nazi_propaganda_photo_%28Frihedsmuseet_Nationalmuseet_Denmark%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Uncredited author. No known copyright restrictions. via Wikimedia Commons (File:FHM-282358 Hitler Youth (Hitlerjugend) HQ-building Berlin (Haus der Reichsjugendfuhrung? Ost-Berlin c 1933-36) Press office uniformed boys HJ swastika flag papers BDM chart. Nazi propaganda photo (Frihedsmuseet Nationalmuseet Denmark).jpg)",
+    "width": 3798,
+    "height": 2774,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S93bAhmedKazem"
     ]
@@ -675,25 +950,31 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S32OilShare",
-      "S33bHalfOilDay",
-      "S36WhyMinistry"
-    ]
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "used_by": []
   },
   {
     "path": "ch05_07/planning_desk.jpg",
     "query": "architectural planning desk documents",
     "context_ar": "التخطيط ودراسة الجدوى",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (office)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Beverly_Shores_Hotel%2C_circa_1945_-_Beverly_Shores%2C_Indiana_%284150210702%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY 2.0",
+    "attribution": "Steve Shook from Moscow, Idaho, USA via Wikimedia Commons (File:Beverly Shores Hotel, circa 1945 - Beverly Shores, Indiana (4150210702).jpg)",
+    "width": 1617,
+    "height": 1019,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S38Overlap"
     ]
@@ -702,49 +983,321 @@
     "path": "ch05_07/portcrane.jpg",
     "query": "shipping port gantry cranes containers",
     "context_ar": "موانئ وكمارك — الإيرادات غير النفطية",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/af/Container-port_in_Buenos_Aires.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY 2.0",
+    "attribution": "Dan DeLuca via Wikimedia Commons (File:Container-port in Buenos Aires.jpg)",
+    "width": 1680,
+    "height": 1116,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S33NonOilTotal"
+    ]
+  },
+  {
+    "path": "ch05_07/s33b_half_oil_day_export.jpg",
+    "query": "oil terminal export pipeline industrial dusk",
+    "context_ar": "مقارنة العائد الضريبي الرقمي بنصف يوم تصدير نفط",
     "source_type": "procedural-cinematic",
     "source_domain": "procedural://alfarqadi-indigo",
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S33NonOilTotal"
+      "S33bHalfOilDay"
+    ]
+  },
+  {
+    "path": "ch05_07/s35_digital_vs_oil_gap.jpg",
+    "query": "cargo port shipping containers industrial twilight",
+    "context_ar": "فجوة العائد الرقمي عن الإيرادات النفطية والكمارك",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S35FarFromSecond"
+    ]
+  },
+  {
+    "path": "ch05_07/s36_why_ministry_born.jpg",
+    "query": "Baghdad petroleum energy infrastructure skyline",
+    "context_ar": "إذا المنصات قائمة والكاش سائد فلماذا وُلدت الوزارة؟",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S36WhyMinistry"
+    ]
+  },
+  {
+    "path": "ch05_07/s37_ministry_origin_timeline.jpg",
+    "query": "Baghdad historic arched street perspective",
+    "context_ar": "الخط الزمني لنشأة فكرة الوزارة من نيسان 2025 حتى حزيران 2026",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (arch)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S37Timeline"
+    ]
+  },
+  {
+    "path": "ch05_07/s45_boycott_blocs_chamber.jpg",
+    "query": "parliament plenary hall empty rows seats",
+    "context_ar": "الكتل النيابية المقاطعة لجلسة استكمال الكابينة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (parliament)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S45BoycottBlocs"
+    ]
+  },
+  {
+    "path": "ch05_07/s46_cabinet_expansion_25.jpg",
+    "query": "cabinet council conference table government hall",
+    "context_ar": "الاعتراض على توسيع الحكومة إلى 25 وزيراً وسط الأزمة المالية",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Ford_A4203_NLGRF_photo_contact_sheet_%281975-04-24%29%28Gerald_Ford_Library%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "White House Photographic Office (WHPO) - Fitz-Patrick via Wikimedia Commons (File:Ford A4203 NLGRF photo contact sheet (1975-04-24)(Gerald Ford Library).jpg)",
+    "width": 1687,
+    "height": 2185,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S46WhyBoycott"
+    ]
+  },
+  {
+    "path": "ch05_07/s47_parliament_attendance_261.jpg",
+    "query": "legislative assembly chamber semicircle auditorium",
+    "context_ar": "حضور 261 نائباً وغياب 68 من أصل 329 في جلسة التصويت",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (parliament)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S47Attendance261"
+    ]
+  },
+  {
+    "path": "ch05_07/s48_boycotters_vs_absent.jpg",
+    "query": "parliament chamber benches aisle perspective",
+    "context_ar": "الفارق بين النواب المقاطعين المعلنين والغائبين لأسباب أخرى",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (parliament)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S48BoycottersVsAbsent"
+    ]
+  },
+  {
+    "path": "ch05_07/s50_yasiri_25_departments.jpg",
+    "query": "government archive folders bureaucratic shelves",
+    "context_ar": "تحذير هيام الياسري من 25 قسماً و75 شعبة إدارية جديدة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S50YasiriWarning"
+    ]
+  },
+  {
+    "path": "ch05_07/s51_second_formula_sections.jpg",
+    "query": "parliament press conference podium hall",
+    "context_ar": "الصيغة الثانية المنقولة عن المؤتمر: 25 قسماً وعشرات الشعب",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (parliament)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S51SecondFormula"
+    ]
+  },
+  {
+    "path": "ch05_07/s53c_article19_retain80.jpg",
+    "query": "official decree seal stamp government document",
+    "context_ar": "المادة 19 وصلاحية الاحتفاظ بثمانين بالمئة من الإيرادات",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/91/Creating_Seal_of_the_President_of_Ukraine.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "Unknown authorUnknown author via Wikimedia Commons (File:Creating Seal of the President of Ukraine.jpg)",
+    "width": 400,
+    "height": 325,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S53CArticle19Retain80"
+    ]
+  },
+  {
+    "path": "ch05_07/s53e_budget_2027_dates.jpg",
+    "query": "government ministry meeting room schedule",
+    "context_ar": "تواريخ مناقشة مشروع موازنة 2027 في مجلس الوزراء",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (office)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S53ETwoBudgetDates"
+    ]
+  },
+  {
+    "path": "ch05_07/s53f_celebrity_ad_fees.jpg",
+    "query": "smartphone social media advertisement screen",
+    "context_ar": "رسوم إعلانات السوشال ميديا والمشاهير خارج الموازنة المعلنة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S53FCelebrityAdFees"
     ]
   },
   {
     "path": "ch05_07/seats.jpg",
     "query": "parliament chamber rows of seats",
     "context_ar": "قاعة مجلس النواب والتصويت والمقاطعة",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (parliament)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/ff/Clan_Maclean_in_The_Scottish_Nation_by_William_Anderson_%281877%29.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "William Anderson via Wikimedia Commons (File:Clan Maclean in The Scottish Nation by William Anderson (1877).png)",
+    "width": 504,
+    "height": 1020,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S42VoteFirstMinister",
-      "S45BoycottBlocs",
-      "S48BoycottersVsAbsent",
-      "S51SecondFormula"
+      "S48BoycottersVsAbsent"
     ]
   },
   {
     "path": "ch05_07/stamp_office.jpg",
     "query": "rubber stamp official office desk",
     "context_ar": "ختم القرار الرسمي 590 مقابل 950",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Ford_B0605_NLGRF_photo_contact_sheet_%281976-06-30%29%28Gerald_Ford_Library%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "White House Photographic Office (WHPO) - Fitz-Patrick via Wikimedia Commons (File:Ford B0605 NLGRF photo contact sheet (1976-06-30)(Gerald Ford Library).jpg)",
+    "width": 1668,
+    "height": 2154,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S52Number950vs590",
-      "S53CArticle19Retain80"
+      "S52Number950vs590"
     ]
   },
   {
@@ -756,8 +1309,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S44CvVerdict"
     ]
@@ -766,16 +1324,20 @@
     "path": "ch05_07/terminal_cranes.jpg",
     "query": "container terminal port cranes sunset",
     "context_ar": "محطة حاويات — مقارنة حجم التجارة الإلكترونية",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/London_Gateway_Container_Terminal_at_Sunset_-_geograph.org.uk_-_4694004.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "CC BY-SA 2.0",
-    "attribution": "Christine Matthews via Wikimedia Commons (File:London Gateway Container Terminal at Sunset - geograph.org.uk - 4694004.jpg)",
-    "width": 1400,
-    "height": 933,
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (industrial)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S21TradeJump",
-      "S35FarFromSecond"
+      "S21TradeJump"
     ]
   },
   {
@@ -787,8 +1349,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "shots02_promises"
     ]
@@ -802,11 +1369,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S08PaperMaze",
-      "S50YasiriWarning"
+      "S08PaperMaze"
     ]
   },
   {
@@ -818,23 +1389,53 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (arch)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S77AppBreaksDayOne"
+    ]
+  },
+  {
+    "path": "ch08_10/baghdad_nasa.jpg",
+    "query": "Baghdad Iraq satellite night lights NASA",
+    "context_ar": "صورة فضائية لبغداد ليلاً",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (orbital)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S54NotFromZero"
     ]
   },
   {
     "path": "ch08_10/bank.jpg",
     "query": "central bank classical building columns",
     "context_ar": "البنك المركزي والنظام المصرفي",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (arch)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/fc/Greenwich_Savings_Bank_Building_Haier_Building.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Beyond My Ken via Wikimedia Commons (File:Greenwich Savings Bank Building Haier Building.jpg)",
+    "width": 1663,
+    "height": 1836,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S53PostsBeforeBudget"
     ]
@@ -848,11 +1449,55 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S112FeasibilityStudy",
-      "S115DraftMustSettle"
+      "S56TheCompany"
+    ]
+  },
+  {
+    "path": "ch08_10/bridge_night.jpg",
+    "query": "suspension bridge night river lights",
+    "context_ar": "جسر ليلي مضاء — ثلاثة اختبارات",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S61ToolsExisted"
+    ]
+  },
+  {
+    "path": "ch08_10/datacenter2.jpg",
+    "query": "server infrastructure rack technology",
+    "context_ar": "البنية التقنية للوزارة والعقبات",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S67Founded2003"
     ]
   },
   {
@@ -864,8 +1509,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S57StaffWithoutAssets"
     ]
@@ -881,6 +1531,11 @@
     "attribution": "Gottscho-Schleisner, Inc., photographer via Wikimedia Commons (File:EssoOfficeBatonRouge1950.jpg)",
     "width": 506,
     "height": 385,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S66NoExplanation"
     ]
@@ -896,6 +1551,11 @@
     "attribution": "Pittigrilli via Wikimedia Commons (File:RJ-45 Ethernet socket on Lenovo T410 Laptop (cropped).jpg)",
     "width": 1778,
     "height": 1088,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S86SameSlogan"
     ]
@@ -909,8 +1569,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (network)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S93ScatteredFields"
     ]
@@ -924,8 +1589,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (law)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S74CourtCase"
     ]
@@ -934,28 +1604,58 @@
     "path": "ch08_10/lab.jpg",
     "query": "scientific research laboratory equipment",
     "context_ar": "مختبرات البحث العلمي وممكنات الابتكار",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c8/M_Faraday_Lab_H_Moore.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "Public domain",
-    "attribution": "Harriet Jane Moore via Wikimedia Commons (File:M Faraday Lab H Moore.jpg)",
-    "width": 1361,
-    "height": 917,
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (science)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S104Enablers36"
+    ]
+  },
+  {
+    "path": "ch08_10/market_baghdad.jpg",
+    "query": "local bazaar market shops Iraq",
+    "context_ar": "السوق العراقي وحركة البيع اليومية",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (market)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S81cPlanLimits"
     ]
   },
   {
     "path": "ch08_10/mutanabbi_backs.jpg",
     "query": "crowd walking street market Baghdad",
     "context_ar": "المواطنون والموظفون في الشارع العراقي",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/63/Bahar_%282599760344%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "CC BY-SA 2.0",
-    "attribution": "runran via Wikimedia Commons (File:Bahar (2599760344).jpg)",
-    "width": 1471,
-    "height": 2215,
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (market)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S52bStaff300to600"
     ]
@@ -969,8 +1669,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S56TheCompany"
     ]
@@ -979,13 +1684,18 @@
     "path": "ch08_10/paper_stack.jpg",
     "query": "thick stack of printed report pages",
     "context_ar": "دراسة الجدوى — 133 صفحة",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/93/Canadian_forest_industries_1880-1881_%281881%29_%2820523392795%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "No restrictions",
+    "attribution": "Internet Archive Book Images via Wikimedia Commons (File:Canadian forest industries 1880-1881 (1881) (20523392795).jpg)",
+    "width": 3280,
+    "height": 1380,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S39Study133"
     ]
@@ -999,26 +1709,75 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S23AppTaxLaw",
-      "S53FCelebrityAdFees"
+      "S23AppTaxLaw"
+    ]
+  },
+  {
+    "path": "ch08_10/phone_paper_fix.jpg",
+    "query": "smartphone beside paper form desk",
+    "context_ar": "تقديم إلكتروني ثم مراجعة بالورق",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S79ElectronicThenPaper"
     ]
   },
   {
     "path": "ch08_10/phone_upload_crop.jpg",
     "query": "smartphone screen document upload",
     "context_ar": "تطبيق حكومي يتعطل من أول يوم",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/97/AppfloodFullScreenInterstitial.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "CC BY-SA 3.0",
-    "attribution": "FriscoFoodie at English Wikipedia via Wikimedia Commons (File:AppfloodFullScreenInterstitial.png)",
-    "width": 1181,
-    "height": 730,
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S77AppBreaksDayOne"
+    ]
+  },
+  {
+    "path": "ch08_10/researcher_fix2.jpg",
+    "query": "scientist researcher laboratory microscope",
+    "context_ar": "كوادر هيئة البحث العلمي ومستقبل البحث",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Scientists_use_a_low_temperature_scanning_electron_microscope_%28LT-SEM%29_to_view_anatomical_structures_needed_to_identify_nematodes_like_the_Parasitorhabditis_-_USDA-ARS.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY 2.0",
+    "attribution": "U.S. Department of Agriculture via Wikimedia Commons (File:Scientists use a low temperature scanning electron microscope (LT-SEM) to view anatomical structures needed to identify nematodes like the Parasitorhabditis - USDA-ARS.jpg)",
+    "width": 2700,
+    "height": 1777,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S65NotCosmetic"
     ]
   },
   {
@@ -1030,10 +1789,395 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (science)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S93ScatteredFields"
+    ]
+  },
+  {
+    "path": "ch08_10/s55_seven_directorates_org.jpg",
+    "query": "modern government technology command center servers",
+    "context_ar": "سبع دوائر جديدة مجالاتها الاقتصاد الرقمي والحوكمة والذكاء الاصطناعي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S55SevenDirectorates"
+    ]
+  },
+  {
+    "path": "ch08_10/s62_ministry_name_shrunk.jpg",
+    "query": "parliament legislative chamber nameplate hall",
+    "context_ar": "اختصار اسم الوزارة وإسقاط العلوم والتكنولوجيا من الواجهة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (parliament)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S62NameShrunk"
+    ]
+  },
+  {
+    "path": "ch08_10/s69_nine_years_limbo.jpg",
+    "query": "Baghdad night aerial urban grid lights",
+    "context_ar": "تسع سنوات معلّقة بلا غطاء قانوني من 2015 حتى قانون 17/2024",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (orbital)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S69NineYears"
+    ]
+  },
+  {
+    "path": "ch08_10/s71_four_thousand_researchers.jpg",
+    "query": "Iraqi citizens professionals street crowd Baghdad",
+    "context_ar": "نحو 4000 موظف وباحث في هيئة البحث العلمي حسب الكوادر",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (market)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S71FourThousand"
+    ]
+  },
+  {
+    "path": "ch08_10/s73_pm_allowances_guarantee.jpg",
+    "query": "official government directive signature pen desk",
+    "context_ar": "توجيه رئيس الوزراء بضمان مخصصات وامتيازات المنقولين",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S73PmGuarantee"
+    ]
+  },
+  {
+    "path": "ch08_10/s76_scientific_research_future.jpg",
+    "query": "scientific laboratory researcher equipment optics",
+    "context_ar": "مصير البحث العلمي بين المشاريع الاقتصادية وخشية التهميش",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (science)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S76ResearchFuture"
+    ]
+  },
+  {
+    "path": "ch08_10/s78_internet_legacy_training.jpg",
+    "query": "legacy telecommunication server rack office",
+    "context_ar": "العقبات العملية: ضعف الإنترنت والأنظمة القديمة ونقص التدريب",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S78ThreeObstacles"
+    ]
+  },
+  {
+    "path": "ch08_10/s80_global_payment_gateways.jpg",
+    "query": "global night city lights network from space",
+    "context_ar": "بوابات الدفع العالمية مثل سترايب وباي بال غير متوفرة في العراق",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e4/Persian_Gulf_at_Night.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "Astronaut photograph from NASA ISS via Wikimedia Commons (File:Persian Gulf at Night.jpg)",
+    "width": 720,
+    "height": 525,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S80GatewaysUnavailable"
+    ]
+  },
+  {
+    "path": "ch08_10/s81_gateway_commission_cap.jpg",
+    "query": "online payment credit card laptop ecommerce",
+    "context_ar": "سقف عمولة بوابات الدفع المرخصة 3% مع الرسوم الثابتة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (commerce)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S81CommissionCap"
+    ]
+  },
+  {
+    "path": "ch08_10/s81b_international_sale_fee.jpg",
+    "query": "international card payment terminal laptop desk",
+    "context_ar": "أثر العمولة والرسوم الثابتة على عملية بيع دولي بمئة ألف دينار",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (commerce)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S81bSaleEffect"
+    ]
+  },
+  {
+    "path": "ch08_10/s81d2_small_ticket_fee.jpg",
+    "query": "retail banking counter financial transaction",
+    "context_ar": "أثر الرسم الثابت على المشتريات الصغيرة دون خمسة آلاف دينار",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S81d2Small"
+    ]
+  },
+  {
+    "path": "ch08_10/s81d_local_card_sale.jpg",
+    "query": "bank institution columns financial district",
+    "context_ar": "عمولة البطاقات المحلية على المبيعات داخل العراق",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c0/M%26T_Bank_Kenmore_Branch_-_former_First_National_Bank_of_Kenmore_-_Kenmore%2C_New_York_-_20220331.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Andre Carrotflower via Wikimedia Commons (File:M&T Bank Kenmore Branch - former First National Bank of Kenmore - Kenmore, New York - 20220331.jpg)",
+    "width": 2850,
+    "height": 2138,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S81dLocal"
+    ]
+  },
+  {
+    "path": "ch08_10/s81e_merchant_alternatives.jpg",
+    "query": "Iraqi local shops market merchants street",
+    "context_ar": "بدائل الدفع المتاحة للتاجر العراقي وشروط كل منصة",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/5c/Hornsea_War_Memorial.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Memorialman via Wikimedia Commons (File:Hornsea War Memorial.jpg)",
+    "width": 3419,
+    "height": 1386,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S81eAlternatives"
+    ]
+  },
+  {
+    "path": "ch08_10/s82_ecommerce_regulation_2025.jpg",
+    "query": "commercial marketplace shops digital commerce Iraq",
+    "context_ar": "نظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (market)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S82EcommerceSystem"
+    ]
+  },
+  {
+    "path": "ch08_10/s83_payment_dispute_gap.jpg",
+    "query": "traditional bazaar merchant buyer marketplace",
+    "context_ar": "غياب آلية خاصة لحل نزاعات الدفع الإلكتروني بين التاجر والمشتري",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (market)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S83NoDisputeMechanism"
+    ]
+  },
+  {
+    "path": "ch08_10/s84_ai_power_cooling_compute.jpg",
+    "query": "high performance computing server corridor cooling",
+    "context_ar": "متطلبات دائرة الذكاء الاصطناعي: قواعد بيانات مفتوحة وكهرباء وتبريد",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S84AiNeedsGround"
+    ]
+  },
+  {
+    "path": "ch08_10/s85_four_authorities_mandate.jpg",
+    "query": "institutional governance conference hall table",
+    "context_ar": "توزّع الصلاحيات بين الوزارة الجديدة والاتصالات وهيئة الإعلام والمركزي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (office)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S85WhoIsResponsible"
+    ]
+  },
+  {
+    "path": "ch08_10/s86_digital_sovereignty_center.jpg",
+    "query": "network operations data center blue server racks",
+    "context_ar": "مركز بغداد الرقمي وتقاطع شعار السيادة الرقمية بين الوزارتين",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S86SameSlogan"
+    ]
+  },
+  {
+    "path": "ch08_10/s90_unified_hall_servers.jpg",
+    "query": "enterprise data center aisle illuminated racks",
+    "context_ar": "تجميع بيانات الدولة والمواطنين تحت سقف واحد وتطبيق موحد",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S89WhoSeesData"
     ]
   },
   {
@@ -1045,25 +2189,55 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S89WhoSeesData"
+      "S60BuiltOnTransferred"
     ]
   },
   {
-    "path": "ch08_10/servers_noir.jpg",
-    "query": "dark server room network rack lights",
-    "context_ar": "خوادم مراكز البيانات والسيادة الرقمية",
+    "path": "ch08_10/signing_directive_fix.jpg",
+    "query": "hand signing official directive paper",
+    "context_ar": "توجيه رئيس الوزراء وقانون 17/2024",
     "source_type": "procedural-cinematic",
     "source_domain": "procedural://alfarqadi-indigo",
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S86SameSlogan"
+      "S70Law17"
+    ]
+  },
+  {
+    "path": "ch08_10/univ_gate_baghdad.jpg",
+    "query": "University of Baghdad campus architecture",
+    "context_ar": "بوابة الجامعة — احتجاجات هيئة البحث العلمي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (arch)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S72Protests"
     ]
   },
   {
@@ -1075,8 +2249,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S109JordanOneEntity"
     ]
@@ -1090,12 +2269,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S112FeasibilityStudy",
-      "S118TransparentAccount",
-      "S123Year2015"
+      "S112FeasibilityStudy"
     ]
   },
   {
@@ -1107,16 +2289,16 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S04Dollar",
-      "S100CompetitorNotUnifier",
-      "S102GtmiRecall",
-      "S107RealProblem",
-      "S121bWhoPaysWhoBenefits",
-      "S16DigitalDinar",
-      "S20CloudQuestion"
+      "S16DigitalDinar"
     ]
   },
   {
@@ -1128,10 +2310,14 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S121aBudgetVotePostponed",
       "S59WhereFrom"
     ]
   },
@@ -1139,48 +2325,40 @@
     "path": "ch11_14/baghdad_view_crop.jpg",
     "query": "Baghdad aerial view cityscape Iraq",
     "context_ar": "مشهد عام لبغداد — الجهات الموزعة",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e2/Baghdad%2C_1919_Art.IWMART6348.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "Public domain",
-    "attribution": "Richard Carline via Wikimedia Commons (File:Baghdad, 1919 Art.IWMART6348.jpg)",
-    "width": 687,
-    "height": 800,
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S93ScatteredFields"
-    ]
-  },
-  {
-    "path": "ch11_14/bridge_night.jpg",
-    "query": "suspension bridge night river lights",
-    "context_ar": "جسر ليلي مضاء — ثلاثة اختبارات",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Chain_Bridge.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "CC BY 2.0",
-    "attribution": "Paul Mannix via Wikimedia Commons (File:Chain Bridge.jpg)",
-    "width": 1024,
-    "height": 685,
-    "shots": [
-      "S111ThreeTests",
-      "S117bHundredDayRequirements",
-      "S121SubscribeReturn"
     ]
   },
   {
     "path": "ch11_14/cables.jpg",
     "query": "fiber optic cables telecommunication",
     "context_ar": "كابلات الشبكات وربط البيانات",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Stealth_Fiber_Crew_installing_fiber_cable_underneath_the_streets_of_Manhattan.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "CC BY-SA 3.0",
-    "attribution": "Stealth Communications via Wikimedia Commons (File:Stealth Fiber Crew installing fiber cable underneath the streets of Manhattan.jpg)",
-    "width": 1500,
-    "height": 996,
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (network)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S94NoMinisterNoBudget",
-      "S96DedicatedMinistry"
+      "S94NoMinisterNoBudget"
     ]
   },
   {
@@ -1192,8 +2370,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S102bCore60"
     ]
@@ -1207,8 +2390,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S92NoDate"
     ]
@@ -1217,13 +2405,18 @@
     "path": "ch11_14/cctv.jpg",
     "query": "security surveillance camera building",
     "context_ar": "الرقابة ومن يطّلع على البيانات الحساسة",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (security)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/64/Surveillance_camera_on_a_building_wall_recording_the_activity_in_a_pedestrian_area_%2851166574352%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "CC BY 2.0",
+    "attribution": "Ivan Radic via Wikimedia Commons (File:Surveillance camera on a building wall recording the activity in a pedestrian area (51166574352).jpg)",
+    "width": 3646,
+    "height": 2735,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S89WhoSeesData"
     ]
@@ -1237,64 +2430,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S05Gtmi",
-      "S101PowersUnsettled",
-      "S106CoreAndTotal",
-      "S93ScatteredFields"
-    ]
-  },
-  {
-    "path": "ch11_14/dawn_baghdad.jpg",
-    "query": "Baghdad sunrise dawn Tigris river",
-    "context_ar": "فجر بغداد — المعيار والاختبارات",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S110Benchmark",
-      "S114HundredDayPlan",
-      "S124EndBridge"
-    ]
-  },
-  {
-    "path": "ch11_14/documents.jpg",
-    "query": "official legal documents folders desk",
-    "context_ar": "مسودة القانون والوثائق الرسمية",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S117PrepareNotPublish",
-      "S87SensitiveTransfer",
-      "S91DraftOnly",
-      "S98Instructions2025"
-    ]
-  },
-  {
-    "path": "ch11_14/gavel.jpg",
-    "query": "judge wooden gavel courtroom law",
-    "context_ar": "المحكمة الاتحادية وحسم القانون",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (law)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S122Verdict",
-      "S96DedicatedMinistry"
+      "S05Gtmi"
     ]
   },
   {
@@ -1306,10 +2450,14 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S101PowersUnsettled",
       "S94NoMinisterNoBudget"
     ]
   },
@@ -1322,12 +2470,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (market)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S105Engagement25",
-      "S25WhoPays",
-      "S99MarketActivation"
+      "S25WhoPays"
     ]
   },
   {
@@ -1339,8 +2490,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (market)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S25WhoPays"
     ]
@@ -1354,8 +2510,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (security)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S88FearNotTransfer"
     ]
@@ -1369,8 +2530,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (security)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S116DataAndResearchers"
     ]
@@ -1379,13 +2545,18 @@
     "path": "ch11_14/pexels_3778622.jpg",
     "query": "government minister podium conference",
     "context_ar": "وزير يمثّل الملف داخل مجلس الوزراء",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (office)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/10/French_Foreign_Minister_Jean-No%C3%ABl_Barrot_and_United_States_Secretary_of_State_Antony_Blinken_holds_a_joint_press_conference_in_Paris%2C_France%2C_January_8%2C_2025_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "Official State Department photo by Chuck Kennedy via Wikimedia Commons (File:French Foreign Minister Jean-Noël Barrot and United States Secretary of State Antony Blinken holds a joint press conference in Paris, France, January 8, 2025 (cropped).jpg)",
+    "width": 1412,
+    "height": 1879,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S95MinisterSolved"
     ]
@@ -1399,8 +2570,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S119RealTransaction"
     ]
@@ -1414,8 +2590,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S111ThreeTests"
     ]
@@ -1429,8 +2610,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (arch)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S124EndBridge"
     ]
@@ -1444,8 +2630,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (office)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S101PowersUnsettled"
     ]
@@ -1459,8 +2650,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S89WhoSeesData",
       "shots11_data"
@@ -1475,8 +2671,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S108SaudiJordan"
     ]
@@ -1490,10 +2691,795 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S120CommentsQuestion"
+    ]
+  },
+  {
+    "path": "ch11_14/s100_competitor_not_unifier.jpg",
+    "query": "Baghdad illuminated night city panorama",
+    "context_ar": "هل يكون الوزير موحّداً للجهات أم منافساً لها؟",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S100CompetitorNotUnifier"
+    ]
+  },
+  {
+    "path": "ch11_14/s101_central_bank_monetary.jpg",
+    "query": "Iraqi dinar currency reserve notes banking",
+    "context_ar": "السياسة النقدية وإصدار العملة حصراً بيد البنك المركزي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S101PowersUnsettled"
+    ]
+  },
+  {
+    "path": "ch11_14/s101_powers_unsettled_triad.jpg",
+    "query": "national data infrastructure center corridor",
+    "context_ar": "البنية الرقمية والسياسة النقدية وقانون الوزارة قبل حسم الصلاحيات",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Landsat_2_First_Light.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "NASA / USGS via Wikimedia Commons (File:Landsat 2 First Light.png)",
+    "width": 1920,
+    "height": 1080,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S101PowersUnsettled"
+    ]
+  },
+  {
+    "path": "ch11_14/s102_gtmi_index_recall.jpg",
+    "query": "Baghdad riverfront night skyline bridge lights",
+    "context_ar": "العودة لمؤشر البنك الدولي لنضج الحكومة الرقمية GTMI 2025",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S102GtmiRecall"
+    ]
+  },
+  {
+    "path": "ch11_14/s103_public_services_64.jpg",
+    "query": "citizen using laptop online public services portal",
+    "context_ar": "محور تقديم الخدمات العامة في العراق: نحو 64%",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (commerce)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S103Services64"
+    ]
+  },
+  {
+    "path": "ch11_14/s105_citizen_engagement_25.jpg",
+    "query": "Iraqi public square citizens street participation",
+    "context_ar": "محور مشاركة المواطنين والبيانات المفتوحة: نحو 25%",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (market)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S105Engagement25"
+    ]
+  },
+  {
+    "path": "ch11_14/s106_gtmi_core_and_total.jpg",
+    "query": "government core IT systems server infrastructure",
+    "context_ar": "محور الأنظمة الأساسية 60% والنتيجة الكلية للعراق 46.42%",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S106CoreAndTotal"
+    ]
+  },
+  {
+    "path": "ch11_14/s107_governance_real_problem.jpg",
+    "query": "Baghdad night cityscape urban institutions",
+    "context_ar": "المشكلة الحقيقية في الحوكمة والتشريعات ومشاركة المواطن لا المنصات",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S107RealProblem"
+    ]
+  },
+  {
+    "path": "ch11_14/s110_gtmi_benchmark_tigris.jpg",
+    "query": "Tigris river Baghdad sunrise morning horizon",
+    "context_ar": "أرقام GTMI كمعيار لقياس وعد الوزارة والاختبارات الثلاثة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S110Benchmark"
+    ]
+  },
+  {
+    "path": "ch11_14/s111_test_law_transparency.jpg",
+    "query": "signing official legislation contract pen",
+    "context_ar": "الاختبار الثاني: قانون الوزارة ونشر دراسة الجدوى",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S111ThreeTests"
+    ]
+  },
+  {
+    "path": "ch11_14/s111_test_transparent_account.jpg",
+    "query": "Iraqi dinar accounting budget audit currency",
+    "context_ar": "الاختبار الأول: كشف حساب شفاف للتوفير الفعلي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S111ThreeTests"
+    ]
+  },
+  {
+    "path": "ch11_14/s111_three_practical_tests.jpg",
+    "query": "illuminated night river bridge perspective",
+    "context_ar": "ثلاثة اختبارات عملية للحكم على أداء الوزارة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S111ThreeTests"
+    ]
+  },
+  {
+    "path": "ch11_14/s112_draft_law_signing.jpg",
+    "query": "fountain pen signing official legal bill",
+    "context_ar": "إعداد مسودة قانون الوزارة خلال ثلاثة أشهر",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S112FeasibilityStudy"
+    ]
+  },
+  {
+    "path": "ch11_14/s112_feasibility_133_pages.jpg",
+    "query": "bound institutional feasibility report binders",
+    "context_ar": "نشر دراسة الجدوى المؤلفة من 133 صفحة للشفافية",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S112FeasibilityStudy"
+    ]
+  },
+  {
+    "path": "ch11_14/s113_draft_three_month_deadline.jpg",
+    "query": "legal pen calendar draft law document",
+    "context_ar": "وعد الثلاثة أشهر لإعداد المسودة: وعد سياسي غير ملزم",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S113DraftDeadline"
+    ]
+  },
+  {
+    "path": "ch11_14/s114_hundred_day_plan.jpg",
+    "query": "Baghdad sunrise bridge skyline morning light",
+    "context_ar": "خطة المئة يوم المنتهية أواخر شباط 2027",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S114HundredDayPlan"
+    ]
+  },
+  {
+    "path": "ch11_14/s115_draft_must_settle_powers.jpg",
+    "query": "archive law binders institutional mandate",
+    "context_ar": "ما يجب أن تحسمه مسودة القانون من صلاحيات وكلفة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S115DraftMustSettle"
+    ]
+  },
+  {
+    "path": "ch11_14/s115_legal_mandate_signing.jpg",
+    "query": "official legal agreement signing document",
+    "context_ar": "حسم الصلاحيات بالقانون مع الاتصالات وهيئة الإعلام والمركزي",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/40/Rajnath_Singh_and_the_Minister_of_Commerce_and_Industry%2C_Sultanate_of_Oman%2C_Dr._Ali_Bin_Masoud_Al_Sunaidy_signing_the_Mutual_Legal_Assistance_Agreement_in_Criminal_Matters_between_the_two_countries%2C_in_New_Delhi.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "GODL-India",
+    "attribution": "Ministry of Home Affairs via Wikimedia Commons (File:Rajnath Singh and the Minister of Commerce and Industry, Sultanate of Oman, Dr. Ali Bin Masoud Al Sunaidy signing the Mutual Legal Assistance Agreement in Criminal Matters between the two countries, in New Delhi.jpg)",
+    "width": 2200,
+    "height": 1311,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S115DraftMustSettle"
+    ]
+  },
+  {
+    "path": "ch11_14/s117_prepare_not_publish.jpg",
+    "query": "closed official legal dossier desk documents",
+    "context_ar": "الفارق بين إعداد مسودة القانون ونشرها للرأي العام",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S117PrepareNotPublish"
+    ]
+  },
+  {
+    "path": "ch11_14/s117b_hundred_day_requirements.jpg",
+    "query": "night illuminated bridge urban milestone",
+    "context_ar": "متطلبات خطة المئة يوم: بداية ونهاية ومخرجات واضحة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S117bHundredDayRequirements"
+    ]
+  },
+  {
+    "path": "ch11_14/s118_savings_150m_dollars.jpg",
+    "query": "US dollar currency bundles treasury audit",
+    "context_ar": "تقدير توفير 150 مليون دولار سنوياً مقابل الحساب الفعلي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S118TransparentAccount"
+    ]
+  },
+  {
+    "path": "ch11_14/s118_transparent_savings_audit.jpg",
+    "query": "government treasury archive audit files",
+    "context_ar": "كشف حساب شفاف يثبت التوفير الفعلي من أصل 150 مليون دولار",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S118TransparentAccount"
+    ]
+  },
+  {
+    "path": "ch11_14/s121_subscribe_january_return.jpg",
+    "query": "illuminated bridge night horizon timeline",
+    "context_ar": "العودة بمتابعة منتصف كانون الثاني لفحص مسودة القانون",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S121SubscribeReturn"
+    ]
+  },
+  {
+    "path": "ch11_14/s121a_budget_vote_postponed.jpg",
+    "query": "Baghdad cityscape parliament government horizon",
+    "context_ar": "تأجيل التصويت على الموازنة وترقّب التمويل الرسمي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S121aBudgetVotePostponed"
+    ]
+  },
+  {
+    "path": "ch11_14/s121b_who_pays_who_benefits.jpg",
+    "query": "Baghdad night illuminated boulevard traffic",
+    "context_ar": "من يدفع الكلفة ومن يستفيد من التشكيلات الجديدة؟",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S121bWhoPaysWhoBenefits"
+    ]
+  },
+  {
+    "path": "ch11_14/s122_final_verdict_no_law.jpg",
+    "query": "judicial wooden gavel courtroom verdict",
+    "context_ar": "الخلاصة: وزارة بلا قانون وبلا ميزانية وبلا صلاحيات محسومة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (law)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S122Verdict"
+    ]
+  },
+  {
+    "path": "ch11_14/s123_year_2015_warning.jpg",
+    "query": "historic government archive shelves records",
+    "context_ar": "درس عام 2015: إلغاء وزارة العلوم وتعليق 11 ألف موظف تسع سنين",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/32/D.C._Booth_Historic_NFH_National_Fish_and_Aquatic_Conservation_Archives_rolling_shelves.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "April Gregory/USFWS via Wikimedia Commons (File:D.C. Booth Historic NFH National Fish and Aquatic Conservation Archives rolling shelves.png)",
+    "width": 415,
+    "height": 328,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S123Year2015"
+    ]
+  },
+  {
+    "path": "ch11_14/s124_end_bridge_science_story.jpg",
+    "query": "Baghdad Tigris dawn skyline new chapter",
+    "context_ar": "جسر الختام نحو قصة إلغاء وزارة العلوم والتكنولوجيا",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S124EndBridge"
+    ]
+  },
+  {
+    "path": "ch11_14/s87_sensitive_geo_cyber_transfer.jpg",
+    "query": "classified government archival folders security",
+    "context_ar": "نقل قسم البيانات الجغرافية وملفات الأمن السيبراني لوزارة مدنية",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (security)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S87SensitiveTransfer"
+    ]
+  },
+  {
+    "path": "ch11_14/s91_privacy_law_draft_only.jpg",
+    "query": "legal draft manuscript desk law folders",
+    "context_ar": "غياب قانون نافذ لحماية البيانات الشخصية: المشروع مسودة فقط",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S91DraftOnly"
+    ]
+  },
+  {
+    "path": "ch11_14/s92b_data_governance_controls.jpg",
+    "query": "government regulatory boardroom oversight table",
+    "context_ar": "ضوابط حوكمة البيانات ومن يطّلع على السجلات الحساسة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (office)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S92bDataGovernance"
+    ]
+  },
+  {
+    "path": "ch11_14/s93_digital_transform_hub.jpg",
+    "query": "modern digital transformation server hall",
+    "context_ar": "توزّع التحول الرقمي والذكاء الاصطناعي والأمن السيبراني سابقاً",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S93ScatteredFields"
+    ]
+  },
+  {
+    "path": "ch11_14/s94_cabinet_table_chair.jpg",
+    "query": "council of ministers conference room seat",
+    "context_ar": "تمثيل ملف التحول الرقمي داخل مجلس الوزراء",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (office)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S94NoMinisterNoBudget"
+    ]
+  },
+  {
+    "path": "ch11_14/s94_no_minister_no_budget.jpg",
+    "query": "Baghdad government ministerial district architecture",
+    "context_ar": "غياب وزير وميزانية مستقلة شلّ الربط بين الدوائر",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S94NoMinisterNoBudget"
+    ]
+  },
+  {
+    "path": "ch11_14/s96_data_linking_fiber.jpg",
+    "query": "fiber optic data network patch cables",
+    "context_ar": "فرض ربط البيانات بين دوائر الدولة عبر الوزارة",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (network)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S96DedicatedMinistry"
+    ]
+  },
+  {
+    "path": "ch11_14/s96_dedicated_ministry_case.jpg",
+    "query": "modern government headquarters architecture daylight",
+    "context_ar": "حجة مؤيدي الوزارة: وزارة متفرغة لربط البيانات وتحديث التشريعات",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (skyline)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S96DedicatedMinistry"
+    ]
+  },
+  {
+    "path": "ch11_14/s96_legislation_update_law.jpg",
+    "query": "courthouse legal gavel statute law desk",
+    "context_ar": "تحديث التشريعات الرقمية المتأخرة في العراق",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (law)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S96DedicatedMinistry"
+    ]
+  },
+  {
+    "path": "ch11_14/s98_esignature_instructions_2025.jpg",
+    "query": "official gazette instructions legal document stamp",
+    "context_ar": "تعليمات التوقيع الإلكتروني رقم 1 لسنة 2025 من وزارة الاتصالات",
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/3a/IMA_Postage_Stamp.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "GODL-India",
+    "attribution": "India Post. Government of India./ Indian Army, Government of India via Wikimedia Commons (File:IMA Postage Stamp.jpg)",
+    "width": 402,
+    "height": 297,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S98Instructions2025"
+    ]
+  },
+  {
+    "path": "ch11_14/s99_market_esignature_activation.jpg",
+    "query": "Baghdad commercial street market activity",
+    "context_ar": "الحاجة لتفعيل التوقيع الإلكتروني فعلياً في السوق العراقي",
+    "source_type": "procedural-cinematic",
+    "source_domain": "procedural://alfarqadi-indigo",
+    "source_url": "",
+    "license": "CC0 / Original Procedural Plate (#12002B)",
+    "attribution": "Alfarqadi Studio Procedural Plate (market)",
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "shots": [
+      "S99MarketActivation"
     ]
   },
   {
@@ -1505,13 +3491,14 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S111ThreeTests",
-      "S112FeasibilityStudy",
-      "S113DraftDeadline",
-      "S115DraftMustSettle",
       "S97SignatureLaw2012"
     ]
   },
@@ -1524,8 +3511,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (network)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S101PowersUnsettled"
     ]
@@ -1541,6 +3533,11 @@
     "attribution": "Alfarqadi Studio Procedural Plate (fg_chip)",
     "width": 720,
     "height": 720,
+    "plate_width": 720,
+    "plate_height": 720,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S05Gtmi"
     ]
@@ -1554,41 +3551,15 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (tablet)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S06Title"
-    ]
-  },
-  {
-    "path": "datacenter2.jpg",
-    "query": "server infrastructure rack technology",
-    "context_ar": "البنية التقنية للوزارة والعقبات",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S67Founded2003",
-      "S78ThreeObstacles"
-    ]
-  },
-  {
-    "path": "earth_night.jpg",
-    "query": "Earth at night city lights space NASA",
-    "context_ar": "الكرة الأرضية ليلاً — التطبيقات والبوابات العالمية",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (orbital)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S80GatewaysUnavailable"
     ]
   },
   {
@@ -1600,8 +3571,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (office)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S24SocialAds"
     ]
@@ -1615,8 +3591,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S27SavingClaim"
     ]
@@ -1625,15 +3606,19 @@
     "path": "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
     "query": "US dollar banknotes stack finance",
     "context_ar": "حسابات الدولة 2025 وكشف التوفير بالدولار",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 1920,
-    "height": 1080,
+    "source_type": "remote",
+    "source_domain": "upload.wikimedia.org",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c3/100_Dollars_%28Piastres%29_-_Tongmenghui_%281906%29_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "license": "Public domain",
+    "attribution": "StackBowers (scan)Tongmenghui via Wikimedia Commons (File:100 Dollars (Piastres) - Tongmenghui (1906) 01.jpg)",
+    "width": 548,
+    "height": 345,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
-      "S118TransparentAccount",
       "S31Accounts2025"
     ]
   },
@@ -1646,52 +3631,22 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (finance)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S04Dollar",
-      "S111ThreeTests",
-      "S16DigitalDinar",
-      "S21bDinarConversion",
       "S25WhoPays"
-    ]
-  },
-  {
-    "path": "market_baghdad.jpg",
-    "query": "local bazaar market shops Iraq",
-    "context_ar": "السوق العراقي وحركة البيع اليومية",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (market)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S81cPlanLimits",
-      "S81eAlternatives",
-      "S82EcommerceSystem"
-    ]
-  },
-  {
-    "path": "mutanabbi_backs.jpg",
-    "query": "crowd walking street market Baghdad",
-    "context_ar": "المواطنون والموظفون في الشارع العراقي",
-    "source_type": "remote",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/63/Bahar_%282599760344%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "license": "CC BY-SA 2.0",
-    "attribution": "runran via Wikimedia Commons (File:Bahar (2599760344).jpg)",
-    "width": 1471,
-    "height": 2215,
-    "shots": [
-      "S71FourThousand"
     ]
   },
   {
     "path": "oil.jpg",
     "query": "oil refinery night lights industrial",
-    "context_ar": "قطاع النفط ومصدر الإيرادات الرئيسي — لقطة ثاني مصدر بعد النفط",
+    "context_ar": "قطاع النفط ومصدر الإيرادات الرئيسي",
     "source_type": "remote",
     "source_domain": "upload.wikimedia.org",
     "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Kashima-Oil_East-gate_Night.jpg",
@@ -1699,14 +3654,17 @@
     "attribution": "Wikimedia Commons (File:Kashima-Oil East-gate Night.jpg, CC BY-SA 4.0)",
     "width": 1612,
     "height": 998,
-    "shots": [
-      "S01Hook"
-    ]
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "used_by": []
   },
   {
     "path": "paper.jpg",
-    "query": "Baghdad skyline Tigris golden hour institutional architecture",
-    "context_ar": "بغداد ودجلة — خلفية مؤسسية لقرار مجلس الوزراء 590 بلا قانون",
+    "query": "stack of official paper documents office",
+    "context_ar": "المعاملات الورقية وقرار 590 المؤقت",
     "source_type": "remote",
     "source_domain": "upload.wikimedia.org",
     "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Sunset_in_Baghdad%2C_Iraq.jpg",
@@ -1714,132 +3672,30 @@
     "attribution": "Wikimedia Commons (File:Sunset in Baghdad, Iraq.jpg, CC BY-SA 4.0)",
     "width": 1920,
     "height": 1123,
-    "shots": [
-      "S02NoLaw"
-    ]
-  },
-  {
-    "path": "phone_paper_fix.jpg",
-    "query": "smartphone beside paper form desk",
-    "context_ar": "تقديم إلكتروني ثم مراجعة بالورق",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (mobile)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S79ElectronicThenPaper"
-    ]
-  },
-  {
-    "path": "researcher_fix2.jpg",
-    "query": "scientist researcher laboratory microscope",
-    "context_ar": "كوادر هيئة البحث العلمي ومستقبل البحث",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (science)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S65NotCosmetic",
-      "S76ResearchFuture"
-    ]
-  },
-  {
-    "path": "seats.jpg",
-    "query": "parliament chamber rows of seats",
-    "context_ar": "قاعة مجلس النواب والتصويت والمقاطعة",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (parliament)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S62NameShrunk"
-    ]
-  },
-  {
-    "path": "servers_corridor.jpg",
-    "query": "data center server racks corridor blue lights",
-    "context_ar": "ممر خوادم السحابة الوطنية ومراكز البيانات",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S60BuiltOnTransferred",
-      "S84AiNeedsGround"
-    ]
-  },
-  {
-    "path": "servers_noir.jpg",
-    "query": "dark server room network rack lights",
-    "context_ar": "خوادم مراكز البيانات والسيادة الرقمية",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (servers)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S55SevenDirectorates"
-    ]
-  },
-  {
-    "path": "signing_directive_fix.jpg",
-    "query": "hand signing official directive paper",
-    "context_ar": "توجيه رئيس الوزراء وقانون 17/2024",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (documents)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S70Law17",
-      "S73PmGuarantee"
-    ]
-  },
-  {
-    "path": "univ_gate_baghdad.jpg",
-    "query": "University of Baghdad campus architecture",
-    "context_ar": "بوابة الجامعة — احتجاجات هيئة البحث العلمي",
-    "source_type": "procedural-cinematic",
-    "source_domain": "procedural://alfarqadi-indigo",
-    "source_url": "",
-    "license": "CC0 / Original Procedural Plate (#12002B)",
-    "attribution": "Alfarqadi Studio Procedural Plate (arch)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S72Protests"
-    ]
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "used_by": []
   },
   {
     "path": "ziggurat.jpg",
-    "query": "Great Ziggurat of Ur Iraq ancient",
+    "query": "Ziggurat of Ur Nasiriyah Sumerian temple facade",
     "context_ar": "زقورة أور — بوابة أور والخدمات الحكومية",
     "source_type": "procedural-cinematic",
     "source_domain": "procedural://alfarqadi-indigo",
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (ziggurat)",
-    "width": 1920,
-    "height": 1080,
-    "shots": [
-      "S10UrExisting"
-    ]
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
+    "used_by": []
   },
   {
     "path": "ziggurat_first.jpg",
@@ -1850,8 +3706,13 @@
     "source_url": "",
     "license": "CC0 / Original Procedural Plate (#12002B)",
     "attribution": "Alfarqadi Studio Procedural Plate (ziggurat)",
-    "width": 1920,
-    "height": 1080,
+    "width": 3840,
+    "height": 2160,
+    "plate_width": 3840,
+    "plate_height": 2160,
+    "screening_passed": true,
+    "screening_score": 1.0,
+    "screening_flags": [],
     "shots": [
       "S07NameShrink"
     ]

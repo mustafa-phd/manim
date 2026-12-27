@@ -30,6 +30,7 @@ from common import (CORAL, GOLD, SKY, TEAL, build_plate_mob, cover_crop,
                     crossfade_plate, ensure_logo, grade_image, header, icon,
                     make_photo_card, num, open_asset_rgb, paper_sheet,
                     rtl_row, scrim_image, store_shot, vignette_image)
+from components.plates import DEFAULT_H, DEFAULT_W
 from theme import C
 
 CREAM = "#FFF3D6"
@@ -42,8 +43,8 @@ ASSETS = Path(__file__).resolve().parent / "assets" / "real" / "ch05_07"
 GRADED = ASSETS / "graded"
 GRADED.mkdir(parents=True, exist_ok=True)
 INDIGO = (18, 0, 43)
-W, H = 2560, 1440
-VER = "mustafa-dec26"
+W, H = DEFAULT_W, DEFAULT_H
+VER = "mustafa-dec26-4k"
 
 
 def _open(name):
@@ -68,13 +69,13 @@ def _scrim(img, side, strength, frac):
 
 
 def _mob(img, key, width=14.222, height=8.0):
-    out = GRADED / (hashlib.md5((VER + key).encode()).hexdigest()[:14] + ".jpg")
+    out = GRADED / (hashlib.sha256(f"{VER}|{W}x{H}|{key}".encode()).hexdigest()[:16] + ".jpg")
     return build_plate_mob(img, out, width=width, height=height, quality=92)
 
 
 def plate(name, focus=(0.5, 0.5), darken=0.86, tint=0.10,
           scrims=(("bottom", 0.55, 0.34),)):
-    """Bright full-bleed real scene plate (2560x1440 from 3840 sources)."""
+    """Bright full-bleed real scene plate (3840x2160 4K)."""
     img = _vignette(_grade(_cover(_open(name), W, H, focus), darken, tint))
     for side, s, f in scrims:
         img = _scrim(img, side, s, f)
@@ -280,12 +281,12 @@ def plate2(name, focus=(0.5, 0.5), darken=0.82, tint=0.16,
     if glow:
         gx, gy, col, alpha = glow
         g = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        rx, ry = int(w * 1150 / W), int(h * 720 / H)
+        rx, ry = int(w * 0.45), int(h * 0.50)
         ImageDraw.Draw(g).ellipse(
             [w * gx - rx, h * gy - ry, w * gx + rx, h * gy + ry],
             fill=col + (alpha,))
         img = Image.alpha_composite(
-            img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(int(210 * w / W)))).convert("RGB")
+            img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(int(210 * w / 2560)))).convert("RGB")
     img = _vignette(img)
     for side, a, f in scrims:
         img = _scrim(img, side, a, f)
@@ -515,11 +516,12 @@ def plate_crop(name, crop, focus=(0.5, 0.5), darken=0.78, tint=0.20,
     if glow:
         gx, gy, col, alpha = glow
         g = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        rx, ry = int(W * 0.45), int(H * 0.50)
         ImageDraw.Draw(g).ellipse(
-            [W * gx - 1150, H * gy - 720, W * gx + 1150, H * gy + 720],
+            [W * gx - rx, H * gy - ry, W * gx + rx, H * gy + ry],
             fill=col + (alpha,))
         img = Image.alpha_composite(
-            img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(210))).convert("RGB")
+            img.convert("RGBA"), g.filter(ImageFilter.GaussianBlur(int(210 * W / 2560)))).convert("RGB")
     img = _vignette(img)
     for side, a, f in scrims:
         img = _scrim(img, side, a, f)
@@ -537,7 +539,12 @@ def container_plate(darken=0.30, tint=0.38, sat=0.55, blur=4.0):
     identity) -- strong dimming, low saturation, soft blur and
     scrims on all sides; the container is place, not hero."""
     import numpy as np
-    src = _open("container_lift.jpg").crop((150, 500, 5850, 3706))
+    src = _open("container_lift.jpg")
+    if src.width >= 5850 and src.height >= 3706:
+        src = src.crop((150, 500, 5850, 3706))
+    else:
+        src = src.crop((int(src.width * 0.025), int(src.height * 0.125),
+                        int(src.width * 0.975), int(src.height * 0.925)))
     img = src.resize((W, H), Image.LANCZOS)
     x0, y0, x1, y1 = int(.085 * W), int(.425 * H), int(.862 * W), int(.735 * H)
     reg = np.asarray(img.crop((x0, y0, x1, y1))).astype(np.int16)
@@ -733,7 +740,7 @@ class S33bHalfOilDay(Scene):
     Numbers only from the script (84, 228).
     Cues: s33b.day «ميتين» / s33b.tax «فالأربعة» / s33b.half «نص»."""
     def construct(self):
-        plate_mob = plate2("oilfield.jpg", focus=(0.5, 0.45),
+        plate_mob = plate2("s33b_half_oil_day_export.jpg", focus=(0.5, 0.45),
                            darken=0.5, tint=0.26, sat=0.95, blur=2.5,
                            scrims=(("top", 0.72, 0.44),
                                    ("bottom", 0.74, 0.44)),
@@ -857,7 +864,7 @@ class S35FarFromSecond(Scene):
     the tax 84 alone, each labelled above its own column.
     Cues: نقارن/التوفير/وضريبة/بعيد/كمارك/فوگ."""
     def construct(self):
-        plate_mob = plate2("terminal_cranes.jpg", focus=(0.5, 0.45),
+        plate_mob = plate2("s35_digital_vs_oil_gap.jpg", focus=(0.5, 0.45),
                            darken=0.52, tint=0.32, sat=0.62, blur=3.5,
                            scrims=(("top", 0.68, 0.42), ("bottom", 0.66, 0.40)),
                            glow=(0.72, 0.35, (240, 180, 41), 38))
@@ -972,7 +979,7 @@ class S36WhyMinistry(Scene):
     on the left. Elements enter in spoken order on Chapter05 cue words.
     """
     def construct(self):
-        plate_mob = plate2("oilfield.jpg", focus=(0.5, 0.42),
+        plate_mob = plate2("s36_why_ministry_born.jpg", focus=(0.5, 0.42),
                            darken=0.58, tint=0.26, sat=0.92, blur=1.8,
                            scrims=(("top", 0.72, 0.38),
                                    ("bottom", 0.76, 0.40),

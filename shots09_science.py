@@ -151,7 +151,7 @@ class S69NineYears(Scene):
     (right) and 2024 قانون 17 (left). Script line 53:
     «بقى الدمج بلا تثبيت بقانون نحو تسع سنين»."""
     def construct(self):
-        p = plate("baghdad_nasa.jpg", darken=0.88, tint=0.28)
+        p = plate("s69_nine_years_limbo.jpg", darken=0.88, tint=0.28)
         y1 = VGroup(bignum("2015", size=104, color=CORAL),
                     big("الدمج", size=50, color=CORAL))
         y1.arrange(DOWN, buff=0.26).move_to([5.0, -0.75, 0])
@@ -223,7 +223,7 @@ class S71FourThousand(Scene):
     language of ch08-10) now sits behind حوالي/4000/موظف وباحث
     so every digit reads at full contrast."""
     def construct(self):
-        p = plate("mutanabbi_backs.jpg", darken=0.66, tint=0.4)
+        p = plate("s71_four_thousand_researchers.jpg", darken=0.66, tint=0.4)
         # helium7-C: «حسب الكوادر» attribution under the figure
         # (their own count, no published staffing table), and the
         # backing frame drops/shrinks so its top edge clears the
@@ -301,7 +301,7 @@ class S73PmGuarantee(Scene):
     """Real directive paper, pen and signature; a red ضمانة stamp
     strikes the page and a small X sits beside مو بقانون."""
     def construct(self):
-        p = plate("signing_directive_fix.jpg", darken=0.9, tint=0.16)
+        p = plate("s73_pm_allowances_guarantee.jpg", darken=0.9, tint=0.16)
         # helium12-F: the office travels with the name -- رئيس
         # الوزراء as a gold title line right-aligned over علي
         # الزيدي, so the guarantee reads as the PM's, not a bare
@@ -405,7 +405,7 @@ class S76ResearchFuture(Scene):
     the visual transformation runs along the bottom, research
     projects -> fear of marginalisation, question as headline."""
     def construct(self):
-        p = plate("researcher_fix2.jpg", darken=0.8, tint=0.28)
+        p = plate("s76_scientific_research_future.jpg", darken=0.8, tint=0.28)
         # F3: a second monitor is clipped by the right frame edge
         # in the source itself. A graded edge scrim (shared rule
         # STANDARDS §2: clipped photo objects fade out, never end

@@ -49,7 +49,7 @@ class S18CloudPromise(Scene):
             cloud_pool.add(_pool)
         shield = big("بلا قانون حماية عام", size=50, color=CORAL)
         shield.move_to([-3.0, -1.15, 0])
-        plate_mob = ext_plate("servers_cern.jpg", darken=0.58, tint=0.3,
+        plate_mob = ext_plate("s18_iraqi_cloud_promise.jpg", darken=0.58, tint=0.3,
                               focus=(0.55, 0.5), sat=1.16,
                               crop=(0.16, 0.0, 1.0, 1.0),
                               scrims=(("left", 0.84, 0.56), ("bottom", 0.84, 0.44),
@@ -75,7 +75,7 @@ class S19CloudExists(Scene):
     medallion -- built and working vs paper and preparation."""
     def construct(self):
         plate_mob = split_rel(
-            "servers_cern.jpg", "servers_cables.jpg", darken=0.74,
+            "s19_national_cloud_2023.jpg", "s19_datacenter_transfer_2025.jpg", darken=0.74,
             tint=0.20, seam=0.5, rfocus=(0.52, 0.5), lfocus=(0.55, 0.5),
             rsat=1.14, lsat=1.18,
             scrims=(("top", 0.62, 0.36), ("bottom", 0.92, 0.50)))
@@ -150,7 +150,7 @@ class S19bGoogleCommerce(Scene):
     مشتغل» (script). Qualifier paragraphs deleted for air.
     Cues: اجتمع/غوغل/كوميرس/مذكرة/وقّعت/استعداد/مشتغل/ملزماً."""
     def construct(self):
-        plate_mob = ext_plate("servers_noir.jpg", darken=0.4, tint=0.46,
+        plate_mob = ext_plate("s19b_cloud_timeline_infrastructure.jpg", darken=0.4, tint=0.46,
                               focus=(0.5, 0.45), sat=1.14,
                               scrims=(("top", 0.92, 0.44),
                                       ("bottom", 0.92, 0.52)))
@@ -227,7 +227,7 @@ class S20CloudQuestion(Scene):
         # Baghdad at night from the ISS (public domain, NASA --
         # ch11_14/baghdad_night.jpg): the city's
         # own light network under the fork, no servers at all.
-        plate_mob = ext_plate("../ch11_14/baghdad_night.jpg",
+        plate_mob = ext_plate("s20_cloud_parallel_or_continue.jpg",
                               darken=0.60, tint=0.34,
                               focus=(0.38, 0.58), sat=1.18, blur=2,
                               zoom=1.18,

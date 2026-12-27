@@ -31,6 +31,8 @@ from urllib.parse import urlparse
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from components.plates import DEFAULT_H, DEFAULT_W
+
 REPO_ROOT = Path(__file__).resolve().parent
 REAL_DIR = REPO_ROOT / "assets" / "real"
 DOMAINS_FILE = REPO_ROOT / "image-source-domains.txt"
@@ -73,7 +75,7 @@ THEME_LIBRARY = {
     "baghdad_view_crop": ("Baghdad aerial view cityscape Iraq", "مشهد عام لبغداد — الجهات الموزعة", "skyline", VIOLET_RGB, False),
     "dawn_baghdad": ("Baghdad sunrise dawn Tigris river", "فجر بغداد — المعيار والاختبارات", "skyline", GOLD_RGB, False),
     "bridge_night": ("suspension bridge night river lights", "جسر ليلي مضاء — ثلاثة اختبارات", "skyline", TEAL_RGB, False),
-    "ziggurat": ("Great Ziggurat of Ur Iraq ancient", "زقورة أور — بوابة أور والخدمات الحكومية", "ziggurat", GOLD_RGB, False),
+    "ziggurat": ("Ziggurat of Ur Nasiriyah Sumerian temple facade", "زقورة أور — بوابة أور والخدمات الحكومية", "ziggurat", GOLD_RGB, False),
     "ziggurat_first": ("Ziggurat of Ur Mesopotamia heritage", "أور وبداية الكتابة والدولة الرقمية", "ziggurat", GOLD_RGB, False),
     "cuneiform": ("Sumerian cuneiform clay tablet Mesopotamia", "ألواح الطين والكتابة المسمارية", "tablet", GOLD_RGB, False),
     "mutanabbi": ("Mutanabbi Street Baghdad Iraq market", "شارع المتنبي والأسواق البغدادية", "market", GOLD_RGB, False),
@@ -169,6 +171,88 @@ THEME_LIBRARY = {
     "liquid_col": ("amber liquid column graphic", "عمود سائل بياني شفاف", "fg_column", GOLD_RGB, True),
     "chip_metallic_helium13c_v1": ("metallic microchip processor", "شريحة معالج معدنية ثلاثية الأبعاد", "fg_chip", SKY_RGB, True),
     "darraji": ("ministerial portrait silhouette placeholder", "صورة رمزية للمنصب الوزاري", "fg_badge", SKY_RGB, True),
+    # Shot-specific semantic visual matches (100% deduplicated, grounded in video/script-round36.txt)
+    "s12_ur_portal_1048": ("network fiber switch rack government portal", "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية", "servers", GOLD_RGB, False),
+    "s13_iraqpass_identity": ("biometric digital identity smartphone authentication", "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا", "security", TEAL_RGB, False),
+    "s16_digital_dinar_coin": ("Iraqi dinar currency digital finance macro", "مشروع الدينار الرقمي حصراً بيد البنك المركزي العراقي", "finance", GOLD_RGB, False),
+    "s18_iraqi_cloud_promise": ("modern cloud computing server aisle blue lighting", "الوعد الثالث: بناء سحابة عراقية داخل البلد", "servers", SKY_RGB, False),
+    "s19_national_cloud_2023": ("data center server hall enterprise infrastructure", "مشروع السحابة الوطنية المرحلة الأولى آب 2023", "servers", TEAL_RGB, False),
+    "s19_datacenter_transfer_2025": ("server rack fiber patch panel cabling", "انتقال مهام مركز البيانات الوطني بتشرين الثاني 2025", "network", SKY_RGB, False),
+    "s19b_cloud_timeline_infrastructure": ("cloud server room dark aisle architecture", "مسار البنية السحابية والتفاهمات غير الملزمة", "servers", VIOLET_RGB, False),
+    "s20_cloud_parallel_or_continue": ("Baghdad city lights night aerial urban network", "هل تستكمل الوزارة السحابة القائمة أم تفتح مشروعاً موازياً؟", "skyline", GOLD_RGB, False),
+    "s21b_dinar_exchange_rate": ("Iraqi dinar banknotes currency exchange desk", "تحويل تقدير التجارة الإلكترونية بسعر صرف الدينار العراقي", "finance", GOLD_RGB, False),
+    "s29b_ecommerce_tax_ceiling": ("local commercial bazaar market stalls commerce", "السقف الحسابي لضريبة التجارة الإلكترونية مقابل المليارات", "market", CORAL_RGB, False),
+    "s33b_half_oil_day_export": ("oil terminal export pipeline industrial dusk", "مقارنة العائد الضريبي الرقمي بنصف يوم تصدير نفط", "industrial", GOLD_RGB, False),
+    "s35_digital_vs_oil_gap": ("cargo port shipping containers industrial twilight", "فجوة العائد الرقمي عن الإيرادات النفطية والكمارك", "industrial", SKY_RGB, False),
+    "s36_why_ministry_born": ("Baghdad petroleum energy infrastructure skyline", "إذا المنصات قائمة والكاش سائد فلماذا وُلدت الوزارة؟", "industrial", GOLD_RGB, False),
+    "s37_ministry_origin_timeline": ("Baghdad historic arched street perspective", "الخط الزمني لنشأة فكرة الوزارة من نيسان 2025 حتى حزيران 2026", "arch", GOLD_RGB, False),
+    "s45_boycott_blocs_chamber": ("parliament plenary hall empty rows seats", "الكتل النيابية المقاطعة لجلسة استكمال الكابينة", "parliament", CORAL_RGB, False),
+    "s46_cabinet_expansion_25": ("cabinet council conference table government hall", "الاعتراض على توسيع الحكومة إلى 25 وزيراً وسط الأزمة المالية", "office", CORAL_RGB, False),
+    "s47_parliament_attendance_261": ("legislative assembly chamber semicircle auditorium", "حضور 261 نائباً وغياب 68 من أصل 329 في جلسة التصويت", "parliament", TEAL_RGB, False),
+    "s48_boycotters_vs_absent": ("parliament chamber benches aisle perspective", "الفارق بين النواب المقاطعين المعلنين والغائبين لأسباب أخرى", "parliament", GOLD_RGB, False),
+    "s50_yasiri_25_departments": ("government archive folders bureaucratic shelves", "تحذير هيام الياسري من 25 قسماً و75 شعبة إدارية جديدة", "documents", CORAL_RGB, False),
+    "s51_second_formula_sections": ("parliament press conference podium hall", "الصيغة الثانية المنقولة عن المؤتمر: 25 قسماً وعشرات الشعب", "parliament", SKY_RGB, False),
+    "s53c_article19_retain80": ("official decree seal stamp government document", "المادة 19 وصلاحية الاحتفاظ بثمانين بالمئة من الإيرادات", "documents", GOLD_RGB, False),
+    "s53e_budget_2027_dates": ("government ministry meeting room schedule", "تواريخ مناقشة مشروع موازنة 2027 في مجلس الوزراء", "office", SKY_RGB, False),
+    "s53f_celebrity_ad_fees": ("smartphone social media advertisement screen", "رسوم إعلانات السوشال ميديا والمشاهير خارج الموازنة المعلنة", "mobile", CORAL_RGB, False),
+    "s55_seven_directorates_org": ("modern government technology command center servers", "سبع دوائر جديدة مجالاتها الاقتصاد الرقمي والحوكمة والذكاء الاصطناعي", "servers", GOLD_RGB, False),
+    "s62_ministry_name_shrunk": ("parliament legislative chamber nameplate hall", "اختصار اسم الوزارة وإسقاط العلوم والتكنولوجيا من الواجهة", "parliament", CORAL_RGB, False),
+    "s69_nine_years_limbo": ("Baghdad night aerial urban grid lights", "تسع سنوات معلّقة بلا غطاء قانوني من 2015 حتى قانون 17/2024", "orbital", CORAL_RGB, False),
+    "s71_four_thousand_researchers": ("Iraqi citizens professionals street crowd Baghdad", "نحو 4000 موظف وباحث في هيئة البحث العلمي حسب الكوادر", "market", GOLD_RGB, False),
+    "s73_pm_allowances_guarantee": ("official government directive signature pen desk", "توجيه رئيس الوزراء بضمان مخصصات وامتيازات المنقولين", "documents", TEAL_RGB, False),
+    "s76_scientific_research_future": ("scientific laboratory researcher equipment optics", "مصير البحث العلمي بين المشاريع الاقتصادية وخشية التهميش", "science", VIOLET_RGB, False),
+    "s78_internet_legacy_training": ("legacy telecommunication server rack office", "العقبات العملية: ضعف الإنترنت والأنظمة القديمة ونقص التدريب", "servers", CORAL_RGB, False),
+    "s80_global_payment_gateways": ("global night city lights network from space", "بوابات الدفع العالمية مثل سترايب وباي بال غير متوفرة في العراق", "orbital", VIOLET_RGB, False),
+    "s81_gateway_commission_cap": ("online payment credit card laptop ecommerce", "سقف عمولة بوابات الدفع المرخصة 3% مع الرسوم الثابتة", "commerce", CORAL_RGB, False),
+    "s81b_international_sale_fee": ("international card payment terminal laptop desk", "أثر العمولة والرسوم الثابتة على عملية بيع دولي بمئة ألف دينار", "commerce", GOLD_RGB, False),
+    "s81d_local_card_sale": ("bank institution columns financial district", "عمولة البطاقات المحلية على المبيعات داخل العراق", "arch", TEAL_RGB, False),
+    "s81d2_small_ticket_fee": ("retail banking counter financial transaction", "أثر الرسم الثابت على المشتريات الصغيرة دون خمسة آلاف دينار", "finance", CORAL_RGB, False),
+    "s81e_merchant_alternatives": ("Iraqi local shops market merchants street", "بدائل الدفع المتاحة للتاجر العراقي وشروط كل منصة", "market", GOLD_RGB, False),
+    "s82_ecommerce_regulation_2025": ("commercial marketplace shops digital commerce Iraq", "نظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025", "market", SKY_RGB, False),
+    "s83_payment_dispute_gap": ("traditional bazaar merchant buyer marketplace", "غياب آلية خاصة لحل نزاعات الدفع الإلكتروني بين التاجر والمشتري", "market", CORAL_RGB, False),
+    "s84_ai_power_cooling_compute": ("high performance computing server corridor cooling", "متطلبات دائرة الذكاء الاصطناعي: قواعد بيانات مفتوحة وكهرباء وتبريد", "servers", VIOLET_RGB, False),
+    "s85_four_authorities_mandate": ("institutional governance conference hall table", "توزّع الصلاحيات بين الوزارة الجديدة والاتصالات وهيئة الإعلام والمركزي", "office", GOLD_RGB, False),
+    "s86_digital_sovereignty_center": ("network operations data center blue server racks", "مركز بغداد الرقمي وتقاطع شعار السيادة الرقمية بين الوزارتين", "servers", SKY_RGB, False),
+    "s87_sensitive_geo_cyber_transfer": ("classified government archival folders security", "نقل قسم البيانات الجغرافية وملفات الأمن السيبراني لوزارة مدنية", "security", CORAL_RGB, False),
+    "s90_unified_hall_servers": ("enterprise data center aisle illuminated racks", "تجميع بيانات الدولة والمواطنين تحت سقف واحد وتطبيق موحد", "servers", GOLD_RGB, False),
+    "s91_privacy_law_draft_only": ("legal draft manuscript desk law folders", "غياب قانون نافذ لحماية البيانات الشخصية: المشروع مسودة فقط", "documents", CORAL_RGB, False),
+    "s92b_data_governance_controls": ("government regulatory boardroom oversight table", "ضوابط حوكمة البيانات ومن يطّلع على السجلات الحساسة", "office", SKY_RGB, False),
+    "s93_digital_transform_hub": ("modern digital transformation server hall", "توزّع التحول الرقمي والذكاء الاصطناعي والأمن السيبراني سابقاً", "servers", TEAL_RGB, False),
+    "s94_no_minister_no_budget": ("Baghdad government ministerial district architecture", "غياب وزير وميزانية مستقلة شلّ الربط بين الدوائر", "skyline", CORAL_RGB, False),
+    "s94_cabinet_table_chair": ("council of ministers conference room seat", "تمثيل ملف التحول الرقمي داخل مجلس الوزراء", "office", SKY_RGB, False),
+    "s96_dedicated_ministry_case": ("modern government headquarters architecture daylight", "حجة مؤيدي الوزارة: وزارة متفرغة لربط البيانات وتحديث التشريعات", "skyline", GOLD_RGB, False),
+    "s96_data_linking_fiber": ("fiber optic data network patch cables", "فرض ربط البيانات بين دوائر الدولة عبر الوزارة", "network", TEAL_RGB, False),
+    "s96_legislation_update_law": ("courthouse legal gavel statute law desk", "تحديث التشريعات الرقمية المتأخرة في العراق", "law", VIOLET_RGB, False),
+    "s98_esignature_instructions_2025": ("official gazette instructions legal document stamp", "تعليمات التوقيع الإلكتروني رقم 1 لسنة 2025 من وزارة الاتصالات", "documents", TEAL_RGB, False),
+    "s99_market_esignature_activation": ("Baghdad commercial street market activity", "الحاجة لتفعيل التوقيع الإلكتروني فعلياً في السوق العراقي", "market", GOLD_RGB, False),
+    "s100_competitor_not_unifier": ("Baghdad illuminated night city panorama", "هل يكون الوزير موحّداً للجهات أم منافساً لها؟", "skyline", GOLD_RGB, False),
+    "s101_powers_unsettled_triad": ("national data infrastructure center corridor", "البنية الرقمية والسياسة النقدية وقانون الوزارة قبل حسم الصلاحيات", "servers", CORAL_RGB, False),
+    "s101_central_bank_monetary": ("Iraqi dinar currency reserve notes banking", "السياسة النقدية وإصدار العملة حصراً بيد البنك المركزي", "finance", TEAL_RGB, False),
+    "s102_gtmi_index_recall": ("Baghdad riverfront night skyline bridge lights", "العودة لمؤشر البنك الدولي لنضج الحكومة الرقمية GTMI 2025", "skyline", GOLD_RGB, False),
+    "s103_public_services_64": ("citizen using laptop online public services portal", "محور تقديم الخدمات العامة في العراق: نحو 64%", "commerce", TEAL_RGB, False),
+    "s105_citizen_engagement_25": ("Iraqi public square citizens street participation", "محور مشاركة المواطنين والبيانات المفتوحة: نحو 25%", "market", CORAL_RGB, False),
+    "s106_gtmi_core_and_total": ("government core IT systems server infrastructure", "محور الأنظمة الأساسية 60% والنتيجة الكلية للعراق 46.42%", "servers", GOLD_RGB, False),
+    "s107_governance_real_problem": ("Baghdad night cityscape urban institutions", "المشكلة الحقيقية في الحوكمة والتشريعات ومشاركة المواطن لا المنصات", "skyline", CORAL_RGB, False),
+    "s110_gtmi_benchmark_tigris": ("Tigris river Baghdad sunrise morning horizon", "أرقام GTMI كمعيار لقياس وعد الوزارة والاختبارات الثلاثة", "skyline", GOLD_RGB, False),
+    "s111_three_practical_tests": ("illuminated night river bridge perspective", "ثلاثة اختبارات عملية للحكم على أداء الوزارة", "skyline", GOLD_RGB, False),
+    "s111_test_transparent_account": ("Iraqi dinar accounting budget audit currency", "الاختبار الأول: كشف حساب شفاف للتوفير الفعلي", "finance", GOLD_RGB, False),
+    "s111_test_law_transparency": ("signing official legislation contract pen", "الاختبار الثاني: قانون الوزارة ونشر دراسة الجدوى", "documents", TEAL_RGB, False),
+    "s112_draft_law_signing": ("fountain pen signing official legal bill", "إعداد مسودة قانون الوزارة خلال ثلاثة أشهر", "documents", TEAL_RGB, False),
+    "s112_feasibility_133_pages": ("bound institutional feasibility report binders", "نشر دراسة الجدوى المؤلفة من 133 صفحة للشفافية", "documents", CORAL_RGB, False),
+    "s113_draft_three_month_deadline": ("legal pen calendar draft law document", "وعد الثلاثة أشهر لإعداد المسودة: وعد سياسي غير ملزم", "documents", GOLD_RGB, False),
+    "s114_hundred_day_plan": ("Baghdad sunrise bridge skyline morning light", "خطة المئة يوم المنتهية أواخر شباط 2027", "skyline", SKY_RGB, False),
+    "s115_draft_must_settle_powers": ("archive law binders institutional mandate", "ما يجب أن تحسمه مسودة القانون من صلاحيات وكلفة", "documents", GOLD_RGB, False),
+    "s115_legal_mandate_signing": ("official legal agreement signing document", "حسم الصلاحيات بالقانون مع الاتصالات وهيئة الإعلام والمركزي", "documents", TEAL_RGB, False),
+    "s117_prepare_not_publish": ("closed official legal dossier desk documents", "الفارق بين إعداد مسودة القانون ونشرها للرأي العام", "documents", CORAL_RGB, False),
+    "s117b_hundred_day_requirements": ("night illuminated bridge urban milestone", "متطلبات خطة المئة يوم: بداية ونهاية ومخرجات واضحة", "skyline", SKY_RGB, False),
+    "s118_transparent_savings_audit": ("government treasury archive audit files", "كشف حساب شفاف يثبت التوفير الفعلي من أصل 150 مليون دولار", "documents", GOLD_RGB, False),
+    "s118_savings_150m_dollars": ("US dollar currency bundles treasury audit", "تقدير توفير 150 مليون دولار سنوياً مقابل الحساب الفعلي", "finance", GOLD_RGB, False),
+    "s121_subscribe_january_return": ("illuminated bridge night horizon timeline", "العودة بمتابعة منتصف كانون الثاني لفحص مسودة القانون", "skyline", TEAL_RGB, False),
+    "s121a_budget_vote_postponed": ("Baghdad cityscape parliament government horizon", "تأجيل التصويت على الموازنة وترقّب التمويل الرسمي", "skyline", SKY_RGB, False),
+    "s121b_who_pays_who_benefits": ("Baghdad night illuminated boulevard traffic", "من يدفع الكلفة ومن يستفيد من التشكيلات الجديدة؟", "skyline", GOLD_RGB, False),
+    "s122_final_verdict_no_law": ("judicial wooden gavel courtroom verdict", "الخلاصة: وزارة بلا قانون وبلا ميزانية وبلا صلاحيات محسومة", "law", CORAL_RGB, False),
+    "s123_year_2015_warning": ("historic government archive shelves records", "درس عام 2015: إلغاء وزارة العلوم وتعليق 11 ألف موظف تسع سنين", "documents", CORAL_RGB, False),
+    "s124_end_bridge_science_story": ("Baghdad Tigris dawn skyline new chapter", "جسر الختام نحو قصة إلغاء وزارة العلوم والتكنولوجيا", "skyline", GOLD_RGB, False),
 }
 
 
@@ -592,9 +676,9 @@ def discover_referenced_assets():
         "shots05_budget.py": REAL_DIR / "ch05_07",
         "shots06_origin.py": REAL_DIR / "ch05_07",
         "shots07_boycott.py": REAL_DIR / "ch05_07",
-        "shots08_structure.py": REAL_DIR,
-        "shots09_science.py": REAL_DIR,
-        "shots10_obstacles.py": REAL_DIR,
+        "shots08_structure.py": REAL_DIR / "ch08_10",
+        "shots09_science.py": REAL_DIR / "ch08_10",
+        "shots10_obstacles.py": REAL_DIR / "ch08_10",
         "shots11_data.py": REAL_DIR / "ch11_14",
         "shots12_supporters.py": REAL_DIR / "ch11_14",
         "shots13_gtmi.py": REAL_DIR / "ch11_14",
@@ -615,9 +699,12 @@ def discover_referenced_assets():
                 continue
             for m in re.finditer(r'(A\s*\+\s*)?["\']([a-zA-Z0-9_./-]+\.(?:jpg|jpeg|png|webp))["\']', line):
                 prefix, val = m.group(1), m.group(2)
-                if prefix or (fname in ("shots08_structure.py", "shots09_science.py", "shots10_obstacles.py") and val.startswith("../")):
-                    val = "ch08_10/" + val
-                if val in ("delivery_driver_v3_4k.jpg", "document_real_v6.png", "s90_helium14_hand_phone_v9.png"):
+                if val in (
+                    "delivery_driver_v3_4k.jpg",
+                    "document_real_v6.png",
+                    "s90_helium14_hand_phone_v9.png",
+                    "scene_s26_helium12_4k.jpg",
+                ):
                     continue
                 resolved = (base / val).resolve()
                 rel = os.path.relpath(resolved, REAL_DIR).replace("\\", "/")
@@ -663,7 +750,7 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8):
         "gsrlimit": 6,
         "prop": "imageinfo",
         "iiprop": "url|size|mime|extmetadata",
-        "iiurlwidth": 1920,
+        "iiurlwidth": DEFAULT_W,
         "format": "json",
     }
     headers = {"User-Agent": "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"}
@@ -750,9 +837,10 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
     return img.width, img.height
 
 
-def generate_cinematic_plate(rel_path, dest_path, width=1920, height=1080):
+def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAULT_H):
     """Deterministic, high-craft deep-indigo (#12002B) procedural cinematic plate
-    tailored to each shot's motif (or transparent RGBA graphic for foreground PNGs)."""
+    at native 4K (3840x2160) tailored to each shot's motif (or transparent RGBA
+    graphic for foreground PNGs)."""
     _query, _ar_desc, motif, accent, is_transparent = _theme_for(rel_path)
     seed = int(hashlib.sha256(rel_path.encode("utf-8")).hexdigest()[:8], 16)
     rng = random.Random(seed)
@@ -794,15 +882,18 @@ def generate_cinematic_plate(rel_path, dest_path, width=1920, height=1080):
         _atomic_save_pil(img, dest_path)
         return s, s
 
-    # Full 16:9 deep-indigo atmospheric graded cinematic plate
+    # Full 16:9 deep-indigo atmospheric graded cinematic plate (scaled proportionally to width x height)
+    sx, sy = width / 1920.0, height / 1080.0
+    sc = (sx + sy) * 0.5
     base = Image.new("RGB", (width, height), INDIGO_BG)
     draw = ImageDraw.Draw(base)
-    for y in range(0, height, 2):
+    step = max(2, int(round(2 * sy)))
+    for y in range(0, height, step):
         t = y / height
         r = int(INDIGO_BG[0] * (1 - t) + (INDIGO_MID[0] * 0.72) * t)
         g = int(INDIGO_BG[1] * (1 - t) + (INDIGO_MID[1] * 0.72) * t)
         b = int(INDIGO_BG[2] * (1 - t) + (INDIGO_MID[2] * 0.92) * t)
-        draw.line([(0, y), (width, y)], fill=(r, g, b), width=2)
+        draw.line([(0, y), (width, y)], fill=(r, g, b), width=step)
 
     # Atmospheric key light pool
     glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -812,7 +903,7 @@ def generate_cinematic_plate(rel_path, dest_path, width=1920, height=1080):
     rx, ry = int(width * 0.42), int(height * 0.44)
     gd.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=accent + (68,))
     gd.ellipse([cx - rx // 2, cy - ry // 2, cx + rx // 2, cy + ry // 2], fill=accent + (55,))
-    glow = glow.filter(ImageFilter.GaussianBlur(95))
+    glow = glow.filter(ImageFilter.GaussianBlur(max(12, int(round(95 * sc)))))
     base = Image.alpha_composite(base.convert("RGBA"), glow).convert("RGB")
 
     # Motif architectural / environmental geometry
@@ -825,62 +916,73 @@ def generate_cinematic_plate(rel_path, dest_path, width=1920, height=1080):
         od.rectangle([0, horizon, width, height], fill=(12, 4, 30, 175))
         x = 0
         while x < width:
-            bw = rng.randint(58, 165)
-            bh = rng.randint(110, 390)
+            bw = rng.randint(int(58 * sx), int(165 * sx))
+            bh = rng.randint(int(110 * sy), int(390 * sy))
             tone = (26 + rng.randint(0, 22), 14 + rng.randint(0, 18), 58 + rng.randint(0, 38), 220)
-            od.rectangle([x, horizon - bh, x + bw - 6, horizon], fill=tone)
+            od.rectangle([x, horizon - bh, x + bw - max(2, int(6 * sx)), horizon], fill=tone)
             # Illuminated architectural windows
-            for wy in range(horizon - bh + 24, horizon - 20, 28):
-                for wx in range(x + 14, x + bw - 22, 24):
+            wstep_y = max(8, int(28 * sy))
+            wstep_x = max(8, int(24 * sx))
+            win_w, win_h = max(3, int(10 * sx)), max(4, int(12 * sy))
+            for wy in range(horizon - bh + int(24 * sy), horizon - int(20 * sy), wstep_y):
+                for wx in range(x + int(14 * sx), x + bw - int(22 * sx), wstep_x):
                     if rng.random() > 0.42:
-                        od.rectangle([wx, wy, wx + 10, wy + 12], fill=accent + (rng.randint(90, 190),))
+                        od.rectangle([wx, wy, wx + win_w, wy + win_h], fill=accent + (rng.randint(90, 190),))
             x += bw
         # Subtle river/boulevard reflection lines
         for _ in range(90):
             lx = rng.randint(0, width)
-            ly = rng.randint(horizon + 12, height - 18)
-            lw = rng.randint(20, 130)
-            od.line([(lx, ly), (lx + lw, ly)], fill=accent + (rng.randint(28, 76),), width=2)
+            ly = rng.randint(horizon + int(12 * sy), height - max(4, int(18 * sy)))
+            lw = rng.randint(int(20 * sx), int(130 * sx))
+            od.line([(lx, ly), (lx + lw, ly)], fill=accent + (rng.randint(28, 76),), width=max(1, int(2 * sc)))
     elif motif == "ziggurat":
         # Monumental 3-tier Mesopotamian silhouette
         tiers = [(0.18, 0.72, 0.82, 0.88), (0.27, 0.54, 0.73, 0.72), (0.37, 0.36, 0.63, 0.54)]
         for x0, y0, x1, y1 in tiers:
             od.rectangle([int(width * x0), int(height * y0), int(width * x1), int(height * y1)],
-                         fill=(34, 14, 72, 230), outline=accent + (145,), width=4)
+                         fill=(34, 14, 72, 230), outline=accent + (145,), width=max(2, int(4 * sc)))
     elif motif in ("servers", "network", "security"):
         # Data-center perspective rack columns + LED telemetry rows
         for col in range(10):
-            rx0 = int(col * (width / 10) + 18)
-            rx1 = int((col + 1) * (width / 10) - 18)
-            od.rounded_rectangle([rx0, 120, rx1, height - 110], 14,
-                                 fill=(22, 12, 54, 210), outline=accent + (85,), width=2)
-            for row in range(160, height - 140, 34):
-                od.line([(rx0 + 18, row), (rx1 - 18, row)], fill=(58, 42, 108, 120), width=4)
+            rx0 = int(col * (width / 10) + 18 * sx)
+            rx1 = int((col + 1) * (width / 10) - 18 * sx)
+            od.rounded_rectangle([rx0, int(120 * sy), rx1, height - int(110 * sy)], max(4, int(14 * sc)),
+                                 fill=(22, 12, 54, 210), outline=accent + (85,), width=max(1, int(2 * sc)))
+            rstep = max(10, int(34 * sy))
+            led_r = max(2, int(5 * sc))
+            for row in range(int(160 * sy), height - int(140 * sy), rstep):
+                od.line([(rx0 + int(18 * sx), row), (rx1 - int(18 * sx), row)],
+                        fill=(58, 42, 108, 120), width=max(2, int(4 * sc)))
                 if rng.random() > 0.35:
                     led_c = accent if rng.random() > 0.25 else TEAL_RGB
-                    od.ellipse([rx0 + 22, row - 5, rx0 + 32, row + 5], fill=led_c + (210,))
+                    od.ellipse([rx0 + int(22 * sx), row - led_r, rx0 + int(22 * sx) + 2 * led_r, row + led_r],
+                               fill=led_c + (210,))
     elif motif in ("documents", "law", "tablet"):
         # Layered angled folio / archival sheets with warm raking key light
         for i in range(6):
-            ox = 160 + i * 255
-            oy = 190 + (i % 2) * 70
-            od.rounded_rectangle([ox, oy, ox + 290, oy + 420], 12,
-                                 fill=(42, 26, 78, 195), outline=accent + (115,), width=3)
-            for ly in range(oy + 48, oy + 380, 32):
-                od.line([(ox + 34, ly), (ox + 256, ly)], fill=accent + (68,), width=3)
+            ox = int((160 + i * 255) * sx)
+            oy = int((190 + (i % 2) * 70) * sy)
+            fw, fh = int(290 * sx), int(420 * sy)
+            od.rounded_rectangle([ox, oy, ox + fw, oy + fh], max(4, int(12 * sc)),
+                                 fill=(42, 26, 78, 195), outline=accent + (115,), width=max(2, int(3 * sc)))
+            for ly in range(oy + int(48 * sy), oy + int(380 * sy), max(8, int(32 * sy))):
+                od.line([(ox + int(34 * sx), ly), (ox + int(256 * sx), ly)],
+                        fill=accent + (68,), width=max(1, int(3 * sc)))
     else:
         # Finance / commerce / orbital / industrial / science atmospheric grid & arcs
-        for r in range(180, 860, 110):
-            od.ellipse([cx - r, cy - r, cx + r, cy + r], outline=accent + (52,), width=3)
+        for r_base in range(180, 860, 110):
+            rr = int(r_base * sc)
+            od.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=accent + (52,), width=max(1, int(3 * sc)))
         for i in range(18):
             y_pos = int(height * (0.15 + i * 0.045))
-            od.line([(0, y_pos), (width, y_pos)], fill=accent + (26,), width=2)
+            od.line([(0, y_pos), (width, y_pos)], fill=accent + (26,), width=max(1, int(2 * sc)))
         for _ in range(45):
-            px, py = rng.randint(80, width - 80), rng.randint(80, height - 80)
-            pr = rng.randint(5, 18)
+            px = rng.randint(int(80 * sx), width - int(80 * sx))
+            py = rng.randint(int(80 * sy), height - int(80 * sy))
+            pr = rng.randint(max(2, int(5 * sc)), max(4, int(18 * sc)))
             od.ellipse([px - pr, py - pr, px + pr, py + pr], fill=accent + (rng.randint(60, 155),))
 
-    overlay = overlay.filter(ImageFilter.GaussianBlur(1.2))
+    overlay = overlay.filter(ImageFilter.GaussianBlur(max(0.8, 1.2 * sc)))
     out_img = Image.alpha_composite(base.convert("RGBA"), overlay).convert("RGB")
     if dest_path.suffix.lower() == ".png":
         _atomic_save_pil(out_img, dest_path)
@@ -911,6 +1013,8 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
             "attribution": "Cached in assets/real/",
             "width": w,
             "height": h,
+            "plate_width": w if is_transparent else DEFAULT_W,
+            "plate_height": h if is_transparent else DEFAULT_H,
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
             "screening_flags": verdict["flags"],
@@ -962,6 +1066,8 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
                     "attribution": curated["attribution"],
                     "width": w,
                     "height": h,
+                    "plate_width": DEFAULT_W,
+                    "plate_height": DEFAULT_H,
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
                     "screening_flags": verdict["flags"],
@@ -990,6 +1096,8 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
                     "attribution": cand["attribution"],
                     "width": w,
                     "height": h,
+                    "plate_width": DEFAULT_W,
+                    "plate_height": DEFAULT_H,
                     "screening_passed": verdict["passed"],
                     "screening_score": verdict["score"],
                     "screening_flags": verdict["flags"],
@@ -1014,6 +1122,8 @@ def ensure_asset(rel_path, fetch_remote=False, allowed_domains=None, cache=None)
         "attribution": f"Alfarqadi Studio Procedural Plate ({motif})",
         "width": w,
         "height": h,
+        "plate_width": w if is_transparent else DEFAULT_W,
+        "plate_height": h if is_transparent else DEFAULT_H,
         "screening_passed": True,
         "screening_score": 1.0,
         "screening_flags": [],

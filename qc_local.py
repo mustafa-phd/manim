@@ -89,6 +89,7 @@ def main(argv=None):
         sys.executable, "-m", "pytest", "-v",
         str(REPO_ROOT / "tests" / "test_video_pipeline.py"),
         str(REPO_ROOT / "tests" / "test_font_and_disclaimer_enforcement.py"),
+        str(REPO_ROOT / "tests" / "test_all_shots_4k_backgrounds.py"),
         *extra_pytest_args,
     ]
     res = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env)

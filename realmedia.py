@@ -60,7 +60,7 @@ def _plate(out, width=None):
 
 
 def bg(name, darken=0.5, tint=0.38, scrims=(("bottom", 0.9, 0.6), ("top", 0.55, 0.35))):
-    """Full-bleed 1920x1080 graded background plate (built at 4K)."""
+    """Full-bleed 3840x2160 (4K) graded background plate."""
     src_path = _ensure_src_path(name)
     key = _cache_key(
         f"bg4k_{Path(name).stem}",
