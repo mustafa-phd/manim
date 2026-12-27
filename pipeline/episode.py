@@ -68,6 +68,8 @@ def resolve_episode_dir(
     if episode is None or not str(episode).strip():
         return root / "videos" / DEFAULT_EPISODE_SLUG
     raw = str(episode).strip()
+    if "\x00" in raw:
+        raise ValueError("Episode path contains a NUL byte.")
     cand = Path(raw)
     if cand.is_absolute():
         return cand
@@ -111,6 +113,30 @@ def is_default_episode(
         return ep_dir.resolve() == default_ep
     except OSError:
         return ep_dir.name == DEFAULT_EPISODE_SLUG
+
+
+def resolve_episode_build_dir(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Return the episode-isolated build directory (``build/`` for default, ``build/<slug>/`` otherwise)."""
+    root = Path(repo_root)
+    if is_default_episode(episode, repo_root=root):
+        return root / "build"
+    return root / "build" / episode_slug(episode, repo_root=root)
+
+
+def resolve_episode_dist_dir(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Return the episode-isolated dist directory (``dist/`` for default, ``dist/<slug>/`` otherwise)."""
+    root = Path(repo_root)
+    if is_default_episode(episode, repo_root=root):
+        return root / "dist"
+    return root / "dist" / episode_slug(episode, repo_root=root)
 
 
 def load_episode_config(
@@ -455,17 +481,22 @@ def scaffold_project(
 
     _apply_customizations(dest, title=title, name=validated_name)
 
+    script_ar = dest / "data" / "script_ar.txt"
+    canonical_script = dest / "script.txt"
+    if script_ar.is_file() and (not canonical_script.exists() or force):
+        shutil.copy2(script_ar, canonical_script)
+
     ep_slug = validated_name or dest.name
     ep_title = " ".join((title or ep_slug).splitlines()).strip()
     ep_toml = dest / "episode.toml"
     if not ep_toml.exists() or force:
         ep_toml.write_text(
-            f'slug = "{ep_slug}"\n'
-            f'title = "{ep_title}"\n'
+            f'slug = {json.dumps(ep_slug, ensure_ascii=False)}\n'
+            f'title = {json.dumps(ep_title, ensure_ascii=False)}\n'
             f'script = "script.txt"\n'
             f'chapters_dir = "chapters"\n'
             f'images_dir = "images"\n'
-            f'output_prefix = "{ep_slug.replace("-", "_")}"\n',
+            f'output_prefix = {json.dumps(ep_slug.replace("-", "_"), ensure_ascii=False)}\n',
             encoding="utf-8",
         )
     return dest
