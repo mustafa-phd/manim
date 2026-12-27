@@ -11,14 +11,15 @@ Word sync: build/cues-ch08_10.md. Licences: SOURCES-ch08_10.md.
 from manim import DOWN, LEFT, RIGHT, Arrow, Circle, Dot, Group, Line, MoveAlongPath, RoundedRectangle, Scene, VGroup
 
 from common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, label_plate, rtl_row)
+                    VIOLET, bignum as badge_bignum, fit, frame_3d_safe,
+                    headline, icon, institutional_plaque_3d, label_plate,
+                    rtl_row)
 from components.shot_helpers import (ch08_plate as plate, cine_graph as cine,
                                      disc_node, disc_node2, head_q, link,
                                      pulse, shot_big as big,
                                      shot_bignum as bignum, trim_link)
 from realmedia import bg, card, glow, split
-from theme import C
+from theme import C, ensure_contrast
 
 A = "ch08_10/"
 CREAM = C.CREAM
@@ -49,39 +50,50 @@ class S77AppBreaksDayOne(Scene):
         # being uploaded, stalled progress -- built upright, then
         # rotated onto the tilted screen in the photo (screen
         # centre/angle measured from the settled still).
-        ui_head_bg = RoundedRectangle(width=1.42, height=0.44,
-                                      corner_radius=0.1,
-                                      fill_color=C.BG,
-                                      fill_opacity=1, stroke_width=0)
+        ui_screen_bg = RoundedRectangle(
+            width=1.62, height=2.66, corner_radius=0.14,
+            fill_color=C.BG, fill_opacity=0.96,
+            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
+            stroke_width=2)
+        ui_screen_bg.move_to([0, -0.06, 0])
+        ui_head_bg = RoundedRectangle(
+            width=1.42, height=0.44, corner_radius=0.1,
+            fill_color=C.SURFACE, fill_opacity=1,
+            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
+            stroke_width=1.5)
         ui_head_bg.move_to([0, 1.02, 0])
-        ui_head = big("معاملة", size=42, color=CREAM)
+        ui_head = big("معاملة", size=42,
+                      color=ensure_contrast(CREAM, C.SURFACE))
         fit(ui_head, 1.34).move_to(ui_head_bg.get_center())
         ui_rows = []
         for i, ry in enumerate((0.52, 0.08, -0.36)):
+            tick_col = ensure_contrast(TEAL if i == 0 else GOLD, C.BG,
+                                       large=True)
             tick = icon("check-circle-fill" if i == 0
                         else "file-earmark-arrow-up-fill",
-                        TEAL if i == 0 else GOLD, 0.38)
+                        tick_col, 0.38)
             tick.move_to([0.52, ry, 0])
-            row_line = RoundedRectangle(width=0.78, height=0.13,
-                                        corner_radius=0.065,
-                                        fill_color=C.MUTED,
-                                        fill_opacity=0.85,
-                                        stroke_width=0)
+            row_line = RoundedRectangle(
+                width=0.78, height=0.13, corner_radius=0.065,
+                fill_color=ensure_contrast(C.TRACK, C.BG, large=True),
+                fill_opacity=0.95, stroke_width=0)
             row_line.move_to([-0.18, ry, 0])
             ui_rows.append(Group(tick, row_line))
-        ui_status = big("جار الرفع", size=42, color=CORAL)
+        ui_status = big("جار الرفع", size=42,
+                        color=ensure_contrast(CORAL, C.BG))
         fit(ui_status, 1.38).move_to([0, -0.82, 0])
-        ui_track = RoundedRectangle(width=1.3, height=0.16,
-                                    corner_radius=0.08,
-                                    fill_color=C.TEXT_MUTED,
-                                    fill_opacity=1, stroke_width=0)
+        ui_track = RoundedRectangle(
+            width=1.3, height=0.16, corner_radius=0.08,
+            fill_color=C.SURFACE_DEEP, fill_opacity=1,
+            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
+            stroke_width=2)
         ui_track.move_to([0, -1.14, 0])
-        ui_fill = RoundedRectangle(width=1.3 * 0.31, height=0.16,
-                                   corner_radius=0.08,
-                                   fill_color=CORAL, fill_opacity=1,
-                                   stroke_width=0)
+        ui_fill = RoundedRectangle(
+            width=1.3 * 0.31, height=0.16, corner_radius=0.08,
+            fill_color=ensure_contrast(CORAL, C.SURFACE_DEEP, large=True),
+            fill_opacity=1, stroke_width=0)
         ui_fill.align_to(ui_track, RIGHT).set_y(ui_track.get_y())
-        ui = Group(ui_head_bg, ui_head, *ui_rows, ui_status,
+        ui = Group(ui_screen_bg, ui_head_bg, ui_head, *ui_rows, ui_status,
                    ui_track, ui_fill)
         ui.rotate(-0.28).move_to([-3.89, -0.43, 0])
         hero = Group(halo, photo, ui)
@@ -99,14 +111,17 @@ class S77AppBreaksDayOne(Scene):
         line.move_to([2.95, 0.85, 0])
         sub = fit(big("تعيد من الصفر", size=60, color=CREAM), 6.4)
         sub.next_to(line, DOWN, buff=0.5).align_to(line, RIGHT)
-        # stalled progress: track + short coral fill anchored right (RTL)
-        track = RoundedRectangle(width=5.6, height=0.34, corner_radius=0.17,
-                                 fill_color=C.SURFACE, fill_opacity=0.95,
-                                 stroke_width=0)
+        # stalled progress: high-contrast track rail + coral fill anchored right (RTL)
+        track = RoundedRectangle(
+            width=5.6, height=0.34, corner_radius=0.17,
+            fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
+            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
+            stroke_width=2.5)
         track.next_to(sub, DOWN, buff=0.65).align_to(line, RIGHT)
-        fill = RoundedRectangle(width=5.6 * 0.31, height=0.34,
-                                corner_radius=0.17, fill_color=CORAL,
-                                fill_opacity=1, stroke_width=0)
+        fill = RoundedRectangle(
+            width=5.6 * 0.31, height=0.34, corner_radius=0.17,
+            fill_color=ensure_contrast(CORAL, C.SURFACE_DEEP, large=True),
+            fill_opacity=1, stroke_width=0)
         fill.align_to(track, RIGHT).set_y(track.get_y())
         # F3: bottom icons carry their words -- an unlabelled
         # wifi-off / restart pair reads as decoration.
@@ -394,13 +409,14 @@ def _layer_bar(right_x, y, width, color, label, value, h=0.62,
                unit="", approx=False, font_scale=0.82):
     """A fee LAYER as a visual bar. Label + value sit inside,
     dark type on the bright fill. Percent stays left of digits."""
-    parts = [big(label, size=40, color=C.SURFACE_DEEP)[0]]
+    ink = ensure_contrast(C.INK, color)
+    parts = [big(label, size=40, color=ink)[0]]
     if approx:
-        parts.append(big("حوالي", size=40, color=C.SURFACE_DEEP)[0])
+        parts.append(big("حوالي", size=40, color=ink)[0])
     if value:
-        parts.append(bignum(value, size=46, color=C.SURFACE_DEEP)[0])
+        parts.append(badge_bignum(value, size=46, color=ink, bg=color))
     if unit:
-        parts.append(big(unit, size=40, color=C.SURFACE_DEEP)[0])
+        parts.append(big(unit, size=40, color=ink)[0])
     txt = rtl_row(*parts, buff=0.3)
     fit(txt, width - 0.55)
     txt.scale(font_scale)
@@ -440,20 +456,21 @@ class S81cPlanLimits(Scene):
         limits_title = fit(big("حدود العملية الواحدة", size=42,
                                color=CREAM), 5.6)
         limits_title.move_to([3.35, 2.28, 0])
-        track = RoundedRectangle(width=5.7, height=0.30,
-                                 corner_radius=0.15,
-                                 fill_color=C.SURFACE, fill_opacity=0.95,
-                                 stroke_width=0)
+        track = RoundedRectangle(
+            width=5.7, height=0.30, corner_radius=0.15,
+            fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
+            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
+            stroke_width=2.5)
         track.move_to([3.10, 0.92, 0])
-        fill_gold = RoundedRectangle(width=2.55, height=0.30,
-                                     corner_radius=0.15,
-                                     fill_color=GOLD, fill_opacity=0.95,
-                                     stroke_width=0)
+        fill_gold = RoundedRectangle(
+            width=2.55, height=0.30, corner_radius=0.15,
+            fill_color=ensure_contrast(GOLD, C.SURFACE_DEEP, large=True),
+            fill_opacity=0.95, stroke_width=0)
         fill_gold.move_to([4.42, 0.92, 0])
-        fill_sky = RoundedRectangle(width=2.45, height=0.30,
-                                    corner_radius=0.15,
-                                    fill_color=SKY, fill_opacity=0.95,
-                                    stroke_width=0)
+        fill_sky = RoundedRectangle(
+            width=2.45, height=0.30, corner_radius=0.15,
+            fill_color=ensure_contrast(SKY, C.SURFACE_DEEP, large=True),
+            fill_opacity=0.95, stroke_width=0)
         fill_sky.move_to([2.02, 0.92, 0])
         marks = []
         for x, val, col, lab in (
@@ -462,7 +479,10 @@ class S81cPlanLimits(Scene):
                 (0.85, "15,000", SKY, "ربط")):
             num_m = fit(bignum(val, size=58, color=col), 1.95)
             num_m.move_to([x, 1.58, 0])
-            tick = Dot([x, 0.92, 0], radius=0.13, color=CREAM)
+            tick = Circle(
+                radius=0.14, fill_color=C.INK, fill_opacity=1,
+                stroke_color=ensure_contrast(CREAM, C.INK, large=True),
+                stroke_width=3).move_to([x, 0.92, 0])
             lab_m = fit(big(lab, size=44,
                             color=CREAM if col == CREAM else col), 1.9)
             lab_m.move_to([x, 0.32, 0])
@@ -500,19 +520,26 @@ class S81cPlanLimits(Scene):
                             buff=0.24)
         fit(asasi_lab, 4.6).move_to([-3.35, -1.28, 0])
         scale_w = HEADLINE_MAX_WIDTH
-        scale = RoundedRectangle(width=scale_w, height=0.52,
-                                 corner_radius=0.26,
-                                 fill_color=GOLD, fill_opacity=0.95,
-                                 stroke_width=0)
+        scale = RoundedRectangle(
+            width=scale_w, height=0.52, corner_radius=0.26,
+            fill_color=ensure_contrast(GOLD, C.SURFACE_DEEP, large=True),
+            fill_opacity=0.95,
+            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
+            stroke_width=2.5)
         scale.move_to([0.2, -2.12, 0])
         sky_w = scale_w * 1.7 / 2.5
-        sky_fill = RoundedRectangle(width=sky_w, height=0.52,
-                                    corner_radius=0.26,
-                                    fill_color=SKY, fill_opacity=0.95,
-                                    stroke_width=0)
+        sky_fill = RoundedRectangle(
+            width=sky_w, height=0.52, corner_radius=0.26,
+            fill_color=ensure_contrast(SKY, C.INK, large=True),
+            fill_opacity=0.95,
+            stroke_color=ensure_contrast(C.INK, SKY, large=True),
+            stroke_width=3.5)
         sky_fill.align_to(scale, RIGHT).set_y(scale.get_y())
         tick_x = 0.2 + scale_w / 2 - sky_w
-        tick = Dot([tick_x, -2.12, 0], radius=0.16, color=CREAM)
+        tick = Circle(
+            radius=0.17, fill_color=C.INK, fill_opacity=1,
+            stroke_color=ensure_contrast(CREAM, C.INK, large=True),
+            stroke_width=3.5).move_to([tick_x, -2.12, 0])
         rabt_lab = rtl_row(big("ربط حوالي", size=40, color=SKY),
                            bignum("1.7", size=52, color=SKY),
                            big("مليون دينار", size=38, color=SKY),
@@ -586,20 +613,22 @@ class S81d2Small(Scene):
         # comparison strip: full track = the sale, coral slice
         # at the right (RTL start) = the 200 fee
         strip_w = HEADLINE_MAX_WIDTH
-        track = RoundedRectangle(width=strip_w, height=0.56,
-                                 corner_radius=0.28,
-                                 fill_color=C.SURFACE, fill_opacity=0.95,
-                                 stroke_color=CREAM, stroke_width=2,
-                                 stroke_opacity=0.5)
+        track = RoundedRectangle(
+            width=strip_w, height=0.56, corner_radius=0.28,
+            fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
+            stroke_color=ensure_contrast(C.BORDER, C.BG, large=True),
+            stroke_width=2.5, stroke_opacity=1.0)
         track.move_to([0.2, 1.42, 0])
         slice_w = max(strip_w * 200 / 5000, 0.62)
         # F3: the slice floated detached under the track's rounded
         # end. It now sits INSET inside the track, centred on the
         # track's own centreline by measurement.
-        fee_slice = RoundedRectangle(width=slice_w, height=0.38,
-                                     corner_radius=0.19,
-                                     fill_color=CORAL, fill_opacity=1,
-                                     stroke_color=CREAM, stroke_width=2)
+        fee_slice = RoundedRectangle(
+            width=slice_w, height=0.38, corner_radius=0.19,
+            fill_color=ensure_contrast(CORAL, C.SURFACE_DEEP, large=True),
+            fill_opacity=1,
+            stroke_color=ensure_contrast(C.INK, CORAL, large=True),
+            stroke_width=2.5)
         fee_slice.move_to([track.get_right()[0] - slice_w / 2 - 0.09,
                            track.get_y(), 0])
         sale_lab = rtl_row(big("بيع جوه", size=42, color=CREAM),
@@ -711,10 +740,11 @@ class S81eAlternatives(Scene):
             cond_m.move_to([x, -1.22, 0])
             cols.append(Group(name_m, rule, *fee_parts, disc,
                               icon_m, cond_m))
-        # faint vertical dividers between the open columns
+        # visible vertical dividers between the open columns (>= 3.0:1 on C.BG)
+        div_col = ensure_contrast(C.BORDER, C.BG, large=True)
         dividers = VGroup(
-            link([2.38, 2.40, 0], [2.38, -1.48, 0], GOLD, 0.28, 3),
-            link([-1.98, 2.40, 0], [-1.98, -1.48, 0], GOLD, 0.28, 3))
+            link([2.38, 2.40, 0], [2.38, -1.48, 0], div_col, 0.85, 3),
+            link([-1.98, 2.40, 0], [-1.98, -1.48, 0], div_col, 0.85, 3))
         badge_t = big("أمثلة شروط مختلفة", size=30, color=GOLD)
         badge_bg = RoundedRectangle(
             corner_radius=0.32, width=badge_t.width + 0.75,
