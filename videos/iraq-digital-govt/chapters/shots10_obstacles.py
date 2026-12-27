@@ -1,10 +1,11 @@
 """Chapter 10 (S77-S86) — digital obstacles, payment gateway fees & governance."""
 
+from functools import partial
+
 from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
                    LaggedStart, Line, MoveAlongPath, Scene, Succession, VGroup)
 
 from chapters._helpers import (cine_graph_hud as cine, pct_value as pct_num,
-                               play_rehook_beat as _play_rehook_beat,
                                portrait_pair_uniform)
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     VIOLET, bignum as badge_bignum, clamp_safe, divider, fit,
@@ -12,24 +13,23 @@ from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     label_plate, load_icon, orbital_network_3d, rtl_row)
 from components.charts import rtl_bar
 from components.shot_helpers import (ch08_plate as plate,
-                                     disc_node, head_q, link, plaque, pulse,
-                                     shot_big as big, shot_bignum as bignum)
+                                     disc_node, head_q, link, plaque,
+                                     play_rehook_beat as _play_rehook_beat,
+                                     pulse, shot_big as big,
+                                     shot_bignum as bignum)
 from pipeline.realmedia import bg, card, glow, split
 from pipeline.theme import C, ensure_contrast
 
 A = "ch08_10/"
 CREAM = C.CREAM
 
-
-def play_rehook_beat(
-    scene,
-    cue_key: str = "rehook.ch10_peak_payoff",
-    text: str = "اختبار الحساب والقانون",
-    accent: str = GOLD,
-    icon_name: str = "check-circle-fill",
-):
-    """Clean single-icon 60-70% peak-payoff re-hook beat using word-aligned WriteRTL."""
-    return _play_rehook_beat(scene, cue_key=cue_key, text=text, accent=accent, icon_name=icon_name)
+play_rehook_beat = partial(
+    _play_rehook_beat,
+    cue_key="rehook.ch10_peak_payoff",
+    text="اختبار الحساب والقانون",
+    accent=GOLD,
+    icon_name="check-circle-fill",
+)
 
 
 def _pulse_group(mobs, scale=1.05, run_time=1.2):

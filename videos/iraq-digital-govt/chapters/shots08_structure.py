@@ -1,17 +1,19 @@
 """Chapter 8 (S54-S65) — ministry structure & institutional transfer choreography."""
+from functools import partial
 import math
 
 from manim import DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, DashedVMobject, Dot, Group, Line, MoveAlongPath, Scene, VGroup
 
-from chapters._helpers import (cine_graph_hud as cine,
-                               play_rehook_beat as _play_rehook_beat)
+from chapters._helpers import cine_graph_hud as cine
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, VIOLET, building_tower_3d,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, load_icon,
                     orbital_network_3d, rtl_row)
 from components.shot_helpers import (ch08_plate as plate,
                                      count_motion, decree_chip, disc_node,
-                                     head_q, plaque, pulse, shot_big as big,
+                                     head_q, plaque,
+                                     play_rehook_beat as _play_rehook_beat,
+                                     pulse, shot_big as big,
                                      shot_bignum as bignum,
                                      shot_counter as counter)
 from pipeline.realmedia import bg, card, glow
@@ -20,16 +22,13 @@ from pipeline.theme import C, HEADLINE_MAX_WIDTH, ensure_contrast
 CREAM = C.CREAM
 A = "ch08_10/"
 
-
-def play_rehook_beat(
-    scene,
-    cue_key: str = "rehook.ch08_turning_point",
-    text: str = "نقطة التحوّل بالقصة",
-    accent: str = GOLD,
-    icon_name: str = "lightning-charge-fill",
-):
-    """Clean single-icon mid-video re-hook visual beat using word-aligned WriteRTL."""
-    return _play_rehook_beat(scene, cue_key=cue_key, text=text, accent=accent, icon_name=icon_name)
+play_rehook_beat = partial(
+    _play_rehook_beat,
+    cue_key="rehook.ch08_turning_point",
+    text="نقطة التحوّل بالقصة",
+    accent=GOLD,
+    icon_name="lightning-charge-fill",
+)
 
 
 class S54NotFromZero(Scene):

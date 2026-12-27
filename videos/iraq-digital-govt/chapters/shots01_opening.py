@@ -15,7 +15,6 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    Circle,
     Create,
     Dot,
     Group,
@@ -27,7 +26,10 @@ from manim import (
 )
 from manim.utils.rate_functions import ease_out_cubic
 
+from components.badges import emblem_medallion
 from components.shot_helpers import (
+    CAPTION_SAFE_BOTTOM_BUFF,
+    cine,
     cue_word_timestamps,
     kb_wait,
     lock_2d_hud,
@@ -42,13 +44,11 @@ from pipeline.common import (
     HEADLINE_MAX_WIDTH,
     SKY,
     TEAL,
-    crossfade_plate,
     decree_card,
     deep_icon,
     ensure_logo,
     fit,
     frame_3d_safe,
-    header,
     headline,
     institutional_plaque_3d,
     num,
@@ -70,55 +70,6 @@ from pipeline.realmedia import (
 from pipeline.theme import C
 
 CREAM = C.CREAM
-# Canonical HUD locking via `lock_2d_hud` (delegates to `scene.register_fixed_hud`)
-# keeps 2D background plates and Arabic HUD text flat during 3D camera pushes.
-CAPTION_SAFE_BOTTOM_BUFF = 1.25  # Clears YouTube's bottom 15% caption zone (y >= -2.8)
-
-
-def _head(head):
-    if head is None:
-        head = Dot(radius=0.01).set_opacity(0)
-    if head.width > HEADLINE_MAX_WIDTH:
-        head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-    head.to_edge(UP, buff=getattr(head, "head_buff", 0.42))
-    head.align_to(Dot([5.69, 0, 0]), RIGHT)
-    return head
-
-
-def _still(scene, plate, head, chunks):
-    scene.camera.background_color = C.BG
-    scene.add(plate, *chunks, _head(head), header())
-
-
-def _active_plate(scene, fallback_plate):
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is not None and getattr(prev, "submobjects", None):
-        return prev.submobjects[0]
-    return fallback_plate
-
-
-def _begin(scene, plate, head, cue):
-    """Animated entry: persistent logo frontmost; continuous ambient Ken Burns drift
-    until the cue word, then direct plate-to-plate crossfade."""
-    scene.camera.background_color = C.BG
-    ensure_logo(scene)
-    kb_wait(scene, _active_plate(scene, plate), cue)
-    crossfade_plate(scene, plate, run_time=min(0.6, scene.dur(cue)))
-    head = _head(head)
-    if head.width > 0.1:
-        rt = min(0.7, scene.dur(cue, cap=0.7))
-        ts = cue_word_timestamps(scene, head, cue, rt)
-        scene.play(write_rtl(head, word_timestamps=ts, total_duration=rt), run_time=rt)
-    lock_2d_hud(scene, plate, head)
-    return head
-
-
-def _end(scene, plate, head, chunks, cue, hud_mobs=None):
-    # No fade to empty indigo: the settled shot stays alive with gentle ambient
-    # Ken Burns plate motion until the next shot crossfades straight over it.
-    lock_2d_hud(scene, plate, head, *(hud_mobs or ()))
-    kb_wait(scene, plate, cue)
-    store_shot(scene, Group(plate, head, *chunks))
 
 
 class S01Hook(Scene):
@@ -208,119 +159,115 @@ class S01Hook(Scene):
     def construct(self):
         plate, head, (halo, q, sub, focal, loop_badge) = self.build()
         chunks = [halo, q, sub, focal, loop_badge]
-        if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, chunks)
 
-        # Frame-1 immediate kinetic motion + SFX cue (zero initial wait() stall)
-        self.camera.background_color = C.BG
-        ensure_logo(self)
-        if hasattr(self, "cue_sound"):
-            self.cue_sound("hero_pop", label="S01Hook.frame1_impact", at=0.0)
+        def _animate(scene, placed_head):
+            # Frame-1 immediate kinetic motion + SFX cue (zero initial wait() stall)
+            if hasattr(scene, "cue_sound"):
+                scene.cue_sound("hero_pop", label="S01Hook.frame1_impact", at=0.0)
 
-        head = _head(head)
-        self.add(plate, halo)
-        ensure_logo(self)
-        lock_2d_hud(self, plate, halo, head)
+            scene.add(plate, halo)
+            ensure_logo(scene)
+            lock_2d_hud(scene, plate, halo, placed_head)
 
-        cue_times = getattr(self, "cue_times", {})
+            cue_times = getattr(scene, "cue_times", {})
 
-        # Immediate Frame-1 kinetic launch: plate push-in + headline + single focal plaque
-        frame1_rt = self.dur("s01.plate", cap=0.55) if "s01.plate" in cue_times else 0.85
-        q_ts = cue_word_timestamps(self, q[0], "s01.plate", frame1_rt)
-        self.play(
-            write_rtl(q[0], word_timestamps=q_ts, total_duration=frame1_rt),
-            pop_in(focal, shift=UP * 0.20),
-            plate.animate.scale(1.04).shift(LEFT * 0.10),
-            run_time=frame1_rt,
-            rate_func=ease_out_cubic,
-        )
-        lock_2d_hud(self, q)
-
-        # Opening 60s entity cue visual handlers (عراق باس / الحوسبة السحابية / كوكل كلاود)
-        entity_specs = (
-            ("s01.iraq_pass", "عراق باس", TEAL, "phone-fill"),
-            ("s01.cloud", "الحوسبة السحابية", SKY, "cloud"),
-            ("s01.google_cloud", "كوكل كلاود", GOLD, "server"),
-        )
-        entity_chips = [
-            status_chip(
-                lbl,
-                accent=col,
-                icon_name=ic,
-                fill=C.SURFACE_DEEP,
-                size=38,
-                pad_x=0.30,
-                pad_y=0.14,
-                max_width=3.6,
+            # Immediate Frame-1 kinetic launch: plate push-in + headline + single focal plaque
+            frame1_rt = scene.dur("s01.plate", cap=0.55) if "s01.plate" in cue_times else 0.85
+            q_ts = cue_word_timestamps(scene, q[0], "s01.plate", frame1_rt)
+            scene.play(
+                write_rtl(q[0], word_timestamps=q_ts, total_duration=frame1_rt),
+                pop_in(focal, shift=UP * 0.20),
+                plate.animate.scale(1.04).shift(LEFT * 0.10),
+                run_time=frame1_rt,
+                rate_func=ease_out_cubic,
             )
-            for _ck, lbl, col, ic in entity_specs
-        ]
-        entity_row = Group(*reversed(entity_chips)).arrange(RIGHT, buff=0.24)
-        entity_row.next_to(focal, DOWN, buff=0.22)
-        entity_by_cue = {
-            spec[0]: chip for spec, chip in zip(entity_specs, entity_chips)
-        }
+            lock_2d_hud(scene, q)
 
-        if "s01.iraq_pass" in cue_times:
-            kb_wait(self, plate, "s01.iraq_pass")
-            rt = self.dur("s01.iraq_pass", cap=0.52)
-            chip = entity_by_cue["s01.iraq_pass"]
-            self.play(pop_in(chip, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
-            lock_2d_hud(self, chip)
-            chunks.append(chip)
+            # Opening 60s entity cue visual handlers (عراق باس / الحوسبة السحابية / كوكل كلاود)
+            entity_specs = (
+                ("s01.iraq_pass", "عراق باس", TEAL, "phone-fill"),
+                ("s01.cloud", "الحوسبة السحابية", SKY, "cloud"),
+                ("s01.google_cloud", "كوكل كلاود", GOLD, "server"),
+            )
+            entity_chips = [
+                status_chip(
+                    lbl,
+                    accent=col,
+                    icon_name=ic,
+                    fill=C.SURFACE_DEEP,
+                    size=38,
+                    pad_x=0.30,
+                    pad_y=0.14,
+                    max_width=3.6,
+                )
+                for _ck, lbl, col, ic in entity_specs
+            ]
+            entity_row = Group(*reversed(entity_chips)).arrange(RIGHT, buff=0.24)
+            entity_row.next_to(focal, DOWN, buff=0.22)
+            entity_by_cue = {
+                spec[0]: chip for spec, chip in zip(entity_specs, entity_chips)
+            }
 
-        # Focal emphasis beat
-        if "s01.q" in cue_times:
-            kb_wait(self, plate, "s01.q")
-            q_rt = self.dur("s01.q", cap=0.62)
-        else:
-            q_rt = 0.65
-        self.play(
-            focal.animate.scale(1.03),
-            plate.animate.scale(1.015),
-            run_time=q_rt,
-            rate_func=ease_out_cubic,
-        )
-
-        for ck in ("s01.cloud", "s01.google_cloud"):
-            if ck in cue_times:
-                kb_wait(self, plate, ck)
-                rt = self.dur(ck, cap=0.38)
-                chip = entity_by_cue[ck]
-                self.play(pop_in(chip, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
-                lock_2d_hud(self, chip)
+            if "s01.iraq_pass" in cue_times:
+                kb_wait(scene, plate, "s01.iraq_pass")
+                rt = scene.dur("s01.iraq_pass", cap=0.52)
+                chip = entity_by_cue["s01.iraq_pass"]
+                scene.play(pop_in(chip, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
+                lock_2d_hud(scene, chip)
                 chunks.append(chip)
 
-        # Secondary thumbnail-continuity stakes beat
-        if "s01.sub" in cue_times:
-            kb_wait(self, plate, "s01.sub")
-            sub_rt = self.dur("s01.sub", cap=1.0)
-        else:
-            sub_rt = 0.85
-        self.play(
-            pop_in(sub, shift=UP * 0.18),
-            run_time=sub_rt,
-            rate_func=ease_out_cubic,
-        )
-        lock_2d_hud(self, sub)
+            # Focal emphasis beat
+            if "s01.q" in cue_times:
+                kb_wait(scene, plate, "s01.q")
+                q_rt = scene.dur("s01.q", cap=0.62)
+            else:
+                q_rt = 0.65
+            scene.play(
+                focal.animate.scale(1.03),
+                plate.animate.scale(1.015),
+                run_time=q_rt,
+                rate_func=ease_out_cubic,
+            )
 
-        # Zeigarnik Open Loop surfaced well within the first 20s
-        if "s01.loop" in cue_times:
-            kb_wait(self, plate, "s01.loop")
-            loop_rt = self.dur("s01.loop", cap=0.95)
-        else:
-            loop_rt = 0.80
-        if hasattr(self, "cue_sound"):
-            self.cue_sound("alert", label="S01Hook.zeigarnik_open_loop")
-        self.play(
-            pop_in(loop_badge, shift=UP * 0.16),
-            plate.animate.shift(LEFT * 0.05),
-            run_time=loop_rt,
-            rate_func=ease_out_cubic,
-        )
-        lock_2d_hud(self, loop_badge)
+            for ck in ("s01.cloud", "s01.google_cloud"):
+                if ck in cue_times:
+                    kb_wait(scene, plate, ck)
+                    rt = scene.dur(ck, cap=0.38)
+                    chip = entity_by_cue[ck]
+                    scene.play(pop_in(chip, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
+                    lock_2d_hud(scene, chip)
+                    chunks.append(chip)
 
-        _end(self, plate, head, chunks, "s01.out")
+            # Secondary thumbnail-continuity stakes beat
+            if "s01.sub" in cue_times:
+                kb_wait(scene, plate, "s01.sub")
+                sub_rt = scene.dur("s01.sub", cap=1.0)
+            else:
+                sub_rt = 0.85
+            scene.play(
+                pop_in(sub, shift=UP * 0.18),
+                run_time=sub_rt,
+                rate_func=ease_out_cubic,
+            )
+            lock_2d_hud(scene, sub)
+
+            # Zeigarnik Open Loop surfaced well within the first 20s
+            if "s01.loop" in cue_times:
+                kb_wait(scene, plate, "s01.loop")
+                loop_rt = scene.dur("s01.loop", cap=0.95)
+            else:
+                loop_rt = 0.80
+            if hasattr(scene, "cue_sound"):
+                scene.cue_sound("alert", label="S01Hook.zeigarnik_open_loop")
+            scene.play(
+                pop_in(loop_badge, shift=UP * 0.16),
+                plate.animate.shift(LEFT * 0.05),
+                run_time=loop_rt,
+                rate_func=ease_out_cubic,
+            )
+            lock_2d_hud(scene, loop_badge)
+
+        cine(self, plate, head, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out")
 
 
 class S02NoLaw(Scene):
@@ -391,32 +338,33 @@ class S02NoLaw(Scene):
     def construct(self):
         plate, head, (shell, meta, hero, seal, attr) = self.build()
         chunks = [shell, meta, hero, seal, attr]
-        if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, chunks)
-        head = _begin(self, plate, head, "s02.plate")
-        kb_wait(self, plate, "s02.doc")
-        self.play(
-            pop_in(shell, shift=UP * 0.14),
-            pop_in(meta, shift=UP * 0.10),
-            pop_in(attr, shift=UP * 0.10),
-            run_time=self.dur("s02.doc", cap=0.8),
-        )
-        kb_wait(self, plate, "s02.hero")
-        hero.save_state()
-        hero.scale(0.92)
-        self.play(
-            pop_in(hero, shift=UP * 0.14),
-            hero.animate.restore(),
-            run_time=self.dur("s02.hero", cap=1.4),
-            rate_func=ease_out_cubic,
-        )
-        kb_wait(self, plate, "s02.out")
-        self.play(
-            pop_in(seal, shift=UP * 0.12),
-            run_time=min(0.55, self.dur("s02.out")),
-        )
-        lock_2d_hud(self, plate, head, shell, meta, hero, seal, attr)
-        store_shot(self, Group(plate, head, *chunks))
+
+        def _animate(scene, placed_head):
+            kb_wait(scene, plate, "s02.doc")
+            scene.play(
+                pop_in(shell, shift=UP * 0.14),
+                pop_in(meta, shift=UP * 0.10),
+                pop_in(attr, shift=UP * 0.10),
+                run_time=scene.dur("s02.doc", cap=0.8),
+            )
+            kb_wait(scene, plate, "s02.hero")
+            hero.save_state()
+            hero.scale(0.92)
+            scene.play(
+                pop_in(hero, shift=UP * 0.14),
+                hero.animate.restore(),
+                run_time=scene.dur("s02.hero", cap=1.4),
+                rate_func=ease_out_cubic,
+            )
+            kb_wait(scene, plate, "s02.out")
+            scene.play(
+                pop_in(seal, shift=UP * 0.12),
+                run_time=min(0.55, scene.dur("s02.out")),
+            )
+            lock_2d_hud(scene, plate, placed_head, shell, meta, hero, seal, attr)
+            store_shot(scene, Group(plate, placed_head, *chunks))
+
+        cine(self, plate, head, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate)
 
 
 class S03Pocket(Scene):
@@ -436,21 +384,25 @@ class S03Pocket(Scene):
 
     def construct(self):
         plate, head, (halo, q_shadow, q, lab) = self.build()
-        if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, [halo, q_shadow, q, lab])
-        head = _begin(self, plate, head, "s03.plate")
-        self.add(halo, q_shadow)
-        ensure_logo(self)
-        kb_wait(self, plate, "s03.q")
-        q_rt = self.dur("s03.q", cap=1.4)
-        self.play(
-            write_rtl(q[0], word_timestamps=cue_word_timestamps(self, q[0], "s03.q", q_rt), total_duration=q_rt),
-            plate.animate.scale(1.06).shift(RIGHT * 0.15),
-            run_time=q_rt,
+        chunks = [halo, q_shadow, q, lab]
+
+        def _animate(scene, _placed_head):
+            scene.add(halo, q_shadow)
+            ensure_logo(scene)
+            kb_wait(scene, plate, "s03.q")
+            q_rt = scene.dur("s03.q", cap=1.4)
+            scene.play(
+                write_rtl(q[0], word_timestamps=cue_word_timestamps(scene, q[0], "s03.q", q_rt), total_duration=q_rt),
+                plate.animate.scale(1.06).shift(RIGHT * 0.15),
+                run_time=q_rt,
+            )
+            kb_wait(scene, plate, "s03.lab")
+            scene.play(pop_in(lab, shift=UP * 0.22), run_time=scene.dur("s03.lab", cap=0.8))
+
+        cine(
+            self, plate, head, chunks, mode="custom",
+            begin_cue="s03.plate", end_cue="s03.out", animate_fn=_animate, hud_mobs=chunks,
         )
-        kb_wait(self, plate, "s03.lab")
-        self.play(pop_in(lab, shift=UP * 0.22), run_time=self.dur("s03.lab", cap=0.8))
-        _end(self, plate, head, [halo, q_shadow, q, lab], "s03.out", hud_mobs=[halo, q_shadow, q, lab])
 
 
 class S04Dollar(Scene):
@@ -471,22 +423,26 @@ class S04Dollar(Scene):
 
     def construct(self):
         plate, head, (price, unit) = self.build()
-        if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, [price, unit])
-        head = _begin(self, plate, head, "s04.plate")
-        kb_wait(self, plate, "s04.hero")
-        price.save_state()
-        price.scale(0.82)
-        self.play(
-            pop_in(price),
-            price.animate.restore(),
-            plate.animate.scale(1.05),
-            run_time=self.dur("s04.hero", cap=1.0),
-            rate_func=ease_out_cubic,
+        chunks = [price, unit]
+
+        def _animate(scene, _placed_head):
+            kb_wait(scene, plate, "s04.hero")
+            price.save_state()
+            price.scale(0.82)
+            scene.play(
+                pop_in(price),
+                price.animate.restore(),
+                plate.animate.scale(1.05),
+                run_time=scene.dur("s04.hero", cap=1.0),
+                rate_func=ease_out_cubic,
+            )
+            kb_wait(scene, plate, "s04.unit")
+            scene.play(pop_in(unit, shift=UP * 0.2), run_time=scene.dur("s04.unit", cap=0.8))
+
+        cine(
+            self, plate, head, chunks, mode="custom",
+            begin_cue="s04.plate", end_cue="s04.out", animate_fn=_animate, hud_mobs=chunks,
         )
-        kb_wait(self, plate, "s04.unit")
-        self.play(pop_in(unit, shift=UP * 0.2), run_time=self.dur("s04.unit", cap=0.8))
-        _end(self, plate, head, [price, unit], "s04.out", hud_mobs=[price, unit])
 
 
 GAUGES = {
@@ -508,51 +464,6 @@ GAUGES = {
 }
 
 
-def gauge_group(spec, value=None):
-    """Settled clean 2D gauge: halo, static track/ticks, real-photo dial disc,
-    dynamic arc/needle, and relationally placed name and value."""
-    r = spec["radius"]
-    v = spec["value"] if value is None else value
-    static = gauge_static(spec["center"], r, spec["accent"], spec["deep"], spec["light"])
-    halo = glow(
-        tuple(int(spec["accent"][i : i + 2], 16) for i in (1, 3, 5)),
-        width=r * 2.7,
-        alpha=90,
-    )
-    halo.set_opacity(spec.get("halo_opacity", 0.4))
-    halo.move_to(static.get_center())
-    disc = gauge_face_disc(spec["photo"], r * 1.58, spec["accent"])
-    disc.move_to(static.get_center())
-    dynamic = gauge_dynamic(spec["center"], r, v, spec["accent"], spec["deep"], spec["light"])
-
-    if spec["name"] is None:
-        name = Dot(radius=0.01).set_opacity(0)
-    else:
-        name = big(spec["name"], size=spec["name_size"], color=spec.get("name_color", spec["accent"]))
-    number = big("؟", size=96, color=spec["accent"])
-    readout = VGroup(number, name).arrange(DOWN, buff=0.10)
-    readout.next_to(disc, DOWN, buff=0.14)
-    if readout.get_bottom()[1] < -2.75:
-        readout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
-
-    ends = VGroup()
-    for val in (0, 100):
-        a = math.radians(gauge_angle(val))
-        lab = num(str(val), size=38, color=C.CREAM)
-        dist = r + (0.78 if r > 1.5 else 0.46)
-        lab.move_to(static.get_center()).shift(RIGHT * (dist * math.cos(a)) + UP * (dist * math.sin(a)))
-        ends.add(VGroup(lab))
-    return dict(
-        halo=halo,
-        static=static,
-        disc=disc,
-        dynamic=dynamic,
-        name=name,
-        number=number,
-        ends=ends,
-    )
-
-
 class S05Gtmi(Scene):
     """One Iraq GTMI clean 2D gauge, hero centred over a real modern datacentre plate.
     0 right, 100 left; needle angle and lit sweep proportional to 46.42."""
@@ -564,7 +475,48 @@ class S05Gtmi(Scene):
             tint=0.28,
             scrims=(("top", 0.86, 0.48), ("bottom", 0.84, 0.44)),
         )
-        gauges = {k: gauge_group(spec) for k, spec in GAUGES.items()}
+        gauges = {}
+        for k, spec in GAUGES.items():
+            r = spec["radius"]
+            v = spec["value"]
+            static = gauge_static(spec["center"], r, spec["accent"], spec["deep"], spec["light"])
+            halo = glow(
+                tuple(int(spec["accent"][i : i + 2], 16) for i in (1, 3, 5)),
+                width=r * 2.7,
+                alpha=90,
+            )
+            halo.set_opacity(spec.get("halo_opacity", 0.4))
+            halo.move_to(static.get_center())
+            disc = gauge_face_disc(spec["photo"], r * 1.58, spec["accent"])
+            disc.move_to(static.get_center())
+            dynamic = gauge_dynamic(spec["center"], r, v, spec["accent"], spec["deep"], spec["light"])
+
+            if spec["name"] is None:
+                name = Dot(radius=0.01).set_opacity(0)
+            else:
+                name = big(spec["name"], size=spec["name_size"], color=spec.get("name_color", spec["accent"]))
+            number = big("؟", size=96, color=spec["accent"])
+            readout = VGroup(number, name).arrange(DOWN, buff=0.10)
+            readout.next_to(disc, DOWN, buff=0.14)
+            if readout.get_bottom()[1] < -2.75:
+                readout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+
+            ends = VGroup()
+            for val in (0, 100):
+                a = math.radians(gauge_angle(val))
+                lab = num(str(val), size=38, color=C.CREAM)
+                dist = r + (0.78 if r > 1.5 else 0.46)
+                lab.move_to(static.get_center()).shift(RIGHT * (dist * math.cos(a)) + UP * (dist * math.sin(a)))
+                ends.add(VGroup(lab))
+            gauges[k] = dict(
+                halo=halo,
+                static=static,
+                disc=disc,
+                dynamic=dynamic,
+                name=name,
+                number=number,
+                ends=ends,
+            )
         head = headline("أقل من النصف", size=60)
         head.head_buff = 0.26
         context = fit(
@@ -588,55 +540,44 @@ class S05Gtmi(Scene):
         chunks = [context]
         for g in gauges.values():
             chunks += [g["halo"], g["static"], g["disc"], g["dynamic"], g["ends"], g["name"], g["number"]]
-        if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, chunks)
-        head = _begin(self, plate, head, "s05.plate")
-        spec, g = GAUGES["iraq"], gauges["iraq"]
-        kb_wait(self, plate, "s05.iraq.name")
-        self.play(
-            pop_in(g["halo"]),
-            pop_in(g["static"]),
-            pop_in(g["disc"]),
-            pop_in(g["ends"]),
-            run_time=min(0.6, self.dur("s05.iraq.name")),
-        )
-        tracker = ValueTracker(0.0)
-        dyn = make_gauge_dynamic(
-            spec["center"],
-            spec["radius"],
-            tracker,
-            spec["accent"],
-            spec["deep"],
-            spec["light"],
-        )
-        self.add(dyn)
-        kb_wait(self, plate, "s05.iraq.value")
-        self.play(
-            tracker.animate.set_value(spec["value"]),
-            pop_in(g["number"], shift=UP * 0.12),
-            pop_in(g["name"], shift=UP * 0.1),
-            run_time=self.dur("s05.iraq.value", cap=1.8),
-            rate_func=ease_out_cubic,
-        )
-        dyn.clear_updaters()
-        self.remove(dyn)
-        self.add(g["dynamic"])
-        chunks.append(dyn)
-        _end(self, plate, head, chunks, "s05.out", hud_mobs=chunks)
 
+        def _animate(scene, _placed_head):
+            spec, g = GAUGES["iraq"], gauges["iraq"]
+            kb_wait(scene, plate, "s05.iraq.name")
+            scene.play(
+                pop_in(g["halo"]),
+                pop_in(g["static"]),
+                pop_in(g["disc"]),
+                pop_in(g["ends"]),
+                run_time=min(0.6, scene.dur("s05.iraq.name")),
+            )
+            tracker = ValueTracker(0.0)
+            dyn = make_gauge_dynamic(
+                spec["center"],
+                spec["radius"],
+                tracker,
+                spec["accent"],
+                spec["deep"],
+                spec["light"],
+            )
+            scene.add(dyn)
+            kb_wait(scene, plate, "s05.iraq.value")
+            scene.play(
+                tracker.animate.set_value(spec["value"]),
+                pop_in(g["number"], shift=UP * 0.12),
+                pop_in(g["name"], shift=UP * 0.1),
+                run_time=scene.dur("s05.iraq.value", cap=1.8),
+                rate_func=ease_out_cubic,
+            )
+            dyn.clear_updaters()
+            scene.remove(dyn)
+            scene.add(g["dynamic"])
+            chunks.append(dyn)
 
-def _chip_emblem(radius=1.72):
-    """Clean single duotone microchip medallion (replaces 185 lines of raw PIL boilerplate)."""
-    ring = Circle(
-        radius=radius,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.92,
-        stroke_color=TEAL,
-        stroke_width=5,
-    )
-    ic = deep_icon("cpu-fill", TEAL, height=radius * 1.15)
-    ic.move_to(ring.get_center())
-    return VGroup(ring, ic)
+        cine(
+            self, plate, head, chunks, mode="custom",
+            begin_cue="s05.plate", end_cue="s05.out", animate_fn=_animate, hud_mobs=chunks,
+        )
 
 
 class S06Title(Scene):
@@ -659,7 +600,14 @@ class S06Title(Scene):
         )
         tag.to_edge(UP, buff=1.18)
 
-        chip = _chip_emblem(radius=1.48)
+        chip = emblem_medallion(
+            "cpu-fill",
+            color=TEAL,
+            radius=1.48,
+            fill=C.SURFACE_DEEP,
+            icon_scale=1.15,
+            stroke_width=5,
+        )
         chip.next_to(tag, DOWN, buff=0.30).to_edge(LEFT, buff=1.85)
         chip_glow = glow((45, 212, 191), width=6.2, alpha=95)
         chip_glow.move_to(chip.get_center())
@@ -676,25 +624,28 @@ class S06Title(Scene):
     def construct(self):
         plate, head, (chip_glow, chip, clay, now, tag) = self.build()
         chunks = [chip_glow, chip, clay, now, tag]
-        if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, chunks)
-        head = _begin(self, plate, head, "s06.plate")
-        kb_wait(self, plate, "s06.clay")
-        self.play(
-            pop_in(clay, shift=UP * 0.2),
-            plate.animate.scale(1.05),
-            run_time=self.dur("s06.clay", cap=1.2),
+
+        def _animate(scene, _placed_head):
+            kb_wait(scene, plate, "s06.clay")
+            scene.play(
+                pop_in(clay, shift=UP * 0.2),
+                plate.animate.scale(1.05),
+                run_time=scene.dur("s06.clay", cap=1.2),
+            )
+            kb_wait(scene, plate, "s06.now")
+            scene.play(
+                pop_in(chip_glow),
+                pop_in(chip, shift=UP * 0.18),
+                pop_in(now, shift=UP * 0.2),
+                run_time=scene.dur("s06.now", cap=0.9),
+            )
+            kb_wait(scene, plate, "s06.tag")
+            scene.play(pop_in(tag, shift=UP * 0.12), run_time=min(0.6, scene.dur("s06.tag")))
+
+        cine(
+            self, plate, head, chunks, mode="custom",
+            begin_cue="s06.plate", end_cue="s06.out", animate_fn=_animate, hud_mobs=chunks,
         )
-        kb_wait(self, plate, "s06.now")
-        self.play(
-            pop_in(chip_glow),
-            pop_in(chip, shift=UP * 0.18),
-            pop_in(now, shift=UP * 0.2),
-            run_time=self.dur("s06.now", cap=0.9),
-        )
-        kb_wait(self, plate, "s06.tag")
-        self.play(pop_in(tag, shift=UP * 0.12), run_time=min(0.6, self.dur("s06.tag")))
-        _end(self, plate, head, chunks, "s06.out", hud_mobs=chunks)
 
 
 class S07NameShrink(Scene):
@@ -720,37 +671,41 @@ class S07NameShrink(Scene):
 
     def construct(self):
         plate, head, (keep, drop1, drop2, q) = self.build()
-        if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, [keep, drop1, drop2, q])
-        head = _begin(self, plate, head, "s07.plate")
-        kb_wait(self, plate, "s07.keep")
-        keep_rt = self.dur("s07.keep", cap=1.2)
-        self.play(
-            write_rtl(
-                keep[0],
-                word_timestamps=cue_word_timestamps(self, keep[0], "s07.keep", keep_rt),
-                total_duration=keep_rt,
-            ),
-            run_time=keep_rt,
+        chunks = [keep, drop1, drop2, q]
+
+        def _animate(scene, _placed_head):
+            kb_wait(scene, plate, "s07.keep")
+            keep_rt = scene.dur("s07.keep", cap=1.2)
+            scene.play(
+                write_rtl(
+                    keep[0],
+                    word_timestamps=cue_word_timestamps(scene, keep[0], "s07.keep", keep_rt),
+                    total_duration=keep_rt,
+                ),
+                run_time=keep_rt,
+            )
+
+            drop1.save_state()
+            drop1.shift(UP * 2.6).rotate(0.35)
+            kb_wait(scene, plate, "s07.drop1")
+            scene.play(drop1.animate.restore(), run_time=scene.dur("s07.drop1", cap=1.1), rate_func=ease_out_cubic)
+
+            drop2.save_state()
+            drop2.shift(UP * 2.6).rotate(0.35)
+            kb_wait(scene, plate, "s07.drop2")
+            scene.play(drop2.animate.restore(), run_time=scene.dur("s07.drop2", cap=1.1), rate_func=ease_out_cubic)
+
+            kb_wait(scene, plate, "s07.q")
+            scene.play(
+                pop_in(q, shift=UP * 0.2),
+                plate.animate.scale(1.05),
+                run_time=scene.dur("s07.q", cap=1.0),
+            )
+
+        cine(
+            self, plate, head, chunks, mode="custom",
+            begin_cue="s07.plate", end_cue="s07.out", animate_fn=_animate, hud_mobs=chunks,
         )
-
-        drop1.save_state()
-        drop1.shift(UP * 2.6).rotate(0.35)
-        kb_wait(self, plate, "s07.drop1")
-        self.play(drop1.animate.restore(), run_time=self.dur("s07.drop1", cap=1.1), rate_func=ease_out_cubic)
-
-        drop2.save_state()
-        drop2.shift(UP * 2.6).rotate(0.35)
-        kb_wait(self, plate, "s07.drop2")
-        self.play(drop2.animate.restore(), run_time=self.dur("s07.drop2", cap=1.1), rate_func=ease_out_cubic)
-
-        kb_wait(self, plate, "s07.q")
-        self.play(
-            pop_in(q, shift=UP * 0.2),
-            plate.animate.scale(1.05),
-            run_time=self.dur("s07.q", cap=1.0),
-        )
-        _end(self, plate, head, [keep, drop1, drop2, q], "s07.out", hud_mobs=[keep, drop1, drop2, q])
 
 
 class S08PaperMaze(Scene):
@@ -797,29 +752,32 @@ class S08PaperMaze(Scene):
     def construct(self):
         plate, head, (door, path_glow, path, checks, citizen, maze) = self.build()
         chunks = [door, path_glow, path, checks, citizen, maze]
-        if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, chunks)
-        head = _begin(self, plate, head, "s08.plate")
-        kb_wait(self, plate, "s08.citizen")
-        cit_rt = self.dur("s08.citizen", cap=1.0)
-        self.play(
-            write_rtl(
-                citizen[0],
-                word_timestamps=cue_word_timestamps(self, citizen[0], "s08.citizen", cit_rt),
-                total_duration=cit_rt,
-            ),
-            pop_in(maze, shift=UP * 0.2),
-            plate.animate.scale(1.05).shift(LEFT * 0.15),
-            run_time=cit_rt,
+
+        def _animate(scene, _placed_head):
+            kb_wait(scene, plate, "s08.citizen")
+            cit_rt = scene.dur("s08.citizen", cap=1.0)
+            scene.play(
+                write_rtl(
+                    citizen[0],
+                    word_timestamps=cue_word_timestamps(scene, citizen[0], "s08.citizen", cit_rt),
+                    total_duration=cit_rt,
+                ),
+                pop_in(maze, shift=UP * 0.2),
+                plate.animate.scale(1.05).shift(LEFT * 0.15),
+                run_time=cit_rt,
+            )
+            kb_wait(scene, plate, "s08.path")
+            scene.play(
+                Create(path_glow),
+                Create(path[0]),
+                pop_in(path[1]),
+                run_time=scene.dur("s08.path", cap=2.6),
+                rate_func=ease_out_cubic,
+            )
+            kb_wait(scene, plate, "s08.door")
+            scene.play(pop_in(checks), pop_in(door), run_time=scene.dur("s08.door", cap=0.9))
+
+        cine(
+            self, plate, head, chunks, mode="custom",
+            begin_cue="s08.plate", end_cue="s08.out", animate_fn=_animate, hud_mobs=chunks,
         )
-        kb_wait(self, plate, "s08.path")
-        self.play(
-            Create(path_glow),
-            Create(path[0]),
-            pop_in(path[1]),
-            run_time=self.dur("s08.path", cap=2.6),
-            rate_func=ease_out_cubic,
-        )
-        kb_wait(self, plate, "s08.door")
-        self.play(pop_in(checks), pop_in(door), run_time=self.dur("s08.door", cap=0.9))
-        _end(self, plate, head, chunks, "s08.out", hud_mobs=chunks)

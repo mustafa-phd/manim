@@ -33,6 +33,8 @@ from manim import (
     Group,
     GrowFromCenter,
     ImageMobject,
+    Indicate,
+    LaggedStartMap,
     Line,
     Rectangle,
     Rotate,
@@ -54,6 +56,7 @@ from components.badges import (
     deep_icon,
     headline,
     icon,
+    label_plate,
     pill,
     qmark,
 )
@@ -74,7 +77,7 @@ from components.layout import (
     store_shot,
     transition_plate,
 )
-from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
+from components.icons import load_icon, load_sanitized_svg_mobject, sanitize_svg_markup
 from components.plates import (
     DEFAULT_H,
     DEFAULT_W,
@@ -99,6 +102,7 @@ SMPTE_TOP_BUFF = round(4.0 - SAFE_Y, 2)        # 0.80 (10% of 8.0 frame height)
 SMPTE_SIDE_BUFF = round((16.0 * 8.0 / 9.0) / 2.0 - SAFE_X, 2)  # 1.42 (10% of 14.22 width)
 SMPTE_SAFE_WIDTH = round(SAFE_X * 2.0, 2)      # 11.38 (80% SMPTE safe width)
 SMPTE_SAFE_HEIGHT = round(SAFE_Y * 2.0, 2)     # 6.40 (80% SMPTE safe height)
+CAPTION_SAFE_BOTTOM_BUFF = 1.25                # Clears YouTube's bottom 15% caption zone (y >= -2.8)
 
 
 def place_headline(head, *, x: float = 0.55, max_width: float = HEADLINE_MAX_WIDTH,
@@ -710,63 +714,78 @@ def paper(width: float = 8.6, height: float = 5.4, tilt: float = 0.0, lines: int
 
 def container(width: float = 2.2, height: float = 0.95, color: str = SKY,
               label: str | None = None, label_color: str = C.CREAM):
-    """Shipping container block with ribbed vertical seams and optional Arabic label."""
-    box = RoundedRectangle(corner_radius=0.05, width=width, height=height,
-                           fill_color=color, fill_opacity=0.96,
-                           stroke_color=C.SHADOW, stroke_width=3)
-    ribs = VGroup()
-    n = max(4, int(width / 0.34))
-    for i in range(n):
-        x = -width / 2 + (i + 0.5) * width / n
-        ribs.add(Line([x, -height / 2 + 0.07, 0], [x, height / 2 - 0.07, 0],
-                      color=C.SHADOW, stroke_width=2, stroke_opacity=0.28))
-    mob = VGroup(box, ribs)
+    """Shipping container block backed by bundled `assets/icons/bootstrap/box-seam-fill.svg`."""
+    safe_w = min(float(width), float(SMPTE_SAFE_WIDTH))
+    safe_h = min(float(height), float(SMPTE_SAFE_HEIGHT))
+    safe_color = ensure_contrast(color, C.BG, large=True)
+    svg_box = load_icon(
+        "box-seam-fill",
+        pack="bootstrap",
+        color=safe_color,
+        height=max(0.18, safe_h),
+    )
+    svg_box.stretch_to_fit_width(safe_w)
+    svg_box.stretch_to_fit_height(safe_h)
+    svg_box.set_fill(safe_color, opacity=0.96).set_stroke(C.SHADOW, width=2.0, opacity=0.55)
+    mob = VGroup(svg_box)
     if label:
-        lab = _common_big(label, size=40, color=label_color)
-        fit(lab, width - 0.35)
-        lab.move_to([0, 0, 0])
+        safe_label_color = ensure_contrast(label_color, safe_color, large=True)
+        lab = _common_big(label, size=40, color=safe_label_color)
+        fit(lab, max(0.4, safe_w - 0.35))
+        lab.move_to(svg_box.get_center())
         mob.add(lab)
     return mob
 
 
 def seat(width: float = 0.52, color: str = TEAL, empty: bool = False):
+    """Seat icon backed by bundled `assets/icons/fa_pro/regular/chair-office.svg`."""
+    safe_w = min(float(width), float(SMPTE_SAFE_WIDTH))
+    safe_color = ensure_contrast(color, C.BG, large=True)
+    ic = load_icon(
+        "chair-office",
+        pack="fa_pro",
+        style="regular",
+        color=safe_color,
+        height=max(0.18, safe_w * 1.15),
+    )
+    ic.scale_to_fit_width(safe_w)
     if empty:
-        back = RoundedRectangle(corner_radius=0.09, width=width, height=width * 0.95,
-                                fill_opacity=0, stroke_color=color, stroke_width=3)
-        cush = RoundedRectangle(corner_radius=0.07, width=width * 1.06, height=width * 0.34,
-                                fill_opacity=0, stroke_color=color, stroke_width=3)
+        ic.set_fill(opacity=0.0).set_stroke(safe_color, width=2.5, opacity=0.92)
     else:
-        back = RoundedRectangle(corner_radius=0.09, width=width, height=width * 0.95,
-                                fill_color=color, fill_opacity=0.95, stroke_width=0)
-        cush = RoundedRectangle(corner_radius=0.07, width=width * 1.06, height=width * 0.34,
-                                fill_color=color, fill_opacity=0.72, stroke_width=0)
-    cush.next_to(back, DOWN, buff=0.05)
-    return VGroup(back, cush)
+        ic.set_fill(safe_color, opacity=0.95).set_stroke(width=0)
+    return VGroup(ic)
 
 
 def chair(width: float = 0.8, color: str = TEAL, plate_text: str | None = None, squash: float = 1.0):
-    h = width * 1.45 * squash
-    back = RoundedRectangle(corner_radius=0.07, width=width, height=h * 0.58,
-                            fill_color=color, fill_opacity=0.97, stroke_width=0)
-    back.move_to([0, h * 0.21, 0])
-    slats = VGroup(*[
-        Line([x, 0.0, 0], [x, h * 0.42, 0], color=C.SHADOW, stroke_width=3, stroke_opacity=0.35)
-        for x in (-width * 0.28, 0, width * 0.28)
-    ])
-    cush = RoundedRectangle(corner_radius=0.06, width=width * 1.12, height=h * 0.20,
-                            fill_color=color, fill_opacity=0.78, stroke_width=0)
-    cush.move_to([0, -h * 0.16, 0])
-    legs = VGroup(
-        Line([-width * 0.42, -h * 0.26, 0], [-width * 0.46, -h * 0.5, 0], color=C.SHADOW, stroke_width=5),
-        Line([width * 0.42, -h * 0.26, 0], [width * 0.46, -h * 0.5, 0], color=C.SHADOW, stroke_width=5),
+    """Office chair icon backed by bundled `assets/icons/fa_pro/regular/chair-office.svg`."""
+    safe_w = min(float(width), float(SMPTE_SAFE_WIDTH))
+    safe_color = ensure_contrast(color, C.BG, large=True)
+    h = min(safe_w * 1.45 * float(squash), float(SMPTE_SAFE_HEIGHT))
+    ic = load_icon(
+        "chair-office",
+        pack="fa_pro",
+        style="regular",
+        color=safe_color,
+        height=max(0.24, h),
     )
-    mob = VGroup(legs, back, slats, cush)
+    ic.scale_to_fit_width(safe_w)
+    if abs(float(squash) - 1.0) > 1e-4:
+        ic.stretch(float(squash), 1)
+    mob = VGroup(ic)
     if plate_text:
-        plate_mob = RoundedRectangle(corner_radius=0.05, width=width * 0.86, height=h * 0.24,
-                                     fill_color=C.CREAM, fill_opacity=1, stroke_color=C.SHADOW, stroke_width=2)
-        plate_mob.move_to([0, h * 0.24, 0])
-        lab = _common_big(plate_text, size=38, color=C.SURFACE, shadow=False)
-        fit(lab, width * 0.72).move_to(plate_mob.get_center())
+        plate_mob = RoundedRectangle(
+            corner_radius=0.05,
+            width=safe_w * 0.86,
+            height=max(0.24, h * 0.24),
+            fill_color=C.CREAM,
+            fill_opacity=1,
+            stroke_color=C.SHADOW,
+            stroke_width=2,
+        )
+        plate_mob.move_to([ic.get_center()[0], ic.get_center()[1] + ic.height * 0.16, 0])
+        safe_txt = ensure_contrast(C.SURFACE, C.CREAM, large=True)
+        lab = _common_big(plate_text, size=38, color=safe_txt, shadow=False)
+        fit(lab, max(0.35, safe_w * 0.72)).move_to(plate_mob.get_center())
         mob.add(plate_mob, lab)
     return mob
 
@@ -801,11 +820,24 @@ def link(a, b, color: str = GOLD, opacity: float = 0.55, width: float = 5):
     return Line(a, b, color=color, stroke_width=width, stroke_opacity=opacity)
 
 
-def pulse(*nodes):
+def pulse(*nodes, scale_factor: float = 1.25, color: str = GOLD, lag_ratio: float = 0.25):
+    """Native Manim CE 0.22 staggered emphasis pulse using `LaggedStartMap(Indicate, ...)`."""
     def go(scene):
-        for n in nodes:
-            scene.play(n[0].animate.scale(1.3), run_time=0.28, rate_func=EASE.expressive)
-            scene.play(n[0].animate.scale(1 / 1.3), run_time=0.28, rate_func=EASE.standard)
+        items = [n[0] if getattr(n, "submobjects", None) else n for n in nodes if n is not None]
+        if not items:
+            return
+        targets = Group(*items)
+        scene.play(
+            LaggedStartMap(
+                Indicate,
+                targets,
+                scale_factor=scale_factor,
+                color=color,
+                lag_ratio=lag_ratio,
+                run_time=max(0.55, 0.35 * len(items)),
+            ),
+            rate_func=EASE.expressive,
+        )
     return go
 
 
@@ -989,8 +1021,8 @@ def _resolve_shot_cues(scene, explicit_cues=None, shot_prefix: str | None = None
     return []
 
 
-def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
-    """Word-cued choreography for Chapters 2-4 (replaces shots02_promises.show)."""
+def _cine_show(scene, shot_id: str, plate_mob, head, steps: list, *, lock_hud: bool = False):
+    """Internal word-cued strategy for Chapters 2-4 (dispatched by `cine(mode="show")`)."""
     scene.camera.background_color = C.BG
     logo = header()
     if head is not None:
@@ -1153,10 +1185,12 @@ def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
             scene.play(pop_in(mob, shift=UP * 0.3), run_time=0.6, rate_func=EASE.enter)
     plate_mob.clear_updaters()
     store_shot(scene, Group(plate_mob, *([head] if head is not None else []), *mobs))
+    if lock_hud:
+        lock_2d_hud(scene, plate_mob, head)
 
 
-def cine_cued(scene, plate_mob, items: list):
-    """Word-cued choreography for Chapters 5-7 (replaces shots05_budget.cine)."""
+def _cine_cued(scene, plate_mob, items: list):
+    """Internal word-cued strategy for Chapters 5-7 (dispatched by `cine(mode="cued")`)."""
     scene.camera.background_color = C.BG
     logo = header()
     mobs = [it[0] for it in items]
@@ -1230,8 +1264,8 @@ def cine_cued(scene, plate_mob, items: list):
     store_shot(scene, Group(plate_mob, *mobs))
 
 
-def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, shot_prefix: str | None = None):
-    """Diagram/network choreography for Chapters 8-10 locked to declared WORD_CUES."""
+def _cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, shot_prefix: str | None = None):
+    """Internal diagram/network strategy for Chapters 8-10 (dispatched by `cine(mode="graph")`)."""
     scene.camera.background_color = C.BG
     logo = header()
     if head is None:
@@ -1290,10 +1324,10 @@ def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sho
     store_shot(scene, Group(plate_mob, head, *chunks))
 
 
-def cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
-                head_x: float = 0.45, head_max_width: float = HEADLINE_MAX_WIDTH,
-                cues=None, shot_prefix: str | None = None):
-    """Linear kinetic choreography for Chapters 11-14 locked to declared WORD_CUES."""
+def _cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
+                 head_x: float = 0.45, head_max_width: float = HEADLINE_MAX_WIDTH,
+                 cues=None, shot_prefix: str | None = None):
+    """Internal linear kinetic strategy for Chapters 11-14 (dispatched by `cine(mode="linear")`)."""
     scene.camera.background_color = C.BG
     logo = header()
     logo.set_z_index(60)
@@ -1386,6 +1420,70 @@ def cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
     store_shot(scene, Group(*on_screen))
 
 
+def _place_opening_headline(head):
+    """Position a Chapter 01 opening headline preserving optional `head.head_buff`."""
+    if head is None:
+        head = Dot(radius=0.01).set_opacity(0)
+    if head.width > HEADLINE_MAX_WIDTH:
+        head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+    head.to_edge(UP, buff=getattr(head, "head_buff", 0.42))
+    head.align_to(Dot([5.69, 0, 0]), RIGHT)
+    return head
+
+
+def _active_plate_for_wait(scene, fallback_plate):
+    prev = getattr(scene, "_prev_shot_group", None)
+    if prev is not None and getattr(prev, "submobjects", None):
+        return prev.submobjects[0]
+    return fallback_plate
+
+
+def _cine_custom(
+    scene,
+    plate_mob,
+    head,
+    chunks: list,
+    *,
+    begin_cue: str | None = None,
+    end_cue: str | None = None,
+    animate_fn=None,
+    hud_mobs=None,
+):
+    """Internal custom-choreography strategy for Chapter 01 opening shots."""
+    scene.camera.background_color = C.BG
+    if not getattr(scene, "animate_mode", False):
+        scene.add(plate_mob, *chunks, _place_opening_headline(head), header())
+        return
+    ensure_logo(scene)
+    placed_head = head
+    if begin_cue is not None:
+        kb_wait(scene, _active_plate_for_wait(scene, plate_mob), begin_cue)
+        crossfade_plate(scene, plate_mob, run_time=min(0.6, scene.dur(begin_cue)))
+        placed_head = _place_opening_headline(head)
+        if placed_head.width > 0.1:
+            rt = min(0.7, scene.dur(begin_cue, cap=0.7))
+            ts = cue_word_timestamps(scene, placed_head, begin_cue, rt)
+            scene.play(write_rtl(placed_head, word_timestamps=ts, total_duration=rt), run_time=rt)
+        lock_2d_hud(scene, plate_mob, placed_head)
+    else:
+        placed_head = _place_opening_headline(head)
+
+    if animate_fn is not None:
+        animate_fn(scene, placed_head)
+
+    if end_cue is not None:
+        lock_2d_hud(scene, plate_mob, placed_head, *(hud_mobs or ()))
+        kb_wait(scene, plate_mob, end_cue)
+        store_shot(scene, Group(plate_mob, placed_head, *chunks))
+
+
+# Backwards-compatible variable aliases (single canonical implementation behind `cine()`).
+show_shot = _cine_show
+cine_cued = _cine_cued
+cine_graph = _cine_graph
+cine_linear = _cine_linear
+
+
 # ---------------------------------------------------------------------------
 # Canonical Chapter Helpers (HUD Lock, Word Timestamps, Ambient Cue Wait,
 # Unified Cine Dispatcher, Mid-Video Re-Hook Beat)
@@ -1406,21 +1504,37 @@ def lock_2d_hud(scene, *mobs, replace: bool = False):
         scene.register_fixed_hud(*valid)
 
 
-def cue_word_timestamps(scene, text_or_mob, cue_key: str | None, run_time: float):
+def cue_word_timestamps(
+    scene,
+    text_or_mob,
+    cue_key: str | None,
+    run_time: float,
+    *,
+    relative: bool = False,
+):
     """Build character-weighted per-word `(start, end)` windows for `write_rtl()`.
 
     Accepts either a plain Arabic `str` or a mobject carrying `.source_text`.
-    Returns `None` when `cue_key` is absent from `scene.cue_times` or < 2 words exist.
+    - `relative=False` (default): returns absolute `(start, end)` windows offset by
+      `scene.cue_times[cue_key]`; returns `None` if `cue_key` is absent or `< 2` words exist.
+    - `relative=True`: returns 0.0-based `(start, end)` windows spanning `max(0.35, run_time)`;
+      accepts `cue_key=None` or an active `cue_key` in `scene.cue_times`.
     """
     cue_times = getattr(scene, "cue_times", None) or {}
-    if not cue_key or cue_key not in cue_times:
-        return None
     src = text_or_mob if isinstance(text_or_mob, str) else (getattr(text_or_mob, "source_text", None) or "")
     words = [w for w in str(src).split() if w]
-    if len(words) < 2:
-        return None
-    t0 = float(cue_times[cue_key])
-    dur = max(0.15, float(run_time or 0.7))
+    if relative:
+        if not words:
+            return None
+        if cue_key is not None and cue_key not in cue_times:
+            return None
+        t0 = 0.0
+        dur = max(0.35, float(run_time or 0.7))
+    else:
+        if not cue_key or cue_key not in cue_times or len(words) < 2:
+            return None
+        t0 = float(cue_times[cue_key])
+        dur = max(0.15, float(run_time or 0.7))
     weights = [max(1, len(w)) for w in words]
     tot = float(sum(weights))
     out, acc = [], 0.0
@@ -1453,85 +1567,143 @@ def kb_wait(scene, plate_mob, cue_key: str):
 
 
 def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "auto", **kw):
-    """Canonical chapter choreography wrapper locking 2D plate + headline HUD flat in frame.
+    """Canonical chapter choreography dispatcher locking 2D plate + headline HUD flat in frame.
 
-    Dispatches cleanly to `cine_cued`, `cine_graph`, or `cine_linear` based on `mode`
-    (`"cued"`, `"graph"`, `"linear"`, or `"auto"`).
+    Dispatches cleanly to internal strategies `_cine_show`, `_cine_cued`, `_cine_graph`,
+    `_cine_linear`, or `_cine_custom` based on `mode`
+    (`"show"`, `"cued"`, `"graph"`, `"linear"`, `"custom"`, or `"auto"`).
     """
     resolved = mode
     if resolved == "auto":
-        if chunks_or_steps is None and isinstance(head_or_items, list):
+        if "animate_fn" in kw or "begin_cue" in kw or "end_cue" in kw:
+            resolved = "custom"
+        elif "shot_id" in kw:
+            resolved = "show"
+        elif chunks_or_steps is None and isinstance(head_or_items, list):
             resolved = "cued"
         elif isinstance(chunks_or_steps, list) and chunks_or_steps and isinstance(chunks_or_steps[0], tuple):
             resolved = "linear"
         else:
             resolved = "graph"
 
-    if resolved == "cued":
-        cine_cued(scene, plate_mob, head_or_items)
+    if resolved == "show":
+        shot_id = kw.pop("shot_id", "")
+        lock_hud = kw.pop("lock_hud", True)
+        _cine_show(scene, shot_id, plate_mob, head_or_items, chunks_or_steps or [], lock_hud=lock_hud)
+    elif resolved == "cued":
+        _cine_cued(scene, plate_mob, head_or_items)
         lock_2d_hud(scene, plate_mob)
     elif resolved == "linear":
-        cine_linear(scene, plate_mob, head_or_items, chunks_or_steps or [], **kw)
+        _cine_linear(scene, plate_mob, head_or_items, chunks_or_steps or [], **kw)
         lock_2d_hud(scene, plate_mob, head_or_items, replace=True)
+    elif resolved == "custom":
+        _cine_custom(scene, plate_mob, head_or_items, chunks_or_steps or [], **kw)
     else:
-        cine_graph(scene, plate_mob, head_or_items, chunks_or_steps or [], **kw)
+        _cine_graph(scene, plate_mob, head_or_items, chunks_or_steps or [], **kw)
         lock_2d_hud(scene, plate_mob, head_or_items, replace=True)
 
 
-def rehook_beat(
+def play_rehook_beat(
     scene,
     cue_key: str,
     text: str,
-    *,
     accent: str = GOLD,
-    icon_name: str = "arrow-left-circle-fill",
+    icon_name: str | None = None,
+    *,
+    style: str = "plate",
     plate_mob=None,
-    bottom_buff: float = 1.25,
+    bottom_buff: float = CAPTION_SAFE_BOTTOM_BUFF,
+    word_timestamps=None,
 ):
-    """Canonical mid-video curiosity re-hook / CTA beat synced cleanly to `cue_key`.
+    """Canonical caption-safe, SMPTE-clamped mid-video re-hook / CTA beat.
 
-    Uses `kb_wait` (or `scene.at` when `plate_mob is None`) so declared cues are never
-    dropped, keeps the badge clear of YouTube's bottom 15% caption zone (`bottom_buff >= 1.25`),
-    and reveals Arabic copy with `write_rtl(..., word_timestamps=...)`.
+    Supports two style presets:
+    - `style="plate"` (default, Chapters 8-10): `label_plate` with `icon()` and relative word timestamps.
+    - `style="pill"` (Chapters 2-7): `pill` with `deep_icon()` and absolute word timestamps.
+
+    Routes cue advancement through `kb_wait` (which calls `scene.at(cue_key)` when `plate_mob is None`),
+    keeps the badge clear of YouTube's bottom 15% caption zone (`bottom_buff >= 1.25`), reveals Arabic
+    copy via `write_rtl(..., word_timestamps=...)`, and locks HUD via `lock_2d_hud(scene, badge)`.
     """
     cue_times = getattr(scene, "cue_times", None) or {}
     if not getattr(scene, "animate_mode", False) or cue_key not in cue_times:
         return None
     kb_wait(scene, plate_mob, cue_key)
-    rt = min(0.85, float(scene.dur(cue_key, cap=0.85))) if hasattr(scene, "dur") else 0.70
-    rt = max(0.35, rt)
-    label = fit(shot_big(text, size=40, color=C.CREAM), 8.0)
-    ic = deep_icon(icon_name, accent, height=0.46)
-    badge = pill(
-        rtl_row(ic, label, buff=0.22),
+
+    if style == "pill":
+        resolved_icon = icon_name or "arrow-left-circle-fill"
+        rt = min(0.75, float(scene.dur(cue_key, cap=0.75))) if hasattr(scene, "dur") else 0.65
+        rt = max(0.35, rt)
+        label = fit(shot_big(text, size=38, color=C.CREAM), 8.2)
+        ic = deep_icon(resolved_icon, accent, height=0.44)
+        badge = pill(
+            rtl_row(ic, label, buff=0.22),
+            accent,
+            pad_x=0.52,
+            pad_y=0.22,
+            fill=C.BG,
+            opacity=0.94,
+            stroke_width=3.0,
+        )
+        badge.to_edge(DOWN, buff=max(CAPTION_SAFE_BOTTOM_BUFF, float(bottom_buff)))
+        clamp_safe(badge)
+        badge.set_z_index(40)
+        ts = (
+            word_timestamps
+            if word_timestamps is not None
+            else cue_word_timestamps(scene, text, cue_key, rt, relative=False)
+        )
+        scene.play(
+            pop_in(badge, shift=UP * 0.14),
+            write_rtl(label[0], word_timestamps=ts, total_duration=rt),
+            run_time=rt,
+            rate_func=EASE.enter,
+        )
+        lock_2d_hud(scene, badge)
+        prev = getattr(scene, "_prev_shot_group", None)
+        if prev is not None:
+            prev.add(badge)
+        return badge
+
+    resolved_icon = icon_name or "lightning-charge-fill"
+    rt = min(float(scene.dur(cue_key, cap=1.1)), 1.1) if hasattr(scene, "dur") else 0.85
+    rt = max(0.35, min(rt, 1.2))
+    ic = icon(resolved_icon, accent, 0.50)
+    lbl = fit(shot_big(text, size=42, color=C.CREAM), 6.2)
+    row = rtl_row(ic, lbl, buff=0.22)
+    badge = label_plate(
+        row,
         accent,
-        pad_x=0.52,
-        pad_y=0.22,
+        pad_x=0.34,
+        pad_y=0.16,
         fill=C.BG,
         opacity=0.94,
-        stroke_width=3.0,
+        radius=0.22,
+        stroke_width=3,
     )
-    badge.to_edge(DOWN, buff=max(1.25, float(bottom_buff)))
+    badge.to_edge(DOWN, buff=max(CAPTION_SAFE_BOTTOM_BUFF, float(bottom_buff)))
     clamp_safe(badge)
     badge.set_z_index(40)
-    word_ts = cue_word_timestamps(scene, text, cue_key, rt)
+    ts = (
+        word_timestamps
+        if word_timestamps is not None
+        else cue_word_timestamps(scene, text, cue_key, rt, relative=True)
+    )
     scene.play(
         pop_in(badge[0], shift=UP * 0.14),
         pop_in(ic, shift=UP * 0.14),
-        write_rtl(label[0], word_timestamps=word_ts, total_duration=rt),
+        write_rtl(lbl, word_timestamps=ts, total_duration=rt),
         run_time=rt,
         rate_func=EASE.enter,
     )
     lock_2d_hud(scene, badge)
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is not None:
-        prev.add(badge)
     return badge
 
 
 __all__ = [
     "REAL_ROOT", "W", "H", "VER",
     "SMPTE_TOP_BUFF", "SMPTE_SIDE_BUFF", "SMPTE_SAFE_WIDTH", "SMPTE_SAFE_HEIGHT",
+    "CAPTION_SAFE_BOTTOM_BUFF",
     "place_headline", "clamp_container",
     "ChapterPlateEngine", "CH02_PLATES", "CH05_PLATES", "CH11_PLATES",
     "shot_big", "shot_bignum", "shot_counter", "question_row",
@@ -1541,6 +1713,6 @@ __all__ = [
     "disc_node", "decree_chip",
     "subscribe_pill", "gauge",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
-    "lock_2d_hud", "cue_word_timestamps", "cine", "rehook_beat",
+    "lock_2d_hud", "cue_word_timestamps", "cine", "play_rehook_beat",
     "show_shot", "cine_cued", "cine_graph", "cine_linear",
 ]
