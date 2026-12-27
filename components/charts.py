@@ -15,11 +15,14 @@ from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Cylinder, DecimalNumber,
                    Group, Line3D, Prism, Sphere, Text, VGroup)
 
 from components.arabic import AR_FONT
-from components.badges import big, bignum, pct_num
+from components.badges import (_dark_ui_opacity, big, bignum, fit_arabic_text,
+                               pct_num)
+from components.layout import fit as _fit_mob, uniform_fit as _uniform_fit
 from components.three_d import (_apply_tilt, _extruded_arc_3d, bar_chart_3d,
                                 frame_3d_safe, institutional_plaque_3d,
                                 radial_gauge_3d)
 from components.tokens import (C, MIN_FONT_SIZE,
+                               safe_ui_opacity as _safe_ui_opacity,
                                text_color as _text_color,
                                ui_color as _ui_color)
 
@@ -75,10 +78,13 @@ def rtl_bar(frac, width=6.4, height=0.46, color=C.GOLD, track_color=C.TRACK,
 
     track_sw = 0.0 if tilt_deg else 1.6
     fill_sw = 0.0 if tilt_deg else 0.9
+    track_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_track, 0.84)
+    fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98)
+    cap_op = _dark_ui_opacity(C.CREAM, 0.55)
     track = Prism(
         dimensions=[width, height, depth * 0.72],
         fill_color=safe_track,
-        fill_opacity=1.0 if tilt_deg else 0.84,
+        fill_opacity=track_op,
         stroke_color=safe_border,
         stroke_width=track_sw,
     )
@@ -86,7 +92,7 @@ def rtl_bar(frac, width=6.4, height=0.46, color=C.GOLD, track_color=C.TRACK,
     fill_body = Prism(
         dimensions=[fill_w, height * 0.96, depth],
         fill_color=safe_fill,
-        fill_opacity=1.0 if tilt_deg else 0.98,
+        fill_opacity=fill_op,
         stroke_color=C.BG,
         stroke_width=fill_sw,
     )
@@ -94,7 +100,7 @@ def rtl_bar(frac, width=6.4, height=0.46, color=C.GOLD, track_color=C.TRACK,
     spec_cap = Prism(
         dimensions=[fill_w * 0.96, max(0.05, height * 0.14), depth * 0.90],
         fill_color=C.CREAM,
-        fill_opacity=0.55,
+        fill_opacity=cap_op,
         stroke_width=0,
     )
     spec_cap.align_to(fill_body, RIGHT).align_to(fill_body, UP)
@@ -143,10 +149,13 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
 
     track_sw = 0.0 if tilt_deg else 1.6
     fill_sw = 0.0 if tilt_deg else 0.9
+    track_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_track, 0.68)
+    fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98)
+    cap_op = 1.0 if tilt_deg else _dark_ui_opacity(C.CREAM, 0.80)
     track = Prism(
         dimensions=[width, max_height, depth * 0.72],
         fill_color=safe_track,
-        fill_opacity=1.0 if tilt_deg else 0.68,
+        fill_opacity=track_op,
         stroke_color=safe_border,
         stroke_width=track_sw,
     )
@@ -154,7 +163,7 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
     fill_body = Prism(
         dimensions=[width * 0.96, fill_h, depth],
         fill_color=safe_fill,
-        fill_opacity=1.0 if tilt_deg else 0.98,
+        fill_opacity=fill_op,
         stroke_color=C.BG,
         stroke_width=fill_sw,
     )
@@ -162,7 +171,7 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
     cap = Prism(
         dimensions=[width * 0.90, 0.06, depth * 0.90],
         fill_color=C.CREAM,
-        fill_opacity=1.0 if tilt_deg else 0.80,
+        fill_opacity=cap_op,
         stroke_width=0,
     )
     cap.move_to([
@@ -205,6 +214,8 @@ def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
     sweep = -2.0 * math.pi * frac
     rem_sweep = -2.0 * math.pi * (1.0 - frac)
 
+    track_op = _dark_ui_opacity(safe_track, 0.88)
+    arc_op = _dark_ui_opacity(safe_fill, 0.98)
     if frac < 0.995:
         track = _extruded_arc_3d(
             inner_r=inner_radius,
@@ -214,7 +225,7 @@ def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
             angle=rem_sweep,
             color=safe_track,
             resolution=(8, 24),
-            opacity=0.88,
+            opacity=track_op,
         )
     else:
         track = VGroup()
@@ -227,7 +238,7 @@ def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
         angle=sweep,
         color=safe_fill,
         resolution=(8, 24),
-        opacity=0.98,
+        opacity=arc_op,
     )
     core = Cylinder(
         radius=inner_radius * 0.90,
@@ -235,7 +246,7 @@ def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
         direction=OUT,
         resolution=(1, 20),
         fill_color=C.BG,
-        fill_opacity=0.94,
+        fill_opacity=1.0,
         checkerboard_colors=[C.BG, C.BG],
         stroke_width=0,
     )
@@ -245,8 +256,7 @@ def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
         lbl_fg = _text_color(color, C.BG)
         lbl = pct_num(str(center_label), size=56, color=lbl_fg)
         max_inner = inner_radius * 1.55
-        if lbl.width > max_inner and lbl.width > 0:
-            lbl.scale_to_fit_width(max_inner)
+        _fit_mob(lbl, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
         lbl.move_to([0.0, 0.0, depth * 0.45])
         res = Group(grp, lbl)
         _apply_tilt(res, tilt_deg)
@@ -264,6 +274,9 @@ def rtl_waffle(filled_count, total=100, cols=10, cell_size=0.28, buff=0.06,
     safe_empty = _ui_color(empty_color, C.BG)
     safe_border = _ui_color(C.BORDER, C.BG)
 
+    filled_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.96)
+    empty_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_empty, 0.72)
+
     grid = VGroup()
     idx = 0
     for _r in range(rows):
@@ -276,7 +289,7 @@ def rtl_waffle(filled_count, total=100, cols=10, cell_size=0.28, buff=0.06,
             cell = Prism(
                 dimensions=[cell_size, cell_size, cell_d],
                 fill_color=safe_fill if is_filled else safe_empty,
-                fill_opacity=1.0 if tilt_deg else (0.96 if is_filled else 0.72),
+                fill_opacity=filled_op if is_filled else empty_op,
                 stroke_color=C.BG if is_filled else safe_border,
                 stroke_width=0.0 if tilt_deg else 0.6,
             )
@@ -302,7 +315,7 @@ def rtl_hbar_sweep(value, color, centre, width=8.6, height=0.66, scale=True,
     track = Prism(
         dimensions=[width, height, depth * 0.72],
         fill_color=safe_track,
-        fill_opacity=0.84,
+        fill_opacity=_dark_ui_opacity(safe_track, 0.84),
         stroke_color=safe_border,
         stroke_width=1.8,
     ).move_to([cx, cy, 0.0])
@@ -347,6 +360,8 @@ def rtl_ring_sweep(value, color, centre, r=1.95, depth=0.32):
     outer_r = r + 0.19
     shift_vec = np.array([cx, cy, 0.0])
 
+    track_op = _dark_ui_opacity(safe_track, 0.85)
+    lit_op = _dark_ui_opacity(safe_fill, 0.98)
     track = _extruded_arc_3d(
         inner_r=inner_r,
         outer_r=outer_r,
@@ -355,7 +370,7 @@ def rtl_ring_sweep(value, color, centre, r=1.95, depth=0.32):
         angle=-2.0 * math.pi,
         color=safe_track,
         resolution=(6, 28),
-        opacity=0.85,
+        opacity=track_op,
     ).shift(shift_vec)
 
     lit = _extruded_arc_3d(
@@ -366,7 +381,7 @@ def rtl_ring_sweep(value, color, centre, r=1.95, depth=0.32):
         angle=-2.0 * math.pi * max(0.01, float(value)) / 100.0,
         color=safe_fill,
         resolution=(6, 24),
-        opacity=0.98,
+        opacity=lit_op,
     ).shift(shift_vec)
 
     lit0 = _extruded_arc_3d(
@@ -377,7 +392,7 @@ def rtl_ring_sweep(value, color, centre, r=1.95, depth=0.32):
         angle=-0.02,
         color=safe_fill,
         resolution=(6, 24),
-        opacity=0.98,
+        opacity=lit_op,
     ).shift(shift_vec)
 
     return VGroup(track), lit0, lit
@@ -396,6 +411,7 @@ def rtl_waffle_grid(value, color, centre, cell=0.44, depth=0.18):
     dots = []
     dot_heights = []
     dot_radius = 0.14
+    unlit_op = max(_safe_ui_opacity(safe_unlit, panel_bg, 0.85), _dark_ui_opacity(safe_unlit, 0.85))
     for r in range(10):
         for c in range(10):  # c=0 is the rightmost column (RTL)
             lit = (r < 5 and c < 5) if lit_n == 25 else (r * 10 + c < lit_n)
@@ -408,7 +424,7 @@ def rtl_waffle_grid(value, color, centre, cell=0.44, depth=0.18):
                 direction=OUT,
                 resolution=(1, 10),
                 fill_color=dot_col,
-                fill_opacity=1.0 if lit else 0.85,
+                fill_opacity=1.0 if lit else unlit_op,
                 checkerboard_colors=[dot_col, dot_col],
                 stroke_width=0,
             ))
@@ -425,7 +441,7 @@ def rtl_waffle_grid(value, color, centre, cell=0.44, depth=0.18):
     panel = Prism(
         dimensions=[span + 0.62, span + 0.62, depth * 0.70],
         fill_color=panel_bg,
-        fill_opacity=0.90,
+        fill_opacity=0.96,
         stroke_color=frame_stroke,
         stroke_width=3.0,
     ).move_to([cx, cy, -depth * 0.35])
@@ -455,7 +471,7 @@ def rtl_column_sweep(value, color, x, base_y=-2.55, max_h=4.35, width=1.55,
     track = Prism(
         dimensions=[width, max_h, depth * 0.72],
         fill_color=safe_track,
-        fill_opacity=0.75,
+        fill_opacity=_dark_ui_opacity(safe_track, 0.75),
         stroke_color=safe_border,
         stroke_width=1.8,
     )
@@ -527,7 +543,7 @@ def rtl_timeline_3d(
     connectors_grp = VGroup()
     labels_grp = VGroup()
 
-    usable_w = max(2.0, width - 1.4)
+    usable_w = max(2.0, min(width - 1.4, 2.0 * 5.69 - 3.8))
     xs = (
         [0.0]
         if n == 1
@@ -535,7 +551,12 @@ def rtl_timeline_3d(
     )
     step_w = usable_w / max(1, n - 1) if n > 1 else usable_w
 
-    label_specs = []
+    same_side_span = (step_w * 2.0 * 0.86) if n >= 3 else (step_w * 0.90)
+    edge_clearance = max(2.2, 2.0 * (5.69 - max(abs(x) for x in xs)))
+    max_lbl_w = max(1.9, min(same_side_span, edge_clearance))
+
+    parsed_items = []
+    label_mobs = []
     for i, item in enumerate(milestones):
         if isinstance(item, dict):
             tag_txt = item.get("tag")
@@ -550,6 +571,32 @@ def rtl_timeline_3d(
             lbl_txt = str(item)
             node_col = _DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)]
 
+        text_parts = []
+        if tag_txt is not None and str(tag_txt).strip():
+            tag_fg = _text_color(node_col, C.BG)
+            text_parts.append(bignum(str(tag_txt), size=safe_tag_pt, color=tag_fg))
+        if lbl_txt:
+            text_parts.append(
+                fit_arabic_text(
+                    str(lbl_txt),
+                    max_width=max_lbl_w,
+                    size=safe_label_pt,
+                    color=label_fg,
+                    max_lines=2,
+                )
+            )
+        lbl_grp = VGroup(*text_parts).arrange(DOWN, buff=0.10) if text_parts else None
+        if lbl_grp is not None:
+            label_mobs.append(lbl_grp)
+        parsed_items.append((node_col, lbl_grp))
+
+    if label_mobs:
+        _uniform_fit(label_mobs, max_width=max_lbl_w, min_font_size=MIN_FONT_SIZE)
+    max_lbl_h = max((g.height for g in label_mobs), default=0.0)
+    eff_pillar_h = max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
+
+    label_specs = []
+    for i, (node_col, lbl_grp) in enumerate(parsed_items):
         safe_node_col = _ui_color(node_col, C.BG)
         x = xs[i]
         above = (i % 2 == 0)
@@ -557,22 +604,22 @@ def rtl_timeline_3d(
 
         pillar = Cylinder(
             radius=0.075,
-            height=pillar_height,
+            height=eff_pillar_h,
             direction=UP,
             resolution=(1, 14),
             fill_color=safe_node_col,
-            fill_opacity=0.92,
+            fill_opacity=_dark_ui_opacity(safe_node_col, 0.92),
             checkerboard_colors=[safe_node_col, safe_node_col],
             stroke_width=0,
-        ).move_to([x, sign * (pillar_height / 2.0 + 0.08), 0.0])
+        ).move_to([x, sign * (eff_pillar_h / 2.0 + 0.08), 0.0])
         pillars_grp.add(pillar)
 
-        node_pos = np.array([x, sign * (pillar_height + 0.14), 0.0])
+        node_pos = np.array([x, sign * (eff_pillar_h + 0.14), 0.0])
         node = Sphere(
             radius=0.19,
             resolution=(10, 18),
             fill_color=safe_node_col,
-            fill_opacity=0.98,
+            fill_opacity=_dark_ui_opacity(safe_node_col, 0.98),
             checkerboard_colors=[safe_node_col, safe_node_col],
             stroke_width=0,
         ).move_to(node_pos)
@@ -586,14 +633,7 @@ def rtl_timeline_3d(
         )
         connectors_grp.add(conn)
 
-        text_parts = []
-        if tag_txt is not None and str(tag_txt).strip():
-            tag_fg = _text_color(node_col, C.BG)
-            text_parts.append(bignum(str(tag_txt), size=safe_tag_pt, color=tag_fg))
-        if lbl_txt:
-            text_parts.append(big(str(lbl_txt), size=safe_label_pt, color=label_fg))
-        if text_parts:
-            lbl_grp = VGroup(*text_parts).arrange(DOWN, buff=0.12)
+        if lbl_grp is not None:
             label_specs.append((node, above, lbl_grp))
 
     # Tilt 3D geometry FIRST so milestone labels position cleanly off post-tilt node edges
@@ -602,19 +642,17 @@ def rtl_timeline_3d(
     _apply_tilt(geom_grp, tilt_deg)
 
     if label_specs:
-        same_side_span = (step_w * 2.0 * 0.86) if n >= 3 else (step_w * 0.90)
-        max_lbl_w = max(1.9, same_side_span)
-        max_raw_w = max(g.width for _, _, g in label_specs)
-        uniform_scale = min(1.0, max_lbl_w / max_raw_w) if max_raw_w > 0 else 1.0
         front_z = geom_grp.get_z() + geom_grp.depth / 2.0 + 0.08
         for node, above, lbl_grp in label_specs:
-            if uniform_scale < 1.0:
-                lbl_grp.scale(uniform_scale)
             if above:
-                y_pos = node.get_top()[1] + 0.28 + lbl_grp.height / 2.0
+                y_pos = node.get_top()[1] + 0.22 + lbl_grp.height / 2.0
             else:
-                y_pos = node.get_bottom()[1] - 0.28 - lbl_grp.height / 2.0
+                y_pos = node.get_bottom()[1] - 0.22 - lbl_grp.height / 2.0
             lbl_grp.move_to([node.get_center()[0], y_pos, front_z])
+            if lbl_grp.get_right()[0] > 5.65:
+                lbl_grp.shift(LEFT * (lbl_grp.get_right()[0] - 5.65))
+            elif lbl_grp.get_left()[0] < -5.65:
+                lbl_grp.shift(RIGHT * (-5.65 - lbl_grp.get_left()[0]))
             labels_grp.add(lbl_grp)
 
     timeline = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp, labels_grp)

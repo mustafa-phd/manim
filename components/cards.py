@@ -9,19 +9,22 @@ from manim import DOWN, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VG
 
 from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum,
                                divider, emblem_medallion, ensure_contrast,
-                               institutional_seal, pct_num, safe_deep_icon)
+                               fit_arabic_text, institutional_seal, pct_num,
+                               safe_deep_icon)
+from components.layout import fit as _fit_mob
 from components.plates import atomic_save_image as atomic_save_image
 from components.tokens import (C, MIN_FONT_SIZE, WCAG_AA_LARGE,
                                alpha_composite_hex, contrast_ratio,
-                               safe_ui_opacity as _safe_ui_opacity)
+                               safe_ui_opacity as _safe_ui_opacity,
+                               ui_color as _ui_color)
 
 
 def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
     """Build clean, uncluttered card backing with WCAG-verified stroke and optional 3D plinth."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
-    border_col = ensure_contrast(accent, eff_bg, large=True, fallbacks=(C.BORDER, C.GOLD, C.CREAM))
+    border_col = _ui_color(accent, eff_bg)
     if contrast_ratio(border_col, C.BG) < WCAG_AA_LARGE:
-        border_col = ensure_contrast(border_col, C.BG, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
+        border_col = _ui_color(border_col, C.BG)
     bg = RoundedRectangle(
         corner_radius=radius, width=width, height=height,
         fill_color=fill, fill_opacity=opacity,
@@ -62,28 +65,26 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     """Parameterized institutional Arabic info card with optional icon, subtitle, and 3D bevel."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     fg_title = ensure_contrast(CREAM, eff_bg)
-    safe_accent = ensure_contrast(accent, eff_bg, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
+    safe_accent = _ui_color(accent, eff_bg)
     safe_title_pt = max(MIN_FONT_SIZE, int(title_size))
     safe_sub_pt = max(MIN_FONT_SIZE, int(sub_size))
     parts = []
     if icon_name:
         parts.append(safe_deep_icon(icon_name, safe_accent, eff_bg, height=0.72))
-    t_mob = big(title, size=safe_title_pt, color=fg_title)
     max_inner = width - 0.65
-    if t_mob.width > max_inner and t_mob.width > 0:
-        t_mob.scale_to_fit_width(max_inner)
+    t_mob = fit_arabic_text(title, max_width=max_inner, size=safe_title_pt, color=fg_title, max_lines=2)
     parts.append(t_mob)
     if subtitle:
         div_op = _safe_ui_opacity(safe_accent, eff_bg, 0.95)
-        parts.append(divider(color=safe_accent, width=min(1.6, max_inner * 0.45), opacity=div_op))
-        s_mob = big(subtitle, size=safe_sub_pt, color=ensure_contrast(C.TEXT_LAVENDER, eff_bg))
-        if s_mob.width > max_inner and s_mob.width > 0:
-            s_mob.scale_to_fit_width(max_inner)
+        parts.append(divider(color=safe_accent, width=min(1.6, max_inner * 0.45), opacity=div_op, bg=eff_bg))
+        s_fg = ensure_contrast(C.TEXT_LAVENDER, eff_bg)
+        s_mob = fit_arabic_text(subtitle, max_width=max_inner, size=safe_sub_pt, color=s_fg, max_lines=3)
         parts.append(s_mob)
     content = VGroup(*parts).arrange(DOWN, buff=0.22)
+    w = max(width, content.width + 0.65)
     h = max(min_height, content.height + 0.65)
     bg = _build_card_shell(
-        width, h, radius, fill, opacity, safe_accent, bevel=bevel, depth_3d=depth_3d
+        w, h, radius, fill, opacity, safe_accent, bevel=bevel, depth_3d=depth_3d
     )
     content.move_to([0, 0, 0.04 if depth_3d else 0])
     return Group(bg, content)
@@ -99,22 +100,24 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     num_color = ensure_contrast(accent, eff_bg, large=True)
     num_mob = pct_num(val_str, size=num_size, color=num_color) if use_pct else bignum(val_str, size=num_size, color=num_color)
     max_inner = width - 0.6
-    if num_mob.width > max_inner and num_mob.width > 0:
-        num_mob.scale_to_fit_width(max_inner)
+    _fit_mob(num_mob, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
     parts = [num_mob]
     if unit:
-        u_mob = big(unit, size=max(38, int(label_size * 0.9)), color=ensure_contrast(CREAM, eff_bg))
-        if u_mob.width > max_inner and u_mob.width > 0:
-            u_mob.scale_to_fit_width(max_inner)
+        u_mob = fit_arabic_text(
+            unit, max_width=max_inner, size=max(MIN_FONT_SIZE, int(label_size * 0.9)),
+            color=ensure_contrast(CREAM, eff_bg), max_lines=2,
+        )
         parts.append(u_mob)
-    l_mob = big(label, size=max(38, label_size), color=ensure_contrast(CREAM, eff_bg))
-    if l_mob.width > max_inner and l_mob.width > 0:
-        l_mob.scale_to_fit_width(max_inner)
+    l_mob = fit_arabic_text(
+        label, max_width=max_inner, size=max(MIN_FONT_SIZE, label_size),
+        color=ensure_contrast(CREAM, eff_bg), max_lines=2,
+    )
     parts.append(l_mob)
     content = VGroup(*parts).arrange(DOWN, buff=0.2)
+    w = max(width, content.width + 0.60)
     h = max(min_height, content.height + 0.65)
     bg = _build_card_shell(
-        width, h, radius, fill, opacity, accent, bevel=bevel, depth_3d=depth_3d
+        w, h, radius, fill, opacity, accent, bevel=bevel, depth_3d=depth_3d
     )
     content.move_to([0, 0, 0.04 if depth_3d else 0])
     return Group(bg, content)
@@ -189,14 +192,13 @@ def decree_card(kicker, hero_prefix, hero_number,
     safe_seal_accent = ensure_contrast(seal_accent, eff_bg, large=True, fallbacks=(C.CORAL, C.GOLD, C.CREAM))
 
     # 1. Top RTL meta bar: primary issuer right (with optional duotone icon), secondary reference left
-    kicker_txt = big(kicker, size=MIN_FONT_SIZE, color=safe_accent_txt)
+    kicker_txt = fit_arabic_text(kicker, max_width=inner_w * 0.50, size=MIN_FONT_SIZE, color=safe_accent_txt, max_lines=2)
     if kicker_icon:
         k_ic = safe_deep_icon(kicker_icon, safe_accent, eff_bg, height=0.38)
         kicker_mob = VGroup(kicker_txt, k_ic).arrange(RIGHT, buff=0.20)
     else:
         kicker_mob = kicker_txt
-    if kicker_mob.width > inner_w * 0.52:
-        kicker_mob.scale_to_fit_width(inner_w * 0.52)
+    _fit_mob(kicker_mob, max_width=inner_w * 0.52, min_font_size=MIN_FONT_SIZE)
 
     meta_items = [kicker_mob]
     if secondary_prefix or secondary_number:
@@ -204,10 +206,9 @@ def decree_card(kicker, hero_prefix, hero_number,
         if secondary_number:
             sec_parts.append(bignum(str(secondary_number), size=MIN_FONT_SIZE, color=ensure_contrast(SKY, eff_bg)))
         if secondary_prefix:
-            sec_parts.append(big(secondary_prefix, size=MIN_FONT_SIZE, color=fg_muted))
+            sec_parts.append(fit_arabic_text(secondary_prefix, max_width=inner_w * 0.36, size=MIN_FONT_SIZE, color=fg_muted, max_lines=2))
         sec_mob = VGroup(*sec_parts).arrange(RIGHT, buff=0.18)
-        if sec_mob.width > inner_w * 0.44:
-            sec_mob.scale_to_fit_width(inner_w * 0.44)
+        _fit_mob(sec_mob, max_width=inner_w * 0.44, min_font_size=MIN_FONT_SIZE)
         meta_items.append(sec_mob)
     else:
         sec_mob = None
@@ -226,8 +227,7 @@ def decree_card(kicker, hero_prefix, hero_number,
         hero_mob = VGroup(hero_num, hero_word, med).arrange(RIGHT, buff=0.42)
     else:
         hero_mob = VGroup(hero_num, hero_word).arrange(RIGHT, buff=0.38)
-    if hero_mob.width > inner_w * 0.88:
-        hero_mob.scale_to_fit_width(inner_w * 0.88)
+    _fit_mob(hero_mob, max_width=inner_w * 0.88, min_font_size=MIN_FONT_SIZE)
 
     # 3. Bottom institutional status seal
     seal_mob = None
@@ -235,7 +235,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     if seal_text:
         bot_rule_op = _safe_ui_opacity(safe_seal_accent, eff_bg, 0.92)
         bot_rule = divider(color=safe_seal_accent, width=min(3.6, inner_w * 0.40),
-                           stroke_width=2.5, opacity=bot_rule_op)
+                           stroke_width=2.5, opacity=bot_rule_op, bg=eff_bg)
         seal_mob = institutional_seal(
             seal_text, accent=safe_seal_accent, icon_name=seal_icon,
             size=40, pad_x=0.46, pad_y=0.18, max_width=inner_w * 0.70,

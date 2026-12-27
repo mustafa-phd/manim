@@ -17,8 +17,11 @@ import numpy as np
 from manim import (DOWN, LEFT, OUT, RIGHT, UP, X_AXIS, Y_AXIS, Cylinder,
                    Line3D, Prism, Rectangle, Sphere, Surface, Torus, VGroup)
 
-from components.badges import big, bignum, pct_num, safe_deep_icon
-from components.layout import MIN_FONT_SIZE, SAFE_X, SAFE_Y
+from components.badges import (_dark_ui_opacity, big, bignum,
+                               fit_arabic_text, pct_num, safe_deep_icon)
+from components.layout import (MIN_FONT_SIZE, SAFE_X, SAFE_Y,
+                               _text_descendants, fit as _fit_mob,
+                               uniform_fit as _uniform_fit)
 from components.tokens import (C, WCAG_AA_LARGE, contrast_ratio,
                                ensure_contrast, ui_color as _ui_color)
 
@@ -48,17 +51,40 @@ def _boxes_overlap(a, b, pad=0.06):
 
 
 def _apply_tilt(mob, tilt_deg):
-    """Optionally apply (rx_deg, ry_deg) 3D perspective tilt in degrees."""
+    """Optionally apply (rx_deg, ry_deg) 3D perspective tilt in degrees.
+
+    Rotates around Y_AXIS before X_AXIS so vertical 3D columns and plaque edges
+    remain strictly upright (zero sideways lean in 2D orthographic projection).
+    """
     if not tilt_deg:
         return mob
     if isinstance(tilt_deg, (int, float)):
         rx, ry = float(tilt_deg), 0.0
     else:
         rx, ry = float(tilt_deg[0]), float(tilt_deg[1])
-    if rx:
-        mob.rotate(math.radians(rx), axis=X_AXIS)
     if ry:
         mob.rotate(math.radians(ry), axis=Y_AXIS)
+    if rx:
+        mob.rotate(math.radians(rx), axis=X_AXIS)
+    return mob
+
+
+def _fit_height_guarded(mob, max_height, min_font_size=MIN_FONT_SIZE):
+    """Scale mob down to fit max_height without dropping text below min_font_size."""
+    if max_height is None or max_height <= 0 or mob.height <= 0 or mob.height <= max_height:
+        return mob
+    desired = max_height / mob.height
+    text_items = _text_descendants(mob)
+    scale_factor = desired
+    if text_items and min_font_size is not None and min_font_size > 0:
+        min_pt = min(fs for _, fs in text_items)
+        if min_pt * desired < min_font_size:
+            floor_scale = min(1.0, float(min_font_size) / min_pt)
+            scale_factor = max(desired, floor_scale)
+    if scale_factor < 1.0:
+        mob.scale(scale_factor)
+        for m, fs in text_items:
+            m._effective_font_size = fs * scale_factor
     return mob
 
 
@@ -67,10 +93,16 @@ def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
     and tag it with `_is_3d = True` so 2D HUD/plate auto-protection leaves true-3D geometry free."""
     max_w = 2.0 * safe_x
     max_h = 2.0 * safe_y
+    scale_f = 1.0
     if mob.width > max_w and mob.width > 0:
-        mob.scale_to_fit_width(max_w)
+        scale_f = min(scale_f, max_w / mob.width)
     if mob.height > max_h and mob.height > 0:
-        mob.scale_to_fit_height(max_h)
+        scale_f = min(scale_f, max_h / mob.height)
+    if scale_f < 1.0:
+        text_items = _text_descendants(mob)
+        mob.scale(scale_f)
+        for m, fs in text_items:
+            m._effective_font_size = fs * scale_f
     mob._is_3d = True
     return mob
 
@@ -158,12 +190,8 @@ def bar_chart_3d(
         step = max(step, min(max_step, desired_step))
 
     if raw_label_mobs:
-        max_raw_w = max(m.width for m in raw_label_mobs.values())
         max_lbl_w = max(0.85, step * 0.88)
-        uniform_scale = min(1.0, max_lbl_w / max_raw_w) if max_raw_w > 0 else 1.0
-        if uniform_scale < 1.0:
-            for lbl_mob in raw_label_mobs.values():
-                lbl_mob.scale(uniform_scale)
+        _uniform_fit(list(raw_label_mobs.values()), max_width=max_lbl_w, min_font_size=MIN_FONT_SIZE)
 
     total_span = bar_width + (n - 1) * step
     plinth_w = total_span + 0.90
@@ -178,20 +206,20 @@ def bar_chart_3d(
         stroke_width=0,
     )
     plinth_trim = Prism(
-        dimensions=[plinth_w * 0.98, 0.05, plinth_d * 1.02],
+        dimensions=[plinth_w, 0.05, plinth_d],
         fill_color=trim_color,
         fill_opacity=1.0,
         stroke_color=trim_color,
         stroke_width=0,
     )
-    plinth_trim.move_to([0.0, plinth_h / 2.0 + 0.025, 0.0])
+    plinth_trim.move_to([0.0, plinth_h / 2.0 + 0.026, 0.0])
     base_grp = VGroup(plinth, plinth_trim)
 
     bars_grp = VGroup()
     callouts_grp = VGroup()
     labels_grp = VGroup()
 
-    base_top_y = plinth_h / 2.0 + 0.05
+    base_top_y = plinth_h / 2.0 + 0.052
     start_x = total_span / 2.0 - bar_width / 2.0 if rtl else -total_span / 2.0 + bar_width / 2.0
     direction = -1.0 if rtl else 1.0
 
@@ -212,12 +240,12 @@ def bar_chart_3d(
         column.move_to([x, base_top_y + h / 2.0, 0.0])
 
         cap = Prism(
-            dimensions=[bar_width * 0.92, 0.06, bar_depth * 0.92],
+            dimensions=[bar_width, 0.05, bar_depth],
             fill_color=C.CREAM,
             fill_opacity=1.0,
             stroke_width=0,
         )
-        cap.move_to([x, base_top_y + h + 0.03, 0.0])
+        cap.move_to([x, base_top_y + h + 0.027, 0.0])
         bar_item = VGroup(column, cap)
         bars_grp.add(bar_item)
 
@@ -247,11 +275,7 @@ def bar_chart_3d(
         if len(bar_xs) > 1:
             post_step = min(bar_xs[i + 1] - bar_xs[i] for i in range(len(bar_xs) - 1))
             max_post_lbl_w = max(0.75, post_step * 0.88)
-            cur_max_w = max(m.width for m in raw_label_mobs.values())
-            if cur_max_w > max_post_lbl_w and cur_max_w > 0:
-                post_scale = max_post_lbl_w / cur_max_w
-                for lbl_mob in raw_label_mobs.values():
-                    lbl_mob.scale(post_scale)
+            _uniform_fit(list(raw_label_mobs.values()), max_width=max_post_lbl_w, min_font_size=MIN_FONT_SIZE)
         base_bot_y = base_grp.get_bottom()[1]
         max_lbl_h = max(m.height for m in raw_label_mobs.values())
         lbl_cy = base_bot_y - 0.34 - max_lbl_h / 2.0
@@ -310,6 +334,8 @@ def radial_gauge_3d(
 
     sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
     rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
+    track_op = _dark_ui_opacity(ring_track_color, 0.90)
+    arc_op = _dark_ui_opacity(arc_color, 0.98)
     if frac < 0.995:
         track = _extruded_arc_3d(
             inner_r=inner_radius,
@@ -319,7 +345,7 @@ def radial_gauge_3d(
             angle=rem_sweep,
             color=ring_track_color,
             resolution=resolution,
-            opacity=0.90,
+            opacity=track_op,
         )
     else:
         track = VGroup()
@@ -332,7 +358,7 @@ def radial_gauge_3d(
         angle=sweep,
         color=arc_color,
         resolution=resolution,
-        opacity=0.98,
+        opacity=arc_op,
     )
 
     core = Cylinder(
@@ -341,7 +367,7 @@ def radial_gauge_3d(
         direction=OUT,
         resolution=(1, 24),
         fill_color=C.BG,
-        fill_opacity=0.96,
+        fill_opacity=1.0,
         checkerboard_colors=[C.BG, C.BG],
         stroke_width=0,
     )
@@ -350,8 +376,7 @@ def radial_gauge_3d(
     readout_color = ensure_contrast(arc_color, C.BG, large=True)
     readout = pct_num(readout_text, size=max(MIN_FONT_SIZE, int(label_size)), color=readout_color)
     max_inner = inner_radius * 1.55
-    if readout.width > max_inner and readout.width > 0:
-        readout.scale_to_fit_width(max_inner)
+    _fit_mob(readout, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
     readout.move_to([0.0, 0.0, depth * 0.45])
 
     parts = [track, active_arc, core, readout]
@@ -408,7 +433,7 @@ def orbital_network_3d(
         radius=center_radius,
         resolution=(14, 24),
         fill_color=hub_color,
-        fill_opacity=0.96,
+        fill_opacity=_dark_ui_opacity(hub_color, 0.96),
         checkerboard_colors=[hub_color, hub_color],
         stroke_width=0,
     )
@@ -418,7 +443,7 @@ def orbital_network_3d(
         minor_radius=0.045,
         resolution=(12, 36),
         fill_color=orbit_color,
-        fill_opacity=0.82,
+        fill_opacity=_dark_ui_opacity(orbit_color, 0.82),
         checkerboard_colors=[orbit_color, orbit_color],
         stroke_width=0,
     )
@@ -451,7 +476,7 @@ def orbital_network_3d(
             radius=node_radius,
             resolution=(12, 20),
             fill_color=n_col,
-            fill_opacity=0.96,
+            fill_opacity=_dark_ui_opacity(n_col, 0.96),
             checkerboard_colors=[n_col, n_col],
             stroke_width=0,
         ).move_to(pos)
@@ -477,11 +502,7 @@ def orbital_network_3d(
 
     # Normalize satellite label scaling uniformly so peer labels keep mobile-readable parity
     if sat_label_mobs:
-        max_w = max(m.width for m in sat_label_mobs)
-        if max_w > 2.4:
-            u_scale = 2.4 / max_w
-            for m in sat_label_mobs:
-                m.scale(u_scale)
+        _uniform_fit(sat_label_mobs, max_width=2.4, min_font_size=MIN_FONT_SIZE)
 
     compact_ring = orbit_radius <= 1.85
     for sat, pos, lbl in sat_entries:
@@ -574,51 +595,6 @@ def institutional_plaque_3d(
     # Clamp extrusion depth so over-extruded 3D plaques never project over or clip Arabic labels
     safe_depth = min(max(0.12, float(depth)), 0.42)
 
-    back_plinth = Prism(
-        dimensions=[width + 0.16, height + 0.16, safe_depth * 0.45],
-        fill_color=C.BG,
-        fill_opacity=1.0,
-        stroke_color=trim_color,
-        stroke_width=0,
-    ).move_to([0.0, 0.0, -safe_depth * 0.35])
-
-    # Unstroked opaque 3D extrusion body prevents 2D Cairo back-face wireframe bleed when tilted
-    main_slab = Prism(
-        dimensions=[width, height, safe_depth],
-        fill_color=slab_color,
-        fill_opacity=1.0,
-        stroke_color=trim_color,
-        stroke_width=0,
-    )
-
-    front_border = Rectangle(
-        width=width,
-        height=height,
-        fill_opacity=0.0,
-        stroke_color=trim_color,
-        stroke_width=2.2,
-        stroke_opacity=1.0,
-    ).move_to([0.0, 0.0, safe_depth / 2.0 + 0.005])
-
-    top_trim = Prism(
-        dimensions=[width * 0.96, 0.09, safe_depth * 1.02],
-        fill_color=trim_color,
-        fill_opacity=1.0,
-        stroke_color=trim_color,
-        stroke_width=0,
-    ).move_to([0.0, height / 2.0 + 0.045, 0.0])
-
-    bot_trim = Prism(
-        dimensions=[width * 0.96, 0.06, safe_depth * 1.02],
-        fill_color=trim_color,
-        fill_opacity=1.0,
-        stroke_color=trim_color,
-        stroke_width=0,
-    ).move_to([0.0, -height / 2.0 - 0.03, 0.0])
-
-    slab_grp = VGroup(back_plinth, main_slab)
-    trim_grp = VGroup(top_trim, bot_trim, front_border)
-
     content_parts = []
     max_inner = width - 0.90
     if icon_name:
@@ -629,28 +605,84 @@ def institutional_plaque_3d(
         use_pct = is_percent or ("%" in vs) or ("٪" in vs)
         v_col = ensure_contrast(trim_color, slab_color, large=True)
         v_mob = pct_num(vs, size=max(MIN_FONT_SIZE, int(value_size)), color=v_col) if use_pct else bignum(vs, size=max(MIN_FONT_SIZE, int(value_size)), color=v_col)
-        if v_mob.width > max_inner and v_mob.width > 0:
-            v_mob.scale_to_fit_width(max_inner)
+        _fit_mob(v_mob, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
         content_parts.append(v_mob)
 
     t_fg = ensure_contrast(C.CREAM, slab_color)
-    t_mob = big(str(title), size=max(MIN_FONT_SIZE, int(title_size)), color=t_fg)
-    if t_mob.width > max_inner and t_mob.width > 0:
-        t_mob.scale_to_fit_width(max_inner)
+    t_mob = fit_arabic_text(
+        str(title), max_width=max_inner, size=max(MIN_FONT_SIZE, int(title_size)),
+        color=t_fg, max_lines=2,
+    )
     content_parts.append(t_mob)
 
     if subtitle:
         s_fg = ensure_contrast(C.TEXT_MUTED, slab_color)
-        s_mob = big(str(subtitle), size=max(MIN_FONT_SIZE, int(subtitle_size)), color=s_fg)
-        if s_mob.width > max_inner and s_mob.width > 0:
-            s_mob.scale_to_fit_width(max_inner)
+        s_mob = fit_arabic_text(
+            str(subtitle), max_width=max_inner, size=max(MIN_FONT_SIZE, int(subtitle_size)),
+            color=s_fg, max_lines=2,
+        )
         content_parts.append(s_mob)
 
     content_grp = VGroup(*content_parts).arrange(DOWN, buff=0.18)
     max_inner_h = max(0.6, height - 0.60)
-    if content_grp.height > max_inner_h and content_grp.height > 0:
-        content_grp.scale_to_fit_height(max_inner_h)
-    content_grp.move_to([0.0, 0.0, safe_depth / 2.0 + 0.08])
+    _fit_height_guarded(content_grp, max_inner_h, min_font_size=MIN_FONT_SIZE)
+    eff_width = max(float(width), float(content_grp.width) + 0.80)
+    tilt_pad_y = 0.0
+    if tilt_deg:
+        if isinstance(tilt_deg, (int, float)):
+            _rx, _ry = float(tilt_deg), 0.0
+        else:
+            _rx, _ry = float(tilt_deg[0]), float(tilt_deg[1])
+        tilt_pad_y = abs(math.sin(math.radians(_rx)) * math.sin(math.radians(_ry))) * eff_width
+    eff_height = max(float(height), float(content_grp.height) + 0.68 + tilt_pad_y)
+    content_grp.move_to([0.0, 0.0, safe_depth / 2.0 + 0.05])
+
+    # Non-overlapping Z-planes eliminate Cairo z-fighting and notched corners when tilted
+    back_d = safe_depth * 0.36
+    back_plinth = Prism(
+        dimensions=[eff_width + 0.08, eff_height + 0.08, back_d],
+        fill_color=C.SHADOW,
+        fill_opacity=1.0,
+        stroke_color=trim_color,
+        stroke_width=0,
+    ).move_to([0.0, 0.0, -safe_depth / 2.0 - back_d / 2.0 - 0.004])
+
+    # Unstroked opaque 3D extrusion body prevents 2D Cairo back-face wireframe bleed when tilted
+    main_slab = Prism(
+        dimensions=[eff_width, eff_height, safe_depth],
+        fill_color=slab_color,
+        fill_opacity=1.0,
+        stroke_color=trim_color,
+        stroke_width=0,
+    )
+
+    front_border = Rectangle(
+        width=max(0.2, eff_width - 0.08),
+        height=max(0.2, eff_height - 0.08),
+        fill_opacity=0.0,
+        stroke_color=trim_color,
+        stroke_width=1.8,
+        stroke_opacity=1.0,
+    ).move_to([0.0, 0.0, safe_depth / 2.0 + 0.008])
+
+    top_trim = Prism(
+        dimensions=[eff_width, 0.08, safe_depth],
+        fill_color=trim_color,
+        fill_opacity=1.0,
+        stroke_color=trim_color,
+        stroke_width=0,
+    ).move_to([0.0, eff_height / 2.0 + 0.042, 0.0])
+
+    bot_trim = Prism(
+        dimensions=[eff_width, 0.06, safe_depth],
+        fill_color=trim_color,
+        fill_opacity=1.0,
+        stroke_color=trim_color,
+        stroke_width=0,
+    ).move_to([0.0, -eff_height / 2.0 - 0.032, 0.0])
+
+    slab_grp = VGroup(back_plinth, main_slab)
+    trim_grp = VGroup(top_trim, bot_trim, front_border)
 
     plaque = VGroup(slab_grp, trim_grp, content_grp)
     _apply_tilt(plaque, tilt_deg)
@@ -659,8 +691,7 @@ def institutional_plaque_3d(
     clear_bot = bot_trim.get_top()[1] + 0.06
     avail_h = clear_top - clear_bot
     if avail_h > 0.2 and (content_grp.get_top()[1] > clear_top or content_grp.get_bottom()[1] < clear_bot):
-        if content_grp.height > avail_h and content_grp.height > 0:
-            content_grp.scale_to_fit_height(avail_h)
+        _fit_height_guarded(content_grp, avail_h, min_font_size=MIN_FONT_SIZE)
         content_grp.set_y((clear_top + clear_bot) / 2.0)
     frame_3d_safe(plaque)
 
