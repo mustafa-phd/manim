@@ -518,7 +518,9 @@ def test_committed_youtube_upload_jpegs_and_distinct_abc_variants():
     assert manifest["design_id"] == "variant_b"
     assert manifest["native_dual_render"] is True
     assert manifest["has_tricolor_bar"] is True
-    assert manifest["backdrop_source"] == "assets/emblems/modeg-bg.png"
+    assert manifest["hero_style"] == "editorial_orbital"
+    assert manifest["backdrop_source"] == "assets/cover_plates/baghdad_orbital_night_4k.jpg"
+    assert manifest["youtube_upload_quality"] >= 90
     assert manifest["emblem_height_ratio"] >= 0.79
 
 

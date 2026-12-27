@@ -276,25 +276,25 @@ _FORBIDDEN_LOGO_PATTERNS = ("logo", "brand/", "brand\\")
 HERO_RENDER_MODE = "modeg_indigo_identity"
 EMBLEM_STYLE = "clean_white_square"
 VALID_HERO_STYLES = (
-    "modeg_babylon_gate",
-    "editorial_skyline",
     "editorial_orbital",
+    "editorial_skyline",
     "editorial_heritage",
     # Backward-compatible CLI aliases mapped to the institutional indigo identity
+    "modeg_babylon_gate",
     "medallion",
     "stat_gauge",
     "comparison_bars",
 )
 _HERO_STYLE_ALIASES: dict[str, str] = {
-    "medallion": "modeg_babylon_gate",
+    "modeg_babylon_gate": "editorial_orbital",
+    "medallion": "editorial_skyline",
     "stat_gauge": "editorial_orbital",
     "comparison_bars": "editorial_heritage",
 }
 _HERO_DEFAULT_PLATES: dict[str, Path] = {
-    "modeg_babylon_gate": OFFICIAL_MODEG_BANNER,
-    "editorial_skyline": OFFICIAL_MODEG_BANNER,
-    "editorial_orbital": OFFICIAL_MODEG_BANNER,
-    "editorial_heritage": OFFICIAL_MODEG_BANNER,
+    "editorial_skyline": DEFAULT_PLATE_HERITAGE,
+    "editorial_orbital": DEFAULT_PLATE_ORBITAL,
+    "editorial_heritage": DEFAULT_PLATE_SKYLINE,
 }
 
 
@@ -634,7 +634,7 @@ class ThumbnailSpec:
     """
 
     variant_id: str = "variant_b"
-    hero_style: str = "modeg_babylon_gate"
+    hero_style: str = "editorial_orbital"
     question_primary: str = DEFAULT_HEADLINE_LINE1
     question_secondary: str = DEFAULT_HEADLINE_LINE2
     subtitle: str = DEFAULT_SUBTITLE
@@ -763,9 +763,9 @@ def build_canonical_cover_spec(
     output_path: Path | None = None,
     upload_output_path: Path | None = None,
 ) -> ThumbnailSpec:
-    """Return the single canonical Variant B cover spec (Babylon/Ishtar Gate from modeg-bg.png, Iraqi tricolor bottom bar)."""
+    """Return the exact original Variant B cover spec (orbital gold relief on deep indigo + Iraqi tricolor bottom bar)."""
     out_dir = Path(output_dir)
-    banner_rel = _to_portable_path(OFFICIAL_MODEG_BANNER)
+    orbital_rel = _to_portable_path(DEFAULT_PLATE_ORBITAL)
     if profile == "facebook-1080p":
         resolved_out = Path(output_path) if output_path is not None else out_dir / "facebook_1080p.png"
         resolved_upload = Path(upload_output_path) if upload_output_path is not None else None
@@ -778,7 +778,7 @@ def build_canonical_cover_spec(
         vid = "youtube_4k"
     return ThumbnailSpec(
         variant_id=vid,
-        hero_style="modeg_babylon_gate",
+        hero_style="editorial_orbital",
         question_primary=DEFAULT_HEADLINE_LINE1,
         question_secondary=DEFAULT_HEADLINE_LINE2,
         subtitle=DEFAULT_SUBTITLE,
@@ -786,7 +786,7 @@ def build_canonical_cover_spec(
         secondary_color=GOLD,
         subtitle_color=CREAM,
         accent_color=GOLD,
-        backdrop_image_path=banner_rel,
+        backdrop_image_path=orbital_rel,
         output_path=resolved_out,
         upload_output_path=resolved_upload,
         manifest_path=None,
@@ -946,139 +946,29 @@ def _apply_filmic_grade(
     return np.clip(img * 255.0, 0.0, 255.0)
 
 
-def _extract_modeg_babylon_gate_relief(
-    banner_path: Path,
-    target_w: int,
-    target_h: int,
-) -> np.ndarray:
-    """Extract the exact Babylon/Ishtar Gate relief & monumental arch from the left half of `modeg-bg.png`.
-
-    Cleanly masks out the overlaid blue Arabic typography from `modeg-bg.png` via chroma detection
-    and multi-scale normalized convolution so zero ghost text remains, then returns a normalized
-    `[0.0, 1.0]` architectural relief heightmap sized to `(target_h, target_w)`.
-    """
-    resolved = Path(banner_path).resolve()
-    st = resolved.stat()
-    plate_key = (
-        f"modeg_gate::{resolved}",
-        int(st.st_size),
-        int(st.st_mtime_ns),
-        int(target_w),
-        int(target_h),
-    )
-    with _BACKDROP_CACHE_LOCK:
-        cached = _BACKDROP_CACHE.get(plate_key)
-    if cached is not None:
-        return cached  # type: ignore[return-value]
-
-    with Image.open(resolved) as raw:
-        im = raw.convert("RGB")
-    arr = np.asarray(im, dtype=np.float32)
-    h, w, _ = arr.shape
-    # Exclude bottom tricolor strip (bottom ~2.2%) and right divider/emblem half (x >= 57.3%)
-    crop_h = max(1, int(round(h * 0.976)))
-    crop_w = max(1, int(round(w * 0.573)))
-    crop = arr[:crop_h, :crop_w, :]
-
-    # Detect overlaid saturated blue Arabic text in modeg-bg.png and dilate slightly for AA fringes
-    b_minus_r = crop[:, :, 2] - crop[:, :, 0]
-    b_minus_g = crop[:, :, 2] - crop[:, :, 1]
-    text_mask = (b_minus_r > 6.5) | (b_minus_g > 5.5)
-    mask_img = Image.fromarray((text_mask.astype(np.uint8) * 255), mode="L").filter(
-        ImageFilter.MaxFilter(size=5)
-    )
-    mask_arr = np.asarray(mask_img, dtype=np.float32) / 255.0
-
-    lum = 0.299 * crop[:, :, 0] + 0.587 * crop[:, :, 1] + 0.114 * crop[:, :, 2]
-
-    # Normalized-convolution inpainting over masked blue-text regions only
-    valid = 1.0 - mask_arr
-    filled = lum * valid
-    lum_clean = lum.copy()
-    for radius in (18, 8, 3):
-        num = np.asarray(
-            Image.fromarray(np.clip(filled, 0.0, 255.0).astype(np.uint8)).filter(
-                ImageFilter.GaussianBlur(radius=radius)
-            ),
-            dtype=np.float32,
-        )
-        den = (
-            np.asarray(
-                Image.fromarray(np.clip(valid * 255.0, 0.0, 255.0).astype(np.uint8)).filter(
-                    ImageFilter.GaussianBlur(radius=radius)
-                ),
-                dtype=np.float32,
-            )
-            / 255.0
-        )
-        interp = num / np.maximum(den, 1e-3)
-        lum_clean = lum * (1.0 - mask_arr) + interp * mask_arr
-        filled = lum_clean
-        valid = np.ones_like(valid)
-
-    # Extract positive architectural relief:
-    # - Monumental gate wall & arched doorway silhouette (macro tonal depth relative to pure white ~253)
-    # - Crisp carved Babylonian bull (aurochs), mushhushshu dragon, rosettes & glazed brick joints
-    #   (in modeg-bg.png, raised carvings are brighter than the recessed brick wall, so positive local
-    #    contrast `lum_clean - base_blur` brings out the sculpted creatures brightly!)
-    base_blur = np.asarray(
-        Image.fromarray(np.clip(lum_clean, 0.0, 255.0).astype(np.uint8)).filter(
-            ImageFilter.GaussianBlur(radius=28)
-        ),
-        dtype=np.float32,
-    )
-    macro_wall = np.clip((253.0 - lum_clean) / 44.0, 0.0, 1.0)
-    raised_carving = np.clip((lum_clean - base_blur) / 9.5, 0.0, 1.0)
-    recessed_joints = np.clip((base_blur - lum_clean) / 16.0, 0.0, 1.0)
-    # Combine architectural wall presence + bright raised bull/dragon carvings + subtle brick depth
-    relief = np.clip(
-        macro_wall * 0.36 + raised_carving * 1.05 + recessed_joints * 0.22,
-        0.0,
-        1.0,
-    ) ** 0.85
-
-    # Scale proportionally to fill full target height on the left side (never stretched)
-    scale = target_h / float(crop_h)
-    rw = max(1, int(round(crop_w * scale)))
-    relief_img = Image.fromarray(
-        np.clip(relief * 255.0, 0.0, 255.0).astype(np.uint8), mode="L"
-    ).resize((rw, target_h), resample=Image.Resampling.LANCZOS)
-
-    relief_canvas = np.zeros((target_h, target_w), dtype=np.float32)
-    paste_w = min(rw, target_w)
-    relief_canvas[:, :paste_w] = (
-        np.asarray(relief_img, dtype=np.float32)[:, :paste_w] / 255.0
-    )
-    relief_canvas.flags.writeable = False
-
-    with _BACKDROP_CACHE_LOCK:
-        if len(_BACKDROP_CACHE) >= 8:
-            _BACKDROP_CACHE.clear()
-        _BACKDROP_CACHE[plate_key] = relief_canvas
-    return relief_canvas
-
-
 def _build_editorial_backdrop(
     width: int,
     height: int,
     bg_hex: str,
-    hero_style: str = "modeg_babylon_gate",
+    hero_style: str = "editorial_orbital",
     backdrop_image_path: str | None = None,
     orientation: str = "landscape",
 ) -> tuple[Image.Image, str, str]:
-    """Render Variant B's deep royal indigo backdrop with the exact Babylon/Ishtar Gate from `modeg-bg.png`.
+    """Render the platform indigo institutional backdrop with subtle photographic relief texture.
 
-    - Full-width Iraqi flag tricolor bar (~1.8% height: black / green / red) along the bottom edge (matching `modeg-bg.png`).
-    - Extracts the exact Babylon/Ishtar Gate relief & arched gateway silhouette from `assets/emblems/modeg-bg.png`
-      (or grades an explicit custom plate when provided by tests) with warm gold/royal-indigo atmospheric
-      lighting so the relief is authentic and clearly visible without ever obscuring Arabic typography.
+    Mirrors `assets/emblems/modeg-bg.png` recast into platform indigo (`C.BG`) with Variant B's
+    original warm Iraqi gold orbital relief (`baghdad_orbital_night_4k.jpg`):
+    - Landscape (`16:9`): subtle tinted photographic relief on the left fading smoothly into pure
+      deep platform indigo toward center-right, with the full-width Iraqi flag tricolor footer bar
+      (~1.8% height: black / green / red) and clean dark bottom-right timestamp zone.
+    - Portrait (`9:16`, future episodes only): subtle architectural relief in the upper-left zone
+      fading smoothly into pure deep platform indigo across the middle and bottom UI zone.
     """
     canonical = _canonical_hero_style(hero_style)
     photo_path = _resolve_backdrop_photo_path(backdrop_image_path, hero_style=canonical)
     resolved_photo = photo_path.resolve()
     st = resolved_photo.stat()
     is_portrait = orientation == "portrait" or height > width
-    is_modeg_banner = resolved_photo.name.lower() == OFFICIAL_MODEG_BANNER.name.lower()
     rendered_key = (
         str(resolved_photo),
         int(st.st_size),
@@ -1095,18 +985,17 @@ def _build_editorial_backdrop(
         cached_canvas, cached_mode, cached_src = cached
         return cached_canvas.copy(), cached_mode, cached_src  # type: ignore[union-attr]
 
-    if is_modeg_banner:
-        relief = _extract_modeg_babylon_gate_relief(resolved_photo, width, height)
-    else:
-        raw_arr = _load_photographic_backdrop_plate(resolved_photo, width, height)
-        lum = (
-            0.299 * raw_arr[:, :, 0]
-            + 0.587 * raw_arr[:, :, 1]
-            + 0.114 * raw_arr[:, :, 2]
-        ) / 255.0
-        p_low = float(np.percentile(lum, 8))
-        p_high = float(np.percentile(lum, 96))
-        relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
+    raw_arr = _load_photographic_backdrop_plate(resolved_photo, width, height)
+
+    # Extract clean monochrome architectural/orbital relief luminance with refined tonal contrast
+    lum = (
+        0.299 * raw_arr[:, :, 0]
+        + 0.587 * raw_arr[:, :, 1]
+        + 0.114 * raw_arr[:, :, 2]
+    ) / 255.0
+    p_low = float(np.percentile(lum, 8))
+    p_high = float(np.percentile(lum, 96))
+    relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
 
     # Smooth spatial fade mask at 1/4 res then upscaled bilinearly (zero banding)
     gw, gh = max(64, width // 4), max(64, height // 4)
@@ -1118,17 +1007,43 @@ def _build_editorial_backdrop(
         t = np.clip((x - edge0) / max(1e-5, edge1 - edge0), 0.0, 1.0)
         return t * t * (3.0 - 2.0 * t)
 
+    if canonical == "editorial_orbital":
+        relief_strength = 0.25
+        relief_tint = np.array([245.0, 198.0, 92.0], dtype=np.float32)
+        max_alpha = 0.26
+    elif canonical == "editorial_heritage":
+        relief_strength = 0.27
+        relief_tint = np.array([64.0, 196.0, 255.0], dtype=np.float32)
+        max_alpha = 0.28
+    else:
+        relief_strength = 0.16
+        relief_tint = np.array([154.0, 122.0, 232.0], dtype=np.float32)
+        max_alpha = 0.18
+
     if is_portrait:
         fade_y = 1.0 - _smoothstep(0.18, 0.56, yn)
         fade_x = 1.0 - _smoothstep(0.35, 0.92, xn) * 0.45
-        mask_small = np.clip(fade_y * fade_x * 0.30, 0.0, 0.32)
+        top_soft = 0.60 + 0.40 * _smoothstep(0.0, 0.10, yn)
+        mask_small = np.clip(fade_y * fade_x * top_soft * relief_strength, 0.0, max_alpha)
+    elif canonical == "editorial_orbital":
+        # Orbital Baghdad golden arterial glow across left ~54%; top-left corner kept pure indigo
+        fade_x = 1.0 - _smoothstep(0.14, 0.54, xn)
+        tl_guard = _smoothstep(0.04, 0.14, yn) * 0.85 + 0.15 * _smoothstep(0.04, 0.12, xn)
+        bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.30
+        mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
+    elif canonical == "editorial_heritage":
+        # Baghdad Tigris dusk cyan skyline sweep across left/lower-left; top-left corner pure indigo
+        fade_x = 1.0 - _smoothstep(0.12, 0.54, xn)
+        tl_guard = _smoothstep(0.05, 0.18, yn) * 0.90 + 0.10 * _smoothstep(0.04, 0.12, xn)
+        bottom_soft = 1.0 - _smoothstep(0.90, 1.0, yn) * 0.25
+        mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
     else:
-        # Left ~54% Babylon/Ishtar Gate relief fading smoothly into pure deep royal indigo on right
-        fade_x = 1.0 - _smoothstep(0.28, 0.57, xn)
-        # Gentle atmospheric darkening in upper-left corner so top-left stays close to pure #12002B
-        # without any visible hard spot or smudge
-        tl_soft = 0.52 + 0.48 * _smoothstep(0.0, 0.22, yn + xn * 0.85)
-        mask_small = np.clip(fade_x * tl_soft * 0.32, 0.0, 0.32)
+        # Left ~48% architectural relief fading smoothly into pure indigo toward center-right
+        fade_x = 1.0 - _smoothstep(0.10, 0.50, xn)
+        # Keep top-left corner close to pure platform indigo while preserving crisp relief across left
+        top_soft = 0.55 + 0.45 * _smoothstep(0.0, 0.10, yn)
+        bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.35
+        mask_small = np.clip(fade_x * top_soft * bottom_soft * relief_strength, 0.0, max_alpha)
 
     relief_alpha = np.asarray(
         Image.fromarray((mask_small * 255.0).astype(np.uint8), mode="L").resize(
@@ -1137,27 +1052,11 @@ def _build_editorial_backdrop(
         dtype=np.float32,
     )[:, :, None] / 255.0
 
-    # Deep royal indigo canvas ground (#12002B) with tasteful royal-indigo & subtle warm-gold
-    # museum lighting on the carved Babylonian relief highlights
+    # Deep platform indigo canvas ground (C.BG) + variant relief tint
     bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)  # (18, 0, 43)
-    base_tint = np.array([156.0, 118.0, 224.0], dtype=np.float32)
-    gold_tint = np.array([245.0, 198.0, 92.0], dtype=np.float32)
-    hi = np.clip((relief - 0.32) / 0.68, 0.0, 1.0)[:, :, None]
-    relief_rgb = base_tint[None, None, :] * (1.0 - 0.44 * hi) + gold_tint[None, None, :] * (0.44 * hi)
-
     blended = bg_rgb[None, None, :] + relief_alpha * relief[:, :, None] * (
-        relief_rgb - bg_rgb[None, None, :]
+        relief_tint[None, None, :] - bg_rgb[None, None, :]
     )
-
-    # Subtle atmospheric royal-indigo radial ambient lift behind the arch (kept very dark for WCAG)
-    ambient_small = np.exp(-(((xn - 0.24) / 0.34) ** 2 + ((yn - 0.48) / 0.52) ** 2)) * (1.0 - _smoothstep(0.45, 0.68, xn))
-    ambient = np.asarray(
-        Image.fromarray(np.clip(ambient_small * 255.0, 0.0, 255.0).astype(np.uint8), mode="L").resize(
-            (width, height), resample=Image.Resampling.BILINEAR
-        ),
-        dtype=np.float32,
-    )[:, :, None] / 255.0
-    blended = blended + ambient * np.array([10.0, 4.0, 22.0], dtype=np.float32)[None, None, :]
 
     # Subtle deterministic micro-grain to eliminate 8-bit gradient banding
     rng = np.random.default_rng(42)
@@ -1743,7 +1642,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         div_y1 = min(height - 1, div_bot)
         div_strip_w = max(1, div_x1 - div_x0 + 1)
         div_strip_h = max(1, div_y1 - div_top + 1)
-        div_rgba = (*hex_to_rgb(spec.accent_color), 185)
+        if canonical_style == "editorial_orbital":
+            div_rgba = (*hex_to_rgb(GOLD), 175)
+        elif canonical_style == "editorial_heritage":
+            div_rgba = (*hex_to_rgb(BLUE), 175)
+        else:
+            div_rgba = (*hex_to_rgb(DIVIDER_COLOR), 150)
         div_strip = Image.new("RGBA", (div_strip_w, div_strip_h), div_rgba)
         canvas.alpha_composite(div_strip, (div_x0, div_top))
         divider_lines = 1
@@ -1936,7 +1840,7 @@ def _build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--variant-id", default="variant_b", help="Variant identifier.")
     parser.add_argument(
         "--hero-style",
-        default="modeg_babylon_gate",
+        default="editorial_orbital",
         choices=VALID_HERO_STYLES,
         help="Editorial composition preset.",
     )
@@ -1960,7 +1864,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.backdrop is not None,
             args.profile != DEFAULT_COVER_PROFILE,
             args.variant_id != "variant_b",
-            args.hero_style != "modeg_babylon_gate",
+            args.hero_style != "editorial_orbital",
         )
     )
     if args.ab_variants or not single_override:
