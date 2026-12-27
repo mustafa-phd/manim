@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, Compile, Test & QC Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install system libraries (Cairo, Pango, FFmpeg, Noto fonts)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            libcairo2-dev \
+            libpango1.0-dev \
+            pkg-config \
+            ffmpeg \
+            fonts-noto-core
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e ".[dev,arabic]"
+
+      - name: Ruff lint check
+        run: ruff check --select F401,UP035 pipeline/ components/ tests/
+
+      - name: Python bytecode compilation check
+        run: python3 -m compileall -q pipeline/ components/ tests/
+
+      - name: Run pytest unit & audit suites
+        run: pytest tests/ -q
+
+      - name: Audit canonical HD clips/ (140/140)
+        run: python3 pipeline/qc_local.py --audit-clips
+
+      - name: Audit live delivery readiness
+        run: python3 pipeline/qc_local.py --audit-dist --require-clips

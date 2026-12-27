@@ -595,3 +595,82 @@ def test_official_portraits_inventory_registry_borders_and_hd_previews():
         assert path.is_file()
         with Image.open(path) as im:
             assert im.size == (1280, 720)
+
+
+# ---------------------------------------------------------------------------
+# 6. 8K Photo Background Plates, Scrims & Box-Free Arabic Typography Helpers
+# ---------------------------------------------------------------------------
+
+def test_8k_resolution_presets_and_plate_rendering(tmp_path: Path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    Image = pytest.importorskip("PIL.Image")
+    from components import plates
+    from pipeline import realmedia
+
+    monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
+    assert (plates.MASTER_8K_W, plates.MASTER_8K_H) == (7680, 4320)
+    assert (plates.PREVIEW_HD_W, plates.PREVIEW_HD_H) == (1280, 720)
+    assert plates.resolve_plate_resolution("8k") == (7680, 4320)
+    assert plates.resolve_plate_resolution("8k60") == (7680, 4320)
+    assert plates.resolve_plate_resolution("hd") == (1280, 720)
+    assert plates.plate_resolution_for_profile("youtube-8k60") == (7680, 4320)
+    assert plates.plate_resolution_for_profile("youtube-8k60", preview=True) == (1280, 720)
+    assert plates.plate_resolution_for_profile("facebook-1080p60") == (1920, 1080)
+
+    arr = np.full((360, 640, 3), (140, 155, 185), dtype=np.uint8)
+    src = Image.fromarray(arr, mode="RGB")
+    assert plates.prepare_hd_photo_background(src).size == (1280, 720)
+    assert plates.prepare_8k_photo_background(src, sharpen=False).size == (7680, 4320)
+
+    real_dir = tmp_path / "real"
+    graded_dir = real_dir / "graded"
+    real_dir.mkdir(parents=True)
+    src.save(real_dir / "baghdad_test.jpg", format="JPEG", quality=92)
+    monkeypatch.setattr(realmedia, "REAL", real_dir)
+    monkeypatch.setattr(realmedia, "GRADED", graded_dir)
+
+    with Image.open(realmedia.render_bg_plate_8k("baghdad_test.jpg", preview=True)) as im:
+        assert im.size == (1280, 720)
+    monkeypatch.setenv("MANIM_PLATE_RESOLUTION", "720p")
+    with Image.open(realmedia.render_bg_plate_8k("baghdad_test.jpg", preview=False)) as im:
+        assert im.size == (1280, 720)
+    monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
+    with Image.open(realmedia.render_bg_plate_8k("baghdad_test.jpg", preview=False)) as im:
+        assert im.size == (7680, 4320)
+
+
+def test_scrim_and_box_free_arabic_typography_helpers():
+    np = pytest.importorskip("numpy")
+    Image = pytest.importorskip("PIL.Image")
+    from manim import BackgroundRectangle, Rectangle, RoundedRectangle
+    from components import plates
+    from components.tokens import C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, contrast_ratio
+    from pipeline import realmedia
+
+    bright = Image.fromarray(np.full((360, 640, 3), (210, 210, 220), dtype=np.uint8), mode="RGB")
+    base_mean = float(np.asarray(bright, dtype=np.float32).mean())
+    for region in ("center", "top", "bottom", "left", "right", "top_bottom"):
+        scrimmed = plates.scrim_for_box_free_text(bright, region=region, strength=0.72, frac=0.55)
+        arr = np.asarray(scrimmed, dtype=np.float32)
+        assert float(arr.mean()) < base_mean * 0.92
+
+    mob = plates.box_free_text("خدمات كوكل السحابية في العراق", size=24, color="#180530")
+    assert mob.is_box_free is True
+    assert mob.effective_font_size >= MIN_FONT_SIZE
+    assert contrast_ratio(mob.effective_color, C.BG_DEEP) >= 4.5
+    assert float(mob.width) <= HEADLINE_MAX_WIDTH + 0.15
+    for sub in mob.get_family():
+        assert not isinstance(sub, (Rectangle, RoundedRectangle, BackgroundRectangle))
+
+    hl = plates.box_free_headline("الوزارة الجديدة بدون قانون", subtitle="شراكة كوكل والحوسبة السحابية")
+    assert hl.is_box_free is True and hl.subtitle_mob is not None
+    stack = plates.box_free_stack(["بلا صناديق زائدة", "وضوح عالي على الموبايل", "تباين مطابق للمعايير"])
+    assert stack.is_box_free is True and len(stack.line_mobs) == 3
+    for helper_mob in (hl, stack):
+        for sub in helper_mob.get_family():
+            assert not isinstance(sub, (Rectangle, RoundedRectangle, BackgroundRectangle))
+
+    assert realmedia.box_free_text is plates.box_free_text
+    assert realmedia.box_free_headline is plates.box_free_headline
+    assert realmedia.box_free_stack is plates.box_free_stack
+    assert realmedia.scrim_for_box_free_text is plates.scrim_for_box_free_text

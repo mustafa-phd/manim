@@ -1016,7 +1016,7 @@ def test_qc_local_wcag_wiring_quality_weights_and_retention_pacing_detectors(tmp
     assert res["ok"] is True
     assert res["main_pairs"] >= 20
 
-    from pipeline import theme as main_theme
+    from components import tokens as main_theme
 
     def boom():
         raise ValueError("simulated WCAG failure")
@@ -1126,3 +1126,44 @@ exit 0
     assert res_403.returncode != 0
     assert "authentication/permission failure" in res_403.stderr
     assert len(counter_file.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_qc_local_audit_clips_directory_and_live_delivery_clips_hd(tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    from pipeline import qc_local
+
+    ep_dir = tmp_path / "videos" / "ep-clips"
+    ch_dir = ep_dir / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots01_a.py").write_text(
+        "class Scene: pass\nclass S01One(Scene):\n    pass\nclass S02Two(Scene):\n    pass\nclass S03Three(Scene):\n    pass\n",
+        encoding="utf-8",
+    )
+
+    missing_strict = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, require_exists=True)
+    assert missing_strict["ok"] is False and missing_strict["declared_scenes_count"] == 3
+    missing_opt = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, require_exists=False)
+    assert missing_opt["ok"] is True and missing_opt["status"] == "SKIPPED_MISSING"
+
+    clips_dir = ep_dir / "clips"
+    clips_dir.mkdir(parents=True)
+    for name in ("ch01_S01One.png", "S02Two.png"):
+        Image.new("RGB", (1280, 720), (18, 0, 43)).save(clips_dir / name, format="PNG")
+
+    partial = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, require_exists=True, require_full_coverage=False)
+    assert partial["ok"] is True and partial["missing_scenes"] == ["S03Three"]
+    partial_full = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, require_exists=True, require_full_coverage=True)
+    assert partial_full["ok"] is False
+
+    Image.new("RGB", (1920, 1080), (18, 0, 43)).save(clips_dir / "ch01_S03Three.png", format="PNG")
+    bad_dim = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, require_exists=True, require_full_coverage=True)
+    assert bad_dim["ok"] is False and len(bad_dim["non_hd_files"]) == 1
+
+    Image.new("RGB", (1280, 720), (18, 0, 43)).save(clips_dir / "ch01_S03Three.png", format="PNG")
+    full_ok = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, require_exists=True, require_full_coverage=True)
+    assert full_ok["ok"] is True and full_ok["coverage_pct"] == 100.0
+    assert "CLIPS HD AUDIT: PASS" in qc_local.format_clips_audit_report(full_ok)
+
+    live = qc_local.check_live_delivery_readiness(root_dir=REPO_ROOT)
+    assert live["ok"] is True and live["checks"]["clips_hd"]["ok"] is True
+    assert live["checks"]["clips_hd"]["declared_scenes_count"] == 140

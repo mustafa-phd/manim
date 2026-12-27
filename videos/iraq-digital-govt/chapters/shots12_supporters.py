@@ -11,7 +11,7 @@ from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     rtl_row)
 from components.shot_helpers import (CH11_PLATES,
                                      shot_big as big, shot_bignum as bignum)
-from pipeline.theme import C, ensure_contrast
+from components.tokens import C, ensure_contrast
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob

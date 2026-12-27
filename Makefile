@@ -233,7 +233,7 @@ test:
 	$(PYTHON) -m pytest -v tests/ template/tests/
 
 test-audio:
-	$(PYTHON) -m pytest -v tests/test_audio_and_workflow.py
+	$(PYTHON) -m pytest -v tests/test_suite_pipeline_build.py
 
 lint:
 	ruff check --select F401,UP035 .

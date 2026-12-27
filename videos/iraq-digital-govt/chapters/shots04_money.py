@@ -18,7 +18,7 @@ from components.shot_helpers import (CH02_PLATES, SMPTE_SIDE_BUFF,
                                      question_row, shot_big as big,
                                      shot_bignum as bignum,
                                      shot_counter as counter, support_icon)
-from pipeline.theme import C, ensure_contrast
+from components.tokens import C, ensure_contrast
 
 CREAM = C.CREAM
 MUTED = C.TEXT_MUTED

@@ -14,7 +14,7 @@ from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
 from components.charts import rtl_timeline_3d
 from components.shot_helpers import (CH11_PLATES,
                                      shot_big as big, shot_bignum as bignum)
-from pipeline.theme import C, EASE
+from components.tokens import C, EASE
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
@@ -246,7 +246,7 @@ class S116DataAndResearchers(Scene):
         ]
         group = fit(VGroup(*rows).arrange(DOWN, buff=0.78, aligned_edge=RIGHT), 5.5)
         _place_caption_safe(group, max_width=5.5, max_height=4.5, edge=LEFT)
-        from pipeline.arabic_text import ar as _ar
+        from components.arabic import ar as _ar
         head = VGroup(_ar("حماية بنص قانوني", size=54, color=C.TEXT))
         cine(self, p, head, [(r, "rise") for r in rows],
              head_x=-2.6, head_max_width=5.0)
@@ -721,7 +721,7 @@ class S124EndBridge(Scene):
     def play_closing_bridge_beat(scene, p, foreground):
         """Clean visual beat handler for the Chapter 14 closing bridge using
         word-aligned WriteRTL on the primary promise and flat 2D HUD locking."""
-        from pipeline.arabic_text import pop_in, write_rtl
+        from components.arabic import pop_in, write_rtl
 
         promise_group, right_plaque, left_plaque, bridge_arrow = foreground
         promise_main, promise_sub = promise_group[0], promise_group[1]

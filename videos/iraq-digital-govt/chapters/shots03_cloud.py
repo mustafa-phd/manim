@@ -9,7 +9,7 @@ from components.shot_helpers import (CH02_PLATES, SMPTE_TOP_BUFF,
                                      clamp_container, iraq_map_mob,
                                      question_row, shot_big as big,
                                      shot_bignum as bignum, support_icon)
-from pipeline.theme import C
+from components.tokens import C
 
 CREAM = C.CREAM
 

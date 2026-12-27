@@ -60,19 +60,14 @@ except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI te
     _MISSING_RENDER_DEPS.append("Pillow")
 
 try:
-    from pipeline.arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
+    from components.arabic import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
 except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
     AR_FONT = "Noto Kufi Arabic"
     load_kufi_pil_font = None  # type: ignore[assignment]
     resolve_kufi_font_path = None  # type: ignore[assignment]
     _MISSING_RENDER_DEPS.append("arabic_text")
 
-from pipeline.episode_facts import (
-    ECOMMERCE_SALES_AR,
-    PROFIT_TAX_RANGE_AR,
-    find_stale_figures,
-)
-from pipeline.theme import (
+from components.tokens import (
     C as _ROOT_C,
     contrast_ratio as contrast_ratio,
     contrast_ratio_rgb as contrast_ratio_rgb,
@@ -81,6 +76,12 @@ from pipeline.theme import (
     rgb_luminance as rgb_luminance,
     wcag_ok as wcag_ok,
 )
+from pipeline.episode import load_episode_facts as _load_episode_facts
+
+_EPISODE_FACTS = _load_episode_facts()
+ECOMMERCE_SALES_AR = _EPISODE_FACTS.ECOMMERCE_SALES_AR
+PROFIT_TAX_RANGE_AR = _EPISODE_FACTS.PROFIT_TAX_RANGE_AR
+find_stale_figures = _EPISODE_FACTS.find_stale_figures
 
 
 def _require_pillow() -> None:
