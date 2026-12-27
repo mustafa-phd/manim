@@ -598,6 +598,34 @@ def _build_3d_hero_mobject(spec: ThumbnailSpec):
     return hero
 
 
+def _mobject_has_embedded_text(mob: object) -> bool:
+    """Return True if a Manim mobject tree contains any visible Text/MarkupText/Tex/Paragraph."""
+    from manim import MarkupText, MathTex, Paragraph, Tex, Text
+
+    text_types = (Text, MarkupText, Tex, MathTex, Paragraph)
+    stack = [mob]
+    seen: set[int] = set()
+    while stack:
+        cur = stack.pop()
+        obj_id = id(cur)
+        if obj_id in seen:
+            continue
+        seen.add(obj_id)
+        if isinstance(cur, text_types):
+            fill_op = float(getattr(cur, "fill_opacity", 0.0) or 0.0)
+            stroke_op = float(getattr(cur, "stroke_opacity", 0.0) or 0.0)
+            has_points = bool(getattr(cur, "points", None) is not None and len(getattr(cur, "points", ())) > 0)
+            if fill_op > 0.0 or stroke_op > 0.0 or has_points:
+                return True
+        submobs = getattr(cur, "submobjects", None)
+        if submobs:
+            stack.extend(submobs)
+    return False
+
+
+_HERO_3D_EMBEDDED_TEXT_CACHE: dict[tuple[str, str, str, str], bool] = {}
+
+
 def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.Image:
     """Render a deterministic offline Manim `ThreeDScene` hero plate (RGBA) from `components/three_d.py`."""
     cache_key = (spec.hero_style, spec.hero_metric_text, spec.primary_color, spec.accent_color)
@@ -607,9 +635,18 @@ def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.
 
     from manim import ThreeDScene, tempconfig
 
+    inspected_embedded_text: list[bool] = []
+
     class _ThumbnailHero3DScene(ThreeDScene):
         def construct(self) -> None:
             hero_mob = _build_3d_hero_mobject(spec)
+            has_text = _mobject_has_embedded_text(hero_mob)
+            inspected_embedded_text.append(has_text)
+            if has_text:
+                raise ValueError(
+                    f"3D hero mobject for {spec.variant_id!r} ({spec.hero_style!r}) "
+                    "contains embedded text/readout mobjects; strip all embedded text before rendering."
+                )
             if hero_mob.width > 6.6 and hero_mob.width > 0:
                 hero_mob.scale(6.6 / hero_mob.width)
             if hero_mob.height > 6.4 and hero_mob.height > 0:
@@ -637,6 +674,7 @@ def _render_3d_hero_plate(spec: ThumbnailSpec, plate_size: int = 1360) -> Image.
         plate = scene.camera.get_image().convert("RGBA")
 
     _HERO_3D_CACHE[cache_key] = plate.copy()
+    _HERO_3D_EMBEDDED_TEXT_CACHE[cache_key] = bool(inspected_embedded_text and inspected_embedded_text[0])
     return plate
 
 
@@ -832,13 +870,13 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     probe_draw = ImageDraw.Draw(canvas)
 
     right_edge_x = SAFE_BOX[2]  # 3456 (10% right margin)
-    text_max_width = 1680       # Fits cleanly right of divider (x=1632..3456) with breathing room
+    text_max_width = 1760       # Mobile-first wide Arabic text column right of 3D hero (x=1696..3456)
 
     font_q1, bbox_q1 = _fit_arabic_font(
-        probe_draw, q1_draw, font_path, start_size=220, min_size=92, max_width=text_max_width
+        probe_draw, q1_draw, font_path, start_size=232, min_size=96, max_width=text_max_width
     )
     font_q2, bbox_q2 = _fit_arabic_font(
-        probe_draw, q2_draw, font_path, start_size=198, min_size=92, max_width=text_max_width
+        probe_draw, q2_draw, font_path, start_size=208, min_size=96, max_width=text_max_width
     )
 
     h1 = bbox_q1[3] - bbox_q1[1]
@@ -894,12 +932,15 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_path, format="PNG", optimize=True)
 
+    cache_key = (spec.hero_style, spec.hero_metric_text, spec.primary_color, spec.accent_color)
+    hero_embedded_text = _HERO_3D_EMBEDDED_TEXT_CACHE.get(cache_key, False)
+
     metadata = {
         "variant_id": spec.variant_id,
         "hero_style": spec.hero_style,
         "hero_render_mode": HERO_RENDER_MODE,
         "hero_three_d_component": HERO_THREE_D_COMPONENTS[spec.hero_style],
-        "hero_embedded_text": False,
+        "hero_embedded_text": hero_embedded_text,
         "output_path": _to_portable_path(out_path),
         "width": spec.width,
         "height": spec.height,

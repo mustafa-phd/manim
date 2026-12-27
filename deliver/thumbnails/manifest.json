@@ -17,8 +17,8 @@
   "question_primary": "تخلصك من الورق؟",
   "question_secondary": "لو ضرائب عالتوصيل؟",
   "wcag_contrast": {
-    "question_primary": 9.69,
-    "question_secondary": 17.26
+    "question_primary": 9.64,
+    "question_secondary": 17.06
   },
   "safe_box": [
     384,
@@ -34,16 +34,16 @@
   ],
   "rendered_boxes": {
     "question_primary": [
-      1815,
-      792,
+      1712,
+      780,
       3456,
-      982
+      983
     ],
     "question_secondary": [
-      1825,
-      1112,
+      1728,
+      1113,
       3456,
-      1287
+      1299
     ]
   },
   "cover_output_path": "videos/iraq-digital-govt/cover.png",
@@ -70,8 +70,8 @@
       "question_primary": "تخلصك من الورق؟",
       "question_secondary": "لو ضرائب عالتوصيل؟",
       "wcag_contrast": {
-        "question_primary": 9.69,
-        "question_secondary": 17.26
+        "question_primary": 9.64,
+        "question_secondary": 17.06
       },
       "safe_box": [
         384,
@@ -87,16 +87,16 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          1815,
-          792,
+          1712,
+          780,
           3456,
-          982
+          983
         ],
         "question_secondary": [
-          1825,
-          1112,
+          1728,
+          1113,
           3456,
-          1287
+          1299
         ]
       }
     },
@@ -119,8 +119,8 @@
       "question_primary": "94% كاش خارج المصارف؟",
       "question_secondary": "منو يدفع الفاتورة بالأخير؟",
       "wcag_contrast": {
-        "question_primary": 9.42,
-        "question_secondary": 17.56
+        "question_primary": 9.33,
+        "question_secondary": 17.47
       },
       "safe_box": [
         384,
@@ -136,16 +136,16 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          1832,
-          808,
+          1761,
+          801,
           3456,
-          970
+          969
         ],
         "question_secondary": [
-          1810,
-          1100,
+          1760,
+          1099,
           3456,
-          1272
+          1278
         ]
       }
     },
@@ -169,7 +169,7 @@
       "question_secondary": "وين تروح فلوسك بالضبط؟",
       "wcag_contrast": {
         "question_primary": 9.76,
-        "question_secondary": 17.32
+        "question_secondary": 17.21
       },
       "safe_box": [
         384,
@@ -186,15 +186,15 @@
       "rendered_boxes": {
         "question_primary": [
           1795,
-          850,
+          848,
           3456,
-          956
+          954
         ],
         "question_secondary": [
-          1808,
-          1086,
+          1758,
+          1084,
           3456,
-          1229
+          1231
         ]
       }
     }
