@@ -547,3 +547,220 @@ def test_render_phone_plate_hardware_quality_headless_and_alpha_shadow(tmp_path,
     )
     assert proc.returncode == 0, f"Headless render_phone_plate failed:\n{proc.stderr}\n{proc.stdout}"
     assert "PHONE_HEADLESS_OK" in proc.stdout
+
+
+# ---------------------------------------------------------------------------
+# 5. Follow-Up Media Insights: Bare CLI --help, Truthful is_4k & Scoring,
+#    and Active resolve_aesthetic_background / Multi-Domain Wiring
+# ---------------------------------------------------------------------------
+
+def test_media_selector_cli_help_exits_zero_without_optional_deps():
+    # 1. Blocked numpy & PIL inside current interpreter
+    probe = "\n".join([
+        "import sys, runpy",
+        "sys.modules['numpy'] = None",
+        "sys.modules['PIL'] = None",
+        "sys.modules['PIL.Image'] = None",
+        "sys.modules['PIL.ImageDraw'] = None",
+        "sys.modules['PIL.ImageFilter'] = None",
+        "sys.argv = ['media_selector.py', '--help']",
+        f"sys.path.insert(0, {str(REPO_ROOT)!r})",
+        f"runpy.run_path({str(REPO_ROOT / 'media_selector.py')!r}, run_name='__main__')",
+    ])
+    proc = subprocess.run(
+        [sys.executable, "-c", probe],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+    assert proc.returncode == 0, f"--help failed without numpy/PIL:\n{proc.stderr}\n{proc.stdout}"
+    assert "--resolve" in proc.stdout and "--write-manifest" in proc.stdout
+
+    # 2. Direct `python3 media_selector.py --help` invocation
+    cli_proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "media_selector.py"), "--help"],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+    assert cli_proc.returncode == 0, f"CLI --help failed:\n{cli_proc.stderr}\n{cli_proc.stdout}"
+    assert "--offline" in cli_proc.stdout
+
+
+def test_media_selector_truthful_is_4k_and_honest_procedural_scores(tmp_path, monkeypatch):
+    import requests
+    import media_selector
+
+    monkeypatch.setattr(media_selector, "REAL_DIR", tmp_path / "real")
+    monkeypatch.setattr(media_selector, "MANIFEST_JSON", tmp_path / "media_manifest.json")
+    monkeypatch.setattr(
+        media_selector.socket,
+        "getaddrinfo",
+        lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))],
+    )
+
+    allowed = {"upload.wikimedia.org", "commons.wikimedia.org", "www.loc.gov", "tile.loc.gov"}
+
+    # 1. LoC API without width/height must NOT fabricate 4K dimensions or is_4k=True
+    class _LocJsonResp:
+        status_code = 200
+        headers = {"Content-Type": "application/json"}
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "results": [
+                    {
+                        "title": "Baghdad bridge river night",
+                        "description": ["Night bridge over river"],
+                        "image_url": ["https://tile.loc.gov/storage-services/master/baghdad_bridge.jpg"],
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(requests, "get", lambda url, **kw: _LocJsonResp())
+    loc_cands = media_selector.fetch_loc_candidates("Baghdad night bridge", allowed)
+    assert len(loc_cands) == 1
+    assert loc_cands[0]["is_4k"] is False
+    assert loc_cands[0]["dimensions_known"] is False
+    assert loc_cands[0]["width"] < media_selector.NATIVE_4K_WIDTH
+
+    # 2. Sub-4K remote photo (1920x1080) must have is_4k=False; native 4K (3840x2160) has is_4k=True
+    hd_bytes = _make_clean_jpeg_bytes(1920, 1080)
+    uhd_bytes = _make_clean_jpeg_bytes(3840, 2160)
+
+    class _ImgResp:
+        def __init__(self, payload):
+            self.status_code = 200
+            self.headers = {"Content-Type": "image/jpeg"}
+            self._payload = payload
+
+        def iter_content(self, chunk_size=65536):
+            yield self._payload
+
+        def close(self):
+            return None
+
+        def raise_for_status(self):
+            return None
+
+    hd_url = "https://upload.wikimedia.org/wikipedia/commons/hd_servers_corridor.jpg"
+    uhd_url = "https://upload.wikimedia.org/wikipedia/commons/4k_servers_corridor.jpg"
+
+    monkeypatch.setattr(media_selector, "fetch_openverse_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(media_selector, "fetch_loc_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(
+        media_selector,
+        "fetch_wikimedia_candidates",
+        lambda q, a, timeout=8: [
+            {
+                "url": hd_url,
+                "source_domain": "upload.wikimedia.org",
+                "license": "CC0",
+                "attribution": "Wiki Contributor",
+                "title": "Data center server racks corridor blue lights",
+                "description": "Modern data center server racks corridor",
+                "categories": "",
+                "width": 1920,
+                "height": 1080,
+                "is_4k": False,
+            }
+        ],
+    )
+    monkeypatch.setattr(requests, "get", lambda url, **kw: _ImgResp(hd_bytes))
+    hd_meta = media_selector.ensure_asset(
+        "ch02_04/servers_corridor.jpg", fetch_remote=True, allowed_domains=allowed,
+    )
+    assert hd_meta["width"] == 1920 and hd_meta["height"] == 1080
+    assert hd_meta["is_4k"] is False
+
+    monkeypatch.setattr(
+        media_selector,
+        "fetch_wikimedia_candidates",
+        lambda q, a, timeout=8: [
+            {
+                "url": uhd_url,
+                "source_domain": "upload.wikimedia.org",
+                "license": "CC0",
+                "attribution": "Wiki Contributor",
+                "title": "Data center server racks corridor blue lights",
+                "description": "Modern data center server racks corridor",
+                "categories": "",
+                "width": 3840,
+                "height": 2160,
+                "is_4k": True,
+            }
+        ],
+    )
+    monkeypatch.setattr(requests, "get", lambda url, **kw: _ImgResp(uhd_bytes))
+    uhd_meta = media_selector.resolve_aesthetic_background(
+        "ch02_04/servers_corridor.jpg",
+        tmp_path / "uhd_servers.jpg",
+        fetch_remote=True,
+        allowed_domains=allowed,
+    )
+    assert uhd_meta["width"] == 3840 and uhd_meta["height"] == 2160
+    assert uhd_meta["is_4k"] is True
+
+    # 3. Procedural plates & indigo backdrop must NOT hardcode 0.90 above real photos
+    proc_meta = media_selector.ensure_asset("paper.jpg", fetch_remote=False)
+    ai_proc_meta = media_selector.generate_ai_4k_plate("paper.jpg", tmp_path / "proc2.jpg", provider=None)
+    indigo_meta = media_selector.generate_indigo_backdrop_plate("paper.jpg", tmp_path / "indigo2.jpg")
+    for m in (proc_meta, ai_proc_meta, indigo_meta):
+        assert m["semantic_score"] != 0.90
+        assert m["semantic_score"] < uhd_meta["semantic_score"]
+        assert m["semantic_score"] <= 0.60
+
+
+def test_manifest_resolution_wires_resolve_aesthetic_background_and_multidomain_fetchers(tmp_path, monkeypatch):
+    import requests
+    import media_selector
+
+    monkeypatch.setattr(media_selector, "REAL_DIR", tmp_path / "real")
+    monkeypatch.setattr(media_selector, "MANIFEST_JSON", tmp_path / "media_manifest.json")
+    monkeypatch.setattr(
+        media_selector.socket,
+        "getaddrinfo",
+        lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))],
+    )
+
+    resolver_calls = []
+    multidomain_calls = []
+    orig_resolver = media_selector.resolve_aesthetic_background
+    orig_multi = media_selector.fetch_multidomain_4k_candidates
+
+    def _spy_resolver(*args, **kwargs):
+        resolver_calls.append(args[0] if args else kwargs.get("rel_path"))
+        return orig_resolver(*args, **kwargs)
+
+    def _spy_multi(*args, **kwargs):
+        multidomain_calls.append(args[0] if args else kwargs.get("query"))
+        return orig_multi(*args, **kwargs)
+
+    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _spy_resolver)
+    monkeypatch.setattr(media_selector, "fetch_multidomain_4k_candidates", _spy_multi)
+    monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(media_selector, "fetch_openverse_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(media_selector, "fetch_loc_candidates", lambda q, a, timeout=8: [])
+    monkeypatch.setattr(
+        media_selector,
+        "discover_referenced_assets",
+        lambda: {"ch02_04/servers_corridor.jpg": ["S18"]},
+    )
+
+    # Disharmonious Tier 2 AI provider forces Tier 3 deep indigo (#12002B) non-error fallback
+    records = media_selector.resolve_all_assets(
+        fetch_remote=True,
+        write_manifest=True,
+        ai_provider=lambda *, width, height, **kw: Image.new("RGB", (width, height), (255, 255, 0)),
+    )
+    assert len(records) == 1
+    assert "ch02_04/servers_corridor.jpg" in resolver_calls
+    assert len(multidomain_calls) == 1
+
+    rec = records[0]
+    assert rec["source_type"] == "indigo_backdrop"
+    assert rec["background_color"] == "#12002B"
+    assert rec["aesthetic_tier"] == 3
+    assert rec["is_error"] is False
+    assert rec["is_4k"] is True
+    assert media_selector.MANIFEST_JSON.is_file()
+
