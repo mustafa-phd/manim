@@ -5,14 +5,23 @@ shots05, and shots11 into a single parameterized module with deterministic
 disk caching, headless importability (no top-level Manim import), strict
 path containment, and dynamic aspect-aware scaling (16:9 landscape & 9:16 vertical).
 """
+from __future__ import annotations
+
 import hashlib
 import os
 import re
 import tempfile
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - optional in bare stdlib CLI environments
+    np = None
+
+try:
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+except ImportError:  # pragma: no cover - optional in bare stdlib CLI environments
+    Image = ImageDraw = ImageEnhance = ImageFilter = None
 
 INDIGO_RGB = (18, 0, 43)
 DARK_VIGNETTE_RGB = (6, 0, 18)
