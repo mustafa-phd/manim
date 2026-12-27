@@ -3,7 +3,7 @@
 from functools import partial
 
 from manim import (DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Group,
-                   LaggedStart, Line, MoveAlongPath, Scene, Succession, VGroup)
+                   LaggedStart, Line, MoveAlongPath, ThreeDScene, Succession, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                ch08_plate as plate,
@@ -18,7 +18,7 @@ from components.shot_helpers import (disc_node, head_q, link,
                                      play_rehook_beat as _play_rehook_beat,
                                      pulse, shot_big as big,
                                      shot_bignum as bignum)
-from pipeline.realmedia import bg, card, glow, split
+from components.realmedia import bg, card, glow, split
 from components.tokens import C, ensure_contrast
 
 A = "ch08_10/"
@@ -47,7 +47,7 @@ def _pulse_group(mobs, scale=1.05, run_time=1.2):
     )
 
 
-class S77AppBreaksDayOne(Scene):
+class S77AppBreaksDayOne(ThreeDScene):
     """Phone upload interrupted mid-way with stalled RTL progress bar (box-free text)."""
     def construct(self):
         p = bg(A + "baghdad_arches_fix2.jpg", darken=0.56, tint=0.36,
@@ -104,7 +104,7 @@ class S77AppBreaksDayOne(Scene):
              [words, pct_row, progress, icons, hero], motion=go)
 
 
-class S78ThreeObstacles(Scene):
+class S78ThreeObstacles(ThreeDScene):
     """Three core digital obstacles as clean box-free columns in RTL order."""
     def construct(self):
         p = plate("s78_internet_legacy_training.jpg", darken=0.44, tint=0.44)
@@ -132,7 +132,7 @@ class S78ThreeObstacles(Scene):
              [*nodes], motion=pulse(*nodes))
 
 
-class S79ElectronicThenPaper(Scene):
+class S79ElectronicThenPaper(ThreeDScene):
     """Box-free electronic submission returning to paper review with a bottom arrow."""
     def construct(self):
         p = plate("phone_paper_fix.jpg", darken=0.46, tint=0.40)
@@ -159,7 +159,7 @@ class S79ElectronicThenPaper(Scene):
              [electronic, path, paper, traveller], motion=go)
 
 
-class S80GatewaysUnavailable(Scene):
+class S80GatewaysUnavailable(ThreeDScene):
     """Merchant vs Stripe/PayPal blocked by a coral X (box-free columns)."""
     def construct(self):
         p = plate("s80_global_payment_gateways.jpg", darken=0.44, tint=0.42)
@@ -233,7 +233,7 @@ def _pair_legend(size=38):
     )
 
 
-class S81CommissionCap(Scene):
+class S81CommissionCap(ThreeDScene):
     """Box-free two-layer international fee equation: gateway + intermediary = total."""
     def construct(self):
         p = plate("s81_gateway_commission_cap.jpg", darken=0.44, tint=0.48)
@@ -273,7 +273,7 @@ class S81CommissionCap(Scene):
              [*bars, plus_op, eq_op, total, legend], motion=go)
 
 
-class S81bSaleEffect(Scene):
+class S81bSaleEffect(ThreeDScene):
     """Box-free effect on a 100,000 dinar international sale with fixed-cost summary."""
     def construct(self):
         p = plate("s81b_international_sale_fee.jpg", darken=0.48, tint=0.46)
@@ -316,7 +316,7 @@ class S81bSaleEffect(Scene):
              [sale, *lanes, before, fixed_row], motion=go)
 
 
-class S81cPlanLimits(Scene):
+class S81cPlanLimits(ThreeDScene):
     """Box-free limits scale + third-plan ring above, unified threshold scale below."""
     def construct(self):
         p = plate("market_baghdad.jpg", darken=0.38, tint=0.48)
@@ -395,7 +395,7 @@ class S81cPlanLimits(Scene):
              motion=go)
 
 
-class S81dLocal(Scene):
+class S81dLocal(ThreeDScene):
     """Box-free local 100,000 dinar sale deduction and gateway fee."""
     def construct(self):
         p = plate("s81d_local_card_sale.jpg", darken=0.46, tint=0.44)
@@ -436,7 +436,7 @@ class S81dLocal(Scene):
              [sale, ded, legend, bar], motion=go)
 
 
-class S81d2Small(Scene):
+class S81d2Small(ThreeDScene):
     """Box-free small ticket (< 5,000 dinar) fee comparison strip and 200 dinar hero."""
     def construct(self):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.50, tint=0.42)
@@ -489,7 +489,7 @@ class S81d2Small(Scene):
              [strip, fee, over, breakdown, layers], motion=go)
 
 
-class S81eAlternatives(Scene):
+class S81eAlternatives(ThreeDScene):
     """Box-free three open comparison columns (دفع / القاصة / أريبا)."""
     def construct(self):
         p = plate("s81e_merchant_alternatives.jpg", darken=0.38, tint=0.50)
@@ -550,7 +550,7 @@ class S81eAlternatives(Scene):
              [dividers, *cols, summary], motion=go)
 
 
-class S82EcommerceSystem(Scene):
+class S82EcommerceSystem(ThreeDScene):
     """Box-free System No. 4 of 2025 paired with a relational 2x2 grid of covered areas."""
     def construct(self):
         p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.46, tint=0.42)
@@ -609,7 +609,7 @@ class S82EcommerceSystem(Scene):
              [system, *covers], motion=go)
 
 
-class S83NoDisputeMechanism(Scene):
+class S83NoDisputeMechanism(ThreeDScene):
     """Merchant and buyer facing each other across one coral X."""
     def construct(self):
         p = plate("s83_payment_dispute_gap.jpg", darken=0.55, tint=0.44)
@@ -640,7 +640,7 @@ class S83NoDisputeMechanism(Scene):
              [merchant, cross, buyer, missing], motion=go)
 
 
-class S84AiNeedsGround(Scene):
+class S84AiNeedsGround(ThreeDScene):
     """3D orbital AI infrastructure network (zero redundant summary box)."""
     def construct(self):
         p = plate("s84_ai_power_cooling_compute.jpg", darken=0.46, tint=0.42)
@@ -671,7 +671,7 @@ class S84AiNeedsGround(Scene):
               net_3d.nodes, net_3d.icons, net_3d.labels], motion=go)
 
 
-class S85WhoIsResponsible(Scene):
+class S85WhoIsResponsible(ThreeDScene):
     """Four authorities contest digital governance around a 3D orbital hub."""
     def construct(self):
         p = plate("s85_four_authorities_mandate.jpg", darken=0.48, tint=0.50)
@@ -702,7 +702,7 @@ class S85WhoIsResponsible(Scene):
               net_3d.nodes, net_3d.icons, net_3d.labels], motion=go)
 
 
-class S86SameSlogan(Scene):
+class S86SameSlogan(ThreeDScene):
     """Box-free two-ministry comparison with uniform-dimension high-res minister portraits."""
     def construct(self):
         p = split(A + "ethernet.jpg", A + "s86_digital_sovereignty_center.jpg",

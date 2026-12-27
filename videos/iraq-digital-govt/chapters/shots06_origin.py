@@ -1,6 +1,6 @@
 """Chapter 6 (S37-S44) — origin timeline, study comparison, two accounts, and CV shots (2D HUD via register_fixed_hud)."""
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, Cylinder, Dot,
-                   Group, Line, Rectangle, Scene, VGroup, VMobject)
+                   Group, Line, Rectangle, ThreeDScene, VGroup, VMobject)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH05_PLATES,
                                cine_cued_hud as cine,
@@ -17,7 +17,7 @@ CREAM = C.CREAM
 # ------------------------------------------------------------------ S37
 
 
-class S37Timeline(Scene):
+class S37Timeline(ThreeDScene):
     """Balanced staggered 2-above / 2-below RTL origin timeline over Baghdad arcades
     inside 80% SMPTE safe bounds (-5.69, 5.69, -3.2, 3.2)."""
     def construct(self):
@@ -118,7 +118,7 @@ class S37Timeline(Scene):
 # ------------------------------------------------------------------ S38
 
 
-class S38Overlap(Scene):
+class S38Overlap(ThreeDScene):
     """Single RTL month axis (Apr-Sep 2025) showing 4-5 months overlap between tracks."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -219,7 +219,7 @@ class S38Overlap(Scene):
 # ------------------------------------------------------------------ S39
 
 
-class S39Study133(Scene):
+class S39Study133(ThreeDScene):
     """Two separate documents: June 2026 feasibility study vs reported 133-page study."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -270,7 +270,7 @@ class S39Study133(Scene):
 # ------------------------------------------------------------------ S40
 
 
-class S40TwoStories(Scene):
+class S40TwoStories(ThreeDScene):
     """Visual parity: two identical twin cards with uniform framed portraits for al-Darraji vs INA/al-Tamimi accounts."""
     def construct(self):
         from components.realmedia import framed_portrait_pair
@@ -322,7 +322,7 @@ class S40TwoStories(Scene):
 # ------------------------------------------------------------------ S41
 
 
-class S41BothExplain(Scene):
+class S41BothExplain(ThreeDScene):
     """Boardroom plate with two converging threads leaving the quota question open."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -374,7 +374,7 @@ class S41BothExplain(Scene):
 # ------------------------------------------------------------------ S42
 
 
-class S42VoteFirstMinister(Scene):
+class S42VoteFirstMinister(ThreeDScene):
     """Parliament vote naming Mohammed al-Darraji as first minister."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -405,7 +405,7 @@ class S42VoteFirstMinister(Scene):
 # ------------------------------------------------------------------ S43
 
 
-class S43CvMinistries(Scene):
+class S43CvMinistries(ThreeDScene):
     """Minister portrait paired with vertical three-station CV timeline."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -462,7 +462,7 @@ class S43CvMinistries(Scene):
 # ------------------------------------------------------------------ S44
 
 
-class S44CvVerdict(Scene):
+class S44CvVerdict(ThreeDScene):
     """Two institutional post cards over steel-works plate with open leadership question."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(

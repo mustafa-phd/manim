@@ -58,6 +58,13 @@ def test_episode_resolver_facts_and_shot_discovery():
     scenes, _dupes = shot_discovery.discover_shot_classes(repo_root=REPO_ROOT)
     assert len(scenes) == 140, f"Expected 140 shot scenes, got {len(scenes)}"
 
+    from pipeline import build_video
+    assert build_video._plate_resolution_for_mode("draft") == "480p"
+    assert build_video._plate_resolution_for_mode("preview") == "720p"
+    assert build_video._plate_resolution_for_mode("master") == "8k"
+    assert build_video._plate_resolution_for_mode("8k") == "8k"
+    assert len(build_video.discover_episode_chapters(repo_root=REPO_ROOT)) == 14
+
 
 # ---------------------------------------------------------------------------
 # 2. Audio Mastering, Finalize Profiles & Word-Cue Alignment

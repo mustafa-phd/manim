@@ -3,7 +3,7 @@
 from functools import partial
 
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, Dot, Group, LaggedStart,
-                   Line, MoveAlongPath, Scene, Succession, VGroup)
+                   Line, MoveAlongPath, ThreeDScene, Succession, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                ch08_plate as plate,
@@ -18,7 +18,7 @@ from components.shot_helpers import (count_motion, head_q, link,
                                      pulse, shot_big as big,
                                      shot_bignum as bignum,
                                      shot_counter as counter)
-from pipeline.realmedia import bg, glow
+from components.realmedia import bg, glow
 from components.tokens import C, HEADLINE_MAX_WIDTH
 
 A = "ch08_10/"
@@ -36,7 +36,7 @@ play_rehook_beat = partial(
 )
 
 
-class S66NoExplanation(Scene):
+class S66NoExplanation(ThreeDScene):
     """One blank official answer sheet with ؟ paired with «بلا تفسير رسمي»."""
     def construct(self):
         p = bg(A + "empty_office.jpg", darken=0.56, tint=0.32,
@@ -80,7 +80,7 @@ class S66NoExplanation(Scene):
              [halo, answer_page, words], motion=go)
 
 
-class S67Founded2003(Scene):
+class S67Founded2003(ThreeDScene):
     """3D RTL timeline: 2003 founding -> 2015 merger -> 2026 name disappeared."""
     def construct(self):
         p = plate("datacenter2.jpg", darken=0.52, tint=0.50)
@@ -109,7 +109,7 @@ class S67Founded2003(Scene):
              [tl.rail, tl.connectors, tl.pillars, tl.nodes, tl.labels])
 
 
-class S68Merged2015(Scene):
+class S68Merged2015(ThreeDScene):
     """Reported ~11,000 staff (right) separated from the 2015 merger tower & portrait (left)."""
     def construct(self):
         p = plate("ch05_07/antar_square.jpg", darken=0.46, tint=0.42)
@@ -153,7 +153,7 @@ class S68Merged2015(Scene):
              motion=count_motion(total, 11000, 1.4))
 
 
-class S69NineYears(Scene):
+class S69NineYears(ThreeDScene):
     """~9 years without a law between 2015 merger (right) and 2024 Law 17 (left)."""
     def construct(self):
         p = plate("s69_nine_years_limbo.jpg", darken=0.48, tint=0.40)
@@ -187,7 +187,7 @@ class S69NineYears(Scene):
              [y1, hero, y2, span, lab], motion=count_motion(nine, 9, 1.1))
 
 
-class S70Law17(Scene):
+class S70Law17(ThreeDScene):
     """Law 17 of 2024 on the right forking to two box-free institutional outcomes."""
     def construct(self):
         p = plate("signing_directive_fix.jpg", darken=0.44, tint=0.44)
@@ -242,7 +242,7 @@ class S70Law17(Scene):
              [law, year, branches, *results], motion=go)
 
 
-class S71FourThousand(Scene):
+class S71FourThousand(ThreeDScene):
     """Box-free ~4,000 staff & researchers beside the 2024-2026 bar."""
     def construct(self):
         p = plate("s71_four_thousand_researchers.jpg", darken=0.58, tint=0.42)
@@ -286,7 +286,7 @@ class S71FourThousand(Scene):
              [right_body, y1, bar, traveller, y2], motion=go)
 
 
-class S72Protests(Scene):
+class S72Protests(ThreeDScene):
     """University of Baghdad gate with box-free bottom fears."""
     def construct(self):
         p = plate("univ_gate_baghdad.jpg", darken=0.46, tint=0.40)
@@ -321,7 +321,7 @@ class S72Protests(Scene):
              [fear1, mega, fear2], motion=go)
 
 
-class S73PmGuarantee(Scene):
+class S73PmGuarantee(ThreeDScene):
     """Box-free guarantee shot: Ali Al-Zaidi bordered portrait separated from «ضمانة / بقاء المخصصات / مو بقانون» (zero «رئيس الوزراء» on-screen; voiceover only)."""
     def construct(self):
         # Clean Baghdad architecture plate with strong dark contrast scrims
@@ -379,7 +379,7 @@ class S73PmGuarantee(Scene):
              [portrait, name_txt, stamp, allowances_txt, missing, cross], motion=go)
 
 
-class S74CourtCase(Scene):
+class S74CourtCase(ThreeDScene):
     """Reported court challenge (box-free text) paired with box-free transfer notice."""
     def construct(self):
         p = bg(A + "gavel.jpg", darken=0.44, tint=0.42,
@@ -414,7 +414,7 @@ class S74CourtCase(Scene):
         cine(self, p, None, [appeal_ic, appeal_title, q, hero], motion=go)
 
 
-class S76ResearchFuture(Scene):
+class S76ResearchFuture(ThreeDScene):
     """Researcher + electron microscope with box-free bottom path from economic projects to fear."""
     def construct(self):
         p = plate("s76_scientific_research_future.jpg", darken=0.46, tint=0.40)

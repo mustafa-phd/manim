@@ -24,29 +24,48 @@ from components.tokens import C, MIN_FONT_SIZE, alpha_composite_hex, contrast_ra
 FORBIDDEN_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
 _BANNED_DISCLAIMER = "رسم" + " " + "توضيحي"
 SHOT_FILES = sorted(CHAPTERS_DIR.glob("shots*.py"))
-ANIM_FILES = sorted(CHAPTERS_DIR.glob("anim[0-9][0-9]_*.py"))
+DRIVERS_FILE = CHAPTERS_DIR / "drivers.py"
+_RELATIONAL_METHODS = frozenset({"next_to", "align_to", "arrange", "arrange_in_grid", "to_edge", "to_corner", "rtl_row", "_place_caption_safe"})
 
 
 # ---------------------------------------------------------------------------
-# 1. Chapters 01-14 Structural Integrity & Code Health
+# 1. Chapters 01-14 Structural Integrity, 3D Parity & Honest Relational Layout
 # ---------------------------------------------------------------------------
 
 def test_all_14_chapters_shots_and_drivers_integrity():
     assert len(SHOT_FILES) == 14, f"Expected 14 shots*.py files, found {len(SHOT_FILES)}"
-    assert len(ANIM_FILES) == 14, f"Expected 14 anim*.py files, found {len(ANIM_FILES)}"
+    assert DRIVERS_FILE.is_file(), "Consolidated chapters/drivers.py must exist"
+    assert not list(CHAPTERS_DIR.glob("anim[0-9][0-9]_*.py")), "Legacy anim01..14 wrappers must be consolidated"
 
+    drivers_tree = ast.parse(DRIVERS_FILE.read_text(encoding="utf-8"), filename=str(DRIVERS_FILE))
+    driver_classes = {
+        n.name for n in drivers_tree.body
+        if isinstance(n, ast.ClassDef) and any(isinstance(b, ast.Name) and b.id == "ChapterDriver" for b in n.bases)
+    }
+    assert driver_classes == {f"Chapter{i:02d}" for i in range(1, 15)}
+
+    rel_calls, move_to_calls = 0, 0
     for shot_path in SHOT_FILES:
         src = shot_path.read_text(encoding="utf-8")
         assert FORBIDDEN_GOOGLE_AR not in src, f"Forbidden Google spelling in {shot_path.name}"
         assert _BANNED_DISCLAIMER not in src, f"Banned disclaimer in {shot_path.name}"
         assert "FadeOut(" not in src, f"FadeOut forbidden in {shot_path.name}"
         assert "MarkupText(" not in src, f"Raw MarkupText forbidden in {shot_path.name}"
-        ast.parse(src, filename=str(shot_path))
-
-    for anim_path in ANIM_FILES:
-        src = anim_path.read_text(encoding="utf-8")
-        assert "ChapterDriver" in src, f"{anim_path.name} must inherit ChapterDriver"
-        ast.parse(src, filename=str(anim_path))
+        tree = ast.parse(src, filename=str(shot_path))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and node.name.startswith("S"):
+                bases = {b.id for b in node.bases if isinstance(b, ast.Name)}
+                assert "ThreeDScene" in bases, f"{shot_path.name}:{node.name} must inherit ThreeDScene"
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                name = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
+                if name in _RELATIONAL_METHODS:
+                    rel_calls += 1
+                elif name == "move_to":
+                    move_to_calls += 1
+    assert rel_calls > 0 and rel_calls / (rel_calls + move_to_calls) >= 0.85, (
+        f"Relational layout share below 85% (relational={rel_calls}, raw move_to={move_to_calls})"
+    )
 
 
 def test_all_140_canonical_hd_clips_present_and_1280x720():

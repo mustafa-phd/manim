@@ -912,55 +912,6 @@ def _load_photographic_backdrop_plate(
     return arr
 
 
-def _apply_filmic_grade(
-    arr: np.ndarray,
-    canonical_style: str,
-) -> np.ndarray:
-    """Apply Netflix / Apple TV+ documentary chiaroscuro film grading (zero muddy wash)."""
-    img = arr / 255.0
-
-    # 1. Filmic S-curve contrast + rich shadow depth
-    if canonical_style == "editorial_orbital":
-        # NASA Baghdad at night: make city veins glow luminous gold/silver against velvety cosmos
-        img = np.clip((img - 0.015) * 1.38, 0.0, 1.0) ** 0.86
-        # Warm golden boost in mid-highlights + cool deep sapphire-indigo shadows
-        lum = 0.299 * img[:, :, 0] + 0.587 * img[:, :, 1] + 0.114 * img[:, :, 2]
-        hi = np.clip((lum - 0.18) / 0.55, 0.0, 1.0)
-        sh = 1.0 - np.clip(lum / 0.35, 0.0, 1.0)
-        img[:, :, 0] = np.clip(img[:, :, 0] * (1.0 + 0.24 * hi) + 0.035 * sh, 0.0, 1.0)
-        img[:, :, 1] = np.clip(img[:, :, 1] * (1.0 + 0.10 * hi) + 0.010 * sh, 0.0, 1.0)
-        img[:, :, 2] = np.clip(img[:, :, 2] * (1.0 - 0.06 * hi) + 0.095 * sh, 0.0, 1.0)
-    elif canonical_style == "editorial_heritage":
-        # Babylonian Ishtar Gate relief: deep lapis-lazuli cobalt & warm museum spotlight gold
-        img = np.clip((img - 0.04) * 1.24, 0.0, 1.0)
-        # Smooth filmic S-curve
-        img = img * img * (3.0 - 2.0 * img) * 0.45 + img * 0.55
-        lum = 0.299 * img[:, :, 0] + 0.587 * img[:, :, 1] + 0.114 * img[:, :, 2]
-        # Preserve rich warm ochre/gold on relief, cool deep cobalt in shadows
-        warm = np.clip((img[:, :, 0] - img[:, :, 2]) * 1.5, 0.0, 1.0)
-        sh = 1.0 - np.clip(lum / 0.48, 0.0, 1.0)
-        img[:, :, 0] = np.clip(img[:, :, 0] * (1.04 + 0.18 * warm) * (1.0 - 0.18 * sh), 0.0, 1.0)
-        img[:, :, 1] = np.clip(img[:, :, 1] * (0.98 + 0.10 * warm) * (1.0 - 0.22 * sh), 0.0, 1.0)
-        img[:, :, 2] = np.clip(img[:, :, 2] * (1.10 - 0.10 * warm) + 0.055 * sh, 0.0, 1.0)
-    else:
-        # Baghdad Tigris dusk skyline: dramatic golden-hour bridge lights + moody twilight river
-        # Contrast stretch anchored to natural darks & glowing streetlights
-        img = np.clip((img - 0.045) * 1.26, 0.0, 1.0)
-        # Filmic S-curve for cinema depth
-        img = (img * img * (3.0 - 2.0 * img)) * 0.52 + img * 0.48
-        lum = 0.299 * img[:, :, 0] + 0.587 * img[:, :, 1] + 0.114 * img[:, :, 2]
-        # Detect warm streetlights & golden Tigris reflections (high R, lower B)
-        warmth = np.clip((img[:, :, 0] - img[:, :, 2]) * 2.2, 0.0, 1.0)
-        hi = np.clip((lum - 0.55) / 0.45, 0.0, 1.0)
-        sh = 1.0 - np.clip(lum / 0.50, 0.0, 1.0)
-        # Cool deep slate-indigo twilight in sky/shadows + luminous amber-gold on bridge/water lights
-        img[:, :, 0] = np.clip(img[:, :, 0] * (0.86 + 0.36 * warmth + 0.14 * hi), 0.0, 1.0)
-        img[:, :, 1] = np.clip(img[:, :, 1] * (0.84 + 0.18 * warmth + 0.06 * hi), 0.0, 1.0)
-        img[:, :, 2] = np.clip(img[:, :, 2] * (1.04 - 0.14 * warmth) + 0.065 * sh, 0.0, 1.0)
-
-    return np.clip(img * 255.0, 0.0, 255.0)
-
-
 def _build_editorial_backdrop(
     width: int,
     height: int,

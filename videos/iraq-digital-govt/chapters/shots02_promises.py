@@ -1,6 +1,6 @@
 """Chapter 2 (S09-S17) — word-cued institutional visual choreography (2D HUD via register_fixed_hud)."""
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
-                   DashedVMobject, Dot, Group, Line, Scene, VGroup)
+                   DashedVMobject, Dot, Group, Line, ThreeDScene, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH02_PLATES,
                                fit_width as _fit_w, pct_value as pct_num,
@@ -8,9 +8,9 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH02_PLATES,
                                show_cued as show)
 from pipeline.common import (CORAL, GOLD, TEAL, bar_chart_3d, clamp_safe,
                     deep_icon, frame_3d_safe, headline,
-                    qmark as qmark, rtl_row)
-from components.shot_helpers import (H as H, SMPTE_SIDE_BUFF,
-                                     SMPTE_TOP_BUFF, W as W, bar_rect as bar,
+                    qmark, rtl_row)
+from components.shot_helpers import (SMPTE_SIDE_BUFF,
+                                     SMPTE_TOP_BUFF, bar_rect as bar,
                                      clamp_container, path_mob,
                                      shot_big as big, shot_bignum as bignum,
                                      shot_counter as counter, support_icon)
@@ -23,7 +23,7 @@ MUTED = C.TEXT_MUTED
 # ------------------------------------------------------------------ S09
 
 
-class S09IraqPass(Scene):
+class S09IraqPass(ThreeDScene):
     """Macro fingerprint digital-identity plate with clean teal ring and RTL title."""
     def construct(self):
         app = _fit_w(big("عراق باس", size=100, color=CREAM), 5.2)
@@ -51,7 +51,7 @@ class S09IraqPass(Scene):
 # ------------------------------------------------------------------ S10
 
 
-class S10UrExisting(Scene):
+class S10UrExisting(ThreeDScene):
     """Ur Ziggurat at sunset with 2021 counter hero and بوابة أور title."""
     def construct(self):
         name = big("بوابة أور", size=68, color=CREAM)
@@ -76,7 +76,7 @@ class S10UrExisting(Scene):
 # ------------------------------------------------------------------ S11
 
 
-class S11Counting(Scene):
+class S11Counting(ThreeDScene):
     """Split 4K server cables (591 إلكترونية) vs paper inbox (457 ورقية) with 3D bars."""
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
@@ -152,7 +152,7 @@ class S11Counting(Scene):
 # ------------------------------------------------------------------ S13
 
 
-class S13SameName(Scene):
+class S13SameName(ThreeDScene):
     """Split fingerprint identity vs COVID antigen test macro with clean box-free typography."""
     def construct(self):
         def sign(color, tag, icon_name):
@@ -196,7 +196,7 @@ class S13SameName(Scene):
 # ------------------------------------------------------------------ S14
 
 
-class S14UnifyOrRepeat(Scene):
+class S14UnifyOrRepeat(ThreeDScene):
     """Split server corridors: unify Ur (right) vs repeat (left) with branching streams."""
     def construct(self):
         sign_text = big("عراق باس", size=58, color=GOLD)
@@ -270,7 +270,7 @@ class S14UnifyOrRepeat(Scene):
 # ------------------------------------------------------------------ S16
 
 
-class S16DigitalDinar(Scene):
+class S16DigitalDinar(ThreeDScene):
     """Central Bank issuance hero (solid gold arrow) vs Ministry technical role (dashed teal)."""
     def construct(self):
         def end_node(icon_name, color, label, size, role, radius, role_size):
@@ -346,7 +346,7 @@ class S16DigitalDinar(Scene):
 # ------------------------------------------------------------------ S12
 
 
-class S12Total1048(Scene):
+class S12Total1048(ThreeDScene):
     """1,048 Ur portal services counter hero over datacenter plate."""
     def construct(self):
         cnt = counter(1048, size=245, color=GOLD, group_with_commas=True)
@@ -373,7 +373,7 @@ class S12Total1048(Scene):
 # ------------------------------------------------------------------ S15
 
 
-class S15ZeroCash(Scene):
+class S15ZeroCash(ThreeDScene):
     """Zero cash hero standing alone with RTL cash-to-digital glowing path."""
     def construct(self):
         zero = bignum("0", size=240, color=C.GOLD_LIGHT)
@@ -417,7 +417,7 @@ class S15ZeroCash(Scene):
 # ------------------------------------------------------------------ S17
 
 
-class S17Cash94(Scene):
+class S17Cash94(ThreeDScene):
     """94% cash outside banks hero with RTL proportion bar and caveat block."""
     def construct(self):
         plate_mob = CH02_PLATES.bleed(

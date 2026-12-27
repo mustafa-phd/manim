@@ -26,7 +26,7 @@ import json
 import math
 from pathlib import Path
 
-from manim import Scene, config
+from manim import ThreeDScene, config
 
 from layout_lint import active_count, lint_scene, summarize
 
@@ -45,7 +45,7 @@ def spans_from_starts(starts, audio_dur):
     return spans
 
 
-class SyncedScene(Scene):
+class SyncedScene(ThreeDScene):
     audio_duration = None   # global end time (s) of this scene on the narration timeline
     t0 = 0.0                # global start time (s) of this scene (chapters)
     tolerance_frames = 2    # allowed end mismatch

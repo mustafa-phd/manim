@@ -1,24 +1,26 @@
-"""Episode chapter scenes (`anim01`..`anim14`) and modular shot definitions (`shots01`..`shots14`).
+"""Episode chapter drivers (`Chapter01`..`Chapter14` in `chapters.drivers`) and modular shots (`shots01`..`shots14`).
 
 DAG layer: ``components.*`` -> ``pipeline.*`` -> ``chapters.*`` -> ``pipeline/build_video.py`` / ``pipeline/qc_local.py``.
 """
 from __future__ import annotations
 
-CHAPTER_ANIM_MODULES: tuple[str, ...] = (
-    "chapters.anim01_opening",
-    "chapters.anim02_promises",
-    "chapters.anim03_cloud",
-    "chapters.anim04_money",
-    "chapters.anim05_budget",
-    "chapters.anim06_origin",
-    "chapters.anim07_boycott",
-    "chapters.anim08_structure",
-    "chapters.anim09_science",
-    "chapters.anim10_obstacles",
-    "chapters.anim11_data",
-    "chapters.anim12_supporters",
-    "chapters.anim13_gtmi",
-    "chapters.anim14_tests",
+CHAPTER_DRIVERS_MODULE: str = "chapters.drivers"
+
+CHAPTER_CLASSES: tuple[str, ...] = (
+    "Chapter01",
+    "Chapter02",
+    "Chapter03",
+    "Chapter04",
+    "Chapter05",
+    "Chapter06",
+    "Chapter07",
+    "Chapter08",
+    "Chapter09",
+    "Chapter10",
+    "Chapter11",
+    "Chapter12",
+    "Chapter13",
+    "Chapter14",
 )
 
 CHAPTER_SHOT_MODULES: tuple[str, ...] = (
@@ -38,4 +40,4 @@ CHAPTER_SHOT_MODULES: tuple[str, ...] = (
     "chapters.shots14_tests",
 )
 
-__all__ = ["CHAPTER_ANIM_MODULES", "CHAPTER_SHOT_MODULES"]
+__all__ = ["CHAPTER_CLASSES", "CHAPTER_DRIVERS_MODULE", "CHAPTER_SHOT_MODULES"]

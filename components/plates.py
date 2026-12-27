@@ -12,6 +12,7 @@ import importlib
 import os
 import re
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 from components.tokens import (
@@ -231,18 +232,43 @@ def resolve_contained_asset_path(base_dir, name):
     return dest
 
 
-_FINGERPRINT_CACHE: dict[tuple[str, int, int, int, int], tuple[int, str]] = {}
+@lru_cache(maxsize=512)
+def _hash_file_cached(
+    resolved_path: str,
+    st_size: int,
+    st_mtime_ns: int,
+    st_ctime_ns: int,
+    st_ino: int,
+) -> str:
+    """Stream-hash a file with SHA-256, cached by full 5-tuple stat identity."""
+    h = hashlib.sha256()
+    with Path(resolved_path).open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def get_asset_content_hash(path: Path | str) -> str:
+    """Return SHA-256 hex digest for `path` using the bounded 5-tuple stat-keyed LRU cache."""
+    p = Path(path)
+    st = p.stat()
+    return _hash_file_cached(str(p.resolve()), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
 
 
 def clear_fingerprint_cache() -> None:
     """Clear the in-process source file SHA-256 fingerprint cache."""
-    _FINGERPRINT_CACHE.clear()
+    _hash_file_cached.cache_clear()
+
+
+def fingerprint_cache_info():
+    """Return `CacheInfo(hits, misses, maxsize, currsize)` for the source file hash cache."""
+    return _hash_file_cached.cache_info()
 
 
 def _source_fingerprint(source_path):
     """Return a deterministic content-based fingerprint (size, sha256) for a source file.
 
-    Uses an in-process stat-keyed cache `(resolved_path, size, mtime_ns, ctime_ns, ino)`
+    Uses a bounded stat-keyed LRU cache `(resolved_path, size, mtime_ns, ctime_ns, ino)`
     so warm cache hits avoid re-reading and re-hashing unchanged source files while
     keeping the returned cache-key fingerprint purely `(st_size, sha256)` — immune to
     `os.utime()` or fresh checkouts, yet immediately sensitive to any byte-level edits.
@@ -255,17 +281,8 @@ def _source_fingerprint(source_path):
     if not p.exists() or not p.is_file():
         return ("missing", str(p))
     st = p.stat()
-    stat_key = (str(p.resolve()), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
-    cached = _FINGERPRINT_CACHE.get(stat_key)
-    if cached is not None:
-        return cached
-    h = hashlib.sha256()
-    with p.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    fp = (st.st_size, h.hexdigest())
-    _FINGERPRINT_CACHE[stat_key] = fp
-    return fp
+    digest = _hash_file_cached(str(p.resolve()), st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
+    return (st.st_size, digest)
 
 
 def _is_valid_cached_file(path: Path) -> bool:

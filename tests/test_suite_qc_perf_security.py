@@ -57,6 +57,12 @@ def test_bundled_brand_logo_and_sample_icon_sanitize_cleanly():
     cleaned = icons.sanitize_svg_markup(logo.read_text(encoding="utf-8"))
     assert "<svg" in cleaned.lower()
 
+    pytest.importorskip("manim")
+    from components import layout, realmedia
+    assert layout._rasterize_svg_to_png is realmedia._rasterize_svg_to_png
+    with pytest.raises(ValueError):
+        layout._strip_svg_gradients('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>')
+
 
 # ---------------------------------------------------------------------------
 # 2. Flash Screener (WCAG 2.2 SC 2.3.1), Deduplication & Seam Guard

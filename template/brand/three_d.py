@@ -16,20 +16,6 @@ _DEFAULT_3D_PALETTE = tuple(C.DATA[:5])
 _REPO_COMPONENTS_THREE_D = Path(__file__).resolve().parent.parent.parent / "components" / "three_d.py"
 
 
-def _numeric_label(value: str, font_size: int, color: str, is_percent: bool = False):
-    """Build a BiDi-immune percentage or numeric readout in strict Noto Kufi Arabic."""
-    safe_pt = max(MIN_FONT_SIZE, int(font_size))
-    if is_percent:
-        try:
-            from .components import pct_num
-        except ImportError:
-            from components import pct_num
-        return pct_num(str(value), font_size=safe_pt, color=color, mark_color=color)
-    from arabic_text import ar
-
-    return ar(str(value), size=safe_pt, color=color, allow_latin=True)
-
-
 def _canonical_three_d():
     try:
         import components.three_d as _c3d

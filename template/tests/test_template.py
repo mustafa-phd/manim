@@ -25,17 +25,15 @@ for _p in (TEMPLATE_ROOT, SCRIPTS_DIR, BRAND_DIR):
     if str(_p) not in sys.path:
         sys.path.append(str(_p))
 
-import captions  # noqa: E402
-import finalize  # noqa: E402
 import layout_lint  # noqa: E402
 import make_placeholder_voice  # noqa: E402
 import new_project  # noqa: E402
-import package_delivery  # noqa: E402
 import preflight  # noqa: E402
-import qc  # noqa: E402
 import theme  # noqa: E402
 import thumbnails  # noqa: E402
+from pipeline import captions, finalize, package_delivery  # noqa: E402
 from pipeline import qc_core as mp4_atoms  # noqa: E402
+from pipeline import qc_core as qc  # noqa: E402
 
 
 def _load_fresh(name: str, path: Path):
@@ -71,6 +69,10 @@ def test_template_layout_standards_and_no_legacy_artifacts():
         assert "class WriteRTL" not in joined and "def write_rtl" not in joined
     for mod_path in (BRAND_DIR / "components.py", BRAND_DIR / "three_d.py"):
         assert "DecimalNumber(" not in mod_path.read_text(encoding="utf-8")
+    assert "class SyncedScene(ThreeDScene):" in (SCRIPTS_DIR / "synced_scene.py").read_text(encoding="utf-8")
+    tpl_comp = _load_fresh("template_brand_components", BRAND_DIR / "components.py")
+    with pytest.raises(ValueError):
+        tpl_comp._sanitize_template_svg('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>')
 
 
 def test_theme_smpte_wcag_and_single_source_of_truth():
@@ -150,7 +152,7 @@ def test_new_project_scaffolder_and_security(tmp_path):
     dest = tmp_path / "demo-episode"
     created = new_project.scaffold_project(dest, title="Demo Episode", base_dir=tmp_path)
     assert created == dest.resolve()
-    for rel in ("Makefile", "src/video.py", "brand/theme.py", "scripts/qc.py", "scripts/finalize.py"):
+    for rel in ("Makefile", "src/video.py", "brand/theme.py", "scripts/preflight.py", "scripts/synced_scene.py"):
         assert (dest / rel).is_file(), f"Missing scaffolded {rel}"
     with pytest.raises(ValueError):
         new_project.scaffold_project(tmp_path / ".." / "escape", base_dir=tmp_path)
@@ -187,7 +189,7 @@ def test_package_delivery_collision_and_missing_ffprobe(tmp_path, monkeypatch):
 
 def test_template_makefile_strict_qc_and_main_video_only():
     mk = (TEMPLATE_ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "qc.py" in mk and "finalize.py" in mk
+    assert "pipeline.qc_core" in mk and "pipeline.finalize" in mk
     assert "short" not in mk.lower() or "no shorts" in mk.lower()
 
 
@@ -253,8 +255,8 @@ def test_mp4_atoms_faststart_elst_and_streaming(tmp_path):
     slow.write_bytes(_box(b"ftyp", b"isom") + mdat + moov)
     assert mp4_atoms.inspect_mp4(slow)["fast_start"] is False
 
-    for p in (SCRIPTS_DIR / "finalize.py", SCRIPTS_DIR / "qc.py"):
-        assert ".read_bytes(" not in p.read_text(encoding="utf-8")
+    assert ".read_bytes(" not in (REPO_ROOT / "pipeline" / "qc_core.py").read_text(encoding="utf-8")
+    assert "inspect_mp4(" in (REPO_ROOT / "pipeline" / "finalize.py").read_text(encoding="utf-8")
 
 
 def test_finalize_path_containment_gain_and_float32(tmp_path):

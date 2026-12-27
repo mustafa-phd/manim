@@ -482,11 +482,6 @@ def _effective_bg_from_cache(
     return back, opaque_cover
 
 
-def _effective_bg_at(cx: float, cy: float, base_bg: str, shapes: list, exclude) -> tuple[str, bool]:
-    """Return `(effective_bg_hex, covered_by_opaque_shape)` at `(cx, cy)`."""
-    return _effective_bg_from_cache(cx, cy, base_bg, _precompute_shape_cache(shapes), exclude)
-
-
 def clamp_camera_focus(
     phi_deg: float | None = None,
     theta_deg: float | None = None,

@@ -1,12 +1,11 @@
 """Chapter 13 (S102-S110, GTMI 2025) — one visual grammar per shot with relational layout."""
 
-from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, Line, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, Line, ThreeDScene, VGroup
 
-from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH11_PLATES,
-                               cine_linear_hud as cine)
-from components.layout import SAFE_X, SAFE_Y
+from chapters._helpers import (CH11_PLATES,
+                               _place_caption_safe, cine_linear_hud as cine)
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
-                    VIOLET, bar_chart_3d, clamp_safe, divider, fit,
+                    VIOLET, bar_chart_3d, divider, fit,
                     frame_3d_safe, headline, icon,
                     load_icon, rtl_column_sweep as column,
                     rtl_hbar_sweep as hbar, rtl_ring_sweep as ring, rtl_row,
@@ -16,48 +15,9 @@ from components.shot_helpers import (gauge,
 from components.tokens import C
 
 CREAM = C.CREAM
-_CAPTION_FLOOR_Y = -2.52
 
 
-def _place_caption_safe(mob, *, max_width=10.6, max_height=4.35, edge=None,
-                        bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25):
-    """Fit and position foreground content inside SMPTE 10% margins and above the
-    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
-    if mob.width > max_width:
-        mob.scale_to_fit_width(max_width)
-    if mob.height > max_height:
-        mob.scale_to_fit_height(max_height)
-    if edge is not None:
-        mob.to_corner(DOWN + edge, buff=bottom_buff)
-    else:
-        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
-    if mob.get_left()[0] < -SAFE_X:
-        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
-    if mob.get_right()[0] > SAFE_X:
-        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
-    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
-        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
-    if mob.get_top()[1] > SAFE_Y:
-        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
-    return mob
-
-
-def chips_row(items, anchor=None, buff=0.40, size=44):
-    """Build an RTL row of cream chips positioned relationally below `anchor`."""
-    mobs = [big(t, size=size, color=CREAM) for t in items]
-    row = rtl_row(*mobs, buff=0.85)
-    fit(row, HEADLINE_MAX_WIDTH)
-    if anchor is not None:
-        row.next_to(anchor, DOWN, buff=buff)
-    else:
-        row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
-    if row.get_bottom()[1] < _CAPTION_FLOOR_Y:
-        row.shift(UP * (_CAPTION_FLOOR_Y - row.get_bottom()[1]))
-    clamp_safe(row)
-    return mobs
-
-
-class S102GtmiRecall(Scene):
+class S102GtmiRecall(ThreeDScene):
     """Lightweight 2D gauge recall (simple indicator kept cleanly 2D with WCAG 2.2 AA
     contrast) over Baghdad at night from orbit."""
     def construct(self):
@@ -97,7 +57,7 @@ class S102GtmiRecall(Scene):
         cine(self, p, headline("مؤشر الحكومة الرقمية: أربعة محاور", size=64), steps)
 
 
-class S102bCore60(Scene):
+class S102bCore60(ThreeDScene):
     """Core systems (~60/100) proportional column paired with RTL hero readout."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -129,7 +89,7 @@ class S102bCore60(Scene):
               (fill, "sweep", fill_final)])
 
 
-class S103Services64(Scene):
+class S103Services64(ThreeDScene):
     """Horizontal bar grammar: services 63.88 fills its track from the right."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -153,7 +113,7 @@ class S103Services64(Scene):
              + [(c, "rise") for c in chips])
 
 
-class S104Enablers36(Scene):
+class S104Enablers36(ThreeDScene):
     """Ring grammar: enablers 36.31 of the circle beside five relational ingredients."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -196,7 +156,7 @@ class S104Enablers36(Scene):
               (row1, "rise"), (row2, "rise")])
 
 
-class S105Engagement25(Scene):
+class S105Engagement25(ThreeDScene):
     """Waffle grammar: 25 of 100 dots lit right; hero value & three parts left."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -234,7 +194,7 @@ class S105Engagement25(Scene):
              + [(t, "rise") for t in parts])
 
 
-class S106CoreAndTotal(Scene):
+class S106CoreAndTotal(ThreeDScene):
     """Flat-baseline 4-pillar GTMI chart paired with box-free 46.4 overall average."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -270,7 +230,7 @@ class S106CoreAndTotal(Scene):
               (total_stat, "pop")])
 
 
-class S107RealProblem(Scene):
+class S107RealProblem(ThreeDScene):
     """Ranked bars for all four GTMI axes arranged relationally above the verdict."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -305,7 +265,7 @@ class S107RealProblem(Scene):
         cine(self, p, headline("وين الخلل؟", size=72), steps)
 
 
-class S108SaudiJordan(Scene):
+class S108SaudiJordan(ThreeDScene):
     """Crisp flat-baseline comparison columns: Saudi (99.64), Jordan (91.40), Iraq (46.42)."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -333,7 +293,7 @@ class S108SaudiJordan(Scene):
               (chart_3d.callouts, "pop"), (chart_3d.labels, "rise")])
 
 
-class S109JordanOneEntity(Scene):
+class S109JordanOneEntity(ThreeDScene):
     """Jordan 2019 transformation rendered with clean box-free typography over Amman plate."""
     def construct(self):
         p = CH11_PLATES.plate(
@@ -362,7 +322,7 @@ class S109JordanOneEntity(Scene):
              [(before, "rise"), (mid, "pop"), (after, "rise"), (strip_grp, "rise")])
 
 
-class S110Benchmark(Scene):
+class S110Benchmark(ThreeDScene):
     """Baseline over the Tigris at dawn: box-free 46.4 benchmark right, three tests left."""
     def construct(self):
         p = CH11_PLATES.plate(

@@ -37,7 +37,7 @@ align:
 		echo "Usage: make align AUDIO=<duration_seconds>"; \
 		exit 1; \
 	fi
-	$(PY) scripts/align_sentences.py --words data/words.json --script data/script_ar.txt --audio-duration $(AUDIO) --out data/ledger.json
+	$(PY) -m pipeline.align --words data/words.json --script data/script_ar.txt --audio-duration $(AUDIO) --out data/ledger.json
 
 smoke:
 	$(MANIM) -ql --fps 30 --disable_caching src/video.py $(SCENE)
@@ -53,7 +53,7 @@ finalize:
 		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' or 'make smoke' first, or pass SILENT=path/to/video.mp4."; \
 		exit 1; \
 	fi
-	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
+	$(PY) -m pipeline.finalize --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
 	    --out $(OUT).mp4 --standard $(STANDARD) $(FINALIZE_ARGS)
 
 youtube-8k60:
@@ -61,7 +61,7 @@ youtube-8k60:
 		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' first, or pass SILENT=path/to/video.mp4."; \
 		exit 1; \
 	fi
-	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
+	$(PY) -m pipeline.finalize --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
 	    --out $(YOUTUBE_8K60_OUT) --profile youtube-8k60 --standard $(STANDARD) $(FINALIZE_ARGS)
 
 facebook-1080p60:
@@ -69,7 +69,7 @@ facebook-1080p60:
 		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' first, or pass SILENT=path/to/video.mp4."; \
 		exit 1; \
 	fi
-	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
+	$(PY) -m pipeline.finalize --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
 	    --out $(FACEBOOK_1080P60_OUT) --profile facebook-1080p60 --standard $(STANDARD) $(FINALIZE_ARGS)
 
 master:
@@ -77,24 +77,24 @@ master:
 		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' first, or pass SILENT=path/to/video.mp4."; \
 		exit 1; \
 	fi
-	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
+	$(PY) -m pipeline.finalize --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
 	    --out $(OUT)_master.mov --codec prores --standard $(STANDARD)
 
 captions:
-	$(PY) scripts/captions.py --words data/words.json --srt $(OUT).ar.srt --vtt $(OUT).ar.vtt
+	$(PY) -m pipeline.captions --words data/words.json --srt $(OUT).ar.srt --vtt $(OUT).ar.vtt
 
 validate-captions:
-	$(PY) scripts/captions.py --validate $(OUT).ar.srt --max-cpl 42 --max-cps 20
-	$(PY) scripts/captions.py --validate $(OUT).ar.vtt --max-cpl 42 --max-cps 20
+	$(PY) -m pipeline.captions --validate $(OUT).ar.srt --max-cpl 42 --max-cps 20
+	$(PY) -m pipeline.captions --validate $(OUT).ar.vtt --max-cpl 42 --max-cps 20
 
 thumbnails:
 	$(PY) scripts/thumbnails.py --headline "$(HEADLINE)" $(if $(SUBLINE),--subline "$(SUBLINE)",) --out thumbnails/$(NAME)_$(VER)_4k.png --manifest thumbnails/manifest.json
 
 qc:
-	$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
+	$(PY) -m pipeline.qc_core $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
 
 package:
-	$(PY) scripts/package_delivery.py --out $(NAME)_$(VER)_package --files $(OUT).mp4 $(wildcard $(OUT).ar.srt $(OUT).ar.vtt) --qc qc/qc.json
+	$(PY) -m pipeline.package_delivery --out $(NAME)_$(VER)_package --files $(OUT).mp4 $(wildcard $(OUT).ar.srt $(OUT).ar.vtt) --qc qc/qc.json
 
 demo:
 	@if ! command -v espeak-ng >/dev/null 2>&1; then \
@@ -103,8 +103,8 @@ demo:
 	fi
 	$(MAKE) new-voice
 	$(MANIM) -r 1920,1080 --fps 30 --disable_caching src/video.py $(SCENE)
-	$(PY) scripts/finalize.py --video media/videos/video/1080p30/$(SCENE).mp4 --voice audio/narration.wav \
+	$(PY) -m pipeline.finalize --video media/videos/video/1080p30/$(SCENE).mp4 --voice audio/narration.wav \
 	    --timeline $(SCENE).timeline.json --out $(OUT).mp4 --preset veryfast --standard $(STANDARD)
-	$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
+	$(PY) -m pipeline.qc_core $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
 
 .PHONY: preflight validate-captions thumbnails help new-voice align smoke stills final finalize youtube-8k60 facebook-1080p60 master captions qc package demo

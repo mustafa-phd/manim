@@ -14,7 +14,7 @@ import re
 import tempfile
 
 from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
-from components.layout import rtl_row
+from components.layout import SAFE_X, SAFE_Y, rtl_row
 from components.plates import _is_valid_cached_file
 from components.realmedia import bg as _bg
 from components.shot_helpers import (
@@ -161,6 +161,40 @@ def portrait_pair_uniform(
     return pair
 
 
+_CAPTION_FLOOR_Y = -2.52
+
+
+def _place_caption_safe(
+    mob,
+    *,
+    max_width=10.6,
+    max_height=4.35,
+    edge=None,
+    bottom_buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25,
+):
+    """Fit and position foreground content inside SMPTE 10% margins and above the
+    bottom-15% closed-caption zone (y >= -2.52 > -2.55)."""
+    from manim import DOWN, LEFT, RIGHT, UP
+
+    if mob.width > max_width:
+        mob.scale_to_fit_width(max_width)
+    if mob.height > max_height:
+        mob.scale_to_fit_height(max_height)
+    if edge is not None:
+        mob.to_corner(DOWN + edge, buff=bottom_buff)
+    else:
+        mob.set_x(0.0).to_edge(DOWN, buff=bottom_buff)
+    if mob.get_left()[0] < -SAFE_X:
+        mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
+    if mob.get_right()[0] > SAFE_X:
+        mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
+    if mob.get_bottom()[1] < _CAPTION_FLOOR_Y:
+        mob.shift(UP * (_CAPTION_FLOOR_Y - mob.get_bottom()[1]))
+    if mob.get_top()[1] > SAFE_Y:
+        mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
+    return mob
+
+
 __all__ = [
     "CH02_PLATES",
     "CH05_PLATES",
@@ -170,6 +204,8 @@ __all__ = [
     "decree_chip",
     "CAPTION_SAFE_BOTTOM_BUFF",
     "SMPTE_SAFE_EDGE_BUFF",
+    "_CAPTION_FLOOR_Y",
+    "_place_caption_safe",
     "lock_2d_hud",
     "show_cued",
     "cine_cued_hud",

@@ -19,7 +19,6 @@ import json
 import math
 import os
 import re
-import struct
 import subprocess
 import sys
 import tempfile
@@ -40,7 +39,6 @@ try:
         DEFAULT_FFMPEG_TIMEOUT,
         DEFAULT_FFPROBE_TIMEOUT,
         REPO_ROOT,
-        load_episode_config as _load_ep_cfg,
         resolve_episode_output_stem as _resolve_episode_output_stem,
         resolve_episode_script_path,
     )
@@ -52,7 +50,6 @@ except ImportError:
         DEFAULT_FFMPEG_TIMEOUT,
         DEFAULT_FFPROBE_TIMEOUT,
         REPO_ROOT,
-        load_episode_config as _load_ep_cfg,
         resolve_episode_output_stem as _resolve_episode_output_stem,
         resolve_episode_script_path,
     )
@@ -67,11 +64,6 @@ BUILD_DIR = REPO_ROOT / "build"
 DIST_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 DELIVER_DIR = DIST_DIR
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
-
-
-def _load_episode_config_module(episode_slug: str = DEFAULT_EPISODE_SLUG):
-    """Load `videos/<episode_slug>/episode_config.py` if present, else return None."""
-    return _load_ep_cfg(episode_slug, repo_root=REPO_ROOT, required=False)
 
 
 SCRIPT_PATH = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
@@ -1073,16 +1065,6 @@ def _synthesize_mono_samples_stdlib(preset_key: str, sample_rate: int = 48000) -
         n2 = 0.60 * math.sin(2.0 * math.pi * 440.0 * t2) + 0.22 * math.sin(2.0 * math.pi * 880.0 * t2)
         samples.append(n1 * n1_env + n2 * n2_env)
     return samples
-
-
-def _synthesize_mono_samples(preset_key: str, sample_rate: int = 48000) -> list[float]:
-    """Generate subtle, studio-grade institutional SFX samples in [-1.0, 1.0].
-
-    Uses vectorized NumPy synthesis when available, with a pure Python stdlib fallback.
-    """
-    if _np is not None:
-        return _synthesize_mono_array(preset_key, sample_rate=sample_rate).tolist()
-    return _synthesize_mono_samples_stdlib(preset_key, sample_rate=sample_rate)
 
 
 def synthesize_sfx_wav(preset_name: str, out_path: str | Path,
@@ -4280,41 +4262,6 @@ def measure_loudness(
         "within_tp": within_tp,
         "within_target": within_lufs and within_tp,
     }
-
-
-def _mp4_has_faststart(media_path: str | Path) -> bool:
-    """Return True if an MP4/MOV container places the top-level `moov` atom before `mdat`."""
-    moov_pos = None
-    mdat_pos = None
-    with open(media_path, "rb") as fh:
-        pos = 0
-        while True:
-            hdr = fh.read(8)
-            if len(hdr) < 8:
-                break
-            size, box_type = struct.unpack(">I4s", hdr)
-            if size == 1:
-                ext = fh.read(8)
-                if len(ext) < 8:
-                    break
-                size = struct.unpack(">Q", ext)[0]
-                hdr_len = 16
-            elif size == 0:
-                size = Path(media_path).stat().st_size - pos
-                hdr_len = 8
-            else:
-                hdr_len = 8
-            if box_type == b"moov" and moov_pos is None:
-                moov_pos = pos
-            elif box_type == b"mdat" and mdat_pos is None:
-                mdat_pos = pos
-            if moov_pos is not None and mdat_pos is not None:
-                break
-            if size < hdr_len:
-                break
-            pos += size
-            fh.seek(pos)
-    return moov_pos is not None and (mdat_pos is None or moov_pos < mdat_pos)
 
 
 def package_release(out_dir, files, qc_json=None, meta=None,

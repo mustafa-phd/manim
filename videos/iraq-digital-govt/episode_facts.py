@@ -1,8 +1,8 @@
 """Canonical frozen episode statistics and Arabic figure labels (Round 36).
 
-Single source of truth shared across vertical Shorts (`shorts/scene.py`),
-Shorts captions (`dist/captions_short.ar.{srt,vtt}`), and 4K thumbnails
-(`thumbnail_gen.py`), eliminating factual drift against `dist/metadata_seo.md`
+Single source of truth shared across chapter shots, bilingual captions
+(`videos/iraq-digital-govt/captions/`), and 4K thumbnails (`pipeline/thumbnail_gen.py`),
+eliminating factual drift against `videos/iraq-digital-govt/metadata_seo.md`
 and `videos/iraq-digital-govt/script-round36.txt`.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ class EpisodeFacts:
     cash_outside_banks_ar: str = "94%"
     cash_outside_banks_indic_ar: str = "٩٤٪"
 
-    # Additional canonical benchmarks referenced across Shorts & metadata
+    # Additional canonical benchmarks referenced across chapters & metadata
     corporate_tax_rate_percent: int = 15
     oil_revenue_share_percent: int = 88
     gtmi_iraq_score: float = 46.42
@@ -78,7 +78,7 @@ CUSTOMS_REVENUE_IQD_RANGE_AR: str = EPISODE_FACTS.customs_revenue_iqd_range_ar
 CUSTOMS_REVENUE_USD_FLOOR_BILLIONS: float = EPISODE_FACTS.customs_revenue_usd_floor_billions
 CUSTOMS_REVENUE_USD_FLOOR_AR: str = EPISODE_FACTS.customs_revenue_usd_floor_ar
 
-# Pre-Round-36 stale figures strictly forbidden across Shorts, captions, and thumbnails
+# Pre-Round-36 stale figures strictly forbidden across chapters, captions, and thumbnails
 STALE_FIGURES_FORBIDDEN: tuple[str, ...] = (
     "5.5 مليار",
     "82.5 مليون",

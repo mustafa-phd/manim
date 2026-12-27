@@ -1,16 +1,15 @@
 """Chapters 5-7 kit + S31-S36 — institutional budget and decree choreography (2D HUD via register_fixed_hud)."""
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle, DashedLine,
-                   Dot, Group, Line, Scene, VGroup)
+                   Dot, Group, Line, ThreeDScene, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF, CH05_PLATES,
                                cine_cued_hud as cine, pct_value as pct_num,
                                play_pill_rehook as _play_cta_beat)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, big, bignum, clamp_safe, clear_of,
                     deep_icon, fit, frame_3d_safe, load_icon,
-                    pct_mark as pct_mark, qmark as qmark,
                     radial_gauge_3d, rtl_row)
-from components.shot_helpers import (H as H, SMPTE_SIDE_BUFF,
-                                     SMPTE_TOP_BUFF, W as W, bar_rect,
+from components.shot_helpers import (SMPTE_SIDE_BUFF,
+                                     SMPTE_TOP_BUFF, bar_rect,
                                      clamp_container, container)
 from components.tokens import C
 
@@ -35,7 +34,7 @@ def container_plate(darken=0.30, tint=0.38, sat=0.55, blur=4.0):
 # ------------------------------------------------------------------ S31
 
 
-class S31Accounts2025(Scene):
+class S31Accounts2025(ThreeDScene):
     """Central Bank 2025 rate (1,310 IQD/USD) centred over dollar bundles plate."""
     def construct(self):
         plate_mob = CH05_PLATES.plate(
@@ -61,7 +60,7 @@ class S31Accounts2025(Scene):
 # ------------------------------------------------------------------ S32
 
 
-class S32OilShare(Scene):
+class S32OilShare(ThreeDScene):
     """True-3D extruded oil-share radial gauge (88% oil vs 12% non-oil) over 4K oilfield plate."""
     def construct(self):
         plate_mob = CH05_PLATES.plate(
@@ -114,7 +113,7 @@ class S32OilShare(Scene):
 # ------------------------------------------------------------------ S33
 
 
-class S33NonOilTotal(Scene):
+class S33NonOilTotal(ThreeDScene):
     """~15T IQD (~$11.5B) non-oil revenue total over dimmed port crane plate."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -153,7 +152,7 @@ class S33NonOilTotal(Scene):
 # ------------------------------------------------------------------ S33b
 
 
-class S33bHalfOilDay(Scene):
+class S33bHalfOilDay(ThreeDScene):
     """Two honest RTL bars: $228M oil day vs $84M tax (< half an oil day)."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -220,7 +219,7 @@ class S33bHalfOilDay(Scene):
 # ------------------------------------------------------------------ S34
 
 
-class S34CustomsAlone(Scene):
+class S34CustomsAlone(ThreeDScene):
     """Customs alone 2025: 2.4-2.6T IQD (> $1.8B) over dimmed container plate."""
     def construct(self):
         plate_mob = container_plate()
@@ -261,7 +260,7 @@ class S34CustomsAlone(Scene):
 # ------------------------------------------------------------------ S35
 
 
-class S35FarFromSecond(Scene):
+class S35FarFromSecond(ThreeDScene):
     """Three honest-scale columns on one baseline: customs $1,800M vs saving $150M vs tax $84M."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -362,7 +361,7 @@ class S35FarFromSecond(Scene):
 # ------------------------------------------------------------------ S36
 
 
-class S36WhyMinistry(Scene):
+class S36WhyMinistry(ThreeDScene):
     """«ثاني مصدر بعد النفط» — 4K oilfield plate + duotone icons + ranking verdict."""
     def construct(self):
         plate_mob = CH05_PLATES.plate2(

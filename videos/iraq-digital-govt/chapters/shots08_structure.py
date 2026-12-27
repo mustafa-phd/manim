@@ -3,7 +3,7 @@ from functools import partial
 import math
 
 from manim import (DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, DashedVMobject,
-                   Dot, Group, Line, MoveAlongPath, Scene, VGroup)
+                   Dot, Group, Line, MoveAlongPath, ThreeDScene, VGroup)
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                ch08_plate as plate,
@@ -16,7 +16,7 @@ from components.shot_helpers import (count_motion, disc_node,
                                      play_rehook_beat as _play_rehook_beat,
                                      pulse, shot_big as big,
                                      shot_counter as counter)
-from pipeline.realmedia import bg, card, glow
+from components.realmedia import bg, card, glow
 from components.tokens import C, HEADLINE_MAX_WIDTH
 
 CREAM = C.CREAM
@@ -33,7 +33,7 @@ play_rehook_beat = partial(
 )
 
 
-class S54NotFromZero(Scene):
+class S54NotFromZero(ThreeDScene):
     """Three box-free typographic stat columns (5 bodies, 7 fields, 1 company) + clean direct decree note."""
     def construct(self):
         p = plate("baghdad_nasa.jpg", darken=0.44, tint=0.42)
@@ -68,7 +68,7 @@ class S54NotFromZero(Scene):
              [halo, five, seven, company, decree, letter])
 
 
-class S55SevenDirectorates(Scene):
+class S55SevenDirectorates(ThreeDScene):
     """Seven work fields in three spoken groups (box-free direct text) beside a 3D orbital hub."""
     def construct(self):
         p = plate("s55_seven_directorates_org.jpg", darken=0.36, tint=0.58)
@@ -115,7 +115,7 @@ class S55SevenDirectorates(Scene):
              [hero, *rows, note], motion=go)
 
 
-class S56TheCompany(Scene):
+class S56TheCompany(ThreeDScene):
     """Company building card on the right; box-free transfer questions on the left."""
     def construct(self):
         p = bg("baghdad_clean.jpg", darken=0.16, tint=0.66,
@@ -164,7 +164,7 @@ class S56TheCompany(Scene):
              motion=pulse(*chips))
 
 
-class S57StaffWithoutAssets(Scene):
+class S57StaffWithoutAssets(ThreeDScene):
     """Unknown-share dashed ring with ؟ hub flanked by box-free side labels."""
     def construct(self):
         p = bg(A + "dawn_baghdad.jpg", darken=0.52, tint=0.32,
@@ -216,7 +216,7 @@ class S57StaffWithoutAssets(Scene):
              motion=go)
 
 
-class S59WhereFrom(Scene):
+class S59WhereFrom(ThreeDScene):
     """Three box-free source lanes converging through one vertical bus into the ministry hub."""
     def construct(self):
         p = plate("ch11_14/baghdad_skyline.jpg", darken=0.40, tint=0.44)
@@ -276,7 +276,7 @@ class S59WhereFrom(Scene):
              [*lane_rows, connectors, feed, hub, hub_lab], motion=go)
 
 
-class S60BuiltOnTransferred(Scene):
+class S60BuiltOnTransferred(ThreeDScene):
     """Box-free transferred AI directorate vs innovation field converging on ؟."""
     def construct(self):
         p = plate("servers_corridor.jpg", darken=0.42, tint=0.40)
@@ -326,7 +326,7 @@ class S60BuiltOnTransferred(Scene):
              [right, left, arrows, q, example, merged], motion=go)
 
 
-class S61ToolsExisted(Scene):
+class S61ToolsExisted(ThreeDScene):
     """One gold dome arc over five discs gathered under one roof."""
     def construct(self):
         p = plate("bridge_night.jpg", darken=0.46, tint=0.42)
@@ -353,7 +353,7 @@ class S61ToolsExisted(Scene):
              [roof_word, dome, *nodes], motion=pulse(*nodes))
 
 
-class S62NameShrunk(Scene):
+class S62NameShrunk(ThreeDScene):
     """Voted full ministry name vs shortened official website name (box-free typography)."""
     def construct(self):
         p = plate("s62_ministry_name_shrunk.jpg", darken=0.38, tint=0.48)
@@ -387,7 +387,7 @@ class S62NameShrunk(Scene):
         cine(self, p, None, [voted_lab, voted, arrow, site_lab, site])
 
 
-class S65NotCosmetic(Scene):
+class S65NotCosmetic(ThreeDScene):
     """Box-free science name link between ~4,000 staff and the new ministry."""
     def construct(self):
         p = plate("researcher_fix2.jpg", darken=0.42, tint=0.42)

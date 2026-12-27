@@ -1872,10 +1872,6 @@ def _is_native_4k(width, height):
     return bool(int(width or 0) >= NATIVE_4K_WIDTH and int(height or 0) >= NATIVE_4K_HEIGHT)
 
 
-def _is_native_8k(width, height):
-    """Return True strictly when actual source pixel dimensions are >= 7680x4320."""
-    return bool(int(width or 0) >= NATIVE_8K_WIDTH and int(height or 0) >= NATIVE_8K_HEIGHT)
-
 # Arabic diacritics / normalization regexes for bilingual semantic matching
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _ARABIC_TOKEN_RE = re.compile(r"[\u0600-\u06FF]{2,}")
@@ -2812,18 +2808,6 @@ def _extract_called_func_names(node):
             elif isinstance(sub.func, ast.Attribute):
                 called.add(sub.func.attr)
     return called
-
-
-def _is_scene_class(node):
-    """Return True if an ast.ClassDef subclasses a Scene class."""
-    if not isinstance(node, ast.ClassDef):
-        return False
-    for base in node.bases:
-        if isinstance(base, ast.Name) and "Scene" in base.id:
-            return True
-        if isinstance(base, ast.Attribute) and "Scene" in base.attr:
-            return True
-    return False
 
 
 def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
