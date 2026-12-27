@@ -4,8 +4,8 @@
 Matches the official Ministry of Digital Economy & Governance identity (`assets/emblems/modeg-bg.png`)
 recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square official emblem:
 - Exact 4K 16:9 resolution (`3840x2160`) for YouTube, `1920x1080` for Facebook, and future-only `1080x1920`.
-- Deep platform indigo (`C.BG`) canvas with subtle monochrome/indigo-tinted Babylonian Ishtar Gate
-  relief texture (`assets/cover_plates/ishtar_gate_relief_4k.jpg`) on the left ~48% fading smoothly into
+- Deep platform indigo (`C.BG`) canvas with subtle monochrome/indigo-tinted institutional
+  relief texture (`assets/emblems/modeg-bg.png`) on the left ~48% fading smoothly into
   pure indigo toward center-right, plus the full-width Iraqi tricolor bar (~1.8% height) along the bottom.
 - Official Ministry of Digital Economy & Governance emblem (`assets/emblems/modeg-icon.jpg`) placed on
   the right side inside a clean, crisp pure-white square (`clean_white_square`) with authentic official
@@ -126,14 +126,13 @@ def clear_thumbnail_caches() -> None:
         _EMBLEM_CACHE.clear()
 
 
-COVER_PLATES_DIR = REPO_ROOT / "assets" / "cover_plates"
-DEFAULT_PLATE_SKYLINE = COVER_PLATES_DIR / "baghdad_tigris_dusk_4k.jpg"
-DEFAULT_PLATE_ORBITAL = COVER_PLATES_DIR / "baghdad_orbital_night_4k.jpg"
-DEFAULT_PLATE_HERITAGE = COVER_PLATES_DIR / "ishtar_gate_relief_4k.jpg"
-
 OFFICIAL_MODEG_EMBLEM = REPO_ROOT / "assets" / "emblems" / "modeg-icon.jpg"
 OFFICIAL_MODEG_BANNER = REPO_ROOT / "assets" / "emblems" / "modeg-bg.png"
 OFFICIAL_MINISTRY_EMBLEM = OFFICIAL_MODEG_EMBLEM
+
+DEFAULT_PLATE_SKYLINE = OFFICIAL_MODEG_BANNER
+DEFAULT_PLATE_ORBITAL = OFFICIAL_MODEG_BANNER
+DEFAULT_PLATE_HERITAGE = OFFICIAL_MODEG_BANNER
 
 DEFAULT_OUTPUT_DIR = resolve_episode_dir(repo_root=REPO_ROOT) / "thumbnails"
 DEFAULT_OUTPUT_PNG = DEFAULT_OUTPUT_DIR / "youtube_4k.png"

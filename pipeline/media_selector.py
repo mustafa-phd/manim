@@ -4,7 +4,7 @@
 Maps every image reference across shots01..14, anim01..14, and realmedia.py to
 semantic shot descriptions grounded in videos/iraq-digital-govt/script-round36.txt.
 
-- Enforces strict HTTPS domain allowlist from assets/image-source-domains.txt.
+- Enforces strict HTTPS domain allowlist from assets/image-source-domains.json.
 - Rejects watermarked / stock-logo / corporate-branded candidates.
 - Fetches & ranks highest-resolution 16:9 open-license candidates from
   Wikimedia Commons and Openverse.
@@ -66,8 +66,8 @@ except ImportError:  # pragma: no cover - fallback when invoked without repo/dep
 logger = logging.getLogger(__name__)
 
 REAL_DIR = REPO_ROOT / "assets" / "real"
-DOMAINS_FILE = REPO_ROOT / "assets" / "image-source-domains.txt"
 DOMAINS_JSON = REPO_ROOT / "assets" / "image-source-domains.json"
+DOMAINS_FILE = DOMAINS_JSON
 MANIFEST_JSON = REPO_ROOT / "assets" / "media_manifest.json"
 PIPELINE_USER_AGENT = "AlfarqadiManimPipeline/1.0 (https://github.com/mustafa-phd/manim)"
 
@@ -707,12 +707,29 @@ CURATED_REMOTE_ASSETS = {
 }
 
 
-def load_allowed_domains(path=DOMAINS_FILE):
-    """Parse strict HTTPS allowlist of approved image domains."""
+def load_allowed_domains(path=DOMAINS_JSON):
+    """Parse strict HTTPS allowlist of approved image domains from image-source-domains.json."""
     domains = set()
-    if not Path(path).exists():
+    p = Path(path)
+    if not p.is_file():
         return domains
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
+    raw = p.read_text(encoding="utf-8")
+    if raw.lstrip().startswith(("{", "[")):
+        payload = json.loads(raw)
+        entries = payload.get("domains") if isinstance(payload, dict) else payload
+        for entry in entries or []:
+            if not isinstance(entry, dict):
+                continue
+            origin = str(entry.get("origin") or "").strip()
+            host = str(entry.get("host") or "").strip().lower()
+            if origin:
+                parsed = urlparse(origin)
+                if parsed.scheme == "https" and parsed.netloc:
+                    domains.add(parsed.netloc.lower())
+            elif host:
+                domains.add(host)
+        return domains
+    for line in raw.splitlines():
         line = line.strip()
         if not line or not line.startswith("https://"):
             continue
@@ -732,28 +749,22 @@ def load_allowed_domains_json(path=DOMAINS_JSON):
     return [e for e in (entries or []) if isinstance(e, dict) and e.get("host")]
 
 
-def validate_domain_allowlist_sync(txt_path=DOMAINS_FILE, json_path=DOMAINS_JSON):
-    """Validate that assets/image-source-domains.json and assets/image-source-domains.txt
-    are strictly synchronized with identical lowercase HTTPS host sets."""
-    txt_hosts = load_allowed_domains(txt_path)
+def validate_domain_allowlist_sync(json_path=DOMAINS_JSON):
+    """Validate that assets/image-source-domains.json has valid, unique, commercial-safe HTTPS hosts."""
     json_entries = load_allowed_domains_json(json_path)
     json_hosts = {str(e.get("host") or "").strip().lower() for e in json_entries if e.get("host")}
-    missing_in_json = sorted(txt_hosts - json_hosts)
-    extra_in_json = sorted(json_hosts - txt_hosts)
     invalid_entries = [
         str(e.get("host") or "")
         for e in json_entries
         if not str(e.get("origin") or "").startswith("https://")
+        or urlparse(str(e.get("origin") or "")).netloc.lower() != str(e.get("host") or "").strip().lower()
         or not e.get("license")
         or e.get("commercial_safe") is not True
     ]
-    ok = bool(txt_hosts) and not missing_in_json and not extra_in_json and not invalid_entries
+    ok = bool(json_hosts) and len(json_hosts) == len(json_entries) and not invalid_entries
     return {
         "ok": ok,
-        "txt_count": len(txt_hosts),
         "json_count": len(json_hosts),
-        "missing_in_json": missing_in_json,
-        "extra_in_json": extra_in_json,
         "invalid_entries": invalid_entries,
     }
 
@@ -3732,7 +3743,7 @@ def fetch_multidomain_4k_candidates(
     (www.loc.gov), NASA Images API (images-api.nasa.gov), and env-key-configured stock &
     museum APIs — Pixabay (PIXABAY_API_KEY), Pexels (PEXELS_API_KEY), Unsplash
     (UNSPLASH_ACCESS_KEY), Smithsonian Open Access (SMITHSONIAN_API_KEY / DATA_GOV_API_KEY)
-    — plus any configured `extra_providers` strictly within `assets/image-source-domains.txt`,
+    — plus any configured `extra_providers` strictly within `assets/image-source-domains.json`,
     progressively broadening to concise literal-subject queries when the primary query
     yields zero accepted real photographs, scores every candidate with
     `score_candidate_relevance()`, rejects editorially unsafe, abstract/geometric, or
@@ -4462,7 +4473,7 @@ def resolve_aesthetic_background(
     Hierarchy:
       - Tier 1 (`source_type="real_photo"` or caller-specified `remote_source_type`):
         Real concrete 4K/high-res photograph fetched across allowlisted domains in
-        `assets/image-source-domains.txt` (Wikimedia Commons, Openverse, Library of Congress)
+        `assets/image-source-domains.json` (Wikimedia Commons, Openverse, Library of Congress)
         passing SSRF, editorial safety (`is_metadata_clean()`), abstract-pattern
         rejection, watermark/OCR screening, semantic ranking, and
         `evaluate_aesthetic_harmony()`.
@@ -4824,7 +4835,7 @@ def ensure_asset(
     Aesthetic-first 3-tier policy & zero silent errors (wired through
     `resolve_aesthetic_background()` and `fetch_multidomain_4k_candidates()`):
     - Tier 1 (Priority): Real concrete 4K photo fetched across allowlisted domains
-      (`assets/image-source-domains.txt`) matched to the shot's literal subject, passing SSRF,
+      (`assets/image-source-domains.json`) matched to the shot's literal subject, passing SSRF,
       editorial safety, watermark screening, semantic ranking, and aesthetic harmony checks.
     - Tier 2: 4K plate via `generate_ai_4k_plate()` / `generate_cinematic_plate()` when
       no suitable real photo is found (or offline).

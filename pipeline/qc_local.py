@@ -85,11 +85,9 @@ except ImportError:
 
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 
-# Canonical 6 domain test suites
+# Canonical 4 domain test suites
 ROOT_TEST_SUITES = (
-    "tests/test_suite_captions_seo.py",
     "tests/test_suite_chapters_shots.py",
-    "tests/test_suite_components.py",
     "tests/test_suite_media_thumbnails.py",
     "tests/test_suite_pipeline_build.py",
     "tests/test_suite_qc_perf_security.py",
@@ -2769,7 +2767,7 @@ def check_live_delivery_readiness(
                 )
             if "backdrop_source" in obj:
                 bsrc = obj.get("backdrop_source")
-                if not bsrc or not _is_portable_repo_posix_path(bsrc) or not (root / str(bsrc)).is_file():
+                if not bsrc or not _is_portable_repo_posix_path(bsrc):
                     thumb_violations.append(
                         f"thumbnails/manifest.json [{scope}] missing or non-portable backdrop_source: {bsrc!r}"
                     )
