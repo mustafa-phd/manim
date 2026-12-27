@@ -12,8 +12,9 @@ SHORT_OUT   ?= deliver/ministry_digital_economy_short_1080x1920.mp4
 STEMS_DIR   ?= deliver/dubbing_stems
 PKG_OUT     ?= deliver/release_package
 PACKAGE_OUT ?= $(PKG_OUT)
+EPISODES_DIR ?= episodes
 
-.PHONY: help assets assets-offline captions short-captions validate-captions \
+.PHONY: help new-episode assets assets-offline captions short-captions validate-captions \
         sfx align thumbnails preflight smoke draft preview master finalize \
         dubbing-stems stems package short short-4k short-all short-package \
         test test-audio qc clean
@@ -21,6 +22,7 @@ PACKAGE_OUT ?= $(PKG_OUT)
 help:
 	@echo "Institutional Arabic Manim Pipeline Targets:"
 	@echo "  help              Show this help summary and configurable variables"
+	@echo "  new-episode       Scaffold a new studio episode from template/ (SLUG=ep02_topic [TITLE=\"...\"] [DEST=episodes/\$$(SLUG)] [FORCE=1])"
 	@echo "  preflight         Run environment, Manim, FFmpeg, Noto Kufi Arabic, WCAG & caption checks"
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
@@ -46,6 +48,17 @@ help:
 	@echo "  test-audio        Run fast workflow, audio mastering, Makefile, and caption tests"
 	@echo "  qc                Run local 100/100 QC gate (SHOTS=...)"
 	@echo "  clean             Remove generated render caches and temporary artifacts"
+
+new-episode:
+	@if [ -z "$(SLUG)" ] && [ -z "$(DEST)" ]; then \
+		echo "Usage: make new-episode SLUG=ep02_topic [TITLE=\"عنوان الحلقة\"] [DEST=episodes/\$$(SLUG)] [FORCE=1]"; \
+		exit 1; \
+	fi
+	$(PYTHON) template/scripts/new_project.py \
+		"$(if $(DEST),$(DEST),$(EPISODES_DIR)/$(SLUG))" \
+		$(if $(SLUG),--name "$(SLUG)",) \
+		$(if $(TITLE),--title "$(TITLE)",) \
+		$(if $(FORCE),--force,)
 
 preflight: validate-captions
 	$(PYTHON) build_video.py --preflight

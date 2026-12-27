@@ -55,16 +55,7 @@ class Short(SyncedScene):
 
     def construct(self):
         x0, x1, y0, y1 = vertical_safe_bounds()
-        logo = logo_corner(
-            VGroup(
-                *[
-                    Rectangle(width=0.9 - 0.25 * k, height=0.2, stroke_width=0, fill_color=C_VERTICAL.ACCENT, fill_opacity=1)
-                    .shift(UP * 0.2 * k)
-                    for k in range(3)
-                ]
-            ).arrange(UP, buff=0.04),
-            height=0.5,
-        )
+        logo = logo_corner(height=0.5, brand_dir=ROOT / "brand")
         self.add(logo)
 
         # Optional non-blocking caption overlay (never calls sync_to or blocks SyncedScene cues)

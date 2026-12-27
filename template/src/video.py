@@ -51,9 +51,8 @@ class Video(SyncedScene):
         self.audio_duration = audio
         spans = spans_from_starts([r["start"] for r in rows], audio)
 
-        # placeholder brand mark (replace with SVGMobject("logo_nobg.svg")): visible from frame 0, never an empty opening
-        logo = logo_corner(VGroup(*[Rectangle(width=0.9 - 0.25 * k, height=0.2, stroke_width=0, fill_color=C.ACCENT, fill_opacity=1)
-                                    .shift(UP * 0.2 * k) for k in range(3)]).arrange(UP, buff=0.04))
+        # Channel brand mark (auto-loads brand/logo_nobg.png or brand/logo_nobg.svg when present)
+        logo = logo_corner(brand_dir=ROOT / "brand")
         # structure tier (opacity ~0.12): a faint grid keeps the frame alive between sections
         grid = NumberPlane(x_range=[-8, 8, 1], y_range=[-5, 5, 1], faded_line_ratio=0, axis_config={"stroke_opacity": 0},
                            background_line_style={"stroke_color": C.ACCENT, "stroke_opacity": 0.12, "stroke_width": 1})

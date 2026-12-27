@@ -22,6 +22,7 @@ Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22
 | `tests/` & `qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, main + Shorts WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `deliver/` readiness audit). |
 | `video/` | Canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), and binding standards (`STANDARDS.md`). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
+| `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py` & `theme_vertical.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |
 
 ## Setup & Preflight (Local Sandbox)
 
@@ -126,4 +127,25 @@ python3 build_video.py --chapter 1 --preview
 # Full 14-chapter preview (720p30) or 4K60 master
 make preview
 make master
+```
+
+### 6. Multi-Episode Studio Scaffolding (`template/`)
+Spin up a self-contained, ready-to-render episode workspace with unified WCAG 2.2 AA design tokens, channel logos (`brand/logo_nobg.png` and `brand/*.svg`), strict `Noto Kufi Arabic` typography, forced-alignment Arabic reveals, 2D/3D components, 9:16 Shorts, 4K thumbnails, captions, `-14 LUFS` / `-1.0 dBTP` mastering, layout lint, and QC:
+```bash
+# Scaffold a new episode via root Makefile (default destination: episodes/<SLUG>)
+make new-episode SLUG=ep02_cloud_iraq TITLE="الحوسبة السحابية في العراق"
+
+# Or invoke the scaffolder directly with a custom destination
+python3 template/scripts/new_project.py episodes/ep02_cloud_iraq \
+  --name ep02_cloud_iraq \
+  --title "الحوسبة السحابية في العراق"
+
+# Enter the scaffolded episode and run preflight, captions, 4K thumbnails, Shorts, mastering & QC
+cd episodes/ep02_cloud_iraq
+make preflight
+make demo
+make captions && make validate-captions
+make thumbnails HEADLINE="الحوسبة السحابية في العراق" SUBLINE="فرصة رقمية حقيقية"
+make short-final
+make package
 ```
