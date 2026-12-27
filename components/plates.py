@@ -14,7 +14,13 @@ import re
 import tempfile
 from pathlib import Path
 
-from components.tokens import C, _manim
+from components.tokens import (
+    C,
+    HEADLINE_MAX_WIDTH,
+    MIN_FONT_SIZE,
+    _manim,
+    ensure_contrast,
+)
 
 try:
     import numpy as np
@@ -31,6 +37,8 @@ DARK_VIGNETTE_RGB = (6, 0, 18)
 SCRIM_RGB = (8, 0, 24)
 SHADOW_HEX = C.BG_DEEP
 DEFAULT_W, DEFAULT_H = 3840, 2160
+MASTER_8K_W, MASTER_8K_H = 7680, 4320
+PREVIEW_HD_W, PREVIEW_HD_H = 1280, 720
 
 _ASSET_RESOLVER = None
 
@@ -104,12 +112,50 @@ def plate_resolution_for_frame(frame_width=None, frame_height=None):
 
 _RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
     "480p": (854, 480),
-    "720p": (1280, 720),
+    "hd": (PREVIEW_HD_W, PREVIEW_HD_H),
+    "720p": (PREVIEW_HD_W, PREVIEW_HD_H),
     "1080p": (1920, 1080),
     "1440p": (2560, 1440),
     "2160p": (DEFAULT_W, DEFAULT_H),
     "4k": (DEFAULT_W, DEFAULT_H),
+    "4320p": (MASTER_8K_W, MASTER_8K_H),
+    "8k": (MASTER_8K_W, MASTER_8K_H),
+    "8k60": (MASTER_8K_W, MASTER_8K_H),
 }
+
+
+def plate_resolution_for_profile(
+    profile: str | None = None,
+    *,
+    preview: bool = False,
+    frame_width=None,
+    frame_height=None,
+) -> tuple[int, int]:
+    """Return target `(w, h)` photographic plate resolution for a render profile.
+
+    - `preview=True` or preview/HD profiles -> `(1280, 720)` for fast, low-RAM previews.
+    - `"youtube-8k60"` / `"8k"` / `"8k60"` / `"4320p"` -> `(7680, 4320)` crisp 8K master plates.
+    - `"facebook-1080p60"` / `"1080p"` -> `(1920, 1080)`.
+    - Default / `"4k"` / `"master"` -> `(3840, 2160)` (or `MANIM_PLATE_RESOLUTION` if set).
+    """
+    if preview:
+        return PREVIEW_HD_W, PREVIEW_HD_H
+    token = str(profile or "").strip().lower()
+    if token in ("youtube-8k60", "youtube_8k60", "8k", "8k60", "4320p", "master-8k"):
+        return MASTER_8K_W, MASTER_8K_H
+    if token in ("facebook-1080p60", "facebook_1080p60", "1080p"):
+        return 1920, 1080
+    if token in ("preview", "hd", "720p", "clips", "smoke"):
+        return PREVIEW_HD_W, PREVIEW_HD_H
+    if token in ("draft", "480p"):
+        return 854, 480
+    if token in ("4k", "2160p", "master", ""):
+        return resolve_plate_resolution(
+            None, frame_width=frame_width, frame_height=frame_height
+        )
+    return resolve_plate_resolution(
+        token, frame_width=frame_width, frame_height=frame_height
+    )
 
 
 def resolve_plate_resolution(
@@ -264,13 +310,15 @@ def _is_valid_cached_file(path: Path) -> bool:
 
 
 def fast_gaussian_blur(img, radius: float, *, scale_threshold: int = 1600, scale: int = 4):
-    """Fast 1/4-resolution Gaussian blur for 4K/large images (visually equivalent, ~10x faster)."""
+    """Fast downsampled Gaussian blur for 4K/8K large images (visually equivalent, ~10x faster)."""
     if not radius or float(radius) <= 0.0:
         return img
     w, h = img.size
-    if max(w, h) >= scale_threshold and float(radius) >= 2.0 and scale > 1:
-        sw, sh = max(16, w // scale), max(16, h // scale)
-        scaled_r = max(0.5, float(radius) / float(scale))
+    max_dim = max(w, h)
+    eff_scale = max(scale, 8) if (max_dim >= 5000 and float(radius) >= 4.0) else scale
+    if max_dim >= scale_threshold and float(radius) >= 2.0 and eff_scale > 1:
+        sw, sh = max(16, w // eff_scale), max(16, h // eff_scale)
+        scaled_r = max(0.5, float(radius) / float(eff_scale))
         small = img.resize((sw, sh), Image.Resampling.BILINEAR)
         small = small.filter(ImageFilter.GaussianBlur(scaled_r))
         return small.resize((w, h), Image.Resampling.BILINEAR)
@@ -508,8 +556,9 @@ def vignette_image(img, strength=0.5, blur_div=8):
     w, h = img.size
     if strength <= 0:
         return img.copy()
-    # Compute smooth radial mask at 1/4 resolution for 4K speed (visually identical under large blur)
-    scale = 4 if max(w, h) >= 1600 else 1
+    # Compute smooth radial mask at 1/8 (8K) or 1/4 (4K) resolution for speed & low RAM
+    max_dim = max(w, h)
+    scale = 8 if max_dim >= 5000 else (4 if max_dim >= 1600 else 1)
     mw, mh = max(16, w // scale), max(16, h // scale)
     mask = Image.new("L", (mw, mh), 0)
     ImageDraw.Draw(mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
@@ -652,12 +701,13 @@ def composite_radial_glow(
     alpha: int = 110,
     blur_radius: int | None = None,
 ) -> Image.Image:
-    """Composite a soft radial glow using a 1/4-resolution L-mask blur for 4K speed."""
+    """Composite a soft radial glow using a downsampled L-mask blur for 4K/8K speed."""
     if alpha <= 0:
         return img.copy()
     w, h = img.size
     x0, y0, x1, y1 = bbox
-    scale = 4 if max(w, h) >= 1600 else 1
+    max_dim = max(w, h)
+    scale = 8 if max_dim >= 5000 else (4 if max_dim >= 1600 else 1)
     mw, mh = max(16, w // scale), max(16, h // scale)
     mask = Image.new("L", (mw, mh), 0)
     clamped_alpha = max(0, min(255, int(alpha)))
@@ -1121,12 +1171,268 @@ class ChapterPlateEngine:
         return build_plate_mob(None, out)
 
 
+def prepare_photo_background(
+    src_img,
+    *,
+    target_size: tuple[int, int] | str | None = None,
+    profile: str | None = None,
+    preview: bool = False,
+    darken: float = REAL_PHOTO_DEFAULT_DARKEN,
+    tint: float = REAL_PHOTO_DEFAULT_TINT,
+    sat: float = 1.08,
+    con: float = 1.07,
+    scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.72, 0.44), ("top", 0.48, 0.28)),
+    vignette_strength: float = 0.45,
+    focus: tuple[float, float] = (0.5, 0.5),
+    zoom: float = 1.0,
+    sharpen: bool | None = None,
+) -> Image.Image:
+    """Prepare a photographic background plate at 8K (`7680x4320`), 4K, or fast HD (`1280x720`).
+
+    Accepts a PIL Image or filesystem path. Uses Lanczos cover-crop, neutral dark
+    photo scrim grading (WCAG 2.2 AA), automatic subtle sharpening for 8K master
+    plates when `sharpen is None`, radial vignette, and directional scrims.
+    """
+    if isinstance(src_img, (str, Path)):
+        img = Image.open(src_img).convert("RGB")
+    else:
+        img = src_img.convert("RGB") if src_img.mode != "RGB" else src_img
+
+    if target_size is not None:
+        w, h = resolve_plate_resolution(target_size)
+    elif profile is not None or preview:
+        w, h = plate_resolution_for_profile(profile, preview=preview)
+    else:
+        w, h = resolve_plate_resolution(None)
+
+    cropped = cover_crop(img, w, h, focus=focus, zoom=zoom)
+    eff_sharpen = (max(w, h) >= 5000) if sharpen is None else bool(sharpen)
+    graded = photo_scrim_grade(
+        cropped,
+        darken=darken,
+        tint=tint,
+        sat=sat,
+        con=con,
+        sharpen=eff_sharpen,
+    )
+    return finish_plate_image(graded, scrims=scrims, vignette_strength=vignette_strength)
+
+
+def prepare_8k_photo_background(src_img, **kwargs) -> Image.Image:
+    """Prepare a crisp 8K (`7680x4320`) master photographic background plate."""
+    kwargs.setdefault("target_size", (MASTER_8K_W, MASTER_8K_H))
+    return prepare_photo_background(src_img, **kwargs)
+
+
+def prepare_hd_photo_background(src_img, **kwargs) -> Image.Image:
+    """Prepare a fast HD (`1280x720`) preview photographic background plate."""
+    kwargs.setdefault("target_size", (PREVIEW_HD_W, PREVIEW_HD_H))
+    return prepare_photo_background(src_img, **kwargs)
+
+
+def scrim_for_box_free_text(
+    img: Image.Image,
+    *,
+    region: str = "center",
+    strength: float = 0.68,
+    frac: float = 0.55,
+    vignette_strength: float = 0.45,
+) -> Image.Image:
+    """Apply a subtle dark vignette + soft scrim to support box-free Arabic text over a photo.
+
+    Eliminates the need for cards/boxes/rectangles behind text while preserving
+    WCAG 2.2 AA contrast (`>= 4.5:1`) and photographic depth.
+    """
+    out = vignette_image(img, strength=vignette_strength) if vignette_strength > 0 else img.copy()
+    if strength <= 0 or frac <= 0:
+        return out
+    reg = str(region or "center").strip().lower()
+    if reg in ("top", "bottom", "left", "right"):
+        return scrim_image(out, reg, strength, frac)
+    if reg == "top_bottom":
+        out = scrim_image(out, "top", strength * 0.85, min(0.5, frac))
+        return scrim_image(out, "bottom", strength, min(0.6, frac))
+
+    # Soft centered elliptical dark veil (downsampled mask for fast 4K/8K execution)
+    w, h = out.size
+    max_dim = max(w, h)
+    scale = 8 if max_dim >= 5000 else (4 if max_dim >= 1600 else 1)
+    mw, mh = max(16, w // scale), max(16, h // scale)
+    mask = Image.new("L", (mw, mh), 0)
+    rx = mw * min(0.95, max(0.25, float(frac) * 0.85))
+    ry = mh * min(0.90, max(0.22, float(frac) * 0.72))
+    cx, cy = mw / 2.0, mh / 2.0
+    alpha_val = max(0, min(255, int(round(255.0 * float(strength)))))
+    ImageDraw.Draw(mask).ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=alpha_val)
+    mask = mask.filter(ImageFilter.GaussianBlur(max(2, int(round(mw / 10.0)))))
+    if scale > 1:
+        mask = mask.resize((w, h), Image.Resampling.BILINEAR)
+    fill = SCRIM_RGB + (255,) if out.mode == "RGBA" else SCRIM_RGB
+    return Image.composite(Image.new(out.mode, (w, h), fill), out, mask)
+
+
+def box_free_text(
+    text: str,
+    size: float = 48,
+    color: str = C.TEXT,
+    *,
+    max_width: float = HEADLINE_MAX_WIDTH,
+    shadow_color: str = C.BG_VOID,
+    shadow_opacity: float = 0.82,
+    shadow_offset: tuple[float, float] = (0.045, -0.055),
+    shadow_layers: int = 2,
+    large_text: bool = False,
+    allow_latin: bool = False,
+    keep_diacritics: bool = False,
+    z_index: int | None = None,
+):
+    """Build clean, high-contrast box-free Arabic text with soft glyph drop shadow.
+
+    Places crisp `Noto Kufi Arabic` (`MarkupText` via `components.arabic.ar`) directly
+    over a scrimmed photographic background with ZERO boxes, cards, or rectangles.
+    Enforces WCAG 2.2 AA contrast (`ensure_contrast`), the `>= 38pt` mobile floor,
+    and SMPTE title-safe `max_width` (`10.4` default).
+    """
+    from components.arabic import ar
+
+    m = _manim()
+    eff_size = max(float(size), float(MIN_FONT_SIZE))
+    safe_color = ensure_contrast(color, C.BG_DEEP, large=large_text)
+    fg = ar(
+        text,
+        size=eff_size,
+        color=safe_color,
+        allow_latin=allow_latin,
+        keep_diacritics=keep_diacritics,
+    )
+    if max_width is not None and float(fg.width) > float(max_width):
+        fg.scale_to_fit_width(float(max_width))
+
+    layers = []
+    n_shadows = max(0, int(shadow_layers))
+    if n_shadows > 0 and float(shadow_opacity) > 0.0:
+        dx, dy = float(shadow_offset[0]), float(shadow_offset[1])
+        for idx in range(n_shadows, 0, -1):
+            frac = idx / float(n_shadows)
+            sh = fg.copy()
+            sh.set_color(shadow_color)
+            layer_op = float(shadow_opacity) * (0.42 if idx == n_shadows and n_shadows > 1 else 0.78)
+            sh.set_fill(shadow_color, opacity=min(1.0, max(0.0, layer_op)))
+            sh.set_stroke(shadow_color, width=max(1.5, 3.0 * frac), opacity=min(1.0, max(0.0, layer_op * 0.85)))
+            sh.shift([dx * frac, dy * frac, 0.0])
+            layers.append(sh)
+
+    group = m.VGroup(*layers, fg)
+    if z_index is not None:
+        group.set_z_index(z_index)
+    group.text_mob = fg
+    group.is_box_free = True
+    group.effective_color = safe_color
+    group.effective_font_size = eff_size
+    return group
+
+
+def box_free_headline(
+    text: str,
+    subtitle: str | None = None,
+    *,
+    size: float = 58,
+    subtitle_size: float = 40,
+    color: str = C.TEXT,
+    subtitle_color: str = C.GOLD,
+    max_width: float = HEADLINE_MAX_WIDTH,
+    line_buff: float = 0.28,
+    aligned_edge=None,
+    allow_latin: bool = False,
+    z_index: int | None = None,
+):
+    """Build a box-free Arabic headline (and optional subtitle) for direct photo placement."""
+    m = _manim()
+    title_mob = box_free_text(
+        text,
+        size=size,
+        color=color,
+        max_width=max_width,
+        allow_latin=allow_latin,
+        z_index=z_index,
+    )
+    items = [title_mob]
+    sub_mob = None
+    if subtitle:
+        sub_mob = box_free_text(
+            subtitle,
+            size=subtitle_size,
+            color=subtitle_color,
+            max_width=max_width,
+            allow_latin=allow_latin,
+            z_index=z_index,
+        )
+        items.append(sub_mob)
+    group = m.VGroup(*items)
+    if len(items) > 1:
+        arrange_kw = {"buff": float(line_buff)}
+        if aligned_edge is not None:
+            arrange_kw["aligned_edge"] = aligned_edge
+        group.arrange(m.DOWN, **arrange_kw)
+    if z_index is not None:
+        group.set_z_index(z_index)
+    group.title_mob = title_mob
+    group.subtitle_mob = sub_mob
+    group.is_box_free = True
+    return group
+
+
+def box_free_stack(
+    lines,
+    *,
+    size: float = 44,
+    color: str = C.TEXT,
+    colors=None,
+    max_width: float = HEADLINE_MAX_WIDTH,
+    line_buff: float = 0.30,
+    aligned_edge=None,
+    allow_latin: bool = False,
+    z_index: int | None = None,
+):
+    """Build a box-free vertical stack of Arabic lines directly over a photographic background."""
+    m = _manim()
+    line_list = [str(ln) for ln in lines if str(ln).strip()]
+    if not line_list:
+        raise ValueError("box_free_stack requires at least one non-empty Arabic line.")
+    color_list = list(colors) if colors is not None else [color] * len(line_list)
+    if len(color_list) != len(line_list):
+        raise ValueError("`colors` length must match `lines` length.")
+    items = [
+        box_free_text(
+            ln,
+            size=size,
+            color=col,
+            max_width=max_width,
+            allow_latin=allow_latin,
+            z_index=z_index,
+        )
+        for ln, col in zip(line_list, color_list)
+    ]
+    group = m.VGroup(*items)
+    arrange_kw = {"buff": float(line_buff)}
+    if aligned_edge is not None:
+        arrange_kw["aligned_edge"] = aligned_edge
+    group.arrange(m.DOWN, **arrange_kw)
+    if z_index is not None:
+        group.set_z_index(z_index)
+    group.line_mobs = items
+    group.is_box_free = True
+    return group
+
+
 __all__ = [
     "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
-    "DEFAULT_W", "DEFAULT_H",
+    "DEFAULT_W", "DEFAULT_H", "MASTER_8K_W", "MASTER_8K_H", "PREVIEW_HD_W", "PREVIEW_HD_H",
     "CANONICAL_ASSET_PREFIXES",
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "make_clean_indigo_backdrop",
-    "get_frame_dimensions", "plate_resolution_for_frame", "resolve_plate_resolution",
+    "get_frame_dimensions", "plate_resolution_for_frame", "plate_resolution_for_profile", "resolve_plate_resolution",
+    "prepare_photo_background", "prepare_8k_photo_background", "prepare_hd_photo_background",
+    "scrim_for_box_free_text", "box_free_text", "box_free_headline", "box_free_stack",
     "clear_fingerprint_cache",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
