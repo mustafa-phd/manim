@@ -62,6 +62,8 @@ from components.charts import prime_counters, rtl_counter
 from components.layout import (
     HEADLINE_MAX_WIDTH,
     REPO_ROOT,
+    SAFE_X,
+    SAFE_Y,
     clamp_safe,
     crossfade_plate,
     ensure_logo,
@@ -91,6 +93,48 @@ from components.tokens import C, EASE, ensure_contrast, hex_to_rgb
 REAL_ROOT = REPO_ROOT / "assets" / "real"
 W, H = DEFAULT_W, DEFAULT_H
 VER = "mustafa-dec26-4k"
+
+# SMPTE 10% title-safe margins on 16:9 Manim frame (14.2222 x 8.0)
+SMPTE_TOP_BUFF = round(4.0 - SAFE_Y, 2)        # 0.80 (10% of 8.0 frame height)
+SMPTE_SIDE_BUFF = round((16.0 * 8.0 / 9.0) / 2.0 - SAFE_X, 2)  # 1.42 (10% of 14.22 width)
+SMPTE_SAFE_WIDTH = round(SAFE_X * 2.0, 2)      # 11.38 (80% SMPTE safe width)
+SMPTE_SAFE_HEIGHT = round(SAFE_Y * 2.0, 2)     # 6.40 (80% SMPTE safe height)
+
+
+def place_headline(head, *, x: float = 0.55, max_width: float = HEADLINE_MAX_WIDTH,
+                   top_buff: float = SMPTE_TOP_BUFF):
+    """Fit and position a shot headline strictly inside SMPTE 10% top/side title-safe bounds
+    while preserving the >= 38pt mobile Arabic typography floor."""
+    if head is None:
+        return None
+    cap_w = min(float(max_width), float(HEADLINE_MAX_WIDTH), float(SMPTE_SAFE_WIDTH))
+    if head.width > 0.1:
+        fit(head, cap_w)
+    head.to_edge(UP, buff=max(SMPTE_TOP_BUFF, float(top_buff)))
+    head.set_x(x)
+    clamp_safe(head)
+    return head
+
+
+def clamp_container(mob, *, max_width: float = SMPTE_SAFE_WIDTH,
+                    max_height: float = SMPTE_SAFE_HEIGHT,
+                    safe_x: float = SAFE_X, safe_y: float = SAFE_Y):
+    """Constrain a container/group to <= 11.38 SMPTE safe width (and <= 6.40 height)
+    while respecting the >= 38pt mobile typography floor, then clamp inside safe bounds."""
+    if mob is None:
+        return None
+    cap_w = min(float(max_width), float(SMPTE_SAFE_WIDTH))
+    if mob.width > cap_w and mob.width > 0:
+        fit(mob, cap_w)
+        # If mob has no text descendants or still slightly exceeds cap_w for pure geometry, scale cleanly
+        if mob.width > cap_w and not getattr(mob, "_fit_clamped", False):
+            mob.scale_to_fit_width(cap_w)
+    if max_height is not None and mob.height > max_height and mob.height > 0:
+        # Scale proportionally only if it won't violate text floor (checked via fit equivalent)
+        desired_h = float(max_height) / float(mob.height)
+        fit(mob, mob.width * desired_h)
+    clamp_safe(mob, safe_x=safe_x, safe_y=safe_y)
+    return mob
 
 
 def _rgb(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
@@ -202,6 +246,7 @@ class ChapterPlateEngine(_BaseChapterPlateEngine):
                  alpha: int = 120, z_index: int | None = None):
         mob = ImageMobject(str(render_glow_plate(color=color, alpha=alpha)))
         mob.scale_to_fit_width(width)
+        mob._is_ambient_glow = True
         if z_index is not None:
             mob.set_z_index(z_index)
         return mob
@@ -634,8 +679,10 @@ def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
 
 
 def plaque(width: float, height: float, color: str = GOLD, fill: str = C.SURFACE_DEEP, opacity: float = 0.88):
+    safe_w = min(float(width), float(SMPTE_SAFE_WIDTH))
+    safe_h = min(float(height), float(SMPTE_SAFE_HEIGHT))
     return RoundedRectangle(
-        corner_radius=0.18, width=width, height=height,
+        corner_radius=0.18, width=safe_w, height=safe_h,
         fill_color=fill, fill_opacity=opacity,
         stroke_color=color, stroke_width=4, stroke_opacity=0.85,
     )
@@ -947,10 +994,7 @@ def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
     scene.camera.background_color = C.BG
     logo = header()
     if head is not None:
-        if head.width > HEADLINE_MAX_WIDTH:
-            head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-        head.to_edge(UP, buff=0.42)
-        head.set_x(0.55)
+        place_headline(head, x=0.55, max_width=HEADLINE_MAX_WIDTH)
     mobs = [m for _, m, _ in steps if m is not None]
     if not getattr(scene, "animate_mode", False):
         scene.add(plate_mob, *mobs, *([head] if head is not None else []), logo)
@@ -1192,10 +1236,7 @@ def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sho
     logo = header()
     if head is None:
         head = Dot(radius=0.01).set_opacity(0)
-    if head.width > HEADLINE_MAX_WIDTH:
-        head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
-    head.to_edge(UP, buff=0.42)
-    head.set_x(0.55)
+    place_headline(head, x=0.55, max_width=HEADLINE_MAX_WIDTH)
     if not getattr(scene, "animate_mode", False):
         scene.add(plate_mob, *chunks, head, logo)
         return
@@ -1259,9 +1300,7 @@ def cine_linear(scene, plate_mob, head, steps: list, hold: float = 0.85,
     if head is None:
         head = Dot(radius=0.01).set_opacity(0)
     else:
-        fit(head, head_max_width)
-        head.to_edge(UP, buff=0.42)
-        head.set_x(head_x)
+        place_headline(head, x=head_x, max_width=head_max_width)
     head.set_z_index(30)
     if not getattr(scene, "animate_mode", False):
         mobs = []
@@ -1492,6 +1531,8 @@ def rehook_beat(
 
 __all__ = [
     "REAL_ROOT", "W", "H", "VER",
+    "SMPTE_TOP_BUFF", "SMPTE_SIDE_BUFF", "SMPTE_SAFE_WIDTH", "SMPTE_SAFE_HEIGHT",
+    "place_headline", "clamp_container",
     "ChapterPlateEngine", "CH02_PLATES", "CH05_PLATES", "CH11_PLATES",
     "shot_big", "shot_bignum", "shot_counter", "question_row",
     "iraq_map_mob", "plaque", "support_icon", "bar_rect", "path_mob",

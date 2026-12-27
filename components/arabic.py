@@ -20,7 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from components.tokens import AR_FONT, C, FONT
+from components.tokens import AR_FONT, C, FONT, MIN_FONT_SIZE
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 _KUFI_WEIGHT_FILES = {
@@ -223,10 +223,11 @@ def _nest_kaf_hamza(mob, size):
     return mob
 
 
-def ar(text, size=36, color=C.TEXT, allow_latin=False, keep_diacritics=False, **kw):
-    """Arabic label, bold Noto Kufi Arabic, via MarkupText."""
+def ar(text, size=MIN_FONT_SIZE, color=C.TEXT, allow_latin=False, keep_diacritics=False, **kw):
+    """Arabic label, bold Noto Kufi Arabic, via MarkupText (enforces >= 38pt mobile floor)."""
     from manim import BOLD, MarkupText
 
+    effective_size = max(float(size), float(MIN_FONT_SIZE))
     text = unicodedata.normalize("NFC", text)
     text = text.replace("...", "…").replace("?", "؟").replace("%", "٪")
     if not allow_latin and _LATIN.search(text):
@@ -237,16 +238,17 @@ def ar(text, size=36, color=C.TEXT, allow_latin=False, keep_diacritics=False, **
             f"Only {AR_FONT!r} is permitted across the pipeline; got font={requested_font!r}"
         )
     shown = text if keep_diacritics else _DIACRITICS.sub("", text)
-    mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=size, color=color, **kw)
+    mob = MarkupText(escape(shown), font=AR_FONT, weight=BOLD, font_size=effective_size, color=color, **kw)
     if len(mob) == 0 or mob.width == 0:
         raise ValueError(f"Arabic text rendered empty: {text!r}")
     if shown != text:
-        mob._legacy_glyph_map = _legacy_glyph_map(text, mob, size, color, kw)
-    _nest_marks(mob, size)
-    _nest_ba_dot(mob, size)
-    _nest_kaf_hamza(mob, size)
+        mob._legacy_glyph_map = _legacy_glyph_map(text, mob, effective_size, color, kw)
+    _nest_marks(mob, effective_size)
+    _nest_ba_dot(mob, effective_size)
+    _nest_kaf_hamza(mob, effective_size)
     mob.source_text = text
-    mob._base_font_size = float(size)
+    mob._base_font_size = effective_size
+    mob._effective_font_size = effective_size
     mob._orig_height = float(mob.height)
     mob._orig_width = float(mob.width)
     return mob
@@ -660,6 +662,7 @@ __all__ = [
     "AR_FONT",
     "DEFAULT_FONT_MATCH_TIMEOUT",
     "FONT",
+    "MIN_FONT_SIZE",
     "PopIn",
     "WriteRTL",
     "_lines",
