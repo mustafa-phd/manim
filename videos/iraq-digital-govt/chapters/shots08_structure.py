@@ -18,7 +18,7 @@ from components.shot_helpers import (ch08_plate as plate,
                                      pulse, shot_big as big,
                                      shot_counter as counter)
 from pipeline.realmedia import bg, card, glow
-from pipeline.theme import C, HEADLINE_MAX_WIDTH
+from components.tokens import C, HEADLINE_MAX_WIDTH
 
 CREAM = C.CREAM
 A = "ch08_10/"

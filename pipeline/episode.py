@@ -167,6 +167,40 @@ def load_episode_config(
     return mod
 
 
+_EPISODE_FACTS_CACHE: dict[tuple[str, str], ModuleType] = {}
+
+
+def load_episode_facts(
+    slug: str = DEFAULT_EPISODE_SLUG,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    required: bool = True,
+) -> ModuleType | None:
+    """Dynamically load ``videos/<slug>/episode_facts.py`` with path-traversal protection."""
+    cleaned = str(slug or "").strip()
+    if not _EPISODE_SLUG_RE.match(cleaned):
+        raise ValueError(f"Invalid episode slug {slug!r}; expected [A-Za-z0-9][A-Za-z0-9_-]*")
+    root = Path(repo_root).resolve()
+    cache_key = (str(root), cleaned)
+    cached = _EPISODE_FACTS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    facts_path = root / "videos" / cleaned / "episode_facts.py"
+    if not facts_path.is_file():
+        if required:
+            raise FileNotFoundError(f"Episode facts not found for slug {cleaned!r}: {facts_path}")
+        return None
+    mod_name = f"_episode_facts_{cleaned.replace('-', '_')}"
+    spec = importlib.util.spec_from_file_location(mod_name, facts_path)
+    if spec is None or spec.loader is None:  # pragma: no cover
+        raise ImportError(f"Unable to load episode facts module from {facts_path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    spec.loader.exec_module(mod)
+    _EPISODE_FACTS_CACHE[cache_key] = mod
+    return mod
+
+
 def resolve_episode_script_path(
     slug: str = DEFAULT_EPISODE_SLUG,
     *,

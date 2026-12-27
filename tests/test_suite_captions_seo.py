@@ -559,3 +559,56 @@ def test_live_delivery_qc_passes_and_rejects_root_dist_embedded_text_or_stray_sh
     assert bad["checks"]["no_root_dist_dir"]["ok"] is False
     assert bad["checks"]["thumbnails_manifest"]["ok"] is False
     assert bad["checks"]["no_shorts_artifacts"]["ok"] is False
+
+
+# ---------------------------------------------------------------------------
+# 6. Permanent No-Shorts Regression Guards (Main 16:9 Long-Form Video Only)
+# ---------------------------------------------------------------------------
+
+def test_no_shorts_paths_makefile_targets_cli_flags_or_helpers():
+    for path in (
+        EPISODE_DIR / "shorts",
+        REPO_ROOT / "shorts",
+        REPO_ROOT / "dist" / "shorts",
+        REPO_ROOT / "template" / "src" / "short.py",
+        REPO_ROOT / "template" / "scripts" / "short_captions.py",
+        REPO_ROOT / "template" / "theme_vertical.py",
+        REPO_ROOT / "template" / "references" / "vertical.md",
+    ):
+        assert not path.exists(), f"Forbidden Shorts path exists: {path}"
+    assert list(EPISODE_DIR.glob("captions_short*")) == []
+
+    for rel in ("Makefile", "template/Makefile"):
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        for target in ("short:", "short-4k:", "short-all:", "short-captions:", "short-package:", "short-final:"):
+            assert target not in text, f"Forbidden Shorts target {target!r} in {rel}"
+
+    for flag in ("--short", "--short-4k", "--short-all", "--short-captions", "--short-scene"):
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "pipeline" / "build_video.py"), flag],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        assert proc.returncode != 0 and "unrecognized arguments" in proc.stderr
+
+    assert "short" not in audio_master.LOUDNESS_TARGETS
+    for removed in ("build_vertical_short_cmd", "render_vertical_short", "generate_short_captions"):
+        assert not hasattr(audio_master, removed)
+    for removed in ("render_native_short", "render_all_shorts", "export_all_shorts", "build_native_short_cmd"):
+        assert not hasattr(build_video, removed)
+
+    cadence = json.loads((EPISODE_DIR / "analytics_cadence.json").read_text(encoding="utf-8"))
+    pub = cadence.get("publishing_cadence", {})
+    assert "long_form" in pub and "vertical_shorts" not in pub and "shorts_to_long_funnel" not in cadence
+
+    for fname in ("metadata_seo.md", "engagement_kit.md"):
+        text = (EPISODE_DIR / fname).read_text(encoding="utf-8")
+        assert "1080×1920" not in text and "1080x1920" not in text
+        assert "TikTok" not in text and "Reels" not in text
+        assert "captions_short" not in text and "short01_" not in text
+        assert "\u063a\u0648\u063a\u0644" not in text
+
+    for forbidden_root in ("image-source-domains.txt", "build_video.py", "qc_local.py", "scripts", "deliver", "icons", "brand"):
+        assert not (REPO_ROOT / forbidden_root).exists(), f"Root cleanliness violated: {forbidden_root}"

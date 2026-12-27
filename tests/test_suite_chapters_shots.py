@@ -268,13 +268,17 @@ def test_s73_pm_guarantee_attribution_portrait_separation_and_hd_previews():
 
     assert "s73_pm_allowances_guarantee.jpg" not in s73_src
     assert "scrims=" in s73_src and "CAPTION_SAFE_BOTTOM_BUFF" in s73_src
-    assert "علي الزيدي" in s73_src and "ضمانة رئيس الوزراء" in s73_src
-    assert "nameplate" in s73_src and "guarantee_badge" in s73_src
-    for node in ast.walk(s73_node):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "VGroup":
-            seg = ast.get_source_segment(src, node) or ""
-            if "علي الزيدي" in seg:
-                assert "رئيس الوزراء" not in seg
+    # Wave 21C: S73PmGuarantee must NOT render «رئيس الوزراء» on-screen (kept in voiceover only)
+    doc = ast.get_docstring(s73_node)
+    on_screen_strings = [
+        node.value
+        for node in ast.walk(s73_node)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value != doc
+    ]
+    for s in on_screen_strings:
+        assert "رئيس الوزراء" not in s, f"S73PmGuarantee must not render «رئيس الوزراء» on-screen: {s!r}"
+    assert "علي الزيدي" in on_screen_strings
+    assert "بقاء المخصصات" in on_screen_strings
 
     sc = _construct_dry_run("shots09_science", "S73PmGuarantee")
     portraits = []
@@ -341,3 +345,220 @@ def test_representative_chapter_scenes_construct_cleanly(module_name: str, scene
     pytest.importorskip("manim")
     sc = _construct_dry_run(module_name, scene_name)
     assert len(sc.mobjects) >= 1
+
+
+# ---------------------------------------------------------------------------
+# 5. All 140/140 Lowercase clips/ HD PNGs, Zero غوغل & Minimized Box Wrappers
+# ---------------------------------------------------------------------------
+
+def test_all_140_lowercase_clips_hd_pngs_and_no_uppercase_clips_dir():
+    Image = pytest.importorskip("PIL.Image")
+    ImageStat = pytest.importorskip("PIL.ImageStat")
+    clips_dir = EPISODE_DIR / "clips"
+    assert clips_dir.is_dir(), f"Expected lowercase clips directory: {clips_dir}"
+    assert not (EPISODE_DIR / "Clips").exists(), "Forbidden uppercase Clips/ directory must not exist"
+
+    scene_bases = {"Scene", "ThreeDScene", "MovingCameraScene"}
+    expected_clips: list[tuple[str, str, Path]] = []
+    for shot_file in sorted(CHAPTERS_DIR.glob("shots*.py")):
+        prefix = f"ch{shot_file.stem[5:7]}"
+        tree = ast.parse(shot_file.read_text(encoding="utf-8"), filename=str(shot_file))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                bases = {
+                    b.id if isinstance(b, ast.Name) else (b.attr if isinstance(b, ast.Attribute) else "")
+                    for b in node.bases
+                }
+                if bases & scene_bases:
+                    expected_clips.append((prefix, node.name, clips_dir / f"{prefix}_{node.name}.png"))
+
+    assert len(expected_clips) == 140, f"Expected 140 declared Scene subclasses, discovered {len(expected_clips)}"
+    for prefix, scene_name, png_path in expected_clips:
+        assert png_path.is_file(), f"Missing HD clip for {prefix}.{scene_name}: {png_path}"
+        assert png_path.stat().st_size > 20_000, f"Clip too small / likely blank: {png_path.name}"
+        with Image.open(png_path) as im:
+            assert im.format == "PNG", f"{png_path.name} is not PNG ({im.format})"
+            assert im.size == (1280, 720), f"{png_path.name} expected 1280x720, got {im.size}"
+            stat = ImageStat.Stat(im.convert("RGB"))
+            assert sum(stat.mean) / 3.0 > 5.0, f"{png_path.name} appears all-black"
+            assert sum(stat.stddev) / 3.0 > 5.0, f"{png_path.name} appears flat/blank"
+
+
+def test_all_14_chapters_zero_forbidden_google_and_minimized_box_wrappers():
+    forbidden_google = "\u063a\u0648\u063a\u0644"
+    script_r36 = EPISODE_DIR / "script-round36.txt"
+    assert forbidden_google not in script_r36.read_text(encoding="utf-8"), "Forbidden غوغل in script-round36.txt"
+
+    chapter_box_rules = {
+        "shots01_opening.py": {"pill", "plaque", "decree_card", "status_chip"},
+        "shots03_cloud.py": {"pill", "plaque", "decree_card", "status_chip"},
+        "shots05_budget.py": {"pill", "plaque", "decree_card", "status_chip"},
+        "shots06_origin.py": {"pill", "plaque", "decree_card", "status_chip"},
+        "shots07_boycott.py": {"label_plate", "pill", "plaque", "dark_band", "info_card"},
+        "shots08_structure.py": {"label_plate", "pill", "plaque", "dark_band", "info_card"},
+        "shots09_science.py": {"label_plate", "pill", "plaque", "dark_band", "info_card"},
+        "shots10_obstacles.py": {"label_plate", "pill", "plaque", "dark_band", "info_card"},
+        "shots02_promises.py": {"label_plate", "plaque", "info_card", "_notification_card"},
+        "shots04_money.py": {"label_plate", "plaque", "info_card", "_notification_card"},
+        "shots11_data.py": {"label_plate", "plaque", "info_card", "_notification_card"},
+        "shots12_supporters.py": {"label_plate", "plaque", "info_card", "_notification_card"},
+        "shots13_gtmi.py": {"label_plate", "plaque", "info_card", "_notification_card"},
+        "shots14_tests.py": {"label_plate", "plaque", "info_card", "_notification_card"},
+    }
+    for fname, forbidden_calls in chapter_box_rules.items():
+        path = CHAPTERS_DIR / fname
+        src = path.read_text(encoding="utf-8")
+        assert forbidden_google not in src, f"Forbidden غوغل found in {fname} (must use كوكل)"
+        tree = ast.parse(src, filename=fname)
+        found = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = node.func.id if isinstance(node.func, ast.Name) else (
+                    node.func.attr if isinstance(node.func, ast.Attribute) else ""
+                )
+                if fn in forbidden_calls:
+                    found.append((getattr(node, "lineno", 0), fn))
+        assert found == [], f"{fname} still uses unnecessary box helper calls: {found}"
+
+
+# ---------------------------------------------------------------------------
+# 6. Evergreen script-round36 & Ch14 Closing, Ch11-14 Retention & Caption Zone
+# ---------------------------------------------------------------------------
+
+def test_evergreen_script_round36_shots14_and_retention_pacing_clean():
+    import re
+    from pipeline import qc_local
+
+    script_text = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8")
+    forbidden_2027 = re.compile(r"(?:في|بسنة|سنة|شباط|آذار|بآذار|حتى|لحد)\s*2027")
+    assert not forbidden_2027.findall(script_text), "Future-dated 2027 phrases found in script-round36.txt"
+
+    src14 = (CHAPTERS_DIR / "shots14_tests.py").read_text(encoding="utf-8")
+    assert "2027" not in src14, "shots14_tests.py still contains future-dated 2027 text"
+    for forbidden in ("كانون الثاني", "أواخر شباط"):
+        assert forbidden not in src14, f"shots14_tests.py contains future-dated closing token {forbidden!r}"
+
+    report = qc_local.check_retention_pacing()
+    assert report["ok"] is True, f"Retention pacing QC failed: {report['violations']}"
+    assert len(report["violations"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("mod_name", "cls_name"),
+    [
+        ("anim11_data", "Chapter11"),
+        ("anim12_supporters", "Chapter12"),
+        ("anim13_gtmi", "Chapter13"),
+        ("anim14_tests", "Chapter14"),
+    ],
+)
+def test_ch11_14_retention_beats_spacing_and_subtle_tension_sfx(mod_name: str, cls_name: str):
+    import importlib
+
+    subtle_sfx = {"riser_swell.wav", "tension_swell.wav", "tension_riser.wav", "sub_drop.wav"}
+    mod = importlib.import_module(f"chapters.{mod_name}")
+    cls = getattr(mod, cls_name)
+    beats = getattr(cls, "RETENTION_BEATS", ())
+    assert len(beats) >= 3
+
+    cue_map = {k: float(t) for k, _w, t in mod.WORD_CUES}
+    scene = cls()
+    scene.init_cues(build_dir=REPO_ROOT)
+    scene.cue_chapter_sfx()
+    sfx_by_label = {ev.get("label"): ev for ev in scene._sfx_events}
+
+    beat_times = []
+    for cue_key, sfx_label, beat_kind in beats:
+        assert cue_key in cue_map and beat_kind
+        beat_times.append(cue_map[cue_key])
+        assert sfx_label in sfx_by_label
+        ev = sfx_by_label[sfx_label]
+        assert Path(str(ev.get("file", ""))).name in subtle_sfx
+        assert float(ev.get("gain_db", 0.0)) <= -20.0
+
+    beat_times.sort()
+    for t0, t1 in zip(beat_times, beat_times[1:]):
+        assert t1 - t0 <= 45.0
+
+
+@pytest.mark.parametrize(
+    ("module_name", "scene_name"),
+    [
+        ("shots07_boycott", "S45BoycottBlocs"),
+        ("shots08_structure", "S54NotFromZero"),
+        ("shots10_obstacles", "S81CommissionCap"),
+        ("shots10_obstacles", "S86SameSlogan"),
+    ],
+)
+def test_key_ch07_10_scenes_clear_bottom_15_percent_caption_zone(
+    module_name: str, scene_name: str, monkeypatch: pytest.MonkeyPatch
+):
+    pytest.importorskip("manim")
+    monkeypatch.setenv("MANIM_PLATE_RESOLUTION", "720p")
+    sc = _construct_dry_run(module_name, scene_name)
+    foreground = [m for m in sc.mobjects if not _is_full_bleed_or_ambient(m)]
+    assert foreground
+    for mob in foreground:
+        assert float(mob.get_bottom()[1]) >= -2.80
+
+
+# ---------------------------------------------------------------------------
+# 7. 14/14 3D Component Coverage & Shots WCAG Contrast AST Guards
+# ---------------------------------------------------------------------------
+
+def test_all_14_chapters_import_and_invoke_3d_builders_and_wcag_guards():
+    import re
+
+    three_d_builders = {
+        "bar_chart_3d",
+        "column_chart_3d",
+        "radial_gauge_3d",
+        "arc_gauge_3d",
+        "orbital_network_3d",
+        "institutional_plaque_3d",
+        "building_tower_3d",
+    }
+    allowed_3d_sources = {"common", "pipeline.common", "components", "components.three_d"}
+    shot_files = sorted(CHAPTERS_DIR.glob("shots*.py"))
+    assert len(shot_files) == 14
+
+    for path in shot_files:
+        src = path.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=path.name)
+        imported_aliases: dict[str, str] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module in allowed_3d_sources:
+                for alias in node.names:
+                    if alias.name in three_d_builders:
+                        imported_aliases[alias.asname or alias.name] = alias.name
+        assert imported_aliases, f"{path.name} missing 3D builder import"
+
+        called = set()
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Call):
+                        if isinstance(sub.func, ast.Name) and sub.func.id in imported_aliases:
+                            called.add(imported_aliases[sub.func.id])
+                        elif isinstance(sub.func, ast.Attribute) and sub.func.attr in three_d_builders:
+                            called.add(sub.func.attr)
+        assert called, f"{path.name} imports 3D builders but never invokes them in a Scene"
+
+    hex_re = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+    for fname in ("shots10_obstacles.py", "shots11_data.py", "shots12_supporters.py"):
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        assert not hex_re.findall(src), f"Hardcoded hex literal found in {fname}"
+        tree = ast.parse(src, filename=fname)
+        imported_tokens = set()
+        ensure_calls = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module in ("components.tokens", "theme", "pipeline.theme"):
+                imported_tokens.update(a.name for a in node.names)
+            elif isinstance(node, ast.Call):
+                fn = node.func.id if isinstance(node.func, ast.Name) else (
+                    node.func.attr if isinstance(node.func, ast.Attribute) else ""
+                )
+                if fn == "ensure_contrast":
+                    ensure_calls += 1
+        assert "C" in imported_tokens and "ensure_contrast" in imported_tokens
+        assert ensure_calls >= 1

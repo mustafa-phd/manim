@@ -28,13 +28,11 @@ def ensure_episode_on_sys_path(episode_dir: Path | str = EPISODE_DIR) -> Path:
 _SUBMODULES = frozenset({
     "align",
     "align_sentences",
-    "arabic_text",
     "audio_master",
     "build_video",
     "captions",
     "common",
     "episode",
-    "episode_facts",
     "finalize",
     "localization_and_publish",
     "media_selector",
@@ -43,7 +41,6 @@ _SUBMODULES = frozenset({
     "qc_local",
     "realmedia",
     "shot_discovery",
-    "theme",
     "thumbnail_gen",
 })
 

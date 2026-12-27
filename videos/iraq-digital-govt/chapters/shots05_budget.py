@@ -11,7 +11,7 @@ from pipeline.common import (CORAL, GOLD, SKY, TEAL, big, bignum, clamp_safe, cl
 from components.shot_helpers import (CH05_PLATES, H as H, SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, W as W, bar_rect,
                                      clamp_container, container)
-from pipeline.theme import C
+from components.tokens import C
 
 CREAM = C.CREAM
 

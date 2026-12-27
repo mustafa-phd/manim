@@ -15,7 +15,7 @@ from components.shot_helpers import (CH02_PLATES, H as H, SMPTE_SIDE_BUFF,
                                      clamp_container, path_mob,
                                      shot_big as big, shot_bignum as bignum,
                                      shot_counter as counter, support_icon)
-from pipeline.theme import C
+from components.tokens import C
 
 CREAM = C.CREAM
 MUTED = C.TEXT_MUTED

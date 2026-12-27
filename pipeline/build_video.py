@@ -654,7 +654,7 @@ def run_preflight(
 
     # 5. WCAG 2.2 AA palette gate
     try:
-        theme_mod = import_fn("pipeline.theme")
+        theme_mod = import_fn("components.tokens")
         pairs = theme_mod.validate_all_wcag_pairs()
         checks.append({
             "name": "theme:wcag_palette",
@@ -669,7 +669,7 @@ def run_preflight(
             "required": True,
             "ok": False,
             "detail": str(exc),
-            "fix": "Run `python3 pipeline/theme.py` and fix failing WCAG 2.2 AA color tokens",
+            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs; validate_all_wcag_pairs()'` and fix failing WCAG 2.2 AA color tokens",
         })
 
     # 6. Canonical script for the selected episode

@@ -665,3 +665,75 @@ def test_makefile_profile_targets_route_lossless_mezzanine(target, expected_prof
     proc_prores = subprocess.run(["make", "-s", "youtube-8k60", "DRY_RUN=1", "MEZZANINE_CODEC=prores"], cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=30, check=False)
     assert proc_prores.returncode == 0
     assert json.loads(proc_prores.stdout)["export_source"].endswith("_master_mezzanine.mov")
+
+
+# ---------------------------------------------------------------------------
+# 6. Canonical HD clips/ Discovery, Export, Resume & Facade Shim Removal
+# ---------------------------------------------------------------------------
+
+def test_clip_discovery_export_resume_and_dry_run_makefile(tmp_path: Path, monkeypatch, capsys):
+    Image = pytest.importorskip("PIL.Image")
+    from pipeline import build_video
+
+    assert build_video.clip_filename_for_shot("videos/iraq-digital-govt/chapters/shots01_opening.py", "S01Hook") == "ch01_S01Hook.png"
+    assert build_video.clip_filename_for_shot("shots14_tests.py", "S117FinalQ") == "ch14_S117FinalQ.png"
+    clips_dir = build_video.resolve_episode_clips_dir(repo_root=REPO_ROOT)
+    assert clips_dir == REPO_ROOT / "videos" / "iraq-digital-govt" / "clips"
+    assert build_video._is_repo_shot_images_path(clips_dir / "ch01_S01Hook.png") is True
+    assert build_video._is_repo_shot_images_path(REPO_ROOT / "videos" / "iraq-digital-govt" / "Clips" / "ch01_S01Hook.png") is False
+
+    all_targets = build_video.discover_episode_clip_targets(repo_root=REPO_ROOT)
+    assert len(all_targets) == 140
+    with pytest.raises(ValueError, match="Unknown shot class"):
+        build_video.discover_episode_clip_targets(repo_root=REPO_ROOT, shots=["DoesNotExistScene999"])
+
+    ep_root = tmp_path / "videos" / "demo-ep"
+    (ep_root / "chapters").mkdir(parents=True)
+    (ep_root / "chapters" / "shots01_intro.py").write_text(
+        "class Scene: pass\nclass S01Alpha(Scene):\n    pass\nclass S02Beta(Scene):\n    pass\n",
+        encoding="utf-8",
+    )
+
+    seen_cmds: list[list[str]] = []
+
+    def _fake_run(cmd, cwd=None, env=None, check=True, timeout=None):
+        seen_cmds.append(list(cmd))
+        media_dir = Path(cmd[cmd.index("--media_dir") + 1])
+        scene_name = cmd[-1]
+        size = (1280, 720) if scene_name == "S01Alpha" else (1920, 1080)
+        out = media_dir / "images" / "shots01_intro" / f"{scene_name}_ManimCE_v0.22.1.png"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", size, (18, 0, 43)).save(out, format="PNG")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
+    monkeypatch.setattr(build_video.subprocess, "run", _fake_run)
+    res1 = build_video.export_episode_clips(episode="demo-ep", repo_root=tmp_path, workers=2, resume=False)
+    assert res1["exported"] == ["S01Alpha", "S02Beta"]
+    for fname in ("ch01_S01Alpha.png", "ch01_S02Beta.png"):
+        with Image.open(ep_root / "clips" / fname) as im:
+            assert im.size == (1280, 720)
+
+    seen_cmds.clear()
+    res2 = build_video.export_episode_clips(episode="demo-ep", repo_root=tmp_path, workers=1, resume=True)
+    assert res2["exported"] == [] and res2["skipped"] == ["S01Alpha", "S02Beta"] and seen_cmds == []
+
+    build_video.main(["--export-clips", "--chapter", "1", "--dry-run"])
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["export_clips"] is True and plan["clips_resolution"] == "1280x720"
+    assert plan["clips_dir"].endswith("videos/iraq-digital-govt/clips")
+
+    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "CLIPS_DIR            ?= $(EPISODE_DIR)/clips" in mk and "/Clips" not in mk
+    assert "export-clips:" in mk and "audit-clips:" in mk
+
+
+def test_removed_pipeline_passthrough_shims_and_load_episode_facts():
+    from pipeline import episode
+
+    for removed in ("episode_facts.py", "arabic_text.py", "theme.py"):
+        assert not (PIPELINE_DIR / removed).exists(), f"Redundant shim still exists: pipeline/{removed}"
+
+    facts = episode.load_episode_facts()
+    assert facts is not None
+    assert hasattr(facts, "ECOMMERCE_SALES_AR") and hasattr(facts, "find_stale_figures")

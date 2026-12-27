@@ -9,7 +9,7 @@ from pipeline.common import (CORAL, GOLD, TEAL, VIOLET, big, bignum,
                     building_tower_3d, clamp_safe, deep_icon, fit,
                     frame_3d_safe, rtl_row)
 from components.shot_helpers import CH05_PLATES
-from pipeline.theme import C
+from components.tokens import C
 
 CREAM = C.CREAM
 

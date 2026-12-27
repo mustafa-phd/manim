@@ -19,7 +19,7 @@ from components.shot_helpers import (ch08_plate as plate,
                                      pulse, shot_big as big,
                                      shot_bignum as bignum)
 from pipeline.realmedia import bg, card, glow, split
-from pipeline.theme import C, ensure_contrast
+from components.tokens import C, ensure_contrast
 
 A = "ch08_10/"
 CREAM = C.CREAM

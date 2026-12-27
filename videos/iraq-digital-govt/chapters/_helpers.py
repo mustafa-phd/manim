@@ -19,7 +19,7 @@ from components.shot_helpers import (
     show_shot as _show_shot,
 )
 from pipeline.common import GOLD, fit, pct_num
-from pipeline.theme import C
+from components.tokens import C
 
 lock_2d_hud = partial(_lock_2d_hud, replace=True)
 show_cued = partial(_show_shot, lock_hud=True)

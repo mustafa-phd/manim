@@ -8,7 +8,7 @@ from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                cine_cued_hud as cine, framed_portrait_clean,
                                play_pill_rehook as _play_rehook_beat)
-from pipeline.arabic_text import pop_in
+from components.arabic import pop_in
 from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                              VIOLET, bar_chart_3d, big, bignum, clamp_safe,
                              deep_icon, fit, frame_3d_safe, icon,
@@ -17,7 +17,7 @@ from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
 from components.shot_helpers import (CH05_PLATES, SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, bar_rect,
                                      clamp_container)
-from pipeline.theme import C
+from components.tokens import C
 
 CREAM = C.CREAM
 INK = C.SURFACE

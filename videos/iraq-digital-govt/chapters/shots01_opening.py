@@ -37,7 +37,7 @@ from components.shot_helpers import (
     shot_big as big,
     shot_bignum as bignum,
 )
-from pipeline.arabic_text import pop_in, write_rtl
+from components.arabic import pop_in, write_rtl
 from pipeline.common import (
     CORAL,
     GOLD,
@@ -63,7 +63,7 @@ from pipeline.realmedia import (
     glow,
     make_gauge_dynamic,
 )
-from pipeline.theme import C
+from components.tokens import C
 
 CREAM = C.CREAM
 

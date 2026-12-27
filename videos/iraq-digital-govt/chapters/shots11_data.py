@@ -14,7 +14,7 @@ from components.cards import paper_sheet
 from components.shot_helpers import (CH11_PLATES, H as H, W as W,
                                      shot_big as big,
                                      shot_bignum as bignum)
-from pipeline.theme import C, ensure_contrast, hex_to_rgb as _hex_rgb
+from components.tokens import C, ensure_contrast, hex_to_rgb as _hex_rgb
 
 CREAM = C.CREAM
 _transition = transition_plate

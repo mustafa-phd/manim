@@ -60,31 +60,17 @@ except ImportError:
 
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
 
-# Core 12 workspace test suites (kept exact for backwards-compatible test_media_and_plates.py contract)
+# Canonical 6 domain test suites
 ROOT_TEST_SUITES = (
-    "tests/test_all_shots_4k_backgrounds.py",
-    "tests/test_thumbnails.py",
-    "tests/test_theme_and_components.py",
-    "tests/test_domains_and_scripts.py",
-    "tests/test_brand_and_sources.py",
-    "tests/test_audio_and_workflow.py",
-    "tests/test_media_and_plates.py",
-    "tests/test_video_pipeline.py",
-    "tests/test_chapter_sync.py",
-    "tests/test_font_and_disclaimer_enforcement.py",
-    "tests/test_logo_rendering.py",
-    "tests/test_typography_and_visual_rebuilds.py",
+    "tests/test_suite_captions_seo.py",
+    "tests/test_suite_chapters_shots.py",
+    "tests/test_suite_components.py",
+    "tests/test_suite_media_thumbnails.py",
+    "tests/test_suite_pipeline_build.py",
+    "tests/test_suite_qc_perf_security.py",
 )
 
-# Extended Wave 3 / Wave 4B / Wave 6C / Wave 6D / Wave 9B root test suites
-EXTENDED_ROOT_TEST_SUITES = (
-    "tests/test_growth_and_localization.py",
-    "tests/test_retention_hook_endscreen.py",
-    "tests/test_cli_security_qc_gate.py",
-    "tests/test_me_stems_and_live_qc.py",
-    "tests/test_media_selector_semantic_4k.py",
-    "tests/test_wave9b_real_media_qc_ocr.py",
-)
+EXTENDED_ROOT_TEST_SUITES: tuple[str, ...] = ()
 
 
 def discover_root_test_suites(repo_root=REPO_ROOT):
@@ -152,8 +138,8 @@ MAX_STATIC_HOLD_SECONDS = 4.0
 STRICT_HOLD_SHOT_FILES = ("shots11_data.py", "shots14_tests.py")
 STRICT_STATIC_HOLD_SECONDS = 1.0
 CORE_MODULES = (
-    "pipeline.theme",
-    "pipeline.arabic_text",
+    "components.tokens",
+    "components.arabic",
     "pipeline.audio_master",
     "pipeline.build_video",
     "components",
@@ -1744,7 +1730,7 @@ def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35):
 
 def check_wcag_contrast():
     """Verify exhaustive WCAG 2.2 AA contrast across the main 16:9 theme palette."""
-    from pipeline import theme
+    from components import tokens as theme
 
     try:
         pairs = theme.validate_all_wcag_pairs()

@@ -13,7 +13,7 @@ from pipeline.common import (CORAL, GOLD, GREEN, HEADLINE_MAX_WIDTH, SKY, TEAL,
                     rtl_waffle_grid as waffle)
 from components.shot_helpers import (CH11_PLATES, gauge,
                                      shot_big as big, shot_bignum as bignum)
-from pipeline.theme import C
+from components.tokens import C
 
 CREAM = C.CREAM
 _CAPTION_FLOOR_Y = -2.75
