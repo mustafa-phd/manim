@@ -25,8 +25,12 @@ import time
 from fractions import Fraction
 from pathlib import Path
 
-from _helpers import safe_ffmpeg_io_path as _safe_ffmpeg_io_path
-from mp4_atoms import inspect_mp4
+try:
+    from _helpers import run_subprocess, safe_ffmpeg_io_path as _safe_ffmpeg_io_path
+    from mp4_atoms import inspect_mp4
+except ImportError:  # pragma: no cover
+    from template.scripts._helpers import run_subprocess, safe_ffmpeg_io_path as _safe_ffmpeg_io_path
+    from template.scripts.mp4_atoms import inspect_mp4
 
 STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
     "youtube": (-14.0, -1.0, 1.0),   # web / YouTube playback normalisation (~ -14 LUFS)
@@ -39,10 +43,7 @@ DEFAULT_FFMPEG_TIMEOUT = 120
 
 
 def run(cmd, check=True, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
-    if check and p.returncode:
-        sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{p.stderr[-1500:]}")
-    return p
+    return run_subprocess(cmd, check=check, timeout=timeout, stderr_tail=1500)
 
 
 def probe(path):
