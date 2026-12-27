@@ -42,7 +42,10 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent
-SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
+EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
+if str(EPISODE_DIR) not in sys.path:
+    sys.path.insert(1 if str(REPO_ROOT) in sys.path else 0, str(EPISODE_DIR))
+SCRIPT_PATH = EPISODE_DIR / "script-round36.txt"
 BUILD_DIR = REPO_ROOT / "build"
 DELIVER_DIR = REPO_ROOT / "deliver"
 MEDIA_DIR = REPO_ROOT / "media"
@@ -63,48 +66,48 @@ DEFAULT_SHOT_RENDER_TIMEOUT = 300
 DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
 DEFAULT_PACKAGE_TIMEOUT = 300
 
-SHORTS_SCENE_FILE = REPO_ROOT / "video" / "shorts" / "scene.py"
+SHORTS_SCENE_FILE = REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py"
 DEFAULT_SHORT_SCENE = "IraqTrillionShortScene"
 LOCALIZATION_SCRIPT = REPO_ROOT / "scripts" / "localization_and_publish.py"
 
 DEFAULT_SMOKE_TARGETS = [
-    ("video/chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
-    ("video/chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
-    ("video/chapters/shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
+    ("videos/iraq-digital-govt/chapters/shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
+    ("videos/iraq-digital-govt/chapters/shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png"),
+    ("videos/iraq-digital-govt/chapters/shots13_gtmi.py", "S105Engagement25", "smoke_S105Engagement25.png"),
 ]
 
 CHAPTERS = [
-    (1, "video/chapters/anim01_opening.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
-    (2, "video/chapters/anim02_promises.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
-    (3, "video/chapters/anim03_cloud.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
-    (4, "video/chapters/anim04_money.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
-    (5, "video/chapters/anim05_budget.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
-    (6, "video/chapters/anim06_origin.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
-    (7, "video/chapters/anim07_boycott.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
-    (8, "video/chapters/anim08_structure.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
-    (9, "video/chapters/anim09_science.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
-    (10, "video/chapters/anim10_obstacles.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
-    (11, "video/chapters/anim11_data.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
-    (12, "video/chapters/anim12_supporters.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
-    (13, "video/chapters/anim13_gtmi.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
-    (14, "video/chapters/anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
+    (1, "videos/iraq-digital-govt/chapters/anim01_opening.py", "Chapter01", "الافتتاح: الوعد والقانون والضرائب"),
+    (2, "videos/iraq-digital-govt/chapters/anim02_promises.py", "Chapter02", "وعود المواطن: عراق باس، بوابة أور، صفر نقد"),
+    (3, "videos/iraq-digital-govt/chapters/anim03_cloud.py", "Chapter03", "السحابة العراقية: تطوير أم تكرار؟"),
+    (4, "videos/iraq-digital-govt/chapters/anim04_money.py", "Chapter04", "حسابات التجارة الإلكترونية وضرائب التطبيقات"),
+    (5, "videos/iraq-digital-govt/chapters/anim05_budget.py", "Chapter05", "المقارنة بموازنة الدولة الفعلية 2025"),
+    (6, "videos/iraq-digital-govt/chapters/anim06_origin.py", "Chapter06", "كيف ومتى وُلدت الوزارة؟ السيرة والروايتان"),
+    (7, "videos/iraq-digital-govt/chapters/anim07_boycott.py", "Chapter07", "جلسة التصويت والمقاطعة وكلفة التشكيلات"),
+    (8, "videos/iraq-digital-govt/chapters/anim08_structure.py", "Chapter08", "هيكل الوزارة وقرار 590 واختفاء العلوم والتكنولوجيا"),
+    (9, "videos/iraq-digital-govt/chapters/anim09_science.py", "Chapter09", "أزمة هيئة البحث العلمي والطعن بالمحكمة الاتحادية"),
+    (10, "videos/iraq-digital-govt/chapters/anim10_obstacles.py", "Chapter10", "عقبات الواقع وصراع الصلاحيات والسيادة الرقمية"),
+    (11, "videos/iraq-digital-govt/chapters/anim11_data.py", "Chapter11", "أمن البيانات الحساسة وغياب قانون حماية البيانات"),
+    (12, "videos/iraq-digital-govt/chapters/anim12_supporters.py", "Chapter12", "حجة مؤيدي الوزارة وحدودها العملية"),
+    (13, "videos/iraq-digital-govt/chapters/anim13_gtmi.py", "Chapter13", "مؤشر البنك الدولي GTMI 2025 ومقارنة السعودية والأردن"),
+    (14, "videos/iraq-digital-govt/chapters/anim14_tests.py", "Chapter14", "الاختبارات الثلاثة العملية والخلاصة"),
 ]
 
 CHAPTER_SHOT_DEPS = {
-    1: ("video/chapters/shots01_opening.py",),
-    2: ("video/chapters/shots02_promises.py",),
-    3: ("video/chapters/shots03_cloud.py",),
-    4: ("video/chapters/shots04_money.py",),
-    5: ("video/chapters/shots05_budget.py", "video/chapters/shots04_money.py"),
-    6: ("video/chapters/shots06_origin.py",),
-    7: ("video/chapters/shots07_boycott.py",),
-    8: ("video/chapters/shots08_structure.py",),
-    9: ("video/chapters/shots09_science.py",),
-    10: ("video/chapters/shots10_obstacles.py",),
-    11: ("video/chapters/shots11_data.py",),
-    12: ("video/chapters/shots12_supporters.py",),
-    13: ("video/chapters/shots13_gtmi.py",),
-    14: ("video/chapters/shots14_tests.py",),
+    1: ("videos/iraq-digital-govt/chapters/shots01_opening.py",),
+    2: ("videos/iraq-digital-govt/chapters/shots02_promises.py",),
+    3: ("videos/iraq-digital-govt/chapters/shots03_cloud.py",),
+    4: ("videos/iraq-digital-govt/chapters/shots04_money.py",),
+    5: ("videos/iraq-digital-govt/chapters/shots05_budget.py", "videos/iraq-digital-govt/chapters/shots04_money.py"),
+    6: ("videos/iraq-digital-govt/chapters/shots06_origin.py",),
+    7: ("videos/iraq-digital-govt/chapters/shots07_boycott.py",),
+    8: ("videos/iraq-digital-govt/chapters/shots08_structure.py",),
+    9: ("videos/iraq-digital-govt/chapters/shots09_science.py",),
+    10: ("videos/iraq-digital-govt/chapters/shots10_obstacles.py",),
+    11: ("videos/iraq-digital-govt/chapters/shots11_data.py",),
+    12: ("videos/iraq-digital-govt/chapters/shots12_supporters.py",),
+    13: ("videos/iraq-digital-govt/chapters/shots13_gtmi.py",),
+    14: ("videos/iraq-digital-govt/chapters/shots14_tests.py",),
 }
 
 from pipeline import audio_master
@@ -321,8 +324,8 @@ def run_preflight(
             "fix": "Run `python3 pipeline/theme.py` and fix failing WCAG 2.2 AA color tokens",
         })
 
-    # 6. Canonical script (video/script-round36.txt)
-    script_file = root / "video" / "script-round36.txt"
+    # 6. Canonical script (videos/iraq-digital-govt/script-round36.txt)
+    script_file = root / "videos" / "iraq-digital-govt" / "script-round36.txt"
     if script_file.is_file() and script_file.stat().st_size > 0:
         line_count = len([ln for ln in script_file.read_text(encoding="utf-8").splitlines() if ln.strip()])
         checks.append({
@@ -338,7 +341,7 @@ def run_preflight(
             "required": True,
             "ok": False,
             "detail": f"Missing or empty canonical script: {script_file}",
-            "fix": "Restore video/script-round36.txt before building",
+            "fix": "Restore videos/iraq-digital-govt/script-round36.txt before building",
         })
 
     # 7. Asset manifest integrity (assets/media_manifest.json)
@@ -447,7 +450,7 @@ def build_chapter_alignment_manifest(
     chapter_word_cues: dict[str, list] = {}
     for ch_num, anim_fname, _cls_name, _title in CHAPTERS:
         ch_id = f"ch{ch_num:02d}"
-        mod = importlib.import_module(f"video.chapters.{Path(anim_fname).stem}")
+        mod = importlib.import_module(f"chapters.{Path(anim_fname).stem}")
         chapter_word_cues[ch_id] = list(getattr(mod, "WORD_CUES", ()))
 
     # Monotonic cross-chapter alignment cursor: repeated Arabic words never jump backward
@@ -494,7 +497,7 @@ def build_chapter_alignment_manifest(
 # ---------------------------------------------------------------------------
 
 def generate_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR, wps=2.35):
-    """Build Arabic SRT and WebVTT captions from video/script-round36.txt
+    """Build Arabic SRT and WebVTT captions from videos/iraq-digital-govt/script-round36.txt
     strictly complying with Netflix Arabic Timed Text rules (<=42 CPL, <=2 lines,
     <=20 CPS, 0.833-7.0s duration, >=2-frame gap, no trailing function word)."""
     return audio_master.generate_captions_for_profile(
@@ -524,7 +527,7 @@ def resolve_short_entry(scene_or_slug: str = DEFAULT_SHORT_SCENE) -> tuple[str, 
     Returns `(slug, scene_class_name, scene_cls)`.
     """
     _ensure_repo_root_import_order()
-    from video.shorts.scene import SHORTS_CATALOG, get_short_scene
+    from shorts.scene import SHORTS_CATALOG, get_short_scene
 
     scene_cls = get_short_scene(scene_or_slug)
     for slug, entry in SHORTS_CATALOG.items():
@@ -547,7 +550,7 @@ def generate_short_captions(
     max_cps: float = 20.0,
     isolated: bool | None = None,
 ):
-    """Export scene-bound Shorts SRT & WebVTT captions headlessly from `video/shorts/scene.py`.
+    """Export scene-bound Shorts SRT & WebVTT captions headlessly from `videos/iraq-digital-govt/shorts/scene.py`.
 
     Resolves `scene_name` by catalog slug, `short_id`, or class name without instantiating a
     Manim renderer, writes per-Short isolated files `captions_short_<slug>.<lang>.{srt,vtt}`
@@ -558,7 +561,7 @@ def generate_short_captions(
     import importlib.util
 
     _ensure_repo_root_import_order()
-    from video.shorts.captions import validate_webvtt
+    from shorts.captions import validate_webvtt
 
     slug, cls_name, scene_cls = resolve_short_entry(scene_name)
     cues = scene_cls.build_caption_cues(max_cpl=max_cpl)
@@ -611,7 +614,7 @@ def generate_all_short_captions(
 ) -> dict[str, tuple[Path, Path, int, list[tuple[int, str]]]]:
     """Batch-export isolated captions for all 5 cataloged Shorts."""
     _ensure_repo_root_import_order()
-    from video.shorts.scene import SHORTS_CATALOG
+    from shorts.scene import SHORTS_CATALOG
 
     results: dict[str, tuple[Path, Path, int, list[tuple[int, str]]]] = {}
     for slug in SHORTS_CATALOG:
@@ -739,11 +742,11 @@ def compute_chapter_content_hash(
     dep_files: list[Path] = [
         root / anim_fname,
         *[root / sname for sname in CHAPTER_SHOT_DEPS.get(chapter_num, ())],
-        root / "video" / "chapters" / "anim_base.py",
+        root / "videos" / "iraq-digital-govt" / "chapters" / "anim_base.py",
         root / "pipeline" / "theme.py",
         root / "pipeline" / "arabic_text.py",
         root / "pipeline" / "common.py",
-        root / "video" / "episode_facts.py",
+        root / "videos" / "iraq-digital-govt" / "episode_facts.py",
         root / "pipeline" / "realmedia.py",
         *component_files,
         root / "assets" / "media_manifest.json",
@@ -928,7 +931,7 @@ def render_chapters_parallel(
         raise ValueError(f"workers must be >= 1, got {workers}")
     root = Path(repo_root)
     st_path = Path(state_path) if state_path is not None else (root / "build" / "chapter_build_state.json")
-    out_dir = Path(output_dir) if output_dir is not None else (root / "build" / "video" / "chapters" / mode)
+    out_dir = Path(output_dir) if output_dir is not None else (root / "build" / "videos" / "iraq-digital-govt" / "chapters" / mode)
 
     state = load_build_state(st_path)
     results: dict[int, Path] = {}
@@ -1085,7 +1088,7 @@ def build_master_sfx_timeline(
             cls_name = f"Chapter{num:02d}"
             found = None
             for mode_dir in ("master", "preview", "draft"):
-                cand = bdir / "video" / "chapters" / mode_dir / f"{cls_name}.mp4"
+                cand = bdir / "videos" / "iraq-digital-govt" / "chapters" / mode_dir / f"{cls_name}.mp4"
                 if cand.is_file():
                     found = cand
                     break
@@ -1241,7 +1244,7 @@ def discover_shot_classes(repo_root=REPO_ROOT):
     by_name = {}
     by_file = {}
     shot_candidates = sorted(
-        list((root / "video" / "chapters").glob("shots*.py")) if (root / "video" / "chapters").is_dir() else []
+        list((root / "videos" / "iraq-digital-govt" / "chapters").glob("shots*.py")) if (root / "videos" / "iraq-digital-govt" / "chapters").is_dir() else []
     ) + sorted(root.glob("shots*.py"))
     for p in shot_candidates:
         rel_name = p.relative_to(root).as_posix()
@@ -1353,7 +1356,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
 
     # Untracked shots*.py files count as modified
     rc_untracked, out_untracked = _git_run(
-        ["ls-files", "--others", "--exclude-standard", "--", "video/chapters/shots*.py", "shots*.py"],
+        ["ls-files", "--others", "--exclude-standard", "--", "videos/iraq-digital-govt/chapters/shots*.py", "shots*.py"],
         repo_root=repo_root,
     )
     if rc_untracked == 0:
@@ -1364,7 +1367,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
 
     if base_ref:
         rc, diff_out = _git_run(
-            ["diff", "-M", "--unified=0", base_ref, "--", "video/chapters/shots*.py", "shots*.py"],
+            ["diff", "-M", "--unified=0", base_ref, "--", "videos/iraq-digital-govt/chapters/shots*.py", "shots*.py"],
             repo_root=repo_root,
         )
         if rc == 0 and diff_out:
@@ -1372,7 +1375,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
         return matched
 
     # 1. Working tree & staged changes vs HEAD
-    rc, diff_wt = _git_run(["diff", "-M", "--unified=0", "HEAD", "--", "video/chapters/shots*.py", "shots*.py"], repo_root=repo_root)
+    rc, diff_wt = _git_run(["diff", "-M", "--unified=0", "HEAD", "--", "videos/iraq-digital-govt/chapters/shots*.py", "shots*.py"], repo_root=repo_root)
     if rc == 0 and diff_wt:
         _add(parse_git_diff_modified_shots(diff_wt, by_file))
     if matched:
@@ -1390,7 +1393,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT):
         if rc_mb == 0 and mb_sha:
             if mb_sha != head_sha:
                 rc_br, diff_br = _git_run(
-                    ["diff", "-M", "--unified=0", f"{mb_sha}..HEAD", "--", "video/chapters/shots*.py", "shots*.py"],
+                    ["diff", "-M", "--unified=0", f"{mb_sha}..HEAD", "--", "videos/iraq-digital-govt/chapters/shots*.py", "shots*.py"],
                     repo_root=repo_root,
                 )
                 if rc_br == 0 and diff_br:
@@ -1796,7 +1799,7 @@ def build_native_short_cmd(
     """Build a Manim command to render directly from the native 9:16 `shorts/` package.
     Accepts catalog slugs (`short01_cash_vs_tech`), `short_id`s (`short01`), or class names."""
     root = Path(repo_root)
-    scene_file = root / "video" / "shorts" / "scene.py"
+    scene_file = root / "videos" / "iraq-digital-govt" / "shorts" / "scene.py"
     resolved_cls = str(scene_name)
     try:
         _, resolved_cls, _ = resolve_short_entry(scene_name)
@@ -1825,10 +1828,10 @@ def render_native_short(
     timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
     repo_root: str | Path = REPO_ROOT,
 ) -> Path:
-    """Render a native 9:16 vertical Short directly from `video/shorts/scene.py` without `--video`.
+    """Render a native 9:16 vertical Short directly from `videos/iraq-digital-govt/shorts/scene.py` without `--video`.
     Resolves catalog slugs, `short_id`s, or class names cleanly."""
     root = Path(repo_root)
-    scene_file = root / "video" / "shorts" / "scene.py"
+    scene_file = root / "videos" / "iraq-digital-govt" / "shorts" / "scene.py"
     if not scene_file.is_file():
         raise FileNotFoundError(f"Native 9:16 Shorts scene file not found: {scene_file}")
 
@@ -1872,7 +1875,7 @@ def export_all_shorts(
     """Batch-export all 5 cataloged Shorts with per-Short isolated caption files
     (`deliver/captions_short_<slug>.ar.{srt,vtt}`) and native 9:16 videos."""
     _ensure_repo_root_import_order()
-    from video.shorts.scene import SHORTS_CATALOG
+    from shorts.scene import SHORTS_CATALOG
 
     res_str = "2160,3840" if is_4k else "1080,1920"
     fps_val = 60 if is_4k else 30
@@ -2045,7 +2048,7 @@ def render_all_shorts(
     with optional caption burn-in (`burn_captions=True`).
     """
     _ensure_repo_root_import_order()
-    from video.shorts.scene import SHORTS_CATALOG
+    from shorts.scene import SHORTS_CATALOG
 
     dest_dir = Path(out_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -2388,11 +2391,11 @@ def main(argv: list[str] | None = None):
         const="__DEFAULT__",
         default=None,
         metavar="SLUG|all",
-        help="Render native 9:16 vertical Short from video.shorts/ (optional catalog slug/id/class or 'all'; or legacy crop fallback if --video is given).",
+        help="Render native 9:16 vertical Short from shorts/ (optional catalog slug/id/class or 'all'; or legacy crop fallback if --video is given).",
     )
     parser.add_argument("--short-4k", action="store_true", help="Render native 9:16 vertical Short at 2160x3840 @ 60fps.")
     parser.add_argument("--short-all", action="store_true", help="Batch-render all 5 cataloged native 9:16 Shorts (or batch-export all 5 captions with --short-captions).")
-    parser.add_argument("--short-scene", default=DEFAULT_SHORT_SCENE, help="Native 9:16 Shorts catalog slug, short_id, or scene class in video/shorts/scene.py.")
+    parser.add_argument("--short-scene", default=DEFAULT_SHORT_SCENE, help="Native 9:16 Shorts catalog slug, short_id, or scene class in videos/iraq-digital-govt/shorts/scene.py.")
     parser.add_argument("--localize", action="store_true", help="Run scripts/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
     parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums, chapters, metadata & sources via package_delivery.py.")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")

@@ -20,7 +20,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from pipeline.arabic_text import AR_FONT
-from video.shorts.theme import (
+from shorts.theme import (
     BOTTOM_EXCLUSION_RATIO,
     DARK_INDIGO,
     GOLD,

@@ -32,7 +32,7 @@ from components.sync import (
     load_cue_times,
 )
 
-SCRIPT_TEXT = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8")
+SCRIPT_TEXT = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8")
 
 CHAPTER_SPECS = [
     ("anim01_opening", "Chapter01", "ch01"),
@@ -60,7 +60,7 @@ CHAPTER_SPECS = [
 def test_all_14_chapters_subclass_synced_chapter_scene_and_have_script_grounded_word_cues(
     mod_name, cls_name, ch_id
 ):
-    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
 
     assert issubclass(cls, SyncedChapterScene)
@@ -84,7 +84,7 @@ def test_all_14_chapters_subclass_synced_chapter_scene_and_have_script_grounded_
         assert key not in seen_keys, f"Duplicate cue key {key!r} in {mod_name}"
         seen_keys.add(key)
         assert isinstance(word, str) and word.strip(), f"Empty cue word for {key} in {mod_name}"
-        assert word in SCRIPT_TEXT, f"Cue word {word!r} ({key}) in {mod_name} not found in video/script-round36.txt"
+        assert word in SCRIPT_TEXT, f"Cue word {word!r} ({key}) in {mod_name} not found in videos/iraq-digital-govt/script-round36.txt"
         assert isinstance(t, (int, float)) and t >= 0.0
         assert t > prev_t, f"Non-monotonic cue timestamp at {key} ({t} <= {prev_t}) in {mod_name}"
         prev_t = float(t)
@@ -102,7 +102,7 @@ def test_single_canonical_load_cue_times_no_duplicates():
     assert common.load_cue_times is load_cue_times
 
     # AST check: zero duplicate `def load_cue_times` outside components/sync.py
-    checked_files = list((REPO_ROOT / "video" / "chapters").glob("anim*.py")) + list((REPO_ROOT / "components").glob("*.py"))
+    checked_files = list((REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters").glob("anim*.py")) + list((REPO_ROOT / "components").glob("*.py"))
     defs = []
     for pf in checked_files:
         tree = ast.parse(pf.read_text(encoding="utf-8"), filename=str(pf))
@@ -208,7 +208,7 @@ def test_audio_alignment_handoff_build_video_to_synced_scene(tmp_path, monkeypat
 
     # Verify deterministic MANIM_ALIGNMENT_JSON env handoff into SyncedChapterScene
     monkeypatch.setenv(ALIGNMENT_ENV_VAR, str(manifest_path))
-    from video.chapters import anim01_opening
+    from chapters import anim01_opening
     scene = anim01_opening.Chapter01()
     cues, src = scene.init_cues(strict=True)
     assert src == "asr"
@@ -514,7 +514,7 @@ def test_3d_camera_focus_push_clamping_and_fixed_hud_safety():
         ("anim13_gtmi", "Chapter13", "S108SaudiJordan"),
         ("anim14_tests", "Chapter14", "S111ThreeTests"),
     ):
-        cls = getattr(importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}"), cls_name)
+        cls = getattr(importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}"), cls_name)
         assert expected_shot in cls.CAMERA_FOCUS_PUSHES
 
 
@@ -602,7 +602,7 @@ def test_build_video_preflight_pass_and_actionable_failures(tmp_path):
 
 def test_build_video_parallel_workers_and_resumable_incremental_builds(tmp_path):
     state_path = tmp_path / "chapter_build_state.json"
-    out_dir = tmp_path / "video" / "chapters"
+    out_dir = tmp_path / "videos" / "iraq-digital-govt" / "chapters"
     out_dir.mkdir(parents=True)
     rendered_calls = []
 

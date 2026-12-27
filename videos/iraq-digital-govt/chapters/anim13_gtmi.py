@@ -1,6 +1,9 @@
 """Chapter 13 animated — word-cue forced-alignment synchronisation & 3D focus push."""
-from video.chapters.anim_base import ChapterDriver, focus
-from video.chapters import shots13_gtmi as s
+from pipeline import ensure_episode_on_sys_path
+
+ensure_episode_on_sys_path()
+from chapters.anim_base import ChapterDriver, focus
+from chapters import shots13_gtmi as s
 
 WORD_CUES = [
     ("s102.gtmi", "نضج الحكومة الرقمية", 0.0),

@@ -28,7 +28,7 @@ AUDIO_DIR = REPO_ROOT / "audio"
 SFX_DIR = AUDIO_DIR / "sfx"
 BUILD_DIR = REPO_ROOT / "build"
 DELIVER_DIR = REPO_ROOT / "deliver"
-SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
+SCRIPT_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
 
 # Strict institutional Arabic font (never falls back to system sans-serif/DejaVu)
 AR_FONT = "Noto Kufi Arabic"

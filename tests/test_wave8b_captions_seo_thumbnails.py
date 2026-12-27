@@ -72,7 +72,7 @@ def test_ar_captions_timeline_headers_bidi_and_canonical_facts():
     assert ar_cues[-1].end_srt == "00:29:30,000"
 
     # Verbatim canonical script parity & zero stale pre-round-36 figures
-    script_words = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8").split()
+    script_words = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8").split()
     for label, path in (("ar.srt", AR_SRT), ("ar.vtt", AR_VTT)):
         raw = path.read_text(encoding="utf-8")
         cues = cap_mod.parse_subtitles(raw)
@@ -81,7 +81,7 @@ def test_ar_captions_timeline_headers_bidi_and_canonical_facts():
             for cue in cues
             for line in cue["lines"]
         ).split()
-        assert caption_words == script_words, f"{label} drifted from video/script-round36.txt"
+        assert caption_words == script_words, f"{label} drifted from videos/iraq-digital-govt/script-round36.txt"
         flat = re.sub(r"\s+", " ", _BIDI_RE.sub("", raw))
         for stale in ("5.5 مليار", "82.5 مليون"):
             assert stale not in flat, f"{label} still contains stale figure {stale!r}"

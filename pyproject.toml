@@ -25,11 +25,11 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["components*", "pipeline*", "scripts*", "video*"]
+include = ["components*", "pipeline*", "scripts*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "template/tests"]
-pythonpath = ["."]
+pythonpath = [".", "videos/iraq-digital-govt"]
 addopts = "-q"
 
 [tool.ruff]

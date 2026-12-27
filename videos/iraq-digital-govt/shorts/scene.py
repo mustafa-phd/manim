@@ -23,11 +23,14 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 _SHORTS_DIR = str(Path(__file__).resolve().parent)
-_REPO_ROOT = str(Path(__file__).resolve().parent.parent.parent)
+_EPISODE_DIR = str(Path(__file__).resolve().parent.parent)
+_REPO_ROOT = str(Path(__file__).resolve().parents[3])
 while _SHORTS_DIR in sys.path:
     sys.path.remove(_SHORTS_DIR)
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
+if _EPISODE_DIR not in sys.path:
+    sys.path.insert(1, _EPISODE_DIR)
 
 from manim import (
     DOWN,
@@ -46,7 +49,7 @@ from manim import (
 )
 
 from components.layout import LOGO_BUNDLED_PNG, _rasterize_logo_png
-from video.episode_facts import (
+from episode_facts import (
     CASH_OUTSIDE_BANKS_AR,
     CASH_OUTSIDE_BANKS_FRACTION,
     CASH_OUTSIDE_BANKS_PERCENT,
@@ -57,7 +60,7 @@ from video.episode_facts import (
     PROFIT_TAX_LOW_MILLIONS,
     PROFIT_TAX_RANGE_AR,
 )
-from video.shorts.captions import (
+from shorts.captions import (
     CaptionCue,
     DEFAULT_CAPTION_STYLE,
     PDI,
@@ -70,7 +73,7 @@ from video.shorts.captions import (
     strip_bidi_controls,
     verify_caption_bright_frame_contrast,
 )
-from video.shorts.cards import (
+from shorts.cards import (
     AR_FONT,
     measure_effective_font_size,
     short_pop_in,
@@ -85,7 +88,7 @@ from video.shorts.cards import (
     vertical_hook_card,
     vertical_loop_bridge_card,
 )
-from video.shorts.theme import (
+from shorts.theme import (
     BLUE,
     CAPTION_Y_MAX,
     CAPTION_Y_MIN,
@@ -114,7 +117,7 @@ from video.shorts.theme import (
     wcag_ok,
 )
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
 LOGO_SVG_PATH = REPO_ROOT / "brand" / "logo_nobg.svg"
 LOGO_PNG_PATH = LOGO_BUNDLED_PNG
 
@@ -278,7 +281,7 @@ def _wrap_cue_lines(text: str, max_cpl: int = SHORTS_MAX_CPL) -> str:
 
 
 def _normalize_dual_validator_bidi(payload: str) -> str:
-    """Unwrap outer RLI..PDI around lines anchored with RLM so both video/shorts/captions.py
+    """Unwrap outer RLI..PDI around lines anchored with RLM so both videos/iraq-digital-govt/shorts/captions.py
     and template/scripts/captions.py (which requires count(LRI) == count(PDI)) pass,
     and restore spacing after LRI..PDI numeric tokens before Arabic words."""
     out_lines: list[str] = []

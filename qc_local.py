@@ -26,8 +26,11 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent
+EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+if str(EPISODE_DIR) not in sys.path:
+    sys.path.insert(1, str(EPISODE_DIR))
 
 from pipeline.audio_master import escape_ffmpeg_filter_path  # noqa: E402
 
@@ -444,7 +447,7 @@ def parse_args(argv=None):
 def check_wcag_contrast():
     """Verify exhaustive WCAG 2.2 AA contrast across main theme and vertical Shorts palettes."""
     from pipeline import theme
-    from video.shorts import theme as shorts_theme
+    from shorts import theme as shorts_theme
 
     try:
         pairs = theme.validate_all_wcag_pairs()
@@ -621,17 +624,17 @@ def _non_docstring_string_literals(py_path):
 def _find_premature_closing_promises(root):
     """Flag unproduced future-dated video promises (e.g. 'January 2027') in script or closing shot."""
     findings = []
-    script_path = root / "video" / "script-round36.txt"
+    script_path = root / "videos" / "iraq-digital-govt" / "script-round36.txt"
     if script_path.is_file():
         text = script_path.read_text(encoding="utf-8")
         for pat in _PREMATURE_PROMISE_PATTERNS:
             for match in pat.finditer(text):
                 snippet = match.group(0).strip()
                 findings.append(
-                    f"video/script-round36.txt: premature future-dated closing promise {snippet!r}"
+                    f"videos/iraq-digital-govt/script-round36.txt: premature future-dated closing promise {snippet!r}"
                 )
 
-    shots14_path = root / "video" / "chapters" / "shots14_tests.py"
+    shots14_path = root / "videos" / "iraq-digital-govt" / "chapters" / "shots14_tests.py"
     if not shots14_path.is_file():
         shots14_path = root / "shots14_tests.py"
     if shots14_path.is_file():
@@ -653,7 +656,7 @@ def check_retention_pacing(
 ):
     """Audit literal & computed static holds across shots*.py/anim*.py and flag premature closing promises."""
     root = Path(repo_root)
-    chapters_dir = root / "video" / "chapters"
+    chapters_dir = root / "videos" / "iraq-digital-govt" / "chapters"
     shot_files = sorted(
         list(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
     ) + sorted(root.glob("shots*.py"))
@@ -993,7 +996,7 @@ def _parse_caption_cues(path):
 
 def check_shorts_palette():
     """Validate all core Shorts foreground/background pairs via shorts.theme.validate_shorts_palette()."""
-    from video.shorts.theme import validate_shorts_palette
+    from shorts.theme import validate_shorts_palette
 
     try:
         report = validate_shorts_palette()
@@ -1006,13 +1009,13 @@ def check_shorts_palette():
         return {
             "ok": False,
             "pairs_checked": 0,
-            "violations": [f"video.shorts.theme.validate_shorts_palette() failed: {exc}"],
+            "violations": [f"shorts.theme.validate_shorts_palette() failed: {exc}"],
         }
 
 
 def check_captions_readability(deliver_dir):
     """Validate caption readability (WebVTT headers/BiDi, line count, line length, overlaps, CPS/duration)."""
-    from video.shorts.captions import validate_webvtt
+    from shorts.captions import validate_webvtt
 
     d_dir = Path(deliver_dir)
     violations = []

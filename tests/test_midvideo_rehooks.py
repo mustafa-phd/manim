@@ -1,5 +1,5 @@
 """Automated Wave 6F verification suite:
-- Mid-video retention arc & nested curiosity re-hooks in `video/script-round36.txt`:
+- Mid-video retention arc & nested curiosity re-hooks in `videos/iraq-digital-govt/script-round36.txt`:
   * Nested re-hooks inside 2:30–3:00 and 5:30–6:00+ windows.
   * Zero mid-video trough > 3.5 minutes between curiosity turns.
   * Earned mid-roll subscribe CTA positioned inside 30–40% of total word count.
@@ -12,7 +12,7 @@
   * Upgraded 3D scenes construct cleanly with genuine 3D Manim primitives and
     strict `Noto Kufi Arabic` typography.
   * `anim03_cloud.py` and `anim04_money.py` remain 100% synced to `shots03_cloud.py`,
-    `shots04_money.py`, and `video/script-round36.txt`.
+    `shots04_money.py`, and `videos/iraq-digital-govt/script-round36.txt`.
 
 Run via: pytest -v tests/test_midvideo_rehooks.py
 """
@@ -31,8 +31,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
-SHOT_MODULES = ("video/chapters/shots03_cloud.py", "video/chapters/shots04_money.py")
+SCRIPT_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
+SHOT_MODULES = ("videos/iraq-digital-govt/chapters/shots03_cloud.py", "videos/iraq-digital-govt/chapters/shots04_money.py")
 ANIM_MODULES = ("anim03_cloud", "anim04_money")
 
 # Natural Iraqi narration rate established by arc audit (4,423 words / 1,721.4s = 2.5694 w/s)
@@ -103,7 +103,7 @@ def _walk_mobjects(root):
 
 
 # ---------------------------------------------------------------------------
-# 1. Mid-Video Retention Arc & Nested Re-Hooks (video/script-round36.txt)
+# 1. Mid-Video Retention Arc & Nested Re-Hooks (videos/iraq-digital-govt/script-round36.txt)
 # ---------------------------------------------------------------------------
 
 def test_nested_rehooks_in_2m30_3m00_and_5m30_6m00_and_no_midvideo_trough():
@@ -233,7 +233,7 @@ def test_every_shot_in_ch03_ch04_stays_within_200_arabic_char_budget(filename: s
 @pytest.mark.parametrize("anim_mod_name", ANIM_MODULES)
 def test_anim03_and_anim04_cue_sync_and_shot_references(anim_mod_name: str):
     script_text = _load_script()
-    mod = importlib.import_module(anim_mod_name if "." in anim_mod_name else f"video.chapters.{anim_mod_name}")
+    mod = importlib.import_module(anim_mod_name if "." in anim_mod_name else f"chapters.{anim_mod_name}")
 
     word_cues = getattr(mod, "WORD_CUES", None)
     assert word_cues and len(word_cues) >= 15, f"Missing or too few WORD_CUES in {anim_mod_name}"
@@ -278,7 +278,7 @@ def test_refactored_ch03_ch04_shots_construct_with_3d_primitives_and_kufi_font(
     module_name: str,
     scene_name: str,
 ):
-    mod = importlib.import_module(module_name if "." in module_name else f"video.chapters.{module_name}")
+    mod = importlib.import_module(module_name if "." in module_name else f"chapters.{module_name}")
     scene_cls = getattr(mod, scene_name)
     scene = scene_cls()
     scene.construct()

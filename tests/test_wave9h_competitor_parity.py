@@ -194,7 +194,7 @@ def test_render_all_shorts_masters_audio_and_exports_ar_en_captions(tmp_path: Pa
     monkeypatch.setattr(build_video, "render_native_short", fake_render_native)
     monkeypatch.setattr(audio_master, "render_vertical_short", fake_master)
 
-    out_dir = tmp_path / "video" / "shorts"
+    out_dir = tmp_path / "videos" / "iraq-digital-govt" / "shorts"
     cap_dir = tmp_path / "deliver"
     outputs = build_video.render_all_shorts(
         out_dir=out_dir,
@@ -220,8 +220,8 @@ def test_render_all_shorts_masters_audio_and_exports_ar_en_captions(tmp_path: Pa
 
 def test_root_makefile_fixes_short_scene_and_ab_variants():
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    assert "video/shorts/scene.py $(SHORT_SCENE)" in mk
-    assert "video/shorts/scene.py IraqTrillionShortScene" not in mk
+    assert "videos/iraq-digital-govt/shorts/scene.py $(SHORT_SCENE)" in mk
+    assert "videos/iraq-digital-govt/shorts/scene.py IraqTrillionShortScene" not in mk
     assert "thumbnail_gen.py --ab-variants" in mk
     assert "STEMS_DIR   ?= deliver/dubbing_stems" in mk
 
@@ -675,8 +675,8 @@ def test_rxfark_c8f0ef26_av_lock_tension_ducking_closing_bridge_and_template_qc(
     cmd = audio_master.build_finalize_cmd("v.mp4", "vo.wav", "out.mp4")
     assert "--timeline" in cmd and str(tl_p) in cmd
 
-    # 3. High-retention next-video curiosity bridge CTA in video/script-round36.txt
-    script_text = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8")
+    # 3. High-retention next-video curiosity bridge CTA in videos/iraq-digital-govt/script-round36.txt
+    script_text = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8")
     tail = script_text.strip().splitlines()[-1]
     assert "اكتبوا بالتعليقات" not in tail
     assert "گولولنا بالتعليقات" not in tail

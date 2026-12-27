@@ -1,6 +1,9 @@
 """Chapter 1 animated — word-cue forced-alignment synchronisation."""
-from video.chapters.anim_base import ChapterDriver, focus
-from video.chapters import shots01_opening as s
+from pipeline import ensure_episode_on_sys_path
+
+ensure_episode_on_sys_path()
+from chapters.anim_base import ChapterDriver, focus
+from chapters import shots01_opening as s
 
 WORD_CUES = [
     ("s01.plate", "معاملتك", 0.0),

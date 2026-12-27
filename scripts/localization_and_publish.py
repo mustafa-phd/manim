@@ -37,7 +37,7 @@ DEFAULT_AR_SRT = DELIVER_DIR / "captions.ar.srt"
 DEFAULT_AR_VTT = DELIVER_DIR / "captions.ar.vtt"
 DEFAULT_EN_SRT = DELIVER_DIR / "captions.en.srt"
 DEFAULT_EN_VTT = DELIVER_DIR / "captions.en.vtt"
-DEFAULT_CANONICAL_SCRIPT = REPO_ROOT / "video" / "script-round36.txt"
+DEFAULT_CANONICAL_SCRIPT = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
 DEFAULT_LOCALIZATION_MANIFEST = DELIVER_DIR / "localization_manifest.json"
 DEFAULT_METADATA_SEO = DELIVER_DIR / "metadata_seo.md"
 DEFAULT_CADENCE_JSON = DELIVER_DIR / "analytics_cadence.json"
@@ -1296,10 +1296,10 @@ def compile_ar_captions_from_script(
     gap_s: float = 0.100,
     apply_replacements: bool = False,
 ) -> dict[str, object]:
-    """Compile canonical Arabic SRT & WebVTT directly from `video/script-round36.txt`.
+    """Compile canonical Arabic SRT & WebVTT directly from `videos/iraq-digital-govt/script-round36.txt`.
 
     Enforces exact cue count (default 398), canonical 29:30 (`1770.0s`) timeline,
-    verbatim parity with `video/script-round36.txt` (or optional numeric replacements),
+    verbatim parity with `videos/iraq-digital-govt/script-round36.txt` (or optional numeric replacements),
     WebVTT `Kind: captions` + `Language: ar`, BiDi `RLM` + `LRI..PDI` isolation,
     and zero Netflix Arabic violations (including zero `NO_LINE_END` violations).
     """
@@ -2056,7 +2056,7 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--compile-ar-captions",
         action="store_true",
-        help="Compile canonical deliver/captions.ar.srt and deliver/captions.ar.vtt from video/script-round36.txt.",
+        help="Compile canonical deliver/captions.ar.srt and deliver/captions.ar.vtt from videos/iraq-digital-govt/script-round36.txt.",
     )
     parser.add_argument(
         "--export-en-captions",

@@ -22,20 +22,20 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 EXPECTED_SHOT_MODULES = [
-    "video/chapters/shots01_opening.py",
-    "video/chapters/shots02_promises.py",
-    "video/chapters/shots03_cloud.py",
-    "video/chapters/shots04_money.py",
-    "video/chapters/shots05_budget.py",
-    "video/chapters/shots06_origin.py",
-    "video/chapters/shots07_boycott.py",
-    "video/chapters/shots08_structure.py",
-    "video/chapters/shots09_science.py",
-    "video/chapters/shots10_obstacles.py",
-    "video/chapters/shots11_data.py",
-    "video/chapters/shots12_supporters.py",
-    "video/chapters/shots13_gtmi.py",
-    "video/chapters/shots14_tests.py",
+    "videos/iraq-digital-govt/chapters/shots01_opening.py",
+    "videos/iraq-digital-govt/chapters/shots02_promises.py",
+    "videos/iraq-digital-govt/chapters/shots03_cloud.py",
+    "videos/iraq-digital-govt/chapters/shots04_money.py",
+    "videos/iraq-digital-govt/chapters/shots05_budget.py",
+    "videos/iraq-digital-govt/chapters/shots06_origin.py",
+    "videos/iraq-digital-govt/chapters/shots07_boycott.py",
+    "videos/iraq-digital-govt/chapters/shots08_structure.py",
+    "videos/iraq-digital-govt/chapters/shots09_science.py",
+    "videos/iraq-digital-govt/chapters/shots10_obstacles.py",
+    "videos/iraq-digital-govt/chapters/shots11_data.py",
+    "videos/iraq-digital-govt/chapters/shots12_supporters.py",
+    "videos/iraq-digital-govt/chapters/shots13_gtmi.py",
+    "videos/iraq-digital-govt/chapters/shots14_tests.py",
 ]
 
 THREE_D_BUILDERS = frozenset({
@@ -193,7 +193,7 @@ def test_zero_cross_imports_between_shot_modules(filename):
     ],
 )
 def test_upgraded_scenes_construct_with_genuine_3d_primitives(module_name, scene_name):
-    mod = importlib.import_module(module_name if "." in module_name else f"video.chapters.{module_name}")
+    mod = importlib.import_module(module_name if "." in module_name else f"chapters.{module_name}")
     scene_cls = getattr(mod, scene_name)
     scene = scene_cls()
     scene.construct()

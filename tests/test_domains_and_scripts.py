@@ -4,11 +4,11 @@
    zero broken/non-media/non-commercial-safe hosts, commercial-license comment
    annotations for every approved host, and 100% compatibility with
    `media_selector.load_allowed_domains()`.
-2. Single canonical script (`video/script-round36.txt`) with zero dual-script
+2. Single canonical script (`videos/iraq-digital-govt/script-round36.txt`) with zero dual-script
    drift, 100% alignment with `anim01_opening.py` (and anim05/06/07) cues,
    `S124EndBridge` closing continuity, zero closing end-signals, 30–40%
    earned mid-roll subscribe prompt timing, and zero banned scale disclaimers.
-3. `video/STANDARDS.md` coverage of canonical script, retention rules, zero
+3. `videos/iraq-digital-govt/STANDARDS.md` coverage of canonical script, retention rules, zero
    legacy image-sources Markdown policy, strict `Noto Kufi Arabic` typography,
    3D complex visual components, 4K (`3840x2160`) semantic plates,
    `--modified-only` visual verification, and `image-source-domains.txt`.
@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOMAINS_FILE = REPO_ROOT / "image-source-domains.txt"
-VIDEO_DIR = REPO_ROOT / "video"
+VIDEO_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 CANONICAL_SCRIPT = VIDEO_DIR / "script-round36.txt"
 SUPERSEDED_SCRIPT = VIDEO_DIR / "script-working-eval11.txt"
 STANDARDS_MD = VIDEO_DIR / "STANDARDS.md"
@@ -214,7 +214,7 @@ def test_image_source_domains_compatible_with_media_selector_loader():
 # ---------------------------------------------------------------------------
 
 def test_single_canonical_script_no_dual_script_drift():
-    assert CANONICAL_SCRIPT.is_file(), "Canonical script video/script-round36.txt must exist"
+    assert CANONICAL_SCRIPT.is_file(), "Canonical script videos/iraq-digital-govt/script-round36.txt must exist"
     assert not SUPERSEDED_SCRIPT.exists(), (
         "Superseded duplicate video/script-working-eval11.txt must be removed to prevent dual-script drift"
     )
@@ -227,10 +227,10 @@ def test_single_canonical_script_no_dual_script_drift():
 def test_canonical_script_opening_and_chapter_word_cues_aligned():
     script_text = CANONICAL_SCRIPT.read_text(encoding="utf-8")
     for anim_file in (
-        "video/chapters/anim01_opening.py",
-        "video/chapters/anim05_budget.py",
-        "video/chapters/anim06_origin.py",
-        "video/chapters/anim07_boycott.py",
+        "videos/iraq-digital-govt/chapters/anim01_opening.py",
+        "videos/iraq-digital-govt/chapters/anim05_budget.py",
+        "videos/iraq-digital-govt/chapters/anim06_origin.py",
+        "videos/iraq-digital-govt/chapters/anim07_boycott.py",
     ):
         path = REPO_ROOT / anim_file
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -296,15 +296,15 @@ def test_canonical_script_zero_banned_disclaimers_and_clean_rtl_copy():
 
 
 # ---------------------------------------------------------------------------
-# 3. video/STANDARDS.md Institutional Standards Coverage
+# 3. videos/iraq-digital-govt/STANDARDS.md Institutional Standards Coverage
 # ---------------------------------------------------------------------------
 
 def test_standards_md_documents_all_institutional_requirements():
-    assert STANDARDS_MD.is_file(), "video/STANDARDS.md must exist"
+    assert STANDARDS_MD.is_file(), "videos/iraq-digital-govt/STANDARDS.md must exist"
     text = STANDARDS_MD.read_text(encoding="utf-8")
 
     # 1. Canonical script & retention rules
-    assert "video/script-round36.txt" in text
+    assert "videos/iraq-digital-govt/script-round36.txt" in text
     assert "S124EndBridge" in text
     assert "27.3%" in text
 

@@ -11,9 +11,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+EPISODE_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = EPISODE_DIR.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+if str(EPISODE_DIR) not in sys.path:
+    sys.path.insert(1, str(EPISODE_DIR))
 
 from components.sync import SyncedChapterScene
 

@@ -1,6 +1,9 @@
 """Chapter 11 animated — word-cue forced-alignment synchronisation & 3D focus push."""
-from video.chapters.anim_base import ChapterDriver, focus
-from video.chapters import shots11_data as s
+from pipeline import ensure_episode_on_sys_path
+
+ensure_episode_on_sys_path()
+from chapters.anim_base import ChapterDriver, focus
+from chapters import shots11_data as s
 
 WORD_CUES = [
     ("s87.sensitive", "بيانات حساسة", 0.0),

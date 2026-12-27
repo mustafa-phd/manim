@@ -2,7 +2,7 @@
 """Smart shot-to-image selection, HTTPS allowlist validation, and cinematic plate fallback.
 
 Maps every image reference across shots01..14, anim01..14, and realmedia.py to
-semantic shot descriptions grounded in video/script-round36.txt.
+semantic shot descriptions grounded in videos/iraq-digital-govt/script-round36.txt.
 
 - Enforces strict HTTPS domain allowlist from image-source-domains.txt.
 - Rejects watermarked / stock-logo / corporate-branded candidates.
@@ -279,7 +279,7 @@ THEME_LIBRARY = {
     "liquid_col": ("amber liquid column graphic", "عمود سائل بياني شفاف", "fg_column", GOLD_RGB, True),
     "chip_metallic_helium13c_v1": ("metallic microchip processor", "شريحة معالج معدنية ثلاثية الأبعاد", "fg_chip", SKY_RGB, True),
     "darraji": ("ministerial portrait silhouette placeholder", "صورة رمزية للمنصب الوزاري", "fg_badge", SKY_RGB, True),
-    # Shot-specific semantic visual matches (100% deduplicated, grounded in video/script-round36.txt)
+    # Shot-specific semantic visual matches (100% deduplicated, grounded in videos/iraq-digital-govt/script-round36.txt)
     "s12_ur_portal_1048": ("network fiber switch rack government portal", "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية", "servers", GOLD_RGB, False),
     "s13_iraqpass_identity": ("biometric digital identity smartphone authentication", "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا", "security", TEAL_RGB, False),
     "s16_digital_dinar_coin": ("Iraqi dinar currency digital finance macro", "مشروع الدينار الرقمي حصراً بيد البنك المركزي العراقي", "finance", GOLD_RGB, False),
@@ -1968,7 +1968,7 @@ def discover_shot_classes():
     for fname, base in mod_base.items():
         if not fname.startswith("shots"):
             continue
-        fpath = REPO_ROOT / "video" / "chapters" / fname
+        fpath = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / fname
         if not fpath.exists():
             fpath = REPO_ROOT / fname
         if not fpath.exists():
@@ -2012,7 +2012,7 @@ def discover_referenced_assets():
         if fname == "realmedia.py":
             fpath = REPO_ROOT / "components" / "realmedia.py"
         elif fname.startswith("shots"):
-            fpath = REPO_ROOT / "video" / "chapters" / fname
+            fpath = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / fname
         else:
             fpath = REPO_ROOT / fname
         if not fpath.exists():

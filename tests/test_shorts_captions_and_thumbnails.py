@@ -13,10 +13,10 @@ import pytest
 from PIL import Image
 
 import build_video
-from video import episode_facts
+import episode_facts
 from pipeline import thumbnail_gen
-from video.shorts.captions import strip_bidi_controls, validate_webvtt
-from video.shorts.scene import (
+from shorts.captions import strip_bidi_controls, validate_webvtt
+from shorts.scene import (
     DEFAULT_RETENTION_BEATS,
     SHORTS_CATALOG,
     IraqTrillionShortScene,
@@ -83,7 +83,7 @@ def test_episode_facts_is_frozen_and_canonical():
 
 def test_zero_stale_figures_across_shorts_thumbnails_captions_and_metadata():
     targets = [
-        REPO_ROOT / "video" / "shorts" / "scene.py",
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "shorts" / "scene.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         SHORT_SRT,
         SHORT_VTT,

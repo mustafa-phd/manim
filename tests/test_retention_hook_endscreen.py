@@ -15,13 +15,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from video.chapters import anim01_opening
-from video.chapters import anim14_tests
-from video.chapters import shots01_opening
-from video.chapters import shots14_tests
+from chapters import anim01_opening
+from chapters import anim14_tests
+from chapters import shots01_opening
+from chapters import shots14_tests
 from pipeline import theme
 
-SCRIPT_TEXT = (REPO_ROOT / "video" / "script-round36.txt").read_text(encoding="utf-8")
+SCRIPT_TEXT = (REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt").read_text(encoding="utf-8")
 BANNED_DISCLAIMER = (
     "\u0631\u0633\u0645 \u062a\u0648\u0636\u064a\u062d\u064a - "
     "\u0628\u0633 \u0645\u0648 \u0628\u0645\u0642\u0627\u0633"
@@ -84,8 +84,8 @@ def test_s01_hook_thumbnail_continuity_3d_components_icons_and_non_oil_plate():
     """S01Hook must replace bg('oil.jpg') with the curated 4K digital-mobile plate,
     deliver thumbnail continuity, use true 3D components and bundled SVG icons,
     and surface the Zeigarnik Open Loop."""
-    src = (REPO_ROOT / "video" / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
-    tree = ast.parse(src, filename="video/chapters/shots01_opening.py")
+    src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
+    tree = ast.parse(src, filename="videos/iraq-digital-govt/chapters/shots01_opening.py")
     s01_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
 
     # Verify bg() is NEVER called with oil.jpg inside S01Hook
@@ -132,7 +132,7 @@ def test_s01_hook_thumbnail_continuity_3d_components_icons_and_non_oil_plate():
 
 def test_anim01_opening_zeigarnik_loop_within_20s_and_no_static_hold_over_4s():
     """anim01_opening.WORD_CUES must start at 0.0s, surface the Zeigarnik Open Loop
-    within the first 20s, align 100% with video/script-round36.txt, and have zero
+    within the first 20s, align 100% with videos/iraq-digital-govt/script-round36.txt, and have zero
     consecutive cue intervals > 4.0s."""
     cues = anim01_opening.WORD_CUES
     assert cues[0][0] == "s01.plate" and cues[0][2] == pytest.approx(0.0)
@@ -246,7 +246,7 @@ def test_s124_endbridge_duration_at_least_6s_with_continuous_ambient_motion():
 
 def test_anim14_tests_endbridge_window_and_zero_static_holds_over_4s():
     """anim14_tests.WORD_CUES must span >= 6.0s for S124EndBridge, align 100% with
-    video/script-round36.txt, and have zero cue gaps > 4.0s."""
+    videos/iraq-digital-govt/script-round36.txt, and have zero cue gaps > 4.0s."""
     cues = anim14_tests.WORD_CUES
     for idx, (key, phrase, t) in enumerate(cues):
         assert phrase in SCRIPT_TEXT, f"Cue {key!r} phrase {phrase!r} missing from script-round36.txt"
@@ -272,16 +272,16 @@ def test_anim14_tests_endbridge_window_and_zero_static_holds_over_4s():
 def test_institutional_standards_font_contrast_zero_end_signals_and_zero_disclaimers():
     """Enforce strict Noto Kufi Arabic, zero premature end-signals, zero banned
     disclaimers, persistent top-left logo, and WCAG 2.2 AA contrast across both shots."""
-    for rel_file in ("video/chapters/shots01_opening.py", "video/chapters/anim01_opening.py", "video/chapters/shots14_tests.py", "video/chapters/anim14_tests.py"):
+    for rel_file in ("videos/iraq-digital-govt/chapters/shots01_opening.py", "videos/iraq-digital-govt/chapters/anim01_opening.py", "videos/iraq-digital-govt/chapters/shots14_tests.py", "videos/iraq-digital-govt/chapters/anim14_tests.py"):
         content = (REPO_ROOT / rel_file).read_text(encoding="utf-8")
         assert BANNED_DISCLAIMER not in content, f"Banned disclaimer found in {rel_file}"
 
     # Zero premature end-signals in S124EndBridge and anim14_tests.py
-    s14_src = (REPO_ROOT / "video" / "chapters" / "shots14_tests.py").read_text(encoding="utf-8")
-    tree = ast.parse(s14_src, filename="video/chapters/shots14_tests.py")
+    s14_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots14_tests.py").read_text(encoding="utf-8")
+    tree = ast.parse(s14_src, filename="videos/iraq-digital-govt/chapters/shots14_tests.py")
     s124_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S124EndBridge")
     s124_src = ast.get_source_segment(s14_src, s124_cls) or ""
-    anim14_src = (REPO_ROOT / "video" / "chapters" / "anim14_tests.py").read_text(encoding="utf-8")
+    anim14_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "anim14_tests.py").read_text(encoding="utf-8")
     for sig in PREMATURE_END_SIGNALS:
         assert sig not in s124_src, f"Premature end-signal {sig!r} found in S124EndBridge"
         assert sig not in anim14_src, f"Premature end-signal {sig!r} found in anim14_tests.py"

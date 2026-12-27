@@ -92,13 +92,13 @@ def test_pyproject_toml_discovers_root_and_template_without_shadowing():
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     pytest_opts = data["tool"]["pytest"]["ini_options"]
     assert pytest_opts["testpaths"] == ["tests", "template/tests"]
-    assert pytest_opts["pythonpath"] == ["."]
+    assert pytest_opts["pythonpath"] == [".", "videos/iraq-digital-govt"]
     assert not any(p.startswith("template") for p in pytest_opts["pythonpath"])
 
 
 def test_audit_deliver_validates_shorts_palette_and_caption_readability(tmp_path, monkeypatch):
     import qc_local
-    import video.shorts.theme as shorts_theme
+    import shorts.theme as shorts_theme
 
     # 1. Shorts palette check passes on current HEAD
     pal_ok = qc_local.check_shorts_palette()

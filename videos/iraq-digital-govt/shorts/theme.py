@@ -20,11 +20,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 _SHORTS_DIR = str(Path(__file__).resolve().parent)
-_REPO_ROOT = str(Path(__file__).resolve().parent.parent.parent)
+_EPISODE_DIR = str(Path(__file__).resolve().parent.parent)
+_REPO_ROOT = str(Path(__file__).resolve().parents[3])
 while _SHORTS_DIR in sys.path:
     sys.path.remove(_SHORTS_DIR)
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
+if _EPISODE_DIR not in sys.path:
+    sys.path.insert(1, _EPISODE_DIR)
 
 from manim import config
 

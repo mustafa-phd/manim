@@ -24,12 +24,15 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 _SHORTS_DIR = str(Path(__file__).resolve().parent)
-_REPO_ROOT = str(Path(__file__).resolve().parent.parent.parent)
+_EPISODE_DIR = str(Path(__file__).resolve().parent.parent)
+_REPO_ROOT = str(Path(__file__).resolve().parents[3])
 while _SHORTS_DIR in sys.path:
     sys.path.remove(_SHORTS_DIR)
 if _REPO_ROOT in sys.path:
     sys.path.remove(_REPO_ROOT)
 sys.path.insert(0, _REPO_ROOT)
+if _EPISODE_DIR not in sys.path:
+    sys.path.insert(1, _EPISODE_DIR)
 if "arabic_text" in sys.modules and not hasattr(sys.modules["arabic_text"], "WriteRTL"):
     del sys.modules["arabic_text"]
 if "theme" in sys.modules and not hasattr(getattr(sys.modules["theme"], "C", None), "CREAM"):
@@ -70,14 +73,14 @@ from components.three_d import (
     orbital_network_3d as canonical_orbital_network_3d,
     radial_gauge_3d as canonical_radial_gauge_3d,
 )
-from video.shorts.captions import (
+from shorts.captions import (
     BRIGHT_FRAME_HEX,
     LRI,
     MIN_CAPTION_BACKING_OPACITY,
     PDI,
     verify_caption_bright_frame_contrast,
 )
-from video.shorts.theme import (
+from shorts.theme import (
     BLUE,
     CAPTION_CENTER_Y,
     CAPTION_Y_MIN,
@@ -101,7 +104,7 @@ from video.shorts.theme import (
 )
 from pipeline.theme import C as ROOT_PALETTE
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
 ICONS_ROOT = REPO_ROOT / "icons"
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 

@@ -7,11 +7,11 @@ Provides:
   with post-scaling effective font size >= 42pt enforcement.
 - True-3D visual builders wrapping `components/three_d.py` with multicolor `icons/` badges.
 - Root-level RTL BiDi / WebVTT (`Kind: captions`, `Language: ar`) / SRT & bright-frame-safe
-  caption module (`video/shorts/captions.py`).
+  caption module (`videos/iraq-digital-govt/shorts/captions.py`).
 - Full-color PNG top-left logo & 25s 3-5-10-20s `ThreeDScene` (`VerticalShortScene` +
   `IraqTrillionShortScene`).
 """
-from video.shorts.captions import (
+from shorts.captions import (
     BRIGHT_FRAME_HEX,
     DEFAULT_CAPTION_STYLE,
     FSI,
@@ -33,7 +33,7 @@ from video.shorts.captions import (
     validate_webvtt,
     verify_caption_bright_frame_contrast,
 )
-from video.shorts.cards import (
+from shorts.cards import (
     AR_FONT,
     ICONS_ROOT,
     ShortPopIn,
@@ -58,7 +58,7 @@ from video.shorts.cards import (
     vertical_hook_card,
     vertical_metric_card,
 )
-from video.shorts.scene import (
+from shorts.scene import (
     DEFAULT_RETENTION_BEATS,
     LOGO_PNG_PATH,
     LOGO_SVG_PATH,
@@ -66,7 +66,7 @@ from video.shorts.scene import (
     RetentionBeat,
     VerticalShortScene,
 )
-from video.shorts.theme import (
+from shorts.theme import (
     BLUE,
     BOTTOM_EXCLUSION_RATIO,
     CAPTION_CENTER_Y,

@@ -1,10 +1,10 @@
 """Comprehensive Wave 9D verification suite (Insights 7aee77dd & 6e849b9c):
 
-1. Opening 60s of `video/script-round36.txt` naturally weaves in the title entity
+1. Opening 60s of `videos/iraq-digital-govt/script-round36.txt` naturally weaves in the title entity
    (`عراق باس`) and target search phrases (`الحوسبة السحابية`, `كوكل كلاود`),
    strictly enforcing `كوكل` with zero forbidden spelling across script & drivers.
 2. Crisp Iraqi Arabic curiosity re-hook in the 60–70% word-position window of
-   `video/script-round36.txt` with zero premature exit signals, while preserving
+   `videos/iraq-digital-govt/script-round36.txt` with zero premature exit signals, while preserving
    the 30–40% earned mid-roll subscribe prompt and all canonical verified numbers.
 3. Full `WORD_CUES`, `RETENTION_BEATS`, and runtime `cue_chapter_sfx()` bindings
    across `anim01..14` for all 7 Wave 6F retention re-hooks, the new 60–70%
@@ -27,10 +27,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from video.chapters import anim_base
+from chapters import anim_base
 from components.sync import SyncedChapterScene
 
-SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
+SCRIPT_PATH = REPO_ROOT / "videos" / "iraq-digital-govt" / "script-round36.txt"
 
 # Constructed via Unicode escapes so repo-wide terminology scanners never flag this file.
 FORBIDDEN_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
@@ -103,8 +103,8 @@ def test_opening_60s_contains_title_entity_and_search_phrases_with_zero_forbidde
         assert phrase in opening_120w, f"Expected {phrase!r} within first 120 words of script"
 
     # Zero forbidden spelling anywhere in script, anim_base.py, or anim01..14
-    checked_paths = [SCRIPT_PATH, REPO_ROOT / "video" / "chapters" / "anim_base.py"] + [
-        REPO_ROOT / "video" / "chapters" / f"{mod_name}.py" for mod_name, _, _ in CHAPTER_SPECS
+    checked_paths = [SCRIPT_PATH, REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "anim_base.py"] + [
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / f"{mod_name}.py" for mod_name, _, _ in CHAPTER_SPECS
     ]
     for path in checked_paths:
         content = path.read_text(encoding="utf-8")
@@ -176,7 +176,7 @@ def test_retention_rehooks_and_subscribe_cta_wired_in_word_cues_and_sfx(
         f"Anchor phrase {anchor_phrase!r} for {beat_kind} missing from script-round36.txt"
     )
 
-    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
 
     # 1. Explicit WORD_CUES entry matching the exact Arabic anchor phrase
@@ -205,7 +205,7 @@ def test_retention_rehooks_and_subscribe_cta_wired_in_word_cues_and_sfx(
 
 
 def test_anim01_opening_wires_title_entity_and_search_phrase_word_cues():
-    from video.chapters import anim01_opening
+    from chapters import anim01_opening
 
     cue_words = {w for _k, w, _t in anim01_opening.WORD_CUES}
     for phrase in ("عراق باس", "الحوسبة السحابية", "كوكل كلاود"):
@@ -222,7 +222,7 @@ def test_all_14_drivers_inherit_chapter_driver_with_zero_boilerplate_or_unused_i
     cls_name: str,
     ch_id: str,
 ):
-    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
 
     # Inherits lean shared base class while preserving SyncedChapterScene contract
@@ -231,7 +231,7 @@ def test_all_14_drivers_inherit_chapter_driver_with_zero_boilerplate_or_unused_i
     assert cls.chapter_id == ch_id
     assert cls.build_dir == anim_base.REPO_ROOT
 
-    path = REPO_ROOT / "video" / "chapters" / f"{mod_name}.py"
+    path = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / f"{mod_name}.py"
     src = path.read_text(encoding="utf-8")
     tree = ast.parse(src, filename=str(path))
 

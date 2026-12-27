@@ -32,13 +32,13 @@ from pipeline import theme
 from components.sync import SMPTE_SAFE_BOUNDS, SyncedChapterScene
 
 CH01_07_SHOT_FILES = (
-    "video/chapters/shots01_opening.py",
-    "video/chapters/shots02_promises.py",
-    "video/chapters/shots03_cloud.py",
-    "video/chapters/shots04_money.py",
-    "video/chapters/shots05_budget.py",
-    "video/chapters/shots06_origin.py",
-    "video/chapters/shots07_boycott.py",
+    "videos/iraq-digital-govt/chapters/shots01_opening.py",
+    "videos/iraq-digital-govt/chapters/shots02_promises.py",
+    "videos/iraq-digital-govt/chapters/shots03_cloud.py",
+    "videos/iraq-digital-govt/chapters/shots04_money.py",
+    "videos/iraq-digital-govt/chapters/shots05_budget.py",
+    "videos/iraq-digital-govt/chapters/shots06_origin.py",
+    "videos/iraq-digital-govt/chapters/shots07_boycott.py",
 )
 
 CH01_07_ANIM_SPECS = (
@@ -53,8 +53,8 @@ CH01_07_ANIM_SPECS = (
 
 # Intentional module-level re-exports verified by tests/test_video_pipeline.py
 INTENTIONAL_EXPORTS = {
-    "video/chapters/shots02_promises.py": {"W", "H", "qmark"},
-    "video/chapters/shots05_budget.py": {"W", "H", "pct_mark", "qmark"},
+    "videos/iraq-digital-govt/chapters/shots02_promises.py": {"W", "H", "qmark"},
+    "videos/iraq-digital-govt/chapters/shots05_budget.py": {"W", "H", "pct_mark", "qmark"},
 }
 
 THREE_D_PRIMITIVES = (Prism, Surface, Sphere, Cylinder, Torus)
@@ -77,7 +77,7 @@ def _walk_mobjects(root):
 # ---------------------------------------------------------------------------
 
 def test_s52_number_950_vs_590_upgraded_to_3d_bars_and_bundled_svg_icons():
-    tree = _parse("video/chapters/shots07_boycott.py")
+    tree = _parse("videos/iraq-digital-govt/chapters/shots07_boycott.py")
     s52_cls = next(
         n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S52Number950vs590"
     )
@@ -93,7 +93,7 @@ def test_s52_number_950_vs_590_upgraded_to_3d_bars_and_bundled_svg_icons():
     assert "load_icon" in called, "S52Number950vs590 must use bundled SVG icons via load_icon"
     assert "institutional_plaque_3d" in called, "S52Number950vs590 must use institutional_plaque_3d"
 
-    from video.chapters import shots07_boycott
+    from chapters import shots07_boycott
     sc = shots07_boycott.S52Number950vs590()
     sc.construct()
     all_mobs = []
@@ -104,7 +104,7 @@ def test_s52_number_950_vs_590_upgraded_to_3d_bars_and_bundled_svg_icons():
 
 
 def test_s26_market_reality_uses_realistic_3d_hardware_smartphone_and_relational_layout():
-    tree = _parse("video/chapters/shots04_money.py")
+    tree = _parse("videos/iraq-digital-govt/chapters/shots04_money.py")
     s26_cls = next(
         n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S26MarketReality"
     )
@@ -121,7 +121,7 @@ def test_s26_market_reality_uses_realistic_3d_hardware_smartphone_and_relational
     assert "next_to" in called, "S26MarketReality must use relational next_to layout"
     assert "ensure_contrast" in called, "S26MarketReality must route foreground colors through ensure_contrast"
 
-    from video.chapters import shots04_money
+    from chapters import shots04_money
     sc = shots04_money.S26MarketReality()
     sc.construct()
     assert len(sc.mobjects) >= 5
@@ -130,7 +130,7 @@ def test_s26_market_reality_uses_realistic_3d_hardware_smartphone_and_relational
 def test_s37_timeline_fits_true_80_percent_smpte_safe_bounds():
     assert SMPTE_SAFE_BOUNDS == (-5.69, 5.69, -3.2, 3.2)
 
-    from video.chapters import shots06_origin
+    from chapters import shots06_origin
 
     class _Harness(SyncedChapterScene):
         animate_mode = False
@@ -148,7 +148,7 @@ def test_s37_timeline_fits_true_80_percent_smpte_safe_bounds():
 # ---------------------------------------------------------------------------
 
 def test_shots01_opening_eliminates_always_redraw_and_uses_lightweight_2d_gauge_updater():
-    tree = _parse("video/chapters/shots01_opening.py")
+    tree = _parse("videos/iraq-digital-govt/chapters/shots01_opening.py")
     redraw_calls = [
         n.lineno
         for n in ast.walk(tree)
@@ -173,7 +173,7 @@ def test_shots01_opening_eliminates_always_redraw_and_uses_lightweight_2d_gauge_
 # ---------------------------------------------------------------------------
 
 def test_s23_app_tax_law_wcag_danger_contrast():
-    tree = _parse("video/chapters/shots04_money.py")
+    tree = _parse("videos/iraq-digital-govt/chapters/shots04_money.py")
     s23_cls = next(
         n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S23AppTaxLaw"
     )
@@ -192,7 +192,7 @@ def test_s23_app_tax_law_wcag_danger_contrast():
     assert theme.contrast_ratio(theme.C.DANGER, theme.C.CREAM) >= 4.5
     assert theme.contrast_ratio(theme.C.DANGER_LIGHT, theme.C.SURFACE_DEEP) >= 4.5
 
-    from video.chapters import shots04_money
+    from chapters import shots04_money
     sc = shots04_money.S23AppTaxLaw()
     sc.construct()
     assert len(sc.mobjects) >= 5
@@ -223,7 +223,7 @@ def test_zero_banned_fadeout_across_chapters_01_07(filename):
 
 @pytest.mark.parametrize("mod_name,cls_name,ch_id", CH01_07_ANIM_SPECS)
 def test_anim01_07_wire_camera_focus_push_and_sfx_cues(mod_name, cls_name, ch_id):
-    tree = _parse(f"video/chapters/{mod_name}.py")
+    tree = _parse(f"videos/iraq-digital-govt/chapters/{mod_name}.py")
     cam_calls = [
         n.lineno
         for n in ast.walk(tree)
@@ -241,16 +241,16 @@ def test_anim01_07_wire_camera_focus_push_and_sfx_cues(mod_name, cls_name, ch_id
     assert cam_calls, f"{mod_name}.py missing camera_focus_push() call"
     assert len(sfx_calls) >= 4, f"{mod_name}.py should schedule >= 4 cue_sound() SFX beats"
 
-    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
     assert cls.chapter_id == ch_id
     assert isinstance(cls.CAMERA_FOCUS_PUSHES, dict) and len(cls.CAMERA_FOCUS_PUSHES) >= 3
 
 
 def test_upgraded_3d_heroes_registered_in_camera_focus_pushes():
-    from video.chapters import anim05_budget
-    from video.chapters import anim06_origin
-    from video.chapters import anim07_boycott
+    from chapters import anim05_budget
+    from chapters import anim06_origin
+    from chapters import anim07_boycott
 
     assert "S26MarketReality" in anim05_budget.Chapter05.CAMERA_FOCUS_PUSHES
     assert "S37Timeline" in anim06_origin.Chapter06.CAMERA_FOCUS_PUSHES

@@ -30,13 +30,13 @@ from manim import config
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 SHOTS_08_14 = (
-    "video/chapters/shots08_structure.py",
-    "video/chapters/shots09_science.py",
-    "video/chapters/shots10_obstacles.py",
-    "video/chapters/shots11_data.py",
-    "video/chapters/shots12_supporters.py",
-    "video/chapters/shots13_gtmi.py",
-    "video/chapters/shots14_tests.py",
+    "videos/iraq-digital-govt/chapters/shots08_structure.py",
+    "videos/iraq-digital-govt/chapters/shots09_science.py",
+    "videos/iraq-digital-govt/chapters/shots10_obstacles.py",
+    "videos/iraq-digital-govt/chapters/shots11_data.py",
+    "videos/iraq-digital-govt/chapters/shots12_supporters.py",
+    "videos/iraq-digital-govt/chapters/shots13_gtmi.py",
+    "videos/iraq-digital-govt/chapters/shots14_tests.py",
 )
 
 RELATIONAL_PAT = re.compile(
@@ -183,7 +183,7 @@ def test_wave9f_representative_refactored_scenes_construct(
     config.save_last_frame = False
     config.verbosity = "ERROR"
 
-    mod = importlib.import_module(module_name if "." in module_name else f"video.chapters.{module_name}")
+    mod = importlib.import_module(module_name if "." in module_name else f"chapters.{module_name}")
     cls = getattr(mod, scene_name)
     sc = cls()
     sc.animate_mode = False
@@ -245,8 +245,8 @@ def test_retention_7a68378f_flat_2d_hud_locked_in_frame(
     config.save_last_frame = False
     config.verbosity = "ERROR"
 
-    ch_mod = importlib.import_module(anim_mod if "." in anim_mod else f"video.chapters.{anim_mod}")
-    sh_mod = importlib.import_module(shots_mod if "." in shots_mod else f"video.chapters.{shots_mod}")
+    ch_mod = importlib.import_module(anim_mod if "." in anim_mod else f"chapters.{anim_mod}")
+    sh_mod = importlib.import_module(shots_mod if "." in shots_mod else f"chapters.{shots_mod}")
     scene = getattr(ch_mod, chap_cls)()
     scene.init_cues(build_dir=ROOT)
     scene.play = lambda *a, **kw: None
@@ -307,8 +307,8 @@ def test_retention_c8f0ef26_midvideo_rehook_beat_handlers_use_word_timestamps(
 
     from pipeline.arabic_text import WriteRTL
 
-    ch_mod = importlib.import_module(anim_mod if "." in anim_mod else f"video.chapters.{anim_mod}")
-    sh_mod = importlib.import_module(shots_mod if "." in shots_mod else f"video.chapters.{shots_mod}")
+    ch_mod = importlib.import_module(anim_mod if "." in anim_mod else f"chapters.{anim_mod}")
+    sh_mod = importlib.import_module(shots_mod if "." in shots_mod else f"chapters.{shots_mod}")
     scene = getattr(ch_mod, chap_cls)()
     scene.init_cues(build_dir=ROOT)
 
@@ -344,7 +344,7 @@ def test_retention_c8f0ef26_ch14_closing_bridge_uses_word_timestamps_and_hud_loc
     config.save_last_frame = False
     config.verbosity = "ERROR"
 
-    from video.chapters import anim14_tests, shots14_tests
+    from chapters import anim14_tests, shots14_tests
     from pipeline.arabic_text import WriteRTL
 
     scene = anim14_tests.Chapter14()

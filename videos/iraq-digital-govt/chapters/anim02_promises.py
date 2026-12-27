@@ -1,6 +1,9 @@
 """Chapter 2 animated — word-cue forced-alignment synchronisation."""
-from video.chapters.anim_base import ChapterDriver, focus
-from video.chapters import shots02_promises as s
+from pipeline import ensure_episode_on_sys_path
+
+ensure_episode_on_sys_path()
+from chapters.anim_base import ChapterDriver, focus
+from chapters import shots02_promises as s
 
 WORD_CUES = [
     ("S09:الاستعداد", "الاستعداد", 0.0),
