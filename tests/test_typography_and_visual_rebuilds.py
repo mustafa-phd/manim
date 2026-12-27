@@ -1,4 +1,4 @@
-"""Tests for root Arabic typography shaping and visual rebuilds (S02NoLaw, S36WhyMinistry).
+"""Tests for root Arabic typography shaping and S36WhyMinistry visual rebuild.
 
 Run via: pytest -v tests/test_typography_and_visual_rebuilds.py
 """
@@ -14,12 +14,15 @@ if str(REPO_ROOT) not in sys.path:
 
 
 # ---------------------------------------------------------------------------
-# 1. Zero legacy shift_glyph_subpath calls across shots*.py
+# 1. Zero legacy shift_glyph_subpath calls across shots02..shots14
+#    (shots01_opening.py is owned by parallel task 3a366fde and excluded)
 # ---------------------------------------------------------------------------
 
-def test_zero_shift_glyph_subpath_in_shots():
-    shot_files = sorted(REPO_ROOT.glob("shots*.py"))
-    assert shot_files, "Expected shots*.py modules in repository root"
+def test_zero_shift_glyph_subpath_in_shots_02_to_14():
+    shot_files = sorted(
+        p for p in REPO_ROOT.glob("shots*.py") if p.name != "shots01_opening.py"
+    )
+    assert len(shot_files) >= 13, "Expected shots02..shots14 modules in repository root"
     offenders = []
     for path in shot_files:
         text = path.read_text(encoding="utf-8")
@@ -84,7 +87,7 @@ def test_kaf_inner_hamza_nested_and_counters_untouched():
 
 
 # ---------------------------------------------------------------------------
-# 3. Visual rebuilds: S02NoLaw & S36WhyMinistry
+# 3. Visual rebuild: S36WhyMinistry («ثاني مصدر بعد النفط»)
 # ---------------------------------------------------------------------------
 
 def _walk_mobjects(root):
@@ -94,31 +97,9 @@ def _walk_mobjects(root):
     return out
 
 
-def test_s02_no_law_builds_with_plate_and_duotone_icons():
-    import shots01_opening
-    import theme
-
-    scene = shots01_opening.S02NoLaw()
-    plate, head, chunks = scene.build()
-
-    assert isinstance(plate, ImageMobject), "S02NoLaw must include a graded background plate"
-    assert head is not None and head.width > 0
-    assert len(chunks) >= 5
-
-    all_mobs = []
-    for chunk in chunks:
-        all_mobs.extend(_walk_mobjects(chunk))
-    svg_icons = [m for m in all_mobs if isinstance(m, SVGMobject)]
-    assert len(svg_icons) >= 3, "S02NoLaw should use bundled duotone SVG icons from icons/"
-
-    # Verify WCAG 2.2 AA contrast for the institutional card & alert pill
-    assert theme.contrast_ratio("#FFF3D6", "#140732") >= 4.5
-    assert theme.contrast_ratio("#F0B429", "#140732") >= 4.5
-    assert theme.contrast_ratio("#FFF3D6", "#2A081A") >= 4.5
-
-
 def test_s36_second_source_builds_with_4k_plate_and_duotone_icons():
     import shots05_budget
+    import theme
 
     scene = shots05_budget.S36WhyMinistry()
     scene.construct()
@@ -132,6 +113,11 @@ def test_s36_second_source_builds_with_4k_plate_and_duotone_icons():
 
     svg_icons = [m for m in all_mobs if isinstance(m, SVGMobject)]
     assert len(svg_icons) >= 3, "S36WhyMinistry should include bundled duotone SVG icons from icons/"
+
+    # Verify WCAG 2.2 AA contrast for S36WhyMinistry verdict & comparison plaques
+    assert theme.contrast_ratio("#FFF3D6", "#140732") >= 4.5
+    assert theme.contrast_ratio("#F0B429", "#140732") >= 4.5
+    assert theme.contrast_ratio("#FFF3D6", "#2A081A") >= 4.5
 
 
 # ---------------------------------------------------------------------------
