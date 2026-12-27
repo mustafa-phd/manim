@@ -94,6 +94,18 @@ def test_candidate_metadata_cleanliness_rejects_watermarks_and_logos():
     for bad in ("Shutterstock watermarked preview", "Getty Images stock photo", "iStock vector logo"):
         assert media_selector.is_metadata_clean(bad, "") is False
 
+    with pytest.raises(ValueError, match="SVG"):
+        media_selector.decode_validated_image_bytes(b'<svg xmlns="http://www.w3.org/2000/svg"/>', source="bad.svg")
+    with pytest.raises(ValueError, match="magic bytes"):
+        media_selector.decode_validated_image_bytes(b"GIF89a\x01\x00\x01\x00\x00\x00\x00;", source="bad.gif")
+    with pytest.raises(ValueError, match="Content-Type"):
+        media_selector.validate_image_content_type("image/svg+xml")
+    if media_selector.Image is not None:
+        import io
+        buf = io.BytesIO()
+        media_selector.Image.new("RGB", (16, 16), (18, 0, 43)).save(buf, format="PNG")
+        assert media_selector.decode_validated_image_bytes(buf.getvalue(), source="test.png").size == (16, 16)
+
 
 # ---------------------------------------------------------------------------
 # 3. Thumbnails: Spec Validation, Fallback to modeg-bg.png & Shipped Covers

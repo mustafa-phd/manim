@@ -1654,12 +1654,13 @@ def build_subtitle_filter(subtitles_srt: str | Path, *,
 
 def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> float:
     """Probe media duration in seconds via ffprobe with an explicit timeout."""
+    safe_media = _guard_media_path(media_path, label="media_path")
     res = subprocess.run(
         [
             "ffprobe", "-v", "error",
             "-show_entries", "format=duration",
             "-of", "default=noprint_wrappers=1:nokey=1",
-            str(media_path),
+            safe_media,
         ],
         capture_output=True,
         text=True,
@@ -1671,13 +1672,14 @@ def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROB
 
 def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
     """Probe the primary video stream color_space via ffprobe (returns lowercased tag or '')."""
+    safe_media = _guard_media_path(media_path, label="media_path")
     res = subprocess.run(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "v:0",
             "-show_entries", "stream=color_space",
             "-of", "default=noprint_wrappers=1:nokey=1",
-            str(media_path),
+            safe_media,
         ],
         capture_output=True,
         text=True,
@@ -1705,8 +1707,8 @@ def _validate_safe_path(
     label: str = "path",
     base_dir: str | Path | None = None,
 ) -> Path:
-    """Validate a filesystem path against directory traversal (`..`), control chars,
-    and optional base_dir containment."""
+    """Validate a filesystem path against option injection (`-`), directory traversal (`..`),
+    control chars, and optional base_dir containment."""
     raw = str(path)
     if not raw or not raw.strip():
         raise ValueError(f"Unsafe or empty {label}: {path!r}")
@@ -1714,6 +1716,10 @@ def _validate_safe_path(
         code = ord(ch)
         if code < 32 or code == 127:
             raise ValueError(f"Control character {ch!r} is forbidden in {label}: {raw!r}")
+    if raw.lstrip().startswith("-"):
+        raise ValueError(
+            f"Unsafe {label} {path!r}: leading '-' option injection is forbidden"
+        )
     p = Path(raw)
     if ".." in p.parts:
         raise ValueError(
@@ -1732,6 +1738,11 @@ def _validate_safe_path(
     return p
 
 
+def _guard_media_path(path: str | Path, *, label: str = "media_path") -> str:
+    """Validate and resolve a media path for safe ``ffprobe``/``ffmpeg`` subprocess invocation."""
+    return str(_validate_safe_path(path, label=label).resolve())
+
+
 def _sha256_file(path: str | Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -1746,6 +1757,7 @@ def probe_audio_stream(
 ) -> dict[str, object]:
     """Probe primary audio stream metadata (`codec_name`, `sample_rate`, `channels`,
     `bit_depth`, `duration`) via ffprobe with an explicit timeout."""
+    safe_media = _guard_media_path(media_path, label="media_path")
     res = subprocess.run(
         [
             "ffprobe", "-v", "error",
@@ -1753,7 +1765,7 @@ def probe_audio_stream(
             "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample,duration",
             "-show_entries", "format=duration",
             "-of", "json",
-            str(media_path),
+            safe_media,
         ],
         capture_output=True,
         text=True,
@@ -3674,13 +3686,14 @@ def probe_video_field_order(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> str:
     """Return the ffprobe `field_order` of stream `v:0` (e.g. `'progressive'`, `'tt'`, `'bb'`, or `''`)."""
+    safe_video = _guard_media_path(video_path, label="video_path")
     res = subprocess.run(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "v:0",
             "-show_entries", "stream=field_order",
             "-of", "default=noprint_wrappers=1:nokey=1",
-            str(video_path),
+            safe_video,
         ],
         capture_output=True,
         text=True,
@@ -3723,13 +3736,14 @@ def probe_has_audio_stream(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> bool:
     """Return True if `media_path` contains at least one audio stream via ffprobe."""
+    safe_media = _guard_media_path(media_path, label="media_path")
     res = subprocess.run(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "a",
             "-show_entries", "stream=index",
             "-of", "json",
-            str(media_path),
+            safe_media,
         ],
         capture_output=True,
         text=True,
@@ -3758,12 +3772,13 @@ def _measure_loudnorm_pass1(
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object] | None:
     """Run pass-1 EBU R128 loudnorm analysis (`-vn`, `-f null -`) without redundant 48 kHz resampling."""
+    safe_media = _guard_media_path(media_path, label="media_path")
     base_ln = f"loudnorm=I={float(target_lufs):.1f}:TP={float(true_peak_dbtp):.1f}:LRA={float(lra):.0f}:print_format=json"
     af = f"apad=whole_dur={float(pad_duration_s):.6f},{base_ln}" if (pad_duration_s and pad_duration_s > 0.0) else base_ln
     proc = subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
-            "-i", str(media_path),
+            "-i", safe_media,
             "-af", af,
             "-f", "null", "-",
         ],
@@ -4069,7 +4084,10 @@ def export_for_profile(
     (`two_pass=True`, automatically cleaning up temp passlogs), or capped CRF-VBV."""
     # Validate profile & opt-in requirement before creating output directories or probing
     spec = get_export_profile(profile_name, enable_vertical_profile=enable_vertical_profile)
-    out_file = Path(out_path)
+    video_path = _validate_safe_path(video_path, label="video_path").resolve()
+    out_file = _validate_safe_path(out_path, label="out_path").resolve()
+    if audio_path is not None:
+        audio_path = _validate_safe_path(audio_path, label="audio_path").resolve()
     out_file.parent.mkdir(parents=True, exist_ok=True)
     in_color_space: str | None = None
     try:
@@ -4095,6 +4113,8 @@ def export_for_profile(
 
     tmp_tts_dir: tempfile.TemporaryDirectory[str] | None = None
     eff_audio_path = audio_path
+    eff_apply_loudnorm = bool(apply_loudnorm)
+    eff_measured = measured_loudnorm
     try:
         if has_audio and eff_audio_path is not None:
             a_p = Path(eff_audio_path)
@@ -4112,6 +4132,10 @@ def export_for_profile(
                         timeout=timeout,
                     )
                     eff_audio_path = mastered_wav
+                    # Audio is already mastered via two-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP);
+                    # disable redundant loudness normalization in the subsequent video export step.
+                    eff_apply_loudnorm = False
+                    eff_measured = None
                 else:
                     eff_audio_path = wrap_gemini_tts_pcm_to_wav(
                         a_p,
@@ -4139,8 +4163,7 @@ def export_for_profile(
             else None
         )
 
-        eff_measured = measured_loudnorm
-        if has_audio and apply_loudnorm and eff_measured is None:
+        if has_audio and eff_apply_loudnorm and eff_measured is None:
             audio_src = eff_audio_path if eff_audio_path is not None else video_path
             try:
                 eff_measured = _measure_loudnorm_pass1(
@@ -4176,7 +4199,7 @@ def export_for_profile(
                     preset=preset,
                     input_color_space=in_color_space,
                     input_interlaced=in_interlaced,
-                    apply_loudnorm=apply_loudnorm,
+                    apply_loudnorm=eff_apply_loudnorm,
                     use_soxr=use_soxr,
                     measured_loudnorm=eff_measured,
                     enable_vertical_profile=enable_vertical_profile,
@@ -4197,7 +4220,7 @@ def export_for_profile(
                 crf=crf,
                 input_color_space=in_color_space,
                 input_interlaced=in_interlaced,
-                apply_loudnorm=apply_loudnorm,
+                apply_loudnorm=eff_apply_loudnorm,
                 use_soxr=use_soxr,
                 measured_loudnorm=eff_measured,
                 enable_vertical_profile=enable_vertical_profile,
@@ -4224,12 +4247,13 @@ def measure_loudness(
     """Measure integrated loudness (LUFS) and true peak (dBTP) via real FFmpeg loudnorm analysis."""
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard: {standard!r}")
+    safe_media = _guard_media_path(media_path, label="media_path")
     target = LOUDNESS_TARGETS[standard]
     base_ln = f"loudnorm=I={target['lufs']:.1f}:TP={target['tp']:.1f}:LRA=11:print_format=json"
     proc = subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
-            "-i", str(media_path),
+            "-i", safe_media,
             "-af", base_ln,
             "-f", "null", "-",
         ],

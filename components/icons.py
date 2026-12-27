@@ -60,7 +60,9 @@ _SVG_SMIL_TAGS = frozenset({
 })
 _SVG_URI_ATTRS = frozenset({
     "href", "src", "action", "formaction", "poster", "data", "codebase", "cite", "longdesc",
+    "role", "arcrole", "about", "resource", "profile", "ping",
 })
+_SVG_FORBIDDEN_ATTRS = frozenset({"base"})
 _SVG_SHAPE_TAGS = frozenset({"path", "circle", "rect", "polygon", "polyline", "ellipse"})
 
 
@@ -475,7 +477,7 @@ def _sanitize_svg_element(root) -> None:
         for attr in list(parent.attrib):
             local_attr = _local_name(attr)
             val = parent.attrib[attr]
-            if local_attr.startswith("on"):
+            if local_attr.startswith("on") or local_attr in _SVG_FORBIDDEN_ATTRS:
                 del parent.attrib[attr]
             elif local_attr in _SVG_URI_ATTRS:
                 if not _is_safe_fragment_ref(val):

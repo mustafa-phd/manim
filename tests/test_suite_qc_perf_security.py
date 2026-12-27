@@ -37,18 +37,38 @@ def test_svg_sanitizer_rejects_dtd_entities_and_malformed_xml(malicious_svg: str
 
 def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
     dirty = (
-        '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">'
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" '
+        'xml:base="https://evil.test/" onload="alert(1)">'
         "<script>evil()</script>"
+        "<xhtml:script>evilNs()</xhtml:script>"
         '<style>@import url("https://evil.test/x.css"); rect { fill: red; }</style>'
-        '<rect width="10" height="10" onclick="steal()" fill="#fff"/>'
+        '<a href="https://evil.test/phish"><rect width="10" height="10" onclick="steal()" fill="#fff"/></a>'
         "</svg>"
     )
     cleaned = icons.sanitize_svg_markup(dirty)
     lower = cleaned.lower()
-    assert "<script" not in lower
+    assert "<script" not in lower and "evilns" not in lower
+    assert "xml:base" not in lower and "base=" not in lower
     assert "onload" not in lower and "onclick" not in lower
     assert "evil.test" not in lower and "@import" not in lower
     assert "<rect" in lower
+
+    # Verify Chromium fallback disables JS & arabic font resolver validates weight and handles Path.home() failure
+    rm_src = (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
+    assert "java_script_enabled=False" in rm_src and "--disable-javascript" in rm_src
+
+    from components import arabic
+    with pytest.raises(ValueError, match="weight"):
+        arabic.resolve_kufi_font_path("../etc/passwd")
+    arabic.resolve_kufi_font_path.cache_clear()
+    orig_home = Path.home
+    try:
+        Path.home = staticmethod(lambda: (_ for _ in ()).throw(RuntimeError("no home")))  # type: ignore[assignment]
+        dirs = arabic._portable_font_dirs()
+        assert isinstance(dirs, list) and len(dirs) >= 1
+    finally:
+        Path.home = orig_home  # type: ignore[assignment]
+        arabic.resolve_kufi_font_path.cache_clear()
 
 
 def test_bundled_brand_logo_and_sample_icon_sanitize_cleanly():
@@ -145,6 +165,11 @@ def test_escape_ffmpeg_filter_path_and_8k60_checklist_parity(tmp_path: Path):
 def test_workflows_and_headless_pytest_collection():
     ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "ruff check" in ci_yml and "pytest" in ci_yml and "--audit-clips" in ci_yml
+    assert "workflow_dispatch:" in ci_yml and "plan/" in ci_yml
+    assert "actions/cache@" in ci_yml and "actions/checkout@v4" not in ci_yml and "actions/setup-python@v5" not in ci_yml
+    import re as _re
+    for uses_ref in _re.findall(r"uses:\s*([^\s#]+)", ci_yml):
+        assert _re.search(r"@[0-9a-f]{40}$", uses_ref), f"Unpinned GitHub Action in ci.yml: {uses_ref}"
 
     im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
     assert "concurrency:" in im_yml

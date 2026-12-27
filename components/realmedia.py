@@ -448,14 +448,17 @@ def _rasterize_svg_to_png(
             f"</style></head><body>{sanitized_markup}</body></html>"
         )
 
-        # 6. Playwright headless Chromium (sanitized SVG)
+        # 6. Playwright headless Chromium (sanitized SVG, JS disabled)
         try:
             from playwright.sync_api import sync_playwright
             timeout_ms = int(timeout * 1000)
             with sync_playwright() as p:
                 browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
                 try:
-                    page = browser.new_page(viewport={"width": size, "height": size})
+                    page = browser.new_page(
+                        viewport={"width": size, "height": size},
+                        java_script_enabled=False,
+                    )
                     page.set_content(html_doc, wait_until="load", timeout=timeout_ms)
                     page.screenshot(path=str(out_png), omit_background=True, timeout=timeout_ms)
                 finally:
@@ -465,7 +468,7 @@ def _rasterize_svg_to_png(
         except Exception:
             out_png.unlink(missing_ok=True)
 
-        # 7. Headless Chromium / Google Chrome CLI (sanitized SVG)
+        # 7. Headless Chromium / Google Chrome CLI (sanitized SVG, JS disabled)
         chrome_bin = (
             shutil.which("google-chrome")
             or shutil.which("chromium")
@@ -485,6 +488,7 @@ def _rasterize_svg_to_png(
                         "--headless",
                         "--no-sandbox",
                         "--disable-gpu",
+                        "--disable-javascript",
                         "--default-background-color=00000000",
                         f"--window-size={size},{size}",
                         f"--screenshot={out_png}",

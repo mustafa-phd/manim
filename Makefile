@@ -20,7 +20,7 @@ EPISODES_DIR ?= videos
         sfx align thumbnails preflight smoke export-clips audit-clips draft preview master finalize \
         youtube-8k60 facebook-1080p60 \
         dubbing-stems stems package \
-        test test-audio lint qc clean
+        test test-audio lint compile qc clean
 
 help:
 	@echo "Institutional Arabic Manim Pipeline Targets (Main 16:9 Long-Form Video Only):"
@@ -49,7 +49,8 @@ help:
 	@echo "  package           Bundle complete release deliverables with chapters, metadata & sources ([PACKAGE_OUT=...])"
 	@echo "  test              Run the full root + template pytest suites"
 	@echo "  test-audio        Run fast workflow, audio mastering, Makefile, and caption tests"
-	@echo "  lint              Run Ruff static lint checks across the repository"
+	@echo "  lint              Run Ruff static lint checks across the repository (including plan/)"
+	@echo "  compile           Run Python bytecode compilation check across the repository (including plan/)"
 	@echo "  qc                Run local 100/100 QC gate (SHOTS=...)"
 	@echo "  clean             Remove generated render caches and temporary artifacts"
 
@@ -243,7 +244,10 @@ test-audio:
 	$(PYTHON) -m pytest -v tests/test_suite_pipeline_build.py
 
 lint:
-	ruff check pipeline/ components/ tests/ template/ videos/
+	ruff check pipeline/ components/ tests/ template/ videos/ plan/
+
+compile:
+	$(PYTHON) -m compileall -q pipeline/ components/ tests/ template/ videos/ plan/
 
 qc:
 	$(PYTHON) pipeline/qc_local.py $(if $(SHOTS),--shots $(SHOTS),)

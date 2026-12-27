@@ -48,12 +48,30 @@ def test_zero_pipeline_to_template_imports_and_lazy_manim():
     assert res.returncode == 0, res.stderr
 
 
-def test_episode_resolver_facts_and_shot_discovery():
+def test_episode_resolver_facts_and_shot_discovery(tmp_path: Path):
     ep_dir = episode.resolve_episode_dir(repo_root=REPO_ROOT)
     assert ep_dir == EPISODE_DIR
     facts = episode.load_episode_facts()
     assert facts.ECOMMERCE_SALES_AR and facts.PROFIT_TAX_RANGE_AR
     assert facts.find_stale_figures("5.6 مليار") == []
+
+    # Strict videos/ containment: reject .. traversal, external absolute paths, and symlink escapes
+    fake_repo = tmp_path / "repo"
+    (fake_repo / "videos" / "valid-ep").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "episode_config.py").write_text("X = 1\n", encoding="utf-8")
+    (fake_repo / "videos" / "escape-ep").symlink_to(outside)
+    (fake_repo / "videos" / "valid-ep" / "episode_config.py").symlink_to(outside / "episode_config.py")
+
+    assert episode.resolve_episode_dir("valid-ep", repo_root=fake_repo) == (fake_repo / "videos" / "valid-ep").resolve()
+    for bad in ("../outside", "videos/../../outside", str(outside), "escape-ep", "videos/", str(fake_repo / "videos")):
+        with pytest.raises(ValueError):
+            episode.resolve_episode_dir(bad, repo_root=fake_repo)
+    with pytest.raises(ValueError):
+        episode.load_episode_config("escape-ep", repo_root=fake_repo)
+    with pytest.raises(ValueError):
+        episode.load_episode_config("valid-ep", repo_root=fake_repo)
 
     scenes, _dupes = shot_discovery.discover_shot_classes(repo_root=REPO_ROOT)
     assert len(scenes) == 140, f"Expected 140 shot scenes, got {len(scenes)}"
@@ -70,7 +88,7 @@ def test_episode_resolver_facts_and_shot_discovery():
 # 2. Audio Mastering, Finalize Profiles & Word-Cue Alignment
 # ---------------------------------------------------------------------------
 
-def test_audio_master_and_finalize_profiles_bt709_and_float32():
+def test_audio_master_and_finalize_profiles_bt709_and_float32(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     bt709 = audio_master._bt709_conversion_filter("rgb24", "unknown")
     assert "bt709" in bt709
 
@@ -79,6 +97,44 @@ def test_audio_master_and_finalize_profiles_bt709_and_float32():
 
     cmd = finalize.build_mix_cmd("audio/voice.wav", [], None, -26.0, 5.0, "mix.wav")
     assert "pcm_f32le" in cmd
+
+    # Guard ffprobe/ffmpeg media paths against leading '-' option injection
+    for fn in (
+        audio_master.probe_media_duration,
+        audio_master.probe_video_color_space,
+        audio_master.probe_audio_stream,
+        audio_master.probe_video_field_order,
+        audio_master.probe_has_audio_stream,
+        audio_master.measure_loudness,
+    ):
+        with pytest.raises(ValueError, match="option injection"):
+            fn("-evil.mp4")
+
+    # export_for_profile with tts_mastering=True must run 2 loudnorm passes total (not 4)
+    vid = tmp_path / "in.mp4"
+    aud = tmp_path / "tts.wav"
+    out = tmp_path / "out.mp4"
+    vid.write_bytes(b"mp4")
+    aud.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
+    loudnorm_cmds: list[list[str]] = []
+    fake_json = json.dumps({
+        "input_i": "-18.0", "input_tp": "-2.0", "input_lra": "6.0",
+        "input_thresh": "-28.0", "target_offset": "0.5",
+    })
+
+    def _fake_run(argv, **_kw):
+        if any("loudnorm=" in str(a) for a in argv):
+            loudnorm_cmds.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, stdout="5.0\n", stderr=fake_json)
+
+    monkeypatch.setattr(audio_master.subprocess, "run", _fake_run)
+    monkeypatch.setattr(audio_master, "probe_video_color_space", lambda *_a, **_kw: "bt709")
+    monkeypatch.setattr(audio_master, "probe_video_field_order", lambda *_a, **_kw: "progressive")
+    monkeypatch.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 5.0)
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda *_a, **_kw: False)
+
+    audio_master.export_for_profile(vid, out, "facebook-1080p60", audio_path=aud, tts_mastering=True)
+    assert len(loudnorm_cmds) == 2, f"Expected 2 loudnorm passes (TTS mastering only), got {len(loudnorm_cmds)}"
 
 
 def test_arabic_cue_normalization_and_alignment():
@@ -142,8 +198,10 @@ def test_metadata_seo_sources_localization_and_no_shorts():
 
 def test_makefile_and_pyproject_standards():
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    for target in ("test:", "lint:", "qc:", "package:"):
+    for target in ("test:", "lint:", "compile:", "qc:", "package:"):
         assert target in mk
+    assert "ruff check pipeline/ components/ tests/ template/ videos/ plan/" in mk
+    assert "compileall -q pipeline/ components/ tests/ template/ videos/ plan/" in mk
     assert not re.search(r"(?m)^shorts\b", mk)
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "ruff" in pyproject
