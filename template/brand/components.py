@@ -2,7 +2,7 @@
 
     from components import title_card, lower_third, callout, big_number, chip, caption_box, logo_corner
 
-All text is built with arabic_text.ar() (never Text()); reveal it with write_rtl().
+All text is built with arabic_text.ar() (never Text()); reveal it with reveal_rtl() or pop_in().
 """
 from functools import partial
 
