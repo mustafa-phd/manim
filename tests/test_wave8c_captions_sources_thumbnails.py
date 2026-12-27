@@ -250,7 +250,7 @@ def test_all_thumbnail_variants_zero_title_word_repetition_and_uniform_numerals(
         assert entry["question_count"] == 2
         assert entry["hero_render_mode"] == "modeg_indigo_identity"
         assert entry["emblem_style"] == "clean_white_square"
-        assert entry["divider_lines"] == 0
+        assert entry["divider_lines"] == 1
         assert entry["width"] == 3840 and entry["height"] == 2160
         assert entry["font_family"] == "Noto Kufi Arabic"
         assert entry["font_file"] == "NotoKufiArabic-Bold.ttf"

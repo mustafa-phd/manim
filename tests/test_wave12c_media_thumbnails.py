@@ -74,23 +74,27 @@ def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
     assert (REPO_ROOT / manifest["backdrop_source"]).is_file()
     assert manifest["ministry_emblem"] == "assets/emblems/modeg-icon.jpg"
     assert manifest["emblem_style"] == "clean_white_square"
-    assert manifest["divider_lines"] == 0
+    assert manifest["divider_lines"] == 1
     assert manifest["has_channel_logo"] is False
-    seen_hooks: set[tuple[str, str]] = set()
+    assert manifest["question_primary"] == thumbnail_gen.DEFAULT_HEADLINE_LINE1
+    assert manifest["question_secondary"] == thumbnail_gen.DEFAULT_HEADLINE_LINE2
+    assert manifest["subtitle"] == thumbnail_gen.DEFAULT_SUBTITLE
     for vid, vmeta in manifest["variants"].items():
         assert vmeta["hero_render_mode"] == "modeg_indigo_identity", vid
         assert vmeta["backdrop_mode"] == "modeg_indigo_relief", vid
         assert vmeta["backdrop_source"].startswith("assets/cover_plates/"), vid
         assert (REPO_ROOT / vmeta["backdrop_source"]).is_file(), vid
-        seen_hooks.add((vmeta["question_primary"], vmeta["question_secondary"]))
+        assert vmeta["question_primary"] == thumbnail_gen.DEFAULT_HEADLINE_LINE1, vid
+        assert vmeta["question_secondary"] == thumbnail_gen.DEFAULT_HEADLINE_LINE2, vid
+        assert vmeta["subtitle"] == thumbnail_gen.DEFAULT_SUBTITLE, vid
         assert vmeta["ministry_emblem"] == "assets/emblems/modeg-icon.jpg", vid
         assert vmeta["emblem_style"] == "clean_white_square", vid
-        assert vmeta["divider_lines"] == 0, vid
+        assert vmeta["divider_lines"] == 1, vid
         assert len(vmeta["question_primary"].split()) <= 4, vid
         assert len(vmeta["question_secondary"].split()) <= 4, vid
         assert vmeta["wcag_contrast"]["question_primary"] >= 4.5, vid
         assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5, vid
-    assert len(seen_hooks) == 3, "Each A/B/C variant should have a distinct Arabic headline hook"
+        assert vmeta["wcag_contrast"]["subtitle"] >= 4.5, vid
 
     # Guard against regressions to clip-art phone icons, crooked 3D plaques, or divider lines
     src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")

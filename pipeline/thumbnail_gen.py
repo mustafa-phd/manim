@@ -2,18 +2,20 @@
 """MoDEG Indigo Institutional 4K 16:9 (3840x2160) Arabic Documentary Cover & Thumbnail Generator.
 
 Matches the official Ministry of Digital Economy & Governance identity (`assets/emblems/modeg-bg.png`)
-recast in platform indigo (`C.BG`) with a crisp pure white square official emblem:
+recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square official emblem:
 - Exact 4K 16:9 resolution (`3840x2160`) for YouTube, `1920x1080` for Facebook, and future-only `1080x1920`.
 - Deep platform indigo (`C.BG`) canvas with subtle monochrome/indigo-tinted Babylonian Ishtar Gate
-  relief texture (`assets/cover_plates/ishtar_gate_relief_4k.jpg`) fading smoothly from left to center-right.
+  relief texture (`assets/cover_plates/ishtar_gate_relief_4k.jpg`) on the left ~48% fading smoothly into
+  pure indigo toward center-right, plus the full-width Iraqi tricolor bar (~1.8% height) along the bottom.
 - Official Ministry of Digital Economy & Governance emblem (`assets/emblems/modeg-icon.jpg`) placed on
-  the right side inside a clean, crisp pure white square (`clean_white_square`) with authentic official
+  the right side inside a clean, crisp pure-white square (`clean_white_square`) with authentic official
   colors (no inversion, no obsidian glass darkening, no tinting).
+- Thin vertical divider line between the right-side emblem and center-left Arabic text block.
+- Exact official MoDEG right-aligned Arabic RTL display typography (`Noto Kufi Arabic Bold` via Pillow RAQM /
+  HarfBuzz + FriBidi — zero fallback): `نحو اقتصاد رقمي` / `وحوكمة ذكية` + subtitle pillars row
+  `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
 - Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
-- Bold, mobile-first right-aligned Arabic RTL display typography (`Noto Kufi Arabic Bold` via Pillow RAQM /
-  HarfBuzz + FriBidi — zero fallback) positioned cleanly to the left of the emblem with `<= 4` words per
-  line (`<= 7` total cover words).
 - Programmatic WCAG 2.2 AA/AAA contrast verified at pixel level using canonical `theme.py` helpers.
 - 10% safe margins (80% content zone) and bottom-right YouTube timestamp exclusion zone kept clean & dark.
 """
@@ -57,7 +59,6 @@ except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI te
     _MISSING_RENDER_DEPS.append("arabic_text")
 
 from pipeline.episode_facts import (
-    CASH_OUTSIDE_BANKS_AR,
     ECOMMERCE_SALES_AR,
     PROFIT_TAX_RANGE_AR,
     find_stale_figures,
@@ -191,6 +192,19 @@ CORAL = _ROOT_C.CORAL
 CREAM = _ROOT_C.CREAM
 WHITE = _ROOT_C.TEXT
 PURE_WHITE = _ROOT_C.TEXT
+SUBTITLE_TEXT = _ROOT_C.TEXT_LAVENDER
+DIVIDER_COLOR = _ROOT_C.BORDER
+DOT_ACCENT = _ROOT_C.ACCENT
+
+# Official MoDEG banner copy matching assets/emblems/modeg-bg.png verbatim
+DEFAULT_HEADLINE_LINE1 = "نحو اقتصاد رقمي"
+DEFAULT_HEADLINE_LINE2 = "وحوكمة ذكية"
+DEFAULT_SUBTITLE_PILLARS: tuple[str, ...] = (
+    "التحول الرقمي",
+    "الحوكمة",
+    "الاقتصاد الرقمي",
+)
+DEFAULT_SUBTITLE = "  •  ".join(DEFAULT_SUBTITLE_PILLARS)
 
 # Safe margins: 10% all sides (80% content zone)
 SAFE_MARGIN_X = int(THUMB_WIDTH * 0.10)   # 384
@@ -389,17 +403,19 @@ class ThumbnailSpec:
 
     variant_id: str = "variant_a"
     hero_style: str = "editorial_skyline"
-    question_primary: str = "تخلصك من الورق؟"
-    question_secondary: str = "لو ضرائب عالتوصيل؟"
+    question_primary: str = DEFAULT_HEADLINE_LINE1
+    question_secondary: str = DEFAULT_HEADLINE_LINE2
+    subtitle: str = DEFAULT_SUBTITLE
     output_path: Path = DEFAULT_OUTPUT_PNG
     manifest_path: Path | None = DEFAULT_MANIFEST_JSON
     profile: str = DEFAULT_COVER_PROFILE
     width: int | None = None
     height: int | None = None
     bg_color: str = DARK_INDIGO
-    accent_color: str = GOLD
+    accent_color: str = DOT_ACCENT
     primary_color: str = PURE_WHITE
-    secondary_color: str = GOLD
+    secondary_color: str = PURE_WHITE
+    subtitle_color: str = SUBTITLE_TEXT
     hero_metric_text: str | None = None
     # Deprecated optional icon paths: never rendered (zero clip-art), still validated against logo leaks
     icon_path: str | None = None
@@ -464,6 +480,7 @@ class ThumbnailSpec:
         for field_name, value in (
             ("question_primary", self.question_primary),
             ("question_secondary", self.question_secondary),
+            ("subtitle", self.subtitle),
             ("hero_metric_text", self.hero_metric_text or ""),
         ):
             stale = find_stale_figures(value)
@@ -472,7 +489,10 @@ class ThumbnailSpec:
                     f"Stale pre-round-36 figure(s) forbidden in ThumbnailSpec.{field_name}: {stale}. "
                     f"Use canonical episode_facts.py figures ({ECOMMERCE_SALES_AR} / {PROFIT_TAX_RANGE_AR})."
                 )
-        combined_text = f"{self.question_primary} {self.question_secondary} {self.hero_metric_text or ''}"
+        combined_text = (
+            f"{self.question_primary} {self.question_secondary} "
+            f"{self.subtitle} {self.hero_metric_text or ''}"
+        )
         if "\u063a\u0648\u063a\u0644" in combined_text:
             raise ValueError("Use 'كوكل' (standard Iraqi transliteration) in Arabic thumbnail copy.")
         if _WESTERN_DIGIT_RE.search(combined_text) and _EASTERN_ARABIC_DIGIT_RE.search(combined_text):
@@ -503,18 +523,20 @@ class ThumbnailSpec:
 
 
 def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[ThumbnailSpec, ...]:
-    """Return 3 distinct flagship 4K MoDEG indigo identity A/B/C thumbnail specs."""
+    """Return 3 flagship 4K MoDEG indigo identity A/B/C specs matching `modeg-bg.png` verbatim."""
     out_dir = Path(output_dir)
     relief_rel = _to_portable_path(DEFAULT_PLATE_HERITAGE)
     return (
         ThumbnailSpec(
             variant_id="variant_a",
             hero_style="editorial_skyline",
-            question_primary="تخلصك من الورق؟",
-            question_secondary="لو ضرائب عالتوصيل؟",
+            question_primary=DEFAULT_HEADLINE_LINE1,
+            question_secondary=DEFAULT_HEADLINE_LINE2,
+            subtitle=DEFAULT_SUBTITLE,
             primary_color=PURE_WHITE,
-            secondary_color=GOLD,
-            accent_color=GOLD,
+            secondary_color=PURE_WHITE,
+            subtitle_color=SUBTITLE_TEXT,
+            accent_color=DOT_ACCENT,
             backdrop_image_path=relief_rel,
             output_path=out_dir / "iraq_trillion_4k_variant_a.png",
             manifest_path=None,
@@ -523,12 +545,13 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
         ThumbnailSpec(
             variant_id="variant_b",
             hero_style="editorial_orbital",
-            question_primary=f"{CASH_OUTSIDE_BANKS_AR} كاش خارج المصارف؟",
-            question_secondary="منو يدفع الفاتورة؟",
-            hero_metric_text=CASH_OUTSIDE_BANKS_AR,
-            primary_color=GOLD,
+            question_primary=DEFAULT_HEADLINE_LINE1,
+            question_secondary=DEFAULT_HEADLINE_LINE2,
+            subtitle=DEFAULT_SUBTITLE,
+            primary_color=PURE_WHITE,
             secondary_color=PURE_WHITE,
-            accent_color=GOLD,
+            subtitle_color=SUBTITLE_TEXT,
+            accent_color=DOT_ACCENT,
             backdrop_image_path=relief_rel,
             output_path=out_dir / "iraq_trillion_4k_variant_b.png",
             manifest_path=None,
@@ -537,12 +560,13 @@ def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[Thumb
         ThumbnailSpec(
             variant_id="variant_c",
             hero_style="editorial_heritage",
-            question_primary=f"{ECOMMERCE_SALES_AR}؟",
-            question_secondary=f"لو {PROFIT_TAX_RANGE_AR} بس؟",
-            hero_metric_text=ECOMMERCE_SALES_AR,
-            primary_color=GOLD,
+            question_primary=DEFAULT_HEADLINE_LINE1,
+            question_secondary=DEFAULT_HEADLINE_LINE2,
+            subtitle=DEFAULT_SUBTITLE,
+            primary_color=PURE_WHITE,
             secondary_color=PURE_WHITE,
-            accent_color=GOLD,
+            subtitle_color=SUBTITLE_TEXT,
+            accent_color=DOT_ACCENT,
             backdrop_image_path=relief_rel,
             output_path=out_dir / "iraq_trillion_4k_variant_c.png",
             manifest_path=None,
@@ -713,18 +737,24 @@ def _build_editorial_backdrop(
         t = np.clip((x - edge0) / max(1e-5, edge1 - edge0), 0.0, 1.0)
         return t * t * (3.0 - 2.0 * t)
 
+    relief_strength = {
+        "editorial_skyline": 0.16,
+        "editorial_orbital": 0.145,
+        "editorial_heritage": 0.175,
+    }.get(canonical, 0.16)
+
     if is_portrait:
         fade_y = 1.0 - _smoothstep(0.18, 0.56, yn)
         fade_x = 1.0 - _smoothstep(0.35, 0.92, xn) * 0.45
         top_soft = 0.60 + 0.40 * _smoothstep(0.0, 0.10, yn)
-        mask_small = np.clip(fade_y * fade_x * top_soft * 0.17, 0.0, 0.18)
+        mask_small = np.clip(fade_y * fade_x * top_soft * relief_strength, 0.0, 0.18)
     else:
-        # Left architectural relief fading smoothly into pure indigo toward center-right
-        fade_x = 1.0 - _smoothstep(0.12, 0.56, xn)
+        # Left ~48% architectural relief fading smoothly into pure indigo toward center-right
+        fade_x = 1.0 - _smoothstep(0.10, 0.50, xn)
         # Keep top-left corner close to pure platform indigo while preserving crisp relief across left
         top_soft = 0.55 + 0.45 * _smoothstep(0.0, 0.10, yn)
         bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.35
-        mask_small = np.clip(fade_x * top_soft * bottom_soft * 0.18, 0.0, 0.18)
+        mask_small = np.clip(fade_x * top_soft * bottom_soft * relief_strength, 0.0, 0.18)
 
     relief_alpha = np.asarray(
         Image.fromarray((mask_small * 255.0).astype(np.uint8), mode="L").resize(
@@ -755,15 +785,15 @@ def _build_editorial_backdrop(
     final_arr = np.clip(blended + grain, 0.0, 255.0).astype(np.uint8)
     canvas = Image.fromarray(final_arr, mode="RGB").convert("RGBA")
 
-    # Sleek razor-thin Iraqi tricolor footer accent on 16:9 covers (mirroring modeg-bg.png)
+    # Exact full-width Iraqi tricolor footer bar (~1.8% of frame height, matching modeg-bg.png)
     if not is_portrait:
-        bar_h = max(4, int(round(12 * scale)))
+        bar_h = max(6, int(round(height * 0.018)))
         y0 = height - bar_h
         third = width // 3
         bd = ImageDraw.Draw(canvas)
-        bd.rectangle((0, y0, third, height), fill=(12, 8, 20, 255))
+        bd.rectangle((0, y0, third, height), fill=(10, 8, 16, 255))
         bd.rectangle((third, y0, third * 2, height), fill=(0, 122, 61, 255))
-        bd.rectangle((third * 2, y0, width, height), fill=(198, 28, 44, 255))
+        bd.rectangle((third * 2, y0, width, height), fill=(206, 17, 38, 255))
 
     return canvas, "modeg_indigo_relief", _to_portable_path(photo_path)
 
@@ -933,6 +963,82 @@ def _draw_rtl_text_with_shadow(
     return abs_bbox
 
 
+def _draw_subtitle_pillars_rtl(
+    canvas: Image.Image,
+    subtitle_text: str,
+    font_path: Path,
+    right_x: int,
+    top_y: int,
+    max_width: int,
+    start_size: int,
+    min_size: int,
+    fill_hex: str,
+    dot_hex: str,
+    scale: float = 1.0,
+) -> tuple[int, int, int, int] | None:
+    """Draw right-to-left Arabic subtitle pillars separated by crisp vector dots `•`.
+
+    Using vector dots instead of U+2022 avoids missing-glyph tofu in `NotoKufiArabic-Bold.ttf`
+    and guarantees exact RTL pillar order matching `assets/emblems/modeg-bg.png`:
+    right = `التحول الرقمي`, middle = `الحوكمة`, left = `الاقتصاد الرقمي`.
+    """
+    raw_parts = [
+        _prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(part))
+        for part in subtitle_text.split("•")
+        if part.strip()
+    ]
+    if not raw_parts:
+        return None
+
+    probe = ImageDraw.Draw(canvas)
+    dot_radius = max(3, int(round(9 * scale)))
+    dot_gap = max(14, int(round(46 * scale)))
+
+    size = start_size
+    chosen_font: ImageFont.FreeTypeFont | None = None
+    chosen_bboxes: list[tuple[int, int, int, int]] = []
+    while size >= min_size:
+        font = load_noto_kufi_font(font_path, size=size)
+        bboxes = [probe.textbbox((0, 0), part, font=font, direction="rtl", language="ar") for part in raw_parts]
+        total_w = sum(b[2] - b[0] for b in bboxes) + max(0, len(bboxes) - 1) * (2 * dot_gap + 2 * dot_radius)
+        if total_w <= max_width or size == min_size:
+            chosen_font = font
+            chosen_bboxes = bboxes
+            break
+        size = max(min_size, size - 4)
+
+    assert chosen_font is not None
+    max_h = max((b[3] - b[1]) for b in chosen_bboxes)
+    cur_right = right_x
+    min_x, min_y = canvas.width, canvas.height
+    max_x, max_y = 0, 0
+    dot_rgb = (*hex_to_rgb(dot_hex), 235)
+    draw = ImageDraw.Draw(canvas)
+
+    for idx, (part, rel) in enumerate(zip(raw_parts, chosen_bboxes)):
+        ph = rel[3] - rel[1]
+        part_top = top_y + (max_h - ph) // 2
+        box = _draw_rtl_text_with_shadow(
+            canvas, part, cur_right, part_top, chosen_font, fill_hex, scale=scale * 0.72
+        )
+        min_x = min(min_x, box[0])
+        min_y = min(min_y, box[1])
+        max_x = max(max_x, box[2])
+        max_y = max(max_y, box[3])
+        cur_right = box[0]
+
+        if idx < len(raw_parts) - 1:
+            dot_cx = cur_right - dot_gap - dot_radius
+            dot_cy = top_y + max_h // 2 + max(1, int(round(4 * scale)))
+            draw.ellipse(
+                (dot_cx - dot_radius, dot_cy - dot_radius, dot_cx + dot_radius, dot_cy + dot_radius),
+                fill=dot_rgb,
+            )
+            cur_right = dot_cx - dot_radius - dot_gap
+
+    return (min_x, min_y, max_x, max_y)
+
+
 # ---------------------------------------------------------------------------
 # Main Generator API (Single + Multi-Variant A/B/C + Platform Profiles)
 # ---------------------------------------------------------------------------
@@ -952,6 +1058,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     q1 = normalize_arabic_thumbnail_text(spec.question_primary)
     q2 = normalize_arabic_thumbnail_text(spec.question_secondary)
+    sub_clean = normalize_arabic_thumbnail_text(spec.subtitle) if spec.subtitle else ""
     q1_draw = _prepare_pil_kufi_render_text(q1)
     q2_draw = _prepare_pil_kufi_render_text(q2)
 
@@ -970,6 +1077,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
     contrast_report: dict[str, float] = {}
+    divider_lines = 0
 
     if is_portrait:
         scale = 0.48
@@ -986,6 +1094,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         q2_start = 94 if count_cover_words(q2) <= 3 else 84
         min_q1, min_q2 = 52, 46
         gap_lines = 32
+        sub_gap = 44
+        sub_start, sub_min = 42, 26
 
         font_q1, bbox_q1 = _fit_arabic_font(
             probe_draw, q1_draw, font_path, start_size=q1_start, min_size=min_q1, max_width=text_max_width
@@ -995,7 +1105,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         )
         h1 = bbox_q1[3] - bbox_q1[1]
         h2 = bbox_q2[3] - bbox_q2[1]
-        total_text_h = h1 + gap_lines + h2
+        est_sub_h = 56 if sub_clean else 0
+        total_text_h = h1 + gap_lines + h2 + (sub_gap + est_sub_h if sub_clean else 0)
         avail_top = (emblem_box[3] + 54) if emblem_box else (safe_box[1] + 40)
         avail_bottom = safe_box[3] - 24
         q1_top = avail_top + max(0, (avail_bottom - avail_top - total_text_h) // 2)
@@ -1011,17 +1122,20 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             canvas, emblem_right_x, emblem_top_y, scale=scale, square_size=emblem_size
         )
 
-        # Left / center-left: right-aligned Arabic RTL headline with clean editorial spacing
+        # Center-left: right-aligned Arabic RTL headline + subtitle pillars matching modeg-bg.png
         emblem_left_x = emblem_box[0] if emblem_box else (safe_box[2] - emblem_size)
-        gap_to_emblem = int(round(160 * scale))
+        gap_to_emblem = int(round(236 * scale))
         text_right_x = emblem_left_x - gap_to_emblem
         text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
 
-        q1_start = int(round((248 if count_cover_words(q1) <= 2 else 216) * scale))
-        q2_start = int(round((224 if count_cover_words(q2) <= 3 else 198) * scale))
+        q1_start = int(round((224 if count_cover_words(q1) <= 2 else 204) * scale))
+        q2_start = int(round((214 if count_cover_words(q2) <= 3 else 196) * scale))
         min_q1 = max(48, int(round(124 * scale)))
         min_q2 = max(44, int(round(116 * scale)))
-        gap_lines = max(24, int(round(82 * scale)))
+        gap_lines = max(20, int(round(68 * scale)))
+        sub_gap = max(28, int(round(104 * scale)))
+        sub_start = max(28, int(round(76 * scale)))
+        sub_min = max(22, int(round(52 * scale)))
 
         font_q1, bbox_q1 = _fit_arabic_font(
             probe_draw, q1_draw, font_path, start_size=q1_start, min_size=min_q1, max_width=text_max_width
@@ -1031,7 +1145,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         )
         h1 = bbox_q1[3] - bbox_q1[1]
         h2 = bbox_q2[3] - bbox_q2[1]
-        total_text_h = h1 + gap_lines + h2
+        est_sub_h = int(round(84 * scale)) if sub_clean else 0
+        total_text_h = h1 + gap_lines + h2 + (sub_gap + est_sub_h if sub_clean else 0)
         emblem_center_y = (
             (emblem_box[1] + emblem_box[3]) // 2
             if emblem_box
@@ -1055,6 +1170,44 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     contrast_report["question_secondary"] = round(
         measure_region_contrast(bg_snapshot, q2_box, spec.secondary_color), 2
     )
+
+    sub_box: tuple[int, int, int, int] | None = None
+    if sub_clean:
+        sub_top = q2_box[3] + sub_gap
+        sub_box = _draw_subtitle_pillars_rtl(
+            canvas,
+            sub_clean,
+            font_path=font_path,
+            right_x=text_right_x,
+            top_y=sub_top,
+            max_width=text_max_width,
+            start_size=sub_start,
+            min_size=sub_min,
+            fill_hex=spec.subtitle_color,
+            dot_hex=spec.accent_color,
+            scale=scale,
+        )
+        if sub_box is not None:
+            rendered_boxes["subtitle"] = sub_box
+            contrast_report["subtitle"] = round(
+                measure_region_contrast(bg_snapshot, sub_box, spec.subtitle_color), 2
+            )
+
+    # Center-right vertical divider line between pure-white square emblem and Arabic text block
+    # (matching assets/emblems/modeg-bg.png 1:1)
+    if not is_portrait and emblem_box is not None:
+        divider_x = (text_right_x + emblem_box[0]) // 2
+        divider_w = max(2, int(round(4 * scale)))
+        div_pad = int(round(56 * scale))
+        div_top = max(safe_box[1], q1_box[1] - div_pad)
+        div_bot = min(safe_box[3], (sub_box[3] if sub_box is not None else q2_box[3]) + div_pad)
+        div_layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        ImageDraw.Draw(div_layer).rectangle(
+            (divider_x - divider_w // 2, div_top, divider_x + (divider_w - divider_w // 2), div_bot),
+            fill=(*hex_to_rgb(DIVIDER_COLOR), 150),
+        )
+        canvas = Image.alpha_composite(canvas, div_layer)
+        divider_lines = 1
 
     for key, ratio in contrast_report.items():
         if ratio < 4.5:
@@ -1090,7 +1243,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "backdrop_mode": backdrop_mode,
         "backdrop_source": backdrop_source_rel,
         "emblem_style": EMBLEM_STYLE,
-        "divider_lines": 0,
+        "divider_lines": divider_lines,
         "output_path": _to_portable_path(out_path),
         "width": width,
         "height": height,
@@ -1106,6 +1259,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         "question_count": 2,
         "question_primary": q1,
         "question_secondary": q2,
+        "subtitle": sub_clean,
         "headline_word_counts": {
             "question_primary": count_cover_words(q1),
             "question_secondary": count_cover_words(q2),
@@ -1183,6 +1337,7 @@ def generate_ab_variants(
         hero_style=first_spec.hero_style,
         question_primary=first_spec.question_primary,
         question_secondary=first_spec.question_secondary,
+        subtitle=first_spec.subtitle,
         output_path=fb_out,
         manifest_path=None,
         profile="facebook-1080p",
@@ -1190,6 +1345,7 @@ def generate_ab_variants(
         accent_color=first_spec.accent_color,
         primary_color=first_spec.primary_color,
         secondary_color=first_spec.secondary_color,
+        subtitle_color=first_spec.subtitle_color,
         hero_metric_text=first_spec.hero_metric_text,
         backdrop_image_path=first_spec.backdrop_image_path,
         include_logo=False,
@@ -1256,10 +1412,11 @@ def _build_cli() -> argparse.ArgumentParser:
         choices=VALID_HERO_STYLES,
         help="Editorial photographic composition preset.",
     )
-    parser.add_argument("--primary", default="تخلصك من الورق؟", help="Primary emotional Arabic headline (<= 4 words).")
-    parser.add_argument("--secondary", default="لو ضرائب عالتوصيل؟", help="Secondary tension Arabic line (<= 4 words).")
+    parser.add_argument("--primary", default=None, help="Primary Arabic headline line 1 (<= 4 words).")
+    parser.add_argument("--secondary", default=None, help="Secondary Arabic headline line 2 (<= 4 words).")
+    parser.add_argument("--subtitle", default=DEFAULT_SUBTITLE, help="Subtitle pillars row matching modeg-bg.png.")
     parser.add_argument("--backdrop", default=None, help="Optional explicit 4K photographic backdrop image path.")
-    parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PNG), help="Output PNG path (single mode).")
+    parser.add_argument("--output", default=None, help="Output PNG path (single mode).")
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Output directory (A/B mode).")
     parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST_JSON), help="Optional JSON manifest path.")
     return parser
@@ -1267,20 +1424,32 @@ def _build_cli() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_cli().parse_args(argv)
-    if args.ab_variants:
+    single_override = any(
+        (
+            args.primary is not None,
+            args.secondary is not None,
+            args.output is not None,
+            args.backdrop is not None,
+            args.profile != DEFAULT_COVER_PROFILE,
+            args.variant_id != "variant_a",
+            args.hero_style != "editorial_skyline",
+        )
+    )
+    if args.ab_variants or not single_override:
         meta = generate_ab_variants(
             output_dir=Path(args.output_dir),
-            primary_output_path=Path(args.output),
+            primary_output_path=Path(args.output) if args.output else DEFAULT_OUTPUT_PNG,
             manifest_path=Path(args.manifest) if args.manifest else None,
         )
     else:
         spec = ThumbnailSpec(
             variant_id=args.variant_id,
             hero_style=args.hero_style,
-            question_primary=args.primary,
-            question_secondary=args.secondary,
+            question_primary=args.primary or DEFAULT_HEADLINE_LINE1,
+            question_secondary=args.secondary or DEFAULT_HEADLINE_LINE2,
+            subtitle=args.subtitle,
             backdrop_image_path=args.backdrop,
-            output_path=Path(args.output),
+            output_path=Path(args.output) if args.output else DEFAULT_OUTPUT_PNG,
             manifest_path=Path(args.manifest) if args.manifest else None,
             profile=args.profile,
             include_logo=False,

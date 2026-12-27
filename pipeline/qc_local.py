@@ -2074,7 +2074,7 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                     f"thumbnails/manifest.json [{scope}] modeg_indigo_identity requires emblem_style='clean_white_square' "
                     f"(got {obj.get('emblem_style')!r})"
                 )
-            if isinstance(obj.get("divider_lines"), int) and obj["divider_lines"] > 0:
+            if isinstance(obj.get("divider_lines"), int) and obj["divider_lines"] > 1:
                 thumb_violations.append(
                     f"thumbnails/manifest.json [{scope}] forbids arbitrary divider_lines={obj['divider_lines']}"
                 )

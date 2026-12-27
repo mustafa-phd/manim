@@ -83,11 +83,10 @@ def test_zero_stale_figures_across_thumbnails_and_metadata():
         stale = episode_facts.find_stale_figures(content)
         assert not stale, f"Stale pre-round-36 figure(s) {stale} found in {path}"
 
-    # Canonical figures must be present across deliverables
-    for path in (DEFAULT_MANIFEST_JSON, METADATA_MD):
-        visible = path.read_text(encoding="utf-8")
-        assert episode_facts.ECOMMERCE_SALES_AR in visible, f"Missing 5.6 مليار in {path}"
-        assert episode_facts.PROFIT_TAX_RANGE_AR in visible, f"Missing 84–168 مليون in {path}"
+    # Canonical figures must be present in metadata_seo.md
+    visible = METADATA_MD.read_text(encoding="utf-8")
+    assert episode_facts.ECOMMERCE_SALES_AR in visible, f"Missing 5.6 مليار in {METADATA_MD}"
+    assert episode_facts.PROFIT_TAX_RANGE_AR in visible, f"Missing 84–168 مليون in {METADATA_MD}"
 
 
 def test_discover_default_package_files_includes_thumbnails_without_reserved_collision():
@@ -163,8 +162,11 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
     assert manifest["width"] == THUMB_WIDTH == 3840
     assert manifest["height"] == THUMB_HEIGHT == 2160
     assert manifest["variant_count"] == 3
-    assert set(manifest["rendered_boxes"].keys()) == {"question_primary", "question_secondary"}
-    assert set(manifest["wcag_contrast"].keys()) == {"question_primary", "question_secondary"}
+    assert set(manifest["rendered_boxes"].keys()) == {"question_primary", "question_secondary", "subtitle"}
+    assert set(manifest["wcag_contrast"].keys()) == {"question_primary", "question_secondary", "subtitle"}
+    assert manifest["question_primary"] == thumbnail_gen.DEFAULT_HEADLINE_LINE1
+    assert manifest["question_secondary"] == thumbnail_gen.DEFAULT_HEADLINE_LINE2
+    assert manifest["subtitle"] == thumbnail_gen.DEFAULT_SUBTITLE
 
     seen_styles: set[str] = set()
     for vid, vmeta in manifest["variants"].items():
@@ -179,19 +181,19 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
         assert vmeta["hero_render_mode"] == "modeg_indigo_identity"
         seen_styles.add(vmeta["hero_style"])
         assert vmeta["question_count"] == 2
+        assert vmeta["question_primary"] == thumbnail_gen.DEFAULT_HEADLINE_LINE1
+        assert vmeta["question_secondary"] == thumbnail_gen.DEFAULT_HEADLINE_LINE2
+        assert vmeta["subtitle"] == thumbnail_gen.DEFAULT_SUBTITLE
         assert vmeta["has_channel_logo"] is False
         assert vmeta["bg_color"] == DARK_INDIGO
-        assert vmeta["divider_lines"] == 0
+        assert vmeta["divider_lines"] == 1
         assert "highlight_badge" not in vmeta
         assert "badge" not in vmeta["rendered_boxes"]
         assert vmeta["wcag_contrast"]["question_primary"] >= 4.5
         assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5
+        assert vmeta["wcag_contrast"]["subtitle"] >= 4.5
 
     assert seen_styles == {"editorial_skyline", "editorial_orbital", "editorial_heritage"}
-    vc = manifest["variants"]["variant_c"]
-    vc_combined = f"{vc['question_primary']} {vc['question_secondary']}"
-    assert episode_facts.ECOMMERCE_SALES_AR in vc_combined
-    assert episode_facts.PROFIT_TAX_RANGE_AR in vc_combined
 
 
 # ---------------------------------------------------------------------------
