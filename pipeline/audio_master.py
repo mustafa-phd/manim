@@ -9,6 +9,7 @@ repo-relative interfaces for the 14-chapter institutional Arabic Manim pipeline.
 """
 from __future__ import annotations
 
+import argparse
 import array
 import concurrent.futures
 import hashlib
@@ -61,6 +62,11 @@ DUBBING_STEM_CHANNELS = 2
 DUBBING_STEM_CODEC = "pcm_s24le"
 DUBBING_ME_DUCKING_HEADROOM_DB = -16.0
 DUBBING_SFX_GAIN_BOUNDS_DB = (-22.0, -15.0)
+# WCAG 2.2 SC 1.4.7 / G56: background audio & SFX at least 20 dB below foreground speech
+WCAG_BG_HEADROOM_DB = -20.0
+# Canonical 32-bit float planar stereo mixing format & -1.0 dBFS peak limiter (10^(-1/20) ~= 0.8913)
+MIX_FORMAT_FILTER = f"aresample={DUBBING_STEM_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo"
+PEAK_LIMITER_FILTER = "alimiter=limit=0.8913:attack=5:release=50:level=disabled"
 DUBBING_STEM_FILENAMES = {
     "dialogue_ar_iq": "dialogue_ar_iq.wav",
     "sfx_bus_48khz": "sfx_bus_48khz.wav",
@@ -72,29 +78,28 @@ LEGACY_DUBBING_STEMS_DIR = REPO_ROOT / "deliver" / "stems"
 SHORT_CAPTION_FONT_SIZE_1080 = 44
 SHORT_CAPTION_FONT_SIZE_4K = 88
 
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
 if str(TEMPLATE_SCRIPTS) not in sys.path:
     sys.path.append(str(TEMPLATE_SCRIPTS))
 
 import align_sentences as align_mod  # noqa: E402
 import captions as cap_mod  # noqa: E402
 
-# Subtle institutional SFX gain presets (dB relative to voiceover)
+# Subtle institutional SFX gain presets (dB relative to voiceover, WCAG 2.2 SC 1.4.7 <= -20.0 dB)
 SFX_PRESETS = {
-    "transition": {"file": "whoosh_soft.wav", "gain_db": -18.0},
-    "hero_pop": {"file": "pop_subtle.wav", "gain_db": -16.0},
+    "transition": {"file": "whoosh_soft.wav", "gain_db": -20.0},
+    "hero_pop": {"file": "pop_subtle.wav", "gain_db": -20.0},
     "counter_tick": {"file": "tick_clean.wav", "gain_db": -22.0},
-    "alert": {"file": "chime_low.wav", "gain_db": -15.0},
-    "stinger": {"file": "stinger_subtle.wav", "gain_db": -16.0},
-    "riser": {"file": "riser_swell.wav", "gain_db": -16.0},
-    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -16.0},
-    "tension_swell": {"file": "tension_swell.wav", "gain_db": -15.0},
-    "tension_riser": {"file": "tension_riser.wav", "gain_db": -15.0},
-    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -15.0},
-    "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -18.0},
-    "sub_drop": {"file": "sub_drop.wav", "gain_db": -15.0},
+    "alert": {"file": "chime_low.wav", "gain_db": -20.0},
+    "stinger": {"file": "stinger_subtle.wav", "gain_db": -20.0},
+    "riser": {"file": "riser_swell.wav", "gain_db": -20.0},
+    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -20.0},
+    "tension_swell": {"file": "tension_swell.wav", "gain_db": -20.0},
+    "tension_riser": {"file": "tension_riser.wav", "gain_db": -20.0},
+    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -20.0},
+    "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -20.0},
+    "sub_drop": {"file": "sub_drop.wav", "gain_db": -20.0},
 }
+_KNOWN_SFX_FILENAMES = frozenset(cfg["file"] for cfg in SFX_PRESETS.values())
 
 TENSION_SFX_PRESETS = frozenset({
     "riser",
@@ -922,13 +927,30 @@ def merge_chapter_sfx_timelines(
       - `events` or `sounds` (list[dict], optional): inline cue list (overrides/augments file).
     """
     if not chapters:
-        return build_sfx_timeline([], sfx_dir=sfx_dir, out_path=out_path, ensure_assets=ensure_assets)
+        payload, out_file = build_sfx_timeline([], sfx_dir=sfx_dir, out_path=out_path, ensure_assets=ensure_assets)
+        payload["layout_issues"] = []
+        payload["late_cues"] = []
+        out_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        return payload, out_file
 
     durations = [float(ch["duration"]) for ch in chapters]
     offsets, total_dur = compute_chapter_offsets(durations, xfade_dur=xfade_dur)
 
     merged_events: list[dict] = []
+    merged_layout_issues: list[object] = []
+    merged_late_cues: list[object] = []
     chapter_summary: list[dict] = []
+
+    def _tag_chapter(items: Sequence, chapter_id: str) -> list[object]:
+        tagged: list[object] = []
+        for item in items:
+            if isinstance(item, Mapping):
+                rec = dict(item)
+                rec.setdefault("chapter", chapter_id)
+                tagged.append(rec)
+            else:
+                tagged.append(item)
+        return tagged
 
     for idx, ch in enumerate(chapters):
         ch_id = str(ch.get("chapter_id") or f"ch{idx + 1:02d}")
@@ -936,26 +958,65 @@ def merge_chapter_sfx_timelines(
         ch_off = offsets[idx]
 
         raw_events: list[dict] = []
+        ch_layout_issues: list[object] = []
+        ch_late_cues: list[object] = []
         tl_path = ch.get("timeline_path")
         if tl_path is not None:
             p = Path(tl_path)
             if p.is_file():
                 data = json.loads(p.read_text(encoding="utf-8"))
-                raw_events.extend(data.get("sounds", []))
+                if isinstance(data, Mapping):
+                    raw_events.extend(data.get("sounds", []) or [])
+                    if isinstance(data.get("layout_issues"), list):
+                        ch_layout_issues.extend(data["layout_issues"])
+                    if isinstance(data.get("late_cues"), list):
+                        ch_late_cues.extend(data["late_cues"])
         if ch.get("events"):
             raw_events.extend(ch["events"])
         if ch.get("sounds"):
             raw_events.extend(ch["sounds"])
+        if ch.get("layout_issues"):
+            ch_layout_issues.extend(ch["layout_issues"])
+        if ch.get("late_cues"):
+            ch_late_cues.extend(ch["late_cues"])
+
+        merged_layout_issues.extend(_tag_chapter(ch_layout_issues, ch_id))
+        merged_late_cues.extend(_tag_chapter(ch_late_cues, ch_id))
+
+        # Detect whether chapter timestamps are global `self.now` timestamps (ch02+) or chapter-local
+        validated_ts = [_validate_timestamp(ev["t"], label=f"{ch_id}.t") for ev in raw_events]
+        explicit_global = bool(ch.get("global_timestamps"))
+        chapter_is_global = explicit_global or (
+            idx > 0
+            and ch_off > 0.0
+            and bool(validated_ts)
+            and any(t > ch_dur + 0.5 for t in validated_ts)
+            and all((ch_off - 1.0) <= t <= (ch_off + ch_dur + 1.0) for t in validated_ts)
+        )
 
         mapped_count = 0
-        for ev in raw_events:
-            local_t = _validate_timestamp(ev["t"], label=f"{ch_id}.t")
-            # Clamp slightly over-boundary local cues to chapter end rather than dropping them
-            if local_t > ch_dur + 0.5:
-                raise ValueError(
-                    f"SFX cue at t={local_t}s in {ch_id} exceeds chapter duration {ch_dur}s"
-                )
-            master_t = round(min(total_dur, ch_off + local_t), 4)
+        for ev, raw_t in zip(raw_events, validated_ts):
+            if chapter_is_global:
+                if raw_t < ch_off - 1.0 or raw_t > ch_off + ch_dur + 1.0:
+                    raise ValueError(
+                        f"Global SFX cue at t={raw_t}s in {ch_id} outside chapter span "
+                        f"[{ch_off:.2f}s, {ch_off + ch_dur:.2f}s]"
+                    )
+                local_t = max(0.0, raw_t - ch_off)
+                master_t = round(min(total_dur, max(0.0, raw_t)), 4)
+            elif raw_t > ch_dur + 0.5:
+                # Per-cue global `self.now` fallback on Chapter 2+ mixed timelines
+                if idx > 0 and (ch_off - 1.0) <= raw_t <= (ch_off + ch_dur + 1.0):
+                    local_t = max(0.0, raw_t - ch_off)
+                    master_t = round(min(total_dur, max(0.0, raw_t)), 4)
+                else:
+                    raise ValueError(
+                        f"SFX cue at t={raw_t}s in {ch_id} exceeds chapter duration {ch_dur}s"
+                    )
+            else:
+                local_t = raw_t
+                master_t = round(min(total_dur, ch_off + local_t), 4)
+
             preset_name = ev.get("preset", "transition")
             preset = SFX_PRESETS.get(preset_name, SFX_PRESETS["transition"])
             # Resolve relative or bare filenames into sfx_dir; preserve existing custom paths
@@ -964,7 +1025,7 @@ def merge_chapter_sfx_timelines(
                 ep = Path(ev_file)
                 if not ep.is_absolute():
                     resolved_file = str(Path(sfx_dir) / ep)
-                elif not ep.exists() and ep.name in {p["file"] for p in SFX_PRESETS.values()}:
+                elif not ep.exists() and ep.name in _KNOWN_SFX_FILENAMES:
                     resolved_file = str(Path(sfx_dir) / ep.name)
                 else:
                     resolved_file = str(ep)
@@ -1005,6 +1066,8 @@ def merge_chapter_sfx_timelines(
             "duration": round(ch_dur, 4),
             "master_offset": round(ch_off, 4),
             "cues": mapped_count,
+            "layout_issues": len(ch_layout_issues),
+            "late_cues": len(ch_late_cues),
         })
 
     payload, out_file = build_sfx_timeline(
@@ -1013,6 +1076,8 @@ def merge_chapter_sfx_timelines(
     payload["xfade_dur"] = round(float(xfade_dur), 4)
     payload["total_duration"] = round(total_dur, 4)
     payload["chapters"] = chapter_summary
+    payload["layout_issues"] = merged_layout_issues
+    payload["late_cues"] = merged_late_cues
     out_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return payload, out_file
 
@@ -1295,6 +1360,33 @@ def probe_audio_stream(
     }
 
 
+def _parse_loudnorm_json(stderr_text: str) -> dict | None:
+    """Extract FFmpeg `loudnorm=print_format=json` measurements from stderr."""
+    err = stderr_text or ""
+    j_start = err.rfind("{")
+    j_end = err.rfind("}")
+    if j_start == -1 or j_end <= j_start:
+        return None
+    try:
+        return json.loads(err[j_start:j_end + 1])
+    except json.JSONDecodeError:
+        return None
+
+
+def _build_silent_wav_cmd(out_wav: Path, duration: float) -> list[str]:
+    """Build an FFmpeg command for a silent 48 kHz 24-bit stereo WAV of exact `duration`."""
+    return [
+        "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-f", "lavfi",
+        "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
+        "-t", f"{duration:.6f}",
+        "-c:a", DUBBING_STEM_CODEC,
+        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+        "-ac", str(DUBBING_STEM_CHANNELS),
+        str(out_wav),
+    ]
+
+
 def _render_dialogue_stem(
     voice_path: Path,
     out_wav: Path,
@@ -1310,7 +1402,7 @@ def _render_dialogue_stem(
         [
             "ffmpeg", "-hide_banner", "-y",
             "-i", str(voice_path),
-            "-af", f"aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,{base_ln}:print_format=json",
+            "-af", f"{MIX_FORMAT_FILTER},{base_ln}:print_format=json",
             "-f", "null", "-",
         ],
         capture_output=True,
@@ -1318,20 +1410,17 @@ def _render_dialogue_stem(
         check=True,
         timeout=timeout,
     )
-    err = pass1.stderr or ""
+    cand = _parse_loudnorm_json(pass1.stderr or "")
     measured = None
-    j_start = err.rfind("{")
-    j_end = err.rfind("}")
-    if j_start != -1 and j_end > j_start:
+    if isinstance(cand, dict):
         try:
-            cand = json.loads(err[j_start:j_end + 1])
             vals = [
                 float(cand[k])
                 for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
             ]
             if all(math.isfinite(v) for v in vals):
                 measured = cand
-        except (ValueError, KeyError, json.JSONDecodeError):
+        except (ValueError, KeyError, TypeError):
             measured = None
 
     if measured is not None:
@@ -1348,9 +1437,9 @@ def _render_dialogue_stem(
         ln_filter = base_ln
 
     af = (
-        f"aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+        f"{MIX_FORMAT_FILTER},"
         f"{ln_filter},"
-        f"aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+        f"{MIX_FORMAT_FILTER},"
         f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f}"
     )
     subprocess.run(
@@ -1378,19 +1467,10 @@ def _render_sfx_bus_stem(
     duration: float,
     timeout: float,
 ) -> None:
-    """Render isolated 48 kHz 24-bit stereo procedural SFX bus locked to exact duration."""
+    """Render isolated 48 kHz 24-bit stereo procedural SFX bus mixed in float32 with peak limiting."""
     if not cue_items:
         subprocess.run(
-            [
-                "ffmpeg", "-hide_banner", "-v", "error", "-y",
-                "-f", "lavfi",
-                "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
-                "-t", f"{duration:.6f}",
-                "-c:a", DUBBING_STEM_CODEC,
-                "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-                "-ac", str(DUBBING_STEM_CHANNELS),
-                str(out_wav),
-            ],
+            _build_silent_wav_cmd(out_wav, duration),
             capture_output=True,
             text=True,
             check=True,
@@ -1406,19 +1486,21 @@ def _render_sfx_bus_stem(
         delay_ms = int(round(float(cue["t"]) * 1000.0))
         gain_db = float(cue["gain_db"])
         graph.append(
-            f"[{idx}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"[{idx}:a]{MIX_FORMAT_FILTER},"
             f"adelay={delay_ms}:all=1,volume={gain_db:.2f}dB[s{idx}]"
         )
         labels.append(f"[s{idx}]")
 
     if len(labels) == 1:
         graph.append(
-            f"{labels[0]}apad=whole_dur={duration:.6f},atrim=0:{duration:.6f}[sfxout]"
+            f"{labels[0]}apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},"
+            f"{PEAK_LIMITER_FILTER}[sfxout]"
         )
     else:
         graph.append(
             f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
-            f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f}[sfxout]"
+            f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},"
+            f"{PEAK_LIMITER_FILTER}[sfxout]"
         )
 
     cmd.extend([
@@ -1435,16 +1517,21 @@ def _render_sfx_bus_stem(
 def build_tension_ducking_filter(
     tension_events: Sequence[Mapping] | None,
     *,
-    base_db: float = DUBBING_ME_DUCKING_HEADROOM_DB,
+    base_db: float = WCAG_BG_HEADROOM_DB,
     swell_db: float = 2.5,
     dip_db: float = -5.5,
     swell_window_s: float = 1.0,
     dip_window_s: float = 0.45,
+    attack_s: float = 0.04,
+    release_s: float = 0.08,
+    wcag_ceiling_db: float | None = None,
 ) -> str:
-    """Build a dynamic FFmpeg `volume` filter expression that modulates the music bed
-    around SFX tension peaks (risers swell smoothly into the peak, then dip cleanly on
-    impacts/alerts/stingers so voiceover and payoffs cut through)."""
+    """Build a click-free dynamic FFmpeg `volume` filter expression that smoothly ramps
+    the music bed around SFX tension peaks using linear attack/release envelopes
+    (zero instantaneous volume steps)."""
     base_val = _validate_gain_db(base_db, label="base_db")
+    if wcag_ceiling_db is not None:
+        base_val = min(base_val, _validate_gain_db(wcag_ceiling_db, label="wcag_ceiling_db"))
     if not tension_events:
         return f"volume={base_val:.2f}dB"
 
@@ -1457,6 +1544,20 @@ def build_tension_ducking_filter(
     riser_presets = {"riser", "loop_bridge_riser", "tension_swell", "tension_riser"}
     impact_presets = {"alert", "stinger", "payoff_stinger", "hero_pop"}
 
+    sw_win = max(0.1, float(swell_window_s))
+    dp_win = max(0.1, float(dip_window_s))
+    atk_req = max(0.005, float(attack_s))
+    rel_req = max(0.005, float(release_s))
+
+    def _ramped_trapezoid(t_start: float, t_end: float, delta: float, atk: float, rel: float) -> str:
+        dur = max(0.02, t_end - t_start)
+        eff_atk = max(0.005, min(atk, dur * 0.45))
+        eff_rel = max(0.005, min(rel, dur * 0.45))
+        return (
+            f"if(between(t,{t_start:.3f},{t_end:.3f}),"
+            f"{delta:.4f}*min(1,min((t-{t_start:.3f})/{eff_atk:.3f},({t_end:.3f}-t)/{eff_rel:.3f})),0)"
+        )
+
     terms: list[str] = ["1.0"]
     for idx, ev in enumerate(tension_events):
         preset_key = _normalize_preset_key(
@@ -1467,25 +1568,30 @@ def build_tension_ducking_filter(
             continue
         t0 = _validate_timestamp(ev.get("t", ev.get("time_s", 0.0)), label=f"tension_events[{idx}].t")
         if preset_key in riser_presets:
-            t_peak = round(t0 + max(0.1, float(swell_window_s)), 3)
-            t_dip_end = round(t_peak + max(0.1, float(dip_window_s)), 3)
-            # Linear crescendo swell from t0 -> t_peak, then crisp duck dip from t_peak -> t_dip_end
+            t_peak = round(t0 + sw_win, 3)
+            t_dip_end = round(t_peak + dp_win, 3)
+            # Smooth linear swell ramp from t0 -> t_peak (with soft top release) then ramped dip
+            sw_rel = max(0.01, min(atk_req, sw_win * 0.2))
+            sw_rise = max(0.02, sw_win - sw_rel)
             terms.append(
                 f"if(between(t,{t0:.3f},{t_peak:.3f}),"
-                f"{swell_delta:.4f}*((t-{t0:.3f})/{max(0.1, float(swell_window_s)):.3f}),0)"
+                f"{swell_delta:.4f}*min(1,min((t-{t0:.3f})/{sw_rise:.3f},({t_peak:.3f}-t)/{sw_rel:.3f})),0)"
             )
-            terms.append(
-                f"if(between(t,{t_peak:.3f},{t_dip_end:.3f}),{dip_delta:.4f},0)"
-            )
+            terms.append(_ramped_trapezoid(t_peak, t_dip_end, dip_delta, atk_req, rel_req))
         else:
-            t_end = round(t0 + max(0.1, float(dip_window_s)), 3)
-            terms.append(f"if(between(t,{t0:.3f},{t_end:.3f}),{dip_delta:.4f},0)")
+            t_end = round(t0 + dp_win, 3)
+            terms.append(_ramped_trapezoid(t0, t_end, dip_delta, atk_req, rel_req))
 
     if len(terms) == 1:
         return f"volume={base_val:.2f}dB"
 
+    max_mod = 2.0
+    if wcag_ceiling_db is not None:
+        max_mod = min(max_mod, 10.0 ** ((float(wcag_ceiling_db) - base_val) / 20.0))
+        max_mod = max(0.15, max_mod)
+
     mod_expr = "+".join(terms)
-    expr = f"{base_lin:.6f}*max(0.15,min(2.0,{mod_expr}))"
+    expr = f"{base_lin:.6f}*max(0.15,min({max_mod:.4f},{mod_expr}))"
     return f"volume='{expr}':eval=frame"
 
 
@@ -1498,25 +1604,33 @@ def build_dynamic_ducked_mix_cmd(
     sounds: Sequence[Mapping] | None = None,
     music_db: float = -22.0,
     base_dir: str | Path | None = None,
+    wcag_headroom_db: float | None = WCAG_BG_HEADROOM_DB,
 ) -> list[str]:
-    """Build an FFmpeg mix command combining voiceover sidechain compression AND
-    dynamic tension-synced music bed modulation around SFX tension peaks."""
+    """Build a float32 FFmpeg mix command combining voiceover sidechain compression,
+    click-free tension-synced music bed modulation, WCAG 2.2 SC 1.4.7 (-20 dB) background
+    headroom enforcement, and -1.0 dBFS peak limiting."""
     v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=base_dir)
     o_path = _validate_safe_path(out_wav, label="out_wav", base_dir=base_dir)
     m_path = _validate_safe_path(music_path, label="music_path", base_dir=base_dir) if music_path else None
     dur = float(duration)
     if not math.isfinite(dur) or dur <= 0.0:
         raise ValueError(f"duration must be finite and > 0, got {duration!r}")
+    eff_music_db = _validate_gain_db(music_db, label="music_db")
+    if wcag_headroom_db is not None:
+        ceiling_db = _validate_gain_db(wcag_headroom_db, label="wcag_headroom_db")
+        eff_music_db = min(eff_music_db, ceiling_db)
+    else:
+        ceiling_db = None
 
     cmd = ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-i", str(v_path)]
     graph: list[str] = []
     labels: list[str] = []
+    # Pad voiceover to full video duration before asplit so sidechaincompress never truncates outro music
+    voice_pad = f"{MIX_FORMAT_FILTER},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
     if m_path is not None:
-        graph.append(
-            f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,asplit=2[v][vkey]"
-        )
+        graph.append(f"[0:a]{voice_pad},asplit=2[v][vkey]")
     else:
-        graph.append(f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo[v]")
+        graph.append(f"[0:a]{voice_pad}[v]")
     labels.append("[v]")
 
     cue_list = list(sounds or ())
@@ -1524,11 +1638,13 @@ def build_dynamic_ducked_mix_cmd(
     for idx, cue in enumerate(cue_list):
         c_file = _validate_safe_path(cue["file"], label=f"sounds[{idx}].file", base_dir=base_dir)
         c_t = _validate_timestamp(cue["t"], label=f"sounds[{idx}].t")
-        c_gain = _validate_gain_db(cue.get("gain_db", -16.0), label=f"sounds[{idx}].gain_db")
+        c_gain = _validate_gain_db(cue.get("gain_db", WCAG_BG_HEADROOM_DB), label=f"sounds[{idx}].gain_db")
+        if ceiling_db is not None:
+            c_gain = min(c_gain, ceiling_db)
         cmd.extend(["-i", str(c_file)])
         delay_ms = int(round(c_t * 1000.0))
         graph.append(
-            f"[{k}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"[{k}:a]{MIX_FORMAT_FILTER},"
             f"adelay={delay_ms}:all=1,volume={c_gain:.2f}dB[s{k}]"
         )
         labels.append(f"[s{k}]")
@@ -1536,9 +1652,13 @@ def build_dynamic_ducked_mix_cmd(
 
     if m_path is not None:
         cmd.extend(["-stream_loop", "-1", "-i", str(m_path)])
-        dyn_vol = build_tension_ducking_filter(cue_list, base_db=music_db)
+        dyn_vol = build_tension_ducking_filter(
+            cue_list,
+            base_db=eff_music_db,
+            wcag_ceiling_db=ceiling_db,
+        )
         graph.append(
-            f"[{k}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"[{k}:a]{MIX_FORMAT_FILTER},"
             f"atrim=0:{dur:.6f},{dyn_vol}[bed]"
         )
         graph.append("[bed][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]")
@@ -1546,7 +1666,7 @@ def build_dynamic_ducked_mix_cmd(
 
     graph.append(
         f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
-        f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}[m]"
+        f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f},{PEAK_LIMITER_FILTER}[m]"
     )
     cmd.extend([
         "-filter_complex", ";".join(graph),
@@ -1568,16 +1688,16 @@ def _render_me_stem(
     timeout: float,
     tension_events: Sequence[Mapping] | None = None,
 ) -> None:
-    """Render 48 kHz 24-bit stereo M&E stem (music bed at ducking headroom + SFX, zero narration)."""
+    """Render 48 kHz 24-bit stereo M&E stem mixed in float32 with peak limiting (zero narration)."""
     if music_path is not None:
         bed_vol = build_tension_ducking_filter(tension_events, base_db=music_db)
         graph = (
-            f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"[0:a]{MIX_FORMAT_FILTER},"
             f"atrim=0:{duration:.6f},{bed_vol}[bed];"
-            f"[1:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"[1:a]{MIX_FORMAT_FILTER},"
             f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f}[sfx];"
             f"[bed][sfx]amix=inputs=2:normalize=0:duration=longest,"
-            f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f}[me]"
+            f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},{PEAK_LIMITER_FILTER}[me]"
         )
         cmd = [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
@@ -1595,8 +1715,8 @@ def _render_me_stem(
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
             "-i", str(sfx_wav),
             "-af", (
-                f"aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
-                f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f}"
+                f"{MIX_FORMAT_FILTER},"
+                f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},{PEAK_LIMITER_FILTER}"
             ),
             "-c:a", DUBBING_STEM_CODEC,
             "-ar", str(DUBBING_STEM_SAMPLE_RATE),
@@ -1624,6 +1744,7 @@ def export_dubbing_stems(
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     dub_voice_path: str | Path | None = None,
     include_dub_guide: bool = False,
+    ensure_assets: bool = True,
 ) -> dict[str, object]:
     """Export 48 kHz 24-bit stereo WAV dubbing stems matching `deliver/localization_manifest.json`:
 
@@ -1696,24 +1817,40 @@ def export_dubbing_stems(
         )
         bounded_gain = max(sfx_min_db, min(sfx_max_db, raw_gain))
         cue_file_raw = ev.get("file")
+        preset_raw = str(ev.get("preset") or "")
+        preset_key = _normalize_preset_key(preset_raw, file_hint=str(cue_file_raw or ""))
         if not cue_file_raw:
-            preset_key = _normalize_preset_key(ev.get("preset", "transition"))
-            cue_file_raw = str(SFX_DIR / SFX_PRESETS[preset_key]["file"])
+            default_cand = SFX_DIR / SFX_PRESETS[preset_key]["file"]
+            if base_dir is not None:
+                base_resolved = Path(base_dir).resolve()
+                if default_cand.resolve().is_relative_to(base_resolved):
+                    cue_file_raw = str(default_cand)
+                else:
+                    cue_file_raw = str(dest_dir / ".sfx_cache" / SFX_PRESETS[preset_key]["file"])
+            else:
+                cue_file_raw = str(default_cand)
         cue_p = _validate_safe_path(cue_file_raw, label=f"sounds[{idx}].file", base_dir=base_dir)
         if not cue_p.is_file() and tl_path is not None and not Path(cue_file_raw).is_absolute():
             alt = _validate_safe_path(tl_path.parent / cue_file_raw, label=f"sounds[{idx}].file", base_dir=base_dir)
             if alt.is_file():
                 cue_p = alt
+        if not cue_p.is_file() and ensure_assets:
+            is_procedural = (
+                bool(preset_raw)
+                or not ev.get("file")
+                or cue_p.name in _KNOWN_SFX_FILENAMES
+                or cue_p.stem.lower() in SFX_PRESETS
+                or cue_p.stem.lower() in _PRESET_SYNTH_ALIASES
+            )
+            if is_procedural:
+                cue_p = ensure_sfx_asset(cue_p, preset_name=preset_key, sample_rate=DUBBING_STEM_SAMPLE_RATE)
         if not cue_p.is_file():
             raise FileNotFoundError(f"Missing SFX asset for cue {idx}: {cue_p}")
         validated_cues.append({
             "t": t_val,
             "file": cue_p,
             "gain_db": bounded_gain,
-            "preset": _normalize_preset_key(
-                str(ev.get("preset") or ""),
-                file_hint=str(cue_p),
-            ),
+            "preset": preset_key,
         })
 
     dub_v_path: Path | None = None
@@ -1777,13 +1914,7 @@ def export_dubbing_stems(
         exported_pairs.append(("dub_en_guide", dub_en_wav))
     elif include_dub_guide:
         # Render a 48 kHz 24-bit stereo silent guide track timed to target_dur for MLA EN voice actors
-        cmd_guide = [
-            "ffmpeg", "-y",
-            "-f", "lavfi", "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
-            "-t", f"{target_dur:.4f}",
-            "-c:a", DUBBING_STEM_CODEC, "-ar", str(DUBBING_STEM_SAMPLE_RATE), "-ac", str(DUBBING_STEM_CHANNELS),
-            str(dub_en_wav),
-        ]
+        cmd_guide = _build_silent_wav_cmd(dub_en_wav, target_dur)
         render_tasks.append((
             subprocess.run,
             (cmd_guide,),
@@ -1879,10 +2010,11 @@ def build_mla_dubbing_mix_cmd(
     if gain < MIN_GAIN_DB or gain > MAX_GAIN_DB:
         raise ValueError(f"me_gain_db={gain} outside [{MIN_GAIN_DB}, {MAX_GAIN_DB}]")
     filt = (
-        f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo[dub];"
-        f"[1:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+        f"[0:a]{MIX_FORMAT_FILTER}[dub];"
+        f"[1:a]{MIX_FORMAT_FILTER},"
         f"volume={gain:.2f}dB[me];"
         f"[dub][me]amix=inputs=2:duration=longest:normalize=0,"
+        f"{PEAK_LIMITER_FILTER},"
         f"loudnorm=I={target['lufs']:.1f}:TP={target['tp']:.1f}:LRA=11[outa]"
     )
     return [
@@ -2199,9 +2331,7 @@ def render_short_cue_timeline_audio(
         "-f", "lavfi", "-t", f"{dur:.6f}",
         "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
     ]
-    graph: list[str] = [
-        f"[0:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo[base]"
-    ]
+    graph: list[str] = [f"[0:a]{MIX_FORMAT_FILTER}[base]"]
     labels: list[str] = ["[base]"]
     k = 1
     for cue in resolved_cues:
@@ -2209,7 +2339,7 @@ def render_short_cue_timeline_audio(
         delay_ms = int(round(float(cue["t"]) * 1000.0))
         gain_db = float(cue["gain_db"])
         graph.append(
-            f"[{k}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"[{k}:a]{MIX_FORMAT_FILTER},"
             f"adelay={delay_ms}:all=1,volume={gain_db:.2f}dB[s{k}]"
         )
         labels.append(f"[s{k}]")
@@ -2220,14 +2350,14 @@ def render_short_cue_timeline_audio(
         cmd.extend(["-stream_loop", "-1", "-i", str(m_path)])
         dyn_vol = build_tension_ducking_filter(resolved_cues, base_db=music_db)
         graph.append(
-            f"[{k}:a]aresample={DUBBING_STEM_SAMPLE_RATE},aformat=channel_layouts=stereo,"
+            f"[{k}:a]{MIX_FORMAT_FILTER},"
             f"atrim=0:{dur:.6f},{dyn_vol}[bed]"
         )
         labels.append("[bed]")
 
     graph.append(
         f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
-        f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}[shortmix]"
+        f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f},{PEAK_LIMITER_FILTER}[shortmix]"
     )
     cmd.extend([
         "-filter_complex", ";".join(graph),
@@ -2300,10 +2430,18 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     finalize_kwargs = dict(kwargs)
     try:
         if tension_ducking and music_path is not None and sounds:
-            try:
-                dur = probe_media_duration(voice_path)
-            except Exception:
-                dur = probe_media_duration(video_path)
+            # Extend music bed and outro SFX to the full video duration (never truncate to voiceover length)
+            probed_durs: list[float] = []
+            for media_p in (video_path, voice_path):
+                try:
+                    d = probe_media_duration(media_p)
+                    if math.isfinite(d) and d > 0.0:
+                        probed_durs.append(d)
+                except Exception:
+                    pass
+            if not probed_durs:
+                raise RuntimeError(f"Could not probe duration for video {video_path} or voice {voice_path}")
+            dur = max(probed_durs)
             tmp_dir = Path(out_path).parent
             tmp_dir.mkdir(parents=True, exist_ok=True)
             tmp_ducked_wav = tmp_dir / f".{Path(out_path).stem}_tension_ducked_mix.wav"
@@ -2519,12 +2657,9 @@ def measure_loudness(
         check=True,
         timeout=timeout,
     )
-    err = proc.stderr or ""
-    j_start = err.rfind("{")
-    j_end = err.rfind("}")
-    if j_start == -1 or j_end <= j_start:
+    data = _parse_loudnorm_json(proc.stderr or "")
+    if not isinstance(data, dict):
         raise RuntimeError(f"FFmpeg loudnorm did not emit JSON summary for {media_path}")
-    data = json.loads(err[j_start:j_end + 1])
     integrated = float(data["input_i"])
     true_peak = float(data["input_tp"])
     lra = float(data["input_lra"])
@@ -2695,6 +2830,120 @@ def package_release(out_dir, files, qc_json=None, meta=None,
     return Path(out_dir)
 
 
+def build_arg_parser() -> argparse.ArgumentParser:
+    """Build the CLI argument parser for `pipeline/audio_master.py`."""
+    parser = argparse.ArgumentParser(
+        prog="audio_master.py",
+        description=(
+            "Audio mastering, procedural institutional SFX synthesis, chapter SFX "
+            "timeline merging, 48 kHz 24-bit dubbing stems, and loudness verification."
+        ),
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    p_sfx = sub.add_parser("synthesize-sfx", help="Synthesize missing procedural institutional SFX WAV assets")
+    p_sfx.add_argument("--sfx-dir", type=Path, default=SFX_DIR, help="Output directory for SFX WAV files")
+    p_sfx.add_argument("--preset", type=str, default=None, help="Single preset name (default: all presets)")
+    p_sfx.add_argument("--sample-rate", type=int, default=DUBBING_STEM_SAMPLE_RATE, help="Sample rate in Hz")
+
+    p_merge = sub.add_parser("merge-sfx", help="Merge per-chapter SFX timelines into a master timeline JSON")
+    p_merge.add_argument("--chapters-json", type=Path, required=True, help="JSON list of chapter specs")
+    p_merge.add_argument("--out", type=Path, default=BUILD_DIR / "sfx.timeline.json", help="Output master timeline")
+    p_merge.add_argument("--sfx-dir", type=Path, default=SFX_DIR, help="SFX asset directory")
+    p_merge.add_argument("--xfade-dur", type=float, default=0.45, help="Inter-chapter crossfade duration (s)")
+    p_merge.add_argument("--add-transitions", action="store_true", help="Insert transition SFX at boundaries")
+
+    p_stems = sub.add_parser("export-stems", help="Export 48 kHz 24-bit stereo WAV dubbing stems")
+    p_stems.add_argument("--voice", type=Path, required=True, help="Narration audio file")
+    p_stems.add_argument("--out-dir", type=Path, default=DEFAULT_DUBBING_STEMS_DIR, help="Stems output directory")
+    p_stems.add_argument("--timeline", type=Path, default=None, help="Optional SFX timeline JSON")
+    p_stems.add_argument("--music", type=Path, default=None, help="Optional music bed audio file")
+    p_stems.add_argument("--duration", type=float, default=None, help="Target master duration (s)")
+    p_stems.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
+
+    p_loud = sub.add_parser("measure-loudness", help="Measure integrated LUFS and true peak (dBTP)")
+    p_loud.add_argument("--media", type=Path, required=True, help="Input audio/video media file")
+    p_loud.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
+
+    p_fin = sub.add_parser("finalize", help="Master video + audio with 2-pass loudness normalization")
+    p_fin.add_argument("--video", type=Path, required=True, help="Input video file")
+    p_fin.add_argument("--voice", type=Path, required=True, help="Narration audio file")
+    p_fin.add_argument("--out", type=Path, required=True, help="Output mastered video path")
+    p_fin.add_argument("--timeline", type=Path, default=None, help="Optional SFX timeline JSON")
+    p_fin.add_argument("--music", type=Path, default=None, help="Optional music bed audio file")
+    p_fin.add_argument("--music-db", type=float, default=-26.0, help="Music bed level in dB")
+    p_fin.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
+    p_fin.add_argument("--export-stems-dir", type=Path, default=None, help="Optional dubbing stems output dir")
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entrypoint for `pipeline/audio_master.py`."""
+    parser = build_arg_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    if not args.command:
+        parser.print_help()
+        return 0
+
+    if args.command == "synthesize-sfx":
+        if args.preset:
+            cfg = SFX_PRESETS.get(args.preset)
+            fname = cfg["file"] if cfg else f"{args.preset}.wav"
+            out = ensure_sfx_asset(args.sfx_dir / fname, preset_name=args.preset, sample_rate=args.sample_rate)
+            print(json.dumps({"preset": args.preset, "path": str(out)}, indent=2))
+        else:
+            resolved = ensure_all_sfx_assets(sfx_dir=args.sfx_dir, sample_rate=args.sample_rate)
+            print(json.dumps({k: str(v) for k, v in resolved.items()}, indent=2))
+        return 0
+
+    if args.command == "merge-sfx":
+        chapters = json.loads(args.chapters_json.read_text(encoding="utf-8"))
+        payload, out_file = merge_chapter_sfx_timelines(
+            chapters,
+            xfade_dur=args.xfade_dur,
+            sfx_dir=args.sfx_dir,
+            out_path=args.out,
+            add_chapter_transitions=args.add_transitions,
+        )
+        print(json.dumps({"out": str(out_file), "sounds": len(payload["sounds"])}, indent=2))
+        return 0
+
+    if args.command == "export-stems":
+        res = export_dubbing_stems(
+            args.voice,
+            args.out_dir,
+            timeline_path=args.timeline,
+            music_path=args.music,
+            duration=args.duration,
+            standard=args.standard,
+        )
+        print(json.dumps({"manifest": str(res["manifest_path"])}, indent=2))
+        return 0
+
+    if args.command == "measure-loudness":
+        report = measure_loudness(args.media, standard=args.standard)
+        print(json.dumps(report, indent=2))
+        return 0 if report["within_target"] else 1
+
+    if args.command == "finalize":
+        out = finalize_master(
+            args.video,
+            args.voice,
+            args.out,
+            timeline_path=args.timeline,
+            music_path=args.music,
+            music_db=args.music_db,
+            standard=args.standard,
+            export_stems_dir=args.export_stems_dir,
+        )
+        print(json.dumps({"out": str(out)}, indent=2))
+        return 0
+
+    parser.print_help()
+    return 0
+
+
 __all__ = [
     "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
@@ -2702,7 +2951,8 @@ __all__ = [
     "DEFAULT_FINALIZE_TIMEOUT", "DEFAULT_PACKAGE_TIMEOUT",
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
     "DUBBING_STEM_CODEC", "DUBBING_ME_DUCKING_HEADROOM_DB",
-    "DUBBING_SFX_GAIN_BOUNDS_DB", "DUBBING_STEM_FILENAMES",
+    "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB",
+    "MIX_FORMAT_FILTER", "PEAK_LIMITER_FILTER", "DUBBING_STEM_FILENAMES",
     "DEFAULT_DUBBING_STEMS_DIR", "LEGACY_DUBBING_STEMS_DIR",
     "SHORT_CAPTION_FONT_SIZE_1080", "SHORT_CAPTION_FONT_SIZE_4K",
     "build_mla_dubbing_mix_cmd", "build_mla_mux_cmd", "mux_mla_tracks",
@@ -2718,4 +2968,9 @@ __all__ = [
     "build_finalize_cmd", "finalize_master",
     "build_vertical_short_cmd", "render_vertical_short",
     "measure_loudness", "verify_vertical_short_stream", "package_release",
+    "build_arg_parser", "main",
 ]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
