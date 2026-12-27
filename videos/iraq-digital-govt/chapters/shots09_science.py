@@ -1,18 +1,21 @@
 """Chapter 9 (S66-S76) — Ministry of Science & Technology history and legal gap."""
 
+from functools import partial
+
 from manim import (DOWN, LEFT, RIGHT, UP, Circle, Dot, Group, LaggedStart,
                    Line, MoveAlongPath, Rectangle, Scene, Succession, VGroup)
 
-from chapters._helpers import (cine_graph_hud as cine, framed_portrait_clean,
-                               play_rehook_beat as _play_rehook_beat)
+from chapters._helpers import cine_graph_hud as cine, framed_portrait_clean
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, building_tower_3d, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
                     institutional_plaque_3d, label_plate, rtl_row)
 from components.cards import info_card, paper_sheet
 from components.charts import rtl_timeline_3d
 from components.shot_helpers import (ch08_plate as plate,
-                                     count_motion, head_q, link, pulse,
-                                     shot_big as big, shot_bignum as bignum,
+                                     count_motion, head_q, link,
+                                     play_rehook_beat as _play_rehook_beat,
+                                     pulse, shot_big as big,
+                                     shot_bignum as bignum,
                                      shot_counter as counter)
 from pipeline.realmedia import bg, glow
 from pipeline.theme import C, HEADLINE_MAX_WIDTH
@@ -21,18 +24,14 @@ A = "ch08_10/"
 CREAM = C.CREAM
 INK = C.AMBER_DARK
 
-
-def play_rehook_beat(
-    scene,
-    cue_key: str = "rehook.ch09_practical_wall",
-    text: str = "المفاجأة بالتطبيق العملي",
-    accent: str = CORAL,
-    icon_name: str = "exclamation-circle-fill",
-):
-    """Clean single-icon 60-70% curiosity re-hook beat using word-aligned WriteRTL."""
-    return _play_rehook_beat(
-        scene, cue_key=cue_key, text=text, accent=accent, icon_name=icon_name, bottom_buff=1.55,
-    )
+play_rehook_beat = partial(
+    _play_rehook_beat,
+    cue_key="rehook.ch09_practical_wall",
+    text="المفاجأة بالتطبيق العملي",
+    accent=CORAL,
+    icon_name="exclamation-circle-fill",
+    bottom_buff=1.55,
+)
 
 
 class S66NoExplanation(Scene):
