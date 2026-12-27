@@ -19,20 +19,11 @@ from components.badges import big, bignum, pct_num
 from components.three_d import (_apply_tilt, _extruded_arc_3d, bar_chart_3d,
                                 frame_3d_safe, institutional_plaque_3d,
                                 radial_gauge_3d)
-from components.tokens import C, MIN_FONT_SIZE, ensure_contrast
+from components.tokens import (C, MIN_FONT_SIZE,
+                               text_color as _text_color,
+                               ui_color as _ui_color)
 
-_UI_TRACK_FALLBACKS = (C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM)
 _DEFAULT_SERIES_PALETTE = (C.GOLD, C.ACCENT, C.TEAL, C.CORAL, C.VIOLET)
-
-
-def _ui_color(color, bg=C.BG):
-    """Ensure a non-text UI color meets WCAG 2.2 AA SC 1.4.11 (>= 3.0:1) on bg."""
-    return ensure_contrast(color, bg, large=True, fallbacks=_UI_TRACK_FALLBACKS)
-
-
-def _text_color(color, bg=C.BG, large=False):
-    """Ensure a text color meets WCAG 2.2 AA SC 1.4.3 (>= 4.5:1 normal, >= 3.0:1 large)."""
-    return ensure_contrast(color, bg, large=large)
 
 
 class RTLDecimalCounter(DecimalNumber):
@@ -403,15 +394,16 @@ def rtl_waffle_grid(value, color, centre, cell=0.44, depth=0.18):
     frame_stroke = _ui_color(C.CREAM, C.BG)
 
     dots = []
+    dot_heights = []
+    dot_radius = 0.14
     for r in range(10):
         for c in range(10):  # c=0 is the rightmost column (RTL)
             lit = (r < 5 and c < 5) if lit_n == 25 else (r * 10 + c < lit_n)
-            x = cx + (4.5 - c) * cell
-            y = cy + (4.5 - r) * cell
             dot_col = safe_lit if lit else safe_unlit
             dot_h = depth if lit else depth * 0.48
+            dot_heights.append(dot_h)
             dots.append(Cylinder(
-                radius=0.14,
+                radius=dot_radius,
                 height=dot_h,
                 direction=OUT,
                 resolution=(1, 10),
@@ -419,7 +411,15 @@ def rtl_waffle_grid(value, color, centre, cell=0.44, depth=0.18):
                 fill_opacity=1.0 if lit else 0.85,
                 checkerboard_colors=[dot_col, dot_col],
                 stroke_width=0,
-            ).move_to([x, y, dot_h * 0.5]))
+            ))
+
+    grid_buff = max(0.02, float(cell) - 2.0 * dot_radius)
+    dots_grid = VGroup(*dots).arrange_in_grid(
+        rows=10, cols=10, buff=grid_buff, flow_order="ld"
+    )
+    dots_grid.move_to([cx, cy, 0.0])
+    for dot, dot_h in zip(dots, dot_heights):
+        dot.shift(OUT * (dot_h * 0.5))
 
     span = 10 * cell
     panel = Prism(
@@ -629,37 +629,6 @@ def rtl_timeline_3d(
     return timeline
 
 
-def rtl_gauge_3d(
-    fraction,
-    outer_radius=1.65,
-    inner_radius=1.18,
-    depth=0.38,
-    color=C.GOLD,
-    track_color=C.TRACK,
-    center_label=None,
-    subtitle=None,
-    label_size=52,
-    subtitle_size=38,
-    clockwise=True,
-    tilt_deg=None,
-):
-    """WCAG-verified true-3D radial gauge built on `components.three_d.radial_gauge_3d`."""
-    return radial_gauge_3d(
-        fraction=fraction,
-        outer_radius=outer_radius,
-        inner_radius=inner_radius,
-        depth=depth,
-        color=_ui_color(color, C.BG),
-        track_color=_ui_color(track_color, C.BG),
-        center_label=center_label,
-        subtitle=subtitle,
-        label_size=max(MIN_FONT_SIZE, int(label_size)),
-        subtitle_size=max(MIN_FONT_SIZE, int(subtitle_size)),
-        clockwise=clockwise,
-        tilt_deg=tilt_deg,
-    )
-
-
 def rtl_comparison_chart_3d(
     values,
     labels=None,
@@ -734,9 +703,15 @@ def rtl_stat_card_3d(
     )
 
 
+def __getattr__(name: str):
+    if name == "rtl_gauge_3d":
+        return radial_gauge_3d
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 __all__ = [
     "RTLDecimalCounter", "rtl_counter", "prime_counters",
     "rtl_bar", "rtl_bar_row", "rtl_column", "rtl_ring", "rtl_waffle",
     "rtl_hbar_sweep", "rtl_ring_sweep", "rtl_waffle_grid", "rtl_column_sweep",
-    "rtl_timeline_3d", "rtl_gauge_3d", "rtl_comparison_chart_3d", "rtl_stat_card_3d",
+    "rtl_timeline_3d", "radial_gauge_3d", "rtl_comparison_chart_3d", "rtl_stat_card_3d",
 ]

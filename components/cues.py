@@ -20,23 +20,63 @@ ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
 # Default inter-chapter video crossfade duration (seconds)
 DEFAULT_CHAPTER_XFADE_SEC = 0.45
 
-_AR_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
-_NON_WORD_RE = re.compile(r"[^\w\u0600-\u06FF]+")
+AR_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+_AR_DIACRITICS_RE = AR_DIACRITICS_RE
+BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
+_NON_WORD_RE = re.compile(r"[^\w\u0621-\u064A\u0660-\u0669\u0671-\u06D3\u06F0-\u06F9]+")
+_COLLAPSE_WS_RE = re.compile(r"\s+")
+
+
+def normalize_ar_match(
+    text: str,
+    *,
+    strip_diacritics: bool = True,
+    strip_bidi: bool = True,
+    fold_alef: bool = True,
+    fold_alef_maksura: bool = True,
+    fold_taa_marbuta: bool = True,
+    fold_gaf: bool = True,
+    fold_che: bool = True,
+    punctuation: str = "space",
+    lowercase: bool = True,
+) -> str:
+    """Canonical headless Arabic/numeric matching normalizer.
+
+    Explicitly controls stripping of diacritics and BiDi control marks, folding of
+    `أإآ` -> `ا`, `ى` -> `ي`, `ة` -> `ه`, `گ` -> `ك`, `چ` -> `ج`, and punctuation
+    handling (`"space"`, `"remove"`, or `"keep"`).
+    """
+    cleaned = str(text or "")
+    if strip_bidi:
+        cleaned = BIDI_CONTROL_RE.sub("", cleaned)
+    if strip_diacritics:
+        cleaned = AR_DIACRITICS_RE.sub("", cleaned)
+    if fold_alef:
+        cleaned = cleaned.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    if fold_alef_maksura:
+        cleaned = cleaned.replace("ى", "ي")
+    if fold_taa_marbuta:
+        cleaned = cleaned.replace("ة", "ه")
+    if fold_gaf:
+        cleaned = cleaned.replace("گ", "ك")
+    if fold_che:
+        cleaned = cleaned.replace("چ", "ج")
+    if punctuation == "space":
+        cleaned = _COLLAPSE_WS_RE.sub(" ", _NON_WORD_RE.sub(" ", cleaned)).strip()
+    elif punctuation == "remove":
+        cleaned = _NON_WORD_RE.sub("", cleaned).strip()
+    elif punctuation == "keep":
+        cleaned = cleaned.strip()
+    else:
+        raise ValueError(
+            f"Unsupported punctuation mode: {punctuation!r} (expected 'space', 'remove', or 'keep')"
+        )
+    return cleaned.lower() if lowercase else cleaned
 
 
 def _normalize_ar_token(text: str) -> str:
     """Normalize an Arabic/numeric token for deterministic forced-alignment matching."""
-    cleaned = _AR_DIACRITICS_RE.sub("", str(text or ""))
-    cleaned = (
-        cleaned.replace("أ", "ا")
-        .replace("إ", "ا")
-        .replace("آ", "ا")
-        .replace("ى", "ي")
-        .replace("ة", "ه")
-        .replace("گ", "ك")
-        .replace("چ", "ج")
-    )
-    return _NON_WORD_RE.sub(" ", cleaned).strip().lower()
+    return normalize_ar_match(text)
 
 
 def _validate_cue_time(value, cue_key: str) -> float:
@@ -615,9 +655,12 @@ def _load_cue_times(
 
 __all__ = [
     "ALIGNMENT_ENV_VAR",
+    "AR_DIACRITICS_RE",
+    "BIDI_CONTROL_RE",
     "DEFAULT_CHAPTER_XFADE_SEC",
     "REPO_ROOT",
     "_normalize_ar_token",
+    "normalize_ar_match",
     "_parse_asr_payload",
     "_validate_cue_time",
     "align_chapters_word_cues",

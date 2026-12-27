@@ -19,7 +19,15 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from components.tokens import C
+from components.tokens import (
+    C,
+    WCAG_AA_LARGE,
+    alpha_composite_hex,
+    contrast_ratio,
+    ensure_contrast,
+    safe_ui_opacity,
+    ui_color,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "assets" / "icons"
@@ -482,43 +490,101 @@ def load_sanitized_svg_mobject(svg_path: Path | str, *, icons_root: Path | None 
         return SVGMobject(tmp.name)
 
 
+_DEFAULT_ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
+
+
+def flatten_icon_layers(mob):
+    """Return all leaf vector submobjects of an SVGMobject in paint order."""
+    if not mob.submobjects:
+        return [mob]
+    return [leaf for sub in mob.submobjects for leaf in flatten_icon_layers(sub)]
+
+
+def _mobject_color_hex(color_obj) -> str:
+    if hasattr(color_obj, "to_hex"):
+        return str(color_obj.to_hex()).upper()
+    return str(color_obj).upper()
+
+
 def load_icon(
-    name: str,
+    name: str | Path,
     pack: str | None = None,
     style: str | None = None,
     color: str = C.TEXT,
     secondary_color: str | None = None,
     height: float = 0.8,
     icons_root: Path = ICONS_ROOT,
+    *,
+    secondary_opacity: float = 0.55,
+    bg: str | None = None,
+    duotone: bool = False,
+    enforce_wcag: bool = True,
+    secondary_fallbacks: tuple[str, ...] = _DEFAULT_ICON_SECONDARY_FALLBACKS,
 ):
-    """Load a bundled SVG icon from bootstrap/fa_pro/material as a Manim SVGMobject."""
+    """Load a bundled SVG icon from bootstrap/fa_pro/material as a Manim SVGMobject.
+
+    Supports optional WCAG 2.2 AA SC 1.4.11 (`>= 3.0:1`) contrast enforcement when
+    `bg` is provided, as well as duotone secondary colouring and opacity tuning.
+    """
     import tempfile
     from manim import SVGMobject
 
-    svg_text = load_icon_svg_text(
-        name,
-        pack=pack,
-        style=style,
-        color=color,
-        secondary_color=secondary_color,
-        icons_root=icons_root,
-    )
+    safe_primary = ui_color(color, bg) if (bg is not None and enforce_wcag) else color
+    effective_sec = secondary_color
+    if effective_sec is None and duotone:
+        effective_sec = C.GOLD if safe_primary != C.GOLD else C.CORAL
+    sec_op = max(0.0, min(1.0, float(secondary_opacity)))
+    if effective_sec is not None and bg is not None and enforce_wcag:
+        if contrast_ratio(alpha_composite_hex(effective_sec, bg, sec_op), bg) < WCAG_AA_LARGE:
+            effective_sec = ensure_contrast(
+                effective_sec, bg, large=True, fallbacks=secondary_fallbacks
+            )
+            sec_op = safe_ui_opacity(effective_sec, bg, sec_op)
+
+    if isinstance(name, Path):
+        contained = _assert_contained(name, icons_root)
+        if not contained.is_file():
+            raise FileNotFoundError(f"SVG file not found: {contained}")
+        st = contained.stat()
+        svg_text = _load_sanitized_svg_cached(
+            str(contained),
+            st.st_size,
+            st.st_mtime_ns,
+            _validate_color(safe_primary),
+            _validate_color(effective_sec),
+        )
+    else:
+        svg_text = load_icon_svg_text(
+            name,
+            pack=pack,
+            style=style,
+            color=safe_primary,
+            secondary_color=effective_sec,
+            icons_root=icons_root,
+        )
+
     with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=True) as tmp:
         tmp.write(svg_text)
         tmp.flush()
         mob = SVGMobject(tmp.name)
 
-    def _flatten(m):
-        if not m.submobjects:
-            return [m]
-        return [leaf for sub in m.submobjects for leaf in _flatten(sub)]
-
-    layers = _flatten(mob)
+    layers = flatten_icon_layers(mob)
     for idx, layer in enumerate(layers):
-        if secondary_color is not None and idx == 0 and len(layers) >= 2:
-            layer.set_fill(secondary_color, opacity=0.55).set_stroke(width=0)
+        if effective_sec is not None and idx == 0 and len(layers) >= 2:
+            layer.set_fill(effective_sec, opacity=sec_op).set_stroke(width=0)
         else:
-            layer.set_fill(color, opacity=1.0).set_stroke(width=0)
+            layer.set_fill(safe_primary, opacity=1.0).set_stroke(width=0)
+
+    if bg is not None and enforce_wcag:
+        fallback_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=secondary_fallbacks)
+        for layer in layers:
+            op = float(layer.get_fill_opacity() or 0.0)
+            if op <= 0.0:
+                continue
+            col_hex = _mobject_color_hex(layer.get_fill_color())
+            if contrast_ratio(alpha_composite_hex(col_hex, bg, op), bg) < WCAG_AA_LARGE:
+                layer.set_fill(fallback_sec, opacity=1.0).set_stroke(width=0)
+
     mob.scale_to_fit_height(height)
     return mob
 
@@ -550,6 +616,7 @@ __all__ = [
     "resolve_icon_path",
     "sanitize_svg_markup",
     "clear_svg_cache",
+    "flatten_icon_layers",
     "load_sanitized_svg_mobject",
     "load_icon_svg_text",
     "load_icon",
