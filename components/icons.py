@@ -292,6 +292,26 @@ def load_icon(
     return mob
 
 
+def simple_icon(
+    name: str,
+    color: str = C.TEXT,
+    height: float = 0.8,
+    pack: str | None = None,
+    style: str | None = None,
+    icons_root: Path = ICONS_ROOT,
+):
+    """Load a clean, uncluttered single-color SVG icon from bundled `icons/` (zero stacked layers)."""
+    return load_icon(
+        name,
+        pack=pack,
+        style=style,
+        color=color,
+        secondary_color=None,
+        height=height,
+        icons_root=icons_root,
+    )
+
+
 __all__ = [
     "ICONS_ROOT",
     "SUPPORTED_PACKS",
@@ -299,4 +319,5 @@ __all__ = [
     "resolve_icon_path",
     "load_icon_svg_text",
     "load_icon",
+    "simple_icon",
 ]

@@ -568,23 +568,14 @@ def load_multicolor_icon(
     if badge_bg is not None:
         ring_color = badge_border or secondary_color
         outer = Circle(
-            radius=height * 0.78,
+            radius=height * 0.76,
             fill_color=badge_bg,
-            fill_opacity=0.95,
+            fill_opacity=0.92,
             stroke_color=ring_color,
-            stroke_width=2.8,
-        )
-        accent_dot = Circle(
-            radius=height * 0.14,
-            fill_color=secondary_color,
-            fill_opacity=0.95,
-            stroke_width=0,
-        )
-        accent_dot.move_to(
-            outer.get_corner(UP + RIGHT) + LEFT * (height * 0.22) + DOWN * (height * 0.22)
+            stroke_width=2.0,
         )
         svg.move_to(outer.get_center())
-        result = VGroup(outer, accent_dot, svg)
+        result = VGroup(outer, svg)
         if ring_color not in used_colors:
             used_colors.append(ring_color)
     else:

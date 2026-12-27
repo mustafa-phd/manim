@@ -15,12 +15,12 @@ from components.tokens import C
 
 
 def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
-    """Build card backing with WCAG-verified stroke and optional 3D extruded bevel plinth."""
+    """Build clean, uncluttered card backing with WCAG-verified stroke and optional 3D plinth."""
     border_col = ensure_contrast(accent, fill, large=True, fallbacks=(C.BORDER, C.GOLD, C.CREAM))
     bg = RoundedRectangle(
         corner_radius=radius, width=width, height=height,
         fill_color=fill, fill_opacity=opacity,
-        stroke_color=border_col, stroke_width=3.5,
+        stroke_color=border_col, stroke_width=2.8,
     )
     if not bevel and not depth_3d:
         return bg
@@ -35,15 +35,15 @@ def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=Tru
     else:
         shadow = RoundedRectangle(
             corner_radius=radius, width=width + 0.04, height=height + 0.04,
-            fill_color=C.SHADOW, fill_opacity=0.45, stroke_width=0,
-        ).shift([0.07, -0.08, 0])
+            fill_color=C.SHADOW, fill_opacity=0.40, stroke_width=0,
+        ).shift([0.06, -0.07, 0])
         layers.append(shadow)
 
     layers.append(bg)
     if bevel:
         top_bevel = RoundedRectangle(
-            corner_radius=0.03, width=max(0.4, width - radius * 2.2), height=0.045,
-            fill_color=border_col, fill_opacity=0.85, stroke_width=0,
+            corner_radius=0.03, width=max(0.4, width - radius * 2.2), height=0.04,
+            fill_color=border_col, fill_opacity=0.82, stroke_width=0,
         )
         top_bevel.move_to([0, bg.get_top()[1] - 0.035, 0.02 if depth_3d else 0])
         layers.append(top_bevel)
