@@ -72,7 +72,7 @@ def _ensure_asset_via_resolver(rel: str, fetch_remote: bool = True):
     try:
         if _ASSET_RESOLVER is not None:
             return _ASSET_RESOLVER(rel, fetch_remote=fetch_remote)
-        mod = importlib.import_module("media_selector")
+        mod = importlib.import_module("pipeline.media_selector")
         return mod.ensure_asset(rel, fetch_remote=fetch_remote)
     except Exception:
         return None

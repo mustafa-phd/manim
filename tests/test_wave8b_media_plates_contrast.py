@@ -12,8 +12,6 @@ Run via: pytest -v tests/test_wave8b_media_plates_contrast.py
 """
 from __future__ import annotations
 
-import ast
-import importlib
 import io
 import os
 import socket
@@ -24,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image, ImageFilter
+from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -69,7 +67,7 @@ def _make_clean_jpeg_bytes(w=1600, h=900) -> bytes:
 
 def test_media_selector_streaming_size_cap_aborts_mid_stream(tmp_path, monkeypatch):
     import requests
-    import media_selector
+    from pipeline import media_selector
 
     assert media_selector.MAX_IMAGE_BYTES == 25 * 1024 * 1024
     allowed = {"upload.wikimedia.org"}
@@ -155,7 +153,7 @@ def test_media_selector_streaming_size_cap_aborts_mid_stream(tmp_path, monkeypat
 )
 def test_media_selector_strict_content_type_allowlist(tmp_path, monkeypatch, bad_ct):
     import requests
-    import media_selector
+    from pipeline import media_selector
 
     allowed = {"upload.wikimedia.org"}
     monkeypatch.setattr(
@@ -228,7 +226,7 @@ def test_media_selector_strict_content_type_allowlist(tmp_path, monkeypatch, bad
     ],
 )
 def test_media_selector_blocks_cgnat_and_non_global_ips(monkeypatch, blocked_ip):
-    import media_selector
+    from pipeline import media_selector
 
     assert media_selector._is_ip_blocked(blocked_ip) is True
     assert media_selector._is_ip_blocked("93.184.216.34") is False
@@ -254,7 +252,7 @@ def test_media_selector_blocks_cgnat_and_non_global_ips(monkeypatch, blocked_ip)
 def test_media_selector_dns_rebinding_single_resolution_and_pinned_connect(monkeypatch):
     """Eliminate DNS rebinding TOCTOU: resolve once and connect strictly to pinned IP."""
     import urllib3.util.connection as urllib3_conn
-    import media_selector
+    from pipeline import media_selector
 
     dns_calls = []
 
@@ -305,7 +303,7 @@ def test_media_selector_dns_rebinding_single_resolution_and_pinned_connect(monke
 
 
 def test_media_selector_tightened_domain_allowlist_blocks_arbitrary_subdomains():
-    import media_selector
+    from pipeline import media_selector
 
     allowed = media_selector.load_allowed_domains()
     # Exact allowlisted hosts pass
@@ -405,8 +403,8 @@ def test_chapter_plate_engine_cache_before_build_zero_wasted_work_and_invalidati
 
 
 def test_chapter_plate_engine_vectorized_bleed_speed_and_canonical_atomic_save(tmp_path):
-    import media_selector
-    import realmedia
+    from pipeline import media_selector
+    from pipeline import realmedia
     from components import cards, plates, realmedia as comp_realmedia
 
     # Canonical atomic_save_image imported (not duplicated) across all modules
@@ -436,11 +434,11 @@ def test_chapter_plate_engine_vectorized_bleed_speed_and_canonical_atomic_save(t
 # ---------------------------------------------------------------------------
 
 def test_realmedia_gauge_static_track_meets_wcag_sc_1_4_11():
-    import realmedia
-    from theme import C, WCAG_AA_LARGE, contrast_ratio
+    from pipeline import realmedia
+    from pipeline.theme import C, WCAG_AA_LARGE, contrast_ratio
 
     # Hardcoded low-contrast #3A4666 must be completely gone from realmedia.py
-    src = (REPO_ROOT / "realmedia.py").read_text(encoding="utf-8")
+    src = (REPO_ROOT / "pipeline" / "realmedia.py").read_text(encoding="utf-8")
     assert "#3A4666" not in src.upper()
 
     grp = realmedia.gauge_static((0, 0), 1.8, C.GOLD, C.GOLD_DEEP, C.GOLD_LIGHT)
@@ -463,7 +461,7 @@ def test_realmedia_gauge_static_track_meets_wcag_sc_1_4_11():
 
 def test_cards_paper_sheet_meets_wcag_sc_1_4_11_and_3d_cards_work():
     from components import cards
-    from theme import C, WCAG_AA_LARGE, contrast_ratio
+    from pipeline.theme import WCAG_AA_LARGE, contrast_ratio
 
     # Hardcoded low-contrast #C9A86A and #B9A888 must be gone from components/cards.py
     src = (REPO_ROOT / "components" / "cards.py").read_text(encoding="utf-8")
@@ -506,7 +504,7 @@ def test_cards_paper_sheet_meets_wcag_sc_1_4_11_and_3d_cards_work():
 # ---------------------------------------------------------------------------
 
 def test_render_phone_plate_hardware_quality_headless_and_alpha_shadow(tmp_path, monkeypatch):
-    import realmedia
+    from pipeline import realmedia
 
     monkeypatch.setattr(realmedia, "GRADED", tmp_path / "graded")
     out = realmedia.render_phone_plate(tilt=3)
@@ -535,7 +533,7 @@ def test_render_phone_plate_hardware_quality_headless_and_alpha_shadow(tmp_path,
         "from pathlib import Path",
         "sys.modules['manim'] = None",
         f"sys.path.insert(0, {str(REPO_ROOT)!r})",
-        "import realmedia",
+        "from pipeline import realmedia",
         f"realmedia.GRADED = Path({str(tmp_path / 'headless_graded')!r})",
         "p = realmedia.render_phone_plate(tilt=2)",
         "assert p.is_file()",
@@ -563,9 +561,9 @@ def test_media_selector_cli_help_exits_zero_without_optional_deps():
         "sys.modules['PIL.Image'] = None",
         "sys.modules['PIL.ImageDraw'] = None",
         "sys.modules['PIL.ImageFilter'] = None",
-        "sys.argv = ['media_selector.py', '--help']",
+        "sys.argv = ['pipeline/media_selector.py', '--help']",
         f"sys.path.insert(0, {str(REPO_ROOT)!r})",
-        f"runpy.run_path({str(REPO_ROOT / 'media_selector.py')!r}, run_name='__main__')",
+        f"runpy.run_path({str(REPO_ROOT / 'pipeline' / 'media_selector.py')!r}, run_name='__main__')",
     ])
     proc = subprocess.run(
         [sys.executable, "-c", probe],
@@ -576,7 +574,7 @@ def test_media_selector_cli_help_exits_zero_without_optional_deps():
 
     # 2. Direct `python3 media_selector.py --help` invocation
     cli_proc = subprocess.run(
-        [sys.executable, str(REPO_ROOT / "media_selector.py"), "--help"],
+        [sys.executable, str(REPO_ROOT / "pipeline" / "media_selector.py"), "--help"],
         capture_output=True, text=True, timeout=30, check=False,
     )
     assert cli_proc.returncode == 0, f"CLI --help failed:\n{cli_proc.stderr}\n{cli_proc.stdout}"
@@ -585,7 +583,7 @@ def test_media_selector_cli_help_exits_zero_without_optional_deps():
 
 def test_media_selector_truthful_is_4k_and_honest_procedural_scores(tmp_path, monkeypatch):
     import requests
-    import media_selector
+    from pipeline import media_selector
 
     monkeypatch.setattr(media_selector, "REAL_DIR", tmp_path / "real")
     monkeypatch.setattr(media_selector, "MANIFEST_JSON", tmp_path / "media_manifest.json")
@@ -711,8 +709,7 @@ def test_media_selector_truthful_is_4k_and_honest_procedural_scores(tmp_path, mo
 
 
 def test_manifest_resolution_wires_resolve_aesthetic_background_and_multidomain_fetchers(tmp_path, monkeypatch):
-    import requests
-    import media_selector
+    from pipeline import media_selector
 
     monkeypatch.setattr(media_selector, "REAL_DIR", tmp_path / "real")
     monkeypatch.setattr(media_selector, "MANIFEST_JSON", tmp_path / "media_manifest.json")

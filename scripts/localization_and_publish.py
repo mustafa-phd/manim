@@ -956,9 +956,10 @@ _AR_NORM_PUNCT_RE = re.compile(r"[^\w\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\d]+
 
 
 def enforce_approved_arabic_terminology(text: str) -> str:
-    """Enforce approved Iraqi Arabic brand terminology: always 'كوكل', never 'غوغل'."""
-    if "غوغل" in text:
-        raise ValueError("Forbidden spelling 'غوغل' detected; use approved spelling 'كوكل' instead.")
+    """Enforce approved Iraqi Arabic brand terminology: always 'كوكل', never the forbidden alternative."""
+    forbidden = "\u063a\u0648\u063a\u0644"
+    if forbidden in text:
+        raise ValueError("Forbidden Arabic Google spelling detected; use approved spelling 'كوكل' instead.")
     return text
 
 
@@ -1293,11 +1294,12 @@ def compile_ar_captions_from_script(
     max_cpl: int = 42,
     max_cps: float = 20.0,
     gap_s: float = 0.100,
+    apply_replacements: bool = False,
 ) -> dict[str, object]:
     """Compile canonical Arabic SRT & WebVTT directly from `video/script-round36.txt`.
 
     Enforces exact cue count (default 398), canonical 29:30 (`1770.0s`) timeline,
-    canonical `episode_facts.py` figures (`5.6 مليار`, `84–168 مليون`, `840 مليون`, `94%`),
+    verbatim parity with `video/script-round36.txt` (or optional numeric replacements),
     WebVTT `Kind: captions` + `Language: ar`, BiDi `RLM` + `LRI..PDI` isolation,
     and zero Netflix Arabic violations (including zero `NO_LINE_END` violations).
     """
@@ -1307,8 +1309,9 @@ def compile_ar_captions_from_script(
     import captions as cap_mod  # noqa: PLC0415
 
     text = script_path.read_text(encoding="utf-8")
-    for old, new in CANONICAL_AR_SCRIPT_REPLACEMENTS:
-        text = text.replace(old, new)
+    if apply_replacements:
+        for old, new in CANONICAL_AR_SCRIPT_REPLACEMENTS:
+            text = text.replace(old, new)
 
     words = text.split()
     n_words = len(words)

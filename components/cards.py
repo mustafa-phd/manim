@@ -5,7 +5,7 @@ while enforcing WCAG 2.2 AA contrast and RTL visual hierarchy.
 """
 import math
 
-from manim import DOWN, OUT, RIGHT, Group, Line, Prism, RoundedRectangle, VGroup
+from manim import DOWN, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VGroup
 
 from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum, deep_icon,
                                divider, emblem_medallion, ensure_contrast,

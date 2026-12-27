@@ -30,13 +30,13 @@ from manim import config
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 SHOTS_08_14 = (
-    "shots08_structure.py",
-    "shots09_science.py",
-    "shots10_obstacles.py",
-    "shots11_data.py",
-    "shots12_supporters.py",
-    "shots13_gtmi.py",
-    "shots14_tests.py",
+    "chapters/shots08_structure.py",
+    "chapters/shots09_science.py",
+    "chapters/shots10_obstacles.py",
+    "chapters/shots11_data.py",
+    "chapters/shots12_supporters.py",
+    "chapters/shots13_gtmi.py",
+    "chapters/shots14_tests.py",
 )
 
 RELATIONAL_PAT = re.compile(
@@ -183,7 +183,7 @@ def test_wave9f_representative_refactored_scenes_construct(
     config.save_last_frame = False
     config.verbosity = "ERROR"
 
-    mod = importlib.import_module(module_name)
+    mod = importlib.import_module(module_name if "." in module_name else f"chapters.{module_name}")
     cls = getattr(mod, scene_name)
     sc = cls()
     sc.animate_mode = False

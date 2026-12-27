@@ -19,9 +19,8 @@ if _repo_root_str in sys.path:
     sys.path.remove(_repo_root_str)
 sys.path.insert(0, _repo_root_str)
 
-import theme
 from components import charts, layout
-from theme import C, WCAG_AA_LARGE, WCAG_AA_NORMAL, contrast_ratio, wcag_ok
+from pipeline.theme import C, WCAG_AA_LARGE, WCAG_AA_NORMAL, contrast_ratio, wcag_ok
 
 CHARTS_PATH = REPO_ROOT / "components" / "charts.py"
 HEX_LITERAL_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")

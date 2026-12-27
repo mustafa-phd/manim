@@ -37,6 +37,7 @@ from components.plates import (
     resolve_contained_asset_path as _resolve_contained,
     rounded_mask as _rounded_mask,
     scrim_image as _scrim,
+    shadow_layer as _shadow_layer,  # noqa: F401
     vignette_image as _vignette,
 )
 from components.tokens import C, ensure_contrast, hex_to_rgb
@@ -48,10 +49,10 @@ _DEFAULT_GRADED = GRADED
 
 
 def _get_real_dir() -> Path:
-    """Resolve REAL directory, honoring monkeypatches on either components.realmedia or root realmedia facade."""
+    """Resolve REAL directory, honoring monkeypatches on either components.realmedia or pipeline.realmedia facade."""
     if REAL != _DEFAULT_REAL:
         return REAL
-    facade = sys.modules.get("realmedia")
+    facade = sys.modules.get("pipeline.realmedia") or sys.modules.get("realmedia")
     if facade is not None:
         facade_real = getattr(facade, "REAL", _DEFAULT_REAL)
         if facade_real != _DEFAULT_REAL:
@@ -60,10 +61,10 @@ def _get_real_dir() -> Path:
 
 
 def _get_graded_dir() -> Path:
-    """Resolve GRADED directory, honoring monkeypatches on either components.realmedia or root realmedia facade."""
+    """Resolve GRADED directory, honoring monkeypatches on either components.realmedia or pipeline.realmedia facade."""
     if GRADED != _DEFAULT_GRADED:
         return GRADED
-    facade = sys.modules.get("realmedia")
+    facade = sys.modules.get("pipeline.realmedia") or sys.modules.get("realmedia")
     if facade is not None:
         facade_graded = getattr(facade, "GRADED", _DEFAULT_GRADED)
         if facade_graded != _DEFAULT_GRADED:

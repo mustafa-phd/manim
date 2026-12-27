@@ -28,7 +28,7 @@ if _REPO_ROOT not in sys.path:
 
 from manim import config
 
-from theme import (
+from pipeline.theme import (
     C as _ROOT_C,
     WCAG_AA_LARGE as WCAG_AA_LARGE,
     WCAG_AA_NORMAL as WCAG_AA_NORMAL,

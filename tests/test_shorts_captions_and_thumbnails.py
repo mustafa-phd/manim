@@ -13,17 +13,16 @@ import pytest
 from PIL import Image
 
 import build_video
-import episode_facts
-import thumbnail_gen
+from pipeline import episode_facts
+from pipeline import thumbnail_gen
 from shorts.captions import strip_bidi_controls, validate_webvtt
 from shorts.scene import (
     DEFAULT_RETENTION_BEATS,
     SHORTS_CATALOG,
     IraqTrillionShortScene,
-    VerticalShortScene,
     find_banned_disclaimers,
 )
-from thumbnail_gen import (
+from pipeline.thumbnail_gen import (
     DARK_INDIGO,
     DEFAULT_MANIFEST_JSON,
     HERO_RENDER_MODE,
@@ -33,8 +32,6 @@ from thumbnail_gen import (
     ThumbnailSpec,
     _prepare_pil_kufi_render_text,
     build_default_ab_specs,
-    generate_ab_variants,
-    generate_thumbnail,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -87,7 +84,7 @@ def test_episode_facts_is_frozen_and_canonical():
 def test_zero_stale_figures_across_shorts_thumbnails_captions_and_metadata():
     targets = [
         REPO_ROOT / "shorts" / "scene.py",
-        REPO_ROOT / "thumbnail_gen.py",
+        REPO_ROOT / "pipeline" / "thumbnail_gen.py",
         SHORT_SRT,
         SHORT_VTT,
         DEFAULT_MANIFEST_JSON,
@@ -188,7 +185,9 @@ def test_discover_default_package_files_includes_thumbnails_without_reserved_col
     assert "iraq_trillion_4k_variant_a.png" in names
     assert "iraq_trillion_4k_variant_b.png" in names
     assert "iraq_trillion_4k_variant_c.png" in names
-    assert "manifest.json" not in names
+    # Only thumbnails/manifest.json may be present (safely mapped to thumbnails_manifest.json);
+    # no root deliver/manifest.json or checksums.sha256 collision.
+    assert not any(p.name == "manifest.json" and p.parent.name != "thumbnails" for p in files)
     assert "checksums.sha256" not in names
 
     # Must pass template/scripts/package_delivery.py validate_package_files cleanly
@@ -284,7 +283,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
 # 4. Strict Engineering Gates: Explicit `timeout=` on all `subprocess.run` calls
 # ---------------------------------------------------------------------------
 def test_all_subprocess_run_calls_have_explicit_timeout():
-    for rel in ("build_video.py", "thumbnail_gen.py"):
+    for rel in ("build_video.py", "pipeline/thumbnail_gen.py"):
         path = REPO_ROOT / rel
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         run_calls = 0

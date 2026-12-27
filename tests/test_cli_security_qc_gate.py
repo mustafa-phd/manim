@@ -26,7 +26,6 @@ import importlib
 import importlib.util
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,7 +39,7 @@ for _p in (str(REPO_ROOT), str(TEMPLATE_SCRIPTS)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import audio_master  # noqa: E402
+from pipeline import audio_master  # noqa: E402
 import build_video  # noqa: E402
 import captions as cap_mod  # noqa: E402
 import qc_local  # noqa: E402
@@ -92,11 +91,11 @@ def test_language_aware_vtt_headers_rtl_and_zero_drift():
 # ---------------------------------------------------------------------------
 
 TIMEOUT_AUDIT_FILES = (
-    "arabic_text.py",
-    "audio_master.py",
+    "pipeline/arabic_text.py",
+    "pipeline/audio_master.py",
     "build_video.py",
     "qc_local.py",
-    "thumbnail_gen.py",
+    "pipeline/thumbnail_gen.py",
     "plan/sources_tool.py",
     "template/scripts/qc.py",
 )
@@ -400,7 +399,7 @@ def test_zero_import_time_filesystem_io(monkeypatch):
     monkeypatch.setattr(builtins, "open", guarded_open)
 
     try:
-        rm = importlib.import_module("realmedia")
+        rm = importlib.import_module("pipeline.realmedia")
         assert hasattr(rm, "GRADED")
 
         crm = importlib.import_module("components.realmedia")

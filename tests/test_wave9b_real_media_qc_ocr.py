@@ -19,14 +19,14 @@ import wave
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import audio_master  # noqa: E402
-import media_selector  # noqa: E402
+from pipeline import audio_master  # noqa: E402
+from pipeline import media_selector  # noqa: E402
 import qc_local  # noqa: E402
 
 
@@ -123,14 +123,9 @@ def _measure_ebur128(media_path: Path, timeout: float = 60.0) -> tuple[float, fl
 
 
 def _load_bold_font(size: int):
-    for candidate in (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-    ):
-        if Path(candidate).is_file():
-            return ImageFont.truetype(candidate, size=size)
-    return ImageFont.load_default()
+    from components.arabic import load_kufi_pil_font
+
+    return load_kufi_pil_font(size=size, weight="Bold")
 
 
 def _base_indigo_scene(width: int = 960, height: int = 540) -> Image.Image:
@@ -452,7 +447,7 @@ def test_qc_local_uses_canonical_escape_ffmpeg_filter_path_without_local_clone()
     assert local_defs == [], f"Found duplicate local escape_ffmpeg_filter_path in qc_local.py: {local_defs}"
 
 
-@pytest.mark.parametrize("rel_path", ("qc_local.py", "media_selector.py", "audio_master.py"))
+@pytest.mark.parametrize("rel_path", ("qc_local.py", "pipeline/media_selector.py", "pipeline/audio_master.py"))
 def test_zero_deprecated_typing_abcs_and_100_percent_subprocess_timeouts(rel_path):
     """AST static verification across Wave 9B core modules:
       1. Zero deprecated typing ABC imports (must use collections.abc).

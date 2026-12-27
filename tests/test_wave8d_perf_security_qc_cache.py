@@ -208,7 +208,7 @@ def test_plate_cache_hit_skips_lazy_decode_and_writes_atomically(tmp_path, monke
 
 
 def test_arabic_text_lru_cache_and_explicit_subprocess_timeouts():
-    import arabic_text
+    from pipeline import arabic_text
 
     # Both font lookup helpers must be wrapped with functools.lru_cache
     assert hasattr(arabic_text.resolve_kufi_font_path, "cache_info")
@@ -229,7 +229,7 @@ def test_arabic_text_lru_cache_and_explicit_subprocess_timeouts():
 
     # AST audit: 100% of subprocess.run() calls in arabic_text.py and components/layout.py
     # must pass an explicit timeout= keyword argument.
-    for rel in ("arabic_text.py", "components/layout.py"):
+    for rel in ("pipeline/arabic_text.py", "components/layout.py"):
         src_path = REPO_ROOT / rel
         tree = ast.parse(src_path.read_text(encoding="utf-8"), filename=str(src_path))
         sub_calls = 0
@@ -254,7 +254,7 @@ def test_arabic_text_lru_cache_and_explicit_subprocess_timeouts():
 # ---------------------------------------------------------------------------
 
 def test_media_selector_ssrf_blocks_cgnat_and_non_global_ips():
-    import media_selector
+    from pipeline import media_selector
 
     # CGNAT 100.64.0.0/10, private, loopback, link-local, multicast, reserved, IPv4-mapped
     blocked = (
@@ -282,7 +282,7 @@ def test_media_selector_ssrf_blocks_cgnat_and_non_global_ips():
 
 def test_media_selector_single_resolution_dns_pinning_prevents_rebinding(monkeypatch):
     import requests
-    import media_selector
+    from pipeline import media_selector
 
     allowed = {"upload.wikimedia.org"}
     url = "https://upload.wikimedia.org/wikipedia/commons/a/ab/Test.jpg"
@@ -316,7 +316,7 @@ def test_media_selector_single_resolution_dns_pinning_prevents_rebinding(monkeyp
 
 def test_media_selector_rejects_bad_content_type_and_enforces_streaming_cap(tmp_path, monkeypatch):
     import requests
-    import media_selector
+    from pipeline import media_selector
 
     allowed = {"upload.wikimedia.org"}
     url = "https://upload.wikimedia.org/wikipedia/commons/a/ab/Test.jpg"

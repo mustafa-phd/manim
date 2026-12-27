@@ -27,7 +27,7 @@ for _p in (REPO_ROOT, PLAN_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-import episode_facts
+from pipeline import episode_facts
 import sources_tool as st
 from shorts.scene import (
     SHORT03_BEATS,
@@ -67,8 +67,8 @@ def _iter_wave8i_text_files() -> list[Path]:
         PLAN_DIR / "مصادر.md",
         PLAN_DIR / "sources.json",
         PLAN_DIR / "sources_tool.py",
-        REPO_ROOT / "thumbnail_gen.py",
-        REPO_ROOT / "episode_facts.py",
+        REPO_ROOT / "pipeline" / "thumbnail_gen.py",
+        REPO_ROOT / "pipeline" / "episode_facts.py",
         REPO_ROOT / "scripts" / "localization_and_publish.py",
     ]
     explicit_files.extend(sorted(DELIVER_DIR.glob("captions_short*.ar.*")))
@@ -111,8 +111,8 @@ def test_canonical_kokaal_present_in_script_captions_metadata_and_ch03():
         PLAN_DIR / "مصادر.md",
         PLAN_DIR / "sources.json",
         PLAN_DIR / "sources_tool.py",
-        REPO_ROOT / "shots03_cloud.py",
-        REPO_ROOT / "anim03_cloud.py",
+        REPO_ROOT / "chapters" / "shots03_cloud.py",
+        REPO_ROOT / "chapters" / "anim03_cloud.py",
     ]
     for path in required_paths:
         text = path.read_text(encoding="utf-8")

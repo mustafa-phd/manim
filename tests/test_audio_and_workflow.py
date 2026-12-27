@@ -27,7 +27,7 @@ for p in (str(REPO_ROOT), str(TEMPLATE_SCRIPTS)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import audio_master  # noqa: E402
+from pipeline import audio_master  # noqa: E402
 import captions as cap_mod  # noqa: E402
 
 
@@ -225,7 +225,7 @@ def test_chapter_sfx_timeline_crossfade_offset_mapping(tmp_path):
 def test_audio_master_all_subprocess_calls_have_explicit_timeout():
     """AST verification: 100% of subprocess.run / Popen / check_call / check_output calls
     in audio_master.py MUST pass an explicit `timeout=` keyword argument."""
-    src_path = REPO_ROOT / "audio_master.py"
+    src_path = REPO_ROOT / "pipeline" / "audio_master.py"
     tree = ast.parse(src_path.read_text(encoding="utf-8"), filename=str(src_path))
 
     subprocess_calls = []
@@ -390,7 +390,8 @@ def test_root_makefile_reconciliation_and_targets():
     assert not re.search(r"^master:\s*.*(assets|captions)", mk_text, re.MULTILINE)
 
     # Native 9:16 Shorts wiring
-    assert "shorts/scene.py IraqTrillionShortScene" in mk_text
+    assert "SHORT_SCENE ?= IraqTrillionShortScene" in mk_text
+    assert "shorts/scene.py $(SHORT_SCENE)" in mk_text or "shorts/scene.py IraqTrillionShortScene" in mk_text
     assert "1080,1920" in mk_text
     assert "2160,3840" in mk_text
 

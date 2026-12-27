@@ -7,7 +7,6 @@ import struct
 import sys
 from pathlib import Path
 
-import pytest
 
 TEMPLATE_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = TEMPLATE_ROOT / "scripts"

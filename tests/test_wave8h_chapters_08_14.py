@@ -14,21 +14,21 @@ import pytest
 from manim import Cylinder, Prism, Sphere, Surface, Torus
 
 import qc_local
-import shots11_data
-import shots13_gtmi
-import shots14_tests
-from theme import SMPTE_SAFE_RATIO
+from chapters import shots11_data
+from chapters import shots13_gtmi
+from chapters import shots14_tests
+from pipeline.theme import SMPTE_SAFE_RATIO
 
 ROOT = Path(__file__).resolve().parent.parent
 
 CH08_14_SHOT_FILES = (
-    "shots08_structure.py",
-    "shots09_science.py",
-    "shots10_obstacles.py",
-    "shots11_data.py",
-    "shots12_supporters.py",
-    "shots13_gtmi.py",
-    "shots14_tests.py",
+    "chapters/shots08_structure.py",
+    "chapters/shots09_science.py",
+    "chapters/shots10_obstacles.py",
+    "chapters/shots11_data.py",
+    "chapters/shots12_supporters.py",
+    "chapters/shots13_gtmi.py",
+    "chapters/shots14_tests.py",
 )
 
 CH08_14_ANIM_MODULES = (
@@ -42,8 +42,8 @@ CH08_14_ANIM_MODULES = (
 )
 
 KEEP_EXPORTS = {
-    "shots11_data.py": {"W", "H", "_transition", "_reveal_text"},
-    "shots13_gtmi.py": {"hbar", "ring", "waffle", "column"},
+    "chapters/shots11_data.py": {"W", "H", "_transition", "_reveal_text"},
+    "chapters/shots13_gtmi.py": {"hbar", "ring", "waffle", "column"},
 }
 
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}\b")
@@ -88,7 +88,7 @@ UPGRADED_3D_SHOTS = [
 def test_upgraded_ch08_14_shots_emit_genuine_3d_primitives(mod_name: str, cls_name: str):
     """Every upgraded complex shot across Chapters 08–14 must construct cleanly
     and emit genuine 3D Manim primitives (Prism/Sphere/Cylinder/Torus/Surface)."""
-    mod = importlib.import_module(mod_name)
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
     scene = cls()
     scene.construct()
@@ -144,7 +144,7 @@ def test_s124_end_bridge_evergreen_copy_safe_zones_and_smpte_bounds():
 def test_anim08_14_camera_focus_pushes_and_sfx_cues(mod_name: str, cls_name: str):
     """Every anim08..14 driver must configure rich 3D CAMERA_FOCUS_PUSHES
     matching actual chapter SHOTS and schedule >= 4 SFX cues."""
-    mod = importlib.import_module(mod_name)
+    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
     cls = getattr(mod, cls_name)
     shot_names = {s.__name__ for s in cls.SHOTS}
     pushes = getattr(cls, "CAMERA_FOCUS_PUSHES", {})
@@ -152,7 +152,7 @@ def test_anim08_14_camera_focus_pushes_and_sfx_cues(mod_name: str, cls_name: str
     for target in pushes:
         assert target in shot_names, f"{mod_name}.{cls_name} camera push {target!r} not in SHOTS"
 
-    src = Path(ROOT / f"{mod_name}.py").read_text(encoding="utf-8")
+    src = Path(ROOT / "chapters" / f"{mod_name}.py").read_text(encoding="utf-8")
     assert "camera_focus_push(" in src
     assert src.count("self.cue_sound(") >= 4
 
@@ -181,7 +181,7 @@ def test_ch08_14_code_health_no_unused_imports_fadeout_hex_or_dup_wrappers(fname
     unused = [name for name in imported if name not in used and name not in keep]
     assert unused == [], f"{fname} has unused imports: {unused}"
 
-    if fname in ("shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"):
+    if fname in ("chapters/shots11_data.py", "chapters/shots12_supporters.py", "chapters/shots13_gtmi.py", "chapters/shots14_tests.py"):
         dup_defs = [
             node.name
             for node in tree.body

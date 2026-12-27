@@ -18,9 +18,9 @@ if _repo_root_str in sys.path:
     sys.path.remove(_repo_root_str)
 sys.path.insert(0, _repo_root_str)
 
-from arabic_text import AR_FONT
+from pipeline.arabic_text import AR_FONT
 from components import badges, layout
-from theme import C, MIN_FONT_SIZE, WCAG_AA_LARGE, WCAG_AA_NORMAL, contrast_ratio, wcag_ok
+from pipeline.theme import C, MIN_FONT_SIZE, WCAG_AA_LARGE, WCAG_AA_NORMAL, contrast_ratio, wcag_ok
 
 BADGES_PATH = REPO_ROOT / "components" / "badges.py"
 LAYOUT_PATH = REPO_ROOT / "components" / "layout.py"

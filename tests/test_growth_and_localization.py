@@ -53,7 +53,7 @@ _TYPING_CLEANUP_FILES = (
     "shorts/cards.py",
     "shorts/scene.py",
     "shorts/theme.py",
-    "thumbnail_gen.py",
+    "pipeline/thumbnail_gen.py",
     "scripts/localization_and_publish.py",
 )
 _LEGACY_TYPING_ALIASES = {"List", "Dict", "Tuple", "Optional", "Union"}

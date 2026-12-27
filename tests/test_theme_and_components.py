@@ -28,7 +28,7 @@ def test_theme_imports_headlessly_without_manim():
         "import sys; "
         "sys.modules['manim'] = None; "
         f"sys.path.insert(0, {str(REPO_ROOT)!r}); "
-        "import theme; "
+        "from pipeline import theme; "
         "assert 'manim' not in sys.modules or sys.modules['manim'] is None; "
         "res = theme.validate_palette(); "
         "assert len(res) == 12, f'Expected 12 pairs, got {len(res)}'; "
@@ -55,7 +55,7 @@ def test_theme_imports_headlessly_without_manim():
 
 
 def test_theme_wcag_12_pairs_and_ensure_contrast():
-    import theme
+    from pipeline import theme
 
     assert len(theme.WCAG_PALETTE_PAIRS) == 12
     results = theme.validate_palette()
@@ -291,7 +291,7 @@ def test_three_d_components_exports_and_geometry():
 # ---------------------------------------------------------------------------
 
 def test_strict_noto_kufi_and_zero_banned_disclaimer_in_scope():
-    import theme
+    from pipeline import theme
 
     assert theme.FONT == "Noto Kufi Arabic"
     assert theme.AR_FONT == "Noto Kufi Arabic"
@@ -299,7 +299,7 @@ def test_strict_noto_kufi_and_zero_banned_disclaimer_in_scope():
     # Build banned marker dynamically so this test file itself stays clean
     banned_phrase = " ".join(("رسم", "توضيحي"))
     scoped_files = [
-        REPO_ROOT / "theme.py",
+        REPO_ROOT / "pipeline" / "theme.py",
         REPO_ROOT / "components" / "__init__.py",
         REPO_ROOT / "components" / "badges.py",
         REPO_ROOT / "components" / "cards.py",

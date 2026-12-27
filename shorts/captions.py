@@ -19,7 +19,7 @@ import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from arabic_text import AR_FONT
+from pipeline.arabic_text import AR_FONT
 from shorts.theme import (
     BOTTOM_EXCLUSION_RATIO,
     DARK_INDIGO,

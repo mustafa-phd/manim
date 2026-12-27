@@ -106,7 +106,7 @@ def _reference_scrim_image(img, side, strength, frac):
 # ---------------------------------------------------------------------------
 
 def test_screening_accepts_clean_photo_and_procedural_plates(tmp_path):
-    import media_selector
+    from pipeline import media_selector
 
     clean_img = _make_clean_cinematic_photo()
     verdict = media_selector.screen_image_for_watermarks_and_logos(clean_img)
@@ -125,7 +125,7 @@ def test_screening_accepts_clean_photo_and_procedural_plates(tmp_path):
 
 @pytest.mark.parametrize("corner", ["top_left", "top_right", "bottom_left", "bottom_right"])
 def test_screening_rejects_corner_logo_badges(corner):
-    import media_selector
+    from pipeline import media_selector
 
     bad_img = _add_corner_logo(_make_clean_cinematic_photo(), corner=corner)
     verdict = media_selector.screen_image_for_watermarks_and_logos(bad_img)
@@ -135,7 +135,7 @@ def test_screening_rejects_corner_logo_badges(corner):
 
 
 def test_screening_rejects_diagonal_and_tiled_watermarks():
-    import media_selector
+    from pipeline import media_selector
 
     wm_img = _add_diagonal_watermark(_make_clean_cinematic_photo())
     verdict = media_selector.screen_image_for_watermarks_and_logos(wm_img)
@@ -147,7 +147,7 @@ def test_screening_rejects_diagonal_and_tiled_watermarks():
 
 
 def test_screening_ocr_hook_rejects_stock_strings_and_falls_back_gracefully(monkeypatch):
-    import media_selector
+    from pipeline import media_selector
 
     clean_img = _make_clean_cinematic_photo()
 
@@ -170,7 +170,7 @@ def test_screening_ocr_hook_rejects_stock_strings_and_falls_back_gracefully(monk
 
 
 def test_candidate_selection_rejects_watermarked_remote_and_falls_back(tmp_path, monkeypatch):
-    import media_selector
+    from pipeline import media_selector
 
     monkeypatch.setattr(media_selector, "REAL_DIR", tmp_path / "real")
     monkeypatch.setattr(media_selector, "MANIFEST_JSON", tmp_path / "media_manifest.json")
@@ -266,7 +266,7 @@ def test_candidate_selection_rejects_watermarked_remote_and_falls_back(tmp_path,
     ],
 )
 def test_path_traversal_rejected(bad_path):
-    import media_selector
+    from pipeline import media_selector
 
     with pytest.raises(ValueError):
         media_selector.validate_asset_rel_path(bad_path)
@@ -275,7 +275,7 @@ def test_path_traversal_rejected(bad_path):
 
 
 def test_valid_relative_paths_accepted():
-    import media_selector
+    from pipeline import media_selector
 
     norm, dest = media_selector.validate_asset_rel_path("ch02_04/oil.jpg")
     assert norm == "ch02_04/oil.jpg"
@@ -327,7 +327,7 @@ def test_native_4k_defaults_and_explicit_override():
 
 
 def test_atomic_writes_in_build_plate_mob_make_photo_card_and_realmedia(tmp_path, monkeypatch):
-    import realmedia
+    from pipeline import realmedia
     from components import plates
 
     replace_calls = []
@@ -410,11 +410,11 @@ def test_vectorized_4k_scrim_image_speed():
 # ---------------------------------------------------------------------------
 
 def test_image_sources_md_does_not_exist():
-    import media_selector
+    from pipeline import media_selector
 
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), "IMAGE-SOURCES.md must NOT exist"
     assert not hasattr(media_selector, "IMAGE_SOURCES_MD")
-    src_text = (REPO_ROOT / "media_selector.py").read_text(encoding="utf-8")
+    src_text = (REPO_ROOT / "pipeline" / "media_selector.py").read_text(encoding="utf-8")
     assert "IMAGE-SOURCES.md" not in src_text
 
 
@@ -439,7 +439,7 @@ def test_image_sources_md_does_not_exist():
     ],
 )
 def test_ssrf_and_domain_allowlist_rejects_unsafe_urls(bad_url):
-    import media_selector
+    from pipeline import media_selector
 
     allowed = {"upload.wikimedia.org", "commons.wikimedia.org"}
     assert media_selector.is_url_allowed(bad_url, allowed) is False
@@ -466,7 +466,7 @@ def test_ssrf_and_domain_allowlist_rejects_unsafe_urls(bad_url):
 )
 def test_ssrf_blocks_dns_resolved_private_and_reserved_ips(monkeypatch, resolved_ip):
     import socket
-    import media_selector
+    from pipeline import media_selector
 
     allowed = {"upload.wikimedia.org"}
     family = socket.AF_INET6 if ":" in resolved_ip else socket.AF_INET
@@ -486,7 +486,7 @@ def test_ssrf_blocks_dns_resolved_private_and_reserved_ips(monkeypatch, resolved
 def test_ssrf_redirect_revalidation_blocks_unsafe_hop_and_allows_safe_hop(tmp_path, monkeypatch):
     import socket
     import requests
-    import media_selector
+    from pipeline import media_selector
 
     allowed = {"upload.wikimedia.org", "commons.wikimedia.org"}
     monkeypatch.setattr(
@@ -557,8 +557,8 @@ def test_ssrf_redirect_revalidation_blocks_unsafe_hop_and_allows_safe_hop(tmp_pa
 # ---------------------------------------------------------------------------
 
 def test_symlink_escape_and_path_containment_blocked(tmp_path, monkeypatch):
-    import media_selector
-    import realmedia
+    from pipeline import media_selector
+    from pipeline import realmedia
     from components import plates
 
     real_dir = tmp_path / "assets" / "real"
@@ -597,7 +597,7 @@ def test_symlink_escape_and_path_containment_blocked(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_zero_silent_media_fallbacks_and_strict_mode(tmp_path, monkeypatch):
-    import media_selector
+    from pipeline import media_selector
 
     monkeypatch.setattr(media_selector, "REAL_DIR", tmp_path / "real")
     monkeypatch.setattr(media_selector, "MANIFEST_JSON", tmp_path / "media_manifest.json")
@@ -642,7 +642,7 @@ def test_realmedia_and_plates_import_headlessly_without_manim(tmp_path):
         "from PIL import Image",
         "sys.modules['manim'] = None",
         f"sys.path.insert(0, {str(REPO_ROOT)!r})",
-        "import realmedia",
+        "from pipeline import realmedia",
         "from components import plates, icons",
         "assert sys.modules['manim'] is None",
         f"realmedia.REAL = Path({str(tmp_path)!r})",
@@ -674,7 +674,7 @@ def test_realmedia_and_plates_import_headlessly_without_manim(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_vectorized_4k_vignette_and_procedural_plate_speed(tmp_path):
-    import media_selector
+    from pipeline import media_selector
     from components import plates
 
     img_4k = Image.new("RGB", (3840, 2160), (80, 60, 120))
@@ -696,7 +696,7 @@ def test_vectorized_4k_vignette_and_procedural_plate_speed(tmp_path):
 
 def test_lightweight_gauge_dynamic_and_updater():
     from manim import ValueTracker
-    import realmedia
+    from pipeline import realmedia
 
     g = realmedia.gauge_dynamic((0, 0), 1.8, 46.42, "#F0B429", "#6B3800", "#FFF3D6")
     assert 3 <= len(g.submobjects) <= 6, f"Expected lightweight single-arc gauge, got {len(g.submobjects)} submobjects"
@@ -744,12 +744,12 @@ def test_aspect_aware_plates_landscape_and_vertical(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_exhaustive_wcag_22_contrast_validation():
-    import theme
+    from pipeline import theme
 
     results = theme.validate_all_wcag_pairs()
-    # ALL_WCAG_PAIRS (core + indigo/surface + DANGER_PAIRS + UI) + DATA x DATA_BACKGROUNDS = 52 pairs
+    # ALL_WCAG_PAIRS (core + indigo/surface + DANGER_PAIRS + UI) + DATA x DATA_BACKGROUNDS = 56 pairs
     expected_pairs = len(theme.ALL_WCAG_PAIRS) + len(theme.DATA_BACKGROUNDS) * len(theme.C.DATA)
-    assert len(results) == expected_pairs == 52
+    assert len(results) == expected_pairs == 56
     for fg_label, bg_name, ratio, is_large in results:
         thresh = theme.WCAG_AA_LARGE if is_large else theme.WCAG_AA_NORMAL
         assert ratio >= thresh, f"{fg_label} on {bg_name} failed: {ratio:.2f}:1 < {thresh}:1"
@@ -862,8 +862,8 @@ def test_ast_100_percent_subprocess_timeouts_in_primary_scope():
     import ast
 
     scope_files = [
-        REPO_ROOT / "media_selector.py",
-        REPO_ROOT / "realmedia.py",
+        REPO_ROOT / "pipeline" / "media_selector.py",
+        REPO_ROOT / "pipeline" / "realmedia.py",
         REPO_ROOT / "components" / "plates.py",
         REPO_ROOT / "qc_local.py",
     ]

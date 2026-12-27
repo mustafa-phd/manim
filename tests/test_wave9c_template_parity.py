@@ -212,7 +212,7 @@ def test_end_to_end_new_project_scaffolding_logos_workflows_and_smoke(tmp_path):
 # 2. 1:1 Design Token Parity Between Root theme.py and Template Themes
 # ============================================================================
 def test_design_token_parity_between_root_and_template_themes():
-    root_theme = _load_isolated("_wave9c_root_theme", REPO_ROOT / "theme.py")
+    root_theme = _load_isolated("_wave9c_root_theme", REPO_ROOT / "pipeline" / "theme.py")
     tpl_theme = _load_isolated("_wave9c_tpl_theme", TEMPLATE_ROOT / "brand" / "theme.py")
     tpl_vert = _load_isolated("_wave9c_tpl_vert", TEMPLATE_ROOT / "theme_vertical.py")
 

@@ -51,7 +51,7 @@ from manim import (
     VMobject,
 )
 
-from arabic_text import (
+from pipeline.arabic_text import (
     AR_FONT,
     PopIn,
     WriteRTL,
@@ -99,7 +99,7 @@ from shorts.theme import (
     ensure_contrast,
     validate_arabic_font_size,
 )
-from theme import C as ROOT_PALETTE
+from pipeline.theme import C as ROOT_PALETTE
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS_ROOT = REPO_ROOT / "icons"

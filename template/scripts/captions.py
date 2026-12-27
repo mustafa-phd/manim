@@ -127,14 +127,14 @@ def split_lines(words, max_cpl, strict=False):
         score = 0.0
         if v1 > v2:
             score += 100  # top-heavy: avoid
-        if strip_bidi_controls(words[k - 1]) in NO_LINE_END:
-            score += 50  # a line must not end on a function word
+        if strip_bidi_controls(words[k - 1]).rstrip("،؛:.") in NO_LINE_END:
+            score += 1000  # hard rule: a line must NEVER end on a banned function word
         if len(words) - k == 1 and len(words) > 3:
             score += 20  # one-word last line
         score += abs(v2 - v1) * 0.1  # prefer balanced
         if best_score is None or score < best_score:
             best, best_score = [l1, l2], score
-    if best is None and strict:
+    if strict and (best is None or (best_score is not None and best_score >= 1000)):
         return None
     if best is not None:
         return best
@@ -228,7 +228,11 @@ def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=
             or dur > max_dur
             or chars > max_cue_chars
         ):
+            carry = []
+            while len(cur) > 1 and strip_bidi_controls(cur[-1]["word"]).rstrip("،؛:.") in NO_LINE_END:
+                carry.insert(0, cur.pop())
             flush()
+            cur.extend(carry)
         cur.append(w)
         cur_text = " ".join(x["word"] for x in cur)
         if w["word"].endswith(STRONG) and visible_len(cur_text) >= max_cpl * 0.5:

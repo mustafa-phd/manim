@@ -20,13 +20,13 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 CH01_07_FILES = [
-    "shots01_opening.py",
-    "shots02_promises.py",
-    "shots03_cloud.py",
-    "shots04_money.py",
-    "shots05_budget.py",
-    "shots06_origin.py",
-    "shots07_boycott.py",
+    "chapters/shots01_opening.py",
+    "chapters/shots02_promises.py",
+    "chapters/shots03_cloud.py",
+    "chapters/shots04_money.py",
+    "chapters/shots05_budget.py",
+    "chapters/shots06_origin.py",
+    "chapters/shots07_boycott.py",
 ]
 
 RELATIONAL_METHODS = {

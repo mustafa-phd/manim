@@ -19,7 +19,7 @@ for extra_dir in (REPO_ROOT / "template" / "scripts", REPO_ROOT / "plan"):
 
 import captions as cap_mod  # noqa: E402
 import sources_tool as st  # noqa: E402
-import thumbnail_gen as tg  # noqa: E402
+from pipeline import thumbnail_gen as tg  # noqa: E402
 from scripts import localization_and_publish as lp  # noqa: E402
 
 AR_SRT = REPO_ROOT / "deliver" / "captions.ar.srt"
