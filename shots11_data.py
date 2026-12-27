@@ -5,11 +5,17 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from common import (CORAL, GOLD, SKY, TEAL, VIOLET, badge_clear, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
-                    label_plate, load_icon, num, reveal_text, rtl_row,
+                    label_plate, load_icon, num, qmark, reveal_text, rtl_row,
                     transition_plate)
 from components.shot_helpers import (CH11_PLATES, H, W, cine_linear as cine,
                                      shot_big as big, shot_bignum as bignum)
-from theme import C
+from theme import C, ensure_contrast
+
+
+def _hex_rgb(hex_color):
+    """Convert a #RRGGBB theme token to an (R, G, B) tuple for PIL rendering."""
+    h = str(hex_color).strip().lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 CREAM = C.CREAM
 SHADOW = C.SHADOW
@@ -126,89 +132,102 @@ def _s90_screen():
         d.line([0, y, 720, y], fill=(int(18 - 8 * t), int(6 + 26 * t),
                                      int(48 - 6 * t)))
     # app bar: shield tile at the right (RTL start), name beside it
-    d.rounded_rectangle([528, 58, 656, 186], 34, fill=(45, 212, 191))
+    teal_rgb = _hex_rgb(C.TEAL)
+    shield_ink = _hex_rgb(ensure_contrast(C.INK, C.TEAL))
+    d.rounded_rectangle([528, 58, 656, 186], 34, fill=teal_rgb)
     cx, cy = 592, 122
     d.polygon([(cx - 34, cy - 42), (cx + 34, cy - 42), (cx + 34, cy + 6),
-               (cx, cy + 48), (cx - 34, cy + 6)], fill=(255, 255, 255))
+               (cx, cy + 48), (cx - 34, cy + 6)], fill=shield_ink)
     d.line([(cx - 19, cy), (cx - 5, cy + 15), (cx + 22, cy - 20)],
-           fill=(13, 90, 80), width=11, joint="curve")
+           fill=teal_rgb, width=11, joint="curve")
     d.text((498, 122), "عراق باس", font=load_kufi_pil_font(84, weight="Bold"),
-           fill=(255, 243, 214), anchor="rm", direction="rtl",
-           language="ar")
+           fill=_hex_rgb(ensure_contrast(C.CREAM, C.BG)), anchor="rm",
+           direction="rtl", language="ar")
     # helium4-D: the mock-up is labelled as such ON the phone,
     # in place of the redundant subtitle (the card below already
     # says «الهوية الرقمية لكل الدوائر»)
     # helium6-D: full-width high-contrast badge, full phrase
-    d.rounded_rectangle([48, 198, 672, 282], 42, fill=(240, 180, 41))
+    gold_rgb = _hex_rgb(C.GOLD)
+    gold_ink = _hex_rgb(ensure_contrast(C.INK, C.GOLD))
+    d.rounded_rectangle([48, 198, 672, 282], 42, fill=gold_rgb)
     # F3: full phrase at 36px was unreadable on the phone; the
     # short form stands large here, full phrase on the plaque.
     d.text((360, 240), "تصور توضيحي",
-           font=load_kufi_pil_font(52, weight="Bold"), fill=(26, 10, 0),
+           font=load_kufi_pil_font(52, weight="Bold"), fill=gold_ink,
            anchor="mm", direction="rtl", language="ar")
-    # digital-ID card, teal to sky
+    # digital-ID card, deep teal to deep navy (>= 8.8:1 text contrast)
+    c0 = _hex_rgb(C.TEAL_DEEP)
+    c1 = _hex_rgb(C.NAVY_DEEP)
     card = Image.new("RGB", (624, 330))
     cd = ImageDraw.Draw(card)
     for x in range(624):
         t = x / 624
-        cd.line([x, 0, x, 330], fill=(int(20 + 30 * t), int(150 + 30 * t),
-                                      int(170 + 40 * t)))
+        cd.line([x, 0, x, 330], fill=(
+            int(c0[0] + (c1[0] - c0[0]) * t),
+            int(c0[1] + (c1[1] - c0[1]) * t),
+            int(c0[2] + (c1[2] - c0[2]) * t)))
     cmask = Image.new("L", (624, 330), 0)
     ImageDraw.Draw(cmask).rounded_rectangle([0, 0, 624, 330], 44, fill=255)
     ui.paste(card, (48, 300), cmask)
     d = ImageDraw.Draw(ui, "RGBA")
-    d.rounded_rectangle([88, 512, 196, 588], 16, fill=(240, 180, 41))
-    d.line([88, 550, 196, 550], fill=(120, 84, 10), width=6)
-    d.line([142, 512, 142, 588], fill=(120, 84, 10), width=6)
+    d.rounded_rectangle([88, 512, 196, 588], 16, fill=gold_rgb)
+    d.line([88, 550, 196, 550], fill=gold_ink, width=6)
+    d.line([142, 512, 142, 588], fill=gold_ink, width=6)
     d.text((620, 402), "الهوية الرقمية",
-           font=load_kufi_pil_font(68, weight="Bold"), fill=(255, 255, 255),
+           font=load_kufi_pil_font(68, weight="Bold"),
+           fill=_hex_rgb(ensure_contrast(C.TEXT, C.TEAL_DEEP)),
            anchor="rm", direction="rtl", language="ar")
     d.text((620, 482), "لكل الدوائر", font=load_kufi_pil_font(52, weight="Medium"),
-           fill=(230, 250, 245), anchor="rm", direction="rtl",
-           language="ar")
+           fill=_hex_rgb(ensure_contrast(C.CREAM, C.TEAL_DEEP)),
+           anchor="rm", direction="rtl", language="ar")
     for r in (22, 40, 58):  # fingerprint arcs on the card
         d.arc([298 - r, 545 - r, 298 + r, 545 + r], start=140, end=400,
-              fill=(255, 255, 255, 170), width=7)
+              fill=(*_hex_rgb(C.TEXT), 190), width=7)
     d.text((656, 700), "وثائقك", font=load_kufi_pil_font(54, weight="Bold"),
-           fill=(255, 243, 214), anchor="rm", direction="rtl",
-           language="ar")
-    rows = [("الهوية الوطنية", (45, 212, 191), "id"),
-            ("جواز السفر", (240, 180, 41), "book"),
-            ("رخصة القيادة", (251, 113, 133), "wheel")]
-    for i, (label, col, glyph) in enumerate(rows):
+           fill=_hex_rgb(ensure_contrast(C.CREAM, C.BG)), anchor="rm",
+           direction="rtl", language="ar")
+    border_rgba = (*_hex_rgb(ensure_contrast(C.BORDER, C.BG, large=True)), 215)
+    chevron_rgb = _hex_rgb(ensure_contrast(C.TEXT_MUTED, C.BG, large=True))
+    rows = [("الهوية الوطنية", C.TEAL, "id"),
+            ("جواز السفر", C.GOLD, "book"),
+            ("رخصة القيادة", C.CORAL, "wheel")]
+    for i, (label, col_hex, glyph) in enumerate(rows):
         y = 748 + i * 160
+        tile_rgb = _hex_rgb(col_hex)
+        glyph_rgb = _hex_rgb(ensure_contrast(C.INK, col_hex))
         d.rounded_rectangle([48, y, 672, y + 132], 30,
-                            fill=(255, 255, 255, 20),
-                            outline=(255, 255, 255, 46), width=2)
-        d.rounded_rectangle([544, y + 24, 628, y + 108], 24, fill=col)
+                            fill=(*_hex_rgb(C.SURFACE), 220),
+                            outline=border_rgba, width=2)
+        d.rounded_rectangle([544, y + 24, 628, y + 108], 24, fill=tile_rgb)
         gx, gy = 586, y + 66
         if glyph == "id":
             d.rounded_rectangle([gx - 27, gy - 20, gx + 27, gy + 20], 7,
-                                outline=(255, 255, 255), width=8)
+                                outline=glyph_rgb, width=8)
             d.ellipse([gx - 8, gy - 13, gx + 8, gy + 3],
-                      fill=(255, 255, 255))
+                      fill=glyph_rgb)
             d.arc([gx - 16, gy - 2, gx + 16, gy + 26], 180, 360,
-                  fill=(255, 255, 255), width=8)
+                  fill=glyph_rgb, width=8)
         elif glyph == "book":
             d.rounded_rectangle([gx - 22, gy - 28, gx + 22, gy + 28], 6,
-                                outline=(255, 255, 255), width=8)
+                                outline=glyph_rgb, width=8)
             d.ellipse([gx - 13, gy - 13, gx + 13, gy + 13],
-                      outline=(255, 255, 255), width=7)
+                      outline=glyph_rgb, width=7)
         else:
             d.ellipse([gx - 27, gy - 27, gx + 27, gy + 27],
-                      outline=(255, 255, 255), width=8)
+                      outline=glyph_rgb, width=8)
             d.ellipse([gx - 7, gy - 7, gx + 7, gy + 7],
-                      fill=(255, 255, 255))
+                      fill=glyph_rgb)
             d.line([gx - 25, gy + 8, gx - 7, gy + 2],
-                   fill=(255, 255, 255), width=8)
+                   fill=glyph_rgb, width=8)
             d.line([gx + 25, gy + 8, gx + 7, gy + 2],
-                   fill=(255, 255, 255), width=8)
-            d.line([gx, gy + 7, gx, gy + 25], fill=(255, 255, 255),
+                   fill=glyph_rgb, width=8)
+            d.line([gx, gy + 7, gx, gy + 25], fill=glyph_rgb,
                    width=8)
         d.text((520, y + 66), label, font=load_kufi_pil_font(54, weight="Bold"),
-               fill=(255, 255, 255), anchor="rm", direction="rtl",
-               language="ar")
+               fill=_hex_rgb(ensure_contrast(C.TEXT, C.SURFACE)),
+               anchor="rm", direction="rtl", language="ar")
         d.line([(112, y + 42), (84, y + 66), (112, y + 90)],
-               fill=(190, 200, 230), width=10, joint="curve")
+               fill=chevron_rgb, width=10, joint="curve")
     return ui
 
 
@@ -263,7 +282,7 @@ def _s90_phone_mob():
     """fix7 S90: the real hand+phone cut out by its silhouette (the
     neutral-grey wall is segmented away) with a soft cast shadow, so
     the phone stands inside the server hall — never a pasted sticker."""
-    out = PLATES / "s90_helium14_hand_phone_v10.png"
+    out = PLATES / "s90_helium14_hand_phone_v11.png"
     if not out.exists():
         import numpy as np
         from scipy import ndimage
@@ -342,12 +361,14 @@ class S90OneRoofOneApp(Scene):
         # line -- gold plaque, near-black type, readable at phone
         # size; the on-phone badge alone was too small to read.
         badge_text = big("تصوّر توضيحي — مو واجهة رسمية", size=46,
-                         color=C.AMBER_DARK)
+                         color=ensure_contrast(C.AMBER_DARK, GOLD))
         fit(badge_text, 5.5).move_to([3.45, -2.3, 0])
         badge_rect = RoundedRectangle(
             corner_radius=0.32, width=badge_text.width + 0.7,
             height=badge_text.height + 0.42, fill_color=GOLD,
-            fill_opacity=1, stroke_color=CREAM, stroke_width=3)
+            fill_opacity=1,
+            stroke_color=ensure_contrast(C.INK, GOLD, large=True),
+            stroke_width=3)
         badge_rect.move_to(badge_text.get_center())
         badge = Group(badge_rect, badge_text)
         screen_glow = glow((45, 212, 191), 5.0, 34).move_to([-3.2, -0.9, 0])
@@ -411,17 +432,19 @@ class S91DraftOnly(Scene):
             nodes.add(VGroup(ring,
                              icon("building-fill", color, 0.52)
                              .move_to([x, y, 0])))
+        hub_ink = ensure_contrast(C.NAVY_DEEP, TEAL)
         hub_mob = VGroup(Circle(radius=0.52, fill_color=TEAL,
-                                fill_opacity=1, stroke_color=CREAM,
+                                fill_opacity=1, stroke_color=hub_ink,
                                 stroke_width=5).move_to(hub),
-                         icon("phone-fill", C.NAVY_DEEP, 0.58)
+                         icon("phone-fill", hub_ink, 0.58, bg=TEAL)
                          .move_to(hub))
         # F3: shield badge stamped over the phone corner; it now
         # stands wholly outside the body (shared badge_clear).
+        badge_ink = ensure_contrast(C.INK, CORAL)
         badge = Group(Circle(radius=0.58, fill_color=CORAL,
-                             fill_opacity=1, stroke_color=CREAM,
+                             fill_opacity=1, stroke_color=badge_ink,
                              stroke_width=5),
-                      icon("shield-exclamation", CREAM, 0.66))
+                      icon("shield-exclamation", badge_ink, 0.66, bg=CORAL))
         badge[1].move_to(badge[0].get_center())
         badge_clear(badge, body, clearance=0.22, y=cy - 2.30)
         # ---- the three facts, right of frame
@@ -467,52 +490,58 @@ class S92NoDate(Scene):
                                   height=ch, fill_color=C.SHADOW,
                                   fill_opacity=0.62, stroke_width=0)
         shadow.move_to([cx + 0.16, cy - 0.16, 0])
-        page = RoundedRectangle(corner_radius=0.18, width=cw,
-                                height=ch, fill_color=C.CREAM,
-                                fill_opacity=1, stroke_color=GOLD,
-                                stroke_width=6)
+        page = RoundedRectangle(
+            corner_radius=0.18, width=cw, height=ch,
+            fill_color=C.CREAM, fill_opacity=1,
+            stroke_color=ensure_contrast(C.GOLD_DEEP, C.CREAM, large=True),
+            stroke_width=6)
         page.move_to([cx, cy, 0])
         band = Rectangle(width=cw - 0.06, height=1.08,
                          fill_color=GOLD, fill_opacity=1,
                          stroke_width=0)
         band.align_to(page, UP).set_x(cx).shift([0, -0.03, 0])
-        band_text = big("حماية البيانات", size=50, color=C.SURFACE_DEEP)
+        band_text = big("حماية البيانات", size=50,
+                        color=ensure_contrast(C.SURFACE_DEEP, GOLD))
         fit(band_text, cw - 1.1).move_to(band.get_center() + [0, -0.14, 0])
-        rings = VGroup(*[Circle(radius=0.17, fill_color=C.SURFACE_DEEP,
-                                fill_opacity=1, stroke_color=CREAM,
+        ring_stroke = ensure_contrast(GOLD, C.INK, large=True)
+        rings = VGroup(*[Circle(radius=0.17, fill_color=C.INK,
+                                fill_opacity=1, stroke_color=ring_stroke,
                                 stroke_width=6).move_to(
                                     [cx + dx, cy + ch / 2, 0])
                          for dx in (-1.7, 0, 1.7)])
-        # day grid: faint numbers, not one of them marked
+        # day grid: WCAG-compliant warm gridlines & day numerals, none marked
         grid = VGroup()
         gx0, gx1 = cx - cw / 2 + 0.38, cx + cw / 2 - 0.38
         gy_top = cy + ch / 2 - 1.32
         gy_bot = cy - ch / 2 + 0.38
+        grid_col = ensure_contrast(C.BRONZE, C.CREAM, large=True)
+        day_col = ensure_contrast(C.GOLD_DEEP, C.CREAM)
         for i in range(8):
             x = gx0 + (gx1 - gx0) * i / 7
             grid.add(Line([x, gy_top, 0], [x, gy_bot, 0],
-                          color=C.SAND, stroke_width=3,
-                          stroke_opacity=0.9))
+                          color=grid_col, stroke_width=3,
+                          stroke_opacity=1.0))
         for j in range(5):
             y = gy_bot + (gy_top - gy_bot) * j / 4
             grid.add(Line([gx0, y, 0], [gx1, y, 0],
-                          color=C.SAND, stroke_width=3,
-                          stroke_opacity=0.9))
+                          color=grid_col, stroke_width=3,
+                          stroke_opacity=1.0))
         for day in range(1, 29):
             r, c = divmod(day - 1, 7)  # c=0 rightmost (RTL)
             x = gx1 - (gx1 - gx0) * (c + 0.5) / 7
             y = gy_top - (gy_top - gy_bot) * (r + 0.5) / 4
-            grid.add(num(str(day), size=26, color=C.SAND)
+            grid.add(num(str(day), size=26, color=day_col, bg=C.CREAM)
                      .move_to([x, y, 0]))
         calendar = Group(shadow, page, band, band_text, grid, rings)
         calendar_glow = glow((251, 113, 133), 7.2, 78)
         calendar_glow.move_to([cx, cy, 0])
         # small ؟ badge on the top corner: unknown date, and no
         # day cell covered or marked by its dot
+        q_ink = ensure_contrast(C.INK, CORAL)
         q = Group(Circle(radius=0.52, fill_color=CORAL,
-                         fill_opacity=1, stroke_color=CREAM,
+                         fill_opacity=1, stroke_color=q_ink,
                          stroke_width=5),
-                  big("؟", size=72, color=CREAM))
+                  qmark(size=72, color=q_ink, bg=CORAL))
         q[1].move_to(q[0].get_center())
         badge_clear(q, page, clearance=0.20, y=cy + ch / 2)
         # ---- the fact, right of frame
