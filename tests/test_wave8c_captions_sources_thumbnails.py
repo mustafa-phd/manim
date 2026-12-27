@@ -24,11 +24,11 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 if str(REPO_ROOT / "plan") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "plan"))
 
-from pipeline import episode_facts
+from video import episode_facts
 import localization_and_publish as lp
 import sources_tool
 from pipeline import thumbnail_gen as tg
-from shorts.scene import SHORTS_CATALOG
+from video.shorts.scene import SHORTS_CATALOG
 
 DELIVER_DIR = REPO_ROOT / "deliver"
 AR_SRT = DELIVER_DIR / "captions.ar.srt"

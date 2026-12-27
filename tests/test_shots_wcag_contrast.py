@@ -31,9 +31,9 @@ sys.path.insert(0, _repo_root_str)
 from pipeline.theme import C, WCAG_AA_LARGE, WCAG_AA_NORMAL, contrast_ratio, ensure_contrast
 
 TARGET_SHOT_FILES = (
-    REPO_ROOT / "chapters" / "shots10_obstacles.py",
-    REPO_ROOT / "chapters" / "shots11_data.py",
-    REPO_ROOT / "chapters" / "shots12_supporters.py",
+    REPO_ROOT / "video" / "chapters" / "shots10_obstacles.py",
+    REPO_ROOT / "video" / "chapters" / "shots11_data.py",
+    REPO_ROOT / "video" / "chapters" / "shots12_supporters.py",
 )
 
 HEX_LITERAL_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
@@ -217,7 +217,7 @@ def test_institutional_standards_preserved_in_target_shots(shot_path):
 
 def test_shots11_calendar_no_longer_uses_low_contrast_sand_on_cream():
     """S92NoDate calendar grid and day numerals must not use low-contrast C.SAND on C.CREAM."""
-    source = (REPO_ROOT / "chapters" / "shots11_data.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "video" / "chapters" / "shots11_data.py").read_text(encoding="utf-8")
     assert "C.SAND" not in source, "Low-contrast C.SAND (1.54:1 on C.CREAM) must not remain in shots11_data.py"
 
 
@@ -319,7 +319,7 @@ def test_audited_graphics_pairs_meet_wcag_aa_ui(label, fg, bg, alpha):
 
 def test_shots10_layer_bar_runtime_contrast():
     """shots10_obstacles._layer_bar must render interior text at >= 4.5:1 on CORAL and VIOLET."""
-    from chapters import shots10_obstacles
+    from video.chapters import shots10_obstacles
 
     for fill_col in (C.CORAL, C.VIOLET, C.GOLD):
         grp = shots10_obstacles._layer_bar(4.7, 0.0, 8.0, fill_col, "أريبا", "200 + %3")
@@ -339,7 +339,7 @@ def test_shots10_layer_bar_runtime_contrast():
 
 def test_shots11_s90_screen_pixels_have_no_white_on_coral_or_teal_tiles():
     """_s90_screen() PIL mockup must render dark-indigo glyphs on TEAL/GOLD/CORAL tiles."""
-    from chapters import shots11_data
+    from video.chapters import shots11_data
 
     img = shots11_data._s90_screen()
     assert img.size == (720, 1280)

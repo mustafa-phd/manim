@@ -1968,7 +1968,7 @@ def discover_shot_classes():
     for fname, base in mod_base.items():
         if not fname.startswith("shots"):
             continue
-        fpath = REPO_ROOT / "chapters" / fname
+        fpath = REPO_ROOT / "video" / "chapters" / fname
         if not fpath.exists():
             fpath = REPO_ROOT / fname
         if not fpath.exists():
@@ -2012,7 +2012,7 @@ def discover_referenced_assets():
         if fname == "realmedia.py":
             fpath = REPO_ROOT / "components" / "realmedia.py"
         elif fname.startswith("shots"):
-            fpath = REPO_ROOT / "chapters" / fname
+            fpath = REPO_ROOT / "video" / "chapters" / fname
         else:
             fpath = REPO_ROOT / fname
         if not fpath.exists():

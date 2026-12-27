@@ -27,9 +27,9 @@ for _p in (REPO_ROOT, PLAN_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from pipeline import episode_facts
+from video import episode_facts
 import sources_tool as st
-from shorts.scene import (
+from video.shorts.scene import (
     SHORT03_BEATS,
     SHORT05_BEATS,
     SHORTS_CATALOG,
@@ -68,11 +68,11 @@ def _iter_wave8i_text_files() -> list[Path]:
         PLAN_DIR / "sources.json",
         PLAN_DIR / "sources_tool.py",
         REPO_ROOT / "pipeline" / "thumbnail_gen.py",
-        REPO_ROOT / "pipeline" / "episode_facts.py",
+        REPO_ROOT / "video" / "episode_facts.py",
         REPO_ROOT / "scripts" / "localization_and_publish.py",
     ]
     explicit_files.extend(sorted(DELIVER_DIR.glob("captions_short*.ar.*")))
-    explicit_files.extend(sorted((REPO_ROOT / "shorts").glob("*.py")))
+    explicit_files.extend(sorted((REPO_ROOT / "video" / "shorts").glob("*.py")))
     for idx in range(1, 8):
         explicit_files.extend(sorted(REPO_ROOT.glob(f"shots{idx:02d}_*.py")))
         explicit_files.extend(sorted(REPO_ROOT.glob(f"anim{idx:02d}_*.py")))
@@ -111,8 +111,8 @@ def test_canonical_kokaal_present_in_script_captions_metadata_and_ch03():
         PLAN_DIR / "مصادر.md",
         PLAN_DIR / "sources.json",
         PLAN_DIR / "sources_tool.py",
-        REPO_ROOT / "chapters" / "shots03_cloud.py",
-        REPO_ROOT / "chapters" / "anim03_cloud.py",
+        REPO_ROOT / "video" / "chapters" / "shots03_cloud.py",
+        REPO_ROOT / "video" / "chapters" / "anim03_cloud.py",
     ]
     for path in required_paths:
         text = path.read_text(encoding="utf-8")
@@ -192,7 +192,7 @@ def test_short3_margin_caveat_short4_chapter_link_and_short5_gtmi_precision():
     assert "هامش" in payoff_beat.cue_text and "10%" in payoff_beat.cue_text
     assert "10%" in payoff_beat.purpose and "20%" in payoff_beat.purpose
 
-    scene_src = (REPO_ROOT / "shorts" / "scene.py").read_text(encoding="utf-8")
+    scene_src = (REPO_ROOT / "video" / "shorts" / "scene.py").read_text(encoding="utf-8")
     assert "بهامش ربح 10%" in scene_src
 
     # Short 4: Article 19 links to canonical Chapter 7 (ch07_boycott), not ch05_budget

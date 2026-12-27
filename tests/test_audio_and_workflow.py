@@ -391,7 +391,7 @@ def test_root_makefile_reconciliation_and_targets():
 
     # Native 9:16 Shorts wiring
     assert "SHORT_SCENE ?= IraqTrillionShortScene" in mk_text
-    assert "shorts/scene.py $(SHORT_SCENE)" in mk_text or "shorts/scene.py IraqTrillionShortScene" in mk_text
+    assert "video/shorts/scene.py $(SHORT_SCENE)" in mk_text or "video/shorts/scene.py IraqTrillionShortScene" in mk_text
     assert "1080,1920" in mk_text
     assert "2160,3840" in mk_text
 

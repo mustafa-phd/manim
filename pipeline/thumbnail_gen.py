@@ -53,7 +53,7 @@ except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI te
     resolve_kufi_font_path = None  # type: ignore[assignment]
     _MISSING_RENDER_DEPS.append("arabic_text")
 
-from pipeline.episode_facts import (
+from video.episode_facts import (
     CASH_OUTSIDE_BANKS_AR,
     CASH_OUTSIDE_BANKS_FRACTION,
     CASH_OUTSIDE_BANKS_PERCENT,

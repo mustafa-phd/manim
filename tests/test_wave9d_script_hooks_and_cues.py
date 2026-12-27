@@ -27,7 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from chapters import anim_base
+from video.chapters import anim_base
 from components.sync import SyncedChapterScene
 
 SCRIPT_PATH = REPO_ROOT / "video" / "script-round36.txt"
@@ -103,8 +103,8 @@ def test_opening_60s_contains_title_entity_and_search_phrases_with_zero_forbidde
         assert phrase in opening_120w, f"Expected {phrase!r} within first 120 words of script"
 
     # Zero forbidden spelling anywhere in script, anim_base.py, or anim01..14
-    checked_paths = [SCRIPT_PATH, REPO_ROOT / "chapters" / "anim_base.py"] + [
-        REPO_ROOT / "chapters" / f"{mod_name}.py" for mod_name, _, _ in CHAPTER_SPECS
+    checked_paths = [SCRIPT_PATH, REPO_ROOT / "video" / "chapters" / "anim_base.py"] + [
+        REPO_ROOT / "video" / "chapters" / f"{mod_name}.py" for mod_name, _, _ in CHAPTER_SPECS
     ]
     for path in checked_paths:
         content = path.read_text(encoding="utf-8")
@@ -176,7 +176,7 @@ def test_retention_rehooks_and_subscribe_cta_wired_in_word_cues_and_sfx(
         f"Anchor phrase {anchor_phrase!r} for {beat_kind} missing from script-round36.txt"
     )
 
-    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
     cls = getattr(mod, cls_name)
 
     # 1. Explicit WORD_CUES entry matching the exact Arabic anchor phrase
@@ -205,7 +205,7 @@ def test_retention_rehooks_and_subscribe_cta_wired_in_word_cues_and_sfx(
 
 
 def test_anim01_opening_wires_title_entity_and_search_phrase_word_cues():
-    from chapters import anim01_opening
+    from video.chapters import anim01_opening
 
     cue_words = {w for _k, w, _t in anim01_opening.WORD_CUES}
     for phrase in ("عراق باس", "الحوسبة السحابية", "كوكل كلاود"):
@@ -222,7 +222,7 @@ def test_all_14_drivers_inherit_chapter_driver_with_zero_boilerplate_or_unused_i
     cls_name: str,
     ch_id: str,
 ):
-    mod = importlib.import_module(mod_name if "." in mod_name else f"chapters.{mod_name}")
+    mod = importlib.import_module(mod_name if "." in mod_name else f"video.chapters.{mod_name}")
     cls = getattr(mod, cls_name)
 
     # Inherits lean shared base class while preserving SyncedChapterScene contract
@@ -231,7 +231,7 @@ def test_all_14_drivers_inherit_chapter_driver_with_zero_boilerplate_or_unused_i
     assert cls.chapter_id == ch_id
     assert cls.build_dir == anim_base.REPO_ROOT
 
-    path = REPO_ROOT / "chapters" / f"{mod_name}.py"
+    path = REPO_ROOT / "video" / "chapters" / f"{mod_name}.py"
     src = path.read_text(encoding="utf-8")
     tree = ast.parse(src, filename=str(path))
 

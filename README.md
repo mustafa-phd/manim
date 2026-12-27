@@ -4,7 +4,9 @@ Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22
 
 ## Repository Architecture
 
-Strict acyclic dependency graph (DAG): `components/tokens.py → components/* → pipeline/* → chapters/* & shorts/* → build_video.py / qc_local.py`.
+Crystal-clear separation between **shared reusable framework code** (outside `video/`) and **episode-specific video code & rendered shot images** (inside `video/`).
+
+Strict acyclic dependency graph (DAG): `components/tokens.py → components/* → pipeline/* → video.episode_facts / video.chapters.* / video.shorts.* → build_video.py / qc_local.py`.
 
 ```text
 manim/
@@ -14,12 +16,18 @@ manim/
 ├── pyproject.toml              # Package metadata, pytest & ruff configuration
 ├── image-source-domains.txt    # Strict HTTPS open-license media allowlist
 ├── README.md
-├── chapters/                   # 14 chapter drivers & shot libraries (anim_base, anim01..14, shots01..14)
-├── pipeline/                   # Core production modules (theme, arabic_text, common, realmedia,
-│                               #   audio_master, media_selector, thumbnail_gen, episode_facts)
-├── components/                 # Reusable Manim/PIL primitives (tokens, arabic, plates, badges,
-│                               #   cards, charts, three_d, layout, icons, cues, sync, realmedia)
-├── shorts/                     # Native 9:16 vertical Shorts package (5 catalog scenes + captions)
+├── components/                 # Shared reusable Manim/PIL primitives (ZERO upward imports)
+├── pipeline/                   # Shared reusable production pipeline (theme, arabic_text, common,
+│                               #   realmedia, audio_master, media_selector, thumbnail_gen)
+├── video/                      # Episode-specific video package & rendered shot images
+│   ├── __init__.py
+│   ├── episode_facts.py        # Canonical episode facts registry
+│   ├── chapters/               # 14 chapter drivers & shot libraries (anim_base, anim01..14, shots01..14)
+│   ├── shorts/                 # Episode-specific native 9:16 vertical Shorts (5 catalog scenes)
+│   ├── images/                 # Rendered shot PNGs across Chapters 01–14 for visual inspection
+│   ├── script-round36.txt      # Canonical Arabic script
+│   ├── verification-round36.md # Claim audit
+│   └── STANDARDS.md            # Binding visual & editorial standards
 ├── scripts/                    # Publishing & localization automation (localization_and_publish.py)
 ├── template/                   # Self-contained multi-episode studio template + isolated tests
 ├── tests/                      # Full root regression & QC test suite
@@ -28,8 +36,7 @@ manim/
 ├── deliver/                    # Publishing deliverables (SEO, AR/EN captions, thumbnails manifest)
 ├── icons/                      # Bundled duotone SVG icon packs
 ├── plan/                       # Authoritative domain sources registry & upcoming topics
-├── preview_shots/              # Local shot preview stills
-└── video/                      # Canonical script (script-round36.txt), verification & STANDARDS.md
+└── preview_shots/              # Synced opening preview stills (01_S01Hook..05_S05Gtmi)
 ```
 
 | Path | Role |
@@ -39,18 +46,19 @@ manim/
 | `components/` | Reusable parameterized visual component package with zero upward imports: `tokens.py`, `plates.py` (PIL cover-crop, indigo grading, vignette, scrims, framed photo cards), `badges.py` (duotone icons, BiDi-immune `pct_num`, `label_plate`, `pill`, `status_chip`, `hero_plaque`, `bottom_note`, `qmark`), `cards.py` (`info_card`, `stat_card`, `compare_card`, `paper_sheet`, `decree_card`), `charts.py` (`rtl_counter`, `rtl_bar`, `rtl_bar_row`, `rtl_column`, `rtl_ring`, `rtl_waffle`), `three_d.py` (native 3D institutional charts/gauges/plaques), `realmedia.py`, and `layout.py` (persistent top-left brand logo, zero-dimming crossfade transitions, SMPTE clamping, RTL rows). |
 | `pipeline/common.py` | Backwards-compatible facade re-exporting all `components/` symbols so chapter imports stay clean and unified. |
 | `brand/logo_nobg.svg` | Approved transparent ziggurat-and-orbit channel logo, rasterized at 4K-crisp resolution and pinned top-left (`width=1.32`, `z_index=1000`, never placed on thumbnails). |
-| `pipeline/media_selector.py` | Smart shot-to-image sourcing pipeline: maps every image reference across `chapters/shots01..14` and `components/realmedia.py`, enforces the strict HTTPS allowlist in `image-source-domains.txt`, filters watermarks/logos, ranks high-res 16:9 open-license candidates, provides a deterministic `#12002B` cinematic plate fallback, and writes `assets/media_manifest.json`. |
+| `pipeline/media_selector.py` | Smart shot-to-image sourcing pipeline: maps every image reference across `video/chapters/shots01..14` and `components/realmedia.py`, enforces the strict HTTPS allowlist in `image-source-domains.txt`, filters watermarks/logos, ranks high-res 16:9 open-license candidates, provides a deterministic `#12002B` cinematic plate fallback, and writes `assets/media_manifest.json`. |
 | `pipeline/realmedia.py` | Facade over `components/realmedia.py` for PIL cinematic grading, scrims, rounded photo cards, unified soft drop shadow (`_shadow_layer`), and RTL GTMI gauge factory. |
-| `pipeline/episode_facts.py` | Canonical episode facts registry (`$5.6B`, `$84M–$168M`, `94%`, GTMI `0.4642`, etc.) shared across chapters, captions, thumbnails, and SEO. |
+| `video/episode_facts.py` | Canonical episode facts registry (`$5.6B`, `$84M–$168M`, `94%`, GTMI `0.4642`, etc.) shared across chapters, captions, thumbnails, and SEO. |
 | `pipeline/thumbnail_gen.py` | 4K 16:9 Arabic A/B thumbnail generator using unified `#12002B` brand tokens and `Noto Kufi Arabic` (zero channel logo on thumbnails). |
-| `chapters/shots01_*.py` .. `chapters/shots14_*.py` | Modular shot definitions across all 14 chapters. |
-| `chapters/anim_base.py` & `chapters/anim01_*.py` .. `chapters/anim14_*.py` | Word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
-| `shorts/` | Native 9:16 vertical Shorts package (`shorts/theme.py`, `shorts/captions.py`, `shorts/cards.py`, `shorts/scene.py`) with 5 catalog scenes (`IraqTrillionShortScene`, `Short02CloudIraqScene`, `Short03OilVsTechScene`, `Short04Article19Scene`, `Short05FutureDecisionScene`) and full TikTok/YouTube Shorts/Reels UI safe zones. |
+| `video/chapters/shots01_*.py` .. `video/chapters/shots14_*.py` | Episode-specific modular shot definitions across all 14 chapters. |
+| `video/chapters/anim_base.py` & `video/chapters/anim01_*.py` .. `video/chapters/anim14_*.py` | Episode-specific word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
+| `video/shorts/` | Episode-specific native 9:16 vertical Shorts package (`video/shorts/theme.py`, `captions.py`, `cards.py`, `scene.py`) with 5 catalog scenes (`IraqTrillionShortScene`, `Short02CloudIraqScene`, `Short03OilVsTechScene`, `Short04Article19Scene`, `Short05FutureDecisionScene`) and full TikTok/YouTube Shorts/Reels UI safe zones. |
+| `video/images/` | Rendered shot PNGs across Chapters 01–14 (all 5 opening shots `01_S01Hook.png`..`05_S05Gtmi.png` + representative key shots across Chapters 02–14) for direct visual QA. |
 | `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), vertical Shorts `<=28 CPL` captions, 2-pass loudness normalization (`-14 LUFS` YouTube/Shorts / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
 | `build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, dubbing stems, release packaging, and native 9:16 vertical Shorts. |
 | `deliver/` | Publishing deliverables: `metadata_seo.md`, `captions.ar.srt`, `captions.ar.vtt`, `captions.en.srt`, `captions.en.vtt`, `captions_short.ar.srt`, `captions_short.ar.vtt`, `captions_short.en.srt`, `captions_short.en.vtt`, `localization_manifest.json`, and `thumbnails/manifest.json`. |
 | `tests/` & `qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, main + Shorts WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `deliver/` readiness audit). |
-| `video/` | Canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), and binding standards (`STANDARDS.md`). |
+| `video/` | Episode-specific directory containing `chapters/`, `shorts/`, `episode_facts.py`, `images/`, canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), and binding standards (`STANDARDS.md`). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
 | `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py` & `theme_vertical.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |
 

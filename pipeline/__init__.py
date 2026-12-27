@@ -1,6 +1,6 @@
 """Production pipeline library modules (audio mastering, media sourcing, thumbnails, facts, facades).
 
-DAG layer: ``components.tokens`` -> ``components.*`` -> ``pipeline.*`` -> ``chapters.*`` / ``shorts.*`` -> ``build_video.py`` / ``qc_local.py``.
+DAG layer: ``components.tokens`` -> ``components.*`` -> ``pipeline.*`` -> ``video.chapters.*`` / ``video.shorts.*`` -> ``build_video.py`` / ``qc_local.py``.
 PEP 562 lazy package initializer so importing ``pipeline`` never eagerly loads ``manim``.
 """
 from __future__ import annotations
@@ -11,7 +11,6 @@ _SUBMODULES = frozenset({
     "arabic_text",
     "audio_master",
     "common",
-    "episode_facts",
     "media_selector",
     "realmedia",
     "theme",
