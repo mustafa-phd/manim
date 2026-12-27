@@ -285,3 +285,108 @@ def test_3d_hero_builder_contains_zero_embedded_arabic_text():
     )
     assert "subtitle=None" in src
     assert "labels=None" in src
+
+
+# ---------------------------------------------------------------------------
+# 5. Follow-Up Regression Tests (CLI --help, Multi-Platform Copy, Title Sync, URL Hygiene)
+# ---------------------------------------------------------------------------
+
+
+def test_thumbnail_gen_help_exits_zero_without_import_crash():
+    """python3 thumbnail_gen.py --help must exit 0 even in a minimal Python without numpy/PIL."""
+    for exe in (sys.executable, "/opt/pyenv/shims/python3"):
+        if not Path(exe).exists():
+            continue
+        proc = subprocess.run(
+            [exe, str(REPO_ROOT / "thumbnail_gen.py"), "--help"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        assert proc.returncode == 0, f"{exe} thumbnail_gen.py --help failed: {proc.stderr}"
+        assert "--ab-variants" in proc.stdout
+
+
+def test_metadata_seo_has_fb_tiktok_copy_hashtags_tags_related_video_and_25s_short():
+    text = METADATA_SEO.read_text(encoding="utf-8")
+    # YouTube tags & hashtags
+    assert "YouTube Tags" in text
+    assert "Hashtags" in text
+    assert "#العراق" in text and "#عراق_باس" in text
+    # Related Video slot
+    assert "Related Video" in text
+    assert "ep01_iraq_digital_ministry#ch01_opening" in text
+    # Ready-to-publish Facebook & TikTok copy blocks
+    assert "Facebook Reel / Post Copy" in text
+    assert "TikTok & Shorts Copy" in text
+    # Short duration aligned to 25.0s (no conflicting 45–55s Short spec)
+    assert "25.0s" in text
+    assert "45–55" not in text
+
+
+def test_canonical_primary_title_synced_across_metadata_and_localization_manifest():
+    meta_text = METADATA_SEO.read_text(encoding="utf-8")
+    m_sec1 = re.search(r"## 1\. عنوان يوتيوب.*?\n+`([^`]+)`", meta_text, re.S)
+    assert m_sec1 is not None
+    primary_title_ar = m_sec1.group(1).strip()
+
+    manifest = json.loads((DELIVER_DIR / "localization_manifest.json").read_text(encoding="utf-8"))
+    assert manifest.get("primary_title_ar") == primary_title_ar
+    assert manifest["localized_title"] == lp.LOCALIZED_TITLE_EN
+    assert len(manifest["localized_title"]) <= 70
+    # Zero stale title or internal CLI jargon
+    assert "End Paperwork or Tax Delivery Apps?" not in manifest["localized_title"]
+    assert "--max-cpl" not in meta_text
+
+
+def test_sources_tool_strips_tracking_params_and_blocks_generic_index_pages():
+    # Unit checks for strip_tracking_params / has_tracking_params / is_generic_index_url
+    dirty = "https://ina.iq/ar/local/278440-.html?utm_source=hathalyoum.net&utm_medium=referral&ref=home"
+    assert sources_tool.has_tracking_params(dirty) is True
+    cleaned = sources_tool.strip_tracking_params(dirty)
+    assert cleaned == "https://ina.iq/ar/local/278440-.html"
+    assert sources_tool.has_tracking_params(cleaned) is False
+
+    # Preserves non-tracking query parameters
+    with_id = "https://www.economy-news.net/content.php?id=64038&utm_campaign=x&ref=fb"
+    assert sources_tool.strip_tracking_params(with_id) == "https://www.economy-news.net/content.php?id=64038"
+
+    # Generic bare index / pagination pages blocked
+    for generic in (
+        "https://moc.gov.iq/news?page=3&lang=en",
+        "https://example.com/",
+        "https://example.com/en/",
+        "https://example.com/ar/news",
+        "https://example.com/index.html",
+        "https://example.com/tag/iraq",
+    ):
+        assert sources_tool.is_generic_index_url(generic) is True, f"Expected generic index: {generic}"
+
+    # Deep article / reference URLs allowed
+    for deep in (
+        "https://ina.iq/ar/local/278440-.html",
+        "https://www.economy-news.net/content.php?id=64038",
+        "https://stripe.com/global",
+        "https://swiftpayiq.com/en/gateways/",
+    ):
+        assert sources_tool.is_generic_index_url(deep) is False, f"Unexpected generic index: {deep}"
+
+    # Live export-youtube check: 0 tracking params, 0 generic bare index pages
+    proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "plan" / "sources_tool.py"), "export-youtube"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    for line in proc.stdout.splitlines():
+        if not line.strip():
+            continue
+        urls = sources_tool.URL_RE.findall(line)
+        assert len(urls) == 1
+        u = urls[0]
+        assert not sources_tool.has_tracking_params(u), f"Tracking param leaked: {u}"
+        assert not sources_tool.is_generic_index_url(u), f"Generic index page leaked: {u}"
