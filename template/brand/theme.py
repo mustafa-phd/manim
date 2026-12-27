@@ -1,13 +1,8 @@
-"""Design tokens: the single source of truth for colour, type, spacing, motion and safe areas.
+"""Thin delegation wrapper for studio design tokens and WCAG 2.2 AA helpers.
 
-Edit this file (and only this file) to re-brand a project. Everything else imports from it:
-    from theme import C, SIZE, SP, DUR, EASE, SAFE_X, SAFE_Y, safe_bounds
-
-Standards behind the numbers (see references/standards.md):
-  colour contrast  WCAG 2.2 SC 1.4.3 (4.5:1 text, 3:1 large text) across all 12 palette pairs
-  data palette     Okabe-Ito colour-blind-safe set
-  motion           IBM Carbon duration tokens and cubic-bezier easing curves
-  safe areas       SMPTE 80 % title-safe / 90 % action-safe
+Delegates all canonical palette, WCAG 2.2 AA contrast (exact 0.04045 sRGB
+linearization), typography scale, spacing, motion, and SMPTE safe-area tokens
+to ``components.tokens`` so the starter template never drifts from production.
 """
 from __future__ import annotations
 
@@ -17,230 +12,100 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
-try:
-    from manim import config
-except ImportError:  # pragma: no cover - allows pure-Python tests without Manim installed
-    config = SimpleNamespace(frame_width=16.0 / 9.0 * 8.0, frame_height=8.0)
-
-
-# ---------- colour + WCAG contrast ----------------------------------------------------------
-WCAG_AA_NORMAL = 4.5
-WCAG_AA_LARGE = 3.0
-
-
-def _lin(c):
-    c = c / 255.0
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def luminance(hex_color):
-    h = str(hex_color).strip().lstrip("#")
-    if len(h) == 3:
-        h = "".join(ch * 2 for ch in h)
-    if len(h) != 6:
-        raise ValueError(f"Invalid hex colour: {hex_color!r}")
-    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
-    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
-
-
-def contrast_ratio(fg, bg):
-    a, b = sorted((luminance(fg), luminance(bg)), reverse=True)
-    return (a + 0.05) / (b + 0.05)
-
-
-def wcag_ok(fg, bg, large=False):
-    """WCAG 2.2 AA: 4.5:1 for normal text (SC 1.4.3), 3.0:1 for large text / UI graphics (SC 1.4.11)."""
-    return contrast_ratio(fg, bg) >= (WCAG_AA_LARGE if large else WCAG_AA_NORMAL)
-
-
-def best_text_color(bg_hex, candidates=("#FFFFFF", "#0B0120")):
-    """Pick the candidate text colour with the highest WCAG contrast ratio on bg_hex."""
-    return max(candidates, key=lambda fg: contrast_ratio(fg, bg_hex))
-
-
-def ensure_contrast(fg_hex, bg_hex, large=False, fallbacks=("#FFFFFF", "#FFF7E6", "#0B0120")):
-    """Return fg_hex if it satisfies WCAG 2.2 AA on bg_hex (4.5:1 normal, 3.0:1 large/UI),
-    otherwise return the highest-contrast fallback colour."""
-    if wcag_ok(fg_hex, bg_hex, large=large):
-        return fg_hex
-    return best_text_color(bg_hex, candidates=(fg_hex, *fallbacks))
-
-
-INDIGO = "#4B0082"
-DARK_INDIGO = "#12002B"
-HEADLINE_MAX_WIDTH = 10.4
-MIN_FONT_SIZE = 38
-SMPTE_SAFE_RATIO = 0.80
-
-C = SimpleNamespace(
-    BG=DARK_INDIGO,          # dark indigo: the video background
-    BG_DEEP="#0A0018",
-    BG_VOID="#050010",
-    INDIGO=INDIGO,           # primary brand indigo
-    INDIGO_ACCENT="#5B128C",
-    INDIGO_DEEP="#3B0B78",
-    SURFACE="#241047",       # raised panels, cards, caption boxes
-    SURFACE_ALT="#2C1259",
-    SURFACE_ELEVATED="#37196B",
-    SURFACE_BADGE="#26104D",
-    SURFACE_DEEP="#160836",
-    SURFACE_CARD="#110428",
-    DIAL_FACE="#150833",
-    TRACK_DARK="#2A1254",
-    BODY_DARK="#220C48",
-    SHADOW="#0B0120",
-    INDIGO_SOFT="#5A4A8A",
-    TRACK="#8B7AA8",         # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
-    BORDER="#9E8CC0",        # card/badge/panel borders & dividers (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
-    TEXT="#FFFFFF",
-    TEXT_SOFT="#D9D0F2",
-    TEXT_LAVENDER="#E6DEFF",
-    TEXT_MUTED="#CFC6E6",
-    MUTED="#9A92C4",
-    CREAM="#FFF7E6",
-    PAPER="#F6E8C8",
-    SAND="#D8C9A3",
-    BRONZE="#8A7648",
-    INK="#12002B",
-    ACCENT="#56B4E9",        # Okabe-Ito sky blue
-    SKY_LIGHT="#7DD3FC",
-    WARN="#E69F00",          # Okabe-Ito orange
-    GOLD="#F0B429",
-    GOLD_LIGHT="#FFD166",
-    GOLD_DEEP="#8A5A00",
-    AMBER_DARK="#3A2A12",
-    GOOD="#00B383",          # Okabe-Ito bluish green (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
-    GREEN="#4ADE80",
-    TEAL="#2DD4BF",
-    TEAL_LIGHT="#7CF7E3",
-    TEAL_DEEP="#0B4F4A",
-    BAD="#F27B29",           # Okabe-Ito vermillion (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
-    CORAL="#FB7185",
-    CORAL_LIGHT="#FFB3C6",
-    CRIMSON_DARK="#240618",
-    DANGER="#C82333",        # WCAG 2.2 AA danger surface (>= 4.5:1 with TEXT & CREAM)
-    DANGER_LIGHT="#FF7080",  # WCAG 2.2 AA danger foreground on BG, SURFACE & INDIGO (>= 4.5:1)
-    DANGER_FILL="#C62828",   # WCAG 2.2 AA danger fill (>= 4.5:1 for TEXT/CREAM on top; >= 3.0:1 UI on BG/SURFACE)
-    DANGER_DEEP="#922A2A",
-    RED_ACCENT="#FF8585",    # WCAG 2.2 AA red accent foreground on BG, SURFACE & INDIGO (>= 4.5:1)
-    VIOLET="#A78BFA",
-    CLAY="#D08C60",
-    NAVY_DEEP="#0D1B2E",
-    SLATE="#46506B",
-    SLATE_LIGHT="#8FA3C8",
-    # Okabe-Ito colour-blind-safe series (every series passes >= 4.5:1 on BG, SURFACE & INDIGO)
-    DATA=["#E69F00", "#56B4E9", "#00B383", "#F0E442", "#4AA3FF", "#F27B29", "#DB89B8"],
+from components.tokens import (
+    ALL_WCAG_PAIRS,
+    AR_FONT,
+    C,
+    DANGER_PAIRS,
+    DARK_INDIGO,
+    DATA_BACKGROUNDS,
+    DUR,
+    EASE,
+    FONT,
+    HEADLINE_MAX_WIDTH,
+    INDIGO,
+    INDIGO_AND_SURFACE_PAIRS,
+    MIN_FONT_SIZE,
+    SIZE,
+    SMPTE_SAFE_RATIO,
+    SP,
+    UI_PAIRS,
+    WCAG_AA_LARGE,
+    WCAG_AA_NORMAL,
+    WCAG_PALETTE_PAIRS,
+    _DEFAULT_FRAME_HEIGHT as DEFAULT_FRAME_HEIGHT,
+    _DEFAULT_FRAME_WIDTH as DEFAULT_FRAME_WIDTH,
+    _get_frame_dimensions,  # noqa: F401
+    _lin,  # noqa: F401
+    best_text_color,
+    contrast_ratio,
+    cubic_bezier,
+    ensure_contrast,
+    luminance,
+    safe_bounds,
+    size,
+    validate_all_wcag_pairs,
+    wcag_ok,
 )
 
-# Core 12 foreground x background palette pairs (6 foregrounds x 2 primary surfaces: BG, SURFACE)
-PALETTE_PAIRS = (
-    ("TEXT", "BG", False),
-    ("TEXT_MUTED", "BG", False),
-    ("ACCENT", "BG", False),
-    ("WARN", "BG", False),
-    ("GOOD", "BG", False),
-    ("BAD", "BG", False),
-    ("TEXT", "SURFACE", False),
-    ("TEXT_MUTED", "SURFACE", False),
-    ("ACCENT", "SURFACE", False),
-    ("WARN", "SURFACE", False),
-    ("GOOD", "SURFACE", False),
-    ("BAD", "SURFACE", False),
-)
-WCAG_PALETTE_PAIRS = PALETTE_PAIRS
-
-# All 6 semantic foregrounds on brand INDIGO (SC 1.4.3 normal text >= 4.5:1)
-INDIGO_PAIRS = (
-    ("TEXT", "INDIGO", False),
-    ("TEXT_MUTED", "INDIGO", False),
-    ("ACCENT", "INDIGO", False),
-    ("WARN", "INDIGO", False),
-    ("GOOD", "INDIGO", False),
-    ("BAD", "INDIGO", False),
-)
-INDIGO_AND_SURFACE_PAIRS = INDIGO_PAIRS
-
-# Danger & red-accent pairs: light text on danger surfaces & bright danger/red accents on dark surfaces
-DANGER_PAIRS = (
-    ("TEXT", "DANGER", False),
-    ("CREAM", "DANGER", False),
-    ("TEXT", "DANGER_DEEP", False),
-    ("CREAM", "DANGER_DEEP", False),
-    ("TEXT", "DANGER_FILL", False),
-    ("CREAM", "DANGER_FILL", False),
-    ("DANGER_LIGHT", "BG", False),
-    ("DANGER_LIGHT", "SURFACE", False),
-    ("DANGER_LIGHT", "INDIGO", False),
-    ("RED_ACCENT", "BG", False),
-    ("RED_ACCENT", "SURFACE", False),
-    ("RED_ACCENT", "INDIGO", False),
-    ("DANGER_FILL", "BG", True),
-    ("DANGER_FILL", "SURFACE", True),
-)
-
-# Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (SC 1.4.11 >= 3.0:1)
-UI_PAIRS = (
-    ("TRACK", "BG", True),
-    ("TRACK", "SURFACE", True),
-    ("TRACK", "INDIGO", True),
-    ("BORDER", "BG", True),
-    ("BORDER", "SURFACE", True),
-    ("BORDER", "INDIGO", True),
-)
-
-DATA_BACKGROUNDS = ("BG", "SURFACE", "INDIGO")
-ALL_WCAG_PAIRS = PALETTE_PAIRS + INDIGO_PAIRS + DANGER_PAIRS + UI_PAIRS
-
-
-def validate_all_wcag_pairs(palette=None):
-    """Exhaustively validate all semantic, indigo, danger, non-text UI (>= 3.0:1),
-    and data-series (>= 4.5:1) WCAG 2.2 AA pairs using exact 0.04045 sRGB linearization.
-
-    Returns a list of (fg_label, bg_name, ratio, is_large) tuples.
-    Raises ValueError listing every failing pair if any check falls below threshold.
-    """
-    pal = C if palette is None else palette
-    results = []
-    bad = []
-    for f, b, large in ALL_WCAG_PAIRS:
-        if not (hasattr(pal, f) and hasattr(pal, b)):
-            continue
-        fg_hex = getattr(pal, f)
-        bg_hex = getattr(pal, b)
-        ratio = contrast_ratio(fg_hex, bg_hex)
-        results.append((f, b, ratio, large))
-        if not wcag_ok(fg_hex, bg_hex, large):
-            thresh = WCAG_AA_LARGE if large else WCAG_AA_NORMAL
-            bad.append(f"{f} on {b}: {ratio:.2f}:1 (< {thresh:.1f}:1)")
-    for b in DATA_BACKGROUNDS:
-        if not hasattr(pal, b):
-            continue
-        bg_hex = getattr(pal, b)
-        for idx, col in enumerate(getattr(pal, "DATA", ())):
-            ratio = contrast_ratio(col, bg_hex)
-            label = f"DATA[{idx}]"
-            results.append((label, b, ratio, False))
-            if not wcag_ok(col, bg_hex, large=False):
-                bad.append(f"{label} ({col}) on {b}: {ratio:.2f}:1 (< {WCAG_AA_NORMAL:.1f}:1)")
-    if bad:
-        raise ValueError("WCAG contrast failures: " + "; ".join(bad))
-    return results
+__all__ = [
+    "ALL_WCAG_PAIRS",
+    "AR_FONT",
+    "C",
+    "DANGER_PAIRS",
+    "DARK_INDIGO",
+    "DATA_BACKGROUNDS",
+    "DEFAULT_FONT_MATCH_TIMEOUT",
+    "DEFAULT_FRAME_HEIGHT",
+    "DEFAULT_FRAME_WIDTH",
+    "DUR",
+    "EASE",
+    "FONT",
+    "HEADLINE_MAX_WIDTH",
+    "INDIGO",
+    "INDIGO_AND_SURFACE_PAIRS",
+    "INDIGO_PAIRS",
+    "KUFI_FONT_DIR_ENV_VAR",
+    "KUFI_FONT_FILE_ENV_VARS",
+    "MIN_FONT_SIZE",
+    "PALETTE_PAIRS",
+    "SAFE_X",
+    "SAFE_Y",
+    "SIZE",
+    "SMPTE_SAFE_RATIO",
+    "SP",
+    "UI_PAIRS",
+    "WCAG_AA_LARGE",
+    "WCAG_AA_NORMAL",
+    "WCAG_PALETTE_PAIRS",
+    "best_text_color",
+    "contrast_ratio",
+    "cubic_bezier",
+    "ensure_contrast",
+    "luminance",
+    "require_canonical_font",
+    "resolve_kufi_font_path",
+    "safe_bounds",
+    "size",
+    "validate_all_wcag_pairs",
+    "validate_palette",
+    "wcag_ok",
+]
 
 
 def validate_palette(palette=None):
-    """Exhaustively validate all semantic, indigo, danger, chart track/border, and data-series WCAG 2.2 AA pairs.
-
-    Raises ValueError listing every failing pair if any check falls below WCAG 2.2 AA
-    (4.5:1 for normal text & data labels, 3.0:1 for non-text UI graphics).
-    """
+    """Exhaustively validate all WCAG 2.2 AA palette pairs (delegates to components.tokens)."""
     return validate_all_wcag_pairs(palette=palette)
 
+PALETTE_PAIRS = WCAG_PALETTE_PAIRS
+INDIGO_PAIRS = INDIGO_AND_SURFACE_PAIRS
 
-# ---------- typography (Manim font_size) -----------------------------------------------------
-FONT = "Noto Kufi Arabic"
-AR_FONT = FONT
+TITLE_SAFE = 0.80
+ACTION_SAFE = 0.90
+SAFE_X = round(DEFAULT_FRAME_WIDTH * TITLE_SAFE / 2.0, 4)
+SAFE_Y = round(DEFAULT_FRAME_HEIGHT * TITLE_SAFE / 2.0, 4)
+
 DEFAULT_FONT_MATCH_TIMEOUT = 15
 KUFI_FONT_FILE_ENV_VARS = ("MANIM_KUFI_FONT_PATH", "NOTO_KUFI_ARABIC_FONT_PATH")
 KUFI_FONT_DIR_ENV_VAR = "MANIM_FONT_DIR"
@@ -332,13 +197,7 @@ def resolve_kufi_font_path(
     run_fn=None,
     timeout: float = DEFAULT_FONT_MATCH_TIMEOUT,
 ) -> str:
-    """Resolve an installed Noto Kufi Arabic font file path across Linux, macOS, and Windows.
-
-    Resolution order (strictly Noto Kufi Arabic; zero fallback to other fonts):
-      1. Explicit file environment override (``MANIM_KUFI_FONT_PATH`` or ``NOTO_KUFI_ARABIC_FONT_PATH``).
-      2. Portable platform font directories (``MANIM_FONT_DIR`` + OS user/system font directories).
-      3. ``fc-match`` with ``--`` option delimiter and explicit ``timeout=``, verifying exact family match.
-    """
+    """Resolve an installed Noto Kufi Arabic font file path across Linux, macOS, and Windows."""
     if not isinstance(weight, str) or not _VALID_WEIGHT_RE.match(weight):
         raise ValueError(f"Invalid Noto Kufi Arabic font weight: {weight!r}")
 
@@ -396,82 +255,6 @@ def resolve_kufi_font_path(
         f"{AR_FONT} font file ({primary_ttf}) not found via environment override, "
         f"platform font directories, or fontconfig (zero fallback to other fonts)."
     )
-
-
-SIZE = SimpleNamespace(display=72, h1=52, h2=40, body=38, caption=38, minimum=MIN_FONT_SIZE)
-
-
-def _get_frame_dimensions(frame_width=None, frame_height=None):
-    w = config.frame_width if frame_width is None else frame_width
-    h = config.frame_height if frame_height is None else frame_height
-    return float(w), float(h)
-
-
-def size(frame_width=None, frame_height=None):
-    """Type scale for the 16:9 landscape frame."""
-    _get_frame_dimensions(frame_width, frame_height)
-    return SIZE
-
-
-# ---------- spacing (Manim units, 0.125 grid) ------------------------------------------------
-SP = SimpleNamespace(xs=0.125, sm=0.25, md=0.5, lg=1.0, xl=1.5)
-
-# ---------- motion: IBM Carbon duration tokens (seconds) --------------------------------------
-DUR = SimpleNamespace(fast_01=0.07, fast_02=0.11, moderate_01=0.15, moderate_02=0.24,
-                      slow_01=0.40, slow_02=0.70,
-                      enter=0.40, exit=0.24, emphasis=0.70)   # aliases for video: entrance, exit, emphasis
-
-
-def cubic_bezier(x1, y1, x2, y2):
-    """CSS-style cubic-bezier easing as a Manim rate function (progress in [0,1] -> eased progress)."""
-    def bez(a, b, s):
-        return 3 * a * s * (1 - s) ** 2 + 3 * b * s ** 2 * (1 - s) + s ** 3
-
-    def rate(t):
-        if t <= 0:
-            return 0.0
-        if t >= 1:
-            return 1.0
-        lo, hi = 0.0, 1.0
-        for _ in range(40):                  # bisection: find s with x(s) = t, return y(s)
-            mid = (lo + hi) / 2
-            if bez(x1, x2, mid) < t:
-                lo = mid
-            else:
-                hi = mid
-        return bez(y1, y2, (lo + hi) / 2)
-    return rate
-
-
-EASE = SimpleNamespace(
-    standard=cubic_bezier(0.2, 0, 0.38, 0.9),      # Carbon productive: elements that stay on screen
-    enter=cubic_bezier(0, 0, 0.38, 0.9),           # Carbon productive entrance
-    exit=cubic_bezier(0.2, 0, 1, 0.9),             # Carbon productive exit
-    expressive=cubic_bezier(0.4, 0.14, 0.3, 1),    # Carbon expressive: the one big moment per scene
-    expressive_enter=cubic_bezier(0, 0, 0.3, 1),
-    emphasized=cubic_bezier(0.2, 0, 0, 1),         # Material 3 emphasized
-)
-
-
-# ---------- safe areas -----------------------------------------------------------------------
-# 80 % SMPTE title-safe / 90 % action-safe on 16:9 Manim frame (14.2222 x 8.0)
-TITLE_SAFE, ACTION_SAFE = 0.80, 0.90
-DEFAULT_FRAME_WIDTH = 16.0 / 9.0 * 8.0
-DEFAULT_FRAME_HEIGHT = 8.0
-SAFE_X = round(DEFAULT_FRAME_WIDTH * TITLE_SAFE / 2.0, 4)   # 5.6889 (80 % of 14.2222)
-SAFE_Y = round(DEFAULT_FRAME_HEIGHT * TITLE_SAFE / 2.0, 4)  # 3.2000 (80 % of 8.0)
-
-
-def safe_bounds(kind="title", frame_width=None, frame_height=None):
-    """(x0, x1, y0, y1) in scene units. Landscape: SMPTE 80 % title-safe / 90 % action-safe."""
-    w, h = _get_frame_dimensions(frame_width, frame_height)
-    if kind == "smpte":
-        r = SMPTE_SAFE_RATIO
-    elif kind == "title":
-        r = TITLE_SAFE
-    else:
-        r = ACTION_SAFE
-    return (-w * r / 2, w * r / 2, -h * r / 2, h * r / 2)
 
 
 if __name__ == "__main__":

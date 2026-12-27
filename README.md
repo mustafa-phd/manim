@@ -152,16 +152,16 @@ make master
 ### 6. Multi-Episode Studio Scaffolding (`template/`)
 Spin up a self-contained, ready-to-render 16:9 episode workspace with unified WCAG 2.2 AA design tokens, channel logos (`assets/brand/logo_nobg.png` and `assets/brand/*.svg`), strict `Noto Kufi Arabic` typography, forced-alignment Arabic reveals, 2D/3D components, 4K thumbnails, captions, `-14 LUFS` / `-1.0 dBTP` mastering, layout lint, and QC:
 ```bash
-# Scaffold a new episode via root Makefile (default destination: episodes/<SLUG>)
+# Scaffold a new episode via root Makefile (default destination: videos/<SLUG>)
 make new-episode SLUG=ep02_cloud_iraq TITLE="الحوسبة السحابية في العراق"
 
 # Or invoke the scaffolder directly with a custom destination
-python3 template/scripts/new_project.py episodes/ep02_cloud_iraq \
+python3 pipeline/episode.py videos/ep02_cloud_iraq \
   --name ep02_cloud_iraq \
   --title "الحوسبة السحابية في العراق"
 
 # Enter the scaffolded episode and run preflight, captions, 4K thumbnails, mastering & QC
-cd episodes/ep02_cloud_iraq
+cd videos/ep02_cloud_iraq
 make preflight
 make demo
 make captions && make validate-captions

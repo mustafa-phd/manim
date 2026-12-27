@@ -8,9 +8,9 @@ Acts as the single authoritative local quality gate:
 2. Streaming O(1)-memory RGB24 WCAG 2.2 SC 2.3.1 flash screener (both general
    luminance flashes AND saturated red flashes: R/(R+G+B) >= 0.80,
    |Delta((R-G-B)*320)| >= 20.0, > 3 flashes / 1s rolling window fails hard).
-3. Dynamically discovers and runs ALL root `tests/test_*.py` suites via
-   `sys.executable -m pytest` plus `template/tests/` (in an isolated
-   subprocess so template/brand/theme.py never collides with root theme.py).
+3. Dynamically discovers and runs ALL root `tests/test_*.py` suites together
+   with `template/tests/` in a single unified `sys.executable -m pytest`
+   invocation without custom `pythonpath` overrides.
 4. Enforces explicit `timeout=` on 100% of subprocess calls and reuses the
    canonical strict `audio_master.escape_ffmpeg_filter_path` implementation.
 """
@@ -29,33 +29,34 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
+try:
+    from pipeline.audio_master import escape_ffmpeg_filter_path
+    from pipeline.episode import (
+        DEFAULT_EPISODE_SLUG,
+        DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+        REPO_ROOT,
+        resolve_episode_dir,
+    )
+    from pipeline.qc_core import (
+        inspect_mp4 as _inspect_mp4,
+        run_video_inspection_single_pass as _qc_core_single_pass,
+    )
+except ImportError:
+    from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
+    from episode import (  # type: ignore[no-redef]
+        DEFAULT_EPISODE_SLUG,
+        DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+        REPO_ROOT,
+        resolve_episode_dir,
+    )
+    from qc_core import (  # type: ignore[no-redef]
+        inspect_mp4 as _inspect_mp4,
+        run_video_inspection_single_pass as _qc_core_single_pass,
+    )
+
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
-for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
-
-
-def resolve_episode_dir(episode=None, repo_root=REPO_ROOT):
-    """Resolve an episode slug or directory path to its absolute episode root."""
-    root = Path(repo_root)
-    if episode is None or not str(episode).strip():
-        return root / "videos" / DEFAULT_EPISODE_SLUG
-    raw = str(episode).strip()
-    cand = Path(raw)
-    if cand.is_absolute():
-        return cand
-    if "/" in raw or "\\" in raw or (root / cand).is_dir():
-        return (root / cand).resolve()
-    return root / "videos" / raw
-
-from pipeline.audio_master import escape_ffmpeg_filter_path  # noqa: E402
-
-# Ensure repository root stays ahead of template/scripts inserted by audio_master
-if str(REPO_ROOT) in sys.path:
-    sys.path.remove(str(REPO_ROOT))
-sys.path.insert(0, str(REPO_ROOT))
 
 # Core 12 workspace test suites (kept exact for backwards-compatible test_media_and_plates.py contract)
 ROOT_TEST_SUITES = (
@@ -103,8 +104,6 @@ TEMPLATE_TEST_SUITE = "template/tests"
 
 DEFAULT_PYTEST_TIMEOUT = 600
 DEFAULT_TEMPLATE_TIMEOUT = 300
-DEFAULT_FFMPEG_TIMEOUT = 120
-DEFAULT_FFPROBE_TIMEOUT = 30
 DEFAULT_SOURCES_TIMEOUT = 60
 
 MAX_YT_TITLE_CHARS = 70
@@ -946,12 +945,7 @@ def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
 
 def _inspect_export_container(video_path):
     """Inspect MP4 container atoms (moov before mdat, absence of elst edit lists) in O(1) RAM."""
-    tpl_scripts = str(REPO_ROOT / "template" / "scripts")
-    if tpl_scripts not in sys.path:
-        sys.path.append(tpl_scripts)
-    import mp4_atoms  # noqa: E402
-
-    return mp4_atoms.inspect_mp4(video_path)
+    return _inspect_mp4(video_path)
 
 
 def evaluate_export_media(
@@ -1420,12 +1414,7 @@ def inspect_video_single_pass(
     frames_dir=None,
 ):
     """Run black/freeze/silence detection, optional ebur128/frames, frame-0 uniformity, and WCAG flash screening in ONE FFmpeg decode pass."""
-    tpl_scripts = str(REPO_ROOT / "template" / "scripts")
-    if tpl_scripts not in sys.path:
-        sys.path.append(tpl_scripts)
-    import qc as template_qc  # noqa: E402
-
-    return template_qc.run_video_inspection_single_pass(
+    return _qc_core_single_pass(
         video_path,
         black_d=black_d,
         freeze_d=freeze_d,
@@ -1896,13 +1885,6 @@ def check_core_and_smoke(
     modified-shot smoke policy resolves without re-rendering unmodified shots,
     and any requested flash screens pass."""
     from pipeline import build_video
-
-    # pipeline/build_video.py prepends template/scripts to sys.path; keep REPO_ROOT first so
-    # root CORE_MODULES (arabic_text, components, realmedia, theme) are never shadowed.
-    repo_str = str(REPO_ROOT)
-    if repo_str in sys.path:
-        sys.path.remove(repo_str)
-    sys.path.insert(0, repo_str)
 
     errors = []
     for mod_name in CORE_MODULES:
@@ -2444,8 +2426,18 @@ def check_live_delivery_readiness(
          (`dubbing_me_stem_spec` + `captions_sync`).
       5. Any existing WAV stems in `dist/dubbing_stems/` or `dist/stems/` (`pcm_s24le`, `48000` Hz, `2` channels).
     """
-    from plan import sources_tool as src_mod
-    from pipeline import localization_and_publish as loc_mod
+    try:
+        from plan import sources_tool as src_mod
+    except ImportError:
+        _src_path = Path(root_dir) / "plan" / "sources_tool.py"
+        _src_spec = importlib.util.spec_from_file_location("plan.sources_tool", _src_path)
+        assert _src_spec is not None and _src_spec.loader is not None
+        src_mod = importlib.util.module_from_spec(_src_spec)
+        _src_spec.loader.exec_module(src_mod)
+    try:
+        from pipeline import localization_and_publish as loc_mod
+    except ImportError:
+        import localization_and_publish as loc_mod  # type: ignore[no-redef]
 
     root = Path(root_dir)
     deliver_dir = root / "dist"
@@ -3154,48 +3146,37 @@ def evaluate_quality_gate(
         })
         return compute_quality_score(checks)
 
-    root_cmd = [
+    # Unified pytest invocation running all root `tests/test_*.py` suites AND `template/tests/`
+    # together in a single process without custom `-o pythonpath=...` overrides.
+    tpl_qc_res = check_template_qc(repo_root=root)
+    unified_cmd = [
         *pytest_cmd, "-v",
         *[str(root / suite) for suite in root_suites],
+        str(root / TEMPLATE_TEST_SUITE),
         *extra_pytest_args,
     ]
-    res_root = run_fn(
-        root_cmd,
+    res_all = run_fn(
+        unified_cmd,
         cwd=str(root),
         env=env,
         timeout=DEFAULT_PYTEST_TIMEOUT,
     )
+    root_ok = len(root_suites) > 0 and res_all.returncode == 0
     checks.append({
         "name": "root_pytest",
-        "ok": len(root_suites) > 0 and res_root.returncode == 0,
+        "ok": root_ok,
         "detail": (
-            f"All {len(root_suites)} root pytest suites passed"
-            if len(root_suites) > 0 and res_root.returncode == 0
+            f"All {len(root_suites)} root pytest suites passed (unified run)"
+            if root_ok
             else (
                 "No root tests/test_*.py suites discovered"
                 if not root_suites
-                else f"Root pytest exited with code {res_root.returncode}"
+                else f"Unified pytest exited with code {res_all.returncode}"
             )
         ),
     })
 
-    # Isolated template pytest suite + template/scripts/qc.py verification
-    # (avoids template/brand/theme.py collision with root theme.py and ensures
-    # template/ precedes template/scripts/ for template/arabic_text.py resolution)
-    tpl_qc_res = check_template_qc(repo_root=root)
-    tpl_cmd = [
-        *pytest_cmd, "-v",
-        "-o", "pythonpath=template template/scripts template/brand .",
-        str(root / TEMPLATE_TEST_SUITE),
-        *extra_pytest_args,
-    ]
-    res_tpl = run_fn(
-        tpl_cmd,
-        cwd=str(root),
-        env=env,
-        timeout=DEFAULT_TEMPLATE_TIMEOUT,
-    )
-    tpl_ok = bool(tpl_qc_res["ok"] and res_tpl.returncode == 0)
+    tpl_ok = bool(tpl_qc_res["ok"] and res_all.returncode == 0)
     checks.append({
         "name": "template_pytest",
         "ok": tpl_ok,
@@ -3205,7 +3186,7 @@ def evaluate_quality_gate(
             else (
                 tpl_qc_res["detail"]
                 if not tpl_qc_res["ok"]
-                else f"Template pytest exited with code {res_tpl.returncode}"
+                else f"Unified pytest exited with code {res_all.returncode}"
             )
         ),
     })

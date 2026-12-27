@@ -4,17 +4,38 @@ Replace data/ledger.json (make new-voice for a placeholder voice, or align_sente
 and edit the scene body. Commands: make smoke | make final | make finalize | make qc   (see README.md)
 """
 import json
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "brand")]
 
 from manim import *                                                          # noqa: E402,F403
-from arabic_text import pop_in, reveal_rtl                                   # noqa: E402
-from components import big_number, callout, chip, logo_corner, lower_third, title_card    # noqa: E402
-from synced_scene import SyncedScene, spans_from_starts                      # noqa: E402
-from theme import C, DUR, EASE, validate_palette                             # noqa: E402
+from components.tokens import C, DUR, EASE, validate_palette                 # noqa: E402
+try:
+    from arabic_text import pop_in, reveal_rtl                               # noqa: E402
+except ImportError:
+    from template.arabic_text import pop_in, reveal_rtl                      # noqa: E402
+try:
+    from components import (                                                 # noqa: E402
+        big_number,
+        callout,
+        chip,
+        logo_corner,
+        lower_third,
+        title_card,
+    )
+except ImportError:
+    from template.brand.components import (                                  # noqa: E402
+        big_number,
+        callout,
+        chip,
+        logo_corner,
+        lower_third,
+        title_card,
+    )
+try:
+    from synced_scene import SyncedScene, spans_from_starts                  # noqa: E402
+except ImportError:
+    from template.scripts.synced_scene import SyncedScene, spans_from_starts  # noqa: E402
 
 DEFAULT_LEDGER_PATH = ROOT / "data" / "ledger.json"
 DEFAULT_BG_PHOTO_CANDIDATES = (

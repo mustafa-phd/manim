@@ -40,69 +40,40 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
+try:
+    from pipeline.episode import (
+        DEFAULT_EPISODE_SLUG,
+        DEFAULT_FFMPEG_TIMEOUT,
+        DEFAULT_FFPROBE_TIMEOUT,
+        REPO_ROOT,
+        episode_slug as _episode_slug,
+        is_default_episode as _is_default_episode,
+        resolve_episode_dir,
+        resolve_episode_images_dir,
+    )
+    from pipeline.shot_discovery import (
+        clear_shot_ast_cache,
+        discover_shot_classes,
+    )
+except ImportError:
+    from episode import (  # type: ignore[no-redef]
+        DEFAULT_EPISODE_SLUG,
+        DEFAULT_FFMPEG_TIMEOUT,
+        DEFAULT_FFPROBE_TIMEOUT,
+        REPO_ROOT,
+        episode_slug as _episode_slug,
+        is_default_episode as _is_default_episode,
+        resolve_episode_dir,
+        resolve_episode_images_dir,
+    )
+    from shot_discovery import (  # type: ignore[no-redef]
+        clear_shot_ast_cache,  # noqa: F401
+        discover_shot_classes,
+    )
+
 EPISODE_REL = f"videos/{DEFAULT_EPISODE_SLUG}"
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
-for _p in (str(EPISODE_DIR), str(REPO_ROOT)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
 SCRIPT_PATH = EPISODE_DIR / "script-round36.txt"
-
-
-def resolve_episode_dir(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> Path:
-    """Resolve an episode slug or directory path to its absolute episode root."""
-    root = Path(repo_root)
-    if episode is None or not str(episode).strip():
-        return root / "videos" / DEFAULT_EPISODE_SLUG
-    raw = str(episode).strip()
-    cand = Path(raw)
-    if cand.is_absolute():
-        return cand
-    if "/" in raw or "\\" in raw or (root / cand).is_dir():
-        return (root / cand).resolve()
-    return root / "videos" / raw
-
-
-def resolve_episode_images_dir(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> Path:
-    """Return the repo-stored preview/shot PNG directory (`videos/<video-name>/images/`)."""
-    return resolve_episode_dir(episode, repo_root=repo_root) / "images"
-
-
-def _episode_slug(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> str:
-    """Return the normalized episode slug (defaults to `DEFAULT_EPISODE_SLUG`)."""
-    if episode is None or not str(episode).strip():
-        return DEFAULT_EPISODE_SLUG
-    return resolve_episode_dir(episode, repo_root=repo_root).name
-
-
-def _is_default_episode(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> bool:
-    """Return True when `episode` resolves to the default `iraq-digital-govt` episode."""
-    if episode is None or not str(episode).strip():
-        return True
-    root = Path(repo_root)
-    ep_dir = resolve_episode_dir(episode, repo_root=root)
-    default_ep = (root / "videos" / DEFAULT_EPISODE_SLUG).resolve()
-    try:
-        return ep_dir.resolve() == default_ep
-    except OSError:
-        return ep_dir.name == DEFAULT_EPISODE_SLUG
 
 
 def _episode_build_dir(
@@ -382,8 +353,7 @@ PREVIEW_PNG_MANIM_RES = f"{PREVIEW_PNG_WIDTH},{PREVIEW_PNG_HEIGHT}"
 # Explicit timeout constants (seconds) — 100% of subprocess calls enforce timeout=
 DEFAULT_GIT_TIMEOUT = 30
 DEFAULT_PREFLIGHT_TIMEOUT = 15
-DEFAULT_FFPROBE_TIMEOUT = 30
-DEFAULT_FFMPEG_TIMEOUT = 600
+# Timeouts re-exported from pipeline.episode (DEFAULT_FFPROBE_TIMEOUT, DEFAULT_FFMPEG_TIMEOUT)
 DEFAULT_SHOT_RENDER_TIMEOUT = 300
 DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
 DEFAULT_PACKAGE_TIMEOUT = 300
@@ -934,15 +904,8 @@ def generate_captions(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR, wps=2.35):
 
 
 def _ensure_repo_root_import_order() -> None:
-    """Ensure repo root takes precedence over template/scripts so root `arabic_text.py` resolves."""
-    repo_root_str = str(REPO_ROOT)
-    if repo_root_str in sys.path:
-        sys.path.remove(repo_root_str)
-    sys.path.insert(0, repo_root_str)
-    if "arabic_text" in sys.modules:
-        loaded_file = Path(getattr(sys.modules["arabic_text"], "__file__", "") or "")
-        if loaded_file.parent != REPO_ROOT:
-            del sys.modules["arabic_text"]
+    """Compatibility no-op: pipeline/ no longer mutates sys.path to work around template shadowing."""
+    return None
 
 
 _ensure_repo_root_importable = _ensure_repo_root_import_order
@@ -1715,90 +1678,8 @@ def build_master_sfx_timeline(
 # Modified-Shot Discovery & Visual Verification (--modified-only)
 # ---------------------------------------------------------------------------
 
-_SHOT_AST_CACHE_LOCK = threading.Lock()
-_SHOT_AST_CACHE: dict[
-    tuple[str, tuple[tuple[str, int, int], ...]],
-    tuple[dict[str, tuple[str, int, int]], dict[str, list[tuple[str, int, int]]]],
-] = {}
-
-
-def clear_shot_ast_cache() -> None:
-    """Clear the stat-keyed AST shot discovery cache (useful in tests)."""
-    with _SHOT_AST_CACHE_LOCK:
-        _SHOT_AST_CACHE.clear()
-
-
-def discover_shot_classes(repo_root=REPO_ROOT, episode: str | Path | None = None):
-    """Parse all shots*.py files via AST and index Scene subclasses by name and file.
-
-    Results are cached per `(resolved_root, episode_dir, file_stat_signature)` so repeated
-    calls across 14 chapters parse each shots*.py file once instead of 14 times.
-
-    Returns:
-        (by_name, by_file) where:
-          by_name: dict[str, tuple[str, int, int]] -> {cls_name: (fname, start_line, end_line)}
-          by_file: dict[str, list[tuple[str, int, int]]] -> {fname: [(cls_name, start_line, end_line), ...]}
-    """
-    root = Path(repo_root)
-    ep_dir = resolve_episode_dir(episode, repo_root=root)
-    ep_chapters = ep_dir / "chapters"
-    if _is_default_episode(episode, repo_root=root):
-        raw_candidates = (
-            sorted(list(ep_chapters.glob("shots*.py")) if ep_chapters.is_dir() else [])
-            + sorted(list((root / "chapters").glob("shots*.py")) if (root / "chapters").is_dir() else [])
-            + sorted(root.glob("shots*.py"))
-        )
-    else:
-        raw_candidates = (
-            sorted(list(ep_chapters.glob("shots*.py")) if ep_chapters.is_dir() else [])
-            + sorted(list(ep_dir.glob("shots*.py")) if ep_dir.is_dir() else [])
-        )
-    seen_paths: set[Path] = set()
-    shot_candidates: list[Path] = []
-    for cand in raw_candidates:
-        if cand not in seen_paths:
-            seen_paths.add(cand)
-            shot_candidates.append(cand)
-
-    stat_sig_list: list[tuple[str, int, int]] = []
-    for p in shot_candidates:
-        try:
-            st = p.stat()
-            stat_sig_list.append((str(p), st.st_mtime_ns, st.st_size))
-        except OSError:
-            stat_sig_list.append((str(p), -1, -1))
-    cache_key = (f"{root.resolve()}|{ep_dir.resolve()}", tuple(stat_sig_list))
-
-    with _SHOT_AST_CACHE_LOCK:
-        cached = _SHOT_AST_CACHE.get(cache_key)
-    if cached is not None:
-        cached_by_name, cached_by_file = cached
-        return dict(cached_by_name), {k: list(v) for k, v in cached_by_file.items()}
-
-    by_name: dict[str, tuple[str, int, int]] = {}
-    by_file: dict[str, list[tuple[str, int, int]]] = {}
-    for p in shot_candidates:
-        try:
-            rel_name = p.relative_to(root).as_posix()
-        except ValueError:
-            rel_name = str(p)
-        tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
-        classes: list[tuple[str, int, int]] = []
-        for node in tree.body:
-            if not isinstance(node, ast.ClassDef):
-                continue
-            bases = [ast.unparse(b) for b in node.bases]
-            if bases and not any("Scene" in b for b in bases):
-                continue
-            start_line = min([node.lineno] + [d.lineno for d in node.decorator_list])
-            end_line = node.end_lineno or node.lineno
-            classes.append((node.name, start_line, end_line))
-            by_name[node.name] = (rel_name, start_line, end_line)
-        by_file[rel_name] = classes
-
-    with _SHOT_AST_CACHE_LOCK:
-        _SHOT_AST_CACHE[cache_key] = (dict(by_name), {k: list(v) for k, v in by_file.items()})
-    return by_name, by_file
+# Canonical AST shot discovery (`discover_shot_classes`, `clear_shot_ast_cache`)
+# is imported from `pipeline.shot_discovery` above.
 
 
 def parse_shot_list(shots):
@@ -2342,7 +2223,7 @@ def inspect_frame(
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, Any]:
     """Extract an exact frame (by index N or timestamp) from a rendered video (or inspect a PNG),
-    optionally draw SMPTE/9:16 safe-zone overlays, and optionally compute a pixel-level visual diff.
+    optionally draw SMPTE 16:9 safe-zone overlays, and optionally compute a pixel-level visual diff.
 
     When saving into a repo-stored `videos/<video-name>/images/` directory (or when `max_resolution`
     is explicitly provided), outputs are automatically capped at HD (`1280x720`) via Lanczos scaling
@@ -2666,12 +2547,12 @@ def build_package_delivery_cmd(
     meta: dict[str, str] | None = None,
     repo_root: str | Path = REPO_ROOT,
 ) -> list[str]:
-    """Construct the full `template/scripts/package_delivery.py` command wiring
+    """Construct the full `pipeline/package_delivery.py` command wiring
     `--chapters`, `--metadata`, `--sources`, `--qc`, and `--meta`."""
     root = Path(repo_root)
-    script = root / "template" / "scripts" / "package_delivery.py"
+    script = root / "pipeline" / "package_delivery.py"
     if not script.is_file():
-        script = REPO_ROOT / "template" / "scripts" / "package_delivery.py"
+        script = REPO_ROOT / "pipeline" / "package_delivery.py"
     reserved_names = {
         Path(p).name for p in (metadata, sources) if p is not None
     }

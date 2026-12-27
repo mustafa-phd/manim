@@ -11,7 +11,7 @@ STEMS_DIR            ?= dist/dubbing_stems
 PKG_OUT     ?= dist/release_package
 PACKAGE_OUT ?= $(PKG_OUT)
 VIDEOS_DIR   ?= videos
-EPISODES_DIR ?= $(VIDEOS_DIR)
+EPISODES_DIR ?= videos
 
 .PHONY: help new-episode assets assets-offline captions validate-captions \
         sfx align thumbnails preflight smoke draft preview master finalize \
@@ -53,7 +53,7 @@ new-episode:
 		exit 1; \
 	fi
 	@DEST_DIR="$(if $(DEST),$(DEST),$(EPISODES_DIR)/$(SLUG))"; \
-	$(PYTHON) template/scripts/new_project.py \
+	$(PYTHON) pipeline/episode.py \
 		"$$DEST_DIR" \
 		$(if $(SLUG),--name "$(SLUG)",) \
 		$(if $(TITLE),--title "$(TITLE)",) \
@@ -77,10 +77,10 @@ captions:
 	$(PYTHON) pipeline/build_video.py --captions $(if $(EPISODE),--episode $(EPISODE),)
 
 validate-captions:
-	$(PYTHON) template/scripts/captions.py --validate dist/captions.ar.srt --max-cpl 42 --max-cps 20
-	$(PYTHON) template/scripts/captions.py --validate dist/captions.ar.vtt --max-cpl 42 --max-cps 20
-	$(PYTHON) template/scripts/captions.py --validate dist/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
-	$(PYTHON) template/scripts/captions.py --validate dist/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate dist/captions.ar.srt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate dist/captions.ar.vtt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate dist/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate dist/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
 
 sfx:
 	$(PYTHON) pipeline/build_video.py --sfx-timeline $(if $(EPISODE),--episode $(EPISODE),)
@@ -149,8 +149,7 @@ package:
 		$(if $(QC_JSON),--qc-json $(QC_JSON),)
 
 test:
-	$(PYTHON) -m pytest -v tests/
-	$(PYTHON) -m pytest -v -o "pythonpath=template template/scripts template/brand ." template/tests/
+	$(PYTHON) -m pytest -v tests/ template/tests/
 
 test-audio:
 	$(PYTHON) -m pytest -v tests/test_audio_and_workflow.py
@@ -162,4 +161,4 @@ qc:
 	$(PYTHON) pipeline/qc_local.py $(if $(SHOTS),--shots $(SHOTS),)
 
 clean:
-	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ videos/iraq-digital-govt/chapters/__pycache__/
+	rm -rf media/ assets/real/graded/ assets/real/*/graded/ .pytest_cache/ __pycache__/ components/__pycache__/ pipeline/__pycache__/ videos/*/chapters/__pycache__/
