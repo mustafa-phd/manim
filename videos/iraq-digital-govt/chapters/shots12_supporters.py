@@ -1,13 +1,13 @@
 """Chapter 12 (S93-S101) — supporters' argument, e-signature history & unsettled powers."""
 
-from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, Line, Rectangle, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Arrow, Circle, Group, Line, Rectangle, Scene, VGroup
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                cine_linear_hud as cine, framed_portrait_clean)
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     clamp_safe, divider, fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, label_plate, orbital_network_3d,
+                    institutional_plaque_3d, orbital_network_3d,
                     rtl_row)
 from components.shot_helpers import (CH11_PLATES,
                                      shot_big as big, shot_bignum as bignum)
@@ -24,9 +24,9 @@ def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
     """Fit and position foreground content inside SMPTE 10% margins and above the
     bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
     if mob.width > max_width:
-        mob.scale(max_width / mob.width)
+        mob.scale_to_fit_width(max_width)
     if mob.height > max_height:
-        mob.scale(max_height / mob.height)
+        mob.scale_to_fit_height(max_height)
     if edge is not None:
         mob.to_corner(DOWN + edge, buff=bottom_buff)
     else:
@@ -69,11 +69,11 @@ class S93ScatteredFields(Scene):
         panels_row = Group(*reversed(panels)).arrange(RIGHT, buff=0.42)
         missing = fit(
             rtl_row(
-                icon("building-fill", GOLD, 0.95),
-                big("تشكيلات بمكتب رئيس الوزراء قبل النقل", size=54, color=CREAM),
-                buff=0.38,
+                icon("building-fill", GOLD, 0.90),
+                big("بمكتب رئيس الوزراء", size=54, color=CREAM),
+                buff=0.34,
             ),
-            HEADLINE_MAX_WIDTH + 0.6,
+            HEADLINE_MAX_WIDTH,
         )
         layout = Group(panels_row, missing).arrange(DOWN, buff=0.38)
         _place_caption_safe(layout, max_width=10.8, max_height=4.65)
@@ -83,19 +83,19 @@ class S93ScatteredFields(Scene):
 
 
 class S93bAhmedKazem(Scene):
-    """Supporters' voice card built relationally with a 3D identity plaque."""
+    """Supporters' voice built relationally with a 3D identity plaque and box-free quote."""
     def construct(self):
         p = CH11_PLATES.bleed(
             "ch05_07/newspapers.jpg", side="left",
-            frac=0.52, darken=0.86, tint=0.3, blur=13,
+            frac=0.52, darken=0.68, tint=0.36, blur=13,
             focus=(0.5, 0.5), z_index=-10,
         )
         identity = institutional_plaque_3d(
             title="أحمد كاظم",
-            subtitle="خبير التحول الرقمي",
+            subtitle="خبير رقمي",
             icon_name="person-fill",
-            width=8.0,
-            height=2.15,
+            width=7.4,
+            height=2.05,
             depth=0.32,
             accent=TEAL,
             body_color=C.SURFACE,
@@ -104,29 +104,24 @@ class S93bAhmedKazem(Scene):
             tilt_deg=(8, -8),
         )
         frame_3d_safe(identity)
-        rule = divider(color=GOLD, width=8.0, stroke_width=3.5, opacity=0.65)
+        rule = divider(color=GOLD, width=7.4, stroke_width=3.5, opacity=0.65)
         chance = fit(
-            rtl_row(icon("patch-check-fill", TEAL, 0.95),
-                    big("فرصة مهمة", size=78, color=TEAL), buff=0.40),
-            7.8,
+            rtl_row(icon("patch-check-fill", TEAL, 0.92),
+                    big("فرصة مهمة", size=78, color=TEAL), buff=0.38),
+            7.4,
         )
-        condition = fit(big("بس بشرط: صلاحيات واضحة", size=64, color=GOLD), 8.0)
+        condition = fit(big("بشرط صلاحيات واضحة", size=64, color=GOLD), 7.6)
         press = fit(
-            rtl_row(icon("newspaper", CREAM, 0.68),
-                    big("حديثه للصباح", size=46, color=CREAM), buff=0.32),
-            5.0,
+            rtl_row(icon("newspaper", CREAM, 0.64),
+                    big("الصباح", size=46, color=CREAM), buff=0.28),
+            4.2,
         )
-        inner = Group(identity, rule, chance, condition, press).arrange(DOWN, buff=0.28)
-        card_grp = label_plate(
-            inner, GOLD, pad_x=0.52, pad_y=0.34, fill=C.SURFACE_DEEP,
-            opacity=0.94, radius=0.34, stroke_width=4,
-        )
-        _place_caption_safe(card_grp, max_width=9.2, max_height=4.65)
+        inner = Group(identity, rule, chance, condition, press).arrange(DOWN, buff=0.30)
+        _place_caption_safe(inner, max_width=8.6, max_height=4.65)
         card_glow = glow((240, 180, 41), 10.0, 52)
-        card_glow.shift(card_grp.get_center() - card_glow.get_center())
-        cine(self, p, headline("صوت من المؤيدين", size=64),
-             [(card_glow, "fade"), (card_grp[0], "grow"),
-              (identity, "rise"), (rule, "fade"),
+        card_glow.shift(inner.get_center() - card_glow.get_center())
+        cine(self, p, headline("صوت المؤيدين", size=64),
+             [(card_glow, "fade"), (identity, "rise"), (rule, "fade"),
               (chance, "pop"), (condition, "rise"), (press, "rise")],
              head_x=0.1, head_max_width=9.4)
 
@@ -229,34 +224,25 @@ class S95MinisterSolved(Scene):
 
 
 class S96DedicatedMinistry(Scene):
-    """3D dedicated-ministry plaque over two real-photo task cards."""
+    """Box-free dedicated-ministry title over two real-photo task cards."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s96_dedicated_ministry_case.jpg", darken=0.82, tint=0.16,
+            "s96_dedicated_ministry_case.jpg", darken=0.64, tint=0.24,
             focus=(0.5, 0.34), zoom=1.35, sat=1.3,
-            scrims=(("top", 0.9, 0.42), ("bottom", 0.88, 0.5)),
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.90, 0.52)),
             z_index=-10,
         )
-        hero_plaque = institutional_plaque_3d(
-            title="وزارة متفرغة",
-            subtitle="مسؤولية واضحة تحت سقف واحد",
-            icon_name="building-fill",
-            width=7.8,
-            height=1.95,
-            depth=0.32,
-            accent=GOLD,
-            body_color=C.SURFACE_DEEP,
-            title_size=62,
-            subtitle_size=38,
-            tilt_deg=(8, -8),
+        hero_plaque = rtl_row(
+            icon("building-fill", GOLD, 0.95),
+            big("وزارة متفرغة", size=74, color=GOLD),
+            buff=0.36,
         )
-        frame_3d_safe(hero_plaque)
         panels = []
         for name, focal, color, text in [
             ("s96_data_linking_fiber.jpg", (0.5, 0.45), TEAL, "ربط البيانات"),
             ("s96_legislation_update_law.jpg", (0.5, 0.45), VIOLET, "تحديث التشريعات"),
         ]:
-            card = photo_card(name, 4.95, 2.45, focal=focal, border=color)
+            card = photo_card(name, 4.95, 2.55, focal=focal, border=color)
             strip = Rectangle(width=4.95, height=0.94, fill_color=C.SHADOW,
                               fill_opacity=0.82, stroke_width=0)
             strip.align_to(card[1], DOWN).align_to(card[1], LEFT)
@@ -265,18 +251,18 @@ class S96DedicatedMinistry(Scene):
             panels.append(Group(card, strip, lab))
         panels_row = Group(panels[1], panels[0]).arrange(RIGHT, buff=0.55)
         fit(panels_row, HEADLINE_MAX_WIDTH)
-        layout = Group(hero_plaque, panels_row).arrange(DOWN, buff=0.38)
-        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
+        layout = Group(hero_plaque, panels_row).arrange(DOWN, buff=0.45)
+        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
         cine(self, p, headline("ليش وزارة وحدها؟", size=64),
-             [(hero_plaque, "grow"), (panels[0], "rise"), (panels[1], "rise")])
+             [(hero_plaque, "rise"), (panels[0], "rise"), (panels[1], "rise")])
 
 
 class S97SignatureLaw2012(Scene):
-    """2012 e-signature law + 13 sleeping years progress track over a WCAG-safe dark scrim."""
+    """2012 e-signature law + 13 sleeping years progress track directly over dark scrim."""
     def construct(self):
         p = CH11_PLATES.bleed(
-            "signing.jpg", side="right", frac=0.58,
-            darken=0.42, tint=0.48, blur=8, z_index=-10,
+            "signing.jpg", side="right", frac=0.54,
+            darken=0.38, tint=0.48, blur=8, z_index=-10,
         )
         law = fit(
             rtl_row(big("التوقيع الإلكتروني", size=58, color=CREAM),
@@ -289,8 +275,7 @@ class S97SignatureLaw2012(Scene):
                     big("سنة", size=64, color=GOLD), buff=0.28),
             5.8,
         )
-        sub = fit(big("بلا تعليمات تنفيذية", size=52, color=CORAL), 5.8)
-        attrib = fit(big("بكلام وزارة الاتصالات نفسها", size=40, color=SKY), 5.8)
+        sub = fit(big("بلا تعليمات", size=54, color=CORAL), 5.8)
         track = Rectangle(
             width=5.8, height=0.28, fill_color=C.SURFACE_DEEP, fill_opacity=0.96,
             stroke_color=ensure_contrast(C.BORDER, C.BG, large=True), stroke_width=2.5,
@@ -301,14 +286,10 @@ class S97SignatureLaw2012(Scene):
         y2025.next_to(track, DOWN, buff=0.14).align_to(track, LEFT)
         timeline_grp = Group(track, y2012, y2025)
 
-        col_inner = Group(law, years, sub, attrib, timeline_grp).arrange(
-            DOWN, buff=0.24, aligned_edge=RIGHT,
+        col_inner = Group(law, years, sub, timeline_grp).arrange(
+            DOWN, buff=0.30, aligned_edge=RIGHT,
         )
-        col_plate = label_plate(
-            col_inner, GOLD, pad_x=0.42, pad_y=0.26,
-            fill=C.SURFACE_DEEP, opacity=0.92, radius=0.24, stroke_width=2.5,
-        )
-        _place_caption_safe(col_plate, max_width=7.4, max_height=4.75, edge=LEFT)
+        _place_caption_safe(col_inner, max_width=6.6, max_height=4.65, edge=LEFT)
 
         fill_col = ensure_contrast(GOLD, C.SURFACE_DEEP, large=True)
         fill = Rectangle(width=0.02, height=track.height, fill_color=fill_col,
@@ -318,8 +299,8 @@ class S97SignatureLaw2012(Scene):
                                fill_opacity=1, stroke_width=0)
         fill_final.shift(track.get_center() - fill_final.get_center())
         cine(self, p, headline("قانون نام سنين", size=64),
-             [(col_plate[0], "fade"), (law, "rise"), (years, "pop"), (sub, "rise"),
-              (attrib, "rise"), (track, "fade"), (fill, "sweep", fill_final),
+             [(law, "rise"), (years, "pop"), (sub, "rise"),
+              (track, "fade"), (fill, "sweep", fill_final),
               (VGroup(y2012, y2025), "fade")])
 
 
@@ -368,46 +349,34 @@ class S98Instructions2025(Scene):
 
 
 class S99MarketActivation(Scene):
-    """Two 3D plaques in the upper sky band over daytime Mutanabbi crowd."""
+    """Box-free typographic contrast in the upper sky band over daytime Mutanabbi crowd."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s99_market_esignature_activation.jpg", darken=0.5, tint=0.38,
+            "s99_market_esignature_activation.jpg", darken=0.44, tint=0.42,
             focus=(0.5, 0.62), sat=1.18,
             scrims=(("top", 0.97, 0.72), ("bottom", 0.5, 0.34),
-                    ("right", 0.72, 0.5), ("left", 0.72, 0.5)),
+                    ("right", 0.78, 0.52), ("left", 0.78, 0.52)),
             z_index=-10,
         )
-        exists = institutional_plaque_3d(
-            title="قانون وتعليمات",
-            subtitle="2012 ← 2025",
-            icon_name="file-earmark-check-fill",
-            width=4.85,
-            height=2.35,
-            depth=0.32,
-            accent=TEAL,
-            body_color=C.SURFACE_DEEP,
-            title_size=46,
-            subtitle_size=44,
-            tilt_deg=(8, -9),
-        )
-        frame_3d_safe(exists)
-        market = institutional_plaque_3d(
-            title="شگد ينشغل بيه بالسوق؟",
-            subtitle="ما نعرف",
-            icon_name="question-circle-fill",
-            width=4.85,
-            height=2.35,
-            depth=0.32,
-            accent=CORAL,
-            body_color=C.SURFACE_DEEP,
-            title_size=44,
-            subtitle_size=48,
-            tilt_deg=(8, 9),
-        )
-        frame_3d_safe(market)
-        pair = rtl_row(exists, market, buff=0.55)
+        exists = VGroup(
+            rtl_row(icon("file-earmark-check-fill", TEAL, 0.80),
+                    big("قانون وتعليمات", size=54, color=TEAL), buff=0.26),
+            rtl_row(
+                bignum("2012", size=50, color=CREAM),
+                Arrow(RIGHT * 0.45, LEFT * 0.45, color=TEAL, stroke_width=6, buff=0,
+                      max_tip_length_to_length_ratio=0.35),
+                bignum("2025", size=50, color=CREAM),
+                buff=0.20,
+            ),
+        ).arrange(DOWN, buff=0.26)
+        market = VGroup(
+            rtl_row(icon("question-circle-fill", CORAL, 0.80),
+                    big("شگد بالسوق؟", size=54, color=CORAL), buff=0.26),
+            big("ما نعرف", size=56, color=GOLD),
+        ).arrange(DOWN, buff=0.26)
+        pair = rtl_row(exists, market, buff=1.15)
         fit(pair, HEADLINE_MAX_WIDTH)
-        pair.to_edge(UP, buff=1.65)
+        pair.to_edge(UP, buff=2.25)
         clamp_safe(pair)
         cine(self, p, headline("التشريع وحده ما يكفي", size=64),
              [(exists, "rise"), (market, "rise")])

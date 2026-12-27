@@ -8,9 +8,9 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
 from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, badge_clear, clamp_safe,
                     fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, label_plate, load_icon, num,
+                    institutional_plaque_3d, load_icon, num,
                     qmark, reveal_text, rtl_row, transition_plate)
-from components.cards import info_card, paper_sheet
+from components.cards import paper_sheet
 from components.shot_helpers import (CH11_PLATES, H as H, W as W,
                                      shot_big as big,
                                      shot_bignum as bignum)
@@ -28,9 +28,9 @@ def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
     """Fit and position foreground content inside SMPTE 10% margins and above the
     bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
     if mob.width > max_width:
-        mob.scale(max_width / mob.width)
+        mob.scale_to_fit_width(max_width)
     if mob.height > max_height:
-        mob.scale(max_height / mob.height)
+        mob.scale_to_fit_height(max_height)
     if edge is not None:
         mob.to_corner(DOWN + edge, buff=bottom_buff)
     else:
@@ -78,7 +78,7 @@ class S87SensitiveTransfer(Scene):
         for title_txt, ic_name, color in (
             ("جغرافية", "geo-alt-fill", TEAL),
             ("سيبرانية", "shield-lock-fill", SKY),
-            ("بيانات مواطنين", "people-fill", GOLD),
+            ("مواطنين", "people-fill", GOLD),
         ):
             plaque_3d = institutional_plaque_3d(
                 title_txt,
@@ -94,13 +94,12 @@ class S87SensitiveTransfer(Scene):
             nodes.append(plaque_3d)
         geo, cyber, citizens = nodes
         nodes_row = rtl_row(geo, cyber, citizens, buff=0.48)
-        decree_inner = rtl_row(
-            load_icon("phone-fill", pack="bootstrap", color=CORAL, height=0.82),
-            big("خصوصا ويا تطبيق موحد", size=64, color=CORAL),
+        decree = rtl_row(
+            load_icon("phone-fill", pack="bootstrap", color=CORAL, height=0.78),
+            big("مع تطبيق موحد", size=64, color=CORAL),
             buff=0.34,
         )
-        fit(decree_inner, 9.8)
-        decree = label_plate(decree_inner, CORAL, pad_x=0.5, pad_y=0.24)
+        fit(decree, 9.6)
         layout = Group(nodes_row, decree).arrange(DOWN, buff=0.52)
         _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("بيانات حساسة", size=72),
@@ -116,8 +115,8 @@ class S88FearNotTransfer(Scene):
             scrims=(("top", 0.85, 0.4), ("bottom", 0.88, 0.5),
                     ("left", 0.8, 0.55)), z_index=-10,
         )
-        hero = fit(big("ضوابط قطاعية بس", size=92, color=TEAL), 5.6)
-        sub = fit(big("بلا قانون حماية عام", size=56, color=CORAL), 5.6)
+        hero = fit(big("ضوابط قطاعية", size=92, color=TEAL), 5.6)
+        sub = fit(big("بلا قانون عام", size=58, color=CORAL), 5.6)
         block = VGroup(hero, sub).arrange(DOWN, buff=0.42, aligned_edge=RIGHT)
         _place_caption_safe(block, max_width=5.6, max_height=4.4, edge=LEFT)
         cine(self, p, headline("مو النقل… الحماية", size=64),
@@ -125,36 +124,32 @@ class S88FearNotTransfer(Scene):
 
 
 class S89WhoSeesData(Scene):
-    """CCTV left; three accountability questions on 3D depth cards right."""
+    """CCTV left; three box-free accountability questions right over dark scrim."""
     def construct(self):
         p = CH11_PLATES.bleed("cctv.jpg", side="left", frac=0.5,
-                              darken=0.82, tint=0.26, z_index=-10)
+                              darken=0.72, tint=0.30, z_index=-10)
         rows = [
-            info_card(
-                t, accent=col, icon_name=ic, width=5.1, min_height=1.22,
-                title_size=42, depth_3d=True,
-            )
+            rtl_row(icon(ic, col, 0.84), big(t, size=56, color=col), buff=0.34)
             for t, col, ic in (
-                ("منو يطلع عليها؟", GOLD, "eye-fill"),
-                ("ليش يطلع عليها؟", SKY, "question-circle-fill"),
-                ("محاسبة عند التسرب؟", CORAL, "shield-exclamation"),
+                ("منو يطّلع؟", GOLD, "eye-fill"),
+                ("ليش يطّلع؟", SKY, "question-circle-fill"),
+                ("منو يتحاسب؟", CORAL, "shield-exclamation"),
             )
         ]
-        group = Group(*rows).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
-        _place_caption_safe(group, max_width=5.3, max_height=4.6, edge=RIGHT)
+        group = Group(*rows).arrange(DOWN, buff=0.58, aligned_edge=RIGHT)
+        _place_caption_safe(group, max_width=5.4, max_height=4.5, edge=RIGHT)
         cine(self, p, headline("منو يحمي بياناتنا؟", size=64),
              [(r, "rise") for r in rows])
 
 
 class S90OneRoofOneApp(Scene):
-    """One integrated server hall 4K plate with realistic 3D hardware smartphone
-    (`CH11_PLATES.phone_obj`) and 3D institutional roof plaque."""
+    """One integrated server hall 4K plate with 3D hardware smartphone and box-free typography."""
     def construct(self):
         p = CH11_PLATES.plate(
             "ch08_10/s90_unified_hall_servers.jpg",
-            darken=0.50, tint=0.42, focus=(0.52, 0.5), sat=0.95,
-            scrims=(("top", 0.72, 0.36), ("bottom", 0.74, 0.42),
-                    ("right", 0.65, 0.55)),
+            darken=0.44, tint=0.44, focus=(0.52, 0.5), sat=0.95,
+            scrims=(("top", 0.78, 0.40), ("bottom", 0.80, 0.46),
+                    ("right", 0.82, 0.60)),
             z_index=-10,
         )
         phone = CH11_PLATES.phone_obj(
@@ -164,43 +159,27 @@ class S90OneRoofOneApp(Scene):
             rim=(45, 212, 191),
             tilt=-4,
             screen_title="عراق باس",
-            screen_subtitle="تصور توضيحي",
+            screen_subtitle="تصوّر توضيحي",
         )
-        roof_plaque = institutional_plaque_3d(
-            title="تحت سقف واحد",
-            subtitle="إذا ارتبطت بتطبيق موحد",
-            icon_name="shield-lock-fill",
-            width=5.4,
-            height=2.35,
-            depth=0.34,
-            accent=GOLD,
-            body_color=C.SURFACE,
-            title_size=52,
-            subtitle_size=38,
-            tilt_deg=(8, -10),
+        roof_title = rtl_row(
+            icon("shield-lock-fill", GOLD, 0.88),
+            big("تحت سقف واحد", size=66, color=GOLD),
+            buff=0.32,
         )
-        frame_3d_safe(roof_plaque)
+        roof_sub = fit(big("بتطبيق موحد", size=48, color=CREAM), 5.0)
+        roof_plaque = Group(roof_title, roof_sub).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
 
-        badge_text = fit(
-            big("تصوّر توضيحي — مو واجهة رسمية", size=40,
-                color=ensure_contrast(C.AMBER_DARK, GOLD)),
-            4.9,
-        )
-        badge = label_plate(
-            badge_text, ensure_contrast(C.INK, GOLD, large=True),
-            pad_x=0.28, pad_y=0.17, fill=GOLD, opacity=1,
-            radius=0.30, stroke_width=3,
-        )
-        right_stack = Group(roof_plaque, badge).arrange(DOWN, buff=0.38)
+        badge = fit(big("تصوّر توضيحي", size=42, color=TEAL), 4.6)
+        right_stack = Group(roof_plaque, badge).arrange(DOWN, buff=0.48, aligned_edge=RIGHT)
 
-        layout_row = Group(phone, right_stack).arrange(RIGHT, buff=0.55)
-        _place_caption_safe(layout_row, max_width=10.5, max_height=4.65)
+        layout_row = Group(phone, right_stack).arrange(RIGHT, buff=0.75)
+        _place_caption_safe(layout_row, max_width=10.4, max_height=4.65)
 
         screen_glow = glow((45, 212, 191), 4.6, 34)
         screen_glow.shift(phone.get_center() - screen_glow.get_center())
         arrival = glow((240, 180, 41), 1.0, 48).next_to(roof_plaque, UP, buff=0.25)
-        cine(self, p, headline("وين تروح البيانات؟", size=52),
-             [(roof_plaque, "grow"), (Group(phone, badge), "grow"),
+        cine(self, p, headline("وين تروح البيانات؟", size=54),
+             [(roof_plaque, "rise"), (Group(phone, badge), "grow"),
               (screen_glow, "fade"), (arrival, "pop")],
              head_x=0.55, head_max_width=7.0)
 
@@ -233,13 +212,13 @@ class S91DraftOnly(Scene):
         )
 
         app = rtl_row(icon("phone-fill", TEAL, 0.88),
-                      big("عراق باس قد يربط الدوائر", size=48, color=TEAL),
+                      big("تطبيق موحد", size=54, color=TEAL),
                       buff=0.34)
         law = rtl_row(icon("file-earmark-x-fill", CORAL, 0.88),
-                      big("لا قانون حماية منشور", size=48, color=CORAL),
+                      big("بلا قانون حماية", size=54, color=CORAL),
                       buff=0.34)
         reg = rtl_row(icon("shield-exclamation", GOLD, 0.88),
-                      big("ولا جهة رقابة معلنة", size=48, color=GOLD),
+                      big("بلا جهة رقابة", size=54, color=GOLD),
                       buff=0.34)
         facts = VGroup(app, law, reg).arrange(DOWN, buff=0.68, aligned_edge=RIGHT)
         fit(facts, 6.2)
@@ -339,40 +318,32 @@ class S92bDataGovernance(Scene):
         date = rtl_row(bignum("17", size=58, color=GOLD),
                        big("كانون الأول", size=44, color=CREAM),
                        bignum("2026", size=58, color=GOLD), buff=0.30)
-        fit(date, 4.6)
-        doc_plaque = institutional_plaque_3d(
-            title="الإطار الوطني لحوكمة البيانات",
-            subtitle="أُقرّت وثيقة اللجنة العليا",
-            icon_name="file-earmark-check-fill",
-            width=7.4,
-            height=2.15,
-            depth=0.32,
-            accent=TEAL,
-            body_color=C.SURFACE,
-            title_size=46,
-            subtitle_size=38,
-            tilt_deg=(8, -8),
+        fit(date, 4.8)
+        doc_plaque = rtl_row(
+            icon("file-earmark-check-fill", TEAL, 0.88),
+            big("حوكمة البيانات", size=62, color=TEAL),
+            buff=0.34,
         )
-        frame_3d_safe(doc_plaque)
-        not_law = rtl_row(icon("shield-exclamation", CORAL, 0.88),
-                          big("مو قانون حماية نافذ", size=48, color=CORAL),
-                          buff=0.36)
+        fit(doc_plaque, 6.8)
+        not_law = rtl_row(icon("shield-exclamation", CORAL, 0.84),
+                          big("مو قانون نافذ", size=52, color=CORAL),
+                          buff=0.34)
         fit(not_law, 6.8)
-        binding = big("قراراتها ملزمة للوزارات؟", size=48, color=GOLD)
-        fit(binding, 6.8)
+        binding = fit(big("ملزمة للوزارات؟", size=52, color=GOLD), 6.8)
 
-        stack = Group(date, doc_plaque, not_law, binding).arrange(DOWN, buff=0.30)
-        date.align_to(doc_plaque, RIGHT)
+        stack = Group(date, doc_plaque, not_law, binding).arrange(
+            DOWN, buff=0.40, aligned_edge=RIGHT,
+        )
 
         portrait = framed_portrait_clean(
             "علي الزيدي.png", 2.65, 3.25, border=GOLD, border_width=10, focus=(0.5, 0.22),
         )
-        chair_lbl = fit(big("برئاسة علي الزيدي", size=40, color=GOLD), 2.8)
-        chair_col = Group(portrait, chair_lbl).arrange(DOWN, buff=0.16)
+        chair_lbl = fit(big("علي الزيدي", size=44, color=GOLD), 2.8)
+        chair_col = Group(portrait, chair_lbl).arrange(DOWN, buff=0.18)
 
-        row = Group(stack, chair_col).arrange(RIGHT, buff=0.45)
-        _place_caption_safe(row, max_width=10.5, max_height=4.65)
-        cine(self, p, headline("اجتماع اللجنة العليا", size=64),
-             [(portrait, "grow"), (chair_lbl, "rise"), (date, "rise"), (doc_plaque, "grow"),
+        row = Group(stack, chair_col).arrange(RIGHT, buff=0.65)
+        _place_caption_safe(row, max_width=10.4, max_height=4.65)
+        cine(self, p, headline("اللجنة العليا", size=64),
+             [(portrait, "grow"), (chair_lbl, "rise"), (date, "rise"), (doc_plaque, "rise"),
               (not_law, "rise"), (binding, "pop")],
              head_x=1.9, head_max_width=8.2)

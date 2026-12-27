@@ -10,11 +10,11 @@ from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                play_pill_rehook as _play_rehook_beat,
                                show_cued as show)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, bar_chart_3d, clamp_safe,
-                    frame_3d_safe, headline, institutional_plaque_3d, pill,
+                    frame_3d_safe, headline,
                     radial_gauge_3d, rtl_row)
 from components.shot_helpers import (CH02_PLATES, SMPTE_SIDE_BUFF,
                                      SMPTE_TOP_BUFF, bar_rect as bar,
-                                     clamp_container, path_mob, plaque,
+                                     clamp_container, path_mob,
                                      question_row, shot_big as big,
                                      shot_bignum as bignum,
                                      shot_counter as counter, support_icon)
@@ -42,18 +42,17 @@ class S21TradeJump(Scene):
     def construct(self):
         columns = [
             ("4", 4.0, MUTED, False,
-             rtl_row(big("تشرين الأول", size=46, color=CREAM),
-                     bignum("2026", size=48, color=CREAM), buff=0.18),
-             big("بلا سنة محددة", size=42, color=MUTED)),
+             rtl_row(big("تشرين الأول", size=44, color=CREAM),
+                     bignum("2026", size=46, color=CREAM), buff=0.18),
+             big("بلا سنة", size=40, color=MUTED)),
             ("5.5", 5.5, CREAM, False,
-             rtl_row(bignum("4", size=48, color=CREAM),
-                     big("تشرين الثاني", size=46, color=CREAM), buff=0.18),
-             rtl_row(big("عن", size=44, color=CREAM),
-                     bignum("2025", size=48, color=CREAM), buff=0.16)),
+             rtl_row(bignum("4", size=46, color=CREAM),
+                     big("تشرين الثاني", size=44, color=CREAM), buff=0.18),
+             bignum("2025", size=46, color=CREAM)),
             ("5.6", 5.6, GOLD, True,
-             rtl_row(bignum("23", size=48, color=GOLD),
-                     big("تشرين الثاني", size=46, color=GOLD), buff=0.18),
-             big("بلا سنة مكررة", size=42, color=GOLD)),
+             rtl_row(bignum("23", size=46, color=GOLD),
+                     big("تشرين الثاني", size=44, color=GOLD), buff=0.18),
+             big("بلا سنة", size=40, color=GOLD)),
         ]
         unit = _fit_w(
             rtl_row(big("التجارة الإلكترونية", size=50, color=CREAM),
@@ -112,12 +111,11 @@ class S21TradeJump(Scene):
                       (label + "v", Group(val, date, qual, *extra), "count")]
 
         verdict = _fit_w(
-            rtl_row(big("خبر", size=42, color=CORAL),
-                    bignum("21", size=46, color=CORAL),
-                    big("بالدينار — خطأ وحدة", size=42, color=CORAL), buff=0.18),
+            rtl_row(big("بالدينار", size=46, color=CORAL),
+                    big("— خطأ وحدة", size=46, color=CORAL), buff=0.18),
             10.2,
         )
-        verdict.to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        verdict.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_container(verdict, max_width=10.4)
 
         plate_mob = CH02_PLATES.ext_plate(
@@ -161,21 +159,13 @@ class S21bDinarConversion(Scene):
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.8, alpha=85)
         halo.move_to(result.get_center())
 
-        foot = institutional_plaque_3d(
-            title="سعر المركزي 2025",
-            subtitle="1,310 دينار للدولار",
-            icon_name="currency-exchange",
-            width=5.4,
-            height=1.55,
-            depth=0.24,
-            accent=TEAL,
-            body_color=C.SURFACE_DEEP,
-            title_size=40,
-            subtitle_size=38,
-            tilt_deg=(8, -8),
+        foot = rtl_row(
+            support_icon("currency-exchange", TEAL, 0.56),
+            big("سعر المركزي", size=44, color=TEAL),
+            bignum("1,310", size=48, color=GOLD),
+            buff=0.22,
         )
-        frame_3d_safe(foot)
-        foot.next_to(equation, DOWN, buff=0.42)
+        foot.next_to(equation, DOWN, buff=0.52)
         clamp_safe(foot)
 
         plate_mob = CH02_PLATES.ext_plate(
@@ -194,80 +184,33 @@ class S21bDinarConversion(Scene):
 # ------------------------------------------------------------------ S23
 
 
-def _notification_card(width=3.08, height=3.72, band_h=0.62):
-    """High-contrast notification card with top alert header and bell icon."""
-    card = Rectangle(
-        width=width, height=height,
-        fill_color=C.CREAM, fill_opacity=0.98,
-        stroke_color=C.DANGER, stroke_width=6,
-    )
-    band = Rectangle(
-        width=width - 0.03, height=band_h,
-        fill_color=C.DANGER, fill_opacity=0.97, stroke_width=0,
-    )
-    band.align_to(card, UP).shift(DOWN * 0.015)
-    bell = support_icon("bell-fill", C.CREAM, band_h - 0.18)
-    bell.move_to(band.get_center()).align_to(band, RIGHT).shift(LEFT * 0.28)
-    label = big("تنبيه", size=40, color=C.CREAM)
-    label.next_to(bell, LEFT, buff=0.20)
-    return Group(card, band, bell, label)
-
-
 class S23AppTaxLaw(Scene):
-    """Real phone notification card paired with 3D constitutional no-tax-without-law plaque."""
+    """Box-free typographic contrast: app taxes & fees vs constitutional no-tax-without-law."""
     def construct(self):
-        tilt = -0.16
-        danger_on_cream = ensure_contrast(C.DANGER, C.CREAM)
-        danger_on_dark = ensure_contrast(C.DANGER_LIGHT, C.SURFACE_DEEP)
-        ink_on_cream = ensure_contrast(C.AMBER_DARK, C.CREAM)
+        bell = support_icon("bell-fill", CORAL, 0.85)
+        tax_lab = _fit_w(big("ضرائب التطبيقات", size=62, color=CREAM), 4.6)
+        fee_lab = _fit_w(big("رسوم عالمية", size=54, color=GOLD), 4.2)
+        right_col = Group(bell, tax_lab, fee_lab).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
 
-        card = _notification_card(width=2.95, height=3.55)
-        stamp = institutional_plaque_3d(
-            title="لا فرض بلا قانون",
-            subtitle="قاعدة دستورية",
-            icon_name="bank2",
-            width=4.15,
-            height=1.88,
-            depth=0.26,
-            accent=danger_on_dark,
-            body_color=C.SURFACE_DEEP,
-            title_size=40,
-            subtitle_size=38,
-            tilt_deg=(10, -10),
-        )
-        frame_3d_safe(stamp)
-        pair = Group(card, stamp).arrange(RIGHT, buff=1.15).move_to(ORIGIN)
-        clamp_container(pair)
-        center = card.get_center()
-        halo = CH02_PLATES.glow_mob((251, 113, 133), width=6.2, alpha=70)
-        halo.move_to(center)
+        bank_ic = support_icon("bank2", CORAL, 0.95)
+        law_lab = _fit_w(big("لا فرض بلا قانون", size=68, color=CORAL), 5.0)
+        law_rule = bar(4.2, 0.09, CORAL)
+        stamp = Group(bank_ic, law_lab, law_rule).arrange(DOWN, buff=0.30)
 
-        tax_lab = _fit_w(big("ضرائب التطبيقات", size=58, color=ink_on_cream), 2.75)
-        tax_sub = _fit_w(big("دعم مباشر", size=54, color=danger_on_cream), 2.4)
-        divider = Line(LEFT * 1.15, RIGHT * 1.15,
-                       color=danger_on_cream, stroke_width=5, stroke_opacity=0.88)
-        fee_lab = _fit_w(big("رسوم عالمية", size=56, color=ink_on_cream), 2.6)
-        fee_note = _fit_w(big("منقول عنه", size=48, color=danger_on_cream), 2.4)
-
-        content = Group(tax_lab, tax_sub, divider, fee_lab, fee_note).arrange(DOWN, buff=0.20)
-        content.move_to(center).shift(DOWN * 0.22)
-        note = Group(halo, card)
-        note.rotate(tilt, about_point=center)
-        content.rotate(tilt, about_point=center)
-        note._from_shift = RIGHT * 1.6
-
-        lab_r = Group(tax_lab, tax_sub)
-        lab_l = Group(divider, fee_lab, fee_note)
+        pair = Group(stamp, right_col).arrange(RIGHT, buff=1.15).move_to(ORIGIN)
+        clamp_container(pair, max_width=10.4)
+        halo = CH02_PLATES.glow_mob((251, 113, 133), width=6.2, alpha=75)
+        halo.move_to(stamp.get_center())
 
         plate_mob = CH02_PLATES.ext_plate(
-            "ch08_10/phone_blank.jpg", darken=0.64, tint=0.3, sat=1.12,
+            "ch08_10/phone_blank.jpg", darken=0.48, tint=0.34, sat=1.12,
             crop=(0.02, 0.16, 0.894, 0.814),
-            scrims=(("bottom", 0.86, 0.44), ("top", 0.6, 0.34),
-                    ("right", 0.5, 0.42), ("left", 0.45, 0.4)),
+            scrims=(("bottom", 0.90, 0.52), ("top", 0.78, 0.44),
+                    ("right", 0.80, 0.52), ("left", 0.80, 0.52)),
         )
         show(self, "S23", plate_mob, None,
-             [("فرض", note, "from"),
-              ("ضرائب", lab_r, "rise"), ("رسوم", lab_l, "rise"),
+             [("فرض", Group(halo, bell), "fade"),
+              ("ضرائب", tax_lab, "rise"), ("رسوم", fee_lab, "rise"),
               ("بقانون", stamp, "stamp")])
 
 
@@ -286,12 +229,8 @@ class S24SocialAds(Scene):
         halo = CH02_PLATES.glow_mob((255, 190, 110), width=6.6, alpha=72)
         halo.move_to(right_col.get_center())
 
-        empty = _fit_w(
-            VGroup(big("بلا مكاتب محلية", size=64, color=CORAL),
-                   big("معلنة بالعراق", size=64, color=CORAL)).arrange(DOWN, buff=0.18),
-            5.4,
-        )
-        empty.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        empty = _fit_w(big("بلا مكاتب محلية", size=68, color=CORAL), 5.4)
+        empty.to_edge(LEFT, buff=SMPTE_SIDE_BUFF).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(empty)
 
         stream = Arrow(
@@ -457,7 +396,7 @@ class S26MarketReality(Scene):
 # ------------------------------------------------------------------ S29
 
 
-def _funnel_segment(x_right, x_left, h_right, h_left, opacity=0.92, cy=-0.35):
+def _funnel_segment(x_right, x_left, h_right, h_left, opacity=0.92, cy=-0.35, show_mark=True):
     """Native Manim gold dollar-funnel trapezoid segment (zero raw PIL)."""
     pts = [
         [x_left, cy - h_left / 2, 0],
@@ -470,6 +409,8 @@ def _funnel_segment(x_right, x_left, h_right, h_left, opacity=0.92, cy=-0.35):
         stroke_color=C.GOLD_LIGHT, stroke_width=3.5,
     )
     sheen = Line(pts[3], pts[2], color=CREAM, stroke_width=3, stroke_opacity=0.65)
+    if not show_mark:
+        return VGroup(body, sheen)
     mark = bignum(
         "$",
         size=int(max(38, min(h_right, h_left) * 34)),
@@ -482,80 +423,71 @@ def _funnel_segment(x_right, x_left, h_right, h_left, opacity=0.92, cy=-0.35):
 class S29TheMath(Scene):
     """RTL gold dollar funnel: $5.6B through 10% margin and 15% tax gates to $84M / $168M."""
     def construct(self):
-        seg1 = _funnel_segment(5.3, 1.6, 2.25, 1.40, opacity=0.92, cy=-0.32)
+        seg1 = _funnel_segment(5.3, 1.6, 2.25, 1.40, opacity=0.92, cy=-0.32, show_mark=False)
         seg2 = _funnel_segment(1.6, -1.9, 1.40, 0.74, opacity=0.86, cy=-0.32)
         seg3 = _funnel_segment(-1.9, -5.1, 0.74, 0.34, opacity=0.80, cy=-0.32)
 
-        top = VGroup(
-            bignum("5.6", size=60, color=GOLD),
-            big("مليار دولار", size=38, color=GOLD),
+        on_gold = ensure_contrast(C.INK, GOLD)
+        start_node = VGroup(
+            bignum("5.6", size=66, color=on_gold),
+            big("مليار دولار", size=40, color=on_gold),
         ).arrange(DOWN, buff=0.06)
-        pl = plaque(top.width + 0.40, top.height + 0.28, color=GOLD)
-        start_node = VGroup(pl, top)
 
         def gate(seg_left_edge, height, color, label, pct, sub=None,
-                 label_size=38, pct_size=46, sub_size=38, tag_shift=0.0, tag_buff=0.48):
+                 label_size=40, pct_size=48, sub_size=38, tag_shift=0.0, tag_buff=0.48):
             bar_m = bar(0.22, height, color, opacity=0.96)
             bar_m.move_to(seg_left_edge)
             lab = rtl_row(big(label, size=label_size, color=color),
                           pct_num(pct, size=pct_size, color=color), buff=0.16)
             if sub is not None:
                 lab = VGroup(lab, big(sub, size=sub_size, color=CREAM)).arrange(DOWN, buff=0.06)
-            tag_pl = plaque(lab.width + 0.28, lab.height + 0.26, color=color)
-            tag = VGroup(tag_pl, lab)
-            tag.next_to(bar_m, UP, buff=tag_buff).shift(RIGHT * tag_shift)
-            clamp_safe(tag)
-            return Group(bar_m, tag)
+            lab.next_to(bar_m, UP, buff=tag_buff).shift(RIGHT * tag_shift)
+            clamp_safe(lab)
+            return Group(bar_m, lab)
 
         gate1 = gate(seg1.get_left(), 1.72, TEAL, "هامش", "10",
-                     label_size=38, pct_size=40, tag_shift=1.95, tag_buff=0.82)
-        start_node.next_to(gate1[0], RIGHT, buff=0.18).set_y(seg1.get_center()[1])
+                     label_size=40, pct_size=44, tag_shift=1.95, tag_buff=0.82)
+        start_node.next_to(gate1[0], RIGHT, buff=0.22).set_y(seg1.get_center()[1])
         clamp_safe(start_node)
-        gate2 = gate(seg2.get_left(), 1.08, CORAL, "ضريبة شركات", "15",
-                     sub="افتراض عام", label_size=38, pct_size=38, sub_size=38,
+        gate2 = gate(seg2.get_left(), 1.08, CORAL, "ضريبة", "15",
+                     label_size=40, pct_size=44,
                      tag_shift=0.95, tag_buff=1.18)
 
-        result_inner = VGroup(
+        result = VGroup(
             rtl_row(
-                bignum("=", size=48, color=CREAM),
-                counter(84, size=70, color=GOLD, decimals=0),
+                bignum("=", size=52, color=CREAM),
+                counter(84, size=76, color=GOLD, decimals=0),
                 buff=0.12,
             ),
-            big("مليون دولار", size=38, color=GOLD),
+            big("مليون دولار", size=40, color=GOLD),
         ).arrange(DOWN, buff=0.04)
-        result_pl = plaque(result_inner.width + 0.28, result_inner.height + 0.22, color=GOLD)
-        result = Group(result_pl, result_inner)
-        # Keep top plaques strictly non-overlapping left-to-right above the funnel
+        # Keep top labels strictly non-overlapping left-to-right above the funnel
         result.next_to(seg3, UP, buff=0.45).align_to(seg3, LEFT)
-        gate2[1].next_to(result, RIGHT, buff=0.14).align_to(result, DOWN)
-        gate1[1].next_to(gate2[1], RIGHT, buff=0.14).align_to(gate2[1], DOWN)
+        gate2[1].next_to(result, RIGHT, buff=0.45).align_to(result, DOWN)
+        gate1[1].next_to(gate2[1], RIGHT, buff=0.45).align_to(gate2[1], DOWN)
         top_plaques = Group(result, gate2[1], gate1[1])
         top_plaques.set_x(0.0).next_to(Group(seg1, seg2, seg3), UP, buff=0.38)
-        clamp_container(top_plaques, max_width=10.8)
+        clamp_container(top_plaques, max_width=10.4)
         clamp_safe(top_plaques)
         halo = CH02_PLATES.glow_mob((240, 180, 41), width=4.4, alpha=110)
         halo.move_to(result.get_center())
 
-        scen = big("سيناريو افتراضي", size=38, color=CREAM)
-        scen_pl = plaque(scen.width + 0.34, scen.height + 0.26, color=GOLD)
-        scenario = Group(scen_pl, scen)
+        scenario = big("سيناريو افتراضي", size=42, color=CREAM)
 
         alt_arrow = Arrow(
             RIGHT * 0.22, LEFT * 0.26, color=TEAL, stroke_width=6, buff=0,
             max_tip_length_to_length_ratio=0.38,
         )
-        alt_text = rtl_row(
-            big("هامش", size=38, color=TEAL),
-            pct_num("20", size=40, color=TEAL),
+        alt_card = rtl_row(
+            big("هامش", size=42, color=TEAL),
+            pct_num("20", size=44, color=TEAL),
             alt_arrow,
-            bignum("168", size=42, color=GOLD),
-            big("مليون", size=38, color=CREAM),
-            buff=0.12,
+            bignum("168", size=46, color=GOLD),
+            big("مليون", size=42, color=CREAM),
+            buff=0.14,
         )
-        alt_pl = plaque(alt_text.width + 0.34, alt_text.height + 0.26, color=TEAL)
-        alt_card = Group(alt_pl, alt_text)
-        bottom_row = Group(alt_card, scenario).arrange(RIGHT, buff=0.24)
-        clamp_container(bottom_row, max_width=10.8)
+        bottom_row = Group(alt_card, scenario).arrange(RIGHT, buff=0.65)
+        clamp_container(bottom_row, max_width=10.4)
         bottom_row.set_x(0).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(bottom_row)
 
@@ -606,7 +538,7 @@ class S29bImpossible840(Scene):
         )
         frame_3d_safe(gauge)
         mid_row = Group(hero, gauge).arrange(RIGHT, buff=0.85).next_to(hdr, DOWN, buff=0.24)
-        clamp_container(mid_row, max_width=10.6)
+        clamp_container(mid_row, max_width=10.4)
         halo = CH02_PLATES.glow_mob((251, 113, 133), width=7.2, alpha=95)
         halo.move_to(hero.get_center())
 
@@ -689,17 +621,9 @@ class S22OutsideTax(Scene):
                      Dot(end, radius=0.14, color=MUTED))
         clamp_safe(arcs)
 
-        abroad = _fit_w(
-            VGroup(big("مراكز وتطبيقات", size=50, color=CREAM),
-                   big("خارج العراق", size=48, color=CREAM)).arrange(DOWN, buff=0.18),
-            4.8,
-        )
-        tax = _fit_w(
-            VGroup(big("أغلبها عملياً", size=52, color=CORAL),
-                   big("خارج التحصيل", size=52, color=CORAL)).arrange(DOWN, buff=0.16),
-            4.6,
-        )
-        bottom_row = Group(abroad, tax).arrange(RIGHT, buff=1.15).to_edge(DOWN, buff=SMPTE_TOP_BUFF)
+        abroad = _fit_w(big("خارج العراق", size=56, color=CREAM), 4.8)
+        tax = _fit_w(big("خارج التحصيل", size=56, color=CORAL), 4.6)
+        bottom_row = Group(abroad, tax).arrange(RIGHT, buff=1.35).to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_container(bottom_row)
 
         show(self, "S22", plate_mob, headline("تشتغل من برّه", size=66),
@@ -745,40 +669,31 @@ class S27SavingClaim(Scene):
 
 
 class S28SalesNotProfit(Scene):
-    """Bank card on laptop full bleed, ≠ hero, and two glass plaques (sales vs net profit)."""
+    """Bank card on laptop full bleed, ≠ hero, and box-free sales vs net profit typography."""
     def construct(self):
-        sales_lab = VGroup(
-            money("5.6", "مليار دولار", GOLD, size=50),
-            big("مبيعات سنة واحدة", size=38, color=CREAM),
-        ).arrange(DOWN, buff=0.16)
-        pl_r = plaque(max(4.65, sales_lab.width + 0.48), 2.25, color=GOLD)
-        sales_card = VGroup(pl_r, sales_lab)
+        sales = VGroup(
+            money("5.6", "مليار دولار", GOLD, size=58),
+            big("مبيعات", size=48, color=CREAM),
+            bar(3.4, 0.08, GOLD),
+        ).arrange(DOWN, buff=0.22)
 
-        profit_lab = VGroup(
-            big("الربح الصافي", size=40, color=CREAM),
-            big("عليه الضريبة فقط", size=38, color=TEAL),
-        ).arrange(DOWN, buff=0.16)
-        pl_l = plaque(max(4.65, profit_lab.width + 0.48), 2.25, color=TEAL)
-        profit = VGroup(pl_l, profit_lab)
+        profit = VGroup(
+            big("الربح الصافي", size=54, color=CREAM),
+            big("وعاء الضريبة", size=48, color=TEAL),
+            bar(3.4, 0.08, TEAL),
+        ).arrange(DOWN, buff=0.22)
 
-        cards = Group(profit, sales_card).arrange(RIGHT, buff=0.90).to_edge(DOWN, buff=SMPTE_TOP_BUFF)
-        clamp_container(cards, max_width=10.8)
-
-        badge_tx = _fit_w(big("افتراض للمقارنة", size=38, color=C.CREAM), 2.8)
-        badge = pill(badge_tx, CORAL, pad_x=0.38, pad_y=0.16,
-                     fill=CORAL, opacity=0.97, stroke_width=0)
-        badge.next_to(sales_card, UP, buff=-0.24)
-        clamp_safe(badge)
-        sales = Group(sales_card, badge)
-
-        neq = bignum("≠", size=190, color=CORAL).move_to(ORIGIN).shift(UP * 0.25)
+        neq = bignum("≠", size=190, color=CORAL)
+        row = Group(profit, neq, sales).arrange(RIGHT, buff=0.85)
+        row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.35)
+        clamp_container(row, max_width=10.4)
         halo = CH02_PLATES.glow_mob((251, 113, 133), width=5.4, alpha=110)
         halo.move_to(neq.get_center())
 
         plate_mob = CH02_PLATES.ext_plate(
-            "card_laptop.jpg", darken=0.62, tint=0.28,
+            "card_laptop.jpg", darken=0.46, tint=0.34,
             focus=(0.45, 0.5), sat=1.14,
-            scrims=(("bottom", 0.88, 0.48), ("top", 0.76, 0.42)),
+            scrims=(("bottom", 0.92, 0.56), ("top", 0.80, 0.44)),
         )
         show(self, "S28", plate_mob, headline("مبيعات مو أرباح", size=72),
              [("خمسة", sales, "rise"), ("مو", halo, "fade"),

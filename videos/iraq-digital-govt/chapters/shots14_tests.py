@@ -1,6 +1,6 @@
 """Chapter 14 (S111-S124) — the three practical tests, verdict & YouTube end-bridge."""
 
-from manim import DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, Rectangle, Scene, VGroup
+from manim import DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject, Dot, Group, Line, Scene, VGroup
 
 from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
                                cine_linear_hud as cine,
@@ -10,7 +10,7 @@ from components.layout import SAFE_X, SAFE_Y
 from pipeline.common import (CORAL, GOLD, HEADLINE_MAX_WIDTH, SKY, TEAL, VIOLET,
                     arabic_question, clamp_safe, converge_arrow, divider, fit,
                     frame_3d_safe, headline, icon, institutional_plaque_3d,
-                    label_plate, load_icon, rtl_row, secondary_lines)
+                    load_icon, rtl_row)
 from components.charts import rtl_timeline_3d
 from components.shot_helpers import (CH11_PLATES,
                                      shot_big as big, shot_bignum as bignum)
@@ -26,9 +26,9 @@ def _place_caption_safe(mob, *, max_width=10.8, max_height=4.65, edge=None,
     """Fit and position foreground content inside SMPTE 10% margins and above the
     bottom-15% closed-caption zone (y >= -2.75 > -2.80)."""
     if mob.width > max_width:
-        mob.scale(max_width / mob.width)
+        mob.scale_to_fit_width(max_width)
     if mob.height > max_height:
-        mob.scale(max_height / mob.height)
+        mob.scale_to_fit_height(max_height)
     if edge is not None:
         mob.to_corner(DOWN + edge, buff=bottom_buff)
     else:
@@ -67,21 +67,13 @@ class S111ThreeTests(Scene):
             ("pexels_6282081.jpg", (0.58, 0.55), VIOLET, "3", "معاملة بالموبايل", "phone-fill"),
         ]:
             card = photo_card(name, 3.45, 3.10, focal=focal, border=color)
-            badge_3d = institutional_plaque_3d(
-                text,
-                value_text=number,
-                icon_name=None,
-                width=3.45,
-                height=1.45,
-                depth=0.26,
-                accent=color,
-                title_size=42,
-                value_size=46,
-                tilt_deg=(8, -8),
+            label_row = fit(
+                rtl_row(bignum(number, size=54, color=color),
+                        big(text, size=44, color=CREAM), buff=0.22),
+                3.45,
             )
-            frame_3d_safe(badge_3d)
             ic_badge = load_icon(ic_name, pack="bootstrap", color=color, height=0.44)
-            panels.append(Group(ic_badge, card, badge_3d).arrange(DOWN, buff=0.18))
+            panels.append(Group(ic_badge, card, label_row).arrange(DOWN, buff=0.22))
 
         row = Group(*reversed(panels)).arrange(RIGHT, buff=0.38)
         _place_caption_safe(row, max_width=10.8, max_height=4.65)
@@ -119,23 +111,18 @@ class S112FeasibilityStudy(Scene):
         q = arabic_question(size=220, color=GOLD)
         docs_row = Group(left_doc, q, right_doc).arrange(RIGHT, buff=0.42)
 
-        demands_t = fit(
+        demands = fit(
             rtl_row(
-                big("دليل التقدم:", size=56, color=GOLD),
-                big("مصدر الوعد وبدايته", size=56, color=CREAM),
-                big("·", size=56, color=GOLD),
-                big("مسودة القانون", size=56, color=CREAM),
-                big("·", size=56, color=GOLD),
-                big("الكلفة والميزانية", size=56, color=CREAM),
-                buff=0.32,
+                big("مسودة القانون", size=50, color=CREAM),
+                big("·", size=50, color=GOLD),
+                big("الكلفة والميزانية", size=50, color=CREAM),
+                big("·", size=50, color=GOLD),
+                big("دراسة الجدوى", size=50, color=GOLD),
+                buff=0.30,
             ),
-            HEADLINE_MAX_WIDTH + 0.2,
+            HEADLINE_MAX_WIDTH,
         )
-        demands = label_plate(
-            demands_t, GOLD, pad_x=0.36, pad_y=0.24, fill=C.BG,
-            opacity=0.94, radius=0.26, stroke_width=3.5,
-        )
-        layout = Group(docs_row, demands).arrange(DOWN, buff=0.36)
+        layout = Group(docs_row, demands).arrange(DOWN, buff=0.42)
         _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("الدراسة والجدوى: وثيقتان؟", size=68),
              [(right_doc, "rise"), (left_doc, "rise"), (q, "pop"), (demands, "rise")])
@@ -155,8 +142,8 @@ class S113DraftDeadline(Scene):
             VGroup(
                 rtl_row(bignum("3", size=230, color=GOLD),
                         big("أشهر", size=84, color=GOLD), buff=0.4),
-                big("وعد منقول… بلا بداية ثابتة", size=58, color=CREAM),
-                big("مو موعد قانوني ملزم", size=54, color=CORAL),
+                big("بلا بداية ثابتة", size=60, color=CREAM),
+                big("مو موعد ملزم", size=56, color=CORAL),
             ).arrange(DOWN, buff=0.45),
             8.6,
         )
@@ -184,21 +171,15 @@ class S114HundredDayPlan(Scene):
         )
         frame_3d_safe(tl)
         fit(tl, HEADLINE_MAX_WIDTH)
-        plan = institutional_plaque_3d(
-            title="خطة 100 يوم",
-            subtitle="مشروطة ببداية معلنة ونتائج قابلة للقياس",
-            icon_name="calendar-check-fill",
-            width=7.6,
-            height=1.75,
-            depth=0.28,
-            accent=SKY,
-            body_color=C.SURFACE_DEEP,
-            title_size=50,
-            subtitle_size=38,
-            tilt_deg=(8, -8),
+        plan = fit(
+            rtl_row(
+                icon("calendar-check-fill", SKY, 0.78),
+                big("مشروطة ببداية معلنة", size=54, color=SKY),
+                buff=0.32,
+            ),
+            HEADLINE_MAX_WIDTH,
         )
-        frame_3d_safe(plan)
-        stack = Group(tl, plan).arrange(DOWN, buff=0.38)
+        stack = Group(tl, plan).arrange(DOWN, buff=0.48)
         _place_caption_safe(stack, max_width=10.5, max_height=4.65)
         head114 = rtl_row(
             big("خطة", size=70, color=C.TEXT),
@@ -224,17 +205,13 @@ class S115DraftMustSettle(Scene):
                           focal=(0.55, 0.45), border=GOLD)
         center_col = Group(centre, card).arrange(DOWN, buff=0.38)
 
-        def _auth_plate(color, text):
-            lab = fit(big(text, size=40, color=color), 2.85)
-            return label_plate(
-                lab, color, pad_x=0.28, pad_y=0.18, fill=C.SURFACE_DEEP,
-                opacity=0.85, radius=0.16, stroke_width=3,
-            )
+        def _auth_label(color, text):
+            return fit(big(text, size=48, color=color), 3.0)
 
-        p_comms = _auth_plate(SKY, "الاتصالات")
-        p_cbi = _auth_plate(TEAL, "البنك المركزي")
-        p_cmc = _auth_plate(VIOLET, "الإعلام والاتصالات")
-        p_krg = _auth_plate(GOLD, "الإقليم")
+        p_comms = _auth_label(SKY, "الاتصالات")
+        p_cbi = _auth_label(TEAL, "البنك المركزي")
+        p_cmc = _auth_label(VIOLET, "الإعلام والاتصالات")
+        p_krg = _auth_label(GOLD, "الإقليم")
 
         right_col = Group(p_comms, p_cbi).arrange(DOWN, buff=1.35)
         left_col = Group(p_cmc, p_krg).arrange(DOWN, buff=1.35)
@@ -288,11 +265,7 @@ class S117PrepareNotPublish(Scene):
 
         def path(icon_name, color, condition, verdict):
             cond = VGroup(*[big(t, size=60, color=CREAM) for t in condition]).arrange(DOWN, buff=0.18)
-            verd = label_plate(
-                big(verdict, size=64, color=color), color,
-                pad_x=0.45, pad_y=0.21, fill=C.SHADOW, opacity=0.92,
-                radius=0.16, stroke_width=2.5,
-            )
+            verd = big(verdict, size=64, color=color)
             col = Group(
                 icon(icon_name, color, 1.22),
                 cond,
@@ -359,54 +332,34 @@ class S118TransparentAccount(Scene):
                     ("right", 0.86, 0.6)),
             z_index=-10,
         )
-        card_w, photo_h, label_h = 5.2, 3.55, 1.55
+        card_w, photo_h = 4.9, 3.35
         hero_card = photo_card(
             "s118_savings_150m_dollars.jpg", card_w, photo_h,
             focal=(0.5, 0.42), border=GOLD, darken=0.98,
         )
-        label_zone = Rectangle(
-            width=card_w, height=label_h, fill_color=C.SURFACE_DEEP,
-            fill_opacity=1, stroke_color=GOLD, stroke_width=3.5, stroke_opacity=0.95,
-        )
-        label_zone.next_to(hero_card[1], DOWN, buff=0)
-        gold_rule = divider(color=GOLD, width=card_w, stroke_width=6, opacity=1.0)
-        gold_rule.align_to(label_zone, UP)
         hero_text = fit(
-            rtl_row(bignum("150", size=122, color=GOLD),
-                    big("مليون دولار", size=62, color=CREAM), buff=0.34),
-            4.7,
+            rtl_row(bignum("150", size=112, color=GOLD),
+                    big("مليون دولار", size=58, color=CREAM), buff=0.30),
+            4.8,
         )
-        hero_text.shift(label_zone.get_center() - hero_text.get_center())
-        hero = Group(hero_card, label_zone, gold_rule, hero_text)
+        hero = Group(hero_card, hero_text).arrange(DOWN, buff=0.24)
 
-        definition_t = fit(
-            VGroup(
-                big("تعريف مكتوب للثانية بعد النفط", size=52, color=GOLD),
-                big("وسنة هدف؟", size=52, color=C.TEAL_LIGHT),
-            ).arrange(DOWN, buff=0.22, aligned_edge=RIGHT),
-            5.8,
-        )
-        def_group = label_plate(
-            definition_t, GOLD, pad_x=0.36, pad_y=0.24, fill=C.SURFACE,
-            opacity=0.94, radius=0.20, stroke_width=3.5,
-        )
-        rule = divider(color=CREAM, width=6.0, stroke_width=5, opacity=0.8)
-        badge_t = fit(big("بلا مدة ولا منهجية", size=60, color=C.SURFACE_DEEP), 5.6)
-        badge_grp = label_plate(
-            badge_t, CREAM, pad_x=0.36, pad_y=0.22, fill=GOLD,
-            opacity=1.0, radius=0.24, stroke_width=3,
-        )
+        def_group = fit(big("تعريف الثانية بعد النفط؟", size=52, color=GOLD), 5.6)
+        rule = divider(color=CREAM, width=5.6, stroke_width=4, opacity=0.7)
+        badge_grp = fit(big("بلا مدة ولا منهجية", size=56, color=CORAL), 5.6)
         questions = fit(
             VGroup(
-                big("توفير سنوي لو مرة وحدة؟", size=58, color=CREAM),
-                big("وين خط الأساس والمنهجية؟", size=58, color=C.TEAL_LIGHT),
-            ).arrange(DOWN, buff=0.45, aligned_edge=RIGHT),
-            5.9,
+                big("سنوي لو مرة وحدة؟", size=54, color=CREAM),
+                big("وين خط الأساس؟", size=54, color=C.TEAL_LIGHT),
+            ).arrange(DOWN, buff=0.38, aligned_edge=RIGHT),
+            5.6,
         )
-        right_col = Group(def_group, rule, badge_grp, questions).arrange(DOWN, buff=0.34)
+        right_col = Group(def_group, rule, badge_grp, questions).arrange(
+            DOWN, buff=0.34, aligned_edge=RIGHT,
+        )
 
-        layout = Group(hero, right_col).arrange(RIGHT, buff=0.50)
-        _place_caption_safe(layout, max_width=10.8, max_height=4.65)
+        layout = Group(hero, right_col).arrange(RIGHT, buff=0.65)
+        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
         cine(self, p, headline("اختبار الحساب", size=66),
              [(hero, "grow"), (def_group, "rise"),
               (Group(rule, badge_grp), "pop"), (questions, "rise")],
@@ -414,38 +367,30 @@ class S118TransparentAccount(Scene):
 
 
 class S119RealTransaction(Scene):
-    """Three numbered 3D test steps stacked relationally right over phone plate."""
+    """Three numbered box-free test steps stacked relationally right over phone plate."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "pexels_5807811.jpg", darken=0.64, tint=0.32,
+            "pexels_5807811.jpg", darken=0.52, tint=0.36,
             focus=(0.58, 0.5), sat=1.1, blur=7,
             scrims=(("top", 0.95, 0.5), ("bottom", 0.9, 0.5),
-                    ("right", 0.94, 0.62), ("left", 0.45, 0.45)),
+                    ("right", 0.94, 0.65), ("left", 0.45, 0.45)),
             z_index=-10,
         )
         steps = []
         for number, name, color, text in [
-            ("1", "chat-dots-fill", GOLD, "نختارها من تعليقاتكم"),
+            ("1", "chat-dots-fill", GOLD, "من تعليقاتكم"),
             ("2", "megaphone-fill", SKY, "نعلنها قبل الاختبار"),
-            ("3", "phone-fill", TEAL, "تخلص من الموبايل بلا ورق"),
+            ("3", "phone-fill", TEAL, "بالموبايل بلا ورق"),
         ]:
-            plq = institutional_plaque_3d(
-                title=text,
-                value_text=number,
-                icon_name=name,
-                width=5.65,
-                height=1.42,
-                depth=0.28,
-                accent=color,
-                body_color=C.SURFACE_DEEP,
-                title_size=40,
-                value_size=48,
-                tilt_deg=(7, -9),
+            row_mob = rtl_row(
+                bignum(number, size=64, color=color),
+                icon(name, color, 0.72),
+                big(text, size=50, color=CREAM),
+                buff=0.30,
             )
-            frame_3d_safe(plq)
-            steps.append(plq)
-        stack = Group(*steps).arrange(DOWN, buff=0.28)
-        _place_caption_safe(stack, max_width=5.65, max_height=4.65, edge=RIGHT)
+            steps.append(fit(row_mob, 5.8))
+        stack = Group(*steps).arrange(DOWN, buff=0.62, aligned_edge=RIGHT)
+        _place_caption_safe(stack, max_width=5.8, max_height=4.55, edge=RIGHT)
         cine(self, p, headline("اختبار واحد يكفي", size=70),
              [(r, "rise") for r in steps],
              head_x=1.6, head_max_width=8.6)
@@ -512,42 +457,14 @@ class S121SubscribeReturn(Scene):
         arrow = icon("arrow-left", GOLD, 0.78)
         rail_row = rtl_row(node_jan, progress, traveller, remainder, node_feb, arrow, buff=0.05)
 
-        date_line = fit(
-            VGroup(
-                big("نرجع بالمتابعة", size=54, color=CREAM),
-                big("عند صدور النتائج", size=54, color=GOLD),
-            ).arrange(DOWN, buff=0.22),
-            5.0,
-        )
-        sub = fit(
-            VGroup(
-                big("نتابع تقدّم", size=50, color=C.TEAL_LIGHT),
-                big("خطة المية يوم", size=50, color=C.TEAL_LIGHT),
-            ).arrange(DOWN, buff=0.20),
-            5.0,
-        )
-        pill_inner = fit(
-            VGroup(
-                big("نهاية خطة المية يوم", size=46, color=C.GOLD_LIGHT),
-                big("تُقاس من تاريخ بدئها", size=42, color=C.CORAL_LIGHT),
-            ).arrange(DOWN, buff=0.16),
-            4.4,
-        )
-        pill = label_plate(
-            pill_inner, C.CORAL_LIGHT, pad_x=0.38, pad_y=0.20,
-            fill=C.SHADOW, opacity=0.88, radius=0.16, stroke_width=2.5,
-        )
-        small = fit(
-            VGroup(
-                big("والمسودة والموازنة", size=46, color=CREAM),
-                big("بالأرقام المنشورة وقتها", size=46, color=CREAM),
-            ).arrange(DOWN, buff=0.20),
-            5.0,
-        )
+        date_line = fit(big("نرجع عند النتائج", size=58, color=GOLD), 5.0)
+        sub = fit(big("تقدّم خطة 100 يوم", size=50, color=C.TEAL_LIGHT), 5.0)
+        pill = fit(big("تُقاس من تاريخ بدئها", size=48, color=C.CORAL_LIGHT), 4.8)
+        small = fit(big("المسودة والموازنة", size=50, color=CREAM), 5.0)
 
-        top_row = Group(pill, date_line).arrange(RIGHT, buff=1.0)
-        bot_row = rtl_row(sub, small, buff=1.0)
-        layout = Group(top_row, rail_row, bot_row).arrange(DOWN, buff=0.30)
+        top_row = Group(pill, date_line).arrange(RIGHT, buff=1.15)
+        bot_row = rtl_row(sub, small, buff=1.15)
+        layout = Group(top_row, rail_row, bot_row).arrange(DOWN, buff=0.45)
         _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("موعد المتابعة", size=70),
              [(Group(node_jan, date_line), "rise"),
@@ -573,7 +490,7 @@ class S121aBudgetVotePostponed(Scene):
             ).arrange(DOWN, buff=0.24),
             4.5,
         )
-        tue_inner = fit(
+        tue = fit(
             VGroup(
                 rtl_row(big("الثلاثاء", size=62, color=GOLD),
                         bignum("29", size=104, color=GOLD), buff=0.32),
@@ -581,10 +498,6 @@ class S121aBudgetVotePostponed(Scene):
                         bignum("2026", size=70, color=GOLD), buff=0.30),
             ).arrange(DOWN, buff=0.24),
             4.6,
-        )
-        tue = label_plate(
-            tue_inner, GOLD, pad_x=0.40, pad_y=0.24, fill=C.SHADOW,
-            opacity=0.88, radius=0.16, stroke_width=2.5,
         )
         dates_row = Group(tue, sat).arrange(RIGHT, buff=1.55)
 
@@ -598,21 +511,17 @@ class S121aBudgetVotePostponed(Scene):
         dot_l.align_to(line, LEFT).shift(RIGHT * 0.9)
         rail = Group(line, dot_r, arrow, dot_l)
 
-        chip = label_plate(
-            big("تحديث", size=40, color=GOLD), GOLD,
-            pad_x=0.45, pad_y=0.12, fill=C.SHADOW, opacity=0.92,
-            radius=0.16, stroke_width=2.5,
-        )
+        chip = big("تحديث", size=44, color=GOLD)
         verdict = fit(
             rtl_row(
-                big("الموازنة الاتحادية", size=58, color=GOLD),
-                big("لم يُصوَّت عليها بعد لحد التسجيل", size=58, color=CORAL),
+                big("الموازنة", size=58, color=GOLD),
+                big("لم يُصوَّت بعد", size=58, color=CORAL),
                 buff=0.30,
             ),
             HEADLINE_MAX_WIDTH,
         )
 
-        layout = Group(dates_row, rail, chip, verdict).arrange(DOWN, buff=0.30)
+        layout = Group(dates_row, rail, chip, verdict).arrange(DOWN, buff=0.34)
         _place_caption_safe(layout, max_width=10.8, max_height=4.65)
         cine(self, p, headline("تأجّل التصويت إلى الثلاثاء", size=68),
              [(chip, "pop"), (line, "create"),
@@ -621,65 +530,37 @@ class S121aBudgetVotePostponed(Scene):
 
 
 class S121bWhoPaysWhoBenefits(Scene):
-    """Closing verdict: who pays vs who benefits as 3D institutional plaques."""
+    """Closing verdict: box-free who pays vs who benefits typography over dark scrim."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s121b_who_pays_who_benefits.jpg", darken=0.68, tint=0.34,
+            "s121b_who_pays_who_benefits.jpg", darken=0.52, tint=0.40,
             focus=(0.5, 0.5), sat=1.15,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.52)),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.56)),
             z_index=-10,
         )
-        pays = institutional_plaque_3d(
-            title="منو يدفع؟",
-            value_text="أنت",
-            icon_name="wallet-fill",
-            width=4.65,
-            height=2.35,
-            depth=0.32,
-            accent=CORAL,
-            body_color=C.SURFACE_DEEP,
-            title_size=46,
-            value_size=56,
-            tilt_deg=(8, -9),
-        )
-        frame_3d_safe(pays)
-        benefits = institutional_plaque_3d(
-            title="منو يستفيد؟",
-            value_text="لليوم التشكيلات",
-            icon_name="building-fill",
-            width=4.65,
-            height=2.35,
-            depth=0.32,
-            accent=VIOLET,
-            body_color=C.SURFACE_DEEP,
-            title_size=46,
-            value_size=44,
-            tilt_deg=(8, 9),
-        )
-        frame_3d_safe(benefits)
-        pair = rtl_row(pays, benefits, buff=0.55)
+        pays = VGroup(
+            icon("wallet-fill", CORAL, 0.85),
+            big("منو يدفع؟", size=52, color=CREAM),
+            big("أنت", size=84, color=CORAL),
+        ).arrange(DOWN, buff=0.22)
+        benefits = VGroup(
+            icon("building-fill", VIOLET, 0.85),
+            big("منو يستفيد؟", size=52, color=CREAM),
+            big("التشكيلات", size=68, color=VIOLET),
+        ).arrange(DOWN, buff=0.22)
+        pair = rtl_row(pays, benefits, buff=1.55)
         fit(pair, HEADLINE_MAX_WIDTH)
-        quiet = label_plate(
-            secondary_lines(["وتصير أنت بس", "بتحقق الاختبارات"], TEAL, max_width=4.4),
-            TEAL, pad_x=0.40, pad_y=0.18, fill=C.SHADOW, opacity=0.92,
-            radius=0.16, stroke_width=2.5,
-        )
-        bottom = fit(
-            VGroup(
-                big("ثبتت تشكيلات ومناصب", size=50, color=GOLD),
-                big("وما ثبتت معاملة بلا ورق", size=50, color=TEAL),
-            ).arrange(DOWN, buff=0.22),
-            7.6,
-        )
-        layout = Group(pair, quiet, bottom).arrange(DOWN, buff=0.28)
-        _place_caption_safe(layout, max_width=10.5, max_height=4.65)
+        quiet = fit(big("وتصير أنت بتحقق الاختبارات", size=52, color=TEAL), 8.2)
+        bottom = fit(big("تشكيلات بلا معاملة رقمية", size=48, color=GOLD), 7.6)
+        layout = Group(pair, quiet, bottom).arrange(DOWN, buff=0.42)
+        _place_caption_safe(layout, max_width=10.4, max_height=4.65)
         cine(self, p, headline("الحسم", size=76),
              [(pays, "rise"), (benefits, "rise"),
               (quiet, "rise"), (bottom, "rise")])
 
 
 class S122Verdict(Scene):
-    """Verdict over a real gavel: three unmet conditions as 3D pillars."""
+    """Verdict over a real gavel: three unmet conditions as concise 3D pillars."""
     def construct(self):
         p = CH11_PLATES.plate(
             "s122_final_verdict_no_law.jpg", darken=0.40, tint=0.50, blur=4,
@@ -687,65 +568,52 @@ class S122Verdict(Scene):
             z_index=-10,
         )
         items = []
-        for name, color, text, sub in [
-            ("file-earmark-x-fill", CORAL, "بلا قانون خاص", "بلا مسودة منشورة"),
-            ("wallet-fill", GOLD, "كلفة غير معلنة", "بلا ميزانية واضحة"),
-            ("diagram-3-fill", VIOLET, "صلاحيات مو محسومة", "تداخل بين الجهات"),
+        for name, color, text in [
+            ("file-earmark-x-fill", CORAL, "بلا قانون خاص"),
+            ("wallet-fill", GOLD, "كلفة غير معلنة"),
+            ("diagram-3-fill", VIOLET, "صلاحيات مو محسومة"),
         ]:
             plq = institutional_plaque_3d(
                 title=text,
-                subtitle=sub,
                 icon_name=name,
                 width=3.25,
-                height=2.45,
+                height=2.25,
                 depth=0.32,
                 accent=color,
                 body_color=C.SURFACE_DEEP,
-                title_size=38,
-                subtitle_size=38,
+                title_size=40,
                 tilt_deg=(9, -9),
             )
             frame_3d_safe(plq)
             items.append(plq)
-        row = rtl_row(*items, buff=0.35)
-        _place_caption_safe(row, max_width=10.5, max_height=4.55)
+        row = rtl_row(*items, buff=0.38)
+        _place_caption_safe(row, max_width=10.4, max_height=4.55)
         cine(self, p, headline("الحكم بالنتائج", size=72),
              [(i, "rise") for i in items])
 
 
 class S123Year2015(Scene):
-    """2015 precedent as three 3D stat pillars in RTL reading order."""
+    """2015 precedent as three box-free stat columns in RTL reading order."""
     def construct(self):
         p = CH11_PLATES.plate(
-            "s123_year_2015_warning.jpg", darken=0.5, tint=0.4, focus=(0.5, 0.45),
-            scrims=(("top", 0.9, 0.46), ("bottom", 0.92, 0.56)),
+            "s123_year_2015_warning.jpg", darken=0.44, tint=0.44, focus=(0.5, 0.45),
+            scrims=(("top", 0.9, 0.46), ("bottom", 0.94, 0.58)),
             z_index=-10,
         )
         blocks = []
-        for val, color, title, sub, ic in [
-            ("2015", CORAL, "وزارة العلوم دُمجت", "سابقة الدمج الإداري", "building-fill"),
-            ("حوالي 11", GOLD, "ألف موظف تحوّلوا", "حسب منقول 2016", "people-fill"),
-            ("نحو 9", CORAL, "سنين بلا تثبيت", "من دون قانون خاص", "clock-history"),
+        for val, color, title, ic in [
+            ("2015", CORAL, "دمج العلوم", "building-fill"),
+            ("11 ألف", GOLD, "موظف تحوّلوا", "people-fill"),
+            ("9 سنين", CORAL, "بلا قانون", "clock-history"),
         ]:
-            plq = institutional_plaque_3d(
-                title=title,
-                subtitle=sub,
-                value_text=val,
-                icon_name=ic,
-                width=3.25,
-                height=2.85,
-                depth=0.32,
-                accent=color,
-                body_color=C.SURFACE_DEEP,
-                title_size=38,
-                subtitle_size=38,
-                value_size=50,
-                tilt_deg=(9, -9),
-            )
-            frame_3d_safe(plq)
-            blocks.append(plq)
-        row = rtl_row(*blocks, buff=0.35)
-        _place_caption_safe(row, max_width=10.5, max_height=4.55)
+            col = VGroup(
+                icon(ic, color, 0.85),
+                bignum(val, size=76, color=color),
+                big(title, size=48, color=CREAM),
+            ).arrange(DOWN, buff=0.24)
+            blocks.append(fit(col, 3.2))
+        row = rtl_row(*blocks, buff=0.65)
+        _place_caption_safe(row, max_width=10.4, max_height=4.55)
         cine(self, p, headline("سابقة خطرة", size=72),
              [(b, "pop") for b in blocks])
 
@@ -823,50 +691,27 @@ class S124EndBridge(Scene):
             z_index=-10,
         )
 
-        promise_main = fit(big("نختبر المعاملة من الموبايل، گدامكم", size=56, color=CREAM), 8.6)
-        promise_sub_t = fit(big("اختبار عملي خطوة بخطوة على الواقع", size=44, color=C.TEAL_LIGHT), 7.8)
-        promise_sub = label_plate(
-            promise_sub_t, TEAL, pad_x=0.36, pad_y=0.16, fill=C.BG,
-            opacity=0.94, radius=0.16, stroke_width=2.5,
-        )
+        promise_main = fit(big("نختبر المعاملة من الموبايل، گدامكم", size=58, color=CREAM), 8.6)
+        promise_sub = fit(big("اختبار عملي خطوة بخطوة", size=46, color=C.TEAL_LIGHT), 7.4)
         promise_group = Group(promise_main, promise_sub).arrange(DOWN, buff=0.26)
-        promise_group.to_edge(UP, buff=0.52)
+        promise_group.to_edge(UP, buff=0.56)
         clamp_safe(promise_group)
 
-        right_plaque = institutional_plaque_3d(
-            title="اختبار المعاملة",
-            subtitle="من الموبايل بلا ورق",
-            icon_name="phone-fill",
-            width=4.35,
-            height=1.72,
-            depth=0.28,
-            accent=TEAL,
-            body_color=C.SURFACE,
-            title_size=42,
-            subtitle_size=38,
-            tilt_deg=(7, -8),
+        right_plaque = rtl_row(
+            icon("phone-fill", TEAL, 0.78),
+            big("اختبار المعاملة", size=50, color=TEAL),
+            buff=0.26,
         )
-        frame_3d_safe(right_plaque)
-
-        left_plaque = institutional_plaque_3d(
-            title="اشتركوا للمتابعة",
-            subtitle="لا تفوّتوا الاختبار القادم",
-            icon_name="bell-fill",
-            width=4.35,
-            height=1.72,
-            depth=0.28,
-            accent=GOLD,
-            body_color=C.SURFACE,
-            title_size=42,
-            subtitle_size=38,
-            tilt_deg=(7, 8),
+        left_plaque = rtl_row(
+            icon("bell-fill", GOLD, 0.78),
+            big("اشتركوا للمتابعة", size=50, color=GOLD),
+            buff=0.26,
         )
-        frame_3d_safe(left_plaque)
 
         bridge_arrow = deep_icon("arrow-left", GOLD, height=0.64)
-        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.38)
+        plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.65)
         fit(plaques_row, HEADLINE_MAX_WIDTH)
-        plaques_row.next_to(promise_group, DOWN, buff=0.22)
+        plaques_row.next_to(promise_group, DOWN, buff=0.45)
         clamp_safe(plaques_row)
 
         foreground = [promise_group, right_plaque, left_plaque, bridge_arrow]
