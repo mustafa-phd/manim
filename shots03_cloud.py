@@ -14,15 +14,12 @@ from components.shot_helpers import (CH02_PLATES, iraq_map_mob, path_mob,
 from theme import C
 
 CREAM = C.CREAM
-ext_plate = CH02_PLATES.ext_plate
-glow2 = CH02_PLATES.glow_mob
-split_rel = CH02_PLATES.split_rel
 
 
 class S18CloudPromise(Scene):
     """Server corridor hero: single question, glowing Iraq map, and 3D warning plaque."""
     def construct(self):
-        halo = glow2((45, 212, 191), width=7.6, alpha=95)
+        halo = CH02_PLATES.glow_mob((45, 212, 191), width=7.6, alpha=95)
         halo.move_to([3.9, 0.1, 0])
         try:
             iraq = iraq_map_mob(height=3.75)
@@ -53,7 +50,7 @@ class S18CloudPromise(Scene):
         cloud_lab.move_to([-3.0, 0.45, 0])
         cloud_pool = Group()
         for _ in range(2):
-            _pool = glow2((7, 2, 24), width=9.6, alpha=228)
+            _pool = CH02_PLATES.glow_mob((7, 2, 24), width=9.6, alpha=228)
             _pool.scale_to_fit_height(3.1)
             _pool.move_to([-3.0, 0.45, 0])
             cloud_pool.add(_pool)
@@ -70,7 +67,7 @@ class S18CloudPromise(Scene):
         )
         frame_3d_safe(shield)
         shield.move_to([-3.0, -1.25, 0])
-        plate_mob = ext_plate("s18_iraqi_cloud_promise.jpg", darken=0.58, tint=0.3,
+        plate_mob = CH02_PLATES.ext_plate("s18_iraqi_cloud_promise.jpg", darken=0.58, tint=0.3,
                               focus=(0.55, 0.5), sat=1.16,
                               crop=(0.16, 0.0, 1.0, 1.0),
                               scrims=(("left", 0.84, 0.56), ("bottom", 0.84, 0.44),
@@ -84,7 +81,7 @@ class S18CloudPromise(Scene):
 class S19CloudExists(Scene):
     """Split 4K server corridor: existing 2023 3D tower vs 2026 3D memo plaque."""
     def construct(self):
-        plate_mob = split_rel(
+        plate_mob = CH02_PLATES.split_rel(
             "s19_national_cloud_2023.jpg", "s19_datacenter_transfer_2025.jpg", darken=0.74,
             tint=0.20, seam=0.5, rfocus=(0.52, 0.5), lfocus=(0.55, 0.5),
             rsat=1.14, lsat=1.18,
@@ -133,9 +130,9 @@ class S19CloudExists(Scene):
         )
         frame_3d_safe(med25)
         med25.move_to([-3.55, 1.05, 0])
-        halo23 = glow2((45, 212, 191), width=7.2, alpha=78)
+        halo23 = CH02_PLATES.glow_mob((45, 212, 191), width=7.2, alpha=78)
         halo23.move_to([3.55, -1.9, 0])
-        halo25 = glow2((240, 180, 41), width=7.2, alpha=78)
+        halo25 = CH02_PLATES.glow_mob((240, 180, 41), width=7.2, alpha=78)
         halo25.move_to([-3.55, -1.9, 0])
         shaft = Line([1.25, 0.15, 0], [-0.85, 0.15, 0], color=GOLD,
                      stroke_width=14)
@@ -165,7 +162,7 @@ class S19CloudExists(Scene):
 class S19bGoogleCommerce(Scene):
     """RTL 3D timeline over server corridor: Dec 13 meeting vs Dec 14 Commerce signing."""
     def construct(self):
-        plate_mob = ext_plate("s19b_cloud_timeline_infrastructure.jpg", darken=0.4, tint=0.46,
+        plate_mob = CH02_PLATES.ext_plate("s19b_cloud_timeline_infrastructure.jpg", darken=0.4, tint=0.46,
                               focus=(0.5, 0.45), sat=1.14,
                               scrims=(("top", 0.92, 0.44),
                                       ("bottom", 0.92, 0.52)))
@@ -174,7 +171,7 @@ class S19bGoogleCommerce(Scene):
                            big("كانون الأول", size=40, color=CREAM),
                            buff=0.24)
             date.move_to([x, 2.25, 0])
-            halo = glow2((45, 212, 191) if color == TEAL else (240, 180, 41),
+            halo = CH02_PLATES.glow_mob((45, 212, 191) if color == TEAL else (240, 180, 41),
                          width=5.8, alpha=80)
             halo.move_to([x, 0.15, 0])
             card = institutional_plaque_3d(
@@ -231,7 +228,7 @@ class S19bGoogleCommerce(Scene):
 class S20CloudQuestion(Scene):
     """RTL decision fork from 2023 3D national center tower over Baghdad night plate."""
     def construct(self):
-        plate_mob = ext_plate("s20_cloud_parallel_or_continue.jpg",
+        plate_mob = CH02_PLATES.ext_plate("s20_cloud_parallel_or_continue.jpg",
                               darken=0.60, tint=0.34,
                               focus=(0.38, 0.58), sat=1.18, blur=2,
                               zoom=1.18,
@@ -242,7 +239,7 @@ class S20CloudQuestion(Scene):
         source = rtl_row(big("مركز موجود من", size=58, color=CREAM),
                          bignum("2023", size=68, color=GOLD), buff=0.3)
         source.move_to([1.15, 3.12, 0])
-        halo = glow2((45, 212, 191), width=6.4, alpha=92)
+        halo = CH02_PLATES.glow_mob((45, 212, 191), width=6.4, alpha=92)
         halo.move_to([3.85, 0.05, 0])
         tower = building_tower_3d(
             floors=4,
@@ -284,13 +281,13 @@ class S20CloudQuestion(Scene):
         if closing.width > 8.6:
             closing.scale(8.6 / closing.width)
         closing.move_to([0.35, -2.92, 0])
-        source_pool = glow2((8, 2, 26), width=8.6, alpha=168)
+        source_pool = CH02_PLATES.glow_mob((8, 2, 26), width=8.6, alpha=168)
         source_pool.scale_to_fit_height(2.3)
         source_pool.move_to([1.15, 3.12, 0])
-        opt_pool = glow2((8, 2, 26), width=7.8, alpha=182)
+        opt_pool = CH02_PLATES.glow_mob((8, 2, 26), width=7.8, alpha=182)
         opt_pool.scale_to_fit_height(4.9)
         opt_pool.move_to([-3.75, 0.17, 0])
-        closing_pool = glow2((8, 2, 26), width=9.8, alpha=176)
+        closing_pool = CH02_PLATES.glow_mob((8, 2, 26), width=9.8, alpha=176)
         closing_pool.scale_to_fit_height(2.1)
         closing_pool.move_to([0.35, -2.92, 0])
         show(self, "S20", plate_mob, None,

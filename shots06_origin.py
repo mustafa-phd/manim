@@ -7,61 +7,29 @@ the bottom 20%, one hero colour per shot. Cue order: cues-ch05_07.md."""
 from manim import DOWN, LEFT, RIGHT, UP, Circle, Dot, Group, Line, Polygon, Rectangle, RoundedRectangle, Scene, VGroup, VMobject
 
 from common import (CORAL, GOLD, TEAL, VIOLET, big, bignum, deep_icon, fit,
-                    frame_3d_safe, institutional_plaque_3d, rtl_row, uniform_fit)
+                    frame_3d_safe, institutional_plaque_3d, rtl_row)
 from components.shot_helpers import CH05_PLATES, cine_cued as cine
 from theme import C
 
 CREAM = C.CREAM
-clean_photo = CH05_PLATES.clean_photo
-glow_ellipse = CH05_PLATES.glow_ellipse
-glow_mob = CH05_PLATES.glow_mob
-plate2 = CH05_PLATES.plate2
-
-
-def plate_crop(name, crop, **kwargs):
-    return CH05_PLATES.plate2(name, crop=crop, **kwargs)
-
-
-def calendar_sheet(width, height, color, lit=(), title="", sub=""):
-    """A wall-calendar sheet: header band + day grid, some days lit."""
-    sheet = RoundedRectangle(corner_radius=0.09, width=width, height=height,
-                             fill_color=C.PAPER, fill_opacity=1,
-                             stroke_color=color, stroke_width=5)
-    band = Rectangle(width=width - 0.12, height=1.22, fill_color=color,
-                     fill_opacity=1, stroke_width=0)
-    band.move_to([0, height / 2 - 0.67, 0])
-    head = VGroup(big(title, size=40, color=CREAM),
-                  big(sub, size=34, color=CREAM)).arrange(DOWN, buff=0.08)
-    fit(head, width - 0.5).move_to(band.get_center())
-    days = VGroup()
-    cols, rows = 7, 4
-    cw, ch = (width - 0.7) / cols, (height - 2.1) / rows
-    for i in range(cols * rows):
-        r, c = divmod(i, cols)
-        cell = RoundedRectangle(
-            corner_radius=0.05, width=cw - 0.09, height=ch - 0.09,
-            fill_color=GOLD if i in lit else C.SAND,
-            fill_opacity=1 if i in lit else 0.75, stroke_width=0)
-        cell.move_to([-width / 2 + 0.35 + cw * (c + 0.5),
-                      height / 2 - 1.6 - ch * (r + 0.5), 0])
-        days.add(cell)
-    return VGroup(sheet, band, head, days)
 
 
 class S37Timeline(Scene):
     """Balanced staggered 2-above / 2-below RTL origin timeline over the
     Baghdad arcades: four uniform >=38pt 3D plaques (two above, two below)
-    inside 80% SMPTE safe bounds, clear of the top-left logo, with generous
-    whitespace, straight vertical gold leaders, glowing stations, and a
-    cleanly padded attribution pill for the May-2025 estimate."""
+    inside 80% SMPTE safe bounds (-5.69, 5.69, -3.2, 3.2), clear of the
+    top-left logo, with generous whitespace, straight vertical gold leaders,
+    glowing stations, and a cleanly padded attribution pill."""
     def construct(self):
-        plate_mob = plate2("s37_ministry_origin_timeline.jpg", focus=(0.5, 0.45), darken=0.40,
-                           tint=0.30, warm=0.04, sat=0.82, blur=2.6,
-                           scrims=(("top", 0.88, 0.52), ("bottom", 0.55, 0.34)),
-                           glow=(0.5, 0.72, (255, 170, 70), 36))
+        plate_mob = CH05_PLATES.plate2(
+            "s37_ministry_origin_timeline.jpg", focus=(0.5, 0.45), darken=0.40,
+            tint=0.30, warm=0.04, sat=0.82, blur=2.6,
+            scrims=(("top", 0.88, 0.52), ("bottom", 0.55, 0.34)),
+            glow=(0.5, 0.72, (255, 170, 70), 36),
+        )
 
-        rail_y = -0.20
-        rail_right, rail_left = 4.75, -4.75
+        rail_y = -0.34
+        rail_right, rail_left = 4.65, -4.65
         path = Line([rail_right, rail_y, 0], [rail_left, rail_y, 0],
                     color=GOLD, stroke_width=6, stroke_opacity=0.95)
         arrow = Polygon(
@@ -74,44 +42,44 @@ class S37Timeline(Scene):
         items = [(timeline_rail, "create", "s37.road")]
 
         # RTL chronological order (right = earliest, left = latest) alternating
-        # above and below the central gold rail so every plaque fits >=38pt
-        # Arabic text with zero shrinking and generous air gaps.
+        # above and below the central gold rail so every 3D plaque fits >=38pt
+        # Arabic text strictly inside 80% SMPTE safe bounds (-5.69..5.69, -3.2..3.2).
         stations_spec = [
-            # (station_x, plaque_x, plaque_y, is_top, when, what, cue, icon_name)
-            (4.20, 3.10, 1.48, True, "نحو أيار 2025", "نقاش الوزارة", "s37.apr", "calendar-event-fill"),
-            (1.40, 3.10, -2.02, False, "أيلول 2025", "انتهت المستشارية", "s37.sep", "clock-history"),
-            (-1.40, -3.10, 1.48, True, "حزيران 2026", "دراسة الجدوى", "s37.jun", "file-earmark-text-fill"),
-            (-4.20, -3.10, -2.02, False, "تشرين الأول 2026", "تصويت البرلمان", "s37.oct", "bank"),
+            # (station_x, plaque_x, plaque_y, plaque_w, is_top, when, what, cue, icon_name)
+            (4.10, 2.86, 1.24, 5.38, True, "نحو أيار 2025", "نقاش الوزارة", "s37.apr", "calendar-event-fill"),
+            (1.35, 2.77, -2.02, 5.64, False, "أيلول 2025", "انتهت المستشارية", "s37.sep", "clock-history"),
+            (-1.35, -2.86, 1.24, 5.38, True, "حزيران 2026", "دراسة الجدوى", "s37.jun", "file-earmark-text-fill"),
+            (-4.10, -2.79, -2.02, 5.58, False, "تشرين الأول 2026", "تصويت البرلمان", "s37.oct", "bank"),
         ]
 
-        plaque_w, plaque_h = 5.72, 2.14
-        for sx, px, py, is_top, when, what, cue, ic_name in stations_spec:
+        plaque_h = 2.02
+        for sx, px, py, plaque_w, is_top, when, what, cue, ic_name in stations_spec:
             plaque_mob = institutional_plaque_3d(
                 title=when,
                 subtitle=what,
                 icon_name=None,
                 width=plaque_w,
                 height=plaque_h,
-                depth=0.22,
+                depth=0.16,
                 accent=GOLD,
                 body_color=C.BG,
                 title_size=40,
                 subtitle_size=39,
-                tilt_deg=(6, -6),
+                tilt_deg=(4, -2),
             )
             frame_3d_safe(plaque_mob)
             plaque_mob.move_to([px, py, 0])
 
-            station_icon = deep_icon(ic_name, GOLD, height=0.34)
+            station_icon = deep_icon(ic_name, GOLD, height=0.32)
             station_ring = Circle(
-                radius=0.34,
+                radius=0.32,
                 fill_color=C.BG,
                 fill_opacity=0.96,
                 stroke_color=GOLD,
                 stroke_width=4,
             )
             station = Group(
-                glow_mob((240, 180, 41), 1.25, 130),
+                CH05_PLATES.glow_mob((240, 180, 41), 1.15, 130),
                 station_ring,
                 station_icon,
             )
@@ -120,24 +88,24 @@ class S37Timeline(Scene):
             if is_top:
                 leader = Line(
                     [sx, plaque_mob.get_bottom()[1] - 0.04, 0],
-                    [sx, rail_y + 0.36, 0],
+                    [sx, rail_y + 0.34, 0],
                     color=GOLD, stroke_width=4, stroke_opacity=0.82,
                 )
             else:
                 leader = Line(
-                    [sx, rail_y - 0.36, 0],
+                    [sx, rail_y - 0.34, 0],
                     [sx, plaque_mob.get_top()[1] + 0.04, 0],
                     color=GOLD, stroke_width=4, stroke_opacity=0.82,
                 )
 
             if cue == "s37.apr":
                 # Attribution pill cleanly separated above the May-2025 plaque
-                # inside SMPTE safe bounds and far clear of the top-left logo.
-                attrib_txt = big("برواية السنة ونص · تقديراً", size=40, color=GOLD)
+                # inside true 80% SMPTE safe bounds and far clear of top-left logo.
+                attrib_txt = big("برواية السنة ونص · تقديراً", size=39, color=GOLD)
                 attrib_bg = RoundedRectangle(
                     corner_radius=0.18,
-                    width=attrib_txt.width + 0.52,
-                    height=attrib_txt.height + 0.22,
+                    width=attrib_txt.width + 0.48,
+                    height=attrib_txt.height + 0.20,
                     fill_color=C.BG,
                     fill_opacity=0.94,
                     stroke_color=GOLD,
@@ -146,7 +114,7 @@ class S37Timeline(Scene):
                 )
                 attrib_txt.move_to(attrib_bg.get_center())
                 attrib_pill = Group(attrib_bg, attrib_txt)
-                attrib_pill.next_to(plaque_mob, UP, buff=0.14)
+                attrib_pill.next_to(plaque_mob, UP, buff=0.12)
                 attrib_pill.align_to(plaque_mob, RIGHT)
                 items += [
                     (leader, "create", cue),
@@ -178,7 +146,7 @@ class S38Overlap(Scene):
     Overlap mid-May..end-Sep solid, dashed back to 1 May:
     the script's «بحدود أربعة لخمسة أشهر», never an exact 5."""
     def construct(self):
-        plate_mob = plate2("planning_desk.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("planning_desk.jpg", focus=(0.5, 0.45),
                            darken=0.34, tint=0.34, sat=0.72, blur=3.2,
                            scrims=(("top", 0.82, 0.46), ("bottom", 0.86, 0.50)))
         mw, xr, xl = 1.9, 5.7, -5.7  # axis inside safe area
@@ -325,7 +293,7 @@ class S39Study133(Scene):
     old shot fused 133 pages onto the June feasibility study
     and invented 9/1-month measures; both measures deleted."""
     def construct(self):
-        plate_mob = plate2("ch08_10/paper_stack.jpg", focus=(0.42, 0.5),
+        plate_mob = CH05_PLATES.plate2("ch08_10/paper_stack.jpg", focus=(0.42, 0.5),
                            darken=0.86, tint=0.12, flip=True, sat=1.08,
                            scrims=(("left", 0.86, 0.58), ("top", 0.45, 0.3),
                                    ("bottom", 0.55, 0.34)),
@@ -375,7 +343,7 @@ class S40TwoStories(Scene):
     ونص؛ وكالة الأنباء العراقية نقلت 15 تشرين الأول عن رياض
     التميمي: الحقيبة راحت لكتلة خدمات."""
     def construct(self):
-        plate_mob = plate2("greenzone.jpg", focus=(0.5, 0.5), darken=0.55,
+        plate_mob = CH05_PLATES.plate2("greenzone.jpg", focus=(0.5, 0.5), darken=0.55,
                            tint=0.28, sat=1.1,
                            scrims=(("bottom", 0.72, 0.42), ("top", 0.55, 0.36)))
 
@@ -468,8 +436,8 @@ class S41BothExplain(Scene):
     vertical rhythm with the two lit paths. Photo: boardroom.jpg,
     CC0, Benjamin Child (SOURCES-ch02_04)."""
     def construct(self):
-        plate_mob = plate_crop("ch02_04/boardroom.jpg",
-                               (0.18, 0.26, 0.82, 0.96), focus=(0.5, 0.62),
+        plate_mob = CH05_PLATES.plate2("ch02_04/boardroom.jpg",
+                                       crop=(0.18, 0.26, 0.82, 0.96), focus=(0.5, 0.62),
                                darken=0.60, tint=0.26, sat=0.62,
                                scrims=(("top", 0.66, 0.40),
                                        ("bottom", 0.52, 0.34),
@@ -485,11 +453,11 @@ class S41BothExplain(Scene):
                 [[x_from, 0.48, 0], [x_from * 0.72, 0.18, 0],
                  [x_from * 0.34, -0.05, 0],
                  [0.42 if x_from > 0 else -0.42, 0.12, 0]])
-            dot = Group(glow_mob((240, 180, 41), 0.8, 110),
+            dot = Group(CH05_PLATES.glow_mob((240, 180, 41), 0.8, 110),
                         Dot(radius=0.09, color=color))
             dot.move_to([0.42 if x_from > 0 else -0.42, 0.12, 0])
             return Group(path, dot)
-        trails = Group(glow_ellipse(9.5, 5.2, (240, 180, 41), 34)
+        trails = Group(CH05_PLATES.glow_ellipse(9.5, 5.2, (240, 180, 41), 34)
                        .move_to([0, 0.75, 0]),
                        trail(3.35, TEAL), trail(-3.35, GOLD))
         # helium6-B: precise wording, two balanced lines per side
@@ -522,7 +490,7 @@ class S42VoteFirstMinister(Scene):
     """dec25: a calmer, darker, desaturated chamber; the minister's
     name is the hero. Ghost gavel and check seal deleted."""
     def construct(self):
-        plate_mob = plate2("seats.jpg", focus=(0.5, 0.38), darken=0.52,
+        plate_mob = CH05_PLATES.plate2("seats.jpg", focus=(0.5, 0.38), darken=0.52,
                            tint=0.34, sat=0.48,
                            scrims=(("top", 0.68, 0.44), ("bottom", 0.74, 0.46)),
                            glow=(0.5, 0.45, (240, 180, 41), 44))
@@ -534,7 +502,7 @@ class S42VoteFirstMinister(Scene):
         fit(minister, 9.3).move_to([0.45, 0.45, 0])
         first = big("أول وزير", size=68, color=CREAM).move_to([0.45, -1.15, 0])
         cine(self, plate_mob,
-             [(glow_ellipse(10.5, 4.6, (240, 180, 41), 58).move_to([0.55, 0.1, 0]),
+             [(CH05_PLATES.glow_ellipse(10.5, 4.6, (240, 180, 41), 58).move_to([0.55, 0.1, 0]),
                "fade", "s42.box"),
               (vote, "right", "s42.vote"),
               (minister, "zoom", "s42.minister"),
@@ -546,12 +514,12 @@ class S43CvMinistries(Scene):
     clean vertical stations stand on the other; the three glued
     photographs and the apple are deleted."""
     def construct(self):
-        plate_mob = plate2("baghdad_medical.jpg", focus=(0.5, 0.45),
+        plate_mob = CH05_PLATES.plate2("baghdad_medical.jpg", focus=(0.5, 0.45),
                            darken=0.46, tint=0.36, sat=0.85, blur=2,
                            scrims=(("left", 0.80, 0.56), ("bottom", 0.62, 0.38),
                                    ("top", 0.55, 0.34)),
                            glow=(0.78, 0.42, (240, 180, 41), 40))
-        portrait = clean_photo("darraji.png", 4.7, 5.7, focus=(0.5, 0.42))
+        portrait = CH05_PLATES.clean_photo("darraji.png", 4.7, 5.7, focus=(0.5, 0.42))
         portrait.move_to([4.35, -0.25, 0])
         name = big("سيرة محمد الدراجي", size=56, color=GOLD)
         fit(name, 5.2).move_to([-2.15, 3.28, 0])
@@ -564,7 +532,7 @@ class S43CvMinistries(Scene):
         items = [(portrait, "slide_l", "s43.masters"),
                  (rail, "create", "s43.masters")]
         for what, when, color, y, cue in stations:
-            dot = Group(glow_mob((240, 180, 41), 0.95, 120),
+            dot = Group(CH05_PLATES.glow_mob((240, 180, 41), 0.95, 120),
                          Dot(radius=0.12, color=color)).move_to([1.30, y, 0])
             what_mob = big(what, size=56, color=CREAM)
             if cue == "s43.masters":
@@ -609,7 +577,7 @@ class S44CvVerdict(Scene):
         # licensed steel-works photo already documented for S44
         # (steel.jpg, CC BY 4.0, SOURCES-ch05_07) -- industry,
         # not another datacentre.
-        plate_mob = plate2("steel.jpg", focus=(0.5, 0.42),
+        plate_mob = CH05_PLATES.plate2("steel.jpg", focus=(0.5, 0.42),
                            darken=0.46, tint=0.30, sat=0.70, blur=1.6,
                            scrims=(("left", 0.62, 0.48), ("right", 0.62, 0.48),
                                    ("bottom", 0.70, 0.42), ("top", 0.80, 0.46)),
@@ -653,9 +621,9 @@ class S44CvVerdict(Scene):
         # behind the whole question block restores contrast
         # (the plate glow alone was the problem, not the type).
         label_pool = Group(
-            glow_ellipse(13.2, 5.8, (18, 0, 43), 252)
+            CH05_PLATES.glow_ellipse(13.2, 5.8, (18, 0, 43), 252)
             .move_to([0, 2.35, 0]),
-            glow_ellipse(11.4, 4.4, (18, 0, 43), 250)
+            CH05_PLATES.glow_ellipse(11.4, 4.4, (18, 0, 43), 250)
             .move_to([0, 2.55, 0]))
         cine(self, plate_mob,
              [(post1, "up", "s44.military"),

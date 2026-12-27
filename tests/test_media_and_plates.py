@@ -747,8 +747,9 @@ def test_exhaustive_wcag_22_contrast_validation():
     import theme
 
     results = theme.validate_all_wcag_pairs()
-    # 12 core + 6 indigo/surface + 6 UI (TRACK/BORDER x 3 bgs) + 21 DATA (7 x 3 bgs) = 45 pairs
-    assert len(results) == 45
+    # ALL_WCAG_PAIRS (core + indigo/surface + DANGER_PAIRS + UI) + DATA x DATA_BACKGROUNDS = 52 pairs
+    expected_pairs = len(theme.ALL_WCAG_PAIRS) + len(theme.DATA_BACKGROUNDS) * len(theme.C.DATA)
+    assert len(results) == expected_pairs == 52
     for fg_label, bg_name, ratio, is_large in results:
         thresh = theme.WCAG_AA_LARGE if is_large else theme.WCAG_AA_NORMAL
         assert ratio >= thresh, f"{fg_label} on {bg_name} failed: {ratio:.2f}:1 < {thresh}:1"
