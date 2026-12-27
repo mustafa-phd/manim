@@ -15,6 +15,7 @@ import difflib
 import json
 import re
 import sys
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -23,7 +24,21 @@ _DIACRITICS_AND_CONTROL = re.compile(
 )
 _ARABIC_PUNCT = re.compile(r"[،؛؟«»…–—ـ\u060C\u061B\u061F\u066A-\u066D]")
 _PUNCT_AND_UNDERSCORE = re.compile(r"[^\w\s]|_", re.UNICODE)
+_STRIP_CHARS = (
+    "".join(chr(c) for c in range(0x0610, 0x061B))
+    + "".join(chr(c) for c in range(0x064B, 0x0660))
+    + "\u0670"
+    + "".join(chr(c) for c in range(0x06D6, 0x06EE))
+    + "\u0640"
+    + "".join(chr(c) for c in range(0x200B, 0x2010))
+    + "".join(chr(c) for c in range(0x202A, 0x202F))
+    + "".join(chr(c) for c in range(0x2066, 0x206A))
+    + "\uFEFF"
+    + "،؛؟«»…–—ـ\u060C\u061B\u061F"
+    + "".join(chr(c) for c in range(0x066A, 0x066E))
+)
 _ORTHO_MAP = str.maketrans({
+    **{ch: None for ch in _STRIP_CHARS},
     "أ": "ا",
     "إ": "ا",
     "آ": "ا",
@@ -70,11 +85,10 @@ def normalize_arabic_token(word: str) -> str:
     """
     if not word:
         return ""
-    cleaned = _DIACRITICS_AND_CONTROL.sub("", str(word))
-    cleaned = _ARABIC_PUNCT.sub("", cleaned)
-    cleaned = cleaned.translate(_ORTHO_MAP).lower()
-    cleaned = _PUNCT_AND_UNDERSCORE.sub("", cleaned)
-    return cleaned.strip()
+    cleaned = str(word).translate(_ORTHO_MAP).lower()
+    if not cleaned or cleaned.isalnum():
+        return cleaned
+    return _PUNCT_AND_UNDERSCORE.sub("", cleaned).strip()
 
 
 def normalize(word: str) -> str:
@@ -225,6 +239,38 @@ def anchor_chapter_windows(
     n_ch = len(chapters)
     n_rows = len(rows)
 
+    # Pre-normalize every sentence row ONCE before the chapter loop so char-weight
+    # lookups and phrase-based anchoring avoid repeated per-chapter regex normalization.
+    norm_texts: list[str] = []
+    row_char_weights: list[int] = []
+    for row in rows:
+        raw_text = str(row.get("text", ""))
+        norm_text = normalize_arabic_token(raw_text)
+        norm_texts.append(norm_text)
+        row_char_weights.append(len(norm_text or raw_text))
+
+    # Build an inverted token -> row-indices index only when at least one chapter
+    # resolves via phrase matching (`anchor_phrase` / `text`).
+    needs_phrase_index = any(
+        not (
+            ("sentence_indices" in ch and ch["sentence_indices"] is not None)
+            or ("sentence_range" in ch and ch["sentence_range"] is not None)
+            or ("start_sentence" in ch)
+        )
+        for ch in chapters
+    )
+    token_to_rows: dict[str, list[int]] = {}
+    if needs_phrase_index:
+        for ri, norm_text in enumerate(norm_texts):
+            if not norm_text:
+                continue
+            for tok in set(norm_text.split()):
+                postings = token_to_rows.get(tok)
+                if postings is None:
+                    token_to_rows[tok] = [ri]
+                else:
+                    postings.append(ri)
+
     def _resolve_indices(ch: Mapping[str, object]) -> list[int]:
         if "sentence_indices" in ch and ch["sentence_indices"] is not None:
             return [int(i) for i in ch["sentence_indices"] if 0 <= int(i) < n_rows]  # type: ignore[union-attr]
@@ -237,22 +283,19 @@ def anchor_chapter_windows(
             return [i for i in range(max(0, lo), min(n_rows, hi))]
         phrase = str(ch.get("anchor_phrase") or ch.get("text") or "").strip()
         if phrase:
-            target_toks = [normalize_arabic_token(t) for t in phrase.split()]
-            target_toks = [t for t in target_toks if t]
-            if target_toks:
-                best_idx: int | None = None
-                best_score = 0.0
-                for ri, row in enumerate(rows):
-                    row_toks = [normalize_arabic_token(t) for t in str(row.get("text", "")).split()]
-                    row_toks = [t for t in row_toks if t]
-                    if not row_toks:
-                        continue
-                    overlap = sum(1 for t in target_toks if t in row_toks) / len(target_toks)
-                    if overlap > best_score:
-                        best_score = overlap
-                        best_idx = ri
-                if best_idx is not None and best_score >= 0.5:
-                    return [best_idx]
+            target_toks = normalize_arabic_token(phrase).split()
+            n_target = len(target_toks)
+            if n_target:
+                counts: Counter[int] = Counter()
+                for tok in target_toks:
+                    postings = token_to_rows.get(tok)
+                    if postings is not None:
+                        counts.update(postings)
+                if counts:
+                    best_hits = max(counts.values())
+                    if best_hits * 2 >= n_target:
+                        best_idx = min(ri for ri, hits in counts.items() if hits == best_hits)
+                        return [best_idx]
         return []
 
     raw_starts: list[float | None] = [None] * n_ch
@@ -270,10 +313,7 @@ def anchor_chapter_windows(
             if has_match or not bool(first_row.get("interpolated", False)):
                 raw_starts[ci] = float(first_row["start"])
                 anchored_flags[ci] = True
-            char_weights[ci] = max(
-                1,
-                sum(len(normalize_arabic_token(str(rows[i].get("text", ""))) or str(rows[i].get("text", ""))) for i in indices),
-            )
+            char_weights[ci] = max(1, sum(row_char_weights[i] for i in indices))
         else:
             fallback_text = str(ch.get("anchor_phrase") or ch.get("text") or "")
             char_weights[ci] = max(1, len(normalize_arabic_token(fallback_text) or fallback_text))
