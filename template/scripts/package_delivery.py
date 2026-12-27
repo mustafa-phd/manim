@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Bundle deliverables with SHA-256 checksums and a manifest (audit trail for institutional delivery).
+"""Bundle deliverables with SHA-256 checksums and a structured manifest (audit trail for institutional delivery).
 
-  python package_delivery.py --out deliver/name_v3_package --files name_v3.mp4 captions.ar.srt thumbnail.jpg \
-      [--qc qc/qc.json] [--meta title="..." --meta language=ar]
+  python package_delivery.py --out deliver/name_v3_package --files name_v3.mp4 captions.ar.srt thumbnail.jpg \\
+      [--chapters deliver/metadata_seo.md] [--metadata deliver/metadata_seo.md] \\
+      [--sources plan/sources.json] [--qc qc/qc.json] [--meta title="..." --meta language=ar]
 
-Writes <out>/<files>, checksums.sha256 (verify: cd <out> && sha256sum -c checksums.sha256) and manifest.json.
+Writes <out>/<files>, optional chapters.txt, checksums.sha256 (verify: cd <out> && sha256sum -c checksums.sha256)
+and structured manifest.json.
 """
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
@@ -16,6 +21,14 @@ from pathlib import Path
 
 
 RESERVED_NAMES = frozenset({"checksums.sha256", "manifest.json"})
+CHAPTERS_FILENAME = "chapters.txt"
+DEFAULT_FFPROBE_TIMEOUT = 30.0
+
+_MD_CHAPTER_RE = re.compile(r"-\s+`(\d{2}:\d{2}(?::\d{2})?)`\s+(.+)")
+_TXT_CHAPTER_RE = re.compile(r"^(\d{2}:\d{2}(?::\d{2})?)\s+(.+)$")
+_SUBTITLE_END_RE = re.compile(
+    r"(?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{3}\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})"
+)
 
 
 def sha256(path):
@@ -36,7 +49,7 @@ def ensure_ffprobe():
     return ffprobe_bin
 
 
-def media_facts(path):
+def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
     ffprobe_bin = ensure_ffprobe()
     try:
         p = subprocess.run(
@@ -52,10 +65,15 @@ def media_facts(path):
             ],
             capture_output=True,
             text=True,
+            timeout=timeout,
         )
     except FileNotFoundError as exc:
         raise RuntimeError(
             "ffprobe not found on PATH: install FFmpeg/ffprobe to inspect media deliverables (e.g. apt install ffmpeg)"
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"ffprobe timed out after {timeout}s while inspecting {path}"
         ) from exc
     if p.returncode:
         return None
@@ -63,8 +81,122 @@ def media_facts(path):
     return {"streams": j.get("streams"), "duration": j.get("format", {}).get("duration")} if j.get("streams") else None
 
 
-def validate_package_files(files):
+def parse_timestamp_seconds(ts: str) -> int:
+    """Parse MM:SS or HH:MM:SS timestamp into integer seconds."""
+    parts = ts.strip().split(":")
+    if len(parts) == 2:
+        mm, ss = int(parts[0]), int(parts[1])
+        if mm < 0 or not (0 <= ss < 60):
+            raise ValueError(f"Invalid chapter timestamp: {ts!r}")
+        return mm * 60 + ss
+    if len(parts) == 3:
+        hh, mm, ss = int(parts[0]), int(parts[1]), int(parts[2])
+        if hh < 0 or not (0 <= mm < 60) or not (0 <= ss < 60):
+            raise ValueError(f"Invalid chapter timestamp: {ts!r}")
+        return hh * 3600 + mm * 60 + ss
+    raise ValueError(f"Unsupported chapter timestamp format: {ts!r}")
+
+
+def parse_chapters_file(path: Path | str) -> list[dict[str, object]]:
+    """Parse and validate chapters from Markdown (`metadata_seo.md`), JSON (`localization_manifest.json`), or plain text."""
+    src = Path(path)
+    if not src.exists():
+        raise FileNotFoundError(f"Chapters file not found: {src}")
+    if not src.is_file():
+        raise ValueError(f"Chapters path is not a regular file: {src}")
+
+    raw_text = src.read_text(encoding="utf-8")
+    chapters: list[dict[str, object]] = []
+
+    if src.suffix.lower() == ".json":
+        payload = json.loads(raw_text)
+        raw_items = payload.get("chapters", []) if isinstance(payload, dict) else payload
+        if not isinstance(raw_items, list):
+            raise ValueError(f"Invalid chapters JSON structure in {src}")
+        for idx, item in enumerate(raw_items, start=1):
+            if not isinstance(item, dict) or "timestamp" not in item:
+                raise ValueError(f"Malformed chapter entry #{idx} in {src}")
+            ts_str = str(item["timestamp"]).strip()
+            sec = parse_timestamp_seconds(ts_str)
+            title = str(item.get("title_ar") or item.get("title") or item.get("title_en") or "").strip()
+            if not title:
+                raise ValueError(f"Empty chapter title at entry #{idx} in {src}")
+            entry: dict[str, object] = {
+                "index": idx,
+                "timestamp": ts_str,
+                "start_seconds": sec,
+                "title": title,
+            }
+            if item.get("title_en"):
+                entry["title_en"] = str(item["title_en"]).strip()
+            chapters.append(entry)
+    else:
+        md_sec = re.search(r"### الفصول الزمنية \(Chapters\)(.*?)(?=\n### |\n---\n|\n## |\Z)", raw_text, re.S)
+        if md_sec:
+            for idx, m in enumerate(_MD_CHAPTER_RE.finditer(md_sec.group(1)), start=1):
+                ts_str = m.group(1).strip()
+                title = m.group(2).strip()
+                chapters.append(
+                    {
+                        "index": idx,
+                        "timestamp": ts_str,
+                        "start_seconds": parse_timestamp_seconds(ts_str),
+                        "title": title,
+                    }
+                )
+        else:
+            for raw_line in raw_text.splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                m = _TXT_CHAPTER_RE.match(line)
+                if not m:
+                    raise ValueError(f"Malformed chapter line in {src}: {line!r}")
+                ts_str = m.group(1).strip()
+                title = m.group(2).strip()
+                chapters.append(
+                    {
+                        "index": len(chapters) + 1,
+                        "timestamp": ts_str,
+                        "start_seconds": parse_timestamp_seconds(ts_str),
+                        "title": title,
+                    }
+                )
+
+    if not chapters:
+        raise ValueError(f"No chapters found in {src}")
+    if chapters[0]["start_seconds"] != 0:
+        raise ValueError(
+            f"First chapter must start at 00:00, got {chapters[0]['timestamp']!r} in {src}"
+        )
+    for i in range(1, len(chapters)):
+        if int(chapters[i]["start_seconds"]) <= int(chapters[i - 1]["start_seconds"]):
+            raise ValueError(
+                f"Chapters are not strictly monotonic at chapter {i + 1}: "
+                f"{chapters[i]['timestamp']} <= {chapters[i - 1]['timestamp']}"
+            )
+    return chapters
+
+
+def format_chapters_txt(chapters: list[dict[str, object]]) -> str:
+    """Format parsed chapter entries into YouTube-ready plain-text `chapters.txt`."""
+    return "\n".join(f"{c['timestamp']} {c['title']}" for c in chapters) + "\n"
+
+
+def parse_subtitle_end_seconds(path: Path) -> float | None:
+    """Return final cue end time in seconds for an SRT/VTT file, or None if no cues found."""
+    matches = list(_SUBTITLE_END_RE.finditer(path.read_text(encoding="utf-8")))
+    if not matches:
+        return None
+    last = matches[-1]
+    eh = int(last.group(1)) if last.group(1) else 0
+    em, es, ems = int(last.group(2)), int(last.group(3)), int(last.group(4))
+    return eh * 3600 + em * 60 + es + ems / 1000.0
+
+
+def validate_package_files(files, extra_reserved=()):
     """Validate deliverable inputs for existence, reserved-name conflicts, and basename collisions."""
+    reserved = RESERVED_NAMES | frozenset(extra_reserved)
     resolved = []
     seen_names = {}
     for f in files:
@@ -74,7 +206,7 @@ def validate_package_files(files):
         if not src.is_file():
             raise ValueError(f"Deliverable path is not a regular file: {src}")
         name = src.name
-        if name in RESERVED_NAMES:
+        if name in reserved:
             raise ValueError(f"Filename collision with reserved package metadata file: {name!r}")
         if name in seen_names:
             raise ValueError(
@@ -85,40 +217,152 @@ def validate_package_files(files):
     return resolved
 
 
+def _summarize_sources_file(src_path: Path, digest: str, size_bytes: int) -> dict[str, object]:
+    summary: dict[str, object] = {
+        "name": src_path.name,
+        "bytes": size_bytes,
+        "sha256": digest,
+    }
+    if src_path.suffix.lower() == ".json":
+        try:
+            data = json.loads(src_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return summary
+        if isinstance(data, dict):
+            if "schema_version" in data:
+                summary["schema_version"] = data["schema_version"]
+            if isinstance(data.get("sources"), list):
+                srcs = data["sources"]
+                summary["source_count"] = len(srcs)
+                summary["verified_count"] = sum(
+                    1 for s in srcs if isinstance(s, dict) and s.get("status") == "verified"
+                )
+    return summary
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--files", nargs="+", required=True)
+    ap.add_argument("--chapters", help="Path to chapters source (metadata_seo.md, localization_manifest.json, or chapters.txt)")
+    ap.add_argument("--metadata", help="Path to metadata file (e.g. deliver/metadata_seo.md) to bundle")
+    ap.add_argument("--sources", help="Path to sources catalog/export (e.g. plan/sources.json) to bundle")
     ap.add_argument("--qc")
     ap.add_argument("--meta", action="append", default=[], help="key=value")
+    ap.add_argument("--timeout", type=float, default=DEFAULT_FFPROBE_TIMEOUT, help="ffprobe timeout in seconds")
     a = ap.parse_args(argv)
     out = Path(a.out)
     if out.exists():
         raise SystemExit(f"{out} exists: use a new package name per version")
+
+    extra_reserved = (CHAPTERS_FILENAME,) if a.chapters else ()
+    all_inputs = list(a.files)
+    if a.metadata:
+        all_inputs.append(a.metadata)
+    if a.sources:
+        all_inputs.append(a.sources)
+
     try:
-        sources = validate_package_files(a.files)
+        validated_all = validate_package_files(all_inputs, extra_reserved=extra_reserved)
+        chapters = parse_chapters_file(a.chapters) if a.chapters else []
         ensure_ffprobe()
-    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+    except (ValueError, FileNotFoundError, RuntimeError, json.JSONDecodeError) as exc:
         raise SystemExit(str(exc)) from exc
+
+    # Validate chapters against any bundled SRT/VTT caption end time before creating output directory
+    if chapters:
+        last_ch_sec = int(chapters[-1]["start_seconds"])
+        for src in validated_all:
+            if src.suffix.lower() in {".srt", ".vtt"}:
+                sub_end = parse_subtitle_end_seconds(src)
+                if sub_end is not None and last_ch_sec >= sub_end:
+                    raise SystemExit(
+                        f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = {last_ch_sec}s) "
+                        f">= bundled caption end ({sub_end:.3f}s) in {src.name}"
+                    )
+
+    n_primary = len(a.files)
+    primary_sources = validated_all[:n_primary]
+    cursor = n_primary
+    metadata_src = validated_all[cursor] if a.metadata else None
+    if a.metadata:
+        cursor += 1
+    sources_src = validated_all[cursor] if a.sources else None
+
     out.mkdir(parents=True)
     entries = []
-    for src in sources:
-        dst = out / src.name
-        if dst.exists():
-            raise SystemExit(f"Output collision: {dst} already exists")
-        shutil.copy2(src, dst)
-        try:
-            facts = media_facts(dst)
-        except RuntimeError as exc:
-            raise SystemExit(str(exc)) from exc
-        entries.append({"name": src.name, "bytes": dst.stat().st_size, "sha256": sha256(dst), "media": facts})
+    try:
+        for src in primary_sources:
+            dst = out / src.name
+            if dst.exists():
+                raise SystemExit(f"Output collision: {dst} already exists")
+            shutil.copy2(src, dst)
+            facts = media_facts(dst, timeout=a.timeout)
+            if chapters and facts and facts.get("duration") is not None:
+                try:
+                    media_dur = float(facts["duration"])
+                except (TypeError, ValueError):
+                    media_dur = None
+                if media_dur is not None and int(chapters[-1]["start_seconds"]) >= media_dur:
+                    raise ValueError(
+                        f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = "
+                        f"{chapters[-1]['start_seconds']}s) >= media duration ({media_dur:.3f}s) in {src.name}"
+                    )
+            entries.append({"name": src.name, "role": "deliverable", "bytes": dst.stat().st_size, "sha256": sha256(dst), "media": facts})
+
+        metadata_entry = None
+        if metadata_src is not None:
+            dst = out / metadata_src.name
+            shutil.copy2(metadata_src, dst)
+            digest = sha256(dst)
+            size = dst.stat().st_size
+            metadata_entry = {"name": metadata_src.name, "bytes": size, "sha256": digest}
+            entries.append({"name": metadata_src.name, "role": "metadata", "bytes": size, "sha256": digest, "media": None})
+
+        sources_entry = None
+        if sources_src is not None:
+            dst = out / sources_src.name
+            shutil.copy2(sources_src, dst)
+            digest = sha256(dst)
+            size = dst.stat().st_size
+            sources_entry = _summarize_sources_file(dst, digest, size)
+            entries.append({"name": sources_src.name, "role": "sources", "bytes": size, "sha256": digest, "media": None})
+
+        chapters_file_name = None
+        if chapters:
+            chapters_file_name = CHAPTERS_FILENAME
+            ch_dst = out / chapters_file_name
+            ch_dst.write_text(format_chapters_txt(chapters), encoding="utf-8")
+            entries.append(
+                {
+                    "name": chapters_file_name,
+                    "role": "chapters",
+                    "bytes": ch_dst.stat().st_size,
+                    "sha256": sha256(ch_dst),
+                    "media": None,
+                }
+            )
+    except (RuntimeError, ValueError) as exc:
+        shutil.rmtree(out, ignore_errors=True)
+        raise SystemExit(str(exc)) from exc
+
     (out / "checksums.sha256").write_text("".join(f"{e['sha256']}  {e['name']}\n" for e in entries), encoding="utf-8")
     qc = json.loads(Path(a.qc).read_text(encoding="utf-8")) if a.qc and Path(a.qc).exists() else None
-    manifest = {"created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "files": entries,
-                "qc_status": qc["status"] if qc else None, "qc_findings": qc["findings"] if qc else None,
-                "meta": dict(m.split("=", 1) for m in a.meta)}
-    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"packaged {len(entries)} files -> {out} (qc: {manifest['qc_status']})")
+    manifest = {
+        "schema_version": "1.1.0",
+        "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "files": entries,
+        "chapters_file": chapters_file_name,
+        "chapters": chapters,
+        "metadata": metadata_entry,
+        "sources": sources_entry,
+        "checksums_file": "checksums.sha256",
+        "qc_status": qc["status"] if qc else None,
+        "qc_findings": qc["findings"] if qc else None,
+        "meta": dict(m.split("=", 1) for m in a.meta),
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"packaged {len(entries)} files -> {out} (chapters: {len(chapters)}, qc: {manifest['qc_status']})")
 
 
 if __name__ == "__main__":

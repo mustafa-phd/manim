@@ -471,10 +471,13 @@ def test_delivered_captions_vtt_headers_rtl_marks_and_zero_drift():
         )
 
     # Zero timeline drift:
-    # - Long-form captions align with canonical ~15:30 Ch14 / ~18:00 total timeline (not drifted 31:32)
+    # - Long-form captions align with canonical ~29:00 script timeline (~4,423 words, Ch14 at 28:03)
     long_end = parsed_by_name["captions.ar.srt"][-1]["end"]
-    assert 930.0 <= long_end <= 1140.0, (
-        f"Long-form caption end drifted outside canonical 15:30-19:00 window: {long_end:.1f}s"
+    assert 1680.0 <= long_end <= 1920.0, (
+        f"Long-form caption end drifted outside canonical 28:00-32:00 documentary window: {long_end:.1f}s"
+    )
+    assert long_end > 1683.0, (
+        f"Long-form caption end ({long_end:.1f}s) must be strictly after Chapter 14 (28:03 = 1683s)"
     )
     # - Short-form captions match <= 55.0s Short duration
     short_end = parsed_by_name["captions_short.ar.srt"][-1]["end"]

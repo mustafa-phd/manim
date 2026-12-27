@@ -27,6 +27,8 @@ DEFAULT_CATALOG = PLAN_DIR / "sources.json"
 DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
 DEFAULT_LOG = REPO_ROOT / "video" / "verification-round36.md"
 DEFAULT_METADATA = REPO_ROOT / "deliver" / "metadata_seo.md"
+DEFAULT_AR_SRT = REPO_ROOT / "deliver" / "captions.ar.srt"
+DEFAULT_LOCALIZATION_MANIFEST = REPO_ROOT / "deliver" / "localization_manifest.json"
 
 CATALOG_UPDATED_AT = "2026-12-26"
 DEFAULT_SCHEMA_CHECK_TIMEOUT = 60
@@ -230,6 +232,30 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
         "توثّق تحويل الأردن لوزارة الاتصالات وتكنولوجيا المعلومات نفسها سنة 2019 إلى «وزارة الاقتصاد الرقمي والريادة» دون إنشاء وزارة منافسة.",
     ),
 )
+
+# Canonical single-source-of-truth 14-chapter timestamps aligned with anim01..anim14
+# and the ~4,423-word canonical script (video/script-round36.txt, ~29:30 documentary timeline).
+CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = (
+    ("00:00", "الافتتاح: معاملتك وفلوسك على المحك، وعد «الثانية بعد النفط»، والاختبارات الثلاثة"),
+    ("01:55", "خريطة الأهداف: «عراق باس» مقابل بوابة أور، و«صفر نقد» (94% كاش خارج المصارف)"),
+    ("03:36", "الهدف الثالث: توطين البيانات والسحابة الوطنية ومباحثات غوغل وكوميرس"),
+    ("04:34", "حسابات الفلوس: 5.6 مليار دولار مبيعات، ضريبة الأرباح (84–168 مليون)، وسقف فرض المستحيل (840 مليون)"),
+    ("07:12", "المقارنة بموازنة 2025 الفعلية (النفط 88% والكمارك 2.5–2.6 تريليون)، ضرائب التطبيقات، وتوفير 150 مليون"),
+    ("09:50", "كيف وُلدت الوزارة؟ القراران المؤقتان، قصة الدراسة، روايتا الولادة، وسيرة الوزير محمد الدراجي"),
+    ("13:24", "جلسة التصويت والمقاطعة، تحذير هيام الياسري من كلفة التشكيلات، ومسودة موازنة 2027 وضريبة الإنترنت"),
+    ("17:19", "هيكل الوزارة: خمس جهات منقولة، مجالات العمل السبعة، مصير الأنظمة الإلكترونية، واختفاء «العلوم والتكنولوجيا»"),
+    ("18:52", "أزمة هيئة البحث العلمي: من دمج 2015 إلى احتجاجات الجادرية وضمان المخصصات ومستقبل البحث العلمي"),
+    ("20:29", "اختبار المعاملة اليومية: الإنترنت وبوابات الدفع المحلية (عمولات أريبا ودفع والقاصة) ونظام التجارة الإلكترونية 4/2025"),
+    ("23:40", "الذكاء الاصطناعي، صراع الصلاحيات والسيادة الرقمية، وحماية البيانات الشخصية بغياب قانون عام نافذ"),
+    ("25:00", "حجة مؤيدي الوزارة بثلاث طبقات، مثال قانون التوقيع الإلكتروني، وحدود الحجة قبل حسم القانون"),
+    ("26:30", "مؤشر البنك الدولي GTMI 2025: العراق 46.42% مقابل السعودية والأردن ودرس هيكل الأردن"),
+    ("28:03", "الاختبارات الثلاثة العملية في متابعة نص كانون الثاني 2027 وخطة الـ100 يوم وسؤال التعليقات"),
+)
+
+_SRT_CUE_END_RE = re.compile(
+    r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
+)
+_CHAPTER_LINE_RE = re.compile(r"-\s+`(\d{2}:\d{2}(?::\d{2})?)`\s+(.+)")
 
 DOMAIN_RE = re.compile(
     r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
@@ -1426,6 +1452,266 @@ def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def parse_timestamp_mmss(ts: str) -> int:
+    """Parse MM:SS or HH:MM:SS chapter timestamp into integer seconds."""
+    parts = ts.strip().split(":")
+    if len(parts) == 2:
+        mm, ss = int(parts[0]), int(parts[1])
+        if mm < 0 or not (0 <= ss < 60):
+            raise ValueError(f"Invalid MM:SS timestamp: {ts!r}")
+        return mm * 60 + ss
+    if len(parts) == 3:
+        hh, mm, ss = int(parts[0]), int(parts[1]), int(parts[2])
+        if hh < 0 or not (0 <= mm < 60) or not (0 <= ss < 60):
+            raise ValueError(f"Invalid HH:MM:SS timestamp: {ts!r}")
+        return hh * 3600 + mm * 60 + ss
+    raise ValueError(f"Unsupported timestamp format: {ts!r}")
+
+
+def format_timestamp_mmss(seconds: int) -> str:
+    """Format non-negative integer seconds as MM:SS (or H:MM:SS when >= 3600s)."""
+    if seconds < 0:
+        raise ValueError(f"Negative chapter timestamp: {seconds}")
+    if seconds >= 3600:
+        hh, rem = divmod(seconds, 3600)
+        mm, ss = divmod(rem, 60)
+        return f"{hh}:{mm:02d}:{ss:02d}"
+    mm, ss = divmod(seconds, 60)
+    return f"{mm:02d}:{ss:02d}"
+
+
+def parse_srt_end_seconds(srt_path: pathlib.Path) -> tuple[float, str]:
+    """Return (end_seconds, end_srt_timestamp_str) for the final cue in an SRT/VTT file."""
+    text = srt_path.read_text(encoding="utf-8")
+    matches = list(_SRT_CUE_END_RE.finditer(text))
+    if not matches:
+        raise ValueError(f"No subtitle cue timestamps found in {srt_path}")
+    last = matches[-1]
+    eh, em, es, ems = int(last.group(5)), int(last.group(6)), int(last.group(7)), int(last.group(8))
+    end_sec = eh * 3600 + em * 60 + es + ems / 1000.0
+    end_srt = f"{eh:02d}:{em:02d}:{es:02d},{ems:03d}"
+    return end_sec, end_srt
+
+
+def extract_chapters_from_metadata(meta_text: str) -> list[dict[str, Any]]:
+    """Extract chapter entries from the `### الفصول الزمنية (Chapters)` section of metadata_seo.md."""
+    m_sec = re.search(r"### الفصول الزمنية \(Chapters\)(.*?)(?=\n### |\n---\n|\n## |\Z)", meta_text, re.S)
+    if not m_sec:
+        return []
+    chapters: list[dict[str, Any]] = []
+    for idx, m in enumerate(_CHAPTER_LINE_RE.finditer(m_sec.group(1)), start=1):
+        ts_str = m.group(1).strip()
+        title_ar = m.group(2).strip()
+        chapters.append(
+            {
+                "index": idx,
+                "timestamp": ts_str,
+                "start_seconds": parse_timestamp_mmss(ts_str),
+                "title_ar": title_ar,
+            }
+        )
+    return chapters
+
+
+def render_metadata_chapters_block(
+    chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
+) -> str:
+    """Deterministically render the `### الفصول الزمنية (Chapters)` Markdown block."""
+    lines = ["### الفصول الزمنية (Chapters)"]
+    for ts_str, title_ar in chapters:
+        lines.append(f"- `{ts_str}` {title_ar}")
+    return "\n".join(lines)
+
+
+def render_chapters_txt(
+    chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
+) -> str:
+    """Render YouTube/delivery-ready plain-text `chapters.txt` (`MM:SS Title`)."""
+    return "\n".join(f"{ts_str} {title_ar}" for ts_str, title_ar in chapters) + "\n"
+
+
+def validate_chapter_sync(
+    meta_path: pathlib.Path,
+    srt_path: pathlib.Path | None = None,
+    manifest_path: pathlib.Path | None = None,
+    expected_chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
+) -> list[str]:
+    """Validate chapter monotonicity, canonical sync, SRT timeline bounds, and manifest parity."""
+    errors: list[str] = []
+    if not meta_path.exists():
+        return [f"Metadata file not found for chapter sync: {meta_path}"]
+
+    meta_text = meta_path.read_text(encoding="utf-8")
+    chapters = extract_chapters_from_metadata(meta_text)
+    if not chapters:
+        return [f"{meta_path}: missing or empty `### الفصول الزمنية (Chapters)` section"]
+
+    if len(chapters) != len(expected_chapters):
+        errors.append(
+            f"{meta_path}: expected {len(expected_chapters)} chapters, found {len(chapters)}"
+        )
+
+    seconds = [c["start_seconds"] for c in chapters]
+    if seconds[0] != 0:
+        errors.append(f"{meta_path}: first chapter must start at 00:00, got {chapters[0]['timestamp']}")
+
+    for i in range(1, len(seconds)):
+        if seconds[i] <= seconds[i - 1]:
+            errors.append(
+                f"{meta_path}: chapter timestamps not strictly monotonic at chapter {i + 1} "
+                f"({chapters[i]['timestamp']} <= {chapters[i - 1]['timestamp']})"
+            )
+
+    expected_block = render_metadata_chapters_block(expected_chapters)
+    if expected_block not in meta_text:
+        errors.append(
+            f"{meta_path}: chapter block is out of sync with canonical CANONICAL_CHAPTERS. "
+            "Run: python3 plan/sources_tool.py sync-chapters"
+        )
+
+    srt_end_sec: float | None = None
+    srt_end_str: str | None = None
+    if srt_path is not None:
+        if not srt_path.exists():
+            errors.append(f"Caption SRT file not found for chapter sync: {srt_path}")
+        else:
+            try:
+                srt_end_sec, srt_end_str = parse_srt_end_seconds(srt_path)
+            except ValueError as exc:
+                errors.append(str(exc))
+            else:
+                last_ch_sec = seconds[-1]
+                if last_ch_sec >= srt_end_sec:
+                    errors.append(
+                        f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = {last_ch_sec}s) "
+                        f">= final SRT end time ({srt_end_str} = {srt_end_sec:.3f}s) in {srt_path}"
+                    )
+
+    if manifest_path is not None:
+        if not manifest_path.exists():
+            errors.append(f"Localization manifest not found for chapter sync: {manifest_path}")
+        else:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            m_chapters = manifest.get("chapters", [])
+            if len(m_chapters) != len(chapters):
+                errors.append(
+                    f"{manifest_path}: chapter count ({len(m_chapters)}) != {meta_path} ({len(chapters)})"
+                )
+            else:
+                for idx, (mc, mdc) in enumerate(zip(m_chapters, chapters), start=1):
+                    if mc.get("timestamp") != mdc["timestamp"] or mc.get("start_seconds") != mdc["start_seconds"]:
+                        errors.append(
+                            f"{manifest_path}: chapter {idx} timestamp drift "
+                            f"({mc.get('timestamp')}/{mc.get('start_seconds')}s) vs "
+                            f"{meta_path} ({mdc['timestamp']}/{mdc['start_seconds']}s)"
+                        )
+                    if mc.get("title_ar") != mdc["title_ar"]:
+                        errors.append(
+                            f"{manifest_path}: chapter {idx} title_ar drift vs {meta_path}"
+                        )
+            if srt_end_str is not None:
+                cap_sync = manifest.get("captions_sync", {})
+                if isinstance(cap_sync, dict) and cap_sync.get("last_timestamp"):
+                    if cap_sync["last_timestamp"] != srt_end_str:
+                        errors.append(
+                            f"{manifest_path}: captions_sync.last_timestamp ({cap_sync['last_timestamp']}) "
+                            f"!= {srt_path} end ({srt_end_str})"
+                        )
+
+    return errors
+
+
+def sync_chapters_to_files(
+    meta_path: pathlib.Path,
+    srt_path: pathlib.Path | None = None,
+    manifest_path: pathlib.Path | None = None,
+    chapters_txt_path: pathlib.Path | None = None,
+    chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
+) -> list[dict[str, Any]]:
+    """Deterministically sync canonical chapters into metadata_seo.md, localization_manifest.json, and chapters.txt."""
+    if srt_path is not None and srt_path.exists():
+        srt_end_sec, srt_end_str = parse_srt_end_seconds(srt_path)
+        last_sec = parse_timestamp_mmss(chapters[-1][0])
+        if last_sec >= srt_end_sec:
+            raise ValueError(
+                f"Cannot sync chapters: last chapter ({chapters[-1][0]} = {last_sec}s) "
+                f">= SRT end ({srt_end_str} = {srt_end_sec:.3f}s)"
+            )
+    else:
+        srt_end_str = None
+
+    block = render_metadata_chapters_block(chapters)
+    meta_text = meta_path.read_text(encoding="utf-8")
+    pattern = re.compile(
+        r"### الفصول الزمنية \(Chapters\).*?(?=\n\n### |\n### |\n---\n|\n## |\Z)",
+        re.S,
+    )
+    if not pattern.search(meta_text):
+        raise ValueError(f"Chapters heading not found in {meta_path}")
+    updated_meta = pattern.sub(lambda _: block, meta_text, count=1)
+    meta_path.write_text(updated_meta, encoding="utf-8")
+
+    structured: list[dict[str, Any]] = [
+        {
+            "index": idx,
+            "timestamp": ts_str,
+            "start_seconds": parse_timestamp_mmss(ts_str),
+            "title_ar": title_ar,
+        }
+        for idx, (ts_str, title_ar) in enumerate(chapters, start=1)
+    ]
+
+    if manifest_path is not None and manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        existing_en = {
+            c.get("index"): c.get("title_en")
+            for c in manifest.get("chapters", [])
+            if isinstance(c, dict)
+        }
+        synced_manifest_chapters: list[dict[str, Any]] = []
+        for entry in structured:
+            item = dict(entry)
+            if existing_en.get(entry["index"]):
+                item["title_en"] = existing_en[entry["index"]]
+            synced_manifest_chapters.append(item)
+        manifest["chapters"] = synced_manifest_chapters
+        if srt_end_str is not None and isinstance(manifest.get("captions_sync"), dict):
+            manifest["captions_sync"]["last_timestamp"] = srt_end_str
+        manifest_path.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    if chapters_txt_path is not None:
+        chapters_txt_path.parent.mkdir(parents=True, exist_ok=True)
+        chapters_txt_path.write_text(render_chapters_txt(chapters), encoding="utf-8")
+
+    return structured
+
+
+def cmd_sync_chapters(args: argparse.Namespace) -> int:
+    meta_path = pathlib.Path(args.metadata)
+    srt_path = pathlib.Path(args.srt) if args.srt else None
+    manifest_path = pathlib.Path(args.manifest) if args.manifest else None
+    chapters_txt_path = pathlib.Path(args.chapters_txt) if args.chapters_txt else None
+    try:
+        synced = sync_chapters_to_files(
+            meta_path=meta_path,
+            srt_path=srt_path,
+            manifest_path=manifest_path,
+            chapters_txt_path=chapters_txt_path,
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"Synced {len(synced)} canonical chapters ({synced[0]['timestamp']}..{synced[-1]['timestamp']}) "
+        f"into {meta_path}"
+        + (f" and {chapters_txt_path}" if chapters_txt_path else "")
+    )
+    return 0
+
+
 def cmd_sync_metadata(args: argparse.Namespace) -> int:
     catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
     meta_path = pathlib.Path(args.metadata)
@@ -1440,8 +1726,20 @@ def cmd_sync_metadata(args: argparse.Namespace) -> int:
         print(f"ERROR: Verified sources heading not found in {meta_path}", file=sys.stderr)
         return 1
     updated = pattern.sub(lambda _: block, text, count=1)
+
+    ch_pattern = re.compile(
+        r"### الفصول الزمنية \(Chapters\).*?(?=\n\n### |\n### |\n---\n|\n## |\Z)",
+        re.S,
+    )
+    if ch_pattern.search(updated):
+        ch_block = render_metadata_chapters_block(CANONICAL_CHAPTERS)
+        updated = ch_pattern.sub(lambda _: ch_block, updated, count=1)
+
     meta_path.write_text(updated, encoding="utf-8")
-    print(f"Synced {len(METADATA_CURATED_SPECS)} verified deep institutional sources into {meta_path}")
+    print(
+        f"Synced {len(METADATA_CURATED_SPECS)} verified deep institutional sources "
+        f"and {len(CANONICAL_CHAPTERS)} canonical chapters into {meta_path}"
+    )
     return 0
 
 
@@ -1603,6 +1901,23 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 if is_bare_homepage_url(clean_u):
                     errors.append(f"{meta_path}: bare domain-root URL in verified sources: {clean_u}")
 
+        # 4b. Validate chapter-timestamp sync with canonical chapters, SRT timeline, and localization manifest
+        srt_arg = getattr(args, "srt", None)
+        manifest_arg = getattr(args, "manifest", None)
+        srt_path = pathlib.Path(srt_arg) if srt_arg else (DEFAULT_AR_SRT if DEFAULT_AR_SRT.exists() else None)
+        manifest_path = (
+            pathlib.Path(manifest_arg)
+            if manifest_arg
+            else (DEFAULT_LOCALIZATION_MANIFEST if DEFAULT_LOCALIZATION_MANIFEST.exists() else None)
+        )
+        errors.extend(
+            validate_chapter_sync(
+                meta_path=meta_path,
+                srt_path=srt_path,
+                manifest_path=manifest_path,
+            )
+        )
+
     # 4. Scan verification log if provided
     missing_log_domains: list[str] = []
     if args.log:
@@ -1655,17 +1970,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sync = sub.add_parser(
         "sync-metadata",
-        help="Deterministically sync verified deep institutional sources into deliver/metadata_seo.md",
+        help="Deterministically sync verified deep institutional sources and canonical chapters into deliver/metadata_seo.md",
     )
     p_sync.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
     p_sync.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to deliver/metadata_seo.md")
     p_sync.set_defaults(func=cmd_sync_metadata)
 
-    p_lint = sub.add_parser("lint", help="Validate schema, normalization, sync, and optional verification log")
+    p_ch = sub.add_parser(
+        "sync-chapters",
+        help="Deterministically sync canonical 14 chapters into deliver/metadata_seo.md, localization_manifest.json, and optional chapters.txt",
+    )
+    p_ch.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to deliver/metadata_seo.md")
+    p_ch.add_argument("--srt", default=str(DEFAULT_AR_SRT), help="Path to deliver/captions.ar.srt for timeline validation")
+    p_ch.add_argument("--manifest", default=str(DEFAULT_LOCALIZATION_MANIFEST), help="Path to deliver/localization_manifest.json")
+    p_ch.add_argument("--chapters-txt", default=None, help="Optional output path for plain-text chapters.txt")
+    p_ch.set_defaults(func=cmd_sync_chapters)
+
+    p_lint = sub.add_parser("lint", help="Validate schema, normalization, sync, chapter timeline, and optional verification log")
     p_lint.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="Path to sources.schema.json")
     p_lint.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
     p_lint.add_argument("--markdown", default=str(DEFAULT_MARKDOWN), help="Path to مصادر.md")
     p_lint.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to deliver/metadata_seo.md")
+    p_lint.add_argument("--srt", default=None, help="Optional SRT path for chapter-vs-caption timeline check")
+    p_lint.add_argument("--manifest", default=None, help="Optional localization_manifest.json path for 1:1 chapter sync check")
     p_lint.add_argument("--log", default=None, help="Optional verification log to scan for missed domains")
     p_lint.set_defaults(func=cmd_lint)
 
