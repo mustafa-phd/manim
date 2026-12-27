@@ -90,6 +90,15 @@ contrast_ratio = _THEME.contrast_ratio
 wcag_ok = _THEME.wcag_ok
 best_text_color = _THEME.best_text_color
 ensure_contrast = _THEME.ensure_contrast
+DEFAULT_FONT_MATCH_TIMEOUT = _THEME.DEFAULT_FONT_MATCH_TIMEOUT
+resolve_kufi_font_path = _THEME.resolve_kufi_font_path
+
+
+def load_kufi_pil_font(size: int, weight: str = "Bold", **kw):
+    """Load a PIL ImageFont strictly from Noto Kufi Arabic (zero fallback to other fonts)."""
+    from PIL import ImageFont
+
+    return ImageFont.truetype(resolve_kufi_font_path(weight=weight, **kw), size)
 
 
 # ---------- Arabic text normalization, BiDi isolation, optional shaping ---------------------

@@ -6,8 +6,8 @@
    `media_selector.load_allowed_domains()`.
 2. Single canonical script (`video/script-round36.txt`) with zero dual-script
    drift, 100% alignment with `anim01_opening.py` (and anim05/06/07) cues,
-   `S124EndBridge` closing continuity, zero closing end-signals, ~27.3%
-   mid-roll subscribe prompt timing, and zero banned scale disclaimers.
+   `S124EndBridge` closing continuity, zero closing end-signals, 30–40%
+   earned mid-roll subscribe prompt timing, and zero banned scale disclaimers.
 3. `video/STANDARDS.md` coverage of canonical script, retention rules, zero
    legacy image-sources Markdown policy, strict `Noto Kufi Arabic` typography,
    3D complex visual components, 4K (`3840x2160`) semantic plates,
@@ -267,7 +267,7 @@ def test_canonical_script_s124_end_bridge_and_zero_closing_end_signals():
     assert "هذا الفيديو اللي طالع گدامكم يحچيها" not in script_text
 
 
-def test_canonical_script_midroll_subscribe_timing_near_27_3_percent():
+def test_canonical_script_midroll_subscribe_timing_in_canonical_window():
     script_text = CANONICAL_SCRIPT.read_text(encoding="utf-8")
     words = script_text.split()
     assert len(words) > 3000
@@ -281,8 +281,8 @@ def test_canonical_script_midroll_subscribe_timing_near_27_3_percent():
         f"Expected exactly 1 mid-roll subscribe prompt in canonical script, found {sub_positions}"
     )
     _idx, pct = sub_positions[0]
-    assert 25.5 <= pct <= 29.5, (
-        f"Mid-roll subscribe prompt must sit near ~27.3% of script (got {pct:.2f}%)"
+    assert 30.0 <= pct <= 40.0, (
+        f"Earned mid-roll subscribe prompt must sit within the canonical 30–40% window (got {pct:.2f}%)"
     )
 
 

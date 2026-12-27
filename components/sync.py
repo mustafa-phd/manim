@@ -32,8 +32,8 @@ from pathlib import Path
 from manim import (Cube, DecimalNumber, ImageMobject, MarkupText, MathTex,
                    Paragraph, Prism, SVGMobject, Tex, Text, config)
 
-from components.layout import REPO_ROOT, WordCuedScene
-from theme import C, FONT, MIN_FONT_SIZE, contrast_ratio, wcag_ok
+from components.layout import REPO_ROOT, SAFE_X, SAFE_Y, WordCuedScene
+from theme import C, EASE, FONT, MIN_FONT_SIZE, contrast_ratio, wcag_ok
 
 try:
     from audio_master import BUILD_DIR, SFX_DIR, SFX_PRESETS
@@ -52,8 +52,11 @@ logger = logging.getLogger(__name__)
 # Environment variable set by build_video.py for deterministic audio-alignment handoff
 ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
 
-# 80% SMPTE title-safe bounds on 16:9 Manim frame (14.22 x 8.0)
-SMPTE_SAFE_BOUNDS = (-6.4, 6.4, -3.6, 3.6)
+# 80% SMPTE title-safe bounds on 16:9 Manim frame (14.2222 x 8.0 -> 10% margins on all four sides)
+SMPTE_SAFE_BOUNDS = (-SAFE_X, SAFE_X, -SAFE_Y, SAFE_Y)
+
+# Default inter-chapter video crossfade duration (seconds) used by build_video.concat_chapters_crossfade
+DEFAULT_CHAPTER_XFADE_SEC = 0.45
 
 # Construct-time layout lint thresholds
 CANONICAL_FONT = FONT  # "Noto Kufi Arabic"
@@ -126,12 +129,20 @@ def _validate_cue_time(value, cue_key: str) -> float:
     return t
 
 
-def align_word_cues_to_words(word_cues, words) -> dict[str, dict]:
+def align_word_cues_to_words(
+    word_cues,
+    words,
+    start_cursor: int = 0,
+    min_time: float = 0.0,
+    t0_offset: float = 0.0,
+    return_cursor: bool = False,
+):
     """Deterministically align chapter `WORD_CUES` tuples `(cue_key, literal_word, provisional_t)`
     to ASR forced-alignment word timestamps `[{'word': ..., 'start': s, 'end': e}, ...]`.
 
-    Advances a monotonic cursor through `words` so repeated spoken words bind in
-    narration order without drifting backward.
+    Enforces a strictly monotonic cursor (`i >= start_cursor`, `start >= min_time`) so
+    repeated spoken words bind in narration order without ever drifting backward into
+    earlier chapters. Prefers consecutive multi-token phrase matches when available.
     """
     norm_words = []
     for idx, entry in enumerate(words or ()):
@@ -146,35 +157,50 @@ def align_word_cues_to_words(word_cues, words) -> dict[str, dict]:
             "end": max(start, end),
         })
 
+    def _tok_match(w_norm: str, target_tok: str) -> bool:
+        return bool(w_norm) and (w_norm == target_tok or target_tok in w_norm or w_norm in target_tok)
+
     aligned: dict[str, dict] = {}
-    cursor = 0
-    last_time = 0.0
+    cursor = max(0, int(start_cursor))
+    min_t = max(0.0, float(min_time))
+    offset = max(0.0, float(t0_offset))
+    last_time = max(0.0, min_t - offset)
+
     for cue_key, literal_phrase, prov_t in word_cues:
         tokens = [tok for tok in _normalize_ar_token(literal_phrase).split() if tok]
         matched_idx = None
-        if tokens and norm_words:
-            first_tok = tokens[0]
-            # Prefer exact/substring match from monotonic cursor forward
-            for i in range(cursor, len(norm_words)):
-                w_norm = norm_words[i]["norm"]
-                if not w_norm:
-                    continue
-                if w_norm == first_tok or first_tok in w_norm or w_norm in first_tok:
-                    matched_idx = i
-                    break
-            # Fallback: full-array scan only if forward cursor missed
-            if matched_idx is None:
-                for i, w_item in enumerate(norm_words):
-                    w_norm = w_item["norm"]
-                    if w_norm and (w_norm == first_tok or first_tok in w_norm):
+        matched_len = 1
+
+        if tokens and norm_words and cursor < len(norm_words):
+            # 1. Prefer consecutive multi-token phrase match from monotonic cursor forward
+            if len(tokens) > 1:
+                max_start = len(norm_words) - len(tokens) + 1
+                for i in range(cursor, max(cursor, max_start)):
+                    if norm_words[i]["start"] < min_t - 1e-6:
+                        continue
+                    if all(_tok_match(norm_words[i + k]["norm"], tokens[k]) for k in range(len(tokens))):
                         matched_idx = i
+                        matched_len = len(tokens)
+                        break
+
+            # 2. Single-token match strictly from monotonic cursor forward (never backward)
+            if matched_idx is None:
+                first_tok = tokens[0]
+                for i in range(cursor, len(norm_words)):
+                    if norm_words[i]["start"] < min_t - 1e-6:
+                        continue
+                    if _tok_match(norm_words[i]["norm"], first_tok):
+                        matched_idx = i
+                        matched_len = 1
                         break
 
         if matched_idx is not None:
             w_hit = norm_words[matched_idx]
-            start_t = w_hit["start"]
-            end_t = w_hit["end"]
-            cursor = matched_idx + 1
+            w_end = norm_words[min(len(norm_words) - 1, matched_idx + matched_len - 1)]
+            start_t = max(0.0, w_hit["start"] - offset)
+            end_t = max(start_t, w_end["end"] - offset)
+            cursor = matched_idx + matched_len
+            min_t = max(min_t, w_hit["start"])
             last_time = max(last_time, start_t)
             aligned[cue_key] = {
                 "word": literal_phrase,
@@ -191,7 +217,41 @@ def align_word_cues_to_words(word_cues, words) -> dict[str, dict]:
                 "end": round(fallback_t, 4),
                 "matched": False,
             }
+
+    if return_cursor:
+        return aligned, cursor, min_t
     return aligned
+
+
+def align_chapters_word_cues(chapter_word_cues: dict[str, list], words) -> dict[str, dict[str, dict]]:
+    """Align multiple ordered chapters against a single global ASR `words` array using
+    a continuous monotonic cursor so later chapters never drift backward onto earlier words."""
+    out: dict[str, dict[str, dict]] = {}
+    cursor = 0
+    min_t = 0.0
+    for ch_id, word_cues in chapter_word_cues.items():
+        aligned, cursor, min_t = align_word_cues_to_words(
+            word_cues,
+            words,
+            start_cursor=cursor,
+            min_time=min_t,
+            return_cursor=True,
+        )
+        out[ch_id] = aligned
+    return out
+
+
+def compensate_crossfade_duration(
+    audio_duration: float,
+    is_last_chapter: bool = False,
+    xfade_dur: float = DEFAULT_CHAPTER_XFADE_SEC,
+) -> float:
+    """Return the exact rendered video duration for a chapter so that `xfade` concatenation
+    (which overlaps each interior seam by `xfade_dur`) preserves exact master audio sync
+    with zero cumulative drift across all 14 chapters."""
+    dur = max(0.0, float(audio_duration))
+    xf = max(0.0, float(xfade_dur))
+    return dur if is_last_chapter else (dur + xf)
 
 
 def _parse_asr_payload(raw_data, chapter_id=None, word_cues=()) -> dict[str, float]:
@@ -604,6 +664,8 @@ class SyncedChapterScene(WordCuedScene):
     # SyncedScene protocol attributes
     t0 = 0.0
     audio_duration = None
+    xfade_dur = DEFAULT_CHAPTER_XFADE_SEC
+    is_last_chapter = False
     tolerance_frames = 2
 
     # Construct-time layout lint & SFX timeline defaults
@@ -612,7 +674,7 @@ class SyncedChapterScene(WordCuedScene):
     strict_lint = False
     strict_structural_lint = True
     require_logo_lint = True
-    export_sfx_on_teardown = False
+    export_sfx_on_teardown = True
     sfx_timeline_path = None
 
     def __init__(self, *args, **kwargs):
@@ -628,6 +690,8 @@ class SyncedChapterScene(WordCuedScene):
         self._late_cues = []
         self._fixed_hud_mobjects = []
         self._camera_focus_history = []
+        self._consumed_cues = set()
+        self._current_shot_name = ""
 
     def _ensure_sync_state(self):
         if not hasattr(self, "_sfx_events"):
@@ -799,9 +863,32 @@ class SyncedChapterScene(WordCuedScene):
         self._sfx_events.append(event)
         return event
 
+    def compensated_target_duration(self) -> float | None:
+        """Target rendered chapter duration compensated for inter-chapter xfade overlap."""
+        if self.audio_duration is None:
+            return None
+        return compensate_crossfade_duration(
+            self.audio_duration,
+            is_last_chapter=bool(self.is_last_chapter),
+            xfade_dur=self.xfade_dur,
+        )
+
+    def pad_to_audio_duration(self) -> float:
+        """Pad the chapter tail (frame-aligned) to match `compensated_target_duration()`."""
+        target_dur = self.compensated_target_duration()
+        if target_dur is None:
+            return 0.0
+        dt = self.frame
+        rem = target_dur - float(self.time)
+        if rem >= dt:
+            padded = round(rem / dt) * dt
+            self.wait(padded)
+            return padded
+        return 0.0
+
     def export_sfx_timeline(self, out_path=None):
-        """Export recorded `self._sfx_events` to a `finalize.py` / `audio_master.py`
-        compatible JSON file (`{"sounds": [...]}`)."""
+        """Export recorded `self._sfx_events`, `layout_issues`, and `late_cues`
+        to a `finalize.py` / `audio_master.py` compatible JSON file."""
         self._ensure_sync_state()
         if out_path is None:
             if self.sfx_timeline_path is not None:
@@ -813,7 +900,11 @@ class SyncedChapterScene(WordCuedScene):
             out_path = Path(out_path)
 
         sounds = sorted(self._sfx_events, key=lambda ev: ev["t"])
-        payload = {"sounds": sounds}
+        payload = {
+            "sounds": sounds,
+            "layout_issues": list(self._layout_violations),
+            "late_cues": list(self._late_cues),
+        }
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return payload, out_path
@@ -878,7 +969,16 @@ class SyncedChapterScene(WordCuedScene):
         mode = "noop"
         if hasattr(self, "move_camera"):
             mode = "three_d_camera"
-            cam_kw = {"zoom": clamped["zoom"], "run_time": rt}
+            cam = getattr(self, "camera", None)
+            prev_phi = getattr(cam, "get_phi", lambda: 0.0)() if cam is not None else 0.0
+            prev_theta = getattr(cam, "get_theta", lambda: -math.pi / 2.0)() if cam is not None else -math.pi / 2.0
+            prev_zoom = getattr(cam, "get_zoom", lambda: 1.0)() if cam is not None else 1.0
+            prev_center = (
+                list(cam.get_frame_center())
+                if (cam is not None and hasattr(cam, "get_frame_center"))
+                else [0.0, 0.0, 0.0]
+            )
+            cam_kw = {"zoom": clamped["zoom"], "run_time": rt, "rate_func": EASE.expressive}
             if clamped["phi_deg"] is not None:
                 cam_kw["phi"] = math.radians(clamped["phi_deg"])
             if clamped["theta_deg"] is not None:
@@ -887,19 +987,29 @@ class SyncedChapterScene(WordCuedScene):
                 cam_kw["frame_center"] = clamped["frame_center"]
             self.move_camera(**cam_kw)
             if restore:
-                self.move_camera(zoom=1.0, frame_center=[0.0, 0.0, 0.0], run_time=rt * 0.75)
+                restore_kw = {
+                    "zoom": prev_zoom,
+                    "frame_center": prev_center,
+                    "run_time": rt * 0.75,
+                    "rate_func": EASE.standard,
+                }
+                if clamped["phi_deg"] is not None:
+                    restore_kw["phi"] = prev_phi
+                if clamped["theta_deg"] is not None:
+                    restore_kw["theta"] = prev_theta
+                self.move_camera(**restore_kw)
         elif hasattr(getattr(self, "camera", None), "frame"):
             mode = "moving_camera_2d"
             cam_frame = self.camera.frame
             if clamped["zoom"] != 1.0:
-                self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt)
+                self.play(cam_frame.animate.scale(1.0 / clamped["zoom"]), run_time=rt, rate_func=EASE.expressive)
                 if restore:
-                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=rt * 0.75)
+                    self.play(cam_frame.animate.scale(clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.standard)
         elif target is not None and not self._is_fixed_hud(target) and clamped["zoom"] != 1.0:
             mode = "target_focal_push"
-            self.play(target.animate.scale(clamped["zoom"]), run_time=rt)
+            self.play(target.animate.scale(clamped["zoom"]), run_time=rt, rate_func=EASE.expressive)
             if restore:
-                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=rt * 0.75)
+                self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=rt * 0.75, rate_func=EASE.standard)
 
         record = {
             "time": round(self.now, 3),
@@ -1354,9 +1464,11 @@ class SyncedChapterScene(WordCuedScene):
             old_build = getattr(self, "build", None) if had_build else None
             if hasattr(cls, "build") and callable(getattr(cls, "build")):
                 self.build = lambda _cls=cls: _cls.build(self)
+            self._current_shot_name = cls.__name__
             try:
                 cls.construct(self)
             finally:
+                self._current_shot_name = ""
                 if had_build:
                     self.build = old_build
                 elif hasattr(self, "build"):
@@ -1391,9 +1503,18 @@ class SyncedChapterScene(WordCuedScene):
         self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
         self.run_chapter_shots(self.SHOTS)
 
+        if self.audio_duration is not None:
+            self.pad_to_audio_duration()
+
     def tear_down(self):
         super().tear_down()
-        if (self.export_sfx_on_teardown or self.sfx_timeline_path) and getattr(self, "_sfx_events", None):
+        has_telemetry = bool(
+            getattr(self, "_sfx_events", None)
+            or getattr(self, "_layout_violations", None)
+            or getattr(self, "_late_cues", None)
+            or self.sfx_timeline_path
+        )
+        if (self.export_sfx_on_teardown or self.sfx_timeline_path) and has_telemetry:
             self.export_sfx_timeline()
 
 
@@ -1401,6 +1522,7 @@ __all__ = [
     "ALIGNMENT_ENV_VAR",
     "CAMERA_FOCUS_BOUNDS",
     "CANONICAL_FONT",
+    "DEFAULT_CHAPTER_XFADE_SEC",
     "LARGE_TEXT_FONT_SIZE",
     "MIN_FONT_SIZE_LANDSCAPE",
     "MIN_FONT_SIZE_VERTICAL",
@@ -1412,8 +1534,10 @@ __all__ = [
     "SFX_PRESETS",
     "SFX_DIR",
     "LayoutLintError",
+    "align_chapters_word_cues",
     "align_word_cues_to_words",
     "clamp_camera_focus",
+    "compensate_crossfade_duration",
     "effective_font_size_for_mobject",
     "load_cue_times",
     "SyncedChapterScene",

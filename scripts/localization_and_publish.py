@@ -52,6 +52,9 @@ REQUIRED_AUDIO_SAMPLE_RATE = 48000
 TARGET_LUFS = -14.0
 LUFS_TOLERANCE = 1.5
 MAX_TRUE_PEAK_DBTP = -1.0
+EN_MAX_CPL = 42
+EN_MAX_LINES = 2
+EN_MAX_CPS = 20.0
 
 # Constructed via concatenation so repo-wide scanners never flag this verifier.
 _BANNED_DISCLAIMER_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -69,8 +72,11 @@ _VTT_TIMING_RE = re.compile(
 )
 _BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 
+CANONICAL_PRIMARY_TITLE_AR = (
+    "وزارة الاقتصاد الرقمي بالعراق: حقيقة عراق باس ورسوم التطبيقات"
+)
 LOCALIZED_TITLE_EN = (
-    "Iraq's Digital Economy Ministry: End Paperwork or Tax Delivery Apps?"
+    "Iraq's Digital Economy Ministry: Iraq Pass & App Fees Reality"
 )
 LOCALIZED_DESCRIPTION_EN = (
     "Your paperwork and your wallet are both on the line. Iraq's Minister of Digital "
@@ -182,12 +188,12 @@ CANONICAL_EN_CUES: tuple[str, ...] = (
     "The question is 'Will you finish what exists,",
     "or rename it, or launch a parallel\ncompeting project?' Now on the money:",
     "the minister is banking on\nregulating e-commerce,",
-    "whose size he estimated at $5.5 billion—\nhis November 4, 2026 estimate",
+    "whose size he estimated at $5.6 billion—\nhis Al-Farabi Conference estimate",
     "for Iraq's e-commerce volume\nduring 2025,",
     "after saying around $4 billion\non October 16—the day after",
-    "taking his oath—and updating it at the First\nAl-Farabi Conference on November 23 to roughly",
+    "taking his oath—and updating it at the\nAl-Farabi Conference on November 23 to",
     "$5.6 billion.",
-    "That jump from $4 billion to $5.5 billion\nin 19 days raises a question:",
+    "That jump from $4 billion to $5.6 billion\nin five weeks raises a question:",
     "new data, or a different estimate?",
     "The minister did not explain the methodology.",
     "Most of its operations—as the minister himself\nsaid at Al-Thabat Forum—run through",
@@ -210,15 +216,15 @@ CANONICAL_EN_CUES: tuple[str, ...] = (
     "No study has been published yet\nshowing how those savings will be achieved,",
     "while his stated goal is making the digital economy\nIraq's second-largest revenue source after oil.",
     "Simple economic arithmetic tells a different story:",
-    "First, $5.5 billion is total\ngross market sales,",
+    "First, $5.6 billion is total\ngross market sales,",
     "not net profit! Keep in mind:",
     "Iraq's corporate income tax is a flat 15%,",
     "there is no general VAT,",
     "and there is no app-tax law.",
-    "So even assuming a generous 10%\nnet profit margin across all sales—",
-    "and 10% is generous,",
+    "So even assuming a 10% to 20%\nnet profit margin across all sales—",
+    "and 10%–20% is generous,",
     "since most e-commerce runs on thinner\nnet margins—taxing that at",
-    "15% corporate income tax yields a ceiling\nof $82.5 million—and that's",
+    "15% corporate tax yields $84M–$168M—\nfar below the impossible $840M ceiling,",
     "applying the 15% tax\non taxable net profit,",
     "not on gross commissions.",
     "That also assumes 100%\nmarket-wide tax compliance!",
@@ -649,16 +655,112 @@ def _strip_bidi(text: str) -> str:
     return _BIDI_CONTROL_RE.sub("", text).strip()
 
 
+def _parse_srt_seconds(ts: str) -> float:
+    """Parse ``HH:MM:SS,mmm`` timestamp into seconds."""
+    hh, mm, rest = ts.strip().split(":")
+    ss, ms = rest.split(",")
+    return int(hh) * 3600 + int(mm) * 60 + int(ss) + int(ms) / 1000.0
+
+
+def _split_two_lines_en(words: Sequence[str], max_cpl: int) -> list[str] | None:
+    """Return 1-2 balanced lines <= max_cpl chars without breaking words, or None."""
+    if not words:
+        return None
+    full = " ".join(words)
+    if len(full) <= max_cpl:
+        return [full]
+    best: list[str] | None = None
+    best_score: float | None = None
+    for k in range(1, len(words)):
+        l1 = " ".join(words[:k])
+        l2 = " ".join(words[k:])
+        if len(l1) > max_cpl or len(l2) > max_cpl:
+            continue
+        score = abs(len(l2) - len(l1)) * 0.1
+        if len(l1) > len(l2):
+            score += 5.0
+        if best_score is None or score < best_score:
+            best = [l1, l2]
+            best_score = score
+    return best
+
+
+def wrap_english_caption_text(
+    text: str,
+    max_cpl: int = EN_MAX_CPL,
+    max_lines: int = EN_MAX_LINES,
+    max_chars: int | None = None,
+) -> str:
+    """Wrap English subtitle text into <= max_lines lines of <= max_cpl chars and <= max_chars."""
+    words = " ".join(text.split()).split()
+    if not words:
+        return ""
+    char_limit = max_cpl * max_lines
+    if max_chars is not None:
+        char_limit = min(char_limit, max(1, max_chars))
+
+    # Trim trailing words cleanly if the cue exceeds the CPS/2-line character budget
+    while len(words) > 1 and len(" ".join(words)) > char_limit:
+        words.pop()
+
+    # Ensure a valid 1-2 line split exists within max_cpl
+    lines = _split_two_lines_en(words, max_cpl)
+    while lines is None and len(words) > 1:
+        words.pop()
+        lines = _split_two_lines_en(words, max_cpl)
+
+    if lines is None:
+        return words[0][: min(max_cpl, char_limit)]
+    return "\n".join(lines[:max_lines])
+
+
+def validate_en_captions(
+    en_cues: Sequence[SubtitleCue],
+    max_cpl: int = EN_MAX_CPL,
+    max_cps: float = EN_MAX_CPS,
+    max_lines: int = EN_MAX_LINES,
+) -> list[str]:
+    """Validate English cues against WCAG 2.2 SC 1.2.2 / Netflix timed-text limits."""
+    errors: list[str] = []
+    for cue in en_cues:
+        lines = [ln for ln in cue.text.splitlines() if ln.strip()]
+        if not lines:
+            errors.append(f"Cue {cue.index}: empty cue")
+            continue
+        if len(lines) > max_lines:
+            errors.append(f"Cue {cue.index}: {len(lines)} lines > {max_lines}")
+        for ln in lines:
+            if len(ln) > max_cpl:
+                errors.append(f"Cue {cue.index}: line length {len(ln)} > {max_cpl} ({ln!r})")
+        dur = _parse_srt_seconds(cue.end_srt) - _parse_srt_seconds(cue.start_srt)
+        if dur <= 0:
+            errors.append(f"Cue {cue.index}: non-positive duration {dur:.3f}s")
+            continue
+        visible_chars = sum(len(ln) for ln in lines) + max(0, len(lines) - 1)
+        cps = visible_chars / dur
+        if cps > max_cps + 1e-6:
+            errors.append(f"Cue {cue.index}: {cps:.2f} cps > {max_cps:g} cps")
+    return errors
+
+
 def translate_cues_to_english(ar_cues: Sequence[SubtitleCue]) -> list[SubtitleCue]:
     """Produce English SubtitleCue list strictly synced 1:1 to `ar_cues`."""
     use_canonical = len(ar_cues) == len(CANONICAL_EN_CUES)
     en_cues: list[SubtitleCue] = []
     for pos, cue in enumerate(ar_cues):
         if use_canonical:
-            en_text = CANONICAL_EN_CUES[pos]
+            raw_text = CANONICAL_EN_CUES[pos]
         else:
             cleaned = _strip_bidi(cue.text)
-            en_text = f"[EN Cue {cue.index}] {cleaned}"
+            raw_text = f"[EN Cue {cue.index}] {cleaned}"
+        dur = max(0.05, _parse_srt_seconds(cue.end_srt) - _parse_srt_seconds(cue.start_srt))
+        max_chars = int(dur * EN_MAX_CPS)
+        en_text = wrap_english_caption_text(
+            raw_text,
+            max_cpl=EN_MAX_CPL,
+            max_lines=EN_MAX_LINES,
+            max_chars=max_chars,
+        )
         en_cues.append(
             SubtitleCue(
                 index=cue.index,
@@ -668,6 +770,17 @@ def translate_cues_to_english(ar_cues: Sequence[SubtitleCue]) -> list[SubtitleCu
             )
         )
     return en_cues
+
+
+def parse_primary_title_from_metadata_seo(metadata_path: Path) -> str:
+    """Extract the canonical primary Arabic YouTube title from Section 1 of `deliver/metadata_seo.md`."""
+    text = metadata_path.read_text(encoding="utf-8")
+    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec1:
+        m_bt = re.search(r"`([^`]+)`", m_sec1.group(0))
+        if m_bt:
+            return m_bt.group(1).strip()
+    return CANONICAL_PRIMARY_TITLE_AR
 
 
 def parse_chapters_from_metadata_seo(metadata_path: Path) -> list[dict[str, object]]:
@@ -762,6 +875,12 @@ def export_en_captions(
             "English caption sync validation failed: " + "; ".join(sync_report["errors"])  # type: ignore[arg-type]
         )
 
+    en_quality_errors = validate_en_captions(en_cues)
+    if en_quality_errors:
+        raise ValueError(
+            "English caption WCAG/Netflix validation failed: " + "; ".join(en_quality_errors[:10])
+        )
+
     srt_content = format_srt(en_cues)
     vtt_content = format_vtt(en_cues, language="en", kind="captions")
     vtt_errors = validate_vtt_headers(vtt_content, expected_language="en")
@@ -780,6 +899,11 @@ def export_en_captions(
         if metadata_seo_path.is_file()
         else []
     )
+    primary_title_ar = (
+        parse_primary_title_from_metadata_seo(metadata_seo_path)
+        if metadata_seo_path.is_file()
+        else CANONICAL_PRIMARY_TITLE_AR
+    )
 
     manifest: dict[str, object] = {
         "schema_version": "1.0.0",
@@ -789,6 +913,7 @@ def export_en_captions(
         "source_language": "ar-IQ",
         "target_language": "en",
         "master_locked": True,
+        "primary_title_ar": primary_title_ar,
         "localized_title": LOCALIZED_TITLE_EN,
         "localized_description": LOCALIZED_DESCRIPTION_EN,
         "chapters": chapters,

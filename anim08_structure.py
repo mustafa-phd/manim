@@ -43,12 +43,34 @@ class Chapter08(SyncedChapterScene):
     CAMERA_FOCUS_PUSHES = {
         "S55SevenDirectorates": {"phi_deg": 24.0, "theta_deg": -15.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
         "S56TheCompany": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S62NameShrunk": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
     }
     SHOTS = (
         s.S54NotFromZero, s.S55SevenDirectorates, s.S56TheCompany,
         s.S57StaffWithoutAssets, s.S59WhereFrom, s.S60BuiltOnTransferred,
         s.S61ToolsExisted, s.S62NameShrunk, s.S65NotCosmetic,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 8 institutional SFX beats anchored to WORD_CUES."""
+        self.cue_sound("hero_pop", label="ch08.s54_five_entities", at=self.cue_times.get("s54.five_entities", 1.8))
+        self.cue_sound("counter_tick", label="ch08.s55_seven_fields", at=self.cue_times.get("s55.seven_fields", 4.5))
+        self.cue_sound("transition", label="ch08.s56_general_company", at=self.cue_times.get("s56.company", 11.2))
+        self.cue_sound("alert", label="ch08.s62_science_disappeared", at=self.cue_times.get("s62.disappeared", 31.2))
+        self.cue_sound("stinger", label="ch08.s65_not_cosmetic", at=self.cue_times.get("s65.not_cosmetic", 35.8))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.06,
+            phi_deg=14.0,
+            theta_deg=-10.0,
+            run_time=0.60,
+            restore=True,
+            label="ch08.outro_focus",
+        )
 
 
 load_cue_times = Chapter08.load_cues

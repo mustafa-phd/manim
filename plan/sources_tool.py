@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import sys
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
 PLAN_DIR = pathlib.Path(__file__).resolve().parent
 REPO_ROOT = PLAN_DIR.parent
@@ -60,6 +60,93 @@ METADATA_FORBIDDEN_CAT_B_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+TRACKING_QUERY_KEYS: frozenset[str] = frozenset(
+    {
+        "ref",
+        "referrer",
+        "fbclid",
+        "gclid",
+        "mc_cid",
+        "mc_eid",
+        "igshid",
+    }
+)
+
+# Generic bare index/listing path segments that do not identify a specific document/article
+GENERIC_INDEX_LAST_SEGMENTS: frozenset[str] = frozenset(
+    {
+        "ar",
+        "en",
+        "arabic",
+        "english",
+        "home",
+        "index",
+        "index.html",
+        "index.htm",
+        "index.php",
+        "default.aspx",
+        "news",
+        "articles",
+        "blog",
+        "blogs",
+        "posts",
+        "archive",
+        "archives",
+        "search",
+        "category",
+        "categories",
+        "tag",
+        "tags",
+    }
+)
+
+# Query keys that identify a specific document/article even on a generic endpoint (e.g. content.php?id=64038)
+ITEM_IDENTIFIER_QUERY_KEYS: frozenset[str] = frozenset(
+    {
+        "id",
+        "key",
+        "article",
+        "slug",
+        "lawbookid",
+        "doc",
+        "docid",
+        "post",
+        "p",
+        "v",
+    }
+)
+
+
+def _is_tracking_query_key(key: str) -> bool:
+    low = key.strip().lower()
+    return low.startswith("utm_") or low in TRACKING_QUERY_KEYS
+
+
+def has_tracking_params(url: str | None) -> bool:
+    """Return True if URL contains referral/campaign tracking query parameters (utm_*, ref=, etc.)."""
+    if not url or not isinstance(url, str):
+        return False
+    parsed = urlsplit(url.strip())
+    if not parsed.query:
+        return False
+    return any(_is_tracking_query_key(k) for k, _ in parse_qsl(parsed.query, keep_blank_values=True))
+
+
+def strip_tracking_params(url: str) -> str:
+    """Return URL with referral/campaign tracking query parameters (utm_*, ref=, etc.) removed."""
+    raw = url.strip()
+    parsed = urlsplit(raw)
+    if not parsed.query:
+        return raw
+    kept = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+        if not _is_tracking_query_key(k)
+    ]
+    new_query = urlencode(kept, doseq=True)
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, new_query, parsed.fragment))
+
+
 def is_bare_homepage_url(url: str | None) -> bool:
     """Return True if URL is empty or points to a bare domain root (path empty or '/')."""
     if not url or not isinstance(url, str):
@@ -70,11 +157,72 @@ def is_bare_homepage_url(url: str | None) -> bool:
     return parsed.path in ("", "/")
 
 
+def is_generic_index_url(url: str | None) -> bool:
+    """Return True if URL is a bare homepage or generic index/listing/pagination page without a specific item."""
+    if is_bare_homepage_url(url):
+        return True
+    assert isinstance(url, str)
+    parsed = urlsplit(url.strip())
+    segs = [s.lower() for s in parsed.path.split("/") if s]
+    if not segs:
+        return True
+
+    query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
+    query_keys = {k.strip().lower() for k, _ in query_pairs}
+
+    # If the URL carries a specific item identifier query param (e.g. ?id=64038, ?Key=1329934), it is not generic.
+    if query_keys & ITEM_IDENTIFIER_QUERY_KEYS:
+        return False
+
+    # Bare language root or generic section/index root (e.g. /en/, /ar/, /index.html, /news?page=3&lang=en)
+    if len(segs) == 1 and segs[0] in GENERIC_INDEX_LAST_SEGMENTS:
+        return True
+    if len(segs) == 2 and segs[0] in {"ar", "en", "arabic", "english"} and segs[1] in GENERIC_INDEX_LAST_SEGMENTS:
+        return True
+    # Tag/category/search listing routes (e.g. /tag/..., /category/..., /page/2)
+    if segs[0] in {"tag", "tags", "category", "categories", "search", "page"}:
+        return True
+    if segs[-1] in {"index.html", "index.htm", "index.php", "default.aspx"}:
+        return True
+    # Generic pagination query (?page=N) on a non-article listing path
+    if "page" in query_keys and segs[-1] in GENERIC_INDEX_LAST_SEGMENTS:
+        return True
+    return False
+
+
 def find_qa_leaks(text: str) -> list[str]:
     """Return list of QA/audit-log leak labels found in text."""
     hits: list[str] = []
     for label, pat in QA_LEAK_PATTERNS:
         if pat.search(text):
+            hits.append(label)
+    return hits
+
+
+# Additional viewer-facing QA/verification-log leak patterns filtered out of
+# `export-youtube`, `sync-metadata`, and `deliver/metadata_seo.md`.
+EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("unregistered-before-run log", re.compile(r"لم يكن له مصدر مسجل|قبل هذا التشغيل")),
+    ("negative regulatory-basis verdict", re.compile(r"بلا سند تنظيمي ظاهر|لا يقول إن السحابة")),
+    ("unpublished-status audit note", re.compile(r"ما زال غير منشور|بأي مصدر ظهر")),
+    ("temporal staleness warning", re.compile(r"مهددة بالتقادم قبل النشر|متنازع عليه بالتغطيات")),
+    ("source-attribution audit critique", re.compile(r"أقرب مصدر أولي للرقم|نفسه يقول «نُقلت عن»")),
+    ("verification-confirmation log phrasing", re.compile(r"(?:وقع|أُطلقت)\s+فعلاً")),
+    ("category-b 25/75 phrasing", re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة")),
+    ("category-b 4000 staff phrasing", re.compile(r"(?:حوالي\s+)?(?:أربعة آلاف|4[،,]?000)\s+موظف\s+وباحث")),
+    ("category-b case 261 phrasing", re.compile(r"261/اتحادية/2026")),
+    ("recheck/deleted/cat-b status marker", re.compile(r"يُعاد التحقق|محذوف من السكربت|لم يُستشهد|الفئة ب")),
+)
+
+
+def find_export_audit_leaks(text: str) -> list[str]:
+    """Return all QA/audit-log or unverified Category B leak labels found in viewer-facing copy."""
+    hits = find_qa_leaks(text)
+    for label, pat in EXPORT_QA_AUDIT_PATTERNS:
+        if pat.search(text) and label not in hits:
+            hits.append(label)
+    for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
+        if pat.search(text) and label not in hits:
             hits.append(label)
     return hits
 
@@ -1413,13 +1561,18 @@ def iter_publishable_youtube_citations(
             if video_slug and cit["video_slug"] != video_slug and video_slug not in src["video_slugs"]:
                 continue
             url = cit.get("url")
-            if not url or not HTTPS_RE.match(url) or is_bare_homepage_url(url) or url in seen_urls:
+            if not url or not HTTPS_RE.match(url):
+                continue
+            clean_url = strip_tracking_params(url)
+            if is_generic_index_url(clean_url) or clean_url in seen_urls:
                 continue
             summary = " ".join(cit["claim_ar"].split())
-            if find_qa_leaks(summary):
+            if find_export_audit_leaks(summary):
                 continue
-            seen_urls.add(url)
-            rows.append((src, cit))
+            seen_urls.add(clean_url)
+            clean_cit = dict(cit)
+            clean_cit["url"] = clean_url
+            rows.append((src, clean_cit))
     return rows
 
 
@@ -1435,16 +1588,19 @@ def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
 
     lines = ["### المصادر الموثّقة (كل رابط وما يثبته تحديداً)"]
     for domain, url, label, desc in METADATA_CURATED_SPECS:
-        if is_bare_homepage_url(url):
-            raise ValueError(f"Curated metadata URL is a bare domain root: {url}")
+        clean_url = strip_tracking_params(url)
+        if is_generic_index_url(clean_url):
+            raise ValueError(f"Curated metadata URL is a bare/generic index page: {clean_url}")
+        if has_tracking_params(url):
+            raise ValueError(f"Curated metadata URL contains tracking parameters: {url}")
         if url not in verified_urls.get(domain, set()):
             raise ValueError(
                 f"Curated metadata URL not found as verified citation in plan/sources.json: {domain} -> {url}"
             )
-        leaks = find_qa_leaks(desc)
+        leaks = find_export_audit_leaks(desc)
         if leaks:
             raise ValueError(f"Curated metadata description contains QA leak ({leaks}): {desc}")
-        lines.append(f"- **{label}:** `{url}` — {desc}")
+        lines.append(f"- **{label}:** `{clean_url}` — {desc}")
     lines.append(
         "- **سجل تراخيص الصور والمواد البصرية:** تُوثّق بيانات الصور المحلولة برمجياً في "
         "`assets/media_manifest.json` وفق النطاقات المعتمدة في `image-source-domains.txt`."
@@ -1879,7 +2035,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else DEFAULT_METADATA
     if meta_path.exists():
         meta_text = meta_path.read_text(encoding="utf-8")
-        m_leaks = find_qa_leaks(meta_text)
+        m_leaks = find_export_audit_leaks(meta_text)
         if m_leaks:
             errors.append(f"{meta_path}: leaked internal QA note(s): {', '.join(m_leaks)}")
         for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
@@ -1900,6 +2056,10 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 clean_u = u.rstrip("`.,;:)")
                 if is_bare_homepage_url(clean_u):
                     errors.append(f"{meta_path}: bare domain-root URL in verified sources: {clean_u}")
+                elif is_generic_index_url(clean_u):
+                    errors.append(f"{meta_path}: generic bare index URL in verified sources: {clean_u}")
+                if has_tracking_params(clean_u):
+                    errors.append(f"{meta_path}: referral tracking parameter in verified sources: {clean_u}")
 
         # 4b. Validate chapter-timestamp sync with canonical chapters, SRT timeline, and localization manifest
         srt_arg = getattr(args, "srt", None)
