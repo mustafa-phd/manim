@@ -207,15 +207,15 @@
     "errors": []
   },
   "caption_tracks": {
-    "ar_srt": "videos/iraq-digital-govt/captions.ar.srt",
-    "ar_vtt": "videos/iraq-digital-govt/captions.ar.vtt",
+    "ar_srt": "videos/iraq-digital-govt/captions/captions.ar.srt",
+    "ar_vtt": "videos/iraq-digital-govt/captions/captions.ar.vtt",
     "ar_vtt_headers": [
       "WEBVTT",
       "Kind: captions",
       "Language: ar"
     ],
-    "en_srt": "videos/iraq-digital-govt/captions.en.srt",
-    "en_vtt": "videos/iraq-digital-govt/captions.en.vtt",
+    "en_srt": "videos/iraq-digital-govt/captions/captions.en.srt",
+    "en_vtt": "videos/iraq-digital-govt/captions/captions.en.vtt",
     "en_vtt_headers": [
       "WEBVTT",
       "Kind: captions",
@@ -270,7 +270,7 @@
       },
       {
         "stem_id": "dub_en_guide",
-        "role": "English dubbing reference track timed strictly to videos/iraq-digital-govt/captions.en.srt boundaries",
+        "role": "English dubbing reference track timed strictly to videos/iraq-digital-govt/captions/captions.en.srt boundaries",
         "sample_rate_hz": 48000,
         "target_lufs": -14.0
       }

@@ -44,7 +44,7 @@ addopts = "-q"
 
 [tool.ruff]
 target-version = "py311"
-extend-exclude = ["assets", "build", "media", "preview_shots", "videos/*/images"]
+extend-exclude = ["assets", "build", "media", "preview_shots", "videos/*/clips"]
 
 [tool.ruff.lint]
 select = ["F401", "UP035"]

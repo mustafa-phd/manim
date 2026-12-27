@@ -25,7 +25,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 CHAPTERS_DIR = EPISODE_DIR / "chapters"
-IMAGES_DIR = EPISODE_DIR / "images"
+CLIPS_DIR = EPISODE_DIR / "clips"
 PEOPLE_DIR = REPO_ROOT / "assets" / "people"
 MANIFEST_PATH = REPO_ROOT / "assets" / "media_manifest.json"
 SHOT_HELPERS_FILE = REPO_ROOT / "components" / "shot_helpers.py"
@@ -303,8 +303,8 @@ def test_s73_pm_guarantee_attribution_portrait_separation_and_hd_previews():
     for mob in [x for x in sc.mobjects if not _is_full_bleed_or_ambient(x)]:
         assert float(mob.get_bottom()[1]) >= -2.80
 
-    for png_name in ("S73PmGuarantee.png", "ch09_S67Founded2003.png"):
-        path = IMAGES_DIR / png_name
+    for png_name in ("ch09_S73PmGuarantee.png", "ch09_S67Founded2003.png"):
+        path = CLIPS_DIR / png_name
         assert path.is_file() and path.stat().st_size > 50_000
         with Image.open(path) as im:
             assert im.size == (1280, 720)
@@ -320,8 +320,9 @@ def test_s73_pm_guarantee_attribution_portrait_separation_and_hd_previews():
 
 def test_hd_shot_previews_1280x720_and_ch05_monotonic_cues():
     Image = pytest.importorskip("PIL.Image")
-    pngs = sorted(IMAGES_DIR.glob("*.png"))
-    assert len(pngs) >= 20
+    assert not (EPISODE_DIR / "images").exists(), "Legacy duplicate videos/iraq-digital-govt/images/ must not exist"
+    pngs = sorted(CLIPS_DIR.glob("*.png"))
+    assert len(pngs) == 140
     for p in pngs:
         with Image.open(p) as im:
             assert im.size == (1280, 720), f"{p.name} expected 1280x720, got {im.size}"

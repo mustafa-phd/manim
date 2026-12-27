@@ -1668,9 +1668,9 @@ def audit_shot_previews_visual_qc(
     repo_root=REPO_ROOT,
     max_workers=THUMBNAIL_PNG_WORKERS,
 ):
-    """Run headless edge-clipping & bottom-15% caption-zone visual QC across `videos/<episode>/images/*.png`."""
+    """Run headless edge-clipping & bottom-15% caption-zone visual QC across `videos/<episode>/clips/*.png`."""
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=repo_root)
-    images_dir = ep_dir / "images"
+    images_dir = ep_dir / "clips"
     pngs = sorted(images_dir.glob("*.png")) if images_dir.is_dir() else []
     if not pngs:
         return {
@@ -2385,13 +2385,18 @@ def audit_shot_preview_dimensions(
     repo_root=REPO_ROOT,
     expected_size=EXPECTED_PREVIEW_SIZE,
 ):
-    """Empirical HD 1280x720 dimension glob audit over `videos/<episode>/images/*.png`."""
+    """Empirical HD 1280x720 dimension glob audit over `videos/<episode>/clips/*.png`."""
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=repo_root)
-    images_dir = ep_dir / "images"
+    images_dir = ep_dir / "clips"
     exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
     pngs = sorted(images_dir.glob("*.png")) if images_dir.is_dir() else []
     non_hd = []
     violations = []
+    legacy_images_dir = ep_dir / "images"
+    if legacy_images_dir.exists():
+        violations.append(
+            f"Legacy duplicate directory exists: {legacy_images_dir} (canonical HD previews live in clips/ only)"
+        )
     for p in pngs:
         try:
             w, h = _read_png_dimensions(p)
@@ -2703,6 +2708,7 @@ def check_captions_readability(deliver_dir):
         import captions as cap_mod  # type: ignore[no-redef]
 
     d_dir = Path(deliver_dir)
+    captions_dir = d_dir / "captions" if (d_dir / "captions").is_dir() else d_dir
     violations = []
     files_checked = []
 
@@ -2714,7 +2720,7 @@ def check_captions_readability(deliver_dir):
     ]
 
     for fname, lang, is_vtt, strict_timing in caption_specs:
-        fpath = d_dir / fname
+        fpath = captions_dir / fname
         if not fpath.is_file():
             continue
         files_checked.append(fname)
@@ -2864,6 +2870,12 @@ def _inspect_thumbnail_png(png_file, *, check_modeg=False, check_timestamp_zone=
             info["tl_means"] = tuple(float(c) for c in _tl_means)
             info["tl_dist"] = float(_tl_dist)
             info["emblem_h_ratio"] = float(_emblem_h_ratio)
+            # Verify no Iraqi tricolor bar along the bottom 1.5% edge
+            _by0 = max(0, _h - max(4, int(_h * 0.015)))
+            _bot_mid = _PILImageStat.Stat(_as_rgb_crop(_im, (int(_w * 0.40), _by0, int(_w * 0.60), _h))).mean
+            _bot_right = _PILImageStat.Stat(_as_rgb_crop(_im, (int(_w * 0.72), _by0, int(_w * 0.95), _h))).mean
+            info["bottom_mid_means"] = tuple(float(c) for c in _bot_mid)
+            info["bottom_right_means"] = tuple(float(c) for c in _bot_right)
 
         if check_timestamp_zone:
             _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
@@ -3002,20 +3014,32 @@ def check_live_delivery_readiness(
             thumb_violations.append(f"Invalid JSON in dist/thumbnails/manifest.json: {exc}")
 
     if isinstance(thumb_data, dict):
-        # Validate top-level & per-variant fields
+        # Enforce NO cover* files at episode root (covers must live ONLY in thumbnails/)
+        for stray_cover in sorted(deliver_dir.glob("cover*")):
+            if stray_cover.is_file():
+                thumb_violations.append(
+                    f"Forbidden episode-root cover file {stray_cover.name!r}; covers must live ONLY under thumbnails/"
+                )
+        thumbs_dir = deliver_dir / "thumbnails"
+        if thumbs_dir.is_dir():
+            for stray_var in sorted(thumbs_dir.glob("iraq_trillion_*")):
+                if stray_var.is_file():
+                    thumb_violations.append(
+                        f"Legacy cover variant file must be removed from thumbnails/: {stray_var.name!r}"
+                    )
+
+        # Validate top-level & platform_covers (YouTube 4K + Facebook 1080p ONLY)
         entries_to_check = [("top-level", thumb_data)]
         variants = thumb_data.get("variants")
-        if not isinstance(variants, dict) or len(variants) < 2:
-            thumb_violations.append(
-                f"dist/thumbnails/manifest.json must define >= 2 A/B variants (found {len(variants) if isinstance(variants, dict) else 0})"
-            )
-        else:
+        if isinstance(variants, dict) and variants:
             for vid, vobj in variants.items():
                 if isinstance(vobj, dict):
                     entries_to_check.append((f"variant:{vid}", vobj))
 
         platform_covers = thumb_data.get("platform_covers")
-        if isinstance(platform_covers, dict):
+        if not isinstance(platform_covers, dict):
+            thumb_violations.append("thumbnails/manifest.json missing required 'platform_covers' mapping")
+        else:
             for pkey in ("vertical-9x16", "vertical_shorts", "facebook_companion", "shorts_to_long_funnel"):
                 if pkey in platform_covers:
                     thumb_violations.append(
@@ -3187,6 +3211,16 @@ def check_live_delivery_readiness(
                         thumb_violations.append(
                             f"thumbnails/manifest.json [{scope}] emblem_height_ratio={_meta_h_ratio:.3f} < 0.720"
                         )
+                    _bot_mid = _pm.get("bottom_mid_means")
+                    _bot_right = _pm.get("bottom_right_means")
+                    if _bot_mid and _bot_mid[1] > 55.0 and _bot_mid[1] > _bot_mid[2]:
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} still has green tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_mid)})"
+                        )
+                    if _bot_right and _bot_right[0] > 90.0 and _bot_right[0] > _bot_right[2]:
+                        thumb_violations.append(
+                            f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} still has red tricolor bar at bottom edge (rgb={tuple(round(c, 1) for c in _bot_right)})"
+                        )
                     if (
                         obj.get("question_primary") != "نحو اقتصاد رقمي"
                         or obj.get("question_secondary") != "وحوكمة ذكية"
@@ -3256,10 +3290,19 @@ def check_live_delivery_readiness(
     }
     all_violations.extend(thumb_violations)
 
-    # --- 2. metadata_seo.md + captions.ar.srt chapter sync & title/thumbnail overlap ---
+    # --- 2. metadata_seo.md + captions/captions.ar.srt chapter sync & title/thumbnail overlap ---
     meta_violations = []
     meta_path = deliver_dir / "metadata_seo.md"
-    ar_srt_path = deliver_dir / "captions.ar.srt"
+    captions_dir = deliver_dir / "captions"
+    ar_srt_path = captions_dir / "captions.ar.srt"
+    en_srt_path = captions_dir / "captions.en.srt"
+
+    # Enforce NO stale captions.*.srt / captions.*.vtt at episode root
+    for stale_cap in sorted(list(deliver_dir.glob("captions.*.srt")) + list(deliver_dir.glob("captions.*.vtt"))):
+        if stale_cap.is_file():
+            meta_violations.append(
+                f"Stale root caption file {stale_cap.name!r}; captions must live under {deliver_label}/captions/"
+            )
 
     if not meta_path.is_file():
         meta_violations.append(f"Missing {deliver_label}/metadata_seo.md")
@@ -3427,9 +3470,9 @@ def check_live_delivery_readiness(
                 kit_violations.append(
                     f"dist/localization_manifest.json captions_sync has errors: {cap_sync['errors']}"
                 )
-            if ar_srt_path.is_file() and (deliver_dir / "captions.en.srt").is_file():
+            if ar_srt_path.is_file() and en_srt_path.is_file():
                 ar_n, _ = _parse_srt_end_seconds(ar_srt_path)
-                en_n, _ = _parse_srt_end_seconds(deliver_dir / "captions.en.srt")
+                en_n, _ = _parse_srt_end_seconds(en_srt_path)
                 if ar_n != en_n or ar_n == 0:
                     kit_violations.append(
                         f"Caption cue count mismatch between captions.ar.srt ({ar_n}) and captions.en.srt ({en_n})"
@@ -3567,9 +3610,10 @@ def check_live_delivery_readiness(
     }
     all_violations.extend(shorts_violations)
 
-    # --- 8. Empirical HD 1280x720 shot-preview dimension audit ---
+    # --- 8. Empirical HD 1280x720 shot-preview dimension audit + forbid legacy images/ dir ---
     preview_res = audit_shot_preview_dimensions(episode_dir=ep_dir, repo_root=root)
-    if strict_previews:
+    legacy_imgs_violations = [v for v in preview_res["violations"] if "Legacy duplicate directory" in v]
+    if strict_previews or legacy_imgs_violations:
         checks["shot_previews_hd"] = {
             **preview_res,
             "status": "PASS" if preview_res["ok"] else "FAIL",
@@ -3602,7 +3646,7 @@ def check_live_delivery_readiness(
     # --- 10. YouTube 2 MB thumbnail upload size check ---
     thumb_upload_warnings = []
     thumb_upload_violations = []
-    fb_thumb = deliver_dir / "thumbnails" / "iraq_trillion_facebook_1080p.png"
+    fb_thumb = deliver_dir / "thumbnails" / "facebook_1080p.png"
     if fb_thumb.is_file():
         thumb_upload_violations.extend(
             validate_youtube_upload_limits(thumbnail_size_bytes=fb_thumb.stat().st_size)
@@ -3656,7 +3700,7 @@ def check_live_delivery_readiness(
             elif scope in ("top-level", "platform:youtube-4k"):
                 has_valid_primary_upload_jpg = True
 
-    primary_4k_thumb = deliver_dir / "thumbnails" / "iraq_trillion_4k.png"
+    primary_4k_thumb = deliver_dir / "thumbnails" / "youtube_4k.png"
     if primary_4k_thumb.is_file() and not has_valid_primary_upload_jpg:
         errs_4k = validate_youtube_upload_limits(thumbnail_size_bytes=primary_4k_thumb.stat().st_size)
         if errs_4k:

@@ -14,19 +14,17 @@ manim/
 ├── videos/
 │   └── iraq-digital-govt/      # Self-contained main 16:9 long-form episode directory
 │       ├── chapters/           # 14 chapter drivers & shot libraries (anim_base, anim01..14, shots01..14)
-│       ├── images/             # Rendered & visually verified shot PNGs
+│       ├── clips/              # Canonical 140/140 HD (1280x720) rendered shot preview PNGs
+│       ├── captions/           # Netflix/WCAG timed-text captions (captions.{ar,en}.{srt,vtt})
 │       ├── episode_facts.py    # Canonical episode facts registry
 │       ├── script-round36.txt  # Canonical narration script
 │       ├── verification-round36.md
 │       ├── STANDARDS.md        # Binding studio production standards
-│       ├── cover.png           # 4K 16:9 YouTube cover with official Iraqi Ministry emblem
-│       ├── cover_youtube_upload.jpg # <= 2 MB YouTube Studio upload JPEG
-│       ├── captions.{ar,en}.{srt,vtt} # Netflix/WCAG timed-text captions
 │       ├── metadata_seo.md     # YouTube/Facebook SEO titles, chapters & verified sources
 │       ├── engagement_kit.md   # Pinned comments & community engagement kit
 │       ├── analytics_cadence.json # Publishing schedule & 8K60/1080p60 checklists
 │       ├── localization_manifest.json # Bilingual caption sync & dubbing stem spec
-│       └── thumbnails/         # A/B/C 4K archival PNGs, <= 2 MB upload JPEGs & manifest.json
+│       └── thumbnails/         # Variant B covers rendered natively: youtube_4k.png, youtube_upload.jpg, facebook_1080p.png & manifest.json
 ├── pipeline/                   # Shared production modules & CLIs (build_video.py, qc_local.py,
 │                               #   localization_and_publish.py, theme, arabic_text, common,
 │                               #   realmedia, audio_master, media_selector, thumbnail_gen)
@@ -59,7 +57,7 @@ manim/
 | `videos/iraq-digital-govt/chapters/anim_base.py` & `anim01_*.py` .. `anim14_*.py` | Word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
 | `pipeline/audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), 2-pass loudness normalization (`-14 LUFS` YouTube / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
 | `pipeline/build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / YouTube 8K60 (`7680x4320` @ 60fps) & Facebook 1080p60 (`1920x1080` @ 60fps) master assembly, loudness-normalized mastering, dubbing stems, and release packaging for the main 16:9 video under `videos/<video-name>/`. |
-| `videos/iraq-digital-govt/` | Self-contained episode directory: canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), binding standards (`STANDARDS.md`), chapters, shot previews, 4K YouTube cover (`cover.png`, `cover_youtube_upload.jpg`), and all publishing deliverables (`metadata_seo.md`, `captions.{ar,en}.{srt,vtt}`, `localization_manifest.json`, `analytics_cadence.json`, `engagement_kit.md`, `thumbnails/`). |
+| `videos/iraq-digital-govt/` | Self-contained episode directory: canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), binding standards (`STANDARDS.md`), chapters, canonical HD shot previews (`clips/`), bilingual captions (`captions/captions.{ar,en}.{srt,vtt}`), Variant B covers (`thumbnails/youtube_4k.png`, `thumbnails/youtube_upload.jpg`, `thumbnails/facebook_1080p.png`, `thumbnails/manifest.json`), and all publishing deliverables (`metadata_seo.md`, `localization_manifest.json`, `analytics_cadence.json`, `engagement_kit.md`). |
 | `tests/` & `pipeline/qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live episode delivery readiness audit). |
 | `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
 | `template/` | Self-contained multi-episode studio template (`template/scripts/new_project.py`, unified WCAG 2.2 AA `brand/theme.py`, `arabic_text.py`, `brand/components.py`, `brand/three_d.py`, 4K 16:9 `scripts/thumbnails.py`, captions, `-14 LUFS` finalize, layout lint, and QC). |
@@ -72,8 +70,8 @@ manim/
 sudo apt-get update && sudo apt-get install -y \
   ffmpeg fonts-noto-core libcairo2-dev libpango1.0-dev pkg-config
 
-# Editable Python install with Arabic RTL shaping & pytest dev tools (Python >= 3.11)
-python3 -m pip install -e ".[arabic,dev]"
+# One-command Python dev/arabic install + preflight verification
+make setup
 ```
 
 ### 2. Run Environment Preflight & Full QC Gate
@@ -104,8 +102,8 @@ This populates `assets/real/` (excluded from Git via `.gitignore`) and updates `
 
 ### 2. Generate & Validate Arabic Captions (Netflix Timed-Text Rules)
 ```bash
-make captions           # 16:9 main video (<=42 CPL, <=2 lines, <=20 CPS)
-make validate-captions  # Validate videos/iraq-digital-govt/captions.{ar,en}.{srt,vtt}
+make captions           # 16:9 main video (<=42 CPL, <=2 lines, <=20 CPS) -> videos/iraq-digital-govt/captions/
+make validate-captions  # Validate videos/iraq-digital-govt/captions/captions.{ar,en}.{srt,vtt}
 ```
 
 ### 3. 4K 16:9 Thumbnails

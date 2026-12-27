@@ -477,6 +477,10 @@ def render_thumbnail(
     spec["pixel_contrast"] = pixel_contrast
 
     target = Path(out_path)
+    if target.name.lower().startswith("cover") and target.parent.name != "thumbnails":
+        raise ValueError(
+            f"Episode covers must live inside thumbnails/, never at episode root: {target}"
+        )
     target.parent.mkdir(parents=True, exist_ok=True)
     img.save(target, format="PNG")
     spec["output"] = str(target)

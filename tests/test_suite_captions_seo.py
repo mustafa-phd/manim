@@ -40,10 +40,11 @@ from plan import sources_tool  # noqa: E402
 
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
 PLAN_DIR = REPO_ROOT / "plan"
-AR_SRT = EPISODE_DIR / "captions.ar.srt"
-AR_VTT = EPISODE_DIR / "captions.ar.vtt"
-EN_SRT = EPISODE_DIR / "captions.en.srt"
-EN_VTT = EPISODE_DIR / "captions.en.vtt"
+CAPTIONS_DIR = EPISODE_DIR / "captions"
+AR_SRT = CAPTIONS_DIR / "captions.ar.srt"
+AR_VTT = CAPTIONS_DIR / "captions.ar.vtt"
+EN_SRT = CAPTIONS_DIR / "captions.en.srt"
+EN_VTT = CAPTIONS_DIR / "captions.en.vtt"
 METADATA_SEO = EPISODE_DIR / "metadata_seo.md"
 ENGAGEMENT_KIT = EPISODE_DIR / "engagement_kit.md"
 LOCALIZATION_MANIFEST = EPISODE_DIR / "localization_manifest.json"
@@ -509,13 +510,21 @@ def test_episode_delivery_layout_no_root_dist_and_zero_stale_refs(tmp_path: Path
     assert not (REPO_ROOT / "template" / "dist").exists()
 
     for rel in (
-        "captions.ar.srt", "captions.ar.vtt", "captions.en.srt", "captions.en.vtt",
+        "captions/captions.ar.srt", "captions/captions.ar.vtt",
+        "captions/captions.en.srt", "captions/captions.en.vtt",
         "metadata_seo.md", "engagement_kit.md", "analytics_cadence.json",
         "localization_manifest.json", "thumbnails/manifest.json",
-        "cover.png", "cover_youtube_upload.jpg",
+        "thumbnails/youtube_4k.png", "thumbnails/youtube_upload.jpg",
+        "thumbnails/facebook_1080p.png",
     ):
         p = EPISODE_DIR / rel
         assert p.is_file() and p.stat().st_size > 0
+
+    # Wave 23 layout guards: no root cover* files, no root captions.*, no duplicate images/ dir
+    assert list(EPISODE_DIR.glob("cover*")) == []
+    assert list(EPISODE_DIR.glob("captions.*.srt")) == []
+    assert list(EPISODE_DIR.glob("captions.*.vtt")) == []
+    assert not (EPISODE_DIR / "images").exists()
 
     assert episode.resolve_episode_dist_dir(repo_root=REPO_ROOT) == EPISODE_DIR
     assert audio_master.resolve_episode_dist_dir(repo_root=REPO_ROOT) == EPISODE_DIR
@@ -544,21 +553,26 @@ def test_live_delivery_qc_passes_and_rejects_root_dist_embedded_text_or_stray_sh
 
     tmp_ep = tmp_path / "videos" / "iraq-digital-govt"
     tmp_ep.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(EPISODE_DIR, tmp_ep, ignore=shutil.ignore_patterns("chapters", "images", "__pycache__"))
+    shutil.copytree(EPISODE_DIR, tmp_ep, ignore=shutil.ignore_patterns("chapters", "clips", "__pycache__"))
     shutil.copytree(REPO_ROOT / "plan", tmp_path / "plan")
 
     (tmp_path / "dist").mkdir()
     tm_path = tmp_ep / "thumbnails" / "manifest.json"
     tm_data = json.loads(tm_path.read_text(encoding="utf-8"))
-    tm_data["variants"]["variant_b"]["hero_embedded_text"] = True
+    tm_data["platform_covers"]["youtube-4k"]["hero_embedded_text"] = True
     tm_path.write_text(json.dumps(tm_data, ensure_ascii=False, indent=2), encoding="utf-8")
     (tmp_ep / "captions_short04.en.vtt").write_text("WEBVTT\n\n", encoding="utf-8")
+    (tmp_ep / "cover.png").write_bytes(b"stray")
+    (tmp_ep / "captions.ar.srt").write_text("1\n", encoding="utf-8")
+    (tmp_ep / "images").mkdir()
 
     bad = qc_local.check_live_delivery_readiness(tmp_path)
     assert bad["ok"] is False
     assert bad["checks"]["no_root_dist_dir"]["ok"] is False
     assert bad["checks"]["thumbnails_manifest"]["ok"] is False
     assert bad["checks"]["no_shorts_artifacts"]["ok"] is False
+    assert bad["checks"]["metadata_seo"]["ok"] is False
+    assert bad["checks"]["shot_previews_hd"]["ok"] is False
 
 
 # ---------------------------------------------------------------------------

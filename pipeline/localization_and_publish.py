@@ -70,10 +70,11 @@ def resolve_episode_script_path(episode_slug: str = DEFAULT_EPISODE_SLUG) -> Pat
     return _resolve_episode_script_path_base(episode_slug, repo_root=REPO_ROOT)
 
 
-DEFAULT_AR_SRT = DIST_DIR / "captions.ar.srt"
-DEFAULT_AR_VTT = DIST_DIR / "captions.ar.vtt"
-DEFAULT_EN_SRT = DIST_DIR / "captions.en.srt"
-DEFAULT_EN_VTT = DIST_DIR / "captions.en.vtt"
+DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
+DEFAULT_AR_SRT = DEFAULT_CAPTIONS_DIR / "captions.ar.srt"
+DEFAULT_AR_VTT = DEFAULT_CAPTIONS_DIR / "captions.ar.vtt"
+DEFAULT_EN_SRT = DEFAULT_CAPTIONS_DIR / "captions.en.srt"
+DEFAULT_EN_VTT = DEFAULT_CAPTIONS_DIR / "captions.en.vtt"
 DEFAULT_CANONICAL_SCRIPT = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
 DEFAULT_LOCALIZATION_MANIFEST = DIST_DIR / "localization_manifest.json"
 DEFAULT_METADATA_SEO = DIST_DIR / "metadata_seo.md"
@@ -1144,7 +1145,7 @@ def build_dubbing_me_stem_spec() -> dict[str, object]:
             },
             {
                 "stem_id": "dub_en_guide",
-                "role": "English dubbing reference track timed strictly to videos/iraq-digital-govt/captions.en.srt boundaries",
+                "role": "English dubbing reference track timed strictly to videos/iraq-digital-govt/captions/captions.en.srt boundaries",
                 "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
                 "target_lufs": -14.0,
             },
@@ -2082,12 +2083,12 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--compile-ar-captions",
         action="store_true",
-        help="Compile canonical videos/<episode>/captions.ar.srt and videos/<episode>/captions.ar.vtt from the selected --episode narration script.",
+        help="Compile canonical videos/<episode>/captions/captions.ar.srt and captions.ar.vtt from the selected --episode narration script.",
     )
     parser.add_argument(
         "--export-en-captions",
         action="store_true",
-        help="Generate & validate videos/<episode>/captions.en.srt, videos/<episode>/captions.en.vtt, and videos/<episode>/localization_manifest.json.",
+        help="Generate & validate videos/<episode>/captions/captions.en.{srt,vtt} and videos/<episode>/localization_manifest.json.",
     )
     parser.add_argument(
         "--sync-all",

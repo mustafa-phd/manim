@@ -1468,8 +1468,9 @@ def test_brand_three_d_builders_api_parity(monkeypatch):
     monkeypatch.setitem(sys.modules, "manim", fake_manim)
     monkeypatch.setitem(sys.modules, "arabic_text", fake_ar)
     monkeypatch.setitem(sys.modules, "components.arabic", fake_ar)
-    sys.modules.pop("components.three_d", None)
-    sys.modules.pop("brand.components", None)
+    monkeypatch.delitem(sys.modules, "components.badges", raising=False)
+    monkeypatch.delitem(sys.modules, "components.three_d", raising=False)
+    monkeypatch.delitem(sys.modules, "brand.components", raising=False)
 
     chart = three_d.bar_chart_3d([40, 75, 94], labels=["الأول", "الثاني", "الثالث"], is_percent=True)
     assert len(chart.bars) == 3

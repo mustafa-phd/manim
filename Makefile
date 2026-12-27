@@ -16,7 +16,7 @@ PACKAGE_OUT ?= $(PKG_OUT)
 VIDEOS_DIR   ?= videos
 EPISODES_DIR ?= videos
 
-.PHONY: help new-episode assets assets-offline captions validate-captions \
+.PHONY: help setup new-episode assets assets-offline captions validate-captions \
         sfx align thumbnails preflight smoke export-clips audit-clips draft preview master finalize \
         youtube-8k60 facebook-1080p60 \
         dubbing-stems stems package \
@@ -25,15 +25,16 @@ EPISODES_DIR ?= videos
 help:
 	@echo "Institutional Arabic Manim Pipeline Targets (Main 16:9 Long-Form Video Only):"
 	@echo "  help              Show this help summary and configurable variables"
+	@echo "  setup             Install Python dev/arabic dependencies (pip install -e \".[dev,arabic]\") and run preflight"
 	@echo "  new-episode       Scaffold a new studio episode from template/ (SLUG=ep02_topic [TITLE=\"...\"] [DEST=videos/\$$(SLUG)] [FORCE=1])"
 	@echo "  preflight         Run environment, Manim, FFmpeg, Noto Kufi Arabic, WCAG & caption checks"
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
-	@echo "  captions          Generate Arabic SRT + WebVTT captions (<=42 CPL, <=20 CPS)"
-	@echo "  validate-captions Validate Arabic & English videos/iraq-digital-govt/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
+	@echo "  captions          Generate Arabic SRT + WebVTT captions (<=42 CPL, <=20 CPS) into videos/<episode>/captions/"
+	@echo "  validate-captions Validate Arabic & English videos/iraq-digital-govt/captions/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
-	@echo "  thumbnails        Generate all 3 A/B/C 4K 16:9 Arabic thumbnails + manifest (pipeline/thumbnail_gen.py --ab-variants)"
+	@echo "  thumbnails        Render Variant B YouTube 4K + Facebook 1080p covers natively into videos/<episode>/thumbnails/"
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
 	@echo "  export-clips      Render every Manim shot Scene (shots01..shots14) at exact HD (1280x720) PNG into videos/<episode>/clips/ ([CHAPTER=1..14] [SHOTS=...] [WORKERS=4] [RESUME=1] [DRY_RUN=1])"
 	@echo "  audit-clips       Verify videos/<episode>/clips/ exists, every PNG is exact HD 1280x720, and report coverage across all declared shot Scenes"
@@ -52,6 +53,11 @@ help:
 	@echo "  qc                Run local 100/100 QC gate (SHOTS=...)"
 	@echo "  clean             Remove generated render caches and temporary artifacts"
 
+setup:
+	$(PYTHON) -m pip install --upgrade pip
+	$(PYTHON) -m pip install -e ".[dev,arabic]"
+	$(MAKE) preflight
+
 new-episode:
 	@if [ -z "$(SLUG)" ] && [ -z "$(DEST)" ]; then \
 		echo "Usage: make new-episode SLUG=ep02_topic [TITLE=\"عنوان الحلقة\"] [DEST=videos/\$$(SLUG)] [FORCE=1]"; \
@@ -63,8 +69,9 @@ new-episode:
 		$(if $(SLUG),--name "$(SLUG)",) \
 		$(if $(TITLE),--title "$(TITLE)",) \
 		$(if $(FORCE),--force,); \
-	mkdir -p "$$DEST_DIR/chapters" "$$DEST_DIR/images"; \
-	[ -f "$$DEST_DIR/images/.gitkeep" ] || touch "$$DEST_DIR/images/.gitkeep"; \
+	mkdir -p "$$DEST_DIR/chapters" "$$DEST_DIR/clips" "$$DEST_DIR/captions"; \
+	[ -f "$$DEST_DIR/clips/.gitkeep" ] || touch "$$DEST_DIR/clips/.gitkeep"; \
+	[ -f "$$DEST_DIR/captions/.gitkeep" ] || touch "$$DEST_DIR/captions/.gitkeep"; \
 	if [ ! -f "$$DEST_DIR/script.txt" ] && [ -f "$$DEST_DIR/data/script_ar.txt" ]; then \
 		cp "$$DEST_DIR/data/script_ar.txt" "$$DEST_DIR/script.txt"; \
 	fi
@@ -82,10 +89,10 @@ captions:
 	$(PYTHON) pipeline/build_video.py --captions $(if $(EPISODE),--episode $(EPISODE),)
 
 validate-captions:
-	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions.ar.srt --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions.ar.vtt --max-cpl 42 --max-cps 20
-	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
-	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions/captions.ar.srt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions/captions.ar.vtt --max-cpl 42 --max-cps 20
+	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions/captions.en.srt --max-cpl 42 --max-cps 20 --no-rtl-marks
+	$(PYTHON) pipeline/captions.py --validate videos/iraq-digital-govt/captions/captions.en.vtt --max-cpl 42 --max-cps 20 --no-rtl-marks
 
 sfx:
 	$(PYTHON) pipeline/build_video.py --sfx-timeline $(if $(EPISODE),--episode $(EPISODE),)
@@ -94,7 +101,7 @@ align:
 	$(PYTHON) pipeline/build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),) $(if $(EPISODE),--episode $(EPISODE),)
 
 thumbnails:
-	$(PYTHON) pipeline/thumbnail_gen.py --ab-variants
+	$(PYTHON) pipeline/thumbnail_gen.py
 
 smoke:
 	$(PYTHON) pipeline/build_video.py --smoke $(if $(EPISODE),--episode $(EPISODE),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
