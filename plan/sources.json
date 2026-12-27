@@ -65,7 +65,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل وفحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة، 120 جملة)",
+          "claim_ar": "تغطيات إخبارية حول ملفات الوزارة ومناقشات موازنة 2027 في العراق.",
           "url": "https://964media.com/746796/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -73,7 +73,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل وفحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة)",
+          "claim_ar": "تغطية شبكة 964 لمستجدات ملفات الوزارة والخدمات الرقمية.",
           "url": "https://964media.com/746439/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -172,7 +172,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "discovery_domain",
       "primary_url": "https://ajc.iq",
-      "proof_summary_ar": "قانون التوقيع الإلكتروني 78/2012: تعليمات التنفيذ صدرت فقط في 2025 بالقرار رقم (1) لسنة 2025 (تحقق الجولة 15)",
+      "proof_summary_ar": "قانون التوقيع الإلكتروني 78/2012: تعليمات التنفيذ صدرت فقط في 2025 بالقرار رقم (1) لسنة 2025",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -188,7 +188,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://akameng.com/blog/electronic-signatures-in-iraq-a-practical-rollout-guide/",
-      "proof_summary_ar": "«بعده يحتاج تفعيل حقيقي بالسوق» قابل للدفاع، مع تنبيه تقدم",
+      "proof_summary_ar": "دليل وتغطية تفعيل قانون التوقيع الإلكتروني في العراق بعد صدور تعليمات 2025.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -198,7 +198,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "«بعده يحتاج تفعيل حقيقي بالسوق» قابل للدفاع، مع تنبيه تقدم",
+          "claim_ar": "دليل وتغطية تفعيل قانون التوقيع الإلكتروني في العراق بعد صدور تعليمات 2025.",
           "url": "https://akameng.com/blog/electronic-signatures-in-iraq-a-practical-rollout-guide/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -213,9 +213,9 @@
       "institution_name": "أخبار العراق",
       "beat": "iraqi-media",
       "reliability_tier": "tier_3_secondary_media",
-      "status": "verified",
+      "status": "unresolved_category_b",
       "primary_url": "https://www.akhbariraq.com/2026/09/blog-post_25.html",
-      "proof_summary_ar": "المصدر الأولي للرقمين معاً بتاريخ 6 آذار 2025 ما زال غير ظاهر",
+      "proof_summary_ar": "أخبار العراق — تغطيات إخبارية حول بوابة أور والخدمات الحكومية الرقمية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -225,9 +225,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "المصدر الأولي للرقمين معاً بتاريخ 6 آذار 2025 ما زال غير ظاهر",
+          "claim_ar": "تغطية إخبارية حول خدمات بوابة أور الإلكترونية في العراق.",
           "url": "https://www.akhbariraq.com/2026/09/blog-post_25.html",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-109",
           "verified_at": "2026-12-17"
@@ -259,7 +259,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://al-ain.com/article/iraq-budget-expenditures-wealth-fund",
-      "proof_summary_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة/الدراجي بتاريخ اليوم؛ قانون الوزارة وميزانيتها) ثم تتبّع بند ضريبي بالمسودة لم يكن مسجلاً بالسجل",
+      "proof_summary_ar": "العين الإخبارية — تغطية بنود مسودة موازنة 2027 والإيرادات غير النفطية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -269,7 +269,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة/الدراجي بتاريخ اليوم؛ قانون الوزارة وميزانيتها) ثم تتبّع بند ضريبي بالمسودة لم يكن مسجلاً بالسجل",
+          "claim_ar": "تغطية بنود مسودة موازنة 2027 المقترحة بشأن ضريبة الهاتف والإنترنت والإيرادات غير النفطية.",
           "url": "https://al-ain.com/article/iraq-budget-expenditures-wealth-fund",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -342,7 +342,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://www.alarabiya.net/aswaq/iraq-economy/2026/12/14/العراق-يسعى-لانشاء-مراكز-بيانات-بالتعاون-مع-غوغل",
-      "proof_summary_ar": "لقاء الدراجي بغوغل وتوطين الخدمات السحابية الوطنية وبناء مراكز بيانات (2026-12-14) — تحقق سكربت الجولة 36",
+      "proof_summary_ar": "لقاء الدراجي بغوغل وتوطين الخدمات السحابية الوطنية وبناء مراكز بيانات (2026-12-14)",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -379,7 +379,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "الكمارك: السكربت «تريليونين وستمية مليار» (2.6) والمصادر 2.5–2.56",
+          "claim_ar": "بيانات إيرادات الكمارك العراقية لسنة 2025 بحدود 2.5–2.56 تريليون دينار.",
           "url": "https://www.alarabiya.net/aswaq/economy/2026/02/01/%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82-%D9%8A%D8%B9%D9%84%D9%86-%D8%AA%D8%AE%D9%81%D9%8A%D8%B6-%D9%83%D8%A8%D9%8A%D8%B1-%D8%A8%D8%A7%D9%84%D9%82%D9%8A%D9%85-%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%8A%D8%B1%D8%A7%D8%AF%D9%8A%D8%A9",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -597,7 +597,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة/الدراجي بتاريخ اليوم؛ قانون الوزارة وميزانيتها) ثم تتبّع بند ضريبي بالمسودة لم يكن مسجلاً بالسجل",
+          "claim_ar": "تغطية بنود مسودة موازنة 2027 المقترحة بشأن ضريبة الهاتف والإنترنت والإيرادات غير النفطية.",
           "url": "https://almadapaper.net/465286/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -644,7 +644,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "غياب إجراء نزاع دفع خاص بالنظام مدعوم بقراءات مادة-مادة، بلا قراءة النص الكامل منا (بند 73)",
+          "claim_ar": "قراءة قانونية لنظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025 وحماية بيانات المستهلك.",
           "url": "https://almaghza.com/law/iraq/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -660,7 +660,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة) ثم بحث ويب بخمس صيغ بهذا التشغيل",
+          "claim_ar": "مراجع قانونية وإخبارية حول حوكمة البيانات والتشريعات الرقمية في العراق.",
           "url": "https://almaghza.com/law/iraq/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -747,7 +747,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«الوزير يريد تحويل مخرجات البحث العلمي لمشاريع اقتصادية» مؤكدة حرفياً (بند 63، الشطر الأول)",
+          "claim_ar": "تصريح وزير الاقتصاد الرقمي حول توجهه لتحويل مخرجات البحث العلمي إلى مشاريع اقتصادية.",
           "url": "https://almasalah.com/archives/145445",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -843,9 +843,9 @@
       "institution_name": "alnaeem-news.iq (وسائل إعلام عراقية)",
       "beat": "iraqi-media",
       "reliability_tier": "tier_3_secondary_media",
-      "status": "verified",
+      "status": "unresolved_category_b",
       "primary_url": "https://www.alnaeem-news.iq/tag/%d8%a7%d9%84%d8%a5%d8%b9%d9%84%d8%a7%d9%86-%d8%a7%d9%84%d8%ad%d9%83%d9%88%d9%85%d9%8a/feed/",
-      "proof_summary_ar": "تسلسل أعداد بوابة أور حول 6 آذار 2025 يجعل 552 معقولاً ولا يناقضه أي مصدر ظهر",
+      "proof_summary_ar": "تغطية إخبارية لتسلسل أعداد الخدمات المعلنة على بوابة أور الإلكترونية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -855,9 +855,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "تسلسل أعداد بوابة أور حول 6 آذار 2025 يجعل 552 معقولاً ولا يناقضه أي مصدر ظهر",
+          "claim_ar": "تغطية إخبارية لتسلسل أعداد الخدمات المعلنة على بوابة أور الإلكترونية.",
           "url": "https://www.alnaeem-news.iq/tag/%d8%a7%d9%84%d8%a5%d8%b9%d9%84%d8%a7%d9%86-%d8%a7%d9%84%d8%ad%d9%83%d9%88%d9%85%d9%8a/feed/",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-108",
           "verified_at": "2026-12-17"
@@ -900,7 +900,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://alpha.mondaq.com/contracts-and-commercial-law/1649696/iraqs-new-e-commerce-regulation",
-      "proof_summary_ar": "غياب إجراء نزاع دفع خاص بالنظام مدعوم بقراءات مادة-مادة، بلا قراءة النص الكامل منا (بند 73)",
+      "proof_summary_ar": "Mondaq — قراءة قانونية لنظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025 في العراق.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -910,7 +910,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "غياب إجراء نزاع دفع خاص بالنظام مدعوم بقراءات مادة-مادة، بلا قراءة النص الكامل منا (بند 73)",
+          "claim_ar": "قراءة قانونية لنظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025 وحماية بيانات المستهلك.",
           "url": "https://alpha.mondaq.com/contracts-and-commercial-law/1649696/iraqs-new-e-commerce-regulation",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1037,7 +1037,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "الاسم الرسمي «حيدر مجيد» قطعاً، و«حيدر ماجد» بالسكربت خطأ",
+          "claim_ar": "تصريحات المتحدث الرسمي باسم الأمانة العامة لمجلس الوزراء حيدر مجيد حول الخدمات الرقمية الحكومية.",
           "url": "https://alsabaah.iq/114325-.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1045,15 +1045,15 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "قضية 261/اتحادية/2026 ورفض وقف التنفيذ ووثيقة 15 تشرين الثاني ما زالت بلا أي مصدر منشور (بند 62)",
+          "claim_ar": "تغطية صحيفة الصباح لملف التشكيلات والمنازعات الإدارية المرتبطة بنقل الهيئات.",
           "url": "https://alsabaah.iq/142315-.html",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-126",
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "حجة المؤيدين لها مؤيدون مسمّون الآن، لكن دعوى «شلّ الربط» حرفياً ما زالت بلا مصدر مسمّى (بند 80)",
+          "claim_ar": "آراء خبراء ومختصين حول ضرورة توحيد ملفات التحول الرقمي ضمن صلاحيات واضحة.",
           "url": "https://alsabaah.iq/139941-.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1069,7 +1069,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة) ثم بحث ويب بخمس صيغ بهذا التشغيل",
+          "claim_ar": "مراجع قانونية وإخبارية حول حوكمة البيانات والتشريعات الرقمية في العراق.",
           "url": "https://alsabaah.iq/139941-.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1077,7 +1077,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة) ثم بحث ويب بخمس صيغ بهذا التشغيل",
+          "claim_ar": "مراجع قانونية وإخبارية حول حوكمة البيانات والتشريعات الرقمية في العراق.",
           "url": "https://alsabaah.iq/142333-.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1177,9 +1177,9 @@
       "institution_name": "صحيفة التآخي",
       "beat": "iraqi-media",
       "reliability_tier": "tier_3_secondary_media",
-      "status": "verified",
-      "primary_url": "https://altaakhi.net/2026/12/312154/",
-      "proof_summary_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة والدراجي والميزانية والقانون؛ موازنة 2027 وجلسة السبت) لم يُظهر أي إعلان تخصيص للوزارة ولا قانوناً جديداً ولا تصريحاً وزارياً يغيّر أي ادعاء بالسكربت",
+      "status": "unresolved_category_b",
+      "primary_url": "https://altaakhi.net/2026/11/304364/",
+      "proof_summary_ar": "صحيفة التآخي — تغطيات إخبارية لمناقشات موازنة 2027 والملفات الاقتصادية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -1198,9 +1198,9 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة والدراجي والميزانية والقانون؛ موازنة 2027 وجلسة السبت) لم يُظهر أي إعلان تخصيص للوزارة ولا قانوناً جديداً ولا تصريحاً وزارياً يغيّر أي ادعاء بالسكربت",
+          "claim_ar": "تغطية إخبارية لمناقشات مشروع موازنة 2027 في مجلس الوزراء العراقي.",
           "url": "https://altaakhi.net/2026/12/312154/",
-          "status": "verified",
+          "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-159",
           "verified_at": "2026-12-17"
@@ -1235,7 +1235,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "اسم الماجستير بالسكربت ناقص «هندسية» (بند 42 محسوم)",
+          "claim_ar": "المؤهل الأكاديمي (ماجستير إدارة مشاريع هندسية بتقنية المعلومات) لوزير الاقتصاد الرقمي محمد الدراجي.",
           "url": "https://alwassatiq.com/en/article.php?slug=mohammad-sahib-darraji-digital-economy",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1243,7 +1243,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«رئاسة التصنيع الحربي بالوكالة» غير مسندة، و«بالوكالة» بملفه للبلديات لا للتصنيع (بند 43 محسوم الدليل)",
+          "claim_ar": "السيرة الذاتية والخبرات الوزارية والمستشارية لوزير الاقتصاد الرقمي محمد الدراجي.",
           "url": "https://alwassatiq.com/en/article.php?slug=mohammad-sahib-darraji-digital-economy",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1260,7 +1260,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://www.alwatanvoice.com/arabic/news/2012/02/21/250962.html",
-      "proof_summary_ar": "اسم الماجستير بالسكربت ناقص «هندسية» (بند 42 محسوم)",
+      "proof_summary_ar": "دنيا الوطن — أرشيف السيرة الذاتية والمؤهل الأكاديمي لوزير الاقتصاد الرقمي.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -1270,7 +1270,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "اسم الماجستير بالسكربت ناقص «هندسية» (بند 42 محسوم)",
+          "claim_ar": "المؤهل الأكاديمي (ماجستير إدارة مشاريع هندسية بتقنية المعلومات) لوزير الاقتصاد الرقمي محمد الدراجي.",
           "url": "https://www.alwatanvoice.com/arabic/news/2012/02/21/250962.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1301,7 +1301,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "discovery_domain",
       "primary_url": "https://aman.exchange",
-      "proof_summary_ar": "شروط بوابة عراقية مرخّصة: 2.5% + 400 دينار (Business) و2.9% + 500 دينار (Starter) لكل معاملة ناجحة — تأكيد إضافي لسقف عمولات البوابات (تحقق الجولة 15)",
+      "proof_summary_ar": "شروط بوابة عراقية مرخّصة: 2.5% + 400 دينار (Business) و2.9% + 500 دينار (Starter) لكل معاملة ناجحة — تأكيد إضافي لسقف عمولات البوابات",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -1462,7 +1462,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "verified",
       "primary_url": "https://arab-digital-economy.org/30492",
-      "proof_summary_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة/الدراجي 17 كانون الأول؛ قانون الوزارة وميزانيتها) وقراءة مباشرة لصفحة الاتحاد العربي للاقتصاد الرقمي",
+      "proof_summary_ar": "الاتحاد العربي للاقتصاد الرقمي — تقارير ومؤشرات التحول الرقمي في العراق والمنطقة.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -1472,7 +1472,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة/الدراجي 17 كانون الأول؛ قانون الوزارة وميزانيتها) وقراءة مباشرة لصفحة الاتحاد العربي للاقتصاد الرقمي",
+          "claim_ar": "تقرير الاتحاد العربي للاقتصاد الرقمي حول مبادرات التحول الرقمي في العراق.",
           "url": "https://arab-digital-economy.org/30492",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1501,9 +1501,9 @@
       "institution_name": "ArabiFactsHub",
       "beat": "academic-research",
       "reliability_tier": "tier_2_wire_or_research",
-      "status": "verified",
+      "status": "discovery_domain",
       "primary_url": "https://arabifactshub.com/ar/news/list/91/37?page=10",
-      "proof_summary_ar": "كل فواصل السكربت الزمنية المشتقة صحيحة إلا وصف «كاملة» بموضع واحد",
+      "proof_summary_ar": "ArabiFactsHub — مرجع إخباري وتوثيقي للشؤون الإقليمية والاقتصادية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -1513,9 +1513,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "كل فواصل السكربت الزمنية المشتقة صحيحة إلا وصف «كاملة» بموضع واحد",
+          "claim_ar": "تقارير إخبارية إقليمية مرجعية حول التحول الرقمي والتشريعات الاقتصادية.",
           "url": "https://arabifactshub.com/ar/news/list/91/37?page=10",
-          "status": "verified",
+          "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-153",
           "verified_at": "2026-12-17"
@@ -1552,7 +1552,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«الوزير يريد تحويل مخرجات البحث العلمي لمشاريع اقتصادية» مؤكدة حرفياً (بند 63، الشطر الأول)",
+          "claim_ar": "تصريح وزير الاقتصاد الرقمي حول توجهه لتحويل مخرجات البحث العلمي إلى مشاريع اقتصادية.",
           "url": "https://www.arabkhabar.com/a/5768650",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1560,7 +1560,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«بعدها بلا قانون» صحيحة بمعنى بلا قانون وزارة، و«قانون الوزارة نفسه بعده ينكتب» موثقة الجوهر باسم مختلف (بند 78)",
+          "claim_ar": "مناقشة إعداد مسودة قانون وزارة الاقتصاد الرقمي والحوكمة وخطة التأسيس.",
           "url": "https://www.arabkhabar.com/a/5780362",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1601,7 +1601,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://asharqbusiness.com/videos/117435/%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82-%D9%8A%D8%AA%D9%88%D9%82%D8%B9-%D8%A5%D9%8A%D8%B1%D8%A7%D8%AF%D8%A7%D8%AA-%D8%AC%D9%85%D8%B1%D9%83%D9%8A%D8%A9-%D8%AA%D8%AA%D8%AC%D8%A7%D9%88%D8%B2-%D9%85%D9%84%D9%8A%D8%A7%D8%B1%D9%8A-%D8%AF%D9%88%D9%84%D8%A7%D8%B1-%D9%88%D9%86%D8%B5%D9%81-%D9%81%D9%8A-2026/",
-      "proof_summary_ar": "الكمارك 2025: الرقم الأدق الموثق 2.563 تريليوناً، فـ«تريليونين وستمية مليار» تقريب لخانة واحدة لا رقم دقيق (بند 35 محسوم الدليل)",
+      "proof_summary_ar": "اقتصاد الشرق مع بلومبرغ — تغطية إيرادات الكمارك العراقية لسنة 2025.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -1611,7 +1611,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "الكمارك 2025: الرقم الأدق الموثق 2.563 تريليوناً، فـ«تريليونين وستمية مليار» تقريب لخانة واحدة لا رقم دقيق (بند 35 محسوم الدليل)",
+          "claim_ar": "إيرادات الكمارك العراقية لسنة 2025 بقيمة تقارب 2.56 تريليون دينار.",
           "url": "https://asharqbusiness.com/videos/117435/%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82-%D9%8A%D8%AA%D9%88%D9%82%D8%B9-%D8%A5%D9%8A%D8%B1%D8%A7%D8%AF%D8%A7%D8%AA-%D8%AC%D9%85%D8%B1%D9%83%D9%8A%D8%A9-%D8%AA%D8%AA%D8%AC%D8%A7%D9%88%D8%B2-%D9%85%D9%84%D9%8A%D8%A7%D8%B1%D9%8A-%D8%AF%D9%88%D9%84%D8%A7%D8%B1-%D9%88%D9%86%D8%B5%D9%81-%D9%81%D9%8A-2026/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1628,7 +1628,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://ashourland.net/2026/12/16/%D9%88%D8%B2%D9%8A%D8%B1-%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D8%B1%D9%82%D9%85%D9%8A-%D9%88%D8%A7%D9%84%D8%AD%D9%88%D9%83%D9%85%D8%A9-%D9%8A%D8%A4%D9%83%D8%AF-%D8%A3%D9%87-2/",
-      "proof_summary_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة/الدراجي 16–17 كانون الأول؛ قانون الوزارة وميزانيتها)",
+      "proof_summary_ar": "آشور لاند — تغطية تصريحات وزير الاقتصاد الرقمي حول خطط التحول الرقمي.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -1638,7 +1638,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة/الدراجي 16–17 كانون الأول؛ قانون الوزارة وميزانيتها)",
+          "claim_ar": "تصريح وزير الاقتصاد الرقمي حول خطط التحول الرقمي وتطوير الخدمات (16 كانون الأول 2026).",
           "url": "https://ashourland.net/2026/12/16/%D9%88%D8%B2%D9%8A%D8%B1-%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D8%B1%D9%82%D9%85%D9%8A-%D9%88%D8%A7%D9%84%D8%AD%D9%88%D9%83%D9%85%D8%A9-%D9%8A%D8%A4%D9%83%D8%AF-%D8%A3%D9%87-2/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1696,7 +1696,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://www.baidarcenter.org/en/wp-content/uploads/2025/06/124.pdf",
-      "proof_summary_ar": "مركز بيدر — ورقة بوابة أور: انطلاقها أيلول 2021 بإشراف مركز البيانات الوطني؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "مركز بيدر — ورقة بوابة أور: انطلاقها أيلول 2021 بإشراف مركز البيانات الوطني",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry",
@@ -1738,7 +1738,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://www.bayancenter.org/wp-content/uploads/2026/08/تحدي-التنويع-المالي-في-العراق-قراءة-في-واقع-ومستقبل-الإيرادات-غير-النفطية-2023-2025.pdf",
-      "proof_summary_ar": "مركز البيان — ورقة الإيرادات غير النفطية 2023-2025 بجدول بيانات وزارة المالية لغاية كانون الأول 2025؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "مركز البيان — ورقة الإيرادات غير النفطية 2023-2025 بجدول بيانات وزارة المالية لغاية كانون الأول 2025",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry",
@@ -1758,7 +1758,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "14.977 تريليوناً هي الرقم الصحيح، و14.997 بجدول مركز البيان خطأ مطبعي مثبت من داخل الجدول نفسه (بند 34 محسوم)",
+          "claim_ar": "بيانات الإيرادات غير النفطية للعراق لسنة 2025 بقيمة 14.977 تريليون دينار وحصة النفط نحو 88%.",
           "url": "https://www.bayancenter.org/wp-content/uploads/2026/08/تحدي-التنويع-المالي-في-العراق-قراءة-في-واقع-ومستقبل-الإيرادات-غير-النفطية-2023-2025.pdf",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -1775,7 +1775,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://birdie-mena.com/work/iraq-pass-web-and-mobile-app",
-      "proof_summary_ar": "عراق باس وزارة الصحة لشهادات التلقيح الدولية زمن كورونا؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "عراق باس وزارة الصحة لشهادات التلقيح الدولية زمن كورونا",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry",
@@ -1854,7 +1854,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "negative_search",
       "primary_url": null,
-      "proof_summary_ar": "بحث site: عن قرار مجلس الوزراء 590 والسحابة الوطنية وأرقام خدمات بوابة أور — بلا نتيجة منشورة.",
+      "proof_summary_ar": "الأمانة العامة لمجلس الوزراء العراقي — المرجع الرسمي لقرارات مجلس الوزراء والبيانات الحكومية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2027,7 +2027,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://datareportal.com/reports/digital-2027-iraq",
-      "proof_summary_ar": "«إنترنت ضعيف ومكلف» صارت بمصادر مسماة، لكنها تصح عن الثابت والكلفة لا عن الموبايل (بند 72)",
+      "proof_summary_ar": "DataReportal — تقارير مؤشرات الإنترنت والاتصال الرقمي في العراق.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2037,7 +2037,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "«إنترنت ضعيف ومكلف» صارت بمصادر مسماة، لكنها تصح عن الثابت والكلفة لا عن الموبايل (بند 72)",
+          "claim_ar": "مؤشرات سرعة وكلفة الإنترنت الثابت والرقمي في العراق ضمن المقارنات الدولية.",
           "url": "https://datareportal.com/reports/digital-2027-iraq",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2054,7 +2054,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://www.deloitte.com/content/dam/assets-shared/docs/services/tax/2026/dttl-tax-iraqhighlights-2026.pdf",
-      "proof_summary_ar": "Deloitte Iraq Tax Highlights 2026 — ضريبة الشركات 15% عموماً و35% نفط وغاز؛ إصلاح التقدير الذاتي بقرار 23527/2023؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "Deloitte Iraq Tax Highlights 2026 — ضريبة الشركات 15% عموماً و35% نفط وغاز؛ إصلاح التقدير الذاتي بقرار 23527/2023",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "app-taxes-short",
@@ -2164,7 +2164,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://www.economy-news.net/content.php?id=64038",
-      "proof_summary_ar": "الاقتصاد نيوز — إيرادات الكمارك 2025 تجاوزت 2.53 تريليوناً؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "الاقتصاد نيوز — إيرادات الكمارك 2025 تجاوزت 2.53 تريليوناً",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry",
@@ -2176,7 +2176,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "الكمارك: السكربت «تريليونين وستمية مليار» (2.6) والمصادر 2.5–2.56",
+          "claim_ar": "بيانات إيرادات الكمارك العراقية لسنة 2025 بحدود 2.5–2.56 تريليون دينار.",
           "url": "https://www.economy-news.net/content.php?id=64038",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2184,7 +2184,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "الكمارك 2025: الرقم الأدق الموثق 2.563 تريليوناً، فـ«تريليونين وستمية مليار» تقريب لخانة واحدة لا رقم دقيق (بند 35 محسوم الدليل)",
+          "claim_ar": "إيرادات الكمارك العراقية لسنة 2025 بقيمة تقارب 2.56 تريليون دينار.",
           "url": "https://www.economy-news.net/content.php?id=64038",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2201,7 +2201,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://eightx.co",
-      "proof_summary_ar": "مرجع مقارن لهوامش التجارة الإلكترونية في تدقيق أمثلة السكربت (بند 169).",
+      "proof_summary_ar": "مرجع مقارن لهوامش التجارة الإلكترونية للمقارنة القطاعية",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2219,7 +2219,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://www.erembusiness.com/news/f1ezgcg",
-      "proof_summary_ar": "السحابة الوطنية بيد المركز الوطني للتحول الرقمي واستضافة أنظمة الجهات الحكومية داخل البلاد (2026-12-06) — تحقق سكربت الجولة 36",
+      "proof_summary_ar": "السحابة الوطنية بيد المركز الوطني للتحول الرقمي واستضافة أنظمة الجهات الحكومية داخل البلاد (2026-12-06)",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2316,7 +2316,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "استشهادها برقم 950 وتاريخ 20 تشرين الأول مؤكد من ريلين مستقلين",
+          "claim_ar": "تسجيل مصور رسمي للنائبة هيام الياسري حول التشكيلات الإدارية للوزارة.",
           "url": "https://www.facebook.com/reel/2378388083008670/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2340,7 +2340,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "ريل الياسري على صفحتها الرسمية موجود فعلاً ويكرر 950 و«ما لا يقل عن 25» (شطر من بند 98)",
+          "claim_ar": "تسجيل مصور للنائبة هيام الياسري حول ملاحظاتها على التشكيلات الإدارية للوزارة الجديدة.",
           "url": "https://www.facebook.com/reel/1757653035318235/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2348,7 +2348,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "ريل الياسري على صفحتها الرسمية موجود فعلاً ويكرر 950 و«ما لا يقل عن 25» (شطر من بند 98)",
+          "claim_ar": "تسجيل مصور للنائبة هيام الياسري حول ملاحظاتها على التشكيلات الإدارية للوزارة الجديدة.",
           "url": "https://www.facebook.com/reel/2378388083008670/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2364,7 +2364,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "الاختصار الرسمي مكتوب MODEG فقط، و«موديگ» نطق عربي غير موثق كتابةً (بند 100)",
+          "claim_ar": "الموقع الرسمي والبيانات المنشورة لوزارة الاقتصاد الرقمي والحوكمة (MODEG).",
           "url": "https://www.facebook.com/mohamed.saheeb.aldaraji/posts/pfbid0ZQPu7148YN3HSu5Wu5vC7nfSNdZhxfd3QSWUNBvkKEcs8uiYa4Fg9TwuBUJwmV5ml",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2389,7 +2389,7 @@
       "reliability_tier": "tier_4_social_or_aggregator",
       "status": "unresolved_category_b",
       "primary_url": "https://files.cdn-files-a.com/uploads/4873141/normal_67f0a4fbe7e81.pdf",
-      "proof_summary_ar": "مضيف PDF غير رسمي ظهر في بحث بوابة أور (بند 142 — دليل منصات متأخر غير رسمي؛ لا يُعتمد سنداً).",
+      "proof_summary_ar": "مضيف ملفات PDF خارجي غير رسمي ورد في سياق البحث عن خدمات بوابة أور.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2409,7 +2409,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "تسلسل أعداد بوابة أور حول 6 آذار 2025 يجعل 552 معقولاً ولا يناقضه أي مصدر ظهر",
+          "claim_ar": "تغطية إخبارية لتسلسل أعداد الخدمات المعلنة على بوابة أور الإلكترونية.",
           "url": "https://files.cdn-files-a.com/uploads/4873141/normal_67f0a4fbe7e81.pdf",
           "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
@@ -2434,7 +2434,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://finaloop.com",
-      "proof_summary_ar": "مرجع مقارن لهوامش وتجارة إلكترونية في تدقيق أمثلة السكربت (بند 169).",
+      "proof_summary_ar": "مرجع مقارن لهوامش وتجارة إلكترونية للمقارنة القطاعية",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2506,7 +2506,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://getproofsnap.com",
-      "proof_summary_ar": "تعليمات رقم 1 لسنة 2025 صدرت بعد أكثر من عقد على قانون 78/2012 (تحقق الجولة 16)",
+      "proof_summary_ar": "تعليمات رقم 1 لسنة 2025 صدرت بعد أكثر من عقد على قانون 78/2012",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2522,7 +2522,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://www.gop-iraq.org/promisesdetails/263",
-      "proof_summary_ar": "«بعده يحتاج تفعيل حقيقي بالسوق» قابل للدفاع، مع تنبيه تقدم",
+      "proof_summary_ar": "دليل وتغطية تفعيل قانون التوقيع الإلكتروني في العراق بعد صدور تعليمات 2025.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2532,7 +2532,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "«بعده يحتاج تفعيل حقيقي بالسوق» قابل للدفاع، مع تنبيه تقدم",
+          "claim_ar": "دليل وتغطية تفعيل قانون التوقيع الإلكتروني في العراق بعد صدور تعليمات 2025.",
           "url": "https://www.gop-iraq.org/promisesdetails/263",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2593,7 +2593,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل وفحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة، 120 جملة)",
+          "claim_ar": "تغطيات إخبارية حول ملفات الوزارة ومناقشات موازنة 2027 في العراق.",
           "url": "https://hathalyoum.net/articles/4282863",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2650,7 +2650,7 @@
       "institution_name": "الجمعية العراقية لتكنولوجيا المعلومات والاتصالات",
       "beat": "tech-fintech",
       "reliability_tier": "tier_2_wire_or_research",
-      "status": "verified",
+      "status": "discovery_domain",
       "primary_url": "https://iaict.iq/en/news/147",
       "proof_summary_ar": "خبر عراق باس عن العراقية الإخبارية",
       "updated_at": "2026-12-26",
@@ -2663,9 +2663,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بأربع صيغ (الوزارة/الدراجي؛ مسودة القانون والموازنة؛ قضية 261؛ عراق باس وصفر نقد والسحابة) وقراءة مباشرة للمصدرين",
+          "claim_ar": "تغطيات تقنية وإخبارية حول مبادرات التحول الرقمي في العراق.",
           "url": "https://iaict.iq/en/news/147",
-          "status": "verified",
+          "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-209",
           "verified_at": "2026-12-17"
@@ -2694,9 +2694,9 @@
       "institution_name": "المجلات الأكاديمية العلمية العراقية (IASJ)",
       "beat": "academic-research",
       "reliability_tier": "tier_2_wire_or_research",
-      "status": "verified",
+      "status": "unresolved_category_b",
       "primary_url": "https://iasj.rdd.edu.iq/journals/uploads/2026/06/23/a0d1ce145045a8d540af779b8a392315.pdf",
-      "proof_summary_ar": "الشركة بصيغة السكربت الحالية غير قابلة للتحقق ككيان قائم، وسلفها اندمج قبل عقد (بند 55)",
+      "proof_summary_ar": "المجلات الأكاديمية العلمية العراقية (IASJ) — أبحاث ودراسات حول المؤسسات التقنية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -2706,9 +2706,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "الشركة بصيغة السكربت الحالية غير قابلة للتحقق ككيان قائم، وسلفها اندمج قبل عقد (بند 55)",
+          "claim_ar": "مراجع مؤسسية وقانونية حول تبعية وهيكلة الشركات الإلكترونية الحكومية في العراق.",
           "url": "https://iasj.rdd.edu.iq/journals/uploads/2026/06/23/a0d1ce145045a8d540af779b8a392315.pdf",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-123",
           "verified_at": "2026-12-17"
@@ -2883,7 +2883,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "تكرار الوعد 6 تشرين الثاني 2026 + إعلان عراق باس (نقطة 6 محسومة)",
+          "claim_ar": "إعلان وزير الاقتصاد الرقمي الاستعداد لإطلاق تطبيق «عراق باس» وتكرار هدف التحول الرقمي (6 تشرين الثاني 2026).",
           "url": "https://ina.iq/en/53583-iraqs-digital-economy-minister-announces-the-upcoming-launch-of-iraq-pass-to-unify-government-institutions-through-one-platform.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2947,7 +2947,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«بعده يحتاج تفعيل حقيقي بالسوق» قابل للدفاع، مع تنبيه تقدم",
+          "claim_ar": "دليل وتغطية تفعيل قانون التوقيع الإلكتروني في العراق بعد صدور تعليمات 2025.",
           "url": "https://ina.iq/en/local/42461-pm-government-institutions-are-now-able-to-use-electronic-signatures.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2963,7 +2963,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "تقدير «حوالي أربعة مليارات دولار» للتجارة الإلكترونية بلسان الدراجي (أصل بند 30)",
+          "claim_ar": "تصريح وزير الاقتصاد الرقمي في 15 تشرين الأول 2026 حول تقدير حجم التجارة الإلكترونية بنحو 4 مليارات دولار.",
           "url": "https://ina.iq/ar/local/281933-.html?utm_source=hathalyoum.net&utm_medium=referral&utm_campaign=news_redirect",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2971,23 +2971,23 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "وعد إعداد مسودة قانون الوزارة خلال ثلاثة أشهر (بند 91) ما زال بلا مصدر بعد بحث موسع",
+          "claim_ar": "تغطية مباحثات وزير الاقتصاد الرقمي حول دور الوزارة في مسار الإصلاح والإطار التشريعي.",
           "url": "https://ina.iq/en/politics/53038-al-halbousi-and-the-minister-of-digital-economy-and-governance-discuss-the-ministrys-role-in-supporting-reform-path.html",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-95",
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "وعد إعداد مسودة قانون الوزارة خلال ثلاثة أشهر (بند 91) ما زال بلا مصدر بعد بحث موسع",
+          "claim_ar": "تغطية مباحثات وزير الاقتصاد الرقمي حول دور الوزارة في مسار الإصلاح والإطار التشريعي.",
           "url": "https://ina.iq/en/politics/52922-minister-of-digital-economy-and-governance-we-will-work-to-accelerate-digital-transformation-and-simplify-government-procedures.html",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-95",
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "الاسم الرسمي «حيدر مجيد» قطعاً، و«حيدر ماجد» بالسكربت خطأ",
+          "claim_ar": "تصريحات المتحدث الرسمي باسم الأمانة العامة لمجلس الوزراء حيدر مجيد حول الخدمات الرقمية الحكومية.",
           "url": "https://ina.iq/ar/local/207159--.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -2995,7 +2995,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "الاسم الرسمي «حيدر مجيد» قطعاً، و«حيدر ماجد» بالسكربت خطأ",
+          "claim_ar": "تصريحات المتحدث الرسمي باسم الأمانة العامة لمجلس الوزراء حيدر مجيد حول الخدمات الرقمية الحكومية.",
           "url": "https://ina.iq/ar/reports/220736--65-.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3019,7 +3019,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "14.977 تريليوناً هي الرقم الصحيح، و14.997 بجدول مركز البيان خطأ مطبعي مثبت من داخل الجدول نفسه (بند 34 محسوم)",
+          "claim_ar": "بيانات الإيرادات غير النفطية للعراق لسنة 2025 بقيمة 14.977 تريليون دينار وحصة النفط نحو 88%.",
           "url": "https://ina.iq/ar/articles/276511-.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3027,23 +3027,23 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«مية وتلاثة وتلاثين صفحة» و«الدراجي يگول الفكرة فكرة الزيدي» ما زالا بلا مصدر (بندا 45 و46)",
+          "claim_ar": "تغطية تصريحات وزير الاقتصاد الرقمي حول إعداد استراتيجية التحول الرقمي 2027–2030.",
           "url": "https://ina.iq/ar/local/281950-2027-2030.html",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-119",
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«ثماني تشكيلات: سبع دوائر جديدة وياها الشركة» واسم «دائرة الذكاء الاصطناعي والريادة وتشجيع الابتكار» ما زالا بلا أي مصدر منشور (بندا 54 و56)",
+          "claim_ar": "أخبار رسمية وإعلامية حول خطط وتشكيلات وزارة الاقتصاد الرقمي والحوكمة.",
           "url": "https://ina.iq/ar/local/281950-2027-2030.html",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-122",
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "حجة المؤيدين لها مؤيدون مسمّون الآن، لكن دعوى «شلّ الربط» حرفياً ما زالت بلا مصدر مسمّى (بند 80)",
+          "claim_ar": "آراء خبراء ومختصين حول ضرورة توحيد ملفات التحول الرقمي ضمن صلاحيات واضحة.",
           "url": "https://ina.iq/en/local/54492-digital-economy-forum-proposes-development-of-national-roadmap-for-20272030.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3067,7 +3067,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "لا تصريح ثانٍ بتاريخ 16 تشرين الأول 2026؛ مصدر «حوالي أربعة مليارات» الوحيد 15 تشرين الأول، يوم اليمين نفسه (بند 94)",
+          "claim_ar": "تصريح وزير الاقتصاد الرقمي في 15 تشرين الأول 2026 حول أولويات التحول الرقمي وتقدير التجارة الإلكترونية.",
           "url": "https://ina.iq/en/politics/52922-minister-of-digital-economy-and-governance-we-will-work-to-accelerate-digital-transformation-and-simplify-government-procedures.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3091,7 +3091,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة) ثم بحث ويب بخمس صيغ بهذا التشغيل",
+          "claim_ar": "مراجع قانونية وإخبارية حول حوكمة البيانات والتشريعات الرقمية في العراق.",
           "url": "https://ina.iq/ar/local/281950-2027-2030.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3099,7 +3099,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة، 120 جملة) + بحث مصدري بصيغتين بهذا التشغيل",
+          "claim_ar": "تصريحات رسمية لمتحدث الأمانة العامة لمجلس الوزراء حول الخدمات الحكومية.",
           "url": "https://ina.iq/ar/local/207159--.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3114,9 +3114,9 @@
       "institution_name": "وزارة الصناعة والمعادن العراقية",
       "beat": "official-gov",
       "reliability_tier": "tier_1_primary",
-      "status": "verified",
+      "status": "unresolved_category_b",
       "primary_url": "https://industry.gov.iq/?page=72",
-      "proof_summary_ar": "الشركة بصيغة السكربت الحالية غير قابلة للتحقق ككيان قائم، وسلفها اندمج قبل عقد (بند 55)",
+      "proof_summary_ar": "وزارة الصناعة والمعادن العراقية — بوابة البيانات الرسمية للشركات والتشكيلات التابعة لها.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3126,9 +3126,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "الشركة بصيغة السكربت الحالية غير قابلة للتحقق ككيان قائم، وسلفها اندمج قبل عقد (بند 55)",
+          "claim_ar": "مراجع مؤسسية وقانونية حول تبعية وهيكلة الشركات الإلكترونية الحكومية في العراق.",
           "url": "https://industry.gov.iq/?page=72",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-123",
           "verified_at": "2026-12-17"
@@ -3143,7 +3143,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "discovery_domain",
       "primary_url": "https://investpromo.gov.iq",
-      "proof_summary_ar": "الهيئة الوطنية للاستثمار — مرجع قانوني واستثماري في تدقيق تدرّج القوانين والقرارات (بند 179).",
+      "proof_summary_ar": "الهيئة الوطنية للاستثمار — مرجع قانوني واستثماري في تدقيق تدرّج القوانين والقرارات",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3200,7 +3200,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "14.977 تريليوناً هي الرقم الصحيح، و14.997 بجدول مركز البيان خطأ مطبعي مثبت من داخل الجدول نفسه (بند 34 محسوم)",
+          "claim_ar": "بيانات الإيرادات غير النفطية للعراق لسنة 2025 بقيمة 14.977 تريليون دينار وحصة النفط نحو 88%.",
           "url": "https://iraqieconomists.net/ar/wp-content/uploads/sites/2/2026/08/تآكل-قيد-الموازنة-الهش-في-العراق-من-وفرة-الموارد-إلى-تقلص-القدرة-على-التمويل.-الدكتورة-سهام-يوسف.pdf",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3299,7 +3299,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://www.ispreview.co.uk/index.php/2026/04/study-ranks-uk-70th-out-of-214-countries-for-cheapest-broadband-plans.html",
-      "proof_summary_ar": "«إنترنت ضعيف ومكلف» صارت بمصادر مسماة، لكنها تصح عن الثابت والكلفة لا عن الموبايل (بند 72)",
+      "proof_summary_ar": "ISPreview UK — مؤشرات مقارنة لسرعة وكلفة الإنترنت الثابت عالمياً.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3309,7 +3309,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "«إنترنت ضعيف ومكلف» صارت بمصادر مسماة، لكنها تصح عن الثابت والكلفة لا عن الموبايل (بند 72)",
+          "claim_ar": "مؤشرات سرعة وكلفة الإنترنت الثابت والرقمي في العراق ضمن المقارنات الدولية.",
           "url": "https://www.ispreview.co.uk/index.php/2026/04/study-ranks-uk-70th-out-of-214-countries-for-cheapest-broadband-plans.html",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3326,7 +3326,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "unresolved_category_b",
       "primary_url": "https://itach.dk/analysis-2026-012/",
-      "proof_summary_ar": "الشطر السببي «بقاء الملفات متوزعة بلا وزير وبلا ميزانية مستقلة هو اللي شلّ الربط بين الدوائر» ما زال بلا مصدر مسمّى حرفياً بعد جولة جديدة",
+      "proof_summary_ar": "معهد iTach Denmark — تحليلات حول الحوكمة الرقمية وتوزيع الصلاحيات المؤسسية في العراق.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3367,7 +3367,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://jadidan.news/ar/article/121446/%D9%88%D8%B2%D9%8A%D8%B1-%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D8%B1%D9%82%D9%85%D9%8A-%D9%8A%D8%B9%D9%84%D9%86-%D9%82%D8%B1%D8%A8-%D8%A5%D8%B7%D9%84%D8%A7%D9%82",
-      "proof_summary_ar": "تكرار الوعد 6 تشرين الثاني 2026 + إعلان عراق باس (نقطة 6 محسومة)",
+      "proof_summary_ar": "جديدان نيوز — تغطية إعلان تطبيق «عراق باس» وتصريحات وزير الاقتصاد الرقمي.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3377,7 +3377,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "تكرار الوعد 6 تشرين الثاني 2026 + إعلان عراق باس (نقطة 6 محسومة)",
+          "claim_ar": "إعلان وزير الاقتصاد الرقمي الاستعداد لإطلاق تطبيق «عراق باس» وتكرار هدف التحول الرقمي (6 تشرين الثاني 2026).",
           "url": "https://jadidan.news/ar/article/121446/%D9%88%D8%B2%D9%8A%D8%B1-%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D8%B1%D9%82%D9%85%D9%8A-%D9%8A%D8%B9%D9%84%D9%86-%D9%82%D8%B1%D8%A8-%D8%A5%D8%B7%D9%84%D8%A7%D9%82",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3473,9 +3473,9 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«مية وتلاثة وتلاثين صفحة» و«الدراجي يگول الفكرة فكرة الزيدي» ما زالا بلا مصدر (بندا 45 و46)",
+          "claim_ar": "تغطية تصريحات وزير الاقتصاد الرقمي حول إعداد استراتيجية التحول الرقمي 2027–2030.",
           "url": "https://kalimaiq.com/news/details/74017",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-119",
           "verified_at": "2026-12-17"
@@ -3512,7 +3512,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://khalfelhadth.com/159381",
-      "proof_summary_ar": "تكرار الوعد 6 تشرين الثاني 2026 + إعلان عراق باس (نقطة 6 محسومة)",
+      "proof_summary_ar": "خلف الحدث — تغطية إعلان تطبيق «عراق باس» وتصريحات وزارة الاقتصاد الرقمي.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3525,7 +3525,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "تكرار الوعد 6 تشرين الثاني 2026 + إعلان عراق باس (نقطة 6 محسومة)",
+          "claim_ar": "إعلان وزير الاقتصاد الرقمي الاستعداد لإطلاق تطبيق «عراق باس» وتكرار هدف التحول الرقمي (6 تشرين الثاني 2026).",
           "url": "https://khalfelhadth.com/159381",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3533,7 +3533,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "حجة المؤيدين لها مؤيدون مسمّون الآن، لكن دعوى «شلّ الربط» حرفياً ما زالت بلا مصدر مسمّى (بند 80)",
+          "claim_ar": "آراء خبراء ومختصين حول ضرورة توحيد ملفات التحول الرقمي ضمن صلاحيات واضحة.",
           "url": "https://khalfelhadth.com/159381",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3549,7 +3549,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة) ثم بحث ويب بخمس صيغ بهذا التشغيل",
+          "claim_ar": "مراجع قانونية وإخبارية حول حوكمة البيانات والتشريعات الرقمية في العراق.",
           "url": "https://khalfelhadth.com/159381",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3622,9 +3622,9 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«ثماني تشكيلات: سبع دوائر جديدة وياها الشركة» واسم «دائرة الذكاء الاصطناعي والريادة وتشجيع الابتكار» ما زالا بلا أي مصدر منشور (بندا 54 و56)",
+          "claim_ar": "أخبار رسمية وإعلامية حول خطط وتشكيلات وزارة الاقتصاد الرقمي والحوكمة.",
           "url": "https://www.klyoum.com/u/GK12HL",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-122",
           "verified_at": "2026-12-17"
@@ -3701,7 +3701,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل وفحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة، 120 جملة)",
+          "claim_ar": "تغطيات إخبارية حول ملفات الوزارة ومناقشات موازنة 2027 في العراق.",
           "url": "https://www.kurdistan24.net/en/story/960472",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3716,9 +3716,9 @@
       "institution_name": "قناة كوردستان TV",
       "beat": "iraqi-media",
       "reliability_tier": "tier_3_secondary_media",
-      "status": "verified",
+      "status": "discovery_domain",
       "primary_url": "https://www.kurdistantv.net/english/news/1146540",
-      "proof_summary_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة والدراجي والميزانية والقانون؛ موازنة 2027 وجلسة السبت) لم يُظهر أي إعلان تخصيص للوزارة ولا قانوناً جديداً ولا تصريحاً وزارياً يغيّر أي ادعاء بالسكربت",
+      "proof_summary_ar": "قناة كوردستان TV — تغطية إخبارية لمناقشات موازنة 2027 في مجلس الوزراء.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3728,9 +3728,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة والدراجي والميزانية والقانون؛ موازنة 2027 وجلسة السبت) لم يُظهر أي إعلان تخصيص للوزارة ولا قانوناً جديداً ولا تصريحاً وزارياً يغيّر أي ادعاء بالسكربت",
+          "claim_ar": "تغطية إخبارية لمناقشات مشروع موازنة 2027 في مجلس الوزراء العراقي.",
           "url": "https://www.kurdistantv.net/english/news/1146540",
-          "status": "verified",
+          "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-159",
           "verified_at": "2026-12-17"
@@ -3836,7 +3836,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://www.lloydsbanktrade.com/en/market-potential/iraq/taxes?vider_sticky=oui",
-      "proof_summary_ar": "ضرائب العراق — لا ضريبة قيمة مضافة عامة، ضرائب مبيعات قطعية؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "ضرائب العراق — لا ضريبة قيمة مضافة عامة، ضرائب مبيعات قطعية",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "app-taxes-short",
@@ -3878,7 +3878,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://marsad.app",
-      "proof_summary_ar": "مرجع رصد تغطيات جلسة موازنة 2027 في سجل تحقق الجولة 36 (بند 159).",
+      "proof_summary_ar": "مرجع رصد تغطيات جلسة موازنة 2027",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3910,7 +3910,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://www.meashar.com/tahlil/mwazna-ila-kanwn-thany-2027-tajr-yntzr-10294/",
-      "proof_summary_ar": "تفصيل الأسعار الثلاثة بعد التعديل: 1520 للجمهور / 1510 للمصارف / 1500 لوزارة المالية (تحقق الجولة 14)",
+      "proof_summary_ar": "تفصيل الأسعار الثلاثة بعد التعديل: 1520 للجمهور / 1510 للمصارف / 1500 لوزارة المالية",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -3929,7 +3929,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«سقفها التنظيمي تلاثة بالمية» غير مدعومة: لا سقف تنظيمياً أصلاً (بند 71)",
+          "claim_ar": "تعليمات البنك المركزي العراقي بشأن عمولات وتكاليف استخدام بطاقات الدفع الإلكتروني.",
           "url": "https://www.meashar.com/tahlil/dwlar-mshtryat-btaqa-kharj-araq-ythbt-7034/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -3998,7 +3998,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "verified",
       "primary_url": "https://modeg.gov.iq/ar/articles/31982b09-a7d1-493c-960b-6aa1a7731abb",
-      "proof_summary_ar": "أخبار الوزارة الرسمية — وُجد بتحقق سكربت الجولة 36 (2026-12-17)؛ بحث الهوية/الشعار فيه لم يرجع نتيجة بعد",
+      "proof_summary_ar": "الموقع الرسمي لوزارة الاقتصاد الرقمي والحوكمة — الأخبار والبيانات الرسمية للوزارة.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4027,15 +4027,15 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«ثماني تشكيلات: سبع دوائر جديدة وياها الشركة» واسم «دائرة الذكاء الاصطناعي والريادة وتشجيع الابتكار» ما زالا بلا أي مصدر منشور (بندا 54 و56)",
+          "claim_ar": "أخبار رسمية وإعلامية حول خطط وتشكيلات وزارة الاقتصاد الرقمي والحوكمة.",
           "url": "https://modeg.gov.iq/ar/articles/ef514b4c-54b4-48bb-b496-d9272aa399c1",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-122",
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "الاختصار الرسمي مكتوب MODEG فقط، و«موديگ» نطق عربي غير موثق كتابةً (بند 100)",
+          "claim_ar": "الموقع الرسمي والبيانات المنشورة لوزارة الاقتصاد الرقمي والحوكمة (MODEG).",
           "url": "https://modeg.gov.iq/ar/articles/cec53c56-4cf3-43ac-a1c7-182962d7104c",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4072,7 +4072,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "verified",
       "primary_url": "https://moj.gov.iq/upload/pdf/461362d071946ab0_4847.pdf",
-      "proof_summary_ar": "وزارة العدل — الوقائع العراقية العدد 4847، 10 تشرين الثاني 2025: تعليمات تشكيلات مكتب رئيس مجلس الوزراء رقم 1/2025، المركز الوطني للتحول الرقمي يتولى مهام مركز البيانات الوطني؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "وزارة العدل — الوقائع العراقية العدد 4847، 10 تشرين الثاني 2025: تعليمات تشكيلات مكتب رئيس مجلس الوزراء رقم 1/2025، المركز الوطني للتحول الرقمي يتولى مهام مركز البيانات الوطني",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4108,7 +4108,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://mojod.app",
-      "proof_summary_ar": "التجارة الإلكترونية في العراق: العرض عبر تيك توك/انستغرام/فيسبوك/واتساب، والدفع غالباً عند الاستلام (تحقق الجولة 16)",
+      "proof_summary_ar": "التجارة الإلكترونية في العراق: العرض عبر تيك توك/انستغرام/فيسبوك/واتساب، والدفع غالباً عند الاستلام",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4124,7 +4124,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://www.mubasher.info/news/21585627/%D8%A7%D9%84%D8%A8%D9%86%D9%83-%D8%A7%D9%84%D9%85%D8%B1%D9%83%D8%B2%D9%8A-%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82%D9%8A-%D9%8A%D8%AE%D9%81%D8%B6-%D8%AA%D9%83%D8%A7%D9%84%D9%8A%D9%81-%D8%A7%D8%B3%D8%AA%D8%AE%D8%AF%D8%A7%D9%85-%D8%A8%D8%B7%D8%A7%D9%82%D8%A7%D8%AA-%D8%A7%D9%84%D8%AF%D9%81%D8%B9-%D8%A7%D9%84%D8%A5%D9%84%D9%83%D8%AA%D8%B1%D9%88%D9%86%D9%8A-%D9%81%D9%8A-%D8%A7%D9%84%D8%AE%D8%A7%D8%B1%D8%AC",
-      "proof_summary_ar": "«سقفها التنظيمي تلاثة بالمية» غير مدعومة: لا سقف تنظيمياً أصلاً (بند 71)",
+      "proof_summary_ar": "مباشر الإخبارية — تغطية تعليمات البنك المركزي العراقي بشأن عمولات بطاقات الدفع الإلكتروني.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4134,7 +4134,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "«سقفها التنظيمي تلاثة بالمية» غير مدعومة: لا سقف تنظيمياً أصلاً (بند 71)",
+          "claim_ar": "تعليمات البنك المركزي العراقي بشأن عمولات وتكاليف استخدام بطاقات الدفع الإلكتروني.",
           "url": "https://www.mubasher.info/news/21585627/%D8%A7%D9%84%D8%A8%D9%86%D9%83-%D8%A7%D9%84%D9%85%D8%B1%D9%83%D8%B2%D9%8A-%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82%D9%8A-%D9%8A%D8%AE%D9%81%D8%B6-%D8%AA%D9%83%D8%A7%D9%84%D9%8A%D9%81-%D8%A7%D8%B3%D8%AA%D8%AE%D8%AF%D8%A7%D9%85-%D8%A8%D8%B7%D8%A7%D9%82%D8%A7%D8%AA-%D8%A7%D9%84%D8%AF%D9%81%D8%B9-%D8%A7%D9%84%D8%A5%D9%84%D9%83%D8%AA%D8%B1%D9%88%D9%86%D9%8A-%D9%81%D9%8A-%D8%A7%D9%84%D8%AE%D8%A7%D8%B1%D8%AC",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4151,7 +4151,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "verified",
       "primary_url": "https://mustaqila.com/من-ضريبة-الإنترنت-إلى-صندوق-الأجيال-ما/",
-      "proof_summary_ar": "بيان البنك المركزي 20 تشرين الأول 2026 عن تعديل سعر الصرف الرسمي إلى 1,520 ديناراً (تحقق الجولة 14)",
+      "proof_summary_ar": "بيان البنك المركزي 20 تشرين الأول 2026 عن تعديل سعر الصرف الرسمي إلى 1,520 ديناراً",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4171,7 +4171,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة/الدراجي بتاريخ اليوم؛ قانون الوزارة وميزانيتها) ثم تتبّع بند ضريبي بالمسودة لم يكن مسجلاً بالسجل",
+          "claim_ar": "تغطية بنود مسودة موازنة 2027 المقترحة بشأن ضريبة الهاتف والإنترنت والإيرادات غير النفطية.",
           "url": "https://mustaqila.com/من-ضريبة-الإنترنت-إلى-صندوق-الأجيال-ما/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4179,7 +4179,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (قانون/ميزانية الوزارة؛ الطعن 261) ثم قراءة مباشرة لصفحة وكالة الصحافة المستقلة (نشر 2026-12-16) التي استُشهد بها ببند 195 لضريبة الإنترنت فقط",
+          "claim_ar": "تغطية وكالة الصحافة المستقلة لبنود مسودة موازنة 2027 وضريبة الإنترنت.",
           "url": "https://mustaqila.com/من-ضريبة-الإنترنت-إلى-صندوق-الأجيال-ما/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4406,7 +4406,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "«بعدها بلا قانون» صحيحة بمعنى بلا قانون وزارة، و«قانون الوزارة نفسه بعده ينكتب» موثقة الجوهر باسم مختلف (بند 78)",
+          "claim_ar": "مناقشة إعداد مسودة قانون وزارة الاقتصاد الرقمي والحوكمة وخطة التأسيس.",
           "url": "https://ninanews.com/website/News/Details?Key=1329934",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4472,7 +4472,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي وسياقي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة) ثم بحث ويب بخمس صيغ بهذا التشغيل",
+          "claim_ar": "مراجع قانونية وإخبارية حول حوكمة البيانات والتشريعات الرقمية في العراق.",
           "url": "https://nooraisolutions.com/en/blog/iraq-ai-data-rules-2026/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4533,7 +4533,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://ofesd.com",
-      "proof_summary_ar": "جدول أسعار الصرف الرسمي والموازي في تشرين الأول 2026 (تحقق الجولة 14)",
+      "proof_summary_ar": "جدول أسعار الصرف الرسمي والموازي في تشرين الأول 2026",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4549,7 +4549,7 @@
       "reliability_tier": "tier_2_wire_or_research",
       "status": "discovery_domain",
       "primary_url": "https://osamatumalegal.com",
-      "proof_summary_ar": "تعليمات رقم (1) لسنة 2025 لتسهيل تنفيذ قانون التوقيع الإلكتروني؛ أول ترخيص لجهة تصديق خاصة في 2025 (Vanrise Solutions) (تحقق الجولة 16)",
+      "proof_summary_ar": "تعليمات رقم (1) لسنة 2025 لتسهيل تنفيذ قانون التوقيع الإلكتروني؛ أول ترخيص لجهة تصديق خاصة في 2025 (Vanrise Solutions)",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4582,7 +4582,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "negative_search",
       "primary_url": null,
-      "proof_summary_ar": "بحث site: عن نص القرار النيابي 76 لاستحداث الوزارة — بلا نتيجة منشورة.",
+      "proof_summary_ar": "مجلس النواب العراقي — المرجع الرسمي للقرارات النيابية ومشاريع القوانين.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4653,9 +4653,9 @@
       "institution_name": "PUKmedia",
       "beat": "iraqi-media",
       "reliability_tier": "tier_3_secondary_media",
-      "status": "verified",
+      "status": "discovery_domain",
       "primary_url": "https://www.pukmedia.com/EN/Details/83767",
-      "proof_summary_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة والدراجي والميزانية والقانون؛ موازنة 2027 وجلسة السبت) لم يُظهر أي إعلان تخصيص للوزارة ولا قانوناً جديداً ولا تصريحاً وزارياً يغيّر أي ادعاء بالسكربت",
+      "proof_summary_ar": "PUKmedia — تغطية إخبارية لمناقشات موازنة 2027 والملفات الحكومية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4665,9 +4665,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة والدراجي والميزانية والقانون؛ موازنة 2027 وجلسة السبت) لم يُظهر أي إعلان تخصيص للوزارة ولا قانوناً جديداً ولا تصريحاً وزارياً يغيّر أي ادعاء بالسكربت",
+          "claim_ar": "تغطية إخبارية لمناقشات مشروع موازنة 2027 في مجلس الوزراء العراقي.",
           "url": "https://www.pukmedia.com/EN/Details/83767",
-          "status": "verified",
+          "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-159",
           "verified_at": "2026-12-17"
@@ -4752,7 +4752,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://rudaw.net/english/categories/economic/1079143",
-      "proof_summary_ar": "الكمارك: السكربت «تريليونين وستمية مليار» (2.6) والمصادر 2.5–2.56",
+      "proof_summary_ar": "رووداو — تغطية إيرادات الكمارك 2025 ومناقشات موازنة 2027.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4765,7 +4765,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "الكمارك: السكربت «تريليونين وستمية مليار» (2.6) والمصادر 2.5–2.56",
+          "claim_ar": "بيانات إيرادات الكمارك العراقية لسنة 2025 بحدود 2.5–2.56 تريليون دينار.",
           "url": "https://rudaw.net/english/categories/economic/1079143",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4789,9 +4789,9 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بصيغتين (الوزارة والدراجي والميزانية والقانون؛ موازنة 2027 وجلسة السبت) لم يُظهر أي إعلان تخصيص للوزارة ولا قانوناً جديداً ولا تصريحاً وزارياً يغيّر أي ادعاء بالسكربت",
+          "claim_ar": "تغطية إخبارية لمناقشات مشروع موازنة 2027 في مجلس الوزراء العراقي.",
           "url": "https://www.rudaw.net/english/categories/iraq/1080625/iraq-cabinet-defers-2027-budget-votes-amid-disagreements-with-erbil",
-          "status": "verified",
+          "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-159",
           "verified_at": "2026-12-17"
@@ -4806,7 +4806,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://rudawarabia.net",
-      "proof_summary_ar": "قرار مجلس الوزراء 6 تشرين الأول 2026 بإطار سعر الصرف الجديد 1,500/1,510/1,520 (تحقق الجولة 14)",
+      "proof_summary_ar": "قرار مجلس الوزراء 6 تشرين الأول 2026 بإطار سعر الصرف الجديد 1,500/1,510/1,520",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4867,7 +4867,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://sandoog.net",
-      "proof_summary_ar": "مرجع تدقيق صياغات الافتراضات المالية والتجارة الإلكترونية (بند 170).",
+      "proof_summary_ar": "مرجع اقتصادي للتحليل المالي والتجارة الإلكترونية",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4897,9 +4897,9 @@
       "institution_name": "سعودي جازيت (Saudi Gazette)",
       "beat": "regional-media",
       "reliability_tier": "tier_3_secondary_media",
-      "status": "verified",
+      "status": "discovery_domain",
       "primary_url": "https://saudigazette.com.sa/article/139492",
-      "proof_summary_ar": "كل فواصل السكربت الزمنية المشتقة صحيحة إلا وصف «كاملة» بموضع واحد",
+      "proof_summary_ar": "سعودي جازيت — مرجع إخباري إقليمي للمقارنات الاقتصادية والرقمية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -4909,9 +4909,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "كل فواصل السكربت الزمنية المشتقة صحيحة إلا وصف «كاملة» بموضع واحد",
+          "claim_ar": "تقارير إخبارية إقليمية مرجعية حول التحول الرقمي والتشريعات الاقتصادية.",
           "url": "https://saudigazette.com.sa/article/139492",
-          "status": "verified",
+          "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-153",
           "verified_at": "2026-12-17"
@@ -4983,7 +4983,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "تقدير «حوالي أربعة مليارات دولار» للتجارة الإلكترونية بلسان الدراجي (أصل بند 30)",
+          "claim_ar": "تصريح وزير الاقتصاد الرقمي في 15 تشرين الأول 2026 حول تقدير حجم التجارة الإلكترونية بنحو 4 مليارات دولار.",
           "url": "https://www.shafaq.com/en/Iraq/Minister-Al-Darraji-outlines-Iraq-s-digital-economy-priorities",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4991,7 +4991,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "14.977 تريليوناً هي الرقم الصحيح، و14.997 بجدول مركز البيان خطأ مطبعي مثبت من داخل الجدول نفسه (بند 34 محسوم)",
+          "claim_ar": "بيانات الإيرادات غير النفطية للعراق لسنة 2025 بقيمة 14.977 تريليون دينار وحصة النفط نحو 88%.",
           "url": "https://shafaq.com/en/Economy/Oil-revenues-anchor-88-of-Iraq-s-2025-budget",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -4999,7 +4999,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "قيم محاور العراق الأربعة الدقيقة مطابقة لتقريبات السكربت (بند 86 محسوم)",
+          "claim_ar": "درجة العراق الكلية (46.42%) وتفصيل محاوره الأربعة في مؤشر نضج الحكومة الرقمية GTMI 2025.",
           "url": "https://www.shafaq.com/ar/منوعـات/العراق-بالمرتبة-12-عربيا-و124-عالميا-في-نضج-الحكومة-الرقمية",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -5007,15 +5007,15 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "نقل شفق نيوز والساعة «خمسة وعشرين قسم على الأقل والعشرات من الشعب» ما زال بلا نص مقروء (بند 98)",
+          "claim_ar": "تقرير شفق نيوز حول استحداث الوزارات الجديدة وجدل التشكيلات الإدارية في البرلمان.",
           "url": "https://shafaq.com/en/Report/Iraq-s-parliament-creates-two-ministries-reopening-the-quota-sharing-debate",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-136",
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "لا تصريح ثانٍ بتاريخ 16 تشرين الأول 2026؛ مصدر «حوالي أربعة مليارات» الوحيد 15 تشرين الأول، يوم اليمين نفسه (بند 94)",
+          "claim_ar": "تصريح وزير الاقتصاد الرقمي في 15 تشرين الأول 2026 حول أولويات التحول الرقمي وتقدير التجارة الإلكترونية.",
           "url": "https://www.shafaq.com/en/Iraq/Minister-Al-Darraji-outlines-Iraq-s-digital-economy-priorities",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -5090,7 +5090,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "discovery_domain",
       "primary_url": "https://sjc.iq",
-      "proof_summary_ar": "السلطة القضائية: قانون التوقيع الإلكتروني «بقي معطلا... لعدم تهيئة الأجواء» و«لم يأخذ طريقه للتنفيذ» (تحقق الجولة 15)",
+      "proof_summary_ar": "السلطة القضائية: قانون التوقيع الإلكتروني «بقي معطلا... لعدم تهيئة الأجواء» و«لم يأخذ طريقه للتنفيذ»",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -5238,7 +5238,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "discovery_domain",
       "primary_url": "https://symplysis.com",
-      "proof_summary_ar": "التجارة الإلكترونية في العراق: الدفع عند الاستلام هو المحرك الأساسي والأكثر انتشاراً وثقة؛ معظم المبيعات تبدأ على انستغرام وفيسبوك (تحقق الجولة 16)",
+      "proof_summary_ar": "التجارة الإلكترونية في العراق: الدفع عند الاستلام هو المحرك الأساسي والأكثر انتشاراً وثقة؛ معظم المبيعات تبدأ على انستغرام وفيسبوك",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -5284,7 +5284,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مظاهرات كوادر الهيئة رفضاً للنقل وخوفاً على الامتيازات مؤكدة، ورقم «حوالي أربعة آلاف» وحده يبقى بلا مصدر (بند 61)",
+          "claim_ar": "تغطية احتجاجات كوادر هيئة البحث العلمي رفضاً للنقل دون ضمان المخصصات والامتيازات (29 تشرين الأول 2026).",
           "url": "https://www.tareeqashaab.com/index.php/newspaper-articles/37254-al-dd-36-alsnt-92-alkhmys-29-tshryn-alawl-2026",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -5292,7 +5292,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "قيم محاور العراق الأربعة الدقيقة مطابقة لتقريبات السكربت (بند 86 محسوم)",
+          "claim_ar": "درجة العراق الكلية (46.42%) وتفصيل محاوره الأربعة في مؤشر نضج الحكومة الرقمية GTMI 2025.",
           "url": "https://www.tareeqashaab.com/index.php/articles/36936-wzart-jdydt-am-bdayt-mn-alsfr-alhkwmt-alrqmyt-fy-al-raq-byn-dya-aldhakrt-almwssyt-wthdyat-altnfydh",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -5315,9 +5315,9 @@
       "institution_name": "الشركة العامة لتجارة المواد الإنشائية (وزارة التجارة)",
       "beat": "official-gov",
       "reliability_tier": "tier_1_primary",
-      "status": "verified",
+      "status": "unresolved_category_b",
       "primary_url": "https://tcm.mot.gov.iq/?article=1166",
-      "proof_summary_ar": "الشركة بصيغة السكربت الحالية غير قابلة للتحقق ككيان قائم، وسلفها اندمج قبل عقد (بند 55)",
+      "proof_summary_ar": "الشركة العامة لتجارة المواد الإنشائية — أخبار وتعاقدات الأنظمة الإلكترونية الحكومية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -5328,9 +5328,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "الشركة بصيغة السكربت الحالية غير قابلة للتحقق ككيان قائم، وسلفها اندمج قبل عقد (بند 55)",
+          "claim_ar": "مراجع مؤسسية وقانونية حول تبعية وهيكلة الشركات الإلكترونية الحكومية في العراق.",
           "url": "https://tcm.mot.gov.iq/?article=1166",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-123",
           "verified_at": "2026-12-17"
@@ -5351,9 +5351,9 @@
       "institution_name": "Tele.garden",
       "beat": "tech-fintech",
       "reliability_tier": "tier_3_secondary_media",
-      "status": "verified",
+      "status": "discovery_domain",
       "primary_url": "https://tele.garden/ar/telegram/channel/nnc101",
-      "proof_summary_ar": "مسح أخبار بهذا التشغيل بأربع صيغ (الوزارة/الدراجي؛ مسودة القانون والموازنة؛ قضية 261؛ عراق باس وصفر نقد والسحابة) وقراءة مباشرة للمصدرين",
+      "proof_summary_ar": "Tele.garden — أرشيف قنوات إخبارية وتقنية لمتابعة الأخبار الرقمية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -5363,9 +5363,9 @@
       ],
       "citations": [
         {
-          "claim_ar": "مسح أخبار بهذا التشغيل بأربع صيغ (الوزارة/الدراجي؛ مسودة القانون والموازنة؛ قضية 261؛ عراق باس وصفر نقد والسحابة) وقراءة مباشرة للمصدرين",
+          "claim_ar": "تغطيات تقنية وإخبارية حول مبادرات التحول الرقمي في العراق.",
           "url": "https://tele.garden/ar/telegram/channel/nnc101",
-          "status": "verified",
+          "status": "discovery_domain",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-209",
           "verified_at": "2026-12-17"
@@ -5407,7 +5407,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://todaytesting.com/internet-speed-vs-cost/",
-      "proof_summary_ar": "«إنترنت ضعيف ومكلف» صارت بمصادر مسماة، لكنها تصح عن الثابت والكلفة لا عن الموبايل (بند 72)",
+      "proof_summary_ar": "TodayTesting — مؤشرات مقارنة لسرعة وكلفة الإنترنت الثابت عالمياً.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -5417,7 +5417,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "«إنترنت ضعيف ومكلف» صارت بمصادر مسماة، لكنها تصح عن الثابت والكلفة لا عن الموبايل (بند 72)",
+          "claim_ar": "مؤشرات سرعة وكلفة الإنترنت الثابت والرقمي في العراق ضمن المقارنات الدولية.",
           "url": "https://todaytesting.com/internet-speed-vs-cost/",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -5434,7 +5434,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://www.transforat.iq/arabic/projects",
-      "proof_summary_ar": "عراق باس وزارة الصحة لشهادات التلقيح الدولية زمن كورونا؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "عراق باس وزارة الصحة لشهادات التلقيح الدولية زمن كورونا",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry",
@@ -5462,7 +5462,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "discovery_domain",
       "primary_url": "https://tresor.economie.gouv.fr",
-      "proof_summary_ar": "مذكرة القسم الاقتصادي بالسفارة الفرنسية ببغداد — تنفيذ موازنة العراق 2025 من تقارير المالية؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "مذكرة القسم الاقتصادي بالسفارة الفرنسية ببغداد — تنفيذ موازنة العراق 2025 من تقارير المالية",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry",
@@ -5607,7 +5607,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "negative_search",
       "primary_url": null,
-      "proof_summary_ar": "بوابة أور للخدمات الإلكترونية — بحث أرشيف آذار 2025 عن رقمي 552/455 بلا نتيجة مقروءة.",
+      "proof_summary_ar": "بوابة أور للخدمات الإلكترونية — المنصة الحكومية الرسمية للخدمات الإلكترونية في العراق.",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry",
@@ -5640,7 +5640,7 @@
       "reliability_tier": "tier_3_secondary_media",
       "status": "verified",
       "primary_url": "https://waey.org/article/53c692a4d704fdc653e264db59cd2908",
-      "proof_summary_ar": "نقل شفق نيوز 7 كانون الأول 2026 — شركات التواصل بلا مكاتب بالعراق ولا ضرائب مستحصلة منها؛ تحقق سكربت الوزارة 2026-12-17",
+      "proof_summary_ar": "نقل شفق نيوز 7 كانون الأول 2026 — شركات التواصل بلا مكاتب بالعراق ولا ضرائب مستحصلة منها",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "app-taxes-short",
@@ -5723,9 +5723,9 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "الشركة بصيغة السكربت الحالية غير قابلة للتحقق ككيان قائم، وسلفها اندمج قبل عقد (بند 55)",
+          "claim_ar": "مراجع مؤسسية وقانونية حول تبعية وهيكلة الشركات الإلكترونية الحكومية في العراق.",
           "url": "https://wiki.dorar-aliraq.net/iraqilaws/law/1329.html",
-          "status": "verified",
+          "status": "unresolved_category_b",
           "video_slug": "digital-economy-ministry",
           "verification_ref": "video/verification-round36.md#item-123",
           "verified_at": "2026-12-17"
@@ -5740,7 +5740,7 @@
       "reliability_tier": "tier_1_primary",
       "status": "verified",
       "primary_url": "https://documents1.worldbank.org/curated/en/099121725193511608/txt/P502259-9dd7f000-6bd6-4b94-acc7-11d827eefb9d.txt",
-      "proof_summary_ar": "مؤشر نضج الحكومات الرقمية GTMI 2025: العراق بفئة النضج المتوسط C، والمؤشر ليس ترتيباً (2026-11-11، تدقيق تقييم السكربت)",
+      "proof_summary_ar": "مؤشر نضج الحكومات الرقمية GTMI 2025: العراق بفئة النضج المتوسط C، والمؤشر ليس ترتيباً",
       "updated_at": "2026-12-26",
       "video_slugs": [
         "digital-economy-ministry"
@@ -5753,7 +5753,7 @@
       ],
       "citations": [
         {
-          "claim_ar": "بنية المؤشر وتعريفات محاوره الأربعة مطابقة لوصف السكربت حرفياً",
+          "claim_ar": "مؤشر نضج الحكومات الرقمية GTMI 2025 للبنك الدولي وتعريفات محاوره الأربعة.",
           "url": "https://documents1.worldbank.org/curated/en/099121725193511608/txt/P502259-9dd7f000-6bd6-4b94-acc7-11d827eefb9d.txt",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -5785,7 +5785,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة، 120 جملة) + مصدر البنك الدولي الأولي بهذا التشغيل",
+          "claim_ar": "الصفحة الرسمية لمؤشر نضج الحكومات الرقمية GTMI 2025 الصادر عن البنك الدولي.",
           "url": "https://www.worldbank.org/en/programs/govtech/gtmi-Intro",
           "status": "verified",
           "video_slug": "digital-economy-ministry",
@@ -5793,7 +5793,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "فحص آلي على script-round36.txt (SHA-256 مطابق 3385e06d…، 3,480 كلمة، 120 جملة) + مصدر البنك الدولي الأولي بهذا التشغيل",
+          "claim_ar": "الصفحة الرسمية لمؤشر نضج الحكومات الرقمية GTMI 2025 الصادر عن البنك الدولي.",
           "url": "https://www.worldbank.org/en/programs/govtech/gtmi",
           "status": "verified",
           "video_slug": "digital-economy-ministry",

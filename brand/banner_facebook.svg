@@ -4,6 +4,8 @@
   width="1640"
   height="924"
   role="img"
+  xml:lang="ar"
+  lang="ar"
   aria-labelledby="fbCoverTitle fbCoverDesc"
 >
   <title id="fbCoverTitle">الفرقدي العراقي — غلاف فيسبوك الرسمي</title>
@@ -532,6 +534,7 @@
         font-weight="900"
         font-size="112"
         fill="#3B0764"
+        aria-hidden="true"
       >الفرقدي العراقي</text>
 
       <text

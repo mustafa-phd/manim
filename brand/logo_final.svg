@@ -1,4 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1080 1080"
+  width="1080"
+  height="1080"
+  role="img"
+  xml:lang="ar"
+  lang="ar"
+  aria-labelledby="logoTitle logoDesc"
+>
+  <title id="logoTitle">شعار قناة الفرقدي العراقي</title>
+  <desc id="logoDesc">شعار الفرقدي العراقي: زقورة بلاد الرافدين بثلاث درجات نيلية داكنة، يحيط بها مدار أزرق مضيء وقمر صناعي أخضر زمردي على خلفية كونية نيلية داكنة.</desc>
   <defs>
     <!-- Cosmic Background Gradient -->
     <radialGradient id="bgGlow" cx="50%" cy="50%" r="60%" fx="50%" fy="48%">
