@@ -213,8 +213,8 @@ THEME_LIBRARY = {
     "container_lift": ("shipping container crane port logistics", "حاوية شحن — إيرادات الكمارك 2.6 تريليون", "industrial", SKY_RGB, False),
     "delivery_boxes": ("courier holding cardboard delivery parcels", "طرود التوصيل وتكلفة رسوم التطبيقات", "commerce", GOLD_RGB, False),
     "boxes": ("cardboard shipping parcels warehouse", "صناديق التجارة الإلكترونية والتوصيل", "commerce", GOLD_RGB, False),
-    "iraqi_dinar_bundles_crop": ("Iraqi dinar banknotes currency closeup", "الدينار العراقي وسعر الصرف والمحفظة", "finance", GOLD_RGB, False),
-    "iraqi_dinar_bundles_s101": ("Iraqi dinar currency notes stack", "الميزانية والسياسة النقدية بالدينار العراقي", "finance", GOLD_RGB, False),
+    "iraqi_dinar_bundles_crop": ("Iraqi dinar banknotes currency", "فلوسك على المحك — أموال وأوراق نقدية عراقية كثيرة (الدينار العراقي)", "finance", GOLD_RGB, False),
+    "iraqi_dinar_bundles_s101": ("Iraqi dinar currency notes stack", "الميزانية والسياسة النقدية بالدينار العراقي — أوراق نقدية عراقية", "finance", GOLD_RGB, False),
     "s31-dollar-bundles-pexels-john-guccione": ("US dollar banknotes stack finance", "حسابات الدولة 2025 وكشف التوفير بالدولار", "finance", GOLD_RGB, False),
     "gold_coins": ("gold coins currency finance macro", "العملات والمدفوعات الرقمية", "finance", GOLD_RGB, False),
     "wallet_coins": ("wallet cash coins payment", "التحول لصفر نقد والمحفظة الإلكترونية", "finance", GOLD_RGB, False),
@@ -447,6 +447,122 @@ CURATED_REMOTE_ASSETS = {
         "source_domain": "upload.wikimedia.org",
         "license": "CC BY-SA 3.0",
         "attribution": "Victorgrigas via Wikimedia Commons (File:Wikimedia Foundation Servers-8055 07.jpg)",
+    },
+    # Concrete Iraqi dinar banknotes / currency photographs (S04Dollar "فلوسك على المحك" & finance shots)
+    "iraqi_dinar_bundles_crop.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Dollar_to_Dinar%3F_DVIDS187933.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Dollar_to_Dinar%3F_DVIDS187933.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "Public domain",
+        "attribution": "DVIDS via Wikimedia Commons (File:Dollar to Dinar? DVIDS187933.jpg — Iraqi dinar & dollar banknotes)",
+    },
+    "ch02_04/iraqi_dinar_bundles_crop.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:فئه العمله 238.jpg — Iraqi dinar banknote)",
+    },
+    "ch11_14/iraqi_dinar_bundles_s101.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:فئه العمله 186.jpg — Iraqi dinar currency)",
+    },
+    "ch02_04/s16_digital_dinar_coin.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Banknote_Arabian_horse.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Banknote_Arabian_horse.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Banknote Arabian horse.jpg — Iraqi dinar currency)",
+    },
+    "ch02_04/s21b_dinar_exchange_rate.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:فئه العمله 182.jpg — Iraqi dinar exchange)",
+    },
+    "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/1_dollar_bill.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/1_dollar_bill.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY 2.0",
+        "attribution": "Wikimedia Commons (File:1 dollar bill.jpg — US dollar currency)",
+    },
+    # Concrete office paperwork, documents & bureaucracy archives (4K+ real photos)
+    "paper.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Foster_Care_Paperwork_-_49533579966.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Foster_Care_Paperwork_-_49533579966.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY 2.0",
+        "attribution": "Wikimedia Commons (File:Foster Care Paperwork - 49533579966.jpg)",
+    },
+    "ch08_10/paper_stack.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Fostering_Paperwork_-_49533805007.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Fostering_Paperwork_-_49533805007.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY 2.0",
+        "attribution": "Wikimedia Commons (File:Fostering Paperwork - 49533805007.jpg)",
+    },
+    "ch05_07/inbox.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/9/93/Inbox_%26_Outbox.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/93/Inbox_%26_Outbox.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC0",
+        "attribution": "Wikimedia Commons (File:Inbox & Outbox.jpg — official paper office trays)",
+    },
+    "ch05_07/archive_shelves.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Archive_shelves_%2841054237191%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Archive_shelves_%2841054237191%29.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 2.0",
+        "attribution": "Wikimedia Commons (File:Archive shelves (41054237191).jpg)",
+    },
+    # Concrete Baghdad / Iraq architecture, bridges & orbital night skyline (4K+ real photos)
+    "baghdad_clean.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/c/c6/Tigris_river_from_Al_Shohada%27_bridge.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c6/Tigris_river_from_Al_Shohada%27_bridge.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Tigris river from Al Shohada' bridge.jpg — Baghdad)",
+    },
+    "ch11_14/baghdad_night.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0515117%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0515117%29.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "Public domain",
+        "attribution": "NASA via Wikimedia Commons (File:Baghdad, the capital and largest city in Iraq, pictured at night (iss073e0515117).jpg)",
+    },
+    "ch08_10/baghdad_nasa.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0134535%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0134535%29.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "Public domain",
+        "attribution": "NASA via Wikimedia Commons (File:Baghdad, the capital and largest city in Iraq, pictured at night (iss073e0134535).jpg)",
+    },
+    # Concrete parliament & data-center real 4K+ photographs
+    "ch05_07/seats.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/4/48/Debating_chamber_of_the_Scottish_Parliament_%282025%29_%282%29.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/48/Debating_chamber_of_the_Scottish_Parliament_%282025%29_%282%29.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Debating chamber of the Scottish Parliament (2025) (2).jpg)",
+    },
+    "ch02_04/s18_iraqi_cloud_promise.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/9/94/Wikimedia_Foundation_Servers-8055_13.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/94/Wikimedia_Foundation_Servers-8055_13.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 3.0",
+        "attribution": "Victorgrigas via Wikimedia Commons (File:Wikimedia Foundation Servers-8055 13.jpg)",
+    },
+    "ch02_04/s19_national_cloud_2023.jpg": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Duga-1_radar_data_center_interior_server_room_2018.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Wikimedia Commons (File:Duga-1 radar data center interior server room 2018.jpg)",
     },
 }
 
@@ -967,7 +1083,17 @@ ARABIC_TO_ENGLISH_CONCEPTS = {
     "نفط": ("oil", "refinery", "petroleum", "pumpjack", "pipeline"),
     "كمارك": ("port", "crane", "container", "shipping"),
     "موانئ": ("port", "crane", "container", "shipping"),
-    "دينار": ("dinar", "iraqi", "banknote", "currency"),
+    "دينار": ("dinar", "iraqi", "banknote", "currency", "cash"),
+    "دنانير": ("dinar", "iraqi", "banknote", "currency", "cash"),
+    "فلوس": ("iraqi", "dinar", "banknote", "currency", "cash", "money"),
+    "فلوسك": ("iraqi", "dinar", "banknote", "currency", "cash", "money"),
+    "اموال": ("iraqi", "dinar", "banknote", "currency", "cash", "money"),
+    "نقود": ("banknote", "currency", "cash", "money", "dinar"),
+    "كاش": ("cash", "banknote", "currency", "money"),
+    "عراقي": ("iraqi", "iraq", "baghdad"),
+    "عراقيه": ("iraqi", "iraq", "baghdad"),
+    "بيروقراطيه": ("paper", "paperwork", "document", "office", "archive"),
+    "دوائر": ("office", "government", "document", "archive"),
     "دولار": ("dollar", "banknote", "currency", "finance"),
     "ميزانية": ("budget", "finance", "audit", "currency"),
     "موازنة": ("budget", "finance", "treasury", "audit"),
@@ -998,6 +1124,12 @@ SCENIC_LANDSCAPE_TOKENS = frozenset({
     "desert", "clouds", "sky", "panorama", "nature", "coastline", "lake",
 })
 DOCUMENT_MOTIFS = frozenset({"documents", "law", "tablet", "office"})
+
+# Reject abstract/geometric/clipart/vector patterns when searching for real concrete photographs
+ABSTRACT_NON_PHOTO_TOKENS = frozenset({
+    "abstract", "geometric", "wallpaper", "gradient", "pattern", "clipart",
+    "vector", "diagram", "infographic", "silhouette", "procedural", "wireframe",
+})
 
 
 def _normalize_arabic(text):
@@ -1173,6 +1305,13 @@ def score_candidate_relevance(
     if semantic_mismatch:
         rejection_reasons.append("semantic_domain_mismatch")
 
+    # Reject abstract/geometric/vector/clipart non-photo patterns unless explicitly requested
+    shot_wants_abstract = bool(en_q_tokens & ABSTRACT_NON_PHOTO_TOKENS)
+    cand_is_abstract = bool(cand_title_url_tokens & ABSTRACT_NON_PHOTO_TOKENS)
+    abstract_mismatch = bool(cand_is_abstract and not shot_wants_abstract)
+    if abstract_mismatch:
+        rejection_reasons.append("abstract_non_photo_candidate")
+
     # Compute normalized bilingual keyword overlap score
     target_tokens = en_q_tokens | {t for t in ar_mapped_tokens if t.isascii()}
     if not target_tokens:
@@ -1206,7 +1345,13 @@ def score_candidate_relevance(
         k in lic_low for k in ("cc0", "public domain", "pd", "cc-by", "cc by", "pexels", "pixabay", "unsplash")
     ) else (0.75 if clean else 0.0)
 
-    if not clean or semantic_mismatch or "below_min_resolution" in rejection_reasons or "non_landscape_aspect" in rejection_reasons:
+    if (
+        not clean
+        or semantic_mismatch
+        or abstract_mismatch
+        or "below_min_resolution" in rejection_reasons
+        or "non_landscape_aspect" in rejection_reasons
+    ):
         final_score = 0.0
         accepted = False
     else:
@@ -1903,7 +2048,7 @@ def fetch_wikimedia_candidates(query, allowed_domains, timeout=8, raise_on_error
         "generator": "search",
         "gsrsearch": f"{query} filetype:bitmap",
         "gsrnamespace": 6,
-        "gsrlimit": 6,
+        "gsrlimit": 15,
         "prop": "imageinfo",
         "iiprop": "url|size|mime|extmetadata",
         "iiurlwidth": DEFAULT_W,
@@ -2136,6 +2281,42 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
     return candidates
 
 
+def _build_concrete_fallback_queries(query, context_ar="", motif=""):
+    """Build concise 2-3 word concrete photographic fallback queries when a long
+    multi-word query returns zero accepted real photographs."""
+    tokens = _tokenize_semantic(f"{query} {context_ar}", include_arabic=True)
+    fallbacks = []
+    if tokens & {"dinar", "iraqi"} and (tokens & {"banknote", "currency", "cash", "money", "dinar"}):
+        fallbacks.extend(["Iraqi dinar banknotes", "Iraqi dinar"])
+    elif tokens & {"dollar"} and (tokens & {"banknote", "currency", "cash", "finance", "dollar"}):
+        fallbacks.extend(["dollar bills", "US dollar banknotes"])
+    elif motif in ("documents", "law") or (tokens & {"paper", "paperwork", "document", "archive", "binder", "folder"}):
+        fallbacks.extend(["paperwork documents", "archive shelves"])
+    elif tokens & {"baghdad", "tigris"}:
+        fallbacks.extend(["Baghdad Iraq city bridge", "Baghdad night"])
+    elif motif == "parliament" or (tokens & {"parliament", "legislative", "chamber"}):
+        fallbacks.append("parliament chamber")
+    elif motif in ("servers", "network") or (tokens & {"server", "datacenter", "rack", "cloud"}):
+        fallbacks.append("data center server")
+
+    # Concise 2-3 word noun extraction from the primary English query
+    words = [w for w in re.findall(r"[A-Za-z0-9]+", str(query or "")) if w.lower() not in QUERY_STOPWORDS]
+    if len(words) > 3:
+        fallbacks.append(" ".join(words[:3]))
+    if len(words) > 2:
+        fallbacks.append(" ".join(words[:2]))
+
+    norm_primary = " ".join(str(query or "").lower().split())
+    deduped = []
+    seen = {norm_primary}
+    for fb in fallbacks:
+        norm = " ".join(fb.lower().split())
+        if norm and norm not in seen:
+            seen.add(norm)
+            deduped.append(fb)
+    return deduped[:2]
+
+
 def fetch_multidomain_4k_candidates(
     query,
     allowed_domains=None,
@@ -2147,70 +2328,89 @@ def fetch_multidomain_4k_candidates(
     error_sink=None,
     include_unaccepted=False,
 ):
-    """Deterministic multi-domain 4K candidate aggregator & semantic ranker.
+    """Deterministic multi-domain 4K real-photograph aggregator & semantic ranker.
 
     Queries Wikimedia Commons, Openverse (api.openverse.org), and Library of Congress
-    (www.loc.gov) strictly within `image-source-domains.txt`, scores every candidate
-    with `score_candidate_relevance()`, rejects editorially unsafe or semantically
-    mismatched hits, and deterministically sorts by (accepted, semantic_score, is_4k, width, url).
+    (www.loc.gov) strictly within `image-source-domains.txt`, progressively broadening
+    to concise literal-subject queries when the primary query yields zero accepted real
+    photographs, scores every candidate with `score_candidate_relevance()`, rejects
+    editorially unsafe, abstract/geometric, or semantically mismatched hits, and
+    deterministically sorts by (accepted, semantic_score, is_4k, width, url).
     """
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
-    raw_candidates = []
     providers = (
         ("wikimedia_search", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates, True),
         ("openverse_search", "https://api.openverse.org/v1/images/", fetch_openverse_candidates, False),
         ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates, False),
     )
-    for stage_name, api_url, fetcher, always_invoke in providers:
-        if not always_invoke and not is_url_allowed(api_url, allowed):
-            continue
-        try:
-            raw_candidates.extend(fetcher(query, allowed, timeout=timeout))
-        except Exception as exc:
-            if error_sink is not None:
-                error_sink.append({
-                    "stage": stage_name,
-                    "url": api_url,
-                    "error_type": type(exc).__name__,
-                    "reason": str(exc),
-                })
-            logger.warning("Multi-domain fetcher %s failed for %r: %s", fetcher.__name__, query, exc)
+
+    def _query_and_score(search_query, seen_urls, record_errors=True):
+        raw_candidates = []
+        for stage_name, api_url, fetcher, always_invoke in providers:
+            if not always_invoke and not is_url_allowed(api_url, allowed):
+                continue
+            try:
+                raw_candidates.extend(fetcher(search_query, allowed, timeout=timeout))
+            except Exception as exc:
+                if record_errors and error_sink is not None:
+                    error_sink.append({
+                        "stage": stage_name,
+                        "url": api_url,
+                        "error_type": type(exc).__name__,
+                        "reason": str(exc),
+                    })
+                logger.warning("Multi-domain fetcher %s failed for %r: %s", fetcher.__name__, search_query, exc)
+
+        batch = []
+        for cand in raw_candidates:
+            url = str(cand.get("url") or "")
+            if not url or url in seen_urls:
+                continue
+            if not is_url_allowed(url, allowed):
+                continue
+            if not is_metadata_clean(
+                title=str(cand.get("title") or cand.get("attribution") or ""),
+                description=str(cand.get("description") or ""),
+                license_name=str(cand.get("license") or ""),
+                categories=str(cand.get("categories") or ""),
+                url=url,
+            ):
+                continue
+            seen_urls.add(url)
+            verdict = score_candidate_relevance(
+                query,
+                cand,
+                context_ar=context_ar,
+                motif=motif,
+                used_urls=used_urls,
+            )
+            if verdict["components"].get("semantic_mismatch"):
+                continue
+            if "abstract_non_photo_candidate" in verdict.get("rejection_reasons", ()):
+                continue
+            if not include_unaccepted and not verdict["accepted"]:
+                continue
+            enriched = dict(cand)
+            enriched["semantic_score"] = verdict["score"]
+            # Truthful is_4k: if API omitted dimensions, never claim native 4K pre-download
+            enriched["is_4k"] = False if cand.get("dimensions_known") is False else verdict["is_4k"]
+            enriched["relevance_components"] = verdict["components"]
+            enriched["_rel_accepted"] = verdict["accepted"]
+            batch.append(enriched)
+        return batch
 
     seen_urls = set()
-    scored = []
-    for cand in raw_candidates:
-        url = str(cand.get("url") or "")
-        if not url or url in seen_urls:
-            continue
-        if not is_url_allowed(url, allowed):
-            continue
-        if not is_metadata_clean(
-            title=str(cand.get("title") or cand.get("attribution") or ""),
-            description=str(cand.get("description") or ""),
-            license_name=str(cand.get("license") or ""),
-            categories=str(cand.get("categories") or ""),
-            url=url,
-        ):
-            continue
-        seen_urls.add(url)
-        verdict = score_candidate_relevance(
-            query,
-            cand,
-            context_ar=context_ar,
-            motif=motif,
-            used_urls=used_urls,
-        )
-        if verdict["components"].get("semantic_mismatch"):
-            continue
-        if not include_unaccepted and not verdict["accepted"]:
-            continue
-        enriched = dict(cand)
-        enriched["semantic_score"] = verdict["score"]
-        # Truthful is_4k: if API omitted dimensions, never claim native 4K pre-download
-        enriched["is_4k"] = False if cand.get("dimensions_known") is False else verdict["is_4k"]
-        enriched["relevance_components"] = verdict["components"]
-        enriched["_rel_accepted"] = verdict["accepted"]
-        scored.append(enriched)
+    scored = _query_and_score(query, seen_urls, record_errors=True)
+
+    # Progressive concrete-subject query broadening so real photographs are found
+    # instead of falling back when a long 5-6 word query returns zero accepted hits.
+    if not any(c.get("_rel_accepted") for c in scored):
+        for fb_query in _build_concrete_fallback_queries(query, context_ar=context_ar, motif=motif):
+            extra = _query_and_score(fb_query, seen_urls, record_errors=False)
+            if extra:
+                scored.extend(extra)
+                if any(c.get("_rel_accepted") for c in scored):
+                    break
 
     scored.sort(
         key=lambda c: (
@@ -2327,105 +2527,15 @@ def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAUL
         _atomic_save_pil(img, dest_path)
         return s, s
 
-    # Full 16:9 deep-indigo atmospheric graded cinematic plate (vectorized NumPy gradient at 4K)
-    sx, sy = width / 1920.0, height / 1080.0
-    sc = (sx + sy) * 0.5
-    t_col = (np.arange(height, dtype=np.float32) / float(height))[:, None]
-    r_col = np.clip(INDIGO_BG[0] * (1.0 - t_col) + (INDIGO_MID[0] * 0.72) * t_col, 0, 255).astype(np.uint8)
-    g_col = np.clip(INDIGO_BG[1] * (1.0 - t_col) + (INDIGO_MID[1] * 0.72) * t_col, 0, 255).astype(np.uint8)
-    b_col = np.clip(INDIGO_BG[2] * (1.0 - t_col) + (INDIGO_MID[2] * 0.92) * t_col, 0, 255).astype(np.uint8)
+    # Clean, minimal dark institutional indigo (#12002B) studio scrim/backdrop at native 4K.
+    # Never draw loud yellow/gold/coral abstract geometric circles, blobs, or dots.
+    t_col = (np.arange(height, dtype=np.float32) / float(max(1, height - 1)))[:, None]
+    # Ultra-subtle vertical dark-indigo depth strictly anchored around #12002B (18, 0, 43)
+    r_col = np.clip(INDIGO_BG[0] + 6.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 12, 26).astype(np.uint8)
+    g_col = np.clip(INDIGO_BG[1] + 4.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 0, 8).astype(np.uint8)
+    b_col = np.clip(INDIGO_BG[2] + 12.0 * (1.0 - np.abs(2.0 * t_col - 1.0)), 34, 58).astype(np.uint8)
     grad_1d = np.stack([r_col, g_col, b_col], axis=-1)
-    base = Image.fromarray(grad_1d, mode="RGB").resize((width, height), Image.Resampling.NEAREST)
-
-    # Atmospheric key light pool
-    glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    cx = int(width * rng.uniform(0.32, 0.72))
-    cy = int(height * rng.uniform(0.24, 0.52))
-    rx, ry = int(width * 0.42), int(height * 0.44)
-    gd.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=accent + (68,))
-    gd.ellipse([cx - rx // 2, cy - ry // 2, cx + rx // 2, cy + ry // 2], fill=accent + (55,))
-    glow = glow.filter(ImageFilter.GaussianBlur(max(12, int(round(95 * sc)))))
-    base = Image.alpha_composite(base.convert("RGBA"), glow).convert("RGB")
-
-    # Motif architectural / environmental geometry
-    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    horizon = int(height * 0.68)
-
-    if motif in ("skyline", "market", "office", "parliament", "arch"):
-        # Horizon reflection + stepped urban/architectural silhouette
-        od.rectangle([0, horizon, width, height], fill=(12, 4, 30, 175))
-        x = 0
-        while x < width:
-            bw = rng.randint(int(58 * sx), int(165 * sx))
-            bh = rng.randint(int(110 * sy), int(390 * sy))
-            tone = (26 + rng.randint(0, 22), 14 + rng.randint(0, 18), 58 + rng.randint(0, 38), 220)
-            od.rectangle([x, horizon - bh, x + bw - max(2, int(6 * sx)), horizon], fill=tone)
-            # Illuminated architectural windows
-            wstep_y = max(8, int(28 * sy))
-            wstep_x = max(8, int(24 * sx))
-            win_w, win_h = max(3, int(10 * sx)), max(4, int(12 * sy))
-            for wy in range(horizon - bh + int(24 * sy), horizon - int(20 * sy), wstep_y):
-                for wx in range(x + int(14 * sx), x + bw - int(22 * sx), wstep_x):
-                    if rng.random() > 0.42:
-                        od.rectangle([wx, wy, wx + win_w, wy + win_h], fill=accent + (rng.randint(90, 190),))
-            x += bw
-        # Subtle river/boulevard reflection lines
-        for _ in range(90):
-            lx = rng.randint(0, width)
-            ly = rng.randint(horizon + int(12 * sy), height - max(4, int(18 * sy)))
-            lw = rng.randint(int(20 * sx), int(130 * sx))
-            od.line([(lx, ly), (lx + lw, ly)], fill=accent + (rng.randint(28, 76),), width=max(1, int(2 * sc)))
-    elif motif == "ziggurat":
-        # Monumental 3-tier Mesopotamian silhouette
-        tiers = [(0.18, 0.72, 0.82, 0.88), (0.27, 0.54, 0.73, 0.72), (0.37, 0.36, 0.63, 0.54)]
-        for x0, y0, x1, y1 in tiers:
-            od.rectangle([int(width * x0), int(height * y0), int(width * x1), int(height * y1)],
-                         fill=(34, 14, 72, 230), outline=accent + (145,), width=max(2, int(4 * sc)))
-    elif motif in ("servers", "network", "security"):
-        # Data-center perspective rack columns + LED telemetry rows
-        for col in range(10):
-            rx0 = int(col * (width / 10) + 18 * sx)
-            rx1 = int((col + 1) * (width / 10) - 18 * sx)
-            od.rounded_rectangle([rx0, int(120 * sy), rx1, height - int(110 * sy)], max(4, int(14 * sc)),
-                                 fill=(22, 12, 54, 210), outline=accent + (85,), width=max(1, int(2 * sc)))
-            rstep = max(10, int(34 * sy))
-            led_r = max(2, int(5 * sc))
-            for row in range(int(160 * sy), height - int(140 * sy), rstep):
-                od.line([(rx0 + int(18 * sx), row), (rx1 - int(18 * sx), row)],
-                        fill=(58, 42, 108, 120), width=max(2, int(4 * sc)))
-                if rng.random() > 0.35:
-                    led_c = accent if rng.random() > 0.25 else TEAL_RGB
-                    od.ellipse([rx0 + int(22 * sx), row - led_r, rx0 + int(22 * sx) + 2 * led_r, row + led_r],
-                               fill=led_c + (210,))
-    elif motif in ("documents", "law", "tablet"):
-        # Layered angled folio / archival sheets with warm raking key light
-        for i in range(6):
-            ox = int((160 + i * 255) * sx)
-            oy = int((190 + (i % 2) * 70) * sy)
-            fw, fh = int(290 * sx), int(420 * sy)
-            od.rounded_rectangle([ox, oy, ox + fw, oy + fh], max(4, int(12 * sc)),
-                                 fill=(42, 26, 78, 195), outline=accent + (115,), width=max(2, int(3 * sc)))
-            for ly in range(oy + int(48 * sy), oy + int(380 * sy), max(8, int(32 * sy))):
-                od.line([(ox + int(34 * sx), ly), (ox + int(256 * sx), ly)],
-                        fill=accent + (68,), width=max(1, int(3 * sc)))
-    else:
-        # Finance / commerce / orbital / industrial / science atmospheric grid & arcs
-        for r_base in range(180, 860, 110):
-            rr = int(r_base * sc)
-            od.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=accent + (52,), width=max(1, int(3 * sc)))
-        for i in range(18):
-            y_pos = int(height * (0.15 + i * 0.045))
-            od.line([(0, y_pos), (width, y_pos)], fill=accent + (26,), width=max(1, int(2 * sc)))
-        for _ in range(45):
-            px = rng.randint(int(80 * sx), width - int(80 * sx))
-            py = rng.randint(int(80 * sy), height - int(80 * sy))
-            pr = rng.randint(max(2, int(5 * sc)), max(4, int(18 * sc)))
-            od.ellipse([px - pr, py - pr, px + pr, py + pr], fill=accent + (rng.randint(60, 155),))
-
-    overlay = overlay.filter(ImageFilter.GaussianBlur(max(0.8, 1.2 * sc)))
-    out_img = Image.alpha_composite(base.convert("RGBA"), overlay).convert("RGB")
+    out_img = Image.fromarray(grad_1d, mode="RGB").resize((width, height), Image.Resampling.NEAREST)
     if dest_path.suffix.lower() == ".png":
         _atomic_save_pil(out_img, dest_path)
     else:
@@ -2733,23 +2843,26 @@ def resolve_aesthetic_background(
     include_unaccepted=False,
     remote_source_type="real_photo",
     procedural_source_type="procedural_4k_plate",
+    allow_procedural_fallback=False,
     fallback_errors=None,
 ):
-    """3-tier aesthetic-first background media resolver.
+    """3-tier real-photo-first background media resolver.
 
     Hierarchy:
       - Tier 1 (`source_type="real_photo"` or caller-specified `remote_source_type`):
-        Real 4K/high-res photo fetched across allowlisted domains in
+        Real concrete 4K/high-res photograph fetched across allowlisted domains in
         `image-source-domains.txt` (Wikimedia Commons, Openverse, Library of Congress)
-        passing SSRF, editorial safety (`is_metadata_clean()`), watermark screening,
-        semantic ranking, and `evaluate_aesthetic_harmony()`.
-      - Tier 2 (`source_type="ai_4k_plate"` | `"procedural_4k_plate"` |
-        `"procedural-cinematic"`): If no suitable real photo is found (or offline),
-        synthesize a 4K plate via `generate_ai_4k_plate()` and verify aesthetic harmony.
+        passing SSRF, editorial safety (`is_metadata_clean()`), abstract-pattern
+        rejection, watermark/OCR screening, semantic ranking, and
+        `evaluate_aesthetic_harmony()`.
+      - Tier 2 (`source_type="ai_4k_plate"`): Invoked ONLY when an explicit
+        `ai_provider` is supplied (or `allow_procedural_fallback=True` for legacy
+        callers) and verified for aesthetic harmony.
       - Tier 3 (`source_type="indigo_backdrop"`, `background_color="#12002B"`):
-        If photos/plates are not visually appealing or harmonious with the shot's
-        foreground/aesthetics (or `prefer_indigo=True`), explicitly select a clean
-        4K deep-indigo (`#12002B`) backdrop. Never treated as an error.
+        Clean minimal dark institutional indigo (`#12002B`) scrim/backdrop whenever
+        network/real-photo fetch truly cannot produce a clean photo (or
+        `prefer_indigo=True`). Never generates abstract indigo/yellow patterns and
+        is never treated as an error.
     """
     norm_rel, default_dest = validate_asset_rel_path(rel_path)
     dest = Path(dest_path) if dest_path is not None else default_dest
@@ -2878,55 +2991,60 @@ def resolve_aesthetic_background(
     else:
         fallback_reason = "no_remote_candidates"
 
-    # Tier 2: AI / Procedural 4K plate fallback via generate_ai_4k_plate()
-    ai_meta = generate_ai_4k_plate(
-        norm_rel,
-        dest,
-        prompt=query,
-        context_ar=ar_desc,
-        width=DEFAULT_W,
-        height=DEFAULT_H,
-        provider=ai_provider,
-        timeout=max(timeout, 15),
-    )
-    if not ai_meta.get("provider_used"):
-        ai_meta["source_type"] = procedural_source_type
-        ai_meta["fallback_reason"] = fallback_reason
-    ai_meta["fallback_errors"] = err_list + ai_meta.get("fallback_errors", [])
+    # Tier 2: Only invoke AI provider when explicitly supplied (or legacy procedural fallback if opted in).
+    # Otherwise skip directly to Tier 3 clean minimal dark indigo (#12002B) backdrop.
+    if is_transparent or ai_provider is not None or allow_procedural_fallback:
+        ai_meta = generate_ai_4k_plate(
+            norm_rel,
+            dest,
+            prompt=query,
+            context_ar=ar_desc,
+            width=DEFAULT_W,
+            height=DEFAULT_H,
+            provider=ai_provider,
+            timeout=max(timeout, 15),
+        )
+        if not ai_meta.get("provider_used"):
+            ai_meta["source_type"] = procedural_source_type
+            ai_meta["fallback_reason"] = fallback_reason
+        ai_meta["fallback_errors"] = err_list + ai_meta.get("fallback_errors", [])
 
-    if not is_transparent:
-        if check_aesthetic_harmony:
-            harmony = evaluate_aesthetic_harmony(
-                dest, motif=motif, min_harmony_score=min_harmony_score,
-            )
-            if harmony["harmonious"]:
+        if not is_transparent:
+            if check_aesthetic_harmony:
+                harmony = evaluate_aesthetic_harmony(
+                    dest, motif=motif, min_harmony_score=min_harmony_score,
+                )
+                if harmony["harmonious"]:
+                    ai_meta["aesthetic_tier"] = 2
+                    ai_meta["aesthetic_harmonious"] = True
+                    ai_meta["aesthetic_score"] = harmony["score"]
+                    ai_meta["background_color"] = INDIGO_BG_HEX
+                    ai_meta["is_error"] = False
+                    return ai_meta
+                aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
+            else:
                 ai_meta["aesthetic_tier"] = 2
                 ai_meta["aesthetic_harmonious"] = True
-                ai_meta["aesthetic_score"] = harmony["score"]
                 ai_meta["background_color"] = INDIGO_BG_HEX
                 ai_meta["is_error"] = False
                 return ai_meta
-            aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
         else:
-            ai_meta["aesthetic_tier"] = 2
-            ai_meta["aesthetic_harmonious"] = True
-            ai_meta["background_color"] = INDIGO_BG_HEX
-            ai_meta["is_error"] = False
             return ai_meta
-    else:
-        return ai_meta
 
-    # Tier 3: Clean deep-indigo (#12002B) backdrop — explicitly allowed, never an error
-    return generate_indigo_backdrop_plate(
+    # Tier 3: Clean minimal dark-indigo (#12002B) scrim/backdrop — explicitly allowed, never an error
+    indigo_meta = generate_indigo_backdrop_plate(
         norm_rel,
         dest,
         prompt=query,
         context_ar=ar_desc,
         width=DEFAULT_W,
         height=DEFAULT_H,
-        reason="; ".join(aesthetic_notes) if aesthetic_notes else "aesthetic_harmony_fallback_indigo",
+        reason="; ".join(aesthetic_notes) if aesthetic_notes else fallback_reason,
         fallback_used=True,
     )
+    if err_list and not aesthetic_notes:
+        indigo_meta["fallback_errors"] = err_list
+    return indigo_meta
 
 
 def ensure_asset(
@@ -2975,16 +3093,33 @@ def ensure_asset(
         with Image.open(dest) as im:
             w, h = im.size
             verdict = screen_image_for_watermarks_and_logos(im)
+            # Distinguish real cached photographs from flat/minimal dark-indigo backdrops
+            if is_transparent:
+                cached_cat = "procedural_4k_plate"
+                cached_tier = 2
+                cached_ai_fb = True
+            else:
+                sample = im.convert("RGB").resize((64, 36), Image.Resampling.BILINEAR)
+                s_arr = np.asarray(sample, dtype=np.float32)
+                is_flat_indigo = bool(float(s_arr.std()) < 8.0 and float(s_arr[:, :, 0].mean()) < 40.0 and float(s_arr[:, :, 1].mean()) < 25.0)
+                if is_flat_indigo:
+                    cached_cat = "indigo_backdrop"
+                    cached_tier = 3
+                    cached_ai_fb = False
+                else:
+                    cached_cat = "real_photo"
+                    cached_tier = 1
+                    cached_ai_fb = False
         return {
             "path": norm_rel,
             "query": query,
             "context_ar": ar_desc,
             "source_type": "cached",
-            "source_category": "procedural_4k_plate",
+            "source_category": cached_cat,
             "source_domain": "local-cache",
             "source_url": "",
             "background_color": INDIGO_BG_HEX,
-            "aesthetic_tier": 2,
+            "aesthetic_tier": cached_tier,
             "aesthetic_harmonious": True,
             "is_error": False,
             "license": "Existing verified asset",
@@ -2996,7 +3131,7 @@ def ensure_asset(
             "resolution": f"{w}x{h}",
             "is_4k": _is_native_4k(w, h),
             "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
-            "ai_fallback": True,
+            "ai_fallback": cached_ai_fb,
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
             "screening_flags": verdict["flags"],
@@ -3153,6 +3288,7 @@ def ensure_asset(
         include_unaccepted=True,
         remote_source_type="remote",
         procedural_source_type="procedural-cinematic",
+        allow_procedural_fallback=True,
         fallback_errors=fallback_errors,
     )
     if cache is not None:
