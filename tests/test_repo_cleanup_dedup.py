@@ -3,8 +3,9 @@
 Verifies:
 1. Duplicate `preview_shots/` is removed and `videos/iraq-digital-govt/images/`
    holds the canonical shot preview PNGs; `README.md` has no stale `preview_shots/` links.
-2. `icons/` remains intact and 100% of icons referenced by `components/badges.py`
-   (`FA_MAP`, `BRAND_MAP`), `pipeline/thumbnail_gen.py`, and icon loader examples resolve.
+2. `icons/` remains completely intact (all 36,053+ bundled icon files preserved) and
+   100% of icons referenced by `components/badges.py` (`FA_MAP`, `BRAND_MAP`),
+   `pipeline/thumbnail_gen.py`, and icon loader examples resolve.
 3. `brand/` contains the 5 contracted channel assets intact.
 4. Repository root has zero leftover `video/`, `chapters/`, `shorts/` directories,
    zero stray `.png` portraits, and zero `IMAGE-SOURCES.md`.
@@ -50,7 +51,13 @@ def test_preview_shots_removed_and_canonical_images_present():
     assert "preview_shots" not in readme, "README.md still references removed preview_shots/"
 
 
-def test_all_registered_and_explicitly_referenced_icons_resolve():
+def test_icons_intact_and_all_referenced_icons_resolve():
+    # 0. Verify full bundled icons/ library is intact (never pruned without owner approval)
+    all_icon_files = [p for p in ICONS_ROOT.rglob("*") if p.is_file()]
+    assert len(all_icon_files) >= 36053, (
+        f"Expected full intact icons/ library (>= 36,053 files), found {len(all_icon_files)}"
+    )
+
     # 1. Every entry in components/badges.py FA_MAP and BRAND_MAP
     for bs_name, fa_name in badges.FA_MAP.items():
         p = icons.resolve_icon_path(f"fa_pro/duotone/{fa_name}")

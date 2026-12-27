@@ -1,5 +1,5 @@
 """Automated Wave 6F verification suite:
-- Mid-video retention arc & nested curiosity re-hooks in `video/script-round36.txt`:
+- Mid-video retention arc & nested curiosity re-hooks in `videos/iraq-digital-govt/script-round36.txt`:
   * Nested re-hooks inside 2:30–3:00 and 5:30–6:00+ windows.
   * Zero mid-video trough > 3.5 minutes between curiosity turns.
   * Earned mid-roll subscribe CTA positioned inside 30–40% of total word count.
@@ -12,7 +12,7 @@
   * Upgraded 3D scenes construct cleanly with genuine 3D Manim primitives and
     strict `Noto Kufi Arabic` typography.
   * `anim03_cloud.py` and `anim04_money.py` remain 100% synced to `shots03_cloud.py`,
-    `shots04_money.py`, and `video/script-round36.txt`.
+    `shots04_money.py`, and `videos/iraq-digital-govt/script-round36.txt`.
 
 Run via: pytest -v tests/test_midvideo_rehooks.py
 """
@@ -103,7 +103,7 @@ def _walk_mobjects(root):
 
 
 # ---------------------------------------------------------------------------
-# 1. Mid-Video Retention Arc & Nested Re-Hooks (video/script-round36.txt)
+# 1. Mid-Video Retention Arc & Nested Re-Hooks (videos/iraq-digital-govt/script-round36.txt)
 # ---------------------------------------------------------------------------
 
 def test_nested_rehooks_in_2m30_3m00_and_5m30_6m00_and_no_midvideo_trough():

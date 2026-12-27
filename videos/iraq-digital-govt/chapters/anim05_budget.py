@@ -1,4 +1,7 @@
 """Chapter 5 animated — word-cue forced-alignment synchronisation & 3D focus push."""
+from pipeline import ensure_episode_on_sys_path
+
+ensure_episode_on_sys_path()
 from chapters.anim_base import ChapterDriver, focus
 from chapters import shots04_money as s4
 from chapters import shots05_budget as s

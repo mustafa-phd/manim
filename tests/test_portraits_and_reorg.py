@@ -12,14 +12,14 @@ from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
-PEOPLE_DIR = REPO_ROOT / "assets" / "people"
+PEOPLE_DIR = EPISODE_DIR / "images" / "people"
 EMBLEM_SVG = REPO_ROOT / "assets" / "emblems" / "iraq_ministry_of_communications.svg"
 
 
 def test_episode_directory_layout_and_clean_root():
-    """All episode-specific files live under videos/iraq-digital-govt/ with zero stray root PNGs."""
+    """All episode-specific files live under videos/iraq-digital-govt/ with zero stray root PNGs/SVGs."""
     assert EPISODE_DIR.is_dir()
-    for sub in ("chapters", "shorts", "images"):
+    for sub in ("chapters", "shorts", "images", "images/people"):
         assert (EPISODE_DIR / sub).is_dir(), f"Missing episode subdirectory: {sub}"
     for fname in (
         "episode_facts.py",
@@ -30,20 +30,55 @@ def test_episode_directory_layout_and_clean_root():
     ):
         assert (EPISODE_DIR / fname).is_file(), f"Missing episode file: {fname}"
 
-    # Old root episode directories must not exist
+    # Old root episode directories and legacy assets/people must not exist
     for old_dir in ("chapters", "shorts", "video"):
         assert not (REPO_ROOT / old_dir).exists(), f"Legacy root dir still exists: {old_dir}"
+    assert not (REPO_ROOT / "assets" / "people").exists(), "Legacy assets/people/ should be moved into videos/iraq-digital-govt/images/people/"
 
-    # Zero stray portrait PNGs at repo root
+    # Zero stray portrait PNGs or SVGs at repo root
     root_pngs = list(REPO_ROOT.glob("*.png"))
+    root_svgs = list(REPO_ROOT.glob("*.svg"))
     assert root_pngs == [], f"Stray PNG files at repo root: {root_pngs}"
+    assert root_svgs == [], f"Stray SVG files at repo root: {root_svgs}"
 
     # Zero IMAGE-SOURCES.md anywhere
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists()
 
+    # All 23 PR #79 rendered shot PNGs + portrait shot PNGs live under videos/iraq-digital-govt/images/
+    rendered_pngs = sorted(p.name for p in (EPISODE_DIR / "images").glob("*.png"))
+    assert len(rendered_pngs) >= 25, f"Expected >=25 rendered PNGs, got {len(rendered_pngs)}"
+    for expected_png in (
+        "01_S01Hook.png",
+        "02_S02NoLaw.png",
+        "03_S03Pocket.png",
+        "04_S04Dollar.png",
+        "05_S05Gtmi.png",
+        "06_S06Title.png",
+        "S43CvMinistries.png",
+        "S73PmGuarantee.png",
+        "ch02_S14UnifyOrRepeat.png",
+        "ch02_S17Cash94.png",
+        "ch03_S19bGoogleCommerce.png",
+        "ch04_S29TheMath.png",
+        "ch05_S32OilShare.png",
+        "ch06_S37Timeline.png",
+        "ch07_S47Attendance261.png",
+        "ch07_S53CArticle19Retain80.png",
+        "ch08_S55SevenDirectorates.png",
+        "ch09_S67Founded2003.png",
+        "ch10_S78ThreeObstacles.png",
+        "ch11_S90OneRoofOneApp.png",
+        "ch12_S97SignatureLaw2012.png",
+        "ch13_S106CoreAndTotal.png",
+        "ch13_S108SaudiJordan.png",
+        "ch14_S111ThreeTests.png",
+        "ch14_S124EndBridge.png",
+    ):
+        assert expected_png in rendered_pngs, f"Missing rendered PNG: {expected_png}"
+
 
 def test_people_portraits_present_and_high_resolution():
-    """Owner-supplied people portraits live in assets/people/ and resolve cleanly via registry."""
+    """Owner-supplied people portraits live in videos/iraq-digital-govt/images/people/ and resolve cleanly via registry."""
     from components.realmedia import PORTRAIT_REGISTRY, resolve_portrait_path
 
     expected_files = [

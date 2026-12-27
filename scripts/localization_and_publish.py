@@ -1296,10 +1296,10 @@ def compile_ar_captions_from_script(
     gap_s: float = 0.100,
     apply_replacements: bool = False,
 ) -> dict[str, object]:
-    """Compile canonical Arabic SRT & WebVTT directly from `video/script-round36.txt`.
+    """Compile canonical Arabic SRT & WebVTT directly from `videos/iraq-digital-govt/script-round36.txt`.
 
     Enforces exact cue count (default 398), canonical 29:30 (`1770.0s`) timeline,
-    verbatim parity with `video/script-round36.txt` (or optional numeric replacements),
+    verbatim parity with `videos/iraq-digital-govt/script-round36.txt` (or optional numeric replacements),
     WebVTT `Kind: captions` + `Language: ar`, BiDi `RLM` + `LRI..PDI` isolation,
     and zero Netflix Arabic violations (including zero `NO_LINE_END` violations).
     """
@@ -2056,7 +2056,7 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--compile-ar-captions",
         action="store_true",
-        help="Compile canonical deliver/captions.ar.srt and deliver/captions.ar.vtt from video/script-round36.txt.",
+        help="Compile canonical deliver/captions.ar.srt and deliver/captions.ar.vtt from videos/iraq-digital-govt/script-round36.txt.",
     )
     parser.add_argument(
         "--export-en-captions",

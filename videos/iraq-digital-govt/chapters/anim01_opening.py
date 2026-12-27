@@ -1,4 +1,7 @@
 """Chapter 1 animated — word-cue forced-alignment synchronisation."""
+from pipeline import ensure_episode_on_sys_path
+
+ensure_episode_on_sys_path()
 from chapters.anim_base import ChapterDriver, focus
 from chapters import shots01_opening as s
 

@@ -132,7 +132,7 @@ def test_s01_hook_thumbnail_continuity_3d_components_icons_and_non_oil_plate():
 
 def test_anim01_opening_zeigarnik_loop_within_20s_and_no_static_hold_over_4s():
     """anim01_opening.WORD_CUES must start at 0.0s, surface the Zeigarnik Open Loop
-    within the first 20s, align 100% with video/script-round36.txt, and have zero
+    within the first 20s, align 100% with videos/iraq-digital-govt/script-round36.txt, and have zero
     consecutive cue intervals > 4.0s."""
     cues = anim01_opening.WORD_CUES
     assert cues[0][0] == "s01.plate" and cues[0][2] == pytest.approx(0.0)
@@ -246,7 +246,7 @@ def test_s124_endbridge_duration_at_least_6s_with_continuous_ambient_motion():
 
 def test_anim14_tests_endbridge_window_and_zero_static_holds_over_4s():
     """anim14_tests.WORD_CUES must span >= 6.0s for S124EndBridge, align 100% with
-    video/script-round36.txt, and have zero cue gaps > 4.0s."""
+    videos/iraq-digital-govt/script-round36.txt, and have zero cue gaps > 4.0s."""
     cues = anim14_tests.WORD_CUES
     for idx, (key, phrase, t) in enumerate(cues):
         assert phrase in SCRIPT_TEXT, f"Cue {key!r} phrase {phrase!r} missing from script-round36.txt"
