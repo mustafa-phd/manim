@@ -37,6 +37,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -48,7 +49,9 @@ try:
         REPO_ROOT,
         episode_slug as _episode_slug,
         is_default_episode as _is_default_episode,
+        resolve_episode_build_dir,
         resolve_episode_dir,
+        resolve_episode_dist_dir,
         resolve_episode_images_dir,
     )
     from pipeline.shot_discovery import (
@@ -63,7 +66,9 @@ except ImportError:
         REPO_ROOT,
         episode_slug as _episode_slug,
         is_default_episode as _is_default_episode,
+        resolve_episode_build_dir,
         resolve_episode_dir,
+        resolve_episode_dist_dir,
         resolve_episode_images_dir,
     )
     from shot_discovery import (  # type: ignore[no-redef]
@@ -83,10 +88,11 @@ def _episode_build_dir(
 ) -> Path:
     """Return the episode-scoped build directory (`build/` for default, `build/<slug>/` otherwise)."""
     root = Path(repo_root)
-    base_build = BUILD_DIR if root == REPO_ROOT else (root / "build")
+    if root != REPO_ROOT:
+        return resolve_episode_build_dir(episode, repo_root=root)
     if _is_default_episode(episode, repo_root=root):
-        return base_build
-    return base_build / _episode_slug(episode, repo_root=root)
+        return BUILD_DIR
+    return BUILD_DIR / _episode_slug(episode, repo_root=root)
 
 
 def _episode_dist_dir(
@@ -96,10 +102,11 @@ def _episode_dist_dir(
 ) -> Path:
     """Return the episode-scoped dist directory (`dist/` for default, `dist/<slug>/` otherwise)."""
     root = Path(repo_root)
-    base_dist = DELIVER_DIR if root == REPO_ROOT else (root / "dist")
+    if root != REPO_ROOT:
+        return resolve_episode_dist_dir(episode, repo_root=root)
     if _is_default_episode(episode, repo_root=root):
-        return base_dist
-    return base_dist / _episode_slug(episode, repo_root=root)
+        return DELIVER_DIR
+    return DELIVER_DIR / _episode_slug(episode, repo_root=root)
 
 
 def _episode_state_path(
@@ -243,6 +250,9 @@ def resolve_watch_targets(
         root / "pipeline" / "arabic_text.py",
         root / "components",
     ]
+    ep_config = ep_dir / "episode_config.py"
+    if ep_config.is_file():
+        targets.append(ep_config)
     if chapter is not None:
         ep_ch_list = discover_episode_chapters(ep_dir, repo_root=root)
         match = [c for c in ep_ch_list if c[0] == chapter]
@@ -688,8 +698,10 @@ def run_preflight(
             "fix": f"Restore {script_file} before building",
         })
 
-    # 7. Asset manifest integrity (assets/media_manifest.json)
-    manifest_file = root / "assets" / "media_manifest.json"
+    # 7. Asset manifest integrity (assets/media_manifest.json) & required 4K photographic assets
+    ep_manifest = ep_dir / "assets" / "media_manifest.json"
+    manifest_file = ep_manifest if ep_manifest.is_file() else (root / "assets" / "media_manifest.json")
+    manifest_data: list[dict[str, Any]] | None = None
     if not manifest_file.is_file():
         checks.append({
             "name": "manifest:assets",
@@ -700,12 +712,13 @@ def run_preflight(
         })
     else:
         try:
-            manifest_data = json.loads(manifest_file.read_text(encoding="utf-8"))
-            if not isinstance(manifest_data, list) or not manifest_data:
+            parsed_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+            if not isinstance(parsed_manifest, list) or not parsed_manifest:
                 raise ValueError("manifest must be a non-empty JSON array")
-            bad_entries = [i for i, e in enumerate(manifest_data) if not isinstance(e, dict) or not e.get("path")]
+            bad_entries = [i for i, e in enumerate(parsed_manifest) if not isinstance(e, dict) or not e.get("path")]
             if bad_entries:
                 raise ValueError(f"{len(bad_entries)} manifest entries missing 'path'")
+            manifest_data = parsed_manifest
             checks.append({
                 "name": "manifest:assets",
                 "required": True,
@@ -720,6 +733,59 @@ def run_preflight(
                 "ok": False,
                 "detail": f"Malformed asset manifest: {exc}",
                 "fix": "Regenerate via `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
+            })
+
+    # 7b. Verify required 4K photographic assets referenced by media_manifest.json exist on disk
+    if manifest_data is None:
+        checks.append({
+            "name": "assets:4k_photos",
+            "required": True,
+            "ok": False,
+            "detail": "Cannot verify 4K photographic assets (asset manifest missing or malformed)",
+            "fix": "Run `python3 pipeline/media_selector.py --resolve --write-manifest`",
+        })
+    else:
+        real_dir = manifest_file.parent / "real"
+        real_root_resolved = real_dir.resolve()
+        missing_assets: list[str] = []
+        present_assets = 0
+        for entry in manifest_data:
+            rel_asset = str(entry.get("path", "")).strip()
+            if not rel_asset or "\x00" in rel_asset:
+                missing_assets.append(rel_asset or "<empty>")
+                continue
+            cand_path = (real_dir / rel_asset).resolve()
+            try:
+                cand_path.relative_to(real_root_resolved)
+            except ValueError:
+                missing_assets.append(rel_asset)
+                continue
+            if cand_path.is_file() and cand_path.stat().st_size > 0:
+                present_assets += 1
+            else:
+                missing_assets.append(rel_asset)
+        if missing_assets:
+            sample = ", ".join(missing_assets[:5])
+            suffix = f" (+{len(missing_assets) - 5} more)" if len(missing_assets) > 5 else ""
+            checks.append({
+                "name": "assets:4k_photos",
+                "required": True,
+                "ok": False,
+                "detail": (
+                    f"Missing {len(missing_assets)}/{len(manifest_data)} required 4K photographic "
+                    f"asset(s) under {real_dir.name}/: {sample}{suffix}"
+                ),
+                "fix": "Run `python3 pipeline/media_selector.py --resolve --write-manifest` to fetch missing 4K photographic assets",
+                "missing_count": len(missing_assets),
+                "missing_sample": missing_assets[:10],
+            })
+        else:
+            checks.append({
+                "name": "assets:4k_photos",
+                "required": True,
+                "ok": True,
+                "detail": f"All {present_assets} required 4K photographic assets present under assets/real/",
+                "fix": "",
             })
 
     # 8. Persistent brand logo (assets/brand/logo_nobg.png)
@@ -854,24 +920,33 @@ def build_chapter_alignment_manifest(
     chapter_durations: dict[str, float] = {}
     ordered_ids = list(chapters_payload.keys())
     total_audio_dur = float(ledger.get("audio_duration") or 0.0)
+    # Track a continuous global timeline cursor starting at 0.0 so any chapter-1 lead-in
+    # before the first matched word cue is preserved in ch01's duration rather than shifting
+    # all subsequent chapters' t0 offsets earlier.
+    cursor_t = 0.0
     for idx, ch_id in enumerate(ordered_ids):
         aligned = chapters_payload[ch_id]
         _atomic_write_text(
             eff_out_dir / f"cues-{ch_id}-asr.json",
             json.dumps(aligned, ensure_ascii=False, indent=2),
         )
-        starts = [float(v["start"]) for v in aligned.values() if isinstance(v, dict) and "start" in v]
         ends = [float(v.get("end", v["start"])) for v in aligned.values() if isinstance(v, dict) and "start" in v]
-        ch_start = min(starts) if starts else 0.0
+        ch_start = 0.0 if idx == 0 else cursor_t
         if idx + 1 < len(ordered_ids):
             next_aligned = chapters_payload[ordered_ids[idx + 1]]
             next_starts = [
                 float(v["start"]) for v in next_aligned.values() if isinstance(v, dict) and "start" in v
             ]
-            ch_end = min(next_starts) if next_starts else (max(ends) if ends else ch_start)
+            if next_starts:
+                ch_end = max(ch_start, min(next_starts))
+            elif ends:
+                ch_end = max(ch_start, max(ends))
+            else:
+                ch_end = ch_start
         else:
-            ch_end = max(total_audio_dur, max(ends) if ends else ch_start)
+            ch_end = max(ch_start, total_audio_dur, max(ends) if ends else ch_start)
         chapter_durations[ch_id] = max(0.0, ch_end - ch_start)
+        cursor_t = ch_end
 
     chapter_timings = compute_chapter_crossfade_schedule(chapter_durations)
     manifest = {
@@ -1027,11 +1102,141 @@ def _chapter_owned_shot_tokens(
     return tokens_by_chapter
 
 
+@dataclass
+class ChapterHashContext:
+    """Per-build cache of shared Python module digests, parsed manifests, and shot token maps.
+
+    Eliminates re-reading and re-parsing shared modules and `media_manifest.json` 14 times
+    per build inside `compute_chapter_content_hash()`.
+    """
+
+    repo_root: Path
+    ep_dir: Path
+    ep_slug: str
+    ep_build_dir: Path
+    ep_chapters: list[tuple[int, str, str, str]]
+    shared_dep_files: list[Path]
+    shared_digests: dict[Path, bytes]
+    media_manifest_path: Path
+    media_manifest_parsed: list[dict[str, Any]] | None = None
+    media_manifest_raw: bytes | None = None
+    tokens_by_chapter: dict[int, set[str]] = field(default_factory=dict)
+    all_mapped_tokens: set[str] = field(default_factory=set)
+    align_manifests_parsed: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
+    align_manifests_raw: dict[Path, bytes | None] = field(default_factory=dict)
+
+
+def _shared_chapter_dep_files(root: Path, ep_dir: Path) -> list[Path]:
+    """Return the ordered list of shared Python modules hashed into every chapter build."""
+    comp_dir = root / "components"
+    component_files = (
+        sorted(p for p in comp_dir.glob("*.py") if p.is_file())
+        if comp_dir.is_dir()
+        else [comp_dir / "sync.py"]
+    )
+    return [
+        ep_dir / "chapters" / "anim_base.py",
+        ep_dir / "episode_config.py",
+        ep_dir / "episode_facts.py",
+        root / "pipeline" / "theme.py",
+        root / "pipeline" / "arabic_text.py",
+        root / "pipeline" / "common.py",
+        root / "pipeline" / "episode_facts.py",
+        root / "pipeline" / "realmedia.py",
+        *component_files,
+    ]
+
+
+def _digest_dep_file(dep: Path) -> bytes:
+    if dep.is_file():
+        return hashlib.sha256(dep.read_bytes()).digest()
+    return b"<missing>\n"
+
+
+def _load_cached_json_manifest(path: Path) -> tuple[Any | None, bytes | None]:
+    if not path.is_file():
+        return None, None
+    raw_bytes = path.read_bytes()
+    try:
+        parsed = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None, raw_bytes
+    return parsed, raw_bytes
+
+
+def build_chapter_hash_context(
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
+    alignment_path: str | Path | None = None,
+) -> ChapterHashContext:
+    """Precompute shared Python module SHA-256 digests and parse manifests ONCE per build."""
+    root = Path(repo_root)
+    ep_dir = resolve_episode_dir(episode, repo_root=root)
+    ep_slug = _episode_slug(episode, repo_root=root)
+    ep_build_dir = _episode_build_dir(episode, repo_root=root)
+    ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
+
+    shared_deps = _shared_chapter_dep_files(root, ep_dir)
+    shared_digests: dict[Path, bytes] = {}
+    for dep in shared_deps:
+        if dep not in shared_digests:
+            shared_digests[dep] = _digest_dep_file(dep)
+
+    media_manifest_dep = root / "assets" / "media_manifest.json"
+    mm_parsed, mm_raw = _load_cached_json_manifest(media_manifest_dep)
+    if not (isinstance(mm_parsed, list) and all(isinstance(rec, dict) for rec in mm_parsed)):
+        mm_parsed = None
+
+    tokens_by_chapter: dict[int, set[str]] = {}
+    all_mapped: set[str] = set()
+    if mm_parsed is not None:
+        tokens_by_chapter = _chapter_owned_shot_tokens(root, episode=episode)
+        for toks in tokens_by_chapter.values():
+            all_mapped.update(toks)
+
+    align_parsed: dict[Path, dict[str, Any] | None] = {}
+    align_raw: dict[Path, bytes | None] = {}
+    align_candidates: list[Path] = [ep_build_dir / "alignment-manifest.json"]
+    if alignment_path is not None:
+        align_candidates.append(Path(alignment_path))
+    for ap in align_candidates:
+        if ap in align_raw:
+            continue
+        parsed_a, raw_a = _load_cached_json_manifest(ap)
+        align_raw[ap] = raw_a
+        align_parsed[ap] = (
+            parsed_a if isinstance(parsed_a, dict) and isinstance(parsed_a.get("chapters"), dict) else None
+        )
+
+    return ChapterHashContext(
+        repo_root=root,
+        ep_dir=ep_dir,
+        ep_slug=ep_slug,
+        ep_build_dir=ep_build_dir,
+        ep_chapters=ep_chapters,
+        shared_dep_files=shared_deps,
+        shared_digests=shared_digests,
+        media_manifest_path=media_manifest_dep,
+        media_manifest_parsed=mm_parsed,
+        media_manifest_raw=mm_raw,
+        tokens_by_chapter=tokens_by_chapter,
+        all_mapped_tokens=all_mapped,
+        align_manifests_parsed=align_parsed,
+        align_manifests_raw=align_raw,
+    )
+
+
 def _project_media_manifest_for_chapter(
     manifest_path: Path,
     chapter_num: int,
     repo_root: Path,
     episode: str | Path | None = None,
+    *,
+    parsed_data: list[dict[str, Any]] | None = None,
+    raw_fallback: bytes | None = None,
+    tokens_by_chapter: dict[int, set[str]] | None = None,
+    all_mapped: set[str] | None = None,
 ) -> bytes:
     """Return a deterministic chapter-scoped JSON projection of `assets/media_manifest.json`.
 
@@ -1039,19 +1244,31 @@ def _project_media_manifest_for_chapter(
     dict records. Shared (`realmedia`), empty-`shots`, or unmapped records are conservatively
     included in every chapter to guarantee sound cache invalidation.
     """
-    raw_bytes = manifest_path.read_bytes()
-    try:
-        data = json.loads(raw_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return raw_bytes
-    if not isinstance(data, list) or not all(isinstance(rec, dict) for rec in data):
-        return raw_bytes
+    if parsed_data is not None:
+        data = parsed_data
+    elif raw_fallback is not None:
+        return raw_fallback
+    else:
+        raw_bytes = manifest_path.read_bytes()
+        try:
+            data = json.loads(raw_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return raw_bytes
+        if not isinstance(data, list) or not all(isinstance(rec, dict) for rec in data):
+            return raw_bytes
 
-    tokens_by_chapter = _chapter_owned_shot_tokens(repo_root, episode=episode)
-    owned = tokens_by_chapter.get(chapter_num, set())
-    all_mapped: set[str] = set()
-    for toks in tokens_by_chapter.values():
-        all_mapped.update(toks)
+    tok_map = (
+        tokens_by_chapter
+        if tokens_by_chapter is not None
+        else _chapter_owned_shot_tokens(repo_root, episode=episode)
+    )
+    owned = tok_map.get(chapter_num, set())
+    if all_mapped is None:
+        all_mapped_set: set[str] = set()
+        for toks in tok_map.values():
+            all_mapped_set.update(toks)
+    else:
+        all_mapped_set = all_mapped
 
     selected: list[dict[str, Any]] = []
     for rec in data:
@@ -1064,7 +1281,7 @@ def _project_media_manifest_for_chapter(
             if not isinstance(tok, str) or not tok.strip():
                 include = True
                 break
-            if tok == "realmedia" or tok in owned or tok not in all_mapped:
+            if tok == "realmedia" or tok in owned or tok not in all_mapped_set:
                 include = True
                 break
         if include:
@@ -1076,19 +1293,27 @@ def _project_media_manifest_for_chapter(
 def _project_alignment_manifest_for_chapter(
     align_path: Path,
     chapter_num: int,
+    *,
+    parsed_data: dict[str, Any] | None = None,
+    raw_fallback: bytes | None = None,
 ) -> bytes:
     """Return a deterministic chapter-scoped JSON projection of a multi-chapter alignment manifest.
 
     Projects only `chapters[chXX]` and `chapter_timings[chXX]` (matching `components/cues.py`).
     Falls back to raw file bytes for malformed JSON or flat legacy cue maps.
     """
-    raw_bytes = align_path.read_bytes()
-    try:
-        data = json.loads(raw_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return raw_bytes
-    if not isinstance(data, dict) or not isinstance(data.get("chapters"), dict):
-        return raw_bytes
+    if parsed_data is not None:
+        data = parsed_data
+    elif raw_fallback is not None:
+        return raw_fallback
+    else:
+        raw_bytes = align_path.read_bytes()
+        try:
+            data = json.loads(raw_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return raw_bytes
+        if not isinstance(data, dict) or not isinstance(data.get("chapters"), dict):
+            return raw_bytes
 
     ch_id = f"ch{chapter_num:02d}"
     timings = data.get("chapter_timings")
@@ -1105,16 +1330,29 @@ def compute_chapter_content_hash(
     alignment_path: str | Path | None = None,
     repo_root: str | Path = REPO_ROOT,
     episode: str | Path | None = None,
+    *,
+    hash_context: ChapterHashContext | None = None,
 ) -> str:
     """Compute a deterministic SHA-256 content hash for a chapter build, including
-    shared rendering modules (`theme.py`, `arabic_text.py`, `common.py`, `episode_facts.py`,
-    `realmedia.py`, `components/*.py`) and chapter-scoped projections of
-    `assets/media_manifest.json` and `build/alignment-manifest.json`."""
-    root = Path(repo_root)
-    ep_dir = resolve_episode_dir(episode, repo_root=root)
-    ep_slug = _episode_slug(episode, repo_root=root)
-    ep_build_dir = _episode_build_dir(episode, repo_root=root)
-    ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
+    shared rendering modules (`episode_config.py`, `theme.py`, `arabic_text.py`,
+    `common.py`, `episode_facts.py`, `realmedia.py`, `components/*.py`) and
+    chapter-scoped projections of `assets/media_manifest.json` and
+    `build/alignment-manifest.json`."""
+    if hash_context is not None:
+        root = hash_context.repo_root
+        ep_dir = hash_context.ep_dir
+        ep_slug = hash_context.ep_slug
+        ep_build_dir = hash_context.ep_build_dir
+        ep_chapters = hash_context.ep_chapters
+        shared_deps = hash_context.shared_dep_files
+    else:
+        root = Path(repo_root)
+        ep_dir = resolve_episode_dir(episode, repo_root=root)
+        ep_slug = _episode_slug(episode, repo_root=root)
+        ep_build_dir = _episode_build_dir(episode, repo_root=root)
+        ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
+        shared_deps = _shared_chapter_dep_files(root, ep_dir)
+
     match = [c for c in ep_chapters if c[0] == chapter_num]
     if not match:
         raise ValueError(f"Unknown chapter number: {chapter_num} for episode {ep_slug!r}")
@@ -1123,28 +1361,16 @@ def compute_chapter_content_hash(
     h = hashlib.sha256()
     h.update(f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}\n".encode("utf-8"))
 
-    comp_dir = root / "components"
-    component_files = (
-        sorted(p for p in comp_dir.glob("*.py") if p.is_file())
-        if comp_dir.is_dir()
-        else [comp_dir / "sync.py"]
-    )
     media_manifest_dep = root / "assets" / "media_manifest.json"
     default_align_dep = ep_build_dir / "alignment-manifest.json"
     explicit_align_dep = Path(alignment_path) if alignment_path is not None else None
+    shared_dep_set = set(shared_deps)
 
     shot_deps = discover_chapter_shot_deps(chapter_num, episode=episode, repo_root=root)
     dep_files: list[Path] = [
         root / anim_fname,
         *[root / sname for sname in shot_deps],
-        ep_dir / "chapters" / "anim_base.py",
-        ep_dir / "episode_facts.py",
-        root / "pipeline" / "theme.py",
-        root / "pipeline" / "arabic_text.py",
-        root / "pipeline" / "common.py",
-        root / "pipeline" / "episode_facts.py",
-        root / "pipeline" / "realmedia.py",
-        *component_files,
+        *shared_deps,
         media_manifest_dep,
         default_align_dep,
         ep_build_dir / f"cues-ch{chapter_num:02d}-asr.json",
@@ -1163,13 +1389,52 @@ def compute_chapter_content_hash(
         except ValueError:
             rel_label = dep.name
         h.update(f"file={rel_label}\n".encode("utf-8"))
-        if dep.is_file():
-            if dep == media_manifest_dep:
+        if dep in shared_dep_set:
+            if hash_context is not None and dep in hash_context.shared_digests:
+                h.update(hash_context.shared_digests[dep])
+            else:
+                h.update(_digest_dep_file(dep))
+        elif dep == media_manifest_dep:
+            if hash_context is not None and hash_context.media_manifest_path == dep:
+                if hash_context.media_manifest_raw is None:
+                    h.update(b"<missing>\n")
+                else:
+                    h.update(
+                        _project_media_manifest_for_chapter(
+                            dep,
+                            chapter_num,
+                            root,
+                            episode=episode,
+                            parsed_data=hash_context.media_manifest_parsed,
+                            raw_fallback=hash_context.media_manifest_raw,
+                            tokens_by_chapter=hash_context.tokens_by_chapter,
+                            all_mapped=hash_context.all_mapped_tokens,
+                        )
+                    )
+            elif dep.is_file():
                 h.update(_project_media_manifest_for_chapter(dep, chapter_num, root, episode=episode))
-            elif dep == default_align_dep or (explicit_align_dep is not None and dep == explicit_align_dep):
+            else:
+                h.update(b"<missing>\n")
+        elif dep == default_align_dep or (explicit_align_dep is not None and dep == explicit_align_dep):
+            if hash_context is not None and dep in hash_context.align_manifests_raw:
+                raw_a = hash_context.align_manifests_raw[dep]
+                if raw_a is None:
+                    h.update(b"<missing>\n")
+                else:
+                    h.update(
+                        _project_alignment_manifest_for_chapter(
+                            dep,
+                            chapter_num,
+                            parsed_data=hash_context.align_manifests_parsed.get(dep),
+                            raw_fallback=raw_a,
+                        )
+                    )
+            elif dep.is_file():
                 h.update(_project_alignment_manifest_for_chapter(dep, chapter_num))
             else:
-                h.update(dep.read_bytes())
+                h.update(b"<missing>\n")
+        elif dep.is_file():
+            h.update(dep.read_bytes())
         else:
             h.update(b"<missing>\n")
     return h.hexdigest()
@@ -1414,9 +1679,19 @@ def render_chapters_parallel(
     hashes: dict[int, str] = {}
     to_build: list[int] = []
 
+    hash_ctx = build_chapter_hash_context(
+        repo_root=root,
+        episode=episode,
+        alignment_path=alignment_path,
+    )
     for num in nums:
         ch_hash = compute_chapter_content_hash(
-            num, mode=mode, alignment_path=alignment_path, repo_root=root, episode=episode,
+            num,
+            mode=mode,
+            alignment_path=alignment_path,
+            repo_root=root,
+            episode=episode,
+            hash_context=hash_ctx,
         )
         hashes[num] = ch_hash
         s_key = _state_key(num, mode, episode=episode)
@@ -2444,6 +2719,7 @@ def render_smoke_stills(
 def build_localization_cmd(
     *,
     repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
     export_en_captions: bool = True,
     validate_kit: bool = True,
     verify_vp9_video: str | Path | None = None,
@@ -2458,12 +2734,27 @@ def build_localization_cmd(
         cmd.append("--validate-kit")
     if verify_vp9_video is not None:
         cmd.extend(["--verify-vp9", str(verify_vp9_video)])
+    if episode is not None and not _is_default_episode(episode, repo_root=root):
+        slug = _episode_slug(episode, repo_root=root)
+        ep_dist = _episode_dist_dir(episode, repo_root=root)
+        cmd.extend([
+            "--episode", slug,
+            "--ar-srt", str(ep_dist / "captions.ar.srt"),
+            "--ar-vtt", str(ep_dist / "captions.ar.vtt"),
+            "--en-srt", str(ep_dist / "captions.en.srt"),
+            "--en-vtt", str(ep_dist / "captions.en.vtt"),
+            "--manifest", str(ep_dist / "localization_manifest.json"),
+            "--metadata-seo", str(ep_dist / "metadata_seo.md"),
+            "--cadence-json", str(ep_dist / "analytics_cadence.json"),
+            "--engagement-md", str(ep_dist / "engagement_kit.md"),
+        ])
     return cmd
 
 
 def run_localization_and_publish(
     *,
     repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
     export_en_captions: bool = True,
     validate_kit: bool = True,
     verify_vp9_video: str | Path | None = None,
@@ -2476,6 +2767,7 @@ def run_localization_and_publish(
         return False
     cmd = build_localization_cmd(
         repo_root=root,
+        episode=episode,
         export_en_captions=export_en_captions,
         validate_kit=validate_kit,
         verify_vp9_video=verify_vp9_video,
@@ -2490,15 +2782,43 @@ def run_localization_and_publish(
 DEFAULT_DUBBING_STEMS_DIR = DELIVER_DIR / "dubbing_stems"
 
 
+def _load_profile_mix_sounds(
+    explicit_timeline: str | Path | None,
+    merged_tl: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Resolve SFX cue list for `--master --voice --profile` audio mixing.
+
+    Honors an explicit `--timeline` path (raising on missing or malformed timeline JSON)
+    instead of silently ignoring it in favor of the auto-merged chapter timeline.
+    """
+    if explicit_timeline is not None:
+        tl_path = Path(explicit_timeline)
+        if not tl_path.is_file():
+            raise FileNotFoundError(f"Explicit SFX timeline not found: {tl_path}")
+        try:
+            payload = json.loads(tl_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Malformed SFX timeline JSON ({tl_path}): {exc}") from exc
+        if isinstance(payload, dict) and isinstance(payload.get("sounds"), list):
+            return list(payload["sounds"])
+        if isinstance(payload, list):
+            return list(payload)
+        raise ValueError(f"SFX timeline must contain a 'sounds' list: {tl_path}")
+    if isinstance(merged_tl, dict) and isinstance(merged_tl.get("sounds"), list):
+        return list(merged_tl["sounds"])
+    return []
+
+
 def discover_default_package_files(
     *,
     repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
     extra_files: list[str | Path] | None = None,
 ) -> list[Path]:
     """Collect complete main 16:9 release bundle artifacts: captions (AR+EN), metadata,
     3-variant 16:9 thumbnails + manifest, dubbing stems, and optional video."""
     root = Path(repo_root)
-    dist_dir = root / "dist"
+    dist_dir = _episode_dist_dir(episode, repo_root=root)
     reserved_names = {"checksums.sha256", "manifest.json"}
     candidates: list[Path] = []
     for rel in (
@@ -2599,14 +2919,17 @@ def run_delivery_packaging(
     run_localization: bool = True,
     verify_vp9_video: str | Path | None = None,
     repo_root: str | Path = REPO_ROOT,
+    episode: str | Path | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
 ) -> Path:
     """Wire localization/publish verification (if present) + `package_delivery.py` bundling
     with chapters, metadata, sources, thumbnails, captions, and dubbing stems."""
     root = Path(repo_root)
+    ep_dist_dir = _episode_dist_dir(episode, repo_root=root)
     if run_localization:
         run_localization_and_publish(
             repo_root=root,
+            episode=episode,
             export_en_captions=True,
             validate_kit=True,
             verify_vp9_video=verify_vp9_video,
@@ -2620,6 +2943,7 @@ def run_delivery_packaging(
         if explicit_files
         else discover_default_package_files(
             repo_root=root,
+            episode=episode,
             extra_files=[verify_vp9_video] if verify_vp9_video else None,
         )
     )
@@ -2631,9 +2955,10 @@ def run_delivery_packaging(
     resolved_sources = Path(sources) if sources is not None else None
 
     if auto_mode:
-        default_meta = root / "dist" / "metadata_seo.md"
-        default_loc = root / "dist" / "localization_manifest.json"
-        default_sources = root / "plan" / "sources.json"
+        default_meta = ep_dist_dir / "metadata_seo.md"
+        default_loc = ep_dist_dir / "localization_manifest.json"
+        ep_sources = resolve_episode_dir(episode, repo_root=root) / "sources.json"
+        default_sources = ep_sources if ep_sources.is_file() else (root / "plan" / "sources.json")
         if resolved_chapters is None:
             if default_meta.is_file():
                 resolved_chapters = default_meta
@@ -3044,23 +3369,25 @@ def main(argv: list[str] | None = None):
                                 standard=args.standard,
                             )
                         profile_audio_override = Path(args.voice)
-                        if args.music or (merged_tl and merged_tl.get("sounds")):
+                        profile_sounds = _load_profile_mix_sounds(args.timeline, merged_tl)
+                        if args.music or profile_sounds:
+                            tmp_mix_wav = ep_build_dir / f".{mezz_out.stem}_profile_mix.wav"
                             try:
                                 dur = audio_master.probe_media_duration(mezz_out)
-                                tmp_mix_wav = ep_build_dir / f".{mezz_out.stem}_profile_mix.wav"
                                 mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
                                     args.voice,
                                     tmp_mix_wav,
                                     duration=dur,
                                     music_path=args.music,
-                                    sounds=merged_tl.get("sounds", []),
+                                    sounds=profile_sounds,
                                 )
                                 subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
-                                profile_audio_override = tmp_mix_wav
-                                if not args.keep_intermediates:
-                                    temp_intermediates.append(tmp_mix_wav)
                             except Exception:
-                                profile_audio_override = Path(args.voice)
+                                tmp_mix_wav.unlink(missing_ok=True)
+                                raise
+                            profile_audio_override = tmp_mix_wav
+                            if not args.keep_intermediates:
+                                temp_intermediates.append(tmp_mix_wav)
                         print(
                             f"[build_video] routing lossless mezzanine directly to --profile {args.profile} "
                             "(avoiding double lossy H.264 re-encoding)"
@@ -3137,10 +3464,15 @@ def main(argv: list[str] | None = None):
     if args.frame is not None:
         if not args.video:
             parser.error("--frame requires --video (or image path via --video)")
+        frame_out = (
+            args.out
+            if args.out is not None
+            else (ep_build_dir / f"inspect_{Path(args.video).stem}.png")
+        )
         insp = inspect_frame(
             args.video,
             args.frame,
-            out_path=args.out,
+            out_path=frame_out,
             layout_overlay=args.layout_overlay,
             visual_diff_baseline=args.visual_diff,
         )
@@ -3155,6 +3487,7 @@ def main(argv: list[str] | None = None):
                 save_error_state(
                     f"Visual diff gate failed: mae={actual_mae:.4f} > threshold={args.diff_threshold:.4f}",
                     stage="visual_diff_gate",
+                    state_path=ep_build_dir / "last_error.json",
                 )
                 sys.exit(1)
         else:
@@ -3164,11 +3497,11 @@ def main(argv: list[str] | None = None):
         if not args.video or not args.voice or not args.out:
             parser.error("--finalize requires --video, --voice, and --out")
         stems_target = (
-            args.stems_dir or str(DEFAULT_DUBBING_STEMS_DIR)
+            args.stems_dir or str(ep_dist_dir / "dubbing_stems")
             if args.export_stems
             else None
         )
-        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(BUILD_DIR)
+        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ep_build_dir)
         out = audio_master.finalize_master(
             args.video, args.voice, args.out,
             timeline_path=resolved_tl, music_path=args.music,
@@ -3182,8 +3515,8 @@ def main(argv: list[str] | None = None):
     elif args.export_stems and not (args.master and args.voice):
         if not args.voice:
             parser.error("--dubbing-stems/--export-stems requires --voice")
-        stems_target = args.stems_dir or args.out or str(DEFAULT_DUBBING_STEMS_DIR)
-        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(BUILD_DIR)
+        stems_target = args.stems_dir or args.out or str(ep_dist_dir / "dubbing_stems")
+        resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ep_build_dir)
         stem_res = audio_master.export_dubbing_stems(
             args.voice,
             stems_target,
@@ -3203,7 +3536,7 @@ def main(argv: list[str] | None = None):
             )
         except ValueError as exc:
             parser.error(str(exc))
-        default_master = DELIVER_DIR / "ministry_digital_economy_master.mp4"
+        default_master = ep_dist_dir / f"{ep_stem}_master.mp4"
         if produced_video is not None:
             src_video = produced_video
         elif args.video:
@@ -3215,7 +3548,7 @@ def main(argv: list[str] | None = None):
         if args.out and not args.finalize:
             export_out = Path(args.out)
         else:
-            export_out = DELIVER_DIR / str(profile_spec["default_filename"])
+            export_out = ep_dist_dir / str(profile_spec["default_filename"])
         resolved_audio = (
             None
             if produced_has_audio
@@ -3246,6 +3579,7 @@ def main(argv: list[str] | None = None):
 
     if args.localize:
         ran = run_localization_and_publish(
+            episode=args.episode,
             export_en_captions=True,
             validate_kit=True,
             verify_vp9_video=args.video,
@@ -3253,7 +3587,7 @@ def main(argv: list[str] | None = None):
         print(f"[build_video] localization/publish: {'completed' if ran else 'skipped (script not present)'}")
 
     if args.package:
-        pkg_out = args.out or str(DELIVER_DIR / "release_package")
+        pkg_out = args.out or str(ep_dist_dir / "release_package")
         packaged = run_delivery_packaging(
             pkg_out,
             files=args.package_files,
@@ -3263,6 +3597,7 @@ def main(argv: list[str] | None = None):
             qc_json=args.qc_json,
             run_localization=not args.localize,
             verify_vp9_video=args.video,
+            episode=args.episode,
         )
         print(f"[build_video] packaged deliverables -> {packaged}")
 
