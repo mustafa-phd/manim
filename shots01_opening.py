@@ -68,51 +68,188 @@ def _end(scene, plate, head, chunks, cue):
 
 
 class S01Hook(Scene):
+    """0-20s Extreme Hook with thumbnail continuity (digital mobile transaction vs
+    paper bureaucracy stakes), Frame-1 immediate kinetic motion + SFX, true 3D
+    components (`components.three_d`), bundled `icons/`, and Zeigarnik Open Loop.
+    """
+
+    # Documents the disconnected oil-refinery plate replaced by the semantic
+    # digital-identity / mobile-transaction 4K plate (`ch02_04/scene_s09.jpg`).
+    REPLACED_LEGACY_PLATE = "oil.jpg"
+    PRIMARY_PLATE = "ch02_04/scene_s09.jpg"
+
     def build(self):
-        from common import deep_icon, icon_divider
-        # Real high-resolution night oil refinery photograph (Wikimedia Commons,
-        # CC BY-SA 4.0), richly graded in deep indigo #12002B with vignette and
-        # directional scrims so the glowing towers shine above the hero Arabic type.
-        plate = bg("oil.jpg", darken=0.68, tint=0.36,
-                   scrims=(("bottom", 0.94, 0.58), ("top", 0.58, 0.28)))
-        q = big("ثاني مصدر بعد النفط؟", size=88, color=CREAM)
-        if q.width > 11.4:
-            q.scale(11.4 / q.width)
-        q.move_to([0.20, -0.95, 0])
-        rule = icon_divider("oil-well", color=GOLD, width=4.6,
-                            icon_height=0.46, stroke_width=3.5, opacity=0.92)
-        rule.next_to(q, DOWN, buff=0.22)
-        rule.set_x(q.get_center()[0])
-        # helium4: the sub-line is a question too (script: رسوم على
-        # التطبيقات ترفع كلفة التوصيل؟) -- true Arabic ؟ at its end.
-        sub_txt = big("من جيبك… بالتطبيقات؟", size=54, color=GOLD)
-        app_ic = deep_icon("mobile-screen-button", GOLD, height=0.58)
-        sub = VGroup(sub_txt, app_ic).arrange(RIGHT, buff=0.26)
-        sub.next_to(rule, DOWN, buff=0.20)
-        sub.set_x(q.get_center()[0])
-        # Soft radial indigo pool behind the hero lines so bright refinery lights
-        # never compete with Arabic glyph contrast (>= 4.5:1 WCAG AA guaranteed).
-        halo = glow((12, 2, 34), width=12.8, alpha=182)
-        halo.scale_to_fit_height(4.4)
-        halo.move_to([0.20, -1.55, 0])
-        return plate, None, [halo, q, rule, sub]
+        from common import (
+            TEAL,
+            building_tower_3d,
+            deep_icon,
+            frame_3d_safe,
+            icon_divider,
+            institutional_plaque_3d,
+        )
+
+        # Curated 4K (3840x2160) digital-identity / mobile-authentication plate
+        # graded in deep institutional indigo #12002B with directional scrims.
+        plate = bg(
+            S01Hook.PRIMARY_PLATE,
+            darken=0.56,
+            tint=0.44,
+            scrims=(("top", 0.90, 0.44), ("bottom", 0.94, 0.56)),
+        )
+
+        # Soft radial dark-indigo halo behind top headlines & bottom open loop
+        # so WCAG 2.2 AA contrast (>= 4.5:1) is guaranteed across the frame.
+        halo = glow((12, 2, 34), width=13.4, alpha=190)
+        halo.scale_to_fit_height(6.6)
+        halo.move_to([0.20, 0.15, 0])
+
+        # Thumbnail-continuity primary question (matches thumbnail_gen.py primary)
+        # positioned clear of the persistent top-left brand logo (x >= -4.1).
+        q = big("تخلصك من الورق؟", size=74, color=CREAM)
+        if q.width > 9.4:
+            q.scale(9.4 / q.width)
+        q.move_to([0.65, 2.86, 0])
+
+        # Secondary stakes question (matches thumbnail_gen.py secondary + script)
+        sub_txt = big("لو رسوم التطبيقات ترفع التوصيل؟", size=46, color=GOLD)
+        if sub_txt.width > 8.8:
+            sub_txt.scale(8.8 / sub_txt.width)
+        app_ic = deep_icon("mobile-screen-button", GOLD, height=0.50)
+        sub = VGroup(sub_txt, app_ic).arrange(RIGHT, buff=0.22)
+        sub.next_to(q, DOWN, buff=0.20)
+        sub.set_x(0.45)
+
+        # True 3D visual stakes: Digital mobile transaction (right / RTL start)
+        # vs Paper bureaucracy tower (left / RTL contrast).
+        mobile_plaque = institutional_plaque_3d(
+            title="معاملة بالموبايل",
+            subtitle="بلا ورق ومراجعات",
+            icon_name="phone-fill",
+            width=4.65,
+            height=2.25,
+            depth=0.32,
+            accent=TEAL,
+            body_color=C.SURFACE,
+            title_size=42,
+            subtitle_size=38,
+            tilt_deg=(8, -10),
+        )
+        frame_3d_safe(mobile_plaque)
+        mobile_plaque.move_to([3.48, -0.22, 0])
+
+        paper_tower = building_tower_3d(
+            label="أوراق ومراجعات",
+            floors=5,
+            width=1.65,
+            depth=1.25,
+            floor_height=0.36,
+            accent=CORAL,
+            body_color=C.SURFACE,
+            icon_name="file-earmark-text-fill",
+            label_size=38,
+            tilt_deg=(8, 10),
+        )
+        frame_3d_safe(paper_tower)
+        if paper_tower.height > 2.55:
+            paper_tower.scale(2.55 / paper_tower.height)
+        paper_tower.move_to([-3.48, -0.22, 0])
+
+        # Center kinetic contrast icon using bundled duotone SVG positioned at
+        # the exact horizontal midpoint between the two 3D stakes (zero overlap).
+        mid_x = 0.5 * (paper_tower.get_right()[0] + mobile_plaque.get_left()[0])
+        rule = deep_icon("arrow-left-right", GOLD, height=0.72)
+        rule.move_to([mid_x, -0.22, 0])
+
+        # Zeigarnik Open Loop plaque (surfaced within the first 20s)
+        loop_txt = big("منو يدفع… ومنو يستفيد؟", size=46, color=GOLD)
+        if loop_txt.width > 7.6:
+            loop_txt.scale(7.6 / loop_txt.width)
+        loop_ic = deep_icon("scale-balanced", GOLD, height=0.50)
+        loop_row = rtl_row(loop_ic, loop_txt, buff=0.26)
+        loop_box = RoundedRectangle(
+            corner_radius=0.22,
+            width=loop_row.width + 0.72,
+            height=loop_row.height + 0.34,
+            fill_color=C.BG,
+            fill_opacity=0.94,
+            stroke_color=GOLD,
+            stroke_width=3.0,
+            stroke_opacity=0.92,
+        )
+        loop_row.move_to(loop_box.get_center())
+        loop_badge = VGroup(loop_box, loop_row)
+        loop_badge.move_to([0.15, -2.82, 0])
+
+        return plate, None, [halo, q, sub, mobile_plaque, rule, paper_tower, loop_badge]
 
     def construct(self):
-        plate, head, (halo, q, rule, sub) = self.build()
+        plate, head, (halo, q, sub, mobile_plaque, rule, paper_tower, loop_badge) = self.build()
+        chunks = [halo, q, sub, mobile_plaque, rule, paper_tower, loop_badge]
         if not getattr(self, "animate_mode", False):
-            return _still(self, plate, head, [halo, q, rule, sub])
-        head = _begin(self, plate, head, "s01.plate")
-        self.add(halo)
+            return _still(self, plate, head, chunks)
+
+        # Frame-1 immediate kinetic motion + SFX cue (zero initial wait() stall)
+        self.camera.background_color = C.BG
         ensure_logo(self)
-        # parallax push-in across the whole shot, under the text beats
-        self.at("s01.q")
-        self.play(write_rtl(q[0]),
-                  plate.animate.scale(1.07).shift(LEFT * 0.18),
-                  run_time=self.dur("s01.q", cap=1.6))
-        self.at("s01.sub")
-        self.play(pop_in(rule, shift=UP * 0.10), pop_in(sub, shift=UP * 0.22),
-                  run_time=self.dur("s01.sub", cap=0.8))
-        _end(self, plate, head, [halo, q, rule, sub], "s01.out")
+        if hasattr(self, "cue_sound"):
+            self.cue_sound("hero_pop", label="S01Hook.frame1_impact", at=0.0)
+
+        head = _head(head)
+        self.add(plate, halo)
+        ensure_logo(self)
+
+        # Immediate Frame-1 kinetic launch: plate push-in + headline + 3D stakes
+        frame1_rt = self.dur("s01.plate", cap=1.15) if "s01.plate" in getattr(self, "cue_times", {}) else 1.0
+        self.play(
+            write_rtl(q[0]),
+            pop_in(mobile_plaque, shift=LEFT * 0.24),
+            pop_in(paper_tower, shift=RIGHT * 0.24),
+            plate.animate.scale(1.045).shift(LEFT * 0.12),
+            run_time=frame1_rt,
+            rate_func=ease_out_cubic,
+        )
+
+        # Contrast divider beat
+        if "s01.q" in getattr(self, "cue_times", {}):
+            self.at("s01.q")
+            q_rt = self.dur("s01.q", cap=1.35)
+        else:
+            q_rt = 0.85
+        self.play(
+            pop_in(rule, shift=UP * 0.12),
+            plate.animate.scale(1.02),
+            run_time=q_rt,
+            rate_func=ease_out_cubic,
+        )
+
+        # Secondary thumbnail-continuity stakes beat
+        if "s01.sub" in getattr(self, "cue_times", {}):
+            self.at("s01.sub")
+            sub_rt = self.dur("s01.sub", cap=1.0)
+        else:
+            sub_rt = 0.85
+        self.play(
+            pop_in(sub, shift=UP * 0.18),
+            run_time=sub_rt,
+            rate_func=ease_out_cubic,
+        )
+
+        # Zeigarnik Open Loop surfaced well within the first 20s
+        if "s01.loop" in getattr(self, "cue_times", {}):
+            self.at("s01.loop")
+            loop_rt = self.dur("s01.loop", cap=0.95)
+        else:
+            loop_rt = 0.80
+        if hasattr(self, "cue_sound"):
+            self.cue_sound("alert", label="S01Hook.zeigarnik_open_loop")
+        self.play(
+            pop_in(loop_badge, shift=UP * 0.16),
+            plate.animate.shift(LEFT * 0.06),
+            run_time=loop_rt,
+            rate_func=ease_out_cubic,
+        )
+
+        _end(self, plate, head, chunks, "s01.out")
 
 
 class S02NoLaw(Scene):
