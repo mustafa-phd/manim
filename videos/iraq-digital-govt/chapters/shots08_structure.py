@@ -2,22 +2,23 @@
 from functools import partial
 import math
 
-from manim import DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, DashedVMobject, Dot, Group, Line, MoveAlongPath, Scene, VGroup
+from manim import (DOWN, LEFT, RIGHT, UP, Arc, Arrow, Circle, DashedVMobject,
+                   Dot, Group, Line, MoveAlongPath, Scene, VGroup)
 
-from chapters._helpers import cine_graph_hud as cine
+from chapters._helpers import (CAPTION_SAFE_BOTTOM_BUFF,
+                               cine_graph_hud as cine)
 from pipeline.common import (CORAL, GOLD, SKY, TEAL, VIOLET, building_tower_3d,
-                    clamp_safe, divider, fit, frame_3d_safe, headline, icon,
-                    institutional_plaque_3d, label_plate, load_icon,
-                    orbital_network_3d, rtl_row)
+                             clamp_safe, divider, fit, frame_3d_safe, headline,
+                             icon, institutional_plaque_3d, load_icon,
+                             orbital_network_3d, rtl_row)
 from components.shot_helpers import (ch08_plate as plate,
                                      count_motion, decree_chip, disc_node,
-                                     head_q, plaque,
+                                     head_q,
                                      play_rehook_beat as _play_rehook_beat,
                                      pulse, shot_big as big,
-                                     shot_bignum as bignum,
                                      shot_counter as counter)
 from pipeline.realmedia import bg, card, glow
-from pipeline.theme import C, HEADLINE_MAX_WIDTH, ensure_contrast
+from pipeline.theme import C, HEADLINE_MAX_WIDTH
 
 CREAM = C.CREAM
 A = "ch08_10/"
@@ -28,22 +29,22 @@ play_rehook_beat = partial(
     text="نقطة التحوّل بالقصة",
     accent=GOLD,
     icon_name="lightning-charge-fill",
+    bottom_buff=1.55,
 )
 
 
 class S54NotFromZero(Scene):
-    """Three separate groups (5 bodies, 7 work fields, 1 existing company) with
-    no asserted total; decree 590 named as the minister's statement basis."""
+    """Three separate 3D institutional plaques (5 bodies, 7 fields, 1 company) + clean direct decree note."""
     def construct(self):
-        p = plate("baghdad_nasa.jpg", darken=0.58, tint=0.38)
+        p = plate("baghdad_nasa.jpg", darken=0.52, tint=0.40)
         halo = glow((240, 180, 41), width=9.5, alpha=110)
 
         five = institutional_plaque_3d(
             title="جهات منقولة",
             value_text="5",
             icon_name="building",
-            width=3.25,
-            height=2.85,
+            width=3.20,
+            height=2.65,
             depth=0.32,
             accent=SKY,
             body_color=C.SURFACE,
@@ -52,72 +53,55 @@ class S54NotFromZero(Scene):
             tilt_deg=(9, -10),
         )
         seven = institutional_plaque_3d(
-            title="مجالات منقولة",
-            subtitle="مو أسماء رسمية",
+            title="مجالات عمل",
             value_text="7",
             icon_name="diagram-3-fill",
-            width=3.25,
-            height=2.85,
+            width=3.20,
+            height=2.65,
             depth=0.32,
             accent=TEAL,
             body_color=C.SURFACE,
             title_size=40,
-            subtitle_size=38,
             value_size=82,
             tilt_deg=(9, 0),
         )
         company = institutional_plaque_3d(
             title="شركة قائمة",
-            subtitle="مصيرها؟",
             value_text="؟",
             icon_name="question-circle-fill",
-            width=3.25,
-            height=2.85,
+            width=3.20,
+            height=2.65,
             depth=0.32,
             accent=CORAL,
             body_color=C.SURFACE,
             title_size=40,
-            subtitle_size=38,
             value_size=82,
             tilt_deg=(9, 10),
         )
         triad = rtl_row(five, seven, company, buff=0.32)
         fit(triad, HEADLINE_MAX_WIDTH)
         frame_3d_safe(triad)
-        triad.to_edge(DOWN, buff=0.62)
-        clamp_safe(triad)
-        halo.shift(triad.get_center() - halo.get_center())
 
-        decree_t = VGroup(
-            decree_chip(size=38, num_size=56),
-            big("حسب بيان الوزير", size=38, color=CREAM),
-        ).arrange(DOWN, buff=0.08)
-        fit(decree_t, 4.4)
-        decree = label_plate(
-            decree_t, GOLD, pad_x=0.24, pad_y=0.15, fill=C.AMBER_DARK,
-            opacity=0.94, radius=0.18, stroke_width=4,
-        )
-        decree.next_to(triad, DOWN, buff=0.34).align_to(company, LEFT)
-        clamp_safe(decree)
+        decree = decree_chip(size=40, num_size=56)
+        letter = big("كتاب الأمانة العامة", size=42, color=SKY)
+        bottom_row = Group(decree, letter).arrange(RIGHT, buff=1.10)
+        fit(bottom_row, HEADLINE_MAX_WIDTH)
 
-        letter_t = big("بكتاب منقول عن الأمانة العامة", size=44, color=SKY)
-        fit(letter_t, 4.8)
-        letter = label_plate(
-            letter_t, SKY, pad_x=0.31, pad_y=0.17, fill=C.BG,
-            opacity=0.88, radius=0.34, stroke_width=3.5,
-        )
-        letter.next_to(triad, DOWN, buff=0.34).align_to(five, RIGHT)
-        clamp_safe(letter)
+        layout = Group(triad, bottom_row).arrange(DOWN, buff=0.34)
+        if layout.height > 4.60:
+            layout.scale_to_fit_height(4.60)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
+        clamp_safe(layout)
+        halo.move_to(triad.get_center())
 
         cine(self, p, headline("مو من الصفر", size=68),
              [halo, five, seven, company, decree, letter])
 
 
 class S55SevenDirectorates(Scene):
-    """Seven work fields in three spoken groups (3 / 2 / 2), each field its own
-    canonical label plate beside a 3D orbital hub."""
+    """Seven work fields in three spoken groups (box-free direct text) beside a 3D orbital hub."""
     def construct(self):
-        p = plate("s55_seven_directorates_org.jpg", darken=0.40, tint=0.58)
+        p = plate("s55_seven_directorates_org.jpg", darken=0.36, tint=0.58)
         hero = orbital_network_3d(
             "7 مجالات",
             ["فلوس", "تقنية", "حماية"],
@@ -133,39 +117,26 @@ class S55SevenDirectorates(Scene):
         hero.scale_to_fit_width(3.15)
 
         groups = [
-            ("فلوس وخدمات", [["اقتصاد رقمي", "مدفوعات إلكترونية"], ["حوكمة وتبسيط إجراءات"]]),
-            ("تقنية", [["ذكاء اصطناعي", "ابتكار"]]),
-            ("حماية", [["أمن سيبراني", "معلومات وبيانات"]]),
+            ("فلوس وخدمات", "اقتصاد رقمي · مدفوعات · حوكمة", TEAL),
+            ("تقنية", "ذكاء اصطناعي · ابتكار", SKY),
+            ("حماية", "أمن سيبراني · بيانات", CORAL),
         ]
         rows = []
-        for gname, field_lines in groups:
-            glab = big(gname, size=40, color=GOLD)
-            sub_rows = []
-            for line_fields in field_lines:
-                chips = []
-                for f in line_fields:
-                    t = big(f, size=40, color=CREAM)
-                    t.scale_to_fit_height(0.42)
-                    chips.append(label_plate(
-                        t, GOLD, pad_x=0.24, pad_y=0.14, fill=C.BG,
-                        opacity=0.92, radius=0.14, stroke_width=2.8,
-                    ))
-                sub_rows.append(Group(*chips).arrange(LEFT, buff=0.20))
-            field_stack = Group(*sub_rows).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
-            if field_stack.width > 7.4:
-                field_stack.scale_to_fit_width(7.4)
-            rows.append(Group(glab, field_stack).arrange(DOWN, buff=0.14, aligned_edge=RIGHT))
+        for gname, fields_line, col in groups:
+            glab = big(gname, size=44, color=GOLD)
+            flab = fit(big(fields_line, size=40, color=col), 6.8)
+            rows.append(Group(glab, flab).arrange(DOWN, buff=0.10, aligned_edge=RIGHT))
 
-        rows_col = Group(*rows).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        main_row = Group(rows_col, hero).arrange(RIGHT, buff=0.45)
-        fit(main_row, HEADLINE_MAX_WIDTH + 0.4)
-        note = big("مو أسماء رسمية للدوائر", size=46, color=GOLD)
-        fit(note, 8.2)
-        layout = Group(main_row, note).arrange(DOWN, buff=0.26)
-        if layout.height > 5.0:
-            layout.scale_to_fit_height(5.0)
-        layout.to_edge(DOWN, buff=0.92)
+        rows_col = Group(*rows).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        main_row = Group(rows_col, hero).arrange(RIGHT, buff=0.55)
+        fit(main_row, HEADLINE_MAX_WIDTH)
+        note = fit(big("مو أسماء رسمية", size=44, color=GOLD), 6.4)
+        layout = Group(main_row, note).arrange(DOWN, buff=0.28)
+        if layout.height > 4.60:
+            layout.scale_to_fit_height(4.60)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
+
         def go(scene):
             pulse(*rows)(scene)
             play_rehook_beat(scene, cue_key="rehook.ch08_turning_point")
@@ -175,111 +146,92 @@ class S55SevenDirectorates(Scene):
 
 
 class S56TheCompany(Scene):
-    """Company building card on the right with its name plate; three open
-    transfer question chips and verdict question on the left."""
+    """Company building card on the right; box-free transfer questions on the left."""
     def construct(self):
         p = bg("baghdad_clean.jpg", darken=0.16, tint=0.66,
                scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)))
-        hero = card(A + "office_night_fix.jpg", width=5.2, ratio=0.60,
+        hero = card(A + "office_night_fix.jpg", width=4.8, ratio=0.60,
                     darken=0.98, tint=0.05)
-        name = VGroup(
-            big("الشركة العامة", size=58, color=CREAM),
-            big("للأنظمة الإلكترونية", size=58, color=GOLD),
-        ).arrange(DOWN, buff=0.12)
-        fit(name, 5.1)
-        name_plate = label_plate(
-            name, GOLD, pad_x=0.31, pad_y=0.22, fill=C.BG,
-            opacity=0.90, radius=0.16, stroke_width=3,
+        name = fit(
+            VGroup(
+                big("الشركة العامة", size=54, color=CREAM),
+                big("للأنظمة الإلكترونية", size=54, color=GOLD),
+            ).arrange(DOWN, buff=0.10),
+            4.9,
         )
-        status = VGroup(
-            rtl_row(big("منشور", size=54, color=TEAL),
-                    bignum("15", size=62, color=TEAL),
-                    big("كانون الأول:", size=54, color=TEAL),
-                    buff=0.24),
-            big("تابعة للصناعة والمعادن", size=54, color=TEAL),
-        ).arrange(DOWN, buff=0.14)
-        fit(status, 5.4)
-        right_col = Group(hero, name_plate, status).arrange(DOWN, buff=0.26)
+        status = fit(big("تابعة للصناعة والمعادن", size=44, color=TEAL), 4.9)
+        right_col = Group(hero, name, status).arrange(DOWN, buff=0.22)
 
         tower_3d = building_tower_3d(
             floors=4, width=0.95, depth=0.75, floor_height=0.24,
             accent=GOLD, icon_name="building", tilt_deg=(12, -16),
         )
         frame_3d_safe(tower_3d)
-        tower_3d.scale_to_fit_height(1.55)
-        arrow = Arrow(RIGHT * 0.75, LEFT * 0.75, color=GOLD,
+        tower_3d.scale_to_fit_height(1.50)
+        arrow = Arrow(RIGHT * 0.72, LEFT * 0.72, color=GOLD,
                       stroke_width=8, buff=0,
                       max_tip_length_to_length_ratio=0.30)
-        mid_col = Group(arrow, tower_3d).arrange(DOWN, buff=0.55)
+        mid_col = Group(arrow, tower_3d).arrange(DOWN, buff=0.45)
 
         qhead = rtl_row(
-            load_icon("diagram-3-fill", pack="bootstrap", color=CORAL, height=0.54),
-            big("شنو ينتقل؟", size=60, color=CREAM),
-            buff=0.24,
+            load_icon("diagram-3-fill", pack="bootstrap", color=CORAL, height=0.52),
+            big("شنو ينتقل؟", size=58, color=CREAM),
+            buff=0.22,
         )
-        chips = []
-        for text in ("بملاكاتها؟", "بأصولها؟", "بمقراتها؟"):
-            t = big(text, size=52, color=CREAM)
-            chip_bg = plaque(4.35, 1.02, color=CORAL, fill=C.BG, opacity=0.88)
-            chips.append(Group(chip_bg, t))
-        chips_col = Group(*chips).arrange(DOWN, buff=0.26)
-        verdict = big("أكو نقل مقرر أصلاً؟", size=56, color=CORAL)
-        fit(verdict, 5.4)
-        left_col = Group(qhead, chips_col, verdict).arrange(DOWN, buff=0.28)
+        chips = [big(text, size=50, color=GOLD) for text in ("بملاكاتها؟", "بأصولها؟", "بمقراتها؟")]
+        chips_col = Group(*chips).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        verdict = fit(big("أكو نقل مقرر أصلاً؟", size=52, color=CORAL), 5.0)
+        left_col = Group(qhead, chips_col, verdict).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
-        layout = Group(left_col, mid_col, right_col).arrange(RIGHT, buff=0.36)
-        fit(layout, 12.2)
-        if layout.height > 6.3:
-            layout.scale_to_fit_height(6.3)
-        layout.center()
+        layout = Group(left_col, mid_col, right_col).arrange(RIGHT, buff=0.42)
+        fit(layout, HEADLINE_MAX_WIDTH)
+        if layout.height > 4.70:
+            layout.scale_to_fit_height(4.70)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF + 0.25)
         clamp_safe(layout)
         cine(self, p, None,
-             [hero, name_plate, status, tower_3d, arrow, qhead, *chips, verdict],
+             [hero, name, status, tower_3d, arrow, qhead, *chips, verdict],
              motion=pulse(*chips))
 
 
 class S57StaffWithoutAssets(Scene):
-    """Unknown-share dashed ring with ؟ hub flanked by relational side panels."""
+    """Unknown-share dashed ring with ؟ hub flanked by box-free side labels."""
     def construct(self):
-        p = bg(A + "dawn_baghdad.jpg", darken=0.60, tint=0.30,
+        p = bg(A + "dawn_baghdad.jpg", darken=0.52, tint=0.32,
                scrims=(("top", 0.85, 0.42), ("bottom", 0.88, 0.50),
-                       ("left", 0.55, 0.42), ("right", 0.55, 0.42)))
-        halo = glow((237, 230, 214), width=6.6, alpha=85)
-        ring_bg = Circle(radius=1.78, stroke_color=C.BG,
-                         stroke_width=44, stroke_opacity=0.55,
+                       ("left", 0.62, 0.44), ("right", 0.62, 0.44)))
+        halo = glow((237, 230, 214), width=6.2, alpha=85)
+        ring_bg = Circle(radius=1.65, stroke_color=C.BG,
+                         stroke_width=40, stroke_opacity=0.55,
                          fill_opacity=0)
 
         def half_arc(angle, color):
-            arc = Arc(radius=1.78, start_angle=math.pi / 2,
-                      angle=angle, color=color, stroke_width=38)
+            arc = Arc(radius=1.65, start_angle=math.pi / 2,
+                      angle=angle, color=color, stroke_width=34)
             return DashedVMobject(arc, num_dashes=12, dashed_ratio=0.62)
 
         right_arc = half_arc(-math.pi, C.PAPER)
         left_arc = half_arc(math.pi, C.SLATE_LIGHT)
         hub = Group(
-            Circle(radius=1.10, fill_color=C.BG, fill_opacity=0.88,
+            Circle(radius=1.02, fill_color=C.BG, fill_opacity=0.88,
                    stroke_color=C.PAPER, stroke_width=5),
-            big("؟", size=144, color=CREAM),
+            big("؟", size=136, color=CREAM),
         )
         ring_grp = Group(halo, ring_bg, left_arc, right_arc, hub)
 
-        def side_panel(width, top_text, top_color, bot_text, bot_color):
-            top = big(top_text, size=72, color=top_color)
-            fit(top, width - 0.75)
-            rule = divider(color=C.PAPER, width=width - 0.76, stroke_width=3, opacity=0.50)
-            bot = big(bot_text, size=68, color=bot_color)
-            fit(bot, width - 0.75)
-            body = VGroup(top, rule, bot).arrange(DOWN, buff=0.34)
-            return label_plate(
-                body, C.SLATE_LIGHT, pad_x=0.38, pad_y=0.34, fill=C.BG,
-                opacity=0.74, radius=0.22, stroke_width=2.5,
-            )
+        def side_col(top_text, top_color, bot_text, bot_color):
+            top = big(top_text, size=68, color=top_color)
+            rule = divider(color=C.PAPER, width=2.8, stroke_width=3, opacity=0.50)
+            bot = big(bot_text, size=62, color=bot_color)
+            return VGroup(top, rule, bot).arrange(DOWN, buff=0.28)
 
-        moved_panel = side_panel(3.45, "ينتقل", GOLD, "الكل", GOLD)
-        rest_panel = side_panel(4.85, "يبقى؟", CORAL, "لو جزء منها؟", CORAL)
-        main_row = Group(rest_panel, ring_grp, moved_panel).arrange(RIGHT, buff=0.40)
-        fit(main_row, HEADLINE_MAX_WIDTH + 1.2)
-        main_row.to_edge(DOWN, buff=0.62)
+        moved_col = side_col("ينتقل", GOLD, "الكل", GOLD)
+        rest_col = side_col("يبقى؟", CORAL, "جزء منها؟", CORAL)
+        main_row = Group(rest_col, ring_grp, moved_col).arrange(RIGHT, buff=0.55)
+        fit(main_row, HEADLINE_MAX_WIDTH)
+        if main_row.height > 4.55:
+            main_row.scale_to_fit_height(4.55)
+        main_row.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(main_row)
 
         def go(scene):
@@ -290,54 +242,46 @@ class S57StaffWithoutAssets(Scene):
             scene.play(hub.animate.scale(1 / 1.12), run_time=0.4)
 
         cine(self, p, head_q("شگد ينتقل؟", size=68),
-             [halo, ring_bg, left_arc, right_arc, hub, moved_panel, rest_panel],
+             [halo, ring_bg, left_arc, right_arc, hub, moved_col, rest_col],
              motion=go)
 
 
 class S59WhereFrom(Scene):
-    """Three horizontal source lanes converging through one vertical bus and
-    arrow into the ministry hub."""
+    """Three box-free source lanes converging through one vertical bus into the ministry hub."""
     def construct(self):
-        p = plate("ch11_14/baghdad_skyline.jpg", darken=0.55, tint=0.34)
+        p = plate("ch11_14/baghdad_skyline.jpg", darken=0.48, tint=0.38)
         lanes = [
-            ("مكتب رئيس الوزراء", [("التحول", TEAL), ("الذكاء", VIOLET), ("الأمن", CORAL)]),
-            ("مستشارية الأمن القومي", [("بيانات جغرافية", SKY)]),
+            ("المكتب الحكومي", [("التحول", TEAL), ("الذكاء", VIOLET), ("الأمن", CORAL)]),
+            ("الأمن القومي", [("بيانات جغرافية", SKY)]),
             ("التعليم العالي", [("هيئة البحث", GOLD)]),
         ]
         lane_rows = []
-        lane_pill_groups = []
+        lane_item_groups = []
         for src, items in lanes:
-            src_lab = big(src, size=38, color=GOLD)
-            fit(src_lab, 3.2)
-            src_lab.scale_to_fit_height(0.44)
-            pills = []
-            for lab, col in items:
-                ink = ensure_contrast(C.SURFACE_DEEP, col)
-                name = big(lab, size=38, color=ink)[0]
-                pills.append(label_plate(
-                    name, col, pad_x=0.18, pad_y=0.14, fill=col,
-                    opacity=0.94, radius=0.34, stroke_width=0,
-                ))
-            pill_row = Group(*pills).arrange(LEFT, buff=0.22)
-            lane_pill_groups.append(pill_row)
-            lane_rows.append(Group(pill_row, src_lab).arrange(RIGHT, buff=0.35))
+            src_lab = fit(big(src, size=42, color=GOLD), 3.1)
+            item_mobs = [big(lab, size=42, color=col) for lab, col in items]
+            item_row = Group(*item_mobs).arrange(LEFT, buff=0.40)
+            lane_item_groups.append(item_row)
+            lane_rows.append(Group(item_row, src_lab).arrange(RIGHT, buff=0.42))
 
-        lanes_col = Group(*lane_rows).arrange(DOWN, buff=0.65, aligned_edge=RIGHT)
+        lanes_col = Group(*lane_rows).arrange(DOWN, buff=0.62, aligned_edge=RIGHT)
         hub = Group(
-            glow((240, 180, 41), width=4.0, alpha=140),
-            Circle(radius=0.86, fill_color=C.BG, fill_opacity=0.90,
+            glow((240, 180, 41), width=3.8, alpha=140),
+            Circle(radius=0.82, fill_color=C.BG, fill_opacity=0.90,
                    stroke_color=GOLD, stroke_width=6),
-            icon("building-fill", GOLD, 0.96),
+            icon("building-fill", GOLD, 0.90),
         )
-        hub_lab = big("الوزارة", size=52, color=GOLD)
-        hub_col = Group(hub, hub_lab).arrange(DOWN, buff=0.22)
+        hub_lab = big("الوزارة", size=50, color=GOLD)
+        hub_col = Group(hub, hub_lab).arrange(DOWN, buff=0.20)
         feed = Arrow(RIGHT * 0.65, LEFT * 0.65, color=GOLD,
                      stroke_width=9, buff=0,
                      max_tip_length_to_length_ratio=0.42)
 
-        diagram = Group(hub_col, feed, lanes_col).arrange(RIGHT, buff=0.32)
-        fit(diagram, HEADLINE_MAX_WIDTH + 1.2)
-        diagram.to_edge(DOWN, buff=0.62)
+        diagram = Group(hub_col, feed, lanes_col).arrange(RIGHT, buff=0.36)
+        fit(diagram, HEADLINE_MAX_WIDTH)
+        if diagram.height > 4.55:
+            diagram.scale_to_fit_height(4.55)
+        diagram.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(diagram)
 
         bus_x = feed.get_right()[0] + 0.08
@@ -346,9 +290,9 @@ class S59WhereFrom(Scene):
         bus = Line([bus_x, top_y, 0], [bus_x, bot_y, 0], color=GOLD,
                    stroke_width=5, stroke_opacity=0.55)
         connectors = VGroup(bus)
-        for row, pgrp in zip(lane_rows, lane_pill_groups):
+        for row, igrp in zip(lane_rows, lane_item_groups):
             y = row.get_center()[1]
-            left_x = pgrp.get_left()[0] - 0.14
+            left_x = igrp.get_left()[0] - 0.14
             if left_x - bus_x > 0.08:
                 connectors.add(Line([left_x, y, 0], [bus_x, y, 0],
                                     color=GOLD, stroke_width=5, stroke_opacity=0.55))
@@ -362,57 +306,42 @@ class S59WhereFrom(Scene):
 
 
 class S60BuiltOnTransferred(Scene):
-    """Existing transferred AI directorate vs reported innovation field
-    converging on ؟ to illustrate possible merging."""
+    """Box-free transferred AI directorate vs innovation field converging on ؟."""
     def construct(self):
-        p = plate("servers_corridor.jpg", darken=0.46, tint=0.38)
+        p = plate("servers_corridor.jpg", darken=0.42, tint=0.40)
 
         def hero(color, icon_name, name, sub, sub_color):
             disc = Group(
-                glow((240, 180, 41), width=4.8, alpha=110),
-                Circle(radius=1.42, fill_color=C.BG, fill_opacity=0.84,
+                glow((240, 180, 41), width=4.4, alpha=110),
+                Circle(radius=1.32, fill_color=C.BG, fill_opacity=0.84,
                        stroke_color=color, stroke_width=7),
-                icon(icon_name, color, 1.72),
+                icon(icon_name, color, 1.56),
             )
-            lab = big(name, size=48, color=CREAM)
-            fit(lab, 4.4)
-            sub_lab = big(sub, size=42, color=sub_color)
-            fit(sub_lab, 4.2)
-            return Group(disc, lab, sub_lab).arrange(DOWN, buff=0.22)
+            lab = fit(big(name, size=48, color=CREAM), 4.2)
+            sub_lab = fit(big(sub, size=40, color=sub_color), 4.0)
+            return Group(disc, lab, sub_lab).arrange(DOWN, buff=0.20)
 
-        right = hero(VIOLET, "cpu-fill", "مديرية الذكاء الاصطناعي",
-                     "جهة موجودة منقولة", TEAL)
-        left = hero(GOLD, "lightbulb-fill", "مجال الابتكار",
-                    "مجال عمل منقول", GOLD)
+        right = hero(VIOLET, "cpu-fill", "مديرية الذكاء", "جهة منقولة", TEAL)
+        left = hero(GOLD, "lightbulb-fill", "مجال الابتكار", "مجال عمل", GOLD)
         q = Group(
-            glow((240, 180, 41), width=3.0, alpha=150),
-            Circle(radius=0.72, fill_color=C.BG, fill_opacity=0.90,
+            glow((240, 180, 41), width=2.8, alpha=150),
+            Circle(radius=0.68, fill_color=C.BG, fill_opacity=0.90,
                    stroke_color=CORAL, stroke_width=6),
-            big("؟", size=88, color=CORAL),
+            big("؟", size=84, color=CORAL),
         )
-        example_t = big("مثال افتراضي", size=42, color=CORAL)
-        example = label_plate(
-            example_t, CORAL, pad_x=0.31, pad_y=0.17, fill=C.BG,
-            opacity=0.90, radius=0.30, stroke_width=3,
-        )
-        merged_t = VGroup(
-            big("الكتاب المنقول", size=48, color=CREAM),
-            big("دمج بعضها", size=48, color=GOLD),
-        ).arrange(DOWN, buff=0.14)
-        fit(merged_t, 2.70)
-        merged = label_plate(
-            merged_t, GOLD, pad_x=0.26, pad_y=0.22, fill=C.BG,
-            opacity=0.94, radius=0.20, stroke_width=3.5,
-        )
-        center_col = Group(example, q, merged).arrange(DOWN, buff=0.36)
+        example = big("مثال افتراضي", size=40, color=CORAL)
+        merged = big("دمج بعضها", size=46, color=GOLD)
+        center_col = Group(example, q, merged).arrange(DOWN, buff=0.32)
 
-        arr_r = Arrow(RIGHT * 0.55, LEFT * 0.55, color=VIOLET,
+        arr_r = Arrow(RIGHT * 0.50, LEFT * 0.50, color=VIOLET,
                       stroke_width=10, buff=0, max_tip_length_to_length_ratio=0.34)
-        arr_l = Arrow(LEFT * 0.55, RIGHT * 0.55, color=GOLD,
+        arr_l = Arrow(LEFT * 0.50, RIGHT * 0.50, color=GOLD,
                       stroke_width=10, buff=0, max_tip_length_to_length_ratio=0.34)
-        layout = Group(left, arr_l, center_col, arr_r, right).arrange(RIGHT, buff=0.22)
-        fit(layout, HEADLINE_MAX_WIDTH + 1.2)
-        layout.to_edge(DOWN, buff=0.62)
+        layout = Group(left, arr_l, center_col, arr_r, right).arrange(RIGHT, buff=0.24)
+        fit(layout, HEADLINE_MAX_WIDTH)
+        if layout.height > 4.55:
+            layout.scale_to_fit_height(4.55)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
         arr_r.align_to(q, DOWN).shift(UP * (q.height / 2 - arr_r.height / 2))
         arr_l.align_to(q, DOWN).shift(UP * (q.height / 2 - arr_l.height / 2))
@@ -422,14 +351,14 @@ class S60BuiltOnTransferred(Scene):
             scene.play(q.animate.scale(1.16), run_time=0.45)
             scene.play(q.animate.scale(1 / 1.16), run_time=0.45)
 
-        cine(self, p, head_q("كل مجال دائرة وحدها لو مدموج؟", size=66),
+        cine(self, p, head_q("دائرة وحدها لو مدموج؟", size=66),
              [right, left, arrows, q, example, merged], motion=go)
 
 
 class S61ToolsExisted(Scene):
     """One gold dome arc over five discs gathered under one roof."""
     def construct(self):
-        p = plate("bridge_night.jpg", darken=0.86, tint=0.27)
+        p = plate("bridge_night.jpg", darken=0.80, tint=0.28)
         roof_word = big("سقف واحد", size=58, color=GOLD)
         dome = Arc(radius=3.9, start_angle=0.60, angle=1.94, color=GOLD,
                    stroke_width=8, stroke_opacity=0.95).scale([1.59, 1, 1])
@@ -443,9 +372,11 @@ class S61ToolsExisted(Scene):
         nodes = [disc_node(lab, col, [0, 0, 0], ic, size=38, r=0.8, icon_h=0.95)
                  for lab, col, ic in items]
         nodes_row = Group(*reversed(nodes)).arrange(RIGHT, buff=0.48)
-        layout = Group(roof_word, dome, nodes_row).arrange(DOWN, buff=0.26)
-        fit(layout, HEADLINE_MAX_WIDTH + 1.2)
-        layout.to_edge(DOWN, buff=0.62)
+        layout = Group(roof_word, dome, nodes_row).arrange(DOWN, buff=0.24)
+        fit(layout, HEADLINE_MAX_WIDTH)
+        if layout.height > 4.55:
+            layout.scale_to_fit_height(4.55)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
         cine(self, p, headline("موجودة قبل الوزارة", size=66),
              [roof_word, dome, *nodes], motion=pulse(*nodes))
@@ -455,29 +386,29 @@ class S62NameShrunk(Scene):
     """Voted full ministry name vs shortened official website name as 3D plaques."""
     def construct(self):
         p = plate("s62_ministry_name_shrunk.jpg", darken=0.42, tint=0.46)
-        voted_lab = big("كما صوّت البرلمان", size=44, color=GOLD)
+        voted_lab = big("تصويت البرلمان", size=44, color=GOLD)
         voted = institutional_plaque_3d(
             title="الاقتصاد الرقمي والحوكمة",
             subtitle="والعلوم والتكنولوجيا",
             icon_name="landmark",
-            width=9.6,
-            height=1.85,
+            width=9.2,
+            height=1.70,
             depth=0.30,
             accent=GOLD,
             body_color=C.SURFACE,
-            title_size=46,
-            subtitle_size=42,
+            title_size=44,
+            subtitle_size=40,
             tilt_deg=(7, -6),
         )
         frame_3d_safe(voted)
-        arrow = load_icon("arrow-down", pack="bootstrap", color=CORAL, height=0.62)
-        site_lab = big("كما يسميها الموقع الرسمي", size=44, color=CORAL)
+        arrow = load_icon("arrow-down", pack="bootstrap", color=CORAL, height=0.56)
+        site_lab = big("الموقع الرسمي", size=44, color=CORAL)
         site = institutional_plaque_3d(
-            title="وزارة الاقتصاد الرقمي والحوكمة بس",
-            subtitle="اختفاء اسم العلوم والتكنولوجيا",
+            title="الاقتصاد الرقمي والحوكمة",
+            subtitle="بدون العلوم والتكنولوجيا",
             icon_name="globe",
-            width=9.6,
-            height=1.85,
+            width=9.2,
+            height=1.70,
             depth=0.30,
             accent=CORAL,
             body_color=C.SURFACE,
@@ -486,54 +417,53 @@ class S62NameShrunk(Scene):
             tilt_deg=(7, 6),
         )
         frame_3d_safe(site)
-        stack = VGroup(voted_lab, voted, arrow, site_lab, site).arrange(DOWN, buff=0.22)
+        stack = VGroup(voted_lab, voted, arrow, site_lab, site).arrange(DOWN, buff=0.18)
         voted_lab.align_to(voted, RIGHT)
         site_lab.align_to(site, RIGHT)
         fit(stack, HEADLINE_MAX_WIDTH)
+        if stack.height > 4.85:
+            stack.scale_to_fit_height(4.85)
+        stack.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(stack)
         cine(self, p, None, [voted_lab, voted, arrow, site_lab, site])
 
 
 class S65NotCosmetic(Scene):
-    """Science name as the dashed link between ~4,000 staff and the new ministry."""
+    """Box-free science name link between ~4,000 staff and the new ministry."""
     def construct(self):
-        p = plate("researcher_fix2.jpg", darken=0.46, tint=0.42)
+        p = plate("researcher_fix2.jpg", darken=0.42, tint=0.42)
         staff = VGroup(
-            rtl_row(big("حوالي", size=50, color=CREAM),
-                    counter(4000, size=150, color=GOLD), buff=0.30),
-            big("موظف وباحث", size=56, color=CREAM),
-            big("حسب الكوادر", size=44, color=SKY),
-        ).arrange(DOWN, buff=0.20)
+            rtl_row(big("حوالي", size=48, color=CREAM),
+                    counter(4000, size=144, color=GOLD), buff=0.28),
+            big("موظف وباحث", size=54, color=CREAM),
+        ).arrange(DOWN, buff=0.16)
         fit(staff, 4.7)
-        staff_plate = label_plate(
-            staff, GOLD, pad_x=0.42, pad_y=0.36, fill=C.BG,
-            opacity=0.88, radius=0.18, stroke_width=4,
-        )
         ministry = VGroup(
-            big("الوزارة", size=62, color=CREAM),
-            big("الجديدة", size=62, color=CREAM),
-        ).arrange(DOWN, buff=0.12)
+            big("الوزارة", size=60, color=CREAM),
+            big("الجديدة", size=60, color=CREAM),
+        ).arrange(DOWN, buff=0.10)
 
         dashes = DashedVMobject(
-            Line(RIGHT * 1.65, LEFT * 1.25, color=GOLD, stroke_width=8, stroke_opacity=0.95),
+            Line(RIGHT * 1.55, LEFT * 1.15, color=GOLD, stroke_width=8, stroke_opacity=0.95),
             num_dashes=6, dashed_ratio=0.58,
         )
         tip = Arrow(RIGHT * 0.35, LEFT * 0.35, color=GOLD,
                     stroke_width=8, buff=0, max_tip_length_to_length_ratio=0.55)
         bridge_line = VGroup(tip, dashes).arrange(RIGHT, buff=0.06)
         qdisc = Group(
-            Circle(radius=0.58, fill_color=C.BG, fill_opacity=0.92,
+            Circle(radius=0.54, fill_color=C.BG, fill_opacity=0.92,
                    stroke_color=CORAL, stroke_width=5),
-            big("؟", size=72, color=CORAL),
+            big("؟", size=68, color=CORAL),
         )
-        connector = Group(qdisc, bridge_line).arrange(DOWN, buff=0.26)
+        connector = Group(qdisc, bridge_line).arrange(DOWN, buff=0.24)
 
-        main_row = Group(ministry, connector, staff_plate).arrange(RIGHT, buff=0.38)
-        fit(main_row, HEADLINE_MAX_WIDTH + 1.0)
-        link_lab = big("اسم العلوم يربطهم", size=56, color=GOLD)
-        fit(link_lab, 7.5)
-        layout = Group(main_row, link_lab).arrange(DOWN, buff=0.52)
-        layout.to_edge(DOWN, buff=0.62)
+        main_row = Group(ministry, connector, staff).arrange(RIGHT, buff=0.42)
+        fit(main_row, HEADLINE_MAX_WIDTH)
+        link_lab = fit(big("اسم العلوم يربطهم", size=54, color=GOLD), 7.2)
+        layout = Group(main_row, link_lab).arrange(DOWN, buff=0.42)
+        if layout.height > 4.55:
+            layout.scale_to_fit_height(4.55)
+        layout.to_edge(DOWN, buff=CAPTION_SAFE_BOTTOM_BUFF)
         clamp_safe(layout)
 
         traveller = Dot(dashes.get_right(), radius=0.14, color=CREAM)
@@ -548,5 +478,5 @@ class S65NotCosmetic(Scene):
             count_motion(staff[0][1], 4000, 1.2)(scene)
 
         cine(self, p, headline("مو تفصيل شكلي", size=70),
-             [staff_plate, dashes, tip, qdisc, traveller, ministry, link_lab],
+             [staff, dashes, tip, qdisc, traveller, ministry, link_lab],
              motion=go)
