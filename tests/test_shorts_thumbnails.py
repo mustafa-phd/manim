@@ -27,21 +27,44 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from manim import MarkupText
+from manim import ImageMobject, MarkupText, SVGMobject, ThreeDScene
 from PIL import Image
 
 import shorts.cards as shorts_cards
+import shorts.theme as shorts_theme
+import theme as root_theme
 import thumbnail_gen
+from shorts.captions import (
+    BRIGHT_FRAME_HEX,
+    DEFAULT_CAPTION_STYLE,
+    LRI,
+    MIN_CAPTION_BACKING_OPACITY,
+    PDI,
+    RLM,
+    CaptionCue,
+    ShortsCaptionStyle,
+    export_srt,
+    export_webvtt,
+    format_rtl_bidi_cue,
+    validate_caption_cues,
+    validate_rtl_bidi_text,
+    validate_webvtt,
+    verify_caption_bright_frame_contrast,
+)
 from shorts.cards import (
     AR_FONT,
     discover_icon_path,
     ensure_noto_kufi_available,
     load_multicolor_icon,
+    measure_effective_font_size,
     short_ar,
     short_num,
     short_pct,
     short_rtl_bar,
     validate_strict_noto_kufi_font,
+    vertical_3d_bar_chart,
+    vertical_3d_metric_gauge,
+    vertical_3d_plaque,
     vertical_bridge_cta_card,
     vertical_caption_bar,
     vertical_comparison_card,
@@ -50,17 +73,26 @@ from shorts.cards import (
 )
 from shorts.scene import (
     DEFAULT_RETENTION_BEATS,
+    IraqTrillionShortScene,
+    LOGO_PNG_PATH,
     LOGO_SVG_PATH,
     VerticalShortScene,
 )
 from shorts.theme import (
+    BOTTOM_EXCLUSION_RATIO,
     DARK_INDIGO,
+    FRAME_HEIGHT,
+    FRAME_WIDTH,
     GOLD,
+    LEFT_MARGIN_RATIO,
     MIN_ARABIC_FONT_SIZE,
     PLATFORM_UI_EXCLUSION_Y,
+    RIGHT_EXCLUSION_RATIO,
+    SAFE_CENTER_X,
     SAFE_X_MAX,
     SAFE_X_MIN,
     SURFACE,
+    TOP_MARGIN_Y,
     VERTICAL_ASPECT_RATIO,
     best_text_color,
     configure_vertical_4k60,
@@ -72,6 +104,7 @@ from shorts.theme import (
     wcag_ok,
 )
 from thumbnail_gen import (
+    DEFAULT_AB_VARIANTS,
     DEFAULT_MANIFEST_JSON,
     DEFAULT_OUTPUT_PNG,
     REQUIRED_FONT_FAMILY,
@@ -79,6 +112,8 @@ from thumbnail_gen import (
     THUMB_WIDTH,
     TIMESTAMP_EXCLUSION_BOX,
     ThumbnailSpec,
+    build_default_ab_specs,
+    generate_ab_variants,
     generate_thumbnail,
     hex_to_rgb,
     load_noto_kufi_font,
@@ -524,4 +559,261 @@ def test_thumbnail_gen_strict_noto_kufi_arabic_enforcement(monkeypatch):
     # Deliverable manifest must explicitly record Noto Kufi Arabic
     manifest = json.loads(DEFAULT_MANIFEST_JSON.read_text(encoding="utf-8"))
     assert manifest["font_family"] == "Noto Kufi Arabic"
+
+
+# ---------------------------------------------------------------------------
+# 12. Full Platform UI Safe Zones (>=35% Bottom, >=17.8% Right) & Canonical WCAG Reuse
+# ---------------------------------------------------------------------------
+def test_vertical_platform_safe_zones_and_canonical_wcag_reuse():
+    bottom_ratio = (PLATFORM_UI_EXCLUSION_Y - (-FRAME_HEIGHT / 2.0)) / FRAME_HEIGHT
+    right_ratio = (FRAME_WIDTH / 2.0 - SAFE_X_MAX) / FRAME_WIDTH
+    left_ratio = (SAFE_X_MIN - (-FRAME_WIDTH / 2.0)) / FRAME_WIDTH
+
+    assert BOTTOM_EXCLUSION_RATIO >= 0.35
+    assert bottom_ratio >= 0.35 - 1e-6
+    assert RIGHT_EXCLUSION_RATIO >= 0.178
+    assert right_ratio >= 0.178 - 1e-6
+    assert LEFT_MARGIN_RATIO >= 0.044 and left_ratio >= 0.044 - 1e-6
+    assert TOP_MARGIN_Y < FRAME_HEIGHT / 2.0
+
+    # Canonical WCAG contrast helpers reused directly from root theme.py (no duplicated math)
+    assert shorts_theme.contrast_ratio is root_theme.contrast_ratio
+    assert shorts_theme.luminance is root_theme.luminance
+    assert shorts_theme.wcag_ok is root_theme.wcag_ok
+    assert thumbnail_gen.contrast_ratio is root_theme.contrast_ratio
+    assert thumbnail_gen.luminance is root_theme.luminance
+
+    # Layout validator must reject elements invading right >= 17.8% rail or bottom >= 35% zone
+    configure_vertical_preview(540, 960, 30)
+    scene = VerticalShortScene()
+    scene.setup()
+
+    intruder_right = short_ar("تجاوز يمين", size=44)
+    intruder_right.move_to([FRAME_WIDTH / 2.0 - 0.4, 2.0, 0.0])
+    rep_r = scene.validate_vertical_layout(content_mobjects=[intruder_right])
+    assert not rep_r["ok"]
+    assert any("right rail" in err for err in rep_r["errors"])
+
+    intruder_bottom = short_ar("تجاوز أسفل", size=44)
+    intruder_bottom.move_to([SAFE_CENTER_X, PLATFORM_UI_EXCLUSION_Y - 1.2, 0.0])
+    rep_b = scene.validate_vertical_layout(content_mobjects=[intruder_bottom])
+    assert not rep_b["ok"]
+    assert any("bottom UI zone" in err for err in rep_b["errors"])
+
+
+# ---------------------------------------------------------------------------
+# 13. Canonical arabic_text.py Routing & Post-Scaling Effective Font-Size Audit (>= 42pt)
+# ---------------------------------------------------------------------------
+def test_canonical_arabic_routing_and_post_scaling_font_audit():
+    # Canonical arabic_text.ar() attaches `_nested` metadata (baa-dot & kaf-hamza nesting)
+    mob = short_ar("بلا بيان كوكب", size=48)
+    assert hasattr(mob, "_nested")
+    assert measure_effective_font_size(mob) == 48.0
+
+    # Scaling down below 42pt MUST be caught by measure_effective_font_size() & validate_vertical_layout()
+    mob.scale(0.5)
+    eff = measure_effective_font_size(mob)
+    assert eff is not None and eff < MIN_ARABIC_FONT_SIZE
+
+    configure_vertical_preview(540, 960, 30)
+    scene = VerticalShortScene()
+    scene.setup()
+    mob.move_to([SAFE_CENTER_X, 2.0, 0.0])
+    report = scene.validate_vertical_layout(content_mobjects=[mob])
+    assert not report["ok"]
+    assert report["min_effective_font_size"] < MIN_ARABIC_FONT_SIZE
+    assert any("Post-scaling effective font size" in err for err in report["errors"])
+
+
+# ---------------------------------------------------------------------------
+# 14. Full-Color PNG Shorts Channel Logo (Zero Solid-Black SVGMobject)
+# ---------------------------------------------------------------------------
+def test_full_color_png_channel_logo_no_black_svgmobject():
+    assert LOGO_PNG_PATH.is_file()
+    configure_vertical_preview(540, 960, 30)
+    scene = VerticalShortScene()
+    scene.setup()
+
+    assert isinstance(scene.channel_logo, ImageMobject)
+    assert not isinstance(scene.channel_logo, SVGMobject)
+    assert scene.channel_logo.logo_source_path.suffix.lower() == ".png"
+
+    # Validator must reject a raw SVGMobject logo
+    fake_svg_logo = SVGMobject(str(LOGO_SVG_PATH)).scale_to_fit_width(1.3).move_to([-3.3, 6.1, 0.0])
+    scene.channel_logo = fake_svg_logo
+    scene.add(fake_svg_logo)
+    rep = scene.validate_vertical_layout(content_mobjects=[])
+    assert not rep["ok"]
+    assert any("ImageMobject PNG" in err for err in rep["errors"])
+
+
+# ---------------------------------------------------------------------------
+# 15. Shorts Captions: RTL BiDi Isolation, WebVTT Headers & Bright-Frame (#FFFFFF) Contrast
+# ---------------------------------------------------------------------------
+def test_shorts_captions_rtl_bidi_webvtt_and_bright_frame_contrast():
+    raw_mixed = "النقد 94% خارج المصارف و $5.5B عبر GTMI"
+    formatted = format_rtl_bidi_cue(raw_mixed)
+    assert RLM in formatted
+    assert LRI in formatted and PDI in formatted
+
+    bidi_ok = validate_rtl_bidi_text(formatted)
+    assert bidi_ok["ok"], f"BiDi validation failed: {bidi_ok['errors']}"
+    assert bidi_ok["isolated_spans"] >= 3
+
+    # Unisolated numbers inside Arabic text MUST fail validation
+    bidi_bad = validate_rtl_bidi_text(f"{RLM}النقد 94% خارج المصارف")
+    assert not bidi_bad["ok"]
+    assert any("unisolated" in err for err in bidi_bad["errors"])
+
+    # Legacy directional override MUST fail validation
+    bidi_override = validate_rtl_bidi_text("\u202Eالنقد خارج المصارف")
+    assert not bidi_override["ok"]
+
+    # WebVTT & SRT export from VerticalShortScene
+    configure_vertical_preview(540, 960, 30)
+    scene = VerticalShortScene()
+    scene.setup()
+    cues = scene.build_caption_cues()
+    assert len(cues) == 5
+    cue_report = validate_caption_cues(cues)
+    assert cue_report["ok"], f"Caption cues invalid: {cue_report['errors']}"
+
+    vtt = scene.export_captions_vtt(language="ar")
+    assert vtt.startswith("WEBVTT\n")
+    assert "Kind: captions" in vtt
+    assert "Language: ar" in vtt
+    vtt_report = validate_webvtt(vtt)
+    assert vtt_report["ok"], f"WebVTT invalid: {vtt_report['errors']}"
+    assert vtt_report["cue_count"] == 5
+
+    srt = scene.export_captions_srt()
+    assert "00:00:00,000 --> 00:00:03,000" in srt
+
+    # Bright-frame (#FFFFFF) alpha-composited WCAG 2.2 AA contrast >= 4.5:1
+    bf = verify_caption_bright_frame_contrast(
+        text_hex="#FFFFFF",
+        backing_hex=DARK_INDIGO,
+        backing_opacity=0.92,
+        bright_frame_hex=BRIGHT_FRAME_HEX,
+    )
+    assert bf["ok"]
+    assert bf["contrast_ratio"] >= 4.5
+
+    # Low opacity backing (< 0.85) MUST fail bright-frame check
+    bf_low = verify_caption_bright_frame_contrast(
+        text_hex="#FFFFFF",
+        backing_hex=DARK_INDIGO,
+        backing_opacity=0.40,
+        bright_frame_hex=BRIGHT_FRAME_HEX,
+    )
+    assert not bf_low["ok"]
+
+    with pytest.raises(ValueError, match="backing_opacity"):
+        vertical_caption_bar("نص تجريبي", backing_opacity=0.50)
+
+    # FFmpeg ASS style parameters enforce Noto Kufi Arabic, BorderStyle=3, >=35% MarginV & >=17.8% MarginR
+    ass = DEFAULT_CAPTION_STYLE.to_ffmpeg_ass_style(1080, 1920)
+    assert ass["Fontname"] == "Noto Kufi Arabic"
+    assert ass["Fontsize"] >= 42
+    assert ass["BorderStyle"] == 3
+    assert ass["MarginV"] >= int(1920 * 0.35)
+    assert ass["MarginR"] >= int(1080 * 0.178)
+    force_style = DEFAULT_CAPTION_STYLE.to_ffmpeg_force_style(1080, 1920)
+    assert "Fontname=Noto Kufi Arabic" in force_style
+    assert "BorderStyle=3" in force_style
+
+
+# ---------------------------------------------------------------------------
+# 16. True-3D Components in shorts/ (via components/three_d.py) & 25s Cadence + SFX Hooks
+# ---------------------------------------------------------------------------
+def test_shorts_true_3d_components_and_sfx_timeline_hooks():
+    assert issubclass(VerticalShortScene, ThreeDScene)
+    assert issubclass(IraqTrillionShortScene, ThreeDScene)
+
+    configure_vertical_preview(540, 960, 30)
+    scene = VerticalShortScene()
+    scene.setup()
+
+    gauge = vertical_3d_metric_gauge(
+        label="النقد خارج المصارف",
+        fraction=0.94,
+        center_label="94",
+        caption="البنك المركزي العراقي",
+    )
+    assert gauge.is_three_d is True
+    assert gauge.three_d_source == "components.three_d.radial_gauge_3d"
+
+    chart = vertical_3d_bar_chart(
+        title="التجارة مقابل الضريبة",
+        values=[5.5, 0.08],
+        labels=["التجارة", "الضريبة"],
+    )
+    assert chart.is_three_d is True
+    assert chart.three_d_source == "components.three_d.bar_chart_3d"
+
+    plaque = vertical_3d_plaque(
+        title="الاقتصاد الرقمي",
+        value_text="94%",
+        is_percent=True,
+    )
+    assert plaque.is_three_d is True
+    assert plaque.three_d_source == "components.three_d.institutional_plaque_3d"
+
+    scene.place_hero(gauge, y_center=2.40)
+    cap = vertical_caption_bar("الحساب الكامل والاختبارات بالرابط")
+    scene.set_caption(cap)
+    scene.add(gauge)
+
+    rep = scene.validate_vertical_layout(content_mobjects=[gauge], caption_mobject=cap)
+    assert rep["ok"], f"3D Short layout validation failed: {rep['errors']}"
+    assert rep["has_three_d"] is True
+    assert rep["min_effective_font_size"] >= 42.0
+    assert rep["caption_bright_frame_contrast"] >= 4.5
+
+    # Full 25s retention cadence + SFX timeline hooks
+    assert DEFAULT_RETENTION_BEATS[-1].end_s == 25.0
+    ev = scene.cue_sound("hero_pop", time_s=0.0, note="HOOK_0_3S")
+    assert ev["type"] == "hero_pop"
+    assert len(scene.get_sfx_timeline()) == 1
+
+
+# ---------------------------------------------------------------------------
+# 17. Multi-Variant A/B/C 4K Institutional Thumbnails & Deliverable Manifest
+# ---------------------------------------------------------------------------
+def test_multi_variant_ab_4k_thumbnails_and_deliverable_manifest(tmp_path):
+    assert len(DEFAULT_AB_VARIANTS) >= 3
+    specs = build_default_ab_specs(output_dir=tmp_path)
+    ab_manifest = generate_ab_variants(
+        specs=specs,
+        output_dir=tmp_path,
+        primary_output_path=tmp_path / "primary_4k.png",
+        manifest_path=tmp_path / "manifest.json",
+    )
+    assert ab_manifest["ab_test_ready"] is True
+    assert ab_manifest["variant_count"] == 3
+    assert set(ab_manifest["variants"].keys()) == {"variant_a", "variant_b", "variant_c"}
+
+    styles = set()
+    for vid, vmeta in ab_manifest["variants"].items():
+        vpath = Path(vmeta["output_path"])
+        assert vpath.is_file(), f"Missing generated variant {vid}"
+        assert vmeta["width"] == 3840 and vmeta["height"] == 2160
+        assert vmeta["has_channel_logo"] is False
+        assert vmeta["font_family"] == "Noto Kufi Arabic"
+        assert vmeta["bg_color"] == DARK_INDIGO
+        assert vmeta["wcag_contrast"]["question_primary"] >= 4.5
+        assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5
+        styles.add(vmeta["hero_style"])
+    assert len(styles) == 3
+
+    # Verify committed deliverable manifest & all 3 variant PNGs under deliver/thumbnails/
+    deliver_manifest = json.loads(DEFAULT_MANIFEST_JSON.read_text(encoding="utf-8"))
+    assert deliver_manifest["ab_test_ready"] is True
+    assert deliver_manifest["variant_count"] >= 3
+    for vid, vmeta in deliver_manifest["variants"].items():
+        vfile = REPO_ROOT / "deliver" / "thumbnails" / Path(vmeta["output_path"]).name
+        assert vfile.is_file(), f"Missing deliverable thumbnail for {vid}: {vfile}"
+        with Image.open(vfile) as im:
+            assert im.size == (3840, 2160)
+
 

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Institutional 4K 16:9 (3840x2160) Arabic Thumbnail Generator (Alfarqadi Aliraqi).
+"""Institutional Multi-Variant A/B 4K 16:9 (3840x2160) Arabic Thumbnail Generator (Alfarqadi Aliraqi).
 
 Strict `shuhra` thumbnail rules enforced programmatically:
 - Exact 4K 16:9 resolution: 3840x2160.
 - Dark indigo `#12002B` base with institutional radial studio lighting (never flat, never pure black).
-- Strictly NO channel logo: forbids `brand/logo_nobg.svg`, `logo_final.svg`, or any logo compositing.
-- Two large emotional questions in crisp, bold, properly shaped RTL Noto Kufi Arabic
-  (via Pillow RAQM / HarfBuzz + FriBidi — zero broken/disconnected Arabic letters).
-- Programmatic WCAG 2.2 AA/AAA contrast verified against actual rendered background pixels.
+- Multi-variant A/B/C high-CTR generation (`variant_a`, `variant_b`, `variant_c`) with distinct
+  left-side visual heroes (`medallion`, `stat_gauge`, `comparison_bars`) and manifest metadata.
+- Strictly NO channel logo: forbids `brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
+  or any logo compositing.
+- Two large emotional questions in crisp, bold, properly shaped RTL `Noto Kufi Arabic`
+  (via Pillow RAQM / HarfBuzz + FriBidi — zero fallback to DejaVu/Arial/default bitmap fonts).
+- Programmatic WCAG 2.2 AA/AAA contrast verified at pixel level using canonical `theme.py` helpers.
 - 10% safe margins (80% content zone) and bottom-right YouTube timestamp badge zone kept clear.
 """
 from __future__ import annotations
@@ -16,6 +19,7 @@ import argparse
 import json
 import math
 import re
+import shutil
 import subprocess
 import tempfile
 import unicodedata
@@ -27,6 +31,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 from arabic_text import AR_FONT, load_kufi_pil_font, resolve_kufi_font_path
+from theme import _lin as _canonical_srgb_to_linear, contrast_ratio, luminance, wcag_ok
 
 REPO_ROOT = Path(__file__).resolve().parent
 ICONS_ROOT = REPO_ROOT / "icons"
@@ -60,18 +65,16 @@ SAFE_BOX = (
 # Bottom-right YouTube timestamp exclusion zone (kept strictly clear of text/badges)
 TIMESTAMP_EXCLUSION_BOX = (3120, 1760, THUMB_WIDTH, THUMB_HEIGHT)
 
-_DIACRITICS_RE = re.compile(r"[\u064B-\u0652\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]")
+_DIACRITICS_RE = re.compile(
+    r"[\u064B-\u0652\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]"
+)
 _FORBIDDEN_LOGO_PATTERNS = ("logo", "brand/", "brand\\")
+VALID_HERO_STYLES = ("medallion", "stat_gauge", "comparison_bars")
 
 
 # ---------------------------------------------------------------------------
-# WCAG 2.2 Contrast Helpers
+# WCAG 2.2 Contrast Helpers (reusing canonical theme.py math)
 # ---------------------------------------------------------------------------
-def _srgb_to_linear(c: float) -> float:
-    x = c / 255.0
-    return x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
-
-
 def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
     h = hex_color.strip().lstrip("#")
     if len(h) == 3:
@@ -82,10 +85,11 @@ def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
 
 
 def rgb_luminance(rgb: Sequence[float]) -> float:
+    """Compute WCAG 2.2 relative luminance using canonical `theme._lin`."""
     return (
-        0.2126 * _srgb_to_linear(float(rgb[0]))
-        + 0.7152 * _srgb_to_linear(float(rgb[1]))
-        + 0.0722 * _srgb_to_linear(float(rgb[2]))
+        0.2126 * _canonical_srgb_to_linear(float(rgb[0]))
+        + 0.7152 * _canonical_srgb_to_linear(float(rgb[1]))
+        + 0.0722 * _canonical_srgb_to_linear(float(rgb[2]))
     )
 
 
@@ -107,7 +111,6 @@ def measure_region_contrast(
     if x1 <= x0 or y1 <= y0:
         raise ValueError(f"Empty bounding box for contrast measurement: {bbox}")
     crop = np.asarray(background_img.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float64)
-    # Use 90th-percentile brightest background pixel in the region for conservative WCAG check
     mean_rgb = crop.mean(axis=(0, 1))
     p90_rgb = np.percentile(crop.reshape(-1, 3), 90, axis=0)
     fg_rgb = hex_to_rgb(fg_hex)
@@ -196,12 +199,14 @@ def _boxes_intersect(a: Tuple[int, int, int, int], b: Tuple[int, int, int, int])
 
 
 # ---------------------------------------------------------------------------
-# Spec & Validation
+# Spec & Multi-Variant A/B/C Presets
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class ThumbnailSpec:
     """Parameterized specification for a 4K 16:9 institutional thumbnail."""
 
+    variant_id: str = "variant_a"
+    hero_style: str = "medallion"
     question_primary: str = "تخلصك من الورق؟"
     question_secondary: str = "لو ضرائب عالتوصيل؟"
     output_path: Path = DEFAULT_OUTPUT_PNG
@@ -213,6 +218,7 @@ class ThumbnailSpec:
     primary_color: str = GOLD
     secondary_color: str = CREAM
     highlight_badge: Optional[str] = "بالأرقام الرسمية"
+    hero_metric_text: Optional[str] = None
     icon_path: Optional[str] = "icons/fa_pro/duotone/mobile-screen-button.svg"
     secondary_icon_path: Optional[str] = "icons/fa_pro/duotone/file-lines.svg"
     include_logo: bool = False  # Strictly forbidden — enforced below
@@ -221,6 +227,10 @@ class ThumbnailSpec:
         if self.include_logo:
             raise ValueError(
                 "Channel logo is strictly forbidden on thumbnails (shuhra rule: no logo on thumbnail)."
+            )
+        if self.hero_style not in VALID_HERO_STYLES:
+            raise ValueError(
+                f"Invalid hero_style {self.hero_style!r}; expected one of {VALID_HERO_STYLES}."
             )
         for p_attr in (self.icon_path, self.secondary_icon_path):
             if p_attr:
@@ -242,6 +252,63 @@ class ThumbnailSpec:
             )
 
 
+def build_default_ab_specs(output_dir: Path = DEFAULT_OUTPUT_DIR) -> tuple[ThumbnailSpec, ...]:
+    """Return 3 distinct high-CTR institutional 4K A/B/C thumbnail specs."""
+    out_dir = Path(output_dir)
+    return (
+        ThumbnailSpec(
+            variant_id="variant_a",
+            hero_style="medallion",
+            question_primary="تخلصك من الورق؟",
+            question_secondary="لو ضرائب عالتوصيل؟",
+            highlight_badge="بالأرقام الرسمية",
+            primary_color=GOLD,
+            secondary_color=CREAM,
+            accent_color=INDIGO,
+            icon_path="icons/fa_pro/duotone/mobile-screen-button.svg",
+            secondary_icon_path="icons/fa_pro/duotone/file-lines.svg",
+            output_path=out_dir / "iraq_trillion_4k_variant_a.png",
+            manifest_path=None,
+            include_logo=False,
+        ),
+        ThumbnailSpec(
+            variant_id="variant_b",
+            hero_style="stat_gauge",
+            question_primary="٩٤٪ كاش خارج المصارف؟",
+            question_secondary="منو يدفع ضريبة التطبيقات؟",
+            highlight_badge="بيانات البنك المركزي",
+            hero_metric_text="٩٤٪",
+            primary_color=GOLD,
+            secondary_color=WHITE,
+            accent_color="#5B128C",
+            icon_path="icons/fa_pro/duotone/coins.svg",
+            secondary_icon_path="icons/fa_pro/duotone/wallet.svg",
+            output_path=out_dir / "iraq_trillion_4k_variant_b.png",
+            manifest_path=None,
+            include_logo=False,
+        ),
+        ThumbnailSpec(
+            variant_id="variant_c",
+            hero_style="comparison_bars",
+            question_primary="٥ مليارات مقابل ٨٢ مليون؟",
+            question_secondary="وين تروح فلوسك بالضبط؟",
+            highlight_badge="تحقيق بالأرقام الرسمية",
+            hero_metric_text="٥ مليارات",
+            primary_color=GOLD,
+            secondary_color=CREAM,
+            accent_color="#3B0B78",
+            icon_path="icons/fa_pro/duotone/scale-balanced.svg",
+            secondary_icon_path="icons/fa_pro/duotone/chart-column.svg",
+            output_path=out_dir / "iraq_trillion_4k_variant_c.png",
+            manifest_path=None,
+            include_logo=False,
+        ),
+    )
+
+
+DEFAULT_AB_VARIANTS: tuple[ThumbnailSpec, ...] = build_default_ab_specs()
+
+
 # ---------------------------------------------------------------------------
 # Studio Backdrop & Multicolor Vector Accent Helpers
 # ---------------------------------------------------------------------------
@@ -251,31 +318,29 @@ def _build_studio_backdrop(
     bg_hex: str,
     accent_hex: str,
     gold_hex: str,
+    hero_style: str = "medallion",
 ) -> Image.Image:
     """Create a rich dark indigo #12002B institutional studio backdrop with radial lighting."""
     bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)
     accent_rgb = np.array(hex_to_rgb(accent_hex), dtype=np.float32)
     gold_rgb = np.array(hex_to_rgb(gold_hex), dtype=np.float32)
 
-    # Compute smooth radial studio glow on a 1/4-res grid then upscale with BICUBIC for speed & smoothness
     gw, gh = width // 4, height // 4
     yy, xx = np.mgrid[0:gh, 0:gw].astype(np.float32)
     xn = xx / float(gw)
     yn = yy / float(gh)
 
-    # Primary studio key light behind left visual hero (x~0.24, y~0.48)
-    d_left = np.sqrt(((xn - 0.24) * 1.45) ** 2 + ((yn - 0.48) * 1.15) ** 2)
+    # Subtle lighting position variation per A/B variant while keeping #12002B base
+    key_y = 0.48 if hero_style == "medallion" else (0.52 if hero_style == "stat_gauge" else 0.44)
+    d_left = np.sqrt(((xn - 0.24) * 1.45) ** 2 + ((yn - key_y) * 1.15) ** 2)
     glow_left = np.exp(-(d_left ** 2) / 0.22) * 0.42
 
-    # Soft institutional indigo wash top-right (subtle so text contrast remains > 10:1)
     d_tr = np.sqrt(((xn - 0.82) * 1.3) ** 2 + ((yn - 0.18) * 1.2) ** 2)
     glow_tr = np.exp(-(d_tr ** 2) / 0.28) * 0.22
 
-    # Subtle warm gold rim behind left medallion
-    d_gold = np.sqrt(((xn - 0.24) * 1.8) ** 2 + ((yn - 0.50) * 1.4) ** 2)
+    d_gold = np.sqrt(((xn - 0.24) * 1.8) ** 2 + ((yn - key_y) * 1.4) ** 2)
     glow_gold = np.exp(-(d_gold ** 2) / 0.08) * 0.14
 
-    # Edge vignette to keep outer margins grounded near #12002B
     d_center = np.sqrt((xn - 0.5) ** 2 + (yn - 0.5) ** 2)
     vignette = np.clip(1.0 - 0.28 * (d_center ** 2), 0.78, 1.0)
 
@@ -292,7 +357,6 @@ def _build_studio_backdrop(
         (width, height), resample=Image.Resampling.BICUBIC
     )
 
-    # Add subtle architectural grid & geometric accent arcs on RGBA overlay
     overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
     grid_color = (*hex_to_rgb(accent_hex), 28)
@@ -302,12 +366,12 @@ def _build_studio_backdrop(
     for gy in range(step, height, step):
         od.line([(0, gy), (width, gy)], fill=grid_color, width=2)
 
-    # Subtle vertical divider glow separating visual hero (left) and Arabic questions (right)
     div_x = int(width * 0.425)
     od.line([(div_x, 300), (div_x, height - 300)], fill=(*hex_to_rgb(gold_hex), 95), width=6)
-
-    # Top and bottom subtle institutional framing bars inside outer margin
-    od.rectangle([(SAFE_MARGIN_X, 130), (width - SAFE_MARGIN_X, 140)], fill=(*hex_to_rgb(gold_hex), 110))
+    od.rectangle(
+        [(SAFE_MARGIN_X, 130), (width - SAFE_MARGIN_X, 140)],
+        fill=(*hex_to_rgb(gold_hex), 110),
+    )
 
     img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
     return img
@@ -327,8 +391,6 @@ def _rasterize_colored_svg(
     ET.register_namespace("", "http://www.w3.org/2000/svg")
     root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
 
-    # Normalize FontAwesome Pro inverted-Y <g transform="translate(0 -384) scale(1 -1)">
-    # so the flipped geometry aligns inside viewBox="0 -448 384 512" without clipping.
     has_duotone = False
     for elem in root.iter():
         tag = elem.tag.rsplit("}", 1)[-1]
@@ -384,16 +446,23 @@ def _rasterize_colored_svg(
 def _draw_left_visual_hero(
     canvas: Image.Image,
     spec: ThumbnailSpec,
+    font_path: Path,
 ) -> None:
-    """Render the left-side studio visual focal medallion with multicolor SVG icons."""
+    """Render distinct left-side studio visual focal graphic based on spec.hero_style."""
+    if spec.hero_style == "stat_gauge":
+        _draw_stat_gauge_hero(canvas, spec, font_path)
+    elif spec.hero_style == "comparison_bars":
+        _draw_comparison_bars_hero(canvas, spec, font_path)
+    else:
+        _draw_medallion_hero(canvas, spec)
+
+
+def _draw_medallion_hero(canvas: Image.Image, spec: ThumbnailSpec) -> None:
+    """Variant A hero: Institutional studio medallion with multicolor SVG icons."""
     overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-
     cx, cy = 960, 1080
-    r_outer = 470
-    r_inner = 385
+    r_outer, r_inner = 470, 385
 
-    # Soft outer studio halo
     halo = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     hd = ImageDraw.Draw(halo)
     hd.ellipse(
@@ -404,7 +473,6 @@ def _draw_left_visual_hero(
     overlay = Image.alpha_composite(overlay, halo)
     draw = ImageDraw.Draw(overlay)
 
-    # Outer precision ring + inner studio plate
     draw.ellipse(
         (cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer),
         fill=(28, 10, 62, 225),
@@ -418,26 +486,21 @@ def _draw_left_visual_hero(
         width=5,
     )
 
-    # Primary multicolor icon (center-left)
     if spec.icon_path:
         p1 = Path(spec.icon_path)
         if not p1.is_absolute():
             p1 = REPO_ROOT / p1
         ic1 = _rasterize_colored_svg(p1, 430, spec.primary_color, BLUE)
         if ic1 is not None:
-            ix = cx - ic1.width // 2 - 40
-            iy = cy - ic1.height // 2 - 20
-            overlay.alpha_composite(ic1, (ix, iy))
+            overlay.alpha_composite(ic1, (cx - ic1.width // 2 - 40, cy - ic1.height // 2 - 20))
 
-    # Secondary contrasting icon badge (bottom-right of medallion)
     if spec.secondary_icon_path:
         p2 = Path(spec.secondary_icon_path)
         if not p2.is_absolute():
             p2 = REPO_ROOT / p2
         ic2 = _rasterize_colored_svg(p2, 210, CORAL, GOLD)
         if ic2 is not None:
-            bx, by = cx + 250, cy + 220
-            br = 155
+            bx, by, br = cx + 250, cy + 220, 155
             draw.ellipse(
                 (bx - br, by - br, bx + br, by + br),
                 fill=(24, 8, 54, 245),
@@ -446,12 +509,156 @@ def _draw_left_visual_hero(
             )
             overlay.alpha_composite(ic2, (bx - ic2.width // 2, by - ic2.height // 2))
 
-    # Accent telemetry dots around medallion (pure geometric polish)
     for angle_deg, dot_hex in ((215, GOLD), (235, BLUE), (255, GREEN)):
         rad = math.radians(angle_deg)
         dx = int(cx + (r_outer + 38) * math.cos(rad))
         dy = int(cy + (r_outer + 38) * math.sin(rad))
         draw.ellipse((dx - 16, dy - 16, dx + 16, dy + 16), fill=(*hex_to_rgb(dot_hex), 240))
+
+    canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
+
+
+def _draw_stat_gauge_hero(canvas: Image.Image, spec: ThumbnailSpec, font_path: Path) -> None:
+    """Variant B hero: High-CTR 94% radial data gauge with bold Noto Kufi Arabic numeral."""
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    cx, cy = 960, 1080
+    r_outer = 485
+
+    halo = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    hd = ImageDraw.Draw(halo)
+    hd.ellipse(
+        (cx - r_outer - 80, cy - r_outer - 80, cx + r_outer + 80, cy + r_outer + 80),
+        fill=(*hex_to_rgb(CORAL), 95),
+    )
+    halo = halo.filter(ImageFilter.GaussianBlur(radius=75))
+    overlay = Image.alpha_composite(overlay, halo)
+    draw = ImageDraw.Draw(overlay)
+
+    # Dark studio disc backing
+    draw.ellipse(
+        (cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer),
+        fill=(24, 7, 54, 242),
+        outline=(*hex_to_rgb(INDIGO), 200),
+        width=8,
+    )
+
+    # Full 360 track ring + 94% active gold-to-coral arc
+    ring_box = (cx - 410, cy - 410, cx + 410, cy + 410)
+    draw.arc(ring_box, start=0, end=360, fill=(58, 28, 108, 220), width=66)
+    draw.arc(ring_box, start=-90, end=248, fill=(*hex_to_rgb(GOLD), 255), width=66)
+    draw.arc(ring_box, start=248, end=270, fill=(*hex_to_rgb(CORAL), 240), width=40)
+
+    # Top coins duotone icon inside gauge
+    if spec.icon_path:
+        p1 = Path(spec.icon_path)
+        if not p1.is_absolute():
+            p1 = REPO_ROOT / p1
+        ic1 = _rasterize_colored_svg(p1, 210, GOLD, BLUE)
+        if ic1 is not None:
+            overlay.alpha_composite(ic1, (cx - ic1.width // 2, cy - 265))
+
+    # Big bold ٩٤٪ numeral in strict Noto Kufi Arabic (native Arabic-Indic glyphs, zero tofu)
+    metric_label = spec.hero_metric_text or "٩٤٪"
+    num_font = load_noto_kufi_font(font_path, size=210)
+    nb = draw.textbbox((0, 0), metric_label, font=num_font, direction="rtl", language="ar")
+    nw, nh = nb[2] - nb[0], nb[3] - nb[1]
+    draw.text(
+        (cx - nw // 2 - nb[0], cy + 75 - nh // 2 - nb[1]),
+        metric_label,
+        font=num_font,
+        fill=(*hex_to_rgb(WHITE), 255),
+        direction="rtl",
+        language="ar",
+    )
+
+    # Secondary badge icon bottom-left of gauge
+    if spec.secondary_icon_path:
+        p2 = Path(spec.secondary_icon_path)
+        if not p2.is_absolute():
+            p2 = REPO_ROOT / p2
+        ic2 = _rasterize_colored_svg(p2, 165, BLUE, GOLD)
+        if ic2 is not None:
+            bx, by, br = cx - 320, cy + 320, 125
+            draw.ellipse(
+                (bx - br, by - br, bx + br, by + br),
+                fill=(22, 8, 52, 245),
+                outline=(*hex_to_rgb(BLUE), 230),
+                width=7,
+            )
+            overlay.alpha_composite(ic2, (bx - ic2.width // 2, by - ic2.height // 2))
+
+    canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
+
+
+def _draw_comparison_bars_hero(canvas: Image.Image, spec: ThumbnailSpec, font_path: Path) -> None:
+    """Variant C hero: Architectural dual scale-contrast pillars (5.5B vs 82.5M)."""
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    # Architectural card frame on the left half
+    card_box = (430, 420, 1490, 1740)
+    draw.rounded_rectangle(
+        card_box,
+        radius=56,
+        fill=(28, 10, 62, 232),
+        outline=(*hex_to_rgb(GOLD), 215),
+        width=8,
+    )
+
+    # Top duotone emblem
+    if spec.icon_path:
+        p1 = Path(spec.icon_path)
+        if not p1.is_absolute():
+            p1 = REPO_ROOT / p1
+        ic1 = _rasterize_colored_svg(p1, 210, GOLD, GREEN)
+        if ic1 is not None:
+            overlay.alpha_composite(ic1, (960 - ic1.width // 2, 480))
+
+    # Baseline plinth
+    base_y = 1520
+    draw.rounded_rectangle(
+        (530, base_y, 1390, base_y + 34),
+        radius=16,
+        fill=(*hex_to_rgb(INDIGO), 240),
+        outline=(*hex_to_rgb(GOLD), 180),
+        width=4,
+    )
+
+    # Right tall gold pillar (5.5B) + 3D extruded bevel side
+    draw.rounded_rectangle(
+        (1030, 820, 1290, base_y),
+        radius=26,
+        fill=(*hex_to_rgb(GOLD), 248),
+    )
+    draw.polygon(
+        [(1290, 845), (1335, 815), (1335, base_y - 10), (1290, base_y)],
+        fill=(186, 132, 24, 240),
+    )
+
+    # Left short coral pillar (82.5M) + 3D extruded bevel side
+    draw.rounded_rectangle(
+        (610, 1340, 870, base_y),
+        radius=24,
+        fill=(*hex_to_rgb(CORAL), 248),
+    )
+    draw.polygon(
+        [(870, 1356), (912, 1332), (912, base_y - 10), (870, base_y)],
+        fill=(180, 64, 88, 240),
+    )
+
+    # Crisp Arabic numeric labels above pillars in strict Noto Kufi Arabic (zero tofu)
+    lbl_font = load_noto_kufi_font(font_path, size=74)
+    for txt, cx_p, top_y, col in (("٥ مليارات", 1160, 710, GOLD), ("٨٢ مليون", 740, 1230, CORAL)):
+        tb = draw.textbbox((0, 0), txt, font=lbl_font, direction="rtl", language="ar")
+        tw = tb[2] - tb[0]
+        draw.text(
+            (cx_p - tw // 2 - tb[0], top_y),
+            txt,
+            font=lbl_font,
+            fill=(*hex_to_rgb(col), 255),
+            direction="rtl",
+            language="ar",
+        )
 
     canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
 
@@ -489,12 +696,10 @@ def _draw_rtl_text_with_shadow(
     probe = ImageDraw.Draw(canvas)
     rel = probe.textbbox((0, 0), text, font=font, direction="rtl", language="ar")
     tw = rel[2] - rel[0]
-    th = rel[3] - rel[1]
     x = right_x - tw - rel[0]
     y = top_y - rel[1]
     abs_bbox = (int(x + rel[0]), int(y + rel[1]), int(x + rel[2]), int(y + rel[3]))
 
-    # Soft shadow layer for crisp visual separation
     shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow)
     sd.text((x + 10, y + 14), text, font=font, fill=(8, 0, 22, 200), direction="rtl", language="ar")
@@ -518,7 +723,7 @@ def _draw_rtl_text_with_shadow(
 
 
 # ---------------------------------------------------------------------------
-# Main Generator API
+# Main Generator API (Single + Multi-Variant A/B/C)
 # ---------------------------------------------------------------------------
 def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     """Generate a deterministic 4K 16:9 institutional thumbnail and verify WCAG & safe zones."""
@@ -535,8 +740,9 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         spec.bg_color,
         spec.accent_color,
         spec.primary_color,
+        hero_style=spec.hero_style,
     )
-    _draw_left_visual_hero(canvas, spec)
+    _draw_left_visual_hero(canvas, spec, font_path)
 
     # Snapshot rendered background BEFORE drawing text so WCAG contrast measurement is exact
     bg_snapshot = canvas.copy()
@@ -545,8 +751,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     right_edge_x = SAFE_BOX[2]  # 3456 (10% right margin)
     text_max_width = 1710       # Fits cleanly right of divider (x=1632..3456)
 
-    font_q1, bbox_q1 = _fit_arabic_font(probe_draw, q1, font_path, start_size=212, min_size=120, max_width=text_max_width)
-    font_q2, bbox_q2 = _fit_arabic_font(probe_draw, q2, font_path, start_size=192, min_size=110, max_width=text_max_width)
+    font_q1, bbox_q1 = _fit_arabic_font(
+        probe_draw, q1, font_path, start_size=212, min_size=110, max_width=text_max_width
+    )
+    font_q2, bbox_q2 = _fit_arabic_font(
+        probe_draw, q2, font_path, start_size=192, min_size=104, max_width=text_max_width
+    )
 
     h1 = bbox_q1[3] - bbox_q1[1]
     h2 = bbox_q2[3] - bbox_q2[1]
@@ -555,7 +765,6 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     gap_questions = 110
 
     total_block_h = badge_h + gap_badge + h1 + gap_questions + h2
-    # Center vertically inside upper-middle safe area, strictly above timestamp zone
     block_top = max(SAFE_BOX[1] + 60, int((spec.height - total_block_h) / 2) - 40)
 
     rendered_boxes: dict[str, Tuple[int, int, int, int]] = {}
@@ -591,14 +800,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         contrast_report["badge"] = round(measure_region_contrast(badge_bg_snap, b_abs, WHITE), 2)
         cur_y = by1 + gap_badge
 
-    # Primary emotional question (Gold hero)
     q1_box = _draw_rtl_text_with_shadow(canvas, q1, right_edge_x, cur_y, font_q1, spec.primary_color)
     rendered_boxes["question_primary"] = q1_box
     contrast_report["question_primary"] = round(
         measure_region_contrast(bg_snapshot, q1_box, spec.primary_color), 2
     )
 
-    # Subtle gold accent bar between the two questions
     rule_y = q1_box[3] + gap_questions // 2
     rule_overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     rd = ImageDraw.Draw(rule_overlay)
@@ -609,7 +816,6 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     )
     canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), rule_overlay).convert("RGB"))
 
-    # Secondary emotional tension question (Crisp warm white)
     q2_top = q1_box[3] + gap_questions
     q2_box = _draw_rtl_text_with_shadow(canvas, q2, right_edge_x, q2_top, font_q2, spec.secondary_color)
     rendered_boxes["question_secondary"] = q2_box
@@ -617,14 +823,12 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         measure_region_contrast(bg_snapshot, q2_box, spec.secondary_color), 2
     )
 
-    # Programmatic WCAG 2.2 AA verification (>= 4.5:1)
     for key, ratio in contrast_report.items():
         if ratio < 4.5:
             raise ValueError(
                 f"WCAG 2.2 AA contrast failure on thumbnail region {key!r}: {ratio:.2f}:1 < 4.5:1."
             )
 
-    # Safe margin (10%) & bottom-right YouTube timestamp exclusion zone verification
     for key, bx in rendered_boxes.items():
         if bx[0] < SAFE_BOX[0] or bx[1] < SAFE_BOX[1] or bx[2] > SAFE_BOX[2] or bx[3] > SAFE_BOX[3]:
             raise ValueError(f"Thumbnail element {key!r} box {bx} exceeds 10% safe zone {SAFE_BOX}.")
@@ -638,6 +842,8 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     canvas.save(out_path, format="PNG", optimize=True)
 
     metadata = {
+        "variant_id": spec.variant_id,
+        "hero_style": spec.hero_style,
         "output_path": str(out_path),
         "width": spec.width,
         "height": spec.height,
@@ -663,33 +869,97 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     return metadata
 
 
+def generate_ab_variants(
+    specs: Optional[Sequence[ThumbnailSpec]] = None,
+    output_dir: Path = DEFAULT_OUTPUT_DIR,
+    primary_output_path: Optional[Path] = DEFAULT_OUTPUT_PNG,
+    manifest_path: Optional[Path] = DEFAULT_MANIFEST_JSON,
+) -> dict:
+    """Generate multi-variant A/B/C 4K thumbnails and write a unified A/B manifest."""
+    variant_specs = tuple(specs) if specs is not None else build_default_ab_specs(output_dir=output_dir)
+    if len(variant_specs) < 2:
+        raise ValueError("A/B thumbnail generation requires at least 2 distinct variants.")
+
+    variants_meta: dict[str, dict] = {}
+    for spec in variant_specs:
+        meta = generate_thumbnail(spec)
+        variants_meta[spec.variant_id] = meta
+
+    first_id = variant_specs[0].variant_id
+    primary_meta = dict(variants_meta[first_id])
+    if primary_output_path is not None:
+        p_out = Path(primary_output_path)
+        p_out.parent.mkdir(parents=True, exist_ok=True)
+        src = Path(primary_meta["output_path"])
+        if src.resolve() != p_out.resolve():
+            shutil.copy2(src, p_out)
+        primary_meta["output_path"] = str(p_out)
+
+    manifest = {
+        **primary_meta,
+        "ab_test_ready": True,
+        "primary_variant": first_id,
+        "variant_count": len(variants_meta),
+        "variants": variants_meta,
+    }
+
+    if manifest_path is not None:
+        mpath = Path(manifest_path)
+        mpath.parent.mkdir(parents=True, exist_ok=True)
+        mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    return manifest
+
+
 def _build_cli() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Generate a 4K 16:9 (3840x2160) institutional Arabic thumbnail (no channel logo)."
+        description="Generate multi-variant A/B 4K 16:9 (3840x2160) institutional Arabic thumbnails."
+    )
+    parser.add_argument(
+        "--ab-variants",
+        action="store_true",
+        help="Generate all default A/B/C 4K variants and update deliver/thumbnails/manifest.json.",
+    )
+    parser.add_argument("--variant-id", default="variant_a", help="Variant identifier.")
+    parser.add_argument(
+        "--hero-style",
+        default="medallion",
+        choices=VALID_HERO_STYLES,
+        help="Left visual hero composition style.",
     )
     parser.add_argument("--primary", default="تخلصك من الورق؟", help="Primary emotional Arabic question.")
     parser.add_argument("--secondary", default="لو ضرائب عالتوصيل؟", help="Secondary tension Arabic question.")
     parser.add_argument("--badge", default="بالأرقام الرسمية", help="Optional short Arabic badge text (empty to omit).")
     parser.add_argument("--icon", default="icons/fa_pro/duotone/mobile-screen-button.svg", help="Primary SVG icon under icons/.")
     parser.add_argument("--secondary-icon", default="icons/fa_pro/duotone/file-lines.svg", help="Secondary SVG icon under icons/.")
-    parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PNG), help="Output PNG path.")
+    parser.add_argument("--output", default=str(DEFAULT_OUTPUT_PNG), help="Output PNG path (single mode).")
+    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Output directory (A/B mode).")
     parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST_JSON), help="Optional JSON manifest path.")
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _build_cli().parse_args(argv)
-    spec = ThumbnailSpec(
-        question_primary=args.primary,
-        question_secondary=args.secondary,
-        highlight_badge=args.badge or None,
-        icon_path=args.icon or None,
-        secondary_icon_path=args.secondary_icon or None,
-        output_path=Path(args.output),
-        manifest_path=Path(args.manifest) if args.manifest else None,
-        include_logo=False,
-    )
-    meta = generate_thumbnail(spec)
+    if args.ab_variants:
+        meta = generate_ab_variants(
+            output_dir=Path(args.output_dir),
+            primary_output_path=Path(args.output),
+            manifest_path=Path(args.manifest) if args.manifest else None,
+        )
+    else:
+        spec = ThumbnailSpec(
+            variant_id=args.variant_id,
+            hero_style=args.hero_style,
+            question_primary=args.primary,
+            question_secondary=args.secondary,
+            highlight_badge=args.badge or None,
+            icon_path=args.icon or None,
+            secondary_icon_path=args.secondary_icon or None,
+            output_path=Path(args.output),
+            manifest_path=Path(args.manifest) if args.manifest else None,
+            include_logo=False,
+        )
+        meta = generate_thumbnail(spec)
     print(json.dumps(meta, ensure_ascii=False, indent=2))
     return 0
 

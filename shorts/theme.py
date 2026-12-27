@@ -1,19 +1,43 @@
 """Theme, layout tokens, native 9:16 config, and WCAG 2.2 AA contrast for Vertical Shorts.
 
-Self-contained and isolated from landscape modules so parallel work on main never conflicts.
-Aligned with Alfarqadi Aliraqi visual identity:
+Aligned with Alfarqadi Aliraqi visual identity and full TikTok / YouTube Shorts /
+Instagram Reels platform UI safe zones:
 - Dark indigo base (#12002B), brand indigo (#4B0082), gold hero, green correct, red error, blue accent.
 - Native 9:16 vertical master: 2160x3840 @ 60fps (frame 9.0 x 16.0, zero cropping/letterboxing).
-- Strict minimum Arabic font size >= 42pt enforced programmatically.
-- 80% content zone (10% side margins), fixed top-left logo zone, bottom platform UI exclusion zone.
+- Full platform UI exclusion zones:
+  * Bottom exclusion >= 35% of frame height (no captions, cards, or focal elements under bottom CTA/title).
+  * Right exclusion >= 17.8% of frame width (no cards, charts, or text clipped by right action rail).
+  * Top exclusion for status bar / platform chrome and safe left margin.
+- Strict minimum Arabic font size >= 42pt enforced programmatically (including post-scaling).
+- Reuses canonical headless-safe WCAG 2.2 contrast helpers from root `theme.py`.
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
-from typing import Iterable, Tuple
+from typing import Iterable, Sequence, Tuple
+
+_SHORTS_DIR = str(Path(__file__).resolve().parent)
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+while _SHORTS_DIR in sys.path:
+    sys.path.remove(_SHORTS_DIR)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 from manim import config
+
+from theme import (
+    WCAG_AA_LARGE,
+    WCAG_AA_NORMAL,
+    _lin as _srgb_to_linear,
+    best_text_color as _canonical_best_text_color,
+    contrast_ratio,
+    ensure_contrast as _canonical_ensure_contrast,
+    luminance,
+    wcag_ok,
+)
 
 # ---------------------------------------------------------------------------
 # Brand Palette Tokens (Alfarqadi Aliraqi)
@@ -53,7 +77,7 @@ PALETTE = SimpleNamespace(
 )
 
 # ---------------------------------------------------------------------------
-# Native 9:16 Vertical Resolution & Frame Geometry (Zero Cropping / Letterboxing)
+# Native 9:16 Vertical Resolution & Platform UI Safe-Zone Geometry
 # ---------------------------------------------------------------------------
 VERTICAL_MASTER_WIDTH = 2160
 VERTICAL_MASTER_HEIGHT = 3840
@@ -63,33 +87,51 @@ VERTICAL_ASPECT_RATIO = 9.0 / 16.0  # 0.5625
 FRAME_WIDTH = 9.0
 FRAME_HEIGHT = 16.0
 
-# 10% side margins -> 80% horizontal content zone
-SIDE_MARGIN_RATIO = 0.10
-CONTENT_WIDTH = FRAME_WIDTH * (1.0 - 2.0 * SIDE_MARGIN_RATIO)  # 7.20
-SAFE_X_MIN = -CONTENT_WIDTH / 2.0  # -3.60
-SAFE_X_MAX = CONTENT_WIDTH / 2.0   # +3.60
+# Platform UI exclusion ratios (TikTok / YouTube Shorts / Instagram Reels):
+# - Left margin: 5.0% (>= 4.4%)
+# - Right exclusion rail (like/comment/share/subscribe): 18.0% (>= 17.8%)
+# - Bottom exclusion zone (caption/description/audio/CTA): 35.0% (>= 35.0%)
+# - Top status bar / chrome margin: 7.5% above logo, 17.2% above hero content
+LEFT_MARGIN_RATIO = 0.05
+RIGHT_EXCLUSION_RATIO = 0.18
+BOTTOM_EXCLUSION_RATIO = 0.35
+TOP_EXCLUSION_RATIO = 0.075
+SIDE_MARGIN_RATIO = LEFT_MARGIN_RATIO  # Backwards-compatible alias
+
+SAFE_X_MIN = round(-FRAME_WIDTH / 2.0 + LEFT_MARGIN_RATIO * FRAME_WIDTH, 3)     # -4.05
+SAFE_X_MAX = round(FRAME_WIDTH / 2.0 - RIGHT_EXCLUSION_RATIO * FRAME_WIDTH, 3)  # +2.88
+CONTENT_WIDTH = round(SAFE_X_MAX - SAFE_X_MIN, 3)                                # 6.93
+SAFE_CENTER_X = round((SAFE_X_MIN + SAFE_X_MAX) / 2.0, 3)                        # -0.585
 
 # Vertical zones (y in [-8.0, +8.0])
-TOP_MARGIN_Y = 7.20
-# Top-left fixed channel logo anchor box
-LOGO_MAX_WIDTH = 1.45
-LOGO_ANCHOR_X = SAFE_X_MIN + LOGO_MAX_WIDTH / 2.0  # -2.875
-LOGO_ANCHOR_Y = 6.35
-LOGO_SAFE_BOX = (SAFE_X_MIN, SAFE_X_MIN + LOGO_MAX_WIDTH + 0.25, 5.65, 7.10)
+TOP_MARGIN_Y = round(FRAME_HEIGHT / 2.0 - TOP_EXCLUSION_RATIO * FRAME_HEIGHT, 3)  # +6.80
 
-# Bottom platform UI exclusion zone (YouTube Shorts / TikTok / Reels action rail + metadata)
-# Reserve bottom ~18.75% (y < -5.0) strictly clear of captions and cards.
-PLATFORM_UI_EXCLUSION_Y = -5.00
+# Top-left fixed channel logo anchor box (strictly below status bar, inside left safe margin)
+LOGO_MAX_WIDTH = 1.38
+LOGO_ANCHOR_X = round(SAFE_X_MIN + LOGO_MAX_WIDTH / 2.0 + 0.04, 3)               # -3.32
+LOGO_ANCHOR_Y = 6.15
+LOGO_SAFE_BOX = (
+    SAFE_X_MIN,
+    round(SAFE_X_MIN + LOGO_MAX_WIDTH + 0.25, 3),
+    5.55,
+    TOP_MARGIN_Y,
+)
 
-# Caption zone sits strictly above the platform UI exclusion zone
-CAPTION_Y_MIN = -4.85
-CAPTION_Y_MAX = -3.45
-CAPTION_CENTER_Y = -4.15
+# Bottom platform UI exclusion zone (>= 35% of frame height strictly clear)
+# -8.0 + 0.35 * 16.0 = -2.40
+PLATFORM_UI_EXCLUSION_Y = round(
+    -FRAME_HEIGHT / 2.0 + BOTTOM_EXCLUSION_RATIO * FRAME_HEIGHT, 3
+)  # -2.40
+
+# Caption zone sits strictly above the 35% bottom platform UI exclusion zone
+CAPTION_Y_MIN = -2.38
+CAPTION_Y_MAX = -0.58
+CAPTION_CENTER_Y = -1.48
 
 # Primary content/hero zone sits strictly below the logo band and above the caption zone
-HERO_Y_MIN = -3.20
-HERO_Y_MAX = 5.35
-HERO_CENTER_Y = 1.05
+HERO_Y_MIN = -0.45
+HERO_Y_MAX = 5.25
+HERO_CENTER_Y = 2.40
 
 
 @dataclass(frozen=True)
@@ -100,16 +142,22 @@ class VerticalSafeArea:
     frame_height: float = FRAME_HEIGHT
     x_min: float = SAFE_X_MIN
     x_max: float = SAFE_X_MAX
+    safe_center_x: float = SAFE_CENTER_X
     hero_y_min: float = HERO_Y_MIN
     hero_y_max: float = HERO_Y_MAX
     caption_y_min: float = CAPTION_Y_MIN
     caption_y_max: float = CAPTION_Y_MAX
     platform_ui_y: float = PLATFORM_UI_EXCLUSION_Y
+    top_margin_y: float = TOP_MARGIN_Y
     logo_box: Tuple[float, float, float, float] = LOGO_SAFE_BOX
+    left_margin_ratio: float = LEFT_MARGIN_RATIO
+    right_exclusion_ratio: float = RIGHT_EXCLUSION_RATIO
+    bottom_exclusion_ratio: float = BOTTOM_EXCLUSION_RATIO
+    top_exclusion_ratio: float = TOP_EXCLUSION_RATIO
 
     @property
     def content_width(self) -> float:
-        return self.x_max - self.x_min
+        return round(self.x_max - self.x_min, 3)
 
 
 SAFE_AREA = VerticalSafeArea()
@@ -191,13 +239,8 @@ def configure_vertical_preview(
 
 
 # ---------------------------------------------------------------------------
-# Programmatic WCAG 2.2 AA Contrast Enforcement
+# Canonical WCAG 2.2 AA Contrast & Alpha-Compositing Helpers (via theme.py)
 # ---------------------------------------------------------------------------
-def _srgb_to_linear(channel_0_255: float) -> float:
-    c = channel_0_255 / 255.0
-    return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-
-
 def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
     h = hex_color.strip().lstrip("#")
     if len(h) == 3:
@@ -207,7 +250,13 @@ def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
+def rgb_to_hex(rgb: Sequence[float]) -> str:
+    r, g, b = (max(0, min(255, int(round(float(c))))) for c in rgb[:3])
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
 def rgb_luminance(rgb: Tuple[int, int, int]) -> float:
+    """Compute WCAG 2.2 relative luminance using canonical `theme._lin`."""
     r, g, b = rgb
     return (
         0.2126 * _srgb_to_linear(r)
@@ -216,32 +265,38 @@ def rgb_luminance(rgb: Tuple[int, int, int]) -> float:
     )
 
 
-def luminance(hex_color: str) -> float:
-    """Compute WCAG 2.2 relative luminance for a #RRGGBB hex string."""
-    return rgb_luminance(hex_to_rgb(hex_color))
+def alpha_composite_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
+    """Alpha-composite fg_hex at `alpha` (0..1) over opaque bg_hex (Porter-Duff source-over)."""
+    a = max(0.0, min(1.0, float(alpha)))
+    fr, fg, fb = hex_to_rgb(fg_hex)
+    br, bg, bb = hex_to_rgb(bg_hex)
+    return rgb_to_hex((
+        a * fr + (1.0 - a) * br,
+        a * fg + (1.0 - a) * bg,
+        a * fb + (1.0 - a) * bb,
+    ))
 
 
-def contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    """Compute WCAG 2.2 contrast ratio between two hex colors (1.0 to 21.0)."""
-    l1, l2 = sorted((luminance(fg_hex), luminance(bg_hex)), reverse=True)
-    return (l1 + 0.05) / (l2 + 0.05)
-
-
-def wcag_ok(fg_hex: str, bg_hex: str, large: bool = False) -> bool:
-    """Return True if fg_hex on bg_hex meets WCAG 2.2 AA (>= 4.5 normal, >= 3.0 large)."""
-    threshold = 3.0 if large else 4.5
-    return contrast_ratio(fg_hex, bg_hex) >= threshold
+def contrast_over_frame(
+    text_hex: str,
+    backing_hex: str,
+    backing_opacity: float,
+    frame_hex: str = "#FFFFFF",
+) -> float:
+    """Compute WCAG 2.2 contrast of text_hex on a semi-transparent backing over frame_hex."""
+    effective_bg = alpha_composite_hex(backing_hex, frame_hex, backing_opacity)
+    return contrast_ratio(text_hex, effective_bg)
 
 
 def best_text_color(
     bg_hex: str,
     candidates: Iterable[str] = (TEXT, CREAM, DARK_INK),
 ) -> str:
-    """Select the candidate color with the highest WCAG contrast ratio against bg_hex."""
+    """Select highest-contrast text color on bg_hex via canonical `theme.best_text_color`."""
     cands = tuple(candidates)
     if not cands:
         raise ValueError("candidates must be non-empty")
-    return max(cands, key=lambda fg: contrast_ratio(fg, bg_hex))
+    return _canonical_best_text_color(bg_hex, candidates=cands)
 
 
 def ensure_contrast(
@@ -250,10 +305,10 @@ def ensure_contrast(
     large: bool = False,
     fallbacks: Iterable[str] = (TEXT, CREAM, DARK_INK),
 ) -> str:
-    """Return fg_hex if it satisfies WCAG 2.2 AA on bg_hex, else highest-contrast fallback."""
-    if wcag_ok(fg_hex, bg_hex, large=large):
-        return fg_hex
-    return best_text_color(bg_hex, candidates=(fg_hex, *tuple(fallbacks)))
+    """Enforce WCAG 2.2 AA contrast on bg_hex via canonical `theme.ensure_contrast`."""
+    return _canonical_ensure_contrast(
+        fg_hex, bg_hex, large=large, fallbacks=tuple(fallbacks)
+    )
 
 
 def validate_shorts_palette() -> dict:
