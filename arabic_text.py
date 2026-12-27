@@ -23,6 +23,7 @@ from xml.sax.saxutils import escape
 from manim import BOLD, WHITE, Animation, ImageMobject, MarkupText, VMobject
 
 AR_FONT = "Noto Kufi Arabic"
+DEFAULT_FONT_MATCH_TIMEOUT = 15
 _KUFI_WEIGHT_FILES = {
     "Thin": "NotoKufiArabic-Thin.ttf",
     "ExtraLight": "NotoKufiArabic-ExtraLight.ttf",
@@ -53,6 +54,7 @@ def resolve_kufi_font_path(weight="Bold"):
         res = subprocess.run(
             ["fc-match", "-f", "%{file}\n%{family}", query],
             capture_output=True, text=True, check=False,
+            timeout=DEFAULT_FONT_MATCH_TIMEOUT,
         )
         lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
         if len(lines) >= 2 and AR_FONT.lower() in lines[1].lower() and Path(lines[0]).is_file():

@@ -52,6 +52,11 @@ DEFAULT_FFPROBE_TIMEOUT = 30
 DEFAULT_FFMPEG_TIMEOUT = 600
 DEFAULT_SHOT_RENDER_TIMEOUT = 300
 DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
+DEFAULT_PACKAGE_TIMEOUT = 300
+
+SHORTS_SCENE_FILE = REPO_ROOT / "shorts" / "scene.py"
+DEFAULT_SHORT_SCENE = "IraqTrillionShortScene"
+LOCALIZATION_SCRIPT = REPO_ROOT / "scripts" / "localization_and_publish.py"
 
 DEFAULT_SMOKE_TARGETS = [
     ("shots01_opening.py", "S01Hook", "smoke_S01Hook.png"),
@@ -1086,7 +1091,186 @@ def render_smoke_stills(
     return produced
 
 
-def main():
+# ---------------------------------------------------------------------------
+# Native 9:16 Vertical Shorts & Delivery Packaging Wiring
+# ---------------------------------------------------------------------------
+
+def build_native_short_cmd(
+    scene_name: str = DEFAULT_SHORT_SCENE,
+    *,
+    resolution: str = "1080,1920",
+    fps: int = 30,
+    repo_root: str | Path = REPO_ROOT,
+) -> list[str]:
+    """Build a Manim command to render directly from the native 9:16 `shorts/` package."""
+    root = Path(repo_root)
+    scene_file = root / "shorts" / "scene.py"
+    return [
+        sys.executable,
+        "-m",
+        "manim",
+        "render",
+        "-r",
+        str(resolution),
+        "--fps",
+        str(int(fps)),
+        str(scene_file),
+        str(scene_name),
+    ]
+
+
+def render_native_short(
+    scene_name: str = DEFAULT_SHORT_SCENE,
+    *,
+    out_path: str | Path | None = None,
+    resolution: str = "1080,1920",
+    fps: int = 30,
+    timeout: float = DEFAULT_CHAPTER_RENDER_TIMEOUT,
+    repo_root: str | Path = REPO_ROOT,
+) -> Path:
+    """Render a native 9:16 vertical Short directly from `shorts/scene.py` without `--video`."""
+    root = Path(repo_root)
+    scene_file = root / "shorts" / "scene.py"
+    if not scene_file.is_file():
+        raise FileNotFoundError(f"Native 9:16 Shorts scene file not found: {scene_file}")
+
+    cmd = build_native_short_cmd(
+        scene_name=scene_name,
+        resolution=resolution,
+        fps=fps,
+        repo_root=root,
+    )
+    print(f"[build_video] running native 9:16 short: {' '.join(cmd)}")
+    subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
+
+    media_root = root / "media"
+    matches = sorted(media_root.rglob(f"{scene_name}.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not matches:
+        raise FileNotFoundError(f"Rendered native 9:16 Short not found for {scene_name}")
+    rendered = matches[0]
+    if out_path is not None:
+        return _atomic_copy_file(rendered, out_path)
+    return rendered
+
+
+def build_localization_cmd(
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    export_en_captions: bool = True,
+    validate_kit: bool = True,
+    verify_vp9_video: str | Path | None = None,
+) -> list[str]:
+    """Construct the `scripts/localization_and_publish.py` invocation command."""
+    root = Path(repo_root)
+    script = root / "scripts" / "localization_and_publish.py"
+    cmd = [sys.executable, str(script)]
+    if export_en_captions:
+        cmd.append("--export-en-captions")
+    if validate_kit:
+        cmd.append("--validate-kit")
+    if verify_vp9_video is not None:
+        cmd.extend(["--verify-vp9", str(verify_vp9_video)])
+    return cmd
+
+
+def run_localization_and_publish(
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    export_en_captions: bool = True,
+    validate_kit: bool = True,
+    verify_vp9_video: str | Path | None = None,
+    timeout: float = DEFAULT_PACKAGE_TIMEOUT,
+) -> bool:
+    """Run `scripts/localization_and_publish.py` if present, enforcing explicit `timeout=`."""
+    root = Path(repo_root)
+    script = root / "scripts" / "localization_and_publish.py"
+    if not script.is_file():
+        return False
+    cmd = build_localization_cmd(
+        repo_root=root,
+        export_en_captions=export_en_captions,
+        validate_kit=validate_kit,
+        verify_vp9_video=verify_vp9_video,
+    )
+    if len(cmd) == 2:
+        return False
+    print(f"[build_video] running localization/publish: {' '.join(cmd)}")
+    subprocess.run(cmd, cwd=str(root), check=True, timeout=timeout)
+    return True
+
+
+def discover_default_package_files(
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    extra_files: list[str | Path] | None = None,
+) -> list[Path]:
+    """Collect standard delivery artifacts (captions, metadata, manifests, optional video)."""
+    root = Path(repo_root)
+    deliver = root / "deliver"
+    candidates: list[Path] = []
+    for rel in (
+        "captions.ar.srt",
+        "captions.ar.vtt",
+        "captions.en.srt",
+        "captions.en.vtt",
+        "captions_short.ar.srt",
+        "captions_short.ar.vtt",
+        "metadata_seo.md",
+        "localization_manifest.json",
+        "analytics_cadence.json",
+        "engagement_kit.md",
+    ):
+        p = deliver / rel
+        if p.is_file():
+            candidates.append(p)
+    for f in extra_files or ():
+        fp = Path(f)
+        if fp.is_file() and fp not in candidates:
+            candidates.append(fp)
+    return candidates
+
+
+def run_delivery_packaging(
+    out_dir: str | Path,
+    files: list[str | Path] | None = None,
+    *,
+    qc_json: str | Path | None = None,
+    meta: dict[str, str] | None = None,
+    run_localization: bool = True,
+    verify_vp9_video: str | Path | None = None,
+    repo_root: str | Path = REPO_ROOT,
+    timeout: float = DEFAULT_PACKAGE_TIMEOUT,
+) -> Path:
+    """Wire localization/publish verification (if present) + `package_delivery.py` bundling."""
+    root = Path(repo_root)
+    if run_localization:
+        run_localization_and_publish(
+            repo_root=root,
+            export_en_captions=True,
+            validate_kit=True,
+            verify_vp9_video=verify_vp9_video,
+            timeout=timeout,
+        )
+    package_files = (
+        [Path(f) for f in files]
+        if files
+        else discover_default_package_files(
+            repo_root=root,
+            extra_files=[verify_vp9_video] if verify_vp9_video else None,
+        )
+    )
+    if not package_files:
+        raise ValueError("No deliverable files found to package")
+    return audio_master.package_release(
+        out_dir=out_dir,
+        files=package_files,
+        qc_json=qc_json,
+        meta=meta,
+        timeout=timeout,
+    )
+
+
+def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description="Build & assemble the 14-chapter Manim video pipeline.")
     parser.add_argument("--preflight", action="store_true", help="Run environment, font, WCAG, script & asset preflight.")
     parser.add_argument("--preflight-json", action="store_true", help="Emit preflight report as JSON.")
@@ -1098,14 +1282,20 @@ def main():
     parser.add_argument("--audio-duration", type=float, help="Optional audio duration (seconds) for --align.")
     parser.add_argument("--sfx-timeline", action="store_true", help="Generate default chapter-transition SFX timeline JSON.")
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
-    parser.add_argument("--video", help="Input silent video for --finalize or --short.")
+    parser.add_argument("--video", help="Input video for --finalize, --localize/--package VP9 check, or legacy --short fallback.")
     parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A for --finalize.")
     parser.add_argument("--music", help="Optional music bed for --finalize (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize.")
     parser.add_argument("--standard", choices=["youtube", "short", "ebu", "atsc"], default="youtube", help="Loudness target.")
     parser.add_argument("--codec", choices=["h264", "prores"], default="h264", help="Master codec (h264 delivery or prores archive).")
-    parser.add_argument("--out", help="Output path for --finalize or --short.")
-    parser.add_argument("--short", action="store_true", help="Render 1080x1920 vertical Short/Reel from --video.")
+    parser.add_argument("--out", help="Output path for --finalize, --short, or --package.")
+    parser.add_argument("--short", action="store_true", help="Render native 9:16 vertical Short from shorts/ (or legacy crop fallback if --video is given).")
+    parser.add_argument("--short-4k", action="store_true", help="Render native 9:16 vertical Short at 2160x3840 @ 60fps.")
+    parser.add_argument("--short-scene", default=DEFAULT_SHORT_SCENE, help="Native 9:16 Shorts scene class in shorts/scene.py.")
+    parser.add_argument("--localize", action="store_true", help="Run scripts/localization_and_publish.py (EN captions, kit validation, optional VP9 check).")
+    parser.add_argument("--package", action="store_true", help="Bundle final deliverables with SHA-256 checksums via package_delivery.py.")
+    parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
+    parser.add_argument("--qc-json", help="Optional qc.json path to embed in --package manifest.")
     parser.add_argument("--smoke", action="store_true", help="Render smoke-test PNG stills to /tmp (modified shots only by default).")
     parser.add_argument("--shots", action="append", help="Render ONLY specified shot class(es) (comma-separated or repeated).")
     parser.add_argument("--modified-only", action="store_true", help="Render ONLY shots modified in git diff (default for --smoke; also filters --preview).")
@@ -1116,7 +1306,7 @@ def main():
     parser.add_argument("--chapter", type=int, help="Render only this chapter number (1..14).")
     parser.add_argument("--workers", type=int, default=1, help="Parallel worker count for chapter builds (default: 1).")
     parser.add_argument("--resume", action="store_true", help="Skip already-rendered chapters whose content hash matches.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.preflight or args.preflight_json:
         report = run_preflight()
@@ -1211,15 +1401,51 @@ def main():
         )
         print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
 
-    if args.short:
-        if not args.video:
-            parser.error("--short requires --video")
-        out = args.out or str(DELIVER_DIR / "ministry_digital_economy_short_1080x1920.mp4")
-        srt_short = DELIVER_DIR / "captions_short.ar.srt"
-        out_path = audio_master.render_vertical_short(
-            args.video, out, subtitles_srt=srt_short if srt_short.exists() else None,
+    if args.short or args.short_4k:
+        is_4k = bool(args.short_4k or args.master)
+        if args.video:
+            # Optional legacy crop/master fallback from an existing rendered video
+            w, h = (2160, 3840) if is_4k else (1080, 1920)
+            out = args.out or str(DELIVER_DIR / f"ministry_digital_economy_short_{w}x{h}.mp4")
+            srt_short = DELIVER_DIR / "captions_short.ar.srt"
+            out_path = audio_master.render_vertical_short(
+                args.video,
+                out,
+                subtitles_srt=srt_short if srt_short.exists() else None,
+                width=w,
+                height=h,
+            )
+            print(f"[build_video] vertical short legacy fallback ({w}x{h}): {out_path}")
+        else:
+            # Default: render directly from the native 9:16 `shorts/` vertical package
+            res_str = "2160,3840" if is_4k else "1080,1920"
+            fps_val = 60 if is_4k else 30
+            out_path = render_native_short(
+                scene_name=args.short_scene,
+                out_path=args.out,
+                resolution=res_str,
+                fps=fps_val,
+            )
+            print(f"[build_video] native 9:16 vertical short ({res_str} @ {fps_val}fps): {out_path}")
+
+    if args.localize:
+        ran = run_localization_and_publish(
+            export_en_captions=True,
+            validate_kit=True,
+            verify_vp9_video=args.video,
         )
-        print(f"[build_video] vertical short (1080x1920): {out_path}")
+        print(f"[build_video] localization/publish: {'completed' if ran else 'skipped (script not present)'}")
+
+    if args.package:
+        pkg_out = args.out or str(DELIVER_DIR / "release_package")
+        packaged = run_delivery_packaging(
+            pkg_out,
+            files=args.package_files,
+            qc_json=args.qc_json,
+            run_localization=not args.localize,
+            verify_vp9_video=args.video,
+        )
+        print(f"[build_video] packaged deliverables -> {packaged}")
 
 
 if __name__ == "__main__":

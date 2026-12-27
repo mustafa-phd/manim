@@ -14,6 +14,9 @@ Acts as the single authoritative local quality gate:
    filter path escaping.
 """
 import argparse
+import ast
+import importlib
+import json
 import os
 import subprocess
 import sys
@@ -23,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-# All 12 authoritative root test suites
+# Core 12 workspace test suites (kept exact for backwards-compatible test_media_and_plates.py contract)
 ROOT_TEST_SUITES = (
     "tests/test_all_shots_4k_backgrounds.py",
     "tests/test_shorts_thumbnails.py",
@@ -39,11 +42,33 @@ ROOT_TEST_SUITES = (
     "tests/test_typography_and_visual_rebuilds.py",
 )
 
+# Extended Wave 3 / Wave 4B root test suites executed alongside ROOT_TEST_SUITES
+EXTENDED_ROOT_TEST_SUITES = (
+    "tests/test_growth_and_localization.py",
+    "tests/test_retention_hook_endscreen.py",
+    "tests/test_cli_security_qc_gate.py",
+)
+
+ALL_ROOT_TEST_SUITES = ROOT_TEST_SUITES + EXTENDED_ROOT_TEST_SUITES
+
 TEMPLATE_TEST_SUITE = "template/tests"
 
 DEFAULT_PYTEST_TIMEOUT = 600
 DEFAULT_TEMPLATE_TIMEOUT = 300
 DEFAULT_FFMPEG_TIMEOUT = 120
+
+# Deterministic 100/100 Quality Gate weights (sum == 100)
+QUALITY_WEIGHTS = {
+    "wcag_contrast": 25,
+    "retention_pacing": 20,
+    "root_pytest": 25,
+    "template_pytest": 15,
+    "core_and_smoke": 15,
+}
+MAX_STATIC_HOLD_SECONDS = 4.0
+STRICT_HOLD_SHOT_FILES = ("shots11_data.py", "shots14_tests.py")
+STRICT_STATIC_HOLD_SECONDS = 1.0
+CORE_MODULES = ("theme", "arabic_text", "audio_master", "build_video", "components", "realmedia")
 
 # Exact WCAG 2.2 sRGB linearization LUT (0.04045 threshold)
 _SRGB_LIN_LUT = tuple(
@@ -360,12 +385,269 @@ def parse_args(argv=None):
         default=[],
         help="Optional video file(s) to screen for WCAG 2.2 SC 2.3.1 general & saturated-red flashes.",
     )
+    parser.add_argument(
+        "--score-json",
+        help="Optional path to write structured 0-100 quality gate breakdown JSON.",
+    )
     return parser.parse_known_args(argv)
 
 
-def main(argv=None):
+# ---------------------------------------------------------------------------
+# Deterministic 100/100 Architectural & Quality Score Gate
+# ---------------------------------------------------------------------------
+
+def check_wcag_contrast():
+    """Verify exhaustive WCAG 2.2 AA contrast across all theme token pairs."""
     import theme
 
+    try:
+        pairs = theme.validate_all_wcag_pairs()
+        return {
+            "name": "wcag_contrast",
+            "ok": True,
+            "detail": f"WCAG 2.2 AA gate passed ({len(pairs)} pairs verified)",
+        }
+    except Exception as exc:
+        return {
+            "name": "wcag_contrast",
+            "ok": False,
+            "detail": f"WCAG 2.2 AA gate failed: {exc}",
+        }
+
+
+def check_retention_pacing(
+    repo_root=REPO_ROOT,
+    max_static_hold=MAX_STATIC_HOLD_SECONDS,
+    strict_files=STRICT_HOLD_SHOT_FILES,
+    strict_limit=STRICT_STATIC_HOLD_SECONDS,
+):
+    """AST audit of static `self.wait(duration)` holds across all `shots*.py` modules."""
+    root = Path(repo_root)
+    shot_files = sorted(root.glob("shots*.py"))
+    violations = []
+    waits_checked = 0
+
+    for sf in shot_files:
+        tree = ast.parse(sf.read_text(encoding="utf-8"), filename=str(sf))
+        limit = strict_limit if sf.name in strict_files else max_static_hold
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "wait"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, (int, float))
+                and not isinstance(node.args[0].value, bool)
+            ):
+                waits_checked += 1
+                val = float(node.args[0].value)
+                if val > limit:
+                    violations.append(f"{sf.name}:{node.lineno} wait({val}s) > {limit}s")
+
+    ok = len(shot_files) > 0 and not violations
+    detail = (
+        f"{len(shot_files)} shot modules audited ({waits_checked} static waits, 0 > ceiling)"
+        if ok
+        else (
+            "No shots*.py files found"
+            if not shot_files
+            else f"{len(violations)} static-hold violation(s): {', '.join(violations[:5])}"
+        )
+    )
+    return {
+        "name": "retention_pacing",
+        "ok": ok,
+        "detail": detail,
+        "violations": violations,
+    }
+
+
+def check_core_and_smoke(
+    *,
+    shots=None,
+    modified_only=True,
+    all_smoke=False,
+    base_ref=None,
+    flash_videos=(),
+    repo_root=REPO_ROOT,
+):
+    """Verify core pipeline modules import cleanly, modified-shot smoke policy resolves
+    without re-rendering unmodified shots, and any requested flash screens pass."""
+    import build_video
+
+    errors = []
+    for mod_name in CORE_MODULES:
+        try:
+            importlib.import_module(mod_name)
+        except Exception as exc:
+            errors.append(f"import {mod_name}: {exc}")
+
+    smoke_targets = []
+    try:
+        smoke_targets = build_video.resolve_smoke_targets(
+            shots=shots,
+            modified_only=modified_only and not all_smoke and not shots,
+            base_ref=base_ref,
+            repo_root=repo_root,
+        )
+    except Exception as exc:
+        errors.append(f"smoke target resolution: {exc}")
+
+    for video_path in flash_videos or ():
+        try:
+            fl = flash_screen(video_path)
+            if not fl["pass"]:
+                errors.append(
+                    f"flash violation in {video_path} "
+                    f"(general={fl['general_flash']['max_transitions_in_1s']}, "
+                    f"red={fl['red_flash']['max_transitions_in_1s']})"
+                )
+        except Exception as exc:
+            errors.append(f"flash screen {video_path}: {exc}")
+
+    ok = not errors
+    if ok:
+        smoke_note = (
+            f"{len(smoke_targets)} target(s) resolved"
+            if smoke_targets
+            else "0 modified shots (unmodified shots skipped)"
+        )
+        detail = f"{len(CORE_MODULES)} core modules ready; smoke policy ok ({smoke_note})"
+    else:
+        detail = "; ".join(errors)
+    return {
+        "name": "core_and_smoke",
+        "ok": ok,
+        "detail": detail,
+        "smoke_targets": [t[1] for t in smoke_targets],
+    }
+
+
+def compute_quality_score(check_results, weights=QUALITY_WEIGHTS):
+    """Compute deterministic 0..100 quality score and structured breakdown from check results."""
+    by_name = {c["name"]: c for c in check_results}
+    breakdown = []
+    total_score = 0
+    max_score = sum(weights.values())
+
+    for name, max_pts in weights.items():
+        rec = by_name.get(name, {"ok": False, "detail": "check did not run"})
+        ok = bool(rec.get("ok"))
+        pts = max_pts if ok else 0
+        total_score += pts
+        breakdown.append({
+            "name": name,
+            "points": pts,
+            "max_points": max_pts,
+            "ok": ok,
+            "detail": rec.get("detail", ""),
+        })
+
+    return {
+        "score": total_score,
+        "max_score": max_score,
+        "passed": total_score == max_score,
+        "breakdown": breakdown,
+    }
+
+
+def format_quality_score_report(report):
+    """Format the structured 0-100 quality gate breakdown for console output."""
+    lines = [
+        "-" * 72,
+        f"QUALITY GATE SCORE: {report['score']}/{report['max_score']} "
+        f"({'PASS' if report['passed'] else 'FAIL'})",
+        "-" * 72,
+    ]
+    for item in report["breakdown"]:
+        tag = "PASS" if item["ok"] else "FAIL"
+        lines.append(
+            f"  [{tag}] {item['name']:18s} {item['points']:2d}/{item['max_points']:2d}  {item['detail']}"
+        )
+    lines.append("-" * 72)
+    return "\n".join(lines)
+
+
+def _run_subprocess(cmd, *, cwd=None, env=None, timeout=DEFAULT_PYTEST_TIMEOUT):
+    return subprocess.run(cmd, cwd=cwd, env=env, timeout=timeout)
+
+
+def evaluate_quality_gate(
+    *,
+    env,
+    extra_pytest_args=(),
+    shots=None,
+    modified_only=True,
+    all_smoke=False,
+    base_ref=None,
+    flash_videos=(),
+    repo_root=REPO_ROOT,
+    run_fn=_run_subprocess,
+):
+    """Run all quality gate dimensions and return the deterministic 0-100 score report."""
+    root = Path(repo_root)
+    checks = [
+        check_wcag_contrast(),
+        check_retention_pacing(repo_root=root),
+        check_core_and_smoke(
+            shots=shots,
+            modified_only=modified_only,
+            all_smoke=all_smoke,
+            base_ref=base_ref,
+            flash_videos=flash_videos,
+            repo_root=root,
+        ),
+    ]
+
+    # Root pytest suites (core 12 + extended Wave 3 / Wave 4B suites)
+    root_cmd = [
+        sys.executable, "-m", "pytest", "-v",
+        *[str(root / suite) for suite in ALL_ROOT_TEST_SUITES],
+        *extra_pytest_args,
+    ]
+    res_root = run_fn(
+        root_cmd,
+        cwd=str(root),
+        env=env,
+        timeout=DEFAULT_PYTEST_TIMEOUT,
+    )
+    checks.append({
+        "name": "root_pytest",
+        "ok": res_root.returncode == 0,
+        "detail": (
+            f"All {len(ALL_ROOT_TEST_SUITES)} root pytest suites passed"
+            if res_root.returncode == 0
+            else f"Root pytest exited with code {res_root.returncode}"
+        ),
+    })
+
+    # Isolated template pytest suite (avoids template/brand/theme.py collision with root theme.py)
+    tpl_cmd = [
+        sys.executable, "-m", "pytest", "-v",
+        str(root / TEMPLATE_TEST_SUITE),
+        *extra_pytest_args,
+    ]
+    res_tpl = run_fn(
+        tpl_cmd,
+        cwd=str(root),
+        env=env,
+        timeout=DEFAULT_TEMPLATE_TIMEOUT,
+    )
+    checks.append({
+        "name": "template_pytest",
+        "ok": res_tpl.returncode == 0,
+        "detail": (
+            "Template pytest suite passed"
+            if res_tpl.returncode == 0
+            else f"Template pytest exited with code {res_tpl.returncode}"
+        ),
+    })
+
+    return compute_quality_score(checks)
+
+
+def main(argv=None):
     args, extra_pytest_args = parse_args(argv)
     env = build_qc_env(
         shots=args.shots,
@@ -375,26 +657,8 @@ def main(argv=None):
     )
 
     print("=" * 72)
-    print("Alfarqadi Institutional Arabic Manim Pipeline — Local Sandbox QC")
+    print("Alfarqadi Institutional Arabic Manim Pipeline — Local Sandbox QC (100/100 Gate)")
     print("=" * 72)
-
-    # 1. Exhaustive WCAG 2.2 AA contrast validation (zero blind spots)
-    wcag_results = theme.validate_all_wcag_pairs()
-    print(f"[QC] WCAG 2.2 AA contrast gate PASSED ({len(wcag_results)} pairs verified)")
-
-    # 2. Optional streaming RGB24 flash screening (fails hard on violation)
-    for video_path in args.flash_screen:
-        fl = flash_screen(video_path)
-        if not fl["pass"]:
-            print(
-                f"\n[QC FAILED] WCAG 2.2 SC 2.3.1 flash violation in {video_path}: "
-                f"general={fl['general_flash']} red={fl['red_flash']}"
-            )
-            sys.exit(1)
-        print(
-            f"[QC] Flash screen PASSED for {video_path} "
-            f"(frames={fl['frames_analyzed']}, max_transitions_1s={fl['max_transitions_in_1s']})"
-        )
 
     if env.get("MANIM_SMOKE_SHOTS"):
         print(f"[QC] Smoke render filter: explicit shots ({env['MANIM_SMOKE_SHOTS']})")
@@ -404,39 +668,29 @@ def main(argv=None):
     else:
         print("[QC] Smoke render filter: all default smoke targets (--all-smoke)")
 
-    # 3. Run all 12 root workspace test suites
-    root_cmd = [
-        sys.executable, "-m", "pytest", "-v",
-        *[str(REPO_ROOT / suite) for suite in ROOT_TEST_SUITES],
-        *extra_pytest_args,
-    ]
-    res_root = subprocess.run(
-        root_cmd,
-        cwd=str(REPO_ROOT),
+    report = evaluate_quality_gate(
         env=env,
-        timeout=DEFAULT_PYTEST_TIMEOUT,
+        extra_pytest_args=extra_pytest_args,
+        shots=args.shots,
+        modified_only=args.modified_only,
+        all_smoke=args.all_smoke,
+        base_ref=args.base_ref,
+        flash_videos=args.flash_screen,
+        repo_root=REPO_ROOT,
     )
-    if res_root.returncode != 0:
-        print("\n[QC FAILED] Root workspace test suite failed.")
-        sys.exit(res_root.returncode)
 
-    # 4. Run template/tests/ in an isolated pytest subprocess (avoids theme/components collision)
-    tpl_cmd = [
-        sys.executable, "-m", "pytest", "-v",
-        str(REPO_ROOT / TEMPLATE_TEST_SUITE),
-        *extra_pytest_args,
-    ]
-    res_tpl = subprocess.run(
-        tpl_cmd,
-        cwd=str(REPO_ROOT),
-        env=env,
-        timeout=DEFAULT_TEMPLATE_TIMEOUT,
-    )
-    if res_tpl.returncode != 0:
-        print("\n[QC FAILED] Template test suite failed.")
-        sys.exit(res_tpl.returncode)
+    print(format_quality_score_report(report))
 
-    print("\n[QC PASSED] All WCAG, flash, root (12), and template test suites passed.")
+    if args.score_json:
+        out_p = Path(args.score_json)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if report["score"] < 100 or not report["passed"]:
+        print(f"\n[QC FAILED] Quality gate score {report['score']}/100 < 100.")
+        sys.exit(1)
+
+    print(f"\n[QC PASSED] 100/100 Quality Gate verified ({len(ALL_ROOT_TEST_SUITES)} root + template suites).")
 
 
 if __name__ == "__main__":

@@ -30,8 +30,11 @@ STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
 }
 
 
-def run(cmd, check=True):
-    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+DEFAULT_FFMPEG_TIMEOUT = 120
+
+
+def run(cmd, check=True, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     if check and p.returncode:
         sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{p.stderr[-1500:]}")
     return p
@@ -268,7 +271,7 @@ def analyze_rgb_frames(
     }
 
 
-def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90):
+def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Yield raw RGB24 frames from ffmpeg in O(1) memory (never loads full video into RAM)."""
     frame_bytes = width * height * 3
     p = subprocess.Popen(
@@ -298,7 +301,12 @@ def _stream_rgb24_frames(path, sample_fps=12, width=160, height=90):
     finally:
         if p.stdout is not None:
             p.stdout.close()
-        p.wait()
+        try:
+            p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=5)
+            raise
 
 
 def flash_screen(path, sample_fps=12, max_transitions_per_s=6, width=160, height=90):
@@ -310,10 +318,14 @@ def flash_screen(path, sample_fps=12, max_transitions_per_s=6, width=160, height
     )
 
 
-def opening_frame_uniform(path):
+def opening_frame_uniform(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """True when frame 0 is one flat colour (an empty opening). Brand marks or background motion make it non-uniform."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
-                          "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
+         "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        capture_output=True,
+        timeout=timeout,
+    ).stdout
     if len(raw) != 160 * 90:
         return False
     mean = sum(raw) / len(raw)
@@ -448,12 +460,16 @@ def main():
     status = "FAIL" if any(l == "FAIL" for l, _ in findings) else ("WARN" if findings else "PASS")
     result = {"file": str(a.file), "standard": a.standard, "status": status, "facts": facts,
               "findings": [{"level": l, "text": t} for l, t in findings]}
-    Path(a.json).write_text(json.dumps(result, ensure_ascii=False, indent=1))
+    json_out = Path(a.json)
+    json_out.parent.mkdir(parents=True, exist_ok=True)
+    json_out.write_text(json.dumps(result, ensure_ascii=False, indent=1))
     lines = [f"# QC report: {Path(a.file).name}", "", f"**Status: {status}**  (standard: {a.standard})", "", "## Facts"]
     lines += [f"- {k}: {val}" for k, val in facts.items()]
     lines += ["", "## Findings"] + ([f"- **{l}** {t}" for l, t in findings] or ["- none"])
     lines += ["", "Visual audit still required: view 1 frame/s at full resolution (`--frames`)."]
-    Path(a.report).write_text("\n".join(lines) + "\n")
+    report_out = Path(a.report)
+    report_out.parent.mkdir(parents=True, exist_ok=True)
+    report_out.write_text("\n".join(lines) + "\n")
     print(json.dumps({"status": status, "findings": result["findings"]}, ensure_ascii=False, indent=1))
     sys.exit(1 if status == "FAIL" else 0)
 
