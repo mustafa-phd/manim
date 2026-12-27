@@ -5,13 +5,13 @@ while enforcing WCAG 2.2 AA contrast and RTL visual hierarchy.
 """
 import math
 
-from manim import DOWN, LEFT, OUT, RIGHT, UP, Group, Line, Prism, RoundedRectangle, VGroup
+from manim import DOWN, OUT, RIGHT, Group, Line, Prism, RoundedRectangle, VGroup
 
 from components.badges import (CORAL, CREAM, GOLD, SKY, big, bignum, deep_icon,
                                divider, emblem_medallion, ensure_contrast,
                                institutional_seal, pct_num)
-from components.plates import atomic_save_image  # noqa: F401
-from theme import C
+from components.plates import atomic_save_image as atomic_save_image
+from components.tokens import C
 
 
 def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=True, depth_3d=False):
@@ -51,7 +51,7 @@ def _build_card_shell(width, height, radius, fill, opacity, accent, *, bevel=Tru
 
 
 def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
-              width=4.4, min_height=2.2, fill="#12002B", opacity=0.92,
+              width=4.4, min_height=2.2, fill=C.BG, opacity=0.92,
               title_size=46, sub_size=34, radius=0.22, bevel=True, depth_3d=False):
     """Parameterized institutional Arabic info card with optional icon, subtitle, and 3D bevel."""
     fg_title = ensure_contrast(CREAM, fill)
@@ -61,13 +61,13 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
     t_mob = big(title, size=title_size, color=fg_title)
     max_inner = width - 0.65
     if t_mob.width > max_inner and t_mob.width > 0:
-        t_mob.scale(max_inner / t_mob.width)
+        t_mob.scale_to_fit_width(max_inner)
     parts.append(t_mob)
     if subtitle:
         parts.append(divider(color=accent, width=min(1.6, max_inner * 0.45)))
-        s_mob = big(subtitle, size=sub_size, color=ensure_contrast("#E6DEFF", fill))
+        s_mob = big(subtitle, size=sub_size, color=ensure_contrast(C.TEXT_LAVENDER, fill))
         if s_mob.width > max_inner and s_mob.width > 0:
-            s_mob.scale(max_inner / s_mob.width)
+            s_mob.scale_to_fit_width(max_inner)
         parts.append(s_mob)
     content = VGroup(*parts).arrange(DOWN, buff=0.22)
     h = max(min_height, content.height + 0.65)
@@ -79,7 +79,7 @@ def info_card(title, subtitle=None, accent=GOLD, icon_name=None,
 
 
 def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
-              width=4.2, min_height=2.5, fill="#12002B", opacity=0.92,
+              width=4.2, min_height=2.5, fill=C.BG, opacity=0.92,
               num_size=110, label_size=42, radius=0.24, bevel=True, depth_3d=False):
     """Parameterized KPI / statistic card with BiDi-immune percentage option, WCAG contrast, and 3D bevel."""
     val_str = str(value)
@@ -88,16 +88,16 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     num_mob = pct_num(val_str, size=num_size, color=num_color) if use_pct else bignum(val_str, size=num_size, color=num_color)
     max_inner = width - 0.6
     if num_mob.width > max_inner and num_mob.width > 0:
-        num_mob.scale(max_inner / num_mob.width)
+        num_mob.scale_to_fit_width(max_inner)
     parts = [num_mob]
     if unit:
         u_mob = big(unit, size=max(38, int(label_size * 0.9)), color=ensure_contrast(CREAM, fill))
         if u_mob.width > max_inner and u_mob.width > 0:
-            u_mob.scale(max_inner / u_mob.width)
+            u_mob.scale_to_fit_width(max_inner)
         parts.append(u_mob)
     l_mob = big(label, size=max(38, label_size), color=ensure_contrast(CREAM, fill))
     if l_mob.width > max_inner and l_mob.width > 0:
-        l_mob.scale(max_inner / l_mob.width)
+        l_mob.scale_to_fit_width(max_inner)
     parts.append(l_mob)
     content = VGroup(*parts).arrange(DOWN, buff=0.2)
     h = max(min_height, content.height + 0.65)
@@ -108,7 +108,7 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     return Group(bg, content)
 
 
-def compare_card(right_title, left_title, right_accent=GOLD, left_accent="#FB7185",
+def compare_card(right_title, left_title, right_accent=GOLD, left_accent=CORAL,
                  right_sub=None, left_sub=None, card_width=5.4, buff=0.55,
                  bevel=True, depth_3d=False):
     """Side-by-side RTL comparison pair (first/right card lands on the right)."""
@@ -160,7 +160,7 @@ def decree_card(kicker, hero_prefix, hero_number,
                 seal_text=None, seal_icon="shield-slash-fill",
                 kicker_icon=None, hero_emblem=None,
                 accent=GOLD, seal_accent=CORAL, width=10.6,
-                fill="#110428", opacity=0.90, radius=0.26):
+                fill=C.SURFACE_CARD, opacity=0.90, radius=0.26):
     """Architectural dark-indigo institutional decree card (100% relational RTL layout).
 
     Returns a dict with named layers (`shell`, `meta`, `hero`, `seal`, `card`) so
@@ -169,7 +169,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     """
     inner_w = width - 1.10
     fg_main = ensure_contrast(CREAM, fill)
-    fg_muted = ensure_contrast("#D9D0F2", fill)
+    fg_muted = ensure_contrast(C.TEXT_SOFT, fill)
 
     # 1. Top RTL meta bar: primary issuer right (with optional duotone icon), secondary reference left
     kicker_txt = big(kicker, size=36, color=accent)
@@ -179,7 +179,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     else:
         kicker_mob = kicker_txt
     if kicker_mob.width > inner_w * 0.52:
-        kicker_mob.scale((inner_w * 0.52) / kicker_mob.width)
+        kicker_mob.scale_to_fit_width(inner_w * 0.52)
 
     meta_items = [kicker_mob]
     if secondary_prefix or secondary_number:
@@ -190,7 +190,7 @@ def decree_card(kicker, hero_prefix, hero_number,
             sec_parts.append(big(secondary_prefix, size=32, color=fg_muted))
         sec_mob = VGroup(*sec_parts).arrange(RIGHT, buff=0.18)
         if sec_mob.width > inner_w * 0.44:
-            sec_mob.scale((inner_w * 0.44) / sec_mob.width)
+            sec_mob.scale_to_fit_width(inner_w * 0.44)
         meta_items.append(sec_mob)
     else:
         sec_mob = None
@@ -209,7 +209,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     else:
         hero_mob = VGroup(hero_num, hero_word).arrange(RIGHT, buff=0.38)
     if hero_mob.width > inner_w * 0.88:
-        hero_mob.scale((inner_w * 0.88) / hero_mob.width)
+        hero_mob.scale_to_fit_width(inner_w * 0.88)
 
     # 3. Bottom institutional status seal
     seal_mob = None
@@ -230,7 +230,7 @@ def decree_card(kicker, hero_prefix, hero_number,
     # Architectural glass backing + drop shadow + crisp top accent bar
     shadow = RoundedRectangle(
         corner_radius=radius, width=width + 0.08, height=total_h + 0.08,
-        fill_color="#050010", fill_opacity=0.62, stroke_width=0,
+        fill_color=C.BG_VOID, fill_opacity=0.62, stroke_width=0,
     ).shift([0.12, -0.14, 0])
     bg = RoundedRectangle(
         corner_radius=radius, width=width, height=total_h,

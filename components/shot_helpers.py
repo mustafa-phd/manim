@@ -44,10 +44,8 @@ from manim import (
 from manim.animation.numbers import ChangeDecimalToValue
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
-from arabic_text import ar, load_kufi_pil_font, pop_in, write_rtl
+from components.arabic import ar, load_kufi_pil_font, pop_in, write_rtl
 from components.badges import (
-    CORAL,
-    CREAM,
     GOLD,
     SKY,
     TEAL,
@@ -55,7 +53,6 @@ from components.badges import (
     bignum as _common_bignum,
     headline,
     icon,
-    num,
     qmark,
 )
 from components.cards import paper_sheet
@@ -76,19 +73,13 @@ from components.plates import (
     DEFAULT_H,
     DEFAULT_W,
     INDIGO_RGB,
+    ChapterPlateEngine as _BaseChapterPlateEngine,
     atomic_save_image,
-    build_plate_mob,
     cache_key,
-    cover_crop,
-    finish_plate_image,
-    grade_image,
     make_photo_card,
-    open_asset_rgb,
-    scrim_image,
-    vignette_image,
 )
-from realmedia import bg, render_glow_plate, render_phone_plate
-from theme import C, EASE, ensure_contrast
+from components.realmedia import bg, render_glow_plate, render_phone_plate
+from components.tokens import C, EASE, ensure_contrast, hex_to_rgb
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
 W, H = DEFAULT_W, DEFAULT_H
@@ -96,52 +87,16 @@ VER = "mustafa-dec26-4k"
 
 
 def _rgb(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
-    if isinstance(color, str):
-        hx = color.lstrip("#")
-        return (int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16))
-    return color
+    return hex_to_rgb(color) if isinstance(color, str) else color
 
 
-class ChapterPlateEngine:
-    """Parameterized 4K (3840x2160) plate & photo-card builder for a chapter family."""
+class ChapterPlateEngine(_BaseChapterPlateEngine):
+    """Parameterized 4K (3840x2160) plate & photo-card builder for a chapter family.
 
-    def __init__(self, subdir: str, cache_subdir: str = "graded", center_mode: bool = False):
-        self.subdir = subdir
-        self.assets_dir = REAL_ROOT / subdir if subdir else REAL_ROOT
-        self.cache_dir = self.assets_dir / cache_subdir
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.center_mode = center_mode
-
-    def open(self, name: str) -> Image.Image:
-        return open_asset_rgb(self.assets_dir, self.subdir, name)
-
-    def key(self, prefix: str, params: object) -> str:
-        return f"{cache_key(prefix, (W, H, params))}.jpg"
-
-    def cover(self, img: Image.Image, w: int, h: int, focus: tuple[float, float] = (0.5, 0.5),
-              zoom: float = 1.0) -> Image.Image:
-        return cover_crop(img, w, h, focus=focus, zoom=zoom, center_mode=self.center_mode)
-
-    def grade(self, img: Image.Image, darken: float = 0.55, tint: float = 0.34,
-              sat: float = 1.14, con: float = 1.09, sharpen: bool = False) -> Image.Image:
-        return grade_image(img, darken=darken, tint=tint, sat=sat, con=con,
-                           tint_rgb=INDIGO_RGB, sharpen=sharpen)
-
-    def vignette(self, img: Image.Image, strength: float = 0.5, blur_div: int = 8) -> Image.Image:
-        return vignette_image(img, strength=strength, blur_div=blur_div)
-
-    def scrim(self, img: Image.Image, side: str, strength: float, frac: float) -> Image.Image:
-        return scrim_image(img, side, strength, frac)
-
-    def finish(self, img: Image.Image,
-               scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.75, 0.45), ("top", 0.55, 0.32)),
-               vignette_strength: float = 0.5) -> Image.Image:
-        return finish_plate_image(img, scrims=scrims, vignette_strength=vignette_strength)
-
-    def mob(self, img: Image.Image | None, key: str, width: float | None = None,
-            height: float | None = None, quality: int = 92, z_index: int | None = None):
-        return build_plate_mob(img, self.cache_dir / key, width=width, height=height,
-                               quality=quality, z_index=z_index)
+    Subclasses `components.plates.ChapterPlateEngine` (cache-before-build, vectorized
+    bleed/split, SHA-256 source fingerprints) and adds chapter-specific studio helpers
+    (`plate2`, `ext_plate`, `glow_mob`, `photo_card_rounded`, `photo_card_framed`).
+    """
 
     def obj_mob(self, img: Image.Image, key: str, width: float):
         out = self.cache_dir / key
@@ -178,88 +133,23 @@ class ChapterPlateEngine:
         return self._prep_image(name, darken=darken, tint=tint, focus=focus, zoom=zoom,
                                 sat=sat, blur=blur, crop=crop)
 
-    def plate(self, name: str, darken: float = 0.55, tint: float = 0.34,
-              focus: tuple[float, float] = (0.5, 0.5), sat: float = 1.14,
-              scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.88, 0.55), ("top", 0.62, 0.38)),
-              zoom: float = 1.0, blur: float = 0, sharpen: bool = False,
-              z_index: int | None = None):
-        key = self.key(f"p_{Path(name).stem}", (darken, tint, focus, sat, scrims, zoom, blur, sharpen))
-        if (self.cache_dir / key).exists():
-            return self.mob(None, key, z_index=z_index)
-        img = self._prep_image(name, darken=darken, tint=tint, focus=focus, zoom=zoom,
-                               sat=sat, blur=blur, sharpen=sharpen)
-        return self.mob(self.finish(img, scrims), key, z_index=z_index)
-
     def ext_plate(self, rel: str, darken: float = 0.66, tint: float = 0.28,
                   focus: tuple[float, float] = (0.5, 0.5), sat: float = 1.16,
                   scrims: tuple[tuple[str, float, float], ...] = (("bottom", 0.82, 0.46), ("top", 0.58, 0.34)),
                   zoom: float = 1.0, blur: float = 0, crop: tuple[float, float, float, float] | None = None,
                   con: float = 1.10):
-        key = self.key("xp_" + rel.replace("/", "_"),
-                       (darken, tint, focus, sat, scrims, zoom, blur, crop, con))
+        src_path = self.resolve_source_path(rel)
+        key = self.key(
+            "xp_" + rel.replace("/", "_"),
+            (darken, tint, focus, sat, scrims, zoom, blur, crop, con),
+            source_path=src_path,
+        )
         if (self.cache_dir / key).exists():
             return self.mob(None, key)
         img = self._prep_image(rel, darken=darken, tint=tint, focus=focus, zoom=zoom,
                                sat=sat, blur=blur, crop=crop, con=con)
         img = self.glow_at(img, int(W * 0.78), int(H * 0.22), 900, (255, 190, 110), 42)
         img = self.glow_at(img, int(W * 0.14), int(H * 0.9), 800, (70, 90, 200), 36)
-        return self.mob(self.finish(img, scrims), key)
-
-    def bleed(self, name: str, side: str = "right", frac: float = 0.58,
-              darken: float = 0.72, tint: float = 0.22,
-              focus: tuple[float, float] = (0.5, 0.5), zoom: float = 1.0,
-              blur: float = 0, z_index: int | None = None):
-        key = self.key(f"b_{Path(name).stem}", (side, frac, darken, tint, focus, zoom, blur))
-        if (self.cache_dir / key).exists():
-            return self.mob(None, key, z_index=z_index)
-        base_img = Image.new("RGB", (W, H), (14, 1, 36))
-        bd = ImageDraw.Draw(base_img)
-        for x in range(W):
-            t = x / W
-            bd.line([x, 0, x, H], fill=(int(13 + 20 * t), int(1 + 7 * t), int(34 + 30 * t)))
-        pw = int(W * frac)
-        ph = self.grade(self.cover(self.open(name), pw, H, focus, zoom), darken, tint, sat=1.18)
-        if blur:
-            ph = ph.filter(ImageFilter.GaussianBlur(blur))
-        mask = Image.new("L", (pw, H), 0)
-        md = ImageDraw.Draw(mask)
-        for x in range(pw):
-            t = x / pw
-            a = min(1.0, t / 0.36) if side == "right" else min(1.0, (1 - t) / 0.36)
-            md.line([x, 0, x, H], fill=int(255 * a * a))
-        base_img.paste(ph, (W - pw if side == "right" else 0, 0), mask.filter(ImageFilter.GaussianBlur(24)))
-        return self.mob(self.finish(base_img, (("bottom", 0.7, 0.4), ("top", 0.5, 0.32))), key, z_index=z_index)
-
-    def split_rel(self, right_rel: str, left_rel: str, darken: float = 0.66, tint: float = 0.28,
-                  seam: float = 0.5, rfocus: tuple[float, float] = (0.5, 0.5),
-                  lfocus: tuple[float, float] = (0.5, 0.5), rzoom: float = 1.0, lzoom: float = 1.0,
-                  rsat: float = 1.16, lsat: float = 1.16, rblur: float = 0, lblur: float = 0,
-                  scrims: tuple[tuple[str, float, float], ...] = (("top", 0.62, 0.36), ("bottom", 0.86, 0.46))):
-        key = self.key(
-            "xs_" + right_rel.replace("/", "_") + "_" + left_rel.replace("/", "_"),
-            (darken, tint, seam, rfocus, lfocus, rzoom, lzoom, rsat, lsat, rblur, lblur, scrims),
-        )
-        if (self.cache_dir / key).exists():
-            return self.mob(None, key)
-
-        def _side(rel, focus, zoom, sat, blur):
-            im = self.cover(self.open(rel), W, H, focus, zoom)
-            if blur:
-                im = im.filter(ImageFilter.GaussianBlur(blur))
-            return self.grade(im, darken, tint, sat)
-
-        r_img = _side(right_rel, rfocus, rzoom, rsat, rblur)
-        l_img = _side(left_rel, lfocus, lzoom, lsat, lblur)
-        mask = Image.new("L", (W, H), 0)
-        ImageDraw.Draw(mask).rectangle([int(W * seam), 0, W, H], fill=255)
-        img = Image.composite(r_img, l_img, mask.filter(ImageFilter.GaussianBlur(46)))
-        seam_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(seam_layer).rectangle(
-            [int(W * seam) - 26, 0, int(W * seam) + 26, H], fill=(4, 0, 16, 120)
-        )
-        img = Image.alpha_composite(
-            img.convert("RGBA"), seam_layer.filter(ImageFilter.GaussianBlur(30))
-        ).convert("RGB")
         return self.mob(self.finish(img, scrims), key)
 
     def plate2(self, name: str, focus: tuple[float, float] = (0.5, 0.5), darken: float = 0.82,
@@ -1064,7 +954,7 @@ def show_shot(scene, shot_id: str, plate_mob, head, steps: list):
     logo = header()
     if head is not None:
         if head.width > HEADLINE_MAX_WIDTH:
-            head.scale(HEADLINE_MAX_WIDTH / head.width)
+            head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
         head.to_edge(UP, buff=0.42)
         head.set_x(0.55)
     mobs = [m for _, m, _ in steps if m is not None]
@@ -1309,7 +1199,7 @@ def cine_graph(scene, plate_mob, head, chunks: list, motion=None, cues=None, sho
     if head is None:
         head = Dot(radius=0.01).set_opacity(0)
     if head.width > HEADLINE_MAX_WIDTH:
-        head.scale(HEADLINE_MAX_WIDTH / head.width)
+        head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
     head.to_edge(UP, buff=0.42)
     head.set_x(0.55)
     if not getattr(scene, "animate_mode", False):

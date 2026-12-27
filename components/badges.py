@@ -8,11 +8,11 @@ import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
+from manim import (BOLD, DOWN, RIGHT, UP, Circle, Group, Line,
                    MarkupText, RoundedRectangle, SVGMobject, VGroup)
 
-from arabic_text import AR_FONT, ar
-from theme import C, HEADLINE_MAX_WIDTH, best_text_color, ensure_contrast
+from components.arabic import AR_FONT, ar
+from components.tokens import C, HEADLINE_MAX_WIDTH, best_text_color, ensure_contrast
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS = REPO_ROOT / "icons" / "bootstrap"
@@ -238,7 +238,7 @@ def headline(text, size=52, color=C.TEXT, max_width=HEADLINE_MAX_WIDTH):
     safe_color = _text_color(color, C.BG)
     mob = ar(text, size=size, color=safe_color)
     if mob.width > max_width and mob.width > 0:
-        mob.scale(max_width / mob.width)
+        mob.scale_to_fit_width(max_width)
     return mob
 
 
@@ -276,7 +276,7 @@ def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
     safe_accent = _ui_color(accent, fill)
     txt = big(label_text, size=size, color=fg, bg=fill)
     if txt.width > max_width and txt.width > 0:
-        txt.scale(max_width / txt.width)
+        txt.scale_to_fit_width(max_width)
     if icon_name:
         ic = deep_icon(icon_name, safe_accent, height=max(0.42, txt.height * 1.1), bg=fill)
         content = VGroup(txt, ic).arrange(RIGHT, buff=0.22)
@@ -296,7 +296,7 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
     safe_accent = _ui_color(accent, fill)
     txt = big(label_text, size=size, color=fg, bg=fill)
     if txt.width > max_width and txt.width > 0:
-        txt.scale(max_width / txt.width)
+        txt.scale_to_fit_width(max_width)
     if icon_name:
         ic = deep_icon(icon_name, safe_accent, height=max(0.46, txt.height * 1.05), bg=fill)
         content = VGroup(txt, ic).arrange(RIGHT, buff=0.24)
@@ -337,7 +337,7 @@ def bottom_note(text, y, color=SKY, max_width=10.9, size=56):
     safe_border = _ui_color(color, C.SHADOW)
     note = big(text, size=size, color=fg, bg=C.SHADOW)
     if note.width > max_width and note.width > 0:
-        note.scale(max_width / note.width)
+        note.scale_to_fit_width(max_width)
     note.move_to([0, y, 0])
     return hero_plaque(note, safe_border, pad_x=0.45, pad_y=0.20)
 
@@ -347,7 +347,7 @@ def secondary_lines(lines, color=GOLD, max_width=4.5, size=54, text_color=CREAM,
     safe_text = _text_color(text_color, C.BG)
     mob = VGroup(*[big(t, size=size, color=safe_text, bg=C.BG) for t in lines]).arrange(DOWN, buff=buff)
     if mob.width > max_width and mob.width > 0:
-        mob.scale(max_width / mob.width)
+        mob.scale_to_fit_width(max_width)
     return mob
 
 

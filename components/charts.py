@@ -14,12 +14,12 @@ import numpy as np
 from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Cylinder, DecimalNumber,
                    Group, Line3D, Prism, Sphere, Text, VGroup)
 
-from arabic_text import AR_FONT
+from components.arabic import AR_FONT
 from components.badges import big, bignum, pct_num
 from components.three_d import (_apply_tilt, _extruded_arc_3d, bar_chart_3d,
                                 frame_3d_safe, institutional_plaque_3d,
                                 radial_gauge_3d)
-from theme import C, MIN_FONT_SIZE, ensure_contrast
+from components.tokens import C, MIN_FONT_SIZE, ensure_contrast
 
 _UI_TRACK_FALLBACKS = (C.TRACK, C.BORDER, C.SLATE_LIGHT, C.CREAM)
 _DEFAULT_SERIES_PALETTE = (C.GOLD, C.ACCENT, C.TEAL, C.CORAL, C.VIOLET)
@@ -252,7 +252,7 @@ def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
         lbl = pct_num(str(center_label), size=56, color=lbl_fg)
         max_inner = inner_radius * 1.55
         if lbl.width > max_inner and lbl.width > 0:
-            lbl.scale(max_inner / lbl.width)
+            lbl.scale_to_fit_width(max_inner)
         lbl.move_to([0.0, 0.0, depth * 0.45])
         res = Group(grp, lbl)
         _apply_tilt(res, tilt_deg)
@@ -593,7 +593,7 @@ def rtl_timeline_3d(
             lbl_grp = VGroup(*text_parts).arrange(DOWN, buff=0.12)
             max_lbl_w = max(1.8, step_w * 0.88)
             if lbl_grp.width > max_lbl_w and lbl_grp.width > 0:
-                lbl_grp.scale(max_lbl_w / lbl_grp.width)
+                lbl_grp.scale_to_fit_width(max_lbl_w)
             y_offset = sign * (pillar_height + 0.42 + lbl_grp.height / 2.0)
             lbl_grp.move_to([x, y_offset, depth * 0.55])
             labels_grp.add(lbl_grp)
