@@ -10,10 +10,11 @@ on:
         required: true
         type: string
 
-# Serialize merges per repository + base branch without cancelling in-flight merges
-# on other PRs, eliminating concurrent-PR BEHIND stampedes.
+# Per-PR concurrency group ensures 3+ simultaneous PRs against main are never
+# silently dropped by GitHub Actions' 1-running + 1-pending group limit, while
+# preventing duplicate overlapping runs for the same PR.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.repository }}-${{ github.event.pull_request.base.ref || 'main' }}
+  group: ${{ github.workflow }}-${{ github.repository }}-${{ github.event.pull_request.base.ref || 'main' }}-pr-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -183,8 +184,8 @@ jobs:
               exit 0
             fi
             if [ "$mergeable" = "CONFLICTING" ] || [ "$merge_state" = "DIRTY" ]; then
-              echo "::warning title=Auto-merge skipped (merge conflict)::PR #${PR_NUMBER} cannot be auto-merged due to merge conflicts (mergeable=${mergeable}, mergeStateStatus=${merge_state}). Resolve conflicts and push to re-trigger."
-              exit 0
+              echo "::error title=Auto-merge failed (merge conflict)::PR #${PR_NUMBER} cannot be auto-merged due to unresolvable merge conflicts (mergeable=${mergeable}, mergeStateStatus=${merge_state}). Resolve conflicts and push to re-trigger." >&2
+              exit 1
             fi
           }
 
@@ -303,7 +304,11 @@ jobs:
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
               LAST_MERGE_ERROR=$(flatten_msg "$combined")
               echo "Merge attempt failed (${flag}${extra_flag:+ $extra_flag} --delete-branch, exit=${GH_RC}): ${LAST_MERGE_ERROR}" >&2
-              if is_hard_auth_error "$combined"; then
+              if is_auth_error "$combined"; then
+                if [ "$extra_flag" = "--admin" ] && printf '%s' "$combined" | grep -qiE '(not an administrator|must be an administrator|admin privileges|do not have admin)'; then
+                  echo "Skipping --admin strategy (token lacks admin privilege): ${LAST_MERGE_ERROR}" >&2
+                  return 1
+                fi
                 fail_auth_error "gh pr merge #${PR_NUMBER} (${flag}${extra_flag:+ $extra_flag})" "$combined"
               fi
 
@@ -315,7 +320,11 @@ jobs:
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
               LAST_MERGE_ERROR=$(flatten_msg "$combined")
               echo "Merge attempt failed (${flag}${extra_flag:+ $extra_flag}, exit=${GH_RC}): ${LAST_MERGE_ERROR}" >&2
-              if is_hard_auth_error "$combined"; then
+              if is_auth_error "$combined"; then
+                if [ "$extra_flag" = "--admin" ] && printf '%s' "$combined" | grep -qiE '(not an administrator|must be an administrator|admin privileges|do not have admin)'; then
+                  echo "Skipping --admin strategy (token lacks admin privilege): ${LAST_MERGE_ERROR}" >&2
+                  return 1
+                fi
                 fail_auth_error "gh pr merge #${PR_NUMBER} (${flag}${extra_flag:+ $extra_flag})" "$combined"
               fi
             done

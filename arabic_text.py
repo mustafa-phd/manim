@@ -13,11 +13,11 @@ letter. So ar() fixes all three classes for every string it builds:
   3. dot clusters with anomalous gap (> 0.09 em) nest to 0.045 em —
      natural dots and counters/inner kaf hamza are never touched.
 """
-import functools
 import re
 import shutil
 import subprocess
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -38,7 +38,7 @@ _KUFI_WEIGHT_FILES = {
 }
 
 
-@functools.lru_cache(maxsize=32)
+@lru_cache(maxsize=32)
 def resolve_kufi_font_path(weight="Bold"):
     """Resolve an installed Noto Kufi Arabic .ttf file path (never falls back to other fonts)."""
     fname = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")
@@ -66,7 +66,7 @@ def resolve_kufi_font_path(weight="Bold"):
     )
 
 
-@functools.lru_cache(maxsize=128)
+@lru_cache(maxsize=128)
 def load_kufi_pil_font(size, weight="Bold"):
     """Load a PIL ImageFont strictly from Noto Kufi Arabic (no fallback to DejaVu/default)."""
     from PIL import ImageFont
@@ -275,17 +275,124 @@ def _lines(mob):
     lines.sort(key=lambda ly: -ly[0])
     return [line[1] for line in lines]
 
+def _normalize_word_timestamps(word_timestamps, total_duration=None):
+    """Normalize optional per-word cue timestamps into [(a_start, a_end), ...] in [0.0, 1.0].
+
+    Accepts:
+      - list of floats (word start times in seconds)
+      - list of (start, end) 2-tuples
+      - list of dicts with 'start' and optional 'end' keys
+    """
+    if not word_timestamps:
+        return None
+    raw = []
+    for entry in word_timestamps:
+        if isinstance(entry, dict):
+            s = float(entry["start"])
+            e = float(entry.get("end", s))
+        elif isinstance(entry, (tuple, list)) and len(entry) >= 2:
+            s, e = float(entry[0]), float(entry[1])
+        else:
+            s = float(entry)
+            e = s
+        raw.append((s, max(s, e)))
+    if not raw:
+        return None
+    # Fill zero-length end times from next word's start
+    filled = []
+    for idx, (s, e) in enumerate(raw):
+        if e <= s:
+            if idx + 1 < len(raw) and raw[idx + 1][0] > s:
+                e = raw[idx + 1][0]
+            else:
+                e = s + 0.25
+        filled.append((s, e))
+    t_min = min(s for s, _ in filled)
+    t_max = max(e for _, e in filled)
+    span = float(total_duration) if (total_duration is not None and total_duration > 0) else (t_max - t_min)
+    if span <= 1e-6:
+        step = 1.0 / len(filled)
+        return [(i * step, (i + 1) * step) for i in range(len(filled))]
+    origin = 0.0 if (total_duration is not None and t_min >= 0.0 and t_max <= total_duration + 1e-6) else t_min
+    windows = []
+    for s, e in filled:
+        a0 = max(0.0, min(1.0, (s - origin) / span))
+        a1 = max(a0, min(1.0, (e - origin) / span))
+        windows.append((a0, a1))
+    return windows
+
+
+def _partition_glyphs_into_words(ordered, num_words, source_text=None):
+    """Partition RTL-ordered glyphs into `num_words` contiguous slices."""
+    n = len(ordered)
+    if n == 0 or num_words <= 1:
+        return [ordered] if n else []
+    num_words = min(num_words, n)
+
+    # Prefer proportional partitioning by word non-space character counts when source_text matches
+    if source_text:
+        words = [w for w in str(source_text).split() if w]
+        if len(words) == num_words:
+            weights = [max(1, len(w)) for w in words]
+            total_w = float(sum(weights))
+            groups = []
+            start = 0
+            acc = 0.0
+            for idx, wt in enumerate(weights):
+                acc += wt
+                if idx == num_words - 1:
+                    end = n
+                else:
+                    end = max(start + 1, min(n - (num_words - 1 - idx), round(n * acc / total_w)))
+                groups.append(ordered[start:end])
+                start = end
+            return groups
+
+    # Otherwise split at the largest (num_words - 1) inter-glyph horizontal gaps in RTL order
+    gaps = []
+    for i in range(n - 1):
+        g_cur, g_nxt = ordered[i], ordered[i + 1]
+        dy = abs(g_cur.get_center()[1] - g_nxt.get_center()[1])
+        dx = g_cur.get_left()[0] - g_nxt.get_right()[0]
+        score = (10.0 + dy) if dy > 0.25 else dx
+        gaps.append((score, i + 1))
+    gaps.sort(key=lambda pair: -pair[0])
+    cuts = sorted(idx for _score, idx in gaps[:num_words - 1])
+    groups = []
+    prev = 0
+    for c in cuts:
+        groups.append(ordered[prev:c])
+        prev = c
+    groups.append(ordered[prev:])
+    return groups
+
+
 class WriteRTL(Animation):
     """Gradual RTL reveal at FULL brightness (Mustafa 2026-12-19: no
     black/dim phase — Manim Write's border-then-grey-fill is banned).
-    Each glyph pops in at final opacity; right-to-left, lines top-down."""
+    Each glyph pops in at final opacity; right-to-left, lines top-down.
 
-    def __init__(self, mob, **kw):
+    Optional `word_timestamps` locks per-word Arabic reveals to forced-alignment
+    narration cue timestamps while preserving 100% backward compatibility with
+    linear calls (`word_timestamps=None`).
+    """
+
+    def __init__(self, mob, word_timestamps=None, total_duration=None, **kw):
         self._src = mob
         lines = _lines(mob)
         self._ordered = ([g for line in lines for g in reversed(line)]
                          if lines else list(reversed(mob.submobjects)))
         self._orig = [(g.get_fill_opacity(), g.get_stroke_opacity()) for g in self._ordered]
+        dur = total_duration if total_duration is not None else kw.get("run_time")
+        self._word_windows = _normalize_word_timestamps(word_timestamps, total_duration=dur)
+        if self._word_windows:
+            self._word_groups = _partition_glyphs_into_words(
+                self._ordered,
+                len(self._word_windows),
+                source_text=getattr(mob, "source_text", None),
+            )
+        else:
+            self._word_groups = None
         super().__init__(mob, **kw)
 
     def _set_visible(self, count):
@@ -299,7 +406,24 @@ class WriteRTL(Animation):
 
     def interpolate_mobject(self, alpha):
         n = len(self._ordered)
-        self._set_visible(n if alpha >= 1 else min(n, int(alpha * n) + 1))
+        if alpha >= 1:
+            self._set_visible(n)
+            return
+        if self._word_windows and self._word_groups:
+            visible = 0
+            for grp, (a0, a1) in zip(self._word_groups, self._word_windows):
+                gn = len(grp)
+                if alpha >= a1:
+                    visible += gn
+                elif alpha >= a0:
+                    span = max(a1 - a0, 1e-6)
+                    frac = (alpha - a0) / span
+                    visible += min(gn, int(frac * gn) + 1)
+                else:
+                    break
+            self._set_visible(min(n, visible))
+            return
+        self._set_visible(min(n, int(alpha * n) + 1))
 
     def finish(self):
         self._set_visible(len(self._ordered))
@@ -311,8 +435,9 @@ class WriteRTL(Animation):
         if self._src not in scene.mobjects:
             scene.add(self._src)
 
-def write_rtl(mob, **kw):
-    return WriteRTL(mob, **kw)
+
+def write_rtl(mob, word_timestamps=None, total_duration=None, **kw):
+    return WriteRTL(mob, word_timestamps=word_timestamps, total_duration=total_duration, **kw)
 
 class PopIn(Animation):
     """Appear at full opacity (never FadeIn for words): absent before its

@@ -61,11 +61,37 @@ class Chapter06(SyncedChapterScene):
     asr_file = "cues-ch05_07-asr.json"
     word_cues = WORD_CUES
     build_dir = BUILD
+    CAMERA_FOCUS_PUSHES = {
+        "S39Study133": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S42VoteFirstMinister": {"phi_deg": 20.0, "theta_deg": 14.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S44CvVerdict": {"phi_deg": 16.0, "theta_deg": -10.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+    }
     SHOTS = (
         s.S37Timeline, s.S38Overlap, s.S39Study133, s.S40TwoStories,
         s.S41BothExplain, s.S42VoteFirstMinister, s.S43CvMinistries,
         s.S44CvVerdict,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 6 institutional SFX beats anchored to WORD_CUES."""
+        self.cue_sound("transition", label="ch06.s37_origin_timeline", at=self.cue_times.get("s37.road", 0.70))
+        self.cue_sound("counter_tick", label="ch06.s39_study_133_pages", at=self.cue_times.get("s39.hero", 17.00))
+        self.cue_sound("alert", label="ch06.s40_two_stories", at=self.cue_times.get("s40.vs", 29.75))
+        self.cue_sound("hero_pop", label="ch06.s42_parliament_vote", at=self.cue_times.get("s42.check", 47.20))
+        self.cue_sound("stinger", label="ch06.s44_cv_verdict", at=self.cue_times.get("s44.digital", 64.65))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.06,
+            phi_deg=14.0,
+            theta_deg=8.0,
+            run_time=0.60,
+            restore=True,
+            label="ch06.outro_focus",
+        )
 
 
 load_cue_times = Chapter06.load_cues

@@ -15,9 +15,12 @@ _MOD = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MOD)
 
 AR_FONT = _MOD.AR_FONT
+DEFAULT_FONT_MATCH_TIMEOUT = _MOD.DEFAULT_FONT_MATCH_TIMEOUT
 RLM = _MOD.RLM
 LRI = _MOD.LRI
 PDI = _MOD.PDI
+resolve_kufi_font_path = _MOD.resolve_kufi_font_path
+load_kufi_pil_font = _MOD.load_kufi_pil_font
 ar = _MOD.ar
 prepare_arabic_text = _MOD.prepare_arabic_text
 isolate_bidi = _MOD.isolate_bidi
@@ -34,9 +37,12 @@ pop_in = _MOD.pop_in
 
 __all__ = [
     "AR_FONT",
+    "DEFAULT_FONT_MATCH_TIMEOUT",
     "RLM",
     "LRI",
     "PDI",
+    "resolve_kufi_font_path",
+    "load_kufi_pil_font",
     "ar",
     "prepare_arabic_text",
     "isolate_bidi",

@@ -12,11 +12,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from manim import (DOWN, LEFT, RIGHT, UP, FadeIn, Group, ImageMobject, Line,
-                   Scene, SVGMobject, Triangle, VGroup)
+                   Scene, SVGMobject, ThreeDScene, Triangle, VGroup)
 from PIL import Image
 
 from arabic_text import pop_in, write_rtl
-from theme import C, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
+from theme import C, EASE, HEADLINE_MAX_WIDTH, MIN_FONT_SIZE, SMPTE_SAFE_RATIO
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOGO_SVG = REPO_ROOT / "brand" / "logo_nobg.svg"
@@ -32,8 +32,10 @@ SAFE_Y = round(_FRAME_HALF_H * SMPTE_SAFE_RATIO, 2)
 
 _LOGO_RENDER_SIZE = 1440
 _MTIME_TOLERANCE_SEC = 2.0
+DEFAULT_SUBPROCESS_TIMEOUT = 30
 DEFAULT_SVG_RASTER_TIMEOUT = 60
 
+_SVG_DANGEROUS_TAGS = frozenset({"script", "foreignobject", "iframe", "object", "embed"})
 _SVG_DANGEROUS_BLOCKS_RE = re.compile(
     r"<\s*(?:[a-zA-Z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed)\b[^>]*>.*?"
     r"<\s*/\s*(?:[a-zA-Z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed)\s*>",
@@ -52,31 +54,61 @@ _SVG_HREF_ATTR_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _SVG_JS_URI_RE = re.compile(r"""javascript\s*:""", flags=re.IGNORECASE)
+_SVG_EXTERNAL_URL_RE = re.compile(r"url\(\s*['\"]?(?!#)[^)'\"]+['\"]?\s*\)", re.IGNORECASE)
 
 
 def sanitize_svg_markup(svg_markup):
     """Sanitize raw SVG markup before rendering in headless Chromium/Playwright.
 
     Strips:
+    - DTD/ENTITY declarations (`<!DOCTYPE`, `<!ENTITY`)
     - `<script>`, `<foreignObject>`, `<iframe>`, `<object>`, `<embed>` elements
     - Inline event handler attributes (`on*=`)
     - External or non-fragment `href` / `xlink:href` URLs (preserves internal `#id` refs)
-    - `javascript:` URI schemes
+    - `javascript:` URI schemes and external `url(...)` references
     """
-    cleaned = str(svg_markup or "")
-    cleaned = _SVG_DANGEROUS_BLOCKS_RE.sub("", cleaned)
-    cleaned = _SVG_DANGEROUS_SELF_CLOSING_RE.sub("", cleaned)
-    cleaned = _SVG_EVENT_HANDLER_ATTR_RE.sub("", cleaned)
+    text = str(svg_markup or "")
+    text = re.sub(r"<!DOCTYPE\b[^>]*>", "", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<!ENTITY\b[^>]*>", "", text, flags=re.IGNORECASE | re.DOTALL)
+    text = _SVG_DANGEROUS_BLOCKS_RE.sub("", text)
+    text = _SVG_DANGEROUS_SELF_CLOSING_RE.sub("", text)
 
-    def _filter_href(match):
-        val = next((g for g in match.groups() if g is not None), "").strip()
-        if val.startswith("#") and not _SVG_JS_URI_RE.search(val):
-            return match.group(0)
-        return ""
+    try:
+        ET.register_namespace("", "http://www.w3.org/2000/svg")
+        ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+        root = ET.fromstring(text)
+        for parent in list(root.iter()):
+            for child in list(parent):
+                local_tag = child.tag.split("}", 1)[-1].lower()
+                if local_tag in _SVG_DANGEROUS_TAGS:
+                    parent.remove(child)
+            for attr in list(parent.attrib):
+                local_attr = attr.split("}", 1)[-1].lower()
+                val = parent.attrib[attr]
+                if local_attr.startswith("on"):
+                    del parent.attrib[attr]
+                elif local_attr == "href":
+                    stripped = val.strip()
+                    if not stripped.startswith("#") or _SVG_JS_URI_RE.search(stripped):
+                        del parent.attrib[attr]
+                elif _SVG_JS_URI_RE.search(val):
+                    del parent.attrib[attr]
+                elif _SVG_EXTERNAL_URL_RE.search(val):
+                    parent.attrib[attr] = _SVG_EXTERNAL_URL_RE.sub("none", val)
+        return ET.tostring(root, encoding="unicode")
+    except ET.ParseError:
+        cleaned = _SVG_EVENT_HANDLER_ATTR_RE.sub("", text)
 
-    cleaned = _SVG_HREF_ATTR_RE.sub(_filter_href, cleaned)
-    cleaned = _SVG_JS_URI_RE.sub("", cleaned)
-    return cleaned
+        def _filter_href(match):
+            val = next((g for g in match.groups() if g is not None), "").strip()
+            if val.startswith("#") and not _SVG_JS_URI_RE.search(val):
+                return match.group(0)
+            return ""
+
+        cleaned = _SVG_HREF_ATTR_RE.sub(_filter_href, cleaned)
+        cleaned = _SVG_JS_URI_RE.sub("", cleaned)
+        cleaned = _SVG_EXTERNAL_URL_RE.sub("none", cleaned)
+        return cleaned
 
 
 def _rasterize_svg_to_png(svg_path, out_png, size=_LOGO_RENDER_SIZE, timeout=DEFAULT_SVG_RASTER_TIMEOUT):
@@ -375,7 +407,7 @@ def header(chip_text=None):
 
 
 def ensure_logo(scene):
-    """One persistent logo, always frontmost, never faded."""
+    """One persistent logo, always frontmost, fixed in frame for 3D scenes, never faded."""
     logo = getattr(scene, "_logo_mob", None)
     if logo is None:
         logo = header()
@@ -385,41 +417,47 @@ def ensure_logo(scene):
         if logo not in scene.mobjects:
             scene.add(logo)
         scene.bring_to_front(logo)
+    if hasattr(scene, "add_fixed_in_frame_mobjects"):
+        scene.add_fixed_in_frame_mobjects(logo)
     return logo
+
+
+def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
+    """Unified direct image-to-image plate dissolve (never through black, never FadeOut on text)."""
+    ensure_logo(scene)
+    prev = getattr(scene, "_prev_shot_group", None)
+    if prev is None:
+        scene.add(plate)
+    else:
+        parts = list(prev.submobjects)  # parts[0] is the previous plate
+        prev_plate = parts[0] if parts else None
+        if sweep_stray:
+            keep = {id(getattr(scene, "_logo_mob", None))}
+            if prev_plate is not None:
+                keep.add(id(prev_plate))
+                for m in prev_plate.get_family():
+                    keep.add(id(m))
+            for mob in list(scene.mobjects):
+                if id(mob) not in keep:
+                    scene.remove(mob)
+        else:
+            for m in parts[1:]:
+                scene.remove(*m.get_family())
+        scene.play(FadeIn(plate), run_time=run_time, rate_func=EASE.standard)
+        if prev_plate is not None:
+            scene.remove(*prev_plate.get_family())
+        scene._prev_shot_group = None
+    ensure_logo(scene)
 
 
 def crossfade_plate(scene, plate, run_time=0.55):
     """Image-to-image dissolve, never through black, no word dimmed."""
-    ensure_logo(scene)
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is None:
-        scene.add(plate)
-    else:
-        parts = list(prev.submobjects)  # parts[0] is the plate
-        for m in parts[1:]:
-            scene.remove(*m.get_family())
-        scene.play(FadeIn(plate), run_time=run_time)
-        scene.remove(*parts[0].get_family())
-        scene._prev_shot_group = None
-    ensure_logo(scene)
+    _dissolve_plate(scene, plate, run_time=run_time, sweep_stray=True)
 
 
 def transition_plate(scene, plate, run_time=0.55):
     """Direct dissolve sweeping all stray motion extras while keeping logo frontmost."""
-    ensure_logo(scene)
-    prev = getattr(scene, "_prev_shot_group", None)
-    if prev is None:
-        scene.add(plate)
-    else:
-        parts = list(prev.submobjects)
-        keep = {id(parts[0]), id(getattr(scene, "_logo_mob", None))}
-        for mob in list(scene.mobjects):
-            if id(mob) not in keep:
-                scene.remove(mob)
-        scene.play(FadeIn(plate), run_time=run_time)
-        scene.remove(parts[0])
-        scene._prev_shot_group = None
-    ensure_logo(scene)
+    _dissolve_plate(scene, plate, run_time=run_time, sweep_stray=True)
 
 
 def store_shot(scene, group):
@@ -434,13 +472,13 @@ def reveal_text(scene, mob, run_time=0.9):
         a, b = mob.submobjects
         if abs(a.get_x() - b.get_x()) > 0.3:
             right, left = (a, b) if a.get_x() > b.get_x() else (b, a)
-            scene.play(write_rtl(right), run_time=run_time)
-            scene.play(pop_in(left), run_time=0.3)
+            scene.play(write_rtl(right), run_time=run_time, rate_func=EASE.enter)
+            scene.play(pop_in(left), run_time=0.3, rate_func=EASE.enter)
             return
     if isinstance(mob, VGroup):
-        scene.play(pop_in(mob, shift=UP * 0.18), run_time=0.6)
+        scene.play(pop_in(mob, shift=UP * 0.18), run_time=0.6, rate_func=EASE.enter)
         return
-    scene.play(write_rtl(mob), run_time=run_time)
+    scene.play(write_rtl(mob), run_time=run_time, rate_func=EASE.enter)
 
 
 def rtl_row(*items, buff=0.5, aligned_edge=None):
@@ -582,9 +620,14 @@ def converge_arrow(plaque, frame, color, target_y):
     return Group(shaft, head)
 
 
-class WordCuedScene(Scene):
-    """Shared base class for word-cued chapter scenes (replaces duplicated
-    load_cue_times / at / dur logic across anim01..anim14)."""
+class WordCuedScene(ThreeDScene):
+    """Shared true-3D base class for word-cued chapter scenes (replaces duplicated
+    load_cue_times / at / dur logic across anim01..anim14).
+
+    Inherits `manim.ThreeDScene` (which subclasses `manim.Scene`) so 3D camera
+    focus pushes execute real `move_camera` / `set_camera_orientation` calls
+    while keeping 2D HUD overlays & the persistent top-left logo fixed in frame.
+    """
 
     animate_mode = True
     asr_file = ""
@@ -617,7 +660,7 @@ class WordCuedScene(Scene):
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
     "SAFE_X", "SAFE_Y", "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
-    "DEFAULT_SVG_RASTER_TIMEOUT", "sanitize_svg_markup",
+    "DEFAULT_SUBPROCESS_TIMEOUT", "DEFAULT_SVG_RASTER_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row",

@@ -76,6 +76,8 @@ class Chapter05(SyncedChapterScene):
     build_dir = BUILD
     CAMERA_FOCUS_PUSHES = {
         "S32OilShare": {"phi_deg": 18.0, "theta_deg": -12.0, "zoom": 1.07, "run_time": 0.65, "restore": True},
+        "S34CustomsAlone": {"phi_deg": 20.0, "theta_deg": 12.0, "zoom": 1.08, "run_time": 0.70, "restore": True},
+        "S35FarFromSecond": {"phi_deg": 22.0, "theta_deg": -14.0, "zoom": 1.09, "run_time": 0.70, "restore": True},
     }
     SHOTS = (
         s.S31Accounts2025, s.S32OilShare, s.S33NonOilTotal,
@@ -84,6 +86,27 @@ class Chapter05(SyncedChapterScene):
         s4.S27SavingClaim, s.S35FarFromSecond,
         s.S36WhyMinistry,
     )
+
+    def cue_chapter_sfx(self):
+        """Schedule Chapter 5 institutional SFX beats anchored to WORD_CUES."""
+        self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_times.get("s31.hero", 3.00))
+        self.cue_sound("hero_pop", label="ch05.s32_oil_share_88", at=self.cue_times.get("s32.centre", 12.30))
+        self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_times.get("s33b.half", 29.55))
+        self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_times.get("S23:بقانون", 43.40))
+        self.cue_sound("stinger", label="ch05.s35_customs_tower", at=self.cue_times.get("s35.tower", 68.10))
+
+    def construct(self):
+        self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
+        self.cue_chapter_sfx()
+        self.run_chapter_shots(self.SHOTS)
+        self.camera_focus_push(
+            zoom=1.06,
+            phi_deg=14.0,
+            theta_deg=-10.0,
+            run_time=0.60,
+            restore=True,
+            label="ch05.outro_focus",
+        )
 
 
 load_cue_times = Chapter05.load_cues

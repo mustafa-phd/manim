@@ -2,16 +2,18 @@
 """Standalone local sandbox QC gate for the institutional Arabic Manim pipeline.
 
 Acts as the single authoritative local quality gate:
-1. Exhaustive WCAG 2.2 AA contrast validation (`theme.validate_all_wcag_pairs`)
-   using exact 0.04045 sRGB linearization across all semantic, surface, indigo,
-   data-series (>= 4.5:1), and non-text UI (>= 3.0:1) pairs.
+1. Exhaustive WCAG 2.2 AA contrast validation (`theme.validate_all_wcag_pairs`
+   + `shorts.theme.validate_shorts_palette`) using exact 0.04045 sRGB
+   linearization across all semantic, surface, indigo, Shorts, data-series
+   (>= 4.5:1), and non-text UI (>= 3.0:1) pairs.
 2. Streaming O(1)-memory RGB24 WCAG 2.2 SC 2.3.1 flash screener (both general
    luminance flashes AND saturated red flashes: R/(R+G+B) >= 0.80,
    |Delta((R-G-B)*320)| >= 20.0, > 3 flashes / 1s rolling window fails hard).
-3. Runs ALL 12 root workspace test suites plus `template/tests/` (in an isolated
+3. Dynamically discovers and runs ALL root `tests/test_*.py` suites via
+   `sys.executable -m pytest` plus `template/tests/` (in an isolated
    subprocess so template/brand/theme.py never collides with root theme.py).
-4. Enforces explicit `timeout=` on 100% of subprocess calls and safe FFmpeg
-   filter path escaping.
+4. Enforces explicit `timeout=` on 100% of subprocess calls and reuses the
+   canonical strict `audio_master.escape_ffmpeg_filter_path` implementation.
 """
 import argparse
 import ast
@@ -26,6 +28,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+
+from audio_master import escape_ffmpeg_filter_path  # noqa: E402
+
+# Ensure repository root stays ahead of template/scripts inserted by audio_master
+if str(REPO_ROOT) in sys.path:
+    sys.path.remove(str(REPO_ROOT))
+sys.path.insert(0, str(REPO_ROOT))
 
 # Core 12 workspace test suites (kept exact for backwards-compatible test_media_and_plates.py contract)
 ROOT_TEST_SUITES = (
@@ -53,7 +62,7 @@ EXTENDED_ROOT_TEST_SUITES = (
 
 
 def discover_root_test_suites(repo_root=REPO_ROOT):
-    """Dynamically discover all `tests/test_*.py` root pytest suites in deterministic order."""
+    """Dynamically discover all root `tests/test_*.py` suites in sorted POSIX order."""
     root = Path(repo_root)
     tests_dir = root / "tests"
     if not tests_dir.is_dir():
@@ -65,9 +74,7 @@ def discover_root_test_suites(repo_root=REPO_ROOT):
     )
 
 
-ALL_ROOT_TEST_SUITES = discover_root_test_suites(REPO_ROOT) or (
-    ROOT_TEST_SUITES + EXTENDED_ROOT_TEST_SUITES
-)
+ALL_ROOT_TEST_SUITES = discover_root_test_suites(REPO_ROOT)
 
 TEMPLATE_TEST_SUITE = "template/tests"
 
@@ -114,21 +121,6 @@ _SRGB_LIN_LUT = tuple(
     (c / 255.0) / 12.92 if (c / 255.0) <= 0.04045 else (((c / 255.0) + 0.055) / 1.055) ** 2.4
     for c in range(256)
 )
-
-
-def escape_ffmpeg_filter_path(path):
-    """Escape a filesystem path safely for FFmpeg filtergraph options (e.g. subtitles/movie).
-
-    Rejects empty strings and control characters (CR, LF, TAB, NUL) to prevent
-    filtergraph injection, then escapes FFmpeg filter metacharacters.
-    """
-    raw = str(path).strip()
-    if not raw or any(ch in raw for ch in ("\r", "\n", "\t", "\x00")):
-        raise ValueError(f"Unsafe or empty FFmpeg filter path: {path!r}")
-    out = raw.replace("\\", "\\\\")
-    for ch in (":", "'", ",", ";", "[", "]"):
-        out = out.replace(ch, f"\\{ch}")
-    return out
 
 
 def _worst_1s_alternations(signs, sample_fps):
@@ -441,15 +433,22 @@ def parse_args(argv=None):
 # ---------------------------------------------------------------------------
 
 def check_wcag_contrast():
-    """Verify exhaustive WCAG 2.2 AA contrast across all theme token pairs."""
+    """Verify exhaustive WCAG 2.2 AA contrast across main theme and vertical Shorts palettes."""
     import theme
+    from shorts import theme as shorts_theme
 
     try:
         pairs = theme.validate_all_wcag_pairs()
+        shorts_pairs = shorts_theme.validate_shorts_palette()
         return {
             "name": "wcag_contrast",
             "ok": True,
-            "detail": f"WCAG 2.2 AA gate passed ({len(pairs)} pairs verified)",
+            "detail": (
+                f"WCAG 2.2 AA gate passed "
+                f"({len(pairs)} main pairs + {len(shorts_pairs)} Shorts pairs verified)"
+            ),
+            "main_pairs": len(pairs),
+            "shorts_pairs": len(shorts_pairs),
         }
     except Exception as exc:
         return {
@@ -459,44 +458,212 @@ def check_wcag_contrast():
         }
 
 
+_PREMATURE_PROMISE_PATTERNS = (
+    re.compile(r"\b(?:january|jan\.?)\s+202[7-9]\b", re.IGNORECASE),
+    re.compile(r"(?:يناير|كانون\s+الثاني)\s+202[7-9]"),
+    re.compile(
+        r"(?:next\s+(?:video|episode)|coming\s+in|follow[- ]up\s+video|فيديو\s+قادم|الحلقة\s+القادمة)"
+        r"[^\n.!?]{0,40}\b202[7-9]\b",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _eval_numeric_ast(node, env):
+    """Safely evaluate constant or variable-backed numeric AST expressions."""
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return float(node.value)
+        return None
+    if isinstance(node, ast.Name):
+        return env.get(node.id)
+    if isinstance(node, ast.UnaryOp):
+        val = _eval_numeric_ast(node.operand, env)
+        if val is None:
+            return None
+        if isinstance(node.op, ast.UAdd):
+            return +val
+        if isinstance(node.op, ast.USub):
+            return -val
+        return None
+    if isinstance(node, ast.BinOp):
+        left = _eval_numeric_ast(node.left, env)
+        right = _eval_numeric_ast(node.right, env)
+        if left is None or right is None:
+            return None
+        if isinstance(node.op, ast.Add):
+            return left + right
+        if isinstance(node.op, ast.Sub):
+            return left - right
+        if isinstance(node.op, ast.Mult):
+            return left * right
+        if isinstance(node.op, ast.Div) and right != 0:
+            return left / right
+        if isinstance(node.op, ast.FloorDiv) and right != 0:
+            return left // right
+        return None
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        fname = node.func.id
+        vals = [_eval_numeric_ast(a, env) for a in node.args]
+        numeric_vals = [v for v in vals if v is not None]
+        if fname == "max" and numeric_vals:
+            return max(numeric_vals)
+        if fname == "min" and numeric_vals and len(numeric_vals) == len(vals):
+            return min(numeric_vals)
+        if fname == "abs" and len(numeric_vals) == 1 and len(vals) == 1:
+            return abs(numeric_vals[0])
+        if fname in ("float", "int", "round") and len(numeric_vals) == 1 and len(vals) == 1:
+            return float(numeric_vals[0])
+    return None
+
+
+def _collect_numeric_assignments(nodes, base_env=None):
+    """Collect simple numeric variable assignments in a block for computed-wait evaluation."""
+    env = dict(base_env or {})
+    for stmt in nodes:
+        if isinstance(stmt, ast.Assign):
+            val = _eval_numeric_ast(stmt.value, env)
+            if val is not None:
+                for tgt in stmt.targets:
+                    if isinstance(tgt, ast.Name):
+                        env[tgt.id] = val
+        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+            val = _eval_numeric_ast(stmt.value, env)
+            if val is not None and isinstance(stmt.target, ast.Name):
+                env[stmt.target.id] = val
+    return env
+
+
+def _audit_module_pacing(py_path, limit):
+    """Audit both literal and computed/variable-backed static waits in a shot/anim module."""
+    tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+    module_env = _collect_numeric_assignments(tree.body)
+    violations = []
+    waits_checked = 0
+
+    def _inspect_calls(body_nodes, scope_env):
+        nonlocal waits_checked
+        local_env = _collect_numeric_assignments(body_nodes, scope_env)
+        for stmt in body_nodes:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                _inspect_calls(stmt.body, local_env)
+                continue
+            if isinstance(stmt, ast.ClassDef):
+                class_env = _collect_numeric_assignments(stmt.body, local_env)
+                _inspect_calls(stmt.body, class_env)
+                continue
+            for node in ast.walk(stmt):
+                if not isinstance(node, ast.Call):
+                    continue
+                # 1. self.wait(duration) or wait(duration) — literal or computed expression
+                if isinstance(node.func, ast.Attribute) and node.func.attr == "wait":
+                    dur_node = node.args[0] if node.args else None
+                    if dur_node is None:
+                        for kw in node.keywords:
+                            if kw.arg == "duration":
+                                dur_node = kw.value
+                                break
+                    if dur_node is not None:
+                        val = _eval_numeric_ast(dur_node, local_env)
+                        if val is not None:
+                            waits_checked += 1
+                            if val > limit:
+                                violations.append(
+                                    f"{py_path.name}:{node.lineno} wait({val:.2f}s) > {limit}s"
+                                )
+                # 2. cine(..., hold=...) or hold_beat(..., hold=...) computed static hold kwargs
+                elif isinstance(node.func, ast.Name) and node.func.id in ("cine", "hold_beat"):
+                    for kw in node.keywords:
+                        if kw.arg == "hold":
+                            val = _eval_numeric_ast(kw.value, local_env)
+                            if val is not None:
+                                waits_checked += 1
+                                if val > limit:
+                                    violations.append(
+                                        f"{py_path.name}:{node.lineno} {node.func.id}(hold={val:.2f}s) > {limit}s"
+                                    )
+
+    _inspect_calls(tree.body, module_env)
+    return waits_checked, violations
+
+
+def _non_docstring_string_literals(py_path):
+    """Yield (lineno, value) for all non-docstring string literals in a Python module."""
+    tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+    docstring_nodes = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if (
+                node.body
+                and isinstance(node.body[0], ast.Expr)
+                and isinstance(node.body[0].value, ast.Constant)
+                and isinstance(node.body[0].value.value, str)
+            ):
+                docstring_nodes.add(id(node.body[0].value))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstring_nodes
+        ):
+            yield getattr(node, "lineno", 0), node.value
+
+
+def _find_premature_closing_promises(root):
+    """Flag unproduced future-dated video promises (e.g. 'January 2027') in script or closing shot."""
+    findings = []
+    script_path = root / "video" / "script-round36.txt"
+    if script_path.is_file():
+        text = script_path.read_text(encoding="utf-8")
+        for pat in _PREMATURE_PROMISE_PATTERNS:
+            for match in pat.finditer(text):
+                snippet = match.group(0).strip()
+                findings.append(
+                    f"video/script-round36.txt: premature future-dated closing promise {snippet!r}"
+                )
+
+    shots14_path = root / "shots14_tests.py"
+    if shots14_path.is_file():
+        for lineno, literal in _non_docstring_string_literals(shots14_path):
+            for pat in _PREMATURE_PROMISE_PATTERNS:
+                for match in pat.finditer(literal):
+                    snippet = match.group(0).strip()
+                    findings.append(
+                        f"shots14_tests.py:{lineno}: premature future-dated closing promise {snippet!r}"
+                    )
+    return findings
+
+
 def check_retention_pacing(
     repo_root=REPO_ROOT,
     max_static_hold=MAX_STATIC_HOLD_SECONDS,
     strict_files=STRICT_HOLD_SHOT_FILES,
     strict_limit=STRICT_STATIC_HOLD_SECONDS,
 ):
-    """AST audit of static `self.wait(duration)` holds across all `shots*.py` modules."""
+    """Audit literal & computed static holds across shots*.py/anim*.py and flag premature closing promises."""
     root = Path(repo_root)
     shot_files = sorted(root.glob("shots*.py"))
+    anim_files = sorted(root.glob("anim*.py"))
     violations = []
     waits_checked = 0
 
-    for sf in shot_files:
-        tree = ast.parse(sf.read_text(encoding="utf-8"), filename=str(sf))
+    for sf in shot_files + anim_files:
         limit = strict_limit if sf.name in strict_files else max_static_hold
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "wait"
-                and node.args
-                and isinstance(node.args[0], ast.Constant)
-                and isinstance(node.args[0].value, (int, float))
-                and not isinstance(node.args[0].value, bool)
-            ):
-                waits_checked += 1
-                val = float(node.args[0].value)
-                if val > limit:
-                    violations.append(f"{sf.name}:{node.lineno} wait({val}s) > {limit}s")
+        checked, mod_violations = _audit_module_pacing(sf, limit)
+        waits_checked += checked
+        violations.extend(mod_violations)
+
+    violations.extend(_find_premature_closing_promises(root))
 
     ok = len(shot_files) > 0 and not violations
     detail = (
-        f"{len(shot_files)} shot modules audited ({waits_checked} static waits, 0 > ceiling)"
+        f"{len(shot_files)} shot + {len(anim_files)} anim modules audited "
+        f"({waits_checked} literal/computed waits, 0 violations)"
         if ok
         else (
             "No shots*.py files found"
             if not shot_files
-            else f"{len(violations)} static-hold violation(s): {', '.join(violations[:5])}"
+            else f"{len(violations)} retention/pacing violation(s): {', '.join(violations[:5])}"
         )
     )
     return {
@@ -1278,8 +1445,8 @@ def evaluate_quality_gate(
         ),
     ]
 
-    # Dynamically auto-discover ALL root pytest suites (`tests/test_*.py`)
-    root_suites = discover_root_test_suites(root) or ALL_ROOT_TEST_SUITES
+    # Dynamically discover and run ALL root `tests/test_*.py` suites via sys.executable -m pytest
+    root_suites = discover_root_test_suites(root)
     root_cmd = [
         sys.executable, "-m", "pytest", "-v",
         *[str(root / suite) for suite in root_suites],
@@ -1293,15 +1460,20 @@ def evaluate_quality_gate(
     )
     checks.append({
         "name": "root_pytest",
-        "ok": res_root.returncode == 0,
+        "ok": len(root_suites) > 0 and res_root.returncode == 0,
         "detail": (
             f"All {len(root_suites)} root pytest suites passed"
-            if res_root.returncode == 0
-            else f"Root pytest exited with code {res_root.returncode}"
+            if len(root_suites) > 0 and res_root.returncode == 0
+            else (
+                "No root tests/test_*.py suites discovered"
+                if not root_suites
+                else f"Root pytest exited with code {res_root.returncode}"
+            )
         ),
     })
 
-    # Isolated template pytest suite (avoids template/brand/theme.py collision with root theme.py)
+    # Isolated template pytest suite (avoids template/brand/theme.py collision with root theme.py
+    # and ensures template/ precedes template/scripts/ for template/arabic_text.py resolution)
     tpl_cmd = [
         sys.executable, "-m", "pytest", "-v",
         "-o", "pythonpath=template template/scripts template/brand .",
@@ -1391,8 +1563,8 @@ def main(argv=None):
         print(f"\n[QC FAILED] Quality gate score {report['score']}/100 < 100.")
         sys.exit(1)
 
-    discovered_count = len(discover_root_test_suites(REPO_ROOT) or ALL_ROOT_TEST_SUITES)
-    print(f"\n[QC PASSED] 100/100 Quality Gate verified ({discovered_count} root + template suites).")
+    n_root = len(discover_root_test_suites(REPO_ROOT))
+    print(f"\n[QC PASSED] 100/100 Quality Gate verified ({n_root} root + template suites).")
 
 
 if __name__ == "__main__":
