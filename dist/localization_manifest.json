@@ -257,7 +257,7 @@
         "stem_id": "me_stem_48khz",
         "role": "Full Music & Effects (M&E) minus dialogue for multi-language YouTube Audio Track dubbing",
         "sample_rate_hz": 48000,
-        "ducking_headroom_db": -16.0
+        "ducking_headroom_db": -20.0
       },
       {
         "stem_id": "sfx_bus_48khz",
@@ -265,7 +265,7 @@
         "sample_rate_hz": 48000,
         "gain_bounds_db": [
           -22.0,
-          -15.0
+          -20.0
         ]
       },
       {
