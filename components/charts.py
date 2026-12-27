@@ -34,7 +34,7 @@ def rtl_counter(value, size=150, color=GOLD, decimal_places=0,
         kw["font_size"] = size
     mob = RTLDecimalCounter(start_val, **kw)
     if not use_font_size:
-        mob.set_height(size / height_div)
+        mob.scale_to_fit_height(size / height_div)
         mob.edge_to_fix = RIGHT
     mob._final_value = value
     mob._final = value

@@ -14,8 +14,10 @@ import pytest
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+_repo_root_str = str(REPO_ROOT)
+if _repo_root_str in sys.path:
+    sys.path.remove(_repo_root_str)
+sys.path.insert(0, _repo_root_str)
 
 
 # ---------------------------------------------------------------------------
@@ -218,15 +220,28 @@ def test_security_domain_allowlist_and_no_hardcoded_home_paths():
     assert not media_selector.is_url_allowed("https://upload.wikimedia.org/shutterstock_watermark.jpg", allowed)
     assert not media_selector.is_metadata_clean("Sample photo", "Shutterstock watermarked", "CC-BY")
 
-    # Zero hardcoded /home/ or workspace/assets paths in repo Python files
+    # Zero hardcoded /home/, /Users/, or workspace/assets paths in repo Python files
     py_files = [
-        p for p in REPO_ROOT.glob("*.py")
+        p for p in list(REPO_ROOT.glob("*.py")) + list((REPO_ROOT / "components").glob("*.py"))
         if p.name not in ("qc_local.py",)
     ]
     for pf in py_files:
         txt = pf.read_text(encoding="utf-8")
-        assert "workspace/assets" not in txt, f"Hardcoded workspace/assets in {pf.name}"
-        assert not re.search(r"/home/[a-zA-Z0-9_-]+/", txt), f"Hardcoded /home/ path in {pf.name}"
+        assert "workspace/assets" not in txt, f"Hardcoded workspace/assets in {pf}"
+        assert not re.search(r"/(home|Users)/[a-zA-Z0-9_-]+/", txt), f"Hardcoded user path in {pf}"
+
+    # Zero leftover IMAGE-SOURCES.md references across the entire repository
+    scan_exts = {".py", ".md", ".txt", ".yml", ".yaml", ".json"}
+    for f in REPO_ROOT.rglob("*"):
+        if not f.is_file() or f.suffix not in scan_exts:
+            continue
+        rel = f.relative_to(REPO_ROOT).as_posix()
+        if rel.startswith((".git/", "media/", "assets/real/graded/", ".pytest_cache/")):
+            continue
+        if rel == "tests/test_video_pipeline.py":
+            continue
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        assert "IMAGE-SOURCES.md" not in content, f"Leftover IMAGE-SOURCES.md reference in {rel}"
 
 
 # ---------------------------------------------------------------------------
@@ -367,16 +382,162 @@ def test_root_level_architecture_zero_surface_patches():
     g_dyn = realmedia.gauge_dynamic((0, 0), 1.8, 46.42, common.GOLD, "#6B3800", "#FFF3D6")
     assert len(g_dyn.submobjects) > 60
 
+    # 6. Zero deprecated Manim .set_width() / .set_height() calls in components/ and realmedia.py
+    for core_file in list((REPO_ROOT / "components").glob("*.py")) + [REPO_ROOT / "realmedia.py"]:
+        src = core_file.read_text(encoding="utf-8")
+        assert not re.search(r"\.set_(width|height)\(", src), (
+            f"Deprecated .set_width/.set_height call found in {core_file.relative_to(REPO_ROOT)}"
+        )
+
+
+def test_instant_merge_workflow_hardening():
+    import subprocess
+
+    wf_path = REPO_ROOT / ".github" / "workflows" / "instant-merge.yml"
+    assert wf_path.exists(), ".github/workflows/instant-merge.yml must exist"
+    wf_text = wf_path.read_text(encoding="utf-8")
+
+    # Required structural hardening guarantees
+    for required in (
+        "concurrency:",
+        "pull-requests: write",
+        "contents: write",
+        "set -euo pipefail",
+        "--match-head-commit",
+        "BEHIND",
+        "update-branch",
+        "CONFLICTING",
+        "allow_squash_merge",
+        "allow_merge_commit",
+        "--auto",
+    ):
+        assert required in wf_text, f"Missing workflow hardening token: {required}"
+
+    # Extract bash run block and validate syntax via `bash -n`
+    m = re.search(r"run:\s*\|\n((?:[ \t]+.*\n|\n)+)", wf_text)
+    assert m is not None, "Could not locate bash run block in instant-merge.yml"
+    raw_lines = m.group(1).splitlines()
+    non_empty = [ln for ln in raw_lines if ln.strip()]
+    indent = min(len(ln) - len(ln.lstrip(" ")) for ln in non_empty)
+    script = "\n".join(ln[indent:] if len(ln) >= indent else "" for ln in raw_lines) + "\n"
+    res = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
+    assert res.returncode == 0, f"Bash syntax error in instant-merge.yml: {res.stderr}"
+
 
 # ---------------------------------------------------------------------------
-# 8. Actual Manim Smoke Render Verification
+# 8. Modified-Shot-Only Visual Verification & Manim Smoke Render Verification
 # ---------------------------------------------------------------------------
+
+def test_modified_shot_detection_and_filtering(monkeypatch, tmp_path):
+    import build_video
+    import qc_local
+
+    # 1. AST shot discovery covers all 14 shots*.py modules
+    by_name, by_file = build_video.discover_shot_classes()
+    assert len(by_file) == 14
+    assert len(by_name) >= 100
+    assert by_name["S01Hook"][0] == "shots01_opening.py"
+    assert by_name["S02NoLaw"][0] == "shots01_opening.py"
+    assert by_name["S105Engagement25"][0] == "shots13_gtmi.py"
+
+    # 2. Single-shot diff hunk maps ONLY to the modified shot, never untouched shots
+    s02_file, s02_start, s02_end = by_name["S02NoLaw"]
+    s02_mid = (s02_start + s02_end) // 2
+    single_shot_diff = (
+        f"diff --git a/{s02_file} b/{s02_file}\n"
+        f"--- a/{s02_file}\n"
+        f"+++ b/{s02_file}\n"
+        f"@@ -{s02_mid},1 +{s02_mid},2 @@\n"
+        "+        self.wait(0.2)\n"
+    )
+    detected = build_video.parse_git_diff_modified_shots(single_shot_diff, by_file)
+    assert detected == [("shots01_opening.py", "S02NoLaw")]
+
+    # 3. Pure deletion hunk (count=0) still maps to the enclosing shot class
+    s105_file, s105_start, s105_end = by_name["S105Engagement25"]
+    s105_mid = (s105_start + s105_end) // 2
+    deletion_diff = (
+        f"diff --git a/{s105_file} b/{s105_file}\n"
+        f"--- a/{s105_file}\n"
+        f"+++ b/{s105_file}\n"
+        f"@@ -{s105_mid},2 +{s105_mid},0 @@\n"
+        "-        pass\n"
+    )
+    assert build_video.parse_git_diff_modified_shots(deletion_diff, by_file) == [
+        ("shots13_gtmi.py", "S105Engagement25")
+    ]
+
+    # 4. Non-shot file diffs return empty list (never trigger untouched shot renders)
+    non_shot_diff = (
+        "diff --git a/README.md b/README.md\n"
+        "--- a/README.md\n"
+        "+++ b/README.md\n"
+        "@@ -1,1 +1,2 @@\n"
+        "+# updated\n"
+    )
+    assert build_video.parse_git_diff_modified_shots(non_shot_diff, by_file) == []
+
+    # 5. Module-level edit in shots03_cloud.py affects only shots03_cloud.py classes
+    mod_level_diff = (
+        "diff --git a/shots03_cloud.py b/shots03_cloud.py\n"
+        "--- a/shots03_cloud.py\n"
+        "+++ b/shots03_cloud.py\n"
+        "@@ -1,1 +1,2 @@\n"
+        "+# module-level tweak\n"
+    )
+    mod_hits = build_video.parse_git_diff_modified_shots(mod_level_diff, by_file)
+    assert len(mod_hits) == len(by_file["shots03_cloud.py"])
+    assert all(f == "shots03_cloud.py" for f, _ in mod_hits)
+
+    # 6. resolve_smoke_targets respects --shots, --modified-only, and --all-smoke
+    assert build_video.resolve_smoke_targets(shots="S02NoLaw") == [
+        ("shots01_opening.py", "S02NoLaw", "smoke_S02NoLaw.png")
+    ]
+    with pytest.raises(ValueError, match="Unknown shot class"):
+        build_video.resolve_smoke_targets(shots="S999NonExistent")
+
+    monkeypatch.setattr(build_video, "detect_modified_shots", lambda base_ref=None, repo_root=None: [])
+    assert build_video.resolve_smoke_targets(modified_only=True) == []
+    assert build_video.resolve_smoke_targets(modified_only=False) == build_video.DEFAULT_SMOKE_TARGETS
+
+    # 7. render_smoke_stills invokes Manim 0 times when no shots were modified
+    invoked = []
+    monkeypatch.setattr(build_video.subprocess, "run", lambda cmd, **kw: invoked.append(cmd))
+    assert build_video.render_smoke_stills(out_dir=tmp_path, modified_only=True) == []
+    assert invoked == []
+
+    # 8. qc_local CLI env wiring defaults to modified-only and supports --shots / --all-smoke
+    env_default = qc_local.build_qc_env(base_env={})
+    assert env_default["MANIM_SMOKE_MODIFIED_ONLY"] == "1"
+    assert "MANIM_SMOKE_SHOTS" not in env_default
+
+    env_shots = qc_local.build_qc_env(shots=["S02NoLaw,S105Engagement25"], base_env={})
+    assert env_shots["MANIM_SMOKE_SHOTS"] == "S02NoLaw,S105Engagement25"
+    assert env_shots["MANIM_SMOKE_MODIFIED_ONLY"] == "0"
+
+    env_all = qc_local.build_qc_env(all_smoke=True, base_env={})
+    assert env_all["MANIM_SMOKE_MODIFIED_ONLY"] == "0"
+    assert "MANIM_SMOKE_SHOTS" not in env_all
+
 
 def test_manim_smoke_render_frames():
+    import os
     import build_video
 
-    paths = build_video.render_smoke_stills(out_dir=Path("/tmp"))
-    assert len(paths) >= 3
+    explicit_shots = build_video.parse_shot_list(os.environ.get("MANIM_SMOKE_SHOTS", ""))
+    modified_only = os.environ.get("MANIM_SMOKE_MODIFIED_ONLY", "1").strip().lower() not in ("0", "false", "no")
+    base_ref = os.environ.get("MANIM_SMOKE_BASE_REF") or None
+
+    paths = build_video.render_smoke_stills(
+        out_dir=Path("/tmp"),
+        shots=explicit_shots or None,
+        modified_only=modified_only if not explicit_shots else False,
+        base_ref=base_ref,
+    )
+    if not paths and modified_only and not explicit_shots:
+        pytest.skip("No modified shots detected; skipping untouched smoke renders.")
+
+    assert len(paths) >= 1
     for p in paths:
         assert p.exists()
         with Image.open(p) as im:

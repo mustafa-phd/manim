@@ -90,7 +90,7 @@ def _svg(path, color, height, secondary=None):
             layer.set_fill(secondary, opacity=0.55).set_stroke(width=0)
         else:
             layer.set_fill(color, opacity=1).set_stroke(width=0)
-    mob.set_height(height)
+    mob.scale_to_fit_height(height)
     return mob
 
 
@@ -104,10 +104,10 @@ def icon(name, color, height=0.8):
         return _svg(BRANDS / f"{BRAND_MAP[name]}.svg", color, height)
     back = SVGMobject(str(ICONS / f"{name}.svg"))
     back.set_fill(secondary, opacity=0.55).set_stroke(width=0)
-    back.set_height(height)
+    back.scale_to_fit_height(height)
     front = SVGMobject(str(ICONS / f"{name}.svg"))
     front.set_fill(color, opacity=1).set_stroke(width=0)
-    front.set_height(height * 0.88)
+    front.scale_to_fit_height(height * 0.88)
     front.move_to(back.get_center())
     return VGroup(back, front)
 
@@ -136,7 +136,7 @@ def deep_icon(name, color, height=0.9):
                 layer.set_fill(sec, opacity=0.95).set_stroke(width=0)
             else:
                 layer.set_fill(color, opacity=1).set_stroke(width=0)
-        mob.set_height(height)
+        mob.scale_to_fit_height(height)
         return mob
     return icon(name, color, height)
 

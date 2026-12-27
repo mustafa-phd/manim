@@ -43,9 +43,9 @@ def _src_stamp(name):
 def _plate(out, width=None):
     mob = ImageMobject(str(out))
     if width is None:
-        mob.set_width(14.222).set_height(8.0)
+        mob.scale_to_fit_width(14.222).scale_to_fit_height(8.0)
     else:
-        mob.set_width(width)
+        mob.scale_to_fit_width(width)
     return mob
 
 
