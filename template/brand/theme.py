@@ -9,6 +9,14 @@ Standards behind the numbers (see references/standards.md):
   motion           IBM Carbon duration tokens and cubic-bezier easing curves
   safe areas       SMPTE 80 % title-safe / 90 % action-safe
 """
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 try:
@@ -150,6 +158,22 @@ def validate_palette(palette=None):
 # ---------- typography (Manim font_size) -----------------------------------------------------
 FONT = "Noto Kufi Arabic"
 AR_FONT = FONT
+DEFAULT_FONT_MATCH_TIMEOUT = 15
+KUFI_FONT_FILE_ENV_VARS = ("MANIM_KUFI_FONT_PATH", "NOTO_KUFI_ARABIC_FONT_PATH")
+KUFI_FONT_DIR_ENV_VAR = "MANIM_FONT_DIR"
+_KUFI_WEIGHT_FILES = {
+    "Thin": "NotoKufiArabic-Thin.ttf",
+    "ExtraLight": "NotoKufiArabic-ExtraLight.ttf",
+    "Light": "NotoKufiArabic-Light.ttf",
+    "Regular": "NotoKufiArabic-Regular.ttf",
+    "Medium": "NotoKufiArabic-Medium.ttf",
+    "SemiBold": "NotoKufiArabic-SemiBold.ttf",
+    "Bold": "NotoKufiArabic-Bold.ttf",
+    "ExtraBold": "NotoKufiArabic-ExtraBold.ttf",
+    "Black": "NotoKufiArabic-Black.ttf",
+}
+_VALID_WEIGHT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
+_FONT_SUBDIRS = ("", "noto", "NotoKufiArabic", "truetype/noto", "opentype/noto")
 
 
 def require_canonical_font(font=None):
@@ -159,6 +183,136 @@ def require_canonical_font(font=None):
     if font != AR_FONT:
         raise ValueError(f"Only {AR_FONT!r} is permitted (zero fallback); got font={font!r}")
     return AR_FONT
+
+
+def _is_noto_kufi_filename(path: Path) -> bool:
+    """Return True only when the font filename belongs to Noto Kufi Arabic."""
+    norm = re.sub(r"[^a-z0-9]", "", path.stem.lower())
+    return "notokufiarabic" in norm and path.suffix.lower() in {".ttf", ".otf"}
+
+
+def _platform_font_dirs(
+    platform_name: str | None = None,
+    env: dict[str, str] | None = None,
+    home: Path | None = None,
+) -> list[Path]:
+    """Return portable candidate font search directories for Linux, macOS, and Windows."""
+    plat = (platform_name or sys.platform).lower()
+    environ = os.environ if env is None else env
+    home_dir = Path.home() if home is None else Path(home)
+    dirs: list[Path] = []
+
+    custom_dirs = environ.get(KUFI_FONT_DIR_ENV_VAR, "").strip()
+    if custom_dirs:
+        for entry in custom_dirs.split(os.pathsep):
+            entry = entry.strip()
+            if entry:
+                dirs.append(Path(entry))
+
+    if plat.startswith("darwin"):
+        dirs.extend([
+            home_dir / "Library" / "Fonts",
+            Path("/Library/Fonts"),
+            Path("/System/Library/Fonts"),
+            Path("/System/Library/Fonts/Supplemental"),
+        ])
+    elif plat.startswith(("win", "cygwin")):
+        local_app_data = environ.get("LOCALAPPDATA")
+        if local_app_data:
+            dirs.append(Path(local_app_data) / "Microsoft" / "Windows" / "Fonts")
+        else:
+            dirs.append(home_dir / "AppData" / "Local" / "Microsoft" / "Windows" / "Fonts")
+        windir = environ.get("WINDIR") or environ.get("SystemRoot") or r"C:\Windows"
+        dirs.append(Path(windir) / "Fonts")
+    else:
+        xdg_data = environ.get("XDG_DATA_HOME", "").strip()
+        if xdg_data:
+            dirs.append(Path(xdg_data) / "fonts")
+        else:
+            dirs.append(home_dir / ".local" / "share" / "fonts")
+        dirs.extend([
+            home_dir / ".fonts",
+            Path("/usr/local/share/fonts"),
+            Path("/usr/share/fonts"),
+        ])
+
+    return dirs
+
+
+def resolve_kufi_font_path(
+    weight: str = "Bold",
+    *,
+    env: dict[str, str] | None = None,
+    platform_name: str | None = None,
+    home: Path | None = None,
+    which_fn=shutil.which,
+    run_fn=None,
+    timeout: float = DEFAULT_FONT_MATCH_TIMEOUT,
+) -> str:
+    """Resolve an installed Noto Kufi Arabic font file path across Linux, macOS, and Windows.
+
+    Resolution order (strictly Noto Kufi Arabic; zero fallback to other fonts):
+      1. Explicit file environment override (``MANIM_KUFI_FONT_PATH`` or ``NOTO_KUFI_ARABIC_FONT_PATH``).
+      2. Portable platform font directories (``MANIM_FONT_DIR`` + OS user/system font directories).
+      3. ``fc-match`` with ``--`` option delimiter and explicit ``timeout=``, verifying exact family match.
+    """
+    if not isinstance(weight, str) or not _VALID_WEIGHT_RE.match(weight):
+        raise ValueError(f"Invalid Noto Kufi Arabic font weight: {weight!r}")
+
+    environ = os.environ if env is None else env
+    for env_key in KUFI_FONT_FILE_ENV_VARS:
+        raw_override = environ.get(env_key, "")
+        if not raw_override:
+            continue
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw_override):
+            raise ValueError(f"Unsafe font path in {env_key}: control characters are forbidden")
+        override = raw_override.strip()
+        if not override:
+            continue
+        override_path = Path(override)
+        if not override_path.is_file():
+            raise FileNotFoundError(f"{env_key} points to missing font file: {override_path}")
+        if not _is_noto_kufi_filename(override_path):
+            raise ValueError(
+                f"{env_key} must point to a {AR_FONT!r} font file (zero fallback); got {override_path.name!r}"
+            )
+        return str(override_path)
+
+    primary_ttf = _KUFI_WEIGHT_FILES.get(weight, f"NotoKufiArabic-{weight}.ttf")
+    primary_otf = primary_ttf[:-4] + ".otf"
+    candidate_names = (primary_ttf, primary_otf, "NotoKufiArabic-VariableFont_wght.ttf")
+
+    for base_dir in _platform_font_dirs(platform_name=platform_name, env=environ, home=home):
+        for sub in _FONT_SUBDIRS:
+            search_dir = base_dir / sub if sub else base_dir
+            for fname in candidate_names:
+                candidate = search_dir / fname
+                if candidate.is_file():
+                    return str(candidate)
+
+    if which_fn("fc-match"):
+        query = f"{AR_FONT}:style={weight}"
+        cmd = ["fc-match", "-f", "%{file}\n%{family}", "--", query]
+        if run_fn is not None:
+            res = run_fn(cmd, timeout=timeout)
+        else:
+            res = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+            )
+        lines = [ln.strip() for ln in (getattr(res, "stdout", "") or "").splitlines() if ln.strip()]
+        if len(lines) >= 2 and AR_FONT.lower() in lines[1].lower():
+            matched_path = Path(lines[0])
+            if matched_path.is_file():
+                return str(matched_path)
+
+    raise FileNotFoundError(
+        f"{AR_FONT} font file ({primary_ttf}) not found via environment override, "
+        f"platform font directories, or fontconfig (zero fallback to other fonts)."
+    )
 
 
 SIZE = SimpleNamespace(display=72, h1=52, h2=44, body=40, caption=38, minimum=38)

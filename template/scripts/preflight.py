@@ -70,20 +70,36 @@ def _check_noto_kufi_font(
     which_fn: Callable[[str], str | None],
     run_fn: Callable[[list[str]], Any],
 ) -> dict[str, Any]:
-    """Verify Noto Kufi Arabic (including exact Bold weight) is installed via fontconfig."""
+    """Verify Noto Kufi Arabic (including exact Bold weight) is installed via fontconfig or portable discovery."""
     fix = (
         "Install Noto Kufi Arabic (Regular + Bold): "
-        "sudo apt-get install -y fonts-noto-core && fc-cache -fv"
+        "Linux: sudo apt-get install -y fonts-noto-core && fc-cache -fv; "
+        "macOS/Windows: install NotoKufiArabic-Bold.ttf or set MANIM_KUFI_FONT_PATH"
     )
     if not which_fn("fc-list"):
-        return {
-            "name": "font:Noto Kufi Arabic",
-            "category": "font",
-            "required": True,
-            "ok": False,
-            "detail": "fc-list not available; cannot verify Noto Kufi Arabic installation",
-            "fix": "sudo apt-get install -y fontconfig fonts-noto-core && fc-cache -fv",
-        }
+        if str(BRAND_DIR) not in sys.path:
+            sys.path.insert(0, str(BRAND_DIR))
+        try:
+            import theme as tpl_theme
+
+            resolved = tpl_theme.resolve_kufi_font_path(weight="Bold", which_fn=which_fn)
+            return {
+                "name": "font:Noto Kufi Arabic",
+                "category": "font",
+                "required": True,
+                "ok": True,
+                "detail": f"{CANONICAL_FONT} Bold resolved at {resolved}",
+                "fix": "",
+            }
+        except Exception as exc:
+            return {
+                "name": "font:Noto Kufi Arabic",
+                "category": "font",
+                "required": True,
+                "ok": False,
+                "detail": f"fc-list not available and portable font lookup failed ({exc})",
+                "fix": fix,
+            }
     proc = run_fn(["fc-list", ":", "family", "style"])
     stdout = getattr(proc, "stdout", "") or ""
     matching_lines = [line for line in stdout.splitlines() if CANONICAL_FONT.lower() in line.lower()]
