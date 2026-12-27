@@ -23,15 +23,23 @@ from components.arabic import (
     ar_text,
     ar_title,
 )
-from components.badges import icon_label_block, kpi_badge
+from components.badges import icon_label_block, icon_label_list, kpi_badge
 from components.cards import comparison_columns, glass_card, info_card, stat_card
-from components.charts import progress_bar_rtl, timeline_nodes_rtl
+from components.charts import (
+    bar_chart_rtl,
+    gauge_rtl,
+    kpi_row_rtl,
+    progress_bar_rtl,
+    timeline_nodes_rtl,
+)
 from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup
 from components.layout import (
     MOBILE_CAPTION_FLOOR_Y,
+    RTLGrid,
     SAFE_X,
     SAFE_Y,
     place_rtl,
+    rtl_grid,
     rtl_row,
     rtl_stack,
 )
@@ -181,7 +189,62 @@ def portrait_pair_uniform(
     return pair
 
 
-_CAPTION_FLOOR_Y = -2.52
+def portrait_card_rtl(
+    person_key: str,
+    name: str,
+    role: str | None = None,
+    *,
+    width: float = 3.2,
+    height: float = 3.8,
+    border: str = GOLD,
+    border_width: int = 10,
+    focus: tuple[float, float] = (0.5, 0.25),
+):
+    """Uniform bordered person portrait paired with a crisp right-aligned Arabic name/role caption block."""
+    from manim import DOWN, RIGHT, Group
+    from components.badges import fit_arabic_text
+
+    portrait = framed_portrait_clean(
+        person_key,
+        width=width,
+        height=height,
+        border=border,
+        border_width=border_width,
+        focus=focus,
+    )
+    cap_parts = [
+        fit_arabic_text(
+            str(name),
+            max_width=max(2.4, width + 0.4),
+            size=40,
+            color=C.CREAM,
+            bg=C.BG,
+            max_lines=2,
+            aligned_edge=RIGHT,
+        )
+    ]
+    if role:
+        cap_parts.append(
+            fit_arabic_text(
+                str(role),
+                max_width=max(2.4, width + 0.4),
+                size=38,
+                color=C.TEXT_SOFT,
+                bg=C.BG,
+                max_lines=2,
+                aligned_edge=RIGHT,
+            )
+        )
+    caption = rtl_stack(*cap_parts, buff=0.10, aligned_edge=RIGHT)
+    caption.next_to(portrait, DOWN, buff=0.22)
+    caption.align_to(portrait, RIGHT)
+    card = Group(portrait, caption)
+    card.portrait = portrait
+    card.caption = caption
+    return card
+
+
+_CAPTION_FLOOR_Y = MOBILE_CAPTION_FLOOR_Y
 
 
 def _place_caption_safe(
@@ -241,13 +304,19 @@ __all__ = [
     "rtl_row",
     "rtl_stack",
     "place_rtl",
+    "RTLGrid",
+    "rtl_grid",
     "glass_card",
     "info_card",
     "stat_card",
     "comparison_columns",
     "kpi_badge",
+    "kpi_row_rtl",
     "icon_label_block",
+    "icon_label_list",
     "progress_bar_rtl",
+    "bar_chart_rtl",
+    "gauge_rtl",
     "timeline_nodes_rtl",
     "lock_2d_hud",
     "show_cued",
@@ -261,4 +330,5 @@ __all__ = [
     "pct_value",
     "framed_portrait_clean",
     "portrait_pair_uniform",
+    "portrait_card_rtl",
 ]

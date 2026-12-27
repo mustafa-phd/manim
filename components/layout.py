@@ -296,10 +296,13 @@ def place_rtl(
 ):
     """Position an Arabic RTL block flush to `x_right` inside SMPTE title-safe bounds
     and strictly above the bottom-15% mobile caption zone (`y >= -2.55`)."""
-    if max_width is not None and mob.width > max_width:
-        fit(mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-    if max_height is not None and mob.height > max_height and mob.width > 0:
-        fit(mob, max_width=mob.width * (max_height / mob.height), min_font_size=MIN_FONT_SIZE)
+    eff_max_w = min(float(max_width), 2.0 * SAFE_X) if max_width is not None else 2.0 * SAFE_X
+    avail_h = max(0.5, float(SAFE_Y if top_y is None else min(float(top_y), SAFE_Y)) - float(bottom_floor))
+    eff_max_h = min(float(max_height), avail_h) if max_height is not None else avail_h
+    if mob.width > eff_max_w and mob.width > 0:
+        fit(mob, max_width=eff_max_w, min_font_size=MIN_FONT_SIZE)
+    if mob.height > eff_max_h and mob.height > 0 and mob.width > 0:
+        fit(mob, max_width=mob.width * (eff_max_h / mob.height), min_font_size=MIN_FONT_SIZE)
     dx = float(x_right) - float(mob.get_right()[0])
     mob.shift(RIGHT * dx)
     if top_y is not None:
@@ -313,6 +316,190 @@ def place_rtl(
     if mob.get_top()[1] > SAFE_Y:
         mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
     return mob
+
+
+class RTLGrid:
+    """Clean, mobile-first 16:9 RTL composition grid bounded by SMPTE safe margins
+    and YouTube's bottom-15% caption zone (`y >= MOBILE_CAPTION_FLOOR_Y`).
+
+    Automatically reserves top-left clearance for the persistent brand logo so
+    chapter rebuild waves compose uncluttered, right-aligned shots with zero
+    hand-guessed coordinates.
+    """
+
+    LOGO_CLEAR_LEFT_X = -3.85
+
+    def __init__(
+        self,
+        *,
+        safe_x: float = SAFE_X,
+        safe_y_top: float = SAFE_Y,
+        bottom_floor: float = MOBILE_CAPTION_FLOOR_Y,
+    ):
+        self.safe_x = float(safe_x)
+        self.safe_y_top = float(safe_y_top)
+        self.bottom_floor = float(bottom_floor)
+
+    @property
+    def width(self) -> float:
+        return 2.0 * self.safe_x
+
+    @property
+    def height(self) -> float:
+        return self.safe_y_top - self.bottom_floor
+
+    def header_zone(
+        self,
+        title: str,
+        *,
+        subtitle: str | None = None,
+        kicker: str | None = None,
+        accent: str = C.GOLD,
+        title_size: int = 56,
+        sub_size: int = 38,
+        kicker_size: int = 38,
+        bg: str = C.BG,
+    ):
+        """Build a right-aligned RTL shot header flush to `safe_x`, clearing the top-left logo."""
+        from components.arabic import ar_paragraph, ar_title
+        from components.tokens import text_color as _text_color, ui_color as _ui_color
+
+        max_header_w = max(4.0, self.safe_x - self.LOGO_CLEAR_LEFT_X)
+        parts = []
+        if kicker:
+            parts.append(
+                ar_paragraph(
+                    str(kicker),
+                    max_width=max_header_w,
+                    size=max(MIN_FONT_SIZE, int(kicker_size)),
+                    color=_ui_color(accent, bg),
+                    alignment="RIGHT",
+                    max_lines=1,
+                )
+            )
+        parts.append(
+            ar_title(
+                str(title),
+                size=max(MIN_FONT_SIZE, int(title_size)),
+                color=_text_color(C.TEXT, bg),
+                max_width=max_header_w,
+                alignment="RIGHT",
+                max_lines=2,
+            )
+        )
+        if subtitle:
+            parts.append(
+                ar_paragraph(
+                    str(subtitle),
+                    max_width=max_header_w,
+                    size=max(MIN_FONT_SIZE, int(sub_size)),
+                    color=_text_color(C.TEXT_SOFT, bg),
+                    alignment="RIGHT",
+                    max_lines=2,
+                )
+            )
+        hdr = rtl_stack(*parts, buff=0.10, aligned_edge=RIGHT)
+        place_rtl(
+            hdr,
+            x_right=self.safe_x,
+            top_y=self.safe_y_top,
+            bottom_floor=self.bottom_floor,
+            max_width=max_header_w,
+        )
+        return hdr
+
+    def body_bounds(self, header_mob=None, gap: float = 0.28) -> tuple[float, float, float, float]:
+        """Return `(x_left, x_right, y_bottom, y_top)` for the safe body canvas."""
+        y_top = (
+            min(self.safe_y_top, float(header_mob.get_bottom()[1]) - float(gap))
+            if header_mob is not None
+            else self.safe_y_top
+        )
+        return (-self.safe_x, self.safe_x, self.bottom_floor, y_top)
+
+    def place_in_body(
+        self,
+        mob,
+        *,
+        header_mob=None,
+        gap: float = 0.28,
+        align: str = "CENTER",
+        valign: str = "CENTER",
+    ):
+        """Fit and position `mob` strictly inside the safe body zone."""
+        x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
+        avail_w = max(1.0, x1 - x0)
+        avail_h = max(0.8, y1 - y0)
+        if mob.width > avail_w and mob.width > 0:
+            fit(mob, max_width=avail_w, min_font_size=MIN_FONT_SIZE)
+        if mob.height > avail_h and mob.height > 0 and mob.width > 0:
+            fit(mob, max_width=mob.width * (avail_h / mob.height), min_font_size=MIN_FONT_SIZE)
+        if align.upper() == "RIGHT":
+            cx = x1 - mob.width / 2.0
+        elif align.upper() == "LEFT":
+            cx = x0 + mob.width / 2.0
+        else:
+            cx = (x0 + x1) / 2.0
+        if valign.upper() == "TOP":
+            cy = y1 - mob.height / 2.0
+        elif valign.upper() == "BOTTOM":
+            cy = y0 + mob.height / 2.0
+        else:
+            cy = (y0 + y1) / 2.0
+        mob.move_to([cx, cy, 0.0])
+        if mob.get_right()[0] > x1:
+            mob.shift(LEFT * (mob.get_right()[0] - x1))
+        if mob.get_left()[0] < x0:
+            mob.shift(RIGHT * (x0 - mob.get_left()[0]))
+        if mob.get_bottom()[1] < y0:
+            mob.shift(UP * (y0 - mob.get_bottom()[1]))
+        if mob.get_top()[1] > y1:
+            mob.shift(DOWN * (mob.get_top()[1] - y1))
+        return mob
+
+    def columns(self, *items, buff: float = 0.45, header_mob=None, gap: float = 0.28, aligned_edge=UP):
+        """Arrange items right-to-left (index 0 rightmost) cleanly inside the body zone."""
+        row = rtl_row(*items, buff=buff, aligned_edge=aligned_edge)
+        return self.place_in_body(row, header_mob=header_mob, gap=gap, align="CENTER", valign="CENTER")
+
+    def grid_2x2(self, items, *, h_buff: float = 0.42, v_buff: float = 0.24, header_mob=None, gap: float = 0.24):
+        """Arrange up to 4 items in a clean 2x2 RTL grid (0=top-right, 1=top-left, 2=bot-right, 3=bot-left)."""
+        from manim import Group, VMobject
+
+        seq = list(items)
+        if not seq:
+            raise ValueError("grid_2x2 requires at least one item")
+        top_row = rtl_row(*seq[:2], buff=h_buff, aligned_edge=UP)
+        if len(seq) <= 2:
+            return self.place_in_body(top_row, header_mob=header_mob, gap=gap)
+        bot_row = rtl_row(*seq[2:4], buff=h_buff, aligned_edge=UP)
+        cls = VGroup if (isinstance(top_row, VMobject) and isinstance(bot_row, VMobject)) else Group
+        grid = cls(top_row, bot_row).arrange(DOWN, buff=v_buff, aligned_edge=RIGHT)
+        return self.place_in_body(grid, header_mob=header_mob, gap=gap)
+
+    def split(
+        self,
+        right_mob,
+        left_mob,
+        *,
+        buff: float = 0.50,
+        header_mob=None,
+        gap: float = 0.34,
+        aligned_edge=None,
+    ):
+        """Asymmetric RTL 2-zone split (right_mob on right, left_mob on left) inside the body zone."""
+        row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
+        return self.place_in_body(row, header_mob=header_mob, gap=gap)
+
+
+def rtl_grid(
+    *,
+    safe_x: float = SAFE_X,
+    safe_y_top: float = SAFE_Y,
+    bottom_floor: float = MOBILE_CAPTION_FLOOR_Y,
+) -> RTLGrid:
+    """Factory returning a configured SMPTE/caption-safe `RTLGrid`."""
+    return RTLGrid(safe_x=safe_x, safe_y_top=safe_y_top, bottom_floor=bottom_floor)
 
 
 def _text_descendants(mob):
@@ -533,6 +720,7 @@ __all__ = [
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",
+    "RTLGrid", "rtl_grid",
     "effective_font_size", "fit",
     "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
     "WordCuedScene",

@@ -11,8 +11,8 @@ import math
 from functools import partial
 
 import numpy as np
-from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Circle, Cylinder, DecimalNumber,
-                   Group, Line, Line3D, Prism, RoundedRectangle, Sphere, Text, VGroup)
+from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Arc, Circle, Cylinder, DecimalNumber,
+                   Dot, Group, Line, Line3D, Prism, RoundedRectangle, Sphere, Text, VGroup)
 
 from components.arabic import AR_FONT
 from components.badges import (_dark_ui_opacity, big, bignum, fit_arabic_text,
@@ -956,6 +956,197 @@ def timeline_nodes_rtl(
     return tl
 
 
+def bar_chart_rtl(
+    items,
+    *,
+    max_value=None,
+    width=8.6,
+    bar_height=0.26,
+    row_buff=0.34,
+    label_size=38,
+    is_percent=False,
+    track_color=C.TRACK,
+    bg=C.BG,
+):
+    """Uncluttered multi-row horizontal RTL bar chart on a shared scale.
+
+    Each item may be `(label, value)`, `(label, value, value_text)`,
+    `(label, value, value_text, color)`, or a dict with `label`, `value`,
+    optional `value_text`, optional `color`. Bars grow right-to-left with
+    right-aligned Arabic labels and BiDi-immune values on the left.
+    """
+    if not items:
+        raise ValueError("bar_chart_rtl requires at least one item")
+    parsed = []
+    for idx, it in enumerate(items):
+        if isinstance(it, dict):
+            lbl = str(it.get("label", ""))
+            val = float(it.get("value", 0.0))
+            vtxt = it.get("value_text")
+            col = it.get("color", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)])
+        elif isinstance(it, (tuple, list)):
+            lbl = str(it[0]) if len(it) > 0 else ""
+            val = float(it[1]) if len(it) > 1 else 0.0
+            vtxt = it[2] if len(it) > 2 else None
+            col = it[3] if len(it) > 3 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]
+        else:
+            raise ValueError(f"Unsupported bar_chart_rtl item: {it!r}")
+        if vtxt is None:
+            vtxt = f"{int(round(val))}%" if is_percent else (f"{int(val)}" if float(val).is_integer() else f"{val:.1f}")
+        parsed.append((lbl, val, str(vtxt), col))
+
+    if max_value is not None:
+        scale_max = float(max_value)
+    elif is_percent:
+        scale_max = max(100.0, max((v for _, v, _, _ in parsed), default=100.0))
+    else:
+        scale_max = max([v for _, v, _, _ in parsed] + [1.0])
+    scale_max = max(scale_max, 1e-6)
+    rows = [
+        progress_bar_rtl(
+            lbl,
+            max(0.02, min(1.0, val / scale_max)),
+            value_text=vtxt,
+            is_percent=is_percent,
+            color=col,
+            track_color=track_color,
+            width=width,
+            height=bar_height,
+            label_size=label_size,
+            bg=bg,
+        )
+        for lbl, val, vtxt, col in parsed
+    ]
+    chart = Group(*rows).arrange(DOWN, buff=row_buff, aligned_edge=RIGHT)
+    chart.rows = rows
+    return chart
+
+
+def gauge_rtl(
+    value,
+    label,
+    *,
+    max_value=100.0,
+    value_text=None,
+    is_percent=True,
+    radius=1.45,
+    stroke_width=22.0,
+    color=C.GOLD,
+    track_color=C.TRACK,
+    value_size=68,
+    label_size=38,
+    bg=C.BG,
+):
+    """Sleek studio-grade 2D RTL donut/arc gauge (clockwise from 12 o'clock) with BiDi-immune center value."""
+    frac = max(0.02, min(1.0, float(value) / max(float(max_value), 1e-6)))
+    safe_track = _ui_color(track_color, bg)
+    safe_fill = _ui_color(color, bg)
+    val_fg = _text_color(color, bg, large=True)
+    lbl_fg = _text_color(C.CREAM, bg)
+
+    track = Circle(
+        radius=float(radius),
+        stroke_color=safe_track,
+        stroke_width=float(stroke_width),
+        stroke_opacity=_dark_ui_opacity(safe_track, 0.42, bg=bg),
+        fill_opacity=0.0,
+    )
+    sweep = -2.0 * math.pi * frac
+    arc = Arc(
+        radius=float(radius),
+        start_angle=math.pi / 2.0,
+        angle=sweep,
+        stroke_color=safe_fill,
+        stroke_width=float(stroke_width),
+    )
+    end_angle = math.pi / 2.0 + sweep
+    tip = Dot(
+        point=[float(radius) * math.cos(end_angle), float(radius) * math.sin(end_angle), 0.0],
+        radius=max(0.11, float(stroke_width) / 180.0),
+        color=C.CREAM,
+    )
+    ring_grp = VGroup(track, arc, tip)
+
+    if value_text is None:
+        raw_num = int(round(float(value))) if float(value).is_integer() else round(float(value), 1)
+        val_str = f"{raw_num}%" if is_percent else str(raw_num)
+    else:
+        val_str = str(value_text)
+    use_pct = is_percent or _has_percent(val_str)
+    val_mob = (
+        pct_num(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=bg)
+        if use_pct
+        else bignum(val_str, size=max(MIN_FONT_SIZE, int(value_size)), color=val_fg, bg=bg)
+    )
+    _fit_mob(val_mob, max_width=float(radius) * 1.48, min_font_size=MIN_FONT_SIZE)
+    val_mob.move_to(track.get_center())
+
+    lbl_mob = fit_arabic_text(
+        str(label),
+        max_width=max(2.6, float(radius) * 2.4),
+        size=max(MIN_FONT_SIZE, int(label_size)),
+        color=lbl_fg,
+        bg=bg,
+        max_lines=2,
+        aligned_edge=RIGHT,
+    )
+    lbl_mob.next_to(ring_grp, DOWN, buff=0.28)
+    gauge = Group(ring_grp, val_mob, lbl_mob)
+    gauge.ring = ring_grp
+    gauge.arc = arc
+    gauge.value_mob = val_mob
+    gauge.label_mob = lbl_mob
+    return gauge
+
+
+def kpi_row_rtl(
+    items,
+    *,
+    buff=0.40,
+    max_width=11.2,
+    card_width=3.5,
+    opacity=0.76,
+):
+    """Balanced horizontal RTL row of KPI stat badges (index 0 rightmost, guaranteed inside SMPTE bounds).
+
+    Each item may be `(value, label)`, `(value, label, accent)`, `(value, label, accent, icon_name)`,
+    or a dict with keys `value`, `label`, optional `unit`, `is_percent`, `accent`, `icon_name`.
+    """
+    from components.badges import kpi_badge
+    from components.layout import rtl_row
+
+    if not items:
+        raise ValueError("kpi_row_rtl requires at least one item")
+    badges = []
+    for idx, it in enumerate(items):
+        if isinstance(it, dict):
+            b = kpi_badge(
+                it["value"],
+                it["label"],
+                unit=it.get("unit"),
+                is_percent=bool(it.get("is_percent", False)),
+                accent=it.get("accent", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]),
+                icon_name=it.get("icon_name"),
+                width=float(it.get("width", card_width)),
+                opacity=opacity,
+            )
+        elif isinstance(it, (tuple, list)):
+            val = it[0]
+            lbl = it[1] if len(it) > 1 else ""
+            acc = it[2] if len(it) > 2 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]
+            ic = it[3] if len(it) > 3 else None
+            b = kpi_badge(val, lbl, accent=acc, icon_name=ic, width=card_width, opacity=opacity)
+        else:
+            raise ValueError(f"Unsupported kpi_row_rtl item: {it!r}")
+        badges.append(b)
+
+    row = rtl_row(*badges, buff=buff, aligned_edge=UP)
+    if max_width is not None and row.width > float(max_width):
+        _fit_mob(row, max_width=float(max_width), min_font_size=MIN_FONT_SIZE)
+    row.badges = badges
+    return row
+
+
 def __getattr__(name: str):
     if name == "rtl_gauge_3d":
         return radial_gauge_3d
@@ -967,5 +1158,5 @@ __all__ = [
     "rtl_bar", "rtl_bar_row", "rtl_column", "rtl_ring", "rtl_waffle",
     "rtl_hbar_sweep", "rtl_ring_sweep", "rtl_waffle_grid", "rtl_column_sweep",
     "rtl_timeline_3d", "radial_gauge_3d", "rtl_comparison_chart_3d", "rtl_stat_card_3d",
-    "progress_bar_rtl", "timeline_nodes_rtl",
+    "progress_bar_rtl", "timeline_nodes_rtl", "bar_chart_rtl", "gauge_rtl", "kpi_row_rtl",
 ]

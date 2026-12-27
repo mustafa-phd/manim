@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 from manim import (BOLD, DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
                    MarkupText, RoundedRectangle, VGroup)
 
-from components.arabic import AR_FONT, ar
+from components.arabic import AR_FONT, ar, split_arabic_lines as _split_arabic_lines
 from components.icons import (ICONS_ROOT, flatten_icon_layers as _flatten,
                               load_icon, resolve_icon_path)
 from components.layout import fit as _fit_mob
@@ -269,39 +269,6 @@ def pct_num(text, size=138, color=GOLD, bg=C.BG):
     return VGroup(mark, digits).arrange(RIGHT, buff=buff)
 
 
-def _split_arabic_lines(text, num_lines):
-    """Balance Arabic words across `num_lines` lines by character weight."""
-    words = [w for w in str(text).split() if w]
-    if len(words) <= 1 or num_lines <= 1:
-        return [" ".join(words)] if words else [str(text)]
-    num_lines = min(num_lines, len(words))
-    total_chars = sum(len(w) for w in words) + max(0, len(words) - 1)
-    target = total_chars / float(num_lines)
-    lines = []
-    cur = []
-    cur_len = 0
-    for idx, word in enumerate(words):
-        rem_words = len(words) - idx
-        rem_lines = num_lines - len(lines)
-        if cur and len(lines) < num_lines - 1:
-            if rem_words == rem_lines - 1:
-                lines.append(" ".join(cur))
-                cur = [word]
-                cur_len = len(word)
-                continue
-            with_word = cur_len + 1 + len(word)
-            if with_word > target and abs(with_word - target) > abs(cur_len - target):
-                lines.append(" ".join(cur))
-                cur = [word]
-                cur_len = len(word)
-                continue
-        cur.append(word)
-        cur_len += len(word) + (1 if len(cur) > 1 else 0)
-    if cur:
-        lines.append(" ".join(cur))
-    return lines
-
-
 def fit_arabic_text(text, max_width, size=MIN_FONT_SIZE, color=CREAM, bg=None,
                     buff=0.14, max_lines=3, min_font_size=MIN_FONT_SIZE,
                     aligned_edge=RIGHT):
@@ -529,6 +496,65 @@ def icon_label_block(
     return block
 
 
+def icon_label_list(
+    items,
+    *,
+    accent=GOLD,
+    title_size=42,
+    sub_size=38,
+    max_width=8.6,
+    icon_height=0.52,
+    buff=0.26,
+    item_buff=0.30,
+    bg=C.BG,
+    with_badge=True,
+):
+    """Vertical RTL stack of icon+label rows with all right-side icons aligned on one crisp column.
+
+    Each item may be a `(icon_name, title)` tuple, `(icon_name, title, subtitle)` tuple,
+    or dict with keys `icon_name`/`icon`, `title`, optional `subtitle`, optional `accent`.
+    """
+    if not items:
+        raise ValueError("icon_label_list requires at least one item")
+    rows = []
+    for entry in items:
+        if isinstance(entry, dict):
+            ic_name = entry.get("icon_name") or entry.get("icon") or "check-circle-fill"
+            title = entry.get("title", "")
+            subtitle = entry.get("subtitle")
+            col = entry.get("accent", accent)
+        elif isinstance(entry, (tuple, list)):
+            ic_name = entry[0] if len(entry) > 0 else "check-circle-fill"
+            title = entry[1] if len(entry) > 1 else ""
+            subtitle = entry[2] if len(entry) > 2 else None
+            col = entry[3] if len(entry) > 3 else accent
+        else:
+            ic_name, title, subtitle, col = "check-circle-fill", str(entry), None, accent
+        rows.append(
+            icon_label_block(
+                title,
+                subtitle=subtitle,
+                icon_name=ic_name,
+                accent=col,
+                title_size=title_size,
+                sub_size=sub_size,
+                max_width=max_width,
+                icon_height=icon_height,
+                buff=buff,
+                bg=bg,
+                with_badge=with_badge,
+            )
+        )
+    stack = Group(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
+    right_x = max(r.icon_mob.get_right()[0] for r in rows)
+    for r in rows:
+        dx = right_x - r.icon_mob.get_right()[0]
+        if abs(dx) > 1e-6:
+            r.shift(RIGHT * dx)
+    stack.rows = rows
+    return stack
+
+
 def kpi_badge(
     value,
     label,
@@ -695,7 +721,7 @@ __all__ = [
     "icon", "deep_icon", "safe_deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "fit_arabic_text",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
-    "hero_plaque", "bottom_note", "secondary_lines", "icon_label_block", "kpi_badge",
+    "hero_plaque", "bottom_note", "secondary_lines", "icon_label_block", "icon_label_list", "kpi_badge",
     "arabic_question", "qmark",
     "badge_clear", "divider", "emblem_medallion", "icon_divider",
 ]
