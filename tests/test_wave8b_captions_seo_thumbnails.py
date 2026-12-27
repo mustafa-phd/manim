@@ -233,7 +233,7 @@ def test_thumbnail_manifest_and_3d_hero_cleanliness():
     assert manifest.get("hero_render_mode") == "modeg_indigo_identity"
     assert manifest.get("emblem_style") == "clean_white_square"
     assert manifest.get("hero_embedded_text") is False
-    assert manifest.get("divider_lines") == 0
+    assert manifest.get("divider_lines") == 1
     assert str(manifest.get("output_path", "")).startswith("dist/thumbnails/")
 
     variants = manifest.get("variants", {})
@@ -242,18 +242,17 @@ def test_thumbnail_manifest_and_3d_hero_cleanliness():
         assert entry.get("hero_render_mode") == "modeg_indigo_identity", f"{vid} must use modeg_indigo_identity renderer"
         assert entry.get("emblem_style") == "clean_white_square", f"{vid} must use clean_white_square emblem"
         assert entry.get("hero_embedded_text") is False, f"{vid} must declare hero_embedded_text=False"
-        assert entry.get("divider_lines") == 0, f"{vid} must have zero divider lines"
+        assert entry.get("divider_lines") == 1, f"{vid} must draw the official MoDEG vertical divider line"
         assert str(entry.get("output_path", "")).startswith("dist/thumbnails/"), (
             f"{vid} output_path must be repo-relative: {entry.get('output_path')!r}"
         )
 
     specs_by_id = {spec.variant_id: spec for spec in tg.DEFAULT_AB_VARIANTS}
-
-    # Variant B numeral consistency (Western digits only, no Eastern Arabic-Indic digits)
-    spec_b = specs_by_id["variant_b"]
-    assert "94%" in spec_b.question_primary
-    assert spec_b.hero_metric_text == "94%"
-    assert not re.search(r"[\u0660-\u0669]", spec_b.question_primary)
+    for vid, spec in specs_by_id.items():
+        assert spec.question_primary == tg.DEFAULT_HEADLINE_LINE1, vid
+        assert spec.question_secondary == tg.DEFAULT_HEADLINE_LINE2, vid
+        assert spec.subtitle == tg.DEFAULT_SUBTITLE, vid
+        assert not re.search(r"[\u0660-\u0669]", spec.question_primary)
 
 
 def test_thumbnail_spec_validate_rejects_mixed_numeral_styles():

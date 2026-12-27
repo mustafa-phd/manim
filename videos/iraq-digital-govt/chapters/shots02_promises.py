@@ -5,9 +5,10 @@ from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, Circle,
 from chapters._helpers import (fit_width as _fit_w, pct_value as pct_num,
                                play_pill_rehook as _play_rehook_beat,
                                show_cued as show)
-from pipeline.common import (CORAL, GOLD, TEAL, bar_chart_3d, deep_icon,
-                    frame_3d_safe, headline, institutional_plaque_3d,
-                    qmark as qmark, rtl_row)
+from pipeline.common import (CORAL, GOLD, TEAL, bar_chart_3d, clamp_safe,
+                    deep_icon, fit, frame_3d_safe, headline,
+                    institutional_plaque_3d, label_plate, qmark as qmark,
+                    rtl_row)
 from components.shot_helpers import (CH02_PLATES, H as H, W as W,
                                      bar_rect as bar, path_mob, plaque,
                                      shot_big as big, shot_bignum as bignum,
@@ -420,52 +421,55 @@ class S17Cash94(Scene):
             "piggy.jpg", side="left", frac=0.26, darken=0.34,
             tint=0.42, focus=(0.45, 0.72), zoom=1.12,
         )
-        pct = pct_num("94", size=168, color=CORAL)
-        pct.to_edge(RIGHT, buff=2.35).shift(UP * 1.18)
-        approx = big("حوالي", size=42, color=CORAL)
-        approx.next_to(pct, RIGHT, buff=0.22).align_to(pct, UP)
+        pct = pct_num("94", size=144, color=CORAL)
+        approx = big("حوالي", size=40, color=CORAL)
+        pct_row = rtl_row(approx, pct, buff=0.22)
 
-        pct_lab = _fit_w(big("من العملة المصدرة", size=52, color=CREAM), 4.9)
-        pct_lab.next_to(pct, DOWN, buff=0.28)
+        pct_lab = _fit_w(big("من العملة المصدرة", size=46, color=CREAM), 5.2)
         date_line = _fit_w(
             rtl_row(big("أيلول", size=38, color=MUTED),
-                    bignum("2026", size=42, color=MUTED),
-                    big("منقولة عن المركزي", size=38, color=MUTED), buff=0.26),
+                    bignum("2026", size=40, color=MUTED),
+                    big("منقولة عن المركزي", size=38, color=MUTED), buff=0.22),
             5.2,
         )
-        date_line.next_to(pct_lab, DOWN, buff=0.26)
 
-        track = bar(5.1, 0.34, C.SLATE_LIGHT, opacity=0.95)
-        track.next_to(date_line, DOWN, buff=0.42)
-        fill = bar(5.1 * 0.94, 0.34, CORAL, opacity=1.0)
+        track = bar(4.3, 0.34, C.SLATE_LIGHT, opacity=0.95)
+        fill = bar(4.3 * 0.94, 0.34, CORAL, opacity=1.0)
         fill.move_to(track.get_center()).align_to(track, RIGHT)
-        tick = Line(UP * 0.34, DOWN * 0.34, color=CREAM, stroke_width=6)
+        tick = Line(UP * 0.32, DOWN * 0.32, color=CREAM, stroke_width=6)
         tick.move_to(fill.get_left())
+        bar_grp = Group(track, fill, tick)
 
         rest_lab = _fit_w(
             rtl_row(big("الباقي بالمصارف حوالي", size=38, color=CREAM),
-                    pct_num("6", size=50, color=CREAM), buff=0.22),
-            4.6,
+                    pct_num("6", size=46, color=CREAM), buff=0.18),
+            4.8,
         )
-        rest_lab.next_to(track, DOWN, buff=0.38).align_to(track, RIGHT)
 
-        halo = CH02_PLATES.glow_mob((251, 113, 133), width=8.6, alpha=72)
-        halo.move_to(pct_lab.get_center()).shift(UP * 0.5)
-
-        reasons = _fit_w(
-            VGroup(
-                big("لا يفرّق:", size=52, color=GOLD),
-                rtl_row(big("تداول", size=52, color=CREAM),
-                        bignum("/", size=48, color=MUTED),
-                        big("اكتناز", size=52, color=CREAM), buff=0.24),
-                big("ولا يقيس الدفع الإلكتروني", size=44, color=CORAL),
-            ).arrange(DOWN, buff=0.34, aligned_edge=RIGHT),
-            4.9,
+        right_col = Group(pct_row, pct_lab, date_line, bar_grp, rest_lab).arrange(
+            DOWN, buff=0.24, aligned_edge=RIGHT,
         )
-        reasons.to_edge(LEFT, buff=0.95).shift(DOWN * 0.62)
-        reasons_pool = CH02_PLATES.glow_mob((10, 0, 28), width=6.6, alpha=150)
-        reasons_pool.move_to(reasons.get_center())
-        reasons = Group(reasons_pool, reasons)
+
+        reasons_inner = VGroup(
+            big("لا يفرّق:", size=44, color=GOLD),
+            rtl_row(big("تداول", size=44, color=CREAM),
+                    bignum("/", size=42, color=MUTED),
+                    big("اكتناز", size=44, color=CREAM), buff=0.20),
+            big("ولا يقيس الدفع", size=38, color=CORAL),
+            big("الإلكتروني", size=38, color=CORAL),
+        ).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        reasons = label_plate(
+            reasons_inner, GOLD, pad_x=0.30, pad_y=0.24,
+            fill=C.BG, opacity=0.90, radius=0.18, stroke_width=2.5,
+        )
+
+        main_row = Group(reasons, right_col).arrange(RIGHT, buff=0.45, aligned_edge=DOWN)
+        fit(main_row, 10.6)
+        main_row.set_x(0.0).to_edge(DOWN, buff=0.88)
+        clamp_safe(main_row)
+
+        halo = CH02_PLATES.glow_mob((251, 113, 133), width=7.2, alpha=68)
+        halo.move_to(pct.get_center())
 
         show(self, "S17", plate_mob, headline("الكاش خارج المصارف", size=58),
              [("أيلول", date_line, "rise"),

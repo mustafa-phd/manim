@@ -8,7 +8,7 @@
   "backdrop_mode": "modeg_indigo_relief",
   "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
   "emblem_style": "clean_white_square",
-  "divider_lines": 0,
+  "divider_lines": 1,
   "output_path": "dist/thumbnails/iraq_trillion_4k.png",
   "width": 3840,
   "height": 2160,
@@ -20,16 +20,18 @@
   "font_family": "Noto Kufi Arabic",
   "font_file": "NotoKufiArabic-Bold.ttf",
   "question_count": 2,
-  "question_primary": "تخلصك من الورق؟",
-  "question_secondary": "لو ضرائب عالتوصيل؟",
+  "question_primary": "نحو اقتصاد رقمي",
+  "question_secondary": "وحوكمة ذكية",
+  "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
   "headline_word_counts": {
     "question_primary": 3,
-    "question_secondary": 3,
-    "total": 6
+    "question_secondary": 2,
+    "total": 5
   },
   "wcag_contrast": {
-    "question_primary": 18.45,
-    "question_secondary": 9.82
+    "question_primary": 18.77,
+    "question_secondary": 18.77,
+    "subtitle": 14.55
   },
   "safe_box": [
     384,
@@ -45,16 +47,22 @@
   ],
   "rendered_boxes": {
     "question_primary": [
-      398,
-      814,
-      2056,
-      1007
+      426,
+      679,
+      1980,
+      911
     ],
     "question_secondary": [
-      405,
-      1089,
-      2056,
-      1266
+      597,
+      979,
+      1980,
+      1214
+    ],
+    "subtitle": [
+      404,
+      1318,
+      1980,
+      1408
     ]
   },
   "cover_output_path": "videos/iraq-digital-govt/cover.png",
@@ -72,7 +80,7 @@
       "backdrop_mode": "modeg_indigo_relief",
       "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
       "emblem_style": "clean_white_square",
-      "divider_lines": 0,
+      "divider_lines": 1,
       "output_path": "dist/thumbnails/iraq_trillion_4k.png",
       "width": 3840,
       "height": 2160,
@@ -84,16 +92,18 @@
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
-      "question_primary": "تخلصك من الورق؟",
-      "question_secondary": "لو ضرائب عالتوصيل؟",
+      "question_primary": "نحو اقتصاد رقمي",
+      "question_secondary": "وحوكمة ذكية",
+      "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
       "headline_word_counts": {
         "question_primary": 3,
-        "question_secondary": 3,
-        "total": 6
+        "question_secondary": 2,
+        "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 18.45,
-        "question_secondary": 9.82
+        "question_primary": 18.77,
+        "question_secondary": 18.77,
+        "subtitle": 14.55
       },
       "safe_box": [
         384,
@@ -109,16 +119,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          398,
-          814,
-          2056,
-          1007
+          426,
+          679,
+          1980,
+          911
         ],
         "question_secondary": [
-          405,
-          1089,
-          2056,
-          1266
+          597,
+          979,
+          1980,
+          1214
+        ],
+        "subtitle": [
+          404,
+          1318,
+          1980,
+          1408
         ]
       },
       "cover_output_path": "videos/iraq-digital-govt/cover.png"
@@ -133,7 +149,7 @@
       "backdrop_mode": "modeg_indigo_relief",
       "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
       "emblem_style": "clean_white_square",
-      "divider_lines": 0,
+      "divider_lines": 1,
       "output_path": "dist/thumbnails/iraq_trillion_facebook_1080p.png",
       "width": 1920,
       "height": 1080,
@@ -145,16 +161,18 @@
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
-      "question_primary": "تخلصك من الورق؟",
-      "question_secondary": "لو ضرائب عالتوصيل؟",
+      "question_primary": "نحو اقتصاد رقمي",
+      "question_secondary": "وحوكمة ذكية",
+      "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
       "headline_word_counts": {
         "question_primary": 3,
-        "question_secondary": 3,
-        "total": 6
+        "question_secondary": 2,
+        "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 18.45,
-        "question_secondary": 9.82
+        "question_primary": 18.77,
+        "question_secondary": 18.77,
+        "subtitle": 14.7
       },
       "safe_box": [
         192,
@@ -170,16 +188,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          199,
-          409,
-          1028,
-          505
+          238,
+          342,
+          990,
+          454
         ],
         "question_secondary": [
-          232,
-          546,
-          1028,
-          632
+          298,
+          488,
+          990,
+          605
+        ],
+        "subtitle": [
+          241,
+          657,
+          990,
+          700
         ]
       },
       "cover_output_path": "videos/iraq-digital-govt/cover_facebook_1080p.png"
@@ -196,7 +220,7 @@
       "backdrop_mode": "modeg_indigo_relief",
       "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
       "emblem_style": "clean_white_square",
-      "divider_lines": 0,
+      "divider_lines": 1,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_a.png",
       "width": 3840,
       "height": 2160,
@@ -208,16 +232,18 @@
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
-      "question_primary": "تخلصك من الورق؟",
-      "question_secondary": "لو ضرائب عالتوصيل؟",
+      "question_primary": "نحو اقتصاد رقمي",
+      "question_secondary": "وحوكمة ذكية",
+      "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
       "headline_word_counts": {
         "question_primary": 3,
-        "question_secondary": 3,
-        "total": 6
+        "question_secondary": 2,
+        "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 18.45,
-        "question_secondary": 9.82
+        "question_primary": 18.77,
+        "question_secondary": 18.77,
+        "subtitle": 14.55
       },
       "safe_box": [
         384,
@@ -233,16 +259,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          398,
-          814,
-          2056,
-          1007
+          426,
+          679,
+          1980,
+          911
         ],
         "question_secondary": [
-          405,
-          1089,
-          2056,
-          1266
+          597,
+          979,
+          1980,
+          1214
+        ],
+        "subtitle": [
+          404,
+          1318,
+          1980,
+          1408
         ]
       }
     },
@@ -256,7 +288,7 @@
       "backdrop_mode": "modeg_indigo_relief",
       "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
       "emblem_style": "clean_white_square",
-      "divider_lines": 0,
+      "divider_lines": 1,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_b.png",
       "width": 3840,
       "height": 2160,
@@ -268,16 +300,18 @@
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
-      "question_primary": "94% كاش خارج المصارف؟",
-      "question_secondary": "منو يدفع الفاتورة؟",
+      "question_primary": "نحو اقتصاد رقمي",
+      "question_secondary": "وحوكمة ذكية",
+      "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
       "headline_word_counts": {
-        "question_primary": 4,
-        "question_secondary": 3,
-        "total": 7
+        "question_primary": 3,
+        "question_secondary": 2,
+        "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 9.9,
-        "question_secondary": 18.3
+        "question_primary": 18.84,
+        "question_secondary": 18.84,
+        "subtitle": 14.67
       },
       "safe_box": [
         384,
@@ -293,16 +327,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          409,
-          819,
-          2056,
-          982
+          426,
+          679,
+          1980,
+          911
         ],
         "question_secondary": [
-          394,
-          1064,
-          2056,
-          1261
+          597,
+          979,
+          1980,
+          1214
+        ],
+        "subtitle": [
+          404,
+          1318,
+          1980,
+          1408
         ]
       }
     },
@@ -316,7 +356,7 @@
       "backdrop_mode": "modeg_indigo_relief",
       "backdrop_source": "assets/cover_plates/ishtar_gate_relief_4k.jpg",
       "emblem_style": "clean_white_square",
-      "divider_lines": 0,
+      "divider_lines": 1,
       "output_path": "dist/thumbnails/iraq_trillion_4k_variant_c.png",
       "width": 3840,
       "height": 2160,
@@ -328,16 +368,18 @@
       "font_family": "Noto Kufi Arabic",
       "font_file": "NotoKufiArabic-Bold.ttf",
       "question_count": 2,
-      "question_primary": "5.6 مليار؟",
-      "question_secondary": "لو 84–168 مليون بس؟",
+      "question_primary": "نحو اقتصاد رقمي",
+      "question_secondary": "وحوكمة ذكية",
+      "subtitle": "التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي",
       "headline_word_counts": {
-        "question_primary": 2,
-        "question_secondary": 4,
-        "total": 6
+        "question_primary": 3,
+        "question_secondary": 2,
+        "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 9.94,
-        "question_secondary": 18.15
+        "question_primary": 18.62,
+        "question_secondary": 18.62,
+        "subtitle": 14.53
       },
       "safe_box": [
         384,
@@ -353,16 +395,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          913,
-          804,
-          2056,
-          1055
+          426,
+          679,
+          1980,
+          911
         ],
         "question_secondary": [
-          401,
-          1137,
-          2056,
-          1277
+          597,
+          979,
+          1980,
+          1214
+        ],
+        "subtitle": [
+          404,
+          1318,
+          1980,
+          1408
         ]
       }
     }

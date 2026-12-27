@@ -866,7 +866,7 @@ class S124EndBridge(Scene):
         )
         frame_3d_safe(left_plaque)
 
-        bridge_arrow = deep_icon("arrow-down", GOLD, height=0.68)
+        bridge_arrow = deep_icon("arrow-left", GOLD, height=0.64)
         plaques_row = rtl_row(right_plaque, bridge_arrow, left_plaque, buff=0.38)
         fit(plaques_row, HEADLINE_MAX_WIDTH)
         plaques_row.next_to(promise_group, DOWN, buff=0.22)
