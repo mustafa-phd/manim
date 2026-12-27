@@ -1,28 +1,55 @@
 # Alfarqadi Aliraqi — Institutional Arabic Manim Video Production Pipeline
 
-Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22.1**, **FFmpeg**, and **Noto Kufi Arabic**, engineered to meet `video/STANDARDS.md` (WCAG 2.2 AA contrast, SMPTE title-safe bounds, Arabic glyph/hamza/initial-baa root fixes, BiDi-immune percentages, direct image-to-image crossfades, and 7th Loop Iraqi voiceover sync & mastering).
+Studio-grade Arabic RTL explainer video pipeline built on **Manim Community 0.22**, **FFmpeg**, and **Noto Kufi Arabic**, engineered to meet `video/STANDARDS.md` (WCAG 2.2 AA contrast across main and vertical Shorts palettes, SMPTE title-safe bounds, Arabic glyph/hamza/initial-baa root fixes, BiDi-immune percentages, direct image-to-image crossfades, and Iraqi voiceover sync & `-14 LUFS` mastering).
 
 ## Repository Architecture
 
 | Path | Role |
 |---|---|
-| `theme.py` | Single source of truth for brand palette (`#12002B` dark indigo, `#4B0082` indigo, gold/teal/coral/sky tokens), WCAG 2.2 AA contrast validators (`validate_palette`, `ensure_contrast`, `best_text_color`), easing curves, and SMPTE safe bounds. |
+| `theme.py` | Single source of truth for brand palette (`#12002B` dark indigo, `#4B0082` indigo, gold/teal/coral/sky tokens), WCAG 2.2 AA contrast validators (`validate_all_wcag_pairs`, `ensure_contrast`, `best_text_color`), easing curves, and SMPTE safe bounds. |
 | `arabic_text.py` | Root-fix Arabic typography (`ar()`, `WriteRTL`, `PopIn`): strips optional diacritics, nests detached hamza/madda (`0.025em`) and anomalous dot clusters (`0.045em`), and centres initial/medial baa dots (`STANDARDS.md` §1–§2). |
-| `components/` | Reusable parameterized visual component package: `plates.py` (PIL cover-crop, indigo grading, vignette, scrims, framed photo cards), `badges.py` (duotone icons, BiDi-immune `pct_num`, `label_plate`, `pill`, `status_chip`, `hero_plaque`, `bottom_note`, `qmark`), `cards.py` (`info_card`, `stat_card`, `compare_card`, `paper_sheet`), `charts.py` (`rtl_counter`, `rtl_bar`, `rtl_bar_row`, `rtl_column`, `rtl_ring`, `rtl_waffle`), and `layout.py` (persistent top-left brand logo, zero-dimming crossfade transitions, SMPTE clamping, RTL rows). |
+| `components/` | Reusable parameterized visual component package: `plates.py` (PIL cover-crop, indigo grading, vignette, scrims, framed photo cards), `badges.py` (duotone icons, BiDi-immune `pct_num`, `label_plate`, `pill`, `status_chip`, `hero_plaque`, `bottom_note`, `qmark`), `cards.py` (`info_card`, `stat_card`, `compare_card`, `paper_sheet`), `charts.py` (`rtl_counter`, `rtl_bar`, `rtl_bar_row`, `rtl_column`, `rtl_ring`, `rtl_waffle`), `three_d.py` (native 3D institutional charts/gauges/plaques), and `layout.py` (persistent top-left brand logo, zero-dimming crossfade transitions, SMPTE clamping, RTL rows). |
 | `common.py` | Backwards-compatible facade re-exporting all `components/` symbols so existing chapter imports stay clean and unbroken. |
 | `brand/logo_nobg.svg` | Approved transparent ziggurat-and-orbit channel logo, rasterized at 4K-crisp resolution and pinned top-left (`width=1.32`, `z_index=1000`, never placed on thumbnails). |
 | `media_selector.py` | Smart shot-to-image sourcing pipeline: maps every image reference across `shots01`–`shots14` and `anim01`–`anim14`, enforces the strict HTTPS allowlist in `image-source-domains.txt`, filters watermarks/logos, ranks high-res 16:9 open-license candidates, provides a deterministic `#12002B` cinematic plate fallback, and writes `assets/media_manifest.json`. |
 | `realmedia.py` | PIL cinematic grading, scrims, rounded photo cards, unified soft drop shadow (`_shadow_layer`), and RTL GTMI gauge factory. |
 | `shots01_*.py` .. `shots14_*.py` | Modular shot definitions across all 14 chapters. |
 | `anim01_*.py` .. `anim14_*.py` | Word-cue synchronized chapter scenes (`Chapter01` .. `Chapter14`). |
-| `audio_master.py` | 7th Loop hooks: Iraqi voiceover word-cue alignment (`align_voiceover_cues`), institutional SFX timeline builder (`build_sfx_timeline`), vertical Shorts `<=28 CPL` captions, 2-pass loudness normalization (`-14 LUFS` YouTube / `-16 LUFS` Shorts / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), `1080x1920` vertical Shorts packaging, and SHA-256 release bundling. |
-| `build_video.py` & `Makefile` | Unified CLI for asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, and vertical Shorts packaging. |
-| `deliver/` | Publishing deliverables: `metadata_seo.md` (YouTube title, timestamped chapters, verified sources, `#12002B` no-logo thumbnail spec, Facebook/TikTok notes), `captions.ar.srt`, `captions.ar.vtt`, and `captions_short.ar.srt`. |
-| `tests/test_video_pipeline.py` & `qc_local.py` | Local sandbox test & QC suite (WCAG, RTL/BiDi, `components/` package, logo, 28-module import checks, media allowlist & integrity, 7th Loop audio/mastering hooks, and actual Manim smoke renders). |
-| `video/` | Verified script (`script-round36.txt`), claim audit (`verification-round36.md`), and binding standards (`STANDARDS.md`). |
-| `plan/` | Authoritative domain registry (`مصادر.md`) and upcoming topics register (`فيديوهات-لاحقا.md`). |
+| `shorts/` | Native 9:16 vertical Shorts package (`shorts/theme.py`, `shorts/captions.py`, `shorts/cards.py`, `shorts/scene.py`) with 5 catalog scenes (`IraqTrillionShortScene`, `Short02CloudIraqScene`, `Short03OilVsTechScene`, `Short04Article19Scene`, `Short05FutureDecisionScene`) and full TikTok/YouTube Shorts/Reels UI safe zones. |
+| `audio_master.py` | Iraqi voiceover word-cue alignment (`align_voiceover_cues`), procedural institutional SFX timeline builder (`build_sfx_timeline`), vertical Shorts `<=28 CPL` captions, 2-pass loudness normalization (`-14 LUFS` YouTube/Shorts / `-23 LUFS` EBU) + BT.709 color tagging + AAC priming trim (`finalize_master`), 48 kHz 24-bit WAV dubbing stems (`export_dubbing_stems`), and SHA-256 release bundling (`package_release`). |
+| `build_video.py` & `Makefile` | Unified CLI for preflight checks, asset resolution, Netflix-Arabic SRT/WebVTT caption generation, voiceover sync, SFX timelines, smoke renders, 720p preview / 4K60 master assembly, loudness-normalized mastering, dubbing stems, release packaging, and native 9:16 vertical Shorts. |
+| `deliver/` | Publishing deliverables: `metadata_seo.md`, `captions.ar.srt`, `captions.ar.vtt`, `captions.en.srt`, `captions_short.ar.srt`, `captions_short.ar.vtt`, `localization_manifest.json`, and `thumbnails/manifest.json`. |
+| `tests/` & `qc_local.py` | Authoritative local sandbox test & 100/100 QC gate (dynamic discovery of all root `tests/test_*.py` + isolated `template/tests/`, main + Shorts WCAG 2.2 AA contrast, retention/pacing & closing-promise audit, streaming SC 2.3.1 flash screening, and live `deliver/` readiness audit). |
+| `video/` | Canonical script (`script-round36.txt`), claim audit (`verification-round36.md`), and binding standards (`STANDARDS.md`). |
+| `plan/` | Authoritative domain registry (`مصادر.md`), YouTube source exporter (`sources_tool.py`), and upcoming topics register (`فيديوهات-لاحقا.md`). |
 
-## Quick Start (Local Sandbox)
+## Setup & Preflight (Local Sandbox)
+
+### 1. Install System & Python Dependencies
+```bash
+# Ubuntu / Debian system dependencies (FFmpeg, Noto Kufi Arabic, Cairo/Pango headers)
+sudo apt-get update && sudo apt-get install -y \
+  ffmpeg fonts-noto-core libcairo2-dev libpango1.0-dev pkg-config
+
+# Editable Python install with Arabic RTL shaping & pytest dev tools (Python >= 3.11)
+python3 -m pip install -e ".[arabic,dev]"
+```
+
+### 2. Run Environment Preflight & Full QC Gate
+```bash
+# Verify Python, Manim, FFmpeg/ffprobe, Noto Kufi Arabic, WCAG, script, assets & captions
+make preflight
+python3 build_video.py --preflight --preflight-json
+
+# Run all root + template pytest suites
+make test
+
+# Run the deterministic 100/100 local QC gate
+make qc
+python3 qc_local.py --audit-deliver
+```
+
+## Quick Start Workflows
 
 ### 1. Resolve & Verify All Media Assets
 ```bash
@@ -34,34 +61,52 @@ make assets-offline
 ```
 This populates `assets/real/` (excluded from Git via `.gitignore`) and updates `assets/media_manifest.json`.
 
-### 2. Generate Arabic Captions (Netflix Arabic Timed-Text Rules)
+### 2. Generate & Validate Arabic Captions (Netflix Timed-Text Rules)
 ```bash
-make captions        # 16:9 main video (<=42 CPL, <=2 lines, <=20 CPS)
-make short-captions  # 9:16 vertical Shorts/Reels (<=28 CPL, <=2 lines, <=20 CPS)
+make captions           # 16:9 main video (<=42 CPL, <=2 lines, <=20 CPS)
+make short-captions     # 9:16 vertical Shorts/Reels (<=28 CPL, <=2 lines, <=20 CPS)
+make validate-captions  # Validate all deliver/captions*.{srt,vtt}
 ```
 
-### 3. Audio, Iraqi Voiceover Sync, SFX & Final Mastering (7th Loop)
+### 3. Native 9:16 Vertical Shorts & Thumbnails
 ```bash
-# Align Iraqi voiceover word timestamps (WhisperX / faster-whisper / CTC) -> build/ledger.json
-python3 build_video.py --align audio/words.json
+# Render primary native 9:16 Short (1080x1920 @ 30fps preview)
+make short
+
+# Render native 9:16 4K60 Short (2160x3840 @ 60fps; override SHORT_SCENE as needed)
+make short-4k
+make short-4k SHORT_SCENE=Short02CloudIraqScene
+
+# Render all 5 catalog vertical Shorts scenes
+make short-all
+
+# Unified CLI equivalents (native 9:16 without requiring --video)
+python3 build_video.py --short
+python3 build_video.py --short-4k --short-scene Short03OilVsTechScene
+
+# Generate 4K 16:9 Arabic A/B thumbnails (no channel logo, #12002B base)
+make thumbnails
+```
+
+### 4. Audio Mastering, Dubbing Stems & Release Packaging
+```bash
+# Align Iraqi voiceover word timestamps -> build/ledger.json
+make align WORDS=audio/words.json
 
 # Generate institutional SFX timeline -> build/sfx.timeline.json
 make sfx
 
-# Loudness-normalize (-14 LUFS YouTube / -16 LUFS Short) + BT.709 + AAC priming trim
+# Loudness-normalize (-14 LUFS YouTube/Shorts) + BT.709 + AAC priming trim
 make finalize VIDEO=deliver/ministry_digital_economy_master.mp4 VOICE=audio/narration_iq.wav OUT=deliver/ministry_v1_4k60.mp4
 
-# Package 1080x1920 vertical Short / Facebook Reel with safe-zone captions
-make short VIDEO=deliver/ministry_v1_4k60.mp4
+# Export verified 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX bus, M&E)
+make stems VOICE=audio/narration_iq.wav STEMS_DIR=deliver/stems
+
+# Bundle final deliverables with SHA-256 checksums
+make package PACKAGE_OUT=deliver/release_bundle
 ```
 
-### 4. Run Local Sandbox Tests & QC
-```bash
-make test
-make qc
-```
-
-### 5. Render Video Targets
+### 5. Render Main 16:9 Video Targets
 ```bash
 # Fast 720p smoke stills for modified shots ONLY (skips untouched shots) -> /tmp/smoke_*.png
 make smoke
