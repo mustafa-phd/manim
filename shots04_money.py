@@ -14,12 +14,12 @@ from manim import (Group, DOWN, LEFT, RIGHT, UP, Circle, DashedVMobject,
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from common import (CORAL, GOLD, SKY, TEAL, bar_chart_3d, frame_3d_safe,
-                    headline, rtl_row)
+                    headline, institutional_plaque_3d, radial_gauge_3d, rtl_row)
 from components.shot_helpers import (CH02_PLATES, H, W, bar_rect as bar,
                                      path_mob, plaque, question_row,
                                      shot_big as big, shot_bignum as bignum,
                                      shot_counter as counter, show_shot as show,
-                                     stamp_mob, support_icon)
+                                     support_icon)
 from theme import C
 
 CREAM = C.CREAM
@@ -163,25 +163,14 @@ def _box_tower(width_units, height_px, seed, lean=0):
 
 
 class S21TradeJump(Scene):
-    """helium14-F1 radical rebuild: three CLEAN columns on one zero
-    baseline, one hero (5.6 gold, glowing), the rest muted; every
-    column carries exactly two label lines on shared rows (date,
-    then qualifier) at one size, and the 21-dinar unit-error
-    verdict is one wide centred line under the whole comparison
-    instead of a third crowded line under the left column alone.
-    Honesty content unchanged: 4 حوالي, تشرين الأول 2026, الرقم
-    بلا سنة محددة; 5.5 on 4 تشرين الثاني عن 2025; 5.6 on
-    23 تشرين الثاني بالدولار بلا سنة مكررة; خبر 21 بالدينار
-    خطأ وحدة مرجّح. Cues: 4/4v/5.5/5.5v/5.6/5.6v/مليارات/اختلفت."""
+    """3D extruded comparison bars: $4B -> $5.5B -> $5.6B estimates with unit-error verdict."""
     def construct(self):
         base_y = -0.58
-        # (cue, value, x, value colour, column colour, hero,
-        #  date line, qualifier line)
         columns = [
             ("4", 4.0, 4.35, MUTED, C.INDIGO_SOFT, False,
              rtl_row(big("تشرين الأول", size=46, color=CREAM),
                      bignum("2026", size=48, color=CREAM), buff=0.18),
-             big("الرقم بلا سنة محددة", size=42, color=MUTED)),
+             big("بلا سنة محددة", size=42, color=MUTED)),
             ("5.5", 5.5, 0.0, CREAM, C.MUTED, False,
              rtl_row(bignum("4", size=48, color=CREAM),
                      big("تشرين الثاني", size=46, color=CREAM), buff=0.18),
@@ -190,7 +179,7 @@ class S21TradeJump(Scene):
             ("5.6", 5.6, -4.35, GOLD, GOLD, True,
              rtl_row(bignum("23", size=48, color=GOLD),
                      big("تشرين الثاني", size=46, color=GOLD), buff=0.18),
-             big("بالدولار بلا سنة مكررة", size=42, color=GOLD)),
+             big("بلا سنة مكررة", size=42, color=GOLD)),
         ]
         chart_3d = bar_chart_3d(
             [4.0, 5.5, 5.6],
@@ -239,22 +228,17 @@ class S21TradeJump(Scene):
                        Group(val, date, qual, *extra), "count")]
         baseline = bar(12.4, 0.07, CREAM, opacity=0.8)
         baseline.move_to([0, base_y - 0.05, 0])
-        unit = rtl_row(big("تقديرات متباينة", size=58, color=GOLD),
-                       big("— التجارة الإلكترونية", size=40,
-                           color=CREAM),
-                       big("مليار دولار", size=46, color=GOLD), buff=0.28)
-        if unit.width > 11.6:
-            unit.scale(11.6 / unit.width)
+        unit = rtl_row(big("التجارة الإلكترونية", size=54, color=CREAM),
+                       big("مليار دولار", size=48, color=GOLD), buff=0.30)
+        if unit.width > 10.4:
+            unit.scale(10.4 / unit.width)
         unit.move_to([0.85, 3.52, 0])
-        # the verdict, one centred line at full width: balanced
-        # against the whole comparison, never stacked under one
-        # column.
-        verdict = rtl_row(big("وخبر", size=46, color=CORAL),
+        verdict = rtl_row(big("خبر", size=46, color=CORAL),
                           bignum("21", size=50, color=CORAL),
-                          big("تشرين الثاني بالدينار — خطأ وحدة مرجّح",
+                          big("بالدينار — خطأ وحدة",
                               size=46, color=CORAL), buff=0.20)
-        if verdict.width > 12.2:
-            verdict.scale(12.2 / verdict.width)
+        if verdict.width > 10.4:
+            verdict.scale(10.4 / verdict.width)
         verdict.move_to([0, base_y - 2.02, 0])
         plate_mob = ext_plate("ch05_07/terminal_cranes.jpg", darken=0.34,
                               tint=0.46, blur=7, focus=(0.5, 0.42), sat=0.9,
@@ -265,23 +249,12 @@ class S21TradeJump(Scene):
 
 
 class S21bDinarConversion(Scene):
-    """helium10-A NEW shot at its spoken place (script line 15,
-    right after the 21/23 split): «الأرجح إن الدينار خطأ وحدة
-    بالنقل... لأن الرقم بالدينار، بسعر بيع المركزي للمصارف بسنة
-    ألفين وخمسة وعشرين، ألف وتلثمية وعشرة، يساوي بس حوالي أربعة
-    ملايين وتلثمية ألف دولار. يعني أربعة وتلاثة أعشار المليون».
-    5.6 مليار دينار / 1310 = about 4.3 مليون دولار -- the dinar
-    figure is three orders of magnitude away from the dollar one.
-    Cues: الأرجح/بالدينار/ألف/يساوي/أربعة."""
+    """RTL unit conversion: 5.6B IQD / 1,310 = ~$4.3M with 3D central-bank rate plaque."""
     def construct(self):
         title = big("خطأ وحدة مرجّح", size=72, color=CORAL)
         if title.width > 7.5:
             title.scale(7.5 / title.width)
         title.move_to([0.4, 3.08, 0])
-        # helium11-A: ONE pure equation, read right-to-left --
-        # 5.6 مليار دينار ÷ 1,310 ← حوالي 4.3 مليون دولار.
-        # Dates/qualifiers leave the equation for one quiet
-        # bottom line; no verdict line, no «بس».
         dinar = rtl_row(bignum("5.6", size=150, color=CORAL),
                         big("مليار دينار", size=62, color=CORAL),
                         buff=0.30)
@@ -303,26 +276,26 @@ class S21bDinarConversion(Scene):
         if result.width > 3.9:
             result.scale(3.9 / result.width)
         equation = rtl_row(dinar, rate, arrow, result, buff=0.42)
-        if equation.width > 12.7:
-            equation.scale(12.7 / equation.width)
-        equation.move_to([0.15, 0.55, 0])
+        if equation.width > 12.4:
+            equation.scale(12.4 / equation.width)
+        equation.move_to([0.15, 0.72, 0])
         halo = glow2((240, 180, 41), width=5.2, alpha=85)
         halo.move_to(result.get_center())
-        # quiet bottom line: both dates with their qualifiers and
-        # the rate's source/year, muted, one line.
-        foot = rtl_row(
-            bignum("21", size=40, color=MUTED),
-            big("تشرين الثاني بالدينار عن", size=38, color=MUTED),
-            bignum("2025", size=42, color=MUTED),
-            bignum("·", size=40, color=MUTED),
-            bignum("23", size=40, color=MUTED),
-            big("بالدولار بلا سنة مكررة", size=38, color=MUTED),
-            bignum("·", size=40, color=MUTED),
-            big("سعر المركزي", size=38, color=MUTED),
-            bignum("2025", size=42, color=MUTED), buff=0.18)
-        if foot.width > 12.4:
-            foot.scale(12.4 / foot.width)
-        foot.move_to([0.4, -2.62, 0])
+        foot = institutional_plaque_3d(
+            title="سعر المركزي 2025",
+            subtitle="1,310 دينار للدولار",
+            icon_name="currency-exchange",
+            width=5.8,
+            height=1.65,
+            depth=0.24,
+            accent=TEAL,
+            body_color=C.SURFACE_DEEP,
+            title_size=40,
+            subtitle_size=38,
+            tilt_deg=(8, -8),
+        )
+        frame_3d_safe(foot)
+        foot.move_to([0.3, -2.35, 0])
         plate_mob = ext_plate("s21b_dinar_exchange_rate.jpg",
                               darken=0.42, tint=0.38, blur=4, sat=1.02,
                               focus=(0.45, 0.45),
@@ -409,35 +382,16 @@ def _notification_card(cx, cy, width=3.08, height=3.72, band_h=0.62):
 
 
 class S23AppTaxLaw(Scene):
-    """Fix3 dec25: a REAL hand holding a REAL phone is the hero
-    (phone_blank.jpg, Santeri Viinamaki, CC BY-SA 4.0 -- see
-    SOURCES-ch02_04.md fix3); the tax notification sits ON the
-    phone screen at the phone's own tilt, sized to the screen.
-    helium7-A: direct taxes separated from reported fees by a
-    divider on the card -- «ضرائب على التطبيقات / دعم مباشر» vs
-    «رسوم محددة / على التطبيقات العالمية / (منقول عنه)» (script:
-    دعم فرض ضرائب على التطبيقات التكنولوجية، واننقل عنه هم دعم
-    رسوم محددة على التطبيقات العالمية); stamp «لا فرض بلا
-    قانون» (script: الضرائب والرسوم ما تنفرض ولا تنجبى إلا
-    بقانون). Cues: فرض/ضرائب/رسوم/بقانون."""
+    """Real phone notification card paired with 3D constitutional no-tax-without-law plaque."""
     def construct(self):
         tilt = -0.23
         cx, cy = 0.43, 0.62
         halo = glow2((251, 113, 133), width=7.2, alpha=70)
         halo.move_to([cx, cy, 0])
-        # helium10-A: notification enlarged ~18% so its small
-        # lines read at phone size; it pops off the screen edge.
         note = Group(halo, _notification_card(cx, cy))
         note.rotate(tilt, about_point=[cx, cy, 0])
         note._from_shift = RIGHT * 1.6
         axis = (math.sin(-tilt), math.cos(-tilt))
-        def on_screen(text, along, size=54):
-            lab = big(text, size=size, color=C.AMBER_DARK)
-            if lab.width > 2.25:
-                lab.scale(2.25 / lab.width)
-            lab.move_to([cx + axis[0] * along, cy + axis[1] * along, 0])
-            lab.rotate(tilt)
-            return lab
         def on_screen_col(text, along, size, color, maxw=2.3):
             lab = big(text, size=size, color=color)
             if lab.width > maxw:
@@ -445,29 +399,30 @@ class S23AppTaxLaw(Scene):
             lab.move_to([cx + axis[0] * along, cy + axis[1] * along, 0])
             lab.rotate(tilt)
             return lab
-        tax_lab = on_screen_col("ضرائب على التطبيقات", 0.84, 62, C.AMBER_DARK, maxw=2.88)
+        tax_lab = on_screen_col("ضرائب التطبيقات", 0.84, 62, C.AMBER_DARK, maxw=2.88)
         tax_sub = on_screen_col("دعم مباشر", 0.32, 58, C.DANGER, maxw=2.5)
         divider = Line([cx - 1.22, cy - 0.10, 0], [cx + 1.22, cy - 0.10, 0],
                        color=C.DANGER, stroke_width=5, stroke_opacity=0.55)
         divider.rotate(tilt, about_point=[cx, cy, 0])
-        fee_lab = on_screen_col("رسوم محددة", -0.56, 60, C.AMBER_DARK, maxw=2.7)
-        fee_sub = on_screen_col("على التطبيقات العالمية", -1.08, 44, C.AMBER_DARK, maxw=2.85)
-        fee_note = on_screen_col("(منقول عنه)", -1.52, 48, C.DANGER, maxw=2.5)
+        fee_lab = on_screen_col("رسوم عالمية", -0.62, 60, C.AMBER_DARK, maxw=2.7)
+        fee_note = on_screen_col("منقول عنه", -1.24, 50, C.DANGER, maxw=2.5)
         lab_r = Group(tax_lab, tax_sub)
-        lab_l = Group(divider, fee_lab, fee_sub, fee_note)
-        # helium12-A: red ink straight on the grey wall read at
-        # low contrast -- brighter ink on a dark backing inside
-        # the stamp's own border, same tilt, same place.
-        stamp = stamp_mob(["لا فرض", "بلا قانون"], color=C.DANGER,
-                          width=3.2, rot=0)
-        stamp_back = RoundedRectangle(
-            corner_radius=0.20, width=stamp.width + 0.16,
-            height=stamp.height + 0.16, fill_color=C.SURFACE_DEEP,
-            fill_opacity=0.92, stroke_color=C.DANGER, stroke_width=3,
-            stroke_opacity=0.9)
-        stamp = Group(stamp_back, stamp).rotate(-0.13)
-        stamp.scale(3.55 / stamp.width)  # two lines: fit the wall
-        stamp.move_to([4.85, -1.3, 0])
+        lab_l = Group(divider, fee_lab, fee_note)
+        stamp = institutional_plaque_3d(
+            title="لا فرض بلا قانون",
+            subtitle="قاعدة دستورية",
+            icon_name="bank2",
+            width=4.35,
+            height=1.85,
+            depth=0.26,
+            accent=CORAL,
+            body_color=C.SURFACE_DEEP,
+            title_size=40,
+            subtitle_size=38,
+            tilt_deg=(10, -10),
+        )
+        frame_3d_safe(stamp)
+        stamp.move_to([4.55, -1.45, 0])
         plate_mob = ext_plate("ch08_10/phone_blank.jpg", darken=0.64,
                               tint=0.3, sat=1.12,
                               crop=(0.02, 0.16, 0.894, 0.814),
@@ -480,17 +435,7 @@ class S23AppTaxLaw(Scene):
 
 
 class S24SocialAds(Scene):
-    """Mustafa 2026-12-26: NO drawn floating phone, and «إعلانات»
-    never inside a phone. Radical clean: the real empty desk, lone
-    chair and real laptop in the photo carry the shot; «إعلانات /
-    سوشال ميديا» is a big external title on the empty wood right,
-    «بلا مكاتب محلية معلنة بالعراق» bottom-left (helium4-G: full
-    qualifier, meaningless pink arrow deleted).
-    (S23 keeps its real hand-held phone.) helium5-A: the empty
-    middle chair now carries the shot's energy -- three glowing
-    ad medallions stream from the laptop out to the left with
-    «أموالها لبرّا» (script: أموال إعلاناتها تطلع لبرّا البلد).
-    Cues: إعلانات/ميديا/بلا/مكاتب/لبرّا."""
+    """Empty desk & laptop hero: ad-spend outflow medallions streaming off-frame left."""
     def construct(self):
         halo = glow2((255, 190, 110), width=7.6, alpha=72)
         halo.move_to([5.0, 1.05, 0])
@@ -836,12 +781,7 @@ def _stream_seg(x_right, x_left, h_right, h_left, darken):
 
 
 class S29TheMath(Scene):
-    """Fix3 dec25: the calculation as ONE right-to-left reading path
-    over a real Kirkuk market: a gold dollar stream starts
-    wide at 5.6 مليار (right), narrows through two sieve gates
-    (هامش ٪10, then ضريبة ٪15) and ends thin at 84 مليون (left).
-    No waterfall, no droplet, no corner elements.
-    Cues: خمسة/هامش/ضريبة/الناتج/مليون."""
+    """RTL gold dollar funnel: $5.6B through 10% margin and 15% tax gates to $84M / $168M."""
     def construct(self):
         seg1 = _stream_seg(6.0, 1.9, 2.6, 1.55, 1.02)
         seg2 = _stream_seg(1.9, -2.0, 1.55, 0.8, 0.92)
@@ -884,9 +824,9 @@ class S29TheMath(Scene):
         # helium11-audit-1: tag_x -2.95 put the plaque's top-left
         # corner under the fixed top-left logo; -2.57 clears the
         # logo orbit while keeping clear air to the هامش plaque.
-        gate2 = gate(-2.0, 1.2, CORAL, "ضريبة شركات عامة", "%15",
-                     sub="افتراض — مو قاعدة لكل بائع",
-                     label_size=29, pct_size=42, sub_size=24, tag_x=-2.28)
+        gate2 = gate(-2.0, 1.2, CORAL, "ضريبة شركات", "%15",
+                     sub="افتراض عام",
+                     label_size=34, pct_size=46, sub_size=28, tag_x=-2.28)
         # helium12-A: air between the funnel's end, the «=» and
         # the 84 -- the equals touched the 4 before. Equals a
         # step smaller, result a step narrower and shifted left,
@@ -950,28 +890,38 @@ class S29TheMath(Scene):
 
 
 class S29bImpossible840(Scene):
-    """helium8-A NEW shot at its spoken place (script line 19, right
-    after the 84/168 scenario): «وحتى لو كل المبيعات ربح صافي خاضع
-    هنا، وهذا فرض المستحيل، الضريبة ثمانمية وأربعين مليون: أقل من
-    مليار بمية وستين مليون». Hero 840 against a مليار track; the
-    160 gap is hatched coral. Numbers only from the script.
-    Cues: المستحيل/ثمانمية/أقل."""
+    """Impossible-ceiling scenario: $840M vs $1B track paired with 3D radial gauge."""
     def construct(self):
         title = big("فرض المستحيل", size=84, color=CORAL)
         if title.width > 6.5:
             title.scale(6.5 / title.width)
         title.move_to([0.4, 3.05, 0])
-        sub = big("كل المبيعات ربح صافي خاضع هنا", size=46, color=CREAM)
+        sub = big("كل المبيعات ربح صافي", size=46, color=CREAM)
         if sub.width > 8.5:
             sub.scale(8.5 / sub.width)
-        sub.move_to([0.4, 2.12, 0])
+        sub.move_to([0.2, 2.25, 0])
         halo = glow2((251, 113, 133), width=8.4, alpha=95)
-        halo.move_to([0.4, 0.55, 0])
-        hero = rtl_row(counter(840, size=250, color=GOLD, decimals=0),
-                       big("مليون دولار", size=72, color=GOLD), buff=0.34)
-        if hero.width > 8.6:
-            hero.scale(8.6 / hero.width)
-        hero.move_to([0.4, 0.55, 0])
+        halo.move_to([-1.2, 0.45, 0])
+        hero = rtl_row(counter(840, size=220, color=GOLD, decimals=0),
+                       big("مليون دولار", size=66, color=GOLD), buff=0.34)
+        if hero.width > 7.2:
+            hero.scale(7.2 / hero.width)
+        hero.move_to([-1.2, 0.45, 0])
+        gauge = radial_gauge_3d(
+            0.84,
+            outer_radius=1.12,
+            inner_radius=0.78,
+            depth=0.28,
+            color=GOLD,
+            track_color=C.SURFACE_DEEP,
+            center_label="84%",
+            subtitle="من مليار",
+            label_size=40,
+            subtitle_size=38,
+            tilt_deg=(14, -10),
+        )
+        frame_3d_safe(gauge)
+        gauge.move_to([4.55, 0.38, 0])
         # track to one مليار (1,000 مليون): fill 840 from the right,
         # the remaining 160 stays as a coral gap segment.
         track_w, track_y, right_x = 9.6, -1.55, 5.2
@@ -986,9 +936,6 @@ class S29bImpossible840(Scene):
                                 fill_opacity=0.98, stroke_width=0)
         fill.move_to([right_x - fill_w / 2, track_y, 0])
         gap_w = track_w - fill_w
-        # helium11-A: the 160 gap is EMPTY and dotted -- hollow
-        # dashed coral outline, faint hatch, NO word crammed
-        # inside it; its only label sits below (helium12-A).
         gap_fill = RoundedRectangle(corner_radius=0.12, width=gap_w,
                                     height=0.72, fill_color=CORAL,
                                     fill_opacity=0.05, stroke_width=0)
@@ -1006,9 +953,6 @@ class S29bImpossible840(Scene):
                               stroke_opacity=0.35)
                          for dx in (-0.52, -0.18, 0.18, 0.52)])
         gap = Group(gap_fill, gap_box, hatch)
-        # helium12-A: «أقل بـ160 مليون» (script: أقل من مليار بمية
-        # وستين مليون) -- the old «−160 مليون» read visually as
-        # «160− مليون», minus stranded between number and unit.
         gap_lab = rtl_row(big("أقل بـ", size=54, color=CORAL),
                           bignum("160", size=66, color=CORAL),
                           big("مليون", size=54, color=CORAL), buff=0.22)
@@ -1016,9 +960,6 @@ class S29bImpossible840(Scene):
         leader = Line([gap_cx, track_y - 0.46, 0],
                       [gap_cx, -2.34, 0], color=CORAL,
                       stroke_width=4, stroke_opacity=0.6)
-        # helium11-A: a clear end boundary where the «1 مليار»
-        # track stops -- tall cream tick at the track's left end,
-        # labelled «1 مليار» beyond it.
         end_x = right_x - track_w
         boundary = Line([end_x, track_y + 0.66, 0],
                         [end_x, track_y - 0.66, 0], color=CREAM,
@@ -1026,15 +967,13 @@ class S29bImpossible840(Scene):
         billion_lab = rtl_row(bignum("1", size=52, color=CREAM),
                               big("مليار", size=46, color=CREAM), buff=0.18)
         billion_lab.next_to(boundary, LEFT, buff=0.28)
-        # blurred bazaar, not the calculator photo: its screen
-        # showed an unspoken 5,885 behind the hero (helium8-A audit)
         plate_mob = ext_plate("s29b_ecommerce_tax_ceiling.jpg", darken=0.42, tint=0.36,
                               focus=(0.42, 0.55), blur=7, sat=1.0,
                               scrims=(("bottom", 0.88, 0.48),
                                       ("top", 0.8, 0.42)))
         show(self, "S29b", plate_mob, None,
              [("المستحيل", Group(title, sub, halo), "rise"),
-              ("ثمانمية", Group(hero, track, fill), "count"),
+              ("ثمانمية", Group(hero, gauge, track, fill), "count"),
               ("أقل", Group(gap, leader, gap_lab, boundary,
                             billion_lab), "pop")])
 
