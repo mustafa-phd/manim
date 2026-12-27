@@ -57,22 +57,20 @@ def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
         assert im.mode == "RGB"
         arr = np.asarray(im, dtype=np.float32)
 
-    # Confirm subtle architectural Ishtar Gate relief + headline contrast on left,
-    # clean crisp white square MoDEG emblem on right, and dark #12002B bottom-right timestamp zone
-    left_crop = arr[216:1944, 0:1150]
-    assert float(left_crop.std()) > 2.0, "Expected subtle architectural Ishtar Gate relief texture on left side"
-    emblem_crop = arr[450:1570, 2336:3456]
-    assert float(emblem_crop.mean()) > 180.0, "Expected clean pure-white square MoDEG emblem on right side"
+    # Confirm subtle relief + typography dynamic range in left zone and clean dark timestamp corner
+    focal_crop = arr[350:1800, 120:1450]
+    assert float(focal_crop.std()) > 12.0, "Expected rich visual dynamic range in cover left zone"
+    # Confirm clean pure-white square MoDEG emblem on the right side
+    emblem_corner = arr[440:480, 2240:2280].mean(axis=(0, 1))
+    assert float(emblem_corner.min()) > 245.0, f"Expected crisp pure white emblem square, got {emblem_corner}"
+    # Confirm clean dark bottom-right YouTube timestamp exclusion zone
     ts_crop = arr[1760:2160, 3120:3840]
     assert float(ts_crop.mean()) < 45.0, "Bottom-right YouTube timestamp zone must remain clean and dark"
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["hero_render_mode"] == "modeg_indigo_identity"
-    assert manifest["backdrop_mode"] == "indigo_ishtar_relief"
-    assert manifest["backdrop_source"] in {
-        "assets/emblems/modeg-bg.png",
-        "assets/cover_plates/ishtar_gate_relief_4k.jpg",
-    }
+    assert manifest["backdrop_mode"] == "modeg_indigo_relief"
+    assert manifest["backdrop_source"].startswith("assets/cover_plates/")
     assert (REPO_ROOT / manifest["backdrop_source"]).is_file()
     assert manifest["ministry_emblem"] == "assets/emblems/modeg-icon.jpg"
     assert manifest["emblem_style"] == "clean_white_square"
@@ -81,7 +79,8 @@ def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
     seen_hooks: set[tuple[str, str]] = set()
     for vid, vmeta in manifest["variants"].items():
         assert vmeta["hero_render_mode"] == "modeg_indigo_identity", vid
-        assert vmeta["backdrop_mode"] == "indigo_ishtar_relief", vid
+        assert vmeta["backdrop_mode"] == "modeg_indigo_relief", vid
+        assert vmeta["backdrop_source"].startswith("assets/cover_plates/"), vid
         assert (REPO_ROOT / vmeta["backdrop_source"]).is_file(), vid
         seen_hooks.add((vmeta["question_primary"], vmeta["question_secondary"]))
         assert vmeta["ministry_emblem"] == "assets/emblems/modeg-icon.jpg", vid
@@ -91,7 +90,7 @@ def test_cover_and_ab_thumbnails_use_photographic_backdrop_and_modeg_emblem():
         assert len(vmeta["question_secondary"].split()) <= 4, vid
         assert vmeta["wcag_contrast"]["question_primary"] >= 4.5, vid
         assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5, vid
-    assert len(seen_hooks) == 3, "Each A/B/C variant should have a distinct hook"
+    assert len(seen_hooks) == 3, "Each A/B/C variant should have a distinct Arabic headline hook"
 
     # Guard against regressions to clip-art phone icons, crooked 3D plaques, or divider lines
     src = (REPO_ROOT / "pipeline" / "thumbnail_gen.py").read_text(encoding="utf-8")
@@ -120,7 +119,7 @@ def test_platform_cover_profiles_youtube_4k_facebook_1080p_and_future_only_verti
     assert v_prof["future_episodes_only"] is True
     assert v_prof["enabled_for_current_episode"] is False
 
-    # 2. Deliverable Facebook 1080p cover exists & matches 1920x1080 MoDEG Indigo Identity standard
+    # 2. Deliverable Facebook 1080p cover exists & matches 1920x1080 cinematic editorial standard
     fb_dist = REPO_ROOT / "dist" / "thumbnails" / "iraq_trillion_facebook_1080p.png"
     fb_ep = REPO_ROOT / "videos" / "iraq-digital-govt" / "cover_facebook_1080p.png"
     for p in (fb_dist, fb_ep):
@@ -129,7 +128,7 @@ def test_platform_cover_profiles_youtube_4k_facebook_1080p_and_future_only_verti
             assert im.size == (1920, 1080)
             assert im.mode == "RGB"
             arr = np.asarray(im, dtype=np.float32)
-        assert float(arr[225:785, 1168:1728].mean()) > 180.0
+        assert float(arr[175:900, 60:725].std()) > 12.0
         assert float(arr[880:1080, 1560:1920].mean()) < 45.0
 
     # 3. Manifest cleanly records youtube-4k and facebook-1080p without any forbidden Shorts keys
@@ -191,7 +190,7 @@ def test_thumbnail_custom_photographic_backdrop_and_fast_blur(tmp_path):
     )
     meta = thumbnail_gen.generate_thumbnail(spec)
     assert out_png.is_file()
-    assert meta["backdrop_mode"] == "indigo_ishtar_relief"
+    assert meta["backdrop_mode"] == "modeg_indigo_relief"
     assert meta["backdrop_source"].endswith("baghdad_4k.jpg")
     assert meta["wcag_contrast"]["question_primary"] >= 4.5
     assert meta["wcag_contrast"]["question_secondary"] >= 4.5

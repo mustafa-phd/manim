@@ -183,18 +183,19 @@ def test_metadata_seo_bilingual_opening_and_3d_thumbnail_alignment():
     for ln in en_lines:
         assert len(ln) <= 160, f"EN opening line exceeds 160 chars ({len(ln)}): {ln}"
 
-    # Section 2 Thumbnail Spec aligned with Cinematic Editorial Documentary cover pipeline
+    # Section 2 Thumbnail Spec aligned with MoDEG Indigo Identity cover pipeline
     m_sec2 = re.search(r"## 2\. مواصفات الصورة المصغّرة(.*?)(?=\n## 3\.|\Z)", text, re.S)
     assert m_sec2 is not None
     sec2 = m_sec2.group(1)
-    assert "modeg_indigo_identity" in sec2
+    assert "MoDEG Indigo Identity" in sec2
+    assert "مربع أبيض نقي" in sec2
     assert "بلا أي نص مدمج إضافي" in sec2
 
     # 14 canonical chapters and >= 24 deep HTTPS URLs preserved
     chapters = lp.parse_chapters_from_metadata_seo(METADATA_SEO)
     assert len(chapters) == 14
     assert chapters[0]["timestamp"] == "00:00"
-    assert chapters[-1]["timestamp"] == "27:07"
+    assert chapters[-1]["timestamp"] == "28:03"
     deep_urls = re.findall(r"https://[^\s)>]+", text)
     assert len(set(deep_urls)) >= 24
 
@@ -269,10 +270,10 @@ def test_thumbnail_spec_rejects_mixed_numeral_systems():
 def test_editorial_backdrop_and_crest_contain_zero_embedded_arabic_text():
     assert tg.HERO_RENDER_MODE == "modeg_indigo_identity"
     assert not hasattr(tg, "_build_3d_hero_mobject")
-    src = inspect.getsource(tg._build_editorial_backdrop) + "\n" + inspect.getsource(tg._draw_ministry_emblem_square)
-    # No Arabic characters embedded inside backdrop or emblem square builders (all text belongs in the 2 headline lines)
+    src = inspect.getsource(tg._build_editorial_backdrop) + "\n" + inspect.getsource(tg._draw_ministry_emblem_crest)
+    # No Arabic characters embedded inside backdrop or crest builders (all text belongs in the 2 right-column questions)
     assert not re.search(r"[\u0600-\u06FF]", src), (
-        "Backdrop/emblem builders must not embed Arabic text"
+        "Editorial backdrop/crest builders must not embed Arabic text"
     )
 
 

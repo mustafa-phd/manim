@@ -20,6 +20,11 @@ import re
 import sys
 from pathlib import Path
 
+try:
+    from _helpers import load_words
+except ImportError:  # pragma: no cover
+    from template.scripts._helpers import load_words
+
 _DIACRITICS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 _PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
 _MAP = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ئ": "ي", "ؤ": "و", "ة": "ه", "گ": "ك", "ڤ": "ف", "پ": "ب", "چ": "ج"})
@@ -28,14 +33,6 @@ _MAP = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي"
 def normalize(word):
     w = _DIACRITICS.sub("", word).translate(_MAP).lower()
     return _PUNCT.sub("", w).strip()
-
-
-def load_words(path):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    if isinstance(data, dict):
-        data = [w for seg in data.get("segments", []) for w in seg.get("words", [])]
-    words = [w for w in data if "start" in w and w.get("word", "").strip()]
-    return [{"word": w["word"].strip(), "start": float(w["start"]), "end": float(w.get("end", w["start"]))} for w in words]
 
 
 def align(sentences, words, audio_duration):

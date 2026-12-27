@@ -35,6 +35,7 @@ SAFE_BOX = (
 )
 TIMESTAMP_EXCLUSION_BOX = (3120, 1760, THUMB_WIDTH, THUMB_HEIGHT)
 MAX_HEADLINE_WORDS_PER_LINE = 4
+EMBLEM_STYLE = "clean_white_square"
 _FORBIDDEN_LOGO_TOKENS = ("logo_nobg", "logo_final", "brand/logo", "brand\\logo")
 
 
@@ -114,8 +115,6 @@ def validate_thumbnail_spec(
         "height": height,
         "aspect_ratio": "9:16" if height > width else "16:9",
         "font": AR_FONT,
-        "hero_render_mode": "modeg_indigo_identity",
-        "emblem_style": "clean_white_square",
         "logo_allowed": False,
         "divider_lines": 0,
         "bg": C.BG,
@@ -136,14 +135,20 @@ def render_thumbnail(
     *,
     accent: str | None = None,
     profile: str = DEFAULT_COVER_PROFILE,
+    emblem_path: str | Path | None = None,
 ) -> dict:
-    """Render a clean editorial Arabic cover PNG (youtube-4k, facebook-1080p, or future-only vertical-9x16)."""
+    """Render a clean editorial Arabic cover PNG (youtube-4k, facebook-1080p, or future-only vertical-9x16).
+
+    When ``emblem_path`` is provided, composites the official emblem on the right inside a clean
+    pure-white square (``EMBLEM_STYLE == 'clean_white_square'``) above the timestamp exclusion zone.
+    """
     from PIL import Image, ImageDraw, ImageFont
 
     spec = validate_thumbnail_spec(headline, subline=subline, accent=accent, profile=profile)
     width = int(spec["width"])
     height = int(spec["height"])
     safe_box = tuple(spec["safe_box"])
+    ts_box = tuple(spec["timestamp_exclusion_box"])
     scale = (width / float(THUMB_WIDTH)) if width >= height else (width / 2160.0)
     font_path = resolve_kufi_font_path(weight="Bold")
     bg_rgb = _hex_to_rgb(C.BG)
@@ -153,11 +158,35 @@ def render_thumbnail(
     img = Image.new("RGB", (width, height), bg_rgb)
     draw = ImageDraw.Draw(img)
 
-    # Clean editorial RTL display typography inside the safe box (clear of platform UI / timestamp)
     _, y0, x1, y1 = safe_box
+    anchor_x = x1
+    if emblem_path is not None and Path(emblem_path).is_file():
+        lower_emblem = str(emblem_path).lower()
+        for tok in _FORBIDDEN_LOGO_TOKENS:
+            if tok in lower_emblem:
+                raise ValueError(f"Channel logo token {tok!r} is forbidden on thumbnails.")
+        card_size = max(160, int(round(1240 * scale))) if width >= height else max(180, int(round(width * 0.48)))
+        radius = max(8, int(round(20 * scale)))
+        if width >= height:
+            ex1 = x1
+            ey1 = min(y1, ts_box[1] - max(24, int(round(100 * scale))))
+            ex0, ey0 = ex1 - card_size, max(y0, ey1 - card_size)
+            anchor_x = ex0 - max(32, int(round(160 * scale)))
+        else:
+            ex0 = (width - card_size) // 2
+            ey0 = y0 + 24
+            ex1, ey1 = ex0 + card_size, ey0 + card_size
+        draw.rounded_rectangle((ex0, ey0, ex1, ey1), radius=radius, fill=_hex_to_rgb(C.TEXT))
+        with Image.open(emblem_path) as raw_emb:
+            emb = raw_emb.convert("RGB")
+        pad = max(12, int(round(card_size * 0.105)))
+        emb.thumbnail((card_size - pad * 2, card_size - pad * 2), Image.Resampling.LANCZOS)
+        img.paste(emb, (ex0 + (card_size - emb.width) // 2, ey0 + (card_size - emb.height) // 2))
+        spec["emblem_style"] = EMBLEM_STYLE
+
+    # Clean editorial RTL display typography inside the safe box (clear of platform UI / timestamp)
     h_font = ImageFont.truetype(font_path, max(48, int(round(224 * scale))))
     s_font = ImageFont.truetype(font_path, max(42, int(round(196 * scale))))
-    anchor_x = x1
     line1_y = y0 + int(round((y1 - y0) * 0.35))
     line2_y = line1_y + max(72, int(round(300 * scale)))
     draw.text((anchor_x, line1_y), headline.strip(), font=h_font, fill=text_rgb, anchor="ra")

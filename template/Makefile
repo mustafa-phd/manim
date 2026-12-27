@@ -8,8 +8,9 @@ STANDARD ?= youtube
 FPS      ?= 60
 HEADLINE ?= حلقة جديدة بالقالب المؤسسي
 SILENT   ?= $(firstword $(wildcard media/videos/video/2160p$(FPS)/$(SCENE).mp4 media/videos/video/1080p30/$(SCENE).mp4))
-STEMS_DIR ?= dist/dubbing_stems
 OUT      = dist/$(NAME)_$(VER)
+YOUTUBE_8K60_OUT     ?= $(OUT)_youtube_8k60.mp4
+FACEBOOK_1080P60_OUT ?= $(OUT)_facebook_1080p60.mp4
 
 help:
 	@echo "preflight  verify Python, packages, ffmpeg/ffprobe, Noto Kufi Arabic Bold & WCAG palette"
@@ -17,6 +18,8 @@ help:
 	@echo "align      ledger from real word timestamps: data/words.json + data/script_ar.txt (AUDIO=seconds)"
 	@echo "smoke      fast 480p30 preview            stills  1280x720 stills of the last frame"
 	@echo "final      3840x2160 at FPS (default 60)  finalize  mix + loudness + colour + H.264 + checks"
+	@echo "youtube-8k60     16:9 7680x4320 @ 60fps YouTube export (closed 2s GOP, BT.709, -14 LUFS)"
+	@echo "facebook-1080p60 16:9 1920x1080 @ 60fps Facebook export (closed 2s GOP, BT.709, -14 LUFS)"
 	@echo "master     ProRes 422 HQ archive master   captions  Arabic SRT + WebVTT from data/words.json"
 	@echo "validate-captions  validate generated SRT/WebVTT captions against Netflix Arabic rules"
 	@echo "thumbnails 4K 16:9 Arabic thumbnail (HEADLINE=... [SUBLINE=...], no channel logo)"
@@ -53,6 +56,22 @@ finalize:
 	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
 	    --out $(OUT).mp4 --standard $(STANDARD) $(FINALIZE_ARGS)
 
+youtube-8k60:
+	@if [ -z "$(SILENT)" ] || [ ! -f "$(SILENT)" ]; then \
+		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' first, or pass SILENT=path/to/video.mp4."; \
+		exit 1; \
+	fi
+	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
+	    --out $(YOUTUBE_8K60_OUT) --profile youtube-8k60 --standard $(STANDARD) $(FINALIZE_ARGS)
+
+facebook-1080p60:
+	@if [ -z "$(SILENT)" ] || [ ! -f "$(SILENT)" ]; then \
+		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' first, or pass SILENT=path/to/video.mp4."; \
+		exit 1; \
+	fi
+	$(PY) scripts/finalize.py --video "$(SILENT)" --voice audio/narration.wav --timeline $(SCENE).timeline.json \
+	    --out $(FACEBOOK_1080P60_OUT) --profile facebook-1080p60 --standard $(STANDARD) $(FINALIZE_ARGS)
+
 master:
 	@if [ -z "$(SILENT)" ] || [ ! -f "$(SILENT)" ]; then \
 		echo "Error: silent video not found (SILENT='$(SILENT)'). Run 'make final' first, or pass SILENT=path/to/video.mp4."; \
@@ -88,4 +107,4 @@ demo:
 	    --timeline $(SCENE).timeline.json --out $(OUT).mp4 --preset veryfast --standard $(STANDARD)
 	$(PY) scripts/qc.py $(OUT).mp4 --standard $(STANDARD) --timeline $(SCENE).timeline.json --frames qc/frames --json qc/qc.json --report qc/QC_REPORT.md
 
-.PHONY: preflight validate-captions thumbnails help new-voice align smoke stills final finalize master captions qc package demo
+.PHONY: preflight validate-captions thumbnails help new-voice align smoke stills final finalize youtube-8k60 facebook-1080p60 master captions qc package demo

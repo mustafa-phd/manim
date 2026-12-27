@@ -187,7 +187,7 @@ def test_deliverable_3d_thumbnails_and_portable_manifest():
         assert vmeta["wcag_contrast"]["question_primary"] >= 4.5
         assert vmeta["wcag_contrast"]["question_secondary"] >= 4.5
 
-    assert seen_styles == {"modeg_indigo_ishtar", "modeg_indigo_relief_4k", "modeg_indigo_gold"}
+    assert seen_styles == {"editorial_skyline", "editorial_orbital", "editorial_heritage"}
     vc = manifest["variants"]["variant_c"]
     vc_combined = f"{vc['question_primary']} {vc['question_secondary']}"
     assert episode_facts.ECOMMERCE_SALES_AR in vc_combined

@@ -45,14 +45,72 @@ import wave
 from fractions import Fraction
 from pathlib import Path
 
-from _helpers import safe_ffmpeg_io_path as _safe_ffmpeg_io_path
-from mp4_atoms import inspect_mp4
+try:
+    from _helpers import (
+        reject_traversal as _reject_traversal,
+        run_subprocess,
+        safe_ffmpeg_io_path as _safe_ffmpeg_io_path,
+        validate_contained_path,
+    )
+    from mp4_atoms import inspect_mp4
+except ImportError:  # pragma: no cover
+    from template.scripts._helpers import (
+        reject_traversal as _reject_traversal,
+        run_subprocess,
+        safe_ffmpeg_io_path as _safe_ffmpeg_io_path,
+        validate_contained_path,
+    )
+    from template.scripts.mp4_atoms import inspect_mp4
 
 STANDARDS = {"youtube": (-14.0, -1.0, 1.0), "ebu": (-23.0, -1.0, 0.5), "atsc": (-24.0, -2.0, 2.0)}
 MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
 DEFAULT_FFMPEG_TIMEOUT = 600
 DEFAULT_FFPROBE_TIMEOUT = 30
+
+# Canonical 16:9 broadcast export profiles aligned with pipeline/audio_master.py
+EXPORT_PROFILES = {
+    "youtube-8k60": {
+        "name": "youtube-8k60",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "video_profile": "high",
+        "video_level": "6.2",
+        "video_bitrate": "80M",
+        "maxrate": "120M",
+        "bufsize": "160M",
+        "b_frames": 2,
+        "refs": 3,
+        "gop_seconds": 2,
+        "sc_threshold": 0,
+        "audio_profile": "aac_low",
+        "audio_bitrate": "384k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "standard": "youtube",
+    },
+    "facebook-1080p60": {
+        "name": "facebook-1080p60",
+        "width": 1920,
+        "height": 1080,
+        "fps": 60,
+        "video_profile": "high",
+        "video_level": "4.2",
+        "video_bitrate": "10M",
+        "maxrate": "12M",
+        "bufsize": "20M",
+        "b_frames": 2,
+        "refs": 4,
+        "gop_seconds": 2,
+        "sc_threshold": 0,
+        "audio_profile": "aac_low",
+        "audio_bitrate": "256k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "standard": "youtube",
+    },
+}
 
 # Aligned with pipeline/audio_master.py GEMINI_TTS_AUDIO_SPEC
 GEMINI_TTS_INGEST_SAMPLE_RATE = 24000
@@ -134,7 +192,8 @@ def wrap_gemini_tts_pcm_to_wav(
             src = _reject_traversal(pcm_input, label="pcm_input")
         if not src.is_file():
             raise FileNotFoundError(f"Gemini TTS PCM input not found: {src}")
-        raw = src.read_bytes()
+        with src.open("rb") as fh:
+            raw = fh.read()
 
     if not raw:
         raise ValueError("Gemini TTS PCM input is empty")
@@ -177,28 +236,6 @@ def build_tts_voice_prep_filter(use_soxr=None):
     ])
 
 
-def _reject_traversal(path, label="path"):
-    """Reject explicit parent-directory traversal segments even when no base_dir is supplied."""
-    p = Path(path)
-    if ".." in p.parts:
-        raise ValueError(f"Unsafe {label} {path!r}: parent directory traversal ('..') is forbidden")
-    return p
-
-
-def validate_contained_path(path, base_dir, label="path"):
-    """Resolve `path` against `base_dir` and reject any traversal or symlink escaping `base_dir`."""
-    base = Path(base_dir).resolve()
-    raw = Path(path)
-    candidate = (raw if raw.is_absolute() else base / raw).resolve()
-    try:
-        candidate.relative_to(base)
-    except ValueError as exc:
-        raise ValueError(
-            f"Unsafe {label} {path!r}: resolves to {candidate}, outside allowed base directory {base}"
-        ) from exc
-    return candidate
-
-
 def validate_gain_db(value, label="gain_db", min_db=MIN_GAIN_DB, max_db=MAX_GAIN_DB):
     """Validate an audio gain value in dB: finite float within [min_db, max_db]."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -212,10 +249,7 @@ def validate_gain_db(value, label="gain_db", min_db=MIN_GAIN_DB, max_db=MAX_GAIN
 
 
 def run(cmd, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
-    if p.returncode:
-        sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{p.stderr[-1800:]}")
-    return p
+    return run_subprocess(cmd, check=True, timeout=timeout, stderr_tail=1800)
 
 
 def probe(path, stream, fields, timeout=DEFAULT_FFPROBE_TIMEOUT):
@@ -349,25 +383,79 @@ def color_filter(video, pix_fmt):
             f"scale=out_color_matrix=bt709:out_range=tv,format={pix_fmt}")
 
 
-def encode(video, audio, out, codec, crf, preset, vdur):
-    fps = Fraction(probe(video, "v:0", "r_frame_rate")["r_frame_rate"])
+def build_encode_cmd(video, audio, out, codec, crf, preset, vdur, *, fps=None, vf=None, profile=None):
+    """Build the canonical broadcast mastering FFmpeg encode command.
+
+    Enforces closed 2-second GOP (`round(fps * 2)`, `-g`, `-keyint_min`, `-sc_threshold 0`,
+    `-flags +cgop`), `aac_low` @ 48 kHz, BT.709 `yuv420p`, `+faststart+negative_cts_offsets`,
+    and optional `youtube-8k60` / `facebook-1080p60` delivery profile constraints.
+    """
+    if profile is not None:
+        if profile not in EXPORT_PROFILES:
+            raise ValueError(f"Unknown export profile {profile!r} (expected one of {sorted(EXPORT_PROFILES)})")
+        if codec != "h264":
+            raise ValueError(f"--profile {profile!r} requires --codec h264, got {codec!r}")
+    spec = EXPORT_PROFILES[profile] if profile else None
+    eff_fps = Fraction(spec["fps"]) if spec else (
+        Fraction(fps) if fps is not None else Fraction(probe(video, "v:0", "r_frame_rate")["r_frame_rate"])
+    )
+    gop = max(1, round(eff_fps * 2))
     tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
-    vf = color_filter(video, "yuv420p" if codec == "h264" else "yuv422p10le")
+    eff_vf = vf if vf is not None else color_filter(video, "yuv420p" if codec == "h264" else "yuv422p10le")
     if codec == "h264":
         pix = "yuv420p"
-        v = ["-c:v", "libx264", "-preset", preset, "-crf", crf, "-profile:v", "high", "-bf", 2,
-             "-g", round(fps / 2), "-flags", "+cgop", "-coder", "cabac",
-             "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0"]
-        a = ["-af", f"atrim=start_sample=1024,asetpts=PTS-STARTPTS,apad=whole_dur={vdur}", "-c:a", "aac", "-b:a", "384k"]
+        if spec is not None:
+            eff_vf = f"{eff_vf},scale={spec['width']}:{spec['height']}:flags=lanczos,fps={spec['fps']},format={pix}"
+            v = [
+                "-c:v", "libx264", "-preset", preset,
+                "-profile:v", spec["video_profile"], "-level:v", spec["video_level"],
+                "-bf", spec["b_frames"], "-refs", spec["refs"],
+                "-r", spec["fps"],
+                "-g", gop, "-keyint_min", gop, "-sc_threshold", spec["sc_threshold"],
+                "-flags", "+cgop", "-coder", "cabac",
+                "-b:v", spec["video_bitrate"], "-maxrate", spec["maxrate"], "-bufsize", spec["bufsize"],
+                "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+            ]
+            audio_br = spec["audio_bitrate"]
+            audio_prof = spec["audio_profile"]
+            audio_sr = spec["audio_sample_rate"]
+            audio_ch = spec["audio_channels"]
+        else:
+            v = [
+                "-c:v", "libx264", "-preset", preset, "-crf", crf,
+                "-profile:v", "high", "-bf", 2,
+                "-g", gop, "-keyint_min", gop, "-sc_threshold", 0,
+                "-flags", "+cgop", "-coder", "cabac",
+                "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+            ]
+            audio_br = "384k"
+            audio_prof = "aac_low"
+            audio_sr = 48000
+            audio_ch = 2
+        a = [
+            "-af", f"atrim=start_sample=1024,asetpts=PTS-STARTPTS,apad=whole_dur={vdur}",
+            "-c:a", "aac", "-profile:a", audio_prof, "-b:a", audio_br, "-ac", audio_ch,
+        ]
         mov = ["-movflags", "+faststart+negative_cts_offsets", "-use_editlist", 0]
     else:  # prores 422 HQ master: h264_metadata does not apply; tag via setparams in the filtergraph
         pix = "yuv422p10le"
-        vf += ",setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+        eff_vf += ",setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
         v = ["-c:v", "prores_ks", "-profile:v", 3, "-vendor", "apl0"]
         a = ["-c:a", "pcm_s24le"]
+        audio_sr = 48000
         mov = ["-use_editlist", 0]
-    run(["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(video, label="video"), "-i", _safe_ffmpeg_io_path(audio, label="audio"), "-map", "0:v:0", "-map", "1:a:0",
-         "-vf", vf, *v, "-pix_fmt", pix, *tags, *a, "-ar", 48000, *mov, _safe_ffmpeg_io_path(out, label="out")])
+    return [
+        "ffmpeg", "-y",
+        "-i", _safe_ffmpeg_io_path(video, label="video"),
+        "-i", _safe_ffmpeg_io_path(audio, label="audio"),
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-vf", eff_vf, *v, "-pix_fmt", pix, *tags, *a, "-ar", audio_sr, *mov,
+        _safe_ffmpeg_io_path(out, label="out"),
+    ]
+
+
+def encode(video, audio, out, codec, crf, preset, vdur, *, profile=None):
+    run(build_encode_cmd(video, audio, out, codec, crf, preset, vdur, profile=profile))
 
 
 def main(argv=None):
@@ -378,6 +466,7 @@ def main(argv=None):
     a.add_argument("--out", required=True)
     a.add_argument("--base-dir", default=None, help="allowed root directory for path containment (default: cwd)")
     a.add_argument("--codec", choices=["h264", "prores"], default="h264")
+    a.add_argument("--profile", choices=tuple(EXPORT_PROFILES.keys()), default=None, help="canonical 16:9 export profile (youtube-8k60 or facebook-1080p60)")
     a.add_argument("--crf", default="14", help="h264 quality, lower = better. Start at 14; for 4K60 flat graphics 16-18 is usually enough; the frame audit decides")
     a.add_argument("--preset", default="slow", help="x264 preset: ultrafast ... veryslow")
     a.add_argument("--standard", choices=STANDARDS, default="youtube", help="loudness standard")
@@ -428,7 +517,7 @@ def main(argv=None):
         warnings = []
         if a.codec == "h264" and lead_peak(final) > 0.003:
             warnings.append("the first 21 ms of the mix are not silent: AAC delay compensation trims audible audio; start the narration >= 0.1 s in")
-        encode(video_path, final, out, a.codec, a.crf, a.preset, vdur)
+        encode(video_path, final, out, a.codec, a.crf, a.preset, vdur, profile=a.profile)
 
     v = probe(out, "v:0", "codec_name,pix_fmt,width,height,r_frame_rate,color_space,color_primaries,color_transfer")
     got_lufs, peak = measure(out)

@@ -10,7 +10,8 @@ FACEBOOK_1080P60_OUT ?= dist/ministry_digital_economy_facebook_1080p60.mp4
 STEMS_DIR            ?= dist/dubbing_stems
 PKG_OUT     ?= dist/release_package
 PACKAGE_OUT ?= $(PKG_OUT)
-EPISODES_DIR ?= episodes
+VIDEOS_DIR   ?= videos
+EPISODES_DIR ?= $(VIDEOS_DIR)
 
 .PHONY: help new-episode assets assets-offline captions validate-captions \
         sfx align thumbnails preflight smoke draft preview master finalize \
@@ -21,7 +22,7 @@ EPISODES_DIR ?= episodes
 help:
 	@echo "Institutional Arabic Manim Pipeline Targets (Main 16:9 Long-Form Video Only):"
 	@echo "  help              Show this help summary and configurable variables"
-	@echo "  new-episode       Scaffold a new studio episode from template/ (SLUG=ep02_topic [TITLE=\"...\"] [DEST=episodes/\$$(SLUG)] [FORCE=1])"
+	@echo "  new-episode       Scaffold a new studio episode from template/ (SLUG=ep02_topic [TITLE=\"...\"] [DEST=videos/\$$(SLUG)] [FORCE=1])"
 	@echo "  preflight         Run environment, Manim, FFmpeg, Noto Kufi Arabic, WCAG & caption checks"
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
@@ -48,17 +49,23 @@ help:
 
 new-episode:
 	@if [ -z "$(SLUG)" ] && [ -z "$(DEST)" ]; then \
-		echo "Usage: make new-episode SLUG=ep02_topic [TITLE=\"عنوان الحلقة\"] [DEST=episodes/\$$(SLUG)] [FORCE=1]"; \
+		echo "Usage: make new-episode SLUG=ep02_topic [TITLE=\"عنوان الحلقة\"] [DEST=videos/\$$(SLUG)] [FORCE=1]"; \
 		exit 1; \
 	fi
+	@DEST_DIR="$(if $(DEST),$(DEST),$(EPISODES_DIR)/$(SLUG))"; \
 	$(PYTHON) template/scripts/new_project.py \
-		"$(if $(DEST),$(DEST),$(EPISODES_DIR)/$(SLUG))" \
+		"$$DEST_DIR" \
 		$(if $(SLUG),--name "$(SLUG)",) \
 		$(if $(TITLE),--title "$(TITLE)",) \
-		$(if $(FORCE),--force,)
+		$(if $(FORCE),--force,); \
+	mkdir -p "$$DEST_DIR/chapters" "$$DEST_DIR/images"; \
+	[ -f "$$DEST_DIR/images/.gitkeep" ] || touch "$$DEST_DIR/images/.gitkeep"; \
+	if [ ! -f "$$DEST_DIR/script.txt" ] && [ -f "$$DEST_DIR/data/script_ar.txt" ]; then \
+		cp "$$DEST_DIR/data/script_ar.txt" "$$DEST_DIR/script.txt"; \
+	fi
 
 preflight: validate-captions
-	$(PYTHON) pipeline/build_video.py --preflight
+	$(PYTHON) pipeline/build_video.py --preflight $(if $(EPISODE),--episode $(EPISODE),)
 
 assets:
 	$(PYTHON) pipeline/media_selector.py --resolve --write-manifest
@@ -67,32 +74,32 @@ assets-offline:
 	$(PYTHON) pipeline/media_selector.py --resolve --offline --write-manifest
 
 captions:
-	$(PYTHON) pipeline/build_video.py --captions
+	$(PYTHON) pipeline/build_video.py --captions $(if $(EPISODE),--episode $(EPISODE),)
 
 validate-captions:
 	$(PYTHON) template/scripts/captions.py --validate dist/captions.ar.srt --max-cpl 42 --max-cps 20
 	$(PYTHON) template/scripts/captions.py --validate dist/captions.ar.vtt --max-cpl 42 --max-cps 20
 
 sfx:
-	$(PYTHON) pipeline/build_video.py --sfx-timeline
+	$(PYTHON) pipeline/build_video.py --sfx-timeline $(if $(EPISODE),--episode $(EPISODE),)
 
 align:
-	$(PYTHON) pipeline/build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),)
+	$(PYTHON) pipeline/build_video.py --align $(WORDS) $(if $(AUDIO_DURATION),--audio-duration $(AUDIO_DURATION),) $(if $(EPISODE),--episode $(EPISODE),)
 
 thumbnails:
 	$(PYTHON) pipeline/thumbnail_gen.py --ab-variants
 
 smoke:
-	$(PYTHON) pipeline/build_video.py --smoke $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+	$(PYTHON) pipeline/build_video.py --smoke $(if $(EPISODE),--episode $(EPISODE),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(ALL_SMOKE),--all-smoke,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
 draft:
-	$(PYTHON) pipeline/build_video.py --draft $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+	$(PYTHON) pipeline/build_video.py --draft $(if $(EPISODE),--episode $(EPISODE),) $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
 preview:
-	$(PYTHON) pipeline/build_video.py --preview $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
+	$(PYTHON) pipeline/build_video.py --preview $(if $(EPISODE),--episode $(EPISODE),) $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(MODIFIED_ONLY),--modified-only,) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,) $(if $(BASE_REF),--base-ref $(BASE_REF),)
 
 master:
-	$(PYTHON) pipeline/build_video.py --master $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,)
+	$(PYTHON) pipeline/build_video.py --master $(if $(EPISODE),--episode $(EPISODE),) $(if $(CHAPTER),--chapter $(CHAPTER),) $(if $(SHOTS),--shots $(SHOTS),) $(if $(WORKERS),--workers $(WORKERS),) $(if $(RESUME),--resume,)
 
 youtube-8k60:
 	$(PYTHON) pipeline/build_video.py --profile youtube-8k60 \

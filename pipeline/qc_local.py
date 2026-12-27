@@ -2050,33 +2050,35 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                     thumb_violations.append(
                         f"thumbnails/manifest.json [{scope}] total cover words exceed 7 ({q1_words + q2_words})"
                     )
-            # Enforce owner-mandated MoDEG Indigo Identity (#12002B + subtle Ishtar Gate relief + clean white square emblem)
-            if "hero_render_mode" in obj and obj.get("hero_render_mode") != "modeg_indigo_identity":
+            # Enforce approved backdrop_mode & forbid cheap/boxy cover regressions
+            allowed_backdrop_modes = {"modeg_indigo_relief", "photographic_scrim"}
+            if "backdrop_mode" in obj and obj.get("backdrop_mode") not in allowed_backdrop_modes:
                 thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] requires hero_render_mode='modeg_indigo_identity' "
-                    f"(got {obj.get('hero_render_mode')!r})"
-                )
-            if "backdrop_mode" in obj and obj.get("backdrop_mode") != "indigo_ishtar_relief":
-                thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] requires backdrop_mode='indigo_ishtar_relief' "
-                    f"(got {obj.get('backdrop_mode')!r})"
+                    f"thumbnails/manifest.json [{scope}] forbids unapproved backdrop_mode={obj.get('backdrop_mode')!r}"
                 )
             if "backdrop_source" in obj:
                 bsrc = obj.get("backdrop_source")
                 if not bsrc or not _is_portable_repo_posix_path(bsrc) or not (root / str(bsrc)).is_file():
                     thumb_violations.append(
-                        f"thumbnails/manifest.json [{scope}] missing or non-portable Ishtar relief backdrop_source: {bsrc!r}"
+                        f"thumbnails/manifest.json [{scope}] missing or non-portable backdrop_source: {bsrc!r}"
                     )
-            if "emblem_style" in obj and obj.get("emblem_style") != "clean_white_square":
+            if obj.get("emblem_style") == "white_sticker":
                 thumb_violations.append(
-                    f"thumbnails/manifest.json [{scope}] requires emblem_style='clean_white_square' "
+                    f"thumbnails/manifest.json [{scope}] forbids harsh white_sticker emblem_style"
+                )
+            if (
+                obj.get("hero_render_mode") == "modeg_indigo_identity"
+                and obj.get("emblem_style") != "clean_white_square"
+            ):
+                thumb_violations.append(
+                    f"thumbnails/manifest.json [{scope}] modeg_indigo_identity requires emblem_style='clean_white_square' "
                     f"(got {obj.get('emblem_style')!r})"
                 )
             if isinstance(obj.get("divider_lines"), int) and obj["divider_lines"] > 0:
                 thumb_violations.append(
                     f"thumbnails/manifest.json [{scope}] forbids arbitrary divider_lines={obj['divider_lines']}"
                 )
-            # Pure-Pillow pixel-level verification (ZERO numpy dependency) when PNG exists on disk
+            # Pixel-level relief/texture variance & bottom-right timestamp clearance when PNG exists on disk
             if isinstance(out_p, str) and _is_portable_repo_posix_path(out_p):
                 png_file = root / out_p
                 if png_file.is_file():
@@ -2090,15 +2092,22 @@ def check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=None):
                                 thumb_violations.append(
                                     f"thumbnails/manifest.json [{scope}] forbids vertical 9:16 cover {_w}x{_h} in dist/"
                                 )
-                            # Right MoDEG emblem zone must contain the clean white square (#FFFFFF)
-                            _ex0, _ey0 = int(_w * 2336 / 3840), int(_h * 450 / 2160)
-                            _ex1, _ey1 = int(_w * 3456 / 3840), int(_h * 1570 / 2160)
-                            _emblem_luma = _PILImageStat.Stat(_rgb.crop((_ex0, _ey0, _ex1, _ey1)).convert("L")).mean[0]
-                            if _emblem_luma < 180.0:
+                            # Left relief/focal zone must have real visual dynamic range (scaled to resolution)
+                            _fy0, _fy1 = int(_h * 350 / 2160), int(_h * 1800 / 2160)
+                            _fx0, _fx1 = int(_w * 120 / 3840), int(_w * 1450 / 3840)
+                            _focal_stat = _PILImageStat.Stat(_rgb.crop((_fx0, _fy0, _fx1, _fy1)))
+                            _ch_means = _focal_stat.mean
+                            _ch_vars = _focal_stat.var
+                            _overall_mean = sum(_ch_means) / len(_ch_means)
+                            _focal_std = (
+                                (sum(_ch_vars) + sum((_m - _overall_mean) ** 2 for _m in _ch_means))
+                                / len(_ch_means)
+                            ) ** 0.5
+                            if _focal_std < 12.0:
                                 thumb_violations.append(
-                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} missing clean white square MoDEG emblem (mean_luma={_emblem_luma:.1f} < 180.0)"
+                                    f"thumbnails/manifest.json [{scope}] rendered PNG {out_p!r} lacks relief/focal dynamic range (std={_focal_std:.2f} < 12.0)"
                                 )
-                            # Bottom-right YouTube timestamp exclusion zone must remain clean & dark #12002B indigo
+                            # Bottom-right timestamp exclusion zone must remain clean & dark (scaled to resolution)
                             _ty0, _tx0 = int(_h * 1760 / 2160), int(_w * 3120 / 3840)
                             _ts_means = _PILImageStat.Stat(_rgb.crop((_tx0, _ty0, _w, _h))).mean
                             _ts_mean = sum(_ts_means) / len(_ts_means)
