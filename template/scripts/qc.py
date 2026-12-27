@@ -20,10 +20,12 @@ import re
 import select
 import subprocess
 import sys
+import threading
 import time
 from fractions import Fraction
 from pathlib import Path
 
+from _helpers import safe_ffmpeg_io_path as _safe_ffmpeg_io_path
 from mp4_atoms import inspect_mp4
 
 STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
@@ -34,18 +36,6 @@ STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
 
 
 DEFAULT_FFMPEG_TIMEOUT = 120
-
-
-def _safe_ffmpeg_io_path(path, label="path"):
-    """Reject ASCII control characters and guard leading-hyphen relative paths against CLI flag parsing."""
-    raw = str(path)
-    if not raw:
-        raise ValueError(f"{label} must not be empty")
-    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
-        raise ValueError(f"Unsafe {label} {raw!r}: ASCII control characters are forbidden")
-    if raw.startswith("-") and raw != "-":
-        return f"./{raw}"
-    return raw
 
 
 def run(cmd, check=True, timeout=DEFAULT_FFMPEG_TIMEOUT):
@@ -64,7 +54,7 @@ def probe(path):
 
 
 def loudness(path):
-    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", _safe_ffmpeg_io_path(path), "-map", "0:a:0", "-af", "ebur128=peak=true",
+    err = run(["ffmpeg", "-hide_banner", "-nostats", "-vn", "-i", _safe_ffmpeg_io_path(path), "-map", "0:a:0", "-af", "ebur128=peak=true",
                "-f", "null", "-"]).stderr
     tail = err[err.rfind("Summary:"):]
     g = lambda pat: float(re.search(pat, tail).group(1))  # noqa: E731
@@ -72,21 +62,26 @@ def loudness(path):
     return {"lufs": g(r"I:\s+" + num + r" LUFS"), "lra": g(r"LRA:\s+" + num + r" LU"), "true_peak": g(r"Peak:\s+" + num + r" dBFS")}
 
 
-def detectors(path, black_d, freeze_d, silence_d, total):
-    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", _safe_ffmpeg_io_path(path),
-               "-vf", f"scale=640:-2,blackdetect=d={black_d}:pix_th=0.07:pic_th=1.0,freezedetect=n=-80dB:d={freeze_d}",
-               "-af", f"silencedetect=n=-50dB:d={silence_d}", "-f", "null", "-"]).stderr
+def _parse_detector_stderr(err, total):
+    """Parse blackdetect, freezedetect, and silencedetect intervals from ffmpeg stderr."""
     black = [{"start": float(a), "end": float(b), "duration": float(c)} for a, b, c in
              re.findall(r"black_start:([\d.]+) black_end:([\d.]+) black_duration:([\d.]+)", err)]
     f_start = [float(x) for x in re.findall(r"freeze_start: ([\d.]+)", err)]
     f_dur = [float(x) for x in re.findall(r"freeze_duration: ([\d.]+)", err)]
     if len(f_start) > len(f_dur):                      # a freeze that lasts until the end prints no duration
-        f_dur.append(total - f_start[-1])
+        f_dur.append(max(0.0, float(total) - f_start[-1]))
     freeze = [{"start": s, "duration": d} for s, d in zip(f_start, f_dur)]
     s_start = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", err)]
     s_dur = [float(x) for x in re.findall(r"silence_duration: ([\d.]+)", err)]
     silence = [{"start": s, "duration": d} for s, d in zip(s_start, s_dur)]
     return black, freeze, silence
+
+
+def detectors(path, black_d, freeze_d, silence_d, total):
+    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", _safe_ffmpeg_io_path(path),
+               "-vf", f"scale=640:-2,blackdetect=d={black_d}:pix_th=0.07:pic_th=1.0,freezedetect=n=-80dB:d={freeze_d}",
+               "-af", f"silencedetect=n=-50dB:d={silence_d}", "-f", "null", "-"]).stderr
+    return _parse_detector_stderr(err, total)
 
 
 _SRGB_LIN_LUT = tuple(
@@ -408,6 +403,156 @@ def flash_screen(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, max_transitions_per_
     )
 
 
+def _rgb24_frame_is_uniform(raw, width=160, height=90):
+    """Return True when an RGB24 frame has grayscale luma std-dev < 1.0 (flat solid color)."""
+    expected = width * height * 3
+    if len(raw) != expected:
+        return False
+    n_pix = width * height
+    mv = memoryview(raw)
+    total = 0.0
+    sq_total = 0.0
+    for i in range(0, expected, 3):
+        luma = 0.299 * mv[i] + 0.587 * mv[i + 1] + 0.114 * mv[i + 2]
+        total += luma
+        sq_total += luma * luma
+    mean = total / n_pix
+    var = max(0.0, (sq_total / n_pix) - (mean * mean))
+    return math.sqrt(var) < 1.0
+
+
+def build_single_pass_inspection_cmd(
+    path,
+    black_d=0.5,
+    freeze_d=6.0,
+    silence_d=2.0,
+    has_audio=True,
+    sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
+    width=160,
+    height=90,
+):
+    """Build a single-pass FFmpeg command running black/freeze/silence detection + RGB24 flash stream."""
+    fc = (
+        f"[0:v]split=2[vdet][vflash];"
+        f"[vdet]scale=640:-2,blackdetect=d={black_d}:pix_th=0.07:pic_th=1.0,"
+        f"freezedetect=n=-80dB:d={freeze_d}[vdet_out];"
+        f"[vflash]fps={sample_fps},scale={width}:{height},format=rgb24[vflash_out]"
+    )
+    cmd = [
+        "ffmpeg", "-hide_banner", "-nostats",
+        "-i", _safe_ffmpeg_io_path(path),
+        "-filter_complex", fc,
+        "-map", "[vdet_out]",
+    ]
+    if has_audio:
+        cmd.extend(["-map", "0:a:0", "-af", f"silencedetect=n=-50dB:d={silence_d}"])
+    cmd.extend([
+        "-f", "null", "-",
+        "-map", "[vflash_out]",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
+    ])
+    return cmd
+
+
+def run_video_inspection_single_pass(
+    path,
+    black_d=0.5,
+    freeze_d=6.0,
+    silence_d=2.0,
+    total=0.0,
+    has_audio=True,
+    sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
+    max_transitions_per_s=6,
+    width=160,
+    height=90,
+    timeout=DEFAULT_FFMPEG_TIMEOUT,
+):
+    """Execute black/freeze/silence detection, frame-0 uniformity, and WCAG flash screening in ONE decode pass."""
+    cmd = build_single_pass_inspection_cmd(
+        path,
+        black_d=black_d,
+        freeze_d=freeze_d,
+        silence_d=silence_d,
+        has_audio=has_audio,
+        sample_fps=sample_fps,
+        width=width,
+        height=height,
+    )
+    frame_bytes = width * height * 3
+    deadline = time.monotonic() + float(timeout)
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    stderr_chunks: list[bytes] = []
+
+    def _drain_stderr():
+        assert p.stderr is not None
+        while True:
+            chunk = p.stderr.read(65536)
+            if not chunk:
+                break
+            stderr_chunks.append(chunk)
+
+    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
+    stderr_thread.start()
+
+    frame0_raw: list[bytes] = []
+    timed_out = False
+
+    def _frame_gen():
+        nonlocal timed_out
+        assert p.stdout is not None
+        while True:
+            try:
+                buf = _read_exact_with_deadline(p.stdout, frame_bytes, deadline, cmd, timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                p.kill()
+                try:
+                    p.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                raise
+            if len(buf) < frame_bytes:
+                break
+            if not frame0_raw:
+                frame0_raw.append(buf)
+            yield buf
+
+    try:
+        fl = analyze_rgb_frames(
+            _frame_gen(),
+            sample_fps=sample_fps,
+            max_transitions_per_s=max_transitions_per_s,
+        )
+    finally:
+        if p.stdout is not None:
+            p.stdout.close()
+        if not timed_out:
+            remaining = max(0.05, deadline - time.monotonic())
+            try:
+                p.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=5)
+                raise
+        stderr_thread.join(timeout=5)
+        if p.stderr is not None:
+            p.stderr.close()
+
+    err_text = b"".join(stderr_chunks).decode("utf-8", errors="replace")
+    if p.returncode:
+        sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{err_text[-1500:]}")
+
+    black, freeze, silence = _parse_detector_stderr(err_text, total)
+    frame0_uniform = _rgb24_frame_is_uniform(frame0_raw[0], width=width, height=height) if frame0_raw else False
+    return {
+        "black": black,
+        "freeze": freeze,
+        "silence": silence,
+        "opening_frame_uniform": frame0_uniform,
+        "flash_screen": fl,
+    }
+
+
 def opening_frame_uniform(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """True when frame 0 is one flat colour (an empty opening). Brand marks or background motion make it non-uniform."""
     raw = subprocess.run(
@@ -454,6 +599,11 @@ def extract_frames(path, out_dir):
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     run(["ffmpeg", "-v", "error", "-y", "-i", _safe_ffmpeg_io_path(path), "-vf", "fps=1", "-q:v", "2", _safe_ffmpeg_io_path(Path(out_dir) / "%05d.jpg")])
     return len(list(Path(out_dir).glob("*.jpg")))
+
+
+_DEFAULT_DETECTORS = detectors
+_DEFAULT_OPENING_FRAME_UNIFORM = opening_frame_uniform
+_DEFAULT_FLASH_SCREEN = flash_screen
 
 
 def main():
@@ -506,8 +656,27 @@ def main():
         for level, text in evaluate_loudness(ld, a.standard):
             add(level, text)
 
-    black, freeze, silence = detectors(a.file, a.black, a.freeze, a.silence, float(fmt["duration"]))
-    if opening_frame_uniform(a.file):
+    if (
+        detectors is _DEFAULT_DETECTORS
+        and opening_frame_uniform is _DEFAULT_OPENING_FRAME_UNIFORM
+        and flash_screen is _DEFAULT_FLASH_SCREEN
+    ):
+        insp = run_video_inspection_single_pass(
+            a.file,
+            black_d=a.black,
+            freeze_d=a.freeze,
+            silence_d=a.silence,
+            total=float(fmt["duration"]),
+            has_audio=bool(au),
+        )
+        black, freeze, silence = insp["black"], insp["freeze"], insp["silence"]
+        is_uniform = insp["opening_frame_uniform"]
+        fl = insp["flash_screen"]
+    else:
+        black, freeze, silence = detectors(a.file, a.black, a.freeze, a.silence, float(fmt["duration"]))
+        is_uniform = opening_frame_uniform(a.file)
+        fl = flash_screen(a.file)
+    if is_uniform:
         add("FAIL", "frame 0 is a uniform colour: the video must open already showing content (persistent brand mark or moving background)")
     for b in black:
         add("FAIL" if b["start"] <= 0.1 else "WARN", f"black picture {b['start']:.2f}-{b['end']:.2f}s ({b['duration']:.2f}s)" + (" at frame 0: never open with a black frame" if b["start"] <= 0.1 else ""))
@@ -517,7 +686,6 @@ def main():
     for s in inner:
         add("WARN", f"silence {s['start']:.2f}s for {s['duration']:.1f}s inside the programme")
 
-    fl = flash_screen(a.file)
     facts["flash_screen"] = fl
     if not fl["pass"]:
         gen = fl.get("general_flash")
