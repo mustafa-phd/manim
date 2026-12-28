@@ -51,6 +51,7 @@ from components.badges import (
     pill,
     qmark,
 )
+from components.cards import speaker_portrait_split as speaker_portrait_split
 from components.icons import load_icon, paired_icon_height
 from components.layout import (
     HEADLINE_MAX_WIDTH,
@@ -1171,7 +1172,7 @@ __all__ = [
     "plaque",
     "paper", "container", "seat", "chair",
     "link", "pulse", "_pulse_seq", "_hdr_kw",
-    "mobile_portrait_card",
+    "mobile_portrait_card", "speaker_portrait_split",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
     "lock_2d_hud", "cue_word_timestamps", "cine", "cine_linear_hud", "play_rehook_beat",
     "show_shot", "cine_cued", "cine_graph", "cine_linear",

@@ -104,8 +104,47 @@ DARK_INDIGO = "#12002B"
 HEADLINE_MAX_WIDTH = 10.4
 MIN_FONT_SIZE = 38
 SMPTE_SAFE_RATIO = 0.80
+SAFE_X_DEFAULT = round((_DEFAULT_FRAME_WIDTH / 2.0) * SMPTE_SAFE_RATIO, 2)  # 5.69
+SAFE_CONTENT_WIDTH = round(2.0 * SAFE_X_DEFAULT, 2)                         # 11.38 (80% of 14.222)
+SIDE_MARGIN = round((_DEFAULT_FRAME_WIDTH / 2.0) - SAFE_X_DEFAULT, 2)       # 1.42 (~10% each side)
 FONT = "Noto Kufi Arabic"
 AR_FONT = FONT
+
+
+OPACITY = SimpleNamespace(
+    glass=0.88,
+    info=0.90,
+    stat=0.90,
+    kpi=0.88,
+    plate=0.92,
+    pill=0.94,
+    scrim=0.92,
+    min_card=0.84,
+    max_card=0.94,
+)
+
+
+def resolve_card_opacity(
+    opacity: float | None = None,
+    default: float = OPACITY.glass,
+    *,
+    min_opacity: float = OPACITY.min_card,
+    max_opacity: float = OPACITY.max_card,
+) -> float:
+    """Resolve translucent card/badge fill opacity with a gentle readability bump (+0.08..+0.10),
+    clamped strictly <= `max_opacity` (0.94) so cards stay subtly translucent over 8K plates.
+
+    Explicitly transparent wireframes (`opacity <= 0.05`) are preserved untouched.
+    """
+    cap = min(1.0, float(max_opacity))
+    if opacity is None:
+        return round(min(cap, max(0.0, float(default))), 4)
+    val = float(opacity)
+    if val <= 0.05:
+        return max(0.0, val)
+    boost = 0.10 if val < 0.80 else 0.08
+    bumped = max(float(min_opacity), val + boost)
+    return round(min(cap, bumped), 4)
 
 
 def best_text_color(bg_hex: str, candidates: tuple[str, ...] = ("#FFFFFF", "#0B0120")) -> str:

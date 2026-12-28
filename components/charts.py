@@ -10,15 +10,40 @@ All colors are sourced from `components.tokens.C` and validated via
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
-from manim import DOWN, LEFT, RIGHT, UP, Cylinder, Group, Line3D, Prism, Sphere, VGroup
+from manim import (
+    DOWN,
+    LEFT,
+    RIGHT,
+    UP,
+    AnnularSector,
+    Circle,
+    Cylinder,
+    Group,
+    Line,
+    Line3D,
+    Polygon,
+    Prism,
+    Sphere,
+    UpdateFromAlphaFunc,
+    ValueTracker,
+    VGroup,
+    VMobject,
+)
 
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
 from components.layout import fit as _fit_mob, uniform_fit as _uniform_fit
-from components.three_d import _apply_level_tilt, frame_3d_safe, radial_gauge_3d
+from components.three_d import _DARK_GAUGE_TRACK, _apply_level_tilt, frame_3d_safe, radial_gauge_3d
 from components.tokens import (
     C,
+    EASE,
     MIN_FONT_SIZE,
+    OPACITY,
+    SAFE_CONTENT_WIDTH,
+    ensure_contrast,
+    resolve_card_opacity,
     text_color as _text_color,
     ui_color as _ui_color,
 )
@@ -588,22 +613,282 @@ def gauge_rtl(
     return gauge
 
 
+def speedometer_gauge(
+    value,
+    label,
+    *,
+    max_value=100.0,
+    value_text=None,
+    is_percent=True,
+    radius=None,
+    size="hero",
+    arc_span_deg=210.0,
+    color=C.GOLD,
+    track_color=_DARK_GAUGE_TRACK,
+    needle_color=C.CREAM,
+    value_size=None,
+    label_size=None,
+    show_ticks=True,
+    major_ticks=5,
+    minor_per_segment=1,
+    bg=C.BG,
+    start_at_zero=False,
+):
+    """Open speedometer/acceleration arc gauge (`180°–220°`, NOT a closed 360° circle)
+    with dark-mode arc track, color-coded active sweep arc, perimeter tick marks,
+    tapered moving needle + pivot hub, `ValueTracker` sweep support, and collision-free
+    numeric readout & Arabic label.
+
+    Supports both large `size="hero"` (e.g., right-side hero gauge) and `size="compact"`
+    (e.g., stacked left-side comparison gauges).
+    """
+    preset = str(size or "hero").strip().lower()
+    if preset == "compact":
+        default_r, default_val_pt, default_lbl_pt = 1.15, 44, 38
+    else:
+        default_r, default_val_pt, default_lbl_pt = 1.80, 64, 42
+
+    outer_r = float(radius) if radius is not None else float(default_r)
+    arc_thickness = max(0.20, min(0.36, outer_r * 0.19))
+    inner_r = max(0.45, outer_r - arc_thickness)
+    hub_r = max(0.11, min(0.22, outer_r * 0.12))
+    needle_len = inner_r * 0.88
+    tail_len = hub_r * 0.85
+    needle_half_w = max(0.042, outer_r * 0.042)
+
+    span_deg = max(180.0, min(220.0, float(arc_span_deg)))
+    start_deg = 90.0 + span_deg / 2.0
+    start_rad = math.radians(start_deg)
+    span_rad = math.radians(span_deg)
+
+    max_v = max(float(max_value), 1e-6)
+    target_frac = max(0.0, min(1.0, float(value) / max_v))
+    init_frac = 0.0 if start_at_zero else target_frac
+
+    safe_arc_color = _ui_color(color or C.GOLD, bg)
+    safe_track = _DARK_GAUGE_TRACK if (track_color is None or str(track_color).upper() == C.TRACK.upper()) else str(track_color)
+    safe_needle = ensure_contrast(needle_color or C.CREAM, bg, large=True)
+    val_fg = _text_color(safe_arc_color, bg, large=True)
+    lbl_fg = _text_color(C.CREAM, bg)
+
+    # Dark-mode open arc track (180°–220°, never a closed 360° circle)
+    track_arc = AnnularSector(
+        inner_radius=inner_r,
+        outer_radius=outer_r,
+        angle=-span_rad,
+        start_angle=start_rad,
+        fill_color=safe_track,
+        fill_opacity=0.94,
+        stroke_color=C.BORDER,
+        stroke_width=1.4,
+        stroke_opacity=0.55,
+    )
+
+    def _build_active_arc(frac: float, center: np.ndarray, scale_f: float) -> VMobject:
+        clamped = max(0.0, min(1.0, float(frac)))
+        if clamped <= 1e-4:
+            return VMobject()
+        arc = AnnularSector(
+            inner_radius=inner_r * scale_f,
+            outer_radius=outer_r * scale_f,
+            angle=-clamped * span_rad,
+            start_angle=start_rad,
+            fill_color=safe_arc_color,
+            fill_opacity=0.98,
+            stroke_width=0,
+        )
+        arc.shift(center)
+        return arc
+
+    def _build_needle(frac: float, center: np.ndarray, scale_f: float) -> Polygon:
+        clamped = max(0.0, min(1.0, float(frac)))
+        theta = start_rad - clamped * span_rad
+        u_dir = np.array([math.cos(theta), math.sin(theta), 0.0])
+        u_perp = np.array([-math.sin(theta), math.cos(theta), 0.0])
+        tip = center + u_dir * (needle_len * scale_f)
+        tail = center - u_dir * (tail_len * scale_f)
+        left_sh = center + u_perp * (needle_half_w * scale_f)
+        right_sh = center - u_perp * (needle_half_w * scale_f)
+        return Polygon(
+            tip,
+            left_sh,
+            tail,
+            right_sh,
+            fill_color=safe_needle,
+            fill_opacity=1.0,
+            stroke_color=C.SHADOW,
+            stroke_width=1.5,
+        )
+
+    # Perimeter tick marks around the open arc
+    ticks_grp = VGroup()
+    if show_ticks and int(major_ticks) >= 2:
+        n_maj = int(major_ticks)
+        n_sub = max(0, int(minor_per_segment))
+        total_steps = (n_maj - 1) * (n_sub + 1)
+        maj_len = max(0.11, outer_r * 0.085)
+        min_len = maj_len * 0.55
+        tick_gap = max(0.03, outer_r * 0.025)
+        for step in range(total_steps + 1):
+            frac_t = step / float(total_steps)
+            theta_t = start_rad - frac_t * span_rad
+            is_major = (step % (n_sub + 1) == 0)
+            r0 = outer_r + tick_gap
+            r1 = r0 + (maj_len if is_major else min_len)
+            p0 = np.array([r0 * math.cos(theta_t), r0 * math.sin(theta_t), 0.0])
+            p1 = np.array([r1 * math.cos(theta_t), r1 * math.sin(theta_t), 0.0])
+            ticks_grp.add(
+                Line(
+                    p0,
+                    p1,
+                    color=C.CREAM if is_major else C.BORDER,
+                    stroke_width=2.6 if is_major else 1.5,
+                    stroke_opacity=0.92 if is_major else 0.65,
+                )
+            )
+
+    hub_outer = Circle(
+        radius=hub_r,
+        fill_color=C.SURFACE_ELEVATED,
+        fill_opacity=1.0,
+        stroke_color=safe_arc_color,
+        stroke_width=2.8,
+    )
+    hub_inner = Circle(
+        radius=hub_r * 0.46,
+        fill_color=safe_arc_color,
+        fill_opacity=1.0,
+        stroke_width=0,
+    )
+    hub_grp = VGroup(hub_outer, hub_inner)
+    base_hub_w = max(float(hub_outer.width), 1e-6)
+
+    origin_pt = np.array([0.0, 0.0, 0.0])
+    active_arc = _build_active_arc(init_frac, origin_pt, 1.0)
+    needle = _build_needle(init_frac, origin_pt, 1.0)
+
+    # Readout & Arabic label placed cleanly in the open bottom zone (guaranteed zero collision)
+    if value_text is None:
+        raw_num = int(round(float(value))) if float(value).is_integer() else round(float(value), 1)
+        val_str = f"{raw_num}%" if is_percent else str(raw_num)
+    else:
+        val_str = str(value_text)
+    use_pct = is_percent or _has_percent(val_str)
+    val_pt = max(MIN_FONT_SIZE, int(value_size if value_size is not None else default_val_pt))
+    lbl_pt = max(MIN_FONT_SIZE, int(label_size if label_size is not None else default_lbl_pt))
+
+    readout = (
+        pct_num(val_str, size=val_pt, color=val_fg, bg=bg)
+        if use_pct
+        else bignum(val_str, size=val_pt, color=val_fg, bg=bg)
+    )
+    _fit_mob(readout, max_width=outer_r * 1.65, min_font_size=MIN_FONT_SIZE)
+
+    overhang_rad = math.radians(max(0.0, (span_deg - 180.0) / 2.0))
+    lowest_arc_y = -outer_r * math.sin(overhang_rad)
+    safe_readout_top_y = min(-hub_r - 0.16, lowest_arc_y - 0.10)
+    readout.move_to([0.0, safe_readout_top_y - float(readout.height) / 2.0, 0.0])
+
+    lbl_mob = fit_arabic_text(
+        str(label),
+        max_width=max(2.6, outer_r * 2.25),
+        size=lbl_pt,
+        color=lbl_fg,
+        bg=bg,
+        max_lines=1,
+        aligned_edge=RIGHT,
+        strict_single_line=False,
+    )
+    lbl_mob.next_to(readout, DOWN, buff=0.14)
+    lbl_mob.set_x(0.0)
+
+    gauge = Group(track_arc, active_arc, ticks_grp, needle, hub_grp, readout, lbl_mob)
+    tracker = ValueTracker(init_frac)
+
+    def _set_fraction(frac: float):
+        clamped = max(0.0, min(1.0, float(frac)))
+        center_now = hub_outer.get_center().copy()
+        scale_now = float(hub_outer.width) / base_hub_w
+        tracker.set_value(clamped)
+        active_arc.become(_build_active_arc(clamped, center_now, scale_now))
+        needle.become(_build_needle(clamped, center_now, scale_now))
+        gauge.current_fraction = clamped
+        gauge.needle_angle_rad = start_rad - clamped * span_rad
+        return gauge
+
+    def _set_value(val: float):
+        return _set_fraction(float(val) / max_v)
+
+    def _enable_tracker_updater():
+        def _upd(_mob):
+            _set_fraction(tracker.get_value())
+
+        gauge.add_updater(_upd)
+        gauge._tracker_updater = _upd
+        return gauge
+
+    gauge.track = track_arc
+    gauge.arc = active_arc
+    gauge.ticks = ticks_grp
+    gauge.needle = needle
+    gauge.hub = hub_grp
+    gauge.hub_outer = hub_outer
+    gauge.readout = readout
+    gauge.value_mob = readout
+    gauge.label_mob = lbl_mob
+    gauge.tracker = tracker
+    gauge.arc_span_deg = span_deg
+    gauge.max_value = max_v
+    gauge.target_value = float(value)
+    gauge.target_fraction = target_frac
+    gauge.current_fraction = init_frac
+    gauge.needle_angle_rad = start_rad - init_frac * span_rad
+    gauge.size_preset = preset
+    gauge.set_fraction = _set_fraction
+    gauge.set_value = _set_value
+    gauge.enable_tracker_updater = _enable_tracker_updater
+    return gauge
+
+
+def animate_speedometer_gauge(
+    gauge,
+    target_value: float | None = None,
+    *,
+    start_value: float = 0.0,
+    run_time: float = 1.4,
+    rate_func=EASE.expressive,
+):
+    """Return a smooth Manim animation sweeping `speedometer_gauge` needle & active arc from
+    `start_value` (default 0) to `target_value` (default `gauge.target_value`)."""
+    max_v = max(float(getattr(gauge, "max_value", 100.0)), 1e-6)
+    s_frac = max(0.0, min(1.0, float(start_value) / max_v))
+    t_val = float(getattr(gauge, "target_value", max_v)) if target_value is None else float(target_value)
+    t_frac = max(0.0, min(1.0, t_val / max_v))
+    gauge.set_fraction(s_frac)
+
+    def _sweep(mob, alpha: float):
+        mob.set_fraction(s_frac + (t_frac - s_frac) * float(alpha))
+
+    return UpdateFromAlphaFunc(gauge, _sweep, run_time=float(run_time), rate_func=rate_func)
+
+
 def kpi_row_rtl(
     items,
     *,
     buff=0.40,
-    max_width=11.2,
+    max_width=SAFE_CONTENT_WIDTH,
     card_width=3.5,
-    opacity=0.76,
+    opacity=None,
 ):
-    """Balanced horizontal RTL row of height-equalized KPI stat badges with inline metric-unit
-    lockups and uniform sibling icon badge dimensions (index 0 rightmost)."""
+    """Balanced horizontal RTL row of height-equalized KPI stat badges with dual-color inline
+    metric-unit lockups and uniform sibling icon badge dimensions (index 0 rightmost)."""
     from components.badges import kpi_badge
     from components.cards import equalize_card_heights
     from components.layout import rtl_row
 
     if not items:
         raise ValueError("kpi_row_rtl requires at least one item")
+    eff_default_op = resolve_card_opacity(opacity, default=OPACITY.kpi)
     specs = []
     for idx, it in enumerate(items):
         if isinstance(it, dict):
@@ -614,11 +899,13 @@ def kpi_row_rtl(
                 "sublabel": it.get("sublabel"),
                 "is_percent": bool(it.get("is_percent", False)),
                 "accent": it.get("accent", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]),
+                "value_color": it.get("value_color"),
+                "unit_color": it.get("unit_color"),
                 "icon_name": it.get("icon_name"),
                 "value_size": int(it.get("value_size", 76)),
                 "label_size": int(it.get("label_size", 38)),
                 "width": float(it.get("width", card_width)),
-                "opacity": float(it.get("opacity", opacity)),
+                "opacity": it.get("opacity", eff_default_op),
             })
         elif isinstance(it, (tuple, list)):
             val = it[0]
@@ -637,7 +924,7 @@ def kpi_row_rtl(
                 "value_size": 76,
                 "label_size": 38,
                 "width": float(card_width),
-                "opacity": float(opacity),
+                "opacity": eff_default_op,
             })
         else:
             raise ValueError(f"Unsupported kpi_row_rtl item: {it!r}")
@@ -667,5 +954,7 @@ __all__ = [
     "timeline_nodes_rtl",
     "bar_chart_rtl",
     "gauge_rtl",
+    "speedometer_gauge",
+    "animate_speedometer_gauge",
     "kpi_row_rtl",
 ]

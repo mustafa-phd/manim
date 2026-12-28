@@ -17,6 +17,10 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "MOBILE_CAPTION_FLOOR_Y": ("components.tokens", "MOBILE_CAPTION_FLOOR_Y"),
     "SP": ("components.tokens", "SP"),
     "EASE": ("components.tokens", "EASE"),
+    "OPACITY": ("components.tokens", "OPACITY"),
+    "resolve_card_opacity": ("components.tokens", "resolve_card_opacity"),
+    "SAFE_CONTENT_WIDTH": ("components.tokens", "SAFE_CONTENT_WIDTH"),
+    "SIDE_MARGIN": ("components.tokens", "SIDE_MARGIN"),
     "hex_to_rgb": ("components.tokens", "hex_to_rgb"),
     "rgb_luminance": ("components.tokens", "rgb_luminance"),
     "contrast_ratio": ("components.tokens", "contrast_ratio"),
@@ -41,6 +45,8 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "icon_label_block": ("components.badges", "icon_label_block"),
     "icon_label_list": ("components.badges", "icon_label_list"),
     "kpi_badge": ("components.badges", "kpi_badge"),
+    "build_inline_metric_unit": ("components.badges", "build_inline_metric_unit"),
+    "atomic_icon_text_row": ("components.badges", "atomic_icon_text_row"),
     "icon_badge": ("components.badges", "icon_badge"),
     "divider": ("components.badges", "divider"),
     # cards
@@ -50,6 +56,7 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "comparison_columns": ("components.cards", "comparison_columns"),
     "compare_card": ("components.cards", "compare_card"),
     "card_row": ("components.cards", "card_row"),
+    "speaker_portrait_split": ("components.cards", "speaker_portrait_split"),
     "equalize_card_heights": ("components.cards", "equalize_card_heights"),
     # charts
     "rtl_timeline_3d": ("components.charts", "rtl_timeline_3d"),
@@ -57,6 +64,8 @@ _EXPORT_MAP: dict[str, tuple[str, str]] = {
     "timeline_nodes_rtl": ("components.charts", "timeline_nodes_rtl"),
     "bar_chart_rtl": ("components.charts", "bar_chart_rtl"),
     "gauge_rtl": ("components.charts", "gauge_rtl"),
+    "speedometer_gauge": ("components.charts", "speedometer_gauge"),
+    "animate_speedometer_gauge": ("components.charts", "animate_speedometer_gauge"),
     "kpi_row_rtl": ("components.charts", "kpi_row_rtl"),
     # icons
     "PAIRED_ICON_SCALE": ("components.icons", "PAIRED_ICON_SCALE"),
