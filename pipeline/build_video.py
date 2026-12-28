@@ -46,7 +46,7 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-from pipeline.common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path
+from pipeline.common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path, safe_open_image
 from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
     DEFAULT_FFMPEG_TIMEOUT,
@@ -560,7 +560,7 @@ def run_preflight(
             "fix": "sudo apt-get install -y fontconfig fonts-noto-core && fc-cache -fv",
         })
     else:
-        proc = run_fn(["fc-list", ":", "family", "style"])
+        proc = run_fn(["fc-list", "--", ":", "family", "style"])
         stdout = getattr(proc, "stdout", "") or ""
         matching = [ln for ln in stdout.splitlines() if CANONICAL_FONT.lower() in ln.lower()]
         has_bold = any(re.search(r"style=.*\bBold\b", ln) for ln in matching)
@@ -1427,7 +1427,7 @@ def render_chapter(
     repo_root: str | Path = REPO_ROOT,
     episode: str | Path | None = None,
     precomputed_hash: str | None = None,
-    lossless: bool = False,
+    lossless: bool = True,
 ) -> Path:
     """Render a single animated chapter via Manim with explicit timeout, deterministic
     audio-alignment handoff, atomic output promotion, optional lossless intermediate
@@ -1566,7 +1566,7 @@ def render_chapters_parallel(
     repo_root: str | Path = REPO_ROOT,
     episode: str | Path | None = None,
     render_fn: Callable[..., Path] | None = None,
-    lossless: bool = False,
+    lossless: bool = True,
 ) -> list[Path]:
     """Render chapters with bounded parallelism (`ProcessPoolExecutor`), deterministic
     ordering, episode-scoped atomic `--resume` state tracking, and clean error aggregation."""
@@ -1975,8 +1975,11 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT, episode: str | Pat
                 _add([(fname, cls_name) for cls_name, _, _ in by_file[fname]])
 
     if base_ref:
+        ref_s = str(base_ref).strip()
+        if ref_s.startswith("-"):
+            raise ValueError(f"Unsafe git base_ref {base_ref!r}: leading '-' option injection is forbidden")
         rc, diff_out = _git_run(
-            ["diff", "-M", "--unified=0", base_ref, "--", *_shot_globs],
+            ["diff", "-M", "--unified=0", ref_s, "--", *_shot_globs],
             repo_root=repo_root,
         )
         if rc == 0 and diff_out:
@@ -2277,7 +2280,8 @@ def _apply_layout_overlay(image_path: Path, out_path: Path) -> Path:
     """Draw 16:9 SMPTE 80% safe-area guides and center crosshair onto PNG."""
     from PIL import Image, ImageDraw
 
-    with Image.open(image_path).convert("RGBA") as base:
+    with safe_open_image(image_path) as _base_raw:
+        base = _base_raw.convert("RGBA")
         w, h = base.size
         overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
@@ -2300,7 +2304,9 @@ def _compute_visual_diff(current_path: Path, baseline_path: Path, diff_out_path:
     import numpy as np
     from PIL import Image
 
-    with Image.open(current_path).convert("RGB") as cur_img, Image.open(baseline_path).convert("RGB") as base_img:
+    with safe_open_image(current_path) as _cur_raw, safe_open_image(baseline_path) as _base_raw:
+        cur_img = _cur_raw.convert("RGB")
+        base_img = _base_raw.convert("RGB")
         if cur_img.size != base_img.size:
             base_img = base_img.resize(cur_img.size)
         w, h = cur_img.size
@@ -2356,7 +2362,7 @@ def _atomic_save_png_resized(src: Path, dest: Path, max_size: tuple[int, int]) -
     from PIL import Image
 
     max_w, max_h = int(max_size[0]), int(max_size[1])
-    with Image.open(src) as im:
+    with safe_open_image(src) as im:
         if im.width <= max_w and im.height <= max_h and src.suffix.lower() == ".png":
             return _atomic_copy_file(src, dest)
         resized = im.copy()
@@ -2400,8 +2406,6 @@ def inspect_frame(
     When saving into a repo-stored `videos/<episode>/clips/` directory (or when `max_resolution`
     is explicitly provided), outputs are automatically capped at HD (`1280x720`) via Lanczos scaling
     for fast, lightweight, sharp mobile inspection without bloating the repo."""
-    from PIL import Image
-
     src = Path(source_path)
     if not src.is_file():
         raise FileNotFoundError(f"Frame inspection source not found: {src}")
@@ -2455,7 +2459,7 @@ def inspect_frame(
         if not dest.is_file() or dest.stat().st_size == 0:
             raise RuntimeError(f"Failed to extract frame {frame_spec!r} from {src}")
 
-    with Image.open(dest) as im:
+    with safe_open_image(dest) as im:
         width, height = im.size
 
     report: dict[str, Any] = {
@@ -2537,9 +2541,7 @@ def _is_exact_hd_png(path: Path, expected_size: tuple[int, int] = (PREVIEW_PNG_W
     if not path.is_file() or path.stat().st_size < 24:
         return False
     try:
-        from PIL import Image
-
-        with Image.open(path) as im:
+        with safe_open_image(path) as im:
             return im.size == (int(expected_size[0]), int(expected_size[1]))
     except Exception:
         return False
@@ -2554,7 +2556,7 @@ def _atomic_save_exact_hd_png(
     from PIL import Image, ImageOps
 
     tw, th = int(target_size[0]), int(target_size[1])
-    with Image.open(src) as im:
+    with safe_open_image(src) as im:
         if im.size == (tw, th) and src.suffix.lower() == ".png":
             return _atomic_copy_file(src, dest)
         fitted = ImageOps.fit(im.convert("RGBA"), (tw, th), Image.Resampling.LANCZOS)
@@ -3060,7 +3062,12 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         help="Canonical main 16:9 export profile (youtube-8k60 / youtube or facebook-1080p60 / facebook).",
     )
     parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile exports.")
-    parser.add_argument("--lossless-intermediates", action="store_true", help="Render chapter intermediates in lossless format.")
+    parser.add_argument(
+        "--lossless-intermediates",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Render chapter intermediates in lossless format (default: enabled; pass --no-lossless-intermediates to disable).",
+    )
     parser.add_argument("--keep-intermediates", action="store_true", help="Keep temporary lossless mezzanine / audio mix intermediates.")
     parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec.")
     parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --frame, or --package.")
@@ -3196,13 +3203,36 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         if dry_mode is None or not render_commands:
             plan["render_commands"] = clip_cmds
 
+    if args.smoke:
+        smoke_targets = resolve_smoke_targets(
+            shots=args.shots,
+            modified_only=bool(args.modified_only),
+            all_smoke=bool(args.all_smoke),
+            base_ref=args.base_ref,
+            repo_root=REPO_ROOT,
+            episode=args.episode,
+        )
+        smoke_cmds = [
+            [sys.executable, "-m", "manim", "render", "-s", "-ql", str(REPO_ROOT / rel_fname), cls_name]
+            for rel_fname, cls_name, _png in smoke_targets
+        ]
+        plan.update({
+            "smoke": True,
+            "smoke_targets": [
+                {"source": rel_fname, "scene": cls_name, "png": png}
+                for rel_fname, cls_name, png in smoke_targets
+            ],
+        })
+        if dry_mode is None or not render_commands:
+            plan["render_commands"] = smoke_cmds
+
     if args.profile:
         try:
             profile_spec = audio_master.get_export_profile(args.profile)
         except ValueError as exc:
             parser.error(str(exc))
         if (args.master or args.render_8k) and not args.video:
-            planned_mode = "8k" if args.render_8k else "master"
+            planned_mode = "8k" if dry_mode == "8k" else "master"
             planned_src = resolve_mezzanine_path(
                 ctx["ep_build_dir"], ctx["ep_stem"], mode=planned_mode, mezzanine_codec=args.mezzanine_codec,
             )
@@ -3302,6 +3332,7 @@ def _prepare_profile_audio_mix(
             mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
                 args.voice, tmp_mix_wav, duration=dur, music_path=args.music, sounds=profile_sounds,
                 voice_pcm=bool(args.voice_pcm),
+                tts_mastering=bool(args.tts_mastering),
             )
             subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
         except Exception:
@@ -3516,13 +3547,12 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
         else (ctx["profile_audio_override"] if ctx["profile_audio_override"] is not None else args.voice)
     )
     export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
+    is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
     if args.two_pass:
         export_kwargs["two_pass"] = True
-    if args.tts_mastering:
+    # Only apply voice-bus TTS mastering during profile export if audio was NOT already mixed with music/SFX
+    if args.tts_mastering and not is_mixed_wav:
         export_kwargs["tts_mastering"] = True
-    # Already-mixed stereo WAV audio from _prepare_profile_audio_mix (or any .wav RIFF container)
-    # must be passed as a standard WAV input, never treated as mono raw PCM.
-    is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
     if not is_mixed_wav and resolved_audio is not None:
         is_mixed_wav = audio_master._is_riff_wav_file(Path(resolved_audio))
     if args.voice_pcm and not is_mixed_wav:

@@ -154,38 +154,6 @@ _RESOLUTION_PRESETS: dict[str, tuple[int, int]] = {
 }
 
 
-def plate_resolution_for_profile(
-    profile: str | None = None,
-    *,
-    preview: bool = False,
-    frame_width=None,
-    frame_height=None,
-) -> tuple[int, int]:
-    """Return target ``(w, h)`` photographic plate resolution for a render profile.
-
-    - ``preview=True`` or preview/HD profiles -> ``(1280, 720)`` for fast, low-RAM previews.
-    - ``"youtube-8k60"`` / ``"8k"`` / ``"8k60"`` / ``"4320p"`` / ``"master"`` -> ``(7680, 4320)``.
-    - ``"facebook-1080p60"`` / ``"1080p"`` -> ``(1920, 1080)``.
-    - ``"4k"`` / ``"2160p"`` -> ``(3840, 2160)``.
-    - ``None`` / ``""`` -> delegates to ``resolve_plate_resolution(None)`` (honoring
-      ``MANIM_PLATE_RESOLUTION``, ``PLATE_RESOLUTION``, and active Manim ``config.pixel_width``).
-    """
-    if preview:
-        return PREVIEW_HD_W, PREVIEW_HD_H
-    token = str(profile or "").strip().lower()
-    if not token:
-        return resolve_plate_resolution(
-            None, frame_width=frame_width, frame_height=frame_height
-        )
-    if token in _RESOLUTION_PRESETS:
-        pw, ph = _RESOLUTION_PRESETS[token]
-        fw, fh = get_frame_dimensions(frame_width, frame_height)
-        return (ph, pw) if fw < fh else (pw, ph)
-    return resolve_plate_resolution(
-        token, frame_width=frame_width, frame_height=frame_height
-    )
-
-
 def resolve_plate_resolution(
     target_size=None,
     *,
@@ -432,14 +400,16 @@ def resolve_canonical_asset_path(real_dir, chapter_subdir, name):
     return dest, dest.relative_to(real_root).as_posix()
 
 
-def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool = True):
+def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool | None = None):
     """Open a real photographic asset under `assets_dir` as RGB, strictly contained via `is_relative_to()`.
 
     Fail-fast photographic contract: never silently falls back to a flat indigo plate.
-    When a local photo is missing, invokes any resolver registered via `register_asset_resolver`;
+    When a local photo is missing, invokes any resolver registered via `register_asset_resolver`
+    only when remote fetches are allowed by both `allow_remote` and offline environment guards;
     if the file is still unavailable or only procedural metadata is returned, raises a
     descriptive `FileNotFoundError` naming the missing asset key and path.
     """
+    eff_remote = _remote_photo_fetch_enabled(allow_remote)
     base = Path(assets_dir).resolve()
     raw = str(name).strip().replace("\\", "/")
     if subdir_prefix and base.name == subdir_prefix and (
@@ -450,7 +420,7 @@ def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool = True
         path, rel = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
         if path.exists():
             return Image.open(path).convert("RGB")
-        meta = _ensure_asset_via_resolver(rel, fetch_remote=allow_remote)
+        meta = _ensure_asset_via_resolver(rel, fetch_remote=eff_remote) if eff_remote else None
         path, _ = resolve_canonical_asset_path(real_root, subdir_prefix, raw)
         if _is_procedural_meta(meta):
             if path.exists():
@@ -471,7 +441,7 @@ def open_asset_rgb(assets_dir, subdir_prefix, name, *, allow_remote: bool = True
     if path.exists():
         return Image.open(path).convert("RGB")
     rel = f"{subdir_prefix}/{name}" if subdir_prefix else str(name)
-    meta = _ensure_asset_via_resolver(rel, fetch_remote=allow_remote)
+    meta = _ensure_asset_via_resolver(rel, fetch_remote=eff_remote) if eff_remote else None
     path = resolve_contained_asset_path(base, name)
     if _is_procedural_meta(meta):
         if path.exists():
@@ -560,21 +530,21 @@ REAL_PHOTO_DEFAULT_SCRIM_STRENGTH = 0.48
 def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
     """Return whether PlateBuilder should attempt remote real-photo resolution when a local asset is missing.
 
-    Production renders allow remote real 4K photo fetches by default; deterministic
-    offline fallback is used only when explicitly disabled via `fetch_remote=False`,
-    `MANIM_FETCH_REMOTE_PHOTOS=0/false`, `MANIM_OFFLINE=1/true`, or during pytest
-    runs unless `MANIM_FETCH_REMOTE_PHOTOS=1` or `fetch_remote=True` is explicitly set.
+    Strictly enforces offline environment guards: `MANIM_OFFLINE=1/true/yes/on` or
+    `MANIM_FETCH_REMOTE_PHOTOS=0/false/no/off` ALWAYS disable remote fetches, even if a
+    caller passes `fetch_remote=True`. Pytest runs also default to offline unless
+    `MANIM_FETCH_REMOTE_PHOTOS=1` or `fetch_remote=True` is explicitly requested.
     """
-    if fetch_remote is not None:
-        return bool(fetch_remote)
-    env_flag = os.environ.get("MANIM_FETCH_REMOTE_PHOTOS", "").strip().lower()
-    if env_flag in {"1", "true", "yes", "on"}:
-        return True
-    if env_flag in {"0", "false", "no", "off"}:
-        return False
     offline_flag = os.environ.get("MANIM_OFFLINE", "").strip().lower()
     if offline_flag in {"1", "true", "yes", "on"}:
         return False
+    env_flag = os.environ.get("MANIM_FETCH_REMOTE_PHOTOS", "").strip().lower()
+    if env_flag in {"0", "false", "no", "off"}:
+        return False
+    if fetch_remote is not None:
+        return bool(fetch_remote)
+    if env_flag in {"1", "true", "yes", "on"}:
+        return True
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return False
     return True
@@ -605,15 +575,20 @@ def photo_scrim_grade(
     )
 
 
+_WARM_RGB = (255.0, 166.0, 66.0)
+
+
 def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
-                tint_rgb=INDIGO_RGB, sharpen=False):
-    """Apply subtle dark-indigo grading via a single-pass 3x4 color matrix transform."""
+                tint_rgb=INDIGO_RGB, sharpen=False, warm=0.0):
+    """Apply saturation, contrast, brightness, optional warm glow, and dark-indigo tint
+    in a single-pass C-level 3x4 affine color matrix transform (zero intermediate 8K copies)."""
     if img.mode != "RGB":
         img = img.convert("RGB")
     darken = float(darken)
     tint = float(tint)
     sat = float(sat)
     con = float(con)
+    warm = max(0.0, min(1.0, float(warm)))
     if con != 1.0:
         hist = img.histogram()
         total = float(max(1, img.width * img.height))
@@ -623,16 +598,17 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
         mean = float(int(0.299 * mr + 0.587 * mg + 0.114 * mb + 0.5))
     else:
         mean = 0.0
-    scale = darken * (1.0 - tint)
+    scale = darken * (1.0 - warm) * (1.0 - tint)
     a = scale * con * sat
     b = scale * con * (1.0 - sat)
     off = scale * (1.0 - con) * mean
     wr, wg, wb = 0.299, 0.587, 0.114
+    warm_w = (1.0 - tint) * warm
     tr, tg, tb = float(tint_rgb[0]), float(tint_rgb[1]), float(tint_rgb[2])
     matrix = (
-        a + b * wr, b * wg, b * wb, off + tint * tr,
-        b * wr, a + b * wg, b * wb, off + tint * tg,
-        b * wr, b * wg, a + b * wb, off + tint * tb,
+        a + b * wr, b * wg, b * wb, off + warm_w * _WARM_RGB[0] + tint * tr,
+        b * wr, a + b * wg, b * wb, off + warm_w * _WARM_RGB[1] + tint * tg,
+        b * wr, b * wg, a + b * wb, off + warm_w * _WARM_RGB[2] + tint * tb,
     )
     img = img.convert("RGB", matrix)
     if sharpen:
@@ -1057,7 +1033,7 @@ class ChapterPlateEngine:
     ) -> str:
         w, h = size if size is not None else self.plate_size()
         eff_crop = crop_mode if crop_mode is not None else self.crop_mode
-        return f"{cache_key(prefix, (w, h, eff_crop, params), source_path=source_path)}.jpg"
+        return f"{cache_key(prefix, (PLATE_CACHE_VER, w, h, eff_crop, params), source_path=source_path)}.jpg"
 
     def cover(
         self,
@@ -1514,14 +1490,17 @@ class ChapterPlateEngine:
             img = fast_gaussian_blur(img, blur)
         if flip:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
-        img = ImageEnhance.Color(img).enhance(sat)
-        img = ImageEnhance.Contrast(img).enhance(1.10)
-        img = ImageEnhance.Brightness(img).enhance(darken)
-        if warm:
-            img = Image.blend(img, Image.new("RGB", img.size, (255, 166, 66)), warm)
-        img = Image.blend(img, Image.new("RGB", img.size, INDIGO_RGB), tint)
-        if eff_sharpen:
-            img = img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
+        # Single-pass 3x4 affine matrix grade (color + contrast + brightness + warm + indigo tint)
+        img = grade_image(
+            img,
+            darken=darken,
+            tint=tint,
+            sat=sat,
+            con=1.10,
+            tint_rgb=INDIGO_RGB,
+            sharpen=eff_sharpen,
+            warm=warm,
+        )
         if glow:
             gx, gy, col, alpha = glow
             rx, ry = int(w * 0.45), int(h * 0.50)
@@ -1532,9 +1511,8 @@ class ChapterPlateEngine:
                 alpha=alpha,
                 blur_radius=int(210 * w / 2560),
             )
-        img = self.vignette(img, strength=0.34, blur_div=9)
-        for side, a, f in scrims:
-            img = self.scrim(img, side, a, f)
+        # Single-pass fused vignette + directional scrim composite
+        img = self.finish(img, scrims=scrims, vignette_strength=0.34)
         return self.mob(img, key)
 
     def glow_mob(
@@ -1567,7 +1545,7 @@ class ChapterPlateEngine:
         src_path = self.resolve_source_path(name)
         key = cache_key(
             f"card_{Path(name).stem}",
-            (self.crop_mode, name, width, height, focal, darken, tint, border, sat),
+            (PLATE_CACHE_VER, self.crop_mode, name, width, height, focal, darken, tint, border, sat),
             source_path=src_path,
         )
         out = self.cache_dir / f"{key}.jpg"
@@ -1610,17 +1588,20 @@ class ChapterPlateEngine:
         src_path = self.resolve_source_path(rel)
         key = cache_key(
             "po_" + rel.replace("/", "_"),
-            (self.crop_mode, rel, ratio, radius, rim_rgb, tilt, focus, zoom, darken, sat, bottom_shade),
+            (PLATE_CACHE_VER, self.crop_mode, rel, ratio, radius, rim_rgb, tilt, focus, zoom, darken, sat, bottom_shade),
             source_path=src_path,
         ) + ".png"
         out = self.cache_dir / key
         if _is_valid_cached_file(out):
             return self.obj_mob(None, key, width)
         w, h = 900, int(900 * ratio)
-        img = self.cover(self.open(rel), w, h, focus, zoom)
-        img = ImageEnhance.Color(img).enhance(sat)
-        img = ImageEnhance.Contrast(img).enhance(1.08)
-        img = ImageEnhance.Brightness(img).enhance(darken)
+        img = grade_image(
+            self.cover(self.open(rel), w, h, focus, zoom),
+            darken=darken,
+            tint=0.0,
+            sat=sat,
+            con=1.08,
+        )
         if bottom_shade:
             img = self.scrim(img, "bottom", bottom_shade, 0.42)
         canvas = Image.new("RGBA", (w + 240, h + 240), (0, 0, 0, 0))
@@ -1684,7 +1665,7 @@ __all__ = [
     "DEFAULT_W", "DEFAULT_H", "UHD_4K_W", "UHD_4K_H", "MASTER_8K_W", "MASTER_8K_H", "PREVIEW_HD_W", "PREVIEW_HD_H",
     "CANONICAL_ASSET_PREFIXES",
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image",
-    "get_frame_dimensions", "plate_resolution_for_frame", "plate_resolution_for_profile", "resolve_plate_resolution",
+    "get_frame_dimensions", "plate_resolution_for_frame", "resolve_plate_resolution",
     "clear_fingerprint_cache",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",

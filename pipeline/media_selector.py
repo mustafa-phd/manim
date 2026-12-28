@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Smart shot-to-image selection, HTTPS allowlist validation, and cinematic plate fallback.
 
-Maps every image reference across shots01..14, anim01..14, and realmedia.py to
-semantic shot descriptions grounded in videos/iraq-digital-govt/script-round36.txt.
+Maps every image reference across episode shots, anims, and realmedia.py to
+semantic shot descriptions grounded in the active episode script.
 
 - Enforces strict HTTPS domain allowlist from assets/image-source-domains.json.
 - Rejects watermarked / stock-logo / corporate-branded candidates.
@@ -30,6 +30,7 @@ import math
 import os
 import re
 import shutil
+import site
 import socket
 import subprocess
 import sys
@@ -40,9 +41,14 @@ from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlparse
 
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
 try:
+    from pipeline.common import safe_open_image
     from pipeline.episode import REPO_ROOT, resolve_episode_dir
 except ImportError:
+    from common import safe_open_image  # type: ignore[no-redef]
     from episode import REPO_ROOT, resolve_episode_dir
 
 try:
@@ -58,7 +64,7 @@ except ImportError:  # pragma: no cover - allows `--help` in bare stdlib environ
 try:
     from components.plates import DEFAULT_H, DEFAULT_W, atomic_save_image
 except ImportError:  # pragma: no cover - fallback when invoked without repo/deps
-    DEFAULT_W, DEFAULT_H = 3840, 2160
+    DEFAULT_W, DEFAULT_H = 7680, 4320
     atomic_save_image = None
 
 logger = logging.getLogger(__name__)
@@ -400,7 +406,7 @@ THEME_LIBRARY = {
     "liquid_col": ("amber liquid column graphic", "عمود سائل بياني شفاف", "fg_column", GOLD_RGB, True),
     "chip_metallic_helium13c_v1": ("metallic microchip processor", "شريحة معالج معدنية ثلاثية الأبعاد", "fg_chip", SKY_RGB, True),
     "darraji": ("ministerial portrait silhouette placeholder", "صورة رمزية للمنصب الوزاري", "fg_badge", SKY_RGB, True),
-    # Shot-specific semantic visual matches (100% deduplicated, grounded in videos/iraq-digital-govt/script-round36.txt)
+    # Shot-specific semantic visual matches (100% deduplicated, grounded in episode script)
     "s12_ur_portal_1048": ("network fiber switch rack government portal", "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية", "servers", GOLD_RGB, False),
     "s13_iraqpass_identity": ("biometric digital identity smartphone authentication", "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا", "security", TEAL_RGB, False),
     "s16_digital_dinar_coin": ("Iraqi dinar currency digital finance macro", "مشروع الدينار الرقمي حصراً بيد البنك المركزي العراقي", "finance", GOLD_RGB, False),
@@ -4470,6 +4476,18 @@ def _resolve_cached_asset(
     if not (dest.exists() and dest.stat().st_size > 0):
         return None
     file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+    if file_size > MAX_IMAGE_BYTES:
+        logger.warning(
+            "Cached asset %s exceeds MAX_IMAGE_BYTES (%d > %d); rejecting and re-resolving.",
+            norm_rel, file_size, MAX_IMAGE_BYTES,
+        )
+        fallback_errors.append({
+            "stage": "cached_byte_cap",
+            "url": "",
+            "error_type": "FileTooLarge",
+            "reason": f"cached {file_size:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})",
+        })
+        return None
     idx = manifest_index if manifest_index is not None else _load_manifest_index()
     cached_rec = idx.get(norm_rel)
     if _can_reuse_manifest_record(cached_rec, file_size, content_sha256):
@@ -4510,6 +4528,8 @@ def _resolve_cached_asset(
             "reason": f"cached {w}x{h} below {min_w}x{min_h} floor",
         })
         return None
+    src_w = int(cached_rec.get("source_width") or w) if is_manifest_pinned_match else w
+    src_h = int(cached_rec.get("source_height") or h) if is_manifest_pinned_match else h
     base_meta = {
         "path": norm_rel,
         "query": query,
@@ -4528,13 +4548,13 @@ def _resolve_cached_asset(
         "attribution": str(cached_rec.get("attribution") or "Cached in assets/real/") if is_manifest_pinned_match else "Cached in assets/real/",
         "width": w,
         "height": h,
-        "source_width": int(cached_rec.get("source_width") or w) if is_manifest_pinned_match else w,
-        "source_height": int(cached_rec.get("source_height") or h) if is_manifest_pinned_match else h,
+        "source_width": src_w,
+        "source_height": src_h,
         "plate_width": w if is_transparent else DEFAULT_W,
         "plate_height": h if is_transparent else DEFAULT_H,
         "resolution": f"{w}x{h}",
-        "is_4k": _is_native_4k(w, h),
-        "is_8k": _is_native_8k(w, h),
+        "is_4k": _is_native_4k(src_w, src_h),
+        "is_8k": _is_native_8k(src_w, src_h),
         "semantic_score": float(cached_rec.get("semantic_score", 0.9)) if is_manifest_pinned_match else (PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE),
         "ai_fallback": is_ai_fb,
         "screening_passed": screening_passed,
@@ -4554,23 +4574,58 @@ def _resolve_cached_asset(
     return base_meta
 
 
-def _reuse_sibling_cache(norm_rel: str, dest: Path, stem: str, cache: dict | None) -> dict | None:
-    """Copy and reuse an already-fetched sibling asset sharing the same logical stem."""
-    if not (cache and stem in cache and Path(cache[stem]["file"]).exists()):
+def _reuse_sibling_cache(
+    norm_rel: str,
+    dest: Path,
+    stem: str,
+    cache: dict | None,
+    *,
+    manifest_index: dict | None = None,
+) -> dict | None:
+    """Copy and reuse an already-fetched sibling asset sharing the same logical stem.
+
+    Refuses reuse when ``norm_rel`` has a pinned manifest ``source_url`` (or ``content_sha256``)
+    that differs from the cached sibling, or when the cached file exceeds ``MAX_IMAGE_BYTES``.
+    """
+    if not (cache and stem in cache):
         return None
     src_entry = cache[stem]
+    src_path = Path(src_entry["file"])
+    if not src_path.is_file():
+        return None
+    if src_path.stat().st_size > MAX_IMAGE_BYTES:
+        logger.warning(
+            "Sibling cache %s exceeds MAX_IMAGE_BYTES (%d > %d); refusing reuse for %s.",
+            src_path, src_path.stat().st_size, MAX_IMAGE_BYTES, norm_rel,
+        )
+        return None
+    idx = manifest_index if manifest_index is not None else _load_manifest_index()
+    pinned_rec = idx.get(norm_rel)
+    if isinstance(pinned_rec, dict):
+        pinned_url = str(pinned_rec.get("source_url") or "").strip()
+        sibling_url = str((src_entry.get("meta") or {}).get("source_url") or "").strip()
+        if pinned_url and pinned_url != sibling_url:
+            return None
+        pinned_sha = str(pinned_rec.get("content_sha256") or "").strip().lower()
+        sibling_sha = str((src_entry.get("meta") or {}).get("content_sha256") or "").strip().lower()
+        if pinned_sha and pinned_sha != sibling_sha:
+            return None
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with Image.open(src_entry["file"]) as im:
+    with safe_open_image(src_path) as im:
         if dest.suffix.lower() == ".png":
             _atomic_save_pil(im.convert("RGBA"), dest)
         else:
             _atomic_save_pil(im.convert("RGB"), dest, quality=92)
         w, h = im.size
     meta = dict(src_entry["meta"])
+    src_w = int(meta.get("source_width") or w)
+    src_h = int(meta.get("source_height") or h)
     meta["path"] = norm_rel
     meta["width"], meta["height"] = w, h
+    meta["source_width"], meta["source_height"] = src_w, src_h
     meta["resolution"] = f"{w}x{h}"
-    meta["is_4k"] = _is_native_4k(w, h)
+    meta["is_4k"] = _is_native_4k(src_w, src_h)
+    meta["is_8k"] = _is_native_8k(src_w, src_h)
     return meta
 
 
@@ -4801,7 +4856,7 @@ def ensure_asset(
     if cached_meta is not None:
         return cached_meta
 
-    sibling_meta = _reuse_sibling_cache(norm_rel, dest, stem, cache)
+    sibling_meta = _reuse_sibling_cache(norm_rel, dest, stem, cache, manifest_index=manifest_index)
     if sibling_meta is not None:
         return sibling_meta
 

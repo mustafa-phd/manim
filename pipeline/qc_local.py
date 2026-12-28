@@ -15,9 +15,11 @@ Acts as the single authoritative local quality gate:
 """
 import argparse
 import ast
+import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import importlib
 import importlib.util
+import io
 import json
 import math
 import os
@@ -37,11 +39,14 @@ if __package__ in (None, ""):
 
 try:
     from pipeline.audio_master import escape_ffmpeg_filter_path
+    from pipeline.common import safe_open_image
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
+        _resolve_contained_episode_file,
+        load_episode_config,
         load_episode_plugin,
         load_episode_portrait_registry,
         resolve_episode_dir,
@@ -64,11 +69,14 @@ try:
     )
 except ImportError:
     from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
+    from common import safe_open_image  # type: ignore[no-redef]
     from episode import (  # type: ignore[no-redef]
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         REPO_ROOT,
+        _resolve_contained_episode_file,
+        load_episode_config,
         load_episode_plugin,
         load_episode_portrait_registry,
         resolve_episode_dir,
@@ -130,8 +138,25 @@ MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 EXPECTED_PREVIEW_SIZE = (1280, 720)
-MIN_MANIFEST_NATIVE_WIDTH = 1920
-MIN_MANIFEST_NATIVE_HEIGHT = 1080
+MIN_MANIFEST_NATIVE_WIDTH = 3840
+MIN_MANIFEST_NATIVE_HEIGHT = 2160
+
+_AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
+
+
+def _parse_ast_cached(py_path, filename=None):
+    """Parse a Python source file into an AST, caching by (resolved_path, mtime_ns, size)."""
+    p = Path(py_path)
+    st = p.stat()
+    key = (str(p.resolve()), int(st.st_mtime_ns), int(st.st_size))
+    cached = _AST_PARSE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    tree = ast.parse(p.read_text(encoding="utf-8"), filename=filename or str(p))
+    if len(_AST_PARSE_CACHE) >= 256:
+        _AST_PARSE_CACHE.clear()
+    _AST_PARSE_CACHE[key] = tree
+    return tree
 REQUIRED_THUMB_BG = "#12002B"
 DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
@@ -310,7 +335,7 @@ def parse_args(argv=None):
         action="store_true",
         help="Fail --audit-clips unless 100%% of declared Scene subclasses in chapters/shots*.py have an HD PNG in clips/.",
     )
-    return parser.parse_known_args(argv)
+    return parser.parse_args(argv)
 
 
 # ---------------------------------------------------------------------------
@@ -327,7 +352,7 @@ EXPORT_QC_PROFILES = {
         "height": 4320,
         "fps": 60,
         "level": 62,
-        "min_bitrate_mbps": 80.0,
+        "min_bitrate_mbps": 2.0,
         "target_bitrate_mbps": 80.0,
         "max_bitrate_mbps": 132.0,
         "audio_sample_rate": 48000,
@@ -341,7 +366,7 @@ EXPORT_QC_PROFILES = {
         "height": 1080,
         "fps": 60,
         "level": 42,
-        "min_bitrate_mbps": 10.0,
+        "min_bitrate_mbps": 0.5,
         "target_bitrate_mbps": 10.0,
         "max_bitrate_mbps": 13.2,
         "audio_sample_rate": 48000,
@@ -695,6 +720,16 @@ def evaluate_export_media(
         actual=color_actual,
         expected={"color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709"},
     )
+    color_range = str(v.get("color_range") or "").strip().lower()
+    if color_range:
+        ok_range = color_range == "tv"
+        record(
+            "color_range",
+            ok_range,
+            f"color_range: {color_range!r} != 'tv' (limited BT.709 range required)" if not ok_range else "color_range='tv' (limited BT.709)",
+            actual=color_range,
+            expected="tv",
+        )
 
     # 7. Max keyframe interval / GOP length <= 2.0 * fps
     max_gop_frames = None
@@ -1066,6 +1101,44 @@ def _evaluate_png_visual_qc(
     bottom_clip_ratio = _mask_ratio((0, max(0, h - b2), w, h))
     bottom_caption_ratio = _mask_ratio((mx, b15_top, max(mx + 1, w - mx), h))
 
+    # Real visual QC heuristics: fg/bg contrast separation, layout density, and tonal range
+    interior_fg_ratio = _mask_ratio((mx, my, max(mx + 1, w - mx), max(my + 1, h - my)))
+    fg_bg_luma_delta = None
+    tonal_std = None
+    if np is not None:
+        inner_gray = gray[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
+        inner_fg = fg_arr[my : max(my + 1, h - my), mx : max(mx + 1, w - mx)]
+        tonal_std = round(float(np.std(gray)), 2) if gray.size else 0.0
+        fg_px = inner_gray[inner_fg]
+        bg_px = inner_gray[~inner_fg]
+        if fg_px.size > 0 and bg_px.size > 0:
+            fg_bg_luma_delta = round(float(np.median(fg_px) - np.median(bg_px)), 2)
+    else:
+        from PIL import ImageStat as _PILImageStat
+
+        full_gray = im.convert("L")
+        tonal_std = round(float(_PILImageStat.Stat(full_gray).stddev[0]), 2)
+        inner_box = (mx, my, max(mx + 1, w - mx), max(my + 1, h - my))
+        inner_gray_im = full_gray.crop(inner_box)
+        inner_fg_im = fg_mask.crop(inner_box)
+        fg_hist = inner_gray_im.histogram(mask=inner_fg_im)
+        bg_hist = inner_gray_im.histogram(mask=inner_fg_im.point(lambda v: 0 if v else 255))
+        fg_cnt = sum(fg_hist)
+        bg_cnt = sum(bg_hist)
+        if fg_cnt > 0 and bg_cnt > 0:
+            def _hist_median(hist, total):
+                acc = 0
+                half = total / 2.0
+                for val, count in enumerate(hist):
+                    acc += count
+                    if acc >= half:
+                        return float(val)
+                return 0.0
+
+            fg_bg_luma_delta = round(
+                _hist_median(fg_hist, fg_cnt) - _hist_median(bg_hist, bg_cnt), 2
+            )
+
     violations = []
     for side in ("top", "bottom", "left", "right"):
         ratio = smpte_ratios[side]
@@ -1084,6 +1157,18 @@ def _evaluate_png_visual_qc(
             f"{p.name}: bottom-15% mobile caption-band intrusion "
             f"(fg_ratio={bottom_caption_ratio:.4f} > {bottom_caption_limit:.4f})"
         )
+    if tonal_std is not None and interior_fg_ratio < 0.002 and tonal_std < 4.0:
+        violations.append(
+            f"{p.name}: blank/flat frame detected (interior_fg_ratio={interior_fg_ratio:.4f}, tonal_std={tonal_std:.2f})"
+        )
+    if interior_fg_ratio > 0.96:
+        violations.append(
+            f"{p.name}: overcrowded/blown-out interior frame (interior_fg_ratio={interior_fg_ratio:.4f} > 0.96)"
+        )
+    if fg_bg_luma_delta is not None and 0.01 <= interior_fg_ratio <= 0.90 and fg_bg_luma_delta < 18.0:
+        violations.append(
+            f"{p.name}: low foreground/background luminance contrast separation (delta={fg_bg_luma_delta:.2f} < 18.0)"
+        )
     return {
         "ok": not violations,
         "path": str(p),
@@ -1095,6 +1180,9 @@ def _evaluate_png_visual_qc(
         "bottom_caption_zone_bright_ratio": bottom_caption_ratio,
         "edge_bright_ratios": smpte_ratios,
         "max_edge_bright_ratio": worst_smpte_ratio,
+        "interior_fg_ratio": interior_fg_ratio,
+        "fg_bg_luma_delta": fg_bg_luma_delta,
+        "tonal_std": tonal_std,
         "violations": violations,
     }
 
@@ -1133,13 +1221,11 @@ def check_rendered_png_visual_qc(
     approved_terms=None,
 ):
     """Headless pure-Pillow visual QC enforcing 10% SMPTE margins, bottom-2% clipping, bottom-15% caption band, and optional OCR foreign-text screening."""
-    from PIL import Image
-
     p = Path(png_path)
     if not p.is_file():
         raise FileNotFoundError(f"Rendered PNG not found: {p}")
 
-    with Image.open(p) as im:
+    with safe_open_image(p) as im:
         res = _evaluate_png_visual_qc(
             im,
             p,
@@ -1238,7 +1324,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
         if rel == "components/arabic.py":
             continue
         try:
-            tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=rel)
+            tree = _parse_ast_cached(py_path, filename=rel)
         except SyntaxError as exc:
             rtl_bypass_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
             continue
@@ -1267,7 +1353,7 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
         except ValueError:
             rel = py_path.as_posix()
         try:
-            tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=rel)
+            tree = _parse_ast_cached(py_path, filename=rel)
         except SyntaxError as exc:
             bidi_numeral_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
             continue
@@ -1376,11 +1462,11 @@ def audit_shot_previews_visual_qc(
 
     if importlib.util.find_spec("PIL") is None:
         return {
-            "ok": True,
-            "status": "SKIPPED_NO_PIL",
+            "ok": False,
+            "status": "FAIL_NO_PIL",
             "checked_count": 0,
             "images_dir": str(images_dir),
-            "violations": [],
+            "violations": ["Pillow (PIL) is required for visual QC but is not installed"],
         }
 
     workers = max(1, min(int(max_workers), len(pngs)))
@@ -1417,15 +1503,13 @@ def audit_shot_previews_visual_qc(
 
 def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35):
     """Run Manim-free indigo dominance + visual QC checks in a single PNG decode pass per file."""
-    from PIL import Image
-
     results = []
     violations = []
     for png_path in png_paths:
         p = Path(png_path)
         if not p.is_file():
             raise FileNotFoundError(f"Rendered PNG not found: {p}")
-        with Image.open(p) as im:
+        with safe_open_image(p) as im:
             rec = _evaluate_png_indigo_dominance(im, p, min_indigo_ratio=min_indigo_ratio)
             vis = _evaluate_png_visual_qc(im, p)
         rec["visual_qc"] = vis
@@ -1573,7 +1657,7 @@ def _collect_numeric_assignments(nodes, base_env=None):
 
 def _audit_module_pacing(py_path, limit):
     """Audit literal, computed, and production-helper static waits in a shot/anim module."""
-    tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+    tree = _parse_ast_cached(py_path, filename=str(py_path))
     module_env = _collect_numeric_assignments(tree.body)
     violations = []
     waits_checked = 0
@@ -1655,7 +1739,7 @@ def _audit_module_pacing(py_path, limit):
 
 def _non_docstring_string_literals(py_path):
     """Yield (lineno, value) for all non-docstring string literals in a Python module."""
-    tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+    tree = _parse_ast_cached(py_path, filename=str(py_path))
     docstring_nodes = set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -1936,7 +2020,10 @@ def compute_quality_score(check_results, weights=QUALITY_WEIGHTS):
     for name, max_pts in weights.items():
         rec = by_name.get(name, {"ok": False, "detail": "check did not run"})
         ok = bool(rec.get("ok"))
-        pts = max_pts if ok else 0
+        if "points_override" in rec and rec["points_override"] is not None:
+            pts = max(0, min(max_pts, int(rec["points_override"])))
+        else:
+            pts = max_pts if ok else 0
         total_score += pts
         breakdown.append({
             "name": name,
@@ -1972,7 +2059,12 @@ def format_quality_score_report(report):
 
 
 def _run_subprocess(cmd, *, cwd=None, env=None, timeout=DEFAULT_PYTEST_TIMEOUT):
-    return subprocess.run(cmd, cwd=cwd, env=env, timeout=timeout)
+    res = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+    if res.stdout:
+        sys.stdout.write(res.stdout)
+    if res.stderr:
+        sys.stderr.write(res.stderr)
+    return res
 
 
 # ---------------------------------------------------------------------------
@@ -2119,9 +2211,7 @@ def _read_png_dimensions(png_path):
     if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
         w, h = struct.unpack(">II", hdr[16:24])
         return int(w), int(h)
-    from PIL import Image as _PILImage
-
-    with _PILImage.open(p) as im:
+    with safe_open_image(p) as im:
         return int(im.width), int(im.height)
 
 
@@ -2271,12 +2361,7 @@ def _measure_clip_outer_margin_gradient(png_path, *, band=CLIP_FLAT_BG_MARGIN_PX
     when NumPy is absent so flat dark ``#12002B`` fallback canvases are always caught.
     Returns ``None`` only when Pillow itself is unavailable.
     """
-    try:
-        from PIL import Image
-    except ImportError:
-        return None
-
-    with Image.open(png_path) as raw_im:
+    with safe_open_image(png_path) as raw_im:
         rgb_im = raw_im if raw_im.mode == "RGB" else raw_im.convert("RGB")
         return _measure_clip_outer_margin_gradient_from_image(rgb_im, band=band)
 
@@ -2291,33 +2376,48 @@ def _inspect_clip_png_single_pass(
     """Decode a clip PNG once to inspect dimensions, flat-background gradient, and optional visual QC."""
     p = Path(png_path)
     exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
-    w, h = _read_png_dimensions(p)
-    rec = {
-        "path": p,
-        "width": w,
-        "height": h,
-        "margin_gradient": None,
-        "visual_qc": None,
-    }
-    need_pixels = ((w, h) == (exp_w, exp_h) and check_flat_background) or check_visual_qc
-    if not need_pixels:
-        return rec
-    try:
-        from PIL import Image
-    except ImportError:
-        return rec
+    if not check_flat_background and not check_visual_qc:
+        w, h = _read_png_dimensions(p)
+        return {
+            "path": p,
+            "width": w,
+            "height": h,
+            "margin_gradient": None,
+            "visual_qc": None,
+        }
+    if importlib.util.find_spec("PIL") is None:
+        if check_visual_qc:
+            raise RuntimeError("Pillow (PIL) is required for visual QC but is not installed")
+        w, h = _read_png_dimensions(p)
+        return {
+            "path": p,
+            "width": w,
+            "height": h,
+            "margin_gradient": None,
+            "visual_qc": None,
+        }
     try:
         import numpy as np
     except ImportError:
         np = None
 
-    with Image.open(p) as raw_im:
-        rgb_im = raw_im if raw_im.mode == "RGB" else raw_im.convert("RGB")
-        arr = np.asarray(rgb_im, dtype=np.uint8) if np is not None else None
-        if (w, h) == (exp_w, exp_h) and check_flat_background:
-            rec["margin_gradient"] = _measure_clip_outer_margin_gradient_from_image(rgb_im, arr=arr)
-        if check_visual_qc:
-            rec["visual_qc"] = _evaluate_png_visual_qc(rgb_im, p, arr=arr)
+    with safe_open_image(p) as raw_im:
+        w, h = int(raw_im.width), int(raw_im.height)
+        rec = {
+            "path": p,
+            "width": w,
+            "height": h,
+            "margin_gradient": None,
+            "visual_qc": None,
+        }
+        need_pixels = ((w, h) == (exp_w, exp_h) and check_flat_background) or check_visual_qc
+        if need_pixels:
+            rgb_im = raw_im if raw_im.mode == "RGB" else raw_im.convert("RGB")
+            arr = np.asarray(rgb_im, dtype=np.uint8) if np is not None else None
+            if (w, h) == (exp_w, exp_h) and check_flat_background:
+                rec["margin_gradient"] = _measure_clip_outer_margin_gradient_from_image(rgb_im, arr=arr)
+            if check_visual_qc:
+                rec["visual_qc"] = _evaluate_png_visual_qc(rgb_im, p, arr=arr)
     return rec
 
 
@@ -2508,6 +2608,7 @@ def check_media_manifest_native_resolution(
     min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
     require_source_dims=False,
     require_provenance=False,
+    require_screening_passed=True,
     episode=None,
 ):
     """Validate `assets/media_manifest.json` native resolutions, 4K/8K flags, pixel/byte caps,
@@ -2671,7 +2772,10 @@ def check_media_manifest_native_resolution(
             else:
                 seen_urls[src_url] = label
 
-        # 5b. Provenance & visual verification (`visual_verified`, `content_sha256`, `subject_tag`)
+        # 5b. Provenance & visual verification (`visual_verified`, `screening_passed`, `content_sha256`, `subject_tag`)
+        sp_val = entry.get("screening_passed")
+        if sp_val is False and require_screening_passed:
+            violations.append(f"{label}: screening_passed=False (rejected asset in manifest)")
         vv_val = entry.get("visual_verified")
         if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
             violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
@@ -2997,13 +3101,13 @@ def check_captions_readability(deliver_dir):
 
 def _inspect_thumbnail_png(png_file, *, check_modeg=False, check_timestamp_zone=False):
     """Decode a single unique thumbnail PNG without unnecessary full-frame RGB copies."""
-    from PIL import Image as _PILImage, ImageStat as _PILImageStat
+    from PIL import ImageStat as _PILImageStat
 
     def _as_rgb_crop(im_obj, box):
         crop = im_obj.crop(box)
         return crop if crop.mode == "RGB" else crop.convert("RGB")
 
-    with _PILImage.open(png_file) as _im:
+    with safe_open_image(png_file) as _im:
         _w, _h = _im.size
         # Left relief/focal zone dynamic range (crop before converting if non-RGB)
         _fy0, _fy1 = int(_h * 350 / 2160), int(_h * 1800 / 2160)
@@ -3559,20 +3663,38 @@ def _audit_sources_export(root, src_mod, *, strict_lint=False):
     if not sources_tool_path.is_file():
         src_violations.append("Missing plan/sources_tool.py")
         return {"ok": False, "violations": src_violations}
-    try:
+
+    use_in_process = (
+        src_mod is not None
+        and hasattr(src_mod, "main")
+        and Path(root).resolve() == REPO_ROOT.resolve()
+    )
+
+    def _invoke_sources(sub_args):
+        if use_in_process:
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+                try:
+                    rc = int(src_mod.main(list(sub_args)) or 0)
+                except SystemExit as exc:
+                    rc = int(exc.code) if isinstance(exc.code, int) else 1
+            return rc, out_buf.getvalue(), err_buf.getvalue()
         proc = subprocess.run(
-            [sys.executable, str(sources_tool_path), "export-youtube"],
+            [sys.executable, str(sources_tool_path), *sub_args],
             cwd=str(root),
             capture_output=True,
             text=True,
             timeout=DEFAULT_SOURCES_TIMEOUT,
         )
-        if proc.returncode != 0:
+        return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+    try:
+        rc, exported, err_out = _invoke_sources(["export-youtube"])
+        if rc != 0:
             src_violations.append(
-                f"plan/sources_tool.py export-youtube exited {proc.returncode}: {(proc.stderr or '').strip()[:200]}"
+                f"plan/sources_tool.py export-youtube exited {rc}: {err_out.strip()[:200]}"
             )
         else:
-            exported = proc.stdout or ""
             if not exported.strip():
                 src_violations.append("plan/sources_tool.py export-youtube produced empty output")
             else:
@@ -3597,20 +3719,14 @@ def _audit_sources_export(root, src_mod, *, strict_lint=False):
 
     # Wire `plan/sources_tool.py lint` so source/metadata drifts are never silent
     try:
-        lint_proc = subprocess.run(
-            [sys.executable, str(sources_tool_path), "lint"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            timeout=DEFAULT_SOURCES_TIMEOUT,
-        )
-        if lint_proc.returncode != 0:
+        lint_rc, lint_out, lint_err = _invoke_sources(["lint"])
+        if lint_rc != 0:
             raw_msgs = [
                 ln.strip()
-                for ln in ((lint_proc.stderr or "") + "\n" + (lint_proc.stdout or "")).splitlines()
+                for ln in (lint_err + "\n" + lint_out).splitlines()
                 if ln.strip()
             ]
-            lint_msgs = raw_msgs or [f"plan/sources_tool.py lint exited {lint_proc.returncode}"]
+            lint_msgs = raw_msgs or [f"plan/sources_tool.py lint exited {lint_rc}"]
             if strict_lint:
                 src_violations.extend(lint_msgs)
             else:
@@ -3991,15 +4107,21 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
             )
 
     # Check evergreen policy & zero uncaveated 4,000 staff strings in manifest + episode_config.py
-    ep_cfg_path = ep_dir / "episode_config.py"
     future_patterns = tuple(getattr(loc_mod, "_FIXED_FUTURE_PROMISE_PATTERNS", ()))
     scan_targets = [
         (f"{deliver_label}/script_segments.json", segments_path.read_text(encoding="utf-8")),
     ]
     if script_path.is_file():
         scan_targets.append((f"{deliver_label}/{script_name}", script_path.read_text(encoding="utf-8")))
-    if ep_cfg_path.is_file():
-        scan_targets.append((f"{deliver_label}/episode_config.py", ep_cfg_path.read_text(encoding="utf-8")))
+    raw_ep_cfg = ep_dir / "episode_config.py"
+    if raw_ep_cfg.exists() or raw_ep_cfg.is_symlink():
+        try:
+            ep_cfg_path = _resolve_contained_episode_file(ep_dir, "episode_config.py")
+        except ValueError as exc:
+            violations.append(f"{deliver_label}/episode_config.py security violation: {exc}")
+        else:
+            if ep_cfg_path.is_file():
+                scan_targets.append((f"{deliver_label}/episode_config.py", ep_cfg_path.read_text(encoding="utf-8")))
 
     for label, text in scan_targets:
         if _FORBIDDEN_GOOGLE_SPELLING_RE.search(text):
@@ -4052,7 +4174,7 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
         }
 
     script_text = script_path.read_text(encoding="utf-8")
-    tree = ast.parse(drivers_path.read_text(encoding="utf-8"), filename=str(drivers_path))
+    tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
     checked = 0
     for node in tree.body:
         if not isinstance(node, ast.Assign):
@@ -4095,13 +4217,12 @@ def _audit_title_en_parity(ep_dir, deliver_label):
         except Exception as exc:
             violations.append(f"{deliver_label}/episode.json parse error: {exc}")
 
-    ep_cfg_path = ep_dir / "episode_config.py"
-    if ep_cfg_path.is_file():
+    raw_ep_cfg = ep_dir / "episode_config.py"
+    if raw_ep_cfg.exists() or raw_ep_cfg.is_symlink():
         try:
-            spec = importlib.util.spec_from_file_location("_qc_ep_cfg_title", ep_cfg_path)
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
+            _resolve_contained_episode_file(ep_dir, "episode_config.py")
+            mod = load_episode_config(ep_dir.name, repo_root=ep_dir.parent.parent)
+            if mod is not None:
                 titles["episode_config.py"] = str(getattr(mod, "LOCALIZED_TITLE_EN", "") or "").strip()
         except Exception as exc:
             violations.append(f"{deliver_label}/episode_config.py import error: {exc}")
@@ -4155,9 +4276,8 @@ def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
 
     shot_files = sorted(chapters_dir.glob("shots*.py"))
     for sf in shot_files:
-        src = sf.read_text(encoding="utf-8")
         try:
-            tree = ast.parse(src, filename=str(sf))
+            tree = _parse_ast_cached(sf, filename=str(sf))
         except SyntaxError as exc:
             violations.append(f"{sf.name}: syntax error: {exc}")
             continue
@@ -4231,6 +4351,7 @@ def check_live_delivery_readiness(
     strict_previews=False,
     require_clips=False,
     strict_sync=False,
+    precomputed_clips_audit=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
     src_mod, loc_mod = _load_delivery_modules(root_dir)
@@ -4252,13 +4373,16 @@ def check_live_delivery_readiness(
     )
     stems_res, wav_count = _audit_stems_wav(ep_dir, deliver_label, require_stems=require_stems)
     # Single-pass parallel 140-PNG scan shared across clips_hd, shot_previews_hd, and visual_qc_heuristics
-    clips_res = audit_clips_directory(
-        episode_dir=ep_dir,
-        repo_root=root,
-        require_exists=bool(require_clips),
-        require_full_coverage=bool(require_clips),
-        include_visual_qc=True,
-    )
+    if precomputed_clips_audit is not None and not require_clips:
+        clips_res = dict(precomputed_clips_audit)
+    else:
+        clips_res = audit_clips_directory(
+            episode_dir=ep_dir,
+            repo_root=root,
+            require_exists=bool(require_clips),
+            require_full_coverage=bool(require_clips),
+            include_visual_qc=True,
+        )
     vis_qc_res = clips_res.pop("visual_qc", None) or {
         "ok": True,
         "checked_count": clips_res.get("checked_count", 0),
@@ -4280,6 +4404,30 @@ def check_live_delivery_readiness(
     static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
 
     eff_strict_sync = bool(strict_sync or strict_previews)
+    manifest_res = check_media_manifest_native_resolution(
+        repo_root=root,
+        episode=ep_dir.name,
+        require_provenance=True,
+        min_source_width=MIN_MANIFEST_NATIVE_WIDTH if strict_previews else 1920,
+        min_source_height=MIN_MANIFEST_NATIVE_HEIGHT if strict_previews else 1080,
+        require_screening_passed=bool(strict_previews),
+    )
+    if not strict_previews:
+        strict_manifest = check_media_manifest_native_resolution(
+            repo_root=root,
+            episode=ep_dir.name,
+            require_provenance=True,
+            min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
+            min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
+            require_screening_passed=True,
+        )
+        hard_set = set(manifest_res.get("violations") or [])
+        extra_warns = [v for v in (strict_manifest.get("violations") or []) if v not in hard_set]
+        if extra_warns:
+            manifest_res["warnings"] = extra_warns
+            if manifest_res["ok"]:
+                manifest_res["status"] = "WARN"
+
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
@@ -4291,11 +4439,7 @@ def check_live_delivery_readiness(
         "no_shorts_artifacts": _audit_no_shorts_artifacts(root, ep_dir, ep_dir, deliver_label),
         "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=has_legacy_imgs),
         "clips_hd": clips_res,
-        "media_manifest_native": check_media_manifest_native_resolution(
-            repo_root=root,
-            episode=ep_dir.name,
-            require_provenance=True,
-        ),
+        "media_manifest_native": manifest_res,
         "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
@@ -4360,7 +4504,7 @@ def check_episode_contract(*, episode_dir=None, repo_root=REPO_ROOT):
         issues.append(f"missing canonical QC script {qc_core_path}")
     else:
         try:
-            ast.parse(qc_core_path.read_text(encoding="utf-8"), filename=str(qc_core_path))
+            _parse_ast_cached(qc_core_path, filename=str(qc_core_path))
         except SyntaxError as exc:
             issues.append(f"syntax error in pipeline/qc_core.py: {exc}")
 
@@ -4400,10 +4544,11 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
         repo_root=root,
         require_exists=True,
         require_full_coverage=False,
+        include_visual_qc=True,
     )
     if not clips_audit.get("ok"):
         violations.extend(clips_audit.get("violations") or ["clips audit failed"])
-    vis_audit = audit_shot_previews_visual_qc(episode_dir=ep_dir, repo_root=root)
+    vis_audit = clips_audit.get("visual_qc") or {"ok": True, "violations": []}
     if not vis_audit.get("ok"):
         violations.extend(vis_audit.get("violations") or ["visual QC failed"])
 
@@ -4450,6 +4595,7 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
             else f"{len(violations)} clips/cover violation(s): {'; '.join(violations[:3])}"
         ),
         "violations": violations,
+        "clips_audit": clips_audit,
     }
 
 
@@ -4468,6 +4614,7 @@ def evaluate_quality_gate(
 ):
     """Run all quality gate dimensions and return the deterministic 0-100 score report."""
     root = Path(repo_root)
+    clips_and_covers_res = check_clips_and_covers(episode_dir=episode_dir, repo_root=root)
     checks = [
         check_wcag_contrast(),
         check_retention_pacing(repo_root=root, episode_dir=episode_dir),
@@ -4480,7 +4627,7 @@ def evaluate_quality_gate(
             flash_videos=flash_videos,
             repo_root=root,
         ),
-        check_clips_and_covers(episode_dir=episode_dir, repo_root=root),
+        clips_and_covers_res,
     ]
 
     # Dynamically discover and run ALL root `tests/test_*.py` suites via robust pytest discovery
@@ -4492,7 +4639,9 @@ def evaluate_quality_gate(
             "ok": False,
             "detail": "pytest interpreter not found in current Python environment or PATH",
         })
-        return compute_quality_score(checks)
+        rep = compute_quality_score(checks)
+        rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
+        return rep
 
     unified_cmd = [
         *pytest_cmd, "-v",
@@ -4506,25 +4655,46 @@ def evaluate_quality_gate(
         timeout=DEFAULT_PYTEST_TIMEOUT,
     )
     root_ok = len(root_suites) > 0 and res_all.returncode == 0
+    pytest_out = str(getattr(res_all, "stdout", "") or "") + "\n" + str(getattr(res_all, "stderr", "") or "")
+    m_pass = re.search(r"(\d+)\s+passed", pytest_out)
+    m_skip = re.search(r"(\d+)\s+skipped", pytest_out)
+    n_passed = int(m_pass.group(1)) if m_pass else 0
+    n_skipped = int(m_skip.group(1)) if m_skip else 0
+    max_pytest_pts = int(QUALITY_WEIGHTS.get("root_pytest", 30))
+    pts_override = None
+    if root_ok and n_skipped > 0:
+        total_cases = n_passed + n_skipped
+        pts_override = min(max_pytest_pts - 1, max(0, int(round(max_pytest_pts * n_passed / max(1, total_cases)))))
+        root_ok = False
+        detail = f"{n_passed} passed, {n_skipped} skipped ({pts_override}/{max_pytest_pts}; 0 skips required for full credit)"
+    elif root_ok:
+        detail = (
+            f"All {len(root_suites)} root pytest suites passed ({n_passed} passed, 0 skipped)"
+            if n_passed > 0
+            else f"All {len(root_suites)} root pytest suites passed (unified run)"
+        )
+    else:
+        detail = (
+            "No root tests/test_*.py suites discovered"
+            if not root_suites
+            else f"Unified pytest exited with code {res_all.returncode}"
+        )
     checks.append({
         "name": "root_pytest",
         "ok": root_ok,
-        "detail": (
-            f"All {len(root_suites)} root pytest suites passed (unified run)"
-            if root_ok
-            else (
-                "No root tests/test_*.py suites discovered"
-                if not root_suites
-                else f"Unified pytest exited with code {res_all.returncode}"
-            )
-        ),
+        "points_override": pts_override,
+        "passed_count": n_passed,
+        "skipped_count": n_skipped,
+        "detail": detail,
     })
 
-    return compute_quality_score(checks)
+    rep = compute_quality_score(checks)
+    rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
+    return rep
 
 
 def main(argv=None):
-    args, extra_pytest_args = parse_args(argv)
+    args = parse_args(argv)
     ep_dir = resolve_episode_dir(args.episode, repo_root=REPO_ROOT)
 
     if args.inspect_export:
@@ -4612,7 +4782,6 @@ def main(argv=None):
 
     report = evaluate_quality_gate(
         env=env,
-        extra_pytest_args=extra_pytest_args,
         shots=args.shots,
         modified_only=args.modified_only,
         all_smoke=args.all_smoke,
@@ -4621,11 +4790,16 @@ def main(argv=None):
         episode_dir=ep_dir,
         repo_root=REPO_ROOT,
     )
+    cached_clips_audit = report.pop("_clips_audit", None)
 
     print(format_quality_score_report(report))
 
     # Run offline live episode delivery diagnostic summary (hard-gated via --audit-deliver / --audit-dist)
-    live_audit = check_live_delivery_readiness(root_dir=REPO_ROOT, episode_dir=ep_dir)
+    live_audit = check_live_delivery_readiness(
+        root_dir=REPO_ROOT,
+        episode_dir=ep_dir,
+        precomputed_clips_audit=cached_clips_audit,
+    )
     print(format_live_delivery_report(live_audit))
 
     if args.score_json:

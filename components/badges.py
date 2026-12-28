@@ -186,33 +186,39 @@ def icon_badge(
     *,
     size=0.76,
     paired_text=None,
+    glyph_height=None,
     min_size=0.42,
     max_size=None,
-    icon_ratio=0.56,
+    icon_ratio=0.74,
     shape="rounded",
     fill=C.SURFACE_BADGE,
     opacity=0.94,
     bg=C.BG,
     stroke_width=2.0,
 ):
-    """Styled dark-glass icon container housing a normalized, theme-matched adapted icon.
+    """Styled dark-glass icon container housing a prominent, theme-matched adapted icon.
 
-    Ensures icons never appear as raw unstyled SVGs floating directly on frames:
-    the icon is scaled to fit cleanly within `size * icon_ratio` inside a crisp
-    rounded-square (`shape="rounded"`) or circular (`shape="circle"`) dark-glass
-    container with a WCAG-verified accent border. When `paired_text` is provided,
-    automatically sizes the container 1/3 larger (`4/3 ~= 1.33x`) than the paired
-    text via `paired_icon_height(...)`.
+    Uses a crisp 0.74 inner glyph fill ratio (instead of shrinking icons inside a 0.56 box)
+    so the actual inner icon glyph reads boldly alongside Arabic headings while respecting
+    container padding (`<= 0.75 * container.width`). When `paired_text` is provided, sizes
+    the badge via `paired_icon_height(...)` (`4/3 ~= 1.33x`); when `glyph_height` is
+    provided, sizes the inner glyph directly and wraps it in a proportional container.
     """
     eff_surface = alpha_composite_hex(fill, C.BG if bg is None else bg, opacity)
     safe_accent = _ui_color(accent, eff_surface)
     border_op = _safe_ui_opacity(safe_accent, eff_surface, 0.85)
-    resolved_size = (
-        paired_icon_height(paired_text, min_height=min_size, max_height=max_size)
-        if paired_text is not None
-        else float(size)
-    )
-    dim = max(0.42, float(resolved_size))
+    ratio = max(0.55, min(0.75, float(icon_ratio)))
+    if glyph_height is not None:
+        inner_dim = max(0.32, float(glyph_height))
+        dim = max(0.42, inner_dim / ratio)
+    else:
+        resolved_size = (
+            paired_icon_height(paired_text, min_height=min_size, max_height=max_size)
+            if paired_text is not None
+            else float(size)
+        )
+        dim = max(0.42, float(resolved_size))
+        inner_dim = dim * ratio
     if str(shape).strip().lower() == "circle":
         box = Circle(
             radius=dim / 2.0,
@@ -224,7 +230,7 @@ def icon_badge(
         )
     else:
         box = RoundedRectangle(
-            corner_radius=dim * 0.24,
+            corner_radius=dim * 0.22,
             width=dim,
             height=dim,
             fill_color=fill,
@@ -233,7 +239,6 @@ def icon_badge(
             stroke_width=stroke_width,
             stroke_opacity=border_op,
         )
-    inner_dim = dim * max(0.40, min(0.72, float(icon_ratio)))
     ic = safe_deep_icon(name, safe_accent, eff_surface, height=inner_dim, max_width=inner_dim)
     ic.move_to(box.get_center())
     badge = Group(box, ic)
@@ -344,20 +349,23 @@ def build_inline_metric_unit(
     bg=C.BG,
     strict=True,
 ):
-    """Build a single-line RTL metric + unit lockup (`value` on RIGHT, `unit` on LEFT).
+    """Build a strictly single-line RTL metric + unit lockup (`value` on RIGHT, `unit` on LEFT).
 
-    Raises `LayoutOverflowError` when `strict=True` and the inline pair cannot fit
-    `max_width` without dropping below `MIN_FONT_SIZE` (38pt).
+    Collapses any embedded newlines in `value` or `unit` so metric + unit never break onto
+    two lines, and raises `LayoutOverflowError` when `strict=True` and the inline pair cannot
+    fit `max_width` without dropping below `MIN_FONT_SIZE` (38pt).
     """
+    clean_val = " ".join(str(value).split())
+    clean_unit = " ".join(str(unit).split()) if unit is not None else ""
     val_pt = max(MIN_FONT_SIZE, int(value_size))
-    val_mob = _render_metric_value(value, val_pt, value_color, is_percent=is_percent, bg=bg)
+    val_mob = _render_metric_value(clean_val, val_pt, value_color, is_percent=is_percent, bg=bg)
     unit_mob = None
-    if unit is not None and str(unit).strip():
+    if clean_unit:
         u_pt = max(
             MIN_FONT_SIZE,
-            int(unit_size) if unit_size is not None else int(round(min(val_pt * 0.68, max(MIN_FONT_SIZE, val_pt * 0.68)))),
+            int(unit_size) if unit_size is not None else int(round(max(MIN_FONT_SIZE, val_pt * 0.68))),
         )
-        unit_mob = big(str(unit).strip(), size=u_pt, color=unit_color, bg=bg)
+        unit_mob = big(clean_unit, size=u_pt, color=unit_color, bg=bg)
         metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
         unit_mob.set_y(val_mob.get_center()[1])
     else:
@@ -365,12 +373,14 @@ def build_inline_metric_unit(
 
     if max_width is not None and float(max_width) > 0:
         _fit_mob(metric_line, max_width=float(max_width), min_font_size=MIN_FONT_SIZE)
+        if unit_mob is not None:
+            unit_mob.set_y(val_mob.get_center()[1])
         if strict and (
             getattr(metric_line, "_fit_clamped", False)
             or float(metric_line.width) > float(max_width) + 1e-3
         ):
             raise LayoutOverflowError(
-                f"Single-line metric ({str(value)!r}, unit={unit!r}) width={metric_line.width:.2f} "
+                f"Single-line metric ({clean_val!r}, unit={unit!r}) width={metric_line.width:.2f} "
                 f"exceeds max_width={float(max_width):.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
             )
     return metric_line, val_mob, unit_mob
@@ -653,7 +663,6 @@ def icon_label_block(
             icon_name,
             safe_accent,
             size=ic_dim,
-            icon_ratio=0.56,
             shape="circle",
             fill=C.SURFACE_CARD,
             opacity=0.92,

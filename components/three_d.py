@@ -5,6 +5,7 @@ Provides active 3D visual primitives (`_apply_tilt`, `_apply_level_tilt`,
 - `components.tokens` institutional palette & WCAG 2.2 AA contrast (`ensure_contrast`)
 - Strict `Noto Kufi Arabic` typography (`>= 38pt` floor via `MIN_FONT_SIZE`)
 - BiDi-immune percentage readouts (`pct_num()`)
+- Flat, un-tilted 2D Arabic titles/subtitles & clean 0% empty tracks
 - 80% SMPTE safe-area framing (`SAFE_X`, `SAFE_Y`)
 
 All builders work natively inside `ThreeDScene` (default `tilt_deg=None`) and
@@ -13,7 +14,7 @@ also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene
 import math
 
 import numpy as np
-from manim import OUT, X_AXIS, Y_AXIS, Cylinder, Surface, VGroup
+from manim import DOWN, OUT, X_AXIS, Y_AXIS, Cylinder, Surface, VGroup
 
 from components.badges import _dark_ui_opacity, big, pct_num
 from components.layout import (
@@ -23,7 +24,15 @@ from components.layout import (
     _text_descendants,
     fit as _fit_mob,
 )
-from components.tokens import C, ensure_contrast, ui_color as _ui_color
+from components.tokens import (
+    C,
+    WCAG_AA_LARGE,
+    contrast_ratio,
+    ensure_contrast,
+    hex_to_rgb,
+    rgb_to_hex,
+    ui_color as _ui_color,
+)
 
 
 def _apply_tilt(mob, tilt_deg):
@@ -78,6 +87,38 @@ def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
     return mob
 
 
+def _resolve_3d_arc_color(color, bg=C.BG):
+    """Resolve an extruded 3D arc color that preserves WCAG AA contrast under directional lighting.
+
+    Violet/purple hues (`b > g` and `r > g`) can wash out under bright 3D specular shading;
+    deepens overly pale lavender/violet toward rich institutional violet while guaranteeing
+    `>= 3.0:1` SC 1.4.11 contrast against `bg`.
+    """
+    base_hex = _ui_color(color or C.GOLD, bg)
+    try:
+        r, g, b = hex_to_rgb(base_hex)
+    except ValueError:
+        return base_hex
+    # Detect violet/purple hue family (blue-dominant with red secondary and low green)
+    if b >= 160 and b > g * 1.25 and r > g * 1.05:
+        # Deepen pale lavender slightly to resist specular washout while keeping >= 4.5:1 on dark BG
+        cand = rgb_to_hex((r * 0.86, g * 0.72, min(255.0, b * 0.96)))
+        if contrast_ratio(cand, bg) >= WCAG_AA_LARGE:
+            return cand
+    return base_hex
+
+
+def _is_zero_gauge_fraction(frac: float, center_label=None) -> bool:
+    """Return True when a gauge represents 0% and must render an empty track with zero sliver."""
+    if frac <= 1e-4:
+        return True
+    if frac <= 0.025 and center_label is not None:
+        cleaned = str(center_label).replace("%", "").replace("٪", "").strip()
+        if cleaned in ("0", "0.0", "0.00"):
+            return True
+    return False
+
+
 def _extruded_arc_3d(
     inner_r,
     outer_r,
@@ -88,7 +129,7 @@ def _extruded_arc_3d(
     resolution=(10, 32),
     opacity=0.96,
 ):
-    """Parametric true-3D extruded annular arc shell with smooth shading normals."""
+    """Parametric true-3D extruded annular arc shell with smooth matte shading (zero specular washout)."""
     r_mid = (inner_r + outer_r) / 2.0
     r_rad = max(0.02, (outer_r - inner_r) / 2.0)
     z_rad = max(0.02, depth / 2.0)
@@ -102,7 +143,7 @@ def _extruded_arc_3d(
     if u0 > u1:
         u0, u1 = u1, u0
 
-    return Surface(
+    surf = Surface(
         _surf,
         u_range=[u0, u1],
         v_range=[0.0, 2.0 * math.pi],
@@ -112,6 +153,9 @@ def _extruded_arc_3d(
         checkerboard_colors=[color, color],
         stroke_width=0,
     )
+    if hasattr(surf, "set_sheen"):
+        surf.set_sheen(0.0)
+    return surf
 
 
 def radial_gauge_3d(
@@ -129,40 +173,56 @@ def radial_gauge_3d(
     clockwise=True,
     tilt_deg=None,
 ):
-    """True-3D extruded radial / arc gauge with metallic institutional palette
-    and BiDi-immune percentage readout."""
-    frac = max(0.01, min(1.0, float(fraction)))
-    arc_color = _ui_color(color or C.GOLD, C.BG)
-    ring_track_color = _ui_color(track_color or C.TRACK, C.BG)
+    """True-3D extruded radial / arc gauge with flat, un-tilted 2D Arabic labels,
+    clean 0% empty tracks, and specular-safe WCAG AA progress arcs."""
+    raw_frac = max(0.0, min(1.0, float(fraction)))
+    is_zero = _is_zero_gauge_fraction(raw_frac, center_label=center_label)
+    frac = 0.0 if is_zero else raw_frac
 
-    sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
-    rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
+    arc_color = _resolve_3d_arc_color(color or C.GOLD, C.BG)
+    ring_track_color = _ui_color(track_color or C.TRACK, C.BG)
     track_op = _dark_ui_opacity(ring_track_color, 0.90)
     arc_op = _dark_ui_opacity(arc_color, 0.98)
-    if frac < 0.995:
+
+    if is_zero:
+        full_sweep = -2.0 * math.pi if clockwise else 2.0 * math.pi
         track = _extruded_arc_3d(
             inner_r=inner_radius,
             outer_r=outer_radius,
             depth=depth * 0.82,
-            start_angle=math.pi / 2.0 + sweep,
-            angle=rem_sweep,
+            start_angle=math.pi / 2.0,
+            angle=full_sweep,
             color=ring_track_color,
             resolution=resolution,
             opacity=track_op,
         )
+        active_arc = VGroup()
     else:
-        track = VGroup()
-
-    active_arc = _extruded_arc_3d(
-        inner_r=inner_radius - 0.02,
-        outer_r=outer_radius + 0.02,
-        depth=depth * 1.15,
-        start_angle=math.pi / 2.0,
-        angle=sweep,
-        color=arc_color,
-        resolution=resolution,
-        opacity=arc_op,
-    )
+        sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
+        rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
+        if frac < 0.995:
+            track = _extruded_arc_3d(
+                inner_r=inner_radius,
+                outer_r=outer_radius,
+                depth=depth * 0.82,
+                start_angle=math.pi / 2.0 + sweep,
+                angle=rem_sweep,
+                color=ring_track_color,
+                resolution=resolution,
+                opacity=track_op,
+            )
+        else:
+            track = VGroup()
+        active_arc = _extruded_arc_3d(
+            inner_r=inner_radius - 0.02,
+            outer_r=outer_radius + 0.02,
+            depth=depth * 1.15,
+            start_angle=math.pi / 2.0,
+            angle=sweep,
+            color=arc_color,
+            resolution=resolution,
+            opacity=arc_op,
+        )
 
     core_bg = C.BG_DEEP
     core = Cylinder(
@@ -177,15 +237,21 @@ def radial_gauge_3d(
     )
     core.set_shade_in_3d(False)
 
+    # Tilt ONLY the 3D ring geometry so 2D Arabic titles/subtitles and readout stay completely flat
+    ring_grp = VGroup(track, active_arc, core)
+    _apply_tilt(ring_grp, tilt_deg)
+    front_z = float(ring_grp.get_z()) + float(ring_grp.depth) / 2.0 + 0.08
+    rcx, rcy = float(ring_grp.get_center()[0]), float(ring_grp.get_center()[1])
+
     readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
     readout_color = ensure_contrast(arc_color, core_bg, large=False)
     readout = pct_num(readout_text, size=max(MIN_FONT_SIZE, int(label_size)), color=readout_color, bg=core_bg)
     max_inner = inner_radius * 1.55
     _fit_mob(readout, max_width=max_inner, min_font_size=MIN_FONT_SIZE)
-    readout.move_to([0.0, 0.0, depth * 0.45])
+    readout.move_to([rcx, rcy, front_z])
     readout.set_shade_in_3d(False)
 
-    parts = [track, active_arc, core, readout]
+    parts = [ring_grp, readout]
     sub_mob = None
     if subtitle:
         sub_mob = big(
@@ -193,13 +259,16 @@ def radial_gauge_3d(
             size=max(MIN_FONT_SIZE, int(subtitle_size)),
             color=ensure_contrast(C.CREAM, C.BG),
         )
-        sub_mob.move_to([0.0, -outer_radius - 0.48, depth * 0.35])
+        sub_mob.next_to(ring_grp, DOWN, buff=0.32)
+        sub_mob.set_x(rcx)
+        sub_mob.set_z(front_z)
+        sub_mob.set_shade_in_3d(False)
         parts.append(sub_mob)
 
     gauge = VGroup(*parts)
-    _apply_tilt(gauge, tilt_deg)
     frame_3d_safe(gauge)
 
+    gauge.ring = ring_grp
     gauge.track = track
     gauge.arc = active_arc
     gauge.core = core

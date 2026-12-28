@@ -312,7 +312,12 @@ def _resolve_contained_episode_file(
 ) -> Path:
     """Resolve a file inside ``ep_dir`` and reject symlinks or paths escaping ``ep_dir``."""
     ep_resolved = ep_dir.resolve()
-    target = (ep_resolved / filename).resolve()
+    raw_candidate = ep_resolved / filename
+    if raw_candidate.is_symlink():
+        raise ValueError(
+            f"Unsafe {label} {filename!r}: symlinks are forbidden inside episode directory {ep_resolved}."
+        )
+    target = raw_candidate.resolve()
     if not target.is_relative_to(ep_resolved):
         raise ValueError(
             f"Unsafe {label} {filename!r}: resolves to {target}, outside episode directory {ep_resolved}."

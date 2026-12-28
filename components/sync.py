@@ -681,63 +681,10 @@ class FrameLinter:
 
         return violations
 
-    def lint_frame(
-        self,
-        bounds=None,
-        min_font_size: float | None = None,
-        min_opacity: float = MIN_TEXT_OPACITY,
-        check_contrast: bool = True,
-        require_logo: bool | None = None,
-        check_overlap: bool = True,
-        min_text_clearance: float = MIN_TEXT_CLEARANCE,
-        check_element_collisions: bool = True,
-        check_caption_zone: bool = True,
-        caption_zone_y: float | None = None,
-        strict: bool | None = None,
-    ) -> list[dict]:
-        """Run full construct-time layout lint on the active scene frame.
-
-        Enforces all institutional layout gates:
-          1. `outside_smpte_safe`: 80% SMPTE title-safe bounds on visible foreground elements.
-          2. `font_too_small`: scaled effective font size >= 38pt (landscape) / >= 42pt (vertical).
-          3. `forbidden_font`: strict `Noto Kufi Arabic` font enforcement (zero fallback fonts).
-          4. `low_opacity` & `low_contrast`: WCAG 2.2 AA contrast (>=4.5:1 normal, >=3.0:1 large)
-             and minimum text opacity (>=0.85) against effective alpha-composited background.
-          5. `missing_logo`: persistent full-color top-left logo (`assets/brand/logo_nobg.png`) presence.
-          6. `text_overlap` & `text_sticking`: zero-tolerance foreground text overlap and minimum
-             clearance padding enforcement across all active text mobjects.
-          7. `text_element_collision`: text-on-card / text-on-badge / text-on-sibling-element
-             collision detection (allowing legitimate container-child nesting when text is cleanly
-             contained inside its own card/badge, while failing on border overflow or collisions
-             with unrelated sibling cards/badges/shapes).
-
-        Returns the list of structured violation dicts. Raises `LayoutLintError` when:
-          - `strict=True` (or `self.strict_lint=True` when `strict is None`) on any violation;
-          - `strict is None` and `self.strict_structural_lint=True` (default) on any structural
-            violation (`outside_smpte_safe`, `text_overlap`, `text_sticking`,
-            `text_element_collision`).
-        """
-        self._ensure_sync_state()
-        now = round(self.now, 3)
-        violations: list[dict] = []
-
-        # 1. 80% SMPTE title-safe bounds on visible foreground mobjects
-        violations.extend(self.lint_frame_bounds(bounds=bounds))
-
-        eff_min_pt = (
-            float(min_font_size)
-            if min_font_size is not None
-            else float(MIN_FONT_SIZE_LANDSCAPE)
-        )
-
-        # Collect active foreground texts, filled background shapes, photo plates, and obstacle shapes
-        texts = []
-        text_records = []
-        shapes = []
-        photo_plates = []
-        foreground_images = []
-        foreground_icons = []
-        obstacle_records = []
+    def _collect_lint_targets(self) -> dict:
+        """Collect active foreground texts, shapes, photo plates, icons, and obstacles."""
+        texts, text_records, shapes = [], [], []
+        photo_plates, foreground_images, foreground_icons, obstacle_records = [], [], [], []
         caption_root_ids: set[int] = set()
         logo = getattr(self, "_logo_mob", None)
 
@@ -762,12 +709,15 @@ class FrameLinter:
                     obstacle_records.append((top_mob, id(top_mob), frozenset(), False))
                 continue
             if top_z < 0:
-                # Still inspect any ImageMobject backdrops nested in negative-z groups
                 for child, _is_t in _walk_mobjects(getattr(top_mob, "submobjects", ())):
                     if isinstance(child, ImageMobject) and not getattr(child, "lint_ignore", False):
                         photo_plates.append(child)
                 continue
-            top_is_group = bool(getattr(top_mob, "submobjects", None)) and not _is_text_mobject(top_mob) and not isinstance(top_mob, ATOMIC_SHAPE_TYPES)
+            top_is_group = (
+                bool(getattr(top_mob, "submobjects", None))
+                and not _is_text_mobject(top_mob)
+                and not isinstance(top_mob, ATOMIC_SHAPE_TYPES)
+            )
             for m, is_text, root_id, ancestors in _walk_mobjects_with_context([top_mob]):
                 if getattr(m, "lint_ignore", False):
                     continue
@@ -789,57 +739,47 @@ class FrameLinter:
                         pass
                     if _is_obstacle_shape(m):
                         obstacle_records.append((m, root_id, ancestors, top_is_group))
+        return {
+            "texts": texts,
+            "text_records": text_records,
+            "shapes": shapes,
+            "photo_plates": photo_plates,
+            "foreground_images": foreground_images,
+            "foreground_icons": foreground_icons,
+            "obstacle_records": obstacle_records,
+            "caption_root_ids": caption_root_ids,
+        }
 
-        raw_bg = getattr(getattr(self, "camera", None), "background_color", C.BG)
-        base_bg = _to_hex(raw_bg) or C.BG
-
-        # Cache photo-plate and filled-shape bounding boxes ONCE outside the per-text loop
-        photo_cache: list[tuple] = []
-        if check_contrast and photo_plates:
-            for plate in photo_plates:
-                try:
-                    photo_cache.append((plate, _bbox(plate)))
-                except Exception:
-                    continue
-        shape_cache = _precompute_shape_cache(shapes) if (check_contrast and shapes) else []
-        text_bbox_cache: dict[int, tuple[float, float, float, float]] = {}
-
-        def _cached_text_bbox(mob):
-            key = id(mob)
-            hit = text_bbox_cache.get(key)
-            if hit is None:
-                hit = _bbox(mob)
-                text_bbox_cache[key] = hit
-            return hit
-
-        def _record(kind, mob, label, detail, **extra):
-            v = {
-                "kind": kind,
-                "severity": "error",
-                "time": now,
-                "mobject": type(mob).__name__ if mob is not None else "Scene",
-                "label": str(label),
-                "detail": detail,
-                **extra,
-            }
-            violations.append(v)
-            self._layout_violations.append(v)
-            logger.warning("[layout-lint] %s: %s at t=%.3fs", kind, detail, now)
-
+    def _lint_text_mobjects(
+        self,
+        texts,
+        text_root_by_id: dict[int, int],
+        caption_root_ids: set[int],
+        *,
+        eff_min_pt: float,
+        min_opacity: float,
+        check_contrast: bool,
+        check_caption_zone: bool,
+        caption_zone_y: float | None,
+        base_bg: str,
+        photo_cache: list,
+        shape_cache: list,
+        cached_bbox,
+        record,
+    ) -> set[int]:
+        """Check font size floor, canonical font, opacity, WCAG contrast, and caption zone on texts."""
         caption_flagged_roots: set[int] = set()
-        text_root_by_id = {id(m): root_id for m, root_id, _anc in text_records}
         min_visual_h = float(MIN_TEXT_VISUAL_HEIGHT) * (eff_min_pt / float(MIN_FONT_SIZE_LANDSCAPE))
 
         for m in texts:
             label = getattr(m, "source_text", None) or getattr(m, "text", None) or type(m).__name__
             m_root_id = text_root_by_id.get(id(m))
 
-            # 2. Scaled >=38pt minimum font size floor & post-scale visual height check
             eff_fs = effective_font_size_for_mobject(m)
             flagged_small = False
             if eff_fs is not None and eff_fs < eff_min_pt - 1e-3:
                 flagged_small = True
-                _record(
+                record(
                     "font_too_small",
                     m,
                     label,
@@ -855,7 +795,7 @@ class FrameLinter:
                 stripped_lbl = str(label).strip()
                 is_tiny_punct = len(stripped_lbl) <= 1 and not any(ch.isalnum() for ch in stripped_lbl)
                 if cur_h > 1e-6 and not is_tiny_punct and cur_h < min_visual_h - 1e-4:
-                    _record(
+                    record(
                         "font_too_small",
                         m,
                         label,
@@ -868,10 +808,9 @@ class FrameLinter:
                         min_font_size=eff_min_pt,
                     )
 
-            # 3. Strict Noto Kufi Arabic font enforcement (zero fallback fonts)
             font_name = _extract_text_font(m)
             if font_name is not None and font_name != CANONICAL_FONT:
-                _record(
+                record(
                     "forbidden_font",
                     m,
                     label,
@@ -880,10 +819,9 @@ class FrameLinter:
                     required_font=CANONICAL_FONT,
                 )
 
-            # 4. Opacity & WCAG 2.2 AA contrast check
             fg_hex, alpha = _extract_fill(m)
             if fg_hex is not None and alpha < float(min_opacity) - 1e-6:
-                _record(
+                record(
                     "low_opacity",
                     m,
                     label,
@@ -894,7 +832,7 @@ class FrameLinter:
 
             if check_contrast and fg_hex is not None:
                 try:
-                    l, r, b, tp = _cached_text_bbox(m)
+                    l, r, b, tp = cached_bbox(m)
                     cx, cy = (l + r) / 2.0, (b + tp) / 2.0
                     bg_under = base_bg
                     photo_backed = False
@@ -915,7 +853,7 @@ class FrameLinter:
                     ratio = contrast_ratio(eff_fg, back_hex)
                     if not wcag_ok(eff_fg, back_hex, large=is_large):
                         need = 3.0 if is_large else 4.5
-                        _record(
+                        record(
                             "low_contrast",
                             m,
                             label,
@@ -932,16 +870,15 @@ class FrameLinter:
                 except Exception:
                     pass
 
-            # 4b. Bottom-15% YouTube mobile closed-caption exclusion zone guard (WCAG 2.2 SC 1.2.2)
             if check_caption_zone or caption_zone_y is not None:
                 if not getattr(m, "is_caption", False) and m_root_id not in caption_root_ids:
                     cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
                     try:
-                        l, r, b, tp = _cached_text_bbox(m)
+                        _l, _r, b, _tp = cached_bbox(m)
                         if b < cap_y - 1e-3:
                             if m_root_id is not None:
                                 caption_flagged_roots.add(m_root_id)
-                            _record(
+                            record(
                                 "caption_zone_collision",
                                 m,
                                 label,
@@ -955,102 +892,98 @@ class FrameLinter:
                             )
                     except Exception:
                         pass
+        return caption_flagged_roots
 
-        # 4c. Bottom-15% caption-zone guard for foreground cards/panels (WCAG 2.2 SC 1.2.2)
-        if (check_caption_zone or caption_zone_y is not None) and obstacle_records:
-            cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
-            for s, s_root, _s_anc, _s_in_group in obstacle_records:
-                if (
-                    getattr(s, "is_caption", False)
-                    or s_root in caption_root_ids
-                    or s_root in caption_flagged_roots
-                ):
-                    continue
-                try:
-                    _sl, _sr, sb, _st = _bbox(s)
-                except Exception:
-                    continue
-                if sb < cap_y - 1e-3:
-                    caption_flagged_roots.add(s_root)
-                    s_label = _describe_mobject(s)
-                    _record(
-                        "caption_zone_collision",
-                        s,
-                        s_label,
-                        (
-                            f"Card/element {s_label!r} bottom y={sb:.2f} intrudes into bottom-15% "
-                            f"caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)"
-                        ),
-                        bottom_y=round(sb, 3),
-                        caption_zone_y=round(cap_y, 3),
-                        wcag="WCAG 2.2 SC 1.2.2",
-                    )
-
-        # 5. Persistent full-color top-left logo presence
-        need_logo = self.require_logo_lint if require_logo is None else bool(require_logo)
-        if need_logo and not self._has_persistent_top_left_logo():
-            _record(
-                "missing_logo",
-                None,
-                "assets/brand/logo_nobg.png",
-                "Persistent full-color top-left logo (assets/brand/logo_nobg.png) is missing from frame",
-            )
-
-        # Precompute bounding boxes for active foreground text mobjects (reusing cached boxes)
-        text_boxes = []
-        for m, root_id, ancestors in text_records:
+    def _lint_caption_obstacles(
+        self,
+        obstacle_records: list,
+        caption_root_ids: set[int],
+        caption_flagged_roots: set[int],
+        *,
+        caption_zone_y: float | None,
+        record,
+    ) -> None:
+        """Check bottom-15% caption-zone exclusion on foreground cards/panels."""
+        cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
+        for s, s_root, _s_anc, _s_in_group in obstacle_records:
+            if (
+                getattr(s, "is_caption", False)
+                or s_root in caption_root_ids
+                or s_root in caption_flagged_roots
+            ):
+                continue
             try:
-                l, r, b, tp = _cached_text_bbox(m)
-                area = max(0.0, (r - l) * (tp - b))
-                if area > 1e-6:
-                    text_boxes.append((m, root_id, ancestors, l, r, b, tp, area))
+                _sl, _sr, sb, _st = _bbox(s)
             except Exception:
                 continue
+            if sb < cap_y - 1e-3:
+                caption_flagged_roots.add(s_root)
+                s_label = _describe_mobject(s)
+                record(
+                    "caption_zone_collision",
+                    s,
+                    s_label,
+                    (
+                        f"Card/element {s_label!r} bottom y={sb:.2f} intrudes into bottom-15% "
+                        f"caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)"
+                    ),
+                    bottom_y=round(sb, 3),
+                    caption_zone_y=round(cap_y, 3),
+                    wcag="WCAG 2.2 SC 1.2.2",
+                )
 
-        # 6. Zero-tolerance text overlap & minimum clearance (sticking) detection
-        if check_overlap and len(text_boxes) > 1:
-            clearance = max(0.0, float(min_text_clearance))
-            for i in range(len(text_boxes)):
-                ma, _ra, _anca, al, ar_, ab, at, area_a = text_boxes[i]
-                for j in range(i + 1, len(text_boxes)):
-                    mb, _rb, _ancb, bl, br, bb, bt, area_b = text_boxes[j]
-                    ix, iy, inter, gx, gy = _bbox_gap_and_overlap(al, ar_, ab, at, bl, br, bb, bt)
-                    smaller = min(area_a, area_b)
-                    la = _describe_mobject(ma)
-                    lb = _describe_mobject(mb)
-                    if ix > 1e-4 and iy > 1e-4 and inter > 1e-6:
-                        ratio = (inter / smaller) if smaller > 0.0 else 1.0
-                        _record(
-                            "text_overlap",
-                            ma,
-                            f"{la} <-> {lb}",
-                            (
-                                f"Text collision ({ratio:.0%}): {la!r} bbox={[round(al, 2), round(ar_, 2), round(ab, 2), round(at, 2)]} "
-                                f"overlaps {lb!r} bbox={[round(bl, 2), round(br, 2), round(bb, 2), round(bt, 2)]}"
-                            ),
-                            overlap_ratio=round(ratio, 3),
-                            bbox_a=[round(al, 3), round(ar_, 3), round(ab, 3), round(at, 3)],
-                            bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
-                        )
-                    elif clearance > 0.0 and max(gx, gy) < clearance - 1e-6:
-                        gap = max(gx, gy)
-                        _record(
-                            "text_sticking",
-                            ma,
-                            f"{la} <-> {lb}",
-                            (
-                                f"Text sticking (gap={gap:.3f} < {clearance:.3f}): {la!r} "
-                                f"bbox={[round(al, 2), round(ar_, 2), round(ab, 2), round(at, 2)]} "
-                                f"too close to {lb!r} bbox={[round(bl, 2), round(br, 2), round(bb, 2), round(bt, 2)]}"
-                            ),
-                            gap=round(gap, 4),
-                            min_clearance=clearance,
-                            bbox_a=[round(al, 3), round(ar_, 3), round(ab, 3), round(at, 3)],
-                            bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
-                        )
+    def _lint_text_overlaps(self, text_boxes: list, *, min_text_clearance: float, record) -> None:
+        """Detect foreground text overlaps and minimum-clearance sticking violations."""
+        clearance = max(0.0, float(min_text_clearance))
+        for i in range(len(text_boxes)):
+            ma, _ra, _anca, al, ar_, ab, at, area_a = text_boxes[i]
+            for j in range(i + 1, len(text_boxes)):
+                mb, _rb, _ancb, bl, br, bb, bt, area_b = text_boxes[j]
+                ix, iy, inter, gx, gy = _bbox_gap_and_overlap(al, ar_, ab, at, bl, br, bb, bt)
+                smaller = min(area_a, area_b)
+                la = _describe_mobject(ma)
+                lb = _describe_mobject(mb)
+                if ix > 1e-4 and iy > 1e-4 and inter > 1e-6:
+                    ratio = (inter / smaller) if smaller > 0.0 else 1.0
+                    record(
+                        "text_overlap",
+                        ma,
+                        f"{la} <-> {lb}",
+                        (
+                            f"Text collision ({ratio:.0%}): {la!r} bbox={[round(al, 2), round(ar_, 2), round(ab, 2), round(at, 2)]} "
+                            f"overlaps {lb!r} bbox={[round(bl, 2), round(br, 2), round(bb, 2), round(bt, 2)]}"
+                        ),
+                        overlap_ratio=round(ratio, 3),
+                        bbox_a=[round(al, 3), round(ar_, 3), round(ab, 3), round(at, 3)],
+                        bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
+                    )
+                elif clearance > 0.0 and max(gx, gy) < clearance - 1e-6:
+                    gap = max(gx, gy)
+                    record(
+                        "text_sticking",
+                        ma,
+                        f"{la} <-> {lb}",
+                        (
+                            f"Text sticking (gap={gap:.3f} < {clearance:.3f}): {la!r} "
+                            f"bbox={[round(al, 2), round(ar_, 2), round(ab, 2), round(at, 2)]} "
+                            f"too close to {lb!r} bbox={[round(bl, 2), round(br, 2), round(bb, 2), round(bt, 2)]}"
+                        ),
+                        gap=round(gap, 4),
+                        min_clearance=clearance,
+                        bbox_a=[round(al, 3), round(ar_, 3), round(ab, 3), round(at, 3)],
+                        bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
+                    )
 
-        # 7. Text-on-badge / text-on-card / text-on-sibling-element collision detection
-        if check_element_collisions and text_boxes and obstacle_records:
+    def _lint_element_collisions(
+        self,
+        text_boxes: list,
+        obstacle_records: list,
+        foreground_images: list,
+        *,
+        record,
+    ) -> None:
+        """Detect text-vs-element and foreground image-vs-image collisions."""
+        if text_boxes and obstacle_records:
             obs_boxes = []
             for s, s_root, s_anc, s_in_group in obstacle_records:
                 try:
@@ -1079,13 +1012,11 @@ class FrameLinter:
                     )
 
                     if t_root == s_root:
-                        # Intentional container-child nesting: text sits cleanly inside its own card/badge
                         if strictly_contained:
                             continue
-                        # Text overflows/straddles its own card/badge border or collides with a sibling shape
                         if (inter / max(t_area, 1e-6)) > 0.01:
                             s_name = type(sm).__name__
-                            _record(
+                            record(
                                 "text_element_collision",
                                 tm,
                                 f"{t_label} <-> {s_name}",
@@ -1098,11 +1029,10 @@ class FrameLinter:
                                 element_type=s_name,
                             )
                     else:
-                        # Unrelated top-level elements: allow only bare ungrouped backdrop strictly containing text
                         if not s_in_group and strictly_contained and s_area > t_area * 1.25:
                             continue
                         s_name = type(sm).__name__
-                        _record(
+                        record(
                             "text_element_collision",
                             tm,
                             f"{t_label} <-> {s_name}",
@@ -1115,8 +1045,7 @@ class FrameLinter:
                             element_type=s_name,
                         )
 
-        # 7b. Foreground ImageMobject-to-ImageMobject overlap detection (distinct root elements)
-        if check_element_collisions and len(foreground_images) > 1:
+        if len(foreground_images) > 1:
             img_boxes = []
             for img_m, img_root, img_anc in foreground_images:
                 try:
@@ -1137,7 +1066,7 @@ class FrameLinter:
                     if ix > 1e-3 and iy > 1e-3 and inter > 1e-5 and (inter / max(smaller, 1e-6)) > 0.02:
                         la = _describe_mobject(ma)
                         lb = _describe_mobject(mb)
-                        _record(
+                        record(
                             "text_element_collision",
                             ma,
                             f"{la} <-> {lb}",
@@ -1151,53 +1080,191 @@ class FrameLinter:
                             element_type="ImageMobject",
                         )
 
-        # 7c. Raw / unadapted dark SVG icon guard (catches raw black SVGMobjects on dark frames)
-        if check_contrast and foreground_icons:
-            for ic_mob in foreground_icons:
+    def _lint_raw_icons(
+        self,
+        foreground_icons: list,
+        *,
+        base_bg: str,
+        shape_cache: list,
+        record,
+    ) -> None:
+        """Detect raw unadapted dark SVG icons with <3.0:1 contrast on dark backgrounds."""
+        for ic_mob in foreground_icons:
+            try:
+                members = ic_mob.family_members_with_points()
+            except Exception:
+                members = []
+            if not members:
+                continue
+            visible_hexes = []
+            for leaf in members:
                 try:
-                    members = ic_mob.family_members_with_points()
-                except Exception:
-                    members = []
-                if not members:
-                    continue
-                visible_hexes = []
-                for leaf in members:
-                    try:
-                        op = float(leaf.get_fill_opacity() or 0.0)
-                        if op <= 0.1:
-                            continue
-                        col_hex = _to_hex(leaf.get_fill_color())
-                        if col_hex:
-                            visible_hexes.append((col_hex, op))
-                    except Exception:
+                    op = float(leaf.get_fill_opacity() or 0.0)
+                    if op <= 0.1:
                         continue
-                if not visible_hexes:
-                    continue
-                try:
-                    il, ir, ib, it = _bbox(ic_mob)
-                    icx, icy = (il + ir) / 2.0, (ib + it) / 2.0
-                    ic_bg, _ = _effective_bg_from_cache(icx, icy, base_bg, shape_cache, exclude=ic_mob)
+                    col_hex = _to_hex(leaf.get_fill_color())
+                    if col_hex:
+                        visible_hexes.append((col_hex, op))
                 except Exception:
-                    ic_bg = base_bg
-                max_ratio = max(
-                    contrast_ratio(_blend_hex(ch, ic_bg, op) if op < 1.0 else ch, ic_bg)
-                    for ch, op in visible_hexes
+                    continue
+            if not visible_hexes:
+                continue
+            try:
+                il, ir, ib, it = _bbox(ic_mob)
+                icx, icy = (il + ir) / 2.0, (ib + it) / 2.0
+                ic_bg, _ = _effective_bg_from_cache(icx, icy, base_bg, shape_cache, exclude=ic_mob)
+            except Exception:
+                ic_bg = base_bg
+            max_ratio = max(
+                contrast_ratio(_blend_hex(ch, ic_bg, op) if op < 1.0 else ch, ic_bg)
+                for ch, op in visible_hexes
+            )
+            all_raw_dark = all(luminance(ch) < 0.05 for ch, _ in visible_hexes)
+            if all_raw_dark and max_ratio < 3.0:
+                ic_label = _describe_mobject(ic_mob)
+                record(
+                    "raw_icon_unadapted",
+                    ic_mob,
+                    ic_label,
+                    (
+                        f"Raw unadapted dark SVG icon {ic_label!r} contrast {max_ratio:.2f}:1 "
+                        f"on {ic_bg} (< 3.0:1 WCAG SC 1.4.11); use icon_badge()/safe_deep_icon()"
+                    ),
+                    bg=ic_bg,
+                    ratio=round(max_ratio, 2),
+                    required_ratio=3.0,
                 )
-                all_raw_dark = all(luminance(ch) < 0.05 for ch, _ in visible_hexes)
-                if all_raw_dark and max_ratio < 3.0:
-                    ic_label = _describe_mobject(ic_mob)
-                    _record(
-                        "raw_icon_unadapted",
-                        ic_mob,
-                        ic_label,
-                        (
-                            f"Raw unadapted dark SVG icon {ic_label!r} contrast {max_ratio:.2f}:1 "
-                            f"on {ic_bg} (< 3.0:1 WCAG SC 1.4.11); use icon_badge()/safe_deep_icon()"
-                        ),
-                        bg=ic_bg,
-                        ratio=round(max_ratio, 2),
-                        required_ratio=3.0,
-                    )
+
+    def lint_frame(
+        self,
+        bounds=None,
+        min_font_size: float | None = None,
+        min_opacity: float = MIN_TEXT_OPACITY,
+        check_contrast: bool = True,
+        require_logo: bool | None = None,
+        check_overlap: bool = True,
+        min_text_clearance: float = MIN_TEXT_CLEARANCE,
+        check_element_collisions: bool = True,
+        check_caption_zone: bool = True,
+        caption_zone_y: float | None = None,
+        strict: bool | None = None,
+    ) -> list[dict]:
+        """Run full construct-time layout lint on the active scene frame.
+
+        Enforces all institutional layout gates:
+          1. `outside_smpte_safe`: 80% SMPTE title-safe bounds on visible foreground elements.
+          2. `font_too_small`: scaled effective font size >= 38pt (landscape) / >= 42pt (vertical).
+          3. `forbidden_font`: strict `Noto Kufi Arabic` font enforcement (zero fallback fonts).
+          4. `low_opacity` & `low_contrast`: WCAG 2.2 AA contrast (>=4.5:1 normal, >=3.0:1 large)
+             and minimum text opacity (>=0.85) against effective alpha-composited background.
+          5. `missing_logo`: persistent full-color top-left logo (`assets/brand/logo_nobg.png`) presence.
+          6. `text_overlap` & `text_sticking`: zero-tolerance foreground text overlap and minimum
+             clearance padding enforcement across all active text mobjects.
+          7. `text_element_collision`: text-on-card / text-on-badge / text-on-sibling-element
+             collision detection.
+        """
+        self._ensure_sync_state()
+        now = round(self.now, 3)
+        violations: list[dict] = []
+        violations.extend(self.lint_frame_bounds(bounds=bounds))
+
+        eff_min_pt = float(min_font_size) if min_font_size is not None else float(MIN_FONT_SIZE_LANDSCAPE)
+        targets = self._collect_lint_targets()
+        raw_bg = getattr(getattr(self, "camera", None), "background_color", C.BG)
+        base_bg = _to_hex(raw_bg) or C.BG
+
+        photo_cache: list[tuple] = []
+        if check_contrast and targets["photo_plates"]:
+            for plate in targets["photo_plates"]:
+                try:
+                    photo_cache.append((plate, _bbox(plate)))
+                except Exception:
+                    continue
+        shape_cache = _precompute_shape_cache(targets["shapes"]) if (check_contrast and targets["shapes"]) else []
+        text_bbox_cache: dict[int, tuple[float, float, float, float]] = {}
+
+        def _cached_text_bbox(mob):
+            key = id(mob)
+            hit = text_bbox_cache.get(key)
+            if hit is None:
+                hit = _bbox(mob)
+                text_bbox_cache[key] = hit
+            return hit
+
+        def _record(kind, mob, label, detail, **extra):
+            v = {
+                "kind": kind,
+                "severity": "error",
+                "time": now,
+                "mobject": type(mob).__name__ if mob is not None else "Scene",
+                "label": str(label),
+                "detail": detail,
+                **extra,
+            }
+            violations.append(v)
+            self._layout_violations.append(v)
+            logger.warning("[layout-lint] %s: %s at t=%.3fs", kind, detail, now)
+
+        text_root_by_id = {id(m): root_id for m, root_id, _anc in targets["text_records"]}
+        caption_flagged_roots = self._lint_text_mobjects(
+            targets["texts"],
+            text_root_by_id,
+            targets["caption_root_ids"],
+            eff_min_pt=eff_min_pt,
+            min_opacity=min_opacity,
+            check_contrast=check_contrast,
+            check_caption_zone=check_caption_zone,
+            caption_zone_y=caption_zone_y,
+            base_bg=base_bg,
+            photo_cache=photo_cache,
+            shape_cache=shape_cache,
+            cached_bbox=_cached_text_bbox,
+            record=_record,
+        )
+        if (check_caption_zone or caption_zone_y is not None) and targets["obstacle_records"]:
+            self._lint_caption_obstacles(
+                targets["obstacle_records"],
+                targets["caption_root_ids"],
+                caption_flagged_roots,
+                caption_zone_y=caption_zone_y,
+                record=_record,
+            )
+
+        need_logo = self.require_logo_lint if require_logo is None else bool(require_logo)
+        if need_logo and not self._has_persistent_top_left_logo():
+            _record(
+                "missing_logo",
+                None,
+                "assets/brand/logo_nobg.png",
+                "Persistent full-color top-left logo (assets/brand/logo_nobg.png) is missing from frame",
+            )
+
+        text_boxes = []
+        for m, root_id, ancestors in targets["text_records"]:
+            try:
+                l, r, b, tp = _cached_text_bbox(m)
+                area = max(0.0, (r - l) * (tp - b))
+                if area > 1e-6:
+                    text_boxes.append((m, root_id, ancestors, l, r, b, tp, area))
+            except Exception:
+                continue
+
+        if check_overlap and len(text_boxes) > 1:
+            self._lint_text_overlaps(text_boxes, min_text_clearance=min_text_clearance, record=_record)
+        if check_element_collisions:
+            self._lint_element_collisions(
+                text_boxes,
+                targets["obstacle_records"],
+                targets["foreground_images"],
+                record=_record,
+            )
+        if check_contrast and targets["foreground_icons"]:
+            self._lint_raw_icons(
+                targets["foreground_icons"],
+                base_bg=base_bg,
+                shape_cache=shape_cache,
+                record=_record,
+            )
 
         is_strict = self.strict_lint if strict is None else bool(strict)
         if is_strict and violations:
@@ -1846,87 +1913,52 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             return None
         return max(0.0, min(candidates))
 
-    def camera_focus_push(
+    def _resolve_camera_budget(
         self,
-        target=None,
-        zoom: float = 1.08,
-        phi_deg: float | None = None,
-        theta_deg: float | None = None,
-        frame_center=None,
-        run_time: float = 0.75,
-        restore: bool = False,
-        label: str | None = None,
-        respect_cue_budget: bool = True,
-        max_budget: float | None = None,
-    ) -> dict:
-        """Apply a smooth, clamped, strictly time-budgeted 3D camera focus push
-        compatible with `ThreeDScene` and 2D `Scene`.
-
-        - Automatically locks all 2D background plates, Arabic HUD text, and the
-          persistent top-left logo via `register_fixed_hud` / `add_fixed_in_frame_mobjects`
-          so 2D plates and Arabic text NEVER tilt or skew.
-        - Strictly respects the remaining narration cue window (`_remaining_cue_budget()`
-          or `max_budget`) so camera pushes NEVER add unbudgeted runtime or cause audio drift.
-        """
-        self._ensure_sync_state()
-        self.auto_protect_2d_hud_and_plates(
-            exclude=target if (target is not None and self._contains_3d_geometry(target)) else None
-        )
-
-        if frame_center is None and target is not None and hasattr(target, "get_center"):
-            c = target.get_center()
-            frame_center = [float(c[0]) * 0.25, float(c[1]) * 0.25, 0.0]
-
-        clamped = clamp_camera_focus(
-            phi_deg=phi_deg,
-            theta_deg=theta_deg,
-            zoom=zoom,
-            frame_center=frame_center,
-        )
+        requested_rt: float,
+        requested_restore_rt: float,
+        restore: bool,
+        available_budget: float | None,
+    ) -> tuple[float, float, bool, bool]:
+        """Clamp camera push/restore durations to whole frames within `available_budget`."""
         dt = self.frame
-        requested_rt = max(dt, float(run_time))
-        requested_restore_rt = max(dt, requested_rt * 0.75) if restore else 0.0
-        requested_total = requested_rt + requested_restore_rt
-
-        available_budget = (
-            max(0.0, float(max_budget))
-            if max_budget is not None
-            else (self._remaining_cue_budget() if respect_cue_budget else None)
-        )
-        budget_clamped = False
         rt = requested_rt
         restore_rt = requested_restore_rt
         do_restore = bool(restore)
+        budget_clamped = False
+        if available_budget is None:
+            return rt, restore_rt, do_restore, budget_clamped
 
-        if available_budget is not None:
-            # Floor to whole frames so we NEVER overshoot the cue window by even 1 frame
-            budget_frames = int(math.floor((available_budget + 1e-9) / dt))
-            max_allowed = budget_frames * dt
-            if max_allowed < dt:
-                budget_clamped = True
-                rt = 0.0
-                restore_rt = 0.0
-                do_restore = False
-            elif requested_total > max_allowed + 1e-9:
-                budget_clamped = True
-                if do_restore:
-                    if budget_frames >= 2:
-                        push_frames = max(1, int(math.floor(budget_frames * (1.0 / 1.75))))
-                        rest_frames = max(1, budget_frames - push_frames)
-                        if push_frames + rest_frames > budget_frames:
-                            push_frames = max(1, budget_frames - rest_frames)
-                        rt = push_frames * dt
-                        restore_rt = rest_frames * dt
-                    else:
-                        # Never execute a one-way push when restore/outro cannot fit in budget
-                        rt = 0.0
-                        restore_rt = 0.0
-                        do_restore = False
-                else:
-                    rt = max_allowed
-                    restore_rt = 0.0
-                    do_restore = False
+        budget_frames = int(math.floor((available_budget + 1e-9) / dt))
+        max_allowed = budget_frames * dt
+        requested_total = requested_rt + requested_restore_rt
+        if max_allowed < dt:
+            return 0.0, 0.0, False, True
+        if requested_total > max_allowed + 1e-9:
+            budget_clamped = True
+            if do_restore:
+                if budget_frames >= 2:
+                    push_frames = max(1, int(math.floor(budget_frames * (1.0 / 1.75))))
+                    rest_frames = max(1, budget_frames - push_frames)
+                    if push_frames + rest_frames > budget_frames:
+                        push_frames = max(1, budget_frames - rest_frames)
+                    return push_frames * dt, rest_frames * dt, True, True
+                return 0.0, 0.0, False, True
+            return max_allowed, 0.0, False, True
+        return rt, restore_rt, do_restore, budget_clamped
 
+    def _execute_camera_push(
+        self,
+        clamped: dict,
+        *,
+        target,
+        rt: float,
+        restore_rt: float,
+        restore: bool,
+        do_restore: bool,
+    ) -> tuple[str, float]:
+        """Dispatch the camera push animation across 3D, moving-2D, or target-zoom modes."""
+        dt = self.frame
         mode = "noop"
         elapsed_s = 0.0
         if rt < dt:
@@ -1993,6 +2025,65 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             if do_restore and restore_rt >= dt:
                 self.play(target.animate.scale(1.0 / clamped["zoom"]), run_time=restore_rt, rate_func=EASE.exit)
                 elapsed_s += restore_rt
+        return mode, elapsed_s
+
+    def camera_focus_push(
+        self,
+        target=None,
+        zoom: float = 1.08,
+        phi_deg: float | None = None,
+        theta_deg: float | None = None,
+        frame_center=None,
+        run_time: float = 0.75,
+        restore: bool = False,
+        label: str | None = None,
+        respect_cue_budget: bool = True,
+        max_budget: float | None = None,
+    ) -> dict:
+        """Apply a smooth, clamped, strictly time-budgeted 3D camera focus push
+        compatible with `ThreeDScene` and 2D `Scene`.
+
+        - Automatically locks all 2D background plates, Arabic HUD text, and the
+          persistent top-left logo via `register_fixed_hud` / `add_fixed_in_frame_mobjects`
+          so 2D plates and Arabic text NEVER tilt or skew.
+        - Strictly respects the remaining narration cue window (`_remaining_cue_budget()`
+          or `max_budget`) so camera pushes NEVER add unbudgeted runtime or cause audio drift.
+        """
+        self._ensure_sync_state()
+        self.auto_protect_2d_hud_and_plates(
+            exclude=target if (target is not None and self._contains_3d_geometry(target)) else None
+        )
+
+        if frame_center is None and target is not None and hasattr(target, "get_center"):
+            c = target.get_center()
+            frame_center = [float(c[0]) * 0.25, float(c[1]) * 0.25, 0.0]
+
+        clamped = clamp_camera_focus(
+            phi_deg=phi_deg,
+            theta_deg=theta_deg,
+            zoom=zoom,
+            frame_center=frame_center,
+        )
+        dt = self.frame
+        requested_rt = max(dt, float(run_time))
+        requested_restore_rt = max(dt, requested_rt * 0.75) if restore else 0.0
+
+        available_budget = (
+            max(0.0, float(max_budget))
+            if max_budget is not None
+            else (self._remaining_cue_budget() if respect_cue_budget else None)
+        )
+        rt, restore_rt, do_restore, budget_clamped = self._resolve_camera_budget(
+            requested_rt, requested_restore_rt, restore, available_budget
+        )
+        mode, elapsed_s = self._execute_camera_push(
+            clamped,
+            target=target,
+            rt=rt,
+            restore_rt=restore_rt,
+            restore=restore,
+            do_restore=do_restore,
+        )
 
         self._camera_dirty = bool(
             (not do_restore) and mode in ("three_d_camera", "instant_zero_drift")

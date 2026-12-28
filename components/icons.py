@@ -364,19 +364,6 @@ def _build_pack_index(icons_root_str: str, pack: str) -> dict[str, tuple[str, ..
     return ordered
 
 
-def index_icons(
-    packs: tuple[str, ...] | list[str] | None = None,
-    icons_root: Path | str | None = None,
-) -> dict[str, dict[str, tuple[str, ...]]]:
-    """Return {pack: {icon_name: (rel_paths, ...)}} across requested bundled packs."""
-    root = _ICONS_ROOT_STR if icons_root is None else os.path.realpath(os.fspath(icons_root))
-    selected = tuple(SUPPORTED_PACKS if packs is None else packs)
-    for pack in selected:
-        if pack not in SUPPORTED_PACKS:
-            raise ValueError(f"Unsupported icon pack {pack!r}; expected one of {SUPPORTED_PACKS}")
-    return {pack: _build_pack_index(root, pack) for pack in selected}
-
-
 def resolve_icon_path(
     name: str,
     pack: str | None = None,
@@ -618,11 +605,6 @@ def _load_sanitized_svg_cached(
                         del el.attrib["style"]
 
     return ET.tostring(root_el, encoding="unicode")
-
-
-def clear_svg_cache() -> None:
-    """Clear the in-process parsed/sanitized SVG icon text cache."""
-    _load_sanitized_svg_cached.cache_clear()
 
 
 def load_icon_svg_text(
@@ -905,10 +887,8 @@ __all__ = [
     "SUPPORTED_PACKS",
     "PAIRED_ICON_SCALE",
     "paired_icon_height",
-    "index_icons",
     "resolve_icon_path",
     "sanitize_svg_markup",
-    "clear_svg_cache",
     "flatten_icon_layers",
     "load_sanitized_svg_mobject",
     "load_icon_svg_text",

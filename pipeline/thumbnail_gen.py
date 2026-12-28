@@ -60,8 +60,12 @@ except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI te
 
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+    from pipeline.common import enforce_pillow_pixel_cap as _enforce_pillow_pixel_cap, safe_open_image as _safe_open_image
+
+    _enforce_pillow_pixel_cap()
 except ImportError:  # pragma: no cover - exercised by stdlib-only --help CLI test
     Image = ImageDraw = ImageFilter = ImageFont = features = None  # type: ignore[assignment]
+    _safe_open_image = None  # type: ignore[assignment]
     _MISSING_RENDER_DEPS.append("Pillow")
 
 try:
@@ -393,38 +397,10 @@ _HERO_DEFAULT_PLATES: dict[str, Path] = {
 }
 
 
-def _atomic_write_bytes(dest: Path, data: bytes) -> int:
-    """Atomically write bytes to `dest` via a same-directory temp file + `os.replace`."""
-    dest = Path(dest)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            dir=dest.parent,
-            prefix=f".{dest.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as fh:
-            tmp_path = Path(fh.name)
-            fh.write(data)
-            fh.flush()
-        os.chmod(tmp_path, 0o644)
-        os.replace(tmp_path, dest)
-        tmp_path = None
-        return len(data)
-    finally:
-        if tmp_path is not None and tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except OSError:
-                pass
-
-
 try:
-    from pipeline.common import _atomic_write_text
+    from pipeline.common import _atomic_write_bytes, _atomic_write_text
 except ImportError:
-    from common import _atomic_write_text
+    from common import _atomic_write_bytes, _atomic_write_text
 
 
 def _atomic_save_pil_image(img: Image.Image, dest: Path, **save_kwargs: object) -> int:
@@ -794,7 +770,7 @@ def resolve_cover_font_bold(
 
     try:
         out = subprocess.check_output(
-            ["fc-match", "-f", "%{family}\t%{file}\n", f"{family}:style=Bold"],
+            ["fc-match", "-f", "%{family}\t%{file}\n", "--", f"{family}:style=Bold"],
             text=True,
             stderr=subprocess.DEVNULL,
             timeout=DEFAULT_SUBPROCESS_TIMEOUT,
@@ -872,7 +848,7 @@ def resolve_noto_kufi_bold(
             return candidate
     try:
         out = subprocess.check_output(
-            ["fc-match", "-f", "%{family}\t%{file}\n", f"{REQUIRED_FONT_FAMILY}:style=Bold"],
+            ["fc-match", "-f", "%{family}\t%{file}\n", "--", f"{REQUIRED_FONT_FAMILY}:style=Bold"],
             text=True,
             stderr=subprocess.DEVNULL,
             timeout=DEFAULT_SUBPROCESS_TIMEOUT,
@@ -1205,7 +1181,7 @@ def _load_photographic_backdrop_plate(
     if cached is not None:
         return cached  # type: ignore[return-value]
 
-    with Image.open(resolved) as raw:
+    with _safe_open_image(resolved) as raw:
         im = raw.convert("RGB")
     iw, ih = im.size
     is_modeg_banner = resolved == OFFICIAL_MODEG_BANNER.resolve()
@@ -1435,7 +1411,7 @@ def _load_clean_official_emblem(
     if cached is not None:
         return cached.copy()  # type: ignore[union-attr]
     try:
-        with Image.open(emblem_path) as raw:
+        with _safe_open_image(emblem_path) as raw:
             im = raw.convert("RGB")
         arr = np.asarray(im, dtype=np.uint8)
         non_white = (arr[:, :, 0] < 245) | (arr[:, :, 1] < 245) | (arr[:, :, 2] < 245)
