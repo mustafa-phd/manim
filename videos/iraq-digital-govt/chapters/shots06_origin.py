@@ -6,7 +6,7 @@ bordered portraits (`framed_portrait_clean` / `portrait_pair_uniform`).
 """
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, UP, Group
+from manim import DOWN, RIGHT
 
 from chapters._helpers import (
     CH05_PLATES,
@@ -15,6 +15,7 @@ from chapters._helpers import (
     equalize_card_heights,
     framed_portrait_clean,
     glass_card,
+    icon_label_block,
     kpi_badge,
     portrait_pair_uniform,
     rtl_grid,
@@ -130,9 +131,9 @@ class S38Overlap(ShotScene):
             "أشهر تداخل زمني",
             accent=GOLD,
             icon_name="clock-history",
-            value_size=42,
+            value_size=44,
             label_size=38,
-            width=10.2,
+            width=6.8,
             opacity=0.80,
         )
         body = rtl_stack(tracks, overlap_kpi, buff=0.12, aligned_edge=RIGHT)
@@ -185,24 +186,24 @@ class S39Study133(ShotScene):
             "دراسة الجدوى · 2026",
             "دراسة 133 صفحة",
             right_items=[
-                "حزيران بحكومة الزيدي",
-                "أوصت بجهة متخصصة",
+                "حكومة الزيدي",
+                "جهة متخصصة",
             ],
             left_items=[
-                "بلا وثيقة منشورة",
-                "النشر طريق التحقق",
+                "بلا نص منشور",
+                "النشر للتحقق",
             ],
             right_accent=TEAL,
             left_accent=GOLD,
             right_icon="file-earmark-text-fill",
             left_icon="journal-text",
-            col_width=5.30,
-            min_height=2.1,
-            height_budget=3.0,
-            buff=0.34,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.8,
+            buff=0.30,
             opacity=0.80,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.20)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.16)
 
         cine(
             self,
@@ -235,50 +236,47 @@ class S40TwoStories(ShotScene):
             "روايتان لولادة الوزارة",
             kicker="التصريحات المتقابلة",
             accent=GOLD,
-            title_size=46,
+            title_size=42,
         )
 
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=1.35,
-            height=1.45,
+            width=2.60,
+            height=3.90,
             border=GOLD,
             border_width=10,
         )
         right_card = glass_card(
             "محمد الدراجي",
-            body="قرار اقتصادي بدأ قبل سنة ونصف.",
+            body="بدأ قبل سنة ونصف.",
             accent=TEAL,
-            width=5.25,
-            min_height=1.45,
-            height_budget=2.00,
+            width=2.70,
+            min_height=3.60,
+            height_budget=3.90,
             title_size=38,
             body_size=38,
             opacity=0.84,
             accent_bar="right",
-            content_align="top",
+            content_align="center",
         )
         left_card = glass_card(
             "رياض التميمي",
-            body="راحت لكتلة خدمات (واع).",
+            body="راحت لكتلة خدمات.",
             accent=VIOLET,
-            width=5.25,
-            min_height=1.45,
-            height_budget=2.00,
+            width=2.70,
+            min_height=3.60,
+            height_budget=3.90,
             title_size=38,
             body_size=38,
             opacity=0.84,
             accent_bar="right",
-            content_align="top",
+            content_align="center",
         )
         equalize_card_heights([right_card, left_card])
-        # Uniform portrait sits cleanly centered above each wide quote card
-        # so both portraits share identical dimensions and quotes never cramp.
-        darraji_p.next_to(right_card, UP, buff=0.10)
-        tamimi_p.next_to(left_card, UP, buff=0.10)
-        right_col = Group(darraji_p, right_card)
-        left_col = Group(tamimi_p, left_card)
-        grid.columns(right_col, left_col, buff=0.55, header_mob=hdr, gap=0.14, aligned_edge=DOWN)
+        # Commanding identical 2:3 portraits sit side-by-side beside each quote card
+        right_pair = rtl_row(darraji_p, right_card, buff=0.12)
+        left_pair = rtl_row(tamimi_p, left_card, buff=0.12)
+        grid.columns(right_pair, left_pair, buff=0.22, header_mob=hdr, gap=0.14, aligned_edge=DOWN)
 
         cine(
             self,
@@ -389,29 +387,29 @@ class S42VoteFirstMinister(ShotScene):
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.35,
-            height=2.95,
+            width=2.64,
+            height=3.96,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
         )
         card = glass_card(
-            "جلسة 15 تشرين الأول 2026",
+            "15 تشرين الأول 2026",
             bullets=[
-                "نال الثقة لقيادة الوزارة",
-                "وزير الاقتصاد الرقمي والحوكمة",
+                "نال الثقة بالبرلمان",
+                "الاقتصاد الرقمي والحوكمة",
             ],
             accent=GOLD,
             icon_name="bank",
-            width=7.5,
-            min_height=2.4,
-            height_budget=3.4,
+            width=7.3,
+            min_height=2.0,
+            height_budget=3.0,
             title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(portrait, card, buff=0.52, header_mob=hdr, gap=0.22)
+        grid.split(portrait, card, buff=0.48, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -455,8 +453,8 @@ class S43CvMinistries(ShotScene):
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.40,
-            height=2.95,
+            width=2.64,
+            height=3.96,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
@@ -469,12 +467,12 @@ class S43CvMinistries(ShotScene):
             ],
             orientation="vertical",
             accent=GOLD,
-            max_item_width=7.4,
+            max_item_width=6.8,
             label_size=38,
             tag_size=38,
             buff=0.16,
         )
-        grid.split(portrait, cv_tl, buff=0.52, header_mob=hdr, gap=0.20)
+        grid.split(portrait, cv_tl, buff=0.48, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -518,43 +516,32 @@ class S44CvVerdict(ShotScene):
             title_size=40,
         )
 
-        mil_card = glass_card(
+        mil_card = icon_label_block(
             "التصنيع الحربي",
-            body="ألغت المحكمة تعيينه بطعن.",
-            accent=CORAL,
+            subtitle="أُلغي تعيينه بطعن",
             icon_name="gear-fill",
-            width=4.4,
-            min_height=2.0,
-            height_budget=3.0,
-            title_size=38,
-            body_size=38,
-            opacity=0.80,
-            accent_bar="right",
+            accent=CORAL,
+            title_size=40,
+            max_width=7.0,
         )
-        adv_card = glass_card(
+        adv_card = icon_label_block(
             "مستشار السوداني",
-            body="مستشار فني حتى أيلول.",
+            subtitle="مستشار حتى أيلول",
+            icon_name="person-badge-fill",
             accent=TEAL,
-            width=4.0,
-            min_height=2.0,
-            height_budget=3.0,
-            title_size=38,
-            body_size=38,
-            opacity=0.80,
-            accent_bar="right",
+            title_size=40,
+            max_width=7.0,
         )
-        equalize_card_heights([mil_card, adv_card])
         sudani_p = framed_portrait_clean(
             "محمد شياع السوداني.png",
-            width=1.85,
-            height=float(mil_card.height),
+            width=2.64,
+            height=3.96,
             border=TEAL,
             border_width=10,
             focus=(0.5, 0.22),
         )
-        adv_pair = rtl_row(sudani_p, adv_card, buff=0.18)
-        top_row = rtl_row(mil_card, adv_pair, buff=0.30)
-        grid.place_in_body(top_row, header_mob=hdr, gap=0.16)
+        cards_stack = rtl_stack(mil_card, adv_card, buff=0.38, aligned_edge=RIGHT)
+        grid.split(cards_stack, sudani_p, buff=0.48, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -562,6 +549,7 @@ class S44CvVerdict(ShotScene):
             [
                 (hdr, "right", "s44.digital"),
                 (mil_card, "right", "s44.military"),
-                (adv_pair, "up", "s44.adviser"),
+                (adv_card, "up", "s44.adviser"),
+                (sudani_p, "grow", "s44.adviser"),
             ],
         )

@@ -28,8 +28,9 @@ from chapters._helpers import (
 from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
-from components.arabic import ar_date_range
 from components import ShotScene
+from components.arabic import ar_date_range
+from components.cards import card_row
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 # ------------------------------------------------------------------ S45
@@ -83,7 +84,6 @@ class S45BoycottBlocs(ShotScene):
             title_size=40,
             body_size=38,
             opacity=0.84,
-            accent_bar="both",
             content_align="top",
         )
         grid.split(bars, others_card, buff=0.48, header_mob=hdr, gap=0.30)
@@ -132,13 +132,13 @@ class S46WhyBoycott(ShotScene):
 
         kpis = kpi_row_rtl(
             [
-                ("25/26", "وزير صُوّت له", CORAL, "bank"),
-                ("1", "حقيبة شاغرة", GOLD, "question-circle-fill"),
-                ("3", "نواب رئيس", TEAL, "people-fill"),
+                {"value": "25/26", "label": "وزير", "accent": CORAL, "value_size": 42, "label_size": 38, "width": 3.10},
+                {"value": "1", "label": "شاغرة", "accent": GOLD, "value_size": 42, "label_size": 38, "width": 3.10},
+                {"value": "3", "label": "نواب رئيس", "accent": TEAL, "value_size": 42, "label_size": 38, "width": 3.10},
             ],
-            card_width=2.90,
-            buff=0.20,
-            max_width=10.4,
+            card_width=3.10,
+            buff=0.16,
+            max_width=10.2,
             opacity=0.80,
         )
         note = icon_label_block(
@@ -147,10 +147,9 @@ class S46WhyBoycott(ShotScene):
             accent=GOLD,
             title_size=38,
             max_width=10.4,
-            icon_height=0.38,
         )
-        body = rtl_stack(kpis, note, buff=0.22, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = rtl_stack(kpis, note, buff=0.18, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
 
         cine(
             self,
@@ -208,6 +207,7 @@ class S47Attendance261(ShotScene):
             bar_height=0.20,
             row_buff=0.12,
             label_size=38,
+            is_percent=True,
         )
         body = rtl_stack(kpis, bars, buff=0.16, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
@@ -270,7 +270,7 @@ class S48BoycottersVsAbsent(ShotScene):
             icon_name="question-circle-fill",
             value_size=44,
             label_size=38,
-            width=10.2,
+            width=6.8,
             opacity=0.80,
         )
         body = rtl_stack(bars, gap_kpi, buff=0.14, aligned_edge=RIGHT)
@@ -321,24 +321,24 @@ class S49QuotaFear(ShotScene):
             "مخاوف المقاطعين",
             "المطلب المعلن",
             right_items=[
-                "درجات خاصة حزبية",
-                "توسيع باب المحاصصة",
+                "درجات خاصة",
+                "توسيع المحاصصة",
             ],
             left_items=[
-                "تقليل المناصب العليا",
-                "ضبط الإنفاق العام",
+                "تقليل المناصب",
+                "ضبط الإنفاق",
             ],
             right_accent=CORAL,
             left_accent=TEAL,
             right_icon="people-fill",
             left_icon="wallet-fill",
-            col_width=5.2,
-            min_height=2.3,
-            height_budget=3.6,
-            buff=0.48,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.9,
+            buff=0.30,
             opacity=0.80,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.26)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.16)
 
         cine(
             self,
@@ -383,8 +383,8 @@ class S50YasiriWarning(ShotScene):
 
         portrait = framed_portrait_clean(
             "هيام الياسري.png",
-            width=2.35,
-            height=2.95,
+            width=2.64,
+            height=3.96,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.24),
@@ -396,7 +396,7 @@ class S50YasiriWarning(ShotScene):
             icon_name="building-fill",
             value_size=52,
             label_size=38,
-            width=7.3,
+            width=6.8,
             opacity=0.80,
         )
         sec_kpi = kpi_badge(
@@ -406,11 +406,11 @@ class S50YasiriWarning(ShotScene):
             icon_name="diagram-3-fill",
             value_size=52,
             label_size=38,
-            width=7.3,
+            width=6.8,
             opacity=0.80,
         )
-        kpis = rtl_stack(dept_kpi, sec_kpi, buff=0.16, aligned_edge=RIGHT)
-        grid.split(portrait, kpis, buff=0.52, header_mob=hdr, gap=0.20)
+        kpis = rtl_stack(dept_kpi, sec_kpi, buff=0.14, aligned_edge=RIGHT)
+        grid.split(portrait, kpis, buff=0.48, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -521,7 +521,6 @@ class S52Number950vs590(ShotScene):
             accent=GOLD,
             title_size=38,
             max_width=10.4,
-            icon_height=0.44,
         )
         body = rtl_stack(bars, clash, buff=0.32, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.24)
@@ -587,7 +586,6 @@ class S52bStaff300to600(ShotScene):
             accent=CORAL,
             title_size=38,
             max_width=10.4,
-            icon_height=0.32,
         )
         body = rtl_stack(bars, q_note, buff=0.08, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.12)
@@ -659,7 +657,8 @@ class S53PostsBeforeBudget(ShotScene):
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(q_badge, audit_card, buff=0.48, header_mob=hdr, gap=0.28)
+        row = card_row([q_badge, audit_card], buff=0.48)
+        grid.place_in_body(row, header_mob=hdr, gap=0.26)
 
         cine(
             self,
@@ -703,15 +702,15 @@ class S53BBudgetTax10(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضريبة النقال والإنترنت",
-            kicker="مسودة الموازنة المتداولة",
+            kicker="نبيل المرسومي — مسودة الموازنة",
             accent=GOLD,
             title_size=46,
         )
 
         portrait = framed_portrait_clean(
             "نبيل المرسومي.png",
-            width=2.5,
-            height=3.1,
+            width=2.64,
+            height=3.96,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
@@ -721,9 +720,9 @@ class S53BBudgetTax10(ShotScene):
             "ضريبة مبيعات نقال وإنترنت",
             accent=TEAL,
             icon_name="wifi",
-            value_size=66,
+            value_size=64,
             label_size=38,
-            width=7.4,
+            width=6.8,
             opacity=0.80,
         )
         q_note = icon_label_block(
@@ -731,11 +730,10 @@ class S53BBudgetTax10(ShotScene):
             icon_name="question-circle-fill",
             accent=CORAL,
             title_size=38,
-            max_width=7.4,
-            icon_height=0.44,
+            max_width=6.8,
         )
-        left_stack = rtl_stack(tax_kpi, q_note, buff=0.30, aligned_edge=RIGHT)
-        grid.split(portrait, left_stack, buff=0.52, header_mob=hdr, gap=0.28)
+        left_stack = rtl_stack(tax_kpi, q_note, buff=0.28, aligned_edge=RIGHT)
+        grid.split(portrait, left_stack, buff=0.48, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -795,7 +793,6 @@ class S53ETwoBudgetDates(ShotScene):
             accent=CORAL,
             title_size=38,
             max_width=10.4,
-            icon_height=0.40,
         )
         body = rtl_stack(tl, note, buff=0.20, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
@@ -871,7 +868,8 @@ class S53FCelebrityAdFees(ShotScene):
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(norate, card, buff=0.36, header_mob=hdr, gap=0.20)
+        row = card_row([norate, card], buff=0.36)
+        grid.place_in_body(row, header_mob=hdr, gap=0.20)
 
         cine(
             self,
@@ -925,20 +923,20 @@ class S53CArticle19Retain80(ShotScene):
         card = glass_card(
             "المادة 19 · موازنة 2027",
             bullets=[
-                "تخول فرض وتعديل الرسوم",
-                "للمحافظين والوزراء والجهات",
+                "فرض وتعديل الرسوم",
+                "للمحافظين والوزراء",
             ],
             accent=GOLD,
             icon_name="bank",
-            width=6.8,
-            min_height=2.2,
-            height_budget=3.1,
+            width=7.0,
+            min_height=2.0,
+            height_budget=2.8,
             title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(gauge, card, buff=0.48, header_mob=hdr, gap=0.22)
+        grid.split(gauge, card, buff=0.44, header_mob=hdr, gap=0.16)
 
         cine(
             self,
@@ -984,11 +982,12 @@ class S53DTax20CancelledVs10(ShotScene):
                 ("أُلغيت قضائياً (أيار 2026)", 20, "20%", CORAL),
                 ("المقترحة بمسودة 2027", 10, "10%", TEAL),
             ],
-            max_value=20.0,
+            max_value=100.0,
             width=10.4,
             bar_height=0.28,
             row_buff=0.22,
             label_size=38,
+            is_percent=True,
         )
         basis = icon_label_block(
             "أساس الحساب يختلف بين النسبتين",
@@ -996,7 +995,6 @@ class S53DTax20CancelledVs10(ShotScene):
             accent=GOLD,
             title_size=38,
             max_width=10.4,
-            icon_height=0.44,
         )
         body = rtl_stack(bars, basis, buff=0.32, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.24)
