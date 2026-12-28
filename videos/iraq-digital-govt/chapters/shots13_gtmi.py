@@ -11,6 +11,7 @@ from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
     CH11_PLATES,
+    ar,
     bar_chart_rtl,
     cine_linear_hud as cine,
     gauge_rtl,
@@ -26,7 +27,7 @@ from components.arabic import ar_numeric_expr
 from components.cards import card_row
 from components.shot_helpers import _hdr_kw
 from components.tokens import C
-from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
+from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, label_plate
 
 CREAM = C.CREAM
 GTMI_1DP = f"{GTMI_IRAQ_SCORE:.1f}"
@@ -163,38 +164,38 @@ class S103Services64(ShotScene):
         cards = [
             glass_card(
                 "63.9",
-                body="الأعلى بين المحاور",
+                body="الأعلى بالمحاور",
                 accent=TEAL,
                 icon_name="list-check",
                 width=3.50,
                 min_height=2.05,
-                title_size=44,
+                title_size=40,
                 body_size=38,
-                opacity=0.80,
+                opacity=0.82,
                 content_align="top",
             ),
             glass_card(
                 "منصات",
-                body="واجهات تعمل فعلاً",
+                body="واجهات تعمل",
                 accent=SKY,
                 icon_name="display-fill",
                 width=3.50,
                 min_height=2.05,
-                title_size=42,
+                title_size=40,
                 body_size=38,
-                opacity=0.80,
+                opacity=0.82,
                 content_align="top",
             ),
             glass_card(
                 GTMI_1DP,
-                body="المتوسط العام للعراق",
+                body="متوسط العراق",
                 accent=GOLD,
                 icon_name="calculator-fill",
                 width=3.50,
                 min_height=2.05,
-                title_size=44,
+                title_size=40,
                 body_size=38,
-                opacity=0.80,
+                opacity=0.82,
                 content_align="top",
             ),
         ]
@@ -211,7 +212,7 @@ class S103Services64(ShotScene):
 
 
 class S104Enablers36(ShotScene):
-    """GovTech Enablers (~36.3/100) — crisp 3D gauge_rtl + generous-padding 5 enablers card."""
+    """GovTech Enablers (~36.3/100) — high-contrast WCAG AA 3D arc gauge + bulleted 5 enablers card."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -231,8 +232,8 @@ class S104Enablers36(ShotScene):
             max_value=100.0,
             value_text="36.3",
             is_percent=False,
-            radius=1.38,
-            stroke_width=22.0,
+            radius=1.42,
+            stroke_width=24.0,
             color=VIOLET,
             value_size=62,
             label_size=38,
@@ -240,16 +241,21 @@ class S104Enablers36(ShotScene):
         g_mob.ring.lint_ignore = True
         enablers = glass_card(
             "خمسة ممكنات",
-            body="الاستراتيجية · المؤسسات · القوانين · المهارات · الابتكار",
+            bullets=[
+                "الاستراتيجية والمؤسسات",
+                "القوانين والمهارات",
+                "الابتكار الرقمي",
+            ],
             accent=VIOLET,
             icon_name="gear-fill",
-            width=6.5,
-            min_height=2.75,
+            width=6.50,
+            min_height=3.05,
             title_size=38,
             body_size=38,
-            opacity=0.80,
+            opacity=0.84,
+            content_align="top",
         )
-        g.place_in_body(rtl_row(enablers, g_mob, buff=0.58), header_mob=hdr, gap=0.26)
+        g.place_in_body(rtl_row(enablers, g_mob, buff=0.58), header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
@@ -404,7 +410,7 @@ class S107RealProblem(ShotScene):
 
 
 class S108SaudiJordan(ShotScene):
-    """Regional GTMI 2025 comparison with clean RTL BiDi ordering on gap cards (`السعودية: +53.2`, `الأردن: +45.0`)."""
+    """Regional GTMI 2025 comparison with spacious RTL bars and clean equalized gap `kpi_badge` plaques."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -423,32 +429,30 @@ class S108SaudiJordan(ShotScene):
                 ("العراق · الفئة المتوسطة", GTMI_IRAQ_SCORE, GTMI_2DP, GOLD),
             ],
             max_value=100.0,
-            width=10.2,
+            width=10.4,
             bar_height=0.16,
-            row_buff=0.06,
+            row_buff=0.08,
             label_size=38,
         )
         gap_cards = [
-            glass_card(
-                f"السعودية {ar_numeric_expr('+53.2')}",
-                accent=GREEN,
-                width=5.40,
-                min_height=0.88,
-                title_size=38,
-                opacity=0.82,
+            label_plate(
+                ar(f"فارق السعودية: {ar_numeric_expr('+53.2')}", size=38, color=GREEN),
+                color=GREEN,
+                pad_x=0.20,
+                pad_y=0.10,
+                opacity=0.86,
             ),
-            glass_card(
-                f"الأردن {ar_numeric_expr('+45.0')}",
-                accent=SKY,
-                width=5.40,
-                min_height=0.88,
-                title_size=38,
-                opacity=0.82,
+            label_plate(
+                ar(f"فارق الأردن: {ar_numeric_expr('+45.0')}", size=38, color=SKY),
+                color=SKY,
+                pad_x=0.20,
+                pad_y=0.10,
+                opacity=0.86,
             ),
         ]
-        gaps = card_row(gap_cards, buff=0.22, aligned_edge=UP, rtl=True)
-        body = Group(chart, gaps).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.14)
+        gaps = rtl_row(*gap_cards, buff=0.18)
+        body = Group(chart, gaps).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.16)
         cine(
             self,
             p,

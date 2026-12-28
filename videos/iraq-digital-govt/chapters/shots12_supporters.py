@@ -25,7 +25,7 @@ from components.arabic import ar_numeric_expr
 from components.cards import card_row, framed_labeled_photo
 from components.shot_helpers import _hdr_kw
 from components.tokens import C
-from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
+from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET, label_plate
 
 CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
@@ -104,7 +104,7 @@ class S93ScatteredFields(ShotScene):
 
 
 class S93bAhmedKazem(ShotScene):
-    """Supporters' voice (Ahmed Kazem, Al-Sabah): 2:3 bordered portrait paired beside non-duplicated RTL quote card."""
+    """Supporters' voice (Ahmed Kazem, Al-Sabah): restored clean 2:3 portrait beside bulleted RTL quote card."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -120,14 +120,18 @@ class S93bAhmedKazem(ShotScene):
         hdr = g.header_zone("صوت المؤيدين", accent=TEAL, title_size=54)
         quote_card = glass_card(
             "أحمد كاظم",
-            body="خبير تحول رقمي بالصباح: فرصة للتنظيم بشرط صلاحيات واضحة",
+            bullets=[
+                "خبير تحول رقمي",
+                "فرصة لتنظيم الملف",
+                "بشرط صلاحيات واضحة",
+            ],
             accent=TEAL,
             icon_name="patch-check-fill",
-            width=6.80,
-            min_height=2.60,
+            width=7.10,
+            min_height=3.10,
             title_size=38,
             body_size=38,
-            opacity=0.82,
+            opacity=0.84,
             content_align="top",
         )
         portrait = framed_portrait_clean(
@@ -138,7 +142,7 @@ class S93bAhmedKazem(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        g.split(quote_card, portrait, buff=0.50, header_mob=hdr, gap=0.20)
+        g.split(quote_card, portrait, buff=0.45, header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
@@ -444,7 +448,7 @@ class S99MarketActivation(ShotScene):
 
 
 class S100CompetitorNotUnifier(ShotScene):
-    """Unifier vs competitor across the three existing digital/monetary institutions in equalized `card_row`."""
+    """Unifier vs competitor across the three existing institutions in a unified equalized `card_row`."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -459,34 +463,62 @@ class S100CompetitorNotUnifier(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=54)
-        hub = glass_card(
-            "منافسة؟",
-            body="تضعف الحجة إذا نافست الوزارة الجهات القائمة",
-            accent=GOLD,
-            icon_name="bank",
-            width=5.05,
-            min_height=2.60,
-            title_size=38,
-            body_size=38,
-            opacity=0.82,
+        cards = [
+            glass_card(
+                "الاتصالات",
+                body="البنية التحتية",
+                accent=SKY,
+                icon_name="building-fill",
+                width=3.65,
+                min_height=1.70,
+                max_height=2.20,
+                title_size=38,
+                body_size=38,
+                opacity=0.82,
+                content_align="top",
+            ),
+            glass_card(
+                "الإعلام",
+                body="التنظيم",
+                accent=VIOLET,
+                icon_name="broadcast",
+                width=3.65,
+                min_height=1.70,
+                max_height=2.20,
+                title_size=38,
+                body_size=38,
+                opacity=0.82,
+                content_align="top",
+            ),
+            glass_card(
+                "المركزي",
+                body="المدفوعات",
+                accent=TEAL,
+                icon_name="bank",
+                width=3.65,
+                min_height=1.70,
+                max_height=2.20,
+                title_size=38,
+                body_size=38,
+                opacity=0.82,
+                content_align="top",
+            ),
+        ]
+        row = card_row(cards, buff=0.08, aligned_edge=UP, rtl=True)
+        verdict = label_plate(
+            ar("منافسة الجهات القائمة تضعف الحجة", size=38, color=GOLD),
+            color=GOLD,
+            pad_x=0.34,
+            pad_y=0.14,
+            opacity=0.86,
         )
-        bodies = icon_label_list(
-            [
-                ("building-fill", "الاتصالات — البنية", None, SKY),
-                ("broadcast", "الإعلام — التنظيم", None, VIOLET),
-                ("bank", "المركزي — الدفع", None, TEAL),
-            ],
-            title_size=38,
-            max_width=6.10,
-            icon_height=0.52,
-            item_buff=0.34,
-        )
-        g.place_in_body(rtl_row(bodies, hub, buff=0.24), header_mob=hdr, gap=0.26)
+        body = Group(row, verdict).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
             hdr,
-            [(r, "rise") for r in bodies.rows] + [(hub, "pop")],
+            [(c, "rise") for c in cards] + [(verdict, "pop")],
             **_hdr_kw(g, hdr),
         )
 
