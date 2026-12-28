@@ -27,6 +27,7 @@ from episode_facts import (
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     AnnularSector,
@@ -399,13 +400,15 @@ class S80GatewaysUnavailable(ShotScene):
         r_title = ar_title("البوابات العالمية", size=38, color=VIOLET, max_width=4.6, alignment="RIGHT", strict_single_line=True)
 
         def _blocked_row(brand: str) -> VGroup:
-            row_bg = RoundedRectangle(corner_radius=0.10, width=4.55, height=0.68, fill_color=PANEL_ALT, fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.0)
             b_lbl = ar_title(brand, size=38, color=SKY, max_width=2.2, alignment="LEFT", strict_single_line=True, allow_latin=True)
-            x_circ = Circle(radius=0.20, color=CORAL, fill_color=CORAL, fill_opacity=0.22, stroke_width=2.6)
-            xl1 = Line(np.array([-0.09, 0.09, 0.0]), np.array([0.09, -0.09, 0.0]), color=CORAL, stroke_width=3.2)
-            xl2 = Line(np.array([0.09, 0.09, 0.0]), np.array([-0.09, -0.09, 0.0]), color=CORAL, stroke_width=3.2)
-            x_ic = VGroup(x_circ, xl1, xl2)
-            inner_row = VGroup(b_lbl, x_ic).arrange(RIGHT, buff=1.55).match_x(row_bg).match_y(row_bg)
+            icon_h = max(0.42, float(b_lbl.height) * 1.33)
+            half = icon_h / 2.0
+            xl1 = Line(np.array([-half, half, 0.0]), np.array([half, -half, 0.0]), color=CORAL, stroke_width=4.2)
+            xl2 = Line(np.array([half, half, 0.0]), np.array([-half, -half, 0.0]), color=CORAL, stroke_width=4.2)
+            x_ic = VGroup(xl1, xl2)
+            row_h = max(0.76, float(x_ic.height) + 0.22)
+            row_bg = RoundedRectangle(corner_radius=0.10, width=4.55, height=row_h, fill_color=PANEL_ALT, fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.0)
+            inner_row = VGroup(b_lbl, x_ic).arrange(RIGHT, buff=1.55, aligned_edge=ORIGIN).match_x(row_bg).match_y(row_bg)
             return VGroup(row_bg, inner_row)
 
         stripe_row = _blocked_row("Stripe")
@@ -482,15 +485,11 @@ class S81CommissionCap(ShotScene):
         # RIGHT: Clean Boxless Official Gateway Rate Column with Slim Right Gold Accent Rule
         r_head = ar_title("الدفع بواسطة كي", size=38, color=GOLD, max_width=4.85, alignment="RIGHT", strict_single_line=True)
         r_rule = divider(color=GOLD, width=4.55, stroke_width=2.6, opacity=0.75)
-        dot1 = Circle(radius=0.10, color=TEAL, fill_color=TEAL, fill_opacity=1.0, stroke_width=0)
-        rate1 = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
-        row1 = rtl_row(dot1, rate1, buff=0.18)
+        rate1 = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=TEAL, max_width=4.55, alignment="RIGHT", strict_single_line=True)
 
-        dot2 = Circle(radius=0.10, color=CORAL, fill_color=CORAL, fill_opacity=1.0, stroke_width=0)
         intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} – {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
         rate2 = ar_title(f"دولي: {intl_range}", size=38, color=CREAM, max_width=4.55, alignment="RIGHT", strict_single_line=True)
-        row2 = rtl_row(dot2, rate2, buff=0.18)
-        r_inner = rtl_stack(r_head, r_rule, row1, row2, buff=0.30, aligned_edge=RIGHT)
+        r_inner = rtl_stack(r_head, r_rule, rate1, rate2, buff=0.30, aligned_edge=RIGHT)
         accent_rule = Line(
             UP * (r_inner.height / 2.0 + 0.16),
             DOWN * (r_inner.height / 2.0 + 0.16),
@@ -764,14 +763,13 @@ class S81d2Small(ShotScene):
 
         # LEFT: Merchant Onboarding Checklist Window (شروط الربط)
         l_head = ar_title("شروط الربط", size=38, color=SKY, max_width=5.2, alignment="RIGHT", strict_single_line=True)
-        chk_rows = VGroup()
-        chk_dots = []
-        for item_txt in ("موقع إلكتروني", "سياسة إرجاع", "تحقق ثلاثي"):
-            ck = Circle(radius=0.12, color=TEAL, fill_color=TEAL, fill_opacity=0.95, stroke_width=0)
-            lb = ar_title(item_txt, size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
-            chk_rows.add(rtl_row(ck, lb, buff=0.18))
-            chk_dots.append(ck)
-        chk_rows.arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        chk_rows = VGroup(
+            *[
+                ar_title(item_txt, size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+                for item_txt in ("موقع إلكتروني", "سياسة إرجاع", "تحقق ثلاثي")
+            ]
+        )
+        chk_rows.arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         left_col = rtl_stack(l_head, chk_rows, buff=0.24, aligned_edge=RIGHT)
 
         vdiv = _ch10_hairline(height=2.85)
@@ -788,7 +786,7 @@ class S81d2Small(ShotScene):
             scene.play(
                 slider_knob.animate.shift(RIGHT * 0.55),
                 Indicate(shield_grp, color=GREEN, scale_factor=1.14, run_time=0.95),
-                LaggedStart(*[Indicate(d, color=GOLD, scale_factor=1.45) for d in chk_dots], lag_ratio=0.20, run_time=1.05),
+                LaggedStart(*[Indicate(r, color=TEAL, scale_factor=1.06) for r in chk_rows], lag_ratio=0.20, run_time=1.05),
             )
             scene.play(slider_knob.animate.shift(LEFT * 0.55), run_time=0.45)
 
@@ -866,18 +864,16 @@ class S82EcommerceSystem(ShotScene):
 
         # Top E-Commerce Storefront Browser Bar
         store_bar = RoundedRectangle(corner_radius=0.14, width=10.68, height=0.76, fill_color=PANEL_BG, fill_opacity=0.94, stroke_color=TEAL, stroke_width=2.6)
-        s_dots = VGroup(Dot(radius=0.06, color=CORAL), Dot(radius=0.06, color=GOLD), Dot(radius=0.06, color=TEAL)).arrange(RIGHT, buff=0.10)
         plat_band = ar_title(
             "متاجر: WooCommerce · Shopify",
             size=38,
             color=TEAL,
-            max_width=8.8,
-            alignment="RIGHT",
+            max_width=9.8,
+            alignment="CENTER",
             strict_single_line=True,
             allow_latin=True,
-        )
-        bar_inner = VGroup(s_dots, plat_band).arrange(RIGHT, buff=1.40).match_x(store_bar).match_y(store_bar)
-        store_hub = VGroup(store_bar, bar_inner)
+        ).match_x(store_bar).match_y(store_bar)
+        store_hub = VGroup(store_bar, plat_band)
 
         # 4 Connected Regulatory Circuit Modules (2x2)
         mod_specs = [
@@ -889,11 +885,9 @@ class S82EcommerceSystem(ShotScene):
         modules = []
         for title_txt, desc_txt, col in mod_specs:
             box = RoundedRectangle(corner_radius=0.14, width=5.15, height=1.28, fill_color=PANEL_BG, fill_opacity=0.90, stroke_color=col, stroke_width=2.6)
-            led = Circle(radius=0.11, color=col, fill_color=col, fill_opacity=0.95, stroke_width=0)
-            t_mob = ar_title(title_txt, size=38, color=col, max_width=4.2, alignment="RIGHT", strict_single_line=True)
+            t_mob = ar_title(title_txt, size=38, color=col, max_width=4.4, alignment="RIGHT", strict_single_line=True)
             d_mob = ar_title(desc_txt, size=38, color=CREAM, max_width=4.4, alignment="RIGHT", strict_single_line=True)
-            hdr_line = rtl_row(led, t_mob, buff=0.16)
-            col_in = rtl_stack(hdr_line, d_mob, buff=0.08, aligned_edge=RIGHT).match_x(box).match_y(box)
+            col_in = rtl_stack(t_mob, d_mob, buff=0.08, aligned_edge=RIGHT).match_x(box).match_y(box)
             modules.append(VGroup(box, col_in))
 
         row_top = rtl_row(modules[0], modules[1], buff=0.38)
@@ -949,14 +943,13 @@ class S83NoDisputeMechanism(ShotScene):
         r_in.match_x(r_node).match_y(r_node)
         merchant = VGroup(r_node, r_in)
 
-        # CENTER: Broken Escrow Bridge with Glowing Coral '?' Gap
+        # CENTER: Broken Escrow Bridge with Un-circled Glowing Coral '?' Gap
         seg_r = Line(RIGHT * 1.35, RIGHT * 0.42, color=GOLD, stroke_width=5.5)
         seg_l = Line(LEFT * 1.35, LEFT * 0.42, color=SKY, stroke_width=5.5)
-        gap_ring = Circle(radius=0.42, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.96, stroke_width=3.6)
-        gap_q = ar("؟", size=54, color=CORAL).match_x(gap_ring).match_y(gap_ring)
+        gap_q = ar("؟", size=64, color=CORAL)
         pkt_r = Dot(point=seg_r.point_from_proportion(0.5), radius=0.09, color=GOLD)
         pkt_l = Dot(point=seg_l.point_from_proportion(0.5), radius=0.09, color=SKY)
-        bridge = VGroup(seg_r, seg_l, gap_ring, gap_q, pkt_r, pkt_l)
+        bridge = VGroup(seg_r, seg_l, gap_q, pkt_r, pkt_l)
 
         l_node = RoundedRectangle(corner_radius=0.16, width=box_w, height=box_h, fill_color=PANEL_BG, fill_opacity=0.92, stroke_color=SKY, stroke_width=3.0)
         l_in.match_x(l_node).match_y(l_node)
@@ -971,8 +964,8 @@ class S83NoDisputeMechanism(ShotScene):
                 MoveAlongPath(pkt_l, seg_l, run_time=0.95, rate_func=EASE.enter),
             )
             scene.play(
-                Flash(gap_ring.get_center(), color=CORAL, line_length=0.26, flash_radius=0.52, run_time=0.65),
-                Indicate(gap_ring, color=CORAL, scale_factor=1.24, run_time=0.75),
+                Flash(gap_q.get_center(), color=CORAL, line_length=0.26, flash_radius=0.52, run_time=0.65),
+                Indicate(gap_q, color=CORAL, scale_factor=1.24, run_time=0.75),
             )
 
         cine(self, p, None, [hdr, merchant, bridge, buyer], motion=go)
