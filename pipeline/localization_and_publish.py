@@ -97,31 +97,45 @@ MIN_CAPTION_DUR_S = 0.833
 MAX_CAPTION_DUR_S = 7.0
 MIN_CAPTION_GAP_S = 0.083
 
-# Canonical 16:9 pre-upload verification profiles (YouTube 8K60 H.264, Facebook 1080p60 H.264,
-# plus legacy YouTube 4K60 VP9 watch/upload verification for backward compatibility).
+# Canonical 16:9 pre-upload verification profiles:
+# - YouTube 8K60 HDR: H.265 / HEVC Main 10 (libx265, BT.2100-3 PQ/HLG; H.264 BT.709 SDR fallback)
+# - Facebook 1080p60 SDR: H.264 High@L4.2 (libx264, BT.709; HEVC also accepted)
+# - Legacy YouTube 4K60 VP9 verification for backward compatibility.
+# Note: AV1 is NEVER a preferred upload codec for YouTube or Facebook (playback transcoding only).
 PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
     "youtube-8k60": {
         "platform": "YouTube",
         "width": 7680,
         "height": 4320,
-        "codecs": ("h264", "avc1"),
-        "codec_label": "H.264 (h264/avc1)",
+        "codecs": ("hevc", "hvc1", "hev1", "h265", "h264", "avc1"),
+        "preferred_codec": "hevc",
+        "codec_label": "H.265 / HEVC Main 10 (hevc/hvc1; H.264 SDR fallback; do NOT upload AV1)",
         "min_fps": MIN_FPS,
         "color": REQUIRED_COLOR,
+        "hdr_color_primaries": "bt2020",
+        "hdr_color_space": "bt2020nc",
+        "hdr_color_transfers": ("smpte2084", "arib-std-b67"),
         "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
-        "fix_codec": "Encode with `-c:v libx264 -profile:v high -level 6.2 -pix_fmt yuv420p`.",
+        "fix_codec": (
+            "Encode with `-c:v libx265 -tag:v hvc1 -profile:v main10 -pix_fmt yuv420p10le` "
+            "(canonical YouTube 8K60 HDR; do NOT upload AV1)."
+        ),
         "fix_resolution": "Export canonical YouTube master at native 7680x4320 (8K60 16:9).",
     },
     "facebook-1080p60": {
         "platform": "Facebook",
         "width": 1920,
         "height": 1080,
-        "codecs": ("h264", "avc1"),
-        "codec_label": "H.264 (h264/avc1)",
+        "codecs": ("h264", "avc1", "hevc", "hvc1", "hev1"),
+        "preferred_codec": "h264",
+        "codec_label": "H.264 High@L4.2 (h264/avc1; HEVC also accepted; do NOT upload AV1)",
         "min_fps": MIN_FPS,
         "color": REQUIRED_COLOR,
         "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
-        "fix_codec": "Encode with `-c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p`.",
+        "fix_codec": (
+            "Encode with `-c:v libx264 -profile:v high -level 4.2 -pix_fmt yuv420p` "
+            "(canonical Facebook 1080p60 SDR; do NOT upload AV1)."
+        ),
         "fix_resolution": "Export canonical Facebook master at native 1920x1080 (1080p60 16:9).",
     },
     "youtube-4k60-vp9": {
@@ -1767,10 +1781,11 @@ def _resolve_pre_upload_profile(
             raise ValueError(f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported})")
         return norm
 
+    is_hevc = codec_name in {"hevc", "h265", "hvc1", "hev1"} or codec_tag.startswith(("hvc1", "hev1", "hevc"))
     is_h264 = codec_name in {"h264", "avc", "avc1"} or codec_tag.startswith(("avc1", "h264"))
-    if is_h264 and (width, height) == (7680, 4320):
+    if (is_hevc or is_h264) and (width, height) == (7680, 4320):
         return "youtube-8k60"
-    if is_h264 and (width, height) == (1920, 1080):
+    if (is_h264 or is_hevc) and (width, height) == (1920, 1080):
         return "facebook-1080p60"
     return "youtube-4k60-vp9"
 
@@ -1873,22 +1888,53 @@ def verify_master_export(
         cp = str(video_stream.get("color_primaries") or "").strip().lower()
         ct = str(video_stream.get("color_transfer") or "").strip().lower()
         cr = str(video_stream.get("color_range") or "").strip().lower()
-        req_color = str(spec["color"])
         req_range = "tv"
-        color_ok = cs == req_color and cp == req_color and ct == req_color and cr == req_range
-        checks["color_bt709"] = {
-            "color_space": cs or None,
-            "color_primaries": cp or None,
-            "color_transfer": ct or None,
-            "color_range": cr or None,
-            "ok": color_ok,
-        }
-        if not color_ok:
-            errors.append(
-                f"Color metadata must be {req_color} (space/primaries/transfer) with color_range={req_range!r}, "
-                f"got space={cs!r}, primaries={cp!r}, transfer={ct!r}, range={cr!r}."
+        is_hdr_youtube = (
+            resolved_profile == "youtube-8k60"
+            and (
+                codec_name in {"hevc", "h265"}
+                or codec_tag.startswith(("hvc1", "hev1"))
+                or cp == "bt2020"
             )
-            fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
+        )
+        if is_hdr_youtube:
+            hdr_transfers = tuple(spec.get("hdr_color_transfers") or ("smpte2084", "arib-std-b67"))  # type: ignore[arg-type]
+            color_ok = (
+                cs == str(spec.get("hdr_color_space") or "bt2020nc")
+                and cp == str(spec.get("hdr_color_primaries") or "bt2020")
+                and ct in hdr_transfers
+                and cr == req_range
+            )
+            checks["color_bt2100_3"] = {
+                "color_space": cs or None,
+                "color_primaries": cp or None,
+                "color_transfer": ct or None,
+                "color_range": cr or None,
+                "ok": color_ok,
+            }
+            if not color_ok:
+                errors.append(
+                    f"YouTube 8K60 HDR color metadata must be ITU-R BT.2100-3 "
+                    f"(space='bt2020nc', primaries='bt2020', transfer in {list(hdr_transfers)}, range={req_range!r}), "
+                    f"got space={cs!r}, primaries={cp!r}, transfer={ct!r}, range={cr!r}."
+                )
+                fixes.append("Pass `-colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084 -color_range tv`.")
+        else:
+            req_color = str(spec["color"])
+            color_ok = cs == req_color and cp == req_color and ct == req_color and cr == req_range
+            checks["color_bt709"] = {
+                "color_space": cs or None,
+                "color_primaries": cp or None,
+                "color_transfer": ct or None,
+                "color_range": cr or None,
+                "ok": color_ok,
+            }
+            if not color_ok:
+                errors.append(
+                    f"Color metadata must be {req_color} (space/primaries/transfer) with color_range={req_range!r}, "
+                    f"got space={cs!r}, primaries={cp!r}, transfer={ct!r}, range={cr!r}."
+                )
+                fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
 
     if audio_stream is None:
         errors.append("No audio stream found in container.")

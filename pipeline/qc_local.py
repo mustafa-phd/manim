@@ -392,9 +392,11 @@ EXPORT_QC_PROFILES = {
     "youtube-8k60": {
         "name": "youtube-8k60",
         "color_standard": "ITU-R BT.2100-3",
+        "color_management": "ACES 2.0 Output Transform (zscale BT.2100-3 PQ fallback)",
         "hdr": True,
         "codec_name": "hevc",
         "profile": "Main 10",
+        "optional_mezzanine_codec": "prores",
         "pix_fmt": "yuv420p10le",
         "color_space": "bt2020nc",
         "color_primaries": "bt2020",
@@ -406,30 +408,6 @@ EXPORT_QC_PROFILES = {
         "level": 186,
         "min_bitrate_mbps": 2.0,
         "target_bitrate_mbps": 80.0,
-        "max_bitrate_mbps": 132.0,
-        "audio_sample_rate": 48000,
-        "loudness_lufs": -14.0,
-        "loudness_tolerance_lu": 1.0,
-        "true_peak_max_dbtp": -1.0,
-    },
-    "youtube-8k60-av1": {
-        "name": "youtube-8k60-av1",
-        "color_standard": "ITU-R BT.2100-3",
-        "color_management": "ACES 2.0 Output Transform (zscale BT.2100-3 PQ fallback)",
-        "hdr": True,
-        "codec_name": "av1",
-        "profile": "Main",
-        "pix_fmt": "yuv420p10le",
-        "color_space": "bt2020nc",
-        "color_primaries": "bt2020",
-        "color_transfers": ("smpte2084", "arib-std-b67"),
-        "color_range": "tv",
-        "width": 7680,
-        "height": 4320,
-        "fps": 60,
-        "level": 18,
-        "min_bitrate_mbps": 2.0,
-        "target_bitrate_mbps": 60.0,
         "max_bitrate_mbps": 132.0,
         "audio_sample_rate": 48000,
         "loudness_lufs": -14.0,
@@ -515,12 +493,9 @@ EXPORT_QC_PROFILE_ALIASES = {
     "youtube-8k": "youtube-8k60",
     "youtube-hdr": "youtube-8k60",
     "youtube-8k60-hdr": "youtube-8k60",
+    "youtube-hevc": "youtube-8k60",
+    "youtube-h265": "youtube-8k60",
     "8k": "youtube-8k60",
-    "youtube-8k60-av1": "youtube-8k60-av1",
-    "youtube-av1": "youtube-8k60-av1",
-    "youtube-8k-av1": "youtube-8k60-av1",
-    "8k-av1": "youtube-8k60-av1",
-    "av1-hdr": "youtube-8k60-av1",
     "youtube-8k60-vvc": "youtube-8k60-vvc",
     "youtube-vvc": "youtube-8k60-vvc",
     "youtube-8k-vvc": "youtube-8k60-vvc",
@@ -2393,21 +2368,22 @@ def inspect_color_management_readiness(*, ocio_config=None, aces2_lut_path=None)
 
 
 def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Report availability of production HDR codecs (AV1 10-bit `libsvtav1`, HEVC Main 10 `libx265`)
-    and experimental VVC (H.266 / `libvvenc`) with fallback policy."""
+    """Report availability of canonical YouTube 8K60 HDR upload codec (H.265 / HEVC Main 10 `libx265`)
+    and experimental VVC (H.266 / `libvvenc`) with upload fallback policy (never preferring AV1 for upload)."""
     try:
         from pipeline import audio_master as am_mod
     except ImportError:
         import audio_master as am_mod  # type: ignore[no-redef]
 
-    has_av1 = am_mod.ffmpeg_supports_libsvtav1(timeout=timeout)
     has_hevc = am_mod.ffmpeg_supports_libx265(timeout=timeout)
     has_vvc = am_mod.ffmpeg_supports_libvvenc(timeout=timeout)
     return {
-        "av1_10bit": {"encoder": "libsvtav1", "available": has_av1},
-        "hevc_main10": {"encoder": "libx265", "available": has_hevc},
+        "hevc_main10": {"encoder": "libx265", "available": has_hevc, "canonical_youtube_upload": True},
         "vvc_h266_experimental": {"encoder": "libvvenc", "available": has_vvc, "experimental": True},
-        "youtube_fallback_chain": ("libsvtav1", "libx265"),
+        "av1_upload_preferred": False,
+        "youtube_fallback_chain": ("libx265",),
+        "youtube_optional_mezzanine": "prores_ks",
+        "facebook_canonical_codec": "libx264",
     }
 
 

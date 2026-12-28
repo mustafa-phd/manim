@@ -939,11 +939,11 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     """
     m = str(mode or "preview").strip().lower()
     p = str(profile or "").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-av1", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
         return "8k"
     if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
         return "1080p"
-    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-av1", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-av1", "youtube-8k-vvc", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-av1", "youtube-vvc", "youtube-sdr", "8k", "8k-av1", "8k-vvc", "8k-sdr", "av1-hdr", "vvc-hdr", "h266"):
+    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-vvc", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-hevc", "youtube-h265", "youtube-vvc", "youtube-sdr", "8k", "8k-vvc", "8k-sdr", "vvc-hdr", "h266"):
         return "8k"
     if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
@@ -1071,7 +1071,8 @@ def resolve_experimental_video_codec(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> dict[str, Any]:
     """Resolve video codec with experimental VVC (H.266 / `libvvenc`) readiness and clean
-    fallback to AV1 10-bit (`libsvtav1`) / HEVC Main 10 (`libx265`) for YouTube HDR or H.264 for Facebook SDR."""
+    fallback to H.265 / HEVC Main 10 (`libx265`) for YouTube 8K60 HDR or H.264 High@L4.2
+    (`libx264`) for Facebook 1080p60 SDR. Never selects AV1 for YouTube/Facebook uploads."""
     spec = audio_master.get_export_profile(profile_name)
     if not bool(spec.get("hdr")):
         return {
@@ -1080,10 +1081,10 @@ def resolve_experimental_video_codec(
             "codec_name": str(spec["codec_name"]),
             "experimental": False,
             "fallback_used": False,
+            "av1_upload_preferred": False,
             "reason": f"SDR BT.709 profile {spec['name']!r} requires {spec['video_codec']}",
         }
     has_vvenc = audio_master.ffmpeg_supports_libvvenc(timeout=timeout)
-    has_av1 = audio_master.ffmpeg_supports_libsvtav1(timeout=timeout)
     has_hevc = audio_master.ffmpeg_supports_libx265(timeout=timeout)
     wants_vvc = prefer_vvc or str(spec.get("video_codec")) == "libvvenc"
     if wants_vvc and not platform_ingest_safe and has_vvenc:
@@ -1093,24 +1094,25 @@ def resolve_experimental_video_codec(
             "codec_name": "vvc",
             "experimental": True,
             "fallback_used": False,
-            "capabilities": {"libvvenc": has_vvenc, "libsvtav1": has_av1, "libx265": has_hevc},
+            "av1_upload_preferred": False,
+            "capabilities": {"libvvenc": has_vvenc, "libx265": has_hevc},
             "reason": "Experimental VVC (H.266 / libvvenc) enabled for BT.2100-3 10-bit HDR",
         }
-    if has_av1:
-        fb_profile, fb_codec, fb_name = "youtube-8k60-av1", "libsvtav1", "av1"
-    else:
-        fb_profile, fb_codec, fb_name = "youtube-8k60", "libx265", "hevc"
+    fb_profile, fb_codec, fb_name = "youtube-8k60", "libx265", "hevc"
     return {
         "profile": fb_profile,
         "selected_codec": fb_codec,
         "codec_name": fb_name,
         "experimental": False,
         "fallback_used": wants_vvc,
-        "capabilities": {"libvvenc": has_vvenc, "libsvtav1": has_av1, "libx265": has_hevc},
+        "av1_upload_preferred": False,
+        "optional_mezzanine_codec": "prores_ks",
+        "capabilities": {"libvvenc": has_vvenc, "libx265": has_hevc},
         "reason": (
-            f"YouTube ingest fallback to {fb_codec} ({fb_name}) — VVC (libvvenc) reserved for experimental non-ingest targets"
+            "YouTube ingest fallback to libx265 (H.265 / HEVC Main 10) — VVC (libvvenc) reserved for "
+            "experimental non-ingest targets; AV1 is not preferred for upload"
             if wants_vvc and platform_ingest_safe
-            else f"Selected {fb_codec} ({fb_name}) for ITU-R BT.2100-3 10-bit HDR delivery"
+            else "Selected libx265 (H.265 / HEVC Main 10) as canonical YouTube 8K60 ITU-R BT.2100-3 HDR upload codec"
         ),
     }
 
@@ -3286,7 +3288,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
-    parser.add_argument("--codec", choices=["h264", "hevc", "av1", "prores"], default="h264", help="Master codec (h264 SDR, av1/hevc BT.2100-3 HDR, or prores archive).")
+    parser.add_argument("--codec", choices=["h264", "hevc", "prores"], default="h264", help="Master codec (h264 BT.709 SDR, hevc H.265 Main 10 BT.2100-3 HDR, or prores 422 HQ mezzanine).")
     parser.add_argument(
         "--profile",
         choices=(*audio_master.EXPORT_PROFILES.keys(), *audio_master.EXPORT_PROFILE_ALIASES.keys()),

@@ -230,8 +230,11 @@ BT2100_3_SVTAV1_MASTER_DISPLAY = "G(0.265,0.69)B(0.15,0.06)R(0.68,0.32)WP(0.3127
 BT2100_3_MAX_CLL = "1000,400"
 # ITU-R BT.2408 reference diffuse white nominal peak luminance (cd/m^2) for SDR -> HDR mapping
 BT2100_3_NPL_NITS = 203
-# Preferred 10-bit codecs for YouTube 8K60 ITU-R BT.2100-3 HDR delivery
-BT2100_3_PREFERRED_CODECS: tuple[str, ...] = ("av1", "hevc")
+# Canonical upload codec for YouTube 8K60 ITU-R BT.2100-3 HDR delivery:
+# H.265 / HEVC Main 10 (libx265) is primary, with Apple ProRes 422 HQ as optional mezzanine/intermediate.
+# Do NOT prefer AV1 for YouTube or Facebook uploads (platforms use AV1 for playback transcoding, not upload).
+BT2100_3_PREFERRED_CODECS: tuple[str, ...] = ("hevc",)
+BT2100_3_OPTIONAL_MEZZANINE_CODECS: tuple[str, ...] = ("prores",)
 BT2100_3_EXPERIMENTAL_CODECS: tuple[str, ...] = ("vvc",)
 BT2100_3_DYNAMIC_METADATA_STANDARD = "SMPTE ST 2094-50"
 ACES_2_0_STANDARD = "ACES 2.0 Output Transform"
@@ -263,10 +266,14 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "dynamic_metadata_standard": BT2100_3_DYNAMIC_METADATA_STANDARD,
         "preferred_codecs": BT2100_3_PREFERRED_CODECS,
         "experimental_codecs": BT2100_3_EXPERIMENTAL_CODECS,
+        "upload_codec": "hevc",
+        "upload_encoder": "libx265",
         "codec": "hevc",
-        "codec_av1": "libsvtav1",
         "codec_hevc": "libx265",
+        "optional_mezzanine_codec": "prores_ks (Apple ProRes 422 HQ)",
         "codec_vvc_experimental": "libvvenc",
+        "av1_upload_preferred": False,
+        "av1_policy": "Playback transcoding only (YouTube/Facebook); do NOT use AV1 as upload codec",
         "profile": "Main 10",
         "color_managed_transform": "zscale",
         "perceptual_qc": "VMAF (gracefully optional when libvmaf unavailable)",
@@ -278,7 +285,11 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "pix_fmt": "yuv420p",
         "bit_depth": 8,
         "color_range": "tv",
+        "upload_codec": "h264",
+        "upload_encoder": "libx264",
         "codec": "h264",
+        "accepted_secondary_codecs": ("hevc",),
+        "av1_upload_preferred": False,
         "profile": "High",
         "level": "4.2",
         "bitrate_mbps_range": (10, 12),
@@ -420,6 +431,7 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "hdr_static_metadata_standard": "SMPTE ST 2086",
         "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
         "color_management": f"{ACES_2_0_STANDARD} (zscale BT.2100-3 PQ fallback)",
+        "optional_mezzanine_codec": "prores_ks",
         "hdr_npl": BT2100_3_NPL_NITS,
         "faststart": True,
         "audio_codec": "aac",
@@ -432,77 +444,6 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "true_peak_dbtp": -1.0,
         "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60.mp4",
     },
-    "youtube-8k60-av1": {
-        "name": "youtube-8k60-av1",
-        "platform": "youtube",
-        "aspect_ratio": "16:9",
-        "color_standard": BT2100_3_STANDARD,
-        "hdr": True,
-        "width": 7680,
-        "height": 4320,
-        "resolution": "7680x4320",
-        "fps": 60,
-        "scan_type": "progressive",
-        "interlaced": False,
-        "video_codec": "libsvtav1",
-        "codec_name": "av1",
-        "video_tag": "av01",
-        "video_profile": "main",
-        "ffprobe_profile": "Main",
-        "video_level": "6.2",
-        "ffprobe_level": 18,
-        "entropy_coding": "cabac",
-        "coder": 1,
-        "pix_fmt": "yuv420p10le",
-        "rate_control_mode": "constrained_vbr",
-        "supports_two_pass": True,
-        "video_bitrate": "60M",
-        "min_bitrate_floor": "2M",
-        "qc_min_bitrate_mbps": 2.0,
-        "qc_max_bitrate_mbps": 132.0,
-        "maxrate": "100M",
-        "bufsize": "120M",
-        "video_bitrate_mbps": 60,
-        "maxrate_mbps": 100,
-        "bufsize_mbps": 120,
-        "bitrate_rationale": (
-            "YouTube 8K60 ITU-R BT.2100-3 10-bit AV1 (libsvtav1 Main) HDR delivery uses a 60 Mbps "
-            "Constrained VBR target (100 Mbps maxrate, 120 Mbps 2s VBV buffer) with SMPTE ST 2086 "
-            "mastering display and content light level OBU metadata for superior 8K60 perceptual efficiency."
-        ),
-        "gop_seconds": 2,
-        "gop_frames": 120,
-        "closed_gop": True,
-        "sc_threshold": 0,
-        "b_frames": 2,
-        "refs": 3,
-        "tune": "animation",
-        "aq_mode": 2,
-        "deblock": "1,1",
-        "preset": "6",
-        "color_space": "bt2020nc",
-        "color_primaries": "bt2020",
-        "color_trc": "smpte2084",
-        "valid_color_transfers": list(BT2100_3_VALID_TRANSFERS),
-        "color_range": "tv",
-        "hdr_master_display": BT2100_3_MASTER_DISPLAY,
-        "hdr_svtav1_master_display": BT2100_3_SVTAV1_MASTER_DISPLAY,
-        "hdr_max_cll": BT2100_3_MAX_CLL,
-        "hdr_static_metadata_standard": "SMPTE ST 2086",
-        "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
-        "color_management": f"{ACES_2_0_STANDARD} (zscale BT.2100-3 PQ fallback)",
-        "hdr_npl": BT2100_3_NPL_NITS,
-        "faststart": True,
-        "audio_codec": "aac",
-        "audio_profile": "aac_low",
-        "audio_bitrate": "384k",
-        "audio_sample_rate": 48000,
-        "audio_channels": 2,
-        "loudness_standard": "youtube",
-        "loudness_lufs": -14.0,
-        "true_peak_dbtp": -1.0,
-        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_av1.mp4",
-    },
     "youtube-8k60-vvc": {
         "name": "youtube-8k60-vvc",
         "platform": "youtube",
@@ -511,8 +452,8 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "color_management": f"{ACES_2_0_STANDARD} (zscale BT.2100-3 PQ fallback)",
         "hdr": True,
         "experimental": True,
-        "fallback_profile": "youtube-8k60-av1",
-        "fallback_codecs": ("libsvtav1", "libx265"),
+        "fallback_profile": "youtube-8k60",
+        "fallback_codecs": ("libx265",),
         "width": 7680,
         "height": 4320,
         "resolution": "7680x4320",
@@ -542,8 +483,8 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "bufsize_mbps": 100,
         "bitrate_rationale": (
             "Experimental VVC (H.266 / libvvenc Main 10) ITU-R BT.2100-3 8K60 HDR mastering profile "
-            "(50 Mbps target, 85 Mbps maxrate); automatically falls back to AV1 10-bit (libsvtav1) or "
-            "HEVC Main 10 (libx265) when libvvenc is unavailable or YouTube ingest requires AV1/HEVC."
+            "(50 Mbps target, 85 Mbps maxrate); automatically falls back to H.265 / HEVC Main 10 "
+            "(libx265) when libvvenc is unavailable or YouTube ingest requires HEVC (never AV1 upload)."
         ),
         "gop_seconds": 2,
         "gop_frames": 120,
@@ -653,6 +594,7 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "interlaced": False,
         "video_codec": "libx264",
         "codec_name": "h264",
+        "accepted_secondary_codecs": ("hevc",),
         "video_profile": "high",
         "ffprobe_profile": "High",
         "video_level": "4.2",
@@ -711,12 +653,9 @@ EXPORT_PROFILE_ALIASES: dict[str, str] = {
     "youtube_8k60": "youtube-8k60",
     "youtube-hdr": "youtube-8k60",
     "youtube-8k60-hdr": "youtube-8k60",
+    "youtube-hevc": "youtube-8k60",
+    "youtube-h265": "youtube-8k60",
     "8k": "youtube-8k60",
-    "youtube-av1": "youtube-8k60-av1",
-    "youtube-8k-av1": "youtube-8k60-av1",
-    "youtube_8k60_av1": "youtube-8k60-av1",
-    "8k-av1": "youtube-8k60-av1",
-    "av1-hdr": "youtube-8k60-av1",
     "youtube-vvc": "youtube-8k60-vvc",
     "youtube-8k-vvc": "youtube-8k60-vvc",
     "youtube_8k60_vvc": "youtube-8k60-vvc",
@@ -4292,20 +4231,25 @@ def get_export_profile(
     video_codec: str | None = None,
 ) -> dict[str, object]:
     """Return a deep copy of a canonical main 16:9 export profile specification
-    (`youtube-8k60` [HEVC Main 10 BT.2100-3 HDR], `youtube-8k60-av1` [10-bit AV1 BT.2100-3 HDR],
-    `youtube-8k60-sdr`, or `facebook-1080p60`)."""
+    (`youtube-8k60` [H.265 / HEVC Main 10 BT.2100-3 HDR], `youtube-8k60-vvc` [experimental VVC],
+    `youtube-8k60-sdr` [H.264 BT.709 SDR], or `facebook-1080p60` [H.264 High@L4.2 BT.709 SDR]).
+    AV1 is explicitly disallowed as a YouTube/Facebook upload codec."""
     key = str(profile_name or "").strip().lower()
     canonical = EXPORT_PROFILE_ALIASES.get(key, key)
     if canonical in EXPORT_PROFILES:
         if video_codec is not None:
             vc = str(video_codec).strip().lower()
-            if vc in {"av1", "libsvtav1"} and canonical in {"youtube-8k60", "youtube-8k60-vvc"}:
-                canonical = "youtube-8k60-av1"
-            elif vc in {"hevc", "h265", "libx265"} and canonical in {"youtube-8k60-av1", "youtube-8k60-vvc"}:
+            if vc in {"av1", "libsvtav1", "libaom-av1"}:
+                raise ValueError(
+                    f"AV1 ({video_codec!r}) is NOT a preferred upload codec for YouTube or Facebook "
+                    "(platforms use AV1 for playback transcoding); use H.265 / HEVC Main 10 ('hevc'/'libx265') "
+                    "for YouTube 8K60 HDR or H.264 High@L4.2 ('h264'/'libx264') for Facebook 1080p60 SDR."
+                )
+            if vc in {"hevc", "h265", "libx265"} and canonical == "youtube-8k60-vvc":
                 canonical = "youtube-8k60"
-            elif vc in {"vvc", "h266", "libvvenc"} and canonical in {"youtube-8k60", "youtube-8k60-av1"}:
+            elif vc in {"vvc", "h266", "libvvenc"} and canonical == "youtube-8k60":
                 canonical = "youtube-8k60-vvc"
-            elif vc not in {"av1", "libsvtav1", "hevc", "h265", "libx265", "vvc", "h266", "libvvenc", "h264", "libx264"}:
+            elif vc not in {"hevc", "h265", "libx265", "vvc", "h266", "libvvenc", "h264", "libx264"}:
                 raise ValueError(f"Unsupported video_codec override {video_codec!r}")
         spec = copy.deepcopy(EXPORT_PROFILES[canonical])
         if hdr_transfer is not None:
@@ -5341,13 +5285,7 @@ def export_for_profile(
             if not ffmpeg_supports_libvvenc(timeout=probe_timeout):
                 raise RuntimeError(
                     f"Experimental VVC (H.266) profile {spec['name']!r} requires FFmpeg with `libvvenc`; "
-                    "fall back to `youtube-8k60-av1` (libsvtav1) or `youtube-8k60` (libx265)."
-                )
-        elif req_codec == "libsvtav1":
-            if not ffmpeg_supports_libsvtav1(timeout=probe_timeout):
-                raise RuntimeError(
-                    f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with `libsvtav1` "
-                    "for 10-bit AV1 HDR encoding."
+                    "fall back to `youtube-8k60` (libx265 H.265 / HEVC Main 10)."
                 )
         elif not ffmpeg_supports_libx265(timeout=probe_timeout):
             raise RuntimeError(
@@ -6147,7 +6085,7 @@ __all__ = [
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS",
     "BT2100_3_STANDARD", "BT2100_3_VALID_TRANSFERS", "BT2100_3_TRANSFER_ALIASES",
     "BT2100_3_PQ_COLOR_FLAGS", "BT2100_3_HLG_COLOR_FLAGS",
-    "BT2100_3_MASTER_DISPLAY", "BT2100_3_SVTAV1_MASTER_DISPLAY", "BT2100_3_MAX_CLL", "BT2100_3_NPL_NITS", "BT2100_3_PREFERRED_CODECS",
+    "BT2100_3_MASTER_DISPLAY", "BT2100_3_SVTAV1_MASTER_DISPLAY", "BT2100_3_MAX_CLL", "BT2100_3_NPL_NITS", "BT2100_3_PREFERRED_CODECS", "BT2100_3_OPTIONAL_MEZZANINE_CODECS",
     "BT2100_3_EXPERIMENTAL_CODECS", "BT2100_3_DYNAMIC_METADATA_STANDARD",
     "ACES_2_0_STANDARD", "ACES_2_0_DRT", "ACES_2_0_FALLBACK_TRANSFORM",
     "EXPERIMENTAL_AUDIO_CODEC", "PLATFORM_DELIVERY_AUDIO_CODEC",

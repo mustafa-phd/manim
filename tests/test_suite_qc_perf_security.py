@@ -1488,12 +1488,45 @@ def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
     qc_dyn = qc_local.evaluate_export_media(probe_hdr, hdr_side_data=sd_dynamic, profile="youtube-8k60")
     assert qc_dyn["checks"]["hdr_smpte_st_2094_50"]["actual"]["present"] is True
 
-    # 4. Experimental VVC (H.266) QC profile & codec readiness report
+    # 4. Experimental VVC (H.266) QC profile & codec readiness report (H.265/HEVC for YouTube, H.264 for Facebook; NO AV1 upload)
     vvc_prof = qc_local._resolve_export_qc_profile("youtube-8k60-vvc")
     assert vvc_prof["codec_name"] == "vvc" and vvc_prof["experimental"] is True
     codec_caps = qc_local.detect_experimental_video_codecs()
     assert codec_caps["vvc_h266_experimental"]["encoder"] == "libvvenc"
-    assert codec_caps["youtube_fallback_chain"] == ("libsvtav1", "libx265")
+    assert codec_caps["youtube_fallback_chain"] == ("libx265",)
+    assert codec_caps["av1_upload_preferred"] is False
+    assert codec_caps["facebook_canonical_codec"] == "libx264"
+    # Verify QC rejects AV1 upload for YouTube 8K60 HDR and Facebook 1080p60 SDR
+    probe_av1_yt = {
+        "streams": [
+            {**probe_hdr["streams"][0], "codec_name": "av1", "profile": "Main"},
+            probe_hdr["streams"][1],
+        ],
+        "format": {"duration": "2.0"},
+    }
+    qc_av1_yt = qc_local.evaluate_export_media(probe_av1_yt, hdr_side_data=sd_static, profile="youtube-8k60")
+    assert qc_av1_yt["ok"] is False and qc_av1_yt["checks"]["video_codec"]["ok"] is False
+    probe_fb_h264 = {
+        "streams": [
+            {
+                "codec_type": "video", "codec_name": "h264", "profile": "High", "level": 42,
+                "pix_fmt": "yuv420p", "width": 1920, "height": 1080,
+                "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "field_order": "progressive",
+                "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
+                "color_range": "tv", "bit_rate": "10000000", "duration": "2.0",
+            },
+            probe_hdr["streams"][1],
+        ],
+        "format": {"duration": "2.0"},
+    }
+    qc_fb_ok = qc_local.evaluate_export_media(probe_fb_h264, profile="facebook-1080p60")
+    assert qc_fb_ok["ok"] is True and qc_fb_ok["checks"]["video_codec"]["ok"] is True
+    probe_fb_av1 = {
+        "streams": [{**probe_fb_h264["streams"][0], "codec_name": "av1"}, probe_hdr["streams"][1]],
+        "format": {"duration": "2.0"},
+    }
+    qc_fb_av1 = qc_local.evaluate_export_media(probe_fb_av1, profile="facebook-1080p60")
+    assert qc_fb_av1["ok"] is False and qc_fb_av1["checks"]["video_codec"]["ok"] is False
 
     # 5. JXL & AVIF image format inspection (preserving PNG for clips/ and thumbnails/)
     exp_dir = tmp_path / "plates"
