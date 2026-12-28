@@ -149,9 +149,9 @@ youtube-8k60:
 		SRC_ARGS="--video $(VIDEO)"; \
 	elif [ -z "$(MASTER)" ]; then \
 		if [ "$(EPISODE)" = "iraq-digital-govt" ] || [ -z "$(EPISODE)" ]; then \
-			MEZZ_BASE="build/ministry_digital_economy_master_mezzanine"; \
+			MEZZ_BASE="build/ministry_digital_economy_master_mezzanine_8k"; \
 		else \
-			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine"; \
+			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine_8k"; \
 		fi; \
 		if [ -f "$$MEZZ_BASE.mkv" ]; then \
 			SRC_ARGS="--video $$MEZZ_BASE.mkv"; \
@@ -185,9 +185,9 @@ facebook-1080p60:
 		SRC_ARGS="--video $(VIDEO)"; \
 	elif [ -z "$(MASTER)" ]; then \
 		if [ "$(EPISODE)" = "iraq-digital-govt" ] || [ -z "$(EPISODE)" ]; then \
-			MEZZ_BASE="build/ministry_digital_economy_master_mezzanine"; \
+			MEZZ_BASE="build/ministry_digital_economy_master_mezzanine_4k"; \
 		else \
-			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine"; \
+			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine_4k"; \
 		fi; \
 		if [ -f "$$MEZZ_BASE.mkv" ]; then \
 			SRC_ARGS="--video $$MEZZ_BASE.mkv"; \

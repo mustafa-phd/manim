@@ -606,3 +606,154 @@ def test_wave30b_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path)
     assert "TTS_MASTERING" in mk and "VOICE_PCM" in mk
 
 
+def test_wave30h_audio_containment_cli_parity_stereo_wav_and_mezzanine_isolation(tmp_path: Path, monkeypatch):
+    """Wave 30H: fixes for insights 9fdb508d (containment, CLI parity, stereo WAV) and b1c05d39 (4K/8K mezzanine)."""
+    import argparse
+    import wave
+
+    # 1. Raw PCM voice_pcm=True must NEVER disable base_dir containment on output, music, stems, or SFX
+    sandbox = tmp_path / "sandbox"
+    outside = tmp_path / "outside"
+    sandbox.mkdir()
+    outside.mkdir()
+    vid = sandbox / "video.mp4"
+    vid.write_bytes(b"vid")
+    raw_pcm = sandbox / "voice.pcm"
+    raw_pcm.write_bytes(b"\x00\x00" * 2400)
+    in_music = sandbox / "music.wav"
+    in_music.write_bytes(b"mus")
+    out_ok = sandbox / "master.mp4"
+    out_escape = outside / "escape.mp4"
+    music_escape = outside / "escape_music.wav"
+    music_escape.write_bytes(b"mus")
+    sfx_escape = outside / "escape_sfx.wav"
+    sfx_escape.write_bytes(b"sfx")
+    tl_escape = sandbox / "timeline.json"
+    tl_escape.write_text(json.dumps({"sounds": [{"file": str(sfx_escape), "time": 1.0}]}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="outside allowed base directory"):
+        audio_master.finalize_master(
+            video_path=vid, voice_path=raw_pcm, out_path=out_escape,
+            voice_pcm=True, base_dir=sandbox,
+        )
+    with pytest.raises(ValueError, match="outside allowed base directory"):
+        audio_master.finalize_master(
+            video_path=vid, voice_path=raw_pcm, out_path=out_ok,
+            music_path=music_escape, voice_pcm=True, base_dir=sandbox,
+        )
+    with pytest.raises(ValueError, match="outside allowed base directory"):
+        audio_master.finalize_master(
+            video_path=vid, voice_path=raw_pcm, out_path=out_ok,
+            export_stems_dir=outside / "stems", voice_pcm=True, base_dir=sandbox,
+        )
+    with pytest.raises(ValueError, match="outside allowed base directory"):
+        audio_master.finalize_master(
+            video_path=vid, voice_path=raw_pcm, out_path=out_ok,
+            music_path=in_music, timeline_path=tl_escape, voice_pcm=True, base_dir=sandbox,
+        )
+
+    # 2. build_finalize_cmd <-> build_arg_parser() parity (zero SystemExit(2) mismatches)
+    fin_cmd = audio_master.build_finalize_cmd(
+        video_path=vid,
+        voice_path=raw_pcm,
+        out_path=out_ok,
+        music_path=in_music,
+        timeline_path=tl_escape,
+        profile="facebook-1080p60",
+        codec="h264",
+        crf=18,
+        preset="slow",
+        tolerance_frames=3,
+        base_dir=sandbox,
+        tts_mastering=True,
+        voice_pcm=True,
+        export_stems_dir=sandbox / "stems",
+    )
+    parser = audio_master.build_arg_parser()
+    parsed = parser.parse_args(fin_cmd[3:])
+    assert parsed.command == "finalize"
+    assert parsed.codec == "h264"
+    assert parsed.crf == 18
+    assert parsed.preset == "slow"
+    assert parsed.tolerance_frames == 3
+    assert parsed.base_dir == sandbox.resolve()
+    assert parsed.export_stems_dir == sandbox / "stems"
+    assert parsed.tts_mastering is True
+    assert parsed.voice_pcm is True
+
+    # 3. Already-mixed stereo WAV is passed as standard WAV, NOT wrapped as mono raw PCM
+    mixed_wav = sandbox / "mixed_stereo.wav"
+    with wave.open(str(mixed_wav), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(48000)
+        wf.writeframes(b"\x00\x00\x00\x00" * 4800)
+    assert audio_master._is_riff_wav_file(mixed_wav) is True
+    assert audio_master._is_riff_wav_file(raw_pcm) is False
+
+    seen_export_cmds: list[list[str]] = []
+
+    def _fake_export_run(argv, **_kw):
+        seen_export_cmds.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, stdout="1.0\n", stderr="")
+
+    monkeypatch.setattr(audio_master.subprocess, "run", _fake_export_run)
+    monkeypatch.setattr(audio_master, "probe_media_duration", lambda *_a, **_kw: 1.0)
+    audio_master.export_for_profile(
+        vid,
+        sandbox / "fb_out.mp4",
+        "facebook-1080p60",
+        audio_path=mixed_wav,
+        voice_pcm=True,
+        apply_loudnorm=False,
+    )
+    assert seen_export_cmds
+    assert any(str(mixed_wav) in c for c in seen_export_cmds)
+    assert not any("s16le" in c for c in seen_export_cmds)
+
+    # build_video._handle_profile_export omits voice_pcm when profile audio is mixed stereo WAV
+    captured_export_kwargs: dict = {}
+
+    def _fake_export_for_profile(*_a, **kwargs):
+        captured_export_kwargs.update(kwargs)
+        return {"ok": True}
+
+    monkeypatch.setattr(build_video.audio_master, "export_for_profile", _fake_export_for_profile)
+    prof_args = argparse.Namespace(
+        profile="facebook-1080p60",
+        video=str(vid),
+        out=str(sandbox / "fb_profile.mp4"),
+        voice=str(raw_pcm),
+        two_pass=False,
+        tts_mastering=False,
+        voice_pcm=True,
+    )
+    ctx_profile = {
+        "ep_dist_dir": sandbox,
+        "ep_stem": "test_ep",
+        "produced_video": vid,
+        "produced_has_audio": False,
+        "profile_audio_override": mixed_wav,
+        "profile_audio_is_mixed_wav": True,
+        "temp_intermediates": [],
+    }
+    build_video._handle_profile_export(prof_args, argparse.ArgumentParser(), ctx_profile)
+    assert not captured_export_kwargs.get("voice_pcm", False)
+    assert captured_export_kwargs["audio_path"] == mixed_wav
+
+    # 4. Separate 4K vs 8K mezzanine filenames in build_video and Makefile
+    mez_4k_ffv1 = build_video.resolve_mezzanine_path(sandbox, "iraq_digital_govt", mode="master", mezzanine_codec="ffv1")
+    mez_8k_ffv1 = build_video.resolve_mezzanine_path(sandbox, "iraq_digital_govt", mode="master-8k", mezzanine_codec="ffv1")
+    mez_4k_prores = build_video.resolve_mezzanine_path(sandbox, "iraq_digital_govt", mode="master", mezzanine_codec="prores")
+    mez_8k_prores = build_video.resolve_mezzanine_path(sandbox, "iraq_digital_govt", mode="master-8k", mezzanine_codec="prores")
+    assert mez_4k_ffv1.name == "iraq_digital_govt_master_mezzanine_4k.mkv"
+    assert mez_8k_ffv1.name == "iraq_digital_govt_master_mezzanine_8k.mkv"
+    assert mez_4k_prores.name == "iraq_digital_govt_master_mezzanine_4k.mov"
+    assert mez_8k_prores.name == "iraq_digital_govt_master_mezzanine_8k.mov"
+    assert mez_4k_ffv1 != mez_8k_ffv1
+
+    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "_master_mezzanine_8k" in mk and "_master_mezzanine_4k" in mk
+
+
+

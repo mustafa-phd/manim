@@ -621,5 +621,60 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     assert not any(i.get("kind") == "raw_icon_unadapted" for i in clean_issues)
 
 
+def test_wave30h_paired_icon_sizing_and_styled_badges():
+    """Wave 30H: paired icons scale to ~1.33x (4/3) of paired text height and use styled icon_badge."""
+    from types import SimpleNamespace
+
+    from components.icons import PAIRED_ICON_SCALE, paired_icon_height
+
+    assert abs(PAIRED_ICON_SCALE - (4.0 / 3.0)) < 1e-9
+
+    # Headless-safe sizing & clamping
+    fake_single = SimpleNamespace(height=0.60)
+    assert abs(paired_icon_height(fake_single) - 0.80) < 1e-6
+    fake_multi = SimpleNamespace(height=1.40, _is_multiline_text=True, _line_height=0.45)
+    assert abs(paired_icon_height(fake_multi) - 0.60) < 1e-6
+    assert abs(paired_icon_height(SimpleNamespace(height=0.10), min_height=0.42) - 0.42) < 1e-6
+    assert abs(paired_icon_height(SimpleNamespace(height=1.50), max_height=0.90) - 0.90) < 1e-6
+
+    pytest.importorskip("manim")
+    from components.badges import (
+        icon_label_block,
+        institutional_seal,
+        kpi_badge,
+        status_chip,
+    )
+    from components.cards import glass_card, info_card
+    from components.tokens import C
+
+    ic = info_card("الخدمات الرقمية", "تحديث البنية التحتية", icon_name="bank", width=4.4)
+    assert getattr(ic.icon_mob, "_is_styled_icon", False) is True
+    ic_ref_h = float(getattr(ic.title_mob, "_line_height", ic.title_mob.height))
+    assert abs(ic.icon_mob.height - paired_icon_height(ic.title_mob, min_height=0.46, max_height=min(0.92, 4.4 * 0.24))) < 0.05
+    assert 1.15 <= (ic.icon_mob.height / ic_ref_h) <= 1.65
+
+    gc = glass_card("الشفافية", "تقليص المعاملات الورقية", width=4.2, icon_name="shield-check")
+    assert getattr(gc.icon_mob, "_is_styled_icon", False) is True
+    gc_ref_h = float(getattr(gc.title_mob, "_line_height", gc.title_mob.height))
+    assert 1.15 <= (gc.icon_mob.height / gc_ref_h) <= 1.65
+
+    kb = kpi_badge("85%", "نسبة الإنجاز", accent=C.TEAL, icon_name="graph-up-arrow")
+    assert getattr(kb.icon_mob, "_is_styled_icon", False) is True
+    assert kb.icon_mob.height >= kb.value_mob.height * 1.05
+
+    blk = icon_label_block("المصرف المركزي", icon_name="bank", accent=C.GOLD)
+    assert getattr(blk.icon_mob, "_is_styled_icon", False) is True
+    assert 1.15 <= (blk.icon_mob.height / blk.text_mob.height) <= 1.65
+
+    seal = institutional_seal("الأمانة العامة", icon_name="building")
+    assert getattr(seal.icon_mob, "_is_styled_icon", False) is True
+    assert 1.15 <= (seal.icon_mob.height / seal.text_mob.height) <= 1.65
+
+    chip = status_chip("مفعل", C.TEAL, icon_name="check-circle")
+    assert getattr(chip.icon_mob, "_is_styled_icon", False) is True
+    assert 1.15 <= (chip.icon_mob.height / chip.text_mob.height) <= 1.65
+
+
+
 
 

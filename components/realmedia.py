@@ -66,6 +66,43 @@ _DEFAULT_GRADED = GRADED
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _PORTRAIT_REGISTRY_CACHE: dict[tuple[str, str], dict[str, str]] = {}
 
+# Official 2:3 (1024x1536) speaker portrait aspect ratio and default Manim dimensions
+PORTRAIT_ASPECT_RATIO = 2.0 / 3.0
+DEFAULT_PORTRAIT_WIDTH = 3.6
+DEFAULT_PORTRAIT_HEIGHT = 5.4
+DEFAULT_PORTRAIT_PAIR_WIDTH = 3.2
+DEFAULT_PORTRAIT_PAIR_HEIGHT = 4.8
+
+
+def resolve_portrait_dimensions(
+    width: float | None = None,
+    height: float | None = None,
+    *,
+    aspect_ratio: float = PORTRAIT_ASPECT_RATIO,
+    default_width: float = DEFAULT_PORTRAIT_WIDTH,
+    default_height: float = DEFAULT_PORTRAIT_HEIGHT,
+) -> tuple[float, float]:
+    """Resolve portrait `(width, height)` preserving exact `2:3` aspect ratio when either axis is omitted."""
+    ratio = float(aspect_ratio)
+    if ratio <= 0:
+        raise ValueError(f"Portrait aspect_ratio must be positive (got {aspect_ratio}).")
+    if width is None and height is None:
+        return float(default_width), float(default_height)
+    if width is None:
+        h = float(height)
+        if h <= 0:
+            raise ValueError(f"Portrait height must be positive (got {height}).")
+        return round(h * ratio, 4), h
+    if height is None:
+        w = float(width)
+        if w <= 0:
+            raise ValueError(f"Portrait width must be positive (got {width}).")
+        return w, round(w / ratio, 4)
+    w, h = float(width), float(height)
+    if w <= 0 or h <= 0:
+        raise ValueError(f"Portrait dimensions must be positive (got {width}x{height}).")
+    return w, h
+
 
 def load_portrait_registry(
     episode_slug: str | None = None,
@@ -194,28 +231,27 @@ def _compute_aspect_locked_portrait_geometry(
 
 def render_framed_portrait_plate(
     name_or_key: str,
-    width: float = 4.4,
-    height: float = 5.4,
+    width: float | None = DEFAULT_PORTRAIT_WIDTH,
+    height: float | None = DEFAULT_PORTRAIT_HEIGHT,
     *,
     border: str = C.GOLD,
     border_width: int = 10,
     radius: int = 44,
-    focus: tuple[float, float] = (0.5, 0.25),
+    focus: tuple[float, float] = (0.5, 0.22),
     people_dir: Path | None = None,
 ) -> Path:
-    """Render a high-resolution person portrait with a mandatory clean border and aspect-locked soft shadow."""
+    """Render a high-resolution 2:3 person portrait with a mandatory clean border and aspect-locked soft shadow."""
     if border_width <= 0:
         raise ValueError("Portrait border_width must be > 0 (every person portrait requires a clean border).")
-    if width <= 0 or height <= 0:
-        raise ValueError(f"Portrait dimensions must be positive (got {width}x{height}).")
+    eff_w, eff_h = resolve_portrait_dimensions(width, height)
 
     src_path = resolve_portrait_path(name_or_key, people_dir=people_dir)
     px_w, px_h, pad_x, pad_y, canvas_w, canvas_h = _compute_aspect_locked_portrait_geometry(
-        float(width), float(height)
+        eff_w, eff_h
     )
     key = _cache_key(
         "portrait_framed_v2",
-        (src_path.name, round(float(width), 3), round(float(height), 3), border, int(border_width), int(radius), focus),
+        (src_path.name, round(eff_w, 3), round(eff_h, 3), border, int(border_width), int(radius), focus),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
@@ -260,20 +296,21 @@ def render_framed_portrait_plate(
 
 def framed_portrait(
     name_or_key: str,
-    width: float = 4.4,
-    height: float = 5.4,
+    width: float | None = DEFAULT_PORTRAIT_WIDTH,
+    height: float | None = DEFAULT_PORTRAIT_HEIGHT,
     *,
     border: str = C.GOLD,
     border_width: int = 10,
     radius: int = 44,
-    focus: tuple[float, float] = (0.5, 0.25),
+    focus: tuple[float, float] = (0.5, 0.22),
     people_dir: Path | None = None,
 ):
-    """Build a framed high-resolution person portrait ImageMobject with zero aspect-ratio distortion."""
+    """Build a framed high-resolution 2:3 person portrait ImageMobject with zero aspect-ratio distortion."""
+    eff_w, eff_h = resolve_portrait_dimensions(width, height)
     out = render_framed_portrait_plate(
         name_or_key,
-        width=width,
-        height=height,
+        width=eff_w,
+        height=eff_h,
         border=border,
         border_width=border_width,
         radius=radius,
@@ -282,10 +319,11 @@ def framed_portrait(
     )
     m = _manim()
     mob = m.ImageMobject(str(out))
-    # Pure isotropic scale: the rendered plate canvas is already aspect-locked to width / height
-    mob.scale_to_fit_width(float(width))
-    mob.portrait_width = float(width)
-    mob.portrait_height = float(height)
+    # Pure isotropic scale: the rendered plate canvas is already aspect-locked to eff_w / eff_h
+    mob.scale_to_fit_width(eff_w)
+    mob.portrait_width = eff_w
+    mob.portrait_height = eff_h
+    mob.portrait_aspect_ratio = eff_w / eff_h
     mob.portrait_border = border
     mob.portrait_border_width = int(border_width)
     mob.portrait_source = str(resolve_portrait_path(name_or_key, people_dir=people_dir))
@@ -294,13 +332,24 @@ def framed_portrait(
 
 
 def enforce_uniform_portrait_dimensions(portraits, width: float | None = None, height: float | None = None):
-    """Ensure every portrait in a multi-person shot has identical width and height dimensions."""
+    """Ensure every portrait in a multi-person shot has identical width and height dimensions without distortion."""
     items = list(portraits)
     if len(items) < 2:
         return items
-    target_w = float(width) if width is not None else min(float(p.width) for p in items)
-    target_h = float(height) if height is not None else min(float(p.height) for p in items)
-    target_ratio = target_w / target_h if target_h > 0 else 1.0
+    ref_h = float(items[0].height)
+    ref_ratio = (float(items[0].width) / ref_h) if ref_h > 1e-6 else PORTRAIT_ASPECT_RATIO
+    if width is not None and height is not None:
+        target_w, target_h = float(width), float(height)
+    elif height is not None:
+        target_h = float(height)
+        target_w = target_h * ref_ratio
+    elif width is not None:
+        target_w = float(width)
+        target_h = target_w / ref_ratio
+    else:
+        target_h = min(float(p.height) for p in items)
+        target_w = target_h * ref_ratio
+    target_ratio = target_w / target_h if target_h > 0 else PORTRAIT_ASPECT_RATIO
     for p in items:
         cur_w = float(p.width)
         cur_h = float(p.height)
@@ -317,17 +366,23 @@ def enforce_uniform_portrait_dimensions(portraits, width: float | None = None, h
 
 def framed_portrait_pair(
     names_or_keys,
-    width: float = 3.8,
-    height: float = 4.6,
+    width: float | None = DEFAULT_PORTRAIT_PAIR_WIDTH,
+    height: float | None = DEFAULT_PORTRAIT_PAIR_HEIGHT,
     *,
     border: str = C.GOLD,
     borders=None,
     border_width: int = 10,
     radius: int = 44,
-    focus: tuple[float, float] = (0.5, 0.25),
+    focus: tuple[float, float] = (0.5, 0.22),
     people_dir: Path | None = None,
 ):
-    """Build multiple framed person portraits with guaranteed identical width and height."""
+    """Build multiple framed 2:3 person portraits with guaranteed identical width and height."""
+    eff_w, eff_h = resolve_portrait_dimensions(
+        width,
+        height,
+        default_width=DEFAULT_PORTRAIT_PAIR_WIDTH,
+        default_height=DEFAULT_PORTRAIT_PAIR_HEIGHT,
+    )
     keys = list(names_or_keys)
     border_list = list(borders) if borders is not None else [border] * len(keys)
     if len(border_list) != len(keys):
@@ -335,8 +390,8 @@ def framed_portrait_pair(
     portraits = [
         framed_portrait(
             k,
-            width=width,
-            height=height,
+            width=eff_w,
+            height=eff_h,
             border=b,
             border_width=border_width,
             radius=radius,
@@ -345,7 +400,7 @@ def framed_portrait_pair(
         )
         for k, b in zip(keys, border_list)
     ]
-    return enforce_uniform_portrait_dimensions(portraits, width=width, height=height)
+    return enforce_uniform_portrait_dimensions(portraits, width=eff_w, height=eff_h)
 
 
 def _get_real_dir() -> Path:
@@ -1015,10 +1070,15 @@ def phone(width=3.1, tilt=3, **kwargs):
 
 
 __all__ = [
+    "DEFAULT_PORTRAIT_HEIGHT",
+    "DEFAULT_PORTRAIT_PAIR_HEIGHT",
+    "DEFAULT_PORTRAIT_PAIR_WIDTH",
+    "DEFAULT_PORTRAIT_WIDTH",
     "DEFAULT_SVG_RASTER_TIMEOUT",
     "GRADED",
     "INDIGO",
     "PEOPLE_DIR",
+    "PORTRAIT_ASPECT_RATIO",
     "PORTRAIT_REGISTRY",
     "REAL",
     "asset_hash_cache_info",
@@ -1037,6 +1097,7 @@ __all__ = [
     "render_framed_portrait_plate",
     "render_glow_plate",
     "render_phone_plate",
+    "resolve_portrait_dimensions",
     "resolve_portrait_path",
     "split",
 ]

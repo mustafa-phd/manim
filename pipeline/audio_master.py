@@ -86,6 +86,19 @@ MEZZANINE_CODECS = ("ffv1", "prores", "h264_lossless")
 MIN_GAIN_DB = -60.0
 MAX_GAIN_DB = 24.0
 _SOXR_FALLBACK_WARNED = False
+_UNSET_BASE_DIR: object = object()
+
+
+def _is_riff_wav_file(path: Path) -> bool:
+    """Return True when ``path`` is an existing RIFF/WAVE file (never raw headerless PCM)."""
+    if not path.is_file():
+        return path.suffix.lower() == ".wav"
+    try:
+        with open(path, "rb") as fh:
+            hdr = fh.read(12)
+        return len(hdr) >= 12 and hdr[:4] == b"RIFF" and hdr[8:12] == b"WAVE"
+    except OSError:
+        return False
 
 # 48 kHz 24-bit stereo WAV dubbing stem contract (videos/iraq-digital-govt/localization_manifest.json)
 DUBBING_STEM_SAMPLE_RATE = 48000
@@ -1710,6 +1723,7 @@ def build_dynamic_ducked_mix_cmd(
     sounds: Sequence[Mapping] | None = None,
     music_db: float = -22.0,
     base_dir: str | Path | None = None,
+    voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     wcag_headroom_db: float | None = WCAG_BG_HEADROOM_DB,
     use_soxr: bool | None = None,
     voice_pcm: bool = False,
@@ -1718,7 +1732,8 @@ def build_dynamic_ducked_mix_cmd(
     click-free tension-synced music bed modulation, WCAG 2.2 SC 1.4.7 (-20 dB) combined
     background headroom enforcement (preventing music + SFX summation from exceeding -20 dB),
     deduplicated SFX inputs via `asplit`, raw PCM ingest flags when needed, and -1.0 dBFS peak limiting."""
-    v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=base_dir)
+    eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
+    v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=eff_voice_base)
     o_path = _validate_safe_path(out_wav, label="out_wav", base_dir=base_dir)
     m_path = _validate_safe_path(music_path, label="music_path", base_dir=base_dir) if music_path else None
     dur = float(duration)
@@ -1907,6 +1922,7 @@ def export_dubbing_stems(
     sfx_gain_bounds_db: tuple[float, float] = DUBBING_SFX_GAIN_BOUNDS_DB,
     duration_tolerance_s: float = 0.05,
     base_dir: str | Path | None = None,
+    voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     dub_voice_path: str | Path | None = None,
@@ -1936,7 +1952,8 @@ def export_dubbing_stems(
     sfx_max_db = min(sfx_max_db, WCAG_BG_HEADROOM_DB)
     sfx_min_db = min(sfx_min_db, sfx_max_db)
 
-    v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=base_dir)
+    eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
+    v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=eff_voice_base)
     dest_dir = _validate_safe_path(out_dir, label="out_dir", base_dir=base_dir)
     tl_path = (
         _validate_safe_path(timeline_path, label="timeline_path", base_dir=base_dir)
@@ -2640,13 +2657,15 @@ def build_mix_cmd(
     wav: str | Path,
     base_dir: str | Path | None = None,
     *,
+    voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     use_soxr: bool | None = None,
     tts_mastering: bool = False,
 ) -> list[str]:
     """Build the canonical FFmpeg amix command writing 32-bit float WAV (``pcm_f32le``) with deduplicated SFX."""
+    eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
     voice_s = str(
-        validate_contained_path(voice, base_dir, label="voice")
-        if base_dir is not None
+        validate_contained_path(voice, eff_voice_base, label="voice")
+        if eff_voice_base is not None
         else _validate_safe_path(voice, label="voice")
     )
     resample = _resample_48k_filter(use_soxr=use_soxr)
@@ -2798,6 +2817,8 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
         cmd.extend(["--profile", str(profile)])
     if base_dir is not None:
         cmd.extend(["--base-dir", str(Path(base_dir).resolve())])
+    if export_stems_dir is not None:
+        cmd.extend(["--export-stems-dir", str(export_stems_dir)])
     if resolved_timeline:
         cmd.extend(["--timeline", str(resolved_timeline)])
     if music_path:
@@ -2874,16 +2895,28 @@ def _run_finalize_pipeline(
     voice_pcm: bool,
     tts_mastering: bool,
     base_dir: str | Path | None,
+    voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     timeout: float,
 ) -> Path:
     """In-process unified mix -> 2-pass loudnorm -> canonical encode pipeline."""
+    eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
+    vid_file = (
+        validate_contained_path(video_path, base_dir, label="video")
+        if base_dir is not None
+        else _validate_safe_path(video_path, label="video")
+    )
     out_file = (
         validate_contained_path(out_path, base_dir, label="out")
         if base_dir is not None
         else _validate_safe_path(out_path, label="out")
     )
+    eff_voice = (
+        validate_contained_path(voice_path, eff_voice_base, label="voice")
+        if eff_voice_base is not None
+        else _validate_safe_path(voice_path, label="voice")
+    )
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    src_probe = probe_media(video_path)
+    src_probe = probe_media(vid_file)
     vdur = float(src_probe["duration"])
     src_video_info = src_probe.get("video") if isinstance(src_probe.get("video"), Mapping) else None
     target = LOUDNESS_TARGETS[standard]
@@ -2891,22 +2924,21 @@ def _run_finalize_pipeline(
 
     with tempfile.TemporaryDirectory(prefix="audio_finalize_") as tmp:
         mixed, final_wav = Path(tmp, "mix.wav"), Path(tmp, "final.wav")
-        eff_voice = Path(voice_path)
-        mix_base = base_dir
-        if voice_pcm or eff_voice.suffix.lower() in {".pcm", ".raw"}:
+        mix_voice_base = eff_voice_base
+        if (voice_pcm or eff_voice.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(eff_voice):
             eff_voice = wrap_gemini_tts_pcm_to_wav(eff_voice, Path(tmp, "voice_24k.wav"))
-            mix_base = None
+            mix_voice_base = Path(tmp)
         _run_cmd(
             build_mix_cmd(
                 eff_voice, sounds, music_path, music_db, vdur, mixed,
-                base_dir=mix_base, tts_mastering=tts_mastering,
+                base_dir=base_dir, voice_base_dir=mix_voice_base, tts_mastering=tts_mastering,
             ),
             timeout=timeout,
         )
         _normalise_mix_wav_in_process(mixed, final_wav, lufs, tp, timeout=timeout)
         _run_cmd(
             build_encode_cmd(
-                video_path, final_wav, out_file, codec, crf, preset, vdur,
+                vid_file, final_wav, out_file, codec, crf, preset, vdur,
                 video_info=src_video_info, profile=profile,
             ),
             timeout=timeout,
@@ -2919,7 +2951,9 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     """Execute unified 2-pass loudness normalization + BT.709 color tagging + AAC priming trim.
 
     Wraps raw Gemini 3.8 Flash TTS `.pcm`/`.raw` inputs cleanly to 24 kHz WAV before
-    tension ducking, finalizing, or dubbing stem export so FFmpeg never crashes (exit 183).
+    tension ducking, finalizing, or dubbing stem export so FFmpeg never crashes (exit 183),
+    while strictly preserving ``base_dir`` containment across video, voice, output, music,
+    SFX, and stems paths.
     """
     standard = str(kwargs.get("standard", "youtube"))
     codec = str(kwargs.get("codec", "h264"))
@@ -2937,7 +2971,20 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
 
     music_path = kwargs.get("music_path")
     music_db = validate_gain_db(float(kwargs.get("music_db", -26.0)), label="music_db")
+    if base_dir is not None:
+        validate_contained_path(video_path, base_dir, label="video")
+        validate_contained_path(voice_path, base_dir, label="voice")
+        validate_contained_path(out_path, base_dir, label="out")
+        if music_path is not None:
+            validate_contained_path(music_path, base_dir, label="music")
+        if timeline_path is not None:
+            validate_contained_path(timeline_path, base_dir, label="timeline")
+        if export_stems_dir is not None:
+            validate_contained_path(export_stems_dir, base_dir, label="export_stems_dir")
     sounds = _load_timeline_sounds(timeline_path)
+    if base_dir is not None:
+        for idx, s in enumerate(sounds):
+            validate_contained_path(str(s["file"]), base_dir, label=f"sounds[{idx}].file")
     voice_pcm_flag = bool(kwargs.get("voice_pcm", False))
     tts_mastering_flag = bool(kwargs.get("tts_mastering", False))
 
@@ -2946,12 +2993,13 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     src_voice_path = Path(voice_path)
     eff_voice: str | Path = voice_path
     eff_voice_for_stems: str | Path = voice_path
-    eff_base_dir = base_dir
+    eff_voice_base_dir: str | Path | None = base_dir
     eff_sounds = sounds
     eff_music = music_path
     try:
-        # Wrap raw PCM upfront before ducking/probing/stems so FFmpeg never hits exit 183
-        if voice_pcm_flag or src_voice_path.suffix.lower() in {".pcm", ".raw"}:
+        # Wrap raw PCM upfront before ducking/probing/stems so FFmpeg never hits exit 183,
+        # while keeping base_dir strictly enforced on out_path, music_path, sounds, and stems.
+        if (voice_pcm_flag or src_voice_path.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(src_voice_path):
             validated_pcm = (
                 validate_contained_path(src_voice_path, base_dir, label="voice")
                 if base_dir is not None
@@ -2968,8 +3016,9 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             eff_voice = wrapped_wav
             eff_voice_for_stems = wrapped_wav
             voice_pcm_flag = False
-            eff_base_dir = None
+            eff_voice_base_dir = Path(tmp_pcm_dir.name)
 
+        stems_voice_base_dir = eff_voice_base_dir
         if tension_ducking and music_path is not None and sounds:
             probed_durs = [
                 d for p in (video_path, eff_voice)
@@ -2983,10 +3032,12 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             tmp_ducked_wav = tmp_dir / f".{Path(out_path).stem}_tension_ducked_mix.wav"
             mix_cmd = build_dynamic_ducked_mix_cmd(
                 eff_voice, tmp_ducked_wav, duration=max(probed_durs),
-                music_path=music_path, sounds=sounds, music_db=music_db, base_dir=eff_base_dir,
+                music_path=music_path, sounds=sounds, music_db=music_db,
+                base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
             )
             subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
             eff_voice, eff_sounds, eff_music = tmp_ducked_wav, [], None
+            eff_voice_base_dir = base_dir
 
         run_kwargs = dict(
             sounds=eff_sounds, music_path=eff_music, music_db=music_db,
@@ -2994,7 +3045,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             preset=str(kwargs.get("preset", "slow")), profile=profile,
             voice_pcm=voice_pcm_flag,
             tts_mastering=tts_mastering_flag,
-            base_dir=eff_base_dir, timeout=timeout,
+            base_dir=base_dir, voice_base_dir=eff_voice_base_dir, timeout=timeout,
         )
         if export_stems_dir is not None:
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -3003,7 +3054,8 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                     export_dubbing_stems, eff_voice_for_stems, export_stems_dir,
                     timeline_path=timeline_path, music_path=music_path,
                     music_db=DUBBING_ME_DUCKING_HEADROOM_DB, reference_media=video_path,
-                    standard=standard, timeout=timeout,
+                    standard=standard, base_dir=base_dir, voice_base_dir=stems_voice_base_dir,
+                    timeout=timeout,
                 )
                 fut_fin.result()
                 fut_stems.result()
@@ -4016,7 +4068,9 @@ def export_for_profile(
     try:
         if has_audio and eff_audio_path is not None:
             a_p = Path(eff_audio_path)
-            if tts_mastering or voice_pcm or a_p.suffix.lower() in {".pcm", ".raw"}:
+            is_wav_container = _is_riff_wav_file(a_p)
+            is_raw_pcm = (bool(voice_pcm) or a_p.suffix.lower() in {".pcm", ".raw"}) and not is_wav_container
+            if tts_mastering or is_raw_pcm:
                 tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
                 if tts_mastering:
                     mastered_wav = Path(tmp_tts_dir.name) / "tts_mastered.wav"
@@ -4559,6 +4613,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_fin.add_argument("--music", type=Path, default=None, help="Optional music bed audio file")
     p_fin.add_argument("--music-db", type=float, default=-26.0, help="Music bed level in dB")
     p_fin.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
+    p_fin.add_argument("--codec", choices=("h264", "prores"), default="h264", help="Output video codec")
+    p_fin.add_argument("--crf", type=int, default=16, help="H.264 CRF quality target (default: 16)")
+    p_fin.add_argument("--preset", type=str, default="slow", help="x264 encoder preset (default: slow)")
+    p_fin.add_argument("--tolerance-frames", type=int, default=14, help="A/V duration parity tolerance in frames")
+    p_fin.add_argument("--base-dir", type=Path, default=None, help="Optional strict containment root for all paths")
     p_fin.add_argument("--export-stems-dir", type=Path, default=None, help="Optional dubbing stems output dir")
     p_fin.add_argument("--voice-pcm", action="store_true", help="Treat --voice as raw Gemini 3.8 Flash TTS 24 kHz PCM")
     p_fin.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS voice mastering chain")
@@ -4654,6 +4713,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             music_path=args.music,
             music_db=args.music_db,
             standard=args.standard,
+            codec=args.codec,
+            crf=args.crf,
+            preset=args.preset,
+            base_dir=args.base_dir,
             export_stems_dir=args.export_stems_dir,
             voice_pcm=bool(args.voice_pcm),
             tts_mastering=bool(args.tts_mastering),

@@ -834,4 +834,65 @@ def test_wave30a_media_security_containment_numpy_guard_and_portrait_loader(
         assert media_selector._crop_has_text_energy(dark_stub) is False
 
 
+def test_wave30h_episode_plugin_path_traversal_rejection(tmp_path: Path):
+    """Wave 30H: EpisodePlugin rejects absolute paths, '..' traversal, and control chars across all path fields."""
+    import json
+
+    from pipeline import episode
+
+    # Valid episode loads cleanly with Kufam cover font
+    ep_iq = episode.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT)
+    assert ep_iq.thumbnail is not None
+    assert ep_iq.thumbnail.font_family == "Kufam"
+
+    def _make_base_manifest() -> dict:
+        return {
+            "slug": "sec-ep",
+            "title_ar": "اختبار أمني",
+            "output_stem": "sec_ep",
+            "script_filename": "script.txt",
+            "chapters": [{"index": 1, "driver": "ch01_test.py", "scene": "Ch01Scene", "title_ar": "مقدمة"}],
+            "media_asset_bases": {"ch01": "ch01"},
+            "thumbnail": {
+                "headline": "عنوان",
+                "subtitle": "فرعي",
+                "kicker": "تحليل",
+                "emblem_path": "assets/emblem.png",
+                "banner_path": "assets/banner.jpg",
+            },
+        }
+
+    # Verify the unmutated baseline manifest loads cleanly
+    ok_dir = tmp_path / "videos" / "sec-ep"
+    ok_dir.mkdir(parents=True, exist_ok=True)
+    (ok_dir / "episode.json").write_text(json.dumps(_make_base_manifest()), encoding="utf-8")
+    assert episode.load_episode_plugin("sec-ep", repo_root=tmp_path).slug == "sec-ep"
+
+    bad_mutations = [
+        lambda d: d["thumbnail"].__setitem__("emblem_path", "/etc/passwd"),
+        lambda d: d["thumbnail"].__setitem__("emblem_path", "../../secret.png"),
+        lambda d: d["thumbnail"].__setitem__("banner_path", "../outside/banner.jpg"),
+        lambda d: d["thumbnail"].__setitem__("banner_path", "/tmp/evil.jpg"),
+        lambda d: d["chapters"][0].__setitem__("driver", "../escape.py"),
+        lambda d: d["chapters"][0].__setitem__("driver", "/tmp/evil.py"),
+        lambda d: d.__setitem__("script_filename", "../script.txt"),
+        lambda d: d.__setitem__("output_stem", "../evil_stem"),
+        lambda d: d.__setitem__("media_asset_bases", {"ch01": "/etc/shadow"}),
+        lambda d: d.__setitem__("media_asset_bases", {"ch01": "../../outside"}),
+        lambda d: d["thumbnail"].__setitem__("emblem_path", "assets/bad\nname.png"),
+    ]
+
+    for idx, mutate in enumerate(bad_mutations):
+        ep_slug = f"sec-ep-{idx}"
+        ep_dir = tmp_path / "videos" / ep_slug
+        ep_dir.mkdir(parents=True, exist_ok=True)
+        payload = _make_base_manifest()
+        payload["slug"] = ep_slug
+        mutate(payload)
+        (ep_dir / "episode.json").write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(ValueError):
+            episode.load_episode_plugin(ep_slug, repo_root=tmp_path)
+
+
+
 
