@@ -1,37 +1,34 @@
 """Chapter 9 (S66-S76) — Ministry of Science & Technology history and legal gap.
 
-Ground-up studio RTL rebuild using Wave 25B `RTLGrid`, `glass_card`,
-`comparison_columns`, `timeline_nodes_rtl`, `kpi_row_rtl`, `kpi_badge`,
-`progress_bar_rtl`, and uniform bordered `portrait_card_rtl`.
+Wave 30F ground-up studio RTL rebuild removing the manual top bar in S66,
+aligning all speaker portraits to exact 2:3 official headshots, removing
+cramped 3.20 height caps, and equalizing sibling cards via `card_row`.
 """
 from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, RIGHT, Circle, Group, RoundedRectangle
+from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
     ch08_plate as plate,
     cine_graph_hud as cine,
     comparison_columns,
-    equalize_card_heights,
     glass_card,
     kpi_badge,
-    kpi_row_rtl,
     progress_bar_rtl,
     rtl_grid,
     timeline_nodes_rtl,
 )
 from components import ShotScene
-from components.arabic import ar_paragraph
+from components.cards import card_row
 from components.realmedia import bg
 from components.shot_helpers import (
     _pulse_seq,
     mobile_portrait_card,
     play_rehook_beat as _play_rehook_beat,
 )
-from components.tokens import C
-from pipeline.common import CORAL, GOLD, SKY, TEAL, qmark
+from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 A = "ch08_10/"
 
@@ -46,7 +43,7 @@ play_rehook_beat = partial(
 
 
 class S66NoExplanation(ShotScene):
-    """Dark-indigo institutional official-response emblem with ؟ paired with RTL glass card."""
+    """Clean ShotScene rebuild: official-response KPI plaque paired with RTL glass card (zero manual top bar)."""
 
     def construct(self):
         p = bg(
@@ -64,74 +61,31 @@ class S66NoExplanation(ShotScene):
         )
         right_card = glass_card(
             "بلا تفسير رسمي",
-            bullets=[
-                "اختفاء الاسم من الواجهة",
-                "لا بيان يوضح السبب",
-            ],
+            body="اختفاء الاسم من الواجهة بلا بيان يوضّح السبب",
             accent=CORAL,
             icon_name="question-circle-fill",
-            width=5.85,
+            width=5.65,
             min_height=2.55,
-            height_budget=3.30,
             title_size=40,
             body_size=38,
             opacity=0.84,
-            accent_bar="right",
             content_align="top",
         )
-        # Cohesive dark-indigo institutional "Official Answer" card (100% pure relational layout)
-        cw, ch = 4.60, 2.75
-        panel = RoundedRectangle(
-            corner_radius=0.22,
-            width=cw,
-            height=ch,
-            fill_color=C.SURFACE_CARD,
-            fill_opacity=0.88,
-            stroke_color=CORAL,
-            stroke_width=2.6,
-        )
-        top_bar = RoundedRectangle(
-            corner_radius=0.04,
-            width=0.07,
-            height=ch - 0.44,
-            fill_color=CORAL,
-            fill_opacity=0.95,
-            stroke_width=0,
-        )
-        top_bar.align_to(panel, RIGHT)
-        panel_title = ar_paragraph(
+        answer_card = kpi_badge(
+            "؟",
             "الجواب الرسمي",
-            max_width=cw - 0.56,
-            size=40,
-            color=C.CREAM,
-            alignment="CENTER",
-            max_lines=1,
+            accent=CORAL,
+            icon_name="megaphone-fill",
+            value_size=68,
+            label_size=38,
+            width=3.85,
+            opacity=0.86,
         )
-        q_ring = Circle(
-            radius=0.56,
-            fill_color=C.BG,
-            fill_opacity=0.94,
-            stroke_color=CORAL,
-            stroke_width=4.2,
-        )
-        q = qmark(size=68, color=CORAL, bg=C.BG)
-        q_emblem = Group(q_ring, q)
-        panel_sub = ar_paragraph(
-            "بلا بيان منشور",
-            max_width=cw - 0.56,
-            size=38,
-            color=C.TEXT_SOFT,
-            alignment="CENTER",
-            max_lines=1,
-        )
-        inner = Group(panel_title, q_emblem, panel_sub).arrange(DOWN, buff=0.16)
-        answer_card = Group(panel, top_bar, inner)
-
-        grid.split(right_card, answer_card, buff=0.52, header_mob=hdr, gap=0.28)
+        row = card_row([right_card, answer_card], buff=0.32, aligned_edge=UP, rtl=True)
+        grid.place_in_body(row, header_mob=hdr, gap=0.26)
 
         def go(scene):
-            scene.play(q_emblem.animate.scale(1.12), run_time=0.42)
-            scene.play(q_emblem.animate.scale(1 / 1.12), run_time=0.42)
+            scene.play(_pulse_seq((right_card, answer_card), scale=1.05))
 
         cine(self, p, None, [hdr, right_card, answer_card], motion=go)
 
@@ -159,9 +113,9 @@ class S67Founded2003(ShotScene):
             max_item_width=9.8,
             label_size=38,
             tag_size=40,
-            buff=0.22,
+            buff=0.24,
         )
-        grid.place_in_body(tl, header_mob=hdr, gap=0.22, align="RIGHT", valign="CENTER")
+        grid.place_in_body(tl, header_mob=hdr, gap=0.24, align="RIGHT", valign="CENTER")
 
         def go(scene):
             scene.play(_pulse_seq(tl.rows, scale=1.03))
@@ -170,7 +124,7 @@ class S67Founded2003(ShotScene):
 
 
 class S68Merged2015(ShotScene):
-    """2015 merger under Al-Abadi government: ~11,000 staff KPI + uniform bordered portrait."""
+    """2015 merger under Al-Abadi government: ~11,000 staff KPI + exact 2:3 bordered portrait."""
 
     def construct(self):
         p = plate("ch05_07/antar_square.jpg", darken=0.44, tint=0.44)
@@ -186,33 +140,31 @@ class S68Merged2015(ShotScene):
             "موظف للتعليم العالي",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=50,
+            value_size=54,
             label_size=38,
-            width=6.80,
+            width=6.60,
             opacity=0.84,
         )
         note = glass_card(
             "إلغاء الوزارة · المدى 2016",
             accent=SKY,
             icon_name="building-fill",
-            width=6.80,
-            min_height=0.72,
-            max_height=1.05,
+            width=6.60,
+            min_height=1.05,
             title_size=38,
             opacity=0.82,
-            accent_bar="right",
         )
-        right_col = Group(kpi, note).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        right_col = Group(kpi, note).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         portrait_card = mobile_portrait_card(
             "حيدر العبادي.png",
             "حيدر العبادي",
             role=None,
-            width=2.20,
-            height=2.35,
+            width=1.90,
+            height=2.85,
             border=SKY,
             border_width=10,
-            focus=(0.5, 0.24),
-            caption_width=3.5,
+            focus=(0.5, 0.22),
+            caption_width=3.2,
         )
         grid.split(right_col, portrait_card, buff=0.55, header_mob=hdr, gap=0.22)
 
@@ -233,33 +185,28 @@ class S69NineYears(ShotScene):
             accent=CORAL,
             title_size=50,
         )
-        kpis = kpi_row_rtl(
-            [
-                {"value": "2015", "label": "دمج بلا قانون", "accent": CORAL, "icon_name": "calendar-x-fill"},
-                {"value": "9", "label": "سنين انتظار", "accent": GOLD, "icon_name": "hourglass-split"},
-                {"value": "2024", "label": "صدور قانون 17", "accent": TEAL, "icon_name": "file-earmark-check-fill"},
-            ],
-            buff=0.18,
-            max_width=10.0,
-            card_width=3.05,
-            opacity=0.82,
-        )
+        badges = [
+            kpi_badge("2015", "دمج إداري", accent=CORAL, icon_name="calendar-x-fill", value_size=52, width=3.15, opacity=0.82),
+            kpi_badge("9", "سنين انتظار", accent=GOLD, icon_name="hourglass-split", value_size=52, width=3.15, opacity=0.82),
+            kpi_badge("2024", "قانون 17", accent=TEAL, icon_name="file-earmark-check-fill", value_size=52, width=3.15, opacity=0.82),
+        ]
+        kpis = card_row(badges, buff=0.18, aligned_edge=UP, rtl=True)
         span_bar = progress_bar_rtl(
             "الفجوة التشريعية قبل القانون",
             1.0,
             value_text="9 سنين",
             color=CORAL,
-            width=8.6,
+            width=9.2,
             height=0.24,
             label_size=38,
         )
-        body = Group(kpis, span_bar).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        body = Group(kpis, span_bar).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         def go(scene):
-            scene.play(_pulse_seq(kpis.badges, scale=1.05))
+            scene.play(_pulse_seq(badges, scale=1.05))
 
-        cine(self, p, None, [hdr, *kpis.badges, span_bar], motion=go)
+        cine(self, p, None, [hdr, *badges, span_bar], motion=go)
 
 
 class S70Law17(ShotScene):
@@ -277,24 +224,17 @@ class S70Law17(ShotScene):
         comp = comparison_columns(
             "تثبيت الدمج",
             "هيئة البحث",
-            right_items=[
-                "حسم الدمج بالتعليم",
-                "بنص تشريعي رسمي",
-            ],
-            left_items=[
-                "تأسيس هيئة البحث",
-                "مرتبطة بالتعليم",
-            ],
+            right_body="حسم الدمج بالتعليم بنص تشريعي رسمي",
+            left_body="تأسيس هيئة البحث مرتبطة بالتعليم",
             right_accent=TEAL,
             left_accent=SKY,
             right_icon="mortarboard-fill",
             left_icon="beaker-fill",
-            col_width=5.25,
-            min_height=2.20,
-            max_height=3.20,
-            buff=0.28,
+            col_width=5.40,
+            min_height=2.35,
+            buff=0.30,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -316,33 +256,27 @@ class S71FourThousand(ShotScene):
         )
         kpi = kpi_badge(
             "4,000",
-            "موظف وباحث بالهيئة",
-            unit="حوالي · 2026",
+            "موظف وباحث",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=68,
+            value_size=56,
             label_size=38,
-            width=4.15,
+            width=3.80,
             opacity=0.82,
         )
         method_card = glass_card(
             "ملاحظة منهجية",
-            bullets=[
-                "رقما 11 ألف و4 آلاف لسنتين",
-                "بلا جدول ملاك منشور",
-            ],
+            body="رقما 11 ألف و4 آلاف لسنتين — بلا جدول ملاك",
             accent=SKY,
             icon_name="clipboard-data-fill",
-            width=5.65,
-            min_height=2.40,
-            max_height=3.30,
+            width=5.80,
+            min_height=2.45,
             title_size=40,
             body_size=38,
-            accent_bar="right",
             content_align="top",
         )
-        equalize_card_heights([kpi, method_card])
-        grid.split(kpi, method_card, buff=0.30, header_mob=hdr, gap=0.20)
+        row = card_row([kpi, method_card], buff=0.26, aligned_edge=UP, rtl=True)
+        grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, method_card), scale=1.04))
@@ -365,24 +299,17 @@ class S72Protests(ShotScene):
         comp = comparison_columns(
             "أسباب الرفض",
             "المخاوف المباشرة",
-            right_items=[
-                "نقل بلا قانون خاص",
-                "بلا تعديل لقانونها",
-            ],
-            left_items=[
-                "خشية فقد المخصصات",
-                "بلا جدول ملاك",
-            ],
+            right_body="نقل بلا قانون خاص أو تعديل تشريعي",
+            left_body="خشية فقد المخصصات بلا جدول ملاك",
             right_accent=CORAL,
             left_accent=GOLD,
             right_icon="megaphone-fill",
             left_icon="shield-exclamation",
-            col_width=5.25,
-            min_height=2.20,
-            max_height=3.20,
-            buff=0.28,
+            col_width=5.40,
+            min_height=2.35,
+            buff=0.30,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -391,7 +318,7 @@ class S72Protests(ShotScene):
 
 
 class S73PmGuarantee(ShotScene):
-    """Ali Al-Zaidi bordered portrait paired with 28 Oct directive vs law gap (zero PM title on-screen)."""
+    """Ali Al-Zaidi 2:3 bordered portrait paired with 28 Oct directive vs law gap (zero PM title on-screen)."""
 
     def construct(self):
         p = bg(
@@ -411,29 +338,25 @@ class S73PmGuarantee(ShotScene):
             "علي الزيدي.png",
             "علي الزيدي",
             role=None,
-            width=2.35,
-            height=2.55,
+            width=1.96,
+            height=2.94,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
-            caption_width=3.4,
+            caption_width=3.2,
         )
         guarantee_card = glass_card(
             "حدود الضمانة",
-            bullets=[
-                "توجيه ببقاء المخصصات",
-                "التوجيه ليس قانوناً ملزماً",
-            ],
+            body="توجيه ببقاء المخصصات — لكنه ليس قانوناً ملزماً",
             accent=CORAL,
             icon_name="shield-fill-x",
-            width=6.90,
-            min_height=2.85,
+            width=6.80,
+            min_height=2.60,
             title_size=40,
             body_size=38,
-            accent_bar="right",
             content_align="top",
         )
-        grid.split(portrait_card, guarantee_card, buff=0.52, header_mob=hdr, gap=0.26)
+        grid.split(portrait_card, guarantee_card, buff=0.52, header_mob=hdr, gap=0.24)
 
         def go(scene):
             scene.play(_pulse_seq((portrait_card, guarantee_card), scale=1.04))
@@ -456,28 +379,22 @@ class S74CourtCase(ShotScene):
             "الاختبار القانوني لنقل الهيئة",
             kicker="قانون تشريعي مقابل قرار إداري",
             accent=CORAL,
-            title_size=50,
+            title_size=46,
         )
         comp = comparison_columns(
             "طعن منقول",
             "سؤال دستوري",
-            right_items=[
-                "أنباء عن طعن بالنقل",
-                "بلا رقم دعوى منشور",
-            ],
-            left_items=[
-                "نقل هيئة قانونية بقرار؟",
-                "متى يتعدّل قانون 17؟",
-            ],
+            right_body="أنباء عن طعن بلا رقم دعوى",
+            left_body="نقل هيئة قانونية بقرار إداري؟",
             right_accent=CORAL,
             left_accent=GOLD,
             right_icon="shield-exclamation",
             left_icon="file-earmark-text-fill",
-            col_width=5.30,
-            min_height=2.80,
-            buff=0.42,
+            col_width=5.45,
+            min_height=2.30,
+            buff=0.28,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
@@ -507,11 +424,10 @@ class S76ResearchFuture(ShotScene):
             right_icon="lightbulb-fill",
             left_icon="beaker-fill",
             col_width=5.25,
-            min_height=2.40,
-            max_height=3.15,
-            buff=0.34,
+            min_height=2.55,
+            buff=0.36,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.24)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))

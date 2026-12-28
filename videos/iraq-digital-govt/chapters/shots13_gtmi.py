@@ -1,7 +1,13 @@
-"""Chapter 13 (S102–S110, World Bank GTMI 2025 & Saudi/Jordan comparisons) — studio RTL rebuild."""
+"""Chapter 13 (S102–S110, World Bank GTMI 2025 & Saudi/Jordan comparisons) — Wave 30F RTL rebuild.
+
+Imports canonical `GTMI_IRAQ_SCORE` from `episode_facts.py`, removes all cramped
+3.20/3.30/3.40 height caps so GTMI cards/gauges breathe cleanly on mobile, fixes
+S108 Arabic BiDi ordering on gap cards, and equalizes rows via `card_row`.
+"""
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, Group
+from episode_facts import GTMI_IRAQ_SCORE
+from manim import DOWN, RIGHT, UP, Group
 
 from chapters._helpers import (
     CH11_PLATES,
@@ -18,17 +24,19 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.cards import equalize_card_heights
+from components.cards import card_row
 from components.shot_helpers import _hdr_kw
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
+GTMI_1DP = f"{GTMI_IRAQ_SCORE:.1f}"
+GTMI_2DP = f"{GTMI_IRAQ_SCORE:.2f}"
 
 
 # ================================================================ chapter 13
 class S102GtmiRecall(ShotScene):
-    """GTMI 2025 recall: studio 3D gauge (46.42) paired with all 4 pillar bars."""
+    """GTMI 2025 recall: studio 3D gauge (GTMI_IRAQ_SCORE) paired with all 4 pillar bars."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -42,10 +50,10 @@ class S102GtmiRecall(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=50)
         g_mob = gauge_rtl(
-            46.42,
+            GTMI_IRAQ_SCORE,
             "العراق · 197 اقتصاداً",
             max_value=100.0,
-            value_text="46.4",
+            value_text=GTMI_1DP,
             is_percent=False,
             radius=1.42,
             stroke_width=22.0,
@@ -118,7 +126,6 @@ class S102bCore60(ShotScene):
             title_size=42,
             body_size=38,
             opacity=0.80,
-            accent_bar="both",
         )
         g.place_in_body(rtl_row(info, g_mob, buff=0.70), header_mob=hdr, gap=0.32)
         cine(
@@ -131,7 +138,7 @@ class S102bCore60(ShotScene):
 
 
 class S103Services64(ShotScene):
-    """Public service delivery (~63.9/100) — strongest pillar with RTL progress bar & KPIs."""
+    """Public service delivery (~63.9/100) — strongest pillar with RTL progress bar & equalized `card_row`."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -161,11 +168,11 @@ class S103Services64(ShotScene):
                 accent=TEAL,
                 icon_name="list-check",
                 width=3.25,
-                min_height=1.95,
+                min_height=2.05,
                 title_size=44,
                 body_size=38,
                 opacity=0.80,
-                accent_bar="right",
+                content_align="top",
             ),
             glass_card(
                 "منصات",
@@ -173,29 +180,28 @@ class S103Services64(ShotScene):
                 accent=SKY,
                 icon_name="display-fill",
                 width=3.25,
-                min_height=1.95,
+                min_height=2.05,
                 title_size=42,
                 body_size=38,
                 opacity=0.80,
-                accent_bar="right",
+                content_align="top",
             ),
             glass_card(
-                "46.4",
+                GTMI_1DP,
                 body="المتوسط العام للعراق",
                 accent=GOLD,
                 icon_name="calculator-fill",
                 width=3.25,
-                min_height=1.95,
+                min_height=2.05,
                 title_size=44,
                 body_size=38,
                 opacity=0.80,
-                accent_bar="right",
+                content_align="top",
             ),
         ]
-        equalize_card_heights(cards)
-        kpis = rtl_row(*cards, buff=0.32)
-        body = Group(bar, kpis).arrange(DOWN, buff=0.48, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.34)
+        kpis = card_row(cards, buff=0.30, aligned_edge=UP, rtl=True)
+        body = Group(bar, kpis).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
@@ -206,7 +212,7 @@ class S103Services64(ShotScene):
 
 
 class S104Enablers36(ShotScene):
-    """GovTech Enablers (~36.3/100) — crisp 3D gauge_rtl + 5 enablers card."""
+    """GovTech Enablers (~36.3/100) — crisp 3D gauge_rtl + generous-padding 5 enablers card."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -226,10 +232,10 @@ class S104Enablers36(ShotScene):
             max_value=100.0,
             value_text="36.3",
             is_percent=False,
-            radius=1.32,
-            stroke_width=20.0,
+            radius=1.38,
+            stroke_width=22.0,
             color=VIOLET,
-            value_size=60,
+            value_size=62,
             label_size=38,
         )
         g_mob.ring.lint_ignore = True
@@ -239,14 +245,12 @@ class S104Enablers36(ShotScene):
             accent=VIOLET,
             icon_name="gear-fill",
             width=6.2,
-            min_height=2.45,
-            max_height=3.30,
+            min_height=2.75,
             title_size=40,
             body_size=38,
             opacity=0.80,
-            accent_bar="right",
         )
-        g.place_in_body(rtl_row(enablers, g_mob, buff=0.55), header_mob=hdr, gap=0.22)
+        g.place_in_body(rtl_row(enablers, g_mob, buff=0.58), header_mob=hdr, gap=0.26)
         cine(
             self,
             p,
@@ -285,21 +289,16 @@ class S105Engagement25(ShotScene):
         g_mob.ring.lint_ignore = True
         parts = glass_card(
             "صوت المواطن غائب",
-            bullets=[
-                "التغذية الراجعة للمواطن",
-                "البيانات المفتوحة",
-                "الحكومة المفتوحة",
-            ],
+            body="التغذية الراجعة · البيانات المفتوحة · الحكومة المفتوحة",
             accent=CORAL,
             icon_name="people-fill",
             width=6.4,
-            min_height=3.2,
-            title_size=42,
+            min_height=2.65,
+            title_size=40,
             body_size=38,
             opacity=0.80,
-            accent_bar="both",
         )
-        g.place_in_body(rtl_row(parts, g_mob, buff=0.70), header_mob=hdr, gap=0.32)
+        g.place_in_body(rtl_row(parts, g_mob, buff=0.60), header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
@@ -310,7 +309,7 @@ class S105Engagement25(ShotScene):
 
 
 class S106CoreAndTotal(ShotScene):
-    """All 4 GTMI pillars alongside the 46.42 overall average across 197 economies."""
+    """All 4 GTMI pillars alongside the canonical overall average across 197 economies."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -324,14 +323,14 @@ class S106CoreAndTotal(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=50)
         total_kpi = kpi_badge(
-            "46.42",
+            GTMI_2DP,
             "متوسط 4 محاور",
             unit="من 197 اقتصاداً",
             accent=GOLD,
             icon_name="calculator-fill",
             value_size=52,
             label_size=38,
-            width=3.35,
+            width=3.55,
             opacity=0.84,
         )
         chart = bar_chart_rtl(
@@ -342,9 +341,9 @@ class S106CoreAndTotal(ShotScene):
                 ("المشاركة", 25.04, "25.0", CORAL),
             ],
             max_value=100.0,
-            width=5.15,
-            bar_height=0.18,
-            row_buff=0.14,
+            width=5.10,
+            bar_height=0.20,
+            row_buff=0.18,
             label_size=38,
         )
         g.place_in_body(rtl_row(chart, total_kpi, buff=0.26), header_mob=hdr, gap=0.22)
@@ -380,24 +379,22 @@ class S107RealProblem(ShotScene):
             ],
             max_value=100.0,
             width=5.55,
-            bar_height=0.18,
-            row_buff=0.14,
+            bar_height=0.16,
+            row_buff=0.08,
             label_size=38,
         )
         verdict = glass_card(
             "الحوكمة متأخرة",
-            body="الواجهة تشتغل… والممكنات والمشاركة ضعيفة",
+            body="الممكنات والمشاركة هي الفجوة",
             accent=GOLD,
             icon_name="exclamation-triangle-fill",
-            width=4.05,
-            min_height=2.60,
-            max_height=3.40,
+            width=4.75,
+            min_height=2.40,
             title_size=38,
             body_size=38,
             opacity=0.82,
-            accent_bar="both",
         )
-        g.place_in_body(rtl_row(verdict, chart, buff=0.30), header_mob=hdr, gap=0.22)
+        g.place_in_body(rtl_row(verdict, chart, buff=0.32), header_mob=hdr, gap=0.14)
         cine(
             self,
             p,
@@ -408,7 +405,7 @@ class S107RealProblem(ShotScene):
 
 
 class S108SaudiJordan(ShotScene):
-    """Restored regional GTMI 2025 comparison: Saudi Arabia (99.64) & Jordan (91.40) vs Iraq (46.42)."""
+    """Regional GTMI 2025 comparison with clean RTL BiDi ordering on gap cards (`السعودية: +53.2`, `الأردن: +45.0`)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -424,40 +421,37 @@ class S108SaudiJordan(ShotScene):
             [
                 ("السعودية · الفئة الأولى", 99.64, "99.64", GREEN),
                 ("الأردن · الفئة الأولى", 91.40, "91.40", SKY),
-                ("العراق · الفئة المتوسطة", 46.42, "46.42", GOLD),
+                ("العراق · الفئة المتوسطة", GTMI_IRAQ_SCORE, GTMI_2DP, GOLD),
             ],
             max_value=100.0,
             width=10.2,
-            bar_height=0.18,
-            row_buff=0.10,
+            bar_height=0.16,
+            row_buff=0.06,
             label_size=38,
         )
         gap_cards = [
             glass_card(
-                ar_numeric_expr("+53.2") + " السعودية",
+                f"فارق السعودية: {ar_numeric_expr('+53.2')}",
                 accent=GREEN,
+                icon_name="arrow-up-right-circle-fill",
                 width=4.95,
-                min_height=0.82,
-                max_height=1.05,
+                min_height=0.88,
                 title_size=38,
                 opacity=0.82,
-                accent_bar="right",
             ),
             glass_card(
-                ar_numeric_expr("+45.0") + " الأردن",
+                f"فارق الأردن: {ar_numeric_expr('+45.0')}",
                 accent=SKY,
+                icon_name="arrow-up-right-circle-fill",
                 width=4.95,
-                min_height=0.82,
-                max_height=1.05,
+                min_height=0.88,
                 title_size=38,
                 opacity=0.82,
-                accent_bar="right",
             ),
         ]
-        equalize_card_heights(gap_cards)
-        gaps = rtl_row(*gap_cards, buff=0.30)
-        body = Group(chart, gaps).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.18)
+        gaps = card_row(gap_cards, buff=0.30, aligned_edge=UP, rtl=True)
+        body = Group(chart, gaps).arrange(DOWN, buff=0.12, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.14)
         cine(
             self,
             p,
@@ -468,7 +462,7 @@ class S108SaudiJordan(ShotScene):
 
 
 class S109JordanOneEntity(ShotScene):
-    """Jordan 2019 transformation: converting existing ICT ministry instead of adding a rival."""
+    """Jordan 2019 transformation: generous mobile-safe comparison columns (no cramped 3.20 cap)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -492,13 +486,12 @@ class S109JordanOneEntity(ShotScene):
             left_accent=GOLD,
             right_icon="broadcast",
             left_icon="bank",
-            col_width=5.20,
-            min_height=2.35,
-            max_height=3.20,
-            buff=0.30,
+            col_width=5.25,
+            min_height=2.85,
+            buff=0.36,
             opacity=0.82,
         )
-        g.place_in_body(cols, header_mob=hdr, gap=0.20)
+        g.place_in_body(cols, header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
@@ -509,7 +502,7 @@ class S109JordanOneEntity(ShotScene):
 
 
 class S110Benchmark(ShotScene):
-    """Baseline 46.42 (GTMI 2025) paired with the three measurement tests."""
+    """Baseline GTMI 2025 paired with the three measurement tests."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -522,10 +515,10 @@ class S110Benchmark(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=54)
         g_mob = gauge_rtl(
-            46.42,
+            GTMI_IRAQ_SCORE,
             "خط أساس 2025",
             max_value=100.0,
-            value_text="46.4",
+            value_text=GTMI_1DP,
             is_percent=False,
             radius=1.45,
             stroke_width=22.0,

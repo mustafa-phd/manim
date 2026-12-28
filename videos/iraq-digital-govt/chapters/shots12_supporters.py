@@ -1,4 +1,8 @@
-"""Chapter 12 (S93–S101, supporters' argument, e-signature history & unsettled powers) — studio RTL rebuild."""
+"""Chapter 12 (S93–S101, supporters' argument, e-signature history & unsettled powers) — Wave 30F RTL rebuild.
+
+Removes duplicated portrait name/title in S93b, aligns speaker portraits to exact 2:3
+official headshots, removes cramped 3.20 height caps, and equalizes multi-card rows via `card_row`.
+"""
 from __future__ import annotations
 
 from manim import DOWN, RIGHT, Group
@@ -17,10 +21,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import framed_labeled_photo
-from components.shot_helpers import (
-    _hdr_kw,
-    mobile_portrait_card,
-)
+from components.shot_helpers import _hdr_kw, mobile_portrait_card
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
@@ -49,7 +50,7 @@ class S93ScatteredFields(ShotScene):
                 "s93_digital_transform_hub.jpg",
                 "التحول الرقمي",
                 width=3.35,
-                height=2.70,
+                height=2.48,
                 accent=TEAL,
                 focal=(0.5, 0.45),
                 photo_factory=photo_card,
@@ -58,7 +59,7 @@ class S93ScatteredFields(ShotScene):
                 "ch08_10/robot_gripper_helium7.jpg",
                 "الذكاء الاصطناعي",
                 width=3.35,
-                height=2.70,
+                height=2.48,
                 accent=VIOLET,
                 focal=(0.50, 0.42),
                 photo_factory=photo_card,
@@ -67,7 +68,7 @@ class S93ScatteredFields(ShotScene):
                 "ch08_10/ethernet_fix2.jpg",
                 "الأمن السيبراني",
                 width=3.35,
-                height=2.70,
+                height=2.48,
                 accent=SKY,
                 focal=(0.5, 0.5),
                 photo_factory=photo_card,
@@ -79,13 +80,12 @@ class S93ScatteredFields(ShotScene):
             accent=GOLD,
             icon_name="building-fill",
             width=10.6,
-            min_height=0.88,
+            min_height=0.92,
             title_size=38,
             opacity=0.80,
-            accent_bar="right",
         )
-        body = Group(panels_row, note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.24)
+        body = Group(panels_row, note).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.18)
         cine(
             self,
             p,
@@ -96,7 +96,7 @@ class S93ScatteredFields(ShotScene):
 
 
 class S93bAhmedKazem(ShotScene):
-    """Supporters' voice (Ahmed Kazem, Al-Sabah): bordered portrait paired beside RTL quote card."""
+    """Supporters' voice (Ahmed Kazem, Al-Sabah): 2:3 bordered portrait paired beside non-duplicated RTL quote card."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -111,35 +111,29 @@ class S93bAhmedKazem(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("صوت المؤيدين", accent=TEAL, title_size=54)
         quote_card = glass_card(
-            "أحمد كاظم — خبير تحول رقمي",
-            bullets=[
-                "فرصة مهمة لتنظيم التحول",
-                "بشرط صلاحيات واضحة",
-                "المصدر: صحيفة الصباح",
-            ],
+            "رأي خبير التحول الرقمي",
+            body="فرصة لتنظيم التحول بشرط صلاحيات واضحة · الصباح",
             accent=TEAL,
             icon_name="patch-check-fill",
-            width=6.85,
-            min_height=2.90,
-            max_height=3.25,
-            title_size=40,
+            width=6.60,
+            min_height=2.35,
+            title_size=38,
             body_size=38,
             opacity=0.82,
-            accent_bar="both",
             content_align="top",
         )
         portrait = mobile_portrait_card(
             "أحمد كاظم.png",
             "أحمد كاظم",
             "خبير تحول رقمي",
-            width=2.35,
-            height=2.55,
+            width=1.60,
+            height=2.40,
             border=TEAL,
             border_width=10,
             focus=(0.5, 0.22),
-            caption_width=3.6,
+            caption_width=3.8,
         )
-        g.split(quote_card, portrait, buff=0.52, header_mob=hdr, gap=0.26)
+        g.split(quote_card, portrait, buff=0.46, header_mob=hdr, gap=0.18)
         cine(
             self,
             p,
@@ -207,7 +201,7 @@ class S94NoMinisterNoBudget(ShotScene):
 
 
 class S95MinisterSolved(ShotScene):
-    """Uniform framed minister portrait paired with solved vs remaining RTL checklist."""
+    """Exact 2:3 framed minister portrait paired with solved vs remaining RTL checklist."""
 
     def construct(self):
         p = CH11_PLATES.bleed(
@@ -225,11 +219,11 @@ class S95MinisterSolved(ShotScene):
             "darraji",
             "محمد الدراجي",
             "وزير الاقتصاد الرقمي",
-            width=2.35,
-            height=2.55,
+            width=1.74,
+            height=2.61,
             border=GOLD,
             border_width=10,
-            focus=(0.5, 0.24),
+            focus=(0.5, 0.22),
             caption_width=3.6,
         )
         status = icon_label_list(
@@ -240,10 +234,10 @@ class S95MinisterSolved(ShotScene):
             ],
             title_size=40,
             max_width=6.9,
-            icon_height=0.48,
-            item_buff=0.34,
+            icon_height=0.52,
+            item_buff=0.24,
         )
-        g.place_in_body(rtl_row(status, minister, buff=0.60), header_mob=hdr, gap=0.26)
+        g.place_in_body(rtl_row(status, minister, buff=0.55), header_mob=hdr, gap=0.18)
         cine(
             self,
             p,
@@ -272,24 +266,18 @@ class S96DedicatedMinistry(ShotScene):
         cols = comparison_columns(
             "ربط البيانات",
             "تحديث التشريعات",
-            right_items=[
-                "فرض التكامل بين الوزارات",
-                "توحيد المنصات والملفات",
-            ],
-            left_items=[
-                "تحديث قوانين متأخرة",
-                "حسم الأطر القانونية",
-            ],
+            right_body="فرض التكامل وتوحيد المنصات بين الوزارات",
+            left_body="تحديث القوانين المتأخرة وحسم الأطر",
             right_accent=TEAL,
             left_accent=VIOLET,
             right_icon="link-45deg",
             left_icon="file-earmark-check-fill",
-            col_width=5.35,
-            min_height=3.1,
-            buff=0.48,
+            col_width=5.40,
+            min_height=2.45,
+            buff=0.32,
             opacity=0.80,
         )
-        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        g.place_in_body(cols, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
@@ -340,7 +328,7 @@ class S97SignatureLaw2012(ShotScene):
 
 
 class S98Instructions2025(ShotScene):
-    """Instructions No. 1 of 2025 issued by MoC vs absent new ministry (zero ring overlap)."""
+    """Instructions No. 1 of 2025 issued by MoC vs absent new ministry."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -355,25 +343,18 @@ class S98Instructions2025(ShotScene):
         cols = comparison_columns(
             "تعليمات 1 لسنة 2025",
             "الوزارة الجديدة",
-            right_items=[
-                "نُشرت بالوقائع العراقية في أيار",
-                "صدرت عن الاتصالات وحدها",
-            ],
-            left_items=[
-                "ما چانت موجودة أصلاً",
-                "الإصدار سبق تأسيسها",
-            ],
+            right_body="نُشرت بالوقائع في أيار عن الاتصالات وحدها",
+            left_body="ما چانت موجودة أصلاً — الإصدار سبق تأسيسها",
             right_accent=TEAL,
             left_accent=CORAL,
             right_icon="file-earmark-check-fill",
             left_icon="building-x",
-            col_width=5.35,
-            min_height=2.65,
-            max_height=3.20,
-            buff=0.48,
+            col_width=5.40,
+            min_height=2.45,
+            buff=0.32,
             opacity=0.82,
         )
-        g.place_in_body(cols, header_mob=hdr, gap=0.26)
+        g.place_in_body(cols, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
@@ -397,29 +378,22 @@ class S99MarketActivation(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=46)
+        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=48)
         cols = comparison_columns(
             "قانون وتعليمات",
             "شگد بالسوق؟",
-            right_items=[
-                "قانون التوقيع موجود",
-                "التعليمات نُشرت 2025",
-            ],
-            left_items=[
-                "الاستخدام غير معلوم",
-                "المعيار بالتطبيق الفعلي",
-            ],
+            right_body="قانون التوقيع موجود والتعليمات نُشرت 2025",
+            left_body="الاستخدام غير معلوم والمعيار بالتطبيق",
             right_accent=TEAL,
             left_accent=CORAL,
             right_icon="file-earmark-check-fill",
             left_icon="question-circle-fill",
-            col_width=5.45,
-            min_height=2.20,
-            height_budget=3.00,
-            buff=0.34,
+            col_width=5.40,
+            min_height=2.45,
+            buff=0.32,
             opacity=0.82,
         )
-        g.place_in_body(cols, header_mob=hdr, gap=0.18)
+        g.place_in_body(cols, header_mob=hdr, gap=0.22)
         cine(
             self,
             p,
@@ -430,7 +404,7 @@ class S99MarketActivation(ShotScene):
 
 
 class S100CompetitorNotUnifier(ShotScene):
-    """Unifier vs competitor across the three existing digital/monetary institutions."""
+    """Unifier vs competitor across the three existing digital/monetary institutions in equalized `card_row`."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -446,61 +420,33 @@ class S100CompetitorNotUnifier(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=54)
         hub = glass_card(
-            "الحجة تضعف إذا نافست الوزارة الجهات القائمة بدل توحيدها",
+            "منافسة لا توحيد",
+            body="تضعف الحجة إذا نافست الوزارة الجهات القائمة",
             accent=GOLD,
             icon_name="bank",
-            width=10.4,
-            min_height=1.05,
+            width=4.65,
+            min_height=2.60,
             title_size=38,
+            body_size=38,
             opacity=0.82,
-            accent_bar="right",
         )
-        body_cards = [
-            glass_card(
-                "الاتصالات",
-                body="البنية والبيانات",
-                accent=SKY,
-                icon_name="building-fill",
-                width=3.25,
-                min_height=1.95,
-                title_size=40,
-                body_size=38,
-                opacity=0.80,
-                accent_bar="right",
-            ),
-            glass_card(
-                "الإعلام",
-                body="هيئة التنظيم",
-                accent=VIOLET,
-                icon_name="broadcast",
-                width=3.25,
-                min_height=1.95,
-                title_size=40,
-                body_size=38,
-                opacity=0.80,
-                accent_bar="right",
-            ),
-            glass_card(
-                "المركزي",
-                body="السياسة النقدية",
-                accent=TEAL,
-                icon_name="bank",
-                width=3.25,
-                min_height=1.95,
-                title_size=40,
-                body_size=38,
-                opacity=0.80,
-                accent_bar="right",
-            ),
-        ]
-        bodies = rtl_row(*body_cards, buff=0.32)
-        body = Group(hub, bodies).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.32)
+        bodies = icon_label_list(
+            [
+                ("building-fill", "الاتصالات — البنية", None, SKY),
+                ("broadcast", "الإعلام — التنظيم", None, VIOLET),
+                ("bank", "المركزي — المدفوعات", None, TEAL),
+            ],
+            title_size=38,
+            max_width=5.40,
+            icon_height=0.52,
+            item_buff=0.34,
+        )
+        g.place_in_body(rtl_row(bodies, hub, buff=0.32), header_mob=hdr, gap=0.26)
         cine(
             self,
             p,
             hdr,
-            [(hub, "rise")] + [(c, "pop") for c in body_cards],
+            [(r, "rise") for r in bodies.rows] + [(hub, "pop")],
             **_hdr_kw(g, hdr),
         )
 

@@ -1,13 +1,16 @@
-"""Chapter 11 (S87–S92b, sensitive data & Iraq Pass) — studio RTL rebuild."""
+"""Chapter 11 (S87–S92b, sensitive data & Iraq Pass) — Wave 30F true-3D studio RTL rebuild.
+
+Uses `components.three_d` (`radial_gauge_3d`, `frame_3d_safe`) and 3D `progress_bar_rtl`
+so Chapter 11 delivers genuine non-flat 3D indicators on mobile screens, alongside
+`card_row`, 1.33x `icon_badge`, and exact 2:3 official portraits.
+"""
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, Circle, Group, RoundedRectangle
+from manim import DOWN, RIGHT, Group
 
 from chapters._helpers import (
     CH11_PLATES,
-    ar_paragraph,
     cine_linear_hud as cine,
-    comparison_columns,
     glass_card,
     icon_label_list,
     kpi_badge,
@@ -15,22 +18,11 @@ from chapters._helpers import (
     rtl_row,
 )
 from components import ShotScene
-from components.cards import equalize_card_heights
-from components.shot_helpers import (
-    _hdr_kw,
-    mobile_portrait_card,
-)
-from components.tokens import C, ensure_contrast
-from pipeline.common import (
-    CORAL,
-    GOLD,
-    SKY,
-    TEAL,
-    clamp_safe,
-    icon,
-    num,
-    qmark,
-)
+from components.badges import icon_badge
+from components.shot_helpers import _hdr_kw, mobile_portrait_card
+from components.three_d import frame_3d_safe, radial_gauge_3d
+from components.tokens import C
+from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
@@ -38,7 +30,7 @@ glow = CH11_PLATES.glow_mob
 
 # ================================================================ chapter 11
 class S87SensitiveTransfer(ShotScene):
-    """Three sensitive data streams converging on a unified application."""
+    """Three sensitive data streams converging on a unified app with 3D concentration indicator."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -51,76 +43,39 @@ class S87SensitiveTransfer(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("بيانات حساسة تحت تطبيق واحد", accent=CORAL, title_size=48)
-        hub = glass_card(
-            "تطبيق موحّد لثلاثة مسارات حساسة",
-            accent=CORAL,
-            icon_name="phone-fill",
-            width=10.4,
-            min_height=0.76,
-            max_height=1.05,
+        streams = icon_label_list(
+            [
+                ("geo-alt-fill", "جغرافية — خرائط", None, TEAL),
+                ("shield-lock-fill", "سيبرانية — أمن رقمي", None, SKY),
+                ("people-fill", "مواطنين — سجلات", None, GOLD),
+            ],
             title_size=38,
-            opacity=0.80,
-            accent_bar="right",
+            max_width=5.80,
+            icon_height=0.52,
+            item_buff=0.34,
         )
-        stream_cards = [
-            glass_card(
-                "جغرافية",
-                body="خرائط ومواقع",
-                accent=TEAL,
-                icon_name="geo-alt-fill",
-                width=3.30,
-                min_height=1.40,
-                max_height=2.05,
-                title_size=38,
-                body_size=38,
-                opacity=0.80,
-                accent_bar="right",
-                content_align="top",
-            ),
-            glass_card(
-                "سيبرانية",
-                body="بنى وأمن رقمي",
-                accent=SKY,
-                icon_name="shield-lock-fill",
-                width=3.30,
-                min_height=1.40,
-                max_height=2.05,
-                title_size=38,
-                body_size=38,
-                opacity=0.80,
-                accent_bar="right",
-                content_align="top",
-            ),
-            glass_card(
-                "مواطنين",
-                body="هويات وسجلات",
-                accent=GOLD,
-                icon_name="people-fill",
-                width=3.30,
-                min_height=1.40,
-                max_height=2.05,
-                title_size=38,
-                body_size=38,
-                opacity=0.80,
-                accent_bar="right",
-                content_align="top",
-            ),
-        ]
-        equalize_card_heights(stream_cards)
-        streams = rtl_row(*stream_cards, buff=0.24)
-        body = Group(hub, streams).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.14)
+        hub = kpi_badge(
+            "3",
+            "مسارات حساسة",
+            accent=CORAL,
+            icon_name="diagram-3-fill",
+            value_size=64,
+            label_size=38,
+            width=3.50,
+            opacity=0.84,
+        )
+        g.place_in_body(rtl_row(streams, hub, buff=0.28), header_mob=hdr, gap=0.26)
         cine(
             self,
             p,
             hdr,
-            [(hub, "rise")] + [(c, "pop") for c in stream_cards],
+            [(r, "rise") for r in streams.rows] + [(hub, "pop")],
             **_hdr_kw(g, hdr),
         )
 
 
 class S88FearNotTransfer(ShotScene):
-    """Sectoral controls vs absent general personal-data protection law."""
+    """True-3D `radial_gauge_3d` (0% general data law) paired with sectoral vs general legal cards."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -133,33 +88,46 @@ class S88FearNotTransfer(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=54)
-        cols = comparison_columns(
-            "ضوابط قطاعية",
-            "بلا قانون عام",
-            right_items=[
-                "قواعد بيانات الزبائن",
-                "بنظام التجارة الإلكترونية",
-            ],
-            left_items=[
-                "لا قانون لحماية البيانات",
-                "لا جهة رقابة مختصة",
-            ],
-            right_accent=TEAL,
-            left_accent=CORAL,
-            right_icon="shield-lock-fill",
-            left_icon="shield-fill-exclamation",
-            col_width=5.35,
-            min_height=3.0,
-            buff=0.48,
-            opacity=0.78,
+        hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=52)
+        law_gauge = frame_3d_safe(
+            radial_gauge_3d(
+                0.02,
+                outer_radius=1.28,
+                inner_radius=0.88,
+                depth=0.34,
+                color=CORAL,
+                center_label="0%",
+                subtitle="قانون عام",
+                label_size=50,
+                subtitle_size=42,
+                tilt_deg=(18, -12),
+            )
         )
-        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        sectoral = glass_card(
+            "ضوابط قطاعية — نظام التجارة فقط",
+            accent=TEAL,
+            icon_name="shield-lock-fill",
+            width=6.35,
+            min_height=1.35,
+            title_size=38,
+            opacity=0.82,
+        )
+        missing = glass_card(
+            "بلا قانون عام أو جهة رقابة مختصة",
+            accent=CORAL,
+            icon_name="shield-fill-exclamation",
+            width=6.35,
+            min_height=1.35,
+            title_size=38,
+            opacity=0.82,
+        )
+        right_stack = Group(sectoral, missing).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        g.place_in_body(rtl_row(right_stack, law_gauge, buff=0.45), header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
             hdr,
-            [(cols.right_col, "rise"), (cols.left_col, "rise")],
+            [(law_gauge, "pop"), (sectoral, "rise"), (missing, "rise")],
             **_hdr_kw(g, hdr),
         )
 
@@ -228,8 +196,6 @@ class S90OneRoofOneApp(ShotScene):
             screen_title="عراق باس",
             screen_subtitle="تصوّر توضيحي",
         )
-        screen_glow = glow((45, 212, 191), 2.8, 36)
-        phone_unit = Group(screen_glow, phone)
         pass_card = glass_card(
             "بطاقة عراق باس",
             bullets=[
@@ -239,26 +205,24 @@ class S90OneRoofOneApp(ShotScene):
             ],
             accent=TEAL,
             icon_name="person-badge-fill",
-            width=7.5,
+            width=7.4,
             min_height=2.9,
-            max_height=3.6,
             title_size=40,
             body_size=38,
-            opacity=0.80,
-            accent_bar="both",
+            opacity=0.82,
         )
-        g.place_in_body(rtl_row(pass_card, phone_unit, buff=0.38), header_mob=hdr, gap=0.30)
+        g.place_in_body(rtl_row(pass_card, phone, buff=0.38), header_mob=hdr, gap=0.28)
         cine(
             self,
             p,
             hdr,
-            [(screen_glow, "fade"), (phone, "grow"), (pass_card, "rise")],
+            [(phone, "grow"), (pass_card, "rise")],
             **_hdr_kw(g, hdr),
         )
 
 
 class S91DraftOnly(ShotScene):
-    """Realistic 3D hardware smartphone paired with RTL legal-gap list."""
+    """3D hardware smartphone with styled circular `icon_badge` paired with RTL legal-gap list."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -284,14 +248,8 @@ class S91DraftOnly(ShotScene):
             screen_title="تطبيق موحد",
             screen_subtitle="بلا قانون حماية",
         )
-        phone_glow = glow((45, 212, 191), 3.1, 44)
-        badge_ink = ensure_contrast(C.INK, CORAL)
-        badge = Group(
-            Circle(radius=0.38, fill_color=CORAL, fill_opacity=1, stroke_color=badge_ink, stroke_width=5),
-            icon("shield-fill-exclamation", badge_ink, 0.44, bg=CORAL),
-        )
-        badge.align_to(phone, DOWN).align_to(phone, RIGHT)
-        phone_unit = Group(phone_glow, phone, badge)
+        badge = icon_badge("shield-fill-exclamation", CORAL, size=0.72, shape="circle", stroke_width=3.0)
+        phone_unit = Group(phone, badge).arrange(DOWN, buff=0.12)
 
         gaps = icon_label_list(
             [
@@ -299,33 +257,31 @@ class S91DraftOnly(ShotScene):
                 ("file-earmark-x-fill", "بلا قانون حماية بيانات نافذ", None, CORAL),
                 ("shield-fill-exclamation", "بلا جهة رقابة مختصة", None, GOLD),
             ],
-            title_size=42,
+            title_size=40,
             max_width=7.1,
             icon_height=0.54,
-            item_buff=0.44,
+            item_buff=0.40,
         )
-        g.place_in_body(rtl_row(gaps, phone_unit, buff=0.38), header_mob=hdr, gap=0.30)
-        clamp_safe(badge)
+        g.place_in_body(rtl_row(gaps, phone_unit, buff=0.38), header_mob=hdr, gap=0.22)
 
         cine(
             self,
             p,
             hdr,
-            [(phone_glow, "fade"), (phone, "grow"), (badge, "pop")]
-            + [(r, "rise") for r in gaps.rows],
+            [(phone, "grow"), (badge, "pop")] + [(r, "rise") for r in gaps.rows],
             **_hdr_kw(g, hdr),
         )
 
 
 class S92NoDate(ShotScene):
-    """Dark-indigo institutional 12-month schedule panel paired with unannounced-deadline cards."""
+    """True-3D `radial_gauge_3d` unannounced-deadline emblem paired with clean RTL status cards (zero manual bar)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "calendar.jpg",
             darken=0.44,
             tint=0.46,
-            blur=12,
+            blur=10,
             focus=(0.50, 0.45),
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.50), ("right", 0.78, 0.56)),
             z_index=-10,
@@ -333,100 +289,53 @@ class S92NoDate(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=54)
 
-        # Cohesive dark-indigo institutional schedule card (100% pure relational layout)
-        cw = 4.45
-        top_bar = RoundedRectangle(
-            corner_radius=0.04,
-            width=cw - 0.56,
-            height=0.06,
-            fill_color=CORAL,
-            fill_opacity=0.96,
-            stroke_width=0,
+        deadline_gauge = frame_3d_safe(
+            radial_gauge_3d(
+                0.0,
+                outer_radius=1.12,
+                inner_radius=0.76,
+                depth=0.32,
+                color=CORAL,
+                center_label="0%",
+                subtitle="الإقرار الآن",
+                label_size=46,
+                subtitle_size=42,
+                tilt_deg=(18, 12),
+            )
         )
-        cal_title = ar_paragraph(
-            "حماية البيانات",
-            max_width=cw - 1.35,
-            size=38,
-            color=C.CREAM,
-            alignment="RIGHT",
-            max_lines=1,
-        )
-        q_ring = Circle(
-            radius=0.28,
-            fill_color=C.BG,
-            fill_opacity=0.95,
-            stroke_color=CORAL,
-            stroke_width=3.5,
-        )
-        q_sym = qmark(size=36, color=CORAL, bg=C.BG)
-        q_badge = Group(q_ring, q_sym)
-        cal_header = Group(q_badge, cal_title).arrange(RIGHT, buff=0.30)
-
-        month_tiles = []
-        for row_idx in range(3):
-            row_months = range(row_idx * 4 + 1, row_idx * 4 + 5)
-            for m in reversed(row_months):
-                tile_bg = RoundedRectangle(
-                    corner_radius=0.10,
-                    width=0.84,
-                    height=0.58,
-                    fill_color=C.BG,
-                    fill_opacity=0.85,
-                    stroke_color=C.BORDER,
-                    stroke_width=1.4,
-                )
-                m_txt = num(str(m), size=38, color=C.TEXT_SOFT, bg=C.BG)
-                month_tiles.append(Group(tile_bg, m_txt))
-        cal_grid = Group(*month_tiles).arrange_in_grid(rows=3, cols=4, buff=(0.14, 0.12))
-
-        cal_content = Group(top_bar, cal_header, cal_grid).arrange(DOWN, buff=0.22)
-        panel = RoundedRectangle(
-            corner_radius=0.22,
-            width=max(cw, float(cal_content.width) + 0.44),
-            height=float(cal_content.height) + 0.36,
-            fill_color=C.SURFACE_CARD,
-            fill_opacity=0.90,
-            stroke_color=CORAL,
-            stroke_width=2.4,
-        )
-        cal_glow = glow((251, 113, 133), 4.6, 40)
-        calendar = Group(panel, cal_content)
-        calendar_unit = Group(cal_glow, calendar)
-
         status_badge = kpi_badge(
             "غير مُعلن",
-            "موعد إقرار قانون حماية البيانات",
+            "موعد الإقرار",
             accent=CORAL,
             icon_name="calendar-x-fill",
-            value_size=58,
+            value_size=46,
             label_size=38,
-            width=5.65,
+            width=5.20,
             opacity=0.84,
         )
         note_card = glass_card(
-            "لا جدول زمني ملزم للإقرار",
+            "لا جدول زمني ملزم",
             accent=GOLD,
             icon_name="file-earmark-x-fill",
-            width=5.65,
-            min_height=1.00,
+            width=5.20,
+            min_height=0.95,
             title_size=38,
-            opacity=0.80,
+            opacity=0.82,
         )
-        right_col = Group(status_badge, note_card).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-
-        g.place_in_body(rtl_row(right_col, calendar_unit, buff=0.38), header_mob=hdr, gap=0.26)
+        right_col = Group(status_badge, note_card).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
+        g.place_in_body(rtl_row(right_col, deadline_gauge, buff=0.32), header_mob=hdr, gap=0.18)
 
         cine(
             self,
             p,
             hdr,
-            [(cal_glow, "fade"), (calendar, "grow"), (status_badge, "pop"), (note_card, "rise")],
+            [(deadline_gauge, "grow"), (status_badge, "pop"), (note_card, "rise")],
             **_hdr_kw(g, hdr),
         )
 
 
 class S92bDataGovernance(ShotScene):
-    """Supreme Committee data governance framework (17 Dec 2026) with mobile-safe portrait card."""
+    """Supreme Committee data governance framework (17 Dec 2026) with exact 2:3 bordered portrait."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -450,8 +359,8 @@ class S92bDataGovernance(ShotScene):
             "علي الزيدي.png",
             "علي الزيدي",
             "رئيس اللجنة العليا",
-            width=2.35,
-            height=2.55,
+            width=1.86,
+            height=2.79,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
@@ -466,10 +375,10 @@ class S92bDataGovernance(ShotScene):
             ],
             title_size=38,
             max_width=6.9,
-            icon_height=0.44,
-            item_buff=0.22,
+            icon_height=0.48,
+            item_buff=0.24,
         )
-        g.split(points, chair, buff=0.55, header_mob=hdr, gap=0.26)
+        g.split(points, chair, buff=0.55, header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
