@@ -15,6 +15,10 @@ import math
 from pathlib import Path
 import types
 
+import pytest
+
+pytest.importorskip("manim")
+
 from manim import ORIGIN, Dot, ImageMobject, Rectangle, VGroup, config
 import numpy as np
 from PIL import Image
