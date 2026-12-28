@@ -1563,6 +1563,274 @@ def test_wcag30_and_draft_experimental_standards_qc_headless(tmp_path):
     assert qc_local.validate_imsc1_xml(xml_legacy, allow_legacy_imsc1=True)["ok"] is True
 
 
+def test_wave_a4a_security_svg_and_64mp_decompression_bomb_cap(tmp_path: Path):
+    """Wave A4a: common.sanitize_svg_markup(reject_dtd=True) & common.safe_open_image 64MP cap."""
+    import struct
+    from pipeline import common
+
+    # 1. sanitize_svg_markup rejects XXE/DTD declarations when reject_dtd=True
+    for bad_dtd in (
+        '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"/>',
+        '<!ENTITY boom "payload"><svg xmlns="http://www.w3.org/2000/svg"/>',
+    ):
+        with pytest.raises(ValueError):
+            common.sanitize_svg_markup(bad_dtd, reject_dtd=True)
+
+    # 2. sanitize_svg_markup strips <script> and external http(s):// / file:// href & xlink:href while keeping #id
+    dirty_svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
+        "<defs><circle id=\"dot\" r=\"4\"/></defs>"
+        "<script>alert('xss')</script>"
+        '<use xlink:href="https://evil.example/sprite.svg#a"/>'
+        '<use href="file:///etc/passwd"/>'
+        '<a href="http://evil.example/phish"><rect width="10" height="10"/></a>'
+        '<use href="#dot"/>'
+        "</svg>"
+    )
+    clean_svg = common.sanitize_svg_markup(dirty_svg, reject_dtd=True)
+    lower = clean_svg.lower()
+    assert "<script" not in lower
+    assert "evil.example" not in lower
+    assert "file://" not in lower
+    assert "#dot" in clean_svg
+
+    # 3. safe_open_image enforces strict 64 MP decompression-bomb cap before loading pixels
+    def _write_png_hdr(path: Path, w: int, h: int) -> Path:
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
+        return path
+
+    bomb_64m = _write_png_hdr(tmp_path / "bomb_64m.png", 8001, 8001)
+    with pytest.raises(ValueError, match="max pixel cap"):
+        common.safe_open_image(bomb_64m, max_pixels=64_000_000)
+
+    bomb_400m = _write_png_hdr(tmp_path / "bomb_400m.png", 20000, 20000)
+    with pytest.raises(ValueError, match="max pixel cap"):
+        common.safe_open_image(bomb_400m, max_pixels=64_000_000)
+
+    with pytest.raises(ValueError, match="positive"):
+        common.safe_open_image(bomb_64m, max_pixels=0)
+
+    pil_img = pytest.importorskip("PIL.Image")
+    small_png = tmp_path / "small.png"
+    pil_img.new("RGB", (64, 36), (18, 0, 43)).save(small_png)
+    with common.safe_open_image(small_png, max_pixels=64_000_000) as im:
+        assert (im.width, im.height) == (64, 36)
+
+
+def test_wave_a4a_wired_standards_apca_hvc1_xpsnr_and_c2pa(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Wave A4a: 5 wired standards checks, youtube-8k60 hvc1/2094-40/BS.1770-6/xpsnr/C2PA, and APCA gate."""
+    from types import SimpleNamespace
+
+    # 1. Standards constants & wired check_standards_readiness pass on live repo
+    assert "ITU-R BS.1770-6" in qc_local.AUDIO_LOUDNESS_STANDARDS
+    assert qc_local.EXPORT_QC_PROFILES["youtube-8k60"]["codec_tag_string"] == "hvc1"
+    std_rep = qc_local.check_standards_readiness(repo_root=REPO_ROOT)
+    assert std_rep["ok"] is True, std_rep["violations"]
+    assert std_rep["wcag_3_0"]["ok"] is True
+    assert std_rep["color_management"]["ok"] is True
+    assert std_rep["video_codecs"]["hevc_main10"]["encoder"] == "libx265"
+    assert std_rep["audio_codecs"]["mandatory_delivery_codec"] == "AAC-LC 48 kHz"
+    assert std_rep["c2pa_provenance"]["ok"] is True
+    assert std_rep["lossless_images_checked"] >= 140
+
+    # 2. evaluate_export_media validates hvc1 tag, SMPTE ST 2094-40 (HDR10+), XPSNR, and C2PA
+    probe_hdr = {
+        "streams": [
+            {
+                "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1",
+                "profile": "Main 10", "level": 186, "width": 7680, "height": 4320,
+                "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p10le",
+                "color_space": "bt2020nc", "color_primaries": "bt2020", "color_transfer": "smpte2084",
+                "color_range": "tv", "duration": "2.0", "bit_rate": "80000000",
+            },
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"},
+        ],
+        "format": {"duration": "2.0"},
+    }
+    sd_hdr10_plus = [
+        {"side_data_type": "Mastering display metadata"},
+        {"side_data_type": "Content light level metadata"},
+        {"side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"},
+    ]
+    ok_hdr = qc_local.evaluate_export_media(
+        probe_hdr,
+        hdr_side_data=sd_hdr10_plus,
+        xpsnr_info={"available": True, "skipped": False, "score": 45.2, "min_xpsnr": 40.0},
+        c2pa_info=qc_local.inspect_c2pa_provenance_readiness(),
+        profile="youtube-8k60",
+    )
+    assert ok_hdr["ok"] is True, ok_hdr["violations"]
+    assert ok_hdr["checks"]["video_codec_tag"]["ok"] is True
+    assert ok_hdr["checks"]["hdr_smpte_st_2094_40"]["actual"]["present"] is True
+    assert ok_hdr["checks"]["video_xpsnr"]["ok"] is True
+    assert ok_hdr["checks"]["c2pa_provenance"]["ok"] is True
+
+    # Non-hvc1 tag (e.g. hev1) and low XPSNR fail deterministically
+    probe_hev1 = {
+        "streams": [{**probe_hdr["streams"][0], "codec_tag_string": "hev1"}, probe_hdr["streams"][1]],
+        "format": {"duration": "2.0"},
+    }
+    bad_tag = qc_local.evaluate_export_media(
+        probe_hev1,
+        hdr_side_data=sd_hdr10_plus,
+        xpsnr_info={"available": True, "skipped": False, "score": 31.5, "min_xpsnr": 40.0},
+        profile="youtube-8k60",
+    )
+    assert bad_tag["ok"] is False
+    assert bad_tag["checks"]["video_codec_tag"]["ok"] is False
+    assert bad_tag["checks"]["video_xpsnr"]["ok"] is False
+
+    # 3. APCA contrast gate enforces Lc >= 75 body and Lc >= 60 headings/large, catching low-contrast palettes
+    assert qc_local.apca_ok("#FFFFFF", "#12002B", fluent_body=True) is True
+    assert qc_local.apca_ok("#777777", "#12002B", heading=True) is False
+    assert qc_local.apca_ok("#999999", "#12002B", fluent_body=True) is False
+    low_palette = SimpleNamespace(
+        BG="#12002B", SURFACE="#1A0A35", INDIGO="#221045",
+        DANGER="#5A1020", DANGER_DEEP="#3E0814", DANGER_FILL="#5A1020",
+        TEXT="#666666", CREAM="#666666", TEXT_MUTED="#555555",
+        ACCENT="#555555", WARN="#555555", GOOD="#555555", BAD="#555555", DANGER_LIGHT="#555555",
+        DATA=("#555555",),
+    )
+    with pytest.raises(ValueError, match="APCA contrast failures"):
+        qc_local.validate_apca_contrast_pairs(palette=low_palette)
+
+    # 4. Headless resilience: missing ffmpeg/ffprobe/c2patool never crash with FileNotFoundError
+    def _raise_fnf(*_a, **_kw):
+        raise FileNotFoundError("binary missing")
+
+    monkeypatch.setattr(qc_local.subprocess, "run", _raise_fnf)
+    monkeypatch.setattr(qc_local.shutil, "which", lambda *_a, **_kw: None)
+    img_a = tmp_path / "a.png"
+    img_b = tmp_path / "b.png"
+    img_a.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    img_b.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
+    assert qc_local.measure_image_perceptual_quality(img_a, img_b)["skipped"] is True
+    assert qc_local.measure_video_xpsnr(img_a, img_b)["skipped"] is True
+    assert qc_local.inspect_c2pa_provenance_readiness()["ok"] is True
+    assert qc_local._probe_export_hdr_side_data(img_a) == []
+    assert qc_local.detect_experimental_video_codecs()["hevc_main10"]["available"] is False
+    with pytest.raises(RuntimeError, match="ffprobe binary not found"):
+        qc_local._probe_export_streams(img_a)
+
+
+def test_wave_a4a_editorial_bidi_gate_git_freshness_and_skip_parsing(tmp_path: Path):
+    """Wave A4a: static editorial/BiDi gates, editorial purge verification, git clip_freshness, and pytest skip parsing."""
+    import os
+    import re
+    import struct
+    import types
+
+    # 1. Live episode passes editorial/BiDi hygiene & purged verification-round36.md / media_themes.json are clean
+    live_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=REPO_ROOT)
+    assert live_ed["ok"] is True, live_ed["violations"]
+
+    v36_txt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "verification-round36.md").read_text(encoding="utf-8")
+    assert not re.search(r"[\u067E\u0686\u06AF\u0698\u06A4]", v36_txt)
+    assert "وزارة الحوكمة والاقتصاد الرقمي" not in v36_txt
+
+    mt_txt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "media_themes.json").read_text(encoding="utf-8")
+    assert not re.search(r"على\s+(?:ال)?محك|على\s+هلاك", mt_txt)
+
+    # 2. Injected violations fail while genuine UK company 'كوميرس البريطانية' is explicitly allowed
+    syn_ep = tmp_path / "videos" / "demo"
+    (syn_ep / "chapters").mkdir(parents=True)
+    (syn_ep / "captions").mkdir(parents=True)
+    (syn_ep / "chapters" / "shots01_ok.py").write_text(
+        'class S01Ok(ShotScene):\n    LABEL = "شركة كوميرس البريطانية وخدمات كوكل وWooCommerce بنسبة 88%"\n',
+        encoding="utf-8",
+    )
+    ok_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)
+    assert ok_ed["ok"] is True, ok_ed["violations"]
+
+    (syn_ep / "chapters" / "shots02_bad.py").write_text(
+        'class S02Bad(ShotScene):\n'
+        '    A = "تطبيق گيم وپورتال"\n'
+        '    B = "وزارة الحوكمة والاقتصاد الرقمي"\n'
+        '    C = "المستقبل على المحك"\n'
+        '    D = "خدمات غوغل ومنصة ووكوميرس"\n'
+        '    E = "نسبة %88 بتاريخ 2025/11/03 في بغداد"\n',
+        encoding="utf-8",
+    )
+    bad_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)
+    assert bad_ed["ok"] is False
+    joined = "\n".join(bad_ed["violations"])
+    assert "Persian Arabic letter" in joined
+    assert "legacy ministry name" in joined
+    assert "doom/clickbait" in joined
+    assert "غوغل" in joined
+    assert "WooCommerce" in joined
+    assert "broken numeric percentage" in joined
+    assert "reversed numeric date" in joined
+
+    # 3. Accurate pytest skip-rate parsing (ANSI codes, earlier '0 skipped' noise, pure skips)
+    noisy_ansi = (
+        "tests/a.py::test_one PASSED  # logged 0 skipped earlier\n"
+        "\x1b[32m42 passed\x1b[0m, \x1b[33m3 skipped\x1b[0m in 4.12s\n"
+    )
+    assert qc_local._parse_pytest_counts(noisy_ansi) == (42, 3)
+    assert qc_local._parse_pytest_counts("5 skipped in 0.12s\n") == (0, 5)
+    assert qc_local._parse_pytest_counts("tests/a.py::test_x PASSED\ntests/a.py::test_y SKIPPED\n") == (1, 1)
+
+    fake_ansi_pytest = types.SimpleNamespace(returncode=0, stdout=noisy_ansi, stderr="")
+    gate = qc_local.evaluate_quality_gate(
+        env={},
+        repo_root=REPO_ROOT,
+        run_fn=lambda *a, **kw: fake_ansi_pytest,
+    )
+    rp = next(b for b in gate["breakdown"] if b["name"] == "root_pytest")
+    assert rp["ok"] is False and "3 skipped" in rp["detail"]
+    assert gate["standards_readiness"]["ok"] is True
+    assert gate["editorial_bidi_hygiene"]["ok"] is True
+
+    # 4. Git-based clip_freshness uses commit history (git log -1 --format=%ct), immune to equal mtimes
+    git_repo = tmp_path / "git_ep_repo"
+    git_ep = git_repo / "videos" / "demo"
+    (git_ep / "clips").mkdir(parents=True)
+    (git_ep / "chapters").mkdir(parents=True)
+    ihdr = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+    clip_p = git_ep / "clips" / "ch01_S01.png"
+    clip_p.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
+    shot_p = git_ep / "chapters" / "shots01_demo.py"
+    shot_p.write_text("class S01: pass\n", encoding="utf-8")
+
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "QC Test",
+        "GIT_AUTHOR_EMAIL": "qc@example.test",
+        "GIT_COMMITTER_NAME": "QC Test",
+        "GIT_COMMITTER_EMAIL": "qc@example.test",
+    }
+    subprocess.run(["git", "init", "-q"], cwd=str(git_repo), check=True, timeout=15)
+    subprocess.run(["git", "add", "."], cwd=str(git_repo), check=True, timeout=15)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial clip and shot"],
+        cwd=str(git_repo),
+        env={**git_env, "GIT_AUTHOR_DATE": "1700000000 +0000", "GIT_COMMITTER_DATE": "1700000000 +0000"},
+        check=True,
+        timeout=15,
+    )
+    fresh_ok = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo, strict=True)
+    assert fresh_ok["ok"] is True and fresh_ok["source"] == "git_log"
+
+    # Commit a newer shot change while keeping filesystem mtimes identical (simulating git checkout)
+    shot_p.write_text("class S01:\n    x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=str(git_repo), check=True, timeout=15)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "update shot without re-rendering clip"],
+        cwd=str(git_repo),
+        env={**git_env, "GIT_AUTHOR_DATE": "1700003600 +0000", "GIT_COMMITTER_DATE": "1700003600 +0000"},
+        check=True,
+        timeout=15,
+    )
+    os.utime(clip_p, (1_700_005_000, 1_700_005_000))
+    os.utime(shot_p, (1_700_005_000, 1_700_005_000))
+    stale_git = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo, strict=True)
+    assert stale_git["ok"] is False and stale_git["source"] == "git_log"
+    assert any("git commit is newer than clips/" in v for v in stale_git["violations"])
+
+
+
 
 
 

@@ -96,27 +96,87 @@ def rasterize_svg_chromium(
         return _atomic_copy_file(tmp_png, dest)
 
 
+_SVG_DTD_RE = re.compile(
+    r"(?:<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b)",
+    flags=re.IGNORECASE,
+)
+_SVG_EXTERNAL_HREF_RE = re.compile(
+    r"""(?:\bxlink:href|\bhref)\s*=\s*["']\s*(?:https?|file|javascript|vbscript|data)\s*:""",
+    flags=re.IGNORECASE,
+)
+_SVG_SCRIPT_TAG_RE = re.compile(r"<\s*(?:[A-Za-z0-9_.-]+:)?script\b", flags=re.IGNORECASE)
+
+
+def _sanitize_svg_markup_common(svg_text: str, *, reject_dtd: bool = True) -> str:
+    """Strictly sanitize SVG markup: reject XXE/DTD declarations and strip scripts and external hrefs.
+
+    Delegates to ``components.icons.sanitize_svg_markup`` and enforces defense-in-depth checks so
+    ``<!DOCTYPE`` / ``<!ENTITY``, ``<script>`` elements, and external ``http(s)://`` / ``file://``
+    ``href`` / ``xlink:href`` targets can never survive sanitization.
+    """
+    if not isinstance(svg_text, str) or not svg_text.strip():
+        raise ValueError("SVG markup must be a non-empty string")
+    if reject_dtd and _SVG_DTD_RE.search(svg_text):
+        raise ValueError("Forbidden DTD/ENTITY/xml-stylesheet declaration in SVG markup")
+    from components.icons import sanitize_svg_markup as _icons_sanitize_svg
+
+    cleaned = _icons_sanitize_svg(svg_text, reject_dtd=reject_dtd)
+    if _SVG_SCRIPT_TAG_RE.search(cleaned):
+        raise ValueError("Sanitized SVG markup still contains <script> element")
+    if _SVG_EXTERNAL_HREF_RE.search(cleaned):
+        raise ValueError("Sanitized SVG markup still contains external href/xlink:href reference")
+    return cleaned
+
+
+sanitize_svg_markup = _sanitize_svg_markup_common
+
+
 def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
     """Enforce the canonical 64 MP Pillow ``MAX_IMAGE_PIXELS`` cap consistently."""
     cap = int(max_pixels)
+    if cap <= 0:
+        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
     if image_mod is None:
         from PIL import Image as image_mod  # type: ignore[no-redef]
     image_mod.MAX_IMAGE_PIXELS = cap
     return cap
 
 
+def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
+    """Reject oversized PNG decompression bombs via pure-stdlib IHDR parsing before Pillow loads."""
+    if not isinstance(path, (str, os.PathLike)):
+        return
+    p = Path(path)
+    if not p.is_file():
+        return
+    with p.open("rb") as fh:
+        hdr = fh.read(24)
+    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", hdr[16:24])
+        if w <= 0 or h <= 0 or (w * h) > cap:
+            raise ValueError(
+                f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
+            )
+
+
 def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
     """Open a raster image via Pillow with strict 64 MP ``MAX_IMAGE_PIXELS`` cap enforcement."""
     from PIL import Image
 
-    enforce_pillow_pixel_cap(Image, max_pixels=max_pixels)
+    cap = enforce_pillow_pixel_cap(Image, max_pixels=max_pixels)
+    _precheck_png_pixel_cap(path, cap)
     kwargs = {"formats": list(formats)} if formats is not None else {}
-    im = Image.open(path, **kwargs)
-    if im.width <= 0 or im.height <= 0 or (im.width * im.height) > int(max_pixels):
+    try:
+        im = Image.open(path, **kwargs)
+    except Image.DecompressionBombError as exc:
+        raise ValueError(
+            f"Image exceeds max pixel cap (> {cap:,} px decompression bomb): {path}"
+        ) from exc
+    if im.width <= 0 or im.height <= 0 or (im.width * im.height) > cap:
         w, h = im.width, im.height
         im.close()
         raise ValueError(
-            f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {int(max_pixels):,} px): {path}"
+            f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
         )
     return im
 
@@ -357,5 +417,6 @@ __all__ = sorted({
     "run",
     "run_subprocess",
     "safe_open_image",
+    "sanitize_svg_markup",
     *_LAZY_EXPORTS,
 })
