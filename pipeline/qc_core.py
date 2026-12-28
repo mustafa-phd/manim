@@ -193,11 +193,137 @@ def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     }
 
 
+def _probe_frame0_hdr_side_data(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    """Probe frame-0 HDR SEI side data (SMPTE ST 2086 Mastering Display & Content Light Level)."""
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_frames",
+                "-read_intervals",
+                "%+#1",
+                "-of",
+                "json",
+                "-i",
+                _safe_ffmpeg_io_path(path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0:
+        return []
+    try:
+        payload = json.loads(proc.stdout or "{}")
+    except json.JSONDecodeError:
+        return []
+    frames = payload.get("frames") or []
+    return list(frames[0].get("side_data_list") or []) if frames else []
+
+
 EXPORT_PROFILES_QC = {
-    "youtube-8k60": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 2.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
-    "youtube": {"name": "youtube-8k60", "width": 7680, "height": 4320, "fps": 60, "level": 62, "min_bitrate_mbps": 2.0, "target_bitrate_mbps": 80.0, "max_bitrate_mbps": 132.0},
-    "facebook-1080p60": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 0.5, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
-    "facebook": {"name": "facebook-1080p60", "width": 1920, "height": 1080, "fps": 60, "level": 42, "min_bitrate_mbps": 0.5, "target_bitrate_mbps": 10.0, "max_bitrate_mbps": 13.2},
+    "youtube-8k60": {
+        "name": "youtube-8k60",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "codec_name": "hevc",
+        "profile": "Main 10",
+        "level": 186,
+        "pix_fmt": "yuv420p10le",
+        "video_tag": "hvc1",
+        "hdr": True,
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "valid_color_transfers": ("smpte2084", "arib-std-b67"),
+        "color_range": "tv",
+        "min_bitrate_mbps": 2.0,
+        "target_bitrate_mbps": 150.0,
+        "max_bitrate_mbps": 330.0,
+    },
+    "youtube": {
+        "name": "youtube-8k60",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "codec_name": "hevc",
+        "profile": "Main 10",
+        "level": 186,
+        "pix_fmt": "yuv420p10le",
+        "video_tag": "hvc1",
+        "hdr": True,
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "valid_color_transfers": ("smpte2084", "arib-std-b67"),
+        "color_range": "tv",
+        "min_bitrate_mbps": 2.0,
+        "target_bitrate_mbps": 150.0,
+        "max_bitrate_mbps": 330.0,
+    },
+    "youtube-8k60-sdr": {
+        "name": "youtube-8k60-sdr",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "codec_name": "h264",
+        "profile": "High",
+        "level": 62,
+        "pix_fmt": "yuv420p",
+        "video_tag": None,
+        "hdr": False,
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "valid_color_transfers": ("bt709",),
+        "color_range": "tv",
+        "min_bitrate_mbps": 2.0,
+        "target_bitrate_mbps": 120.0,
+        "max_bitrate_mbps": 264.0,
+    },
+    "facebook-1080p60": {
+        "name": "facebook-1080p60",
+        "width": 1920,
+        "height": 1080,
+        "fps": 60,
+        "codec_name": "h264",
+        "profile": "High",
+        "level": 42,
+        "pix_fmt": "yuv420p",
+        "video_tag": None,
+        "hdr": False,
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "valid_color_transfers": ("bt709",),
+        "color_range": "tv",
+        "min_bitrate_mbps": 0.5,
+        "target_bitrate_mbps": 10.0,
+        "max_bitrate_mbps": 13.2,
+    },
+    "facebook": {
+        "name": "facebook-1080p60",
+        "width": 1920,
+        "height": 1080,
+        "fps": 60,
+        "codec_name": "h264",
+        "profile": "High",
+        "level": 42,
+        "pix_fmt": "yuv420p",
+        "video_tag": None,
+        "hdr": False,
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "valid_color_transfers": ("bt709",),
+        "color_range": "tv",
+        "min_bitrate_mbps": 0.5,
+        "target_bitrate_mbps": 10.0,
+        "max_bitrate_mbps": 13.2,
+    },
 }
 
 
@@ -209,35 +335,106 @@ def evaluate_export_encoding(
     mp4_info=None,
     keyframe_info=None,
     loudness_info=None,
+    hdr_side_data=None,
     profile=None,
     standard="youtube",
     check_bitrate=True,
 ):
-    """Evaluate export encoding, GOP, container, A/V parity, bitrate floor/ceiling, and loudness invariants.
+    """Evaluate export encoding, HDR/SDR color signaling, hvc1/SMPTE ST 2086 metadata,
+    GOP, container, A/V parity, bitrate floor/ceiling, and loudness invariants.
 
-    Standalone, zero-circular-import implementation shared by `pipeline/qc_core.py` and template QC.
+    Standalone, zero-circular-import implementation shared by `pipeline/qc_core.py`.
     Returns ``(issues, report_dict)`` where ``issues`` is a list of ``("FAIL", msg)`` tuples.
     """
     violations = []
-    if str(v.get("codec_name") or "").lower() != "h264":
-        violations.append(f"video_codec: codec_name={v.get('codec_name')!r} (expected 'h264')")
-    if str(v.get("profile") or "") != "High":
-        violations.append(f"video_profile: profile={v.get('profile')!r} (expected 'High')")
-    if str(v.get("field_order") or "").lower() != "progressive":
-        violations.append(f"field_order: field_order={v.get('field_order')!r} (expected 'progressive')")
-    if str(v.get("pix_fmt") or "").lower() != "yuv420p":
-        violations.append(f"pix_fmt: pix_fmt={v.get('pix_fmt')!r} (expected 'yuv420p')")
-    c_range = str(v.get("color_range") or "").strip().lower()
-    if (v.get("color_space"), v.get("color_primaries"), v.get("color_transfer")) != ("bt709",) * 3:
-        violations.append(
-            f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) != ('bt709', 'bt709', 'bt709')"
-        )
-    if c_range != "tv":
-        violations.append(f"color_range: color_range={c_range!r} (expected 'tv' limited BT.709)")
-    fps = float(Fraction(v["r_frame_rate"])) if v and v.get("r_frame_rate") else 0.0
+    v = v or {}
     spec = EXPORT_PROFILES_QC.get(str(profile).strip().lower()) if profile else None
     if profile and spec is None:
         violations.append(f"export_profile: unsupported profile {profile!r}")
+
+    v_codec = str(v.get("codec_name") or "").strip().lower()
+    if spec is not None:
+        exp_codec = str(spec["codec_name"])
+        exp_profile = str(spec["profile"])
+        exp_pix = str(spec["pix_fmt"])
+        exp_tag = spec.get("video_tag")
+        is_hdr = bool(spec["hdr"])
+        exp_space = str(spec["color_space"])
+        exp_prim = str(spec["color_primaries"])
+        valid_trcs = tuple(spec["valid_color_transfers"])
+        exp_range = str(spec["color_range"])
+    elif v_codec == "hevc":
+        exp_codec = "hevc"
+        exp_profile = "Main 10"
+        exp_pix = "yuv420p10le"
+        exp_tag = "hvc1"
+        is_hdr = True
+        exp_space = "bt2020nc"
+        exp_prim = "bt2020"
+        valid_trcs = ("smpte2084", "arib-std-b67")
+        exp_range = "tv"
+    else:
+        exp_codec = "h264"
+        exp_profile = "High"
+        exp_pix = "yuv420p"
+        exp_tag = None
+        is_hdr = False
+        exp_space = "bt709"
+        exp_prim = "bt709"
+        valid_trcs = ("bt709",)
+        exp_range = "tv"
+
+    if v_codec != exp_codec:
+        violations.append(f"video_codec: codec_name={v.get('codec_name')!r} (expected {exp_codec!r})")
+    if str(v.get("profile") or "").strip() != exp_profile:
+        violations.append(f"video_profile: profile={v.get('profile')!r} (expected {exp_profile!r})")
+    if exp_tag is not None:
+        v_tag = str(v.get("codec_tag_string") or "").strip().lower()
+        if v_tag != exp_tag:
+            violations.append(
+                f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})"
+            )
+    if str(v.get("field_order") or "").strip().lower() != "progressive":
+        violations.append(f"field_order: field_order={v.get('field_order')!r} (expected 'progressive')")
+    if str(v.get("pix_fmt") or "").strip().lower() != exp_pix:
+        violations.append(f"pix_fmt: pix_fmt={v.get('pix_fmt')!r} (expected {exp_pix!r})")
+
+    c_space = str(v.get("color_space") or "").strip().lower()
+    c_prim = str(v.get("color_primaries") or "").strip().lower()
+    c_trc = str(v.get("color_transfer") or "").strip().lower()
+    c_range = str(v.get("color_range") or "").strip().lower()
+    if is_hdr:
+        if c_space != exp_space or c_prim != exp_prim or c_trc not in valid_trcs:
+            violations.append(
+                f"color_bt2100_3: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) "
+                f"!= ({exp_space!r}, {exp_prim!r}, {valid_trcs!r})"
+            )
+        if c_range != exp_range:
+            violations.append(f"color_range: color_range={c_range!r} (expected 'tv' limited BT.2100-3)")
+        if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
+            sd_list = [*(v.get("side_data_list") or []), *(hdr_side_data or [])]
+            sd_types = {
+                str(item.get("side_data_type") or "").strip().lower()
+                for item in sd_list
+                if isinstance(item, dict)
+            }
+            has_md = "mastering display metadata" in sd_types
+            has_cll = "content light level metadata" in sd_types
+            if not (has_md and has_cll):
+                violations.append(
+                    f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata "
+                    f"(mastering_display={has_md}, content_light_level={has_cll})"
+                )
+    else:
+        if (c_space, c_prim, c_trc) != (exp_space, exp_prim, valid_trcs[0]):
+            violations.append(
+                f"color_bt709: ({v.get('color_space')}, {v.get('color_primaries')}, {v.get('color_transfer')}) "
+                "!= ('bt709', 'bt709', 'bt709')"
+            )
+        if c_range != exp_range:
+            violations.append(f"color_range: color_range={c_range!r} (expected 'tv' limited BT.709)")
+
+    fps = float(Fraction(v["r_frame_rate"])) if v and v.get("r_frame_rate") else 0.0
     if spec is not None:
         v_w = int(v["width"]) if v.get("width") not in (None, "", "N/A") else None
         v_h = int(v["height"]) if v.get("height") not in (None, "", "N/A") else None
@@ -1230,9 +1427,9 @@ def main():
         "--profile",
         "--export-profile",
         dest="export_profile",
-        choices=("youtube-8k60", "youtube", "facebook-1080p60", "facebook"),
+        choices=("youtube-8k60", "youtube", "youtube-8k60-sdr", "facebook-1080p60", "facebook"),
         default=None,
-        help="Optional export profile for strict H.264 level & VBR bitrate bounds verification.",
+        help="Optional export profile for strict HEVC/H.264 level, HDR/SDR color, & VBR bitrate verification.",
     )
     a.add_argument("--timeline", help="*.timeline.json from SyncedScene")
     a.add_argument("--frames", help="directory for 1 frame/s full-resolution JPEGs")
@@ -1304,6 +1501,12 @@ def main():
     if ld:
         facts["loudness"] = ld
 
+    hdr_side_data = None
+    prof_spec = EXPORT_PROFILES_QC.get(str(a.export_profile).strip().lower()) if a.export_profile else None
+    is_hdr_eval = bool(prof_spec["hdr"]) if prof_spec is not None else (str((v or {}).get("codec_name") or "").lower() == "hevc")
+    if v and is_hdr_eval and probe is _DEFAULT_PROBE:
+        hdr_side_data = _probe_frame0_hdr_side_data(a.file)
+
     export_issues, export_report = evaluate_export_encoding(
         fmt,
         v,
@@ -1311,6 +1514,7 @@ def main():
         mp4_info=mp4_info,
         keyframe_info=keyframe_info,
         loudness_info=ld,
+        hdr_side_data=hdr_side_data,
         profile=a.export_profile,
         standard=a.standard,
         check_bitrate=bool(a.export_profile),
