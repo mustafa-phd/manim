@@ -5,7 +5,7 @@ Every shot is composed cleanly from scratch on `RTLGrid` within strict 10% margi
 concrete visual objects with continuous, multi-layered Manim animations throughout
 every shot duration (zero text-only slides):
 - `S01Hook`: Animated Ministry digital-governance hub (MODEG emblem + rotating orbital
-  telemetry rings + live data conduits + ziggurat plinth + opposing stakes tension bar)
+  telemetry rings + live data conduits + ziggurat plinth + digital progress momentum bar)
 - `S02NoLaw`: Exact dual-color single-baseline `590 قرار وزاري` / `76 قرار نيابي`
   paired with animated stacked ministerial decree folios, stamping seal, tilting
   executive balance beam, proportional bars, and dashed hollow missing-law gap
@@ -192,16 +192,16 @@ def _ministry_governance_hub(height: float = 2.80):
     return hub
 
 
-def _stakes_tension_bar(width: float = 6.90):
-    """Concrete animated visual balance/tension gauge contrasting digital efficiency (TEAL, RIGHT)
-    against administrative fees (CORAL, LEFT) around a glowing gold fulcrum."""
+def _digital_progress_bar(width: float = 6.90):
+    """Concrete animated visual progress gauge highlighting digital citizen services (TEAL, RIGHT)
+    and national digital economy growth (GREEN, LEFT) around a glowing gold fulcrum."""
     half_w = (width - 0.56) / 2.0
     right_track = RoundedRectangle(
         width=half_w, height=0.20, corner_radius=0.09,
         fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.6,
     )
     right_fill = RoundedRectangle(
-        width=half_w * 0.78, height=0.16, corner_radius=0.07,
+        width=half_w * 0.82, height=0.16, corner_radius=0.07,
         fill_color=TEAL, fill_opacity=0.94, stroke_width=0,
     ).align_to(right_track, LEFT)
     right_seg = VGroup(right_track, right_fill)
@@ -213,11 +213,11 @@ def _stakes_tension_bar(width: float = 6.90):
 
     left_track = RoundedRectangle(
         width=half_w, height=0.20, corner_radius=0.09,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=CORAL, stroke_width=1.6,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=GREEN, stroke_width=1.6,
     )
     left_fill = RoundedRectangle(
-        width=half_w * 0.68, height=0.16, corner_radius=0.07,
-        fill_color=CORAL, fill_opacity=0.94, stroke_width=0,
+        width=half_w * 0.78, height=0.16, corner_radius=0.07,
+        fill_color=GREEN, fill_opacity=0.94, stroke_width=0,
     ).align_to(left_track, RIGHT)
     left_seg = VGroup(left_track, left_fill)
 
@@ -508,9 +508,9 @@ def _scope_pillars_visual(*, contracted: bool = False):
 
 
 class S01Hook(ShotScene):
-    """0–20s opening hook: animated institutional digital-governance centerpiece anchored to
-    وزارة الاقتصاد الرقمي over Baghdad's Tigris skyline, with rotating orbital
-    rings, flowing data conduits, ziggurat plinth, and animated stakes tension bar."""
+    """0–20s opening hook: constructive, forward-looking institutional digital-governance
+    centerpiece anchored to وزارة الاقتصاد الرقمي over Baghdad's Tigris skyline, with rotating
+    orbital rings, flowing data conduits, ziggurat plinth, and animated digital progress bar."""
 
     PRIMARY_PLATE = "baghdad_clean.jpg"
 
@@ -526,7 +526,7 @@ class S01Hook(ShotScene):
         hub = _ministry_governance_hub(height=2.80)
 
         ministry_name = ar_title(
-            "وزارة جديدة للتحول الرقمي",
+            "خطوة نحو دولة رقمية حديثة",
             size=40,
             color=GOLD,
             max_width=7.45,
@@ -535,10 +535,10 @@ class S01Hook(ShotScene):
             strict_single_line=True,
         )
         rule = divider(color=GOLD, width=7.20, stroke_width=3.5, opacity=0.88)
-        stakes = ar_bullets(
+        pillars = ar_bullets(
             [
-                "تختصر الورق والمراجعات؟",
-                "أم تفرض رسوماً ومناصب؟",
+                "خدمات أسرع للمواطن",
+                "ركائز للاقتصاد الرقمي",
             ],
             size=38,
             color=C.CREAM,
@@ -546,9 +546,9 @@ class S01Hook(ShotScene):
             max_width=7.45,
             item_buff=0.20,
         )
-        tension_bar = _stakes_tension_bar(width=7.10)
-        loop_line = fit_arabic_text(
-            "منو يدفع… ومنو يستفيد؟",
+        progress_bar = _digital_progress_bar(width=7.10)
+        vision_line = fit_arabic_text(
+            "فرصة لمستقبل رقمي واعد",
             max_width=7.45,
             size=40,
             color=C.GOLD_LIGHT,
@@ -558,7 +558,7 @@ class S01Hook(ShotScene):
             strict_single_line=True,
         )
         left_col = rtl_stack(
-            ministry_name, rule, stakes, tension_bar, loop_line,
+            ministry_name, rule, pillars, progress_bar, vision_line,
             buff=0.22,
             aligned_edge=RIGHT,
         )
@@ -571,11 +571,11 @@ class S01Hook(ShotScene):
             equalize_heights=False,
             enforce_hierarchy=False,
         )
-        return plate, hdr, (hub, ministry_name, rule, stakes, tension_bar, loop_line, split)
+        return plate, hdr, (hub, ministry_name, rule, pillars, progress_bar, vision_line, split)
 
     def construct(self):
-        plate, hdr, (hub, ministry_name, rule, stakes, tension_bar, loop_line, _split) = self.build()
-        chunks = [hdr, hub, ministry_name, rule, stakes, tension_bar, loop_line]
+        plate, hdr, (hub, ministry_name, rule, pillars, progress_bar, vision_line, _split) = self.build()
+        chunks = [hdr, hub, ministry_name, rule, pillars, progress_bar, vision_line]
 
         def _animate(scene, _placed_head):
             if hasattr(scene, "cue_sound"):
@@ -615,10 +615,10 @@ class S01Hook(ShotScene):
             else:
                 rt = 0.70
             scene.play(
-                LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in stakes.rows], lag_ratio=0.22),
-                GrowFromEdge(tension_bar.right_fill, LEFT),
-                GrowFromEdge(tension_bar.left_fill, RIGHT),
-                GrowFromCenter(tension_bar.fulcrum),
+                LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in pillars.rows], lag_ratio=0.22),
+                GrowFromEdge(progress_bar.right_fill, LEFT),
+                GrowFromEdge(progress_bar.left_fill, RIGHT),
+                GrowFromCenter(progress_bar.fulcrum),
                 LaggedStart(*[ShowPassingFlash(c.copy().set_color(C.CREAM), time_width=0.45) for c in hub.conduits], lag_ratio=0.12),
                 Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
                 run_time=rt,
@@ -631,10 +631,10 @@ class S01Hook(ShotScene):
             else:
                 loop_rt = 0.85
             if hasattr(scene, "cue_sound"):
-                scene.cue_sound("alert", label="S01Hook.zeigarnik_open_loop")
+                scene.cue_sound("hero_pop", label="S01Hook.digital_opportunity")
             scene.play(
-                pop_in(loop_line, shift=UP * 0.16),
-                Flash(tension_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10),
+                pop_in(vision_line, shift=UP * 0.16),
+                Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10),
                 ShowPassingFlash(hub.inner_frame.copy().set_color(C.CREAM), time_width=0.45),
                 Rotate(hub.outer_ring, angle=PI / 4, rate_func=linear),
                 Rotate(hub.arcs, angle=-PI / 6, rate_func=linear),
@@ -643,7 +643,7 @@ class S01Hook(ShotScene):
                 rate_func=ease_out_cubic,
             )
             scene.play(
-                Indicate(loop_line, scale_factor=1.04, color=GOLD),
+                Indicate(vision_line, scale_factor=1.04, color=GOLD),
                 LaggedStart(*[Indicate(n, scale_factor=1.22, color=C.CREAM) for n in hub.nodes], lag_ratio=0.10),
                 Rotate(hub.outer_ring, angle=PI / 6, rate_func=linear),
                 run_time=0.55,
