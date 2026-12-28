@@ -662,4 +662,44 @@ def test_wave30h_official_2x3_portraits_and_kufam_cover_font(tmp_path: Path):
     assert abs((mob_sig.parameters["width"].default / mob_sig.parameters["height"].default) - (2.0 / 3.0)) < 1e-6
 
 
+def test_wave32a_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeypatch):
+    """Wave 32A: manifest-lock fail-fast, military domain removal, and foreign-script OCR screening."""
+    from pipeline import media_selector
+
+    # 1. CURATED_REMOTE_ASSETS override table is completely removed
+    assert not hasattr(media_selector, "CURATED_REMOTE_ASSETS")
+
+    # 2. Military photo domains are absent from assets/image-source-domains.json
+    domains_cfg = json.loads((REPO_ROOT / "assets" / "image-source-domains.json").read_text(encoding="utf-8"))
+    allowed_domains = set(domains_cfg.get("allowed_domains", []))
+    assert "www.dvidshub.net" not in allowed_domains
+    assert "d1ldvf68ux039x.cloudfront.net" not in allowed_domains
+
+    # 3. Strict manifest-lock mode fails fast without calling fetch_multidomain_4k_candidates
+    fake_real = tmp_path / "assets" / "real"
+    fake_real.mkdir(parents=True)
+    monkeypatch.setattr(media_selector, "REAL_DIR", fake_real)
+    monkeypatch.setattr(media_selector, "MANIFEST_JSON", tmp_path / "missing_manifest.json")
+    monkeypatch.setattr(
+        media_selector,
+        "fetch_multidomain_4k_candidates",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("Unvetted search must not run in manifest-lock mode")),
+    )
+    with pytest.raises(RuntimeError, match="Manifest-lock"):
+        media_selector.ensure_asset("ch01/missing_asset.jpg", fetch_remote=True)
+
+    # 4. Foreign-script OCR scanner rejects unapproved Latin/Cyrillic/Hebrew while allowing approved English terms
+    bad_latin = media_selector.scan_ocr_foreign_text("WELCOME TO RESTAURANT EXIT")
+    assert any(flag.startswith("ocr_foreign_latin:") for flag in bad_latin)
+
+    bad_cyrillic = media_selector.scan_ocr_foreign_text("ПРОДАЖА БИЛЕТОВ")
+    assert any(flag.startswith("ocr_foreign_cyrillic:") for flag in bad_cyrillic)
+
+    bad_hebrew = media_selector.scan_ocr_foreign_text("שלום עולם")
+    assert any(flag.startswith("ocr_foreign_hebrew:") for flag in bad_hebrew)
+
+    approved_text = "WooCommerce Shopify Stripe PayPal Commercis Pay By Qi Qi Gateway ZainCash AsiaPay FIB GTMI GovTech API URL QR IQD USD"
+    assert media_selector.scan_ocr_foreign_text(approved_text) == []
+
+
 
