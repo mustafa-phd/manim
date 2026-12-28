@@ -109,52 +109,18 @@ def _tok_match(w_norm: str, target_tok: str) -> bool:
     return bool(w_norm) and (w_norm == target_tok or target_tok in w_norm or w_norm in target_tok)
 
 
-def _align_cues_dp(
-    word_cues,
+def _build_cue_candidates(
+    cues_list: list,
     norm_words: list[dict],
+    exp_times: list[float],
     *,
-    start_cursor: int = 0,
-    max_cursor: int | None = None,
-    min_time: float = 0.0,
-    max_time: float | None = None,
-    t0_offset: float = 0.0,
-    chapter_span: tuple[float, float] | None = None,
-) -> tuple[dict[str, dict], int, float]:
-    """Monotonic dynamic-programming alignment of `word_cues` against `norm_words`
-    within `[start_cursor, max_cursor)` and `[min_time, max_time]`.
-
-    An out-of-order anchor inside the window is skipped rather than pushing the
-    cursor to the end of the chapter/video. Unmatched cues are interpolated
-    monotonically between nearest matched neighbors within the chapter span.
-    """
-    cues_list = list(word_cues or ())
-    cursor = max(0, int(start_cursor))
-    win_hi = len(norm_words) if max_cursor is None else max(cursor, min(len(norm_words), int(max_cursor)))
-    min_t = max(0.0, float(min_time))
-    offset = max(0.0, float(t0_offset))
-    if not cues_list:
-        return {}, cursor, min_t
-
-    prov_times = [_validate_cue_time(prov_t, cue_key) for cue_key, _phrase, prov_t in cues_list]
-    prov_lo = min(prov_times)
-    prov_hi = max(prov_times)
-    prov_span = max(1e-6, prov_hi - prov_lo)
-
-    if chapter_span is not None:
-        span_lo = max(min_t, float(chapter_span[0]))
-        span_hi = max(span_lo, float(chapter_span[1]))
-    else:
-        span_lo = max(min_t, prov_lo + offset)
-        span_hi = max(span_lo, prov_hi + offset)
-    span_dur = max(1.0, span_hi - span_lo)
-
-    # Expected global time for each cue inside the chapter span
-    exp_times: list[float] = []
-    for pt in prov_times:
-        frac = (pt - prov_lo) / prov_span if prov_hi > prov_lo else 0.0
-        exp_times.append(span_lo + frac * (span_hi - span_lo))
-
-    # Build bounded candidate word matches per cue
+    cursor: int,
+    win_hi: int,
+    min_t: float,
+    max_time: float | None,
+    span_dur: float,
+) -> list[list[tuple[int, int, float]]]:
+    """Build bounded monotonic candidate word matches for each cue."""
     candidates: list[list[tuple[int, int, float]]] = []
     for c_idx, (_cue_key, literal_phrase, _prov_t) in enumerate(cues_list):
         tokens = [tok for tok in _normalize_ar_token(literal_phrase).split() if tok]
@@ -190,11 +156,18 @@ def _align_cues_dp(
                 c_cands = sorted(c_cands, key=lambda x: (-x[2], x[0]))[:12]
                 c_cands.sort(key=lambda x: x[0])
         candidates.append(c_cands)
+    return candidates
 
-    # Monotonic DP over sparse states: state = (next_word_idx, prev_start_t) -> (score, backptr)
-    # Using a Pareto-pruned frontier keyed by word index keeps runtime O(M * K) and exact.
-    m = len(cues_list)
-    # Each layer stores list of (end_idx, last_start_t, score, prev_state_idx, chosen_cand_or_None)
+
+def _solve_monotonic_dp(
+    candidates: list[list[tuple[int, int, float]]],
+    norm_words: list[dict],
+    *,
+    cursor: int,
+    min_t: float,
+) -> list[tuple[int, int] | None]:
+    """Run Pareto-pruned monotonic DP over cue candidates and backtrack optimal assignment."""
+    m = len(candidates)
     layers: list[list[tuple[int, float, float, int, tuple[int, int] | None]]] = [
         [(cursor, min_t, 0.0, -1, None)]
     ]
@@ -212,9 +185,7 @@ def _align_cues_dp(
                 best_by_end[end_i] = state
 
         for p_idx, (p_end, p_t, p_score, _p_back, _p_choice) in enumerate(prev_layer):
-            # Option 1: leave cue unmatched
             _consider((p_end, p_t, p_score, p_idx, None))
-            # Option 2: match cue to any strictly monotonic candidate
             for w_idx, m_len, c_score in candidates[c_idx]:
                 if w_idx < p_end:
                     continue
@@ -223,7 +194,6 @@ def _align_cues_dp(
                     continue
                 _consider((w_idx + m_len, max(p_t, w_start), p_score + c_score, p_idx, (w_idx, m_len)))
 
-        # Pareto-prune dominated states: higher end_idx with <= score can never beat lower end_idx
         sorted_states = sorted(best_by_end.values(), key=lambda st: (st[0], -st[2]))
         pruned: list[tuple[int, float, float, int, tuple[int, int] | None]] = []
         best_so_far = -1.0
@@ -233,7 +203,6 @@ def _align_cues_dp(
                 best_so_far = st[2]
         layers.append(pruned)
 
-    # Backtrack optimal monotonic assignment (prefer highest score, then smallest end_idx)
     final_layer = layers[-1]
     best_final_idx = max(range(len(final_layer)), key=lambda i: (final_layer[i][2], -final_layer[i][0]))
     chosen: list[tuple[int, int] | None] = [None] * m
@@ -242,8 +211,26 @@ def _align_cues_dp(
         st = layers[c_idx + 1][state_idx]
         chosen[c_idx] = st[4]
         state_idx = st[3]
+    return chosen
 
-    # Collect matched global timestamps and interpolate unmatched cues monotonically
+
+def _interpolate_aligned_cues(
+    cues_list: list,
+    chosen: list[tuple[int, int] | None],
+    norm_words: list[dict],
+    prov_times: list[float],
+    exp_times: list[float],
+    *,
+    cursor: int,
+    min_t: float,
+    max_time: float | None,
+    offset: float,
+    chapter_span: tuple[float, float] | None,
+    span_lo: float,
+    span_hi: float,
+) -> tuple[dict[str, dict], int, float]:
+    """Collect matched global timestamps and interpolate unmatched cues monotonically."""
+    m = len(cues_list)
     matched_global: list[tuple[float, float] | None] = [None] * m
     new_cursor = cursor
     new_min_t = min_t
@@ -256,7 +243,6 @@ def _align_cues_dp(
             new_cursor = max(new_cursor, w_idx + m_len)
             new_min_t = max(new_min_t, w_hit["start"])
 
-    # Interpolate unmatched cues within the chapter span using nearest matched neighbors
     aligned: dict[str, dict] = {}
     last_local_t = max(0.0, min_t - offset)
     for c_idx, (cue_key, literal_phrase, _prov_t) in enumerate(cues_list):
@@ -273,7 +259,6 @@ def _align_cues_dp(
             }
             continue
 
-        # Find nearest preceding and following matched cues
         prev_m = next((j for j in range(c_idx - 1, -1, -1) if matched_global[j] is not None), None)
         next_m = next((j for j in range(c_idx + 1, m) if matched_global[j] is not None), None)
 
@@ -314,6 +299,60 @@ def _align_cues_dp(
         }
 
     return aligned, new_cursor, new_min_t
+
+
+def _align_cues_dp(
+    word_cues,
+    norm_words: list[dict],
+    *,
+    start_cursor: int = 0,
+    max_cursor: int | None = None,
+    min_time: float = 0.0,
+    max_time: float | None = None,
+    t0_offset: float = 0.0,
+    chapter_span: tuple[float, float] | None = None,
+) -> tuple[dict[str, dict], int, float]:
+    """Monotonic dynamic-programming alignment of `word_cues` against `norm_words`
+    within `[start_cursor, max_cursor)` and `[min_time, max_time]`.
+
+    An out-of-order anchor inside the window is skipped rather than pushing the
+    cursor to the end of the chapter/video. Unmatched cues are interpolated
+    monotonically between nearest matched neighbors within the chapter span.
+    """
+    cues_list = list(word_cues or ())
+    cursor = max(0, int(start_cursor))
+    win_hi = len(norm_words) if max_cursor is None else max(cursor, min(len(norm_words), int(max_cursor)))
+    min_t = max(0.0, float(min_time))
+    offset = max(0.0, float(t0_offset))
+    if not cues_list:
+        return {}, cursor, min_t
+
+    prov_times = [_validate_cue_time(prov_t, cue_key) for cue_key, _phrase, prov_t in cues_list]
+    prov_lo, prov_hi = min(prov_times), max(prov_times)
+    prov_span = max(1e-6, prov_hi - prov_lo)
+
+    if chapter_span is not None:
+        span_lo = max(min_t, float(chapter_span[0]))
+        span_hi = max(span_lo, float(chapter_span[1]))
+    else:
+        span_lo = max(min_t, prov_lo + offset)
+        span_hi = max(span_lo, prov_hi + offset)
+    span_dur = max(1.0, span_hi - span_lo)
+
+    exp_times = [
+        span_lo + ((pt - prov_lo) / prov_span if prov_hi > prov_lo else 0.0) * (span_hi - span_lo)
+        for pt in prov_times
+    ]
+    candidates = _build_cue_candidates(
+        cues_list, norm_words, exp_times,
+        cursor=cursor, win_hi=win_hi, min_t=min_t, max_time=max_time, span_dur=span_dur,
+    )
+    chosen = _solve_monotonic_dp(candidates, norm_words, cursor=cursor, min_t=min_t)
+    return _interpolate_aligned_cues(
+        cues_list, chosen, norm_words, prov_times, exp_times,
+        cursor=cursor, min_t=min_t, max_time=max_time, offset=offset,
+        chapter_span=chapter_span, span_lo=span_lo, span_hi=span_hi,
+    )
 
 
 def align_word_cues_to_words(

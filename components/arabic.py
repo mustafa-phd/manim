@@ -167,7 +167,10 @@ _ISOLATE_OPENERS = {"LTR": LRI, "RTL": RLI, "AUTO": FSI}
 _MULTI_PERCENT_RE = re.compile(r"[%٪]{2,}")
 _TRAILING_PERCENT_NUM_RE = re.compile(r"(?<![\w.%])([+-]?)(\d+(?:[.,]\d+)*)\s*%")
 _LEADING_PERCENT_SPACE_RE = re.compile(r"([+-]?)%\s+(\d+(?:[.,]\d+)*)")
-_BINARY_OP_SPACE_RE = re.compile(r"(?<=[^\s%(•])\s*([+\-–—×÷=←→/])\s*(?=\S)")
+_PREFIX_CMP_SPACE_RE = re.compile(r"(^|[\s(])(>=|<=|[><≥≤])\s*(?=[+-]?[\d%٪$€£¥])")
+_BINARY_OP_SPACE_RE = re.compile(
+    r"(?<=[^\s%(•<>≥≤])\s*(>=|<=|!=|==|[+\-–—×÷=←→/≥≤><])\s*(?=[+-]?[\d%٪$€£¥A-Za-z])"
+)
 
 
 def _normalize_percent_tokens(text: str) -> str:
@@ -185,22 +188,30 @@ def _normalize_percent_tokens(text: str) -> str:
     out = _LEADING_PERCENT_SPACE_RE.sub(r"\1%\2", out)
     return out
 
-# Ordered BiDi auto-isolation patterns (compound ranges/expressions before standalone tokens)
-_NUM_ATOM_NO_LATIN = r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*|[+-]?\d+(?:[.,:/]\d+)*(?:[%٪$€£¥])?|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*)"
-_NUM_ATOM_WITH_LATIN = (
+# Ordered BiDi auto-isolation patterns (compound ranges/inequalities/expressions before standalone tokens)
+_CMP_PREFIX = r"(?:(?:>=|<=|[><≥≤])\s*)?"
+_BIN_OP = r"(?:>=|<=|!=|==|[+\-–—×÷=≥≤><])"
+_NUM_CORE_NO_LATIN = (
+    r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*"
+    r"|[+-]?\d+(?:[.,:/]\d+)*(?:[%٪$€£¥]|\+(?!\s*[+-]?[\d%٪$€£¥]))?"
+    r"|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*)"
+)
+_NUM_ATOM_NO_LATIN = rf"{_CMP_PREFIX}{_NUM_CORE_NO_LATIN}"
+_NUM_CORE_WITH_LATIN = (
     r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*[A-Za-z]*"
-    r"|[+-]?\d+(?:[.,:/]\d+)*(?:[A-Za-z]+|[%٪$€£¥])?"
+    r"|[+-]?\d+(?:[.,:/]\d+)*(?:[A-Za-z]+|[%٪$€£¥]|\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z]))?"
     r"|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
     r"|[A-Za-z][A-Za-z0-9._:/+-]*)"
 )
+_NUM_ATOM_WITH_LATIN = rf"{_CMP_PREFIX}{_NUM_CORE_WITH_LATIN}"
 _BIDI_AUTO_NO_LATIN_RE = re.compile(
     rf"(?P<date_start>\d+(?:[./-]\d+)*)\s*(?P<arrow>[←→])\s*(?P<date_end>\d+(?:[./-]\d+)*)"
-    rf"|(?P<expr>{_NUM_ATOM_NO_LATIN}(?:\s*[+\-–—×÷=]\s*{_NUM_ATOM_NO_LATIN})+)"
+    rf"|(?P<expr>{_NUM_ATOM_NO_LATIN}(?:\s*{_BIN_OP}\s*{_NUM_CORE_NO_LATIN})+)"
     rf"|(?P<atom>{_NUM_ATOM_NO_LATIN})"
 )
 _BIDI_AUTO_WITH_LATIN_RE = re.compile(
     rf"(?P<date_start>\d+(?:[./-]\d+)*)\s*(?P<arrow>[←→])\s*(?P<date_end>\d+(?:[./-]\d+)*)"
-    rf"|(?P<expr>{_NUM_ATOM_WITH_LATIN}(?:\s*(?:[+\-–—×÷=]|(?<=\s)/(?=\s))\s*{_NUM_ATOM_WITH_LATIN})+)"
+    rf"|(?P<expr>{_NUM_ATOM_WITH_LATIN}(?:\s*(?:{_BIN_OP}|(?<=\s)/(?=\s))\s*{_NUM_CORE_WITH_LATIN})+)"
     rf"|(?P<atom>{_NUM_ATOM_WITH_LATIN})"
 )
 
@@ -302,7 +313,11 @@ def ar_numeric_expr(
     else:
         raw = _MULTI_PERCENT_RE.sub(lambda m: m.group(0)[0], raw)
     if bind_spaces:
-        # Preserve tight slash dates (e.g. 26/12) and unary leading signs while binding binary operators with NBSP
+        # Bind prefix inequality operators (>= 10%, < 5,000) without splitting >= or <=
+        raw = _PREFIX_CMP_SPACE_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}\u00a0", raw)
+
+        # Preserve tight slash dates (e.g. 26/12), unary signs (+75, -15%), and trailing plus (75+)
+        # while binding binary operators and ranges (2%-6%, 2%-2.75%, 10%-20%) with NBSP
         def _bind_op(m: re.Match[str]) -> str:
             op = m.group(1)
             full = m.group(0)
@@ -373,6 +388,8 @@ def auto_isolate_bidi(
         atom = m.group("atom")
         if normalize_percent:
             atom = _normalize_percent_tokens(atom)
+        atom = _PREFIX_CMP_SPACE_RE.sub(lambda pm: f"{pm.group(1)}{pm.group(2)}\u00a0", atom)
+        atom = re.sub(r"[ \t]+", "\u00a0", atom)
         return bidi_isolate(atom, direction="LTR")
 
     out_parts: list[str] = []
@@ -916,6 +933,7 @@ def ar_paragraph(
     allow_latin=False,
     keep_diacritics=False,
     strict_single_line=False,
+    prefer_full_width=False,
     **kw,
 ):
     """Right-aligned-by-default multi-line Arabic paragraph fitting cleanly within `max_width`."""
@@ -959,7 +977,15 @@ def ar_paragraph(
     )
     if max_width is None or max_width <= 0 or probe.width <= max_width:
         return probe
-    # Try balanced line counts from 2..max_lines and pick the first that fits max_width
+    # Avoid premature 2-word stub wraps when text barely overflows and can fit cleanly above MIN_FONT_SIZE
+    if (
+        prefer_full_width
+        and effective_size > MIN_FONT_SIZE
+        and probe.width <= float(max_width) * 1.06
+        and probe.width * (float(MIN_FONT_SIZE) / effective_size) <= float(max_width)
+    ):
+        return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+    # Try line counts from 2..max_lines and pick the first that fits max_width
     words = [w for w in re.split(r"[ \t\r\n]+", prepared) if w]
     if len(words) < 2 or max_lines < 2:
         fitted = _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
@@ -972,6 +998,44 @@ def ar_paragraph(
                 f"at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
             )
         return fitted
+
+    if prefer_full_width and "•" not in prepared and "·" not in prepared:
+        # Greedy full-width packing fills wide RTL cards cleanly instead of leaving 35-45% empty left void
+        packed_lines: list[str] = []
+        cur_words: list[str] = []
+        for word in words:
+            cand = " ".join([*cur_words, word]) if cur_words else word
+            cand_mob = _ar_single_line(cand, effective_size, color, allow_latin, keep_diacritics, kw)
+            if cur_words and cand_mob.width > float(max_width) + 1e-6 and len(packed_lines) < int(max_lines) - 1:
+                packed_lines.append(" ".join(cur_words))
+                cur_words = [word]
+            else:
+                cur_words.append(word)
+        if cur_words:
+            packed_lines.append(" ".join(cur_words))
+        if len(packed_lines) >= 2:
+            mobs = [
+                ar(
+                    ln,
+                    size=effective_size,
+                    color=color,
+                    allow_latin=allow_latin,
+                    keep_diacritics=keep_diacritics,
+                    alignment=alignment,
+                    **kw,
+                )
+                for ln in packed_lines
+            ]
+            grp = VGroup(*mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
+            grp._is_ar_multiline = True
+            grp.source_text = "\n".join(packed_lines)
+            grp._base_font_size = effective_size
+            grp._effective_font_size = effective_size
+            grp._orig_height = float(grp.height)
+            grp._orig_width = float(grp.width)
+            if grp.width <= float(max_width) + 1e-6:
+                return grp
+            return _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
     best_grp = None
     limit = min(int(max_lines), len(words))
@@ -1117,7 +1181,7 @@ def ar_bullets(
     eff_bg = bg if bg is not None else C.BG
     fg = _text_color(color, bg) if bg is not None else color
     marker_col = _ui_color(bullet_color, eff_bg)
-    marker_reserve = 0.86 if icon_name else 0.42
+    marker_reserve = 0.86 if icon_name else 0.20
     text_max_w = max(2.0, float(max_width) - marker_reserve - float(buff))
 
     rows = []
@@ -1131,6 +1195,7 @@ def ar_bullets(
             alignment="RIGHT",
             max_lines=3,
             allow_latin=allow_latin,
+            prefer_full_width=True,
         )
         if icon_name:
             from components.badges import icon_badge
@@ -1737,23 +1802,6 @@ def pop_in(mob, shift=None, scale=None, **kw):
     return PopIn(mob, shift=shift, scale=scale, **kw)
 
 
-def shift_glyph_subpath(mob, glyph_index, sub_index, dx, dy):
-    """Legacy per-shot patch, compatibility only."""
-    layers = [mob] if hasattr(mob, "source_text") else [
-        s for s in mob.submobjects if hasattr(s, "source_text")]
-    if not layers:
-        raise ValueError("shift_glyph_subpath: no text layer found")
-    for layer in layers:
-        index = getattr(layer, "_legacy_glyph_map", {}).get(glyph_index, glyph_index)
-        done_dx, done_dy = getattr(layer, "_nested", {}).get((index, sub_index), (0.0, 0.0))
-        glyph, subs = layer.submobjects[index], layer.submobjects[index].get_subpaths()
-        pts, start = glyph.points.copy(), sum(len(s) for s in subs[:sub_index])
-        pts[start:start + len(subs[sub_index]), 0] += dx - done_dx
-        pts[start:start + len(subs[sub_index]), 1] += dy - done_dy
-        glyph.set_points(pts)
-    return mob
-
-
 def __getattr__(name: str):
     if name in ("WriteRTL", "PopIn"):
         WriteRTL, PopIn = _get_animation_classes()
@@ -1796,7 +1844,6 @@ __all__ = [
     "resolve_kufi_font_path",
     "resolve_word_timestamps_for_text",
     "set_active_word_timestamps",
-    "shift_glyph_subpath",
     "split_arabic_lines",
     "write_rtl",
 ]
