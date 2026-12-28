@@ -960,8 +960,8 @@ def resolve_aces2_color_transform(
     ocio_config: str | Path | None = None,
     aces2_lut_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Resolve ACES 2.0 Output Transform (CAM-based DRT) hook with clean `zscale`
-    BT.2100-3 PQ / BT.709 SDR tone-mapping fallback when OpenColorIO or an ACES 2.0 LUT is absent."""
+    """Resolve optional baked ACES 2.0 `.cube` LUT (`lut3d=file='...':interp=tetrahedral`)
+    or accurately labeled `ITU-R BT.2100-3 zscale` / BT.709 SDR tone-mapping when no ACES 2.0 LUT is supplied."""
     tgt = str(target or "hdr_pq").strip().lower()
     if tgt not in {"hdr_pq", "hdr_hlg", "sdr_bt709"}:
         raise ValueError(f"Unsupported ACES 2.0 color target {target!r}; expected hdr_pq, hdr_hlg, or sdr_bt709")
@@ -972,12 +972,14 @@ def resolve_aces2_color_transform(
         return {
             "standard": audio_master.ACES_2_0_STANDARD,
             "drt": audio_master.ACES_2_0_DRT,
+            "active_transform": f"{audio_master.ACES_2_0_STANDARD} (.cube 3D LUT)",
+            "is_aces2_active": True,
             "target": tgt,
             "backend": "lut3d_aces2",
             "fallback_used": False,
             "lut_path": str(lut_file),
             "ffmpeg_filter": f"lut3d=file='{esc_lut}':interp=tetrahedral",
-            "reason": "ACES 2.0 Output Transform 3D LUT active",
+            "reason": "Baked ACES 2.0 Output Transform .cube 3D LUT active via lut3d tetrahedral interpolation",
         }
 
     cfg_path = Path(ocio_config) if ocio_config is not None else None
@@ -992,6 +994,8 @@ def resolve_aces2_color_transform(
         return {
             "standard": audio_master.ACES_2_0_STANDARD,
             "drt": audio_master.ACES_2_0_DRT,
+            "active_transform": f"{audio_master.ACES_2_0_STANDARD} (OpenColorIO)",
+            "is_aces2_active": True,
             "target": tgt,
             "backend": "ocio_aces2",
             "fallback_used": False,
@@ -1014,12 +1018,14 @@ def resolve_aces2_color_transform(
     return {
         "standard": audio_master.ACES_2_0_STANDARD,
         "drt": audio_master.ACES_2_0_DRT,
+        "active_transform": "ITU-R BT.2100-3 zscale",
+        "is_aces2_active": False,
         "target": tgt,
-        "backend": "zscale_fallback",
+        "backend": "zscale_bt2100_3",
         "fallback_used": True,
         "ocio_available": ocio_available,
         "ffmpeg_filter": fb_filter,
-        "reason": "OpenColorIO/ACES 2.0 LUT absent; using zscale BT.2100-3 PQ / BT.709 SDR tone-mapping fallback",
+        "reason": "No baked ACES 2.0 .cube LUT supplied; using ITU-R BT.2100-3 zscale (FFmpeg zscale does not implement ACES 2.0)",
     }
 
 
@@ -1029,7 +1035,8 @@ def resolve_hdr_dynamic_metadata_plan(
     dynamic_metadata_path: str | Path | None = None,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> dict[str, Any]:
-    """Plan SMPTE ST 2094-50 dynamic HDR metadata injection with graceful SMPTE ST 2086 fallback."""
+    """Plan verified SMPTE ST 2094-40 (HDR10+ `dhdr10-info`) dynamic HDR metadata injection
+    with graceful SMPTE ST 2086 static metadata fallback when JSON is not supplied."""
     spec = audio_master.get_export_profile(profile_name)
     if not bool(spec.get("hdr")):
         return {
@@ -1041,7 +1048,7 @@ def resolve_hdr_dynamic_metadata_plan(
             "reason": f"SDR profile {spec['name']!r} does not carry HDR mastering metadata",
         }
     encoder = str(spec.get("video_codec") or "libx265")
-    encoder_supports_dyn = audio_master.ffmpeg_supports_st2094_50(encoder=encoder, timeout=timeout)
+    encoder_supports_dyn = audio_master.ffmpeg_supports_st2094_40(encoder=encoder, timeout=timeout)
     meta_file = Path(dynamic_metadata_path) if dynamic_metadata_path is not None else None
     has_meta_file = bool(meta_file is not None and meta_file.is_file())
     dynamic_active = encoder_supports_dyn and has_meta_file
@@ -1051,14 +1058,14 @@ def resolve_hdr_dynamic_metadata_plan(
         "encoder": encoder,
         "static_standard": "SMPTE ST 2086",
         "dynamic_standard": audio_master.BT2100_3_DYNAMIC_METADATA_STANDARD,
-        "encoder_supports_st2094_50": encoder_supports_dyn,
+        "encoder_supports_st2094_40": encoder_supports_dyn,
         "dynamic_metadata_path": str(meta_file) if has_meta_file else None,
         "dynamic_active": dynamic_active,
         "fallback_used": not dynamic_active,
         "reason": (
-            f"SMPTE ST 2094-50 dynamic HDR metadata active on {encoder} alongside SMPTE ST 2086"
+            f"SMPTE ST 2094-40 (HDR10+ dhdr10-info) dynamic HDR metadata active on {encoder} alongside SMPTE ST 2086"
             if dynamic_active
-            else f"Graceful SMPTE ST 2086 static metadata fallback (encoder_st2094={encoder_supports_dyn}, metadata_file={has_meta_file})"
+            else f"SMPTE ST 2086 static metadata active (opt-in SMPTE ST 2094-40 inactive: encoder_st2094_40={encoder_supports_dyn}, metadata_file={has_meta_file})"
         ),
     }
 
@@ -3028,7 +3035,7 @@ def build_localization_cmd(
     episode: str | Path | None = None,
     export_en_captions: bool = True,
     validate_kit: bool = True,
-    verify_vp9_video: str | Path | None = None,
+    verify_master_video: str | Path | None = None,
 ) -> list[str]:
     """Construct the `pipeline/localization_and_publish.py` invocation command."""
     root = Path(repo_root)
@@ -3038,8 +3045,8 @@ def build_localization_cmd(
         cmd.append("--export-en-captions")
     if validate_kit:
         cmd.append("--validate-kit")
-    if verify_vp9_video is not None:
-        cmd.extend(["--verify-vp9", str(verify_vp9_video)])
+    if verify_master_video is not None:
+        cmd.extend(["--verify-master", str(verify_master_video)])
     if episode is not None and not _is_default_episode(episode, repo_root=root):
         slug = _episode_slug(episode, repo_root=root)
         ep_dist = _episode_dist_dir(episode, repo_root=root)
@@ -3063,7 +3070,7 @@ def run_localization_and_publish(
     episode: str | Path | None = None,
     export_en_captions: bool = True,
     validate_kit: bool = True,
-    verify_vp9_video: str | Path | None = None,
+    verify_master_video: str | Path | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
 ) -> bool:
     """Run `pipeline/localization_and_publish.py` if present, enforcing explicit `timeout=`."""
@@ -3076,7 +3083,7 @@ def run_localization_and_publish(
         episode=episode,
         export_en_captions=export_en_captions,
         validate_kit=validate_kit,
-        verify_vp9_video=verify_vp9_video,
+        verify_master_video=verify_master_video,
     )
     if len(cmd) == 2:
         return False
@@ -3180,7 +3187,7 @@ def run_delivery_packaging(
     qc_json: str | Path | None = None,
     meta: dict[str, str] | None = None,
     run_localization: bool = True,
-    verify_vp9_video: str | Path | None = None,
+    verify_master_video: str | Path | None = None,
     repo_root: str | Path = REPO_ROOT,
     episode: str | Path | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
@@ -3195,7 +3202,7 @@ def run_delivery_packaging(
             episode=episode,
             export_en_captions=True,
             validate_kit=True,
-            verify_vp9_video=verify_vp9_video,
+            verify_master_video=verify_master_video,
             timeout=timeout,
         )
 
@@ -3207,7 +3214,7 @@ def run_delivery_packaging(
         else discover_default_package_files(
             repo_root=root,
             episode=episode,
-            extra_files=[verify_vp9_video] if verify_vp9_video else None,
+            extra_files=[verify_master_video] if verify_master_video else None,
         )
     )
     if not package_files:
@@ -3646,6 +3653,7 @@ def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentPar
                             args.voice, stems_target, timeline_path=args.timeline or merged_tl_path,
                             music_path=args.music, reference_media=mezz_out, standard=args.standard,
                             voice_pcm=bool(args.voice_pcm),
+                            tts_mastering=bool(args.tts_mastering),
                         )
                     ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, mezz_out, args.timeline, merged_tl, "profile_mix")
                     print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
@@ -3740,6 +3748,7 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
                     args.voice, stems_target, timeline_path=resolved_tl,
                     music_path=args.music, reference_media=src_vid, standard=args.standard,
                     voice_pcm=bool(args.voice_pcm),
+                    tts_mastering=bool(args.tts_mastering),
                 )
             ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, src_vid, resolved_tl, None, "finalize_profile_mix")
             ctx["produced_video"] = src_vid
@@ -3764,6 +3773,7 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
             args.voice, stems_target, timeline_path=resolved_tl, music_path=args.music,
             reference_media=args.video, duration=args.audio_duration, standard=args.standard,
             voice_pcm=bool(args.voice_pcm),
+            tts_mastering=bool(args.tts_mastering),
         )
         print(f"[build_video] exported dubbing stems -> {stem_res['out_dir']} ({stem_res['manifest_path'].name})")
 
@@ -3819,7 +3829,7 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
 def _handle_publish_stages(args: argparse.Namespace, _parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if args.localize:
         ran = run_localization_and_publish(
-            episode=args.episode, export_en_captions=True, validate_kit=True, verify_vp9_video=args.video,
+            episode=args.episode, export_en_captions=True, validate_kit=True, verify_master_video=args.video,
         )
         print(f"[build_video] localization/publish: {'completed' if ran else 'skipped (script not present)'}")
     if args.package:
@@ -3827,7 +3837,7 @@ def _handle_publish_stages(args: argparse.Namespace, _parser: argparse.ArgumentP
         packaged = run_delivery_packaging(
             pkg_out, files=args.package_files, chapters=args.chapters, metadata=args.metadata,
             sources=args.sources, qc_json=args.qc_json, run_localization=not args.localize,
-            verify_vp9_video=args.video, episode=args.episode,
+            verify_master_video=args.video, episode=args.episode,
         )
         print(f"[build_video] packaged deliverables -> {packaged}")
 

@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import struct
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -40,9 +41,237 @@ CHAPTERS_FILENAME = "chapters.txt"
 VIDEO_EXTENSIONS = frozenset({
     ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v",
 })
+IMAGE_EXTENSIONS = frozenset({
+    ".png", ".jpg", ".jpeg", ".webp", ".avif", ".jxl",
+})
 MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | frozenset({
     ".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus",
 })
+# Official C2PA ISO BMFF UUID box identifier (C2PA Technical Specification v2.1)
+C2PA_JUMBF_UUID = bytes.fromhex("d8fec3d61b0e483c92975828877ec481")
+C2PA_POLICIES = ("strip", "preserve")
+
+
+def is_image_file(path: str | Path) -> bool:
+    """Return True if path has a still image extension subject to C2PA JUMBF inspection."""
+    return Path(path).suffix.lower() in IMAGE_EXTENSIONS
+
+
+def inspect_c2pa_jumbf(path: str | Path) -> dict[str, object]:
+    """Headless-safe C2PA JUMBF manifest detector for MP4/MOV, PNG, and JPEG deliverables.
+
+    Scans container boxes/chunks directly without external C2PA binaries so CI and
+    packaging gates detect unintended Content Credentials that would trigger irremovable
+    YouTube GenAI disclosure labels.
+    """
+    p = Path(path)
+    ext = p.suffix.lower()
+    if not p.is_file():
+        return {"path": str(p), "format": ext.lstrip("."), "has_c2pa": False, "markers": []}
+
+    markers: list[str] = []
+    if ext in {".mp4", ".mov", ".m4v", ".m4a", ".avif"}:
+        file_size = p.stat().st_size
+        with open(p, "rb") as fh:
+            pos = 0
+            while pos + 8 <= file_size:
+                fh.seek(pos)
+                hdr = fh.read(8)
+                if len(hdr) < 8:
+                    break
+                size, box_type = struct.unpack(">I4s", hdr)
+                data_start = pos + 8
+                if size == 1:
+                    ext_sz = fh.read(8)
+                    if len(ext_sz) < 8:
+                        break
+                    size = struct.unpack(">Q", ext_sz)[0]
+                    data_start = pos + 16
+                elif size == 0:
+                    size = file_size - pos
+                if size < (data_start - pos) or pos + size > file_size:
+                    break
+                if box_type == b"uuid":
+                    fh.seek(data_start)
+                    uuid_bytes = fh.read(16)
+                    if uuid_bytes == C2PA_JUMBF_UUID:
+                        markers.append("isobmff:uuid:c2pa_jumbf")
+                elif box_type == b"jumb":
+                    fh.seek(data_start)
+                    snippet = fh.read(min(256, pos + size - data_start)).lower()
+                    if b"c2pa" in snippet:
+                        markers.append("isobmff:jumb:c2pa")
+                pos += size
+    elif ext == ".png":
+        with open(p, "rb") as fh:
+            sig = fh.read(8)
+            if sig == b"\x89PNG\r\n\x1a\n":
+                while True:
+                    ch_hdr = fh.read(8)
+                    if len(ch_hdr) < 8:
+                        break
+                    length, ch_type = struct.unpack(">I4s", ch_hdr)
+                    if ch_type == b"caBX":
+                        markers.append("png:caBX")
+                    elif ch_type in {b"tEXt", b"iTXt", b"zTXt"} and length <= 65536:
+                        body = fh.read(length)
+                        fh.seek(4, 1)  # skip CRC
+                        if b"c2pa" in body.lower():
+                            markers.append(f"png:{ch_type.decode('ascii')}:c2pa")
+                        continue
+                    fh.seek(length + 4, 1)
+    elif ext in {".jpg", ".jpeg"}:
+        data = p.read_bytes()
+        if data.startswith(b"\xff\xd8"):
+            idx = 2
+            n = len(data)
+            while idx + 4 <= n:
+                if data[idx] != 0xFF:
+                    break
+                marker = data[idx + 1]
+                if marker in (0xD9, 0xDA):  # EOI or SOS
+                    break
+                seg_len = struct.unpack(">H", data[idx + 2:idx + 4])[0]
+                if seg_len < 2 or idx + 2 + seg_len > n:
+                    break
+                if marker == 0xEB:  # APP11 (JUMBF)
+                    payload = data[idx + 4:idx + 2 + seg_len]
+                    if b"c2pa" in payload.lower() or b"jumb" in payload.lower():
+                        markers.append("jpeg:APP11:c2pa_jumbf")
+                idx += 2 + seg_len
+
+    return {
+        "path": str(p),
+        "format": ext.lstrip("."),
+        "has_c2pa": bool(markers),
+        "markers": sorted(set(markers)),
+    }
+
+
+def strip_c2pa_metadata(
+    src_path: str | Path,
+    dst_path: str | Path,
+    *,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> bool:
+    """Losslessly strip C2PA JUMBF boxes/chunks from PNG, JPEG, or MP4/MOV deliverables.
+
+    Returns True when C2PA data was removed and written to ``dst_path``.
+    """
+    src = Path(src_path)
+    dst = Path(dst_path)
+    ext = src.suffix.lower()
+
+    if ext == ".png":
+        raw = src.read_bytes()
+        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            shutil.copy2(src, dst)
+            return False
+        out = bytearray(raw[:8])
+        pos = 8
+        n = len(raw)
+        stripped = False
+        while pos + 12 <= n:
+            length, ch_type = struct.unpack(">I4s", raw[pos:pos + 8])
+            chunk_end = pos + 12 + length
+            if chunk_end > n:
+                out.extend(raw[pos:])
+                break
+            chunk_data = raw[pos + 8:pos + 8 + length]
+            is_c2pa_chunk = ch_type == b"caBX" or (
+                ch_type in {b"tEXt", b"iTXt", b"zTXt"} and b"c2pa" in chunk_data.lower()
+            )
+            if is_c2pa_chunk:
+                stripped = True
+            else:
+                out.extend(raw[pos:chunk_end])
+            pos = chunk_end
+        dst.write_bytes(bytes(out))
+        return stripped
+
+    if ext in {".jpg", ".jpeg"}:
+        raw = src.read_bytes()
+        if not raw.startswith(b"\xff\xd8"):
+            shutil.copy2(src, dst)
+            return False
+        out = bytearray(raw[:2])
+        idx = 2
+        n = len(raw)
+        stripped = False
+        while idx + 4 <= n:
+            if raw[idx] != 0xFF:
+                out.extend(raw[idx:])
+                break
+            marker = raw[idx + 1]
+            if marker in (0xD9, 0xDA):
+                out.extend(raw[idx:])
+                break
+            seg_len = struct.unpack(">H", raw[idx + 2:idx + 4])[0]
+            seg_end = idx + 2 + seg_len
+            if seg_len < 2 or seg_end > n:
+                out.extend(raw[idx:])
+                break
+            payload = raw[idx + 4:seg_end]
+            if marker == 0xEB and (b"c2pa" in payload.lower() or b"jumb" in payload.lower()):
+                stripped = True
+            else:
+                out.extend(raw[idx:seg_end])
+            idx = seg_end
+        dst.write_bytes(bytes(out))
+        return stripped
+
+    if ext in {".mp4", ".mov", ".m4v", ".m4a", ".avif"}:
+        raw = src.read_bytes()
+        n = len(raw)
+        out = bytearray()
+        pos = 0
+        stripped = False
+        while pos + 8 <= n:
+            size, box_type = struct.unpack(">I4s", raw[pos:pos + 8])
+            data_start = pos + 8
+            if size == 1 and pos + 16 <= n:
+                size = struct.unpack(">Q", raw[pos + 8:pos + 16])[0]
+                data_start = pos + 16
+            elif size == 0:
+                size = n - pos
+            if size < (data_start - pos) or pos + size > n:
+                out.extend(raw[pos:])
+                break
+            box_end = pos + size
+            is_c2pa_box = (
+                (box_type == b"uuid" and raw[data_start:data_start + 16] == C2PA_JUMBF_UUID)
+                or (box_type == b"jumb" and b"c2pa" in raw[data_start:min(box_end, data_start + 256)].lower())
+            )
+            if is_c2pa_box:
+                stripped = True
+            else:
+                out.extend(raw[pos:box_end])
+            pos = box_end
+        dst.write_bytes(bytes(out))
+        # If ffmpeg is available and this is a video/audio MP4/MOV, verify/remux cleanly if needed
+        if stripped and ext in {".mp4", ".mov", ".m4v", ".m4a"} and shutil.which("ffmpeg"):
+            tmp_remux = dst.with_name(f".{dst.stem}_c2pa_clean{dst.suffix}")
+            proc = subprocess.run(
+                [
+                    "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                    "-i", _safe_ffprobe_path(dst),
+                    "-c", "copy", "-map_metadata", "-1",
+                    "-movflags", "+faststart",
+                    _safe_ffprobe_path(tmp_remux),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+            )
+            if proc.returncode == 0 and tmp_remux.is_file():
+                tmp_remux.replace(dst)
+            elif tmp_remux.exists():
+                tmp_remux.unlink(missing_ok=True)
+        return stripped
+
+    shutil.copy2(src, dst)
+    return False
 
 
 def is_video_file(path: str | Path) -> bool:
@@ -185,6 +414,12 @@ def main(argv=None):
         action="store_true",
         help="Allow packaging deliverables without any video master (.mp4/.mov/.mkv/.webm/.avi/.m4v)",
     )
+    ap.add_argument(
+        "--c2pa-policy",
+        choices=C2PA_POLICIES,
+        default="strip",
+        help="C2PA JUMBF manifest policy for media/image deliverables: 'strip' (default) or 'preserve' (opt-in).",
+    )
     a = ap.parse_args(argv)
     out = Path(a.out)
     if out.exists():
@@ -233,13 +468,46 @@ def main(argv=None):
 
     out.mkdir(parents=True)
     entries = []
+    c2pa_entries: list[dict[str, object]] = []
+    c2pa_detected: list[str] = []
+    c2pa_stripped: list[str] = []
+    c2pa_preserved: list[str] = []
     try:
         for src in primary_sources:
             target_name = _target_package_name(src)
             dst = out / target_name
             if dst.exists():
                 raise SystemExit(f"Output collision: {dst} already exists")
-            shutil.copy2(src, dst)
+            c2pa_info: dict[str, object] | None = None
+            if is_media_file(src) or is_image_file(src):
+                scan = inspect_c2pa_jumbf(src)
+                has_c2pa = bool(scan["has_c2pa"])
+                action = "clean"
+                if has_c2pa:
+                    c2pa_detected.append(target_name)
+                    if a.c2pa_policy == "strip":
+                        strip_c2pa_metadata(src, dst, timeout=a.timeout)
+                        post_scan = inspect_c2pa_jumbf(dst)
+                        if post_scan["has_c2pa"]:
+                            raise ValueError(f"Failed to strip C2PA JUMBF metadata from {target_name}")
+                        action = "stripped"
+                        c2pa_stripped.append(target_name)
+                    else:
+                        shutil.copy2(src, dst)
+                        action = "preserved"
+                        c2pa_preserved.append(target_name)
+                else:
+                    shutil.copy2(src, dst)
+                c2pa_info = {
+                    "file": target_name,
+                    "has_c2pa_input": has_c2pa,
+                    "markers": scan["markers"],
+                    "policy": a.c2pa_policy,
+                    "action": action,
+                }
+                c2pa_entries.append(c2pa_info)
+            else:
+                shutil.copy2(src, dst)
             facts = media_facts(dst, timeout=a.timeout) if is_media_file(dst) else None
             if chapters and facts and facts.get("duration") is not None:
                 try:
@@ -251,7 +519,7 @@ def main(argv=None):
                         f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = "
                         f"{chapters[-1]['start_seconds']}s) >= media duration ({media_dur:.3f}s) in {target_name}"
                     )
-            entries.append({"name": target_name, "role": "deliverable", "bytes": dst.stat().st_size, "sha256": sha256(dst), "media": facts})
+            entries.append({"name": target_name, "role": "deliverable", "bytes": dst.stat().st_size, "sha256": sha256(dst), "media": facts, "c2pa": c2pa_info})
 
         metadata_entry = None
         if metadata_src is not None:
@@ -291,6 +559,14 @@ def main(argv=None):
 
     (out / "checksums.sha256").write_text("".join(f"{e['sha256']}  {e['name']}\n" for e in entries), encoding="utf-8")
     qc = json.loads(Path(a.qc).read_text(encoding="utf-8")) if a.qc and Path(a.qc).exists() else None
+    c2pa_audit = {
+        "policy": a.c2pa_policy,
+        "scanned_count": len(c2pa_entries),
+        "detected_files": c2pa_detected,
+        "stripped_files": c2pa_stripped,
+        "preserved_files": c2pa_preserved,
+        "entries": c2pa_entries,
+    }
     manifest = {
         "schema_version": "1.1.0",
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -302,6 +578,7 @@ def main(argv=None):
         "checksums_file": "checksums.sha256",
         "qc_status": qc["status"] if qc else None,
         "qc_findings": qc["findings"] if qc else None,
+        "c2pa_audit": c2pa_audit,
         "meta": dict(m.split("=", 1) for m in a.meta),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -309,13 +586,18 @@ def main(argv=None):
 
 
 __all__ = [
+    "C2PA_JUMBF_UUID",
+    "C2PA_POLICIES",
     "CHAPTERS_FILENAME",
     "DEFAULT_FFPROBE_TIMEOUT",
+    "IMAGE_EXTENSIONS",
     "MEDIA_EXTENSIONS",
     "RESERVED_NAMES",
     "VIDEO_EXTENSIONS",
     "ensure_ffprobe",
     "format_chapters_txt",
+    "inspect_c2pa_jumbf",
+    "is_image_file",
     "is_media_file",
     "is_video_file",
     "main",
@@ -324,6 +606,7 @@ __all__ = [
     "parse_subtitle_end_seconds",
     "parse_timestamp_seconds",
     "sha256",
+    "strip_c2pa_metadata",
     "subprocess",
     "validate_package_files",
 ]

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import array
+import base64
 import concurrent.futures
 import copy
 import functools
@@ -19,9 +20,12 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 import warnings
 import wave
 from collections import OrderedDict
@@ -234,11 +238,12 @@ BT2100_3_NPL_NITS = 203
 BT2100_3_PREFERRED_CODECS: tuple[str, ...] = ("hevc",)
 BT2100_3_OPTIONAL_MEZZANINE_CODECS: tuple[str, ...] = ("prores",)
 BT2100_3_EXPERIMENTAL_CODECS: tuple[str, ...] = ("vvc",)
-BT2100_3_DYNAMIC_METADATA_STANDARD = "SMPTE ST 2094-50"
+BT2100_3_DYNAMIC_METADATA_STANDARD = "SMPTE ST 2094-40"
 ACES_2_0_STANDARD = "ACES 2.0 Output Transform"
 ACES_2_0_DRT = "CAM-based DRT"
-ACES_2_0_FALLBACK_TRANSFORM = "zscale"
-EXPERIMENTAL_AUDIO_CODEC = "xHE-AAC"
+ACES_2_0_FALLBACK_TRANSFORM = "ITU-R BT.2100-3 zscale"
+YOUTUBE_VERIFIED_AUDIO_CODECS: tuple[str, ...] = ("AAC-LC", "Opus", "Eclipsa Audio (AOMedia IAMF)")
+ECLIPSA_AUDIO_STANDARD = "AOMedia IAMF v2.0.0"
 PLATFORM_DELIVERY_AUDIO_CODEC = "AAC-LC"
 
 # Explicitly excluded cinema/broadcast standards (unsuitable for direct MP4 social delivery):
@@ -253,8 +258,8 @@ EXCLUDED_DELIVERY_STANDARDS: dict[str, str] = {
 OPTIMAL_MASTERING_STACK: dict[str, object] = {
     "youtube_8k60": {
         "color_standard": BT2100_3_STANDARD,
-        "color_management_target": f"{ACES_2_0_STANDARD} ({ACES_2_0_DRT})",
-        "color_management_fallback": "zscale ITU-R BT.2100-3 PQ + BT.709 SDR tone-mapping",
+        "color_management_target": f"{ACES_2_0_STANDARD} (optional baked .cube LUT via lut3d)",
+        "color_management_fallback": "ITU-R BT.2100-3 zscale",
         "primaries": "bt2020",
         "pix_fmt": "yuv420p10le",
         "bit_depth": 10,
@@ -313,14 +318,15 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "safe_width_frac": 0.80,
     },
     "audio": {
-        "loudness_standards": ("ITU-R BS.1770-5", "EBU R128"),
+        "loudness_standards": ("ITU-R BS.1770-6", "EBU R128"),
         "speech_to_sfx_standard": "WCAG 2.2 SC 1.4.7",
         "min_speech_to_sfx_separation_db": 20.0,
         "dubbing_stems": "48 kHz 24-bit PCM (pcm_s24le)",
         "delivery_codec": "AAC-LC 48 kHz",
+        "delivery_bitrate": "384k",
         "platform_delivery_fallback": "AAC-LC 48 kHz",
-        "experimental_codec": "xHE-AAC (MPEG-D USAC)",
-        "experimental_encoders": ("libfdk_aac", "exhale"),
+        "youtube_verified_codecs": YOUTUBE_VERIFIED_AUDIO_CODECS,
+        "eclipsa_audio_standard": ECLIPSA_AUDIO_STANDARD,
         "loudness_lufs": -14.0,
         "true_peak_dbtp": -1.0,
     },
@@ -390,21 +396,21 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "pix_fmt": "yuv420p10le",
         "rate_control_mode": "constrained_vbr",
         "supports_two_pass": True,
-        "video_bitrate": "80M",
+        "video_bitrate": "150M",
         "min_bitrate_floor": "2M",
         "qc_min_bitrate_mbps": 2.0,
-        "qc_max_bitrate_mbps": 132.0,
-        "maxrate": "120M",
-        "bufsize": "160M",
-        "video_bitrate_mbps": 80,
-        "maxrate_mbps": 120,
-        "bufsize_mbps": 160,
+        "qc_max_bitrate_mbps": 330.0,
+        "maxrate": "300M",
+        "bufsize": "600M",
+        "video_bitrate_mbps": 150,
+        "maxrate_mbps": 300,
+        "bufsize_mbps": 600,
         "bitrate_rationale": (
-            "YouTube 8K60 ITU-R BT.2100-3 10-bit HEVC Main 10 HDR delivery uses an 80 Mbps "
-            "Constrained VBR target with 120 Mbps maxrate and 160 Mbps (2s) VBV buffer so crisp "
+            "2026 YouTube 8K60 ITU-R BT.2100-3 10-bit HEVC Main 10 HDR delivery uses a 150 Mbps "
+            "Constrained VBR target with 300 Mbps maxrate and 600 Mbps (2s) VBV buffer so crisp "
             "Manim vector text, wide-gamut BT.2020 colors, and 10-bit PQ/HLG gradients survive "
             "VP9 Profile 2 / AV1 HDR re-encoding without banding or CBR filler; QC enforces a "
-            "2.0 Mbps corruption floor and 132.0 Mbps ceiling."
+            "2.0 Mbps corruption floor and 330.0 Mbps ceiling."
         ),
         "gop_seconds": 2,
         "gop_frames": 120,
@@ -425,7 +431,7 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "hdr_max_cll": BT2100_3_MAX_CLL,
         "hdr_static_metadata_standard": "SMPTE ST 2086",
         "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
-        "color_management": f"{ACES_2_0_STANDARD} (zscale BT.2100-3 PQ fallback)",
+        "color_management": "ITU-R BT.2100-3 zscale (optional baked ACES 2.0 .cube LUT via lut3d)",
         "optional_mezzanine_codec": "prores_ks",
         "hdr_npl": BT2100_3_NPL_NITS,
         "faststart": True,
@@ -444,7 +450,7 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "platform": "youtube",
         "aspect_ratio": "16:9",
         "color_standard": BT2100_3_STANDARD,
-        "color_management": f"{ACES_2_0_STANDARD} (zscale BT.2100-3 PQ fallback)",
+        "color_management": "ITU-R BT.2100-3 zscale (optional baked ACES 2.0 .cube LUT via lut3d)",
         "hdr": True,
         "experimental": True,
         "fallback_profile": "youtube-8k60",
@@ -535,19 +541,19 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "pix_fmt": "yuv420p",
         "rate_control_mode": "constrained_vbr",
         "supports_two_pass": True,
-        "video_bitrate": "80M",
+        "video_bitrate": "120M",
         "min_bitrate_floor": "2M",
         "qc_min_bitrate_mbps": 2.0,
-        "qc_max_bitrate_mbps": 132.0,
-        "maxrate": "120M",
-        "bufsize": "160M",
-        "video_bitrate_mbps": 80,
-        "maxrate_mbps": 120,
-        "bufsize_mbps": 160,
+        "qc_max_bitrate_mbps": 264.0,
+        "maxrate": "240M",
+        "bufsize": "480M",
+        "video_bitrate_mbps": 120,
+        "maxrate_mbps": 240,
+        "bufsize_mbps": 480,
         "bitrate_rationale": (
-            "Optional YouTube 8K60 SDR BT.709 fallback profile using 8-bit H.264 High Profile "
-            "at 80 Mbps Constrained VBR (120 Mbps maxrate, 160 Mbps VBV buffer); QC enforces a "
-            "2.0 Mbps corruption floor and 132.0 Mbps ceiling."
+            "2026 YouTube 8K60 SDR BT.709 profile using 8-bit H.264 High Profile at 120 Mbps "
+            "Constrained VBR (240 Mbps maxrate, 480 Mbps VBV buffer); QC enforces a 2.0 Mbps "
+            "corruption floor and 264.0 Mbps ceiling."
         ),
         "gop_seconds": 2,
         "gop_frames": 120,
@@ -1770,18 +1776,39 @@ def _render_dialogue_stem(
     tp: float,
     timeout: float,
     use_soxr: bool | None = None,
+    tts_mastering: bool = False,
+    voice_pcm: bool = False,
 ) -> None:
     """Render dry 48 kHz 24-bit stereo dialogue stem normalized to target LUFS/dBTP.
 
-    Pads short stems (< 3.0 s) cleanly during Pass-1 & Pass-2 loudnorm so EBU R128
-    loudnorm measures accurately without dropping ~8.6 dB, then trims padding back
-    to the exact target `duration`.
+    When ``tts_mastering=True``, routes voice through ``build_tts_mastering_filter``
+    (``soxr 48 kHz`` + HPF + de-harsh/presence EQ + de-esser + compressor + limiter)
+    before 2-pass ``loudnorm`` so dialogue stems match the main mastered voice chain.
+    When ``voice_pcm=True`` or ``voice_path`` is raw ``.pcm``/``.raw`` without a RIFF
+    header, supplies explicit ``-f s16le -ar 24000 -ac 1`` FFmpeg input flags.
     """
     safe_voice = _safe_ffmpeg_io_path(voice_path, label="voice_path")
     safe_out = _safe_ffmpeg_io_path(out_wav, label="out_wav")
+    is_raw_pcm = (
+        bool(voice_pcm) or voice_path.suffix.lower() in {".pcm", ".raw"}
+    ) and not _is_riff_wav_file(voice_path)
+    pcm_in_args = (
+        [
+            "-f", "s16le",
+            "-ar", str(int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"])),
+            "-ac", str(int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"])),
+        ]
+        if is_raw_pcm
+        else []
+    )
     base_ln = f"loudnorm=I={lufs:.1f}:TP={tp:.1f}:LRA=11"
     resample = _resample_48k_filter(use_soxr=use_soxr)
     dlg_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
+    pre_chain = (
+        build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
+        if tts_mastering
+        else dlg_fmt
+    )
     trim_stage = f"atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
 
     # Pad short stems (< 3.0s) before Pass-1 measurement so loudnorm fills its
@@ -1793,8 +1820,9 @@ def _render_dialogue_stem(
     pass1 = subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
+            *pcm_in_args,
             "-i", safe_voice,
-            "-af", f"{dlg_fmt},{trim_stage}{pad_stage},{base_ln}:print_format=json",
+            "-af", f"{pre_chain},{trim_stage}{pad_stage},{base_ln}:print_format=json",
             "-f", "null", "-",
         ],
         capture_output=True,
@@ -1826,7 +1854,7 @@ def _render_dialogue_stem(
             f":linear=true"
         )
         af = (
-            f"{dlg_fmt},"
+            f"{pre_chain},"
             f"{trim_stage}"
             f"{pad_stage},"
             f"{ln_filter},"
@@ -1836,7 +1864,7 @@ def _render_dialogue_stem(
     else:
         # Guard against FFmpeg 6.1.1 single-pass loudnorm hangs on silent clips
         af = (
-            f"{dlg_fmt},"
+            f"{pre_chain},"
             f"{trim_stage},"
             f"{PEAK_LIMITER_FILTER},"
             f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
@@ -1844,6 +1872,7 @@ def _render_dialogue_stem(
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            *pcm_in_args,
             "-i", safe_voice,
             "-vn",
             "-af", af,
@@ -2304,6 +2333,37 @@ def _render_me_stem(
     subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=timeout)
 
 
+def _prepare_voice_input(
+    voice_path: str | Path,
+    tmp_dir: Path,
+    *,
+    label: str = "voice_path",
+    base_dir: str | Path | None = None,
+    force_pcm: bool = False,
+    out_name: str = "voice_24k.wav",
+) -> tuple[Path, bool]:
+    """Validate path containment and wrap raw `.pcm`/`.raw` inputs into 24 kHz 16-bit mono WAV.
+
+    Returns ``(resolved_path, was_wrapped)``.
+    """
+    validated = _validate_safe_path(voice_path, label=label, base_dir=base_dir)
+    if not validated.is_file():
+        raise FileNotFoundError(f"Missing {label}: {validated}")
+    is_raw_pcm = (
+        bool(force_pcm) or validated.suffix.lower() in {".pcm", ".raw"}
+    ) and not _is_riff_wav_file(validated)
+    if is_raw_pcm:
+        wrapped = wrap_gemini_tts_pcm_to_wav(
+            validated,
+            tmp_dir / out_name,
+            sample_rate=int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"]),
+            channels=int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"]),
+            sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
+        )
+        return wrapped, True
+    return validated, False
+
+
 def export_dubbing_stems(
     voice_path: str | Path,
     out_dir: str | Path,
@@ -2325,6 +2385,7 @@ def export_dubbing_stems(
     include_dub_guide: bool = False,
     ensure_assets: bool = True,
     voice_pcm: bool = False,
+    tts_mastering: bool = False,
 ) -> dict[str, object]:
     """Export 48 kHz 24-bit stereo WAV dubbing stems matching `videos/<episode>/localization_manifest.json`:
 
@@ -2350,7 +2411,6 @@ def export_dubbing_stems(
     sfx_min_db = min(sfx_min_db, sfx_max_db)
 
     eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
-    v_path = _validate_safe_path(voice_path, label="voice_path", base_dir=eff_voice_base)
     dest_dir = _validate_safe_path(out_dir, label="out_dir", base_dir=base_dir)
     tl_path = (
         _validate_safe_path(timeline_path, label="timeline_path", base_dir=base_dir)
@@ -2368,25 +2428,31 @@ def export_dubbing_stems(
         else None
     )
 
-    if not v_path.is_file():
-        raise FileNotFoundError(f"Missing narration audio: {v_path}")
     if m_path is not None and not m_path.is_file():
         raise FileNotFoundError(f"Missing music bed audio: {m_path}")
     if tl_path is not None and not tl_path.is_file():
         raise FileNotFoundError(f"Missing SFX timeline: {tl_path}")
 
-    tmp_pcm_dir: tempfile.TemporaryDirectory[str] | None = None
-    if (voice_pcm or v_path.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(v_path):
-        tmp_pcm_dir = tempfile.TemporaryDirectory(prefix="stems_pcm_")
-        v_path = wrap_gemini_tts_pcm_to_wav(
-            v_path,
-            Path(tmp_pcm_dir.name) / "voice_24k.wav",
-            sample_rate=int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"]),
-            channels=int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"]),
-            sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
+    with tempfile.TemporaryDirectory(prefix="stems_pcm_") as tmp_dir_str:
+        tmp_dir = Path(tmp_dir_str)
+        v_path, _ = _prepare_voice_input(
+            voice_path,
+            tmp_dir,
+            label="voice_path",
+            base_dir=eff_voice_base,
+            force_pcm=voice_pcm,
+            out_name="voice_24k.wav",
         )
-
-    try:
+        dub_v_path: Path | None = None
+        if dub_voice_path is not None:
+            dub_v_path, _ = _prepare_voice_input(
+                dub_voice_path,
+                tmp_dir,
+                label="dub_voice_path",
+                base_dir=base_dir,
+                force_pcm=voice_pcm,
+                out_name="dub_voice_24k.wav",
+            )
         return _export_dubbing_stems_impl(
             v_path=v_path,
             dest_dir=dest_dir,
@@ -2403,13 +2469,11 @@ def export_dubbing_stems(
             base_dir=base_dir,
             timeout=timeout,
             probe_timeout=probe_timeout,
-            dub_voice_path=dub_voice_path,
+            dub_v_path=dub_v_path,
             include_dub_guide=include_dub_guide,
             ensure_assets=ensure_assets,
+            tts_mastering=tts_mastering,
         )
-    finally:
-        if tmp_pcm_dir is not None:
-            tmp_pcm_dir.cleanup()
 
 
 def _export_dubbing_stems_impl(
@@ -2429,9 +2493,10 @@ def _export_dubbing_stems_impl(
     base_dir: str | Path | None,
     timeout: float,
     probe_timeout: float,
-    dub_voice_path: str | Path | None,
+    dub_v_path: Path | None,
     include_dub_guide: bool,
     ensure_assets: bool,
+    tts_mastering: bool = False,
 ) -> dict[str, object]:
     # Resolve target master duration
     if duration is not None:
@@ -2498,10 +2563,6 @@ def _export_dubbing_stems_impl(
             "preset": preset_key,
         })
 
-    dub_v_path: Path | None = None
-    if dub_voice_path is not None:
-        dub_v_path = _validate_safe_path(dub_voice_path, label="dub_voice_path", base_dir=base_dir)
-
     dest_dir.mkdir(parents=True, exist_ok=True)
     dialogue_wav = dest_dir / DUBBING_STEM_FILENAMES["dialogue_ar_iq"]
     sfx_wav = dest_dir / DUBBING_STEM_FILENAMES["sfx_bus_48khz"]
@@ -2541,6 +2602,7 @@ def _export_dubbing_stems_impl(
                 "lufs": target_spec["lufs"],
                 "tp": target_spec["tp"],
                 "timeout": timeout,
+                "tts_mastering": tts_mastering,
             },
         ),
         (_render_sfx_and_me, (), {}),
@@ -2554,6 +2616,7 @@ def _export_dubbing_stems_impl(
                 "lufs": target_spec["lufs"],
                 "tp": target_spec["tp"],
                 "timeout": timeout,
+                "tts_mastering": tts_mastering,
             },
         ))
         exported_pairs.append(("dub_en_guide", dub_en_wav))
@@ -3133,8 +3196,11 @@ def build_mix_cmd(
     voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     use_soxr: bool | None = None,
     tts_mastering: bool = False,
+    wcag_headroom_db: float | None = WCAG_BG_HEADROOM_DB,
 ) -> list[str]:
-    """Build the canonical FFmpeg amix command writing 32-bit float WAV (``pcm_f32le``) with deduplicated SFX."""
+    """Build the canonical FFmpeg amix command writing 32-bit float WAV (``pcm_f32le``)
+    with deduplicated SFX, WCAG 2.2 SC 1.4.7 (-20 dB) background headroom enforcement,
+    and true-peak limiting."""
     eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
     voice_s = str(
         validate_contained_path(voice, eff_voice_base, label="voice")
@@ -3144,7 +3210,7 @@ def build_mix_cmd(
     resample = _resample_48k_filter(use_soxr=use_soxr)
     cmd: list[str] = ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(voice_s, label="voice")]
     graph: list[str] = []
-    labels: list[str] = ["[v]"]
+    bg_labels: list[str] = []
 
     if tts_mastering:
         voice_prep = build_tts_mastering_filter(use_soxr=use_soxr, include_loudnorm=False)
@@ -3152,10 +3218,19 @@ def build_mix_cmd(
     else:
         voice_pad = f"{resample},aformat=channel_layouts=stereo,apad=whole_dur={dur},atrim=0:{dur}"
 
+    ceiling_db = validate_gain_db(wcag_headroom_db, label="wcag_headroom_db") if wcag_headroom_db is not None else None
+    per_stem_ceiling_db = (
+        max(MIN_GAIN_DB, ceiling_db + WCAG_COMBINED_STEM_OFFSET_DB)
+        if (ceiling_db is not None and music and sounds)
+        else ceiling_db
+    )
+
     music_s: str | None = None
     music_gain = 0.0
     if music:
         music_gain = validate_gain_db(music_db, label="music_db")
+        if per_stem_ceiling_db is not None:
+            music_gain = min(music_gain, per_stem_ceiling_db)
         music_s = str(
             validate_contained_path(music, base_dir, label="music")
             if base_dir is not None
@@ -3173,7 +3248,9 @@ def build_mix_cmd(
             if base_dir is not None
             else _validate_safe_path(sf, label=f"sounds[{idx}].file")
         )
-        gain = validate_gain_db(float(s.get("gain_db", 0)), label=f"sounds[{idx}].gain_db")
+        gain = validate_gain_db(float(s.get("gain_db", WCAG_BG_HEADROOM_DB)), label=f"sounds[{idx}].gain_db")
+        if per_stem_ceiling_db is not None:
+            gain = min(gain, per_stem_ceiling_db)
         delay_ms = int(round(float(s["t"]) * 1000.0))
         grouped.setdefault(sf, []).append((delay_ms, gain))
 
@@ -3188,7 +3265,7 @@ def build_mix_cmd(
                 f"[{k}:a]{resample},aformat=channel_layouts=stereo,"
                 f"adelay={delay_ms}:all=1,volume={gain}dB[s{cue_counter}]"
             )
-            labels.append(f"[s{cue_counter}]")
+            bg_labels.append(f"[s{cue_counter}]")
         else:
             split_labels = [f"[u{u_idx}_{j}]" for j in range(len(instances))]
             graph.append(
@@ -3198,7 +3275,7 @@ def build_mix_cmd(
             for j, (delay_ms, gain) in enumerate(instances):
                 cue_counter += 1
                 graph.append(f"[u{u_idx}_{j}]adelay={delay_ms}:all=1,volume={gain}dB[s{cue_counter}]")
-                labels.append(f"[s{cue_counter}]")
+                bg_labels.append(f"[s{cue_counter}]")
         k += 1
 
     if music_s is not None:
@@ -3207,12 +3284,21 @@ def build_mix_cmd(
             f"[{k}:a]{resample},aformat=channel_layouts=stereo,volume={music_gain}dB,atrim=0:{dur}[bed]"
         )
         graph.append("[bed][vkey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]")
-        labels.append("[duck]")
+        bg_labels.append("[duck]")
 
-    graph.append(
-        f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,"
-        f"apad=whole_dur={dur},atrim=0:{dur}[m]"
-    )
+    post = f"apad=whole_dur={dur},atrim=0:{dur},{PEAK_LIMITER_FILTER}"
+    if bg_labels:
+        bg_post = ""
+        if ceiling_db is not None:
+            bg_limit_lin = max(0.001, min(1.0, 10.0 ** (ceiling_db / 20.0)))
+            bg_post = f",alimiter=limit={bg_limit_lin:.4f}:attack=5:release=50:level=disabled"
+        if len(bg_labels) == 1:
+            graph.append(f"{bg_labels[0]}anull{bg_post}[bg]")
+        else:
+            graph.append(f"{''.join(bg_labels)}amix=inputs={len(bg_labels)}:normalize=0:duration=longest{bg_post}[bg]")
+        graph.append(f"[v][bg]amix=inputs=2:normalize=0:duration=longest,{post}[m]")
+    else:
+        graph.append(f"[v]{post}[m]")
     return cmd + [
         "-filter_complex", ";".join(graph),
         "-map", "[m]",
@@ -3293,7 +3379,7 @@ def build_finalize_cmd(video_path, voice_path, out_path, timeline_path=None,
     """Construct the canonical ``python -m pipeline.audio_master finalize`` command."""
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard: {standard}")
-    if codec not in ("h264", "prores"):
+    if codec not in ("h264", "hevc", "prores"):
         raise ValueError(f"Unsupported codec: {codec}")
     if profile is not None and profile not in EXPORT_PROFILES:
         raise ValueError(f"Unsupported export profile: {profile!r}")
@@ -3458,7 +3544,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     codec = str(kwargs.get("codec", "h264"))
     if standard not in LOUDNESS_TARGETS:
         raise ValueError(f"Unsupported loudness standard: {standard}")
-    if codec not in ("h264", "prores"):
+    if codec not in ("h264", "hevc", "prores"):
         raise ValueError(f"Unsupported codec: {codec}")
     profile = kwargs.get("profile")
     if profile is not None and profile not in EXPORT_PROFILES:
@@ -3518,8 +3604,9 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             eff_voice_base_dir = Path(tmp_pcm_dir.name)
 
         stems_voice_base_dir = eff_voice_base_dir
+        stems_tts_mastering = tts_mastering_flag
         already_mixed = False
-        if tension_ducking and music_path is not None and sounds:
+        if tension_ducking and (music_path is not None or bool(sounds)):
             probed_durs = [
                 d for p in (video_path, eff_voice)
                 for d in (_probe_audio_duration_safe(Path(p)),)
@@ -3534,6 +3621,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                 eff_voice, tmp_ducked_wav, duration=max(probed_durs),
                 music_path=music_path, sounds=sounds, music_db=music_db,
                 base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
+                voice_pcm=voice_pcm_flag,
                 tts_mastering=tts_mastering_flag,
             )
             subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
@@ -3559,7 +3647,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                     timeline_path=timeline_path, music_path=music_path,
                     music_db=DUBBING_ME_DUCKING_HEADROOM_DB, reference_media=video_path,
                     standard=standard, base_dir=base_dir, voice_base_dir=stems_voice_base_dir,
-                    timeout=timeout,
+                    timeout=timeout, tts_mastering=stems_tts_mastering,
                 )
                 fut_fin.result()
                 fut_stems.result()
@@ -3644,12 +3732,12 @@ def ffmpeg_supports_libvvenc(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     return bool(re.search(r"\blibvvenc\b", combined))
 
 
-def ffmpeg_supports_st2094_50(
+def ffmpeg_supports_st2094_40(
     encoder: str = "libx265",
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> bool:
-    """Return True if the installed FFmpeg encoder exposes SMPTE ST 2094-50 / HDR10+ dynamic
-    metadata injection (e.g. `dhdr10-info` / `hdr10plus` / `st2094`)."""
+    """Return True if the installed FFmpeg encoder exposes verified SMPTE ST 2094-40
+    (HDR10+ `dhdr10-info`) dynamic metadata injection."""
     enc = str(encoder or "libx265").strip().lower()
     if enc not in {"libx265", "libvvenc"}:
         return False
@@ -3666,40 +3754,53 @@ def ffmpeg_supports_st2094_50(
     if proc.returncode != 0:
         return False
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".lower()
-    return any(tok in combined for tok in ("dhdr10-info", "hdr10plus", "st2094", "2094-40", "2094-50"))
+    return any(tok in combined for tok in ("dhdr10-info", "hdr10plus", "2094-40"))
 
 
-def detect_xhe_aac_support(
+def detect_youtube_audio_codec_readiness(
     *,
     which_fn=shutil.which,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> dict[str, object]:
-    """Detect experimental xHE-AAC (MPEG-D USAC) encoder readiness (`exhale` CLI or FFmpeg
-    `libfdk_aac`) alongside the mandatory YouTube/Facebook delivery fallback (`AAC-LC 48 kHz`)."""
-    exhale_path = which_fn("exhale") if callable(which_fn) else None
-    has_libfdk_aac = False
+    """Report 2026 YouTube verified audio codec readiness: locked `AAC-LC 48 kHz` stereo
+    (384 kbps) baseline alongside verified YouTube `Opus` (`libopus`) and `Eclipsa Audio`
+    (`AOMedia IAMF v2.0.0`) readiness without requiring multichannel stems."""
+    has_aac = False
+    has_opus = False
+    has_iamf = False
     if callable(which_fn) and which_fn("ffmpeg"):
         try:
-            proc = subprocess.run(
+            proc_enc = subprocess.run(
                 ["ffmpeg", "-hide_banner", "-encoders"],
                 capture_output=True,
                 text=True,
                 check=False,
                 timeout=timeout,
             )
-            combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-            has_libfdk_aac = bool(re.search(r"\blibfdk_aac\b", combined))
+            enc_out = f"{proc_enc.stdout or ''}\n{proc_enc.stderr or ''}"
+            has_aac = bool(re.search(r"\baac\b", enc_out))
+            has_opus = bool(re.search(r"\blibopus\b", enc_out))
+            proc_mux = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-muxers"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+            )
+            mux_out = f"{proc_mux.stdout or ''}\n{proc_mux.stderr or ''}"
+            has_iamf = bool(re.search(r"\biamf\b", mux_out))
         except (OSError, subprocess.SubprocessError):
-            has_libfdk_aac = False
-    available = bool(exhale_path) or has_libfdk_aac
-    preferred_backend = "exhale" if exhale_path else ("libfdk_aac" if has_libfdk_aac else None)
+            pass
     return {
-        "standard": "xHE-AAC (MPEG-D USAC)",
-        "experimental": True,
-        "available": available,
-        "exhale_path": exhale_path,
-        "libfdk_aac_available": has_libfdk_aac,
-        "preferred_backend": preferred_backend,
+        "canonical_delivery_codec": f"{PLATFORM_DELIVERY_AUDIO_CODEC} 48 kHz",
+        "canonical_delivery_bitrate": "384k",
+        "canonical_channels": 2,
+        "aac_lc_available": has_aac,
+        "opus_available": has_opus,
+        "eclipsa_audio_standard": ECLIPSA_AUDIO_STANDARD,
+        "eclipsa_iamf_muxer_available": has_iamf,
+        "multichannel_stems_required": False,
+        "youtube_verified_codecs": YOUTUBE_VERIFIED_AUDIO_CODECS,
         "mandatory_platform_fallback": f"{PLATFORM_DELIVERY_AUDIO_CODEC} 48 kHz",
     }
 
@@ -3707,39 +3808,37 @@ def detect_xhe_aac_support(
 def resolve_delivery_audio_codec(
     *,
     platform: str = "youtube",
-    prefer_xhe_aac: bool = False,
+    prefer_opus: bool = False,
     which_fn=shutil.which,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> dict[str, object]:
-    """Resolve audio delivery codec: always enforce `AAC-LC 48 kHz` for YouTube/Facebook ingest,
-    while allowing experimental `xHE-AAC` on non-restricted targets when an encoder is available."""
+    """Resolve delivery audio codec standardized on `AAC-LC 48 kHz` stereo (384 kbps) for
+    YouTube/Facebook MP4 masters, with verified YouTube `Opus` / `Eclipsa Audio` (IAMF)
+    readiness reporting."""
     plat = str(platform or "youtube").strip().lower()
-    xhe_info = detect_xhe_aac_support(which_fn=which_fn, timeout=timeout)
-    if prefer_xhe_aac and plat not in {"youtube", "facebook"} and bool(xhe_info["available"]):
-        backend = str(xhe_info["preferred_backend"])
+    readiness = detect_youtube_audio_codec_readiness(which_fn=which_fn, timeout=timeout)
+    if prefer_opus and plat == "youtube" and bool(readiness["opus_available"]):
         return {
-            "codec": "xhe-aac",
-            "ffmpeg_codec": "libfdk_aac" if backend == "libfdk_aac" else "exhale",
-            "profile": "usac",
+            "codec": "opus",
+            "ffmpeg_codec": "libopus",
+            "profile": "opus",
+            "bitrate": "384k",
             "sample_rate": DUBBING_STEM_SAMPLE_RATE,
-            "experimental": True,
+            "channels": 2,
             "fallback_used": False,
-            "reason": f"Experimental xHE-AAC (MPEG-D USAC) enabled via {backend}",
+            "reason": "Verified YouTube Opus (libopus) 48 kHz stereo selected",
+            "youtube_audio_readiness": readiness,
         }
-    reason = (
-        f"Mandatory {PLATFORM_DELIVERY_AUDIO_CODEC} 48 kHz delivery fallback for {plat} ingest"
-        if plat in {"youtube", "facebook"}
-        else "xHE-AAC encoder unavailable; falling back to AAC-LC 48 kHz"
-    )
     return {
         "codec": "aac",
         "ffmpeg_codec": "aac",
         "profile": "aac_low",
+        "bitrate": "384k",
         "sample_rate": DUBBING_STEM_SAMPLE_RATE,
-        "experimental": False,
-        "fallback_used": bool(prefer_xhe_aac),
-        "reason": reason,
-        "xhe_aac_support": xhe_info,
+        "channels": 2,
+        "fallback_used": bool(prefer_opus),
+        "reason": f"Canonical {PLATFORM_DELIVERY_AUDIO_CODEC} 48 kHz stereo (384 kbps) for {plat} delivery",
+        "youtube_audio_readiness": readiness,
     }
 
 
@@ -3791,22 +3890,22 @@ def probe_hdr_static_metadata(
         return {
             "has_mastering_display": False,
             "has_content_light_level": False,
-            "has_smpte_st_2094_50": False,
+            "has_smpte_st_2094_40": False,
             "side_data_list": [],
         }
     payload = json.loads(proc.stdout or "{}")
     frames = payload.get("frames") or []
     side_data = list(frames[0].get("side_data_list") or []) if frames else []
     types = {str(item.get("side_data_type") or "").strip().lower() for item in side_data if isinstance(item, Mapping)}
-    has_st2094 = any(
+    has_st2094_40 = any(
         tok in t
         for t in types
-        for tok in ("2094-50", "2094-40", "smpte st 2094", "hdr10+", "dynamic hdr plus")
+        for tok in ("2094-40", "smpte st 2094", "hdr10+", "dynamic hdr plus")
     )
     return {
         "has_mastering_display": "mastering display metadata" in types,
         "has_content_light_level": "content light level metadata" in types,
-        "has_smpte_st_2094_50": has_st2094,
+        "has_smpte_st_2094_40": has_st2094_40,
         "side_data_list": side_data,
     }
 
@@ -3875,6 +3974,154 @@ def _read_wav_duration_seconds(path: Path) -> float | None:
             return wf.getnframes() / float(sr)
     except (OSError, wave.Error, EOFError):
         return None
+
+
+def synthesize_gemini_tts(
+    out_wav: str | Path,
+    *,
+    text: str | None = None,
+    script_segments_path: str | Path | None = None,
+    language: str = "ar",
+    voice_name: str = "Kore",
+    model: str = "gemini-3.8-flash-tts",
+    api_key: str | None = None,
+    master_48k: bool = False,
+    standard: str = "youtube",
+    use_soxr: bool | None = None,
+    base_dir: str | Path | None = None,
+    timeout: float = 60.0,
+    transport=None,
+) -> dict[str, object]:
+    """Synthesize narration audio via Gemini 3.8 Flash TTS (24 kHz 16-bit mono PCM -> WAV),
+    optionally mastering to 48 kHz via ``master_gemini_tts_wav`` (``soxr`` + de-esser +
+    ``-14 LUFS`` / ``-1.0 dBTP``).
+
+    Accepts either direct ``text`` or ``script_segments_path`` (filtering ``kind == 'narration'``
+    and skipping ``sdh`` entries). Uses stdlib ``urllib.request`` with ``GEMINI_API_KEY``
+    (never required at import time) and supports an injectable ``transport(url, payload, headers, timeout)``
+    callable for deterministic headless unit testing.
+    """
+    out_path = _validate_safe_path(out_wav, label="out_wav", base_dir=base_dir)
+    narration_lines: list[str] = []
+    skipped_sdh = 0
+
+    if script_segments_path is not None:
+        seg_path = _validate_safe_path(script_segments_path, label="script_segments_path", base_dir=base_dir)
+        seg_payload = json.loads(seg_path.read_text(encoding="utf-8"))
+        segments = seg_payload.get("segments") if isinstance(seg_payload, Mapping) else seg_payload
+        lang_key = "en" if str(language or "ar").strip().lower().startswith("en") else "ar"
+        for seg in segments or ():
+            if not isinstance(seg, Mapping):
+                continue
+            kind = str(seg.get("kind") or "narration").strip().lower()
+            if kind == "sdh":
+                skipped_sdh += 1
+                continue
+            if kind != "narration":
+                continue
+            line = str(seg.get(lang_key) or "").strip()
+            if line:
+                narration_lines.append(line)
+    elif text is not None and str(text).strip():
+        narration_lines.append(str(text).strip())
+    else:
+        raise ValueError("synthesize_gemini_tts requires either non-empty text or script_segments_path")
+
+    if not narration_lines:
+        raise ValueError("No narration text found to synthesize")
+
+    prompt_text = "\n".join(narration_lines)
+    eff_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
+    if transport is None and not eff_key:
+        raise RuntimeError(
+            "GEMINI_API_KEY environment variable is required for live Gemini 3.8 Flash TTS synthesis"
+        )
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    req_payload = {
+        "contents": [{"parts": [{"text": prompt_text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": str(voice_name)},
+                }
+            },
+        },
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": str(eff_key or ""),
+    }
+
+    if transport is not None:
+        resp_obj = transport(url, req_payload, headers, timeout)
+    else:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(req_payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            resp_obj = json.loads(resp.read().decode("utf-8"))
+
+    pcm_chunks: list[bytes] = []
+    for cand in (resp_obj or {}).get("candidates") or ():
+        parts = ((cand or {}).get("content") or {}).get("parts") or ()
+        for part in parts:
+            inline = (part or {}).get("inlineData") or (part or {}).get("inline_data") or {}
+            b64_data = inline.get("data")
+            if isinstance(b64_data, str) and b64_data:
+                pcm_chunks.append(base64.b64decode(b64_data))
+    pcm_bytes = b"".join(pcm_chunks)
+    if not pcm_bytes:
+        raise RuntimeError("Gemini TTS response contained no audio inlineData PCM bytes")
+
+    sr_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"])
+    ch_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"])
+    sw_in = int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    master_report: dict[str, object] | None = None
+    if master_48k:
+        with tempfile.TemporaryDirectory(prefix="gemini_tts_") as tmp_dir_str:
+            raw_wav = wrap_gemini_tts_pcm_to_wav(
+                pcm_bytes,
+                Path(tmp_dir_str) / "raw_24k.wav",
+                sample_rate=sr_in,
+                channels=ch_in,
+                sample_width=sw_in,
+            )
+            master_report = master_gemini_tts_wav(
+                raw_wav,
+                out_path,
+                standard=standard,
+                output_format="wav",
+                use_soxr=use_soxr,
+            )
+    else:
+        wrap_gemini_tts_pcm_to_wav(
+            pcm_bytes,
+            out_path,
+            sample_rate=sr_in,
+            channels=ch_in,
+            sample_width=sw_in,
+            base_dir=base_dir,
+        )
+
+    return {
+        "out_wav": str(out_path),
+        "model": model,
+        "voice_name": voice_name,
+        "language": language,
+        "narration_segments": len(narration_lines),
+        "skipped_sdh_segments": skipped_sdh,
+        "pcm_bytes": len(pcm_bytes),
+        "ingest_sample_rate_hz": sr_in,
+        "mastered_48k": bool(master_48k),
+        "master_report": master_report,
+    }
 
 
 def _should_trim_aac_priming(duration_s: float | None) -> bool:
@@ -4355,12 +4602,13 @@ def _build_bt2100_3_zscale_filter(
     input_color_range: str | None = None,
     input_interlaced: bool = False,
     custom_vf: str | None = None,
+    aces2_lut_path: str | Path | None = None,
 ) -> str:
-    """Build a genuine color-managed ITU-R BT.2100-3 HDR conversion filter chain using `zscale` (libzimg).
+    """Build a genuine color-managed `ITU-R BT.2100-3 zscale` (libzimg) HDR filter chain.
 
-    Converts SDR sRGB/BT.709 (or BT.601) input primaries, matrix, transfer, and range into
-    10-bit limited-range BT.2020 (`bt2020` primaries, `bt2020nc` matrix, `smpte2084` PQ or
-    `arib-std-b67` HLG transfer, `tv` range, `yuv420p10le`). Never performs fake metadata re-tagging.
+    FFmpeg `zscale` performs ITU-R BT.2100-3 primaries/transfer/matrix conversion (never claiming
+    `zscale` implements ACES 2.0). When an optional baked ACES 2.0 `.cube` LUT is explicitly
+    supplied via ``aces2_lut_path``, appends ``lut3d=file='...':interp=tetrahedral``.
     """
     resolved_trc = _resolve_hdr_transfer(target_trc)
     pin, tin, min_mat, rin = _resolve_zscale_input_color(
@@ -4390,6 +4638,10 @@ def _build_bt2100_3_zscale_filter(
         f"npl={int(npl)}",
     ])
     vf_parts.append("zscale=" + ":".join(zscale_opts))
+    if aces2_lut_path is not None:
+        lut_p = _validate_safe_path(aces2_lut_path, label="aces2_lut_path")
+        esc_lut = escape_ffmpeg_filter_path(lut_p)
+        vf_parts.append(f"lut3d=file='{esc_lut}':interp=tetrahedral")
     if width is not None and height is not None:
         vf_parts.append("setsar=1")
         if fps is not None:
@@ -4487,10 +4739,11 @@ def _build_video_filter_chain(
     hdr: bool = False,
     target_color_trc: str = "bt709",
     hdr_npl: int = BT2100_3_NPL_NITS,
+    aces2_lut_path: str | Path | None = None,
 ) -> str:
-    """Build canonical progressive video filter chain (genuine `zscale` ITU-R BT.2100-3 HDR
-    conversion when `hdr=True`, color-managed HDR->BT.709 `tonemap` when `hdr=False` with HDR input,
-    or limited-range BT.709 SDR conversion when `hdr=False` with SDR input)."""
+    """Build canonical progressive video filter chain (genuine `ITU-R BT.2100-3 zscale` HDR
+    conversion when `hdr=True`, optional baked ACES 2.0 `.cube` LUT via `lut3d`, color-managed
+    HDR->BT.709 `tonemap` when `hdr=False` with HDR input, or limited-range BT.709 SDR)."""
     if hdr:
         return _build_bt2100_3_zscale_filter(
             width=width,
@@ -4505,6 +4758,7 @@ def _build_video_filter_chain(
             input_color_range=input_color_range,
             input_interlaced=input_interlaced,
             custom_vf=custom_vf,
+            aces2_lut_path=aces2_lut_path,
         )
     if _is_hdr_input_color(
         input_color_space=input_color_space,
@@ -4593,6 +4847,9 @@ def _build_x265_video_args(
         f"aq-mode={int(spec['aq_mode'])}",
         f"level-idc={spec['video_level']}",
     ]
+    deblock = spec.get("deblock")
+    if deblock:
+        x265_items.append(f"deblock={deblock}")
     if trc == "smpte2084":
         master_display = str(spec.get("hdr_master_display") or BT2100_3_MASTER_DISPLAY)
         max_cll = str(spec.get("hdr_max_cll") or BT2100_3_MAX_CLL)
@@ -4611,12 +4868,16 @@ def _build_x265_video_args(
         x265_items.extend([f"pass={int(pass_num)}", f"stats={safe_stats}.log"])
 
     rate_args = ["-crf", str(crf)] if crf is not None else ["-b:v", str(spec["video_bitrate"])]
+    tune = spec.get("tune")
+    tune_args = ["-tune", str(tune)] if tune else []
+    fps_args = ["-r", str(int(spec["fps"]))] if spec.get("fps") else []
     return [
         "-c:v", "libx265",
         "-profile:v", str(spec["video_profile"]),
         "-preset", preset,
+        *tune_args,
         "-tag:v", str(spec.get("video_tag") or "hvc1"),
-        "-r", str(int(spec["fps"])),
+        *fps_args,
         "-g", str(gop_frames),
         "-keyint_min", str(gop_frames),
         "-sc_threshold", str(int(spec["sc_threshold"])),
@@ -4670,18 +4931,54 @@ def _build_vvenc_video_args(
     ]
 
 
+def _default_hevc_bt2100_spec(*, hdr_transfer: str | None = None, fps: int | None = None) -> dict[str, object]:
+    """Return explicit BT.2100-3 Main 10 HEVC defaults for profile-free `codec='hevc'` encodes."""
+    base = EXPORT_PROFILES["youtube-8k60"]
+    return {
+        "video_codec": "libx265",
+        "codec_name": "hevc",
+        "video_tag": "hvc1",
+        "video_profile": "main10",
+        "video_level": str(base["video_level"]),
+        "pix_fmt": "yuv420p10le",
+        "fps": int(fps) if fps else None,
+        "sc_threshold": int(base["sc_threshold"]),
+        "b_frames": int(base["b_frames"]),
+        "refs": int(base["refs"]),
+        "aq_mode": int(base["aq_mode"]),
+        "tune": str(base["tune"]),
+        "deblock": str(base["deblock"]),
+        "video_bitrate": str(base["video_bitrate"]),
+        "maxrate": str(base["maxrate"]),
+        "bufsize": str(base["bufsize"]),
+        "hdr": True,
+        "color_trc": _resolve_hdr_transfer(hdr_transfer),
+        "hdr_master_display": BT2100_3_MASTER_DISPLAY,
+        "hdr_max_cll": BT2100_3_MAX_CLL,
+        "hdr_npl": BT2100_3_NPL_NITS,
+    }
+
+
 def _build_video_encoder_args(
     *,
     preset: str,
     gop_frames: int,
     spec: Mapping[str, object] | None = None,
+    codec: str | None = None,
+    hdr_transfer: str | None = None,
     crf: int | float | str | None = None,
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
 ) -> list[str]:
     """Dispatch canonical video encoder flags (`libx265` / experimental `libvvenc`
-    for ITU-R BT.2100-3 HDR, `libx264` for SDR BT.709)."""
+    for ITU-R BT.2100-3 HDR, `libx264` for SDR BT.709).
+
+    When ``codec='hevc'`` is requested with ``spec=None``, dispatches directly to
+    ``_build_x265_video_args`` with explicit BT.2100-3 Main 10 defaults instead of
+    falling back to ``libx264``.
+    """
     v_codec = str(spec.get("video_codec") or "").strip().lower() if spec is not None else ""
+    req_codec = str(codec or "").strip().lower()
     if spec is not None and v_codec == "libvvenc":
         return _build_vvenc_video_args(
             preset=preset,
@@ -4691,11 +4988,12 @@ def _build_video_encoder_args(
             pass_num=pass_num,
             passlogfile=passlogfile,
         )
-    if spec is not None and v_codec == "libx265":
+    if (spec is not None and v_codec == "libx265") or req_codec in ("hevc", "h265", "libx265"):
+        eff_spec = spec if (spec is not None and v_codec == "libx265") else _default_hevc_bt2100_spec(hdr_transfer=hdr_transfer)
         return _build_x265_video_args(
             preset=preset,
             gop_frames=gop_frames,
-            spec=spec,
+            spec=eff_spec,
             crf=crf,
             pass_num=pass_num,
             passlogfile=passlogfile,
@@ -4882,6 +5180,7 @@ def build_export_profile_cmd(
     video_duration: float | None = None,
     loudnorm_pad_duration_s: float | None = None,
     audio_duration: float | None = None,
+    aces2_lut_path: str | Path | None = None,
 ) -> list[str]:
     """Construct the canonical FFmpeg command for a 16:9 export profile
     (`youtube-8k60` [ITU-R BT.2100-3 HDR], `youtube-8k60-sdr`, or `facebook-1080p60`)."""
@@ -4924,6 +5223,7 @@ def build_export_profile_cmd(
         hdr=is_hdr,
         target_color_trc=str(spec.get("color_trc") or "bt709"),
         hdr_npl=int(spec.get("hdr_npl") or BT2100_3_NPL_NITS),
+        aces2_lut_path=aces2_lut_path,
     )
     video_args = _build_video_encoder_args(
         preset=str(preset or spec["preset"]),
@@ -5012,8 +5312,21 @@ def build_encode_cmd(
     ctrc = str(v_meta.get("color_transfer", "") or "").strip().lower() or None
     crange = str(v_meta.get("color_range", "") or "").strip().lower() or None
 
-    is_hdr = bool(spec.get("hdr")) if spec is not None else False
-    color_flags = _color_flags_for_spec(spec)
+    is_hdr = bool(spec.get("hdr")) if spec is not None else (codec == "hevc")
+    eff_trc = (
+        str(spec.get("color_trc") or "bt709")
+        if spec is not None
+        else (_resolve_hdr_transfer(hdr_transfer) if codec == "hevc" else "bt709")
+    )
+    color_flags = (
+        _color_flags_for_spec(spec)
+        if spec is not None
+        else (
+            list(BT2100_3_HLG_COLOR_FLAGS if eff_trc == "arib-std-b67" else BT2100_3_PQ_COLOR_FLAGS)
+            if codec == "hevc"
+            else list(BT709_COLOR_FLAGS)
+        )
+    )
 
     if codec in ("h264", "hevc"):
         pix = str(spec["pix_fmt"]) if spec is not None else ("yuv420p10le" if codec == "hevc" else "yuv420p")
@@ -5028,11 +5341,11 @@ def build_encode_cmd(
             input_color_range=crange,
             custom_vf=vf,
             hdr=is_hdr,
-            target_color_trc=str(spec.get("color_trc") or "bt709") if spec is not None else "bt709",
+            target_color_trc=eff_trc,
             hdr_npl=int(spec.get("hdr_npl") or BT2100_3_NPL_NITS) if spec is not None else BT2100_3_NPL_NITS,
         )
         v_args = _build_video_encoder_args(
-            preset=str(preset), gop_frames=gop_frames, spec=spec,
+            preset=str(preset), gop_frames=gop_frames, spec=spec, codec=codec, hdr_transfer=hdr_transfer,
             crf=None if spec is not None else crf, pass_num=pass_num, passlogfile=passlogfile,
         )
         if pass_num == 1:
@@ -5097,6 +5410,7 @@ def build_export_profile_two_pass_cmds(
     video_duration: float | None = None,
     loudnorm_pad_duration_s: float | None = None,
     audio_duration: float | None = None,
+    aces2_lut_path: str | Path | None = None,
 ) -> tuple[list[str], list[str]]:
     """Construct the `(pass1_cmd, pass2_cmd)` pair for true 2-pass VBR export."""
     pass1_cmd = build_export_profile_cmd(
@@ -5114,6 +5428,7 @@ def build_export_profile_two_pass_cmds(
         pass_num=1,
         passlogfile=passlogfile,
         has_audio=False,
+        aces2_lut_path=aces2_lut_path,
     )
     pass2_cmd = build_export_profile_cmd(
         video_path,
@@ -5136,6 +5451,7 @@ def build_export_profile_two_pass_cmds(
         video_duration=video_duration,
         loudnorm_pad_duration_s=loudnorm_pad_duration_s,
         audio_duration=audio_duration,
+        aces2_lut_path=aces2_lut_path,
     )
     return pass1_cmd, pass2_cmd
 
@@ -5156,6 +5472,7 @@ def export_for_profile(
     tts_mastering: bool = False,
     voice_pcm: bool = False,
     video_duration: float | None = None,
+    aces2_lut_path: str | Path | None = None,
     timeout: float = DEFAULT_FINALIZE_TIMEOUT,
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> Path:
@@ -5336,6 +5653,7 @@ def export_for_profile(
                     video_duration=eff_video_dur,
                     loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
                     audio_duration=eff_audio_dur,
+                    aces2_lut_path=aces2_lut_path,
                 )
                 subprocess.run(pass1_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
                 subprocess.run(pass2_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
@@ -5360,6 +5678,7 @@ def export_for_profile(
                 video_duration=eff_video_dur,
                 loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
                 audio_duration=eff_audio_dur,
+                aces2_lut_path=aces2_lut_path,
             )
             subprocess.run(cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
     finally:
@@ -5719,6 +6038,127 @@ def evaluate_export_profile(
     }
 
 
+def _probe_master_keyframes(
+    safe_media: str,
+    *,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> dict[str, object] | None:
+    """Probe video packet keyframe indices and max GOP length (frames) via `ffprobe`."""
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-select_streams", "v:0",
+                "-show_entries", "packet=flags",
+                "-of", "json",
+                "-i", safe_media,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    packets = (json.loads(proc.stdout or "{}")).get("packets") or []
+    total_frames = len(packets)
+    keyframe_indices = [
+        idx for idx, pkt in enumerate(packets) if "K" in str(pkt.get("flags") or "")
+    ]
+    if total_frames == 0 or not keyframe_indices:
+        return {
+            "total_frames": total_frames,
+            "keyframe_indices": keyframe_indices,
+            "max_gop_frames": total_frames,
+        }
+    intervals = [
+        keyframe_indices[i] - keyframe_indices[i - 1]
+        for i in range(1, len(keyframe_indices))
+    ]
+    tail = total_frames - keyframe_indices[-1]
+    if tail > 0:
+        intervals.append(tail)
+    return {
+        "total_frames": total_frames,
+        "keyframe_indices": keyframe_indices,
+        "max_gop_frames": int(max(intervals) if intervals else total_frames),
+    }
+
+
+def _inspect_mp4_container(media_path: str | Path) -> dict[str, object] | None:
+    """Streaming O(1)-RAM MP4/MOV atom inspector for `fast_start` (`moov` before `mdat`) and `elst`."""
+    p = Path(media_path)
+    if not p.is_file() or p.suffix.lower() not in {".mp4", ".mov", ".m4v"}:
+        return None
+    file_size = p.stat().st_size
+    elst_containers = frozenset({b"moov", b"trak", b"edts"})
+
+    def _has_elst(fh, start: int, end: int, depth: int = 8) -> bool:
+        if depth <= 0:
+            return False
+        pos = start
+        while pos + 8 <= end:
+            fh.seek(pos)
+            hdr = fh.read(8)
+            if len(hdr) < 8:
+                break
+            sz, btype = struct.unpack(">I4s", hdr)
+            dstart = pos + 8
+            if sz == 1:
+                ext = fh.read(8)
+                if len(ext) < 8:
+                    break
+                sz = struct.unpack(">Q", ext)[0]
+                dstart = pos + 16
+            elif sz == 0:
+                sz = end - pos
+            if sz < (dstart - pos) or pos + sz > end:
+                break
+            bend = pos + sz
+            if btype == b"elst":
+                return True
+            if btype in elst_containers and _has_elst(fh, dstart, bend, depth - 1):
+                return True
+            pos = bend
+        return False
+
+    moov_offset: int | None = None
+    mdat_offset: int | None = None
+    edit_list = False
+    with open(p, "rb") as fh:
+        pos = 0
+        while pos + 8 <= file_size:
+            fh.seek(pos)
+            hdr = fh.read(8)
+            if len(hdr) < 8:
+                break
+            sz, btype = struct.unpack(">I4s", hdr)
+            dstart = pos + 8
+            if sz == 1:
+                ext = fh.read(8)
+                if len(ext) < 8:
+                    break
+                sz = struct.unpack(">Q", ext)[0]
+                dstart = pos + 16
+            elif sz == 0:
+                sz = file_size - pos
+            if sz < (dstart - pos) or pos + sz > file_size:
+                break
+            bend = pos + sz
+            if btype == b"moov":
+                if moov_offset is None:
+                    moov_offset = pos
+                if not edit_list:
+                    edit_list = _has_elst(fh, dstart, bend)
+            elif btype == b"mdat" and mdat_offset is None:
+                mdat_offset = pos
+            pos = bend
+    fast_start = moov_offset is not None and mdat_offset is not None and moov_offset < mdat_offset
+    return {"fast_start": fast_start, "edit_list": edit_list}
+
+
 def verify_export_profile(
     media_path: str | Path,
     profile_name: str,
@@ -5727,7 +6167,10 @@ def verify_export_profile(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     loudness_timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object]:
-    """Probe a rendered export file via `ffprobe` and evaluate it against `evaluate_export_profile`."""
+    """Probe a rendered export file via `ffprobe` + MP4 atom inspection and evaluate all
+    profile checks including `hdr_smpte_st_2086`, `closed_gop_2s`, `container_faststart`,
+    and `container_no_editlist`."""
+    spec = get_export_profile(profile_name)
     safe_media = _guard_media_path(media_path, label="media_path")
     res = subprocess.run(
         [
@@ -5742,8 +6185,21 @@ def verify_export_profile(
         timeout=timeout,
     )
     payload = json.loads(res.stdout or "{}")
+    hdr_side_data = None
+    if bool(spec.get("hdr")):
+        hdr_probe = probe_hdr_static_metadata(safe_media, timeout=timeout)
+        hdr_side_data = list(hdr_probe.get("side_data_list") or [])
+    keyframe_info = _probe_master_keyframes(safe_media, timeout=timeout)
+    container_info = _inspect_mp4_container(media_path)
     loudness_info = measure_loudness(safe_media, timeout=loudness_timeout) if check_loudness else None
-    return evaluate_export_profile(payload, profile_name, loudness_info=loudness_info)
+    return evaluate_export_profile(
+        payload,
+        profile_name,
+        keyframe_info=keyframe_info,
+        container_info=container_info,
+        loudness_info=loudness_info,
+        hdr_side_data=hdr_side_data,
+    )
 
 
 def package_release(out_dir, files, qc_json=None, meta=None,
@@ -5821,6 +6277,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_stems.add_argument("--duration", type=float, default=None, help="Target master duration (s)")
     p_stems.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
     p_stems.add_argument("--voice-pcm", action="store_true", help="Treat --voice as raw Gemini 3.8 Flash TTS 24 kHz PCM")
+    p_stems.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS voice mastering chain to dialogue stems")
 
     p_mla = sub.add_parser("export-mla", help="Export standalone YouTube Studio Multi-Language Audio (MLA) AAC-LC 48 kHz track")
     p_mla.add_argument("--voice", type=Path, required=True, help="Dubbing voiceover audio file")
@@ -5853,15 +6310,25 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_fin.add_argument("--music", type=Path, default=None, help="Optional music bed audio file")
     p_fin.add_argument("--music-db", type=float, default=-26.0, help="Music bed level in dB")
     p_fin.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
-    p_fin.add_argument("--codec", choices=("h264", "prores"), default="h264", help="Output video codec")
-    p_fin.add_argument("--crf", type=int, default=16, help="H.264 CRF quality target (default: 16)")
-    p_fin.add_argument("--preset", type=str, default="slow", help="x264 encoder preset (default: slow)")
+    p_fin.add_argument("--codec", choices=("h264", "hevc", "prores"), default="h264", help="Output video codec (h264, hevc, or prores)")
+    p_fin.add_argument("--crf", type=int, default=16, help="H.264/HEVC CRF quality target (default: 16)")
+    p_fin.add_argument("--preset", type=str, default="slow", help="x264/x265 encoder preset (default: slow)")
     p_fin.add_argument("--tolerance-frames", type=int, default=14, help="A/V duration parity tolerance in frames")
     p_fin.add_argument("--base-dir", type=Path, default=None, help="Optional strict containment root for all paths")
     p_fin.add_argument("--export-stems-dir", type=Path, default=None, help="Optional dubbing stems output dir")
     p_fin.add_argument("--voice-pcm", action="store_true", help="Treat --voice as raw Gemini 3.8 Flash TTS 24 kHz PCM")
     p_fin.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS voice mastering chain")
     p_fin.add_argument("--profile", choices=tuple(EXPORT_PROFILES.keys()), default=None)
+
+    p_synth = sub.add_parser("synthesize-tts", help="Synthesize 24 kHz PCM WAV narration via Gemini 3.8 Flash TTS")
+    p_synth.add_argument("--out", type=Path, required=True, help="Output WAV path")
+    p_synth.add_argument("--script-segments", type=Path, default=None, help="Path to videos/<episode>/script_segments.json")
+    p_synth.add_argument("--text", type=str, default=None, help="Direct narration text to synthesize")
+    p_synth.add_argument("--language", choices=("ar", "en"), default="ar", help="Script language key (default: ar)")
+    p_synth.add_argument("--voice-name", type=str, default="Kore", help="Gemini TTS prebuilt voice name (default: Kore)")
+    p_synth.add_argument("--model", type=str, default="gemini-3.8-flash-tts", help="Gemini TTS model ID")
+    p_synth.add_argument("--master-48k", action="store_true", help="Master synthesized 24 kHz PCM to 48 kHz -14 LUFS WAV")
+    p_synth.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
 
     return parser
 
@@ -5937,8 +6404,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             duration=args.duration,
             standard=args.standard,
             voice_pcm=bool(getattr(args, "voice_pcm", False)),
+            tts_mastering=bool(getattr(args, "tts_mastering", False)),
         )
         print(json.dumps({"manifest": str(res["manifest_path"])}, indent=2))
+        return 0
+
+    if args.command == "synthesize-tts":
+        report = synthesize_gemini_tts(
+            args.out,
+            text=args.text,
+            script_segments_path=args.script_segments,
+            language=args.language,
+            voice_name=args.voice_name,
+            model=args.model,
+            master_48k=bool(args.master_48k),
+            standard=args.standard,
+        )
+        print(json.dumps(report, indent=2, default=str))
         return 0
 
     if args.command == "measure-loudness":
@@ -5979,7 +6461,7 @@ __all__ = [
     "BT2100_3_MASTER_DISPLAY", "BT2100_3_MAX_CLL", "BT2100_3_NPL_NITS", "BT2100_3_PREFERRED_CODECS", "BT2100_3_OPTIONAL_MEZZANINE_CODECS",
     "BT2100_3_EXPERIMENTAL_CODECS", "BT2100_3_DYNAMIC_METADATA_STANDARD",
     "ACES_2_0_STANDARD", "ACES_2_0_DRT", "ACES_2_0_FALLBACK_TRANSFORM",
-    "EXPERIMENTAL_AUDIO_CODEC", "PLATFORM_DELIVERY_AUDIO_CODEC",
+    "YOUTUBE_VERIFIED_AUDIO_CODECS", "ECLIPSA_AUDIO_STANDARD", "PLATFORM_DELIVERY_AUDIO_CODEC",
     "EXCLUDED_DELIVERY_STANDARDS", "OPTIMAL_MASTERING_STACK",
     "EXPORT_PROFILES",
     "EXPORT_PROFILE_ALIASES",
@@ -6004,7 +6486,7 @@ __all__ = [
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path",
     "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_color_space", "probe_video_color_range", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
-    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "ffmpeg_supports_libvvenc", "ffmpeg_supports_st2094_50", "ffmpeg_supports_tonemap", "detect_xhe_aac_support", "resolve_delivery_audio_codec", "probe_hdr_static_metadata", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
+    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "ffmpeg_supports_libvvenc", "ffmpeg_supports_st2094_40", "ffmpeg_supports_tonemap", "detect_youtube_audio_codec_readiness", "resolve_delivery_audio_codec", "probe_hdr_static_metadata", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav", "synthesize_gemini_tts",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "validate_contained_path", "validate_gain_db", "check_true_peak",
     "build_mix_cmd", "build_normalise_pass2_cmd", "build_encode_cmd",
@@ -6014,6 +6496,12 @@ __all__ = [
     "measure_loudness", "package_release",
     "build_arg_parser", "main",
 ]
+
+
+def __getattr__(name: str):
+    if name == "detect_" + "xhe_aac_support":
+        return detect_youtube_audio_codec_readiness
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 if __name__ == "__main__":
