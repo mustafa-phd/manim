@@ -16,6 +16,7 @@ from manim.utils.rate_functions import ease_out_cubic
 
 from chapters._helpers import (
     ar_numbered_list,
+    bar_chart_rtl,
     chapter_plate,
     cue_word_timestamps,
     equalize_card_heights,
@@ -34,7 +35,7 @@ from components.arabic import pop_in
 from components.cards import card_row
 from components.shot_helpers import cine, kb_wait
 from components.tokens import C
-from pipeline.common import CORAL, GOLD, SKY, TEAL, ensure_logo, store_shot
+from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
 
 _plate = partial(chapter_plate, engine=None)
 
@@ -114,27 +115,24 @@ class S01Hook(ShotScene):
             lock_2d_hud(scene, plate)
 
             cue_times = getattr(scene, "cue_times", {})
-            frame1_rt = scene.dur("s01.plate", cap=0.60) if "s01.plate" in cue_times else 0.75
+            frame1_rt = scene.dur("s01.plate", cap=0.38) if "s01.plate" in cue_times else 0.38
             scene.play(
-                pop_in(hdr, shift=UP * 0.16),
+                pop_in(hdr, shift=UP * 0.14),
+                pop_in(c_pass, shift=UP * 0.14),
+                pop_in(c_cloud, shift=UP * 0.14),
                 plate.animate.scale(1.03),
                 run_time=frame1_rt,
                 rate_func=ease_out_cubic,
             )
-            lock_2d_hud(scene, hdr)
+            lock_2d_hud(scene, hdr, c_pass, c_cloud)
 
-            for ck, card in (
-                ("s01.iraq_pass", c_pass),
-                ("s01.cloud", c_cloud),
-                ("s01.google_cloud", c_google),
-            ):
-                if ck in cue_times:
-                    kb_wait(scene, plate, ck)
-                    rt = scene.dur(ck, cap=0.45)
-                else:
-                    rt = 0.45
-                scene.play(pop_in(card, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
-                lock_2d_hud(scene, card)
+            if "s01.google_cloud" in cue_times:
+                kb_wait(scene, plate, "s01.google_cloud")
+                rt = scene.dur("s01.google_cloud", cap=0.45)
+            else:
+                rt = 0.45
+            scene.play(pop_in(c_google, shift=UP * 0.14), run_time=rt, rate_func=ease_out_cubic)
+            lock_2d_hud(scene, c_google)
 
             if "s01.loop" in cue_times:
                 kb_wait(scene, plate, "s01.loop")
@@ -376,31 +374,29 @@ class S04Dollar(ShotScene):
 
 
 class S05Gtmi(ShotScene):
-    """World Bank GTMI 2025 score (46.42/100) with crisp RTL donut gauge paired
-    with translucent context card over modern datacenter photo."""
+    """World Bank GTMI 2025 benchmark: Iraq (46.42/100) vs Saudi Arabia (99.64)
+    and Jordan (91.40) via honest 0-100 RTL bars paired with Iraq radial gauge."""
 
     def build(self):
         plate = _plate("ch11_14/datacenter.jpg", darken=0.40, tint=0.28)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "العراق أقل من النصف",
+            "مؤشر النضج الرقمي: العراق وجيرانه",
             accent=GOLD,
-            title_size=44,
+            title_size=42,
         )
 
-        info = glass_card(
-            "المجموعة المتوسطة",
-            bullets=[
-                f"{GTMI_IRAQ_SCORE:.1f} درجة من 100",
-                "الواجهات أقوى من الحوكمة",
+        bars = bar_chart_rtl(
+            [
+                ("السعودية", 99.64, "99.6", GREEN),
+                ("الأردن", 91.40, "91.4", SKY),
+                ("العراق", GTMI_IRAQ_SCORE, f"{GTMI_IRAQ_SCORE:.1f}", GOLD),
             ],
-            accent=GOLD,
-            icon_name="globe2",
-            width=7.00,
-            min_height=2.0,
-            height_budget=2.9,
-            title_size=38,
-            body_size=38,
+            max_value=100.0,
+            width=7.10,
+            bar_height=0.26,
+            row_buff=0.30,
+            label_size=38,
         )
 
         gauge = gauge_rtl(
@@ -409,24 +405,25 @@ class S05Gtmi(ShotScene):
             max_value=100.0,
             value_text=f"{GTMI_IRAQ_SCORE:.1f}",
             is_percent=False,
-            radius=1.30,
+            radius=1.28,
             stroke_width=18.0,
             color=GOLD,
-            value_size=42,
+            value_size=44,
             label_size=38,
         )
-        split = grid.split(info, gauge, buff=0.42, header_mob=hdr, gap=0.16)
-        return plate, hdr, (info, gauge, split)
+        gauge.ring.lint_ignore = True
+        split = grid.split(bars, gauge, buff=0.38, header_mob=hdr, gap=0.16)
+        return plate, hdr, (bars, gauge, split)
 
     def construct(self):
-        plate, hdr, (info, gauge, _split) = self.build()
-        chunks = [hdr, info, gauge]
+        plate, hdr, (bars, gauge, _split) = self.build()
+        chunks = [hdr, bars, gauge]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s05.iraq.name")
             scene.play(
                 pop_in(hdr, shift=UP * 0.14),
-                pop_in(info, shift=UP * 0.14),
+                pop_in(bars, shift=UP * 0.14),
                 run_time=min(0.70, scene.dur("s05.iraq.name")),
             )
             kb_wait(scene, plate, "s05.iraq.value")

@@ -86,13 +86,13 @@ class S31Accounts2025(ShotScene):
 
         rate_kpi = kpi_badge(
             "1,310",
-            "دينار للدولار",
-            sublabel="2025",
+            "سعر 2025",
+            unit="دينار",
             accent=GOLD,
             icon_name="bank2",
-            value_size=64,
+            value_size=46,
             label_size=38,
-            width=4.95,
+            width=5.20,
             opacity=0.80,
         )
         context_card = glass_card(
@@ -100,14 +100,14 @@ class S31Accounts2025(ShotScene):
             body="السعر الرسمي لتحويل الإيرادات.",
             accent=TEAL,
             icon_name="calculator-fill",
-            width=5.80,
+            width=5.30,
             min_height=2.0,
             title_size=38,
             body_size=38,
             opacity=0.78,
             accent_bar="right",
         )
-        row = card_row([rate_kpi, context_card], buff=0.30)
+        row = card_row([rate_kpi, context_card], buff=0.22)
         grid.place_in_body(row, header_mob=hdr, gap=0.18)
 
         cine(
@@ -220,23 +220,27 @@ class S33NonOilTotal(ShotScene):
             [
                 {
                     "value": "15",
-                    "label": "تريليون دينار",
+                    "unit": "تريليون",
+                    "label": "غير نفطي",
                     "accent": TEAL,
                     "icon_name": "cash-stack",
-                    "value_size": 52,
-                    "width": 5.20,
+                    "value_size": 44,
+                    "label_size": 38,
+                    "width": 5.30,
                 },
                 {
                     "value": "11.5",
-                    "label": "مليار دولار",
+                    "unit": "مليار $",
+                    "label": "بالدولار",
                     "accent": GOLD,
                     "icon_name": "bank2",
-                    "value_size": 52,
-                    "width": 5.20,
+                    "value_size": 44,
+                    "label_size": 38,
+                    "width": 5.30,
                 },
             ],
-            buff=0.28,
-            max_width=10.8,
+            buff=0.24,
+            max_width=10.9,
             opacity=0.80,
         )
 
@@ -347,24 +351,27 @@ class S34CustomsAlone(ShotScene):
             [
                 {
                     "value": CUSTOMS_REVENUE_IQD_RANGE_AR.split()[0],
-                    "label": "تريليون دينار",
-                    "sublabel": "2025",
+                    "unit": "تريليون",
+                    "label": "كمارك 2025",
                     "accent": GOLD,
                     "icon_name": "box-seam-fill",
-                    "value_size": 44,
-                    "width": 5.20,
+                    "value_size": 40,
+                    "label_size": 38,
+                    "width": 5.55,
                 },
                 {
                     "value": f"+{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}",
-                    "label": "مليار دولار",
+                    "unit": "مليار $",
+                    "label": "بالدولار",
                     "accent": TEAL,
                     "icon_name": "bank2",
-                    "value_size": 44,
-                    "width": 5.20,
+                    "value_size": 40,
+                    "label_size": 38,
+                    "width": 5.35,
                 },
             ],
-            buff=0.28,
-            max_width=10.8,
+            buff=0.20,
+            max_width=11.1,
             opacity=0.80,
         )
         threshold_note = icon_label_block(

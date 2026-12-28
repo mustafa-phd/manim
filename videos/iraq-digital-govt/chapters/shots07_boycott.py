@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from episode_facts import (
     CABINET_DECISION_AR,
-    CABINET_DECISION_NUMBER,
     CITED_DECISION_AR,
-    CITED_DECISION_NUMBER,
     MINISTRY_STAFF_GROWTH_AR,
     MINISTRY_STAFF_GROWTH_TARGET,
     MINISTRY_STAFF_START_AR,
@@ -141,11 +139,11 @@ class S46WhyBoycott(ShotScene):
 
         kpis = kpi_row_rtl(
             [
-                {"value": "25/26", "label": "وزير", "accent": CORAL, "value_size": 42, "label_size": 38, "width": 3.20},
-                {"value": "1", "label": "شاغرة", "accent": GOLD, "value_size": 42, "label_size": 38, "width": 3.20},
-                {"value": "3", "label": "نواب رئيس", "accent": TEAL, "value_size": 42, "label_size": 38, "width": 3.70},
+                {"value": "25/26", "unit": "وزير", "label": "الكابينة", "accent": CORAL, "value_size": 38, "label_size": 38, "width": 3.70},
+                {"value": "1", "unit": "حقيبة", "label": "شاغرة", "accent": GOLD, "value_size": 38, "label_size": 38, "width": 3.30},
+                {"value": "3", "unit": "نواب", "label": "للرئيس", "accent": TEAL, "value_size": 38, "label_size": 38, "width": 3.30},
             ],
-            card_width=3.35,
+            card_width=3.45,
             buff=0.20,
             max_width=11.0,
             opacity=0.80,
@@ -196,13 +194,13 @@ class S47Attendance261(ShotScene):
 
         kpis = kpi_row_rtl(
             [
-                ("261", "حاضر", TEAL, "people-fill"),
-                ("68", "غائب", CORAL, "person-fill"),
-                ("329", "المقاعد", GOLD, "bank"),
+                {"value": "261", "unit": "حاضر", "label": "في القاعة", "accent": TEAL, "value_size": 38, "label_size": 38, "width": 3.55},
+                {"value": "68", "unit": "غائب", "label": "عن الجلسة", "accent": CORAL, "value_size": 38, "label_size": 38, "width": 3.50},
+                {"value": "329", "unit": "مقعداً", "label": "إجمالي", "accent": GOLD, "value_size": 38, "label_size": 38, "width": 3.55},
             ],
-            card_width=2.65,
+            card_width=3.55,
             buff=0.18,
-            max_width=10.2,
+            max_width=11.1,
             opacity=0.80,
         )
         bars = bar_chart_rtl(
@@ -272,7 +270,8 @@ class S48BoycottersVsAbsent(ShotScene):
         )
         gap_kpi = kpi_badge(
             "50",
-            "غائباً بلا موقف معلن",
+            "بلا موقف معلن",
+            unit="نائباً",
             accent=GOLD,
             icon_name="question-circle-fill",
             value_size=44,
@@ -410,20 +409,22 @@ class S50YasiriWarning(ShotScene):
         )
         dept_kpi = kpi_badge(
             "25+",
-            "قسماً على الأقل",
+            "الحد الأدنى المتوقع",
+            unit="قسماً",
             accent=GOLD,
             icon_name="building-fill",
-            value_size=52,
+            value_size=46,
             label_size=38,
             width=6.8,
             opacity=0.80,
         )
         sec_kpi = kpi_badge(
             "75+",
-            "شعبة على الأقل",
+            "توسع إداري جديد",
+            unit="شعبة",
             accent=CORAL,
             icon_name="diagram-3-fill",
-            value_size=52,
+            value_size=46,
             label_size=38,
             width=6.8,
             opacity=0.80,
@@ -518,15 +519,16 @@ class S51SecondFormula(ShotScene):
 
 
 class S52Number950vs590(ShotScene):
-    """Honest RTL bar comparison: 950 cited by Yasiri vs 590 circulated decision."""
+    """Structured decision-ID comparison: nominal Decision 950 cited by Yasiri
+    vs circulated Cabinet Decision 590 (never plotted as quantitative bar lengths)."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate(
             "stamp_office.jpg",
             focus=(0.5, 0.5),
-            darken=0.44,
+            darken=0.42,
             tint=0.34,
-            scrims=(("bottom", 0.86, 0.48), ("top", 0.84, 0.46)),
+            scrims=(("bottom", 0.88, 0.50), ("top", 0.86, 0.46)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -535,34 +537,58 @@ class S52Number950vs590(ShotScene):
             title_size=46,
         )
 
-        bars = bar_chart_rtl(
-            [
-                ("استشهاد الياسري", CITED_DECISION_NUMBER, CITED_DECISION_AR, CORAL),
-                ("القرار المتداول", CABINET_DECISION_NUMBER, CABINET_DECISION_AR, TEAL),
+        cited_card = glass_card(
+            f"قرار {CITED_DECISION_AR}",
+            bullets=[
+                "استشهاد الياسري",
+                "غير منشور رسمياً",
             ],
-            max_value=1000.0,
-            width=10.4,
-            bar_height=0.28,
-            row_buff=0.22,
-            label_size=38,
+            accent=CORAL,
+            icon_name="file-earmark-text-fill",
+            width=5.40,
+            min_height=1.70,
+            height_budget=2.40,
+            title_size=38,
+            body_size=38,
+            opacity=0.82,
+            accent_bar="right",
+            content_align="top",
         )
+        official_card = glass_card(
+            f"قرار {CABINET_DECISION_AR}",
+            bullets=[
+                "القرار المتداول",
+                "سند الوزارة",
+            ],
+            accent=TEAL,
+            icon_name="bank2",
+            width=5.40,
+            min_height=1.70,
+            height_budget=2.40,
+            title_size=38,
+            body_size=38,
+            opacity=0.82,
+            accent_bar="right",
+            content_align="top",
+        )
+        cards = card_row([cited_card, official_card], buff=0.22)
         clash = icon_label_block(
-            "فرق 360: خطأ رقم أم وثيقة؟",
+            "خطأ استشهاد أم وثيقة أخرى؟",
             icon_name="question-circle-fill",
             accent=GOLD,
             title_size=38,
-            max_width=10.6,
+            max_width=10.8,
         )
-        body = rtl_stack(bars, clash, buff=0.32, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.24)
+        body = rtl_stack(cards, clash, buff=0.14, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.14)
 
         cine(
             self,
             plate_mob,
             [
                 (hdr, "right", "s52.question"),
-                (bars.rows[0], "right", "s52.cited"),
-                (bars.rows[1], "right", "s52.published"),
+                (cited_card, "right", "s52.cited"),
+                (official_card, "right", "s52.published"),
                 (clash, "up", "s52.clash"),
             ],
         )
@@ -779,21 +805,22 @@ class S53BBudgetTax10(ShotScene):
 
 
 class S53ETwoBudgetDates(ShotScene):
-    """Horizontal RTL timeline of 2027 budget cabinet dates (15 Dec -> 19 Dec -> 26-29 Dec)."""
+    """Vertical 3-station RTL timeline of 2027 budget cabinet dates paired with
+    concise parliamentary-status glass card (zero outer margin crowding)."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53e_budget_2027_dates.jpg",
             focus=(0.50, 0.48),
-            darken=0.34,
+            darken=0.36,
             tint=0.28,
-            sat=1.02,
-            blur=0.0,
+            sat=0.95,
+            blur=1.8,
             scrims=(
                 ("top", 0.88, 0.48),
                 ("bottom", 0.90, 0.52),
             ),
-            glow=(0.50, 0.42, (240, 180, 41), 22),
+            glow=(0.50, 0.42, (240, 180, 41), 18),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -808,21 +835,30 @@ class S53ETwoBudgetDates(ShotScene):
                 ("19/12", "جلسة إضافية", TEAL),
                 (ar_date_range("26/12", "29/12"), "تأجيل بلا تصويت", CORAL),
             ],
-            orientation="horizontal",
+            orientation="vertical",
             accent=GOLD,
-            width=10.4,
+            max_item_width=5.4,
             label_size=38,
             tag_size=38,
+            buff=0.18,
         )
-        note = icon_label_block(
-            "المسودة لم تُصوَّت بالبرلمان بعد",
-            icon_name="calendar-x-fill",
+        summary = glass_card(
+            "حالة الموازنة",
+            bullets=[
+                "مسودة فقط حتى الآن",
+                "لم تُصوَّت بالبرلمان",
+            ],
             accent=CORAL,
+            icon_name="calendar-x-fill",
+            width=4.95,
+            min_height=2.4,
+            height_budget=3.2,
             title_size=38,
-            max_width=10.4,
+            body_size=38,
+            opacity=0.84,
+            accent_bar="right",
         )
-        body = rtl_stack(tl, note, buff=0.20, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        grid.split(tl, summary, buff=0.40, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -830,13 +866,10 @@ class S53ETwoBudgetDates(ShotScene):
             [
                 (hdr, "right", "s53e.discussed"),
                 (tl.rail, "create", "s53e.discussed"),
-                (tl.nodes[0], "grow", "s53e.discussed"),
-                (tl.labels[0], "up", "s53e.discussed"),
-                (tl.nodes[1], "grow", "s53e.statement"),
-                (tl.labels[1], "up", "s53e.statement"),
-                (tl.nodes[2], "grow", "s53e.update"),
-                (tl.labels[2], "up", "s53e.update"),
-                (note, "up", "s53e.two"),
+                (tl.rows[0], "right", "s53e.discussed"),
+                (tl.rows[1], "right", "s53e.statement"),
+                (tl.rows[2], "right", "s53e.update"),
+                (summary, "up", "s53e.two"),
             ],
         )
 

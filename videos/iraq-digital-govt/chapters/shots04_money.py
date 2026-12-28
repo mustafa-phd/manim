@@ -43,7 +43,8 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.cards import card_row
+from components.cards import card_row, framed_labeled_photo
+from components.realmedia import card as photo_card
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
@@ -62,21 +63,29 @@ class S21TradeJump(ShotScene):
         hdr = grid.header_zone(
             "تقديرات التجارة الإلكترونية",
             accent=GOLD,
-            title_size=48,
+            title_size=46,
         )
         chart = bar_chart_rtl(
             [
-                ("تشرين الأول 2026 — بلا سنة", 4.0, "4.0", SKY),
-                ("4 تشرين الثاني — عن 2025", 5.5, "5.5", TEAL),
-                ("23 تشرين الثاني — أعلى رقم", ECOMMERCE_SALES_BILLIONS, f"{ECOMMERCE_SALES_BILLIONS:.1f}", GOLD),
+                ("تشرين الأول 2026", 4.0, "4.0B", SKY),
+                ("4 تشرين الثاني 2026", 5.5, "5.5B", TEAL),
+                ("23 تشرين الثاني 2026", ECOMMERCE_SALES_BILLIONS, f"{ECOMMERCE_SALES_BILLIONS:.1f}B", GOLD),
             ],
             max_value=6.0,
             width=10.2,
-            bar_height=0.26,
-            row_buff=0.28,
+            bar_height=0.22,
+            row_buff=0.14,
             label_size=38,
         )
-        grid.place_in_body(chart, header_mob=hdr, gap=0.32)
+        note = icon_label_block(
+            "ثلاثة تقديرات بلا منهجية منشورة",
+            icon_name="exclamation-circle-fill",
+            accent=GOLD,
+            title_size=38,
+            max_width=10.4,
+        )
+        body = rtl_stack(chart, note, buff=0.18, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
         show(
             self,
             "S21",
@@ -85,7 +94,7 @@ class S21TradeJump(ShotScene):
             [
                 ("أربعة", Group(hdr, chart.rows[0]), "rise"),
                 ("خمسة", chart.rows[1], "rise"),
-                ("وستمية", chart.rows[2], "pop"),
+                ("وستمية", Group(chart.rows[2], note), "pop"),
             ],
         )
 
@@ -408,21 +417,26 @@ class S26MarketReality(ShotScene):
             ],
             accent=GOLD,
             icon_name="cash-stack",
-            width=6.00,
+            width=6.40,
             min_height=2.4,
             height_budget=3.4,
             title_size=38,
             body_size=38,
         )
-        dinar_photo = CH02_PLATES.photo_obj(
-            "iraqi_dinar_bundles_crop.jpg",
-            width=4.4,
-            ratio=0.72,
-            rim=GOLD,
-            focus=(0.45, 0.40),
-            darken=0.96,
+        dinar_photo = framed_labeled_photo(
+            photo_card(
+                "ch02_04/iraqi_dinar_bundles_crop.jpg",
+                width=4.1,
+                ratio=0.70,
+                darken=0.92,
+            ),
+            "الدفع بالكاش",
+            width=4.1,
+            height=2.9,
+            accent=GOLD,
+            caption_size=38,
         )
-        grid.split(card, dinar_photo, buff=0.40, header_mob=hdr, gap=0.16)
+        grid.split(card, dinar_photo, buff=0.36, header_mob=hdr, gap=0.16)
         show(
             self,
             "S26",
@@ -536,7 +550,7 @@ class S28SalesNotProfit(ShotScene):
             "الربح الصافي",
             bullets=[
                 f"ضريبة {ar_numeric_expr(f'{CORPORATE_TAX_RATE_PERCENT}%')}",
-                f"هامش {ar_numeric_expr('10%')}–{ar_numeric_expr('20%')}",
+                f"هامش 10 إلى {ar_numeric_expr('20%')}",
             ],
             accent=TEAL,
             icon_name="calculator-fill",
