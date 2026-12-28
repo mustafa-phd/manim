@@ -1,12 +1,12 @@
 """Chapter 11 (S87–S92b, sensitive data & Iraq Pass) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, Circle, Group, RoundedRectangle, ThreeDScene
+from manim import DOWN, RIGHT, Circle, Group, RoundedRectangle
 
 from chapters._helpers import (
     CH11_PLATES,
     ar_paragraph,
-    cine_linear_hud as _cine_linear_hud,
+    cine_linear_hud as cine,
     comparison_columns,
     glass_card,
     icon_label_list,
@@ -14,9 +14,12 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
 )
-from components.shot_helpers import mobile_portrait_card
+from components import ShotScene
 from components.cards import equalize_card_heights
-from components.sync import ShotScene
+from components.shot_helpers import (
+    _hdr_kw,
+    mobile_portrait_card,
+)
 from components.tokens import C, ensure_contrast
 from pipeline.common import (
     CORAL,
@@ -33,27 +36,8 @@ CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
 
 
-def cine(scene, *args, **kwargs):
-    """Linear HUD wrapper that registers the persistent logo for ShotScene lint."""
-    res = _cine_linear_hud(scene, *args, **kwargs)
-    if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
-        logo = scene.mobjects[-1]
-        if getattr(logo, "z_index", 0) == 60:
-            logo.set_z_index(1000)
-            scene._logo_mob = logo
-    return res
-
-
-def _hdr_kw(grid, hdr):
-    """Keep `cine()` headline aligned flush to the RTLGrid header position."""
-    return {
-        "head_x": float(hdr.get_center()[0]),
-        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
-    }
-
-
 # ================================================================ chapter 11
-class S87SensitiveTransfer(ShotScene, ThreeDScene):
+class S87SensitiveTransfer(ShotScene):
     """Three sensitive data streams converging on a unified application."""
 
     def construct(self):
@@ -135,7 +119,7 @@ class S87SensitiveTransfer(ShotScene, ThreeDScene):
         )
 
 
-class S88FearNotTransfer(ShotScene, ThreeDScene):
+class S88FearNotTransfer(ShotScene):
     """Sectoral controls vs absent general personal-data protection law."""
 
     def construct(self):
@@ -180,7 +164,7 @@ class S88FearNotTransfer(ShotScene, ThreeDScene):
         )
 
 
-class S89WhoSeesData(ShotScene, ThreeDScene):
+class S89WhoSeesData(ShotScene):
     """CCTV left bleed; three right-aligned accountability questions."""
 
     def construct(self):
@@ -215,7 +199,7 @@ class S89WhoSeesData(ShotScene, ThreeDScene):
         )
 
 
-class S90OneRoofOneApp(ShotScene, ThreeDScene):
+class S90OneRoofOneApp(ShotScene):
     """Iraq Pass (`عراق باس`) standout studio infographic: digital ID pass + 3D phone + RTL capabilities."""
 
     def construct(self):
@@ -273,7 +257,7 @@ class S90OneRoofOneApp(ShotScene, ThreeDScene):
         )
 
 
-class S91DraftOnly(ShotScene, ThreeDScene):
+class S91DraftOnly(ShotScene):
     """Realistic 3D hardware smartphone paired with RTL legal-gap list."""
 
     def construct(self):
@@ -333,7 +317,7 @@ class S91DraftOnly(ShotScene, ThreeDScene):
         )
 
 
-class S92NoDate(ShotScene, ThreeDScene):
+class S92NoDate(ShotScene):
     """Dark-indigo institutional 12-month schedule panel paired with unannounced-deadline cards."""
 
     def construct(self):
@@ -441,7 +425,7 @@ class S92NoDate(ShotScene, ThreeDScene):
         )
 
 
-class S92bDataGovernance(ShotScene, ThreeDScene):
+class S92bDataGovernance(ShotScene):
     """Supreme Committee data governance framework (17 Dec 2026) with mobile-safe portrait card."""
 
     def construct(self):

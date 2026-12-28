@@ -1,11 +1,11 @@
 """Chapter 12 (S93–S101, supporters' argument, e-signature history & unsettled powers) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, Group, ThreeDScene
+from manim import DOWN, RIGHT, Group
 
 from chapters._helpers import (
     CH11_PLATES,
-    cine_linear_hud as _cine_linear_hud,
+    cine_linear_hud as cine,
     comparison_columns,
     glass_card,
     icon_label_list,
@@ -14,10 +14,13 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
 )
+from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import framed_labeled_photo
-from components.shot_helpers import mobile_portrait_card
-from components.sync import ShotScene
+from components.shot_helpers import (
+    _hdr_kw,
+    mobile_portrait_card,
+)
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
@@ -25,27 +28,8 @@ CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
 
 
-def cine(scene, *args, **kwargs):
-    """Linear HUD wrapper that registers the persistent logo for ShotScene lint."""
-    res = _cine_linear_hud(scene, *args, **kwargs)
-    if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
-        logo = scene.mobjects[-1]
-        if getattr(logo, "z_index", 0) == 60:
-            logo.set_z_index(1000)
-            scene._logo_mob = logo
-    return res
-
-
-def _hdr_kw(grid, hdr):
-    """Keep `cine()` headline aligned flush to the RTLGrid header position."""
-    return {
-        "head_x": float(hdr.get_center()[0]),
-        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
-    }
-
-
 # ================================================================ chapter 12
-class S93ScatteredFields(ShotScene, ThreeDScene):
+class S93ScatteredFields(ShotScene):
     """Three prior-home digital portfolios previously under the Prime Minister's Office."""
 
     def construct(self):
@@ -111,7 +95,7 @@ class S93ScatteredFields(ShotScene, ThreeDScene):
         )
 
 
-class S93bAhmedKazem(ShotScene, ThreeDScene):
+class S93bAhmedKazem(ShotScene):
     """Supporters' voice (Ahmed Kazem, Al-Sabah): bordered portrait paired beside RTL quote card."""
 
     def construct(self):
@@ -165,7 +149,7 @@ class S93bAhmedKazem(ShotScene, ThreeDScene):
         )
 
 
-class S94NoMinisterNoBudget(ShotScene, ThreeDScene):
+class S94NoMinisterNoBudget(ShotScene):
     """Three institutional bottlenecks cited by supporters before the ministry."""
 
     def construct(self):
@@ -222,7 +206,7 @@ class S94NoMinisterNoBudget(ShotScene, ThreeDScene):
         )
 
 
-class S95MinisterSolved(ShotScene, ThreeDScene):
+class S95MinisterSolved(ShotScene):
     """Uniform framed minister portrait paired with solved vs remaining RTL checklist."""
 
     def construct(self):
@@ -269,7 +253,7 @@ class S95MinisterSolved(ShotScene, ThreeDScene):
         )
 
 
-class S96DedicatedMinistry(ShotScene, ThreeDScene):
+class S96DedicatedMinistry(ShotScene):
     """Two core promises of a dedicated ministry: data linking & legislation updates."""
 
     def construct(self):
@@ -315,7 +299,7 @@ class S96DedicatedMinistry(ShotScene, ThreeDScene):
         )
 
 
-class S97SignatureLaw2012(ShotScene, ThreeDScene):
+class S97SignatureLaw2012(ShotScene):
     """2012 e-signature law + ~13 sleeping years without executive instructions."""
 
     def construct(self):
@@ -341,7 +325,7 @@ class S97SignatureLaw2012(ShotScene, ThreeDScene):
             opacity=0.82,
         )
         bar = progress_bar_rtl(
-            "فترة الانتظار من 2012 إلى 2025",
+            "فترة الانتظار بلا تعليمات",
             1.0,
             value_text=ar_numeric_expr("2012 – 2025"),
             color=CORAL,
@@ -355,7 +339,7 @@ class S97SignatureLaw2012(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(kpi, "pop"), (bar, "rise")], **_hdr_kw(g, hdr))
 
 
-class S98Instructions2025(ShotScene, ThreeDScene):
+class S98Instructions2025(ShotScene):
     """Instructions No. 1 of 2025 issued by MoC vs absent new ministry (zero ring overlap)."""
 
     def construct(self):
@@ -399,7 +383,7 @@ class S98Instructions2025(ShotScene, ThreeDScene):
         )
 
 
-class S99MarketActivation(ShotScene, ThreeDScene):
+class S99MarketActivation(ShotScene):
     """Legislation on paper vs unknown actual market adoption."""
 
     def construct(self):
@@ -413,29 +397,29 @@ class S99MarketActivation(ShotScene, ThreeDScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=52)
+        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=46)
         cols = comparison_columns(
             "قانون وتعليمات",
             "شگد بالسوق؟",
             right_items=[
-                "قانون التوقيع الإلكتروني موجود",
-                "التعليمات التنفيذية نُشرت",
+                "قانون التوقيع موجود",
+                "التعليمات نُشرت 2025",
             ],
             left_items=[
-                "الاستخدام الفعلي غير معلوم",
-                "المعيار بالتطبيق لا بالنص",
+                "الاستخدام غير معلوم",
+                "المعيار بالتطبيق الفعلي",
             ],
             right_accent=TEAL,
             left_accent=CORAL,
             right_icon="file-earmark-check-fill",
             left_icon="question-circle-fill",
-            col_width=5.35,
-            min_height=2.65,
-            max_height=3.20,
-            buff=0.48,
+            col_width=5.45,
+            min_height=2.20,
+            height_budget=3.00,
+            buff=0.34,
             opacity=0.82,
         )
-        g.place_in_body(cols, header_mob=hdr, gap=0.26)
+        g.place_in_body(cols, header_mob=hdr, gap=0.18)
         cine(
             self,
             p,
@@ -445,7 +429,7 @@ class S99MarketActivation(ShotScene, ThreeDScene):
         )
 
 
-class S100CompetitorNotUnifier(ShotScene, ThreeDScene):
+class S100CompetitorNotUnifier(ShotScene):
     """Unifier vs competitor across the three existing digital/monetary institutions."""
 
     def construct(self):
@@ -521,7 +505,7 @@ class S100CompetitorNotUnifier(ShotScene, ThreeDScene):
         )
 
 
-class S101PowersUnsettled(ShotScene, ThreeDScene):
+class S101PowersUnsettled(ShotScene):
     """Three framed photo cards showing why ministerial powers remain unsettled."""
 
     def construct(self):

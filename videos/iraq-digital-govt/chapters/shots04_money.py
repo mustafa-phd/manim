@@ -9,6 +9,8 @@ impossible ceiling) using Wave 25B RTL primitives on `RTLGrid`.
 """
 from __future__ import annotations
 
+from functools import partial
+
 from episode_facts import (
     CORPORATE_TAX_RATE_PERCENT,
     ECOMMERCE_SALES_BILLIONS,
@@ -16,11 +18,12 @@ from episode_facts import (
     PROFIT_TAX_HIGH_MILLIONS,
     PROFIT_TAX_LOW_MILLIONS,
 )
-from manim import IN, RIGHT, Group, ThreeDScene
+from manim import RIGHT, Group
 
 from chapters._helpers import (
     CH02_PLATES,
     bar_chart_rtl,
+    chapter_plate,
     comparison_columns,
     gauge_rtl,
     glass_card,
@@ -37,7 +40,7 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components.shot_helpers import mobile_portrait_card
-from components.sync import ShotScene
+from components import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
@@ -45,37 +48,13 @@ CREAM = C.CREAM
 
 
 _LIGHT_SCRIMS = (("top", 0.60, 0.34), ("bottom", 0.62, 0.34))
-
-
-def _ch04_plate(
-    rel: str,
-    *,
-    darken: float = 0.40,
-    tint: float = 0.30,
-    focus=(0.5, 0.5),
-    crop=None,
-    blur: float = 0,
-    scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
-):
-    plate = CH02_PLATES.ext_plate(
-        rel,
-        darken=darken,
-        tint=tint,
-        focus=focus,
-        sat=1.06,
-        blur=blur,
-        crop=crop,
-        scrims=scrims,
-    )
-    plate.shade_in_3d = True
-    plate.get_z_index_reference_point = lambda: IN * 1000
-    return plate
+_ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
 
 
 # ------------------------------------------------------------------ S21
 
 
-class S21TradeJump(ShotScene, ThreeDScene):
+class S21TradeJump(ShotScene):
     """Three shifting e-commerce volume figures ($4B -> $5.5B -> $5.6B)
     without published methodology, plus the Nov 21 IQD unit-error warning."""
 
@@ -117,7 +96,7 @@ class S21TradeJump(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S21b
 
 
-class S21bDinarConversion(ShotScene, ThreeDScene):
+class S21bDinarConversion(ShotScene):
     """IQD unit-error proof: 5.6B IQD / 1,310 official CBI rate = ~$4.3M USD."""
 
     def construct(self):
@@ -167,7 +146,7 @@ class S21bDinarConversion(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S22
 
 
-class S22OutsideTax(ShotScene, ThreeDScene):
+class S22OutsideTax(ShotScene):
     """Offshore operations: e-commerce runs on foreign data centers/apps,
     making it practically outside tax collection (not legally exempt)."""
 
@@ -185,7 +164,7 @@ class S22OutsideTax(ShotScene, ThreeDScene):
             "تشتغل من خارج البلاد",
             kicker="خارج التحصيل عملياً — مو معفية بالقانون",
             accent=CORAL,
-            title_size=44,
+            title_size=40,
         )
         cols = comparison_columns(
             "الواقع التشغيلي",
@@ -201,13 +180,13 @@ class S22OutsideTax(ShotScene, ThreeDScene):
             right_accent=SKY,
             left_accent=CORAL,
             right_icon="globe-americas-fill",
-            left_icon="shield-slash-fill",
-            col_width=5.35,
-            min_height=2.0,
-            height_budget=2.8,
-            buff=0.30,
+            left_icon="shield-fill-x",
+            col_width=5.45,
+            min_height=1.8,
+            height_budget=2.5,
+            buff=0.28,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.18)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.14)
         show(
             self,
             "S22",
@@ -226,7 +205,7 @@ class S22OutsideTax(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S23
 
 
-class S23AppTaxLaw(ShotScene, ThreeDScene):
+class S23AppTaxLaw(ShotScene):
     """Ministerial support for app taxes & global app fees vs Iraqi
     constitutional rule: no tax or fee without legislation."""
 
@@ -282,7 +261,7 @@ class S23AppTaxLaw(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S24
 
 
-class S24SocialAds(ShotScene, ThreeDScene):
+class S24SocialAds(ShotScene):
     """Social-media ad outflow (Meta, TikTok, YouTube) without local offices,
     with uniform bordered portrait of MP Youssef Al-Kilabi + Ch04 re-hook."""
 
@@ -351,7 +330,7 @@ class S24SocialAds(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S25
 
 
-class S25WhoPays(ShotScene, ThreeDScene):
+class S25WhoPays(ShotScene):
     """Pass-through chain: per-order fee -> higher delivery prices -> citizen
     & small businesses pay the bill."""
 
@@ -401,7 +380,7 @@ class S25WhoPays(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S26
 
 
-class S26MarketReality(ShotScene, ThreeDScene):
+class S26MarketReality(ShotScene):
     """Market reality: social-media sellers collecting cash on delivery
     (framed real Iraqi dinar bundles) with no published collection mechanism."""
 
@@ -462,7 +441,7 @@ class S26MarketReality(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S27
 
 
-class S27SavingClaim(ShotScene, ThreeDScene):
+class S27SavingClaim(ShotScene):
     """$150M efficiency-saving claim (Spokesperson Mustafa Al-Mousawi, Dec 10,
     2026) — saving != revenue, no published baseline or timeframe."""
 
@@ -524,7 +503,7 @@ class S27SavingClaim(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S28
 
 
-class S28SalesNotProfit(ShotScene, ThreeDScene):
+class S28SalesNotProfit(ShotScene):
     """$5.6B is gross e-commerce sales, NOT net taxable profit."""
 
     def construct(self):
@@ -580,7 +559,7 @@ class S28SalesNotProfit(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S29
 
 
-class S29TheMath(ShotScene, ThreeDScene):
+class S29TheMath(ShotScene):
     """Step-by-step profit-tax math at 15% corporate rate: $84M (10% margin)
     and $168M (20% margin) compared to the $840M impossible ceiling."""
 
@@ -631,7 +610,7 @@ class S29TheMath(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S29b
 
 
-class S29bImpossible840(ShotScene, ThreeDScene):
+class S29bImpossible840(ShotScene):
     """Impossible ceiling: even if 100% of $5.6B were net profit taxed at 15%,
     total tax is $840M — still $160M short of $1 billion."""
 

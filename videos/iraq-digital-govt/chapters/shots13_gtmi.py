@@ -1,12 +1,12 @@
 """Chapter 13 (S102–S110, World Bank GTMI 2025 & Saudi/Jordan comparisons) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, Group, ThreeDScene
+from manim import DOWN, RIGHT, Group
 
 from chapters._helpers import (
     CH11_PLATES,
     bar_chart_rtl,
-    cine_linear_hud as _cine_linear_hud,
+    cine_linear_hud as cine,
     comparison_columns,
     gauge_rtl,
     glass_card,
@@ -16,36 +16,18 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
 )
+from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import equalize_card_heights
-from components.sync import ShotScene
+from components.shot_helpers import _hdr_kw
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
 
 
-def cine(scene, *args, **kwargs):
-    """Linear HUD wrapper that registers the persistent logo for ShotScene lint."""
-    res = _cine_linear_hud(scene, *args, **kwargs)
-    if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
-        logo = scene.mobjects[-1]
-        if getattr(logo, "z_index", 0) == 60:
-            logo.set_z_index(1000)
-            scene._logo_mob = logo
-    return res
-
-
-def _hdr_kw(grid, hdr):
-    """Keep `cine()` headline aligned flush to the RTLGrid header position."""
-    return {
-        "head_x": float(hdr.get_center()[0]),
-        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
-    }
-
-
 # ================================================================ chapter 13
-class S102GtmiRecall(ShotScene, ThreeDScene):
+class S102GtmiRecall(ShotScene):
     """GTMI 2025 recall: studio 3D gauge (46.42) paired with all 4 pillar bars."""
 
     def construct(self):
@@ -96,7 +78,7 @@ class S102GtmiRecall(ShotScene, ThreeDScene):
         )
 
 
-class S102bCore60(ShotScene, ThreeDScene):
+class S102bCore60(ShotScene):
     """Core government systems (~60.5/100) gauge paired with RTL context card."""
 
     def construct(self):
@@ -148,7 +130,7 @@ class S102bCore60(ShotScene, ThreeDScene):
         )
 
 
-class S103Services64(ShotScene, ThreeDScene):
+class S103Services64(ShotScene):
     """Public service delivery (~63.9/100) — strongest pillar with RTL progress bar & KPIs."""
 
     def construct(self):
@@ -223,7 +205,7 @@ class S103Services64(ShotScene, ThreeDScene):
         )
 
 
-class S104Enablers36(ShotScene, ThreeDScene):
+class S104Enablers36(ShotScene):
     """GovTech Enablers (~36.3/100) — crisp 3D gauge_rtl + 5 enablers card."""
 
     def construct(self):
@@ -253,7 +235,7 @@ class S104Enablers36(ShotScene, ThreeDScene):
         g_mob.ring.lint_ignore = True
         enablers = glass_card(
             "خمسة ممكنات ناقصة",
-            body="الاستراتيجية · القوانين · المهارات والابتكار",
+            body="الاستراتيجية · المؤسسات · القوانين · المهارات · الابتكار",
             accent=VIOLET,
             icon_name="gear-fill",
             width=6.2,
@@ -262,7 +244,7 @@ class S104Enablers36(ShotScene, ThreeDScene):
             title_size=40,
             body_size=38,
             opacity=0.80,
-            accent_bar="both",
+            accent_bar="right",
         )
         g.place_in_body(rtl_row(enablers, g_mob, buff=0.55), header_mob=hdr, gap=0.22)
         cine(
@@ -274,7 +256,7 @@ class S104Enablers36(ShotScene, ThreeDScene):
         )
 
 
-class S105Engagement25(ShotScene, ThreeDScene):
+class S105Engagement25(ShotScene):
     """Citizen Engagement (~25.0/100) — weakest link in GTMI 2025."""
 
     def construct(self):
@@ -327,7 +309,7 @@ class S105Engagement25(ShotScene, ThreeDScene):
         )
 
 
-class S106CoreAndTotal(ShotScene, ThreeDScene):
+class S106CoreAndTotal(ShotScene):
     """All 4 GTMI pillars alongside the 46.42 overall average across 197 economies."""
 
     def construct(self):
@@ -375,7 +357,7 @@ class S106CoreAndTotal(ShotScene, ThreeDScene):
         )
 
 
-class S107RealProblem(ShotScene, ThreeDScene):
+class S107RealProblem(ShotScene):
     """Shared-baseline 3D RTL bar chart proving the gap is governance & engagement, not interfaces."""
 
     def construct(self):
@@ -425,7 +407,7 @@ class S107RealProblem(ShotScene, ThreeDScene):
         )
 
 
-class S108SaudiJordan(ShotScene, ThreeDScene):
+class S108SaudiJordan(ShotScene):
     """Restored regional GTMI 2025 comparison: Saudi Arabia (99.64) & Jordan (91.40) vs Iraq (46.42)."""
 
     def construct(self):
@@ -485,7 +467,7 @@ class S108SaudiJordan(ShotScene, ThreeDScene):
         )
 
 
-class S109JordanOneEntity(ShotScene, ThreeDScene):
+class S109JordanOneEntity(ShotScene):
     """Jordan 2019 transformation: converting existing ICT ministry instead of adding a rival."""
 
     def construct(self):
@@ -526,7 +508,7 @@ class S109JordanOneEntity(ShotScene, ThreeDScene):
         )
 
 
-class S110Benchmark(ShotScene, ThreeDScene):
+class S110Benchmark(ShotScene):
     """Baseline 46.42 (GTMI 2025) paired with the three measurement tests."""
 
     def construct(self):

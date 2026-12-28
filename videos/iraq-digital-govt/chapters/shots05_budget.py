@@ -11,12 +11,13 @@ from episode_facts import (
     OIL_REVENUE_SHARE_PERCENT,
     PROFIT_TAX_LOW_MILLIONS,
 )
-from manim import RIGHT, ThreeDScene
+from manim import RIGHT
 
 from chapters._helpers import (
     CH05_PLATES,
     bar_chart_rtl,
     comparison_columns,
+    equalize_card_heights,
     gauge_rtl,
     glass_card,
     icon_label_block,
@@ -31,7 +32,7 @@ from chapters._helpers import (
 from chapters._helpers import (
     play_pill_rehook as _play_cta_beat,
 )
-from components.sync import ShotScene
+from components import ShotScene
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 
@@ -57,7 +58,7 @@ def container_plate(darken=0.38, tint=0.36, sat=0.58, blur=3.6):
 # ------------------------------------------------------------------ S31
 
 
-class S31Accounts2025(ShotScene, ThreeDScene):
+class S31Accounts2025(ShotScene):
     """Central Bank 2025 bank-selling rate (1,310 IQD/USD) over dollar bundles plate."""
 
     def construct(self):
@@ -103,6 +104,7 @@ class S31Accounts2025(ShotScene, ThreeDScene):
             opacity=0.78,
             accent_bar="right",
         )
+        equalize_card_heights([rate_kpi, context_card])
         grid.split(rate_kpi, context_card, buff=0.50, header_mob=hdr, gap=0.38)
 
         cine(
@@ -119,7 +121,7 @@ class S31Accounts2025(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S32
 
 
-class S32OilShare(ShotScene, ThreeDScene):
+class S32OilShare(ShotScene):
     """3D RTL radial gauge (88% oil vs 12% non-oil) with stacked 2025 revenue KPIs."""
 
     def construct(self):
@@ -186,7 +188,7 @@ class S32OilShare(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S33
 
 
-class S33NonOilTotal(ShotScene, ThreeDScene):
+class S33NonOilTotal(ShotScene):
     """~15T IQD (~$11.5B) non-oil revenue total vs impossible $840M ceiling share."""
 
     def construct(self):
@@ -240,7 +242,7 @@ class S33NonOilTotal(ShotScene, ThreeDScene):
                 ("فرض المستحيل من غير النفطية", 7.3, "7%", GOLD),
                 ("فرض المستحيل من إيراد النفط", 1.0, "1%", CORAL),
             ],
-            max_value=25.0,
+            max_value=100.0,
             width=10.2,
             bar_height=0.20,
             row_buff=0.18,
@@ -265,7 +267,7 @@ class S33NonOilTotal(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S33b
 
 
-class S33bHalfOilDay(ShotScene, ThreeDScene):
+class S33bHalfOilDay(ShotScene):
     """Honest-scale RTL bars: $228M oil day vs $114M half day vs $84M annual profit tax."""
 
     def construct(self):
@@ -326,7 +328,7 @@ class S33bHalfOilDay(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S34
 
 
-class S34CustomsAlone(ShotScene, ThreeDScene):
+class S34CustomsAlone(ShotScene):
     """Customs alone 2025: 2.4-2.6T IQD (> $1.8B) — first threshold to surpass."""
 
     def construct(self):
@@ -349,7 +351,7 @@ class S34CustomsAlone(ShotScene, ThreeDScene):
                     "width": 4.8,
                 },
                 {
-                    "value": "> 1.8",
+                    "value": "أكثر من 1.8",
                     "label": "مليار دولار",
                     "accent": TEAL,
                     "icon_name": "bank2",
@@ -386,7 +388,7 @@ class S34CustomsAlone(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S35
 
 
-class S35FarFromSecond(ShotScene, ThreeDScene):
+class S35FarFromSecond(ShotScene):
     """Honest-scale comparison: customs >$1,800M vs reported saving $150M vs tax $84M."""
 
     def construct(self):
@@ -453,7 +455,7 @@ class S35FarFromSecond(ShotScene, ThreeDScene):
 # ------------------------------------------------------------------ S36
 
 
-class S36WhyMinistry(ShotScene, ThreeDScene):
+class S36WhyMinistry(ShotScene):
     """Conclusion of Test 1: useful return, but not second after oil under narrow definition."""
 
     def construct(self):

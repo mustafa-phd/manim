@@ -1,12 +1,12 @@
 """Chapter 14 (S111–S124, three practical tests, verdict & YouTube end-bridge) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, RIGHT, UP, Group, Wiggle, ThreeDScene
+from manim import DOWN, RIGHT, UP, Group, Wiggle
 
 from chapters._helpers import (
     CH11_PLATES,
     ar_numbered_list,
-    cine_linear_hud as _cine_linear_hud,
+    cine_linear_hud as cine,
     comparison_columns,
     cue_word_timestamps as _cue_word_timestamps,
     fit_width,
@@ -18,9 +18,12 @@ from chapters._helpers import (
     rtl_row,
     timeline_nodes_rtl,
 )
+from components import ShotScene
 from components.cards import framed_labeled_photo
-from components.shot_helpers import shot_big as big
-from components.sync import ShotScene
+from components.shot_helpers import (
+    _hdr_kw,
+    shot_big as big,
+)
 from components.tokens import C, EASE
 from pipeline.common import (
     CORAL,
@@ -36,24 +39,6 @@ CREAM = C.CREAM
 photo_card = CH11_PLATES.photo_card_framed
 
 
-def cine(scene, *args, **kwargs):
-    """Delegate to `cine_linear_hud` and register the corner logo for ShotScene lint."""
-    _cine_linear_hud(scene, *args, **kwargs)
-    if not getattr(scene, "animate_mode", False) and scene.mobjects:
-        logo = scene.mobjects[-1]
-        if getattr(logo, "z_index", 0) == 60:
-            logo.set_z_index(1000)
-            scene._logo_mob = logo
-
-
-def _hdr_kw(grid, hdr):
-    """Keep `cine()` headline aligned flush to the RTLGrid header position."""
-    return {
-        "head_x": float(hdr.get_center()[0]),
-        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
-    }
-
-
 def _bridge_word_timestamps(scene, text: str, run_time: float):
     """Build per-word (start, end) windows from S124 cue alignment when available."""
     cue_times = getattr(scene, "cue_times", None) or {}
@@ -63,7 +48,7 @@ def _bridge_word_timestamps(scene, text: str, run_time: float):
 
 
 # ================================================================ chapter 14
-class S111ThreeTests(ShotScene, ThreeDScene):
+class S111ThreeTests(ShotScene):
     """Three practical tests framed as uniform photo cards in RTL order."""
 
     def construct(self):
@@ -110,7 +95,7 @@ class S111ThreeTests(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(pn, "rise") for pn in panels], **_hdr_kw(g, hdr))
 
 
-class S112FeasibilityStudy(ShotScene, ThreeDScene):
+class S112FeasibilityStudy(ShotScene):
     """Two document cards (133-page study vs June 2026 feasibility) above demands strip."""
 
     def construct(self):
@@ -167,7 +152,7 @@ class S112FeasibilityStudy(ShotScene, ThreeDScene):
         )
 
 
-class S113DraftDeadline(ShotScene, ThreeDScene):
+class S113DraftDeadline(ShotScene):
     """Reported three-month promise — political promise, not binding legal deadline."""
 
     def construct(self):
@@ -211,7 +196,7 @@ class S113DraftDeadline(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(badge, "pop"), (questions, "rise")], **_hdr_kw(g, hdr))
 
 
-class S114HundredDayPlan(ShotScene, ThreeDScene):
+class S114HundredDayPlan(ShotScene):
     """Conditional 100-day plan presented as a clean RTL vertical timeline."""
 
     def construct(self):
@@ -241,7 +226,7 @@ class S114HundredDayPlan(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(tl.rail, "fade")] + [(r, "rise") for r in tl.rows], **_hdr_kw(g, hdr))
 
 
-class S115DraftMustSettle(ShotScene, ThreeDScene):
+class S115DraftMustSettle(ShotScene):
     """Four authorities whose powers the draft law must settle explicitly."""
 
     def construct(self):
@@ -270,7 +255,7 @@ class S115DraftMustSettle(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(c, "pop") for c in cards], **_hdr_kw(g, hdr))
 
 
-class S116DataAndResearchers(ShotScene, ThreeDScene):
+class S116DataAndResearchers(ShotScene):
     """Three legal protection pillars right-aligned left of right-bleed reader photo."""
 
     def construct(self):
@@ -301,7 +286,7 @@ class S116DataAndResearchers(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(r, "rise") for r in items.rows], **_hdr_kw(g, hdr))
 
 
-class S117PrepareNotPublish(ShotScene, ThreeDScene):
+class S117PrepareNotPublish(ShotScene):
     """Two parallel RTL verification paths for the draft law."""
 
     def construct(self):
@@ -346,7 +331,7 @@ class S117PrepareNotPublish(ShotScene, ThreeDScene):
         )
 
 
-class S117bHundredDayRequirements(ShotScene, ThreeDScene):
+class S117bHundredDayRequirements(ShotScene):
     """Three transparent requirements for the 100-day plan."""
 
     def construct(self):
@@ -413,7 +398,7 @@ class S117bHundredDayRequirements(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(c, "pop") for c in req_cards], **_hdr_kw(g, hdr))
 
 
-class S118TransparentAccount(ShotScene, ThreeDScene):
+class S118TransparentAccount(ShotScene):
     """$150M savings audit with clean SMPTE top margin & right-aligned audit criteria."""
 
     def construct(self):
@@ -457,7 +442,7 @@ class S118TransparentAccount(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(cash_card, "grow"), (audit_card, "rise")], **_hdr_kw(g, hdr))
 
 
-class S119RealTransaction(ShotScene, ThreeDScene):
+class S119RealTransaction(ShotScene):
     """Three numbered practical transaction test steps stacked right-aligned."""
 
     def construct(self):
@@ -491,7 +476,7 @@ class S119RealTransaction(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(r, "rise") for r in steps], **_hdr_kw(g, hdr))
 
 
-class S120CommentsQuestion(ShotScene, ThreeDScene):
+class S120CommentsQuestion(ShotScene):
     """Closing comments question right-aligned in a crisp glass card."""
 
     def construct(self):
@@ -524,7 +509,7 @@ class S120CommentsQuestion(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(card, "rise")], **_hdr_kw(g, hdr))
 
 
-class S121SubscribeReturn(ShotScene, ThreeDScene):
+class S121SubscribeReturn(ShotScene):
     """Evergreen RTL follow-up timeline tracking the draft law, budget, and 100-day plan."""
 
     def construct(self):
@@ -556,7 +541,7 @@ class S121SubscribeReturn(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(tl.rail, "fade")] + [(r, "rise") for r in tl.rows], **_hdr_kw(g, hdr))
 
 
-class S121aBudgetVotePostponed(ShotScene, ThreeDScene):
+class S121aBudgetVotePostponed(ShotScene):
     """Dated update comparison: Saturday 26 Dec -> Tuesday 29 Dec 2026."""
 
     def construct(self):
@@ -600,7 +585,7 @@ class S121aBudgetVotePostponed(ShotScene, ThreeDScene):
         )
 
 
-class S121bWhoPaysWhoBenefits(ShotScene, ThreeDScene):
+class S121bWhoPaysWhoBenefits(ShotScene):
     """Closing verdict: who pays vs who benefits unless the three tests pass."""
 
     def construct(self):
@@ -645,7 +630,7 @@ class S121bWhoPaysWhoBenefits(ShotScene, ThreeDScene):
         )
 
 
-class S122Verdict(ShotScene, ThreeDScene):
+class S122Verdict(ShotScene):
     """Verdict by results: three unmet institutional conditions."""
 
     def construct(self):
@@ -711,7 +696,7 @@ class S122Verdict(ShotScene, ThreeDScene):
         cine(self, p, hdr, [(c, "rise") for c in verdict_cards], **_hdr_kw(g, hdr))
 
 
-class S123Year2015(ShotScene, ThreeDScene):
+class S123Year2015(ShotScene):
     """2015 Science & Technology merger precedent as three stat cards."""
 
     def construct(self):
@@ -793,7 +778,7 @@ YOUTUBE_ENDSCREEN_SAFE_ZONES = {
 }
 
 
-class S124EndBridge(ShotScene, ThreeDScene):
+class S124EndBridge(ShotScene):
     """Unbroken YouTube End-Screen Bridge (>= 6.0s active duration, 100% clear of
     YOUTUBE_ENDSCREEN_SAFE_ZONES and strictly inside SMPTE 80% X bounds)."""
 
