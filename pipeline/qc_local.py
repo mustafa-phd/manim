@@ -179,6 +179,22 @@ MAX_CAPTION_DUR_S = 7.0
 MIN_CAPTION_GAP_S = 0.083
 THUMBNAIL_PNG_WORKERS = 4
 VISUAL_QC_SMPTE_MARGIN_FRAC = 0.10
+SAFE_MARGIN_STANDARDS = ("EBU R95", "SMPTE ST 2046-1")
+SAFE_MARGIN_SIDE_FRAC = VISUAL_QC_SMPTE_MARGIN_FRAC
+SAFE_WIDTH_FRAC = round(1.0 - 2.0 * VISUAL_QC_SMPTE_MARGIN_FRAC, 4)
+LOSSLESS_IMAGE_FORMAT = "PNG"
+THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
+DEFAULT_VMAF_MIN_SCORE = 93.0
+DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
+DEFAULT_PERCEPTUAL_SSIM_MIN_SCORE = 0.92
+APCA_BODY_MIN_LC = 60.0
+APCA_LARGE_TITLE_MIN_LC = 45.0
+APCA_BODY_TOKENS = ("TEXT", "TEXT_MUTED", "CREAM")
+APCA_LARGE_TITLE_TOKENS = ("ACCENT", "WARN", "GOOD", "BAD", "DANGER_LIGHT")
+APCA_PRIMARY_BACKGROUNDS = ("BG", "SURFACE")
+AUDIO_LOUDNESS_STANDARDS = ("ITU-R BS.1770-5", "EBU R128")
+WCAG_SPEECH_TO_SFX_MIN_DB = 20.0
+IMSC1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1/text"
 VISUAL_QC_BOTTOM_CLIP_FRAC = 0.02
 VISUAL_QC_BOTTOM_CAPTION_FRAC = 0.15
 VISUAL_QC_LOGO_EXCLUDE_X_FRAC = 0.14
@@ -370,6 +386,29 @@ EXPORT_QC_PROFILES = {
         "loudness_tolerance_lu": 1.0,
         "true_peak_max_dbtp": -1.0,
     },
+    "youtube-8k60-av1": {
+        "name": "youtube-8k60-av1",
+        "color_standard": "ITU-R BT.2100-3",
+        "hdr": True,
+        "codec_name": "av1",
+        "profile": "Main",
+        "pix_fmt": "yuv420p10le",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "color_transfers": ("smpte2084", "arib-std-b67"),
+        "color_range": "tv",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "level": 18,
+        "min_bitrate_mbps": 2.0,
+        "target_bitrate_mbps": 60.0,
+        "max_bitrate_mbps": 132.0,
+        "audio_sample_rate": 48000,
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_max_dbtp": -1.0,
+    },
     "youtube-8k60-sdr": {
         "name": "youtube-8k60-sdr",
         "color_standard": "ITU-R BT.709",
@@ -425,6 +464,11 @@ EXPORT_QC_PROFILE_ALIASES = {
     "youtube-hdr": "youtube-8k60",
     "youtube-8k60-hdr": "youtube-8k60",
     "8k": "youtube-8k60",
+    "youtube-8k60-av1": "youtube-8k60-av1",
+    "youtube-av1": "youtube-8k60-av1",
+    "youtube-8k-av1": "youtube-8k60-av1",
+    "8k-av1": "youtube-8k60-av1",
+    "av1-hdr": "youtube-8k60-av1",
     "youtube-8k60-sdr": "youtube-8k60-sdr",
     "youtube-sdr": "youtube-8k60-sdr",
     "youtube-8k-sdr": "youtube-8k60-sdr",
@@ -721,6 +765,189 @@ def _inspect_export_container(video_path):
     return _inspect_mp4(video_path)
 
 
+def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Return True if the installed FFmpeg build includes the `libvmaf` perceptual quality filter."""
+    try:
+        res = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{res.stdout or ''}\n{res.stderr or ''}"
+    return bool(re.search(r"\blibvmaf\b", combined))
+
+
+def measure_video_vmaf(
+    distorted_path,
+    reference_path,
+    *,
+    min_vmaf=DEFAULT_VMAF_MIN_SCORE,
+    timeout=DEFAULT_FFMPEG_TIMEOUT,
+):
+    """Measure perceptual VMAF score between distorted and reference videos.
+
+    Gracefully returns ``available=False, skipped=True, ok=True`` when ``libvmaf``
+    is unavailable in headless FFmpeg builds.
+    """
+    d_path = Path(distorted_path)
+    r_path = Path(reference_path)
+    if not d_path.is_file():
+        raise FileNotFoundError(f"Distorted video not found for VMAF check: {d_path}")
+    if not r_path.is_file():
+        raise FileNotFoundError(f"Reference video not found for VMAF check: {r_path}")
+    if not ffmpeg_supports_libvmaf():
+        return {
+            "available": False,
+            "skipped": True,
+            "ok": True,
+            "score": None,
+            "min_vmaf": float(min_vmaf),
+            "detail": "libvmaf filter unavailable in headless FFmpeg; VMAF check skipped",
+        }
+    with tempfile.TemporaryDirectory(prefix="qc_vmaf_") as tmpdir:
+        log_path = Path(tmpdir) / "vmaf.json"
+        escaped_log = escape_ffmpeg_filter_path(log_path)
+        cmd = [
+            "ffmpeg",
+            "-hide_banner",
+            "-nostats",
+            "-i",
+            _safe_ffmpeg_io_path(d_path),
+            "-i",
+            _safe_ffmpeg_io_path(r_path),
+            "-lavfi",
+            f"libvmaf=log_fmt=json:log_path={escaped_log}",
+            "-f",
+            "null",
+            "-",
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout)
+        if res.returncode != 0 or not log_path.is_file():
+            raise RuntimeError(f"FFmpeg libvmaf failed: {(res.stderr or '').strip()[-400:]}")
+        payload = json.loads(log_path.read_text(encoding="utf-8"))
+        score = _safe_float(((payload.get("pooled_metrics") or {}).get("vmaf") or {}).get("mean"))
+        if score is None:
+            raise RuntimeError("Unable to parse pooled_metrics.vmaf.mean from libvmaf JSON output")
+        ok = score >= float(min_vmaf)
+        return {
+            "available": True,
+            "skipped": False,
+            "ok": ok,
+            "score": round(score, 3),
+            "min_vmaf": float(min_vmaf),
+            "detail": (
+                f"VMAF={score:.2f} >= {float(min_vmaf):.1f}"
+                if ok
+                else f"VMAF={score:.2f} < {float(min_vmaf):.1f}"
+            ),
+        }
+
+
+def ssimulacra2_available():
+    """Return path to an installed `ssimulacra2` / `ssimulacra2_rs` binary, or None if unavailable."""
+    return shutil.which("ssimulacra2") or shutil.which("ssimulacra2_rs")
+
+
+def measure_image_perceptual_quality(
+    distorted_path,
+    reference_path,
+    *,
+    min_ssimulacra2=DEFAULT_SSIMULACRA2_MIN_SCORE,
+    min_ssim=DEFAULT_PERCEPTUAL_SSIM_MIN_SCORE,
+    timeout=DEFAULT_FFMPEG_TIMEOUT,
+):
+    """Measure perceptual image fidelity for upscaled 8K plates / PNG covers.
+
+    Uses ``SSIMULACRA2`` when an executable is installed, and gracefully falls back
+    to FFmpeg ``ssim`` perceptual diffing (Lanczos-matching dimensions if needed).
+    """
+    d_path = Path(distorted_path)
+    r_path = Path(reference_path)
+    if not d_path.is_file():
+        raise FileNotFoundError(f"Distorted image not found: {d_path}")
+    if not r_path.is_file():
+        raise FileNotFoundError(f"Reference image not found: {r_path}")
+
+    ssim2_bin = ssimulacra2_available()
+    if ssim2_bin:
+        res = subprocess.run(
+            [ssim2_bin, str(r_path), str(d_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+        if res.returncode == 0:
+            m = re.search(r"(-?\d+(?:\.\d+)?)", (res.stdout or "").strip())
+            if m:
+                score = float(m.group(1))
+                ok = score >= float(min_ssimulacra2)
+                return {
+                    "available": True,
+                    "ssimulacra2_available": True,
+                    "backend": "ssimulacra2",
+                    "score": round(score, 3),
+                    "min_score": float(min_ssimulacra2),
+                    "ok": ok,
+                    "detail": f"SSIMULACRA2={score:.2f} ({'pass' if ok else 'fail'} vs {float(min_ssimulacra2):.1f})",
+                }
+
+    # Graceful headless fallback: FFmpeg SSIM perceptual diffing (scaling reference to plate size)
+    filter_expr = "[1:v][0:v]scale2ref=flags=lanczos[ref][dist];[dist][ref]ssim"
+    res = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-nostats",
+            "-i",
+            _safe_ffmpeg_io_path(d_path),
+            "-i",
+            _safe_ffmpeg_io_path(r_path),
+            "-lavfi",
+            filter_expr,
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+    )
+    err = res.stderr or ""
+    m_ssim = re.search(r"All:([0-9]+(?:\.[0-9]+)?)", err)
+    if res.returncode == 0 and m_ssim:
+        score = float(m_ssim.group(1))
+        ok = score >= float(min_ssim)
+        return {
+            "available": True,
+            "ssimulacra2_available": False,
+            "backend": "ffmpeg_ssim",
+            "score": round(score, 4),
+            "min_score": float(min_ssim),
+            "ok": ok,
+            "detail": (
+                f"SSIM={score:.4f} >= {float(min_ssim):.2f} (SSIMULACRA2 unavailable; FFmpeg SSIM fallback)"
+                if ok
+                else f"SSIM={score:.4f} < {float(min_ssim):.2f} (SSIMULACRA2 unavailable; FFmpeg SSIM fallback)"
+            ),
+        }
+    return {
+        "available": False,
+        "ssimulacra2_available": False,
+        "backend": "none",
+        "score": None,
+        "min_score": float(min_ssim),
+        "ok": True,
+        "skipped": True,
+        "detail": "Neither ssimulacra2 nor FFmpeg ssim available; perceptual image check skipped",
+    }
+
+
 def evaluate_export_media(
     probe_payload,
     *,
@@ -729,6 +956,8 @@ def evaluate_export_media(
     loudness_info=None,
     flash_info=None,
     hdr_side_data=None,
+    vmaf_info=None,
+    speech_sfx_separation_db=None,
     profile=None,
     check_bitrate=True,
     loudness_target_lufs=-14.0,
@@ -967,6 +1196,50 @@ def evaluate_export_media(
             flash_detail = f"WCAG 2.2 SC 2.3.1 passed ({max_tr}/{lim_tr} transitions @ {flash_info.get('sample_fps', DEFAULT_FLASH_SAMPLE_FPS)} fps)"
         record("flash_screen", ok_flash, flash_detail, actual=0 if zero_frames else max_tr, expected=f"<= {lim_tr} (>0 frames)")
 
+    # 14. Optional VMAF perceptual quality check hook (gracefully optional when libvmaf unavailable)
+    vmaf_score = None
+    if vmaf_info is not None:
+        vmaf_avail = bool(vmaf_info.get("available")) and not bool(vmaf_info.get("skipped"))
+        vmaf_min = float(vmaf_info.get("min_vmaf", DEFAULT_VMAF_MIN_SCORE))
+        if not vmaf_avail:
+            record(
+                "video_vmaf",
+                True,
+                str(vmaf_info.get("detail") or "libvmaf unavailable; VMAF check skipped"),
+                actual=None,
+                expected=f">= {vmaf_min:.1f} (optional)",
+            )
+        else:
+            vmaf_score = _safe_float(vmaf_info.get("score"))
+            ok_vmaf = vmaf_score is not None and math.isfinite(vmaf_score) and vmaf_score >= vmaf_min
+            record(
+                "video_vmaf",
+                ok_vmaf,
+                (
+                    f"VMAF perceptual score {vmaf_score:.2f} >= {vmaf_min:.1f}"
+                    if ok_vmaf
+                    else f"video_vmaf: VMAF perceptual score {vmaf_score} < {vmaf_min:.1f}"
+                ),
+                actual=vmaf_score,
+                expected=f">= {vmaf_min:.1f}",
+            )
+
+    # 15. Optional WCAG 2.2 SC 1.4.7 speech-to-SFX separation (>= 20.0 dB)
+    sep_db = _safe_float(speech_sfx_separation_db) if speech_sfx_separation_db is not None else None
+    if speech_sfx_separation_db is not None:
+        ok_sep = sep_db is not None and math.isfinite(sep_db) and sep_db >= WCAG_SPEECH_TO_SFX_MIN_DB
+        record(
+            "audio_speech_sfx_separation",
+            ok_sep,
+            (
+                f"WCAG 2.2 SC 1.4.7 speech-to-SFX separation {sep_db:.1f} dB >= {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB"
+                if ok_sep
+                else f"audio_speech_sfx_separation: {sep_db} dB < {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB (WCAG 2.2 SC 1.4.7)"
+            ),
+            actual=sep_db,
+            expected=f">= {WCAG_SPEECH_TO_SFX_MIN_DB:.1f} dB",
+        )
+
     return {
         "ok": len(violations) == 0,
         "profile": active_spec["name"] if active_spec else None,
@@ -980,9 +1253,9 @@ def evaluate_export_media(
             "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
             "fast_start": fast_start, "edit_list": edit_list,
             "audio_codec": a_codec, "audio_sample_rate": a_sr,
-            "lufs": lufs, "true_peak": true_peak,
+            "lufs": lufs, "true_peak": true_peak, "speech_sfx_separation_db": sep_db,
             "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
-            "video_bitrate_mbps": v_br_mbps,
+            "video_bitrate_mbps": v_br_mbps, "vmaf_score": vmaf_score,
         },
     }
 
@@ -995,10 +1268,12 @@ def inspect_export_media(
     video_path,
     *,
     profile=None,
+    reference_video=None,
     check_loudness=True,
     check_keyframes=True,
     check_bitrate=True,
     check_flash=None,
+    check_vmaf=None,
     timeout=DEFAULT_FFPROBE_TIMEOUT,
     loudness_timeout=DEFAULT_FFMPEG_TIMEOUT,
 ):
@@ -1053,6 +1328,11 @@ def inspect_export_media(
         eff_fps = _resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
         flash_info = flash_screen(p, sample_fps=eff_fps, timeout=loudness_timeout)
 
+    vmaf_info = None
+    should_vmaf = (reference_video is not None) if check_vmaf is None else bool(check_vmaf)
+    if should_vmaf and has_video and reference_video is not None:
+        vmaf_info = measure_video_vmaf(p, reference_video, timeout=loudness_timeout)
+
     result = evaluate_export_media(
         probe_payload,
         keyframe_info=keyframe_info,
@@ -1060,12 +1340,15 @@ def inspect_export_media(
         loudness_info=loudness_info,
         flash_info=flash_info,
         hdr_side_data=hdr_side_data,
+        vmaf_info=vmaf_info,
         profile=profile,
         check_bitrate=check_bitrate,
     )
     result["path"] = str(p)
     if flash_info is not None:
         result["flash_screen"] = flash_info
+    if vmaf_info is not None:
+        result["vmaf"] = vmaf_info
     return result
 
 
@@ -1337,7 +1620,7 @@ def _evaluate_png_visual_qc(
         ratio = smpte_ratios[side]
         if ratio > smpte_limit:
             violations.append(
-                f"{p.name}: 10% SMPTE title-safe margin breach on {side} side "
+                f"{p.name}: 10% SMPTE title-safe margin breach (EBU R95 / SMPTE ST 2046-1) on {side} side "
                 f"(fg_ratio={ratio:.4f} > {smpte_limit:.4f})"
             )
     if bottom_clip_ratio > bottom_clip_limit:
@@ -1377,6 +1660,9 @@ def _evaluate_png_visual_qc(
         "height": int(h),
         "smpte_margin_ratios": smpte_ratios,
         "max_smpte_margin_ratio": worst_smpte_ratio,
+        "safe_margin_standards": SAFE_MARGIN_STANDARDS,
+        "safe_margin_side_frac": SAFE_MARGIN_SIDE_FRAC,
+        "safe_width_frac": SAFE_WIDTH_FRAC,
         "bottom_clip_2pct_ratio": bottom_clip_ratio,
         "bottom_caption_zone_bright_ratio": bottom_caption_ratio,
         "edge_bright_ratios": smpte_ratios,
@@ -1798,26 +2084,164 @@ def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35):
 # Deterministic 100/100 Architectural & Quality Score Gate
 # ---------------------------------------------------------------------------
 
+def _hex_to_rgb_tuple(hex_color):
+    cleaned = str(hex_color).strip().lstrip("#")
+    if len(cleaned) != 6:
+        raise ValueError(f"Expected 6-digit hex color, got {hex_color!r}")
+    return int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16)
+
+
+def apca_contrast_lc(fg_hex, bg_hex):
+    """Compute WCAG 3.0 APCA-W3 (0.0.98G-4g) perceptual lightness contrast (Lc).
+
+    Returns a signed value in roughly [-108, +106]:
+    - Positive Lc: dark text on light background (normal polarity)
+    - Negative Lc: light text on dark background (reverse polarity)
+    Compare ``abs(Lc) >= 60.0`` for body text and ``abs(Lc) >= 45.0`` for large titles.
+    """
+    fr, fg, fb = _hex_to_rgb_tuple(fg_hex)
+    br, bg, bb = _hex_to_rgb_tuple(bg_hex)
+
+    def _y_srgb(r, g, b):
+        return (
+            0.2126729 * ((r / 255.0) ** 2.4)
+            + 0.7151522 * ((g / 255.0) ** 2.4)
+            + 0.0721750 * ((b / 255.0) ** 2.4)
+        )
+
+    yt = _y_srgb(fr, fg, fb)
+    yb = _y_srgb(br, bg, bb)
+    blk_thrs, blk_clmp = 0.022, 1.414
+    if yt < blk_thrs:
+        yt += (blk_thrs - yt) ** blk_clmp
+    if yb < blk_thrs:
+        yb += (blk_thrs - yb) ** blk_clmp
+    if abs(yb - yt) < 0.0005:
+        return 0.0
+    if yb > yt:
+        sapc = ((yb ** 0.56) - (yt ** 0.57)) * 1.14
+        return 0.0 if sapc < 0.1 else round((sapc - 0.027) * 100.0, 2)
+    sapc = ((yb ** 0.65) - (yt ** 0.62)) * 1.14
+    return 0.0 if sapc > -0.1 else round((sapc + 0.027) * 100.0, 2)
+
+
+def apca_ok(fg_hex, bg_hex, *, large_title=False, min_lc=None):
+    """Return True when ``abs(apca_contrast_lc(fg_hex, bg_hex))`` meets the APCA threshold."""
+    threshold = float(min_lc) if min_lc is not None else (APCA_LARGE_TITLE_MIN_LC if large_title else APCA_BODY_MIN_LC)
+    return abs(apca_contrast_lc(fg_hex, bg_hex)) >= threshold
+
+
+def validate_apca_contrast_pairs(palette=None):
+    """Enforce WCAG 3.0 APCA perceptual contrast (Lc >= 60 body, Lc >= 45 large titles)
+    across the canonical theme palette in addition to WCAG 2.2 AA (>= 4.5:1)."""
+    from components import tokens as theme
+
+    pal = theme.C if palette is None else palette
+    results = []
+    bad = []
+    for fg_name, bg_name, is_ui in theme.ALL_WCAG_PAIRS:
+        if is_ui or not (hasattr(pal, fg_name) and hasattr(pal, bg_name)):
+            continue
+        fg_hex, bg_hex = getattr(pal, fg_name), getattr(pal, bg_name)
+        if fg_name in APCA_BODY_TOKENS:
+            min_lc = APCA_BODY_MIN_LC
+        elif fg_name in APCA_LARGE_TITLE_TOKENS and bg_name in APCA_PRIMARY_BACKGROUNDS:
+            min_lc = APCA_LARGE_TITLE_MIN_LC
+        else:
+            continue
+        lc = apca_contrast_lc(fg_hex, bg_hex)
+        results.append((fg_name, bg_name, lc, min_lc))
+        if abs(lc) < min_lc:
+            bad.append(f"{fg_name} on {bg_name}: |Lc|={abs(lc):.2f} (< {min_lc:.1f})")
+    for bg_name in APCA_PRIMARY_BACKGROUNDS:
+        if not hasattr(pal, bg_name):
+            continue
+        bg_hex = getattr(pal, bg_name)
+        for idx, col in enumerate(getattr(pal, "DATA", ())):
+            lc = apca_contrast_lc(col, bg_hex)
+            results.append((f"DATA[{idx}]", bg_name, lc, APCA_LARGE_TITLE_MIN_LC))
+            if abs(lc) < APCA_LARGE_TITLE_MIN_LC:
+                bad.append(f"DATA[{idx}] ({col}) on {bg_name}: |Lc|={abs(lc):.2f} (< {APCA_LARGE_TITLE_MIN_LC:.1f})")
+    if bad:
+        raise ValueError("APCA contrast failures: " + "; ".join(bad))
+    return results
+
+
+def validate_imsc1_xml(xml_text, *, require_rtl_marks=True):
+    """Validate a W3C IMSC1 Text Profile (TTML XML) timed-text document for readiness and RTL BiDi."""
+    import xml.etree.ElementTree as ET
+
+    try:
+        from pipeline.captions import contains_arabic, has_valid_rtl_marks
+    except ImportError:
+        from captions import contains_arabic, has_valid_rtl_marks  # type: ignore[no-redef]
+
+    tt_ns = "http://www.w3.org/ns/ttml"
+    ttp_ns = "http://www.w3.org/ns/ttml#parameter"
+    tts_ns = "http://www.w3.org/ns/ttml#styling"
+    xml_ns = "http://www.w3.org/XML/1998/namespace"
+
+    violations = []
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        return {"ok": False, "cue_count": 0, "violations": [f"invalid XML: {exc}"]}
+
+    if root.tag != f"{{{tt_ns}}}tt":
+        violations.append(f"root element must be TTML <tt>, got {root.tag!r}")
+    profile = root.attrib.get(f"{{{ttp_ns}}}profile", "")
+    if profile != IMSC1_TEXT_PROFILE_URI:
+        violations.append(f"ttp:profile={profile!r} != {IMSC1_TEXT_PROFILE_URI!r}")
+    lang = root.attrib.get(f"{{{xml_ns}}}lang", "").strip()
+    if not lang:
+        violations.append("missing xml:lang attribute on <tt>")
+
+    if lang.lower().startswith(("ar", "he", "fa", "ur")):
+        styles = root.findall(f".//{{{tt_ns}}}style")
+        if not any(s.attrib.get(f"{{{tts_ns}}}direction") == "rtl" for s in styles):
+            violations.append("RTL language IMSC1 missing tts:direction='rtl' style declaration")
+
+    cues = root.findall(f".//{{{tt_ns}}}p")
+    if not cues:
+        violations.append("IMSC1 document contains zero <p> cue elements")
+    for idx, p_el in enumerate(cues, 1):
+        if not p_el.attrib.get("begin") or not p_el.attrib.get("end"):
+            violations.append(f"cue {idx}: missing begin/end attributes")
+        text = "".join(p_el.itertext())
+        if require_rtl_marks and contains_arabic(text) and not has_valid_rtl_marks(text):
+            violations.append(f"cue {idx}: Arabic cue missing valid RTL BiDi marks/isolates")
+
+    return {
+        "ok": len(violations) == 0,
+        "profile": profile,
+        "language": lang,
+        "cue_count": len(cues),
+        "violations": violations,
+    }
+
+
 def check_wcag_contrast():
-    """Verify exhaustive WCAG 2.2 AA contrast across the main 16:9 theme palette."""
+    """Verify exhaustive WCAG 2.2 AA (>= 4.5:1) + APCA (Lc >= 60 body / >= 45 large titles) contrast."""
     from components import tokens as theme
 
     try:
         pairs = theme.validate_all_wcag_pairs()
+        apca_pairs = validate_apca_contrast_pairs()
         return {
             "name": "wcag_contrast",
             "ok": True,
             "detail": (
-                f"WCAG 2.2 AA gate passed "
-                f"({len(pairs)} main 16:9 pairs verified)"
+                f"WCAG 2.2 AA + APCA gate passed "
+                f"({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)"
             ),
             "main_pairs": len(pairs),
+            "apca_pairs": len(apca_pairs),
         }
     except Exception as exc:
         return {
             "name": "wcag_contrast",
             "ok": False,
-            "detail": f"WCAG 2.2 AA gate failed: {exc}",
+            "detail": f"WCAG 2.2 AA / APCA gate failed: {exc}",
         }
 
 

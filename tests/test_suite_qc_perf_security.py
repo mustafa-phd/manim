@@ -1300,4 +1300,130 @@ def test_wave34a_headless_qc_security_portraits_freshness_and_ci(tmp_path: Path,
     assert "warm_main_ci_cache" not in auto_block
 
 
+def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_path, monkeypatch):
+    """Verify VMAF optional hook, SSIMULACRA2/SSIM image perceptual diffing, APCA Lc >= 60 / >= 45
+    + WCAG 2.2 AA, EBU R95 / SMPTE ST 2046-1 safe margins, and WCAG 2.2 SC 1.4.7 speech-to-SFX QC."""
+    import subprocess
+
+    # 1. APCA (WCAG 3.0) perceptual contrast + WCAG 2.2 AA
+    lc_white_bg = qc_local.apca_contrast_lc("#FFFFFF", "#12002B")
+    assert abs(lc_white_bg) >= 100.0
+    assert qc_local.apca_ok("#FFFFFF", "#12002B", large_title=False) is True
+    assert qc_local.apca_ok("#56B4E9", "#12002B", large_title=True) is True
+    assert qc_local.apca_ok("#444444", "#12002B", large_title=False) is False
+    apca_pairs = qc_local.validate_apca_contrast_pairs()
+    assert len(apca_pairs) >= 20
+    wcag_gate = qc_local.check_wcag_contrast()
+    assert wcag_gate["ok"] is True
+    assert wcag_gate["main_pairs"] >= 50
+    assert wcag_gate["apca_pairs"] == len(apca_pairs)
+    assert "APCA" in wcag_gate["detail"]
+
+    # 2. EBU R95 / SMPTE ST 2046-1 safe margins (10% side margins / 80% safe width)
+    assert qc_local.SAFE_MARGIN_STANDARDS == ("EBU R95", "SMPTE ST 2046-1")
+    assert qc_local.SAFE_MARGIN_SIDE_FRAC == 0.10
+    assert qc_local.SAFE_WIDTH_FRAC == 0.80
+    assert qc_local.LOSSLESS_IMAGE_FORMAT == "PNG"
+    assert qc_local.THUMBNAIL_DIMENSIONS == {"youtube": (3840, 2160), "facebook": (1920, 1080)}
+
+    # 3. SSIMULACRA2 / FFmpeg SSIM perceptual image verification for upscaled PNG plates (headless-safe via FFmpeg)
+    clean_png = tmp_path / "clean_plate.png"
+    upscaled_png = tmp_path / "upscaled_plate.png"
+    corrupted_png = tmp_path / "corrupted_plate.png"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y",
+            "-f", "lavfi", "-i", "color=c=#12002B:s=320x180:d=0.1",
+            "-vf", "drawbox=x=80:y=45:w=160:h=80:color=#F4F6FA:t=8",
+            "-frames:v", "1", str(clean_png),
+        ],
+        check=True, capture_output=True, timeout=30,
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y", "-i", str(clean_png),
+            "-vf", "scale=640:360:flags=lanczos", "-frames:v", "1", str(upscaled_png),
+        ],
+        check=True, capture_output=True, timeout=30,
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-y",
+            "-f", "lavfi", "-i", "color=c=#FFFFFF:s=640x360:d=0.1",
+            "-frames:v", "1", str(corrupted_png),
+        ],
+        check=True, capture_output=True, timeout=30,
+    )
+    img_qc = qc_local.measure_image_perceptual_quality(upscaled_png, clean_png)
+    assert img_qc["ok"] is True
+    assert img_qc["backend"] in ("ssimulacra2", "ffmpeg_ssim")
+    assert img_qc["score"] is not None
+
+    bad_img_qc = qc_local.measure_image_perceptual_quality(corrupted_png, clean_png)
+    assert bad_img_qc["ok"] is False
+
+    # Optional PIL visual-QC check when Pillow is installed
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        Image = None
+    if Image is not None:
+        with Image.open(clean_png) as im_clean:
+            vis_clean = qc_local._evaluate_png_visual_qc(im_clean, clean_png)
+            assert vis_clean["safe_margin_standards"] == ("EBU R95", "SMPTE ST 2046-1")
+            assert vis_clean["safe_width_frac"] == 0.80
+            assert vis_clean["ok"] is True
+            im_breach = im_clean.copy()
+        breach_png = tmp_path / "breach_plate.png"
+        ImageDraw.Draw(im_breach).rectangle([305, 45, 319, 135], fill=(255, 255, 255))
+        im_breach.save(breach_png, format="PNG")
+        vis_breach = qc_local._evaluate_png_visual_qc(im_breach, breach_png)
+        assert vis_breach["ok"] is False
+        assert any("EBU R95 / SMPTE ST 2046-1" in v for v in vis_breach["violations"])
+
+    # 4. VMAF perceptual quality check hook (pass, fail, and graceful headless skip)
+    probe_sdr = {
+        "streams": [
+            {
+                "codec_type": "video", "codec_name": "h264", "profile": "High", "level": 42,
+                "width": 1920, "height": 1080, "r_frame_rate": "60/1", "field_order": "progressive",
+                "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709",
+                "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "10000000",
+            },
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"},
+        ],
+        "format": {"duration": "2.0"},
+    }
+    res_vmaf_pass = qc_local.evaluate_export_media(
+        probe_sdr, profile="facebook", vmaf_info={"available": True, "skipped": False, "score": 96.4, "min_vmaf": 93.0},
+    )
+    assert res_vmaf_pass["checks"]["video_vmaf"]["ok"] is True
+    assert res_vmaf_pass["metrics"]["vmaf_score"] == 96.4
+
+    res_vmaf_fail = qc_local.evaluate_export_media(
+        probe_sdr, profile="facebook", vmaf_info={"available": True, "skipped": False, "score": 81.2, "min_vmaf": 93.0},
+    )
+    assert res_vmaf_fail["checks"]["video_vmaf"]["ok"] is False
+
+    res_vmaf_skip = qc_local.evaluate_export_media(
+        probe_sdr, profile="facebook", vmaf_info={"available": False, "skipped": True, "score": None, "min_vmaf": 93.0},
+    )
+    assert res_vmaf_skip["checks"]["video_vmaf"]["ok"] is True
+
+    dummy_a = tmp_path / "a.mp4"
+    dummy_b = tmp_path / "b.mp4"
+    dummy_a.write_bytes(b"0")
+    dummy_b.write_bytes(b"0")
+    monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda *a, **k: False)
+    skipped = qc_local.measure_video_vmaf(dummy_a, dummy_b)
+    assert skipped["available"] is False and skipped["skipped"] is True and skipped["ok"] is True
+
+    # 5. WCAG 2.2 SC 1.4.7 speech-to-SFX separation (>= 20 dB)
+    res_sep_ok = qc_local.evaluate_export_media(probe_sdr, profile="facebook", speech_sfx_separation_db=21.5)
+    assert res_sep_ok["checks"]["audio_speech_sfx_separation"]["ok"] is True
+    res_sep_bad = qc_local.evaluate_export_media(probe_sdr, profile="facebook", speech_sfx_separation_db=14.0)
+    assert res_sep_bad["checks"]["audio_speech_sfx_separation"]["ok"] is False
+
+
+
 
