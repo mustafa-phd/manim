@@ -1388,6 +1388,23 @@ def test_wave34g2_bt2100_3_hdr_mastering_and_empirical_ffmpeg_encode(
     assert v_fb["color_range"] == "tv"
     assert v_fb["field_order"] == "progressive"
 
+    # End-to-end QC verification on the empirical PQ HDR and tone-mapped Facebook SDR bitstreams
+    from pipeline import qc_local
+    pq_sd = qc_local._probe_export_hdr_side_data(out_pq)
+    qc_pq = qc_local.evaluate_export_media(probe_pq, hdr_side_data=pq_sd, profile="youtube", check_bitrate=False)
+    assert qc_pq["checks"]["pix_fmt"]["ok"] is True
+    assert qc_pq["checks"]["color_bt2100_3"]["ok"] is True
+    assert qc_pq["checks"]["color_range"]["ok"] is True
+    assert qc_pq["checks"]["hdr_smpte_st_2086"]["ok"] is True
+
+    qc_fb = qc_local.evaluate_export_media(probe_fb, profile="facebook", check_bitrate=False)
+    assert qc_fb["checks"]["video_codec"]["ok"] is True
+    assert qc_fb["checks"]["video_profile"]["ok"] is True
+    assert qc_fb["checks"]["video_level"]["ok"] is True
+    assert qc_fb["checks"]["pix_fmt"]["ok"] is True
+    assert qc_fb["checks"]["color_bt709"]["ok"] is True
+    assert qc_fb["checks"]["color_range"]["ok"] is True
+
 
 
 

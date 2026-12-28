@@ -827,7 +827,7 @@ def evaluate_export_media(
             expected={"color_space": exp_cspace, "color_primaries": exp_cprim, "color_transfer": list(exp_ctrcs)},
         )
         if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
-            sd_list = hdr_side_data if hdr_side_data is not None else (v.get("side_data_list") or [])
+            sd_list = [*(v.get("side_data_list") or []), *(hdr_side_data or [])]
             sd_types = {
                 str(item.get("side_data_type") or "").strip().lower()
                 for item in sd_list

@@ -5134,6 +5134,7 @@ def evaluate_export_profile(
     keyframe_info: Mapping[str, object] | None = None,
     container_info: Mapping[str, object] | None = None,
     loudness_info: Mapping[str, object] | None = None,
+    hdr_side_data: Sequence[Mapping[str, object]] | None = None,
     max_av_drift_s: float = 0.05,
     loudness_tolerance_lu: float = 1.0,
 ) -> dict[str, object]:
@@ -5245,8 +5246,8 @@ def evaluate_export_profile(
             actual=color_actual,
             expected=color_expected,
         )
-        if c_trc == "smpte2084" and "side_data_list" in v:
-            sd_list = v.get("side_data_list") or []
+        if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
+            sd_list = [*(v.get("side_data_list") or []), *(hdr_side_data or [])]
             sd_types = {
                 str(item.get("side_data_type") or "").strip().lower()
                 for item in sd_list
