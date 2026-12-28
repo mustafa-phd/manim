@@ -8,12 +8,11 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from manim import (DOWN, LEFT, RIGHT, UP, Arrow, FadeIn, ImageMobject,
-                   SVGMobject, ThreeDScene, VGroup)
+from manim import (DOWN, LEFT, RIGHT, UP, FadeIn, ImageMobject,
+                   SVGMobject, VGroup)
 from PIL import Image
 
 from components.arabic import pop_in, write_rtl
-from components.cues import _load_cue_times as _canonical_load_cue_times
 from components.icons import sanitize_svg_markup as sanitize_svg_markup
 from components.realmedia import (
     DEFAULT_SVG_RASTER_TIMEOUT,
@@ -26,6 +25,7 @@ from components.tokens import (
     MIN_FONT_SIZE,
     MOBILE_CAPTION_FLOOR_Y,
     SMPTE_SAFE_RATIO,
+    _boxes_overlap as _boxes_overlap,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -659,28 +659,6 @@ def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
     return mob
 
 
-def safe_clamp(mob, margin=None, *, strict=True):
-    """Shift a settled group inside the 80% SMPTE safe frame (protecting mobile caption floor)."""
-    if margin is None:
-        return clamp_safe(
-            mob,
-            safe_x=SAFE_X,
-            safe_y=SAFE_Y,
-            safe_y_bottom=MOBILE_CAPTION_FLOOR_Y,
-            strict=strict,
-        )
-    bound_x = min(SAFE_X, _FRAME_HALF_W - margin)
-    bound_y_top = min(SAFE_Y, _FRAME_HALF_H - margin)
-    bound_y_bottom = max(MOBILE_CAPTION_FLOOR_Y, -(_FRAME_HALF_H - margin))
-    return clamp_safe(
-        mob,
-        safe_x=bound_x,
-        safe_y=bound_y_top,
-        safe_y_bottom=bound_y_bottom,
-        strict=strict,
-    )
-
-
 def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=None, *, strict=True):
     """Clamp mob strictly inside horizontal |x|<=safe_x and vertical [safe_y_bottom, safe_y]
     (defaulting bottom to MOBILE_CAPTION_FLOOR_Y=-2.55 for mobile closed captions).
@@ -789,75 +767,6 @@ def uniform_fit(mobs, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE)
     return mobs
 
 
-def clear_of(mob, obstacle, gap=0.35, side=LEFT):
-    """Shift mob along side until its bbox clears obstacle by gap."""
-    if side is LEFT and mob.get_right()[0] > obstacle.get_left()[0] - gap:
-        mob.shift(LEFT * (mob.get_right()[0] - (obstacle.get_left()[0] - gap)))
-    elif side is RIGHT and mob.get_left()[0] < obstacle.get_right()[0] + gap:
-        mob.shift(RIGHT * ((obstacle.get_right()[0] + gap) - mob.get_left()[0]))
-    elif side is DOWN and mob.get_top()[1] > obstacle.get_bottom()[1] - gap:
-        mob.shift(DOWN * (mob.get_top()[1] - (obstacle.get_bottom()[1] - gap)))
-    elif side is UP and mob.get_bottom()[1] < obstacle.get_top()[1] + gap:
-        mob.shift(UP * ((obstacle.get_top()[1] + gap) - mob.get_bottom()[1]))
-    return mob
-
-
-def converge_arrow(plaque, frame, color, target_y):
-    """Native Manim Arrow from a side plaque to a photo frame stopping 0.18 outside the frame."""
-    right_side = plaque.get_center()[0] > frame.get_center()[0]
-    if right_side:
-        start = [plaque.get_left()[0], plaque.get_center()[1], 0]
-        end = [frame.get_right()[0] + 0.18, target_y, 0]
-    else:
-        start = [plaque.get_right()[0], plaque.get_center()[1], 0]
-        end = [frame.get_left()[0] - 0.18, target_y, 0]
-    return Arrow(
-        start=start,
-        end=end,
-        buff=0,
-        color=color,
-        stroke_width=6,
-        stroke_opacity=0.95,
-        tip_length=0.28,
-        max_tip_length_to_length_ratio=0.35,
-    )
-
-
-class WordCuedScene(ThreeDScene):
-    """Shared true-3D base class for word-cued chapter scenes (replaces duplicated
-    load_cue_times / at / dur logic across anim01..anim14).
-
-    Inherits `manim.ThreeDScene` (which subclasses `manim.Scene`) so 3D camera
-    focus pushes execute real `move_camera` / `set_camera_orientation` calls
-    while keeping 2D HUD overlays & the persistent top-left logo fixed in frame.
-    """
-
-    animate_mode = True
-    asr_file = ""
-    word_cues = []
-
-    def init_cues(self, asr_filename=None, word_cues=None, build_dir=None):
-        fname = asr_filename or self.asr_file
-        cues = self.word_cues if word_cues is None else word_cues
-        self.cue_times, self.cue_source = _canonical_load_cue_times(fname, cues, build_dir=build_dir)
-        self._ordered = sorted(self.cue_times.items(), key=lambda kv: kv[1])
-        print(f"[cues] source={self.cue_source} cues={len(self.cue_times)}")
-
-    def at(self, cue_key):
-        target = self.cue_times[cue_key]
-        now = self.time
-        if target > now:
-            self.wait(target - now)
-        elif now - target > 1 / 30:
-            print(f"[cues] LATE {cue_key} by {now - target:.3f}s")
-
-    def dur(self, cue_key, cap=None):
-        start = self.cue_times[cue_key]
-        nxt = [t for _k, t in self._ordered if t > start]
-        span = (nxt[0] - start) if nxt else 1.2
-        return min(span, cap) if cap else span
-
-
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
     "CAPTION_SAFE_RATIO", "MOBILE_CAPTION_FLOOR_Y", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
@@ -867,7 +776,6 @@ __all__ = [
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",
     "RTLGrid", "rtl_grid", "LayoutOverflowError",
-    "effective_font_size", "fit",
-    "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
-    "WordCuedScene",
+    "effective_font_size", "fit", "_boxes_overlap",
+    "clamp_safe", "uniform_fit",
 ]

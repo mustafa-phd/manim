@@ -447,3 +447,28 @@ def safe_bounds(kind: str = "title", frame_width=None, frame_height=None):
     else:
         r = ACTION_SAFE
     return (-w * r / 2, w * r / 2, -h * r / 2, h * r / 2)
+
+
+def _boxes_overlap(a, b, pad: float = 0.0) -> bool:
+    """Return True if two 2D bounding boxes ``(x0, x1, y0, y1)`` or Manim mobjects overlap."""
+    if not isinstance(a, (tuple, list)):
+        a = (
+            float(a.get_left()[0]),
+            float(a.get_right()[0]),
+            float(a.get_bottom()[1]),
+            float(a.get_top()[1]),
+        )
+    if not isinstance(b, (tuple, list)):
+        b = (
+            float(b.get_left()[0]),
+            float(b.get_right()[0]),
+            float(b.get_bottom()[1]),
+            float(b.get_top()[1]),
+        )
+    return (
+        a[0] < b[1] + pad
+        and a[1] > b[0] - pad
+        and a[2] < b[3] + pad
+        and a[3] > b[2] - pad
+    )
+

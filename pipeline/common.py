@@ -159,24 +159,20 @@ _LAZY_EXPORTS: dict[str, str] = {
         k: "components.badges"
         for k in (
             "CORAL", "FA", "GOLD", "GREEN", "SKY", "TEAL", "VIOLET",
-            "_flatten", "arabic_question", "badge_clear", "big", "bignum",
+            "_flatten", "big", "bignum",
             "bottom_note", "deep_icon", "divider", "headline", "icon",
-            "icon_divider", "label_plate", "num", "pct_mark", "pct_num",
-            "pill", "qmark", "secondary_lines", "status_chip",
+            "label_plate", "num", "pct_mark", "pct_num",
+            "pill", "qmark", "status_chip",
         )
     },
-    "decree_card": "components.cards",
-    **{
-        k: "components.charts"
-        for k in ("rtl_column_sweep", "rtl_counter", "rtl_hbar_sweep", "rtl_ring_sweep", "rtl_waffle_grid")
-    },
+    "WordCuedScene": "components.sync",
     "load_cue_times": "components.sync",
     "load_icon": "components.icons",
     **{
         k: "components.layout"
         for k in (
-            "HEADLINE_MAX_WIDTH", "LOGO_SVG", "WordCuedScene", "_rasterize_logo_png",
-            "clamp_safe", "clear_of", "converge_arrow", "crossfade_plate", "ensure_logo",
+            "HEADLINE_MAX_WIDTH", "LOGO_SVG", "_rasterize_logo_png",
+            "clamp_safe", "crossfade_plate", "ensure_logo",
             "fit", "header", "reveal_text", "rtl_row", "store_shot", "transition_plate",
         )
     },
@@ -184,10 +180,7 @@ _LAZY_EXPORTS: dict[str, str] = {
     "make_photo_card": "components.plates",
     **{
         k: "components.three_d"
-        for k in (
-            "bar_chart_3d", "building_tower_3d", "frame_3d_safe",
-            "institutional_plaque_3d", "orbital_network_3d", "radial_gauge_3d",
-        )
+        for k in ("frame_3d_safe", "radial_gauge_3d")
     },
 }
 

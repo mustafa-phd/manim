@@ -10,9 +10,9 @@ from manim import (DOWN, LEFT, ORIGIN, OUT, RIGHT, UP, Group, ImageMobject, Line
                    Prism, Rectangle, RoundedRectangle, VGroup)
 
 from components.arabic import ar_bullets, ar_paragraph
-from components.badges import (CORAL, CREAM, GOLD, SKY, TEAL, big, bignum,
-                               divider, emblem_medallion, ensure_contrast,
-                               fit_arabic_text, institutional_seal, pct_num,
+from components.badges import (CORAL, CREAM, GOLD, TEAL, bignum,
+                               divider, ensure_contrast,
+                               fit_arabic_text, pct_num,
                                safe_deep_icon)
 from components.layout import fit as _fit_mob
 from components.plates import atomic_save_image as atomic_save_image
@@ -30,14 +30,18 @@ def _build_card_shell(
     opacity,
     accent,
     *,
-    bevel=True,
+    bevel=False,
     depth_3d=False,
-    accent_bar="top",
+    accent_bar="right",
     stroke_color=None,
     stroke_width=2.4,
     stroke_opacity=1.0,
 ):
-    """Build clean, uncluttered card backing with WCAG-verified stroke and crisp top/right accent bar."""
+    """Build clean RTL card backing with WCAG-verified stroke and a single right-edge accent bar.
+
+    Never renders a top accent bevel (`top_bevel` is eliminated so Arabic title ascenders and
+    icons always have clean unobstructed top clearance on mobile screens).
+    """
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     accent_col = _ui_color(accent, eff_bg)
     if contrast_ratio(accent_col, C.BG) < WCAG_AA_LARGE:
@@ -48,7 +52,8 @@ def _build_card_shell(
         fill_color=fill, fill_opacity=opacity,
         stroke_color=border_col, stroke_width=stroke_width, stroke_opacity=stroke_opacity,
     )
-    if not bevel and not depth_3d and accent_bar is None:
+    use_right_bar = accent_bar is not None and accent_bar != "none"
+    if not depth_3d and not use_right_bar:
         return bg
 
     layers = []
@@ -67,15 +72,7 @@ def _build_card_shell(
 
     layers.append(bg)
     z_bar = 0.02 if depth_3d else 0.0
-    if bevel and accent_bar in ("top", "both"):
-        bevel_op = _safe_ui_opacity(accent_col, eff_bg, 0.95)
-        top_bevel = RoundedRectangle(
-            corner_radius=0.03, width=max(0.4, width - radius * 2.2), height=0.055,
-            fill_color=accent_col, fill_opacity=bevel_op, stroke_width=0,
-        )
-        top_bevel.move_to([0, bg.get_top()[1] - 0.04, z_bar])
-        layers.append(top_bevel)
-    if accent_bar in ("right", "both"):
+    if use_right_bar:
         bar_op = _safe_ui_opacity(accent_col, eff_bg, 0.98)
         right_bar = RoundedRectangle(
             corner_radius=0.04, width=0.085, height=max(0.5, height - radius * 1.5),
@@ -205,13 +202,14 @@ def glass_card(
     is_right = bool(aligned_edge is RIGHT or (hasattr(aligned_edge, "__len__") and aligned_edge[0] > 0.5))
 
     budget = _resolve_height_budget(max_height=max_height, height_budget=height_budget)
-    right_pad = 0.38 if accent_bar in ("right", "both") else 0.28
+    eff_accent_bar = None if accent_bar in (None, "none") else "right"
+    right_pad = 0.40 if eff_accent_bar == "right" else 0.28
     left_pad = 0.28
     section_buff = 0.12 if budget is not None else 0.14
     line_buff = 0.10 if budget is not None else 0.12
     item_buff = 0.12 if budget is not None else 0.14
-    pad_y = 0.28 if budget is not None else 0.36
-    top_pad = 0.16 if budget is not None else 0.20
+    pad_y = 0.44 if budget is not None else 0.52
+    top_pad = 0.28 if budget is not None else 0.32
     max_inner = max(2.2, float(width) - right_pad - left_pad)
 
     parts = []
@@ -287,23 +285,23 @@ def glass_card(
                 min_font_size=MIN_FONT_SIZE,
             )
         if content.height + pad_y > budget:
-            pad_y = max(0.20, budget - content.height)
-            top_pad = min(top_pad, pad_y * 0.5)
-        if content.height + 0.20 > budget + 1e-4:
+            pad_y = max(0.36, budget - content.height)
+            top_pad = max(0.24, min(top_pad, pad_y * 0.52))
+        if content.height + 0.36 > budget + 1e-4:
             budget_exceeded = True
 
-    # Guarantee shell strictly encloses all Arabic text on all 4 sides
+    # Guarantee shell strictly encloses all Arabic text with mobile-safe top padding
     w = max(float(width), float(content.width) + right_pad + left_pad)
     eff_min_h = min(float(min_height), budget) if budget is not None else float(min_height)
-    raw_h = max(eff_min_h, float(content.height) + max(0.20, pad_y))
+    raw_h = max(eff_min_h, float(content.height) + max(0.44, pad_y))
     h = min(budget, raw_h) if (budget is not None and not budget_exceeded) else raw_h
 
     border_op = _safe_ui_opacity(C.BORDER, eff_bg, 0.55)
     shell = _build_card_shell(
         w, h, radius, fill, opacity, safe_accent,
-        bevel=(accent_bar in ("top", "both")),
+        bevel=False,
         depth_3d=False,
-        accent_bar=accent_bar,
+        accent_bar=eff_accent_bar,
         stroke_color=C.BORDER,
         stroke_width=1.6,
         stroke_opacity=border_op,
@@ -311,7 +309,7 @@ def glass_card(
     shell_rect = getattr(shell, "bg", shell)
     cx = (shell_rect.get_right()[0] - right_pad - content.width / 2.0) if is_right else 0.0
     if content_align == "top":
-        eff_top_pad = min(top_pad, max(0.10, (h - float(content.height)) / 2.0))
+        eff_top_pad = max(0.24, min(top_pad, (h - float(content.height)) / 2.0))
         cy = shell_rect.get_top()[1] - eff_top_pad - content.height / 2.0
     else:
         cy = 0.0
@@ -329,9 +327,9 @@ def glass_card(
         "fill": fill,
         "opacity": opacity,
         "accent": safe_accent,
-        "bevel": accent_bar in ("top", "both"),
+        "bevel": False,
         "depth_3d": False,
-        "accent_bar": accent_bar,
+        "accent_bar": eff_accent_bar,
         "stroke_color": C.BORDER,
         "stroke_width": 1.6,
         "stroke_opacity": border_op,
@@ -374,7 +372,7 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     w = max(width, content.width + 0.60)
     h = max(min_height, content.height + 0.65)
     bg = _build_card_shell(
-        w, h, radius, fill, opacity, accent, bevel=bevel, depth_3d=depth_3d
+        w, h, radius, fill, opacity, accent, bevel=False, depth_3d=depth_3d, accent_bar="right"
     )
     content.move_to([0, 0, 0.04 if depth_3d else 0])
     card = Group(bg, content)
@@ -388,9 +386,9 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
         "fill": fill,
         "opacity": opacity,
         "accent": accent,
-        "bevel": bevel,
+        "bevel": False,
         "depth_3d": depth_3d,
-        "accent_bar": "top",
+        "accent_bar": "right",
         "stroke_color": None,
         "stroke_width": 2.4,
         "stroke_opacity": 1.0,
@@ -403,25 +401,9 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
     return card
 
 
-def compare_card(right_title, left_title, right_accent=GOLD, left_accent=CORAL,
-                 right_sub=None, left_sub=None, card_width=5.4, buff=0.55,
-                 bevel=True, depth_3d=False):
-    """Side-by-side RTL comparison pair (first/right card lands on the right) with equalized heights."""
-    r_card = info_card(
-        right_title, subtitle=right_sub, accent=right_accent, width=card_width,
-        bevel=bevel, depth_3d=depth_3d,
-    )
-    l_card = info_card(
-        left_title, subtitle=left_sub, accent=left_accent, width=card_width,
-        bevel=bevel, depth_3d=depth_3d,
-    )
-    equalize_card_heights([r_card, l_card])
-    return Group(l_card, r_card).arrange(RIGHT, buff=buff, aligned_edge=UP)
-
-
 def _get_card_spec(card):
-    """Return the mutable shell spec dict for a `glass_card`, `info_card`, or `stat_card`, or None."""
-    for attr in ("_glass_spec", "_info_spec", "_stat_spec"):
+    """Return the mutable shell spec dict for a `glass_card`, `info_card`, `stat_card`, or `kpi_badge`."""
+    for attr in ("_glass_spec", "_info_spec", "_stat_spec", "_kpi_spec"):
         spec = getattr(card, attr, None)
         if spec is not None:
             return spec
@@ -429,14 +411,14 @@ def _get_card_spec(card):
 
 
 def _resize_card_height(card, target_h):
-    """Rebuild a `glass_card`, `info_card`, or `stat_card` shell IN-PLACE to `target_h` without re-rendering text."""
+    """Rebuild a `glass_card`, `info_card`, `stat_card`, or `kpi_badge` shell IN-PLACE to `target_h`."""
     spec = _get_card_spec(card)
     if not spec:
         return card
     content = getattr(card, "content", None)
     if content is None:
         return card
-    min_safe_h = float(content.height) + 0.20
+    min_safe_h = float(content.height) + (0.44 if spec.get("content_align") == "top" else 0.30)
     eff_h = max(float(target_h), min_safe_h)
     if abs(eff_h - float(spec["height"])) <= 1e-3:
         return card
@@ -445,6 +427,39 @@ def _resize_card_height(card, target_h):
     prev_top = float(card.get_top()[1])
     prev_cy = float(card.get_center()[1])
 
+    if spec.get("kind") == "kpi":
+        new_shell = RoundedRectangle(
+            corner_radius=spec["radius"],
+            width=spec["width"],
+            height=eff_h,
+            fill_color=spec["fill"],
+            fill_opacity=spec["opacity"],
+            stroke_color=spec.get("stroke_color", C.BORDER),
+            stroke_width=spec.get("stroke_width", 1.6),
+            stroke_opacity=spec.get("stroke_opacity", 0.55),
+        )
+        accent_strip = RoundedRectangle(
+            corner_radius=0.04,
+            width=0.085,
+            height=max(0.5, eff_h - spec["radius"] * 1.4),
+            fill_color=spec["accent"],
+            fill_opacity=1.0,
+            stroke_width=0,
+        )
+        accent_strip.move_to([new_shell.get_right()[0] - 0.10, new_shell.get_center()[1], 0])
+        content.move_to([
+            accent_strip.get_left()[0] - 0.28 - content.width / 2.0,
+            new_shell.get_center()[1],
+            0,
+        ])
+        card.submobjects = [new_shell, accent_strip, content]
+        card.shell = new_shell
+        card.accent_bar = accent_strip
+        card.content = content
+        spec["height"] = eff_h
+        card.shift([prev_cx - float(card.get_center()[0]), prev_cy - float(card.get_center()[1]), 0.0])
+        return card
+
     new_shell = _build_card_shell(
         spec["width"],
         eff_h,
@@ -452,7 +467,7 @@ def _resize_card_height(card, target_h):
         spec["fill"],
         spec["opacity"],
         spec["accent"],
-        bevel=spec.get("bevel", spec["accent_bar"] in ("top", "both")),
+        bevel=False,
         depth_3d=spec.get("depth_3d", False),
         accent_bar=spec["accent_bar"],
         stroke_color=spec.get("stroke_color", C.BORDER),
@@ -463,7 +478,7 @@ def _resize_card_height(card, target_h):
     z_content = 0.04 if spec.get("depth_3d", False) else 0.0
     cx = (shell_rect.get_right()[0] - spec["right_pad"] - content.width / 2.0) if spec["is_right"] else 0.0
     if spec.get("content_align") == "top":
-        top_pad = min(float(spec.get("top_pad", 0.20)), max(0.10, (eff_h - float(content.height)) / 2.0))
+        top_pad = max(0.24, min(float(spec.get("top_pad", 0.28)), (eff_h - float(content.height)) / 2.0))
         cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
     else:
         cy = 0.0
@@ -485,21 +500,39 @@ _resize_glass_card_height = _resize_card_height
 
 
 def equalize_card_heights(cards, target_height=None):
-    """Equalize shell heights across sibling `glass_card`/`info_card` instances in-place."""
-    resizable = [c for c in cards if _get_card_spec(c) is not None]
-    if len(resizable) < 2 and target_height is None:
-        return list(cards)
-    if not resizable:
-        return list(cards)
-    min_required = max(float(c.content.height) + 0.20 for c in resizable)
-    natural_h = max(float(_get_card_spec(c)["height"]) for c in resizable)
-    if target_height is not None:
-        eff_h = max(min_required, float(target_height))
-    else:
-        eff_h = max(min_required, natural_h)
-    for c in resizable:
-        _resize_card_height(c, eff_h)
-    return list(cards)
+    """Equalize heights across sibling `glass_card`, `info_card`, `stat_card`, `kpi_badge`,
+    and framed portrait/photo cards in-place."""
+    items = list(cards)
+    resizable = [c for c in items if _get_card_spec(c) is not None]
+    portraits = [
+        c for c in items
+        if _get_card_spec(c) is None and (hasattr(c, "portrait") or hasattr(c, "portrait_height"))
+    ]
+
+    if resizable:
+        if len(resizable) >= 2 or target_height is not None:
+            min_required = max(
+                float(c.content.height) + (0.44 if _get_card_spec(c).get("content_align") == "top" else 0.30)
+                for c in resizable
+            )
+            natural_h = max(float(_get_card_spec(c)["height"]) for c in resizable)
+            eff_h = max(min_required, float(target_height)) if target_height is not None else max(min_required, natural_h)
+            for c in resizable:
+                _resize_card_height(c, eff_h)
+
+    if len(portraits) >= 2 or (portraits and target_height is not None):
+        from components.realmedia import enforce_uniform_portrait_dimensions
+
+        portrait_mobs = [getattr(c, "portrait", c) for c in portraits]
+        p_h = float(target_height) if target_height is not None else max(float(p.height) for p in portrait_mobs)
+        p_w = max(float(p.width) for p in portrait_mobs)
+        enforce_uniform_portrait_dimensions(portrait_mobs, width=p_w, height=p_h)
+        for c in portraits:
+            if hasattr(c, "portrait") and hasattr(c, "caption"):
+                c.caption.next_to(c.portrait, DOWN, buff=0.14)
+                c.caption.align_to(c.portrait, RIGHT)
+
+    return items
 
 
 def _compact_card_padding(mob, min_pad_y=0.22):
@@ -558,7 +591,7 @@ def comparison_columns(
         min_height=eff_min_h,
         max_height=budget,
         opacity=opacity,
-        accent_bar="both",
+        accent_bar="right",
         aligned_edge=RIGHT,
         content_align="top",
     )
@@ -572,7 +605,7 @@ def comparison_columns(
         min_height=eff_min_h,
         max_height=budget,
         opacity=opacity,
-        accent_bar="both",
+        accent_bar="right",
         aligned_edge=RIGHT,
         content_align="top",
     )
@@ -732,140 +765,7 @@ def paper_sheet(width=8.6, height=5.4, tilt=0.0, lines=7, color=C.PAPER,
     return mob
 
 
-def decree_card(kicker, hero_prefix, hero_number,
-                secondary_prefix=None, secondary_number=None,
-                seal_text=None, seal_icon="shield-slash-fill",
-                kicker_icon=None, hero_emblem=None,
-                accent=GOLD, seal_accent=CORAL, width=10.6,
-                fill=C.SURFACE_CARD, opacity=0.90, radius=0.26):
-    """Architectural dark-indigo institutional decree card (100% relational RTL layout).
-
-    Returns a dict with named layers (`shell`, `meta`, `hero`, `seal`, `card`) so
-    still renders and word-cued animations can reveal each beat independently while
-    keeping zero guessed coordinates, generous padding, and WCAG 2.2 AA contrast.
-    """
-    inner_w = width - 1.10
-    eff_bg = alpha_composite_hex(fill, C.BG, opacity)
-    fg_main = ensure_contrast(CREAM, eff_bg)
-    fg_muted = ensure_contrast(C.TEXT_SOFT, eff_bg)
-    safe_accent = ensure_contrast(accent, eff_bg, large=True, fallbacks=(C.GOLD, C.BORDER, C.CREAM))
-    safe_accent_txt = ensure_contrast(accent, eff_bg)
-    safe_seal_accent = ensure_contrast(seal_accent, eff_bg, large=True, fallbacks=(C.CORAL, C.GOLD, C.CREAM))
-
-    # 1. Top RTL meta bar: primary issuer right (with optional duotone icon), secondary reference left
-    kicker_txt = fit_arabic_text(kicker, max_width=inner_w * 0.50, size=MIN_FONT_SIZE, color=safe_accent_txt, max_lines=2)
-    if kicker_icon:
-        k_ic = safe_deep_icon(kicker_icon, safe_accent, eff_bg, height=0.38)
-        kicker_mob = VGroup(kicker_txt, k_ic).arrange(RIGHT, buff=0.20)
-    else:
-        kicker_mob = kicker_txt
-    _fit_mob(kicker_mob, max_width=inner_w * 0.52, min_font_size=MIN_FONT_SIZE)
-
-    meta_items = [kicker_mob]
-    if secondary_prefix or secondary_number:
-        sec_parts = []
-        if secondary_number:
-            sec_parts.append(bignum(str(secondary_number), size=MIN_FONT_SIZE, color=ensure_contrast(SKY, eff_bg)))
-        if secondary_prefix:
-            sec_parts.append(fit_arabic_text(secondary_prefix, max_width=inner_w * 0.36, size=MIN_FONT_SIZE, color=fg_muted, max_lines=2))
-        sec_mob = VGroup(*sec_parts).arrange(RIGHT, buff=0.18)
-        _fit_mob(sec_mob, max_width=inner_w * 0.44, min_font_size=MIN_FONT_SIZE)
-        meta_items.append(sec_mob)
-    else:
-        sec_mob = None
-
-    top_rule_op = _safe_ui_opacity(safe_accent, eff_bg, 0.85)
-    top_rule = Line(
-        [-inner_w / 2, 0, 0], [inner_w / 2, 0, 0],
-        color=safe_accent, stroke_width=2.2, stroke_opacity=top_rule_op,
-    )
-
-    # 2. Indisputable center visual hero (RTL: optional medallion right, Arabic prefix middle, big numeral left)
-    hero_num = bignum(str(hero_number), size=168, color=safe_accent)
-    hero_word = big(hero_prefix, size=78, color=fg_main)
-    if hero_emblem:
-        med = emblem_medallion(hero_emblem, color=safe_accent, radius=0.68)
-        hero_mob = VGroup(hero_num, hero_word, med).arrange(RIGHT, buff=0.42)
-    else:
-        hero_mob = VGroup(hero_num, hero_word).arrange(RIGHT, buff=0.38)
-    _fit_mob(hero_mob, max_width=inner_w * 0.88, min_font_size=MIN_FONT_SIZE)
-
-    # 3. Bottom institutional status seal
-    seal_mob = None
-    bot_rule = None
-    if seal_text:
-        bot_rule_op = _safe_ui_opacity(safe_seal_accent, eff_bg, 0.92)
-        bot_rule = divider(color=safe_seal_accent, width=min(3.6, inner_w * 0.40),
-                           stroke_width=2.5, opacity=bot_rule_op, bg=eff_bg)
-        seal_mob = institutional_seal(
-            seal_text, accent=safe_seal_accent, icon_name=seal_icon,
-            size=40, pad_x=0.46, pad_y=0.18, max_width=inner_w * 0.70,
-        )
-
-    # Compute total card height relationally from measured sub-elements
-    meta_h = max(kicker_mob.height, sec_mob.height if sec_mob else 0)
-    seal_h = (bot_rule.height + 0.18 + seal_mob.height) if seal_mob else 0.0
-    total_h = max(4.10, 0.36 + meta_h + 0.20 + 0.26 + hero_mob.height + 0.24 + seal_h + 0.34)
-
-    # Architectural glass backing + drop shadow + crisp top accent bar
-    shadow = RoundedRectangle(
-        corner_radius=radius, width=width + 0.08, height=total_h + 0.08,
-        fill_color=C.BG_VOID, fill_opacity=0.62, stroke_width=0,
-    ).shift([0.12, -0.14, 0])
-    border_op = max(
-        _safe_ui_opacity(safe_accent, eff_bg, 0.95),
-        _safe_ui_opacity(safe_accent, C.BG, 0.95),
-    )
-    bg = RoundedRectangle(
-        corner_radius=radius, width=width, height=total_h,
-        fill_color=fill, fill_opacity=opacity,
-        stroke_color=safe_accent, stroke_width=2.8, stroke_opacity=border_op,
-    )
-    top_accent = RoundedRectangle(
-        corner_radius=0.04, width=width * 0.94, height=0.075,
-        fill_color=safe_accent, fill_opacity=1.0, stroke_width=0,
-    )
-    top_accent.move_to([0, bg.get_top()[1] - 0.055, 0])
-    shell = Group(shadow, bg, top_accent)
-
-    # Position inner layers strictly relative to bg edges
-    meta_y = bg.get_top()[1] - 0.44 - meta_h / 2
-    kicker_mob.move_to([bg.get_right()[0] - 0.56 - kicker_mob.width / 2, meta_y, 0])
-    if sec_mob is not None:
-        sec_mob.move_to([bg.get_left()[0] + 0.56 + sec_mob.width / 2, meta_y, 0])
-    top_rule.move_to([0, meta_y - meta_h / 2 - 0.22, 0])
-
-    # Place hero and bottom seal relationally inside the remaining body band
-    if seal_mob is not None:
-        body = Group(hero_mob, bot_rule, seal_mob)
-        hero_mob.move_to([0, top_rule.get_center()[1] - 0.30 - hero_mob.height / 2, 0])
-        bot_rule.next_to(hero_mob, DOWN, buff=0.28)
-        bot_rule.set_x(0)
-        seal_mob.next_to(bot_rule, DOWN, buff=0.26)
-        seal_mob.set_x(0)
-        # Center body vertically between top_rule and bottom edge
-        avail_top = top_rule.get_center()[1] - 0.16
-        avail_bot = bg.get_bottom()[1] + 0.24
-        target_cy = (avail_top + avail_bot) / 2
-        body.shift(UP * (target_cy - body.get_center()[1]))
-    else:
-        avail_top = top_rule.get_center()[1] - 0.16
-        avail_bot = bg.get_bottom()[1] + 0.24
-        hero_mob.move_to([0, (avail_top + avail_bot) / 2, 0])
-
-    meta_group = Group(*meta_items, top_rule)
-    seal_group = Group(bot_rule, seal_mob) if seal_mob is not None else Group()
-    card = Group(shell, meta_group, hero_mob, seal_group)
-    return {
-        "card": card,
-        "shell": shell,
-        "meta": meta_group,
-        "hero": hero_mob,
-        "seal": seal_group,
-    }
-
-
 __all__ = [
-    "info_card", "glass_card", "stat_card", "compare_card", "comparison_columns",
-    "equalize_card_heights", "framed_labeled_photo", "paper_sheet", "decree_card",
+    "info_card", "glass_card", "stat_card", "comparison_columns",
+    "equalize_card_heights", "framed_labeled_photo", "paper_sheet",
 ]

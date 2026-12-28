@@ -382,7 +382,7 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
     return Group(outer, inner, content)
 
 
-def hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill=C.SHADOW, opacity=0.90):
+def _hero_plaque(mob, color, pad_x=0.42, pad_y=0.30, fill=C.SHADOW, opacity=0.90):
     """Near-opaque plaque measured from hero group so text never sits raw on busy photos."""
     eff_bg = alpha_composite_hex(fill, C.BG, opacity)
     safe_border = _ui_color(color, eff_bg)
@@ -406,18 +406,7 @@ def bottom_note(text, y, color=SKY, max_width=10.9, size=56):
     safe_border = _ui_color(color, C.SHADOW)
     note = fit_arabic_text(text, max_width=max_width, size=size, color=fg, bg=C.SHADOW, max_lines=2)
     note.move_to([0, y, 0])
-    return hero_plaque(note, safe_border, pad_x=0.45, pad_y=0.20)
-
-
-def secondary_lines(lines, color=GOLD, max_width=4.5, size=54, text_color=CREAM, buff=0.16,
-                    aligned_edge=RIGHT):
-    """Stacked cream qualifier lines keeping readable effective size (>= 38pt), right-aligned by default."""
-    safe_text = _text_color(text_color, C.BG)
-    mob = VGroup(*[big(t, size=size, color=safe_text, bg=C.BG) for t in lines]).arrange(
-        DOWN, buff=buff, aligned_edge=aligned_edge
-    )
-    _fit_mob(mob, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-    return mob
+    return _hero_plaque(note, safe_border, pad_x=0.45, pad_y=0.20)
 
 
 def icon_label_block(
@@ -647,26 +636,26 @@ def kpi_badge(
     badge.shell = shell
     badge.accent_bar = accent_strip
     badge.content = inner
+    badge._kpi_spec = {
+        "kind": "kpi",
+        "width": w,
+        "height": h,
+        "radius": radius,
+        "fill": fill,
+        "opacity": opacity,
+        "accent": safe_accent,
+        "stroke_color": C.BORDER,
+        "stroke_width": 1.6,
+        "stroke_opacity": border_op,
+    }
     return badge
-
-
-def arabic_question(size=235, color=GOLD, bg=C.BG):
-    """Standalone Arabic hero ؟ extracted from Arabic context to match headline glyphs."""
-    safe_color = _text_color(color, bg) if bg is not None else color
-    glyph = ar("ه؟", size=size, color=safe_color).submobjects[0]
-    return VGroup(glyph).move_to([0, 0, 0])
 
 
 def qmark(size=120, color=GOLD, bg=C.BG):
     """Mirrored Arabic ؟ rendered strictly in Noto Kufi Arabic via Arabic shaping context."""
-    return arabic_question(size=size, color=color, bg=bg)
-
-
-def badge_clear(badge, host, clearance=0.18, y=None):
-    """Place a badge wholly OUTSIDE its host's right edge by >= clearance."""
-    x = host.get_right()[0] + clearance + badge.width / 2
-    badge.move_to([x, host.get_top()[1] if y is None else y, 0])
-    return badge
+    safe_color = _text_color(color, bg) if bg is not None else color
+    glyph = ar("ه؟", size=size, color=safe_color).submobjects[0]
+    return VGroup(glyph).move_to([0, 0, 0])
 
 
 def divider(color=GOLD, width=1.35, stroke_width=5, opacity=0.9, bg=None):
@@ -697,21 +686,6 @@ def emblem_medallion(icon_name, color=GOLD, radius=0.68, fill=C.SURFACE,
     return VGroup(outer, inner, ic)
 
 
-def icon_divider(icon_name, color=GOLD, width=4.4, icon_height=0.46,
-                 stroke_width=3.5, opacity=0.92, buff=0.28, bg=None):
-    """Split horizontal gold hairline rule flanking a centered duotone icon."""
-    eff_bg = C.BG if bg is None else bg
-    safe_color = _ui_color(color, eff_bg)
-    safe_op = _dark_ui_opacity(safe_color, opacity, bg=bg)
-    ic = deep_icon(icon_name, safe_color, height=icon_height, bg=eff_bg)
-    arm_w = max(0.55, (width - ic.width - 2 * buff) / 2)
-    left_arm = Line([-arm_w / 2, 0, 0], [arm_w / 2, 0, 0],
-                    color=safe_color, stroke_width=stroke_width, stroke_opacity=safe_op)
-    right_arm = Line([-arm_w / 2, 0, 0], [arm_w / 2, 0, 0],
-                     color=safe_color, stroke_width=stroke_width, stroke_opacity=safe_op)
-    return VGroup(left_arm, ic, right_arm).arrange(RIGHT, buff=buff)
-
-
 __all__ = [
     "REPO_ROOT", "ICONS", "FA", "BRANDS",
     "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
@@ -720,7 +694,6 @@ __all__ = [
     "icon", "deep_icon", "safe_deep_icon", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "fit_arabic_text",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
-    "hero_plaque", "bottom_note", "secondary_lines", "icon_label_block", "icon_label_list", "kpi_badge",
-    "arabic_question", "qmark",
-    "badge_clear", "divider", "emblem_medallion", "icon_divider",
+    "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge",
+    "qmark", "divider", "emblem_medallion",
 ]
