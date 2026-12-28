@@ -80,7 +80,6 @@ class S31Accounts2025(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "سعر بيع المركزي للمصارف",
-            kicker="أساس التحويل المالي",
             accent=GOLD,
             title_size=46,
         )
@@ -143,7 +142,6 @@ class S32OilShare(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "النفط يغطي أغلب الإيرادات",
-            kicker="مقارنة إيرادات الدولة",
             accent=GOLD,
             title_size=42,
         )
@@ -213,7 +211,6 @@ class S33NonOilTotal(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الإيرادات غير النفطية والمقارنة",
-            kicker="تحويل بسعر المركزي",
             accent=TEAL,
             title_size=44,
         )
@@ -291,7 +288,6 @@ class S33bHalfOilDay(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أقل من نصف يوم نفطي واحد",
-            kicker="مقارنة بالمليون دولار",
             accent=GOLD,
             title_size=42,
         )
@@ -342,7 +338,6 @@ class S34CustomsAlone(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الكمارك وحدها العتبة الأولى",
-            kicker="إيرادات الكمارك المنقولة",
             accent=GOLD,
             title_size=44,
         )
@@ -402,7 +397,7 @@ class S35FarFromSecond(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "s35_digital_vs_oil_gap.jpg",
             focus=(0.5, 0.45),
-            darken=0.46,
+            darken=0.38,
             tint=0.34,
             sat=0.60,
             blur=3.4,
@@ -412,7 +407,6 @@ class S35FarFromSecond(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الفجوة عن عتبة الكمارك",
-            kicker="مقارنة بملايين الدولارات",
             accent=GOLD,
             title_size=46,
         )
@@ -486,7 +480,6 @@ class S36WhyMinistry(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "عائد مفيد.. لكنه ليس الثاني",
-            kicker="خلاصة اختبار الحساب",
             accent=GOLD,
             title_size=42,
         )
