@@ -283,7 +283,7 @@ class S91DraftOnly(ShotScene):
 
 
 class S92NoDate(ShotScene):
-    """True-3D `radial_gauge_3d` unannounced-deadline emblem paired with clean RTL status cards (zero manual bar)."""
+    """True-3D `radial_gauge_3d` 0% empty-track emblem with flat un-tilted Arabic subtitle + unified RTL status stack."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -301,15 +301,15 @@ class S92NoDate(ShotScene):
         deadline_gauge = frame_3d_safe(
             radial_gauge_3d(
                 0.0,
-                outer_radius=1.12,
-                inner_radius=0.76,
-                depth=0.32,
+                outer_radius=1.22,
+                inner_radius=0.84,
+                depth=0.34,
                 color=CORAL,
                 center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
                 subtitle="الإقرار الآن",
-                label_size=46,
-                subtitle_size=42,
-                tilt_deg=(18, 12),
+                label_size=48,
+                subtitle_size=40,
+                tilt_deg=(18, 0),
             )
         )
         status_badge = kpi_badge(
@@ -319,7 +319,7 @@ class S92NoDate(ShotScene):
             icon_name="calendar-x-fill",
             value_size=46,
             label_size=38,
-            width=5.20,
+            width=5.40,
             opacity=0.84,
         )
         note_card = glass_card(
@@ -327,12 +327,12 @@ class S92NoDate(ShotScene):
             accent=GOLD,
             icon_name="file-earmark-x-fill",
             width=5.40,
-            min_height=0.95,
+            min_height=1.15,
             title_size=38,
             opacity=0.82,
         )
-        right_col = Group(status_badge, note_card).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
-        g.place_in_body(rtl_row(right_col, deadline_gauge, buff=0.32), header_mob=hdr, gap=0.18)
+        right_col = Group(status_badge, note_card).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        g.place_in_body(rtl_row(right_col, deadline_gauge, buff=0.48), header_mob=hdr, gap=0.22)
 
         cine(
             self,

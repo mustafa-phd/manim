@@ -6,6 +6,7 @@ icon in S124EndBridge with styled `icon_badge`, and preserves YouTube End-Screen
 from __future__ import annotations
 
 from episode_facts import (
+    FEASIBILITY_STUDY_PAGES_AR,
     REPORTED_SAVINGS_AR,
     RESEARCH_AUTHORITY_STAFF_2015_AR,
     SCIENCE_MERGER_YEAR_AR,
@@ -15,6 +16,7 @@ from manim import DOWN, RIGHT, UP, Group, Wiggle
 
 from chapters._helpers import (
     CH11_PLATES,
+    ar,
     ar_numbered_list,
     cine_linear_hud as cine,
     cue_word_timestamps as _cue_word_timestamps,
@@ -41,6 +43,7 @@ from pipeline.common import (
     TEAL,
     VIOLET,
     clamp_safe,
+    label_plate,
 )
 
 CREAM = C.CREAM
@@ -107,7 +110,7 @@ class S111ThreeTests(ShotScene):
 
 
 class S112FeasibilityStudy(ShotScene):
-    """Two document cards (133-page study vs June 2026 feasibility) above demands strip."""
+    """Two subject-matched document cards (reported 133-page study vs June 2026 feasibility) above demands strip."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -122,23 +125,23 @@ class S112FeasibilityStudy(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=52)
         doc_r = framed_labeled_photo(
-            "s112_draft_law_signing.jpg",
-            "دراسة 133 صفحة",
+            "s112_feasibility_133_pages.jpg",
+            f"{FEASIBILITY_STUDY_PAGES_AR} (منقولة)",
             width=5.20,
             height=2.30,
             accent=TEAL,
-            focal=(0.55, 0.45),
+            focal=(0.50, 0.50),
             darken=0.85,
             pad_x=0.18,
             photo_factory=photo_card,
         )
         doc_l = framed_labeled_photo(
-            "s112_feasibility_133_pages.jpg",
+            "s112_draft_law_signing.jpg",
             "جدوى حزيران 2026",
             width=5.20,
             height=2.30,
             accent=CORAL,
-            focal=(0.50, 0.50),
+            focal=(0.55, 0.45),
             darken=0.85,
             pad_x=0.18,
             photo_factory=photo_card,
@@ -421,7 +424,7 @@ class S117bHundredDayRequirements(ShotScene):
 
 
 class S118TransparentAccount(ShotScene):
-    """$150M savings audit with clean SMPTE top margin & right-aligned audit criteria."""
+    """$150M savings audit with subject-matched 4K dollar cash photo, unified heights, and bulleted audit criteria."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -435,29 +438,34 @@ class S118TransparentAccount(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=54)
+        audit_card = glass_card(
+            "بلا منهجية",
+            bullets=[
+                "ما تعريف الثانية؟",
+                "سنوي أم مرة واحدة؟",
+                "أين كشف المنهجية؟",
+            ],
+            accent=CORAL,
+            icon_name="calculator-fill",
+            width=6.25,
+            min_height=3.20,
+            title_size=38,
+            body_size=38,
+            opacity=0.84,
+            content_align="top",
+        )
         cash_card = framed_labeled_photo(
-            "s118_savings_150m_dollars.jpg",
+            "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
             REPORTED_SAVINGS_AR,
-            width=4.65,
-            height=2.95,
+            width=4.55,
+            height=float(audit_card.height),
             accent=GOLD,
             focal=(0.5, 0.45),
-            darken=0.95,
+            darken=0.92,
             pad_x=0.18,
             photo_factory=photo_card,
         )
-        audit_card = glass_card(
-            "بلا منهجية",
-            body="تعريف الثانية بعد النفط؟ سنوي أم مرة؟ ووين الكشف؟",
-            accent=CORAL,
-            icon_name="calculator-fill",
-            width=6.05,
-            min_height=2.60,
-            title_size=38,
-            body_size=38,
-            opacity=0.82,
-        )
-        g.place_in_body(rtl_row(audit_card, cash_card, buff=0.32), header_mob=hdr, gap=0.22)
+        g.place_in_body(rtl_row(audit_card, cash_card, buff=0.28), header_mob=hdr, gap=0.22)
         cine(self, p, hdr, [(cash_card, "grow"), (audit_card, "rise")], **_hdr_kw(g, hdr))
 
 
@@ -560,7 +568,7 @@ class S121SubscribeReturn(ShotScene):
 
 
 class S121aBudgetVotePostponed(ShotScene):
-    """Dated update comparison: Saturday 26 Dec -> Tuesday 29 Dec 2026."""
+    """Dated vote-shift diagram: Saturday 26 Dec -> Tuesday 29 Dec 2026 with directional shift indicator."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -573,43 +581,51 @@ class S121aBudgetVotePostponed(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("تأجّل التصويت إلى الثلاثاء", accent=GOLD, title_size=52)
-        right_col = glass_card(
-            "السبت 26",
-            body="كانون الأول — موعد التصويت السابق ولم يُحسم بعد",
+        prev_date = kpi_badge(
+            "26",
+            "كانون الأول",
+            sublabel="السبت",
             accent=CORAL,
             icon_name="calendar-x-fill",
-            width=5.45,
-            min_height=2.45,
-            title_size=38,
-            body_size=38,
-            opacity=0.82,
-            content_align="top",
+            value_size=50,
+            label_size=38,
+            width=4.65,
+            opacity=0.84,
         )
-        left_col = glass_card(
-            "الثلاثاء 29",
-            body="كانون الأول — الموعد المؤجل الجديد بانتظار الإقرار",
+        next_date = kpi_badge(
+            "29",
+            "كانون الأول",
+            sublabel="الثلاثاء",
             accent=GOLD,
             icon_name="calendar-event-fill",
-            width=5.45,
-            min_height=2.45,
-            title_size=38,
-            body_size=38,
-            opacity=0.82,
-            content_align="top",
+            value_size=50,
+            label_size=38,
+            width=4.65,
+            opacity=0.84,
         )
-        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
-        g.place_in_body(cols, header_mob=hdr, gap=0.22)
+        equalize_card_heights([prev_date, next_date])
+        shift_arrow = icon_badge("arrow-left", GOLD, size=0.80, shape="circle", stroke_width=2.6)
+        dates_row = rtl_row(prev_date, shift_arrow, next_date, buff=0.24)
+        status_note = label_plate(
+            ar("تأجيل التصويت بانتظار الحسم البرلماني", size=38, color=SKY),
+            color=SKY,
+            pad_x=0.30,
+            pad_y=0.12,
+            opacity=0.86,
+        )
+        body = Group(dates_row, status_note).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "rise"), (left_col, "pop")],
+            [(prev_date, "rise"), (shift_arrow, "pop"), (next_date, "pop"), (status_note, "rise")],
             **_hdr_kw(g, hdr),
         )
 
 
 class S121bWhoPaysWhoBenefits(ShotScene):
-    """Closing verdict: who pays vs who benefits unless the three tests pass."""
+    """Closing balance diagram: who pays vs who benefits, anchored by the three-test condition strip."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -625,35 +641,49 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         hdr = g.header_zone("منو يدفع ومنو يستفيد؟", accent=GOLD, title_size=52)
         right_col = glass_card(
             "منو يدفع؟",
-            body="أنت — رسوم الطلبات وكلفة التشكيلات بالموازنة",
+            bullets=[
+                "رسوم الخدمات",
+                "كلفة الموازنة",
+            ],
             accent=CORAL,
             icon_name="wallet-fill",
-            width=5.45,
-            min_height=2.45,
+            width=5.35,
+            min_height=2.25,
             title_size=38,
             body_size=38,
-            opacity=0.82,
+            opacity=0.84,
             content_align="top",
         )
         left_col = glass_card(
             "منو يستفيد؟",
-            body="تثبيت تشكيلات ومناصب — وأنت إذا نجحت الاختبارات",
+            bullets=[
+                "تشكيلات ومناصب",
+                "المواطن عند التنفيذ",
+            ],
             accent=VIOLET,
             icon_name="building-fill",
-            width=5.45,
-            min_height=2.45,
+            width=5.35,
+            min_height=2.25,
             title_size=38,
             body_size=38,
-            opacity=0.82,
+            opacity=0.84,
             content_align="top",
         )
-        cols = card_row([right_col, left_col], buff=0.32, aligned_edge=UP, rtl=True)
-        g.place_in_body(cols, header_mob=hdr, gap=0.22)
+        cols = card_row([right_col, left_col], buff=0.26, aligned_edge=UP, rtl=True)
+        condition_strip = label_plate(
+            ar("المعيار: الحساب · القانون · الموبايل", size=38, color=GOLD),
+            color=GOLD,
+            pad_x=0.34,
+            pad_y=0.12,
+            opacity=0.86,
+        )
+        body = Group(cols, condition_strip).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.20)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "rise"), (left_col, "pop")],
+            [(right_col, "rise"), (left_col, "rise"), (condition_strip, "pop")],
             **_hdr_kw(g, hdr),
         )
 

@@ -80,7 +80,7 @@ class S54NotFromZero(ShotScene):
 
 
 class S55SevenDirectorates(ShotScene):
-    """Seven work fields organized into three height-equalized RTL glass cards + mid-video re-hook."""
+    """Seven work fields organized into three height-equalized bulleted RTL glass cards + mid-video re-hook."""
 
     def construct(self):
         p = plate("s55_seven_directorates_org.jpg", darken=0.40, tint=0.52)
@@ -93,35 +93,38 @@ class S55SevenDirectorates(ShotScene):
         cards = [
             glass_card(
                 "المالية",
-                body="الاقتصاد · المدفوعات · الحوكمة",
+                bullets=["الاقتصاد", "المدفوعات", "الحوكمة"],
                 accent=TEAL,
                 icon_name="cash-coin",
                 width=3.55,
-                min_height=2.45,
+                min_height=2.85,
                 title_size=38,
                 body_size=38,
+                opacity=0.82,
                 content_align="top",
             ),
             glass_card(
                 "التقنية",
-                body="الذكاء الاصطناعي · الابتكار",
+                bullets=["الذكاء", "الابتكار"],
                 accent=SKY,
                 icon_name="cpu-fill",
                 width=3.55,
-                min_height=2.45,
+                min_height=2.85,
                 title_size=38,
                 body_size=38,
+                opacity=0.82,
                 content_align="top",
             ),
             glass_card(
                 "الحماية",
-                body="الأمن السيبراني · البيانات",
+                bullets=["السيبراني", "البيانات"],
                 accent=CORAL,
                 icon_name="shield-lock-fill",
                 width=3.55,
-                min_height=2.45,
+                min_height=2.85,
                 title_size=38,
                 body_size=38,
+                opacity=0.82,
                 content_align="top",
             ),
         ]
@@ -242,7 +245,7 @@ class S57StaffWithoutAssets(ShotScene):
 
 
 class S59WhereFrom(ShotScene):
-    """Five transferred bodies grouped by their three institutional origins in equalized RTL cards."""
+    """Five transferred bodies grouped by their three institutional origins in equalized bulleted RTL cards."""
 
     def construct(self):
         p = plate("ch11_14/baghdad_skyline.jpg", darken=0.42, tint=0.46)
@@ -255,35 +258,38 @@ class S59WhereFrom(ShotScene):
         cards = [
             glass_card(
                 "الوزراء",
-                body="مكتب الوزراء · التحول والأمن",
+                bullets=["مكتب الوزراء", "التحول والأمن"],
                 accent=TEAL,
                 icon_name="building-fill",
                 width=3.55,
-                min_height=2.35,
+                min_height=2.70,
                 title_size=38,
                 body_size=38,
+                opacity=0.82,
                 content_align="top",
             ),
             glass_card(
                 "الأمن",
-                body="الأمن القومي · الجغرافية",
+                bullets=["الأمن القومي", "الجغرافية"],
                 accent=SKY,
                 icon_name="geo-alt-fill",
                 width=3.55,
-                min_height=2.35,
+                min_height=2.70,
                 title_size=38,
                 body_size=38,
+                opacity=0.82,
                 content_align="top",
             ),
             glass_card(
                 "التعليم",
-                body="التعليم العالي · البحث العلمي",
+                bullets=["التعليم العالي", "البحث العلمي"],
                 accent=GOLD,
                 icon_name="mortarboard-fill",
                 width=3.55,
-                min_height=2.35,
+                min_height=2.70,
                 title_size=38,
                 body_size=38,
+                opacity=0.82,
                 content_align="top",
             ),
         ]
