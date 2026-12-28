@@ -670,7 +670,7 @@ class S98Instructions2025(ShotScene):
         ghost_viz = Group(ghost_box, ghost_row)
 
         l_ttl = fit_arabic_text("الوزارة الجديدة", max_width=4.45, size=38, color=CORAL, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-        l_body = ar_paragraph("ما چانت موجودة وقت صدور التعليمات", max_width=4.45, size=38, color=CREAM)
+        l_body = ar_paragraph("لم تكن موجودة وقت صدور التعليمات", max_width=4.45, size=38, color=CREAM)
         left_col = rtl_stack(ghost_viz, l_ttl, l_body, buff=0.20, aligned_edge=RIGHT)
 
         cols = rtl_row(right_col, divider, left_col, buff=0.58, aligned_edge=UP)

@@ -935,7 +935,7 @@ class S120CommentsQuestion(ShotScene):
         )
         mob_ic = icon_badge("phone-fill", TEAL, size=0.72, shape="rounded", fill=C.BG_DEEP, stroke_width=2.0)
         sub_cta = ar_paragraph(
-            "گولولنا اسمها بالتعليقات، ونختبرها گدامكم بالموبايل",
+            "اكتبولنا اسمها بالتعليقات، ونختبرها أمامكم بالموبايل",
             max_width=9.00,
             size=38,
             color=CREAM,
@@ -1321,7 +1321,7 @@ class S124EndBridge(ShotScene):
             z_index=-10,
         )
 
-        promise_main = fit_width(big("نختبر المعاملة من الموبايل، گدامكم", size=58, color=CREAM), 9.4)
+        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=58, color=CREAM), 9.4)
         promise_main.to_edge(UP, buff=0.76)
         promise_main.align_to([5.69, 0, 0], RIGHT)
         clamp_safe(promise_main)
@@ -1365,7 +1365,7 @@ class S124EndBridge(ShotScene):
         active_duration = 0.0
 
         word_ts = _bridge_word_timestamps(
-            scene, getattr(promise_main, "source_text", "نختبر المعاملة من الموبايل، گدامكم"), 0.75
+            scene, getattr(promise_main, "source_text", "نختبر المعاملة من الموبايل، أمامكم"), 0.75
         )
         scene.play(
             write_rtl(promise_main, word_timestamps=word_ts, total_duration=0.75),
