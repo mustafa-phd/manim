@@ -177,8 +177,8 @@ _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 # Strict remote photo resolution, streaming size cap & Content-Type gates (native 4K minimum)
 MIN_REMOTE_WIDTH = 3840
 MIN_REMOTE_HEIGHT = 2160
-MIN_MANIFEST_NATIVE_WIDTH = 1920
-MIN_MANIFEST_NATIVE_HEIGHT = 1080
+MIN_MANIFEST_NATIVE_WIDTH = 3840
+MIN_MANIFEST_NATIVE_HEIGHT = 2160
 MIN_REMOTE_ASPECT = 1.25
 MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
 MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
@@ -271,6 +271,12 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     # Foreign currencies, corporate hardware brands, and foreign protest banners
     "indian rupee", "reserve bank of india", "korean won", "chinese yuan", "renminbi",
     "russian ruble", "mexican peso", "euro banknote", "pound sterling", "us dollar bill",
+    "dollar bills", "one hundred dollar", "100 dollar bill", "twenty dollar bill",
+    "benjamin franklin", "federal reserve note", "united states dollar", "american dollar",
+    "bank of england", "british pound", "swiss franc", "canadian dollar", "australian dollar",
+    "turkish lira", "saudi riyal", "uae dirham", "kuwaiti dinar", "jordanian dinar",
+    "egyptian pound", "iranian rial", "foreign currency", "foreign banknote",
+    "euro note", "euro notes", "euro coin", "euro coins", "usd bill", "usd bills",
     "dell", "cern data centre", "cern computer centre",
     "protest banner", "demonstration sign", "strike banner", "picket sign",
 )
@@ -280,6 +286,11 @@ EDITORIAL_DENYLIST_REGEXES = (
     re.compile(
         r"\b(?:grave(?:s|yard)?|battle(?:s|field)?|navy|army|military|"
         r"soldier(?:s)?|weapon(?:s|ry)?|gun(?:s)?|tank(?:s)?)\b",
+        re.IGNORECASE,
+    ),
+    # Foreign currency banknote captions (e.g., "100 USD", "50 US dollars", "$100 bill")
+    re.compile(
+        r"(?:\$\s*(?:1|5|10|20|50|100)\s*bills?|\b(?:1|5|10|20|50|100)\s*(?:usd|us\s+dollars?)\b)",
         re.IGNORECASE,
     ),
     # Pre-1980 vintage / historical archival years (sparing pixel widths like 1920px / 1920x1080)
@@ -298,197 +309,50 @@ QUERY_STOPWORDS = frozenset({
     "small", "large", "open", "closed", "front", "back", "side", "top",
 })
 
-# Semantic theme library: logical stem -> (search query, Arabic shot context, visual motif, accent RGB, transparent)
-THEME_LIBRARY = {
-    "baghdad_night": ("Baghdad night skyline Tigris bridge", "بغداد ليلاً وجسور دجلة — خلفية الفصول والمؤشر", "skyline", GOLD_RGB, False),
-    "baghdad_clean": ("Baghdad night bridge river lights", "جسر بغداد ليلاً خلف عداد مؤشر GTMI", "skyline", SKY_RGB, False),
-    "baghdad_skyline": ("Baghdad city skyline architecture Iraq", "أفق بغداد ومؤسسات الدولة", "skyline", GOLD_RGB, False),
-    "baghdad_nasa": ("Baghdad Iraq satellite night lights NASA", "صورة فضائية لبغداد ليلاً", "orbital", SKY_RGB, False),
-    "baghdad_path": ("Baghdad street architecture walkway", "مسار الزمن في بغداد", "arch", GOLD_RGB, False),
-    "baghdad_arches_fix2": ("Baghdad arches historic architecture Iraq", "أقواس بغداد التراثية — عقبات التطبيق", "arch", CORAL_RGB, False),
-    "baghdad_medical": ("Baghdad medical city building architecture", "مدينة الطب ومشاريع الإعمار", "skyline", TEAL_RGB, False),
-    "baghdad_view_crop": ("Baghdad aerial view cityscape Iraq", "مشهد عام لبغداد — الجهات الموزعة", "skyline", VIOLET_RGB, False),
-    "dawn_baghdad": ("Baghdad sunrise dawn Tigris river", "فجر بغداد — المعيار والاختبارات", "skyline", GOLD_RGB, False),
-    "bridge_night": ("suspension bridge night river lights", "جسر ليلي مضاء — ثلاثة اختبارات", "skyline", TEAL_RGB, False),
-    "ziggurat": ("Ziggurat of Ur Nasiriyah Sumerian temple facade", "زقورة أور — بوابة أور والخدمات الحكومية", "ziggurat", GOLD_RGB, False),
-    "ziggurat_first": ("Ziggurat of Ur Mesopotamia heritage", "أور وبداية الكتابة والدولة الرقمية", "ziggurat", GOLD_RGB, False),
-    "cuneiform": ("Sumerian cuneiform clay tablet Mesopotamia", "ألواح الطين والكتابة المسمارية", "tablet", GOLD_RGB, False),
-    "mutanabbi": ("Mutanabbi Street Baghdad Iraq market", "شارع المتنبي والأسواق البغدادية", "market", GOLD_RGB, False),
-    "mutanabbi_backs": ("crowd walking street market Baghdad", "المواطنون والموظفون في الشارع العراقي", "market", SKY_RGB, False),
-    "mutanabbi_market": ("traditional market street Baghdad Iraq", "السوق المحلي وأصحاب المشاريع الصغيرة", "market", GOLD_RGB, False),
-    "market_baghdad": ("local bazaar market shops Iraq", "السوق العراقي وحركة البيع اليومية", "market", TEAL_RGB, False),
-    "kirkuk_bazaar": ("bazaar market stalls Iraq commerce", "السوق التجاري وحساب التجارة الإلكترونية", "market", GOLD_RGB, False),
-    "kirkuk_bazaar2": ("traditional commercial market Iraq", "المتاجر الصغيرة وتكاليف التوصيل", "market", CORAL_RGB, False),
-    "antar_square": ("Baghdad square monument city traffic", "ساحة بغدادية — دمج الوزارات 2015", "skyline", CORAL_RGB, False),
-    "greenzone": ("Baghdad government district architecture", "المنطقة الخضراء ومقر مجلس الوزراء", "skyline", SKY_RGB, False),
-    "univ_gate_baghdad": ("University of Baghdad campus architecture", "بوابة الجامعة — احتجاجات هيئة البحث العلمي", "arch", CORAL_RGB, False),
-    "amman": ("Amman Jordan skyline night architecture", "عمّان — نموذج وزارة الاقتصاد الرقمي والريادة", "skyline", TEAL_RGB, False),
-    "riyadh": ("Riyadh Saudi Arabia skyline night", "الرياض — مقارنة مؤشر نضج الحكومة الرقمية", "skyline", SKY_RGB, False),
-    "servers_corridor": ("data center server racks corridor blue lights", "ممر خوادم السحابة الوطنية ومراكز البيانات", "servers", SKY_RGB, False),
-    "servers_noir": ("dark server room network rack lights", "خوادم مراكز البيانات والسيادة الرقمية", "servers", VIOLET_RGB, False),
-    "servers_cern": ("computing data center server hall", "البنية التحتية السحابية ومراكز المعالجة", "servers", TEAL_RGB, False),
-    "servers_cables": ("network switch ethernet cables data center", "كابلات الربط الشبكي بين الدوائر", "servers", SKY_RGB, False),
-    "datacenter": ("modern data center server room", "مركز البيانات الوطني والتحول الرقمي", "servers", SKY_RGB, False),
-    "datacenter2": ("server infrastructure rack technology", "البنية التقنية للوزارة والعقبات", "servers", VIOLET_RGB, False),
-    "ethernet": ("network ethernet fiber optic cables", "شبكات الاتصال والربط المؤسسي", "network", TEAL_RGB, False),
-    "ethernet_fix2": ("fiber optic network cables closeup", "الربط الشبكي بين الدوائر الحكومية", "network", SKY_RGB, False),
-    "cables": ("fiber optic cables telecommunication", "كابلات الشبكات وربط البيانات", "network", TEAL_RGB, False),
-    "telecom_mast_sunset": ("telecommunications tower antenna sunset", "برج اتصالات — صلاحيات الاتصالات والوزارة", "network", GOLD_RGB, False),
-    "earth_night": ("Earth at night city lights space NASA", "الكرة الأرضية ليلاً — التطبيقات والبوابات العالمية", "orbital", SKY_RGB, False),
-    "oil": ("oil refinery night lights industrial", "قطاع النفط ومصدر الإيرادات الرئيسي", "industrial", GOLD_RGB, False),
-    "oilfield": ("oil pumpjack field industrial sunset", "حقول النفط — 88% من إيرادات الدولة", "industrial", GOLD_RGB, False),
-    "steel": ("steel industrial manufacturing plant", "الصناعة والتصنيع في السيرة الحكومية", "industrial", SKY_RGB, False),
-    "portcrane": ("shipping port gantry cranes containers", "موانئ وكمارك — الإيرادات غير النفطية", "industrial", TEAL_RGB, False),
-    "terminal_cranes": ("container terminal port cranes sunset", "محطة حاويات — مقارنة حجم التجارة الإلكترونية", "industrial", GOLD_RGB, False),
-    "crane_night": ("port crane industrial night lights", "منشآت الدولة والمناصب قبل الميزانية", "industrial", CORAL_RGB, False),
-    "container_lift": ("shipping container crane port logistics", "حاوية شحن — إيرادات الكمارك 2.6 تريليون", "industrial", SKY_RGB, False),
-    "delivery_boxes": ("courier holding cardboard delivery parcels", "طرود التوصيل وتكلفة رسوم التطبيقات", "commerce", GOLD_RGB, False),
-    "boxes": ("cardboard shipping parcels warehouse", "صناديق التجارة الإلكترونية والتوصيل", "commerce", GOLD_RGB, False),
-    "iraqi_dinar_bundles_crop": ("Iraqi dinar banknotes currency", "فلوسك على المحك — أموال وأوراق نقدية عراقية كثيرة (الدينار العراقي)", "finance", GOLD_RGB, False),
-    "iraqi_dinar_bundles_s101": ("Iraqi dinar currency notes stack", "الميزانية والسياسة النقدية بالدينار العراقي — أوراق نقدية عراقية", "finance", GOLD_RGB, False),
-    "s31-dollar-bundles-pexels-john-guccione": ("US dollar banknotes stack finance", "حسابات الدولة 2025 وكشف التوفير بالدولار", "finance", GOLD_RGB, False),
-    "gold_coins": ("gold coins currency finance macro", "العملات والمدفوعات الرقمية", "finance", GOLD_RGB, False),
-    "wallet_coins": ("wallet cash coins payment", "التحول لصفر نقد والمحفظة الإلكترونية", "finance", GOLD_RGB, False),
-    "piggy": ("savings piggy bank finance cash", "94% من العملة خارج المصارف", "finance", CORAL_RGB, False),
-    "bank": ("central bank classical building columns", "البنك المركزي والنظام المصرفي", "arch", GOLD_RGB, False),
-    "calculator": ("financial calculator desk accounting", "حسابات المحاور والنسب المالية", "finance", SKY_RGB, False),
-    "card_laptop": ("credit card laptop online shopping payment", "الدفع الإلكتروني وبوابات البطاقات", "commerce", TEAL_RGB, False),
-    "paper": ("stack of official paper documents office", "المعاملات الورقية وقرار 590 المؤقت", "documents", GOLD_RGB, False),
-    "paper_stack": ("thick stack of printed report pages", "دراسة الجدوى — 133 صفحة", "documents", GOLD_RGB, False),
-    "documents": ("official legal documents folders desk", "مسودة القانون والوثائق الرسمية", "documents", SKY_RGB, False),
-    "archive": ("government archive folders shelves", "أرشيف الدولة والشفافية", "documents", GOLD_RGB, False),
-    "archive_shelves": ("archive library shelves files binders", "أرشيف المعاملات والورق والمراجعات", "documents", CORAL_RGB, False),
-    "binders": ("office ring binders archive folders", "ملفات الدراسة والصلاحيات", "documents", SKY_RGB, False),
-    "filecabinets": ("metal filing cabinets office archive", "خزائن الملفات والميزانية", "documents", SKY_RGB, False),
-    "filing_card": ("index filing cards archive drawer", "بطاقات المعاملات الورقية قبل عراق باس", "documents", TEAL_RGB, False),
-    "inbox": ("office paper inbox trays desk", "عدّ الخدمات الإلكترونية مقابل الورقية", "documents", SKY_RGB, False),
-    "newspapers": ("printed newspapers press stack", "التقارير الإعلامية والصحافة", "documents", GOLD_RGB, False),
-    "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic": ("tied paper document bundles archive", "أكوام المعاملات الورقية — سؤال التعليقات", "documents", GOLD_RGB, False),
-    "signing": ("signing official legal document pen", "توقيع القوانين والتوقيع الإلكتروني", "documents", TEAL_RGB, False),
-    "signing_directive_fix": ("hand signing official directive paper", "توجيه رئيس الوزراء وقانون 17/2024", "documents", GOLD_RGB, False),
-    "stamp_office": ("rubber stamp official office desk", "ختم القرار الرسمي 590 مقابل 950", "documents", CORAL_RGB, False),
-    "gavel": ("judge wooden gavel courtroom law", "المحكمة الاتحادية وحسم القانون", "law", CORAL_RGB, False),
-    "seats": ("parliament chamber rows of seats", "قاعة مجلس النواب والتصويت والمقاطعة", "parliament", CORAL_RGB, False),
-    "boardroom": ("government conference meeting table room", "اجتماعات الصلاحيات وتقاسم الحقيبة", "office", SKY_RGB, False),
-    "planning_desk": ("architectural planning desk documents", "التخطيط ودراسة الجدوى", "office", GOLD_RGB, False),
-    "empty_office": ("empty modern office desk chair", "مكاتب فارغة بلا تفسير رسمي", "office", CORAL_RGB, False),
-    "s24-empty-desk-commons-luca-bravo": ("minimal empty office desk workspace", "شركات التواصل بلا مكاتب رسمية بالعراق", "office", CORAL_RGB, False),
-    "office_night_fix": ("modern office building illuminated night", "مبنى الشركة العامة لنظم المعلومات", "skyline", SKY_RGB, False),
-    "door_open": ("open wooden door hallway light", "باب الجلسة — المقاطعون مقابل الغائبين", "arch", GOLD_RGB, False),
-    "s27-vault-door-commons-joe-mabel": ("heavy steel bank vault door", "خزينة الدولة وتقدير توفير 150 مليون", "finance", GOLD_RGB, False),
-    "padlock": ("metal security padlock cybersecurity", "أمن البيانات الشخصية والخصوصية", "security", CORAL_RGB, False),
-    "cctv": ("security surveillance camera building", "الرقابة ومن يطّلع على البيانات الحساسة", "security", CORAL_RGB, False),
-    "fingerprint_macro_crop": ("biometric fingerprint scan closeup", "الهوية الرقمية وتطبيق عراق باس", "security", TEAL_RGB, False),
-    "calendar": ("wall calendar dates schedule", "غياب موعد معلن لإقرار قانون البيانات", "documents", CORAL_RGB, False),
-    "lab": ("scientific research laboratory equipment", "مختبرات البحث العلمي وممكنات الابتكار", "science", TEAL_RGB, False),
-    "researcher_fix2": ("scientist researcher laboratory microscope", "كوادر هيئة البحث العلمي ومستقبل البحث", "science", TEAL_RGB, False),
-    "robot_gripper_helium7": ("industrial robotic arm automation technology", "الذكاء الاصطناعي والأتمتة", "science", VIOLET_RGB, False),
-    "covid_antigen_test": ("medical rapid test kit healthcare", "منصة عراق باس القديمة زمن كورونا", "science", CORAL_RGB, False),
-    "phone_blank": ("hand holding smartphone dark background", "شاشة الهاتف — التطبيقات والضرائب", "mobile", SKY_RGB, False),
-    "phone_paper_fix": ("smartphone beside paper form desk", "تقديم إلكتروني ثم مراجعة بالورق", "mobile", CORAL_RGB, False),
-    "phone_upload_crop": ("smartphone screen document upload", "تطبيق حكومي يتعطل من أول يوم", "mobile", CORAL_RGB, False),
-    "pexels_17155842": ("cybersecurity digital data protection screen", "حماية البيانات وحقوق الباحثين بالقانون", "security", TEAL_RGB, False),
-    "pexels_3778622": ("government minister podium conference", "وزير يمثّل الملف داخل مجلس الوزراء", "office", GOLD_RGB, False),
-    "pexels_5807811": ("person using smartphone mobile app", "معاملة حقيقية تكتمل من الموبايل", "mobile", TEAL_RGB, False),
-    "pexels_6282081": ("smartphone scanning paper document form", "الاختبار الثالث — معاملة بالموبايل بلا ورق", "mobile", VIOLET_RGB, False),
-    "pexels_744461": ("historic archive corridor perspective", "جسر النهاية نحو فيديو وزارة العلوم والتكنولوجيا", "arch", GOLD_RGB, False),
-    "pexels_7968067": ("business meeting handshake agreement", "حسم الصلاحيات بالقانون بين الجهات", "office", GOLD_RGB, False),
-    "scene_s09": ("digital identity mobile authentication", "مشهد تطبيق عراق باس", "mobile", TEAL_RGB, False),
-    "scene_s10": ("electronic government portal dashboard", "مشهد بوابة أور للخدمات الحكومية", "servers", GOLD_RGB, False),
-    "scene_s26_helium12": ("social media commerce smartphone market", "واقع التجارة الإلكترونية والدفع عند الاستلام", "commerce", GOLD_RGB, False),
-    "x": ("abstract dark indigo architectural texture", "لوحة مساعدة داكنة", "skyline", VIOLET_RGB, False),
-    # Transparent foreground graphic assets (RGBA)
-    "coin_r": ("gold coin emblem", "عنصر عملة معدنية شفافة", "fg_coin", GOLD_RGB, True),
-    "droplet_r": ("oil droplet emblem", "عنصر قطرة نفط شفافة", "fg_droplet", GOLD_RGB, True),
-    "funnel_r2": ("data funnel graphic", "عنصر قمع التحويل الشفاف", "fg_funnel", TEAL_RGB, True),
-    "cash_fan": ("fanned banknotes currency", "عنصر مروحة النقود الكاش", "fg_cash", GOLD_RGB, True),
-    "cash_blend_helium10": ("banknotes cash overlay", "طبقة النقود الكاش", "fg_cash", GOLD_RGB, True),
-    "liquid_col": ("amber liquid column graphic", "عمود سائل بياني شفاف", "fg_column", GOLD_RGB, True),
-    "chip_metallic_helium13c_v1": ("metallic microchip processor", "شريحة معالج معدنية ثلاثية الأبعاد", "fg_chip", SKY_RGB, True),
-    "darraji": ("ministerial portrait silhouette placeholder", "صورة رمزية للمنصب الوزاري", "fg_badge", SKY_RGB, True),
-    # Shot-specific semantic visual matches (100% deduplicated, grounded in episode script)
-    "s12_ur_portal_1048": ("network fiber switch rack government portal", "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية", "servers", GOLD_RGB, False),
-    "s13_iraqpass_identity": ("biometric digital identity smartphone authentication", "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا", "security", TEAL_RGB, False),
-    "s16_digital_dinar_coin": ("Iraqi dinar currency digital finance macro", "مشروع الدينار الرقمي حصراً بيد البنك المركزي العراقي", "finance", GOLD_RGB, False),
-    "s18_iraqi_cloud_promise": ("modern cloud computing server aisle blue lighting", "الوعد الثالث: بناء سحابة عراقية داخل البلد", "servers", SKY_RGB, False),
-    "s19_national_cloud_2023": ("data center server hall enterprise infrastructure", "مشروع السحابة الوطنية المرحلة الأولى آب 2023", "servers", TEAL_RGB, False),
-    "s19_datacenter_transfer_2025": ("server rack fiber patch panel cabling", "انتقال مهام مركز البيانات الوطني بتشرين الثاني 2025", "network", SKY_RGB, False),
-    "s19b_cloud_timeline_infrastructure": ("cloud server room dark aisle architecture", "مسار البنية السحابية والتفاهمات غير الملزمة", "servers", VIOLET_RGB, False),
-    "s20_cloud_parallel_or_continue": ("Baghdad city lights night aerial urban network", "هل تستكمل الوزارة السحابة القائمة أم تفتح مشروعاً موازياً؟", "skyline", GOLD_RGB, False),
-    "s21b_dinar_exchange_rate": ("Iraqi dinar banknotes currency exchange desk", "تحويل تقدير التجارة الإلكترونية بسعر صرف الدينار العراقي", "finance", GOLD_RGB, False),
-    "s29b_ecommerce_tax_ceiling": ("local commercial bazaar market stalls commerce", "السقف الحسابي لضريبة التجارة الإلكترونية مقابل المليارات", "market", CORAL_RGB, False),
-    "s33b_half_oil_day_export": ("oil terminal export pipeline industrial dusk", "مقارنة العائد الضريبي الرقمي بنصف يوم تصدير نفط", "industrial", GOLD_RGB, False),
-    "s35_digital_vs_oil_gap": ("cargo port shipping containers industrial twilight", "فجوة العائد الرقمي عن الإيرادات النفطية والكمارك", "industrial", SKY_RGB, False),
-    "s36_why_ministry_born": ("Baghdad petroleum energy infrastructure skyline", "إذا المنصات قائمة والكاش سائد فلماذا وُلدت الوزارة؟", "industrial", GOLD_RGB, False),
-    "s37_ministry_origin_timeline": ("Baghdad historic arched street perspective", "الخط الزمني لنشأة فكرة الوزارة من نيسان 2025 حتى حزيران 2026", "arch", GOLD_RGB, False),
-    "s45_boycott_blocs_chamber": ("parliament plenary hall empty rows seats", "الكتل النيابية المقاطعة لجلسة استكمال الكابينة", "parliament", CORAL_RGB, False),
-    "s46_cabinet_expansion_25": ("cabinet council conference table government hall", "الاعتراض على توسيع الحكومة إلى 25 وزيراً وسط الأزمة المالية", "office", CORAL_RGB, False),
-    "s47_parliament_attendance_261": ("legislative assembly chamber semicircle auditorium", "حضور 261 نائباً وغياب 68 من أصل 329 في جلسة التصويت", "parliament", TEAL_RGB, False),
-    "s48_boycotters_vs_absent": ("parliament chamber benches aisle perspective", "الفارق بين النواب المقاطعين المعلنين والغائبين لأسباب أخرى", "parliament", GOLD_RGB, False),
-    "s50_yasiri_25_departments": ("government archive folders bureaucratic shelves", "تحذير هيام الياسري من 25 قسماً و75 شعبة إدارية جديدة", "documents", CORAL_RGB, False),
-    "s51_second_formula_sections": ("parliament press conference podium hall", "الصيغة الثانية المنقولة عن المؤتمر: 25 قسماً وعشرات الشعب", "parliament", SKY_RGB, False),
-    "s53c_article19_retain80": ("official decree seal stamp government document", "المادة 19 وصلاحية الاحتفاظ بثمانين بالمئة من الإيرادات", "documents", GOLD_RGB, False),
-    "s53e_budget_2027_dates": ("government ministry meeting room schedule", "تواريخ مناقشة مشروع موازنة 2027 في مجلس الوزراء", "office", SKY_RGB, False),
-    "s53f_celebrity_ad_fees": ("smartphone social media advertisement screen", "رسوم إعلانات السوشال ميديا والمشاهير خارج الموازنة المعلنة", "mobile", CORAL_RGB, False),
-    "s55_seven_directorates_org": ("modern government technology command center servers", "سبع دوائر جديدة مجالاتها الاقتصاد الرقمي والحوكمة والذكاء الاصطناعي", "servers", GOLD_RGB, False),
-    "s62_ministry_name_shrunk": ("parliament legislative chamber nameplate hall", "اختصار اسم الوزارة وإسقاط العلوم والتكنولوجيا من الواجهة", "parliament", CORAL_RGB, False),
-    "s69_nine_years_limbo": ("Baghdad night aerial urban grid lights", "تسع سنوات معلّقة بلا غطاء قانوني من 2015 حتى قانون 17/2024", "orbital", CORAL_RGB, False),
-    "s71_four_thousand_researchers": ("Iraqi citizens professionals street crowd Baghdad", "نحو 4000 موظف وباحث في هيئة البحث العلمي حسب الكوادر", "market", GOLD_RGB, False),
-    "s73_pm_allowances_guarantee": ("official government directive signature pen desk", "توجيه رئيس الوزراء بضمان مخصصات وامتيازات المنقولين", "documents", TEAL_RGB, False),
-    "s76_scientific_research_future": ("scientific laboratory researcher equipment optics", "مصير البحث العلمي بين المشاريع الاقتصادية وخشية التهميش", "science", VIOLET_RGB, False),
-    "s78_internet_legacy_training": ("legacy telecommunication server rack office", "العقبات العملية: ضعف الإنترنت والأنظمة القديمة ونقص التدريب", "servers", CORAL_RGB, False),
-    "s80_global_payment_gateways": ("global night city lights network from space", "بوابات الدفع العالمية مثل سترايب وباي بال غير متوفرة في العراق", "orbital", VIOLET_RGB, False),
-    "s81_gateway_commission_cap": ("online payment credit card laptop ecommerce", "سقف عمولة بوابات الدفع المرخصة 3% مع الرسوم الثابتة", "commerce", CORAL_RGB, False),
-    "s81b_international_sale_fee": ("international card payment terminal laptop desk", "أثر العمولة والرسوم الثابتة على عملية بيع دولي بمئة ألف دينار", "commerce", GOLD_RGB, False),
-    "s81d_local_card_sale": ("bank institution columns financial district", "عمولة البطاقات المحلية على المبيعات داخل العراق", "arch", TEAL_RGB, False),
-    "s81d2_small_ticket_fee": ("retail banking counter financial transaction", "أثر الرسم الثابت على المشتريات الصغيرة دون خمسة آلاف دينار", "finance", CORAL_RGB, False),
-    "s81e_merchant_alternatives": ("Iraqi local shops market merchants street", "بدائل الدفع المتاحة للتاجر العراقي وشروط كل منصة", "market", GOLD_RGB, False),
-    "s82_ecommerce_regulation_2025": ("commercial marketplace shops digital commerce Iraq", "نظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025", "market", SKY_RGB, False),
-    "s83_payment_dispute_gap": ("traditional bazaar merchant buyer marketplace", "غياب آلية خاصة لحل نزاعات الدفع الإلكتروني بين التاجر والمشتري", "market", CORAL_RGB, False),
-    "s84_ai_power_cooling_compute": ("high performance computing server corridor cooling", "متطلبات دائرة الذكاء الاصطناعي: قواعد بيانات مفتوحة وكهرباء وتبريد", "servers", VIOLET_RGB, False),
-    "s85_four_authorities_mandate": ("institutional governance conference hall table", "توزّع الصلاحيات بين الوزارة الجديدة والاتصالات وهيئة الإعلام والمركزي", "office", GOLD_RGB, False),
-    "s86_digital_sovereignty_center": ("network operations data center blue server racks", "مركز بغداد الرقمي وتقاطع شعار السيادة الرقمية بين الوزارتين", "servers", SKY_RGB, False),
-    "s87_sensitive_geo_cyber_transfer": ("classified government archival folders security", "نقل قسم البيانات الجغرافية وملفات الأمن السيبراني لوزارة مدنية", "security", CORAL_RGB, False),
-    "s90_unified_hall_servers": ("enterprise data center aisle illuminated racks", "تجميع بيانات الدولة والمواطنين تحت سقف واحد وتطبيق موحد", "servers", GOLD_RGB, False),
-    "s91_privacy_law_draft_only": ("legal draft manuscript desk law folders", "غياب قانون نافذ لحماية البيانات الشخصية: المشروع مسودة فقط", "documents", CORAL_RGB, False),
-    "s92b_data_governance_controls": ("government regulatory boardroom oversight table", "ضوابط حوكمة البيانات ومن يطّلع على السجلات الحساسة", "office", SKY_RGB, False),
-    "s93_digital_transform_hub": ("modern digital transformation server hall", "توزّع التحول الرقمي والذكاء الاصطناعي والأمن السيبراني سابقاً", "servers", TEAL_RGB, False),
-    "s94_no_minister_no_budget": ("Baghdad government ministerial district architecture", "غياب وزير وميزانية مستقلة شلّ الربط بين الدوائر", "skyline", CORAL_RGB, False),
-    "s94_cabinet_table_chair": ("council of ministers conference room seat", "تمثيل ملف التحول الرقمي داخل مجلس الوزراء", "office", SKY_RGB, False),
-    "s96_dedicated_ministry_case": ("modern government headquarters architecture daylight", "حجة مؤيدي الوزارة: وزارة متفرغة لربط البيانات وتحديث التشريعات", "skyline", GOLD_RGB, False),
-    "s96_data_linking_fiber": ("fiber optic data network patch cables", "فرض ربط البيانات بين دوائر الدولة عبر الوزارة", "network", TEAL_RGB, False),
-    "s96_legislation_update_law": ("courthouse legal gavel statute law desk", "تحديث التشريعات الرقمية المتأخرة في العراق", "law", VIOLET_RGB, False),
-    "s98_esignature_instructions_2025": ("official gazette instructions legal document stamp", "تعليمات التوقيع الإلكتروني رقم 1 لسنة 2025 من وزارة الاتصالات", "documents", TEAL_RGB, False),
-    "s99_market_esignature_activation": ("Baghdad commercial street market activity", "الحاجة لتفعيل التوقيع الإلكتروني فعلياً في السوق العراقي", "market", GOLD_RGB, False),
-    "s100_competitor_not_unifier": ("Baghdad illuminated night city panorama", "هل يكون الوزير موحّداً للجهات أم منافساً لها؟", "skyline", GOLD_RGB, False),
-    "s101_powers_unsettled_triad": ("national data infrastructure center corridor", "البنية الرقمية والسياسة النقدية وقانون الوزارة قبل حسم الصلاحيات", "servers", CORAL_RGB, False),
-    "s101_central_bank_monetary": ("Iraqi dinar currency reserve notes banking", "السياسة النقدية وإصدار العملة حصراً بيد البنك المركزي", "finance", TEAL_RGB, False),
-    "s102_gtmi_index_recall": ("Baghdad riverfront night skyline bridge lights", "العودة لمؤشر البنك الدولي لنضج الحكومة الرقمية GTMI 2025", "skyline", GOLD_RGB, False),
-    "s103_public_services_64": ("citizen using laptop online public services portal", "محور تقديم الخدمات العامة في العراق: نحو 64%", "commerce", TEAL_RGB, False),
-    "s105_citizen_engagement_25": ("Iraqi public square citizens street participation", "محور مشاركة المواطنين والبيانات المفتوحة: نحو 25%", "market", CORAL_RGB, False),
-    "s106_gtmi_core_and_total": ("government core IT systems server infrastructure", "محور الأنظمة الأساسية 60% والنتيجة الكلية للعراق 46.42%", "servers", GOLD_RGB, False),
-    "s107_governance_real_problem": ("Baghdad night cityscape urban institutions", "المشكلة الحقيقية في الحوكمة والتشريعات ومشاركة المواطن لا المنصات", "skyline", CORAL_RGB, False),
-    "s110_gtmi_benchmark_tigris": ("Tigris river Baghdad sunrise morning horizon", "أرقام GTMI كمعيار لقياس وعد الوزارة والاختبارات الثلاثة", "skyline", GOLD_RGB, False),
-    "s111_three_practical_tests": ("illuminated night river bridge perspective", "ثلاثة اختبارات عملية للحكم على أداء الوزارة", "skyline", GOLD_RGB, False),
-    "s111_test_transparent_account": ("Iraqi dinar accounting budget audit currency", "الاختبار الأول: كشف حساب شفاف للتوفير الفعلي", "finance", GOLD_RGB, False),
-    "s111_test_law_transparency": ("signing official legislation contract pen", "الاختبار الثاني: قانون الوزارة ونشر دراسة الجدوى", "documents", TEAL_RGB, False),
-    "s112_draft_law_signing": ("fountain pen signing official legal bill", "إعداد مسودة قانون الوزارة خلال ثلاثة أشهر", "documents", TEAL_RGB, False),
-    "s112_feasibility_133_pages": ("bound institutional feasibility report binders", "نشر دراسة الجدوى المؤلفة من 133 صفحة للشفافية", "documents", CORAL_RGB, False),
-    "s113_draft_three_month_deadline": ("legal pen calendar draft law document", "وعد الثلاثة أشهر لإعداد المسودة: وعد سياسي غير ملزم", "documents", GOLD_RGB, False),
-    "s114_hundred_day_plan": ("Baghdad sunrise bridge skyline morning light", "خطة المئة يوم المنتهية أواخر شباط 2027", "skyline", SKY_RGB, False),
-    "s115_draft_must_settle_powers": ("archive law binders institutional mandate", "ما يجب أن تحسمه مسودة القانون من صلاحيات وكلفة", "documents", GOLD_RGB, False),
-    "s115_legal_mandate_signing": ("official legal agreement signing document", "حسم الصلاحيات بالقانون مع الاتصالات وهيئة الإعلام والمركزي", "documents", TEAL_RGB, False),
-    "s117_prepare_not_publish": ("closed official legal dossier desk documents", "الفارق بين إعداد مسودة القانون ونشرها للرأي العام", "documents", CORAL_RGB, False),
-    "s117b_hundred_day_requirements": ("night illuminated bridge urban milestone", "متطلبات خطة المئة يوم: بداية ونهاية ومخرجات واضحة", "skyline", SKY_RGB, False),
-    "s118_transparent_savings_audit": ("government treasury archive audit files", "كشف حساب شفاف يثبت التوفير الفعلي من أصل 150 مليون دولار", "documents", GOLD_RGB, False),
-    "s118_savings_150m_dollars": ("US dollar currency bundles treasury audit", "تقدير توفير 150 مليون دولار سنوياً مقابل الحساب الفعلي", "finance", GOLD_RGB, False),
-    "s121_subscribe_january_return": ("illuminated bridge night horizon timeline", "العودة بمتابعة منتصف كانون الثاني لفحص مسودة القانون", "skyline", TEAL_RGB, False),
-    "s121a_budget_vote_postponed": ("Baghdad cityscape parliament government horizon", "تأجيل التصويت على الموازنة وترقّب التمويل الرسمي", "skyline", SKY_RGB, False),
-    "s121b_who_pays_who_benefits": ("Baghdad night illuminated boulevard traffic", "من يدفع الكلفة ومن يستفيد من التشكيلات الجديدة؟", "skyline", GOLD_RGB, False),
-    "s122_final_verdict_no_law": ("judicial wooden gavel courtroom verdict", "الخلاصة: وزارة بلا قانون وبلا ميزانية وبلا صلاحيات محسومة", "law", CORAL_RGB, False),
-    "s123_year_2015_warning": ("historic government archive shelves records", "درس عام 2015: إلغاء وزارة العلوم وتعليق 11 ألف موظف تسع سنين", "documents", CORAL_RGB, False),
-    "s124_end_bridge_science_story": ("Baghdad Tigris dawn skyline new chapter", "جسر الختام نحو قصة إلغاء وزارة العلوم والتكنولوجيا", "skyline", GOLD_RGB, False),
+_ACCENT_RGB_BY_TOKEN = {
+    "GOLD": GOLD_RGB,
+    "SKY": SKY_RGB,
+    "TEAL": TEAL_RGB,
+    "CORAL": CORAL_RGB,
+    "VIOLET": VIOLET_RGB,
 }
+
+
+def load_episode_theme_library(episode: str | Path | None = None, *, repo_root: str | Path = REPO_ROOT) -> dict[str, tuple[str, str, str, tuple[int, int, int], bool]]:
+    """Load episode-scoped semantic theme mappings from ``videos/<episode>/media_themes.json``."""
+    ep_dir = resolve_episode_dir(episode, repo_root=Path(repo_root))
+    themes_path = ep_dir / "media_themes.json"
+    if not themes_path.is_file():
+        return {}
+    try:
+        raw = json.loads(themes_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, tuple[str, str, str, tuple[int, int, int], bool]] = {}
+    for stem, entry in raw.items():
+        if not isinstance(entry, dict):
+            continue
+        accent_raw = entry.get("accent", "GOLD")
+        if isinstance(accent_raw, str):
+            accent_rgb = _ACCENT_RGB_BY_TOKEN.get(accent_raw.upper(), GOLD_RGB)
+        elif isinstance(accent_raw, list) and len(accent_raw) == 3:
+            accent_rgb = (int(accent_raw[0]), int(accent_raw[1]), int(accent_raw[2]))
+        else:
+            accent_rgb = GOLD_RGB
+        out[str(stem)] = (
+            str(entry.get("query") or ""),
+            str(entry.get("context_ar") or ""),
+            str(entry.get("motif") or "skyline"),
+            accent_rgb,
+            bool(entry.get("transparent", False)),
+        )
+    return out
+
+
+# Loaded dynamically from active episode's `media_themes.json` (zero hardcoded episode tables)
+THEME_LIBRARY = load_episode_theme_library()
 
 
 def load_allowed_domains(path=DOMAINS_JSON):
@@ -976,46 +840,6 @@ def _pin_dns_resolution(host, port, pinned_addrinfo):
             if _GETADDRINFO_REFCOUNT == 0 and _GETADDRINFO_ORIG is not None:
                 socket.getaddrinfo = _GETADDRINFO_ORIG
                 _GETADDRINFO_ORIG = None
-
-
-def _thread_local_create_connection_dispatch(
-    address,
-    timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
-    source_address=None,
-    socket_options=None,
-):
-    stack = getattr(_TLS_DNS_STATE, "create_conn_stack", None)
-    if stack:
-        norm_target, target_port, pinned_addrs = stack[-1]
-        host, port = address
-        norm_host = str(host).rstrip(".").lower()
-        if norm_host != norm_target or int(port) != int(target_port):
-            try:
-                ip_obj = ipaddress.ip_address(norm_host.strip("[]"))
-                if _is_ip_blocked(ip_obj):
-                    raise ValueError(f"SSRF blocked at socket connect: {ip_obj}")
-            except ValueError as exc:
-                if "SSRF blocked" in str(exc):
-                    raise
-            return _CREATE_CONN_ORIG(
-                address,
-                timeout=timeout,
-                source_address=source_address,
-                socket_options=socket_options,
-            )
-        return _connect_pinned_socket(
-            pinned_addrs,
-            norm_target,
-            timeout=timeout,
-            source_address=source_address,
-            socket_options=socket_options,
-        )
-    return _CREATE_CONN_ORIG(
-        address,
-        timeout=timeout,
-        source_address=source_address,
-        socket_options=socket_options,
-    )
 
 
 def _get_header_ci(headers, name):
@@ -4514,8 +4338,8 @@ def _resolve_cached_asset(
         and bool(cached_rec.get("content_sha256"))
         and str(cached_rec.get("content_sha256")).strip().lower() == content_sha256.lower()
     )
-    min_w = MIN_MANIFEST_NATIVE_WIDTH if is_manifest_pinned_match else MIN_REMOTE_WIDTH
-    min_h = MIN_MANIFEST_NATIVE_HEIGHT if is_manifest_pinned_match else MIN_REMOTE_HEIGHT
+    min_w = MIN_REMOTE_WIDTH
+    min_h = MIN_REMOTE_HEIGHT
     if not is_transparent and (w < min_w or h < min_h):
         logger.warning(
             "Cached asset %s is undersized (%dx%d < %dx%d); rejecting and re-resolving.",
@@ -4526,6 +4350,18 @@ def _resolve_cached_asset(
             "url": "",
             "error_type": "ResolutionTooSmall",
             "reason": f"cached {w}x{h} below {min_w}x{min_h} floor",
+        })
+        return None
+    if not is_transparent and (w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT):
+        logger.warning(
+            "Cached asset %s failed landscape aspect ratio (%dx%d, %.2f < %.2f); rejecting.",
+            norm_rel, w, h, w / max(h, 1), MIN_REMOTE_ASPECT,
+        )
+        fallback_errors.append({
+            "stage": "cached_aspect_ratio",
+            "url": "",
+            "error_type": "NonLandscapeAspect",
+            "reason": f"cached {w}x{h} aspect {w / max(h, 1):.2f} < {MIN_REMOTE_ASPECT}",
         })
         return None
     src_w = int(cached_rec.get("source_width") or w) if is_manifest_pinned_match else w
@@ -4666,7 +4502,7 @@ def _try_fetch_direct_remote(
             download_url,
             dest,
             allowed,
-            screen=not visual_verified,
+            screen=True,
             return_verdict=True,
             min_width=min_width,
             min_height=min_height,
@@ -4687,7 +4523,7 @@ def _try_fetch_direct_remote(
         harmony_src = dl_ctx.get("working_image", dest)
         harmony = (
             evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
-            if (check_aesthetic_harmony and not visual_verified)
+            if check_aesthetic_harmony
             else {"harmonious": True, "score": 1.0, "reasons": []}
         )
         if not harmony["harmonious"]:
@@ -4856,10 +4692,6 @@ def ensure_asset(
     if cached_meta is not None:
         return cached_meta
 
-    sibling_meta = _reuse_sibling_cache(norm_rel, dest, stem, cache, manifest_index=manifest_index)
-    if sibling_meta is not None:
-        return sibling_meta
-
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     if fetch_remote and not is_transparent:
         direct_meta = _try_manifest_remote(
@@ -4871,6 +4703,9 @@ def ensure_asset(
             if cache is not None:
                 cache[stem] = {"file": str(dest), "meta": direct_meta}
             return direct_meta
+        sibling_meta = _reuse_sibling_cache(norm_rel, dest, stem, cache, manifest_index=manifest_index)
+        if sibling_meta is not None:
+            return sibling_meta
         if not allow_curation_search:
             reasons = "; ".join(
                 f"{e.get('stage')}:{e.get('error_type')}:{e.get('reason')}"
@@ -4881,6 +4716,10 @@ def ensure_asset(
                 "Refusing silent fallback to unvetted web search "
                 "(pass allow_curation_search=True explicitly for curation)."
             )
+    else:
+        sibling_meta = _reuse_sibling_cache(norm_rel, dest, stem, cache, manifest_index=manifest_index)
+        if sibling_meta is not None:
+            return sibling_meta
 
     meta = resolve_aesthetic_background(
         norm_rel, dest, fetch_remote=fetch_remote, allowed_domains=allowed,

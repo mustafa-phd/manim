@@ -858,4 +858,44 @@ def test_wave32c_deterministic_caption_compiler_and_metadata_parity(tmp_path: Pa
     assert "غوغل" not in tags_line
 
 
+def test_wave34a_media_selector_gates_audio_consolidation_and_episode_decoupling():
+    """Wave 34A: 4K+1.25 media selector gates, currency denylist, canonical loudnorm/captions, and episode JSON decoupling."""
+    from pipeline import audio_master, captions, media_selector, package_delivery
+    from plan import sources_tool
+
+    # 1. Media selector 4K + 1.25 aspect floor + foreign currency denylist
+    assert media_selector.MIN_MANIFEST_NATIVE_WIDTH == 3840
+    assert media_selector.MIN_MANIFEST_NATIVE_HEIGHT == 2160
+    assert media_selector.MIN_REMOTE_ASPECT >= 1.25
+    assert any("benjamin franklin" in s for s in media_selector.EDITORIAL_DENYLIST_SUBSTRINGS)
+    assert any("100 dollar bill" in s for s in media_selector.EDITORIAL_DENYLIST_SUBSTRINGS)
+    assert any(rx.search("stack of $100 bills") for rx in media_selector.EDITORIAL_DENYLIST_REGEXES)
+
+    # 2. Episode-scoped JSON decoupling for media_themes.json and sources_config.json
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    assert (ep_dir / "media_themes.json").is_file()
+    assert (ep_dir / "sources_config.json").is_file()
+    themes = media_selector.load_episode_theme_library()
+    assert len(themes) >= 150
+    src_cfg = sources_tool.load_episode_sources_config()
+    assert len(src_cfg["canonical_chapters"]) == len(sources_tool.CANONICAL_CHAPTERS)
+    assert len(sources_tool.METADATA_CURATED_SPECS) >= 15
+
+    # 3. Canonical loudness engine (-14.0 LUFS / -1.0 dBTP) & single caption end-seconds parser
+    ln_p1 = audio_master._build_loudnorm_filter(print_format="json")
+    assert ln_p1 == "loudnorm=I=-14.0:TP=-1.0:LRA=11:print_format=json"
+    ln_p2 = audio_master._build_loudnorm_filter(
+        measured_loudnorm={
+            "input_i": "-18.2",
+            "input_tp": "-2.1",
+            "input_lra": "6.4",
+            "input_thresh": "-28.5",
+            "target_offset": "0.3",
+        }
+    )
+    assert "measured_I=-18.2" in ln_p2 and ":linear=true" in ln_p2
+    assert package_delivery.parse_subtitle_end_seconds is captions.parse_subtitle_end_seconds
+
+
+
 

@@ -2,6 +2,7 @@ name: Instant Merge PRs
 
 on:
   pull_request:
+    branches: [main]
     types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
     inputs:
@@ -27,6 +28,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (!github.event.pull_request.draft &&
+      github.event.pull_request.base.ref == 'main' &&
       github.event.pull_request.head.repo.full_name == github.repository)
     permissions:
       contents: write
@@ -466,8 +468,7 @@ jobs:
             fi
 
             if try_merge "--auto"; then
-              echo "PR #${PR_NUMBER} queued for auto-merge on round ${round}."
-              warm_main_ci_cache
+              echo "PR #${PR_NUMBER} queued for auto-merge on round ${round} (skipping premature cache warmup until merge completes)."
               exit 0
             fi
 

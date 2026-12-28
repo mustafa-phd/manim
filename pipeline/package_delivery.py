@@ -13,19 +13,22 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
 try:
+    from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
+    from pipeline.common import _safe_ffmpeg_io_path
     from pipeline.episode import (
         DEFAULT_FFPROBE_TIMEOUT,
         parse_chapters_file,
         parse_timestamp_seconds,
     )
 except ImportError:
+    from captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds  # type: ignore[no-redef]
+    from common import _safe_ffmpeg_io_path
     from episode import (
         DEFAULT_FFPROBE_TIMEOUT,
         parse_chapters_file,
@@ -52,11 +55,6 @@ def is_media_file(path: str | Path) -> bool:
     return Path(path).suffix.lower() in MEDIA_EXTENSIONS
 
 
-_SUBTITLE_END_RE = re.compile(
-    r"(?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{3}\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})"
-)
-
-
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -76,15 +74,8 @@ def ensure_ffprobe():
 
 
 def _safe_ffprobe_path(path) -> str:
-    """Reject ASCII control characters and guard leading-hyphen relative paths against CLI flag parsing."""
-    raw = str(path)
-    if not raw:
-        raise ValueError("ffprobe path must not be empty")
-    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
-        raise ValueError(f"Unsafe ffprobe path {raw!r}: ASCII control characters are forbidden")
-    if raw.startswith("-") and raw != "-":
-        return f"./{raw}"
-    return raw
+    """Validate and harden an ffprobe I/O path via canonical `pipeline.common._safe_ffmpeg_io_path`."""
+    return _safe_ffmpeg_io_path(path, label="ffprobe path")
 
 
 def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
@@ -124,17 +115,6 @@ def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
 def format_chapters_txt(chapters: list[dict[str, object]]) -> str:
     """Format parsed chapter entries into YouTube-ready plain-text `chapters.txt`."""
     return "\n".join(f"{c['timestamp']} {c['title']}" for c in chapters) + "\n"
-
-
-def parse_subtitle_end_seconds(path: Path) -> float | None:
-    """Return final cue end time in seconds for an SRT/VTT file, or None if no cues found."""
-    matches = list(_SUBTITLE_END_RE.finditer(path.read_text(encoding="utf-8")))
-    if not matches:
-        return None
-    last = matches[-1]
-    eh = int(last.group(1)) if last.group(1) else 0
-    em, es, ems = int(last.group(2)), int(last.group(3)), int(last.group(4))
-    return eh * 3600 + em * 60 + es + ems / 1000.0
 
 
 def _target_package_name(src: Path) -> str:

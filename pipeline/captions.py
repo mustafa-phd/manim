@@ -512,6 +512,14 @@ def parse_subtitles(text: str):
     return cues
 
 
+def parse_subtitle_end_seconds(path: str | Path) -> float | None:
+    """Return the final cue end time in seconds for an SRT or WebVTT file, or None if empty."""
+    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
+    if not cues:
+        return None
+    return max(float(c["end"]) for c in cues)
+
+
 def validate_file(
     path,
     max_cpl=42,
