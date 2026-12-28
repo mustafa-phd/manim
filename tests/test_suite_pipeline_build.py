@@ -958,18 +958,21 @@ def test_wave34g_tts_mastering_no_triple_loudnorm_stems_pcm_and_stereo_mla(
     _write_wav(voice_wav, channels=1, rate=24000, seconds=1.0, silent=True)
     _write_wav(music_wav, channels=2, rate=48000, seconds=1.0, silent=True)
 
+    has_soxr = audio_master.ffmpeg_supports_soxr()
+    expected_resampler = "resampler=soxr" if has_soxr else "aresample=48000"
+
     mix_cmd = audio_master.build_mix_cmd(
-        voice_wav, [], music_wav, -26.0, 3.0, tmp_path / "mix.wav", tts_mastering=True, use_soxr=True,
+        voice_wav, [], music_wav, -26.0, 3.0, tmp_path / "mix.wav", tts_mastering=True, use_soxr=has_soxr,
     )
     mix_fg = mix_cmd[mix_cmd.index("-filter_complex") + 1]
-    assert "highpass=f=80" in mix_fg and "resampler=soxr" in mix_fg
+    assert "highpass=f=80" in mix_fg and expected_resampler in mix_fg
     assert "loudnorm=" not in mix_fg, f"build_mix_cmd must not run a 3rd loudnorm pass: {mix_fg}"
 
     duck_cmd = audio_master.build_dynamic_ducked_mix_cmd(
-        voice_wav, tmp_path / "duck.wav", duration=3.0, music_path=music_wav, tts_mastering=True, use_soxr=True,
+        voice_wav, tmp_path / "duck.wav", duration=3.0, music_path=music_wav, tts_mastering=True, use_soxr=has_soxr,
     )
     duck_fg = duck_cmd[duck_cmd.index("-filter_complex") + 1]
-    assert "highpass=f=80" in duck_fg and "resampler=soxr" in duck_fg
+    assert "highpass=f=80" in duck_fg and expected_resampler in duck_fg
     assert "loudnorm=" not in duck_fg, f"build_dynamic_ducked_mix_cmd must not run a 3rd loudnorm pass: {duck_fg}"
 
     # Stereo RIFF WAV with voice_pcm=True must NOT prepend raw s16le flags in build_dynamic_ducked_mix_cmd
