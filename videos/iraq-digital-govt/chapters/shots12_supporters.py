@@ -125,15 +125,15 @@ class S93bAhmedKazem(ShotScene):
         portrait = mobile_portrait_card(
             "أحمد كاظم.png",
             "أحمد كاظم",
-            "خبير تحول رقمي",
-            width=1.60,
-            height=2.40,
+            role=None,
+            width=2.70,
+            height=4.05,
             border=TEAL,
             border_width=10,
-            focus=(0.5, 0.22),
-            caption_width=3.8,
+            focus=(0.5, 0.24),
+            caption_width=3.6,
         )
-        g.split(quote_card, portrait, buff=0.46, header_mob=hdr, gap=0.18)
+        g.split(quote_card, portrait, buff=0.38, header_mob=hdr, gap=0.14)
         cine(
             self,
             p,
@@ -204,13 +204,13 @@ class S95MinisterSolved(ShotScene):
     """Exact 2:3 framed minister portrait paired with solved vs remaining RTL checklist."""
 
     def construct(self):
-        p = CH11_PLATES.bleed(
+        p = CH11_PLATES.plate(
             "pexels_3778622.jpg",
-            side="left",
-            frac=0.45,
-            darken=0.46,
-            tint=0.42,
+            darken=0.78,
+            tint=0.68,
+            blur=18,
             focus=(0.5, 0.45),
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.94, 0.52)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -218,12 +218,12 @@ class S95MinisterSolved(ShotScene):
         minister = mobile_portrait_card(
             "darraji",
             "محمد الدراجي",
-            "وزير الاقتصاد الرقمي",
-            width=1.74,
-            height=2.61,
+            role=None,
+            width=2.70,
+            height=4.05,
             border=GOLD,
             border_width=10,
-            focus=(0.5, 0.22),
+            focus=(0.5, 0.20),
             caption_width=3.6,
         )
         status = icon_label_list(
@@ -233,11 +233,11 @@ class S95MinisterSolved(ShotScene):
                 ("wallet-fill", "بلا ميزانية مستقلة معلنة", None, CORAL),
             ],
             title_size=40,
-            max_width=6.9,
+            max_width=6.6,
             icon_height=0.52,
             item_buff=0.24,
         )
-        g.place_in_body(rtl_row(status, minister, buff=0.55), header_mob=hdr, gap=0.18)
+        g.split(status, minister, buff=0.40, header_mob=hdr, gap=0.14)
         cine(
             self,
             p,

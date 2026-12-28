@@ -156,7 +156,7 @@ class S56TheCompany(ShotScene):
         photo = card(
             A + "office_night_fix.jpg",
             width=3.85,
-            ratio=0.58,
+            ratio=0.72,
             darken=0.96,
             tint=0.06,
             rim=(240, 180, 41),
@@ -352,13 +352,18 @@ class S61ToolsExisted(ShotScene):
             ("database-fill", "البيانات", SKY),
             ("mortarboard-fill", "البحث", GOLD),
         )
+        tool_labels = [ar(label, size=38, color=CREAM) for _, label, _ in tool_specs]
+        uniform_badge_sz = paired_icon_height(
+            max(float(lbl.height) for lbl in tool_labels),
+            min_height=0.68,
+            max_height=0.78,
+        )
         tools = []
-        for ic_name, label, col in tool_specs:
-            lbl = ar(label, size=38, color=CREAM)
+        for (ic_name, _, col), lbl in zip(tool_specs, tool_labels):
             badge = icon_badge(
                 ic_name,
                 col,
-                size=paired_icon_height(lbl, min_height=0.62, max_height=0.76),
+                size=uniform_badge_sz,
                 shape="rounded",
             )
             tools.append(Group(badge, lbl).arrange(DOWN, buff=0.10))

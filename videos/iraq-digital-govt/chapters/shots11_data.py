@@ -358,12 +358,12 @@ class S92bDataGovernance(ShotScene):
         chair = mobile_portrait_card(
             "علي الزيدي.png",
             "علي الزيدي",
-            "رئيس اللجنة العليا",
-            width=1.86,
-            height=2.79,
+            role=None,
+            width=2.70,
+            height=4.05,
             border=GOLD,
             border_width=10,
-            focus=(0.5, 0.22),
+            focus=(0.5, 0.20),
             caption_width=3.6,
         )
         points = icon_label_list(
@@ -374,11 +374,11 @@ class S92bDataGovernance(ShotScene):
                 ("question-circle-fill", "هل قراراتها ملزمة للوزارات؟", None, SKY),
             ],
             title_size=38,
-            max_width=6.9,
+            max_width=6.6,
             icon_height=0.48,
-            item_buff=0.24,
+            item_buff=0.22,
         )
-        g.split(points, chair, buff=0.55, header_mob=hdr, gap=0.24)
+        g.split(points, chair, buff=0.38, header_mob=hdr, gap=0.14)
         cine(
             self,
             p,

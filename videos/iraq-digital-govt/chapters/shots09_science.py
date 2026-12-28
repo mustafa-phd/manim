@@ -131,9 +131,8 @@ class S68Merged2015(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دمج 2015 بالتعليم العالي",
-            kicker="ترشيق حكومة حيدر العبادي",
             accent=SKY,
-            title_size=46,
+            title_size=48,
         )
         kpi = kpi_badge(
             "11,000",
@@ -146,7 +145,7 @@ class S68Merged2015(ShotScene):
             opacity=0.84,
         )
         note = glass_card(
-            "إلغاء الوزارة · المدى 2016",
+            "ترشيق حكومة العبادي · المدى 2016",
             accent=SKY,
             icon_name="building-fill",
             width=6.60,
@@ -154,19 +153,19 @@ class S68Merged2015(ShotScene):
             title_size=38,
             opacity=0.82,
         )
-        right_col = Group(kpi, note).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
+        right_col = Group(kpi, note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         portrait_card = mobile_portrait_card(
             "حيدر العبادي.png",
             "حيدر العبادي",
             role=None,
-            width=1.90,
-            height=2.85,
+            width=2.70,
+            height=4.05,
             border=SKY,
             border_width=10,
-            focus=(0.5, 0.22),
-            caption_width=3.2,
+            focus=(0.5, 0.20),
+            caption_width=3.6,
         )
-        grid.split(right_col, portrait_card, buff=0.55, header_mob=hdr, gap=0.22)
+        grid.split(right_col, portrait_card, buff=0.45, header_mob=hdr, gap=0.16)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, note), scale=1.04))
@@ -296,25 +295,37 @@ class S72Protests(ShotScene):
             accent=CORAL,
             title_size=48,
         )
-        comp = comparison_columns(
-            "أسباب الرفض",
-            "المخاوف المباشرة",
-            right_body="نقل بلا قانون خاص أو تعديل تشريعي",
-            left_body="خشية فقد المخصصات بلا جدول ملاك",
-            right_accent=CORAL,
-            left_accent=GOLD,
-            right_icon="megaphone-fill",
-            left_icon="shield-exclamation",
-            col_width=5.40,
-            min_height=2.35,
-            buff=0.30,
-        )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        cards = [
+            glass_card(
+                "أسباب الرفض",
+                body="نقل بلا قانون خاص أو تعديل تشريعي",
+                accent=CORAL,
+                icon_name="megaphone-fill",
+                width=5.40,
+                min_height=2.55,
+                title_size=40,
+                body_size=38,
+                content_align="top",
+            ),
+            glass_card(
+                "المخاوف المباشرة",
+                body="خشية فقد المخصصات بلا جدول ملاك",
+                accent=GOLD,
+                icon_name="shield-exclamation",
+                width=5.40,
+                min_height=2.55,
+                title_size=40,
+                body_size=38,
+                content_align="top",
+            ),
+        ]
+        row = card_row(cards, buff=0.30, aligned_edge=UP, rtl=True)
+        grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
+            scene.play(_pulse_seq(cards, scale=1.04))
 
-        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
+        cine(self, p, None, [hdr, row], motion=go)
 
 
 class S73PmGuarantee(ShotScene):
@@ -330,7 +341,6 @@ class S73PmGuarantee(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضمانة بتوجيه… مو بقانون",
-            kicker="توجيه 28 تشرين الأول 2026",
             accent=CORAL,
             title_size=50,
         )
@@ -338,25 +348,25 @@ class S73PmGuarantee(ShotScene):
             "علي الزيدي.png",
             "علي الزيدي",
             role=None,
-            width=1.96,
-            height=2.94,
+            width=2.70,
+            height=4.05,
             border=GOLD,
             border_width=10,
-            focus=(0.5, 0.22),
-            caption_width=3.2,
+            focus=(0.5, 0.20),
+            caption_width=3.6,
         )
         guarantee_card = glass_card(
-            "حدود الضمانة",
+            "توجيه 28 تشرين الأول 2026",
             body="توجيه ببقاء المخصصات — لكنه ليس قانوناً ملزماً",
             accent=CORAL,
             icon_name="shield-fill-x",
             width=6.80,
-            min_height=2.60,
+            min_height=2.85,
             title_size=40,
             body_size=38,
             content_align="top",
         )
-        grid.split(portrait_card, guarantee_card, buff=0.52, header_mob=hdr, gap=0.24)
+        grid.split(portrait_card, guarantee_card, buff=0.45, header_mob=hdr, gap=0.16)
 
         def go(scene):
             scene.play(_pulse_seq((portrait_card, guarantee_card), scale=1.04))

@@ -369,25 +369,37 @@ class S81cPlanLimits(ShotScene):
             accent=GOLD,
             title_size=48,
         )
-        comp = comparison_columns(
-            "حدود المنصة",
-            "الخطة الثالثة",
-            right_body="أدنى 100 وأعلى 10 إلى 15 ألف لكل عملية",
-            left_body="رسم صفر بـ 25 ألف شهرياً فوق 1.7 إلى 2.5 مليون",
-            right_accent=GOLD,
-            left_accent=VIOLET,
-            right_icon="calculator-fill",
-            left_icon="credit-card-fill",
-            col_width=5.25,
-            min_height=2.55,
-            buff=0.32,
-        )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        cards = [
+            glass_card(
+                "حدود المنصة",
+                body="أدنى 100 وأعلى 10 إلى 15 ألف لكل عملية",
+                accent=GOLD,
+                icon_name="calculator-fill",
+                width=5.35,
+                min_height=3.45,
+                title_size=40,
+                body_size=36,
+                content_align="top",
+            ),
+            glass_card(
+                "الخطة الثالثة",
+                body="رسم صفر بـ 25 ألف/شهر فوق 1.7–2.5 مليون",
+                accent=VIOLET,
+                icon_name="credit-card-fill",
+                width=5.35,
+                min_height=3.45,
+                title_size=40,
+                body_size=36,
+                content_align="top",
+            ),
+        ]
+        row = card_row(cards, buff=0.32, aligned_edge=UP, rtl=True)
+        grid.place_in_body(row, header_mob=hdr, gap=0.22)
 
         def go(scene):
-            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
+            scene.play(_pulse_seq(cards, scale=1.04))
 
-        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
+        cine(self, p, None, [hdr, row], motion=go)
 
 
 class S81dLocal(ShotScene):
@@ -719,7 +731,6 @@ class S86SameSlogan(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "السيادة الرقمية… منو يقود؟",
-            kicker="شعار واحد بمسارين بين وزارتين",
             accent=GOLD,
             title_size=50,
         )
@@ -728,25 +739,25 @@ class S86SameSlogan(ShotScene):
                 {
                     "person_key": "مصطفى سند.png",
                     "name": "مصطفى سند",
-                    "role": "الاتصالات · بغداد",
+                    "role": None,
                     "border": SKY,
-                    "focus": (0.5, 0.22),
+                    "focus": (0.5, 0.20),
                 },
                 {
                     "person_key": "محمد صاحب الدراجي.png",
                     "name": "محمد الدراجي",
-                    "role": "الاقتصاد الرقمي",
+                    "role": None,
                     "border": GOLD,
-                    "focus": (0.5, 0.22),
+                    "focus": (0.5, 0.20),
                 },
             ],
-            width=1.84,
-            height=2.76,
+            width=2.70,
+            height=4.05,
             border_width=10,
-            caption_width=4.20,
+            caption_width=3.80,
         )
-        pair = rtl_row(sanad_card, darraji_card, buff=1.35, aligned_edge=UP)
-        grid.place_in_body(pair, header_mob=hdr, gap=0.20)
+        pair = rtl_row(sanad_card, darraji_card, buff=1.50, aligned_edge=UP)
+        grid.place_in_body(pair, header_mob=hdr, gap=0.14)
 
         def go(scene):
             scene.play(_pulse_seq((sanad_card, darraji_card), scale=1.05))

@@ -415,7 +415,7 @@ class S118TransparentAccount(ShotScene):
             "s118_savings_150m_dollars.jpg",
             "150 مليون دولار",
             width=4.25,
-            height=2.95,
+            height=3.45,
             accent=GOLD,
             focal=(0.5, 0.45),
             darken=0.95,
