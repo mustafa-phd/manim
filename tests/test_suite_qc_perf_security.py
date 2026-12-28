@@ -1830,6 +1830,46 @@ def test_wave_a4a_editorial_bidi_gate_git_freshness_and_skip_parsing(tmp_path: P
     assert any("git commit is newer than clips/" in v for v in stale_git["violations"])
 
 
+def test_wave_1a_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Path):
+    """Wave 1A: validate_imsc1_xml rejects DOCTYPE/ENTITY & synthesize_gemini_tts rejects injected model slugs."""
+    from pipeline import audio_master
+
+    # 1. validate_imsc1_xml rejects XML DOCTYPE and ENTITY declarations before ET.fromstring
+    for malicious_ttml in (
+        '<?xml version="1.0"?><!DOCTYPE tt [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><tt/>',
+        '<!ENTITY boom "payload"><tt xmlns="http://www.w3.org/ns/ttml"/>',
+    ):
+        res = qc_local.validate_imsc1_xml(malicious_ttml)
+        assert res["ok"] is False
+        assert any("security violation" in v.lower() and "doctype" in v.lower() for v in res["violations"])
+
+    # 2. synthesize_gemini_tts rejects invalid/injected model identifiers before URL/network calls
+    called = False
+
+    def _never_called(*_a, **_kw):
+        nonlocal called
+        called = True
+        return {}
+
+    for bad_model in (
+        "",
+        "../v1/evil",
+        "gemini-3.8-flash-tts?key=leak",
+        "gemini@evil.example",
+        "gemini 3.8",
+        "models/gemini-3.8-flash-tts#frag",
+    ):
+        with pytest.raises(ValueError, match="Invalid Gemini TTS model"):
+            audio_master.synthesize_gemini_tts(
+                tmp_path / "out.wav",
+                text="اختبار أمني",
+                model=bad_model,
+                transport=_never_called,
+            )
+    assert called is False
+
+
+
 
 
 

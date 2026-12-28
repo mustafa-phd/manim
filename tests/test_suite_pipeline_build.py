@@ -1771,11 +1771,18 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
     for key in ("hdr_smpte_st_2086", "closed_gop_2s", "container_faststart", "container_no_editlist"):
         assert ver_res["checks"][key]["ok"] is True
 
-    # 5. build_video uses --verify-master (never --verify-vp9)
+    # 5. build_video uses --verify-master (legacy verify_vp9_4k60 / --verify-vp9 purged) & canonical 8K60 checklist key
+    from pipeline import localization_and_publish as _loc_pub
+
     loc_cmd = build_video.build_localization_cmd(
         verify_master_video=tmp_path / "master.mp4",
     )
     assert "--verify-master" in loc_cmd and "--verify-vp9" not in loc_cmd
+    assert not hasattr(_loc_pub, "verify_vp9_4k60")
+    assert not any("--verify-vp9" in opt for act in _loc_pub.build_cli()._actions for opt in act.option_strings)
+    cadence_data = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))
+    assert "private_upload_8k60_checklist" in cadence_data
+    assert "private_upload_vp9_8k60_checklist" not in cadence_data
 
     # 6. package_delivery C2PA JUMBF inspection, stripping (default) vs preserve, and manifest c2pa_audit
     png_c2pa = tmp_path / "frame_c2pa.png"

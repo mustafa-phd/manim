@@ -9,7 +9,7 @@ CLI capabilities:
    - Generates `videos/<episode>/localization_manifest.json` with localized English title, SEO
      description, chapter timestamps aligned with `videos/<episode>/metadata_seo.md`, caption
      sync verification, standalone MLA audio spec, and WCAG -20 dB 48 kHz dubbing M&E stem spec.
-2. `--verify-master` / `--verify-vp9 <video_path>`:
+2. `--verify-master <video_path>`:
    - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.265 Main 10
      (`7680x4320`, `>= 59.94 fps`, `ITU-R BT.2100-3` PQ/HLG HDR, 48 kHz audio) and
      Facebook 1080p60 H.264 (`1920x1080`, `>= 59.94 fps`, `bt709` SDR)
@@ -1532,11 +1532,11 @@ def check_facebook_to_youtube_funnel(
     checks["platform_profiles_8k60_and_fb1080p60"] = profiles_ok
 
     # 2. Both YouTube 8K60 and Facebook 1080p60 pre-upload checklists must be present and aligned
-    yt_chk = cadence.get("private_upload_vp9_8k60_checklist") if isinstance(cadence, Mapping) else None
+    yt_chk = cadence.get("private_upload_8k60_checklist") if isinstance(cadence, Mapping) else None
     fb_chk = cadence.get("facebook_1080p60_publish_checklist") if isinstance(cadence, Mapping) else None
     checklists_ok = True
     if not isinstance(yt_chk, Mapping):
-        errors.append("Missing 8K60 YouTube checklist 'private_upload_vp9_8k60_checklist' (do not use legacy 4K60 gate).")
+        errors.append("Missing 8K60 YouTube checklist 'private_upload_8k60_checklist' (do not use legacy 4K60 gate).")
         checklists_ok = False
     else:
         yt_gate = str(yt_chk.get("automated_pre_upload_gate") or "")
@@ -1998,21 +1998,6 @@ def verify_master_export(
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 
 
-def verify_vp9_4k60(
-    video_path: Path | str,
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-    measure_loudness: bool = False,
-    profile: str = "auto",
-) -> dict[str, object]:
-    """Verify canonical 8K60 YouTube H.265 Main 10 HDR or 1080p60 Facebook H.264 SDR master via `ffprobe`."""
-    return verify_master_export(
-        video_path=video_path,
-        profile=profile,
-        timeout=timeout,
-        measure_loudness=measure_loudness,
-    )
-
-
 def _scan_forbidden_strings(text: str, source_label: str) -> list[str]:
     errors: list[str] = []
     if _FORBIDDEN_LEGACY_FILE in text:
@@ -2069,19 +2054,19 @@ def validate_kit(
             if "vertical_shorts" in pub:
                 errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
 
-            vp9_chk = cadence.get("private_upload_vp9_8k60_checklist") or {}
-            if not isinstance(vp9_chk, dict) or not vp9_chk:
+            yt_chk = cadence.get("private_upload_8k60_checklist") or {}
+            if not isinstance(yt_chk, dict) or not yt_chk:
                 errors.append(
-                    "Missing canonical 8K60 checklist 'private_upload_vp9_8k60_checklist' "
+                    "Missing canonical 8K60 checklist 'private_upload_8k60_checklist' "
                     "(publish gate must align with 8K60, not legacy 4K60)."
                 )
             else:
-                if vp9_chk.get("initial_visibility") != "Private":
+                if yt_chk.get("initial_visibility") != "Private":
                     errors.append("Private-upload checklist initial_visibility must be 'Private'.")
-                steps_blob = json.dumps(vp9_chk.get("required_steps") or [], ensure_ascii=False).lower()
+                steps_blob = json.dumps(yt_chk.get("required_steps") or [], ensure_ascii=False).lower()
                 for token in ("vp09", "4320p60", "stats for nerds", "loudness", "caption"):
                     if token not in steps_blob:
-                        errors.append(f"Private-upload VP9 checklist missing required check for {token!r}.")
+                        errors.append(f"Private-upload 8K60 checklist missing required check for {token!r}.")
 
             schema = cadence.get("analytics_iteration_schema") or {}
             windows = schema.get("review_windows") or {}
@@ -2177,11 +2162,6 @@ def build_cli() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
-        "--verify-vp9",
-        metavar="VIDEO_PATH",
-        help="Verify YouTube 8K60 H.265 Main 10 HDR / Facebook 1080p60 H.264 SDR compliance via ffprobe.",
-    )
-    parser.add_argument(
         "--profile",
         default="auto",
         choices=("auto", "youtube-8k60", "facebook-1080p60"),
@@ -2222,7 +2202,7 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument(
         "--measure-loudness",
         action="store_true",
-        help="Run an FFmpeg loudnorm measurement pass during --verify-vp9 when tags are absent.",
+        help="Run an FFmpeg loudnorm measurement pass during --verify-master when tags are absent.",
     )
     return parser
 
@@ -2236,7 +2216,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         or args.export_en_captions
         or args.sync_all
         or args.verify_master
-        or args.verify_vp9
         or args.validate_kit
         or args.validate_mla
     ):
@@ -2293,17 +2272,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         results["verify_master"] = master_report
         if not master_report["passed"]:
-            exit_code = 1
-
-    if args.verify_vp9:
-        vp9_report = verify_vp9_4k60(
-            video_path=args.verify_vp9,
-            timeout=args.timeout,
-            measure_loudness=args.measure_loudness,
-            profile=args.profile,
-        )
-        results["verify_vp9"] = vp9_report
-        if not vp9_report["passed"]:
             exit_code = 1
 
     if args.validate_kit:

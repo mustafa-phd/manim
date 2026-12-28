@@ -581,11 +581,6 @@ def _infer_export_qc_profile(width, height, fps, codec_name=None):
     return dict(matches[0])
 
 
-def _parse_frame_rate(raw):
-    """Parse an ffprobe frame-rate fraction string via canonical `pipeline.common.parse_frame_rate`."""
-    return _common_parse_frame_rate(raw)
-
-
 def _safe_float(raw):
     return _common_safe_float(raw)
 
@@ -617,16 +612,6 @@ def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe stream probe failed for {video_path}: {(res.stderr or '').strip()}")
     return json.loads(res.stdout or "{}")
-
-
-def _compute_gop_stats_from_packets(packets):
-    """Delegate GOP stats computation to canonical `pipeline.qc_core.compute_gop_stats_from_packets`."""
-    return _core_compute_gop_stats_from_packets(packets)
-
-
-def _compute_gop_stats_from_csv(csv_text):
-    """Delegate compact CSV GOP stats computation to canonical `pipeline.qc_core.compute_gop_stats_from_csv`."""
-    return _core_compute_gop_stats_from_csv(csv_text)
 
 
 def _probe_export_hdr_side_data(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
@@ -661,8 +646,8 @@ def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     raw_out = res.stdout or ""
     if raw_out.lstrip().startswith("{"):
         payload = json.loads(raw_out)
-        return _compute_gop_stats_from_packets(payload.get("packets") or [])
-    return _compute_gop_stats_from_csv(raw_out)
+        return _core_compute_gop_stats_from_packets(payload.get("packets") or [])
+    return _core_compute_gop_stats_from_csv(raw_out)
 
 
 probe_keyframes = _probe_export_keyframes
@@ -720,11 +705,6 @@ def _measure_export_loudness(video_path, timeout=DEFAULT_FFMPEG_TIMEOUT):
         "lra": res["lra"],
         "true_peak": res["true_peak"],
     }
-
-
-def _inspect_export_container(video_path):
-    """Inspect MP4 container atoms (moov before mdat, absence of elst edit lists) in O(1) RAM."""
-    return _inspect_mp4(video_path)
 
 
 def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
@@ -1085,7 +1065,7 @@ def evaluate_export_media(
     au = next((s for s in streams if s.get("codec_type") == "audio"), {})
 
     width, height = _safe_int(v.get("width")), _safe_int(v.get("height"))
-    fps = _parse_frame_rate(v.get("r_frame_rate") or v.get("avg_frame_rate"))
+    fps = _common_parse_frame_rate(v.get("r_frame_rate") or v.get("avg_frame_rate"))
     codec_name = str(v.get("codec_name") or "").strip().lower()
     active_spec = explicit_spec or _infer_export_qc_profile(width, height, fps, codec_name=codec_name)
 
@@ -1493,7 +1473,7 @@ def inspect_export_media(
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
 
     keyframe_info = _probe_export_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
-    container_info = _inspect_export_container(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
+    container_info = _inspect_mp4(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
     loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
     hdr_side_data = None
     if (
@@ -1518,7 +1498,7 @@ def inspect_export_media(
     )
     flash_info = None
     if should_flash and has_video:
-        v_fps = _parse_frame_rate(v_stream.get("r_frame_rate") or v_stream.get("avg_frame_rate"))
+        v_fps = _common_parse_frame_rate(v_stream.get("r_frame_rate") or v_stream.get("avg_frame_rate"))
         eff_fps = _resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
         flash_info = flash_screen(p, sample_fps=eff_fps, timeout=loudness_timeout)
 
@@ -2527,6 +2507,14 @@ def validate_imsc1_xml(xml_text, *, require_rtl_marks=True, allow_legacy_imsc1=F
     xml_ns = "http://www.w3.org/XML/1998/namespace"
 
     violations = []
+    xml_str = xml_text.decode("utf-8", errors="ignore") if isinstance(xml_text, (bytes, bytearray)) else str(xml_text)
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_str, re.IGNORECASE):
+        return {
+            "ok": False,
+            "cue_count": 0,
+            "imsc_version": None,
+            "violations": ["security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML"],
+        }
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
@@ -4707,25 +4695,25 @@ def check_8k60_upload_checklist_parity(deliver_dir):
     if not isinstance(cadence, dict):
         return {"ok": False, "violations": ["analytics_cadence.json must be a JSON object"]}
 
-    chk = cadence.get("private_upload_vp9_8k60_checklist")
+    chk = cadence.get("private_upload_8k60_checklist")
     if not isinstance(chk, dict):
         violations.append(
-            "analytics_cadence.json missing required 'private_upload_vp9_8k60_checklist' "
+            "analytics_cadence.json missing required 'private_upload_8k60_checklist' "
             "(legacy 4k60-only fallback is forbidden)"
         )
     else:
         if chk.get("initial_visibility") != "Private":
             violations.append(
-                f"private_upload_vp9_8k60_checklist.initial_visibility={chk.get('initial_visibility')!r} != 'Private'"
+                f"private_upload_8k60_checklist.initial_visibility={chk.get('initial_visibility')!r} != 'Private'"
             )
         steps_blob = json.dumps(chk.get("required_steps") or [], ensure_ascii=False).lower()
         for token in ("8k60", "4320p60", "7680x4320", "vp09", "stats for nerds", "loudness", "caption"):
             if token not in steps_blob:
-                violations.append(f"private_upload_vp9_8k60_checklist missing required step token {token!r}")
+                violations.append(f"private_upload_8k60_checklist missing required step token {token!r}")
         gate_cmd = str(chk.get("automated_pre_upload_gate") or "")
         if "--profile youtube-8k60" not in gate_cmd:
             violations.append(
-                f"private_upload_vp9_8k60_checklist.automated_pre_upload_gate missing '--profile youtube-8k60': {gate_cmd!r}"
+                f"private_upload_8k60_checklist.automated_pre_upload_gate missing '--profile youtube-8k60': {gate_cmd!r}"
             )
 
     profiles = ((cadence.get("publishing_cadence") or {}).get("long_form") or {}).get("export_profiles") or {}
