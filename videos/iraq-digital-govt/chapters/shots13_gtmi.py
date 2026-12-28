@@ -29,14 +29,10 @@ from manim import (
 
 from chapters._helpers import (
     CH11_PLATES,
-    animate_bar_chart_growth as _animate_bar_chart_growth,
     ar,
     ar_paragraph,
     bar_chart_rtl,
     cine_linear_hud as cine,
-    direct_icon as _direct_icon,
-    mini_meter as _mini_meter,
-    play_live_beats as _play_live_beats,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -48,9 +44,13 @@ from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
     accent_rule as _accent_rule,
+    animate_bar_chart_growth as _animate_bar_chart_growth,
+    direct_icon as _direct_icon,
     editorial_line as _editorial_line,
     h_divider as _h_divider,
     mark_lint_ignore as _mark_lint_ignore,
+    mini_meter as _mini_meter,
+    play_live_beats as _play_live_beats,
     v_divider as _v_divider,
 )
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
