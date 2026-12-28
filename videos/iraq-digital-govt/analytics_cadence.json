@@ -106,7 +106,7 @@
       },
       {
         "step_id": "verify_thumbnail_and_pinned_comment",
-        "description": "Confirm 4K thumbnail displays cleanly at mobile size (no channel logo, crisp Noto Kufi Arabic contrast) and stage the Iraqi-dialect pinned comment."
+        "description": "Confirm 4K thumbnail displays cleanly at mobile size (no channel logo, crisp Kufam contrast) and stage the Iraqi-dialect pinned comment."
       },
       {
         "step_id": "flip_public_on_schedule",
