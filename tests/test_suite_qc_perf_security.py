@@ -128,10 +128,40 @@ def test_qc_local_clips_and_live_delivery_audits_pass():
     clips_res = qc_local.audit_clips_directory(repo_root=REPO_ROOT)
     assert clips_res["ok"] is True
     assert clips_res["checked_count"] == 140
+    assert clips_res["flat_background_files"] == []
 
     pytest.importorskip("PIL.Image")
     live_res = qc_local.check_live_delivery_readiness(root_dir=REPO_ROOT)
     assert live_res["ok"] is True, f"Live delivery audit failed: {live_res}"
+
+
+def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path):
+    np = pytest.importorskip("numpy")
+    pil_img = pytest.importorskip("PIL.Image")
+
+    ep_dir = tmp_path / "videos" / "demo"
+    clips_dir = ep_dir / "clips"
+    clips_dir.mkdir(parents=True)
+    clip_path = clips_dir / "ch01_S01Demo.png"
+
+    # Flat dark-indigo #12002B fallback canvas must fail
+    pil_img.new("RGB", (1280, 720), (18, 0, 43)).save(clip_path)
+    flat_res = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
+    assert flat_res["ok"] is False
+    assert [f["file"] for f in flat_res["flat_background_files"]] == ["ch01_S01Demo.png"]
+
+    # Textured dark photographic-like background passes cleanly
+    rng = np.random.default_rng(42)
+    base = np.zeros((720, 1280, 3), dtype=np.int16)
+    base[:, :, 0] = 22
+    base[:, :, 1] = 8
+    base[:, :, 2] = 44
+    noise = rng.integers(-6, 7, size=(720, 1280, 3), dtype=np.int16)
+    textured = np.clip(base + noise, 0, 255).astype(np.uint8)
+    pil_img.fromarray(textured, mode="RGB").save(clip_path)
+    ok_res = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
+    assert ok_res["ok"] is True
+    assert ok_res["flat_background_files"] == []
 
 
 def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path: Path):

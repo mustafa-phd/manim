@@ -150,6 +150,8 @@ MIN_CAPTION_GAP_S = 0.083
 THUMBNAIL_PNG_WORKERS = 4
 VISUAL_QC_MAX_EDGE_BRIGHT_RATIO = 0.18
 VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO = 0.25
+CLIP_FLAT_BG_MARGIN_PX = 36
+CLIP_FLAT_BG_MIN_GRADIENT = 0.065
 
 # Deterministic 100/100 Quality Gate weights (sum == 100)
 QUALITY_WEIGHTS = {
@@ -1793,6 +1795,44 @@ def _match_clip_png_to_scene(png_stem, declared_set):
     return None
 
 
+def _measure_clip_outer_margin_gradient(png_path, *, band=CLIP_FLAT_BG_MARGIN_PX):
+    """Measure median per-strip L1 spatial gradient across dark outer-margin strips.
+
+    Returns ``None`` if Pillow/NumPy are unavailable. Real photographic plates
+    (even behind dark scrims) exhibit measurable pixel-to-pixel texture across
+    the outer frame margins, whereas flat/vignette `#12002B` offline fallback
+    renders fall near zero.
+    """
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        return None
+
+    with Image.open(png_path) as im:
+        arr = np.asarray(im.convert("RGB"), dtype=np.float32)
+
+    h, w, _ = arr.shape
+    b = max(12, min(int(band), h // 10))
+    logo_x = int(w * 0.20)
+    logo_y = int(h * 0.16)
+    strips = (
+        arr[0:b, logo_x:w],
+        arr[h - b : h, 0:w],
+        arr[logo_y : h - b, 0:b],
+        arr[b : h - b, w - b : w],
+    )
+    grads = []
+    for strip in strips:
+        dark = np.max(strip, axis=2) < 85.0
+        dx_mask = dark[:, 1:] & dark[:, :-1]
+        dy_mask = dark[1:, :] & dark[:-1, :]
+        gx = float(np.mean(np.abs(np.diff(strip, axis=1))[dx_mask])) if np.any(dx_mask) else 0.0
+        gy = float(np.mean(np.abs(np.diff(strip, axis=0))[dy_mask])) if np.any(dy_mask) else 0.0
+        grads.append(gx + gy)
+    return round(float(np.median(grads)), 4)
+
+
 def audit_clips_directory(
     episode_dir=None,
     *,
@@ -1800,8 +1840,10 @@ def audit_clips_directory(
     expected_size=EXPECTED_PREVIEW_SIZE,
     require_exists=True,
     require_full_coverage=False,
+    check_flat_background=True,
 ):
     """Verify `videos/<episode>/clips/` exists, every PNG is exact HD `1280x720`,
+    has real photographic background texture (not a flat `#12002B` fallback canvas),
     and report coverage against all declared `Scene` subclasses across `chapters/shots*.py`."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
@@ -1814,6 +1856,7 @@ def audit_clips_directory(
     pngs = sorted(clips_dir.glob("*.png")) if dir_exists else []
 
     non_hd = []
+    flat_bg_files = []
     violations = []
     covered_scenes = set()
     extra_files = []
@@ -1849,6 +1892,15 @@ def audit_clips_directory(
                     violations.append(
                         f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}"
                     )
+                elif check_flat_background:
+                    grad = _measure_clip_outer_margin_gradient(p)
+                    if grad is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
+                        flat_bg_files.append({"file": p.name, "margin_gradient": grad})
+                        violations.append(
+                            f"{p.name}: flat/untextured fallback background detected "
+                            f"(outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; "
+                            "populate assets/real/ before exporting clips)"
+                        )
             except Exception as exc:
                 violations.append(f"{p.name}: failed to read PNG dimensions ({exc})")
 
@@ -1879,6 +1931,7 @@ def audit_clips_directory(
         "checked_count": len(pngs),
         "expected_size": [exp_w, exp_h],
         "non_hd_files": non_hd,
+        "flat_background_files": flat_bg_files,
         "declared_scenes_count": declared_count,
         "covered_scenes_count": covered_count,
         "coverage_ratio": coverage_ratio,
@@ -1893,12 +1946,13 @@ def format_clips_audit_report(audit):
     """Format the canonical HD clips/ audit report for console output."""
     status = "PASS" if audit["ok"] else "FAIL"
     exp_w, exp_h = audit["expected_size"]
+    flat_count = len(audit.get("flat_background_files", []))
     lines = [
         "-" * 72,
         f"CLIPS HD AUDIT: {status} ({len(audit['violations'])} violation(s))",
         "-" * 72,
         f"  Directory : {audit['clips_dir']} (exists={audit['exists']})",
-        f"  PNGs      : {audit['checked_count']} checked (expected exact {exp_w}x{exp_h}, non_hd={len(audit['non_hd_files'])})",
+        f"  PNGs      : {audit['checked_count']} checked (expected exact {exp_w}x{exp_h}, non_hd={len(audit['non_hd_files'])}, flat_bg={flat_count})",
         f"  Coverage  : {audit['covered_scenes_count']}/{audit['declared_scenes_count']} declared Scene(s) ({audit['coverage_pct']:.1f}%)",
     ]
     if audit["missing_scenes"]:
