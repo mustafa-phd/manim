@@ -52,7 +52,6 @@ class S01Hook(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "معاملتك وفلوسك على المحك",
-            kicker="وزارة الاقتصاد الرقمي والحوكمة",
             accent=GOLD,
             title_size=44,
         )
@@ -168,7 +167,6 @@ class S02NoLaw(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "شنو سند الوزارة القانوني؟",
-            kicker="الأساس القانوني",
             accent=GOLD,
             title_size=44,
         )
@@ -235,13 +233,12 @@ class S03Pocket(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "بأي ثمن على جيبك؟",
-            kicker="هيام الياسري — وزيرة سابقة",
             accent=CORAL,
             title_size=44,
         )
 
         stakes_card = glass_card(
-            "مخاوف على المواطن",
+            "هيام الياسري — وزيرة سابقة",
             bullets=[
                 "رسوم ترفع التوصيل",
                 "مناصب ومخصصات جديدة",
@@ -309,11 +306,17 @@ class S04Dollar(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الثانية بعد النفط؟",
-            kicker="الوزير محمد الدراجي: هذا مو طموح، واجب",
             accent=GOLD,
             title_size=46,
         )
 
+        speaker_note = icon_label_block(
+            "الوزير محمد الدراجي",
+            accent=GOLD,
+            icon_name="person-badge-fill",
+            max_width=6.8,
+            title_size=38,
+        )
         tests_list = ar_numbered_list(
             [
                 "الحساب: هل تكفي الأرقام؟",
@@ -324,8 +327,9 @@ class S04Dollar(ShotScene):
             color=C.CREAM,
             num_color=GOLD,
             max_width=6.8,
-            item_buff=0.30,
+            item_buff=0.16,
         )
+        right_col = rtl_stack(speaker_note, tests_list, buff=0.16, aligned_edge=RIGHT)
         portrait = framed_portrait_clean(
             "محمد صاحب الدراجي",
             width=2.64,
@@ -334,8 +338,8 @@ class S04Dollar(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        split = grid.split(tests_list, portrait, buff=0.48, header_mob=hdr, gap=0.14)
-        return plate, hdr, (tests_list, portrait, split)
+        split = grid.split(right_col, portrait, buff=0.48, header_mob=hdr, gap=0.14)
+        return plate, hdr, (right_col, portrait, split)
 
     def construct(self):
         plate, hdr, (tests_list, portrait, _split) = self.build()
@@ -380,7 +384,6 @@ class S05Gtmi(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "العراق أقل من النصف",
-            kicker="مؤشر البنك الدولي للحكومة الرقمية 2025",
             accent=GOLD,
             title_size=44,
         )
@@ -457,7 +460,6 @@ class S06Title(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "«حيث بدأت الكتابة»",
-            kicker="هوية منقولة بلا مصدر رسمي",
             accent=GOLD,
             title_size=44,
         )
@@ -527,7 +529,6 @@ class S07NameShrink(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختصروا اسم الوزارة؟",
-            kicker="تصويت البرلمان — 15 تشرين الأول 2026",
             accent=CORAL,
             title_size=44,
         )
@@ -602,7 +603,6 @@ class S08PaperMaze(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أهداف الوزارة الأربعة",
-            kicker="من متاهة الورق إلى اختبار كل هدف",
             accent=GOLD,
             title_size=44,
         )

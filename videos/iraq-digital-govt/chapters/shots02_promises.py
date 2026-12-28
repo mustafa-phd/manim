@@ -50,7 +50,6 @@ class S09IraqPass(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الهدف الأول: عراق باس",
-            kicker="إعلان الوزير — 6 تشرين الثاني 2026",
             accent=TEAL,
             title_size=44,
         )
@@ -100,7 +99,6 @@ class S10UrExisting(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الوزارة ما تبدي من الصفر",
-            kicker="بوابة أور قائمة قبل الوزارة",
             accent=GOLD,
             title_size=44,
         )
@@ -169,7 +167,6 @@ class S11Counting(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ورقية على بوابة إلكترونية؟",
-            kicker="تفصيل خدمات أور — نيسان 2025",
             accent=GOLD,
             title_size=44,
         )
@@ -222,7 +219,6 @@ class S12Total1048(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "خدمات بوابة أور المعلنة",
-            kicker="إعلان نيسان 2025 — مو عدد اليوم",
             accent=GOLD,
             title_size=44,
         )
@@ -286,7 +282,6 @@ class S13SameName(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تطبيقان بنفس الاسم",
-            kicker="الاسم يحتاج تمييزاً عند المواطن",
             accent=GOLD,
             title_size=44,
         )
@@ -350,7 +345,6 @@ class S14UnifyOrRepeat(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "يوحّد بوابة أور… لو يكررها؟",
-            kicker="اختبار عراق باس أمام البنية القائمة",
             accent=GOLD,
             title_size=44,
         )
@@ -412,7 +406,6 @@ class S15ZeroCash(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الهدف الثاني: صفر نقد؟",
-            kicker="من الكاش إلى الدفع الرقمي",
             accent=GOLD,
             title_size=44,
         )
@@ -474,12 +467,11 @@ class S16DigitalDinar(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يصدر الدينار الرقمي؟",
-            kicker="المستشار المالي مظهر محمد صالح",
             accent=GOLD,
             title_size=44,
         )
         info = glass_card(
-            "توزيع الصلاحيات",
+            "المستشار مظهر محمد صالح",
             bullets=[
                 "المركزي يصدر العملة",
                 "الوزارة دعم تقني",
@@ -533,7 +525,6 @@ class S17Cash94(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             f"{ar_numeric_expr(f'{CASH_OUTSIDE_BANKS_PERCENT}%')} من العملة خارج المصارف",
-            kicker="بيانات البنك المركزي — أيلول 2026",
             accent=CORAL,
             title_size=44,
         )
