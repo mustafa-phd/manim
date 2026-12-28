@@ -202,7 +202,7 @@ def test_components_plates_grading_when_numpy_available():
 def test_rtl_arabic_multiline_alignment_and_list_helpers():
     pytest.importorskip("manim")
     from components.arabic import ar, ar_bullets, ar_lines, ar_numbered_list, ar_paragraph
-    from components.badges import fit_arabic_text, icon_label_block, secondary_lines
+    from components.badges import fit_arabic_text, icon_label_block
     from components.layout import MOBILE_CAPTION_FLOOR_Y, SAFE_X, SAFE_Y, place_rtl, rtl_stack
 
     # 1. Multi-line ar() defaults to RIGHT alignment (not Pango LTR left)
@@ -217,12 +217,11 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
     ml_c = ar("السطر الأول أطول بكثير من الثاني\nقصير", size=40, alignment="CENTER")
     assert abs(ml_c.submobjects[0].get_center()[0] - ml_c.submobjects[1].get_center()[0]) < 1e-2
 
-    # 2. ar_lines, ar_paragraph, fit_arabic_text, secondary_lines all right-align by default
+    # 2. ar_lines, ar_paragraph, fit_arabic_text all right-align by default
     for mob in (
         ar_lines(["عنوان طويل جداً للتجربة", "قصير"], size=40),
         ar_paragraph("هذا نص عربي متعدد الأسطر يوضح التزام المحاذاة من اليمين إلى اليسار", max_width=5.2, size=38),
         fit_arabic_text("هذا نص عربي متعدد الأسطر يوضح التزام المحاذاة من اليمين", max_width=4.6, size=38),
-        secondary_lines(["سطر أول طويل نسبياً", "قصير"], max_width=5.0, size=40),
     ):
         assert len(mob.submobjects) >= 2
         rights = [m.get_right()[0] for m in mob.submobjects]

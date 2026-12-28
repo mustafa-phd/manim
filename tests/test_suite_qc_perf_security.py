@@ -564,7 +564,7 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
 def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
     pytest.importorskip("manim")
     from manim import DOWN, RIGHT, Group, Rectangle, ThreeDScene
-    from components.cards import compare_card, glass_card
+    from components.cards import comparison_columns, glass_card
     from components.layout import (
         MOBILE_CAPTION_FLOOR_Y,
         SAFE_X,
@@ -600,7 +600,7 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
     with pytest.raises(LayoutOverflowError):
         clamp_safe(tall_stack)
 
-    # 3. Automatic sibling row height equalization across RTLGrid helpers and compare_card
+    # 3. Automatic sibling row height equalization across RTLGrid helpers and comparison_columns
     short_c = glass_card("قصير", body="سطر واحد", width=4.6, min_height=1.6)
     tall_c = glass_card("طويل", body="هذا وصف أطول يمتد على عدة أسطر لإظهار فرق الارتفاع", width=4.6, min_height=1.6)
     grid.split(short_c, tall_c)
@@ -616,8 +616,8 @@ def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
     assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
     assert g2.get_bottom()[1] >= MOBILE_CAPTION_FLOOR_Y - 1e-2
 
-    pair = compare_card("اليمين", "اليسار", right_sub="قصير", left_sub="وصف أطول يمتد على أكثر من سطرين للمقارنة")
-    assert abs(float(pair[0].shell.bg.height) - float(pair[1].shell.bg.height)) < 1e-2
+    pair = comparison_columns("اليمين", "اليسار", right_body="قصير", left_body="وصف أطول يمتد على أكثر من سطرين للمقارنة")
+    assert abs(float(pair.right_col.shell.bg.height) - float(pair.left_col.shell.bg.height)) < 1e-2
 
     # 4. SyncedChapterScene.strict_lint default & ShotScene construct-time lint on tear_down
     assert SyncedChapterScene.strict_lint is True
