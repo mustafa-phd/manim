@@ -1,10 +1,10 @@
 """Chapter 10 (S77-S86) — digital obstacles, payment gateway fees & governance.
 
-Wave 31D ground-up studio RTL rebuild with Arabic Qi labels («الدفع بواسطة كي»,
-«محفظة كي», «سوبر كي») alongside English tech/brand terms (`Stripe`,
-`PayPal`, `WooCommerce`, `Shopify`),
-standardized `%` via `ar_numeric_expr`, explicit zoomed bar scale axis on S81,
-`card_row` height equalization, and exact 2:3 side-by-side portraits on S86.
+Ground-up boxless editorial RTL rebuild: crisp hairline vertical/horizontal dividers,
+architectural 3-column and 2x2 matrices, workflow-reversal diagram, single-line
+rates and metric+unit lockups, preserved Arabic Qi terminology («الدفع بواسطة كي»,
+«محفظة كي») alongside English tech/brand terms (`Stripe`, `PayPal`, `SuperQi`,
+`WooCommerce`, `Shopify`), and enlarged identical 2:3 minister portraits on S86.
 """
 from __future__ import annotations
 
@@ -17,26 +17,24 @@ from episode_facts import (
     QI_SMALL_TICKET_THRESHOLD_AR,
     QI_TXN_CAP_IQD_AR,
 )
-from manim import DOWN, RIGHT, UP, Group, Wiggle
+from manim import DOWN, LEFT, RIGHT, UP, Arrow, Dot, Group, Line, VGroup
 
 from chapters._helpers import (
+    ar_paragraph,
+    ar_title,
     bar_chart_rtl,
     ch08_plate as plate,
     cine_graph_hud as cine,
-    comparison_columns,
-    equalize_card_heights,
     framed_portrait_clean,
-    glass_card,
-    kpi_badge,
+    pct_value,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
+    rtl_stack,
 )
 from components import ShotScene
 from components.arabic import ar, ar_numeric_expr
-from components.badges import icon_badge, label_plate
-from components.cards import card_row
-from components.icons import paired_icon_height
+from components.badges import divider
 from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
     _pulse_seq,
@@ -44,10 +42,11 @@ from components.shot_helpers import (
     pulse,
     shot_big as big,
 )
-from components.tokens import C, OPACITY
+from components.tokens import C
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
-A = "ch08_10/"
+CREAM = C.CREAM
+HAIRLINE = "#B8A6D9"
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -59,264 +58,322 @@ play_rehook_beat = partial(
 )
 
 
+def _ch10_v_hairline(height: float = 3.2, color: str = HAIRLINE, stroke_width: float = 2.4, opacity: float = 0.65) -> Line:
+    return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=opacity)
+
+
+def _ch10_accent_bar(height: float, color: str, stroke_width: float = 5.0) -> Line:
+    return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=0.95)
+
+
+def _ch10_editorial_column(
+    heading: str,
+    *,
+    body: str | None = None,
+    items: list[str] | None = None,
+    accent: str = GOLD,
+    col_width: float = 5.10,
+    heading_size: int = 50,
+    body_size: int = 38,
+    body_color: str = CREAM,
+    buff: float = 0.28,
+    allow_latin: bool = False,
+) -> VGroup:
+    """Boxless RTL editorial column anchored by a crisp right-edge accent rule."""
+    h_mob = ar_title(
+        heading,
+        size=heading_size,
+        color=accent,
+        max_width=col_width - 0.35,
+        alignment="RIGHT",
+        strict_single_line=True,
+        allow_latin=allow_latin,
+    )
+    parts: list = [h_mob]
+    if items:
+        for txt in items:
+            dot = Dot(radius=0.075, color=accent)
+            lbl = ar_title(
+                txt,
+                size=body_size,
+                color=body_color,
+                max_width=col_width - 0.65,
+                alignment="RIGHT",
+                strict_single_line=True,
+                allow_latin=allow_latin,
+            )
+            parts.append(rtl_row(dot, lbl, buff=0.18))
+    elif body:
+        p_mob = ar_paragraph(
+            body,
+            max_width=col_width - 0.35,
+            size=body_size,
+            color=body_color,
+            alignment="RIGHT",
+            line_buff=0.22,
+            allow_latin=allow_latin,
+        )
+        parts.append(p_mob)
+    content = rtl_stack(*parts, buff=buff, aligned_edge=RIGHT)
+    bar = _ch10_accent_bar(max(1.50, content.height + 0.14), accent)
+    return rtl_row(bar, content, buff=0.24, aligned_edge=UP)
+
+
+def _metric_unit_line(num_text: str, unit_text: str, accent: str, *, num_size: int = 76, unit_size: int = 42) -> VGroup:
+    """Strict single-line Arabic RTL hero metric + unit lockup (digits RIGHT, unit LEFT)."""
+    num_mob = ar(num_text, size=num_size, color=accent)
+    unit_mob = ar(unit_text, size=unit_size, color=CREAM)
+    return rtl_row(num_mob, unit_mob, buff=0.20, aligned_edge=DOWN)
+
+
+def _matrix_2x2(cells: list[tuple[str, str, str]], *, col_width: float = 5.05, heading_size: int = 48, body_size: int = 38) -> VGroup:
+    """Clean 2x2 architectural matrix separated by one crisp continuous cross (+)."""
+    c_tr = _ch10_editorial_column(cells[0][0], items=[cells[0][1]], accent=cells[0][2], col_width=col_width, heading_size=heading_size, body_size=body_size, buff=0.22)
+    c_tl = _ch10_editorial_column(cells[1][0], items=[cells[1][1]], accent=cells[1][2], col_width=col_width, heading_size=heading_size, body_size=body_size, buff=0.22)
+    c_br = _ch10_editorial_column(cells[2][0], items=[cells[2][1]], accent=cells[2][2], col_width=col_width, heading_size=heading_size, body_size=body_size, buff=0.22)
+    c_bl = _ch10_editorial_column(cells[3][0], items=[cells[3][1]], accent=cells[3][2], col_width=col_width, heading_size=heading_size, body_size=body_size, buff=0.22)
+
+    # Align right-column cells to same right edge (+5.35) and left-column cells to same right edge (-0.40)
+    right_col_grp = rtl_stack(c_tr, c_br, buff=0.68, aligned_edge=RIGHT)
+    left_col_grp = rtl_stack(c_tl, c_bl, buff=0.68, aligned_edge=RIGHT)
+    c_tl.align_to(c_tr, UP)
+    c_bl.align_to(c_br, UP)
+
+    v_cross = _ch10_v_hairline(height=max(right_col_grp.height, left_col_grp.height) + 0.16)
+    cols = rtl_row(right_col_grp, v_cross, left_col_grp, buff=0.58)
+    mid_y = (c_tr.get_bottom()[1] + c_br.get_top()[1]) / 2.0
+    half_w = max(10.4, cols.width) / 2.0
+    cx = cols.get_center()[0]
+    h_cross = Line(
+        [cx - half_w, mid_y, 0],
+        [cx + half_w, mid_y, 0],
+        color=HAIRLINE,
+        stroke_width=2.2,
+        stroke_opacity=0.60,
+    )
+
+    grid_group = VGroup(cols, h_cross)
+    grid_group.cells = [c_tr, c_tl, c_br, c_bl]
+    return grid_group
+
+
 class S77AppBreaksDayOne(ShotScene):
-    """Phone upload interrupted mid-way with primary photo on RIGHT, stalled RTL progress bar on LEFT + crisp payoff cue."""
+    """Commanding 80%-width layout: smartphone upload plate on RIGHT, stalled %31 narrative on LEFT, bottom progress bar."""
 
     def construct(self):
         p = bg(
             "ch11_14/s118_savings_150m_dollars.jpg",
-            darken=0.52,
-            tint=0.40,
+            darken=0.36,
+            tint=0.54,
             scrims=(("top", 0.90, 0.42), ("bottom", 0.92, 0.52)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "معاملتك تنقطع بنص الطريق",
             accent=CORAL,
-            title_size=48,
+            title_size=50,
         )
+
+        # RIGHT: crisp smartphone upload photo anchored on RIGHT
         photo = card(
-            A + "phone_upload_crop.jpg",
-            width=3.20,
-            ratio=1.00,
-            darken=0.88,
-            tint=0.08,
-            rim=(251, 113, 133),
+            "ch08_10/phone_upload_crop.jpg",
+            width=3.50,
+            ratio=0.64,
+            darken=0.95,
+            tint=0.06,
+            rim=(238, 120, 128),
         )
-        info = glass_card(
-            "انقطاع مفاجئ",
-            body="ترفع مستمسكاتك وينقطع الاتصال",
-            accent=CORAL,
-            icon_name="wifi-off",
-            width=6.70,
-            min_height=1.60,
-            title_size=42,
-            body_size=38,
-            opacity=OPACITY.glass,
-            content_align="top",
+
+        vdiv = _ch10_v_hairline(height=2.35)
+
+        pct_hero = pct_value("31", size=72, color=CORAL)
+        stall_lbl = ar_title("توقّف الرفع", size=40, color=CREAM, max_width=4.0, alignment="RIGHT", strict_single_line=True)
+        stat_row = rtl_row(pct_hero, stall_lbl, buff=0.26, aligned_edge=DOWN)
+        body_txt = ar_paragraph(
+            "ترفع مستمسكاتك بالموبايل وينقطع الاتصال بنص المعاملة",
+            max_width=6.20,
+            size=38,
+            color=CREAM,
+            alignment="RIGHT",
+            line_buff=0.20,
         )
+        left_col = rtl_stack(stat_row, body_txt, buff=0.20, aligned_edge=RIGHT)
+        top_split = rtl_row(photo, vdiv, left_col, buff=0.44)
+
         pbar = progress_bar_rtl(
-            "توقّف الرفع",
+            "رفع المستمسكات — متوقّف",
             0.31,
             value_text="31%",
             is_percent=True,
             color=CORAL,
-            width=6.70,
+            width=10.8,
             height=0.24,
             label_size=38,
         )
-        left_col = Group(info, pbar).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-        grid.split(photo, left_col, buff=0.42, header_mob=hdr, gap=0.20)
+
+        body = Group(top_split, pbar).arrange(DOWN, buff=0.36)
+        grid.place_in_body(body, header_mob=hdr, gap=0.24, valign="BOTTOM")
 
         def go(scene):
             play_rehook_beat(scene, cue_key="rehook.ch10_peak_payoff")
-            scene.play(
-                Wiggle(photo, scale_value=1.03, rotation_angle=0.025, n_wiggles=3),
-                run_time=0.45,
-            )
+            scene.play(_pulse_seq((photo, pbar), scale=1.04))
 
-        cine(self, p, None, [hdr, photo, info, pbar], motion=go)
+        cine(self, p, None, [hdr, photo, vdiv, left_col, pbar], motion=go)
 
 
 class S78ThreeObstacles(ShotScene):
-    """Three core digital obstacles in height-equalized RTL glass cards."""
+    """Boxless 3-column architectural layout (الإنترنت | الأنظمة | التدريب) with vertical hairlines."""
 
     def construct(self):
-        p = plate("s78_internet_legacy_training.jpg", darken=0.44, tint=0.46)
+        p = plate("s78_internet_legacy_training.jpg", darken=0.40, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثلاث عقبات على الأرض",
             accent=GOLD,
-            title_size=48,
+            title_size=50,
         )
-        cards = [
-            glass_card(
-                "الإنترنت",
-                body="اتصال ضعيف متقطع ومكلف",
-                accent=CORAL,
-                icon_name="router-fill",
-                width=3.60,
-                min_height=2.35,
-                title_size=38,
-                body_size=38,
-                content_align="top",
-            ),
-            glass_card(
-                "الأنظمة",
-                body="دوائر منفصلة غير مترابطة",
-                accent=SKY,
-                icon_name="database-fill",
-                width=3.60,
-                min_height=2.35,
-                title_size=38,
-                body_size=38,
-                content_align="top",
-            ),
-            glass_card(
-                "التدريب",
-                body="موظف غير مدرّب تقنياً",
-                accent=GOLD,
-                icon_name="person-fill-gear",
-                width=3.60,
-                min_height=2.35,
-                title_size=38,
-                body_size=38,
-                content_align="top",
-            ),
-        ]
-        row = card_row(cards, buff=0.14, aligned_edge=UP, rtl=True)
-        grid.place_in_body(row, header_mob=hdr, gap=0.22)
-        cine(self, p, None, [hdr, row], motion=pulse(*cards))
+
+        c1 = _ch10_editorial_column("الإنترنت", body="اتصال ضعيف متقطع ومكلف", accent=CORAL, col_width=3.35, heading_size=48, body_size=38, buff=0.30)
+        c2 = _ch10_editorial_column("الأنظمة", body="دوائر منفصلة غير مترابطة", accent=SKY, col_width=3.35, heading_size=48, body_size=38, buff=0.30)
+        c3 = _ch10_editorial_column("التدريب", body="موظف غير مدرّب تقنياً", accent=GOLD, col_width=3.35, heading_size=48, body_size=38, buff=0.30)
+        h_div = max(c1.height, c2.height, c3.height) + 0.20
+        d1 = _ch10_v_hairline(height=h_div)
+        d2 = _ch10_v_hairline(height=h_div)
+        row = rtl_row(c1, d1, c2, d2, c3, buff=0.42, aligned_edge=UP)
+        grid.place_in_body(row, header_mob=hdr, gap=0.32)
+
+        cine(self, p, None, [hdr, c1, d1, c2, d2, c3], motion=pulse(c1, c2, c3))
 
 
 class S79ElectronicThenPaper(ShotScene):
-    """Electronic submission returning to paper review in crisp RTL comparison columns."""
+    """Clean RTL workflow-reversal diagram: إلكتروني أولاً (RIGHT) -> reversal arrow -> ورقي بالنهاية (LEFT)."""
 
     def construct(self):
-        p = plate("phone_paper_fix.jpg", darken=0.50, tint=0.38)
+        p = plate("phone_paper_fix.jpg", darken=0.44, tint=0.46)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "من الموبايل… ترجع للورق",
             accent=CORAL,
-            title_size=46,
+            title_size=48,
         )
-        right_col = glass_card(
+
+        right_step = _ch10_editorial_column(
             "إلكتروني أولاً",
             body="رفع المستمسكات بالموبايل",
             accent=TEAL,
-            icon_name="phone-fill",
-            width=5.45,
-            min_height=2.30,
-            title_size=38,
+            col_width=4.30,
+            heading_size=48,
             body_size=38,
-            content_align="top",
+            buff=0.30,
         )
-        left_col = glass_card(
+        arrow_fwd = Arrow(RIGHT * 0.95, LEFT * 0.95, color=GOLD, stroke_width=5.0, max_tip_length_to_length_ratio=0.22)
+        arrow_rev = Arrow(LEFT * 0.95, RIGHT * 0.95, color=CORAL, stroke_width=4.0, max_tip_length_to_length_ratio=0.22)
+        rev_lbl = ar_title("تراجع", size=38, color=CORAL, max_width=2.0, alignment="CENTER", strict_single_line=True)
+        arrow_bridge = VGroup(arrow_fwd, rev_lbl, arrow_rev).arrange(DOWN, buff=0.14)
+
+        left_step = _ch10_editorial_column(
             "ورقي بالنهاية",
             body="الرجوع للورق والازدواجية",
             accent=CORAL,
-            icon_name="file-earmark-text-fill",
-            width=5.45,
-            min_height=2.30,
-            title_size=38,
+            col_width=4.30,
+            heading_size=48,
             body_size=38,
-            content_align="top",
+            buff=0.30,
         )
-        comp = card_row([right_col, left_col], buff=0.28, aligned_edge=UP, rtl=True)
-        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
+        diagram = rtl_row(right_step, arrow_bridge, left_step, buff=0.38)
+        grid.place_in_body(diagram, header_mob=hdr, gap=0.32)
 
         def go(scene):
-            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
+            scene.play(_pulse_seq((right_step, arrow_bridge, left_step), scale=1.04))
 
-        cine(self, p, None, [hdr, right_col, left_col], motion=go)
+        cine(self, p, None, [hdr, right_step, arrow_bridge, left_step], motion=go)
 
 
 class S80GatewaysUnavailable(ShotScene):
-    """Global payment gateways (`Stripe`, `PayPal` in English) unavailable in Iraq vs local licensed gateways."""
+    """Boxless split-page: العالمية (Stripe · PayPal) on RIGHT | المحلية on LEFT."""
 
     def construct(self):
-        p = plate("s80_global_payment_gateways.jpg", darken=0.50, tint=0.38)
+        p = plate("s80_global_payment_gateways.jpg", darken=0.44, tint=0.46)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "بوابات الدفع العالمية مغلقة",
             accent=CORAL,
-            title_size=46,
+            title_size=48,
         )
-        stripe_txt = ar("Stripe", size=38, color=VIOLET, allow_latin=True)
-        paypal_txt = ar("PayPal", size=38, color=SKY, allow_latin=True)
-        brands = rtl_row(
-            label_plate(
-                rtl_row(
-                    icon_badge("credit-card-fill", VIOLET, size=paired_icon_height(stripe_txt, min_height=0.52, max_height=0.68)),
-                    stripe_txt,
-                    buff=0.18,
-                ),
-                color=VIOLET,
-                pad_x=0.30,
-                pad_y=0.14,
-            ),
-            label_plate(
-                rtl_row(
-                    icon_badge("globe2", SKY, size=paired_icon_height(paypal_txt, min_height=0.52, max_height=0.68)),
-                    paypal_txt,
-                    buff=0.18,
-                ),
-                color=SKY,
-                pad_x=0.30,
-                pad_y=0.14,
-            ),
-            buff=0.32,
-        )
-        comp = card_row(
-            [
-                glass_card(
-                    "العالمية",
-                    body="غير مدعومة بالعراق",
-                    accent=VIOLET,
-                    icon_name="globe2",
-                    width=5.15,
-                    min_height=1.75,
-                    title_size=38,
-                    body_size=38,
-                    opacity=0.82,
-                    content_align="top",
-                ),
-                glass_card(
-                    "المحلية",
-                    body="تعمل بعمولة بيع",
-                    accent=TEAL,
-                    icon_name="shop-window",
-                    width=5.15,
-                    min_height=1.75,
-                    title_size=38,
-                    body_size=38,
-                    opacity=0.82,
-                    content_align="top",
-                ),
+
+        # RIGHT: Global gateways unavailable
+        r_head = ar_title("العالمية", size=52, color=VIOLET, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        r_brands = ar_title("Stripe · PayPal", size=44, color=SKY, max_width=5.2, alignment="RIGHT", strict_single_line=True, allow_latin=True)
+        r_status = ar_title("غير مدعومة بالعراق", size=38, color=CORAL, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        r_content = rtl_stack(r_head, r_brands, r_status, buff=0.28, aligned_edge=RIGHT)
+        r_bar = _ch10_accent_bar(max(2.4, r_content.height + 0.14), VIOLET)
+        right_col = rtl_row(r_bar, r_content, buff=0.22, aligned_edge=UP)
+
+        # LEFT: Local gateways
+        left_col = _ch10_editorial_column(
+            "المحلية",
+            items=[
+                "تعمل بعمولة بيع",
+                "مرخصة محلياً",
             ],
-            buff=0.24,
-            aligned_edge=UP,
-            rtl=True,
+            accent=TEAL,
+            col_width=4.90,
+            heading_size=52,
+            body_size=38,
+            buff=0.30,
         )
-        body = Group(brands, comp).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        vdiv = _ch10_v_hairline(height=3.30)
+        comp = rtl_row(right_col, vdiv, left_col, buff=0.40, aligned_edge=UP)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.34)
 
         def go(scene):
-            scene.play(_pulse_seq((brands, *comp.cards), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
 
-        cine(self, p, None, [hdr, brands, comp], motion=go)
+        cine(self, p, None, [hdr, right_col, vdiv, left_col], motion=go)
 
 
 class S81CommissionCap(ShotScene):
-    """Published «الدفع بواسطة كي» unified commission schedule (`1%` local, `2%–2.75%` international) with BiDi-safe range."""
+    """Boxless «الدفع بواسطة كي» summary on RIGHT (strictly 1-line rates) + 3-bar chart on LEFT."""
 
     def construct(self):
-        p = plate("s81_gateway_commission_cap.jpg", darken=0.34, tint=0.48)
+        p = plate("s81_gateway_commission_cap.jpg", darken=0.38, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "عمولات بوابة الدفع الرسمية",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
-        gateway_tag = ar("الدفع بواسطة كي", size=38, color=GOLD)
-        en_chip = label_plate(gateway_tag, color=GOLD, pad_x=0.24, pad_y=0.08)
-        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} إلى {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
-        breakdown = glass_card(
-            "جدول كي",
-            bullets=[
-                f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}",
-                f"دولي: {intl_range}",
-            ],
-            accent=TEAL,
-            icon_name="credit-card-fill",
-            width=5.55,
-            min_height=2.25,
-            title_size=38,
-            body_size=38,
-            opacity=0.82,
-            content_align="top",
+
+        # RIGHT: boxless summary with strictly 1-line rates
+        r_head = ar_title("الدفع بواسطة كي", size=46, color=GOLD, max_width=5.10, alignment="RIGHT", strict_single_line=True)
+        r_rule = divider(color=GOLD, width=4.80, stroke_width=3.0, opacity=0.80)
+        dot1 = Dot(radius=0.08, color=TEAL)
+        rate1 = ar_title(
+            f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}",
+            size=40,
+            color=CREAM,
+            max_width=4.70,
+            alignment="RIGHT",
+            strict_single_line=True,
         )
-        right_col = Group(en_chip, breakdown).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+        row1 = rtl_row(dot1, rate1, buff=0.18)
+
+        dot2 = Dot(radius=0.08, color=CORAL)
+        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} – {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
+        rate2 = ar_title(
+            f"دولي: {intl_range}",
+            size=40,
+            color=CREAM,
+            max_width=4.70,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
+        row2 = rtl_row(dot2, rate2, buff=0.18)
+
+        right_col = rtl_stack(r_head, r_rule, row1, row2, buff=0.30, aligned_edge=RIGHT)
+
+        vdiv = _ch10_v_hairline(height=3.40)
+
         chart = bar_chart_rtl(
             [
                 ("محلي · كي", 1.0, "1%", TEAL),
@@ -324,492 +381,405 @@ class S81CommissionCap(ShotScene):
                 ("دولي · أعلى", 2.75, "2.75%", CORAL),
             ],
             max_value=3.5,
-            width=4.75,
-            bar_height=0.20,
-            row_buff=0.14,
+            width=5.20,
+            bar_height=0.22,
+            row_buff=0.20,
             label_size=38,
             is_percent=True,
             show_scale_axis=True,
         )
-        grid.split(right_col, chart, buff=0.30, header_mob=hdr, gap=0.16)
+        layout = rtl_row(right_col, vdiv, chart, buff=0.44)
+        grid.place_in_body(layout, header_mob=hdr, gap=0.26)
 
         def go(scene):
-            scene.play(_pulse_seq((breakdown, *chart.rows), scale=1.04))
+            scene.play(_pulse_seq((right_col, *chart.rows), scale=1.04))
 
-        cine(self, p, None, [hdr, en_chip, breakdown, chart], motion=go)
+        cine(self, p, None, [hdr, right_col, vdiv, chart], motion=go)
 
 
 class S81bSaleEffect(ShotScene):
-    """Real effect of «الدفع بواسطة كي» international rates (`2%`–`2.75%`) on a 100,000 IQD sale + free setup."""
+    """Boxless 2-column breakdown of 100,000 IQD international sale + bottom-anchored free setup note."""
 
     def construct(self):
-        p = plate("s81b_international_sale_fee.jpg", darken=0.48, tint=0.46)
+        p = plate("s81b_international_sale_fee.jpg", darken=0.44, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أثر العمولة على 100,000 دينار",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
-        kpis = card_row(
-            [
-                kpi_badge(
-                    "2,000",
-                    f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}",
-                    unit="دينار",
-                    unit_color=C.CREAM,
-                    sublabel="يبقى 98,000",
-                    accent=GOLD,
-                    icon_name="cash-coin",
-                    value_size=52,
-                    label_size=38,
-                    width=5.25,
-                    opacity=OPACITY.kpi,
-                ),
-                kpi_badge(
-                    "2,750",
-                    f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}",
-                    unit="دينار",
-                    unit_color=C.CREAM,
-                    sublabel="يبقى 97,250",
-                    accent=CORAL,
-                    icon_name="cash-stack",
-                    value_size=52,
-                    label_size=38,
-                    width=5.25,
-                    opacity=OPACITY.kpi,
-                ),
-            ],
-            buff=0.20,
-            aligned_edge=UP,
-            rtl=True,
-        )
-        setup_note = big(
-            "التنصيب والربط: مجاناً · بلا اشتراك معلن",
-            size=38,
-            color=C.TEAL_LIGHT,
-        )
-        body = Group(kpis, setup_note).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.24)
+
+        # RIGHT: 2,000 دينار
+        r_hero = _metric_unit_line("2,000", "دينار", GOLD, num_size=76, unit_size=40)
+        r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=40, color=GOLD, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_rem = ar_title("يبقى 98,000", size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        right_col = rtl_stack(r_hero, r_rate, r_rem, buff=0.22, aligned_edge=RIGHT)
+
+        # LEFT: 2,750 دينار
+        l_hero = _metric_unit_line("2,750", "دينار", CORAL, num_size=76, unit_size=40)
+        l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=40, color=CORAL, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_rem = ar_title("يبقى 97,250", size=38, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        left_col = rtl_stack(l_hero, l_rate, l_rem, buff=0.22, aligned_edge=RIGHT)
+
+        vdiv = _ch10_v_hairline(height=2.65)
+        cols = rtl_row(right_col, vdiv, left_col, buff=0.58)
+
+        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
+        setup_note = big("التنصيب والربط: مجاناً · بلا اشتراك معلن", size=38, color=C.TEAL_LIGHT)
+        footer = Group(foot_rule, setup_note).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+
+        body = Group(cols, footer).arrange(DOWN, buff=0.58)
+        grid.place_in_body(body, header_mob=hdr, gap=0.24, valign="BOTTOM")
 
         def go(scene):
-            scene.play(_pulse_seq((*kpis.cards, setup_note), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col, setup_note), scale=1.04))
 
-        cine(self, p, None, [hdr, *kpis.cards, setup_note], motion=go)
+        cine(self, p, None, [hdr, right_col, vdiv, left_col, footer], motion=go)
 
 
 class S81cPlanLimits(ShotScene):
-    """«الدفع بواسطة كي» per-transaction 50,000 IQD cap vs `SuperQi` Mini App platform commission."""
+    """Boxless split: سقف البوابة (الدفع بواسطة كي) on RIGHT | تطبيق مصغّر (SuperQi) on LEFT."""
 
     def construct(self):
-        p = plate("market_baghdad.jpg", darken=0.42, tint=0.48)
+        p = plate("market_baghdad.jpg", darken=0.40, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "سقف البوابة والتطبيق المصغّر",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
+
+        # RIGHT: سقف البوابة — الدفع بواسطة كي
+        r_head = ar_title("سقف البوابة", size=50, color=TEAL, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        r_brand = ar_title("الدفع بواسطة كي", size=38, color=GOLD, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        r_cap = ar_title(QI_TXN_CAP_IQD_AR, size=44, color=CREAM, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        r_rate = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=38, color=CREAM, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        r_content = rtl_stack(r_head, r_brand, r_cap, r_rate, buff=0.22, aligned_edge=RIGHT)
+        r_bar = _ch10_accent_bar(max(2.8, r_content.height + 0.14), TEAL)
+        right_col = rtl_row(r_bar, r_content, buff=0.24, aligned_edge=UP)
+
+        # LEFT: تطبيق مصغّر — SuperQi
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
-        cols = card_row(
-            [
-                glass_card(
-                    "سقف البوابة",
-                    bullets=[
-                        QI_TXN_CAP_IQD_AR,
-                        f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}",
-                    ],
-                    accent=TEAL,
-                    icon_name="calculator-fill",
-                    width=5.48,
-                    min_height=2.35,
-                    title_size=38,
-                    body_size=38,
-                    opacity=0.82,
-                    content_align="top",
-                ),
-                glass_card(
-                    "تطبيق مصغّر",
-                    bullets=[
-                        f"بوابة: {ar_numeric_expr('1%')}",
-                        f"منصة: {mini_range}",
-                    ],
-                    accent=VIOLET,
-                    icon_name="credit-card-fill",
-                    width=5.48,
-                    min_height=2.35,
-                    title_size=38,
-                    body_size=38,
-                    opacity=0.82,
-                    content_align="top",
-                ),
-            ],
-            buff=0.26,
-            aligned_edge=UP,
-            rtl=True,
-        )
-        qi_chip = label_plate(
-            ar("الدفع بواسطة كي", size=38, color=GOLD),
-            color=GOLD,
-            pad_x=0.24,
-            pad_y=0.06,
-        )
-        superqi_chip = label_plate(
-            ar("SuperQi", size=38, color=VIOLET, allow_latin=True),
-            color=VIOLET,
-            pad_x=0.24,
-            pad_y=0.06,
-        )
-        brand_row = rtl_row(qi_chip, superqi_chip, buff=0.26)
-        body = Group(cols, brand_row).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        l_head = ar_title("تطبيق مصغّر", size=50, color=VIOLET, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        l_brand = ar_title("SuperQi", size=38, color=SKY, max_width=5.0, alignment="RIGHT", strict_single_line=True, allow_latin=True)
+        l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=40, color=CREAM, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        l_plat = ar_title(f"منصة: {mini_range}", size=40, color=CREAM, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        l_content = rtl_stack(l_head, l_brand, l_gw, l_plat, buff=0.22, aligned_edge=RIGHT)
+        l_bar = _ch10_accent_bar(max(2.8, l_content.height + 0.14), VIOLET)
+        left_col = rtl_row(l_bar, l_content, buff=0.24, aligned_edge=UP)
+
+        vdiv = _ch10_v_hairline(height=3.40)
+        comp = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=UP)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
 
         def go(scene):
-            scene.play(_pulse_seq((*cols.cards, brand_row), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
 
-        cine(self, p, None, [hdr, *cols.cards, brand_row], motion=go)
+        cine(self, p, None, [hdr, right_col, vdiv, left_col], motion=go)
 
 
 class S81dLocal(ShotScene):
-    """Local 100,000 IQD sale on «الدفع بواسطة كي» (`1%`) and «محفظة كي» / «سوبر كي» QR (`0%` Qi / `0.5%` other local)."""
+    """Boxless split: monumental 1,000 دينار (RIGHT) vs 500 دينار (LEFT) + bottom-anchored Qi wallet footer."""
 
     def construct(self):
-        p = plate("s81d_local_card_sale.jpg", darken=0.50, tint=0.38)
+        p = plate("s81d_local_card_sale.jpg", darken=0.44, tint=0.46)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثانياً: المحلي والمحفظة",
             accent=TEAL,
-            title_size=46,
+            title_size=48,
         )
-        kpis = card_row(
-            [
-                kpi_badge(
-                    "1,000",
-                    "بطاقة محلية",
-                    unit="دينار",
-                    unit_color=C.CREAM,
-                    sublabel="يبقى 99,000",
-                    accent=TEAL,
-                    icon_name="credit-card-fill",
-                    value_size=58,
-                    label_size=38,
-                    width=5.40,
-                    opacity=OPACITY.kpi,
-                ),
-                kpi_badge(
-                    "500",
-                    "بطاقة بالرمز",
-                    unit="دينار",
-                    unit_color=C.CREAM,
-                    sublabel="يبقى 99,500",
-                    accent=SKY,
-                    icon_name="credit-card-fill",
-                    value_size=58,
-                    label_size=38,
-                    width=5.40,
-                    opacity=OPACITY.kpi,
-                ),
-            ],
-            buff=0.26,
-            aligned_edge=UP,
-            rtl=True,
-        )
-        gateway_note = ar("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL)
-        fee_note = big(
+
+        # RIGHT: 1,000 دينار (single line)
+        r_hero = _metric_unit_line("1,000", "دينار", TEAL, num_size=78, unit_size=40)
+        r_lbl = ar_title("بطاقة محلية", size=40, color=TEAL, max_width=4.9, alignment="RIGHT", strict_single_line=True)
+        r_rem = ar_title("يبقى 99,000", size=38, color=CREAM, max_width=4.9, alignment="RIGHT", strict_single_line=True)
+        right_col = rtl_stack(r_hero, r_lbl, r_rem, buff=0.22, aligned_edge=RIGHT)
+
+        # LEFT: 500 دينار (single line)
+        l_hero = _metric_unit_line("500", "دينار", SKY, num_size=78, unit_size=40)
+        l_lbl = ar_title("بطاقة بالرمز", size=40, color=SKY, max_width=4.9, alignment="RIGHT", strict_single_line=True)
+        l_rem = ar_title("يبقى 99,500", size=38, color=CREAM, max_width=4.9, alignment="RIGHT", strict_single_line=True)
+        left_col = rtl_stack(l_hero, l_lbl, l_rem, buff=0.22, aligned_edge=RIGHT)
+
+        vdiv = _ch10_v_hairline(height=2.65)
+        cols = rtl_row(right_col, vdiv, left_col, buff=0.58)
+
+        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
+        foot_l1 = ar_title("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL, max_width=10.8, alignment="RIGHT", strict_single_line=True)
+        foot_l2 = ar_title(
             f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
             size=38,
             color=GOLD,
+            max_width=10.8,
+            alignment="RIGHT",
+            strict_single_line=True,
         )
-        detail = Group(gateway_note, fee_note).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
-        body = Group(kpis, detail).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        footer = Group(foot_rule, foot_l1, foot_l2).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+
+        body = Group(cols, footer).arrange(DOWN, buff=0.36)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20, valign="BOTTOM")
 
         def go(scene):
-            scene.play(_pulse_seq((*kpis.cards, detail), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col, foot_l2), scale=1.04))
 
-        cine(self, p, None, [hdr, *kpis.cards, detail], motion=go)
+        cine(self, p, None, [hdr, right_col, vdiv, left_col, footer], motion=go)
 
 
 class S81d2Small(ShotScene):
-    """Small ticket (< 5,000 IQD) on «الدفع بواسطة كي» / «محفظة كي»: 0 IQD locally + merchant onboarding requirements."""
+    """Monumental 0 د.ع on RIGHT + vertical divider + boxless شروط الربط on LEFT + bottom Qi footer."""
 
     def construct(self):
-        p = plate("s81d2_small_ticket_fee.jpg", darken=0.48, tint=0.44)
+        p = plate("s81d2_small_ticket_fee.jpg", darken=0.44, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ثالثاً: العمليات الصغيرة",
             accent=TEAL,
-            title_size=46,
+            title_size=48,
         )
-        kpi = kpi_badge(
-            "0",
-            f"جوه {QI_SMALL_TICKET_THRESHOLD_AR}",
-            unit="د.ع",
-            unit_color=C.CREAM,
-            accent=GREEN,
-            icon_name="patch-check-fill",
-            value_size=54,
-            label_size=38,
-            width=5.05,
-            opacity=OPACITY.kpi,
-        )
-        detail = glass_card(
+
+        # RIGHT: monumental 0 د.ع (single line) + threshold below
+        r_hero = _metric_unit_line("0", "د.ع", GREEN, num_size=94, unit_size=46)
+        r_rule = divider(color=GREEN, width=3.20, stroke_width=4.0, opacity=0.90)
+        r_sub = ar_title(f"جوه {QI_SMALL_TICKET_THRESHOLD_AR}", size=40, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        right_col = rtl_stack(r_hero, r_rule, r_sub, buff=0.20, aligned_edge=RIGHT)
+
+        vdiv = _ch10_v_hairline(height=2.70)
+
+        left_col = _ch10_editorial_column(
             "شروط الربط",
             body="موقع وسياسة إرجاع · تحقق ثلاثي",
             accent=SKY,
-            icon_name="receipt",
-            width=5.35,
-            min_height=2.20,
-            title_size=42,
+            col_width=5.40,
+            heading_size=48,
             body_size=38,
-            opacity=OPACITY.glass,
+            buff=0.28,
         )
-        row = card_row([kpi, detail], buff=0.16, aligned_edge=UP, rtl=True)
-        qi_tag = ar("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL)
-        body = Group(row, qi_tag).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        top_row = rtl_row(right_col, vdiv, left_col, buff=0.54)
+
+        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
+        qi_tag = ar_title("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL, max_width=10.6, alignment="RIGHT", strict_single_line=True)
+        footer = Group(foot_rule, qi_tag).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+
+        body = Group(top_row, footer).arrange(DOWN, buff=0.56)
+        grid.place_in_body(body, header_mob=hdr, gap=0.24, valign="BOTTOM")
 
         def go(scene):
-            scene.play(_pulse_seq((kpi, detail, qi_tag), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col, qi_tag), scale=1.04))
 
-        cine(self, p, None, [hdr, kpi, detail, qi_tag], motion=go)
+        cine(self, p, None, [hdr, right_col, vdiv, left_col, footer], motion=go)
 
 
 class S81eAlternatives(ShotScene):
-    """Three verified Qi merchant channels («الدفع بواسطة كي», «محفظة كي», `SuperQi` Mini App) in equalized RTL cards."""
+    """Clean 3-column architectural comparison (الدفع بواسطة كي | محفظة كي | SuperQi) with vertical hairlines."""
 
     def construct(self):
-        p = plate("s81e_merchant_alternatives.jpg", darken=0.36, tint=0.46)
+        p = plate("s81e_merchant_alternatives.jpg", darken=0.40, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "قنوات كي للتاجر",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
-        intl_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('2.75%')}"
-        mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
-        top_cards = [
-            glass_card(
-                "الدفع بواسطة كي",
-                body=f"محلي {ar_numeric_expr('1%')} · دولي {intl_range}",
-                accent=TEAL,
-                icon_name="credit-card-fill",
-                width=6.45,
-                min_height=2.15,
-                title_size=38,
-                body_size=38,
-                opacity=OPACITY.glass,
-            ),
-            glass_card(
-                "محفظة كي",
-                body=f"كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
-                accent=GOLD,
-                icon_name="shop-window",
-                width=4.55,
-                min_height=2.15,
-                title_size=38,
-                body_size=38,
-                opacity=OPACITY.glass,
-            ),
-        ]
-        top_row = card_row(top_cards, buff=0.16, aligned_edge=UP, rtl=True)
-        mini_fees = label_plate(
-            ar(f"بوابة {ar_numeric_expr('1%')} · منصة {mini_range}", size=38, color=SKY),
-            color=SKY,
-            pad_x=0.26,
-            pad_y=0.08,
-        )
-        superqi_chip = label_plate(
-            ar("SuperQi", size=38, color=SKY, allow_latin=True),
-            color=SKY,
-            pad_x=0.24,
-            pad_y=0.08,
-        )
-        mini_strip = rtl_row(mini_fees, superqi_chip, buff=0.20)
-        body = Group(top_row, mini_strip).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
-        cine(self, p, None, [hdr, top_row, mini_strip], motion=pulse(*top_cards, mini_strip))
+
+        intl_range = f"{ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}"
+        mini_range = f"{ar_numeric_expr('2%')}–{ar_numeric_expr('6%')}"
+
+        def _plain_col(heading: str, lines: list[str], accent: str, max_w: float, allow_latin: bool = False) -> VGroup:
+            h_mob = ar_title(heading, size=38, color=accent, max_width=max_w, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
+            h_rule = divider(color=accent, width=min(max_w - 0.10, h_mob.width), stroke_width=3.5, opacity=0.88)
+            items = [
+                ar_title(txt, size=38, color=CREAM, max_width=max_w, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
+                for txt in lines
+            ]
+            return rtl_stack(h_mob, h_rule, *items, buff=0.26, aligned_edge=RIGHT)
+
+        c1 = _plain_col("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], TEAL, 4.65)
+        c2 = _plain_col("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], GOLD, 2.92)
+        c3 = _plain_col("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"منصة: {mini_range}"], SKY, 3.50, allow_latin=True)
+        h_div = max(c1.height, c2.height, c3.height) + 0.16
+        d1 = _ch10_v_hairline(height=h_div)
+        d2 = _ch10_v_hairline(height=h_div)
+        row = rtl_row(c1, d1, c2, d2, c3, buff=0.07, aligned_edge=UP)
+        grid.place_in_body(row, header_mob=hdr, gap=0.32)
+
+        cine(self, p, None, [hdr, c1, d1, c2, d2, c3], motion=pulse(c1, c2, c3))
 
 
 class S82EcommerceSystem(ShotScene):
-    """E-Commerce Regulation No. 4 of 2025: 2x2 RTL grid + English `WooCommerce` / `Shopify` store strip."""
+    """Clean 2x2 architectural grid (التراخيص، المستهلك، البيانات، الضريبة) with WooCommerce · Shopify in header band."""
 
     def construct(self):
-        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.46, tint=0.44)
+        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.42, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "نظام التجارة 4 لسنة 2025",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
-        woo_txt = ar("WooCommerce", size=38, color=GOLD, allow_latin=True)
-        shop_txt = ar("Shopify", size=38, color=TEAL, allow_latin=True)
-        platforms = rtl_row(
-            label_plate(
-                rtl_row(
-                    icon_badge("shop-window", GOLD, size=paired_icon_height(woo_txt, min_height=0.48, max_height=0.60)),
-                    woo_txt,
-                    buff=0.14,
-                ),
-                color=GOLD,
-                pad_x=0.22,
-                pad_y=0.05,
-            ),
-            label_plate(
-                rtl_row(
-                    icon_badge("bag-check-fill", TEAL, size=paired_icon_height(shop_txt, min_height=0.44, max_height=0.54)),
-                    shop_txt,
-                    buff=0.14,
-                ),
-                color=TEAL,
-                pad_x=0.22,
-                pad_y=0.05,
-            ),
-            buff=0.28,
+
+        plat_band = ar_title(
+            "متاجر رقمية:  WooCommerce  ·  Shopify",
+            size=38,
+            color=TEAL,
+            max_width=10.6,
+            alignment="RIGHT",
+            strict_single_line=True,
+            allow_latin=True,
         )
-        top_row = card_row(
+        top_rule = divider(color=GOLD, width=10.8, stroke_width=2.2, opacity=0.55)
+        band = Group(plat_band, top_rule).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+
+        matrix = _matrix_2x2(
             [
-                glass_card("التراخيص", body="ضوابط التاجر", accent=GREEN, icon_name="patch-check-fill", width=5.15, min_height=1.10, max_height=1.65, title_size=38, body_size=38, opacity=0.82, content_align="top"),
-                glass_card("المستهلك", body="ضوابط الحماية", accent=SKY, icon_name="person-check-fill", width=5.15, min_height=1.10, max_height=1.65, title_size=38, body_size=38, opacity=0.82, content_align="top"),
+                ("التراخيص", "ضوابط التاجر", GREEN),
+                ("المستهلك", "ضوابط الحماية", SKY),
+                ("البيانات", "ضوابط قطاعية", VIOLET),
+                ("الضريبة", "غير منشورة", CORAL),
             ],
-            buff=0.24,
-            rtl=True,
+            col_width=5.00,
+            heading_size=42,
+            body_size=38,
         )
-        bot_row = card_row(
-            [
-                glass_card("البيانات", body="ضوابط قطاعية", accent=VIOLET, icon_name="shield-lock-fill", width=5.15, min_height=1.10, max_height=1.65, title_size=38, body_size=38, opacity=0.82, content_align="top"),
-                glass_card("الضريبة", body="غير منشورة", accent=CORAL, icon_name="calculator-fill", width=5.15, min_height=1.10, max_height=1.65, title_size=38, body_size=38, opacity=0.82, content_align="top"),
-            ],
-            buff=0.24,
-            rtl=True,
-        )
-        body = Group(platforms, top_row, bot_row).arrange(DOWN, buff=0.08, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.08)
-        cine(self, p, None, [hdr, platforms, top_row, bot_row], motion=pulse(*top_row.cards, *bot_row.cards))
+        body = Group(band, matrix).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.12)
+
+        cine(self, p, None, [hdr, band, matrix], motion=pulse(*matrix.cells))
 
 
 class S83NoDisputeMechanism(ShotScene):
-    """Merchant vs buyer protection gaps in payment disputes."""
+    """Boxless split-page: التاجر (RIGHT) | المشتري (LEFT) separated by crisp vertical divider."""
 
     def construct(self):
-        p = plate("s83_payment_dispute_gap.jpg", darken=0.52, tint=0.46)
+        p = plate("s83_payment_dispute_gap.jpg", darken=0.44, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يحسم نزاع الدفع؟",
             accent=CORAL,
-            title_size=48,
+            title_size=50,
         )
-        comp = comparison_columns(
+
+        right_col = _ch10_editorial_column(
             "التاجر",
-            "المشتري",
-            right_body="حماية من الاحتيال بلا مسار تحكيم",
-            left_body="استرجاع المبلغ بآلية حسم غامضة",
-            right_accent=GOLD,
-            left_accent=SKY,
-            right_icon="shop-window",
-            left_icon="person-fill",
-            col_width=5.45,
-            min_height=2.30,
-            buff=0.28,
+            body="حماية من الاحتيال بلا مسار تحكيم واضح",
+            accent=GOLD,
+            col_width=5.10,
+            heading_size=54,
+            body_size=38,
+            buff=0.34,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.18)
+        left_col = _ch10_editorial_column(
+            "المشتري",
+            body="استرجاع المبلغ بآلية حسم غامضة",
+            accent=SKY,
+            col_width=5.10,
+            heading_size=54,
+            body_size=38,
+            buff=0.34,
+        )
+        vdiv = _ch10_v_hairline(height=3.40)
+        comp = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=UP)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.32)
 
         def go(scene):
-            scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))
+            scene.play(_pulse_seq((right_col, left_col), scale=1.04))
 
-        cine(self, p, None, [hdr, comp.right_col, comp.left_col], motion=go)
+        cine(self, p, None, [hdr, right_col, vdiv, left_col], motion=go)
 
 
 class S84AiNeedsGround(ShotScene):
-    """2x2 equalized RTL grid of physical infrastructure prerequisites for AI & innovation."""
+    """Clean 2x2 architectural pillars (البيانات | السحابة / الكهرباء | التبريد) with hairline dividers."""
 
     def construct(self):
-        p = plate("s84_ai_power_cooling_compute.jpg", darken=0.46, tint=0.44)
+        p = plate("s84_ai_power_cooling_compute.jpg", darken=0.42, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الذكاء يحتاج أرضية فعلية",
             accent=GOLD,
             title_size=50,
         )
-        r1 = card_row(
+
+        matrix = _matrix_2x2(
             [
-                glass_card("البيانات", body="محلية؟", accent=TEAL, icon_name="hdd-stack-fill", width=5.15, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top"),
-                glass_card("السحابة", body="مفتوحة؟", accent=SKY, icon_name="cloud-fill", width=5.15, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top"),
+                ("البيانات", "محلية؟", TEAL),
+                ("السحابة", "مفتوحة؟", SKY),
+                ("الكهرباء", "مستمرة؟", GOLD),
+                ("التبريد", "صناعي؟", VIOLET),
             ],
-            buff=0.22,
-            rtl=True,
+            col_width=5.00,
+            heading_size=48,
+            body_size=38,
         )
-        r2 = card_row(
-            [
-                glass_card("الكهرباء", body="مستمرة؟", accent=GOLD, icon_name="lightning-charge-fill", width=5.15, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top"),
-                glass_card("التبريد", body="صناعي؟", accent=VIOLET, icon_name="snow", width=5.15, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top"),
-            ],
-            buff=0.22,
-            rtl=True,
-        )
-        g2x2 = Group(r1, r2).arrange(DOWN, buff=0.12)
-        grid.place_in_body(g2x2, header_mob=hdr, gap=0.12)
-        cine(self, p, None, [hdr, g2x2], motion=pulse(*r1.cards, *r2.cards))
+        grid.place_in_body(matrix, header_mob=hdr, gap=0.28)
+        cine(self, p, None, [hdr, matrix], motion=pulse(*matrix.cells))
 
 
 class S85WhoIsResponsible(ShotScene):
-    """Four authorities contesting digital governance in a strictly uniform 2x2 RTL grid."""
+    """Clean 2x2 institutional governance matrix (الاقتصاد | الاتصالات / المركزي | الإعلام)."""
 
     def construct(self):
-        p = plate("s85_four_authorities_mandate.jpg", darken=0.52, tint=0.40)
+        p = plate("s85_four_authorities_mandate.jpg", darken=0.36, tint=0.54)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يقود المنظومة الرقمية؟",
             accent=GOLD,
             title_size=50,
         )
-        c1 = glass_card("الاقتصاد", body="التحول الرقمي", accent=GOLD, icon_name="building-fill", width=5.20, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top")
-        c2 = glass_card("الاتصالات", body="البنية التحتية", accent=TEAL, icon_name="broadcast", width=5.20, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top")
-        c3 = glass_card("المركزي", body="المدفوعات", accent=SKY, icon_name="bank", width=5.20, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top")
-        c4 = glass_card("الإعلام", body="التنظيم والرقابة", accent=CORAL, icon_name="diagram-3-fill", width=5.20, min_height=1.10, max_height=1.95, title_size=38, body_size=38, opacity=0.82, content_align="top")
-        equalize_card_heights([c1, c2, c3, c4])
-        uniform_h = max(c.height for c in (c1, c2, c3, c4))
-        r1 = card_row([c1, c2], buff=0.24, target_height=uniform_h, rtl=True)
-        r2 = card_row([c3, c4], buff=0.24, target_height=uniform_h, rtl=True)
-        g2x2 = Group(r1, r2).arrange(DOWN, buff=0.14)
-        grid.place_in_body(g2x2, header_mob=hdr, gap=0.14)
-        cine(self, p, None, [hdr, g2x2], motion=pulse(*r1.cards, *r2.cards))
+
+        matrix = _matrix_2x2(
+            [
+                ("الاقتصاد", "التحول الرقمي", GOLD),
+                ("الاتصالات", "البنية التحتية", TEAL),
+                ("المركزي", "المدفوعات", SKY),
+                ("الإعلام", "التنظيم والرقابة", CORAL),
+            ],
+            col_width=5.00,
+            heading_size=48,
+            body_size=38,
+        )
+        grid.place_in_body(matrix, header_mob=hdr, gap=0.28)
+        cine(self, p, None, [hdr, matrix], motion=pulse(*matrix.cells))
 
 
 class S86SameSlogan(ShotScene):
-    """Two strictly identical 2:3 bordered minister portraits clear of bottom 15%."""
+    """Enlarged identical 2:3 portraits (مصطفى سند RIGHT, محمد الدراجي LEFT) with central vertical divider."""
 
     def construct(self):
-        p = plate("s86_digital_sovereignty_center.jpg", darken=0.48, tint=0.40)
+        p = plate("s86_digital_sovereignty_center.jpg", darken=0.42, tint=0.46)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "السيادة الرقمية… منو يقود؟",
             accent=GOLD,
             title_size=50,
         )
+
         sanad_portrait = framed_portrait_clean(
             "مصطفى سند.png",
-            width=2.56,
-            height=3.84,
+            width=2.66,
+            height=3.99,
             border=SKY,
             border_width=10,
             focus=(0.5, 0.22),
         )
         darraji_portrait = framed_portrait_clean(
             "محمد صاحب الدراجي.png",
-            width=2.56,
-            height=3.84,
+            width=2.66,
+            height=3.99,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
         )
         enforce_uniform_portrait_dimensions(
-            [sanad_portrait, darraji_portrait], width=2.56, height=3.84
+            [sanad_portrait, darraji_portrait], width=2.66, height=3.99
         )
-        sanad_label = ar("مصطفى سند", size=38, color=SKY)
-        darraji_label = ar("محمد الدراجي", size=38, color=GOLD)
+        sanad_label = ar_title("مصطفى سند", size=40, color=SKY, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        darraji_label = ar_title("محمد الدراجي", size=40, color=GOLD, max_width=3.6, alignment="CENTER", strict_single_line=True)
         sanad_unit = Group(sanad_portrait, sanad_label).arrange(DOWN, buff=0.14)
         darraji_unit = Group(darraji_portrait, darraji_label).arrange(DOWN, buff=0.14)
-        pair = rtl_row(sanad_unit, darraji_unit, buff=1.80, aligned_edge=UP)
-        grid.place_in_body(pair, header_mob=hdr, gap=0.18)
+
+        vdiv = _ch10_v_hairline(height=4.20, color=GOLD, stroke_width=2.4, opacity=0.60)
+        pair = rtl_row(sanad_unit, vdiv, darraji_unit, buff=1.10, aligned_edge=UP)
+        grid.place_in_body(pair, header_mob=hdr, gap=0.16)
 
         def go(scene):
             scene.play(_pulse_seq((sanad_unit, darraji_unit), scale=1.05))
