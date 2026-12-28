@@ -150,25 +150,8 @@ STANDARDS = {  # name: (integrated LUFS, true-peak ceiling dBTP, tolerance LU)
 DEFAULT_FFMPEG_TIMEOUT = DEFAULT_QC_FFMPEG_TIMEOUT
 
 
-def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
-    """Run packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
-    out = run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "packet=pts_time,dts_time,flags",
-            "-of",
-            "json",
-            "-i",
-            _safe_ffmpeg_io_path(path),
-        ],
-        timeout=timeout,
-    ).stdout
-    packets = (json.loads(out or "{}")).get("packets") or []
+def compute_gop_stats_from_packets(packets):
+    """Compute total frame count, keyframe indices, and max GOP length from ffprobe packets."""
     total_frames = len(packets)
     keyframe_indices = [
         idx for idx, pkt in enumerate(packets) if "K" in str(pkt.get("flags") or "")
@@ -193,10 +176,65 @@ def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     }
 
 
-def _probe_frame0_hdr_side_data(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+def compute_gop_stats_from_csv(csv_text):
+    """Compute total frame count, keyframe indices, and max GOP length from compact ffprobe CSV (`packet=pts_time,flags`)."""
+    total_frames = 0
+    keyframe_indices = []
+    for raw_line in (csv_text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        parts = line.split(",")
+        flags = parts[1].strip() if len(parts) >= 2 else parts[0].strip()
+        if "K" in flags:
+            keyframe_indices.append(total_frames)
+        total_frames += 1
+    if total_frames == 0 or not keyframe_indices:
+        return {
+            "total_frames": total_frames,
+            "keyframe_indices": keyframe_indices,
+            "max_gop_frames": total_frames,
+        }
+    intervals = [
+        keyframe_indices[i] - keyframe_indices[i - 1]
+        for i in range(1, len(keyframe_indices))
+    ]
+    tail = total_frames - keyframe_indices[-1]
+    if tail > 0:
+        intervals.append(tail)
+    return {
+        "total_frames": total_frames,
+        "keyframe_indices": keyframe_indices,
+        "max_gop_frames": int(max(intervals) if intervals else total_frames),
+    }
+
+
+def probe_keyframes(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
+    """Run packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
+    out = run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "packet=pts_time,dts_time,flags",
+            "-of",
+            "json",
+            "-i",
+            _safe_ffmpeg_io_path(path),
+        ],
+        timeout=timeout,
+    ).stdout
+    packets = (json.loads(out or "{}")).get("packets") or []
+    return compute_gop_stats_from_packets(packets)
+
+
+def probe_frame0_hdr_side_data(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Probe frame-0 HDR SEI side data (SMPTE ST 2086 Mastering Display & Content Light Level)."""
     try:
-        proc = subprocess.run(
+        proc = run_subprocess(
             [
                 "ffprobe",
                 "-v",
@@ -211,8 +249,6 @@ def _probe_frame0_hdr_side_data(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
                 "-i",
                 _safe_ffmpeg_io_path(path),
             ],
-            capture_output=True,
-            text=True,
             check=False,
             timeout=timeout,
         )
@@ -226,6 +262,9 @@ def _probe_frame0_hdr_side_data(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
         return []
     frames = payload.get("frames") or []
     return list(frames[0].get("side_data_list") or []) if frames else []
+
+
+_probe_frame0_hdr_side_data = probe_frame0_hdr_side_data
 
 
 EXPORT_PROFILES_QC = {
@@ -501,9 +540,9 @@ def _parse_ebur128_stderr(err):
     idx = err.rfind("Summary:")
     tail = err[idx:] if idx >= 0 else err
     num = r"(-?[\d.]+|-?inf|nan)"
-    m_i = re.search(r"I:\s+" + num + r"\s+LUFS", tail)
-    m_lra = re.search(r"LRA:\s+" + num + r"\s+LU", tail)
-    m_tp = re.search(r"Peak:\s+" + num + r"\s+dBFS", tail)
+    m_i = re.search(r"I:\s+" + num + r"\s+LUFS", tail, re.IGNORECASE)
+    m_lra = re.search(r"LRA:\s+" + num + r"\s+LU", tail, re.IGNORECASE)
+    m_tp = re.search(r"Peak:\s+" + num + r"\s+dBFS", tail, re.IGNORECASE)
     if not m_i or not m_tp:
         return None
     return {
@@ -1308,10 +1347,11 @@ def run_video_inspection_single_pass(
 
 def opening_frame_uniform(path, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """True when frame 0 is one flat colour (an empty opening). Brand marks or background motion make it non-uniform."""
-    raw = subprocess.run(
+    raw = run_subprocess(
         ["ffmpeg", "-v", "error", "-i", _safe_ffmpeg_io_path(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
          "-f", "rawvideo", "-pix_fmt", "gray", "-"],
-        capture_output=True,
+        check=False,
+        text=False,
         timeout=timeout,
     ).stdout
     if len(raw) != 160 * 90:

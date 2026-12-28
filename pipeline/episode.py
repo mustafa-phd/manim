@@ -237,24 +237,6 @@ def resolve_episode_clips_dir(
     return resolve_episode_dir(episode, repo_root=repo_root) / "clips"
 
 
-def resolve_episode_images_dir(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> Path:
-    """Backward-compatible alias for ``resolve_episode_clips_dir`` (``videos/<slug>/clips/``)."""
-    return resolve_episode_clips_dir(episode, repo_root=repo_root)
-
-
-def resolve_episode_captions_dir(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-) -> Path:
-    """Return the canonical episode captions directory (``videos/<slug>/captions/``)."""
-    return resolve_episode_dir(episode, repo_root=repo_root) / "captions"
-
-
 def episode_slug(
     episode: str | Path | None = None,
     *,

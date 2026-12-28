@@ -14,13 +14,11 @@ import base64
 import concurrent.futures
 import copy
 import functools
-import hashlib
 import json
 import math
 import os
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -50,7 +48,14 @@ try:
     )
     from pipeline import align as align_mod
     from pipeline import captions as cap_mod
-    from pipeline.common import _safe_ffmpeg_io_path, probe_media, run as _run_cmd
+    from pipeline import qc_core as _qc_core
+    from pipeline.common import (
+        _safe_ffmpeg_io_path,
+        probe_media,
+        run as _run_cmd,
+        run_subprocess,
+        sha256_file,
+    )
 except ImportError:
     from episode import (
         DEFAULT_EPISODE_SLUG,
@@ -63,7 +68,14 @@ except ImportError:
     )
     import align as align_mod
     import captions as cap_mod
-    from common import _safe_ffmpeg_io_path, probe_media, run as _run_cmd
+    import qc_core as _qc_core
+    from common import (
+        _safe_ffmpeg_io_path,
+        probe_media,
+        run as _run_cmd,
+        run_subprocess,
+        sha256_file,
+    )
 
 PIPELINE_PACKAGE_SCRIPT = REPO_ROOT / "pipeline" / "package_delivery.py"
 AUDIO_DIR = REPO_ROOT / "audio"
@@ -1494,13 +1506,9 @@ def script_to_word_timings(script_path=SCRIPT_PATH, wps=3.2, max_sec=None,
 
 def write_vtt_ar(cues: Sequence[Mapping], path: str | Path, language: str = "ar") -> Path:
     """Write a WebVTT file with explicit `WEBVTT`, `Kind: captions`, and `Language: <lang>` headers."""
-    out = [f"WEBVTT\nKind: captions\nLanguage: {language}\n"] + [
-        f"{cap_mod.ts(c['start'], '.')} --> {cap_mod.ts(c['end'], '.')}\n" + "\n".join(c["lines"]) + "\n"
-        for c in cues
-    ]
     dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text("\n".join(out), encoding="utf-8")
+    cap_mod.write_vtt(cues, dest, language=language, include_style=False, cue_settings="")
     return dest
 
 
@@ -1572,7 +1580,7 @@ def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROB
 def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
     """Probe the primary video stream color_space via ffprobe (returns lowercased tag or '')."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = subprocess.run(
+    res = run_subprocess(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "v:0",
@@ -1580,8 +1588,6 @@ def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFP
             "-of", "default=noprint_wrappers=1:nokey=1",
             "--", safe_media,
         ],
-        capture_output=True,
-        text=True,
         check=False,
         timeout=timeout,
     )
@@ -1591,7 +1597,7 @@ def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFP
 def probe_video_color_range(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
     """Probe the primary video stream color_range via ffprobe (returns lowercased tag or '')."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    res = subprocess.run(
+    res = run_subprocess(
         [
             "ffprobe", "-v", "error",
             "-select_streams", "v:0",
@@ -1599,8 +1605,6 @@ def probe_video_color_range(media_path: str | Path, timeout: float = DEFAULT_FFP
             "-of", "default=noprint_wrappers=1:nokey=1",
             "--", safe_media,
         ],
-        capture_output=True,
-        text=True,
         check=False,
         timeout=timeout,
     )
@@ -1677,11 +1681,7 @@ def _guard_media_path(path: str | Path, *, label: str = "media_path") -> str:
 
 
 def _sha256_file(path: str | Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return sha256_file(path)
 
 
 def probe_audio_stream(
@@ -3179,11 +3179,6 @@ def validate_gain_db(
     return val
 
 
-def check_true_peak(peak: float, ceiling: float) -> bool:
-    """Strict true-peak verification: any exceedance above the configured dBTP ceiling fails."""
-    return peak <= ceiling
-
-
 def build_mix_cmd(
     voice: str | Path,
     sounds: Sequence[Mapping[str, object]],
@@ -3668,13 +3663,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
 def ffmpeg_supports_soxr(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build was compiled with `--enable-libsoxr`."""
     try:
-        proc = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-buildconf"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
+        proc = run_subprocess(["ffmpeg", "-hide_banner", "-buildconf"], check=False, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return False
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
@@ -3685,13 +3674,7 @@ def ffmpeg_supports_zscale(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the libzimg `zscale` filter
     required for genuine color-managed ITU-R BT.2100-3 HDR transforms."""
     try:
-        proc = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-filters"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
+        proc = run_subprocess(["ffmpeg", "-hide_banner", "-filters"], check=False, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return False
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
@@ -3702,13 +3685,7 @@ def ffmpeg_supports_libx265(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the `libx265` HEVC encoder
     required for 10-bit ITU-R BT.2100-3 Main 10 HDR encoding."""
     try:
-        proc = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-encoders"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
+        proc = run_subprocess(["ffmpeg", "-hide_banner", "-encoders"], check=False, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return False
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
@@ -3719,13 +3696,7 @@ def ffmpeg_supports_libvvenc(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the experimental `libvvenc`
     VVC (H.266) encoder for 10-bit ITU-R BT.2100-3 HDR encoding."""
     try:
-        proc = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-encoders"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
+        proc = run_subprocess(["ffmpeg", "-hide_banner", "-encoders"], check=False, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return False
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
@@ -3742,13 +3713,7 @@ def ffmpeg_supports_st2094_40(
     if enc not in {"libx265", "libvvenc"}:
         return False
     try:
-        proc = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-h", f"encoder={enc}"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
+        proc = run_subprocess(["ffmpeg", "-hide_banner", "-h", f"encoder={enc}"], check=False, timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return False
     if proc.returncode != 0:
@@ -3865,37 +3830,7 @@ def probe_hdr_static_metadata(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> dict[str, object]:
     """Probe frame-0 HDR SEI side data (SMPTE ST 2086 Mastering Display & Content Light Level)."""
-    safe_path = _safe_ffmpeg_io_path(video_path, label="video_path")
-    proc = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_frames",
-            "-read_intervals",
-            "%+#1",
-            "-of",
-            "json",
-            "-i",
-            safe_path,
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=timeout,
-    )
-    if proc.returncode != 0:
-        return {
-            "has_mastering_display": False,
-            "has_content_light_level": False,
-            "has_smpte_st_2094_40": False,
-            "side_data_list": [],
-        }
-    payload = json.loads(proc.stdout or "{}")
-    frames = payload.get("frames") or []
-    side_data = list(frames[0].get("side_data_list") or []) if frames else []
+    side_data = _qc_core.probe_frame0_hdr_side_data(video_path, timeout=timeout)
     types = {str(item.get("side_data_type") or "").strip().lower() for item in side_data if isinstance(item, Mapping)}
     has_st2094_40 = any(
         tok in t
@@ -6045,7 +5980,7 @@ def _probe_master_keyframes(
 ) -> dict[str, object] | None:
     """Probe video packet keyframe indices and max GOP length (frames) via `ffprobe`."""
     try:
-        proc = subprocess.run(
+        proc = run_subprocess(
             [
                 "ffprobe", "-v", "error",
                 "-select_streams", "v:0",
@@ -6053,8 +5988,6 @@ def _probe_master_keyframes(
                 "-of", "json",
                 "-i", safe_media,
             ],
-            capture_output=True,
-            text=True,
             check=False,
             timeout=timeout,
         )
@@ -6063,100 +5996,16 @@ def _probe_master_keyframes(
     if proc.returncode != 0:
         return None
     packets = (json.loads(proc.stdout or "{}")).get("packets") or []
-    total_frames = len(packets)
-    keyframe_indices = [
-        idx for idx, pkt in enumerate(packets) if "K" in str(pkt.get("flags") or "")
-    ]
-    if total_frames == 0 or not keyframe_indices:
-        return {
-            "total_frames": total_frames,
-            "keyframe_indices": keyframe_indices,
-            "max_gop_frames": total_frames,
-        }
-    intervals = [
-        keyframe_indices[i] - keyframe_indices[i - 1]
-        for i in range(1, len(keyframe_indices))
-    ]
-    tail = total_frames - keyframe_indices[-1]
-    if tail > 0:
-        intervals.append(tail)
-    return {
-        "total_frames": total_frames,
-        "keyframe_indices": keyframe_indices,
-        "max_gop_frames": int(max(intervals) if intervals else total_frames),
-    }
+    return _qc_core.compute_gop_stats_from_packets(packets)
 
 
 def _inspect_mp4_container(media_path: str | Path) -> dict[str, object] | None:
-    """Streaming O(1)-RAM MP4/MOV atom inspector for `fast_start` (`moov` before `mdat`) and `elst`."""
+    """Delegate MP4/MOV atom inspection (`fast_start`, `edit_list`) to canonical `pipeline.qc_core.inspect_mp4`."""
     p = Path(media_path)
     if not p.is_file() or p.suffix.lower() not in {".mp4", ".mov", ".m4v"}:
         return None
-    file_size = p.stat().st_size
-    elst_containers = frozenset({b"moov", b"trak", b"edts"})
-
-    def _has_elst(fh, start: int, end: int, depth: int = 8) -> bool:
-        if depth <= 0:
-            return False
-        pos = start
-        while pos + 8 <= end:
-            fh.seek(pos)
-            hdr = fh.read(8)
-            if len(hdr) < 8:
-                break
-            sz, btype = struct.unpack(">I4s", hdr)
-            dstart = pos + 8
-            if sz == 1:
-                ext = fh.read(8)
-                if len(ext) < 8:
-                    break
-                sz = struct.unpack(">Q", ext)[0]
-                dstart = pos + 16
-            elif sz == 0:
-                sz = end - pos
-            if sz < (dstart - pos) or pos + sz > end:
-                break
-            bend = pos + sz
-            if btype == b"elst":
-                return True
-            if btype in elst_containers and _has_elst(fh, dstart, bend, depth - 1):
-                return True
-            pos = bend
-        return False
-
-    moov_offset: int | None = None
-    mdat_offset: int | None = None
-    edit_list = False
-    with open(p, "rb") as fh:
-        pos = 0
-        while pos + 8 <= file_size:
-            fh.seek(pos)
-            hdr = fh.read(8)
-            if len(hdr) < 8:
-                break
-            sz, btype = struct.unpack(">I4s", hdr)
-            dstart = pos + 8
-            if sz == 1:
-                ext = fh.read(8)
-                if len(ext) < 8:
-                    break
-                sz = struct.unpack(">Q", ext)[0]
-                dstart = pos + 16
-            elif sz == 0:
-                sz = file_size - pos
-            if sz < (dstart - pos) or pos + sz > file_size:
-                break
-            bend = pos + sz
-            if btype == b"moov":
-                if moov_offset is None:
-                    moov_offset = pos
-                if not edit_list:
-                    edit_list = _has_elst(fh, dstart, bend)
-            elif btype == b"mdat" and mdat_offset is None:
-                mdat_offset = pos
-            pos = bend
-    fast_start = moov_offset is not None and mdat_offset is not None and moov_offset < mdat_offset
-    return {"fast_start": fast_start, "edit_list": edit_list}
+    atoms = _qc_core.inspect_mp4(p)
+    return {"fast_start": bool(atoms["fast_start"]), "edit_list": bool(atoms["edit_list"])}
 
 
 def verify_export_profile(
@@ -6488,7 +6337,7 @@ __all__ = [
     "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_color_space", "probe_video_color_range", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
     "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "ffmpeg_supports_libvvenc", "ffmpeg_supports_st2094_40", "ffmpeg_supports_tonemap", "detect_youtube_audio_codec_readiness", "resolve_delivery_audio_codec", "probe_hdr_static_metadata", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav", "synthesize_gemini_tts",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
-    "validate_contained_path", "validate_gain_db", "check_true_peak",
+    "validate_contained_path", "validate_gain_db",
     "build_mix_cmd", "build_normalise_pass2_cmd", "build_encode_cmd",
     "build_finalize_cmd", "finalize_master",
     "get_export_profile", "build_export_profile_cmd", "build_export_profile_two_pass_cmds", "export_for_profile",

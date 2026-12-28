@@ -6,8 +6,10 @@ QC/tooling stays fast; Manim-backed `components.*` symbols are resolved lazily v
 """
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
+import math
 import os
 import re
 import shutil
@@ -15,7 +17,8 @@ import struct
 import subprocess
 import sys
 import tempfile
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from fractions import Fraction
 from pathlib import Path
 
 DEFAULT_FFPROBE_TIMEOUT = 30.0
@@ -206,22 +209,90 @@ def _safe_ffmpeg_io_path(
     return raw
 
 
+def sha256_file(path: str | Path, *, chunk_size: int = 1 << 20) -> str:
+    """Compute the lowercase hex SHA-256 digest of a file using bounded streaming reads."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(chunk_size), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def parse_frame_rate(raw: object) -> float:
+    """Parse an ffprobe frame-rate fraction string (e.g. '60/1', '30000/1001') to float."""
+    if raw is None:
+        return 0.0
+    text = str(raw).strip()
+    if not text or text in ("0/0", "N/A"):
+        return 0.0
+    try:
+        return float(Fraction(text))
+    except (ValueError, ZeroDivisionError):
+        try:
+            val = float(text)
+            return val if math.isfinite(val) else 0.0
+        except ValueError:
+            return 0.0
+
+
+def safe_float(raw: object) -> float | None:
+    """Parse a finite float from an ffprobe/JSON scalar, returning None for empty/'N/A'/NaN."""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text or text == "N/A":
+        return None
+    try:
+        val = float(text)
+        return val if math.isfinite(val) else None
+    except ValueError:
+        return None
+
+
+def safe_int(raw: object) -> int | None:
+    """Parse an int from an ffprobe/JSON scalar, returning None for empty/'N/A'/non-numeric."""
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text or text == "N/A":
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        try:
+            val = float(text)
+            return int(val) if math.isfinite(val) else None
+        except ValueError:
+            return None
+
+
 def run_subprocess(
     cmd: Sequence[object],
     *,
     check: bool = True,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
     stderr_tail: int = 1800,
-) -> subprocess.CompletedProcess[str]:
+    cwd: str | Path | None = None,
+    env: Mapping[str, str] | None = None,
+    text: bool = True,
+) -> subprocess.CompletedProcess:
     """Run an external command with mandatory timeout enforcement and formatted failure diagnostics."""
+    extra_kwargs: dict[str, object] = {}
+    if cwd is not None:
+        extra_kwargs["cwd"] = cwd
+    if env is not None:
+        extra_kwargs["env"] = env
     proc = subprocess.run(
         [str(c) for c in cmd],
         capture_output=True,
-        text=True,
+        text=text,
         timeout=timeout,
+        **extra_kwargs,
     )
     if check and proc.returncode:
-        tail = (proc.stderr or "")[-stderr_tail:]
+        raw_err = proc.stderr or ("" if text else b"")
+        err_text = raw_err if isinstance(raw_err, str) else raw_err.decode("utf-8", errors="replace")
+        tail = err_text[-stderr_tail:]
         sys.exit(f"FAILED: {' '.join(map(str, cmd))}\n{tail}")
     return proc
 
@@ -410,13 +481,17 @@ __all__ = sorted({
     "atomic_write_logo_cache",
     "chromium_svg_isolation_args",
     "enforce_pillow_pixel_cap",
+    "parse_frame_rate",
     "probe",
     "probe_media",
     "rasterize_svg_chromium",
     "read_png_dimensions",
     "run",
     "run_subprocess",
+    "safe_float",
+    "safe_int",
     "safe_open_image",
     "sanitize_svg_markup",
+    "sha256_file",
     *_LAZY_EXPORTS,
 })

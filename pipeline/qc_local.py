@@ -30,7 +30,6 @@ import statistics
 import subprocess
 import sys
 import tempfile
-from fractions import Fraction
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -38,8 +37,15 @@ if __package__ in (None, ""):
 
 try:
     from pipeline.audio_master import escape_ffmpeg_filter_path
-    from pipeline.captions import parse_subtitles
-    from pipeline.common import read_png_dimensions, safe_open_image
+    from pipeline.captions import parse_subtitles, validate_vtt_headers as _validate_vtt_headers
+    from pipeline.common import (
+        parse_frame_rate as _common_parse_frame_rate,
+        read_png_dimensions,
+        run_subprocess as _common_run_subprocess,
+        safe_float as _common_safe_float,
+        safe_int as _common_safe_int,
+        safe_open_image,
+    )
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFPROBE_TIMEOUT,
@@ -59,18 +65,30 @@ try:
         _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
         _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
         _grid_block_slices as _grid_block_slices,
+        _parse_detector_stderr as _core_parse_detector_stderr,
+        _parse_ebur128_stderr as _core_parse_ebur128_stderr,
         _resolve_flash_sample_fps as _resolve_flash_sample_fps,
         _safe_ffmpeg_io_path,
         _stream_rgb24_frames as _stream_rgb24_frames,
         _worst_1s_opposing_transitions as _worst_1s_opposing_transitions,
         analyze_rgb_frames as analyze_rgb_frames,
+        compute_gop_stats_from_csv as _core_compute_gop_stats_from_csv,
+        compute_gop_stats_from_packets as _core_compute_gop_stats_from_packets,
         flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
+        probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
     )
 except ImportError:
     from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
-    from captions import parse_subtitles  # type: ignore[no-redef]
-    from common import read_png_dimensions, safe_open_image  # type: ignore[no-redef]
+    from captions import parse_subtitles, validate_vtt_headers as _validate_vtt_headers  # type: ignore[no-redef]
+    from common import (  # type: ignore[no-redef]
+        parse_frame_rate as _common_parse_frame_rate,
+        read_png_dimensions,
+        run_subprocess as _common_run_subprocess,
+        safe_float as _common_safe_float,
+        safe_int as _common_safe_int,
+        safe_open_image,
+    )
     from episode import (  # type: ignore[no-redef]
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFPROBE_TIMEOUT,
@@ -90,13 +108,18 @@ except ImportError:
         _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
         _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
         _grid_block_slices as _grid_block_slices,
+        _parse_detector_stderr as _core_parse_detector_stderr,
+        _parse_ebur128_stderr as _core_parse_ebur128_stderr,
         _resolve_flash_sample_fps as _resolve_flash_sample_fps,
         _safe_ffmpeg_io_path,
         _stream_rgb24_frames as _stream_rgb24_frames,
         _worst_1s_opposing_transitions as _worst_1s_opposing_transitions,
         analyze_rgb_frames as analyze_rgb_frames,
+        compute_gop_stats_from_csv as _core_compute_gop_stats_from_csv,
+        compute_gop_stats_from_packets as _core_compute_gop_stats_from_packets,
         flash_screen as flash_screen,
         inspect_mp4 as _inspect_mp4,
+        probe_frame0_hdr_side_data as _core_probe_frame0_hdr_side_data,
     )
 
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
@@ -559,52 +582,22 @@ def _infer_export_qc_profile(width, height, fps, codec_name=None):
 
 
 def _parse_frame_rate(raw):
-    """Parse an ffprobe frame-rate fraction string (e.g. '60/1', '30000/1001') to float."""
-    if raw is None:
-        return 0.0
-    text = str(raw).strip()
-    if not text or text in ("0/0", "N/A"):
-        return 0.0
-    try:
-        return float(Fraction(text))
-    except (ValueError, ZeroDivisionError):
-        try:
-            return float(text)
-        except ValueError:
-            return 0.0
+    """Parse an ffprobe frame-rate fraction string via canonical `pipeline.common.parse_frame_rate`."""
+    return _common_parse_frame_rate(raw)
 
 
 def _safe_float(raw):
-    if raw is None:
-        return None
-    text = str(raw).strip()
-    if not text or text == "N/A":
-        return None
-    try:
-        return float(text)
-    except ValueError:
-        return None
+    return _common_safe_float(raw)
 
 
 def _safe_int(raw):
-    if raw is None:
-        return None
-    text = str(raw).strip()
-    if not text or text == "N/A":
-        return None
-    try:
-        return int(text)
-    except ValueError:
-        try:
-            return int(float(text))
-        except ValueError:
-            return None
+    return _common_safe_int(raw)
 
 
 def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Run ffprobe to retrieve format + video/audio stream metadata as JSON."""
     try:
-        res = subprocess.run(
+        res = _common_run_subprocess(
             [
                 "ffprobe",
                 "-v",
@@ -616,8 +609,7 @@ def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
                 "-i",
                 _safe_ffmpeg_io_path(video_path),
             ],
-            capture_output=True,
-            text=True,
+            check=False,
             timeout=timeout,
         )
     except FileNotFoundError as exc:
@@ -628,103 +620,24 @@ def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
 
 
 def _compute_gop_stats_from_packets(packets):
-    """Compute total frame count, keyframe indices, and max GOP length from ffprobe packets."""
-    total_frames = len(packets)
-    keyframe_indices = [
-        idx
-        for idx, pkt in enumerate(packets)
-        if "K" in str(pkt.get("flags") or "")
-    ]
-    if total_frames == 0 or not keyframe_indices:
-        return {
-            "total_frames": total_frames,
-            "keyframe_indices": keyframe_indices,
-            "max_gop_frames": total_frames,
-        }
-    intervals = [
-        keyframe_indices[i] - keyframe_indices[i - 1]
-        for i in range(1, len(keyframe_indices))
-    ]
-    tail_interval = total_frames - keyframe_indices[-1]
-    if tail_interval > 0:
-        intervals.append(tail_interval)
-    max_gop = max(intervals) if intervals else total_frames
-    return {
-        "total_frames": total_frames,
-        "keyframe_indices": keyframe_indices,
-        "max_gop_frames": int(max_gop),
-    }
+    """Delegate GOP stats computation to canonical `pipeline.qc_core.compute_gop_stats_from_packets`."""
+    return _core_compute_gop_stats_from_packets(packets)
 
 
 def _compute_gop_stats_from_csv(csv_text):
-    """Compute total frame count, keyframe indices, and max GOP length from compact ffprobe CSV (`packet=pts_time,flags`)."""
-    total_frames = 0
-    keyframe_indices = []
-    for raw_line in (csv_text or "").splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        parts = line.split(",")
-        flags = parts[1].strip() if len(parts) >= 2 else parts[0].strip()
-        if "K" in flags:
-            keyframe_indices.append(total_frames)
-        total_frames += 1
-    if total_frames == 0 or not keyframe_indices:
-        return {
-            "total_frames": total_frames,
-            "keyframe_indices": keyframe_indices,
-            "max_gop_frames": total_frames,
-        }
-    intervals = [
-        keyframe_indices[i] - keyframe_indices[i - 1]
-        for i in range(1, len(keyframe_indices))
-    ]
-    tail_interval = total_frames - keyframe_indices[-1]
-    if tail_interval > 0:
-        intervals.append(tail_interval)
-    max_gop = max(intervals) if intervals else total_frames
-    return {
-        "total_frames": total_frames,
-        "keyframe_indices": keyframe_indices,
-        "max_gop_frames": int(max_gop),
-    }
+    """Delegate compact CSV GOP stats computation to canonical `pipeline.qc_core.compute_gop_stats_from_csv`."""
+    return _core_compute_gop_stats_from_csv(csv_text)
 
 
 def _probe_export_hdr_side_data(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Probe frame-0 HDR SEI side data (SMPTE ST 2086 Mastering Display & Content Light Level)."""
-    try:
-        res = subprocess.run(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-show_frames",
-                "-read_intervals",
-                "%+#1",
-                "-of",
-                "json",
-                "-i",
-                _safe_ffmpeg_io_path(video_path),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        return []
-    if res.returncode != 0:
-        return []
-    payload = json.loads(res.stdout or "{}")
-    frames = payload.get("frames") or []
-    return list(frames[0].get("side_data_list") or []) if frames else []
+    """Delegate frame-0 HDR SEI probing to canonical `pipeline.qc_core.probe_frame0_hdr_side_data`."""
+    return _core_probe_frame0_hdr_side_data(video_path, timeout=timeout)
 
 
 def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Run compact CSV packet-level ffprobe (no full pixel decode or JSON bloat) to measure keyframe cadence / max GOP length."""
     try:
-        res = subprocess.run(
+        res = _common_run_subprocess(
             [
                 "ffprobe",
                 "-v",
@@ -738,8 +651,7 @@ def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
                 "-i",
                 _safe_ffmpeg_io_path(video_path),
             ],
-            capture_output=True,
-            text=True,
+            check=False,
             timeout=timeout,
         )
     except FileNotFoundError as exc:
@@ -778,10 +690,9 @@ def build_single_pass_audio_qc_cmd(video_path, *, silence_d=2.0):
 def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Run ebur128=peak=true and silencedetect in ONE audio-only (-vn) FFmpeg pass."""
     try:
-        res = subprocess.run(
+        res = _common_run_subprocess(
             build_single_pass_audio_qc_cmd(video_path, silence_d=silence_d),
-            capture_output=True,
-            text=True,
+            check=False,
             timeout=timeout,
         )
     except FileNotFoundError as exc:
@@ -789,21 +700,14 @@ def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEF
     if res.returncode != 0:
         raise RuntimeError(f"ffmpeg audio QC failed for {video_path}: {(res.stderr or '').strip()[-500:]}")
     err = res.stderr or ""
-    idx = err.rfind("Summary:")
-    tail = err[idx:] if idx >= 0 else err
-    num = r"(-?[\d.]+|-?inf|nan)"
-    m_i = re.search(r"I:\s+" + num + r"\s+LUFS", tail, re.IGNORECASE)
-    m_lra = re.search(r"LRA:\s+" + num + r"\s+LU", tail, re.IGNORECASE)
-    m_tp = re.search(r"Peak:\s+" + num + r"\s+dBFS", tail, re.IGNORECASE)
-    if not m_i or not m_tp:
+    parsed = _core_parse_ebur128_stderr(err)
+    if parsed is None:
         raise RuntimeError(f"Unable to parse ebur128 Summary from ffmpeg output for {video_path}")
-    s_start = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", err)]
-    s_dur = [float(x) for x in re.findall(r"silence_duration: ([\d.]+)", err)]
-    silence = [{"start": s, "duration": d} for s, d in zip(s_start, s_dur)]
+    _black, _freeze, silence = _core_parse_detector_stderr(err, 0.0)
     return {
-        "lufs": float(m_i.group(1)),
-        "lra": float(m_lra.group(1)) if m_lra else 0.0,
-        "true_peak": float(m_tp.group(1)),
+        "lufs": parsed["lufs"],
+        "lra": parsed["lra"],
+        "true_peak": parsed["true_peak"],
         "silence": silence,
     }
 
@@ -3468,7 +3372,7 @@ def format_quality_score_report(report):
 
 
 def _run_subprocess(cmd, *, cwd=None, env=None, timeout=DEFAULT_PYTEST_TIMEOUT):
-    res = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+    res = _common_run_subprocess(cmd, check=False, cwd=cwd, env=env, timeout=timeout)
     if res.stdout:
         sys.stdout.write(res.stdout)
     if res.stderr:
@@ -4554,7 +4458,7 @@ def discover_pytest_command():
 def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Probe a WAV stem with ffprobe (explicit timeout=) and return stream metadata."""
     try:
-        res = subprocess.run(
+        res = _common_run_subprocess(
             [
                 "ffprobe", "-v", "error",
                 "-select_streams", "a:0",
@@ -4562,8 +4466,7 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
                 "-of", "json",
                 "-i", _safe_ffmpeg_io_path(wav_path),
             ],
-            capture_output=True,
-            text=True,
+            check=False,
             timeout=timeout,
         )
     except FileNotFoundError as exc:
@@ -4589,15 +4492,8 @@ def _parse_caption_cues(path):
 
 
 def _validate_ar_webvtt(vtt_text):
-    """Validate Arabic WebVTT headers and basic timed-cue structure."""
-    errors = []
-    head_lines = [ln.strip() for ln in vtt_text.splitlines()[:5]]
-    if not head_lines or head_lines[0] != "WEBVTT":
-        errors.append("missing WEBVTT header")
-    if "Kind: captions" not in head_lines:
-        errors.append("missing 'Kind: captions' header")
-    if "Language: ar" not in head_lines:
-        errors.append("missing 'Language: ar' header")
+    """Validate Arabic WebVTT headers and timed-cue structure via canonical `pipeline.captions.validate_vtt_headers`."""
+    errors = _validate_vtt_headers(vtt_text, expected_language="ar")
     return {"ok": not errors, "errors": errors}
 
 
