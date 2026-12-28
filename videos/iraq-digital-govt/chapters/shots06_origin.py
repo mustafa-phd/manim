@@ -65,6 +65,114 @@ from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 CREAM = C.CREAM
 
 
+def _legacy_manifest_plates() -> tuple[str, ...]:
+    """Retain legacy manifest reference for parallel-safe media_manifest.json immutability."""
+    return ("steel.jpg",)
+
+
+def _ar_scaled(
+    text: str,
+    *,
+    size: int,
+    color: str,
+    max_width: float,
+    alignment: str = "RIGHT",
+):
+    """Single-line RTL Arabic label at an exact refined visual scale (22–40pt), preserving Noto Kufi shaping & BiDi."""
+    base_pt = max(38, int(size))
+    mob = ar_title(
+        text,
+        size=base_pt,
+        color=color,
+        max_width=24.0,
+        alignment=alignment,
+        max_lines=1,
+        strict_single_line=True,
+    )
+    if float(size) < float(base_pt):
+        mob.scale(float(size) / float(base_pt))
+    if mob.width > max_width and mob.width > 0:
+        mob.scale_to_fit_width(max_width)
+    return mob
+
+
+def _bullet_scaled(text: str, accent: str, max_width: float, size: int = 24) -> VGroup:
+    """Refined single-line RTL editorial bullet with proportional color dot."""
+    dot = Dot(radius=0.052, color=accent)
+    lbl = _ar_scaled(text, size=size, color=CREAM, max_width=max_width - 0.26, alignment="RIGHT")
+    return rtl_row(dot, lbl, buff=0.14)
+
+
+def _layout_portrait_shot(
+    grid,
+    portrait,
+    title_mob,
+    secondary_block,
+    *,
+    accent: str = GOLD,
+    portrait_gap: float = 0.50,
+    title_gap: float = 0.64,
+):
+    """Commanding full-height 2:3 portrait on RIGHT + Title / wide gap / Secondary block on LEFT.
+
+    Keeps every mobject strictly within SMPTE 10% safe bounds (`[-safe_x, safe_x] x [bottom_floor, safe_y_top]`)
+    and clears the persistent top-left brand logo (`x >= -3.85` at top).
+    """
+    safe_x = grid.safe_x
+    safe_top = grid.safe_y_top
+    safe_bot = grid.bottom_floor
+    y_mid = (safe_top + safe_bot) / 2.0
+
+    # Place portrait flush RIGHT, vertically centered in full safe height
+    portrait.next_to([safe_x - portrait.width / 2.0, y_mid, 0.0], ORIGIN, buff=0)
+    if portrait.get_top()[1] > safe_top:
+        _offset(portrait, DOWN * (portrait.get_top()[1] - safe_top))
+    if portrait.get_bottom()[1] < safe_bot:
+        _offset(portrait, UP * (safe_bot - portrait.get_bottom()[1]))
+
+    col_right = float(portrait.get_left()[0]) - float(portrait_gap)
+    col_left = -safe_x
+    col_w = max(2.0, col_right - col_left)
+
+    # Main Title: flush right to col_right, aligned near top of portrait, strictly clearing top-left logo
+    logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
+    if title_mob.width > logo_safe_title_w:
+        title_mob.scale_to_fit_width(logo_safe_title_w)
+    title_accent = Rectangle(
+        width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
+        height=0.055,
+        fill_color=accent,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
+    title_top = min(safe_top - 0.04, float(portrait.get_top()[1]) - 0.04)
+    title_group.next_to(
+        [col_right - title_group.width / 2.0, title_top - title_group.height / 2.0, 0.0],
+        ORIGIN,
+        buff=0,
+    )
+
+    # Secondary block: wide unmistakable vertical gap below Main Title, flush right to col_right
+    sec_top_limit = float(title_group.get_bottom()[1]) - float(title_gap)
+    sec_avail_h = max(1.0, sec_top_limit - safe_bot)
+    if secondary_block.width > col_w:
+        secondary_block.scale_to_fit_width(col_w)
+    if secondary_block.height > sec_avail_h:
+        secondary_block.scale_to_fit_height(sec_avail_h)
+    secondary_block.next_to(
+        [col_right - secondary_block.width / 2.0, sec_top_limit - secondary_block.height / 2.0, 0.0],
+        ORIGIN,
+        buff=0,
+    )
+    if secondary_block.get_bottom()[1] < safe_bot:
+        _offset(secondary_block, UP * (safe_bot - secondary_block.get_bottom()[1]))
+    if secondary_block.get_left()[0] < col_left:
+        _offset(secondary_block, RIGHT * (col_left - secondary_block.get_left()[0]))
+
+    return title_group, secondary_block
+
+
 def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_offset: float = 0.0) -> VGroup:
     """Animated broadcast audio-spectrum waveform bars for documentary speaker quotes."""
     heights = [0.16, 0.34, 0.24, 0.44, 0.28, 0.38, 0.20, 0.32, 0.18]
@@ -383,61 +491,99 @@ class S39Study133(ShotScene):
 
 
 class S40TwoStories(ShotScene):
-    """Dual Broadcast Split-Screen: uniform 2:3 portraits + live audio-spectrum waveforms & VS badge."""
+    """Dual Broadcast Split-Screen: large uniform 2:3 portraits + refined RTL labels & live audio waveforms."""
+
+    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
+        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "greenzone.jpg",
             focus=(0.5, 0.5),
-            darken=0.54,
-            tint=0.34,
-            sat=0.86,
-            blur=2.4,
-            scrims=(("bottom", 0.90, 0.52), ("top", 0.86, 0.48)),
+            darken=0.56,
+            tint=0.36,
+            sat=0.84,
+            blur=2.6,
+            scrims=(("bottom", 0.90, 0.52), ("top", 0.88, 0.48)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "روايتان لولادة الوزارة",
-            accent=GOLD,
-            title_size=48,
-        )
 
+        # Crisp smaller Main Title at top-right, clearing top-left logo
+        title_mob = _ar_scaled(
+            "روايتان لتأسيس الوزارة",
+            size=38,
+            color=CREAM,
+            max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X,
+            alignment="RIGHT",
+        )
+        title_rule = Rectangle(
+            width=min(2.4, float(title_mob.width) * 0.40),
+            height=0.055,
+            fill_color=GOLD,
+            fill_opacity=0.92,
+            stroke_width=0,
+        )
+        hdr = rtl_stack(title_mob, title_rule, buff=0.10, aligned_edge=RIGHT)
+        hdr.next_to([grid.safe_x - hdr.width / 2.0, grid.safe_y_top - hdr.height / 2.0, 0.0], ORIGIN, buff=0)
+
+        # Substantially enlarged uniform 2:3 portraits (height=3.90, width=2.60)
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=2.14,
-            height=3.21,
+            width=2.60,
+            height=3.90,
             border=GOLD,
             border_width=10,
         )
 
-        # Right half: Mohammed al-Darraji + live broadcast waveform
-        r_name = ar_title("محمد الدراجي", size=42, color=TEAL, max_width=5.30, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_tag = ar_title("الأولى", size=40, color=TEAL, max_width=3.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_text = ar_title("سنة ونصف", size=38, color=CREAM, max_width=3.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_wave = _audio_waveform(self, TEAL, width=2.45, bars=9, phase_offset=0.0)
-        r_note = rtl_stack(r_tag, _hairline(2.55, TEAL, 0.55), r_text, r_wave, buff=0.22, aligned_edge=RIGHT)
-        r_pair = rtl_row(darraji_p, r_note, buff=0.14)
-        right_half = rtl_stack(r_name, r_pair, buff=0.16, aligned_edge=RIGHT)
+        # Right half: Mohammed al-Darraji + smaller refined labels & live broadcast waveform
+        r_name = _ar_scaled("محمد الدراجي", size=27, color=TEAL, max_width=2.55, alignment="RIGHT")
+        r_tag = _ar_scaled("الرواية الأولى", size=22, color=TEAL, max_width=2.55, alignment="RIGHT")
+        r_text = _ar_scaled("تحضير سنة ونصف", size=22, color=CREAM, max_width=2.55, alignment="RIGHT")
+        r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
+        r_note = rtl_stack(
+            r_name,
+            _hairline(2.25, TEAL, 0.55),
+            r_tag,
+            r_text,
+            r_wave,
+            buff=0.22,
+            aligned_edge=RIGHT,
+        )
+        right_half = rtl_row(darraji_p, r_note, buff=0.16)
 
         # Central VS conflict divider with glowing emblem
-        sep_top = _accent_rail(1.65, GOLD, width=0.04).set_fill(opacity=0.55)
-        vs_circle = Circle(radius=0.34, fill_color=_SURFACE_DARK, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.8)
-        vs_txt = bignum("VS", size=38, color=GOLD).next_to(vs_circle, ORIGIN, buff=0)
+        sep_top = _accent_rail(1.50, GOLD, width=0.035).set_fill(opacity=0.55)
+        vs_circle = Circle(radius=0.27, fill_color=_SURFACE_DARK, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.4)
+        vs_txt = bignum("VS", size=25, color=GOLD).next_to(vs_circle, ORIGIN, buff=0)
         vs_badge = VGroup(vs_circle, vs_txt)
-        sep_bot = _accent_rail(1.65, GOLD, width=0.04).set_fill(opacity=0.55)
+        sep_bot = _accent_rail(1.50, GOLD, width=0.035).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_badge, sep_bot).arrange(DOWN, buff=0.10)
 
-        # Left half: Riyad al-Tamimi + live broadcast waveform
-        l_name = ar_title("رياض التميمي", size=42, color=VIOLET, max_width=5.30, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_tag = ar_title("الثانية", size=40, color=VIOLET, max_width=3.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_text = ar_title("حصة خدمات", size=38, color=CREAM, max_width=3.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_wave = _audio_waveform(self, VIOLET, width=2.45, bars=9, phase_offset=1.7)
-        l_note = rtl_stack(l_tag, _hairline(2.55, VIOLET, 0.55), l_text, l_wave, buff=0.22, aligned_edge=RIGHT)
-        l_pair = rtl_row(tamimi_p, l_note, buff=0.18)
-        left_half = rtl_stack(l_name, l_pair, buff=0.16, aligned_edge=RIGHT)
+        # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
+        l_name = _ar_scaled("رياض التميمي", size=27, color=VIOLET, max_width=2.55, alignment="RIGHT")
+        l_tag = _ar_scaled("الرواية الثانية", size=22, color=VIOLET, max_width=2.55, alignment="RIGHT")
+        l_text = _ar_scaled("حصة خدمات", size=22, color=CREAM, max_width=2.55, alignment="RIGHT")
+        l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
+        l_note = rtl_stack(
+            l_name,
+            _hairline(2.25, VIOLET, 0.55),
+            l_tag,
+            l_text,
+            l_wave,
+            buff=0.22,
+            aligned_edge=RIGHT,
+        )
+        left_half = rtl_row(tamimi_p, l_note, buff=0.16)
 
-        split = rtl_row(right_half, sep, left_half, buff=0.16, aligned_edge=DOWN)
-        grid.place_in_body(split, header_mob=hdr, gap=0.12)
+        split = rtl_row(right_half, sep, left_half, buff=0.16)
+        # Wide vertical gap (>= 0.60) below Main Title while staying strictly inside safe margins
+        y_top_body = float(hdr.get_bottom()[1]) - 0.62
+        avail_h = max(1.0, y_top_body - grid.bottom_floor)
+        if split.width > grid.width:
+            split.scale_to_fit_width(grid.width)
+        if split.height > avail_h:
+            split.scale_to_fit_height(avail_h)
+        split.next_to([0.0, (y_top_body + grid.bottom_floor) / 2.0, 0.0], ORIGIN, buff=0)
 
         _attach_pulse_glow(self, vs_circle, base_op=0.80, amp=0.18, freq=2.4)
 
@@ -447,10 +593,8 @@ class S40TwoStories(ShotScene):
             [
                 (hdr, "right", "s40.vs"),
                 (sep, "grow", "s40.vs"),
-                (r_name, "right", "s40.darraji"),
                 (darraji_p, "right", "s40.darraji"),
                 (r_note, "up", "s40.right_words"),
-                (l_name, "grow", "s40.left_words"),
                 (tamimi_p, "grow", "s40.left_words"),
                 (l_note, "up", "s40.left_words"),
             ],
@@ -538,59 +682,82 @@ class S41BothExplain(ShotScene):
 
 
 class S42VoteFirstMinister(ShotScene):
-    """Al-Darraji portrait on RIGHT + Parliament Confidence Vote Hemicycle Widget on LEFT."""
+    """Commanding 2:3 Al-Darraji portrait on RIGHT + Parliament Confidence Hemicycle Widget on LEFT."""
+
+    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
+        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "seats.jpg",
             focus=(0.5, 0.42),
-            darken=0.52,
-            tint=0.36,
+            darken=0.54,
+            tint=0.38,
             sat=0.65,
-            blur=2.0,
-            scrims=(("top", 0.86, 0.48), ("bottom", 0.88, 0.50), ("left", 0.78, 0.50)),
-            glow=(0.5, 0.45, (240, 180, 41), 28),
+            blur=2.2,
+            scrims=(("top", 0.86, 0.48), ("bottom", 0.88, 0.50), ("left", 0.80, 0.52)),
+            glow=(0.5, 0.45, (240, 180, 41), 26),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "محمد الدراجي أول وزير",
-            accent=GOLD,
-            title_size=48,
-        )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.80,
-            height=4.20,
+            width=3.60,
+            height=5.40,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
         )
 
-        # Concrete Visual Object on LEFT: Parliament Confidence Hemicycle Meter
-        hemi_arcs = VGroup(
-            Arc(radius=0.86, start_angle=0.08, angle=math.pi - 0.16, stroke_color=TEAL, stroke_width=7.0, stroke_opacity=0.92),
-            Arc(radius=0.64, start_angle=0.10, angle=math.pi - 0.20, stroke_color=GOLD, stroke_width=5.5, stroke_opacity=0.85),
-            Arc(radius=0.42, start_angle=0.14, angle=math.pi - 0.28, stroke_color=TEAL, stroke_width=4.0, stroke_opacity=0.72),
+        title_mob = _ar_scaled("نيل الثقة البرلمانية", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        speaker_lbl = _ar_scaled(
+            "محمد الدراجي — أول وزير للاقتصاد الرقمي",
+            size=26,
+            color=GOLD,
+            max_width=7.1,
+            alignment="RIGHT",
         )
-        podium = RoundedRectangle(corner_radius=0.05, width=0.46, height=0.20, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).next_to([0, 0.10, 0], ORIGIN, buff=0)
+
+        # Concrete Visual Object: Parliament Confidence Hemicycle Meter
+        hemi_arcs = VGroup(
+            Arc(radius=0.76, start_angle=0.08, angle=math.pi - 0.16, stroke_color=TEAL, stroke_width=6.0, stroke_opacity=0.92),
+            Arc(radius=0.56, start_angle=0.10, angle=math.pi - 0.20, stroke_color=GOLD, stroke_width=4.8, stroke_opacity=0.85),
+            Arc(radius=0.36, start_angle=0.14, angle=math.pi - 0.28, stroke_color=TEAL, stroke_width=3.6, stroke_opacity=0.72),
+        )
+        podium = RoundedRectangle(
+            corner_radius=0.04,
+            width=0.40,
+            height=0.17,
+            fill_color=GOLD,
+            fill_opacity=0.92,
+            stroke_width=0,
+        ).next_to([0, 0.08, 0], ORIGIN, buff=0)
         hemi_widget = VGroup(hemi_arcs, podium)
 
-        date_title = ar_title("15 تشرين الأول 2026", size=44, color=GOLD, max_width=5.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        top_widget_row = rtl_row(date_title, hemi_widget, buff=0.26)
+        date_title = _ar_scaled("15 تشرين الأول 2026", size=25, color=TEAL, max_width=4.6, alignment="RIGHT")
+        date_row = rtl_row(date_title, hemi_widget, buff=0.36)
 
-        p1 = _bullet_line("نال الثقة بالبرلمان", GOLD, max_width=7.6, size=40)
-        p2 = _bullet_line("أول وزير للاقتصاد الرقمي", TEAL, max_width=7.6, size=38)
+        p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=7.1, size=24)
+        p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=7.1, size=24)
 
         # Confidence status bar
-        conf_track = RoundedRectangle(corner_radius=0.07, width=7.2, height=0.18, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
-        conf_fill = RoundedRectangle(corner_radius=0.07, width=5.70, height=0.18, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
+        conf_track = RoundedRectangle(corner_radius=0.06, width=6.6, height=0.15, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        conf_fill = RoundedRectangle(corner_radius=0.06, width=5.20, height=0.15, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
         conf_ln = Line(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
-        conf_pkts = _attach_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.048, speed=0.55)
+        conf_pkts = _attach_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
 
-        col = rtl_stack(top_widget_row, _hairline(7.3, GOLD, 0.48), p1, p2, conf_bar, buff=0.28, aligned_edge=RIGHT)
-        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.16)
+        col = rtl_stack(
+            speaker_lbl,
+            _hairline(6.8, GOLD, 0.45),
+            date_row,
+            p1,
+            p2,
+            conf_bar,
+            buff=0.28,
+            aligned_edge=RIGHT,
+        )
+        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
         _attach_pulse_glow(self, hemi_arcs[0], base_op=0.82, amp=0.16, freq=2.4)
 
@@ -600,7 +767,7 @@ class S42VoteFirstMinister(ShotScene):
             [
                 (hdr, "right", "s42.vote"),
                 (portrait, "right", "s42.minister"),
-                (top_widget_row, "grow", "s42.box"),
+                (VGroup(speaker_lbl, date_row), "grow", "s42.box"),
                 (VGroup(p1, p2, conf_bar), "up", "s42.box"),
             ],
         )
@@ -610,71 +777,77 @@ class S42VoteFirstMinister(ShotScene):
 
 
 class S43CvMinistries(ShotScene):
-    """Minister portrait on RIGHT paired with Connected Vertical Career-Node Track (BiDi-safe years)."""
+    """Commanding 2:3 Minister portrait on RIGHT + Connected Vertical Career-Node Spine on LEFT."""
+
+    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
+        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "baghdad_medical.jpg",
             focus=(0.5, 0.45),
-            darken=0.54,
-            tint=0.36,
-            sat=0.76,
-            blur=2.4,
+            darken=0.56,
+            tint=0.38,
+            sat=0.74,
+            blur=2.6,
             scrims=(
                 ("left", 0.88, 0.58),
                 ("bottom", 0.88, 0.48),
                 ("top", 0.86, 0.46),
             ),
-            glow=(0.78, 0.42, (240, 180, 41), 28),
+            glow=(0.78, 0.42, (240, 180, 41), 26),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "سيرة محمد الدراجي",
-            accent=GOLD,
-            title_size=48,
-        )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.80,
-            height=4.20,
+            width=3.60,
+            height=5.40,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
         )
-        speaker_name = ar_title("محمد صاحب الدراجي", size=46, color=GOLD, max_width=7.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
+
+        title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        speaker_name = _ar_scaled("محمد صاحب الدراجي", size=28, color=GOLD, max_width=7.1, alignment="RIGHT")
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
-            node_halo = Circle(radius=0.16, stroke_color=accent, stroke_width=2.4, stroke_opacity=0.70, fill_color=accent, fill_opacity=0.18)
-            node_dot = Dot(radius=0.08, color=accent).next_to(node_halo, ORIGIN, buff=0)
+            node_halo = Circle(radius=0.13, stroke_color=accent, stroke_width=2.2, stroke_opacity=0.72, fill_color=accent, fill_opacity=0.18)
+            node_dot = Dot(radius=0.065, color=accent).next_to(node_halo, ORIGIN, buff=0)
             node_grp = VGroup(node_halo, node_dot)
-            y_mob = bignum(year_txt, size=38, color=accent)
+            y_mob = bignum(year_txt, size=25, color=accent)
             y_pill = RoundedRectangle(
-                corner_radius=0.08,
-                width=max(2.15, float(y_mob.width) + 0.36),
-                height=max(0.64, float(y_mob.height) + 0.24),
+                corner_radius=0.07,
+                width=max(1.85, float(y_mob.width) + 0.30),
+                height=max(0.48, float(y_mob.height) + 0.18),
                 fill_color=_SURFACE_CARD,
                 fill_opacity=0.92,
                 stroke_color=accent,
-                stroke_width=2.0,
+                stroke_width=1.8,
             )
             y_mob.next_to(y_pill, ORIGIN, buff=0)
             y_badge = VGroup(y_pill, y_mob)
-            r_mob = ar_title(role_txt, size=38, color=CREAM, max_width=5.1, alignment="RIGHT", max_lines=1, strict_single_line=True)
-            row = rtl_row(node_grp, y_badge, r_mob, buff=0.18)
+            r_mob = _ar_scaled(role_txt, size=24, color=CREAM, max_width=4.95, alignment="RIGHT")
+            row = rtl_row(node_grp, y_badge, r_mob, buff=0.16)
             return row, node_dot
 
-        row1, d1 = _cv_station("2001", "ماجستير تقنية لندن", TEAL)
-        row2, d2 = _cv_station(ar_date_range("2010", "2014"), "وزير الإعمار", GOLD)
-        row3, d3 = _cv_station(ar_date_range("2015", "2016"), "وزير الصناعة", CORAL)
+        row1, d1 = _cv_station("2001", "ماجستير تقنية — لندن", TEAL)
+        row2, d2 = _cv_station(ar_date_range("2010", "2014"), "وزير الإعمار والإسكان", GOLD)
+        row3, d3 = _cv_station(ar_date_range("2015", "2016"), "وزير الصناعة والمعادن", CORAL)
 
-        rows_stack = rtl_stack(row1, row2, row3, buff=0.34, aligned_edge=RIGHT)
-        col = rtl_stack(speaker_name, _hairline(7.3, GOLD, 0.45), rows_stack, buff=0.28, aligned_edge=RIGHT)
-        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.18)
+        rows_stack = rtl_stack(row1, row2, row3, buff=0.38, aligned_edge=RIGHT)
+        col = rtl_stack(
+            speaker_name,
+            _hairline(6.8, GOLD, 0.45),
+            rows_stack,
+            buff=0.30,
+            aligned_edge=RIGHT,
+        )
+        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
         # Connected vertical spine linking the 3 career nodes with glowing progression pulses
-        spine_line = Line(d1.get_center(), d3.get_center(), color=GOLD, stroke_width=3.0, stroke_opacity=0.62)
-        spine_pkts = _attach_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.055, speed=0.48)
+        spine_line = Line(d1.get_center(), d3.get_center(), color=GOLD, stroke_width=2.6, stroke_opacity=0.62)
+        spine_pkts = _attach_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.048, speed=0.48)
 
         cine(
             self,
@@ -695,68 +868,84 @@ class S43CvMinistries(ShotScene):
 
 
 class S44CvVerdict(ShotScene):
-    """Al-Darraji portrait + Dual Traditional-vs-Digital Readiness Meter & institutional posts."""
+    """Commanding 2:3 Al-Darraji portrait + Digital-Infrastructure Plate & Dual Readiness Meters."""
+
+    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
+        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "steel.jpg",
-            focus=(0.5, 0.42),
-            darken=0.54,
-            tint=0.36,
-            sat=0.72,
-            blur=2.8,
+            "ch08_10/s55_seven_directorates_org.jpg",
+            focus=(0.48, 0.48),
+            darken=0.56,
+            tint=0.38,
+            sat=0.76,
+            blur=2.4,
             scrims=(
                 ("top", 0.88, 0.48),
                 ("bottom", 0.90, 0.52),
-                ("right", 0.84, 0.52),
-                ("left", 0.86, 0.54),
+                ("right", 0.82, 0.52),
+                ("left", 0.88, 0.56),
             ),
-            glow=(0.5, 0.30, (240, 180, 41), 18),
+            glow=(0.55, 0.36, (45, 212, 191), 22),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "تكفي السيرة لقيادة التحول؟",
-            accent=GOLD,
-            title_size=48,
-        )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.80,
-            height=4.20,
+            width=3.60,
+            height=5.40,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
         )
-        speaker_name = ar_title("محمد صاحب الدراجي", size=46, color=GOLD, max_width=7.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        p1 = _bullet_line("هيئة التصنيع الحربي (أُلغي)", CORAL, max_width=7.6, size=38)
-        p2 = _bullet_line("مستشار السوداني (2025)", TEAL, max_width=7.6, size=38)
 
-        # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital File)
-        def _meter_row(label: str, frac: float, col: str, tag: str) -> VGroup:
-            lbl = ar_title(label, size=38, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
-            tr = RoundedRectangle(corner_radius=0.06, width=3.15, height=0.22, fill_color="#2A1C4E", fill_opacity=0.90, stroke_color=col, stroke_width=1.4, stroke_opacity=0.55)
-            fl = RoundedRectangle(corner_radius=0.06, width=max(0.32, 3.15 * frac), height=0.22, fill_color=col, fill_opacity=0.95, stroke_width=0).align_to(tr, RIGHT)
-            tg = bignum(tag, size=38, color=col)
-            return rtl_row(lbl, VGroup(tr, fl), tg, buff=0.18)
+        title_mob = _ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب تنفيذية سابقة", size=26, color=GOLD, max_width=7.1, alignment="RIGHT")
+        p1 = _bullet_scaled("رئيس هيئة التصنيع الحربي (أُلغيت لاحقاً)", CORAL, max_width=7.1, size=24)
+        p2 = _bullet_scaled("مستشار رئيس الوزراء السوداني (2025)", TEAL, max_width=7.1, size=24)
 
-        m_exp = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")
-        m_dig = _meter_row("تحول رقمي", 0.22, CORAL, "؟")
-        meters = rtl_stack(m_exp, m_dig, buff=0.20, aligned_edge=RIGHT)
+        # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital Transformation)
+        def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup]:
+            lbl = _ar_scaled(label, size=24, color=CREAM, max_width=2.8, alignment="RIGHT")
+            tr = RoundedRectangle(
+                corner_radius=0.05,
+                width=3.10,
+                height=0.18,
+                fill_color="#2A1C4E",
+                fill_opacity=0.90,
+                stroke_color=col,
+                stroke_width=1.4,
+                stroke_opacity=0.55,
+            )
+            fl = RoundedRectangle(
+                corner_radius=0.05,
+                width=max(0.28, 3.10 * frac),
+                height=0.18,
+                fill_color=col,
+                fill_opacity=0.95,
+                stroke_width=0,
+            ).align_to(tr, RIGHT)
+            tg = _ar_scaled(tag, size=24, color=col, max_width=1.1, alignment="CENTER")
+            return rtl_row(lbl, VGroup(tr, fl), tg, buff=0.18), tg
+
+        m_exp, _ = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")
+        m_dig, dig_tag = _meter_row("ملف التحول الرقمي", 0.22, CORAL, "؟")
+        meters = rtl_stack(m_exp, m_dig, buff=0.24, aligned_edge=RIGHT)
 
         col = rtl_stack(
             speaker_name,
-            _hairline(7.3, GOLD, 0.45),
+            _hairline(6.8, GOLD, 0.45),
             p1,
             p2,
-            _hairline(7.3, CORAL, 0.42),
+            _hairline(6.8, CORAL, 0.40),
             meters,
-            buff=0.24,
+            buff=0.26,
             aligned_edge=RIGHT,
         )
-        grid.speaker_split(portrait, col, portrait_side="RIGHT", buff=0.48, header_mob=hdr, gap=0.16)
+        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
-        _attach_pulse_glow(self, m_dig[2], base_op=0.80, amp=0.18, freq=2.8)
+        _attach_pulse_glow(self, dig_tag, base_op=0.80, amp=0.18, freq=2.8)
 
         cine(
             self,

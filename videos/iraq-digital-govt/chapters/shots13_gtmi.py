@@ -120,7 +120,7 @@ class S102GtmiRecall(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=50)
+        hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=58)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
@@ -149,7 +149,7 @@ class S102GtmiRecall(ShotScene):
             label_size=38,
         )
         body = rtl_row(g_mob, divider, pillars, buff=0.52)
-        g.place_in_body(body, header_mob=hdr, gap=0.16)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
@@ -187,7 +187,7 @@ class S102bCore60(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الأنظمة الأساسية", accent=SKY, title_size=54)
+        hdr = g.header_zone("الأنظمة الأساسية", accent=SKY, title_size=62)
 
         g_mob = speedometer_gauge(
             60.48,
@@ -222,7 +222,7 @@ class S102bCore60(ShotScene):
         )
         left_col = rtl_stack(comp_bars, insight, buff=0.34, aligned_edge=RIGHT)
         body = rtl_row(g_mob, divider, left_col, buff=0.34)
-        g.place_in_body(body, header_mob=hdr, gap=0.18)
+        g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
@@ -260,7 +260,7 @@ class S103Services64(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("تقديم الخدمات: الأقوى", accent=TEAL, title_size=52)
+        hdr = g.header_zone("تقديم الخدمات: الأقوى", accent=TEAL, title_size=62)
 
         bar = progress_bar_rtl(
             "تقديم الخدمات الرقمية",
@@ -269,7 +269,7 @@ class S103Services64(ShotScene):
             color=TEAL,
             width=10.8,
             height=0.36,
-            label_size=40,
+            label_size=38,
         )
         tick_line = _mark_lint_ignore(Line(UP * 0.24, DOWN * 0.24, color=GOLD, stroke_width=3.8))
         tick_lbl = ar(f"متوسط العراق {GTMI_1DP}", size=38, color=GOLD)
@@ -277,14 +277,14 @@ class S103Services64(ShotScene):
 
         sep = _h_divider(width=11.0, color=C.BORDER, opacity=0.42)
         s1 = _stat_meter_col("63.9", "الأعلى بالمحاور", TEAL, 0.64, max_width=3.85, is_numeric=True, primary_size=54)
-        s2 = _stat_meter_col("منصات", "واجهات تعمل", SKY, 0.60, max_width=3.45, is_numeric=False, primary_size=44)
+        s2 = _stat_meter_col("منصات", "واجهات تعمل", SKY, 0.60, max_width=3.45, is_numeric=False, primary_size=38)
         s3 = _stat_meter_col(GTMI_1DP, "متوسط العراق", GOLD, 0.46, max_width=3.75, is_numeric=True, primary_size=54)
         d1 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
         d2 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
         strip = rtl_row(s1, d1, s2, d2, s3, buff=0.08, aligned_edge=UP)
 
         body = rtl_stack(bar, bench_note, sep, strip, buff=0.26, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.16)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
@@ -322,7 +322,7 @@ class S104Enablers36(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الممكنات: متأخرة", accent=VIOLET, title_size=52)
+        hdr = g.header_zone("الممكنات: متأخرة", accent=VIOLET, title_size=62)
 
         g_mob = speedometer_gauge(
             36.31,
@@ -341,7 +341,7 @@ class S104Enablers36(ShotScene):
         lead = fit_arabic_text(
             "خمسة ممكنات",
             max_width=7.25,
-            size=44,
+            size=38,
             color=VIOLET,
             bg=C.BG,
             max_lines=1,
@@ -368,7 +368,7 @@ class S104Enablers36(ShotScene):
         )
         left_col = rtl_stack(lead, r1, r2, r3, buff=0.24, aligned_edge=RIGHT)
         body = rtl_row(g_mob, divider, left_col, buff=0.18)
-        g.place_in_body(body, header_mob=hdr, gap=0.14)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
@@ -406,7 +406,7 @@ class S105Engagement25(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=52)
+        hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=60)
 
         g_mob = speedometer_gauge(
             25.04,
@@ -425,7 +425,7 @@ class S105Engagement25(ShotScene):
         lead = fit_arabic_text(
             "غياب المواطن",
             max_width=5.80,
-            size=44,
+            size=38,
             color=CORAL,
             bg=C.BG,
             max_lines=1,
@@ -452,7 +452,7 @@ class S105Engagement25(ShotScene):
         )
         left_col = rtl_stack(lead, p1, p2, p3, buff=0.24, aligned_edge=RIGHT)
         body = rtl_row(g_mob, divider, left_col, buff=0.40)
-        g.place_in_body(body, header_mob=hdr, gap=0.14)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
@@ -490,7 +490,7 @@ class S106CoreAndTotal(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=50)
+        hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=60)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
@@ -519,7 +519,7 @@ class S106CoreAndTotal(ShotScene):
             label_size=38,
         )
         body = rtl_row(g_mob, divider, chart, buff=0.52)
-        g.place_in_body(body, header_mob=hdr, gap=0.16)
+        g.place_in_body(body, header_mob=hdr, gap=0.38)
         cine(
             self,
             p,
@@ -556,7 +556,7 @@ class S107RealProblem(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=52)
+        hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=62)
 
         chart = bar_chart_rtl(
             [
@@ -579,7 +579,7 @@ class S107RealProblem(ShotScene):
         diag_title = fit_arabic_text(
             "الحوكمة",
             max_width=4.50,
-            size=48,
+            size=38,
             color=GOLD,
             bg=C.BG,
             max_lines=1,
@@ -597,7 +597,7 @@ class S107RealProblem(ShotScene):
         left_diag = rtl_stack(diag_head, gap_meter, diag_body, buff=0.24, aligned_edge=RIGHT)
 
         body = rtl_row(chart, divider, left_diag, buff=0.42)
-        g.place_in_body(body, header_mob=hdr, gap=0.16)
+        g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
@@ -636,7 +636,7 @@ class S108SaudiJordan(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("العراق وجيرانه بمؤشر النضج", accent=GOLD, title_size=48)
+        hdr = g.header_zone("العراق وجيرانه بمؤشر النضج", accent=GOLD, title_size=58)
 
         chart = bar_chart_rtl(
             [
@@ -670,7 +670,7 @@ class S108SaudiJordan(ShotScene):
         gaps = rtl_row(saudi_gap, v_div, jordan_gap, buff=0.55)
 
         body = rtl_stack(chart, sep, gaps, buff=0.12, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.12)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
         cine(
             self,
             p,
@@ -710,13 +710,13 @@ class S109JordanOneEntity(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=50)
+        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=62)
 
         # RIGHT: Previous Telecom Ministry nodes
         old_n1 = icon_badge("broadcast", SKY, size=0.56, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.0)
         old_n2 = icon_badge("building-fill", SKY, size=0.56, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.0)
         old_cluster = rtl_row(old_n1, old_n2, buff=0.22)
-        r_ttl = fit_arabic_text("سابقا", max_width=4.40, size=46, color=SKY, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        r_ttl = fit_arabic_text("سابقا", max_width=4.40, size=38, color=SKY, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         r_body = ar_paragraph("تحوّلت وزارة الاتصالات بدل استحداث منافس", max_width=4.40, size=38, color=CREAM)
         right_col = rtl_stack(old_cluster, r_ttl, r_body, buff=0.12, aligned_edge=RIGHT)
 
@@ -733,12 +733,12 @@ class S109JordanOneEntity(ShotScene):
         )
         hub_ic = icon_badge("patch-check-fill", GOLD, size=0.56, shape="circle", fill=C.BG_DEEP, stroke_width=2.0)
         unified_hub = Group(hex_bg, hub_ic)
-        l_ttl = fit_arabic_text("الآن · 2019", max_width=4.50, size=46, color=GOLD, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        l_ttl = fit_arabic_text("الآن · 2019", max_width=4.50, size=38, color=GOLD, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         l_body = ar_paragraph("الاقتصاد الرقمي جهة واحدة بصلاحيات محسومة", max_width=4.50, size=38, color=CREAM)
         left_col = rtl_stack(unified_hub, l_ttl, l_body, buff=0.12, aligned_edge=RIGHT)
 
         row = rtl_row(right_col, flow_mid, left_col, buff=0.32)
-        g.place_in_body(row, header_mob=hdr, gap=0.18)
+        g.place_in_body(row, header_mob=hdr, gap=0.42)
         cine(
             self,
             p,
@@ -776,7 +776,7 @@ class S110Benchmark(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=54)
+        hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=62)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
@@ -793,26 +793,26 @@ class S110Benchmark(ShotScene):
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
 
         t1 = rtl_stack(
-            _editorial_line("حساب شفاف", GOLD, max_width=5.55, size=40, icon_name="calculator-fill"),
+            _editorial_line("حساب شفاف", GOLD, max_width=5.55, size=38, icon_name="calculator-fill"),
             _mini_meter(0.75, GOLD, width=5.15, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         t2 = rtl_stack(
-            _editorial_line("قانون واضح", TEAL, max_width=5.55, size=40, icon_name="book-fill"),
+            _editorial_line("قانون واضح", TEAL, max_width=5.55, size=38, icon_name="book-fill"),
             _mini_meter(0.75, TEAL, width=5.15, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         t3 = rtl_stack(
-            _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.55, size=40, icon_name="phone-fill"),
+            _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.55, size=38, icon_name="phone-fill"),
             _mini_meter(0.75, VIOLET, width=5.15, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         tests_col = rtl_stack(t1, t2, t3, buff=0.34, aligned_edge=RIGHT)
         body = rtl_row(g_mob, divider, tests_col, buff=0.42)
-        g.place_in_body(body, header_mob=hdr, gap=0.16)
+        g.place_in_body(body, header_mob=hdr, gap=0.40)
         cine(
             self,
             p,
