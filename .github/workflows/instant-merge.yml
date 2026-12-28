@@ -23,7 +23,7 @@ permissions:
 jobs:
   merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (!github.event.pull_request.draft &&
@@ -31,6 +31,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      checks: read
+      actions: write
     steps:
       - name: Merge PR
         shell: bash
@@ -331,8 +333,86 @@ jobs:
             return 1
           }
 
+          wait_for_ci_checks() {
+            local sha="$HEAD_SHA"
+            local max_polls=60
+            local poll_interval=15
+            local poll=1
+            local combined summary non_self_total pending_count failed_list
+
+            echo "Waiting for CI checks to pass on PR #${PR_NUMBER} (commit ${sha})..."
+            while [ "$poll" -le "$max_polls" ]; do
+              fetch_pr_state
+              check_terminal_or_benign_state
+              if [ -n "$head_oid" ] && [ "$head_oid" != "$sha" ]; then
+                echo "PR #${PR_NUMBER} head advanced while waiting for CI (${sha} -> ${head_oid}); restarting CI wait."
+                HEAD_SHA="$head_oid"
+                sha="$head_oid"
+                poll=1
+                continue
+              fi
+
+              if ! run_gh_with_retry gh api "repos/$GITHUB_REPOSITORY/commits/${sha}/check-runs" \
+                --jq '
+                  (.check_runs // [])
+                  | map(select((.name // "") != "merge" and (.name // "") != "Instant Merge PRs"))
+                  | {
+                      total: length,
+                      pending: (map(select(.status != "completed")) | length),
+                      failed: (
+                        map(select(.status == "completed" and ((.conclusion // "") | IN("success", "neutral", "skipped") | not)))
+                        | map("\(.name)=\(.conclusion // "unknown")")
+                        | join(", ")
+                      )
+                    }
+                  | [.total, .pending, .failed] | @tsv
+                '; then
+                combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+                if is_auth_error "$combined"; then
+                  fail_auth_error "gh api check-runs ${sha}" "$combined"
+                fi
+                echo "WARNING: Failed to query check runs for ${sha} (exit=${GH_RC}); retrying in ${poll_interval}s..." >&2
+                sleep "$poll_interval"
+                poll=$(( poll + 1 ))
+                continue
+              fi
+
+              IFS=$'\t' read -r non_self_total pending_count failed_list <<< "${GH_STDOUT:-0	0	}"
+              non_self_total="${non_self_total:-0}"
+              pending_count="${pending_count:-0}"
+              failed_list="${failed_list:-}"
+
+              if [ -n "$failed_list" ]; then
+                echo "::error title=CI checks failed::Refusing to merge PR #${PR_NUMBER} (${sha}) because CI checks failed: ${failed_list}" >&2
+                exit 1
+              fi
+
+              if [ "$non_self_total" -gt 0 ] && [ "$pending_count" -eq 0 ]; then
+                echo "All ${non_self_total} CI check(s) passed for PR #${PR_NUMBER} (${sha})."
+                return 0
+              fi
+
+              echo "CI poll ${poll}/${max_polls} for PR #${PR_NUMBER} (${sha}): total=${non_self_total}, pending=${pending_count}; sleeping ${poll_interval}s..."
+              sleep "$poll_interval"
+              poll=$(( poll + 1 ))
+            done
+
+            echo "::error title=CI checks timed out::Timed out waiting for CI checks on PR #${PR_NUMBER} (${sha}); refusing to merge." >&2
+            exit 1
+          }
+
+          warm_main_ci_cache() {
+            local target_ref="${BASE_REF:-main}"
+            echo "Dispatching ci.yml on '${target_ref}' to warm main-branch caches after merge..."
+            if run_gh_with_retry gh workflow run ci.yml --ref "$target_ref"; then
+              echo "Successfully dispatched ci.yml on '${target_ref}'."
+            else
+              echo "WARNING: Failed to dispatch ci.yml on '${target_ref}' (exit=${GH_RC}): $(flatten_msg "${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}")" >&2
+            fi
+          }
+
           # Bounded merge-retry loop: handles delayed mergeability, BEHIND branch updates,
-          # and mid-flight base-branch advances inside the same workflow run.
+          # CI verification, and mid-flight base-branch advances inside the same workflow run.
           MAX_MERGE_ROUNDS=4
           round=1
           while [ "$round" -le "$MAX_MERGE_ROUNDS" ]; do
@@ -361,8 +441,12 @@ jobs:
               fi
             fi
 
+            # Never merge red into main: wait for all CI check runs on HEAD_SHA to succeed.
+            wait_for_ci_checks
+
             if try_merge ""; then
               echo "PR #${PR_NUMBER} merged successfully on round ${round}."
+              warm_main_ci_cache
               exit 0
             fi
 
@@ -381,8 +465,9 @@ jobs:
               continue
             fi
 
-            if try_merge "--admin" || try_merge "--auto"; then
-              echo "PR #${PR_NUMBER} merged or queued for auto-merge on round ${round}."
+            if try_merge "--auto"; then
+              echo "PR #${PR_NUMBER} queued for auto-merge on round ${round}."
+              warm_main_ci_cache
               exit 0
             fi
 
@@ -410,5 +495,6 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || secrets.GITHUB_TOKEN }}

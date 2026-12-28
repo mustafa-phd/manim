@@ -82,6 +82,7 @@ class _SvgSanitizationRegexes:
         "css_char_escape",
         "css_url",
         "css_unclosed_url",
+        "css_image_set_start",
         "css_dangerous",
         "style_fill",
     )
@@ -119,6 +120,7 @@ class _SvgSanitizationRegexes:
             flags=re.IGNORECASE | re.DOTALL,
         )
         self.css_unclosed_url = re.compile(r"url\s*\([^)]*$", flags=re.IGNORECASE | re.DOTALL)
+        self.css_image_set_start = re.compile(r"(?:-webkit-)?image-set\s*\(", flags=re.IGNORECASE)
         self.css_dangerous = re.compile(
             r"(?:@import\b[^;{}]*(?:;|$)|@charset\b[^;{}]*(?:;|$)|"
             r"expression\s*\((?:[^()]*|\([^()]*\))*\)|expression\s*\([^;{}]*|"
@@ -195,8 +197,44 @@ def _sanitize_css_url_match(match: re.Match[str]) -> str:
     return "none"
 
 
+def _strip_css_image_set(css: str) -> str:
+    """Strip all CSS `image-set(...)` and `-webkit-image-set(...)` calls (nested or unclosed)."""
+    rx = _svg_sanitization_regexes()
+    out: list[str] = []
+    pos = 0
+    n = len(css)
+    while pos < n:
+        match = rx.css_image_set_start.search(css, pos)
+        if match is None:
+            out.append(css[pos:])
+            break
+        out.append(css[pos:match.start()])
+        idx = match.end()
+        depth = 1
+        quote: str | None = None
+        while idx < n and depth > 0:
+            ch = css[idx]
+            if quote is not None:
+                if ch == "\\" and idx + 1 < n:
+                    idx += 2
+                    continue
+                if ch == quote:
+                    quote = None
+            else:
+                if ch in ("'", '"'):
+                    quote = ch
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+            idx += 1
+        out.append("none")
+        pos = idx
+    return "".join(out)
+
+
 def _sanitize_css_text(css: str) -> str:
-    """Strip CSS escapes, comments, @import, expression(), -moz-binding, unsafe schemes, and external url(...)."""
+    """Strip CSS escapes, comments, @import, expression(), -moz-binding, unsafe schemes, image-set(), and external url(...)."""
     rx = _svg_sanitization_regexes()
     cleaned = str(css or "")
     for _ in range(6):
@@ -204,6 +242,7 @@ def _sanitize_css_text(css: str) -> str:
         cleaned = rx.css_comment.sub("", cleaned)
         cleaned = _decode_css_escapes(cleaned)
         cleaned = rx.css_dangerous.sub("", cleaned)
+        cleaned = _strip_css_image_set(cleaned)
         cleaned = rx.css_url.sub(_sanitize_css_url_match, cleaned)
         cleaned = rx.css_unclosed_url.sub("none", cleaned)
         if _has_unsafe_uri(cleaned):
@@ -486,7 +525,7 @@ def _sanitize_svg_element(root) -> None:
                 parent.attrib[attr] = _sanitize_css_text(val)
             elif _has_unsafe_uri(val):
                 del parent.attrib[attr]
-            elif "url" in val.lower() or "\\" in val:
+            elif "url" in val.lower() or "image-set" in val.lower() or "\\" in val:
                 sanitized_val = _sanitize_css_text(val)
                 if sanitized_val != val:
                     parent.attrib[attr] = sanitized_val

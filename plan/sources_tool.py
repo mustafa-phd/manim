@@ -2079,8 +2079,8 @@ def cmd_export_youtube(args: argparse.Namespace) -> int:
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
-    schema_path = pathlib.Path(args.schema)
-    catalog_path = pathlib.Path(args.catalog)
+    schema_path = pathlib.Path(args.schema).resolve()
+    catalog_path = pathlib.Path(args.catalog).resolve()
     md_path = pathlib.Path(args.markdown)
     errors: list[str] = []
 
@@ -2088,7 +2088,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     check_bin = shutil.which("check-jsonschema")
     if check_bin:
         proc = subprocess.run(
-            [check_bin, "--schemafile", str(schema_path), str(catalog_path)],
+            [check_bin, "--schemafile", str(schema_path), "--", str(catalog_path)],
             capture_output=True,
             text=True,
             timeout=DEFAULT_SCHEMA_CHECK_TIMEOUT,
