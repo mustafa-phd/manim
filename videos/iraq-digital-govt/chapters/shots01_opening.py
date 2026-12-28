@@ -52,9 +52,9 @@ class S01Hook(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "معاملتك وفلوسك على المحك",
-            kicker="وزارة الاقتصاد الرقمي والحوكمة",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         c_pass = glass_card(
@@ -168,9 +168,9 @@ class S02NoLaw(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "شنو سند الوزارة القانوني؟",
-            kicker="الأساس القانوني",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         decree_kpi = kpi_badge(
@@ -234,10 +234,10 @@ class S03Pocket(ShotScene):
         plate = _plate("ch02_04/delivery_boxes.jpg", darken=0.38, tint=0.28)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "بأي ثمن على جيبك؟",
-            kicker="هيام الياسري — وزيرة سابقة",
+            "هيام الياسري: بأي ثمن على جيبك؟",
             accent=CORAL,
             title_size=44,
+            max_title_lines=1,
         )
 
         stakes_card = glass_card(
@@ -256,8 +256,8 @@ class S03Pocket(ShotScene):
         )
         portrait = framed_portrait_clean(
             "هيام الياسري",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.20),
@@ -308,10 +308,10 @@ class S04Dollar(ShotScene):
         plate = _plate("iraqi_dinar_bundles_crop.jpg", darken=0.34, tint=0.26)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "الثانية بعد النفط؟",
-            kicker="الوزير محمد الدراجي: هذا مو طموح، واجب",
+            "محمد الدراجي: الثانية بعد النفط؟",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         tests_list = ar_numbered_list(
@@ -328,8 +328,8 @@ class S04Dollar(ShotScene):
         )
         portrait = framed_portrait_clean(
             "محمد صاحب الدراجي",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),
@@ -380,9 +380,9 @@ class S05Gtmi(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "العراق أقل من النصف",
-            kicker="مؤشر البنك الدولي للحكومة الرقمية 2025",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         info = glass_card(
@@ -457,9 +457,9 @@ class S06Title(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "«حيث بدأت الكتابة»",
-            kicker="هوية منقولة بلا مصدر رسمي",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         cols = comparison_columns(
@@ -527,9 +527,9 @@ class S07NameShrink(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ليش اختصروا اسم الوزارة؟",
-            kicker="تصويت البرلمان — 15 تشرين الأول 2026",
             accent=CORAL,
             title_size=44,
+            max_title_lines=1,
         )
 
         cols = comparison_columns(
@@ -602,9 +602,9 @@ class S08PaperMaze(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أهداف الوزارة الأربعة",
-            kicker="من متاهة الورق إلى اختبار كل هدف",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         g1 = glass_card(

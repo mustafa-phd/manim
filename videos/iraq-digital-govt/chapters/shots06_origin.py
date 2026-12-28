@@ -53,9 +53,9 @@ class S37Timeline(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مسار تأسيس الوزارة",
-            kicker="التسلسل الزمني المنقول",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         tl = timeline_nodes_rtl(
@@ -110,9 +110,9 @@ class S38Overlap(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تداخل المستشارية مع النقاش",
-            kicker="تقاطع المدد الزمنية",
             accent=GOLD,
             title_size=42,
+            max_title_lines=1,
         )
 
         tracks = bar_chart_rtl(
@@ -177,9 +177,9 @@ class S39Study133(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "وثيقتان بلا نص منشور",
-            kicker="ملف الدراسة والجدوى",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         cols = comparison_columns(
@@ -234,9 +234,9 @@ class S40TwoStories(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "روايتان لولادة الوزارة",
-            kicker="التصريحات المتقابلة",
             accent=GOLD,
             title_size=42,
+            max_title_lines=1,
         )
 
         darraji_p, tamimi_p = portrait_pair_uniform(
@@ -251,8 +251,8 @@ class S40TwoStories(ShotScene):
             body="بدأ قبل سنة ونصف.",
             accent=TEAL,
             width=2.70,
-            min_height=3.60,
-            height_budget=3.90,
+            min_height=3.66,
+            height_budget=3.96,
             title_size=38,
             body_size=38,
             opacity=0.84,
@@ -264,8 +264,8 @@ class S40TwoStories(ShotScene):
             body="راحت لكتلة خدمات.",
             accent=VIOLET,
             width=2.70,
-            min_height=3.60,
-            height_budget=3.90,
+            min_height=3.66,
+            height_budget=3.96,
             title_size=38,
             body_size=38,
             opacity=0.84,
@@ -316,9 +316,9 @@ class S41BothExplain(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الروايتان يمكن أن تجتمعا",
-            kicker="سؤال التخصيص يبقى مفتوحاً",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         cols = comparison_columns(
@@ -380,15 +380,15 @@ class S42VoteFirstMinister(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "محمد الدراجي أول وزير",
-            kicker="تصويت البرلمان العراقي",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
@@ -446,15 +446,15 @@ class S43CvMinistries(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "سيرة محمد الدراجي",
-            kicker="الخلفية الأكاديمية والوزارية",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
@@ -511,9 +511,9 @@ class S44CvVerdict(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تكفي السيرة لقيادة التحول؟",
-            kicker="المناصب اللاحقة والفريق الفني",
             accent=GOLD,
             title_size=40,
+            max_title_lines=1,
         )
 
         mil_card = icon_label_block(
@@ -534,8 +534,8 @@ class S44CvVerdict(ShotScene):
         )
         sudani_p = framed_portrait_clean(
             "محمد شياع السوداني.png",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=TEAL,
             border_width=10,
             focus=(0.5, 0.22),

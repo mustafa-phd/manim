@@ -362,6 +362,8 @@ class RTLGrid:
         title_size: int = 56,
         sub_size: int = 38,
         kicker_size: int = 38,
+        max_title_lines: int = 2,
+        allow_latin: bool = False,
         bg: str = C.BG,
     ):
         """Build a right-aligned RTL shot header flush to `safe_x`, clearing the top-left logo."""
@@ -379,6 +381,7 @@ class RTLGrid:
                     color=_ui_color(accent, bg),
                     alignment="RIGHT",
                     max_lines=1,
+                    allow_latin=allow_latin,
                 )
             )
         parts.append(
@@ -388,7 +391,8 @@ class RTLGrid:
                 color=_text_color(C.TEXT, bg),
                 max_width=max_header_w,
                 alignment="RIGHT",
-                max_lines=2,
+                max_lines=max(1, int(max_title_lines)),
+                allow_latin=allow_latin,
             )
         )
         if subtitle:
@@ -400,9 +404,10 @@ class RTLGrid:
                     color=_text_color(C.TEXT_SOFT, bg),
                     alignment="RIGHT",
                     max_lines=2,
+                    allow_latin=allow_latin,
                 )
             )
-        hdr = rtl_stack(*parts, buff=0.10, aligned_edge=RIGHT)
+        hdr = rtl_stack(*parts, buff=0.10, aligned_edge=RIGHT) if len(parts) > 1 else parts[0]
         place_rtl(
             hdr,
             x_right=self.safe_x,

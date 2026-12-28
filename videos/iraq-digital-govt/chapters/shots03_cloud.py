@@ -25,9 +25,8 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components import ShotScene
-from components.arabic import ar_paragraph, ar_title, auto_isolate_bidi
+from components.arabic import ar_paragraph, auto_isolate_bidi
 from components.badges import emblem_medallion
-from components.layout import place_rtl
 from components.tokens import C, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
 
@@ -49,9 +48,9 @@ class S18CloudPromise(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الهدف الثالث: توطين البيانات",
-            kicker="وين تنحفظ بيانات المواطن؟",
             accent=TEAL,
             title_size=44,
+            max_title_lines=1,
         )
 
         card = glass_card(
@@ -121,9 +120,9 @@ class S19CloudExists(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "السحابة موجودة قبل الوزارة",
-            kicker="مركز البيانات الوطني منذ آب 2023",
             accent=TEAL,
             title_size=44,
+            max_title_lines=1,
         )
         cols = comparison_columns(
             "آب 2023",
@@ -173,31 +172,12 @@ class S19bGoogleCommerce(ShotScene):
             focus=(0.5, 0.45),
         )
         grid = rtl_grid()
-        max_header_w = max(4.0, grid.safe_x - grid.LOGO_CLEAR_LEFT_X)
-        kicker_mob = ar_paragraph(
-            auto_isolate_bidi("كوكل و Commercis — كانون الأول 2026", allow_latin=True),
-            max_width=max_header_w,
-            size=38,
-            color=ui_color(GOLD, C.BG),
-            alignment="RIGHT",
-            max_lines=1,
+        hdr = grid.header_zone(
+            auto_isolate_bidi("كوكل و Commercis — المذكرة ليست مركزاً", allow_latin=True),
+            accent=GOLD,
+            title_size=44,
+            max_title_lines=1,
             allow_latin=True,
-        )
-        title_mob = ar_title(
-            "المذكرة ليست مركزاً مشتغلاً",
-            size=42,
-            color=text_color(C.TEXT, C.BG),
-            max_width=max_header_w,
-            alignment="RIGHT",
-            max_lines=2,
-        )
-        hdr = rtl_stack(kicker_mob, title_mob, buff=0.10, aligned_edge=RIGHT)
-        place_rtl(
-            hdr,
-            x_right=grid.safe_x,
-            top_y=grid.safe_y_top,
-            bottom_floor=grid.bottom_floor,
-            max_width=max_header_w,
         )
 
         items = [
@@ -288,9 +268,9 @@ class S20CloudQuestion(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تكملون الموجود لو خط ثاني؟",
-            kicker="بأي كلفة؟ ومنو يملك البيانات؟",
             accent=GOLD,
             title_size=40,
+            max_title_lines=1,
         )
         cols = comparison_columns(
             "مركز 2023",

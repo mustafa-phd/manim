@@ -60,9 +60,9 @@ class S21TradeJump(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تقديرات التجارة الإلكترونية",
-            kicker="بالمليار دولار — بلا منهجية منشورة",
             accent=GOLD,
             title_size=48,
+            max_title_lines=1,
         )
         chart = bar_chart_rtl(
             [
@@ -101,9 +101,9 @@ class S21bDinarConversion(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الدينار خطأ وحدة بالنقل",
-            kicker="بسعر بيع المركزي 2025",
             accent=CORAL,
             title_size=42,
+            max_title_lines=1,
         )
         kpis = kpi_row_rtl(
             [
@@ -158,9 +158,9 @@ class S22OutsideTax(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تشتغل من خارج البلاد",
-            kicker="خارج التحصيل عملياً — مو معفية بالقانون",
             accent=CORAL,
             title_size=40,
+            max_title_lines=1,
         )
         cols = comparison_columns(
             "التشغيل",
@@ -215,9 +215,9 @@ class S23AppTaxLaw(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "لا ضريبة ولا رسم إلا بقانون",
-            kicker="مقترح التطبيقات مقابل الدستور",
             accent=CORAL,
             title_size=44,
+            max_title_lines=1,
         )
         cols = comparison_columns(
             "توجّه الوزارة",
@@ -272,9 +272,9 @@ class S24SocialAds(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "إعلانات السوشال بلا مكاتب",
-            kicker="تصريح يوسف الكلابي — 7 كانون الأول 2026",
             accent=CORAL,
             title_size=44,
+            max_title_lines=1,
         )
         card = glass_card(
             "أموال الإعلانات",
@@ -292,8 +292,8 @@ class S24SocialAds(ShotScene):
         )
         portrait = framed_portrait_clean(
             "يوسف الكلابي",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
@@ -332,9 +332,9 @@ class S25WhoPays(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "رسم على كل طلب: منو يدفع؟",
-            kicker="سلسلة انتقال الكلفة",
             accent=CORAL,
             title_size=42,
+            max_title_lines=1,
         )
         kpis = kpi_row_rtl(
             [
@@ -388,9 +388,9 @@ class S26MarketReality(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "بيع السوشال بالكاش",
-            kicker="واقع السوق العراقي اليوم",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
         card = glass_card(
             "شلون تنجمع الضريبة؟",
@@ -447,9 +447,9 @@ class S27SavingClaim(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "150 مليون: توفير لو إيراد؟",
-            kicker="مصطفى الموسوي — 10 كانون الأول",
             accent=GOLD,
             title_size=42,
+            max_title_lines=1,
         )
         card = glass_card(
             "أسئلة بلا إجابة",
@@ -467,8 +467,8 @@ class S27SavingClaim(ShotScene):
         )
         portrait = framed_portrait_clean(
             "مصطفى الموسوي",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.16),
@@ -505,9 +505,9 @@ class S28SalesNotProfit(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             f"{ECOMMERCE_SALES_AR} مبيعات… مو أرباح",
-            kicker="الفرق الحاسم في حساب الضريبة",
             accent=CORAL,
             title_size=44,
+            max_title_lines=1,
         )
         cols = comparison_columns(
             f"مبيعات {ECOMMERCE_SALES_AR}",
@@ -563,9 +563,9 @@ class S29TheMath(ShotScene):
         tax_pct = ar_numeric_expr(f"{CORPORATE_TAX_RATE_PERCENT}%")
         hdr = grid.header_zone(
             "حساب ضريبة الأرباح رقم برقم",
-            kicker=f"سيناريو توضيحي — ضريبة شركات {tax_pct}",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
         bars = bar_chart_rtl(
             [
@@ -616,9 +616,9 @@ class S29bImpossible840(ShotScene):
         shortfall = 1000 - IMPOSSIBLE_TAX_CEILING_MILLIONS
         hdr = grid.header_zone(
             f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون",
-            kicker="لو كانت كل المبيعات ربحاً صافياً",
             accent=CORAL,
             title_size=44,
+            max_title_lines=1,
         )
         pbar = progress_bar_rtl(
             "مقابل مليار دولار",

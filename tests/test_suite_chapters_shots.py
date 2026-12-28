@@ -702,7 +702,8 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
 
 
 def test_wave30k_ch01_07_portraits_floor_and_commercis_factual_fix():
-    """Wave 30K: commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
+    """Wave 30K: commanding >=3.8u portrait floor, Commercis fix, and strictly single-line Ch01-07 headers."""
+    import ast
     from components import realmedia
 
     assert realmedia.MIN_PORTRAIT_HEIGHT >= 3.8
@@ -711,7 +712,26 @@ def test_wave30k_ch01_07_portraits_floor_and_commercis_factual_fix():
 
     cloud_src = (CHAPTERS_DIR / "shots03_cloud.py").read_text(encoding="utf-8")
     assert "WooCommerce" not in cloud_src
-    assert "Commercis" in cloud_src
+    assert cloud_src.count("Commercis") >= 3
+
+    # Every shot header across Chapters 01–07 MUST be strictly single-line:
+    # zero `kicker=` / `subtitle=` args and explicit `max_title_lines=1` on every `header_zone(...)`.
+    ch01_07_files = sorted(CHAPTERS_DIR.glob("shots0[1-7]_*.py"))
+    assert len(ch01_07_files) == 7
+    total_headers = 0
+    for path in ch01_07_files:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "header_zone":
+                total_headers += 1
+                kws = {k.arg: k.value for k in node.keywords}
+                assert "kicker" not in kws, f"{path.name} still passes kicker= in header_zone()"
+                assert "subtitle" not in kws, f"{path.name} still passes subtitle= in header_zone()"
+                assert "max_title_lines" in kws, f"{path.name} missing max_title_lines=1 in header_zone()"
+                assert isinstance(kws["max_title_lines"], ast.Constant) and kws["max_title_lines"].value == 1, (
+                    f"{path.name} must enforce max_title_lines=1 in header_zone()"
+                )
+    assert total_headers == 62, f"Expected 62 single-line headers in Ch01-07, found {total_headers}"
 
 
 

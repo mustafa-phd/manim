@@ -80,9 +80,9 @@ class S31Accounts2025(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "سعر بيع المركزي للمصارف",
-            kicker="أساس التحويل المالي",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         rate_kpi = kpi_badge(
@@ -143,9 +143,9 @@ class S32OilShare(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "النفط يغطي أغلب الإيرادات",
-            kicker="مقارنة إيرادات الدولة",
             accent=GOLD,
             title_size=42,
+            max_title_lines=1,
         )
 
         oil_gauge = gauge_rtl(
@@ -213,9 +213,9 @@ class S33NonOilTotal(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الإيرادات غير النفطية والمقارنة",
-            kicker="تحويل بسعر المركزي",
             accent=TEAL,
             title_size=44,
+            max_title_lines=1,
         )
 
         kpis = kpi_row_rtl(
@@ -291,9 +291,9 @@ class S33bHalfOilDay(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "أقل من نصف يوم نفطي واحد",
-            kicker="مقارنة بالمليون دولار",
             accent=GOLD,
             title_size=42,
+            max_title_lines=1,
         )
 
         chart = bar_chart_rtl(
@@ -342,9 +342,9 @@ class S34CustomsAlone(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الكمارك وحدها العتبة الأولى",
-            kicker="إيرادات الكمارك المنقولة",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         kpis = kpi_row_rtl(
@@ -412,9 +412,9 @@ class S35FarFromSecond(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الفجوة عن عتبة الكمارك",
-            kicker="مقارنة بملايين الدولارات",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         customs_m = int(CUSTOMS_REVENUE_USD_FLOOR_BILLIONS * 1000)
@@ -486,9 +486,9 @@ class S36WhyMinistry(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "عائد مفيد.. لكنه ليس الثاني",
-            kicker="خلاصة اختبار الحساب",
             accent=GOLD,
             title_size=42,
+            max_title_lines=1,
         )
 
         cols = comparison_columns(

@@ -54,9 +54,9 @@ class S45BoycottBlocs(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "من قاطع جلسة التصويت؟",
-            kicker="الكتل والنواب المقاطعون",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         bars = bar_chart_rtl(
@@ -125,9 +125,9 @@ class S46WhyBoycott(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "اعتراض على توسيع الكابينة",
-            kicker="أسباب مقاطعة الجلسة",
             accent=CORAL,
             title_size=44,
+            max_title_lines=1,
         )
 
         kpis = kpi_row_rtl(
@@ -181,9 +181,9 @@ class S47Attendance261(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "حضور جلسة التصويت",
-            kicker="أرقام مجلس النواب",
             accent=TEAL,
             title_size=44,
+            max_title_lines=1,
         )
 
         kpis = kpi_row_rtl(
@@ -247,9 +247,9 @@ class S48BoycottersVsAbsent(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "كم نائب قاطع فعلياً؟",
-            kicker="الغائبون مقابل المقاطعين",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         bars = bar_chart_rtl(
@@ -312,9 +312,9 @@ class S49QuotaFear(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "باب محاصصة لو ضبط صرف؟",
-            kicker="تخوف الكتل المقاطعة",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         cols = comparison_columns(
@@ -376,15 +376,15 @@ class S50YasiriWarning(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تحذير هيام الياسري",
-            kicker="توسع الهيكل الإداري",
             accent=CORAL,
             title_size=44,
+            max_title_lines=1,
         )
 
         portrait = framed_portrait_clean(
             "هيام الياسري.png",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.24),
@@ -443,9 +443,9 @@ class S51SecondFormula(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "وحدة العد غير محسومة",
-            kicker="صيغتان متداولتان للهيكل",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         cols = comparison_columns(
@@ -499,9 +499,9 @@ class S52Number950vs590(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "خطأ استشهاد لو وثيقة؟",
-            kicker="تضارب رقم الدرجات",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         bars = bar_chart_rtl(
@@ -563,9 +563,9 @@ class S52bStaff300to600(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "حجم كادر الوزارة الجديدة",
-            kicker="مقارنة أعداد الموظفين",
             accent=GOLD,
             title_size=42,
+            max_title_lines=1,
         )
 
         bars = bar_chart_rtl(
@@ -626,9 +626,9 @@ class S53PostsBeforeBudget(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مناصب قبل إعلان الميزانية",
-            kicker="كلفة الوزارة غير المعلنة",
             accent=CORAL,
             title_size=46,
+            max_title_lines=1,
         )
 
         q_badge = kpi_badge(
@@ -702,15 +702,15 @@ class S53BBudgetTax10(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضريبة النقال والإنترنت",
-            kicker="نبيل المرسومي — مسودة الموازنة",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         portrait = framed_portrait_clean(
             "نبيل المرسومي.png",
-            width=2.64,
-            height=3.96,
+            width=2.96,
+            height=4.44,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
@@ -770,9 +770,9 @@ class S53ETwoBudgetDates(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مواعيد جلسات الموازنة",
-            kicker="مسار مجلس الوزراء",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         tl = timeline_nodes_rtl(
@@ -837,9 +837,9 @@ class S53FCelebrityAdFees(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "رسوم إعلانات المشاهير",
-            kicker="بند مقترح في المسودة",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         norate = kpi_badge(
@@ -907,9 +907,9 @@ class S53CArticle19Retain80(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "صلاحية الرسوم والاحتفاظ",
-            kicker="المادة التاسعة عشرة",
             accent=GOLD,
             title_size=44,
+            max_title_lines=1,
         )
 
         gauge = gauge_rtl(
@@ -972,9 +972,9 @@ class S53DTax20CancelledVs10(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "فرق النسبتين وأساس الحساب",
-            kicker="مقارنة ضريبة الاتصالات",
             accent=GOLD,
             title_size=46,
+            max_title_lines=1,
         )
 
         bars = bar_chart_rtl(
