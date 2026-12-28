@@ -14,8 +14,7 @@ recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square off
 - Configurable per-episode Arabic RTL display typography (loaded from `videos/<slug>/episode.json`
   `thumbnail.font_family`, e.g. `Kufam` for `iraq-digital-govt` matching the official Ministry cover,
   defaulting to `Noto Kufi Arabic` for future episodes — Pillow RAQM / HarfBuzz + FriBidi, zero fallback):
-  strictly ONE single-line main title (`نحو اقتصاد رقمي وحوكمة ذكية`) + subtitle pillars row
-  `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
+  `نحو اقتصاد رقمي` / `وحوكمة ذكية` + subtitle pillars row `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
 - Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
 - Programmatic WCAG 2.2 AA/AAA contrast verified at pixel level using canonical `theme.py` helpers.
@@ -250,9 +249,9 @@ def compute_landscape_cover_layout(
     *,
     profile: str = DEFAULT_COVER_PROFILE,
     outer_margin_ratio: float = 0.095,
-    emblem_aspect_ratio: float = 0.88,
+    emblem_aspect_ratio: float = 0.92,
 ) -> LandscapeCoverLayout:
-    """Compute clean, balanced 16:9 single-line cover coordinates with equal margins above the tricolor bar."""
+    """Compute clean, balanced 16:9 cover coordinates with equal margins above the tricolor bar."""
     scale = width / float(THUMB_WIDTH)
     safe_box = compute_safe_box(width, height, profile=profile)
     bar_h = compute_tricolor_bar_height(height)
@@ -266,7 +265,7 @@ def compute_landscape_cover_layout(
     emblem_right_x = width - outer_margin
     emblem_left_x = emblem_right_x - emblem_w
 
-    gap_to_emblem = int(round(148 * scale))
+    gap_to_emblem = int(round(180 * scale))
     text_right_x = emblem_left_x - gap_to_emblem
     text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
     hero_center_y = (emblem_top_y + emblem_bottom_y) // 2
@@ -323,12 +322,6 @@ SUBTITLE_TEXT = _ROOT_C.TEXT_LAVENDER
 DIVIDER_COLOR = _ROOT_C.BORDER
 DOT_ACCENT = _ROOT_C.ACCENT
 
-def build_single_line_title(line1: str, line2: str = "") -> str:
-    """Join configured title fragments into strictly ONE single horizontal line (no line breaks)."""
-    parts = [re.sub(r"\s+", " ", str(p or "").strip()) for p in (line1, line2)]
-    return " ".join(p for p in parts if p)
-
-
 # Episode banner copy loaded from videos/<episode>/episode.json
 DEFAULT_HEADLINE_LINE1 = (
     _EPISODE_THUMB.headline_line1
@@ -340,7 +333,6 @@ DEFAULT_HEADLINE_LINE2 = (
     if (_EPISODE_THUMB is not None and _EPISODE_THUMB.headline_line2)
     else ""
 )
-DEFAULT_SINGLE_LINE_TITLE = build_single_line_title(DEFAULT_HEADLINE_LINE1, DEFAULT_HEADLINE_LINE2)
 DEFAULT_SUBTITLE_PILLARS: tuple[str, ...] = (
     tuple(_EPISODE_THUMB.subtitle_pillars)
     if (_EPISODE_THUMB is not None and _EPISODE_THUMB.subtitle_pillars)
@@ -974,8 +966,8 @@ class ThumbnailSpec:
 
     variant_id: str = "variant_b"
     hero_style: str = "editorial_orbital"
-    question_primary: str = DEFAULT_SINGLE_LINE_TITLE
-    question_secondary: str = ""
+    question_primary: str = DEFAULT_HEADLINE_LINE1
+    question_secondary: str = DEFAULT_HEADLINE_LINE2
     subtitle: str = DEFAULT_SUBTITLE
     output_path: Path = DEFAULT_OUTPUT_PNG
     upload_output_path: Path | None = None
@@ -1033,13 +1025,10 @@ class ThumbnailSpec:
                 f"Cover profile {self.profile!r} requires exact resolution {expected_w}x{expected_h}, "
                 f"got {self.width}x{self.height}."
             )
-        if "\n" in self.question_primary or "\r" in self.question_primary:
-            raise ValueError("Cover title must be strictly ONE single horizontal line (no line breaks).")
-        if "\n" in self.question_secondary or "\r" in self.question_secondary:
-            raise ValueError("Cover title must be strictly ONE single horizontal line (no line breaks).")
-        q1_clean = build_single_line_title(self.question_primary, self.question_secondary)
-        if not q1_clean:
-            raise ValueError("Single-line Arabic cover title (question_primary) is required.")
+        q1_clean = self.question_primary.strip()
+        q2_clean = self.question_secondary.strip()
+        if not q1_clean or not q2_clean:
+            raise ValueError("Both primary and secondary emotional Arabic questions are required.")
 
         for field_name, value in (
             ("question_primary", self.question_primary),
@@ -1065,11 +1054,20 @@ class ThumbnailSpec:
                 "use uniform numeral styling across all thumbnail text."
             )
 
-        total_words = count_cover_words(q1_clean)
-        if total_words > MAX_TOTAL_COVER_WORDS:
+        q1_words = count_cover_words(q1_clean)
+        q2_words = count_cover_words(q2_clean)
+        if q1_words > MAX_HEADLINE_WORDS_PER_LINE:
+            raise ValueError(
+                f"Primary headline exceeds {MAX_HEADLINE_WORDS_PER_LINE} words ({q1_words} words): {q1_clean!r}"
+            )
+        if q2_words > MAX_HEADLINE_WORDS_PER_LINE:
+            raise ValueError(
+                f"Secondary headline exceeds {MAX_HEADLINE_WORDS_PER_LINE} words ({q2_words} words): {q2_clean!r}"
+            )
+        if (q1_words + q2_words) > MAX_TOTAL_COVER_WORDS:
             raise ValueError(
                 f"Total cover word count exceeds {MAX_TOTAL_COVER_WORDS} words "
-                f"({total_words} words): {q1_clean!r}"
+                f"({q1_words + q2_words} words): {q1_clean!r} / {q2_clean!r}"
             )
         _require_pillow()
         if not features.check("raqm"):
@@ -1112,8 +1110,8 @@ def build_canonical_cover_spec(
     return ThumbnailSpec(
         variant_id=vid,
         hero_style="editorial_orbital",
-        question_primary=DEFAULT_SINGLE_LINE_TITLE,
-        question_secondary="",
+        question_primary=DEFAULT_HEADLINE_LINE1,
+        question_secondary=DEFAULT_HEADLINE_LINE2,
         subtitle=DEFAULT_SUBTITLE,
         primary_color=PURE_WHITE,
         secondary_color=GOLD,
@@ -1729,7 +1727,7 @@ class ArabicCoverTypographyEngine:
         probe: ImageDraw.ImageDraw,
         *,
         q1_text: str,
-        q2_text: str = "",
+        q2_text: str,
         subtitle_text: str,
         right_x: int,
         max_width: int,
@@ -1742,26 +1740,22 @@ class ArabicCoverTypographyEngine:
         accent_color: str,
         q1_start: int,
         q1_min: int,
-        q2_start: int = 0,
-        q2_min: int = 0,
+        q2_start: int,
+        q2_min: int,
         sub_start: int,
         sub_min: int,
-        gap_lines: int = 0,
+        gap_lines: int,
         sub_gap: int,
     ) -> list[TypographicLine]:
-        """Measure and lay out a strictly SINGLE-LINE Arabic cover title + optional subtitle pillars row."""
-        _ = (secondary_color, q2_start, q2_min, gap_lines)
-        headline_text = build_single_line_title(q1_text, q2_text)
+        """Measure and lay out the complete 2-or-3-line Arabic cover typography block."""
         font_q1, rels_q1 = self.fit_line_runs(
-            probe,
-            [headline_text],
-            start_size=q1_start,
-            min_size=q1_min,
-            max_width=max_width,
-            step=2,
-            weight=800,
+            probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6, weight=700
+        )
+        font_q2, rels_q2 = self.fit_line_runs(
+            probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6, weight=700
         )
         h1 = rels_q1[0][3] - rels_q1[0][1]
+        h2 = rels_q2[0][3] - rels_q2[0][1]
 
         sub_parts = [
             _prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(part))
@@ -1769,7 +1763,7 @@ class ArabicCoverTypographyEngine:
             if part.strip()
         ]
         dot_radius = max(3, int(round(9 * scale)))
-        dot_gap = max(12, int(round(40 * scale)))
+        dot_gap = max(14, int(round(46 * scale)))
 
         font_sub: ImageFont.FreeTypeFont | None = None
         rels_sub: list[tuple[int, int, int, int]] = []
@@ -1781,19 +1775,19 @@ class ArabicCoverTypographyEngine:
                 start_size=sub_start,
                 min_size=sub_min,
                 max_width=max_width,
-                step=2,
+                step=4,
                 dot_radius=dot_radius,
                 dot_gap=dot_gap,
                 weight=600,
             )
             h_sub = max(r[3] for r in rels_sub) - min(r[1] for r in rels_sub)
 
-        total_text_h = h1 + (sub_gap + h_sub if sub_parts else 0)
+        total_text_h = h1 + gap_lines + h2 + (sub_gap + h_sub if sub_parts else 0)
         q1_top = max(int(min_top_y), int(center_y - total_text_h // 2))
 
         line_q1 = self.layout_line(
             role="question_primary",
-            runs_text=[headline_text],
+            runs_text=[q1_text],
             font=font_q1,
             rel_bboxes=rels_q1,
             right_x=right_x,
@@ -1801,7 +1795,17 @@ class ArabicCoverTypographyEngine:
             fill_hex=primary_color,
             shadow_scale=scale,
         )
-        lines = [line_q1]
+        line_q2 = self.layout_line(
+            role="question_secondary",
+            runs_text=[q2_text],
+            font=font_q2,
+            rel_bboxes=rels_q2,
+            right_x=right_x,
+            top_y=line_q1.bbox[3] + gap_lines,
+            fill_hex=secondary_color,
+            shadow_scale=scale,
+        )
+        lines = [line_q1, line_q2]
 
         if sub_parts and font_sub is not None:
             line_sub = self.layout_line(
@@ -1810,7 +1814,7 @@ class ArabicCoverTypographyEngine:
                 font=font_sub,
                 rel_bboxes=rels_sub,
                 right_x=right_x,
-                top_y=line_q1.bbox[3] + sub_gap,
+                top_y=line_q2.bbox[3] + sub_gap,
                 fill_hex=subtitle_color,
                 shadow_scale=scale * 0.72,
                 dot_hex=accent_color,
@@ -1886,11 +1890,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     safe_box = compute_safe_box(width, height, profile=spec.profile)
     ts_box = compute_timestamp_exclusion_box(width, height, profile=spec.profile)
 
-    q1 = normalize_arabic_thumbnail_text(
-        build_single_line_title(spec.question_primary, spec.question_secondary)
-    )
+    q1 = normalize_arabic_thumbnail_text(spec.question_primary)
+    q2 = normalize_arabic_thumbnail_text(spec.question_secondary)
     sub_clean = normalize_arabic_thumbnail_text(spec.subtitle) if spec.subtitle else ""
     q1_draw = _prepare_pil_kufi_render_text(q1)
+    q2_draw = _prepare_pil_kufi_render_text(q2)
 
     canvas, backdrop_mode, backdrop_source_rel = _build_editorial_backdrop(
         width,
@@ -1919,9 +1923,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
         text_right_x = safe_box[2]
         text_max_width = safe_box[2] - safe_box[0]
-        q1_start = 104 if count_cover_words(q1) <= 3 else 84
-        min_q1 = 44
-        sub_gap = 48
+        q1_start = 108 if count_cover_words(q1) <= 2 else 94
+        q2_start = 94 if count_cover_words(q2) <= 3 else 84
+        min_q1, min_q2 = 52, 46
+        gap_lines = 32
+        sub_gap = 44
         sub_start, sub_min = 42, 26
 
         avail_top = (emblem_box[3] + 54) if emblem_box else (safe_box[1] + 40)
@@ -1940,17 +1946,20 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
             panel_height=layout.emblem_height,
         )
 
-        # Center-left: right-aligned single-line Arabic RTL title + subtitle pillars matching modeg-bg.png
+        # Center-left: right-aligned Arabic RTL headline + subtitle pillars matching modeg-bg.png
         text_right_x = (
             (emblem_box[0] - layout.gap_to_emblem) if emblem_box is not None else layout.text_right_x
         )
         text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
 
-        q1_start = int(round(168 * scale))
-        min_q1 = max(36, int(round(72 * scale)))
-        sub_gap = max(28, int(round(92 * scale)))
-        sub_start = max(26, int(round(72 * scale)))
-        sub_min = max(20, int(round(44 * scale)))
+        q1_start = int(round((224 if count_cover_words(q1) <= 2 else 204) * scale))
+        q2_start = int(round((214 if count_cover_words(q2) <= 3 else 196) * scale))
+        min_q1 = max(48, int(round(124 * scale)))
+        min_q2 = max(44, int(round(116 * scale)))
+        gap_lines = max(20, int(round(68 * scale)))
+        sub_gap = max(28, int(round(104 * scale)))
+        sub_start = max(28, int(round(76 * scale)))
+        sub_min = max(22, int(round(52 * scale)))
 
         block_center_y = (
             (emblem_box[1] + emblem_box[3]) // 2
@@ -1959,10 +1968,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         )
         block_min_top_y = layout.block_min_top_y
 
-    # Plan single-line title + subtitle on exact shared baselines before drawing any pixels
+    # Plan all typographic lines on exact shared baselines before drawing any pixels
     planned_lines = typography.layout_cover_block(
         probe_draw,
         q1_text=q1_draw,
+        q2_text=q2_draw,
         subtitle_text=sub_clean,
         right_x=text_right_x,
         max_width=text_max_width,
@@ -1975,8 +1985,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         accent_color=spec.accent_color,
         q1_start=q1_start,
         q1_min=min_q1,
+        q2_start=q2_start,
+        q2_min=min_q2,
         sub_start=sub_start,
         sub_min=sub_min,
+        gap_lines=gap_lines,
         sub_gap=sub_gap,
     )
 
@@ -1992,6 +2005,7 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         rendered_boxes[line.role] = line.bbox
 
     q1_box = rendered_boxes["question_primary"]
+    q2_box = rendered_boxes["question_secondary"]
     sub_box = rendered_boxes.get("subtitle")
 
     # Center-right vertical divider line between pure-white square emblem and Arabic text block
@@ -2000,9 +2014,9 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
     if not is_portrait and emblem_box is not None:
         divider_x = (text_right_x + emblem_box[0]) // 2
         divider_w = max(2, int(round(4 * scale)))
-        div_pad = int(round(68 * scale))
+        div_pad = int(round(56 * scale))
         div_top = max(safe_box[1], q1_box[1] - div_pad)
-        div_bot = min(safe_box[3], (sub_box[3] if sub_box is not None else q1_box[3]) + div_pad)
+        div_bot = min(safe_box[3], (sub_box[3] if sub_box is not None else q2_box[3]) + div_pad)
         div_x0 = max(0, divider_x - divider_w // 2)
         div_x1 = min(width - 1, divider_x + (divider_w - divider_w // 2))
         div_y1 = min(height - 1, div_bot)
@@ -2088,15 +2102,14 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         ),
         "font_family": eff_font_family,
         "font_file": font_path.name,
-        "title_lines": 1,
-        "question_count": 1,
+        "question_count": 2,
         "question_primary": q1,
-        "question_secondary": "",
+        "question_secondary": q2,
         "subtitle": sub_clean,
         "headline_word_counts": {
             "question_primary": count_cover_words(q1),
-            "question_secondary": 0,
-            "total": count_cover_words(q1),
+            "question_secondary": count_cover_words(q2),
+            "total": count_cover_words(q1) + count_cover_words(q2),
         },
         "wcag_contrast": contrast_report,
         "safe_box": list(safe_box),
@@ -2229,8 +2242,8 @@ def _build_cli() -> argparse.ArgumentParser:
         choices=VALID_HERO_STYLES,
         help="Editorial composition preset.",
     )
-    parser.add_argument("--primary", default=None, help="Single-line Arabic cover title (<= 7 words).")
-    parser.add_argument("--secondary", default=None, help="Deprecated legacy title suffix (merged onto the single title line).")
+    parser.add_argument("--primary", default=None, help="Primary Arabic headline line 1 (<= 4 words).")
+    parser.add_argument("--secondary", default=None, help="Secondary Arabic headline line 2 (<= 4 words).")
     parser.add_argument("--subtitle", default=DEFAULT_SUBTITLE, help="Subtitle pillars row matching modeg-bg.png.")
     parser.add_argument("--backdrop", default=None, help="Optional explicit backdrop image path.")
     parser.add_argument(
@@ -2283,11 +2296,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         spec = ThumbnailSpec(
             variant_id=args.variant_id,
             hero_style=args.hero_style,
-            question_primary=build_single_line_title(
-                args.primary or DEFAULT_SINGLE_LINE_TITLE,
-                args.secondary or "",
-            ),
-            question_secondary="",
+            question_primary=args.primary or DEFAULT_HEADLINE_LINE1,
+            question_secondary=args.secondary or DEFAULT_HEADLINE_LINE2,
             subtitle=args.subtitle,
             backdrop_image_path=args.backdrop,
             output_path=Path(args.output) if args.output else default_single_png,
