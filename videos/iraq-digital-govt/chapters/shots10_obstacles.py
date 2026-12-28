@@ -1,6 +1,6 @@
 """Chapter 10 (S77-S86) — digital obstacles, payment gateway fees & governance.
 
-Wave 31D ground-up studio RTL rebuild with Arabic Qi labels («دفع بواسطة كي»,
+Wave 31D ground-up studio RTL rebuild with Arabic Qi labels («الدفع بواسطة كي»,
 «محفظة كي», «سوبر كي») alongside English tech/brand terms (`Stripe`,
 `PayPal`, `WooCommerce`, `Shopify`),
 standardized `%` via `ar_numeric_expr`, explicit zoomed bar scale axis on S81,
@@ -286,7 +286,7 @@ class S80GatewaysUnavailable(ShotScene):
 
 
 class S81CommissionCap(ShotScene):
-    """Published «دفع بواسطة كي» unified commission schedule (`1%` local, `2%`–`2.75%` international) with zoomed scale axis."""
+    """Published «الدفع بواسطة كي» unified commission schedule (`1%` local, `2%`–`2.75%` international) with zoomed scale axis."""
 
     def construct(self):
         p = plate("s81_gateway_commission_cap.jpg", darken=0.34, tint=0.48)
@@ -296,7 +296,7 @@ class S81CommissionCap(ShotScene):
             accent=GOLD,
             title_size=46,
         )
-        gateway_tag = ar("دفع بواسطة كي", size=38, color=GOLD)
+        gateway_tag = ar("الدفع بواسطة كي", size=38, color=GOLD)
         en_chip = label_plate(gateway_tag, color=GOLD, pad_x=0.24, pad_y=0.08)
         breakdown = glass_card(
             "جدول كي",
@@ -334,7 +334,7 @@ class S81CommissionCap(ShotScene):
 
 
 class S81bSaleEffect(ShotScene):
-    """Real effect of «دفع بواسطة كي» international rates (`2%`–`2.75%`) on a 100,000 IQD sale + free setup."""
+    """Real effect of «الدفع بواسطة كي» international rates (`2%`–`2.75%`) on a 100,000 IQD sale + free setup."""
 
     def construct(self):
         p = plate("s81b_international_sale_fee.jpg", darken=0.48, tint=0.46)
@@ -395,7 +395,7 @@ class S81bSaleEffect(ShotScene):
 
 
 class S81cPlanLimits(ShotScene):
-    """«دفع بواسطة كي» per-transaction 50,000 IQD cap vs «سوبر كي» Mini App platform commission."""
+    """«الدفع بواسطة كي» per-transaction 50,000 IQD cap vs «سوبر كي» Mini App platform commission."""
 
     def construct(self):
         p = plate("market_baghdad.jpg", darken=0.42, tint=0.48)
@@ -437,7 +437,7 @@ class S81cPlanLimits(ShotScene):
             rtl=True,
         )
         brand_tag = label_plate(
-            ar("دفع بواسطة كي · سوبر كي", size=38, color=GOLD),
+            ar("الدفع بواسطة كي · سوبر كي", size=38, color=GOLD),
             color=GOLD,
             pad_x=0.24,
             pad_y=0.06,
@@ -452,7 +452,7 @@ class S81cPlanLimits(ShotScene):
 
 
 class S81dLocal(ShotScene):
-    """Local 100,000 IQD sale on «دفع بواسطة كي» (`1%`) and «محفظة كي» / «سوبر كي» QR (`0%` Qi / `0.5%` other local)."""
+    """Local 100,000 IQD sale on «الدفع بواسطة كي» (`1%`) and «محفظة كي» / «سوبر كي» QR (`0%` Qi / `0.5%` other local)."""
 
     def construct(self):
         p = plate("s81d_local_card_sale.jpg", darken=0.50, tint=0.38)
@@ -494,7 +494,7 @@ class S81dLocal(ShotScene):
             rtl=True,
         )
         gateway_chip = label_plate(
-            ar("دفع بواسطة كي · محفظة كي", size=38, color=TEAL),
+            ar("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL),
             color=TEAL,
             pad_x=0.24,
             pad_y=0.06,
@@ -520,7 +520,7 @@ class S81dLocal(ShotScene):
 
 
 class S81d2Small(ShotScene):
-    """Small ticket (< 5,000 IQD) on «دفع بواسطة كي» / «محفظة كي»: 0 IQD locally + merchant onboarding requirements."""
+    """Small ticket (< 5,000 IQD) on «الدفع بواسطة كي» / «محفظة كي»: 0 IQD locally + merchant onboarding requirements."""
 
     def construct(self):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.48, tint=0.44)
@@ -555,7 +555,7 @@ class S81d2Small(ShotScene):
         )
         row = card_row([kpi, detail], buff=0.26, aligned_edge=UP, rtl=True)
         qi_tag = label_plate(
-            ar("دفع بواسطة كي · محفظة كي", size=38, color=TEAL),
+            ar("الدفع بواسطة كي · محفظة كي", size=38, color=TEAL),
             color=TEAL,
             pad_x=0.24,
             pad_y=0.06,
@@ -570,7 +570,7 @@ class S81d2Small(ShotScene):
 
 
 class S81eAlternatives(ShotScene):
-    """Three verified Qi merchant channels («دفع بواسطة كي», «محفظة كي», «سوبر كي») in a framed 3-row RTL icon list."""
+    """Three verified Qi merchant channels («الدفع بواسطة كي», «محفظة كي», «سوبر كي») in a framed 3-row RTL icon list."""
 
     def construct(self):
         p = plate("s81e_merchant_alternatives.jpg", darken=0.36, tint=0.46)
@@ -584,7 +584,7 @@ class S81eAlternatives(ShotScene):
             [
                 (
                     "credit-card-fill",
-                    "دفع بواسطة كي",
+                    "الدفع بواسطة كي",
                     f"محلي {ar_numeric_expr('1%')} · دولي {ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}",
                     TEAL,
                 ),

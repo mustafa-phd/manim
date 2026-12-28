@@ -48,8 +48,8 @@
     },
     {
       "index": 6,
-      "timestamp": "09:37",
-      "start_seconds": 577,
+      "timestamp": "09:34",
+      "start_seconds": 574,
       "title_ar": "ولادة الوزارة",
       "title_en": "Birth of the Ministry"
     },
@@ -62,8 +62,8 @@
     },
     {
       "index": 8,
-      "timestamp": "16:43",
-      "start_seconds": 1003,
+      "timestamp": "16:40",
+      "start_seconds": 1000,
       "title_ar": "هيكل الوزارة",
       "title_en": "Ministry Structure"
     },
@@ -143,8 +143,8 @@
     },
     {
       "index": 6,
-      "timestamp": "09:37",
-      "start_seconds": 577,
+      "timestamp": "09:34",
+      "start_seconds": 574,
       "title": "Birth of the Ministry"
     },
     {
@@ -155,8 +155,8 @@
     },
     {
       "index": 8,
-      "timestamp": "16:43",
-      "start_seconds": 1003,
+      "timestamp": "16:40",
+      "start_seconds": 1000,
       "title": "Ministry Structure"
     },
     {
@@ -196,7 +196,7 @@
       "title": "Outro"
     }
   ],
-  "chapters_en_text": "00:00 Intro\n01:58 The Goals\n03:36 National Cloud\n04:28 The Math\n07:05 2025 Budget\n09:37 Birth of the Ministry\n11:50 Vote & 2027 Budget\n16:43 Ministry Structure\n18:02 Research Council Crisis\n20:03 Transaction Test\n22:54 Power Struggle\n24:09 Ministry Supporters\n25:28 GTMI 2025 Index\n27:07 Outro",
+  "chapters_en_text": "00:00 Intro\n01:58 The Goals\n03:36 National Cloud\n04:28 The Math\n07:05 2025 Budget\n09:34 Birth of the Ministry\n11:50 Vote & 2027 Budget\n16:40 Ministry Structure\n18:02 Research Council Crisis\n20:03 Transaction Test\n22:54 Power Struggle\n24:09 Ministry Supporters\n25:28 GTMI 2025 Index\n27:07 Outro",
   "captions_sync": {
     "ok": true,
     "ar_cue_count": 403,
