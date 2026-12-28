@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from pipeline.common import _atomic_copy_file, _atomic_write_text
+    from pipeline.common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path
     from pipeline.episode import (
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFMPEG_TIMEOUT,
@@ -61,7 +61,7 @@ try:
         discover_shot_classes,
     )
 except ImportError:
-    from common import _atomic_copy_file, _atomic_write_text  # type: ignore[no-redef]
+    from common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path  # type: ignore[no-redef]
     from episode import (  # type: ignore[no-redef]
         DEFAULT_EPISODE_SLUG,
         DEFAULT_FFMPEG_TIMEOUT,
@@ -939,18 +939,28 @@ def _ensure_repo_root_import_order() -> None:
 _ensure_repo_root_importable = _ensure_repo_root_import_order
 
 
-def _plate_resolution_for_mode(mode: str) -> str:
-    """Return canonical ``MANIM_PLATE_RESOLUTION`` preset for a chapter render mode.
+def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
+    """Return canonical ``MANIM_PLATE_RESOLUTION`` preset matching the output target resolution.
 
-    Ensures draft/preview builds use fast lower-res plates while 8K (`7680x4320`)
-    master renders use full 8K plates instead of falling back to 4K.
+    - 8K YouTube master (``8k``, ``8k60``, ``youtube-8k60``, ``master-8k``) -> ``"8k"`` (``7680x4320``)
+    - 4K master (``master``, ``4k``, ``4k60``, ``2160p``, ``master-4k``) -> ``"4k"`` (``3840x2160``)
+    - 1080p Facebook profile (``1080p``, ``1080p60``, ``facebook-1080p60``, ``facebook``, ``fb``) -> ``"1080p"`` (``1920x1080``)
+    - Draft (``draft``, ``480p``) -> ``"480p"``
+    - Preview (``preview``, ``720p``, default) -> ``"720p"``
     """
     m = str(mode or "preview").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "master-8k", "master"):
+    p = str(profile or "").strip().lower()
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k", "youtube", "master-8k"):
         return "8k"
-    if m in ("4k", "2160p"):
+    if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
+        return "1080p"
+    if p in ("youtube-8k60", "youtube-8k", "youtube", "8k"):
+        return "8k"
+    if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
-    if m == "draft":
+    if m in ("1080p", "1080p60", "facebook-1080p60", "facebook-1080p", "facebook", "fb"):
+        return "1080p"
+    if m in ("draft", "480p"):
         return "480p"
     return "720p"
 
@@ -2433,27 +2443,29 @@ def inspect_frame(
             if effective_max_res is not None
             else None
         )
+        safe_src = _safe_ffmpeg_io_path(src, label="video")
+        safe_dest = _safe_ffmpeg_io_path(dest, label="frame_out")
         if kind == "index":
             vf = f"select=eq(n\\,{int(value)})"
             if scale_filter:
                 vf = f"{vf},{scale_filter}"
             cmd = [
                 "ffmpeg", "-hide_banner", "-v", "error", "-y",
-                "-i", str(src),
+                "-i", safe_src,
                 "-vf", vf,
                 "-fps_mode", "vfr",
                 "-frames:v", "1",
-                str(dest),
+                safe_dest,
             ]
         else:
             cmd = [
                 "ffmpeg", "-hide_banner", "-v", "error", "-y",
                 "-ss", f"{float(value):.3f}",
-                "-i", str(src),
+                "-i", safe_src,
             ]
             if scale_filter:
                 cmd.extend(["-vf", scale_filter])
-            cmd.extend(["-frames:v", "1", str(dest)])
+            cmd.extend(["-frames:v", "1", safe_dest])
         subprocess.run(cmd, check=True, timeout=timeout)
         if not dest.is_file() or dest.stat().st_size == 0:
             raise RuntimeError(f"Failed to extract frame {frame_spec!r} from {src}")
@@ -2885,6 +2897,12 @@ def _load_profile_mix_sounds(
     return []
 
 
+CANONICAL_TWO_COVER_FILENAMES: tuple[str, ...] = (
+    "youtube_4k.png",
+    "facebook_1080p.png",
+)
+
+
 def discover_default_package_files(
     *,
     repo_root: str | Path = REPO_ROOT,
@@ -2892,7 +2910,8 @@ def discover_default_package_files(
     extra_files: list[str | Path] | None = None,
 ) -> list[Path]:
     """Collect complete main 16:9 release bundle artifacts: captions (AR+EN), metadata,
-    3-variant 16:9 thumbnails + manifest, dubbing stems, and optional video."""
+    strict two-cover thumbnails (`youtube_4k.png` + `facebook_1080p.png` only) + manifest,
+    dubbing stems, and optional video."""
     root = Path(repo_root)
     dist_dir = _episode_dist_dir(episode, repo_root=root)
     reserved_names = {"checksums.sha256", "manifest.json"}
@@ -2910,21 +2929,13 @@ def discover_default_package_files(
         p = dist_dir / rel
         if p.is_file():
             candidates.append(p)
-    # Include compliant 16:9 thumbnails + thumbnail manifest.
-    # Prefer < 2 MB youtube_upload.jpg over > 2 MB PNGs (e.g. youtube_4k.png) for YouTube upload compliance.
+    # Enforce strict two-cover rule: bundle ONLY youtube_4k.png + facebook_1080p.png (+ manifest.json).
     thumbs_dir = dist_dir / "thumbnails"
     if thumbs_dir.is_dir():
-        yt_upload_max_bytes = 2 * 1024 * 1024
-        yt_upload_jpg = thumbs_dir / "youtube_upload.jpg"
-        has_compliant_yt_jpg = yt_upload_jpg.is_file() and yt_upload_jpg.stat().st_size < yt_upload_max_bytes
-        if has_compliant_yt_jpg and yt_upload_jpg not in candidates:
-            candidates.append(yt_upload_jpg)
-        for png in sorted(thumbs_dir.glob("*.png")):
-            if not png.is_file() or png.name in reserved_names or png in candidates:
-                continue
-            if has_compliant_yt_jpg and png.stat().st_size >= yt_upload_max_bytes:
-                continue
-            candidates.append(png)
+        for cover_name in CANONICAL_TWO_COVER_FILENAMES:
+            cover_path = thumbs_dir / cover_name
+            if cover_path.is_file() and cover_path not in candidates:
+                candidates.append(cover_path)
         thumb_manifest = thumbs_dir / "manifest.json"
         if thumb_manifest.is_file() and thumb_manifest not in candidates:
             candidates.append(thumb_manifest)
@@ -3050,7 +3061,9 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dubbing-stems", "--export-stems", dest="export_stems", action="store_true", help="Export 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX, M&E).")
     parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or videos/<episode>/dubbing_stems).")
     parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package VP9 check, or --frame.")
-    parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A for --finalize or --dubbing-stems/--export-stems.")
+    parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A/PCM for --finalize or --dubbing-stems/--export-stems.")
+    parser.add_argument("--voice-pcm", action="store_true", help="Treat --voice input as raw Gemini 3.8 Flash TTS 24 kHz 16-bit mono PCM (.pcm/.raw).")
+    parser.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS broadcast voice mastering chain (48 kHz soxr, EQ, deesser, dynamics, 2-pass -14 LUFS).")
     parser.add_argument("--music", help="Optional music bed for --finalize or --dubbing-stems/--export-stems (auto-ducked under voice).")
     parser.add_argument("--timeline", help="Optional SFX timeline JSON for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--standard", choices=["youtube", "ebu", "atsc"], default="youtube", help="Loudness target.")
@@ -3156,9 +3169,11 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         "episode_dir": str(ctx["episode_dir"]),
         "log_level": args.log_level,
         "mode": dry_mode,
-        "plate_resolution": _plate_resolution_for_mode(dry_mode or "preview"),
+        "plate_resolution": _plate_resolution_for_mode(dry_mode or "preview", profile=args.profile),
         "profile": args.profile,
         "two_pass": bool(args.two_pass),
+        "tts_mastering": bool(args.tts_mastering),
+        "voice_pcm": bool(args.voice_pcm),
         "watch": bool(args.watch),
         "chapter": args.chapter,
         "chapters": planned_chapters,
@@ -3284,6 +3299,7 @@ def _prepare_profile_audio_mix(
             dur = audio_master.probe_media_duration(ref_video)
             mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
                 args.voice, tmp_mix_wav, duration=dur, music_path=args.music, sounds=profile_sounds,
+                voice_pcm=bool(args.voice_pcm),
             )
             subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=DEFAULT_FFMPEG_TIMEOUT)
         except Exception:
@@ -3362,6 +3378,8 @@ def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentPar
                         mezz_out, args.voice, final_out, timeline_path=args.timeline or merged_tl_path,
                         music_path=args.music, standard=args.standard, codec=args.codec,
                         export_stems_dir=args.stems_dir if args.export_stems else None,
+                        voice_pcm=bool(args.voice_pcm),
+                        tts_mastering=bool(args.tts_mastering),
                     )
                     ctx["produced_video"] = final_out
                     ctx["produced_has_audio"] = True
@@ -3453,6 +3471,8 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
             out = audio_master.finalize_master(
                 args.video, args.voice, args.out, timeline_path=resolved_tl, music_path=args.music,
                 standard=args.standard, codec=args.codec, export_stems_dir=stems_target, tension_ducking=True,
+                voice_pcm=bool(args.voice_pcm),
+                tts_mastering=bool(args.tts_mastering),
             )
             ctx["produced_video"] = out
             ctx["produced_has_audio"] = True
@@ -3494,6 +3514,10 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
     export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
     if args.two_pass:
         export_kwargs["two_pass"] = True
+    if args.tts_mastering:
+        export_kwargs["tts_mastering"] = True
+    if args.voice_pcm:
+        export_kwargs["voice_pcm"] = True
     try:
         exported = audio_master.export_for_profile(src_video, export_out, args.profile, **export_kwargs)
     finally:

@@ -27,7 +27,7 @@ help:
 	@echo "Institutional Arabic Manim Pipeline Targets (Main 16:9 Long-Form Video Only):"
 	@echo "  help              Show this help summary and configurable variables"
 	@echo "  setup             Install Python dev/arabic dependencies (pip install -e \".[dev,arabic]\") and run preflight"
-	@echo "  new-episode       Scaffold a new studio episode from template/ (SLUG=ep02_topic [TITLE=\"...\"] [DEST=videos/\$$(SLUG)] [FORCE=1])"
+	@echo "  new-episode       Scaffold a new studio episode via pipeline/episode.py (SLUG=ep02_topic [TITLE=\"...\"] [DEST=videos/\$$(SLUG)] [FORCE=1])"
 	@echo "  preflight         Run environment, Manim, FFmpeg, Noto Kufi Arabic, WCAG & caption checks"
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
@@ -35,20 +35,20 @@ help:
 	@echo "  validate-captions Validate Arabic & English \$$(EPISODE_DIR)/captions/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
-	@echo "  thumbnails        Render Variant B YouTube 4K + Facebook 1080p covers natively into videos/<episode>/thumbnails/"
+	@echo "  thumbnails        Render strict two-cover thumbnails (youtube_4k.png + facebook_1080p.png only) into videos/<episode>/thumbnails/"
 	@echo "  smoke             Render 720p smoke stills for modified shots (SHOTS=... ALL_SMOKE=1)"
 	@echo "  export-clips      Render every Manim shot Scene (shots01..shots14) at exact HD (1280x720) PNG into videos/<episode>/clips/ ([CHAPTER=1..14] [SHOTS=...] [WORKERS=4] [RESUME=1] [DRY_RUN=1])"
 	@echo "  audit-clips       Verify videos/<episode>/clips/ exists, every PNG is exact HD 1280x720, and report coverage across all declared shot Scenes"
 	@echo "  draft             Render fast 480p15 draft preview (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1)"
 	@echo "  preview           Render 720p30 preview video (CHAPTER=1..14 SHOTS=... MODIFIED_ONLY=1)"
 	@echo "  master            Render 4K60 master video (CHAPTER=1..14 SHOTS=... WORKERS=4 RESUME=1 [LOSSLESS=1] [MEZZANINE_CODEC=ffv1|prores])"
-	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, 80-120M VBR, BT.709) from lossless mezzanine or --master ([VIDEO=...] [MASTER=1] [VOICE=...] [TWO_PASS=1])"
-	@echo "  facebook-1080p60  Export Facebook main 16:9 1080p60 (1920x1080@60, 10-12M VBR, BT.709) from lossless mezzanine or --master ([VIDEO=...] [MASTER=1] [VOICE=...] [TWO_PASS=1])"
-	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [STANDARD=youtube] [CODEC=h264|prores])"
+	@echo "  youtube-8k60      Export YouTube main 16:9 8K60 (7680x4320@60, 80-120M VBR, BT.709) from lossless mezzanine or --8k ([VIDEO=...] [MASTER=1] [VOICE=...] [VOICE_PCM=1] [TTS_MASTERING=1] [TWO_PASS=1])"
+	@echo "  facebook-1080p60  Export Facebook main 16:9 1080p60 (1920x1080@60, 10-12M VBR, BT.709) from lossless mezzanine or --master ([VIDEO=...] [MASTER=1] [VOICE=...] [VOICE_PCM=1] [TTS_MASTERING=1] [TWO_PASS=1])"
+	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [VOICE_PCM=1] [TTS_MASTERING=1] [STANDARD=youtube] [CODEC=h264|prores])"
 	@echo "  dubbing-stems     Export 48kHz 24-bit WAV dubbing stems (VOICE=... [STEMS_DIR=...] [TIMELINE=...] [MUSIC=...])"
 	@echo "  stems             Alias for dubbing-stems"
 	@echo "  package           Bundle complete release deliverables with chapters, metadata & sources ([PACKAGE_OUT=...])"
-	@echo "  test              Run the full root + template pytest suites"
+	@echo "  test              Run the full pytest test suites"
 	@echo "  test-audio        Run fast workflow, audio mastering, Makefile, and caption tests"
 	@echo "  lint              Run Ruff static lint checks across the repository (including plan/)"
 	@echo "  compile           Run Python bytecode compilation check across the repository (including plan/)"
@@ -148,10 +148,10 @@ youtube-8k60:
 	if [ -n "$(VIDEO)" ]; then \
 		SRC_ARGS="--video $(VIDEO)"; \
 	elif [ -z "$(MASTER)" ]; then \
-		if [ -n "$(EPISODE)" ]; then \
-			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine"; \
-		else \
+		if [ "$(EPISODE)" = "iraq-digital-govt" ] || [ -z "$(EPISODE)" ]; then \
 			MEZZ_BASE="build/ministry_digital_economy_master_mezzanine"; \
+		else \
+			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine"; \
 		fi; \
 		if [ -f "$$MEZZ_BASE.mkv" ]; then \
 			SRC_ARGS="--video $$MEZZ_BASE.mkv"; \
@@ -170,6 +170,8 @@ youtube-8k60:
 		$(if $(WORKERS),--workers $(WORKERS),) \
 		$(if $(RESUME),--resume,) \
 		$(if $(VOICE),--voice $(VOICE),) \
+		$(if $(VOICE_PCM),--voice-pcm,) \
+		$(if $(TTS_MASTERING),--tts-mastering,) \
 		$(if $(TIMELINE),--timeline $(TIMELINE),) \
 		$(if $(MUSIC),--music $(MUSIC),) \
 		--out $(YOUTUBE_8K60_OUT) \
@@ -182,10 +184,10 @@ facebook-1080p60:
 	if [ -n "$(VIDEO)" ]; then \
 		SRC_ARGS="--video $(VIDEO)"; \
 	elif [ -z "$(MASTER)" ]; then \
-		if [ -n "$(EPISODE)" ]; then \
-			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine"; \
-		else \
+		if [ "$(EPISODE)" = "iraq-digital-govt" ] || [ -z "$(EPISODE)" ]; then \
 			MEZZ_BASE="build/ministry_digital_economy_master_mezzanine"; \
+		else \
+			MEZZ_BASE="build/$(EPISODE)/$(EPISODE)_master_mezzanine"; \
 		fi; \
 		if [ -f "$$MEZZ_BASE.mkv" ]; then \
 			SRC_ARGS="--video $$MEZZ_BASE.mkv"; \
@@ -204,6 +206,8 @@ facebook-1080p60:
 		$(if $(WORKERS),--workers $(WORKERS),) \
 		$(if $(RESUME),--resume,) \
 		$(if $(VOICE),--voice $(VOICE),) \
+		$(if $(VOICE_PCM),--voice-pcm,) \
+		$(if $(TTS_MASTERING),--tts-mastering,) \
 		$(if $(TIMELINE),--timeline $(TIMELINE),) \
 		$(if $(MUSIC),--music $(MUSIC),) \
 		--out $(FACEBOOK_1080P60_OUT) \
@@ -216,6 +220,8 @@ finalize:
 		$(if $(EPISODE),--episode $(EPISODE),) \
 		--video $(VIDEO) \
 		--voice $(VOICE) \
+		$(if $(VOICE_PCM),--voice-pcm,) \
+		$(if $(TTS_MASTERING),--tts-mastering,) \
 		--out $(OUT) \
 		--standard $(STANDARD) \
 		--codec $(CODEC) \
