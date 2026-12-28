@@ -377,13 +377,36 @@ def stat_card(value, label, unit=None, is_percent=False, accent=GOLD,
         w, h, radius, fill, opacity, accent, bevel=bevel, depth_3d=depth_3d
     )
     content.move_to([0, 0, 0.04 if depth_3d else 0])
-    return Group(bg, content)
+    card = Group(bg, content)
+    card.shell = bg
+    card.content = content
+    card._stat_spec = {
+        "kind": "stat",
+        "width": w,
+        "height": h,
+        "radius": radius,
+        "fill": fill,
+        "opacity": opacity,
+        "accent": accent,
+        "bevel": bevel,
+        "depth_3d": depth_3d,
+        "accent_bar": "top",
+        "stroke_color": None,
+        "stroke_width": 2.4,
+        "stroke_opacity": 1.0,
+        "right_pad": 0.30,
+        "left_pad": 0.30,
+        "top_pad": 0.30,
+        "is_right": False,
+        "content_align": "center",
+    }
+    return card
 
 
 def compare_card(right_title, left_title, right_accent=GOLD, left_accent=CORAL,
                  right_sub=None, left_sub=None, card_width=5.4, buff=0.55,
                  bevel=True, depth_3d=False):
-    """Side-by-side RTL comparison pair (first/right card lands on the right)."""
+    """Side-by-side RTL comparison pair (first/right card lands on the right) with equalized heights."""
     r_card = info_card(
         right_title, subtitle=right_sub, accent=right_accent, width=card_width,
         bevel=bevel, depth_3d=depth_3d,
@@ -392,19 +415,21 @@ def compare_card(right_title, left_title, right_accent=GOLD, left_accent=CORAL,
         left_title, subtitle=left_sub, accent=left_accent, width=card_width,
         bevel=bevel, depth_3d=depth_3d,
     )
-    return Group(l_card, r_card).arrange(RIGHT, buff=buff)
+    equalize_card_heights([r_card, l_card])
+    return Group(l_card, r_card).arrange(RIGHT, buff=buff, aligned_edge=UP)
 
 
 def _get_card_spec(card):
-    """Return the mutable shell spec dict for a `glass_card` or `info_card`, or None."""
-    spec = getattr(card, "_glass_spec", None)
-    if spec is not None:
-        return spec
-    return getattr(card, "_info_spec", None)
+    """Return the mutable shell spec dict for a `glass_card`, `info_card`, or `stat_card`, or None."""
+    for attr in ("_glass_spec", "_info_spec", "_stat_spec"):
+        spec = getattr(card, attr, None)
+        if spec is not None:
+            return spec
+    return None
 
 
 def _resize_card_height(card, target_h):
-    """Rebuild a `glass_card` or `info_card` shell IN-PLACE to `target_h` without re-rendering text."""
+    """Rebuild a `glass_card`, `info_card`, or `stat_card` shell IN-PLACE to `target_h` without re-rendering text."""
     spec = _get_card_spec(card)
     if not spec:
         return card
@@ -413,7 +438,7 @@ def _resize_card_height(card, target_h):
         return card
     min_safe_h = float(content.height) + 0.20
     eff_h = max(float(target_h), min_safe_h)
-    if abs(eff_h - float(spec["height"])) <= 0.03:
+    if abs(eff_h - float(spec["height"])) <= 1e-3:
         return card
 
     prev_cx = float(card.get_center()[0])

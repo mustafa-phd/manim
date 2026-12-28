@@ -52,7 +52,7 @@ WEBVTT_STYLE_BLOCK = (
 )
 
 NO_LINE_END = set(
-    "في من الى إلى على عن مع ثم او أو ان أن إن لأن لكن هل ما لا لم لن قد كي حتى بين عند هذا هذه ذلك التي الذي و".split()
+    "في من الى إلى على عن مع ثم او أو ان أن إن لأن لكن هل ما لا لم لن قد كي حتى بين عند هذا هذه ذلك التي الذي و قبل بعد لو كل إلا نحو".split()
 )
 STRONG = ("،", ",", ".", "؟", "?", "!", "؛", ":")
 
@@ -518,7 +518,7 @@ def validate_file(
     max_dur=7.0,
     gap=0.083,
     require_rtl_marks=True,
-    check_line_end=False,
+    check_line_end=True,
 ):
     """Parse and validate an existing SRT or WebVTT file against Netflix Arabic rules."""
     cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))

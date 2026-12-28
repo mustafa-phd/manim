@@ -171,13 +171,33 @@ def test_arabic_cue_normalization_and_alignment():
 # 3. Captions, SEO, Sources & Episode Delivery Layout
 # ---------------------------------------------------------------------------
 
-def test_delivered_captions_pass_readability_and_parity():
+def test_delivered_captions_pass_readability_and_parity(tmp_path: Path):
+    import inspect
+    from pipeline import captions as cap_mod
+
     for fname in ("captions.ar.srt", "captions.ar.vtt", "captions.en.srt", "captions.en.vtt"):
         p = CAPTIONS_DIR / fname
         assert p.is_file(), f"Missing delivered caption: {p}"
         text = p.read_text(encoding="utf-8")
         assert len(text.strip()) > 200
         assert FORBIDDEN_GOOGLE_AR not in text
+
+    assert {"قبل", "بعد", "لو", "كل", "إلا", "نحو"}.issubset(cap_mod.NO_LINE_END)
+    assert inspect.signature(cap_mod.validate_file).parameters["check_line_end"].default is True
+
+    # Negative check: validate_file catches Arabic orphan line-ending by default
+    bad_srt = tmp_path / "orphan.ar.srt"
+    cap_mod.write_srt(
+        [{"start": 0.0, "end": 3.0, "lines": [cap_mod.apply_rtl_marks("هذا اختبار قبل"), cap_mod.apply_rtl_marks("التنفيذ الفعلي")]}],
+        bad_srt,
+    )
+    _, bad_probs = cap_mod.validate_file(bad_srt)
+    assert any("banned function word" in msg for _, msg in bad_probs)
+
+    for fname in ("captions.ar.srt", "captions.ar.vtt"):
+        cues_list, probs = cap_mod.validate_file(CAPTIONS_DIR / fname)
+        assert len(cues_list) == 403
+        assert probs == [], f"{fname} failed validate_file: {probs[:5]}"
 
     res = qc_local.check_captions_readability(CAPTIONS_DIR)
     assert res["ok"] is True, f"Caption readability failed: {res}"

@@ -465,6 +465,13 @@ class RTLGrid:
                     if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
                         fit(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
 
+        if mob.width > avail_w + 1e-4 and strict:
+            raise LayoutOverflowError(
+                f"Body content width ({mob.width:.2f}) exceeds safe body span "
+                f"({avail_w:.2f}, x=[{x0:.2f}, {x1:.2f}]) at MIN_FONT_SIZE={MIN_FONT_SIZE}pt; "
+                "pass a narrower card width or reduce copy."
+            )
+
         if mob.height > avail_h_eff + 1e-4 and strict:
             raise LayoutOverflowError(
                 f"Body content height ({mob.height:.2f}) exceeds safe body span "
@@ -497,6 +504,18 @@ class RTLGrid:
             mob.shift(DOWN * (mob.get_top()[1] - y1_eff))
         if mob.get_bottom()[1] < y0:
             mob.shift(UP * (y0 - mob.get_bottom()[1]))
+
+        if strict and (
+            float(mob.get_left()[0]) < x0 - 1e-3
+            or float(mob.get_right()[0]) > x1 + 1e-3
+            or float(mob.get_bottom()[1]) < y0 - 1e-3
+            or float(mob.get_top()[1]) > y1_eff + 1e-3
+        ):
+            raise LayoutOverflowError(
+                f"Body content bbox ([{mob.get_left()[0]:.2f}, {mob.get_right()[0]:.2f}] x "
+                f"[{mob.get_bottom()[1]:.2f}, {mob.get_top()[1]:.2f}]) breaches safe body bounds "
+                f"([{x0:.2f}, {x1:.2f}] x [{y0:.2f}, {y1_eff:.2f}])."
+            )
         return mob
 
     def columns(
@@ -525,20 +544,42 @@ class RTLGrid:
             row, header_mob=header_mob, gap=gap, align="CENTER", valign="CENTER", strict=strict
         )
 
-    def grid_2x2(self, items, *, h_buff: float = 0.42, v_buff: float = 0.24, header_mob=None, gap: float = 0.24):
-        """Arrange up to 4 items in a clean 2x2 RTL grid (0=top-right, 1=top-left, 2=bot-right, 3=bot-left)."""
+    def grid_2x2(
+        self,
+        items,
+        *,
+        h_buff: float = 0.42,
+        v_buff: float = 0.24,
+        header_mob=None,
+        gap: float = 0.24,
+        equalize_heights: bool = True,
+        strict: bool = True,
+    ):
+        """Arrange up to 4 items in a clean 2x2 RTL grid (0=top-right, 1=top-left, 2=bot-right, 3=bot-left).
+
+        Automatically equalizes sibling card heights within each row so multi-card rows align cleanly.
+        """
         from manim import Group, VMobject
 
         seq = list(items)
         if not seq:
             raise ValueError("grid_2x2 requires at least one item")
-        top_row = rtl_row(*seq[:2], buff=h_buff, aligned_edge=UP)
-        if len(seq) <= 2:
-            return self.place_in_body(top_row, header_mob=header_mob, gap=gap)
-        bot_row = rtl_row(*seq[2:4], buff=h_buff, aligned_edge=UP)
+        top_items = seq[:2]
+        bot_items = seq[2:4]
+        if equalize_heights:
+            from components.cards import equalize_card_heights
+
+            if len(top_items) >= 2:
+                equalize_card_heights(top_items)
+            if len(bot_items) >= 2:
+                equalize_card_heights(bot_items)
+        top_row = rtl_row(*top_items, buff=h_buff, aligned_edge=UP)
+        if not bot_items:
+            return self.place_in_body(top_row, header_mob=header_mob, gap=gap, strict=strict)
+        bot_row = rtl_row(*bot_items, buff=h_buff, aligned_edge=UP)
         cls = VGroup if (isinstance(top_row, VMobject) and isinstance(bot_row, VMobject)) else Group
         grid = cls(top_row, bot_row).arrange(DOWN, buff=v_buff, aligned_edge=RIGHT)
-        return self.place_in_body(grid, header_mob=header_mob, gap=gap)
+        return self.place_in_body(grid, header_mob=header_mob, gap=gap, strict=strict)
 
     def split(
         self,
@@ -549,10 +590,19 @@ class RTLGrid:
         header_mob=None,
         gap: float = 0.34,
         aligned_edge=None,
+        equalize_heights: bool = True,
+        strict: bool = True,
     ):
-        """Asymmetric RTL 2-zone split (right_mob on right, left_mob on left) inside the body zone."""
+        """Asymmetric RTL 2-zone split (right_mob on right, left_mob on left) inside the body zone.
+
+        Automatically equalizes shell heights when both sides are sibling cards.
+        """
+        if equalize_heights:
+            from components.cards import equalize_card_heights
+
+            equalize_card_heights([right_mob, left_mob])
         row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
-        return self.place_in_body(row, header_mob=header_mob, gap=gap)
+        return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
 
 
 def rtl_grid(
@@ -609,31 +659,43 @@ def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
     return mob
 
 
-def safe_clamp(mob, margin=None):
-    """Shift a settled group inside the 80% SMPTE safe frame (protecting bottom-15% caption zone)."""
+def safe_clamp(mob, margin=None, *, strict=True):
+    """Shift a settled group inside the 80% SMPTE safe frame (protecting mobile caption floor)."""
     if margin is None:
-        return clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=SAFE_Y_BOTTOM)
+        return clamp_safe(
+            mob,
+            safe_x=SAFE_X,
+            safe_y=SAFE_Y,
+            safe_y_bottom=MOBILE_CAPTION_FLOOR_Y,
+            strict=strict,
+        )
     bound_x = min(SAFE_X, _FRAME_HALF_W - margin)
     bound_y_top = min(SAFE_Y, _FRAME_HALF_H - margin)
-    bound_y_bottom = max(SAFE_Y_BOTTOM, -(_FRAME_HALF_H - margin))
-    return clamp_safe(mob, safe_x=bound_x, safe_y=bound_y_top, safe_y_bottom=bound_y_bottom)
+    bound_y_bottom = max(MOBILE_CAPTION_FLOOR_Y, -(_FRAME_HALF_H - margin))
+    return clamp_safe(
+        mob,
+        safe_x=bound_x,
+        safe_y=bound_y_top,
+        safe_y_bottom=bound_y_bottom,
+        strict=strict,
+    )
 
 
-def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=None):
-    """Clamp mob inside horizontal |x|<=safe_x and vertical [safe_y_bottom, safe_y]
-    (defaulting bottom to SAFE_Y_BOTTOM=-2.80 for YouTube's bottom-15% caption zone).
+def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=None, *, strict=True):
+    """Clamp mob strictly inside horizontal |x|<=safe_x and vertical [safe_y_bottom, safe_y]
+    (defaulting bottom to MOBILE_CAPTION_FLOOR_Y=-2.55 for mobile closed captions).
 
-    When a wide horizontal group exceeds 2*safe_x (11.38 units), first attempts
-    proportional `fit()` while respecting the 38pt mobile floor; if the 38pt floor
-    prevents further shrinking, centers horizontally at x=0 instead of pinning only
-    the right edge and pushing the left card to the screen edge.
+    Attempts proportional `fit()` while respecting the 38pt mobile floor and compacts
+    excess card vertical padding before failing. When `strict=True` (default) and content
+    still exceeds `2*safe_x` or `[y_bottom, y_top]` at `MIN_FONT_SIZE`, raises
+    `LayoutOverflowError` instead of silently overflowing outside the safe frame.
     """
     sx = abs(float(safe_x))
     y_top = float(safe_y)
     y_bottom = (
         float(safe_y_bottom)
         if safe_y_bottom is not None
-        else max(float(SAFE_Y_BOTTOM), -abs(y_top))
+        else max(float(MOBILE_CAPTION_FLOOR_Y), -abs(y_top))
     )
     max_safe_w = 2.0 * sx
     max_safe_h = y_top - y_bottom
@@ -643,11 +705,28 @@ def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=None):
     if max_safe_h > 0 and float(mob.height) > max_safe_h and float(mob.width) > 0:
         desired_h_ratio = max_safe_h / float(mob.height)
         fit(mob, max_width=float(mob.width) * desired_h_ratio, min_font_size=MIN_FONT_SIZE)
+    if max_safe_h > 0 and float(mob.height) > max_safe_h + 1e-4:
+        from components.cards import _compact_card_padding
+
+        if _compact_card_padding(mob, min_pad_y=0.22):
+            if float(mob.height) > max_safe_h and float(mob.width) > 0:
+                desired_h_ratio = max_safe_h / float(mob.height)
+                fit(mob, max_width=float(mob.width) * desired_h_ratio, min_font_size=MIN_FONT_SIZE)
+
+    if strict:
+        if max_safe_w > 0 and float(mob.width) > max_safe_w + 1e-4:
+            raise LayoutOverflowError(
+                f"Content width ({mob.width:.2f}) exceeds safe span ({max_safe_w:.2f}, "
+                f"|x|<={sx:.2f}) at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
+            )
+        if max_safe_h > 0 and float(mob.height) > max_safe_h + 1e-4:
+            raise LayoutOverflowError(
+                f"Content height ({mob.height:.2f}) exceeds safe vertical span ({max_safe_h:.2f}, "
+                f"y=[{y_bottom:.2f}, {y_top:.2f}]) at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
+            )
 
     dx = dy = 0.0
     if max_safe_w > 0 and float(mob.width) > max_safe_w + 1e-6:
-        # 38pt mobile floor prevented shrinking below 2*safe_x: center symmetrically at x=0
-        # so neither the left nor right card is pushed to the screen edge.
         dx = -float(mob.get_center()[0])
     else:
         if float(mob.get_right()[0]) > sx:
@@ -656,23 +735,27 @@ def clamp_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y, safe_y_bottom=None):
             dx = -sx - float(mob.get_left()[0])
 
     if max_safe_h > 0 and float(mob.height) > max_safe_h + 1e-6:
-        if float(mob.height) <= 2.0 * abs(y_top) + 1e-6:
-            # 38pt floor prevented shrinking to 6.00 height, but mob still fits inside 80% SMPTE
-            # vertical span: keep top strictly <= y_top (+3.20) so it never breaches the top margin.
-            if float(mob.get_top()[1]) > y_top:
-                dy = y_top - float(mob.get_top()[1])
-            elif float(mob.get_bottom()[1]) < -abs(y_top):
-                dy = -abs(y_top) - float(mob.get_bottom()[1])
-        else:
-            dy = -float(mob.get_center()[1])
+        dy = y_bottom - float(mob.get_bottom()[1])
     else:
         if float(mob.get_top()[1]) > y_top:
             dy = y_top - float(mob.get_top()[1])
-        elif float(mob.get_bottom()[1]) < y_bottom:
+        if float(mob.get_bottom()[1]) + dy < y_bottom:
             dy = y_bottom - float(mob.get_bottom()[1])
 
     if dx or dy:
         mob.shift([dx, dy, 0])
+
+    if strict and (
+        float(mob.get_left()[0]) < -sx - 1e-3
+        or float(mob.get_right()[0]) > sx + 1e-3
+        or float(mob.get_bottom()[1]) < y_bottom - 1e-3
+        or float(mob.get_top()[1]) > y_top + 1e-3
+    ):
+        raise LayoutOverflowError(
+            f"Clamped bbox ([{mob.get_left()[0]:.2f}, {mob.get_right()[0]:.2f}] x "
+            f"[{mob.get_bottom()[1]:.2f}, {mob.get_top()[1]:.2f}]) breaches safe bounds "
+            f"([{-sx:.2f}, {sx:.2f}] x [{y_bottom:.2f}, {y_top:.2f}])."
+        )
     return mob
 
 
