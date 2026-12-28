@@ -138,8 +138,8 @@
       "index": 14,
       "driver": "chapters/drivers.py",
       "scene": "Chapter14",
-      "title_ar": "الخاتمة",
-      "title_en": "Outro",
+      "title_ar": "الاختبارات الثلاثة",
+      "title_en": "Three Practical Tests",
       "shot_deps": ["chapters/shots14_tests.py"]
     }
   ],

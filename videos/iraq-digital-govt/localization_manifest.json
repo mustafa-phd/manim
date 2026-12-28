@@ -20,8 +20,8 @@
     },
     {
       "index": 2,
-      "timestamp": "01:58",
-      "start_seconds": 118,
+      "timestamp": "01:59",
+      "start_seconds": 119,
       "title_ar": "الأهداف",
       "title_en": "The Goals"
     },
@@ -34,80 +34,80 @@
     },
     {
       "index": 4,
-      "timestamp": "04:28",
-      "start_seconds": 268,
+      "timestamp": "04:29",
+      "start_seconds": 269,
       "title_ar": "الحسابات",
       "title_en": "The Math"
     },
     {
       "index": 5,
-      "timestamp": "07:05",
-      "start_seconds": 425,
+      "timestamp": "07:08",
+      "start_seconds": 428,
       "title_ar": "موازنة 2025",
       "title_en": "2025 Budget"
     },
     {
       "index": 6,
-      "timestamp": "09:34",
-      "start_seconds": 574,
+      "timestamp": "09:40",
+      "start_seconds": 580,
       "title_ar": "ولادة الوزارة",
       "title_en": "Birth of the Ministry"
     },
     {
       "index": 7,
-      "timestamp": "11:50",
-      "start_seconds": 710,
+      "timestamp": "11:53",
+      "start_seconds": 713,
       "title_ar": "التصويت وموازنة 2027",
       "title_en": "Vote & 2027 Budget"
     },
     {
       "index": 8,
-      "timestamp": "16:40",
-      "start_seconds": 1000,
+      "timestamp": "16:41",
+      "start_seconds": 1001,
       "title_ar": "هيكل الوزارة",
       "title_en": "Ministry Structure"
     },
     {
       "index": 9,
-      "timestamp": "18:02",
-      "start_seconds": 1082,
+      "timestamp": "18:13",
+      "start_seconds": 1093,
       "title_ar": "أزمة هيئة البحث العلمي",
       "title_en": "Research Council Crisis"
     },
     {
       "index": 10,
-      "timestamp": "20:03",
-      "start_seconds": 1203,
+      "timestamp": "20:11",
+      "start_seconds": 1211,
       "title_ar": "اختبار المعاملة",
       "title_en": "Transaction Test"
     },
     {
       "index": 11,
-      "timestamp": "22:54",
-      "start_seconds": 1374,
+      "timestamp": "22:55",
+      "start_seconds": 1375,
       "title_ar": "صراع الصلاحيات",
       "title_en": "Power Struggle"
     },
     {
       "index": 12,
-      "timestamp": "24:09",
-      "start_seconds": 1449,
+      "timestamp": "24:10",
+      "start_seconds": 1450,
       "title_ar": "مؤيدو الوزارة",
       "title_en": "Ministry Supporters"
     },
     {
       "index": 13,
-      "timestamp": "25:28",
-      "start_seconds": 1528,
+      "timestamp": "25:29",
+      "start_seconds": 1529,
       "title_ar": "مؤشر GTMI 2025",
       "title_en": "GTMI 2025 Index"
     },
     {
       "index": 14,
-      "timestamp": "27:07",
-      "start_seconds": 1627,
-      "title_ar": "الخاتمة",
-      "title_en": "Outro"
+      "timestamp": "27:12",
+      "start_seconds": 1632,
+      "title_ar": "الاختبارات الثلاثة",
+      "title_en": "Three Practical Tests"
     }
   ],
   "chapters_en": [
@@ -119,8 +119,8 @@
     },
     {
       "index": 2,
-      "timestamp": "01:58",
-      "start_seconds": 118,
+      "timestamp": "01:59",
+      "start_seconds": 119,
       "title": "The Goals"
     },
     {
@@ -131,72 +131,72 @@
     },
     {
       "index": 4,
-      "timestamp": "04:28",
-      "start_seconds": 268,
+      "timestamp": "04:29",
+      "start_seconds": 269,
       "title": "The Math"
     },
     {
       "index": 5,
-      "timestamp": "07:05",
-      "start_seconds": 425,
+      "timestamp": "07:08",
+      "start_seconds": 428,
       "title": "2025 Budget"
     },
     {
       "index": 6,
-      "timestamp": "09:34",
-      "start_seconds": 574,
+      "timestamp": "09:40",
+      "start_seconds": 580,
       "title": "Birth of the Ministry"
     },
     {
       "index": 7,
-      "timestamp": "11:50",
-      "start_seconds": 710,
+      "timestamp": "11:53",
+      "start_seconds": 713,
       "title": "Vote & 2027 Budget"
     },
     {
       "index": 8,
-      "timestamp": "16:40",
-      "start_seconds": 1000,
+      "timestamp": "16:41",
+      "start_seconds": 1001,
       "title": "Ministry Structure"
     },
     {
       "index": 9,
-      "timestamp": "18:02",
-      "start_seconds": 1082,
+      "timestamp": "18:13",
+      "start_seconds": 1093,
       "title": "Research Council Crisis"
     },
     {
       "index": 10,
-      "timestamp": "20:03",
-      "start_seconds": 1203,
+      "timestamp": "20:11",
+      "start_seconds": 1211,
       "title": "Transaction Test"
     },
     {
       "index": 11,
-      "timestamp": "22:54",
-      "start_seconds": 1374,
+      "timestamp": "22:55",
+      "start_seconds": 1375,
       "title": "Power Struggle"
     },
     {
       "index": 12,
-      "timestamp": "24:09",
-      "start_seconds": 1449,
+      "timestamp": "24:10",
+      "start_seconds": 1450,
       "title": "Ministry Supporters"
     },
     {
       "index": 13,
-      "timestamp": "25:28",
-      "start_seconds": 1528,
+      "timestamp": "25:29",
+      "start_seconds": 1529,
       "title": "GTMI 2025 Index"
     },
     {
       "index": 14,
-      "timestamp": "27:07",
-      "start_seconds": 1627,
-      "title": "Outro"
+      "timestamp": "27:12",
+      "start_seconds": 1632,
+      "title": "Three Practical Tests"
     }
   ],
-  "chapters_en_text": "00:00 Intro\n01:58 The Goals\n03:36 National Cloud\n04:28 The Math\n07:05 2025 Budget\n09:34 Birth of the Ministry\n11:50 Vote & 2027 Budget\n16:40 Ministry Structure\n18:02 Research Council Crisis\n20:03 Transaction Test\n22:54 Power Struggle\n24:09 Ministry Supporters\n25:28 GTMI 2025 Index\n27:07 Outro",
+  "chapters_en_text": "00:00 Intro\n01:59 The Goals\n03:36 National Cloud\n04:29 The Math\n07:08 2025 Budget\n09:40 Birth of the Ministry\n11:53 Vote & 2027 Budget\n16:41 Ministry Structure\n18:13 Research Council Crisis\n20:11 Transaction Test\n22:55 Power Struggle\n24:10 Ministry Supporters\n25:29 GTMI 2025 Index\n27:12 Three Practical Tests",
   "captions_sync": {
     "ok": true,
     "ar_cue_count": 403,
