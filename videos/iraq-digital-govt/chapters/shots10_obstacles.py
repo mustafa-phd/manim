@@ -473,21 +473,21 @@ class S81bSaleEffect(ShotScene):
 
 
 class S81cPlanLimits(ShotScene):
-    """`Pay By Qi` per-transaction 50,000 IQD cap vs `SuperQi` Mini App platform commission."""
+    """`Pay By Qi` verified free setup, 50,000 IQD cap, and per-contract merchant terms."""
 
     def construct(self):
         p = plate("market_baghdad.jpg", darken=0.42, tint=0.48)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "سقف البوابة والتطبيق المصغّر",
+            "شروط التنصيب والسقف",
             accent=GOLD,
             title_size=46,
         )
         cols = card_row(
             [
                 glass_card(
-                    "سقف كي",
-                    body="حد أعلى 50,000 د.ع",
+                    "التنصيب",
+                    body="مجاناً · سقف 50,000 د.ع",
                     accent=TEAL,
                     icon_name="calculator-fill",
                     width=5.35,
@@ -498,10 +498,10 @@ class S81cPlanLimits(ShotScene):
                     content_align="top",
                 ),
                 glass_card(
-                    "سوبر كي",
-                    body=f"{ar_numeric_expr('1%')} + منصة {ar_numeric_expr('2%')}–{ar_numeric_expr('6%')}",
-                    accent=VIOLET,
-                    icon_name="credit-card-fill",
+                    "التسوية",
+                    body="حسب العقد التجاري",
+                    accent=GOLD,
+                    icon_name="file-earmark-text-fill",
                     width=5.35,
                     min_height=2.05,
                     title_size=38,
@@ -515,7 +515,7 @@ class S81cPlanLimits(ShotScene):
             rtl=True,
         )
         brand_tag = label_plate(
-            ar("Pay By Qi · SuperQi", size=38, color=GOLD, allow_latin=True),
+            ar("Pay By Qi", size=38, color=GOLD, allow_latin=True),
             color=GOLD,
             pad_x=0.24,
             pad_y=0.06,
@@ -530,13 +530,13 @@ class S81cPlanLimits(ShotScene):
 
 
 class S81dLocal(ShotScene):
-    """Local 100,000 IQD sale on `Pay By Qi` gateway (`1%`) vs `Qi Wallet` / `SuperQi` QR (`0%` Qi / `0.5%` local)."""
+    """Local 100,000 IQD sale on `Pay By Qi` gateway (`1%`) vs `Qi Wallet` (`0%` Qi / `0.5%` local)."""
 
     def construct(self):
         p = plate("s81d_local_card_sale.jpg", darken=0.50, tint=0.38)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "ثانياً: الدفع المحلي عبر كي",
+            "الدفع المحلي عبر كي",
             accent=TEAL,
             title_size=48,
         )
@@ -570,7 +570,7 @@ class S81dLocal(ShotScene):
             rtl=True,
         )
         gateway_chip = label_plate(
-            ar("Qi · SuperQi", size=38, color=TEAL, allow_latin=True),
+            ar("Pay By Qi", size=38, color=TEAL, allow_latin=True),
             color=TEAL,
             pad_x=0.18,
             pad_y=0.06,
@@ -597,7 +597,7 @@ class S81d2Small(ShotScene):
         p = plate("s81d2_small_ticket_fee.jpg", darken=0.48, tint=0.44)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "ثالثاً: العمليات الصغيرة",
+            "العمليات الصغيرة والربط",
             accent=TEAL,
             title_size=46,
         )
@@ -640,50 +640,40 @@ class S81d2Small(ShotScene):
 
 
 class S81eAlternatives(ShotScene):
-    """Qi ecosystem as both payment gateway (`Pay By Qi`) and wallet (`Qi Wallet` / `SuperQi`) in equalized RTL cards."""
+    """Concise 2-card summary of Qi merchant costs (`Pay By Qi` gateway vs `Qi Wallet`) with zero clutter."""
 
     def construct(self):
         p = plate("s81e_merchant_alternatives.jpg", darken=0.48, tint=0.40)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "كي كبوابة دفع وكمحفظة",
+            "خلاصة كلفة التاجر (مثال كي)",
             accent=GOLD,
             title_size=46,
         )
         cards = [
             _latin_title_glass_card(
                 "Pay By Qi",
-                body=f"بوابة دفع · محلي {ar_numeric_expr('1%')}",
+                body=f"محلي {ar_numeric_expr('1%')} · دولي {ar_numeric_expr('2%')}–{ar_numeric_expr('2.75%')}",
                 accent=TEAL,
                 icon_name="shield-lock-fill",
-                width=3.05,
-                min_height=2.25,
+                width=5.15,
+                min_height=2.20,
                 title_size=38,
                 body_size=38,
             ),
             _latin_title_glass_card(
                 "Qi Wallet",
-                body=f"محفظة · {ar_numeric_expr('0%')} لكي · {ar_numeric_expr('0.5%')} محلي",
+                body=f"محفظة كي {ar_numeric_expr('0%')} · محلي {ar_numeric_expr('0.5%')}",
                 accent=GOLD,
                 icon_name="shop-window",
-                width=3.05,
-                min_height=2.25,
-                title_size=38,
-                body_size=38,
-            ),
-            _latin_title_glass_card(
-                "SuperQi",
-                body="تطبيق مصغّر · أو حسب العقد",
-                accent=SKY,
-                icon_name="file-earmark-text-fill",
-                width=3.05,
-                min_height=2.25,
+                width=5.15,
+                min_height=2.20,
                 title_size=38,
                 body_size=38,
             ),
         ]
-        row = card_row(cards, buff=0.12, aligned_edge=UP, rtl=True)
-        grid.place_in_body(row, header_mob=hdr, gap=0.18)
+        row = card_row(cards, buff=0.26, aligned_edge=UP, rtl=True)
+        grid.place_in_body(row, header_mob=hdr, gap=0.22)
         cine(self, p, None, [hdr, row], motion=pulse(*cards))
 
 
