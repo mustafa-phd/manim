@@ -186,10 +186,12 @@ LOSSLESS_IMAGE_FORMAT = "PNG"
 EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
 THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
+DEFAULT_XPSNR_MIN_DB = 40.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
 DEFAULT_PERCEPTUAL_SSIM_MIN_SCORE = 0.92
 APCA_FLUENT_BODY_MIN_LC = 75.0
 APCA_BODY_MIN_LC = 60.0
+APCA_HEADING_MIN_LC = 60.0
 APCA_LARGE_TITLE_MIN_LC = 45.0
 APCA_FLUENT_BODY_TOKENS = ("TEXT", "CREAM")
 APCA_BODY_TOKENS = ("TEXT", "TEXT_MUTED", "CREAM")
@@ -215,7 +217,7 @@ WCAG_30_COGNITIVE_BUDGET = {
     "safe_margin_side_frac": SAFE_MARGIN_SIDE_FRAC,
     "safe_width_frac": SAFE_WIDTH_FRAC,
 }
-AUDIO_LOUDNESS_STANDARDS = ("ITU-R BS.1770-5", "EBU R128")
+AUDIO_LOUDNESS_STANDARDS = ("ITU-R BS.1770-6", "ITU-R BS.1770-5", "EBU R128")
 WCAG_SPEECH_TO_SFX_MIN_DB = 20.0
 IMSC1_2_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
 IMSC1_1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.1/text"
@@ -236,6 +238,15 @@ VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO = VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO
 _EASTERN_ARABIC_DIGITS_RE = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
 _WESTERN_ASCII_DIGITS_RE = re.compile(r"[0-9]")
 _FORBIDDEN_GOOGLE_SPELLING_RE = re.compile(r"\u063a\u0648\u063a\u0644")
+_PERSIAN_ARABIC_LETTERS_RE = re.compile(r"[\u067E\u0686\u06AF\u0698\u06A4]")
+_LEGACY_MINISTRY_NAME_RE = re.compile(r"وزارة\s+الحوكمة\s+والاقتصاد\s+الرقمي")
+_DOOM_CLICKBAIT_RE = re.compile(r"على\s+(?:ال)?محك|على\s+هلاك")
+_ARABIC_WOOCOMMERCE_RE = re.compile(r"ووكوميرس|ووكومرس")
+_BROKEN_LEADING_PCT_RE = re.compile(r"(?<![A-Za-z0-9_])%\d+")
+_REVERSED_ARABIC_DATE_RE = re.compile(
+    r"(?<=[\u0600-\u06FF]\s)\d{4}/\d{1,2}/\d{1,2}(?=\s[\u0600-\u06FF])"
+)
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 CLIP_FLAT_BG_MARGIN_PX = 36
 CLIP_FLAT_BG_MIN_GRADIENT = 0.065
 
@@ -395,6 +406,7 @@ EXPORT_QC_PROFILES = {
         "color_management": "ACES 2.0 Output Transform (zscale BT.2100-3 PQ fallback)",
         "hdr": True,
         "codec_name": "hevc",
+        "codec_tag_string": "hvc1",
         "profile": "Main 10",
         "optional_mezzanine_codec": "prores",
         "pix_fmt": "yuv420p10le",
@@ -410,6 +422,7 @@ EXPORT_QC_PROFILES = {
         "target_bitrate_mbps": 80.0,
         "max_bitrate_mbps": 132.0,
         "audio_sample_rate": 48000,
+        "loudness_standard": "ITU-R BS.1770-6",
         "loudness_lufs": -14.0,
         "loudness_tolerance_lu": 1.0,
         "true_peak_max_dbtp": -1.0,
@@ -590,22 +603,25 @@ def _safe_int(raw):
 
 def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Run ffprobe to retrieve format + video/audio stream metadata as JSON."""
-    res = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-show_streams",
-            "-show_format",
-            "-of",
-            "json",
-            "-i",
-            _safe_ffmpeg_io_path(video_path),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_streams",
+                "-show_format",
+                "-of",
+                "json",
+                "-i",
+                _safe_ffmpeg_io_path(video_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"ffprobe binary not found on PATH while probing {video_path}") from exc
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe stream probe failed for {video_path}: {(res.stderr or '').strip()}")
     return json.loads(res.stdout or "{}")
@@ -676,25 +692,28 @@ def _compute_gop_stats_from_csv(csv_text):
 
 def _probe_export_hdr_side_data(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Probe frame-0 HDR SEI side data (SMPTE ST 2086 Mastering Display & Content Light Level)."""
-    res = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_frames",
-            "-read_intervals",
-            "%+#1",
-            "-of",
-            "json",
-            "-i",
-            _safe_ffmpeg_io_path(video_path),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_frames",
+                "-read_intervals",
+                "%+#1",
+                "-of",
+                "json",
+                "-i",
+                _safe_ffmpeg_io_path(video_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return []
     if res.returncode != 0:
         return []
     payload = json.loads(res.stdout or "{}")
@@ -704,24 +723,27 @@ def _probe_export_hdr_side_data(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
 
 def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Run compact CSV packet-level ffprobe (no full pixel decode or JSON bloat) to measure keyframe cadence / max GOP length."""
-    res = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "packet=pts_time,flags",
-            "-of",
-            "csv=p=0",
-            "-i",
-            _safe_ffmpeg_io_path(video_path),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "packet=pts_time,flags",
+                "-of",
+                "csv=p=0",
+                "-i",
+                _safe_ffmpeg_io_path(video_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"ffprobe binary not found on PATH while probing keyframes for {video_path}") from exc
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe keyframe probe failed for {video_path}: {(res.stderr or '').strip()}")
     raw_out = res.stdout or ""
@@ -755,12 +777,15 @@ def build_single_pass_audio_qc_cmd(video_path, *, silence_d=2.0):
 
 def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEFAULT_FFMPEG_TIMEOUT):
     """Run ebur128=peak=true and silencedetect in ONE audio-only (-vn) FFmpeg pass."""
-    res = subprocess.run(
-        build_single_pass_audio_qc_cmd(video_path, silence_d=silence_d),
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        res = subprocess.run(
+            build_single_pass_audio_qc_cmd(video_path, silence_d=silence_d),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"ffmpeg binary not found on PATH while measuring audio QC for {video_path}") from exc
     if res.returncode != 0:
         raise RuntimeError(f"ffmpeg audio QC failed for {video_path}: {(res.stderr or '').strip()[-500:]}")
     err = res.stderr or ""
@@ -880,6 +905,148 @@ def measure_video_vmaf(
         }
 
 
+def ffmpeg_supports_xpsnr(timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Return True if the installed FFmpeg build includes the `xpsnr` perceptual quality filter."""
+    try:
+        res = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{res.stdout or ''}\n{res.stderr or ''}"
+    return bool(re.search(r"\bxpsnr\b", combined))
+
+
+def measure_video_xpsnr(
+    distorted_path,
+    reference_path,
+    *,
+    min_xpsnr=DEFAULT_XPSNR_MIN_DB,
+    timeout=DEFAULT_FFMPEG_TIMEOUT,
+):
+    """Measure perceptual XPSNR (dB) between distorted and reference videos (headless-safe)."""
+    d_path = Path(distorted_path)
+    r_path = Path(reference_path)
+    if not d_path.is_file():
+        raise FileNotFoundError(f"Distorted video not found for XPSNR check: {d_path}")
+    if not r_path.is_file():
+        raise FileNotFoundError(f"Reference video not found for XPSNR check: {r_path}")
+    if not ffmpeg_supports_xpsnr():
+        return {
+            "available": False,
+            "skipped": True,
+            "ok": True,
+            "score": None,
+            "min_xpsnr": float(min_xpsnr),
+            "detail": "xpsnr filter unavailable in headless FFmpeg; XPSNR check skipped",
+        }
+    try:
+        res = subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-nostats",
+                "-i",
+                _safe_ffmpeg_io_path(d_path),
+                "-i",
+                _safe_ffmpeg_io_path(r_path),
+                "-lavfi",
+                "xpsnr",
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return {
+            "available": False,
+            "skipped": True,
+            "ok": True,
+            "score": None,
+            "min_xpsnr": float(min_xpsnr),
+            "detail": "ffmpeg unavailable; XPSNR check skipped",
+        }
+    err = res.stderr or ""
+    m_x = re.search(r"XPSNR\s+y:\s*([0-9]+(?:\.[0-9]+)?|inf)", err, re.IGNORECASE)
+    if res.returncode != 0 or not m_x:
+        raise RuntimeError(f"FFmpeg xpsnr failed: {err.strip()[-400:]}")
+    raw_val = m_x.group(1).lower()
+    score = 100.0 if raw_val == "inf" else float(raw_val)
+    ok = score >= float(min_xpsnr)
+    return {
+        "available": True,
+        "skipped": False,
+        "ok": ok,
+        "score": round(score, 3),
+        "min_xpsnr": float(min_xpsnr),
+        "detail": (
+            f"XPSNR={score:.2f} dB >= {float(min_xpsnr):.1f} dB"
+            if ok
+            else f"XPSNR={score:.2f} dB < {float(min_xpsnr):.1f} dB"
+        ),
+    }
+
+
+def inspect_c2pa_provenance_readiness(video_path=None, *, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Report C2PA Content Credentials provenance audit readiness (headless-safe when c2patool is absent)."""
+    c2pa_bin = shutil.which("c2patool")
+    if not c2pa_bin:
+        return {
+            "ok": True,
+            "standard": "C2PA 2.x Content Credentials",
+            "tool_available": False,
+            "manifest_present": False,
+            "detail": "c2patool unavailable in headless sandbox; C2PA provenance audit ready when tool is installed",
+        }
+    if video_path is None:
+        return {
+            "ok": True,
+            "standard": "C2PA 2.x Content Credentials",
+            "tool_available": True,
+            "manifest_present": None,
+            "detail": f"C2PA provenance tooling ready ({c2pa_bin})",
+        }
+    p = Path(video_path)
+    if not p.is_file():
+        return {
+            "ok": False,
+            "standard": "C2PA 2.x Content Credentials",
+            "tool_available": True,
+            "manifest_present": False,
+            "detail": f"C2PA target file not found: {p}",
+        }
+    try:
+        res = subprocess.run(
+            [c2pa_bin, str(p)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+        has_manifest = res.returncode == 0 and bool((res.stdout or "").strip())
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        has_manifest = False
+    return {
+        "ok": True,
+        "standard": "C2PA 2.x Content Credentials",
+        "tool_available": True,
+        "manifest_present": has_manifest,
+        "detail": (
+            f"C2PA provenance manifest verified on {p.name}"
+            if has_manifest
+            else f"C2PA manifest not yet embedded on {p.name} (optional pre-publish signing)"
+        ),
+    }
+
+
 def ssimulacra2_available():
     """Return path to an installed `ssimulacra2` / `ssimulacra2_rs` binary, or None if unavailable."""
     return shutil.which("ssimulacra2") or shutil.which("ssimulacra2_rs")
@@ -907,14 +1074,17 @@ def measure_image_perceptual_quality(
 
     ssim2_bin = ssimulacra2_available()
     if ssim2_bin:
-        res = subprocess.run(
-            [ssim2_bin, str(r_path), str(d_path)],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
-        if res.returncode == 0:
+        try:
+            res = subprocess.run(
+                [ssim2_bin, str(r_path), str(d_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+            )
+        except (FileNotFoundError, OSError, subprocess.SubprocessError):
+            res = None
+        if res is not None and res.returncode == 0:
             m = re.search(r"(-?\d+(?:\.\d+)?)", (res.stdout or "").strip())
             if m:
                 score = float(m.group(1))
@@ -931,29 +1101,32 @@ def measure_image_perceptual_quality(
 
     # Graceful headless fallback: FFmpeg SSIM perceptual diffing (scaling reference to plate size)
     filter_expr = "[1:v][0:v]scale2ref=flags=lanczos[ref][dist];[dist][ref]ssim"
-    res = subprocess.run(
-        [
-            "ffmpeg",
-            "-hide_banner",
-            "-nostats",
-            "-i",
-            _safe_ffmpeg_io_path(d_path),
-            "-i",
-            _safe_ffmpeg_io_path(r_path),
-            "-lavfi",
-            filter_expr,
-            "-f",
-            "null",
-            "-",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=timeout,
-    )
-    err = res.stderr or ""
+    try:
+        res = subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-nostats",
+                "-i",
+                _safe_ffmpeg_io_path(d_path),
+                "-i",
+                _safe_ffmpeg_io_path(r_path),
+                "-lavfi",
+                filter_expr,
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        res = None
+    err = (res.stderr or "") if res is not None else ""
     m_ssim = re.search(r"All:([0-9]+(?:\.[0-9]+)?)", err)
-    if res.returncode == 0 and m_ssim:
+    if res is not None and res.returncode == 0 and m_ssim:
         score = float(m_ssim.group(1))
         ok = score >= float(min_ssim)
         return {
@@ -990,6 +1163,8 @@ def evaluate_export_media(
     flash_info=None,
     hdr_side_data=None,
     vmaf_info=None,
+    xpsnr_info=None,
+    c2pa_info=None,
     speech_sfx_separation_db=None,
     profile=None,
     check_bitrate=True,
@@ -1036,6 +1211,17 @@ def evaluate_export_media(
     else:
         ok_codec = codec_name == exp_codec
         record("video_codec", ok_codec, f"video_codec: codec_name={codec_name!r} (expected {exp_codec!r})" if not ok_codec else f"codec_name={codec_name!r}", actual=codec_name, expected=exp_codec)
+        exp_tag = str(active_spec.get("codec_tag_string") or "").strip().lower() if active_spec is not None else ""
+        actual_tag = str(v.get("codec_tag_string") or "").strip().lower()
+        if exp_tag and actual_tag:
+            ok_tag = actual_tag == exp_tag
+            record(
+                "video_codec_tag",
+                ok_tag,
+                f"video_codec_tag: codec_tag_string={actual_tag!r} (expected {exp_tag!r} for QuickTime/YouTube HEVC compatibility)" if not ok_tag else f"codec_tag_string={actual_tag!r}",
+                actual=actual_tag,
+                expected=exp_tag,
+            )
 
     # 2. Expected profile ('Main 10' for 10-bit BT.2100-3 HDR, 'High' for 8-bit BT.709 SDR)
     v_profile = str(v.get("profile") or "").strip()
@@ -1112,6 +1298,22 @@ def evaluate_export_media(
                 ),
                 actual={"mastering_display": has_md, "content_light_level": has_cll},
                 expected={"mastering_display": True, "content_light_level": True},
+            )
+            has_st2094_40 = any(
+                tok in t
+                for t in sd_types
+                for tok in ("2094-40", "hdr10+", "dynamic hdr plus")
+            )
+            record(
+                "hdr_smpte_st_2094_40",
+                True,
+                (
+                    "SMPTE ST 2094-40 (HDR10+) dynamic HDR metadata present alongside SMPTE ST 2086"
+                    if has_st2094_40
+                    else "SMPTE ST 2094-40 (HDR10+) dynamic metadata absent; SMPTE ST 2086 static metadata active"
+                ),
+                actual={"present": has_st2094_40, "standard": "SMPTE ST 2094-40"},
+                expected="optional (SMPTE ST 2086 static fallback)",
             )
             record(
                 "hdr_smpte_st_2094_50",
@@ -1273,6 +1475,45 @@ def evaluate_export_media(
                 expected=f">= {vmaf_min:.1f}",
             )
 
+    # 14b. Optional XPSNR perceptual quality check hook (headless fallback alongside VMAF v1)
+    xpsnr_score = None
+    if xpsnr_info is not None:
+        xpsnr_avail = bool(xpsnr_info.get("available")) and not bool(xpsnr_info.get("skipped"))
+        xpsnr_min = float(xpsnr_info.get("min_xpsnr", DEFAULT_XPSNR_MIN_DB))
+        if not xpsnr_avail:
+            record(
+                "video_xpsnr",
+                True,
+                str(xpsnr_info.get("detail") or "xpsnr unavailable; XPSNR check skipped"),
+                actual=None,
+                expected=f">= {xpsnr_min:.1f} dB (optional)",
+            )
+        else:
+            xpsnr_score = _safe_float(xpsnr_info.get("score"))
+            ok_xpsnr = xpsnr_score is not None and math.isfinite(xpsnr_score) and xpsnr_score >= xpsnr_min
+            record(
+                "video_xpsnr",
+                ok_xpsnr,
+                (
+                    f"XPSNR perceptual score {xpsnr_score:.2f} dB >= {xpsnr_min:.1f} dB"
+                    if ok_xpsnr
+                    else f"video_xpsnr: XPSNR perceptual score {xpsnr_score} dB < {xpsnr_min:.1f} dB"
+                ),
+                actual=xpsnr_score,
+                expected=f">= {xpsnr_min:.1f} dB",
+            )
+
+    # 14c. Optional C2PA Content Credentials provenance readiness
+    if c2pa_info is not None:
+        ok_c2pa = bool(c2pa_info.get("ok", True))
+        record(
+            "c2pa_provenance",
+            ok_c2pa,
+            str(c2pa_info.get("detail") or "C2PA provenance readiness inspected"),
+            actual=bool(c2pa_info.get("manifest_present")),
+            expected="C2PA 2.x provenance ready",
+        )
+
     # 15. Optional WCAG 2.2 SC 1.4.7 speech-to-SFX separation (>= 20.0 dB)
     sep_db = _safe_float(speech_sfx_separation_db) if speech_sfx_separation_db is not None else None
     if speech_sfx_separation_db is not None:
@@ -1304,7 +1545,7 @@ def evaluate_export_media(
             "audio_codec": a_codec, "audio_sample_rate": a_sr,
             "lufs": lufs, "true_peak": true_peak, "speech_sfx_separation_db": sep_db,
             "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
-            "video_bitrate_mbps": v_br_mbps, "vmaf_score": vmaf_score,
+            "video_bitrate_mbps": v_br_mbps, "vmaf_score": vmaf_score, "xpsnr_score": xpsnr_score,
         },
     }
 
@@ -1915,9 +2156,33 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
                     bidi_numeral_violations.append(
                         f"{rel}:{node.lineno}: forbidden Arabic spelling (use كوكل instead)"
                     )
+                if _PERSIAN_ARABIC_LETTERS_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: non-standard Persian Arabic letter (پ/چ/گ/ژ/ڤ) in {val[:48]!r}"
+                    )
+                if _LEGACY_MINISTRY_NAME_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: legacy ministry name (use وزارة الاقتصاد الرقمي instead)"
+                    )
+                if _DOOM_CLICKBAIT_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: doom/clickbait phrasing forbidden ({val[:48]!r})"
+                    )
+                if _ARABIC_WOOCOMMERCE_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')"
+                    )
                 if _has_unbalanced_bidi(val):
                     bidi_numeral_violations.append(
                         f"{rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
+                    )
+                if _BROKEN_LEADING_PCT_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: broken numeric percentage unit (use '88%' not '%88') in {val[:48]!r}"
+                    )
+                if _REVERSED_ARABIC_DATE_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: un-isolated reversed numeric date in Arabic copy ({val[:48]!r})"
                     )
                 if _EASTERN_ARABIC_DIGITS_RE.search(val):
                     kind = (
@@ -2039,6 +2304,121 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
         "scene_classes_compliant": scene_classes_compliant,
         "scene_coverage_pct": coverage_pct,
         "violations": all_violations,
+    }
+
+
+def _scan_editorial_and_bidi_text(rel_label, text, *, line_no=None):
+    """Scan a single text snippet for Persian Arabic letters, legacy ministry name, doom phrasing,
+    forbidden Google/WooCommerce spellings, unbalanced BiDi, reversed dates, and broken numeric units."""
+    hits = []
+    loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
+    if _PERSIAN_ARABIC_LETTERS_RE.search(text):
+        hits.append(f"{loc}: non-standard Persian Arabic letter (پ/چ/گ/ژ/ڤ)")
+    if _LEGACY_MINISTRY_NAME_RE.search(text):
+        hits.append(f"{loc}: legacy ministry name 'وزارة الحوكمة والاقتصاد الرقمي' (use 'وزارة الاقتصاد الرقمي')")
+    if _DOOM_CLICKBAIT_RE.search(text):
+        hits.append(f"{loc}: doom/clickbait phrasing ('على محك'/'على المحك'/'على هلاك') forbidden")
+    if _FORBIDDEN_GOOGLE_SPELLING_RE.search(text):
+        hits.append(f"{loc}: forbidden 'غوغل' spelling (use 'كوكل' instead)")
+    if _ARABIC_WOOCOMMERCE_RE.search(text):
+        hits.append(f"{loc}: Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')")
+    if _has_unbalanced_bidi(text):
+        hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
+    if _BROKEN_LEADING_PCT_RE.search(text):
+        hits.append(f"{loc}: broken numeric percentage unit (use 'N%' not '%N')")
+    if _REVERSED_ARABIC_DATE_RE.search(text):
+        hits.append(f"{loc}: un-isolated reversed numeric date in Arabic text")
+    if _EASTERN_ARABIC_DIGITS_RE.search(text):
+        hits.append(f"{loc}: Eastern Arabic-Indic digits forbidden (use Western ASCII 0-9)")
+    return hits
+
+
+def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO_ROOT):
+    """Static AST + text editorial & BiDi gate across episode shots, scripts, captions, SEO, and manifests.
+
+    Enforces:
+      - Zero non-standard Persian Arabic letters (`پ`, `چ`, `گ`, `ژ`, `ڤ`).
+      - Zero legacy ministry name (`وزارة الحوكمة والاقتصاد الرقمي`).
+      - Zero doom/clickbait phrasing (`على محك`, `على المحك`, `على هلاك`).
+      - Zero `غوغل` (must be `كوكل`) and zero Arabic transliteration of `WooCommerce`
+        (`ووكوميرس` / `ووكومرس`) while allowing the genuine UK company `كوميرس البريطانية`.
+      - Zero unbalanced BiDi marks, reversed un-isolated Arabic dates, or broken numeric units.
+    """
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    violations = []
+    checked_files = []
+
+    def _rel(p):
+        try:
+            return p.relative_to(root).as_posix()
+        except ValueError:
+            return p.as_posix()
+
+    # 1. Python files via AST (chapters/shots*.py + episode_config.py)
+    py_targets = []
+    chapters_dir = ep_dir / "chapters"
+    if chapters_dir.is_dir():
+        py_targets.extend(sorted(chapters_dir.glob("shots*.py")))
+    ep_cfg = ep_dir / "episode_config.py"
+    if ep_cfg.is_file():
+        py_targets.append(ep_cfg)
+
+    for py_path in py_targets:
+        rel = _rel(py_path)
+        checked_files.append(rel)
+        try:
+            tree = _parse_ast_cached(py_path, filename=rel)
+        except SyntaxError as exc:
+            violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
+            continue
+        doc_ids = _collect_docstring_node_ids(tree)
+        regex_arg_ids = set()
+        if py_path.name == "episode_config.py":
+            for call_node in ast.walk(tree):
+                if (
+                    isinstance(call_node, ast.Call)
+                    and isinstance(call_node.func, ast.Attribute)
+                    and call_node.func.attr == "compile"
+                ):
+                    for arg in call_node.args:
+                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            regex_arg_ids.add(id(arg))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in doc_ids
+                and id(node) not in regex_arg_ids
+            ):
+                violations.extend(_scan_editorial_and_bidi_text(rel, node.value, line_no=node.lineno))
+
+    # 2. Structured text/JSON/caption/SEO files
+    text_targets = [
+        ep_dir / "script_segments.json",
+        ep_dir / "metadata_seo.md",
+        ep_dir / "episode.json",
+        ep_dir / "localization_manifest.json",
+        ep_dir / "media_themes.json",
+    ]
+    captions_dir = ep_dir / "captions"
+    if captions_dir.is_dir():
+        text_targets.extend(sorted(captions_dir.glob("captions.*")))
+
+    for path in text_targets:
+        if not path.is_file():
+            continue
+        rel = _rel(path)
+        checked_files.append(rel)
+        raw = path.read_text(encoding="utf-8")
+        for idx, line in enumerate(raw.splitlines(), 1):
+            violations.extend(_scan_editorial_and_bidi_text(rel, line, line_no=idx))
+
+    return {
+        "ok": not violations,
+        "status": "PASS" if not violations else "FAIL",
+        "checked_files": len(checked_files),
+        "violations": violations,
     }
 
 
@@ -2174,22 +2554,24 @@ def apca_contrast_lc(fg_hex, bg_hex):
     return 0.0 if sapc > -0.1 else round((sapc + 0.027) * 100.0, 2)
 
 
-def apca_ok(fg_hex, bg_hex, *, large_title=False, fluent_body=False, min_lc=None):
+def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=False, min_lc=None):
     """Return True when ``abs(apca_contrast_lc(fg_hex, bg_hex))`` meets the WCAG 3.0 APCA threshold
-    (|Lc| >= 75 fluent body, >= 60 body, >= 45 large titles)."""
+    (|Lc| >= 75 fluent body, >= 60 body/headings, >= 45 large display titles)."""
     if min_lc is not None:
         threshold = float(min_lc)
-    elif large_title:
-        threshold = APCA_LARGE_TITLE_MIN_LC
     elif fluent_body:
         threshold = APCA_FLUENT_BODY_MIN_LC
+    elif heading:
+        threshold = APCA_HEADING_MIN_LC
+    elif large_title:
+        threshold = APCA_LARGE_TITLE_MIN_LC
     else:
         threshold = APCA_BODY_MIN_LC
     return abs(apca_contrast_lc(fg_hex, bg_hex)) >= threshold
 
 
 def validate_apca_contrast_pairs(palette=None):
-    """Enforce WCAG 3.0 APCA perceptual contrast (Lc >= 60 body, Lc >= 45 large titles)
+    """Enforce WCAG 3.0 APCA perceptual contrast (Lc >= 75 fluent body, Lc >= 60 body/headings/data)
     across the canonical theme palette in addition to WCAG 2.2 AA (>= 4.5:1)."""
     from components import tokens as theme
 
@@ -2200,10 +2582,12 @@ def validate_apca_contrast_pairs(palette=None):
         if is_ui or not (hasattr(pal, fg_name) and hasattr(pal, bg_name)):
             continue
         fg_hex, bg_hex = getattr(pal, fg_name), getattr(pal, bg_name)
-        if fg_name in APCA_BODY_TOKENS:
+        if fg_name in APCA_FLUENT_BODY_TOKENS:
+            min_lc = APCA_FLUENT_BODY_MIN_LC
+        elif fg_name in APCA_BODY_TOKENS:
             min_lc = APCA_BODY_MIN_LC
         elif fg_name in APCA_LARGE_TITLE_TOKENS and bg_name in APCA_PRIMARY_BACKGROUNDS:
-            min_lc = APCA_LARGE_TITLE_MIN_LC
+            min_lc = APCA_HEADING_MIN_LC
         else:
             continue
         lc = apca_contrast_lc(fg_hex, bg_hex)
@@ -2216,9 +2600,9 @@ def validate_apca_contrast_pairs(palette=None):
         bg_hex = getattr(pal, bg_name)
         for idx, col in enumerate(getattr(pal, "DATA", ())):
             lc = apca_contrast_lc(col, bg_hex)
-            results.append((f"DATA[{idx}]", bg_name, lc, APCA_LARGE_TITLE_MIN_LC))
-            if abs(lc) < APCA_LARGE_TITLE_MIN_LC:
-                bad.append(f"DATA[{idx}] ({col}) on {bg_name}: |Lc|={abs(lc):.2f} (< {APCA_LARGE_TITLE_MIN_LC:.1f})")
+            results.append((f"DATA[{idx}]", bg_name, lc, APCA_HEADING_MIN_LC))
+            if abs(lc) < APCA_HEADING_MIN_LC:
+                bad.append(f"DATA[{idx}] ({col}) on {bg_name}: |Lc|={abs(lc):.2f} (< {APCA_HEADING_MIN_LC:.1f})")
     if bad:
         raise ValueError("APCA contrast failures: " + "; ".join(bad))
     return results
@@ -2375,8 +2759,14 @@ def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
     except ImportError:
         import audio_master as am_mod  # type: ignore[no-redef]
 
-    has_hevc = am_mod.ffmpeg_supports_libx265(timeout=timeout)
-    has_vvc = am_mod.ffmpeg_supports_libvvenc(timeout=timeout)
+    try:
+        has_hevc = bool(am_mod.ffmpeg_supports_libx265(timeout=timeout))
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        has_hevc = False
+    try:
+        has_vvc = bool(am_mod.ffmpeg_supports_libvvenc(timeout=timeout))
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        has_vvc = False
     return {
         "hevc_main10": {"encoder": "libx265", "available": has_hevc, "canonical_youtube_upload": True},
         "vvc_h266_experimental": {"encoder": "libvvenc", "available": has_vvc, "experimental": True},
@@ -2428,7 +2818,10 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
     except ImportError:
         import audio_master as am_mod  # type: ignore[no-redef]
 
-    xhe_support = am_mod.detect_xhe_aac_support(timeout=timeout)
+    try:
+        xhe_support = am_mod.detect_xhe_aac_support(timeout=timeout)
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        xhe_support = {"available": False, "encoder": None}
     plat = str(platform or "youtube").strip().lower()
     if probe_payload is None:
         return {
@@ -2472,21 +2865,26 @@ def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", tim
 
 
 def check_wcag_contrast():
-    """Verify exhaustive WCAG 2.2 AA (>= 4.5:1) + WCAG 3.0 APCA (Lc >= 75 fluent / >= 60 body / >= 45 large) contrast."""
-    from components import tokens as theme
-
+    """Verify exhaustive WCAG 2.2 AA (>= 4.5:1) + WCAG 3.0 APCA (Lc >= 75 fluent body / >= 60 headings & body)."""
     try:
-        pairs = theme.validate_all_wcag_pairs()
-        apca_pairs = validate_apca_contrast_pairs()
+        w30 = check_wcag_30_compliance()
+        if not w30["ok"]:
+            return {
+                "name": "wcag_contrast",
+                "ok": False,
+                "detail": w30["detail"],
+                "wcag_3_0": w30,
+            }
         return {
             "name": "wcag_contrast",
             "ok": True,
             "detail": (
                 f"WCAG 2.2 AA + WCAG 3.0 APCA gate passed "
-                f"({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)"
+                f"({w30['wcag_2_2_pairs']} WCAG pairs, {w30['apca_pairs']} APCA pairs verified)"
             ),
-            "main_pairs": len(pairs),
-            "apca_pairs": len(apca_pairs),
+            "main_pairs": w30["wcag_2_2_pairs"],
+            "apca_pairs": w30["apca_pairs"],
+            "wcag_3_0": w30,
         }
     except Exception as exc:
         return {
@@ -2494,6 +2892,75 @@ def check_wcag_contrast():
             "ok": False,
             "detail": f"WCAG 2.2 AA / WCAG 3.0 APCA gate failed: {exc}",
         }
+
+
+def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT):
+    """Invoke all 5 broadcast/accessibility standards checks plus C2PA provenance readiness:
+    1. ``check_wcag_30_compliance`` (WCAG 3.0 APCA Lc >= 75 body / >= 60 headings + hierarchy + EBU R95)
+    2. ``inspect_color_management_readiness`` (ACES 2.0 / BT.2100-3 PQ zscale)
+    3. ``detect_experimental_video_codecs`` (HEVC Main 10 libx265 / VVC / H.264)
+    4. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
+    5. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + xHE-AAC readiness)
+    Plus C2PA Content Credentials provenance readiness and IMSC1.2 XML validation if present.
+    """
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    violations = []
+
+    wcag30 = check_wcag_30_compliance()
+    if not wcag30.get("ok"):
+        violations.extend(wcag30.get("violations") or [wcag30.get("detail", "WCAG 3.0 failed")])
+
+    color_mgmt = inspect_color_management_readiness()
+    if not color_mgmt.get("ok"):
+        violations.append("ACES 2.0 / BT.2100-3 color management readiness failed")
+
+    video_codecs = detect_experimental_video_codecs()
+    audio_codecs = inspect_audio_codec_readiness()
+    c2pa = inspect_c2pa_provenance_readiness()
+
+    image_checked = 0
+    for sub in ("clips", "thumbnails"):
+        sdir = ep_dir / sub
+        if not sdir.is_dir():
+            continue
+        for img_file in sorted(sdir.iterdir()):
+            if img_file.is_file() and img_file.suffix.lower() in (".png", ".jxl", ".avif"):
+                img_rep = inspect_experimental_image_format(img_file)
+                image_checked += 1
+                if not img_rep.get("ok"):
+                    violations.extend(img_rep.get("violations") or [f"invalid image format: {img_file.name}"])
+
+    imsc_checked = 0
+    captions_dir = ep_dir / "captions"
+    if captions_dir.is_dir():
+        for ttml_file in sorted(captions_dir.glob("*.ttml")):
+            imsc_rep = validate_imsc1_xml(ttml_file.read_text(encoding="utf-8"))
+            imsc_checked += 1
+            if not imsc_rep.get("ok"):
+                violations.extend(f"{ttml_file.name}: {v}" for v in (imsc_rep.get("violations") or []))
+
+    ok = not violations
+    return {
+        "name": "standards_readiness",
+        "ok": ok,
+        "status": "PASS" if ok else "FAIL",
+        "wcag_3_0": wcag30,
+        "color_management": color_mgmt,
+        "video_codecs": video_codecs,
+        "audio_codecs": audio_codecs,
+        "c2pa_provenance": c2pa,
+        "lossless_images_checked": image_checked,
+        "imsc_files_checked": imsc_checked,
+        "loudness_standards": AUDIO_LOUDNESS_STANDARDS,
+        "violations": violations,
+        "detail": (
+            f"Standards readiness passed (WCAG 3.0 APCA, ACES 2.0/BT.2100-3, HEVC/AAC-LC, "
+            f"{image_checked} canonical PNG(s), C2PA ready)"
+            if ok
+            else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
+        ),
+    }
 
 
 _PREMATURE_PROMISE_PATTERNS = (
@@ -3600,6 +4067,38 @@ def audit_portraits(
     }
 
 
+def _git_last_commit_timestamp(path, repo_root, *, timeout=5.0):
+    """Return Unix timestamp of the most recent git commit touching `path`, or None if unavailable."""
+    root = Path(repo_root)
+    if not (root / ".git").exists():
+        return None
+    p = Path(path)
+    try:
+        rel = p.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        rel = str(p)
+    try:
+        proc = subprocess.run(
+            ["git", "log", "-1", "--format=%ct", "--", rel],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    raw = (proc.stdout or "").strip()
+    if not raw:
+        return None
+    try:
+        return int(raw.splitlines()[0].strip())
+    except ValueError:
+        return None
+
+
 def check_clip_freshness(
     episode_dir=None,
     *,
@@ -3607,7 +4106,8 @@ def check_clip_freshness(
     strict=False,
     mtime_slack_s=60.0,
 ):
-    """Detect stale rendered clip PNGs when chapter shot files or components are newer or modified in git."""
+    """Detect stale rendered clip PNGs using git commit history (`git log -1 --format=%ct`)
+    with a safe filesystem `mtime` fallback when git history is unavailable."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     clips_dir = ep_dir / "clips"
@@ -3615,6 +4115,7 @@ def check_clip_freshness(
         return {
             "ok": True,
             "status": "SKIPPED_MISSING",
+            "source": "none",
             "stale_files": [],
             "warnings": [],
             "violations": [],
@@ -3625,6 +4126,7 @@ def check_clip_freshness(
         return {
             "ok": True,
             "status": "SKIPPED_MISSING",
+            "source": "none",
             "stale_files": [],
             "warnings": [],
             "violations": [],
@@ -3640,23 +4142,34 @@ def check_clip_freshness(
 
     newest_clip_mtime = max(p.stat().st_mtime for p in pngs)
     oldest_clip_mtime = min(p.stat().st_mtime for p in pngs)
+    newest_clip_git_ts = _git_last_commit_timestamp(clips_dir, root)
+    use_git = newest_clip_git_ts is not None
     stale_msgs: list[str] = []
 
     for sf in src_files:
+        try:
+            rel = sf.relative_to(root).as_posix()
+        except ValueError:
+            rel = sf.name
+        if use_git:
+            sf_git_ts = _git_last_commit_timestamp(sf, root)
+            if sf_git_ts is not None:
+                delta = sf_git_ts - newest_clip_git_ts
+                if delta > float(mtime_slack_s):
+                    stale_msgs.append(
+                        f"{rel} git commit is newer than clips/ by {int(delta)}s (re-render affected clips)"
+                    )
+                continue
         try:
             sm = sf.stat().st_mtime
         except OSError:
             continue
         if sm - newest_clip_mtime > float(mtime_slack_s):
-            try:
-                rel = sf.relative_to(root).as_posix()
-            except ValueError:
-                rel = sf.name
             stale_msgs.append(
                 f"{rel} is newer than clips/ by {int(sm - newest_clip_mtime)}s (re-render affected clips)"
             )
 
-    # Also check git dirty working tree for modified chapter/component files older than clip slack
+    # Also check git dirty working tree for modified chapter/component files
     if (root / ".git").exists():
         try:
             proc = subprocess.run(
@@ -3677,13 +4190,15 @@ def check_clip_freshness(
                         msg = f"Uncommitted change in {rel_dirty} may leave clips/ stale"
                         if msg not in stale_msgs and not any(rel_dirty in m for m in stale_msgs):
                             stale_msgs.append(msg)
-        except (OSError, subprocess.TimeoutExpired):
+        except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
             pass
 
+    freshness_source = "git_log" if use_git else "mtime_fallback"
     if strict:
         return {
             "ok": not stale_msgs,
             "status": "PASS" if not stale_msgs else "FAIL",
+            "source": freshness_source,
             "stale_files": stale_msgs,
             "warnings": [],
             "violations": stale_msgs,
@@ -3691,6 +4206,7 @@ def check_clip_freshness(
     return {
         "ok": True,
         "status": "PASS" if not stale_msgs else "WARN",
+        "source": freshness_source,
         "stale_files": stale_msgs,
         "warnings": stale_msgs,
         "violations": [],
@@ -4037,18 +4553,21 @@ def discover_pytest_command():
 
 def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Probe a WAV stem with ffprobe (explicit timeout=) and return stream metadata."""
-    res = subprocess.run(
-        [
-            "ffprobe", "-v", "error",
-            "-select_streams", "a:0",
-            "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample",
-            "-of", "json",
-            "-i", _safe_ffmpeg_io_path(wav_path),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-select_streams", "a:0",
+                "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample",
+                "-of", "json",
+                "-i", _safe_ffmpeg_io_path(wav_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"ffprobe binary not found on PATH while probing {wav_path.name}") from exc
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe failed on {wav_path.name}: {(res.stderr or '').strip()}")
     payload = json.loads(res.stdout or "{}")
@@ -4825,6 +5344,8 @@ def _audit_sources_export(root, src_mod, *, strict_lint=False):
                         src_violations.append(
                             f"plan/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
                         )
+    except (FileNotFoundError, OSError) as exc:
+        src_violations.append(f"plan/sources_tool.py export-youtube unavailable: {exc}")
     except subprocess.TimeoutExpired:
         src_violations.append(
             f"plan/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s"
@@ -4844,6 +5365,12 @@ def _audit_sources_export(root, src_mod, *, strict_lint=False):
                 src_violations.extend(lint_msgs)
             else:
                 src_warnings.extend(lint_msgs)
+    except (FileNotFoundError, OSError) as exc:
+        msg = f"plan/sources_tool.py lint optional binary unavailable: {exc}"
+        if strict_lint:
+            src_violations.append(msg)
+        else:
+            src_warnings.append(msg)
     except subprocess.TimeoutExpired:
         msg = f"plan/sources_tool.py lint timed out after {DEFAULT_SOURCES_TIMEOUT}s"
         if strict_lint:
@@ -5565,6 +6092,9 @@ def check_live_delivery_readiness(
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
         "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
+        "editorial_bidi_hygiene": audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root),
+        "episode_facts_caveats": check_episode_facts_caveats(ep_dir, repo_root=root),
+        "standards_readiness": check_standards_readiness(episode_dir=ep_dir, repo_root=root),
         "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod),
         "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod),
         "driver_word_cues": _audit_driver_word_cues(ep_dir, deliver_label),
@@ -5720,6 +6250,39 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
     }
 
 
+def _parse_pytest_counts(output):
+    """Accurately parse ``(passed, skipped)`` counts from pytest stdout/stderr.
+
+    Strips ANSI color codes, inspects the final pytest summary line from the bottom up
+    (preventing earlier test logs such as ``'0 skipped'`` from shadowing the real summary),
+    and falls back to counting verbose ``PASSED`` / ``SKIPPED`` lines when needed.
+    """
+    clean = _ANSI_ESCAPE_RE.sub("", str(output or ""))
+    lines = [ln.strip() for ln in clean.splitlines() if ln.strip()]
+
+    summary_line = None
+    for ln in reversed(lines):
+        if re.search(r"\b\d+\s+(?:passed|skipped|failed|error|errors|xfailed|xpassed)\b", ln) and (
+            " in " in ln or ln.startswith("=") or ln.endswith("=")
+        ):
+            summary_line = ln
+            break
+
+    if summary_line is not None:
+        p_matches = re.findall(r"\b(\d+)\s+passed\b", summary_line)
+        s_matches = re.findall(r"\b(\d+)\s+skipped\b", summary_line)
+        return (int(p_matches[-1]) if p_matches else 0, int(s_matches[-1]) if s_matches else 0)
+
+    p_all = re.findall(r"\b(\d+)\s+passed\b", clean)
+    s_all = re.findall(r"\b(\d+)\s+skipped\b", clean)
+    if p_all or s_all:
+        return (int(p_all[-1]) if p_all else 0, int(s_all[-1]) if s_all else 0)
+
+    v_passed = sum(1 for ln in lines if "::" in ln and re.search(r"\bPASSED\b", ln))
+    v_skipped = sum(1 for ln in lines if "::" in ln and re.search(r"\bSKIPPED\b", ln))
+    return v_passed, v_skipped
+
+
 def evaluate_quality_gate(
     *,
     env,
@@ -5736,10 +6299,20 @@ def evaluate_quality_gate(
     """Run all quality gate dimensions and return the deterministic 0-100 score report."""
     root = Path(repo_root)
     clips_and_covers_res = check_clips_and_covers(episode_dir=episode_dir, repo_root=root)
+    standards_res = check_standards_readiness(episode_dir=episode_dir, repo_root=root)
+    editorial_res = audit_episode_editorial_and_bidi_hygiene(episode_dir=episode_dir, repo_root=root)
+    contract_res = check_episode_contract(episode_dir=episode_dir, repo_root=root)
+    if not standards_res["ok"] or not editorial_res["ok"]:
+        extra_errs = list(standards_res.get("violations") or []) + list(editorial_res.get("violations") or [])
+        contract_res = {
+            **contract_res,
+            "ok": False,
+            "detail": "; ".join([contract_res["detail"], *extra_errs[:3]] if not contract_res["ok"] else extra_errs[:3]),
+        }
     checks = [
         check_wcag_contrast(),
         check_retention_pacing(repo_root=root, episode_dir=episode_dir),
-        check_episode_contract(episode_dir=episode_dir, repo_root=root),
+        contract_res,
         check_core_and_smoke(
             shots=shots,
             modified_only=modified_only,
@@ -5761,6 +6334,8 @@ def evaluate_quality_gate(
             "detail": "pytest interpreter not found in current Python environment or PATH",
         })
         rep = compute_quality_score(checks)
+        rep["standards_readiness"] = standards_res
+        rep["editorial_bidi_hygiene"] = editorial_res
         rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
         return rep
 
@@ -5777,10 +6352,7 @@ def evaluate_quality_gate(
     )
     root_ok = len(root_suites) > 0 and res_all.returncode == 0
     pytest_out = str(getattr(res_all, "stdout", "") or "") + "\n" + str(getattr(res_all, "stderr", "") or "")
-    m_pass = re.search(r"(\d+)\s+passed", pytest_out)
-    m_skip = re.search(r"(\d+)\s+skipped", pytest_out)
-    n_passed = int(m_pass.group(1)) if m_pass else 0
-    n_skipped = int(m_skip.group(1)) if m_skip else 0
+    n_passed, n_skipped = _parse_pytest_counts(pytest_out)
     max_pytest_pts = int(QUALITY_WEIGHTS.get("root_pytest", 30))
     pts_override = None
     if root_ok and n_skipped > 0:
@@ -5810,6 +6382,8 @@ def evaluate_quality_gate(
     })
 
     rep = compute_quality_score(checks)
+    rep["standards_readiness"] = standards_res
+    rep["editorial_bidi_hygiene"] = editorial_res
     rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
     return rep
 

@@ -309,7 +309,7 @@
   },
   "iraqi_dinar_bundles_crop": {
     "query": "Iraqi dinar banknotes currency",
-    "context_ar": "فلوسك على المحك — أموال وأوراق نقدية عراقية كثيرة (الدينار العراقي)",
+    "context_ar": "المال العام والميزانية — أموال وأوراق نقدية عراقية كثيرة (الدينار العراقي)",
     "motif": "finance",
     "accent": "GOLD",
     "transparent": false
