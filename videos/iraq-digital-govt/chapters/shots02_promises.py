@@ -20,7 +20,6 @@ from manim import (
     UP,
     Arc,
     Arrow,
-    Circle,
     Circumscribe,
     DashedLine,
     Dot,
@@ -250,9 +249,9 @@ def _build_iraqpass_phone() -> VGroup:
         stroke_color=teal_c,
         stroke_width=2.0,
     )
-    id_icon = _ch02_icon("fingerprint", GOLD, height=0.48)
     id_title = _ch02_lbl("عراق باس", max_width=2.55, color=GOLD, size=38, alignment="RIGHT")
-    id_row = rtl_row(id_icon, id_title, buff=0.18).align_to(id_bg, ORIGIN)
+    id_icon = _ch02_icon("fingerprint", GOLD, height=max(0.42, float(id_title.height) * 1.33))
+    id_row = rtl_row(id_icon, id_title, buff=0.14).align_to(id_bg, ORIGIN)
 
     scan_beam = Line(
         id_bg.get_left(),
@@ -787,8 +786,8 @@ class S12Total1048(ShotScene):
         paper_grp = VGroup(seg_paper, paper_txt)
         meter = rtl_row(elec_grp, paper_grp, buff=0.10)
 
-        # Architectural KPI strip with icons below the proportional bar
-        def _kpi_tile(val: str, lbl: str, ic_name: str, accent: str) -> VGroup:
+        # Clean typographic KPI strip below the proportional bar
+        def _kpi_tile(val: str, lbl: str, accent: str) -> VGroup:
             c = ui_color(accent, C.BG)
             box = RoundedRectangle(
                 corner_radius=0.16,
@@ -799,16 +798,14 @@ class S12Total1048(ShotScene):
                 stroke_color=c,
                 stroke_width=2.4,
             )
-            ic = _ch02_icon(ic_name, accent, height=0.42)
-            v = shot_bignum(val, size=48, color=text_color(c, C.BG))
-            top = rtl_row(ic, v, buff=0.18)
+            v = shot_bignum(val, size=50, color=text_color(c, C.BG))
             t = _ch02_lbl(lbl, max_width=3.10, color=C.CREAM, size=38, alignment="CENTER")
-            inner = VGroup(top, t).arrange(DOWN, buff=0.12).align_to(box, ORIGIN)
+            inner = VGroup(v, t).arrange(DOWN, buff=0.14).align_to(box, ORIGIN)
             return VGroup(box, inner)
 
-        k_tot = _kpi_tile("1,048", "الإجمالي", "list-check", GOLD)
-        k_el = _kpi_tile("591", "إلكتروني", "cpu-fill", TEAL)
-        k_pa = _kpi_tile("457", "ورقي", "file-earmark-text-fill", CORAL)
+        k_tot = _kpi_tile("1,048", "الإجمالي", GOLD)
+        k_el = _kpi_tile("591", "إلكتروني", TEAL)
+        k_pa = _kpi_tile("457", "ورقي", CORAL)
         kpi_row = rtl_row(k_tot, k_el, k_pa, buff=0.30)
 
         caveat_bar = _badge_pill("إعلان نيسان 2025 — مو عدد اليوم", CORAL, width=10.80, height=0.66, size=38)
@@ -866,7 +863,7 @@ class S13SameName(ShotScene):
             title_size=48,
         )
 
-        def _app_card(year: str, title: str, b1: str, b2: str, ic_name: str, accent: str) -> VGroup:
+        def _app_card(year: str, title: str, b1: str, b2: str, accent: str) -> VGroup:
             c = ui_color(accent, C.BG)
             bg = RoundedRectangle(
                 corner_radius=0.22,
@@ -877,34 +874,20 @@ class S13SameName(ShotScene):
                 stroke_color=c,
                 stroke_width=2.8,
             )
-            ic_box = RoundedRectangle(
-                corner_radius=0.14,
-                width=0.86,
-                height=0.86,
-                fill_color=c,
-                fill_opacity=0.20,
-                stroke_color=c,
-                stroke_width=2.0,
-            )
-            ic = _ch02_icon(ic_name, accent, height=0.46).align_to(ic_box, ORIGIN)
-            ic_grp = VGroup(ic_box, ic)
-            yr = shot_bignum(year, size=48, color=text_color(c, C.BG))
-            top = rtl_row(ic_grp, yr, buff=0.22)
+            yr = shot_bignum(year, size=52, color=text_color(c, C.BG))
             ttl = _ch02_lbl(title, max_width=4.20, color=c, size=38, alignment="RIGHT")
             rule = Line(ORIGIN, LEFT * 4.20, color=c, stroke_width=2.4, stroke_opacity=0.78)
             l1 = _ch02_bullet_line(b1, accent, 4.20, size=38)
             l2 = _ch02_bullet_line(b2, accent, 4.20, size=38)
-            inner = rtl_stack(top, ttl, rule, l1, l2, buff=0.18, aligned_edge=RIGHT).align_to(bg, ORIGIN)
+            inner = rtl_stack(yr, ttl, rule, l1, l2, buff=0.20, aligned_edge=RIGHT).align_to(bg, ORIGIN)
             return VGroup(bg, inner)
 
-        card_2026 = _app_card("2026", "الوزارة الجديدة", "تطبيق موحد", "بلا موعد إطلاق", "phone-fill", TEAL)
-        card_2021 = _app_card("2021", "وزارة الصحة", "فحوص كورونا", "شهادات تلقيح", "virus", GOLD)
+        card_2026 = _app_card("2026", "الوزارة الجديدة", "تطبيق موحد", "بلا موعد إطلاق", TEAL)
+        card_2021 = _app_card("2021", "وزارة الصحة", "فحوص كورونا", "شهادات تلقيح", GOLD)
 
-        # Central glowing icon collision hub
+        # Central uncircled collision warning icon
         col_c = ui_color(CORAL, C.BG)
-        hub_ring = Circle(radius=0.56, color=col_c, fill_color="#2A1024", fill_opacity=0.96, stroke_width=3.6)
-        hub_ic = _ch02_icon("exclamation-triangle-fill", CORAL, height=0.50).align_to(hub_ring, ORIGIN)
-        hub = VGroup(hub_ring, hub_ic)
+        hub = _ch02_icon("exclamation-triangle-fill", CORAL, height=0.76)
 
         row = rtl_row(card_2026, hub, card_2021, buff=0.34)
         beam_r = Arrow(card_2026.get_left(), hub.get_right(), color=ui_color(TEAL, C.BG), buff=0.05, stroke_width=4.0)
@@ -1315,39 +1298,35 @@ class S16DigitalDinar(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
-        # Clean animated 2-node Central Bank -> Ministry technical support diagram
+        # Clean animated 2-node Central Bank -> Ministry technical support diagram (zero forced icons)
         cbi_box = RoundedRectangle(
             corner_radius=0.18,
             width=2.92,
-            height=1.92,
+            height=1.64,
             fill_color="#1A1538",
             fill_opacity=0.95,
             stroke_color=gold_c,
             stroke_width=2.6,
         )
-        coin_ring = Circle(radius=0.34, color=gold_c, fill_color=gold_c, fill_opacity=0.20, stroke_width=2.6)
-        coin_ic = _ch02_icon("bank2", GOLD, height=0.32)
-        coin_badge = VGroup(coin_ring, coin_ic)
-        cbi_t1 = _ch02_scaled_lbl("البنك المركزي", max_width=2.68, color=GOLD, size=24, alignment="CENTER")
+        cbi_bar = Line(ORIGIN, LEFT * 1.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
+        cbi_t1 = _ch02_scaled_lbl("البنك المركزي", max_width=2.68, color=GOLD, size=25, alignment="CENTER")
         cbi_t2 = _ch02_scaled_lbl("إصدار العملة", max_width=2.68, color=C.CREAM, size=22, alignment="CENTER")
-        cbi_in = VGroup(coin_badge, cbi_t1, cbi_t2).arrange(DOWN, buff=0.11)
+        cbi_in = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.16)
         cbi_node = VGroup(cbi_box, cbi_in)
 
         min_box = RoundedRectangle(
             corner_radius=0.18,
             width=3.58,
-            height=1.92,
+            height=1.64,
             fill_color="#102236",
             fill_opacity=0.95,
             stroke_color=teal_c,
             stroke_width=2.6,
         )
-        min_ring = Circle(radius=0.34, color=teal_c, fill_color=teal_c, fill_opacity=0.20, stroke_width=2.6)
-        min_ic = _ch02_icon("cpu-fill", TEAL, height=0.32)
-        min_badge = VGroup(min_ring, min_ic)
-        min_t1 = _ch02_scaled_lbl("وزارة الاقتصاد الرقمي", max_width=3.34, color=TEAL, size=21, alignment="CENTER")
+        min_bar = Line(ORIGIN, LEFT * 1.60, color=teal_c, stroke_width=3.6, stroke_opacity=0.92)
+        min_t1 = _ch02_scaled_lbl("وزارة الاقتصاد الرقمي", max_width=3.34, color=TEAL, size=22, alignment="CENTER")
         min_t2 = _ch02_scaled_lbl("دعم تقني فقط", max_width=3.34, color=C.CREAM, size=22, alignment="CENTER")
-        min_in = VGroup(min_badge, min_t1, min_t2).arrange(DOWN, buff=0.11)
+        min_in = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.16)
         min_node = VGroup(min_box, min_in)
 
         flow_row = rtl_row(cbi_node, min_node, buff=0.55)
@@ -1391,7 +1370,7 @@ class S16DigitalDinar(ShotScene):
         )
         if getattr(self, "animate_mode", False):
             self.play(
-                Indicate(coin_badge, scale_factor=1.18, color=gold_c),
+                Indicate(cbi_node, scale_factor=1.06, color=gold_c),
                 ShowPassingFlash(ledger_arrow.copy().set_color(teal_c), time_width=0.5),
                 run_time=1.0,
                 rate_func=EASE.expressive,
