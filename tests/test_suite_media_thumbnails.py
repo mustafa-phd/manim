@@ -354,3 +354,161 @@ def test_template_svg_sanitizer_fallback_parity():
     assert "javascript:" not in cleaned.lower()
     assert "evil.example" not in cleaned.lower()
 
+
+# ---------------------------------------------------------------------------
+# 6. Wave 27A: _is_native_8k, Caps, Preflight Validation & Manifest Integrity
+# ---------------------------------------------------------------------------
+
+def test_is_native_8k_and_download_caps_preserved():
+    assert media_selector.MAX_IMAGE_BYTES == 25 * 1024 * 1024
+    assert media_selector.MAX_IMAGE_PIXELS == 64_000_000
+    assert media_selector._is_native_8k(7680, 4320) is True
+    assert media_selector._is_native_8k(8256, 5504) is True
+    assert media_selector._is_native_8k(7679, 4320) is False
+    assert media_selector._is_native_8k(7680, 4319) is False
+    assert media_selector._is_native_8k(3840, 2160) is False
+    assert media_selector._is_native_8k(None, None) is False
+    assert media_selector.is_metadata_clean("Porcelanosa Bank Doors", "") is False
+
+
+def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live_drift(
+    tmp_path: Path, monkeypatch
+):
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    for name in ("cap.jpg", "contradict.jpg", "porc.jpg", "dup.jpg", "unused.jpg"):
+        (real_dir / name).write_bytes(b"\xff\xd8\xff\xd9")
+
+    manifest_file = tmp_path / "media_manifest.json"
+    entries = [
+        {
+            "path": "cap.jpg",
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Cap.jpg",
+            "width": 3840,
+            "height": 2160,
+            "source_width": 12288,
+            "source_height": 8192,
+            "is_4k": True,
+            "is_8k": True,
+            "attribution": "Wikimedia Commons (Cap.jpg)",
+        },
+        {
+            "path": "contradict.jpg",
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Sub.jpg/1920px-Sub.jpg",
+            "width": 3840,
+            "height": 2160,
+            "source_width": 2880,
+            "source_height": 1515,
+            "is_4k": False,
+            "is_8k": True,
+            "attribution": "Wikimedia Commons (Sub.jpg)",
+        },
+        {
+            "path": "porc.jpg",
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
+            "width": 3840,
+            "height": 2160,
+            "source_width": 4608,
+            "source_height": 3456,
+            "is_4k": True,
+            "is_8k": False,
+            "attribution": "Wikimedia Commons (File:Porcelanosa Bank Doors.jpg)",
+        },
+        {
+            "path": "dup.jpg",
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
+            "width": 3840,
+            "height": 2160,
+            "source_width": 5184,
+            "source_height": 3456,
+            "is_4k": True,
+            "is_8k": False,
+            "attribution": "Wikimedia Commons (Clean.jpg)",
+        },
+        {
+            "path": "unused.jpg",
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Unused.jpg",
+            "width": 3840,
+            "height": 2160,
+            "source_width": 4000,
+            "source_height": 2667,
+            "is_4k": True,
+            "is_8k": False,
+            "attribution": "Wikimedia Commons (Unused.jpg)",
+        },
+    ]
+    manifest_file.write_text(json.dumps(entries), encoding="utf-8")
+
+    monkeypatch.setattr(
+        media_selector,
+        "discover_referenced_assets",
+        lambda *_a, **_kw: {p: ["S01"] for p in ("cap.jpg", "contradict.jpg", "porc.jpg", "dup.jpg")},
+    )
+    monkeypatch.setattr(
+        media_selector,
+        "_fetch_live_manifest_metadata",
+        lambda _recs, timeout=15: {
+            "cap.jpg": {"ok": True, "status": 200, "width": 12288, "height": 8192, "size": 30 * 1024 * 1024, "error": ""},
+            "dup.jpg": {"ok": True, "status": 200, "width": 4000, "height": 2667, "size": 500_000, "error": ""},
+            "unused.jpg": {"ok": False, "status": 404, "width": None, "height": None, "size": None, "error": "HTTP 404"},
+        },
+    )
+
+    rep = media_selector.preflight_media_manifest(
+        manifest_path=manifest_file,
+        real_dir=real_dir,
+        verify_live=True,
+        check_unused=True,
+    )
+    assert rep["metadata_valid"] is False
+    assert rep["ready_for_real_4k"] is False
+    assert "cap.jpg" in rep["cap_violation_paths"]
+    assert "contradict.jpg" in rep["flag_contradiction_paths"]
+    assert "contradict.jpg" in rep["false_8k_paths"]
+    assert "contradict.jpg" in rep["thumb_url_paths"]
+    assert "porc.jpg" in rep["denylist_violation_paths"]
+    assert "dup.jpg" in rep["duplicate_url_paths"]
+    assert "dup.jpg" in rep["dimension_drift_paths"]
+    assert "unused.jpg" in rep["unused_paths"]
+    assert "unused.jpg" in rep["live_error_paths"]
+
+
+def test_committed_media_manifest_integrity_4k_8k_caps_and_no_unused():
+    rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=True)
+    assert rep["manifest_exists"] is True
+    assert rep["metadata_valid"] is True, f"Manifest metadata violations: {rep}"
+    assert rep["sub_4k_paths"] == []
+    assert rep["false_4k_paths"] == []
+    assert rep["false_8k_paths"] == []
+    assert rep["flag_contradiction_paths"] == []
+    assert rep["cap_violation_paths"] == []
+    assert rep["denylist_violation_paths"] == []
+    assert rep["duplicate_url_paths"] == []
+    assert rep["thumb_url_paths"] == []
+    assert rep["unused_paths"] == []
+    assert rep["native_4k_count"] == rep["total_assets"]
+
+    manifest_paths = {
+        r["path"] for r in json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    }
+    for kept in ("ch02_04/delivery_boxes.jpg", "iraqi_dinar_bundles_crop.jpg", "baghdad_clean.jpg"):
+        assert kept in manifest_paths
+    for pruned in ("ch02_04/s16_digital_dinar_coin.jpg", "ch08_10/bank.jpg", "ch11_14/mutanabbi.jpg"):
+        assert pruned not in manifest_paths
+
+
