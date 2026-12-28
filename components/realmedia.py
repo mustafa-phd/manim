@@ -68,6 +68,8 @@ _PORTRAIT_REGISTRY_CACHE: dict[tuple[str, str], dict[str, str]] = {}
 
 # Official 2:3 (1024x1536) speaker portrait aspect ratio and default Manim dimensions
 PORTRAIT_ASPECT_RATIO = 2.0 / 3.0
+MIN_PORTRAIT_HEIGHT = 3.8
+MIN_PORTRAIT_WIDTH = round(MIN_PORTRAIT_HEIGHT * PORTRAIT_ASPECT_RATIO, 4)
 DEFAULT_PORTRAIT_WIDTH = 3.6
 DEFAULT_PORTRAIT_HEIGHT = 5.4
 DEFAULT_PORTRAIT_PAIR_WIDTH = 3.2
@@ -203,7 +205,7 @@ def _compute_aspect_locked_portrait_geometry(
     height: float,
     *,
     base_px_w: int = 1200,
-    min_pad: int = 72,
+    min_pad: int = 42,
 ) -> tuple[int, int, int, int, int, int]:
     """Compute inner photo pixels and proportional outer shadow padding locked to `width / height`.
 
@@ -250,7 +252,7 @@ def render_framed_portrait_plate(
         eff_w, eff_h
     )
     key = _cache_key(
-        "portrait_framed_v2",
+        "portrait_framed_v3",
         (src_path.name, round(eff_w, 3), round(eff_h, 3), border, int(border_width), int(radius), focus),
         source_path=src_path,
     ) + ".png"
@@ -265,9 +267,9 @@ def render_framed_portrait_plate(
 
         canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
         mask = _rounded_mask(px_w, px_h, radius)
-        shadow = _shadow_layer(px_w, px_h, radius, blur=26, alpha=190)
-        shadow_x = min(canvas_w - px_w, max(0, pad_x + 14))
-        shadow_y = min(canvas_h - px_h, max(0, pad_y + 24))
+        shadow = _shadow_layer(px_w, px_h, radius, blur=20, alpha=185)
+        shadow_x = min(canvas_w - px_w, max(0, pad_x + 10))
+        shadow_y = min(canvas_h - px_h, max(0, pad_y + 16))
         canvas.alpha_composite(shadow, (shadow_x, shadow_y))
 
         photo = img.convert("RGBA")
@@ -1077,6 +1079,8 @@ __all__ = [
     "DEFAULT_SVG_RASTER_TIMEOUT",
     "GRADED",
     "INDIGO",
+    "MIN_PORTRAIT_HEIGHT",
+    "MIN_PORTRAIT_WIDTH",
     "PEOPLE_DIR",
     "PORTRAIT_ASPECT_RATIO",
     "PORTRAIT_REGISTRY",

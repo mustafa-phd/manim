@@ -14,6 +14,7 @@ from chapters._helpers import (
     bar_chart_rtl,
     chapter_plate as _ch02_plate,
     comparison_columns,
+    framed_portrait_clean,
     gauge_rtl,
     glass_card,
     kpi_badge,
@@ -30,7 +31,6 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_numeric_expr
 from components.cards import card_row
-from components.shot_helpers import mobile_portrait_card
 from pipeline.common import CORAL, GOLD, TEAL
 
 
@@ -474,35 +474,33 @@ class S16DigitalDinar(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "منو يصدر الدينار الرقمي؟",
-            kicker="الأداة النقدية مو بيد الوزارة وحدها",
+            kicker="المستشار المالي مظهر محمد صالح",
             accent=GOLD,
             title_size=44,
         )
         info = glass_card(
-            "الصلاحيات",
+            "توزيع الصلاحيات",
             bullets=[
                 "المركزي يصدر العملة",
                 "الوزارة دعم تقني",
             ],
             accent=GOLD,
             icon_name="bank2",
-            width=6.1,
-            min_height=1.9,
-            height_budget=2.7,
+            width=6.8,
+            min_height=2.4,
+            height_budget=3.4,
             title_size=38,
             body_size=38,
         )
-        portrait = mobile_portrait_card(
+        portrait = framed_portrait_clean(
             "مظهر محمد صالح",
-            "مظهر محمد صالح",
-            "مستشار مالي",
-            width=1.40,
-            height=2.10,
+            width=2.64,
+            height=3.96,
             border=GOLD,
+            border_width=10,
             focus=(0.5, 0.20),
-            caption_width=3.6,
         )
-        grid.split(info, portrait, buff=0.28, header_mob=hdr, gap=0.14)
+        grid.split(info, portrait, buff=0.45, header_mob=hdr, gap=0.14)
         show(
             self,
             "S16",

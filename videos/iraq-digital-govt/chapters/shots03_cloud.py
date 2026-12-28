@@ -1,7 +1,7 @@
 """Chapter 3 (S18–S20 + S19b Google/Commerce) — Ground-up RTL Studio Rebuild (Wave 25C).
 
 Covers Goal 3 (data localization & national cloud, existing Aug 2023 National
-Data Center, Dec 13–14 2026 meetings with كوكل & WooCommerce, and the
+Data Center, Dec 13–14 2026 meetings with كوكل & Commercis, and the
 ownership/duplication question) using Wave 25B RTL primitives on `RTLGrid`.
 """
 from __future__ import annotations
@@ -163,7 +163,7 @@ class S19CloudExists(ShotScene):
 
 class S19bGoogleCommerce(ShotScene):
     """RTL timeline of Dec 13–14, 2026: meeting with كوكل regional director &
-    WooCommerce, signing MOU with WooCommerce only — MOU != operating data center."""
+    Commercis, signing MOU with Commercis only — MOU != operating data center."""
 
     def construct(self):
         plate_mob = _ch03_plate(
@@ -175,7 +175,7 @@ class S19bGoogleCommerce(ShotScene):
         grid = rtl_grid()
         max_header_w = max(4.0, grid.safe_x - grid.LOGO_CLEAR_LEFT_X)
         kicker_mob = ar_paragraph(
-            auto_isolate_bidi("كوكل و WooCommerce — كانون الأول 2026", allow_latin=True),
+            auto_isolate_bidi("كوكل و Commercis — كانون الأول 2026", allow_latin=True),
             max_width=max_header_w,
             size=38,
             color=ui_color(GOLD, C.BG),
@@ -201,8 +201,8 @@ class S19bGoogleCommerce(ShotScene):
         )
 
         items = [
-            ("13 كانون الأول", "اجتماع مع كوكل و WooCommerce", TEAL),
-            ("14 كانون الأول", "مذكرة تعاون مع WooCommerce فقط", GOLD),
+            ("13 كانون الأول", "اجتماع مع كوكل و Commercis", TEAL),
+            ("14 كانون الأول", "مذكرة تعاون مع Commercis فقط", GOLD),
             ("الواقع اليوم", "لا استثمار ملزم من كوكل", CORAL),
         ]
         text_max_w = 10.6 - 0.85

@@ -270,7 +270,7 @@ class S48BoycottersVsAbsent(ShotScene):
             icon_name="question-circle-fill",
             value_size=44,
             label_size=38,
-            width=10.2,
+            width=6.8,
             opacity=0.80,
         )
         body = rtl_stack(bars, gap_kpi, buff=0.14, aligned_edge=RIGHT)
@@ -383,8 +383,8 @@ class S50YasiriWarning(ShotScene):
 
         portrait = framed_portrait_clean(
             "هيام الياسري.png",
-            width=2.00,
-            height=3.00,
+            width=2.64,
+            height=3.96,
             border=CORAL,
             border_width=10,
             focus=(0.5, 0.24),
@@ -396,7 +396,7 @@ class S50YasiriWarning(ShotScene):
             icon_name="building-fill",
             value_size=52,
             label_size=38,
-            width=7.3,
+            width=6.8,
             opacity=0.80,
         )
         sec_kpi = kpi_badge(
@@ -406,11 +406,11 @@ class S50YasiriWarning(ShotScene):
             icon_name="diagram-3-fill",
             value_size=52,
             label_size=38,
-            width=7.3,
+            width=6.8,
             opacity=0.80,
         )
-        kpis = rtl_stack(dept_kpi, sec_kpi, buff=0.16, aligned_edge=RIGHT)
-        grid.split(portrait, kpis, buff=0.52, header_mob=hdr, gap=0.20)
+        kpis = rtl_stack(dept_kpi, sec_kpi, buff=0.14, aligned_edge=RIGHT)
+        grid.split(portrait, kpis, buff=0.48, header_mob=hdr, gap=0.14)
 
         cine(
             self,
@@ -702,15 +702,15 @@ class S53BBudgetTax10(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "ضريبة النقال والإنترنت",
-            kicker="مسودة الموازنة المتداولة",
+            kicker="نبيل المرسومي — مسودة الموازنة",
             accent=GOLD,
             title_size=46,
         )
 
         portrait = framed_portrait_clean(
             "نبيل المرسومي.png",
-            width=2.00,
-            height=3.00,
+            width=2.64,
+            height=3.96,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.24),
@@ -720,9 +720,9 @@ class S53BBudgetTax10(ShotScene):
             "ضريبة مبيعات نقال وإنترنت",
             accent=TEAL,
             icon_name="wifi",
-            value_size=66,
+            value_size=64,
             label_size=38,
-            width=7.4,
+            width=6.8,
             opacity=0.80,
         )
         q_note = icon_label_block(
@@ -730,10 +730,10 @@ class S53BBudgetTax10(ShotScene):
             icon_name="question-circle-fill",
             accent=CORAL,
             title_size=38,
-            max_width=7.4,
+            max_width=6.8,
         )
-        left_stack = rtl_stack(tax_kpi, q_note, buff=0.30, aligned_edge=RIGHT)
-        grid.split(portrait, left_stack, buff=0.52, header_mob=hdr, gap=0.28)
+        left_stack = rtl_stack(tax_kpi, q_note, buff=0.28, aligned_edge=RIGHT)
+        grid.split(portrait, left_stack, buff=0.48, header_mob=hdr, gap=0.14)
 
         cine(
             self,
