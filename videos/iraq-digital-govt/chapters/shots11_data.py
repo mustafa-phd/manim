@@ -54,8 +54,9 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.badges import bignum, fit_arabic_text, icon_badge
+from components.badges import bignum, fit_arabic_text, safe_deep_icon
 from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.icons import paired_icon_height
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
 from components.tokens import C, EASE
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -139,6 +140,42 @@ def _bottom_strip(text: str, accent: str, *, width: float = 10.8, size: int = 38
     return rtl_stack(rule, row, buff=0.18, aligned_edge=RIGHT)
 
 
+def _direct_icon(
+    name: str,
+    color: str,
+    *,
+    height: float = 0.68,
+    paired_text=None,
+    bg: str = C.BG,
+):
+    """Render a clean, palette-recolored SVG icon directly with zero circle/box wrapper.
+
+    When `paired_text` is provided, sizes the icon to ~1.33x (4/3) of the paired text height.
+    """
+    h = (
+        paired_icon_height(paired_text, min_height=0.42)
+        if paired_text is not None
+        else max(0.32, float(height))
+    )
+    return safe_deep_icon(name, color, bg, height=h, max_width=h)
+
+
+def _icon_text_inline(
+    icon_name: str,
+    text_mob,
+    color: str,
+    *,
+    buff: float = 0.20,
+    bg: str = C.BG,
+) -> Group:
+    """Atomically pair a direct unboxed icon (1.33x text height) on the exact same horizontal line."""
+    ic = _direct_icon(icon_name, color, paired_text=text_mob, bg=bg)
+    row = rtl_row(ic, text_mob, buff=buff)
+    row.icon_mob = ic
+    row.text_mob = text_mob
+    return row
+
+
 def _editorial_line(
     text: str,
     accent: str,
@@ -149,29 +186,32 @@ def _editorial_line(
     bar_height: float = 0.48,
     icon_name: str | None = None,
 ) -> Group:
-    """Single-line RTL editorial row with a styled icon badge or slim right accent bar."""
+    """Single-line RTL editorial row with a slim right accent bar (or direct 1.33x icon if needed)."""
     if icon_name:
-        marker = icon_badge(
-            icon_name,
-            accent,
-            size=max(0.50, bar_height + 0.06),
-            shape="rounded",
-            fill=C.SURFACE_DEEP,
+        txt_w = max(2.0, max_width - 0.85)
+        txt = fit_arabic_text(
+            text,
+            max_width=txt_w,
+            size=size,
+            color=color,
             bg=C.BG,
-            stroke_width=2.0,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
         )
-        txt_w = max(2.0, max_width - float(marker.width) - 0.24)
-    else:
-        marker = _mark_lint_ignore(
-            Rectangle(
-                width=0.075,
-                height=bar_height,
-                fill_color=accent,
-                fill_opacity=0.96,
-                stroke_width=0,
-            )
+        row = _icon_text_inline(icon_name, txt, accent, buff=0.20, bg=C.BG)
+        row.bar = row.icon_mob
+        return row
+    marker = _mark_lint_ignore(
+        Rectangle(
+            width=0.075,
+            height=bar_height,
+            fill_color=accent,
+            fill_opacity=0.96,
+            stroke_width=0,
         )
-        txt_w = max(2.0, max_width - 0.30)
+    )
+    txt_w = max(2.0, max_width - 0.30)
     txt = fit_arabic_text(
         text,
         max_width=txt_w,
@@ -358,22 +398,20 @@ def _build_iraq_pass_phone(
     chip_v = Line(UP * 0.12, DOWN * 0.12, color=C.BG_DEEP, stroke_width=1.6)
     chip_grp = VGroup(chip, chip_h, chip_v)
 
-    verified = icon_badge("patch-check-fill", status_color, size=0.42, shape="circle", stroke_width=1.8)
+    verified = _direct_icon("patch-check-fill", status_color, height=0.34, bg=C.BG_DEEP)
     compact = (not show_qr) or (height < 3.80)
     top_bar = rtl_row(chip_grp, verified, buff=0.58)
     top_bar.next_to(notch, DOWN, buff=0.12 if compact else 0.16)
 
-    # Biometric scan ring + fingerprint icon
+    # Biometric scan ring + direct fingerprint icon
     ring_r = 0.40 if compact else 0.52
     outer_ring = Circle(radius=ring_r, color=accent, stroke_width=2.6, stroke_opacity=0.55)
     scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=GOLD, stroke_width=4.2)
-    bio_ic = icon_badge(
+    bio_ic = _direct_icon(
         "fingerprint",
         accent,
-        size=0.56 if compact else 0.72,
-        shape="circle",
-        fill=C.SURFACE,
-        stroke_width=2.0,
+        height=0.46 if compact else 0.60,
+        bg=C.BG_DEEP,
     )
     bio_ring = Group(outer_ring, scan_arc, bio_ic)
     bio_ring.next_to(top_bar, DOWN, buff=0.10 if compact else 0.16)
@@ -515,9 +553,9 @@ def _build_empty_statute_book(
     ).arrange(DOWN, buff=0.28)
     r_lines.next_to(spine, RIGHT, buff=0.22)
 
-    # Missing shield emblem on left page
-    missing_shield = icon_badge("shield-slash-fill", accent, size=0.92, shape="circle", fill=C.BG_DEEP, stroke_width=2.6)
-    missing_shield.next_to(spine, LEFT, buff=0.28)
+    # Missing shield emblem directly on left page (no circle wrapper)
+    missing_shield = _direct_icon("shield-slash-fill", accent, height=0.78, bg=C.SURFACE)
+    missing_shield.next_to(spine, LEFT, buff=0.32)
 
     _mark_lint_ignore(cover)
     _mark_lint_ignore(pages)
@@ -553,7 +591,7 @@ class S87SensitiveTransfer(ShotScene):
         vault_dash = _mark_lint_ignore(
             Arc(radius=1.38, start_angle=0.2, angle=4.6, color=GOLD, stroke_width=3.2)
         )
-        vault_ic = icon_badge("database-fill", CORAL, size=0.96, shape="circle", fill=C.BG_DEEP, stroke_width=2.4)
+        vault_ic = _direct_icon("database-fill", CORAL, height=0.92, bg=C.SURFACE_DEEP)
         vault_core = Group(vault_outer, vault_dash, vault_ic)
 
         count_num = _counter_num(3, num_decimal_places=0, size=62, color=CORAL)
@@ -580,12 +618,12 @@ class S87SensitiveTransfer(ShotScene):
             packets.add(pkt)
         pipes_stack = VGroup(*[VGroup(pipes[i], packets[i]) for i in range(3)]).arrange(DOWN, buff=0.82)
 
-        # LEFT: 3 Source Data Nodes (Icon badge + crisp single-line label)
+        # LEFT: 3 Source Data Nodes (crisp right-edge accent rules + single-line labels)
         streams = _editorial_list(
             [
-                ("جغرافية — خرائط", TEAL, "geo-alt-fill"),
-                ("سيبرانية — حماية", SKY, "shield-lock-fill"),
-                ("مواطنين — سجلات", GOLD, "people-fill"),
+                ("جغرافية — خرائط", TEAL),
+                ("سيبرانية — حماية", SKY),
+                ("مواطنين — سجلات", GOLD),
             ],
             max_width=5.58,
             size=38,
@@ -678,19 +716,17 @@ class S88FearNotTransfer(ShotScene):
         )
         radar_ring.align_to(law_gauge.track, UP)
         radar_sweep.align_to(law_gauge.track, UP)
-        lock_ic = icon_badge("unlock-fill", CORAL, size=0.62, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.2)
-        lock_ic.next_to(law_gauge.track, UP, buff=-0.26)
-        gauge_rig = Group(radar_ring, radar_sweep, law_gauge, lock_ic)
+        gauge_rig = Group(radar_ring, radar_sweep, law_gauge)
 
         divider = _v_divider(height=3.5, color=GOLD, opacity=0.45)
 
         # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
-        sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=38, color=TEAL, icon_name="shield-fill-check")
+        sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=38, color=TEAL)
         sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.16)
         sec_sub = fit_arabic_text("نظام التجارة فقط", max_width=5.75, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.14, aligned_edge=RIGHT)
 
-        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=38, color=CORAL, icon_name="shield-fill-exclamation")
+        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=38, color=CORAL)
         gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.16)
         gen_sub = fit_arabic_text("ولا جهة رقابة مختصة", max_width=5.75, size=38, color=CREAM, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.14, aligned_edge=RIGHT)
@@ -712,7 +748,7 @@ class S88FearNotTransfer(ShotScene):
                 (
                     [
                         Rotate(radar_sweep, angle=-math.pi * 0.9, about_point=law_gauge.hub_outer.get_center()),
-                        Wiggle(lock_ic, scale_value=1.12, rotation_angle=0.06, n_wiggles=3),
+                        Indicate(sec_title.bar, scale_factor=1.18, color=TEAL),
                     ],
                     1.20,
                     EASE.standard,
@@ -744,9 +780,9 @@ class S89WhoSeesData(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=62)
 
-        # LEFT-OF-CENTER: Animated Surveillance Eye-Beam Access Diagram
-        eye_node = icon_badge("eye-fill", CORAL, size=0.88, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.6)
-        db_node = icon_badge("database-fill", GOLD, size=0.88, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.6)
+        # LEFT-OF-CENTER: Animated Surveillance Eye-Beam Access Diagram (direct unboxed glyphs)
+        eye_node = _direct_icon("eye-fill", CORAL, height=0.72, bg=C.BG)
+        db_node = _direct_icon("database-fill", GOLD, height=0.72, bg=C.BG)
         beam_cone = _mark_lint_ignore(
             Polygon(
                 [0.0, 0.78, 0.0],
@@ -763,14 +799,14 @@ class S89WhoSeesData(ShotScene):
         probe_dot = _mark_lint_ignore(Dot(np.array([0.0, 0.0, 0.0]), radius=0.10, color=CREAM))
         probe_dot.set_stroke(CORAL, width=3.0)
         beam_mid = VGroup(beam_cone, scan_line, probe_dot)
-        eye_diagram = Group(eye_node, beam_mid, db_node).arrange(DOWN, buff=0.06)
+        eye_diagram = Group(eye_node, beam_mid, db_node).arrange(DOWN, buff=0.12)
 
-        # RIGHT: 3 sharp oversight questions with styled icon badges
+        # RIGHT: 3 sharp oversight questions with crisp right-edge accent rules
         q_list = _editorial_list(
             [
-                ("منو يطّلع على البيانات؟", GOLD, "eye-fill"),
-                ("ليش يطّلع عليها؟", SKY, "search"),
-                ("منو يتحاسب إذا تسربت؟", CORAL, "shield-fill-exclamation"),
+                ("منو يطّلع على البيانات؟", GOLD),
+                ("ليش يطّلع عليها؟", SKY),
+                ("منو يتحاسب إذا تسربت؟", CORAL),
             ],
             max_width=7.10,
             size=38,
@@ -932,8 +968,8 @@ class S91DraftOnly(ShotScene):
         )
         right_col = rtl_stack(phone, r_ttl, buff=0.16, aligned_edge=RIGHT)
 
-        # CENTER: Gap / conflict divider with alert icon
-        vs_ic = icon_badge("exclamation-triangle-fill", CORAL, size=0.68, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.4)
+        # CENTER: Clean contrast divider
+        vs_div = _v_divider(height=3.4, color=CORAL, opacity=0.55)
 
         # LEFT: Concrete empty/unwritten legal statute book + missing shield + single-line facts
         book = _build_empty_statute_book(width=3.55, height=2.20, accent=CORAL)
@@ -951,13 +987,13 @@ class S91DraftOnly(ShotScene):
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=5.65, size=38)
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.14, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, vs_ic, left_col, buff=0.26)
+        body = rtl_row(right_col, vs_div, left_col, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "grow"), (vs_ic, "pop"), (left_col, "rise")],
+            [(right_col, "grow"), (vs_div, "fade"), (left_col, "rise")],
             **_hdr_kw(g, hdr),
         )
         _play_live_beats(
@@ -1006,10 +1042,9 @@ class S92NoDate(ShotScene):
         )
         divider = _v_divider(height=3.5, color=CORAL, opacity=0.45)
 
-        cal_ic = icon_badge("calendar-event-fill", CORAL, size=0.78, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.2)
         zero_num = bignum("0", size=84, color=CORAL, bg=C.BG)
         zero_unit = ar("موعد معلن", size=38, color=CREAM)
-        readout_top = rtl_row(cal_ic, zero_num, zero_unit, buff=0.20)
+        readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
         readout_sub = ar("بلا جدول ملزم", size=38, color=C.TEXT_SOFT)
         law_bar = progress_bar_rtl(
             "تقدم التشريع",
@@ -1040,7 +1075,7 @@ class S92NoDate(ShotScene):
                 (
                     [
                         animate_speedometer_gauge(deadline_gauge, 12.0, start_value=0.0, run_time=0.55),
-                        Indicate(cal_ic, scale_factor=1.14, color=CORAL),
+                        Indicate(zero_num, scale_factor=1.14, color=CORAL),
                     ],
                     0.55,
                     EASE.enter,
@@ -1088,33 +1123,29 @@ class S92bDataGovernance(ShotScene):
 
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.45)
 
-        # LEFT: Official Date Seal + Animated Governance Node Framework (3 linked nodes)
-        seal_ic = icon_badge("award-fill", GOLD, size=0.58, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.2)
-        seal_txt = fit_arabic_text(
-            "17 كانون الأول 2026",
-            max_width=5.55,
-            size=38,
-            color=GOLD,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        date_seal = rtl_row(seal_ic, seal_txt, buff=0.18)
+        # LEFT: Official Date Header + Clean Geometric 3-Node Governance Flow + Crisp Editorial Lines
+        date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.35, size=38, color=GOLD)
 
-        # Governance node diagram: 3 connected committee nodes
-        n1 = icon_badge("building-fill", GOLD, size=0.64, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.2)
-        n2 = icon_badge("diagram-3-fill", SKY, size=0.64, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.2)
-        n3 = icon_badge("shield-fill-exclamation", CORAL, size=0.64, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.2)
-        l12 = _mark_lint_ignore(Line(LEFT * 0.68, RIGHT * 0.68, color=GOLD, stroke_width=3.0))
-        l23 = _mark_lint_ignore(DashedLine(LEFT * 0.68, RIGHT * 0.68, color=CORAL, stroke_width=3.0, dash_length=0.14))
+        def _gov_node(col: str) -> VGroup:
+            return _mark_lint_ignore(
+                VGroup(
+                    Circle(radius=0.22, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=col, stroke_width=2.6),
+                    Dot(radius=0.09, color=col),
+                )
+            )
+
+        n1 = _gov_node(GOLD)
+        n2 = _gov_node(SKY)
+        n3 = _gov_node(CORAL)
+        l12 = _mark_lint_ignore(Line(LEFT * 0.90, RIGHT * 0.90, color=GOLD, stroke_width=3.0))
+        l23 = _mark_lint_ignore(DashedLine(LEFT * 0.90, RIGHT * 0.90, color=CORAL, stroke_width=3.0, dash_length=0.14))
         gov_pkt = _mark_lint_ignore(Dot(l12.get_center(), radius=0.08, color=CREAM))
         gov_pkt.set_stroke(GOLD, width=2.5)
         gov_diagram = rtl_row(n1, VGroup(l12, gov_pkt), n2, l23, n3, buff=0.12)
 
-        pt1 = _editorial_line("إطار بلا قانون عام", CORAL, max_width=6.35, size=38, icon_name="file-earmark-lock2-fill")
-        pt2 = _editorial_line("هل قراراتها ملزمة؟", SKY, max_width=6.35, size=38, icon_name="exclamation-triangle-fill")
-        left_col = rtl_stack(date_seal, gov_diagram, pt1, pt2, buff=0.26, aligned_edge=RIGHT)
+        pt1 = _editorial_line("إطار بلا قانون عام", CORAL, max_width=6.35, size=38)
+        pt2 = _editorial_line("هل قراراتها ملزمة؟", SKY, max_width=6.35, size=38)
+        left_col = rtl_stack(date_seal, gov_diagram, pt1, pt2, buff=0.28, aligned_edge=RIGHT)
         left_block = rtl_row(divider, left_col, buff=0.34)
 
         g.speaker_split(chair, left_block, buff=0.34, header_mob=hdr, gap=0.14)
@@ -1132,7 +1163,7 @@ class S92bDataGovernance(ShotScene):
                 (
                     [
                         MoveAlongPath(gov_pkt, l12),
-                        Indicate(seal_ic, scale_factor=1.18, color=GOLD),
+                        Indicate(date_seal.bar, scale_factor=1.18, color=GOLD),
                     ],
                     1.00,
                     EASE.expressive,
