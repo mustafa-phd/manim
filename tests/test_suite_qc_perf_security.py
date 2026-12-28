@@ -1303,7 +1303,7 @@ def test_wave34a_headless_qc_security_portraits_freshness_and_ci(tmp_path: Path,
 def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_path, monkeypatch):
     """Verify VMAF optional hook, SSIMULACRA2/SSIM image perceptual diffing, APCA Lc >= 60 / >= 45
     + WCAG 2.2 AA, EBU R95 / SMPTE ST 2046-1 safe margins, and WCAG 2.2 SC 1.4.7 speech-to-SFX QC."""
-    import subprocess
+    import shutil
 
     # 1. APCA (WCAG 3.0) perceptual contrast + WCAG 2.2 AA
     lc_white_bg = qc_local.apca_contrast_lc("#FFFFFF", "#12002B")
@@ -1326,41 +1326,42 @@ def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_p
     assert qc_local.LOSSLESS_IMAGE_FORMAT == "PNG"
     assert qc_local.THUMBNAIL_DIMENSIONS == {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 
-    # 3. SSIMULACRA2 / FFmpeg SSIM perceptual image verification for upscaled PNG plates (headless-safe via FFmpeg)
+    # 3. SSIMULACRA2 / FFmpeg SSIM perceptual image verification for upscaled PNG plates (when FFmpeg is available)
     clean_png = tmp_path / "clean_plate.png"
-    upscaled_png = tmp_path / "upscaled_plate.png"
-    corrupted_png = tmp_path / "corrupted_plate.png"
-    subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-y",
-            "-f", "lavfi", "-i", "color=c=#12002B:s=320x180:d=0.1",
-            "-vf", "drawbox=x=80:y=45:w=160:h=80:color=#F4F6FA:t=8",
-            "-frames:v", "1", str(clean_png),
-        ],
-        check=True, capture_output=True, timeout=30,
-    )
-    subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-y", "-i", str(clean_png),
-            "-vf", "scale=640:360:flags=lanczos", "-frames:v", "1", str(upscaled_png),
-        ],
-        check=True, capture_output=True, timeout=30,
-    )
-    subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-y",
-            "-f", "lavfi", "-i", "color=c=#FFFFFF:s=640x360:d=0.1",
-            "-frames:v", "1", str(corrupted_png),
-        ],
-        check=True, capture_output=True, timeout=30,
-    )
-    img_qc = qc_local.measure_image_perceptual_quality(upscaled_png, clean_png)
-    assert img_qc["ok"] is True
-    assert img_qc["backend"] in ("ssimulacra2", "ffmpeg_ssim")
-    assert img_qc["score"] is not None
+    if shutil.which("ffmpeg"):
+        upscaled_png = tmp_path / "upscaled_plate.png"
+        corrupted_png = tmp_path / "corrupted_plate.png"
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-y",
+                "-f", "lavfi", "-i", "color=c=#12002B:s=320x180:d=0.1",
+                "-vf", "drawbox=x=80:y=45:w=160:h=80:color=#F4F6FA:t=8",
+                "-frames:v", "1", str(clean_png),
+            ],
+            check=True, capture_output=True, timeout=30,
+        )
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-y", "-i", str(clean_png),
+                "-vf", "scale=640:360:flags=lanczos", "-frames:v", "1", str(upscaled_png),
+            ],
+            check=True, capture_output=True, timeout=30,
+        )
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-y",
+                "-f", "lavfi", "-i", "color=c=#FFFFFF:s=640x360:d=0.1",
+                "-frames:v", "1", str(corrupted_png),
+            ],
+            check=True, capture_output=True, timeout=30,
+        )
+        img_qc = qc_local.measure_image_perceptual_quality(upscaled_png, clean_png)
+        assert img_qc["ok"] is True
+        assert img_qc["backend"] in ("ssimulacra2", "ffmpeg_ssim")
+        assert img_qc["score"] is not None
 
-    bad_img_qc = qc_local.measure_image_perceptual_quality(corrupted_png, clean_png)
-    assert bad_img_qc["ok"] is False
+        bad_img_qc = qc_local.measure_image_perceptual_quality(corrupted_png, clean_png)
+        assert bad_img_qc["ok"] is False
 
     # Optional PIL visual-QC check when Pillow is installed
     try:
@@ -1368,12 +1369,18 @@ def test_wave34g2_perceptual_qc_vmaf_ssimulacra2_apca_safe_zones_and_sc147(tmp_p
     except ImportError:
         Image = None
     if Image is not None:
-        with Image.open(clean_png) as im_clean:
-            vis_clean = qc_local._evaluate_png_visual_qc(im_clean, clean_png)
-            assert vis_clean["safe_margin_standards"] == ("EBU R95", "SMPTE ST 2046-1")
-            assert vis_clean["safe_width_frac"] == 0.80
-            assert vis_clean["ok"] is True
-            im_breach = im_clean.copy()
+        if clean_png.exists():
+            with Image.open(clean_png) as opened_clean:
+                im_clean = opened_clean.copy()
+        else:
+            im_clean = Image.new("RGB", (320, 180), (18, 0, 43))
+            ImageDraw.Draw(im_clean).rectangle([80, 45, 239, 124], outline=(244, 246, 250), width=8)
+            im_clean.save(clean_png, format="PNG")
+        vis_clean = qc_local._evaluate_png_visual_qc(im_clean, clean_png)
+        assert vis_clean["safe_margin_standards"] == ("EBU R95", "SMPTE ST 2046-1")
+        assert vis_clean["safe_width_frac"] == 0.80
+        assert vis_clean["ok"] is True
+        im_breach = im_clean.copy()
         breach_png = tmp_path / "breach_plate.png"
         ImageDraw.Draw(im_breach).rectangle([305, 45, 319, 135], fill=(255, 255, 255))
         im_breach.save(breach_png, format="PNG")
