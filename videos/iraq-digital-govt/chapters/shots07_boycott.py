@@ -11,7 +11,6 @@ from manim import RIGHT, ThreeDScene
 from chapters._helpers import (
     CH05_PLATES,
     bar_chart_rtl,
-    cine_cued_hud as cine,
     comparison_columns,
     framed_portrait_clean,
     gauge_rtl,
@@ -19,19 +18,24 @@ from chapters._helpers import (
     icon_label_block,
     kpi_badge,
     kpi_row_rtl,
-    play_pill_rehook as _play_rehook_beat,
     rtl_grid,
     rtl_stack,
     timeline_nodes_rtl,
 )
+from chapters._helpers import (
+    cine_cued_hud as cine,
+)
+from chapters._helpers import (
+    play_pill_rehook as _play_rehook_beat,
+)
 from components.arabic import ar_date_range
+from components.sync import ShotScene
 from pipeline.common import CORAL, GOLD, SKY, TEAL
-
 
 # ------------------------------------------------------------------ S45
 
 
-class S45BoycottBlocs(ThreeDScene):
+class S45BoycottBlocs(ShotScene, ThreeDScene):
     """Right-aligned boycott blocs seat bars paired with Badr & independent note."""
 
     def construct(self):
@@ -40,11 +44,11 @@ class S45BoycottBlocs(ThreeDScene):
             crop=(0.02, 0.30, 0.98, 1.0),
             focus=(0.5, 0.5),
             flip=True,
-            darken=0.44,
-            tint=0.32,
+            darken=0.28,
+            tint=0.34,
             sat=0.78,
-            scrims=(("top", 0.84, 0.48), ("bottom", 0.86, 0.50), ("right", 0.78, 0.54)),
-            glow=(0.55, 0.45, (240, 180, 41), 30),
+            scrims=(("top", 0.88, 0.48), ("bottom", 0.90, 0.52), ("right", 0.82, 0.54)),
+            glow=(0.55, 0.45, (240, 180, 41), 16),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -93,7 +97,6 @@ class S45BoycottBlocs(ThreeDScene):
                 (bars.rows[0], "right", "s45.ishraqa"),
                 (bars.rows[2], "right", "s45.abshir"),
                 (others_card, "up", "s45.badr"),
-                (others_card, "fade", "s45.independents"),
             ],
         )
 
@@ -101,7 +104,7 @@ class S45BoycottBlocs(ThreeDScene):
 # ------------------------------------------------------------------ S46
 
 
-class S46WhyBoycott(ThreeDScene):
+class S46WhyBoycott(ShotScene, ThreeDScene):
     """Cabinet expansion KPIs (25 of 26 ministers, 1 vacant, 3 deputies) + boycott reason."""
 
     def construct(self):
@@ -124,18 +127,18 @@ class S46WhyBoycott(ThreeDScene):
             "اعتراض على توسيع الكابينة",
             kicker="أسباب مقاطعة الجلسة",
             accent=CORAL,
-            title_size=46,
+            title_size=44,
         )
 
         kpis = kpi_row_rtl(
             [
-                ("25/26", "وزيراً صُوّت لهم", CORAL, "bank"),
+                ("25/26", "وزير صُوّت له", CORAL, "bank"),
                 ("1", "حقيبة شاغرة", GOLD, "question-circle-fill"),
-                ("3", "نواب رئيس وزراء", TEAL, "people-fill"),
+                ("3", "نواب رئيس", TEAL, "people-fill"),
             ],
-            card_width=3.25,
-            buff=0.32,
-            max_width=10.6,
+            card_width=2.90,
+            buff=0.20,
+            max_width=10.4,
             opacity=0.80,
         )
         note = icon_label_block(
@@ -144,10 +147,10 @@ class S46WhyBoycott(ThreeDScene):
             accent=GOLD,
             title_size=38,
             max_width=10.4,
-            icon_height=0.44,
+            icon_height=0.38,
         )
-        body = rtl_stack(kpis, note, buff=0.34, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.28)
+        body = rtl_stack(kpis, note, buff=0.22, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         cine(
             self,
@@ -163,7 +166,7 @@ class S46WhyBoycott(ThreeDScene):
 # ------------------------------------------------------------------ S47
 
 
-class S47Attendance261(ThreeDScene):
+class S47Attendance261(ShotScene, ThreeDScene):
     """Parliament attendance KPI row (261 present, 68 absent, 329 total) + honest bars."""
 
     def construct(self):
@@ -181,18 +184,18 @@ class S47Attendance261(ThreeDScene):
             "حضور جلسة التصويت",
             kicker="أرقام مجلس النواب",
             accent=TEAL,
-            title_size=46,
+            title_size=44,
         )
 
         kpis = kpi_row_rtl(
             [
-                ("261", "نائباً حضر", TEAL, "people-fill"),
-                ("68", "نائباً غاب", CORAL, "person-fill"),
+                ("261", "حاضر", TEAL, "people-fill"),
+                ("68", "غائب", CORAL, "person-fill"),
                 ("329", "المقاعد", GOLD, "bank"),
             ],
-            card_width=3.25,
-            buff=0.32,
-            max_width=10.6,
+            card_width=2.65,
+            buff=0.18,
+            max_width=10.2,
             opacity=0.80,
         )
         bars = bar_chart_rtl(
@@ -202,12 +205,12 @@ class S47Attendance261(ThreeDScene):
             ],
             max_value=329.0,
             width=10.4,
-            bar_height=0.22,
-            row_buff=0.14,
+            bar_height=0.20,
+            row_buff=0.12,
             label_size=38,
         )
-        body = rtl_stack(kpis, bars, buff=0.22, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        body = rtl_stack(kpis, bars, buff=0.16, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -225,20 +228,20 @@ class S47Attendance261(ThreeDScene):
 # ------------------------------------------------------------------ S48
 
 
-class S48BoycottersVsAbsent(ThreeDScene):
+class S48BoycottersVsAbsent(ShotScene, ThreeDScene):
     """Honest scale comparison: 68 total absent vs 18 declared boycotters."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s48_boycotters_vs_absent.jpg",
             focus=(0.50, 0.46),
-            darken=0.62,
-            tint=0.16,
+            darken=0.36,
+            tint=0.28,
             sat=0.95,
             blur=0.0,
             scrims=(
-                ("top", 0.58, 0.32),
-                ("bottom", 0.62, 0.34),
+                ("top", 0.88, 0.48),
+                ("bottom", 0.90, 0.52),
             ),
         )
         grid = rtl_grid()
@@ -256,8 +259,8 @@ class S48BoycottersVsAbsent(ThreeDScene):
             ],
             max_value=68.0,
             width=10.4,
-            bar_height=0.24,
-            row_buff=0.14,
+            bar_height=0.20,
+            row_buff=0.12,
             label_size=38,
         )
         gap_kpi = kpi_badge(
@@ -265,13 +268,13 @@ class S48BoycottersVsAbsent(ThreeDScene):
             "غائباً بلا موقف معلن",
             accent=GOLD,
             icon_name="question-circle-fill",
-            value_size=48,
+            value_size=44,
             label_size=38,
-            width=10.4,
+            width=10.2,
             opacity=0.80,
         )
-        body = rtl_stack(bars, gap_kpi, buff=0.16, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        body = rtl_stack(bars, gap_kpi, buff=0.14, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.16)
 
         cine(
             self,
@@ -288,7 +291,7 @@ class S48BoycottersVsAbsent(ThreeDScene):
 # ------------------------------------------------------------------ S49
 
 
-class S49QuotaFear(ThreeDScene):
+class S49QuotaFear(ShotScene, ThreeDScene):
     """Two-column contrast: quota & party posts fear vs spending control demand."""
 
     def construct(self):
@@ -296,13 +299,13 @@ class S49QuotaFear(ThreeDScene):
             "door_open.jpg",
             crop=(0.12, 0.04, 0.96, 0.90),
             focus=(0.52, 0.48),
-            darken=0.60,
-            tint=0.16,
+            darken=0.36,
+            tint=0.28,
             sat=1.02,
             blur=0.0,
             scrims=(
-                ("top", 0.58, 0.32),
-                ("bottom", 0.62, 0.34),
+                ("top", 0.88, 0.48),
+                ("bottom", 0.90, 0.52),
             ),
             glow=(0.56, 0.50, (255, 176, 82), 24),
         )
@@ -351,7 +354,7 @@ class S49QuotaFear(ThreeDScene):
 # ------------------------------------------------------------------ S50
 
 
-class S50YasiriWarning(ThreeDScene):
+class S50YasiriWarning(ShotScene, ThreeDScene):
     """Bordered Yasiri portrait on right paired with 25+ departments & 75+ sections KPIs."""
 
     def construct(self):
@@ -424,7 +427,7 @@ class S50YasiriWarning(ThreeDScene):
 # ------------------------------------------------------------------ S51
 
 
-class S51SecondFormula(ThreeDScene):
+class S51SecondFormula(ShotScene, ThreeDScene):
     """Comparison columns: 25 departments vs dozens / 75+ sections (counting unit open)."""
 
     def construct(self):
@@ -442,30 +445,31 @@ class S51SecondFormula(ThreeDScene):
             "وحدة العد غير محسومة",
             kicker="صيغتان متداولتان للهيكل",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         cols = comparison_columns(
             "25 قسماً على الأقل",
             "75+ شعبة وعشرات",
             right_items=[
-                "وحدة العد أقسام",
-                "في الصيغة الأولى",
+                "وحدة العد: أقسام",
+                "الصيغة الأولى",
             ],
             left_items=[
-                "وحدة العد شعب",
-                "في تقارير ثانية",
+                "وحدة العد: شعب",
+                "تقارير ثانية",
             ],
             right_accent=GOLD,
             left_accent=CORAL,
             right_icon="building-fill",
             left_icon="diagram-3-fill",
-            col_width=5.2,
-            min_height=2.3,
-            buff=0.48,
+            col_width=5.35,
+            min_height=2.0,
+            height_budget=2.8,
+            buff=0.30,
             opacity=0.80,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.26)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.18)
 
         cine(
             self,
@@ -481,7 +485,7 @@ class S51SecondFormula(ThreeDScene):
 # ------------------------------------------------------------------ S52
 
 
-class S52Number950vs590(ThreeDScene):
+class S52Number950vs590(ShotScene, ThreeDScene):
     """Honest RTL bar comparison: 950 cited by Yasiri vs 590 circulated decision."""
 
     def construct(self):
@@ -537,7 +541,7 @@ class S52Number950vs590(ThreeDScene):
 # ------------------------------------------------------------------ S52b
 
 
-class S52bStaff300to600(ThreeDScene):
+class S52bStaff300to600(ShotScene, ThreeDScene):
     """Honest scale bars: ~300 start, ~600 target (no date) vs ~4,000 Authority staff."""
 
     def construct(self):
@@ -562,31 +566,31 @@ class S52bStaff300to600(ThreeDScene):
             "حجم كادر الوزارة الجديدة",
             kicker="مقارنة أعداد الموظفين",
             accent=GOLD,
-            title_size=46,
+            title_size=42,
         )
 
         bars = bar_chart_rtl(
             [
                 ("البداية المعلنة", 300, "300", SKY),
                 ("الوصول بلا موعد", 600, "600", GOLD),
-                ("كوادر الهيئة", 4000, "4,000", TEAL),
+                ("كوادر الهيئة", 4000, "4000", TEAL),
             ],
             max_value=4000.0,
             width=10.4,
-            bar_height=0.22,
-            row_buff=0.14,
+            bar_height=0.16,
+            row_buff=0.06,
             label_size=38,
         )
         q_note = icon_label_block(
-            "مركز الوزارة فقط لو يشمل المنقولين؟",
+            "مركز الوزارة أم مع المنقولين؟",
             icon_name="people-fill",
             accent=CORAL,
             title_size=38,
             max_width=10.4,
-            icon_height=0.42,
+            icon_height=0.32,
         )
-        body = rtl_stack(bars, q_note, buff=0.22, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.18)
+        body = rtl_stack(bars, q_note, buff=0.08, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.12)
 
         cine(
             self,
@@ -604,7 +608,7 @@ class S52bStaff300to600(ThreeDScene):
 # ------------------------------------------------------------------ S53
 
 
-class S53PostsBeforeBudget(ThreeDScene):
+class S53PostsBeforeBudget(ShotScene, ThreeDScene):
     """Posts announced before budget: clean RTL KPI + missing-cost audit card (no broken crop)."""
 
     def construct(self):
@@ -677,7 +681,7 @@ class S53PostsBeforeBudget(ThreeDScene):
 # ------------------------------------------------------------------ S53B
 
 
-class S53BBudgetTax10(ThreeDScene):
+class S53BBudgetTax10(ShotScene, ThreeDScene):
     """2027 circulated draft: Marsoumi portrait + 10% mobile & internet tax KPI."""
 
     def construct(self):
@@ -748,20 +752,20 @@ class S53BBudgetTax10(ThreeDScene):
 # ------------------------------------------------------------------ S53E
 
 
-class S53ETwoBudgetDates(ThreeDScene):
+class S53ETwoBudgetDates(ShotScene, ThreeDScene):
     """Horizontal RTL timeline of 2027 budget cabinet dates (15 Dec -> 19 Dec -> 26-29 Dec)."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53e_budget_2027_dates.jpg",
             focus=(0.50, 0.48),
-            darken=0.80,
-            tint=0.12,
+            darken=0.34,
+            tint=0.28,
             sat=1.02,
             blur=0.0,
             scrims=(
-                ("top", 0.54, 0.30),
-                ("bottom", 0.58, 0.32),
+                ("top", 0.88, 0.48),
+                ("bottom", 0.90, 0.52),
             ),
             glow=(0.50, 0.42, (240, 180, 41), 22),
         )
@@ -816,20 +820,20 @@ class S53ETwoBudgetDates(ThreeDScene):
 # ------------------------------------------------------------------ S53F
 
 
-class S53FCelebrityAdFees(ThreeDScene):
+class S53FCelebrityAdFees(ShotScene, ThreeDScene):
     """Draft celebrity & creator ad fees: missing-rate badge + structured RTL glass card."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53f_celebrity_ad_fees.jpg",
             focus=(0.50, 0.48),
-            darken=0.62,
-            tint=0.16,
+            darken=0.36,
+            tint=0.28,
             sat=0.98,
             blur=0.0,
             scrims=(
-                ("top", 0.56, 0.30),
-                ("bottom", 0.60, 0.32),
+                ("top", 0.88, 0.48),
+                ("bottom", 0.90, 0.52),
             ),
             glow=(0.50, 0.40, (240, 180, 41), 22),
         )
@@ -846,9 +850,9 @@ class S53FCelebrityAdFees(ThreeDScene):
             "بلا نسبة منشورة",
             accent=CORAL,
             icon_name="megaphone-fill",
-            value_size=58,
+            value_size=54,
             label_size=38,
-            width=4.3,
+            width=4.0,
             opacity=0.82,
         )
         card = glass_card(
@@ -859,15 +863,15 @@ class S53FCelebrityAdFees(ThreeDScene):
             ],
             accent=GOLD,
             icon_name="file-earmark-text-fill",
-            width=6.6,
-            min_height=2.2,
-            height_budget=3.3,
+            width=6.2,
+            min_height=2.1,
+            height_budget=3.0,
             title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(norate, card, buff=0.44, header_mob=hdr, gap=0.22)
+        grid.split(norate, card, buff=0.36, header_mob=hdr, gap=0.20)
 
         cine(
             self,
@@ -883,8 +887,8 @@ class S53FCelebrityAdFees(ThreeDScene):
 # ------------------------------------------------------------------ S53C
 
 
-class S53CArticle19Retain80(ThreeDScene):
-    """Article 19 draft authority: 2D crisp RTL gauge (80%) paired with authority glass card."""
+class S53CArticle19Retain80(ShotScene, ThreeDScene):
+    """Article 19 draft authority: 3D RTL radial gauge (80%) paired with authority glass card."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -907,15 +911,15 @@ class S53CArticle19Retain80(ThreeDScene):
             "صلاحية الرسوم والاحتفاظ",
             kicker="المادة التاسعة عشرة",
             accent=GOLD,
-            title_size=46,
+            title_size=44,
         )
 
         gauge = gauge_rtl(
             80.0,
             "يحتفظون بيها",
             color=GOLD,
-            radius=1.28,
-            value_size=62,
+            radius=1.14,
+            value_size=44,
             label_size=38,
         )
         card = glass_card(
@@ -927,13 +931,14 @@ class S53CArticle19Retain80(ThreeDScene):
             accent=GOLD,
             icon_name="bank",
             width=6.8,
-            min_height=2.6,
+            min_height=2.2,
+            height_budget=3.1,
             title_size=38,
             body_size=38,
             opacity=0.80,
             accent_bar="right",
         )
-        grid.split(gauge, card, buff=0.55, header_mob=hdr, gap=0.28)
+        grid.split(gauge, card, buff=0.48, header_mob=hdr, gap=0.22)
 
         cine(
             self,
@@ -949,22 +954,22 @@ class S53CArticle19Retain80(ThreeDScene):
 # ------------------------------------------------------------------ S53D
 
 
-class S53DTax20CancelledVs10(ThreeDScene):
+class S53DTax20CancelledVs10(ShotScene, ThreeDScene):
     """True 20:10 RTL bar comparison: judicially cancelled 20% vs draft 10%."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "documents.jpg",
             focus=(0.50, 0.48),
-            darken=0.58,
-            tint=0.16,
+            darken=0.24,
+            tint=0.34,
             sat=0.96,
             blur=0.5,
             scrims=(
-                ("top", 0.56, 0.30),
-                ("bottom", 0.60, 0.32),
+                ("top", 0.88, 0.48),
+                ("bottom", 0.90, 0.52),
             ),
-            glow=(0.50, 0.42, (251, 113, 133), 24),
+            glow=(0.50, 0.42, (251, 113, 133), 12),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(

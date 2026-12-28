@@ -6,7 +6,7 @@ ownership/duplication question) using Wave 25B RTL primitives on `RTLGrid`.
 """
 from __future__ import annotations
 
-from manim import DOWN, Group, ThreeDScene
+from manim import DOWN, IN, Group, ThreeDScene
 
 from chapters._helpers import (
     CH02_PLATES,
@@ -15,10 +15,13 @@ from chapters._helpers import (
     glass_card,
     iraq_map_mob,
     rtl_grid,
-    show_cued as show,
     timeline_nodes_rtl,
 )
+from chapters._helpers import (
+    show_cued as show,
+)
 from components.badges import emblem_medallion
+from components.sync import ShotScene
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, TEAL
 
@@ -34,7 +37,7 @@ def _ch03_plate(
     crop=None,
     scrims=(("top", 0.88, 0.46), ("bottom", 0.90, 0.52)),
 ):
-    return CH02_PLATES.ext_plate(
+    plate = CH02_PLATES.ext_plate(
         rel,
         darken=darken,
         tint=tint,
@@ -43,9 +46,12 @@ def _ch03_plate(
         crop=crop,
         scrims=scrims,
     )
+    plate.shade_in_3d = True
+    plate.get_z_index_reference_point = lambda: IN * 1000
+    return plate
 
 
-class S18CloudPromise(ThreeDScene):
+class S18CloudPromise(ShotScene, ThreeDScene):
     """Goal 3: Data localization & sovereign national cloud with glowing Iraq
     map (or cloud medallion fallback) and right-aligned data-protection bullets."""
 
@@ -62,39 +68,40 @@ class S18CloudPromise(ThreeDScene):
             "الهدف الثالث: توطين البيانات",
             kicker="وين تنحفظ بيانات المواطن؟",
             accent=TEAL,
-            title_size=48,
+            title_size=44,
         )
 
         card = glass_card(
-            "السحابة الوطنية وحماية البيانات",
+            "السحابة وحماية البيانات",
             bullets=[
-                "استضافة أنظمة الدوائر داخل العراق",
-                "بلا قانون عام نافذ لحماية البيانات",
+                "استضافة داخل العراق",
+                "بلا قانون حماية بيانات",
             ],
             accent=TEAL,
             icon_name="shield-lock-fill",
             width=6.6,
-            min_height=2.9,
-            title_size=40,
+            min_height=2.2,
+            height_budget=3.1,
+            title_size=38,
             body_size=38,
             accent_bar="both",
         )
 
         try:
-            iraq = iraq_map_mob(height=2.45)
+            iraq = iraq_map_mob(height=2.30)
         except FileNotFoundError:
             iraq = emblem_medallion(
                 "cloud-check-fill",
                 color=TEAL,
-                radius=1.18,
+                radius=1.10,
                 fill=C.SURFACE_DEEP,
                 icon_scale=1.05,
                 stroke_width=4.0,
             )
 
-        inside = ar_text("داخل العراق", size=40, color=GOLD, alignment="CENTER")
-        map_col = Group(iraq, inside).arrange(DOWN, buff=0.22)
-        grid.split(card, map_col, buff=0.60, header_mob=hdr, gap=0.32)
+        inside = ar_text("داخل العراق", size=38, color=GOLD, alignment="CENTER")
+        map_col = Group(iraq, inside).arrange(DOWN, buff=0.20)
+        grid.split(card, map_col, buff=0.50, header_mob=hdr, gap=0.22)
 
         show(
             self,
@@ -106,13 +113,13 @@ class S18CloudPromise(ThreeDScene):
                 ("البيانات", card, "rise"),
                 ("داخل", iraq, "draw"),
                 ("البلد", inside, "rise"),
-                ("سحابة", card, "pulse"),
+                ("سحابة", None, "none"),
                 ("حماية", None, "none"),
             ],
         )
 
 
-class S19CloudExists(ThreeDScene):
+class S19CloudExists(ShotScene, ThreeDScene):
     """National Data Center already opened in Aug 2023 and hosts the national
     cloud before the new ministry's 2026 cooperation memos."""
 
@@ -132,30 +139,31 @@ class S19CloudExists(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "السحابة موجودة قبل الوزارة",
-            kicker="مركز البيانات الوطني منذ آب ٢٠٢٣",
+            kicker="مركز البيانات الوطني منذ آب 2023",
             accent=TEAL,
-            title_size=48,
+            title_size=44,
         )
         cols = comparison_columns(
-            "آب ٢٠٢٣ — مركز قائم",
-            "٢٠٢٦ — تعاون جديد",
+            "آب 2023",
+            "تعاون 2026",
             right_items=[
-                "افتتاح المركز الوطني",
-                "يوفر السحابة الحكومية",
+                "المركز الوطني",
+                "السحابة الحكومية",
             ],
             left_items=[
-                "مذكرات تعاون جديدة",
-                "فوق القائم أم موازٍ؟",
+                "مذكرات تعاون",
+                "قائم أم موازٍ؟",
             ],
             right_accent=TEAL,
             left_accent=GOLD,
             right_icon="hdd-stack-fill",
             left_icon="file-earmark-check-fill",
-            col_width=5.15,
-            min_height=2.6,
-            buff=0.42,
+            col_width=5.35,
+            min_height=1.6,
+            height_budget=2.4,
+            buff=0.30,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.32)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.18)
 
         show(
             self,
@@ -166,12 +174,12 @@ class S19CloudExists(ThreeDScene):
                 ("انفتح", hdr, "rise"),
                 ("وعشرين", cols.right_col, "pop"),
                 ("مذكرة", cols.left_col, "pop"),
-                ("وطنية", cols.left_col, "pulse"),
+                ("وطنية", None, "none"),
             ],
         )
 
 
-class S19bGoogleCommerce(ThreeDScene):
+class S19bGoogleCommerce(ShotScene, ThreeDScene):
     """RTL timeline of Dec 13–14, 2026: meeting with كوكل regional director &
     Commerce (UK), signing MOU with Commerce only — MOU != operating data center."""
 
@@ -185,9 +193,9 @@ class S19bGoogleCommerce(ThreeDScene):
         grid = rtl_grid()
         hdr = grid.header_zone(
             "المذكرة ليست مركزاً مشتغلاً",
-            kicker="كوكل وكوميرس — كانون الأول ٢٠٢٦",
+            kicker="كوكل وكوميرس — كانون الأول 2026",
             accent=GOLD,
-            title_size=48,
+            title_size=42,
         )
 
         tl = timeline_nodes_rtl(
@@ -201,9 +209,9 @@ class S19bGoogleCommerce(ThreeDScene):
             max_item_width=10.6,
             label_size=38,
             tag_size=38,
-            buff=0.22,
+            buff=0.08,
         )
-        grid.place_in_body(tl, header_mob=hdr, gap=0.30, align="RIGHT", valign="CENTER")
+        grid.place_in_body(tl, header_mob=hdr, gap=0.16, align="RIGHT", valign="CENTER")
 
         show(
             self,
@@ -213,27 +221,26 @@ class S19bGoogleCommerce(ThreeDScene):
             [
                 ("اجتمع", Group(hdr, tl.rail), "rise"),
                 ("كوكل", tl.rows[0], "pop"),
-                ("كوميرس", tl.rows[0], "pulse"),
+                ("كوميرس", None, "none"),
                 ("مذكرة", tl.rows[1], "pop"),
-                ("وقّعت", tl.rows[1], "pulse"),
+                ("وقّعت", None, "none"),
                 ("استعداد", None, "none"),
                 ("مشتغل", tl.rows[2], "pop"),
-                ("ملزماً", tl.rows[2], "pulse"),
+                ("ملزماً", None, "none"),
             ],
         )
 
 
-class S20CloudQuestion(ThreeDScene):
+class S20CloudQuestion(ShotScene, ThreeDScene):
     """Decision fork: build on the 2023 national data center or open a parallel
     line — at what cost and who owns the data?"""
 
     def construct(self):
         plate_mob = _ch03_plate(
             "s20_cloud_parallel_or_continue.jpg",
-            darken=0.72,
-            tint=0.14,
+            darken=0.44,
+            tint=0.24,
             focus=(0.50, 0.50),
-            scrims=(("top", 0.56, 0.30), ("bottom", 0.58, 0.32)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -243,26 +250,26 @@ class S20CloudQuestion(ThreeDScene):
             title_size=40,
         )
         cols = comparison_columns(
-            "إكمال مركز ٢٠٢٣",
-            "فتح خط موازٍ",
+            "مركز 2023",
+            "خط موازٍ",
             right_items=[
-                "البناء على القائمة",
-                "تجنب ازدواج الصرف",
+                "البناء على القائم",
+                "تجنب الازدواج",
             ],
             left_items=[
-                "ازدواج مراكز وكلفة",
-                "منو يملك البيانات؟",
+                "كلفة مضاعفة",
+                "ملكية البيانات؟",
             ],
             right_accent=TEAL,
             left_accent=GOLD,
             right_icon="cloud-check-fill",
             left_icon="diagram-3-fill",
-            col_width=5.40,
-            min_height=2.2,
-            height_budget=3.3,
-            buff=0.34,
+            col_width=5.35,
+            min_height=1.6,
+            height_budget=2.4,
+            buff=0.30,
         )
-        grid.place_in_body(cols, header_mob=hdr, gap=0.22)
+        grid.place_in_body(cols, header_mob=hdr, gap=0.16)
 
         show(
             self,
@@ -273,7 +280,7 @@ class S20CloudQuestion(ThreeDScene):
                 ("تكملون", hdr, "rise"),
                 ("الموجود", cols.right_col, "pop"),
                 ("خط ثاني بصفّه؟", cols.left_col, "pop"),
-                ("يملك", cols.left_col, "pulse"),
+                ("يملك", None, "none"),
             ],
         )
 
