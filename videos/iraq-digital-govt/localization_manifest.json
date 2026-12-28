@@ -9,7 +9,7 @@
   "master_locked": true,
   "primary_title_ar": "وزارة الاقتصاد الرقمي بالعراق: عراق باس لو رسوم تطبيقات؟",
   "localized_title": "Iraq's Digital Economy Ministry: Iraq Pass or App Fees?",
-  "localized_description": "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\nWe test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, and legal mandate.\n\nYour paperwork and your wallet are both on the line. Iraq's Minister of Digital Economy and Governance promised the digital economy could become Iraq's second-largest revenue source after oil, announcing preparations for an 'Iraq Pass' app, a push toward 'zero cash,' and a national cloud inside Iraq. Yet the ministry still has no published parliamentary law defining its mandate and no disclosed budget. In this episode, we test the ministry with official figures and documents across three checks: the math (how much can e-commerce profit taxes realistically raise versus Iraq's 2025 actual budget and customs?), the law on the ground (the Scientific Research Authority transfer crisis and jurisdiction overlap), and a real end-to-end mobile transaction without paper — plus an evergreen follow-up testing Ur Portal and Iraq Pass step by step.",
+  "localized_description": "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\nWe test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, jurisdiction clashes, and legal mandate.\n\nYour paperwork and your wallet are both on the line. Iraq's Minister of Digital Economy and Governance promised the digital economy could become Iraq's second-largest revenue source after oil, announcing preparations for an 'Iraq Pass' app, a push toward 'zero cash,' and a national cloud inside Iraq. Yet the ministry still has no published parliamentary law defining its mandate and no disclosed budget. In this episode, we test the ministry with official figures and documents across three checks: the math (how much can e-commerce profit taxes realistically raise versus Iraq's 2025 actual budget and customs?), the law on the ground (the Scientific Research Authority transfer crisis and jurisdiction overlap), and a real end-to-end mobile transaction without paper — plus an evergreen follow-up testing Ur Portal and Iraq Pass step by step.",
   "chapters": [
     {
       "index": 1,
@@ -72,7 +72,7 @@
       "timestamp": "18:12",
       "start_seconds": 1092,
       "title_ar": "أزمة هيئة البحث العلمي",
-      "title_en": "Research Council Crisis"
+      "title_en": "Research Authority Crisis"
     },
     {
       "index": 10,
@@ -163,7 +163,7 @@
       "index": 9,
       "timestamp": "18:12",
       "start_seconds": 1092,
-      "title": "Research Council Crisis"
+      "title": "Research Authority Crisis"
     },
     {
       "index": 10,
@@ -196,7 +196,7 @@
       "title": "Three Practical Tests"
     }
   ],
-  "chapters_en_text": "00:00 Intro\n01:59 The Goals\n03:36 National Cloud\n04:29 The Math\n07:08 2025 Budget\n09:39 Birth of the Ministry\n11:53 Vote & 2027 Budget\n16:41 Ministry Structure\n18:12 Research Council Crisis\n20:10 Transaction Test\n22:55 Power Struggle\n24:10 Ministry Supporters\n25:29 GTMI 2025 Index\n27:12 Three Practical Tests",
+  "chapters_en_text": "00:00 Intro\n01:59 The Goals\n03:36 National Cloud\n04:29 The Math\n07:08 2025 Budget\n09:39 Birth of the Ministry\n11:53 Vote & 2027 Budget\n16:41 Ministry Structure\n18:12 Research Authority Crisis\n20:10 Transaction Test\n22:55 Power Struggle\n24:10 Ministry Supporters\n25:29 GTMI 2025 Index\n27:12 Three Practical Tests",
   "captions_sync": {
     "ok": true,
     "ar_cue_count": 403,
