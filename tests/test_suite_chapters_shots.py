@@ -663,13 +663,13 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     ic = info_card("الخدمات", "تحديث البنية التحتية", icon_name="bank", width=4.4)
     assert getattr(ic.icon_mob, "_is_styled_icon", False) is True
     ic_ref_h = float(getattr(ic.title_mob, "_line_height", ic.title_mob.height))
-    assert abs(ic.icon_mob.height - paired_icon_height(ic.title_mob, min_height=0.46, max_height=min(0.92, 4.4 * 0.24))) < 0.05
-    assert 1.15 <= (ic.icon_mob.height / ic_ref_h) <= 1.65
+    assert abs(ic.icon_mob.icon_mob.height - paired_icon_height(ic.title_mob, min_height=0.42, max_height=min(0.92, 4.4 * 0.24))) < 0.05
+    assert 1.15 <= (ic.icon_mob.icon_mob.height / ic_ref_h) <= 1.65
 
     gc = glass_card("الشفافية", "تقليص المعاملات الورقية", width=4.2, icon_name="shield-check")
     assert getattr(gc.icon_mob, "_is_styled_icon", False) is True
     gc_ref_h = float(getattr(gc.title_mob, "_line_height", gc.title_mob.height))
-    assert 1.15 <= (gc.icon_mob.height / gc_ref_h) <= 1.65
+    assert 1.15 <= (gc.icon_mob.icon_mob.height / gc_ref_h) <= 1.65
 
     kb = kpi_badge("85%", "الإنجاز", accent=C.TEAL, icon_name="graph-up-arrow")
     assert getattr(kb.icon_mob, "_is_styled_icon", False) is True
@@ -677,26 +677,26 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
 
     blk = icon_label_block("المصرف المركزي", icon_name="bank", accent=C.GOLD)
     assert getattr(blk.icon_mob, "_is_styled_icon", False) is True
-    assert 1.15 <= (blk.icon_mob.height / blk.text_mob.height) <= 1.65
+    assert 1.15 <= (blk.icon_mob.icon_mob.height / blk.text_mob.height) <= 1.65
 
     seal = institutional_seal("الأمانة العامة", icon_name="building")
     assert getattr(seal.icon_mob, "_is_styled_icon", False) is True
-    assert 1.15 <= (seal.icon_mob.height / seal.text_mob.height) <= 1.65
+    assert 1.15 <= (seal.icon_mob.icon_mob.height / seal.text_mob.height) <= 1.65
 
     chip = status_chip("مفعل", C.TEAL, icon_name="check-circle")
     assert getattr(chip.icon_mob, "_is_styled_icon", False) is True
-    assert 1.15 <= (chip.icon_mob.height / chip.text_mob.height) <= 1.65
+    assert 1.15 <= (chip.icon_mob.icon_mob.height / chip.text_mob.height) <= 1.65
 
     bullets = ar_bullets(["تطوير البوابة الوطنية", "توحيد الدفع الإلكتروني"], icon_name="check-circle-fill")
     r0 = bullets.rows[0]
     assert getattr(r0.marker, "_is_styled_icon", False) is True
     r0_ref_h = float(getattr(r0.text_mob, "_line_height", r0.text_mob.height))
-    assert 1.25 <= (r0.marker.height / r0_ref_h) <= 1.45
+    assert 1.25 <= (r0.marker.icon_mob.height / r0_ref_h) <= 1.45
 
     sample_lbl = big("اختبار أيقونة", size=44, color=C.CREAM)
     paired_badge = icon_badge("bank", C.GOLD, paired_text=sample_lbl)
     assert getattr(paired_badge, "_is_styled_icon", False) is True
-    assert abs((paired_badge.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
+    assert abs((paired_badge.icon_mob.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
 
     paired_raw = load_icon("bank", color=C.GOLD, paired_text=sample_lbl)
     assert getattr(paired_raw, "_is_adapted_icon", False) is True

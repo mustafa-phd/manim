@@ -14,10 +14,7 @@ from PIL import Image
 
 from components.arabic import pop_in, write_rtl
 from components.icons import sanitize_svg_markup as sanitize_svg_markup
-from components.realmedia import (
-    DEFAULT_SVG_RASTER_TIMEOUT,
-    _rasterize_svg_to_png,
-)
+from components.realmedia import _rasterize_svg_to_png
 from components.tokens import (
     C,
     EASE,
@@ -25,7 +22,6 @@ from components.tokens import (
     MIN_FONT_SIZE,
     MOBILE_CAPTION_FLOOR_Y,
     SMPTE_SAFE_RATIO,
-    _boxes_overlap as _boxes_overlap,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -239,6 +235,8 @@ def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
             scene.remove(*prev_plate.get_family())
         scene._prev_shot_group = None
     ensure_logo(scene)
+    if plate is not None:
+        scene._active_plate = plate
 
 
 def crossfade_plate(scene, plate, run_time=0.55):
@@ -257,19 +255,28 @@ def store_shot(scene, group):
     ensure_logo(scene)
 
 
-def reveal_text(scene, mob, run_time=0.9):
-    """RTL headline reveal at full brightness (handles trailing Arabic ؟ cleanly)."""
+def reveal_text(scene, mob, run_time=0.9, plate_mob=None):
+    """RTL headline reveal at full brightness while keeping background plates subtly drifting."""
+    active_plate = plate_mob if plate_mob is not None else getattr(scene, "_active_plate", None)
+
+    def _play_with_drift(*anims, rt: float):
+        if active_plate is not None and not getattr(active_plate, "updaters", None):
+            scale_step = 1.0 + 0.006 * max(0.2, float(rt))
+            scene.play(*anims, active_plate.animate.scale(scale_step), run_time=rt, rate_func=EASE.enter)
+        else:
+            scene.play(*anims, run_time=rt, rate_func=EASE.enter)
+
     if isinstance(mob, VGroup) and len(mob.submobjects) == 2:
         a, b = mob.submobjects
         if abs(a.get_x() - b.get_x()) > 0.3:
             right, left = (a, b) if a.get_x() > b.get_x() else (b, a)
-            scene.play(write_rtl(right), run_time=run_time, rate_func=EASE.enter)
-            scene.play(pop_in(left), run_time=0.3, rate_func=EASE.enter)
+            _play_with_drift(write_rtl(right), rt=run_time)
+            _play_with_drift(pop_in(left), rt=0.3)
             return
     if isinstance(mob, VGroup):
-        scene.play(pop_in(mob, shift=UP * 0.18), run_time=0.6, rate_func=EASE.enter)
+        _play_with_drift(pop_in(mob, shift=UP * 0.18), rt=0.6)
         return
-    scene.play(write_rtl(mob), run_time=run_time, rate_func=EASE.enter)
+    _play_with_drift(write_rtl(mob), rt=run_time)
 
 
 def rtl_row(*items, buff=0.5, aligned_edge=None):
@@ -539,10 +546,11 @@ class RTLGrid:
         """
         seq = list(items)
         if equalize_heights and len(seq) >= 2:
-            from components.cards import equalize_card_heights
+            from components.cards import card_row
 
-            equalize_card_heights(seq, target_height=max_height)
-        row = rtl_row(*seq, buff=buff, aligned_edge=aligned_edge)
+            row = card_row(seq, buff=buff, aligned_edge=aligned_edge, target_height=max_height, rtl=True)
+        else:
+            row = rtl_row(*seq, buff=buff, aligned_edge=aligned_edge)
         return self.place_in_body(
             row, header_mob=header_mob, gap=gap, align="CENTER", valign="CENTER", strict=strict
         )
@@ -560,7 +568,8 @@ class RTLGrid:
     ):
         """Arrange up to 4 items in a clean 2x2 RTL grid (0=top-right, 1=top-left, 2=bot-right, 3=bot-left).
 
-        Automatically equalizes sibling card heights within each row so multi-card rows align cleanly.
+        Enforces full sibling parity across BOTH rows: uniform card heights, uniform icon box
+        dimensions across all 4 cards, and aligned divider baselines in every row.
         """
         from manim import Group, VMobject
 
@@ -569,17 +578,25 @@ class RTLGrid:
             raise ValueError("grid_2x2 requires at least one item")
         top_items = seq[:2]
         bot_items = seq[2:4]
-        if equalize_heights:
-            from components.cards import equalize_card_heights
+        if equalize_heights and len(seq) >= 2:
+            from components.cards import (
+                _unify_sibling_card_icons,
+                card_row,
+                equalize_card_heights,
+            )
 
-            if len(top_items) >= 2:
-                equalize_card_heights(top_items)
-            if len(bot_items) >= 2:
-                equalize_card_heights(bot_items)
-        top_row = rtl_row(*top_items, buff=h_buff, aligned_edge=UP)
-        if not bot_items:
-            return self.place_in_body(top_row, header_mob=header_mob, gap=gap, strict=strict)
-        bot_row = rtl_row(*bot_items, buff=h_buff, aligned_edge=UP)
+            _unify_sibling_card_icons(seq)
+            equalize_card_heights(seq)
+            shared_h = max(float(c.height) for c in seq)
+            top_row = card_row(top_items, buff=h_buff, aligned_edge=UP, target_height=shared_h, rtl=True)
+            if not bot_items:
+                return self.place_in_body(top_row, header_mob=header_mob, gap=gap, strict=strict)
+            bot_row = card_row(bot_items, buff=h_buff, aligned_edge=UP, target_height=shared_h, rtl=True)
+        else:
+            top_row = rtl_row(*top_items, buff=h_buff, aligned_edge=UP)
+            if not bot_items:
+                return self.place_in_body(top_row, header_mob=header_mob, gap=gap, strict=strict)
+            bot_row = rtl_row(*bot_items, buff=h_buff, aligned_edge=UP)
         cls = VGroup if (isinstance(top_row, VMobject) and isinstance(bot_row, VMobject)) else Group
         grid = cls(top_row, bot_row).arrange(DOWN, buff=v_buff, aligned_edge=RIGHT)
         return self.place_in_body(grid, header_mob=header_mob, gap=gap, strict=strict)
@@ -598,11 +615,19 @@ class RTLGrid:
     ):
         """Asymmetric RTL 2-zone split (right_mob on right, left_mob on left) inside the body zone.
 
-        Automatically equalizes shell heights when both sides are sibling cards.
+        Automatically enforces sibling parity (uniform height, icon size, baseline) when both sides are cards.
         """
         if equalize_heights:
-            from components.cards import equalize_card_heights
+            from components.cards import _get_card_spec, card_row, equalize_card_heights
 
+            if _get_card_spec(right_mob) is not None and _get_card_spec(left_mob) is not None:
+                row = card_row(
+                    [right_mob, left_mob],
+                    buff=buff,
+                    aligned_edge=UP if aligned_edge is None else aligned_edge,
+                    rtl=True,
+                )
+                return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
             equalize_card_heights([right_mob, left_mob])
         row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
         return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
@@ -774,7 +799,7 @@ __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
     "CAPTION_SAFE_RATIO", "MOBILE_CAPTION_FLOOR_Y", "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
     "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",
-    "DEFAULT_SUBPROCESS_TIMEOUT", "DEFAULT_SVG_RASTER_TIMEOUT", "sanitize_svg_markup",
+    "DEFAULT_SUBPROCESS_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",

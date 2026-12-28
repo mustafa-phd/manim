@@ -413,19 +413,6 @@ EASE = SimpleNamespace(
 TITLE_SAFE, ACTION_SAFE = 0.80, 0.93
 
 
-def safe_bounds(kind: str = "title", frame_width=None, frame_height=None):
-    """(x0, x1, y0, y1) scene units: smpte (80 %), title-safe (80 %), or action-safe (93 %)
-    for the 16:9 landscape frame."""
-    w, h = _get_frame_dimensions(frame_width, frame_height)
-    if kind == "smpte":
-        r = SMPTE_SAFE_RATIO
-    elif kind == "title":
-        r = TITLE_SAFE
-    else:
-        r = ACTION_SAFE
-    return (-w * r / 2, w * r / 2, -h * r / 2, h * r / 2)
-
-
 def _boxes_overlap(a, b, pad: float = 0.0) -> bool:
     """Return True if two 2D bounding boxes ``(x0, x1, y0, y1)`` or Manim mobjects overlap."""
     if not isinstance(a, (tuple, list)):
