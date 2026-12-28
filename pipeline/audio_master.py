@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 import warnings
 import wave
@@ -1680,10 +1681,6 @@ def _guard_media_path(path: str | Path, *, label: str = "media_path") -> str:
     return str(_validate_safe_path(path, label=label).resolve())
 
 
-def _sha256_file(path: str | Path) -> str:
-    return sha256_file(path)
-
-
 def probe_audio_stream(
     media_path: str | Path,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
@@ -2659,7 +2656,7 @@ def _export_dubbing_stems_impl(
         return stem_id, {
             "stem_id": stem_id,
             "filename": wav_path.name,
-            "sha256": _sha256_file(wav_path),
+            "sha256": sha256_file(wav_path),
             "codec": info["codec_name"],
             "sample_rate_hz": info["sample_rate"],
             "channels": info["channels"],
@@ -3965,6 +3962,10 @@ def synthesize_gemini_tts(
     if not narration_lines:
         raise ValueError("No narration text found to synthesize")
 
+    model_slug = str(model or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", model_slug):
+        raise ValueError(f"Invalid Gemini TTS model identifier: {model!r}")
+
     prompt_text = "\n".join(narration_lines)
     eff_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
     if transport is None and not eff_key:
@@ -3972,7 +3973,10 @@ def synthesize_gemini_tts(
             "GEMINI_API_KEY environment variable is required for live Gemini 3.8 Flash TTS synthesis"
         )
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_slug}:generateContent"
+    parsed_url = urllib.parse.urlparse(url)
+    if parsed_url.scheme != "https" or parsed_url.netloc != "generativelanguage.googleapis.com":
+        raise ValueError(f"Unsafe Gemini TTS endpoint URL: {url!r}")
     req_payload = {
         "contents": [{"parts": [{"text": prompt_text}]}],
         "generationConfig": {

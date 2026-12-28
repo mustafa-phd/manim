@@ -164,10 +164,14 @@ def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
 
 def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
     """Open a raster image via Pillow with strict 64 MP ``MAX_IMAGE_PIXELS`` cap enforcement."""
+    cap = int(max_pixels)
+    if cap <= 0:
+        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
+    _precheck_png_pixel_cap(path, cap)
+
     from PIL import Image
 
-    cap = enforce_pillow_pixel_cap(Image, max_pixels=max_pixels)
-    _precheck_png_pixel_cap(path, cap)
+    enforce_pillow_pixel_cap(Image, max_pixels=cap)
     kwargs = {"formats": list(formats)} if formats is not None else {}
     try:
         im = Image.open(path, **kwargs)
