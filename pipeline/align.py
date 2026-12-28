@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Arabic voiceover alignment and chapter window anchoring for the Manim pipeline.
+"""Arabic voiceover alignment for the Manim pipeline.
 
 Improvements over template/scripts/align_sentences.py:
   - Explicit Arabic punctuation stripping (`،`, `؛`, `؟`, `«»`, `…`, tatweel, BiDi marks)
   - Full Arabic orthographic folding (`أإآٱ -> ا`, `ة -> ه`, `ىئ -> ي`, `ؤ -> و`, Iraqi/Farsi variants)
   - Arabic-Indic / Extended Arabic-Indic digit normalization (`٠-٩`, `۰-۹` -> `0-9`)
-  - Accurate chapter window anchoring (`anchor_chapter_windows`) using actual aligned
-    sentence timestamps rather than crude cue-count scaling.
 """
 from __future__ import annotations
 
@@ -15,7 +13,6 @@ import difflib
 import json
 import re
 import sys
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -203,156 +200,6 @@ def align(
         }
         for s, a, b, m, it in zip(sentences, final_starts, ends, matched, interp)
     ]
-
-
-def anchor_chapter_windows(
-    ledger_or_sentences: Mapping[str, object] | Sequence[Mapping[str, object]],
-    chapters: Sequence[Mapping[str, object]],
-    total_duration: float | None = None,
-) -> list[dict[str, object]]:
-    """Anchor chapter `[start, end]` windows to actual aligned sentence timestamps.
-
-    Instead of crudely scaling chapter durations proportionally by cue count, each chapter
-    is anchored to the first aligned sentence belonging to that chapter (specified via
-    `sentence_indices`, `sentence_range` / `start_sentence`+`end_sentence`, or matched
-    `anchor_phrase` tokens). Only chapters with no aligned sentence anchors fall back to
-    character-weighted interpolation between adjacent anchored chapter boundaries.
-    """
-    if isinstance(ledger_or_sentences, Mapping):
-        rows = list(ledger_or_sentences.get("sentences") or [])  # type: ignore[arg-type]
-        dur = (
-            float(total_duration)
-            if total_duration is not None
-            else float(ledger_or_sentences.get("audio_duration") or (rows[-1]["end"] if rows else 0.0))
-        )
-    else:
-        rows = list(ledger_or_sentences)
-        dur = (
-            float(total_duration)
-            if total_duration is not None
-            else (float(rows[-1]["end"]) if rows else 0.0)
-        )
-
-    if not chapters:
-        return []
-
-    n_ch = len(chapters)
-    n_rows = len(rows)
-
-    # Pre-normalize every sentence row ONCE before the chapter loop so char-weight
-    # lookups and phrase-based anchoring avoid repeated per-chapter regex normalization.
-    norm_texts: list[str] = []
-    row_char_weights: list[int] = []
-    for row in rows:
-        raw_text = str(row.get("text", ""))
-        norm_text = normalize_arabic_token(raw_text)
-        norm_texts.append(norm_text)
-        row_char_weights.append(len(norm_text or raw_text))
-
-    # Build an inverted token -> row-indices index only when at least one chapter
-    # resolves via phrase matching (`anchor_phrase` / `text`).
-    needs_phrase_index = any(
-        not (
-            ("sentence_indices" in ch and ch["sentence_indices"] is not None)
-            or ("sentence_range" in ch and ch["sentence_range"] is not None)
-            or ("start_sentence" in ch)
-        )
-        for ch in chapters
-    )
-    token_to_rows: dict[str, list[int]] = {}
-    if needs_phrase_index:
-        for ri, norm_text in enumerate(norm_texts):
-            if not norm_text:
-                continue
-            for tok in set(norm_text.split()):
-                postings = token_to_rows.get(tok)
-                if postings is None:
-                    token_to_rows[tok] = [ri]
-                else:
-                    postings.append(ri)
-
-    def _resolve_indices(ch: Mapping[str, object]) -> list[int]:
-        if "sentence_indices" in ch and ch["sentence_indices"] is not None:
-            return [int(i) for i in ch["sentence_indices"] if 0 <= int(i) < n_rows]  # type: ignore[union-attr]
-        if "sentence_range" in ch and ch["sentence_range"] is not None:
-            lo, hi = ch["sentence_range"]  # type: ignore[misc]
-            return [i for i in range(max(0, int(lo)), min(n_rows, int(hi)))]
-        if "start_sentence" in ch:
-            lo = int(ch["start_sentence"])  # type: ignore[arg-type]
-            hi = int(ch.get("end_sentence", lo + 1))  # type: ignore[arg-type]
-            return [i for i in range(max(0, lo), min(n_rows, hi))]
-        phrase = str(ch.get("anchor_phrase") or ch.get("text") or "").strip()
-        if phrase:
-            target_toks = normalize_arabic_token(phrase).split()
-            n_target = len(target_toks)
-            if n_target:
-                counts: Counter[int] = Counter()
-                for tok in target_toks:
-                    postings = token_to_rows.get(tok)
-                    if postings is not None:
-                        counts.update(postings)
-                if counts:
-                    best_hits = max(counts.values())
-                    if best_hits * 2 >= n_target:
-                        best_idx = min(ri for ri, hits in counts.items() if hits == best_hits)
-                        return [best_idx]
-        return []
-
-    raw_starts: list[float | None] = [None] * n_ch
-    anchored_flags: list[bool] = [False] * n_ch
-    char_weights: list[int] = [1] * n_ch
-
-    for ci, ch in enumerate(chapters):
-        indices = _resolve_indices(ch)
-        if indices:
-            # Prefer the first non-interpolated (matched) sentence in the chapter; if first sentence
-            # is matched use it directly, otherwise use earliest matched sentence or first sentence.
-            first_idx = indices[0]
-            first_row = rows[first_idx]
-            has_match = any(int(rows[i].get("matched_words", 0)) > 0 for i in indices)
-            if has_match or not bool(first_row.get("interpolated", False)):
-                raw_starts[ci] = float(first_row["start"])
-                anchored_flags[ci] = True
-            char_weights[ci] = max(1, sum(row_char_weights[i] for i in indices))
-        else:
-            fallback_text = str(ch.get("anchor_phrase") or ch.get("text") or "")
-            char_weights[ci] = max(1, len(normalize_arabic_token(fallback_text) or fallback_text))
-
-    # Ensure chapter 0 starts at 0.0 (or its anchored start if explicitly > 0)
-    if raw_starts[0] is None:
-        raw_starts[0] = 0.0
-
-    # Interpolate any unanchored chapters between nearest anchored boundaries by character weight
-    known = [i for i, s in enumerate(raw_starts) if s is not None]
-    anchors = [(i, float(raw_starts[i])) for i in known] + [(n_ch, dur)]
-    for (i0, t0), (i1, t1) in zip(anchors, anchors[1:]):
-        gap = list(range(i0 + 1, i1))
-        if not gap:
-            continue
-        total_w = char_weights[i0] + sum(char_weights[g] for g in gap)
-        acc = char_weights[i0]
-        for g in gap:
-            raw_starts[g] = t0 + (t1 - t0) * (acc / max(1, total_w))
-            acc += char_weights[g]
-
-    starts = [max(0.0, min(dur, float(s if s is not None else 0.0))) for s in raw_starts]
-    for i in range(1, n_ch):
-        if starts[i] <= starts[i - 1]:
-            starts[i] = min(dur, starts[i - 1] + 0.001)
-
-    windows: list[dict[str, object]] = []
-    for ci, ch in enumerate(chapters):
-        ch_id = str(ch.get("chapter_id") or f"ch{ci + 1:02d}")
-        s_t = round(starts[ci], 3)
-        e_t = round(starts[ci + 1] if ci + 1 < n_ch else dur, 3)
-        windows.append({
-            "chapter_id": ch_id,
-            "start": s_t,
-            "end": e_t,
-            "duration": round(max(0.0, e_t - s_t), 3),
-            "anchored": anchored_flags[ci],
-        })
-    return windows
 
 
 def main(argv: Sequence[str] | None = None) -> None:

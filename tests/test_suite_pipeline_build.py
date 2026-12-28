@@ -1800,20 +1800,72 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
     assert package_delivery.inspect_c2pa_jumbf(out_preserve / "frame_c2pa.png")["has_c2pa"] is True
 
     # 7. export_dubbing_stems with raw 24 kHz .pcm for BOTH voice_path and dub_voice_path + tts_mastering=True
+    import shutil as _shutil
+
+    _has_ffmpeg_tools = bool(_shutil.which("ffprobe") and _shutil.which("ffmpeg"))
+
+    def _fake_ffmpeg_subprocess(argv, **_kw):
+        cmd = [str(x) for x in argv]
+        prog = Path(cmd[0]).name if cmd else ""
+        if prog == "ffprobe":
+            if "json" in cmd:
+                payload = {
+                    "streams": [{
+                        "codec_name": audio_master.DUBBING_STEM_CODEC,
+                        "sample_rate": str(audio_master.DUBBING_STEM_SAMPLE_RATE),
+                        "channels": audio_master.DUBBING_STEM_CHANNELS,
+                        "bits_per_raw_sample": str(audio_master.DUBBING_STEM_BIT_DEPTH),
+                        "duration": "0.25",
+                    }],
+                    "format": {"duration": "0.25"},
+                }
+                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout="0.25\n", stderr="")
+        if "-f" in cmd and "null" in cmd:
+            ln_json = json.dumps({
+                "input_i": "-14.0",
+                "input_tp": "-1.5",
+                "input_lra": "4.0",
+                "input_thresh": "-24.0",
+                "target_offset": "0.0",
+            })
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr=ln_json)
+        if cmd and cmd[-1].endswith(".wav"):
+            out_wav = Path(cmd[-1])
+            out_wav.parent.mkdir(parents=True, exist_ok=True)
+            with wave.open(str(out_wav), "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(3)
+                wf.setframerate(48000)
+                wf.writeframes(b"\x00" * (480 * 2 * 3))
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
     pcm_samples = b"\x00\x02" * 6000  # 0.25s at 24 kHz mono s16le
     raw_ar = tmp_path / "voice_ar.pcm"
     raw_en = tmp_path / "voice_en.pcm"
     raw_ar.write_bytes(pcm_samples)
     raw_en.write_bytes(pcm_samples)
     stems_dir = tmp_path / "stems"
-    stems_res = audio_master.export_dubbing_stems(
-        raw_ar,
-        stems_dir,
-        dub_voice_path=raw_en,
-        voice_pcm=True,
-        tts_mastering=True,
-        base_dir=tmp_path,
-    )
+    if _has_ffmpeg_tools:
+        stems_res = audio_master.export_dubbing_stems(
+            raw_ar,
+            stems_dir,
+            dub_voice_path=raw_en,
+            voice_pcm=True,
+            tts_mastering=True,
+            base_dir=tmp_path,
+        )
+    else:
+        with monkeypatch.context() as mp:
+            mp.setattr(audio_master.subprocess, "run", _fake_ffmpeg_subprocess)
+            stems_res = audio_master.export_dubbing_stems(
+                raw_ar,
+                stems_dir,
+                dub_voice_path=raw_en,
+                voice_pcm=True,
+                tts_mastering=True,
+                base_dir=tmp_path,
+            )
     assert len(stems_res["stems"]) >= 3
     assert all(Path(p).is_file() for p in stems_res["stems"].values())
     assert any("dub" in k for k in stems_res["stems"])
@@ -1866,15 +1918,28 @@ def test_wave_a1_hevc_8k60_hdr_c2pa_and_tts_audio_mastering(tmp_path: Path, monk
         }
 
     tts_wav = tmp_path / "narration.wav"
-    tts_res = audio_master.synthesize_gemini_tts(
-        tts_wav,
-        script_segments_path=seg_file,
-        language="ar",
-        voice_name="Kore",
-        master_48k=True,
-        base_dir=tmp_path,
-        transport=_fake_transport,
-    )
+    if _has_ffmpeg_tools:
+        tts_res = audio_master.synthesize_gemini_tts(
+            tts_wav,
+            script_segments_path=seg_file,
+            language="ar",
+            voice_name="Kore",
+            master_48k=True,
+            base_dir=tmp_path,
+            transport=_fake_transport,
+        )
+    else:
+        with monkeypatch.context() as mp:
+            mp.setattr(audio_master.subprocess, "run", _fake_ffmpeg_subprocess)
+            tts_res = audio_master.synthesize_gemini_tts(
+                tts_wav,
+                script_segments_path=seg_file,
+                language="ar",
+                voice_name="Kore",
+                master_48k=True,
+                base_dir=tmp_path,
+                transport=_fake_transport,
+            )
     assert tts_res["skipped_sdh_segments"] == 1 and tts_res["narration_segments"] == 1
     assert "[موسيقى]" not in captured_reqs[0]["payload"]["contents"][0]["parts"][0]["text"]
     assert Path(tts_res["out_wav"]).is_file()
