@@ -894,5 +894,95 @@ def test_wave30h_episode_plugin_path_traversal_rejection(tmp_path: Path):
             episode.load_episode_plugin(ep_slug, repo_root=tmp_path)
 
 
+def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeypatch):
+    """Wave 32A: manifest provenance/SHA-256/military-domain QC and rendered PNG OCR gate."""
+    import hashlib
+    import json
+    from PIL import Image
 
+    from pipeline import media_selector, qc_local
 
+    # 1. Provenance & SHA-256 checks in check_media_manifest_native_resolution
+    real_dir = tmp_path / "assets" / "real"
+    (real_dir / "ch01").mkdir(parents=True)
+    ok_bytes = b"\xff\xd8\xff\xe0" + (b"\x00" * 64) + b"\xff\xd9"
+    (real_dir / "ch01" / "ok.jpg").write_bytes(ok_bytes)
+    ok_sha = hashlib.sha256(ok_bytes).hexdigest()
+
+    good_manifest = tmp_path / "good_manifest.json"
+    good_manifest.write_text(
+        json.dumps(
+            [
+                {
+                    "path": "ch01/ok.jpg",
+                    "source_type": "remote",
+                    "source_category": "real_photo",
+                    "source_domain": "upload.wikimedia.org",
+                    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Clean.jpg",
+                    "width": 3840,
+                    "height": 2160,
+                    "source_width": 3840,
+                    "source_height": 2160,
+                    "is_4k": True,
+                    "visual_verified": True,
+                    "content_sha256": ok_sha,
+                    "subject_tag": "baghdad_architecture",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    good_rep = qc_local.check_media_manifest_native_resolution(
+        manifest_path=good_manifest, repo_root=tmp_path, require_provenance=True
+    )
+    assert good_rep["ok"] is True
+    assert good_rep["violations"] == []
+
+    bad_manifest = tmp_path / "bad_manifest.json"
+    bad_manifest.write_text(
+        json.dumps(
+            [
+                {
+                    "path": "ch01/ok.jpg",
+                    "source_type": "remote",
+                    "source_category": "real_photo",
+                    "source_domain": "www.dvidshub.net",
+                    "source_url": "https://www.dvidshub.net/image/12345/soldier.jpg",
+                    "width": 3840,
+                    "height": 2160,
+                    "source_width": 3840,
+                    "source_height": 2160,
+                    "is_4k": True,
+                    "visual_verified": False,
+                    "content_sha256": "0" * 64,
+                    "subject_tag": "",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    bad_rep = qc_local.check_media_manifest_native_resolution(
+        manifest_path=bad_manifest, repo_root=tmp_path, require_provenance=True
+    )
+    assert bad_rep["ok"] is False
+    joined_reasons = " ".join(str(v) for v in bad_rep["violations"])
+    assert "blocked military domain" in joined_reasons
+    assert "visual_verified" in joined_reasons
+    assert "SHA-256 mismatch" in joined_reasons
+    assert "subject_tag" in joined_reasons
+
+    # 2. Rendered PNG OCR QC gate flags unapproved foreign text and passes approved English terms
+    clips_dir = tmp_path / "clips"
+    clips_dir.mkdir()
+    sample_png = clips_dir / "ch01_S01Demo.png"
+    img = Image.new("RGB", (640, 360), (20, 14, 42))
+    img.save(sample_png)
+
+    monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "FOREIGN RESTAURANT EXIT"))
+    bad_ocr = qc_local.audit_shot_previews_visual_qc(tmp_path, check_ocr=True)
+    assert bad_ocr["ok"] is False
+    assert any("ocr_foreign_latin:" in str(e) for e in bad_ocr["violations"])
+
+    monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "WooCommerce Shopify Pay By Qi GTMI"))
+    ok_ocr = qc_local.audit_shot_previews_visual_qc(tmp_path, check_ocr=True)
+    assert not any("ocr_foreign_" in str(e) for e in ok_ocr["violations"])

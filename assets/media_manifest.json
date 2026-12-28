@@ -33,7 +33,12 @@
     "scrim_opacity": 0.45,
     "source_width": 7728,
     "source_height": 4354,
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 4723273,
+    "content_sha256": "4071c8aab5b80c46eae6ecf0ec9ee73214f318800efbda9cd040dba57c77fb1b",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:baghdad_clean"
   },
   {
     "path": "ch02_04/boardroom.jpg",
@@ -69,7 +74,12 @@
     "source_height": 4536,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 14314038,
+    "content_sha256": "a78ec4c8efadfdf760212bcb305ae403a8d52132fd68e97a3e257439488a2ccb",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "office:boardroom"
   },
   {
     "path": "ch02_04/card_laptop.jpg",
@@ -105,7 +115,12 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 14694111,
+    "content_sha256": "2cf44ee926e16a4b6f6c5ca10ca0fb0e7252dfcc80c825ed5566ff6ec92166db",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "commerce:card_laptop"
   },
   {
     "path": "ch02_04/covid_antigen_test.jpg",
@@ -141,7 +156,12 @@
     "source_height": 3056,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7948401,
+    "content_sha256": "bb477a7ae108ae0abada1899cdaccab8ae0ac862734274518dcc7cae5e558edc",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "science:covid_antigen_test"
   },
   {
     "path": "ch02_04/delivery_boxes.jpg",
@@ -179,7 +199,12 @@
     "fallback_reason": "",
     "source_width": 4000,
     "source_height": 2667,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1276388,
+    "content_sha256": "9a0bdf6dc04d373aa64dfd08d5fe7c5f2ea0458c5ef6bb759c14b412aa5df833",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "commerce:delivery_boxes"
   },
   {
     "path": "ch02_04/earth_night.jpg",
@@ -215,7 +240,12 @@
     "source_height": 2913,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1473209,
+    "content_sha256": "73c67c7474b14e989242dfe95914388ed92ed998259b349fd8fc98254709240e",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "orbital:earth_night"
   },
   {
     "path": "ch02_04/fingerprint_macro_crop.jpg",
@@ -251,7 +281,12 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 23755414,
+    "content_sha256": "fcb0ff7bbc13f44a2919e4e6b92147ceebcc56d6ab7d74d23bfb4c7cb44f9d76",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "security:fingerprint_macro_crop"
   },
   {
     "path": "ch02_04/inbox.jpg",
@@ -287,7 +322,12 @@
     "source_height": 3744,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5918708,
+    "content_sha256": "5e15b36616e463ea266316db1e64bd1f52085bdecd17c62fd07ae23aad9817e5",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:inbox"
   },
   {
     "path": "ch02_04/iraqi_dinar_bundles_crop.jpg",
@@ -299,8 +339,8 @@
     "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
     "license": "CC BY-SA 4.0",
     "attribution": "Wikimedia Commons (File:فئه العمله 186.jpg — Central Bank of Iraq 5 Iraqi Dinars banknote, CC BY-SA 4.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 3555,
+    "height": 1841,
     "plate_width": 7680,
     "plate_height": 4320,
     "resolution": "7680x4320",
@@ -324,7 +364,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 3555,
-    "source_height": 1841
+    "source_height": 1841,
+    "file_size": 4434086,
+    "content_sha256": "dd4ca30766c7b977509c90b0e667d1e456bfb6dd6c5826ea99265ac283eb5bf6",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:iraqi_dinar_bundles_crop"
   },
   {
     "path": "ch02_04/kirkuk_bazaar.jpg",
@@ -361,7 +406,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 14397339,
+    "content_sha256": "7f8b18fe6b7c3ee7cc29ae20f50e17408a0a265e1147e61cdbeda1b3c94dc0c7",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:kirkuk_bazaar"
   },
   {
     "path": "ch02_04/kirkuk_bazaar2.jpg",
@@ -398,7 +448,12 @@
     "source_height": 3233,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 10242189,
+    "content_sha256": "b5b19c900cd4f7a3861ce9b1209661cc3c4976345b789fbf5c0fa3ae497b9e3c",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:kirkuk_bazaar2"
   },
   {
     "path": "ch02_04/piggy.jpg",
@@ -434,7 +489,12 @@
     "source_height": 3456,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2220624,
+    "content_sha256": "073b3eb85ef6eee186accfa8a79129f786c6f6b0babe368931ac366df315a25a",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:piggy"
   },
   {
     "path": "ch02_04/s12_ur_portal_1048.jpg",
@@ -443,14 +503,14 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ac/12_Optical_fibers_%282%29.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Server_Room_-_DPLA_-_6b7cb978c2dc156ec05247cf8b3601d7.jpg",
     "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:12 Optical fibers (2).jpg)",
-    "width": 3840,
-    "height": 2160,
+    "attribution": "Wikimedia Commons (Server Room DPLA, Public Domain)",
+    "width": 4482,
+    "height": 3124,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "4482x3124",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
@@ -466,11 +526,16 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4300,
-    "source_height": 2400,
+    "source_width": 4482,
+    "source_height": 3124,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 522462,
+    "content_sha256": "e3205154ac46566e3a07c94306f26c044f1ffe8ca7331ae0954ee882e913f8f7",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "government_digital_portal_server_infrastructure"
   },
   {
     "path": "ch02_04/s13_iraqpass_identity.jpg",
@@ -506,7 +571,12 @@
     "source_height": 3840,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7527136,
+    "content_sha256": "f0f140ea14325ccf8b59bde72ad5f155a491ec8b151e8fbd216f2ffcb8146750",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "security:s13_iraqpass_identity"
   },
   {
     "path": "ch02_04/s18_iraqi_cloud_promise.jpg",
@@ -542,7 +612,12 @@
     "scrim_opacity": 0.45,
     "source_width": 4128,
     "source_height": 2322,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 3691413,
+    "content_sha256": "d10ca3cb0fcf4ae70294d60f089f7f9291c855ac6171450dbb31d90f2703636c",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s18_iraqi_cloud_promise"
   },
   {
     "path": "ch02_04/s19_datacenter_transfer_2025.jpg",
@@ -578,7 +653,12 @@
     "source_height": 3445,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 4752552,
+    "content_sha256": "f5ece183ddaf7cbbab1dd3f80a15f1e51fb0af62b8de3da611213b3d901bd6a3",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "network:s19_datacenter_transfer_2025"
   },
   {
     "path": "ch02_04/s19_national_cloud_2023.jpg",
@@ -614,7 +694,12 @@
     "scrim_opacity": 0.45,
     "source_width": 5472,
     "source_height": 3648,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 3565754,
+    "content_sha256": "d56063f6196067bc5ef2444b17697cdb74810c3d2ec22a44effe1137486f7ced",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s19_national_cloud_2023"
   },
   {
     "path": "ch02_04/s19b_cloud_timeline_infrastructure.jpg",
@@ -650,7 +735,12 @@
     "source_height": 3120,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5345076,
+    "content_sha256": "0f45c1d6ced0c6e107588f98f9655469334aaaa0a467a501593ec66ce3fe5715",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s19b_cloud_timeline_infrastructure"
   },
   {
     "path": "ch02_04/s20_cloud_parallel_or_continue.jpg",
@@ -686,7 +776,12 @@
     "source_height": 3513,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 4584205,
+    "content_sha256": "c74bfe541139f6d1a9d3021a5ce4874cfc4106994823f98c4e65abc08759b056",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s20_cloud_parallel_or_continue"
   },
   {
     "path": "ch02_04/s21b_dinar_exchange_rate.jpg",
@@ -698,8 +793,8 @@
     "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_179.jpg",
     "license": "CC BY-SA 4.0",
     "attribution": "Central Bank of Iraq — Iraqi dinar banknote (Wikimedia Commons, CC BY-SA 4.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 2998,
+    "height": 1570,
     "plate_width": 7680,
     "plate_height": 4320,
     "resolution": "7680x4320",
@@ -722,7 +817,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 2998,
-    "source_height": 1570
+    "source_height": 1570,
+    "file_size": 3211868,
+    "content_sha256": "2406a39e3351c16102ffa90cb06232ecc32b11ff963a0e044f9ea0d76234aaae",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:s21b_dinar_exchange_rate"
   },
   {
     "path": "ch02_04/s29b_ecommerce_tax_ceiling.jpg",
@@ -758,7 +858,12 @@
     "source_height": 3952,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 18335508,
+    "content_sha256": "0688c82431510e493c0fc333fc8df96df8b026b8015107c745e31789334a9159",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:s29b_ecommerce_tax_ceiling"
   },
   {
     "path": "ch02_04/scene_s09.jpg",
@@ -795,7 +900,12 @@
     "source_height": 3744,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7282487,
+    "content_sha256": "ce3af61192ed8a53adabf1be9fd508640e5863cdb2917ae336263ab853da331c",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "mobile:scene_s09"
   },
   {
     "path": "ch02_04/servers_cables.jpg",
@@ -831,7 +941,12 @@
     "source_height": 3072,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6839716,
+    "content_sha256": "4a641489479c101359f6960fb8b31be4275c433aff7051f27de683fbe1c36482",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:servers_cables"
   },
   {
     "path": "ch02_04/servers_cern.jpg",
@@ -867,7 +982,12 @@
     "scrim_opacity": 0.45,
     "source_width": 5472,
     "source_height": 3648,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1482345,
+    "content_sha256": "39fb85de334434fff5718effa9128b3bac70192162d0c6b992bd28fd37eadae1",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:servers_cern"
   },
   {
     "path": "ch02_04/servers_noir.jpg",
@@ -903,7 +1023,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 11069003,
+    "content_sha256": "4c11e982a08072d38a7058b03c11953a1e46a2b5d27afb9168f74b86c24d7805",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:servers_noir"
   },
   {
     "path": "ch02_04/wallet_coins.jpg",
@@ -915,8 +1040,8 @@
     "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
     "license": "CC BY-SA 4.0",
     "attribution": "Wikimedia Commons (File:فئه العمله 182.jpg — Central Bank of Iraq 5 Iraqi Dinars banknote, CC BY-SA 4.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 3543,
+    "height": 1797,
     "plate_width": 7680,
     "plate_height": 4320,
     "resolution": "7680x4320",
@@ -939,7 +1064,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 3543,
-    "source_height": 1797
+    "source_height": 1797,
+    "file_size": 4624483,
+    "content_sha256": "63c1588c50d2bbc6cd69b8294fa1fdebf7ca642a3fcc165fe12378c6433b6b29",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:wallet_coins"
   },
   {
     "path": "ch02_04/ziggurat.jpg",
@@ -975,7 +1105,12 @@
     "source_height": 5152,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 18840768,
+    "content_sha256": "b7ac8cbd1a16a98a2b0165d3f32be60f973c776beca678f374a3a648f3a61ee9",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "ziggurat:ziggurat"
   },
   {
     "path": "ch05_07/antar_square.jpg",
@@ -1011,7 +1146,12 @@
     "source_height": 2160,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2085481,
+    "content_sha256": "b8f30b4f792dc5acbdeaaea721510098872f70803e116faf5f9df84416367424",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:antar_square"
   },
   {
     "path": "ch05_07/baghdad_medical.jpg",
@@ -1047,7 +1187,12 @@
     "source_height": 3072,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2831503,
+    "content_sha256": "524731a4f8c5392a4b14aec758b6e15620c17e957c39d5f95b0e4566b9d0c77d",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:baghdad_medical"
   },
   {
     "path": "ch05_07/baghdad_path.jpg",
@@ -1083,7 +1228,12 @@
     "source_height": 2160,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1949701,
+    "content_sha256": "fcd74e79b17b608904a0280d5703d2dc76c205517947d222106a14d22941d94d",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "arch:baghdad_path"
   },
   {
     "path": "ch05_07/container_lift.jpg",
@@ -1120,7 +1270,12 @@
     "source_height": 4041,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 3320728,
+    "content_sha256": "bf998c97c2c9a8cb94d870960d5fd0380472aac661e2ac0555cbcfc8701bfe48",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:container_lift"
   },
   {
     "path": "ch05_07/crane_night.jpg",
@@ -1156,7 +1311,12 @@
     "source_height": 3648,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6851298,
+    "content_sha256": "413a45861f568bcee70bfbae61dbbe604f071acee706a34d3174d79fe059b94e",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:crane_night"
   },
   {
     "path": "ch05_07/documents.jpg",
@@ -1192,7 +1352,12 @@
     "source_height": 3888,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5810500,
+    "content_sha256": "dd08d89a3c985a5111a75eaddf34e8c19d7ae06445819dd57b4a0c7f7079d81a",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:documents"
   },
   {
     "path": "ch05_07/door_open.jpg",
@@ -1229,7 +1394,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 13041664,
+    "content_sha256": "71d49a5c0f58a13f99f1d976f5e6fe2fcd2c645bb9fa8d3192020833d79cf4d4",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "arch:door_open"
   },
   {
     "path": "ch05_07/filecabinets.jpg",
@@ -1265,7 +1435,12 @@
     "source_height": 3024,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1939259,
+    "content_sha256": "3c6513a828978d7fbfdd1a17b4179bb0c0ba91b2a95bdde88381b83299566d71",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:filecabinets"
   },
   {
     "path": "ch05_07/greenzone.jpg",
@@ -1301,7 +1476,12 @@
     "source_height": 2160,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1794338,
+    "content_sha256": "6b673cac8ac065bf839f5934438354a7f93807748855f999036b3720408b2d79",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:greenzone"
   },
   {
     "path": "ch05_07/newspapers.jpg",
@@ -1337,7 +1517,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 16154624,
+    "content_sha256": "2b9d1f74a659bcf39ab61939f0470adfdbb848c0b91a304a62e7323998615cd0",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:newspapers"
   },
   {
     "path": "ch05_07/oilfield.jpg",
@@ -1373,7 +1558,12 @@
     "source_height": 2592,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2154951,
+    "content_sha256": "d0b5c21867136c4f298dfa62cc9dc191393f6c99ddeac60a120efd7fbf34d4d1",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:oilfield"
   },
   {
     "path": "ch05_07/planning_desk.jpg",
@@ -1409,7 +1599,12 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 13881267,
+    "content_sha256": "797d1f4ebffa6c6c170369c885b6b087b6dd0f4ac6b70f74098251df1ca1627d",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "office:planning_desk"
   },
   {
     "path": "ch05_07/portcrane.jpg",
@@ -1445,7 +1640,12 @@
     "scrim_opacity": 0.45,
     "source_width": 5472,
     "source_height": 3648,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7933057,
+    "content_sha256": "9b97541b47c2a064e59500d1a51c9e34b6938142ad9905f77e3f0f92da3301eb",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:portcrane"
   },
   {
     "path": "ch05_07/s33b_half_oil_day_export.jpg",
@@ -1481,7 +1681,12 @@
     "source_height": 3056,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 4980736,
+    "content_sha256": "e678559d9d8e0538ad42b1bba20136ab0821cb0258b20c9ec48c509d61518d38",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:s33b_half_oil_day_export"
   },
   {
     "path": "ch05_07/s35_digital_vs_oil_gap.jpg",
@@ -1517,7 +1722,12 @@
     "source_height": 3648,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5586508,
+    "content_sha256": "b168399908c186c36c8e44fad571cb4d99284777d3d93258cdcc2e9be1717ca8",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:s35_digital_vs_oil_gap"
   },
   {
     "path": "ch05_07/s36_why_ministry_born.jpg",
@@ -1553,7 +1763,12 @@
     "source_height": 2160,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2148163,
+    "content_sha256": "da991b29ff2dc2348889ea307eab34ab4e0fe45b03caf6aeb921f91990eeff84",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:s36_why_ministry_born"
   },
   {
     "path": "ch05_07/s37_ministry_origin_timeline.jpg",
@@ -1589,7 +1804,12 @@
     "source_height": 3024,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2965447,
+    "content_sha256": "3a0e334f96c345c9dd33284326ae9e8ddcf609b2b25c8cdfa283a7566ec2bc06",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "arch:s37_ministry_origin_timeline"
   },
   {
     "path": "ch05_07/s45_boycott_blocs_chamber.jpg",
@@ -1625,7 +1845,12 @@
     "source_height": 3648,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 12921620,
+    "content_sha256": "217c65e65c94bf45ab36e59ee2c3c558d0f984cb0e26c6ad110ee90ebec5b118",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "parliament:s45_boycott_blocs_chamber"
   },
   {
     "path": "ch05_07/s46_cabinet_expansion_25.jpg",
@@ -1661,7 +1886,12 @@
     "source_height": 3256,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5652094,
+    "content_sha256": "0a9f5a3db9e550077a02e013b11a144e0ea4f357ab268649fb29d255a4a04a76",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "office:s46_cabinet_expansion_25"
   },
   {
     "path": "ch05_07/s47_parliament_attendance_261.jpg",
@@ -1697,7 +1927,12 @@
     "source_height": 3185,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 19950334,
+    "content_sha256": "c7b84e2d2199dfb5ee9c4347902130d1336fb5d707e4d6ee4a5d274f30d081d2",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "parliament:s47_parliament_attendance_261"
   },
   {
     "path": "ch05_07/s48_boycotters_vs_absent.jpg",
@@ -1733,7 +1968,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7074383,
+    "content_sha256": "9268bb61d4aaa6a72b6a12a7f925b0b07a144bf65d6394696dfc5826bf8df3fa",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "parliament:s48_boycotters_vs_absent"
   },
   {
     "path": "ch05_07/s50_yasiri_25_departments.jpg",
@@ -1769,7 +2009,12 @@
     "source_height": 3173,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5366624,
+    "content_sha256": "86be3ed807b91d0cc954a8671cdc89ce6ffbfe3aa8bd32dff268015f7550efe4",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s50_yasiri_25_departments"
   },
   {
     "path": "ch05_07/s51_second_formula_sections.jpg",
@@ -1805,7 +2050,12 @@
     "source_height": 3276,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 20621729,
+    "content_sha256": "6411a8a7fba9df2acf254b9359b0683da3c85df2c2f97dd55ee965b17c159a05",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "parliament:s51_second_formula_sections"
   },
   {
     "path": "ch05_07/s53c_article19_retain80.jpg",
@@ -1841,7 +2091,12 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 14472495,
+    "content_sha256": "e40ddb5cc48790796399b8e567042005be957d1de67cb402574d3632f207160d",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s53c_article19_retain80"
   },
   {
     "path": "ch05_07/s53e_budget_2027_dates.jpg",
@@ -1877,7 +2132,12 @@
     "source_height": 3264,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2019828,
+    "content_sha256": "2e699a09ed6d9c683c1588ab08d51fabd56dd60fdb4289ccf9a8d02bd5038fb6",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "office:s53e_budget_2027_dates"
   },
   {
     "path": "ch05_07/s53f_celebrity_ad_fees.jpg",
@@ -1913,7 +2173,12 @@
     "source_height": 3632,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6815977,
+    "content_sha256": "5ca3007927321b4619b01a564b6d289f452b74af1ef0bc9ffbe0b29d5f7d7320",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "mobile:s53f_celebrity_ad_fees"
   },
   {
     "path": "ch05_07/seats.jpg",
@@ -1951,7 +2216,12 @@
     "scrim_opacity": 0.45,
     "source_width": 8160,
     "source_height": 6120,
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 8845068,
+    "content_sha256": "3df3f043511851d4e15fcd9a5d68e63531c88352bdfb34db3c5a1e4f4cc4465a",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "parliament:seats"
   },
   {
     "path": "ch05_07/stamp_office.jpg",
@@ -1960,20 +2230,26 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Desk-laptop-notebook-pen_%2823958719819%29.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/3b/Archivschrank_Leseraum_01.jpg",
     "license": "CC0",
     "attribution": "Wikimedia Commons (File:Desk-laptop-notebook-pen (23958719819).jpg)",
-    "width": 3840,
-    "height": 2160,
+    "width": 4752,
+    "height": 3168,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "4752x3168",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
+    "screening_passed": false,
+    "screening_score": 0.0,
+    "screening_flags": [
+      "ocr_foreign_hebrew:יבול",
+      "ocr_foreign_hebrew:אשב",
+      "ocr_foreign_hebrew:משרן",
+      "ocr_foreign_hebrew:העוכן",
+      "ocr_foreign_latin:ese"
+    ],
     "shots": [
       "S52Number950vs590"
     ],
@@ -1983,22 +2259,27 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4272,
-    "source_height": 2848,
+    "source_width": 4752,
+    "source_height": 3168,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6476104,
+    "content_sha256": "166cd77072f98961c10a77bb89fd1f65aec580120fddc1e7b321d7d8e11cbfe3",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "government_archive_filing_cabinets"
   },
   {
     "path": "ch05_07/steel.jpg",
-    "query": "steel industrial manufacturing plant",
+    "query": "Baghdad Iraq institutional cityscape architecture",
     "context_ar": "الصناعة والتصنيع في السيرة الحكومية",
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/65/Fondeurs_travaillant_sur_le_plancher_de_coul%C3%A9e_du_haut-fourneau.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8f/M%C3%BCnster%2C_LVM_--_2017_--_9301-7.jpg",
     "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Fondeurs travaillant sur le plancher de coulée du haut-fourneau.jpg, CC BY-SA 4.0)",
+    "attribution": "Wikimedia Commons (File:Münster, LVM -- 2017 -- 9301-7.jpg — dark modern architectural facade at night, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -2019,11 +2300,16 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6000,
-    "source_height": 4000,
+    "source_width": 5471,
+    "source_height": 3647,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "subject_tag": "dark_modern_architecture_night",
+    "file_size": 12681460,
+    "content_sha256": "7f400d46b78d590a9d59f87c31f268274f63724068ad509840c1f3dfc353da80",
+    "screening_schema_version": 1,
+    "visual_verified": true
   },
   {
     "path": "ch05_07/terminal_cranes.jpg",
@@ -2055,7 +2341,12 @@
     "is_error": false,
     "source_width": 5472,
     "source_height": 3648,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6989496,
+    "content_sha256": "9b38f14807010ee8065b5fd99d4f6c0af7a724baa7c9c2c0b54c6fb06fa76d31",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:terminal_cranes"
   },
   {
     "path": "ch08_10/archive_shelves.jpg",
@@ -2091,7 +2382,12 @@
     "source_height": 3712,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 10870114,
+    "content_sha256": "cd3cd1dc21719209abc0b97071ad1888dd6ab692fce2bff0cb62fbb456385ada",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:archive_shelves"
   },
   {
     "path": "ch08_10/baghdad_arches_fix2.jpg",
@@ -2127,7 +2423,12 @@
     "source_height": 3456,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5866070,
+    "content_sha256": "3326bab0fcb84158f1fcb5f74b1e4b1e5db2a7128f313bea4cb7cb5a79536c5b",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "arch:baghdad_arches_fix2"
   },
   {
     "path": "ch08_10/baghdad_clean.jpg",
@@ -2163,7 +2464,12 @@
     "scrim_opacity": 0.45,
     "source_width": 8256,
     "source_height": 5504,
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 10922594,
+    "content_sha256": "5ce234cefc5590fe8c62be291db376b438d09fb18eb36b7137266099c896cc94",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:baghdad_clean"
   },
   {
     "path": "ch08_10/baghdad_nasa.jpg",
@@ -2199,7 +2505,12 @@
     "scrim_opacity": 0.45,
     "source_width": 8256,
     "source_height": 5504,
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 14868919,
+    "content_sha256": "07a5e91689eaa48a9d3d5dd2438e0895e13e171d69b119936ee4b51e44faeadd",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "orbital:baghdad_nasa"
   },
   {
     "path": "ch08_10/bridge_night.jpg",
@@ -2235,7 +2546,12 @@
     "source_height": 3096,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 3391748,
+    "content_sha256": "4e7be958094b8f410bb0b630f626a75ba017b148c7c432b035dcb3799b482236",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:bridge_night"
   },
   {
     "path": "ch08_10/datacenter2.jpg",
@@ -2271,7 +2587,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 7360,
-    "source_height": 4912
+    "source_height": 4912,
+    "file_size": 8300032,
+    "content_sha256": "605d271e53deaa32f17850cb9ccd7b355cd5823e7c2a6629fb4e1c51401a4bba",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:datacenter2"
   },
   {
     "path": "ch08_10/dawn_baghdad.jpg",
@@ -2307,7 +2628,12 @@
     "source_height": 3376,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 3647696,
+    "content_sha256": "304d54a58994a815f796b766c9f4bc3e2b904ae802dcb15a4dde31cc9b8988a9",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:dawn_baghdad"
   },
   {
     "path": "ch08_10/empty_office.jpg",
@@ -2316,14 +2642,14 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ae/Minimalist_office_%28Unsplash%29.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/26/Conference_room_table_%28Unsplash%29.jpg",
     "license": "CC0",
     "attribution": "Wikimedia Commons (File:Minimalist office (Unsplash).jpg — empty office desk, CC0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 5616,
+    "height": 3744,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "5616x3744",
     "is_4k": true,
     "is_8k": false,
     "semantic_score": 0.92,
@@ -2342,8 +2668,13 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4272,
-    "source_height": 2856
+    "source_width": 5616,
+    "source_height": 3744,
+    "file_size": 9620643,
+    "content_sha256": "16efbb5a85ea6cc430b3adaa5ff676108fd9e8ef1c59579a1b2da47349221716",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "empty_conference_room_office"
   },
   {
     "path": "ch08_10/ethernet_fix2.jpg",
@@ -2379,7 +2710,12 @@
     "source_height": 3456,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6933922,
+    "content_sha256": "c7292ba7559f2c222e96e9405b24679da9cd60b88ae0a48584f3acbfb2d296f1",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "network:ethernet_fix2"
   },
   {
     "path": "ch08_10/gavel.jpg",
@@ -2415,7 +2751,12 @@
     "source_height": 3000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7080620,
+    "content_sha256": "3f72330801e418a0f76644b721f6d760131d287cdf27b6b0c62e79063b88c6db",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "law:gavel"
   },
   {
     "path": "ch08_10/lab.jpg",
@@ -2451,7 +2792,12 @@
     "source_height": 3163,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 9943568,
+    "content_sha256": "358ecc85b46ea38001e24924b8a34b8b48b4435de940b0eb5f7a0cd5af0da6d0",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "science:lab"
   },
   {
     "path": "ch08_10/market_baghdad.jpg",
@@ -2487,7 +2833,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 11261486,
+    "content_sha256": "5ae1876c1e2d13cdbb7d4da571dfa430628d4daea9c0c7ed6f7ba78d14108842",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:market_baghdad"
   },
   {
     "path": "ch08_10/mutanabbi_backs.jpg",
@@ -2523,7 +2874,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 12202378,
+    "content_sha256": "03eebd0a41b900373bc03cb7fc60e0e288ede6bf51b38ec59c08c68f3c2175d9",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:mutanabbi_backs"
   },
   {
     "path": "ch08_10/office_night_fix.jpg",
@@ -2532,21 +2888,31 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/Basrah_Gallery_.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/M%C3%BCnster%2C_LVM_--_2017_--_9343-7.jpg",
     "license": "CC BY-SA 4.0",
     "attribution": "Wikimedia Commons (File:Basrah Gallery .jpg — Basra, Iraq institutional building)",
-    "width": 3840,
-    "height": 2160,
+    "width": 5471,
+    "height": 3648,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "5471x3648",
     "is_4k": true,
     "is_8k": false,
     "semantic_score": 0.92,
     "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
+    "screening_passed": false,
+    "screening_score": 0.0,
+    "screening_flags": [
+      "corner_logo:top_left",
+      "ocr_foreign_hebrew:השא",
+      "ocr_foreign_hebrew:ישו",
+      "ocr_foreign_latin:ser",
+      "ocr_foreign_latin:proof",
+      "ocr_foreign_latin:heey",
+      "ocr_foreign_latin:sae",
+      "ocr_foreign_latin:wan",
+      "ocr_foreign_latin:sso"
+    ],
     "shots": [
       "S56TheCompany"
     ],
@@ -2558,8 +2924,13 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4608,
-    "source_height": 3456
+    "source_width": 5471,
+    "source_height": 3648,
+    "file_size": 11920364,
+    "content_sha256": "ccec2d365e4417a96c0cb916dccba6b8128869ea41bcaf81878df6757e955bfd",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "modern_glass_office_facade_dusk"
   },
   {
     "path": "ch08_10/paper_stack.jpg",
@@ -2595,7 +2966,12 @@
     "scrim_opacity": 0.45,
     "source_width": 6000,
     "source_height": 4000,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 16056320,
+    "content_sha256": "65a798b0bfdbb59c894604777eeb4f6532d202ea5af69b1b69e54a9c9b5dcc33",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:paper_stack"
   },
   {
     "path": "ch08_10/phone_blank.jpg",
@@ -2631,7 +3007,12 @@
     "source_height": 4032,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7535638,
+    "content_sha256": "f226993e6f5d0269dbeed6e915c4c75ba71fd1e61e62fab001e9a78aac0cbe6e",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "mobile:phone_blank"
   },
   {
     "path": "ch08_10/phone_paper_fix.jpg",
@@ -2667,7 +3048,12 @@
     "source_height": 2868,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 4462568,
+    "content_sha256": "03d3b212967283a118b6ebc86788989b866c4161612c76e0cccadd1a4086f69d",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "mobile:phone_paper_fix"
   },
   {
     "path": "ch08_10/phone_upload_crop.jpg",
@@ -2703,7 +3089,12 @@
     "source_height": 3648,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 3629564,
+    "content_sha256": "d5bb8a9d642f9570acfc85ea957a8abf77e2cfd20bf9b2c2b481061efc4a9905",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "mobile:phone_upload_crop"
   },
   {
     "path": "ch08_10/researcher_fix2.jpg",
@@ -2739,7 +3130,12 @@
     "scrim_opacity": 0.45,
     "source_width": 7360,
     "source_height": 4912,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 19848329,
+    "content_sha256": "1b8889fa75e8400980e6df28139036a18ff80382a370efacc073801d6493e702",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "science:researcher_fix2"
   },
   {
     "path": "ch08_10/robot_gripper_helium7.jpg",
@@ -2775,7 +3171,12 @@
     "source_height": 4480,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7725542,
+    "content_sha256": "c12edacae37b30d64177cefbb5b7897035266f8982db617a3517d8ba5de72eb0",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "science:robot_gripper_helium7"
   },
   {
     "path": "ch08_10/s55_seven_directorates_org.jpg",
@@ -2811,7 +3212,12 @@
     "source_height": 3912,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 8228838,
+    "content_sha256": "bde61f7cf9c966ed55507f2978543b9158e1faaec53054ca577bb1bd50652d4f",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s55_seven_directorates_org"
   },
   {
     "path": "ch08_10/s62_ministry_name_shrunk.jpg",
@@ -2847,7 +3253,12 @@
     "source_height": 2160,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2020056,
+    "content_sha256": "ece9d8b8fb72de1bc911cf087f952c254a183d93749555d6183e49b8f6a0a4c5",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "parliament:s62_ministry_name_shrunk"
   },
   {
     "path": "ch08_10/s69_nine_years_limbo.jpg",
@@ -2883,7 +3294,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 4128,
-    "source_height": 2322
+    "source_height": 2322,
+    "file_size": 5115176,
+    "content_sha256": "e9502a1283d0f0ab1673906ed7fc864371459c028d84dc10ff69bda773cbfa8d",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "orbital:s69_nine_years_limbo"
   },
   {
     "path": "ch08_10/s71_four_thousand_researchers.jpg",
@@ -2892,14 +3308,14 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Biochemistry_Lab.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/ea/Close-up_of_the_ocular_lenses_of_a_microscope_with_a_blurry_background.jpg",
     "license": "CC BY-SA 3.0",
     "attribution": "Wikimedia Commons (File:Biochemistry Lab.jpg — scientific research laboratory, CC BY-SA 3.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 7360,
+    "height": 4912,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "7360x4912",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
@@ -2915,11 +3331,16 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 5616,
-    "source_height": 3744,
+    "source_width": 7360,
+    "source_height": 4912,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 18187456,
+    "content_sha256": "677729e5e2affb111bdd9078eb7d46804cf0f0f2d677e96f08a57d3a183a205c",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "research_laboratory_microscope"
   },
   {
     "path": "ch08_10/s76_scientific_research_future.jpg",
@@ -2955,7 +3376,12 @@
     "source_height": 4912,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 20850127,
+    "content_sha256": "6bf127ad82ff3c8f9334fa8c2921611083b24787e2841de905737907b5814460",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "science:s76_scientific_research_future"
   },
   {
     "path": "ch08_10/s78_internet_legacy_training.jpg",
@@ -2991,7 +3417,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 4352,
-    "source_height": 2448
+    "source_height": 2448,
+    "file_size": 3842457,
+    "content_sha256": "06634ba91d86cc2c08d14514256efbd78d235102603bfc0164691fefe42dbc27",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s78_internet_legacy_training"
   },
   {
     "path": "ch08_10/s80_global_payment_gateways.jpg",
@@ -3027,7 +3458,12 @@
     "source_height": 2913,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2208916,
+    "content_sha256": "fbac66e4d18188df27eee0788e45435361b30b380868d4220018fd4c9b0c629e",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "orbital:s80_global_payment_gateways"
   },
   {
     "path": "ch08_10/s81_gateway_commission_cap.jpg",
@@ -3063,7 +3499,12 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 10034043,
+    "content_sha256": "2454de1f9f559e8564d5299ad9b47e299e50f3b80a443d0de3cdbd7dbadd3a32",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "commerce:s81_gateway_commission_cap"
   },
   {
     "path": "ch08_10/s81b_international_sale_fee.jpg",
@@ -3099,7 +3540,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 12334401,
+    "content_sha256": "4e13193d897da6708f7a235b9b7e001be3ae64ea824884228d4e0c7d8dcc3530",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "commerce:s81b_international_sale_fee"
   },
   {
     "path": "ch08_10/s81d2_small_ticket_fee.jpg",
@@ -3135,7 +3581,12 @@
     "source_height": 3448,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 10336634,
+    "content_sha256": "d1eb9cb824fb3822f7af236cf74fcb622aaed3e07c7d8caadf0098c6f4ac4f41",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:s81d2_small_ticket_fee"
   },
   {
     "path": "ch08_10/s81d_local_card_sale.jpg",
@@ -3171,7 +3622,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 4032,
-    "source_height": 2268
+    "source_height": 2268,
+    "file_size": 1567228,
+    "content_sha256": "7a968ba96aa4682ea7b327f16322e66c2194efc2691acec158e1b52ca6468331",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "arch:s81d_local_card_sale"
   },
   {
     "path": "ch08_10/s81e_merchant_alternatives.jpg",
@@ -3207,7 +3663,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 12777889,
+    "content_sha256": "ca2d85f7b6108f00375c05e07dfa65ded82cf97a8ea57971d53c75194d6abcbf",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:s81e_merchant_alternatives"
   },
   {
     "path": "ch08_10/s82_ecommerce_regulation_2025.jpg",
@@ -3243,7 +3704,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 12147891,
+    "content_sha256": "462f59831628b4cce6bfdfc00ff012fff85fa175ca97f5b50838937b9f6cdf57",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:s82_ecommerce_regulation_2025"
   },
   {
     "path": "ch08_10/s83_payment_dispute_gap.jpg",
@@ -3279,7 +3745,12 @@
     "source_height": 3922,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 12952866,
+    "content_sha256": "3d3cbbac5b36d4eec5353910f0d9b15afbba27e5b124270f6291e1e696c66ced",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:s83_payment_dispute_gap"
   },
   {
     "path": "ch08_10/s84_ai_power_cooling_compute.jpg",
@@ -3315,7 +3786,12 @@
     "source_height": 2826,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6993046,
+    "content_sha256": "58f06c0328abbd536c77501d724d0f704f14384bf31c812a6f1975665670343a",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s84_ai_power_cooling_compute"
   },
   {
     "path": "ch08_10/s85_four_authorities_mandate.jpg",
@@ -3351,7 +3827,12 @@
     "source_height": 3797,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7459252,
+    "content_sha256": "7221d88849aaad1bc44451b1c1d38504f089be27a2a9f657d0cf00a335d03bd2",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "office:s85_four_authorities_mandate"
   },
   {
     "path": "ch08_10/s86_digital_sovereignty_center.jpg",
@@ -3387,7 +3868,12 @@
     "source_height": 3801,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 8344859,
+    "content_sha256": "c0b87afb01e5c9298acd1599d4b4851d74b1f9935406b2d5619377280a409660",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s86_digital_sovereignty_center"
   },
   {
     "path": "ch08_10/s90_unified_hall_servers.jpg",
@@ -3424,7 +3910,12 @@
     "source_height": 3648,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6083903,
+    "content_sha256": "d2e2b1375fe740709f7e20a7a06532bafb91affe02e342d765d90563c0e6e1d9",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s90_unified_hall_servers"
   },
   {
     "path": "ch08_10/servers_corridor.jpg",
@@ -3433,14 +3924,14 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/eb/Racks_Amravati_Data_Center.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/0f/The_supercomputer_Fermi_in_Cineca.jpg",
     "license": "CC BY-SA 4.0",
     "attribution": "Wikimedia Commons (File:Racks Amravati Data Center.jpg, CC BY-SA 4.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 4288,
+    "height": 2848,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "4288x2848",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
@@ -3458,9 +3949,14 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6000,
-    "source_height": 4004,
-    "is_8k": false
+    "source_width": 4288,
+    "source_height": 2848,
+    "is_8k": false,
+    "file_size": 5670871,
+    "content_sha256": "03e08f6fe0a75a098f992691e2b8876638852ee03052c511b334096f90c4fa3a",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "supercomputer_server_corridor"
   },
   {
     "path": "ch08_10/signing_directive_fix.jpg",
@@ -3496,7 +3992,12 @@
     "source_height": 3750,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 8678953,
+    "content_sha256": "64616546099140f7274fcb6e2e9d18820b1fdcac6b4cdc0a963777cf95858650",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:signing_directive_fix"
   },
   {
     "path": "ch08_10/univ_gate_baghdad.jpg",
@@ -3532,7 +4033,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 4288,
-    "source_height": 2848
+    "source_height": 2848,
+    "file_size": 2944599,
+    "content_sha256": "7922202bd7d23d9deebeae0b1f0b4a5f21d177c613174b6d024d5644a64dd948",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "arch:univ_gate_baghdad"
   },
   {
     "path": "ch11_14/amman.jpg",
@@ -3568,7 +4074,12 @@
     "source_height": 3264,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 11159275,
+    "content_sha256": "9b39736d259403e3b5af09a3375bcfff961b7dbc17a474e32086641c2b56e3f2",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:amman"
   },
   {
     "path": "ch11_14/archive.jpg",
@@ -3604,7 +4115,12 @@
     "source_height": 3024,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1714369,
+    "content_sha256": "31ff42a5d34b016eacb6cfa13f26781e2963c353bb7b5a94af58b5e8f0b6c175",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:archive"
   },
   {
     "path": "ch11_14/baghdad_night.jpg",
@@ -3640,7 +4156,12 @@
     "scrim_opacity": 0.45,
     "source_width": 5312,
     "source_height": 2988,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 4788901,
+    "content_sha256": "44c5557baabae0b0e50723565e17d6ed6b26eb481a696055ef0d67f6ca922f77",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:baghdad_night"
   },
   {
     "path": "ch11_14/baghdad_skyline.jpg",
@@ -3676,7 +4197,12 @@
     "source_height": 2298,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1557443,
+    "content_sha256": "714a2676d45b550e907b559410a2f6e49fbf078d1d4d946273dc13c5ff885311",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:baghdad_skyline"
   },
   {
     "path": "ch11_14/baghdad_view_crop.jpg",
@@ -3712,7 +4238,12 @@
     "source_height": 3456,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 6957777,
+    "content_sha256": "96324d0d7143d019a2b174c64111e82bfcab20d8dc2866c20891e87a60d2ccb4",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:baghdad_view_crop"
   },
   {
     "path": "ch11_14/cables.jpg",
@@ -3746,7 +4277,12 @@
     "source_height": 3456,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5591490,
+    "content_sha256": "f5eadca5b41603933001fb00497accb94fa100013da0cdee4ce845b6e1be5afb",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "network:cables"
   },
   {
     "path": "ch11_14/calculator.jpg",
@@ -3782,7 +4318,12 @@
     "source_height": 4032,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 8259853,
+    "content_sha256": "9cf99852364f4241bbc2e7b5fb82dcaf8d75f9cb07a0750b65b9e16842c7e4f2",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:calculator"
   },
   {
     "path": "ch11_14/calendar.jpg",
@@ -3818,7 +4359,12 @@
     "source_height": 5792,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 12866974,
+    "content_sha256": "bab4ed1a6cfbd9158647e9f2cc23dfdaeecf20e4db44e5c4780b6eac96dd38cd",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:calendar"
   },
   {
     "path": "ch11_14/cctv.jpg",
@@ -3854,7 +4400,12 @@
     "scrim_opacity": 0.45,
     "source_width": 6000,
     "source_height": 4000,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 13717409,
+    "content_sha256": "9b1b3e0bc139629c565669a33622ccfa50fc918fed6b0b3bd659d5bb1c18fae5",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "security:cctv"
   },
   {
     "path": "ch11_14/datacenter.jpg",
@@ -3890,7 +4441,12 @@
     "scrim_opacity": 0.45,
     "source_width": 5166,
     "source_height": 3444,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7853930,
+    "content_sha256": "6d7da5b090c762cc0c8cb099ecb5a84982eb8e75dfa4e69a86cffac93d5e1289",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:datacenter"
   },
   {
     "path": "ch11_14/iraqi_dinar_bundles_s101.jpg",
@@ -3902,8 +4458,8 @@
     "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_172.jpg",
     "license": "CC BY-SA 4.0",
     "attribution": "Central Bank of Iraq — Iraqi dinar currency note (Wikimedia Commons, CC BY-SA 4.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 2880,
+    "height": 1515,
     "plate_width": 7680,
     "plate_height": 4320,
     "resolution": "7680x4320",
@@ -3926,7 +4482,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 2880,
-    "source_height": 1515
+    "source_height": 1515,
+    "file_size": 2737226,
+    "content_sha256": "82c366cc00ade8a7c8d55c02b9aca000939ce2f6f3d1f20aa3020ea08ab78e74",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:iraqi_dinar_bundles_s101"
   },
   {
     "path": "ch11_14/padlock.jpg",
@@ -3962,7 +4523,12 @@
     "source_height": 2813,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5103414,
+    "content_sha256": "de54b914c330f5cb3dd461bda7260a4bd84902a499b6118489d35f39dfc391cd",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "security:padlock"
   },
   {
     "path": "ch11_14/pexels_17155842.jpg",
@@ -3998,7 +4564,12 @@
     "source_height": 3000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 3616733,
+    "content_sha256": "29c93e78cb4f2d66cc26ef796774bd9ffaf339d5241b05aa71ca81159dc87c7b",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "security:pexels_17155842"
   },
   {
     "path": "ch11_14/pexels_3778622.jpg",
@@ -4007,20 +4578,22 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/de/2012-0609-ParkInn-SkylightRoom.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/ec/M%C3%BCnster%2C_LBS_--_2021_--_9804.jpg",
     "license": "CC BY 3.0",
     "attribution": "Wikimedia Commons (File:2012-0609-ParkInn-SkylightRoom.jpg — conference hall, CC BY 3.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 6720,
+    "height": 4480,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "6720x4480",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
+    "screening_passed": false,
+    "screening_score": 0.0,
+    "screening_flags": [
+      "ocr_foreign_cyrillic:рвом"
+    ],
     "shots": [
       "S95MinisterSolved"
     ],
@@ -4030,11 +4603,16 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4000,
-    "source_height": 3000,
+    "source_width": 6720,
+    "source_height": 4480,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 10394673,
+    "content_sha256": "58b11439f1cee04ccc27700861f942d25dcfacaf9bbee3dc3ee79f5cda24de5a",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "modern_institutional_ministry_building"
   },
   {
     "path": "ch11_14/pexels_5807811.jpg",
@@ -4070,7 +4648,12 @@
     "source_height": 4032,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7019135,
+    "content_sha256": "54c21a113f84dbdb6a08ba3207cf4b31e23eb8611616f5b0e5eb279893b8c5af",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "mobile:pexels_5807811"
   },
   {
     "path": "ch11_14/pexels_6282081.jpg",
@@ -4106,7 +4689,12 @@
     "source_height": 3456,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1021423,
+    "content_sha256": "a861731c55aa36bc3d985bf6e471b1507000d5f8e72ba7a1925c4ef4ca73fd55",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "mobile:pexels_6282081"
   },
   {
     "path": "ch11_14/pexels_744461.jpg",
@@ -4142,7 +4730,12 @@
     "source_height": 3024,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2370487,
+    "content_sha256": "0268dc5f3959f8f99ef70721e10cc1ec6904340ed206cabdec17b8b0f8eef793",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "arch:pexels_744461"
   },
   {
     "path": "ch11_14/pexels_7968067.jpg",
@@ -4178,7 +4771,12 @@
     "source_height": 4401,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 16333972,
+    "content_sha256": "818c8419aded2f550ffcb1a5ad15f4f5f0e19738be5a9f3c1556de0d00170ee7",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "office:pexels_7968067"
   },
   {
     "path": "ch11_14/riyadh.jpg",
@@ -4214,7 +4812,12 @@
     "scrim_opacity": 0.45,
     "source_width": 4109,
     "source_height": 2311,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7808387,
+    "content_sha256": "38abde281f23159d3cd0da27974a0f21843433927e9204107b00637c8235bbaa",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:riyadh"
   },
   {
     "path": "ch11_14/s100_competitor_not_unifier.jpg",
@@ -4250,7 +4853,12 @@
     "source_height": 3000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1999416,
+    "content_sha256": "2e72f8383bcb75c06d0f840fba6a6b9ddbd4ea2dfcc18911e69f9afce8e9cb9c",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s100_competitor_not_unifier"
   },
   {
     "path": "ch11_14/s101_central_bank_monetary.jpg",
@@ -4262,8 +4870,8 @@
     "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/08/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_188.jpg",
     "license": "Public domain",
     "attribution": "Central Bank of Iraq — Iraqi dinar banknote obverse (Wikimedia Commons, Public domain)",
-    "width": 3840,
-    "height": 2160,
+    "width": 2840,
+    "height": 1419,
     "plate_width": 7680,
     "plate_height": 4320,
     "resolution": "7680x4320",
@@ -4286,7 +4894,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 2840,
-    "source_height": 1419
+    "source_height": 1419,
+    "file_size": 2720986,
+    "content_sha256": "676c439c97031515e34cd38bcb39ad29041a521b17439efcb5da68b01b72932a",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:s101_central_bank_monetary"
   },
   {
     "path": "ch11_14/s101_powers_unsettled_triad.jpg",
@@ -4322,7 +4935,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 5189,
-    "source_height": 3459
+    "source_height": 3459,
+    "file_size": 3031018,
+    "content_sha256": "6e37faa60e4dd3be3c42b774ea570cc11740a1cbbaff0f9499863a258ef0c59f",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s101_powers_unsettled_triad"
   },
   {
     "path": "ch11_14/s102_gtmi_index_recall.jpg",
@@ -4358,7 +4976,12 @@
     "source_height": 3400,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2319951,
+    "content_sha256": "6596bda1156cf4041d53da4120c2f20f55370201346f1b8ad5a61e8e14c61795",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s102_gtmi_index_recall"
   },
   {
     "path": "ch11_14/s103_public_services_64.jpg",
@@ -4394,7 +5017,12 @@
     "source_height": 3456,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2926369,
+    "content_sha256": "3402029955904fca19298f124dab20324d4e9330ff34f0024455cb4feebf69da",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "commerce:s103_public_services_64"
   },
   {
     "path": "ch11_14/s105_citizen_engagement_25.jpg",
@@ -4430,7 +5058,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 5100,
-    "source_height": 3400
+    "source_height": 3400,
+    "file_size": 1892960,
+    "content_sha256": "8c5ddf8c00f7c1753fce171185eeb4d9e93b82f41fddf3af262faca7ca4ca5e6",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:s105_citizen_engagement_25"
   },
   {
     "path": "ch11_14/s106_gtmi_core_and_total.jpg",
@@ -4466,7 +5099,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 5760,
-    "source_height": 3840
+    "source_height": 3840,
+    "file_size": 1310810,
+    "content_sha256": "21e6b2c6f22ec0086c61276738a90445fc57e9a8c8deebed914cb1dc9fcd700d",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s106_gtmi_core_and_total"
   },
   {
     "path": "ch11_14/s107_governance_real_problem.jpg",
@@ -4502,7 +5140,12 @@
     "source_height": 3400,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2841525,
+    "content_sha256": "a61a11c86bcb717f21392f5183808bc5735b570b0ce8ac2378344de769eb1702",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s107_governance_real_problem"
   },
   {
     "path": "ch11_14/s110_gtmi_benchmark_tigris.jpg",
@@ -4538,18 +5181,23 @@
     "source_height": 3096,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 3823058,
+    "content_sha256": "7d7c7e1d1696e4c549b97455b8bae37899aeeaeff6669643fa2f37f9bc1a8ef0",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s110_gtmi_benchmark_tigris"
   },
   {
     "path": "ch11_14/s111_test_law_transparency.jpg",
-    "query": "signing official legislation contract pen",
+    "query": "Baghdad Karada urban architecture transparency",
     "context_ar": "الاختبار الثاني: قانون الوزارة ونشر دراسة الجدوى",
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/7b/Fountain_pen_writing_%28literacy%29.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Fountain pen writing (literacy).jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Inner_Karada%2C_Baghdad%2C_Iraq_-_panoramio.jpg",
+    "license": "CC BY 3.0",
+    "attribution": "Wikimedia Commons (File:Inner Karada, Baghdad, Iraq - panoramio.jpg, CC BY 3.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -4570,33 +5218,47 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4620,
-    "source_height": 3388,
+    "source_width": 3840,
+    "source_height": 2160,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "subject_tag": "baghdad_law_transparency",
+    "file_size": 2373574,
+    "content_sha256": "83f11be057b7a0602d5b1860330b2537bd746740d51235a9abf9446c6b1c16bf",
+    "screening_schema_version": 1,
+    "visual_verified": true
   },
   {
     "path": "ch11_14/s111_test_transparent_account.jpg",
-    "query": "Iraqi dinar accounting budget audit currency",
+    "query": "Iraqi dinar currency transparent budget audit",
     "context_ar": "الاختبار الأول: كشف حساب شفاف للتوفير الفعلي",
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9c/Reading_materials_on_a_desk_with_glasses_a_pen_and_an_apple_nearby.jpg",
-    "license": "CC BY 2.0",
-    "attribution": "Wikimedia Commons (File:Reading materials on a desk with glasses a pen and an apple nearby.jpg)",
-    "width": 3840,
-    "height": 2160,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/18/Lisboa_em1018_2083325_%2840200284111%29.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (Bank vault safe boxes, CC BY-SA 2.0)",
+    "width": 4608,
+    "height": 3456,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "4608x3456",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
+    "screening_passed": false,
+    "screening_score": 0.0,
+    "screening_flags": [
+      "ocr_foreign_cyrillic:сари",
+      "ocr_foreign_cyrillic:бары",
+      "ocr_foreign_latin:ary",
+      "ocr_foreign_latin:soll",
+      "ocr_foreign_latin:ons",
+      "ocr_foreign_latin:aare",
+      "ocr_foreign_latin:mens",
+      "ocr_foreign_latin:ree"
+    ],
     "shots": [
       "S111ThreeTests"
     ],
@@ -4606,11 +5268,16 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6016,
-    "source_height": 4016,
+    "source_width": 4608,
+    "source_height": 3456,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "subject_tag": "transparent_bank_account_vault",
+    "file_size": 2921426,
+    "content_sha256": "b108b3bbe2ab98cbdcbc4a30312b85cbb6713f74735687dfd66a35e051b88fd6",
+    "screening_schema_version": 1,
+    "visual_verified": true
   },
   {
     "path": "ch11_14/s111_three_practical_tests.jpg",
@@ -4646,7 +5313,12 @@
     "source_height": 3024,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2280232,
+    "content_sha256": "e6557d5447b78338f987c221f57e7f8d18a2ff577c5acd538addbac6d450fd01",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s111_three_practical_tests"
   },
   {
     "path": "ch11_14/s112_draft_law_signing.jpg",
@@ -4682,7 +5354,12 @@
     "source_height": 4050,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 9521599,
+    "content_sha256": "7ec01df62a14ab12cac019789a63ce9a91062205fb2c2a16643cb80bd21eff02",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s112_draft_law_signing"
   },
   {
     "path": "ch11_14/s112_feasibility_133_pages.jpg",
@@ -4718,7 +5395,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 13959168,
+    "content_sha256": "e935b5013818235915bd2a386c0cd403805d25a555a132decbeb4c5845d9c8dc",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s112_feasibility_133_pages"
   },
   {
     "path": "ch11_14/s113_draft_three_month_deadline.jpg",
@@ -4754,7 +5436,12 @@
     "source_height": 3838,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5679147,
+    "content_sha256": "c518c88d15f7817882ef7e98ab616ef86c9de868f84d8b17ae3cbc9ac9d36892",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s113_draft_three_month_deadline"
   },
   {
     "path": "ch11_14/s114_hundred_day_plan.jpg",
@@ -4790,7 +5477,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5631372,
+    "content_sha256": "c4e911b4cf0e8f7cc0bceb2943023d5dc5d2e8e15e725ee705930fa5a4716975",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s114_hundred_day_plan"
   },
   {
     "path": "ch11_14/s115_draft_must_settle_powers.jpg",
@@ -4826,7 +5518,12 @@
     "source_height": 3200,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1302101,
+    "content_sha256": "39efa1a48ed09880c507de26bfc76c4673f7e06eda6e4ea2e24f7e18da5f8439",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s115_draft_must_settle_powers"
   },
   {
     "path": "ch11_14/s117_prepare_not_publish.jpg",
@@ -4862,7 +5559,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 16744448,
+    "content_sha256": "997ed096be8a40409da3552bc3f375ab7efe993e4e6ebb19c587ee4a9b5363ef",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s117_prepare_not_publish"
   },
   {
     "path": "ch11_14/s117b_hundred_day_requirements.jpg",
@@ -4898,7 +5600,12 @@
     "source_height": 2570,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5194357,
+    "content_sha256": "2111d353e58e9d700c3c584134aae42c52a4a011a0e38c2af70725132fba43d4",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s117b_hundred_day_requirements"
   },
   {
     "path": "ch11_14/s118_savings_150m_dollars.jpg",
@@ -4934,7 +5641,12 @@
     "source_height": 5504,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 13319966,
+    "content_sha256": "8696f1da3a640fbefe7bedc22f6093012577f922f634616259c4743f0f340864",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:s118_savings_150m_dollars"
   },
   {
     "path": "ch11_14/s118_transparent_savings_audit.jpg",
@@ -4970,7 +5682,12 @@
     "source_height": 3840,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5547532,
+    "content_sha256": "bd9741ae3dc936fa2569434ef8080cc91968edc5645d76bf652796c486a7af6d",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s118_transparent_savings_audit"
   },
   {
     "path": "ch11_14/s121_subscribe_january_return.jpg",
@@ -5006,7 +5723,12 @@
     "source_height": 5152,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 22280522,
+    "content_sha256": "f8264880b9665acf4b1431d80f36fe5b69ad8c167f06bde133d9b3ccc1138228",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s121_subscribe_january_return"
   },
   {
     "path": "ch11_14/s121a_budget_vote_postponed.jpg",
@@ -5042,7 +5764,12 @@
     "source_height": 3399,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2026851,
+    "content_sha256": "d160fa3f6a66501ddfc745d5c0340c78fec4b5aa91e3798fd2709a4d2ed49d1f",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s121a_budget_vote_postponed"
   },
   {
     "path": "ch11_14/s121b_who_pays_who_benefits.jpg",
@@ -5078,7 +5805,12 @@
     "source_height": 3517,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1756026,
+    "content_sha256": "d210b7371fb81aac928efbc387e25ee036e1d79700f70fc37da23c23c6da4502",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s121b_who_pays_who_benefits"
   },
   {
     "path": "ch11_14/s122_final_verdict_no_law.jpg",
@@ -5114,7 +5846,12 @@
     "source_height": 3448,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 9261584,
+    "content_sha256": "3cdc64bd66d2b4914fe2999ae65e3e6f8a4f28698b47fac833e6e61a19699721",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "law:s122_final_verdict_no_law"
   },
   {
     "path": "ch11_14/s123_year_2015_warning.jpg",
@@ -5150,7 +5887,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 16416768,
+    "content_sha256": "5489d720493990d00165361009ec90bd80a1904f0da8306a8065a336ee02c089",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s123_year_2015_warning"
   },
   {
     "path": "ch11_14/s124_end_bridge_science_story.jpg",
@@ -5186,23 +5928,28 @@
     "source_height": 5152,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 24672917,
+    "content_sha256": "4971c10f911116c4f22c4da617d995817fc8aaf925cf839d19643d8a327954cc",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s124_end_bridge_science_story"
   },
   {
     "path": "ch11_14/s87_sensitive_geo_cyber_transfer.jpg",
-    "query": "classified government archival folders security",
+    "query": "data center server racks cybersecurity infrastructure",
     "context_ar": "نقل قسم البيانات الجغرافية وملفات الأمن السيبراني لوزارة مدنية",
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/2e/Old_Bookshop_near_the_Qaysariyya_Bazaar%2C_Kirkuk%2C_Iraq_03.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Old Bookshop near the Qaysariyya Bazaar, Kirkuk, Iraq 03.jpg — Iraqi archive shelves)",
-    "width": 3840,
-    "height": 2160,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Server_Room_-_DPLA_-_0a62d5947facc70bd04e6d169556a60c.jpg",
+    "license": "CC BY-SA 3.0",
+    "attribution": "Wikimedia Commons (Server Room DPLA 2, Public Domain)",
+    "width": 4274,
+    "height": 2974,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "4274x2974",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
@@ -5218,33 +5965,40 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6000,
-    "source_height": 4000,
+    "source_width": 4274,
+    "source_height": 2974,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "subject_tag": "cybersecurity_server_room_racks",
+    "file_size": 668971,
+    "content_sha256": "38f77b3c7cea94db7e36f55ba2cf31ae0bcb56f4623436a82bd816d191364673",
+    "screening_schema_version": 1,
+    "visual_verified": true
   },
   {
     "path": "ch11_14/s91_privacy_law_draft_only.jpg",
-    "query": "legal draft manuscript desk law folders",
+    "query": "judicial gavel data protection legislation",
     "context_ar": "غياب قانون نافذ لحماية البيانات الشخصية: المشروع مسودة فقط",
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Bazaar_in_Erbil_03.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/5c/Nonoichi_City_Library_bookshelves_ac_%281%29.jpg",
     "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Bazaar in Erbil 03.jpg — Iraqi commercial district)",
-    "width": 3840,
-    "height": 2160,
+    "attribution": "Wikimedia Commons (Library bookshelves, CC BY-SA 4.0)",
+    "width": 6016,
+    "height": 4000,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "6016x4000",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
+    "screening_passed": false,
+    "screening_score": 0.0,
+    "screening_flags": [
+      "ocr_foreign_latin:want"
+    ],
     "shots": [
       "S91DraftOnly"
     ],
@@ -5254,11 +6008,16 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6000,
+    "source_width": 6016,
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "subject_tag": "legal_reference_library_bookshelves",
+    "file_size": 6324683,
+    "content_sha256": "11aa42467c457364463b3c389a159c18e1f28967bdd040fc95dd8a6765586789",
+    "screening_schema_version": 1,
+    "visual_verified": true
   },
   {
     "path": "ch11_14/s92b_data_governance_controls.jpg",
@@ -5267,21 +6026,25 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/312_Adelaide_Street_-_6th_floor_server_room_%285278379952%29.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Server_Room_%2822397102849%29.jpg",
     "license": "CC BY-SA 2.0",
     "attribution": "Wikimedia Commons (File:312 Adelaide Street - 6th floor server room (5278379952).jpg — unbranded server racks, CC BY-SA 2.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 6000,
+    "height": 4000,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "6000x4000",
     "is_4k": true,
     "is_8k": false,
     "semantic_score": 0.92,
     "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
+    "screening_passed": false,
+    "screening_score": 0.0,
+    "screening_flags": [
+      "ocr_foreign_hebrew:האמו",
+      "ocr_foreign_latin:thle",
+      "ocr_foreign_latin:sqv"
+    ],
     "shots": [
       "S92bDataGovernance"
     ],
@@ -5293,8 +6056,13 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4000,
-    "source_height": 3000
+    "source_width": 6000,
+    "source_height": 4000,
+    "file_size": 10371335,
+    "content_sha256": "2e5ca178529cc8f90f375e98e533c490ff4e75af9a030888c524a9ad85d6d8a1",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "data_governance_server_room"
   },
   {
     "path": "ch11_14/s93_digital_transform_hub.jpg",
@@ -5330,7 +6098,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 4762,
-    "source_height": 3170
+    "source_height": 3170,
+    "file_size": 6348602,
+    "content_sha256": "ed6e706dbc10034b5c282b29a197fac3d9a59d6ba046103a019425768ef09ef0",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "servers:s93_digital_transform_hub"
   },
   {
     "path": "ch11_14/s94_cabinet_table_chair.jpg",
@@ -5366,7 +6139,12 @@
     "source_height": 5418,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 5554269,
+    "content_sha256": "2f4005ebe1e09c96239351539e99c3096a01782ddbd8c2c446d5758265d86592",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "office:s94_cabinet_table_chair"
   },
   {
     "path": "ch11_14/s94_no_minister_no_budget.jpg",
@@ -5402,7 +6180,12 @@
     "source_height": 3024,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 5747046,
+    "content_sha256": "f3bab5ab22b9725c5565f7784f24999745bb28f7ac2e8ca33485de4829b865b3",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s94_no_minister_no_budget"
   },
   {
     "path": "ch11_14/s96_dedicated_ministry_case.jpg",
@@ -5438,7 +6221,12 @@
     "source_height": 2888,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 21921727,
+    "content_sha256": "b0880a2c61c42755acb66444dd6f74a29980c521f1bbc4c9f7271f4904f4abf5",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "skyline:s96_dedicated_ministry_case"
   },
   {
     "path": "ch11_14/s98_esignature_instructions_2025.jpg",
@@ -5474,7 +6262,12 @@
     "source_height": 5792,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 8376380,
+    "content_sha256": "8946835bcad300c0edc2fbf08dddcb241e90e9d81bfb43d0dadf9a93297e45fd",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s98_esignature_instructions_2025"
   },
   {
     "path": "ch11_14/s99_market_esignature_activation.jpg",
@@ -5510,7 +6303,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 4948,
-    "source_height": 3280
+    "source_height": 3280,
+    "file_size": 11604794,
+    "content_sha256": "6410018248ffa44c848094852eb5d189e03b5e7674244aa7fc75e9b10d078473",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "market:s99_market_esignature_activation"
   },
   {
     "path": "ch11_14/signing.jpg",
@@ -5546,7 +6344,12 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 9870071,
+    "content_sha256": "7d191a7a2898d20d3b0a7cabf1376aa7355cf7aa0c61c61ce2ea8f83be79dbaf",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:signing"
   },
   {
     "path": "ch11_14/telecom_mast_sunset.jpg",
@@ -5582,7 +6385,12 @@
     "source_height": 3648,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 7442672,
+    "content_sha256": "e33d9304c547f91d0524e8c0717c60dd76126594ee38f31b5cd12215e9a306a1",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "network:telecom_mast_sunset"
   },
   {
     "path": "cuneiform.jpg",
@@ -5618,7 +6426,12 @@
     "source_height": 3168,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 11163581,
+    "content_sha256": "2f4cc3b820f66bd8bbbe043d77d61aa82cc5ae0fcef77be87685684dded5888f",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "tablet:cuneiform"
   },
   {
     "path": "extra-sources/s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
@@ -5654,7 +6467,12 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 14813962,
+    "content_sha256": "3ecbba6c9f95a392dc412debabb7e5e5e01d816929797fd6de12293db264383b",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic"
   },
   {
     "path": "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
@@ -5690,7 +6508,12 @@
     "source_height": 5304,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 17340953,
+    "content_sha256": "6176a837548df41474e4286fce22bf3d0b891d6a9d1e2b83574fc6c8a612262f",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "office:s24-empty-desk-commons-luca-bravo"
   },
   {
     "path": "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
@@ -5726,29 +6549,41 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 10338123,
+    "content_sha256": "1391fcf22746400f6f8d5aa1a584ef5926aa0996d22ff8584e4f15cfd6400bd7",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:s27-vault-door-commons-joe-mabel"
   },
   {
     "path": "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg",
-    "query": "US dollar banknotes stack finance",
+    "query": "Iraqi dinar banknotes state accounts 2025",
     "context_ar": "حسابات الدولة 2025 وكشف التوفير بالدولار",
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/1_dollar_bill.jpg",
-    "license": "CC BY 2.0",
-    "attribution": "Wikimedia Commons (File:1 dollar bill.jpg — US dollar currency)",
-    "width": 3840,
-    "height": 2160,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Lisboa_em1018_2083326_%2840200285961%29.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (Bank vault door, CC BY-SA 2.0)",
+    "width": 4608,
+    "height": 3456,
     "plate_width": 7680,
     "plate_height": 4320,
-    "resolution": "7680x4320",
+    "resolution": "4608x3456",
     "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
+    "screening_passed": false,
+    "screening_score": 0.0,
+    "screening_flags": [
+      "ocr_foreign_hebrew:העט",
+      "ocr_foreign_latin:yore",
+      "ocr_foreign_latin:clad",
+      "ocr_foreign_latin:aos",
+      "ocr_foreign_latin:wep",
+      "ocr_foreign_latin:anc"
+    ],
     "shots": [
       "S31Accounts2025"
     ],
@@ -5760,9 +6595,14 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4358,
-    "source_height": 2449,
-    "is_8k": false
+    "source_width": 4608,
+    "source_height": 3456,
+    "is_8k": false,
+    "subject_tag": "central_bank_treasury_vault_door",
+    "file_size": 2955278,
+    "content_sha256": "b37c5c335477e4a3cbf481fbc0efe3b7d92bc3f6b72775eac5b5eda876e4d833",
+    "screening_schema_version": 1,
+    "visual_verified": true
   },
   {
     "path": "iraqi_dinar_bundles_crop.jpg",
@@ -5774,8 +6614,8 @@
     "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
     "license": "CC BY-SA 4.0",
     "attribution": "Wikimedia Commons (File:فئه العمله 238.jpg — Central Bank of Iraq 1 Iraqi Dinar banknote, CC BY-SA 4.0)",
-    "width": 3840,
-    "height": 2160,
+    "width": 3830,
+    "height": 1979,
     "plate_width": 7680,
     "plate_height": 4320,
     "resolution": "7680x4320",
@@ -5798,7 +6638,12 @@
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
     "source_width": 3830,
-    "source_height": 1979
+    "source_height": 1979,
+    "file_size": 5121067,
+    "content_sha256": "01f4bd0f338a35ac20251e8bf42be86c31dc223fddd900e727ceeac1b2cc8f94",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "finance:iraqi_dinar_bundles_crop"
   },
   {
     "path": "oil.jpg",
@@ -5834,7 +6679,12 @@
     "scrim_opacity": 0.45,
     "source_width": 3888,
     "source_height": 2592,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 2124303,
+    "content_sha256": "645f1e78886be134c030a6f33d075d7b14b71bdc1777cf0eaeda44fe3c860e12",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "industrial:oil"
   },
   {
     "path": "paper.jpg",
@@ -5870,7 +6720,12 @@
     "scrim_opacity": 0.45,
     "source_width": 5760,
     "source_height": 3840,
-    "is_8k": false
+    "is_8k": false,
+    "file_size": 1706152,
+    "content_sha256": "bcc4afc028dc897b5457481213367c0365511da48b875e59c6f350a6d9acf531",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "documents:paper"
   },
   {
     "path": "ziggurat_first.jpg",
@@ -5906,6 +6761,11 @@
     "scrim_opacity": 0.45,
     "source_width": 7728,
     "source_height": 5152,
-    "is_8k": true
+    "is_8k": true,
+    "file_size": 18836993,
+    "content_sha256": "00b336721c5e208decede37893c274ae0dace64a58a4d4675f0087a92572042f",
+    "screening_schema_version": 1,
+    "visual_verified": true,
+    "subject_tag": "ziggurat:ziggurat_first"
   }
 ]

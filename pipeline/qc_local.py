@@ -1096,6 +1096,27 @@ def _evaluate_png_visual_qc(
     }
 
 
+def _check_rendered_png_ocr_foreign_text(im, png_path, *, approved_terms=None):
+    """Run full-frame OCR on a rendered clip PNG to reject unapproved Latin/Cyrillic/Hebrew text."""
+    try:
+        from pipeline.media_selector import _ocr_extract_text, scan_ocr_foreign_text
+    except ImportError:
+        try:
+            from media_selector import _ocr_extract_text, scan_ocr_foreign_text  # type: ignore[no-redef]
+        except ImportError:
+            return []
+    rgb = im.convert("RGB") if im.mode != "RGB" else im
+    ocr_used, ocr_text = _ocr_extract_text([rgb])
+    if not ocr_used or not ocr_text:
+        return []
+    flags = scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
+    if not flags:
+        return []
+    return [
+        f"{Path(png_path).name}: unapproved foreign OCR text detected ({', '.join(flags)})"
+    ]
+
+
 def check_rendered_png_visual_qc(
     png_path,
     *,
@@ -1105,8 +1126,10 @@ def check_rendered_png_visual_qc(
     max_edge_bright_ratio=None,
     max_bottom_caption_bright_ratio=None,
     bright_luma_threshold=VISUAL_QC_LUMA_THRESHOLD,
+    check_ocr=False,
+    approved_terms=None,
 ):
-    """Headless pure-Pillow visual QC enforcing 10% SMPTE margins, bottom-2% clipping & bottom-15% caption band."""
+    """Headless pure-Pillow visual QC enforcing 10% SMPTE margins, bottom-2% clipping, bottom-15% caption band, and optional OCR foreign-text screening."""
     from PIL import Image
 
     p = Path(png_path)
@@ -1114,7 +1137,7 @@ def check_rendered_png_visual_qc(
         raise FileNotFoundError(f"Rendered PNG not found: {p}")
 
     with Image.open(p) as im:
-        return _evaluate_png_visual_qc(
+        res = _evaluate_png_visual_qc(
             im,
             p,
             max_smpte_margin_ratio=max_smpte_margin_ratio,
@@ -1124,6 +1147,13 @@ def check_rendered_png_visual_qc(
             max_bottom_caption_bright_ratio=max_bottom_caption_bright_ratio,
             bright_luma_threshold=bright_luma_threshold,
         )
+        if check_ocr:
+            ocr_violations = _check_rendered_png_ocr_foreign_text(im, p, approved_terms=approved_terms)
+            if ocr_violations:
+                res["violations"].extend(ocr_violations)
+                res["ok"] = False
+            res["ocr_violations"] = ocr_violations
+        return res
 
 
 def _has_unbalanced_bidi(text):
@@ -1326,8 +1356,10 @@ def audit_shot_previews_visual_qc(
     *,
     repo_root=REPO_ROOT,
     max_workers=THUMBNAIL_PNG_WORKERS,
+    check_ocr=False,
+    approved_terms=None,
 ):
-    """Run headless edge-clipping & bottom-15% caption-zone visual QC across `videos/<episode>/clips/*.png`."""
+    """Run headless edge-clipping, bottom-15% caption-zone, and optional OCR foreign-text visual QC across `videos/<episode>/clips/*.png`."""
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=repo_root)
     images_dir = ep_dir / "clips"
     pngs = sorted(images_dir.glob("*.png")) if images_dir.is_dir() else []
@@ -1352,10 +1384,20 @@ def audit_shot_previews_visual_qc(
     results_by_path = {}
     if workers == 1:
         for p in pngs:
-            results_by_path[p] = check_rendered_png_visual_qc(p)
+            results_by_path[p] = check_rendered_png_visual_qc(
+                p, check_ocr=check_ocr, approved_terms=approved_terms
+            )
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = {pool.submit(check_rendered_png_visual_qc, p): p for p in pngs}
+            futs = {
+                pool.submit(
+                    check_rendered_png_visual_qc,
+                    p,
+                    check_ocr=check_ocr,
+                    approved_terms=approved_terms,
+                ): p
+                for p in pngs
+            }
             for fut, p in futs.items():
                 results_by_path[p] = fut.result()
 
@@ -2462,12 +2504,17 @@ def check_media_manifest_native_resolution(
     min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
     min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
     require_source_dims=False,
+    require_provenance=False,
     episode=None,
 ):
     """Validate `assets/media_manifest.json` native resolutions, 4K/8K flags, pixel/byte caps,
-    URL hygiene, Arabic spelling, editorial denylist, and `PORTRAIT_REGISTRY` file coverage."""
+    URL hygiene, provenance (`visual_verified`, `content_sha256`, `subject_tag`),
+    Arabic spelling, editorial denylist, and `PORTRAIT_REGISTRY` file coverage."""
+    import hashlib
+
     try:
         from pipeline.media_selector import (
+            BLOCKED_MILITARY_DOMAINS,
             EDITORIAL_DENYLIST_REGEXES,
             EDITORIAL_DENYLIST_SUBSTRINGS,
             MAX_IMAGE_BYTES,
@@ -2475,6 +2522,7 @@ def check_media_manifest_native_resolution(
         )
     except ImportError:
         from media_selector import (  # type: ignore[no-redef]
+            BLOCKED_MILITARY_DOMAINS,
             EDITORIAL_DENYLIST_REGEXES,
             EDITORIAL_DENYLIST_SUBSTRINGS,
             MAX_IMAGE_BYTES,
@@ -2605,8 +2653,11 @@ def check_media_manifest_native_resolution(
                         )
                     break
 
-        # 5. URL hygiene: reject /thumb/ URLs and duplicate source_url values
+        # 5. URL hygiene: reject /thumb/ URLs, military domains, and duplicate source_url values
         src_url = str(entry.get("source_url") or "").strip()
+        src_domain = str(entry.get("source_domain") or "").strip().lower()
+        if src_domain in BLOCKED_MILITARY_DOMAINS or any(d in src_url.lower() for d in BLOCKED_MILITARY_DOMAINS):
+            violations.append(f"{label}: blocked military domain in manifest ({src_domain or src_url})")
         if src_url:
             if "/thumb/" in src_url.lower():
                 violations.append(f"{label}: /thumb/ URL is forbidden in manifest ({src_url})")
@@ -2616,6 +2667,42 @@ def check_media_manifest_native_resolution(
                 )
             else:
                 seen_urls[src_url] = label
+
+        # 5b. Provenance & visual verification (`visual_verified`, `content_sha256`, `subject_tag`)
+        vv_val = entry.get("visual_verified")
+        if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
+            violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
+        elif require_provenance and vv_val is not True:
+            violations.append(f"{label}: missing required visual_verified=true provenance flag")
+
+        sha_raw = entry.get("content_sha256")
+        sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
+        if sha_raw is not None and not re.fullmatch(r"[0-9a-f]{64}", sha_str):
+            violations.append(f"{label}: invalid content_sha256 digest ({sha_raw!r})")
+        elif require_provenance and not sha_str:
+            violations.append(f"{label}: missing required content_sha256 provenance digest")
+        elif sha_str and rel_path_raw and not Path(rel_path_raw).is_absolute():
+            for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
+                try:
+                    resolved = cand.resolve()
+                    resolved.relative_to(root_resolved)
+                except (OSError, ValueError):
+                    continue
+                if resolved.is_file():
+                    h_sha = hashlib.sha256()
+                    with resolved.open("rb") as fh:
+                        for chunk in iter(lambda: fh.read(65536), b""):
+                            h_sha.update(chunk)
+                    actual_sha = h_sha.hexdigest()
+                    if actual_sha != sha_str:
+                        violations.append(
+                            f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)"
+                        )
+                    break
+
+        subj_raw = entry.get("subject_tag")
+        if require_provenance and (not isinstance(subj_raw, str) or not subj_raw.strip()):
+            violations.append(f"{label}: missing required non-empty subject_tag metadata")
 
         # 6. Forbidden Arabic spelling in metadata fields (must always use كوكل)
         for k, v in entry.items():
@@ -3857,7 +3944,11 @@ def check_live_delivery_readiness(
         "no_shorts_artifacts": _audit_no_shorts_artifacts(root, ep_dir, ep_dir, deliver_label),
         "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=has_legacy_imgs),
         "clips_hd": clips_res,
-        "media_manifest_native": check_media_manifest_native_resolution(repo_root=root, episode=ep_dir.name),
+        "media_manifest_native": check_media_manifest_native_resolution(
+            repo_root=root,
+            episode=ep_dir.name,
+            require_provenance=True,
+        ),
         "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),

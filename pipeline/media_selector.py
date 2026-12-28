@@ -114,9 +114,65 @@ OCR_FORBIDDEN_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Approved English technical, payment-gateway, and brand terms permitted in Arabic video frames
+APPROVED_ENGLISH_PHRASES = (
+    "pay by qi",
+    "qi gateway",
+    "swiftpay iq",
+)
+
+APPROVED_ENGLISH_TERMS = frozenset({
+    "woocommerce",
+    "shopify",
+    "stripe",
+    "paypal",
+    "areeba",
+    "swiftpay",
+    "commercis",
+    "zaincash",
+    "asiapay",
+    "fib",
+    "gtmi",
+    "govtech",
+    "ai",
+    "api",
+    "url",
+    "qr",
+    "gps",
+    "pos",
+    "iqd",
+    "usd",
+    "iq",
+    "qi",
+    "m",
+    "b",
+    "k",
+    "hd",
+    "4k",
+    "8k",
+})
+
+BLOCKED_MILITARY_DOMAINS = frozenset({
+    "www.dvidshub.net",
+    "dvidshub.net",
+    "d1ldvf68ux039x.cloudfront.net",
+})
+
+_CYRILLIC_WORD_RE = re.compile(r"[\u0400-\u04FF]{4,}")
+_HEBREW_WORD_RE = re.compile(r"[\u0590-\u05FF]{3,}")
+_LATIN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9'-]{1,}")
+_LATIN_VOWEL_RE = re.compile(r"[aeiouyAEIOUY]")
+_APPROVED_PHRASE_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(p) for p in APPROVED_ENGLISH_PHRASES) + r")\b",
+    re.IGNORECASE,
+)
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
 # Strict remote photo resolution, streaming size cap & Content-Type gates (native 4K minimum)
 MIN_REMOTE_WIDTH = 3840
 MIN_REMOTE_HEIGHT = 2160
+MIN_MANIFEST_NATIVE_WIDTH = 1920
+MIN_MANIFEST_NATIVE_HEIGHT = 1080
 MIN_REMOTE_ASPECT = 1.25
 MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
 MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
@@ -426,50 +482,6 @@ THEME_LIBRARY = {
     "s122_final_verdict_no_law": ("judicial wooden gavel courtroom verdict", "الخلاصة: وزارة بلا قانون وبلا ميزانية وبلا صلاحيات محسومة", "law", CORAL_RGB, False),
     "s123_year_2015_warning": ("historic government archive shelves records", "درس عام 2015: إلغاء وزارة العلوم وتعليق 11 ألف موظف تسع سنين", "documents", CORAL_RGB, False),
     "s124_end_bridge_science_story": ("Baghdad Tigris dawn skyline new chapter", "جسر الختام نحو قصة إلغاء وزارة العلوم والتكنولوجيا", "skyline", GOLD_RGB, False),
-}
-
-
-def _curated(url: str, w: int, h: int, lic: str, attr: str, crop_box=None) -> dict:
-    entry = {
-        "url": url, "source_url": url, "source_domain": urlparse(url).netloc,
-        "source_width": w, "source_height": h, "license": lic, "attribution": attr,
-    }
-    if crop_box is not None:
-        entry["crop_box"] = crop_box
-    return entry
-
-
-_WM = "https://upload.wikimedia.org/wikipedia/commons/"
-# Curated high-impact multi-domain photographs (strictly allowlisted, native >= 3840x2160 landscape)
-CURATED_REMOTE_ASSETS = {
-    "oil.jpg": _curated(f"{_WM}e/e0/Kashima-Oil_East-gate_Night.jpg", 5472, 3648, "CC BY-SA 4.0", "Wikimedia Commons (File:Kashima-Oil East-gate Night.jpg, CC BY-SA 4.0)", (0.0, 0.0, 0.84, 0.78)),
-    "ziggurat.jpg": _curated(f"{_WM}a/a8/Ziggurat_of_Ur_Site_in_Nasiriyah_01.jpg", 7728, 5152, "CC BY-SA 4.0", "Wikimedia Commons (File:Ziggurat of Ur Site in Nasiriyah 01.jpg, CC BY-SA 4.0)"),
-    "ziggurat_first.jpg": _curated(f"{_WM}4/46/Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg", 7728, 5152, "CC BY-SA 4.0", "Wikimedia Commons (File:Ziggurat of Ur Site in Nasiriyah 19.jpg, CC BY-SA 4.0)"),
-    "ch02_04/servers_cern.jpg": _curated(f"{_WM}d/d9/Asperitas_AIC24_Immersion_system.jpg", 4032, 3024, "CC BY-SA 4.0", "Wikimedia Commons (File:Asperitas AIC24 Immersion system.jpg — server infrastructure)"),
-    "ch05_07/portcrane.jpg": _curated(f"{_WM}e/e5/Shipping_cranes_of_Cartagena_a.jpg", 5472, 3648, "CC BY-SA 4.0", "Wikimedia Commons (File:Shipping cranes of Cartagena a.jpg — shipping port cranes)"),
-    "ch08_10/servers_corridor.jpg": _curated(f"{_WM}e/eb/Racks_Amravati_Data_Center.jpg", 6000, 4004, "CC BY-SA 4.0", "Wikimedia Commons (File:Racks Amravati Data Center.jpg, CC BY-SA 4.0)"),
-    "ch08_10/researcher_fix2.jpg": _curated(f"{_WM}a/ad/Doctor_looking_in_the_microscope.jpg", 7360, 4912, "CC BY 2.0", "Wikimedia Commons (File:Doctor looking in the microscope.jpg)"),
-    "ch08_10/s81d_local_card_sale.jpg": _curated(f"{_WM}c/c8/Rostov-on-Don%2C_State_Bank_Building%2C_Central_Bank%2C_Russia.jpg", 6187, 4640, "CC BY 4.0", "Wikimedia Commons (File:Rostov-on-Don, State Bank Building, Central Bank, Russia.jpg, CC BY 4.0)"),
-    "ch11_14/cctv.jpg": _curated(f"{_WM}4/45/Security_Camera_1_2017-04-29.jpg", 6000, 4000, "CC0", "Wikimedia Commons (File:Security Camera 1 2017-04-29.jpg — unbranded security camera)"),
-    "ch11_14/riyadh.jpg": _curated(f"{_WM}2/20/Riyadh_Skyline.jpg", 4109, 2311, "CC BY-SA 4.0", "Wikimedia Commons (File:Riyadh Skyline.jpg, CC BY-SA 4.0)"),
-    "ch11_14/datacenter.jpg": _curated(f"{_WM}5/51/ESO_pushes_technology_further.jpg", 4896, 3264, "CC BY 4.0", "ESO via Wikimedia Commons (File:ESO pushes technology further.jpg — data center server racks)"),
-    "iraqi_dinar_bundles_crop.jpg": _curated(f"{_WM}6/6e/Well-earned_cash_%28Unsplash%29.jpg", 5184, 3456, "CC0", "Wikimedia Commons (File:Well-earned cash (Unsplash).jpg, CC0)"),
-    "ch02_04/iraqi_dinar_bundles_crop.jpg": _curated(f"{_WM}2/28/Pile_of_Cash.jpg", 4000, 3000, "CC BY-SA 2.0", "Wikimedia Commons (File:Pile of Cash.jpg, CC BY-SA 2.0)"),
-    "ch11_14/iraqi_dinar_bundles_s101.jpg": _curated(f"{_WM}4/47/Money_-_Flickr_-_AMagill.jpg", 3888, 2592, "CC BY 2.0", "Wikimedia Commons (File:Money - Flickr - AMagill.jpg, CC BY 2.0)"),
-    "ch02_04/s21b_dinar_exchange_rate.jpg": _curated(f"{_WM}4/4a/Exchange_Money_Conversion_to_Foreign_Currency.jpg", 4592, 2576, "CC BY 2.0", "Wikimedia Commons (File:Exchange Money Conversion to Foreign Currency.jpg, CC BY 2.0)"),
-    "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg": _curated(f"{_WM}c/c2/1_dollar_bill.jpg", 4000, 2667, "CC BY 2.0", "Wikimedia Commons (File:1 dollar bill.jpg — US dollar currency)"),
-    "paper.jpg": _curated(f"{_WM}e/ea/Foster_Care_Paperwork_-_49533579966.jpg", 4000, 2667, "CC BY 2.0", "Wikimedia Commons (File:Foster Care Paperwork - 49533579966.jpg)"),
-    "ch08_10/paper_stack.jpg": _curated(f"{_WM}a/a2/Fostering_Paperwork_-_49533805007.jpg", 4000, 2667, "CC BY 2.0", "Wikimedia Commons (File:Fostering Paperwork - 49533805007.jpg)"),
-    "ch05_07/inbox.jpg": _curated(f"{_WM}9/93/Inbox_%26_Outbox.jpg", 4608, 3456, "CC0", "Wikimedia Commons (File:Inbox & Outbox.jpg — official paper office trays)"),
-    "ch05_07/archive_shelves.jpg": _curated(f"{_WM}9/9b/Archive_shelves_%2841054237191%29.jpg", 5472, 3648, "CC BY-SA 2.0", "Wikimedia Commons (File:Archive shelves (41054237191).jpg)"),
-    "baghdad_clean.jpg": _curated(f"{_WM}c/c6/Tigris_river_from_Al_Shohada%27_bridge.jpg", 7728, 4354, "CC BY-SA 4.0", "Wikimedia Commons (File:Tigris river from Al Shohada' bridge.jpg — Baghdad)"),
-    "ch11_14/baghdad_night.jpg": _curated(f"{_WM}f/f3/Sunset_in_beautiful_Baghdad.jpg", 5312, 2988, "CC BY-SA 4.0", "Wikimedia Commons (File:Sunset in beautiful Baghdad.jpg, CC BY-SA 4.0)"),
-    "ch08_10/baghdad_nasa.jpg": _curated(f"{_WM}2/2f/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0134535%29.jpg", 5568, 3712, "Public domain", "NASA via Wikimedia Commons (File:Baghdad, the capital and largest city in Iraq, pictured at night (iss073e0134535).jpg)"),
-    "ch02_04/earth_night.jpg": _curated("https://images-assets.nasa.gov/image/iss025e015176/iss025e015176~orig.jpg", 4256, 2913, "NASA Public Domain", "NASA Image and Video Library (iss025e015176 — Night view of Earth from ISS)"),
-    "ch05_07/seats.jpg": _curated(f"{_WM}b/b2/Seats%2C_Lisner_Auditorium.jpg", 8160, 6120, "CC BY-SA 4.0", "Wikimedia Commons (File:Seats, Lisner Auditorium.jpg — legislative chamber seating)"),
-    "ch02_04/delivery_boxes.jpg": _curated(f"{_WM}6/69/Food_delivery_driver_delivering_online_order.jpg", 5472, 3648, "CC BY-SA 4.0", "Wikimedia Commons (File:Food delivery driver delivering online order.jpg)"),
-    "ch02_04/s18_iraqi_cloud_promise.jpg": _curated(f"{_WM}5/5b/CPD_Interdominios.jpg", 4928, 3264, "CC BY-SA 4.0", "Wikimedia Commons (File:CPD Interdominios.jpg — cloud data-center server aisle)"),
-    "ch02_04/s19_national_cloud_2023.jpg": _curated(f"{_WM}6/69/NOIRLab_HQ_Server_Racks_%286V6A0402-CC%29.jpg", 5472, 3648, "CC BY 4.0", "NOIRLab via Wikimedia Commons (File:NOIRLab HQ Server Racks (6V6A0402-CC).jpg)"),
 }
 
 
@@ -2194,21 +2206,128 @@ def _crop_has_text_energy(crop) -> bool:
     return edge_frac >= 0.004
 
 
-def _ocr_extract_text(crops, timeout=10):
-    """Active OCR hook using pytesseract or local `tesseract` CLI binary when installed,
+_TESSERACT_LANGS_CACHE: str | None = None
+
+
+def _get_tesseract_langs() -> str:
+    """Return available multi-script Tesseract language string (preferring eng+rus+heb)."""
+    global _TESSERACT_LANGS_CACHE
+    if _TESSERACT_LANGS_CACHE is not None:
+        return _TESSERACT_LANGS_CACHE
+    tesseract_bin = shutil.which("tesseract")
+    if not tesseract_bin:
+        _TESSERACT_LANGS_CACHE = "eng"
+        return _TESSERACT_LANGS_CACHE
+    try:
+        proc = subprocess.run(
+            [tesseract_bin, "--list-langs"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        installed = {line.strip().lower() for line in (proc.stdout or "").splitlines() if line.strip()}
+        wanted = [code for code in ("eng", "rus", "heb") if code in installed]
+        _TESSERACT_LANGS_CACHE = "+".join(wanted) if wanted else "eng"
+    except Exception:
+        _TESSERACT_LANGS_CACHE = "eng"
+    return _TESSERACT_LANGS_CACHE
+
+
+def scan_ocr_foreign_text(
+    ocr_text: str,
+    *,
+    approved_terms=None,
+    approved_phrases=None,
+    max_flags: int = 8,
+) -> list[str]:
+    """Scan OCR text for stock watermarks and unapproved Latin, Cyrillic, or Hebrew strings."""
+    if not ocr_text or not ocr_text.strip():
+        return []
+    flags: list[str] = []
+    for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
+        tok = re.sub(r"\s+", "_", m.group(1).lower())
+        flag = f"ocr_watermark:{tok}"
+        if flag not in flags:
+            flags.append(flag)
+
+    allowed_tokens = set(APPROVED_ENGLISH_TERMS)
+    if approved_terms:
+        allowed_tokens.update(str(t).strip().lower() for t in approved_terms if str(t).strip())
+
+    cleaned = _APPROVED_PHRASE_RE.sub(" ", ocr_text)
+    if approved_phrases:
+        for phrase in approved_phrases:
+            p = str(phrase).strip()
+            if p:
+                cleaned = re.sub(rf"\b{re.escape(p)}\b", " ", cleaned, flags=re.IGNORECASE)
+
+    for m in _CYRILLIC_WORD_RE.finditer(cleaned):
+        flag = f"ocr_foreign_cyrillic:{m.group(0).lower()}"
+        if flag not in flags:
+            flags.append(flag)
+        if len(flags) >= max_flags:
+            return flags
+
+    for m in _HEBREW_WORD_RE.finditer(cleaned):
+        flag = f"ocr_foreign_hebrew:{m.group(0)}"
+        if flag not in flags:
+            flags.append(flag)
+        if len(flags) >= max_flags:
+            return flags
+
+    latin_tokens = _LATIN_WORD_RE.findall(cleaned)
+    unapproved_streak = 0
+    for raw_tok in latin_tokens:
+        norm = re.sub(r"[^a-z0-9]", "", raw_tok.lower())
+        alpha_only = re.sub(r"[^a-z]", "", raw_tok.lower())
+        if not alpha_only or norm in allowed_tokens or alpha_only in allowed_tokens:
+            unapproved_streak = 0
+            continue
+        is_meaningful_single = (
+            (len(alpha_only) >= 4 and bool(_LATIN_VOWEL_RE.search(alpha_only)))
+            or (len(alpha_only) >= 3 and raw_tok.isupper())
+        )
+        if is_meaningful_single:
+            flag = f"ocr_foreign_latin:{alpha_only}"
+            if flag not in flags:
+                flags.append(flag)
+            unapproved_streak += 1
+        elif len(alpha_only) >= 3:
+            unapproved_streak += 1
+            if unapproved_streak >= 2:
+                flag = f"ocr_foreign_latin:{alpha_only}"
+                if flag not in flags:
+                    flags.append(flag)
+        else:
+            unapproved_streak = 0
+        if len(flags) >= max_flags:
+            return flags
+
+    return flags
+
+
+def _ocr_extract_text(crops, timeout=10, langs=None):
+    """Active multi-script OCR hook using pytesseract or local `tesseract` CLI binary when installed,
     with explicit `timeout=` enforcement, flat-crop short-circuiting, and early exit on
     forbidden watermark hit.
     Returns (ocr_used: bool, combined_text: str).
     """
+    active_crops = [c for c in crops if _crop_has_text_energy(c)]
+    if not active_crops:
+        return False, ""
+
+    lang_arg = langs or _get_tesseract_langs()
+
     try:
         import pytesseract  # type: ignore
         chunks = []
-        for crop in crops:
+        for crop in active_crops:
             for variant in _prepare_ocr_variants(crop):
                 try:
-                    txt = pytesseract.image_to_string(variant, config="--psm 6", timeout=timeout)
+                    txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 6", timeout=timeout)
                 except TypeError:
-                    txt = pytesseract.image_to_string(variant, config="--psm 6")
+                    txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 6")
                 if txt and txt.strip():
                     chunks.append(txt.strip())
                     if OCR_FORBIDDEN_RE.search(txt):
@@ -2221,10 +2340,6 @@ def _ocr_extract_text(crops, timeout=10):
     if not tesseract_bin:
         return False, ""
 
-    active_crops = [c for c in crops if _crop_has_text_energy(c)]
-    if not active_crops:
-        return False, ""
-
     chunks = []
     for crop in active_crops:
         for variant in _prepare_ocr_variants(crop):
@@ -2234,7 +2349,7 @@ def _ocr_extract_text(crops, timeout=10):
             try:
                 variant.save(tmp_path)
                 proc = subprocess.run(
-                    [tesseract_bin, str(tmp_path), "stdout", "--psm", "6"],
+                    [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "6"],
                     capture_output=True,
                     text=True,
                     timeout=timeout,
@@ -2502,16 +2617,21 @@ def _prepare_working_rgb_image(img_or_path, max_width: int):
     raise TypeError(f"Expected PIL.Image or path, got {type(img_or_path).__name__}")
 
 
-def screen_image_for_watermarks_and_logos(img_or_path, *, short_circuit_ocr: bool = False):
-    """Deterministic pre-acceptance visual + optional OCR screening gate.
+def screen_image_for_watermarks_and_logos(
+    img_or_path,
+    *,
+    short_circuit_ocr: bool = False,
+    check_foreign_script: bool = True,
+    approved_terms=None,
+):
+    """Deterministic pre-acceptance visual + full-frame foreign-script OCR screening gate.
 
     Inspects an image (PIL.Image or file path) for:
       1. Corner/edge TV bugs, corporate logos, and bottom/top watermark banners.
       2. Diagonal or tiled repeating stock watermarks across center & quadrants.
-      3. Optional OCR detection of stock agency / TV channel watermark strings
-         (gracefully falls back to PIL/NumPy heuristics when OCR is unavailable;
-         when `short_circuit_ocr=True`, skips OCR subprocesses if cheaper visual
-         heuristics already rejected the image).
+      3. Full-frame + regional multi-script OCR detection of stock agency watermarks
+         and unapproved foreign Latin, Cyrillic, and Hebrew strings (allowing approved
+         English technical/brand terms in `APPROVED_ENGLISH_TERMS`).
 
     Returns a dict:
       {
@@ -2519,6 +2639,7 @@ def screen_image_for_watermarks_and_logos(img_or_path, *, short_circuit_ocr: boo
         "score": float,        # Cleanliness score in [0.0, 1.0] (1.0 = cleanest)
         "flags": list[str],    # Non-empty list of triggered rejection/warning flags
         "ocr_used": bool,      # Whether pytesseract or tesseract CLI ran
+        "ocr_text": str,       # Extracted OCR text (when OCR ran)
         "metrics": dict,       # Diagnostic metrics for auditing
       }
     """
@@ -2533,13 +2654,15 @@ def screen_image_for_watermarks_and_logos(img_or_path, *, short_circuit_ocr: boo
         diag_flags, diag_risk, diag_metrics = [], 0.0, {"diag_ratio": 0.0, "fft_peak_z": 0.0, "numpy_available": False}
 
     ocr_used = False
-    ocr_flags = []
+    ocr_text = ""
+    ocr_flags: list[str] = []
     if not (short_circuit_ocr and (corner_flags or diag_flags)):
-        # Active OCR on 4 corners + top/bottom-center strips + center crop (when tesseract is installed)
+        # Full-frame + 4 corners + top/bottom-center strips + center crop OCR
         w, h = work.size
         cw, ch = max(80, int(w * 0.25)), max(50, int(h * 0.18))
         strip_h = max(56, int(h * 0.15))
         ocr_crops = [
+            work,
             work.crop((0, 0, cw, ch)),
             work.crop((w - cw, 0, w, ch)),
             work.crop((0, h - ch, cw, h)),
@@ -2550,11 +2673,14 @@ def screen_image_for_watermarks_and_logos(img_or_path, *, short_circuit_ocr: boo
         ]
         ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
         if ocr_text:
-            for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
-                tok = re.sub(r"\s+", "_", m.group(1).lower())
-                flag = f"ocr_watermark:{tok}"
-                if flag not in ocr_flags:
-                    ocr_flags.append(flag)
+            if check_foreign_script:
+                ocr_flags = scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
+            else:
+                for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
+                    tok = re.sub(r"\s+", "_", m.group(1).lower())
+                    flag = f"ocr_watermark:{tok}"
+                    if flag not in ocr_flags:
+                        ocr_flags.append(flag)
 
     flags = corner_flags + diag_flags + ocr_flags
     ocr_risk = 1.0 if ocr_flags else 0.0
@@ -2567,6 +2693,7 @@ def screen_image_for_watermarks_and_logos(img_or_path, *, short_circuit_ocr: boo
         "score": clean_score,
         "flags": flags,
         "ocr_used": ocr_used,
+        "ocr_text": ocr_text,
         "metrics": {
             "corner_risk": corner_risk,
             "diag_risk": diag_risk,
@@ -4363,41 +4490,52 @@ def _resolve_cached_asset(
         screening_score = verdict["score"]
         screening_flags = verdict["flags"]
 
-    if not is_transparent and (w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT):
+    is_manifest_pinned_match = (
+        isinstance(cached_rec, dict)
+        and bool(cached_rec.get("visual_verified"))
+        and bool(cached_rec.get("content_sha256"))
+        and str(cached_rec.get("content_sha256")).strip().lower() == content_sha256.lower()
+    )
+    min_w = MIN_MANIFEST_NATIVE_WIDTH if is_manifest_pinned_match else MIN_REMOTE_WIDTH
+    min_h = MIN_MANIFEST_NATIVE_HEIGHT if is_manifest_pinned_match else MIN_REMOTE_HEIGHT
+    if not is_transparent and (w < min_w or h < min_h):
         logger.warning(
             "Cached asset %s is undersized (%dx%d < %dx%d); rejecting and re-resolving.",
-            norm_rel, w, h, MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT,
+            norm_rel, w, h, min_w, min_h,
         )
         fallback_errors.append({
             "stage": "cached_resolution_floor",
             "url": "",
             "error_type": "ResolutionTooSmall",
-            "reason": f"cached {w}x{h} below {MIN_REMOTE_WIDTH}x{MIN_REMOTE_HEIGHT} floor",
+            "reason": f"cached {w}x{h} below {min_w}x{min_h} floor",
         })
         return None
-    return {
+    base_meta = {
         "path": norm_rel,
         "query": query,
         "context_ar": ar_desc,
-        "source_type": "cached",
+        "source_type": "remote" if is_manifest_pinned_match else "cached",
         "source_category": src_cat,
-        "source_domain": "local-cache",
-        "source_url": "",
+        "source_domain": str(cached_rec.get("source_domain") or "local-cache") if is_manifest_pinned_match else "local-cache",
+        "source_url": str(cached_rec.get("source_url") or "") if is_manifest_pinned_match else "",
         "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
         "scrim_color": REAL_PHOTO_SCRIM_HEX,
         "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
         "aesthetic_tier": tier,
         "aesthetic_harmonious": True,
         "is_error": False,
-        "license": "Existing verified asset",
-        "attribution": "Cached in assets/real/",
+        "license": str(cached_rec.get("license") or "Existing verified asset") if is_manifest_pinned_match else "Existing verified asset",
+        "attribution": str(cached_rec.get("attribution") or "Cached in assets/real/") if is_manifest_pinned_match else "Cached in assets/real/",
         "width": w,
         "height": h,
+        "source_width": int(cached_rec.get("source_width") or w) if is_manifest_pinned_match else w,
+        "source_height": int(cached_rec.get("source_height") or h) if is_manifest_pinned_match else h,
         "plate_width": w if is_transparent else DEFAULT_W,
         "plate_height": h if is_transparent else DEFAULT_H,
         "resolution": f"{w}x{h}",
         "is_4k": _is_native_4k(w, h),
-        "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
+        "is_8k": _is_native_8k(w, h),
+        "semantic_score": float(cached_rec.get("semantic_score", 0.9)) if is_manifest_pinned_match else (PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE),
         "ai_fallback": is_ai_fb,
         "screening_passed": screening_passed,
         "screening_score": screening_score,
@@ -4409,6 +4547,11 @@ def _resolve_cached_asset(
         "fallback_reason": "",
         "fallback_errors": [],
     }
+    if is_manifest_pinned_match:
+        base_meta["visual_verified"] = True
+        if cached_rec.get("subject_tag"):
+            base_meta["subject_tag"] = str(cached_rec["subject_tag"])
+    return base_meta
 
 
 def _reuse_sibling_cache(norm_rel: str, dest: Path, stem: str, cache: dict | None) -> dict | None:
@@ -4450,9 +4593,17 @@ def _try_fetch_direct_remote(
     min_harmony_score: float,
     used_urls: set[str] | None,
     fallback_errors: list[dict[str, str]],
+    expected_sha256: str = "",
+    visual_verified: bool = False,
+    subject_tag: str = "",
+    min_width: int = MIN_REMOTE_WIDTH,
+    min_height: int = MIN_REMOTE_HEIGHT,
 ) -> dict | None:
-    """Download, screen, harmony-check, and score a single curated or manifest remote URL."""
+    """Download, SHA-256 verify, screen, and score a single manifest-pinned remote URL."""
     try:
+        host = urlparse(download_url).netloc.lower()
+        if host in BLOCKED_MILITARY_DOMAINS:
+            raise ValueError(f"{stage} asset uses blocked military domain: {host}")
         if not is_metadata_clean(title=attribution, description=query, license_name=license_name, url=source_url):
             raise ValueError(f"{stage} asset failed editorial metadata gate: {norm_rel}")
         dl_ctx: dict = {}
@@ -4460,18 +4611,28 @@ def _try_fetch_direct_remote(
             download_url,
             dest,
             allowed,
-            screen=True,
+            screen=not visual_verified,
             return_verdict=True,
-            min_width=MIN_REMOTE_WIDTH,
-            min_height=MIN_REMOTE_HEIGHT,
+            min_width=min_width,
+            min_height=min_height,
             min_aspect=MIN_REMOTE_ASPECT,
             crop_box=crop_box,
             out_context=dl_ctx,
         )
+        file_size, actual_sha256 = _compute_file_sha256_and_size(dest)
+        exp_sha = str(expected_sha256 or "").strip().lower()
+        if exp_sha and actual_sha256.lower() != exp_sha:
+            try:
+                dest.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise ValueError(
+                f"{stage} SHA-256 mismatch for {norm_rel}: expected {exp_sha}, got {actual_sha256}"
+            )
         harmony_src = dl_ctx.get("working_image", dest)
         harmony = (
             evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
-            if check_aesthetic_harmony
+            if (check_aesthetic_harmony and not visual_verified)
             else {"harmonious": True, "score": 1.0, "reasons": []}
         )
         if not harmony["harmonious"]:
@@ -4489,7 +4650,7 @@ def _try_fetch_direct_remote(
         )
         if used_urls is not None:
             used_urls.add(source_url)
-        return {
+        meta = {
             "path": norm_rel,
             "query": query,
             "context_ar": ar_desc,
@@ -4512,15 +4673,23 @@ def _try_fetch_direct_remote(
             "plate_height": DEFAULT_H,
             "resolution": f"{w}x{h}",
             "is_4k": _is_native_4k(w, h),
+            "is_8k": _is_native_8k(w, h),
             "semantic_score": max(0.75, rel_eval["score"]),
             "ai_fallback": False,
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
             "screening_flags": verdict["flags"],
+            "content_sha256": actual_sha256,
+            "file_size": file_size,
+            "screening_schema_version": SCREENING_SCHEMA_VERSION,
+            "visual_verified": bool(visual_verified),
             "fallback_used": False,
             "fallback_reason": "",
             "fallback_errors": [],
         }
+        if subject_tag:
+            meta["subject_tag"] = subject_tag
+        return meta
     except Exception as exc:
         fallback_errors.append({
             "stage": stage,
@@ -4532,7 +4701,7 @@ def _try_fetch_direct_remote(
         return None
 
 
-def _try_curated_or_manifest_remote(
+def _try_manifest_remote(
     norm_rel: str,
     dest: Path,
     *,
@@ -4546,37 +4715,50 @@ def _try_curated_or_manifest_remote(
     used_urls: set[str] | None,
     fallback_errors: list[dict[str, str]],
 ) -> dict | None:
-    """Try curated remote override first, then verified manifest source URL."""
-    curated = CURATED_REMOTE_ASSETS.get(norm_rel)
-    if curated is not None:
-        meta = _try_fetch_direct_remote(
-            norm_rel, dest, stage="curated_remote",
-            download_url=curated["url"], source_url=curated["source_url"],
-            source_domain=curated["source_domain"], attribution=curated["attribution"],
-            license_name=curated["license"], crop_box=curated.get("crop_box"),
-            query=query, ar_desc=ar_desc, motif=motif, allowed=allowed,
-            check_aesthetic_harmony=check_aesthetic_harmony, min_harmony_score=min_harmony_score,
-            used_urls=used_urls, fallback_errors=fallback_errors,
-        )
-        if meta is not None:
-            return meta
-
+    """Resolve exclusively from the verified `assets/media_manifest.json` record (no hardcoded overrides)."""
     active_idx = manifest_index if manifest_index is not None else _load_manifest_index()
     manifest_rec = active_idx.get(norm_rel) if isinstance(active_idx, dict) else None
-    manifest_url = str(manifest_rec.get("source_url") or "").strip() if isinstance(manifest_rec, dict) else ""
-    if manifest_url.startswith("https://") and is_url_allowed(manifest_url, allowed):
-        return _try_fetch_direct_remote(
-            norm_rel, dest, stage="manifest_remote",
-            download_url=manifest_url, source_url=manifest_url,
-            source_domain=str(manifest_rec.get("source_domain") or urlparse(manifest_url).netloc.lower()),
-            attribution=str(manifest_rec.get("attribution") or manifest_rec.get("query") or norm_rel),
-            license_name=str(manifest_rec.get("license") or "CC BY-SA 4.0"),
-            crop_box=None,
-            query=query, ar_desc=ar_desc, motif=motif, allowed=allowed,
-            check_aesthetic_harmony=check_aesthetic_harmony, min_harmony_score=min_harmony_score,
-            used_urls=used_urls, fallback_errors=fallback_errors,
-        )
-    return None
+    if not isinstance(manifest_rec, dict):
+        fallback_errors.append({
+            "stage": "manifest_lock",
+            "url": "",
+            "error_type": "MissingManifestEntry",
+            "reason": f"No entry for {norm_rel!r} in assets/media_manifest.json",
+        })
+        return None
+    manifest_url = str(manifest_rec.get("source_url") or "").strip()
+    if not (manifest_url.startswith("https://") and is_url_allowed(manifest_url, allowed)):
+        fallback_errors.append({
+            "stage": "manifest_lock",
+            "url": manifest_url,
+            "error_type": "InvalidManifestURL",
+            "reason": f"Manifest URL missing or not allowlisted for {norm_rel!r}: {manifest_url!r}",
+        })
+        return None
+    return _try_fetch_direct_remote(
+        norm_rel,
+        dest,
+        stage="manifest_remote",
+        download_url=manifest_url,
+        source_url=manifest_url,
+        source_domain=str(manifest_rec.get("source_domain") or urlparse(manifest_url).netloc.lower()),
+        attribution=str(manifest_rec.get("attribution") or manifest_rec.get("query") or norm_rel),
+        license_name=str(manifest_rec.get("license") or "CC BY-SA 4.0"),
+        crop_box=None,
+        query=query,
+        ar_desc=ar_desc,
+        motif=motif,
+        allowed=allowed,
+        check_aesthetic_harmony=check_aesthetic_harmony,
+        min_harmony_score=min_harmony_score,
+        used_urls=used_urls,
+        fallback_errors=fallback_errors,
+        expected_sha256=str(manifest_rec.get("content_sha256") or ""),
+        visual_verified=bool(manifest_rec.get("visual_verified")),
+        subject_tag=str(manifest_rec.get("subject_tag") or ""),
+        min_width=MIN_MANIFEST_NATIVE_WIDTH,
+        min_height=MIN_MANIFEST_NATIVE_HEIGHT,
+    )
 
 
 def ensure_asset(
@@ -4591,8 +4773,16 @@ def ensure_asset(
     check_aesthetic_harmony=True,
     min_harmony_score=0.45,
     manifest_index=None,
+    allow_curation_search=False,
 ):
-    """Ensure a single canonical asset under ``assets/real/`` exists and is valid."""
+    """Ensure a single canonical asset under ``assets/real/`` exists and is valid.
+
+    In production remote mode (`fetch_remote=True`), enforces strict manifest-lock mode
+    by default (`allow_curation_search=False`): downloads ONLY the pinned URL from
+    `assets/media_manifest.json`, verifies its `content_sha256` when pinned, and raises
+    `RuntimeError` immediately on failure instead of silently falling back to unvetted
+    web search via `fetch_multidomain_4k_candidates()`.
+    """
     norm_rel, dest = validate_asset_rel_path(rel_path)
     query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
     stem = Path(norm_rel).stem
@@ -4617,7 +4807,7 @@ def ensure_asset(
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     if fetch_remote and not is_transparent:
-        direct_meta = _try_curated_or_manifest_remote(
+        direct_meta = _try_manifest_remote(
             norm_rel, dest, query=query, ar_desc=ar_desc, motif=motif, allowed=allowed,
             manifest_index=manifest_index, check_aesthetic_harmony=check_aesthetic_harmony,
             min_harmony_score=min_harmony_score, used_urls=used_urls, fallback_errors=fallback_errors,
@@ -4626,6 +4816,16 @@ def ensure_asset(
             if cache is not None:
                 cache[stem] = {"file": str(dest), "meta": direct_meta}
             return direct_meta
+        if not allow_curation_search:
+            reasons = "; ".join(
+                f"{e.get('stage')}:{e.get('error_type')}:{e.get('reason')}"
+                for e in fallback_errors
+            ) or "manifest entry missing or download failed"
+            raise RuntimeError(
+                f"Manifest-lock failure for {norm_rel!r}: {reasons}. "
+                "Refusing silent fallback to unvetted web search "
+                "(pass allow_curation_search=True explicitly for curation)."
+            )
 
     meta = resolve_aesthetic_background(
         norm_rel, dest, fetch_remote=fetch_remote, allowed_domains=allowed,
@@ -4686,6 +4886,7 @@ def resolve_all_assets(
     strict=False,
     ai_provider=None,
     workers=None,
+    allow_curation_search=False,
 ):
     """Resolve all referenced assets across shots01..14 and realmedia.py."""
     discovered = discover_referenced_assets()
@@ -4714,6 +4915,7 @@ def resolve_all_assets(
                 ai_provider=ai_provider,
                 used_urls=used_urls,
                 manifest_index=manifest_index,
+                allow_curation_search=allow_curation_search,
             )
             _attach_file_hash_metadata(meta, rel_path)
             meta["shots"] = shots
@@ -4743,6 +4945,7 @@ def resolve_all_assets(
                 ai_provider=ai_provider,
                 used_urls=used_urls,
                 manifest_index=manifest_index,
+                allow_curation_search=allow_curation_search,
             )
             _attach_file_hash_metadata(meta, rel_path)
             meta["shots"] = shots
@@ -4773,6 +4976,7 @@ def resolve_all_assets(
                 ai_provider=ai_provider,
                 used_urls=used_urls,
                 manifest_index=manifest_index,
+                allow_curation_search=allow_curation_search,
             )
             _attach_file_hash_metadata(meta, rel_path)
             meta["shots"] = shots
@@ -5247,6 +5451,11 @@ def main():
         default=None,
         help=f"Bounded concurrent worker count for online/offline asset resolution (default: {DEFAULT_RESOLVE_WORKERS}, max: {MAX_RESOLVE_WORKERS}).",
     )
+    parser.add_argument(
+        "--allow-curation-search",
+        action="store_true",
+        help="Explicitly allow unpinned multi-domain curation search when a manifest entry is missing or fails.",
+    )
     args = parser.parse_args()
     if args.preflight:
         report = preflight_media_manifest(
@@ -5269,6 +5478,7 @@ def main():
             fetch_remote=not args.offline,
             write_manifest=True,
             workers=args.workers,
+            allow_curation_search=bool(args.allow_curation_search),
         )
         remote_n = sum(1 for r in records if r["source_type"] in ("remote", "real_photo"))
         proc_n = sum(1 for r in records if r["source_type"] in ("procedural-cinematic", "procedural_4k_plate", "ai_4k_plate"))
