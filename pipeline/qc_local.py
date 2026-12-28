@@ -597,6 +597,34 @@ def _compute_gop_stats_from_csv(csv_text):
     }
 
 
+def _probe_export_hdr_side_data(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Probe frame-0 HDR SEI side data (SMPTE ST 2086 Mastering Display & Content Light Level)."""
+    res = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_frames",
+            "-read_intervals",
+            "%+#1",
+            "-of",
+            "json",
+            "-i",
+            _safe_ffmpeg_io_path(video_path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if res.returncode != 0:
+        return []
+    payload = json.loads(res.stdout or "{}")
+    frames = payload.get("frames") or []
+    return list(frames[0].get("side_data_list") or []) if frames else []
+
+
 def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Run compact CSV packet-level ffprobe (no full pixel decode or JSON bloat) to measure keyframe cadence / max GOP length."""
     res = subprocess.run(
@@ -700,6 +728,7 @@ def evaluate_export_media(
     container_info=None,
     loudness_info=None,
     flash_info=None,
+    hdr_side_data=None,
     profile=None,
     check_bitrate=True,
     loudness_target_lufs=-14.0,
@@ -797,6 +826,26 @@ def evaluate_export_media(
             actual=color_actual,
             expected={"color_space": exp_cspace, "color_primaries": exp_cprim, "color_transfer": list(exp_ctrcs)},
         )
+        if c_trc == "smpte2084" and (hdr_side_data is not None or "side_data_list" in v):
+            sd_list = hdr_side_data if hdr_side_data is not None else (v.get("side_data_list") or [])
+            sd_types = {
+                str(item.get("side_data_type") or "").strip().lower()
+                for item in sd_list
+                if isinstance(item, dict)
+            }
+            has_md = "mastering display metadata" in sd_types
+            has_cll = "content light level metadata" in sd_types
+            record(
+                "hdr_smpte_st_2086",
+                has_md and has_cll,
+                (
+                    "SMPTE ST 2086 Mastering Display & Content Light Level metadata present"
+                    if (has_md and has_cll)
+                    else f"hdr_smpte_st_2086: missing SMPTE ST 2086 metadata on PQ master (mastering_display={has_md}, content_light_level={has_cll})"
+                ),
+                actual={"mastering_display": has_md, "content_light_level": has_cll},
+                expected={"mastering_display": True, "content_light_level": True},
+            )
     else:
         record(
             "color_bt709",
@@ -977,6 +1026,13 @@ def inspect_export_media(
     keyframe_info = _probe_export_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
     container_info = _inspect_export_container(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
     loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
+    hdr_side_data = None
+    if (
+        has_video
+        and str(v_stream.get("color_transfer") or "").strip().lower() == "smpte2084"
+        and _probe_export_streams is _DEFAULT_PROBE_EXPORT_STREAMS
+    ):
+        hdr_side_data = _probe_export_hdr_side_data(p, timeout=timeout)
 
     # Automatically wire WCAG 2.2 SC 2.3.1 flash screening when auditing a real video master
     # (or whenever check_flash=True / flash_screen is monkeypatched).
@@ -1003,6 +1059,7 @@ def inspect_export_media(
         container_info=container_info,
         loudness_info=loudness_info,
         flash_info=flash_info,
+        hdr_side_data=hdr_side_data,
         profile=profile,
         check_bitrate=check_bitrate,
     )
