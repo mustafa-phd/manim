@@ -1,11 +1,10 @@
 """Chapter 12 (S93–S101, supporters' argument, e-signature history & unsettled powers) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, LEFT, RIGHT, UP, Group, Rectangle, ThreeDScene
+from manim import DOWN, RIGHT, Group, ThreeDScene
 
 from chapters._helpers import (
     CH11_PLATES,
-    ar_paragraph,
     cine_linear_hud as cine,
     comparison_columns,
     glass_card,
@@ -15,6 +14,7 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
 )
+from components.cards import framed_labeled_photo
 from components.shot_helpers import mobile_portrait_card
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
@@ -31,28 +31,6 @@ def _hdr_kw(grid, hdr):
     }
 
 
-def _framed_labeled_photo(name, w, h, focal, border, text, *, darken=0.95):
-    """Framed photo card with auto-wrapped Arabic caption inside a bottom dark strip."""
-    card = photo_card(name, w, h, focal=focal, border=border, darken=darken)
-    lab = ar_paragraph(
-        text,
-        max_width=w - 0.34,
-        size=38,
-        color=CREAM,
-        line_buff=0.12,
-        alignment="CENTER",
-        max_lines=2,
-        allow_latin=True,
-    )
-    strip_h = max(0.92, float(lab.height) + 0.30)
-    strip = Rectangle(width=w, height=strip_h, fill_color=C.SHADOW, fill_opacity=0.86, stroke_width=0)
-    strip.align_to(card[1], DOWN).align_to(card[1], LEFT)
-    lab.align_to(strip, UP).align_to(strip, LEFT).shift(
-        DOWN * ((strip_h - lab.height) / 2) + RIGHT * ((w - lab.width) / 2)
-    )
-    return Group(card, strip, lab)
-
-
 # ================================================================ chapter 12
 class S93ScatteredFields(ThreeDScene):
     """Three prior-home digital portfolios previously under the Prime Minister's Office."""
@@ -61,7 +39,7 @@ class S93ScatteredFields(ThreeDScene):
         p = CH11_PLATES.plate(
             "baghdad_view_crop.jpg",
             darken=0.50,
-            tint=0.42,
+            tint=0.40,
             focus=(0.5, 0.78),
             zoom=1.6,
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.52)),
@@ -70,9 +48,33 @@ class S93ScatteredFields(ThreeDScene):
         g = rtl_grid()
         hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=50)
         panels = [
-            _framed_labeled_photo("s93_digital_transform_hub.jpg", 3.35, 2.95, (0.5, 0.45), TEAL, "التحول الرقمي"),
-            _framed_labeled_photo("ch08_10/robot_gripper_helium7.jpg", 3.35, 2.95, (0.34, 0.34), VIOLET, "الذكاء الاصطناعي"),
-            _framed_labeled_photo("ch08_10/ethernet_fix2.jpg", 3.35, 2.95, (0.5, 0.5), SKY, "الأمن السيبراني"),
+            framed_labeled_photo(
+                "s93_digital_transform_hub.jpg",
+                "التحول الرقمي",
+                width=3.35,
+                height=2.70,
+                accent=TEAL,
+                focal=(0.5, 0.45),
+                photo_factory=photo_card,
+            ),
+            framed_labeled_photo(
+                "ch08_10/robot_gripper_helium7.jpg",
+                "الذكاء الاصطناعي",
+                width=3.35,
+                height=2.70,
+                accent=VIOLET,
+                focal=(0.50, 0.42),
+                photo_factory=photo_card,
+            ),
+            framed_labeled_photo(
+                "ch08_10/ethernet_fix2.jpg",
+                "الأمن السيبراني",
+                width=3.35,
+                height=2.70,
+                accent=SKY,
+                focal=(0.5, 0.5),
+                photo_factory=photo_card,
+            ),
         ]
         panels_row = Group(*reversed(panels)).arrange(RIGHT, buff=0.36)
         note = glass_card(
@@ -80,13 +82,13 @@ class S93ScatteredFields(ThreeDScene):
             accent=GOLD,
             icon_name="building-fill",
             width=10.6,
-            min_height=0.92,
+            min_height=0.88,
             title_size=38,
             opacity=0.80,
             accent_bar="right",
         )
-        body = Group(panels_row, note).arrange(DOWN, buff=0.32, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.28)
+        body = Group(panels_row, note).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        g.place_in_body(body, header_mob=hdr, gap=0.24)
         cine(
             self,
             p,
@@ -97,17 +99,16 @@ class S93ScatteredFields(ThreeDScene):
 
 
 class S93bAhmedKazem(ThreeDScene):
-    """Supporters' voice (Ahmed Kazem, Al-Sabah) in a crisp RTL glass dossier."""
+    """Supporters' voice (Ahmed Kazem, Al-Sabah): bordered portrait paired beside RTL quote card."""
 
     def construct(self):
-        p = CH11_PLATES.bleed(
+        p = CH11_PLATES.plate(
             "ch05_07/newspapers.jpg",
-            side="left",
-            frac=0.45,
-            darken=0.48,
-            tint=0.42,
-            blur=10,
+            darken=0.46,
+            tint=0.40,
+            blur=4,
             focus=(0.5, 0.5),
+            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.52)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -121,16 +122,34 @@ class S93bAhmedKazem(ThreeDScene):
             ],
             accent=TEAL,
             icon_name="patch-check-fill",
-            width=7.1,
-            min_height=3.45,
+            width=6.85,
+            min_height=2.90,
+            max_height=3.25,
             title_size=40,
             body_size=38,
             opacity=0.82,
             accent_bar="both",
+            content_align="top",
         )
-        g.place_in_body(quote_card, header_mob=hdr, gap=0.34, align="RIGHT")
-        quote_card.align_to(hdr, RIGHT)
-        cine(self, p, hdr, [(quote_card, "rise")], **_hdr_kw(g, hdr))
+        portrait = mobile_portrait_card(
+            "أحمد كاظم.png",
+            "أحمد كاظم",
+            "خبير تحول رقمي",
+            width=2.35,
+            height=2.55,
+            border=TEAL,
+            border_width=10,
+            focus=(0.5, 0.22),
+            caption_width=3.6,
+        )
+        g.split(quote_card, portrait, buff=0.52, header_mob=hdr, gap=0.26)
+        cine(
+            self,
+            p,
+            hdr,
+            [(portrait.portrait, "grow"), (portrait.caption, "rise"), (quote_card, "rise")],
+            **_hdr_kw(g, hdr),
+        )
 
 
 class S94NoMinisterNoBudget(ThreeDScene):
@@ -151,9 +170,33 @@ class S94NoMinisterNoBudget(ThreeDScene):
         g = rtl_grid()
         hdr = g.header_zone("توزيع يشتت المسؤولية", accent=CORAL, title_size=52)
         cards = [
-            _framed_labeled_photo("s94_cabinet_table_chair.jpg", 3.35, 3.25, (0.55, 0.55), SKY, "لا وزير يمثّلها"),
-            _framed_labeled_photo("iraqi_dinar_bundles_s101.jpg", 3.35, 3.25, (0.55, 0.50), GOLD, "لا ميزانية مستقلة"),
-            _framed_labeled_photo("cables.jpg", 3.35, 3.25, (0.50, 0.40), CORAL, "يصعّب الربط"),
+            framed_labeled_photo(
+                "s94_cabinet_table_chair.jpg",
+                "لا وزير يمثّلها",
+                width=3.35,
+                height=3.25,
+                accent=SKY,
+                focal=(0.55, 0.55),
+                photo_factory=photo_card,
+            ),
+            framed_labeled_photo(
+                "iraqi_dinar_bundles_s101.jpg",
+                "لا ميزانية مستقلة",
+                width=3.35,
+                height=3.25,
+                accent=GOLD,
+                focal=(0.55, 0.50),
+                photo_factory=photo_card,
+            ),
+            framed_labeled_photo(
+                "cables.jpg",
+                "يصعّب الربط",
+                width=3.35,
+                height=3.25,
+                accent=CORAL,
+                focal=(0.50, 0.40),
+                photo_factory=photo_card,
+            ),
         ]
         row = Group(*reversed(cards)).arrange(RIGHT, buff=0.38)
         g.place_in_body(row, header_mob=hdr, gap=0.34)
@@ -305,8 +348,8 @@ class S98Instructions2025(ThreeDScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s98_esignature_instructions_2025.jpg",
-            darken=0.50,
-            tint=0.40,
+            darken=0.52,
+            tint=0.38,
             scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.52)),
             z_index=-10,
         )
@@ -328,11 +371,12 @@ class S98Instructions2025(ThreeDScene):
             right_icon="file-earmark-check-fill",
             left_icon="building-x",
             col_width=5.35,
-            min_height=3.15,
+            min_height=2.65,
+            max_height=3.20,
             buff=0.48,
             opacity=0.82,
         )
-        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        g.place_in_body(cols, header_mob=hdr, gap=0.26)
         cine(
             self,
             p,
@@ -348,11 +392,11 @@ class S99MarketActivation(ThreeDScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s99_market_esignature_activation.jpg",
-            darken=0.46,
-            tint=0.42,
-            focus=(0.5, 0.60),
-            sat=1.12,
-            scrims=(("top", 0.94, 0.54), ("bottom", 0.90, 0.48)),
+            darken=0.50,
+            tint=0.38,
+            focus=(0.5, 0.55),
+            sat=1.10,
+            scrims=(("top", 0.92, 0.48), ("bottom", 0.90, 0.48)),
             z_index=-10,
         )
         g = rtl_grid()
@@ -373,11 +417,12 @@ class S99MarketActivation(ThreeDScene):
             right_icon="file-earmark-check-fill",
             left_icon="question-circle-fill",
             col_width=5.35,
-            min_height=3.15,
+            min_height=2.65,
+            max_height=3.20,
             buff=0.48,
             opacity=0.82,
         )
-        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        g.place_in_body(cols, header_mob=hdr, gap=0.26)
         cine(
             self,
             p,
@@ -478,9 +523,33 @@ class S101PowersUnsettled(ThreeDScene):
         g = rtl_grid()
         hdr = g.header_zone("الصلاحيات مو محسومة", accent=CORAL, title_size=54)
         cards = [
-            _framed_labeled_photo("telecom_mast_sunset.jpg", 3.35, 3.25, (0.36, 0.42), SKY, "الاتصالات موجودة أصلاً"),
-            _framed_labeled_photo("s101_central_bank_monetary.jpg", 3.35, 3.25, (0.55, 0.50), TEAL, "العملة بيد المركزي"),
-            _framed_labeled_photo("pexels_7968067.jpg", 3.35, 3.25, (0.58, 0.42), CORAL, "مسودة القانون ما منشورة"),
+            framed_labeled_photo(
+                "telecom_mast_sunset.jpg",
+                "الاتصالات موجودة أصلاً",
+                width=3.35,
+                height=3.25,
+                accent=SKY,
+                focal=(0.36, 0.42),
+                photo_factory=photo_card,
+            ),
+            framed_labeled_photo(
+                "s101_central_bank_monetary.jpg",
+                "العملة بيد المركزي",
+                width=3.35,
+                height=3.25,
+                accent=TEAL,
+                focal=(0.55, 0.50),
+                photo_factory=photo_card,
+            ),
+            framed_labeled_photo(
+                "pexels_7968067.jpg",
+                "مسودة القانون ما منشورة",
+                width=3.35,
+                height=3.25,
+                accent=CORAL,
+                focal=(0.50, 0.48),
+                photo_factory=photo_card,
+            ),
         ]
         row = Group(*reversed(cards)).arrange(RIGHT, buff=0.38)
         g.place_in_body(row, header_mob=hdr, gap=0.34)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from manim import DOWN, RIGHT, Circle, Group, LaggedStart, RoundedRectangle, Succession, ThreeDScene
+from manim import DOWN, RIGHT, UP, Circle, Group, LaggedStart, RoundedRectangle, Succession, ThreeDScene
 
 from chapters._helpers import (
     ch08_plate as plate,
@@ -90,7 +90,7 @@ class S66NoExplanation(ThreeDScene):
             accent_bar="both",
             content_align="top",
         )
-        # Cohesive dark-indigo institutional "Official Answer" card (no bright white paper clipart)
+        # Cohesive dark-indigo institutional "Official Answer" card (100% pure relational layout)
         cw, ch = 4.60, 2.95
         panel = RoundedRectangle(
             corner_radius=0.22,
@@ -109,7 +109,7 @@ class S66NoExplanation(ThreeDScene):
             fill_opacity=0.95,
             stroke_width=0,
         )
-        top_bar.move_to([0.0, panel.get_top()[1] - 0.05, 0.0])
+        top_bar.align_to(panel, UP)
         panel_title = ar_paragraph(
             "الجواب الرسمي",
             max_width=cw - 0.56,
@@ -119,14 +119,13 @@ class S66NoExplanation(ThreeDScene):
             max_lines=1,
         )
         q_ring = Circle(
-            radius=0.58,
+            radius=0.56,
             fill_color=C.BG,
             fill_opacity=0.94,
             stroke_color=CORAL,
             stroke_width=4.2,
         )
-        q = qmark(size=70, color=CORAL, bg=C.BG)
-        q.move_to(q_ring.get_center())
+        q = qmark(size=68, color=CORAL, bg=C.BG)
         q_emblem = Group(q_ring, q)
         panel_sub = ar_paragraph(
             "بلا بيان منشور",
@@ -137,7 +136,6 @@ class S66NoExplanation(ThreeDScene):
             max_lines=1,
         )
         inner = Group(panel_title, q_emblem, panel_sub).arrange(DOWN, buff=0.16)
-        inner.move_to(panel.get_center())
         answer_card = Group(panel, top_bar, inner)
 
         grid.split(right_card, answer_card, buff=0.52, header_mob=hdr, gap=0.28)
@@ -192,30 +190,30 @@ class S68Merged2015(ThreeDScene):
             "دمج 2015 بالتعليم العالي",
             kicker="ترشيق حكومة حيدر العبادي",
             accent=SKY,
-            title_size=50,
+            title_size=46,
         )
         kpi = kpi_badge(
             "11,000",
             "موظف للتعليم العالي",
-            unit="حوالي — المدى 2016",
             accent=GOLD,
             icon_name="people-fill",
-            value_size=64,
+            value_size=50,
             label_size=38,
-            width=6.35,
+            width=6.80,
             opacity=0.84,
         )
         note = glass_card(
-            "إلغاء الوزارة وضمها للتعليم العالي",
+            "إلغاء الوزارة · المدى 2016",
             accent=SKY,
             icon_name="building-fill",
-            width=6.35,
-            min_height=0.92,
+            width=6.80,
+            min_height=0.72,
+            max_height=1.05,
             title_size=38,
             opacity=0.82,
             accent_bar="right",
         )
-        right_col = Group(kpi, note).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+        right_col = Group(kpi, note).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
         portrait_card = mobile_portrait_card(
             "حيدر العبادي.png",
             "حيدر العبادي",
@@ -227,7 +225,7 @@ class S68Merged2015(ThreeDScene):
             focus=(0.5, 0.24),
             caption_width=3.5,
         )
-        grid.split(right_col, portrait_card, buff=0.65, header_mob=hdr, gap=0.26)
+        grid.split(right_col, portrait_card, buff=0.55, header_mob=hdr, gap=0.22)
 
         def go(scene):
             scene.play(_pulse_seq((kpi, note), scale=1.04))
@@ -499,34 +497,29 @@ class S76ResearchFuture(ThreeDScene):
     """Economic-projects direction vs long-term research marginalization fear + Ch09 re-hook."""
 
     def construct(self):
-        p = plate("s76_scientific_research_future.jpg", darken=0.46, tint=0.44)
+        p = plate("s76_scientific_research_future.jpg", darken=0.50, tint=0.38)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "مصير البحث العلمي مفتوح؟",
             kicker="ربح سريع لو أثر طويل الأمد",
             accent=GOLD,
-            title_size=50,
+            title_size=46,
         )
         comp = comparison_columns(
             "توجه الوزارة",
             "مخاوف التهميش",
-            right_items=[
-                "تحويل البحث لمشاريع ربحية",
-                "تركيز على الإيرادات",
-            ],
-            left_items=[
-                "شنو يضمن البحث الطويل؟",
-                "حصة العلوم غير معلنة",
-            ],
+            right_body="توجيه البحث للربح والإيرادات",
+            left_body="حصة العلوم غير معلنة",
             right_accent=GOLD,
             left_accent=CORAL,
             right_icon="lightbulb-fill",
             left_icon="beaker-fill",
-            col_width=5.30,
-            min_height=2.80,
-            buff=0.42,
+            col_width=5.45,
+            min_height=2.45,
+            max_height=3.20,
+            buff=0.36,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.22)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))

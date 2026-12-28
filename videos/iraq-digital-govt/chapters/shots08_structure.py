@@ -327,7 +327,7 @@ class S60BuiltOnTransferred(ThreeDScene):
     """Comparison columns: standalone transferred directorates vs merged work fields."""
 
     def construct(self):
-        p = plate("servers_corridor.jpg", darken=0.44, tint=0.44)
+        p = plate("servers_corridor.jpg", darken=0.52, tint=0.38)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دائرة وحدها لو مدموجة؟",
@@ -344,17 +344,18 @@ class S60BuiltOnTransferred(ThreeDScene):
             ],
             left_items=[
                 "الابتكار والبيانات",
-                "الهيكل بعده غير منشور",
+                "الهيكل غير منشور",
             ],
             right_accent=VIOLET,
             left_accent=GOLD,
             right_icon="cpu-fill",
             left_icon="diagram-3-fill",
-            col_width=5.30,
-            min_height=2.75,
-            buff=0.42,
+            col_width=5.45,
+            min_height=2.60,
+            max_height=3.40,
+            buff=0.36,
         )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.30)
+        grid.place_in_body(comp, header_mob=hdr, gap=0.24)
 
         def go(scene):
             scene.play(_pulse_seq((comp.right_col, comp.left_col), scale=1.04))

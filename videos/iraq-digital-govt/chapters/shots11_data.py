@@ -1,7 +1,7 @@
 """Chapter 11 (S87–S92b, sensitive data & Iraq Pass) — studio RTL rebuild."""
 from __future__ import annotations
 
-from manim import DOWN, LEFT, RIGHT, UP, Circle, Group, RoundedRectangle, ThreeDScene
+from manim import DOWN, RIGHT, Circle, Group, RoundedRectangle, ThreeDScene
 
 from chapters._helpers import (
     CH11_PLATES,
@@ -215,7 +215,7 @@ class S90OneRoofOneApp(ThreeDScene):
         hdr = g.header_zone("عراق باس: التطبيق الموحد", accent=TEAL, title_size=52)
 
         phone = CH11_PLATES.phone_obj(
-            width=2.35,
+            width=2.15,
             top=(20, 90, 92),
             bottom=(16, 10, 62),
             rim=(45, 212, 191),
@@ -223,28 +223,26 @@ class S90OneRoofOneApp(ThreeDScene):
             screen_title="عراق باس",
             screen_subtitle="تصوّر توضيحي",
         )
+        screen_glow = glow((45, 212, 191), 2.8, 36)
+        phone_unit = Group(screen_glow, phone)
         pass_card = glass_card(
             "بطاقة عراق باس",
             bullets=[
-                "هوية رقمية موحّدة للخدمات",
+                "هوية رقمية موحّدة",
                 "بيانات جغرافية وسيبرانية",
-                "تجميع يسبق قانون الحماية",
+                "تجميع يسبق القانون",
             ],
             accent=TEAL,
             icon_name="person-badge-fill",
-            width=7.4,
-            min_height=3.2,
-            title_size=42,
+            width=7.5,
+            min_height=2.9,
+            max_height=3.6,
+            title_size=40,
             body_size=38,
             opacity=0.80,
             accent_bar="both",
         )
-        g.place_in_body(rtl_row(pass_card, phone, buff=0.65), header_mob=hdr, gap=0.32)
-
-        screen_glow = glow((45, 212, 191), 4.0, 36)
-        screen_glow.align_to(phone, UP).align_to(phone, LEFT).shift(
-            DOWN * ((phone.height - screen_glow.height) / 2) + RIGHT * ((phone.width - screen_glow.width) / 2)
-        )
+        g.place_in_body(rtl_row(pass_card, phone_unit, buff=0.38), header_mob=hdr, gap=0.30)
         cine(
             self,
             p,
@@ -281,6 +279,15 @@ class S91DraftOnly(ThreeDScene):
             screen_title="تطبيق موحد",
             screen_subtitle="بلا قانون حماية",
         )
+        phone_glow = glow((45, 212, 191), 3.1, 44)
+        badge_ink = ensure_contrast(C.INK, CORAL)
+        badge = Group(
+            Circle(radius=0.38, fill_color=CORAL, fill_opacity=1, stroke_color=badge_ink, stroke_width=5),
+            icon("shield-fill-exclamation", badge_ink, 0.44, bg=CORAL),
+        )
+        badge.align_to(phone, DOWN).align_to(phone, RIGHT)
+        phone_unit = Group(phone_glow, phone, badge)
+
         gaps = icon_label_list(
             [
                 ("phone-fill", "تطبيق موحد معلن للخدمات", None, TEAL),
@@ -288,22 +295,11 @@ class S91DraftOnly(ThreeDScene):
                 ("shield-fill-exclamation", "بلا جهة رقابة مختصة", None, GOLD),
             ],
             title_size=42,
-            max_width=7.2,
+            max_width=7.1,
             icon_height=0.54,
             item_buff=0.44,
         )
-        g.place_in_body(rtl_row(gaps, phone, buff=0.65), header_mob=hdr, gap=0.30)
-
-        phone_glow = glow((45, 212, 191), 4.2, 46)
-        phone_glow.align_to(phone, UP).align_to(phone, LEFT).shift(
-            DOWN * ((phone.height - phone_glow.height) / 2) + RIGHT * ((phone.width - phone_glow.width) / 2)
-        )
-        badge_ink = ensure_contrast(C.INK, CORAL)
-        badge = Group(
-            Circle(radius=0.40, fill_color=CORAL, fill_opacity=1, stroke_color=badge_ink, stroke_width=5),
-            icon("shield-fill-exclamation", badge_ink, 0.46, bg=CORAL),
-        )
-        badge.align_to(phone, DOWN).align_to(phone, RIGHT).shift(LEFT * 0.16 + UP * 0.16)
+        g.place_in_body(rtl_row(gaps, phone_unit, buff=0.38), header_mob=hdr, gap=0.30)
         clamp_safe(badge)
 
         cine(
@@ -332,17 +328,8 @@ class S92NoDate(ThreeDScene):
         g = rtl_grid()
         hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=54)
 
-        # Cohesive dark-indigo institutional schedule card (zero bright white/yellow clipart or colliding rings)
-        cw, ch = 4.35, 3.45
-        panel = RoundedRectangle(
-            corner_radius=0.22,
-            width=cw,
-            height=ch,
-            fill_color=C.SURFACE_CARD,
-            fill_opacity=0.90,
-            stroke_color=CORAL,
-            stroke_width=2.4,
-        )
+        # Cohesive dark-indigo institutional schedule card (100% pure relational layout)
+        cw = 4.45
         top_bar = RoundedRectangle(
             corner_radius=0.04,
             width=cw - 0.56,
@@ -351,8 +338,6 @@ class S92NoDate(ThreeDScene):
             fill_opacity=0.96,
             stroke_width=0,
         )
-        top_bar.move_to([0.0, panel.get_top()[1] - 0.05, 0.0])
-
         cal_title = ar_paragraph(
             "حماية البيانات",
             max_width=cw - 1.35,
@@ -369,10 +354,8 @@ class S92NoDate(ThreeDScene):
             stroke_width=3.5,
         )
         q_sym = qmark(size=36, color=CORAL, bg=C.BG)
-        q_sym.move_to(q_ring.get_center())
         q_badge = Group(q_ring, q_sym)
         cal_header = Group(q_badge, cal_title).arrange(RIGHT, buff=0.30)
-        cal_header.move_to([0.0, panel.get_top()[1] - 0.46, 0.0])
 
         month_tiles = []
         for row_idx in range(3):
@@ -381,18 +364,29 @@ class S92NoDate(ThreeDScene):
                 tile_bg = RoundedRectangle(
                     corner_radius=0.10,
                     width=0.84,
-                    height=0.60,
+                    height=0.58,
                     fill_color=C.BG,
                     fill_opacity=0.85,
                     stroke_color=C.BORDER,
                     stroke_width=1.4,
                 )
                 m_txt = num(str(m), size=38, color=C.TEXT_SOFT, bg=C.BG)
-                m_txt.move_to(tile_bg.get_center())
                 month_tiles.append(Group(tile_bg, m_txt))
         cal_grid = Group(*month_tiles).arrange_in_grid(rows=3, cols=4, buff=(0.14, 0.12))
-        cal_grid.next_to(cal_header, DOWN, buff=0.20)
-        calendar = Group(panel, top_bar, cal_header, cal_grid)
+
+        cal_content = Group(top_bar, cal_header, cal_grid).arrange(DOWN, buff=0.22)
+        panel = RoundedRectangle(
+            corner_radius=0.22,
+            width=max(cw, float(cal_content.width) + 0.44),
+            height=float(cal_content.height) + 0.36,
+            fill_color=C.SURFACE_CARD,
+            fill_opacity=0.90,
+            stroke_color=CORAL,
+            stroke_width=2.4,
+        )
+        cal_glow = glow((251, 113, 133), 4.6, 40)
+        calendar = Group(panel, cal_content)
+        calendar_unit = Group(cal_glow, calendar)
 
         status_badge = kpi_badge(
             "غير مُعلن",
@@ -401,24 +395,21 @@ class S92NoDate(ThreeDScene):
             icon_name="calendar-x-fill",
             value_size=58,
             label_size=38,
-            width=5.75,
+            width=5.65,
             opacity=0.84,
         )
         note_card = glass_card(
             "لا جدول زمني ملزم للإقرار",
             accent=GOLD,
             icon_name="file-earmark-x-fill",
-            width=5.75,
+            width=5.65,
             min_height=1.00,
             title_size=38,
             opacity=0.80,
         )
         right_col = Group(status_badge, note_card).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
 
-        g.place_in_body(rtl_row(right_col, calendar, buff=0.55), header_mob=hdr, gap=0.28)
-
-        cal_glow = glow((251, 113, 133), 5.0, 44)
-        cal_glow.move_to(panel.get_center())
+        g.place_in_body(rtl_row(right_col, calendar_unit, buff=0.38), header_mob=hdr, gap=0.26)
 
         cine(
             self,

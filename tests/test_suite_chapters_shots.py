@@ -27,10 +27,22 @@ SHOT_FILES = sorted(CHAPTERS_DIR.glob("shots*.py"))
 DRIVERS_FILE = CHAPTERS_DIR / "drivers.py"
 _RELATIONAL_METHODS = frozenset({
     "next_to", "align_to", "arrange", "arrange_in_grid", "to_edge", "to_corner",
-    "rtl_row", "rtl_stack", "rtl_grid", "header_zone", "place_in_body", "columns",
-    "_place_caption_safe",
 })
 _RAW_POSITION_METHODS = frozenset({"move_to", "shift", "set_x", "set_y"})
+
+
+def _is_animate_chain(node: ast.AST) -> bool:
+    """Return True if an ast.Call is invoked on a `.animate...` builder chain."""
+    cur = node
+    while True:
+        if isinstance(cur, ast.Attribute):
+            if cur.attr == "animate":
+                return True
+            cur = cur.value
+        elif isinstance(cur, ast.Call):
+            cur = cur.func
+        else:
+            return False
 
 
 # ---------------------------------------------------------------------------
@@ -50,6 +62,7 @@ def test_all_14_chapters_shots_and_drivers_integrity():
     assert driver_classes == {f"Chapter{i:02d}" for i in range(1, 15)}
 
     rel_calls, raw_pos_calls = 0, 0
+    static_raw_violations: list[str] = []
     for shot_path in SHOT_FILES:
         src = shot_path.read_text(encoding="utf-8")
         assert FORBIDDEN_GOOGLE_AR not in src, f"Forbidden Google spelling in {shot_path.name}"
@@ -68,9 +81,55 @@ def test_all_14_chapters_shots_and_drivers_integrity():
                     rel_calls += 1
                 elif name in _RAW_POSITION_METHODS:
                     raw_pos_calls += 1
-    assert rel_calls > 0 and rel_calls / (rel_calls + raw_pos_calls) >= 0.85, (
-        f"Relational layout share below 85% (relational={rel_calls}, raw_pos={raw_pos_calls})"
+                    if not _is_animate_chain(node.func):
+                        static_raw_violations.append(f"{shot_path.name}:L{node.lineno}:{name}")
+    assert not static_raw_violations, (
+        f"Static raw coordinate calls forbidden in shots*.py: {static_raw_violations}"
     )
+    assert rel_calls > 0 and rel_calls / (rel_calls + raw_pos_calls) >= 0.85, (
+        f"Pure Manim relational layout share below 85% (relational={rel_calls}, raw_pos={raw_pos_calls})"
+    )
+
+
+def test_3d_prism_zero_stroke_and_level_base_plinths():
+    """Verify every Prism() in charts.py & three_d.py sets stroke_width=0 and tilt_deg keeps bases level."""
+    for rel_path in ("components/charts.py", "components/three_d.py"):
+        src_path = REPO_ROOT / rel_path
+        tree = ast.parse(src_path.read_text(encoding="utf-8"), filename=str(src_path))
+        prism_count = 0
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
+            if fn != "Prism":
+                continue
+            prism_count += 1
+            sw_kw = next((kw for kw in node.keywords if kw.arg == "stroke_width"), None)
+            assert sw_kw is not None and isinstance(sw_kw.value, ast.Constant) and sw_kw.value.value == 0, (
+                f"{rel_path}:L{node.lineno} Prism() must set stroke_width=0"
+            )
+        assert prism_count > 0, f"Expected Prism() calls in {rel_path}"
+
+    pytest.importorskip("manim")
+    from components.charts import rtl_timeline_3d
+    from components.three_d import bar_chart_3d, building_tower_3d, plaque_3d
+
+    def _assert_level(mob, label: str):
+        pts = mob.get_all_points()
+        assert len(pts) > 0, f"{label} has no geometry points"
+        x_min, x_max = pts[:, 0].min(), pts[:, 0].max()
+        left_y = pts[pts[:, 0] <= x_min + 1e-3][:, 1].min()
+        right_y = pts[pts[:, 0] >= x_max - 1e-3][:, 1].min()
+        assert abs(left_y - right_y) < 1e-2, f"{label} base tilted: left_y={left_y:.4f} vs right_y={right_y:.4f}"
+
+    bc = bar_chart_3d([40, 75], labels=["أ", "ب"], tilt_deg=18)
+    _assert_level(bc.base, "bar_chart_3d.base")
+    pl = plaque_3d("عنوان", subtitle="تفصيل", tilt_deg=18)
+    _assert_level(pl.slab, "plaque_3d.slab")
+    tw = building_tower_3d(label="برج", floors=3, tilt_deg=18)
+    _assert_level(tw.podium, "building_tower_3d.podium")
+    tl = rtl_timeline_3d([("2024", "البداية"), ("2026", "التطبيق")], tilt_deg=18)
+    _assert_level(tl.rail, "rtl_timeline_3d.rail")
 
 
 def test_all_140_canonical_hd_clips_present_and_1280x720():
