@@ -546,10 +546,10 @@ class S82EcommerceSystem(ShotScene, ThreeDScene):
         p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.46, tint=0.44)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "نظام التجارة ٤ لسنة ٢٠٢٥",
-            kicker="التجارة · منصة التاجر نيسان ٢٠٢٦",
+            "نظام التجارة 4 لسنة 2025",
+            kicker="التجارة · منصة التاجر نيسان 2026",
             accent=GOLD,
-            title_size=50,
+            title_size=46,
         )
         cards = [
             glass_card(
@@ -558,7 +558,8 @@ class S82EcommerceSystem(ShotScene, ThreeDScene):
                 accent=GREEN,
                 icon_name="patch-check-fill",
                 width=5.35,
-                min_height=1.35,
+                min_height=1.25,
+                height_budget=1.75,
                 title_size=38,
                 body_size=38,
             ),
@@ -568,7 +569,8 @@ class S82EcommerceSystem(ShotScene, ThreeDScene):
                 accent=SKY,
                 icon_name="person-check-fill",
                 width=5.35,
-                min_height=1.35,
+                min_height=1.25,
+                height_budget=1.75,
                 title_size=38,
                 body_size=38,
             ),
@@ -578,7 +580,8 @@ class S82EcommerceSystem(ShotScene, ThreeDScene):
                 accent=VIOLET,
                 icon_name="shield-lock-fill",
                 width=5.35,
-                min_height=1.35,
+                min_height=1.25,
+                height_budget=1.75,
                 title_size=38,
                 body_size=38,
             ),
@@ -588,12 +591,13 @@ class S82EcommerceSystem(ShotScene, ThreeDScene):
                 accent=CORAL,
                 icon_name="calculator-fill",
                 width=5.35,
-                min_height=1.35,
+                min_height=1.25,
+                height_budget=1.75,
                 title_size=38,
                 body_size=38,
             ),
         ]
-        g2x2 = grid.grid_2x2(cards, h_buff=0.36, v_buff=0.22, header_mob=hdr, gap=0.24)
+        g2x2 = grid.grid_2x2(cards, h_buff=0.36, v_buff=0.16, header_mob=hdr, gap=0.18)
         cine(self, p, None, [hdr, g2x2], motion=pulse(*cards))
 
 

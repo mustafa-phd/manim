@@ -290,17 +290,92 @@ def test_media_manifest_hardened_validation_and_portraits(tmp_path: Path):
 
 def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path: Path):
     pil_img = pytest.importorskip("PIL.Image")
+    pil_draw = pytest.importorskip("PIL.ImageDraw")
 
-    # Clean dark indigo frame passes
+    # 1. Clean dark indigo frame with persistent top-left logo & smooth warm bg highlight passes
     clean = tmp_path / "clean.png"
-    pil_img.new("RGB", (1280, 720), (18, 0, 43)).save(clean)
-    assert qc_local.check_rendered_png_visual_qc(clean)["ok"] is True
+    im = pil_img.new("RGB", (1280, 720), (18, 0, 43))
+    draw = pil_draw.Draw(im)
+    draw.rectangle((30, 26, 138, 80), fill=(245, 245, 255))  # Top-left channel logo exclusion zone
+    draw.rectangle((1160, 200, 1275, 500), fill=(155, 110, 60))  # Smooth photographic scrim highlight
+    im.save(clean)
+    clean_res = qc_local.check_rendered_png_visual_qc(clean)
+    assert clean_res["ok"] is True, clean_res["violations"]
 
-    # Bright white frame fails edge clipping + bottom caption zone
+    # 2. Bright white frame fails 10% SMPTE margins, bottom-2% clipping, and bottom-15% caption band
     bright = tmp_path / "bright.png"
     pil_img.new("RGB", (1280, 720), (255, 255, 255)).save(bright)
     res = qc_local.check_rendered_png_visual_qc(bright)
     assert res["ok"] is False
+    assert any("10% SMPTE" in v for v in res["violations"])
+    assert any("bottom-2%" in v for v in res["violations"])
+    assert any("bottom-15%" in v for v in res["violations"])
+
+    # 3. 10% SMPTE breach on each side (left, right, top, bottom) is caught
+    side_rects = {
+        "top": (400, 10, 880, 50),
+        "bottom": (400, 660, 880, 695),
+        "left": (10, 260, 110, 440),
+        "right": (1170, 260, 1265, 440),
+    }
+    for side, rect in side_rects.items():
+        p_side = tmp_path / f"smpte_{side}.png"
+        im_s = pil_img.new("RGB", (1280, 720), (18, 0, 43))
+        pil_draw.Draw(im_s).rectangle(rect, fill=(248, 250, 252))
+        im_s.save(p_side)
+        r_side = qc_local.check_rendered_png_visual_qc(p_side)
+        assert r_side["ok"] is False and any(f"on {side} side" in v for v in r_side["violations"])
+
+    # 4. Bottom-2% frame-edge clipping caught
+    p_clip = tmp_path / "bottom_clip.png"
+    im_c = pil_img.new("RGB", (1280, 720), (18, 0, 43))
+    pil_draw.Draw(im_c).rectangle((300, 706, 980, 719), fill=(248, 250, 252))
+    im_c.save(p_clip)
+    r_clip = qc_local.check_rendered_png_visual_qc(p_clip)
+    assert r_clip["ok"] is False and any("bottom-2%" in v for v in r_clip["violations"])
+
+    # 5. Bottom-15% mobile caption-band intrusion (above bottom 10%) caught
+    p_cap = tmp_path / "caption_band.png"
+    im_cap = pil_img.new("RGB", (1280, 720), (18, 0, 43))
+    pil_draw.Draw(im_cap).rectangle((320, 616, 960, 644), fill=(248, 250, 252))
+    im_cap.save(p_cap)
+    r_cap = qc_local.check_rendered_png_visual_qc(p_cap)
+    assert r_cap["ok"] is False and any("bottom-15%" in v for v in r_cap["violations"])
+
+
+def test_static_ast_scene_inheritance_rtl_and_bidi_numeral_gate(tmp_path: Path):
+    # 1. Compliant production repository passes with 0 violations and 100% scene coverage
+    prod = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    assert prod["ok"] is True, prod["violations"]
+    assert prod["rtl_safe_bounds_violations"] == 0
+    assert prod["bidi_numeral_violations"] == 0
+    assert prod["scene_inheritance_violations"] == 0
+    assert prod["scene_coverage_pct"] == 100.0
+
+    # 2. Injected violations fail with file and line numbers
+    ep_ch = tmp_path / "videos" / "demo" / "chapters"
+    ep_ch.mkdir(parents=True)
+    (tmp_path / "components").mkdir(parents=True)
+    (tmp_path / "components" / "arabic.py").write_text("def ar(t): return MarkupText(t)\n", encoding="utf-8")
+    (tmp_path / "components" / "bad_comp.py").write_text("x = Text('raw')\n", encoding="utf-8")
+    (ep_ch / "shots01_demo.py").write_text(
+        "class S01Bad(ThreeDScene):\n"
+        "    def construct(self):\n"
+        "        a = MarkupText('bypass')\n"
+        "        b = 'خدمات \u063a\u0648\u063a\u0644'\n"
+        "        c = 'قانون \u0661\u0667 لسنة 2025'\n"
+        "        d = '\u2066unbalanced'\n",
+        encoding="utf-8",
+    )
+    bad = qc_local.audit_static_scene_and_rtl_ast(episode_dir=tmp_path / "videos" / "demo", repo_root=tmp_path)
+    assert bad["ok"] is False
+    assert bad["rtl_safe_bounds_violations"] == 2
+    assert bad["bidi_numeral_violations"] == 3
+    assert bad["scene_inheritance_violations"] == 1
+    assert any("shots01_demo.py:1:" in v for v in bad["violations"])
+    assert any("shots01_demo.py:4:" in v for v in bad["violations"])
+    assert any("shots01_demo.py:5:" in v for v in bad["violations"])
+    assert any("shots01_demo.py:6:" in v for v in bad["violations"])
 
 
 def test_escape_ffmpeg_filter_path_and_8k60_checklist_parity(tmp_path: Path):
@@ -460,6 +535,7 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
 
 
 def test_smpte_clamp_row_equalization_and_shot_scene_strict_lint():
+    pytest.importorskip("manim")
     from manim import DOWN, RIGHT, Group, Rectangle, ThreeDScene
     from components.cards import compare_card, glass_card
     from components.layout import (

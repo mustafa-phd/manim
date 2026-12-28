@@ -151,8 +151,22 @@ MIN_CAPTION_DUR_S = 0.833
 MAX_CAPTION_DUR_S = 7.0
 MIN_CAPTION_GAP_S = 0.083
 THUMBNAIL_PNG_WORKERS = 4
-VISUAL_QC_MAX_EDGE_BRIGHT_RATIO = 0.18
-VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO = 0.25
+VISUAL_QC_SMPTE_MARGIN_FRAC = 0.10
+VISUAL_QC_BOTTOM_CLIP_FRAC = 0.02
+VISUAL_QC_BOTTOM_CAPTION_FRAC = 0.15
+VISUAL_QC_LOGO_EXCLUDE_X_FRAC = 0.14
+VISUAL_QC_LOGO_EXCLUDE_Y_FRAC = 0.14
+VISUAL_QC_LUMA_THRESHOLD = 190
+VISUAL_QC_COLOR_PEAK_THRESHOLD = 200
+VISUAL_QC_EDGE_THRESHOLD = 25
+VISUAL_QC_MAX_SMPTE_MARGIN_RATIO = 0.0025
+VISUAL_QC_MAX_BOTTOM_CLIP_RATIO = 0.0030
+VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO = 0.0050
+VISUAL_QC_MAX_EDGE_BRIGHT_RATIO = VISUAL_QC_MAX_BOTTOM_CLIP_RATIO
+VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO = VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO
+_EASTERN_ARABIC_DIGITS_RE = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
+_WESTERN_ASCII_DIGITS_RE = re.compile(r"[0-9]")
+_FORBIDDEN_GOOGLE_SPELLING_RE = re.compile(r"\u063a\u0648\u063a\u0644")
 CLIP_FLAT_BG_MARGIN_PX = 36
 CLIP_FLAT_BG_MIN_GRADIENT = 0.065
 
@@ -907,61 +921,135 @@ def _evaluate_png_indigo_dominance(
     }
 
 
+def _build_visual_qc_foreground_mask(
+    im,
+    *,
+    luma_threshold=VISUAL_QC_LUMA_THRESHOLD,
+    color_peak_threshold=VISUAL_QC_COLOR_PEAK_THRESHOLD,
+    edge_threshold=VISUAL_QC_EDGE_THRESHOLD,
+):
+    """Build a pure-Pillow binary foreground mask calibrated against dark 4K/8K photo scrims.
+
+    Flags pixels that belong to crisp foreground UI/text/cards/bars rather than smooth
+    photographic backgrounds:
+      1. High-luminance foreground strokes (`luma >= luma_threshold`), OR
+      2. High-chroma colored UI accents (`max(R,G,B) >= color_peak_threshold`) paired with
+         a sharp edge response (`FIND_EDGES >= edge_threshold`).
+    """
+    from PIL import ImageChops, ImageFilter
+
+    rgb = im if im.mode == "RGB" else im.convert("RGB")
+    gray = rgb.convert("L")
+    luma_th = max(0, min(255, int(luma_threshold)))
+    color_th = max(0, min(255, int(color_peak_threshold)))
+    edge_th = max(0, min(255, int(edge_threshold)))
+
+    bright_mask = gray.point(lambda v: 255 if v >= luma_th else 0)
+    r_ch, g_ch, b_ch = rgb.split()
+    max_rgb = ImageChops.lighter(ImageChops.lighter(r_ch, g_ch), b_ch)
+    peak_mask = max_rgb.point(lambda v: 255 if v >= color_th else 0)
+    edge_mask = gray.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v >= edge_th else 0)
+    crisp_color_mask = ImageChops.darker(peak_mask, edge_mask)
+    return ImageChops.lighter(bright_mask, crisp_color_mask)
+
+
 def _evaluate_png_visual_qc(
     im,
     p,
     *,
-    max_edge_bright_ratio=VISUAL_QC_MAX_EDGE_BRIGHT_RATIO,
-    max_bottom_caption_bright_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO,
-    bright_luma_threshold=200,
+    max_smpte_margin_ratio=VISUAL_QC_MAX_SMPTE_MARGIN_RATIO,
+    max_bottom_clip_ratio=VISUAL_QC_MAX_BOTTOM_CLIP_RATIO,
+    max_bottom_caption_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO,
+    max_edge_bright_ratio=None,
+    max_bottom_caption_bright_ratio=None,
+    bright_luma_threshold=VISUAL_QC_LUMA_THRESHOLD,
+    color_peak_threshold=VISUAL_QC_COLOR_PEAK_THRESHOLD,
+    edge_threshold=VISUAL_QC_EDGE_THRESHOLD,
 ):
-    """Evaluate outer-2% edge clipping & bottom-15% caption safe zone on an already-decoded PIL Image."""
-    luma_th = max(0, min(255, int(bright_luma_threshold)))
+    """Evaluate 10% SMPTE margins (4 sides), bottom-2% clipping, and bottom-15% caption band.
+
+    Pure-Pillow, Manim-free visual QC calibrated against real 4K/8K photographic plates with
+    dark indigo scrims and the persistent top-left channel logo exclusion zone.
+    """
+    smpte_limit = float(
+        max_edge_bright_ratio if max_edge_bright_ratio is not None else max_smpte_margin_ratio
+    )
+    bottom_clip_limit = float(
+        max_edge_bright_ratio if max_edge_bright_ratio is not None else max_bottom_clip_ratio
+    )
+    bottom_caption_limit = float(
+        max_bottom_caption_bright_ratio
+        if max_bottom_caption_bright_ratio is not None
+        else max_bottom_caption_ratio
+    )
+
     w, h = im.size
-    margin = max(1, int(min(w, h) * 0.02))
-    edge_boxes = {
-        "top": (0, 0, w, margin),
-        "bottom": (0, max(0, h - margin), w, h),
-        "left": (0, 0, margin, h),
-        "right": (max(0, w - margin), 0, w, h),
-    }
+    fg_mask = _build_visual_qc_foreground_mask(
+        im,
+        luma_threshold=bright_luma_threshold,
+        color_peak_threshold=color_peak_threshold,
+        edge_threshold=edge_threshold,
+    )
 
-    def _strip_luma(box):
-        strip = im.crop(box)
-        return strip if strip.mode == "L" else strip.convert("L")
+    mx = max(1, int(w * VISUAL_QC_SMPTE_MARGIN_FRAC))
+    my = max(1, int(h * VISUAL_QC_SMPTE_MARGIN_FRAC))
+    b2 = max(1, int(h * VISUAL_QC_BOTTOM_CLIP_FRAC))
+    b15_top = max(0, min(h - 1, int(h * (1.0 - VISUAL_QC_BOTTOM_CAPTION_FRAC))))
+    logo_x = min(w - 1, max(0, int(w * VISUAL_QC_LOGO_EXCLUDE_X_FRAC)))
+    logo_y = min(h - 1, max(0, int(h * VISUAL_QC_LOGO_EXCLUDE_Y_FRAC)))
 
-    edge_ratios = {}
-    for edge_name, box in edge_boxes.items():
-        strip = _strip_luma(box)
+    def _mask_ratio(box):
+        x0, y0, x1, y1 = box
+        x0 = max(0, min(w - 1, int(x0)))
+        y0 = max(0, min(h - 1, int(y0)))
+        x1 = max(x0 + 1, min(w, int(x1)))
+        y1 = max(y0 + 1, min(h, int(y1)))
+        strip = fg_mask.crop((x0, y0, x1, y1))
         px = max(1, strip.width * strip.height)
-        edge_ratios[edge_name] = round(float(sum(strip.histogram()[luma_th:])) / float(px), 4)
-    worst_edge_name = max(edge_ratios, key=edge_ratios.get)
-    worst_edge_ratio = edge_ratios[worst_edge_name]
+        return round(float(strip.histogram()[255]) / float(px), 4)
 
-    bot_box = (int(w * 0.10), int(h * 0.85), max(int(w * 0.10) + 1, int(w * 0.90)), h)
-    bot_strip = _strip_luma(bot_box)
-    bot_px = max(1, bot_strip.width * bot_strip.height)
-    bottom_caption_ratio = round(float(sum(bot_strip.histogram()[luma_th:])) / float(bot_px), 4)
+    smpte_boxes = {
+        "top": (logo_x, 0, w, my),
+        "bottom": (0, max(0, h - my), w, h),
+        "left": (0, logo_y, mx, h),
+        "right": (max(0, w - mx), 0, w, h),
+    }
+    smpte_ratios = {side: _mask_ratio(box) for side, box in smpte_boxes.items()}
+    worst_smpte_side = max(smpte_ratios, key=smpte_ratios.get)
+    worst_smpte_ratio = smpte_ratios[worst_smpte_side]
+
+    bottom_clip_ratio = _mask_ratio((0, max(0, h - b2), w, h))
+    bottom_caption_ratio = _mask_ratio((mx, b15_top, max(mx + 1, w - mx), h))
 
     violations = []
-    if worst_edge_ratio > float(max_edge_bright_ratio):
+    for side in ("top", "bottom", "left", "right"):
+        ratio = smpte_ratios[side]
+        if ratio > smpte_limit:
+            violations.append(
+                f"{p.name}: 10% SMPTE title-safe margin breach on {side} side "
+                f"(fg_ratio={ratio:.4f} > {smpte_limit:.4f})"
+            )
+    if bottom_clip_ratio > bottom_clip_limit:
         violations.append(
-            f"{p.name}: edge clipping risk on {worst_edge_name} 2% margin "
-            f"(bright_ratio={worst_edge_ratio:.3f} > {float(max_edge_bright_ratio):.3f})"
+            f"{p.name}: bottom-2% frame-edge clipping detected "
+            f"(fg_ratio={bottom_clip_ratio:.4f} > {bottom_clip_limit:.4f})"
         )
-    if bottom_caption_ratio > float(max_bottom_caption_bright_ratio):
+    if bottom_caption_ratio > bottom_caption_limit:
         violations.append(
-            f"{p.name}: bottom-15% caption zone intrusion "
-            f"(bright_ratio={bottom_caption_ratio:.3f} > {float(max_bottom_caption_bright_ratio):.3f})"
+            f"{p.name}: bottom-15% mobile caption-band intrusion "
+            f"(fg_ratio={bottom_caption_ratio:.4f} > {bottom_caption_limit:.4f})"
         )
     return {
         "ok": not violations,
         "path": str(p),
         "width": int(w),
         "height": int(h),
-        "edge_bright_ratios": edge_ratios,
-        "max_edge_bright_ratio": worst_edge_ratio,
+        "smpte_margin_ratios": smpte_ratios,
+        "max_smpte_margin_ratio": worst_smpte_ratio,
+        "bottom_clip_2pct_ratio": bottom_clip_ratio,
         "bottom_caption_zone_bright_ratio": bottom_caption_ratio,
+        "edge_bright_ratios": smpte_ratios,
+        "max_edge_bright_ratio": worst_smpte_ratio,
         "violations": violations,
     }
 
@@ -969,11 +1057,14 @@ def _evaluate_png_visual_qc(
 def check_rendered_png_visual_qc(
     png_path,
     *,
-    max_edge_bright_ratio=VISUAL_QC_MAX_EDGE_BRIGHT_RATIO,
-    max_bottom_caption_bright_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_BRIGHT_RATIO,
-    bright_luma_threshold=200,
+    max_smpte_margin_ratio=VISUAL_QC_MAX_SMPTE_MARGIN_RATIO,
+    max_bottom_clip_ratio=VISUAL_QC_MAX_BOTTOM_CLIP_RATIO,
+    max_bottom_caption_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO,
+    max_edge_bright_ratio=None,
+    max_bottom_caption_bright_ratio=None,
+    bright_luma_threshold=VISUAL_QC_LUMA_THRESHOLD,
 ):
-    """Headless pure-Pillow visual QC checking outer-2% edge clipping & bottom-15% caption safe zone."""
+    """Headless pure-Pillow visual QC enforcing 10% SMPTE margins, bottom-2% clipping & bottom-15% caption band."""
     from PIL import Image
 
     p = Path(png_path)
@@ -984,10 +1075,208 @@ def check_rendered_png_visual_qc(
         return _evaluate_png_visual_qc(
             im,
             p,
+            max_smpte_margin_ratio=max_smpte_margin_ratio,
+            max_bottom_clip_ratio=max_bottom_clip_ratio,
+            max_bottom_caption_ratio=max_bottom_caption_ratio,
             max_edge_bright_ratio=max_edge_bright_ratio,
             max_bottom_caption_bright_ratio=max_bottom_caption_bright_ratio,
             bright_luma_threshold=bright_luma_threshold,
         )
+
+
+def _has_unbalanced_bidi(text):
+    """Return True if Unicode BiDi isolate/embedding/override control marks are unbalanced."""
+    isolate_depth = 0
+    embed_depth = 0
+    for ch in text:
+        if ch in ("\u2066", "\u2067", "\u2068"):
+            isolate_depth += 1
+        elif ch == "\u2069":
+            if isolate_depth == 0:
+                return True
+            isolate_depth -= 1
+        elif ch in ("\u202a", "\u202b", "\u202d", "\u202e"):
+            embed_depth += 1
+        elif ch == "\u202c":
+            if embed_depth == 0:
+                return True
+            embed_depth -= 1
+    return isolate_depth != 0 or embed_depth != 0
+
+
+def _collect_docstring_node_ids(tree):
+    """Return object IDs of ast.Constant nodes that serve as module/class/function docstrings."""
+    doc_ids = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if (
+                node.body
+                and isinstance(node.body[0], ast.Expr)
+                and isinstance(node.body[0].value, ast.Constant)
+                and isinstance(node.body[0].value.value, str)
+            ):
+                doc_ids.add(id(node.body[0].value))
+    return doc_ids
+
+
+def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
+    """Static AST audit enforcing RTL-safe text routing, BiDi/numeral hygiene, and Scene base classes.
+
+    Checks:
+      1. Zero raw `Text()` / `MarkupText()` calls outside `components/arabic.py`
+         (`rtl_safe_bounds_violations == 0`).
+      2. BiDi isolation & numeral consistency across chapter files:
+         - Zero unbalanced Unicode BiDi isolate/override control characters.
+         - Zero Eastern Arabic-Indic digits mixed into shot copy (Western ASCII `0-9` standard).
+         - Zero raw forbidden spelling (`\u063a\u0648\u063a\u0644` instead of `كوكل`).
+      3. 100% of standalone shot classes in `chapters/shots*.py` inherit `ShotScene`, and
+         100% of chapter scenes in `chapters/drivers.py` / `anim*.py` inherit `SyncedChapterScene`
+         (directly or via a local `SyncedChapterScene` subclass).
+    """
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    chapters_dir = ep_dir / "chapters"
+
+    rtl_bypass_violations = []
+    bidi_numeral_violations = []
+    scene_inheritance_violations = []
+
+    # 1. Raw Text() / MarkupText() bypass scan outside components/arabic.py
+    rtl_scan_files = []
+    for sub in ("components", "pipeline"):
+        sub_dir = root / sub
+        if sub_dir.is_dir():
+            rtl_scan_files.extend(sorted(sub_dir.rglob("*.py")))
+    if chapters_dir.is_dir():
+        rtl_scan_files.extend(sorted(chapters_dir.rglob("*.py")))
+
+    seen_files = set()
+    for py_path in rtl_scan_files:
+        resolved = py_path.resolve()
+        if resolved in seen_files:
+            continue
+        seen_files.add(resolved)
+        try:
+            rel = py_path.relative_to(root).as_posix()
+        except ValueError:
+            rel = py_path.as_posix()
+        if rel == "components/arabic.py":
+            continue
+        try:
+            tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=rel)
+        except SyntaxError as exc:
+            rtl_bypass_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = node.func
+                fn_name = (
+                    fn.id
+                    if isinstance(fn, ast.Name)
+                    else (fn.attr if isinstance(fn, ast.Attribute) else None)
+                )
+                if fn_name in ("Text", "MarkupText"):
+                    rtl_bypass_violations.append(
+                        f"{rel}:{node.lineno}: raw {fn_name}() bypass outside components/arabic.py "
+                        "(use components.arabic.ar / big / sub)"
+                    )
+
+    # 2 & 3. Chapter BiDi/numeral consistency & Scene inheritance coverage
+    scene_classes_total = 0
+    scene_classes_compliant = 0
+    chapter_files = sorted(chapters_dir.glob("*.py")) if chapters_dir.is_dir() else []
+
+    for py_path in chapter_files:
+        try:
+            rel = py_path.relative_to(root).as_posix()
+        except ValueError:
+            rel = py_path.as_posix()
+        try:
+            tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=rel)
+        except SyntaxError as exc:
+            bidi_numeral_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
+            continue
+
+        doc_ids = _collect_docstring_node_ids(tree)
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in doc_ids
+            ):
+                val = node.value
+                if _FORBIDDEN_GOOGLE_SPELLING_RE.search(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: forbidden Arabic spelling (use كوكل instead)"
+                    )
+                if _has_unbalanced_bidi(val):
+                    bidi_numeral_violations.append(
+                        f"{rel}:{node.lineno}: unbalanced BiDi isolate/override control characters"
+                    )
+                if _EASTERN_ARABIC_DIGITS_RE.search(val):
+                    kind = (
+                        "mixed Eastern/Western numerals"
+                        if _WESTERN_ASCII_DIGITS_RE.search(val)
+                        else "non-unified Eastern Arabic numerals (use Western 0-9)"
+                    )
+                    bidi_numeral_violations.append(f"{rel}:{node.lineno}: {kind} in {val[:48]!r}")
+
+        # 3. Scene inheritance checks
+        if py_path.name.startswith("shots"):
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    scene_classes_total += 1
+                    base_names = {
+                        b.id if isinstance(b, ast.Name) else (b.attr if isinstance(b, ast.Attribute) else "")
+                        for b in node.bases
+                    }
+                    if "ShotScene" in base_names:
+                        scene_classes_compliant += 1
+                    else:
+                        scene_inheritance_violations.append(
+                            f"{rel}:{node.lineno}: shot class {node.name} must inherit ShotScene"
+                        )
+        elif py_path.name == "drivers.py" or py_path.name.startswith("anim"):
+            synced_bases = {"SyncedChapterScene"}
+            class_nodes = [n for n in tree.body if isinstance(n, ast.ClassDef)]
+            # Fixed-point pass so Chapter01(ChapterDriver) resolves when ChapterDriver(SyncedChapterScene)
+            changed = True
+            while changed:
+                changed = False
+                for node in class_nodes:
+                    base_names = {
+                        b.id if isinstance(b, ast.Name) else (b.attr if isinstance(b, ast.Attribute) else "")
+                        for b in node.bases
+                    }
+                    if base_names & synced_bases and node.name not in synced_bases:
+                        synced_bases.add(node.name)
+                        changed = True
+            for node in class_nodes:
+                if node.name.startswith(("Chapter", "Synced")):
+                    scene_classes_total += 1
+                    if node.name in synced_bases:
+                        scene_classes_compliant += 1
+                    else:
+                        scene_inheritance_violations.append(
+                            f"{rel}:{node.lineno}: chapter class {node.name} must inherit SyncedChapterScene"
+                        )
+
+    coverage_pct = (
+        round(100.0 * scene_classes_compliant / scene_classes_total, 2)
+        if scene_classes_total > 0
+        else 100.0
+    )
+    all_violations = rtl_bypass_violations + bidi_numeral_violations + scene_inheritance_violations
+    return {
+        "ok": not all_violations,
+        "rtl_safe_bounds_violations": len(rtl_bypass_violations),
+        "bidi_numeral_violations": len(bidi_numeral_violations),
+        "scene_inheritance_violations": len(scene_inheritance_violations),
+        "scene_classes_total": scene_classes_total,
+        "scene_classes_compliant": scene_classes_compliant,
+        "scene_coverage_pct": coverage_pct,
+        "violations": all_violations,
+    }
 
 
 def audit_shot_previews_visual_qc(
@@ -3361,7 +3650,7 @@ def check_live_delivery_readiness(
     checks["upload_8k60_checklist"] = checklist_8k60_res
     all_violations.extend(checklist_8k60_res["violations"])
 
-    # --- 12. Lightweight headless visual QC heuristics (edge clipping & bottom-15% caption zone) ---
+    # --- 12. Strict headless visual QC (10% SMPTE margins, bottom-2% clipping & bottom-15% caption band) ---
     vis_qc_res = audit_shot_previews_visual_qc(episode_dir=ep_dir, repo_root=root)
     if strict_previews:
         checks["visual_qc_heuristics"] = {
@@ -3377,6 +3666,14 @@ def check_live_delivery_readiness(
             "warnings": list(vis_qc_res["violations"]),
             "violations": [],
         }
+
+    # --- 13. Static AST checks (zero raw Text/MarkupText, BiDi/numeral consistency, ShotScene coverage) ---
+    static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
+    checks["static_ast_scene_rtl"] = {
+        **static_ast_res,
+        "status": "PASS" if static_ast_res["ok"] else "FAIL",
+    }
+    all_violations.extend(static_ast_res["violations"])
 
     ok = len(all_violations) == 0
     detail = (
@@ -3463,6 +3760,9 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT):
     )
     if not clips_audit.get("ok"):
         violations.extend(clips_audit.get("violations") or ["clips audit failed"])
+    vis_audit = audit_shot_previews_visual_qc(episode_dir=ep_dir, repo_root=root)
+    if not vis_audit.get("ok"):
+        violations.extend(vis_audit.get("violations") or ["visual QC failed"])
 
     thumb_manifest = ep_dir / "thumbnails" / "manifest.json"
     cover_count = 0
