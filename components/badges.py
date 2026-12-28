@@ -379,7 +379,7 @@ def build_inline_metric_unit(
     value_color=GOLD,
     unit_color=None,
     max_width=None,
-    buff=0.14,
+    buff=0.22,
     bg=C.BG,
     strict=True,
 ):

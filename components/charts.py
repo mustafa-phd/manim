@@ -621,7 +621,7 @@ def gauge_rtl(
 
 def speedometer_gauge(
     value,
-    label,
+    label=None,
     *,
     max_value=100.0,
     value_text=None,
@@ -634,6 +634,8 @@ def speedometer_gauge(
     needle_color=C.CREAM,
     value_size=None,
     label_size=None,
+    label_position="below",
+    label_buff=0.28,
     show_ticks=True,
     major_ticks=5,
     minor_per_segment=1,
@@ -798,20 +800,33 @@ def speedometer_gauge(
     safe_readout_top_y = min(-hub_r - 0.16, lowest_arc_y - 0.10)
     readout.move_to([0.0, safe_readout_top_y - float(readout.height) / 2.0, 0.0])
 
-    lbl_mob = fit_arabic_text(
-        str(label),
-        max_width=max(2.6, outer_r * 2.25),
-        size=lbl_pt,
-        color=lbl_fg,
-        bg=bg,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=False,
-    )
-    lbl_mob.next_to(readout, DOWN, buff=0.14)
-    lbl_mob.set_x(0.0)
+    lbl_mob = None
+    lbl_text = "" if label is None else str(label).strip()
+    if lbl_text:
+        lbl_pos = str(label_position or "below").strip().lower()
+        lbl_max_w = max(2.6, outer_r * 2.25) if lbl_pos != "right" else max(2.2, outer_r * 2.10)
+        lbl_mob = fit_arabic_text(
+            lbl_text,
+            max_width=lbl_max_w,
+            size=lbl_pt,
+            color=lbl_fg,
+            bg=bg,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=False,
+        )
+        if lbl_pos == "right":
+            dial_ref = Group(track_arc, ticks_grp, hub_grp, readout)
+            lbl_mob.next_to(dial_ref, RIGHT, buff=float(label_buff))
+            lbl_mob.set_y(float(dial_ref.get_center()[1]))
+        else:
+            lbl_mob.next_to(readout, DOWN, buff=0.14)
+            lbl_mob.set_x(0.0)
 
-    gauge = Group(track_arc, active_arc, ticks_grp, needle, hub_grp, readout, lbl_mob)
+    parts = [track_arc, active_arc, ticks_grp, needle, hub_grp, readout]
+    if lbl_mob is not None:
+        parts.append(lbl_mob)
+    gauge = Group(*parts)
     tracker = ValueTracker(init_frac)
 
     def _set_fraction(frac: float):
