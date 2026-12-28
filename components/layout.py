@@ -49,6 +49,10 @@ _MTIME_TOLERANCE_SEC = 2.0
 DEFAULT_SUBPROCESS_TIMEOUT = 30
 
 
+class LayoutOverflowError(ValueError):
+    """Raised when body content cannot fit between header and bottom caption floor at MIN_FONT_SIZE."""
+
+
 def _trim_transparent_png(src_png, dst_png, pad=12):
     """Crop transparent margins around non-transparent pixels with uniform padding."""
     img = Image.open(src_png).convert("RGBA")
@@ -311,10 +315,10 @@ def place_rtl(
         mob.shift(RIGHT * (-SAFE_X - mob.get_left()[0]))
     if mob.get_right()[0] > SAFE_X:
         mob.shift(LEFT * (mob.get_right()[0] - SAFE_X))
-    if mob.get_bottom()[1] < float(bottom_floor):
-        mob.shift(UP * (float(bottom_floor) - mob.get_bottom()[1]))
     if mob.get_top()[1] > SAFE_Y:
         mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
+    if mob.get_bottom()[1] < float(bottom_floor):
+        mob.shift(UP * (float(bottom_floor) - mob.get_bottom()[1]))
     return mob
 
 
@@ -425,15 +429,49 @@ class RTLGrid:
         gap: float = 0.28,
         align: str = "CENTER",
         valign: str = "CENTER",
+        strict: bool = True,
     ):
-        """Fit and position `mob` strictly inside the safe body zone."""
+        """Fit and position ``mob`` strictly inside the safe body zone.
+
+        Bottom safe-zone protection (``y >= self.bottom_floor``, i.e. ``MOBILE_CAPTION_FLOOR_Y``)
+        is NEVER overridden by a trailing top shift. When content exceeds the available vertical
+        span at ``MIN_FONT_SIZE``, cleanly compacts header gap and card vertical padding first;
+        if it still cannot fit and ``strict=True``, raises ``LayoutOverflowError``.
+        """
         x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
         avail_w = max(1.0, x1 - x0)
         avail_h = max(0.8, y1 - y0)
+
         if mob.width > avail_w and mob.width > 0:
             fit(mob, max_width=avail_w, min_font_size=MIN_FONT_SIZE)
         if mob.height > avail_h and mob.height > 0 and mob.width > 0:
             fit(mob, max_width=mob.width * (avail_h / mob.height), min_font_size=MIN_FONT_SIZE)
+
+        y1_eff = y1
+        avail_h_eff = avail_h
+        if mob.height > avail_h_eff + 1e-4:
+            # Stage 1: compact header-to-body gap down to 0.12 before raising
+            if header_mob is not None and float(gap) > 0.12:
+                _, _, _, y1_eff = self.body_bounds(header_mob=header_mob, gap=0.12)
+                avail_h_eff = max(0.8, y1_eff - y0)
+                if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
+                    fit(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
+
+            # Stage 2: compact excess vertical shell padding on glass/info cards
+            if mob.height > avail_h_eff + 1e-4:
+                from components.cards import _compact_card_padding
+
+                if _compact_card_padding(mob, min_pad_y=0.22):
+                    if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
+                        fit(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
+
+        if mob.height > avail_h_eff + 1e-4 and strict:
+            raise LayoutOverflowError(
+                f"Body content height ({mob.height:.2f}) exceeds safe body span "
+                f"({avail_h_eff:.2f}, y=[{y0:.2f}, {y1_eff:.2f}]) at MIN_FONT_SIZE={MIN_FONT_SIZE}pt; "
+                "pass a tighter height_budget/max_height or reduce copy."
+            )
+
         if align.upper() == "RIGHT":
             cx = x1 - mob.width / 2.0
         elif align.upper() == "LEFT":
@@ -441,26 +479,51 @@ class RTLGrid:
         else:
             cx = (x0 + x1) / 2.0
         if valign.upper() == "TOP":
-            cy = y1 - mob.height / 2.0
+            cy = y1_eff - mob.height / 2.0
         elif valign.upper() == "BOTTOM":
             cy = y0 + mob.height / 2.0
         else:
-            cy = (y0 + y1) / 2.0
+            cy = (y0 + y1_eff) / 2.0
         mob.move_to([cx, cy, 0.0])
+
+        # Clamp horizontal bounds
         if mob.get_right()[0] > x1:
             mob.shift(LEFT * (mob.get_right()[0] - x1))
         if mob.get_left()[0] < x0:
             mob.shift(RIGHT * (x0 - mob.get_left()[0]))
+
+        # Clamp top FIRST, then bottom LAST so y >= MOBILE_CAPTION_FLOOR_Y is NEVER overridden
+        if mob.get_top()[1] > y1_eff:
+            mob.shift(DOWN * (mob.get_top()[1] - y1_eff))
         if mob.get_bottom()[1] < y0:
             mob.shift(UP * (y0 - mob.get_bottom()[1]))
-        if mob.get_top()[1] > y1:
-            mob.shift(DOWN * (mob.get_top()[1] - y1))
         return mob
 
-    def columns(self, *items, buff: float = 0.45, header_mob=None, gap: float = 0.28, aligned_edge=UP):
-        """Arrange items right-to-left (index 0 rightmost) cleanly inside the body zone."""
-        row = rtl_row(*items, buff=buff, aligned_edge=aligned_edge)
-        return self.place_in_body(row, header_mob=header_mob, gap=gap, align="CENTER", valign="CENTER")
+    def columns(
+        self,
+        *items,
+        buff: float = 0.45,
+        header_mob=None,
+        gap: float = 0.28,
+        aligned_edge=UP,
+        equalize_heights: bool = True,
+        max_height: float | None = None,
+        strict: bool = True,
+    ):
+        """Arrange items right-to-left (index 0 rightmost) cleanly inside the body zone.
+
+        Automatically equalizes shell heights across sibling ``glass_card`` / ``info_card``
+        items in the row so multi-card rows share uniform vertical shells.
+        """
+        seq = list(items)
+        if equalize_heights and len(seq) >= 2:
+            from components.cards import equalize_card_heights
+
+            equalize_card_heights(seq, target_height=max_height)
+        row = rtl_row(*seq, buff=buff, aligned_edge=aligned_edge)
+        return self.place_in_body(
+            row, header_mob=header_mob, gap=gap, align="CENTER", valign="CENTER", strict=strict
+        )
 
     def grid_2x2(self, items, *, h_buff: float = 0.42, v_buff: float = 0.24, header_mob=None, gap: float = 0.24):
         """Arrange up to 4 items in a clean 2x2 RTL grid (0=top-right, 1=top-left, 2=bot-right, 3=bot-left)."""
@@ -720,7 +783,7 @@ __all__ = [
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "place_rtl",
-    "RTLGrid", "rtl_grid",
+    "RTLGrid", "rtl_grid", "LayoutOverflowError",
     "effective_font_size", "fit",
     "safe_clamp", "clamp_safe", "uniform_fit", "clear_of", "converge_arrow",
     "WordCuedScene",

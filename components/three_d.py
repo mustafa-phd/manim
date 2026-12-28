@@ -69,6 +69,20 @@ def _apply_tilt(mob, tilt_deg):
     return mob
 
 
+def _apply_level_tilt(mob, tilt_deg):
+    """Apply backward-compatible 3D pitch while keeping horizontal base plinths/podiums/rails strictly level.
+
+    Drops any Y-axis yaw component so combined (rx, ry) rotations never introduce a
+    diagonal slant (sin(rx)*sin(ry)) on horizontal bases, podiums, or plaque trims.
+    """
+    if not tilt_deg:
+        return mob
+    rx = float(tilt_deg) if isinstance(tilt_deg, (int, float)) else float(tilt_deg[0])
+    if rx:
+        mob.rotate(math.radians(rx), axis=X_AXIS)
+    return mob
+
+
 def _fit_height_guarded(mob, max_height, min_font_size=MIN_FONT_SIZE):
     """Scale mob down to fit max_height without dropping text below min_font_size."""
     if max_height is None or max_height <= 0 or mob.height <= 0 or mob.height <= max_height:
@@ -257,10 +271,10 @@ def bar_chart_3d(
             val_mob = bignum(raw_s, size=safe_val_pt, color=callout_color)
         callout_specs.append((bar_item, val_mob))
 
-    # Tilt 3D geometry FIRST so callouts & x-axis labels use post-tilt projected bounds
+    # Apply level-preserving 3D pitch FIRST so base plinth stays horizontal and callouts use post-tilt bounds
     geom_grp = VGroup(base_grp, bars_grp)
     geom_grp.move_to([0.0, 0.0, 0.0])
-    _apply_tilt(geom_grp, tilt_deg)
+    _apply_level_tilt(geom_grp, tilt_deg)
 
     front_z = geom_grp.get_z() + geom_grp.depth / 2.0 + 0.08
     min_callout_clearance = 0.34
@@ -633,14 +647,7 @@ def institutional_plaque_3d(
     max_inner_h = max(0.6, height - 0.60)
     _fit_height_guarded(content_grp, max_inner_h, min_font_size=MIN_FONT_SIZE)
     eff_width = max(float(width), float(content_grp.width) + 0.80)
-    tilt_pad_y = 0.0
-    if tilt_deg:
-        if isinstance(tilt_deg, (int, float)):
-            _rx, _ry = float(tilt_deg), 0.0
-        else:
-            _rx, _ry = float(tilt_deg[0]), float(tilt_deg[1])
-        tilt_pad_y = abs(math.sin(math.radians(_rx)) * math.sin(math.radians(_ry))) * eff_width
-    eff_height = max(float(height), float(content_grp.height) + 0.68 + tilt_pad_y)
+    eff_height = max(float(height), float(content_grp.height) + 0.68)
     content_x = (eff_width / 2.0 - 0.44 - content_grp.width / 2.0) if is_right else 0.0
     content_grp.move_to([content_x, 0.0, safe_depth / 2.0 + 0.05])
 
@@ -692,7 +699,7 @@ def institutional_plaque_3d(
     trim_grp = VGroup(top_trim, bot_trim, front_border)
 
     plaque = VGroup(slab_grp, trim_grp, content_grp)
-    _apply_tilt(plaque, tilt_deg)
+    _apply_level_tilt(plaque, tilt_deg)
     # After 3D tilt, verify Arabic content clears top_trim and bot_trim in projected 2D Y
     clear_top = top_trim.get_bottom()[1] - 0.06
     clear_bot = bot_trim.get_top()[1] + 0.06
@@ -786,7 +793,7 @@ def building_tower_3d(
 
     tower = VGroup(*parts)
     tower.move_to([0.0, 0.0, 0.0])
-    _apply_tilt(tower, tilt_deg)
+    _apply_level_tilt(tower, tilt_deg)
     frame_3d_safe(tower)
 
     tower.podium = podium
@@ -797,6 +804,9 @@ def building_tower_3d(
     return tower
 
 
+plaque_3d = institutional_plaque_3d
+
+
 __all__ = [
     "frame_3d_safe",
     "bar_chart_3d",
@@ -805,5 +815,6 @@ __all__ = [
     "arc_gauge_3d",
     "orbital_network_3d",
     "institutional_plaque_3d",
+    "plaque_3d",
     "building_tower_3d",
 ]

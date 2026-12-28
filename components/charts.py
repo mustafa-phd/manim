@@ -12,15 +12,15 @@ from functools import partial
 
 import numpy as np
 from manim import (BOLD, DOWN, LEFT, OUT, RIGHT, UP, Arc, Circle, Cylinder, DecimalNumber,
-                   Dot, Group, Line, Line3D, Prism, RoundedRectangle, Sphere, Text, VGroup)
+                   Dot, Group, Line, Line3D, Prism, Rectangle, RoundedRectangle, Sphere, Text, VGroup)
 
 from components.arabic import AR_FONT
 from components.badges import (_dark_ui_opacity, big, bignum, fit_arabic_text,
                                pct_num)
 from components.layout import fit as _fit_mob, uniform_fit as _uniform_fit
-from components.three_d import (_apply_tilt, _extruded_arc_3d, bar_chart_3d,
-                                frame_3d_safe, institutional_plaque_3d,
-                                radial_gauge_3d)
+from components.three_d import (_apply_level_tilt, _apply_tilt, _extruded_arc_3d,
+                                bar_chart_3d, frame_3d_safe,
+                                institutional_plaque_3d, radial_gauge_3d)
 from components.tokens import (C, MIN_FONT_SIZE,
                                safe_ui_opacity as _safe_ui_opacity,
                                text_color as _text_color,
@@ -70,14 +70,11 @@ def prime_counters(chunks):
 
 def rtl_bar(frac, width=6.4, height=0.46, color=C.GOLD, track_color=C.TRACK,
             radius=0.14, depth=0.24, tilt_deg=None):
-    """Single horizontal true-3D RTL progress/metric bar growing right-to-left."""
+    """Single horizontal true-3D RTL progress/metric bar growing right-to-left (zero-stroke Prisms)."""
     frac = max(0.02, min(1.0, float(frac)))
     safe_track = _ui_color(track_color, C.BG)
     safe_fill = _ui_color(color, C.BG)
-    safe_border = _ui_color(C.BORDER, C.BG)
 
-    track_sw = 0.0 if tilt_deg else 1.6
-    fill_sw = 0.0 if tilt_deg else 0.9
     track_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_track, 0.84)
     fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98)
     cap_op = _dark_ui_opacity(C.CREAM, 0.55)
@@ -85,16 +82,14 @@ def rtl_bar(frac, width=6.4, height=0.46, color=C.GOLD, track_color=C.TRACK,
         dimensions=[width, height, depth * 0.72],
         fill_color=safe_track,
         fill_opacity=track_op,
-        stroke_color=safe_border,
-        stroke_width=track_sw,
+        stroke_width=0,
     )
     fill_w = max(height * 0.8, width * frac)
     fill_body = Prism(
         dimensions=[fill_w, height * 0.96, depth],
         fill_color=safe_fill,
         fill_opacity=fill_op,
-        stroke_color=C.BG,
-        stroke_width=fill_sw,
+        stroke_width=0,
     )
     fill_body.align_to(track, RIGHT)
     spec_cap = Prism(
@@ -107,7 +102,7 @@ def rtl_bar(frac, width=6.4, height=0.46, color=C.GOLD, track_color=C.TRACK,
     fill_grp = VGroup(fill_body, spec_cap)
 
     bar = VGroup(track, fill_grp)
-    _apply_tilt(bar, tilt_deg)
+    _apply_level_tilt(bar, tilt_deg)
     return bar
 
 
@@ -140,15 +135,12 @@ def rtl_bar_row(label, frac, value_text=None, is_percent=False, color=C.GOLD,
 def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRACK,
                label=None, value_text=None, is_percent=False, label_size=38,
                depth=0.42, tilt_deg=None):
-    """Vertical true-3D extruded column bar with optional bottom label and BiDi-safe top value."""
+    """Vertical true-3D extruded column bar with zero-stroke Prisms and optional bottom/top labels."""
     frac = max(0.03, min(1.0, float(frac)))
     safe_size = max(MIN_FONT_SIZE, int(label_size))
     safe_track = _ui_color(track_color, C.BG)
     safe_fill = _ui_color(color, C.BG)
-    safe_border = _ui_color(C.BORDER, C.BG)
 
-    track_sw = 0.0 if tilt_deg else 1.6
-    fill_sw = 0.0 if tilt_deg else 0.9
     track_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_track, 0.68)
     fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98)
     cap_op = 1.0 if tilt_deg else _dark_ui_opacity(C.CREAM, 0.80)
@@ -156,16 +148,14 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
         dimensions=[width, max_height, depth * 0.72],
         fill_color=safe_track,
         fill_opacity=track_op,
-        stroke_color=safe_border,
-        stroke_width=track_sw,
+        stroke_width=0,
     )
     fill_h = max(0.28, max_height * frac)
     fill_body = Prism(
         dimensions=[width * 0.96, fill_h, depth],
         fill_color=safe_fill,
         fill_opacity=fill_op,
-        stroke_color=C.BG,
-        stroke_width=fill_sw,
+        stroke_width=0,
     )
     fill_body.align_to(track, DOWN)
     cap = Prism(
@@ -180,8 +170,8 @@ def rtl_column(frac, width=1.15, max_height=3.6, color=C.GOLD, track_color=C.TRA
         0.0,
     ])
     bar_grp = VGroup(track, VGroup(fill_body, cap))
-    # Tilt 3D column geometry FIRST so value & label sit cleanly outside post-tilt caps
-    _apply_tilt(bar_grp, tilt_deg)
+    # Apply level-preserving 3D pitch FIRST so value & label sit cleanly outside post-tilt caps
+    _apply_level_tilt(bar_grp, tilt_deg)
     front_z = bar_grp.get_z() + bar_grp.depth / 2.0 + 0.08
 
     parts = []
@@ -268,11 +258,10 @@ def rtl_ring(frac, outer_radius=1.35, inner_radius=0.96, color=C.GOLD,
 
 def rtl_waffle(filled_count, total=100, cols=10, cell_size=0.28, buff=0.06,
                color=C.GOLD, empty_color=C.TRACK, depth=0.16, tilt_deg=None):
-    """True-3D RTL waffle grid filling right-to-left, top-to-bottom with depth-stepped prisms."""
+    """True-3D RTL waffle grid filling right-to-left, top-to-bottom with zero-stroke Prisms."""
     rows = math.ceil(total / cols)
     safe_fill = _ui_color(color, C.BG)
     safe_empty = _ui_color(empty_color, C.BG)
-    safe_border = _ui_color(C.BORDER, C.BG)
 
     filled_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.96)
     empty_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_empty, 0.72)
@@ -290,8 +279,7 @@ def rtl_waffle(filled_count, total=100, cols=10, cell_size=0.28, buff=0.06,
                 dimensions=[cell_size, cell_size, cell_d],
                 fill_color=safe_fill if is_filled else safe_empty,
                 fill_opacity=filled_op if is_filled else empty_op,
-                stroke_color=C.BG if is_filled else safe_border,
-                stroke_width=0.0 if tilt_deg else 0.6,
+                stroke_width=0,
             )
             row_cells.append(cell)
             idx += 1
@@ -299,33 +287,29 @@ def rtl_waffle(filled_count, total=100, cols=10, cell_size=0.28, buff=0.06,
         row_grp = VGroup(*reversed(row_cells)).arrange(RIGHT, buff=buff)
         grid.add(row_grp)
     grid.arrange(DOWN, buff=buff, aligned_edge=RIGHT)
-    _apply_tilt(grid, tilt_deg)
+    _apply_level_tilt(grid, tilt_deg)
     return grid
 
 
 def rtl_hbar_sweep(value, color, centre, width=8.6, height=0.66, scale=True,
                    depth=0.28):
-    """True-3D RTL horizontal bar (0 at right, 100 at left) returning (group, fill, fill_final)
-    for animated Transform sweeps."""
+    """True-3D RTL horizontal bar (0 at right, 100 at left, zero-stroke Prisms) returning (group, fill, fill_final)."""
     cx, cy = centre
     safe_track = _ui_color(C.TRACK, C.BG)
-    safe_border = _ui_color(C.BORDER, C.BG)
     safe_fill = _ui_color(color, C.BG)
 
     track = Prism(
         dimensions=[width, height, depth * 0.72],
         fill_color=safe_track,
         fill_opacity=_dark_ui_opacity(safe_track, 0.84),
-        stroke_color=safe_border,
-        stroke_width=1.8,
+        stroke_width=0,
     ).move_to([cx, cy, 0.0])
 
     fill_final = Prism(
         dimensions=[max(0.03, width * value / 100.0), height * 0.96, depth],
         fill_color=safe_fill,
         fill_opacity=1.0,
-        stroke_color=C.BG,
-        stroke_width=0.8,
+        stroke_width=0,
     )
     fill_final.align_to(track, RIGHT).set_y(cy)
 
@@ -333,8 +317,7 @@ def rtl_hbar_sweep(value, color, centre, width=8.6, height=0.66, scale=True,
         dimensions=[0.03, height * 0.96, depth],
         fill_color=safe_fill,
         fill_opacity=1.0,
-        stroke_color=C.BG,
-        stroke_width=0.8,
+        stroke_width=0,
     )
     fill.align_to(track, RIGHT).set_y(cy)
 
@@ -442,9 +425,16 @@ def rtl_waffle_grid(value, color, centre, cell=0.44, depth=0.18):
         dimensions=[span + 0.62, span + 0.62, depth * 0.70],
         fill_color=panel_bg,
         fill_opacity=0.96,
-        stroke_color=frame_stroke,
-        stroke_width=3.0,
+        stroke_width=0,
     ).move_to([cx, cy, -depth * 0.35])
+    panel_border = Rectangle(
+        width=span + 0.58,
+        height=span + 0.58,
+        fill_opacity=0.0,
+        stroke_color=frame_stroke,
+        stroke_width=2.4,
+        stroke_opacity=1.0,
+    ).move_to([cx, cy, 0.01])
 
     vline = Line3D(
         start=np.array([cx, cy - span / 2 - 0.12, 0.02]),
@@ -458,22 +448,20 @@ def rtl_waffle_grid(value, color, centre, cell=0.44, depth=0.18):
         thickness=0.022,
         color=safe_border,
     )
-    return VGroup(panel, vline, hline, *dots)
+    return VGroup(panel, panel_border, vline, hline, *dots)
 
 
 def rtl_column_sweep(value, color, x, base_y=-2.55, max_h=4.35, width=1.55,
                      depth=0.44):
-    """Proportional true-3D vertical column on a shared baseline returning (track, fill, fill_final)."""
+    """Proportional true-3D vertical column on a shared baseline (zero-stroke Prisms) returning (track, fill, fill_final)."""
     safe_track = _ui_color(C.TRACK, C.BG)
-    safe_border = _ui_color(C.BORDER, C.BG)
     safe_fill = _ui_color(color, C.BG)
 
     track = Prism(
         dimensions=[width, max_h, depth * 0.72],
         fill_color=safe_track,
         fill_opacity=_dark_ui_opacity(safe_track, 0.75),
-        stroke_color=safe_border,
-        stroke_width=1.8,
+        stroke_width=0,
     )
     track.move_to([x, base_y + max_h / 2.0, 0.0])
 
@@ -481,8 +469,7 @@ def rtl_column_sweep(value, color, x, base_y=-2.55, max_h=4.35, width=1.55,
         dimensions=[width * 0.96, max(0.03, max_h * value / 100.0), depth],
         fill_color=safe_fill,
         fill_opacity=1.0,
-        stroke_color=C.BG,
-        stroke_width=0.9,
+        stroke_width=0,
     )
     fill_final.align_to(track, DOWN).set_x(x)
 
@@ -490,8 +477,7 @@ def rtl_column_sweep(value, color, x, base_y=-2.55, max_h=4.35, width=1.55,
         dimensions=[width * 0.96, 0.03, depth],
         fill_color=safe_fill,
         fill_opacity=1.0,
-        stroke_color=C.BG,
-        stroke_width=0.9,
+        stroke_width=0,
     )
     fill.align_to(track, DOWN).set_x(x)
     return track, fill, fill_final
@@ -636,10 +622,10 @@ def rtl_timeline_3d(
         if lbl_grp is not None:
             label_specs.append((node, above, lbl_grp))
 
-    # Tilt 3D geometry FIRST so milestone labels position cleanly off post-tilt node edges
+    # Apply level-preserving 3D pitch FIRST so base rail stays horizontal and labels clear post-tilt nodes
     geom_grp = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp)
     geom_grp.move_to([0.0, 0.0, 0.0])
-    _apply_tilt(geom_grp, tilt_deg)
+    _apply_level_tilt(geom_grp, tilt_deg)
 
     if label_specs:
         front_z = geom_grp.get_z() + geom_grp.depth / 2.0 + 0.08
