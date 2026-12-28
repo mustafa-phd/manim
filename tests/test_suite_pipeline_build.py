@@ -1522,6 +1522,116 @@ def test_wave34g2_modern_production_standards_av1_imsc1_and_stack(tmp_path):
     assert qc_local.validate_imsc1_xml(bad_xml, require_rtl_marks=True)["ok"] is False
 
 
+def test_draft_and_experimental_nextgen_media_standards_headless(tmp_path, monkeypatch):
+    """Headless-safe regression tests for ACES 2.0, SMPTE ST 2094-50, VVC (H.266 / libvvenc),
+    JXL/AVIF experimental still formats (keeping PNG for clips/thumbnails), xHE-AAC readiness
+    (keeping AAC-LC fallback), and W3C IMSC1.2 TTML emission."""
+    from pipeline import build_video, captions, qc_local
+
+    # 1. Upgraded OPTIMAL_MASTERING_STACK covers WCAG 3.0 + all draft/experimental standards
+    stack = audio_master.OPTIMAL_MASTERING_STACK
+    assert "ACES 2.0" in stack["youtube_8k60"]["color_management_target"]
+    assert stack["youtube_8k60"]["dynamic_metadata_standard"] == "SMPTE ST 2094-50"
+    assert stack["youtube_8k60"]["codec_vvc_experimental"] == "libvvenc"
+    assert stack["images"]["clips_format"] == "PNG"
+    assert stack["images"]["thumbnails_format"] == "PNG"
+    assert stack["images"]["experimental_formats"] == ("JXL", "AVIF")
+    assert stack["contrast_and_safe_zones"]["wcag_3_0_working_draft"] is True
+    assert stack["contrast_and_safe_zones"]["apca_fluent_body_min_lc"] == 75.0
+    assert stack["audio"]["delivery_codec"] == "AAC-LC 48 kHz"
+    assert "xHE-AAC" in stack["audio"]["experimental_codec"]
+    assert stack["captions"]["imsc_version"] == "IMSC1.2"
+    assert stack["captions"]["imsc12_profile"] == "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
+
+    # 2. ACES 2.0 Output Transform hook + clean zscale BT.2100-3 PQ / BT.709 SDR fallback
+    aces_hdr_fb = build_video.resolve_aces2_color_transform(target="hdr_pq")
+    assert aces_hdr_fb["standard"] == "ACES 2.0 Output Transform"
+    assert aces_hdr_fb["fallback_used"] is True
+    assert "zscale=" in aces_hdr_fb["ffmpeg_filter"] and "smpte2084" in aces_hdr_fb["ffmpeg_filter"]
+    aces_sdr_fb = build_video.resolve_aces2_color_transform(target="sdr_bt709")
+    assert aces_sdr_fb["fallback_used"] is True
+    assert "tonemap=tonemap=hable" in aces_sdr_fb["ffmpeg_filter"]
+    fake_lut = tmp_path / "aces2_output.cube"
+    fake_lut.write_text("# ACES 2.0 LUT placeholder\n", encoding="utf-8")
+    aces_lut = build_video.resolve_aces2_color_transform(target="hdr_pq", aces2_lut_path=fake_lut)
+    assert aces_lut["fallback_used"] is False and aces_lut["backend"] == "lut3d_aces2"
+
+    # 3. SMPTE ST 2094-50 dynamic HDR metadata readiness + clean SMPTE ST 2086 fallback
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_st2094_50", lambda **_kw: False)
+    plan_fb = build_video.resolve_hdr_dynamic_metadata_plan("youtube-8k60")
+    assert plan_fb["static_standard"] == "SMPTE ST 2086"
+    assert plan_fb["dynamic_standard"] == "SMPTE ST 2094-50"
+    assert plan_fb["dynamic_active"] is False and plan_fb["fallback_used"] is True
+
+    dyn_json = tmp_path / "hdr10plus_st2094_50.json"
+    dyn_json.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_st2094_50", lambda **_kw: True)
+    plan_dyn = build_video.resolve_hdr_dynamic_metadata_plan("youtube-8k60", dynamic_metadata_path=dyn_json)
+    assert plan_dyn["dynamic_active"] is True and plan_dyn["fallback_used"] is False
+    x265_spec = audio_master.get_export_profile("youtube-8k60")
+    x265_spec["hdr_dynamic_metadata_file"] = str(dyn_json)
+    x265_args = audio_master._build_x265_video_args(preset="slow", gop_frames=120, spec=x265_spec)
+    assert any("dhdr10-info=" in tok for tok in x265_args)
+
+    # 4. VVC (H.266 / libvvenc) experimental readiness + clean AV1/HEVC fallback
+    vvc_spec = audio_master.get_export_profile("youtube-8k60-vvc")
+    assert vvc_spec["video_codec"] == "libvvenc" and vvc_spec["codec_name"] == "vvc" and vvc_spec["experimental"] is True
+    assert audio_master.get_export_profile("youtube-8k60", video_codec="vvc")["name"] == "youtube-8k60-vvc"
+    assert build_video._plate_resolution_for_mode("preview", profile="youtube-8k60-vvc") == "8k"
+    cmd_vvc = audio_master.build_export_profile_cmd(
+        tmp_path / "in.mp4", tmp_path / "out_vvc.mp4", "youtube-8k60-vvc",
+        has_audio=False, input_color_space="bt709", input_color_range="tv",
+    )
+    assert "-c:v" in cmd_vvc and cmd_vvc[cmd_vvc.index("-c:v") + 1] == "libvvenc"
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_libvvenc", lambda **_kw: True)
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_libsvtav1", lambda **_kw: True)
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: True)
+    yt_safe = build_video.resolve_experimental_video_codec("youtube-8k60", prefer_vvc=True, platform_ingest_safe=True)
+    assert yt_safe["selected_codec"] == "libsvtav1" and yt_safe["fallback_used"] is True
+    exp_vvc = build_video.resolve_experimental_video_codec("youtube-8k60", prefer_vvc=True, platform_ingest_safe=False)
+    assert exp_vvc["selected_codec"] == "libvvenc" and exp_vvc["experimental"] is True
+
+    # 5. JXL & AVIF experimental still/plate encoders (strictly preserving PNG for clips/ & thumbnails/)
+    img_caps = build_video.detect_experimental_image_encoders(which_fn=lambda _b: None)
+    assert img_caps["lossless_clips_format"] == "PNG"
+    assert img_caps["lossless_thumbnails_format"] == "PNG"
+    assert img_caps["jxl"]["available"] is False and img_caps["avif"]["available"] is False
+    jxl_cmd = build_video.build_experimental_image_export_cmd(
+        tmp_path / "plate.png", tmp_path / "plates" / "plate.jxl", fmt="jxl", which_fn=lambda _b: None,
+    )
+    assert "libjxl" in jxl_cmd
+    avif_cmd = build_video.build_experimental_image_export_cmd(
+        tmp_path / "plate.png", tmp_path / "plates" / "plate.avif", fmt="avif", which_fn=lambda _b: None,
+    )
+    assert "libaom-av1" in avif_cmd
+    with pytest.raises(ValueError, match="lossless PNG"):
+        build_video.build_experimental_image_export_cmd(tmp_path / "p.png", tmp_path / "clips" / "s.jxl", fmt="jxl")
+    with pytest.raises(ValueError, match="lossless PNG"):
+        build_video.build_experimental_image_export_cmd(tmp_path / "p.png", tmp_path / "thumbnails" / "t.avif", fmt="avif")
+
+    # 6. xHE-AAC experimental readiness + mandatory AAC-LC 48 kHz fallback for YouTube/Facebook
+    xhe_none = audio_master.detect_xhe_aac_support(which_fn=lambda _b: None)
+    assert xhe_none["available"] is False and xhe_none["mandatory_platform_fallback"] == "AAC-LC 48 kHz"
+    yt_aud = audio_master.resolve_delivery_audio_codec(
+        platform="youtube", prefer_xhe_aac=True, which_fn=lambda b: "/usr/bin/exhale" if b == "exhale" else None,
+    )
+    assert yt_aud["codec"] == "aac" and yt_aud["profile"] == "aac_low" and yt_aud["fallback_used"] is True
+    exp_aud = audio_master.resolve_delivery_audio_codec(
+        platform="archival", prefer_xhe_aac=True, which_fn=lambda b: "/usr/bin/exhale" if b == "exhale" else None,
+    )
+    assert exp_aud["codec"] == "xhe-aac" and exp_aud["experimental"] is True
+
+    # 7. W3C IMSC1.2 TTML XML emission with explicit RTL BiDi isolates
+    assert captions.IMSC1_TEXT_PROFILE_URI == "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
+    cues = [{"start": 0.0, "end": 2.4, "lines": ["المعيار W3C IMSC1.2 في 2026"]}]
+    xml_12 = captions.render_imsc1_xml(cues, language="ar")
+    assert "http://www.w3.org/ns/ttml/profile/imsc1.2/text" in xml_12
+    assert 'tts:unicodeBidi="isolate"' in xml_12
+    qc_12 = qc_local.validate_imsc1_xml(xml_12, require_rtl_marks=True)
+    assert qc_12["ok"] is True and qc_12["imsc_version"] == "IMSC1.2"
+
+
+
 
 
 

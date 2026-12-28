@@ -18,6 +18,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -231,6 +232,13 @@ BT2100_3_MAX_CLL = "1000,400"
 BT2100_3_NPL_NITS = 203
 # Preferred 10-bit codecs for YouTube 8K60 ITU-R BT.2100-3 HDR delivery
 BT2100_3_PREFERRED_CODECS: tuple[str, ...] = ("av1", "hevc")
+BT2100_3_EXPERIMENTAL_CODECS: tuple[str, ...] = ("vvc",)
+BT2100_3_DYNAMIC_METADATA_STANDARD = "SMPTE ST 2094-50"
+ACES_2_0_STANDARD = "ACES 2.0 Output Transform"
+ACES_2_0_DRT = "CAM-based DRT"
+ACES_2_0_FALLBACK_TRANSFORM = "zscale"
+EXPERIMENTAL_AUDIO_CODEC = "xHE-AAC"
+PLATFORM_DELIVERY_AUDIO_CODEC = "AAC-LC"
 
 # Explicitly excluded cinema/broadcast standards (unsuitable for direct MP4 social delivery):
 # - SMPTE ST 2067-204 (IMF): cinema/broadcast MXF interchange package
@@ -240,26 +248,32 @@ EXCLUDED_DELIVERY_STANDARDS: dict[str, str] = {
     "ITU-R BS.2076-3": "Excluded (ADM object-based 3D audio metadata; keep 48 kHz 24-bit PCM M&E stems + AAC-LC 48 kHz)",
 }
 
-# Canonical Wave 34G-2 optimal color/HDR, perceptual QC, contrast/safe-zone, audio & caption stack
+# Canonical optimal color/HDR, perceptual QC, WCAG 3.0 + 2.2 AA contrast/safe-zone, audio & caption stack
 OPTIMAL_MASTERING_STACK: dict[str, object] = {
     "youtube_8k60": {
         "color_standard": BT2100_3_STANDARD,
+        "color_management_target": f"{ACES_2_0_STANDARD} ({ACES_2_0_DRT})",
+        "color_management_fallback": "zscale ITU-R BT.2100-3 PQ + BT.709 SDR tone-mapping",
         "primaries": "bt2020",
         "pix_fmt": "yuv420p10le",
         "bit_depth": 10,
         "transfer": "smpte2084",
         "static_metadata_standard": "SMPTE ST 2086",
-        "dynamic_metadata_optional": "SMPTE ST 2094",
+        "dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
+        "dynamic_metadata_standard": BT2100_3_DYNAMIC_METADATA_STANDARD,
         "preferred_codecs": BT2100_3_PREFERRED_CODECS,
+        "experimental_codecs": BT2100_3_EXPERIMENTAL_CODECS,
         "codec": "hevc",
         "codec_av1": "libsvtav1",
         "codec_hevc": "libx265",
+        "codec_vvc_experimental": "libvvenc",
         "profile": "Main 10",
         "color_managed_transform": "zscale",
         "perceptual_qc": "VMAF (gracefully optional when libvmaf unavailable)",
     },
     "facebook_1080p60": {
         "color_standard": "ITU-R BT.709",
+        "color_management_target": f"{ACES_2_0_STANDARD} (BT.709 SDR fallback via zscale+tonemap)",
         "primaries": "bt709",
         "pix_fmt": "yuv420p",
         "bit_depth": 8,
@@ -273,14 +287,21 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
     "images": {
         "clips_format": "PNG",
         "thumbnails_format": "PNG",
+        "experimental_formats": ("JXL", "AVIF"),
+        "experimental_jxl_encoder": "cjxl / libjxl",
+        "experimental_avif_encoder": "avifenc / libaom-av1",
+        "lossless_policy": "Strictly keep lossless PNG for clips/ and thumbnails/",
         "youtube_thumbnail_size": (3840, 2160),
         "facebook_thumbnail_size": (1920, 1080),
         "perceptual_qc": "SSIMULACRA2 (with FFmpeg SSIM perceptual fallback)",
     },
     "contrast_and_safe_zones": {
         "wcag_2_2_aa_min_ratio": 4.5,
+        "wcag_3_0_working_draft": True,
+        "apca_fluent_body_min_lc": 75.0,
         "apca_body_min_lc": 60.0,
         "apca_large_title_min_lc": 45.0,
+        "visual_hierarchy": "Primary > Secondary",
         "safe_margin_standards": ("EBU R95", "SMPTE ST 2046-1"),
         "safe_margin_side_frac": 0.10,
         "safe_width_frac": 0.80,
@@ -291,6 +312,9 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "min_speech_to_sfx_separation_db": 20.0,
         "dubbing_stems": "48 kHz 24-bit PCM (pcm_s24le)",
         "delivery_codec": "AAC-LC 48 kHz",
+        "platform_delivery_fallback": "AAC-LC 48 kHz",
+        "experimental_codec": "xHE-AAC (MPEG-D USAC)",
+        "experimental_encoders": ("libfdk_aac", "exhale"),
         "loudness_lufs": -14.0,
         "true_peak_dbtp": -1.0,
     },
@@ -298,7 +322,10 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "formats": ("SRT", "WebVTT"),
         "bidi_isolates": ("RLM", "LRI", "PDI"),
         "imsc1_ready": True,
-        "imsc1_profile": "http://www.w3.org/ns/ttml/profile/imsc1/text",
+        "imsc12_ready": True,
+        "imsc_version": "IMSC1.2",
+        "imsc1_profile": "http://www.w3.org/ns/ttml/profile/imsc1.2/text",
+        "imsc12_profile": "http://www.w3.org/ns/ttml/profile/imsc1.2/text",
     },
     "excluded_standards": tuple(EXCLUDED_DELIVERY_STANDARDS.keys()),
 }
@@ -391,7 +418,8 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "hdr_master_display": BT2100_3_MASTER_DISPLAY,
         "hdr_max_cll": BT2100_3_MAX_CLL,
         "hdr_static_metadata_standard": "SMPTE ST 2086",
-        "hdr_dynamic_metadata_optional": "SMPTE ST 2094",
+        "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
+        "color_management": f"{ACES_2_0_STANDARD} (zscale BT.2100-3 PQ fallback)",
         "hdr_npl": BT2100_3_NPL_NITS,
         "faststart": True,
         "audio_codec": "aac",
@@ -461,7 +489,8 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "hdr_svtav1_master_display": BT2100_3_SVTAV1_MASTER_DISPLAY,
         "hdr_max_cll": BT2100_3_MAX_CLL,
         "hdr_static_metadata_standard": "SMPTE ST 2086",
-        "hdr_dynamic_metadata_optional": "SMPTE ST 2094",
+        "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
+        "color_management": f"{ACES_2_0_STANDARD} (zscale BT.2100-3 PQ fallback)",
         "hdr_npl": BT2100_3_NPL_NITS,
         "faststart": True,
         "audio_codec": "aac",
@@ -473,6 +502,79 @@ EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "loudness_lufs": -14.0,
         "true_peak_dbtp": -1.0,
         "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_av1.mp4",
+    },
+    "youtube-8k60-vvc": {
+        "name": "youtube-8k60-vvc",
+        "platform": "youtube",
+        "aspect_ratio": "16:9",
+        "color_standard": BT2100_3_STANDARD,
+        "color_management": f"{ACES_2_0_STANDARD} (zscale BT.2100-3 PQ fallback)",
+        "hdr": True,
+        "experimental": True,
+        "fallback_profile": "youtube-8k60-av1",
+        "fallback_codecs": ("libsvtav1", "libx265"),
+        "width": 7680,
+        "height": 4320,
+        "resolution": "7680x4320",
+        "fps": 60,
+        "scan_type": "progressive",
+        "interlaced": False,
+        "video_codec": "libvvenc",
+        "codec_name": "vvc",
+        "video_tag": "vvc1",
+        "video_profile": "main10",
+        "ffprobe_profile": "Main 10",
+        "video_level": "6.2",
+        "ffprobe_level": 186,
+        "entropy_coding": "cabac",
+        "coder": 1,
+        "pix_fmt": "yuv420p10le",
+        "rate_control_mode": "constrained_vbr",
+        "supports_two_pass": True,
+        "video_bitrate": "50M",
+        "min_bitrate_floor": "2M",
+        "qc_min_bitrate_mbps": 2.0,
+        "qc_max_bitrate_mbps": 132.0,
+        "maxrate": "85M",
+        "bufsize": "100M",
+        "video_bitrate_mbps": 50,
+        "maxrate_mbps": 85,
+        "bufsize_mbps": 100,
+        "bitrate_rationale": (
+            "Experimental VVC (H.266 / libvvenc Main 10) ITU-R BT.2100-3 8K60 HDR mastering profile "
+            "(50 Mbps target, 85 Mbps maxrate); automatically falls back to AV1 10-bit (libsvtav1) or "
+            "HEVC Main 10 (libx265) when libvvenc is unavailable or YouTube ingest requires AV1/HEVC."
+        ),
+        "gop_seconds": 2,
+        "gop_frames": 120,
+        "closed_gop": True,
+        "sc_threshold": 0,
+        "b_frames": 2,
+        "refs": 3,
+        "tune": "animation",
+        "aq_mode": 2,
+        "deblock": "1,1",
+        "preset": "medium",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "color_trc": "smpte2084",
+        "valid_color_transfers": list(BT2100_3_VALID_TRANSFERS),
+        "color_range": "tv",
+        "hdr_master_display": BT2100_3_MASTER_DISPLAY,
+        "hdr_max_cll": BT2100_3_MAX_CLL,
+        "hdr_static_metadata_standard": "SMPTE ST 2086",
+        "hdr_dynamic_metadata_optional": BT2100_3_DYNAMIC_METADATA_STANDARD,
+        "hdr_npl": BT2100_3_NPL_NITS,
+        "faststart": True,
+        "audio_codec": "aac",
+        "audio_profile": "aac_low",
+        "audio_bitrate": "384k",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "loudness_standard": "youtube",
+        "loudness_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+        "default_filename": f"{_DEFAULT_OUTPUT_STEM}_youtube_8k60_vvc.mp4",
     },
     "youtube-8k60-sdr": {
         "name": "youtube-8k60-sdr",
@@ -615,6 +717,12 @@ EXPORT_PROFILE_ALIASES: dict[str, str] = {
     "youtube_8k60_av1": "youtube-8k60-av1",
     "8k-av1": "youtube-8k60-av1",
     "av1-hdr": "youtube-8k60-av1",
+    "youtube-vvc": "youtube-8k60-vvc",
+    "youtube-8k-vvc": "youtube-8k60-vvc",
+    "youtube_8k60_vvc": "youtube-8k60-vvc",
+    "8k-vvc": "youtube-8k60-vvc",
+    "vvc-hdr": "youtube-8k60-vvc",
+    "h266": "youtube-8k60-vvc",
     "youtube-sdr": "youtube-8k60-sdr",
     "youtube-8k-sdr": "youtube-8k60-sdr",
     "youtube_8k60_sdr": "youtube-8k60-sdr",
@@ -3602,6 +3710,122 @@ def ffmpeg_supports_libsvtav1(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     return bool(re.search(r"\blibsvtav1\b", combined))
 
 
+def ffmpeg_supports_libvvenc(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
+    """Return True if the installed FFmpeg build includes the experimental `libvvenc`
+    VVC (H.266) encoder for 10-bit ITU-R BT.2100-3 HDR encoding."""
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-encoders"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    return bool(re.search(r"\blibvvenc\b", combined))
+
+
+def ffmpeg_supports_st2094_50(
+    encoder: str = "libx265",
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> bool:
+    """Return True if the installed FFmpeg encoder exposes SMPTE ST 2094-50 / HDR10+ dynamic
+    metadata injection (e.g. `dhdr10-info` / `hdr10plus` / `st2094`)."""
+    enc = str(encoder or "libx265").strip().lower()
+    if enc not in {"libx265", "libsvtav1", "libvvenc"}:
+        return False
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-h", f"encoder={enc}"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0:
+        return False
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".lower()
+    return any(tok in combined for tok in ("dhdr10-info", "hdr10plus", "st2094", "2094-40", "2094-50"))
+
+
+def detect_xhe_aac_support(
+    *,
+    which_fn=shutil.which,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> dict[str, object]:
+    """Detect experimental xHE-AAC (MPEG-D USAC) encoder readiness (`exhale` CLI or FFmpeg
+    `libfdk_aac`) alongside the mandatory YouTube/Facebook delivery fallback (`AAC-LC 48 kHz`)."""
+    exhale_path = which_fn("exhale") if callable(which_fn) else None
+    has_libfdk_aac = False
+    if callable(which_fn) and which_fn("ffmpeg"):
+        try:
+            proc = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-encoders"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+            )
+            combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+            has_libfdk_aac = bool(re.search(r"\blibfdk_aac\b", combined))
+        except (OSError, subprocess.SubprocessError):
+            has_libfdk_aac = False
+    available = bool(exhale_path) or has_libfdk_aac
+    preferred_backend = "exhale" if exhale_path else ("libfdk_aac" if has_libfdk_aac else None)
+    return {
+        "standard": "xHE-AAC (MPEG-D USAC)",
+        "experimental": True,
+        "available": available,
+        "exhale_path": exhale_path,
+        "libfdk_aac_available": has_libfdk_aac,
+        "preferred_backend": preferred_backend,
+        "mandatory_platform_fallback": f"{PLATFORM_DELIVERY_AUDIO_CODEC} 48 kHz",
+    }
+
+
+def resolve_delivery_audio_codec(
+    *,
+    platform: str = "youtube",
+    prefer_xhe_aac: bool = False,
+    which_fn=shutil.which,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> dict[str, object]:
+    """Resolve audio delivery codec: always enforce `AAC-LC 48 kHz` for YouTube/Facebook ingest,
+    while allowing experimental `xHE-AAC` on non-restricted targets when an encoder is available."""
+    plat = str(platform or "youtube").strip().lower()
+    xhe_info = detect_xhe_aac_support(which_fn=which_fn, timeout=timeout)
+    if prefer_xhe_aac and plat not in {"youtube", "facebook"} and bool(xhe_info["available"]):
+        backend = str(xhe_info["preferred_backend"])
+        return {
+            "codec": "xhe-aac",
+            "ffmpeg_codec": "libfdk_aac" if backend == "libfdk_aac" else "exhale",
+            "profile": "usac",
+            "sample_rate": DUBBING_STEM_SAMPLE_RATE,
+            "experimental": True,
+            "fallback_used": False,
+            "reason": f"Experimental xHE-AAC (MPEG-D USAC) enabled via {backend}",
+        }
+    reason = (
+        f"Mandatory {PLATFORM_DELIVERY_AUDIO_CODEC} 48 kHz delivery fallback for {plat} ingest"
+        if plat in {"youtube", "facebook"}
+        else "xHE-AAC encoder unavailable; falling back to AAC-LC 48 kHz"
+    )
+    return {
+        "codec": "aac",
+        "ffmpeg_codec": "aac",
+        "profile": "aac_low",
+        "sample_rate": DUBBING_STEM_SAMPLE_RATE,
+        "experimental": False,
+        "fallback_used": bool(prefer_xhe_aac),
+        "reason": reason,
+        "xhe_aac_support": xhe_info,
+    }
+
+
 def ffmpeg_supports_tonemap(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the `tonemap` filter
     required for color-managed HDR BT.2100-3 -> SDR BT.709 tone-mapping."""
@@ -3647,14 +3871,25 @@ def probe_hdr_static_metadata(
         timeout=timeout,
     )
     if proc.returncode != 0:
-        return {"has_mastering_display": False, "has_content_light_level": False, "side_data_list": []}
+        return {
+            "has_mastering_display": False,
+            "has_content_light_level": False,
+            "has_smpte_st_2094_50": False,
+            "side_data_list": [],
+        }
     payload = json.loads(proc.stdout or "{}")
     frames = payload.get("frames") or []
     side_data = list(frames[0].get("side_data_list") or []) if frames else []
     types = {str(item.get("side_data_type") or "").strip().lower() for item in side_data if isinstance(item, Mapping)}
+    has_st2094 = any(
+        tok in t
+        for t in types
+        for tok in ("2094-50", "2094-40", "smpte st 2094", "hdr10+", "dynamic hdr plus")
+    )
     return {
         "has_mastering_display": "mastering display metadata" in types,
         "has_content_light_level": "content light level metadata" in types,
+        "has_smpte_st_2094_50": has_st2094,
         "side_data_list": side_data,
     }
 
@@ -4064,11 +4299,13 @@ def get_export_profile(
     if canonical in EXPORT_PROFILES:
         if video_codec is not None:
             vc = str(video_codec).strip().lower()
-            if vc in {"av1", "libsvtav1"} and canonical == "youtube-8k60":
+            if vc in {"av1", "libsvtav1"} and canonical in {"youtube-8k60", "youtube-8k60-vvc"}:
                 canonical = "youtube-8k60-av1"
-            elif vc in {"hevc", "h265", "libx265"} and canonical == "youtube-8k60-av1":
+            elif vc in {"hevc", "h265", "libx265"} and canonical in {"youtube-8k60-av1", "youtube-8k60-vvc"}:
                 canonical = "youtube-8k60"
-            elif vc not in {"av1", "libsvtav1", "hevc", "h265", "libx265", "h264", "libx264"}:
+            elif vc in {"vvc", "h266", "libvvenc"} and canonical in {"youtube-8k60", "youtube-8k60-av1"}:
+                canonical = "youtube-8k60-vvc"
+            elif vc not in {"av1", "libsvtav1", "hevc", "h265", "libx265", "vvc", "h266", "libvvenc", "h264", "libx264"}:
                 raise ValueError(f"Unsupported video_codec override {video_codec!r}")
         spec = copy.deepcopy(EXPORT_PROFILES[canonical])
         if hdr_transfer is not None:
@@ -4450,6 +4687,10 @@ def _build_x265_video_args(
             f"master-display={master_display}",
             f"max-cll={max_cll}",
         ])
+        dyn_meta_file = spec.get("hdr_dynamic_metadata_file")
+        if dyn_meta_file:
+            safe_dyn = _safe_ffmpeg_io_path(dyn_meta_file, label="hdr_dynamic_metadata_file").replace(":", "\\:")
+            x265_items.append(f"dhdr10-info={safe_dyn}")
     if pass_num is not None:
         safe_stats = _safe_ffmpeg_io_path(passlogfile, label="passlogfile").replace(":", "\\:")
         x265_items.extend([f"pass={int(pass_num)}", f"stats={safe_stats}.log"])
@@ -4542,6 +4783,49 @@ def _build_svtav1_video_args(
     ]
 
 
+def _build_vvenc_video_args(
+    *,
+    preset: str,
+    gop_frames: int,
+    spec: Mapping[str, object],
+    crf: int | float | str | None = None,
+    pass_num: int | None = None,
+    passlogfile: str | Path | None = None,
+) -> list[str]:
+    """Build experimental 10-bit `libvvenc` (VVC / H.266 Main 10) ITU-R BT.2100-3 HDR flags."""
+    trc = _resolve_hdr_transfer(str(spec.get("color_trc") or "smpte2084"))
+    vvc_preset = str(preset or "medium").strip().lower()
+    if vvc_preset not in {"faster", "fast", "medium", "slow", "slower"}:
+        vvc_preset = "medium"
+    vvenc_items = [
+        "hdr=pq" if trc == "smpte2084" else "hdr=hlg",
+        "colorprim=bt2020",
+        f"transfer={trc}",
+        "colormatrix=bt2020nc",
+    ]
+    if pass_num is not None:
+        safe_stats = _safe_ffmpeg_io_path(passlogfile, label="passlogfile").replace(":", "\\:")
+        vvenc_items.extend([f"pass={int(pass_num)}", f"rcstatsfile={safe_stats}.log"])
+    rate_args = (
+        ["-qp", str(int(round(float(crf))))]
+        if crf is not None
+        else [
+            "-b:v", str(spec["video_bitrate"]),
+            "-maxrate", str(spec["maxrate"]),
+            "-bufsize", str(spec["bufsize"]),
+        ]
+    )
+    return [
+        "-c:v", "libvvenc",
+        "-preset", vvc_preset,
+        "-tag:v", str(spec.get("video_tag") or "vvc1"),
+        "-r", str(int(spec["fps"])),
+        "-g", str(gop_frames),
+        "-vvenc-params", ":".join(vvenc_items),
+        *rate_args,
+    ]
+
+
 def _build_video_encoder_args(
     *,
     preset: str,
@@ -4551,8 +4835,18 @@ def _build_video_encoder_args(
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
 ) -> list[str]:
-    """Dispatch canonical video encoder flags (`libsvtav1` / `libx265` for ITU-R BT.2100-3 HDR, `libx264` for SDR BT.709)."""
+    """Dispatch canonical video encoder flags (`libsvtav1` / `libx265` / experimental `libvvenc`
+    for ITU-R BT.2100-3 HDR, `libx264` for SDR BT.709)."""
     v_codec = str(spec.get("video_codec") or "").strip().lower() if spec is not None else ""
+    if spec is not None and v_codec == "libvvenc":
+        return _build_vvenc_video_args(
+            preset=preset,
+            gop_frames=gop_frames,
+            spec=spec,
+            crf=crf,
+            pass_num=pass_num,
+            passlogfile=passlogfile,
+        )
     if spec is not None and v_codec == "libsvtav1":
         return _build_svtav1_video_args(
             preset=preset,
@@ -5043,7 +5337,13 @@ def export_for_profile(
                 "(libzimg) filter for genuine color-managed conversion; refusing fake metadata re-tagging."
             )
         req_codec = str(spec.get("video_codec") or "libx265").strip().lower()
-        if req_codec == "libsvtav1":
+        if req_codec == "libvvenc":
+            if not ffmpeg_supports_libvvenc(timeout=probe_timeout):
+                raise RuntimeError(
+                    f"Experimental VVC (H.266) profile {spec['name']!r} requires FFmpeg with `libvvenc`; "
+                    "fall back to `youtube-8k60-av1` (libsvtav1) or `youtube-8k60` (libx265)."
+                )
+        elif req_codec == "libsvtav1":
             if not ffmpeg_supports_libsvtav1(timeout=probe_timeout):
                 raise RuntimeError(
                     f"ITU-R BT.2100-3 HDR profile {spec['name']!r} requires FFmpeg with `libsvtav1` "
@@ -5848,6 +6148,9 @@ __all__ = [
     "BT2100_3_STANDARD", "BT2100_3_VALID_TRANSFERS", "BT2100_3_TRANSFER_ALIASES",
     "BT2100_3_PQ_COLOR_FLAGS", "BT2100_3_HLG_COLOR_FLAGS",
     "BT2100_3_MASTER_DISPLAY", "BT2100_3_SVTAV1_MASTER_DISPLAY", "BT2100_3_MAX_CLL", "BT2100_3_NPL_NITS", "BT2100_3_PREFERRED_CODECS",
+    "BT2100_3_EXPERIMENTAL_CODECS", "BT2100_3_DYNAMIC_METADATA_STANDARD",
+    "ACES_2_0_STANDARD", "ACES_2_0_DRT", "ACES_2_0_FALLBACK_TRANSFORM",
+    "EXPERIMENTAL_AUDIO_CODEC", "PLATFORM_DELIVERY_AUDIO_CODEC",
     "EXCLUDED_DELIVERY_STANDARDS", "OPTIMAL_MASTERING_STACK",
     "EXPORT_PROFILES",
     "EXPORT_PROFILE_ALIASES",
@@ -5872,7 +6175,7 @@ __all__ = [
     "generate_captions_for_profile",
     "escape_ffmpeg_filter_path",
     "probe_media_duration", "probe_video_stream_duration", "probe_audio_stream", "probe_video_color_space", "probe_video_color_range", "probe_video_field_order", "probe_has_audio_stream", "export_dubbing_stems",
-    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "ffmpeg_supports_libsvtav1", "ffmpeg_supports_tonemap", "probe_hdr_static_metadata", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
+    "ffmpeg_supports_soxr", "ffmpeg_supports_zscale", "ffmpeg_supports_libx265", "ffmpeg_supports_libsvtav1", "ffmpeg_supports_libvvenc", "ffmpeg_supports_st2094_50", "ffmpeg_supports_tonemap", "detect_xhe_aac_support", "resolve_delivery_audio_codec", "probe_hdr_static_metadata", "build_tts_mastering_filter", "wrap_gemini_tts_pcm_to_wav", "master_gemini_tts_wav",
     "build_concat_chapters_cmd", "concat_chapters_mezzanine",
     "validate_contained_path", "validate_gain_db", "check_true_peak",
     "build_mix_cmd", "build_normalise_pass2_cmd", "build_encode_cmd",

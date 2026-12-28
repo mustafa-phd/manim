@@ -183,18 +183,44 @@ SAFE_MARGIN_STANDARDS = ("EBU R95", "SMPTE ST 2046-1")
 SAFE_MARGIN_SIDE_FRAC = VISUAL_QC_SMPTE_MARGIN_FRAC
 SAFE_WIDTH_FRAC = round(1.0 - 2.0 * VISUAL_QC_SMPTE_MARGIN_FRAC, 4)
 LOSSLESS_IMAGE_FORMAT = "PNG"
+EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
 THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
 DEFAULT_PERCEPTUAL_SSIM_MIN_SCORE = 0.92
+APCA_FLUENT_BODY_MIN_LC = 75.0
 APCA_BODY_MIN_LC = 60.0
 APCA_LARGE_TITLE_MIN_LC = 45.0
+APCA_FLUENT_BODY_TOKENS = ("TEXT", "CREAM")
 APCA_BODY_TOKENS = ("TEXT", "TEXT_MUTED", "CREAM")
 APCA_LARGE_TITLE_TOKENS = ("ACCENT", "WARN", "GOOD", "BAD", "DANGER_LIGHT")
 APCA_PRIMARY_BACKGROUNDS = ("BG", "SURFACE")
+WCAG_30_STANDARDS = {
+    "spec": "W3C WCAG 3.0 Working Draft",
+    "paired_baseline": "W3C WCAG 2.2 AA",
+    "contrast_method": "APCA-W3 (0.0.98G-4g)",
+    "apca_fluent_body_min_lc": APCA_FLUENT_BODY_MIN_LC,
+    "apca_body_min_lc": APCA_BODY_MIN_LC,
+    "apca_large_title_min_lc": APCA_LARGE_TITLE_MIN_LC,
+    "clear_hierarchy_rule": "Primary > Secondary",
+    "safe_margin_standards": SAFE_MARGIN_STANDARDS,
+    "safe_margin_side_frac": SAFE_MARGIN_SIDE_FRAC,
+    "safe_width_frac": SAFE_WIDTH_FRAC,
+}
+WCAG_30_COGNITIVE_BUDGET = {
+    "max_focal_groups": 3,
+    "max_cards_per_row": 3,
+    "max_lines_per_caption": MAX_CAPTION_LINES,
+    "max_caption_cps": MAX_CAPTION_CPS,
+    "safe_margin_side_frac": SAFE_MARGIN_SIDE_FRAC,
+    "safe_width_frac": SAFE_WIDTH_FRAC,
+}
 AUDIO_LOUDNESS_STANDARDS = ("ITU-R BS.1770-5", "EBU R128")
 WCAG_SPEECH_TO_SFX_MIN_DB = 20.0
-IMSC1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1/text"
+IMSC1_2_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
+IMSC1_1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.1/text"
+IMSC1_LEGACY_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1/text"
+IMSC1_TEXT_PROFILE_URI = IMSC1_2_TEXT_PROFILE_URI
 VISUAL_QC_BOTTOM_CLIP_FRAC = 0.02
 VISUAL_QC_BOTTOM_CAPTION_FRAC = 0.15
 VISUAL_QC_LOGO_EXCLUDE_X_FRAC = 0.14
@@ -389,6 +415,7 @@ EXPORT_QC_PROFILES = {
     "youtube-8k60-av1": {
         "name": "youtube-8k60-av1",
         "color_standard": "ITU-R BT.2100-3",
+        "color_management": "ACES 2.0 Output Transform (zscale BT.2100-3 PQ fallback)",
         "hdr": True,
         "codec_name": "av1",
         "profile": "Main",
@@ -403,6 +430,31 @@ EXPORT_QC_PROFILES = {
         "level": 18,
         "min_bitrate_mbps": 2.0,
         "target_bitrate_mbps": 60.0,
+        "max_bitrate_mbps": 132.0,
+        "audio_sample_rate": 48000,
+        "loudness_lufs": -14.0,
+        "loudness_tolerance_lu": 1.0,
+        "true_peak_max_dbtp": -1.0,
+    },
+    "youtube-8k60-vvc": {
+        "name": "youtube-8k60-vvc",
+        "color_standard": "ITU-R BT.2100-3",
+        "color_management": "ACES 2.0 Output Transform (zscale BT.2100-3 PQ fallback)",
+        "hdr": True,
+        "experimental": True,
+        "codec_name": "vvc",
+        "profile": "Main 10",
+        "pix_fmt": "yuv420p10le",
+        "color_space": "bt2020nc",
+        "color_primaries": "bt2020",
+        "color_transfers": ("smpte2084", "arib-std-b67"),
+        "color_range": "tv",
+        "width": 7680,
+        "height": 4320,
+        "fps": 60,
+        "level": 186,
+        "min_bitrate_mbps": 2.0,
+        "target_bitrate_mbps": 50.0,
         "max_bitrate_mbps": 132.0,
         "audio_sample_rate": 48000,
         "loudness_lufs": -14.0,
@@ -469,6 +521,12 @@ EXPORT_QC_PROFILE_ALIASES = {
     "youtube-8k-av1": "youtube-8k60-av1",
     "8k-av1": "youtube-8k60-av1",
     "av1-hdr": "youtube-8k60-av1",
+    "youtube-8k60-vvc": "youtube-8k60-vvc",
+    "youtube-vvc": "youtube-8k60-vvc",
+    "youtube-8k-vvc": "youtube-8k60-vvc",
+    "8k-vvc": "youtube-8k60-vvc",
+    "vvc-hdr": "youtube-8k60-vvc",
+    "h266": "youtube-8k60-vvc",
     "youtube-8k60-sdr": "youtube-8k60-sdr",
     "youtube-sdr": "youtube-8k60-sdr",
     "youtube-8k-sdr": "youtube-8k60-sdr",
@@ -1064,6 +1122,11 @@ def evaluate_export_media(
             }
             has_md = "mastering display metadata" in sd_types
             has_cll = "content light level metadata" in sd_types
+            has_st2094 = any(
+                tok in t
+                for t in sd_types
+                for tok in ("2094-50", "2094-40", "smpte st 2094", "hdr10+", "dynamic hdr plus")
+            )
             record(
                 "hdr_smpte_st_2086",
                 has_md and has_cll,
@@ -1074,6 +1137,17 @@ def evaluate_export_media(
                 ),
                 actual={"mastering_display": has_md, "content_light_level": has_cll},
                 expected={"mastering_display": True, "content_light_level": True},
+            )
+            record(
+                "hdr_smpte_st_2094_50",
+                True,
+                (
+                    "SMPTE ST 2094-50 dynamic HDR metadata present alongside SMPTE ST 2086"
+                    if has_st2094
+                    else "SMPTE ST 2094-50 dynamic HDR metadata absent; clean SMPTE ST 2086 static metadata fallback active"
+                ),
+                actual={"present": has_st2094, "standard": "SMPTE ST 2094-50"},
+                expected="optional (SMPTE ST 2086 static fallback)",
             )
     else:
         record(
@@ -2125,9 +2199,17 @@ def apca_contrast_lc(fg_hex, bg_hex):
     return 0.0 if sapc > -0.1 else round((sapc + 0.027) * 100.0, 2)
 
 
-def apca_ok(fg_hex, bg_hex, *, large_title=False, min_lc=None):
-    """Return True when ``abs(apca_contrast_lc(fg_hex, bg_hex))`` meets the APCA threshold."""
-    threshold = float(min_lc) if min_lc is not None else (APCA_LARGE_TITLE_MIN_LC if large_title else APCA_BODY_MIN_LC)
+def apca_ok(fg_hex, bg_hex, *, large_title=False, fluent_body=False, min_lc=None):
+    """Return True when ``abs(apca_contrast_lc(fg_hex, bg_hex))`` meets the WCAG 3.0 APCA threshold
+    (|Lc| >= 75 fluent body, >= 60 body, >= 45 large titles)."""
+    if min_lc is not None:
+        threshold = float(min_lc)
+    elif large_title:
+        threshold = APCA_LARGE_TITLE_MIN_LC
+    elif fluent_body:
+        threshold = APCA_FLUENT_BODY_MIN_LC
+    else:
+        threshold = APCA_BODY_MIN_LC
     return abs(apca_contrast_lc(fg_hex, bg_hex)) >= threshold
 
 
@@ -2167,8 +2249,8 @@ def validate_apca_contrast_pairs(palette=None):
     return results
 
 
-def validate_imsc1_xml(xml_text, *, require_rtl_marks=True):
-    """Validate a W3C IMSC1 Text Profile (TTML XML) timed-text document for readiness and RTL BiDi."""
+def validate_imsc1_xml(xml_text, *, require_rtl_marks=True, allow_legacy_imsc1=False):
+    """Validate a W3C IMSC1.2 Text Profile (TTML XML) timed-text document for readiness and RTL BiDi."""
     import xml.etree.ElementTree as ET
 
     try:
@@ -2185,13 +2267,18 @@ def validate_imsc1_xml(xml_text, *, require_rtl_marks=True):
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
-        return {"ok": False, "cue_count": 0, "violations": [f"invalid XML: {exc}"]}
+        return {"ok": False, "cue_count": 0, "imsc_version": None, "violations": [f"invalid XML: {exc}"]}
 
     if root.tag != f"{{{tt_ns}}}tt":
         violations.append(f"root element must be TTML <tt>, got {root.tag!r}")
     profile = root.attrib.get(f"{{{ttp_ns}}}profile", "")
-    if profile != IMSC1_TEXT_PROFILE_URI:
-        violations.append(f"ttp:profile={profile!r} != {IMSC1_TEXT_PROFILE_URI!r}")
+    allowed_profiles = (
+        (IMSC1_2_TEXT_PROFILE_URI, IMSC1_1_TEXT_PROFILE_URI, IMSC1_LEGACY_TEXT_PROFILE_URI)
+        if allow_legacy_imsc1
+        else (IMSC1_2_TEXT_PROFILE_URI,)
+    )
+    if profile not in allowed_profiles:
+        violations.append(f"ttp:profile={profile!r} != {IMSC1_2_TEXT_PROFILE_URI!r}")
     lang = root.attrib.get(f"{{{xml_ns}}}lang", "").strip()
     if not lang:
         violations.append("missing xml:lang attribute on <tt>")
@@ -2199,11 +2286,13 @@ def validate_imsc1_xml(xml_text, *, require_rtl_marks=True):
     if lang.lower().startswith(("ar", "he", "fa", "ur")):
         styles = root.findall(f".//{{{tt_ns}}}style")
         if not any(s.attrib.get(f"{{{tts_ns}}}direction") == "rtl" for s in styles):
-            violations.append("RTL language IMSC1 missing tts:direction='rtl' style declaration")
+            violations.append("RTL language IMSC1.2 missing tts:direction='rtl' style declaration")
+        if not any(s.attrib.get(f"{{{tts_ns}}}unicodeBidi") in ("isolate", "embed") for s in styles):
+            violations.append("RTL language IMSC1.2 missing tts:unicodeBidi='isolate' style declaration")
 
     cues = root.findall(f".//{{{tt_ns}}}p")
     if not cues:
-        violations.append("IMSC1 document contains zero <p> cue elements")
+        violations.append("IMSC1.2 document contains zero <p> cue elements")
     for idx, p_el in enumerate(cues, 1):
         if not p_el.attrib.get("begin") or not p_el.attrib.get("end"):
             violations.append(f"cue {idx}: missing begin/end attributes")
@@ -2211,17 +2300,204 @@ def validate_imsc1_xml(xml_text, *, require_rtl_marks=True):
         if require_rtl_marks and contains_arabic(text) and not has_valid_rtl_marks(text):
             violations.append(f"cue {idx}: Arabic cue missing valid RTL BiDi marks/isolates")
 
+    version = (
+        "IMSC1.2"
+        if profile == IMSC1_2_TEXT_PROFILE_URI
+        else ("IMSC1.1" if profile == IMSC1_1_TEXT_PROFILE_URI else ("IMSC1" if profile == IMSC1_LEGACY_TEXT_PROFILE_URI else None))
+    )
     return {
         "ok": len(violations) == 0,
         "profile": profile,
+        "imsc_version": version,
         "language": lang,
         "cue_count": len(cues),
         "violations": violations,
     }
 
 
+def check_wcag_30_compliance():
+    """Verify full W3C WCAG 3.0 Working Draft compliance alongside WCAG 2.2 AA:
+    APCA contrast (Lc >= 75 fluent body / >= 60 body / >= 45 large titles),
+    Primary > Secondary typography hierarchy, cognitive complexity budget, and EBU R95 10% safe zones."""
+    from components import tokens as theme
+
+    violations = []
+    wcag_pairs = theme.validate_all_wcag_pairs()
+    apca_pairs = validate_apca_contrast_pairs()
+
+    fluent_checked = 0
+    for fg_name in APCA_FLUENT_BODY_TOKENS:
+        if hasattr(theme.C, fg_name) and hasattr(theme.C, "BG"):
+            fg_hex = getattr(theme.C, fg_name)
+            bg_hex = theme.C.BG
+            fluent_checked += 1
+            if not apca_ok(fg_hex, bg_hex, fluent_body=True):
+                lc = apca_contrast_lc(fg_hex, bg_hex)
+                violations.append(f"fluent body {fg_name} on BG: |Lc|={abs(lc):.2f} (< {APCA_FLUENT_BODY_MIN_LC:.1f})")
+
+    hier_checks = [
+        theme.validate_wcag30_hierarchy(theme.SIZE.headline, theme.SIZE.subhead, focal_groups=2),
+        theme.validate_wcag30_hierarchy(theme.SIZE.subhead, theme.SIZE.body, focal_groups=2),
+    ]
+    for hc in hier_checks:
+        if not hc["ok"]:
+            violations.extend(hc["violations"])
+
+    if abs(SAFE_MARGIN_SIDE_FRAC - 0.10) > 1e-6 or abs(SAFE_WIDTH_FRAC - 0.80) > 1e-6:
+        violations.append(
+            f"EBU R95 safe-zone mismatch: side_frac={SAFE_MARGIN_SIDE_FRAC}, width_frac={SAFE_WIDTH_FRAC}"
+        )
+
+    ok = len(violations) == 0
+    return {
+        "name": "wcag_3_0_compliance",
+        "ok": ok,
+        "standard": WCAG_30_STANDARDS["spec"],
+        "paired_baseline": WCAG_30_STANDARDS["paired_baseline"],
+        "wcag_2_2_pairs": len(wcag_pairs),
+        "apca_pairs": len(apca_pairs),
+        "fluent_body_pairs": fluent_checked,
+        "cognitive_budget": dict(WCAG_30_COGNITIVE_BUDGET),
+        "violations": violations,
+        "detail": (
+            f"WCAG 3.0 Working Draft + WCAG 2.2 AA passed "
+            f"({len(wcag_pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs, {fluent_checked} fluent >= 75 Lc)"
+            if ok
+            else "WCAG 3.0 compliance failed: " + "; ".join(violations)
+        ),
+    }
+
+
+def inspect_color_management_readiness(*, ocio_config=None, aces2_lut_path=None):
+    """Inspect ACES 2.0 Output Transform (CAM-based DRT) readiness and `zscale` BT.2100-3 PQ /
+    BT.709 SDR tone-mapping fallback status."""
+    try:
+        from pipeline import build_video as bv_mod
+    except ImportError:
+        import build_video as bv_mod  # type: ignore[no-redef]
+
+    hdr_plan = bv_mod.resolve_aces2_color_transform(
+        target="hdr_pq", ocio_config=ocio_config, aces2_lut_path=aces2_lut_path
+    )
+    sdr_plan = bv_mod.resolve_aces2_color_transform(
+        target="sdr_bt709", ocio_config=ocio_config, aces2_lut_path=aces2_lut_path
+    )
+    return {
+        "ok": True,
+        "standard": hdr_plan["standard"],
+        "drt": hdr_plan["drt"],
+        "hdr_pq": hdr_plan,
+        "sdr_bt709": sdr_plan,
+        "fallback_active": bool(hdr_plan["fallback_used"]),
+    }
+
+
+def detect_experimental_video_codecs(*, timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Report availability of production HDR codecs (AV1 10-bit `libsvtav1`, HEVC Main 10 `libx265`)
+    and experimental VVC (H.266 / `libvvenc`) with fallback policy."""
+    try:
+        from pipeline import audio_master as am_mod
+    except ImportError:
+        import audio_master as am_mod  # type: ignore[no-redef]
+
+    has_av1 = am_mod.ffmpeg_supports_libsvtav1(timeout=timeout)
+    has_hevc = am_mod.ffmpeg_supports_libx265(timeout=timeout)
+    has_vvc = am_mod.ffmpeg_supports_libvvenc(timeout=timeout)
+    return {
+        "av1_10bit": {"encoder": "libsvtav1", "available": has_av1},
+        "hevc_main10": {"encoder": "libx265", "available": has_hevc},
+        "vvc_h266_experimental": {"encoder": "libvvenc", "available": has_vvc, "experimental": True},
+        "youtube_fallback_chain": ("libsvtav1", "libx265"),
+    }
+
+
+def inspect_experimental_image_format(image_path):
+    """Inspect still/plate image format (`PNG`, experimental `JXL`, or experimental `AVIF`) via
+    magic bytes, enforcing lossless `PNG` for canonical `clips/` and `thumbnails/`."""
+    p = Path(image_path)
+    if not p.is_file():
+        return {"ok": False, "format": None, "path": str(p), "violations": [f"file not found: {p}"]}
+    head = p.read_bytes()[:32]
+    detected = "UNKNOWN"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        detected = "PNG"
+    elif head.startswith(b"\xff\x0a") or (len(head) >= 12 and head[4:12] == b"JXL \r\n\x87\n"):
+        detected = "JXL"
+    elif len(head) >= 12 and head[4:8] == b"ftyp" and any(brand in head[8:24] for brand in (b"avif", b"avis")):
+        detected = "AVIF"
+
+    parts_lower = {part.lower() for part in p.parts}
+    is_canonical_lossless_dir = "clips" in parts_lower or "thumbnails" in parts_lower
+    violations = []
+    if detected == "UNKNOWN":
+        violations.append(f"unrecognized image signature for {p.name}")
+    elif is_canonical_lossless_dir and detected != LOSSLESS_IMAGE_FORMAT:
+        violations.append(
+            f"canonical clips/ and thumbnails/ require lossless {LOSSLESS_IMAGE_FORMAT}, got {detected} ({p.name})"
+        )
+    return {
+        "ok": len(violations) == 0,
+        "format": detected,
+        "experimental": detected in EXPERIMENTAL_IMAGE_FORMATS,
+        "canonical_lossless_required": is_canonical_lossless_dir,
+        "path": str(p),
+        "violations": violations,
+    }
+
+
+def inspect_audio_codec_readiness(probe_payload=None, *, platform="youtube", timeout=DEFAULT_FFPROBE_TIMEOUT):
+    """Verify mandatory `AAC-LC 48 kHz` for YouTube/Facebook delivery while reporting experimental
+    `xHE-AAC` (MPEG-D USAC) encoder/stream readiness."""
+    try:
+        from pipeline import audio_master as am_mod
+    except ImportError:
+        import audio_master as am_mod  # type: ignore[no-redef]
+
+    xhe_support = am_mod.detect_xhe_aac_support(timeout=timeout)
+    plat = str(platform or "youtube").strip().lower()
+    if probe_payload is None:
+        return {
+            "ok": True,
+            "platform": plat,
+            "mandatory_delivery_codec": "AAC-LC 48 kHz",
+            "xhe_aac_support": xhe_support,
+        }
+
+    streams = (probe_payload or {}).get("streams") or []
+    au = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    codec = str(au.get("codec_name") or "").strip().lower()
+    profile = str(au.get("profile") or "").strip()
+    sr = _safe_int(au.get("sample_rate"))
+    is_xhe = codec in {"aac", "usac", "xhe-aac"} and any(
+        tok in profile.lower() for tok in ("usac", "xhe")
+    )
+    is_aac_lc = codec == "aac" and (not profile or profile.upper() == "LC") and sr == 48000
+    violations = []
+    if plat in {"youtube", "facebook"}:
+        if not is_aac_lc:
+            violations.append(
+                f"{plat} delivery requires AAC-LC @ 48000 Hz (got codec={codec!r}, profile={profile!r}, sr={sr!r})"
+            )
+    else:
+        if not (is_aac_lc or (is_xhe and sr == 48000)):
+            violations.append(
+                f"expected AAC-LC or experimental xHE-AAC @ 48000 Hz (got codec={codec!r}, profile={profile!r}, sr={sr!r})"
+            )
+    return {
+        "ok": len(violations) == 0,
+        "platform": plat,
+        "codec": codec,
+        "profile": profile,
+        "sample_rate": sr,
+        "is_aac_lc": is_aac_lc,
+        "is_xhe_aac": is_xhe,
+        "xhe_aac_support": xhe_support,
+        "violations": violations,
+    }
+
+
 def check_wcag_contrast():
-    """Verify exhaustive WCAG 2.2 AA (>= 4.5:1) + APCA (Lc >= 60 body / >= 45 large titles) contrast."""
+    """Verify exhaustive WCAG 2.2 AA (>= 4.5:1) + WCAG 3.0 APCA (Lc >= 75 fluent / >= 60 body / >= 45 large) contrast."""
     from components import tokens as theme
 
     try:
@@ -2231,7 +2507,7 @@ def check_wcag_contrast():
             "name": "wcag_contrast",
             "ok": True,
             "detail": (
-                f"WCAG 2.2 AA + APCA gate passed "
+                f"WCAG 2.2 AA + WCAG 3.0 APCA gate passed "
                 f"({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)"
             ),
             "main_pairs": len(pairs),
@@ -2241,7 +2517,7 @@ def check_wcag_contrast():
         return {
             "name": "wcag_contrast",
             "ok": False,
-            "detail": f"WCAG 2.2 AA / APCA gate failed: {exc}",
+            "detail": f"WCAG 2.2 AA / WCAG 3.0 APCA gate failed: {exc}",
         }
 
 

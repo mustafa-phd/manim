@@ -698,4 +698,54 @@ def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
         assert sym in components._EXPORT_MAP
 
 
+def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
+    """Headless-safe WCAG 3.0 Working Draft check: APCA Lc >= 75 fluent body / >= 60 body / >= 45 large,
+    WCAG_30_STANDARDS, WCAG_30_COGNITIVE_BUDGET, and Primary > Secondary hierarchy enforcement."""
+    from components import (
+        APCA_LC_BODY,
+        APCA_LC_FLUENT_BODY,
+        APCA_LC_LARGE,
+        SAFE_ZONES,
+        SIZE,
+        WCAG_30_COGNITIVE_BUDGET,
+        WCAG_30_STANDARDS,
+        apca_contrast,
+        apca_contrast_ok,
+        validate_wcag30_hierarchy,
+    )
+    from components.tokens import ensure_contrast
+
+    # 1. Explicit WCAG 3.0 constants & APCA fluent body threshold (Lc >= 75)
+    assert APCA_LC_FLUENT_BODY == 75.0
+    assert APCA_LC_BODY == 60.0
+    assert APCA_LC_LARGE == 45.0
+    assert WCAG_30_STANDARDS.spec == "W3C WCAG 3.0 Working Draft"
+    assert WCAG_30_STANDARDS.apca_lc_fluent_body == 75.0
+    assert WCAG_30_STANDARDS.clear_hierarchy_rule == "Primary > Secondary"
+    assert WCAG_30_STANDARDS.safe_margin_ratio == 0.10
+    assert WCAG_30_STANDARDS.safe_width_ratio == SAFE_ZONES.title_safe_ratio == 0.80
+    assert WCAG_30_COGNITIVE_BUDGET.max_focal_groups == 3
+    assert WCAG_30_COGNITIVE_BUDGET.max_lines_per_caption == 2
+
+    # 2. APCA fluent body (Lc >= 75) passes for pure white on dark indigo, lifts mid-contrast colors
+    assert apca_contrast_ok(C.TEXT, C.BG, fluent=True) is True
+    assert apca_contrast_ok(C.CREAM, C.BG, fluent=True) is True
+    # #80C7EE (ACCENT) passes body (>= 60) on BG (~68 Lc) but not fluent (>= 75)
+    assert apca_contrast_ok(C.ACCENT, C.BG, fluent=False) is True
+    assert apca_contrast_ok(C.ACCENT, C.BG, fluent=True) is False
+    lifted_fluent = ensure_contrast(C.ACCENT, C.BG, fluent=True)
+    assert abs(apca_contrast(lifted_fluent, C.BG)) >= APCA_LC_FLUENT_BODY
+
+    # 3. Cognitive simplicity & Primary > Secondary mobile visual hierarchy validation
+    ok_hier = validate_wcag30_hierarchy(SIZE.headline, SIZE.subhead, focal_groups=2)
+    assert ok_hier["ok"] is True and ok_hier["step_pt"] >= 4
+    bad_hier = validate_wcag30_hierarchy(40, 42, focal_groups=2)
+    assert bad_hier["ok"] is False and any("Primary > Secondary" in v for v in bad_hier["violations"])
+    bad_cog = validate_wcag30_hierarchy(SIZE.headline, SIZE.body, focal_groups=5)
+    assert bad_cog["ok"] is False and any("cognitive budget" in v for v in bad_cog["violations"])
+    for sym in ("APCA_LC_FLUENT_BODY", "WCAG_30_STANDARDS", "WCAG_30_COGNITIVE_BUDGET", "validate_wcag30_hierarchy"):
+        assert sym in components._EXPORT_MAP
+
+
+
 

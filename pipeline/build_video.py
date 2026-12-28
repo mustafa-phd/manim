@@ -589,15 +589,19 @@ def run_preflight(
                 "fix": "",
             })
 
-    # 5. WCAG 2.2 AA palette gate
+    # 5. WCAG 2.2 AA + WCAG 3.0 APCA palette gate
     try:
         theme_mod = import_fn("components.tokens")
         pairs = theme_mod.validate_all_wcag_pairs()
+        apca_pairs = theme_mod.validate_all_apca_pairs()
         checks.append({
             "name": "theme:wcag_palette",
             "required": True,
             "ok": True,
-            "detail": f"WCAG 2.2 AA gate passed ({len(pairs)} pairs verified)",
+            "detail": (
+                f"WCAG 2.2 AA + WCAG 3.0 APCA gate passed "
+                f"({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)"
+            ),
             "fix": "",
         })
     except Exception as exc:
@@ -606,7 +610,7 @@ def run_preflight(
             "required": True,
             "ok": False,
             "detail": str(exc),
-            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs; validate_all_wcag_pairs()'` and fix failing WCAG 2.2 AA color tokens",
+            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs, validate_all_apca_pairs; validate_all_wcag_pairs(); validate_all_apca_pairs()'` and fix failing contrast tokens",
         })
 
     # 6. Canonical script for the selected episode
@@ -935,11 +939,11 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     """
     m = str(mode or "preview").strip().lower()
     p = str(profile or "").strip().lower()
-    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-av1", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
+    if m in ("8k", "8k60", "youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-av1", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube", "master-8k"):
         return "8k"
     if p in ("facebook-1080p60", "facebook-1080p", "facebook", "fb"):
         return "1080p"
-    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-av1", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-av1", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-av1", "youtube-sdr", "8k", "8k-av1", "8k-sdr", "av1-hdr"):
+    if p in ("youtube-8k60", "youtube-8k60-hdr", "youtube-8k60-av1", "youtube-8k60-vvc", "youtube-8k60-sdr", "youtube-8k", "youtube-8k-av1", "youtube-8k-vvc", "youtube-8k-sdr", "youtube", "youtube-hdr", "youtube-av1", "youtube-vvc", "youtube-sdr", "8k", "8k-av1", "8k-vvc", "8k-sdr", "av1-hdr", "vvc-hdr", "h266"):
         return "8k"
     if m in ("master", "4k", "4k60", "2160p", "master-4k"):
         return "4k"
@@ -948,6 +952,249 @@ def _plate_resolution_for_mode(mode: str, *, profile: str | None = None) -> str:
     if m in ("draft", "480p"):
         return "480p"
     return "720p"
+
+
+def resolve_aces2_color_transform(
+    *,
+    target: str = "hdr_pq",
+    ocio_config: str | Path | None = None,
+    aces2_lut_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Resolve ACES 2.0 Output Transform (CAM-based DRT) hook with clean `zscale`
+    BT.2100-3 PQ / BT.709 SDR tone-mapping fallback when OpenColorIO or an ACES 2.0 LUT is absent."""
+    tgt = str(target or "hdr_pq").strip().lower()
+    if tgt not in {"hdr_pq", "hdr_hlg", "sdr_bt709"}:
+        raise ValueError(f"Unsupported ACES 2.0 color target {target!r}; expected hdr_pq, hdr_hlg, or sdr_bt709")
+
+    lut_file = Path(aces2_lut_path) if aces2_lut_path is not None else None
+    if lut_file is not None and lut_file.is_file():
+        esc_lut = audio_master.escape_ffmpeg_filter_path(lut_file)
+        return {
+            "standard": audio_master.ACES_2_0_STANDARD,
+            "drt": audio_master.ACES_2_0_DRT,
+            "target": tgt,
+            "backend": "lut3d_aces2",
+            "fallback_used": False,
+            "lut_path": str(lut_file),
+            "ffmpeg_filter": f"lut3d=file='{esc_lut}':interp=tetrahedral",
+            "reason": "ACES 2.0 Output Transform 3D LUT active",
+        }
+
+    cfg_path = Path(ocio_config) if ocio_config is not None else None
+    ocio_available = False
+    try:
+        import importlib.util
+        ocio_available = importlib.util.find_spec("PyOpenColorIO") is not None
+    except Exception:
+        ocio_available = False
+
+    if ocio_available and cfg_path is not None and cfg_path.is_file():
+        return {
+            "standard": audio_master.ACES_2_0_STANDARD,
+            "drt": audio_master.ACES_2_0_DRT,
+            "target": tgt,
+            "backend": "ocio_aces2",
+            "fallback_used": False,
+            "ocio_config": str(cfg_path),
+            "ffmpeg_filter": None,
+            "reason": "OpenColorIO ACES 2.0 Output Transform config active",
+        }
+
+    if tgt == "sdr_bt709":
+        fb_filter = audio_master._build_hdr_to_bt709_tonemap_filter(
+            width=1920, height=1080, fps=60, pix_fmt="yuv420p",
+            input_color_space="bt2020nc", input_color_primaries="bt2020",
+            input_color_transfer="smpte2084", input_color_range="tv",
+        )
+    else:
+        trc = "arib-std-b67" if tgt == "hdr_hlg" else "smpte2084"
+        fb_filter = audio_master._build_bt2100_3_zscale_filter(
+            width=7680, height=4320, fps=60, pix_fmt="yuv420p10le", target_trc=trc,
+        )
+    return {
+        "standard": audio_master.ACES_2_0_STANDARD,
+        "drt": audio_master.ACES_2_0_DRT,
+        "target": tgt,
+        "backend": "zscale_fallback",
+        "fallback_used": True,
+        "ocio_available": ocio_available,
+        "ffmpeg_filter": fb_filter,
+        "reason": "OpenColorIO/ACES 2.0 LUT absent; using zscale BT.2100-3 PQ / BT.709 SDR tone-mapping fallback",
+    }
+
+
+def resolve_hdr_dynamic_metadata_plan(
+    profile_name: str = "youtube-8k60",
+    *,
+    dynamic_metadata_path: str | Path | None = None,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> dict[str, Any]:
+    """Plan SMPTE ST 2094-50 dynamic HDR metadata injection with graceful SMPTE ST 2086 fallback."""
+    spec = audio_master.get_export_profile(profile_name)
+    if not bool(spec.get("hdr")):
+        return {
+            "hdr": False,
+            "static_standard": None,
+            "dynamic_standard": None,
+            "dynamic_active": False,
+            "fallback_used": False,
+            "reason": f"SDR profile {spec['name']!r} does not carry HDR mastering metadata",
+        }
+    encoder = str(spec.get("video_codec") or "libx265")
+    encoder_supports_dyn = audio_master.ffmpeg_supports_st2094_50(encoder=encoder, timeout=timeout)
+    meta_file = Path(dynamic_metadata_path) if dynamic_metadata_path is not None else None
+    has_meta_file = bool(meta_file is not None and meta_file.is_file())
+    dynamic_active = encoder_supports_dyn and has_meta_file
+    return {
+        "hdr": True,
+        "profile": spec["name"],
+        "encoder": encoder,
+        "static_standard": "SMPTE ST 2086",
+        "dynamic_standard": audio_master.BT2100_3_DYNAMIC_METADATA_STANDARD,
+        "encoder_supports_st2094_50": encoder_supports_dyn,
+        "dynamic_metadata_path": str(meta_file) if has_meta_file else None,
+        "dynamic_active": dynamic_active,
+        "fallback_used": not dynamic_active,
+        "reason": (
+            f"SMPTE ST 2094-50 dynamic HDR metadata active on {encoder} alongside SMPTE ST 2086"
+            if dynamic_active
+            else f"Graceful SMPTE ST 2086 static metadata fallback (encoder_st2094={encoder_supports_dyn}, metadata_file={has_meta_file})"
+        ),
+    }
+
+
+def resolve_experimental_video_codec(
+    profile_name: str = "youtube-8k60",
+    *,
+    prefer_vvc: bool = False,
+    platform_ingest_safe: bool = True,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> dict[str, Any]:
+    """Resolve video codec with experimental VVC (H.266 / `libvvenc`) readiness and clean
+    fallback to AV1 10-bit (`libsvtav1`) / HEVC Main 10 (`libx265`) for YouTube HDR or H.264 for Facebook SDR."""
+    spec = audio_master.get_export_profile(profile_name)
+    if not bool(spec.get("hdr")):
+        return {
+            "profile": spec["name"],
+            "selected_codec": str(spec["video_codec"]),
+            "codec_name": str(spec["codec_name"]),
+            "experimental": False,
+            "fallback_used": False,
+            "reason": f"SDR BT.709 profile {spec['name']!r} requires {spec['video_codec']}",
+        }
+    has_vvenc = audio_master.ffmpeg_supports_libvvenc(timeout=timeout)
+    has_av1 = audio_master.ffmpeg_supports_libsvtav1(timeout=timeout)
+    has_hevc = audio_master.ffmpeg_supports_libx265(timeout=timeout)
+    wants_vvc = prefer_vvc or str(spec.get("video_codec")) == "libvvenc"
+    if wants_vvc and not platform_ingest_safe and has_vvenc:
+        return {
+            "profile": "youtube-8k60-vvc",
+            "selected_codec": "libvvenc",
+            "codec_name": "vvc",
+            "experimental": True,
+            "fallback_used": False,
+            "capabilities": {"libvvenc": has_vvenc, "libsvtav1": has_av1, "libx265": has_hevc},
+            "reason": "Experimental VVC (H.266 / libvvenc) enabled for BT.2100-3 10-bit HDR",
+        }
+    if has_av1:
+        fb_profile, fb_codec, fb_name = "youtube-8k60-av1", "libsvtav1", "av1"
+    else:
+        fb_profile, fb_codec, fb_name = "youtube-8k60", "libx265", "hevc"
+    return {
+        "profile": fb_profile,
+        "selected_codec": fb_codec,
+        "codec_name": fb_name,
+        "experimental": False,
+        "fallback_used": wants_vvc,
+        "capabilities": {"libvvenc": has_vvenc, "libsvtav1": has_av1, "libx265": has_hevc},
+        "reason": (
+            f"YouTube ingest fallback to {fb_codec} ({fb_name}) — VVC (libvvenc) reserved for experimental non-ingest targets"
+            if wants_vvc and platform_ingest_safe
+            else f"Selected {fb_codec} ({fb_name}) for ITU-R BT.2100-3 10-bit HDR delivery"
+        ),
+    }
+
+
+def detect_experimental_image_encoders(
+    *,
+    which_fn: Callable[[str], str | None] = shutil.which,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+) -> dict[str, Any]:
+    """Detect experimental JPEG XL (`cjxl` / FFmpeg `libjxl`) and AVIF (`avifenc` / FFmpeg `libaom-av1`)
+    encoders while enforcing lossless `PNG` for canonical `clips/` and `thumbnails/`."""
+    cjxl_bin = which_fn("cjxl") if callable(which_fn) else None
+    avifenc_bin = which_fn("avifenc") if callable(which_fn) else None
+    ffmpeg_bin = which_fn("ffmpeg") if callable(which_fn) else None
+    has_ff_jxl = False
+    has_ff_avif = False
+    if ffmpeg_bin:
+        try:
+            proc = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-encoders"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+            )
+            combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+            has_ff_jxl = bool(re.search(r"\blibjxl\b", combined))
+            has_ff_avif = bool(re.search(r"\blibaom-av1\b", combined))
+        except (OSError, subprocess.SubprocessError):
+            has_ff_jxl = False
+            has_ff_avif = False
+    return {
+        "lossless_clips_format": "PNG",
+        "lossless_thumbnails_format": "PNG",
+        "jxl": {
+            "available": bool(cjxl_bin) or has_ff_jxl,
+            "cjxl_path": cjxl_bin,
+            "ffmpeg_libjxl": has_ff_jxl,
+            "preferred_backend": "cjxl" if cjxl_bin else ("ffmpeg:libjxl" if has_ff_jxl else None),
+        },
+        "avif": {
+            "available": bool(avifenc_bin) or has_ff_avif,
+            "avifenc_path": avifenc_bin,
+            "ffmpeg_libaom_av1": has_ff_avif,
+            "preferred_backend": "avifenc" if avifenc_bin else ("ffmpeg:libaom-av1" if has_ff_avif else None),
+        },
+    }
+
+
+def build_experimental_image_export_cmd(
+    src_png: str | Path,
+    out_path: str | Path,
+    *,
+    fmt: str = "jxl",
+    quality: int = 90,
+    which_fn: Callable[[str], str | None] = shutil.which,
+) -> list[str]:
+    """Build an experimental JPEG XL (`jxl`) or `avif` still/plate export command while strictly
+    blocking overwrites inside canonical lossless `clips/` or `thumbnails/` directories."""
+    out_p = Path(out_path)
+    out_parts = {p.lower() for p in out_p.parts}
+    if "clips" in out_parts or "thumbnails" in out_parts:
+        raise ValueError(
+            f"Canonical clips/ and thumbnails/ MUST remain lossless PNG; refusing experimental {fmt!r} export to {out_p}"
+        )
+    f_norm = str(fmt or "jxl").strip().lower()
+    q = max(1, min(100, int(quality)))
+    safe_src = audio_master._safe_ffmpeg_io_path(src_png, label="src_png")
+    safe_out = audio_master._safe_ffmpeg_io_path(out_p, label="out_path")
+    if f_norm == "jxl":
+        cjxl_bin = which_fn("cjxl") if callable(which_fn) else None
+        if cjxl_bin:
+            return [cjxl_bin, safe_src, safe_out, "-q", str(q)]
+        return ["ffmpeg", "-y", "-i", safe_src, "-c:v", "libjxl", "-distance", "1.0", safe_out]
+    if f_norm == "avif":
+        avifenc_bin = which_fn("avifenc") if callable(which_fn) else None
+        if avifenc_bin:
+            return [avifenc_bin, "-q", str(q), safe_src, safe_out]
+        crf = max(0, min(63, int(round((100 - q) * 0.63))))
+        return [
+            "ffmpeg", "-y", "-i", safe_src,
+            "-c:v", "libaom-av1", "-still-picture", "1", "-crf", str(crf), "-b:v", "0", safe_out,
+        ]
+    raise ValueError(f"Unsupported experimental image format {fmt!r}; expected 'jxl' or 'avif'")
 
 
 def _manim_quality_spec(mode: str) -> tuple[str, int]:

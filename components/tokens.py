@@ -94,9 +94,10 @@ def alpha_composite_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
 WCAG_AA_NORMAL = 4.5
 WCAG_AA_LARGE = 3.0
 
-# APCA-W3 (0.0.98G-4g / WCAG 3.0 perceptual lightness contrast) thresholds
-APCA_LC_BODY = 60.0    # Body text & standard labels (|Lc| >= 60)
-APCA_LC_LARGE = 45.0   # Large titles, display metrics & prominent UI accents (|Lc| >= 45)
+# APCA-W3 (0.0.98G-4g / WCAG 3.0 Working Draft perceptual lightness contrast) thresholds
+APCA_LC_FLUENT_BODY = 75.0  # Fluent body copy & long-form reading (|Lc| >= 75)
+APCA_LC_BODY = 60.0         # Body text & standard labels (|Lc| >= 60)
+APCA_LC_LARGE = 45.0        # Large titles, display metrics & prominent UI accents (|Lc| >= 45)
 _APCA_SRCO = 0.2126729
 _APCA_SGCO = 0.7151522
 _APCA_SBCO = 0.0721750
@@ -145,9 +146,11 @@ def apca_contrast(fg: str, bg: str) -> float:
     return apca_contrast_rgb(hex_to_rgb(fg), hex_to_rgb(bg))
 
 
-def apca_contrast_ok(fg: str, bg: str, large: bool = False) -> bool:
-    """Return True if (fg, bg) meets APCA WCAG 3.0 contrast (|Lc| >= 60 body, >= 45 large)."""
-    return abs(apca_contrast(fg, bg)) >= (APCA_LC_LARGE if large else APCA_LC_BODY)
+def apca_contrast_ok(fg: str, bg: str, large: bool = False, *, fluent: bool = False) -> bool:
+    """Return True if (fg, bg) meets APCA WCAG 3.0 contrast
+    (|Lc| >= 75 fluent body, >= 60 body, >= 45 large titles)."""
+    threshold = APCA_LC_LARGE if large else (APCA_LC_FLUENT_BODY if fluent else APCA_LC_BODY)
+    return abs(apca_contrast(fg, bg)) >= threshold
 
 
 def wcag_ok(fg: str, bg: str, large: bool = False) -> bool:
@@ -155,9 +158,9 @@ def wcag_ok(fg: str, bg: str, large: bool = False) -> bool:
     return contrast_ratio(fg, bg) >= (WCAG_AA_LARGE if large else WCAG_AA_NORMAL)
 
 
-def contrast_ok(fg: str, bg: str, large: bool = False) -> bool:
+def contrast_ok(fg: str, bg: str, large: bool = False, *, fluent: bool = False) -> bool:
     """Return True if (fg, bg) satisfies BOTH WCAG 2.2 AA and APCA (WCAG 3.0)."""
-    return wcag_ok(fg, bg, large=large) and apca_contrast_ok(fg, bg, large=large)
+    return wcag_ok(fg, bg, large=large) and apca_contrast_ok(fg, bg, large=large, fluent=fluent)
 
 
 INDIGO = "#4B0082"
@@ -270,6 +273,73 @@ def best_text_color(bg_hex: str, candidates: tuple[str, ...] = ("#FFFFFF", "#0B0
     return max(candidates, key=lambda fg: (abs(apca_contrast(fg, bg_hex)), contrast_ratio(fg, bg_hex)))
 
 
+WCAG_30_STANDARDS = SimpleNamespace(
+    spec="W3C WCAG 3.0 Working Draft",
+    paired_baseline="W3C WCAG 2.2 AA",
+    contrast_method="APCA-W3 (0.0.98G-4g)",
+    apca_lc_large=APCA_LC_LARGE,
+    apca_lc_body=APCA_LC_BODY,
+    apca_lc_fluent_body=APCA_LC_FLUENT_BODY,
+    min_font_size_pt=MIN_FONT_SIZE,
+    min_hierarchy_step_pt=SCALE_HIERARCHY.min_font_step,
+    clear_hierarchy_rule="Primary > Secondary",
+    safe_zone_standard=SAFE_ZONES.standard,
+    safe_margin_ratio=EBU_R95_SIDE_MARGIN_RATIO,
+    safe_width_ratio=EBU_R95_TITLE_SAFE_RATIO,
+)
+
+WCAG_30_COGNITIVE_BUDGET = SimpleNamespace(
+    max_focal_groups=3,
+    max_cards_per_row=3,
+    max_lines_per_caption=2,
+    max_caption_cps=17.0,
+    max_words_per_headline=9,
+    min_primary_to_secondary_step_pt=SCALE_HIERARCHY.min_font_step,
+    primary_spatial_ratio=SCALE_HIERARCHY.primary_ratio,
+    secondary_spatial_ratio=SCALE_HIERARCHY.secondary_ratio,
+    safe_margin_ratio=EBU_R95_SIDE_MARGIN_RATIO,
+    safe_width_ratio=EBU_R95_TITLE_SAFE_RATIO,
+)
+
+
+def validate_wcag30_hierarchy(
+    primary_size: int | float,
+    secondary_size: int | float,
+    *,
+    focal_groups: int = 1,
+    min_step: int = SCALE_HIERARCHY.min_font_step,
+    floor: int = MIN_FONT_SIZE,
+) -> dict[str, object]:
+    """Validate WCAG 3.0 Working Draft cognitive simplicity & clear mobile Primary > Secondary hierarchy."""
+    pri = float(primary_size)
+    sec = float(secondary_size)
+    step = max(2, int(min_step))
+    fl = max(1, int(floor))
+    groups = int(focal_groups)
+    violations: list[str] = []
+    if pri < fl:
+        violations.append(f"primary_size={pri:g}pt < mobile floor {fl}pt")
+    if sec < fl:
+        violations.append(f"secondary_size={sec:g}pt < mobile floor {fl}pt")
+    if pri < sec + step:
+        violations.append(
+            f"Primary > Secondary hierarchy violated: primary={pri:g}pt < secondary+step ({sec:g}+{step}pt)"
+        )
+    if groups < 1 or groups > WCAG_30_COGNITIVE_BUDGET.max_focal_groups:
+        violations.append(
+            f"focal_groups={groups} exceeds WCAG 3.0 cognitive budget [1..{WCAG_30_COGNITIVE_BUDGET.max_focal_groups}]"
+        )
+    return {
+        "ok": len(violations) == 0,
+        "standard": WCAG_30_STANDARDS.spec,
+        "primary_size": pri,
+        "secondary_size": sec,
+        "step_pt": round(pri - sec, 2),
+        "focal_groups": groups,
+        "violations": violations,
+    }
+
+
 def ensure_contrast(
     fg_hex: str,
     bg_hex: str,
@@ -277,15 +347,18 @@ def ensure_contrast(
     fallbacks: tuple[str, ...] = ("#FFFFFF", "#FFF7E6", "#0B0120"),
     *,
     require_apca: bool = True,
+    fluent: bool = False,
 ) -> str:
     """Return fg_hex if it satisfies WCAG 2.2 AA (4.5:1 normal, 3.0:1 large) AND APCA
-    (WCAG 3.0: |Lc| >= 60 body, |Lc| >= 45 large) on bg_hex, otherwise return the
-    highest-contrast compliant fallback colour."""
-    if wcag_ok(fg_hex, bg_hex, large=large) and (not require_apca or apca_contrast_ok(fg_hex, bg_hex, large=large)):
+    (WCAG 3.0: |Lc| >= 75 fluent body, >= 60 body, >= 45 large) on bg_hex, otherwise
+    return the highest-contrast compliant fallback colour."""
+    if wcag_ok(fg_hex, bg_hex, large=large) and (
+        not require_apca or apca_contrast_ok(fg_hex, bg_hex, large=large, fluent=fluent)
+    ):
         return fg_hex
     cands = (fg_hex, *fallbacks)
     if require_apca:
-        passing = [c for c in cands if contrast_ok(c, bg_hex, large=large)]
+        passing = [c for c in cands if contrast_ok(c, bg_hex, large=large, fluent=fluent)]
         if passing:
             return max(passing, key=lambda fg: (abs(apca_contrast(fg, bg_hex)), contrast_ratio(fg, bg_hex)))
     return best_text_color(bg_hex, candidates=cands)
@@ -374,11 +447,12 @@ def text_color(
     bg: str = C.BG,
     large: bool = False,
     *,
+    fluent: bool = False,
     fallbacks: tuple[str, ...] = TEXT_COLOR_FALLBACKS,
 ) -> str:
     """Ensure a text colour meets BOTH WCAG 2.2 AA (>= 4.5:1 normal, >= 3.0:1 large)
-    AND APCA (|Lc| >= 60 body text, |Lc| >= 45 large titles) on bg."""
-    return ensure_contrast(color, bg, large=large, fallbacks=fallbacks, require_apca=True)
+    AND APCA (|Lc| >= 75 fluent body, >= 60 body text, >= 45 large titles) on bg."""
+    return ensure_contrast(color, bg, large=large, fallbacks=fallbacks, require_apca=True, fluent=fluent)
 
 
 def safe_ui_opacity(fg_hex: str, bg_hex: str, opacity: float) -> float:
