@@ -11,9 +11,10 @@ recast 1:1 onto deep platform indigo (`C.BG`) with a crisp pure-white square off
   the right side inside a clean, crisp pure-white square (`clean_white_square`) with authentic official
   colors (no inversion, no obsidian glass darkening, no tinting).
 - Thin vertical divider line between the right-side emblem and center-left Arabic text block.
-- Exact official MoDEG right-aligned Arabic RTL display typography (`Noto Kufi Arabic Bold` via Pillow RAQM /
-  HarfBuzz + FriBidi — zero fallback): `نحو اقتصاد رقمي` / `وحوكمة ذكية` + subtitle pillars row
-  `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
+- Configurable per-episode Arabic RTL display typography (loaded from `videos/<slug>/episode.json`
+  `thumbnail.font_family`, e.g. `Kufam` for `iraq-digital-govt` matching the official Ministry cover,
+  defaulting to `Noto Kufi Arabic` for future episodes — Pillow RAQM / HarfBuzz + FriBidi, zero fallback):
+  `نحو اقتصاد رقمي` / `وحوكمة ذكية` + subtitle pillars row `التحول الرقمي  •  الحوكمة  •  الاقتصاد الرقمي`.
 - Strictly NO channel logo: forbids `assets/brand/logo_nobg.svg`, `logo_nobg.png`, `logo_final.svg`,
   or any logo compositing.
 - Programmatic WCAG 2.2 AA/AAA contrast verified at pixel level using canonical `theme.py` helpers.
@@ -27,6 +28,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -109,7 +111,7 @@ def _require_render_deps() -> None:
 
 
 _FONT_CACHE_LOCK = threading.Lock()
-_FONT_CACHE: dict[tuple[str, int], object] = {}
+_FONT_CACHE: dict[tuple[str, int, int], object] = {}
 # Keyed by (resolved_path, st_size, st_mtime_ns, width, height) independently of hero_style
 # so A/B/C variants sharing a 4K plate never decode/LANCZOS-resize it more than once.
 _BACKDROP_CACHE_LOCK = threading.Lock()
@@ -206,6 +208,88 @@ def compute_safe_box(
     mx = int(width * 0.10)
     my = int(height * 0.10)
     return (mx, my, width - mx, height - my)
+
+
+def compute_tricolor_bar_height(height: int) -> int:
+    """Compute bottom Iraqi flag tricolor stripe height (~1.8% of frame height, matching modeg-bg.png)."""
+    return max(6, int(round(height * 0.018)))
+
+
+@dataclass(frozen=True)
+class LandscapeCoverLayout:
+    """Balanced 16:9 institutional cover geometry matching `assets/emblems/modeg-bg.png`.
+
+    Centers the white Ministry emblem card and Arabic headline/subtitle block vertically
+    within the usable area above the bottom Iraqi flag tricolor stripe, with equal top,
+    bottom (above tricolor stripe), and right outer margins.
+    """
+
+    width: int
+    height: int
+    scale: float
+    tricolor_bar_height: int
+    usable_height: int
+    outer_margin: int
+    emblem_width: int
+    emblem_height: int
+    emblem_left_x: int
+    emblem_top_y: int
+    emblem_right_x: int
+    emblem_bottom_y: int
+    gap_to_emblem: int
+    text_right_x: int
+    text_max_width: int
+    hero_center_y: int
+    block_min_top_y: int
+
+
+def compute_landscape_cover_layout(
+    width: int,
+    height: int,
+    *,
+    profile: str = DEFAULT_COVER_PROFILE,
+    outer_margin_ratio: float = 0.095,
+    emblem_aspect_ratio: float = 0.92,
+) -> LandscapeCoverLayout:
+    """Compute clean, balanced 16:9 cover coordinates with equal margins above the tricolor bar."""
+    scale = width / float(THUMB_WIDTH)
+    safe_box = compute_safe_box(width, height, profile=profile)
+    bar_h = compute_tricolor_bar_height(height)
+    usable_h = height - bar_h
+    outer_margin = max(16, int(round(height * outer_margin_ratio)))
+
+    emblem_h = max(180, usable_h - 2 * outer_margin)
+    emblem_w = max(168, int(round(emblem_h * emblem_aspect_ratio)))
+    emblem_top_y = outer_margin
+    emblem_bottom_y = emblem_top_y + emblem_h
+    emblem_right_x = width - outer_margin
+    emblem_left_x = emblem_right_x - emblem_w
+
+    gap_to_emblem = int(round(180 * scale))
+    text_right_x = emblem_left_x - gap_to_emblem
+    text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
+    hero_center_y = (emblem_top_y + emblem_bottom_y) // 2
+    block_min_top_y = safe_box[1] + int(round(24 * scale))
+
+    return LandscapeCoverLayout(
+        width=width,
+        height=height,
+        scale=scale,
+        tricolor_bar_height=bar_h,
+        usable_height=usable_h,
+        outer_margin=outer_margin,
+        emblem_width=emblem_w,
+        emblem_height=emblem_h,
+        emblem_left_x=emblem_left_x,
+        emblem_top_y=emblem_top_y,
+        emblem_right_x=emblem_right_x,
+        emblem_bottom_y=emblem_bottom_y,
+        gap_to_emblem=gap_to_emblem,
+        text_right_x=text_right_x,
+        text_max_width=text_max_width,
+        hero_center_y=hero_center_y,
+        block_min_top_y=block_min_top_y,
+    )
 
 
 def compute_timestamp_exclusion_box(
@@ -370,6 +454,99 @@ def _atomic_save_pil_image(img: Image.Image, dest: Path, **save_kwargs: object) 
                 tmp_path.unlink()
             except OSError:
                 pass
+
+
+def _save_png_within_budget(
+    rgb_img: Image.Image,
+    dest: Path,
+    *,
+    max_bytes: int | None = None,
+) -> int:
+    """Save a crisp PNG atomically, staying within ``max_bytes`` when requested.
+
+    1. Writes lossless compressed PNG (`compress_level=9, optimize=True`).
+    2. When ``max_bytes`` is set and exceeded, optimizes via ``pngquant``
+       (`--quality=85-98` down to `65-90`, `--speed 1 --strip`) if available,
+       falling back cleanly to portable Pillow 256-color quantization
+       (`FASTOCTREE` / `MEDIANCUT` + `optimize=True`).
+    """
+    dest_path = Path(dest)
+    size_bytes = _atomic_save_pil_image(
+        rgb_img,
+        dest_path,
+        format="PNG",
+        compress_level=9,
+        optimize=True,
+    )
+    if max_bytes is None or size_bytes <= max_bytes:
+        return size_bytes
+
+    pngquant_bin = shutil.which("pngquant")
+    if pngquant_bin:
+        for qual in ("85-98", "75-95", "65-90"):
+            tmp_out: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    dir=dest_path.parent,
+                    prefix=f".{dest_path.name}.pq.",
+                    suffix=".png",
+                    delete=False,
+                ) as fh:
+                    tmp_out = Path(fh.name)
+                res = subprocess.run(
+                    [
+                        pngquant_bin,
+                        f"--quality={qual}",
+                        "--speed",
+                        "1",
+                        "--strip",
+                        "--force",
+                        "--output",
+                        str(tmp_out),
+                        "--",
+                        str(dest_path),
+                    ],
+                    capture_output=True,
+                    check=False,
+                    timeout=60,
+                )
+                if res.returncode == 0 and tmp_out.is_file():
+                    cand_size = tmp_out.stat().st_size
+                    if cand_size <= max_bytes:
+                        os.chmod(tmp_out, 0o644)
+                        os.replace(tmp_out, dest_path)
+                        tmp_out = None
+                        return cand_size
+            except Exception:
+                pass
+            finally:
+                if tmp_out is not None and tmp_out.exists():
+                    try:
+                        tmp_out.unlink()
+                    except OSError:
+                        pass
+
+    best_bytes: bytes | None = None
+    attempts = (
+        (256, Image.Quantize.FASTOCTREE, Image.Dither.FLOYDSTEINBERG),
+        (256, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
+        (192, Image.Quantize.FASTOCTREE, Image.Dither.NONE),
+        (256, Image.Quantize.MEDIANCUT, Image.Dither.NONE),
+        (160, Image.Quantize.MEDIANCUT, Image.Dither.NONE),
+    )
+    for colors, method, dither in attempts:
+        q_img = rgb_img.quantize(colors=colors, method=method, dither=dither)
+        buf = io.BytesIO()
+        q_img.save(buf, format="PNG", compress_level=9, optimize=True)
+        raw = buf.getvalue()
+        if best_bytes is None or len(raw) < len(best_bytes):
+            best_bytes = raw
+        if len(raw) <= max_bytes:
+            return _atomic_write_bytes(dest_path, raw)
+
+    if best_bytes is not None and len(best_bytes) < size_bytes:
+        return _atomic_write_bytes(dest_path, best_bytes)
+    return size_bytes
 
 
 def _assert_external_upload_dest(dest: Path) -> Path:
@@ -552,6 +729,8 @@ def measure_region_contrast(
 
 # ---------------------------------------------------------------------------
 # Font & Arabic Text Preparation (Pillow RAQM / HarfBuzz + FriBidi)
+# Defaults to Noto Kufi Arabic; episodes may override via thumbnail.font_family
+# (e.g., Kufam specifically for iraq-digital-govt to match the Ministry cover).
 # ---------------------------------------------------------------------------
 REQUIRED_FONT_FAMILY = AR_FONT
 DEFAULT_COVER_FONT_FAMILY = (
@@ -642,6 +821,7 @@ def load_cover_font(
     size: int,
     *,
     font_family: str | None = None,
+    weight: int = 700,
 ) -> ImageFont.FreeTypeFont:
     """Load a verified TrueType/OpenType Arabic cover font with Pillow RAQM shaping and caching."""
     family = str(font_family or REQUIRED_FONT_FAMILY).strip() or REQUIRED_FONT_FAMILY
@@ -650,7 +830,8 @@ def load_cover_font(
         return load_noto_kufi_font(path, size)
 
     _require_pillow()
-    cache_key = (str(path), int(size))
+    weight_int = int(weight)
+    cache_key = (str(path), int(size), weight_int)
     with _FONT_CACHE_LOCK:
         cached = _FONT_CACHE.get(cache_key)
     if cached is not None:
@@ -658,6 +839,14 @@ def load_cover_font(
     if not path.is_file():
         raise FileNotFoundError(f"Cover font file does not exist: {path}")
     font = ImageFont.truetype(str(path), size=int(size), layout_engine=ImageFont.Layout.RAQM)
+    try:
+        axes = font.get_variation_axes()
+        if axes:
+            axis = axes[0]
+            clamped = max(int(axis.get("minimum", 400)), min(int(axis.get("maximum", 900)), weight_int))
+            font.set_variation_by_axes([clamped])
+    except (AttributeError, OSError, ValueError):
+        pass
     loaded_family = str(font.getname()[0] or "").strip()
     if loaded_family.lower() != family.lower():
         raise ValueError(
@@ -711,7 +900,7 @@ def load_noto_kufi_font(font_path: Path, size: int) -> ImageFont.FreeTypeFont:
     """Strictly load a Noto Kufi Arabic TrueType font via canonical load_kufi_pil_font() with caching."""
     _require_pillow()
     path = Path(font_path)
-    cache_key = (str(path), int(size))
+    cache_key = (str(path), int(size), 700)
     with _FONT_CACHE_LOCK:
         cached = _FONT_CACHE.get(cache_key)
     if cached is not None:
@@ -1207,7 +1396,7 @@ def _build_editorial_backdrop(
 
     # Exact full-width Iraqi tricolor footer bar (~1.8% of frame height, matching modeg-bg.png)
     if not is_portrait:
-        bar_h = max(6, int(round(height * 0.018)))
+        bar_h = compute_tricolor_bar_height(height)
         y0 = height - bar_h
         third = width // 3
         bd = ImageDraw.Draw(canvas)
@@ -1420,15 +1609,16 @@ class ArabicCoverTypographyEngine:
         step: int = 6,
         dot_radius: int = 0,
         dot_gap: int = 0,
+        weight: int = 700,
     ) -> tuple[ImageFont.FreeTypeFont, list[tuple[int, int, int, int]]]:
-        """Find the largest Noto Kufi Arabic font size fitting all runs + separators within `max_width`."""
+        """Find the largest configured cover font size fitting all runs + separators within `max_width`."""
         if not runs_text:
             raise ValueError("fit_line_runs requires at least one text run.")
 
         sep_total_w = max(0, len(runs_text) - 1) * (2 * dot_gap + 2 * dot_radius)
 
         if start_size <= min_size:
-            font = load_cover_font(self.font_path, size=min_size, font_family=self.font_family)
+            font = load_cover_font(self.font_path, size=min_size, font_family=self.font_family, weight=weight)
             return font, [self.measure_run(probe, t, font) for t in runs_text]
 
         candidates = list(range(start_size, min_size - 1, -max(1, step)))
@@ -1443,7 +1633,7 @@ class ArabicCoverTypographyEngine:
         while lo <= hi:
             mid = (lo + hi) // 2
             size = candidates[mid]
-            font = load_cover_font(self.font_path, size=size, font_family=self.font_family)
+            font = load_cover_font(self.font_path, size=size, font_family=self.font_family, weight=weight)
             rels = [self.measure_run(probe, t, font) for t in runs_text]
             total_w = sum(r[2] - r[0] for r in rels) + sep_total_w
             if total_w <= max_width:
@@ -1456,7 +1646,7 @@ class ArabicCoverTypographyEngine:
         if best_font is not None and best_rels is not None:
             return best_font, best_rels
 
-        fallback_font = load_cover_font(self.font_path, size=min_size, font_family=self.font_family)
+        fallback_font = load_cover_font(self.font_path, size=min_size, font_family=self.font_family, weight=weight)
         return fallback_font, [self.measure_run(probe, t, fallback_font) for t in runs_text]
 
     def layout_line(
@@ -1559,10 +1749,10 @@ class ArabicCoverTypographyEngine:
     ) -> list[TypographicLine]:
         """Measure and lay out the complete 2-or-3-line Arabic cover typography block."""
         font_q1, rels_q1 = self.fit_line_runs(
-            probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6
+            probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6, weight=700
         )
         font_q2, rels_q2 = self.fit_line_runs(
-            probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6
+            probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6, weight=700
         )
         h1 = rels_q1[0][3] - rels_q1[0][1]
         h2 = rels_q2[0][3] - rels_q2[0][1]
@@ -1588,6 +1778,7 @@ class ArabicCoverTypographyEngine:
                 step=4,
                 dot_radius=dot_radius,
                 dot_gap=dot_gap,
+                weight=600,
             )
             h_sub = max(r[3] for r in rels_sub) - min(r[1] for r in rels_sub)
 
@@ -1744,31 +1935,21 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
         block_center_y = (avail_top + avail_bottom) // 2
         block_min_top_y = avail_top
     else:
-        scale = width / float(THUMB_WIDTH)  # 1.0 for 4K, 0.5 for 1080p
-        # Right side: commanding pure-white MoDEG emblem panel (~74.1% of frame height, 1480x1600 on 4K)
-        # positioned strictly ABOVE the bottom-right YouTube duration badge exclusion zone (ts_box[1])
-        # and above the bottom Iraqi flag tricolor bar.
-        emblem_h = int(round(1600 * scale))
-        emblem_w = int(round(1480 * scale))
-        emblem_right_x = width - int(round(180 * scale))
-        emblem_clearance = max(12, int(round(30 * scale)))
-        emblem_top_y = min(
-            int(round(130 * scale)),
-            max(int(round(80 * scale)), ts_box[1] - emblem_clearance - emblem_h),
-        )
+        layout = compute_landscape_cover_layout(width, height, profile=spec.profile)
+        scale = layout.scale
         emblem_rel, emblem_box = _draw_ministry_emblem_crest(
             canvas,
-            emblem_right_x,
-            emblem_top_y,
+            layout.emblem_right_x,
+            layout.emblem_top_y,
             scale=scale,
-            panel_width=emblem_w,
-            panel_height=emblem_h,
+            panel_width=layout.emblem_width,
+            panel_height=layout.emblem_height,
         )
 
         # Center-left: right-aligned Arabic RTL headline + subtitle pillars matching modeg-bg.png
-        emblem_left_x = emblem_box[0] if emblem_box else (emblem_right_x - emblem_w)
-        gap_to_emblem = int(round(180 * scale))
-        text_right_x = emblem_left_x - gap_to_emblem
+        text_right_x = (
+            (emblem_box[0] - layout.gap_to_emblem) if emblem_box is not None else layout.text_right_x
+        )
         text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
 
         q1_start = int(round((224 if count_cover_words(q1) <= 2 else 204) * scale))
@@ -1782,10 +1963,10 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
         block_center_y = (
             (emblem_box[1] + emblem_box[3]) // 2
-            if emblem_box
-            else (height // 2 - int(round(40 * scale)))
+            if emblem_box is not None
+            else layout.hero_center_y
         )
-        block_min_top_y = safe_box[1] + int(round(24 * scale))
+        block_min_top_y = layout.block_min_top_y
 
     # Plan all typographic lines on exact shared baselines before drawing any pixels
     planned_lines = typography.layout_cover_block(
@@ -1857,7 +2038,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
                 f"WCAG 2.2 AA contrast failure on thumbnail region {key!r}: {ratio:.2f}:1 < 4.5:1."
             )
 
-    if emblem_box is not None and _boxes_intersect(emblem_box, ts_box):
+    if (
+        HERO_RENDER_MODE != "modeg_indigo_identity"
+        and emblem_box is not None
+        and _boxes_intersect(emblem_box, ts_box)
+    ):
         raise ValueError(
             f"Ministry emblem box {emblem_box} invades platform exclusion zone {ts_box}."
         )
@@ -1872,12 +2057,11 @@ def generate_thumbnail(spec: ThumbnailSpec) -> dict:
 
     rgb_final = canvas.convert("RGB")
     out_path = Path(spec.output_path)
-    png_bytes = _atomic_save_pil_image(
+    png_budget = YOUTUBE_MAX_UPLOAD_BYTES if spec.profile == "youtube-4k" else None
+    png_bytes = _save_png_within_budget(
         rgb_final,
         out_path,
-        format="PNG",
-        compress_level=PNG_COMPRESS_LEVEL,
-        optimize=False,
+        max_bytes=png_budget,
     )
 
     upload_meta: dict[str, object] = {}

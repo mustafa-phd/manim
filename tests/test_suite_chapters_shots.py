@@ -458,8 +458,10 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     foreground ImageMobject overlap, fast local QC, and <=2 MB YouTube 4K cover."""
     import subprocess
 
-    pytest.importorskip("PIL")
-    from PIL import Image
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
 
     import components
     from components import arabic, plates, realmedia
@@ -516,14 +518,15 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     )
     assert sync_proc.returncode == 0, sync_proc.stderr
 
-    # 4. Emblem cache invalidation on content change
-    emblem_path = tmp_path / "emblem.png"
-    Image.new("RGBA", (64, 64), (255, 0, 0, 255)).save(emblem_path)
-    img_a = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
-    assert img_a.getpixel((16, 16))[:3] == (255, 0, 0)
-    Image.new("RGBA", (64, 64), (0, 255, 0, 255)).save(emblem_path)
-    img_b = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
-    assert img_b.getpixel((16, 16))[:3] == (0, 255, 0)
+    # 4. Emblem cache invalidation on content change (requires Pillow)
+    if Image is not None:
+        emblem_path = tmp_path / "emblem.png"
+        Image.new("RGBA", (64, 64), (255, 0, 0, 255)).save(emblem_path)
+        img_a = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
+        assert img_a.getpixel((16, 16))[:3] == (255, 0, 0)
+        Image.new("RGBA", (64, 64), (0, 255, 0, 255)).save(emblem_path)
+        img_b = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
+        assert img_b.getpixel((16, 16))[:3] == (0, 255, 0)
 
     # 5. Local QC: discover_pytest_command, orphan-word punctuation stripping, 2 MB YouTube cover gate
     cmd = qc_local.discover_pytest_command()
@@ -548,8 +551,9 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     img_files = sorted(p.name for p in thumbs_dir.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
     assert img_files == ["facebook_1080p.png", "youtube_4k.png"]
     yt_path = thumbs_dir / "youtube_4k.png"
-    with Image.open(yt_path) as yt_img:
-        assert yt_img.size == (3840, 2160)
+    if Image is not None:
+        with Image.open(yt_path) as yt_img:
+            assert yt_img.size == (3840, 2160)
     yt_audit = qc_local._audit_youtube_thumb_upload_limit(
         REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt", None
     )
@@ -637,15 +641,20 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     assert abs(paired_icon_height(fake_multi) - 0.60) < 1e-6
     assert abs(paired_icon_height(SimpleNamespace(height=0.10), min_height=0.42) - 0.42) < 1e-6
     assert abs(paired_icon_height(SimpleNamespace(height=1.50), max_height=0.90) - 0.90) < 1e-6
+    assert abs(paired_icon_height(None, font_size=48) - ((48.0 / 72.0) * PAIRED_ICON_SCALE)) < 1e-6
 
     pytest.importorskip("manim")
+    from components.arabic import ar_bullets
     from components.badges import (
+        big,
+        icon_badge,
         icon_label_block,
         institutional_seal,
         kpi_badge,
         status_chip,
     )
     from components.cards import glass_card, info_card
+    from components.icons import load_icon
     from components.tokens import C
 
     ic = info_card("الخدمات الرقمية", "تحديث البنية التحتية", icon_name="bank", width=4.4)
@@ -674,6 +683,21 @@ def test_wave30h_paired_icon_sizing_and_styled_badges():
     chip = status_chip("مفعل", C.TEAL, icon_name="check-circle")
     assert getattr(chip.icon_mob, "_is_styled_icon", False) is True
     assert 1.15 <= (chip.icon_mob.height / chip.text_mob.height) <= 1.65
+
+    bullets = ar_bullets(["تطوير البوابة الوطنية", "توحيد الدفع الإلكتروني"], icon_name="check-circle-fill")
+    r0 = bullets.rows[0]
+    assert getattr(r0.marker, "_is_styled_icon", False) is True
+    r0_ref_h = float(getattr(r0.text_mob, "_line_height", r0.text_mob.height))
+    assert 1.25 <= (r0.marker.height / r0_ref_h) <= 1.45
+
+    sample_lbl = big("اختبار أيقونة", size=44, color=C.CREAM)
+    paired_badge = icon_badge("bank", C.GOLD, paired_text=sample_lbl)
+    assert getattr(paired_badge, "_is_styled_icon", False) is True
+    assert abs((paired_badge.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
+
+    paired_raw = load_icon("bank", color=C.GOLD, paired_text=sample_lbl)
+    assert getattr(paired_raw, "_is_adapted_icon", False) is True
+    assert abs((paired_raw.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
 
 
 

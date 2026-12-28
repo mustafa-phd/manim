@@ -714,6 +714,7 @@ def load_icon(
     duotone: bool = False,
     enforce_wcag: bool = True,
     secondary_fallbacks: tuple[str, ...] | None = None,
+    paired_text=None,
 ):
     """Load a bundled SVG icon from bootstrap/fa_pro/material as an adapted Manim SVGMobject.
 
@@ -806,8 +807,13 @@ def load_icon(
             if contrast_ratio(alpha_composite_hex(col_hex, bg, op), bg) < WCAG_AA_LARGE:
                 layer.set_fill(fallback_sec, opacity=1.0).set_stroke(width=0)
 
-    mob.scale_to_fit_height(height)
-    eff_max_w = float(max_width) if max_width is not None else float(height) * 1.30
+    eff_height = (
+        paired_icon_height(paired_text, max_height=max_width)
+        if paired_text is not None
+        else float(height)
+    )
+    mob.scale_to_fit_height(eff_height)
+    eff_max_w = float(max_width) if max_width is not None else float(eff_height) * 1.30
     if float(mob.width) > eff_max_w and float(mob.width) > 1e-6:
         mob.scale_to_fit_width(eff_max_w)
     mob._is_adapted_icon = True
@@ -821,15 +827,19 @@ def paired_icon_height(
     scale: float = PAIRED_ICON_SCALE,
     min_height: float = 0.42,
     max_height: float | None = None,
+    font_size: float | None = None,
 ) -> float:
     """Compute styled icon/badge height sized 1/3 larger (`4/3 ~= 1.33x`) than paired text.
 
-    Accepts a Manim text mobject (single-line or multi-line wrapped VGroup) or a numeric
-    line height, and clamps the result cleanly within `[min_height, max_height]` so icons
-    never collide or overflow card/safe-area bounds. Headless-safe (zero Manim import).
+    Accepts a Manim text mobject (single-line or multi-line wrapped VGroup), a numeric
+    line height, or `font_size` (points), and clamps the result cleanly within
+    `[min_height, max_height]` so icons never collide or overflow card/safe-area bounds.
+    Headless-safe (zero Manim import).
     """
     if isinstance(text_mobj, (int, float)) and not isinstance(text_mobj, bool):
         base_h = float(text_mobj)
+    elif text_mobj is None:
+        base_h = (float(font_size) / 72.0) if (font_size is not None and float(font_size) > 0) else 0.0
     else:
         line_h = getattr(text_mobj, "_line_height", None)
         if line_h is not None and float(line_h) > 0:
@@ -838,6 +848,10 @@ def paired_icon_height(
             base_h = max(float(getattr(sub, "height", 0.0)) for sub in text_mobj.submobjects)
         else:
             base_h = float(getattr(text_mobj, "height", 0.0))
+        if base_h <= 0.0:
+            eff_pt = font_size or getattr(text_mobj, "_effective_font_size", None) or getattr(text_mobj, "font_size", None)
+            if eff_pt is not None and float(eff_pt) > 0:
+                base_h = float(eff_pt) / 72.0
     if base_h <= 0.0:
         base_h = 0.45
     target = base_h * float(scale)

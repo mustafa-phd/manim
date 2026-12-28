@@ -10,7 +10,7 @@
   "emblem_style": "clean_white_square",
   "divider_lines": 1,
   "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-  "output_bytes": 4395830,
+  "output_bytes": 1908776,
   "width": 3840,
   "height": 2160,
   "aspect_ratio": "16:9",
@@ -18,15 +18,15 @@
   "has_channel_logo": false,
   "ministry_emblem": "assets/emblems/modeg-icon.jpg",
   "emblem_box": [
-    2180,
-    130,
-    3660,
-    1730
+    2061,
+    205,
+    3635,
+    1916
   ],
-  "emblem_height_ratio": 0.7407,
+  "emblem_height_ratio": 0.7921,
   "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-  "font_family": "Noto Kufi Arabic",
-  "font_file": "NotoKufiArabic-Bold.ttf",
+  "font_family": "Kufam",
+  "font_file": "Kufam[wght].ttf",
   "question_count": 2,
   "question_primary": "نحو اقتصاد رقمي",
   "question_secondary": "وحوكمة ذكية",
@@ -37,9 +37,9 @@
     "total": 5
   },
   "wcag_contrast": {
-    "question_primary": 14.13,
-    "question_secondary": 8.46,
-    "subtitle": 14.46
+    "question_primary": 14.3,
+    "question_secondary": 7.86,
+    "subtitle": 13.74
   },
   "safe_box": [
     384,
@@ -55,22 +55,22 @@
   ],
   "rendered_boxes": {
     "question_primary": [
-      396,
-      559,
-      2000,
-      799
+      414,
+      740,
+      1881,
+      945
     ],
     "question_secondary": [
-      617,
-      867,
-      2000,
-      1102
+      414,
+      1013,
+      1881,
+      1207
     ],
     "subtitle": [
-      424,
-      1206,
-      2000,
-      1302
+      390,
+      1311,
+      1881,
+      1381
     ]
   },
   "design_id": "variant_b",
@@ -89,7 +89,7 @@
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/youtube_4k.png",
-      "output_bytes": 4395830,
+      "output_bytes": 1908776,
       "width": 3840,
       "height": 2160,
       "aspect_ratio": "16:9",
@@ -97,15 +97,15 @@
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
       "emblem_box": [
-        2180,
-        130,
-        3660,
-        1730
+        2061,
+        205,
+        3635,
+        1916
       ],
-      "emblem_height_ratio": 0.7407,
+      "emblem_height_ratio": 0.7921,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-      "font_family": "Noto Kufi Arabic",
-      "font_file": "NotoKufiArabic-Bold.ttf",
+      "font_family": "Kufam",
+      "font_file": "Kufam[wght].ttf",
       "question_count": 2,
       "question_primary": "نحو اقتصاد رقمي",
       "question_secondary": "وحوكمة ذكية",
@@ -116,9 +116,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 14.13,
-        "question_secondary": 8.46,
-        "subtitle": 14.46
+        "question_primary": 14.3,
+        "question_secondary": 7.86,
+        "subtitle": 13.74
       },
       "safe_box": [
         384,
@@ -134,22 +134,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          396,
-          559,
-          2000,
-          799
+          414,
+          740,
+          1881,
+          945
         ],
         "question_secondary": [
-          617,
-          867,
-          2000,
-          1102
+          414,
+          1013,
+          1881,
+          1207
         ],
         "subtitle": [
-          424,
-          1206,
-          2000,
-          1302
+          390,
+          1311,
+          1881,
+          1381
         ]
       }
     },
@@ -165,7 +165,7 @@
       "emblem_style": "clean_white_square",
       "divider_lines": 1,
       "output_path": "videos/iraq-digital-govt/thumbnails/facebook_1080p.png",
-      "output_bytes": 1293857,
+      "output_bytes": 986949,
       "width": 1920,
       "height": 1080,
       "aspect_ratio": "16:9",
@@ -173,15 +173,15 @@
       "has_channel_logo": false,
       "ministry_emblem": "assets/emblems/modeg-icon.jpg",
       "emblem_box": [
-        1090,
-        65,
-        1830,
-        865
+        1030,
+        103,
+        1817,
+        958
       ],
-      "emblem_height_ratio": 0.7407,
+      "emblem_height_ratio": 0.7917,
       "ministry_emblem_banner": "assets/emblems/modeg-bg.png",
-      "font_family": "Noto Kufi Arabic",
-      "font_file": "NotoKufiArabic-Bold.ttf",
+      "font_family": "Kufam",
+      "font_file": "Kufam[wght].ttf",
       "question_count": 2,
       "question_primary": "نحو اقتصاد رقمي",
       "question_secondary": "وحوكمة ذكية",
@@ -192,9 +192,9 @@
         "total": 5
       },
       "wcag_contrast": {
-        "question_primary": 14.13,
-        "question_secondary": 8.43,
-        "subtitle": 15.26
+        "question_primary": 14.48,
+        "question_secondary": 8.05,
+        "subtitle": 13.74
       },
       "safe_box": [
         192,
@@ -210,22 +210,22 @@
       ],
       "rendered_boxes": {
         "question_primary": [
-          198,
-          281,
-          1000,
-          401
+          232,
+          373,
+          940,
+          471
         ],
         "question_secondary": [
-          308,
-          435,
-          1000,
-          552
+          230,
+          505,
+          940,
+          599
         ],
         "subtitle": [
-          251,
-          604,
-          1000,
-          650
+          196,
+          651,
+          940,
+          687
         ]
       }
     }
