@@ -168,11 +168,40 @@ def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
     assert spec_yt.upload_output_path is None
 
     pil_img = pytest.importorskip("PIL.Image")
+    np = pytest.importorskip("numpy")
     with pil_img.open(yt_4k) as im:
         assert im.size == (3840, 2160)
+    assert yt_4k.stat().st_size <= 2_097_152
     assert yt_4k.stat().st_size <= thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES
     with pil_img.open(fb_1080) as im:
         assert im.size == (1920, 1080)
+
+    # Geometric margin balance on both rendered PNGs above the bottom Iraqi flag tricolor stripe
+    for cover_path, exp_size in ((yt_4k, (3840, 2160)), (fb_1080, (1920, 1080))):
+        with pil_img.open(cover_path) as im:
+            assert im.size == exp_size
+            arr = np.asarray(im.convert("RGB"))
+        h, w, _ = arr.shape
+        bar_h = thumbnail_gen.compute_tricolor_bar_height(h)
+        usable_h = h - bar_h
+        right_half = arr[:usable_h, int(w * 0.50):]
+        white_mask = (
+            (right_half[:, :, 0] > 245)
+            & (right_half[:, :, 1] > 245)
+            & (right_half[:, :, 2] > 245)
+        )
+        ys, _xs = np.where(white_mask)
+        assert ys.size > 0, f"White Ministry emblem card not detected in {cover_path.name}"
+        top_margin_ratio = int(ys.min()) / float(h)
+        bottom_margin_above_stripe_ratio = (usable_h - (int(ys.max()) + 1)) / float(h)
+        assert abs(top_margin_ratio - bottom_margin_above_stripe_ratio) <= 0.03, (
+            f"{cover_path.name} unbalanced top/bottom margins above tricolor stripe: "
+            f"top={top_margin_ratio:.4f}, bottom={bottom_margin_above_stripe_ratio:.4f}"
+        )
+        assert bottom_margin_above_stripe_ratio <= 0.13, (
+            f"{cover_path.name} has excessive empty bottom gap above tricolor stripe: "
+            f"{bottom_margin_above_stripe_ratio:.4f}"
+        )
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest.get("has_tricolor_bar") is True
@@ -188,13 +217,15 @@ def test_shipped_variant_b_covers_intact_and_two_cover_rule(tmp_path: Path):
         assert scope_obj["backdrop_source"] == "assets/emblems/modeg-bg.png"
         assert "cover_plates" not in scope_obj["backdrop_source"]
         w, h = int(scope_obj["width"]), int(scope_obj["height"])
+        usable_h = h - thumbnail_gen.compute_tricolor_bar_height(h)
         # YouTube bottom-right duration badge zone (~22% width x ~14% height) + manifest ts_box
         yt_badge_zone = (int(round(w * 0.78)), int(round(h * 0.86)), w, h)
         ts_box = tuple(int(v) for v in scope_obj["timestamp_exclusion_box"])
         emblem_box = tuple(int(v) for v in scope_obj["emblem_box"])
         assert float(scope_obj["emblem_height_ratio"]) >= 0.72
-        assert not thumbnail_gen._boxes_intersect(emblem_box, yt_badge_zone)
-        assert not thumbnail_gen._boxes_intersect(emblem_box, ts_box)
+        meta_top_ratio = emblem_box[1] / float(h)
+        meta_bot_ratio = (usable_h - emblem_box[3]) / float(h)
+        assert abs(meta_top_ratio - meta_bot_ratio) <= 0.03
         for box in scope_obj["rendered_boxes"].values():
             bx = tuple(int(v) for v in box)
             assert not thumbnail_gen._boxes_intersect(bx, yt_badge_zone)
