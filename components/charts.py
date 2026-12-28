@@ -57,6 +57,62 @@ def _resolve_bar_scale_max(
     return max(max_data, 1.0)
 
 
+def _format_axis_value(val: float, is_percent: bool) -> str:
+    """Format a bar/axis numeric value without rounding non-integer decimals like 3.5% to 4%."""
+    rounded = round(float(val), 4)
+    num_str = str(int(rounded)) if float(rounded).is_integer() else f"{rounded:g}"
+    return f"{num_str}%" if is_percent else num_str
+
+
+def _parse_timeline_items(items, *, default_accent=None):
+    """Normalize timeline item specs (dict, tuple/list, or str) into `(tag, label, color)` tuples."""
+    parsed = []
+    for i, item in enumerate(items):
+        fallback_col = (
+            default_accent if (default_accent is not None and i == 0)
+            else _DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)]
+        )
+        if isinstance(item, dict):
+            parsed.append((item.get("tag"), item.get("label", ""), item.get("color", fallback_col)))
+        elif isinstance(item, (tuple, list)):
+            tag = item[0] if len(item) > 0 else None
+            lbl = item[1] if len(item) > 1 else ""
+            col = item[2] if len(item) > 2 else fallback_col
+            parsed.append((tag, lbl, col))
+        else:
+            parsed.append((None, str(item), fallback_col))
+    return parsed
+
+
+def _build_timeline_label(tag_txt, lbl_txt, node_col, *, max_width, tag_size, label_size, label_fg, buff=0.10, bg=C.BG, aligned_edge=None):
+    """Build a paired tag + Arabic label VGroup for a timeline milestone."""
+    text_parts = []
+    if tag_txt is not None and str(tag_txt).strip():
+        tag_str = str(tag_txt).strip()
+        tag_fg = _text_color(node_col, bg)
+        if all(ch.isdigit() or ch in ".-/%٪+ " for ch in tag_str):
+            text_parts.append(bignum(tag_str, size=tag_size, color=tag_fg, bg=bg))
+        else:
+            text_parts.append(
+                fit_arabic_text(
+                    tag_str, max_width=max_width, size=tag_size,
+                    color=tag_fg, bg=bg, max_lines=1, aligned_edge=RIGHT,
+                )
+            )
+    if lbl_txt:
+        text_parts.append(
+            fit_arabic_text(
+                str(lbl_txt), max_width=max_width, size=label_size,
+                color=label_fg, bg=bg, max_lines=2, aligned_edge=RIGHT,
+            )
+        )
+    if not text_parts:
+        return None
+    if aligned_edge is not None:
+        return VGroup(*text_parts).arrange(DOWN, buff=buff, aligned_edge=aligned_edge)
+    return VGroup(*text_parts).arrange(DOWN, buff=buff)
+
+
 def rtl_timeline_3d(
     milestones,
     width=10.4,
@@ -84,81 +140,27 @@ def rtl_timeline_3d(
     safe_tag_pt = max(MIN_FONT_SIZE, int(tag_size))
     label_fg = _text_color(C.CREAM, C.BG)
 
-    rail = Prism(
-        dimensions=[width, 0.16, depth],
-        fill_color=safe_track,
-        fill_opacity=1.0,
-        stroke_width=0,
-    )
+    rail = Prism(dimensions=[width, 0.16, depth], fill_color=safe_track, fill_opacity=1.0, stroke_width=0)
     rail_trim = Prism(
         dimensions=[width * 0.98, 0.04, depth * 1.06],
-        fill_color=_ui_color(accent, C.BG),
-        fill_opacity=1.0,
-        stroke_width=0,
+        fill_color=_ui_color(accent, C.BG), fill_opacity=1.0, stroke_width=0,
     ).move_to([0.0, 0.08, 0.0])
     rail_grp = VGroup(rail, rail_trim)
 
-    pillars_grp = VGroup()
-    nodes_grp = VGroup()
-    connectors_grp = VGroup()
-    labels_grp = VGroup()
-
+    pillars_grp, nodes_grp, connectors_grp, labels_grp = VGroup(), VGroup(), VGroup(), VGroup()
     usable_w = max(2.0, min(width - 1.4, 2.0 * 5.69 - 3.8))
-    xs = (
-        [0.0]
-        if n == 1
-        else [usable_w / 2.0 - i * (usable_w / (n - 1)) for i in range(n)]
-    )
+    xs = [0.0] if n == 1 else [usable_w / 2.0 - i * (usable_w / (n - 1)) for i in range(n)]
     step_w = usable_w / max(1, n - 1) if n > 1 else usable_w
-
-    same_side_span = (step_w * 2.0 * 0.92) if n >= 3 else (step_w * 0.90)
-    max_lbl_w = max(2.6, min(same_side_span, 5.0))
-
+    max_lbl_w = max(2.6, min((step_w * 2.0 * 0.92) if n >= 3 else (step_w * 0.90), 5.0))
     compact = float(pillar_height) <= 0.25
-    parsed_items = []
-    label_mobs = []
-    for i, item in enumerate(milestones):
-        if isinstance(item, dict):
-            tag_txt = item.get("tag")
-            lbl_txt = item.get("label", "")
-            node_col = item.get("color", _DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)])
-        elif isinstance(item, (tuple, list)):
-            tag_txt = item[0] if len(item) > 0 else None
-            lbl_txt = item[1] if len(item) > 1 else ""
-            node_col = item[2] if len(item) > 2 else _DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)]
-        else:
-            tag_txt = None
-            lbl_txt = str(item)
-            node_col = _DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)]
 
-        text_parts = []
-        if tag_txt is not None and str(tag_txt).strip():
-            tag_str = str(tag_txt).strip()
-            tag_fg = _text_color(node_col, C.BG)
-            if all(ch.isdigit() or ch in ".-/%٪+ " for ch in tag_str):
-                text_parts.append(bignum(tag_str, size=safe_tag_pt, color=tag_fg))
-            else:
-                text_parts.append(
-                    fit_arabic_text(
-                        tag_str,
-                        max_width=max_lbl_w,
-                        size=safe_tag_pt,
-                        color=tag_fg,
-                        max_lines=1,
-                        aligned_edge=RIGHT,
-                    )
-                )
-        if lbl_txt:
-            text_parts.append(
-                fit_arabic_text(
-                    str(lbl_txt),
-                    max_width=max_lbl_w,
-                    size=safe_label_pt,
-                    color=label_fg,
-                    max_lines=2,
-                )
-            )
-        lbl_grp = VGroup(*text_parts).arrange(DOWN, buff=0.05 if compact else 0.10) if text_parts else None
+    parsed_items, label_mobs = [], []
+    for tag_txt, lbl_txt, node_col in _parse_timeline_items(milestones):
+        lbl_grp = _build_timeline_label(
+            tag_txt, lbl_txt, node_col,
+            max_width=max_lbl_w, tag_size=safe_tag_pt, label_size=safe_label_pt,
+            label_fg=label_fg, buff=0.05 if compact else 0.10, bg=C.BG,
+        )
         if lbl_grp is not None:
             label_mobs.append(lbl_grp)
         parsed_items.append((node_col, lbl_grp))
@@ -166,13 +168,8 @@ def rtl_timeline_3d(
     if label_mobs:
         _uniform_fit(label_mobs, max_width=max_lbl_w, min_font_size=MIN_FONT_SIZE)
     max_lbl_h = max((g.height for g in label_mobs), default=0.0)
-    eff_pillar_h = (
-        max(0.08, float(pillar_height))
-        if compact
-        else max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
-    )
-    node_radius = 0.17 if compact else 0.19
-    lbl_buff = 0.14 if compact else 0.22
+    eff_pillar_h = max(0.08, float(pillar_height)) if compact else max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
+    node_radius, lbl_buff = (0.17, 0.14) if compact else (0.19, 0.22)
 
     label_specs = []
     for i, (node_col, lbl_grp) in enumerate(parsed_items):
@@ -180,56 +177,28 @@ def rtl_timeline_3d(
         x = xs[i]
         above = (i % 2 == 0)
         sign = 1.0 if above else -1.0
+        p_rad = 0.11 if compact else 0.075
+        p_y = 0.0 if compact else sign * (eff_pillar_h / 2.0 + 0.08)
+        node_pos = np.array([x, 0.0 if compact else sign * (eff_pillar_h + 0.14), 0.0])
 
-        if compact:
-            pillar = Cylinder(
-                radius=0.11,
-                height=eff_pillar_h,
-                direction=UP,
-                resolution=(1, 14),
-                fill_color=safe_node_col,
-                fill_opacity=_dark_ui_opacity(safe_node_col, 0.92),
-                checkerboard_colors=[safe_node_col, safe_node_col],
-                stroke_width=0,
-            ).move_to([x, 0.0, 0.0])
-            node_pos = np.array([x, 0.0, 0.0])
-        else:
-            pillar = Cylinder(
-                radius=0.075,
-                height=eff_pillar_h,
-                direction=UP,
-                resolution=(1, 14),
-                fill_color=safe_node_col,
-                fill_opacity=_dark_ui_opacity(safe_node_col, 0.92),
-                checkerboard_colors=[safe_node_col, safe_node_col],
-                stroke_width=0,
-            ).move_to([x, sign * (eff_pillar_h / 2.0 + 0.08), 0.0])
-            node_pos = np.array([x, sign * (eff_pillar_h + 0.14), 0.0])
-        pillars_grp.add(pillar)
-
+        pillars_grp.add(
+            Cylinder(
+                radius=p_rad, height=eff_pillar_h, direction=UP, resolution=(1, 14),
+                fill_color=safe_node_col, fill_opacity=_dark_ui_opacity(safe_node_col, 0.92),
+                checkerboard_colors=[safe_node_col, safe_node_col], stroke_width=0,
+            ).move_to([x, p_y, 0.0])
+        )
         node = Sphere(
-            radius=node_radius,
-            resolution=(10, 18),
-            fill_color=safe_node_col,
-            fill_opacity=_dark_ui_opacity(safe_node_col, 0.98),
-            checkerboard_colors=[safe_node_col, safe_node_col],
-            stroke_width=0,
+            radius=node_radius, resolution=(10, 18),
+            fill_color=safe_node_col, fill_opacity=_dark_ui_opacity(safe_node_col, 0.98),
+            checkerboard_colors=[safe_node_col, safe_node_col], stroke_width=0,
         ).move_to(node_pos)
         nodes_grp.add(node)
-
         conn_end = np.array([x, sign * node_radius, 0.0]) if compact else node_pos
-        conn = Line3D(
-            start=np.array([x, 0.0, 0.0]),
-            end=conn_end,
-            thickness=0.026,
-            color=safe_border,
-        )
-        connectors_grp.add(conn)
-
+        connectors_grp.add(Line3D(start=np.array([x, 0.0, 0.0]), end=conn_end, thickness=0.026, color=safe_border))
         if lbl_grp is not None:
             label_specs.append((node, above, lbl_grp))
 
-    # Apply level-preserving 3D pitch FIRST so base rail stays horizontal and labels clear post-tilt nodes
     geom_grp = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp)
     geom_grp.move_to([0.0, 0.0, 0.0])
     _apply_level_tilt(geom_grp, tilt_deg)
@@ -237,10 +206,7 @@ def rtl_timeline_3d(
     if label_specs:
         front_z = geom_grp.get_z() + geom_grp.depth / 2.0 + 0.08
         for node, above, lbl_grp in label_specs:
-            if above:
-                y_pos = node.get_top()[1] + lbl_buff + lbl_grp.height / 2.0
-            else:
-                y_pos = node.get_bottom()[1] - lbl_buff - lbl_grp.height / 2.0
+            y_pos = (node.get_top()[1] + lbl_buff + lbl_grp.height / 2.0) if above else (node.get_bottom()[1] - lbl_buff - lbl_grp.height / 2.0)
             lbl_grp.move_to([node.get_center()[0], y_pos, front_z])
             if lbl_grp.get_right()[0] > 5.65:
                 lbl_grp.shift(LEFT * (lbl_grp.get_right()[0] - 5.65))
@@ -251,12 +217,8 @@ def rtl_timeline_3d(
     timeline = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp, labels_grp)
     timeline.move_to([0.0, 0.0, 0.0])
     frame_3d_safe(timeline)
-
-    timeline.rail = rail_grp
-    timeline.pillars = pillars_grp
-    timeline.nodes = nodes_grp
-    timeline.connectors = connectors_grp
-    timeline.labels = labels_grp
+    timeline.rail, timeline.pillars, timeline.nodes = rail_grp, pillars_grp, nodes_grp
+    timeline.connectors, timeline.labels = connectors_grp, labels_grp
     return timeline
 
 
@@ -393,111 +355,43 @@ def timeline_nodes_rtl(
     safe_tag_pt = max(MIN_FONT_SIZE, int(tag_size))
     lbl_fg = _text_color(C.CREAM, bg)
 
-    parsed = []
-    for idx, it in enumerate(items):
-        if isinstance(it, dict):
-            tag = it.get("tag")
-            label = it.get("label", "")
-            col = it.get("color", accent if idx == 0 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)])
-        elif isinstance(it, (tuple, list)):
-            tag = it[0] if len(it) > 0 else None
-            label = it[1] if len(it) > 1 else ""
-            col = it[2] if len(it) > 2 else (accent if idx == 0 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)])
-        else:
-            tag = None
-            label = str(it)
-            col = accent if idx == 0 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]
-        parsed.append((tag, label, _ui_color(col, bg)))
+    parsed = [(tag, lbl, _ui_color(col, bg)) for tag, lbl, col in _parse_timeline_items(items, default_accent=accent)]
 
     if orientation == "horizontal":
-        milestones = [
-            {"tag": tag, "label": label, "color": col}
-            for tag, label, col in parsed
-        ]
+        milestones = [{"tag": tag, "label": label, "color": col} for tag, label, col in parsed]
         tl3d = rtl_timeline_3d(
-            milestones,
-            width=float(width),
-            pillar_height=0.20,
-            depth=max(0.18, float(depth)),
-            accent=accent,
-            track_color=rail_color,
-            label_size=safe_lbl_pt,
-            tag_size=safe_tag_pt,
-            tilt_deg=tilt_deg,
+            milestones, width=float(width), pillar_height=0.20, depth=max(0.18, float(depth)),
+            accent=accent, track_color=rail_color, label_size=safe_lbl_pt, tag_size=safe_tag_pt, tilt_deg=tilt_deg,
         )
         bundled_nodes = VGroup(
-            *[
-                VGroup(pillar, conn, sphere)
-                for pillar, conn, sphere in zip(
-                    tl3d.pillars.submobjects,
-                    tl3d.connectors.submobjects,
-                    tl3d.nodes.submobjects,
-                )
-            ]
+            *[VGroup(p, c, s) for p, c, s in zip(tl3d.pillars.submobjects, tl3d.connectors.submobjects, tl3d.nodes.submobjects)]
         )
         tl = VGroup(tl3d.rail, bundled_nodes, tl3d.labels)
         tl._is_3d = True
-        tl.rail = tl3d.rail
-        tl.nodes = bundled_nodes
-        tl.labels = tl3d.labels
-        tl.pillars = tl3d.pillars
-        tl.connectors = tl3d.connectors
+        tl.rail, tl.nodes, tl.labels = tl3d.rail, bundled_nodes, tl3d.labels
+        tl.pillars, tl.connectors = tl3d.pillars, tl3d.connectors
         return tl
 
-    # Vertical 3D RTL timeline: upright Prism spine centered through every Sphere node
-    rows = []
-    node_mobs = []
+    rows, node_mobs = [], []
     text_max_w = max(2.4, float(max_item_width) - 0.85)
     rail_d = max(0.14, float(depth))
 
     for tag, label, col in parsed:
         node = Sphere(
-            radius=0.18,
-            resolution=(10, 18),
-            fill_color=col,
-            fill_opacity=_dark_ui_opacity(col, 0.98, bg=bg),
-            checkerboard_colors=[col, col],
-            stroke_width=0,
+            radius=0.18, resolution=(10, 18),
+            fill_color=col, fill_opacity=_dark_ui_opacity(col, 0.98, bg=bg),
+            checkerboard_colors=[col, col], stroke_width=0,
         )
-
-        t_parts = []
-        if tag is not None and str(tag).strip():
-            tag_str = str(tag).strip()
-            tag_fg = _text_color(col, bg)
-            tag_mob = (
-                bignum(tag_str, size=safe_tag_pt, color=tag_fg, bg=bg)
-                if all(ch.isdigit() or ch in ".-/%٪+" for ch in tag_str)
-                else fit_arabic_text(
-                    tag_str,
-                    max_width=text_max_w,
-                    size=safe_tag_pt,
-                    color=tag_fg,
-                    bg=bg,
-                    max_lines=1,
-                    aligned_edge=RIGHT,
-                )
-            )
-            t_parts.append(tag_mob)
-        if label:
-            t_parts.append(
-                fit_arabic_text(
-                    str(label),
-                    max_width=text_max_w,
-                    size=safe_lbl_pt,
-                    color=lbl_fg,
-                    bg=bg,
-                    max_lines=2,
-                    aligned_edge=RIGHT,
-                )
-            )
-        txt = VGroup(*t_parts).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+        txt = _build_timeline_label(
+            tag, label, col,
+            max_width=text_max_w, tag_size=safe_tag_pt, label_size=safe_lbl_pt,
+            label_fg=lbl_fg, buff=0.10, bg=bg, aligned_edge=RIGHT,
+        ) or VGroup()
         txt.next_to(node, LEFT, buff=0.32)
-        node.set_y(t_parts[0].get_center()[1] if t_parts else txt.get_center()[1])
+        node.set_y(txt.submobjects[0].get_center()[1] if txt.submobjects else txt.get_center()[1])
         txt.set_z(rail_d * 0.65)
-
         row = VGroup(txt, node)
-        row.node = node
-        row.text_mob = txt
+        row.node, row.text_mob = node, txt
         rows.append(row)
         node_mobs.append(node)
 
@@ -571,11 +465,7 @@ def bar_chart_rtl(
         else:
             raise ValueError(f"Unsupported bar_chart_rtl item: {it!r}")
         if vtxt is None:
-            vtxt = (
-                f"{int(round(val))}%"
-                if is_percent
-                else (f"{int(val)}" if float(val).is_integer() else f"{val:.1f}")
-            )
+            vtxt = _format_axis_value(val, is_percent)
         parsed.append((lbl, val, str(vtxt), col))
 
     scale_max = _resolve_bar_scale_max(
@@ -605,7 +495,7 @@ def bar_chart_rtl(
     axis_mob = None
     if show_scale_axis:
         axis_fg = _text_color(C.TEXT_SOFT, bg)
-        max_lbl = f"{int(round(scale_max))}%" if is_percent else f"{scale_max:g}"
+        max_lbl = _format_axis_value(scale_max, is_percent)
         zero_lbl = "0%" if is_percent else "0"
         t_zero = pct_num(zero_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg) if is_percent else bignum(zero_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg)
         t_max = pct_num(max_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg) if is_percent else bignum(max_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg)
@@ -642,7 +532,7 @@ def gauge_rtl(
 ):
     """True-3D RTL radial gauge delegated to `radial_gauge_3d` with unstroked extruded arcs,
     level-preserving pitch, BiDi-immune center readout, and right-aligned Arabic label."""
-    frac = max(0.02, min(1.0, float(value) / max(float(max_value), 1e-6)))
+    frac = max(0.0, min(1.0, float(value) / max(float(max_value), 1e-6)))
     val_fg = _text_color(color, bg, large=True)
     lbl_fg = _text_color(C.CREAM, bg)
 

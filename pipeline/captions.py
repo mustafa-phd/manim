@@ -49,7 +49,14 @@ WEBVTT_STYLE_BLOCK = (
 NO_LINE_END = set(
     "في من الى إلى على عن مع ثم او أو ان أن إن لأن لكن هل ما لا لم لن قد كي حتى بين عند هذا هذه ذلك التي الذي و قبل بعد لو كل إلا نحو".split()
 )
+_LINE_END_TRAILING_PUNCT = "،,;:.!?؟…»«\"')]}ـ"
 STRONG = ("،", ",", ".", "؟", "?", "!", "؛", ":")
+
+
+def _is_banned_line_end_word(word: str) -> bool:
+    """Return True if ``word`` (after stripping BiDi marks and trailing punctuation) is a banned Arabic orphan."""
+    cleaned = strip_bidi_controls(word).strip().rstrip(_LINE_END_TRAILING_PUNCT)
+    return cleaned in NO_LINE_END
 
 RLM = "\u200F"  # Right-to-Left Mark
 LRI = "\u2066"  # Left-to-Right Isolate
@@ -159,7 +166,7 @@ def split_lines(words, max_cpl, strict=False):
         score = 0.0
         if v1 > v2:
             score += 100
-        if strip_bidi_controls(words[k - 1]).rstrip("،؛:.") in NO_LINE_END:
+        if _is_banned_line_end_word(words[k - 1]):
             score += 1000
         if n - k == 1 and n > 3:
             score += 20
@@ -202,7 +209,7 @@ def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_wor
     for idx, wl in enumerate(wlens):
         prefix[idx + 1] = prefix[idx] + wl
 
-    no_end_flags = [strip_bidi_controls(w).strip() in NO_LINE_END for w in words]
+    no_end_flags = [_is_banned_line_end_word(w) for w in words]
     strong_bonus = [0.4 if w.endswith(STRONG) else 0.0 for w in words]
     max_two_line = 2 * max_cpl + 1
     target_chars = (prefix[n_words] + max(0, n_words - 1)) / target_cues
@@ -376,7 +383,7 @@ def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=
             or chars > max_cue_chars
         ):
             carry = []
-            while len(cur) > 1 and strip_bidi_controls(cur[-1]["word"]).rstrip("،؛:.") in NO_LINE_END:
+            while len(cur) > 1 and _is_banned_line_end_word(cur[-1]["word"]):
                 carry.insert(0, cur.pop())
             flush()
             cur.extend(carry)
@@ -451,7 +458,7 @@ def validate(
                 problems.append((i, "missing or unbalanced RTL directional marks"))
             if check_line_end and contains_arabic(line):
                 tokens = strip_bidi_controls(line).strip().split()
-                if tokens and tokens[-1] in NO_LINE_END:
+                if tokens and _is_banned_line_end_word(tokens[-1]):
                     problems.append((i, f"line ends on banned function word {tokens[-1]!r}"))
         if dur <= 0:
             problems.append((i, f"non-positive duration {dur:.3f}s"))

@@ -22,14 +22,27 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
 PLAN_DIR = pathlib.Path(__file__).resolve().parent
 REPO_ROOT = PLAN_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+try:
+    from pipeline.episode import DEFAULT_EPISODE_SLUG, resolve_episode_dir
+except ImportError:  # pragma: no cover - standalone stdlib fallback
+    DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
+
+    def resolve_episode_dir(episode=None, *, repo_root=REPO_ROOT):  # type: ignore[misc]
+        slug = str(episode or DEFAULT_EPISODE_SLUG).strip()
+        return pathlib.Path(repo_root) / "videos" / slug
+
+DEFAULT_EPISODE_DIR = resolve_episode_dir(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT)
 DEFAULT_SCHEMA = PLAN_DIR / "sources.schema.json"
 DEFAULT_CATALOG = PLAN_DIR / "sources.json"
 DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
-DEFAULT_LOG = REPO_ROOT / "videos" / "iraq-digital-govt" / "verification-round36.md"
-DEFAULT_METADATA = REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md"
-DEFAULT_AR_SRT = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.srt"
-DEFAULT_LOCALIZATION_MANIFEST = REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json"
-CANONICAL_VERIFICATION_LOG_REL = "videos/iraq-digital-govt/verification-round36.md"
+DEFAULT_LOG = DEFAULT_EPISODE_DIR / "verification-round36.md"
+DEFAULT_METADATA = DEFAULT_EPISODE_DIR / "metadata_seo.md"
+DEFAULT_AR_SRT = DEFAULT_EPISODE_DIR / "captions" / "captions.ar.srt"
+DEFAULT_LOCALIZATION_MANIFEST = DEFAULT_EPISODE_DIR / "localization_manifest.json"
+CANONICAL_VERIFICATION_LOG_REL = f"videos/{DEFAULT_EPISODE_SLUG}/verification-round36.md"
 VERIFIED_SOURCES_SECTION_RE = re.compile(
     r"### المصادر الموثّقة(?:\s*\([^)\n]+\))?(.*?)(?=\n---\n|\n## |\Z)",
     re.S,
@@ -59,7 +72,7 @@ QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("negative/missing-source verdict", re.compile(r"(?:غير قابلة للتحقق|ما زال(?:ت|ا)?\s+(?:غير ظاهر|بلا\s+(?:أي\s+)?مصدر|بلا نص مقروء)|لم يُظهر أي|غير مدعومة|لا يغيّر أي ادعاء|بلا قراءة النص الكامل|غير مسندة|لا يُعتمد سنداً|قابل للدفاع|مع تنبيه تقدم|ولا يناقضه أي مصدر|مؤكد من ريلين)")),
 )
 
-# Category B unverified claim assertions forbidden as verified facts in dist/metadata_seo.md
+# Category B unverified claim assertions forbidden as verified facts in metadata_seo.md
 METADATA_FORBIDDEN_CAT_B_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("item-142 (603 services on 24 May 2025)", re.compile(r"603\s+خدمة|24\s+أيار\s+2025|552/455")),
     ("item-143 (3-month law promise as fact)", re.compile(r"وعد\s+(?:الوزير\s+)?ب(?:إعداد\s+)?مسودة\s+قانون\s+(?:الوزارة\s+)?خلال\s+(?:ثلاثة|3)\s+أشهر")),
@@ -279,7 +292,7 @@ def is_unresolved_ref(ref: str | None) -> bool:
     return ref.strip() in UNRESOLVED_VERIFICATION_REFS
 
 
-# Curated institutional sources compiled deterministically into dist/metadata_seo.md
+# Curated institutional sources compiled deterministically into metadata_seo.md
 METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     (
         "worldbank.org",
@@ -404,8 +417,8 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     (
         "qi.iq",
         "https://www.qi.iq/arabic/terms-conditions",
-        "بوابة كي (Pay By Qi) ومحفظة كي (Qi Wallet / SuperQi) — الشروط وقائمة الأسعار الموحدة",
-        "توثّق قائمة العمولات الموحدة لبوابة Pay By Qi (محلي 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، والتنصيب والربط مجاناً) ومحفظة Qi Wallet / SuperQi QR (0% لبطاقة ومحفظة كي و0.5% للبطاقات المحلية الأخرى، وSuperQi Mini App بنسبة 1% + 2%–6% منصة).",
+        "دفع بواسطة كي ومحفظة كي (سوبر كي) — الشروط وقائمة الأسعار الموحدة",
+        "توثّق قائمة العمولات الموحدة لخدمة دفع بواسطة كي (محلي 1% بحد أعلى 50,000 دينار ومجاناً دون 5,000 دينار، دولي 2%–2.75%، والتنصيب والربط مجاناً) ومحفظة كي ورمز QR داخل سوبر كي (0% لبطاقة ومحفظة كي و0.5% للبطاقات المحلية الأخرى، وتطبيق سوبر كي المصغّر بنسبة 1% + 2%–6% منصة).",
     ),
     (
         "legal500.com",
@@ -432,7 +445,7 @@ MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 
 # Canonical single-source-of-truth 14-chapter timestamps aligned with anim01..anim14
-# and the ~4,423-word canonical script (videos/iraq-digital-govt/script-round36.txt, ~29:30 documentary timeline).
+# and the canonical episode script (~29:30 documentary timeline).
 CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = (
     ("00:00", "المقدمة"),
     ("01:58", "الأهداف"),
@@ -457,16 +470,16 @@ CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = (
     (2, "الأهداف", "The Goals", r"هاي خريطة الأهداف"),
     (3, "السحابة الوطنية", "National Cloud", r"توطين البيانات\.\s*مركز البيانات الوطني"),
     (4, "الحسابات", "The Math", r"هسه الهدف الرابع، وهو الحساب"),
-    (5, "موازنة 2025", "2025 Budget", r"النفط غطى حوالي ثمانية وثمانين بالمية"),
-    (6, "ولادة الوزارة", "Birth of the Ministry", r"شلون انولدت الوزارة ومنو يقودها"),
-    (7, "التصويت وموازنة 2027", "Vote & 2027 Budget", r"هالتوسّع الإداري شگد يكلّف"),
-    (8, "هيكل الوزارة", "Ministry Structure", r"قرار ضم خمس جهات إلها"),
-    (9, "أزمة هيئة البحث العلمي", "Research Council Crisis", r"واختفاء «العلوم والتكنولوجيا» من واجهة الموقع"),
-    (10, "اختبار المعاملة", "Transaction Test", r"من الموبايل لو لا؟ وينفحص هسه"),
-    (11, "صراع الصلاحيات", "Power Struggle", r"مرتبطين بمراكز البيانات والسحابة"),
-    (12, "مؤيدو الوزارة", "Ministry Supporters", r"هي قوية بثلاث طبقات"),
-    (13, "مؤشر GTMI 2025", "GTMI 2025 Index", r"العراق بمؤشر البنك الدولي لنضج"),
-    (14, "الخاتمة", "Outro", r"بالاختبارات الثلاثة نفسها، وببنود محددة"),
+    (5, "موازنة 2025", "2025 Budget", r"قارنوا بألفين وخمسة وعشرين"),
+    (6, "ولادة الوزارة", "Birth of the Ministry", r"هذا الاختبار الثاني، وبيه ثلاث ملفات"),
+    (7, "التصويت وموازنة 2027", "Vote & 2027 Budget", r"أكو سؤال أخطر يمس الموازنة مباشرة"),
+    (8, "هيكل الوزارة", "Ministry Structure", r"الوزارة ما انبنت من الصفر"),
+    (9, "أزمة هيئة البحث العلمي", "Research Council Crisis", r"فالسؤال يبقى: أكو نقل مقرر أصلاً"),
+    (10, "اختبار المعاملة", "Transaction Test", r"النتيجة الفاصلة باختبار الحساب والقانون"),
+    (11, "صراع الصلاحيات", "Power Struggle", r"وهنا يبدي اختبار القيادة"),
+    (12, "مؤيدو الوزارة", "Ministry Supporters", r"هسه حجة المؤيدين، قبل الحكم"),
+    (13, "مؤشر GTMI 2025", "GTMI 2025 Index", r"المؤشر متوسط بسيط لأربعة محاور"),
+    (14, "الخاتمة", "Outro", r"وقانون ما انحسم، ومعاملة ما ثبت بعد"),
 )
 
 # Single-source-of-truth canonical episode metadata synced across metadata_seo.md,
@@ -1638,7 +1651,7 @@ def iter_publishable_youtube_citations(
 
 
 def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
-    """Deterministically compile the verified institutional sources block for dist/metadata_seo.md."""
+    """Deterministically compile the verified institutional sources block for metadata_seo.md."""
     verified_urls: dict[str, set[str]] = {}
     for src in catalog["sources"]:
         if src["status"] != "verified":
@@ -2192,7 +2205,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     else:
         errors.append(f"Markdown file not found: {md_path}")
 
-    # 4. Validate dist/metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
+    # 4. Validate metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
     meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else DEFAULT_METADATA
     if meta_path.exists():
         meta_text = meta_path.read_text(encoding="utf-8")
@@ -2305,19 +2318,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sync = sub.add_parser(
         "sync-metadata",
-        help="Deterministically sync verified deep institutional sources and canonical chapters into dist/metadata_seo.md",
+        help="Deterministically sync verified deep institutional sources and canonical chapters into metadata_seo.md",
     )
     p_sync.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
-    p_sync.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to dist/metadata_seo.md")
+    p_sync.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to videos/<episode>/metadata_seo.md")
     p_sync.set_defaults(func=cmd_sync_metadata)
 
     p_ch = sub.add_parser(
         "sync-chapters",
-        help="Deterministically sync canonical 14 chapters into dist/metadata_seo.md, localization_manifest.json, and optional chapters.txt",
+        help="Deterministically sync canonical 14 chapters into metadata_seo.md, localization_manifest.json, and optional chapters.txt",
     )
-    p_ch.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to dist/metadata_seo.md")
-    p_ch.add_argument("--srt", default=str(DEFAULT_AR_SRT), help="Path to dist/captions.ar.srt for timeline validation")
-    p_ch.add_argument("--manifest", default=str(DEFAULT_LOCALIZATION_MANIFEST), help="Path to dist/localization_manifest.json")
+    p_ch.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to videos/<episode>/metadata_seo.md")
+    p_ch.add_argument("--srt", default=str(DEFAULT_AR_SRT), help="Path to videos/<episode>/captions/captions.ar.srt for timeline validation")
+    p_ch.add_argument("--manifest", default=str(DEFAULT_LOCALIZATION_MANIFEST), help="Path to videos/<episode>/localization_manifest.json")
     p_ch.add_argument("--chapters-txt", default=None, help="Optional output path for plain-text chapters.txt")
     p_ch.add_argument(
         "--from-srt",
@@ -2330,7 +2343,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="Path to sources.schema.json")
     p_lint.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
     p_lint.add_argument("--markdown", default=str(DEFAULT_MARKDOWN), help="Path to مصادر.md")
-    p_lint.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to dist/metadata_seo.md")
+    p_lint.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to videos/<episode>/metadata_seo.md")
     p_lint.add_argument("--srt", default=None, help="Optional SRT path for chapter-vs-caption timeline check")
     p_lint.add_argument("--manifest", default=None, help="Optional localization_manifest.json path for 1:1 chapter sync check")
     p_lint.add_argument("--log", default=None, help="Optional verification log to scan for missed domains")

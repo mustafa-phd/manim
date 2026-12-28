@@ -2381,7 +2381,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "وبحساب الأرقام نأخذ مثالاً رسمياً واحداً منشوراً هو بوابة كي Pay By Qi",
+      "ar": "وبحساب الأرقام نأخذ مثالاً رسمياً واحداً منشوراً",
       "en": "For the math, we take one published\nofficial example: Pay By Qi and"
     },
     {
@@ -2389,7 +2389,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 31,
-      "ar": "ومحفظة كي Qi Wallet / SuperQi بحسب شروطها الموحدة.",
+      "ar": "هو دفع بواسطة كي ومحفظة كي وسوبر كي بحسب شروطها الموحدة.",
       "en": "Qi Wallet / SuperQi per unified terms."
     },
     {
@@ -2484,7 +2484,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "ألفاً؛ وعبر محفظة كي ورمز QR داخل SuperQi، الدفع ببطاقة أو محفظة",
-      "en": "via Qi Wallet & SuperQi QR, paying with\na Qi card or wallet"
+      "en": "thousand; via Qi Wallet & SuperQi QR,\npaying with a Qi card or wallet"
     },
     {
       "segment_id": "seg_0296",
@@ -2524,7 +2524,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "أو تطبيقاً فعّالاً بسياسة إرجاع وتسليم وخصوصية وتفعيل التحقق الثلاثي",
-      "en": "or app with return, delivery & privacy\npolicies plus 3D Secure."
+      "en": "or app with return, delivery, and privacy\npolicies plus 3D Secure enabled."
     },
     {
       "segment_id": "seg_0301",

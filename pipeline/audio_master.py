@@ -1220,7 +1220,7 @@ def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROB
             "ffprobe", "-v", "error",
             "-show_entries", "format=duration",
             "-of", "default=noprint_wrappers=1:nokey=1",
-            safe_media,
+            "--", safe_media,
         ],
         capture_output=True,
         text=True,
@@ -1239,7 +1239,7 @@ def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFP
             "-select_streams", "v:0",
             "-show_entries", "stream=color_space",
             "-of", "default=noprint_wrappers=1:nokey=1",
-            safe_media,
+            "--", safe_media,
         ],
         capture_output=True,
         text=True,
@@ -1249,13 +1249,28 @@ def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFP
     return (res.stdout or "").strip().lower()
 
 
-def _bt709_conversion_filter(pix_fmt: str, input_color_space: str | None) -> str | None:
-    """Return a BT.601->BT.709 matrix conversion filter chain when source is not already BT.709."""
+def _resolve_input_color_range(input_color_range: str | None) -> str:
+    """Normalize input color_range to FFmpeg scale in_range ('full' for pc/full/jpeg, 'tv' for limited)."""
+    cr = (input_color_range or "").strip().lower()
+    if cr in ("pc", "full", "jpeg"):
+        return "full"
+    return "tv"
+
+
+def _bt709_conversion_filter(
+    pix_fmt: str,
+    input_color_space: str | None,
+    input_color_range: str | None = None,
+) -> str | None:
+    """Return a BT.601/full-range -> limited BT.709 conversion filter chain when needed."""
     cs = (input_color_space or "").strip().lower()
-    if cs == "bt709":
+    in_range = _resolve_input_color_range(input_color_range)
+    if cs == "bt709" and in_range == "tv":
         return None
+    if cs == "bt709":
+        return f"scale=in_color_matrix=bt709:in_range={in_range}:out_color_matrix=bt709:out_range=tv,format={pix_fmt}"
     return (
-        f"scale=in_color_matrix=bt601:in_range=tv,"
+        f"scale=in_color_matrix=bt601:in_range={in_range},"
         f"format=gbrp,"
         f"scale=out_color_matrix=bt709:out_range=tv,"
         f"format={pix_fmt}"
@@ -1325,7 +1340,7 @@ def probe_audio_stream(
             "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample,duration",
             "-show_entries", "format=duration",
             "-of", "json",
-            safe_media,
+            "--", safe_media,
         ],
         capture_output=True,
         text=True,
@@ -1351,6 +1366,20 @@ def probe_audio_stream(
         "bit_depth": bit_depth,
         "duration": float(dur_raw),
     }
+
+
+def _is_valid_loudnorm_stats(measured: object) -> bool:
+    """Return True iff ``measured`` is a dict whose 5 loudnorm numeric fields are all finite."""
+    if not isinstance(measured, Mapping):
+        return False
+    try:
+        vals = [
+            float(measured[k])
+            for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+        ]
+    except (ValueError, KeyError, TypeError):
+        return False
+    return all(math.isfinite(v) for v in vals)
 
 
 def _parse_loudnorm_json(stderr_text: str) -> dict | None:
@@ -1727,6 +1756,7 @@ def build_dynamic_ducked_mix_cmd(
     wcag_headroom_db: float | None = WCAG_BG_HEADROOM_DB,
     use_soxr: bool | None = None,
     voice_pcm: bool = False,
+    tts_mastering: bool = False,
 ) -> list[str]:
     """Build a float32 FFmpeg mix command combining voiceover sidechain compression,
     click-free tension-synced music bed modulation, WCAG 2.2 SC 1.4.7 (-20 dB) combined
@@ -1771,8 +1801,13 @@ def build_dynamic_ducked_mix_cmd(
     ]
     graph: list[str] = []
     bg_labels: list[str] = []
-    # Pad voiceover to full video duration before asplit so sidechaincompress never truncates outro music
-    voice_pad = f"{mix_fmt},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
+    # Pad voiceover to full video duration before asplit so sidechaincompress never truncates outro music.
+    # Apply TTS voice EQ/de-essing/dynamics ONLY to the dry voice bus [0:a] BEFORE mixing with music/SFX.
+    if tts_mastering:
+        voice_prep = build_tts_mastering_filter(use_soxr=use_soxr)
+        voice_pad = f"{voice_prep},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
+    else:
+        voice_pad = f"{mix_fmt},apad=whole_dur={dur:.6f},atrim=0:{dur:.6f}"
     if m_path is not None:
         graph.append(f"[0:a]{voice_pad},asplit=2[v][vkey]")
     else:
@@ -1928,6 +1963,7 @@ def export_dubbing_stems(
     dub_voice_path: str | Path | None = None,
     include_dub_guide: bool = False,
     ensure_assets: bool = True,
+    voice_pcm: bool = False,
 ) -> dict[str, object]:
     """Export 48 kHz 24-bit stereo WAV dubbing stems matching `videos/<episode>/localization_manifest.json`:
 
@@ -1978,6 +2014,64 @@ def export_dubbing_stems(
     if tl_path is not None and not tl_path.is_file():
         raise FileNotFoundError(f"Missing SFX timeline: {tl_path}")
 
+    tmp_pcm_dir: tempfile.TemporaryDirectory[str] | None = None
+    if (voice_pcm or v_path.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(v_path):
+        tmp_pcm_dir = tempfile.TemporaryDirectory(prefix="stems_pcm_")
+        v_path = wrap_gemini_tts_pcm_to_wav(
+            v_path,
+            Path(tmp_pcm_dir.name) / "voice_24k.wav",
+            sample_rate=int(GEMINI_TTS_AUDIO_SPEC["ingest_sample_rate_hz"]),
+            channels=int(GEMINI_TTS_AUDIO_SPEC["ingest_channels"]),
+            sample_width=int(GEMINI_TTS_AUDIO_SPEC["ingest_bit_depth"]) // 8,
+        )
+
+    try:
+        return _export_dubbing_stems_impl(
+            v_path=v_path,
+            dest_dir=dest_dir,
+            tl_path=tl_path,
+            m_path=m_path,
+            ref_path=ref_path,
+            sounds=sounds,
+            validated_music_db=validated_music_db,
+            duration=duration,
+            standard=standard,
+            sfx_min_db=sfx_min_db,
+            sfx_max_db=sfx_max_db,
+            duration_tolerance_s=duration_tolerance_s,
+            base_dir=base_dir,
+            timeout=timeout,
+            probe_timeout=probe_timeout,
+            dub_voice_path=dub_voice_path,
+            include_dub_guide=include_dub_guide,
+            ensure_assets=ensure_assets,
+        )
+    finally:
+        if tmp_pcm_dir is not None:
+            tmp_pcm_dir.cleanup()
+
+
+def _export_dubbing_stems_impl(
+    *,
+    v_path: Path,
+    dest_dir: Path,
+    tl_path: Path | None,
+    m_path: Path | None,
+    ref_path: Path | None,
+    sounds: Sequence[Mapping] | None,
+    validated_music_db: float,
+    duration: float | None,
+    standard: str,
+    sfx_min_db: float,
+    sfx_max_db: float,
+    duration_tolerance_s: float,
+    base_dir: str | Path | None,
+    timeout: float,
+    probe_timeout: float,
+    dub_voice_path: str | Path | None,
+    include_dub_guide: bool,
+    ensure_assets: bool,
+) -> dict[str, object]:
     # Resolve target master duration
     if duration is not None:
         if isinstance(duration, bool) or not isinstance(duration, (int, float)):
@@ -2847,7 +2941,7 @@ def _normalise_mix_wav_in_process(
         timeout=timeout,
     )
     measured = _parse_loudnorm_json(proc.stderr)
-    if measured is not None:
+    if _is_valid_loudnorm_stats(measured):
         _run_cmd(build_normalise_pass2_cmd(src, dst, lufs, tp, measured, use_soxr=use_soxr), timeout=timeout)
         return
     src_dur = _probe_audio_duration_safe(src)
@@ -2859,7 +2953,7 @@ def _normalise_mix_wav_in_process(
             timeout=timeout,
         )
         measured_pad = _parse_loudnorm_json(proc_pad.stderr)
-        if measured_pad is not None:
+        if _is_valid_loudnorm_stats(measured_pad):
             _run_cmd(
                 build_normalise_pass2_cmd(
                     src, dst, lufs, tp, measured_pad,
@@ -2897,6 +2991,7 @@ def _run_finalize_pipeline(
     base_dir: str | Path | None,
     voice_base_dir: str | Path | None | object = _UNSET_BASE_DIR,
     timeout: float,
+    already_mixed: bool = False,
 ) -> Path:
     """In-process unified mix -> 2-pass loudnorm -> canonical encode pipeline."""
     eff_voice_base = base_dir if voice_base_dir is _UNSET_BASE_DIR else voice_base_dir
@@ -2928,14 +3023,18 @@ def _run_finalize_pipeline(
         if (voice_pcm or eff_voice.suffix.lower() in {".pcm", ".raw"}) and not _is_riff_wav_file(eff_voice):
             eff_voice = wrap_gemini_tts_pcm_to_wav(eff_voice, Path(tmp, "voice_24k.wav"))
             mix_voice_base = Path(tmp)
-        _run_cmd(
-            build_mix_cmd(
-                eff_voice, sounds, music_path, music_db, vdur, mixed,
-                base_dir=base_dir, voice_base_dir=mix_voice_base, tts_mastering=tts_mastering,
-            ),
-            timeout=timeout,
-        )
-        _normalise_mix_wav_in_process(mixed, final_wav, lufs, tp, timeout=timeout)
+        if already_mixed:
+            mix_source = eff_voice
+        else:
+            _run_cmd(
+                build_mix_cmd(
+                    eff_voice, sounds, music_path, music_db, vdur, mixed,
+                    base_dir=base_dir, voice_base_dir=mix_voice_base, tts_mastering=tts_mastering,
+                ),
+                timeout=timeout,
+            )
+            mix_source = mixed
+        _normalise_mix_wav_in_process(mix_source, final_wav, lufs, tp, timeout=timeout)
         _run_cmd(
             build_encode_cmd(
                 vid_file, final_wav, out_file, codec, crf, preset, vdur,
@@ -3019,6 +3118,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             eff_voice_base_dir = Path(tmp_pcm_dir.name)
 
         stems_voice_base_dir = eff_voice_base_dir
+        already_mixed = False
         if tension_ducking and music_path is not None and sounds:
             probed_durs = [
                 d for p in (video_path, eff_voice)
@@ -3034,10 +3134,13 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
                 eff_voice, tmp_ducked_wav, duration=max(probed_durs),
                 music_path=music_path, sounds=sounds, music_db=music_db,
                 base_dir=base_dir, voice_base_dir=eff_voice_base_dir,
+                tts_mastering=tts_mastering_flag,
             )
             subprocess.run(mix_cmd, cwd=str(REPO_ROOT), check=True, timeout=timeout)
             eff_voice, eff_sounds, eff_music = tmp_ducked_wav, [], None
             eff_voice_base_dir = base_dir
+            tts_mastering_flag = False
+            already_mixed = True
 
         run_kwargs = dict(
             sounds=eff_sounds, music_path=eff_music, music_db=music_db,
@@ -3046,6 +3149,7 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
             voice_pcm=voice_pcm_flag,
             tts_mastering=tts_mastering_flag,
             base_dir=base_dir, voice_base_dir=eff_voice_base_dir, timeout=timeout,
+            already_mixed=already_mixed,
         )
         if export_stems_dir is not None:
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -3378,17 +3482,7 @@ def master_gemini_tts_wav(
             timeout=timeout,
         )
         cand = _parse_loudnorm_json(pass1.stderr or "")
-        measured: dict[str, object] | None = None
-        if isinstance(cand, dict):
-            try:
-                vals = [
-                    float(cand[k])
-                    for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
-                ]
-                if all(math.isfinite(v) for v in vals):
-                    measured = cand
-            except (ValueError, KeyError, TypeError):
-                measured = None
+        measured: dict[str, object] | None = cand if _is_valid_loudnorm_stats(cand) else None
 
         # Guard against FFmpeg 6.1.1 single-pass loudnorm hangs: if Pass 1 loudness is
         # non-finite (measured is None), fall back cleanly to voice-prep + peak limiter
@@ -3562,18 +3656,7 @@ def _measure_loudnorm_pass1(
         timeout=timeout,
     )
     cand = _parse_loudnorm_json(proc.stderr or "")
-    if not isinstance(cand, dict):
-        return None
-    try:
-        vals = [
-            float(cand[k])
-            for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
-        ]
-        if all(math.isfinite(v) for v in vals):
-            return cand
-    except (ValueError, KeyError, TypeError):
-        return None
-    return None
+    return cand if _is_valid_loudnorm_stats(cand) else None
 
 
 def _build_video_filter_chain(
@@ -3583,34 +3666,47 @@ def _build_video_filter_chain(
     fps: int | None,
     pix_fmt: str,
     input_color_space: str | None = None,
+    input_color_range: str | None = None,
     input_interlaced: bool = False,
     custom_vf: str | None = None,
 ) -> str:
-    """Build canonical progressive BT.709 video filter chain (Lanczos scaling BEFORE 4:2:0 subsampling)."""
+    """Build canonical progressive BT.709 video filter chain (rescaling full-range inputs to limited tv)."""
     cs = (input_color_space or "").strip().lower()
+    in_range = _resolve_input_color_range(input_color_range)
     vf_parts: list[str] = []
     if custom_vf:
         vf_parts.append(custom_vf)
     if input_interlaced:
         vf_parts.append("yadif=mode=0:parity=auto:deint=1")
     if width is not None and height is not None:
-        if cs == "bt709" or custom_vf:
-            vf_parts.append(f"scale={width}:{height}:flags=lanczos")
+        if custom_vf:
+            vf_parts.append(f"scale={width}:{height}:flags=lanczos:in_range={in_range}:out_range=tv")
+        elif cs == "bt709":
+            if in_range == "full":
+                vf_parts.append(
+                    f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt709:in_range=full:out_color_matrix=bt709:out_range=tv"
+                )
+            else:
+                vf_parts.append(f"scale={width}:{height}:flags=lanczos")
         else:
             vf_parts.extend([
-                f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt601:in_range=tv",
+                f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt601:in_range={in_range}",
                 "format=gbrp",
                 "scale=out_color_matrix=bt709:out_range=tv",
             ])
         vf_parts.append("setsar=1")
         if fps is not None:
             vf_parts.append(f"fps={fps}")
-    elif not custom_vf and cs != "bt709":
-        vf_parts.extend([
-            "scale=in_color_matrix=bt601:in_range=tv",
-            "format=gbrp",
-            "scale=out_color_matrix=bt709:out_range=tv",
-        ])
+    elif not custom_vf:
+        if cs == "bt709":
+            if in_range == "full":
+                vf_parts.append("scale=in_color_matrix=bt709:in_range=full:out_color_matrix=bt709:out_range=tv")
+        else:
+            vf_parts.extend([
+                f"scale=in_color_matrix=bt601:in_range={in_range}",
+                "format=gbrp",
+                "scale=out_color_matrix=bt709:out_range=tv",
+            ])
     vf_parts.extend([
         "setparams=field_mode=prog:color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
         f"format={pix_fmt}",
@@ -3691,6 +3787,7 @@ def probe_video_stream_duration(
             "-select_streams", "v:0",
             "-show_entries", "stream=duration:format=duration",
             "-of", "json",
+            "--",
             safe_video,
         ],
         capture_output=True,
@@ -3778,6 +3875,7 @@ def build_export_profile_cmd(
     preset: str | None = None,
     crf: int | float | None = None,
     input_color_space: str | None = None,
+    input_color_range: str | None = None,
     input_interlaced: bool = False,
     apply_loudnorm: bool = True,
     use_soxr: bool | None = None,
@@ -3821,6 +3919,7 @@ def build_export_profile_cmd(
         fps=int(spec["fps"]),
         pix_fmt=pix_fmt,
         input_color_space=input_color_space,
+        input_color_range=input_color_range,
         input_interlaced=input_interlaced,
     )
     video_args = _build_x264_video_args(
@@ -3903,6 +4002,7 @@ def build_encode_cmd(
     )
     gop_frames = max(1, round(eff_fps * 2))
     cspace = str(v_meta.get("color_space", "unknown")).strip().lower()
+    crange = str(v_meta.get("color_range", "") or "").strip().lower() or None
 
     if codec == "h264":
         pix = "yuv420p"
@@ -3912,6 +4012,7 @@ def build_encode_cmd(
             fps=int(spec["fps"]) if spec is not None else None,
             pix_fmt=pix,
             input_color_space=cspace,
+            input_color_range=crange,
             custom_vf=vf,
         )
         v_args = _build_x264_video_args(
@@ -3940,7 +4041,8 @@ def build_encode_cmd(
     else:
         pix = "yuv422p10le"
         eff_vf = _build_video_filter_chain(
-            width=None, height=None, fps=None, pix_fmt=pix, input_color_space=cspace, custom_vf=vf,
+            width=None, height=None, fps=None, pix_fmt=pix,
+            input_color_space=cspace, input_color_range=crange, custom_vf=vf,
         )
         v_args = ["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0"]
         a_args = ["-af", f"apad=whole_dur={vdur:.6f},atrim=0:{vdur:.6f}", "-c:a", "pcm_s24le", "-ac", "2"]
@@ -3967,6 +4069,7 @@ def build_export_profile_two_pass_cmds(
     audio_path: str | Path | None = None,
     preset: str | None = None,
     input_color_space: str | None = None,
+    input_color_range: str | None = None,
     input_interlaced: bool = False,
     apply_loudnorm: bool = True,
     use_soxr: bool | None = None,
@@ -3983,6 +4086,7 @@ def build_export_profile_two_pass_cmds(
         profile_name,
         preset=preset,
         input_color_space=input_color_space,
+        input_color_range=input_color_range,
         input_interlaced=input_interlaced,
         apply_loudnorm=False,
         pass_num=1,
@@ -3996,6 +4100,7 @@ def build_export_profile_two_pass_cmds(
         audio_path=audio_path,
         preset=preset,
         input_color_space=input_color_space,
+        input_color_range=input_color_range,
         input_interlaced=input_interlaced,
         apply_loudnorm=apply_loudnorm,
         use_soxr=use_soxr,
@@ -4040,26 +4145,33 @@ def export_for_profile(
         audio_path = _validate_safe_path(audio_path, label="audio_path").resolve()
     out_file.parent.mkdir(parents=True, exist_ok=True)
     in_color_space: str | None = None
-    try:
-        in_color_space = probe_video_color_space(video_path, timeout=probe_timeout) or None
-    except Exception:
-        in_color_space = None
-
+    in_color_range: str | None = None
     in_interlaced = False
+    has_audio = audio_path is not None
     try:
-        in_interlaced = _is_interlaced_field_order(
-            probe_video_field_order(video_path, timeout=probe_timeout)
-        )
+        v_probe = probe_media(video_path, timeout=probe_timeout)
+        v_st = v_probe.get("video") if isinstance(v_probe.get("video"), Mapping) else {}
+        in_color_space = str(v_st.get("color_space") or "").strip().lower() or None
+        in_color_range = str(v_st.get("color_range") or "").strip().lower() or None
+        in_interlaced = _is_interlaced_field_order(str(v_st.get("field_order") or ""))
+        if audio_path is None:
+            has_audio = v_probe.get("audio") is not None
     except Exception:
-        in_interlaced = False
-
-    if audio_path is not None:
-        has_audio = True
-    else:
         try:
-            has_audio = probe_has_audio_stream(video_path, timeout=probe_timeout)
+            in_color_space = probe_video_color_space(video_path, timeout=probe_timeout) or None
         except Exception:
-            has_audio = True
+            in_color_space = None
+        try:
+            in_interlaced = _is_interlaced_field_order(
+                probe_video_field_order(video_path, timeout=probe_timeout)
+            )
+        except Exception:
+            in_interlaced = False
+        if audio_path is None:
+            try:
+                has_audio = probe_has_audio_stream(video_path, timeout=probe_timeout)
+            except Exception:
+                has_audio = True
 
     tmp_tts_dir: tempfile.TemporaryDirectory[str] | None = None
     eff_audio_path = audio_path
@@ -4153,6 +4265,7 @@ def export_for_profile(
                     audio_path=eff_audio_path,
                     preset=preset,
                     input_color_space=in_color_space,
+                    input_color_range=in_color_range,
                     input_interlaced=in_interlaced,
                     apply_loudnorm=eff_apply_loudnorm,
                     use_soxr=use_soxr,
@@ -4173,6 +4286,7 @@ def export_for_profile(
                 preset=preset,
                 crf=crf,
                 input_color_space=in_color_space,
+                input_color_range=in_color_range,
                 input_interlaced=in_interlaced,
                 apply_loudnorm=eff_apply_loudnorm,
                 use_soxr=use_soxr,
@@ -4560,6 +4674,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube", help="Loudness standard for --export-mla (default: youtube).")
     parser.add_argument("--bitrate", type=str, default="256k", help="AAC-LC audio bitrate for --export-mla (default: 256k).")
     parser.add_argument("--me-gain-db", type=float, default=0.0, help="M&E stem gain adjustment in dB for --export-mla (default: 0.0).")
+    parser.add_argument("--voice-pcm", action="store_true", help="Treat --voice as raw Gemini 3.8 Flash TTS 24 kHz PCM for --export-mla.")
+    parser.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS mastering before --export-mla.")
     parser.add_argument("--episode", type=str, default=DEFAULT_EPISODE_SLUG, help="Episode slug under videos/<episode>/ (default: iraq-digital-govt).")
     sub = parser.add_subparsers(dest="command")
 
@@ -4582,6 +4698,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_stems.add_argument("--music", type=Path, default=None, help="Optional music bed audio file")
     p_stems.add_argument("--duration", type=float, default=None, help="Target master duration (s)")
     p_stems.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
+    p_stems.add_argument("--voice-pcm", action="store_true", help="Treat --voice as raw Gemini 3.8 Flash TTS 24 kHz PCM")
 
     p_mla = sub.add_parser("export-mla", help="Export standalone YouTube Studio Multi-Language Audio (MLA) AAC-LC 48 kHz track")
     p_mla.add_argument("--voice", type=Path, required=True, help="Dubbing voiceover audio file")
@@ -4591,6 +4708,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_mla.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
     p_mla.add_argument("--bitrate", type=str, default="256k")
     p_mla.add_argument("--me-gain-db", type=float, default=0.0)
+    p_mla.add_argument("--voice-pcm", action="store_true", help="Treat --voice as raw Gemini 3.8 Flash TTS 24 kHz PCM")
     p_mla.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS mastering before MLA export")
 
     p_tts = sub.add_parser("master-tts", help="Master Gemini 3.8 Flash TTS PCM/WAV to 48 kHz -14 LUFS WAV or AAC-LC")
@@ -4641,6 +4759,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             standard=args.standard,
             me_gain_db=args.me_gain_db,
             audio_bitrate=args.bitrate,
+            voice_pcm=bool(getattr(args, "voice_pcm", False)),
             tts_mastering=bool(getattr(args, "tts_mastering", False)),
             episode_slug=args.episode,
         )
@@ -4695,6 +4814,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             music_path=args.music,
             duration=args.duration,
             standard=args.standard,
+            voice_pcm=bool(getattr(args, "voice_pcm", False)),
         )
         print(json.dumps({"manifest": str(res["manifest_path"])}, indent=2))
         return 0

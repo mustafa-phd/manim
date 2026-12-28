@@ -323,32 +323,6 @@ def validate_all_wcag_pairs(palette=None):
     return results
 
 
-def validate_palette(pairs=WCAG_PALETTE_PAIRS, palette=None, exhaustive=True):
-    """Validate WCAG 2.2 AA palette pairs and return measured ratios for `pairs`.
-
-    When `exhaustive=True` and `pairs` is the default `WCAG_PALETTE_PAIRS`, also
-    exhaustively validates all indigo, surface, non-text UI (>= 3.0:1), and
-    data-series (>= 4.5:1) pairs with zero blind spots.
-    Raises ValueError if any pair falls below its WCAG 2.2 AA threshold.
-    """
-    pal = C if palette is None else palette
-    results = []
-    bad = []
-    for f, b, large in pairs:
-        fg_hex = getattr(pal, f)
-        bg_hex = getattr(pal, b)
-        ratio = contrast_ratio(fg_hex, bg_hex)
-        results.append((f, b, ratio, large))
-        if not wcag_ok(fg_hex, bg_hex, large=large):
-            thresh = WCAG_AA_LARGE if large else WCAG_AA_NORMAL
-            bad.append(f"{f} on {b}: {ratio:.2f}:1 (< {thresh:.1f}:1)")
-    if bad:
-        raise ValueError("WCAG contrast failures: " + "; ".join(bad))
-    if exhaustive and pairs is WCAG_PALETTE_PAIRS:
-        validate_all_wcag_pairs(palette=pal)
-    return results
-
-
 SIZE = SimpleNamespace(
     hero_kpi=120,
     stat=96,
