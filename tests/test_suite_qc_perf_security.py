@@ -898,7 +898,6 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     """Wave 32A: manifest provenance/SHA-256/military-domain QC and rendered PNG OCR gate."""
     import hashlib
     import json
-    from PIL import Image
 
     from pipeline import media_selector, qc_local
 
@@ -972,10 +971,11 @@ def test_wave32a_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, monkeyp
     assert "subject_tag" in joined_reasons
 
     # 2. Rendered PNG OCR QC gate flags unapproved foreign text and passes approved English terms
+    pil_img = pytest.importorskip("PIL.Image")
     clips_dir = tmp_path / "clips"
     clips_dir.mkdir()
     sample_png = clips_dir / "ch01_S01Demo.png"
-    img = Image.new("RGB", (640, 360), (20, 14, 42))
+    img = pil_img.new("RGB", (640, 360), (20, 14, 42))
     img.save(sample_png)
 
     monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, "FOREIGN RESTAURANT EXIT"))
