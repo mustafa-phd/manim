@@ -43,30 +43,154 @@ from chapters._helpers import (
 from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
-from chapters.shots05_budget import (
-    _SURFACE_CARD,
-    _SURFACE_DARK,
-    _accent_rail,
-    _attach_float,
-    _attach_flow_packets,
-    _attach_pulse_glow,
-    _attach_scan_line,
-    _bullet_line,
-    _hairline,
-    _offset,
-    _takeaway_strip,
-)
 from components import C, ShotScene
 from components.arabic import ar_date_range
 from components.badges import bignum
+from components.layout import accent_rule, h_divider
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
+_SURFACE_DARK = "#170C33"
+_SURFACE_CARD = "#211245"
+
+
+def _ch06_accent_rail(height: float, color: str, width: float = 0.08):
+    return accent_rule(width=width, color=color, height=height, opacity=0.95)
+
+
+def _ch06_hairline(width: float, color: str = GOLD, opacity: float = 0.45):
+    return h_divider(width=width, color=color, opacity=opacity, stroke_width=2.2)
+
+
+def _ch06_bullet_line(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
+    dot = Dot(radius=0.075, color=accent)
+    lbl = ar_title(
+        text,
+        size=size,
+        color=CREAM,
+        max_width=max_width - 0.34,
+        alignment="RIGHT",
+        max_lines=1,
+        strict_single_line=True,
+    )
+    return rtl_row(dot, lbl, buff=0.18)
+
+
+def _ch06_takeaway_strip(text: str, accent: str, width: float = 11.10) -> VGroup:
+    lbl = ar_title(
+        text,
+        size=40,
+        color=CREAM,
+        max_width=width - 0.55,
+        alignment="RIGHT",
+        max_lines=1,
+        strict_single_line=True,
+    )
+    bar = _ch06_accent_rail(max(0.66, float(lbl.height) + 0.14), accent, width=0.10)
+    row = rtl_row(bar, lbl, buff=0.24)
+    rule = _ch06_hairline(width, color=accent, opacity=0.38)
+    return VGroup(rule, row).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
+
+
+def _ch06_offset(mob, vec):
+    return mob.next_to(mob.get_center() + vec, ORIGIN, buff=0)
+
+
+def _ch06_attach_float(scene, mob, amp: float = 0.045, freq: float = 1.6, phase: float = 0.0) -> None:
+    if not getattr(scene, "animate_mode", False):
+        return
+    state = {"t": phase, "prev_dy": 0.0}
+
+    def _upd(m, dt):
+        state["t"] += dt * freq
+        dy = amp * math.sin(state["t"])
+        _ch06_offset(m, UP * (dy - state["prev_dy"]))
+        state["prev_dy"] = dy
+
+    mob.add_updater(_upd)
+
+
+def _ch06_attach_pulse_glow(scene, mob, base_op: float = 0.28, amp: float = 0.18, freq: float = 2.4, phase: float = 0.0) -> None:
+    if not getattr(scene, "animate_mode", False):
+        return
+    state = {"t": phase}
+
+    def _upd(m, dt):
+        state["t"] += dt * freq
+        op = max(0.05, min(0.95, base_op + amp * math.sin(state["t"])))
+        m.set_stroke(opacity=op)
+        if m.get_fill_opacity() > 0.01:
+            m.set_fill(opacity=op * 0.45)
+
+    mob.add_updater(_upd)
+
+
+def _ch06_attach_flow_packets(
+    scene,
+    line_mob: Line,
+    color: str = GOLD,
+    count: int = 3,
+    radius: float = 0.065,
+    speed: float = 0.52,
+    reverse: bool = False,
+) -> VGroup:
+    packets = VGroup()
+    for i in range(count):
+        alpha0 = (i + 0.35) / float(count)
+        pos = line_mob.point_from_proportion(1.0 - alpha0 if reverse else alpha0)
+        core = Dot(point=pos, radius=radius, color=color)
+        halo = Circle(
+            radius=radius * 2.0,
+            stroke_color=color,
+            stroke_width=1.8,
+            stroke_opacity=0.45,
+            fill_color=color,
+            fill_opacity=0.16,
+        ).next_to(pos, ORIGIN, buff=0)
+        pkt = VGroup(halo, core)
+        packets.add(pkt)
+        if getattr(scene, "animate_mode", False):
+            st = {"a": alpha0}
+
+            def _make_upd(state_dict, ln, rev):
+                def _upd(m, dt):
+                    state_dict["a"] = (state_dict["a"] + dt * speed) % 1.0
+                    p = 1.0 - state_dict["a"] if rev else state_dict["a"]
+                    m.next_to(ln.point_from_proportion(p), ORIGIN, buff=0)
+                return _upd
+
+            pkt.add_updater(_make_upd(st, line_mob, reverse))
+    return packets
+
+
+def _ch06_attach_scan_line(
+    scene,
+    beam_mob: Line,
+    axis: str = "y",
+    span: float = 1.4,
+    speed: float = 1.5,
+) -> None:
+    if not getattr(scene, "animate_mode", False):
+        return
+    state = {"t": 0.0, "prev": 0.0}
+    vec = UP if axis == "y" else RIGHT
+
+    def _upd(m, dt):
+        state["t"] += dt * speed
+        offset = (span * 0.5) * math.sin(state["t"])
+        _ch06_offset(m, vec * (offset - state["prev"]))
+        state["prev"] = offset
+
+    beam_mob.add_updater(_upd)
 
 
 def _legacy_manifest_plates() -> tuple[str, ...]:
     """Retain legacy manifest reference for parallel-safe media_manifest.json immutability."""
-    return ("steel.jpg",)
+    return (
+        "steel.jpg",
+        "ch05_07/s37_ministry_origin_timeline.jpg",
+        "ch05_07/seats.jpg",
+    )
 
 
 def _ar_scaled(
@@ -125,9 +249,9 @@ def _layout_portrait_shot(
     # Place portrait flush RIGHT, vertically centered in full safe height
     portrait.next_to([safe_x - portrait.width / 2.0, y_mid, 0.0], ORIGIN, buff=0)
     if portrait.get_top()[1] > safe_top:
-        _offset(portrait, DOWN * (portrait.get_top()[1] - safe_top))
+        _ch06_offset(portrait, DOWN * (portrait.get_top()[1] - safe_top))
     if portrait.get_bottom()[1] < safe_bot:
-        _offset(portrait, UP * (safe_bot - portrait.get_bottom()[1]))
+        _ch06_offset(portrait, UP * (safe_bot - portrait.get_bottom()[1]))
 
     col_right = float(portrait.get_left()[0]) - float(portrait_gap)
     col_left = -safe_x
@@ -165,9 +289,9 @@ def _layout_portrait_shot(
         buff=0,
     )
     if secondary_block.get_bottom()[1] < safe_bot:
-        _offset(secondary_block, UP * (safe_bot - secondary_block.get_bottom()[1]))
+        _ch06_offset(secondary_block, UP * (safe_bot - secondary_block.get_bottom()[1]))
     if secondary_block.get_left()[0] < col_left:
-        _offset(secondary_block, RIGHT * (col_left - secondary_block.get_left()[0]))
+        _ch06_offset(secondary_block, RIGHT * (col_left - secondary_block.get_left()[0]))
 
     return title_group, secondary_block
 
@@ -211,15 +335,15 @@ class S37Timeline(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "s37_ministry_origin_timeline.jpg",
+            "ch11_14/s114_hundred_day_plan.jpg",
             focus=(0.5, 0.45),
-            darken=0.52,
-            tint=0.34,
+            darken=0.20,
+            tint=0.38,
             warm=0.04,
-            sat=0.76,
+            sat=0.72,
             blur=2.6,
-            scrims=(("top", 0.88, 0.50), ("bottom", 0.88, 0.50)),
-            glow=(0.5, 0.70, (255, 170, 70), 26),
+            scrims=(("top", 0.90, 0.55), ("bottom", 0.90, 0.55)),
+            glow=(0.5, 0.70, (255, 170, 70), 18),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
@@ -230,10 +354,10 @@ class S37Timeline(ShotScene):
 
         tl = timeline_nodes_rtl(
             [
-                ("أيار 2025", "نقاش الوزارة", GOLD),
-                ("أيلول 2025", "نهاية المستشارية", TEAL),
-                ("حزيران 2026", "دراسة الجدوى", SKY),
-                ("تشرين 2026", "تصويت البرلمان", CORAL),
+                ("أيار 2025", "نقاش الوزارة", C.GOLD_LIGHT),
+                ("أيلول 2025", "نهاية المستشارية", CREAM),
+                ("حزيران 2026", "دراسة الجدوى", C.GOLD_LIGHT),
+                ("تشرين 2026", "تصويت البرلمان", CREAM),
             ],
             orientation="horizontal",
             accent=GOLD,
@@ -251,7 +375,7 @@ class S37Timeline(ShotScene):
             [float(tl.rail.get_left()[0]) + 0.15, rail_y, 0],
             stroke_opacity=0,
         )
-        rail_packets = _attach_flow_packets(self, pulse_line, color=GOLD, count=4, radius=0.075, speed=0.42)
+        rail_packets = _ch06_attach_flow_packets(self, pulse_line, color=GOLD, count=4, radius=0.075, speed=0.42)
         node_halos = VGroup()
         colors = (GOLD, TEAL, SKY, CORAL)
         for idx, node in enumerate(tl.nodes):
@@ -263,7 +387,7 @@ class S37Timeline(ShotScene):
                 fill_color=colors[idx % len(colors)],
                 fill_opacity=0.14,
             ).next_to(node.get_center(), ORIGIN, buff=0)
-            _attach_pulse_glow(self, halo, base_op=0.52, amp=0.28, freq=2.2, phase=idx * 0.8)
+            _ch06_attach_pulse_glow(self, halo, base_op=0.52, amp=0.28, freq=2.2, phase=idx * 0.8)
             node_halos.add(halo)
 
         cine(
@@ -367,14 +491,14 @@ class S38Overlap(ShotScene):
 
         ov_num = bignum("4–5", size=68, color=GOLD)
         ov_unit = ar_title("أشهر تداخل زمني مشترك", size=40, color=CREAM, max_width=7.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        callout = rtl_row(_accent_rail(1.02, GOLD, width=0.11), ov_num, ov_unit, buff=0.28)
-        callout_wrap = VGroup(_hairline(11.10, GOLD, 0.40), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        callout = rtl_row(_ch06_accent_rail(1.02, GOLD, width=0.11), ov_num, ov_unit, buff=0.28)
+        callout_wrap = VGroup(_ch06_hairline(11.10, GOLD, 0.40), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         body = VGroup(VGroup(ov_band, ov_ticks, tracks, scan_beam), callout_wrap).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
-        _attach_scan_line(self, scan_beam, axis="x", span=ov_w - 0.35, speed=1.45)
-        _attach_pulse_glow(self, ov_band, base_op=0.65, amp=0.25, freq=2.0)
+        _ch06_attach_scan_line(self, scan_beam, axis="x", span=ov_w - 0.35, speed=1.45)
+        _ch06_attach_pulse_glow(self, ov_band, base_op=0.65, amp=0.25, freq=2.0)
 
         cine(
             self,
@@ -419,8 +543,8 @@ class S39Study133(ShotScene):
         )
 
         # Concrete Visual Object on RIGHT: 3D Stacked 133-Page Official Dossier Binder
-        page_back2 = _offset(RoundedRectangle(corner_radius=0.14, width=5.35, height=4.15, fill_color="#3A2A60", fill_opacity=0.78, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.45), LEFT * 0.16 + DOWN * 0.14)
-        page_back1 = _offset(RoundedRectangle(corner_radius=0.14, width=5.35, height=4.15, fill_color="#2B1C50", fill_opacity=0.88, stroke_color=GOLD, stroke_width=1.6, stroke_opacity=0.60), LEFT * 0.08 + DOWN * 0.07)
+        page_back2 = _ch06_offset(RoundedRectangle(corner_radius=0.14, width=5.35, height=4.15, fill_color="#3A2A60", fill_opacity=0.78, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.45), LEFT * 0.16 + DOWN * 0.14)
+        page_back1 = _ch06_offset(RoundedRectangle(corner_radius=0.14, width=5.35, height=4.15, fill_color="#2B1C50", fill_opacity=0.88, stroke_color=GOLD, stroke_width=1.6, stroke_opacity=0.60), LEFT * 0.08 + DOWN * 0.07)
         cover = RoundedRectangle(corner_radius=0.16, width=5.35, height=4.15, fill_color=_SURFACE_DARK, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.2)
         spine = Rectangle(width=0.22, height=4.15, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).align_to(cover, RIGHT)
         rings = VGroup(*[
@@ -438,15 +562,15 @@ class S39Study133(ShotScene):
             max_lines=1,
             strict_single_line=True,
         )
-        r_b1 = _bullet_line("بلا نص منشور", CORAL, max_width=4.5, size=38)
-        r_b2 = _bullet_line("النشر للتحقق", GOLD, max_width=4.5, size=38)
-        cover_content = rtl_stack(r_hero, _hairline(4.2, GOLD, 0.5), r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)
+        r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=4.5, size=38)
+        r_b2 = _ch06_bullet_line("النشر للتحقق", GOLD, max_width=4.5, size=38)
+        cover_content = rtl_stack(r_hero, _ch06_hairline(4.2, GOLD, 0.5), r_b1, r_b2, buff=0.22, aligned_edge=RIGHT)
         cover_content.next_to(cover.get_center() + LEFT * 0.18 + UP * 0.44, ORIGIN, buff=0)
 
         # Crisp red/coral stamp badge at bottom-left of dossier cover (full 38pt, clear gap)
         stamp_box = RoundedRectangle(corner_radius=0.08, width=3.15, height=0.72, fill_color="#3A1025", fill_opacity=0.92, stroke_color=CORAL, stroke_width=2.6)
         stamp_txt = ar_title("غير منشور", size=38, color=CORAL, max_width=2.85, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(stamp_box, ORIGIN, buff=0)
-        stamp = _offset(VGroup(stamp_box, stamp_txt).align_to(cover, LEFT).align_to(cover, DOWN), RIGHT * 0.28 + UP * 0.22)
+        stamp = _ch06_offset(VGroup(stamp_box, stamp_txt).align_to(cover, LEFT).align_to(cover, DOWN), RIGHT * 0.28 + UP * 0.22)
 
         # Live audit scanner beam sweeping vertically across dossier
         dossier_scan = Line(
@@ -463,17 +587,17 @@ class S39Study133(ShotScene):
         folder_body = RoundedRectangle(corner_radius=0.16, width=4.85, height=3.65, fill_color=_SURFACE_CARD, fill_opacity=0.92, stroke_color=TEAL, stroke_width=2.6)
         folder_tab.align_to(folder_body, RIGHT).next_to(folder_body, UP, buff=-0.10)
         l_hero = ar_title("دراسة 2026", size=46, color=TEAL, max_width=4.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _bullet_line("دراسة حكومية", TEAL, max_width=4.2, size=38)
-        l_b2 = _bullet_line("جهة متخصصة", GOLD, max_width=4.2, size=38)
-        f_content = rtl_stack(l_hero, _hairline(3.9, TEAL, 0.5), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT).next_to(folder_body, ORIGIN, buff=0)
+        l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=4.2, size=38)
+        l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=4.2, size=38)
+        f_content = rtl_stack(l_hero, _ch06_hairline(3.9, TEAL, 0.5), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT).next_to(folder_body, ORIGIN, buff=0)
         folder_prop = VGroup(folder_tab, folder_body, f_content)
 
         split = rtl_row(dossier_prop, folder_prop, buff=0.44, aligned_edge=DOWN)
         grid.place_in_body(split, header_mob=hdr, gap=0.18)
 
-        _attach_scan_line(self, dossier_scan, axis="y", span=3.2, speed=1.35)
-        _attach_pulse_glow(self, stamp_box, base_op=0.75, amp=0.22, freq=2.6)
-        _attach_float(self, folder_prop, amp=0.032, freq=1.4, phase=1.2)
+        _ch06_attach_scan_line(self, dossier_scan, axis="y", span=3.2, speed=1.35)
+        _ch06_attach_pulse_glow(self, stamp_box, base_op=0.75, amp=0.22, freq=2.6)
+        _ch06_attach_float(self, folder_prop, amp=0.032, freq=1.4, phase=1.2)
 
         cine(
             self,
@@ -541,7 +665,7 @@ class S40TwoStories(ShotScene):
         r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
         r_note = rtl_stack(
             r_name,
-            _hairline(2.25, TEAL, 0.55),
+            _ch06_hairline(2.25, TEAL, 0.55),
             r_tag,
             r_text,
             r_wave,
@@ -551,9 +675,9 @@ class S40TwoStories(ShotScene):
         right_half = rtl_row(darraji_p, r_note, buff=0.16)
 
         # Central VS conflict divider (clean uncircled typography between vertical rails)
-        sep_top = _accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
+        sep_top = _ch06_accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
         vs_txt = bignum("VS", size=28, color=GOLD)
-        sep_bot = _accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
+        sep_bot = _ch06_accent_rail(1.55, GOLD, width=0.035).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.14)
 
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
@@ -563,7 +687,7 @@ class S40TwoStories(ShotScene):
         l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
         l_note = rtl_stack(
             l_name,
-            _hairline(2.25, VIOLET, 0.55),
+            _ch06_hairline(2.25, VIOLET, 0.55),
             l_tag,
             l_text,
             l_wave,
@@ -582,7 +706,7 @@ class S40TwoStories(ShotScene):
             split.scale_to_fit_height(avail_h)
         split.next_to([0.0, (y_top_body + grid.bottom_floor) / 2.0, 0.0], ORIGIN, buff=0)
 
-        _attach_pulse_glow(self, vs_txt, base_op=0.84, amp=0.14, freq=2.4)
+        _ch06_attach_pulse_glow(self, vs_txt, base_op=0.84, amp=0.14, freq=2.4)
 
         cine(
             self,
@@ -628,33 +752,33 @@ class S41BothExplain(ShotScene):
         )
 
         # Concrete Visual Object in Center: Overlapping Glowing Venn Convergence Rings
-        ring_r = _offset(Circle(radius=0.92, fill_color=TEAL, fill_opacity=0.16, stroke_color=TEAL, stroke_width=3.0), RIGHT * 0.48)
-        ring_l = _offset(Circle(radius=0.92, fill_color=GOLD, fill_opacity=0.16, stroke_color=GOLD, stroke_width=3.0), LEFT * 0.48)
+        ring_r = _ch06_offset(Circle(radius=0.92, fill_color=TEAL, fill_opacity=0.16, stroke_color=TEAL, stroke_width=3.0), RIGHT * 0.48)
+        ring_l = _ch06_offset(Circle(radius=0.92, fill_color=GOLD, fill_opacity=0.16, stroke_color=GOLD, stroke_width=3.0), LEFT * 0.48)
         core_dot = Dot(radius=0.12, color=CREAM)
         core_halo = Circle(radius=0.26, stroke_color=GOLD, stroke_width=2.2, stroke_opacity=0.72, fill_color=GOLD, fill_opacity=0.22)
         venn_prop = VGroup(ring_r, ring_l, core_halo, core_dot)
 
         # Primary RIGHT (TEAL)
         r_head = ar_title("تحضير مسبق", size=42, color=TEAL, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_b1 = _bullet_line("دراسة مسبقة", TEAL, max_width=4.05, size=38)
-        r_b2 = _bullet_line("نشر الوثيقة", TEAL, max_width=4.05, size=38)
-        r_stack = rtl_stack(r_head, _hairline(3.6, TEAL, 0.5), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
-        right_col = rtl_row(_accent_rail(float(r_stack.height) + 0.16, TEAL, width=0.10), r_stack, buff=0.18)
+        r_b1 = _ch06_bullet_line("دراسة مسبقة", TEAL, max_width=4.05, size=38)
+        r_b2 = _ch06_bullet_line("نشر الوثيقة", TEAL, max_width=4.05, size=38)
+        r_stack = rtl_stack(r_head, _ch06_hairline(3.6, TEAL, 0.5), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
+        right_col = rtl_row(_ch06_accent_rail(float(r_stack.height) + 0.16, TEAL, width=0.10), r_stack, buff=0.18)
 
         # Secondary LEFT (GOLD)
         l_head = ar_title("حصة سياسية", size=42, color=GOLD, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _bullet_line("تحالف خدمات", GOLD, max_width=4.05, size=38)
-        l_b2 = _bullet_line("سؤال مفتوح", GOLD, max_width=4.05, size=38)
-        l_stack = rtl_stack(l_head, _hairline(3.6, GOLD, 0.5), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
-        left_col = rtl_row(_accent_rail(float(l_stack.height) + 0.16, GOLD, width=0.09), l_stack, buff=0.18)
+        l_b1 = _ch06_bullet_line("تحالف خدمات", GOLD, max_width=4.05, size=38)
+        l_b2 = _ch06_bullet_line("سؤال مفتوح", GOLD, max_width=4.05, size=38)
+        l_stack = rtl_stack(l_head, _ch06_hairline(3.6, GOLD, 0.5), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
+        left_col = rtl_row(_ch06_accent_rail(float(l_stack.height) + 0.16, GOLD, width=0.09), l_stack, buff=0.18)
 
         split = rtl_row(right_col, venn_prop, left_col, buff=0.18)
-        bottom = _takeaway_strip("الفيصل: نشر دراسة الجدوى كاملة", GOLD, width=11.10)
+        bottom = _ch06_takeaway_strip("الفيصل: نشر دراسة الجدوى كاملة", GOLD, width=11.10)
         body = rtl_stack(split, bottom, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
-        _attach_pulse_glow(self, core_halo, base_op=0.72, amp=0.24, freq=2.6)
-        _attach_float(self, venn_prop, amp=0.035, freq=1.4)
+        _ch06_attach_pulse_glow(self, core_halo, base_op=0.72, amp=0.24, freq=2.6)
+        _ch06_attach_float(self, venn_prop, amp=0.035, freq=1.4)
 
         cine(
             self,
@@ -686,14 +810,14 @@ class S42VoteFirstMinister(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "seats.jpg",
+            "ch11_14/s94_no_minister_no_budget.jpg",
             focus=(0.5, 0.42),
-            darken=0.54,
+            darken=0.22,
             tint=0.38,
             sat=0.65,
             blur=2.2,
-            scrims=(("top", 0.86, 0.48), ("bottom", 0.88, 0.50), ("left", 0.80, 0.52)),
-            glow=(0.5, 0.45, (240, 180, 41), 26),
+            scrims=(("top", 0.88, 0.52), ("bottom", 0.88, 0.52), ("left", 0.84, 0.55)),
+            glow=(0.5, 0.45, (240, 180, 41), 18),
         )
         grid = rtl_grid()
 
@@ -710,13 +834,13 @@ class S42VoteFirstMinister(ShotScene):
         speaker_lbl = _ar_scaled(
             "محمد الدراجي — أول وزير للاقتصاد الرقمي",
             size=26,
-            color=GOLD,
+            color=C.GOLD_LIGHT,
             max_width=7.1,
             alignment="RIGHT",
         )
 
-        date_title = _ar_scaled("15 تشرين الأول 2026", size=26, color=TEAL, max_width=6.2, alignment="RIGHT")
-        date_row = rtl_row(_accent_rail(0.42, TEAL, width=0.07), date_title, buff=0.16)
+        date_title = _ar_scaled("15 تشرين الأول 2026", size=26, color=CREAM, max_width=6.2, alignment="RIGHT")
+        date_row = rtl_row(_ch06_accent_rail(0.42, TEAL, width=0.07), date_title, buff=0.16)
 
         p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=7.1, size=24)
         p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=7.1, size=24)
@@ -725,12 +849,12 @@ class S42VoteFirstMinister(ShotScene):
         conf_track = RoundedRectangle(corner_radius=0.06, width=6.6, height=0.15, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
         conf_fill = RoundedRectangle(corner_radius=0.06, width=5.20, height=0.15, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
         conf_ln = Line(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
-        conf_pkts = _attach_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
+        conf_pkts = _ch06_attach_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
 
         col = rtl_stack(
             speaker_lbl,
-            _hairline(6.8, GOLD, 0.45),
+            _ch06_hairline(6.8, GOLD, 0.45),
             date_row,
             p1,
             p2,
@@ -815,7 +939,7 @@ class S43CvMinistries(ShotScene):
         rows_stack = rtl_stack(row1, row2, row3, buff=0.38, aligned_edge=RIGHT)
         col = rtl_stack(
             speaker_name,
-            _hairline(6.8, GOLD, 0.45),
+            _ch06_hairline(6.8, GOLD, 0.45),
             rows_stack,
             buff=0.30,
             aligned_edge=RIGHT,
@@ -824,7 +948,7 @@ class S43CvMinistries(ShotScene):
 
         # Connected vertical spine linking the 3 career nodes with glowing progression pulses
         spine_line = Line(d1.get_center(), d3.get_center(), color=GOLD, stroke_width=2.6, stroke_opacity=0.62)
-        spine_pkts = _attach_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.048, speed=0.48)
+        spine_pkts = _ch06_attach_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.048, speed=0.48)
 
         cine(
             self,
@@ -912,17 +1036,17 @@ class S44CvVerdict(ShotScene):
 
         col = rtl_stack(
             speaker_name,
-            _hairline(6.8, GOLD, 0.45),
+            _ch06_hairline(6.8, GOLD, 0.45),
             p1,
             p2,
-            _hairline(6.8, CORAL, 0.40),
+            _ch06_hairline(6.8, CORAL, 0.40),
             meters,
             buff=0.26,
             aligned_edge=RIGHT,
         )
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
-        _attach_pulse_glow(self, dig_tag, base_op=0.80, amp=0.18, freq=2.8)
+        _ch06_attach_pulse_glow(self, dig_tag, base_op=0.80, amp=0.18, freq=2.8)
 
         cine(
             self,
