@@ -44,7 +44,7 @@ def _safe_home_dir() -> Path | None:
     """Return ``Path.home()`` or ``None`` when the home directory cannot be resolved."""
     try:
         return Path.home()
-    except (RuntimeError, OSError):
+    except (RuntimeError, KeyError, OSError):
         return None
 
 

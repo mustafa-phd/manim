@@ -213,7 +213,7 @@ def glass_card(
     left_pad = 0.28
     section_buff = 0.12 if budget is not None else 0.14
     line_buff = 0.10 if budget is not None else 0.12
-    item_buff = 0.12 if budget is not None else 0.12
+    item_buff = 0.12 if budget is not None else 0.14
     pad_y = CARD_MIN_PAD_Y if budget is not None else CARD_DEFAULT_PAD_Y
     top_pad = CARD_MIN_TOP_PAD if budget is not None else CARD_DEFAULT_TOP_PAD
     max_inner = max(2.2, float(width) - right_pad - left_pad)

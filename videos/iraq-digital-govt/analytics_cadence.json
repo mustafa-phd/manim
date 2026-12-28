@@ -152,7 +152,7 @@
             "floor_threshold": 4.5,
             "target_threshold": 6.5,
             "strong_threshold": 8.5,
-            "single_variable_action_if_below_floor": "Swap to the pre-rendered A/B thumbnail variant (videos/iraq-digital-govt/thumbnails/youtube_4k.png) while keeping the title unchanged for 24h; if still below floor, test the shorter A/B title without altering the thumbnail."
+            "single_variable_action_if_below_floor": "Keep the single approved cover design locked (youtube_4k.png / facebook_1080p.png — never self-swap thumbnails); if still below floor after 48h, test only the shorter A/B title variant without altering the cover."
           },
           "retention_0_30": {
             "label": "0:30 Intro Retention",
@@ -190,7 +190,7 @@
             "floor_threshold": 4.0,
             "target_threshold": 6.0,
             "strong_threshold": 8.0,
-            "single_variable_action_if_below_floor": "Lock the winning A/B thumbnail composition pattern (high-contrast hero numeral vs split comparison) as the baseline template for the next episode."
+            "single_variable_action_if_below_floor": "Keep the approved single-design cover template locked and iterate strictly on title clarity and search-intent phrasing for the next episode."
           },
           "retention_0_30": {
             "label": "7-Day 0:30 Intro Retention",

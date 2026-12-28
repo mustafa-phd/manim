@@ -287,9 +287,13 @@ def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path:
     assert glow.size == (128, 128) and glow.mode == "RGBA"
 
     # crop_mode + resolution in cache keys & Pillow-only render_bleed_to_cache
+    src_bleed = tmp_path / "ch01" / "wave25h_bleed.jpg"
+    src_bleed.parent.mkdir(parents=True, exist_ok=True)
+    pil_img.new("RGB", (640, 360), (50, 75, 115)).save(src_bleed)
+
     eng = plates.ChapterPlateEngine("ch01", real_root=tmp_path, offline=True)
     bleed_out = eng.render_bleed_to_cache(
-        "nonexistent_wave25h_bleed.jpg", side="right", frac=0.58, target_size=(320, 180),
+        "wave25h_bleed.jpg", side="right", frac=0.58, target_size=(320, 180),
     )
     assert bleed_out.is_file()
     with pil_img.open(bleed_out) as im_b:
@@ -299,13 +303,13 @@ def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path:
     k_cover_8k = eng.key("demo", "a.jpg", crop_mode="cover", size=(7680, 4320))
     assert len({k_cover_4k, k_contain_4k, k_cover_8k}) == 3
 
-    # offline=True never triggers network fetch even for missing asset
+    # offline=True fails fast with FileNotFoundError and never triggers network fetch for missing asset
     def _boom(*_a, **_kw):
         raise AssertionError("Network fetch must not be called when offline=True")
 
     monkeypatch.setattr(media_selector, "ensure_asset", _boom)
-    opened = eng.open("nonexistent_wave25h_plate.jpg")
-    assert opened.size[0] >= 1280 and opened.mode == "RGB"
+    with pytest.raises(FileNotFoundError, match="nonexistent_wave25h_plate.jpg"):
+        eng.open("nonexistent_wave25h_plate.jpg")
 
     # Active Manim config.pixel_width/pixel_height is respected lazily
     fake_manim = type("FakeManim", (), {"config": type("Cfg", (), {"pixel_width": 7680, "pixel_height": 4320})()})()

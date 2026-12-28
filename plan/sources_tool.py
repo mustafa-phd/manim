@@ -25,10 +25,15 @@ REPO_ROOT = PLAN_DIR.parent
 DEFAULT_SCHEMA = PLAN_DIR / "sources.schema.json"
 DEFAULT_CATALOG = PLAN_DIR / "sources.json"
 DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
-DEFAULT_LOG = REPO_ROOT / "video" / "verification-round36.md"
+DEFAULT_LOG = REPO_ROOT / "videos" / "iraq-digital-govt" / "verification-round36.md"
 DEFAULT_METADATA = REPO_ROOT / "videos" / "iraq-digital-govt" / "metadata_seo.md"
 DEFAULT_AR_SRT = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.srt"
 DEFAULT_LOCALIZATION_MANIFEST = REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json"
+CANONICAL_VERIFICATION_LOG_REL = "videos/iraq-digital-govt/verification-round36.md"
+VERIFIED_SOURCES_SECTION_RE = re.compile(
+    r"### المصادر الموثّقة(?:\s*\([^)\n]+\))?(.*?)(?=\n---\n|\n## |\Z)",
+    re.S,
+)
 
 CATALOG_UPDATED_AT = "2026-12-26"
 DEFAULT_SCHEMA_CHECK_TIMEOUT = 60
@@ -36,7 +41,12 @@ DEFAULT_SCHEMA_CHECK_TIMEOUT = 60
 UNRESOLVED_ITEM_NUMBERS: frozenset[int] = frozenset({141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 278})
 UNRESOLVED_CATEGORY_B_NUMBERS: frozenset[int] = frozenset({141, 142, 143, 144, 146, 147, 148, 149, 150, 278})
 UNRESOLVED_VERIFICATION_REFS: frozenset[str] = frozenset(
-    f"video/verification-round36.md#item-{n}" for n in UNRESOLVED_CATEGORY_B_NUMBERS
+    ref
+    for n in UNRESOLVED_CATEGORY_B_NUMBERS
+    for ref in (
+        f"{CANONICAL_VERIFICATION_LOG_REL}#item-{n}",
+        f"video/verification-round36.md#item-{n}",
+    )
 )
 
 # Strict QA/audit-log leak patterns forbidden in viewer-facing copy (export-youtube, مصادر.md, metadata_seo.md)
@@ -195,43 +205,35 @@ def is_generic_index_url(url: str | None) -> bool:
     return False
 
 
+def _collect_pattern_hits(
+    text: str,
+    patterns: tuple[tuple[str, re.Pattern[str]], ...],
+    hits: list[str] | None = None,
+) -> list[str]:
+    result = list(hits) if hits is not None else []
+    for label, pat in patterns:
+        if pat.search(text) and label not in result:
+            result.append(label)
+    return result
+
+
 def find_qa_leaks(text: str) -> list[str]:
     """Return list of QA/audit-log leak labels found in text."""
-    hits: list[str] = []
-    for label, pat in QA_LEAK_PATTERNS:
-        if pat.search(text):
-            hits.append(label)
-    return hits
+    return _collect_pattern_hits(text, QA_LEAK_PATTERNS)
 
 
-# Additional raw QA/audit status phrases forbidden in viewer-facing YouTube exports & metadata_seo.md
-YOUTUBE_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("audit-run log phrase", re.compile(r"(?:قبل هذا التشغيل|مسجل بالسجل|لم يكن له مصدر|بأي مصدر ظهر)")),
+# Unified viewer-facing QA/audit status & unverified Category B phrases forbidden in YouTube exports & metadata_seo.md
+EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("audit-run log phrase", re.compile(r"لم يكن له مصدر|مسجل بالسجل|قبل هذا التشغيل|بأي مصدر ظهر")),
     (
         "raw audit status verdict",
         re.compile(
-            r"(?:مهددة بالتقادم|بلا سند تنظيمي ظاهر|أقرب مصدر أولي|لا يقول إن|"
+            r"مهددة بالتقادم|بلا سند تنظيمي ظاهر|لا يقول إن|أقرب مصدر أولي|"
             r"متنازع عليه بالتغطيات|ما زال غير منشور|وكل ذكر له يرجع|"
-            r"نفسه يقول\s*«نُقلت عن»|لا ينسب للقرار|الطعن الدستوري نفسه)"
+            r"نفسه يقول\s*«نُقلت عن»|لا ينسب للقرار|الطعن الدستوري نفسه"
         ),
     ),
     ("raw audit heading quote", re.compile(r"^«[^»]+»\s*(?:وبدايتها|$)")),
-)
-
-_YOUTUBE_FORBIDDEN_CAT_B_EXTRA: tuple[re.Pattern[str], ...] = (
-    re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة"),
-    re.compile(r"261/اتحادية/2026"),
-    re.compile(r"أربعة\s+آلاف\s+موظف\s+وباحث"),
-)
-
-# Additional viewer-facing QA/verification-log leak patterns filtered out of
-# `export-youtube`, `sync-metadata`, and `dist/metadata_seo.md`.
-EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("unregistered-before-run log", re.compile(r"لم يكن له مصدر مسجل|قبل هذا التشغيل")),
-    ("negative regulatory-basis verdict", re.compile(r"بلا سند تنظيمي ظاهر|لا يقول إن السحابة")),
-    ("unpublished-status audit note", re.compile(r"ما زال غير منشور|بأي مصدر ظهر")),
-    ("temporal staleness warning", re.compile(r"مهددة بالتقادم قبل النشر|متنازع عليه بالتغطيات")),
-    ("source-attribution audit critique", re.compile(r"أقرب مصدر أولي للرقم|نفسه يقول «نُقلت عن»")),
     ("verification-confirmation log phrasing", re.compile(r"(?:وقع|أُطلقت)\s+فعلاً")),
     ("category-b 25/75 phrasing", re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة")),
     ("category-b 4000 staff phrasing", re.compile(r"(?:حوالي\s+)?(?:أربعة آلاف|4[،,]?000)\s+موظف\s+وباحث")),
@@ -239,34 +241,38 @@ EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("recheck/deleted/cat-b status marker", re.compile(r"يُعاد التحقق|محذوف من السكربت|لم يُستشهد|الفئة ب")),
 )
 
+# Backwards-compatible alias for callers referencing YOUTUBE_QA_AUDIT_PATTERNS
+YOUTUBE_QA_AUDIT_PATTERNS = EXPORT_QA_AUDIT_PATTERNS
+
+_YOUTUBE_FORBIDDEN_CAT_B_EXTRA: tuple[re.Pattern[str], ...] = (
+    re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة"),
+    re.compile(r"261/اتحادية/2026"),
+    re.compile(r"أربعة\s+آلاف\s+موظف\s+وباحث"),
+)
+
 
 def find_youtube_qa_leaks(text: str) -> list[str]:
     """Return all QA/audit-log leak labels (core + viewer-facing YouTube status leaks)."""
-    hits = find_qa_leaks(text)
-    for label, pat in (*YOUTUBE_QA_AUDIT_PATTERNS, *EXPORT_QA_AUDIT_PATTERNS):
-        if pat.search(text) and label not in hits:
-            hits.append(label)
-    return hits
+    return _collect_pattern_hits(text, EXPORT_QA_AUDIT_PATTERNS, find_qa_leaks(text))
 
 
 def find_export_audit_leaks(text: str) -> list[str]:
     """Return all QA/audit-log or unverified Category B leak labels found in viewer-facing copy."""
-    hits = find_qa_leaks(text)
-    for label, pat in (*EXPORT_QA_AUDIT_PATTERNS, *YOUTUBE_QA_AUDIT_PATTERNS):
-        if pat.search(text) and label not in hits:
-            hits.append(label)
-    for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
-        if pat.search(text) and label not in hits:
-            hits.append(label)
-    return hits
+    return _collect_pattern_hits(text, METADATA_FORBIDDEN_CAT_B_PATTERNS, find_youtube_qa_leaks(text))
 
 
 def has_forbidden_cat_b_assertion(text: str) -> bool:
     """Return True if text asserts an unresolved Category B claim as verified fact."""
-    for _, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
-        if pat.search(text):
-            return True
-    return any(pat.search(text) for pat in _YOUTUBE_FORBIDDEN_CAT_B_EXTRA)
+    return any(pat.search(text) for _, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS) or any(
+        pat.search(text) for pat in _YOUTUBE_FORBIDDEN_CAT_B_EXTRA
+    )
+
+
+def has_unencoded_non_ascii(url: str | None) -> bool:
+    """Return True if URL contains raw non-ASCII characters instead of percent-encoding."""
+    return bool(url and isinstance(url, str) and any(ord(ch) > 127 for ch in url))
+
+
 def is_unresolved_ref(ref: str | None) -> bool:
     if not ref:
         return False
@@ -319,7 +325,7 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ),
     (
         "alarabiya.net",
-        "https://www.alarabiya.net/aswaq/iraq-economy/2026/12/14/العراق-يسعى-لانشاء-مراكز-بيانات-بالتعاون-مع-%D8%BA%D9%88%D8%BA%D9%84",
+        "https://www.alarabiya.net/aswaq/iraq-economy/2026/12/14/%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82-%D9%8A%D8%B3%D8%B9%D9%89-%D9%84%D8%A7%D9%86%D8%B4%D8%A7%D8%A1-%D9%85%D8%B1%D8%A7%D9%83%D8%B2-%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA-%D8%A8%D8%A7%D9%84%D8%AA%D8%B9%D8%A7%D9%88%D9%86-%D9%85%D8%B9-%D8%BA%D9%88%D8%BA%D9%84",
         "العربية — السحابة الوطنية ومباحثات كوكل",
         "توثّق اجتماعات 13–14 كانون الأول 2026 حول السحابة الوطنية ومراكز البيانات والتعاون مع شركاء كوكل.",
     ),
@@ -331,7 +337,7 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ),
     (
         "bayancenter.org",
-        "https://www.bayancenter.org/wp-content/uploads/2026/08/تحدي-التنويع-المالي-في-العراق-قراءة-في-واقع-ومستقبل-الإيرادات-غير-النفطية-2023-2025.pdf",
+        "https://www.bayancenter.org/wp-content/uploads/2026/08/%D8%AA%D8%AD%D8%AF%D9%8A-%D8%A7%D9%84%D8%AA%D9%86%D9%88%D9%8A%D8%B9-%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A-%D9%81%D9%8A-%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82-%D9%82%D8%B1%D8%A7%D8%A1%D8%A9-%D9%81%D9%8A-%D9%88%D8%A7%D9%82%D8%B9-%D9%88%D9%85%D8%B3%D8%AA%D9%82%D8%A8%D9%84-%D8%A7%D9%84%D8%A5%D9%8A%D8%B1%D8%A7%D8%AF%D8%A7%D8%AA-%D8%BA%D9%8A%D8%B1-%D8%A7%D9%84%D9%86%D9%81%D8%B7%D9%8A%D8%A9-2023-2025.pdf",
         "مركز البيان للدراسات والتخطيط — الإيرادات غير النفطية 2023–2025",
         "يوثّق جدول حسابات وزارة المالية الفعلية لسنة 2025 وتطور الإيرادات غير النفطية (14.977 تريليون دينار).",
     ),
@@ -403,7 +409,7 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ),
     (
         "legal500.com",
-        "https://www.legal500.com/intelligence/iraq/corporate-commercial-law/iraq's-new-e-commerce-regulation",
+        "https://www.legal500.com/intelligence/iraq/corporate-commercial-law/iraq%27s-new-e-commerce-regulation",
         "Legal 500 — قراءة قانونية لنظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025",
         "توثّق قراءة قانونية متخصصة لإطار التراخيص وحقوق المستهلك وبيانات الزبائن في نظام التجارة الإلكترونية (دون نشر النص الكامل في العدد 4818 إلكترونياً).",
     ),
@@ -426,7 +432,7 @@ MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 
 # Canonical single-source-of-truth 14-chapter timestamps aligned with anim01..anim14
-# and the ~4,423-word canonical script (video/script-round36.txt, ~29:30 documentary timeline).
+# and the ~4,423-word canonical script (videos/iraq-digital-govt/script-round36.txt, ~29:30 documentary timeline).
 CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = (
     ("00:00", "المقدمة"),
     ("01:58", "الأهداف"),
@@ -439,7 +445,7 @@ CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = (
     ("18:02", "أزمة هيئة البحث العلمي"),
     ("20:03", "اختبار المعاملة"),
     ("22:54", "صراع الصلاحيات"),
-    ("24:09", "مؤيدي الوزارة"),
+    ("24:09", "مؤيدو الوزارة"),
     ("25:28", "مؤشر GTMI 2025"),
     ("27:07", "الخاتمة"),
 )
@@ -458,7 +464,7 @@ CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = (
     (9, "أزمة هيئة البحث العلمي", "Research Council Crisis", r"واختفاء «العلوم والتكنولوجيا» من واجهة الموقع"),
     (10, "اختبار المعاملة", "Transaction Test", r"من الموبايل لو لا؟ وينفحص هسه"),
     (11, "صراع الصلاحيات", "Power Struggle", r"مرتبطين بمراكز البيانات والسحابة"),
-    (12, "مؤيدي الوزارة", "Ministry Supporters", r"هي قوية بثلاث طبقات"),
+    (12, "مؤيدو الوزارة", "Ministry Supporters", r"هي قوية بثلاث طبقات"),
     (13, "مؤشر GTMI 2025", "GTMI 2025 Index", r"العراق بمؤشر البنك الدولي لنضج"),
     (14, "الخاتمة", "Outro", r"بالاختبارات الثلاثة نفسها، وببنود محددة"),
 )
@@ -778,7 +784,7 @@ UPCOMING_VIDEO_DOMAIN_MAP: dict[str, list[str]] = {
     "al-aalem.com": ["science-technology-ministry"],
 }
 
-# Explicit unresolved claims from video/verification-round36.md (9 Category B + item 278)
+# Explicit unresolved claims from videos/iraq-digital-govt/verification-round36.md (9 Category B + item 278)
 UNRESOLVED_CLAIMS_DATA = [
     {
         "id": "round36-item-141",
@@ -787,7 +793,7 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "ادعاء «360 مقترحاً صُفّيت لأربعين» والجلسة الحوارية للشباب على قناة الوزارة لاختيار الهوية البصرية.",
         "reason_ar": "8 صيغ بحث ويب لم تُظهر الرقمين ولا الجلسة؛ ما ظهر جلستان مختلفتان (سداسية الشباب ومؤتمر الفارابي). أُغلق البحث المتكرر ورُفع لمصطفى.",
-        "verification_ref": "video/verification-round36.md#item-141",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-141",
         "related_domains": ["khalfelhadth.com", "almasalah.com", "modeg.gov.iq"],
         "related_urls": [
             "https://khalfelhadth.com/159381",
@@ -802,10 +808,10 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "رقما خدمات بوابة أور (552/455 بتاريخ 6 آذار 2025 و603 بتاريخ 24 أيار 2025).",
         "reason_ar": "7 صيغ بحث ويب لم تُظهر نصاً بالرقمين أو التاريخين المحددين؛ ما ظهر أرقام محيطة (591 إلكترونية و457 ورقية، ثم 637 بتموز 2025).",
-        "verification_ref": "video/verification-round36.md#item-142",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-142",
         "related_domains": ["arabkhabar.com", "files.cdn-files-a.com", "ur.gov.iq"],
         "related_urls": [
-            "https://www.arabkhabar.com/tag/بوابة-أور-الإلکترونیة",
+            "https://www.arabkhabar.com/tag/%D8%A8%D9%88%D8%A7%D8%A8%D8%A9-%D8%A3%D9%88%D8%B1-%D8%A7%D9%84%D8%A5%D9%84%DA%A9%D8%AA%D8%B1%D9%88%D9%86%DB%8C%D8%A9",
             "https://files.cdn-files-a.com/uploads/4873141/normal_6866b34571145.pdf",
         ],
         "updated_at": "2026-12-17",
@@ -817,7 +823,7 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "وعد إعداد مسودة قانون الوزارة خلال ثلاثة أشهر (وموعد متابعة نصف كانون الثاني 2027).",
         "reason_ar": "3 جولات بحث لم تُظهر أي نص يذكر أجل الثلاثة أشهر؛ الموثق خطة المائة يوم وتوجيه الإسراع بإرسال المسودة بلا أجل محدد.",
-        "verification_ref": "video/verification-round36.md#item-143",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-143",
         "related_domains": ["ninanews.com", "klyoum.com", "ina.iq"],
         "related_urls": [
             "https://ninanews.com/website/News/Details?Key=1329934",
@@ -833,7 +839,7 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "صيغة «25 قسماً وأكثر من 75 شعبة» ونسبتها إلى شفق نيوز والساعة في تغطية مؤتمر هيام الياسري.",
         "reason_ar": "الأصل مؤكد (مؤتمر 27 تشرين الأول وريل رسمي ورقم 950)، لكن وحدة عدّ الأقسام/الشعب ونقل شفق والساعة بلا نص مقروء.",
-        "verification_ref": "video/verification-round36.md#item-144",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-144",
         "related_domains": ["facebook.com", "shafaq.com", "alssaa.com"],
         "related_urls": [
             "https://www.facebook.com/reel/1757653035318235/",
@@ -847,7 +853,7 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "نص قرار مجلس الوزراء 590 لسنة 2026 وتفاصيل نقل الشركة العامة للأنظمة الإلكترونية بملاكاتها وعدد التشكيلات.",
         "reason_ar": "نص القرار غير منشور، وموقع حكومي (tcm.mot.gov.iq) بتاريخ 15 كانون الأول 2026 ما زال يصف الشركة تابعة لوزارة الصناعة والمعادن.",
-        "verification_ref": "video/verification-round36.md#item-146",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-146",
         "related_domains": ["tcm.mot.gov.iq", "nabdapp.com", "ninanews.com", "cabinet.iq", "modeg.gov.iq"],
         "related_urls": [
             "https://tcm.mot.gov.iq/?article=1165",
@@ -863,7 +869,7 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "رقم «133 صفحة» لدراسة الجدوى ونسبة فكرة إنشاء الوزارة إلى علي الزيدي على لسان الدراجي.",
         "reason_ar": "لا يوجد نص مقروء بالرقم 133 أو بنسبة الفكرة للزيدي؛ تصريحات الدراجي الموثقة تشير لبدء العمل منذ سنة ونصف قبل تشكيل الحكومة.",
-        "verification_ref": "video/verification-round36.md#item-147",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-147",
         "related_domains": ["kalimaiq.com", "ina.iq", "klyoum.com"],
         "related_urls": [
             "https://kalimaiq.com/news/details/74017",
@@ -879,7 +885,7 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "رقم «حوالي أربعة آلاف موظف وباحث» وخوف تهميش البحث غير سريع الربح وقضية 261/اتحادية/2026.",
         "reason_ar": "لم يظهر نص مقروء للرقم أو لرقم القضية أو لصيغة خوف التهميش؛ الموثق هو رفض النقل دون الامتيازات وردّ الدراجي بحفظ المخصصات.",
-        "verification_ref": "video/verification-round36.md#item-148",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-148",
         "related_domains": ["tareeqashaab.com", "ina.iq"],
         "related_urls": [
             "https://www.tareeqashaab.com/index.php/newspaper-articles/37254-al-dd-36-alsnt-92-alkhmys-29-tshryn-alawl-2026",
@@ -894,7 +900,7 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "إثبات غياب إجراء نزاع الدفع في النص الكامل للـ28 مادة من نظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025.",
         "reason_ar": "النص الكامل في عدد الوقائع 4818 غير مقروء إلكترونياً رغم ثلاث قرائن مستقلة (المغزى وMondaq وLegal 500 والتآخي) تؤيد غياب الإجراء.",
-        "verification_ref": "video/verification-round36.md#item-149",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-149",
         "related_domains": ["altaakhi.net", "legal500.com", "almaghza.com", "moj.gov.iq"],
         "related_urls": [
             "https://altaakhi.net/2026/11/304364/",
@@ -910,7 +916,7 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "unresolved_category_b",
         "claim_ar": "الشطر السببي الحرفي لحجة المؤيدين: «بقاء الملفات متوزعة بلا وزير وبلا ميزانية مستقلة هو اللي شلّ الربط بين الدوائر».",
         "reason_ar": "المصادر الموثقة (الصباح وiTach Denmark) تتحدث عن تشتت المسؤوليات والصلاحيات، لا عن الصيغة السببية الحرفية المنسوبة للمؤيدين.",
-        "verification_ref": "video/verification-round36.md#item-150",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-150",
         "related_domains": ["alsabaah.iq", "itach.dk"],
         "related_urls": [
             "https://alsabaah.iq/139941-.html",
@@ -925,10 +931,10 @@ UNRESOLVED_CLAIMS_DATA = [
         "status": "single_source_pending",
         "claim_ar": "خبر تشكيل لجنة برئاسة وزارة الاقتصاد الرقمي لتدقيق أعداد المنتسبين ومطابقة بياناتهم مع البطاقة الوطنية الموحدة.",
         "reason_ar": "مصدر وحيد عبر مجمّع nabd.com ناقلاً عن شبكة الساعة دون رقم قرار أو بيان رسمي أو وكالة ثانية مستقلة (أُعيد التحقق ببنود 279–284).",
-        "verification_ref": "video/verification-round36.md#item-278",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-278",
         "related_domains": ["nabd.com", "alssaa.com"],
         "related_urls": [
-            "https://nabd.com/s/182341453-85b470/كشف-وزير-الدولة-محمد-سمعان،-في-مقابلة-تلفزيونية،-عن-قرار-لمجلس-الوزراء-بتشكيل-لجنة-برئاسة-وزارة-الاقتصاد-الرقمي-لتدقيق-أعداد-المنتسبين-في-الوزارات-والأجهزة-الأمنية،-بما-فيها-الحشد-الشعبي-ووزارتا",
+            "https://nabd.com/s/182341453-85b470/%D9%83%D8%B4%D9%81-%D9%88%D8%B2%D9%8A%D8%B1-%D8%A7%D9%84%D8%AF%D9%88%D9%84%D8%A9-%D9%85%D8%AD%D9%85%D8%AF-%D8%B3%D9%85%D8%B9%D8%A7%D9%86%D8%8C-%D9%81%D9%8A-%D9%85%D9%82%D8%A7%D8%A8%D9%84%D8%A9-%D8%AA%D9%84%D9%81%D8%B2%D9%8A%D9%88%D9%86%D9%8A%D8%A9%D8%8C-%D8%B9%D9%86-%D9%82%D8%B1%D8%A7%D8%B1-%D9%84%D9%85%D8%AC%D9%84%D8%B3-%D8%A7%D9%84%D9%88%D8%B2%D8%B1%D8%A7%D8%A1-%D8%A8%D8%AA%D8%B4%D9%83%D9%8A%D9%84-%D9%84%D8%AC%D9%86%D8%A9-%D8%A8%D8%B1%D8%A6%D8%A7%D8%B3%D8%A9-%D9%88%D8%B2%D8%A7%D8%B1%D8%A9-%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D8%B1%D9%82%D9%85%D9%8A-%D9%84%D8%AA%D8%AF%D9%82%D9%8A%D9%82-%D8%A3%D8%B9%D8%AF%D8%A7%D8%AF-%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%B3%D8%A8%D9%8A%D9%86-%D9%81%D9%8A-%D8%A7%D9%84%D9%88%D8%B2%D8%A7%D8%B1%D8%A7%D8%AA-%D9%88%D8%A7%D9%84%D8%A3%D8%AC%D9%87%D8%B2%D8%A9-%D8%A7%D9%84%D8%A3%D9%85%D9%86%D9%8A%D8%A9%D8%8C-%D8%A8%D9%85%D8%A7-%D9%81%D9%8A%D9%87%D8%A7-%D8%A7%D9%84%D8%AD%D8%B4%D8%AF-%D8%A7%D9%84%D8%B4%D8%B9%D8%A8%D9%8A-%D9%88%D9%88%D8%B2%D8%A7%D8%B1%D8%AA%D8%A7",
         ],
         "updated_at": "2026-12-17",
     },
@@ -940,7 +946,7 @@ NEGATIVE_SEARCHES_DATA = [
         "query_scope_ar": "بحث site:cabinet.iq عن نص قرار مجلس الوزراء 590 لسنة 2026 والسحابة الوطنية وأرقام خدمات بوابة أور.",
         "result_ar": "لم يرجع أي نص منشور لقرار 590 أو أرقام الخدمات على موقع الأمانة العامة لمجلس الوزراء.",
         "video_slug": "digital-economy-ministry",
-        "verification_ref": "video/verification-round36.md#item-280",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-280",
         "searched_at": "2026-12-17",
     },
     {
@@ -948,7 +954,7 @@ NEGATIVE_SEARCHES_DATA = [
         "query_scope_ar": "بحث site:parliament.iq عن نص القرار النيابي رقم 76 الخاص باستحداث الوزارة.",
         "result_ar": "لم يرجع أي نص منشور للقرار النيابي 76 على موقع مجلس النواب العراقي.",
         "video_slug": "digital-economy-ministry",
-        "verification_ref": "video/verification-round36.md#item-280",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-280",
         "searched_at": "2026-12-17",
     },
     {
@@ -956,7 +962,7 @@ NEGATIVE_SEARCHES_DATA = [
         "query_scope_ar": "بحث site:modeg.gov.iq عن الهيكل التنظيمي والدوائر والتشكيلات والهوية البصرية/الشعار.",
         "result_ar": "الموقع ينشر الأخبار الرسمية للوزارة، لكن البحث عن الهيكل التنظيمي والشعار لم يرجع نتائج منشورة بعد.",
         "video_slug": "digital-economy-ministry",
-        "verification_ref": "video/verification-round36.md#item-146",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-146",
         "searched_at": "2026-12-17",
     },
     {
@@ -964,7 +970,7 @@ NEGATIVE_SEARCHES_DATA = [
         "query_scope_ar": "بحث site:moj.gov.iq عن النص الكامل لنظام تنظيم التجارة الإلكترونية في الوقائع العراقية العدد 4818.",
         "result_ar": "توفّر العدد 4847 (تعليمات مكتب رئيس الوزراء 1/2025)، بينما لم يُظهر البحث النص الكامل للعدد 4818 بصيغة مقروءة.",
         "video_slug": "digital-economy-ministry",
-        "verification_ref": "video/verification-round36.md#item-149",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-149",
         "searched_at": "2026-12-17",
     },
     {
@@ -972,7 +978,7 @@ NEGATIVE_SEARCHES_DATA = [
         "query_scope_ar": "بحث عن أرشيف عداد الخدمات على ur.gov.iq بتاريخ 6 آذار 2025 (552/455 خدمة).",
         "result_ar": "لم يرجع أي نص مؤرشف يثبت الرقمين 552/455 بالتاريخ المحدد.",
         "video_slug": "digital-economy-ministry",
-        "verification_ref": "video/verification-round36.md#item-142",
+        "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-142",
         "searched_at": "2026-12-17",
     },
 ]
@@ -982,67 +988,67 @@ URLLESS_DOMAIN_NOTES: dict[str, tuple[str, str, list[str]]] = {
     "stripe.com": (
         "verified",
         "قائمة البلدان المدعومة في سترايب تؤكد أن العراق غير مدرج كبلد تاجر مدعوم.",
-        ["video/verification-round36.md#item-64", "video/verification-round36.md#item-280"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-64", "videos/iraq-digital-govt/verification-round36.md#item-280"],
     ),
     "cbi.iq": (
         "discovery_domain",
         "الاستراتيجية الوطنية للشمول المالي 2025–2029 (ملحق التشخيص الوطني 2024): 95% من العراقيين يستخدمون النقد.",
-        ["video/verification-round36.md#item-213"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-213"],
     ),
     "constituteproject.org": (
         "discovery_domain",
         "نص الدستور العراقي المؤيِّد لمادة عدم فرض الضرائب إلا بقانون.",
-        ["video/verification-round36.md#item-179", "video/verification-round36.md#item-280"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-179", "videos/iraq-digital-govt/verification-round36.md#item-280"],
     ),
     "mof.gov.iq": (
         "discovery_domain",
         "تقارير وزارة المالية العراقية (In-Year 2025) وحسابات الدولة والإيرادات غير النفطية.",
-        ["video/verification-round36.md#item-280"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-280"],
     ),
     "cabinet.iq": (
         "negative_search",
         "بحث site: عن قرار مجلس الوزراء 590 والسحابة الوطنية وأرقام خدمات بوابة أور — بلا نتيجة منشورة.",
-        ["video/verification-round36.md#item-280"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-280"],
     ),
     "parliament.iq": (
         "negative_search",
         "بحث site: عن نص القرار النيابي 76 لاستحداث الوزارة — بلا نتيجة منشورة.",
-        ["video/verification-round36.md#item-280"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-280"],
     ),
     "ur.gov.iq": (
         "negative_search",
         "بوابة أور للخدمات الإلكترونية — بحث أرشيف آذار 2025 عن رقمي 552/455 بلا نتيجة مقروءة.",
-        ["video/verification-round36.md#item-142"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-142"],
     ),
     "marsad.app": (
         "discovery_domain",
         "مرجع رصد التغطيات الإخبارية لجلسات موازنة 2027.",
-        ["video/verification-round36.md#item-159"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-159"],
     ),
     "finaloop.com": (
         "discovery_domain",
         "مرجع مقارن لهوامش ربح التجارة الإلكترونية للمقارنة القطاعية.",
-        ["video/verification-round36.md#item-169"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-169"],
     ),
     "eightx.co": (
         "discovery_domain",
         "مرجع مقارن لهوامش التجارة الإلكترونية للمقارنة القطاعية.",
-        ["video/verification-round36.md#item-169"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-169"],
     ),
     "sandoog.net": (
         "discovery_domain",
         "مرجع اقتصادي للتحليل المالي والتجارة الإلكترونية.",
-        ["video/verification-round36.md#item-170"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-170"],
     ),
     "investpromo.gov.iq": (
         "discovery_domain",
         "الهيئة الوطنية للاستثمار — مرجع قانوني واستثماري لتدرّج القوانين والقرارات.",
-        ["video/verification-round36.md#item-179"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-179"],
     ),
     "files.cdn-files-a.com": (
         "unresolved_category_b",
         "مضيف ملفات PDF خارجي غير رسمي ورد في سياق البحث عن خدمات بوابة أور.",
-        ["video/verification-round36.md#item-142"],
+        ["videos/iraq-digital-govt/verification-round36.md#item-142"],
     ),
 }
 
@@ -1132,7 +1138,7 @@ def parse_verification_log(log_path: pathlib.Path) -> tuple[dict[int, dict[str, 
                     "url": u,
                     "status": effective_status,
                     "video_slug": "digital-economy-ministry",
-                    "verification_ref": f"video/verification-round36.md#item-{num}",
+                    "verification_ref": f"videos/iraq-digital-govt/verification-round36.md#item-{num}",
                     "verified_at": "2026-12-17",
                 }
             )
@@ -1310,7 +1316,7 @@ def build_catalog(md_text: str, log_path: pathlib.Path) -> tuple[dict[str, Any],
                     "url": "https://stripe.com/global",
                     "status": "verified",
                     "video_slug": "digital-economy-ministry",
-                    "verification_ref": "video/verification-round36.md#item-64",
+                    "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-64",
                     "verified_at": "2026-12-17",
                 }
             )
@@ -1321,9 +1327,9 @@ def build_catalog(md_text: str, log_path: pathlib.Path) -> tuple[dict[str, Any],
             if c.get("verification_ref"):
                 ver_refs.add(c["verification_ref"])
         for m_item in re.finditer(r"بند(?:ا|َي)?\s+(\d+)(?:\s+و(\d+))?", rec.get("raw_usage", "")):
-            ver_refs.add(f"video/verification-round36.md#item-{m_item.group(1)}")
+            ver_refs.add(f"videos/iraq-digital-govt/verification-round36.md#item-{m_item.group(1)}")
             if m_item.group(2):
-                ver_refs.add(f"video/verification-round36.md#item-{m_item.group(2)}")
+                ver_refs.add(f"videos/iraq-digital-govt/verification-round36.md#item-{m_item.group(2)}")
 
         # Determine status, primary_url, proof_summary_ar
         verified_cits = [c for c in cits if c["status"] == "verified"]
@@ -2021,14 +2027,10 @@ def cmd_sync_metadata(args: argparse.Namespace) -> int:
     block = render_metadata_sources_block(catalog)
     text = meta_path.read_text(encoding="utf-8")
 
-    pattern = re.compile(
-        r"### المصادر الموثّقة \(كل رابط وما يثبته تحديداً\).*?(?=\n---\n|\n## |\Z)",
-        re.S,
-    )
-    if not pattern.search(text):
+    if not VERIFIED_SOURCES_SECTION_RE.search(text):
         print(f"ERROR: Verified sources heading not found in {meta_path}", file=sys.stderr)
         return 1
-    updated = pattern.sub(lambda _: block, text, count=1)
+    updated = VERIFIED_SOURCES_SECTION_RE.sub(lambda _: block, text, count=1)
 
     ch_pattern = re.compile(
         r"### الفصول الزمنية \(Chapters\).*?(?=\n\n### |\n### |\n---\n|\n## |\Z)",
@@ -2077,8 +2079,8 @@ def cmd_export_youtube(args: argparse.Namespace) -> int:
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
-    schema_path = pathlib.Path(args.schema)
-    catalog_path = pathlib.Path(args.catalog)
+    schema_path = pathlib.Path(args.schema).resolve()
+    catalog_path = pathlib.Path(args.catalog).resolve()
     md_path = pathlib.Path(args.markdown)
     errors: list[str] = []
 
@@ -2086,7 +2088,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
     check_bin = shutil.which("check-jsonschema")
     if check_bin:
         proc = subprocess.run(
-            [check_bin, "--schemafile", str(schema_path), str(catalog_path)],
+            [check_bin, "--schemafile", str(schema_path), "--", str(catalog_path)],
             capture_output=True,
             text=True,
             timeout=DEFAULT_SCHEMA_CHECK_TIMEOUT,
@@ -2129,6 +2131,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 errors.append(f"sources[{idx}] ({dom}): verified source primary_url is a bare domain root: {purl}")
             elif has_tracking_params(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source primary_url contains tracking query param: {purl}")
+            if isinstance(purl, str) and has_unencoded_non_ascii(purl):
+                errors.append(f"sources[{idx}] ({dom}): primary_url contains unencoded non-ASCII characters: {purl}")
             if not src.get("proof_summary_ar", "").strip():
                 errors.append(f"sources[{idx}] ({dom}): verified source missing proof_summary_ar")
 
@@ -2144,6 +2148,10 @@ def cmd_lint(args: argparse.Namespace) -> int:
             if isinstance(curl_any, str) and has_tracking_params(curl_any):
                 errors.append(
                     f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains tracking query param: {curl_any}"
+                )
+            if isinstance(curl_any, str) and has_unencoded_non_ascii(curl_any):
+                errors.append(
+                    f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains unencoded non-ASCII characters: {curl_any}"
                 )
             if cit.get("status") == "verified":
                 curl = cit.get("url")
@@ -2211,11 +2219,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
             loc_text = loc_manifest_path.read_text(encoding="utf-8")
             for promise_hit in find_unproduced_date_promises(loc_text):
                 errors.append(f"{loc_manifest_path}: {promise_hit}")
-        m_sec = re.search(
-            r"### المصادر الموثّقة \(كل رابط وما يثبته تحديداً\)(.*?)(?=\n---\n|\n## |\Z)",
-            meta_text,
-            re.S,
-        )
+        m_sec = VERIFIED_SOURCES_SECTION_RE.search(meta_text)
         if not m_sec:
             errors.append(f"{meta_path}: missing verified sources section")
         else:
@@ -2230,6 +2234,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
                     errors.append(f"{meta_path}: generic bare index URL in verified sources: {clean_u}")
                 if has_tracking_params(clean_u):
                     errors.append(f"{meta_path}: referral tracking parameter in verified sources: {clean_u}")
+                if has_unencoded_non_ascii(clean_u):
+                    errors.append(f"{meta_path}: unencoded non-ASCII URL in verified sources: {clean_u}")
 
         # 4b. Validate chapter-timestamp sync with canonical chapters, SRT timeline, and localization manifest
         srt_arg = getattr(args, "srt", None)
@@ -2335,8 +2341,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if raw_argv and raw_argv[0] == "--lint":
+        raw_argv[0] = "lint"
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
     return args.func(args)
 
 

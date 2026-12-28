@@ -21,11 +21,10 @@ try:
     import numpy as np
 except ImportError:  # pragma: no cover - optional in bare headless environments
     np = None
-
 try:
     from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 except ImportError:  # pragma: no cover - optional in bare headless environments
-    Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None
+    Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
 
 from components.arabic import (
     load_kufi_pil_font as _load_kufi_pil_font,
@@ -77,24 +76,43 @@ def load_portrait_registry(
 
     Resolves ``episode_slug`` from the explicit argument, ``MANIM_EPISODE`` env var,
     or a single discovered episode directory under ``videos/`` (zero hardcoded slugs).
+    Strictly enforces episode-directory containment and rejects symlinks escaping
+    the episode root.
     """
     root = (Path(repo_root) if repo_root is not None else _REPO_ROOT).resolve()
+    videos_dir = (root / "videos").resolve()
     slug = (
         str(episode_slug).strip()
         if episode_slug is not None and str(episode_slug).strip()
         else os.environ.get("MANIM_EPISODE", "").strip()
     )
     if not slug:
-        videos_dir = root / "videos"
-        candidates = sorted(p.parent.name for p in videos_dir.glob("*/episode_config.py")) if videos_dir.is_dir() else []
+        candidates = (
+            sorted(
+                p.parent.name
+                for p in videos_dir.glob("*/episode_config.py")
+                if not p.parent.is_symlink() and not p.is_symlink()
+            )
+            if videos_dir.is_dir()
+            else []
+        )
         slug = candidates[0] if len(candidates) == 1 else ""
     if not slug or not _EPISODE_SLUG_RE.match(slug):
         return {}
+    ep_dir_raw = videos_dir / slug
+    ep_dir = ep_dir_raw.resolve()
+    if ep_dir_raw.is_symlink() or not ep_dir.is_relative_to(videos_dir) or ep_dir == videos_dir:
+        raise ValueError(f"Episode directory escapes {videos_dir}: {ep_dir_raw}")
+    cfg_raw = ep_dir / "episode_config.py"
+    cfg_path = cfg_raw.resolve()
+    if not cfg_path.is_relative_to(ep_dir):
+        raise ValueError(f"Episode config escapes episode directory {ep_dir}: {cfg_raw}")
+    if cfg_raw.is_symlink():
+        raise ValueError(f"Symlinked episode config is forbidden: {cfg_raw}")
     cache_key = (str(root), slug)
     cached = _PORTRAIT_REGISTRY_CACHE.get(cache_key)
     if cached is not None:
         return dict(cached)
-    cfg_path = root / "videos" / slug / "episode_config.py"
     if not cfg_path.is_file():
         _PORTRAIT_REGISTRY_CACHE[cache_key] = {}
         return {}
@@ -369,6 +387,16 @@ def _cover(img, w, h):
 
 DEFAULT_SVG_RASTER_TIMEOUT = 60
 _DEFAULT_SVG_RASTER_SIZE = 1440
+_CHROMIUM_NETWORK_ISOLATION_ARGS = (
+    "--no-sandbox",
+    "--disable-gpu",
+    "--proxy-server=http://127.0.0.1:0",
+    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
+    "--disable-background-networking",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--disable-extensions",
+)
 
 
 def _rasterize_svg_to_png(
@@ -382,10 +410,12 @@ def _rasterize_svg_to_png(
     ALL SVG input is strictly sanitized via `sanitize_svg_markup(..., reject_dtd=True)`
     BEFORE any rasterization backend (CairoSVG, rsvg-convert, resvg, Inkscape,
     ImageMagick, Playwright/Chromium, or headless Chrome CLI) is invoked. Raw
-    unsanitized SVG file paths are never passed directly to any rasterizer.
+    unsanitized SVG file paths are never passed directly to any rasterizer, all
+    subprocess file path arguments are resolved absolute paths (with `--` guards
+    where supported), and headless Chromium runs with strict network isolation.
     """
     svg_path = Path(svg_path)
-    out_png = Path(out_png)
+    out_png = Path(out_png).resolve()
     if not svg_path.is_file():
         return False
 
@@ -401,7 +431,7 @@ def _rasterize_svg_to_png(
             mode="w", suffix=".svg", encoding="utf-8", delete=False
         ) as tmp_svg:
             tmp_svg.write(sanitized_markup)
-            tmp_svg_path = Path(tmp_svg.name)
+            tmp_svg_path = Path(tmp_svg.name).resolve()
 
         # 1. cairosvg (sanitized bytes only)
         try:
@@ -417,11 +447,11 @@ def _rasterize_svg_to_png(
         except Exception:
             out_png.unlink(missing_ok=True)
 
-        # 2. rsvg-convert (sanitized temp file only)
+        # 2. rsvg-convert (sanitized temp file only, resolved paths + `--` guard)
         if shutil.which("rsvg-convert"):
             try:
                 res = subprocess.run(
-                    ["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), str(tmp_svg_path)],
+                    ["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), "--", str(tmp_svg_path)],
                     capture_output=True, check=False, timeout=timeout,
                 )
                 if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
@@ -430,11 +460,11 @@ def _rasterize_svg_to_png(
                 pass
             out_png.unlink(missing_ok=True)
 
-        # 3. resvg (sanitized temp file only)
+        # 3. resvg (sanitized temp file only, resolved paths + `--` guard)
         if shutil.which("resvg"):
             try:
                 res = subprocess.run(
-                    ["resvg", "-w", str(size), "-h", str(size), str(tmp_svg_path), str(out_png)],
+                    ["resvg", "-w", str(size), "-h", str(size), "--", str(tmp_svg_path), str(out_png)],
                     capture_output=True, check=False, timeout=timeout,
                 )
                 if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
@@ -443,18 +473,19 @@ def _rasterize_svg_to_png(
                 pass
             out_png.unlink(missing_ok=True)
 
-        # 4. inkscape (sanitized temp file only)
+        # 4. inkscape (sanitized temp file only, resolved paths + `--` guard)
         if shutil.which("inkscape"):
             try:
                 res = subprocess.run(
                     [
                         "inkscape",
-                        str(tmp_svg_path),
                         "--export-type=png",
                         f"--export-filename={out_png}",
                         f"--export-width={size}",
                         f"--export-height={size}",
                         "--export-background-opacity=0",
+                        "--",
+                        str(tmp_svg_path),
                     ],
                     capture_output=True, check=False, timeout=timeout,
                 )
@@ -464,7 +495,7 @@ def _rasterize_svg_to_png(
                 pass
             out_png.unlink(missing_ok=True)
 
-        # 5. ImageMagick (magick / convert, sanitized temp file only)
+        # 5. ImageMagick (magick / convert, sanitized resolved temp file only)
         im_bin = shutil.which("magick") or shutil.which("convert")
         if im_bin:
             try:
@@ -493,17 +524,20 @@ def _rasterize_svg_to_png(
             f"</style></head><body>{sanitized_markup}</body></html>"
         )
 
-        # 6. Playwright headless Chromium (sanitized SVG, JS disabled)
+        # 6. Playwright headless Chromium (sanitized SVG, JS disabled, strict network isolation)
         try:
             from playwright.sync_api import sync_playwright
             timeout_ms = int(timeout * 1000)
             with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True, args=["--no-sandbox"])
+                browser = p.chromium.launch(headless=True, args=list(_CHROMIUM_NETWORK_ISOLATION_ARGS))
                 try:
-                    page = browser.new_page(
+                    context = browser.new_context(
                         viewport={"width": size, "height": size},
                         java_script_enabled=False,
+                        offline=True,
                     )
+                    page = context.new_page()
+                    page.route("**/*", lambda route: route.abort())
                     page.set_content(html_doc, wait_until="load", timeout=timeout_ms)
                     page.screenshot(path=str(out_png), omit_background=True, timeout=timeout_ms)
                 finally:
@@ -513,7 +547,7 @@ def _rasterize_svg_to_png(
         except Exception:
             out_png.unlink(missing_ok=True)
 
-        # 7. Headless Chromium / Google Chrome CLI (sanitized SVG, JS disabled)
+        # 7. Headless Chromium / Google Chrome CLI (sanitized SVG, JS disabled, strict network isolation)
         chrome_bin = (
             shutil.which("google-chrome")
             or shutil.which("chromium")
@@ -526,13 +560,12 @@ def _rasterize_svg_to_png(
                     mode="w", suffix=".html", encoding="utf-8", delete=False
                 ) as tmp_html:
                     tmp_html.write(html_doc)
-                    tmp_html_path = Path(tmp_html.name)
+                    tmp_html_path = Path(tmp_html.name).resolve()
                 res = subprocess.run(
                     [
                         chrome_bin,
                         "--headless",
-                        "--no-sandbox",
-                        "--disable-gpu",
+                        *_CHROMIUM_NETWORK_ISOLATION_ARGS,
                         "--disable-javascript",
                         "--default-background-color=00000000",
                         f"--window-size={size},{size}",
