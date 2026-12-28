@@ -4324,8 +4324,8 @@ def check_8k60_upload_checklist_parity(deliver_dir):
             violations.append(f"youtube-8k60 export profile fps={yt8k.get('fps')!r} != 60")
         if str(yt8k.get("video_level") or "") != "6.2":
             violations.append(f"youtube-8k60 export profile video_level={yt8k.get('video_level')!r} != '6.2'")
-        if str(yt8k.get("color") or "").upper() != "BT.709":
-            violations.append(f"youtube-8k60 export profile color={yt8k.get('color')!r} != 'BT.709'")
+        if str(yt8k.get("color") or "").upper() != "BT.2100-3":
+            violations.append(f"youtube-8k60 export profile color={yt8k.get('color')!r} != 'BT.2100-3'")
         if str(yt8k.get("rate_control") or "").lower() != "constrained_vbr":
             violations.append(
                 f"youtube-8k60 export profile rate_control={yt8k.get('rate_control')!r} != 'constrained_vbr'"

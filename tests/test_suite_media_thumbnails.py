@@ -726,7 +726,7 @@ def test_wave34h_canonical_arabic_title_permanently_locked():
 
     from pipeline import localization_and_publish as loc
 
-    expected_title_ar = "وزارة الحوكمة والاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
+    expected_title_ar = "وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
     assert len(expected_title_ar) <= 70
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"

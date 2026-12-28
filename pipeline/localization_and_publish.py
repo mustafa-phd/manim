@@ -10,9 +10,9 @@ CLI capabilities:
      description, chapter timestamps aligned with `videos/<episode>/metadata_seo.md`, caption
      sync verification, standalone MLA audio spec, and WCAG -20 dB 48 kHz dubbing M&E stem spec.
 2. `--verify-master` / `--verify-vp9 <video_path>`:
-   - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.264
-     (`7680x4320`, `>= 59.94 fps`, `bt709` color space/primaries/transfer, 48 kHz audio),
-     Facebook 1080p60 H.264 (`1920x1080`, `>= 59.94 fps`, `bt709`), or legacy 4K60 VP9
+   - `ffprobe`-based pre-publish quality gate verifying canonical YouTube 8K60 H.265 Main 10
+     (`7680x4320`, `>= 59.94 fps`, `ITU-R BT.2100-3` PQ/HLG HDR, 48 kHz audio) and
+     Facebook 1080p60 H.264 (`1920x1080`, `>= 59.94 fps`, `bt709` SDR)
      with explicit `timeout=` on all `subprocess.run` calls and structured JSON output.
 3. `--validate-kit` / `--validate-mla`:
    - Validates `videos/<episode>/analytics_cadence.json`, `videos/<episode>/engagement_kit.md`, and
@@ -98,9 +98,8 @@ MAX_CAPTION_DUR_S = 7.0
 MIN_CAPTION_GAP_S = 0.083
 
 # Canonical 16:9 pre-upload verification profiles:
-# - YouTube 8K60 HDR: H.265 / HEVC Main 10 (libx265, BT.2100-3 PQ/HLG; H.264 BT.709 SDR fallback)
+# - YouTube 8K60 HDR: H.265 / HEVC Main 10 (libx265, ITU-R BT.2100-3 PQ/HLG)
 # - Facebook 1080p60 SDR: H.264 High@L4.2 (libx264, BT.709; HEVC also accepted)
-# - Legacy YouTube 4K60 VP9 verification for backward compatibility.
 PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
     "youtube-8k60": {
         "platform": "YouTube",
@@ -136,21 +135,6 @@ PRE_UPLOAD_PROFILES: dict[str, dict[str, object]] = {
             "(canonical Facebook 1080p60 SDR)."
         ),
         "fix_resolution": "Export canonical Facebook master at native 1920x1080 (1080p60 16:9).",
-    },
-    "youtube-4k60-vp9": {
-        "platform": "YouTube (VP9 4K60)",
-        "width": TARGET_WIDTH,
-        "height": TARGET_HEIGHT,
-        "codecs": ("vp9", "vp09"),
-        "codec_label": "VP9 (vp9/vp09)",
-        "min_fps": MIN_FPS,
-        "color": REQUIRED_COLOR,
-        "audio_sample_rate": REQUIRED_AUDIO_SAMPLE_RATE,
-        "fix_codec": (
-            "Transcode with `-c:v libvpx-vp9` (or export canonical YouTube 8K60 H.264 "
-            "7680x4320 / Facebook 1080p60 H.264 1920x1080)."
-        ),
-        "fix_resolution": "Render master at native 3840x2160 (`-r 3840,2160`) to guarantee VP9 allocation.",
     },
 }
 # Main 16:9 long-form caption & localization configuration.
@@ -279,7 +263,7 @@ def format_vtt(
         "",
     ]
     if include_style:
-        out.append(_canonical_captions.WEBVTT_STYLE_BLOCK.rstrip("\n"))
+        out.append(_canonical_captions.webvtt_style_block(language).rstrip("\n"))
         out.append("")
     settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
     for cue in cues:
@@ -505,11 +489,35 @@ _EN_COMPRESSION_RULES: tuple[tuple[str, str], ...] = (
 _AR_NORM_PUNCT_RE = re.compile(r"[^\w\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\d]+")
 
 
+_NON_STANDARD_AR_CHARS_RE = re.compile(r"[پچگژڤ]")
+_FORBIDDEN_LONG_MINISTRY_TITLE = "وزارة الحوكمة والاقتصاد الرقمي"
+_DOOM_CLICKBAIT_RE = re.compile(
+    r"على\s+المحك|على\s+محك|فلوسك\s+على\s+محك|معاملتك\s+على\s+محك|على\s+هلاك|\bon\s+the\s+line\b",
+    re.IGNORECASE,
+)
+
+
 def enforce_approved_arabic_terminology(text: str) -> str:
-    """Enforce approved Iraqi Arabic brand terminology: always 'كوكل', never the forbidden alternative."""
+    """Enforce approved Arabic editorial policy: 'كوكل', standard Arabic letters only,
+    canonical short ministry name, and zero doom/clickbait phrasing."""
     forbidden = "\u063a\u0648\u063a\u0644"
     if forbidden in text:
         raise ValueError("Forbidden Arabic Google spelling detected; use approved spelling 'كوكل' instead.")
+    m_char = _NON_STANDARD_AR_CHARS_RE.search(text)
+    if m_char:
+        raise ValueError(
+            f"Forbidden non-standard Arabic letter {m_char.group(0)!r} detected; use standard Arabic letters only."
+        )
+    if _FORBIDDEN_LONG_MINISTRY_TITLE in text:
+        raise ValueError(
+            f"Forbidden legacy ministry title {_FORBIDDEN_LONG_MINISTRY_TITLE!r} detected; "
+            "use canonical short name 'وزارة الاقتصاد الرقمي'."
+        )
+    m_doom = _DOOM_CLICKBAIT_RE.search(text)
+    if m_doom:
+        raise ValueError(
+            f"Forbidden doom/clickbait phrase {m_doom.group(0)!r} detected; use constructive institutional framing."
+        )
     return text
 
 
@@ -664,6 +672,11 @@ def load_script_segments(
             if pat.search(combined):
                 raise ValueError(
                     f"{path} segment {seg_id!r} contains forbidden future-date promise {label!r}."
+                )
+        for label, pat in BANNED_CAPTION_CLAIM_PATTERNS:
+            if pat.search(combined):
+                raise ValueError(
+                    f"{path} segment {seg_id!r} contains banned caption claim pattern {label!r}."
                 )
     return data
 
@@ -1429,15 +1442,51 @@ def verify_mla_packaging(
                 errors.append("analytics_cadence.json missing publishing_cadence.long_form.export_profiles.")
                 tts_ok = False
             else:
-                for prof_key, exp_res in (("youtube-8k60", "7680x4320"), ("facebook-1080p60", "1920x1080")):
+                expected_profile_specs = {
+                    "youtube-8k60": {
+                        "resolution": "7680x4320",
+                        "video_codec": "libx265",
+                        "video_profile": "main10",
+                        "pix_fmt": "yuv420p10le",
+                        "color_token": "BT.2100-3",
+                    },
+                    "facebook-1080p60": {
+                        "resolution": "1920x1080",
+                        "video_codec": "libx264",
+                        "video_profile": "high",
+                        "pix_fmt": "yuv420p",
+                        "color_token": "BT.709",
+                    },
+                }
+                for prof_key, exp in expected_profile_specs.items():
                     prof = profiles.get(prof_key)
                     if not isinstance(prof, Mapping):
                         errors.append(f"analytics_cadence.json missing export profile {prof_key!r}.")
                         tts_ok = False
                         continue
-                    if str(prof.get("resolution") or "") != exp_res:
+                    if str(prof.get("resolution") or "") != exp["resolution"]:
                         errors.append(
-                            f"Export profile {prof_key!r} resolution must be {exp_res}, got {prof.get('resolution')!r}."
+                            f"Export profile {prof_key!r} resolution must be {exp['resolution']}, got {prof.get('resolution')!r}."
+                        )
+                        tts_ok = False
+                    if str(prof.get("video_codec") or "").lower() != exp["video_codec"]:
+                        errors.append(
+                            f"Export profile {prof_key!r} video_codec must be {exp['video_codec']!r}, got {prof.get('video_codec')!r}."
+                        )
+                        tts_ok = False
+                    if str(prof.get("video_profile") or "").lower() != exp["video_profile"]:
+                        errors.append(
+                            f"Export profile {prof_key!r} video_profile must be {exp['video_profile']!r}, got {prof.get('video_profile')!r}."
+                        )
+                        tts_ok = False
+                    if str(prof.get("pix_fmt") or "").lower() != exp["pix_fmt"]:
+                        errors.append(
+                            f"Export profile {prof_key!r} pix_fmt must be {exp['pix_fmt']!r}, got {prof.get('pix_fmt')!r}."
+                        )
+                        tts_ok = False
+                    if exp["color_token"].upper() not in str(prof.get("color") or "").upper():
+                        errors.append(
+                            f"Export profile {prof_key!r} color must specify {exp['color_token']!r}, got {prof.get('color')!r}."
                         )
                         tts_ok = False
                     tts_cfg = prof.get("tts_mastering")
@@ -1786,7 +1835,7 @@ def _resolve_pre_upload_profile(
         return "youtube-8k60"
     if (is_h264 or is_hevc) and (width, height) == (1920, 1080):
         return "facebook-1080p60"
-    return "youtube-4k60-vp9"
+    return "youtube-8k60"
 
 
 def verify_master_export(
@@ -1798,9 +1847,8 @@ def verify_master_export(
 ) -> dict[str, object]:
     """Verify canonical 16:9 pre-upload master compliance via `ffprobe`.
 
-    Supports canonical YouTube 8K60 H.264 (`7680x4320@60fps`, BT.709, 48 kHz),
-    Facebook 1080p60 H.264 (`1920x1080@60fps`, BT.709, 48 kHz), and legacy
-    YouTube 4K60 VP9 (`3840x2160@60fps`, BT.709, 48 kHz).
+    Supports canonical YouTube 8K60 H.265 Main 10 HDR (`7680x4320@60fps`, ITU-R BT.2100-3 PQ/HLG, 48 kHz)
+    and Facebook 1080p60 H.264 SDR (`1920x1080@60fps`, BT.709, 48 kHz).
     """
     path = Path(video_path)
     errors: list[str] = []
@@ -1849,11 +1897,11 @@ def verify_master_export(
     fmt_tags = (probe.get("format") or {}).get("tags") or {}
     video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
-    resolved_profile = norm_profile if norm_profile != "auto" else "youtube-4k60-vp9"
+    resolved_profile = norm_profile if norm_profile != "auto" else "youtube-8k60"
 
     if video_stream is None:
         errors.append("No video stream found in container.")
-        fixes.append("Mux a 16:9 60fps H.264 (8K60 YouTube / 1080p60 Facebook) or VP9 video stream into the master container.")
+        fixes.append("Mux a 16:9 60fps H.265 Main 10 (8K60 YouTube HDR) or H.264 (1080p60 Facebook SDR) video stream into the master container.")
     else:
         codec_name = str(video_stream.get("codec_name") or "").lower()
         codec_tag = str(video_stream.get("codec_tag_string") or "").lower()
@@ -1984,7 +2032,7 @@ def verify_vp9_4k60(
     measure_loudness: bool = False,
     profile: str = "auto",
 ) -> dict[str, object]:
-    """Verify canonical 8K60 YouTube H.264, 1080p60 Facebook H.264, or legacy 4K60 VP9 master via `ffprobe`."""
+    """Verify canonical 8K60 YouTube H.265 Main 10 HDR or 1080p60 Facebook H.264 SDR master via `ffprobe`."""
     return verify_master_export(
         video_path=video_path,
         profile=profile,
@@ -2001,6 +2049,14 @@ def _scan_forbidden_strings(text: str, source_label: str) -> list[str]:
         if pat.search(text):
             errors.append(f"{source_label} contains a banned scale disclaimer phrase.")
             break
+    m_char = _NON_STANDARD_AR_CHARS_RE.search(text)
+    if m_char:
+        errors.append(f"{source_label} contains forbidden non-standard Arabic letter {m_char.group(0)!r}.")
+    if _FORBIDDEN_LONG_MINISTRY_TITLE in text:
+        errors.append(f"{source_label} contains forbidden legacy ministry title {_FORBIDDEN_LONG_MINISTRY_TITLE!r}.")
+    m_doom = _DOOM_CLICKBAIT_RE.search(text)
+    if m_doom:
+        errors.append(f"{source_label} contains forbidden doom/clickbait phrase {m_doom.group(0)!r}.")
     return errors
 
 
@@ -2145,18 +2201,18 @@ def build_cli() -> argparse.ArgumentParser:
         metavar="VIDEO_PATH",
         help=(
             "Verify canonical 16:9 pre-upload master compliance via ffprobe "
-            "(YouTube 8K60 H.264, Facebook 1080p60 H.264, or legacy 4K60 VP9)."
+            "(YouTube 8K60 H.265 Main 10 ITU-R BT.2100-3 PQ HDR or Facebook 1080p60 H.264 BT.709 SDR)."
         ),
     )
     parser.add_argument(
         "--verify-vp9",
         metavar="VIDEO_PATH",
-        help="Verify 8K60 YouTube H.264 / 1080p60 Facebook H.264 / legacy 4K60 VP9 compliance via ffprobe.",
+        help="Verify YouTube 8K60 H.265 Main 10 HDR / Facebook 1080p60 H.264 SDR compliance via ffprobe.",
     )
     parser.add_argument(
         "--profile",
         default="auto",
-        choices=("auto", "youtube-8k60", "facebook-1080p60", "youtube-4k60-vp9"),
+        choices=("auto", "youtube-8k60", "facebook-1080p60"),
         help="Target pre-upload verification profile (default: auto).",
     )
     parser.add_argument(

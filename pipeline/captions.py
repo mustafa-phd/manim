@@ -24,12 +24,10 @@ from xml.sax.saxutils import escape as _xml_escape
 
 IMSC1_2_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.2/text"
 IMSC1_1_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1.1/text"
-IMSC1_LEGACY_TEXT_PROFILE_URI = "http://www.w3.org/ns/ttml/profile/imsc1/text"
 IMSC1_TEXT_PROFILE_URI = IMSC1_2_TEXT_PROFILE_URI
 SUPPORTED_IMSC_PROFILES: tuple[str, ...] = (
     IMSC1_2_TEXT_PROFILE_URI,
     IMSC1_1_TEXT_PROFILE_URI,
-    IMSC1_LEGACY_TEXT_PROFILE_URI,
 )
 
 NON_SPEECH_CUES_AR: tuple[str, ...] = (
@@ -56,6 +54,23 @@ WEBVTT_STYLE_BLOCK = (
     "  line-height: 1.4;\n"
     "}\n"
 )
+WEBVTT_STYLE_BLOCK_EN = (
+    "STYLE\n"
+    "::cue {\n"
+    "  background-color: rgba(10, 14, 24, 0.85);\n"
+    "  color: #F4F6FA;\n"
+    '  font-family: "Inter", "Segoe UI", "Roboto", Arial, sans-serif;\n'
+    "  line-height: 1.4;\n"
+    "}\n"
+)
+
+
+def webvtt_style_block(language: str = "ar") -> str:
+    """Return language-appropriate WebVTT STYLE block (Noto Kufi Arabic for RTL, Latin sans-serif otherwise)."""
+    lang = str(language or "ar").strip().lower()
+    if lang.startswith(("ar", "he", "fa", "ur")):
+        return WEBVTT_STYLE_BLOCK
+    return WEBVTT_STYLE_BLOCK_EN
 
 NO_LINE_END = set(
     "في من الى إلى على عن مع ثم او أو ان أن إن لأن لكن هل ما لا لم لن قد كي حتى بين عند هذا هذه ذلك التي الذي و قبل بعد لو كل إلا نحو".split()
@@ -104,48 +119,51 @@ def is_non_speech_cue(text: str) -> bool:
 
 
 def apply_rtl_marks(line: str) -> str:
-    """Inject Unicode RTL directional marks (RLM + LRI/PDI isolates) into Arabic subtitle lines.
+    """Inject Unicode RTL directional isolates (RLI/PDI + RLM + nested LRI/PDI) into Arabic subtitle lines.
 
     Idempotent: strips existing BiDi controls first, isolates embedded LTR/number runs in
-    U+2066..U+2069 so mixed punctuation/numbers do not reorder, prepends U+200F RLM to anchor
-    base RTL direction, and appends U+200F after trailing neutral punctuation or isolates.
+    U+2066..U+2069 so mixed punctuation/numbers do not reorder, and wraps the Arabic line in
+    RLI (U+2067) ... PDI (U+2069) with an internal RLM (U+200F) anchor.
     """
     clean = strip_bidi_controls(line)
     if not clean or not contains_arabic(clean):
         return clean
     isolated = _LTR_RUN_RE.sub(lambda m: f"{LRI}{m.group(0)}{PDI}", clean)
-    result = f"{RLM}{isolated}"
-    if _TRAILING_NEUTRAL_RE.search(result):
-        result = f"{result}{RLM}"
-    return result
+    inner = f"{RLM}{isolated}"
+    if _TRAILING_NEUTRAL_RE.search(inner):
+        inner = f"{inner}{RLM}"
+    return f"{RLI}{inner}{PDI}"
 
 
 def has_valid_rtl_marks(line: str) -> bool:
-    """Return True if an Arabic line carries proper RTL base mark and isolates any embedded LTR runs."""
+    """Return True if an Arabic line carries proper RTL base isolate/mark and balances all LTR isolates."""
     if not contains_arabic(line):
         return True
     if not line.startswith((RLM, RLI)):
         return False
-    if line.count(LRI) != line.count(PDI):
-        return False
-    depth = 0
+    stack: list[str] = []
     i = 0
     while i < len(line):
         ch = line[i]
         if ch == LRI:
-            depth += 1
+            stack.append("L")
+            i += 1
+        elif ch == RLI:
+            stack.append("R")
             i += 1
         elif ch == PDI:
-            depth = max(0, depth - 1)
+            if not stack:
+                return False
+            stack.pop()
             i += 1
-        elif depth == 0:
+        elif "L" not in stack:
             m = _LTR_RUN_RE.match(line, i)
             if m:
                 return False
             i += 1
         else:
             i += 1
-    return True
+    return not stack
 
 
 try:
@@ -582,7 +600,7 @@ def write_vtt(
     header = f"WEBVTT\nKind: captions\nLanguage: {language}\n"
     blocks = [header]
     if include_style:
-        blocks.append(WEBVTT_STYLE_BLOCK)
+        blocks.append(webvtt_style_block(language))
     settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
     blocks.extend(
         f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{settings_suffix}\n" + "\n".join(c["lines"]) + "\n"
