@@ -747,5 +747,306 @@ def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
         assert sym in components._EXPORT_MAP
 
 
+# ---------------------------------------------------------------------------
+# 7. Wave A4b — Security, Concurrency, APCA FrameLinter, Uncircled Icons,
+#    Strict 10% Safe Margins + HUD Teardown, and Shared Editorial Helpers
+# ---------------------------------------------------------------------------
+
+
+def test_wave_a4b_chromium_ssrf_flags_svg_rejection_atomic_cache_and_64mp_cap(tmp_path: Path, monkeypatch):
+    """Wave A4b: zero localhost bypass in Chromium flags, strict SVG rejection, atomic PNG write, 64MP cap."""
+    import os
+    from components import realmedia
+
+    # 1. Chromium SSRF isolation flags: dead proxy + <-loopback>, zero EXCLUDE localhost
+    args = realmedia._CHROMIUM_NETWORK_ISOLATION_ARGS
+    assert "--proxy-server=http://127.0.0.1:0" in args
+    assert "--proxy-bypass-list=<-loopback>" in args
+    assert all("EXCLUDE localhost" not in a for a in args)
+    assert "--host-resolver-rules=MAP * ~NOTFOUND" in args
+
+    # 2. Strict SVG pre-raster validation rejects DTD, ENTITY, <script>, and external http/https/file refs
+    bad_svgs = [
+        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"/>',
+        '<!ENTITY xxe SYSTEM "file:///etc/passwd"><svg xmlns="http://www.w3.org/2000/svg"/>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><image href="http://127.0.0.1:8080/secret"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/x.png"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><image href="file:///etc/passwd"/></svg>',
+    ]
+    for idx, payload in enumerate(bad_svgs):
+        svg_file = tmp_path / f"bad_{idx}.svg"
+        svg_file.write_text(payload, encoding="utf-8")
+        with pytest.raises(ValueError):
+            realmedia._rasterize_svg_to_png(svg_file, tmp_path / f"bad_{idx}.png", size=64)
+
+    # Valid SVG with standard xmlns="http://www.w3.org/2000/svg" passes validation & writes atomically via os.replace
+    good_svg = tmp_path / "good.svg"
+    good_svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#F0B429"/></svg>',
+        encoding="utf-8",
+    )
+    out_png = tmp_path / "good.png"
+    replace_calls: list[tuple[Path, Path]] = []
+    real_replace = os.replace
+
+    def _spy_replace(src, dst):
+        replace_calls.append((Path(src), Path(dst)))
+        return real_replace(src, dst)
+
+    def _fake_cli(_tmp_svg: Path, target_tmp_png: Path, _size: int, _timeout: int) -> bool:
+        assert target_tmp_png != out_png, "Rasterizer must write to a sibling temp file, not directly to target"
+        assert target_tmp_png.parent == out_png.parent
+        Image.new("RGBA", (32, 32), (240, 180, 41, 255)).save(target_tmp_png)
+        return True
+
+    monkeypatch.setattr(realmedia.os, "replace", _spy_replace)
+    monkeypatch.setattr(realmedia, "_try_cli_svg_rasterizers", _fake_cli)
+    monkeypatch.setattr(realmedia, "_try_browser_svg_rasterizers", lambda *a, **k: False)
+    # Force cairosvg branch to fall through to _fake_cli so we deterministically verify temp-file -> os.replace
+    monkeypatch.setitem(__import__("sys").modules, "cairosvg", None)
+
+    assert realmedia._rasterize_svg_to_png(good_svg, out_png, size=64) is True
+    assert out_png.exists() and out_png.stat().st_size > 0
+    assert len(replace_calls) == 1
+    assert replace_calls[0][1] == out_png.resolve()
+    assert replace_calls[0][0].parent == out_png.resolve().parent
+    assert not replace_calls[0][0].exists()
+
+    # 3. 64MP Pillow decompression cap
+    assert realmedia.MAX_IMAGE_PIXELS == 64_000_000
+    assert Image.MAX_IMAGE_PIXELS == 64_000_000
+    small_img = tmp_path / "small.png"
+    Image.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
+    opened = realmedia._open_image_safe(small_img, "RGB")
+    assert opened.size == (64, 64)
+
+    class _FakeBombImage:
+        size = (10000, 7000)  # 70MP > 64MP
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def convert(self, mode):  # pragma: no cover - must never be reached
+            raise AssertionError("Decompression bomb should be rejected before convert()")
+
+    monkeypatch.setattr(realmedia.Image, "open", lambda _p: _FakeBombImage())
+    with pytest.raises(Image.DecompressionBombError):
+        realmedia._open_image_safe(small_img, "RGB")
+
+
+def test_wave_a4b_apca_frame_linter_enforcement():
+    """Wave A4b: FrameLinter enforces WCAG 3.0 APCA (Lc >= 60 large headings, Lc >= 75 body text)."""
+    from components.arabic import ar
+    from components.sync import APCA_BODY_MIN_LC, APCA_LARGE_MIN_LC, FrameLinter
+
+    assert APCA_LARGE_MIN_LC == 60.0
+    assert APCA_BODY_MIN_LC == 75.0
+
+    class _HeadlessLinter(FrameLinter):
+        def __init__(self, mobjects, bg_color=C.BG):
+            self.mobjects = list(mobjects)
+            self.camera = types.SimpleNamespace(background_color=bg_color)
+            self._layout_violations = []
+            self._current_shot_name = "test_apca"
+
+        @property
+        def now(self) -> float:
+            return 0.0
+
+        def _ensure_sync_state(self):
+            if not hasattr(self, "_layout_violations"):
+                self._layout_violations = []
+
+    # 1. #00B383 on C.BG passes WCAG 2.2 AA (7.33:1) but fails APCA (|Lc| ~ 49.7 < 60 large / < 75 body)
+    low_apca_heading = ar("عنوان اختباري", size=56, color="#00B383").move_to(ORIGIN)
+    v_heading = _HeadlessLinter([low_apca_heading]).lint_frame(strict=False, require_logo=False)
+    lc_hits = [v for v in v_heading if v["kind"] == "low_contrast"]
+    assert len(lc_hits) == 1
+    assert "APCA" in lc_hits[0]["detail"]
+    assert lc_hits[0]["required_apca_lc"] == 60.0
+
+    # 2. C.ACCENT (#80C7EE) on C.BG has |Lc| ~ 68: passes large heading (>= 60) but fails body (< 75)
+    accent_heading = ar("عنوان بارز", size=56, color=C.ACCENT).move_to(ORIGIN)
+    v_acc_large = _HeadlessLinter([accent_heading]).lint_frame(strict=False, require_logo=False)
+    assert not [v for v in v_acc_large if v["kind"] == "low_contrast"]
+
+    accent_body = ar("نص فرعي", size=40, color=C.ACCENT).move_to(ORIGIN)
+    v_acc_body = _HeadlessLinter([accent_body]).lint_frame(strict=False, require_logo=False)
+    body_lc_hits = [v for v in v_acc_body if v["kind"] == "low_contrast"]
+    assert len(body_lc_hits) == 1
+    assert body_lc_hits[0]["required_apca_lc"] == 75.0
+
+    # 3. High-contrast C.CREAM body text passes both WCAG 2.2 AA and APCA (|Lc| > 95 >= 75)
+    cream_body = ar("نص واضح ومقروء", size=40, color=C.CREAM).move_to(ORIGIN)
+    v_clean = _HeadlessLinter([cream_body]).lint_frame(strict=False, require_logo=False)
+    assert not [v for v in v_clean if v["kind"] == "low_contrast"]
+
+
+def test_wave_a4b_uncircled_icon_discipline_and_centerline_alignment():
+    """Wave A4b: icons default to circle=False (no Circle wrapper) and align 1.33x on exact horizontal centerline."""
+    from manim import Circle
+    from components.badges import (
+        atomic_icon_text_row,
+        deep_icon,
+        icon,
+        icon_text_row,
+        institutional_seal,
+        safe_deep_icon,
+    )
+
+    lbl = big("البنية الرقمية", size=44)
+
+    # 1. Default icon helpers do NOT wrap in Circle
+    for ic in (
+        icon("shield-fill", C.GOLD, paired_text=lbl),
+        deep_icon("bank", C.TEAL, paired_text=lbl),
+        safe_deep_icon("globe", C.ACCENT, C.BG, paired_text=lbl),
+    ):
+        assert not any(isinstance(m, Circle) for m in ic.get_family())
+        assert abs(ic.height - paired_icon_height(lbl)) < 0.08
+
+    # 2. icon_badge, icon_label_block, institutional_seal default to circle=False (zero Circle wrapper)
+    ib_default = icon_badge("shield-fill", C.GOLD, paired_text=lbl)
+    assert not isinstance(ib_default.container, Circle)
+
+    ib_circle = icon_badge("shield-fill", C.GOLD, paired_text=lbl, circle=True)
+    assert isinstance(ib_circle.container, Circle)
+
+    ilb = icon_label_block("الأمن الرقمي", icon_name="shield-fill", accent=C.GOLD)
+    assert not isinstance(ilb.icon_mob.container, Circle)
+    assert abs(ilb.icon_mob.get_center()[1] - ilb.title_mob.get_center()[1]) < 1e-4
+
+    seal = institutional_seal("ختم رسمي", icon_name="building")
+    assert not isinstance(seal.icon_mob.container, Circle)
+    assert abs(seal.icon_mob.get_center()[1] - seal.text_mob.get_center()[1]) < 1e-4
+
+    # 3. icon_text_row & atomic_icon_text_row align 1.33x uncircled icon on exact horizontal centerline (aligned_edge=ORIGIN)
+    row = icon_text_row("shield-fill", big("تحول رقمي", size=44), C.GOLD)
+    assert not any(isinstance(m, Circle) for m in row.icon_mob.get_family())
+    assert abs(row.icon_mob.height - paired_icon_height(row.text_mob)) < 0.08
+    assert abs(row.icon_mob.get_center()[1] - row.text_mob.get_center()[1]) < 1e-4
+    assert row.icon_mob.get_center()[0] > row.text_mob.get_center()[0]
+
+    direct = safe_deep_icon("globe", C.TEAL, C.BG, paired_text=lbl)
+    aligned = atomic_icon_text_row(direct, big("شبكة وطنية", size=44), aligned_edge=ORIGIN)
+    assert abs(aligned.icon_mob.get_center()[1] - aligned.text_mob.get_center()[1]) < 1e-4
+
+
+def test_wave_a4b_safe_margins_and_plate_hud_teardown():
+    """Wave A4b: strict 10% safe margins (5.69/3.20/-2.55/11.38) and zero HUD leak across shot transitions."""
+    from components.layout import crossfade_plate, store_shot
+    from components.shot_helpers import (
+        CAPTION_SAFE_BOTTOM_BUFF,
+        MOBILE_CAPTION_FLOOR_Y,
+        SAFE_X,
+        SAFE_Y,
+        SMPTE_SAFE_WIDTH,
+        play_rehook_beat,
+    )
+
+    assert SAFE_X == 5.69
+    assert SAFE_Y == 3.20
+    assert MOBILE_CAPTION_FLOOR_Y == -2.55
+    assert SMPTE_SAFE_WIDTH == 11.38
+    assert CAPTION_SAFE_BOTTOM_BUFF == 1.45
+    assert round(-4.0 + CAPTION_SAFE_BOTTOM_BUFF, 2) >= -2.55
+
+    class _HudTeardownScene(_DummyPlateScene):
+        def __init__(self, plate_mob):
+            super().__init__(plate_mob)
+            self.cue_times = {"rehook": 0.0}
+            self.fixed_in_frame = []
+            self._fixed_hud_mobjects = []
+            self._shot_fixed_hud = ()
+
+        def dur(self, _key, cap=None):
+            return 0.5 if cap is None else min(0.5, cap)
+
+        def add_fixed_in_frame_mobjects(self, *mobs):
+            for m in mobs:
+                if m not in self.fixed_in_frame:
+                    self.fixed_in_frame.append(m)
+
+        def remove_fixed_in_frame_mobjects(self, *mobs):
+            for m in mobs:
+                if m in self.fixed_in_frame:
+                    self.fixed_in_frame.remove(m)
+
+        def register_fixed_hud(self, *mobs):
+            for m in mobs:
+                if m is not None and m not in self._fixed_hud_mobjects:
+                    self._fixed_hud_mobjects.append(m)
+            self.add_fixed_in_frame_mobjects(*mobs)
+
+    from manim import Group
+
+    plate_a = _make_dummy_plate()
+    plate_b = _make_dummy_plate()
+    sc = _HudTeardownScene(plate_a)
+    store_shot(sc, Group(plate_a))
+
+    badge = play_rehook_beat(sc, "rehook", "نقطة تحول مهمة", accent=C.GOLD, style="plate", plate_mob=plate_a)
+    assert badge is not None
+    assert badge.get_bottom()[1] >= -2.55 - 1e-3
+    assert badge in sc._prev_shot_group.submobjects
+    assert badge in sc._shot_fixed_hud
+    assert badge in sc.fixed_in_frame
+
+    # Transition to next shot: badge must be torn down from mobjects AND fixed_in_frame while logo stays
+    crossfade_plate(sc, plate_b, run_time=0.2)
+    assert badge not in sc.mobjects
+    assert badge not in sc.fixed_in_frame
+    assert badge not in sc._fixed_hud_mobjects
+    assert badge not in sc._shot_fixed_hud
+    assert sc._logo_mob in sc.mobjects
+    assert sc._logo_mob in sc.fixed_in_frame
+
+
+def test_wave_a4b_shared_boxless_editorial_helpers_and_pruned_exports():
+    """Wave A4b: shared boxless editorial helpers live in components.layout & components, and dead exports are pruned."""
+    from components import (
+        accent_rule,
+        bottom_strip,
+        editorial_line,
+        h_divider,
+        icon_text_row,
+        mark_lint_ignore,
+        v_divider,
+    )
+
+    assert "apca_contrast_rgb" not in components._EXPORT_MAP
+    for sym in ("mark_lint_ignore", "v_divider", "h_divider", "accent_rule", "editorial_line", "bottom_strip", "icon_text_row"):
+        assert sym in components._EXPORT_MAP
+
+    vd = v_divider(height=3.0)
+    hd = h_divider(width=10.4)
+    ar_rule = accent_rule(width=1.8, color=C.GOLD)
+    assert getattr(vd, "lint_ignore", False) is True
+    assert getattr(hd, "lint_ignore", False) is True
+    assert getattr(ar_rule, "lint_ignore", False) is True
+    assert abs(vd.height - 3.0) < 0.05
+    assert abs(hd.width - 10.4) < 0.05
+    assert abs(ar_rule.width - 1.8) < 0.05
+
+    ed_bar = editorial_line("التحول الرقمي", C.GOLD, max_width=6.2)
+    assert ed_bar.bar.get_center()[0] > ed_bar.text_mob.get_center()[0]
+    assert abs(ed_bar.bar.get_center()[1] - ed_bar.text_mob.get_center()[1]) < 1e-4
+
+    ed_icon = editorial_line("حماية البيانات", C.TEAL, max_width=6.4, icon_name="shield-fill")
+    assert ed_icon.icon_mob.get_center()[0] > ed_icon.text_mob.get_center()[0]
+    assert abs(ed_icon.icon_mob.get_center()[1] - ed_icon.text_mob.get_center()[1]) < 1e-4
+
+    strip = bottom_strip("خلاصة الفصل: التحول يحتاج قانوناً", C.GOLD, width=10.8)
+    assert strip.rule is not None and strip.bar is not None and strip.text_mob is not None
+    assert strip.width <= 10.85
+    assert mark_lint_ignore(Rectangle(width=1.0, height=0.1)).lint_ignore is True
+    assert callable(icon_text_row)
+
+
+
 
 

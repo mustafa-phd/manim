@@ -48,11 +48,14 @@ from components.cues import (
 )
 from components.layout import REPO_ROOT, SAFE_X, SAFE_Y, SAFE_Y_BOTTOM
 from components.tokens import (
+    APCA_LC_BODY,
+    APCA_LC_FLUENT_BODY,
     C,
     EASE,
     FONT,
     MIN_FONT_SIZE,
     alpha_composite_hex,
+    apca_contrast,
     contrast_ratio,
     luminance,
     rgb_to_hex,
@@ -125,6 +128,8 @@ MIN_FONT_SIZE_LANDSCAPE = MIN_FONT_SIZE  # 38pt
 MIN_TEXT_VISUAL_HEIGHT = 0.28  # Post-scale visual height floor (Manim units) for 38pt mobile readability
 MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
+APCA_LARGE_MIN_LC = APCA_LC_BODY          # 60.0 (WCAG 3.0 APCA floor for large headings >= 52pt)
+APCA_BODY_MIN_LC = APCA_LC_FLUENT_BODY    # 75.0 (WCAG 3.0 APCA floor for body text < 52pt)
 OVERLAP_AREA_THRESHOLD = 0.05
 MIN_TEXT_CLEARANCE = 0.04
 CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -2.80 (bottom 15% YouTube closed-caption zone, WCAG 2.2 SC 1.2.2)
@@ -845,20 +850,32 @@ class FrameLinter:
                     eff_fg = _blend_hex(fg_hex, back_hex, alpha) if alpha < 1.0 else fg_hex
                     is_large = eff_fs is not None and eff_fs >= LARGE_TEXT_FONT_SIZE
                     ratio = contrast_ratio(eff_fg, back_hex)
-                    if not wcag_ok(eff_fg, back_hex, large=is_large):
-                        need = 3.0 if is_large else 4.5
+                    need = 3.0 if is_large else 4.5
+                    wcag_pass = wcag_ok(eff_fg, back_hex, large=is_large)
+                    lc = apca_contrast(eff_fg, back_hex)
+                    abs_lc = abs(lc)
+                    need_lc = APCA_LARGE_MIN_LC if is_large else APCA_BODY_MIN_LC
+                    apca_pass = abs_lc >= need_lc
+                    if not wcag_pass or not apca_pass:
+                        reasons = []
+                        if not wcag_pass:
+                            reasons.append(f"WCAG 2.2 AA {ratio:.2f}:1 < {need:.1f}:1")
+                        if not apca_pass:
+                            reasons.append(f"APCA |Lc|={abs_lc:.1f} < {need_lc:.0f}")
                         record(
                             "low_contrast",
                             m,
                             label,
                             (
                                 f"{label!r} {'photo-backed ' if photo_backed else ''}contrast "
-                                f"{eff_fg} on {back_hex} = {ratio:.2f}:1 (< {need:.1f}:1 WCAG 2.2 AA)"
+                                f"{eff_fg} on {back_hex}: {'; '.join(reasons)}"
                             ),
                             fg=eff_fg,
                             bg=back_hex,
                             ratio=round(ratio, 2),
                             required_ratio=need,
+                            apca_lc=round(lc, 1),
+                            required_apca_lc=need_lc,
                             photo_backed=photo_backed,
                         )
                 except Exception:
@@ -2265,6 +2282,8 @@ class ShotScene(FrameLinter, ThreeDScene):
 
 __all__ = [
     "ALIGNMENT_ENV_VAR",
+    "APCA_BODY_MIN_LC",
+    "APCA_LARGE_MIN_LC",
     "CAMERA_FOCUS_BOUNDS",
     "CANONICAL_FONT",
     "CAPTION_ZONE_Y_16_9",
@@ -2283,11 +2302,8 @@ __all__ = [
     "SFX_PRESETS",
     "SFX_DIR",
     "LayoutLintError",
-    "align_chapters_word_cues",
-    "align_word_cues_to_words",
     "clamp_camera_focus",
     "compensate_crossfade_duration",
-    "compute_chapter_crossfade_schedule",
     "effective_font_size_for_mobject",
     "load_chapter_timing_metadata",
     "load_cue_times",

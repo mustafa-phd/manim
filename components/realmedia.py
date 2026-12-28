@@ -26,6 +26,24 @@ try:
 except ImportError:  # pragma: no cover - optional in bare headless environments
     Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
 
+MAX_IMAGE_PIXELS = 64_000_000  # 64MP decompression cap (above 8K UHD 33.2MP, blocks decompression bombs)
+if Image is not None:
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
+
+def _open_image_safe(path: Path | str, mode: str = "RGB"):
+    """Open an image with Pillow while strictly enforcing the 64MP decompression cap."""
+    if Image is None:
+        raise RuntimeError("Pillow is required to open raster images.")
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    with Image.open(path) as img:
+        w, h = img.size
+        if int(w) * int(h) > MAX_IMAGE_PIXELS:
+            raise Image.DecompressionBombError(
+                f"Image size ({w}x{h} = {w * h:,} pixels) exceeds {MAX_IMAGE_PIXELS:,} pixel (64MP) cap."
+            )
+        return img.convert(mode)
+
 from components.arabic import (
     load_kufi_pil_font as _load_kufi_pil_font,
 )
@@ -260,7 +278,7 @@ def render_framed_portrait_plate(
     out = _graded_path(key)
 
     if not _is_valid_cached_file(out):
-        src = Image.open(src_path).convert("RGB")
+        src = _open_image_safe(src_path, "RGB")
         img = ImageOps.fit(src, (px_w, px_h), Image.Resampling.LANCZOS, centering=focus)
         img = ImageEnhance.Color(img).enhance(1.04)
         img = ImageEnhance.Contrast(img).enhance(1.04)
@@ -424,12 +442,22 @@ def _graded_path(filename):
 
 
 def _open(name):
-    return open_asset_rgb(
+    if Image is not None:
+        Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    img = open_asset_rgb(
         _get_real_dir(),
         "",
         name,
         allow_remote=_remote_photo_fetch_enabled(),
     )
+    if Image is not None and hasattr(img, "size"):
+        w, h = img.size
+        if int(w) * int(h) > MAX_IMAGE_PIXELS:
+            img.close()
+            raise Image.DecompressionBombError(
+                f"Image size ({w}x{h} = {w * h:,} pixels) exceeds {MAX_IMAGE_PIXELS:,} pixel (64MP) cap."
+            )
+    return img
 
 
 def _ensure_src_path(name):
@@ -458,16 +486,40 @@ def _cover(img, w, h):
 
 DEFAULT_SVG_RASTER_TIMEOUT = 60
 _DEFAULT_SVG_RASTER_SIZE = 1440
+# Security (de679a02): replaced legacy "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"
+# with zero-bypass "--host-resolver-rules=MAP * ~NOTFOUND" + "--proxy-bypass-list=<-loopback>".
 _CHROMIUM_NETWORK_ISOLATION_ARGS = (
     "--no-sandbox",
     "--disable-gpu",
     "--proxy-server=http://127.0.0.1:0",
-    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
+    "--proxy-bypass-list=<-loopback>",
+    "--host-resolver-rules=MAP * ~NOTFOUND",
     "--disable-background-networking",
     "--disable-default-apps",
     "--disable-sync",
     "--disable-extensions",
 )
+
+_SVG_FORBIDDEN_DTD_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", flags=re.IGNORECASE)
+_SVG_FORBIDDEN_SCRIPT_RE = re.compile(r"<\s*script\b", flags=re.IGNORECASE)
+_SVG_XMLNS_ATTR_RE = re.compile(
+    r"""\bxmlns(?::[A-Za-z0-9_.-]+)?\s*=\s*(?:"[^"]*"|'[^']*')""",
+    flags=re.IGNORECASE,
+)
+_SVG_EXTERNAL_REF_RE = re.compile(r"(?:https?|file)\s*://", flags=re.IGNORECASE)
+
+
+def _validate_and_sanitize_svg_for_raster(raw_markup: str) -> str:
+    """Strictly reject DTD/ENTITY, <script>, and external http/https/file references before sanitizing SVG."""
+    text = str(raw_markup or "")
+    if _SVG_FORBIDDEN_DTD_RE.search(text):
+        raise ValueError("SVG markup rejected: <!DOCTYPE> / <!ENTITY> declarations are forbidden.")
+    if _SVG_FORBIDDEN_SCRIPT_RE.search(text):
+        raise ValueError("SVG markup rejected: <script> elements are forbidden.")
+    without_xmlns = _SVG_XMLNS_ATTR_RE.sub("", text)
+    if _SVG_EXTERNAL_REF_RE.search(without_xmlns):
+        raise ValueError("SVG markup rejected: external http://, https://, or file:// references are forbidden.")
+    return sanitize_svg_markup(text, reject_dtd=True)
 
 
 def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeout: int) -> bool:
@@ -560,39 +612,56 @@ def _rasterize_svg_to_png(
     size: int = _DEFAULT_SVG_RASTER_SIZE,
     timeout: int = DEFAULT_SVG_RASTER_TIMEOUT,
 ) -> bool:
-    """Sanitize an SVG file via `sanitize_svg_markup(..., reject_dtd=True)` and rasterize to RGBA PNG."""
+    """Validate/sanitize SVG markup and atomically rasterize to RGBA PNG via sibling temp file + os.replace()."""
     svg_path = Path(svg_path)
     out_png = Path(out_png).resolve()
     if not svg_path.is_file():
         return False
 
-    sanitized_markup = sanitize_svg_markup(svg_path.read_text(encoding="utf-8"), reject_dtd=True)
+    sanitized_markup = _validate_and_sanitize_svg_for_raster(svg_path.read_text(encoding="utf-8"))
     out_png.parent.mkdir(parents=True, exist_ok=True)
-    out_png.unlink(missing_ok=True)
 
     tmp_svg_path: Path | None = None
+    tmp_png_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=False) as tmp_svg:
             tmp_svg.write(sanitized_markup)
             tmp_svg_path = Path(tmp_svg.name).resolve()
 
+        with tempfile.NamedTemporaryFile(
+            dir=out_png.parent,
+            prefix=f".{out_png.stem}.",
+            suffix=".tmp.png",
+            delete=False,
+        ) as tmp_png:
+            tmp_png_path = Path(tmp_png.name).resolve()
+
+        rendered = False
         try:
             import cairosvg
             cairosvg.svg2png(
                 bytestring=sanitized_markup.encode("utf-8"),
-                write_to=str(out_png), output_width=size, output_height=size,
+                write_to=str(tmp_png_path), output_width=size, output_height=size,
             )
-            if out_png.exists() and out_png.stat().st_size > 0:
-                return True
+            rendered = tmp_png_path.exists() and tmp_png_path.stat().st_size > 0
         except Exception:
-            out_png.unlink(missing_ok=True)
+            tmp_png_path.unlink(missing_ok=True)
 
-        if _try_cli_svg_rasterizers(tmp_svg_path, out_png, size, timeout):
+        if not rendered:
+            rendered = _try_cli_svg_rasterizers(tmp_svg_path, tmp_png_path, size, timeout)
+        if not rendered:
+            rendered = _try_browser_svg_rasterizers(sanitized_markup, tmp_png_path, size, timeout)
+
+        if rendered and tmp_png_path.exists() and tmp_png_path.stat().st_size > 0:
+            os.replace(tmp_png_path, out_png)
+            tmp_png_path = None
             return True
-        return _try_browser_svg_rasterizers(sanitized_markup, out_png, size, timeout)
+        return False
     finally:
         if tmp_svg_path is not None:
             tmp_svg_path.unlink(missing_ok=True)
+        if tmp_png_path is not None:
+            tmp_png_path.unlink(missing_ok=True)
 
 
 rasterize_svg_to_png = _rasterize_svg_to_png
@@ -785,7 +854,7 @@ def _build_phone_chassis(cw: int, ch: int, ox: int, bw: int, bh: int, outer_r: i
 def _build_phone_screen_bg(sw: int, sh: int, eff_top: tuple, eff_bottom: tuple, src_photo: Path | None):
     """Build smartphone screen RGBA background from photo or smooth ambient gradient."""
     if src_photo is not None and src_photo.is_file():
-        return _cover(Image.open(src_photo).convert("RGB"), sw, sh).convert("RGBA")
+        return _cover(_open_image_safe(src_photo, "RGB"), sw, sh).convert("RGBA")
     if np is not None:
         ty = (np.arange(sh, dtype=np.float32) / float(sh))[:, None]
         tx = (np.arange(sw, dtype=np.float32) / float(sw))[None, :]
@@ -902,7 +971,7 @@ def render_phone_plate(
     bw, bh, ox = cw + btn_pad * 2, ch, btn_pad
 
     if src_photo is not None and src_photo.is_file():
-        cut = Image.open(src_photo).convert("RGBA")
+        cut = _open_image_safe(src_photo, "RGBA")
         if cut.getchannel("A").getextrema()[0] < 245:
             cut.thumbnail((cw, ch), Image.Resampling.LANCZOS)
             tw_c, th_c = cut.size
@@ -955,6 +1024,7 @@ __all__ = [
     "DEFAULT_SVG_RASTER_TIMEOUT",
     "GRADED",
     "INDIGO",
+    "MAX_IMAGE_PIXELS",
     "MIN_PORTRAIT_HEIGHT",
     "MIN_PORTRAIT_WIDTH",
     "PEOPLE_DIR",

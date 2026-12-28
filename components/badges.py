@@ -7,7 +7,7 @@ from the rendered Arabic label so text never clips or touches borders.
 import re
 from pathlib import Path
 
-from manim import (DOWN, LEFT, RIGHT, UP, Circle, Group, Line,
+from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Circle, Group, Line,
                    RoundedRectangle, VGroup)
 
 from components.arabic import (ar, ar_numeric_markup,
@@ -117,9 +117,12 @@ def _resolve_badge_icon_path(name, *, prefer_fa=True):
     return resolve_icon_path(name, pack="bootstrap", icons_root=ICONS_ROOT), False
 
 
-def icon(name, color, height=0.8, bg=None, *, max_width=None):
-    """Clean, adapted theme-matched icon from bundled `assets/icons/` (harmonious tonal duotone, never raw black)."""
+def icon(name, color, height=0.8, bg=None, *, max_width=None, paired_text=None, circle=False):
+    """Clean, adapted theme-matched icon from bundled `assets/icons/` (uncircled by default)."""
     eff_bg = C.BG if bg is None else bg
+    eff_h = paired_icon_height(paired_text) if paired_text is not None else float(height)
+    if circle:
+        return icon_badge(name, color, glyph_height=eff_h, shape="circle", circle=True, bg=eff_bg)
     safe_color = _ui_color(color, eff_bg)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
     secondary = _harmonious_secondary_color(safe_color, eff_bg) if is_fa else None
@@ -128,7 +131,7 @@ def icon(name, color, height=0.8, bg=None, *, max_width=None):
         svg_path,
         color=safe_color,
         secondary_color=secondary,
-        height=height,
+        height=eff_h,
         max_width=max_width,
         icons_root=ICONS_ROOT,
         secondary_opacity=sec_op,
@@ -140,9 +143,12 @@ def icon(name, color, height=0.8, bg=None, *, max_width=None):
 _ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
 
 
-def deep_icon(name, color, height=0.9, bg=None, *, max_width=None):
-    """Adapted institutional icon with cohesive same-hue tonal depth and normalized bounding box."""
+def deep_icon(name, color, height=0.9, bg=None, *, max_width=None, paired_text=None, circle=False):
+    """Adapted institutional icon with cohesive same-hue tonal depth (uncircled by default)."""
     eff_bg = C.BG if bg is None else bg
+    eff_h = paired_icon_height(paired_text) if paired_text is not None else float(height)
+    if circle:
+        return icon_badge(name, color, glyph_height=eff_h, shape="circle", circle=True, bg=eff_bg)
     safe_color = _ui_color(color, eff_bg)
     svg_path, is_fa = _resolve_badge_icon_path(name, prefer_fa=True)
     if is_fa:
@@ -152,7 +158,7 @@ def deep_icon(name, color, height=0.9, bg=None, *, max_width=None):
             svg_path,
             color=safe_color,
             secondary_color=sec,
-            height=height,
+            height=eff_h,
             max_width=max_width,
             icons_root=ICONS_ROOT,
             secondary_opacity=sec_op,
@@ -163,7 +169,7 @@ def deep_icon(name, color, height=0.9, bg=None, *, max_width=None):
     return load_icon(
         svg_path,
         color=safe_color,
-        height=height,
+        height=eff_h,
         max_width=max_width,
         icons_root=ICONS_ROOT,
         bg=eff_bg,
@@ -171,10 +177,10 @@ def deep_icon(name, color, height=0.9, bg=None, *, max_width=None):
     )
 
 
-def safe_deep_icon(name, color, bg, height=0.8, *, max_width=None):
-    """Build an adapted icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg."""
+def safe_deep_icon(name, color, bg, height=0.8, *, max_width=None, paired_text=None, circle=False):
+    """Build an adapted icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg (uncircled by default)."""
     safe_primary = _ui_color(color, bg)
-    return deep_icon(name, safe_primary, height=height, bg=bg, max_width=max_width)
+    return deep_icon(name, safe_primary, height=height, bg=bg, max_width=max_width, paired_text=paired_text, circle=circle)
 
 
 _CIRCLE_INNER_RATIO_CAP = 0.64  # Inscribed square diagonal 0.64 * sqrt(2) = 0.905 < 1.0 (zero circle clipping)
@@ -191,6 +197,7 @@ def icon_badge(
     max_size=None,
     icon_ratio=0.74,
     shape="rounded",
+    circle=False,
     fill=C.SURFACE_BADGE,
     opacity=0.94,
     bg=C.BG,
@@ -198,15 +205,31 @@ def icon_badge(
 ):
     """Styled dark-glass icon container housing a prominent, theme-matched adapted SVG glyph.
 
+    Never wraps icons in a circle/ring unless explicitly requested via `circle=True` or `shape="circle"`.
     When `paired_text` is provided, the **inner SVG glyph itself** scales to
     `paired_icon_height(paired_text)` (`4/3 ~= 1.33x` paired text line height) and the outer
-    container wraps it with safe padding. For `shape="circle"`, enforces an inscribed-square
-    fill ratio (`<= 0.64`) so SVG glyph corners never clip circular badge borders.
+    container wraps it with safe padding. Pass `shape="none"` for a direct unboxed glyph.
     """
-    eff_surface = alpha_composite_hex(fill, C.BG if bg is None else bg, opacity)
+    eff_bg = C.BG if bg is None else bg
+    shape_norm = str(shape).strip().lower() if shape is not None else "none"
+    is_circle = bool(circle) or shape_norm == "circle"
+
+    if not is_circle and shape_norm == "none":
+        if glyph_height is not None:
+            inner_dim = max(0.32, float(glyph_height))
+        elif paired_text is not None:
+            inner_dim = paired_icon_height(paired_text, min_height=min_size, max_height=max_size)
+        else:
+            inner_dim = max(0.32, float(size))
+        ic = safe_deep_icon(name, accent, eff_bg, height=inner_dim, max_width=inner_dim)
+        ic.container = None
+        ic.icon_mob = ic
+        ic._is_styled_icon = True
+        return ic
+
+    eff_surface = alpha_composite_hex(fill, eff_bg, opacity)
     safe_accent = _ui_color(accent, eff_surface)
     border_op = _safe_ui_opacity(safe_accent, eff_surface, 0.85)
-    is_circle = str(shape).strip().lower() == "circle"
     base_ratio = max(0.55, min(0.75, float(icon_ratio)))
     eff_ratio = min(base_ratio, _CIRCLE_INNER_RATIO_CAP) if is_circle else base_ratio
 
@@ -336,11 +359,19 @@ def _render_metric_value(value, size, color, *, is_percent=False, bg=C.BG):
     return bignum(val_str, size=safe_pt, color=color, bg=bg)
 
 
-def atomic_icon_text_row(icon_mob, text_mob, *, buff: float = 0.22, align_target=None):
+def atomic_icon_text_row(
+    icon_mob,
+    text_mob,
+    *,
+    buff: float = 0.22,
+    align_target=None,
+    aligned_edge=ORIGIN,
+):
     """Place paired RTL text strictly to the LEFT of its icon on ONE atomic horizontal row.
 
-    Vertically centers `icon_mob` with `align_target` (or `text_mob` / its first line) so the
-    icon and paired text never wrap under each other or detach onto separate vertical lines.
+    Aligns `icon_mob` on the exact horizontal centerline (`aligned_edge=ORIGIN`) of
+    `align_target` (or `text_mob` / its first line) so the icon and paired text never
+    wrap under each other or drift off-center.
     """
     text_mob.next_to(icon_mob, LEFT, buff=float(buff))
     target = align_target
@@ -349,11 +380,46 @@ def atomic_icon_text_row(icon_mob, text_mob, *, buff: float = 0.22, align_target
             target = text_mob.submobjects[0]
         else:
             target = text_mob
-    icon_mob.set_y(float(target.get_center()[1]))
+    if aligned_edge is UP or (hasattr(aligned_edge, "__len__") and float(aligned_edge[1]) > 0.5):
+        icon_mob.align_to(target, UP)
+    elif aligned_edge is DOWN or (hasattr(aligned_edge, "__len__") and float(aligned_edge[1]) < -0.5):
+        icon_mob.align_to(target, DOWN)
+    else:
+        icon_mob.set_y(float(target.get_center()[1]))
     row = Group(text_mob, icon_mob)
     row.icon_mob = icon_mob
     row.text_mob = text_mob
     return row
+
+
+def icon_text_row(
+    icon_name: str,
+    text_mob,
+    color: str = GOLD,
+    *,
+    buff: float = 0.22,
+    bg: str = C.BG,
+    circle: bool = False,
+    with_badge: bool = False,
+    min_height: float = 0.42,
+    max_height: float | None = None,
+    aligned_edge=ORIGIN,
+):
+    """Pair an uncircled 1.33x `paired_icon_height` icon with `text_mob` on the exact horizontal centerline."""
+    eff_bg = C.BG if bg is None else bg
+    glyph_h = paired_icon_height(text_mob, min_height=min_height, max_height=max_height)
+    if circle or with_badge:
+        ic = icon_badge(
+            icon_name,
+            color,
+            glyph_height=glyph_h,
+            shape="circle" if circle else "rounded",
+            circle=circle,
+            bg=eff_bg,
+        )
+    else:
+        ic = safe_deep_icon(icon_name, color, eff_bg, height=glyph_h, max_width=glyph_h)
+    return atomic_icon_text_row(ic, text_mob, buff=buff, aligned_edge=aligned_edge)
 
 
 def _resolve_distinct_unit_color(val_hex: str, unit_color, bg: str) -> str:
@@ -583,7 +649,7 @@ def status_chip(label_text, accent=GOLD, icon_name=None, fill=C.BG,
 
 
 def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name="shield-slash-fill",
-                       size=46, pad_x=0.52, pad_y=0.28, max_width=5.6):
+                       size=46, pad_x=0.52, pad_y=0.28, max_width=5.6, *, circle=False):
     """Single-line high-contrast double-bordered institutional status seal with atomic 1.33x RTL icon badge."""
     fg = _text_color(CREAM, fill)
     safe_accent = _ui_color(accent, fill)
@@ -603,12 +669,13 @@ def institutional_seal(label_text, accent=CORAL, fill=C.CRIMSON_DARK, icon_name=
             icon_name,
             safe_accent,
             glyph_height=glyph_h,
-            shape="circle",
+            shape="circle" if circle else "rounded",
+            circle=circle,
             fill=C.SURFACE_DEEP,
             bg=fill,
             stroke_width=1.8,
         )
-        content = atomic_icon_text_row(ic, txt, buff=0.24)
+        content = atomic_icon_text_row(ic, txt, buff=0.24, aligned_edge=ORIGIN)
     else:
         content = txt
     w = content.width + 2 * pad_x
@@ -672,8 +739,9 @@ def icon_label_block(
     buff=0.28,
     bg=C.BG,
     with_badge=True,
+    circle=False,
 ):
-    """Single-line RTL icon + label block: 1.33x styled icon on RIGHT, single-line title & optional subtitle LEFT."""
+    """Single-line RTL icon + label block: 1.33x uncircled icon on RIGHT, single-line title & optional subtitle LEFT."""
     eff_bg = C.BG if bg is None else bg
     safe_accent = _ui_color(accent, eff_bg)
     fg_title = _text_color(CREAM, eff_bg)
@@ -697,12 +765,14 @@ def icon_label_block(
         min_height=0.46,
         max_height=min(0.92, float(max_width) * 0.22),
     )
+    badge_shape = "circle" if circle else "rounded"
     if with_badge:
         icon_mob = icon_badge(
             icon_name,
             safe_accent,
             glyph_height=glyph_h,
-            shape="circle",
+            shape=badge_shape,
+            circle=circle,
             fill=C.SURFACE_CARD,
             opacity=0.92,
             bg=eff_bg,
@@ -732,7 +802,8 @@ def icon_label_block(
                 icon_name,
                 safe_accent,
                 glyph_height=glyph_h,
-                shape="circle",
+                shape=badge_shape,
+                circle=circle,
                 fill=C.SURFACE_CARD,
                 opacity=0.92,
                 bg=eff_bg,
@@ -756,7 +827,7 @@ def icon_label_block(
     else:
         text_grp = t_mob
 
-    block = atomic_icon_text_row(icon_mob, text_grp, buff=buff, align_target=t_mob)
+    block = atomic_icon_text_row(icon_mob, text_grp, buff=buff, align_target=t_mob, aligned_edge=ORIGIN)
     block.title_mob = t_mob
     block.subtitle_mob = s_mob
     return block
@@ -774,6 +845,7 @@ def icon_label_list(
     item_buff=0.30,
     bg=C.BG,
     with_badge=True,
+    circle=False,
 ):
     """Vertical RTL stack of icon+label rows with all right-side icons aligned on one crisp column.
 
@@ -809,6 +881,7 @@ def icon_label_list(
                 buff=buff,
                 bg=bg,
                 with_badge=with_badge,
+                circle=circle,
             )
         )
     stack = Group(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
@@ -991,7 +1064,7 @@ __all__ = [
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast",
     "icon", "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
-    "atomic_icon_text_row", "build_inline_metric_unit",
+    "atomic_icon_text_row", "icon_text_row", "build_inline_metric_unit",
     "fit_arabic_text",
     "headline", "label_plate", "pill", "status_chip", "institutional_seal",
     "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge",

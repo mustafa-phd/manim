@@ -55,6 +55,7 @@ from components.cards import speaker_portrait_split as speaker_portrait_split
 from components.icons import load_icon, paired_icon_height
 from components.layout import (
     HEADLINE_MAX_WIDTH,
+    MOBILE_CAPTION_FLOOR_Y,
     REPO_ROOT,
     SAFE_X,
     SAFE_Y,
@@ -84,7 +85,7 @@ SMPTE_TOP_BUFF = round(4.0 - SAFE_Y, 2)        # 0.80 (10% of 8.0 frame height)
 SMPTE_SIDE_BUFF = round((16.0 * 8.0 / 9.0) / 2.0 - SAFE_X, 2)  # 1.42 (10% of 14.22 width)
 SMPTE_SAFE_WIDTH = round(SAFE_X * 2.0, 2)      # 11.38 (80% EBU R95 / SMPTE ST 2046-1 safe width)
 SMPTE_SAFE_HEIGHT = round(SAFE_Y * 2.0, 2)     # 6.40 (80% title-safe height)
-CAPTION_SAFE_BOTTOM_BUFF = 1.25                # Clears YouTube's bottom 15% caption zone (y >= -2.8)
+CAPTION_SAFE_BOTTOM_BUFF = round(4.0 + float(MOBILE_CAPTION_FLOOR_Y), 2)  # 1.45 -> y >= -2.55 mobile caption floor
 
 
 def place_headline(head, *, x: float = 0.55, max_width: float = HEADLINE_MAX_WIDTH,
@@ -811,17 +812,41 @@ cine_linear = _cine_linear
 # Unified Cine Dispatcher, Mid-Video Re-Hook Beat)
 # ---------------------------------------------------------------------------
 
+def teardown_shot_hud(scene, *, keep_mobs=()):
+    """Remove all tracked shot-scoped fixed HUD mobjects (preserving persistent top-left logo)."""
+    logo = getattr(scene, "_logo_mob", None)
+    keep_ids = {id(m) for m in keep_mobs if m is not None}
+    if logo is not None:
+        keep_ids.add(id(logo))
+    prev = getattr(scene, "_shot_fixed_hud", ())
+    to_remove = [m for m in prev if m is not None and id(m) not in keep_ids]
+    if to_remove:
+        if hasattr(scene, "remove_fixed_in_frame_mobjects"):
+            scene.remove_fixed_in_frame_mobjects(*to_remove)
+        fixed_list = getattr(scene, "_fixed_hud_mobjects", None)
+        if isinstance(fixed_list, list):
+            rem_ids = {id(m) for m in to_remove}
+            fixed_list[:] = [m for m in fixed_list if id(m) not in rem_ids]
+    scene._shot_fixed_hud = tuple(m for m in prev if m is not None and id(m) in keep_ids)
+
+
 def lock_2d_hud(scene, *mobs, replace: bool = False):
     """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
     if not getattr(scene, "animate_mode", False):
         return
     if replace:
-        prev = getattr(scene, "_shot_fixed_hud", ())
-        if prev and hasattr(scene, "remove_fixed_in_frame_mobjects"):
-            scene.remove_fixed_in_frame_mobjects(*prev)
+        teardown_shot_hud(scene)
     valid = [m for m in mobs if m is not None]
     if replace:
         scene._shot_fixed_hud = tuple(valid)
+    else:
+        existing = list(getattr(scene, "_shot_fixed_hud", ()))
+        existing_ids = {id(m) for m in existing}
+        for m in valid:
+            if id(m) not in existing_ids:
+                existing.append(m)
+                existing_ids.add(id(m))
+        scene._shot_fixed_hud = tuple(existing)
     if valid and hasattr(scene, "register_fixed_hud"):
         scene.register_fixed_hud(*valid)
 
@@ -1061,6 +1086,9 @@ def play_rehook_beat(
         rate_func=EASE.enter,
     )
     lock_2d_hud(scene, badge)
+    prev = getattr(scene, "_prev_shot_group", None)
+    if prev is not None:
+        prev.add(badge)
     return badge
 
 
@@ -1166,16 +1194,16 @@ def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
 
 __all__ = [
     "REAL_ROOT", "W", "H", "VER",
+    "SAFE_X", "SAFE_Y", "MOBILE_CAPTION_FLOOR_Y",
     "SMPTE_TOP_BUFF", "SMPTE_SIDE_BUFF", "SMPTE_SAFE_WIDTH", "SMPTE_SAFE_HEIGHT",
     "CAPTION_SAFE_BOTTOM_BUFF",
     "place_headline",
     "ChapterPlateEngine",
     "shot_big", "shot_bignum",
-    "plaque",
-    "paper", "container", "seat", "chair",
-    "link", "pulse", "_pulse_seq", "_hdr_kw",
+    "container", "chair",
+    "pulse", "_pulse_seq", "_hdr_kw",
     "mobile_portrait_card", "speaker_portrait_split",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
-    "lock_2d_hud", "cue_word_timestamps", "cine", "cine_linear_hud", "play_rehook_beat",
+    "teardown_shot_hud", "lock_2d_hud", "cue_word_timestamps", "cine", "cine_linear_hud", "play_rehook_beat",
     "show_shot", "cine_cued", "cine_graph", "cine_linear",
 ]

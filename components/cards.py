@@ -727,9 +727,6 @@ def _resize_card_height(card, target_h, *, min_pad_y=None):
     return card
 
 
-_resize_glass_card_height = _resize_card_height
-
-
 def _unify_framed_photo_scrims(cards):
     """Unify caption scrim heights across sibling `framed_labeled_photo` cards strictly within frame bounds."""
     framed_items = [c for c in cards if getattr(c, "_framed_photo_spec", None) is not None]
