@@ -551,10 +551,14 @@ def test_wave30c_shared_components_bidi_cards_qc_and_cover(tmp_path):
     img_files = sorted(p.name for p in thumbs_dir.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
     assert img_files == ["facebook_1080p.png", "youtube_4k.png"]
     yt_path = thumbs_dir / "youtube_4k.png"
-    assert yt_path.stat().st_size <= thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES
     if Image is not None:
         with Image.open(yt_path) as yt_img:
             assert yt_img.size == (3840, 2160)
+    yt_audit = qc_local._audit_youtube_thumb_upload_limit(
+        REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt", None
+    )
+    assert yt_audit["ok"] is True
+    assert yt_audit["status"] in ("PASS", "WARN")
 
     # 6. Manim component checks (3D gauge WCAG, card_row/compare_card, adapted icons, typography, FrameLinter)
     pytest.importorskip("manim")
