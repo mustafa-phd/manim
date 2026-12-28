@@ -17,6 +17,7 @@ from chapters._helpers import (
     glass_card,
     icon_label_block,
     kpi_badge,
+    portrait_card_rtl,
     portrait_pair_uniform,
     rtl_grid,
     rtl_row,
@@ -127,7 +128,8 @@ class S38Overlap(ShotScene):
         )
         overlap_kpi = kpi_badge(
             "4–5",
-            "أشهر تداخل زمني",
+            "تداخل زمني",
+            unit="أشهر",
             accent=GOLD,
             icon_name="clock-history",
             value_size=44,
@@ -538,49 +540,61 @@ class S44CvVerdict(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "steel.jpg",
             focus=(0.5, 0.42),
-            darken=0.74,
-            tint=0.14,
-            sat=0.92,
-            blur=0.0,
+            darken=0.38,
+            tint=0.30,
+            sat=0.82,
+            blur=3.2,
             scrims=(
-                ("top", 0.56, 0.30),
-                ("bottom", 0.60, 0.32),
+                ("top", 0.88, 0.48),
+                ("bottom", 0.90, 0.52),
+                ("right", 0.78, 0.48),
             ),
-            glow=(0.5, 0.30, (240, 180, 41), 22),
+            glow=(0.5, 0.30, (240, 180, 41), 18),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
             "تكفي السيرة لقيادة التحول؟",
             accent=GOLD,
-            title_size=40,
+            title_size=42,
         )
 
-        mil_card = icon_label_block(
+        mil_card = glass_card(
             "التصنيع الحربي",
-            subtitle="أُلغي تعيينه بطعن",
-            icon_name="gear-fill",
+            body="أُلغي بطعن قضائي",
             accent=CORAL,
-            title_size=40,
-            max_width=7.0,
+            icon_name="gear-fill",
+            width=6.90,
+            min_height=1.25,
+            height_budget=1.65,
+            title_size=38,
+            body_size=38,
+            opacity=0.84,
+            accent_bar="right",
         )
-        adv_card = icon_label_block(
+        adv_card = glass_card(
             "مستشار السوداني",
-            subtitle="مستشار حتى أيلول",
-            icon_name="person-badge-fill",
+            body="حتى أيلول 2025",
             accent=TEAL,
-            title_size=40,
-            max_width=7.0,
+            icon_name="person-badge-fill",
+            width=6.90,
+            min_height=1.25,
+            height_budget=1.65,
+            title_size=38,
+            body_size=38,
+            opacity=0.84,
+            accent_bar="right",
         )
-        sudani_p = framed_portrait_clean(
-            "محمد شياع السوداني.png",
-            width=2.64,
-            height=3.96,
+        sudani_card = portrait_card_rtl(
+            "محمد شياع السوداني",
+            "السوداني",
+            width=2.54,
+            height=3.80,
             border=TEAL,
             border_width=10,
             focus=(0.5, 0.22),
         )
-        cards_stack = rtl_stack(mil_card, adv_card, buff=0.38, aligned_edge=RIGHT)
-        grid.split(cards_stack, sudani_p, buff=0.48, header_mob=hdr, gap=0.14)
+        cards_stack = rtl_stack(mil_card, adv_card, buff=0.16, aligned_edge=RIGHT)
+        grid.split(cards_stack, sudani_card, buff=0.44, header_mob=hdr, gap=0.10)
 
         cine(
             self,
@@ -589,6 +603,6 @@ class S44CvVerdict(ShotScene):
                 (hdr, "right", "s44.digital"),
                 (mil_card, "right", "s44.military"),
                 (adv_card, "up", "s44.adviser"),
-                (sudani_p, "grow", "s44.adviser"),
+                (sudani_card, "grow", "s44.adviser"),
             ],
         )

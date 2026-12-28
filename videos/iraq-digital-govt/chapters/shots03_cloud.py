@@ -27,7 +27,6 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_paragraph, auto_isolate_bidi
-from components.badges import emblem_medallion
 from components.tokens import C, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
 
@@ -56,32 +55,21 @@ class S18CloudPromise(ShotScene):
         card = glass_card(
             "السحابة والبيانات",
             bullets=[
-                "استضافة داخل العراق",
+                "استضافة داخل البلد",
                 "بلا قانون حماية",
             ],
             accent=TEAL,
             icon_name="shield-lock-fill",
-            width=6.8,
-            min_height=2.0,
-            height_budget=2.9,
+            width=6.60,
+            min_height=2.2,
+            height_budget=3.0,
             title_size=38,
             body_size=38,
         )
 
-        try:
-            iraq = iraq_map_mob(height=2.15)
-        except FileNotFoundError:
-            iraq = emblem_medallion(
-                "cloud-check-fill",
-                color=TEAL,
-                radius=1.05,
-                fill=C.SURFACE_DEEP,
-                icon_scale=1.05,
-                stroke_width=4.0,
-            )
-
+        iraq = iraq_map_mob(height=2.85, fill=TEAL, stroke=GOLD)
         inside = ar_text("داخل العراق", size=38, color=GOLD, alignment="CENTER")
-        map_col = Group(iraq, inside).arrange(DOWN, buff=0.16)
+        map_col = Group(iraq, inside).arrange(DOWN, buff=0.18)
         grid.split(card, map_col, buff=0.45, header_mob=hdr, gap=0.16)
 
         show(
