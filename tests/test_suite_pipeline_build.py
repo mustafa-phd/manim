@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -63,6 +64,20 @@ def test_zero_pipeline_to_template_imports_and_lazy_manim():
     assert (REPO_ROOT / "components" / "arabic.py") in watch_targets
     assert (REPO_ROOT / "pipeline" / "theme.py") not in watch_targets
     assert (REPO_ROOT / "pipeline" / "arabic_text.py") not in watch_targets
+
+
+def test_build_video_cli_help_without_pythonpath():
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    res = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "pipeline" / "build_video.py"), "--help"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert res.returncode == 0, res.stderr
+    assert "usage:" in res.stdout.lower()
 
 
 def test_episode_resolver_facts_and_shot_discovery(tmp_path: Path):

@@ -32,6 +32,7 @@ import logging
 import os
 import re
 import shutil
+import site
 import subprocess
 import sys
 import tempfile
@@ -42,42 +43,26 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-try:
-    from pipeline.common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path
-    from pipeline.episode import (
-        DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFMPEG_TIMEOUT,
-        DEFAULT_FFPROBE_TIMEOUT,
-        REPO_ROOT,
-        episode_slug as _episode_slug,
-        is_default_episode as _is_default_episode,
-        resolve_episode_build_dir,
-        resolve_episode_clips_dir,
-        resolve_episode_dir,
-        resolve_episode_dist_dir,
-        resolve_episode_script_path,
-    )
-    from pipeline.shot_discovery import (
-        discover_shot_classes,
-    )
-except ImportError:
-    from common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path  # type: ignore[no-redef]
-    from episode import (  # type: ignore[no-redef]
-        DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFMPEG_TIMEOUT,
-        DEFAULT_FFPROBE_TIMEOUT,
-        REPO_ROOT,
-        episode_slug as _episode_slug,
-        is_default_episode as _is_default_episode,
-        resolve_episode_build_dir,
-        resolve_episode_clips_dir,
-        resolve_episode_dir,
-        resolve_episode_dist_dir,
-        resolve_episode_script_path,
-    )
-    from shot_discovery import (  # type: ignore[no-redef]
-        discover_shot_classes,
-    )
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from pipeline.common import _atomic_copy_file, _atomic_write_text, _safe_ffmpeg_io_path
+from pipeline.episode import (
+    DEFAULT_EPISODE_SLUG,
+    DEFAULT_FFMPEG_TIMEOUT,
+    DEFAULT_FFPROBE_TIMEOUT,
+    REPO_ROOT,
+    episode_slug as _episode_slug,
+    is_default_episode as _is_default_episode,
+    resolve_episode_build_dir,
+    resolve_episode_clips_dir,
+    resolve_episode_dir,
+    resolve_episode_dist_dir,
+    resolve_episode_script_path,
+)
+from pipeline.shot_discovery import (
+    discover_shot_classes,
+)
 
 EPISODE_REL = f"videos/{DEFAULT_EPISODE_SLUG}"
 EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
