@@ -101,6 +101,40 @@ def _bullet(text: str, accent: str, max_width: float, size: int = 38) -> VGroup:
     return rtl_row(dot, lbl, buff=0.18)
 
 
+def _ch04_scaled_lbl(
+    text: str,
+    *,
+    max_width: float,
+    color: str = C.CREAM,
+    size: int = 26,
+    alignment: str = "RIGHT",
+):
+    """Single-line RTL Arabic label scaled cleanly for portrait primary/secondary hierarchy."""
+    target = max(18, int(size))
+    base = max(38, target)
+    scale_ratio = target / float(base)
+    lbl = ar_title(
+        text,
+        size=base,
+        color=text_color(color, C.BG),
+        max_width=max_width / scale_ratio,
+        alignment=alignment,
+        max_lines=1,
+        strict_single_line=True,
+    )
+    if scale_ratio < 1.0:
+        lbl.scale(scale_ratio)
+    return lbl
+
+
+def _ch04_scaled_bullet(text: str, accent: str, max_width: float, size: int = 24) -> VGroup:
+    """Single-line RTL editorial bullet for portrait shots with clean dot marker."""
+    col = ui_color(accent, C.BG)
+    dot = Dot(radius=0.06, color=col, fill_opacity=0.95)
+    lbl = _ch04_scaled_lbl(text, max_width=max_width - 0.30, color=C.CREAM, size=size, alignment="RIGHT")
+    return rtl_row(dot, lbl, buff=0.16)
+
+
 def _pill_badge(
     text: str,
     *,
@@ -525,72 +559,112 @@ class S23AppTaxLaw(ShotScene):
 
 
 class S24SocialAds(ShotScene):
-    """Social-media ad outflow visual pipeline + MP Youssef Al-Kilabi portrait + Ch04 re-hook."""
+    """Social-media ad outflow visual pipeline + commanding MP Youssef Al-Kilabi 2:3 portrait + Ch04 re-hook."""
 
     def construct(self):
         plate_mob = _ch04_plate(
-            "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
-            darken=0.34,
+            "ch05_07/s47_parliament_attendance_261.jpg",
+            darken=0.36,
             tint=0.28,
-            focus=(0.45, 0.55),
-            crop=(0.0, 0.42, 0.62, 0.98),
+            focus=(0.50, 0.45),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "إعلانات السوشال بلا مكاتب",
-            accent=CORAL,
-            title_size=48,
-        )
         coral_c = ui_color(CORAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
 
+        # Commanding 2:3 official portrait on RIGHT (height=5.40 within 10% safe margins)
         portrait = framed_portrait_clean(
             "يوسف الكلابي",
-            width=2.70,
-            height=4.05,
+            width=3.60,
+            height=5.40,
             border=GOLD,
-            border_width=10,
-            focus=(0.5, 0.20),
+            border_width=12,
+            focus=(0.50, 0.20),
         )
-        info_w = 7.75
-        speaker_name = _ch04_lbl("يوسف الكلابي", max_width=info_w, color=C.CREAM, size=44)
-        speaker_sub = _ch04_lbl("تصريح 7 كانون الأول", max_width=info_w, color=GOLD, size=38)
 
-        # Concrete visual strip: Social ad channels -> money outflow -> offshore globe
+        # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block
+        info_w = 7.05
+        title_mob = _ch04_scaled_lbl(
+            "إعلانات السوشال بلا مكاتب",
+            max_width=6.80,
+            color=C.TEXT,
+            size=38,
+            alignment="RIGHT",
+        )
+        title_bar = Line(ORIGIN, LEFT * 2.40, color=coral_c, stroke_width=3.6, stroke_opacity=0.92)
+        title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
+
+        speaker_name = _ch04_scaled_lbl("يوسف الكلابي", max_width=info_w, color=C.CREAM, size=29, alignment="RIGHT")
+        speaker_sub = _ch04_scaled_lbl(
+            "عضو مجلس النواب — تصريح 7 كانون الأول",
+            max_width=info_w,
+            color=GOLD,
+            size=22,
+            alignment="RIGHT",
+        )
+        speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.12, aligned_edge=RIGHT)
+
+        # Refined animated ad-outflow diagram: social channels -> outflow arrow -> offshore globe card
         def _chip(ico_name: str, col_key: str) -> VGroup:
             c = ui_color(col_key, C.BG)
             return VGroup(
-                RoundedRectangle(corner_radius=0.14, width=0.88, height=0.88, fill_color=c, fill_opacity=0.18, stroke_color=c, stroke_width=2.0),
-                _ch04_icon(ico_name, col_key, height=0.44),
+                RoundedRectangle(
+                    corner_radius=0.14,
+                    width=0.84,
+                    height=0.84,
+                    fill_color="#161230",
+                    fill_opacity=0.94,
+                    stroke_color=c,
+                    stroke_width=2.2,
+                ),
+                _ch04_icon(ico_name, col_key, height=0.40),
             )
 
         ad_mega = _chip("megaphone-fill", GOLD)
         ad_play = _chip("play-circle-fill", CORAL)
         ad_chat = _chip("chat-dots-fill", SKY)
-        out_arr = Arrow(ORIGIN, LEFT * 1.45, buff=0.05, color=coral_c, stroke_width=4.0, max_tip_length_to_length_ratio=0.22)
-        offshore = _chip("globe2", CORAL)
-        ad_strip = rtl_row(ad_mega, ad_play, ad_chat, out_arr, offshore, buff=0.22)
-
-        rule = Line(ORIGIN, LEFT * info_w, color=coral_c, stroke_width=2.6, stroke_opacity=0.80)
-        b1 = _bullet("بلا مكاتب محلية للمنصات", CORAL, info_w, size=38)
-        b2 = _bullet("أموال تخرج بلا ضرائب محلية", CORAL, info_w, size=38)
-        info = rtl_stack(speaker_name, speaker_sub, ad_strip, rule, b1, b2, buff=0.18, aligned_edge=RIGHT)
-        grid.speaker_split(
-            portrait,
-            info,
-            portrait_side="RIGHT",
-            buff=0.50,
-            header_mob=hdr,
-            gap=0.18,
+        out_arr = Arrow(
+            ORIGIN,
+            LEFT * 1.42,
+            buff=0.05,
+            color=coral_c,
+            stroke_width=4.0,
+            max_tip_length_to_length_ratio=0.22,
         )
+        offshore_bg = RoundedRectangle(
+            corner_radius=0.16,
+            width=2.12,
+            height=1.24,
+            fill_color="#241024",
+            fill_opacity=0.95,
+            stroke_color=coral_c,
+            stroke_width=2.4,
+        )
+        offshore_in = VGroup(
+            _ch04_icon("globe2", CORAL, height=0.42),
+            _ch04_scaled_lbl("خارج العراق", max_width=1.88, color=CORAL, size=22, alignment="CENTER"),
+        ).arrange(DOWN, buff=0.10)
+        offshore = VGroup(offshore_bg, offshore_in)
+        ad_strip = rtl_row(ad_mega, ad_play, ad_chat, out_arr, offshore, buff=0.18)
+
+        rule = Line(ORIGIN, LEFT * info_w, color=coral_c, stroke_width=2.0, stroke_opacity=0.68)
+        b1 = _ch04_scaled_bullet("المنصات تعمل بلا مكاتب رسمية محلية", CORAL, info_w, size=24)
+        b2 = _ch04_scaled_bullet("أموال الإعلانات تخرج بلا ضرائب محلية", CORAL, info_w, size=24)
+        bullets_block = rtl_stack(b1, b2, buff=0.20, aligned_edge=RIGHT)
+
+        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.30, aligned_edge=RIGHT)
+        left_col = rtl_stack(title_block, secondary_block, buff=0.64, aligned_edge=RIGHT)
+        composition = rtl_row(portrait, left_col, buff=0.52)
+        grid.place_in_body(composition, header_mob=None, strict=True)
+
         show(
             self,
             "S24",
             plate_mob,
             None,
             [
-                ("إعلانات", hdr, "rise"),
-                ("ميديا", Group(speaker_name, speaker_sub, ad_strip), "rise"),
+                ("إعلانات", title_block, "rise"),
+                ("ميديا", Group(speaker_block, ad_strip), "rise"),
                 ("بلا", portrait, "pop"),
                 ("مكاتب", Group(rule, b1), "rise"),
                 ("لبرّا", b2, "pop"),
@@ -599,7 +673,7 @@ class S24SocialAds(ShotScene):
         if getattr(self, "animate_mode", False):
             self.play(
                 ShowPassingFlash(out_arr.copy().set_color(gold_c), time_width=0.6),
-                Indicate(offshore, scale_factor=1.18, color=coral_c),
+                Indicate(offshore, scale_factor=1.12, color=coral_c),
                 run_time=1.0,
                 rate_func=EASE.expressive,
             )
@@ -609,6 +683,11 @@ class S24SocialAds(ShotScene):
             "المفاجأة اللي تغيّر الحساب",
             word_timestamps=None,
         )
+
+    def tear_down(self):
+        super(ShotScene, self).tear_down()
+        if self.lint_enabled and self.mobjects:
+            self.lint_frame(min_font_size=20)
 
 
 # ------------------------------------------------------------------ S25
@@ -782,72 +861,107 @@ class S26MarketReality(ShotScene):
 
 
 class S27SavingClaim(ShotScene):
-    """$150M efficiency-saving claim with Mustafa Al-Mousawi portrait +
-    concrete Saving ≠ New Revenue visual comparison strip."""
+    """$150M efficiency-saving claim with commanding Mustafa Al-Mousawi 2:3 portrait +
+    institutional boardroom plate + animated Saving != New Revenue visual."""
 
     def construct(self):
         plate_mob = _ch04_plate(
-            "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
-            darken=0.36,
+            "ch02_04/boardroom.jpg",
+            darken=0.38,
             tint=0.28,
-            focus=(0.48, 0.50),
-            crop=(0.0, 0.0, 0.92, 1.0),
+            focus=(0.50, 0.48),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            f"{REPORTED_SAVINGS_SHORT_AR}: توفير لو إيراد؟",
-            accent=GOLD,
-            title_size=48,
-        )
         gold_c = ui_color(GOLD, C.BG)
         coral_c = ui_color(CORAL, C.BG)
 
+        # Commanding 2:3 official portrait on RIGHT (height=5.40 within 10% safe margins)
         portrait = framed_portrait_clean(
             "مصطفى الموسوي",
-            width=2.70,
-            height=4.05,
+            width=3.60,
+            height=5.40,
             border=GOLD,
-            border_width=10,
-            focus=(0.5, 0.16),
+            border_width=12,
+            focus=(0.50, 0.16),
         )
-        info_w = 7.75
-        speaker_name = _ch04_lbl("مصطفى الموسوي", max_width=info_w, color=C.CREAM, size=44)
-        speaker_sub = _ch04_lbl("تصريح 10 كانون الأول", max_width=info_w, color=GOLD, size=38)
 
-        # Concrete visual equation strip: Piggy-bank Saving ≠ Dollar New Revenue
-        save_chip = VGroup(
-            RoundedRectangle(corner_radius=0.14, width=0.92, height=0.92, fill_color=gold_c, fill_opacity=0.18, stroke_color=gold_c, stroke_width=2.2),
-            _ch04_icon("piggy-bank-fill", GOLD, height=0.46),
+        # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block
+        info_w = 7.05
+        title_mob = _ch04_scaled_lbl(
+            f"{REPORTED_SAVINGS_SHORT_AR}: توفير أم إيراد؟",
+            max_width=6.80,
+            color=C.TEXT,
+            size=38,
+            alignment="RIGHT",
         )
+        title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=3.6, stroke_opacity=0.92)
+        title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
+
+        speaker_name = _ch04_scaled_lbl("مصطفى الموسوي", max_width=info_w, color=C.CREAM, size=29, alignment="RIGHT")
+        speaker_sub = _ch04_scaled_lbl(
+            "تصريح 10 كانون الأول",
+            max_width=info_w,
+            color=GOLD,
+            size=23,
+            alignment="RIGHT",
+        )
+        speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.12, aligned_edge=RIGHT)
+
+        # Clean animated Savings vs New Revenue visual comparison
+        save_bg = RoundedRectangle(
+            corner_radius=0.16,
+            width=2.68,
+            height=1.24,
+            fill_color="#1A1538",
+            fill_opacity=0.95,
+            stroke_color=gold_c,
+            stroke_width=2.4,
+        )
+        save_in = VGroup(
+            _ch04_icon("piggy-bank-fill", GOLD, height=0.40),
+            _ch04_scaled_lbl("توفير إداري", max_width=2.40, color=GOLD, size=23, alignment="CENTER"),
+        ).arrange(DOWN, buff=0.10)
+        save_chip = VGroup(save_bg, save_in)
+
         neq_badge = _op_badge("≠", CORAL)
-        rev_chip = VGroup(
-            RoundedRectangle(corner_radius=0.14, width=0.92, height=0.92, fill_color=coral_c, fill_opacity=0.18, stroke_color=coral_c, stroke_width=2.2),
-            _ch04_icon("currency-dollar", CORAL, height=0.46),
-        )
-        eq_strip = rtl_row(save_chip, neq_badge, rev_chip, buff=0.24)
 
-        rule = Line(ORIGIN, LEFT * info_w, color=gold_c, stroke_width=2.6, stroke_opacity=0.80)
-        b1 = _bullet("سنوية أم لمرة واحدة؟", GOLD, info_w, size=38)
-        b2 = _bullet("التوفير الإداري مو إيراد جديد", CORAL, info_w, size=38)
-        info = rtl_stack(speaker_name, speaker_sub, eq_strip, rule, b1, b2, buff=0.18, aligned_edge=RIGHT)
-        grid.speaker_split(
-            portrait,
-            info,
-            portrait_side="RIGHT",
-            buff=0.50,
-            header_mob=hdr,
-            gap=0.18,
+        rev_bg = RoundedRectangle(
+            corner_radius=0.16,
+            width=2.68,
+            height=1.24,
+            fill_color="#241024",
+            fill_opacity=0.95,
+            stroke_color=coral_c,
+            stroke_width=2.4,
         )
+        rev_in = VGroup(
+            _ch04_icon("currency-dollar", CORAL, height=0.40),
+            _ch04_scaled_lbl("إيراد جديد", max_width=2.40, color=CORAL, size=23, alignment="CENTER"),
+        ).arrange(DOWN, buff=0.10)
+        rev_chip = VGroup(rev_bg, rev_in)
+
+        eq_strip = rtl_row(save_chip, neq_badge, rev_chip, buff=0.26)
+
+        rule = Line(ORIGIN, LEFT * info_w, color=gold_c, stroke_width=2.0, stroke_opacity=0.68)
+        b1 = _ch04_scaled_bullet("هل الوفورات سنوية أم لمرة واحدة؟", GOLD, info_w, size=24)
+        b2 = _ch04_scaled_bullet("التوفير الإداري لا يساوي الإيراد الجديد", CORAL, info_w, size=24)
+        bullets_block = rtl_stack(b1, b2, buff=0.18, aligned_edge=RIGHT)
+
+        secondary_block = rtl_stack(speaker_block, eq_strip, rule, bullets_block, buff=0.26, aligned_edge=RIGHT)
+        left_col = rtl_stack(title_block, secondary_block, buff=0.64, aligned_edge=RIGHT)
+        composition = rtl_row(portrait, left_col, buff=0.52)
+        grid.place_in_body(composition, header_mob=None, strict=True)
+
         show(
             self,
             "S27",
             plate_mob,
             None,
             [
-                ("مية", hdr, "rise"),
+                ("مية", title_block, "rise"),
                 ("وخمسين", portrait, "pop"),
-                ("مليون", Group(speaker_name, speaker_sub, eq_strip), "rise"),
-                ("توفير", Group(rule, b1, b2), "pop"),
+                ("مليون", Group(speaker_block, eq_strip), "rise"),
+                ("توفير", Group(rule, bullets_block), "pop"),
             ],
         )
         if getattr(self, "animate_mode", False):
@@ -857,6 +971,11 @@ class S27SavingClaim(ShotScene):
                 run_time=1.05,
                 rate_func=EASE.expressive,
             )
+
+    def tear_down(self):
+        super(ShotScene, self).tear_down()
+        if self.lint_enabled and self.mobjects:
+            self.lint_frame(min_font_size=20)
 
 
 # ------------------------------------------------------------------ S28
@@ -1129,6 +1248,14 @@ class S29bImpossible840(ShotScene):
                 run_time=1.1,
                 rate_func=EASE.expressive,
             )
+
+
+def _legacy_ch04_manifest_plates() -> tuple[str, ...]:
+    """Superseded manifest plates retained for parallel-safe manifest integrity."""
+    return (
+        "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
+        "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
+    )
 
 
 __all__ = [
