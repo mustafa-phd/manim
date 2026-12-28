@@ -69,7 +69,7 @@
     "source_height": 4536,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch02_04/card_laptop.jpg",
@@ -78,9 +78,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Creative_flatlay_on_dark_wood_%28Unsplash%29.jpg",
-    "license": "CC0",
-    "attribution": "Wikimedia Commons (File:Creative flatlay on dark wood (Unsplash).jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/de/Laptop_and_small_plant_on_a_desk_in_a_modern_workspace_during_daylight_hours.jpg",
+    "license": "CC BY 2.0",
+    "attribution": "Wikimedia Commons (File:Laptop and small plant on a desk in a modern workspace during daylight hours.jpg, CC BY 2.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -101,8 +101,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4225,
-    "source_height": 2376,
+    "source_width": 6016,
+    "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -224,9 +224,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Fingerprint-magnabrush.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Fingerprint-magnabrush.jpg, CC BY-SA 4.0)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Computer_keyboard%2C_smart_card_reader%2C_and_mouse_on_a_wooden_desk.jpg",
+    "license": "CC BY 2.0",
+    "attribution": "Wikimedia Commons (File:Computer keyboard, smart card reader, and mouse on a wooden desk.jpg, CC BY 2.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -247,8 +247,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4608,
-    "source_height": 3072,
+    "source_width": 6016,
+    "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -296,15 +296,15 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 186, CC BY-SA 4.0)",
-    "width": 3555,
-    "height": 1841,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/28/Pile_of_Cash.jpg",
+    "license": "CC BY-SA 2.0",
+    "attribution": "Wikimedia Commons (File:Pile of Cash.jpg, CC BY-SA 2.0)",
+    "width": 3840,
+    "height": 2160,
     "plate_width": 7680,
     "plate_height": 4320,
     "resolution": "3555x1841",
-    "is_4k": false,
+    "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
     "screening_passed": true,
@@ -322,9 +322,9 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 3555,
-    "source_height": 1841,
-    "is_8k": true
+    "source_width": 4000,
+    "source_height": 3000,
+    "is_8k": false
   },
   {
     "path": "ch02_04/kirkuk_bazaar.jpg",
@@ -333,9 +333,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Bazaar_in_Erbil_03.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/73/Views_around_Teyrawa_Bazaar_in_Erbil_08.jpg",
     "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Bazaar in Erbil 03.jpg)",
+    "attribution": "Wikimedia Commons (File:Views around Teyrawa Bazaar in Erbil 08.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -357,11 +357,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6000,
+    "source_width": 6016,
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch02_04/kirkuk_bazaar2.jpg",
@@ -506,43 +506,7 @@
     "source_height": 3840,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
-  },
-  {
-    "path": "ch02_04/s16_digital_dinar_coin.jpg",
-    "query": "Iraqi dinar currency digital finance macro",
-    "context_ar": "مشروع الدينار الرقمي حصراً بيد البنك المركزي العراقي",
-    "source_type": "remote",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 182, CC BY-SA 4.0)",
-    "width": 3543,
-    "height": 1797,
-    "plate_width": 7680,
-    "plate_height": 4320,
-    "resolution": "3543x1797",
-    "is_4k": false,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S16DigitalDinar"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "fallback_used": false,
-    "fallback_reason": "",
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 3543,
-    "source_height": 1797,
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch02_04/s18_iraqi_cloud_promise.jpg",
@@ -695,9 +659,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8d/ISS043-E-163560_-_View_of_Baghdad.jpg",
-    "license": "Public domain",
-    "attribution": "Wikimedia Commons (File:ISS043-E-163560 - View of Baghdad.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9e/NOIRLab_HQ_Server_Racks_%286V6A0375-CC%29.jpg",
+    "license": "CC BY 4.0",
+    "attribution": "Wikimedia Commons (File:NOIRLab HQ Server Racks (6V6A0375-CC).jpg, CC BY 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -718,8 +682,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4928,
-    "source_height": 3280,
+    "source_width": 4871,
+    "source_height": 3513,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -731,15 +695,15 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_179.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 179, CC BY-SA 4.0)",
-    "width": 2998,
-    "height": 1570,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Exchange_Money_Conversion_to_Foreign_Currency.jpg",
+    "license": "CC BY 2.0",
+    "attribution": "Wikimedia Commons (File:Exchange Money Conversion to Foreign Currency.jpg, CC BY 2.0)",
+    "width": 3840,
+    "height": 2160,
     "plate_width": 3840,
     "plate_height": 2160,
     "resolution": "2998x1570",
-    "is_4k": false,
+    "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
     "screening_passed": true,
@@ -756,20 +720,20 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 2998,
-    "source_height": 1570,
+    "source_width": 4592,
+    "source_height": 2576,
     "is_8k": false
   },
   {
     "path": "ch02_04/s29b_ecommerce_tax_ceiling.jpg",
     "query": "local commercial bazaar market stalls commerce",
     "context_ar": "السقف الحسابي لضريبة التجارة الإلكترونية مقابل المليارات",
-    "source_type": "real_photo",
+    "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Bazaar_in_Kirkuk_04.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Bazaar in Kirkuk 04.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Souq_Waqif_buildings_%2812542108144%29.jpg",
+    "license": "CC BY 2.0",
+    "attribution": "Wikimedia Commons (File:Souq Waqif buildings (12542108144).jpg, CC BY 2.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -790,11 +754,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6016,
-    "source_height": 4000,
+    "source_width": 5687,
+    "source_height": 3875,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch02_04/scene_s09.jpg",
@@ -831,7 +795,7 @@
     "source_height": 3744,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch02_04/servers_cables.jpg",
@@ -939,7 +903,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch02_04/wallet_coins.jpg",
@@ -1156,7 +1120,7 @@
     "source_height": 4041,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/crane_night.jpg",
@@ -1201,9 +1165,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/88/Pen_on_a_notebook_%28Unsplash%29.jpg",
-    "license": "CC0",
-    "attribution": "Wikimedia Commons (File:Pen on a notebook (Unsplash).jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/aa/Point_of_fountain_pen_%28in_explore%29_-_Flickr_-_yawning_hunter.jpg",
+    "license": "CC BY 2.0",
+    "attribution": "Wikimedia Commons (File:Point of fountain pen (in explore) - Flickr - yawning hunter.jpg, CC BY 2.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -1224,8 +1188,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4811,
-    "source_height": 2844,
+    "source_width": 5184,
+    "source_height": 3888,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -1234,12 +1198,12 @@
     "path": "ch05_07/door_open.jpg",
     "query": "open wooden door hallway light",
     "context_ar": "باب الجلسة — المقاطعون مقابل الغائبين",
-    "source_type": "real_photo",
+    "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e9/Business_professional_engages_in_note-taking_during_a_meeting_at_a_modern_office_desk.jpg",
-    "license": "CC BY 2.0",
-    "attribution": "Wikimedia Commons (File:Business professional engages in note-taking during a meeting at a modern office desk.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8e/Savannakhet_-_doorway_and_wall_on_Latsakhanai_Road_-_Aug_2024.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Savannakhet - doorway and wall on Latsakhanai Road - Aug 2024.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -1261,11 +1225,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6016,
-    "source_height": 4016,
+    "source_width": 6000,
+    "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/filecabinets.jpg",
@@ -1373,7 +1337,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/oilfield.jpg",
@@ -1445,7 +1409,7 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/portcrane.jpg",
@@ -1490,9 +1454,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/5c/Oil_pumpjack_in_the_Permian_Basin.jpg",
-    "license": "CC BY 4.0",
-    "attribution": "Wikimedia Commons (File:Oil pumpjack in the Permian Basin.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Blue_hour_fog_over_Preemraff_oil_refinery_by_Brofjorden.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Blue hour fog over Preemraff oil refinery by Brofjorden.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -1513,11 +1477,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 12288,
-    "source_height": 8192,
+    "source_width": 11009,
+    "source_height": 3204,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/s35_digital_vs_oil_gap.jpg",
@@ -1553,7 +1517,7 @@
     "source_height": 3543,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/s36_why_ministry_born.jpg",
@@ -1697,7 +1661,7 @@
     "source_height": 3256,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/s47_parliament_attendance_261.jpg",
@@ -1742,9 +1706,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/Empty_seats.jpg",
-    "license": "CC BY-SA 3.0",
-    "attribution": "Wikimedia Commons (File:Empty seats.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/2e/Tokyo_Opera_City_Concert_Hall_Takemitsu_Memorial_-_Aug_19%2C_2023.jpg",
+    "license": "CC BY 2.0",
+    "attribution": "Wikimedia Commons (File:Tokyo Opera City Concert Hall Takemitsu Memorial - Aug 19, 2023.jpg, CC BY 2.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -1765,11 +1729,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 3920,
-    "source_height": 2204,
+    "source_width": 8064,
+    "source_height": 6048,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": true
   },
   {
     "path": "ch05_07/s50_yasiri_25_departments.jpg",
@@ -1877,7 +1841,7 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/s53e_budget_2027_dates.jpg",
@@ -1922,9 +1886,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/02/DSC_6225_Crowd_capturing_the_night_sky_with_smartphones_lights_and_bokeh_glowing_in_the_background.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:DSC 6225 Crowd capturing the night sky with smartphones lights and bokeh glowing in the background.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/48/SPNN_four_camera_HD_studio.jpg",
+    "license": "CC BY 4.0",
+    "attribution": "Wikimedia Commons (File:SPNN four camera HD studio.jpg, CC BY 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -1945,11 +1909,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6048,
-    "source_height": 4024,
+    "source_width": 4842,
+    "source_height": 3632,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/seats.jpg",
@@ -2059,7 +2023,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch05_07/terminal_cranes.jpg",
@@ -2123,11 +2087,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 5472,
-    "source_height": 3648,
+    "source_width": 5568,
+    "source_height": 3712,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/baghdad_arches_fix2.jpg",
@@ -2202,78 +2166,6 @@
     "is_8k": true
   },
   {
-    "path": "ch08_10/bank.jpg",
-    "query": "central bank classical building columns",
-    "context_ar": "البنك المركزي والنظام المصرفي",
-    "source_type": "remote",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/8b/4-12_Bulevardul_Regina_Elisabeta%2C_Bucharest_%2814%29.jpg",
-    "license": "CC0",
-    "attribution": "Wikimedia Commons (File:4-12 Bulevardul Regina Elisabeta, Bucharest (14).jpg — neoclassical facade columns, CC0)",
-    "width": 4003,
-    "height": 2986,
-    "plate_width": 7680,
-    "plate_height": 4320,
-    "resolution": "4003x2986",
-    "is_4k": true,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S53PostsBeforeBudget"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 4003,
-    "source_height": 2986,
-    "fallback_used": false,
-    "fallback_reason": "",
-    "is_8k": true
-  },
-  {
-    "path": "ch08_10/binders.jpg",
-    "query": "office ring binders archive folders",
-    "context_ar": "ملفات الدراسة والصلاحيات",
-    "source_type": "remote",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/24/Datensicherung_%282%29.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Datensicherung (2).jpg — office ring binders, CC BY-SA 4.0)",
-    "width": 4293,
-    "height": 3029,
-    "plate_width": 7680,
-    "plate_height": 4320,
-    "resolution": "4293x3029",
-    "is_4k": true,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S56TheCompany"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 4293,
-    "source_height": 3029,
-    "fallback_used": false,
-    "fallback_reason": "",
-    "is_8k": true
-  },
-  {
     "path": "ch08_10/bridge_night.jpg",
     "query": "suspension bridge night river lights",
     "context_ar": "جسر ليلي مضاء — ثلاثة اختبارات",
@@ -2343,7 +2235,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/dawn_baghdad.jpg",
@@ -2379,7 +2271,7 @@
     "source_height": 3376,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/empty_office.jpg",
@@ -2415,42 +2307,6 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
-  },
-  {
-    "path": "ch08_10/ethernet.jpg",
-    "query": "network ethernet fiber optic cables",
-    "context_ar": "شبكات الاتصال والربط المؤسسي",
-    "source_type": "real_photo",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/36/Erbium-doped_fiber_with_green_light.jpg",
-    "license": "CC BY-SA 3.0",
-    "attribution": "Wikimedia Commons (File:Erbium-doped fiber with green light.jpg)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 3840,
-    "plate_height": 2160,
-    "resolution": "3840x2160",
-    "is_4k": true,
-    "semantic_score": 0.6805,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S86SameSlogan"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "fallback_used": false,
-    "fallback_reason": "",
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 4762,
-    "source_height": 3170,
     "is_8k": false
   },
   {
@@ -2595,7 +2451,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/mutanabbi_backs.jpg",
@@ -2631,7 +2487,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/office_night_fix.jpg",
@@ -2667,7 +2523,7 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/paper_stack.jpg",
@@ -2701,9 +2557,9 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 5184,
-    "source_height": 3456,
-    "is_8k": true
+    "source_width": 4000,
+    "source_height": 2667,
+    "is_8k": false
   },
   {
     "path": "ch08_10/phone_blank.jpg",
@@ -2739,7 +2595,7 @@
     "source_height": 4024,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/phone_paper_fix.jpg",
@@ -2784,9 +2640,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Black_smartphone_in_hand_%28Unsplash%29.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Hands-coffee-smartphone-technology_%2823698591814%29.jpg",
     "license": "CC0",
-    "attribution": "Wikimedia Commons (File:Black smartphone in hand (Unsplash).jpg)",
+    "attribution": "Wikimedia Commons (File:Hands-coffee-smartphone-technology (23698591814).jpg, CC0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -2807,11 +2663,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 6000,
-    "source_height": 4000,
+    "source_width": 5472,
+    "source_height": 3648,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/researcher_fix2.jpg",
@@ -2847,7 +2703,7 @@
     "scrim_opacity": 0.45,
     "source_width": 7360,
     "source_height": 4912,
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/robot_gripper_helium7.jpg",
@@ -2856,9 +2712,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/db/Glasabstapeln_durch_Roboter.jpg",
-    "license": "CC BY-SA 3.0",
-    "attribution": "Wikimedia Commons (File:Glasabstapeln durch Roboter.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/11/Seabery-Robotic-Welding-Simulator.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Seabery-Robotic-Welding-Simulator.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -2879,8 +2735,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4993,
-    "source_height": 3328,
+    "source_width": 6720,
+    "source_height": 4480,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -3027,42 +2883,6 @@
     "source_height": 3744,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
-  },
-  {
-    "path": "ch08_10/s73_pm_allowances_guarantee.jpg",
-    "query": "official government directive signature pen desk",
-    "context_ar": "توجيه رئيس الوزراء بضمان مخصصات وامتيازات المنقولين",
-    "source_type": "remote",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Writing_with_a_fountain_pen_%28Unsplash%29.jpg",
-    "license": "CC0",
-    "attribution": "Wikimedia Commons (File:Writing with a fountain pen (Unsplash).jpg)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 3840,
-    "plate_height": 2160,
-    "resolution": "3840x2160",
-    "is_4k": true,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S73PmGuarantee"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 4592,
-    "source_height": 3448,
-    "fallback_used": false,
-    "fallback_reason": "",
     "is_8k": false
   },
   {
@@ -3099,7 +2919,7 @@
     "source_height": 4912,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/s78_internet_legacy_training.jpg",
@@ -3135,7 +2955,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/s80_global_payment_gateways.jpg",
@@ -3207,7 +3027,7 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/s81b_international_sale_fee.jpg",
@@ -3243,7 +3063,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/s81d2_small_ticket_fee.jpg",
@@ -3288,9 +3108,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Generic_Payment_Credit_%D0%A1ard_%2813639280834%29.jpg",
-    "license": "CC BY 2.0",
-    "attribution": "Wikimedia Commons (File:Generic Payment Credit Сard (13639280834).jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c8/Rostov-on-Don%2C_State_Bank_Building%2C_Central_Bank%2C_Russia.jpg",
+    "license": "CC BY 4.0",
+    "attribution": "Wikimedia Commons (File:Rostov-on-Don, State Bank Building, Central Bank, Russia.jpg, CC BY 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -3313,9 +3133,9 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 5760,
-    "source_height": 3840,
-    "is_8k": true
+    "source_width": 6187,
+    "source_height": 4640,
+    "is_8k": false
   },
   {
     "path": "ch08_10/s81e_merchant_alternatives.jpg",
@@ -3351,7 +3171,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/s82_ecommerce_regulation_2025.jpg",
@@ -3387,7 +3207,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/s83_payment_dispute_gap.jpg",
@@ -3423,7 +3243,7 @@
     "source_height": 3922,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch08_10/s84_ai_power_cooling_compute.jpg",
@@ -3468,9 +3288,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/Aula_Alberto_de_Roberto_-_Istituto_Jemolo.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Aula Alberto de Roberto - Istituto Jemolo.jpg — conference chamber, CC BY-SA 4.0)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Minimalist_meeting_room_%28Unsplash%29.jpg",
+    "license": "CC0",
+    "attribution": "Wikimedia Commons (File:Minimalist meeting room (Unsplash).jpg, CC0)",
     "width": 4656,
     "height": 3492,
     "plate_width": 3840,
@@ -3491,8 +3311,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4656,
-    "source_height": 3492,
+    "source_width": 5695,
+    "source_height": 3797,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -3504,9 +3324,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/2a/Technician_with_laptop_working_on_server_rack_at_NERSC.jpg",
-    "license": "CC0",
-    "attribution": "Wikimedia Commons (File:Technician with laptop working on server rack at NERSC.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/2d/ComCam_in_La_Serena_%28rubin-img-0283%29.jpg",
+    "license": "CC BY 4.0",
+    "attribution": "Wikimedia Commons (File:ComCam in La Serena (rubin-img-0283).jpg, CC BY 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -3527,8 +3347,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4288,
-    "source_height": 2848,
+    "source_width": 4032,
+    "source_height": 3024,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -3577,9 +3397,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/0f/The_supercomputer_Fermi_in_Cineca.jpg",
-    "license": "CC BY 2.0",
-    "attribution": "Wikimedia Commons (File:The supercomputer Fermi in Cineca.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/eb/Racks_Amravati_Data_Center.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Racks Amravati Data Center.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -3602,8 +3422,8 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4288,
-    "source_height": 2848,
+    "source_width": 6000,
+    "source_height": 4004,
     "is_8k": false
   },
   {
@@ -3757,9 +3577,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0515117%29.jpg",
-    "license": "Public domain",
-    "attribution": "NASA via Wikimedia Commons (File:Baghdad, the capital and largest city in Iraq, pictured at night (iss073e0515117).jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Sunset_in_beautiful_Baghdad.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Sunset in beautiful Baghdad.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -3782,9 +3602,9 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 8256,
-    "source_height": 5504,
-    "is_8k": true
+    "source_width": 5312,
+    "source_height": 2988,
+    "is_8k": false
   },
   {
     "path": "ch11_14/baghdad_skyline.jpg",
@@ -3926,7 +3746,7 @@
     "source_height": 4032,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/calendar.jpg",
@@ -3998,7 +3818,7 @@
     "scrim_opacity": 0.45,
     "source_width": 6000,
     "source_height": 4000,
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/datacenter.jpg",
@@ -4043,15 +3863,15 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_172.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 172, CC BY-SA 4.0)",
-    "width": 2880,
-    "height": 1515,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/47/Money_-_Flickr_-_AMagill.jpg",
+    "license": "CC BY 2.0",
+    "attribution": "Wikimedia Commons (File:Money - Flickr - AMagill.jpg, CC BY 2.0)",
+    "width": 3840,
+    "height": 2160,
     "plate_width": 7680,
     "plate_height": 4320,
     "resolution": "2880x1515",
-    "is_4k": false,
+    "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
     "screening_passed": true,
@@ -4068,81 +3888,9 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 2880,
-    "source_height": 1515,
-    "is_8k": true
-  },
-  {
-    "path": "ch11_14/mutanabbi.jpg",
-    "query": "Mutanabbi Street Baghdad Iraq market",
-    "context_ar": "شارع المتنبي والأسواق البغدادية",
-    "source_type": "real_photo",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/63/Bazaar_in_Erbil_08.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Bazaar in Erbil 08.jpg)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 3840,
-    "plate_height": 2160,
-    "resolution": "3840x2160",
-    "is_4k": true,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S25WhoPays"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 5500,
-    "source_height": 3666,
-    "fallback_used": false,
-    "fallback_reason": "",
+    "source_width": 3888,
+    "source_height": 2592,
     "is_8k": false
-  },
-  {
-    "path": "ch11_14/mutanabbi_market.jpg",
-    "query": "traditional market street Baghdad Iraq",
-    "context_ar": "السوق المحلي وأصحاب المشاريع الصغيرة",
-    "source_type": "real_photo",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c8/Bazaar_in_Erbil_07.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Bazaar in Erbil 07.jpg)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 7680,
-    "plate_height": 4320,
-    "resolution": "7680x4320",
-    "is_4k": true,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S25WhoPays"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 5810,
-    "source_height": 3873,
-    "fallback_used": false,
-    "fallback_reason": "",
-    "is_8k": true
   },
   {
     "path": "ch11_14/padlock.jpg",
@@ -4286,7 +4034,7 @@
     "source_height": 4032,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/pexels_6282081.jpg",
@@ -4367,9 +4115,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Person_writing_with_a_ballpoint_pen_on_a_notebook.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/da/Chairs_in_a_meeting_room_%28Unsplash%29.jpg",
     "license": "CC0",
-    "attribution": "Wikimedia Commons (File:Person writing with a ballpoint pen on a notebook.jpg)",
+    "attribution": "Wikimedia Commons (File:Chairs in a meeting room (Unsplash).jpg, CC0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -4390,8 +4138,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4160,
-    "source_height": 3120,
+    "source_width": 6594,
+    "source_height": 4401,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -4475,15 +4223,15 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/08/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_188.jpg",
-    "license": "Public domain",
-    "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 188, Public domain)",
-    "width": 2840,
-    "height": 1419,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/04/Forex_Money_for_Exchange_in_Currency_Bank.jpg",
+    "license": "CC BY 2.0",
+    "attribution": "Wikimedia Commons (File:Forex Money for Exchange in Currency Bank.jpg, CC BY 2.0)",
+    "width": 3840,
+    "height": 2160,
     "plate_width": 3840,
     "plate_height": 2160,
     "resolution": "2840x1419",
-    "is_4k": false,
+    "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
     "screening_passed": true,
@@ -4498,8 +4246,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 2840,
-    "source_height": 1419,
+    "source_width": 4592,
+    "source_height": 2576,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -4826,7 +4574,7 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/s111_three_practical_tests.jpg",
@@ -4907,9 +4655,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/7/7a/European_style_folders_dossiers.jpg",
-    "license": "CC0",
-    "attribution": "Wikimedia Commons (File:European style folders dossiers.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/UNOG_Archives_Reading_Room-08.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:UNOG Archives Reading Room-08.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -4930,8 +4678,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 3888,
-    "source_height": 2592,
+    "source_width": 5472,
+    "source_height": 3648,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -5006,7 +4754,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/s115_draft_must_settle_powers.jpg",
@@ -5040,42 +4788,6 @@
     "scrim_opacity": 0.45,
     "source_width": 5000,
     "source_height": 2750,
-    "fallback_used": false,
-    "fallback_reason": "",
-    "is_8k": true
-  },
-  {
-    "path": "ch11_14/s115_legal_mandate_signing.jpg",
-    "query": "official legal agreement signing document",
-    "context_ar": "حسم الصلاحيات بالقانون مع الاتصالات وهيئة الإعلام والمركزي",
-    "source_type": "remote",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/59/Pen-writing-notes-studying.jpg",
-    "license": "CC0",
-    "attribution": "Wikimedia Commons (File:Pen-writing-notes-studying.jpg)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 3840,
-    "plate_height": 2160,
-    "resolution": "3840x2160",
-    "is_4k": true,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S115DraftMustSettle"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 4752,
-    "source_height": 3168,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -5114,7 +4826,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/s117b_hundred_day_requirements.jpg",
@@ -5159,9 +4871,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/85/1_US_Dollar_Note_D85_2891_by_Trisorn_Triboon.jpg",
-    "license": "Public domain",
-    "attribution": "Wikimedia Commons (File:1 US Dollar Note D85 2891 by Trisorn Triboon.jpg, Public domain)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Toronto_Financial_District_August_2017.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Toronto Financial District August 2017.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -5182,11 +4894,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 8256,
-    "source_height": 5504,
+    "source_width": 6016,
+    "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/s118_transparent_savings_audit.jpg",
@@ -5222,7 +4934,7 @@
     "source_height": 3840,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/s121_subscribe_january_return.jpg",
@@ -5303,9 +5015,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Baghdad%2C_Iraq_2.jpg",
-    "license": "CC BY 2.0",
-    "attribution": "Wikimedia Commons (File:Baghdad, Iraq 2.jpg)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Boat_crossing_Tigris_river.jpg",
+    "license": "CC BY-SA 4.0",
+    "attribution": "Wikimedia Commons (File:Boat crossing Tigris river.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 7680,
@@ -5326,11 +5038,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 18240,
-    "source_height": 11150,
+    "source_width": 5276,
+    "source_height": 3517,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/s122_final_verdict_no_law.jpg",
@@ -5375,9 +5087,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/99/Law_library.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e2/CICR_ICRC-Archives-HQ-Geneva-ReadingRoom_RomanDeckert09062020.jpg",
     "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Law library.jpg, CC BY-SA 4.0)",
+    "attribution": "Wikimedia Commons (File:CICR ICRC-Archives-HQ-Geneva-ReadingRoom RomanDeckert09062020.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -5398,8 +5110,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4032,
-    "source_height": 3024,
+    "source_width": 5952,
+    "source_height": 3952,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -5447,9 +5159,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/0/07/Porcelanosa_Bank_Door_Locks.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9c/ICRC-CICR-Archives-Satigny-WWII-PersonalFiles_RomanDeckert09062020.jpg",
     "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Porcelanosa Bank Door Locks.jpg, CC BY-SA 4.0)",
+    "attribution": "Wikimedia Commons (File:ICRC-CICR-Archives-Satigny-WWII-PersonalFiles RomanDeckert09062020.jpg, CC BY-SA 4.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -5470,8 +5182,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4608,
-    "source_height": 3456,
+    "source_width": 6016,
+    "source_height": 3984,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -5546,7 +5258,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/s93_digital_transform_hub.jpg",
@@ -5657,42 +5369,6 @@
     "is_8k": false
   },
   {
-    "path": "ch11_14/s96_data_linking_fiber.jpg",
-    "query": "fiber optic data network patch cables",
-    "context_ar": "فرض ربط البيانات بين دوائر الدولة عبر الوزارة",
-    "source_type": "real_photo",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/d/de/FibreAPC.JPG",
-    "license": "CC BY-SA 3.0",
-    "attribution": "Wikimedia Commons (File:FibreAPC.JPG)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 3840,
-    "plate_height": 2160,
-    "resolution": "3840x2160",
-    "is_4k": true,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S96DedicatedMinistry"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 3872,
-    "source_height": 2592,
-    "fallback_used": false,
-    "fallback_reason": "",
-    "is_8k": false
-  },
-  {
     "path": "ch11_14/s96_dedicated_ministry_case.jpg",
     "query": "modern government headquarters architecture daylight",
     "context_ar": "حجة مؤيدي الوزارة: وزارة متفرغة لربط البيانات وتحديث التشريعات",
@@ -5724,42 +5400,6 @@
     "scrim_opacity": 0.45,
     "source_width": 4016,
     "source_height": 2888,
-    "fallback_used": false,
-    "fallback_reason": "",
-    "is_8k": false
-  },
-  {
-    "path": "ch11_14/s96_legislation_update_law.jpg",
-    "query": "courthouse legal gavel statute law desk",
-    "context_ar": "تحديث التشريعات الرقمية المتأخرة في العراق",
-    "source_type": "real_photo",
-    "source_category": "real_photo",
-    "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Gavel_%2854858720071%29.jpg",
-    "license": "Public domain",
-    "attribution": "Wikimedia Commons (File:Gavel (54858720071).jpg)",
-    "width": 3840,
-    "height": 2160,
-    "plate_width": 3840,
-    "plate_height": 2160,
-    "resolution": "3840x2160",
-    "is_4k": true,
-    "semantic_score": 0.9,
-    "ai_fallback": false,
-    "screening_passed": true,
-    "screening_score": 1.0,
-    "screening_flags": [],
-    "shots": [
-      "S96DedicatedMinistry"
-    ],
-    "background_color": "#12002B",
-    "aesthetic_tier": 1,
-    "aesthetic_harmonious": true,
-    "is_error": false,
-    "scrim_color": "#060914",
-    "scrim_opacity": 0.45,
-    "source_width": 5760,
-    "source_height": 2949,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -5834,7 +5474,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/signing.jpg",
@@ -5870,7 +5510,7 @@
     "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "ch11_14/telecom_mast_sunset.jpg",
@@ -5978,18 +5618,18 @@
     "source_height": 4016,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": true
+    "is_8k": false
   },
   {
     "path": "extra-sources/s24-empty-desk-commons-luca-bravo.jpg",
     "query": "minimal empty office desk workspace",
     "context_ar": "شركات التواصل بلا مكاتب رسمية بالعراق",
-    "source_type": "real_photo",
+    "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/38/Home-office-336377.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/60/Clean_minimalist_office_%28Unsplash%29.jpg",
     "license": "CC0",
-    "attribution": "Wikimedia Commons (File:Home-office-336377.jpg)",
+    "attribution": "Wikimedia Commons (File:Clean minimalist office (Unsplash).jpg, CC0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -6010,11 +5650,11 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 5616,
-    "source_height": 3744,
+    "source_width": 7806,
+    "source_height": 5304,
     "fallback_used": false,
     "fallback_reason": "",
-    "is_8k": false
+    "is_8k": true
   },
   {
     "path": "extra-sources/s27-vault-door-commons-joe-mabel.jpg",
@@ -6023,9 +5663,9 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Porcelanosa_Bank_Doors.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (File:Porcelanosa Bank Doors.jpg, CC BY-SA 4.0)",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/96/DSC01400_-_Smaller_Access_Door_%2842902046820%29.jpg",
+    "license": "CC BY-SA 2.0",
+    "attribution": "Wikimedia Commons (File:DSC01400 - Smaller Access Door (42902046820).jpg, CC BY-SA 2.0)",
     "width": 3840,
     "height": 2160,
     "plate_width": 3840,
@@ -6046,8 +5686,8 @@
     "is_error": false,
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 4608,
-    "source_height": 3456,
+    "source_width": 6000,
+    "source_height": 4000,
     "fallback_used": false,
     "fallback_reason": "",
     "is_8k": false
@@ -6095,15 +5735,15 @@
     "source_type": "remote",
     "source_category": "real_photo",
     "source_domain": "upload.wikimedia.org",
-    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg",
-    "license": "CC BY-SA 4.0",
-    "attribution": "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 238, CC BY-SA 4.0)",
-    "width": 3830,
-    "height": 1979,
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/6e/Well-earned_cash_%28Unsplash%29.jpg",
+    "license": "CC0",
+    "attribution": "Wikimedia Commons (File:Well-earned cash (Unsplash).jpg, CC0)",
+    "width": 3840,
+    "height": 2160,
     "plate_width": 3840,
     "plate_height": 2160,
     "resolution": "3830x1979",
-    "is_4k": false,
+    "is_4k": true,
     "semantic_score": 0.9,
     "ai_fallback": false,
     "screening_passed": true,
@@ -6120,8 +5760,8 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 3830,
-    "source_height": 1979,
+    "source_width": 5184,
+    "source_height": 3456,
     "is_8k": false
   },
   {
@@ -6192,9 +5832,9 @@
     "fallback_reason": "",
     "scrim_color": "#060914",
     "scrim_opacity": 0.45,
-    "source_width": 5184,
-    "source_height": 3456,
-    "is_8k": true
+    "source_width": 4000,
+    "source_height": 2667,
+    "is_8k": false
   },
   {
     "path": "ziggurat_first.jpg",

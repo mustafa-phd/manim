@@ -205,6 +205,7 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "puerto rico", "ponceño", "stearns-county", "minneapolis city council",
     "u.s. department of energy", "hsg-rechenzentrum", "pia24324",
     "cctv cameras in mumbai", "red hook container terminal", "bunch of credit cards",
+    "porcelanosa",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -441,25 +442,23 @@ CURATED_REMOTE_ASSETS = {
     "ziggurat_first.jpg": _curated(f"{_WM}4/46/Ziggurat_of_Ur_Site_in_Nasiriyah_19.jpg", 7728, 5152, "CC BY-SA 4.0", "Wikimedia Commons (File:Ziggurat of Ur Site in Nasiriyah 19.jpg, CC BY-SA 4.0)"),
     "ch02_04/servers_cern.jpg": _curated(f"{_WM}d/d9/Asperitas_AIC24_Immersion_system.jpg", 4032, 3024, "CC BY-SA 4.0", "Wikimedia Commons (File:Asperitas AIC24 Immersion system.jpg — server infrastructure)"),
     "ch05_07/portcrane.jpg": _curated(f"{_WM}e/e5/Shipping_cranes_of_Cartagena_a.jpg", 5472, 3648, "CC BY-SA 4.0", "Wikimedia Commons (File:Shipping cranes of Cartagena a.jpg — shipping port cranes)"),
-    "ch08_10/servers_corridor.jpg": _curated(f"{_WM}2/2d/Adder_Technoloy_Testlabor.JPG", 4608, 3456, "CC BY-SA 3.0", "Wikimedia Commons (File:Adder Technoloy Testlabor.JPG — unbranded server corridor)"),
+    "ch08_10/servers_corridor.jpg": _curated(f"{_WM}e/eb/Racks_Amravati_Data_Center.jpg", 6000, 4004, "CC BY-SA 4.0", "Wikimedia Commons (File:Racks Amravati Data Center.jpg, CC BY-SA 4.0)"),
     "ch08_10/researcher_fix2.jpg": _curated(f"{_WM}a/ad/Doctor_looking_in_the_microscope.jpg", 7360, 4912, "CC BY 2.0", "Wikimedia Commons (File:Doctor looking in the microscope.jpg)"),
-    "ch08_10/ethernet.jpg": _curated(f"{_WM}3/36/Erbium-doped_fiber_with_green_light.jpg", 4928, 3264, "CC BY-SA 4.0", "Wikimedia Commons (File:Erbium-doped fiber with green light.jpg — optical network fiber)"),
-    "ch08_10/s81d_local_card_sale.jpg": _curated(f"{_WM}0/0a/Generic_Payment_Credit_%D0%A1ard_%2813639280834%29.jpg", 5760, 3840, "CC BY 2.0", "Wikimedia Commons (File:Generic Payment Credit Card (13639280834).jpg — unbranded payment card)"),
+    "ch08_10/s81d_local_card_sale.jpg": _curated(f"{_WM}c/c8/Rostov-on-Don%2C_State_Bank_Building%2C_Central_Bank%2C_Russia.jpg", 6187, 4640, "CC BY 4.0", "Wikimedia Commons (File:Rostov-on-Don, State Bank Building, Central Bank, Russia.jpg, CC BY 4.0)"),
     "ch11_14/cctv.jpg": _curated(f"{_WM}4/45/Security_Camera_1_2017-04-29.jpg", 6000, 4000, "CC0", "Wikimedia Commons (File:Security Camera 1 2017-04-29.jpg — unbranded security camera)"),
     "ch11_14/riyadh.jpg": _curated(f"{_WM}2/20/Riyadh_Skyline.jpg", 4109, 2311, "CC BY-SA 4.0", "Wikimedia Commons (File:Riyadh Skyline.jpg, CC BY-SA 4.0)"),
     "ch11_14/datacenter.jpg": _curated(f"{_WM}5/51/ESO_pushes_technology_further.jpg", 4896, 3264, "CC BY 4.0", "ESO via Wikimedia Commons (File:ESO pushes technology further.jpg — data center server racks)"),
-    "iraqi_dinar_bundles_crop.jpg": _curated(f"{_WM}5/56/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_238.jpg", 3830, 1979, "CC BY-SA 4.0", "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 238, CC BY-SA 4.0)"),
-    "ch02_04/iraqi_dinar_bundles_crop.jpg": _curated(f"{_WM}a/a5/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_186.jpg", 3555, 1841, "CC BY-SA 4.0", "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 186, CC BY-SA 4.0)"),
-    "ch11_14/iraqi_dinar_bundles_s101.jpg": _curated(f"{_WM}a/a4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_172.jpg", 2880, 1515, "CC BY-SA 4.0", "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 172, CC BY-SA 4.0)"),
-    "ch02_04/s16_digital_dinar_coin.jpg": _curated(f"{_WM}f/f8/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_182.jpg", 3543, 1797, "CC BY-SA 4.0", "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 182, CC BY-SA 4.0)"),
-    "ch02_04/s21b_dinar_exchange_rate.jpg": _curated(f"{_WM}b/b4/%D9%81%D8%A6%D9%87_%D8%A7%D9%84%D8%B9%D9%85%D9%84%D9%87_179.jpg", 2998, 1570, "CC BY-SA 4.0", "Wikimedia Commons (Category:Banknotes of Iraq — Iraqi dinar banknote 179, CC BY-SA 4.0)"),
+    "iraqi_dinar_bundles_crop.jpg": _curated(f"{_WM}6/6e/Well-earned_cash_%28Unsplash%29.jpg", 5184, 3456, "CC0", "Wikimedia Commons (File:Well-earned cash (Unsplash).jpg, CC0)"),
+    "ch02_04/iraqi_dinar_bundles_crop.jpg": _curated(f"{_WM}2/28/Pile_of_Cash.jpg", 4000, 3000, "CC BY-SA 2.0", "Wikimedia Commons (File:Pile of Cash.jpg, CC BY-SA 2.0)"),
+    "ch11_14/iraqi_dinar_bundles_s101.jpg": _curated(f"{_WM}4/47/Money_-_Flickr_-_AMagill.jpg", 3888, 2592, "CC BY 2.0", "Wikimedia Commons (File:Money - Flickr - AMagill.jpg, CC BY 2.0)"),
+    "ch02_04/s21b_dinar_exchange_rate.jpg": _curated(f"{_WM}4/4a/Exchange_Money_Conversion_to_Foreign_Currency.jpg", 4592, 2576, "CC BY 2.0", "Wikimedia Commons (File:Exchange Money Conversion to Foreign Currency.jpg, CC BY 2.0)"),
     "extra-sources/s31-dollar-bundles-pexels-john-guccione.jpg": _curated(f"{_WM}c/c2/1_dollar_bill.jpg", 4000, 2667, "CC BY 2.0", "Wikimedia Commons (File:1 dollar bill.jpg — US dollar currency)"),
-    "paper.jpg": _curated(f"{_WM}e/ea/Foster_Care_Paperwork_-_49533579966.jpg", 5184, 3456, "CC BY 2.0", "Wikimedia Commons (File:Foster Care Paperwork - 49533579966.jpg)"),
-    "ch08_10/paper_stack.jpg": _curated(f"{_WM}a/a2/Fostering_Paperwork_-_49533805007.jpg", 5184, 3456, "CC BY 2.0", "Wikimedia Commons (File:Fostering Paperwork - 49533805007.jpg)"),
+    "paper.jpg": _curated(f"{_WM}e/ea/Foster_Care_Paperwork_-_49533579966.jpg", 4000, 2667, "CC BY 2.0", "Wikimedia Commons (File:Foster Care Paperwork - 49533579966.jpg)"),
+    "ch08_10/paper_stack.jpg": _curated(f"{_WM}a/a2/Fostering_Paperwork_-_49533805007.jpg", 4000, 2667, "CC BY 2.0", "Wikimedia Commons (File:Fostering Paperwork - 49533805007.jpg)"),
     "ch05_07/inbox.jpg": _curated(f"{_WM}9/93/Inbox_%26_Outbox.jpg", 4608, 3456, "CC0", "Wikimedia Commons (File:Inbox & Outbox.jpg — official paper office trays)"),
     "ch05_07/archive_shelves.jpg": _curated(f"{_WM}9/9b/Archive_shelves_%2841054237191%29.jpg", 5472, 3648, "CC BY-SA 2.0", "Wikimedia Commons (File:Archive shelves (41054237191).jpg)"),
-    "baghdad_clean.jpg": _curated(f"{_WM}c/c6/Tigris_river_from_Al_Shohada%27_bridge.jpg", 4032, 3024, "CC BY-SA 4.0", "Wikimedia Commons (File:Tigris river from Al Shohada' bridge.jpg — Baghdad)"),
-    "ch11_14/baghdad_night.jpg": _curated(f"{_WM}7/70/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0515117%29.jpg", 5568, 3712, "Public domain", "NASA via Wikimedia Commons (File:Baghdad, the capital and largest city in Iraq, pictured at night (iss073e0515117).jpg)"),
+    "baghdad_clean.jpg": _curated(f"{_WM}c/c6/Tigris_river_from_Al_Shohada%27_bridge.jpg", 7728, 4354, "CC BY-SA 4.0", "Wikimedia Commons (File:Tigris river from Al Shohada' bridge.jpg — Baghdad)"),
+    "ch11_14/baghdad_night.jpg": _curated(f"{_WM}f/f3/Sunset_in_beautiful_Baghdad.jpg", 5312, 2988, "CC BY-SA 4.0", "Wikimedia Commons (File:Sunset in beautiful Baghdad.jpg, CC BY-SA 4.0)"),
     "ch08_10/baghdad_nasa.jpg": _curated(f"{_WM}2/2f/Baghdad%2C_the_capital_and_largest_city_in_Iraq%2C_pictured_at_night_%28iss073e0134535%29.jpg", 5568, 3712, "Public domain", "NASA via Wikimedia Commons (File:Baghdad, the capital and largest city in Iraq, pictured at night (iss073e0134535).jpg)"),
     "ch02_04/earth_night.jpg": _curated("https://images-assets.nasa.gov/image/iss025e015176/iss025e015176~orig.jpg", 4256, 2913, "NASA Public Domain", "NASA Image and Video Library (iss025e015176 — Night view of Earth from ISS)"),
     "ch05_07/seats.jpg": _curated(f"{_WM}b/b2/Seats%2C_Lisner_Auditorium.jpg", 8160, 6120, "CC BY-SA 4.0", "Wikimedia Commons (File:Seats, Lisner Auditorium.jpg — legislative chamber seating)"),
@@ -1597,6 +1596,11 @@ AI_4K_PLATE_SEMANTIC_SCORE = 0.72
 def _is_native_4k(width, height):
     """Return True strictly when actual source pixel dimensions are >= 3840x2160."""
     return bool(int(width or 0) >= NATIVE_4K_WIDTH and int(height or 0) >= NATIVE_4K_HEIGHT)
+
+
+def _is_native_8k(width, height):
+    """Return True strictly when actual source pixel dimensions are >= 7680x4320."""
+    return bool(int(width or 0) >= NATIVE_8K_WIDTH and int(height or 0) >= NATIVE_8K_HEIGHT)
 
 
 # Arabic diacritics / normalization regexes for bilingual semantic matching
@@ -4661,16 +4665,115 @@ def resolve_all_assets(
     return records
 
 
+def _fetch_live_manifest_metadata(records: list[dict], *, timeout: int = 15) -> dict[str, dict]:
+    """Query live Wikimedia Commons `imageinfo` API and HTTP HEAD for non-Commons URLs.
+
+    Returns a mapping from manifest `path` to `{"ok": bool, "width": int|None, "height": int|None, "size": int|None, "status": int|None, "error": str}`.
+    """
+    import requests
+
+    sess = requests.Session()
+    sess.headers["User-Agent"] = PIPELINE_USER_AGENT
+    results: dict[str, dict] = {}
+    wm_titles: dict[str, list[str]] = {}
+    other_items: list[tuple[str, str]] = []
+
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        rel = str(rec.get("path") or "").strip()
+        url = str(rec.get("source_url") or "").strip()
+        if not rel or not url:
+            continue
+        if "upload.wikimedia.org/wikipedia/commons/" in url:
+            tail = url.split("/wikipedia/commons/", 1)[1].split("?")[0]
+            parts = tail.split("/")
+            fname = unquote(parts[3] if parts and parts[0] == "thumb" and len(parts) > 3 else parts[-1])
+            wm_titles.setdefault(f"File:{fname}", []).append(rel)
+        else:
+            other_items.append((rel, url))
+
+    titles_list = list(wm_titles.keys())
+    for i in range(0, len(titles_list), 40):
+        batch = titles_list[i:i + 40]
+        try:
+            resp = sess.get(
+                "https://commons.wikimedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "titles": "|".join(batch),
+                    "prop": "imageinfo",
+                    "iiprop": "size|url|mime",
+                    "format": "json",
+                },
+                timeout=timeout,
+            )
+            if resp.status_code != 200:
+                for title in batch:
+                    for rel in wm_titles[title]:
+                        results[rel] = {"ok": False, "status": resp.status_code, "error": f"HTTP {resp.status_code}"}
+                continue
+            data = resp.json()
+            norm = {n["to"]: n["from"] for n in data.get("query", {}).get("normalized", [])}
+            seen_titles: set[str] = set()
+            for page in data.get("query", {}).get("pages", {}).values():
+                orig_t = norm.get(page.get("title", ""), page.get("title", ""))
+                seen_titles.add(orig_t)
+                ii = (page.get("imageinfo") or [None])[0]
+                for rel in wm_titles.get(orig_t, []):
+                    if not ii:
+                        results[rel] = {"ok": False, "status": 404, "error": "missing imageinfo"}
+                    else:
+                        results[rel] = {
+                            "ok": True,
+                            "status": 200,
+                            "width": int(ii.get("width") or 0),
+                            "height": int(ii.get("height") or 0),
+                            "size": int(ii.get("size") or 0),
+                            "error": "",
+                        }
+            for title in batch:
+                if title not in seen_titles:
+                    for rel in wm_titles[title]:
+                        results[rel] = {"ok": False, "status": 404, "error": "title not returned"}
+        except Exception as exc:
+            for title in batch:
+                for rel in wm_titles[title]:
+                    results[rel] = {"ok": False, "status": None, "error": str(exc)}
+
+    for rel, url in other_items:
+        try:
+            hr = sess.head(url, timeout=timeout, allow_redirects=True)
+            cl_raw = hr.headers.get("Content-Length")
+            size_val = int(cl_raw) if cl_raw and cl_raw.isdigit() else None
+            results[rel] = {
+                "ok": hr.status_code == 200,
+                "status": hr.status_code,
+                "width": None,
+                "height": None,
+                "size": size_val,
+                "error": "" if hr.status_code == 200 else f"HTTP {hr.status_code}",
+            }
+        except Exception as exc:
+            results[rel] = {"ok": False, "status": None, "width": None, "height": None, "size": None, "error": str(exc)}
+
+    return results
+
+
 def preflight_media_manifest(
     manifest_path: Path | None = None,
     real_dir: Path | None = None,
+    *,
+    verify_live: bool = False,
+    check_unused: bool = True,
+    live_timeout: int = 15,
 ) -> dict:
-    """Honest preflight audit of `assets/media_manifest.json` against disk files and native 4K truthfulness.
+    """Honest preflight audit of `assets/media_manifest.json` against disk files, caps, denylist, and 4K/8K truthfulness.
 
-    Accurately separates real photographs from procedural/indigo fallbacks, missing
-    disk files, and sub-4K / downscaled-thumbnail assets, setting `ready_for_real_4k=False`
-    whenever any referenced asset is missing, below native 3840x2160, or fell back to a
-    non-photographic indigo/procedural plate (never false-greening indigo or sub-4K assets).
+    Validates real photographs vs fallbacks, missing disk files, truthful `is_4k` and `is_8k`
+    flags, `MAX_IMAGE_PIXELS` (64 MP) and `MAX_IMAGE_BYTES` (25 MiB) caps, commercial/editorial
+    denylist screening (including Porcelanosa), duplicate or `/thumb/` URLs, unreferenced entries,
+    and optional live Wikimedia Commons `imageinfo` / HTTP HEAD verification.
     """
     mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
@@ -4684,27 +4787,60 @@ def preflight_media_manifest(
             "indigo_fallback_count": 0,
             "transparent_fg_count": 0,
             "native_4k_count": 0,
+            "native_8k_count": 0,
             "sub_4k_count": 0,
             "sub_4k_paths": [],
+            "false_4k_paths": [],
+            "false_8k_paths": [],
+            "flag_contradiction_paths": [],
+            "cap_violation_paths": [],
+            "denylist_violation_paths": [],
+            "duplicate_url_paths": [],
+            "thumb_url_paths": [],
+            "unused_paths": [],
+            "dimension_drift_paths": [],
+            "live_error_paths": [],
             "source_domains": {},
             "domain_diversity_count": 0,
             "missing_files": [],
             "fallback_paths": [],
+            "verify_live": bool(verify_live),
+            "metadata_valid": False,
             "ready_for_real_4k": False,
         }
 
     raw = json.loads(mpath.read_text(encoding="utf-8"))
     records = raw if isinstance(raw, list) else []
 
+    live_meta = _fetch_live_manifest_metadata(records, timeout=live_timeout) if verify_live else {}
+    referenced_paths: set[str] = set()
+    referenced_basenames: set[str] = set()
+    if check_unused:
+        discovered = discover_referenced_assets()
+        referenced_paths = set(discovered.keys())
+        referenced_basenames = {Path(p).name for p in referenced_paths}
+
     real_photo_count = 0
     procedural_fallback_count = 0
     indigo_fallback_count = 0
     transparent_fg_count = 0
     native_4k_count = 0
+    native_8k_count = 0
     sub_4k_paths: list[str] = []
+    false_4k_paths: list[str] = []
+    false_8k_paths: list[str] = []
+    flag_contradiction_paths: list[str] = []
+    cap_violation_paths: list[str] = []
+    denylist_violation_paths: list[str] = []
+    duplicate_url_paths: list[str] = []
+    thumb_url_paths: list[str] = []
+    unused_paths: list[str] = []
+    dimension_drift_paths: list[str] = []
+    live_error_paths: list[str] = []
     source_domains: dict[str, int] = {}
     missing_files: list[str] = []
     fallback_paths: list[str] = []
+    seen_urls: dict[str, str] = {}
 
     for rec in records:
         if not isinstance(rec, dict):
@@ -4724,6 +4860,14 @@ def preflight_media_manifest(
         if src_domain:
             source_domains[src_domain] = source_domains.get(src_domain, 0) + 1
 
+        if src_url:
+            if src_url in seen_urls:
+                duplicate_url_paths.append(rel)
+            else:
+                seen_urls[src_url] = rel
+            if "/thumb/" in src_url.lower():
+                thumb_url_paths.append(rel)
+
         w = int(rec.get("width") or 0)
         h = int(rec.get("height") or 0)
         sw_raw = rec.get("source_width")
@@ -4731,17 +4875,66 @@ def preflight_media_manifest(
         has_native_dims = sw_raw is not None and sh_raw is not None
         eff_w = int(sw_raw or 0) if has_native_dims else w
         eff_h = int(sh_raw or 0) if has_native_dims else h
+
+        # Live metadata audit (dimensions, HTTP 200, byte cap)
+        live = live_meta.get(rel) if verify_live else None
+        if live is not None:
+            if not live.get("ok"):
+                live_error_paths.append(rel)
+            else:
+                lw = live.get("width")
+                lh = live.get("height")
+                lsz = live.get("size")
+                if lw and lh and (int(lw) != eff_w or int(lh) != eff_h):
+                    dimension_drift_paths.append(rel)
+                if lsz is not None and int(lsz) > MAX_IMAGE_BYTES:
+                    cap_violation_paths.append(rel)
+                if lw and lh and int(lw) * int(lh) > MAX_IMAGE_PIXELS and rel not in cap_violation_paths:
+                    cap_violation_paths.append(rel)
+
+        if eff_w * eff_h > MAX_IMAGE_PIXELS and rel not in cap_violation_paths:
+            cap_violation_paths.append(rel)
+        declared_bytes = rec.get("source_bytes")
+        if declared_bytes is not None and int(declared_bytes) > MAX_IMAGE_BYTES and rel not in cap_violation_paths:
+            cap_violation_paths.append(rel)
+
+        if not is_metadata_clean(
+            title=str(rec.get("attribution") or ""),
+            description=str(rec.get("query") or ""),
+            license_name=str(rec.get("license") or ""),
+            url=src_url,
+        ):
+            denylist_violation_paths.append(rel)
+
+        actual_4k = _is_native_4k(eff_w, eff_h)
+        actual_8k = _is_native_8k(eff_w, eff_h)
+        declared_4k = rec.get("is_4k")
+        declared_8k = rec.get("is_8k")
+        if declared_4k is False and declared_8k is True:
+            flag_contradiction_paths.append(rel)
+        if declared_4k is not None and bool(declared_4k) != actual_4k:
+            false_4k_paths.append(rel)
+        if declared_8k is not None and bool(declared_8k) != actual_8k:
+            false_8k_paths.append(rel)
+
         is_downscaled_thumb = "/thumb/" in src_url.lower() or "1920px-" in src_url.lower()
         is_truly_4k = (
             _is_native_4k(w, h)
-            and _is_native_4k(eff_w, eff_h)
+            and actual_4k
             and not is_downscaled_thumb
-            and rec.get("is_4k") is not False
+            and declared_4k is not False
         )
         if is_truly_4k:
             native_4k_count += 1
         elif not is_transparent:
             sub_4k_paths.append(rel)
+        if actual_8k and not is_downscaled_thumb:
+            native_8k_count += 1
+
+        if check_unused:
+            is_root_alias = "/" not in rel and rel in referenced_basenames
+            if rel not in referenced_paths and not is_root_alias:
+                unused_paths.append(rel)
 
         if is_transparent:
             transparent_fg_count += 1
@@ -4754,8 +4947,21 @@ def preflight_media_manifest(
             procedural_fallback_count += 1
             fallback_paths.append(rel)
 
-    ready_for_real_4k = (
+    metadata_valid = (
         len(records) > 0
+        and len(false_4k_paths) == 0
+        and len(false_8k_paths) == 0
+        and len(flag_contradiction_paths) == 0
+        and len(cap_violation_paths) == 0
+        and len(denylist_violation_paths) == 0
+        and len(duplicate_url_paths) == 0
+        and len(thumb_url_paths) == 0
+        and len(unused_paths) == 0
+        and len(dimension_drift_paths) == 0
+        and len(live_error_paths) == 0
+    )
+    ready_for_real_4k = (
+        metadata_valid
         and len(missing_files) == 0
         and len(fallback_paths) == 0
         and len(sub_4k_paths) == 0
@@ -4769,12 +4975,25 @@ def preflight_media_manifest(
         "indigo_fallback_count": indigo_fallback_count,
         "transparent_fg_count": transparent_fg_count,
         "native_4k_count": native_4k_count,
+        "native_8k_count": native_8k_count,
         "sub_4k_count": len(sub_4k_paths),
         "sub_4k_paths": sub_4k_paths,
+        "false_4k_paths": false_4k_paths,
+        "false_8k_paths": false_8k_paths,
+        "flag_contradiction_paths": flag_contradiction_paths,
+        "cap_violation_paths": cap_violation_paths,
+        "denylist_violation_paths": denylist_violation_paths,
+        "duplicate_url_paths": duplicate_url_paths,
+        "thumb_url_paths": thumb_url_paths,
+        "unused_paths": unused_paths,
+        "dimension_drift_paths": dimension_drift_paths,
+        "live_error_paths": live_error_paths,
         "source_domains": source_domains,
         "domain_diversity_count": len(source_domains),
         "missing_files": missing_files,
         "fallback_paths": fallback_paths,
+        "verify_live": bool(verify_live),
+        "metadata_valid": metadata_valid,
         "ready_for_real_4k": ready_for_real_4k,
     }
 
@@ -4785,6 +5004,16 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Use procedural cinematic fallback without network calls.")
     parser.add_argument("--write-manifest", action="store_true", help="Write assets/media_manifest.json.")
     parser.add_argument("--preflight", action="store_true", help="Audit assets/media_manifest.json for missing/fallback photos.")
+    parser.add_argument(
+        "--verify-live",
+        action="store_true",
+        help="With --preflight, query live Wikimedia Commons imageinfo and HTTP HEAD for dimension drift and byte caps.",
+    )
+    parser.add_argument(
+        "--no-check-unused",
+        action="store_true",
+        help="With --preflight, skip unused-entry cross-check against episode chapters.",
+    )
     parser.add_argument(
         "--manifest",
         type=str,
@@ -4808,11 +5037,14 @@ def main():
         report = preflight_media_manifest(
             manifest_path=Path(args.manifest) if args.manifest else None,
             real_dir=Path(args.real_dir) if args.real_dir else None,
+            verify_live=bool(args.verify_live),
+            check_unused=not bool(args.no_check_unused),
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if (
             not report.get("manifest_exists")
             or report.get("missing_files")
+            or not report.get("metadata_valid")
             or not report.get("ready_for_real_4k")
         ):
             sys.exit(1)
