@@ -15,6 +15,7 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
+    Arrow,
     Dot,
     Group,
     Indicate,
@@ -38,7 +39,9 @@ from chapters._helpers import (
     rtl_stack,
 )
 from chapters.shots11_data import (
+    _accent_rule,
     _animate_bar_chart_growth,
+    _direct_icon,
     _editorial_line,
     _h_divider,
     _mark_lint_ignore,
@@ -48,7 +51,7 @@ from chapters.shots11_data import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr
-from components.badges import bignum, fit_arabic_text, icon_badge
+from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.shot_helpers import _hdr_kw, play_rehook_beat as _play_rehook_beat
 from components.tokens import C, EASE
@@ -349,19 +352,19 @@ class S104Enablers36(ShotScene):
             strict_single_line=True,
         )
         r1 = rtl_stack(
-            _editorial_line("الاستراتيجية · المؤسسات", VIOLET, max_width=7.25, size=38, icon_name="diagram-3-fill"),
+            _editorial_line("الاستراتيجية · المؤسسات", VIOLET, max_width=7.25, size=38),
             _mini_meter(0.38, VIOLET, width=6.60, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         r2 = rtl_stack(
-            _editorial_line("القوانين · المهارات", SKY, max_width=7.25, size=38, icon_name="book-fill"),
+            _editorial_line("القوانين · المهارات", SKY, max_width=7.25, size=38),
             _mini_meter(0.35, SKY, width=6.60, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         r3 = rtl_stack(
-            _editorial_line("الابتكار الحكومي", GOLD, max_width=7.25, size=38, icon_name="cpu-fill"),
+            _editorial_line("الابتكار الحكومي", GOLD, max_width=7.25, size=38),
             _mini_meter(0.32, GOLD, width=6.60, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
@@ -433,19 +436,19 @@ class S105Engagement25(ShotScene):
             strict_single_line=True,
         )
         p1 = rtl_stack(
-            _editorial_line("التغذية الراجعة", CORAL, max_width=5.80, size=38, icon_name="chat-dots-fill"),
+            _editorial_line("التغذية الراجعة", CORAL, max_width=5.80, size=38),
             _mini_meter(0.22, CORAL, width=5.40, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         p2 = rtl_stack(
-            _editorial_line("البيانات المفتوحة", GOLD, max_width=5.80, size=38, icon_name="database-fill"),
+            _editorial_line("البيانات المفتوحة", GOLD, max_width=5.80, size=38),
             _mini_meter(0.25, GOLD, width=5.40, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         p3 = rtl_stack(
-            _editorial_line("الحكومة المفتوحة", SKY, max_width=5.80, size=38, icon_name="people-fill"),
+            _editorial_line("الحكومة المفتوحة", SKY, max_width=5.80, size=38),
             _mini_meter(0.28, SKY, width=5.40, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
@@ -575,7 +578,6 @@ class S107RealProblem(ShotScene):
         chart.rows[1].set_opacity(0.38)
 
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
-        warn_ic = icon_badge("exclamation-triangle-fill", GOLD, size=0.84, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.4)
         diag_title = fit_arabic_text(
             "الحوكمة",
             max_width=4.50,
@@ -586,7 +588,6 @@ class S107RealProblem(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        diag_head = rtl_row(warn_ic, diag_title, buff=0.22)
         diag_body = ar_paragraph(
             "الممكنات والمشاركة هي الفجوة الحقيقية",
             max_width=4.50,
@@ -594,7 +595,7 @@ class S107RealProblem(ShotScene):
             color=CREAM,
         )
         gap_meter = _mini_meter(0.31, CORAL, width=4.40, height=0.16)
-        left_diag = rtl_stack(diag_head, gap_meter, diag_body, buff=0.24, aligned_edge=RIGHT)
+        left_diag = rtl_stack(_accent_rule(1.5, GOLD), diag_title, gap_meter, diag_body, buff=0.22, aligned_edge=RIGHT)
 
         body = rtl_row(chart, divider, left_diag, buff=0.42)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
@@ -613,7 +614,7 @@ class S107RealProblem(ShotScene):
                     [
                         Indicate(chart.rows[2], scale_factor=1.05, color=VIOLET),
                         Indicate(chart.rows[3], scale_factor=1.05, color=CORAL),
-                        Wiggle(warn_ic, scale_value=1.14, rotation_angle=0.06, n_wiggles=3),
+                        Indicate(gap_meter, scale_factor=1.08, color=CORAL),
                     ],
                     1.15,
                     EASE.expressive,
@@ -652,17 +653,15 @@ class S108SaudiJordan(ShotScene):
         )
         sep = _h_divider(width=10.8, color=C.BORDER, opacity=0.45)
 
-        saudi_ic = icon_badge("graph-up-arrow", GREEN, size=0.52, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.0)
         saudi_plus = bignum(ar_numeric_expr("+53.2"), size=46, color=GREEN, bg=C.BG)
         saudi_unit = ar("نقطة", size=38, color=CREAM)
-        saudi_top = rtl_row(saudi_ic, saudi_plus, saudi_unit, buff=0.14)
+        saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.14, aligned_edge=DOWN)
         saudi_lbl = ar("فارق السعودية", size=38, color=C.TEXT_SOFT)
         saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.04, aligned_edge=RIGHT)
 
-        jordan_ic = icon_badge("graph-up-arrow", SKY, size=0.52, shape="circle", fill=C.SURFACE_DEEP, stroke_width=2.0)
         jordan_plus = bignum(ar_numeric_expr("+45.0"), size=46, color=SKY, bg=C.BG)
         jordan_unit = ar("نقطة", size=38, color=CREAM)
-        jordan_top = rtl_row(jordan_ic, jordan_plus, jordan_unit, buff=0.14)
+        jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.14, aligned_edge=DOWN)
         jordan_lbl = ar("فارق الأردن", size=38, color=C.TEXT_SOFT)
         jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.04, aligned_edge=RIGHT)
 
@@ -685,8 +684,8 @@ class S108SaudiJordan(ShotScene):
                 (
                     [
                         _animate_bar_chart_growth(chart, run_time=1.30),
-                        Indicate(saudi_ic, scale_factor=1.16, color=GREEN),
-                        Indicate(jordan_ic, scale_factor=1.16, color=SKY),
+                        Indicate(saudi_plus, scale_factor=1.12, color=GREEN),
+                        Indicate(jordan_plus, scale_factor=1.12, color=SKY),
                     ],
                     1.30,
                     EASE.expressive,
@@ -712,26 +711,26 @@ class S109JordanOneEntity(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=62)
 
-        # RIGHT: Previous Telecom Ministry nodes
-        old_n1 = icon_badge("broadcast", SKY, size=0.56, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.0)
-        old_n2 = icon_badge("building-fill", SKY, size=0.56, shape="rounded", fill=C.SURFACE_DEEP, stroke_width=2.0)
-        old_cluster = rtl_row(old_n1, old_n2, buff=0.22)
+        # RIGHT: Previous Telecom Ministry nodes (direct unboxed glyphs)
+        old_n1 = _direct_icon("broadcast", SKY, height=0.54, bg=C.BG)
+        old_n2 = _direct_icon("building-fill", SKY, height=0.54, bg=C.BG)
+        old_cluster = rtl_row(old_n1, old_n2, buff=0.26)
         r_ttl = fit_arabic_text("سابقا", max_width=4.40, size=38, color=SKY, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         r_body = ar_paragraph("تحوّلت وزارة الاتصالات بدل استحداث منافس", max_width=4.40, size=38, color=CREAM)
         right_col = rtl_stack(old_cluster, r_ttl, r_body, buff=0.12, aligned_edge=RIGHT)
 
-        # CENTER: Animated Consolidation Flow Conduit + Arrow
+        # CENTER: Animated Consolidation Flow Arrow (clean Manim Arrow, no circle badge)
         flow_ln = _mark_lint_ignore(Line(RIGHT * 0.65, LEFT * 0.65, color=GOLD, stroke_width=4.0))
         flow_pkt = _mark_lint_ignore(Dot(flow_ln.get_center(), radius=0.10, color=CREAM))
         flow_pkt.set_stroke(GOLD, width=3.0)
-        arrow = icon_badge("arrow-left", GOLD, size=0.68, shape="circle", stroke_width=2.6)
-        flow_mid = Group(flow_ln, flow_pkt, arrow)
+        arrow = _mark_lint_ignore(Arrow(RIGHT * 0.72, LEFT * 0.72, buff=0, color=GOLD, stroke_width=4.5))
+        flow_mid = Group(flow_ln, arrow, flow_pkt)
 
-        # LEFT: Unified Single Ministry Hexagon Hub (2019)
+        # LEFT: Unified Single Ministry Hexagon Hub (2019) — direct glyph inside hexagon
         hex_bg = _mark_lint_ignore(
             RegularPolygon(n=6, radius=0.52, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.2)
         )
-        hub_ic = icon_badge("patch-check-fill", GOLD, size=0.56, shape="circle", fill=C.BG_DEEP, stroke_width=2.0)
+        hub_ic = _direct_icon("patch-check-fill", GOLD, height=0.46, bg=C.SURFACE_DEEP)
         unified_hub = Group(hex_bg, hub_ic)
         l_ttl = fit_arabic_text("الآن · 2019", max_width=4.50, size=38, color=GOLD, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         l_body = ar_paragraph("الاقتصاد الرقمي جهة واحدة بصلاحيات محسومة", max_width=4.50, size=38, color=CREAM)
@@ -793,19 +792,19 @@ class S110Benchmark(ShotScene):
         divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
 
         t1 = rtl_stack(
-            _editorial_line("حساب شفاف", GOLD, max_width=5.55, size=38, icon_name="calculator-fill"),
+            _editorial_line("حساب شفاف", GOLD, max_width=5.55, size=38),
             _mini_meter(0.75, GOLD, width=5.15, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         t2 = rtl_stack(
-            _editorial_line("قانون واضح", TEAL, max_width=5.55, size=38, icon_name="book-fill"),
+            _editorial_line("قانون واضح", TEAL, max_width=5.55, size=38),
             _mini_meter(0.75, TEAL, width=5.15, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
         )
         t3 = rtl_stack(
-            _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.55, size=38, icon_name="phone-fill"),
+            _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.55, size=38),
             _mini_meter(0.75, VIOLET, width=5.15, height=0.12),
             buff=0.08,
             aligned_edge=RIGHT,
