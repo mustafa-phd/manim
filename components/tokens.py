@@ -1,7 +1,8 @@
-"""Canonical design tokens & WCAG 2.2 AA colour math for the entire pipeline.
+"""Canonical design tokens, WCAG 2.2 AA + APCA (WCAG 3.0) colour math, and
+EBU R95 / SMPTE ST 2046-1 safe-zone geometry for the entire pipeline.
 
 Single source of truth for colour (`C`), typography (`FONT`, `AR_FONT`, `SIZE`),
-spacing (`SP`), motion (`DUR`, `EASE`), and safe zones (`safe_bounds`).
+spacing (`SP`), motion (`DUR`, `EASE`), and safe zones (`SAFE_ZONES`).
 Re-exported by `pipeline/theme.py` and consumed directly by `components/` and
 `pipeline/thumbnail_gen.py` so the dependency graph stays a strict DAG with zero
 upward imports.
@@ -93,20 +94,103 @@ def alpha_composite_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
 WCAG_AA_NORMAL = 4.5
 WCAG_AA_LARGE = 3.0
 
+# APCA-W3 (0.0.98G-4g / WCAG 3.0 perceptual lightness contrast) thresholds
+APCA_LC_BODY = 60.0    # Body text & standard labels (|Lc| >= 60)
+APCA_LC_LARGE = 45.0   # Large titles, display metrics & prominent UI accents (|Lc| >= 45)
+_APCA_SRCO = 0.2126729
+_APCA_SGCO = 0.7151522
+_APCA_SBCO = 0.0721750
+_APCA_MAIN_TRC = 2.4
+_APCA_BLK_THRS = 0.022
+_APCA_BLK_CLMP = 1.414
+_APCA_DELTA_Y_MIN = 0.0005
+_APCA_SCALE = 1.14
+_APCA_LO_CLIP = 0.1
+_APCA_LO_OFFSET = 0.027
+
+
+def _apca_y(rgb: tuple[float, float, float]) -> float:
+    """APCA-W3 luminance Y with soft black clamp."""
+    r, g, b = rgb[0], rgb[1], rgb[2]
+    y = (
+        _APCA_SRCO * ((max(0.0, min(255.0, float(r))) / 255.0) ** _APCA_MAIN_TRC)
+        + _APCA_SGCO * ((max(0.0, min(255.0, float(g))) / 255.0) ** _APCA_MAIN_TRC)
+        + _APCA_SBCO * ((max(0.0, min(255.0, float(b))) / 255.0) ** _APCA_MAIN_TRC)
+    )
+    return y if y > _APCA_BLK_THRS else y + ((_APCA_BLK_THRS - y) ** _APCA_BLK_CLMP)
+
+
+def apca_contrast_rgb(
+    fg_rgb: tuple[float, float, float],
+    bg_rgb: tuple[float, float, float],
+) -> float:
+    """Signed APCA-W3 (0.0.98G-4g) lightness contrast Lc in ~[-108, +106].
+
+    Positive Lc indicates dark text on light background (BoW);
+    negative Lc indicates light text on dark background (WoB).
+    """
+    y_txt = _apca_y(fg_rgb)
+    y_bg = _apca_y(bg_rgb)
+    if abs(y_bg - y_txt) < _APCA_DELTA_Y_MIN:
+        return 0.0
+    if y_bg > y_txt:
+        sapc = ((y_bg ** 0.56) - (y_txt ** 0.57)) * _APCA_SCALE
+        return 0.0 if sapc < _APCA_LO_CLIP else (sapc - _APCA_LO_OFFSET) * 100.0
+    sapc = ((y_bg ** 0.65) - (y_txt ** 0.62)) * _APCA_SCALE
+    return 0.0 if sapc > -_APCA_LO_CLIP else (sapc + _APCA_LO_OFFSET) * 100.0
+
+
+def apca_contrast(fg: str, bg: str) -> float:
+    """Signed APCA-W3 (WCAG 3.0) lightness contrast Lc between two hex colours."""
+    return apca_contrast_rgb(hex_to_rgb(fg), hex_to_rgb(bg))
+
+
+def apca_ok(fg: str, bg: str, large: bool = False) -> bool:
+    """Return True if (fg, bg) meets APCA WCAG 3.0 contrast (|Lc| >= 60 body, >= 45 large)."""
+    return abs(apca_contrast(fg, bg)) >= (APCA_LC_LARGE if large else APCA_LC_BODY)
+
 
 def wcag_ok(fg: str, bg: str, large: bool = False) -> bool:
     """Return True if (fg, bg) meets WCAG 2.2 AA (4.5:1 normal text, 3.0:1 large/UI)."""
     return contrast_ratio(fg, bg) >= (WCAG_AA_LARGE if large else WCAG_AA_NORMAL)
 
 
+def contrast_ok(fg: str, bg: str, large: bool = False) -> bool:
+    """Return True if (fg, bg) satisfies BOTH WCAG 2.2 AA and APCA (WCAG 3.0)."""
+    return wcag_ok(fg, bg, large=large) and apca_ok(fg, bg, large=large)
+
+
 INDIGO = "#4B0082"
 DARK_INDIGO = "#12002B"
 HEADLINE_MAX_WIDTH = 10.4
 MIN_FONT_SIZE = 38
-SMPTE_SAFE_RATIO = 0.80
-SAFE_X_DEFAULT = round((_DEFAULT_FRAME_WIDTH / 2.0) * SMPTE_SAFE_RATIO, 2)  # 5.69
-SAFE_CONTENT_WIDTH = round(2.0 * SAFE_X_DEFAULT, 2)                         # 11.38 (80% of 14.222)
-SIDE_MARGIN = round((_DEFAULT_FRAME_WIDTH / 2.0) - SAFE_X_DEFAULT, 2)       # 1.42 (~10% each side)
+
+# Broadcast Safe-Zone Geometry: EBU R95 & SMPTE ST 2046-1 (16:9 frame = 14.2222 x 8.0)
+# - EBU R95 title-safe horizontal geometry: 10% left + 10% right margins -> 80% safe width (11.38)
+# - SMPTE ST 2046-1 action-safe: 93% (3.5% margins); nominal title-safe: 90% (5% margins)
+# - We enforce the stricter 80% EBU R95 / SMPTE title-safe content box (±5.69 x ±3.20)
+EBU_R95_TITLE_SAFE_RATIO = 0.80
+EBU_R95_SIDE_MARGIN_RATIO = 0.10
+SMPTE_ST_2046_1_ACTION_SAFE = 0.93
+SMPTE_ST_2046_1_TITLE_SAFE = 0.90
+SMPTE_SAFE_RATIO = EBU_R95_TITLE_SAFE_RATIO
+SAFE_X_DEFAULT = round((_DEFAULT_FRAME_WIDTH / 2.0) * EBU_R95_TITLE_SAFE_RATIO, 2)   # 5.69
+SAFE_Y_DEFAULT = round((_DEFAULT_FRAME_HEIGHT / 2.0) * EBU_R95_TITLE_SAFE_RATIO, 2)  # 3.20
+SAFE_CONTENT_WIDTH = round(2.0 * SAFE_X_DEFAULT, 2)                                   # 11.38 (80% EBU R95)
+SIDE_MARGIN = round((_DEFAULT_FRAME_WIDTH / 2.0) - SAFE_X_DEFAULT, 2)                # 1.42 (10% each side)
+TOP_MARGIN = round((_DEFAULT_FRAME_HEIGHT / 2.0) - SAFE_Y_DEFAULT, 2)                # 0.80 (10% top/bottom)
+SAFE_ZONES = SimpleNamespace(
+    standard="EBU R95 / SMPTE ST 2046-1",
+    title_safe_ratio=EBU_R95_TITLE_SAFE_RATIO,
+    side_margin_ratio=EBU_R95_SIDE_MARGIN_RATIO,
+    action_safe_ratio=SMPTE_ST_2046_1_ACTION_SAFE,
+    smpte_2046_1_title_safe_ratio=SMPTE_ST_2046_1_TITLE_SAFE,
+    safe_x=SAFE_X_DEFAULT,
+    safe_y=SAFE_Y_DEFAULT,
+    safe_content_width=SAFE_CONTENT_WIDTH,
+    side_margin=SIDE_MARGIN,
+    top_margin=TOP_MARGIN,
+)
 FONT = "Noto Kufi Arabic"
 AR_FONT = FONT
 
@@ -182,8 +266,8 @@ def resolve_card_opacity(
 
 
 def best_text_color(bg_hex: str, candidates: tuple[str, ...] = ("#FFFFFF", "#0B0120")) -> str:
-    """Pick the candidate text colour with the highest WCAG contrast ratio on bg_hex."""
-    return max(candidates, key=lambda fg: contrast_ratio(fg, bg_hex))
+    """Pick the candidate text colour with the highest APCA perceptual contrast (tie-broken by WCAG) on bg_hex."""
+    return max(candidates, key=lambda fg: (abs(apca_contrast(fg, bg_hex)), contrast_ratio(fg, bg_hex)))
 
 
 def ensure_contrast(
@@ -191,12 +275,20 @@ def ensure_contrast(
     bg_hex: str,
     large: bool = False,
     fallbacks: tuple[str, ...] = ("#FFFFFF", "#FFF7E6", "#0B0120"),
+    *,
+    require_apca: bool = True,
 ) -> str:
-    """Return fg_hex if it satisfies WCAG 2.2 AA on bg_hex (4.5:1 normal, 3.0:1 large),
-    otherwise return the highest-contrast fallback colour."""
-    if wcag_ok(fg_hex, bg_hex, large=large):
+    """Return fg_hex if it satisfies WCAG 2.2 AA (4.5:1 normal, 3.0:1 large) AND APCA
+    (WCAG 3.0: |Lc| >= 60 body, |Lc| >= 45 large) on bg_hex, otherwise return the
+    highest-contrast compliant fallback colour."""
+    if wcag_ok(fg_hex, bg_hex, large=large) and (not require_apca or apca_ok(fg_hex, bg_hex, large=large)):
         return fg_hex
-    return best_text_color(bg_hex, candidates=(fg_hex, *fallbacks))
+    cands = (fg_hex, *fallbacks)
+    if require_apca:
+        passing = [c for c in cands if contrast_ok(c, bg_hex, large=large)]
+        if passing:
+            return max(passing, key=lambda fg: (abs(apca_contrast(fg, bg_hex)), contrast_ratio(fg, bg_hex)))
+    return best_text_color(bg_hex, candidates=cands)
 
 
 C = SimpleNamespace(
@@ -219,7 +311,7 @@ C = SimpleNamespace(
     SHADOW="#0B0120",
     INDIGO_SOFT="#5A4A8A",
     TRACK="#8B7AA8",       # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
-    BORDER="#9E8CC0",      # card/badge/panel borders & dividers (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
+    BORDER="#B5A6D4",      # card/badge/panel borders & dividers (WCAG >= 4.5:1 & APCA |Lc| >= 50 on BG/SURFACE/INDIGO)
     # Typography & light neutrals
     TEXT="#FFFFFF",
     TEXT_MUTED="#CFC6E6",
@@ -231,38 +323,38 @@ C = SimpleNamespace(
     SAND="#D8C9A3",
     BRONZE="#8A7648",
     INK="#12002B",
-    # Semantic accents (Okabe-Ito tuned for WCAG 2.2 AA)
-    ACCENT="#56B4E9",
+    # Semantic accents (Okabe-Ito tuned for BOTH WCAG 2.2 AA >= 4.5:1 AND APCA |Lc| >= 60 on BG/SURFACE/INDIGO)
+    ACCENT="#80C7EE",
     SKY_LIGHT="#7DD3FC",
-    WARN="#E69F00",
+    WARN="#ECB63C",
     GOLD="#F0B429",
     GOLD_LIGHT="#FFD166",
     GOLD_DEEP="#8A5A00",
     AMBER_DARK="#3A2A12",
-    GOOD="#00B383",        # Okabe-Ito bluish green (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
+    GOOD="#63D1B3",        # Okabe-Ito bluish green (WCAG >= 4.5:1 & APCA |Lc| >= 60 on BG, SURFACE & INDIGO)
     GREEN="#4ADE80",
     TEAL="#2DD4BF",
     TEAL_LIGHT="#7CF7E3",
     TEAL_DEEP="#0B4F4A",
-    BAD="#F27B29",         # Okabe-Ito vermillion (tuned for >= 4.5:1 WCAG AA on BG, SURFACE & INDIGO)
-    CORAL="#FB7185",
+    BAD="#F7AE7B",         # Okabe-Ito vermillion (WCAG >= 4.5:1 & APCA |Lc| >= 60 on BG, SURFACE & INDIGO)
+    CORAL="#FDA7B3",
     CORAL_LIGHT="#FFB3C6",
     CRIMSON_DARK="#240618",
-    DANGER="#C82333",        # WCAG 2.2 AA danger surface (>= 4.5:1 with TEXT & CREAM)
-    DANGER_LIGHT="#FF7080",  # WCAG 2.2 AA danger foreground on BG, SURFACE & INDIGO (>= 4.5:1)
-    RED_ACCENT="#FF8585",    # WCAG 2.2 AA danger accent on BG, SURFACE & SURFACE_ELEVATED (>= 5.9:1)
-    DANGER_FILL="#C62828",   # WCAG 2.2 AA danger fill (>= 4.5:1 for TEXT/CREAM on top; >= 3.0:1 UI on BG/SURFACE)
+    DANGER="#C82333",        # WCAG 2.2 AA + APCA danger surface (>= 4.5:1 & |Lc| >= 76 with TEXT & CREAM)
+    DANGER_LIGHT="#FFA6B0",  # WCAG 2.2 AA + APCA danger foreground on BG, SURFACE & INDIGO (>= 4.5:1 & |Lc| >= 60)
+    RED_ACCENT="#FFA7A7",    # WCAG 2.2 AA + APCA danger accent on BG, SURFACE & SURFACE_ELEVATED (>= 4.5:1 & |Lc| >= 60)
+    DANGER_FILL="#C62828",   # WCAG 2.2 AA + APCA danger fill (>= 4.5:1 & |Lc| >= 76 for TEXT/CREAM on top; >= 3.0:1 UI)
     DANGER_DEEP="#922A2A",
-    VIOLET="#A78BFA",
+    VIOLET="#C6B4FC",
     CLAY="#D08C60",
     NAVY_DEEP="#0D1B2E",
     SLATE="#46506B",
     SLATE_LIGHT="#8FA3C8",
-    DATA=["#E69F00", "#56B4E9", "#00B383", "#F0E442", "#4AA3FF", "#F27B29", "#DB89B8"],
+    DATA=["#ECB63C", "#80C7EE", "#63D1B3", "#F0E442", "#88C3FF", "#F7AE7B", "#E9B0D1"],
 )
 
 UI_COLOR_FALLBACKS: tuple[str, ...] = (
-    C.GOLD, C.BORDER, C.TRACK, C.SLATE_LIGHT, C.CREAM, C.INK,
+    C.GOLD, C.SKY_LIGHT, C.TEAL, C.BORDER, C.CREAM, C.INK,
 )
 TEXT_COLOR_FALLBACKS: tuple[str, ...] = (C.TEXT, C.CREAM, C.SHADOW)
 
@@ -273,8 +365,8 @@ def ui_color(
     *,
     fallbacks: tuple[str, ...] = UI_COLOR_FALLBACKS,
 ) -> str:
-    """Ensure a non-text UI/badge/track colour meets WCAG 2.2 AA SC 1.4.11 (>= 3.0:1) on bg."""
-    return ensure_contrast(color, bg, large=True, fallbacks=fallbacks)
+    """Ensure a non-text UI/badge/gauge accent meets WCAG 2.2 AA SC 1.4.11 (>= 3.0:1) & APCA (|Lc| >= 45) on bg."""
+    return ensure_contrast(color, bg, large=True, fallbacks=fallbacks, require_apca=True)
 
 
 def text_color(
@@ -284,8 +376,9 @@ def text_color(
     *,
     fallbacks: tuple[str, ...] = TEXT_COLOR_FALLBACKS,
 ) -> str:
-    """Ensure a text colour meets WCAG 2.2 AA SC 1.4.3 (>= 4.5:1 normal, >= 3.0:1 large) on bg."""
-    return ensure_contrast(color, bg, large=large, fallbacks=fallbacks)
+    """Ensure a text colour meets BOTH WCAG 2.2 AA (>= 4.5:1 normal, >= 3.0:1 large)
+    AND APCA (|Lc| >= 60 body text, |Lc| >= 45 large titles) on bg."""
+    return ensure_contrast(color, bg, large=large, fallbacks=fallbacks, require_apca=True)
 
 
 def safe_ui_opacity(fg_hex: str, bg_hex: str, opacity: float) -> float:
@@ -396,6 +489,49 @@ def validate_all_wcag_pairs(palette=None):
     return results
 
 
+def validate_all_apca_pairs(palette=None):
+    """Exhaustively validate all text, semantic, surface, indigo, danger-text, and data-series
+    pairs against BOTH WCAG 2.2 AA (>= 4.5:1) and APCA (WCAG 3.0: |Lc| >= 60 body, >= 45 large).
+
+    Returns a list of (fg_label, bg_name, lc_value, is_large) tuples.
+    Raises ValueError listing every failing pair if any check falls below threshold.
+    """
+    pal = C if palette is None else palette
+    text_pairs = WCAG_PALETTE_PAIRS + INDIGO_AND_SURFACE_PAIRS + tuple(
+        pair for pair in DANGER_PAIRS if not pair[2]
+    )
+    results = []
+    bad = []
+    for f, b, large in text_pairs:
+        if not (hasattr(pal, f) and hasattr(pal, b)):
+            continue
+        fg_hex = getattr(pal, f)
+        bg_hex = getattr(pal, b)
+        lc = apca_contrast(fg_hex, bg_hex)
+        results.append((f, b, lc, large))
+        if not contrast_ok(fg_hex, bg_hex, large=large):
+            req_lc = APCA_LC_LARGE if large else APCA_LC_BODY
+            bad.append(
+                f"{f} on {b}: |Lc|={abs(lc):.1f} (< {req_lc:.0f}) / WCAG={contrast_ratio(fg_hex, bg_hex):.2f}:1"
+            )
+    for b in DATA_BACKGROUNDS:
+        if not hasattr(pal, b):
+            continue
+        bg_hex = getattr(pal, b)
+        for idx, col in enumerate(getattr(pal, "DATA", ())):
+            lc = apca_contrast(col, bg_hex)
+            label = f"DATA[{idx}]"
+            results.append((label, b, lc, False))
+            if not contrast_ok(col, bg_hex, large=False):
+                bad.append(
+                    f"{label} ({col}) on {b}: |Lc|={abs(lc):.1f} (< {APCA_LC_BODY:.0f}) / "
+                    f"WCAG={contrast_ratio(col, bg_hex):.2f}:1"
+                )
+    if bad:
+        raise ValueError("APCA/WCAG contrast failures: " + "; ".join(bad))
+    return results
+
+
 SIZE = SimpleNamespace(
     hero_kpi=120,
     stat=96,
@@ -433,8 +569,8 @@ SP = SimpleNamespace(
     card_pad_y=0.32,
 )
 MOBILE_CAPTION_FLOOR_Y = -2.55
-SMPTE_SAFE_MAX_X = 5.8
-SMPTE_SAFE_MAX_Y = 3.3
+SMPTE_SAFE_MAX_X = SAFE_X_DEFAULT
+SMPTE_SAFE_MAX_Y = SAFE_Y_DEFAULT
 DUR = SimpleNamespace(
     fast_01=0.07,
     fast_02=0.11,
@@ -483,7 +619,7 @@ EASE = SimpleNamespace(
     expressive_enter=cubic_bezier(0, 0, 0.3, 1),
     emphasized=cubic_bezier(0.2, 0, 0, 1),
 )
-TITLE_SAFE, ACTION_SAFE = 0.80, 0.93
+TITLE_SAFE, ACTION_SAFE = EBU_R95_TITLE_SAFE_RATIO, SMPTE_ST_2046_1_ACTION_SAFE
 
 
 def _boxes_overlap(a, b, pad: float = 0.0) -> bool:

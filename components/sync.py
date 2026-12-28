@@ -116,7 +116,7 @@ def load_cue_times(
 
 logger = logging.getLogger(__name__)
 
-# 80% SMPTE title-safe bounds on 16:9 Manim frame (14.2222 x 8.0 -> 10% margins on all four sides)
+# 80% EBU R95 / SMPTE ST 2046-1 title-safe bounds on 16:9 Manim frame (14.2222 x 8.0 -> 10% side margins)
 SMPTE_SAFE_BOUNDS = (-SAFE_X, SAFE_X, -SAFE_Y, SAFE_Y)
 
 # Construct-time layout lint thresholds

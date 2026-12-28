@@ -49,12 +49,26 @@ from components.layout import RTLGrid, effective_font_size, reveal_text
 from components.shot_helpers import _cine_custom, _cine_graph, _cine_linear, mobile_portrait_card
 from components.three_d import _DARK_GAUGE_TRACK, radial_gauge_3d
 from components.tokens import (
+    APCA_LC_BODY,
+    APCA_LC_LARGE,
     C,
+    EBU_R95_SIDE_MARGIN_RATIO,
+    EBU_R95_TITLE_SAFE_RATIO,
     SAFE_CONTENT_WIDTH,
+    SAFE_ZONES,
     SIDE_MARGIN,
+    SMPTE_ST_2046_1_ACTION_SAFE,
+    apca_contrast,
+    apca_ok,
+    contrast_ok,
     contrast_ratio,
     enforce_typography_hierarchy,
+    ensure_contrast,
     resolve_card_opacity,
+    text_color,
+    ui_color,
+    validate_all_apca_pairs,
+    validate_all_wcag_pairs,
 )
 
 
@@ -625,5 +639,63 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     import inspect
     mp_sig = inspect.signature(mobile_portrait_card)
     assert mp_sig.parameters["name_size"].default > mp_sig.parameters["role_size"].default
+
+
+def test_apca_and_wcag_contrast_enforcement_and_ebu_r95_smpte_safe_zones():
+    """Modern standards: APCA (Lc >= 60 body, >= 45 large) + WCAG 2.2 AA and EBU R95 / SMPTE ST 2046-1."""
+    # 1. APCA-W3 reference polarity & exhaustive palette validation (WCAG 2.2 AA + APCA)
+    assert apca_contrast("#FFFFFF", C.BG) < -100.0
+    assert apca_contrast(C.BG, "#FFFFFF") > 95.0
+    assert apca_contrast(C.BG, C.BG) == 0.0
+
+    wcag_results = validate_all_wcag_pairs()
+    apca_results = validate_all_apca_pairs()
+    assert len(wcag_results) > 20
+    assert len(apca_results) > 20
+
+    # 2. ensure_contrast / text_color / ui_color reject WCAG-only or low-APCA custom colors
+    # #7E72A8 has WCAG ~4.45 on C.BG and APCA |Lc| ~31 (< 60 body, < 45 large)
+    fixed_body = text_color("#7E72A8", C.BG, large=False)
+    assert contrast_ok(fixed_body, C.BG, large=False)
+    assert abs(apca_contrast(fixed_body, C.BG)) >= APCA_LC_BODY
+
+    fixed_title = text_color("#7E72A8", C.BG, large=True)
+    assert contrast_ok(fixed_title, C.BG, large=True)
+    assert abs(apca_contrast(fixed_title, C.BG)) >= APCA_LC_LARGE
+
+    fixed_ui = ui_color("#5A4A8A", C.SURFACE)
+    assert contrast_ok(fixed_ui, C.SURFACE, large=True)
+    assert abs(apca_contrast(fixed_ui, C.SURFACE)) >= APCA_LC_LARGE
+
+    # Custom color that passes WCAG 2.2 AA (>= 4.5:1) on BG (#00B383 -> 7.33:1) but fails APCA body (|Lc| ~49.7 < 60)
+    lifted = ensure_contrast("#00B383", C.BG, large=False)
+    assert lifted != "#00B383"
+    assert apca_ok(lifted, C.BG, large=False)
+    assert contrast_ratio(lifted, C.BG) >= 4.5
+
+    # 3. Rendered badge, card, and gauge foregrounds meet APCA + WCAG 2.2 AA
+    kb = kpi_badge("590", "القرارات", unit="قرار وزاري", accent=C.ACCENT, width=5.4)
+    assert contrast_ok(kb.value_color, C.SURFACE_BADGE, large=True)
+    assert contrast_ok(kb.unit_color, C.SURFACE_BADGE, large=False)
+
+    sp = speedometer_gauge(72, "العراق", color=C.GOOD, size="hero")
+    assert contrast_ok(sp.readout.get_color().to_hex(), C.BG, large=True)
+    assert contrast_ok(sp.label_mob.get_color().to_hex(), C.BG, large=False)
+
+    g3d = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.ACCENT)
+    assert contrast_ok(g3d.readout.get_color().to_hex(), C.SURFACE_CARD, large=False)
+    assert contrast_ok(g3d.subtitle.get_color().to_hex(), C.BG, large=False)
+
+    # 4. EBU R95 / SMPTE ST 2046-1 explicit safe-zone geometry defaults (10% side margins, 80% safe width)
+    assert EBU_R95_TITLE_SAFE_RATIO == 0.80
+    assert EBU_R95_SIDE_MARGIN_RATIO == 0.10
+    assert SMPTE_ST_2046_1_ACTION_SAFE == 0.93
+    assert "EBU R95" in SAFE_ZONES.standard and "SMPTE ST 2046-1" in SAFE_ZONES.standard
+    assert SAFE_ZONES.safe_content_width == SAFE_CONTENT_WIDTH == 11.38
+    assert SAFE_ZONES.side_margin == SIDE_MARGIN == 1.42
+    assert abs(RTLGrid().width - SAFE_ZONES.safe_content_width) < 1e-6
+    for sym in ("apca_contrast", "apca_ok", "contrast_ok", "validate_all_apca_pairs", "SAFE_ZONES"):
+        assert sym in components._EXPORT_MAP
+
 
 
